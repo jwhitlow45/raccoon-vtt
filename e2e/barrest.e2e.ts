@@ -1230,7 +1230,7 @@ restFile(null, () => {
     const harness = () => import("./harness.ts");
     // The fit rule itself, by a path the server's typecheck does not follow: it covers e2e and stops at the client's JSX.
     const STRIP: string = "../client/canvas/barButtons.ts";
-    const strip = async () => (await import(STRIP)) as { restFit(widths: Readonly<Record<string, number>>, room: number, gap: number, fieldMin: number): string[] };
+    const strip = async () => (await import(STRIP)) as { restFit(widths: Readonly<Record<string, number>>, room: number, gap: number, fieldMin: number, critInHead: boolean): string[]; headHoldsCrit(width: number): boolean };
     const alignment = () => import("./helpers/alignment.ts");
 
     /** The little of the page's DOM the in-page measures use, since e2e has no DOM types. */
@@ -1364,9 +1364,10 @@ restFile(null, () => {
 
     /** Asserts the row draws what restFit gives for its drawn widths (3.3), and returns it. */
     async function fitsByWidth(bar: Locator, label: string) {
-      const { restFit } = await strip();
+      const { restFit, headHoldsCrit } = await strip();
       const row = await quickRow(bar);
-      const want = restFit(row.widths, row.room, row.gap, row.fieldMin);
+      // The row stands 13 px in from the strip's edges.
+      const want = restFit(row.widths, row.room, row.gap, row.fieldMin, headHoldsCrit(row.room / (row.gap / 4) + 26));
       assert.deepEqual(row.shown, want, `${label}: the row draws ${row.shown.join(", ")}, the fit gives ${want.join(", ")} for ${JSON.stringify(row)}`);
       return row;
     }
@@ -1646,13 +1647,23 @@ restFile(null, () => {
       await shots.take(dm, "br-c-2-error");
       await field().fill("");
 
-      // Crit on a dying creature: in the row where it fits, pressed, and the damage counts two failed saves.
+      // Crit on a dying creature: in the row or the header, beside the whole line under the name, and Conditions too, with its word where the row has room.
       await thornAt(0);
-      thorn = await openBar(dm, run.thorn);
-      const dying = await fitsByWidth(thorn, "the DM on a dying Thorn at 390 x 844");
-      assert.ok(dying.ids.includes("crit"), "Crit is a candidate at 0 HP");
-      assert.ok(dying.shown.includes("crit"), `Crit fits at 390 x 844: ${dying.shown.join(", ")}`);
-      const crit = row().getByRole("button", { name: "Critical Hit (two failed Death Saves)" });
+      const crit = thorn.getByRole("button", { name: "Critical Hit (two failed Death Saves)" });
+      for (const [view, wordy] of [[{ width: 360, height: 740, scale: 1 }, false], [PHONES[1], true], [PHONES[2], true], [PHONES[0], true]] as const) {
+        const at = `the DM on a dying Thorn at ${view.width} x ${view.height}`;
+        await setUp(dm, view);
+        thorn = await openBar(dm, run.thorn);
+        const dying = await fitsByWidth(thorn, at);
+        assert.ok(dying.ids.includes("crit"), `${at}: Crit is a candidate at 0 HP`);
+        await crit.waitFor();
+        assert.equal(await crit.count(), 1, `${at}: one Crit in view`);
+        assert.equal(dying.shown.includes("conditions"), wordy, `${at}: Conditions in the row: ${dying.shown.join(", ")}`);
+        assert.equal(await thorn.getByRole("button", { name: "Conditions", exact: true }).isVisible(), true, `${at}: Conditions is in view`);
+        assert.equal(await said(thorn), "AC 14 · HP 0/24 Dying", at);
+        assert.deepEqual(await alignmentOf(dm, thorn, at), []);
+        await shots.take(dm, `fe10token-9-dying-${view.width}`);
+      }
       await crit.tap();
       assert.equal(await crit.getAttribute("aria-pressed"), "true");
       await field().fill("7");

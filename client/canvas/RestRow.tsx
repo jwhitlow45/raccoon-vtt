@@ -41,7 +41,8 @@ const SKIPPED: CSSProperties = { position: "absolute", right: 0, top: 0, visibil
  * order and the accessibility tree. `onFit` hears the ids shown, in
  * order, whenever they change.
  */
-export function RestRow(props: { items: readonly RestItem[]; onFit?(shown: readonly string[]): void }) {
+export function RestRow(props: { items: readonly RestItem[]; critInHead?: boolean; onFit?(shown: readonly string[]): void }) {
+  const { critInHead } = props;
   const byId = new Map(props.items.map((item) => [item.id, item]));
   const order = restOrder([...byId.keys()]);
   const orderKey = order.join(" ");
@@ -78,9 +79,9 @@ export function RestRow(props: { items: readonly RestItem[]; onFit?(shown: reado
       el.style.flex = flex;
       el.style.width = width;
     }
-    const fit = restFit(widths, rowWidth, theme.space(1) * scale, REST_FIELD_MIN * scale);
+    const fit = restFit(widths, rowWidth, theme.space(1) * scale, REST_FIELD_MIN * scale, critInHead);
     setShown((prev) => (prev !== null && prev.length === fit.length && prev.every((id, i) => id === fit[i]) ? prev : fit));
-  }, [orderKey, measures]);
+  }, [orderKey, measures, critInHead]);
   // A width that changes after, as a font arriving, a chip's words or the row's own width, fits the row again.
   useLayoutEffect(() => {
     const row = rowRef.current;

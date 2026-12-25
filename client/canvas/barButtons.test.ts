@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { barButtons, barCapacity, barShort, CLIMB_ICON, critSent, groupRestButtons, isCompanion, restButtons, restFit, restHeadButtons, restStatus, SPAN_SHORT_BAR_PX, type BarButtonInput, type BarRoom, type EntryStatus, type RestFit, type RestStatusInput } from "./barButtons.ts";
+import { barButtons, barCapacity, barShort, CLIMB_ICON, critSent, groupRestButtons, isCompanion, restButtons, headHoldsCrit, restFit, restHeadButtons, restStatus, SPAN_SHORT_BAR_PX, type BarButtonInput, type BarRoom, type EntryStatus, type RestFit, type RestStatusInput } from "./barButtons.ts";
 import { deadCase, type HpTarget } from "../features/tokens/groupHp.ts";
 import { parseHpInput } from "../features/tokens/hpInput.ts";
 import { DEFAULT_SPOT, freeArea, placeBar, spanRoomAtWorst, type Chrome } from "./barDock.ts";
@@ -307,6 +307,36 @@ describe("the resting strip's quick row (docs/design/design-v1-bar-compact.md 3.
     assert.deepEqual(restHeadButtons(["mode", "conditions", "undoMove", "roll"], ["mode"], 304), ["conditions"]);
     // A player's own turn, End turn having taken the row.
     assert.deepEqual(restHeadButtons(["mode", "conditions", "roll", "endTurn"], ["mode", "endTurn"], 374), ["roll", "conditions"]);
+  });
+
+  test("at 0 HP a phone keeps the AC under the name and Conditions with its word: Crit stands in the header where the row can't hold both, and Roll gives way", () => {
+    // As drawn: Crit 51 px in the row, and in the header 44 an icon and 60 for Roll, each with its gap of 4.
+    const now = { mode: 146, conditions: 123, roll: 73, crit: 51 };
+    const px: Record<string, number> = { crit: 51, conditions: 44, undoMove: 44, roll: 60 };
+    const strip = (phone: number, more: Record<string, number> = {}, scale = 1) => {
+      const width = phone / scale - 16;
+      const widths = { ...now, ...more };
+      const row = restFit(widths, width - 26, GAP, FIELD_MIN, headHoldsCrit(width));
+      const head = restHeadButtons(Object.keys(widths), row, width);
+      const title = width - 26 - 2 * 48 - head.reduce((sum, id) => sum + px[id]! + 4, 0);
+      return { row, head, title };
+    };
+    assert.deepEqual(strip(390), { row: ["mode", "conditions"], head: ["crit"], title: 197 });
+    assert.deepEqual(strip(412).head, ["roll", "crit"]);
+    assert.deepEqual(strip(440).row, ["mode", "crit", "conditions"], "the row holds both");
+    assert.deepEqual(strip(375), { row: ["mode", "conditions"], head: ["crit"], title: 182 });
+    assert.deepEqual([strip(360).row, strip(360).head], [["mode", "crit"], ["conditions"]], "its icon where the row has no room for its word");
+    assert.deepEqual(strip(390, { undoMove: 44 }).head, ["undoMove", "crit"]);
+    for (const phone of [360, 375, 390, 402, 412, 430, 440]) {
+      for (const more of [{}, { undoMove: 44 }]) {
+        const at = strip(phone, more as Record<string, number>);
+        assert.ok(at.title >= 140, `the line is cut at ${phone}: ${JSON.stringify(at)}`);
+        assert.ok(at.row.includes("crit") || at.head.includes("crit"), `Crit in view at ${phone}`);
+        assert.ok(at.row.includes("conditions") || at.head.includes("conditions"), `Conditions in view at ${phone}`);
+      }
+    }
+    // A strip too narrow for it in either: the line says it (restStatus).
+    assert.deepEqual([strip(320, {}, 1.3).row, strip(320, {}, 1.3).head], [["mode"], []]);
   });
 
   test("Go up takes Roll's place with its words where they fit, else as its icon alone, and at 320 x 568 at 130% waits behind Expand (docs/design/design-v1-floors.md phase 2, 6.2, Appendix)", () => {

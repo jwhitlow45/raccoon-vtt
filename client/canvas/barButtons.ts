@@ -219,6 +219,8 @@ const PASSING: readonly string[] = ["climb", "undoMove", "door"];
  * the first passing action where it fits whole there, and else Roll.
  */
 const REST_FIT: readonly string[] = ["mode", "endTurn", "crit", "conditions", "place", "useRoll", "multiSelect", "uses", "hidden", "details"];
+/** The same where the header has room for Crit (restHeadButtons): then the row keeps Conditions, with its word, where a creature at 0 HP offers both. */
+const REST_FIT_CRIT_LAST: readonly string[] = ["mode", "endTurn", "conditions", "crit", ...REST_FIT.slice(4)];
 
 /**
  * Which of the quick row's candidates show, in the order they show
@@ -233,9 +235,10 @@ const REST_FIT: readonly string[] = ["mode", "endTurn", "crit", "conditions", "p
  * (docs/design/design-v1-qol.md 3, Q6), and shows at the row's end. The lead always
  * shows: it is the strip's
  * reason to be, and its field gives up room before it goes. A candidate
- * whose width is 0 draws nothing and is left out.
+ * whose width is 0 draws nothing and is left out. `critInHead` says that
+ * the header has room for Crit where the row has none left.
  */
-export function restFit(widths: Readonly<Record<string, number>>, room: number, gap: number, fieldMin: number): string[] {
+export function restFit(widths: Readonly<Record<string, number>>, room: number, gap: number, fieldMin: number, critInHead = false): string[] {
   // A candidate drawn 0 px wide draws nothing, such as a door button with no door in reach, and must not take Roll's place.
   const ids = Object.keys(widths).filter((id) => id === "mode" || (widths[id] ?? 0) > 0);
   const shown: string[] = [];
@@ -247,7 +250,7 @@ export function restFit(widths: Readonly<Record<string, number>>, room: number, 
   };
   const width = (id: string) => widths[id] ?? 0;
   const unknown = ids.filter((id) => !REST_FIT.includes(id) && !PASSING.includes(id) && id !== "roll" && id !== END_TURN_STACKED && id !== CLIMB_ICON);
-  for (const slot of [...REST_FIT, ...unknown]) {
+  for (const slot of [...(critInHead ? REST_FIT_CRIT_LAST : REST_FIT), ...unknown]) {
     if (slot === "mode") {
       if (ids.includes("mode")) take("mode", width("mode") + fieldMin);
       continue;
@@ -290,6 +293,21 @@ const HEAD_CONDITIONS_MIN = 260;
 const HEAD_PASSING_MIN = 340;
 const HEAD_ROLL_MIN = HEAD_PASSING_MIN + 16;
 
+/*
+ * What a creature at 0 HP leaves the header's buttons: the strip's width
+ * less its own 26 px, Expand and Close with their gaps, and the 140 px of a
+ * line such as "AC 13 · HP 0/24 Dying". Each button counts its gap.
+ */
+const HEAD_AT_ZERO = 26 + 2 * 48 + 140;
+const HEAD_CRIT = 52 + 4;
+const HEAD_ICON = 44 + 4;
+const HEAD_ROLL = 60 + 4;
+
+/** Whether the header of a strip this wide holds Crit beside the whole line of a dying creature. */
+export function headHoldsCrit(width: number): boolean {
+  return width >= HEAD_AT_ZERO + HEAD_CRIT;
+}
+
 /**
  * What the strip's header offers, beside Expand, of what the quick row had
  * no room for, in the order it shows, so on a phone it stays one tap away.
@@ -299,12 +317,28 @@ const HEAD_ROLL_MIN = HEAD_PASSING_MIN + 16;
  * down or Undo move as its icon, only the first that applies, as in the row,
  * and else Roll. `width` is the strip's, in layout px. Nothing before the
  * row's first fit (`drawn` null).
+ *
+ * A creature at 0 HP offers Crit too ("crit" in `ids`), which counts toward
+ * the next hit, so it comes before a passing action and Roll, and these two
+ * show only where the line under the name stays whole beside them.
  */
 export function restHeadButtons(ids: readonly string[], drawn: readonly string[] | null, width: number): string[] {
   if (drawn === null) return [];
   const left = (id: string) => ids.includes(id) && !drawn.includes(id);
   const passing = PASSING.find((at) => ids.includes(at));
   const head: string[] = [];
+  if (ids.includes("crit")) {
+    const conditions = left("conditions") && width >= HEAD_CONDITIONS_MIN;
+    const crit = left("crit") && headHoldsCrit(width);
+    const free = width - HEAD_AT_ZERO - (conditions ? HEAD_ICON : 0) - (crit ? HEAD_CRIT : 0);
+    const climbDrawn = passing === "climb" && drawn.includes(CLIMB_ICON);
+    if (passing !== undefined && passing !== "door" && left(passing) && !climbDrawn) {
+      if (free >= HEAD_ICON) head.push(passing === "climb" ? CLIMB_ICON : passing);
+    } else if (left("roll") && free >= HEAD_ROLL) head.push("roll");
+    if (crit) head.push("crit");
+    if (conditions) head.push("conditions");
+    return head;
+  }
   if (passing !== undefined && passing !== "door" && left(passing) && !(passing === "climb" && drawn.includes(CLIMB_ICON))) {
     if (width >= HEAD_PASSING_MIN) head.push(passing === "climb" ? CLIMB_ICON : passing);
   } else if (left("roll") && width >= HEAD_ROLL_MIN) head.push("roll");
@@ -383,6 +417,8 @@ export type EntryStatus = {
   crit: boolean;
   /** The kept tick is one that Damage would send and Enter would not, as beside a rolled heal. */
   critBeside?: boolean;
+  /** The entry offers Crit, on a creature at 0 HP. */
+  critOffered?: boolean;
   /** How many creatures the entry reaches, and the names of those it leaves out. */
   reach: number;
   left: readonly string[];
@@ -394,7 +430,7 @@ export type EntryStatus = {
 export type RestFit = { line(text: string): boolean; title(text: string): boolean; note(text: string): boolean };
 
 export type RestStatusInput = EntryStatus & {
-  /** The Crit toggle stands in the quick row (RestRow's fit). */
+  /** The Crit toggle stands in the strip, in its quick row (RestRow's fit) or its header. */
   critInRow: boolean;
   /** What the line says with nothing else to say, in parts that give way from the front: AC, then HP for a token. */
   idle: readonly string[];

@@ -123,7 +123,7 @@ test("FL-4: a resting group's clipped HP description keeps the field's width and
     const scope = new RoomScope();
     scope.get(hpDraftSlot).set(hpDraftKey("bar", targets), { mode: "damage", text: "28 cold + 14 slashing + 10 piercing", crit: false });
     const store = createStore(() => ({ view, you: DM }));
-    const el = createElement(GroupHpEntry, { tokens, place: "bar", rest: { resting: true, scrolls, items: [], shown: null, onStatus() {} } });
+    const el = createElement(GroupHpEntry, { tokens, place: "bar", rest: { resting: true, scrolls, items: [], shown: null, critInHead: false, critPlace: null, onStatus() {} } });
     const markup = renderToStaticMarkup(createElement(RoomProvider, { store: store as never, actions: {} as never, ui: {} as never, children: createElement(RoomScopeProvider, { scope, children: el }) }));
     const descriptionId = /aria-label="HP change"[^>]*aria-describedby="([^"]+)"/.exec(markup)?.[1]?.split(" ")[0];
     assert.ok(descriptionId, "the resting field retains its accessible description");

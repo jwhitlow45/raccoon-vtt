@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import { useStore } from "zustand";
 import { healRevivesDead } from "#shared/migrate.ts";
 import type { Actor, HpVisibility, LifeState, Token, TokenKind } from "#shared/model.ts";
@@ -87,6 +88,10 @@ export type HpRest = {
   items: readonly RestItem[];
   /** The ids the quick row drew (RestRow's fit), or null before its first fit. */
   shown: readonly string[] | null;
+  /** The header has room for Crit where the row has none left (canvas/barButtons.ts headHoldsCrit). */
+  critInHead: boolean;
+  /** Where the header holds Crit, while it does. The toggle keeps the entry's own state there. */
+  critPlace: HTMLElement | null;
   /** Hears the ids the strip's quick row draws, whenever they change. The row of an expanded bar holds the entry alone and isn't told, so as the bar rests the header offers only what the strip's row leaves out. */
   onFit?(shown: readonly string[]): void;
   /** What the entry has to say, for the status line (canvas/barButtons.ts restStatus). */
@@ -232,6 +237,7 @@ export function HpEntry(props: {
     typed: text.trim() !== "",
     crit: sendsCrit,
     critBeside: crit && showCrit && !sendsCrit,
+    critOffered: showCrit,
     reach,
     left,
     standing: props.standing ?? null,
@@ -302,7 +308,7 @@ export function HpEntry(props: {
       ]
     : [{ id: "mode", node: lead }];
   // The same wrapper in both states of an upright bar, so the field under it is never mounted afresh.
-  const fieldRow = rest ? <RestRow items={restItems} onFit={rest.resting ? rest.onFit : undefined} /> : lead;
+  const fieldRow = rest ? <RestRow items={restItems} critInHead={rest.critInHead} onFit={rest.resting ? rest.onFit : undefined} /> : lead;
   const brief = props.brief;
   // The scrolling strip holds under its quick row what the row leaves out (5.4).
   const offered = brief || (resting && !rest!.scrolls) ? [] : offers.filter((offer) => !(resting && offer === newest && shown("useRoll")));
@@ -339,6 +345,7 @@ export function HpEntry(props: {
           ))}
         </Line>
       ) : null}
+      {resting && showCrit && rest!.critPlace ? createPortal(<CritPill on={crit} onChange={setCrit} />, rest!.critPlace) : null}
       {critBox ? <TickBox checked={crit} onChange={setCrit} label={CRIT_WORDS} /> : null}
       {resting ? (
         <>

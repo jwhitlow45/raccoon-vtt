@@ -110,7 +110,7 @@ import { barKeysSlot } from "../state/shortcuts.ts";
 import { allOfKindText, sameKind } from "../state/selection.ts";
 import { sheetOpen } from "../state/types.ts";
 import { anchoredSpot, arrowStep, barDockSlot, barChrome, clampMove, clearShift, DEFAULT_SPOT, expandedRoom, expandOffered, freeArea, handleCorner, hangBox, hasSize, headerLayout, heldOrOpenMode, heldPlace, isDefaultSpot, keySize, keySpot, laneLeft, limitMet, NO_SIZE, placeBar, releaseSize, releaseSpot, RESET_WORDS, RESIZE_BAND, resizeBox, resizeLimits, REST_HEIGHT, REST_TIGHT, rowsGoOver, sizeWords, toastFootSlot, spotWords, stripSqueezed, writeSize, writeSpot, type BarFacts, type BarMode, type BarSize, type Box, type Corner, type HeaderLayout, type HeaderSummary, type ResizeLimits, type ResizePart, type RestState, type Spot, topStays, NOTE_INSET } from "./barDock.ts";
-import { barButtons, barShort, CLIMB_ICON, END_TURN_STACKED, isCompanion, type BarButtonId, groupRestButtons, restButtons, restHeadButtons, restStatus, type EntryStatus, type RestFit, type RestStatus } from "./barButtons.ts";
+import { barButtons, barShort, CLIMB_ICON, END_TURN_STACKED, isCompanion, type BarButtonId, groupRestButtons, restButtons, headHoldsCrit, restHeadButtons, restStatus, type EntryStatus, type RestFit, type RestStatus } from "./barButtons.ts";
 import { CARD_GAP, CardMenu, CardMore, CardWays, HIDE_OR_SHOW } from "./CardParts.tsx";
 import { RestRow, type RestItem } from "./RestRow.tsx";
 import type { HpRest } from "../features/tokens/HpSection.tsx";
@@ -474,7 +474,8 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
   };
 
   // What the quick row had no room for and the strip's header has.
-  const headIds = frame.strip && !scrolls ? restHeadButtons(restIds, drawn, frame.strip.width) : [];
+  const head = useRestHead(restIds, drawn, scrolls, entry);
+  const headIds = head.ids;
   // The strip's own buttons. Conditions and Uses expand the card with their drawer open, and Undo move draws as the undo arrow (3.3, 5.3, R13).
   const restButton = (id: string): ReactNode => {
     switch (id) {
@@ -510,6 +511,8 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
         return <RestConditions key={id} icon ref={drawers.ref("rest", id)} open={drawer === id} onClick={() => drawers.fromRest(id)} />;
       case "undoMove":
         return <UndoMoveButton key={id} tokenIds={undoIds} arrow="bare" />;
+      case "crit":
+        return head.critPlace;
       case CLIMB_ICON:
         return climb ? <ClimbButton key={id} token={token} offer={climb} icon="bare" /> : null;
       default:
@@ -519,7 +522,7 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
   const restItems: RestItem[] = restIds.map((id) => ({ id, node: restButton(id) }));
   // What the quick row drew is out of the scrolling strip's rows below it. Before its first fit, every candidate counts as drawn. End turn drawn in either form is drawn.
   const inStrip = (id: string) => scrolls && (drawn ?? restIds).some((at) => at === id || (id === "endTurn" && at === END_TURN_STACKED) || (id === "climb" && at === CLIMB_ICON));
-  const status = useRestStatus({ entry: lead ? entry : QUIET_ENTRY, idle: vitalsWords(split.line), critInRow: drawn === null || drawn.includes("crit"), active: resting });
+  const status = useRestStatus({ entry: lead ? entry : QUIET_ENTRY, idle: vitalsWords(split.line), critInRow: drawn === null || drawn.includes("crit") || head.holdsCrit, active: resting });
 
   const savesAndDefenses = short ? (
     <MoreStats more={split.more} block={block} />
@@ -595,7 +598,7 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
               targets={[oneTarget(target, access.hp, atZero, { name: displayName(token, labels), dead: life === "dead", max: actor?.hp?.max }, token)]}
               access={access.hp}
               place="bar"
-              rest={rest ? { resting, scrolls, items: restItems, shown: drawn, onFit: setDrawn, onStatus: setEntry } : undefined}
+              rest={rest ? { resting, scrolls, items: restItems, shown: drawn, onFit: setDrawn, onStatus: setEntry, ...head.rest } : undefined}
             />
           ) : resting ? (
             <RestRow items={restItems} onFit={setDrawn} />
@@ -923,9 +926,11 @@ function GroupBarBody(props: { tokens: readonly ViewToken[]; movable: number; on
   // The group's strip (docs/design/design-v1-bar-compact.md 9.4): its entry as the lead, then these.
   const restIds = rest ? groupRestButtons({ dm: offers.dm, lead, conditions: offers.conditions, undoMove: offersUndo(undoOffer, ids) }).filter((id) => id !== "mode") : [];
   const inStrip = (id: string) => scrolls && (drawn ?? restIds).includes(id);
+  const head = useRestHead(restIds, drawn, scrolls, entry);
+  const headIds = head.ids;
   const names = tokens.map((t) => displayName(t, labels)).join(", ");
   // With nothing else to say, the status line names who is selected, as the line under the expanded bar's header does.
-  const status = useRestStatus({ entry, idle: [names], critInRow: drawn === null || drawn.includes("crit"), active: resting });
+  const status = useRestStatus({ entry, idle: [names], critInRow: drawn === null || drawn.includes("crit") || head.holdsCrit, active: resting });
 
   const keyed = useKeyed();
   const { folds } = usePanelFolds();
@@ -941,7 +946,6 @@ function GroupBarBody(props: { tokens: readonly ViewToken[]; movable: number; on
       }}
     />
   );
-  const headIds = frame.strip && !scrolls ? restHeadButtons(restIds, drawn, frame.strip.width) : [];
   const rollButton = (
     <Go key="roll" onClick={openRolls}>
       Roll
@@ -975,16 +979,16 @@ function GroupBarBody(props: { tokens: readonly ViewToken[]; movable: number; on
 
   return (
     <div style={{ display: "contents" }} {...guard}>
-      <BarHeader title={`${tokens.length} selected`} status={resting ? status.node : undefined} sentence={resting ? status.status.sentence : null} kept={headIds.map((id) => (id === "undoMove" ? <UndoMoveButton key={id} tokenIds={ids} arrow="bare" /> : id === "conditions" ? <RestConditions key={id} icon ref={drawers.ref("rest", id)} open={drawer === "conditions"} onClick={() => drawers.fromRest("conditions")} /> : rollButton))} menu={menuInHeader ? menu : null} onClose={props.onClose} closeLabel="Deselect all" />
+      <BarHeader title={`${tokens.length} selected`} status={resting ? status.node : undefined} sentence={resting ? status.status.sentence : null} kept={headIds.map((id) => (id === "crit" ? head.critPlace : id === "undoMove" ? <UndoMoveButton key={id} tokenIds={ids} arrow="bare" /> : id === "conditions" ? <RestConditions key={id} icon ref={drawers.ref("rest", id)} open={drawer === "conditions"} onClick={() => drawers.fromRest("conditions")} /> : rollButton))} menu={menuInHeader ? menu : null} onClose={props.onClose} closeLabel="Deselect all" />
       {resting ? status.probe : null}
       <CardTop resting={resting}>
         {/* The names stand in the strip's status line while it rests, so they are hidden there, and the entry after them keeps its place. */}
         <div hidden={resting} style={{ color: theme.color.textMuted, overflowWrap: "anywhere" }}>
           {names}
         </div>
-        {lead ? <GroupBarHp tokens={tokens} rest={rest ? { resting, scrolls, items: restItems, shown: drawn, onFit: setDrawn, onStatus: setEntry } : undefined} /> : resting ? (
+        {lead ? <GroupBarHp tokens={tokens} rest={rest ? { resting, scrolls, items: restItems, shown: drawn, onFit: setDrawn, onStatus: setEntry, ...head.rest } : undefined} /> : resting ? (
           <>
-            <GroupBarHp tokens={tokens} rest={{ resting, scrolls, items: restItems, shown: drawn, onFit: setDrawn, onStatus: setEntry }} />
+            <GroupBarHp tokens={tokens} rest={{ resting, scrolls, items: restItems, shown: drawn, onFit: setDrawn, onStatus: setEntry, ...head.rest }} />
             <RestRow items={restItems} onFit={setDrawn} />
           </>
         ) : (
@@ -1170,6 +1174,26 @@ function useGroupSaveStart(tokenIds: readonly string[]): { start(): void; confir
 /** The group's HP entry, and the strip's lead on an upright phone. */
 function GroupBarHp(props: { tokens: readonly ViewToken[]; rest?: HpRest }) {
   return <GroupHpEntry tokens={props.tokens} place="bar" rest={props.rest} />;
+}
+
+/**
+ * What the resting strip's header holds of what its row left out
+ * (barButtons.ts restHeadButtons), and the place in it that the HP entry
+ * draws Crit into, so the toggle keeps the entry's own state wherever it
+ * stands. The alerts' summary takes the whole of the header's room.
+ */
+function useRestHead(restIds: readonly string[], drawn: readonly string[] | null, scrolls: boolean, entry: EntryStatus) {
+  const { strip } = useContext(FrameContext);
+  const [place, setPlace] = useState<HTMLElement | null>(null);
+  const holds = strip !== null && !scrolls;
+  const ids = holds ? restHeadButtons(entry.critOffered ? ["crit", ...restIds] : restIds, drawn, strip.width) : [];
+  const critInHead = holds && strip.summary === null && headHoldsCrit(strip.width);
+  return {
+    ids,
+    holdsCrit: critInHead && ids.includes("crit"),
+    rest: { critInHead, critPlace: place },
+    critPlace: <span key="crit" ref={setPlace} style={{ flex: "none", display: "flex" }} />,
+  };
 }
 
 /** The strip's Conditions, which expands the card with its drawer open: in its quick row, or its icon alone in its header where the row has no room (barButtons.ts restHeadButtons). */
