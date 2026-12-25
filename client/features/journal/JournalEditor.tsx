@@ -253,17 +253,17 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
     <Loading text={connected ? "Saving the page…" : "Waiting for the connection to save…"} />
   ) : null;
 
-  const dialog = { title: props.page ? `Edit ${props.page.title}` : "New page", width: "md", phone: "fill", onClose: close, backClose: true, news, footer, status } as const;
+  const dialog = { title: props.page ? `Edit ${props.page.title}` : "New page", width: "md", phone: "fill", onClose: close, news, footer, status } as const;
   if (clash)
     return (
-      <Dialog {...dialog}>
+      <Dialog {...dialog} backClose>
         <Held held={saving} aria-busy={saving}>
           <VersionsPage edit={clash} onSettle={edit.settle} />
         </Held>
       </Dialog>
     );
   return (
-    <Dialog {...dialog}>
+    <Dialog {...dialog} backClose>
       {/* Disabled as a whole while a save is pending: every field, picker and block button at once, as editDraft refuses their edits. */}
       <Held held={saving} aria-busy={saving}>
         <Parts>
