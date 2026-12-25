@@ -21,7 +21,7 @@ import {
 } from "../features/log/format.ts";
 import { buttonNames, canEdit, editTurn, foldEdits, withLiveEdits, type EditContext, type EditedMark, type RowButtons } from "../features/log/edits.ts";
 import { EDIT_NO_LONGER, editing, endEdit, openEdit, saveEdit, saveOff } from "../features/log/editSession.ts";
-import { addressed, chatComposerSlot, choices, compose, composerOp, ended, goesOn, layerKey, putBack, receiver, replying, replyLine, replyName, returnedLine, setAside, topLayer, typed, waiting, writtenBy, type EditLayer } from "../features/log/composer.ts";
+import { addressed, chatComposerSlot, choices, compose, composerOp, ended, goesOn, layerKey, putBack, receiver, replying, replyLine, replyName, returnedLine, setAside, topLayer, typed, waiting, writtenBy, type ComposerLayer, type EditLayer } from "../features/log/composer.ts";
 import { sendChat } from "../features/log/send.ts";
 import { canUndoLogLine } from "../features/encounter/hpLog.ts";
 import { useConfirmedSeq } from "../features/encounter/hooks.ts";
@@ -39,6 +39,7 @@ import { effectiveZoom } from "../features/device/layout.ts";
 import { startInScrollBox } from "../lib/reveal.ts";
 import { useScheme } from "../lib/scheme.ts";
 import { isComposing } from "../lib/composing.ts";
+import { SHOWS_ATTR } from "../lib/doubleTap.ts";
 import { fieldHome, leaveField } from "../lib/escape.ts";
 import { theme } from "../lib/theme.ts";
 import { useScoped } from "../state/scope.ts";
@@ -702,10 +703,15 @@ function editWhat(edit: EditLayer): string {
   return edit.message.kind === "whisper" ? "whisper" : "message";
 }
 
-/** What a line over the field says, and beside it the one button that acts on it, where there is one. */
-function FieldLine(props: { id?: string; text: string; alert: boolean; aside: string | null; children?: ReactNode }) {
+/**
+ * What a line over the field says, and beside it the one button that acts on
+ * it, where there is one. The next message's line can take its place with
+ * the same button in it, so the line names whose it is (`of`) and the second
+ * half of a double tap reaches nothing there (lib/doubleTap.ts).
+ */
+function FieldLine(props: { id?: string; of: ComposerLayer; text: string; alert: boolean; aside: string | null; children?: ReactNode }) {
   return (
-    <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end", gap: theme.space(2) }}>
+    <div {...{ [SHOWS_ATTR]: layerKey(props.of) }} style={{ display: "flex", alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end", gap: theme.space(2) }}>
       <div id={props.id} style={{ flex: "1 1 180px", minWidth: 0, display: "grid", gap: theme.space(0.5), fontSize: theme.font.small, lineHeight: theme.leading.body, overflowWrap: "anywhere" }}>
         <span role={props.alert ? "alert" : undefined} style={{ color: props.alert ? theme.color.dangerText : theme.color.text }}>
           {props.text}
@@ -853,27 +859,27 @@ function Composer(props: { names: LogNames; me: string; shown: boolean; saved: b
     >
       <div {...guard} style={{ display: "contents" }}>
         {back[0] ? (
-          <FieldLine text={back[0].said} alert aside={back.length > 1 ? `${back.length - 1} more ${back.length === 2 ? "was" : "were"} not sent either.` : null}>
+          <FieldLine of={back[0]} text={back[0].said} alert aside={back.length > 1 ? `${back.length - 1} more ${back.length === 2 ? "was" : "were"} not sent either.` : null}>
             <Button size="sm" variant="quiet" icon="undo" aria-label={`Put back ${back[0].what}`} onClick={() => compose(slot, me, (s) => putBack(s, layerKey(back[0]!), members), true)} style={{ flex: "none", marginInlineEnd: -QUIET_INSET }}>
               Put back
             </Button>
           </FieldLine>
         ) : null}
         {reply && line ? (
-          <FieldLine id={lineId} text={line.text} alert={line.gone} aside={aside}>
+          <FieldLine id={lineId} of={reply} text={line.text} alert={line.gone} aside={aside}>
             <Button size="sm" variant="quiet" icon="close" aria-label={`End reply to ${replyName(reply, members)}`} onClick={() => end(true)} style={{ flex: "none", marginInlineEnd: -QUIET_INSET }}>
               End reply
             </Button>
           </FieldLine>
         ) : null}
         {returned ? (
-          <FieldLine id={lineId} text={returnedLine(returned, members, me)} alert aside={aside}>
+          <FieldLine id={lineId} of={returned} text={returnedLine(returned, members, me)} alert aside={aside}>
             <Button size="sm" variant="quiet" icon="delete" aria-label={`Discard ${returned.what}`} onClick={() => end(true)} style={{ flex: "none", marginInlineEnd: -QUIET_INSET }}>
               Discard
             </Button>
           </FieldLine>
         ) : null}
-        {edit ? <FieldLine id={lineId} text={`Editing your ${editWhat(edit)} from ${time(edit.message.at)}. It goes to the same people.`} alert={false} aside={aside} /> : null}
+        {edit ? <FieldLine id={lineId} of={edit} text={`Editing your ${editWhat(edit)} from ${time(edit.message.at)}. It goes to the same people.`} alert={false} aside={aside} /> : null}
         {addressee === null ? null : (
           <Select aria-label="Send to" search="log.send-to" error={chosen.gone} value={chosen.gone ? "" : addressee.to} onChange={(e) => compose(slot, me, (s) => addressed(s, key, e.target.value, members))}>
             {chosen.gone ? (

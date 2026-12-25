@@ -361,6 +361,31 @@ describe("words the room did not take", () => {
     assert.deepEqual([p.field().value, p.held()], ["", null]);
   });
 
+  test("one after another give their line the same button, and it says whose it is, so a double tap on Discard ends one", async () => {
+    const p = await pats();
+    await p.run((await p.whisper("morgan", "One")).action);
+    for (const text of ["He lies", "Twice"]) {
+      await type(text);
+      await p.send();
+      await p.run((await p.whisper("morgan", "Two")).action);
+    }
+    await pointer(p.button("End reply to Morgan")!);
+    await p.members(without);
+    await p.gone();
+    await p.gone();
+    const shows = (name: string) => p.button(name)!.closest("[data-shows]")!.getAttribute("data-shows");
+    const back = shows("Put back your reply to Morgan");
+    await pointer(p.button("Put back your reply to Morgan")!);
+    assert.notEqual(shows("Put back your reply to Morgan"), back);
+    await pointer(p.button("Put back your reply to Morgan")!);
+    const discard = p.button("Discard your reply to Morgan")!;
+    const [text, over] = [p.field().value, shows("Discard your reply to Morgan")];
+    await pointer(discard);
+    assert.equal(p.button("Discard your reply to Morgan"), discard);
+    assert.notEqual(shows("Discard your reply to Morgan"), over);
+    assert.deepEqual([text, p.field().value].sort(), ["He lies", "Twice"]);
+  });
+
   test("wait over newer words with a button that puts them back, and focus never lands in words from before", async () => {
     const p = await pats();
     const { action } = await p.whisper("morgan", "One");
