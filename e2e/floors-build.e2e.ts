@@ -9,7 +9,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { LEAVE_PLAYERS_ASK } from "#shared/limits.ts";
 import type { RoomState, Scene } from "#shared/model.ts";
 import { floorRoot } from "../client/features/floors/ids.ts";
-import { ConsoleWatch, expandBar, goToFloor, OpSocket, openSceneGroup, openSideTab, pressFit, reopenRoom, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, wholeInReach, openSceneMenu, type Server } from "./harness.ts";
+import { ConsoleWatch, expandBar, goToFloor, OpSocket, openSceneGroup, openSideTab, pressFit, reopenRoom, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, wholeInReach, openSceneMenu, type Server, barControl } from "./harness.ts";
 import { pressFast } from "./helpers/pace.ts";
 import { PRESS_SETTLED_MS } from "./helpers/pressAgain.ts";
 import { undoSetup } from "./helpers/undoScope.ts";
@@ -123,7 +123,7 @@ async function selectToken(name: string, cell: { x: number; y: number }): Promis
 
 /** Opens Move to floor in a bar and returns its list. */
 async function moveList(bar: Locator): Promise<Locator> {
-  const open = bar.getByRole("button", { name: /^(Move to floor…|Floor…)$/ });
+  const open = await barControl(bar, /^(Move to floor…|Floor…)$/);
   await open.scrollIntoViewIfNeeded();
   await open.click();
   const list = bar.locator(floorRoot("move-list"));

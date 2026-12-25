@@ -9,6 +9,7 @@ import sharp from "sharp";
 import { mapCanvasBox, ConsoleWatch, openSideTab, OpSocket, pagePoint, pickOption, pickTool, readCamera, reopenRoom, Shots, sideTabName, SocketWatch, startServer, waitFor, wholeInReach, type Server } from "./harness.ts";
 import { previewAs } from "./helpers/groups.ts";
 import { alignmentLines, LIMIT_PX, measureAlignment } from "./helpers/alignment.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 import { isometric, toView, toWorld, type Turn, type ViewPoint } from "../client/lib/view.ts";
 import type { Op } from "../shared/protocol.ts";
 import { placedOnHex } from "../shared/rules/footprint.ts";
@@ -1679,9 +1680,12 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
     const bar = (name: string) => dm.getByRole("dialog", { name: `${name} actions` });
     await dm.mouse.click(both.x, both.y);
     await bar("Front").waitFor();
+    // The other half of a double click means nothing on the map while a card opens or changes under it.
+    await pressSettled();
     await dm.mouse.click(both.x, both.y);
     await bar("Behind").waitFor();
     await shots.take(dm, "iso-41-dm-tap-again-behind");
+    await pressSettled();
     await dm.mouse.click(both.x, both.y);
     await bar("Front").waitFor();
     await dm.keyboard.press("Escape");
