@@ -5,7 +5,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { uuidv7 } from "#shared/ids.ts";
-import { barControl, ConsoleWatch, expandBar, namedId, openPage, OpSocket, openSideTab, pagePoint, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { barControl, ConsoleWatch, namedId, openPage, OpSocket, openSideTab, pagePoint, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { foldLine, openGroup, openStatBlock } from "./helpers/groups.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
@@ -65,6 +65,8 @@ const AMOUNTS_PX = 48;
 const NARROW_PX = 48;
 /** The room the band's rule keeps for a roll's header over it (bandSticks.ts ROLL_HEADER_ROOM). */
 const ROLL_HEADER_PX = 60;
+/** The band's padding and line under its entry (QuickBand.tsx FOOT). */
+const BAND_FOOT_PX = 9;
 /** After this long without a press or key in the band, a change of its height is someone else's again (QuickBand.tsx OWN_MS). */
 const OWN_PRESS_MS = 1_100;
 
@@ -126,9 +128,9 @@ const windowOf = (page: Page, name: string) => page.getByRole("dialog", { name: 
 const tokenPanel = (page: Page) => page.getByRole("tabpanel", { name: "Token", exact: true }).or(page.getByRole("region", { name: "Token", exact: true }));
 const hpField = (scope: Locator) => scope.getByRole("textbox", { name: "HP change", exact: true });
 
-type Band = { sticks: boolean; height: number; room: number; wrapped: boolean; gap: number; beside: boolean; amounts: number; narrow: boolean; top: number; paneTop: number; scrolled: number };
+type Band = { sticks: boolean; height: number; resting: number; room: number; wrapped: boolean; gap: number; beside: boolean; amounts: number; narrow: boolean; top: number; paneTop: number; scrolled: number };
 
-/** The band as drawn: heights in layout px, places in the page's. `amounts` counts the lines its rolled amounts take, and `narrow` says the numbers have a line of their own whatever they are (globals.css). */
+/** The band as drawn: heights in layout px, places in the page's. `resting` ends with the entry's own lines, over any rolled amounts. `amounts` counts the lines those take, and `narrow` says the numbers have a line of their own whatever they are (globals.css). */
 function measured(panel: Locator): Promise<Band> {
   return bandOf(panel).evaluate((node) => {
     const el = node as unknown as El;
@@ -140,6 +142,7 @@ function measured(panel: Locator): Promise<Band> {
     return {
       sticks: el.getAttribute("data-quick-band") === "sticks",
       height: el.offsetHeight,
+      resting: ((el.querySelector("[data-hp-rows]")!.getBoundingClientRect().bottom - el.getBoundingClientRect().top) * el.offsetHeight) / el.getBoundingClientRect().height,
       room: pane.clientHeight,
       wrapped: vitals.getBoundingClientRect().top >= heading.getBoundingClientRect().bottom - 1,
       gap: slots === null ? 0 : ((slots.getBoundingClientRect().top - vitals.getBoundingClientRect().bottom) * el.offsetHeight) / el.getBoundingClientRect().height,
@@ -969,7 +972,7 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
       let panel = await panelOf(tablet, run.lirael, "Lirael");
       // Room for the band with its numbers beside the heading, and none for it with them under it: it takes two fifths of the panel at most, the roll header's room with it (bandSticks.ts).
       const tall = await measured(panel);
-      const spare = tall.room - (Math.ceil((tall.height + ROLL_HEADER_PX) * 2.5) + 20);
+      const spare = tall.room - (Math.ceil((tall.resting + BAND_FOOT_PX + ROLL_HEADER_PX) * 2.5) + 20);
       await at(tablet, { width: TABLET.width, height: 720 - spare, scale: 1 });
       panel = await panelOf(tablet, run.lirael, "Lirael");
       await openGroup(panel, "Uses and rest");

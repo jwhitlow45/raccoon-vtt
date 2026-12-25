@@ -296,7 +296,7 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
     await dm.locator(".konvajs-content").first().waitFor();
   });
 
-  test("1a. a character with no block has a fold like Combat's: None yet folded, the help and both buttons opened, and the label lines up at 390 x 844", async () => {
+  test("1a. a character with no block has a fold: None yet folded, the help and both buttons opened, and the label lines up at 390 x 844", async () => {
     const panel = await showBree(ana);
     const fold = foldLine(panel, "Stat block");
     // Open from 900 x 600 up, as the groups design says.
@@ -305,7 +305,7 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
     await fold.click();
     await panel.getByText("None yet").first().waitFor();
     assert.equal(await panel.getByRole("button", { name: "Add a stat block" }).count(), 0, "folded, no buttons");
-    assert.equal(await fold.getAttribute("aria-describedby") !== null, true, "the summary describes the fold");
+    assert.match((await fold.innerText()).replace(/\s+/g, " "), /^Stat block None yet$/, "the fold's own words say it");
     await fold.click();
     await panel.getByRole("button", { name: "Add a stat block" }).waitFor();
     await panel.getByRole("button", { name: "Take a shape" }).waitFor();
@@ -426,7 +426,7 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
     assert.equal(await bar(cy).getByRole("button", { name: "Stat block" }).count(), 0);
   });
 
-  test("2b. lp1-page-a: at 390 x 844 Ana lands on Bree's page, whose folded Stat block row says Level 5, PB +3 and lines up with Combat's, as in the token panel", async () => {
+  test("2b. lp1-page-a: at 390 x 844 Ana lands on Bree's page, whose folded Stat block row says Level 5, PB +3 and lines up with Uses and rest's, as in the token panel", async () => {
     await ana.setViewportSize({ width: 390, height: 844 });
     await reopenRoom(ana);
     await ana.getByRole("status", { name: "Connected" }).first().waitFor();
