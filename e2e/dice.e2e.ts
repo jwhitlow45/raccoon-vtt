@@ -1296,7 +1296,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       await pressFit(dm);
       await tapCell(dm, bounds, { x: 2.5, y: 2.5 });
       const bar = dm.getByRole("dialog", { name: "Aboleth actions" });
-      await bar.getByRole("button", { name: "Roll", exact: true }).click();
+      await (await barControl(bar, "Roll")).click();
       const sheet = dm.locator('dialog[data-rvtt-sheet][aria-label="Dice"]');
       const options = sheet.locator("[data-roll-options]");
       const group = options.getByRole("button", { name: /^Group save, DC 16 WIS/ });
@@ -2382,7 +2382,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       const second = await typed("2d6+3 fire");
       await win.getByRole("button", { name: `Use ${second} (fire)`, exact: true }).click();
       await shots.take(page, "qe-2c-typed-fire");
-      await win.getByRole("button", { name: "Apply", exact: true }).first().click();
+      await win.getByRole("button", { name: "Damage", exact: true }).first().click();
       await waitFor("Goblin A hurt by the entry", () => (hpOf(qe.goblinA) === hp - second ? true : null));
     } finally {
       await ops!.send({ t: "actor.hp", target: { tokenId: qe.goblinA }, change: { kind: "set", cur: 30 } });
@@ -2818,6 +2818,9 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     const sheet = await characterPage(player, run.thornId, "Thorn");
     assert.equal(await headerOf(sheet).count(), 0, "no header before a roll");
     const box = abilityBox(sheet, "Dexterity");
+    // It stands under the parts a turn needs, so the page scrolls to it before anything is watched.
+    await box.scrollIntoViewIfNeeded();
+    await sleep(300);
     await watchHeader(box);
     const count = diceLines(playerSocket).length;
     await pickRow(player, sheet, "Dexterity", /^Dexterity check/);
@@ -2848,7 +2851,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
 
   test("trh-1b. in a phone sheet its content does not fill, the line goes in and the sheet keeps its height, the box stays, and the whole throw plays", async (t) => {
     // A tall phone, since every stat block outgrows a 390 x 844 sheet: here the Sprite's panel, its HP and its block open, leaves room under it.
-    const context = await browser.newContext({ viewport: { width: 390, height: 2800 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+    const context = await browser.newContext({ viewport: { width: 390, height: 3000 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
     try {
       await context.addCookies(await dmContext.cookies(server.origin));
       const page = await context.newPage();

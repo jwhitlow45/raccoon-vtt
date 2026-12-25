@@ -470,7 +470,7 @@ describe("raccoon-vtt dice folds", { timeout: 300_000 }, () => {
     await tapCell(pat, patSocket.state!.scenes[run.sceneId]!.bounds, run.thorn);
     const bar = pat.getByRole("dialog", { name: "Thorn actions" });
     await bar.waitFor();
-    await bar.getByRole("button", { name: "Roll", exact: true }).tap();
+    await (await barControl(bar, "Roll")).tap();
     await dice.waitFor();
     await landed(pat, dice);
     await shots.take(pat, "df-6-pat-390-bar-roll");
@@ -497,14 +497,14 @@ describe("raccoon-vtt dice folds", { timeout: 300_000 }, () => {
     const dice = diceSheet(pat);
     const bar = pat.getByRole("dialog", { name: "Thorn actions" });
     if (!(await bar.isVisible())) await tapCell(pat, patSocket.state!.scenes[run.sceneId]!.bounds, run.thorn);
-    await bar.getByRole("button", { name: "Roll", exact: true }).tap();
+    await (await barControl(bar, "Roll")).tap();
     await landed(pat, dice);
     // Left at its foot, which the sheet keeps for Thorn when it shows again.
     await toFoot(dice.locator("[data-roll-options]"));
     await pat.waitForTimeout(300);
     await closeDiceSheet(pat);
     if (!(await bar.isVisible())) await tapCell(pat, patSocket.state!.scenes[run.sceneId]!.bounds, run.thorn);
-    await bar.getByRole("button", { name: "Roll", exact: true }).tap();
+    await (await barControl(bar, "Roll")).tap();
     await dice.waitFor();
     await landed(pat, dice);
     await shots.take(pat, "df-6c-pat-390-bar-roll-from-foot");
