@@ -12,6 +12,7 @@ import {
   type RefObject,
 } from "react";
 import type { IconName } from "../components/Icon.tsx";
+import type { HeaderMenu } from "../components/HeaderDots.tsx";
 import type { HeaderBack } from "../components/SheetHeader.tsx";
 import { findOpener, markedControl, openerOf, type Opener } from "../lib/opener.ts";
 import { retryableLazy } from "../lib/retryableLazy.ts";
@@ -317,6 +318,9 @@ export function canonicalPanelId(id: string): string {
  * whose opener lives on that page. The first found wins, so a character's
  * page names its row and then the rows around it, and focus survives the
  * page's own delete.
+ *
+ * `menu` holds what can be done to the page as a whole, such as Delete
+ * encounter, behind three dots in the header (components/HeaderDots.tsx).
  */
 export type PanelHeader = {
   title: string;
@@ -325,6 +329,7 @@ export type PanelHeader = {
   armed?: string | null;
   id?: string;
   backTo?: readonly string[];
+  menu?: HeaderMenu | null;
 };
 
 /**
@@ -386,24 +391,46 @@ export function PanelHere(props: { id: string; shown?: boolean; children?: React
  * room, or before the room wires it) the hook does nothing at all, so a
  * panel can adopt it on its own.
  *
- * `onBack` may be a new function on every render: the host always calls
- * the latest one. A change of title, parent or armed label publishes
- * again, in a layout effect, so the header never paints a frame behind.
+ * `onBack` and the menu's `onPick` may be new functions on every render:
+ * the host always calls the latest one. A change of title, parent, armed
+ * label or of what the menu shows publishes again, in a layout effect, so
+ * the header never paints a frame behind.
  */
 export function usePanelHeader(header: PanelHeader | null): void {
   const publish = useContext(PanelHeaderContext);
   const onBack = useRef(header?.onBack);
   onBack.current = header?.onBack;
+  const onPick = useRef(header?.menu?.onPick);
+  onPick.current = header?.menu?.onPick;
   const title = header?.title ?? null;
   const parent = header?.parent ?? null;
   const armed = header?.armed ?? null;
   const id = header?.id;
   // By value, so a list made anew on every render publishes nothing new.
   const backTo = header?.backTo?.join("\n");
+  const menu = menuKey(header?.menu);
   useLayoutEffect(() => {
     if (!publish || title === null || parent === null) return;
-    return publish({ title, parent, armed, onBack: () => onBack.current?.(), ...(id === undefined ? null : { id }), ...(backTo === undefined ? null : { backTo: backTo.split("\n") }) });
-  }, [publish, title, parent, armed, id, backTo]);
+    return publish({
+      title,
+      parent,
+      armed,
+      onBack: () => onBack.current?.(),
+      ...(id === undefined ? null : { id }),
+      ...(backTo === undefined ? null : { backTo: backTo.split("\n") }),
+      ...(menu === null ? null : { menu: menuFrom(menu, (...pick) => onPick.current?.(...pick)) }),
+    });
+  }, [publish, title, parent, armed, id, backTo, menu]);
+}
+
+/** What a page's menu shows, as one value to compare: a menu is made anew on every render. Its items hold nothing but words and marks. Null for none, and for one with nothing in it. */
+export function menuKey(menu: HeaderMenu | null | undefined): string | null {
+  return menu && menu.items.length > 0 ? JSON.stringify([menu.label, menu.items]) : null;
+}
+
+export function menuFrom(key: string, onPick: HeaderMenu["onPick"]): HeaderMenu {
+  const [label, items] = JSON.parse(key) as [string, HeaderMenu["items"]];
+  return { label, items, onPick };
 }
 
 /**

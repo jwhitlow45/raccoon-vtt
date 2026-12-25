@@ -57,11 +57,15 @@ const WRAPPED_TITLE = { overflow: "visible", whiteSpace: "normal", overflowWrap:
  * Expand sheet there too, a sheet that fills the screen gives them a row
  * of their own under the title's (`actionsBelow`).
  *
+ * `dots` open the page's own menu (HeaderDots.tsx). They stand after the
+ * actions, so they keep their place as the dock's buttons come and go.
+ *
  * While the back button asks its question ("Discard changes?"), the
- * question takes the title's place, and any actions in its row step aside
- * until it is answered or put away. A question beside the title and the actions
- * ran past the sheet's edge on a small phone, and the close with it. The
- * title stays in the page, hidden, so the sheet keeps its name.
+ * question takes the title's place, and any actions in its row and the
+ * dots step aside until it is answered or put away. A question beside the
+ * title and the actions ran past the sheet's edge on a small phone, and the
+ * close with it. The title stays in the page, hidden, so the sheet keeps
+ * its name.
  */
 export function SheetHeader(props: {
   title: ReactNode;
@@ -71,6 +75,8 @@ export function SheetHeader(props: {
   level?: 2 | 3;
   back?: HeaderBack | null;
   actions?: ReactNode;
+  /** The page's own menu, from HeaderDots.tsx pageDots. */
+  dots?: ReactNode;
   /**
    * The actions on a row of their own under the title's, where one row
    * would cut their names (actionsSqueezed). A name too long to share the
@@ -154,6 +160,7 @@ export function SheetHeader(props: {
     <>
       {/* One box in both places, with no layout of its own in the row, so the buttons keep focus as they move between the two. */}
       {actions ? <div style={below ? ACTIONS_ROW : IN_ROW}>{actions}</div> : null}
+      {asking ? null : props.dots}
       {props.onHide ? <HideButton label={props.hideLabel ?? "Hide"} onClick={props.onHide} style={push} /> : null}
       {expand ? <IconButton icon={expand.pressed ? "chevronDown" : "chevronUp"} label="Expand sheet" pressed={expand.pressed} onClick={expand.onPress} style={props.onHide ? undefined : push} /> : null}
       {props.onClose ? <IconButton ref={props.closeRef} icon="close" label={closeLabel} onClick={(e) => props.onClose?.(e.timeStamp)} style={props.onHide || expand ? undefined : push} /> : null}

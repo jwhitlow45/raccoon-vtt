@@ -7,6 +7,7 @@ import { pictureCopy, UNDER_DIM, UNDER_DIM_ATTR, useBackSwipe, usePagePictures, 
 import { useSheetDialog } from "../lib/modalDialog.ts";
 import { DraftScope, useDraftRegistry, useSheetSwipe } from "../lib/sheetSwipe.ts";
 import { statusBand, theme } from "../lib/theme.ts";
+import { pageDots } from "./HeaderDots.tsx";
 import { askFitsExpand, headerStacks, SHEET_MAX_WIDTH, sheetFoot, sheetKeyboard, sheetRestHeight, sheetTop } from "./sheetCap.ts";
 import { useSheetArrows } from "./SheetGrabber.tsx";
 import { actionsSqueezed, SheetHeader, type HeaderBack } from "./SheetHeader.tsx";
@@ -197,7 +198,7 @@ export function Sheet(props: {
   // Filled, the sheet has the height for a second row of buttons. With the keyboard up it has not.
   const actionsBelow = filled && view === null && actionsSqueezed(props.headerWidth, actionCount);
   const inRow = actionsBelow ? 0 : actionCount;
-  const stacked = headerStacks({ width: props.headerWidth, buttons: (back ? 1 : 0) + (onHide ? 1 : 0) + (canExpand ? 1 : 0) + 1 + inRow, actions: inRow > 0 });
+  const stacked = headerStacks({ width: props.headerWidth, buttons: (back ? 1 : 0) + (subpage?.menu ? 1 : 0) + (onHide ? 1 : 0) + (canExpand ? 1 : 0) + 1 + inRow, actions: inRow > 0 });
   const expandShown = canExpand && (!back?.armed || askFitsExpand(props.headerWidth));
   const insetTop = sheetTop(inset.top, keyboard);
   const insetBottom = sheetFoot(inset.bottom, keyboard);
@@ -293,6 +294,7 @@ export function Sheet(props: {
           title={subpage?.title ?? props.title}
           back={back}
           actions={props.actions}
+          dots={pageDots(subpage)}
           actionsBelow={actionsBelow}
           onClose={props.onClose}
           closeLabel={`Close ${props.title}`}

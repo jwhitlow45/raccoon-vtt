@@ -28,6 +28,7 @@ import { MapStage } from "../canvas/Stage.tsx";
 import { Button } from "../components/Button.tsx";
 import { ConnectionDot, ReconnectNotice, useReconnectDue } from "../components/ConnectionStatus.tsx";
 import { Card, Page } from "../components/Field.tsx";
+import { pageDots } from "../components/HeaderDots.tsx";
 import { LoadBoundary } from "../components/LoadBoundary.tsx";
 import { SectionLabel } from "../components/Panel.tsx";
 import { Row } from "../components/Row.tsx";
@@ -838,7 +839,7 @@ function RoomPage() {
    * Worked out from the layout, the safe areas and the bars, never measured.
    */
   const sideWidth = sideSheetWidth(width);
-  const sideHeader = headerStacks({ width: sideWidth - safe.right - 2 * theme.line.border, buttons: mounted ? 3 : 1, actions: false }) ? SHEET_HEADER_STACKED : SHEET_HEADER;
+  const sideHeader = headerStacks({ width: sideWidth - safe.right - 2 * theme.line.border, buttons: mounted ? (subpages[mounted.id]?.menu ? 4 : 3) : 1, actions: false }) ? SHEET_HEADER_STACKED : SHEET_HEADER;
   const sheetModeNow: SheetMode = !landscape ? "bottom" : sheetMode({ height, safeTop: safe.top, safeBottom: safe.bottom, topBars: topInset, header: sideHeader });
   // An upright sheet swiped up fills the screen in the very short mode's shape (docs/design/design-v1-sheet-swipe.md 4.7), so all that follows from that shape follows from either: the dock's buttons in the header, the fold, the notices inside.
   const filled = sheetModeNow === "bottom" && sheetExpanded;
@@ -3840,7 +3841,7 @@ function SidePane(props: {
   useSubpageFocus(props.subpage, { title: titleRef, body: bodyRef, root: rootRef, fallback: props.fallback });
   usePanelScroll(props.panelId, props.subpage, bodyRef, props.subject);
   const header = props.subpage ? (
-    <SheetHeader compact title={props.subpage.title} back={subpageBack(props.subpage)} titleRef={titleRef} titleId={titleId} />
+    <SheetHeader compact title={props.subpage.title} back={subpageBack(props.subpage)} dots={pageDots(props.subpage, true)} titleRef={titleRef} titleId={titleId} />
   ) : props.cutTitle ? (
     // On a touch pointer, a name More cuts is named in full above the panel (docs/design/design-v1-panel-tabs.md 3.8, docs/design/design-v1-icons-2.md 3.1). A subpage's header names it in its Back instead.
     <SheetHeader compact title={props.cutTitle} />
