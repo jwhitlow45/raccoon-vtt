@@ -2873,7 +2873,8 @@ async function patCombatScreens(sweep: Sweep, page: Page): Promise<void> {
   await add.getByRole("checkbox", { name: "Spend an amount" }).check();
   await sweep.measure(page, "cr-add-own", add);
   await add.getByRole("button", { name: "Cancel", exact: true }).click();
-  await add.getByRole("button", { name: "Discard changes?", exact: true }).click();
+  await pressSettled();
+  await add.getByRole("button", { name: "Discard", exact: true }).click();
   await add.waitFor({ state: "detached" });
 
   await resourceRow(scope, "Rage").getByRole("button", { name: "Edit Rage" }).click();
@@ -3282,8 +3283,14 @@ async function slotScreens(sweep: Sweep, page: Page): Promise<void> {
   await classes.getByRole("button", { name: "Remove Wizard" }).click();
   await classes.getByText(/^Saving lowers Thorn's level from 7 to 5/).waitFor();
   await sweep.measure(page, "slots-classes-lowering", classes);
+  await classes.getByRole("button", { name: "Save", exact: true }).click();
+  const lowers = classes.getByRole("group", { name: "Lower Thorn to level 5?" });
+  await lowers.waitFor();
+  await sweep.measure(page, "slots-classes-lowering-asks", classes);
+  await lowers.getByRole("button", { name: "Keep editing", exact: true }).click();
   await classes.getByRole("button", { name: "Cancel", exact: true }).click();
-  await classes.getByRole("button", { name: "Discard changes?" }).click();
+  await pressSettled();
+  await classes.getByRole("button", { name: "Discard", exact: true }).click();
   await classes.waitFor({ state: "detached" });
 
   await ops.send({ t: "actor.hp", target: { characterId: run.ids.thornChar }, change: { kind: "damage", amount: 4 } });
@@ -4489,6 +4496,8 @@ const CASES = `
 <div data-case="labels-inner"><label style="display: flex; gap: 8px"><input type="checkbox" style="margin: 0">One</label><label style="display: flex; gap: 8px"><input type="checkbox" style="margin: 0">Two</label><label style="display: flex; gap: 8px"><input type="checkbox" style="margin: 0 0 0 6px">Three</label></div>
 <div data-case="li-inner"><ul style="list-style: none; padding: 0; margin: 0"><li><span>One</span></li><li><span>Two</span></li><li><span style="margin-left: 6px">Three</span></li></ul></div>
 <div data-case="mixed-rows"><div>Plain one</div><label style="display: flex"><span style="margin-left: 6px">Label two</span></label><div>Plain three</div></div>
+<div data-case="chosen-frame" style="display: grid; gap: 12px"><div role="radiogroup" aria-label="Add from" data-kind-frame="" style="display: flex; border: 1px solid #889; border-radius: 10px; background: #334"><label style="flex: 1; text-align: center"><input type="radio" name="chosen-frame" style="position: absolute; opacity: 0">From a class</label><label style="flex: 1; text-align: center; background: #445"><input type="radio" name="chosen-frame" checked style="position: absolute; opacity: 0">Your own</label></div><div>Name</div><div>Spend an amount</div><div>Count</div></div>
+<div data-case="chosen-frame-drift" style="display: grid; gap: 12px"><div role="radiogroup" aria-label="Add from" data-kind-frame="" style="display: flex; border: 1px solid #889; border-radius: 10px; background: #334; margin-left: 3px"><label style="flex: 1; text-align: center"><input type="radio" name="chosen-frame-drift" style="position: absolute; opacity: 0">From a class</label><label style="flex: 1; text-align: center; background: #445"><input type="radio" name="chosen-frame-drift" checked style="position: absolute; opacity: 0">Your own</label></div><div>Name</div><div>Spend an amount</div><div>Count</div></div>
 <div data-case="chosen-option" role="radiogroup" aria-label="Targets" style="display: grid; gap: 2px"><label style="padding: 0 12px">The creature that set it off</label><label style="padding: 0 12px; background: #445">Everyone in an area</label><label style="padding: 0 12px">No one</label></div>
 <div data-case="chosen-option-drift" role="radiogroup" aria-label="Targets" style="display: grid; gap: 2px"><label style="padding: 0 12px">The creature that set it off</label><label style="padding: 0 12px; margin-left: 3px; background: #445">Everyone in an area</label><label style="padding: 0 12px">No one</label></div>
 <div data-case="chosen-in-12" role="radiogroup" aria-label="Targets" style="display: grid; gap: 2px"><label style="padding: 0 12px">The creature that set it off</label><label style="padding: 0 12px; margin-left: 12px; background: #445">Everyone in an area</label><label style="padding: 0 12px">No one</label></div>
@@ -4644,6 +4653,12 @@ const CASES = `
     <div style="flex: 1 1 auto; min-width: 0; display: flex; justify-content: flex-end"><input style="width: 96px"></div>
   </div>
 </div>
+<div data-case="sentence-stacked" style="width: 250px">
+  <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px">
+    <div style="flex: 1 1 180px; min-width: 0"><p style="margin: 0">Nothing left.</p></div>
+    <button>Undo setup</button>
+  </div>
+</div>
 <div data-case="label-stacked" style="width: 250px">
   <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 44px">
     <label style="flex: 1 1 min(110px, 40%); min-width: 0">It lasts</label>
@@ -4703,6 +4718,14 @@ const CASES = `
   <span style="display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px"><span style="flex: 1 1 auto; display: flex; align-items: center"><span style="flex: none; width: 60px">Pat</span><button style="flex: none; width: 60px; padding: 0; margin: -12px 0; border: none; background: none">Edited</button></span><button style="flex: none; margin: -12px 0; border: none; background: none">Edit</button></span>
   <span>I rolled a 15</span>
 </li></ul></div>
+<div data-case="reach-over-line"><ul style="margin: 0; padding: 0; list-style: none"><li style="display: grid; gap: 2px">
+  <span style="display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px"><span style="flex: 1 1 auto">Pat</span><div style="flex: none; margin: -12px 0"><div data-line="" style="display: flex; align-items: center"><button style="border: none; background: none">Edit</button></div></div></span>
+  <span>I rolled a 15</span>
+</li></ul></div>
+<div data-case="reach-over-line-high"><ul style="margin: 0; padding: 0; list-style: none"><li style="display: grid; gap: 2px; align-content: start; height: 60px">
+  <span style="display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px"><span style="flex: 1 1 auto">Pat</span><div style="flex: none; margin: -12px 0"><div data-line="" style="display: flex; align-items: center"><button style="border: none; background: none">Edit</button></div></div></span>
+  <span>I rolled a 15</span>
+</li></ul></div>
 <div data-case="hint-high">
   <div style="height: 44px; padding: 6px 10px; background: #333; overflow: hidden"><div style="font-size: 13px; line-height: 1.4; white-space: nowrap">Drag to measure. Tap to add a waypoint.</div></div>
 </div>
@@ -4735,6 +4758,12 @@ const CASES = `
 </div>
 <div data-case="buttons-wrap" style="width: 280px">
   <div style="display: flex; flex-wrap: wrap; gap: 4px"><button>Ask to search</button><button>Ask to disarm</button><button>Set it off</button></div>
+</div>
+<div data-case="buttons-pair" style="width: 280px">
+  <div style="display: flex; flex-wrap: wrap; gap: 4px"><button>Ask to search</button><button>Ask to disarm</button><div data-line="" style="display: flex; flex-wrap: wrap; gap: 4px"><button>Set</button><button>Undo</button></div></div>
+</div>
+<div data-case="buttons-pair-one" style="width: 280px">
+  <div style="display: flex; flex-wrap: wrap; gap: 4px"><button>Ask to search</button><button>Ask to disarm</button><div data-line="" style="display: flex; flex-wrap: wrap; gap: 4px"><button>Set it off</button></div></div>
 </div>
 <div data-case="buttons-share" style="width: 280px">
   <div style="display: flex; flex-wrap: wrap; gap: 4px"><button style="flex: 1 1 auto">Ask to search</button><button style="flex: 1 1 auto">Ask to disarm</button><button style="flex: 1 1 auto">Set it off</button></div>
@@ -5101,6 +5130,8 @@ export function helperTest(): void {
       await passes("label-beside");
       // A FieldRow's label stacked over a field that fills the line is a heading over it. A label above a field that leaves its words room beside it is alone.
       await passes("label-stacked");
+      // A sentence alone in a box of its own heads what follows as one that stands there itself does.
+      await passes("sentence-stacked");
       await caught("label-room", "wrap-label");
       await caught("remove-alone", "wrap-orphan");
       await passes("remove-held");
@@ -5122,6 +5153,9 @@ export function helperTest(): void {
       await caught("reach-over-high", "center");
       await caught("reach-over-painted", "center");
       await passes("reach-over-wrapped");
+      // The same reach given by a box around a line that holds the control alone.
+      await passes("reach-over-line");
+      await caught("reach-over-line-high", "center");
       await caught("hint-high", "center");
       await passes("hint-centered");
       // A group header whose short summary wrapped under its name at the row's end, beside the name across but on a line of its own: one block of two lines, centered as one (DPFIX-MEASURE). Set high, it is caught.
@@ -5154,6 +5188,9 @@ export function helperTest(): void {
       await caught("icon-over-words", "center");
       await passes("chips-wrap");
       await caught("buttons-wrap", "wrap-orphan");
+      // Two buttons kept together on the last line are a line of two. One in such a part is alone still.
+      await passes("buttons-pair");
+      await caught("buttons-pair-one", "wrap-orphan");
       await passes("buttons-share");
       // A lone part counts as filling its line only when it does, within the limit.
       await caught("lone-short", "wrap-orphan");
@@ -5270,6 +5307,9 @@ export function helperTest(): void {
       await caught("mixed-rows", "edge");
       // An option meets its kin by its words, so a chosen option's fill places nothing: moved by 3, 12 or 13 px, its words have drifted, even where its fill lands on its kin's words.
       await passes("chosen-option");
+      // A choice in one frame meets the rows by its frame, whichever option is chosen.
+      await passes("chosen-frame");
+      await caught("chosen-frame-drift", "edge");
       await passes("chosen-checked");
       await caught("chosen-option-drift", "edge");
       await caught("chosen-in-12", "edge");

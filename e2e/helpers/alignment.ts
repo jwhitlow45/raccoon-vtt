@@ -89,6 +89,7 @@ import { BADGE_PX } from "../../client/features/traps/badge.ts";
  * - A part that asks for a line of its own (`flex-basis: 100%`, as a
  *   row's hint), or grows to fill the line it wrapped onto within the
  *   limit (a window's buttons share each line), never counts as alone.
+ *   Two buttons kept together (a Line in a Line) are a line of two.
  * - A set of choices wraps any of them alone: a radio group, or parts
  *   each rounded down half their height at both ends (chips' pills, and
  *   circles). It is one list, not a line of different parts. A part
@@ -1199,12 +1200,19 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
     return cs.getPropertyValue("overflow-x") !== "visible" || cs.getPropertyValue("overflow-y") !== "visible";
   };
 
+  /** How far a control's tap area hangs over the line above or below its own: by its own negative margin, or by that of the box around the Line it has to itself (client/panels/LogPanel.tsx ROW_ACT). */
+  function hung(el: DomElement, side: "margin-top" | "margin-bottom"): number {
+    const by = (n: DomElement) => Math.max(0, -num(style(n), side)) * zoomOf(n);
+    const line = el.parentElement;
+    const around = line && line.matches("[data-line]") && line.children.length === 1 ? line.parentElement : null;
+    return by(el) + (around && around.children.length === 1 && !paints(around) ? by(around) : 0);
+  }
+
   /** An element's box, without what an unpainted control's negative margins lay over the lines above and below its own (client/panels/LogPanel.tsx ROW_ACT). */
   function boxInLine(el: DomElement): Box {
     const r = rectOf(el);
     if (!el.matches(INTERACTIVE) || paints(el)) return r;
-    const over = (side: "top" | "bottom") => Math.max(0, -num(style(el), `margin-${side}`)) * zoomOf(el);
-    return { ...r, t: r.t + over("top"), b: r.b - over("bottom") };
+    return { ...r, t: r.t + hung(el, "margin-top"), b: r.b - hung(el, "margin-bottom") };
   }
 
   /**
@@ -1216,8 +1224,7 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
   const heldBy = (el: DomElement): Box => {
     const box = rectOf(el);
     if (paints(el)) return box;
-    const out = (side: string) => Math.max(0, -num(style(el), side)) * zoomOf(el);
-    return { ...box, t: box.t + out("margin-top"), b: box.b - out("margin-bottom") };
+    return { ...box, t: box.t + hung(el, "margin-top"), b: box.b - hung(el, "margin-bottom") };
   };
 
   /**
@@ -1452,8 +1459,10 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
    * the row starts at the words in it. `inset` marks a nested list
    * or group whose content starts at its own padding or margin, which the
    * column takes as a column of its own only when it sits an indent step
-   * past the column's edge. Null for a disclosure, whose body starts under
-   * its chevron, and for a row with nothing to start. Null for a
+   * past the column's edge. A choice in one frame starts at its frame,
+   * whichever option is chosen, as its options center their words. Null for
+   * a disclosure, whose body starts under its chevron, and for a row with
+   * nothing to start. Null for a
    * separator too: every menu draws it across its whole width by design
    * (components/Menu.tsx), and from 160% its 1 px line is tall enough to
    * show, where it read as a row 20 px off its items' words.
@@ -1461,6 +1470,7 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
   function edgeOf(row: DomElement): { words: number | null; box: number | null; notice: boolean; inset: boolean } | null {
     if (row.matches('[role="separator"], hr')) return null;
     if (row.matches("[aria-expanded]") || row.querySelector(":scope > [aria-expanded], :scope > * > [aria-expanded]")) return null;
+    if (row.matches("[data-kind-frame]")) return { words: null, box: round(rectOf(row).l), notice: false, inset: false };
     const parts = atomsOf(row).filter((a) => a.start);
     const box = paints(row) ? round(rectOf(row).l) : null;
     const nested = row.matches('ul, ol, fieldset, [role="group"], [role="list"], [role="radiogroup"]');
@@ -1653,7 +1663,8 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
           };
           // A part that holds nothing to read, as a picture or a bare swatch, is neither a name nor a control. It takes no side in the label check: an icon beside a name still names the controls under it, and an icon alone under words is still alone (FU40AC-OPUS-4).
           const blank = (it: Item) => isEl(it.node) && !FIELD.includes(tag(it.node)) && !it.node.matches(CONTROL) && atomsOf(it.node).length === 0;
-          const prose = (it: Item) => isEl(it.node) && /^(h[1-6]|p)$/.test(tag(it.node));
+          // Whether it stands there itself or alone in a box of its own, as the words of an end row do (client/features/dm/EndRow.tsx).
+          const prose = (it: Item) => isEl(it.node) && [it.node, ...(it.node.children.length === 1 ? [it.node.children[0]!] : [])].some((n) => /^(h[1-6]|p)$/.test(tag(n)));
           const pill = (it: Item) => isEl(it.node) && cornerDown(it.node, it.box.b - it.box.t) >= (it.box.b - it.box.t) / 2 - 0.5;
           const choices = el.getAttribute("role") === "radiogroup" || items.every(pill);
           // A part that grows to fill its line is a line of its own, as a window's buttons share each line they wrap onto.
@@ -1661,6 +1672,8 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
           const fills = (it: Item) => it.box.l <= content.l + LIMIT && it.box.r >= content.r - LIMIT;
           // An Add ends the list it adds to, on whichever line that ends.
           const adds = (it: Item) => isEl(it.node) && (it.node.matches('[data-kind="add"]') || it.node.querySelector('[data-kind="add"]') !== null) && el.getAttribute("role") === "list";
+          // Two buttons kept together (a Line in a Line, components/kinds/ActionRow.tsx) are a line of two, as a legendary row's last action with its Restore, so neither is alone.
+          const pair = (it: Item) => isEl(it.node) && it.node.matches("[data-line]") && it.node.querySelectorAll("button").length >= 2;
           // A name stacked above controls that leave its words no room beside them is a heading over them, as a FieldRow stacks its label over a field that does not fit (docs/design/design-v1-polish.md R2). It is alone only where its words would fit in the room the controls leave on their line.
           const gap = num(cs, "column-gap") * zoomOf(el);
           const roomBeside = (named: Item[], controls: Item[]) => {
@@ -1691,7 +1704,7 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
             // Names with no room beside their controls head them, but the last part above may still share a line with a lone part under it, as a crest and a short title over a header's actions.
             if (named && roomBeside(prev, cur)) {
               push({ check: "wrap-label", role: roleOf(el), name: nameOf(el), offset: round(mid(cur[0]!.box) - mid(prev[0]!.box)), box: union([...prev, ...cur].map((it) => it.box)), what: `${prev.map((it) => it.what).join(" + ")} alone above ${cur.map((it) => it.what).join(" + ")}`, detail: `in ${width} px` });
-            } else if (i === lines.length - 1 && cur.length === 1 && prev.length >= 2 && !choices && !fills(cur[0]!) && !adds(cur[0]!) && couldShare(prev, cur[0]!)) {
+            } else if (i === lines.length - 1 && cur.length === 1 && prev.length >= 2 && !choices && !fills(cur[0]!) && !adds(cur[0]!) && !pair(cur[0]!) && couldShare(prev, cur[0]!)) {
               push({ check: "wrap-orphan", role: roleOf(el), name: nameOf(el), offset: round(mid(cur[0]!.box) - mid(prev[0]!.box)), box: union([...prev, ...cur].map((it) => it.box)), what: `${cur[0]!.what} alone under ${prev.map((it) => it.what).join(" + ")}`, detail: `in ${width} px` });
             }
           }

@@ -13,13 +13,13 @@ Object.assign(globalThis, { document: { body: {}, activeElement: null, querySele
 const { DiscardQuestion, Dialog } = await import("../../components/Dialog.tsx");
 const { elementsIn } = await import("../../components/testing/hooks.ts");
 const { useBackClose } = await import("../../lib/backClose.ts");
-const { DISCARD } = await import("../clock/useDiscard.ts");
+const { Remove, Step } = await import("../../components/kinds/index.ts");
+const { DiscardFoot } = await import("../clock/DiscardFoot.tsx");
 const { floating } = await import("../../lib/backClose.testing.ts");
 const { RoomProvider } = await import("../../state/view.ts");
 const { ResourceSheet, OwnFields } = await import("../resources/ResourceSheet.tsx");
 const { ClassesSheet } = await import("../slots/ClassesSheet.tsx");
 const { SheetDialog } = await import("./SheetDialog.tsx");
-const { ConfirmButton, Stepper } = await import("./ui.tsx");
 const { useState } = await import("react");
 
 const RAGE = { id: "rage", name: "Rage", max: 3, used: 1, reset: "long" as const };
@@ -81,7 +81,7 @@ function sheetOver(draw: (onClose: () => void) => ReactNode, sends: "taken" | "n
       return status?.type === DiscardQuestion ? ASKS : ((status?.props.children as string | undefined) ?? null);
     },
     cancel: () => act(dialog().onClose as () => void),
-    discard: () => act(all().find((e) => e.props["aria-label"] === DISCARD)!.props.onClick as () => void),
+    discard: () => act(all().find((e) => e.type === DiscardFoot)!.props.onDiscard as () => void),
     submit: () => act(() => (all().find((e) => e.type === "form")!.props.onSubmit as (e: unknown) => void)({ preventDefault() {} })),
     end() {
       sheet.unmount();
@@ -101,8 +101,8 @@ const drawnBy = (e: Element) => elementsIn((e.type as (props: unknown) => ReactN
 /** The level field of the Classes sheet's one row: `onPending` as each digit is typed, `onCommit` as it loses focus. */
 const level = (sheet: Sheet) => {
   const row = sheet.all().find((e) => "row" in e.props)!;
-  const stepper = drawnBy(row).find((e) => e.type === Stepper)!;
-  return drawnBy(stepper).find((e) => "onCommit" in e.props)!.props as { onPending(n: number | null | undefined): void; onCommit(n: number | null): void };
+  const step = drawnBy(row).find((e) => e.type === Step)!.props as { onPending(n: number | null | undefined): void; onChange(n: number): void };
+  return { onPending: step.onPending, onCommit: step.onChange };
 };
 const own = (sheet: Sheet) => sheet.all().find((e) => e.type === OwnFields)!.props as { draft: { name: string }; onChange(draft: object): void };
 const typed = {
@@ -184,7 +184,7 @@ test("the class resource sheet's own refusal shows in place of the question, on 
   sheet.submit();
   assert.equal(sheet.status(), "Give it a name.");
   sheet.cancel();
-  sheet.act(sheet.all().find((e) => e.type === ConfirmButton)!.props.onConfirm as () => void);
+  sheet.act(sheet.all().find((e) => e.type === Remove)!.props.onRemove as () => void);
   assert.equal(sheet.status(), "That could not be sent. Check it and try again.");
   sheet.end();
 });

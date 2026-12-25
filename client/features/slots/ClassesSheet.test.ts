@@ -12,6 +12,7 @@ const { createRoot } = await import("react-dom/client");
 const { RoomProvider } = await import("../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { ClassesSheet } = await import("./ClassesSheet.tsx");
+const { PRESS_AGAIN_MS } = await import("../../lib/pressAgain.ts");
 
 // Entering a number field selects its number, as on the real page.
 trackNumberEntry(page as never, fakeWindow as never);
@@ -48,9 +49,17 @@ async function sheet(over: Partial<Character>) {
   return {
     sent,
     level: (of: string) => page.querySelector(`input[aria-label="${of} level"]`) as PageInput,
-    lines: () => page.querySelector("[data-class-row]")!.parentElement!.querySelector('[role="status"]')!.querySelectorAll("p").map((p) => p.textContent),
+    /** What Saving would lower, or "" where it lowers nothing. */
+    warning: () => page.querySelector("[data-class-row]")!.parentElement!.querySelectorAll('[role="status"]')[0]!.textContent,
+    lines: () => page.querySelector("[data-class-row]")!.parentElement!.querySelectorAll('[role="status"]')[1]!.querySelectorAll("p").map((p) => p.textContent),
     tick: () => page.querySelector('input[type="checkbox"]'),
     save: () => page.querySelector('button[type="submit"]') as PageElement,
+    /** The question under the rows and its two answers, or null while none is asked. */
+    asks() {
+      const step = page.querySelector('[role="group"][aria-labelledby]');
+      return step && [page.querySelector(`[id="${step.getAttribute("aria-labelledby")}"]`)!.textContent, ...step.querySelectorAll("button").map((b) => b.textContent)];
+    },
+    answer: (name: string) => page.querySelector('[role="group"][aria-labelledby]')!.querySelectorAll("button").find((b) => b.textContent === name) as PageElement,
     /** A press on Save, which sends its form as a browser does. */
     async pressSave(options: Parameters<typeof pointer>[1] = {}) {
       await pointer(this.save(), options);
@@ -76,7 +85,7 @@ describe("the Classes sheet while a level is typed", () => {
     await type("25");
     assert.equal(s.lines()[1], "Level 20 in all. Saving sets the character's level to 20.", "past 20 it says the 20 that leaving the field makes of it");
     await press("Backspace");
-    assert.match(s.lines()[2]!, /^Saving lowers Bree's level from 3 to 2,/);
+    assert.match(s.warning(), /^Saving lowers Bree's level from 3 to 2,/);
     assert.deepEqual(s.sent, []);
   });
 
@@ -93,18 +102,36 @@ describe("the Classes sheet while a level is typed", () => {
     assert.deepEqual(s.sent, [{ t: "character.update", characterId: "bree", patch: { classes: [{ id: "wizard", level: 15 }, { id: "cleric", level: 5 }], level: 20 } }]);
   });
 
-  test("a Save that lowers the level asks again after another level is typed", async () => {
+  test("a Save that lowers the level asks first, and asks again after another level is typed", async () => {
     const s = await sheet({ level: 8, classes: [{ id: "wizard", level: 8 }] });
     s.level("Wizard").focus();
     await type("5");
     await s.pressSave();
-    assert.equal(s.save().textContent, "Lower to level 5 and save");
+    assert.deepEqual(s.asks(), ["Lower Bree to level 5?", "Keep editing", "Lower to level 5 and save"]);
     s.level("Wizard").focus();
     await type("4");
-    assert.equal(s.save().textContent, "Save");
+    assert.equal(s.asks(), null, "another level takes the question back");
     await s.pressSave();
-    assert.equal(s.save().textContent, "Lower to level 4 and save");
+    assert.deepEqual(s.asks(), ["Lower Bree to level 4?", "Keep editing", "Lower to level 4 and save"]);
     assert.deepEqual(s.sent, []);
+  });
+
+  test("the question's red button alone lowers the level: a second Save, and a press before it could be read, do not", async () => {
+    const s = await sheet({ level: 8, classes: [{ id: "wizard", level: 8 }] });
+    s.level("Wizard").focus();
+    await type("5");
+    await s.pressSave();
+    const asked = performance.now();
+    await s.pressSave({ at: asked + 2 * PRESS_AGAIN_MS });
+    assert.ok(s.asks(), "Save leaves the question as it is");
+    await pointer(s.answer("Lower to level 5 and save"), { at: asked + 20 });
+    assert.deepEqual(s.sent, []);
+    await pointer(s.answer("Keep editing"));
+    assert.equal(s.asks(), null);
+    await s.pressSave();
+    await pointer(s.answer("Lower to level 5 and save"), { at: performance.now() + 2 * PRESS_AGAIN_MS });
+    assert.deepEqual(s.sent, [{ t: "character.update", characterId: "bree", patch: { classes: [{ id: "wizard", level: 5 }], level: 5 } }]);
+    assert.equal(s.asks(), null);
   });
 
   test("Enter keeps the level and the place in its field, and never sends the sheet", async () => {

@@ -2,18 +2,16 @@ import { useEffect, useState } from "react";
 import { useAskedClose } from "../../components/useAskedClose.ts";
 import { useUnsavedInput } from "../../lib/sheetSwipe.ts";
 
-export const DISCARD = "Discard changes?";
-
-/** What the button says where the question stands on a line of its own beside it. */
+/** What the button says that throws the changes away, under the question's own line. */
 export const DISCARD_WORD = "Discard";
 
 /**
  * Leaving a dialog with changes asks first, as the new character form does:
- * the first Cancel, Escape or backdrop tap turns Cancel into "Discard
- * changes?", while the dialog's status line asks it aloud (DiscardQuestion).
- * That button alone then leaves (`leave`). Escape, the cross, a backdrop tap
- * and Back are the dialog's `onClose` and mean no to the question
- * (useAskedClose). Any edit in between disarms it. The swipe
+ * the first Cancel, Escape or backdrop tap puts the question in the
+ * dialog's status line (DiscardQuestion), with its two answers in place of
+ * the buttons (DiscardFoot). Its Discard alone then leaves. Escape, the
+ * cross, a backdrop tap and Back are the dialog's `onClose` and mean no to
+ * the question (useAskedClose). Any edit in between disarms it. The swipe
  * that closes a phone sheet springs back while changes are unsaved.
  * `edits` are the draft's parts, each compared by identity.
  *

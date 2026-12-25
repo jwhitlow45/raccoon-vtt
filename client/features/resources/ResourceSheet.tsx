@@ -1,25 +1,23 @@
-import { useEffect, useId, useRef, useState, type RefObject } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { Character } from "#shared/model.ts";
 import { CLASS_IDS, CLASS_NAMES, type ClassId, type CountAbility, type LevelUp, type ResourceInput } from "#shared/rules/classResources.ts";
 import { ABILITY_NAMES } from "#shared/rules/skills.ts";
 import { LIMITS } from "#shared/limits.ts";
-import { Button } from "../../components/Button.tsx";
-import { Checkbox } from "../../components/Checkbox.tsx";
-import { DiscardQuestion, ONE_ROW, ONE_ROW_CANCEL } from "../../components/Dialog.tsx";
-import { FieldRow, Input, NUMBER_FIELD_WIDTH, Select } from "../../components/Field.tsx";
+import { DiscardQuestion } from "../../components/Dialog.tsx";
+import { FieldRow, NUMBER_FIELD_WIDTH } from "../../components/Field.tsx";
 import { Held } from "../../components/Held.tsx";
-import { aboutOf } from "../../components/kinds/asking.ts";
+import { aboutOf, ActionRow, ChooseLong, ChooseOne, Leave, Line, Main, Remove, TickBox, TypeAlone } from "../../components/kinds/index.ts";
 import { Notice } from "../../components/Notice.tsx";
 import { Help, Section } from "../../components/Panel.tsx";
-import { Segmented } from "../../components/Segmented.tsx";
 import { UnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
-import { DISCARD, DISCARD_WORD, useDiscard } from "../clock/useDiscard.ts";
+import { DiscardFoot } from "../clock/DiscardFoot.tsx";
+import { useDiscard } from "../clock/useDiscard.ts";
 import { Module } from "../modules/Gate.tsx";
 import { useRoomActions, useRoomUi } from "../../state/view.ts";
 import { CHARACTER_GONE } from "../tokens/characterPage.ts";
 import { SheetDialog } from "../tokens/SheetDialog.tsx";
-import { ConfirmButton } from "../tokens/ui.tsx";
+import { Select } from "../tokens/ui.tsx";
 import {
   addOutcome,
   blockModifiers,
@@ -56,6 +54,9 @@ const TABS: { value: Tab; label: string }[] = [
   { value: "class", label: "From a class" },
   { value: "own", label: "Your own" },
 ];
+
+/** What the add button can say, so a tick moves nothing beside it. */
+const ADD_FACES = [{ words: "Add resource" }, { words: "Add 1 resource" }, { words: "Add 9 resources" }];
 
 /** A modifier as typed: a whole number, a plus sign allowed, within what a score of 1 to 30 gives. */
 function modifierOf(text: string | undefined): number | null {
@@ -183,14 +184,16 @@ export function ResourceSheet(props: { character: Character; gone?: boolean; mod
           ) : null
         }
         footer={
-          <div style={ONE_ROW}>
-            <Button variant={armed ? "danger" : "secondary"} armed={armed} aria-label={armed ? DISCARD : undefined} onClick={leave} style={ONE_ROW_CANCEL}>
-              {armed ? DISCARD_WORD : "Cancel"}
-            </Button>
-            <Button variant="primary" type="submit" form={formId} busy={sending} disabled={gone} style={{ flex: "1 1 auto" }}>
-              {sending ? "Saving…" : mainLabel}
-            </Button>
-          </div>
+          <DiscardFoot asking={armed} about={aboutOf(tab, pick, own, modText)} onStay={stay} onDiscard={props.onClose}>
+            <ActionRow
+              leave={<Leave onClick={leave}>Cancel</Leave>}
+              main={
+                <Main submit form={formId} faces={mode.kind === "add" ? ADD_FACES : undefined} busy={sending} busyWords="Saving" disabled={gone}>
+                  {mainLabel}
+                </Main>
+              }
+            />
+          </DiscardFoot>
         }
       >
         <UnsavedInput unsaved={unsaved} />
@@ -213,7 +216,7 @@ export function ResourceSheet(props: { character: Character; gone?: boolean; mod
                   {CHARACTER_GONE}
                 </Notice>
               ) : null}
-              {mode.kind === "add" ? <Segmented<Tab> label="Add from" value={tab} options={TABS} onChange={change(setTab)} grow /> : null}
+              {mode.kind === "add" ? <ChooseOne<Tab> label="Add from" value={tab} choices={TABS} onChange={change(setTab)} fill /> : null}
               {mode.kind === "edit" ? (
                 editing ? (
                   <OwnFields draft={own} onChange={change(setOwn)} />
@@ -241,11 +244,11 @@ export function ResourceSheet(props: { character: Character; gone?: boolean; mod
               )}
               {mode.kind === "edit" && editing && !gone ? (
                 <Section label="Remove" divider={false}>
-                  <div>
-                    <ConfirmButton about={aboutOf(character.id, editing.id)} confirm="Tap again to remove" wrap onConfirm={() => sendOutcome(removeOutcome(resources, editing.id))}>
+                  <Line>
+                    <Remove about={aboutOf(character.id, editing.id)} onRemove={() => sendOutcome(removeOutcome(resources, editing.id))}>
                       {`Remove ${editing.name}`}
-                    </ConfirmButton>
-                  </div>
+                    </Remove>
+                  </Line>
                 </Section>
               ) : null}
             </div>
@@ -287,27 +290,20 @@ function ClassFields(props: {
     <>
       {props.mode === "add" ? (
         <FieldRow label="Class" fill>
-          <Select aria-label="Class" value={classId ?? ""} onChange={(e) => e.target.value && props.onClass(e.target.value as ClassId)} style={{ flex: 1, minWidth: 0, maxWidth: "100%" }}>
-            {classId === null ? <option value="">Choose a class</option> : null}
-            {CLASS_IDS.map((c) => (
-              <option key={c} value={c}>
-                {CLASS_NAMES[c]}
-              </option>
-            ))}
-          </Select>
+          <Select<ClassId | ""> label="Class" value={classId ?? ""} options={[...(classId === null ? [{ value: "" as const, label: "Choose a class" }] : []), ...CLASS_IDS.map((c) => ({ value: c, label: CLASS_NAMES[c] }))]} onChange={(c) => c && props.onClass(c)} />
         </FieldRow>
       ) : null}
       {classId ? (
         <>
           <FieldRow label={`${CLASS_NAMES[classId]} level`} hint={levelHint}>
             {/* A native picker of the twenty levels: a phone's own wheel, and nothing typed that a press must first commit. */}
-            <Select aria-label={`${CLASS_NAMES[classId]} level`} value={String(draft.classLevel)} onChange={(e) => props.onLevel(Number(e.target.value))} style={{ minWidth: NUMBER_FIELD_WIDTH }}>
+            <ChooseLong aria-label={`${CLASS_NAMES[classId]} level`} value={String(draft.classLevel)} onChange={(e) => props.onLevel(Number(e.target.value))}>
               {LEVELS.map((n) => (
                 <option key={n} value={String(n)}>
                   {n}
                 </option>
               ))}
-            </Select>
+            </ChooseLong>
           </FieldRow>
           <Section label={`${CLASS_NAMES[classId]} ${draft.classLevel}`} divider={false}>
             {rows.length === 0 ? (
@@ -315,7 +311,7 @@ function ClassFields(props: {
             ) : (
               <div style={{ display: "grid" }}>
                 {rows.map((row) => (
-                  <Checkbox
+                  <TickBox
                     key={row.preset.id}
                     label={row.preset.name}
                     help={pickHelp(row, props.mode)}
@@ -342,9 +338,16 @@ function ModifierField(props: { ability: CountAbility; text: string; onText(text
   const name = `${ABILITY_NAMES[props.ability]} modifier`;
   return (
     <FieldRow label={name} hint="No stat block to read it from. Below +1 counts once.">
-      <Input aria-label={name} inputMode="numeric" enterKeyHint="done" autoComplete="off" placeholder="+3" value={props.text} onChange={(e) => props.onText(e.target.value)} style={{ width: NUMBER_FIELD_WIDTH, textAlign: "right", fontVariantNumeric: "tabular-nums" }} />
+      <NumberBox>
+        <TypeAlone aria-label={name} inputMode="numeric" enterKeyHint="done" autoComplete="off" placeholder="+3" value={props.text} onChange={(e) => props.onText(e.target.value)} />
+      </NumberBox>
     </FieldRow>
   );
+}
+
+/** Where a typed number stands, as wide as every number field. */
+function NumberBox(props: { children: ReactNode }) {
+  return <div style={{ width: NUMBER_FIELD_WIDTH }}>{props.children}</div>;
 }
 
 /** A resource's own fields: its name, whether it spends an amount, its count and the rest that brings it back (7.1). */
@@ -355,28 +358,16 @@ export function OwnFields(props: { draft: OwnDraft; onChange(next: OwnDraft): vo
   return (
     <>
       <FieldRow label="Name" fill>
-        <Input aria-label="Name" value={draft.name} maxLength={LIMITS.resourceNameChars} placeholder="Superiority Dice" autoComplete="off" enterKeyHint="done" onChange={(e) => set({ name: e.target.value })} style={{ flex: 1, minWidth: 0, width: 0 }} />
+        <TypeAlone aria-label="Name" value={draft.name} maxLength={LIMITS.resourceNameChars} placeholder="Superiority Dice" autoComplete="off" enterKeyHint="done" onChange={(e) => set({ name: e.target.value })} />
       </FieldRow>
-      <Checkbox checked={draft.pool} onChange={(pool) => set({ pool })} label="Spend an amount" help="For a pool of points, such as Lay on Hands, where a use spends any amount." />
+      <TickBox checked={draft.pool} onChange={(pool) => set({ pool })} label="Spend an amount" help="For a pool of points, such as Lay on Hands, where a use spends any amount." />
       <FieldRow label={draft.pool ? "Amount" : "Count"} hint={`1 to ${most}`}>
-        <Input
-          aria-label={draft.pool ? "Amount" : "Count"}
-          inputMode="numeric"
-          enterKeyHint="done"
-          autoComplete="off"
-          value={draft.count}
-          onChange={(e) => set({ count: e.target.value })}
-          style={{ width: NUMBER_FIELD_WIDTH, textAlign: "right", fontVariantNumeric: "tabular-nums" }}
-        />
+        <NumberBox>
+          <TypeAlone aria-label={draft.pool ? "Amount" : "Count"} inputMode="numeric" enterKeyHint="done" autoComplete="off" value={draft.count} onChange={(e) => set({ count: e.target.value })} />
+        </NumberBox>
       </FieldRow>
       <FieldRow label="Comes back on" fill>
-        <Select aria-label="Comes back on" value={draft.reset} onChange={(e) => set({ reset: e.target.value as Reset })} style={{ flex: 1, minWidth: 0, maxWidth: "100%" }}>
-          {RESET_OPTIONS.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </Select>
+        <Select<Reset> label="Comes back on" value={draft.reset} options={RESET_OPTIONS} onChange={(reset) => set({ reset })} />
       </FieldRow>
     </>
   );

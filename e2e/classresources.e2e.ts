@@ -378,9 +378,9 @@ describe("raccoon-vtt: class resources", { timeout: 900_000 }, () => {
     await add.getByRole("alert").filter({ hasText: "Throw away your changes?" }).waitFor({ state: "detached" });
     assert.equal(await name.inputValue(), "Luck Points", "and after the second Back too");
     await pat.goBack();
-    await add.getByRole("button", { name: "Discard changes?", exact: true }).waitFor();
+    await add.getByRole("button", { name: "Discard", exact: true }).waitFor();
     await pressSettled();
-    await add.getByRole("button", { name: "Discard changes?", exact: true }).click();
+    await add.getByRole("button", { name: "Discard", exact: true }).click();
     await add.waitFor({ state: "detached" });
     assert.ok(await section(page).isVisible(), "Thorn's page is still open");
     assert.equal(pat.url(), url, "Back left the room");
@@ -510,7 +510,7 @@ describe("raccoon-vtt: class resources", { timeout: 900_000 }, () => {
     assert.equal(await waiting.getAttribute("aria-busy"), "true", "busy while the server has not answered");
     await ops.send({ t: "actor.use", target: { characterId: run.thorn }, use: { kind: "resource", id: stored()[0]!.id } });
     await patContext.setOffline(false);
-    const status = section(panel).getByRole("status");
+    const status = section(panel).locator('p[role="status"]');
     await status.waitFor({ timeout: 20_000 });
     assert.equal((await status.textContent())?.trim(), "Rage has no uses left.");
     patConsole.expectSocketFailures = false;
@@ -574,8 +574,10 @@ describe("raccoon-vtt: class resources", { timeout: 900_000 }, () => {
     await storedReads("a count typed by hand", (list) => list[2]?.edited, true);
 
     await row(page, "Superiority Dice").getByRole("button", { name: "Edit Superiority Dice" }).tap();
-    await edit.getByRole("button", { name: "Remove Superiority Dice" }).tap();
-    await edit.getByRole("button", { name: await pointerText(edit, "Tap again to remove") }).tap();
+    await edit.getByRole("button", { name: "Remove Superiority Dice", exact: true }).tap();
+    await edit.getByRole("button", { name: "Remove Superiority Dice?", exact: true }).waitFor();
+    await pressSettled();
+    await edit.getByRole("button", { name: "Remove Superiority Dice?", exact: true }).tap();
     await edit.waitFor({ state: "detached" });
     await row(page, "Superiority Dice").waitFor({ state: "detached" });
     await storedReads("what is left in the DM's copy", (list) => list.map((x) => x.name), ["Rage", "Lay on Hands"]);
@@ -665,7 +667,8 @@ describe("raccoon-vtt: class resources", { timeout: 900_000 }, () => {
       // Picks were made in it, so Cancel asks before it drops them.
       await add.getByRole("button", { name: "Cancel", exact: true }).click();
       await measure(page, add, `the Add sheet asking to discard at ${at}`);
-      await add.getByRole("button", { name: "Discard changes?", exact: true }).click();
+      await pressSettled();
+      await add.getByRole("button", { name: "Discard", exact: true }).click();
       await add.waitFor({ state: "detached" });
 
       await row(scope, "Rage").getByRole("button", { name: "Edit Rage" }).click();
@@ -700,7 +703,7 @@ describe("raccoon-vtt: class resources", { timeout: 900_000 }, () => {
     const id = stored().find((x) => x.name === "Lay on Hands")!.id;
     await ops.send({ t: "actor.use", target: { characterId: run.thorn }, use: { kind: "resource", id, amount: 15 } });
     await field.waitFor({ state: "detached" });
-    const status = section(page).getByRole("status");
+    const status = section(page).locator('p[role="status"]');
     assert.equal((await status.textContent())?.trim(), "No Lay on Hands is left.");
     assert.equal(await hands.getByText(/to 0/).count(), 0, "nothing reads 1 to 0");
     await waitFor("focus back on Use…", () => pat.evaluate(() => (globalThis as unknown as Doc).document.activeElement?.getAttribute("aria-label") ?? "").then((n) => (n === "Use Lay on Hands, 0 of 15 left" ? true : null)), 5_000);
@@ -712,7 +715,7 @@ describe("raccoon-vtt: class resources", { timeout: 900_000 }, () => {
   test("cr-c-12c. Pat spends the whole pool from the field and restores it all: each closes the field with no status line, offline and once answered", async () => {
     const page = await thornsPage(pat);
     const hands = row(page, "Lay on Hands");
-    const status = section(page).getByRole("status");
+    const status = section(page).locator('p[role="status"]');
     // Offline, the page shows the use at once and the answer waits: the window in which an emptied pool used to read as refused.
     patConsole.expectSocketFailures = true;
     await patContext.setOffline(true);
@@ -830,9 +833,10 @@ describe("raccoon-vtt: class resources", { timeout: 900_000 }, () => {
     await pat.keyboard.press("Enter");
     const edit = sheet(pat, "Edit Lucky Knack");
     await edit.waitFor();
-    await edit.getByRole("button", { name: "Remove Lucky Knack" }).focus();
+    await edit.getByRole("button", { name: "Remove Lucky Knack", exact: true }).focus();
     await pat.keyboard.press("Enter");
-    await edit.getByRole("button", { name: await pointerText(edit, "Tap again to remove") }).focus();
+    await edit.getByRole("button", { name: "Remove Lucky Knack?", exact: true }).focus();
+    await pressSettled();
     await pat.keyboard.press("Enter");
     await edit.waitFor({ state: "detached" });
     await row(panel, "Lucky Knack").waitFor({ state: "detached" });

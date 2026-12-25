@@ -11,7 +11,6 @@ test("FU38-B: the resource name takes its row's width without the browser's defa
   const markup = renderToStaticMarkup(createElement(OwnFields, { draft: EMPTY_OWN, onChange() {} }));
   const input = /<input[^>]*aria-label="Name"[^>]*>/.exec(markup)?.[0];
   assert.ok(input);
-  assert.match(input, /(?:;|\")width:0(?:;|\")/);
-  assert.match(input, /flex:1/);
+  assert.match(input, /(?:;|\")width:100%(?:;|\")/);
   assert.match(input, /min-width:0/);
 });

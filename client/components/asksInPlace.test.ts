@@ -313,17 +313,16 @@ describe("every question asked in place", () => {
     assert.deepEqual(marked.filter((f) => !/\buseAnswers(?:About)?\(/.test(f.text)).map((f) => f.path), []);
   });
 
-  test("and a Cancel that turns into its question is armed", () => {
-    const turning = files.flatMap((f) => [...f.text.matchAll(/<Button\b((?:[^<>]|=>)*)>\s*\{(?:!?[\w.]+ \? (?:DISCARD|"Cancel")|\w+\.says\(DISCARD, "Cancel")/g)].map((m) => ({ path: f.path, armed: /\sarmed=/.test(m[1]!) })));
-    assert.ok(turning.length >= 2, "Cancel in the forms and the dialogs that still ask so");
-    assert.deepEqual(turning.filter((b) => !b.armed), []);
+  test("and no Cancel turns into its question: the two answers take the row's place (DiscardFoot, LeaveRow, AskRow)", () => {
+    const turning = files.filter((f) => /<(?:Button|Leave)\b(?:[^<>]|=>)*>\s*\{(?:[\w.]+ \? DISCARD\w*|!?[\w.]*(?:[aA]rmed|[aA]sk\w*|[lL]eaving) \? [^<>{}]*"Cancel"|\w+\.says\(DISCARD)/.test(f.text));
+    assert.deepEqual(turning.map((f) => f.path), []);
   });
 
-  test("and stays where it was pressed and covers nothing: by useAskingPlace, or in a row of its own under its dialog's question", () => {
+  test("and stays where it was pressed and covers nothing, by useAskingPlace", () => {
     const loose = files.flatMap((f) =>
       [...f.text.matchAll(/<Button\b((?:[^<>]|=>)*)>\s*\{!?(armed|[\w.]+asking|confirmDrop)\b/g)]
         .filter((m) => /\sarmed=/.test(m[1]!))
-        .filter((m) => !/\sref=\{\w+\.button\}/.test(m[1]!) && !(f.text.includes("statusAbove={armed}") && /<div style=\{ONE_ROW\}>\s*$/.test(f.text.slice(0, m.index))))
+        .filter((m) => !/\sref=\{\w+\.button\}/.test(m[1]!))
         .map(() => f.path),
     );
     assert.deepEqual(loose, []);

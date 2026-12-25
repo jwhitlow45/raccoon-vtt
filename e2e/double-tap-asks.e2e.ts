@@ -27,13 +27,15 @@ import { barControl, expandBar, openPage, openSceneMenu, openSideTab, waitFor } 
  * - DO27: a trash can that asks in the Journal still stands under the finger,
  *   however little room its line has, so a second tap a moment later answers.
  *   The question that Delete page opens has its red button clear of the finger.
- * - DO28: so does Cancel in New character, where Create came to stand under
- *   it. In the clock's dialogs and in Add a companion the row turns into the
- *   question's own two buttons, and a double tap on Cancel answers neither.
+ * - DO28: Cancel in New character, in the clock's dialogs and in Add a
+ *   companion turns the row into the question's own two buttons, and a double
+ *   tap on Cancel answers neither.
  * - DO30: nor does End the fight or a menu's Delete encounter from two quick
  *   presses of Enter, and a press a moment later answers each.
  * - DO29: at the foot of a panel Drop it asks in its own box, and so does a
  *   trash can at the foot of a dialog.
+ * - DO34: Save in Classes asks before it lowers a character's level, with its
+ *   red button clear of the finger on a phone and at a computer.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus 93. The other environment
  * variables are the smoke run's (smoke.e2e.ts).
@@ -64,7 +66,7 @@ doubleTapFile("double tap: a question asked in place waits for a tap that is mea
       const scroller = (el as unknown as { closest(s: string): { scrollTop: number; scrollHeight: number } | null }).closest("[data-pane-body]");
       if (scroller) scroller.scrollTop = scroller.scrollHeight;
     });
-    await tapTwice(dm, finish, /^Long Rest for the party/);
+    await tapTwice(dm, finish, /^(Long Rest for the party|) @/);
     assert.equal(thorn().actor.hp.cur, thorn().actor.hp.max, "the party rested");
     assert.equal(await open.count(), 1, "and its card is shut");
     await open.focus();
@@ -262,7 +264,7 @@ doubleTapFile("double tap: a question asked in place waits for a tap that is mea
     }
   });
 
-  test("do-28. Cancel asks where it stood in New character, and a second tap there a moment later leaves. In a dialog and a form with the new controls its question brings Discard clear of the finger", async () => {
+  test("do-28. Cancel in New character, in a dialog and in a companion's form asks with Discard clear of the finger, and Discard leaves", async () => {
     const characters = Object.keys(state().characters).length;
     const tokens = Object.keys(state().tokens).length;
     for (const scale of [1, 1.3, 2]) {
@@ -278,7 +280,7 @@ doubleTapFile("double tap: a question asked in place waits for a tap that is mea
       const sheet = await openSheet(dm, "Characters");
       await tap(sheet.getByRole("button", { name: /^New character/ }).first());
       await sheet.getByLabel("Name", { exact: true }).fill("Nobody");
-      await answersInPlace(dm, sheet.getByRole("button", { name: "Cancel", exact: true }), "Discard changes?", `do-28-character-${scale * 100}`);
+      await tap(await cancelAsks(dm, sheet, `do-28-character-${scale * 100}`));
       await sheet.getByLabel("Name", { exact: true }).waitFor({ state: "detached" });
 
       await at(ana, TALL, scale);
@@ -333,5 +335,52 @@ doubleTapFile("double tap: a question asked in place waits for a tap that is mea
     await tap(editor.getByRole("button", { name: "Save", exact: true }));
     await editor.waitFor({ state: "detached" });
     await ops.send({ t: "journal.delete", pageId: page });
+  });
+
+  test("do-34. two taps on Save in Classes with a lower level ask and lower nothing, the red button stands clear of the finger at 390 px at 100%, 130% and 200%, at 320 px and at a computer, and its own tap a moment later lowers it", async () => {
+    const desk = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, storageState: await dmContext.storageState() })).newPage();
+    deskWatch.attach(desk);
+    await openPage(desk, `${server.origin}/r/${run.roomId}`);
+    const levels = { level: 7, classes: [{ id: "paladin", level: 5 }, { id: "warlock", level: 2 }] } as const;
+    const views = [[TALL, 1], [TALL, 1.3], [TALL, 2], [SMALL, 1.3], [{ width: 1440, height: 900 }, 1], [{ width: 1024, height: 500 }, 1]] as const;
+    for (const [i, [size, scale]] of views.entries()) {
+      const what = `do-34-${size.width}-${scale * 100}`;
+      const page = size.width > 900 ? desk : dm;
+      await ops.send({ t: "character.update", characterId: run.thorn, patch: { ...levels, classes: [...levels.classes] } });
+      await at(page, size, scale);
+      if (page === desk) await openSideTab(desk, "Characters");
+      const within = page === desk ? desk.getByRole("tabpanel", { name: "Characters" }) : await openSheet(dm, "Characters");
+      const press = (button: Locator) => (page === desk ? button.click() : tap(button));
+      await page.waitForTimeout(SETTLED_MS);
+      if (!(await within.locator("[data-creature-heading]").first().isVisible())) await press(within.getByRole("button", { name: /^Thorn/ }).first());
+      await openGroup(within, "Uses and rest");
+      await press(within.getByRole("button", { name: "Edit classes", exact: true }));
+      const dialog = page.getByRole("dialog", { name: "Classes", exact: true });
+      const lower = dialog.getByRole("button", { name: "Paladin level minus 1", exact: true });
+      for (let n = 0; n < 2; n += 1) await press(lower);
+      const save = dialog.getByRole("button", { name: "Save", exact: true });
+      const was = (await save.boundingBox())!;
+      if (page === desk) await save.dblclick();
+      else await tapTwice(dm, save, / @/);
+      const asks = dialog.getByRole("group", { name: "Lower Thorn to level 5?" });
+      await asks.waitFor();
+      await page.waitForTimeout(300);
+      const deed = asks.getByRole("button", { name: "Lower to level 5 and save", exact: true });
+      const red = (await deed.boundingBox())!;
+      assert.ok(red.y + red.height <= was.y || red.y >= was.y + was.height || red.x >= was.x + was.width || red.x + red.width <= was.x, `${what}: the red button at ${JSON.stringify(red)} lies where Save was pressed, ${JSON.stringify(was)}`);
+      await shots.take(page, what);
+      assert.equal(thorn().level, 7, `${what}: the level stands`);
+      await page.waitForTimeout(SETTLED_MS);
+      if (i % 2 === 0) {
+        await press(asks.getByRole("button", { name: "Keep editing", exact: true }));
+        await asks.waitFor({ state: "detached" });
+        await press(save);
+      }
+      await page.waitForTimeout(SETTLED_MS);
+      await press(deed);
+      await dialog.waitFor({ state: "detached" });
+      await waitFor(`${what}: the level lowered`, () => (thorn().level === 5 ? true : null));
+    }
+    await desk.context().close();
   });
 });

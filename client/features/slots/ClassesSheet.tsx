@@ -2,22 +2,22 @@ import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import type { Character, HitDieSize } from "#shared/model.ts";
 import { CLASS_NAMES, type ClassId } from "#shared/rules/classResources.ts";
 import { MAX_LEVEL, THIRD_CLASSES, THIRD_FROM } from "#shared/rules/spellSlots.ts";
-import { Button } from "../../components/Button.tsx";
-import { Checkbox } from "../../components/Checkbox.tsx";
-import { DiscardQuestion, ONE_ROW, ONE_ROW_CANCEL } from "../../components/Dialog.tsx";
-import { FieldRow, Select } from "../../components/Field.tsx";
+import { DiscardQuestion } from "../../components/Dialog.tsx";
+import { FieldRow } from "../../components/Field.tsx";
 import { Held } from "../../components/Held.tsx";
-import { aboutOf } from "../../components/kinds/asking.ts";
+import { aboutOf, ActionRow, Add, ChooseLong, Leave, Line, Main, RemoveStep, Step, TickBox } from "../../components/kinds/index.ts";
 import { Notice } from "../../components/Notice.tsx";
 import { Help } from "../../components/Panel.tsx";
+import { useQuestionUnder } from "../../components/questionUnder.ts";
 import { useArmed } from "../../components/useArmed.ts";
 import { UnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomUi } from "../../state/view.ts";
-import { DISCARD, DISCARD_WORD, useDiscard } from "../clock/useDiscard.ts";
+import { DiscardFoot } from "../clock/DiscardFoot.tsx";
+import { useDiscard } from "../clock/useDiscard.ts";
 import { CHARACTER_GONE, usePendingNumbers } from "../tokens/characterPage.ts";
 import { SheetDialog } from "../tokens/SheetDialog.tsx";
-import { SmallButton, Stepper } from "../tokens/ui.tsx";
+import { Select } from "../tokens/ui.tsx";
 import { classChoices, lowering, newRow, pickLine, preview, savePatch, startRows, type ClassRow } from "./logic.ts";
 
 const DIES: HitDieSize[] = [6, 8, 10, 12];
@@ -29,7 +29,7 @@ const THIRD_HELP = "From level 3. Its slots follow the one-third caster table, w
  * Rogue's "Its subclass casts spells". Under the rows, what the classes
  * give and the level they add up to. Save sends the classes and their sum
  * as the level in one character.update, and a Save that lowers the level
- * asks for a second tap. Saving no classes removes them and keeps the
+ * asks first. Saving no classes removes them and keeps the
  * level. A character with none starts on one row with no class picked, as
  * Add a class adds, and Save stays off until each row has one. A bottom
  * sheet on a phone held upright, the dialog elsewhere.
@@ -79,8 +79,12 @@ export function ClassesSheet(props: { character: Character; gone?: boolean; open
   const now = rows.map((r) => ({ ...r, level: levels.typed[r.key] ?? r.level }));
   const shown = preview(now, character.level);
   const lower = lowering(character.name, character.level, now);
-  // A change disarms the second tap, which then asks again. So does one of the character's level from elsewhere, which the words name.
-  const [lowerArmed, setLowerArmed] = useArmed(aboutOf(character.id, typed, lower));
+  // A change takes the question back, and the next Save asks again. So does one of the character's level from elsewhere, which the words name.
+  const lowers = aboutOf(character.id, typed, lower);
+  const [lowerAsked, setLowerAsked] = useArmed(lowers);
+  const asksLower = lowerAsked && lower !== null && !sending;
+  // The question opens in the form, with the lines on what the rows give between it and the foot, so its red button never comes up where Save was pressed.
+  const { around, step, again } = useQuestionUnder(asksLower ? "lower" : null);
   const patch = props.gone ? null : savePatch(now, character.level);
   const pick = pickLine(now);
 
@@ -105,10 +109,11 @@ export function ClassesSheet(props: { character: Character; gone?: boolean; open
   const submit = () => {
     stay();
     if (sending || !patch) return;
-    if (lower && !lowerArmed) {
-      setLowerArmed(true);
-      return;
-    }
+    if (asksLower) again();
+    else if (lower) setLowerAsked(true);
+    else send(patch);
+  };
+  const send = (patch: NonNullable<ReturnType<typeof savePatch>>) => {
     const n = actions.dispatch(
       { t: "character.update", characterId: character.id, patch },
       {
@@ -132,7 +137,6 @@ export function ClassesSheet(props: { character: Character; gone?: boolean; open
     }
   };
 
-  const mainLabel = sending ? "Saving…" : lower && lowerArmed ? lower.button : "Save";
   return (
     <SheetDialog
       title="Classes"
@@ -151,14 +155,18 @@ export function ClassesSheet(props: { character: Character; gone?: boolean; open
         ) : null
       }
       footer={
-        <div style={ONE_ROW}>
-          <Button variant={armed ? "danger" : "secondary"} armed={armed} aria-label={armed ? DISCARD : undefined} onClick={leave} style={ONE_ROW_CANCEL}>
-            {armed ? DISCARD_WORD : "Cancel"}
-          </Button>
-          <Button variant="primary" type="submit" form={formId} busy={sending} disabled={patch === null} style={{ flex: "1 1 auto" }}>
-            {mainLabel}
-          </Button>
-        </div>
+        <DiscardFoot asking={armed} about={aboutOf(typed)} onStay={stay} onDiscard={props.onClose}>
+          <div {...around}>
+            <ActionRow
+              leave={<Leave onClick={leave}>Cancel</Leave>}
+              main={
+                <Main submit form={formId} busy={sending} busyWords="Saving" disabled={patch === null}>
+                  Save
+                </Main>
+              }
+            />
+          </div>
+        </DiscardFoot>
       }
     >
       <UnsavedInput unsaved={dirty} />
@@ -184,17 +192,38 @@ export function ClassesSheet(props: { character: Character; gone?: boolean; open
             {rows.map((row, i) => (
               <ClassRowFields key={row.key} row={row} level={now[i]!.level} rows={rows} autoFocus={row.key === startKey} onChange={(change) => set(row.key, change)} onPendingLevel={levels.pending(row.key)} onRemove={() => remove(row.key)} />
             ))}
-            <div>
-              <SmallButton ref={addButton} icon="plus" disabled={newRow(rows, "") === null} onClick={add}>
+            <Line>
+              <Add ref={addButton} disabled={newRow(rows, "") === null} onClick={add}>
                 Add a class
-              </SmallButton>
-            </div>
-            <div role="status" style={{ display: "grid", gap: theme.space(1), fontSize: theme.font.body14, lineHeight: theme.leading.body }}>
-              {pick ? <p style={{ margin: 0 }}>{pick}</p> : null}
-              {shown.over ? <p style={{ margin: 0, color: theme.color.dangerText }}>{shown.over}</p> : null}
-              {shown.gives ? <p style={{ margin: 0 }}>{shown.gives}</p> : null}
-              {shown.total ? <p style={{ margin: 0 }}>{shown.sets ? `${shown.total} ${shown.sets}` : shown.total}</p> : null}
-              {lower ? <p style={{ margin: 0, color: theme.color.dangerText }}>{lower.line}</p> : null}
+              </Add>
+            </Line>
+            <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: lower ? theme.space(4) : 0 }}>
+              <p role="status" style={{ margin: 0, fontSize: theme.font.body14, lineHeight: theme.leading.body, color: theme.color.dangerText }}>
+                {lower ? lower.line : null}
+              </p>
+              {asksLower && lower && patch ? (
+                <div ref={step}>
+                  <RemoveStep
+                    about={lowers}
+                    beside={lower.line}
+                    lost={lower.ask}
+                    leave="Keep editing"
+                    onLeave={() => setLowerAsked(false)}
+                    onRemove={() => {
+                      setLowerAsked(false);
+                      send(patch);
+                    }}
+                  >
+                    {lower.button}
+                  </RemoveStep>
+                </div>
+              ) : null}
+              <div role="status" style={{ display: "grid", gap: theme.space(1), fontSize: theme.font.body14, lineHeight: theme.leading.body }}>
+                {pick ? <p style={{ margin: 0 }}>{pick}</p> : null}
+                {shown.over ? <p style={{ margin: 0, color: theme.color.dangerText }}>{shown.over}</p> : null}
+                {shown.gives ? <p style={{ margin: 0 }}>{shown.gives}</p> : null}
+                {shown.total ? <p style={{ margin: 0 }}>{shown.sets ? `${shown.total} ${shown.sets}` : shown.total}</p> : null}
+              </div>
             </div>
           </div>
         </Held>
@@ -212,30 +241,31 @@ function ClassRowFields(props: { row: ClassRow; level: number; rows: readonly Cl
   return (
     <div data-class-row={row.key} role="group" aria-label={name} style={{ display: "grid", gap: theme.space(2) }}>
       {/* The class on a line of its own, its level and Remove under it, so a phone never leaves Remove alone on a line. */}
-      <Select aria-label="Class" autoFocus={props.autoFocus} value={row.id ?? ""} onChange={(e) => e.target.value && props.onChange({ id: e.target.value as ClassId | "other", third: false })} style={{ width: "100%", minWidth: 0, maxWidth: "100%" }}>
-        {row.id === null ? <option value="">Pick a class</option> : null}
-        {classChoices(props.rows, row).map((id) => (
-          <option key={id} value={id}>
-            {id === "other" ? "Other class" : CLASS_NAMES[id]}
-          </option>
-        ))}
-      </Select>
+      <Select<ClassId | "other" | "">
+        label="Class"
+        autoFocus={props.autoFocus}
+        value={row.id ?? ""}
+        options={[...(row.id === null ? [{ value: "" as const, label: "Pick a class" }] : []), ...classChoices(props.rows, row).map((id) => ({ value: id, label: id === "other" ? "Other class" : CLASS_NAMES[id] }))]}
+        onChange={(id) => id && props.onChange({ id, third: false })}
+      />
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: theme.space(2) }}>
-        <Stepper label={`${name} level`} value={row.level} step={1} min={1} max={MAX_LEVEL} onChange={(level) => props.onChange({ level })} onPending={props.onPendingLevel} enterStays />
-        <SmallButton icon="delete" label={row.id === null ? "Remove new class" : `Remove ${name}`} onClick={props.onRemove} />
+        <Step label={`${name} level`} value={row.level} min={1} max={MAX_LEVEL} onChange={(level) => props.onChange({ level })} onPending={props.onPendingLevel} enterStays />
+        <Leave sign="close" onClick={props.onRemove}>
+          {row.id === null ? "Remove new class" : `Remove ${name}`}
+        </Leave>
       </div>
       {row.id === "other" ? (
         <FieldRow label="Hit Point Die">
-          <Select aria-label="Hit Point Die" value={String(row.die)} onChange={(e) => props.onChange({ die: Number(e.target.value) as HitDieSize })}>
+          <ChooseLong aria-label="Hit Point Die" value={String(row.die)} onChange={(e) => props.onChange({ die: Number(e.target.value) as HitDieSize })}>
             {DIES.map((d) => (
               <option key={d} value={String(d)}>
                 {`d${d}`}
               </option>
             ))}
-          </Select>
+          </ChooseLong>
         </FieldRow>
       ) : null}
-      {third ? <Checkbox label="Its subclass casts spells" help={THIRD_HELP} checked={row.third && !below} aria-disabled={below} onChange={(on) => !below && props.onChange({ third: on })} /> : null}
+      {third ? <TickBox label="Its subclass casts spells" help={THIRD_HELP} checked={row.third && !below} aria-disabled={below} onChange={(on) => !below && props.onChange({ third: on })} /> : null}
     </div>
   );
 }

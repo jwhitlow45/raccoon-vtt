@@ -168,8 +168,8 @@ export const SURFACES: readonly SurfaceEntry[] = [
   // Dialogs and sheets
   { file: "client/features/images/RoomPaste.tsx", sites: 6, ...DIALOGS },
   { file: "client/features/pcstats/PcStatsEditor.tsx", sites: 101, ...DIALOGS },
-  { file: "client/features/resources/ResourceSheet.tsx", sites: 20, ...DIALOGS },
-  { file: "client/features/slots/ClassesSheet.tsx", sites: 11, ...DIALOGS },
+  { file: "client/features/resources/ResourceSheet.tsx", sites: 21, ...DIALOGS },
+  { file: "client/features/slots/ClassesSheet.tsx", sites: 13, ...DIALOGS },
   { file: "client/features/tokens/SetupSheetsHost.tsx", sites: 3, ...DIALOGS },
   // Dice
   { file: "client/features/dice/DicePanel.tsx", sites: 8, ...DICE },

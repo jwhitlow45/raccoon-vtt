@@ -289,7 +289,7 @@ describe("the Classes sheet", () => {
     assert.deepEqual(preview([row("warlock", 5), row("wizard", 1)], 6).gives, "Spell slots: 2. Pact Magic: 2 at level 3. Hit Point Dice: 5 d8 and 1 d6.");
     assert.equal(preview([row("wizard", 15), row("cleric", 8)], 6).over, "The classes add up to 23. A character's level is at most 20.");
     assert.equal(savePatch([row("wizard", 15), row("cleric", 8)], 6), null);
-    assert.deepEqual(lowering("Bree", 8, [row("wizard", 3)]), { line: "Saving lowers Bree's level from 8 to 3, and with it the Proficiency Bonus.", button: "Lower to level 3 and save" });
+    assert.deepEqual(lowering("Bree", 8, [row("wizard", 3)]), { line: "Saving lowers Bree's level from 8 to 3, and with it the Proficiency Bonus.", ask: "Lower Bree to level 3?", button: "Lower to level 3 and save" });
     assert.equal(lowering("Bree", 3, [row("wizard", 3)]), null);
   });
   test("saving sends the classes and their sum, and no classes keeps the level", () => {

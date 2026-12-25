@@ -45,7 +45,8 @@ function markup(child: ReactElement, scope = new RoomScope(), mine = bree()): st
 function submit(html: string): { words: string; off: boolean } {
   const [, tag, words] = /(<button\b[^>]*type="submit"[^>]*>)(.*?)<\/button>/.exec(html) ?? [];
   assert.ok(tag, "the sheet has its button");
-  return { words: words!.replace(/<[^>]*>/g, ""), off: /\sdisabled=""|aria-disabled="true"/.test(tag) };
+  // The words that show, before the unseen copies that keep the room for its spinner.
+  return { words: words!.split("data-kept")[0]!.replace(/<[^>]*>?/g, ""), off: /\sdisabled=""|aria-disabled="true"/.test(tag) };
 }
 
 describe("the Classes sheet with no class picked", () => {

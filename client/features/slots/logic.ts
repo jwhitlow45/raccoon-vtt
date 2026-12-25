@@ -415,12 +415,12 @@ export function preview(rows: readonly ClassRow[], level: number | undefined): {
   return { gives: parts.join(" "), total: `Level ${sum} in all.`, sets: level !== sum ? `Saving sets the character's level to ${sum}.` : null, over: null };
 }
 
-/** The line a Save that lowers the level shows (D-261127-267): "Saving lowers Bree's level from 8 to 3, and with it the Proficiency Bonus." */
-export function lowering(name: string, level: number | undefined, rows: readonly ClassRow[]): { line: string; button: string } | null {
+/** The line a Save that lowers the level shows (D-261127-267), "Saving lowers Bree's level from 8 to 3, and with it the Proficiency Bonus.", then the question Save asks and its answer. */
+export function lowering(name: string, level: number | undefined, rows: readonly ClassRow[]): { line: string; ask: string; button: string } | null {
   const classes = rowsClasses(rows);
   const sum = levelOf(classes);
   if (classes.length === 0 || level === undefined || sum >= level || sum > MAX_LEVEL) return null;
-  return { line: `Saving lowers ${name}'s level from ${level} to ${sum}, and with it the Proficiency Bonus.`, button: `Lower to level ${sum} and save` };
+  return { line: `Saving lowers ${name}'s level from ${level} to ${sum}, and with it the Proficiency Bonus.`, ask: `Lower ${name} to level ${sum}?`, button: `Lower to level ${sum} and save` };
 }
 
 /**
