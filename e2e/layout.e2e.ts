@@ -2193,7 +2193,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
       assert.equal(((await status.textContent()) ?? "").trim(), "", "the status line is empty before a choice");
       assert.equal((await fitLine(radios, status)).named, false, "the group's description names no empty line");
       assert.deepEqual(await radios.getByRole("radio").evaluateAll((els) => els.map((el) => ((el as unknown as DomEl).closest("label")?.textContent ?? "").trim())), ["85%", "100%", "115%", "130%", "150%", "200%"]);
-      assert.deepEqual(await radioRows(radios), [6], "six even options stand in one row in a phone's sheet at 100%");
+      assert.deepEqual(await radioRows(radios), [3, 3], "six even options, each with room for its check, stand three by three in a phone's sheet at 100%");
 
       await radios.getByRole("radio", { name: "200%" }).check({ force: true });
       await showsAt(phone, 1.5, "for 200% on a 390 px phone");
@@ -3368,7 +3368,8 @@ describe("raccoon-vtt: the moves in the DM panel, Scenes, Members, Characters an
       const panel = await sideTab(dm, "DM");
       const show = panel.getByRole("button", { name: "Show a handout…", exact: true });
       await show.waitFor();
-      assert.deepEqual(await panel.locator('[data-kind="openLine"] [data-words]').allTextContents().then((all) => all.map((t) => t.trim())), ["Preview", "Player link", "Table display"]);
+      const folds = await panel.locator('[data-kind="openLine"]').evaluateAll((all) => all.map((el) => (el as unknown as { querySelector(s: string): { textContent: string | null } | null }).querySelector("[data-words]")?.textContent?.trim()));
+      assert.deepEqual(folds, ["Preview", "Player link", "Table display"]);
 
       // Black out, rare and drastic, does not sit under the panel's first control.
       const order = [show, panel.getByRole("button", { name: "Bring everyone here" }), panel.getByRole("switch", { name: "Follow me" }), panel.getByRole("switch", { name: "Black out players' screens" }), foldLine(panel, "Preview")];
