@@ -212,8 +212,8 @@ export function ArrivalNotice() {
 const PLACE_SHORT = "Place their token";
 /** Beside Not now on a small phone at 130%, whose line has no room for more. */
 const MOVE_SHORT = "Move here";
-/** The same beside Cancel, once it asks: another word, so the press shows that it was heard and that the next one moves them. */
-const ANYWAY_SHORT = "Move anyway";
+/** The same beside Cancel, once it asks: another word, so the press shows that it was heard and that the next one moves them. "Move anyway" would wrap under Cancel and be cut off. */
+const ANYWAY_SHORT = "Move now";
 /** Narrower than this, a short screen's line has room for the short words only. */
 const NARROW = 360;
 

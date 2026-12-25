@@ -781,7 +781,7 @@ describe("fe-arrival: from a new scene to the party on it", { timeout: 900_000 }
     await noticeSays(phone, "Fog is off here, so players will see the whole scene.");
     await shots.take(phone, "fe-arrival-320-130-sheet-asks");
     assert.deepEqual(await cut(), []);
-    assert.deepEqual((await notice(phone).getByRole("button").allInnerTexts()).filter((words) => words !== "More"), ["Cancel", "Move anyway"], "the press shows that it was heard");
+    assert.deepEqual((await notice(phone).getByRole("button").allInnerTexts()).filter((words) => words !== "More"), ["Cancel", "Move now"], "the press shows that it was heard");
     await past(phone);
     await act(phone, "Cancel").click();
     await past(phone);

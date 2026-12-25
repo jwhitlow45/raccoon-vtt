@@ -300,7 +300,7 @@ describe("the notice as its move goes", () => {
   test("on a small phone too, the button that asks and the one that answers have words of their own", () => {
     const small = { compact: true, narrow: true };
     assert.match(words(box(small)), /Not nowMove here$/);
-    assert.match(words(box({ ...small, question: "Players will see this whole map at once." })), /CancelMove anyway$/);
+    assert.match(words(box({ ...small, question: "Players will see this whole map at once." })), /CancelMove now$/);
   });
 
   test("a refusal stands before the line and keeps the buttons", () => {
