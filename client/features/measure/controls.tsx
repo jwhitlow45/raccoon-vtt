@@ -1491,7 +1491,7 @@ export function OptButton(props: {
   ref?: Ref<HTMLButtonElement>;
   /** With `repeat`, a return of false says a limit is reached, which ends the repeat. */
   onClick(event?: { detail: number }): unknown;
-  /** As a pointer or a key goes down on it, before the click it ends in. Not with `repeat`. */
+  /** As a pointer, Enter or Space goes down on it, before the click it ends in. Not with `repeat`. */
   onPress?(): void;
   children?: ReactNode;
   label?: string;
@@ -1585,7 +1585,7 @@ function LiveOptButton(props: Parameters<typeof OptButton>[0] & { place: SlotPla
       title={tip === undefined ? undefined : withKey(tip, keys)}
       onClick={(e) => (props.repeat ? hold.click(e.detail === 0) : act(e))}
       onPointerDown={props.repeat ? hold.pointerDown : props.onPress}
-      onKeyDown={props.onPress && ((e) => (e.repeat ? undefined : props.onPress?.()))}
+      onKeyDown={props.onPress && ((e) => (!e.repeat && (e.key === "Enter" || e.key === " ") ? props.onPress?.() : undefined))}
       onContextMenu={props.repeat ? (e) => e.preventDefault() : undefined}
       style={{
         flex: "none",

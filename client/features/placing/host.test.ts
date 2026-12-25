@@ -290,7 +290,7 @@ describe("placing at the marker", () => {
   });
 
   test("the options row's button, held as another DM changes the party, places the token hidden if the row said so as the press began or as it ended", () => {
-    const placed = (press: "pointer" | "Space" | "the click alone", marker: boolean, before: boolean, after: boolean, hidden?: boolean) => {
+    const placed = (press: "pointer" | "Space" | "Shift" | "the click alone", marker: boolean, before: boolean, after: boolean, hidden?: boolean) => {
       const state = platform();
       const varo = (party: boolean) => void (state.characters.varo = character("varo", { name: "Varo", ownerIds: [], ...(party ? { party: true } : {}) }));
       varo(before);
@@ -307,6 +307,8 @@ describe("placing at the marker", () => {
       const button = () => page.page.body.all().find((n) => n.type === "button")!;
       if (press === "pointer") page.fire(button(), "onPointerDown", { button: 0, pointerId: 1, pointerType: "touch" });
       if (press === "Space") page.fire(button(), "onKeyDown", { key: " ", repeat: false });
+      // A key that presses nothing, such as one held for a screen reader's own command, starts no press.
+      if (press === "Shift") page.fire(button(), "onKeyDown", { key: "Shift", repeat: false });
       page.settled(() => {
         varo(after);
         store.setState({ view: { ...state } });
@@ -322,7 +324,7 @@ describe("placing at the marker", () => {
         assert.deepEqual([placed(press, marker, false, true), placed(press, marker, true, false), placed(press, marker, false, false), placed(press, marker, true, true)], ["dm", "dm", "dm", undefined], press);
         assert.deepEqual([placed(press, marker, false, true, false), placed(press, marker, true, false, false)], ["all", "all"], `${press}, turned off`);
       }
-    assert.equal(placed("the click alone", false, false, true), undefined, "a click with no press goes by the row as it stands");
+    for (const none of ["Shift", "the click alone"] as const) assert.equal(placed(none, false, false, true), undefined, `${none}: a click with no press goes by the row as it stands`);
   });
 
   test("a character with no room there is not placed, still waits for a tap, and the line says why", () => {
