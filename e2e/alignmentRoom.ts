@@ -2775,6 +2775,9 @@ function resourcesSection(scope: Locator): Locator {
   return scope.locator('xpath=.//section[*[self::h3 or self::h4][normalize-space()="Uses"]]');
 }
 
+/** What a new level asks, above the line of Uses and rest. */
+const levelAsks = (scope: Locator): Locator => scope.locator("[data-uses-asks]");
+
 function resourceRow(scope: Locator, name: string): Locator {
   return resourcesSection(scope).getByRole("listitem").filter({ has: scope.page().getByText(name, { exact: true }) });
 }
@@ -2816,14 +2819,15 @@ async function patCombatScreens(sweep: Sweep, page: Page): Promise<void> {
   const sheetRoll = scope.getByRole("button", { name: "Roll a Death Save", exact: true }).first();
   await rollMenuScreen(sweep, page, "dpf1-menu-hp-sheet", sheetRoll, /^Roll options for Death Save$/, sheetRoll.locator("xpath=ancestor::section[1]"));
   const section = resourcesSection(scope);
-  await section.getByText(LEVEL_UP, { exact: true }).waitFor();
+  await levelAsks(scope).getByText(LEVEL_UP, { exact: true }).waitFor();
+  await sweep.measure(page, "cr-asks-page", levelAsks(scope));
   await section.scrollIntoViewIfNeeded();
   await sweep.measure(page, "cr-section-page", section);
   // The same steps with one done, a check where its number was.
   await steps(scope).getByText("Rage, Lay on Hands", { exact: true }).waitFor();
   await sweep.measure(page, "cs-first-steps-one-done", steps(scope));
 
-  await section.locator("div").filter({ hasText: /^Your level went up\. Update Barbarian resources\?Update$/ }).getByRole("button", { name: "Update" }).click();
+  await levelAsks(scope).locator("div").filter({ hasText: /^Your level went up\. Update Barbarian resources\?Update$/ }).getByRole("button", { name: "Update" }).click();
   const update = resourceSheet(page, "Update Barbarian resources");
   await update.getByRole("combobox", { name: "Barbarian level" }).waitFor();
   await sweep.measure(page, "cr-update", update);
@@ -2943,7 +2947,7 @@ async function dmCombatScreens(sweep: Sweep, page: Page): Promise<void> {
     const deathRoll = panel.getByRole("button", { name: "Roll a Death Save", exact: true }).first();
     await rollMenuScreen(sweep, page, "dpf1-menu-hp-death", deathRoll, /^Roll options for Death Save$/, deathRoll.locator("xpath=ancestor::section[1]"));
     const section = resourcesSection(panel);
-    await section.getByText(LEVEL_UP, { exact: true }).waitFor();
+    await levelAsks(panel).getByText(LEVEL_UP, { exact: true }).waitFor();
     await section.scrollIntoViewIfNeeded();
     await sweep.measure(page, "cr-section-panel", section);
     await closeSheets(page);

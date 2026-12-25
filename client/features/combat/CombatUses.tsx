@@ -9,6 +9,7 @@ import { CountPips, countWords, EndWords, NameLine, type Count } from "../../com
 import { Loading } from "../../components/Loading.tsx";
 import { GROUP_BOX } from "../../components/Panel.tsx";
 import { FOLD_LINE } from "../tokens/PanelFold.tsx";
+import { creatureUsesWords } from "../tokens/usesWords.ts";
 import { buttonLook } from "../../components/looks.ts";
 import { isComposing } from "../../lib/composing.ts";
 import { handFocusTo } from "../../lib/handFocus.ts";
@@ -214,6 +215,13 @@ export function useUsesPresence(target: ActorTarget | null): "yes" | "loading" |
   if (!target) return "no";
   // With no role known the choices are Everything, which hides nothing.
   return usesPresence({ actor, resources, slots, uses: read.uses, loading: read.loading, record: currentRecord(encounter, actor), hidden: hiddenModules(here.role ?? "dm", here.choices) });
+}
+
+/** What a creature's uses read as on the shut line of Uses and rest, null with none or while its block loads. */
+export function useUsesWords(target: ActorTarget | null): string | null {
+  const actor = useRoomView((s) => (target && s.view ? actorOf(s.view, target) : undefined));
+  const { uses, loading } = useCreatureUses(target);
+  return target && !loading ? creatureUsesWords(usesRows({ form: "list", uses, actor, ownTurn: false, record: null })) : null;
 }
 
 function rowKey(row: UseRow): string {

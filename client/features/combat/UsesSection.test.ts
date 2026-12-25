@@ -11,7 +11,7 @@ import { DM, P1, actor, character, room, token } from "#shared/testutil.ts";
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { ROOM_PREVIEW } = await import("../../lib/handBack.ts");
-const { UsesSection, usesHome, NOTHING_TO_LIST, NOTHING_TO_LIST_NO_DDB } = await import("./UsesSection.tsx");
+const { UsesAsks, UsesSection, usesHome, NOTHING_TO_LIST, NOTHING_TO_LIST_NO_DDB } = await import("./UsesSection.tsx");
 const { resetAllFeatures, setModuleShown } = await import("../modules/store.ts");
 const { CombatUses } = await import("./CombatUses.tsx");
 const { RoomProvider } = await import("../../state/view.ts");
@@ -49,6 +49,12 @@ const section = (over: Partial<Character>) => {
   return render(room({ characters: { pat } }), P1, createElement(UsesSection, { target: { characterId: "pat" }, name: "Pat", character: pat }));
 };
 
+/** What Pat's level asks, above the line of Uses and rest. */
+const asks = (over: Partial<Character>) => {
+  const pat = character("pat", { name: "Pat", ...over });
+  return render(room({ characters: { pat } }), P1, createElement(UsesAsks, { character: pat }));
+};
+
 /** Each button's tag, from `<button` to its closing `>`, in order. */
 const buttons = (markup: string) => [...markup.matchAll(/<button[^>]*>/g)].map((m) => m[0]);
 const named = (markup: string, name: string) => buttons(markup).find((b) => b.includes(`aria-label="${name}"`));
@@ -62,7 +68,12 @@ describe("where focus goes as a sheet Uses opened closes, its opener gone", () =
   };
   type Drawn = ReturnType<typeof drawnSection>;
   const home = (from: Drawn | null, first: "add" | "classes", ...page: Drawn[]) =>
-    usesHome(from as never, "bree", first, { querySelectorAll: () => page.flatMap((s) => s.boxes) } as never)();
+    homeWith(from, first, page, []);
+  /** The same with the lines of these characters' Uses and rest on the page. */
+  const homeWith = (from: Drawn | null, first: "add" | "classes", page: Drawn[], folds: string[]) =>
+    usesHome(from as never, "bree", first, {
+      querySelectorAll: (at: string) => (at === "[data-uses-of]" ? folds.map((id) => ({ getAttribute: () => id, closest: () => null, querySelector: () => `${id}'s line` })) : page.flatMap((s) => s.boxes)),
+    } as never)();
   const both = ["data-uses-classes", "data-uses-add"];
 
   test("the control of the sheet it closed, in the section that opened it, else that section's first button", () => {
@@ -79,6 +90,15 @@ describe("where focus goes as a sheet Uses opened closes, its opener gone", () =
     assert.equal(home(gone, "add", cyra, drawnSection("bree", ["data-uses-classes"])), "bree's first button");
     assert.equal(home(null, "add", cyra, drawnSection("bree", ["data-uses-add"])), "data-uses-add");
     assert.equal(home(gone, "add", cyra), null);
+  });
+
+  test("from a question above the shut Uses and rest: the next question, else that character's line", () => {
+    const asks = drawnSection("bree", []);
+    assert.equal(homeWith(asks, "add", [], ["cyra", "bree"]), "bree's first button", "one still asks");
+    const answered = drawnSection("bree", [], false);
+    assert.equal(homeWith(answered, "add", [], ["cyra", "bree"]), "bree's line");
+    assert.equal(homeWith(answered, "add", [], ["cyra"]), null);
+    assert.equal(homeWith(answered, "add", [drawnSection("bree", ["data-uses-add"])], ["bree"]), "data-uses-add", "open, its Add");
   });
 
   test("with View as a player open, only the Uses of the same Room, the DM's page or the preview", () => {
@@ -119,17 +139,17 @@ describe("Combat's Uses for a character", () => {
     const rageLine = markup.slice(markup.indexOf('aria-label="Restore one use of Rage"'), markup.indexOf('aria-label="Edit Rage"'));
     assert.equal([...rageLine.matchAll(/<\/div>/g)].length, 0, rageLine);
     assert.ok(markup.indexOf("Edit Lay on Hands") < markup.indexOf("Add a class resource"), "Add after the rows");
-    assert.doesNotMatch(markup, /Your level went up/, "the level has not risen");
+    assert.equal(asks({ resources: [rage, hands], level: 5 }), "", "the level has not risen");
     assert.ok(!markup.includes(NOTHING_TO_LIST.slice(0, 20)), "no help line beside rows");
   });
 
   test("a level past what a class was read at asks to update that class, once", () => {
     const persistent: ClassResource = { id: "p", name: "Persistent Rage", max: 1, used: 0, reset: "long", preset: "barbarian-persistent-rage", level: 15, atLevel: 5 };
-    const markup = section({ resources: [rage, persistent, hands], level: 6 });
+    const markup = asks({ resources: [rage, persistent, hands], level: 6 });
     assert.equal([...markup.matchAll(/Your level went up\. Update Barbarian resources\?/g)].length, 1);
     assert.equal([...markup.matchAll(/Your level went up\. Update Paladin resources\?/g)].length, 1);
     assert.equal([...markup.matchAll(/<button[^>]*>(?:<[^>]*>)*Update</g)].length, 2);
-    assert.ok(markup.indexOf("Your level went up") < markup.indexOf("Edit Rage"), "the question comes first");
+    assert.doesNotMatch(section({ resources: [rage, persistent, hands], level: 6 }), /Your level went up/, "Uses itself can be shut, so the question is not in it");
   });
 
   test("its rows are a list named for its uses, or for its class resources beside a block's uses (LP22-SECT-4)", () => {

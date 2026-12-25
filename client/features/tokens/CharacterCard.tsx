@@ -11,7 +11,7 @@ import { theme } from "../../lib/theme.ts";
 import { initials } from "../../lib/tokenView.ts";
 import { useRoomScope } from "../../state/scope.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
-import { UsesSection } from "../combat/UsesSection.tsx";
+import { UsesAsks, UsesSection } from "../combat/UsesSection.tsx";
 import { useAnyPending } from "../encounter/hooks.ts";
 import { ReactionSection, reactionFor } from "../encounter/ReactionSection.tsx";
 import { ImageField, type ImageRef } from "../images/ImageField.tsx";
@@ -182,7 +182,7 @@ export function CharacterPage(props: { character: Character; close: PanelClose; 
         );
       case "uses":
         return (
-          <PanelFold key={id} title="Uses and rest" icon="uses" search="character.uses" fold={fold("page.uses")} value={resourcesShown ? usesWords(character.resources) : undefined}>
+          <PanelFold key={id} above={<UsesAsks character={character} />} usesOf={character.id} title="Uses and rest" icon="uses" search="character.uses" fold={fold("page.uses")} value={resourcesShown ? usesWords(character.resources) : undefined}>
             <UsesSection target={{ characterId: character.id }} name={character.name} character={character} search={{ classes: "character.classes", slots: "character.slots" }} />
             <RestSection actor={actor} target={{ characterId: character.id }} resources={resourcesShown ? character.resources : undefined} character={character} search={{ short: "character.rest.short", long: "character.rest.long", hitDice: "character.hit-dice" }} />
           </PanelFold>

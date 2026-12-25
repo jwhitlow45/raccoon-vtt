@@ -1127,3 +1127,31 @@ describe("the slots button", () => {
     assert.ok(hidden.band());
   });
 });
+
+describe("Uses and rest while it is shut", () => {
+  const rage = { id: "rage", name: "Rage", max: 3, used: 1, reset: "shortOne", preset: "barbarian-rage", level: 5, atLevel: 5 } as const;
+  const LINE = '[data-search="token.uses"], [data-search="character.uses"]';
+
+  test("what a new level asks stands above its line, on the page and on the token panel, and goes with the answer", async () => {
+    for (const on of ["page", { token: "t1" }] as const) {
+      const p = await panel(on, P1, { characters: { mira: mira({ level: 6, classes: undefined, resources: [rage] }) } });
+      p.folds.tap(on === "page" ? "page.uses" : "uses", false, false);
+      await settled();
+      const group = p.pane.querySelector("[data-uses-of]")!;
+      const text = group.textContent ?? "";
+      assert.ok(text.includes("Your level went up. Update Barbarian resources?"), JSON.stringify(on));
+      assert.ok(text.indexOf("Your level went up") < text.indexOf("Uses and rest"), "the question comes first");
+      assert.equal(group.querySelector('[data-kind="openLine"]')?.getAttribute("aria-expanded"), "false");
+      assert.ok(p.button("Update", group), "answered with one tap");
+      await leave();
+    }
+  });
+
+  test("a creature with no character says what it has", async () => {
+    const legendary = { actionsMax: 3, actionsUsed: 1, resistMax: 3, resistUsed: 0 };
+    const p = await panel({ token: "d1" }, DM, { tokens: { d1: token("d1", { name: "Dragon", actor: { inline: actor({ legendary }) } }) } });
+    p.folds.tap("uses", false, false);
+    await settled();
+    assert.match(p.pane.querySelector(LINE)?.textContent ?? "", /Legendary Actions 2\/3, Legendary Resistance 3\/3/);
+  });
+});

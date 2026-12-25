@@ -449,7 +449,7 @@ describe("a uses list of class resources alone", () => {
 describe("spell slots and Hit Point Dice", async () => {
   const { createElement, Fragment } = await import("react");
   const { SetupSheetsHost } = await import("../tokens/SetupSheetsHost.tsx");
-  const { UsesSection } = await import("../combat/UsesSection.tsx");
+  const { UsesAsks, UsesSection } = await import("../combat/UsesSection.tsx");
   const { CreatureUses, useUsesPresence } = await import("../combat/CombatUses.tsx");
   const { RestSection } = await import("../tokens/RestSection.tsx");
   type Character = import("#shared/model.ts").Character;
@@ -468,7 +468,7 @@ describe("spell slots and Hit Point Dice", async () => {
       (edit?.onClick as ((e: object) => void) | undefined)?.({ currentTarget: null });
       then();
     });
-    return () => createElement(Fragment, null, uses(), createElement(SetupSheetsHost));
+    return () => createElement(Fragment, null, createElement(UsesAsks, { character: breeAt10() }), uses(), createElement(SetupSheetsHost));
   };
 
   test("the Classes line, the level line and the Classes sheet stay while one part shows, and leave once both hide", () => {

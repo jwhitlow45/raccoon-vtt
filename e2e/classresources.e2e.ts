@@ -169,6 +169,11 @@ function section(scope: Locator): Locator {
   return scope.locator('xpath=.//section[*[self::h3 or self::h4][normalize-space()="Uses"]]');
 }
 
+/** What a new level asks, above the line of Uses and rest, open or shut. */
+function levelAsks(scope: Locator): Locator {
+  return scope.locator("[data-uses-asks]");
+}
+
 /** One resource's row in the section, by its name. */
 function row(scope: Locator, name: string): Locator {
   return section(scope).getByRole("listitem").filter({ has: scope.page().getByText(name, { exact: true }) });
@@ -521,7 +526,7 @@ describe("raccoon-vtt: class resources", { timeout: 900_000 }, () => {
   test("cr-c-9. Thorn reaches level 6: Barbarian and Paladin each ask once; Barbarian's Rage goes to 4, and Paladin stays at 3 by Pat's choice", async () => {
     await ops.send({ t: "character.update", characterId: run.thorn, patch: { level: 6 } });
     const page = await thornsPage(pat);
-    const asks = section(page);
+    const asks = levelAsks(page);
     await asks.getByText("Your level went up. Update Barbarian resources?", { exact: true }).waitFor();
     await asks.getByText("Your level went up. Update Paladin resources?", { exact: true }).waitFor();
     await shots.take(pat, "cr-c-level-up");
@@ -616,12 +621,12 @@ describe("raccoon-vtt: class resources", { timeout: 900_000 }, () => {
       if (page === dm) {
         await openGroup(scope, "Uses and rest");
       }
-      await section(scope).getByText("Your level went up. Update Barbarian resources?", { exact: true }).waitFor();
+      await levelAsks(scope).getByText("Your level went up. Update Barbarian resources?", { exact: true }).waitFor();
       await section(scope).scrollIntoViewIfNeeded();
       await measure(page, section(scope), `the Uses section at ${at}`);
       await shots.take(page, `cr-c-section-${view.width}-${Math.round(view.scale * 100)}`);
 
-      await section(scope).locator("div").filter({ hasText: /^Your level went up\. Update Barbarian resources\?Update$/ }).getByRole("button", { name: "Update" }).click();
+      await levelAsks(scope).locator("div").filter({ hasText: /^Your level went up\. Update Barbarian resources\?Update$/ }).getByRole("button", { name: "Update" }).click();
       const update = sheet(page, "Update Barbarian resources");
       await update.getByText("Stays at 4.", { exact: true }).waitFor();
       await measure(page, update, `the Update sheet at ${at}`);
@@ -806,7 +811,7 @@ describe("raccoon-vtt: class resources", { timeout: 900_000 }, () => {
     await closeSheets(pat);
   });
 
-  test("lp22-cr-a. by keyboard on Thorn's token panel, Remove from a resource's Edit sheet and an answered level-up's Update each take their opener away, and focus goes to Add, never the page", async () => {
+  test("lp22-cr-a. by keyboard on Thorn's token panel, Remove from a resource's Edit sheet and an answered level-up's Update each take their opener away, and focus goes to the next question, else to Add, never the page", async () => {
     await setUp(pat, patCdp, PHONE);
     await ops.send({ t: "character.update", characterId: run.thorn, patch: { resources: [...stored(), { id: uuidv7(), name: "Lucky Knack", max: 2, reset: "long" }] } });
     await storedReads("Lucky Knack added", (list) => list.some((x) => x.name === "Lucky Knack"), true);
@@ -833,18 +838,23 @@ describe("raccoon-vtt: class resources", { timeout: 900_000 }, () => {
     await row(panel, "Lucky Knack").waitFor({ state: "detached" });
     await focusOnAdd("Remove");
 
-    // A level past what Rage was read at asks once, and its line goes with the answer.
+    // A new level asks once for each class, and each line goes with its answer.
     await ops.send({ t: "character.update", characterId: run.thorn, patch: { level: 7 } });
-    const line = uses.locator("div").filter({ hasText: /^Your level went up\. Update Barbarian resources\?Update$/ });
-    await line.getByRole("button", { name: "Update" }).focus();
-    await pat.keyboard.press("Enter");
-    const update = sheet(pat, "Update Barbarian resources");
-    await update.waitFor();
-    await update.getByRole("button", { name: "Update", exact: true }).focus();
-    await pat.keyboard.press("Enter");
-    await update.waitFor({ state: "detached" });
-    await line.waitFor({ state: "detached" });
-    await focusOnAdd("the level-up's Update");
+    const line = (name: string) => levelAsks(panel).locator("div").filter({ hasText: new RegExp(`^Your level went up\\. Update ${name} resources\\?Update$`) });
+    const answer = async (name: string) => {
+      await pat.keyboard.press("Enter");
+      const update = sheet(pat, `Update ${name} resources`);
+      await update.waitFor();
+      await update.getByRole("button", { name: "Update", exact: true }).focus();
+      await pat.keyboard.press("Enter");
+      await update.waitFor({ state: "detached" });
+      await line(name).waitFor({ state: "detached" });
+    };
+    await line("Barbarian").getByRole("button", { name: "Update" }).focus();
+    await answer("Barbarian");
+    await line("Paladin").locator("button:focus").waitFor({ timeout: 5_000 }).catch(async () => assert.fail(`after Barbarian's Update, with Paladin still asking, focus is on "${await focused()}"`));
+    await answer("Paladin");
+    await focusOnAdd("the last question's Update");
     await closeSheets(pat);
   });
 

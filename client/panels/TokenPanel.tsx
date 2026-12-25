@@ -11,9 +11,9 @@ import { AttachButton } from "../features/attach/AttachButton.tsx";
 import { DetachButton, DetachNote, GroupLine, useAttachSlots, useDetach, type AttachFocus } from "../features/attach/BarParts.tsx";
 import { attachControls } from "../features/attach/detach.ts";
 import { SteerControl, usePanelLinkTags } from "../features/attach/SteerControl.tsx";
-import { useUsesPresence } from "../features/combat/CombatUses.tsx";
+import { useUsesPresence, useUsesWords } from "../features/combat/CombatUses.tsx";
 import { useModule } from "../features/modules/Gate.tsx";
-import { UsesSection } from "../features/combat/UsesSection.tsx";
+import { UsesAsks, UsesSection } from "../features/combat/UsesSection.tsx";
 import { ReactionSection, reactionFor } from "../features/encounter/ReactionSection.tsx";
 import { Empty } from "../components/Empty.tsx";
 import { Act, Line, Step, TickBox, TurnOn } from "../components/kinds/index.ts";
@@ -167,6 +167,7 @@ function TokenDetails(props: PanelProps) {
   const labels = useLabels();
   // Its uses, for the DM on any creature with one and for owners on theirs, as the bar's Uses button reads them.
   const usesPresence = useUsesPresence(access?.full ? self : null);
+  const creatureUses = useUsesWords(access?.full ? self : null);
   // Hidden class resources leave the rest's words, as their rows leave Uses (docs/design/design-v1-features.md 3).
   const resourcesShown = useModule("classResources");
   // Each a yes or no, so the panel draws again only when one changes, not on every change to the room.
@@ -304,11 +305,12 @@ function TokenDetails(props: PanelProps) {
   };
 
   // A group's one line, shown while it is folded.
+  const usesValue = resourcesShown && (classResources || character?.resources?.length) ? usesWords(character?.resources) : (creatureUses ?? undefined);
   const rings = token.rangeRings ?? [];
   const height = elevationBadge(token.elevation);
   const noteCount = [token.notes, actor?.notes, access.dm ? actor?.dmNotes : undefined].filter((n) => typeof n === "string" && n.trim() !== "").length;
   const groups: Record<Exclude<PanelGroupId, "hp" | "fight">, { title: string; icon: OwnIcon; key: FoldKey; value?: string; search: string }> = {
-    uses: { title: "Uses and rest", icon: "uses", key: "uses", value: classResources && resourcesShown ? usesWords(character?.resources) : undefined, search: "token.uses" },
+    uses: { title: "Uses and rest", icon: "uses", key: "uses", value: usesValue, search: "token.uses" },
     notes: { title: "Notes", icon: "notes", key: relationKey("notes", relation), value: noteCount === 0 ? "None yet" : `${noteCount} ${noteCount === 1 ? "note" : "notes"}`, search: "token.notes" },
     position: { title: "Position", icon: "position", key: "position", value: [height ? `Elevation ${height} ft` : "On the ground", token.rotation ? `facing ${token.rotation}°` : "", rings.length > 0 ? `rings ${rings.join(", ")} ft` : ""].filter(Boolean).join(", "), search: "token.position" },
     image: { title: "Image", icon: "image", key: "image", search: "token.image" },
@@ -327,8 +329,9 @@ function TokenDetails(props: PanelProps) {
               </FightParts>
             );
           const { key, ...line } = groups[part.group];
+          const asked = part.group === "uses" && classResources ? character : undefined;
           return (
-            <PanelFold key={part.group} {...line} fold={fold(key)}>
+            <PanelFold key={part.group} above={asked ? <UsesAsks character={asked} /> : undefined} usesOf={asked?.id} {...line} fold={fold(key)}>
               {part.sections.map(section)}
             </PanelFold>
           );

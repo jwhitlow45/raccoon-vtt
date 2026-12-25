@@ -147,7 +147,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   // Characters
   { file: "client/features/pcstats/PcStatBlock.tsx", sites: 13, ...CHARACTERS },
   { file: "client/features/pcstats/Resync.tsx", sites: 18, ...CHARACTERS },
-  { file: "client/features/tokens/CharacterCard.tsx", sites: 35, ...CHARACTERS },
+  { file: "client/features/tokens/CharacterCard.tsx", sites: 36, ...CHARACTERS },
   { file: "client/features/tokens/CharactersPanel.tsx", sites: 30, ...CHARACTERS },
   { file: "client/features/tokens/CompanionsSection.tsx", sites: 30, ...CHARACTERS },
   { file: "client/features/tokens/RestSection.tsx", sites: 7, ...CHARACTERS },
@@ -157,7 +157,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   // Token panel
   { file: "client/features/combat/UsesSection.tsx", sites: 8, ...TOKEN_PANEL },
   { file: "client/features/tokens/CompanionBlocks.tsx", sites: 18, ...TOKEN_PANEL },
-  { file: "client/panels/TokenPanel.tsx", sites: 74, ...TOKEN_PANEL },
+  { file: "client/panels/TokenPanel.tsx", sites: 75, ...TOKEN_PANEL },
   { file: "client/features/images/ImageField.tsx", sites: 10, ...TOKEN_PANEL },
   // Action bar Uses
   { file: "client/canvas/CardParts.tsx", sites: 5, ...ACTION_BAR_USES },
@@ -754,6 +754,7 @@ export const PRIMITIVES: readonly string[] = [
   "client/features/combat/TurnCard.tsx#ReachBlock",
   "client/features/combat/TurnCard.tsx#ReachRow",
   "client/features/combat/TurnCard.tsx#TurnCard",
+  "client/features/combat/UsesSection.tsx#UsesAsks",
   "client/features/combat/UsesSection.tsx#UsesSection",
   "client/features/device/DiceSetPicker.tsx#DiceSetPicker",
   "client/features/device/DiceSetPicker.tsx#DiceSetTiles",

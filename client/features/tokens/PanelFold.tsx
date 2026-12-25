@@ -10,11 +10,14 @@ export const FOLD_LINE = `${GROUP_FOLD}, [data-kind="openLine"]`;
 
 /**
  * One of the folds of a creature's panel or page. Its sections part by space
- * alone, since the fold's line heads them.
+ * alone, since the fold's line heads them. `above` stands over that line
+ * whether it is open or shut. `usesOf` marks the fold of a character's Uses,
+ * whose line takes the focus of what `above` asked (combat/UsesSection.tsx usesHome).
  */
-export function PanelFold(props: { title: string; value?: string; icon?: OwnIcon; fold: { open: boolean; onToggle(): void }; search?: string; children: ReactNode }) {
+export function PanelFold(props: { above?: ReactNode; usesOf?: string; title: string; value?: string; icon?: OwnIcon; fold: { open: boolean; onToggle(): void }; search?: string; children: ReactNode }) {
   return (
-    <div data-panel-group="" style={{ minWidth: 0 }}>
+    <div data-panel-group="" data-uses-of={props.usesOf} style={{ minWidth: 0 }}>
+      {props.above}
       <Fold title={props.title} value={props.value} icon={props.icon} search={props.search} {...props.fold}>
         <InGroup.Provider value={true}>{props.children}</InGroup.Provider>
       </Fold>

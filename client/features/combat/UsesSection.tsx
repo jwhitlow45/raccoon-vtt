@@ -6,6 +6,7 @@ import { CLASS_NAMES, levelUps } from "#shared/rules/classResources.ts";
 import { Act, Add, Line } from "../../components/kinds/index.ts";
 import { Help } from "../../components/Panel.tsx";
 import { inRoomOf } from "../../lib/handBack.ts";
+import { GAPS } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomScope } from "../../state/scope.ts";
 import { partMark } from "../modules/gate.ts";
@@ -14,6 +15,7 @@ import type { ModuleId } from "../modules/registry.ts";
 import { updateTitle } from "../resources/logic.ts";
 import type { SheetMode } from "../resources/ResourceSheet.tsx";
 import { openSetupSheet } from "../tokens/characterPage.ts";
+import { FOLD_LINE } from "../tokens/PanelFold.tsx";
 import { setupAction } from "../tokens/setupSteps.ts";
 import { Section } from "../tokens/ui.tsx";
 import { classesLine, levelMismatch, NO_CLASSES } from "../slots/logic.ts";
@@ -36,7 +38,8 @@ const BOX = { add: "data-uses-add", classes: "data-uses-classes" } as const;
  * first control, never the page (D-261024-43). A panel drawn anew while the
  * sheet was open, as when a tablet turns across 900 px, holds this
  * character's Uses in another section of the same Room, found by its boxes'
- * id.
+ * id. From a question above the line of Uses and rest (UsesAsks), it goes to
+ * the next question, else to Uses, or to that line while it is shut.
  */
 export function usesHome(from: Pick<HTMLElement, "closest"> | null, characterId: string, first: keyof typeof BOX, doc: Pick<Document, "querySelectorAll"> = document): () => HTMLElement | null {
   const section = from?.closest("section") ?? null;
@@ -45,7 +48,10 @@ export function usesHome(from: Pick<HTMLElement, "closest"> | null, characterId:
     // Read off each box, not put into the selector: an id may hold any character.
     const boxes = [...doc.querySelectorAll(`[${BOX.add}], [${BOX.classes}]`)];
     const here = section?.isConnected ? section : boxes.find((el) => [BOX.add, BOX.classes].some((box) => el.getAttribute(box) === characterId) && inRoom(el))?.closest("section");
-    return here?.querySelector<HTMLElement>(`[${BOX[first]}] button`) ?? here?.querySelector<HTMLElement>("button") ?? null;
+    const control = here?.querySelector<HTMLElement>(`[${BOX[first]}] button`) ?? here?.querySelector<HTMLElement>("button");
+    if (control) return control;
+    const fold = [...doc.querySelectorAll("[data-uses-of]")].find((el) => el.getAttribute("data-uses-of") === characterId && inRoom(el));
+    return fold?.querySelector<HTMLElement>(FOLD_LINE) ?? null;
   };
 }
 
@@ -56,9 +62,8 @@ export function usesHome(from: Pick<HTMLElement, "closest"> | null, characterId:
  * owners while it has something in it. With `character`, the character whose class resources this
  * viewer edits (the DM and its players, never a player lent only its
  * token), it also stands with nothing in it, so Add is reached: each
- * resource gains Edit on its button line, a level that rose past what a
- * class's presets were read at asks once per class to update them, and
- * Add, or the limit's line, comes last.
+ * resource gains Edit on its button line, and Add, or the limit's line,
+ * comes last. What a new level asks stands above the fold's line (UsesAsks).
  *
  * Class resources hidden on this device take their rows, the level-up ask,
  * Add and its sheet, and the section's foot names the hidden parts the
@@ -76,34 +81,14 @@ export function UsesSection(props: { target: ActorTarget; name: string; characte
   const slotsShown = useModule("spellSlots");
   const diceShown = useModule("hitDice");
   const classesShown = slotsShown || diceShown;
-  const scope = useRoomScope();
+  const { open, openClasses } = useUsesSheets(character);
   if (!character && presence === "no") return null;
-  // Each sheet belongs to the Room (tokens/SetupSheetsHost.tsx), so this section can fold, remount or go without taking what is typed in it.
-  const open = (mode: SheetMode, from: HTMLElement | null) => {
-    if (character) openSetupSheet(scope, character.id, { kind: "resource", mode }, { opener: from, fallback: usesHome(from, character.id, "add") });
-  };
-  const openClasses = (from: HTMLElement | null) => {
-    if (character) openSetupSheet(scope, character.id, { kind: "classes" }, { opener: from, fallback: usesHome(from, character.id, "classes") });
-  };
   const resources = character?.resources ?? [];
   const full = resources.length >= LIMITS.resourcesPerCharacter;
   const classes = character?.classes;
-  const mismatch = character && classesShown ? levelMismatch(character) : null;
   const page = "characterId" in props.target;
   return (
     <Section title="Uses">
-      {mismatch ? (
-        <LineWith text={mismatch}>
-          <Act onClick={(e) => openClasses(e.currentTarget)}>Edit classes</Act>
-        </LineWith>
-      ) : null}
-      {character && resourcesShown
-        ? levelUps(resources, character.level, classes).map((up) => (
-            <LineWith key={up.classId} part="classResources" text={classes && classes.length > 0 ? `Your ${CLASS_NAMES[up.classId]} level is now ${up.guess}. ${updateTitle(up.classId)}?` : `Your level went up. ${updateTitle(up.classId)}?`}>
-              <Act onClick={(e) => open({ kind: "update", up }, e.currentTarget)}>Update</Act>
-            </LineWith>
-          ))
-        : null}
       <CreatureUses target={props.target} name={props.name} edit={character ? (r, from) => open({ kind: "edit", id: r.id }, from) : undefined} slotsSearch={props.search?.slots} />
       {/* Gated in place, not wrapped in <Module>: the section's spacing reads the boxes under its label, and a display: contents wrapper has none. */}
       {character && resourcesShown && presence === "no" ? <Help>{ddbShown ? NOTHING_TO_LIST : NOTHING_TO_LIST_NO_DDB}</Help> : null}
@@ -144,6 +129,51 @@ export function UsesSection(props: { target: ActorTarget; name: string; characte
       ) : null}
       {character ? <HiddenHere home="uses" holder={page ? { ...character, mayAdd: true } : character} /> : null}
     </Section>
+  );
+}
+
+/** The sheets Uses opens for a character, which belong to the Room (tokens/SetupSheetsHost.tsx): the section can fold, remount or go without taking what is typed in one. */
+function useUsesSheets(character: Character | undefined): { open(mode: SheetMode, from: HTMLElement | null): void; openClasses(from: HTMLElement | null): void } {
+  const scope = useRoomScope();
+  return {
+    open: (mode, from) => {
+      if (character) openSetupSheet(scope, character.id, { kind: "resource", mode }, { opener: from, fallback: usesHome(from, character.id, "add") });
+    },
+    openClasses: (from) => {
+      if (character) openSetupSheet(scope, character.id, { kind: "classes" }, { opener: from, fallback: usesHome(from, character.id, "classes") });
+    },
+  };
+}
+
+/**
+ * What a new level asks: each class whose presets were read at a lower one,
+ * and classes that add up to another level. Null with nothing to ask. It
+ * stands above the line of Uses and rest, open or shut, since the counts in
+ * it are the old level's until it is answered.
+ */
+export function UsesAsks(props: { character: Character }) {
+  const { character } = props;
+  const resourcesShown = useModule("classResources");
+  const slotsShown = useModule("spellSlots");
+  const diceShown = useModule("hitDice");
+  const { open, openClasses } = useUsesSheets(character);
+  const { classes } = character;
+  const mismatch = slotsShown || diceShown ? levelMismatch(character) : null;
+  const ups = resourcesShown ? levelUps(character.resources ?? [], character.level, classes) : [];
+  if (!mismatch && ups.length === 0) return null;
+  return (
+    <section data-uses-asks="" aria-label="After the new level" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: GAPS.group, paddingBlock: GAPS.group, borderTop: `${theme.line.border}px solid ${theme.color.border}` }}>
+      {mismatch ? (
+        <LineWith text={mismatch}>
+          <Act onClick={(e) => openClasses(e.currentTarget)}>Edit classes</Act>
+        </LineWith>
+      ) : null}
+      {ups.map((up) => (
+        <LineWith key={up.classId} part="classResources" text={classes && classes.length > 0 ? `Your ${CLASS_NAMES[up.classId]} level is now ${up.guess}. ${updateTitle(up.classId)}?` : `Your level went up. ${updateTitle(up.classId)}?`}>
+          <Act onClick={(e) => open({ kind: "update", up }, e.currentTarget)}>Update</Act>
+        </LineWith>
+      ))}
+    </section>
   );
 }
 
