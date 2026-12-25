@@ -1287,7 +1287,10 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
             if (await anyway.isVisible()) await anyway.click();
             return (await moving.isVisible()) || null;
           });
-          const movingFound = alignmentLines(await measureAlignment(moving.locator("xpath=ancestor::li[1]")), `${screen} scene-row-moving`);
+          // The words stand in the middle of the line that Move players leaves, which keeps the button's height so that nothing under it moves.
+          const waitingLine = moving.locator("xpath=..");
+          assert.ok((await waitingLine.boundingBox())!.height >= 44, "the line keeps the button's height");
+          const movingFound = alignmentLines(await measureAlignment(waitingLine), `${screen} scene-row-moving`);
           if (movingFound.length > 0 || screens === 1) await shots.take(page, `fu35b-1-${screen}-row-moving`);
           lines.push(...movingFound);
           release();
