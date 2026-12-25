@@ -127,7 +127,7 @@ function blackStep(input: StepInput, view: StepView, scene: Scene): NextStep | n
   if (!visionOn(scene)) return plain("black", about("reveal"), "You can't see any of this map yet. The DM shows it as you go.");
   const inDark = lightOf(scene) === "dark" ? Object.values(view.tokens).filter((t) => t.sceneId === scene.id && ownCharacter(view, input.memberId, t) && helpedByLight(view, t)) : [];
   const [first] = inDark.map((t) => ({ id: t.id, label: labelOf(input.labels, t) })).sort((a, b) => labelText(a.label).localeCompare(labelText(b.label)) || (a.id < b.id ? -1 : 1));
-  if (first) return named("black", about("dark"), first.label, (name) => `It's too dark for ${name} to see. To carry a light, choose Light on ${name}'s token.`, []);
+  if (first) return named("black", about("dark"), first.label, (name) => `It's too dark for ${name} to see. To carry a light, open ${name}'s action bar in full and choose Light.`, []);
   return plain("black", about("other"), "You can't see any of this map yet. If that seems wrong, ask the DM.");
 }
 

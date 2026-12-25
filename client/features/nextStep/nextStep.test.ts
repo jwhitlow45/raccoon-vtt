@@ -455,7 +455,7 @@ describe("a map that is all black (LP101-DARK-WHY)", () => {
   });
 
   test("Explore in the dark names who a light would help, and lighting one ends it", () => {
-    const light = "It's too dark for Thistle to see. To carry a light, choose Light on Thistle's token.";
+    const light = "It's too dark for Thistle to see. To carry a light, open Thistle's action bar in full and choose Light.";
     assert.deepEqual(read(step(fogged("dark"))), ["black", light]);
     assert.equal(step(fogged("dark", (s) => (s.tokens.thi = placed("thi", "thistle", { light: { bright: 20, dim: 20 } })))), null);
     assert.equal(step(fogged("dark", eyes({ senses: "Darkvision 60 ft." }))), null, "and so does a sense for the dark");

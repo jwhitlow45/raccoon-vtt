@@ -33,7 +33,7 @@ import { addSound } from "./soundRoom.ts";
  * - fe-nextstep-13: with a slow server nothing is said of the token Pat placed until the server has it.
  * - fe-nextstep-14: in an upright phone's open sheet it is one row under the header, clear of the title and Close, and a very short sheet hides it.
  * - fe-nextstep-15: at every window and interface size, with and without a fight, every button is whole, 44 px, on the screen and clear of the toolbar, and the notice is in line.
- * - fe-notices-6: a map that is all black says why once that has lasted three seconds: nothing revealed, too dark for Thistle, else to ask the DM. What ends the black ends it, and it lines up at every size and in a phone's sheet.
+ * - fe-notices-6: a map that is all black says why once that has lasted three seconds: nothing revealed, too dark for Thistle, else to ask the DM. What ends the black ends it, and it lines up at every size and in a phone's sheet. The way to a light that it names is there on a phone and on a computer.
  * - fe-notices-7: Dana, looking at that scene, is told so too, with the reason and the way to what changes it.
  * - fe-notices-8: a Dismiss and a Not now hold for the scene and its reason, so the next reason speaks, and that nobody of the party is there is told once, by the arrival notice or by this one.
  * - fe-nextstep-16: no page logged an error.
@@ -63,7 +63,7 @@ const DM_PLACES = "Thistle is not on the map yet. The DM puts it there.";
 const SEVERAL = "Your characters are not on the map yet.";
 const JOIN = "A fight is on, and Thistle is not in it yet.";
 const UNREVEALED = "You can't see any of this map yet. The DM shows it as you go.";
-const TOO_DARK = "It's too dark for Thistle to see. To carry a light, choose Light on Thistle's token.";
+const TOO_DARK = "It's too dark for Thistle to see. To carry a light, open Thistle's action bar in full and choose Light.";
 const ASK_WHY = "You can't see any of this map yet. If that seems wrong, ask the DM.";
 /** The windows and interface sizes both notices about a black map are measured at. */
 const BLACK_AT: readonly (Size & { scale: number })[] = [{ width: 1440, height: 900 }, PHONE, { width: 320, height: 568 }].flatMap((size) => [1, 1.3].map((scale) => ({ ...size, scale })));
@@ -951,8 +951,23 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
       await shots.take(pat, "fe-notices-black-player-sheet");
       await closeSheets();
       assert.deepEqual(off, []);
-      await ops.send({ t: "token.update", tokenId: token, patch: { light: { bright: 20, dim: 20 } } });
-      await noStep("Thistle carries a torch");
+      // The way that the words name, as a phone has it, whose bar rests with Light behind Expand, and as a computer does.
+      for (const size of [PHONE, DESK]) {
+        await patAt(size, 1);
+        await stepIs("black", TOO_DARK);
+        await findMyToken();
+        const light = pat.getByRole("button", { name: "Light", exact: true });
+        const expand = pat.getByRole("button", { name: "Expand", exact: true });
+        await expand.or(light).first().waitFor();
+        assert.equal(await expand.count(), size === PHONE ? 1 : 0, `Expand at ${size.width}`);
+        if (size === PHONE) await expand.click();
+        await light.click();
+        await pat.getByRole("group", { name: "Light", exact: true }).getByRole("button", { name: /^Torch/ }).click();
+        await noStep(`Thistle carries a torch at ${size.width}`);
+        await ops.send({ t: "token.update", tokenId: token, patch: { light: null } });
+        await ops.send({ t: "fog.reset", sceneId: vault, to: "hidden" });
+      }
+      await patAt(PHONE, 1);
 
       // The words are the same whatever else keeps Thistle from seeing.
       await ops.send({ t: "token.delete", tokenId: token });
