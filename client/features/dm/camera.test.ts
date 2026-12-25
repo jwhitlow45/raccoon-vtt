@@ -31,7 +31,7 @@ describe("follow the DM's camera", () => {
 });
 
 describe("what the DM sends is the middle of their clear map", () => {
-  const live = { camera: { x: 0, y: 0, scale: 40 }, viewport: { width: 1200, height: 800 }, view: TOP_DOWN };
+  const live = { camera: { x: 0, y: 0, scale: 40 }, viewport: { width: 1200, height: 800 }, view: TOP_DOWN, unmoved: false };
 
   test("the point is worked out as it is read, so a sheet opened since the map last moved counts", () => {
     const scope = new RoomScope();
@@ -54,7 +54,7 @@ describe("what the DM sends is the middle of their clear map", () => {
 });
 
 describe("Follow me sends as this screen moves, and at nothing else", () => {
-  const now: Sent = { sceneId: "s1", camera: { x: 10, y: 20, scale: 40 }, view: TOP_DOWN };
+  const now: Sent = { sceneId: "s1", camera: { x: 10, y: 20, scale: 40 }, view: TOP_DOWN, unmoved: false };
   const same = (): Sent => ({ ...now, camera: { ...now.camera } });
   const sends = (over: Partial<Parameters<typeof followSends>[0]> = {}) => followSends({ on: true, open: true, now, sent: same(), ...over });
 
@@ -68,6 +68,7 @@ describe("Follow me sends as this screen moves, and at nothing else", () => {
     assert.equal(sends({ now: { ...now, view: isometric(1) }, sent: { ...now, view: isometric(0) } }), true, "a turn of the board");
     assert.equal(sends({ now: { ...now, view: isometric(1) }, sent: { ...now, view: isometric(1) } }), false);
     assert.equal(sends({ now: { ...now, sceneId: "upper" } }), true);
+    assert.equal(sends({ sent: { ...now, unmoved: true } }), true, "a press that leaves the map where it opened");
     assert.equal(sends({ sent: null }), true);
   });
 
@@ -106,8 +107,8 @@ describe("Follow me sends as this screen moves, and at nothing else", () => {
 });
 
 describe("a page owes the players its view only for what its own DM did", () => {
-  const now: Sent = { sceneId: "s1", camera: { x: 10, y: 20, scale: 40 }, view: TOP_DOWN };
-  const live = { camera: now.camera, viewport: { width: 1200, height: 800 }, view: TOP_DOWN };
+  const now: Sent = { sceneId: "s1", camera: { x: 10, y: 20, scale: 40 }, view: TOP_DOWN, unmoved: false };
+  const live = { camera: now.camera, viewport: { width: 1200, height: 800 }, view: TOP_DOWN, unmoved: false };
 
   test("a page that opens or reloads owes nothing, nor does a map that comes back on its scene, and one that opens another scene does", () => {
     const scope = new RoomScope();

@@ -37,9 +37,11 @@ const FOLLOW_MS = 120;
  * moves to a scene or a floor they cannot see. Each event goes out on the
  * floor shown, which the server sends only to displays that hold it.
  *
- * This screen's own camera says when either sends, and `goesOut`
- * (canvas/firstSight.ts) says what: never a view nobody has moved, which
- * can stand where it does for something the players do not know. "Bring
+ * The DM's own view says when either sends: this screen's camera, or where
+ * the DM left it while the app has the map elsewhere by itself
+ * (canvas/ownView.ts). `goesOut` (canvas/firstSight.ts) says what: never a
+ * view nobody has moved, which can stand where it does for something the
+ * players do not know. "Bring
  * everyone here" is the DM's own press, and sends the map as it stands.
  */
 export function CameraController(props: ControllerProps) {
@@ -83,9 +85,13 @@ export function CameraController(props: ControllerProps) {
     return out;
   };
 
+  /** The DM's own view, which a move the app made by itself leaves as it was. */
+  const own = () => scope.get(fitSlot).own?.(liveRef.current) ?? { floor: sceneId, live: liveRef.current, unmoved: true };
+
   const sendView = (again = false) => {
-    // The floor too: a switch keeps the map's squares, and a display changes floors only by an event sent on the new one.
-    const now = JSON.stringify([sceneId, viewEvent(liveRef.current)]);
+    const { floor, live, unmoved } = own();
+    // The floor too: a switch keeps the map's squares, and a display changes floors only by an event sent on the new one. A press can make a map the DM's own that stays where it was.
+    const now = JSON.stringify([floor, unmoved, viewEvent(live)]);
     if (!again && now === lastViewRef.current) return;
     lastViewRef.current = now;
     viewSentRef.current = performance.now();
@@ -97,9 +103,13 @@ export function CameraController(props: ControllerProps) {
 
   /** The camera and view this screen had as the players were last sent to or left be, null while the next send is owed, and undefined until this canvas first publishes. */
   const lastFocusRef = useRef<Sent | null | undefined>(undefined);
-  const shot = (): Sent => ({ sceneId, camera: liveRef.current.camera, view: liveRef.current.view });
+  const shot = (): Sent => {
+    const { floor, live, unmoved } = own();
+    return { sceneId: floor, camera: live.camera, view: live.view, unmoved };
+  };
   const on = dm && follow && heard > 0;
-  const due = () => followSends({ on, open, now: shot(), sent: lastFocusRef.current ?? null });
+  // An event goes out on the floor shown, so none does while the app shows another than the DM's own.
+  const due = () => own().floor === sceneId && followSends({ on, open, now: shot(), sent: lastFocusRef.current ?? null });
   const send = () => {
     if (focusScene(scope) !== sceneId || !due()) return;
     lastSentRef.current = performance.now();

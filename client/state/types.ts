@@ -615,10 +615,11 @@ export type RoomView = {
   /**
    * Counts the switches of the floor shown within one scene, with the
    * creature whose move made the switch, so the polite status says it once
-   * ("Thorn is on Upper floor. Showing Upper floor."). Absent until the
-   * first.
+   * ("Thorn is on Upper floor. Showing Upper floor."). `byItself` marks one
+   * nobody on this device asked for: with the turn, or after a creature.
+   * Absent until the first.
    */
-  floorShift?: { n: number; tokenId: string | null };
+  floorShift?: { n: number; tokenId: string | null; byItself: boolean };
   /** `open` only once the snapshot has arrived (section 7.5). */
   connection: ConnectionState;
   /** The scene this device asked for and is waiting on (sceneLoad.ts). A read-only player preview leaves it out. */

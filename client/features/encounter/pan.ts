@@ -14,12 +14,16 @@ import { scopeSlot, type RoomScope } from "../../state/scope.ts";
  *
  * - `showIfHidden` moves the map only while the token is covered or off the
  *   screen, and keeps the zoom. The canvas looks the token up itself, so a
- *   Gargantuan one half under a card counts as hidden.
+ *   Gargantuan one half under a card counts as hidden. `by` says whether
+ *   the viewer's own press asks, on a row say, or this app, for the turn.
  * - `anchor` lands a point of the map, in world cells, at a fraction of the
  *   canvas from its top left: a map pane standing as a bottom sheet knows
  *   where what it edits still shows over it.
+ *
+ * A pane's is a move the app makes by itself. Those stay on this screen
+ * (canvas/ownView.ts).
  */
-export type PanRequest = { sceneId: string } & ({ how: "showIfHidden"; tokenId: string } | { how: "anchor"; x: number; y: number; anchor: { x: number; y: number } });
+export type PanRequest = { sceneId: string } & ({ how: "showIfHidden"; tokenId: string; by: "hand" | "app" } | { how: "anchor"; x: number; y: number; anchor: { x: number; y: number } });
 
 const panSlot = scopeSlot(() => new Set<(request: PanRequest) => void>());
 

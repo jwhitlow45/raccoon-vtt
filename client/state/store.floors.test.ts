@@ -46,7 +46,7 @@ describe("a DM's floors", () => {
     s.room.showFloor(UPPER);
     assert.deepEqual([s.state().sceneId, s.state().projectedSceneId], [UPPER, TOWER]);
     assert.deepEqual(Object.keys(s.state().floorView!.tokens), ["imp"]);
-    assert.deepEqual(s.state().floorShift, { n: 1, tokenId: null });
+    assert.deepEqual(s.state().floorShift, { n: 1, tokenId: null, byItself: false });
     assert.deepEqual(s.outbox.sent, [], "a switch of floors sends nothing");
     s.room.showFloor(CAVE);
     assert.equal(s.state().sceneId, UPPER, "another scene is no floor to show: the socket asks for it");
@@ -79,7 +79,7 @@ describe("a DM's floors", () => {
     assert.equal(s.state().sceneId, TOWER, "Bree is not selected");
     s.ev([tokenAt(state, "thorn", { sceneId: UPPER })]);
     assert.equal(s.state().sceneId, UPPER);
-    assert.deepEqual(s.state().floorShift, { n: 1, tokenId: "thorn" }, "the status says Thorn is on Upper floor");
+    assert.deepEqual(s.state().floorShift, { n: 1, tokenId: "thorn", byItself: true }, "the status says Thorn is on Upper floor");
   });
 
   test("Camera follows the turn shows the floor of whoever acts, in the same change as the turn", () => {
@@ -90,8 +90,10 @@ describe("a DM's floors", () => {
       const s = storeOf(DM, dmCopy(state), TOWER);
       s.ev([{ key: keys.encounter, value: { ...state.encounter!, activeEntryId: "e-imp" } }]);
       assert.equal(s.state().sceneId, UPPER);
+      assert.equal(s.state().floorShift?.byItself, true);
       setFollowTurn(false);
       s.room.showFloor(TOWER);
+      assert.equal(s.state().floorShift?.byItself, false, "their own press");
       s.ev([{ key: keys.encounter, value: { ...state.encounter!, activeEntryId: "e-bree", rev: 1 } }]);
       s.ev([{ key: keys.encounter, value: { ...state.encounter!, activeEntryId: "e-imp", rev: 2 } }]);
       assert.equal(s.state().sceneId, TOWER, "with the setting off, the DM stays where they are");
@@ -148,7 +150,7 @@ describe("a player's floors (7.3)", () => {
     assert.deepEqual([s.state().sceneId, s.state().floorShift?.n], [TOWER, n]);
     // Followed without a pick: Thorn moves, the device goes with him and says "Thorn is on Upper floor."
     s.ev([tokenAt(state, "thorn", { sceneId: UPPER })]);
-    assert.deepEqual([s.state().sceneId, s.state().floorShift], [UPPER, { n: n + 1, tokenId: "thorn" }]);
+    assert.deepEqual([s.state().sceneId, s.state().floorShift], [UPPER, { n: n + 1, tokenId: "thorn", byItself: true }]);
     s.room.showFloor(TOWER);
     assert.equal(s.state().sceneId, TOWER, "a pick again, which the next move ends");
   });

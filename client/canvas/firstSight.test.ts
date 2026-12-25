@@ -4,14 +4,17 @@ import { CHUNK_CELLS, type BuildChunk, type InitEntry, type RoomState, type Toke
 import { playersSee } from "#shared/rules/floors.ts";
 import { encodeHeights } from "#shared/rules/heights.ts";
 import { chance, character, entry, int, member, pick, rng, room, scene, token } from "#shared/testutil.ts";
-import type { Camera, Insets, Point, Size } from "../lib/camera.ts";
+import { sceneMinScale, zoomAt, type Camera, type Insets, type Point, type Rect, type Size } from "../lib/camera.ts";
 import type { ViewToken } from "../lib/scene.ts";
-import { isometric, TOP_DOWN, type View } from "../lib/view.ts";
+import { isometric, TOP_DOWN, viewBox, type View } from "../lib/view.ts";
 import { focusFromStage } from "../features/dm/camera.ts";
-import { DrawnHeightsMemo, standsFor } from "./boardPick.ts";
+import { findTokenCamera, tokenTarget } from "../features/find/findToken.ts";
+import { drawnAt, DrawnHeightsMemo, liftIn, standsFor } from "./boardPick.ts";
+import { clearMiddle, frameCamera } from "./clearMap.ts";
 import { firstBoard, firstSight, goesOut, openlyPartys, opensOn, partyElsewhere, type FirstSight, type Opens, type Outgoing } from "./firstSight.ts";
 import { focusOnToken } from "./firstView.ts";
-import { acrossFirst, fitScene, fitUnder, holdViewStill, openFirst, openSceneCamera, refitted, SETTLE_MS, settleNow, type Board, type Fit, type Settle } from "./sceneCamera.ts";
+import { dragged, inView, OwnView, type MovedBy, type Place, type Worked } from "./ownView.ts";
+import { acrossFirst, fitScene, fitUnder, holdViewStill, openFirst, openSceneCamera, refitAcrossView, refitted, SETTLE_MS, settleNow, type Board, type Fit, type Settle } from "./sceneCamera.ts";
 
 /*
  * What a first view may read on a map whose view goes to the players
@@ -52,7 +55,7 @@ function hill(sceneId: string, at: { x: number; y: number }, feet: number): Buil
 
 const FLOORS = ["ground", "upper"] as const;
 
-/** A page's canvas, a DM's unless told otherwise, with the opening, the refit, the switch of view, the opening anew and what goes out run as Stage's effects run them. */
+/** A page's canvas, a DM's unless told otherwise, with the opening, the refit, the switch of view, the opening anew, the app's own pans and what goes out run as Stage's effects run them. */
 class Page {
   state: RoomState;
   shared: boolean;
@@ -67,10 +70,14 @@ class Page {
   now = 0;
   readonly #cam = { current: null as Camera | null };
   readonly #fitted = { current: null as Fit | null };
+  readonly #own = new OwnView();
   readonly #settle = { current: null as Settle | null };
   readonly #cameraScene = { current: null as string | null };
   #refitScene: string | null = null;
   #wasShared = false;
+  /** Who shows another floor. */
+  floorBy: "hand" | "app" = "hand";
+  #floorSeen = this.floor;
   /** The middle an unmoved map was last sent with, and the floor and the sharing that was for (features/dm/CameraLayer.tsx). */
   #spot: { of: string; at: Point | null } = { of: "", at: null };
   readonly #viewSeen = { current: TOP_DOWN as View };
@@ -89,6 +96,27 @@ class Page {
     return this.#cam.current!;
   }
 
+  #place(clear = this.bars): Place {
+    return { floor: this.floor, live: { camera: this.camera, viewport: this.size, view: this.view }, clear: (window) => (window ? clear : this.bars) };
+  }
+
+  /** Stage's setCam. */
+  #put(to: Worked | Camera, by: Exclude<MovedBy, "layout">) {
+    const from = this.#cam.current;
+    this.#own.moves(by, this.floor, from, "cam" in to ? to : null);
+    this.#cam.current = "cam" in to ? to.cam : to;
+  }
+
+  /** A new size of the canvas, which keeps the middle of a map that stands on no fit. */
+  resize(size: Size) {
+    const [dx, dy] = [(size.width - this.size.width) / 2, (size.height - this.size.height) / 2];
+    if (!this.#standing()) {
+      this.#own.shifts(dx, dy);
+      this.#cam.current = { ...this.camera, x: this.camera.x + dx, y: this.camera.y + dy };
+    }
+    this.size = size;
+  }
+
   get #scene() {
     return this.state.scenes[this.floor]!;
   }
@@ -99,7 +127,14 @@ class Page {
   }
 
   #board(sight = this.#sight()): Board {
-    return firstBoard(sight, { size: this.size, bounds: this.#scene.bounds, bars: this.bars, view: this.view, ui: 1, held: null }, () => true);
+    return firstBoard(sight, { size: this.size, bounds: this.#scene.bounds, bars: this.bars, view: this.view, ui: 1, held: null, known: this.#known }, () => true);
+  }
+
+  /** The players' ground, for what goes out. */
+  readonly #known = (rect: Rect, scale: number) => liftIn(this.#pick(true, { x: 0, y: 0, scale }).heights, rect);
+
+  #pick(known: boolean, camera = this.camera) {
+    return this.#sight(known).pick(this.view, camera, this.size.height);
   }
 
   #first(sight: FirstSight, sent = false): Fit {
@@ -119,8 +154,10 @@ class Page {
 
   /** What Follow me or the table display's switch sends now, with this much of the map clear on this screen. */
   out(clear = this.bars): Outgoing | null {
+    const own = this.#own.read(this.#place(clear));
+    if (own.floor !== this.floor) return null;
     const sent = goesOut({
-      live: { camera: this.camera, viewport: this.size, view: this.view }, clear, spot: this.#spot.at, unmoved: this.#standing()?.first !== undefined, seen: playersSee(this.state, this.floor), elsewhere: partyElsewhere(this.state, this.floor),
+      ...own, clear: own.clear(), spot: this.#spot.at, seen: playersSee(this.state, this.floor), elsewhere: partyElsewhere(this.state, this.floor),
       first: () => ({ fit: this.#first(this.#sight(true), true), bars: this.bars }),
     });
     this.#spot.at = sent?.spot ?? null;
@@ -141,12 +178,79 @@ class Page {
   /** Fit the map, pressed. */
   fitWhole() {
     this.#fitted.current = fitScene(this.#board(this.#sight(false)));
-    this.#cam.current = this.#fitted.current.cam;
+    this.#put(this.#fitted.current, "hand");
+  }
+
+  /** The pan to whoever acts, with "Camera follows the turn" on. */
+  turn(id: string) {
+    const t = this.#sight(false).tokens.get(id);
+    if (!t) return;
+    const next = frameCamera(this.size, this.bars, tokenTarget(this.#pick(false), t, this.#scene.bounds), this.camera, "showIfHidden");
+    if (next === this.camera) return;
+    this.#fitted.current = null;
+    this.#put(next, "app");
+  }
+
+  /** Stage's workOut. */
+  #workOut(camera: (known: boolean, from: Camera) => Camera): Worked & { stays: boolean } {
+    const { floor, live, unmoved } = this.#own.read(this.#place());
+    const from = unmoved ? this.#first(this.#sight(true), true).cam : live.camera;
+    const out = camera(true, from);
+    return { cam: camera(false, this.camera), out, stays: out === from && !unmoved && floor === this.floor };
+  }
+
+  /** The wheel, turned over a point of the screen, and what of it goes out. */
+  wheel(factor: number, over: Point) {
+    const farthest = (lift: number) => {
+      const box = viewBox(this.view, { x: 0, y: 0, width: this.#scene.bounds.w, height: this.#scene.bounds.h }, Math.max(0, lift));
+      return sceneMinScale(this.size, { w: box.width, h: box.height });
+    };
+    const end = (known: boolean) => farthest(liftIn(this.#pick(known, { x: 0, y: 0, scale: farthest(0) }).heights, { x: 0, y: 0, width: this.#scene.bounds.w, height: this.#scene.bounds.h }));
+    const from = this.camera;
+    const to = zoomAt(from, over, factor, end(false));
+    if (to.scale === from.scale) return;
+    const was = this.#own.goes(from);
+    const out = dragged({ from, to, was, least: end(true), middle: clearMiddle(this.size, this.bars) });
+    this.#fitted.current = null;
+    if (out === was) this.#put(to, "app");
+    else this.#put({ cam: to, out }, "hand");
+  }
+
+  /** A row pressed, which shows its token where it is out of sight. Whether it moved this screen. */
+  row(id: string): boolean {
+    const t = this.#sight(false).tokens.get(id);
+    if (!t) return false;
+    const at = (known: boolean, camera: Camera) => {
+      const pick = this.#pick(known, camera);
+      return frameCamera(this.size, this.bars, tokenTarget(pick, t, this.#scene.bounds), pick.camera, "showIfHidden");
+    };
+    const next = this.#workOut(at);
+    if (next.cam === this.camera) return false;
+    this.#fitted.current = null;
+    if (next.stays) this.#put(next.cam, "app");
+    else this.#put(next, "hand");
+    return true;
+  }
+
+  /** Find my token, pressed. */
+  find(id: string) {
+    const t = this.#sight(false).tokens.get(id);
+    if (!t) return;
+    const at = (known: boolean, camera: Camera) => findTokenCamera({ viewport: this.size, clearFor: () => this.bars, ui: 1 }, this.#pick(known, camera), t);
+    this.#fitted.current = null;
+    this.#put(this.#workOut(at), "hand");
+  }
+
+  /** The viewer's own pan and zoom to a place. */
+  stands(at: Camera) {
+    this.#fitted.current = null;
+    this.#put(at, "hand");
   }
 
   /** The viewer's own pan. */
   pan(by: number) {
-    this.#cam.current = { ...this.camera, x: this.camera.x + by };
+    this.#fitted.current = null;
+    this.#put({ ...this.camera, x: this.camera.x + by }, "hand");
   }
 
   #standing(): Fit | null {
@@ -159,10 +263,12 @@ class Page {
     const of = `${this.floor} ${playersSee(this.state, this.floor)} ${this.shared}`;
     if (of !== this.#spot.of) this.#spot = { of, at: null };
     const shown = { current: this.view };
-    const setCam = (c: Camera) => { this.#cam.current = c; };
+    if (this.#cam.current && this.floor !== this.#floorSeen) this.#own.toFloor(this.floor, { floor: this.#floorSeen, camera: this.camera }, { tokenId: null, byItself: this.floorBy === "app" }, () => false);
+    this.#floorSeen = this.floor;
     openSceneCamera({
       size: this.size, scene: this.#scene, shown, viewSeen: this.#viewSeen, cameraScene: this.#cameraScene, pendingCam: { current: null }, fitted: this.#fitted, cam: this.#cam, settle: this.#settle,
-      groundUnder: () => 0, fit: () => this.#open(), setCam,
+      groundUnder: (p, scale, known) => drawnAt(this.#pick(known, { x: 0, y: 0, scale }), p), fit: () => this.#open(),
+      setCam: (c, chosen) => this.#put(c, chosen ? "hand" : "opens"),
     });
     const sight = this.#sight(false);
     const selected = () => sight.tokens.get(this.selected ?? "");
@@ -171,24 +277,40 @@ class Page {
       pick: (view, camera, s) => sight.pick(view, camera, s.height),
       selected,
       stands: (at, t) => standsFor(at, () => true)(t),
-      refit: (_before, held, _leaving, now) => {
+      refit: (before, held, leaving, now) => {
         const fit = this.#fitted.current;
+        if (fit && !fit.first) {
+          const box = fit.target ?? { x: 0, y: 0, width: fit.bounds.w, height: fit.bounds.h };
+          return refitAcrossView({
+            before, leaving, fitted: fit, size: this.size, clear: this.bars,
+            held: inView({ camera: fit.out, viewport: this.size, view: now.from }, this.bars, this.view).camera,
+            box: (scale) => viewBox(this.view, box, this.#known(box, scale)), fit: () => fitScene(this.#board(this.#sight(false)), fit.target),
+          });
+        }
         const t = now.selected ? selected() : undefined;
         return fit?.first ? acrossFirst({ ...fit, first: fit.first }, this.#board(), t ? focusOnToken(t) : null, now.turn ? held : null) : null;
       },
-      setCam,
+      turns: (was, to) => {
+        this.#own.turns({ ...this.#place(), live: { ...was, viewport: this.size } }, this.view, "cam" in to);
+        this.#put(to, "cam" in to ? "fits" : "app");
+      },
     });
     const standing = this.#standing();
     if (standing && this.#refitScene === this.floor) {
-      this.#settle.current = settleNow(standing, this.#board(), this.#settle.current, this.now, () => false);
-      const next = refitted(standing, this.#board(), this.#settle.current, this.now, () => []);
-      if (next) [this.#fitted.current, this.#cam.current] = [next, next.cam];
+      const board = this.#board(standing.first ? this.#sight() : this.#sight(false));
+      this.#settle.current = settleNow(standing, board, this.#settle.current, this.now, () => false);
+      const next = refitted(standing, board, this.#settle.current, this.now, () => []);
+      if (next) {
+        this.#fitted.current = next;
+        if (next.out === standing.out) this.#put(next.cam, "app");
+        else this.#put(next, "fits");
+      }
     }
     this.#refitScene = this.floor;
     const first = this.#standing()?.first;
     if (first && ((this.shared && !this.#wasShared) || (first.opened.waits && !opensOn(this.#sight(), this.#opens()).waits))) {
       this.#fitted.current = this.#open();
-      this.#cam.current = this.#fitted.current.cam;
+      this.#put(this.#fitted.current, "fits");
     }
     this.#wasShared = this.shared;
   }
@@ -239,7 +361,7 @@ function secrets(r: R, state: RoomState): RoomState {
   return { ...state, tokens, buildChunks };
 }
 
-const STEPS = ["secrets", "secrets", "party", "share", "share", "size", "bars", "view", "view", "floor", "select"] as const;
+const STEPS = ["secrets", "secrets", "party", "share", "share", "size", "bars", "view", "view", "floor", "select", "turn", "turn"] as const;
 
 test("nothing the players do not know is in what goes out of a map nobody has moved, whatever its screen read or showed before", () => {
   const seen = new Map<string, number>();
@@ -262,6 +384,7 @@ test("nothing the players do not know is in what goes out of a map nobody has mo
       if (known.out()) seen.set(what, (seen.get(what) ?? 0) + 1);
     };
     check("open");
+    let panned = false;
     let last = { floor: known.floor, spot: known.out()?.spot };
     for (let step = 1; step <= 10; step++) {
       const what = pick(r, STEPS);
@@ -284,14 +407,16 @@ test("nothing the players do not know is in what goes out of a map nobody has mo
         if (what === "view") dm.view = next.view;
         if (what === "floor") dm.floor = dm.floor === "ground" ? "upper" : "ground";
         if (what === "select") dm.selected = mine ? chosen : dm === whole ? next.secret : null;
+        if (what === "turn") dm.turn((!mine && dm === whole ? next.secret : chosen) ?? "");
         const was = dm.camera;
         dm.commit();
         if (what === "floor") assert.equal(dm.camera, was, `seed ${seed}: floors line up, so a switch keeps the camera`);
         const sent = what === "share" && shared ? dm.out() : null;
         const theirs = Object.values(plain.tokens).some((t) => t.sceneId === dm.floor);
-        if (sent && theirs) assert.deepEqual(dm.centers, sent.spot, `seed ${seed}: the DM's map opens on what the players are sent`);
+        if (sent && theirs && !panned) assert.deepEqual(dm.centers, sent.spot, `seed ${seed}: the DM's map opens on what the players are sent`);
       }
       check(what);
+      panned ||= what === "turn";
       const now = known.out()?.spot;
       if (what !== "share" && known.floor === last.floor && now && last.spot) assert.deepEqual(now, last.spot, `seed ${seed}: one middle while the floor goes out`);
       last = { floor: known.floor, spot: now };
@@ -299,6 +424,161 @@ test("nothing the players do not know is in what goes out of a map nobody has mo
   }
   assert.equal(seen.size, new Set(STEPS).size + 1, "every kind of step ran");
   for (const [what, times] of seen) assert.ok(times > 200, `${what}: ${times} compared`);
+});
+
+test("nothing the players do not know is in what goes out of a map the DM has moved, once this app moves it or the view turns", () => {
+  let went = 0;
+  for (let seed = 1; seed <= 2000; seed++) {
+    const r = rng(seed);
+    const plain = table(r, chance(r, 0.5));
+    const [size, view, by] = [pick(r, [PHONE, DESK]), pick(r, [TOP_DOWN, isometric(0), isometric(2)]), int(r, -200, 200)];
+    const known = new Page(plain, true, size, view);
+    // The same pan by hand from the same place, before the first secret comes.
+    const whole = new Page(plain, true, size, view);
+    for (const dm of [known, whole]) dm.pan(by);
+    for (let step = 1; step <= 8; step++) {
+      const what = pick(r, ["secrets", "secrets", "view", "view", "view", "select", "turn", "turn"] as const);
+      const next = { view: pick(r, [TOP_DOWN, isometric(0), isometric(1), isometric(2)]), secret: pick(r, ["lurker", "masked", "lent", "mount"]) };
+      const chosen = Object.keys(plain.tokens)[0] ?? null;
+      const mine = chance(r, 0.5);
+      if (what === "secrets") whole.state = secrets(r, plain);
+      for (const dm of [known, whole]) {
+        if (what === "view") dm.view = next.view;
+        if (what === "select") dm.selected = mine ? chosen : dm === whole ? next.secret : null;
+        if (what === "turn") dm.turn((!mine && dm === whole ? next.secret : chosen) ?? "");
+        dm.commit();
+      }
+      assert.deepEqual(whole.out(), known.out(), `seed ${seed}: ${what}`);
+      if (JSON.stringify(whole.camera) !== JSON.stringify(known.camera)) went++;
+    }
+  }
+  assert.ok(went > 1000, `the DM's own screen stood elsewhere for a secret ${went} times`);
+});
+
+const WAYS = ["hill", "hill", "fit", "find", "row", "turn", "view", "view", "size", "bars", "select", "floor"] as const;
+
+test("ground only the DM knows is in nothing that goes out, whichever way this app works a camera out", () => {
+  const went = new Map<string, number>();
+  for (let seed = 1; seed <= 3000; seed++) {
+    const r = rng(seed);
+    const base = table(r, true);
+    const saved = chance(r, 0.5) ? { defaultView: { x: int(r, 3, 26), y: int(r, 3, 16), zoom: pick(r, [20, 40]) } } : {};
+    const flat: RoomState = { ...base, scenes: { ground: { ...base.scenes.ground!, ...saved }, upper: base.scenes.upper! } };
+    // Half of them where the scene's saved view looks.
+    const place = () => (saved.defaultView && chance(r, 0.5) ? { x: Math.floor(saved.defaultView.x) - 2, y: Math.floor(saved.defaultView.y) - 2 } : spot(r));
+    const raised = (): RoomState => ({ ...flat, buildChunks: Object.fromEntries(FLOORS.map((f) => [`${f}:0,0`, hill(f, place(), pick(r, [10, 40, 80]))])) });
+    const [size, view] = [pick(r, [PHONE, DESK]), pick(r, [TOP_DOWN, isometric(0), isometric(2)])];
+    const known = new Page(flat, true, size, view);
+    const whole = new Page(raised(), true, size, view);
+    const steps: string[] = [saved.defaultView ? "saved" : "opens"];
+    const check = () => {
+      assert.deepEqual(whole.out(), known.out(), `seed ${seed}: ${steps.join()}`);
+      if (JSON.stringify(whole.camera) !== JSON.stringify(known.camera)) went.set(steps.at(-1)!, (went.get(steps.at(-1)!) ?? 0) + 1);
+    };
+    check();
+    for (let i = 1; i <= 10; i++) {
+      const what = pick(r, WAYS);
+      steps.push(what);
+      const next = { size: pick(r, [PHONE, DESK, { width: 844, height: 390 }]), top: pick(r, [52, 88, 140]), view: pick(r, [TOP_DOWN, isometric(0), isometric(1), isometric(2)]), id: pick(r, Object.keys(flat.tokens)) ?? "", wait: pick(r, [16, SETTLE_MS + 1]), by: pick(r, ["hand", "app"] as const) };
+      if (what === "hill") whole.state = raised();
+      const pressed: boolean[] = [];
+      for (const dm of [known, whole]) {
+        dm.now += next.wait;
+        if (what === "fit") dm.fitWhole();
+        if (what === "find") dm.find(next.id);
+        if (what === "row") pressed.push(dm.row(next.id));
+        if (what === "turn") dm.turn(next.id);
+        if (what === "view") dm.view = next.view;
+        if (what === "size") dm.resize(next.size);
+        if (what === "bars") dm.bars = { ...dm.bars, top: next.top };
+        if (what === "select") dm.selected = next.id;
+        if (what === "floor") [dm.floor, dm.floorBy] = [dm.floor === "ground" ? "upper" : "ground", next.by];
+        dm.commit();
+      }
+      // A press that moves the DM's own map on one ground and not on the other is another press.
+      if (pressed[0] !== pressed[1]) break;
+      check();
+    }
+  }
+  for (const way of ["saved", "fit", "find", "row", "view", "size", "bars"]) assert.ok((went.get(way) ?? 0) > 100, `${way}: the DM's own screen stood by its ground ${went.get(way) ?? 0} times`);
+});
+
+/** Two ways to work out one camera part by the last digits. */
+const rounded = (sent: Outgoing | null) => JSON.parse(JSON.stringify(sent, (_key, v: unknown) => (typeof v === "number" ? Math.round(v * 1e6) / 1e6 : v))) as unknown;
+
+test("a zoom out by hand goes out as far as the ground every player knows lets it go, and says nothing of the ground that let the DM's go on", () => {
+  let further = 0;
+  for (let seed = 1; seed <= 600; seed++) {
+    const r = rng(seed);
+    const flat = table(r, true);
+    const raised: RoomState = { ...flat, buildChunks: Object.fromEntries(FLOORS.map((f) => [`${f}:0,0`, hill(f, spot(r), 80)])) };
+    const [size, view] = [pick(r, [PHONE, DESK]), pick(r, [isometric(0), isometric(1), isometric(2)])];
+    const pages = [new Page(flat, true, size, view), new Page(raised, true, size, view)] as const;
+    // The same place on both, or the first view nobody has moved.
+    const start = chance(r, 0.6) ? { x: int(r, 0, 300), y: int(r, 0, 300), scale: pick(r, [30, 40, 60]) } : null;
+    if (start) for (const dm of pages) dm.stands(start);
+    for (let i = 0; i < 12; i++) {
+      const [factor, over] = [pick(r, [0.6, 0.8, 0.9]), { x: int(r, 0, size.width), y: int(r, 0, size.height) }];
+      if (!start && i === 0 && JSON.stringify(pages[0].camera) !== JSON.stringify(pages[1].camera)) break;
+      for (const dm of pages) dm.wheel(factor, over);
+      assert.deepEqual(rounded(pages[1].out()), rounded(pages[0].out()), `seed ${seed}, turn ${i}`);
+    }
+    if (pages[1].camera.scale < pages[0].camera.scale) further++;
+  }
+  assert.ok(further > 100, `the DM's own map went further out ${further} times`);
+});
+
+test("a row's press says nothing of a creature or ground the DM hid that their unmoved map stands at, and takes the others nowhere where it leaves that map as it is", () => {
+  let moves = 0;
+  let still = 0;
+  for (let seed = 1; seed <= 600; seed++) {
+    const r = rng(seed);
+    const base = table(r, true);
+    const ids = Object.keys(base.tokens).filter((id) => base.tokens[id]!.sceneId === "ground");
+    if (ids.length === 0) continue;
+    const lurks = (at: Point): RoomState => ({ ...base, tokens: { ...base.tokens, lurker: token("lurker", { sceneId: "ground", ...at, visibility: "dm" }) }, buildChunks: { "ground:0,0": hill("ground", at, at.x === 1 ? 160 : 0) } });
+    // A map that goes nowhere yet opens by all the DM knows.
+    const [shared, size, view, id] = [chance(r, 0.5), pick(r, [PHONE, DESK]), pick(r, [TOP_DOWN, isometric(0)]), pick(r, ids)];
+    const pressed = [{ x: 1, y: 1 }, { x: 28, y: 18 }].flatMap((at) => {
+      const dm = new Page(lurks(at), shared, size, view);
+      const before = dm.out();
+      dm.turn("lurker");
+      dm.row("lurker");
+      assert.deepEqual(dm.out(), before, `seed ${seed}: the hidden creature's own row`);
+      const stood = dm.camera;
+      dm.row(id);
+      if (dm.camera !== stood) return [dm.out()];
+      assert.deepEqual(dm.out(), before, `seed ${seed}: a row that moves nothing`);
+      still++;
+      return [];
+    });
+    if (pressed.length < 2) continue;
+    moves++;
+    assert.deepEqual(pressed[1], pressed[0], `seed ${seed}`);
+  }
+  assert.ok(moves > 50 && still > 50, `${moves} and ${still}`);
+});
+
+test("the turn's switch of floor takes neither the players' maps nor the table display along, on a map nobody has moved or one the DM has, until the DM moves the map there", () => {
+  for (const moved of [false, true]) {
+    const base = table(rng(1), true);
+    const tokens = { thorn: token("thorn", { sceneId: "ground", x: 5, y: 5, kind: "pc", actor: { ref: "thorn" } }), lurker: token("lurker", { sceneId: "upper", x: 25, y: 15, visibility: "dm" }) };
+    const dm = new Page({ ...base, openFloors: { upper: { sceneId: "upper", rev: 0 } }, tokens }, true, PHONE, TOP_DOWN);
+    if (moved) dm.pan(-40);
+    const before = dm.out();
+    [dm.floor, dm.floorBy] = ["upper", "app"];
+    dm.commit();
+    dm.turn("lurker");
+    dm.commit();
+    assert.equal(dm.out(), null);
+    [dm.floor, dm.floorBy] = ["ground", "app"];
+    dm.commit();
+    assert.deepEqual(dm.out(), before, "and back");
+    [dm.floor, dm.floorBy] = ["upper", "app"];
+    dm.commit();
+    dm.pan(-10);
+    assert.deepEqual(dm.out()?.live.camera, dm.camera);
+  }
 });
 
 describe("what goes out of a DM's map", () => {
@@ -336,6 +616,32 @@ describe("what goes out of a DM's map", () => {
     change(dm, { view: TOP_DOWN });
     assert.notDeepEqual(dm.camera, out!.live.camera);
     assert.deepEqual(dm.out(), out);
+  });
+
+  test("a turn that comes back to the hidden creature the map opened on leaves the map unmoved, and sharing it then sends the party", () => {
+    for (const view of [TOP_DOWN, isometric(0)]) {
+      // Far from every edge, where an opening and a pan both put it in the middle.
+      const wide = { ground: scene("ground", { name: "Keep", bounds: { w: 60, h: 40 } }) };
+      const dm = new Page(flat({ encounter: lurks, scenes: wide, tokens: { thorn, lurker: { ...lurker, x: 30, y: 20 } } }), false, PHONE, view);
+      const { camera } = dm;
+      dm.turn("thorn");
+      assert.notDeepEqual(dm.camera, camera);
+      dm.turn("lurker");
+      assert.ok(Math.hypot(dm.camera.x - camera.x, dm.camera.y - camera.y) < 1e-9 && dm.camera.scale === camera.scale, "the very camera it opened on");
+      change(dm, { shared: true });
+      assert.deepEqual(dm.out(), new Page(dm.state, true, PHONE, view).out());
+    }
+  });
+
+  test("ground only the DM knows, raised in the middle of a map they have moved, is in nothing a switch of view sends", () => {
+    const [low, high] = [0, 40].map((feet) => {
+      const dm = new Page({ ...table(rng(1), true), encounter: null, tokens: { thorn }, buildChunks: { "ground:0,0": hill("ground", { x: 4, y: 8 }, feet) } }, true, PHONE, TOP_DOWN);
+      dm.pan(5);
+      change(dm, { view: isometric(0) });
+      return { own: dm.camera, out: dm.out() };
+    });
+    assert.notDeepEqual(high!.own, low!.own, "the DM's own screen holds what stands there");
+    assert.deepEqual(high!.out, low!.out);
   });
 
   test("ground under the fog that this screen read while its view went nowhere is not in what goes out after", () => {

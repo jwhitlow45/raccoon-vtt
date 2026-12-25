@@ -93,7 +93,7 @@ export function PartyBar(props: { dock?: boolean; short?: boolean; onLeave?(): v
     // A member on another floor: that floor shows first, and the camera keeps its place unless they are hidden there, since floors line up square for square (docs/design/design-v1-floors.md 7.3).
     if (token.sceneId !== sceneId) actions.showFloor(token.sceneId);
     ui.tap(token.id);
-    requestPan(scope, { sceneId: token.sceneId, how: "showIfHidden", tokenId: token.id });
+    requestPan(scope, { sceneId: token.sceneId, how: "showIfHidden", tokenId: token.id, by: "hand" });
   };
   const place = ({ character }: PartyEntry, e: MouseEvent) => {
     // Read before the sheet that holds the button closes.

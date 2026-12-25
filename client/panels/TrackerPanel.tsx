@@ -556,7 +556,7 @@ function EntryList(props: { close(): void }) {
     if (token.sceneId !== store.getState().sceneId) actions.showFloor(token.sceneId);
     ui.tap(token.id);
     props.close();
-    requestPan(scope, { sceneId: token.sceneId, how: "showIfHidden", tokenId: token.id });
+    requestPan(scope, { sceneId: token.sceneId, how: "showIfHidden", tokenId: token.id, by: "hand" });
   };
 
   const handleFor = (index: number): NonNullable<RowDrag["handle"]> => ({

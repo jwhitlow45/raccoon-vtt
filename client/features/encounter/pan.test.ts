@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { RoomScope } from "../../state/scope.ts";
 import { requestPan, watchPans, type PanRequest } from "./pan.ts";
 
-const row: PanRequest = { sceneId: "s1", how: "showIfHidden", tokenId: "gob" };
+const row: PanRequest = { sceneId: "s1", how: "showIfHidden", tokenId: "gob", by: "hand" };
 
 test("a request reaches every canvas of its own Room page, whatever scene it shows, and none of another's", () => {
   const scope = new RoomScope();

@@ -128,7 +128,7 @@ export function CharacterCompanions(props: { search?: string; character: Charact
   const show = (token: Token) => {
     ui.tap(token.id);
     props.close();
-    requestPan(scope, { sceneId: token.sceneId, how: "showIfHidden", tokenId: token.id });
+    requestPan(scope, { sceneId: token.sceneId, how: "showIfHidden", tokenId: token.id, by: "hand" });
   };
   return (
     <Module id="companions">

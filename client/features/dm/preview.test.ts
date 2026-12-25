@@ -103,7 +103,7 @@ describe("view as a player (docs/design/design-v1-per-player-vision.md 7.4)", ()
       name: "Thorn",
       showFloor: (sceneId) => {
         picked.push(sceneId);
-        src.setState({ sceneId: sceneId ?? cave, floorFollow: { sceneId: cave, tokenId: "t-thorn" }, floorShift: { n: 1, tokenId: null } });
+        src.setState({ sceneId: sceneId ?? cave, floorFollow: { sceneId: cave, tokenId: "t-thorn" }, floorShift: { n: 1, tokenId: null, byItself: false } });
       },
     });
     try {
@@ -113,7 +113,7 @@ describe("view as a player (docs/design/design-v1-per-player-vision.md 7.4)", ()
       const state = preview.store.getState();
       assert.equal(state.sceneId, cave);
       assert.deepEqual(state.floorFollow, { sceneId: cave, tokenId: "t-thorn" }, "Floors marks the player's own floor by it");
-      assert.deepEqual(state.floorShift, { n: 1, tokenId: null });
+      assert.deepEqual(state.floorShift, { n: 1, tokenId: null, byItself: false });
       assert.deepEqual(state.toasts, [], "a pick is not refused");
     } finally {
       preview.dispose();

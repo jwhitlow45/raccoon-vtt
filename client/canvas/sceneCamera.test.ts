@@ -6,8 +6,12 @@ import { RoomScope } from "../state/scope.ts";
 import { isometric, TOP_DOWN, toView, viewBox, type View } from "../lib/view.ts";
 import { boardPickFor, DrawnHeightsMemo } from "./boardPick.ts";
 import { fitSlot, openFramed } from "./fitSlot.ts";
+import type { Worked } from "./ownView.ts";
 import { middleOf, focusOn, type FirstFocus } from "./firstView.ts";
 import { acrossFirst, fitScene, fitUnder, holdViewStill, openFirst, openSceneCamera, refitAcrossView, refitted, screenHeld, seatBox, SETTLE_MS, settleNow, type Board, type Fit, type Settle } from "./sceneCamera.ts";
+
+/** A camera on ground everyone knows. */
+const plainly = (cam: Camera): Worked => ({ cam, out: cam });
 
 // Run the scene and view effects in their real commit order (the scene's
 // first, as Stage declares them). Camera math and ground picking stay real,
@@ -20,17 +24,17 @@ function commit(before: View, shown: View, changedScene: boolean, saved = true) 
   const camRef = { current: cameraForView(size, toView(before, target), target.zoom) as Camera | null };
   const viewSeen = { current: before };
   const cameras: Camera[] = [];
-  const fitted = { cam: cameraForView(size, toView(shown, target), target.zoom) };
+  const fitted = plainly(cameraForView(size, toView(shown, target), target.zoom));
   // A fit still standing from before a same-scene turn: the turn moves the camera off it.
   const fittedRef = { current: (changedScene ? null : fitted) as typeof fitted | null };
   const pendingCam = { current: null as Camera | null };
-  const setCam = (c: Camera) => cameras.push(c);
+  const show = (c: Camera) => { camRef.current = c; cameras.push(c); };
   const shownRef = { current: shown };
   openSceneCamera({
     size, scene: current, shown: shownRef, viewSeen, cameraScene: { current: changedScene ? "previous" : current.id }, pendingCam, fitted: fittedRef, cam: camRef,
     groundUnder: () => 0,
     fit: () => { assert.equal(saved, false); return fitted; },
-    setCam,
+    setCam: ({ cam }) => show(cam),
   });
   const heights = new DrawnHeightsMemo();
   holdViewStill({
@@ -38,7 +42,7 @@ function commit(before: View, shown: View, changedScene: boolean, saved = true) 
     pick: (view, camera, s) => boardPickFor({ room: state, scene: current, role: "dm", fog: false, view, camera, lowPower: false, canvasHeight: s.height }, heights),
     selected: () => undefined,
     stands: () => true,
-    setCam,
+    turns: (_was, to) => show("cam" in to ? to.cam : to),
   });
   return { cam: camRef.current!, cameras, size, target, fittedRef };
 }
@@ -79,18 +83,20 @@ function canvas(scope: RoomScope) {
   const cameraScene = { current: null as string | null };
   const framed: (Rect | null)[] = [];
   const cameras: Camera[] = [];
+  /** Whether each opened on a view picked for it. */
+  const picked: boolean[] = [];
   const open = (size: Size | null, s: ReturnType<typeof scene>) => {
     openFramed(scope.get(fitSlot), {
       size, scene: s, shown: { current: TOP_DOWN }, viewSeen: { current: TOP_DOWN }, cameraScene, pendingCam: { current: null }, fitted: { current: null }, cam: { current: null },
       groundUnder: () => 0,
       fit: (frame) => {
         framed.push(frame);
-        return { cam: { x: 0, y: 0, scale: 10 } };
+        return plainly({ x: 0, y: 0, scale: 10 });
       },
-      setCam: (c) => cameras.push(c),
+      setCam: ({ cam }, chosen) => { cameras.push(cam); picked.push(chosen); },
     });
   };
-  return { open, framed, cameras };
+  return { open, framed, cameras, picked };
 }
 
 const ENTRANCE = { x: 2, y: 20, width: 14, height: 13 };
@@ -108,6 +114,7 @@ test("DG-C DG-OPUS-27: a canvas sized late frames the entrance once its size com
   c.open({ width: 600, height: 800 }, crypt);
   assert.deepEqual(c.framed, [ENTRANCE], "a new size on the open scene is not a new opening");
   assert.equal(scope.get(fitSlot).frameOnOpen, null);
+  assert.deepEqual(c.picked, [true]);
 });
 
 test("DG-C DG-OPUS-27: a scene with a saved view opening first drops the request, so the new scene opens on a plain fit", () => {
@@ -121,6 +128,7 @@ test("DG-C DG-OPUS-27: a scene with a saved view opening first drops the request
   assert.equal(scope.get(fitSlot).frameOnOpen, null, "taken by the saved view's opening, which never fits");
   c.open(SIZE, crypt);
   assert.deepEqual(c.framed, [null, null], "the start scene and the generated one both fit whole");
+  assert.deepEqual(c.picked, [false, true, false], "only the saved view counts as the DM's own");
 });
 
 test("DG-C DG-OPUS-27: View as a player, its own scope, opens the same scene on a plain fit and leaves the DM's request", () => {
@@ -148,8 +156,8 @@ test("a switch to another floor of the same scene keeps the camera, and another 
       openSceneCamera({
         size, scene: s, shown: { current: TOP_DOWN }, viewSeen: { current: TOP_DOWN }, cameraScene, pendingCam: { current: null }, fitted: { current: null }, cam,
         groundUnder: () => 0,
-        fit: () => ({ cam: { x: 0, y: 0, scale: 10 } }),
-        setCam: (c) => opened.push(c),
+        fit: () => plainly({ x: 0, y: 0, scale: 10 }),
+        setCam: ({ cam: c }) => opened.push(c),
       });
       // The viewer pans after each opening.
       cam.current = panned;
@@ -171,13 +179,13 @@ test("UIPOLISH: a map still at its fit stays a fit across a view switch that wou
   const topDown = fitRect(size, viewBox(TOP_DOWN, box), 24, NO_INSETS);
   const refitted = fitRect(size, viewBox(iso, box), 24, NO_INSETS);
   const held = fitRect(size, viewBox(TOP_DOWN, box), 24, NO_INSETS);
-  const ask = (before: Camera, fitted: { cam: Camera } | null, held: Camera) =>
-    refitAcrossView({ before, held, fitted, size, clear: NO_INSETS, box: () => viewBox(iso, box), fit: () => ({ cam: refitted }) });
+  const ask = (before: Camera, fitted: Worked | null, held: Camera) =>
+    refitAcrossView({ before, held, fitted, size, clear: NO_INSETS, box: () => viewBox(iso, box), fit: () => plainly(refitted) });
   assert.ok(!rectClear(held, viewBox(iso, box), size, NO_INSETS), "held at its top-down zoom, the diamond runs past the phone's edges");
-  assert.deepEqual(ask(topDown, { cam: topDown }, held), { cam: refitted });
-  assert.equal(ask({ ...topDown, x: topDown.x + 5 }, { cam: topDown }, held), null, "a camera the viewer moved is held");
+  assert.deepEqual(ask(topDown, plainly(topDown), held), plainly(refitted));
+  assert.equal(ask({ ...topDown, x: topDown.x + 5 }, plainly(topDown), held), null, "a camera the viewer moved is held");
   assert.equal(ask(topDown, null, held), null, "no fit stands");
-  assert.equal(ask(topDown, { cam: topDown }, refitted), null, "a held camera that shows the whole box is kept");
+  assert.equal(ask(topDown, plainly(topDown), refitted), null, "a held camera that shows the whole box is kept");
 });
 
 test("LP52-ISO-BACK: Isometric back to Top-down refits a map still at its Isometric fit, and a camera the viewer moved keeps its place both ways", () => {
@@ -186,15 +194,15 @@ test("LP52-ISO-BACK: Isometric back to Top-down refits a map still at its Isomet
   const current = scene("hall", { bounds: { w: 14, h: 9 } });
   const state = room({ scenes: { hall: current } });
   const heights = new DrawnHeightsMemo();
-  const fitIn = (view: View): { cam: Camera } => ({ cam: fitRect(size, viewBox(view, rect), 24, NO_INSETS) });
+  const fitIn = (view: View) => plainly(fitRect(size, viewBox(view, rect), 24, NO_INSETS));
   const topFit = fitIn(TOP_DOWN);
   const isoFit = fitIn(isometric(0));
   assert.ok(topFit.cam.scale > isoFit.cam.scale, "Top-down's fit zooms in past the Isometric one");
 
   // One switch, as Stage's effect runs it.
-  const switchTo = (from: View, to: View, start: Camera, fitted: { cam: Camera } | null) => {
+  const switchTo = (from: View, to: View, start: Camera, fitted: Worked | null) => {
     const camRef = { current: start as Camera | null };
-    const fittedRef = { current: fitted as { cam: Camera } | null };
+    const fittedRef = { current: fitted as Worked | null };
     const viewSeen = { current: from };
     holdViewStill({
       shown: to, viewSeen, pendingCam: { current: null }, cam: camRef, size: { current: size }, fitted: fittedRef, insets: NO_INSETS,
@@ -203,7 +211,7 @@ test("LP52-ISO-BACK: Isometric back to Top-down refits a map still at its Isomet
       stands: () => true,
       refit: (before, held, leaving) =>
         refitAcrossView({ before, held, leaving, fitted: fittedRef.current, size, clear: NO_INSETS, box: () => viewBox(to, rect), fit: () => fitIn(to) }),
-      setCam: () => {},
+      turns: (_was, to) => { camRef.current = "cam" in to ? to.cam : to; },
     });
     return { cam: camRef.current!, fitted: fittedRef.current };
   };
@@ -246,7 +254,7 @@ const CENTER = { x: 14.5, y: 9.5, width: 1, height: 1 };
 const middleOnly: FirstFocus = { group: { x: 0, y: 0, width: 30, height: 20 }, anchor: CENTER };
 
 function firstView(size: Size, opts: { bounds?: { w: number; h: number }; view?: View; focus?: FirstFocus; target?: Rect | null; bars?: Partial<Board["bars"]>; held?: Board["held"] } = {}) {
-  let board: Board = { size, bounds: opts.bounds ?? START, bars: { top: 52, right: 0, bottom: 60, left: 0, ...opts.bars }, view: opts.view ?? TOP_DOWN, ui: 1, held: opts.held === undefined ? "landscape" : opts.held, lift: () => 0 };
+  let board: Board = { size, bounds: opts.bounds ?? START, bars: { top: 52, right: 0, bottom: 60, left: 0, ...opts.bars }, view: opts.view ?? TOP_DOWN, ui: 1, held: opts.held === undefined ? "landscape" : opts.held, lift: () => 0, known: () => 0 };
   let now = 0;
   let fit: Fit = openFirst(board, opts.target ?? null, opts.focus ?? middleOnly, []);
   let settle: Settle | null = { until: SETTLE_MS, shows: false, lineUntil: SETTLE_MS };
@@ -459,7 +467,7 @@ test("a turn inside Isometric holds its point while what the view centered shows
 });
 
 test("a plain fit asks nothing of the line: Fit the map still frames the whole target through a turn", () => {
-  const board: Board = { size: { width: 390, height: 844 }, bounds: START, bars: { top: 52, right: 0, bottom: 60, left: 0 }, view: TOP_DOWN, ui: 1, held: "portrait", lift: () => 0 };
+  const board: Board = { size: { width: 390, height: 844 }, bounds: START, bars: { top: 52, right: 0, bottom: 60, left: 0 }, view: TOP_DOWN, ui: 1, held: "portrait", lift: () => 0, known: () => 0 };
   const fit = fitScene(board);
   assert.ok(Math.abs(fit.cam.scale - 11.4) < 0.01);
   const turned: Board = { ...board, size: { width: 844, height: 390 }, held: "landscape" };
@@ -475,7 +483,7 @@ test("the switch tells the refit whether the selected token showed, and a turn i
   const state = room({ scenes: { hall: current }, tokens: { goblin } });
   const heights = new DrawnHeightsMemo();
   const size = { width: 390, height: 844 };
-  const asked: { turn: boolean; selected: boolean }[] = [];
+  const asked: unknown[] = [];
   const go = (from: View, to: View, cam: Camera, selected = true) =>
     holdViewStill({
       shown: to, viewSeen: { current: from }, pendingCam: { current: null }, cam: { current: cam }, size: { current: size }, fitted: { current: null }, insets: { top: 52, right: 0, bottom: 60, left: 0 },
@@ -483,13 +491,39 @@ test("the switch tells the refit whether the selected token showed, and a turn i
       selected: () => (selected ? goblin : undefined),
       stands: () => true,
       refit: (_before, _held, _leaving, now) => { asked.push(now); return null; },
-      setCam: () => {},
+      turns: () => {},
     });
   go(TOP_DOWN, isometric(0), { x: 0, y: 0, scale: 33 });
   go(TOP_DOWN, isometric(0), { x: 0, y: -132, scale: 33 });
   go(TOP_DOWN, isometric(0), { x: 0, y: 0, scale: 33 }, false);
   go(isometric(0), isometric(1), { x: 100, y: 100, scale: 33 });
-  assert.deepEqual(asked, [{ turn: false, selected: true }, { turn: false, selected: false }, { turn: false, selected: false }, { turn: true, selected: true }]);
+  assert.deepEqual(asked, [[false, true, TOP_DOWN], [false, false, TOP_DOWN], [false, false, TOP_DOWN], [true, true, isometric(0)]].map(([turn, selected, from]) => ({ turn, selected, from })));
+});
+
+test("a view switch says what the map was, whatever it turns around, and nothing where the map is fitted anew", () => {
+  const current = scene("hall", { bounds: { w: 30, h: 30 } });
+  const size = { width: 390, height: 844 };
+  const start = { x: -200, y: -100, scale: 33 };
+  const heights = new DrawnHeightsMemo();
+  const go = (x: number | null, refit: Worked | null = null, pending: Camera | null = null) => {
+    const goblin = token("goblin", { sceneId: current.id, x: x ?? 0, y: 14 });
+    const state = room({ scenes: { hall: current }, tokens: { goblin } });
+    const told: unknown[] = [];
+    holdViewStill({
+      shown: isometric(1), viewSeen: { current: TOP_DOWN }, pendingCam: { current: pending }, cam: { current: start }, size: { current: size }, fitted: { current: null }, insets: NO_INSETS,
+      pick: (view, camera, s) => boardPickFor({ room: state, scene: current, role: "dm", fog: false, view, camera, lowPower: false, canvasHeight: s.height }, heights),
+      selected: () => (x === null ? undefined : goblin),
+      stands: () => true,
+      refit: () => refit,
+      turns: (was, to) => told.push(["cam" in to, was]),
+    });
+    return told;
+  };
+  assert.deepEqual(go(8), [[false, { camera: start, view: TOP_DOWN }]]);
+  const panned = { ...start, x: -190 };
+  assert.deepEqual(go(8, null, panned), [[false, { camera: panned, view: TOP_DOWN }]], "a pan still to be drawn counts");
+  assert.deepEqual(go(null), [[false, { camera: start, view: TOP_DOWN }]], "nothing is selected, and the ground in the middle can be raised where players do not know it");
+  assert.deepEqual(go(8, plainly(start)), [[true, { camera: start, view: TOP_DOWN }]], "the map is fitted anew");
 });
 
 test("a first view's tokens stand in Isometric where they draw, a creature in the air at its own height", () => {

@@ -102,7 +102,7 @@ test("a run of resizes, bar changes, switches and selections keeps the side of t
     const r = rng(seed);
     const { bounds, tokens } = scene(r);
     let now = 0;
-    let board: Board = { ...canvas(r, 1), bounds, view: TOP_DOWN, ui: 1, held: "portrait", lift: () => 0 };
+    let board: Board = { ...canvas(r, 1), bounds, view: TOP_DOWN, ui: 1, held: "portrait", lift: () => 0, known: () => 0 };
     const own = tokens.filter(() => chance(r, 0.5));
     const target = chance(r, 0.4) ? fitTarget({ bounds, revealed: { width: 0, height: 0, revealed: new Uint8Array() }, own: own.map(rectOf) }) : null;
     const focus = firstFocus<T>({ role: "player", bounds, target: target ?? { x: 0, y: 0, width: bounds.w, height: bounds.h }, tokens, actingId: null, party: () => false, owns: (t) => own.includes(t) });

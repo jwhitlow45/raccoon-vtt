@@ -62,8 +62,8 @@ export function focusFromStage(live: Live, clear?: Insets): { x: number; y: numb
   return { ...groundAtMiddle({ ...live, camera: { ...live.camera, scale } }, clear), zoom: scale };
 }
 
-/** The camera and view a focus event last went out for. */
-export type Sent = { sceneId: string; camera: Camera; view: View };
+/** The camera and view a focus event last went out for, and whether a hand had moved the map by then (canvas/ownView.ts). */
+export type Sent = { sceneId: string; camera: Camera; view: View; unmoved: boolean };
 
 /**
  * Whether Follow me sends now. Every event moves each player's map, even
@@ -83,7 +83,7 @@ export type Sent = { sceneId: string; camera: Camera; view: View };
 export function followSends(a: { on: boolean; open: boolean; now: Sent; sent: Sent | null }): boolean {
   if (!a.on || !a.open) return false;
   const { now, sent } = a;
-  if (sent === null || sent.sceneId !== now.sceneId || !sameView(sent.view, now.view)) return true;
+  if (sent === null || sent.sceneId !== now.sceneId || sent.unmoved !== now.unmoved || !sameView(sent.view, now.view)) return true;
   return !sameCamera(sent.camera, now.camera);
 }
 
@@ -131,9 +131,10 @@ const sameView = (a: View, b: View) => a.kind === b.kind && (a.kind === "topDown
 export type Still = { from: Camera; to: Camera };
 
 /**
- * The layout is about to move this screen's map, for a panel, a token
- * window or the canvas's new size (canvas/Stage.tsx), which is nothing for
- * the players to follow. Called before the camera is written: the write
+ * The layout is about to move this screen's map, for the bars over it or
+ * the canvas's new size (canvas/Stage.tsx), which is nothing for the
+ * players to follow. `from` and `to` are as the map goes out
+ * (canvas/ownView.ts goes). Called before the camera is written: the write
  * asks Follow me whether to send, at once.
  */
 export function leaveFollowersBe(scope: RoomScope, from: Camera, to: Camera): void {

@@ -1078,7 +1078,7 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
     // Nothing of a floor this device no longer holds stays to draw.
     const floors = keepFloors(next.floors, (id) => held.has(id));
     const within = s.sceneId !== null && out.sceneId !== null && s.sceneId !== out.sceneId && held.has(s.sceneId);
-    const shift = within ? { n: (s.floorShift?.n ?? 0) + 1, tokenId: out.movedBy } : s.floorShift;
+    const shift = within ? { n: (s.floorShift?.n ?? 0) + 1, tokenId: out.movedBy, byItself: out.sceneId !== next.shown } : s.floorShift;
     const follow = out.follow === null ? null : s.floorFollow && s.floorFollow.sceneId === out.follow.sceneId && s.floorFollow.tokenId === out.follow.tokenId ? s.floorFollow : out.follow;
     return {
       sceneId: out.sceneId,

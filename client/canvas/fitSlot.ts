@@ -3,6 +3,7 @@ import type { ViewToken } from "../lib/scene.ts";
 import type { Live } from "../lib/view.ts";
 import type { BoardPick } from "./boardPick.ts";
 import type { Outgoing } from "./firstSight.ts";
+import type { Standing, Worked } from "./ownView.ts";
 import { openSceneCamera } from "./sceneCamera.ts";
 import { scopeSlot } from "../state/scope.ts";
 
@@ -39,6 +40,8 @@ export type MapNow = { viewport: Size; bars: Insets; clear: Insets; clearFor(sho
  *   `seen` says whether players see that floor now, and `elsewhere` whether
  *   one of the party stands on another floor of its scene. `spot` is the one
  *   last sent for an unmoved map there.
+ * - `own` is the DM's own view while the map shows a camera: that camera, or
+ *   the one they left when this app moved the map by itself (ownView.ts).
  * - `frameOnOpen` is left by a dialog about to open a scene it made, such
  *   as a generated dungeon framed on its entrance (D-261102-387). The
  *   canvas takes it when it next opens a scene, whichever scene that is
@@ -50,6 +53,7 @@ export const fitSlot = scopeSlot(() => ({
   show: null as ((sceneId: string, camera: (now: MapNow) => Camera | null) => void) | null,
   clear: null as (() => Insets) | null,
   goesOut: null as GoesOut | null,
+  own: null as ((live: Live) => Standing) | null,
   frameOnOpen: null as FrameRequest | null,
 }));
 
@@ -79,7 +83,7 @@ export function openingFrame(slot: FrameHolder, a: { size: Size | null; cameraSc
   return takeFrame(slot, a.sceneId);
 }
 
-type OpenCamera<Fit extends { cam: Camera }> = Parameters<typeof openSceneCamera<Fit>>[0];
+type OpenCamera<Fit extends Worked> = Parameters<typeof openSceneCamera<Fit>>[0];
 
 /**
  * Stage.tsx's opening camera: the frame taken first (`openingFrame`), then
@@ -87,9 +91,9 @@ type OpenCamera<Fit extends { cam: Camera }> = Parameters<typeof openSceneCamera
  * sceneCamera.ts `openSceneCamera` stays as it was, and the frame reaches
  * the fit as its target.
  */
-export function openFramed<Fit extends { cam: Camera }>(slot: FrameHolder, a: Omit<OpenCamera<Fit>, "fit"> & { fit(frame: Rect | null): Fit }): void {
+export function openFramed<Fit extends Worked>(slot: FrameHolder, a: Omit<OpenCamera<Fit>, "fit"> & { fit(frame: Rect | null): Fit }): void {
   const frame = openingFrame(slot, { size: a.size, cameraScene: a.cameraScene.current, sceneId: a.scene.id });
-  openSceneCamera({ ...a, fit: () => a.fit(frame) });
+  openSceneCamera({ ...a, fit: () => a.fit(frame), setCam: (c, saved) => a.setCam(c, saved || frame !== null) });
 }
 
 /** A rectangle grown by `by` cells on every side, kept inside the scene's bounds. */

@@ -217,7 +217,7 @@ describe("a token's ring as the board draws it (ISO34-ASTRA-3, ASTRA-9)", () => 
         pick: (view, camera) => boardPickFor({ room: state, scene: state.scenes.s1!, role: "player", fog: true, view, camera, lowPower: false, canvasHeight: 600 }, new DrawnHeightsMemo()),
         selected: () => bat,
         stands: (pick, selected) => standsFor(pick, () => false)(selected),
-        setCam: () => {},
+        turns: (_was, to) => { camRef.current = "cam" in to ? assert.fail("no fit") : to; },
       });
       assert.deepEqual(camRef.current, next, `turn ${turn}: the canvas takes the camera that holds the flier still`);
     }

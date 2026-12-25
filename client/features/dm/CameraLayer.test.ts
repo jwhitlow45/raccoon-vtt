@@ -7,10 +7,12 @@ import type { RoomState } from "#shared/model.ts";
 import type { EphEvent } from "#shared/protocol.ts";
 import { character, member, room, scene, token } from "#shared/testutil.ts";
 import { fitSlot, type GoesOut } from "../../canvas/fitSlot.ts";
+import type { Standing } from "../../canvas/ownView.ts";
 import { MIN_SCALE, NO_INSETS, WHOLE_FLOOR } from "../../lib/camera.ts";
 import { isometric, TOP_DOWN, type Live } from "../../lib/view.ts";
 import { RoomScope } from "../../state/scope.ts";
 import type { RoomView } from "../../state/types.ts";
+import { leaveFollowersBe } from "./camera.ts";
 import { setShowView } from "./tableDisplay.ts";
 
 const { hookPage } = await import("../../components/testing/hooks.ts");
@@ -53,8 +55,11 @@ function page(to: "display" | "players", more: Partial<RoomState> = {}) {
   let whole = false;
   const asked: Parameters<GoesOut>[1][] = [];
   let spots = 0;
+  let left: Pick<Standing, "floor" | "live"> | null = null;
+  let unmoved = false;
   const sent: { floor: string; k: string; turn: number | undefined; zoom: number | undefined }[] = [];
-  scope.get(fitSlot).goesOut = (at, players) => (asked.push(players), nothing ? null : { live: at, clear: NO_INSETS, spot: players.spot ?? { x: ++spots, y: 0 }, whole });
+  scope.get(fitSlot).goesOut = (at, players) => (asked.push(players), nothing || (left && left.floor !== shown) ? null : { live: at, clear: NO_INSETS, spot: players.spot ?? { x: ++spots, y: 0 }, whole });
+  scope.get(fitSlot).own = (at) => ({ clear: () => NO_INSETS, unmoved, ...(left ?? { floor: shown, live: at }) });
   const actions = { sendEph: (e: EphEvent) => void sent.push({ floor: shown, k: e.k, turn: e.k === "view" ? e.iso?.turn : undefined, zoom: e.k === "focus" ? e.zoom : undefined }) };
   const hooks = hookPage(RoomProvider({ store: store as never, actions: actions as never, ui: {} as never, children: null }) as ReactElement, RoomScopeProvider({ scope, children: null }) as ReactElement);
   let again = () => {};
@@ -73,11 +78,25 @@ function page(to: "display" | "players", more: Partial<RoomState> = {}) {
   draw();
   return {
     draw,
-    show(next: { floor?: string; live?: Partial<Live>; nothing?: boolean; whole?: boolean }) {
+    /** The app moves the map by itself, off the DM's own view, until `takes`. */
+    leaves(next: { floor?: string; camera?: Live["camera"] }) {
+      left ??= { floor: shown, live };
+      shown = next.floor ?? shown;
+      live = { ...live, camera: next.camera ?? live.camera };
+      draw();
+    },
+    takes: () => (left = null),
+    layout(camera: Live["camera"]) {
+      leaveFollowersBe(scope, left ? left.live.camera : live.camera, left ? left.live.camera : camera);
+      live = { ...live, camera };
+      draw();
+    },
+    show(next: { floor?: string; live?: Partial<Live>; nothing?: boolean; whole?: boolean; unmoved?: boolean }) {
       shown = next.floor ?? shown;
       live = { ...live, ...next.live };
       nothing = next.nothing ?? nothing;
       whole = next.whole ?? whole;
+      unmoved = next.unmoved ?? unmoved;
       draw();
     },
     showView: (on: boolean) => (setShowView(roomId, on), draw()),
@@ -99,6 +118,16 @@ test("a switch to another open floor goes out though the map keeps its squares, 
       dm.draw();
       assert.deepEqual(dm.sent(), []);
     }
+  }
+});
+
+test("a press that makes the map the DM's own goes out, though the map stays where it opened", () => {
+  for (const [to, k] of [["display", "view"], ["players", "focus"]] as const) {
+    const dm = page(to);
+    dm.show({ unmoved: true });
+    dm.sent();
+    dm.show({ unmoved: false });
+    assert.deepEqual(dm.sent().map((e) => e.k), [k]);
   }
 });
 
@@ -159,4 +188,40 @@ test("all of a floor goes to the players' maps at a zoom no map has, so each fit
   dm.show({ floor: "ground", whole: false });
   assert.deepEqual(dm.sent().map((e) => [e.floor, e.zoom]), [["upper", WHOLE_FLOOR], ["ground", CAMERA.scale]]);
   assert.ok(WHOLE_FLOOR < MIN_SCALE);
+});
+
+test("a move the app makes by itself sends nothing, on this floor or to another, until the DM moves the map or comes back to it", () => {
+  const away = { x: -900, y: -700, scale: 20 };
+  for (const [to, k] of [["display", "view"], ["players", "focus"]] as const) {
+    const dm = page(to);
+    dm.sent();
+    dm.leaves({ camera: away });
+    dm.layout({ ...away, y: -650 });
+    dm.draw();
+    assert.deepEqual(dm.sent(), [], `${k}: a pan, and a panel over it`);
+    dm.takes();
+    dm.show({ live: { camera: { ...away, x: -890 } } });
+    assert.deepEqual(dm.sent().map((e) => [e.k, e.floor]), [[k, "ground"]]);
+    dm.leaves({ floor: "upper" });
+    dm.layout({ ...away, y: -600 });
+    dm.leaves({ camera: away });
+    assert.deepEqual(dm.sent(), [], `${k}: another floor`);
+    dm.leaves({ floor: "ground" });
+    assert.deepEqual(dm.sent(), [], `${k}: and back`);
+    dm.leaves({ floor: "upper" });
+    dm.takes();
+    dm.show({ live: { camera: { ...away, x: -880 } } });
+    assert.deepEqual(dm.sent().map((e) => [e.k, e.floor]), [[k, "upper"]]);
+  }
+});
+
+test("the DM's own pan that was still to go out as the app went to a floor the players do not see goes out once it is back", () => {
+  const dm = page("players", { openFloors: {} });
+  dm.sent();
+  dm.show({ nothing: true, live: { camera: { ...CAMERA, x: 90 } } });
+  dm.leaves({ floor: "upper" });
+  dm.show({ nothing: false });
+  assert.deepEqual(dm.sent(), []);
+  dm.leaves({ floor: "ground" });
+  assert.deepEqual(dm.sent().map((e) => [e.k, e.floor]), [["focus", "ground"]]);
 });

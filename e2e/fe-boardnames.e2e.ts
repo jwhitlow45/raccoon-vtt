@@ -172,6 +172,21 @@ async function pairDisplay(tv: Page): Promise<void> {
   await tv.locator(".konvajs-content").first().waitFor();
 }
 
+/** The same, set to follow the DM. */
+async function pairFollowing(tv: Page): Promise<void> {
+  await pairDisplay(tv);
+  await tv.mouse.click(640, 360);
+  await tv.getByRole("menu").getByRole("menuitemradio", { name: "Follow the DM" }).click();
+  await tv.mouse.click(640, 360);
+  await tv.getByRole("menu").waitFor({ state: "detached" });
+}
+
+/** The floor a page shows, by its Floor button. */
+const showsFloor = (page: Page, floor: string) => page.locator(`[data-floors="button"][aria-label^="Floor: ${floor}."]`).first().waitFor();
+
+/** "Camera follows the turn", as the DM's page reads it when it next loads. */
+const followTurn = (on: boolean) => dm.evaluate((v) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.followTurn", v), on ? "on" : "off");
+
 /** Both on a scene on a phone. The DM's camera there. */
 async function openedOn(sceneId: string) {
   await open(player, sceneId, PHONE);
@@ -543,17 +558,13 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
     try {
       await openedOn(scenes.keep);
       const tv = await tvContext.newPage();
-      await pairDisplay(tv);
-      await tv.mouse.click(640, 360);
-      await tv.getByRole("menu").getByRole("menuitemradio", { name: "Follow the DM" }).click();
-      await tv.mouse.click(640, 360);
-      await tv.getByRole("menu").waitFor({ state: "detached" });
+      await pairFollowing(tv);
       const go = async (key: string, floor: string) => {
         const stood = await restingCamera(dm);
         const from = dmSocket.sent.length;
         await dm.keyboard.press(key);
         await tv.locator("[data-rvtt-view-status]").filter({ hasText: `Showing ${floor}.` }).first().waitFor({ state: "attached" });
-        await player.locator(`[data-floors="button"][aria-label^="Floor: ${floor}."]`).first().waitFor();
+        await showsFloor(player, floor);
         assert.deepEqual(await restingCamera(dm), stood, "the DM's own map stays");
         return sentSince(from);
       };
@@ -575,6 +586,219 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
       for (const id of [ground, up]) if (dmSocket.state?.tokens[id]) await ops.send({ t: "token.delete", tokenId: id });
       await ops.send({ t: "floor.open", sceneId: scenes.loft, open: false });
       await showView(false);
+      await tvContext.close();
+    }
+  });
+
+  test("4i. the turn takes the DM's map to a creature in the fog, on a map nobody has moved and on one the DM has, and the players' maps and the table display stay until the DM moves the map", async () => {
+    const [mine, goblin] = [uuidv7(), uuidv7()];
+    const tvContext = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    await thornOn(scenes.night, mine, { x: 10, y: 12 });
+    await token(scenes.night, goblin, "Goblin", { x: 50, y: 10 });
+    await ops.send({ t: "encounter.start", entries: [mine, goblin].map((tokenId, i) => ({ id: uuidv7(), tokenId, value: 20 - i })) });
+    await ops.send({ t: "encounter.next" });
+    await ops.send({ t: "view.follow", follow: true });
+    await showView(true);
+    await followTurn(true);
+    try {
+      await openedOn(scenes.night);
+      const tv = await tvContext.newPage();
+      await pairFollowing(tv);
+      const others = async () => ({ phone: await restingCamera(player), tv: await restingCamera(tv) });
+      const turn = async (to: Cell) => {
+        const [stood, from] = [await others(), dmSocket.sent.length];
+        await ops.send({ t: "encounter.next" });
+        await waitFor("the DM's map on whoever acts", async () => (within(await cellRect(dm, to), await clearOf(dm)) ? true : null));
+        await dm.waitForTimeout(400);
+        assert.deepEqual(sentSince(from), []);
+        assert.deepEqual(await others(), stood);
+      };
+      await turn({ x: 50, y: 10 });
+      assert.equal(playerSocket.state?.tokens[goblin], undefined, "the players know nothing of the goblin");
+      const from = dmSocket.sent.length;
+      await pan(dm, -30, 40, { x: 60, y: 300 });
+      await waitFor("the DM's own pan goes out", () => (new Set(sentSince(from).map((e) => e.k)).size === 2 ? true : null));
+      await turn({ x: 10, y: 12 });
+      await turn({ x: 50, y: 10 });
+    } finally {
+      await followTurn(false);
+      await showView(false);
+      await ops.send({ t: "view.follow", follow: false });
+      await ops.send({ t: "encounter.end" });
+      for (const tokenId of [mine, goblin]) await ops.send({ t: "token.delete", tokenId });
+      await tvContext.close();
+    }
+  });
+
+  test("4j. the floor the DM's page goes to with the turn, and a hidden pin its pane brings into view, stay on the DM's screen, and a floor the DM picks does not", async () => {
+    const [mine, lurker, pin] = [uuidv7(), uuidv7(), uuidv7()];
+    const tvContext = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    await ops.send({ t: "floor.open", sceneId: scenes.loft, open: true });
+    await thornOn(scenes.keep, mine, { x: 14, y: 20 });
+    await token(scenes.loft, lurker, "Lurker", { x: 50, y: 10 }, { visibility: "dm" });
+    await ops.send({ t: "pin.put", pin: { id: pin, sceneId: scenes.keep, x: 14.5, y: 27.5, color: "#f7df00", label: "Trapdoor", visibility: "dm" } });
+    await ops.send({ t: "encounter.start", entries: [mine, lurker].map((tokenId, i) => ({ id: uuidv7(), tokenId, value: 20 - i })) });
+    await ops.send({ t: "encounter.next" });
+    await ops.send({ t: "view.follow", follow: true });
+    await showView(true);
+    await followTurn(true);
+    try {
+      await openedOn(scenes.keep);
+      const tv = await tvContext.newPage();
+      await pairFollowing(tv);
+      const others = async () => ({ phone: await restingCamera(player), tv: await restingCamera(tv) });
+      const stood = await others();
+      let from = dmSocket.sent.length;
+      const nobody = async () => {
+        await dm.waitForTimeout(400);
+        assert.deepEqual(sentSince(from), []);
+        assert.deepEqual(await others(), stood);
+        await showsFloor(player, "Ground floor");
+      };
+      const opened = await restingCamera(dm);
+      await ops.send({ t: "encounter.next" });
+      await showsFloor(dm, "Loft");
+      await nobody();
+      await dm.keyboard.press("[");
+      await showsFloor(dm, "Ground floor");
+      await nobody();
+      await setUp(dm, PHONE);
+      assert.deepEqual(await restingCamera(dm), opened, "the page loads on its first view again");
+      await dm.waitForTimeout(400);
+      from = dmSocket.sent.length;
+      await pickTool(dm, "Pin");
+      const r = await cellRect(dm, { x: 14, y: 27 });
+      await dm.mouse.click((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+      await waitFor("the pin above its pane", async () => ((await restingCamera(dm)).y < opened.y - 10 ? true : null));
+      await nobody();
+      await dm.keyboard.press("Escape");
+      await dm.getByRole("dialog", { name: "Edit pin" }).waitFor({ state: "detached" });
+      await dm.keyboard.press("]");
+      await showsFloor(player, "Loft");
+      await waitFor("the display on the loft", async () => (await tv.locator("[data-rvtt-view-status]").filter({ hasText: "Showing Loft." }).count()) > 0 || null);
+    } finally {
+      await followTurn(false);
+      await showView(false);
+      await ops.send({ t: "view.follow", follow: false });
+      await ops.send({ t: "encounter.end" });
+      await ops.send({ t: "pin.remove", pinId: pin });
+      for (const tokenId of [mine, lurker]) await ops.send({ t: "token.delete", tokenId });
+      await ops.send({ t: "floor.open", sceneId: scenes.loft, open: false });
+      await tvContext.close();
+    }
+  });
+
+  test("4k. on a map the DM has moved, a hidden creature's window and a turn of the view around it or around raised ground stay on the DM's screen, and one of the party who changes floor takes the others along", async () => {
+    const [mine, lurker] = [uuidv7(), uuidv7()];
+    const tvContext = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    await ops.send({ t: "floor.open", sceneId: scenes.loft, open: true });
+    await thornOn(scenes.keep, mine, { x: 14, y: 20 });
+    await token(scenes.keep, lurker, "Lurker", { x: 16, y: 28 }, { visibility: "dm" });
+    await ops.send({ t: "view.follow", follow: true });
+    await showView(true);
+    try {
+      await openedOn(scenes.keep);
+      const tv = await tvContext.newPage();
+      await pairFollowing(tv);
+      let from = dmSocket.sent.length;
+      await pan(dm, -20, 24, { x: 60, y: 300 });
+      const both = () => waitFor("the DM's map goes out to both", () => (new Set(sentSince(from).map((e) => e.k)).size === 2 ? sentSince(from) : null));
+      await both();
+      await dm.waitForTimeout(400);
+      const mineStood = Object.fromEntries(sentSince(from).map((e) => [e.k, e]));
+      const tap = async (at: Cell) => {
+        const r = await cellRect(dm, at);
+        await dm.mouse.click((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+        await dm.locator('[role="dialog"][data-bar-mode]').first().waitFor();
+      };
+      const turnsAround = async (what: string) => {
+        for (const view of ["Isometric", "Top-down"] as const) {
+          from = dmSocket.sent.length;
+          await lookIn(dm, view);
+          const sent = await both();
+          await dm.waitForTimeout(400);
+          // The display is sent the middle of the canvas, the map turns around that of its clear part.
+          for (const e of [...sent, ...sentSince(from)]) for (const k of ["x", "y"] as const) near(e[k], mineStood[e.k]![k], e.k === "focus" ? 0.05 : 1, `${what}, ${view}: ${e.k} ${k}`);
+        }
+      };
+      const hill = Array.from({ length: 144 }, (_, i) => `${8 + (i % 12)},${14 + Math.floor(i / 12)}`);
+      await ops.send({ t: "build.height", sceneId: scenes.keep, cells: hill, height: 100 });
+      await turnsAround("over raised ground, with nothing picked");
+      await ops.send({ t: "build.height", sceneId: scenes.keep, cells: hill, height: 0 });
+      const others = async () => ({ phone: await restingCamera(player), tv: await restingCamera(tv) });
+      const stood = await others();
+      const opened = await restingCamera(dm);
+      from = dmSocket.sent.length;
+      await tap({ x: 16, y: 28 });
+      await waitFor("the map makes room for the window", async () => ((await restingCamera(dm)).y < opened.y - 4 ? true : null));
+      await dm.waitForTimeout(400);
+      assert.deepEqual(sentSince(from), [], "the window's room");
+      assert.deepEqual(await others(), stood);
+      await turnsAround("around the hidden creature");
+      await dm.keyboard.press("Escape");
+      await dm.keyboard.press("Escape");
+      await tap({ x: 14, y: 20 });
+      from = dmSocket.sent.length;
+      await ops.send({ t: "token.update", tokenId: mine, patch: { sceneId: scenes.loft } });
+      await showsFloor(dm, "Loft");
+      await showsFloor(player, "Loft");
+      await waitFor("the display on the loft", async () => (await tv.locator("[data-rvtt-view-status]").filter({ hasText: "Showing Loft." }).count()) > 0 || null);
+      for (const e of await both()) for (const k of ["x", "y"] as const) near(e[k], mineStood[e.k]![k], 0.05, `on the loft: ${e.k} ${k}`);
+    } finally {
+      await showView(false);
+      await ops.send({ t: "view.follow", follow: false });
+      for (const tokenId of [mine, lurker]) await ops.send({ t: "token.delete", tokenId });
+      await ops.send({ t: "floor.open", sceneId: scenes.loft, open: false });
+      await tvContext.close();
+    }
+  });
+
+  test("4l. ground the DM raises under the fog changes nothing that goes out of a saved view, Fit the map or a turn of the view, though the DM's own map stands by it", async () => {
+    const mine = uuidv7();
+    const tvContext = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const hill = Array.from({ length: 144 }, (_, i) => `${34 + (i % 12)},${4 + Math.floor(i / 12)}`);
+    await thornOn(scenes.night, mine, { x: 10, y: 12 });
+    await ops.send({ t: "scene.update", sceneId: scenes.night, patch: { defaultView: { x: 40, y: 10, zoom: 33 } } });
+    await ops.send({ t: "view.follow", follow: true });
+    await showView(true);
+    try {
+      const tv = await tvContext.newPage();
+      await pairFollowing(tv);
+      /** What goes out and where the DM's own map stands, after each step. */
+      const goes = async (height: number) => {
+        await ops.send({ t: "build.height", sceneId: scenes.night, cells: hill, height });
+        await openedOn(scenes.night);
+        let from = dmSocket.sent.length;
+        await viewChoice(dm, "isometric");
+        const steps: { what: string; own: { x: number; y: number }; sent: Record<string, Sent> }[] = [];
+        const step = async (what: string, kinds: number, from: number) => {
+          await waitFor(`${what}: the DM's map goes out`, () => (new Set(sentSince(from).map((e) => e.k)).size >= kinds ? true : null));
+          await dm.waitForTimeout(400);
+          steps.push({ what, own: await shownCamera(dm), sent: Object.fromEntries(sentSince(from).map((e) => [e.k, e])) });
+        };
+        await shownCamera(dm);
+        await step("a saved view", 1, from);
+        from = dmSocket.sent.length;
+        await dm.getByRole("button", { name: "Fit the map to the screen", exact: true }).click();
+        await step("Fit the map", 2, from);
+        for (const view of ["Top-down", "Isometric"] as const) {
+          from = dmSocket.sent.length;
+          await lookIn(dm, view);
+          await step(view, 2, from);
+        }
+        return steps;
+      };
+      const flat = await goes(0);
+      const raised = await goes(100);
+      assert.deepEqual(raised.map((s) => [s.what, s.sent]), flat.map((s) => [s.what, s.sent]));
+      for (const i of [0, 1, 3]) assert.ok(Math.abs(raised[i]!.own.y - flat[i]!.own.y) > 4, `${flat[i]!.what}: the DM's own map stands by the ground they raised`);
+    } finally {
+      await viewChoice(dm, null);
+      await showView(false);
+      await ops.send({ t: "view.follow", follow: false });
+      await ops.send({ t: "build.height", sceneId: scenes.night, cells: hill, height: 0 });
+      await ops.send({ t: "scene.update", sceneId: scenes.night, patch: { defaultView: null } });
+      await ops.send({ t: "token.delete", tokenId: mine });
       await tvContext.close();
     }
   });
