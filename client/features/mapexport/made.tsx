@@ -1,7 +1,8 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { Button } from "../../components/Button.tsx";
 import { buttonLook } from "../../components/looks.ts";
-import { Help, Note } from "../../components/Panel.tsx";
+import { Part, Together } from "../../components/kinds/index.ts";
+import { Help, Note, Section } from "../../components/Panel.tsx";
 import { theme } from "../../lib/theme.ts";
 import { shareFile } from "./save.ts";
 import { plural } from "./vttNotes.ts";
@@ -17,6 +18,17 @@ export type Made = { file: File; url: string; width: number; height: number; pxP
 
 /** A run that a newer one overtook, which drops its result without a word. */
 export class Overtaken extends Error {}
+
+/** The section Export's buttons and the options of either stand in. Its title is short so it never echoes its button, "Export as image" (docs/design/design-v1-scenes-reorg.md 6). */
+export function ExportPart(props: { children: ReactNode }) {
+  return (
+    <Section>
+      <Part title="Export">
+        <Together>{props.children}</Together>
+      </Part>
+    </Section>
+  );
+}
 
 export function MadeFile(props: { made: Made; cell: string }) {
   const { made, cell } = props;

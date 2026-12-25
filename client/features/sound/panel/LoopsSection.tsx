@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Act, TurnOnInBar } from "../../../components/kinds/index.ts";
+import { ListHead } from "../../../components/ListHead.tsx";
 import { Help, Section } from "../../../components/Panel.tsx";
 import { theme } from "../../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../../state/view.ts";
@@ -71,17 +72,19 @@ export function LoopsSection(props: { editing: boolean; onEditing(editing: boole
   // The toggles turn into rows under a finger that taps twice, and back.
   return (
     <div data-shows={String(editing)}>
-      <Section
-        label="Background"
-        search="sound.background"
-        action={
-          loops.length > 0 ? (
-            <Act faces={EDIT_FACES} onClick={() => props.onEditing(!editing)}>
-              {editing ? "Done" : "Edit"}
-            </Act>
-          ) : undefined
-        }
-      >
+      <Section>
+        <ListHead
+          search="sound.background"
+          action={
+            loops.length > 0 ? (
+              <Act faces={EDIT_FACES} onClick={() => props.onEditing(!editing)}>
+                {editing ? "Done" : "Edit"}
+              </Act>
+            ) : undefined
+          }
+        >
+          Background
+        </ListHead>
         <LoopToggles loops={loops} playing={playing} refused={refused && loopsFull(playing)} editing={editing} onToggle={toggle} onEdit={(s) => props.onOpenSound(s.id)} />
         <AddSounds use="loop" onStorageChanged={props.onStorageChanged} />
       </Section>

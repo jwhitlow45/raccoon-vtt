@@ -3,7 +3,7 @@ import type { Light, RoomState, Scene } from "#shared/model.ts";
 import { isHex, sceneGrid } from "#shared/rules/grid.ts";
 import { sceneChunks } from "#shared/rules/walls.ts";
 import { Button } from "../../components/Button.tsx";
-import { Help, Note, Section } from "../../components/Panel.tsx";
+import { Help, Note } from "../../components/Panel.tsx";
 import { Segmented } from "../../components/Segmented.tsx";
 import { SettingRow } from "../../components/SettingRow.tsx";
 import { useAssets, useRoomStore, useRoomView } from "../../state/view.ts";
@@ -14,7 +14,7 @@ import { uvttGeometry, type UvttHead } from "../uvtt/write.ts";
 import { fromServer, hasBuildOn, type ExportView } from "./content.ts";
 import { everyFloorScale, everyFloorZip, floorName, floorsKey, makingText, reachedText, sharedBounds, tooMuchText, useExportFloors, type FloorsChoice } from "./everyFloor.ts";
 import { vttFileName, vttZipNames } from "./fileName.ts";
-import { MadeFile, Overtaken, Row, type Made } from "./made.tsx";
+import { ExportPart, MadeFile, Overtaken, Row, type Made } from "./made.tsx";
 import { floorPicture } from "./picture.ts";
 import { ExportError } from "./render.ts";
 import { prefersShare } from "./save.ts";
@@ -37,7 +37,6 @@ import { everyFloorVttHelp, HEX_LINE, loweredText, lossLine, versionHelp, VTT_FA
 
 type Status = { kind: "idle" } | { kind: "busy"; making?: string } | { kind: "made"; made: Made; short: boolean } | { kind: "error"; message: string };
 
-const EXPORT_LABEL = "Export";
 const EMPTY_CHUNKS: RoomState["buildChunks"] = {};
 const EMPTY_LABELS: RoomState["labels"] = {};
 const EMPTY_STAMPS: RoomState["stamps"] = {};
@@ -191,8 +190,8 @@ export function UvttExport(props: { scene: Scene; inside: RefObject<HTMLDivEleme
   const sizeLine = lowered ? undefined : everyFloor ? (shared ? exportWords(sceneGrid(scene), shared, exportSize(shared, scale, VTT_LIMITS)).sizeLine : undefined) : words.sizeLine;
   const loss = lossLine({ otherFloors: every !== null && !everyFloor, short: short || (status.kind === "made" && status.short) });
   return (
-    <Section label={EXPORT_LABEL}>
-      {/* A box of its own, one item of the section, so the section label's spacing is read to the first row. */}
+    <ExportPart>
+      {/* A box of its own, one item of the section, so the title's spacing is read to the first row. */}
       <div ref={props.inside}>
         <SettingRow name={`Pixels per ${words.cell}`} help={sizeLine} wide>
           <Segmented<number>
@@ -252,7 +251,7 @@ export function UvttExport(props: { scene: Scene; inside: RefObject<HTMLDivEleme
         </div>
       ) : null}
       {made ? <MadeFile key={made.url} made={made} cell={words.cell} /> : null}
-    </Section>
+    </ExportPart>
   );
 }
 

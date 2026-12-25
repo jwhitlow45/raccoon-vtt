@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent
 import { DeletePart } from "../../../components/DeletePart.tsx";
 import { DiscardQuestion } from "../../../components/Dialog.tsx";
 import { Act, ActionRow, Add, AskRow, ChooseOne, Leave, Line, Main, Parts, Remove, SwitchView, Together, TurnOnInBar, Type, TypeAlone } from "../../../components/kinds/index.ts";
+import { ListHead } from "../../../components/ListHead.tsx";
 import { useGoneFocus } from "../../../components/movedFocus.ts";
 import { Help } from "../../../components/Panel.tsx";
 import { RowList } from "../../../components/Row.tsx";
@@ -20,7 +21,7 @@ import { keyMovedInList, movedInList } from "./dragOrder.ts";
 import { matches } from "./Library.tsx";
 import { changedFields, draftDirty, sameList, savedFields, savedTracks, tracksChanged } from "./makerDraft.ts";
 import { draftOf, type MakerDraft, type MakerTab } from "./open.ts";
-import { dragRowStyle, Handle, HandleHelp, ListHead, MoveStatus, useRowDrag } from "./parts.tsx";
+import { dragRowStyle, Handle, HandleHelp, MoveStatus, useRowDrag } from "./parts.tsx";
 import { HANDLE_KEYS, OrderedList, OrderRow, TrackLine } from "./UpNext.tsx";
 import {
   ADD_TRACKS,

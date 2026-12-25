@@ -1,4 +1,4 @@
-import { Act, Line } from "../../../components/kinds/index.ts";
+import { Act, Line, Part } from "../../../components/kinds/index.ts";
 import { Help, Section } from "../../../components/Panel.tsx";
 import { Loading } from "../../../components/Loading.tsx";
 import { theme } from "../../../lib/theme.ts";
@@ -83,11 +83,15 @@ export function PlayerSound() {
   const { here, music } = useSoundHere();
   return (
     <div style={{ display: "grid", gap: theme.space(4), minWidth: 0 }}>
-      <Section label="Now playing" divider={false}>
-        <PlayerNow playing={playing} sounds={sounds} here={here} music={music} dmOnly={dmOnly} onRetry={retryMusic} />
+      <Section divider={false}>
+        <Part title="Now playing">
+          <PlayerNow playing={playing} sounds={sounds} here={here} music={music} dmOnly={dmOnly} onRetry={retryMusic} />
+        </Part>
       </Section>
-      <Section label="On this device">
-        <DeviceSound line={false} />
+      <Section>
+        <Part title="On this device">
+          <DeviceSound line={false} />
+        </Part>
       </Section>
     </div>
   );

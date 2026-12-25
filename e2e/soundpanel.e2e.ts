@@ -299,7 +299,7 @@ describe("the Sound panel", { concurrency: false }, () => {
     assert.equal(await viewShows(soundView(panel, "Now playing")), true, "it opens on Now playing");
     await panel.locator("[data-music-idle]").getByText(/^No music is playing\. Pick a playlist or a track in Library\.$/).waitFor();
     // The section labels, in D-261106-091's order. Up next has no fold with no music, and the player has no label of its own.
-    const sections = panel.locator("section > h3, section > [data-section-label] > h3");
+    const sections = panel.locator("section > div > h3");
     assert.deepEqual(await sections.allTextContents(), ["Effects", "Table sound", "Background", "On this device"]);
     await panel.getByText("What everyone at the table hears, set here for every device. Each device sets its own volume from the speaker on its top bar.", { exact: true }).waitFor();
     // Music's playlists and tracks are Library's, the second view (4.4).
@@ -879,7 +879,7 @@ describe("the Sound panel", { concurrency: false }, () => {
       assert.equal(await panel.getByRole("searchbox", { name: "Search music" }).count(), 0);
       await shots.take(page, "sp-9-dm-switch-off");
       // Table sound after Effects, with Only DM devices play alone, so a room that kept it can turn it off (docs/design/design-v1-sound-dm-only.md 4).
-      const sections = panel.locator("section > h3, section > [data-section-label] > h3");
+      const sections = panel.locator("section > div > h3");
       assert.deepEqual(await sections.allTextContents(), ["Effects", "Table sound", "On this device"]);
       // Only the built-in effects play, so On this device holds Volume and Effects alone (docs/design/design-v1-volume.md 4).
       const device = panel.locator("[data-device-sound]");

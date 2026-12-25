@@ -4,14 +4,14 @@ import { sceneGrid } from "#shared/rules/grid.ts";
 import { Button } from "../../components/Button.tsx";
 import { Checkbox } from "../../components/Checkbox.tsx";
 import { useExpansionFocus } from "../../components/expansionFocus.ts";
-import { Help, Note, Section } from "../../components/Panel.tsx";
+import { Help, Note } from "../../components/Panel.tsx";
 import { Segmented } from "../../components/Segmented.tsx";
 import { SettingRow } from "../../components/SettingRow.tsx";
 import { useAssets, useRoomStore, useRoomView } from "../../state/view.ts";
 import { fromServer, hasBuildOn, type ExportContent, type ExportView } from "./content.ts";
 import { everyFloorFits, everyFloorHelp, everyFloorZip, floorEntries, floorName, makingText, reachedText, sharedBounds, tooMuchText, useExportFloors, type FloorsChoice } from "./everyFloor.ts";
 import { everyFloorFileName, exportFileName } from "./fileName.ts";
-import { MadeFile, Overtaken, Row, type Made } from "./made.tsx";
+import { ExportPart, MadeFile, Overtaken, Row, type Made } from "./made.tsx";
 import { floorPicture, type Picture } from "./picture.ts";
 import { ExportError } from "./render.ts";
 import { prefersShare } from "./save.ts";
@@ -46,9 +46,6 @@ import { plural } from "./vttNotes.ts";
  * place of the two buttons, so only one is open at a time.
  */
 
-/** The section's label, short so it never echoes its button, "Export as image" (docs/design/design-v1-scenes-reorg.md 6). */
-const EXPORT_LABEL = "Export";
-
 type Status = { kind: "idle" } | { kind: "busy"; making?: string } | { kind: "made"; made: Made } | { kind: "error"; message: string };
 
 const EMPTY_CHUNKS: RoomState["buildChunks"] = {};
@@ -79,7 +76,7 @@ export function MapExport(props: { scene: Scene }) {
   if (open === "image") return <ImageExport scene={props.scene} inside={inside} onClose={() => setOpen(null)} />;
   if (open === "vtt") return <UvttExport scene={props.scene} inside={inside} onClose={() => setOpen(null)} />;
   return (
-    <Section label={EXPORT_LABEL}>
+    <ExportPart>
       <Row>
         <Button ref={imageButton} size="sm" search="scenes.export" onClick={() => show("image")}>
           Export as image
@@ -90,7 +87,7 @@ export function MapExport(props: { scene: Scene }) {
       </Row>
       <Help>A PNG of the map image and the build, to print or use in another VTT. No tokens, drawings or fog.</Help>
       <Help>A Universal VTT file of the map with its walls, doors and lights, for another VTT or another room here.</Help>
-    </Section>
+    </ExportPart>
   );
 }
 
@@ -198,7 +195,7 @@ function ImageExport(props: { scene: Scene; inside: RefObject<HTMLDivElement | n
   const shared = everyFloor ? sharedBounds(everyFloor.floors) : null;
   const sizeLine = everyFloor ? (shared && fits ? exportWords(sceneGrid(scene), shared, exportSize(shared, size.requested)).sizeLine : undefined) : size.pxPerCell < size.requested ? undefined : words.sizeLine;
   return (
-    <Section label={EXPORT_LABEL}>
+    <ExportPart>
       {/* No box of its own, so the row stays an item of the section. */}
       <div ref={props.inside} style={{ display: "contents" }}>
         <SettingRow
@@ -277,7 +274,7 @@ function ImageExport(props: { scene: Scene; inside: RefObject<HTMLDivElement | n
         </div>
       ) : null}
       {made ? <MadeFile key={made.url} made={made} cell={words.cell} /> : null}
-    </Section>
+    </ExportPart>
   );
 }
 

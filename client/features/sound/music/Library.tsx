@@ -1,5 +1,6 @@
 import { useRef, useState, type CSSProperties } from "react";
 import { Act, GoRow, Parts, Together, TypeAlone } from "../../../components/kinds/index.ts";
+import { ListHead } from "../../../components/ListHead.tsx";
 import { Menu, type MenuItem, type MenuPickBy } from "../../../components/Menu.tsx";
 import { Help } from "../../../components/Panel.tsx";
 import { Popover, usePopover } from "../../../components/Popover.tsx";
@@ -20,7 +21,7 @@ import { StorageLine } from "../panel/StorageLine.tsx";
 import { lengthText, NO_MUSIC, pauseName, playlistDetail, playName } from "../panel/words.ts";
 import { queueLists, type QueueLists } from "./dragOrder.ts";
 import { draftOf, MAKER_OPENER, makerSlot, newDraft, openMaker, soundViewSlot, useSoundView } from "./open.ts";
-import { ListHead, MoreMenu, SortMenu, useWidth, viewportBound } from "./parts.tsx";
+import { MoreMenu, SortMenu, useWidth, viewportBound } from "./parts.tsx";
 import { Tile, TILE } from "./tile.ts";
 import {
   ADD_TO_PLAYLIST,

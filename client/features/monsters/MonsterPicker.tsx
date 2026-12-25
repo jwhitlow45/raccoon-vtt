@@ -1,9 +1,9 @@
 import { useDeferredValue, useMemo, useState } from "react";
 import type { Character } from "#shared/model.ts";
 import { Dialog } from "../../components/Dialog.tsx";
-import { Act, Acts, TypeAlone } from "../../components/kinds/index.ts";
+import { Act, Acts, Part, Parts, Together, TypeAlone } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
-import { Help, SectionLabel } from "../../components/Panel.tsx";
+import { Help } from "../../components/Panel.tsx";
 import { theme } from "../../lib/theme.ts";
 import { useRoomView } from "../../state/view.ts";
 import { characterBlocks, countLabel, pickerLists, whose, type PickerRow } from "../tokens/companionBlocks.ts";
@@ -49,26 +49,27 @@ export function MonsterPicker(props: { name: string; onPick(link: BlockLink): vo
 
   return (
     <Dialog title="Attach a stat block" onClose={props.onClose} phone="fill" width="md">
-      <div style={{ display: "grid", gap: theme.space(2), fontSize: theme.font.body14 }}>
-        <Help>Links the block only. The token keeps its own HP, AC and Speeds.</Help>
-        {suggested.length > 0 ? (
-          <>
-            <ListLabel>Same name</ListLabel>
-            <MonsterList items={suggested} onPick={pick} />
-          </>
-        ) : null}
-        <SearchField value={query} onChange={setQuery} placeholder="Search: goblin, cr 1-5" />
-        {own.length > 0 ? (
-          <>
-            <ListLabel>{`This room's monsters ${countLabel(ownResults.length, own.length)}`}</ListLabel>
-            <MonsterList items={ownResults} onPick={pick} />
-          </>
-        ) : null}
-        <ListLabel>{monsters ? `SRD 5.2.1 ${countLabel(srdResults.length, srd.length)}` : "SRD 5.2.1"}</ListLabel>
-        {failed ? <SrdLoadFailed what="The monster list" /> : null}
-        {!monsters && !failed ? <Loading text="Loading the monsters…" /> : null}
-        <MonsterList items={srdResults} onPick={pick} />
-        <SrdCredit />
+      <div style={{ fontSize: theme.font.body14 }}>
+        <Parts>
+          <Help>Links the block only. The token keeps its own HP, AC and Speeds.</Help>
+          {suggested.length > 0 ? (
+            <Part title="Same name">
+              <MonsterList items={suggested} onPick={pick} />
+            </Part>
+          ) : null}
+          <SearchField value={query} onChange={setQuery} placeholder="Search: goblin, cr 1-5" />
+          {own.length > 0 ? (
+            <Part title={`This room's monsters ${countLabel(ownResults.length, own.length)}`}>
+              <MonsterList items={ownResults} onPick={pick} />
+            </Part>
+          ) : null}
+          <Part title={monsters ? `SRD 5.2.1 ${countLabel(srdResults.length, srd.length)}` : "SRD 5.2.1"}>
+            {failed ? <SrdLoadFailed what="The monster list" /> : null}
+            {!monsters && !failed ? <Loading text="Loading the monsters…" /> : null}
+            <MonsterList items={srdResults} onPick={pick} />
+            <SrdCredit />
+          </Part>
+        </Parts>
       </div>
     </Dialog>
   );
@@ -111,31 +112,34 @@ export function CompanionPickerBody(props: {
   };
   return (
     // The help and the list labels name the character, whose name may be long and unbroken: it wraps rather than run out of the picker.
-    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2), fontSize: theme.font.body14, overflowWrap: "anywhere" }}>
-      <Help>{props.help}</Help>
-      <Acts>
-        <Act onClick={props.onPaste}>Paste a stat block…</Act>
-        <Act onClick={props.onNew}>New stat block…</Act>
-      </Acts>
-      {/* Above every list it narrows, the character's own included, so typing never changes a list out of view above it. */}
-      <SearchField value={props.query} onChange={props.onQuery} placeholder="Search: owl, cr 0-1" />
-      {lists.ownCount > 0 ? (
-        <>
-          <ListLabel>{`${whose(props.character.name)} stat blocks ${countLabel(lists.own.length, lists.ownCount)}`}</ListLabel>
-          <MonsterList items={lists.own} onPick={pick} />
-        </>
-      ) : null}
-      {lists.sameName.length > 0 ? (
-        <>
-          <ListLabel>Same name</ListLabel>
-          <MonsterList items={lists.sameName.map((r) => ({ ...r, key: `same:${r.key}` }))} onPick={(key) => pick(key.slice("same:".length))} />
-        </>
-      ) : null}
-      <ListLabel>{monsters ? `SRD 5.2.1 ${countLabel(lists.srd.length, monsters.length)}` : "SRD 5.2.1"}</ListLabel>
-      {failed ? <SrdLoadFailed what="The monster list" /> : null}
-      {!monsters && !failed ? <Loading text="Loading the monsters…" /> : null}
-      <MonsterList items={lists.srd} onPick={pick} />
-      <SrdCredit />
+    <div style={{ fontSize: theme.font.body14, overflowWrap: "anywhere" }}>
+      <Parts>
+        <Together>
+          <Help>{props.help}</Help>
+          <Acts>
+            <Act onClick={props.onPaste}>Paste a stat block…</Act>
+            <Act onClick={props.onNew}>New stat block…</Act>
+          </Acts>
+          {/* Above every list it narrows, the character's own included, so typing never changes a list out of view above it. */}
+          <SearchField value={props.query} onChange={props.onQuery} placeholder="Search: owl, cr 0-1" />
+        </Together>
+        {lists.ownCount > 0 ? (
+          <Part title={`${whose(props.character.name)} stat blocks ${countLabel(lists.own.length, lists.ownCount)}`}>
+            <MonsterList items={lists.own} onPick={pick} />
+          </Part>
+        ) : null}
+        {lists.sameName.length > 0 ? (
+          <Part title="Same name">
+            <MonsterList items={lists.sameName.map((r) => ({ ...r, key: `same:${r.key}` }))} onPick={(key) => pick(key.slice("same:".length))} />
+          </Part>
+        ) : null}
+        <Part title={monsters ? `SRD 5.2.1 ${countLabel(lists.srd.length, monsters.length)}` : "SRD 5.2.1"}>
+          {failed ? <SrdLoadFailed what="The monster list" /> : null}
+          {!monsters && !failed ? <Loading text="Loading the monsters…" /> : null}
+          <MonsterList items={lists.srd} onPick={pick} />
+          <SrdCredit />
+        </Part>
+      </Parts>
     </div>
   );
 }
@@ -150,14 +154,5 @@ function SearchField(props: { value: string; onChange(value: string): void; plac
       enterKeyHint="search"
       onChange={(e) => props.onChange(e.target.value)}
     />
-  );
-}
-
-/** A list's label, with room above it so it reads as the start of the next list rather than the end of the last. */
-function ListLabel(props: { children: string }) {
-  return (
-    <div style={{ paddingTop: theme.space(2) }}>
-      <SectionLabel>{props.children}</SectionLabel>
-    </div>
   );
 }

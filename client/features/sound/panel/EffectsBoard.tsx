@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { Act } from "../../../components/kinds/index.ts";
+import { ListHead } from "../../../components/ListHead.tsx";
 import { Help, Section } from "../../../components/Panel.tsx";
 import { theme } from "../../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../../state/view.ts";
@@ -90,18 +91,20 @@ export function EffectsBoard(props: { serverOn: boolean; editing: boolean; onEdi
   // The room's effects turn into rows under a finger that taps twice, and back.
   return (
     <div data-shows={String(editing)}>
-      <Section
-        label="Effects"
-        search="sound.effects"
-        action={
-          canEdit ? (
-            // One button whose words change, so focus stays on it through Edit and Done (10).
-            <Act faces={EDIT_FACES} onClick={() => props.onEditing(!editing)}>
-              {editing ? "Done" : "Edit"}
-            </Act>
-          ) : undefined
-        }
-      >
+      <Section>
+        <ListHead
+          search="sound.effects"
+          action={
+            canEdit ? (
+              // One button whose words change, so focus stays on it through Edit and Done (10).
+              <Act faces={EDIT_FACES} onClick={() => props.onEditing(!editing)}>
+                {editing ? "Done" : "Edit"}
+              </Act>
+            ) : undefined
+          }
+        >
+          Effects
+        </ListHead>
         <Board
           effects={effects}
           sounding={keys}

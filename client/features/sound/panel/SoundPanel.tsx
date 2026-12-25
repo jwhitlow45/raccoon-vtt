@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useStore } from "zustand";
-import { Act, Fold, Line, SwitchView } from "../../../components/kinds/index.ts";
+import { Act, Fold, Line, Part, SwitchView } from "../../../components/kinds/index.ts";
 import { Loading } from "../../../components/Loading.tsx";
 import { Help, Section } from "../../../components/Panel.tsx";
 import { panelIsOpen, soundFoldsSlot, useFolds } from "../../../lib/folds.ts";
@@ -255,12 +255,16 @@ export function DmSoundFirstPage(props: DmSoundFirst) {
           <ServerLine server={server} onRetry={() => void serverRoomSound()} />
         </Section>
         {effects}
-        <Section label={TABLE_SOUND}>
-          <DmOnlySwitch />
+        <Section>
+          <Part title={TABLE_SOUND}>
+            <DmOnlySwitch />
+          </Part>
         </Section>
-        <Section label="On this device">
-          {/* With no Now playing above to say how this device is doing, the controls' own line says it (VOL-ASTRA-01). */}
-          <DeviceSound line />
+        <Section>
+          <Part title="On this device">
+            {/* With no Now playing above to say how this device is doing, the controls' own line says it (VOL-ASTRA-01). */}
+            <DeviceSound line />
+          </Part>
         </Section>
       </div>
     );
@@ -335,12 +339,16 @@ function NowPlayingView(props: { first: DmSoundFirst; effects: ReactNode; onLibr
       </div>
       <UpNextFold />
       {props.effects}
-      <Section label={TABLE_SOUND} search="sound.table">
-        <TableSound />
+      <Section>
+        <Part title={TABLE_SOUND} search="sound.table">
+          <TableSound />
+        </Part>
       </Section>
       <LoopsSection editing={first.editing.loops} onEditing={first.onEditLoops} onOpenSound={first.onOpenSound} onStorageChanged={first.onStorageChanged} />
-      <Section label="On this device">
-        <DeviceSound line={false} />
+      <Section>
+        <Part title="On this device">
+          <DeviceSound line={false} />
+        </Part>
       </Section>
       <Section>
         <StorageLine roomId={roomId} version={`${first.storageVersion} ${soundCount}`} />

@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import type { MenuItem } from "../../../components/Menu.tsx";
+import { ListHead } from "../../../components/ListHead.tsx";
 import { Help } from "../../../components/Panel.tsx";
 import { theme } from "../../../lib/theme.ts";
 import { useRoomActions, useRoomStore, useRoomView } from "../../../state/view.ts";
@@ -10,7 +11,7 @@ import { nameOf, playlistsOf, serverNow, soundsOf, totalMs, type Sounds } from "
 import { lengthText } from "../panel/words.ts";
 import { dragKey, keyMove, movable, moveTo, placeOf, queueLists, type QueueLists } from "./dragOrder.ts";
 import { useJumps } from "./jumps.ts";
-import { dragRowStyle, Handle, HandleHelp, ListHead, MoreMenu, MoveStatus, useRowDrag } from "./parts.tsx";
+import { dragRowStyle, Handle, HandleHelp, MoreMenu, MoveStatus, useRowDrag } from "./parts.tsx";
 import { againLine, handleName, movedLine, MUSIC_ENDS, NOTHING_AFTER, PLAY_NEXT, PLAY_NOW, PLAYED, REMOVE_FROM_QUEUE, REPEAT_ONE_LINE, UP_NEXT } from "./words.ts";
 
 /** The keys a handle takes, which never scroll the list under it. */

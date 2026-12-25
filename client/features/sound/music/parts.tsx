@@ -36,23 +36,6 @@ export function useWidth<T extends HTMLElement>(): [(el: T | null) => void, numb
   return [setEl, width];
 }
 
-/**
- * A list's heading: its name, a muted count or total after it, and a
- * button at its end, which wraps under them where the row is short (the
- * preview's 320 px at 130%), never over the count.
- */
-export function ListHead(props: { children: ReactNode; detail?: ReactNode; action?: ReactNode; id?: string }) {
-  return (
-    <div data-music-head="" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: theme.space(2), rowGap: theme.space(1), minHeight: theme.touch, minWidth: 0 }}>
-      <h3 id={props.id} style={{ margin: 0, flex: "1 1 auto", minWidth: 0, fontSize: theme.font.input, fontWeight: theme.weight.bold, lineHeight: theme.leading.tight, overflowWrap: "anywhere" }}>
-        {props.children}
-        {props.detail !== undefined ? <span style={{ marginLeft: theme.space(2), fontWeight: theme.weight.regular, fontSize: theme.font.body14, color: theme.color.textMuted, fontVariantNumeric: "tabular-nums" }}>{props.detail}</span> : null}
-      </h3>
-      {props.action}
-    </div>
-  );
-}
-
 /** A row's More: its items in the shared Menu. `onPick` hears how it was picked, so a step to another menu opens the same way. */
 export function MoreMenu(props: { name: string; items: readonly MenuItem[]; onPick(id: string, by: MenuPickBy): void; anchorRef?(el: HTMLElement | null): void }) {
   const menu = usePopover({ kind: "menu" });
