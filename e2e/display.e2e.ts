@@ -9,6 +9,7 @@ import sharp from "sharp";
 import { addSound, soundProbe, SOUND_TEST_FLAG } from "./soundRoom.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { openGroup } from "./helpers/groups.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 import { mapCanvasBox, ConsoleWatch, openSideTab, OpSocket, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 
 /**
@@ -817,9 +818,10 @@ describe("raccoon-vtt table display run", { timeout: 180_000 }, () => {
     await openSideTab(dm, "Menu");
     await dm.getByRole("button", { name: /^Members/ }).click();
     await dm.getByText(/signs every player and table display out/).waitFor();
-    await dm.getByRole("button", { name: "Change the password" }).click();
+    await dm.getByRole("button", { name: "Change the password…", exact: true }).click();
     await dm.getByText(/Table displays are signed out too and need a new code/).waitFor();
-    await dm.getByRole("button", { name: "Change the password" }).last().click();
+    await pressSettled();
+    await dm.getByRole("button", { name: "Change the password", exact: true }).click();
     await tv.getByRole("heading", { name: "This display was signed out" }).waitFor();
     await openSideTab(dm, "DM");
     await dm.getByRole("status").filter({ hasText: "No table display is connected." }).waitFor();
