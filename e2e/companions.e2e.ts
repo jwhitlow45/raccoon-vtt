@@ -232,6 +232,9 @@ async function openCard(page: Page, characterId: string): Promise<void> {
 async function discardForm(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Cancel", exact: true }).last().click();
   const discard = page.getByRole("button", { name: "Discard", exact: true });
+  await discard.waitFor();
+  // A question takes no answer in its first half second.
+  await pressSettled();
   await discard.click();
   await discard.waitFor({ state: "detached" });
 }

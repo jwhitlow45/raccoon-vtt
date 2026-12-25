@@ -8,6 +8,7 @@ import { chromium, type Browser, type BrowserContext, type CDPSession, type Loca
 import { DEFAULT_SNAPSHOT_BUDGET } from "../server/rooms/budgets.ts";
 import { LIMITS } from "../shared/limits.ts";
 import { GRABBER_DESIGNS, grabberRoom, heldShare, STRETCH_X, STRETCH_Y, type GrabberId } from "../client/components/grabberDesigns.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 import { barControl, ConsoleWatch, forgetChecks, OpSocket, openSceneGroup, pagePoint, pickOption, pickTool, pressFit, readCamera, Shots, SocketWatch, startServer, waitFor, trackerFold, type Server } from "./harness.ts";
 import { openGroup } from "./helpers/groups.ts";
 
@@ -770,6 +771,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     assert.equal(await companion.inputValue(), "Ash the wolf");
     // Typed, Cancel asks before it throws the name away (docs/design/design-v1-look-pass.md 3.1).
     await sheet.getByRole("button", { name: "Cancel", exact: true }).click();
+    await pressSettled();
     await sheet.getByRole("button", { name: "Discard", exact: true }).click();
     await add.click();
     await companion.waitFor();
@@ -874,6 +876,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     assert.equal(await settled(sheet), "rest", "a companion's HP being typed let the sheet close");
     assert.equal(await hp.inputValue(), "7", "the HP typed was lost");
     await sheet.getByRole("button", { name: "Cancel", exact: true }).click();
+    await pressSettled();
     await sheet.getByRole("button", { name: "Discard", exact: true }).click();
     await add.waitFor();
     await swipe(dmCdp, await headerPoint(sheet), far(await steadyRect(sheet)));
