@@ -3,8 +3,8 @@ import { Act, Acts, aboutOf, Remove } from "../../components/kinds/index.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomView } from "../../state/view.ts";
 import { markedLines } from "./join.ts";
-import { chosen, settleEdit, type Choice, type KeptEdit } from "./kept.ts";
-import { joinPart, partNow, partWords, samePart, type SavedPart } from "./parts.ts";
+import { chosen, settleEdit, TOO_LONG_TOGETHER, type Choice, type KeptEdit } from "./kept.ts";
+import { joinPart, partName, partNow, partWords, samePart, type SavedPart } from "./parts.ts";
 import { useEdits } from "./useEdits.ts";
 
 /**
@@ -26,13 +26,14 @@ export function Versions(props: { edit: KeptEdit }) {
   const clashes = parts.some((p) => p.clashes);
   // Only where they meet is there something to choose, and what else was written goes with any choice.
   const shown = clashes ? parts.filter((p) => p.clashes) : parts.filter((p) => !samePart(p.now, p.mine));
-  const rest = chosen(room, edit, "theirs");
+  const [mine, rest] = [chosen(room, edit, "mine"), chosen(room, edit, "theirs")];
   const settle = (choice: Choice) => settleEdit(kept, host, edit, choice);
   return (
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
-      <p style={{ margin: 0, fontSize: theme.font.body14, lineHeight: theme.leading.body }}>{gone ? GONE : (edit.why ?? (clashes ? CHANGED : NEVER))}</p>
+      <p style={{ margin: 0, fontSize: theme.font.body14, lineHeight: theme.leading.body }}>{gone ? GONE : mine === null ? TOO_LONG_TOGETHER : (edit.why ?? (clashes ? CHANGED : NEVER))}</p>
       {shown.map((p) => (
         <div key={p.part} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
+          {partName(edit.target, p.part) ? <h4 style={{ margin: 0, fontSize: theme.font.body14 }}>{partName(edit.target, p.part)}</h4> : null}
           {p.clashes ? <Version title="In the room" base={p.base} value={p.now} part={p.part} /> : null}
           <Version title="Yours" base={p.base} value={p.mine} part={p.part} />
         </div>
@@ -41,12 +42,12 @@ export function Versions(props: { edit: KeptEdit }) {
         {gone ? null : clashes ? (
           <>
             {chosen(room, edit, "both") ? <Act onClick={() => settle("both")}>Keep both</Act> : null}
-            <Act onClick={() => settle("mine")}>Use yours</Act>
+            {mine ? <Act onClick={() => settle("mine")}>Use yours</Act> : null}
             {rest && Object.keys(rest).length > 0 ? <Act onClick={() => settle("theirs")}>Use the room's</Act> : null}
           </>
-        ) : (
+        ) : mine ? (
           <Act onClick={() => settle("mine")}>Save yours</Act>
-        )}
+        ) : null}
         <Remove about={aboutOf(edit.id)} onRemove={() => settle("discard")}>
           Discard yours
         </Remove>

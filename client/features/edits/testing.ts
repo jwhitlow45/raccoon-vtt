@@ -3,6 +3,7 @@ import type { EditTarget } from "#shared/edits.ts";
 import type { RoomState, Viewer } from "#shared/model.ts";
 import { canApply } from "#shared/permissions.ts";
 import { clientOpSchema, type ClientOp } from "#shared/protocol.ts";
+import { emptyStatBlock } from "#shared/statBlock.ts";
 import { DM, actor, apply, character, room, token } from "#shared/testutil.ts";
 import { RoomScope } from "../../state/scope.ts";
 import { refusalText } from "../../state/store.ts";
@@ -16,6 +17,7 @@ import { keptEditsSlot, openKept, saveEdit, unsavedOf, type EditHost, type KeptE
 
 export const NOTES: EditTarget = { t: "character.update", characterId: "bree" };
 export const TOKEN: EditTarget = { t: "token.update", tokenId: "wolf" };
+export const MONSTER: EditTarget = { t: "monster.update", monsterId: "m1" };
 export const START = "one\ntwo\nthree";
 
 /** What a browser keeps for all its windows. */
@@ -37,6 +39,7 @@ export class Device {
 export class Server {
   state: RoomState = room({
     characters: { bree: character("bree", { name: "Bree", ownerIds: ["p1"], actor: actor({ notes: START, dmNotes: START }) }) },
+    monsters: { m1: { ...emptyStatBlock(), id: "m1", rev: 1, name: "Dire Wolf", ac: 14, actions: [{ name: "Bite", text: START }] } },
     tokens: { wolf: token("wolf", { actor: { inline: actor({}) }, notes: START, ownerIds: ["p1"], sceneId: "s1" }) },
   });
   /** Set, it refuses every op with these words. */

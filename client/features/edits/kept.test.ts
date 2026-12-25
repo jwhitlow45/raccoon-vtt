@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { RoomState } from "#shared/model.ts";
 import { P1 } from "#shared/testutil.ts";
-import { NOT_SENT, reread, settleEdit, TOO_LONG_TOGETHER } from "./kept.ts";
-import { Device, NOTES, Server, START, TOKEN, Window } from "./testing.ts";
+import { chosen, NOT_SENT, reread, saveEdit, settleEdit, TOO_LONG_TOGETHER } from "./kept.ts";
+import { Device, MONSTER, NOTES, Server, START, TOKEN, Window } from "./testing.ts";
 
 /** What a person wrote, from the save to the room or back to them (testing.ts). */
 
@@ -117,6 +117,17 @@ describe("a save someone else crosses", () => {
     assert.equal(w.server.notes(), "one\ntwo\nthree\nfive");
   });
 
+  test("offers no way that would be too long", () => {
+    const w = new Window(new Server());
+    const [theirs, mine] = [`one\n${"x".repeat(MOST - 20)}\nthree`, `one\n${"y".repeat(100)}\nthree`];
+    w.server.write(theirs);
+    w.save(mine);
+    w.answerAll();
+    const edit = w.unsaved()[0]!;
+    const room = w.room.getState().view;
+    assert.deepEqual([chosen(room, edit, "both"), chosen(room, edit, "theirs"), chosen(room, edit, "mine")], [null, {}, { "actor.notes": { base: theirs, mine } }]);
+  });
+
   test("over and over is asked about in the end", () => {
     const w = new Window(new Server());
     w.save("one\ntwo\nthree, mine");
@@ -219,6 +230,46 @@ describe("a save whose answer never comes", () => {
     assert.equal(w.says().length, 1);
     w.open();
     assert.equal(w.says().length, 1);
+  });
+
+  test("and whoever waits for that save hears its end from the snapshot too", () => {
+    for (const landed of [true, false]) {
+      const w = new Window(new Server());
+      w.save("one\ntwo\nthree\nfour");
+      w.waiting.shift()!.onAnswer!("unknown", undefined, "expired");
+      assert.equal(w.ends.length, 0);
+      if (landed) w.server.write("one\ntwo\nthree\nfour");
+      w.hear();
+      w.open();
+      assert.deepEqual([w.ends.map((e) => e.kind), w.unsaved().length], [[landed ? "saved" : "unsaved"], landed ? 0 : 1]);
+    }
+  });
+});
+
+describe("a stat block's lines", () => {
+  const bite = (text: string) => [{ name: "Bite", text }];
+
+  test("go in one save, and one that meets another's change waits with all of them", () => {
+    const w = new Window(new Server());
+    const save = () => saveEdit(w.kept, w, { name: "Dire Wolf", target: MONSTER, parts: { ac: { base: 14, mine: 16 }, actions: { base: bite(START), mine: bite("one\nmine\nthree") }, defaultImage: { base: null, mine: { icon: "lorc/wolf-head", color: "#336699" } } } });
+    w.server.change({ t: "monster.update", monsterId: "m1", patch: { actions: bite("ONE\ntwo\nthree"), cr: "3" } });
+    save();
+    w.answerAll();
+    const block = w.server.state.monsters.m1!;
+    assert.deepEqual([block.ac, block.cr, block.actions, block.defaultImage], [16, "3", bite("ONE\nmine\nthree"), { icon: "lorc/wolf-head", color: "#336699" }]);
+    assert.equal(w.sent.length, 2);
+    assert.deepEqual(w.says(), ["Dire Wolf had changed meanwhile. Both changes are saved."]);
+
+    const again = new Window(new Server());
+    again.server.change({ t: "monster.update", monsterId: "m1", patch: { ac: 15 } });
+    saveEdit(again.kept, again, { name: "Dire Wolf", target: MONSTER, parts: { ac: { base: 14, mine: 16 }, actions: { base: bite(START), mine: bite("mine") } } });
+    again.answerAll();
+    assert.equal(again.server.state.monsters.m1!.ac, 15);
+    settleEdit(again.kept, again, again.unsaved()[0]!, "both");
+    assert.equal(again.unsaved().length, 1, "a number cannot be both");
+    settleEdit(again.kept, again, again.unsaved()[0]!, "theirs");
+    again.answerAll();
+    assert.deepEqual([again.server.state.monsters.m1!.ac, again.server.state.monsters.m1!.actions], [15, bite("mine")], "the line nobody else changed is saved either way");
   });
 });
 

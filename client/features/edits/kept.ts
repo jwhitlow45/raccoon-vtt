@@ -1,11 +1,12 @@
 import { createStore, type StoreApi } from "zustand/vanilla";
 import type { EditRoom, EditTarget } from "#shared/edits.ts";
 import { CHARACTER_CHANGED, EDIT_CHANGED } from "#shared/limits.ts";
+import { wellFormedDeep } from "#shared/storable.ts";
 import { scopeSlot } from "../../state/scope.ts";
 import type { RoomUi } from "../../state/store.ts";
 import type { OpAnswer, OpRefusal, RoomActions, RoomView, UnknownCause } from "../../state/types.ts";
 import type { Prefer } from "./join.ts";
-import { joinPart, knownPart, partHash, partNow, samePart, saveOp, type SavedPart } from "./parts.ts";
+import { joinPart, knownPart, partHash, partNow, partsFit, samePart, saveOp, type SavedPart } from "./parts.ts";
 
 /**
  * What a person wrote and saved, kept on this device from the moment it is
@@ -50,7 +51,11 @@ export type EditHost = {
 };
 
 type Values = Partial<Record<SavedPart, unknown>>;
-/** What this page alone knows of an edit on its way: the values each unanswered op of it sent, oldest first. */
+/**
+ * What this page alone knows of an edit on its way: the values each
+ * unanswered op of it sent, oldest first, none once its answer is lost and
+ * only the next snapshot can say whether the room took it.
+ */
 type Flight = { sends: Values[]; tries: number; joined: boolean; onEnd: OnSaveEnd | undefined };
 
 type Storage = Pick<globalThis.Storage, "getItem" | "setItem" | "removeItem">;
@@ -74,7 +79,7 @@ const MOST_TRIES = 5;
 /** A page that finds a save on its way that is not its own gives the other window this long to hear the answer. */
 const OTHERS_ANSWER_MS = 8_000;
 
-export const TOO_LONG_TOGETHER = "Together with what was changed meanwhile it is too long.";
+export const TOO_LONG_TOGETHER = "Together with what was changed meanwhile it is too long. Once the room's version is shorter it can be saved.";
 export const NOT_SENT = "That could not be sent. Check it and try again.";
 
 export const keyOfEdits = (roomId: string, memberId: string): string => `rvtt.edits.${roomId}.${memberId}`;
@@ -148,7 +153,9 @@ const nothing = (values: Values | null): boolean => values !== null && Object.ke
  * Saves an edit: `parts` holds what each part was when it began and what it
  * is now. What someone else changed in the room since is joined first.
  */
-export function saveEdit(kept: KeptEdits, host: EditHost, edit: Pick<KeptEdit, "name" | "target" | "parts">, onEnd?: OnSaveEnd): void {
+export function saveEdit(kept: KeptEdits, host: EditHost, written: Pick<KeptEdit, "name" | "target" | "parts">, onEnd?: OnSaveEnd): void {
+  // As the store sends it and the room holds it, or the two would never compare equal.
+  const edit = wellFormedDeep(written);
   const room = host.room.getState().view;
   // An earlier save of the same thing that still waits: this one follows it, and one answer settles both.
   const before = kept.store.getState().edits.find((e) => kept.flights.has(e.id) && samePart(e.target, edit.target));
@@ -175,7 +182,10 @@ function send(kept: KeptEdits, host: EditHost, edit: KeptEdit, values: Values, n
   flight.sends.push(values);
   put(kept, edit);
   const expect: Partial<Record<SavedPart, string>> = {};
-  for (const part of Object.keys(values) as SavedPart[]) expect[part] = partHash(view, edit.target, part, nowOf(part))!;
+  for (const part of Object.keys(values) as SavedPart[]) {
+    const hash = partHash(view, edit.target, part, nowOf(part));
+    if (hash !== undefined) expect[part] = hash;
+  }
   const n = host.actions.dispatch(saveOp(view, edit.target, values, expect), { quiet: true, onAnswer: (answer, refusal, unknown) => answered(kept, host, edit.id, values, answer, refusal, unknown) });
   if (n !== null) return;
   flight.sends = flight.sends.filter((s) => s !== values);
@@ -196,7 +206,7 @@ function answered(kept: KeptEdits, host: EditHost, id: string, sent: Values, ans
   const stale = answer === "refused" && (refusal?.message === EDIT_CHANGED || refusal?.message === CHARACTER_CHANGED);
   if (answer === "refused" && !stale) return ask(kept, host, edit, refusal?.text ?? NOT_SENT, flight.onEnd);
   // Dropped for its age ahead of a snapshot, which alone says whether the room took it (openKept).
-  if (unknown === "expired") return void kept.flights.delete(id);
+  if (unknown === "expired") return;
   const room = host.room.getState().confirmed;
   if (!room) return ask(kept, host, edit, undefined, flight.onEnd);
   const values = leftOf(room, edit);
@@ -247,7 +257,7 @@ export const unsavedOf = (edits: readonly KeptEdit[]): KeptEdit[] => edits.filte
  */
 export type Choice = Prefer | "discard";
 
-/** The room's value of a part and the one a choice makes of it, or null where the thing is gone or the two cannot both stand. */
+/** The room's value of a part and the one a choice makes of it, or null where the thing is gone, or the two cannot both stand or are too long together. */
 export function chosen(room: EditRoom, edit: Pick<KeptEdit, "target" | "parts">, prefer: Prefer): Partial<Record<SavedPart, { base: unknown; mine: unknown }>> | null {
   const out: Partial<Record<SavedPart, { base: unknown; mine: unknown }>> = {};
   for (const [part, { base, mine }] of partsOf(edit.parts)) {
@@ -256,7 +266,8 @@ export function chosen(room: EditRoom, edit: Pick<KeptEdit, "target" | "parts">,
     if (joined === null) return null;
     if (!samePart(joined.value, now)) out[part] = { base: now, mine: joined.value };
   }
-  return out;
+  const values: Values = Object.fromEntries(partsOf(out).map(([part, { mine }]) => [part, mine]));
+  return nothing(values) || partsFit(room, edit.target, values) ? out : null;
 }
 
 export function settleEdit(kept: KeptEdits, host: EditHost, edit: KeptEdit, choice: Choice): void {
@@ -285,8 +296,10 @@ export function openKept(kept: KeptEdits, host: EditHost, place: KeptEdits["plac
   const found: KeptEdit[] = [];
   let wait = 0;
   for (const edit of kept.store.getState().edits) {
-    if (kept.flights.has(edit.id)) continue;
-    if (nothing(leftOf(room, edit))) forget(kept, edit.id);
+    const flight = kept.flights.get(edit.id);
+    if (flight && flight.sends.length > 0) continue;
+    if (nothing(leftOf(room, edit))) end(kept, host, edit, flight?.onEnd);
+    else if (flight) ask(kept, host, edit, undefined, flight.onEnd);
     else if (edit.state === "sending" && now - edit.at < OTHERS_ANSWER_MS) wait = Math.max(wait, OTHERS_ANSWER_MS - (now - edit.at));
     else {
       const unsaved: KeptEdit = { ...edit, state: "unsaved" };
