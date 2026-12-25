@@ -3270,15 +3270,24 @@ describe("raccoon-vtt: the moves in the DM panel, Scenes, Members, Characters an
   function sectionLabels(panel: Locator): Promise<string[]> {
     const PART = "section, [data-panel-group]";
     return panel.evaluate(
-      (root, part) =>
-        Array.from((root as unknown as El).querySelectorAll(part))
-          .filter((section) => section.parentElement?.closest(part) === (root as unknown as El).closest(part))
+      (root, part) => {
+        const panelPart = (root as unknown as El).closest(part);
+        const headingOf = (section: El) => Array.from(section.querySelectorAll("h2, h3, h4")).find((h) => h.closest(part) === section);
+        // A section with no heading of its own only draws the line over the part in it, as Export's does.
+        const partAround = (section: El) => {
+          let around = section.parentElement?.closest(part) ?? null;
+          while (around && around !== panelPart && !headingOf(around)) around = around.parentElement?.closest(part) ?? null;
+          return around;
+        };
+        return Array.from((root as unknown as El).querySelectorAll(part))
+          .filter((section) => partAround(section) === panelPart)
           .map((section) => {
-            const heading = Array.from(section.querySelectorAll("h2, h3, h4")).find((h) => h.closest(part) === section);
+            const heading = headingOf(section);
             const name = heading?.querySelectorAll("[data-words], [data-group-fold] span[id], span[id]")[0];
             return (name ?? heading)?.textContent?.trim() ?? "";
           })
-          .filter((label) => label !== ""),
+          .filter((label) => label !== "");
+      },
       PART,
     );
   }
