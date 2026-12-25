@@ -1289,6 +1289,9 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     await setUp(dm, view, BR);
     await clickCell(dm, goblin);
     await dm.getByRole("dialog", { name: "Goblin 3 actions" }).waitFor();
+    // With More shut the window is shorter than its room at every corner, so its height follows the chips.
+    const more = dm.getByRole("dialog", { name: "Goblin 3 actions" }).locator('button[data-kind="openLine"][aria-expanded="true"]').filter({ hasText: /^More/ });
+    if ((await more.count()) > 0) await more.click();
     for (const corner of ["br", "tl", "tr", "bl"] as const) {
       if (corner !== "br") {
         // Dragged past the free area's corner, the window stops in it and stores that corner.
@@ -1306,7 +1309,7 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
       await dm.waitForTimeout(200);
       const held = await rectOf(barFrame(dm));
       assert.ok(held.right - held.left > start.right - start.left + 150, `${corner}: the band did not widen the window`);
-      assert.ok(held.bottom - held.top < start.bottom - start.top - 5, `${corner}: the wider window's content did not grow shorter, so this step tests nothing`);
+      assert.ok(held.bottom - held.top < start.bottom - start.top - 5, `${corner}: the wider window's content did not grow shorter, so this step tests nothing: ${JSON.stringify({ start, held })}`);
       if (corner[0] === "b") assert.ok(Math.abs(held.bottom - start.bottom) < 1, `${corner}: the bottom edge moved mid-drag: ${JSON.stringify({ start, held })}`);
       else assert.ok(Math.abs(held.top - start.top) < 1, `${corner}: the top edge moved mid-drag: ${JSON.stringify({ start, held })}`);
       if (corner[1] === "r") assert.ok(Math.abs(held.right - start.right) < 1, `${corner}: the right edge moved mid-drag`);

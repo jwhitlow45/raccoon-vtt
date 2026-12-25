@@ -703,9 +703,12 @@ const leaves = (id: BarButtonId) => id === "roll";
 /**
  * What a turn needs, on two lines: what goes to a page, words with an arrow,
  * over what opens or acts here, in boxes. On one line the gaps can't be
- * equal, since the words carry their tap area where a box draws its edge.
+ * equal, since the words carry their tap area where a box draws its edge. A
+ * card too narrow for all the boxes keeps those after the first together, so
+ * none is left alone on a second line.
  */
 function PlayRow(props: { goes: ReactNode[]; acts: ReactNode[] }) {
+  const [first, ...others] = props.acts;
   return (
     <>
       {props.goes.length > 0 ? (
@@ -715,7 +718,10 @@ function PlayRow(props: { goes: ReactNode[]; acts: ReactNode[] }) {
       ) : null}
       {props.acts.length > 0 ? (
         <div data-bar-row="play">
-          <Line dense>{props.acts}</Line>
+          <Line dense>
+            {first}
+            {others.length > 0 ? <Line dense>{others}</Line> : null}
+          </Line>
         </div>
       ) : null}
     </>
