@@ -536,7 +536,7 @@ export function DmLinkReveal(props: { roomId: string; dmLink: string; password: 
         <SecretLink value={link} label="DM link" noun="DM" />
         <Help>{lostLinkText(local)}</Help>
         {/* Folded away, so a player at the table scans the player link's code below, never this one. */}
-        <Fold title="QR code for another DM device" open={qrShown} onToggle={() => setQrShown((was) => !was)}>
+        <Fold title="QR code for another DM device" level={2} open={qrShown} onToggle={() => setQrShown((was) => !was)}>
           <div style={{ display: "grid", justifyItems: "center", gap: theme.space(2) }}>
             <QrCode value={link} label="QR code of the DM link" />
             <span style={{ fontSize: theme.font.small, color: theme.color.textMuted, textAlign: "center" }}>
