@@ -1743,12 +1743,24 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
     await ops.send({ t: "roll.ask", request: { id, test: { kind: "save", choices: [{ ability: "dex" }, { ability: "str" }] }, dc: 14, dcShown: true, resultShown: true, targets: [{ characterId: run.thorn.characterId }] } });
     const card = player.getByRole("dialog", { name: CARD }).filter({ visible: true }).first();
     const folded = player.getByRole("button", { name: /^Roll asked:/ }).filter({ visible: true }).first();
+    let folds = 0;
     try {
       for (const view of [{ width: 320, height: 568, scale: 1 }, { ...PORTRAIT, scale: 2 }, { width: 320, height: 568, scale: 1.3 }]) {
         const at = `${view.width}-${view.scale * 100}`;
         await setUp(view);
         await card.or(folded).first().waitFor();
-        if (!(await card.isVisible())) await folded.tap();
+        if (!(await card.isVisible())) {
+          // Its row keeps its place and its words, and a whisper that comes goes under it.
+          const row = await rectOf(folded);
+          const under = await whisperToPat(`Under the row at ${at}.`);
+          await player.waitForTimeout(700);
+          await shots.take(player, `fe-notices-request-row-${at}`);
+          assert.deepEqual(await rectOf(folded), row, `${at}: the row moved for the whisper`);
+          assert.ok((await rectOf(under)).top >= row.bottom, `${at}: the whisper stands under the row`);
+          assert.deepEqual([await shownShare(folded), await shownShare(under)], [1, 1], `${at}: a part of the row or the whisper is covered`);
+          folds++;
+          await folded.tap();
+        }
         await card.waitFor();
         const text = `Over the request at ${at}.`;
         const toast = player.locator("[data-toast]").filter({ hasText: text }).first();
@@ -1768,6 +1780,7 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
         if (!high) assert.ok((await rectOf(toast)).bottom <= (await rectOf(card)).top, `${at}: the whisper ${JSON.stringify(await rectOf(toast))} lies over the request ${JSON.stringify(await rectOf(card))}`);
         else assert.equal(view.scale, 1.3, `${at}: the request reaches the screen's top`);
       }
+      assert.ok(folds > 0, "at one size the request folds to its row");
     } finally {
       await ops.send({ t: "roll.close", rollIds: [id] });
     }

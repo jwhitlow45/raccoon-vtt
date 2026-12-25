@@ -20,7 +20,7 @@ const { alertColumnTop, heldAfter } = await import("../features/encounter/Initia
 
 type ToastBox = { id: number; height: number; button: boolean; at: number };
 type Card = { id: string; kind: string; height: number };
-type Screen = { height: number; top: number; bottom: number; /** The bar's room beside the lane and its height, or null with no bar in the lane. */ bar: { beside: number; height: number } | null; /** An upright phone's token bar, resting or expanded over so much content. */ span?: { expanded: boolean; content: number } | null; /** The height of a roll request at the foot. */ rollCard?: number | null };
+type Screen = { height: number; top: number; bottom: number; /** The bar's room beside the lane and its height, or null with no bar in the lane. */ bar: { beside: number; height: number } | null; /** An upright phone's token bar, resting or expanded over so much content. */ span?: { expanded: boolean; content: number } | null; /** The height of a roll request at the foot. */ rollCard?: number | null; /** A roll request the screen is too short for, which a row in the column stands for. */ requestFolds?: boolean };
 
 type Order = "column" | "toasts" | "together";
 
@@ -68,14 +68,19 @@ class Room {
     return this.screen.top + EDGE;
   }
 
-  /** The cards folded into the column's row, for the bar or for want of room. */
+  /** The cards folded into the column's row, for the bar, for want of room or for a folded request. */
   get row(): boolean {
-    return this.lane === "summary" || this.cramped;
+    return this.lane === "summary" || this.cramped || this.screen.requestFolds === true;
+  }
+
+  /** Whether the column has anything to show, a folded request included. */
+  get waiting(): boolean {
+    return this.cards.length > 0 || this.screen.requestFolds === true;
   }
 
   /** The foot of the row that stands for the cards, as Room gives it to the toasts. */
   get rowFoot(): number | null {
-    return rowFootOf({ floor: this.floor, stands: this.cards.length > 0 && this.row, column: this.column, laneTop: this.laneTop, lasting: this.lasting });
+    return rowFootOf({ floor: this.floor, request: this.screen.requestFolds === true, stands: this.waiting && this.row, column: this.column, laneTop: this.laneTop, lasting: this.lasting });
   }
 
   /** Where the drawn cards end, or their row, as Room gives it to the toasts. */
@@ -121,11 +126,12 @@ class Room {
 
   drawColumn(): void {
     const { screen } = this;
-    const waiting = this.cards.length > 0 ? {} : null;
+    const waiting = this.waiting ? {} : null;
+    const forFootCard = screen.requestFolds === true;
     const turn = this.cards.find((c) => c.kind === "turn");
     const turnHidden = this.turnFit === "hidden";
     const column = alertColumnTop({
-      chrome: { top: screen.top, bottom: screen.bottom }, alerts: this.cards, rolls: null, turnHidden, folded: false, forFootCard: false, forPane: false, overlay: false,
+      chrome: { top: screen.top, bottom: screen.bottom }, alerts: this.cards, rolls: null, turnHidden, folded: false, forFootCard, forPane: false, overlay: false,
       laneRow: this.lane === "summary" ? "bar" : null, barSummary: waiting, asked: null, roomSummary: waiting, firstHeight: this.firstHeight, height: screen.height, noticesSpanning: true, zoom: 1,
       lasting: this.lasting, mapToasts: this.mapToasts, held: this.held,
     });
@@ -133,12 +139,12 @@ class Room {
     this.held = heldAfter(column);
     this.top = top;
     this.waits = column.waits;
-    const forRoom = waiting !== null && this.firstHeight > 0 && screen.height - screen.top - screen.bottom - (top - column.laneTop!) < EDGE + this.firstHeight;
+    const forRoom = !forFootCard && waiting !== null && this.firstHeight > 0 && screen.height - screen.top - screen.bottom - (top - column.laneTop!) < EDGE + this.firstHeight;
     this.cramped = forRoom;
-    const shows = !forRoom && this.lane !== "summary";
+    const shows = !forRoom && !forFootCard && this.lane !== "summary";
     const heights = this.cards.filter((c) => c.kind !== "turn" || !turnHidden).map((c) => (c.kind === "turn" && this.turnFit === "folded" ? SUMMARY_ROW : c.height));
     const content = heights.reduce((sum, h) => sum + h, 0) + GAP * Math.max(0, heights.length - 1);
-    if (forRoom && this.lane !== "summary") this.column = { top, content: SUMMARY_ROW, first: SUMMARY_ROW };
+    if ((forRoom || forFootCard) && this.lane !== "summary") this.column = { top, content: SUMMARY_ROW, first: SUMMARY_ROW };
     else {
       const first = this.cards.find((c) => c.kind !== "turn")?.height ?? 0;
       if (shows) this.firstHeight = first;
@@ -330,6 +336,50 @@ describe("the alerts column, the token bar's lane and the toasts come to rest", 
         }
       }
     }
+  });
+
+  test("a toast that comes while a row stands for a folded roll request goes under it and moves it nowhere, whatever else waits", () => {
+    let under = 0;
+    for (const seed of [11, 320, 1_225]) {
+      const { next, between, one } = numbers(seed);
+      for (let run = 0; run < 2_000; run++) {
+        const fixed = one([...ORDERS, null]);
+        const order = () => fixed ?? one(ORDERS);
+        const screen: Screen = { height: between(300, 900), top: one([52, 104]), bottom: between(60, 116), bar: null, span: null, requestFolds: false };
+        const room = new Room(screen);
+        let id = 0;
+        const trail: string[] = [];
+        for (let event = 0; event < 12; event++) {
+          const kind = one(["request folds", "request folds", "request goes", "card", "card goes", "turn", "toast", "toast", "toast goes", "notice", "notice goes"] as const);
+          const wait = one([0, 200, 5_000]);
+          room.now += wait;
+          const before = { top: room.top, empty: room.toasts.length === 0, folds: screen.requestFolds, row: room.rowFoot };
+          if (kind === "request folds") screen.requestFolds = true;
+          else if (kind === "request goes") screen.requestFolds = false;
+          else if (kind === "card") room.cards = [{ id: `c${++id}`, kind: one(["deathSave", "notice"]), height: between(44, 260) }, ...room.cards];
+          else if (kind === "turn") Object.assign(room, { cards: [...room.cards.filter((c) => c.kind !== "turn"), { id: `t${++id}`, kind: "turn", height: between(80, 320) }], turnFit: "open", turnOpen: 0 });
+          else if (kind === "card goes") room.cards = room.cards.slice(1);
+          else if (kind === "toast") room.toasts = [...room.toasts, { id: ++id, height: between(44, 140), button: next() < 0.6, at: room.now }];
+          else if (kind === "toast goes") room.toasts = room.toasts.slice(1);
+          else if (kind === "notice") room.lasting = room.laneTop + between(44, 90);
+          else room.lasting = null;
+          if (kind === "card" || kind === "card goes") room.firstHeight = 0;
+          trail.push(`${kind} after ${wait}`);
+          const label = `seed ${seed}, run ${run}, ${JSON.stringify(screen)}, ${fixed ?? "mixed"}: ${trail.join(", ")}`;
+          const { passes, tops, places } = room.settle(order, label);
+          assert.ok(passes <= MOST_OPEN.passes && tops <= MOST_OPEN.tops && places <= MOST_OPEN.places, `${label}: ${passes} passes, the column moved ${tops} times and a toast ${places}`);
+          assert.deepEqual(room.covered, [], label);
+          if (kind !== "toast" || !before.folds || !before.empty) continue;
+          const row = before.row!;
+          // Without room for one under the row it keeps the notices' top, as over cards.
+          if (screen.height - screen.bottom - row - EDGE < TOAST_MIN) continue;
+          under++;
+          assert.equal(room.top, before.top, `${label}: the toast moved the row`);
+          assert.deepEqual([...room.stood.values()], [{ low: row + EDGE, column: true }], `${label}: under the row`);
+        }
+      }
+    }
+    assert.ok(under > 500, `${under} toasts came under the row`);
   });
 
   test("through a fight's cards, toasts and notices coming and going, at every screen height, and never with cards over a toast", () => {

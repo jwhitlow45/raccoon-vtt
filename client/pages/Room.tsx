@@ -1114,7 +1114,8 @@ function RoomPage() {
   const columnWidth = { mapWidth, sheet: columnSheet, safe: { left: safe.left, right: sideShown ? 0 : safe.right } };
   // A toast starts below the cards only where a whole toast fits above the sheet too, so one never shows over a sheet that is open already.
   const rowInHeader = useStore(barDock, (s) => s.headerSummary !== null);
-  const rowFoot = rowFootOf({ floor: lowerFloor(toastFloor, openFloor), stands: !besideLane && !folded && !underPane && !alertsOverlay && columnSummary && !rowInHeader, column: columnNow, laneTop, lasting: lastingFoot });
+  const requestFolds = useStore(barDock, (s) => s.footYields);
+  const rowFoot = rowFootOf({ floor: lowerFloor(toastFloor, openFloor), request: requestFolds, stands: !besideLane && !folded && !underPane && !alertsOverlay && columnSummary && !rowInHeader, column: columnNow, laneTop, lasting: lastingFoot });
   const toastLow = chrome && !underPane ? toastStartTop({ spanning: !besideLane, column: columnNow, cards: cardsShow, rowFoot, optionsTop, openFloor }) : null;
   const toastEdges = columnEdges(columnWidth);
   const toastUnderPane = chrome && underPane ? paneToastTop({ head: paneHead, optionsTop }) : null;

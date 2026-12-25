@@ -672,12 +672,14 @@ describe("toasts with something open at the foot", () => {
     assert.equal(toastStartTop({ ...at, rowFoot: null }), null);
   });
 
-  test("the row counts at its usual place only, and only with something open", () => {
-    const row = { floor: 300 as number | null, stands: true, column: { top: 70 } as { top: number; row?: number } | null, laneTop: 60, lasting: null as number | null };
+  test("the row counts at its usual place only, with something open or for a roll request", () => {
+    const row = { floor: 300 as number | null, request: false, stands: true, column: { top: 70 } as { top: number; row?: number } | null, laneTop: 60, lasting: null as number | null };
     assert.equal(rowFootOf(row), 70 + SUMMARY_ROW);
     assert.equal(rowFootOf({ ...row, column: null }), 60 + SUMMARY_ROW, "a roll request alone gives the column no facts");
     assert.equal(rowFootOf({ ...row, column: null, lasting: 120 }), 128 + SUMMARY_ROW);
-    assert.equal(rowFootOf({ ...row, floor: null }), null);
+    assert.equal(rowFootOf({ ...row, floor: null }), null, "the row of folded cards goes under the toasts");
+    assert.equal(rowFootOf({ ...row, floor: null, request: true }), 70 + SUMMARY_ROW, "a roll request's never does");
+    assert.equal(rowFootOf({ ...row, floor: null, request: true, stands: false }), null);
     assert.equal(rowFootOf({ ...row, stands: false }), null);
     assert.equal(rowFootOf({ ...row, column: { top: 70, row: 8 } }), null, "risen over the bars");
   });

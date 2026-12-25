@@ -383,12 +383,15 @@ export function toastStartTop(a: { spanning: boolean; column: ColumnFacts | null
 
 /**
  * The foot of the row that stands for the column's cards at its usual
- * place, or null. The toasts keep under it only while something is open at
- * the foot (`floor`), since the row goes under them otherwise. Raised over
- * the bars (barDock.ts raisedRow) or in the strip's header, it leaves them
- * their place.
+ * place, or null. The toasts keep under it while something is open at the
+ * foot (`floor`), since the row goes under them otherwise. The row of a
+ * roll request the screen is too short for (`request`, barDock.ts
+ * footYields) has no card to go under them with: it would rise over the
+ * room's name, too narrow for its words. So they always keep under that
+ * one. Raised over the bars (barDock.ts raisedRow) or in the strip's
+ * header, the row leaves them their place.
  */
-export function rowFootOf(a: { floor: number | null; stands: boolean; column: Pick<ColumnFacts, "top" | "row"> | null; laneTop: number; lasting: number | null }): number | null {
-  if (a.floor === null || !a.stands || a.column?.row !== undefined) return null;
+export function rowFootOf(a: { floor: number | null; request: boolean; stands: boolean; column: Pick<ColumnFacts, "top" | "row"> | null; laneTop: number; lasting: number | null }): number | null {
+  if (!a.stands || (a.floor === null && !a.request) || a.column?.row !== undefined) return null;
   return (a.column?.top ?? columnTop(a.laneTop, a.lasting)) + SUMMARY_ROW;
 }
