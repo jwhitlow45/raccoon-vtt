@@ -113,7 +113,7 @@ async function panel(page: Page, title: string): Promise<Locator> {
 async function exportSection(page: Page): Promise<Locator> {
   const scenes = await panel(page, "Scenes");
   const section = scenes.locator("section").filter({ has: page.getByRole("heading", { name: "Export", exact: true }) }).last();
-  const open = section.getByRole("button", { name: "Export as image", exact: true });
+  const open = section.getByRole("button", { name: "Export as image…", exact: true });
   const floors = section.getByRole("radiogroup", { name: "Floors", exact: true });
   // The settings draw a moment after the panel, folded or left open from before.
   await open.or(floors).first().waitFor();
@@ -126,7 +126,7 @@ async function exportSection(page: Page): Promise<Locator> {
 async function vttSection(page: Page): Promise<Locator> {
   const scenes = await panel(page, "Scenes");
   const section = scenes.locator("section").filter({ has: page.getByRole("heading", { name: "Export", exact: true }) }).last();
-  const open = section.getByRole("button", { name: "Export as VTT file", exact: true });
+  const open = section.getByRole("button", { name: "Export as VTT file…", exact: true });
   await open.waitFor();
   await open.click();
   await section.getByRole("radiogroup", { name: "Floors", exact: true }).waitFor();
@@ -178,7 +178,7 @@ async function makeAndSave(page: Page, section: Locator): Promise<{ name: string
     w.__watch?.disconnect();
     w.__steps = [];
     const note = () => {
-      for (const b of Array.from(w.document.querySelectorAll('button[aria-busy="true"]'))) {
+      for (const b of Array.from(w.document.querySelectorAll('[role="status"]'))) {
         const text = b.textContent?.trim() ?? "";
         if (text.startsWith("Making") && !w.__steps.includes(text)) w.__steps.push(text);
       }

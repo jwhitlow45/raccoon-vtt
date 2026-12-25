@@ -1519,7 +1519,7 @@ async function vttExportScreens(sweep: Sweep, page: Page): Promise<void> {
   await escapeAll(page);
   const panel = await openPanelOf(page, "Scenes");
   const section = panel.locator("section").filter({ has: page.getByRole("heading", { name: "Export", exact: true }) }).last();
-  const open = section.getByRole("button", { name: "Export as VTT file", exact: true });
+  const open = section.getByRole("button", { name: "Export as VTT file…", exact: true });
   if (!(await shows(open))) {
     await sweep.missing(page, "vtt-export", "Scene settings showed no Export as VTT file");
     await escapeAll(page);

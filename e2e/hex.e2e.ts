@@ -842,7 +842,7 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
     await waitFor("the hex side's wall", () => (Object.values(dmSocket.state?.buildChunks ?? {}).some((c) => c?.sceneId === run.sceneId && c.walls?.some((w) => w.id === id)) ? true : null));
     const panel = await openScenes(dm);
     const section = exportSection(panel, dm);
-    await section.getByRole("button", { name: "Export as VTT file", exact: true }).click();
+    await section.getByRole("button", { name: "Export as VTT file…", exact: true }).click();
     await section.getByRole("radiogroup", { name: "Pixels per hex" }).waitFor();
     await section.getByText("Other VTTs read the file's grid as squares, so hexes leave as squares and their walls as lines off the grid.", { exact: true }).waitFor();
     assert.equal(await section.getByText(/square/).count(), 1, "square only in the hexes' line");

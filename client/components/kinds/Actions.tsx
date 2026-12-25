@@ -38,7 +38,7 @@ function faceOf(lead: { words: string; icon?: OwnIcon; players?: Players }) {
  * apart, each has `solid`, one with the state and one with its opposite
  * (`solid={!heal}` and `solid={heal}`). The other has the box of an Act.
  */
-export function Main(props: OwnProps & Lead & Busy & Faces & Why & { children: string; solid?: boolean; submit?: boolean; href?: string }) {
+export function Main(props: OwnProps & Lead & Busy & Faces & Why & { children: string; solid?: boolean; submit?: boolean; href?: string; download?: string }) {
   const { icon, players, faces, children, solid = true, ...rest } = props;
   const turn = useContext(TurnContext);
   return <Press {...rest} kind={(turn ?? solid) ? "main" : "act"} face={faceOf({ words: children, icon, players })} others={faces?.map(faceOf)} />;
@@ -57,7 +57,7 @@ export function Main(props: OwnProps & Lead & Busy & Faces & Why & { children: s
  * Select all. It always has an icon of its own, since words alone are a
  * Leave. It is never what a card is for, and two never stand in a row.
  */
-export function Act(props: OwnProps & Busy & Faces & Why & { children: string; submit?: boolean; href?: string } & ((Lead & { alone?: "boxed" | "bare"; quiet?: undefined }) | { quiet: true; icon: OwnIcon; players?: undefined; alone?: undefined })) {
+export function Act(props: OwnProps & Busy & Faces & Why & { children: string; submit?: boolean; href?: string; download?: string } & ((Lead & { alone?: "boxed" | "bare"; quiet?: undefined }) | { quiet: true; icon: OwnIcon; players?: undefined; alone?: undefined })) {
   const { icon, players, faces, children, alone, quiet, ...rest } = props;
   const lone = alone ? leadIcon({ icon, players }) : undefined;
   if (lone) return <Press {...rest} kind={alone === "boxed" ? "act" : "actIcon"} face={{}} alone={{ icon: lone, name: children }} />;

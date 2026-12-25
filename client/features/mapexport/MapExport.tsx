@@ -1,17 +1,16 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { RoomState, Scene } from "#shared/model.ts";
 import { sceneGrid } from "#shared/rules/grid.ts";
-import { Button } from "../../components/Button.tsx";
-import { Checkbox } from "../../components/Checkbox.tsx";
 import { useExpansionFocus } from "../../components/expansionFocus.ts";
+import { Act, ActionRow, Acts, ChooseOne, Leave, Main, TickBox } from "../../components/kinds/index.ts";
+import { Loading } from "../../components/Loading.tsx";
 import { Help, Note } from "../../components/Panel.tsx";
-import { Segmented } from "../../components/Segmented.tsx";
 import { SettingRow } from "../../components/SettingRow.tsx";
 import { useAssets, useRoomStore, useRoomView } from "../../state/view.ts";
 import { fromServer, hasBuildOn, type ExportContent, type ExportView } from "./content.ts";
 import { everyFloorFits, everyFloorHelp, everyFloorZip, floorEntries, floorName, makingText, reachedText, sharedBounds, tooMuchText, useExportFloors, type FloorsChoice } from "./everyFloor.ts";
 import { everyFloorFileName, exportFileName } from "./fileName.ts";
-import { ExportPart, MadeFile, Overtaken, Row, type Made } from "./made.tsx";
+import { ExportPart, FLOORS_CHOICES, MadeFile, NOTHING_TO_EXPORT, Overtaken, VIEW_CHOICES, type Made } from "./made.tsx";
 import { floorPicture, type Picture } from "./picture.ts";
 import { ExportError } from "./render.ts";
 import { prefersShare } from "./save.ts";
@@ -39,7 +38,7 @@ import { plural } from "./vttNotes.ts";
  * On a scene with floors, Floors picks This floor or Every floor
  * (docs/design/design-v1-floors.md phase 4, 9.3): Every floor makes each
  * floor's picture the same way, one after another, and saves them as one
- * zip (everyFloor.ts), the button naming the floor it is on.
+ * zip (everyFloor.ts), a line under the buttons naming the floor it is on.
  *
  * Export as VTT file sits beside it (UvttExport.tsx,
  * docs/design/design-v1-uvtt-export.md 3). Opening either shows its options in
@@ -77,14 +76,14 @@ export function MapExport(props: { scene: Scene }) {
   if (open === "vtt") return <UvttExport scene={props.scene} inside={inside} onClose={() => setOpen(null)} />;
   return (
     <ExportPart>
-      <Row>
-        <Button ref={imageButton} size="sm" search="scenes.export" onClick={() => show("image")}>
-          Export as image
-        </Button>
-        <Button ref={vttButton} size="sm" search="scenes.export-vtt" onClick={() => show("vtt")}>
-          Export as VTT file
-        </Button>
-      </Row>
+      <Acts>
+        <Act ref={imageButton} search="scenes.export" onClick={() => show("image")}>
+          Export as image…
+        </Act>
+        <Act ref={vttButton} search="scenes.export-vtt" onClick={() => show("vtt")}>
+          Export as VTT file…
+        </Act>
+      </Acts>
       <Help>A PNG of the map image and the build, to print or use in another VTT. No tokens, drawings or fog.</Help>
       <Help>A Universal VTT file of the map with its walls, doors and lights, for another VTT or another room here.</Help>
     </ExportPart>
@@ -203,12 +202,15 @@ function ImageExport(props: { scene: Scene; inside: RefObject<HTMLDivElement | n
           help={sizeLine}
           wide
         >
-          <Segmented<number>
-            label={`Pixels per ${words.cell}`}
-            value={pxPerCell}
-            options={PX_PER_CELL_CHOICES.map((v) => ({ value: v, label: `${v} px`, title: `${v} pixels per ${words.cell}` }))}
-            onChange={setPxPerCell}
-          />
+          {(ids) => (
+            <ChooseOne<number>
+              label={`Pixels per ${words.cell}`}
+              describedBy={ids.helpId}
+              value={pxPerCell}
+              choices={PX_PER_CELL_CHOICES.map((v) => ({ value: v, label: `${v} px`, title: `${v} pixels per ${words.cell}` }))}
+              onChange={setPxPerCell}
+            />
+          )}
         </SettingRow>
       </div>
       {/* Export draws the still, as every reader of the map's pixels does (docs/design/design-v1-animated-maps.md 9.3). */}
@@ -222,15 +224,7 @@ function ImageExport(props: { scene: Scene; inside: RefObject<HTMLDivElement | n
 
       {every ? (
         <SettingRow name="Floors" help={everyFloor ? everyFloorHelp(scene.name, every.total) : undefined} wide>
-          <Segmented<FloorsChoice>
-            label="Floors"
-            value={floorsChoice}
-            options={[
-              { value: "this", label: "This floor" },
-              { value: "every", label: "Every floor" },
-            ]}
-            onChange={setFloorsChoice}
-          />
+          {(ids) => <ChooseOne<FloorsChoice> label="Floors" describedBy={ids.helpId} value={floorsChoice} choices={FLOORS_CHOICES} onChange={setFloorsChoice} />}
         </SettingRow>
       ) : null}
 
@@ -243,31 +237,28 @@ function ImageExport(props: { scene: Scene; inside: RefObject<HTMLDivElement | n
         }
         wide
       >
-        <Segmented<ExportView>
-          label="Version"
-          value={view}
-          options={[
-            { value: "player", label: "Player view" },
-            { value: "dm", label: "DM view" },
-          ]}
-          onChange={setView}
-        />
+        {(ids) => <ChooseOne<ExportView> label="Version" describedBy={ids.helpId} value={view} choices={VIEW_CHOICES} onChange={setView} />}
       </SettingRow>
 
       {reached ? <Help>{reached}</Help> : null}
 
-      <Checkbox label={words.gridSwitch} help="Leave the grid off for another VTT. It draws its own grid over the image." checked={grid} onChange={setGrid} />
+      <TickBox label={words.gridSwitch} help="Leave the grid off for another VTT. It draws its own grid over the image." checked={grid} onChange={setGrid} />
 
-      <Row>
-        <Button size="sm" disabled={busy} onClick={props.onClose}>
-          Close
-        </Button>
-        <Button size="sm" variant={made ? "secondary" : "primary"} busy={busy} disabled={empty || !fits} onClick={() => void make()}>
-          {busy ? (status.making ?? (everyFloor ? "Making the file…" : "Making the image…")) : everyFloor ? "Make the file" : "Make image"}
-        </Button>
-      </Row>
+      <ActionRow
+        leave={
+          <Leave disabled={busy} onClick={props.onClose}>
+            Close
+          </Leave>
+        }
+        main={
+          <Main solid={made === null} busy={busy} busyWords={everyFloor ? "Making the file" : "Making the image"} why={empty ? NOTHING_TO_EXPORT : fits ? undefined : tooMuchText(words.cell)} onClick={() => void make()}>
+            {everyFloor ? "Make the file" : "Make image"}
+          </Main>
+        }
+      />
+      {status.kind === "busy" && status.making ? <Loading small delay={0} text={status.making} /> : null}
       {/* No floor reached says so in its own line above. */}
-      {empty && !(everyFloor && everyFloor.floors.length === 0) ? <Help>Nothing to export yet. Add a map image or build some rooms first.</Help> : null}
+      {empty && !(everyFloor && everyFloor.floors.length === 0) ? <Help>{NOTHING_TO_EXPORT}</Help> : null}
       {status.kind === "error" ? (
         <div role="alert">
           <Note>{status.message}</Note>

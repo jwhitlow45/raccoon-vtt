@@ -142,6 +142,8 @@ export function Press(
     busyIn?: "words";
     /** A link in place of a button, for what has an address. `out` opens it in a new tab. */
     href?: string;
+    /** With `href`: the browser saves what is there under this name. */
+    download?: string;
     out?: boolean;
     submit?: boolean;
     /** The sign its words begin or end with, where it stands on an edge as the first or the last in a line. */

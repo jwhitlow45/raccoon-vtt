@@ -96,7 +96,7 @@ export function reachedText(sceneName: string, reached: number, total: number): 
   return `Players have reached ${reached} of ${sceneName}'s ${total} floors, so the file holds ${reached === 1 ? "it" : "those"}.`;
 }
 
-/** The busy button's words while one floor's picture is made: "Making Upper floor (2 of 3)…". */
+/** The line under the buttons while one floor's picture is made: "Making Upper floor (2 of 3)…". */
 export function makingText(name: string, at: number, of: number): string {
   return `Making ${name} (${at} of ${of})…`;
 }

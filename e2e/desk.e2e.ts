@@ -170,7 +170,7 @@ async function vttExport(): Promise<Locator> {
   await openSideTab(dm, "Scenes");
   const panel = dm.getByRole("tabpanel", { name: sideTabName("Scenes") });
   const section = panel.locator("section").filter({ has: dm.getByRole("heading", { name: "Export", exact: true }) }).last();
-  await section.getByRole("button", { name: "Export as VTT file", exact: true }).click();
+  await section.getByRole("button", { name: "Export as VTT file…", exact: true }).click();
   await section.getByRole("radiogroup", { name: "Version", exact: true }).waitFor();
   return section;
 }
@@ -498,7 +498,7 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
       }),
     );
     await exporting.getByRole("button", { name: "Close", exact: true }).click();
-    await waitFor("Export as image focused again", async () => (await focused(dm)).name === "Export as image");
+    await waitFor("Export as image focused again", async () => (await focused(dm)).name === "Export as image…");
     await shots.take(dm, "desk-export-closed-focus");
 
     // The token bar's Details opens the token's panel with focus on its chosen tab, "Token, tab, selected" (P3R-2).
@@ -849,7 +849,7 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
       await section.getByText("1 secret door written as a plain door.", { exact: true }).waitFor();
       await shots.take(dm, "duvtt-2-dm-made");
       await section.getByRole("button", { name: "Close", exact: true }).click();
-      await waitFor("Export as VTT file focused again", async () => (await focused(dm)).name === "Export as VTT file");
+      await waitFor("Export as VTT file focused again", async () => (await focused(dm)).name === "Export as VTT file…");
     } finally {
       await ops.send({ t: "build.lights", sceneId, remove: [lamp] });
       await ops.send({ t: "scene.update", sceneId, patch: { fogEnabled: fog } });

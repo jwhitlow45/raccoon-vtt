@@ -1,9 +1,8 @@
-import { useState, type CSSProperties, type ReactNode } from "react";
-import { Button } from "../../components/Button.tsx";
-import { buttonLook } from "../../components/looks.ts";
-import { Part, Together } from "../../components/kinds/index.ts";
+import { useState, type ReactNode } from "react";
+import { Act, Line, Main, Part, Together, type Choice } from "../../components/kinds/index.ts";
 import { Help, Note, Section } from "../../components/Panel.tsx";
-import { theme } from "../../lib/theme.ts";
+import type { ExportView } from "./content.ts";
+import type { FloorsChoice } from "./everyFloor.ts";
 import { shareFile } from "./save.ts";
 import { plural } from "./vttNotes.ts";
 
@@ -16,10 +15,21 @@ import { plural } from "./vttNotes.ts";
 /** A made file: one floor's, or every floor's zip (`floors`). */
 export type Made = { file: File; url: string; width: number; height: number; pxPerCell: number; share: boolean; notes: string[]; floors?: number };
 
+/** What both forms offer, and why neither makes a file of an empty scene. */
+export const FLOORS_CHOICES: readonly Choice<FloorsChoice>[] = [
+  { value: "this", label: "This floor" },
+  { value: "every", label: "Every floor" },
+];
+export const VIEW_CHOICES: readonly Choice<ExportView>[] = [
+  { value: "player", label: "Player view" },
+  { value: "dm", label: "DM view" },
+];
+export const NOTHING_TO_EXPORT = "Nothing to export yet. Add a map image or build some rooms first.";
+
 /** A run that a newer one overtook, which drops its result without a word. */
 export class Overtaken extends Error {}
 
-/** The section Export's buttons and the options of either stand in. Its title is short so it never echoes its button, "Export as image" (docs/design/design-v1-scenes-reorg.md 6). */
+/** The section Export's buttons and the options of either stand in. Its title is short so it never echoes its button, "Export as image…" (docs/design/design-v1-scenes-reorg.md 6). */
 export function ExportPart(props: { children: ReactNode }) {
   return (
     // The page's own gap parts it from what follows.
@@ -46,6 +56,7 @@ export function MadeFile(props: { made: Made; cell: string }) {
       setSharing(false);
     }
   };
+  const file = { href: made.url, download: made.file.name };
   return (
     <>
       <Help>
@@ -56,16 +67,11 @@ export function MadeFile(props: { made: Made; cell: string }) {
       {made.notes.map((n) => (
         <Help key={n}>{n}</Help>
       ))}
-      <Row>
-        {made.share ? (
-          <Button size="sm" variant="primary" disabled={sharing} onClick={() => void share()}>
-            Save or share
-          </Button>
-        ) : null}
-        <a href={made.url} download={made.file.name} style={linkButton(!made.share)}>
-          Download
-        </a>
-      </Row>
+      <Line>
+        {/* Where the device has no share sheet, Download is the one way to save. */}
+        <Main {...(made.share ? { disabled: sharing, onClick: () => void share() } : file)}>{made.share ? "Save or share" : "Download"}</Main>
+        {made.share ? <Act {...file}>Download</Act> : null}
+      </Line>
       {shareFailed ? <Note>Sharing did not work here. Use Download instead.</Note> : null}
     </>
   );
@@ -73,27 +79,4 @@ export function MadeFile(props: { made: Made; cell: string }) {
 
 export function formatBytes(bytes: number): string {
   return bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
-}
-
-/** The download link, dressed as a small button so it is a 44 px target too: the primary when it is the one way to save. */
-function linkButton(primary: boolean): CSSProperties {
-  return {
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
-    minHeight: theme.touch,
-    minWidth: theme.touch,
-    padding: `0 ${theme.space(3)}px`,
-    borderRadius: theme.radius.md,
-    fontFamily: theme.font.body,
-    fontSize: theme.font.body14,
-    fontWeight: theme.weight.strong,
-    textDecoration: "none",
-    whiteSpace: "nowrap",
-    ...buttonLook(primary ? "primary" : "secondary"),
-  };
-}
-
-export function Row(props: { children: ReactNode }) {
-  return <div style={{ display: "flex", alignItems: "center", gap: theme.space(2), flexWrap: "wrap" }}>{props.children}</div>;
 }

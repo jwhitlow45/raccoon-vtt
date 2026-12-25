@@ -62,8 +62,8 @@
     "button \"Save current view\" @scenes.size.save-view": "core",
     "input[radio] \"Top-down\"": "isometric",
     "input[radio] \"Isometric\"": "isometric",
-    "button \"Export as image\" @scenes.export": "core",
-    "button \"Export as VTT file\" @scenes.export-vtt": "core",
+    "button \"Export as image…\" @scenes.export": "core",
+    "button \"Export as VTT file…\" @scenes.export-vtt": "core",
     "button \"Delete scene…\"": "core"
   },
   "Scene settings / a floored scene, every group open / dm": {
@@ -116,8 +116,8 @@
     "button \"Save current view\" @scenes.size.save-view": "core",
     "input[radio] \"Top-down\"": "isometric",
     "input[radio] \"Isometric\"": "isometric",
-    "button \"Export as image\" @scenes.export": "core",
-    "button \"Export as VTT file\" @scenes.export-vtt": "core",
+    "button \"Export as image…\" @scenes.export": "core",
+    "button \"Export as VTT file…\" @scenes.export-vtt": "core",
     "button \"Delete scene…\"": "core"
   },
   "Scene settings / a floor's page open in Floors / dm": {
