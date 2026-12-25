@@ -14,7 +14,7 @@ import { PaneHeader } from "../../components/SheetHeader.tsx";
 import type { Camera, Insets, Size } from "../../lib/camera.ts";
 import { isComposing } from "../../lib/composing.ts";
 import { displayName } from "../../lib/scene.ts";
-import { Act, ActionRow, Acts, Add, ChooseLong, ChooseOne, Fold, Foot, Leave, Line, Main, PickAny, Pill, Remove, TickBox, Together, TurnOn, TypeAlone, TypeLong } from "../../components/kinds/index.ts";
+import { Act, ActionRow, Acts, Add, ChooseLong, ChooseOne, Fold, Foot, Leave, Line, Main, PickAny, Pill, Remove, TickBox, Together, TurnOn, TypeAlone } from "../../components/kinds/index.ts";
 import { SAVED_VALUE_ATTR, useSheetSwipe, type SheetControls } from "../../lib/sheetSwipe.ts";
 import { GAPS } from "../../lib/kindLooks.ts";
 import { boardTheme, theme } from "../../lib/theme.ts";
@@ -31,6 +31,7 @@ import { scrollingPaneFrame } from "../builder/PaneFrames.tsx";
 import { usePaneBack } from "../builder/usePaneBack.ts";
 import { usePaneHeight } from "../builder/usePaneHeight.ts";
 import { findDoor } from "../doors/doors.ts";
+import { NoteField } from "../edits/NoteField.tsx";
 import { playTrapSound } from "../encounter/alerts.ts";
 import { requestPan } from "../encounter/pan.ts";
 import { ChoiceRows, type RowOption } from "../measure/controls.tsx";
@@ -86,7 +87,9 @@ const NO_CHUNKS: Readonly<Record<string, BuildChunk>> = {};
  * Each change sends `trap.update` with only the fields it changed, so two
  * DM devices editing different fields never undo each other, and an edit
  * never overwrites what the server wrote on the trap (its uses, its found
- * mark, its waiting springings). Text is sent when its field is left.
+ * mark, its waiting springings). Text is sent when its field is left. The
+ * DM note also says what it was made from, so two DMs' notes are both kept
+ * (docs/design/design.md 7.8).
  */
 export default function TrapPane(props: { trap: Trap; hidden: boolean; camera: Camera; viewport: Size; insets: Insets; onClose(): void }) {
   const { trap, camera, hidden } = props;
@@ -404,7 +407,7 @@ function TrapEditor(props: { trap: Trap; sheet: boolean; onClose(): void; contro
 
         <Fold title="DM note" value={noteSummary(rig)} {...fold("note")}>
           <Together>
-            <NoteField value={rig.note ?? ""} onSave={(note) => setRig({ note })} />
+            <NoteField of={{ name: `DM note of ${trap.name}`, target: { t: "trap.update", trapId: trap.id }, part: "rig.note" }} label="DM note" value={rig.note ?? ""} maxLength={LIMITS.trapNoteChars} clean={cleanNote} />
             <Help>Shown on the card when it goes off.</Help>
           </Together>
         </Fold>
@@ -523,24 +526,6 @@ function TextField(props: { label: string; value: string; max: number; placehold
       />
       {refused ? <Note id={noteId}>{props.required}</Note> : null}
     </>
-  );
-}
-
-function NoteField(props: { value: string; onSave(value: string | null): void }) {
-  const [text, setText] = useState(props.value);
-  useEffect(() => setText(props.value), [props.value]);
-  return (
-    <TypeLong
-      aria-label="DM note"
-      maxLength={LIMITS.trapNoteChars}
-      value={text}
-      {...{ [SAVED_VALUE_ATTR]: props.value }}
-      onChange={(e) => setText(e.target.value)}
-      onBlur={() => {
-        const clean = cleanNote(text);
-        if ((clean ?? "") !== props.value) props.onSave(clean);
-      }}
-    />
   );
 }
 

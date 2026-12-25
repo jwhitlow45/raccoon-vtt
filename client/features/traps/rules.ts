@@ -826,14 +826,14 @@ export function cleanLine(text: string, max: number): string | null {
   return s === "" ? null : s;
 }
 
-/** The DM note: line breaks kept, other control characters dropped, cut to 1,000 without splitting a character. Empty is null. */
-export function cleanNote(text: string): string | null {
+/** The DM note: line breaks kept, other control characters dropped, cut to 1,000 without splitting a character. */
+export function cleanNote(text: string): string {
   let s = text.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, "").trim();
   if (s.length > LIMITS.trapNoteChars) {
     s = s.slice(0, LIMITS.trapNoteChars);
     if (/[\ud800-\udbff]$/.test(s)) s = s.slice(0, -1);
   }
-  return s === "" ? null : s;
+  return s;
 }
 
 /** The area a trap hits, from an area tool draft's template, without its caster, owner or look. */

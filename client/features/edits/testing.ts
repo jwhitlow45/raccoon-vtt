@@ -5,7 +5,7 @@ import type { RoomState, Viewer } from "#shared/model.ts";
 import { canApply } from "#shared/permissions.ts";
 import { clientOpSchema, type ClientOp } from "#shared/protocol.ts";
 import { emptyStatBlock } from "#shared/statBlock.ts";
-import { DM, actor, apply, character, companionBlock, room, token } from "#shared/testutil.ts";
+import { DM, actor, apply, character, companionBlock, room, token, trap } from "#shared/testutil.ts";
 import { RoomScope } from "../../state/scope.ts";
 import { refusalText } from "../../state/store.ts";
 import type { OnAnswer, Toast, ToastAction } from "../../state/types.ts";
@@ -56,6 +56,7 @@ export class Server {
     sounds: Object.fromEntries(["Harbor", "Storm", "Tavern"].map((name) => [name.toLowerCase(), { id: name.toLowerCase(), rev: 1, name, assetId: name, ms: 60_000, use: "music" }])),
     playlists: { night: { id: "night", rev: 1, name: "Night", sounds: ["harbor", "storm"], repeat: "all", fade: 5 } },
     companionBlocks: { owl: companionBlock("owl", "bree", { name: "Owl", ac: 11 }) },
+    traps: { pit: trap("pit", { rig: { ...trap("pit").rig!, note: START } }) },
     tokens: { wolf: token("wolf", { actor: { inline: actor({}) }, notes: START, ownerIds: ["p1"], sceneId: "s1" }) },
   });
   /** Set, it refuses every op with these words. */

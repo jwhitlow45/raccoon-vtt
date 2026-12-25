@@ -237,7 +237,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/pins/PinPaneHost.tsx", sites: 2, ...PINS },
   { file: "client/features/pins/PinTool.tsx", sites: 7, ...PINS },
   // ft-2: the Trap tool, its options and pane
-  { file: "client/features/traps/TrapPane.tsx", sites: 78, ...TRAPS },
+  { file: "client/features/traps/TrapPane.tsx", sites: 77, ...TRAPS },
   { file: "client/features/traps/TrapPaneHost.tsx", sites: 2, ...TRAPS },
   { file: "client/features/traps/TrapTool.tsx", sites: 9, ...TRAPS },
   // ft-2: the Build tool, its mode options and panes
@@ -1419,7 +1419,6 @@ export const PRIMITIVES: readonly string[] = [
   "client/features/traps/TrapPane.tsx#DamagePart",
   "client/features/traps/TrapPane.tsx#FindFields",
   "client/features/traps/TrapPane.tsx#HitsChoice",
-  "client/features/traps/TrapPane.tsx#NoteField",
   "client/features/traps/TrapPane.tsx#SaveFields",
   "client/features/traps/TrapPane.tsx#TextField",
   "client/features/traps/TrapPane.tsx#TrapEditor",

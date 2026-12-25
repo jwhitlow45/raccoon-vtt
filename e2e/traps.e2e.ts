@@ -566,6 +566,23 @@ describe("raccoon-vtt traps", { timeout: 600_000 }, () => {
     await done.scrollIntoViewIfNeeded();
     assert.ok(await wholeInReach(done), "the pane's Done is out of reach");
     await shots.take(dm, "traps-pane-375x667-130-foot");
+    // Another device writes the note's one line while it is typed in here: both stand under the field, and neither is lost.
+    const was = trap(dmSocket)?.rig?.note ?? null;
+    const noteReads = (note: string) => waitFor(`the note to read ${JSON.stringify(note)}`, () => (trap(dmSocket)?.rig?.note === note ? true : null));
+    await unfold(dm, "DM note");
+    await pane(dm).getByRole("textbox", { name: "DM note" }).fill("A rope hangs by the door.");
+    await ops.send({ t: "trap.update", trapId: run.trapId, patch: { rig: { note: "A ladder leans by the door." } } });
+    await pane(dm).getByText("This note has changed where you changed it.").waitFor();
+    await pane(dm).getByRole("textbox", { name: "DM note" }).blur();
+    const both = pane(dm).getByRole("button", { name: "Keep both", exact: true });
+    await both.scrollIntoViewIfNeeded();
+    const wide = await pane(dm).evaluate((el) => (el as unknown as { scrollWidth: number; clientWidth: number }).scrollWidth - (el as unknown as { clientWidth: number }).clientWidth);
+    assert.ok(wide <= 0, `the pane scrolls sideways by ${wide} px`);
+    await shots.take(dm, "traps-note-versions-375x667-130");
+    await pressSettled();
+    await both.click();
+    await noteReads("A ladder leans by the door.\nA rope hangs by the door.");
+    await ops.send({ t: "trap.update", trapId: run.trapId, patch: { rig: { note: was } } });
     await done.click();
     await pane(dm).waitFor({ state: "detached" });
   });

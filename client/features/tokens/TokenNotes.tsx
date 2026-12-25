@@ -36,7 +36,7 @@ export function TokenNotes(props: {
     <Section>
       <Labeled label="For everyone" hint={canEdit ? "Every player who can see this token reads it." : undefined}>
         {canEdit ? (
-          <NoteField of={props.of} label="Note for everyone" rows={2} value={notes ?? ""} maxLength={4000} placeholder="What anyone at the table may know" blankIsNone />
+          <NoteField of={props.of} label="Note for everyone" rows={2} value={notes ?? ""} maxLength={4000} placeholder="What anyone at the table may know" clean={(typed) => (typed.trim() ? typed : "")} />
         ) : (
           <p style={{ margin: 0, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{notes || "None."}</p>
         )}

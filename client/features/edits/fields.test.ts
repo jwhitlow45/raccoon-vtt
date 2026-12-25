@@ -14,6 +14,7 @@ const { button, clear, draw, words, write } = await import("./drawing.testing.ts
 const { ClassesSheet } = await import("../slots/ClassesSheet.tsx");
 const { ResourceSheet } = await import("../resources/ResourceSheet.tsx");
 const { ASKS, KEEPS, NoteField } = await import("./NoteField.tsx");
+const { default: TrapPane } = await import("../traps/TrapPane.tsx");
 const { LastWords } = await import("./Unsaved.tsx");
 const { Versions } = await import("./Versions.tsx");
 
@@ -103,6 +104,62 @@ describe("a note as a field", () => {
     await press("Escape");
     assert.equal(field().value, START);
     assert.equal(w.sent.length, 0);
+  });
+});
+
+describe("a trap's DM note", () => {
+  // The pane measures its height as it stands on the page, which a page without a layout has none of.
+  Object.assign(globalThis, { ResizeObserver: class { observe() {} disconnect() {} } });
+  const frame = { hidden: false, camera: { x: 0, y: 0, scale: 1 }, viewport: { width: 1280, height: 800 }, insets: { top: 0, right: 0, bottom: 0, left: 0 }, onClose: () => {} };
+  const Pane = () => createElement(TrapPane, { ...frame, trap: useRoomView((s) => s.view!.traps!.pit!) });
+  const field = () => page.querySelector("textarea") as PageInput;
+  const note = (w: Window) => w.server.state.traps!.pit!.rig!.note;
+  const change = (w: Window, text: string) => w.server.change({ t: "trap.update", trapId: "pit", patch: { rig: { note: text } } });
+  async function opened(): Promise<Window> {
+    const w = new Window(new Server());
+    await draw(w, Pane);
+    await pointer(button("DM note")!);
+    return w;
+  }
+
+  test("is saved with what the other DM wrote in another line meanwhile", async () => {
+    const w = await opened();
+    await write(field(), `${START}!`);
+    change(w, "ONE\ntwo\nthree");
+    field().blur();
+    await settled();
+    w.answerAll();
+    await settled();
+    w.answerAll();
+    assert.equal(note(w), "ONE\ntwo\nthree!");
+  });
+
+  test("is asked about where both wrote in one line, under the field", async () => {
+    const w = await opened();
+    await write(field(), `${START}!`);
+    change(w, "one\ntwo\nTHREE");
+    w.hear();
+    await settled();
+    field().blur();
+    await settled();
+    assert.equal(w.sent.length, 0);
+    assert.equal(page.querySelectorAll("figure").length, 2);
+    assert.equal(w.unsaved()[0]!.name, "DM note of Hidden Pit");
+  });
+
+  test("is stored without what a trap cannot hold, such as a pasted tab, and emptied is none", async () => {
+    const w = await opened();
+    await write(field(), "Roll\t2d6 ");
+    field().blur();
+    await settled();
+    w.answerAll();
+    await settled();
+    assert.equal(note(w), "Roll2d6");
+    await write(field(), " ");
+    field().blur();
+    await settled();
+    w.answerAll();
+    assert.equal(note(w), undefined);
   });
 });
 

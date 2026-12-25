@@ -30,9 +30,10 @@ export function UnsavedHere(props: { of: Pick<NoteOf, "target" | "part"> }) {
  * A note as a field of several lines, saved as the person leaves it. What
  * they typed is theirs from the first key on: a change saved elsewhere
  * meanwhile is said under the field, never put into it, and leaving the
- * field joins the two or shows both (kept.ts).
+ * field joins the two or shows both (kept.ts). `clean` gives the text as
+ * the room stores it, where that is not every text a person may type.
  */
-export function NoteField(props: { of: NoteOf; label: string; value: string; rows?: number; maxLength: number; placeholder?: string; blankIsNone?: boolean }) {
+export function NoteField(props: { of: NoteOf; label: string; value: string; rows?: number; maxLength: number; placeholder?: string; clean?(typed: string): string }) {
   const { of, label, value } = props;
   const { save } = useEdits();
   const [draft, setDraft, focus, leave, box] = useDraft(value);
@@ -50,7 +51,7 @@ export function NoteField(props: { of: NoteOf; label: string; value: string; row
   };
   const commit = () => {
     stop();
-    const mine = props.blankIsNone && !draft.trim() ? "" : draft;
+    const mine = props.clean ? props.clean(draft) : draft;
     save({ name: of.name, target: of.target, parts: { [of.part]: { base: base ?? value, mine } } }, ended);
   };
   leave.current = commit;
