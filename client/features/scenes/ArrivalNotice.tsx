@@ -328,7 +328,7 @@ export function ArrivalBox(props: {
 /** The way out and the action beside a compact notice's words, in the order a row of actions has everywhere. */
 export function CompactRow(props: { leave: ReactElement; main: ReactElement }) {
   return (
-    <Line dense>
+    <Line dense follows>
       {props.leave}
       {props.main}
     </Line>

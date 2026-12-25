@@ -24,10 +24,15 @@ function lineStyle(gap: number): CSSProperties {
  * 16 px clear of it, and its sign ends on the line's edge. With a name before
  * them the two go in a Line of their own inside this one, so where the three
  * don't fit both go under the name, and not the bin by itself.
+ *
+ * `follows` is for a line with another control or the edge of its card 8 px
+ * before it, as in a short notice. The tap area of words without a box that
+ * start it ends there, where it would else reach over that control or out of
+ * the card (globals.css [data-follows]).
  */
-export function Line(props: { children: ReactNode; dense?: boolean; label?: string }) {
+export function Line(props: { children: ReactNode; dense?: boolean; follows?: boolean; label?: string }) {
   return (
-    <div data-line="" role={props.label ? "group" : undefined} aria-label={props.label} style={lineStyle(props.dense ? GAPS.dense : GAPS.group)}>
+    <div data-line="" data-follows={props.follows ? "" : undefined} role={props.label ? "group" : undefined} aria-label={props.label} style={lineStyle(props.dense ? GAPS.dense : GAPS.group)}>
       {props.children}
     </div>
   );

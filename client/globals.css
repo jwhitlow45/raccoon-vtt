@@ -283,6 +283,14 @@ dialog[data-rvtt-sheet]:not([open]) {
 [data-actions] > :not(:last-child) > [data-hang]:nth-last-child(1 of :not([popover], [role="status"])) {
   margin-inline-end: var(--rvtt-tuck);
 }
+/* The row of a short notice (scenes/ArrivalNotice.tsx CompactRow) has More or
+   the card's edge 8 px before it. The letters stay on the line's edge, since
+   a 320 px phone has no width to spare, and only the tap area ends there:
+   8 px before them, 1 of it the control's clear edge. */
+[data-line][data-follows] > [data-hang]:first-child {
+  margin-inline-start: -8px;
+  padding-inline-start: 7px !important;
+}
 /* The bin of a row that goes somewhere (components/kinds/Go.tsx) stands
    clear of the row and of the control after it, since both are tapped often. */
 [data-beside] > [data-kind="removeIcon"],

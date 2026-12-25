@@ -307,6 +307,12 @@ describe("the notice as its move goes", () => {
     assert.match(box(asked), /aria-label="Move now\. Move players anyway"/);
   });
 
+  test("on a small phone the tap area of Not now ends where More or the card's edge is", () => {
+    const line = /<div data-line="" data-follows=""/;
+    assert.match(box({ compact: true }), line);
+    assert.doesNotMatch(box(), line);
+  });
+
   test("a refusal stands before the line and keeps the buttons", () => {
     assert.match(words(box({ refused: "Players not moved. That scene was deleted." })), /^Players not moved\. That scene was deleted\. Only you see Crypt level 1\..*Not nowMove players here$/);
   });
