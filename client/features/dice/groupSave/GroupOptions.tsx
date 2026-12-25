@@ -9,9 +9,13 @@ import type { ActorTarget } from "#shared/protocol.ts";
 import { ABILITY_ABBR as ABILITY_SHORT } from "#shared/rules/skills.ts";
 import { SKILLS } from "#shared/rules/skills.ts";
 import { loadedMonsters } from "#shared/srd/monsters.ts";
-import { Group, Help, sectionLabelLook } from "../../../components/Panel.tsx";
+import { Act } from "../../../components/kinds/index.ts";
+import { wear } from "../../../components/kinds/look.ts";
+import { Words } from "../../../components/kinds/Press.tsx";
+import { Help, sectionLabelLook } from "../../../components/Panel.tsx";
 import { displayName } from "../../../lib/scene.ts";
 import { useUnsavedInput } from "../../../lib/sheetSwipe.ts";
+import { GAPS } from "../../../lib/kindLooks.ts";
 import { theme } from "../../../lib/theme.ts";
 import { scopeSlot, useScoped } from "../../../state/scope.ts";
 import type { RoomView } from "../../../state/types.ts";
@@ -26,6 +30,7 @@ import { severalKey, useDiceFolds } from "../diceFolds.ts";
 import { rollsOf } from "../logic.ts";
 import { creatureKey, cutLabel, damageRolls, joinSentences, presetLine, presetNotes, withExtra } from "../options.ts";
 import { attackRow } from "../rowCritical.ts";
+import { OptionFold } from "../OptionFold.tsx";
 import { presetFor } from "../presets.ts";
 import { secretStartIn, useDicePanel, useRollPresses, type PanelRoll } from "../useDicePanel.ts";
 import { joinNames } from "../../clock/words.ts";
@@ -140,26 +145,26 @@ export function GroupOptions(props: { tokenIds: readonly string[] }) {
         </FieldRow>
         <GroupInitiative tokenIds={props.tokenIds} blocked={blocked} />
         {/* Its rows follow the selection until the roll (5.1), so a creature selected or dropped after it opens counts. A quick tap below rolls the creatures it was tapped on. */}
-        <Cell text="Set up a group save" name="Set up a group save" disabled={null} center onTap={() => go({ source: { kind: "selection", tokenIds: [...props.tokenIds], live: true }, test: { kind: "save", ability: "dex" }, dc, panel: "dice" })} />
+        <Act onClick={() => go({ source: { kind: "selection", tokenIds: [...props.tokenIds], live: true }, test: { kind: "save", ability: "dex" }, dc, panel: "dice" })}>Set up a group save…</Act>
       </CreatureCard>
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)" }}>
-        <Group label="Saves and checks" {...fold(severalKey("saves"))} summary={dc !== null ? `DC ${dc}` : "No DC"}>
+        <OptionFold name="saves" title="Saves and checks" fold={fold(severalKey("saves"))} value={dc !== null ? `DC ${dc}` : "No DC"}>
           <QuickGrid label="Saves" n={n} disabled={blocked} onTap={(a) => quick({ kind: "save", ability: a })} kind="save" mode={(a) => quickMode({ kind: "save", ability: a })} />
           <QuickGrid label="Checks" n={n} disabled={blocked} onTap={(a) => quick({ kind: "check", ability: a })} kind="check" mode={(a) => quickMode({ kind: "check", ability: a })} />
-        </Group>
-        <Group label="Skills" {...fold(severalKey("skills"))}>
+        </OptionFold>
+        <OptionFold name="skills" title="Skills" fold={fold(severalKey("skills"))}>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))", gridAutoRows: "1fr", gap: theme.space(1) }}>
             {SKILL_KEYS.map((s: SkillKey) => (
               <Cell key={s} text={SKILLS[s].name} name={`${SKILLS[s].name} for ${n}`} disabled={blocked} mode={quickMode({ kind: "check", ability: SKILLS[s].ability, skill: s })} onTap={() => quick({ kind: "check", ability: SKILLS[s].ability, skill: s })} />
             ))}
           </div>
-        </Group>
+        </OptionFold>
         {dice && shared.length > 0 ? (
-          <Group label="Shared attacks" {...fold(severalKey("sharedAttacks"))} summary={sharedSummary}>
+          <OptionFold name="sharedAttacks" title="Shared attacks" fold={fold(severalKey("sharedAttacks"))} value={sharedSummary}>
             {shared.map((s) => (
               <SharedAttack key={s.name} name={s.name} each={s.each} dice={dice} blocked={blocked} />
             ))}
-          </Group>
+          </OptionFold>
         ) : null}
       </div>
     </section>
@@ -168,15 +173,11 @@ export function GroupOptions(props: { tokenIds: readonly string[] }) {
 
 /**
  * One option for the whole selection, in the look of a creature's option
- * cells (RollOptions.tsx OptionCell): the control outline on the raised
- * fill, its words at the start. The card's actions take it too, so the
- * card's buttons and the groups' share one look (docs/design/design-v1-dice-pass.md 7.3).
- * Those span the card, so `center` sets their words in the middle, as a
- * row's filling option cells do (RollOptions.tsx OptionCell `fill`), and the
- * card's rows keep one left edge. The words drop what the label above says
- * once, "DEX" under "Saves for 3", and the name keeps them all, "DEX save
- * for 3" (docs/design/design-v1-dice-pass.md 5.3), so the words take one line at
- * every size and a voice user still says the whole name.
+ * cells (RollOptions.tsx OptionCell), its words at the start. `center` sets
+ * them in the middle, for one that spans the card. The words drop what the
+ * label above says once, "DEX" under "Saves for 3", and the name keeps them
+ * all, "DEX save for 3" (docs/design/design-v1-dice-pass.md 5.3), so the words
+ * take one line at every size and a voice user still says the whole name.
  */
 type CellMode = { source: string; capability: RollModeCapability; valid(): boolean; onRoll(override: RollModeOverride): void };
 
@@ -185,38 +186,28 @@ function Cell(props: { text: string; name: string; disabled: string | null; busy
   const room = useRoomStore();
   const liveView = useRoomView((s) => s.view);
   const binding = useRollModeMenu({ source: props.mode?.source ?? props.name, name: props.name, capability: props.mode?.capability ?? { d20: false, visibility: "creature" }, dm: true, disabled: off || props.busy, valid: () => room.getState().view === liveView && props.mode?.valid() !== false, onTap: () => { if (!props.busy) props.onTap(); }, onRoll: (override) => props.mode?.onRoll(override) });
-  const { tooltipHold: _hold, ...buttonProps } = binding.buttonProps;
+  const { style: look, ...marks } = wear("act", off ? "off" : props.busy ? "busy" : "rest");
   return (
-    <><button
-      {...buttonProps}
-      aria-describedby={binding.describe()}
-      type="button"
-      aria-label={props.name}
-      aria-busy={props.busy ? true : undefined}
-      disabled={off}
-      title={props.disabled ?? undefined}
-      style={{
-        display: "flex",
-        alignItems: "center",
-        justifyContent: props.center ? "center" : "flex-start",
-        minHeight: theme.touch,
-        minWidth: 0,
-        padding: `0 ${theme.space(3)}px`,
-        borderRadius: theme.radius.md,
-        border: `${theme.line.border}px solid ${theme.color.controlBorder}`,
-        background: theme.color.surfaceRaised,
-        color: off ? theme.color.textDisabled : theme.color.text,
-        fontFamily: theme.font.body,
-        fontSize: theme.font.body14,
-        fontWeight: theme.weight.strong,
-        textAlign: props.center ? "center" : "left",
-        overflowWrap: "anywhere",
-        cursor: off || props.busy ? "default" : "pointer",
-        ...binding.pressStyle,
-      }}
-    >
-      {props.busy ? `${props.text}…` : props.text}
-    </button>{binding.menu}</>
+    <>
+      <button
+        {...binding.kindProps}
+        {...marks}
+        aria-describedby={binding.describe()}
+        type="button"
+        aria-label={props.name}
+        aria-busy={props.busy ? true : undefined}
+        disabled={off}
+        title={props.disabled ?? undefined}
+        style={{ ...look, display: "flex", alignItems: "center", justifyContent: props.center ? "center" : "flex-start", minWidth: 0, padding: `0 ${theme.space(3)}px`, lineHeight: theme.leading.tight, textAlign: props.center ? "center" : "start" }}
+      >
+        <Words style={{ overflowWrap: "anywhere" }}>
+          {props.text}
+          {/* It takes no room, so nothing beside it moves as a roll starts and lands. */}
+          {props.busy ? <span style={{ display: "inline-block", width: 0, whiteSpace: "nowrap" }}>…</span> : null}
+        </Words>
+      </button>
+      {binding.menu}
+    </>
   );
 }
 
@@ -473,7 +464,7 @@ function SharedAttack(props: { name: string; each: Attacker[]; dice: DiceView; b
   const note = sharedAttackNote(props.each, props.dice, labels);
   return (
     // Named for the attack alone, as its button's name grows with what bears on it. Every shared attack has a Target's AC field, and this says whose.
-    <div role="group" aria-label={`${props.name} for ${n}`} style={{ display: "grid", gap: theme.space(1), borderTop: `${theme.line.border}px solid ${theme.color.border}`, paddingTop: theme.space(1) }}>
+    <div role="group" aria-label={`${props.name} for ${n}`} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: GAPS.dense }}>
       <div style={{ display: "flex", gap: theme.space(2), alignItems: "center", flexWrap: "wrap" }}>
         <div style={{ flex: "1 1 auto", display: "grid" }}>
           <Cell text={`${props.name} for ${n}`} name={[`${props.name} for ${n}`, note].filter(Boolean).join(", ")} disabled={props.blocked} busy={receipt?.state === "sending"} onTap={attack} mode={{ source: `${source}|attack`, capability: { d20: true, visibility: "selectable", manual: presses }, valid, onRoll: attack }} />

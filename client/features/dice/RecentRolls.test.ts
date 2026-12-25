@@ -134,26 +134,24 @@ describe("Recent rolls folds as a group (6.1 to 6.3)", () => {
     const markup = render(log());
     assert.match(markup, /^<div data-dice-recent=""/);
     assert.match(markup, /<div data-panel-group=""/);
-    const fold = /<button type="button" data-group-fold="" aria-labelledby="([^"]+)"[^>]*aria-expanded="true"/.exec(markup);
-    assert.ok(fold, "the fold's disclosure, open");
-    assert.match(markup, new RegExp(`<span id="${fold[1]}"[^>]*>Recent rolls</span>`), "named by the group's name alone");
+    assert.match(markup, /<button type="button" data-kind="openLine"[^>]*aria-expanded="true"/, "the fold's line, open");
     assert.equal([...markup.matchAll(/data-roll-row=/g)].length, 2);
-    assert.doesNotMatch(markup, /Thorn 20 Longsword/, "an open group shows no summary");
+    assert.match(markup, /<span[^>]*visibility:hidden[^>]*>(?:<[^>]*>)*Recent rolls(?:<[^>]*>)*Thorn 20 Longsword/, "an open group keeps its folded line's room, unseen");
     assert.match(markup, /Older rolls are in Chat/);
   });
 
-  test("folded: no rows and no link to Chat drawn, and the newest roll as the fold's description", () => {
+  test("folded: no rows and no link to Chat drawn, and the newest roll on the fold's line", () => {
     const markup = render(log(), { folded: true });
-    const fold = /<button type="button" data-group-fold=""[^>]*aria-describedby="([^"]+)" aria-expanded="false"/.exec(markup);
-    assert.ok(fold, "the fold's disclosure, folded, described by its summary");
-    assert.match(markup, new RegExp(`<span id="${fold[1]}"[^>]*>Thorn 20 Longsword</span>`));
+    const fold = /<button type="button" data-kind="openLine"[^>]*aria-expanded="false"[^>]*>([\s\S]*?)<\/button>/.exec(markup);
+    assert.ok(fold, "the fold's line, folded");
+    assert.match(fold[1]!, /Recent rolls[\s\S]*Thorn 20 Longsword/);
     assert.doesNotMatch(markup, /data-roll-row=/);
     assert.doesNotMatch(markup, /Older rolls are in Chat/);
   });
 
-  test("with no rolls the empty line shows, and folded there is no description", () => {
+  test("with no rolls the empty line shows, and folded the line says no roll", () => {
     assert.match(render([]), /No rolls yet/);
-    assert.doesNotMatch(render([], { folded: true }), /aria-describedby/);
+    assert.equal(render([], { folded: true }).replace(/<[^>]*>/g, " ").trim().replace(/\s+/g, " "), "Recent rolls");
   });
 });
 
@@ -180,7 +178,8 @@ describe("Recent rolls' rows (7.6)", () => {
   /** The box of words of the roll line holding `words`. */
   function wordsBox(markup: string, words: string): string {
     const line = '<div style="display:flex;align-items:flex-start;gap:8px">';
-    const box = /<div style="display:flex;align-items:flex-start;gap:8px"><div style="([^"]*)"/.exec(markup.slice(markup.lastIndexOf(line, markup.indexOf(words))));
+    const rows = markup.slice(markup.indexOf("data-roll-row="));
+    const box = /<div style="display:flex;align-items:flex-start;gap:8px"><div style="([^"]*)"/.exec(rows.slice(rows.lastIndexOf(line, rows.indexOf(words))));
     assert.ok(box, `the words' box of ${words}`);
     return box[1]!;
   }
@@ -223,15 +222,15 @@ describe("Recent rolls' rows (7.6)", () => {
     assert.match(markup, new RegExp(`<div style="display:grid;align-content:center;min-height:${theme.touch}px">Bree rolled in secret.</div>`));
   });
 
-  test("Older rolls are in Chat stands out by a quiet button's padding and border, so its words start on the column's edge", () => {
-    const markup = render([]);
-    assert.match(markup, new RegExp(`margin-inline-start:-${theme.space(3) + theme.line.border}px">Older rolls are in Chat`));
+  test("Older rolls are in Chat is a way there, with an arrow after its words", () => {
+    assert.match(render([]), /<button[^>]*data-kind="go"[^>]*>[\s\S]*?Older rolls are in Chat[\s\S]*?<svg/);
   });
 });
 
 test("only own homogeneous d20 repeats get a menu, and fixed repeats omit Secret from their hint", () => {
   const own = render([entry({ type: "dice", by: "p1", to: "all", rolls: [LONGSWORD] })]);
-  assert.match(own, /aria-label="Roll again:[^"]*"[^>]*aria-haspopup="menu"/);
+  const again = (html: string) => /<button[^>]*aria-label="Roll again:[^>]*>/.exec(html)?.[0] ?? "";
+  assert.match(again(own), /aria-haspopup="menu"/);
   assert.match(own, /Hold, right-click or Shift\+F10 for Advantage, Disadvantage or Normal/);
   for (const rolls of [[FREE], [LONGSWORD, FREE], [{ ...LONGSWORD, type: "fire" as const }]]) {
     const html = render([entry({ type: "dice", by: "p1", to: "all", rolls })]);

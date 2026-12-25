@@ -17,12 +17,6 @@ export function rollTest(roll: Pick<DiceRoll, "label" | "save">): D20Test | null
   return null;
 }
 
-/** "DEX save" or "Perception check", as a folded line names an ask (options.ts groupAsks), or null for a plain check, which takes no mark. */
-export function askedTest(words: string): D20Test | null {
-  for (const ability of ABILITY_KEYS) if (words === `${ABILITY_ABBR[ability]} save`) return { kind: "save", ability };
-  return rollTest({ label: words });
-}
-
 /** Only a save or a skill check is marked. A plain ability check never is. */
 export function marksTest(test: D20Test | null): test is D20Test {
   return test !== null && (test.kind === "save" || (test.kind === "check" && test.skill !== undefined));

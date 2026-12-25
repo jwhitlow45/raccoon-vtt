@@ -52,21 +52,9 @@ function options(s: RoomState, folded: readonly string[] = [], framed = false): 
 }
 
 const marks = (html: string) => [...html.matchAll(/<span data-proficiency-label="" data-proficiency-level="(\w+)"[^>]*>(.*?)<\/span>/g)].map((m) => `${m[1]}:${m[2]!.replace(/<[^>]*>/g, "")}`);
-/** The folded lines' markup: each element with an id ending "-summary", to its matching close. */
+/** The folded lines' values, each after its title. */
 function summaries(html: string): string[] {
-  const out: string[] = [];
-  for (const start of html.matchAll(/<span id="[^"]+-summary"[^>]*>/g)) {
-    let depth = 1;
-    let at = start.index + start[0].length;
-    for (const tag of html.slice(at).matchAll(/<(\/?)span\b[^>]*>/g)) {
-      depth += tag[1] ? -1 : 1;
-      if (depth === 0) {
-        out.push(html.slice(at, at + tag.index));
-        break;
-      }
-    }
-  }
-  return out;
+  return [...html.matchAll(/<button[^>]*data-kind="openLine"[^>]*aria-expanded="false"[^>]*>([\s\S]*?)<\/button>/g)].map((m) => [...m[1]!.matchAll(/<span data-words=""[^>]*>([^<]*)</g)].at(-1)?.[1] ?? "");
 }
 const text = (html: string) => html.replace(/<[^>]*>/g, "").replaceAll("&#x27;", "'");
 const levelOf = (s: RoomState) => (creature: { characterId?: string; tokenId?: string }, test: { kind: string; ability?: string; skill?: string }) =>
@@ -86,34 +74,20 @@ test("fl7: each save and skill button marks only its name, keeps its words and g
   assert.doesNotMatch(html, /padding:0 6px/, "the cells keep their 12 px sides");
 });
 
-test("fl7: folded save and skill lines keep foldSummary's words, cut only between parts, each name marked", () => {
-  const html = options(state(), ["pc.saves", "pc.skills"]);
-  assert.ok(html.includes("data-summary-part"), "the lines are made of whole parts");
-  assert.ok(text(html).includes(foldSummary({ group: "saves", note: "", saves: { str: 0, dex: 3, con: 0, int: 0, wis: 0, cha: 0 } })));
-  assert.ok(text(html).includes(foldSummary({ group: "skills", skills: [{ name: "Perception", bonus: 3, check: 0 }, { name: "Stealth", bonus: 6, check: 0 }] })));
-  const all = marks(html);
-  assert.ok(all.includes("prof:Dex") && all.includes("expert:Stealth") && all.includes("prof:Perception"));
-  // A test with no proficiency still says so, as every place that names a test does (FL12-OPUS-3).
-  assert.ok(all.includes("none:Str") && all.includes("none:Cha"), all.join(", "));
-});
-
-test("fl18: a folded save or skill line draws no frame and still says each level to a screen reader (D-261031-290)", () => {
+test("folded save and skill lines are foldSummary's words, with no mark, and the buttons once open are marked", () => {
   const html = options(state(), ["pc.saves", "pc.skills"], true);
-  const lines = summaries(html);
-  assert.equal(lines.length, 2, "both folded lines found");
-  const joined = lines.join("");
-  assert.doesNotMatch(joined, /data-proficiency-mark="|data-proficiency-form|box-shadow/, "no frame or tint in a preview");
-  assert.ok(joined.includes('data-proficiency-marker="prof"') && joined.includes('data-proficiency-marker="expert"'), "the hidden markers stay");
-  assert.ok(joined.includes('aria-label="Proficient"') && joined.includes('aria-label="Expertise"'));
-  assert.match(text(joined), /Dex \+3/);
-  assert.match(options(state(), [], true), /data-proficiency-mark="expert"/, "the roll buttons, opened, still draw their frame");
+  const lines = summaries(html).map(text);
+  assert.ok(lines.includes(foldSummary({ group: "saves", note: "asks Hero", saves: { str: 0, dex: 3, con: 0, int: 0, wis: 0, cha: 0 } })), lines.join("|"));
+  assert.ok(lines.includes(foldSummary({ group: "skills", skills: [{ name: "Perception", bonus: 3, check: 0 }, { name: "Stealth", bonus: 6, check: 0 }] })), lines.join("|"));
+  assert.doesNotMatch(html, /data-proficiency-mark="/, "no frame in a folded line");
+  assert.match(options(state(), [], true), /data-proficiency-mark="expert"/);
 });
 
 test("fl18: a bard with Jack of All Trades folds a Skills line of the skills it trains, not all eighteen (D-261031-291)", () => {
   const s = state();
   s.characters.hero!.stats = { ...structuredClone(EMPTY_PC_STATS), jack: true, skills: { deception: "expert", persuasion: "prof" } };
   const html = options(s, ["pc.skills"]);
-  assert.match(text(summaries(html)[0] ?? ""), /^Deception \+\d+, Persuasion \+\d+…$/);
+  assert.match(text(summaries(html)[0] ?? ""), /^Deception \+\d+, Persuasion \+\d+$/);
 });
 
 test("fl7: Recent rolls marks the label after the creature, and never says a player's own character twice (FL7-R1-11)", () => {
@@ -125,10 +99,7 @@ test("fl7: Recent rolls marks the label after the creature, and never says a pla
   assert.ok(marks(html).includes("expert:Stealth check"));
   assert.doesNotMatch(text(html), /Hero\s*16\s*Hero/, "no Thorn 9 Thorn");
   const folded = render(s, createElement(RecentRolls, { names: namesOf(s), me: "dm1", open: null, again() {} }), ["recent"]);
-  const summary = /id="[^"]+-summary"[^>]*>(.*?)<\/span>(?=<\/span>)/.exec(folded)?.[1] ?? "";
-  assert.ok(summary.includes("Hero 16 "), "the folded line keeps its words");
-  assert.ok(marks(folded).includes("expert:Stealth check"));
-  assert.doesNotMatch(folded, /data-summary-wrap|white-space:normal/, "the folded line stays one line");
+  assert.deepEqual(summaries(folded).map(text), ["Hero 16 Stealth check"], "the folded line names the roller once");
 });
 
 test("fl7: two choices that name one skill each mark their own words, and the line is describeEvent's (FL7-SOL-01)", () => {

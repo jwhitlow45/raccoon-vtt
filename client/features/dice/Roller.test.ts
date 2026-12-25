@@ -11,7 +11,7 @@ import { ReceiptTracker, receiptsSlot } from "./useReceipt.ts";
 
 /*
  * The roller's part of the dice pass (docs/design/design-v1-dice-pass.md 4, 7.4
- * and 7.7): the roll modes as "Next roll" with Adv and Dis joined and
+ * and 7.7): the roll modes as "Next roll" with Adv and Dis as two boxes and
  * Secret apart, the sticky line's row in the middle of its painted box,
  * and the quick dice standing on the field's edge.
  */
@@ -25,6 +25,11 @@ const { PanelHere } = await import("../panels.ts");
 
 function modes(props: Partial<Parameters<typeof RollModes>[0]> = {}): string {
   return renderToStaticMarkup(createElement(RollModes, { adv: false, dis: false, secret: false, dm: true, onPress() {}, ...props }));
+}
+
+/** Each control's opening tag, by its name: a button's, or the input under a choice. */
+function controls(markup: string): Map<string, string> {
+  return new Map([...markup.matchAll(/<(?:button|input)[^>]*aria-label="([^"]+)"[^>]*>/g)].map((m) => [m[1]!, m[0]]));
 }
 
 /** Each button's opening tag, by its name. */
@@ -46,7 +51,7 @@ function inRoom(viewer: Viewer, children: unknown[], scope = new RoomScope(), co
   );
 }
 
-describe("the roll modes: Next roll, Adv and Dis joined, Secret apart (4)", () => {
+describe("the roll modes: Next roll, Adv and Dis as two boxes, Secret apart (4)", () => {
   test("one group named For the next roll, marked, with the visible words inside its name and heard once", () => {
     const markup = modes();
     assert.match(markup, /^<div role="group" aria-label="For the next roll" data-dice-modes=""/);
@@ -57,52 +62,40 @@ describe("the roll modes: Next roll, Adv and Dis joined, Secret apart (4)", () =
     assert.match(markup, /^<div[^>]*style="display:flex;flex-wrap:wrap;align-items:center;gap:8px"/, "the label centered on the controls' middle, 8 px apart");
   });
 
-  test("three toggles by their names, in reading order Adv, Dis, Secret, each with aria-pressed", () => {
-    const named = buttons(modes({ dm: true }));
-    assert.deepEqual([...named.keys()], ["Adv, Advantage", "Dis, Disadvantage", "Secret, Hide from players"]);
-    for (const tag of named.values()) assert.match(tag, /aria-pressed="false"/);
-    assert.deepEqual([...buttons(modes({ dm: false })).keys()], ["Adv, Advantage", "Dis, Disadvantage", "Secret, Only the DM sees it"]);
-    const markup = modes();
-    assert.ok(markup.indexOf(">Adv<") < markup.indexOf(">Dis<") && markup.indexOf(">Dis<") < markup.indexOf("Secret<"));
+  test("three controls by their names, in reading order Adv, Dis, Secret, none on", () => {
+    const named = controls(modes({ dm: true }));
+    assert.deepEqual([...named.keys()], ["Advantage", "Disadvantage", "Secret, Hide from players"]);
+    for (const name of ["Advantage", "Disadvantage"]) {
+      assert.match(named.get(name)!, /type="radio"/);
+      assert.doesNotMatch(named.get(name)!, /checked/);
+    }
+    assert.match(named.get("Secret, Hide from players")!, /role="switch" aria-checked="false"/);
+    assert.deepEqual([...controls(modes({ dm: false })).keys()], ["Advantage", "Disadvantage", "Secret, Only the DM sees it"]);
   });
 
-  test("Adv and Dis are one pill split by one line: their outer corners round, the end half over the start half's edge", () => {
-    const named = buttons(modes());
-    const adv = named.get("Adv, Advantage")!;
-    const dis = named.get("Dis, Disadvantage")!;
-    assert.match(adv, new RegExp(`border-radius:${theme.radius.pill}px 0 0 ${theme.radius.pill}px`));
-    assert.match(dis, new RegExp(`border-radius:0 ${theme.radius.pill}px ${theme.radius.pill}px 0`));
-    assert.match(dis, /margin-inline-start:-1px/);
-    assert.match(adv, /margin-inline-start:0/);
-    for (const tag of [adv, dis]) assert.match(tag, new RegExp(`min-height:${theme.touch}px`));
-    // Both halves in one box, Secret in a box of its own after it.
-    const pair = /<div style="display:flex;flex:none">(.*?)<\/div>/.exec(modes());
-    assert.ok(pair, "the pair's own box");
-    assert.match(pair[1]!, /Advantage[\s\S]*Disadvantage/);
-    assert.doesNotMatch(pair[1]!, /Secret/);
+  test("Adv and Dis are two boxes 4 px apart, in one group of their own that Secret is not in", () => {
+    const pair = /<div role="radiogroup" aria-label="Advantage or Disadvantage" style="([^"]*)">([\s\S]*?)<\/div>/.exec(modes());
+    assert.ok(pair, "the pair's own group");
+    assert.match(pair[1]!, /^gap:4px/);
+    assert.equal([...pair[2]!.matchAll(/data-kind="chooseApart"/g)].length, 2);
+    assert.doesNotMatch(pair[2]!, /Secret/);
   });
 
-  test("Secret stands apart as a pill with its eye, its own width while it shares the line", () => {
-    const markup = modes();
-    const secret = /<span data-dice-secret="" style="([^"]*)">([\s\S]*?)<\/span><\/div>$/.exec(markup);
-    assert.ok(secret, "Secret's box, last in the row");
-    assert.match(secret[1]!, /display:grid;flex:none/);
-    assert.match(secret[2]!, new RegExp(`border-radius:${theme.radius.pill}px`));
-    assert.match(secret[2]!, /<svg/);
+  test("the one that is on is marked, the other not", () => {
+    for (const [on, off, props] of [["Advantage", "Disadvantage", { adv: true }], ["Disadvantage", "Advantage", { dis: true }]] as const) {
+      const named = controls(modes(props));
+      assert.match(named.get(on)!, /checked=""/);
+      assert.doesNotMatch(named.get(off)!, /checked=""/);
+    }
   });
 
-  test("the pressed half takes the app's pressed look and stands over the other, so the split line shows in its accent", () => {
-    const named = buttons(modes({ adv: true }));
-    const adv = named.get("Adv, Advantage")!;
-    const dis = named.get("Dis, Disadvantage")!;
-    assert.match(adv, /aria-pressed="true"/);
-    assert.ok(adv.includes(`background:${theme.color.accentTint};border:1px solid ${theme.color.accent}`), "the accent's tint inside an accent outline");
-    assert.match(adv, /z-index:1/);
-    assert.match(dis, /aria-pressed="false"/);
-    assert.ok(dis.includes(`border:1px solid ${theme.color.border}`));
-    assert.match(dis, /z-index:0/);
-    assert.match(buttons(modes({ dis: true })).get("Dis, Disadvantage")!, /z-index:1/);
-    assert.match(buttons(modes({ secret: true })).get("Secret, Hide from players")!, /aria-pressed="true"/);
+  test("Secret's eye is open while everyone will see the roll, and crossed and lit while only the DM will", () => {
+    const secret = (on: boolean) => /<span data-dice-secret=""[^>]*>([\s\S]*?)<\/span><\/div>$/.exec(modes({ secret: on }))![1]!;
+    const eye = (markup: string) => /<svg[\s\S]*?<\/svg>/.exec(markup)![0];
+    assert.match(eye(secret(false)), /<circle/, "an open eye");
+    assert.doesNotMatch(eye(secret(true)), /<circle/, "a crossed one");
+    assert.match(secret(true), /aria-checked="true"/);
+    assert.ok(secret(true).includes(theme.color.accentTint) && !secret(false).includes(theme.color.accentTint));
   });
 });
 

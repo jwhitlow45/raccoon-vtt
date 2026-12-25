@@ -4,11 +4,9 @@ import { naturalOf, rolledTerms } from "#shared/dice/roll.ts";
 import { creatureName, describeEvent, diceText, keptWords, labelText, personName, rolledFormula, secretRunText, type LogNames } from "#shared/logText.ts";
 import type { DiceResult, DiceRoll, LogEntry } from "#shared/model.ts";
 import type { DiceRollInput } from "#shared/protocol.ts";
-import { Button } from "../../components/Button.tsx";
 import { Empty } from "../../components/Empty.tsx";
-import { IconButton } from "../../components/IconButton.tsx";
-import { Group } from "../../components/Panel.tsx";
-import { MarkedText, ProficiencyLabel } from "../../components/ProficiencyMark.tsx";
+import { Act, Go, Line, Open } from "../../components/kinds/index.ts";
+import { ProficiencyLabel } from "../../components/ProficiencyMark.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { memberInk } from "../../lib/accent.ts";
 import { useScheme } from "../../lib/scheme.ts";
@@ -17,10 +15,11 @@ import { useRoomUi, useRoomView } from "../../state/view.ts";
 import { usePanelHere } from "../panels.ts";
 import { useDiceFolds } from "./diceFolds.ts";
 import { againInput, againNames, askedRoll, modeRepeat, recentRolls, rollVerdict, type RecentRow } from "./logic.ts";
-import { eventMarks, ProficientEvent, type LevelOf } from "./ProficientEvent.tsx";
-import { findMarks, marksTest, rollTarget, rollTest, type TextMark } from "./proficiencyPresentation.ts";
+import { ProficientEvent, type LevelOf } from "./ProficientEvent.tsx";
+import { marksTest, rollTarget, rollTest } from "./proficiencyPresentation.ts";
 import type { DicePanelApi } from "./useDicePanel.ts";
 import { useThrows, useThrowView } from "./throw/useThrows.ts";
+import { OptionFold } from "./OptionFold.tsx";
 import { effectiveRollMode } from "./rollMode.ts";
 import { useRollModeMenu } from "./useRollModeMenu.tsx";
 import { useRollBlocked } from "./useRollOption.ts";
@@ -65,20 +64,6 @@ export function recentSummary(rows: readonly RecentRow[], names: LogNames, dm: b
   const what = first.label !== undefined ? labelText(first.label) : rolledFormula(first);
   const more = row.rolls.length - 1;
   return `${who} ${first.total.toLocaleString("en-US")} ${what}${more > 0 ? ` and ${more} more` : ""}`;
-}
-
-/** recentSummary's words with the test they name marked: an answer's as the Log marks it, a creature's roll at its label. */
-function recentSummaryMarks(rows: readonly RecentRow[], names: LogNames, dm: boolean, levelOf: LevelOf): { text: string; marks: TextMark[] } | null {
-  const text = recentSummary(rows, names, dm);
-  const row = rows[0];
-  if (text === null || !row) return null;
-  if (row.kind === "answer") return eventMarks(row.line, names, dm, levelOf);
-  const first = row.kind === "dice" ? row.rolls[0] : undefined;
-  const target = first ? rollTarget(first) : null;
-  const test = first ? rollTest(first) : null;
-  if (!first || !target || first.label === undefined || !marksTest(test)) return { text, marks: [] };
-  // "Thorn 19 Perception check": the label follows the total.
-  return { text, marks: findMarks(text, [{ label: labelText(first.label), level: levelOf(target, test), after: `${first.total.toLocaleString("en-US")} ` }], creatureName(names, first).length) };
 }
 
 /**
@@ -145,9 +130,6 @@ export const FACE_CHIP: CSSProperties = {
 
 /** A row with no Again keeps a touch target's height, its words in its middle while they take one line. */
 const FLOOR: CSSProperties = { display: "grid", alignContent: "center", minHeight: theme.touch };
-
-/** A quiet button's side padding and its border, which "Older rolls are in Chat" stands outside the column by, so its words start on the column's edge (7.6). */
-const QUIET_INSET = theme.space(3) + theme.line.border;
 
 /**
  * One roll of a row: its total, its creature and label, its dice and its
@@ -306,11 +288,9 @@ function Row(props: { row: RecentRow; names: LogNames; levelOf: LevelOf; me: str
       {shown.map((roll, i) => (
         <RollLine key={i} roll={roll} row={row} names={names} levelOf={props.levelOf} by={personName(names.members, row.by)} lead={single ? who : undefined} end={i === shown.length - 1 ? again : undefined} floor={single} />
       ))}
-      {row.rolls.length > FOLDED && !all ? (
+      {row.rolls.length > FOLDED ? (
         <div>
-          <Button size="sm" variant="quiet" onClick={() => setAll(true)}>
-            Show all {row.rolls.length}
-          </Button>
+          <Open open={all} onClick={() => setAll(!all)}>{`All ${row.rolls.length} rolls`}</Open>
         </div>
       ) : null}
     </li>
@@ -331,12 +311,11 @@ export function RecentRolls(props: { names: LogNames; me: string; open: string |
   const { fold } = useDiceFolds();
   const rows = useMemo(() => recentRolls(log, held), [log, held]);
   const levelOf = useProficiency();
-  const summary = recentSummaryMarks(rows, props.names, dm, levelOf);
   const repeats = againNames(rows, props.me, props.names);
   return (
     // A group is no landmark (components/Panel.tsx), so the mark sits on a plain box around it.
     <div data-dice-recent="" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)" }}>
-      <Group label="Recent rolls" search="dice.recent" {...fold("recent")} summary={summary ? <MarkedText text={summary.text} marks={summary.marks} /> : undefined}>
+      <OptionFold name="recent" title="Recent rolls" search="dice.recent" fold={fold("recent")} value={recentSummary(rows, props.names, dm) ?? undefined}>
         {rows.length === 0 ? (
           <Empty>{pointerWords("No rolls yet. Type a formula or tap a die.")}</Empty>
         ) : (
@@ -346,12 +325,10 @@ export function RecentRolls(props: { names: LogNames; me: string; open: string |
             ))}
           </ol>
         )}
-        <div>
-          <Button size="sm" variant="quiet" onClick={() => ui.openPanel("log", here ? { from: here } : undefined)} style={{ marginInlineStart: -QUIET_INSET }}>
-            Older rolls are in Chat
-          </Button>
-        </div>
-      </Group>
+        <Line>
+          <Go onClick={() => ui.openPanel("log", here ? { from: here } : undefined)}>Older rolls are in Chat</Go>
+        </Line>
+      </OptionFold>
     </div>
   );
 }
@@ -367,5 +344,12 @@ function AgainButton(props: { row: Extract<RecentRow, { kind: "dice" }>; inputs:
     onTap: () => props.again(props.inputs, row.to, throws.origin(), undefined, row.tag),
     onRoll: (override) => { const inputs = modeRepeat(row.rolls, override, row.to); if (inputs) props.again(inputs, row.to, throws.origin(), undefined, row.tag); },
   });
-  return <><IconButton icon="again" label={props.repeat.name} data-rvtt-action={props.repeat.action} title="Roll again" {...menu.buttonProps} style={menu.pressStyle} />{menu.menu}</>;
+  return (
+    <>
+      <Act alone="bare" icon="again" data-rvtt-action={props.repeat.action} title="Roll again" {...menu.kindProps}>
+        {props.repeat.name}
+      </Act>
+      {menu.menu}
+    </>
+  );
 }

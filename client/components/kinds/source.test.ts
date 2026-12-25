@@ -75,7 +75,6 @@ const EYE = /\b(?:name|icon|players)\s*[:=]\s*(?:\{[^{}]*?)?"(?:shown|hidden)"/g
 
 /** The files that draw an eye by its icon's name, with how many. A screen that moves onto the kinds takes its line out. */
 const EYES: Readonly<Record<string, number>> = {
-  "client/features/dice/Roller.tsx": 1,
   "client/pages/ChipMenus.tsx": 1,
   "client/pages/Room.tsx": 1,
 };

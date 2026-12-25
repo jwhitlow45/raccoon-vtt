@@ -5,8 +5,7 @@ import type { CastAsk, RoomState } from "#shared/model.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
 import { useRollModeMenu } from "../useRollModeMenu.tsx";
 import type { RollModeOverride } from "../rollMode.ts";
-import { Button } from "../../../components/Button.tsx";
-import { KEY_REPEATS } from "../../../lib/heldKey.ts";
+import { Act, ActionRow, Leave, Line, Main, Step } from "../../../components/kinds/index.ts";
 import { displayName } from "../../../lib/scene.ts";
 import { scrollBox, startInScrollBox } from "../../../lib/reveal.ts";
 import { theme } from "../../../lib/theme.ts";
@@ -112,9 +111,6 @@ function useSends(): Record<string, CastSend> {
   return useStore(useScoped(castSendsSlot), (s) => s.sends);
 }
 
-/** The roll options' button outline (RollOptions.tsx OptionCell). */
-const OPTION_OUTLINE = `${theme.line.border}px solid ${theme.color.controlBorder}`;
-
 /**
  * Closes the open block once it is done (cast.ts blockDone): its ask
  * waits in the view, when the block becomes the row's waiting line, or
@@ -147,10 +143,9 @@ export function AskForSavesButton(props: { spec: CastBlock; ref?: RefObject<HTML
     store.setState((s) => openedBlock(s, props.spec, pending?.id));
   };
   return (
-    // It acts beside Attack and Damage, so it wears their outline, not the raised look's dim one (docs/design/design-v1-dice-pass.md 7.3).
-    <Button ref={props.ref} size="sm" aria-label={`Ask the DM for saves against ${props.spec.spell}`} onClick={open} style={{ border: OPTION_OUTLINE }}>
-      Ask for saves
-    </Button>
+    <Act ref={props.ref} aria-label={`Ask the DM for saves against ${props.spec.spell}`} onClick={open}>
+      Ask for saves…
+    </Act>
   );
 }
 
@@ -195,7 +190,6 @@ export function RowCast(props: {
 }
 
 const LINE = { fontSize: theme.font.body14, lineHeight: theme.leading.body } as const;
-const BUTTONS = { display: "flex", flexWrap: "wrap", gap: theme.space(1) } as const;
 
 /** One waiting ask (3.2): "Asked the DM for saves. Waiting." with Withdraw, busy until it goes. */
 function WaitingLine(props: { ask: Pick<CastAsk, "id" | "spell">; caster?: string }) {
@@ -207,9 +201,9 @@ function WaitingLine(props: { ask: Pick<CastAsk, "id" | "spell">; caster?: strin
       <span style={{ ...LINE, flex: "1 1 160px" }}>
         {props.caster ? `${props.caster}'s ${props.ask.spell}: asked` : "Asked"} the DM for saves. Waiting.
       </span>
-      <Button size="sm" busy={withdrawing} disabled={!connected} aria-label={`Withdraw the ask for saves against ${props.ask.spell}`} onClick={() => withdrawAsk(env, props.ask.id)}>
+      <Act busy={withdrawing} busyWords="Withdrawing" disabled={!connected} aria-label={`Withdraw the ask for saves against ${props.ask.spell}`} onClick={() => withdrawAsk(env, props.ask.id)}>
         Withdraw
-      </Button>
+      </Act>
     </div>
   );
 }
@@ -237,14 +231,14 @@ function SendStatus(props: { send: CastSend; again?: () => string | null; onClos
       {props.lead ? <div style={{ ...LINE, fontWeight: theme.weight.strong }}>{props.lead}</div> : null}
       {rolled ? <div style={LINE}>{rolled}</div> : null}
       <Note tone={phase === "refused" ? "error" : "info"}>{sendSays(state)}</Note>
-      <div style={BUTTONS}>
-        <Button size="sm" disabled={!connected} aria-label={`Ask again for saves against ${props.send.spell}`} onClick={() => (props.again ? props.again() : askAgain(env, props.send.id))}>
-          Ask again
-        </Button>
-        <Button size="sm" variant="quiet" onClick={close}>
-          Close
-        </Button>
-      </div>
+      <ActionRow
+        leave={<Leave onClick={close}>Close</Leave>}
+        main={
+          <Act disabled={!connected} aria-label={`Ask again for saves against ${props.send.spell}`} onClick={() => (props.again ? props.again() : askAgain(env, props.send.id))}>
+            Ask again
+          </Act>
+        }
+      />
     </div>
   );
 }
@@ -326,7 +320,7 @@ function CastBlockView(props: Parameters<typeof RowCast>[0] & { spec: CastBlock 
     onTap: () => go(true), onRoll: (override) => go(true, override),
   });
 
-  // Focus goes to its first button that takes a tap, which with no target yet is Cancel (6, Accessibility), once the panel has drawn, with the block brought into its scroll box: a phone's sheet opening on an area's ask starts at its top.
+  // Focus goes to its main button, and with no target yet, when that takes no tap, to Cancel (6, Accessibility), once the panel has drawn, with the block brought into its scroll box: a phone's sheet opening on an area's ask starts at its top.
   // Only for a new opening, so a group reopened or a tab picked back keeps the focus on the control the viewer used (docs/design/design-v1-dice-pass.md 6.6).
   useEffect(() => {
     if (spec.opened !== undefined && store.getState().castFocused === spec.opened) return;
@@ -342,7 +336,8 @@ function CastBlockView(props: Parameters<typeof RowCast>[0] & { spec: CastBlock 
         const b = scroller.getBoundingClientRect();
         if (r.top < b.top || r.bottom > b.bottom) startInScrollBox(box, Math.max(theme.space(2), scroller.clientHeight - box.offsetHeight - theme.space(4)));
       }
-      box.querySelector<HTMLButtonElement>("button:not([disabled])")?.focus({ preventScroll: true });
+      const can = 'button:not([disabled], [aria-disabled="true"])';
+      (box.querySelector<HTMLButtonElement>(`[data-main] ${can}`) ?? box.querySelector<HTMLButtonElement>(`[data-kind="leave"]${can.slice("button".length)}`))?.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
   }, []);
@@ -387,7 +382,7 @@ function CastBlockView(props: Parameters<typeof RowCast>[0] & { spec: CastBlock 
   const busy = sentPhase === "sending";
   const settledBadly = sent && (sentPhase === "refused" || sentPhase === "unknown");
   return (
-    <div ref={group} role="group" aria-label={`Ask for saves: ${spec.spell}`} style={{ display: "grid", gap: theme.space(1), paddingTop: theme.space(1) }}>
+    <div ref={group} role="group" aria-label={`Ask for saves: ${spec.spell}`} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2), paddingTop: theme.space(1) }}>
       <div style={LINE}>{fillLine(fill, spec.spell, slot)}</div>
       <div aria-live="polite" style={LINE}>
         {entries !== null ? (
@@ -401,55 +396,49 @@ function CastBlockView(props: Parameters<typeof RowCast>[0] & { spec: CastBlock 
           targetsLine(targetNames)
         )}
       </div>
-      {level?.own ? <OwnLevel spell={spec.spell} min={level.min} value={level.value} onChange={(n) => store.setState((s) => (s.cast === spec ? { cast: { ...spec, slot: n } } : {}))} /> : null}
+      {/* The block's own casting level, for a leveled spell whose row has none, as for Hold Person (3.1). */}
+      {level?.own ? (
+        <Line>
+          <Step label={`Casting level for ${spec.spell}`} value={level.value} min={level.min} max={9} words={(n) => `Level ${n}`} onChange={(n) => store.setState((s) => (s.cast === spec ? { cast: { ...spec, slot: n } } : {}))} />
+        </Line>
+      ) : null}
       {settledBadly ? (
         <SendStatus send={sent} again={again} onClosed={cancel} />
       ) : (
         <>
-          <div style={BUTTONS}>
-            <Button {...rollMenu.buttonProps} aria-describedby={rollMenu.describe()} style={rollMenu.pressStyle} size="sm" variant="primary" busy={busy} disabled={reason !== null} title={reason ?? undefined}>
-              {words.first}
-            </Button>{rollMenu.menu}
-            <Button size="sm" variant="quiet" disabled={busy} onClick={cancel}>
-              Cancel
-            </Button>
-          </div>
-          {words.dmRolls ? (
-            <div style={BUTTONS}>
-              <Button size="sm" busy={busy} disabled={reason !== null} title={reason ?? undefined} onClick={() => go(false)}>
-                {words.dmRolls}
-              </Button>
-            </div>
-          ) : null}
-          {/* With no target the targets line says what to do. */}
-          {reason !== null && reason !== SELECT_TARGETS && !busy ? <Note>{reason}</Note> : null}
           {/* The Area tool's own way in, hidden with Areas (docs/design/design-v1-features.md 3). */}
           {preset ? (
             <Module id="areas">
-              <div style={BUTTONS}>
-                <Button size="sm" onClick={placeArea}>
-                  Place its area
-                </Button>
-              </div>
+              <Line>
+                <Act onClick={placeArea}>Place its area</Act>
+              </Line>
             </Module>
           ) : null}
+          {/* With no target the targets line says what to do. */}
+          {reason !== null && reason !== SELECT_TARGETS && !busy ? <Note>{reason}</Note> : null}
+          <ActionRow
+            leave={
+              <Leave disabled={busy} onClick={cancel}>
+                Cancel
+              </Leave>
+            }
+            act={
+              words.dmRolls ? (
+                <Act disabled={busy} why={reason ?? undefined} onClick={() => go(false)}>
+                  {words.dmRolls}
+                </Act>
+              ) : undefined
+            }
+            main={
+              <Main {...rollMenu.kindProps} aria-describedby={rollMenu.describe()} busy={busy} busyWords="Asking the DM" why={reason ?? undefined}>
+                {words.first}
+              </Main>
+            }
+          />
+          {rollMenu.menu}
         </>
       )}
     </div>
-  );
-}
-
-/** The block's own casting level, for a leveled spell whose row has no stepper, as for Hold Person (3.1). */
-function OwnLevel(props: { spell: string; min: number; value: number; onChange(n: number): void }) {
-  const set = (n: number) => props.onChange(Math.max(props.min, Math.min(9, n)));
-  return (
-    <span role="group" {...KEY_REPEATS} aria-label={`Casting level for ${props.spell}`} style={{ display: "inline-flex", alignItems: "center", gap: theme.space(1) }}>
-      <Button size="sm" icon="minus" iconOnly="always" aria-label={`Casting level for ${props.spell}, lower`} disabled={props.value <= props.min} onClick={() => set(props.value - 1)} />
-      <span aria-live="polite" style={{ minWidth: 48, textAlign: "center", fontSize: theme.font.body14, fontWeight: theme.weight.strong, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
-        Level {props.value}
-      </span>
-      <Button size="sm" icon="plus" iconOnly="always" aria-label={`Casting level for ${props.spell}, higher`} disabled={props.value >= 9} onClick={() => set(props.value + 1)} />
-    </span>
   );
 }
 

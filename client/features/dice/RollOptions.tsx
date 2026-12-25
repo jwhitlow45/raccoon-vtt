@@ -1,5 +1,5 @@
 import { pointerWords } from "../../lib/pointerWords.ts";
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { bonusFor, type D20Test, type NamedRoll } from "#shared/dice/bonus.ts";
 import { attackTest } from "#shared/dice/named.ts";
 import { critRuleOf } from "#shared/dice/crit.ts";
@@ -12,19 +12,18 @@ import { pcSlots } from "#shared/rules/pcStats.ts";
 import type { Proficiency } from "#shared/rules/proficiency.ts";
 import { SKILLS } from "#shared/rules/skills.ts";
 import { ABILITY_ABBR as ABILITY_SHORT } from "#shared/rules/skills.ts";
-import { Button } from "../../components/Button.tsx";
-import { Chip } from "../../components/Chip.tsx";
 import { Input } from "../../components/Field.tsx";
+import { Act, PickAny, Pill, Step, TurnOn, TurnOnInBar } from "../../components/kinds/index.ts";
+import { LOOKS, wear } from "../../components/kinds/look.ts";
+import { Words } from "../../components/kinds/Press.tsx";
 import { Loading } from "../../components/Loading.tsx";
-import { Group, Help, sectionLabelLook } from "../../components/Panel.tsx";
+import { Help, sectionLabelLook } from "../../components/Panel.tsx";
 import { markedBy, ProficiencyLabel, proficiencyBox, spokenProficiency } from "../../components/ProficiencyMark.tsx";
 import { ScrollStrip } from "../../components/ScrollStrip.tsx";
-import { Switch } from "../../components/Switch.tsx";
-import { WholeParts } from "../../components/WholeParts.tsx";
 import { nameShowing, tabKeyIndex, VISUALLY_HIDDEN } from "../../lib/a11y.ts";
-import { KEY_REPEATS } from "../../lib/heldKey.ts";
 import { scrollBox, startInScrollBox } from "../../lib/reveal.ts";
 import { displayName } from "../../lib/scene.ts";
+import { GAPS } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomStore, useRoomView } from "../../state/view.ts";
 import { abilityOp, openRecord } from "../combat/logic.ts";
@@ -37,7 +36,7 @@ import { SrdLoadFailed } from "../monsters/SrdLoadFailed.tsx";
 import { useOpenPcStats } from "../pcstats/open.ts";
 import { d20Text, parseBonus, requestRollSource } from "../rolls/card.ts";
 import { editsPcStats, ownsCharacter } from "../tokens/access.ts";
-import { Note, SmallButton } from "../tokens/ui.tsx";
+import { Note } from "../tokens/ui.tsx";
 import { creatureBlock, creatureLevelsKnown, creatureProficiency, creatureRolls, type CreatureRolls, type DiceView } from "./creature.ts";
 import { CreatureCard, DICE_CARD } from "./CreatureCard.tsx";
 import { creatureLook } from "./creatureLook.ts";
@@ -52,7 +51,6 @@ import {
   dayCount,
   dayUseOf,
   foldSummary,
-  foldSummaryParts,
   groupAsks,
   groupNote,
   initiativeRow,
@@ -88,7 +86,6 @@ import {
   loggedRowTag,
   type Marks,
   type Pickable,
-  type SummaryPart,
   type TypedBonus,
 } from "./options.ts";
 import { findRolls, rollsOf } from "./logic.ts";
@@ -96,6 +93,7 @@ import { useOption, useOptionStore } from "./optionState.ts";
 import { presetFor } from "./presets.ts";
 import { attackRow, namedAttackKey, useRowCritical } from "./rowCritical.ts";
 import { marksTest } from "./proficiencyPresentation.ts";
+import { OptionFold } from "./OptionFold.tsx";
 import { useDiceView } from "./useDiceView.ts";
 import { GroupOptions } from "./groupSave/GroupOptions.tsx";
 import { useStartGroupSave } from "./groupSave/start.ts";
@@ -501,7 +499,11 @@ function CardBody(props: Shown) {
   return (
     <>
       {ctx.blocked ? <Note tone="info">{ctx.blocked}</Note> : null}
-      {ctx.played ? <Switch label={`Ask ${props.name} to roll saves and checks`} checked={!askOff} onChange={(on) => store.setState((s) => ({ askOff: { ...s.askOff, [ctx.key]: !on } }))} /> : null}
+      {ctx.played ? (
+        <TurnOn on={!askOff} onChange={(on) => store.setState((s) => ({ askOff: { ...s.askOff, [ctx.key]: !on } }))}>
+          {`Ask ${props.name} to roll saves and checks`}
+        </TurnOn>
+      ) : null}
       {/* While dying, its death save is the one roll it makes, so it leads (W7B-P-19). */}
       {dying ? <DeathSaveCell ctx={ctx} bonus={init === null ? null : (numbers?.deathSave ?? 0)} /> : null}
       {deathNotes.length > 0 ? <Help>{joinSentences(deathNotes)}</Help> : null}
@@ -526,35 +528,6 @@ function CardBody(props: Shown) {
       )}
     </>
   );
-}
-
-/**
- * A folded line whose saves and skills name their level to a screen reader and draw nothing (D-261031-290):
- * a frame belongs where dice roll, and this line only previews. Cut only between whole parts. Nothing to say leaves no line.
- */
-function markedSummary(ctx: Ctx, parts: readonly SummaryPart[]): ReactNode {
-  if (parts.length === 0) return "";
-  return (
-    <WholeParts
-      words={parts.map((part) => part.join + part.lead + part.name + part.rest).join("")}
-      parts={parts.map((part) => ({
-        join: part.join,
-        node: (
-          <>
-            {part.lead}
-            <SummaryName level={marksTest(part.test) ? creatureProficiency(ctx.dice, ctx.creature, part.test) : null} name={part.name} />
-            {part.rest}
-          </>
-        ),
-      }))}
-    />
-  );
-}
-
-/** A folded line's part name: plain text, with the hidden marker that says "Proficient" or "Expertise" to a screen reader, and none for a part that names no test. */
-function SummaryName(props: { level: Proficiency | null; name: string }) {
-  if (props.level === null) return <>{props.name}</>;
-  return <ProficiencyLabel level={props.level} bare>{props.name}</ProficiencyLabel>;
 }
 
 /**
@@ -613,7 +586,7 @@ function OptionGroups(props: Shown) {
       ) : null}
       {/* An area spell with no row of its own offers its slot here, under the creature's options (D-261127-403). */}
       <SlotOffers creatureKey={ctx.key} others={spells.map((r) => r.name)} />
-      <Group label="Saves and checks" search="dice.saves" {...groupFold("saves")} summary={markedSummary(ctx, foldSummaryParts({ group: "saves", note: sharedNote, saves: numbers ? Object.fromEntries(ABILITY_KEYS.map((a) => [a, numbers.abilities[a].save])) : null }, asks.saves))}>
+      <OptionFold name="saves" title="Saves and checks" search="dice.saves" fold={groupFold("saves")} value={foldSummary({ group: "saves", note: sharedNote, saves: numbers ? Object.fromEntries(ABILITY_KEYS.map((a) => [a, numbers.abilities[a].save])) : null }, asks.saves)}>
         {reminders([...saveTests, ...checkTests])}
         <Grid label="Saves" note={numbers ? saveNote : undefined}>
           {ABILITY_KEYS.map((a) =>
@@ -631,28 +604,25 @@ function OptionGroups(props: Shown) {
             return <D20Cell key={a} ctx={ctx} test={{ kind: "check", ability: a }} bonus={bonus} text={`${ABILITY_SHORT[a]} ${signedText(bonus)}`} common={checkCommon} />;
           })}
         </Grid>
-      </Group>
-      <Group
-        label="Skills"
+      </OptionFold>
+      <OptionFold
+        name="skills"
+        title="Skills"
         search="dice.skills"
-        {...groupFold("skills")}
-        summary={markedSummary(
-          ctx,
-          foldSummaryParts(
-            {
-              group: "skills",
-              skills: numbers
-                ? SKILL_KEYS.map((s) => ({
-                    key: s,
-                    name: SKILLS[s].name,
-                    bonus: bonusFor(numbers, { kind: "check", ability: SKILLS[s].ability, skill: s }) ?? 0,
-                    check: bonusFor(numbers, { kind: "check", ability: SKILLS[s].ability }) ?? 0,
-                    ...(levelsKnown ? { level: creatureProficiency(dice, creature, { kind: "check", ability: SKILLS[s].ability, skill: s }) } : {}),
-                  }))
-                : [],
-            },
-            asks.skills,
-          ),
+        fold={groupFold("skills")}
+        value={foldSummary(
+          {
+            group: "skills",
+            skills: numbers
+              ? SKILL_KEYS.map((s) => ({
+                  name: SKILLS[s].name,
+                  bonus: bonusFor(numbers, { kind: "check", ability: SKILLS[s].ability, skill: s }) ?? 0,
+                  check: bonusFor(numbers, { kind: "check", ability: SKILLS[s].ability }) ?? 0,
+                  ...(levelsKnown ? { level: creatureProficiency(dice, creature, { kind: "check", ability: SKILLS[s].ability, skill: s }) } : {}),
+                }))
+              : [],
+          },
+          asks.skills,
         )}
       >
         {reminders(skillTests)}
@@ -665,7 +635,7 @@ function OptionGroups(props: Shown) {
             return <D20Cell key={s} ctx={ctx} test={{ kind: "check", ability, skill: s }} bonus={bonus} text={`${SKILLS[s].name} ${signedText(bonus)}`} common={checkCommon} />;
           })}
         </div>
-      </Group>
+      </OptionFold>
       {ACTION_SECTIONS.map(([section, title]) => {
         const these = named.filter((r) => r.section === section);
         const multiattack = section === "actions" ? rolls.multiattack : null;
@@ -673,39 +643,39 @@ function OptionGroups(props: Shown) {
         const attacks = attacksOf(these);
         const note = joinSentences([attacks.length > 0 ? attacksLine(presetOf({ kind: "attack" }), attacks) : "", multiattack !== null ? `Multiattack. ${multiattack}` : ""]);
         return (
-          <Group key={section} label={title} {...groupFold(section)} summary={foldSummary({ group: "rows", rows: these.map((r) => ({ name: r.name, used: markOf(ctx.marks, r.key, "recharge") !== undefined })) }, asks[section])}>
-            <div role="group" aria-label={title} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)" }}>
-              {note ? <Help style={{ paddingBottom: theme.space(2) }}>{note}</Help> : null}
+          <OptionFold key={section} name={section} title={title} fold={groupFold(section)} value={foldSummary({ group: "rows", rows: these.map((r) => ({ name: r.name, used: markOf(ctx.marks, r.key, "recharge") !== undefined })) }, asks[section])}>
+            <div role="group" aria-label={title} style={ROWS}>
+              {note ? <Help>{note}</Help> : null}
               {these.map((r) => (
                 <NamedRow key={r.key} ctx={ctx} named={r} />
               ))}
             </div>
-          </Group>
+          </OptionFold>
         );
       })}
       {numbers?.spellAttack !== undefined || numbers?.spellDc !== undefined || spells.length > 0 ? (
-        <Group label="Spells" {...groupFold("spells")} summary={foldSummary({ group: "spells", dc: numbers?.spellDc, attack: numbers?.spellAttack, count: spells.length }, asks.spells)}>
-          <div role="group" aria-label="Spells" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)" }}>
+        <OptionFold name="spells" title="Spells" fold={groupFold("spells")} value={foldSummary({ group: "spells", dc: numbers?.spellDc, attack: numbers?.spellAttack, count: spells.length }, asks.spells)}>
+          <div role="group" aria-label="Spells" style={ROWS}>
             {numbers?.spellDc !== undefined || spellNote ? (
-              <Help style={{ paddingBottom: theme.space(2) }}>{joinSentences([numbers?.spellDc !== undefined ? `Save DC ${numbers.spellDc}` : "", spellNote])}</Help>
+              <Help>{joinSentences([numbers?.spellDc !== undefined ? `Save DC ${numbers.spellDc}` : "", spellNote])}</Help>
             ) : null}
             {numbers?.spellAttack !== undefined ? (
-              <div style={{ ...ROW, gridTemplateColumns: "repeat(3, minmax(0, 1fr))", display: "grid", gap: theme.space(1) }}>
+              <div style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))", display: "grid", gap: theme.space(1) }}>
                 <div style={{ gridColumn: "span 2" }}>
                   <D20Cell ctx={ctx} test={{ kind: "attack", spell: true }} bonus={numbers.spellAttack} text={`Spell attack ${signedText(numbers.spellAttack)}`} label="Spell attack" />
                 </div>
               </div>
             ) : null}
             {spellLevels(spells).map((level) => (
-              <div key={level.label ?? "all"} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)" }}>
-                {level.label ? <h4 style={{ margin: 0, ...ROW, ...sectionLabelLook() }}>{level.label}</h4> : null}
+              <div key={level.label ?? "all"} style={ROWS}>
+                {level.label ? <h4 style={{ margin: 0, ...sectionLabelLook() }}>{level.label}</h4> : null}
                 {level.rows.map((r) => (
                   <NamedRow key={r.key} ctx={ctx} named={r} />
                 ))}
               </div>
             ))}
           </div>
-        </Group>
+        </OptionFold>
       ) : null}
     </div>
   );
@@ -733,9 +703,7 @@ function BonusField(props: { ctx: Ctx; typed: TypedBonus; addBlock: (() => void)
       <Note>{noNumbersNote({ name: ctx.name, hidden, rollsHere })}</Note>
       {props.addBlock ? (
         <div>
-          <SmallButton wrap onClick={props.addBlock}>
-            Add a stat block
-          </SmallButton>
+          <Act onClick={props.addBlock}>Add a stat block</Act>
         </div>
       ) : null}
       {rollsHere ? (
@@ -792,23 +760,10 @@ function GroupLabel(props: { children: ReactNode; note?: string | undefined }) {
   );
 }
 
-/** The option buttons' outline (OptionCell), which a row's other actions share (docs/design/design-v1-dice-pass.md 7.3). */
-const OPTION_OUTLINE = `${theme.line.border}px solid ${theme.color.controlBorder}`;
-
-/**
- * One part of a named row's controls line, grown to share each line it
- * stands on at every size (docs/design/design-v1-dice-pass.md 7.2), so Hunter's
- * Mark or a slot stepper never stands alone at the end of a wrapped line.
- * A grid, so the control inside stretches to the part's width. The row's
- * own option cells grow by themselves (OptionCell `fill`), and this holds
- * what takes no such style: a chip, a stepper, another file's button.
- */
-function Fill(props: { children: ReactNode }) {
-  return <span style={{ display: "grid", flex: "1 1 auto", minWidth: 0 }}>{props.children}</span>;
-}
-
-/** A named roll's rows sit between 1 px lines with `space(2)` above and below (3.2). */
-const ROW = { paddingBlock: theme.space(2), borderTop: `${theme.line.border}px solid ${theme.color.border}` } as const;
+/** The rows of named rolls: their room alone parts them, twice what stands between a row's own lines. */
+const ROWS = { display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: GAPS.groups } as const;
+/** One line of a row's buttons. */
+const BUTTONS = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: GAPS.dense } as const;
 
 function Grid(props: { label: string; note?: string; children: ReactNode }) {
   return (
@@ -821,11 +776,14 @@ function Grid(props: { label: string; note?: string; children: ReactNode }) {
 }
 
 /**
- * One option: a 44 px button on one line, its words and a short tag for its preset ("Dis", "+1d4"), busy
- * until its line lands. Its result shows in the panel's newest-roll line at the top (the project owner,
- * 2026-10-17: "it should just be in the header"), so a row never grows when a roll lands.
+ * One option: an Act of a grid, its words and a short tag for its preset
+ * ("Dis", "+1d4"), busy until its line lands. Its result shows in the
+ * panel's newest-roll line at the top, so a row never grows when a roll
+ * lands. It is drawn here in the look of the kind, since an Act holds one
+ * line of words, and has no place for the tag nor for the frame of a save or
+ * skill it is proficient in.
  */
-function OptionCell(props: { text: string; level?: Proficiency | undefined; tag?: string | undefined; name: string; title?: string; creature?: ActorTarget; row: string; disabled: string | null; onTap(override?: RollModeOverride): void; mode?: RollModeCapability; source?: string; valid?(): boolean; pressed?: boolean; grow?: boolean; fill?: boolean; nowrap?: boolean; turnWait?: { waits: boolean; shown: boolean } }) {
+function OptionCell(props: { text: string; level?: Proficiency | undefined; tag?: string | undefined; name: string; title?: string; creature?: ActorTarget; row: string; disabled: string | null; onTap(override?: RollModeOverride): void; mode?: RollModeCapability; source?: string; valid?(): boolean; fill?: boolean; nowrap?: boolean; turnWait?: { waits: boolean; shown: boolean } }) {
   const { waiting: rolling } = useRowResult(props.row);
   // A cell that sends the turn's record waits with a turn change on its way, busy to a reader at once and its mark after the shared delay.
   const waiting = rolling || props.turnWait?.waits === true;
@@ -834,57 +792,64 @@ function OptionCell(props: { text: string; level?: Proficiency | undefined; tag?
   // Its roll is for this creature, whose Secret start the panel reads as it rolls.
   const manual = useRollPresses(props.creature ? [props.creature] : []);
   const menu = useRollModeMenu({ source: props.source ?? JSON.stringify([props.row, props.name, props.text, props.tag]), name: props.name, title: props.title, capability: props.mode ? { ...props.mode, manual } : { d20: false, visibility: "creature" }, disabled: waiting || props.disabled !== null, dm, valid: props.valid, onTap: () => props.onTap(), onRoll: props.onTap });
-  const { tooltipHold: _hold, ...events } = menu.buttonProps;
+  const off = props.disabled !== null;
+  const { style: look, ...marks } = wear("act", off ? "off" : waiting ? "busy" : "rest");
   return (
     <>
     <button
-      {...events}
+      {...menu.kindProps}
+      {...marks}
       type="button"
       aria-label={nameShowing(props.tag ? `${props.text} ${props.tag}` : props.text, props.name)}
       aria-busy={waiting ? true : undefined}
       {...markedBy(props.level, "box")}
-      disabled={props.disabled !== null}
+      disabled={off}
       title={props.disabled ?? props.name}
       style={{
-        minHeight: theme.touch,
+        ...look,
         padding: `0 ${theme.space(3)}px`,
         display: "flex",
         // The words never cut: a tag with no room beside them goes under them, and the button grows a line.
         flexWrap: "wrap",
         alignItems: "center",
         alignContent: "center",
-        // In a row's controls line the cell grows with its line, and its words stay in its middle (docs/design/design-v1-dice-pass.md 7.2).
+        // In a row's line of buttons the cell grows with its line, and its words stay in its middle (docs/design/design-v1-dice-pass.md 7.2).
         justifyContent: props.fill ? "center" : "space-between",
         columnGap: theme.space(1),
         rowGap: 0,
-        // A named row's cell keeps its own width, and wraps its words rather than run past the panel's edge.
-        flex: props.grow || props.fill ? "1 1 auto" : "0 1 auto",
-        maxWidth: "100%",
-        borderRadius: theme.radius.md,
-        border: OPTION_OUTLINE,
-        background: theme.color.surfaceRaised,
-        // A save or skill's level shows on the cell's own border (D-261030-527), so its words stay where they were.
-        ...proficiencyBox(props.level, theme.color.surfaceRaised),
-        color: props.disabled !== null ? theme.color.textDisabled : theme.color.text,
-        fontFamily: theme.font.body,
-        cursor: props.disabled !== null || waiting ? "default" : "pointer",
+        flex: props.fill ? "1 1 auto" : "0 1 auto",
         minWidth: 0,
-        width: props.grow === false || props.fill ? undefined : "100%",
+        // A named row's cell keeps its own width, and wraps its words rather than run past the panel's edge.
+        width: props.fill ? undefined : "100%",
+        maxWidth: "100%",
+        lineHeight: theme.leading.tight,
+        // A save or skill's level shows on the cell's own border (D-261030-527), so its words stay where they were.
+        ...levelFrame(props.level),
         ...menu.pressStyle,
       }}
     >
       {/* Skills keep their names whole in wider columns. Other options may wrap inside the cell. */}
-      <span style={{ minWidth: 0, fontSize: theme.font.body14, fontWeight: theme.weight.strong, textAlign: props.fill ? "center" : "left", overflowWrap: "anywhere", whiteSpace: props.nowrap ? "nowrap" : undefined }}>
+      <Words style={{ textAlign: props.fill ? "center" : "start", overflowWrap: "anywhere", whiteSpace: props.nowrap ? "nowrap" : undefined }}>
         <MarkedName text={props.text} level={props.level} />
-        {marked ? "…" : null}
-      </span>
+        {/* It takes no room, so no word and no other button moves as a roll starts and lands. */}
+        {marked ? <span style={{ display: "inline-block", width: 0, whiteSpace: "nowrap" }}>…</span> : null}
+      </Words>
       {/* A space between the two, which a flex row does not draw, so the words stay words to a reader of the page's text. */}
       {props.tag ? " " : null}
-      {props.tag ? <span style={{ flex: "none", fontSize: theme.font.tiny, fontWeight: theme.weight.strong, color: theme.color.textMuted, whiteSpace: "nowrap" }}>{props.tag}</span> : null}
+      {props.tag ? <Words style={{ flex: "none", fontSize: theme.font.tiny, color: off ? undefined : theme.color.textMuted, whiteSpace: "nowrap" }}>{props.tag}</Words> : null}
     </button>
     {menu.menu}
     </>
   );
+}
+
+/** A level's frame on a cell at rest, and the same frame under a mouse and a press, where the kind's own rules would draw the plain edge (globals.css data-taps). */
+function levelFrame(level: Proficiency | undefined): CSSProperties {
+  const at = (fill: string) => proficiencyBox(level, fill);
+  const rest = at(LOOKS.act.rest.backgroundColor);
+  if (rest.borderColor === undefined) return {};
+  const under = (name: "hover" | "press") => ({ [`--kind-${name}-edge`]: "currentColor", [`--kind-${name}-line`]: at(`var(--kind-${name}-fill)`).boxShadow });
+  return { ...rest, ...under("hover"), ...under("press") } as CSSProperties;
 }
 
 /** "DEX +7", "Sleight of Hand d20": a cell's words, the name before its bonus naming its level. The cell's border draws the mark. */
@@ -904,7 +869,7 @@ function MarkedName(props: { text: string; level: Proficiency | undefined }) {
  * where its tap goes. With `unknown` the creature has no numbers here, and
  * the tap goes by the bonus typed (options.ts typedTap).
  */
-function D20Cell(props: { ctx: Ctx; test: D20Test; bonus: number; unknown?: { typed: TypedBonus }; text: string; label?: string; critOn?: 18 | 19; rowKey?: string; grow?: boolean; fill?: boolean; common?: readonly string[]; contextVersion?: string }) {
+function D20Cell(props: { ctx: Ctx; test: D20Test; bonus: number; unknown?: { typed: TypedBonus }; text: string; label?: string; critOn?: 18 | 19; rowKey?: string; fill?: boolean; common?: readonly string[]; contextVersion?: string }) {
   const { ctx, test } = props;
   const option = useRollOption(ctx.card ? undefined : "dice");
   const liveRoom = useRoomStore();
@@ -941,7 +906,6 @@ function D20Cell(props: { ctx: Ctx; test: D20Test; bonus: number; unknown?: { ty
       name={[`${label}${level ? spokenProficiency(level) : ""}`, how, words].filter(Boolean).join(", ")}
       row={row}
       disabled={ctx.blocked ?? tap.waits}
-      grow={props.grow}
       fill={props.fill}
       onTap={(override) =>
         option.d20({
@@ -1005,9 +969,9 @@ function InitiativeCell(props: { ctx: Ctx; bonus: number; bonusText: string }) {
     <div style={{ display: "grid", gap: theme.space(1) }}>
       <div style={{ display: "grid", gridTemplateColumns: scored ? "repeat(2, minmax(0, 1fr))" : "minmax(0, 1fr)", gap: theme.space(1) }}>
         {scored ? (
-          <SmallButton wrap disabled={ctx.blocked !== null} onClick={() => option.setInitiative(entry.id, score, dm)} label={`Score ${score}, sets its row`}>
+          <Act disabled={ctx.blocked !== null} onClick={() => option.setInitiative(entry.id, score, dm)} aria-label={`Score ${score}, sets its row`}>
             {`Score ${score}`}
-          </SmallButton>
+          </Act>
         ) : null}
         <div style={{ minWidth: 0 }}>
           <OptionCell
@@ -1067,22 +1031,18 @@ function useRowUse() {
   const actions = useRoomActions();
   const [sent, setSent] = useState<{ what: string; n: number } | null>(null);
   const pending = useAnyPending(sent === null ? [] : [sent.n]);
-  const [status, setStatus] = useState<{ text: string; refused: boolean } | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
   return {
     busy: pending ? (sent?.what ?? null) : null,
     status,
     send(what: string, op: ClientOp) {
       if (pending) return;
-      const n = actions.dispatch(op, { quiet: true, onAnswer: (answer, refusal) => setStatus(answer === "refused" ? { text: reasonText(refusal), refused: true } : null) });
-      if (n === null) setStatus({ text: "That could not be sent.", refused: true });
+      const n = actions.dispatch(op, { quiet: true, onAnswer: (answer, refusal) => setStatus(answer === "refused" ? reasonText(refusal) : null) });
+      if (n === null) setStatus("That could not be sent.");
       else {
         setSent({ what, n });
         setStatus(null);
       }
-    },
-    /** Why a control that is off cannot act now, for a touch that never hears its described reason, as the uses list says it (combat/CombatUses.tsx). */
-    why(text: string) {
-      setStatus({ text, refused: false });
     },
     /** A roll's mark of a recharge it went with (markOnRoll): never a refusal to show, so nothing waits on it. */
     mark(op: ClientOp) {
@@ -1092,12 +1052,13 @@ function useRowUse() {
 }
 
 /**
- * One named roll (4.2), in two lines (docs/design/design-v1-dice-ui.md 4.3): its
- * header, the name with its uses and recharge, Used, and its numbers as a
- * stat block reads them ("+6 to hit, 1d8+3 Slashing", "DC 14 DEX, 2d8
- * Radiant"), then one line of controls that wraps only where the panel is
- * too narrow: Attack, Damage, Critical, each rider, Heal, a plain roll, a
- * group save, Recharge and a spell's slot level.
+ * One named roll (4.2): its header, the name with its uses and recharge,
+ * Used, and its numbers as a stat block reads them ("+6 to hit, 1d8+3
+ * Slashing", "DC 14 DEX, 2d8 Radiant"), then what a press rolls: Attack,
+ * Damage, a group save, Heal, a plain roll and Recharge. What changes the
+ * next damage, Critical, each rider and a spell's slot level, stands on a
+ * line of its own under them. Critical alone ends the line of buttons, so a
+ * plain weapon takes two lines.
  *
  * Used and an X/Day ability's count are room state (docs/design/design-v1-combat-controls.md
  * 6): Used marks a recharge used or ready, Use spends one X/Day use, and a
@@ -1114,7 +1075,6 @@ function NamedRow(props: { ctx: Ctx; named: NamedRoll }) {
   const slotPicked = useOption((s) => s.slots[rowKey]);
   const rowUse = useRowUse();
   const turnWait = useTurnWait();
-  const noneId = useId();
   const character = slotCaster(ctx);
   const slots = character && props.named.section === "spells" ? pcSlots(character, props.named.key) : null;
   // Where Pact Magic is the only pool that covers the spell, its level starts at the Pact level (docs/design/design-v1-slots.md 3.2, D-261127-401).
@@ -1153,8 +1113,16 @@ function NamedRow(props: { ctx: Ctx; named: NamedRoll }) {
   const hasDamage = named.damage.length > 0;
   const player = ctx.dice.you.role === "player";
   const askRef = useRef<HTMLButtonElement>(null);
+  const riding = named.damage.some((part) => part.optional);
+  const ownLine = riding || slot !== null;
+  const critPill =
+    hasDamage && canCrit ? (
+      <Pill picked={crit} onClick={() => pressCrit(!crit)} aria-label={`Critical Hit for ${named.name}'s next damage`} title={CRIT_WORDS[critRule]}>
+        Critical
+      </Pill>
+    ) : null;
   return (
-    <div style={{ ...ROW, display: "grid", gap: theme.space(1) }}>
+    <div data-named-roll="" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: GAPS.dense }}>
       <div style={{ display: "flex", alignItems: "center", gap: theme.space(2) }}>
         {/*
          * One run of text: the name, then its uses and numbers after it on the same line, wrapping as words where the name is long.
@@ -1166,34 +1134,18 @@ function NamedRow(props: { ctx: Ctx; named: NamedRoll }) {
           {meta || summary ? <span style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>{[meta, summary].filter(Boolean).join(" · ")}</span> : null}
         </div>
         {rechargeUse ? (
-          // Mark ready gives the mark back, and settles the turn's open prompt for it in the same op on the server (3.1).
-          <Chip
-            pressed={used}
-            onClick={() => rowUse.send("used", abilityOp(ctx.creature, rechargeUse, { back: used }))}
-            aria-label={used ? `${named.name} is used. ${pointerWords("Tap when it recharges")}` : `Mark ${named.name} used`}
-          >
-            {rowUse.busy === "used" ? "Used…" : "Used"}
-          </Chip>
+          // Turned off it gives the mark back, and settles the turn's open prompt for it in the same op on the server (3.1).
+          <TurnOnInBar on={used} aria-busy={rowUse.busy === "used" ? true : undefined} aria-label={`${named.name} used`} onChange={(on) => rowUse.send("used", abilityOp(ctx.creature, rechargeUse, { back: !on }))}>
+            Used
+          </TurnOnInBar>
         ) : null}
         {dayUse && day ? (
-          <>
-            <Chip
-              unavailable={day.left === 0}
-              onUnavailable={() => rowUse.why(NO_USES_LEFT)}
-              describedBy={day.left === 0 ? noneId : undefined}
-              title={day.left === 0 ? NO_USES_LEFT : undefined}
-              onClick={() => rowUse.send("day", abilityOp(ctx.creature, dayUse))}
-              aria-label={`Use ${dayUse.name}, ${day.left} of ${dayUse.max} left`}
-            >
-              {rowUse.busy === "day" ? "Use…" : "Use"}
-            </Chip>
-            <span id={noneId} hidden>
-              {NO_USES_LEFT}
-            </span>
-          </>
+          <Act busy={rowUse.busy === "day"} busyWords="Using" why={day.left === 0 ? NO_USES_LEFT : undefined} onClick={() => rowUse.send("day", abilityOp(ctx.creature, dayUse))} aria-label={`Use ${dayUse.name}, ${day.left} of ${dayUse.max} left`}>
+            Use
+          </Act>
         ) : null}
       </div>
-      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(1) }}>
+      <div style={BUTTONS}>
         {named.attack !== undefined ? (
           <D20Cell
             ctx={ctx}
@@ -1208,11 +1160,7 @@ function NamedRow(props: { ctx: Ctx; named: NamedRoll }) {
           />
         ) : null}
         {named.save && ctx.dice.you.role === "dm" ? <GroupSaveButton ctx={ctx} named={named} spend={rechargeUse ? markRecharge : null} /> : null}
-        {named.save && player ? (
-          <Fill>
-            <AskForSavesButton ref={askRef} spec={{ key: ctx.key, creature: ctx.creature, spell: props.named.name, roll: props.named.key }} />
-          </Fill>
-        ) : null}
+        {named.save && player ? <AskForSavesButton ref={askRef} spec={{ key: ctx.key, creature: ctx.creature, spell: props.named.name, roll: props.named.key }} /> : null}
         {hasDamage ? (
           <OptionCell
             creature={ctx.creature}
@@ -1233,22 +1181,6 @@ function NamedRow(props: { ctx: Ctx; named: NamedRoll }) {
             }}
           />
         ) : null}
-        {hasDamage && canCrit ? (
-          <Fill>
-            <Chip pressed={crit} onClick={() => pressCrit(!crit)} aria-label={`Critical Hit for ${named.name}'s next damage`} title={CRIT_WORDS[critRule]}>
-              Critical
-            </Chip>
-          </Fill>
-        ) : null}
-        {named.damage.map((part, i) =>
-          part.optional ? (
-            <Fill key={i}>
-              <Chip wrap pressed={on.has(i)} onClick={() => toggleRider(i)} aria-label={riderToggleName(part)}>
-                {cutLabel(riderText(part))}
-              </Chip>
-            </Fill>
-          ) : null,
-        )}
         {named.heal ? (
           <OptionCell
             creature={ctx.creature}
@@ -1277,15 +1209,28 @@ function NamedRow(props: { ctx: Ctx; named: NamedRoll }) {
             onTap={() => option.recharge(ctx.creature, rechargeUse, rechargeRow, openRecord(ctx.dice.view.encounter, ctx.actor, `recharge:${rechargeUse.key}`, turnWait.waits))}
           />
         ) : null}
-        {slots && slot !== null ? (
-          <Fill>
-            <SlotStepper name={named.name} value={slot} min={slots.from} onChange={(n) => store.setState((s) => ({ slots: { ...s.slots, [rowKey]: n } }))} />
-          </Fill>
-        ) : null}
+        {ownLine ? null : critPill}
       </div>
+      {ownLine ? (
+        <div style={BUTTONS}>
+          {critPill || riding ? (
+            <PickAny label={`What changes the next damage of ${named.name}`}>
+              {critPill}
+              {named.damage.map((part, i) =>
+                part.optional ? (
+                  <Pill key={i} picked={on.has(i)} onClick={() => toggleRider(i)} aria-label={riderToggleName(part)}>
+                    {cutLabel(riderText(part))}
+                  </Pill>
+                ) : null,
+              )}
+            </PickAny>
+          ) : null}
+          {slots && slot !== null ? <Step label={`Slot level for ${named.name}`} value={slot} min={slots.from} max={9} words={levelWords} onChange={(n) => store.setState((s) => ({ slots: { ...s.slots, [rowKey]: n } }))} /> : null}
+        </div>
+      ) : null}
       {rowUse.status ? (
-        <p role="status" style={{ margin: 0, fontSize: theme.font.small, lineHeight: theme.leading.body, color: rowUse.status.refused ? theme.color.dangerText : theme.color.textMuted, overflowWrap: "anywhere" }}>
-          {rowUse.status.text}
+        <p role="status" style={{ margin: 0, fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.dangerText, overflowWrap: "anywhere" }}>
+          {rowUse.status}
         </p>
       ) : null}
       {ctx.card ? <CardResults attackRow={named.attack !== undefined ? `${ctx.key}|${props.named.key}|attack` : null} damageRow={hasDamage ? damageRow : null} after={ctx.card.after} creature={ctx.creature} name={named.name} others={ctx.rolls.named.filter((r) => r.key !== props.named.key)} critical={crit} /> : null}
@@ -1310,24 +1255,8 @@ function NamedRow(props: { ctx: Ctx; named: NamedRoll }) {
   );
 }
 
-/**
- * A spell's slot level in the row's line (4.4): the level as words between
- * two 44 px steps, where the shared stepper's number field made it too wide
- * to share a line. Slot levels are 1 to 9, so steps alone reach any of them
- * in a few taps.
- */
-function SlotStepper(props: { name: string; value: number; min: number; onChange(n: number): void }) {
-  const set = (n: number) => props.onChange(Math.max(props.min, Math.min(9, n)));
-  return (
-    <span role="group" {...KEY_REPEATS} aria-label={`Slot level for ${props.name}`} style={{ display: "flex", alignItems: "center", gap: theme.space(1) }}>
-      <SmallButton icon="minus" label={`Slot level for ${props.name}, lower`} disabled={props.value <= props.min} onClick={() => set(props.value - 1)} />
-      <span aria-live="polite" style={{ flex: 1, minWidth: 48, textAlign: "center", fontSize: theme.font.body14, fontWeight: theme.weight.strong, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
-        Level {props.value}
-      </span>
-      <SmallButton icon="plus" label={`Slot level for ${props.name}, higher`} disabled={props.value >= 9} onClick={() => set(props.value + 1)} />
-    </span>
-  );
-}
+/** "Level 3": a spell's slot level (4.4). Two buttons reach any of the nine in a few taps, and words in place of a field let it share its line. */
+const levelWords = (level: number) => `Level ${level}`;
 
 /**
  * A save action's "Group save, DC 21 DEX" (5.6): the group save's setup
@@ -1358,19 +1287,9 @@ function GroupSaveButton(props: { ctx: Ctx; named: NamedRoll; spend: ((quiet: bo
   const go = (replace: boolean) => spendOnStart(() => start(input, { replace }), spendStarted);
   return (
     <>
-      <Fill>
-        <Button
-          size="sm"
-          disabled={ctx.blocked !== null}
-          onClick={() => !go(false) && setPending(true)}
-          aria-label={`Group save, DC ${save.dc} ${ABILITY_SHORT[save.ability]}`}
-          title={`Group save, DC ${save.dc} ${ABILITY_SHORT[save.ability]}`}
-          // It acts beside Attack and Damage, so it wears their outline, not the raised look's dim one (docs/design/design-v1-dice-pass.md 7.3).
-          style={{ border: OPTION_OUTLINE, minWidth: 0, maxWidth: "100%", whiteSpace: "normal", textAlign: "center" }}
-        >
-          Group save
-        </Button>
-      </Fill>
+      <Act disabled={ctx.blocked !== null} onClick={() => !go(false) && setPending(true)} aria-label={`Group save, DC ${save.dc} ${ABILITY_SHORT[save.ability]}`} title={`Group save, DC ${save.dc} ${ABILITY_SHORT[save.ability]}`}>
+        Group save
+      </Act>
       {pending ? (
         <div style={{ flexBasis: "100%" }}>
           <ReplaceConfirm onDiscard={() => go(true) && setPending(false)} onKeep={() => setPending(false)} />
@@ -1404,7 +1323,7 @@ function CardAttacks(props: Shown) {
   const rows = cardAttacks(ctx.rolls.named);
   if (rows.length === 0) return null;
   return (
-    <div role="group" aria-label={`${props.name}'s attacks`} data-card-attacks="" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)" }}>
+    <div role="group" aria-label={`${props.name}'s attacks`} data-card-attacks="" style={ROWS}>
       {rows.map((r) => (
         <NamedRow key={r.key} ctx={ctx} named={r} />
       ))}

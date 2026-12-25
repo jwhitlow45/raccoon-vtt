@@ -120,6 +120,9 @@ function cells(markup: string): Map<string, string> {
   return new Map([...markup.matchAll(/<button[^>]*aria-label="([^"]+)"[^>]*>(.*?)<\/button>/g)].map((m) => [m[1]!, m[2]!.replace(/<[^>]*>/g, "")]));
 }
 
+/** The opening tag of the button of that name. */
+const cellTag = (markup: string, name: string) => new RegExp(`<button[^>]*aria-label="${name}"[^>]*>`).exec(markup)?.[0] ?? "";
+
 describe("several selected: the card and the groups (5.3)", () => {
   test("the card: their pictures, the count as its heading and their names as its line, then the DC and Set up a group save", () => {
     const markup = render(setup(), ["ta", "tb", "tc"]);
@@ -128,18 +131,17 @@ describe("several selected: the card and the groups (5.3)", () => {
     assert.match(markup, /<h3[^>]*>3 selected<\/h3>/);
     assert.match(markup, /<p data-kind-line=""[^>]*>Thorn, Bree, Vex<\/p>/);
     assert.equal([...markup.matchAll(/width:32px;height:32px/g)].length, 3, "three pictures at the several size");
-    const card = markup.slice(markup.indexOf("data-dice-card"), markup.indexOf("data-panel-group"));
+    const card = markup.slice(markup.indexOf("data-dice-card"), markup.indexOf("data-option-fold"));
     assert.match(card, /aria-label="DC for the group"/);
-    // Spanning the card, its words in the middle, so the card's rows keep one left edge.
-    assert.match(card, /<button type="button" aria-label="Set up a group save"[^>]*style="display:flex;align-items:center;justify-content:center;/);
-    assert.match(markup, /<button type="button" aria-label="DEX save for 3"[^>]*style="display:flex;align-items:center;justify-content:flex-start;/, "the groups' cells keep their words at the start");
+    assert.match(card, /<button[^>]*data-kind="act"[^>]*>(?:(?!<\/button>).)*Set up a group save…/);
+    assert.match(cellTag(markup, "DEX save for 3"), /justify-content:flex-start/, "the groups' cells keep their words at the start");
   });
 
   test("under the card, the groups in order: Saves and checks, Skills, Shared attacks", () => {
     const markup = render(setup(), ["ta", "tb"]);
-    const groups = [...markup.matchAll(/<span id="[^"]+"[^>]*>(Saves and checks|Skills|Shared attacks)<\/span>/g)].map((m) => m[1]);
-    assert.deepEqual(groups, ["Saves and checks", "Skills", "Shared attacks"]);
-    assert.ok(markup.indexOf("data-dice-card") < markup.indexOf("data-panel-group"));
+    const groups = [...markup.matchAll(/data-option-fold="([^"]+)"/g)].map((m) => m[1]);
+    assert.deepEqual(groups, ["saves", "skills", "sharedAttacks"]);
+    assert.ok(markup.indexOf("data-dice-card") < markup.indexOf("data-option-fold"));
   });
 
   test("a save's cell says DEX under the label Saves for 2, and keeps the whole name, DEX save for 2", () => {
@@ -170,12 +172,11 @@ describe("several selected: the card and the groups (5.3)", () => {
     assert.match(markup, /<h4[^>]*>Checks for 3<\/h4>/);
   });
 
-  test("the cells take a creature's option look: the control outline on the raised fill, a touch target tall", () => {
-    const tag = /<button type="button" aria-label="DEX save for 2"[^>]*style="([^"]*)"/.exec(render(setup(), ["ta", "tb"]));
-    assert.ok(tag);
-    assert.ok(tag[1]!.includes(`border:1px solid ${theme.color.controlBorder}`));
-    assert.ok(tag[1]!.includes(`background:${theme.color.surfaceRaised}`));
-    assert.match(tag[1]!, new RegExp(`min-height:${theme.touch}px`));
+  test("the cells take a creature's option look, an act's, a touch target tall", () => {
+    const tag = cellTag(render(setup(), ["ta", "tb"]), "DEX save for 2");
+    assert.match(tag, /data-kind="act"/);
+    assert.ok(tag.includes(`border-color:${theme.color.controlBorder}`));
+    assert.match(tag, new RegExp(`min-height:${theme.touch}px`));
   });
 
   test("Skills starts folded, so its cells are not drawn, and open its cells keep their names for 2", () => {
@@ -420,7 +421,7 @@ describe("a shared attack's slot, by the attack's name (5.3)", () => {
 test("one-roll group menus register actual server dice and leave ask-only openers alone", () => {
   const s = setup();
   const askOnly = render(s, ["ta", "tb"]);
-  const setupButton = /<button[^>]*aria-label="Set up a group save"[^>]*>/.exec(askOnly)?.[0];
+  const setupButton = /<button[^>]*>(?=(?:(?!<\/button>).)*Set up a group save…)/.exec(askOnly)?.[0];
   assert.ok(setupButton);
   assert.doesNotMatch(setupButton, /aria-haspopup/);
   assert.doesNotMatch(/<button[^>]*aria-label="DEX save for 2"[^>]*>/.exec(askOnly)?.[0] ?? "", /aria-haspopup/, "players' ask-only save has no menu");

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import type { CastAsk } from "#shared/model.ts";
-import { Button } from "../../../components/Button.tsx";
 import { Icon } from "../../../components/Icon.tsx";
+import { Act, ActionRow, Main } from "../../../components/kinds/index.ts";
+import { atTheEnd, SIGNS } from "../../../components/kinds/signs.ts";
 import { Loading } from "../../../components/Loading.tsx";
 import { theme } from "../../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../../state/view.ts";
@@ -81,7 +82,7 @@ export function CastCard(props: { ask: CastAsk; open: boolean; onToggle(): void;
           minHeight: theme.touch,
           display: "flex",
           alignItems: "center",
-          gap: theme.space(1),
+          gap: theme.space(2),
           padding: 0,
           background: "transparent",
           border: "none",
@@ -91,8 +92,8 @@ export function CastCard(props: { ask: CastAsk; open: boolean; onToggle(): void;
           cursor: "pointer",
         }}
       >
-        <Icon name={props.open ? "chevronDown" : "chevronRight"} size="sm" />
         <span style={{ flex: 1, minWidth: 0, fontWeight: theme.weight.bold, fontSize: theme.font.body14 }}>{props.open ? text.title : text.short}</span>
+        <Icon name={props.open ? SIGNS.opened : SIGNS.opens} size="sm" style={{ color: theme.color.textMuted, ...atTheEnd(SIGNS.opens) }} />
       </button>
       {props.open ? (
         <>
@@ -102,16 +103,20 @@ export function CastCard(props: { ask: CastAsk; open: boolean; onToggle(): void;
           {opening && !text.gone ? (
             <CastOpen ask={ask} onDone={() => setOpening(false)} />
           ) : (
-            <div style={{ display: "flex", gap: theme.space(2), flexWrap: "wrap" }}>
-              {text.gone ? null : (
-                <Button size="sm" variant="primary" aria-label={text.openName} onClick={open}>
-                  {text.open}
-                </Button>
-              )}
-              <Button size="sm" aria-label={text.dismissName} busy={dismissing} onClick={dismiss}>
-                Dismiss
-              </Button>
-            </div>
+            <ActionRow
+              act={
+                <Act aria-label={text.dismissName} busy={dismissing} busyWords="Dismissing" onClick={dismiss}>
+                  Dismiss
+                </Act>
+              }
+              main={
+                text.gone ? undefined : (
+                  <Main aria-label={text.openName} onClick={open}>
+                    {text.open}
+                  </Main>
+                )
+              }
+            />
           )}
           {error ? (
             <div role="alert">

@@ -8,6 +8,7 @@ import type { LogEntry, LogEvent } from "#shared/model.ts";
 import { uuidv7 } from "#shared/ids.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { ConsoleWatch, diceFoldsOpen, openSideTab, OpSocket, reopenRoom, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { nextRoll, nextRollOf } from "./helpers/nextRoll.ts";
 
 /**
  * What an attack roll means (docs/design/design-v1-roll-clarity.md, steps `fa-`),
@@ -126,12 +127,6 @@ async function cardOf(page: Page, name: string): Promise<Locator> {
   if (await show.isVisible()) await show.click();
   await card.locator("[data-card-attacks]").waitFor();
   return card;
-}
-
-const modes = (scope: Locator) => scope.getByRole("group", { name: "For the next roll" });
-async function pressed(scope: Locator): Promise<{ adv: boolean; dis: boolean }> {
-  const of = async (name: string) => (await modes(scope).getByRole("button", { name, exact: true }).getAttribute("aria-pressed")) === "true";
-  return { adv: await of("Adv, Advantage"), dis: await of("Dis, Disadvantage") };
 }
 
 /** The Dice panel, in the side panel where the page has one, else as a phone's sheet. */
@@ -280,20 +275,21 @@ describe("raccoon-vtt what an attack roll means", { timeout: 420_000, concurrenc
   test("fa-2. the card's Adv and Dis are the Dice panel's: a press on either shows on both, and the next attack takes it from both", async () => {
     const card = await cardOf(dm, "Skeleton 1");
     const dice = await openDice(dm);
-    assert.deepEqual(await pressed(card), { adv: false, dis: false });
-    assert.equal(await modes(card).getByRole("button").count(), 2, "the card's group holds more than Adv and Dis");
-    await modes(card).getByRole("button", { name: "Adv, Advantage", exact: true }).click();
-    await waitFor("Adv on the Dice panel", async () => ((await pressed(dice)).adv ? true : null));
-    await modes(dice).getByRole("button", { name: "Dis, Disadvantage", exact: true }).click();
-    await waitFor("Dis on the card", async () => ((await pressed(card)).dis ? true : null));
-    assert.deepEqual(await pressed(card), await pressed(dice), "the two show one choice");
-    if ((await pressed(card)).adv) await modes(card).getByRole("button", { name: "Adv, Advantage", exact: true }).click();
+    assert.deepEqual(await nextRollOf(card), { adv: false, dis: false, secret: false });
+    assert.equal(await nextRoll(card).group.getByRole("radio").count(), 2);
+    assert.equal(await nextRoll(card).group.getByRole("button").or(nextRoll(card).group.getByRole("switch")).count(), 0, "the card's group holds more than Adv and Dis");
+    await nextRoll(card).adv.click();
+    await waitFor("Adv on the Dice panel", async () => ((await nextRollOf(dice)).adv ? true : null));
+    await nextRoll(dice).dis.click();
+    await waitFor("Dis on the card", async () => ((await nextRollOf(card)).dis ? true : null));
+    assert.deepEqual(await nextRollOf(card), await nextRollOf(dice), "the two show one choice");
+    if ((await nextRollOf(card)).adv) await nextRoll(card).adv.click();
     const seen = diceLines(dmSocket).length;
     await card.getByRole("button", { name: "Attack, Shortsword", exact: true }).click();
     const line = await waitFor("the attack's line", () => diceLines(dmSocket).slice(seen)[0]?.data ?? null);
     assert.equal(line.rolls[0]!.mode, "dis", "the attack took the Dis pressed for it");
     await waitFor("both groups let go", async () => {
-      const [a, b] = [await pressed(card), await pressed(dice)];
+      const [a, b] = [await nextRollOf(card), await nextRollOf(dice)];
       return !a.adv && !a.dis && !b.adv && !b.dis ? true : null;
     });
   });
@@ -420,7 +416,7 @@ describe("raccoon-vtt what an attack roll means", { timeout: 420_000, concurrenc
       else assert.match(fit.want, /Stealth/, "a hint that shows a name at every size measured");
 
       const seen = diceLines(rileySocket).length;
-      await modes(dice).getByRole("button", { name: "Adv, Advantage", exact: true }).tap();
+      await nextRoll(dice).adv.tap();
       await field.fill("1d20+5");
       await field.press("Enter");
       const line = (await waitFor("the unnamed roll", () => diceLines(rileySocket)[seen] ?? null)).data;
@@ -450,10 +446,10 @@ describe("raccoon-vtt what an attack roll means", { timeout: 420_000, concurrenc
       await onCard.waitFor();
       await card.locator("[data-card-result]").getByText(/Piercing damage/).waitFor();
       assert.equal(plain(await onCard.innerText()), comparison(rolled.rolls[0]!.total), atName(at));
-      await modes(card).waitFor();
+      await nextRoll(card).group.waitFor();
       for (const verdict of await verdictRows(onCard)) if (verdict.rows !== 1) lines.push(`${atName(at)}: ${verdict.words} stands on ${verdict.rows} lines`);
       const [result, line, title] = await Promise.all([card.locator("[data-card-result] > span").first(), onCard, card.getByRole("button", { name: "Dismiss Skeleton 1's turn" })].map((part) => part.boundingBox()));
-      const pair = await modes(card).boundingBox();
+      const pair = await nextRoll(card).group.boundingBox();
       assert.ok(result && line && title && pair, `${atName(at)}: a part of the card has no box`);
       if (line.y < result.y + result.height - 1) lines.push(`${atName(at)}: the comparison starts beside the result`);
       if (pair.y < title.y + title.height - 1) lines.push(`${atName(at)}: the pair is not under the title`);

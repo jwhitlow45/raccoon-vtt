@@ -86,6 +86,11 @@ const PAGE = newPage({
   outcome: { damage: "", conditions: [], saveEnds: { ability: "con", dc: null } },
 });
 
+/** Where the button with those words starts, or -1. */
+const buttonAt = (markup: string, words: string) => markup.search(new RegExp(`<button[^>]*>(?:(?!</button>).)*>${words}<`));
+/** Its opening tag. */
+const buttonTag = (markup: string, words: string) => /^<button[^>]*>/.exec(markup.slice(buttonAt(markup, words)))?.[0] ?? "";
+
 describe("the open group save's notice (7.8)", () => {
   test("FL-3: row damage accepts type words and describes invalid input beside the field", () => {
     assert.equal(typeof groupSave.RowDamageField, "function");
@@ -105,8 +110,7 @@ describe("the open group save's notice (7.8)", () => {
     assert.ok(markup.includes(`border:1px solid ${theme.color.border};background:${theme.color.surfaceRaised}`), "the info tone's outline and fill");
     const words = markup.indexOf("Dexterity save for 2: set up.");
     assert.ok(words > 0, "what is open and where it stands");
-    const open = markup.search(/<button[^>]*>Open<\/button>/);
-    assert.ok(open > words, "Open after the words, as the notice's action");
+    assert.ok(buttonAt(markup, "Open") > words, "Open after the words, as the notice's action");
   });
 
   test("a setup's count is creatures: one character's two tokens and two goblins read 3 in the notice, the title and the discard question", () => {
@@ -232,12 +236,12 @@ function captureRolls(page: Page, view = VIEW, reopen: SaveReopen | null = null,
   function collect(value: unknown): void {
     if (Array.isArray(value)) { value.forEach(collect); return; }
     if (!value || typeof value !== "object" || !("props" in value) || !("type" in value)) return;
-    const element = value as { type: { name?: string } | string; props: { children?: unknown } };
+    const element = value as { type: { name?: string } | string; props: { children?: unknown; main?: unknown; leave?: unknown } };
     if (typeof element.type === "function" && ["GroupSavePage", "GroupRow", "OutcomePanel"].includes(element.type.name)) collect((element.type as (p: never) => unknown)(element.props as never));
     else if (typeof element.type !== "string" && element.type.name === "GroupRollButton") buttons.push(element.props as never);
-    else if (typeof element.type !== "string" && element.type.name === "Button") controls.push(element.props as never);
+    else if (typeof element.type !== "string" && ["Main", "Act", "Leave"].includes(element.type.name ?? "")) controls.push(element.props as never);
     else if (typeof element.type !== "string" && element.type.name === "NumberField") fields.push(element.props as never);
-    else collect(element.props.children);
+    else [element.props.children, element.props.main, element.props.leave].forEach(collect);
   }
   function Probe() { collect(groupSave.GroupSave({ parent: "Dice", onBack() {} })); return null; }
   renderToStaticMarkup(createElement(RoomProvider, {
@@ -418,9 +422,7 @@ test("reopened and relocked pages use the exact lifecycle words and existing con
   const page = { ...damagePage("9 fire"), phase: "rolled" as const, test: { kind: "save" as const, ability: "dex" as const }, states: { "token:g1": { way: "server" as const, typed: 18 } } };
   const reopened = drawPage(page, [], "open", { check: "undone", notice: OUTCOME_UNDONE });
   assert.match(reopened, /Outcome undone\. Change the DC, roll again, or apply again\./);
-  assert.match(reopened, />Roll saves again<\/button>/);
-  assert.match(reopened, />Roll again<\/button>/);
-  assert.match(reopened, />Start over<\/button>/);
+  for (const words of ["Roll saves again", "Roll again", "Start over…"]) assert.ok(buttonAt(reopened, words) > 0, words);
   const restored = drawPage({ ...page, phase: "applied", apply: "taken" }, [], "open", { check: "applied", notice: OUTCOME_RESTORED });
   assert.match(restored, /Outcome restored\. Undo it before changing this save\./);
   assert.match(restored, /<fieldset disabled=""/);
@@ -465,14 +467,21 @@ test("Apply captures before any close, embeds recharge, and blocks a second tap"
 
 test("a page Redo locked again draws Done alone in its foot, with no empty line above it to push it off its middle", () => {
   const relocked = drawPage({ ...damagePage("9 fire"), phase: "applied", apply: "taken", plan: null }, [], "open", { check: "applied", notice: OUTCOME_RESTORED });
-  assert.match(relocked, new RegExp(`<div data-shows="done" style="display:grid;gap:${theme.space(1)}px"><button[^>]*>Done</button></div>`));
+  const foot = relocked.slice(relocked.indexOf("data-foot"));
+  assert.ok(buttonAt(foot, "Done") > 0);
+  assert.equal([...foot.matchAll(/<button/g)].length, 1);
+  assert.doesNotMatch(foot.slice(0, buttonAt(foot, "Done")), /data-foot-line|role="alert"|<p/, "no line over it");
 });
 
 test("a reopened row waiting on its ask keeps the typed bonus with its roll, and its switches in a group that fills a line it wraps onto", () => {
   const page: Page = { ...PAGE, phase: "rolled", outcome: { ...PAGE.outcome, damage: "9 fire", onPass: "half" }, rows: groupRows(DICE, ["g1"], PAGE.test, false, new Map()).map((row) => ({ ...row, askRef: { tokenId: "g1" }, bonus: null })), states: { "token:g1": { way: "ask", asked: { rollId: "request" } } } };
   const markup = drawPage(page, [], "open", { check: "undone", notice: OUTCOME_UNDONE });
   const gap = theme.space(1);
-  assert.match(markup, new RegExp(`<div style="display:flex;align-items:center;gap:${gap}px;flex:none"><input aria-label="Bonus for Guard"[^>]*/><button[^>]*>Roll d20</button></div><button[^>]*>Ask again</button><div style="display:flex;flex-wrap:wrap;align-items:center;gap:${gap}px;flex:1 1 auto"><label[^>]*>(?:(?!</label>).)*Evasion`));
+  const typed = new RegExp(`<div style="display:flex;align-items:center;gap:${gap}px;flex:none"><div style="width:64px;flex:none"><input[^>]*aria-label="Bonus for Guard"[^>]*/></div><button`).exec(markup);
+  assert.ok(typed, "the typed bonus and its roll in one box");
+  const after = markup.slice(typed.index);
+  assert.ok(buttonAt(after, "Roll d20") > 0 && buttonAt(after, "Roll d20") < buttonAt(after, "Ask again"));
+  assert.match(after, new RegExp(`<div style="display:flex;flex-wrap:wrap;align-items:center;gap:${gap}px;flex:1 1 auto"><label[^>]*>(?:(?!</label>).)*Evasion`));
 });
 
 test("a page that can no longer be checked drops a refused request's note, which asks for steps the page no longer offers", () => {
@@ -490,9 +499,9 @@ test("a page that can no longer be checked draws All fail, All pass, the damage,
     const markup = drawPage(page, [], "open", reopen);
     return { markup, damageRoll: menuBindings.find((binding) => binding.name === "Group damage") };
   };
-  const locked = (markup: string, name: string) => new RegExp(`<button(?=[^>]*disabled="")[^>]*>${name}</button>`).test(markup);
+  const locked = (markup: string, name: string) => buttonTag(markup, name).includes('disabled=""');
   const reopened = draw({ check: "undone", notice: OUTCOME_UNDONE });
-  assert.match(reopened.markup, />All fail<\/button>/);
+  assert.ok(buttonAt(reopened.markup, "All fail") > 0);
   assert.equal(locked(reopened.markup, "All fail"), false);
   assert.ok(reopened.damageRoll && !reopened.damageRoll.disabled, "the reopened damage rolls again");
   assert.ok(reopened.markup.includes("Add a condition"));
@@ -555,12 +564,12 @@ test("an Apply the queue let go of with no receipt draws Start over and Discard,
   const plan = { t: "actor.outcome" as const, plan: "019a4000-0000-7000-8000-000000000002", targets: [{ target: { tokenId: "g1" }, amount: 9 }] };
   const page: Page = { ...damagePage("9 fire"), phase: "applying", apply: "sending", plan };
   const stranded = drawPage(page, [], "open", { check: "unavailable", notice: OUTCOME_UNAVAILABLE });
-  assert.match(stranded, />Start over<\/button>/);
-  assert.match(stranded, />Discard<\/button>/);
-  assert.doesNotMatch(stranded, /Applying…|aria-busy/, "nothing is on its way any more");
+  assert.ok(buttonAt(stranded, "Start over…") > 0);
+  assert.ok(buttonAt(stranded, "Discard…?") > 0);
+  assert.doesNotMatch(stranded, /aria-busy/, "nothing is on its way any more");
   const checking = drawPage(page, [], "open", { check: "checking" });
-  assert.doesNotMatch(checking, />Discard<\/button>/);
-  assert.match(checking, /Applying…/);
+  assert.equal(buttonAt(checking, "Discard…?"), -1);
+  assert.match(checking, /<button[^>]*data-kind="main"[^>]*aria-busy="true"|<button[^>]*aria-busy="true"[^>]*data-kind="main"/);
 });
 
 test("a total committed as the connection drops reaches the page, and Apply after the reconnect uses it", () => {
@@ -595,14 +604,20 @@ test("Discard asks with no \"the\" before a name, which already says whose save 
 /** Two goblins on a page whose damage roll already landed on Goblin 1, drawn live with the room's part of it (useRestoreGroupSave). */
 function hitBefore(run: (t: ReturnType<typeof drawHit>) => void, over: Partial<Page> = {}): void {
   // Its number fields ask the page what has focus as they mount.
-  const browser = globalThis as { document?: unknown };
+  const browser = globalThis as { document?: unknown; ResizeObserver?: unknown };
   browser.document = { activeElement: null };
+  // The foot's row of buttons and the foot itself watch their size.
+  browser.ResizeObserver = class {
+    observe() {}
+    disconnect() {}
+  };
   const t = drawHit(over);
   try {
     run(t);
   } finally {
     t.drawn.unmount();
     delete browser.document;
+    delete browser.ResizeObserver;
   }
 }
 
@@ -777,15 +792,15 @@ describe("one press for the saves and the damage (docs/design/design-v1-qol.md 3
 });
 
 describe("recent DCs in the group save (docs/design/design-v1-qol.md 3, Q9)", () => {
-  test("a save's DC field offers the DCs this device sent last, and a tap sets or clears the DC", () => {
+  test("a save's DC field offers the DCs this device sent last, and a tap sets the DC", () => {
     const items = new Map([["rvtt.saveDcs.r1", JSON.stringify([15, 13])]]);
     const markup = withStorage(items, () => drawPage({ ...PAGE, dc: 15 }));
     assert.match(markup, /role="group" aria-label="Recent DCs"/);
     const chips = [...markup.matchAll(/<button[^>]*>/g)].flatMap((m) => {
       const dc = /aria-label="DC (\d+)"/.exec(m[0])?.[1];
-      return dc ? [[dc, /aria-pressed="(true|false)"/.exec(m[0])?.[1]]] : [];
+      return dc ? [[dc, m[0].includes("aria-pressed")]] : [];
     });
-    assert.deepEqual(chips, [["13", "false"], ["15", "true"]], "lowest first, the DC held pressed");
+    assert.deepEqual(chips, [["13", false], ["15", false]], "lowest first, and none stays marked");
     const check = withStorage(items, () => drawPage({ ...PAGE, test: { kind: "check", ability: "dex" } }));
     assert.doesNotMatch(check, /Recent DCs/, "a check has no recent save DCs");
     assert.doesNotMatch(drawPage(PAGE), /Recent DCs/, "nothing sent yet: no row");

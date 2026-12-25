@@ -13,7 +13,8 @@ import { clientFiles, stripComments, type SourceFile } from "../../scripts/style
  */
 
 const SPACED = [/^client\/features\/dice\//, /^client\/features\/pcstats\//, /^client\/panels\/TokenPanel\.tsx$/, /^client\/features\/tokens\/QuickNumbers\.tsx$/];
-const ON_SCALE = /^theme\.space\([1-4]\)$|^0$/;
+/** The names of kindLooks.ts stand for the same steps. Its 24 px between sections is off this scale. */
+const ON_SCALE = /^theme\.space\([1-4]\)$|^GAPS\.(?:label|dense|group|groups)$|^0$/;
 
 function gapsOffScale(files: readonly SourceFile[]): string[] {
   const out: string[] = [];
@@ -52,6 +53,7 @@ describe("the dice UI and icon passes' source rules", () => {
   test("the scans find what they look for", () => {
     const made = (path: string, text: string) => ({ path, text: stripComments(text) });
     assert.deepEqual(gapsOffScale([made("client/features/dice/X.tsx", '<div style={{ display: "grid", gap: 2, rowGap: theme.space(2) }} />\n<p style={{ gap: theme.space(5) }} />\n')]), ["client/features/dice/X.tsx:1 gap: 2", "client/features/dice/X.tsx:2 gap: theme.space(5)"]);
+    assert.deepEqual(gapsOffScale([made("client/features/dice/X.tsx", '<div style={{ gap: GAPS.groups }} />\n<p style={{ gap: GAPS.sections }} />\n')]), ["client/features/dice/X.tsx:2 gap: GAPS.sections"]);
     assert.deepEqual(gapsOffScale([made("client/features/journal/X.tsx", '<div style={{ gap: 2 }} />\n')]), [], "only the pass's surfaces");
     assert.equal(glyphButtons([made("client/x.tsx", '<Button size="sm" onClick={up}>\n  ↑\n</Button>\n<Button>Move ↑ up</Button>\n')]).length, 1, "a glyph inside words is text");
     assert.equal(glyphButtons([made("client/x.tsx", '<SmallButton label="Lower" onClick={down}>\n  −\n</SmallButton>\n<SmallButton label="Up">+{step}</SmallButton>\n')]).length, 1, "a step's size beside its sign is words");

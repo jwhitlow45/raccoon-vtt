@@ -104,7 +104,7 @@ function table(opts: { card: boolean; crew?: number }) {
     );
   mounted.push(page);
   const pane = () => page.page.body.children.find((n) => n.type === "section") as unknown as { scrollTop: number };
-  const buttons = (type: "section" | "aside") => page.page.body.children.find((n) => n.type === type)!.all().filter((n) => n.type === "button" && /^Hero/.test(n.words));
+  const buttons = (type: "section" | "aside") => page.page.body.children.find((n) => n.type === type)!.all().filter((n) => n.type === "button" && /^Hero/.test(n.shown) && n.closest("[inert]") === null);
   const chips = (type: "section" | "aside") => buttons(type).length;
   /** Taps the first chip of the panel or the card `after` ms from now. */
   const tap = (type: "section" | "aside", after: number) => {

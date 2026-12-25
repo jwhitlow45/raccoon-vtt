@@ -1842,7 +1842,7 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
           assert.equal(loads, 1, `the ${who}'s page reloaded over ${typed}`);
           await shots.take(page, `va-11-update-waits-${who}`);
           if (who === "player") {
-            await page.getByRole("button", { name: "Fold it into a chip, to answer later", exact: true }).click();
+            await page.getByRole("button", { name: "Later, fold it into a chip", exact: true }).click();
             await field.waitFor({ state: "detached" });
             await page.waitForTimeout(2_500);
             assert.equal(loads, 1, "the page reloaded over the total in a card put off");

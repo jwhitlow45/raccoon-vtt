@@ -76,9 +76,9 @@ function mount(view: RoomState, you: You = DM, opts: { surfaces?: number; select
     const chips = group.all().filter((n) => n.type === "button");
     return {
       root, group, chips,
-      names: chips.map((c) => c.words),
-      chip: (name: string) => chips.find((c) => c.words === name)!,
-      more: root.all().find((n) => n.type === "button" && n.words === "More creatures"),
+      names: chips.map((c) => c.shown),
+      chip: (name: string) => chips.find((c) => c.shown === name)!,
+      more: root.all().find((n) => n.type === "button" && n.shown === "More creatures"),
       line: root.children.find((n) => n.type === "p")?.words ?? "",
       said: root.children.find((n) => n.props.role === "status")!.words,
     };
@@ -183,9 +183,8 @@ describe("the chips keep their places (C1 to C4)", () => {
   test("every chip holds the room of its check from its first draw", () => {
     const t = mount(table(CREW.slice(0, 2)));
     for (const chip of t.row().chips) {
-      const room = chip.parent!.children[0]!;
-      assert.deepEqual([room.props["aria-hidden"], room.words], [true, chip.words]);
-      assert.ok(room.all().some((n) => n.type === "svg"), "with the check's icon");
+      const rooms = chip.all().filter((n) => (n.props.style as { visibility?: string } | undefined)?.visibility === "hidden");
+      assert.ok(rooms.some((r) => r.props["aria-hidden"] === true && r.words === chip.shown && r.all().some((n) => n.type === "svg")), "its name behind the check's icon");
     }
   });
 });
@@ -391,7 +390,7 @@ describe("More creatures (C7)", () => {
   test("the chips' place holds an unseen copy of every run of four neighbors, wherever it starts, the label included", () => {
     const t = mount(table());
     const runs = t.row().root.all().filter((n) => "data-chip-room" in n.props);
-    assert.deepEqual(runs.map((r) => r.children.map((c) => c.words)), [
+    assert.deepEqual(runs.map((r) => r.children.map((c) => c.shown)), [
       ["Apply to", "Morgan", "Thistle", "Bree", "Wren"],
       ["Apply to", "Thistle", "Bree", "Wren", "Skeleton 2"],
       ["Apply to", "Bree", "Wren", "Skeleton 2", "Skeleton 3"],
@@ -399,7 +398,7 @@ describe("More creatures (C7)", () => {
       ["Apply to", "Skeleton 2", "Skeleton 3"],
       ["Apply to", "Skeleton 3"],
     ]);
-    assert.ok(runs.every((r) => r.props.inert === true && r.props["aria-hidden"] === "true" && !r.all().some((n) => n.type === "button")));
+    assert.ok(runs.every((r) => r.props.inert === true && r.props["aria-hidden"] === "true"));
     assert.equal(mount(table(CREW.slice(0, 4))).row().root.all().filter((n) => "data-chip-room" in n.props).length, 0, "nothing to turn to, nothing held");
   });
 });

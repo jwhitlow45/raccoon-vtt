@@ -1,7 +1,9 @@
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { useStore } from "zustand";
 import type { LogEntry } from "#shared/model.ts";
-import { Button, ButtonGhost } from "../../components/Button.tsx";
+import { Icon } from "../../components/Icon.tsx";
+import { Act } from "../../components/kinds/index.ts";
+import { Press } from "../../components/kinds/Press.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { handFocusNow } from "../../lib/handFocus.ts";
 import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
@@ -18,7 +20,6 @@ const ROW: CSSProperties = { display: "flex", flexWrap: "wrap", alignItems: "cen
 const CHIP: CSSProperties = { flex: "1 1 auto", maxWidth: "100%", display: "grid", gridTemplateColumns: "minmax(0, 1fr)" };
 /** Things drawn over one another share this cell, which is as large as the largest of them. */
 const STACKED = "1 / 1";
-const CHIP_WORDS: CSSProperties = { gridArea: STACKED, whiteSpace: "normal", textAlign: "center" };
 const RUN: CSSProperties = { ...ROW, gridArea: STACKED, alignSelf: "start", minWidth: 0 };
 
 /** The row's visible label. The group says it, so a screen reader does not hear it twice. */
@@ -30,12 +31,27 @@ function RowLabel() {
   );
 }
 
-/** The room a chip takes with its check, held from its first draw, so neither the spinner nor the check can move the row. */
-function ChipRoom(props: { name: string }) {
+/**
+ * One creature's chip: an Act whose spinner and then whose check stand before
+ * the name, in room held from its first draw, so neither moves the row. An
+ * Act has no sign for "done", so the chip draws its own from the kind's
+ * button.
+ */
+function Chip(props: { name: string; says?: string; busy?: boolean; landed?: boolean; onPress?(e: MouseEvent): void }) {
+  const done = { before: <Icon name="check" size="sm" />, words: props.name };
   return (
-    <ButtonGhost size="sm" icon="check" style={CHIP_WORDS}>
-      {props.name}
-    </ButtonGhost>
+    <Press
+      kind="act"
+      state={props.landed ? "off" : "rest"}
+      face={props.landed ? done : { words: props.name }}
+      others={[done]}
+      busy={props.busy}
+      // Not `disabled`: a pressed chip keeps its focus, and a press still says why nothing happens.
+      aria-disabled={props.landed ? true : undefined}
+      data-disabled-look={props.landed ? "readonly" : undefined}
+      aria-label={props.says}
+      onClick={props.onPress}
+    />
   );
 }
 
@@ -61,7 +77,7 @@ function ChipPlace(props: { targets: readonly ApplyTarget[]; space: RefObject<HT
               <RowLabel />
               {onView(targets, first.holder).map((to) => (
                 <span key={to.holder} style={CHIP}>
-                  <ChipRoom name={to.name} />
+                  <Chip name={to.name} />
                 </span>
               ))}
             </div>
@@ -172,39 +188,26 @@ export function ApplyTo(props: { lines: readonly LogEntry[]; /** What the Dice p
                 const landed = !busy && applied.has(to.holder);
                 return (
                   <span key={to.holder} style={CHIP}>
-                    <ChipRoom name={to.name} />
-                    <Button
-                      size="sm"
+                    <Chip
+                      name={to.name}
+                      says={landed ? appliedName(chip, to.name) : chipName(chip, to.name, dm)}
                       busy={busy}
-                      icon={landed ? "check" : undefined}
-                      // Not `disabled`: a pressed chip keeps its focus, and a press still says why nothing happens.
-                      aria-disabled={landed ? true : undefined}
-                      data-disabled-look={landed ? "readonly" : undefined}
-                      aria-label={landed ? appliedName(chip, to.name) : chipName(chip, to.name, dm)}
-                      onClick={(e) => {
+                      landed={landed}
+                      onPress={(e) => {
                         if (!justCame(e.timeStamp)) pressChip(env, chip, to, () => fillEntry(ui, local, askFill, chip, to), e.timeStamp);
                       }}
-                      style={{ ...CHIP_WORDS, ...(landed ? { color: theme.color.textMuted, cursor: "default" } : null) }}
-                    >
-                      {to.name}
-                    </Button>
+                    />
                   </span>
                 );
               })}
             </div>
           </ChipPlace>
           {more ? (
-            <Button
-              size="sm"
-              aria-label="More creatures for this roll"
-              data-more-creatures=""
-              onFocus={(e) => (focused.current = e.currentTarget)}
-              onBlur={() => (focused.current = null)}
-              onClick={(e) => turn(e.timeStamp)}
-              style={beside ? { alignSelf: "start" } : undefined}
-            >
-              More creatures
-            </Button>
+            <span style={{ display: "grid", alignSelf: beside ? "start" : undefined }}>
+              <Act aria-label="More creatures for this roll" data-more-creatures="" onFocus={(e) => (focused.current = e.currentTarget)} onBlur={() => (focused.current = null)} onClick={(e) => turn(e.timeStamp)}>
+                More creatures
+              </Act>
+            </span>
           ) : null}
         </>
       ) : null}

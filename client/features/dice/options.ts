@@ -19,7 +19,6 @@ import { damageSummary, type DamageSummaryLines } from "./damageSummaryLines.ts"
 import type { PanelRoll } from "./useDicePanel.ts";
 import type { CastBlock } from "./optionState.ts";
 import type { CastPhase } from "./cast/cast.ts";
-import { askedTest } from "./proficiencyPresentation.ts";
 import { CREATURE_GROUPS, foldKey, type CreatureGroup, type DiceFoldsStore, type FoldKind } from "./diceFolds.ts";
 import { d20Text, parseBonus, TYPE_BONUS } from "../rolls/card.ts";
 import { rowScore } from "../encounter/logic.ts";
@@ -775,8 +774,8 @@ const ABILITY_WORD: Record<string, string> = Object.fromEntries(ABILITY_KEYS.map
 export type FoldSummaryInput =
   /** Saves and checks: the shared notes, then the six saves, or none for a creature whose numbers this viewer lacks. */
   | { group: "saves"; note: string; saves: Readonly<Record<string, number>> | null }
-  /** Skills: each with its bonus and its ability's plain check, and its key where its name is to carry a mark. A `level` is the creature's own record (a character's): the line lists the skills it trains, Jack of All Trades or not. */
-  | { group: "skills"; skills: readonly { name: string; bonus: number; check: number; key?: SkillKey; level?: Proficiency }[] }
+  /** Skills: each with its bonus and its ability's plain check. A `level` is the creature's own record (a character's): the line lists the skills it trains, Jack of All Trades or not. */
+  | { group: "skills"; skills: readonly { name: string; bonus: number; check: number; level?: Proficiency }[] }
   /** Traits and the action groups: their rows. */
   | { group: "rows"; rows: readonly { name: string; used?: boolean }[] }
   | { group: "spells"; dc?: number | undefined; attack?: number | undefined; count: number };
@@ -784,62 +783,60 @@ export type FoldSummaryInput =
 /** What waits in a group (6.4): the requests it answers, "DEX save", and the asks for saves, by spell. */
 export type GroupWaiting = { asked: readonly string[]; casts: readonly string[] };
 
-/**
- * One part of a folded line: what joins it to the part before, the words
- * that lead its kind ("Asked: "), its name, the rest ("+7"), and the test
- * the name stands for, which a mark reads. The line cuts only between
- * parts, never inside one (D-261030-437).
- */
-export type SummaryPart = { join: string; lead: string; name: string; rest: string; test: D20Test | null };
+/** One part of a folded line: what joins it to the part before, and its words, with those that lead its kind ("Asked: "). */
+type SummaryPart = { join: string; words: string };
 
-type PartWords = Omit<SummaryPart, "join" | "lead">;
+/** The most a folded line says after its title, in letters: what one line of a phone holds, such as the six saves. */
+const FOLD_LETTERS = 48;
 
 /**
- * A group's one line while folded (6.5): "asks Thorn · Str +4, Dex +1, …",
- * "Athletics +6, Insight +4", "Rend, Acid Breath (used)", "DC 14 · +6 to
- * hit · 13 spells". What waits in it comes first, so a folded group still
- * says it was asked: "Asked: DEX save", "Ask for saves waiting: Fireball".
+ * What a group holds, on its line while it is shut (6.5): "asks Thorn · Str
+ * +4, Dex +1, 4 more", "Athletics +6, Insight +4", "Rend, Acid Breath
+ * (used)", "DC 14 · +6 to hit · 13 spells". It says as many parts as one
+ * line of a phone holds, whole, then how many more there are. What waits in
+ * the group comes first and always shows, so a folded group still says it
+ * was asked: "Asked: DEX save", "Ask for saves waiting: Fireball".
  */
 export function foldSummary(input: FoldSummaryInput, waiting?: GroupWaiting): string {
-  return foldSummaryParts(input, waiting)
-    .map((part) => part.join + part.lead + part.name + part.rest)
-    .join("");
+  const parts = foldSummaryParts(input, waiting);
+  // The spells' line is a DC, a bonus and a count, which "1 more" says nothing about, so one left out there just goes.
+  // Nor after what waits alone, where it would count as one more that waits.
+  const waits = (waiting?.asked.length ?? 0) + (waiting?.casts.length ?? 0);
+  const more = (n: number) => (n < parts.length && n > waits && input.group !== "spells" ? `, ${parts.length - n} more` : "");
+  const upTo = (n: number) => parts.slice(0, n).map((part) => part.join + part.words).join("") + more(n);
+  let n = parts.length;
+  while (n > Math.max(1, waits) && upTo(n).length > FOLD_LETTERS) n--;
+  return upTo(n);
 }
 
-/** foldSummary's line as its parts: a list's items part by ", ", its kinds by " · ". */
-export function foldSummaryParts(input: FoldSummaryInput, waiting?: GroupWaiting): SummaryPart[] {
-  const word = (name: string): PartWords => ({ name, rest: "", test: null });
-  const kinds: { lead: string; items: PartWords[] }[] = [
-    { lead: "Asked: ", items: (waiting?.asked ?? []).map((asked) => ({ ...word(asked), test: askedTest(asked) })) },
-    { lead: "Ask for saves waiting: ", items: (waiting?.casts ?? []).map(word) },
+/** The line's parts: a list's items part by ", ", its kinds by " · ". */
+function foldSummaryParts(input: FoldSummaryInput, waiting?: GroupWaiting): SummaryPart[] {
+  const kinds: { lead: string; items: string[] }[] = [
+    { lead: "Asked: ", items: [...(waiting?.asked ?? [])] },
+    { lead: "Ask for saves waiting: ", items: [...(waiting?.casts ?? [])] },
   ];
-  const one = (text: string) => kinds.push({ lead: "", items: text ? [word(text)] : [] });
+  const add = (items: string[]) => kinds.push({ lead: "", items: items.filter(Boolean) });
   switch (input.group) {
     case "saves": {
       const saves = input.saves;
-      one(input.note);
-      kinds.push({ lead: "", items: saves ? ABILITY_KEYS.map((a) => ({ name: ABILITY_WORD[a]!, rest: ` ${signedText(saves[a] ?? 0)}`, test: { kind: "save", ability: a } })) : [] });
+      add([input.note]);
+      add(saves ? ABILITY_KEYS.map((a) => `${ABILITY_WORD[a]!} ${signedText(saves[a] ?? 0)}`) : []);
       break;
     }
     case "skills":
       // Without a record of levels, a skill above its ability's check is one the creature is trained in, or better: the rest read as the check does. With one, Jack of All Trades would lift every skill above its check.
-      kinds.push({
-        lead: "",
-        items: input.skills.filter((s) => (s.level !== undefined ? s.level === "prof" || s.level === "expert" : s.bonus > s.check)).map((s) => ({ name: s.name, rest: ` ${signedText(s.bonus)}`, test: s.key ? { kind: "check", ability: SKILLS[s.key].ability, skill: s.key } : null })),
-      });
+      add(input.skills.filter((s) => (s.level !== undefined ? s.level === "prof" || s.level === "expert" : s.bonus > s.check)).map((s) => `${s.name} ${signedText(s.bonus)}`));
       break;
     case "rows":
-      kinds.push({ lead: "", items: input.rows.map((r) => word(r.used ? `${r.name} (used)` : r.name)) });
+      add(input.rows.map((r) => (r.used ? `${r.name} (used)` : r.name)));
       break;
     case "spells":
-      one(input.dc !== undefined ? `DC ${input.dc}` : "");
-      one(input.attack !== undefined ? `${signedText(input.attack)} to hit` : "");
-      one(input.count > 0 ? `${input.count} ${input.count === 1 ? "spell" : "spells"}` : "");
+      add([input.dc !== undefined ? `DC ${input.dc}` : ""]);
+      add([input.attack !== undefined ? `${signedText(input.attack)} to hit` : ""]);
+      add([input.count > 0 ? `${input.count} ${input.count === 1 ? "spell" : "spells"}` : ""]);
       break;
   }
-  return kinds
-    .filter((kind) => kind.items.length > 0)
-    .flatMap((kind, k) => kind.items.map((item, i) => ({ join: i > 0 ? ", " : k > 0 ? " · " : "", lead: i === 0 ? kind.lead : "", ...item })));
+  return kinds.filter((kind) => kind.items.length > 0).flatMap((kind, k) => kind.items.map((item, i) => ({ join: i > 0 ? ", " : k > 0 ? " · " : "", words: i === 0 ? kind.lead + item : item })));
 }
 
 /** One level of a creature's spells: its label, or null where the spells take none. */

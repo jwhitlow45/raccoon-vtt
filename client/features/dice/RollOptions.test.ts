@@ -41,17 +41,14 @@ const THORN: PcStats = {
 };
 
 /**
- * The markup with FL-7's marks and a folded line's parts taken out, so
- * these tests read the words and layout as they were drawn before them
- * (proficiencySurfaces.test.ts reads the marks).
+ * The markup with FL-7's marks taken out, so these tests read the words
+ * and layout as they were drawn before them (proficiencySurfaces.test.ts
+ * reads the marks).
  */
 function unmarked(markup: string): string {
   return withoutFrames(markup)
     .replace(/<span data-proficiency-marker="\w+"[^>]*><\/span>/g, "")
-    .replace(/<span data-proficiency-label="" data-proficiency-level="\w+"[^>]*>([^<]*)<\/span>/g, "$1")
-    .replace(/<span data-summary-more=""[^>]*><span><\/span>…<\/span>/g, "")
-    .replace(/<span data-summary-part="" data-summary-join="[^"]*">((?:[^<]|<(?!\/?span))*)<\/span>/g, "$1")
-    .replace(/(id="[^"]*-summary"[^>]*>)<span>([^<]*)<\/span>/g, "$1$2");
+    .replace(/<span data-proficiency-label="" data-proficiency-level="\w+"[^>]*>([^<]*)<\/span>/g, "$1");
 }
 
 // Totals no button's own words could hold, so finding one in the markup can only be a result.
@@ -233,7 +230,7 @@ describe("the row's Critical is a 20's whose damage is still to roll (rowCritica
 
 describe("an ask for a skill opens the folded Skills group", () => {
   test("the skill's Asked button draws as the panel opens, where the group starts folded", () => {
-    const button = (markup: string) => [...markup.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map((m) => m[1]!.replace(/<[^>]*>/g, " ")).find((text) => text.includes("Perception"));
+    const button = (markup: string) => [...markup.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map((m) => m[1]!.replace(/<[^>]*>/g, " ")).find((text) => text.includes("Perception") && !text.includes("Skills"));
     assert.equal(button(render(P1, false, false, {}, false)), undefined, "folded, Skills draws no buttons");
     const request: RollRequest = { id: "r1", rev: 0, test: { kind: "check", choices: [{ ability: "wis", skill: "perception" }] }, dcShown: false, resultShown: true, at: "2026-10-17T20:00:00.000Z", targets: [{ characterId: "thorn" }] };
     assert.match(button(render(P1, false, false, { r1: request }, false)) ?? "", /Perception \+1.*Asked/);
@@ -285,8 +282,8 @@ describe("the creature's card and groups", () => {
     ));
   }
 
-  // A group's heading less its folded line, which describes it rather than naming it.
-  const headings = (markup: string, tag: "h3" | "h4") => [...markup.matchAll(new RegExp(`<${tag}[^>]*>(.*?)</${tag}>`, "g"))].map((m) => m[1]!.replace(/<span id="[^"]*-summary".*?<\/span>/, "").replace(/<[^>]*>/g, "").trim());
+  // A group's heading by its title, less the value after it.
+  const headings = (markup: string, tag: "h3" | "h4") => [...markup.matchAll(new RegExp(`<${tag}[^>]*>(.*?)</${tag}>`, "g"))].map((m) => (/<span data-words=""[^>]*>([^<]*)</.exec(m[1]!)?.[1] ?? m[1]!.replace(/<[^>]*>/g, "")).trim());
 
   test("one creature: a region named for it wraps its card, whose header names it, and its groups in today's order, Initiative in the card", () => {
     const markup = draw({ state: room2({}, false), body: "player" });
@@ -370,7 +367,7 @@ describe("the creature's card and groups", () => {
     folds.tap("pc.spells", false, false);
     const folded = draw({ scope, state: room2({}, false), body: "list" });
     assert.doesNotMatch(folded, /aria-label="Ask for saves: Sacred Flame"/, "the same opening opens it no more");
-    assert.match(folded, /Ask for saves waiting: Sacred Flame · DC \d+ · \+\d+ to hit · 2 spells/, "its folded line leads with the block waiting");
+    assert.match(folded, /Ask for saves waiting: Sacred Flame · DC \d+</, "its folded line leads with the block waiting");
     options.setState(openedBlock(options.getState(), spec));
     options.getInitialState = options.getState;
     assert.match(draw({ scope, state: room2({}, false), body: "list" }), /aria-label="Ask for saves: Sacred Flame"/, "reopened, it opens again");
@@ -458,14 +455,14 @@ describe("a row's recharge and X/Day uses, read from the room", () => {
   }
   const chip = (markup: string, label: string) => new RegExp(`<button[^>]*aria-label="${label}"[^>]*>`).exec(markup)?.[0] ?? null;
 
-  test("Used is pressed only while the room holds the breath's mark", () => {
+  test("Used is on only while the room holds the breath's mark", () => {
     const html = draw(DM);
-    assert.match(chip(html, "Mark Fire Breath used") ?? "", /aria-pressed="false"/);
+    assert.match(chip(html, "Fire Breath used") ?? "", /aria-checked="false"/);
     const recharge = chip(html, "Recharge, Fire Breath, 1d6");
     assert.ok(recharge);
     assert.doesNotMatch(recharge, /aria-haspopup|aria-keyshortcuts/);
     const used = draw(DM, { "actions:fire-breath": { kind: "recharge", name: "Fire Breath", used: 1, max: 1, min: 5 } });
-    assert.match(chip(used, "Fire Breath is used. Click when it recharges") ?? "", /aria-pressed="true"/);
+    assert.match(chip(used, "Fire Breath used") ?? "", /aria-checked="true"/);
   });
 
   test("an X/Day row counts what is left with its Use, which is off with its reason at 0", () => {
@@ -487,7 +484,7 @@ describe("a row's recharge and X/Day uses, read from the room", () => {
     const next = [{ n: 1, op: { t: "encounter.next" } as ClientOp, at: 0 }];
     const waiting = draw(DM, undefined, next);
     assert.match(chip(waiting, "Recharge, Fire Breath, 1d6") ?? "", /aria-busy="true"/);
-    for (const [markup, name] of [[waiting, "Mark Fire Breath used"], [waiting, "Use Dominate Mind, 2 of 2 left"], [draw(DM), "Recharge, Fire Breath, 1d6"]] as const) {
+    for (const [markup, name] of [[waiting, "Fire Breath used"], [waiting, "Use Dominate Mind, 2 of 2 left"], [draw(DM), "Recharge, Fire Breath, 1d6"]] as const) {
       const found = chip(markup, name);
       assert.ok(found, `${name} is drawn`);
       assert.doesNotMatch(found, /aria-busy/);
@@ -496,7 +493,7 @@ describe("a row's recharge and X/Day uses, read from the room", () => {
 
   test("the breath's mark is not the X/Day ability's, and a mark of another kind under a key counts for neither", () => {
     const markup = draw(DM, { "actions:fire-breath": { kind: "day", name: "Fire Breath", used: 1, max: 1 } });
-    assert.match(chip(markup, "Mark Fire Breath used") ?? "", /aria-pressed="false"/);
+    assert.match(chip(markup, "Fire Breath used") ?? "", /aria-checked="false"/);
     assert.match(markup, /2\/Day, 2 left/);
   });
 });

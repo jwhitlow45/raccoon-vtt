@@ -85,7 +85,7 @@ describe("the header line during a throw", () => {
 
   test("Again is live during the throw, and the tray takes no tap and is hidden from a screen reader", () => {
     const markup = render(true);
-    const again = /<button[^>]*>(?:(?!<\/button>).)*Again<\/button>/.exec(markup)?.[0] ?? "";
+    const again = /<button[^>]*>(?:(?!<\/button>).)*>Again<(?:(?!<\/button>).)*<\/button>/.exec(markup)?.[0] ?? "";
     assert.ok(again, "Again is there");
     assert.doesNotMatch(again, /aria-busy|disabled/);
     assert.match(markup, /<div aria-hidden="true" data-dice-tray=""[^>]*pointer-events:none/);

@@ -9,6 +9,7 @@ import { FORMULA_ERRORS } from "#shared/dice/formula.ts";
 import { keptD20 } from "#shared/dice/roll.ts";
 import type { DiceRoll, LogEvent } from "#shared/model.ts";
 import { namedId, barControl, ConsoleWatch, diceFoldsOpen, OpSocket, openSideTab, pressFit, reopenRoom, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { nextRoll, nextRollOf } from "./helpers/nextRoll.ts";
 import { alignmentLines, containmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { openGroup, previewAs, foldLine, openStatBlock } from "./helpers/groups.ts";
 import { dismissNextStep } from "./helpers/nextStep.ts";
@@ -463,20 +464,13 @@ async function menuRoll(page: Page, watch: SocketWatch, button: Locator, menu: R
   return waitFor(`the line of ${pick}`, () => diceLines(watch).slice(before).at(-1)?.data ?? null);
 }
 
-/** Where the panel's own Adv, Dis and Secret stand, which a menu pick never changes. */
-async function panelModes(page: Page): Promise<{ adv: boolean; dis: boolean; secret: boolean }> {
-  const group = page.getByRole("group", { name: "For the next roll" }).filter({ visible: true });
-  const pressed = async (name: RegExp) => (await group.getByRole("button", { name }).getAttribute("aria-pressed")) === "true";
-  return { adv: await pressed(/^Adv, Advantage$/), dis: await pressed(/^Dis, Disadvantage$/), secret: await pressed(/^Secret, (Hide from players|Only the DM sees it)$/) };
-}
-
 async function setPanelModes(page: Page, want: { adv: boolean; secret: boolean }): Promise<void> {
-  const group = page.getByRole("group", { name: "For the next roll" }).filter({ visible: true });
-  const now = await panelModes(page);
-  if (now.adv !== want.adv) await group.getByRole("button", { name: "Adv, Advantage", exact: true }).click();
-  if (now.secret !== want.secret) await group.getByRole("button", { name: /^Secret, (Hide from players|Only the DM sees it)$/ }).click();
+  const { adv, secret } = nextRoll(page);
+  const now = await nextRollOf(page);
+  if (now.adv !== want.adv) await adv.click();
+  if (now.secret !== want.secret) await secret.click();
   await waitFor("the panel's modes", async () => {
-    const m = await panelModes(page);
+    const m = await nextRollOf(page);
     return m.adv === want.adv && m.secret === want.secret ? true : null;
   });
 }
@@ -940,11 +934,11 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
   });
 
   test("3. a DM's free formula starts in the open, one tap hides it, and Pat reads only that the DM rolled in secret", async () => {
-    const secret = dm.getByRole("button", { name: "Hide from players" });
+    const { secret } = nextRoll(dm);
     // Only a DM's roll for a monster starts secret (docs/design/design-v1-dice.md 17).
-    assert.equal(await secret.getAttribute("aria-pressed"), "false", "a DM's free formula starts in the open");
+    assert.equal(await secret.isChecked(), false, "a DM's free formula starts in the open");
     await secret.click();
-    assert.equal(await secret.getAttribute("aria-pressed"), "true");
+    assert.equal(await secret.isChecked(), true);
     const line = await rollWithEnter(dm, dmSocket, "1d20+4 Perception");
     assert.equal(line.to, "dm");
     const bare = await waitFor("the bare line on Pat's phone", () => diceLines(playerSocket).find((l) => l.data.by === run.dmId)?.data ?? null);
@@ -980,18 +974,18 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
   });
 
   test("5. Advantage goes with the one roll that took it, and a press made before that roll lands stays for the next", async () => {
-    const adv = player.getByRole("button", { name: "Adv, Advantage", exact: true });
+    const { adv } = nextRoll(player);
     await adv.tap();
-    assert.equal(await adv.getAttribute("aria-pressed"), "true");
+    assert.equal(await adv.isChecked(), true);
     const before = diceLines(playerSocket).length;
     await field(player).fill("1d20+5 Stealth");
     await field(player).press("Enter");
     // Taken at the tap: the chip is back to its start at once, then pressed again before the roll lands.
-    assert.equal(await adv.getAttribute("aria-pressed"), "false");
+    assert.equal(await adv.isChecked(), false);
     await adv.tap();
     const first = await waitFor("the first roll", () => diceLines(playerSocket).slice(before)[0]?.data ?? null);
     assert.equal(first.rolls[0]?.mode, "adv");
-    assert.equal(await adv.getAttribute("aria-pressed"), "true", "a late answer never clears a newer choice");
+    assert.equal(await adv.isChecked(), true, "a late answer never clears a newer choice");
     const second = await rollWithEnter(player, playerSocket, "1d20+5 Stealth");
     assert.equal(second.rolls[0]?.mode, "adv");
     const third = await rollWithEnter(player, playerSocket, "1d20+5 Stealth");
@@ -1013,14 +1007,14 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       const secret = `${modes} button[aria-label="Secret, Only the DM sees it"]`;
       const sheetView = await player.locator('dialog[data-rvtt-sheet][aria-label="Dice"] [data-pane-body]').boundingBox();
       assert.ok(sheetView, "the Dice sheet's body");
-      for (const selector of ["[data-dice-last]", 'input[aria-label="Dice formula"]', 'button:has-text("Roll")', '[aria-label="Quick dice"]', 'button[aria-label="Add a d20"]', `${modes} button[aria-label="Adv, Advantage"]`, `${modes} button[aria-label="Dis, Disadvantage"]`, secret]) {
+      for (const selector of ["[data-dice-last]", 'input[aria-label="Dice formula"]', 'button:has-text("Roll")', '[aria-label="Quick dice"]', 'button[aria-label="Add a d20"]', `${modes} input[aria-label="Advantage"]`, `${modes} input[aria-label="Disadvantage"]`, secret]) {
         assert.ok(await inView(player, selector), `${selector} in view at ${Math.round(scale * 100)}%`);
         // Inside the sheet's first screen too, where nothing covers it. At 130% the row has no room for Secret beside the pair, so it wraps under them, one short scroll down (docs/design/design-v1-dice-pass.md 4).
         if (scale !== 1 && selector === secret) continue;
         const box = (await player.locator(selector).first().boundingBox())!;
         assert.ok(box.y >= sheetView.y - 1 && box.y + box.height <= sheetView.y + sheetView.height + 1, `${selector} inside the sheet's view at ${Math.round(scale * 100)}%: ${box.y}-${box.y + box.height} in ${sheetView.y}-${sheetView.y + sheetView.height}`);
       }
-      const pair = (await player.locator(`${modes} button[aria-label="Adv, Advantage"]`).boundingBox())!;
+      const pair = (await player.locator(`${modes} input[aria-label="Advantage"]`).boundingBox())!;
       const own = (await player.locator(secret).boundingBox())!;
       const row = (await player.locator(modes).boundingBox())!;
       if (scale === 1) assert.ok(Math.abs(own.y - pair.y) <= 1, "at 100% Secret shares the pair's line");
@@ -1034,7 +1028,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
 
   test("fe15-dice. with a result showing in the resting Dice sheet, the d20 row is whole at 320 x 568 at 130%, and Adv and Dis with it at 390 x 844 at 200% and 320 x 568 at 100%", async () => {
     const modes = '[role="group"][aria-label="For the next roll"]';
-    const pair = [`${modes} button[aria-label="Adv, Advantage"]`, `${modes} button[aria-label="Dis, Disadvantage"]`];
+    const pair = [`${modes} input[aria-label="Advantage"]`, `${modes} input[aria-label="Disadvantage"]`];
     try {
       for (const { width, height, scale, whole } of [
         { width: 320, height: 568, scale: 1.3, whole: [] },
@@ -1140,7 +1134,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
   test("dp-9b. a tap on the sticky line opens a folded Recent rolls for the page with the row in view, writing nothing, and again after Pat folds it once more", async () => {
     const sheet = player.locator('dialog[data-rvtt-sheet][aria-label="Dice"]');
     const sticky = player.locator("[data-dice-last]");
-    const fold = sheet.locator("[data-dice-recent] [data-group-fold]");
+    const fold = sheet.locator("[data-dice-recent] [data-kind=openLine]");
     const stored = () => player.evaluate(() => (JSON.parse(localStorage.getItem("rvtt.diceFolds") ?? "{}") as Record<string, boolean>).recent);
     for (const round of [1, 2]) {
       await fold.scrollIntoViewIfNeeded();
@@ -1655,7 +1649,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     await watchThrow(dm);
     await watchThrow(player);
     const before = diceLines(playerSocket).length;
-    await dm.getByRole("button", { name: "Hide from players" }).click();
+    await nextRoll(dm).secret.click();
     const line = await rollWithEnter(dm, dmSocket, "1d20+4 ra-6 secret");
     assert.equal(line.to, "dm");
     await seen(dm, "the DM's throw", (w) => w.canvasAt !== null);
@@ -1827,13 +1821,13 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       let line = await menuRoll(player, playerSocket, roll, /^Roll options for Dice formula$/, "Roll normally");
       assert.deepEqual([line.to, line.rolls[0]?.mode, line.rolls[0]?.cancelled], ["all", undefined, undefined], "Normal drops the pressed Adv and Secret for this roll, to a player's default, public");
       assert.equal(await resultWords(player), "Normal");
-      assert.deepEqual(await panelModes(player), { adv: true, dis: false, secret: true }, "and leaves both pressed");
+      assert.deepEqual(await nextRollOf(player), { adv: true, dis: false, secret: true }, "and leaves both pressed");
 
       await field(player).fill("1d20+2 Dis pick");
       line = await menuRoll(player, playerSocket, roll, /^Roll options for Dice formula$/, "Roll with Disadvantage");
       assert.deepEqual([line.to, line.rolls[0]?.mode], ["dm", "dis"], "Disadvantage in place of the pressed Adv, keeping the pressed Secret");
       assert.equal(await resultWords(player), "Disadvantage, Secret");
-      assert.deepEqual(await panelModes(player), { adv: true, dis: false, secret: true });
+      assert.deepEqual(await nextRollOf(player), { adv: true, dis: false, secret: true });
 
       // Restrained gives Disadvantage on Dexterity saves: the menu's Advantage cancels it, and the line says so.
       const effectId = uuidv7();
@@ -1851,7 +1845,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       } finally {
         await ops!.send({ t: "actor.effect.remove", target: { characterId: run.thornId }, effectId });
       }
-      assert.deepEqual(await panelModes(player), { adv: true, dis: false, secret: true }, "four picks pressed nothing and used nothing up");
+      assert.deepEqual(await nextRollOf(player), { adv: true, dis: false, secret: true }, "four picks pressed nothing and used nothing up");
       await shots.take(player, "dpf1-d1-result-words");
     } finally {
       await setPanelModes(player, { adv: false, secret: false });
@@ -1943,7 +1937,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     const at = { x: 5, y: 3 };
     const tokenId = uuidv7();
     const effectId = uuidv7();
-    const group = (rolls: Locator, name: string) => rolls.locator("[data-panel-group]").filter({ has: rolls.page().getByRole("button", { name, exact: true }) });
+    const group = (rolls: Locator, name: string) => rolls.locator("[data-option-fold]").filter({ has: rolls.page().getByRole("button", { name, exact: true }) });
     // Said where a sighted player reads it before a tap, once in each group: never only in a button's name.
     const shown = async (rolls: Locator, where: string) => {
       const card = rolls.locator("[data-dice-card]");
@@ -2051,7 +2045,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       assert.deepEqual([line.to, line.rolls[0]?.mode, line.rolls[0]?.label], ["dm", "dis", "Perception"], "secret as recorded, Disadvantage, its own label");
       assert.match(line.rolls[0]!.formula, /^2d20kl1\+3$/, "the recorded 1d20+3 with Disadvantage");
       assert.equal(await resultWords(player), "Disadvantage, Secret");
-      assert.deepEqual(await panelModes(player), { adv: false, dis: false, secret: false }, "the first roll used the pressed Secret, the repeat nothing");
+      assert.deepEqual(await nextRollOf(player), { adv: false, dis: false, secret: false }, "the first roll used the pressed Secret, the repeat nothing");
     } finally {
       await setPanelModes(player, { adv: false, secret: false });
       await player.emulateMedia({ reducedMotion: null });
@@ -2131,18 +2125,18 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       await pick("1d20+1 Refused");
       await line.getByRole("alert").waitFor();
       route.spoil = false;
-      assert.deepEqual(await panelModes(page), { adv: true, dis: false, secret: false }, "a refusal left Adv pressed");
+      assert.deepEqual(await nextRollOf(page), { adv: true, dis: false, secret: false }, "a refusal left Adv pressed");
 
       route.hold = true;
       await pick("1d20+2 Held");
       await waitFor("the pick held", () => (route.held === 1 ? true : null));
       await line.getByText("Rolling…", { exact: true }).waitFor({ timeout: 3_000 });
-      assert.deepEqual(await panelModes(page), { adv: true, dis: false, secret: false }, "a pick waiting on its answer left Adv pressed");
+      assert.deepEqual(await nextRollOf(page), { adv: true, dis: false, secret: false }, "a pick waiting on its answer left Adv pressed");
       // The socket goes with the pick unanswered. The page sends it again or finds it never landed, and either way takes nothing from the panel.
       await route.socket!.close();
       route.hold = false;
       await line.getByText(/^This may have happened|^\d/).first().waitFor({ timeout: 15_000 });
-      assert.deepEqual(await panelModes(page), { adv: true, dis: false, secret: false }, "a pick lost with its socket left Adv pressed");
+      assert.deepEqual(await nextRollOf(page), { adv: true, dis: false, secret: false }, "a pick lost with its socket left Adv pressed");
       await shots.take(page, "dpf1-d4-unknown");
     } finally {
       await context.close();

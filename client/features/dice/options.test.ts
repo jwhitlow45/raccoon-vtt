@@ -631,7 +631,7 @@ describe("the folds' lines and openings (docs/design/design-v1-dice-pass.md 6)",
 
   test("Saves and checks: its notes, then the six saves, each named as a word and signed with the true minus", () => {
     const saves = { str: 4, dex: 1, con: 3, int: 0, wis: 5, cha: -1 };
-    assert.equal(foldSummary({ group: "saves", note: "asks Thorn. +1d4: Blessed", saves }), "asks Thorn. +1d4: Blessed · Str +4, Dex +1, Con +3, Int +0, Wis +5, Cha −1");
+    assert.equal(foldSummary({ group: "saves", note: "asks Thorn. +1d4: Blessed", saves }), "asks Thorn. +1d4: Blessed · Str +4, 5 more");
     assert.equal(foldSummary({ group: "saves", note: "", saves }), "Str +4, Dex +1, Con +3, Int +0, Wis +5, Cha −1");
     assert.equal(foldSummary({ group: "saves", note: "asks Bree", saves: null }), "asks Bree", "no numbers for a creature without them");
     assert.equal(foldSummary({ group: "saves", note: "", saves: null }), "");
@@ -657,7 +657,7 @@ describe("the folds' lines and openings (docs/design/design-v1-dice-pass.md 6)",
       { name: "Persuasion", bonus: 5, check: 3, level: "prof" as const },
     ];
     assert.equal(foldSummary({ group: "skills", skills }), "Deception +7, Persuasion +5");
-    assert.equal(foldSummary({ group: "skills", skills: skills.map(({ level: _level, ...rest }) => rest) }), "Athletics +2, Deception +7, Insight +4, Persuasion +5", "a monster has no levels: the bonus rule lists them");
+    assert.equal(foldSummary({ group: "skills", skills: skills.map(({ level: _level, ...rest }) => rest) }), "Athletics +2, Deception +7, Insight +4, 1 more", "a monster has no levels: the bonus rule lists them");
     assert.equal(foldSummary({ group: "skills", skills: [{ name: "Arcana", bonus: 2, check: 1, level: "none" }] }), "", "none trained, no line");
   });
 
@@ -668,11 +668,21 @@ describe("the folds' lines and openings (docs/design/design-v1-dice-pass.md 6)",
     assert.equal(foldSummary({ group: "spells", attack: -1, count: 0 }), "−1 to hit");
   });
 
+  test("a line past 48 letters ends with how many more there are, cut between parts, and one that fits is whole", () => {
+    const rows = (...names: string[]) => foldSummary({ group: "rows", rows: names.map((name) => ({ name })) });
+    const whole = "Bite, Claw, Tail, Rend, Gore, Slam, Fist, Sting."; // 48 letters
+    assert.equal(whole.length, 48);
+    assert.equal(rows(...whole.split(", ")), whole);
+    assert.equal(rows(...`${whole}.`.split(", ")), "Bite, Claw, Tail, Rend, Gore, Slam, Fist, 1 more");
+    assert.equal(rows("Bite", "A".repeat(60), "Claw"), "Bite, 2 more");
+    assert.equal(rows("A".repeat(60)), "A".repeat(60), "one part alone is never dropped");
+  });
+
   test("what waits in a folded group leads its line: the asks, then the asks for saves", () => {
     const saves = { str: 0, dex: 2, con: 0, int: 0, wis: 0, cha: 0 };
-    assert.equal(foldSummary({ group: "saves", note: "", saves }, { asked: ["DEX save", "WIS save"], casts: [] }), "Asked: DEX save, WIS save · Str +0, Dex +2, Con +0, Int +0, Wis +0, Cha +0");
-    assert.equal(foldSummary({ group: "spells", dc: 14, count: 2 }, { asked: [], casts: ["Fireball"] }), "Ask for saves waiting: Fireball · DC 14 · 2 spells");
-    assert.equal(foldSummary({ group: "rows", rows: [{ name: "Rend" }] }, { asked: ["STR check"], casts: ["Acid Breath", "Rend"] }), "Asked: STR check · Ask for saves waiting: Acid Breath, Rend · Rend");
+    assert.equal(foldSummary({ group: "saves", note: "", saves }, { asked: ["DEX save", "WIS save"], casts: [] }), "Asked: DEX save, WIS save · Str +0, 5 more");
+    assert.equal(foldSummary({ group: "spells", dc: 14, count: 2 }, { asked: [], casts: ["Fireball"] }), "Ask for saves waiting: Fireball · DC 14", "a DC and a count are no list, so nothing says how many are left out");
+    assert.equal(foldSummary({ group: "rows", rows: [{ name: "Rend" }] }, { asked: ["STR check"], casts: ["Acid Breath", "Rend"] }), "Asked: STR check · Ask for saves waiting: Acid Breath, Rend", "with no room for the rows, nothing that reads as one more waiting");
     assert.equal(foldSummary({ group: "rows", rows: [{ name: "Rend" }] }, { asked: [], casts: [] }), "Rend");
   });
 

@@ -120,9 +120,9 @@ async function closeDiceSheet(page: Page): Promise<void> {
   await dice.waitFor({ state: "hidden" });
 }
 
-/** A group's fold row in the options, named by the group alone (components/Panel.tsx Group). */
+/** A group's fold line in the options, named by the group alone (features/dice/OptionFold.tsx). */
 function fold(options: Locator, name: string): Locator {
-  return options.locator("[data-group-fold]").and(options.getByRole("button", { name, exact: true }));
+  return options.locator("[data-kind=openLine]").and(options.getByRole("button", { name, exact: true }));
 }
 
 /** Whether each named group shows open, waiting for the options to draw. */
@@ -524,7 +524,7 @@ describe("raccoon-vtt dice folds", { timeout: 300_000 }, () => {
         const zoom = r.getBoundingClientRect().height / r.offsetHeight;
         const recent = r.querySelector("[data-dice-recent]")!.getBoundingClientRect().top;
         const options = r.querySelector("[data-roll-options]")!;
-        const groups = options.querySelectorAll("[data-panel-group]");
+        const groups = options.querySelectorAll("[data-option-fold]");
         const last = groups.length > 0 ? groups[groups.length - 1]!.getBoundingClientRect().bottom : null;
         const card = options.querySelector("[data-dice-card]")!.getBoundingClientRect().bottom;
         return { toGroup: last === null ? null : (recent - last) / zoom, toCard: (recent - card) / zoom };

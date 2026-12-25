@@ -10,17 +10,10 @@ import { ABILITY_NAMES, SKILLS } from "#shared/rules/skills.ts";
 import { effectName } from "#shared/logText.ts";
 import { DamageSummary } from "../DamageSummary.tsx";
 import { damageSummary, type DamageSummaryLines } from "../damageSummaryLines.ts";
-import { Button, type ButtonProps } from "../../../components/Button.tsx";
-import { Checkbox } from "../../../components/Checkbox.tsx";
-import { Chip, ChipRow } from "../../../components/Chip.tsx";
 import { Held } from "../../../components/Held.tsx";
-import { Input } from "../../../components/Field.tsx";
+import { aboutOf, Act, ActionRow, Add, ChooseLong, ChooseOne, FillIn, Fold, Foot, Go, Leave, Line, Main, Open, Pill, Remove, RemoveStep, Step, TickBox, TurnOn, TypeAlone } from "../../../components/kinds/index.ts";
 import { Notice } from "../../../components/Notice.tsx";
 import { ProficiencyLabel } from "../../../components/ProficiencyMark.tsx";
-import { Segmented } from "../../../components/Segmented.tsx";
-import { stickyPaneFoot } from "../../../components/Sheet.tsx";
-import { Section } from "../../../components/Panel.tsx";
-import { Switch } from "../../../components/Switch.tsx";
 import { theme } from "../../../lib/theme.ts";
 import { SHOWS_ATTR } from "../../../lib/doubleTap.ts";
 import { useScoped } from "../../../state/scope.ts";
@@ -30,7 +23,7 @@ import { rollModeTo, resolveRollMode, type RollModeOverride, type RollModeCapabi
 import { usePanelHeader } from "../../panels.ts";
 import { EffectPicker } from "../../tokens/EffectsSection.tsx";
 import { SaveEndsFields, type SaveEndsForm } from "../../tokens/SaveEndsFields.tsx";
-import { FieldRow, Note, NumberField, Select, Stepper } from "../../tokens/ui.tsx";
+import { FieldRow, Note, NumberField } from "../../tokens/ui.tsx";
 import { limitedUses } from "#shared/dice/uses.ts";
 import { actorOf } from "../../combat/logic.ts";
 import { creatureBlock, creatureProficiency, creatureRolls } from "../creature.ts";
@@ -46,7 +39,7 @@ import { SrdLoadFailed } from "../../monsters/SrdLoadFailed.tsx";
 import { useReceipt, type ReceiptState } from "../useReceipt.ts";
 import { useRollBlocked } from "../useRollOption.ts";
 import { d20Text, informativeRollMode, RollResultLine, knownOrTyped, parseBonus, requestRollSource } from "../../rolls/card.ts";
-import { readRecentDcs, recentDcChips, rememberSaveDc } from "../../rolls/logic.ts";
+import { lowestFirst, readRecentDcs, rememberSaveDc } from "../../rolls/logic.ts";
 import { RecentDcs } from "../../rolls/RecentDcs.tsx";
 import {
   newPage,
@@ -84,7 +77,7 @@ import {
   type Settled,
   type Page,
   type ServerRoll,
-  type Step,
+  type Step as SaveStep,
 } from "./chain.ts";
 import { parseParts } from "./outcome.ts";
 import { amountsOf, applyWaits, applyWords, buildPlan, damageTo, NOTHING_TO_APPLY, openSaveState, pageBound, rowOutcome, rowWords, SETTLE_WORDS } from "./plan.ts";
@@ -111,8 +104,10 @@ export function RowDamageField(props: { name: string; value: number | string | u
   return (
     <div style={{ display: "grid", gap: theme.space(1), minWidth: 0 }}>
       <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(1), alignItems: "center" }}>
-        <Input aria-label={`${props.name}'s damage`} inputMode="text" value={props.value ?? ""} placeholder={props.computed === null ? "10 fire" : `${props.computed} or 10 fire`} autoComplete="off" error={error !== null} aria-describedby={error ? errorId : undefined} onChange={(e) => props.onChange(e.target.value)} style={{ flex: "1 1 160px", width: 160 }} />
-        {props.value !== undefined ? <Button size="sm" onClick={() => props.onChange(null)}>{props.computed === null ? "Clear override" : `Back to ${props.computed}`}</Button> : null}
+        <div style={{ flex: "1 1 160px", width: 160, minWidth: 0 }}>
+          <TypeAlone aria-label={`${props.name}'s damage`} inputMode="text" value={props.value ?? ""} placeholder={props.computed === null ? "10 fire" : `${props.computed} or 10 fire`} autoComplete="off" error={error !== null} aria-describedby={error ? errorId : undefined} onChange={(e) => props.onChange(e.target.value)} />
+        </div>
+        {props.value !== undefined ? <Act onClick={() => props.onChange(null)}>{props.computed === null ? "Clear override" : `Back to ${props.computed}`}</Act> : null}
       </div>
       {!error && (props.summary || parsed?.ok) ? <DamageSummary summary={props.summary ?? damageSummary(parsed?.ok ? parsed.parts ?? [{ amount: parsed.amount }] : [])} /> : null}
       {error ? <span id={errorId} role="status" style={{ fontSize: theme.font.small, color: theme.color.dangerText }}>{error}</span> : null}
@@ -138,22 +133,23 @@ function RowBonusField(props: { name: string; value: number | undefined; onChang
   const typed = parseBonus(text);
   return (
     <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(1) }}>
-      <Input
-        aria-label={`Bonus for ${props.name}`}
-        data-number=""
-        value={text}
-        placeholder="+0"
-        enterKeyHint="done"
-        autoComplete="off"
-        maxLength={3}
-        error={typed?.ok === false}
-        onChange={(e) => {
-          setText(e.target.value);
-          const next = parseBonus(e.target.value);
-          props.onChange(next?.ok ? next.bonus : undefined);
-        }}
-        style={{ width: 64, flex: "none", textAlign: "center" }}
-      />
+      <div style={{ width: 64, flex: "none" }}>
+        <TypeAlone
+          aria-label={`Bonus for ${props.name}`}
+          data-number=""
+          value={text}
+          placeholder="+0"
+          enterKeyHint="done"
+          autoComplete="off"
+          maxLength={3}
+          error={typed?.ok === false}
+          onChange={(e) => {
+            setText(e.target.value);
+            const next = parseBonus(e.target.value);
+            props.onChange(next?.ok ? next.bonus : undefined);
+          }}
+        />
+      </div>
       <span style={{ fontSize: theme.font.small, color: typed?.ok === false ? theme.color.dangerText : theme.color.textMuted }}>{typed?.ok === false ? typed.error : "No stat block: type its bonus."}</span>
     </div>
   );
@@ -192,15 +188,6 @@ export function pageTitle(page: Pick<Page, "fill" | "test" | "rows" | "source">,
 }
 
 /**
- * An ask's buttons, kept together after its words: where the line cannot
- * hold all of them, they go under the words as one group, so the last
- * never stands alone under the others (docs/design/design-v1-qol.md 3, Q8).
- */
-export function AskAnswers(props: { children: ReactNode }) {
-  return <span style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>{props.children}</span>;
-}
-
-/**
  * What Discard asks: "Discard the Dexterity save for 6?", and with no
  * "the" before a name, "Discard Fireball's save?", since a filled page's
  * title already names whose save it is. An unfilled damage page reads
@@ -211,6 +198,11 @@ export function discardQuestion(page: Pick<Page, "fill" | "test" | "rows" | "sou
   // Only "Damage for 3" starts with a common word. The ability and skill names of the other titles stay capitalized.
   const title = pageTitle(page, tokens);
   return `Discard the ${page.test.kind === "none" ? title.charAt(0).toLowerCase() + title.slice(1) : title}?`;
+}
+
+/** What that question is about: which group save, what it tests and who makes it. A roll that lands meanwhile makes it no other. */
+export function discardAbout(page: Pick<Page, "source" | "test" | "rows">): string {
+  return aboutOf(page.source, page.test, page.rows.map((row) => row.holder).sort());
 }
 
 export function GroupSave(props: { parent: "Dice" | "Areas"; onBack(): void; areaIds?: (templateId: string) => string[] }) {
@@ -360,7 +352,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   const parsedParts = page.outcome.damage.trim() ? parseParts(page.outcome.damage, fillType) : null;
 
   /** Takes a step of the page and sends its commands. True when something went. */
-  const run = (step: Step): boolean => {
+  const run = (step: SaveStep): boolean => {
     if (step.error) {
       setError(step.error);
       return false;
@@ -618,7 +610,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
 
   const setupControls = page.phase === "setup" && !reopened ? <TestPicker page={page} onChange={edit} /> : null;
   // A save's DC takes the ones this device sent last, as Request a roll's does (docs/design/design-v1-qol.md 3, Q8 and Q9).
-  const dcChips = page.test.kind === "save" && recentDcs.length > 0 ? recentDcChips(page.dc === null ? "" : String(page.dc), recentDcs) : null;
+  const saveDcs = page.test.kind === "save" && recentDcs.length > 0 ? lowestFirst(recentDcs) : null;
   /*
    * The recent DCs take a line of their own under the field, at the row's
    * end as the field is: beside it they overran the row's 160 px of
@@ -630,9 +622,9 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
       <FieldRow label="DC" fixed>
         <NumberField label="DC" value={page.dc ?? undefined} min={1} max={50} nullable placeholder="None" onCommit={(dc) => edit(setDc(pageRef.current, dc))} width={88} />
       </FieldRow>
-      {dcChips ? (
+      {saveDcs ? (
         <div style={{ display: "flex", justifyContent: "flex-end", minWidth: 0 }}>
-          <RecentDcs chips={dcChips} onTap={(dc) => edit(setDc(pageRef.current, pageRef.current.dc === dc ? null : dc))} />
+          <RecentDcs dcs={saveDcs} onTap={(dc) => edit(setDc(pageRef.current, dc))} />
         </div>
       ) : null}
     </div>
@@ -643,22 +635,20 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   const switches =
     page.phase === "setup" ? (
       <div style={{ display: "grid", gap: theme.space(1) }}>
-        <Switch label="Hide the monsters' rolls from players" help="Their damage too, unless a player's creature cast it." checked={page.secret} onChange={(secret) => update({ ...pageRef.current, secret })} />
-        {page.test.kind === "save" ? <Switch label="Against a spell" help="A creature with Magic Resistance rolls with Advantage, asked or not." checked={page.spell} onChange={(spell) => update({ ...pageRef.current, spell })} /> : null}
+        <TurnOn help="Their damage too, unless a player's creature cast it." on={page.secret} onChange={(secret) => update({ ...pageRef.current, secret })}>
+          Hide the monsters' rolls from players
+        </TurnOn>
+        {page.test.kind === "save" ? (
+          <TurnOn help="A creature with Magic Resistance rolls with Advantage, asked or not." on={page.spell} onChange={(spell) => update({ ...pageRef.current, spell })}>
+            Against a spell
+          </TurnOn>
+        ) : null}
         {anyAsk || (openRolls && page.dc !== null) ? (
-          // The request sheet's fold and words (LP7-PC-10): a chevron, and folded, what players will see.
-          <Section
-            label="Player view"
-            divider={false}
-            fold={{
-              open: seenOpen,
-              onToggle: () => setSeenOpen((v) => !v),
-              summary: <span style={{ color: theme.color.textMuted, fontSize: theme.font.small }}>{groupSeen(page.dc !== null && page.switches.dcShown, page.dc !== null, anyAsk && page.switches.resultShown)}</span>,
-            }}
-          >
-            {page.dc !== null ? <Checkbox checked={page.switches.dcShown} onChange={(dcShown) => update({ ...pageRef.current, switches: { ...pageRef.current.switches, dcShown } })} label="Players see the DC" /> : null}
-            {anyAsk ? <Checkbox checked={page.switches.resultShown} onChange={(resultShown) => update({ ...pageRef.current, switches: { ...pageRef.current.switches, resultShown } })} label="Players see pass or fail" /> : null}
-          </Section>
+          // The request sheet's fold and words (LP7-PC-10): folded, what players will see.
+          <Fold title="Player view" value={groupSeen(page.dc !== null && page.switches.dcShown, page.dc !== null, anyAsk && page.switches.resultShown)} open={seenOpen} onToggle={() => setSeenOpen((v) => !v)}>
+            {page.dc !== null ? <TickBox checked={page.switches.dcShown} onChange={(dcShown) => update({ ...pageRef.current, switches: { ...pageRef.current.switches, dcShown } })} label="Players see the DC" /> : null}
+            {anyAsk ? <TickBox checked={page.switches.resultShown} onChange={(resultShown) => update({ ...pageRef.current, switches: { ...pageRef.current.switches, resultShown } })} label="Players see pass or fail" /> : null}
+          </Fold>
         ) : null}
       </div>
     ) : null;
@@ -703,9 +693,8 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   const fillFrom =
     page.phase === "setup" && page.source.kind === "area"
       ? casterActions(dice, view.templates[page.source.templateId] ?? {}).map((named) => (
-          <Button
+          <FillIn
             key={named.key}
-            size="sm"
             onClick={() => {
               const casterId = view.templates[(page.source as { templateId: string }).templateId]?.casterId;
               const filled = actionFill(dice, named, { key: casterId ? `t:${casterId}` : "", ...(casterId ? { tokenId: casterId } : {}) });
@@ -713,7 +702,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
             }}
           >
             {`Fill from ${named.name}`}
-          </Button>
+          </FillIn>
         ))
       : [];
 
@@ -730,22 +719,13 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   const setupWords = withDamage ? withDamageWords(rollWords(shown)) : rollWords(shown);
   const rowList = (
     <div role="group" aria-label="Creatures" style={{ display: "grid", gap: theme.space(1) }}>
-      {/*
-       * The count takes the line's spare room, so All fail and All pass keep
-       * their own width beside it. Where the two do not fit beside it they
-       * wrap as a pair and grow to share their line (docs/design/design-v1-polish.md
-       * R6), so neither stands alone under the other.
-       */}
+      {/* The count takes the line's spare room. Where the two boxes do not fit beside it they go under it as a pair, so neither stands alone under the other. */}
       <div style={{ display: "flex", alignItems: "center", gap: theme.space(2), flexWrap: "wrap" }}>
         <span style={{ fontWeight: theme.weight.strong, flex: "999 1 0%", fontVariantNumeric: "tabular-nums" }}>{page.phase === "setup" && page.test.kind !== "none" ? creatureCount(rows.length) : count}</span>
-        <span style={{ flex: "1 1 auto", display: "flex", gap: theme.space(2) }}>
-          <Button size="sm" style={{ flex: "1 1 auto" }} onClick={() => update(rows.reduce((p, r) => (stateOf(p, r).mark === "skip" && r.skip ? p : mark(p, r.holder, "fail")), { ...pageRef.current, rows } as Page))}>
-            All fail
-          </Button>
-          <Button size="sm" style={{ flex: "1 1 auto" }} onClick={() => update(rows.reduce((p, r) => (stateOf(p, r).mark === "skip" && r.skip ? p : mark(p, r.holder, "pass")), { ...pageRef.current, rows } as Page))}>
-            All pass
-          </Button>
-        </span>
+        <Line>
+          <Act onClick={() => update(rows.reduce((p, r) => (stateOf(p, r).mark === "skip" && r.skip ? p : mark(p, r.holder, "fail")), { ...pageRef.current, rows } as Page))}>All fail</Act>
+          <Act onClick={() => update(rows.reduce((p, r) => (stateOf(p, r).mark === "skip" && r.skip ? p : mark(p, r.holder, "pass")), { ...pageRef.current, rows } as Page))}>All pass</Act>
+        </Line>
       </div>
       {tooMany ? <Note tone="error">At most 100 creatures in one group save.</Note> : null}
       {rows.length === 0 ? <Note>Select the creatures it hits, or place an area from it.</Note> : null}
@@ -793,42 +773,47 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   // A stranded Apply is no longer on its way, so its button waits on nothing: it stays off, under the page's line that says why.
   const waits = page.phase === "applied" || stranded ? null : applyWaits(shown, dice, amounts);
   const words = applyWords(outcomeList, conditions);
-  // The page draws one button in all three, so the foot names what it does by then: a double tap on Apply is no Done (lib/doubleTap.ts).
-  const applyButton =
-    page.phase === "applied" ? (
-      <div {...{ [SHOWS_ATTR]: "done" }} style={{ display: "grid", gap: theme.space(1) }}>
-        {/* A page Redo locked again has no plan of its own to name, and an empty line would push Done off its foot's middle. */}
-        {doneWords ? <Note tone="info">{doneWords}</Note> : null}
-        <Button variant="primary" onClick={close}>
-          Done
-        </Button>
-      </div>
-    ) : page.apply === "unknown" ? (
-      <div {...{ [SHOWS_ATTR]: "unknown" }} style={{ display: "grid", gap: theme.space(1) }}>
-        <Note tone="error">This may have happened. Check Chat.</Note>
-        {mayApplyAgain(page, Date.now()) ? (
-          <Button variant="primary" onClick={() => run(applyAgain(pageRef.current))} disabled={blocked !== null}>
-            Apply again
-          </Button>
-        ) : null}
-        {page.cast?.closing ? (
-          <Button variant="primary" onClick={closeAsk} disabled={blocked !== null}>
-            Close the ask
-          </Button>
-        ) : null}
-      </div>
-    ) : (
-      <div {...{ [SHOWS_ATTR]: "apply" }} style={{ display: "grid", gap: theme.space(1) }}>
-        {ask ? (
-          <div role="alert">
-            <Note tone="error">{ask.words}</Note>
-          </div>
-        ) : null}
-        <Button variant="primary" busy={page.apply === "sending" && !stranded} disabled={frozen || offScene || waits !== null || bound !== null || tooMany || page.cast?.blocked !== undefined} onClick={(e) => doApply(e.timeStamp)}>
+  const settled = page.phase === "applied";
+  const lost = page.apply === "unknown";
+  const again = mayApplyAgain(page, Date.now());
+  /** What the page is for now: roll the saves, apply them, or once the answer to an Apply was lost, send it again. */
+  const goal = () => {
+    if (page.phase === "setup" && page.test.kind !== "none")
+      return (
+        <GroupRollButton main source={JSON.stringify([rollContext, rows.map((r) => [r, stateOf(shown, r)]), serverRolls(rows), panel.adv, panel.dis, panel.secret, withDamage])} name={setupWords} capability={{ d20: hasServerRoll, visibility: hasServerRoll ? "selectable" : "request", batch: true, manual: { mode: presses.mode } }} valid={() => pageRef.current.phase === "setup" && !offScene} busy={loading} busyWords="Loading the stat blocks" disabled={blocked !== null || offScene || rows.length === 0 || tooMany || bound !== null} onRoll={(override) => {
+          // The damage goes only once the saves did, so a refused roll leaves both for the DM's next press.
+          if (startRoll(undefined, override) && withDamage) rollDamage(override);
+        }}>
+          {bound ?? setupWords}
+        </GroupRollButton>
+      );
+    if (settled) return undefined;
+    if (!lost)
+      return (
+        <Main busy={page.apply === "sending" && !stranded} busyWords="Applying" disabled={frozen || offScene || waits !== null || bound !== null || tooMany || page.cast?.blocked !== undefined} onClick={(e) => doApply(e.timeStamp)}>
           {waits ?? bound ?? (words !== NOTHING_TO_APPLY ? words : page.cast ? "Close the ask" : page.source.kind === "trap" || page.source.kind === "fall" ? SETTLE_WORDS : words)}
-        </Button>
-      </div>
+        </Main>
+      );
+    if (again)
+      return (
+        <Main onClick={() => run(applyAgain(pageRef.current))} disabled={blocked !== null}>
+          Apply again
+        </Main>
+      );
+    if (!page.cast?.closing) return undefined;
+    return (
+      <Main onClick={closeAsk} disabled={blocked !== null}>
+        Close the ask
+      </Main>
     );
+  };
+  /** What the page's end says over its buttons. A page Redo locked again has no plan of its own to name. */
+  const says = settled ? doneWords : lost ? <span style={{ color: theme.color.dangerText }}>This may have happened. Check Chat.</span> : ask ? (
+    <span role="alert" style={{ color: theme.color.dangerText }}>
+      {ask.words}
+    </span>
+  ) : null;
+  const discards = (page.phase !== "applying" && page.phase !== "applied") || stranded;
 
   return (
     // As tall as its pane, so Apply stands at the foot under few rows too. In Areas it is the pane's own child, and in Dice it grows in the flex column around it, whose height is its content's.
@@ -840,7 +825,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
       {/* A page that can no longer be checked offers none of the steps a refused request asks for. */}
       {reopen?.check !== "unavailable" ? page.requests.filter(request => request.state === "refused" && request.selected && request.says).map(request => <Note key={request.rollId} tone="error">{request.says}</Note>) : null}
       {page.requests.some(request => request.state === "sending" && request.selected) ? <Loading text="Asking again…" /> : null}
-      {reopen?.check === "undone" && reopen.redoHeld ? <Button disabled={frozen || offScene} onClick={() => { const active = currentSession(); const next = resumeSaveEdits(active, authorityOf(roomStore.getState(), active.page)); pageRef.current = next.page; groupStore.setState(next); }}>Resume your edits</Button> : null}
+      {reopen?.check === "undone" && reopen.redoHeld ? <Act disabled={frozen || offScene} onClick={() => { const active = currentSession(); const next = resumeSaveEdits(active, authorityOf(roomStore.getState(), active.page)); pageRef.current = next.page; groupStore.setState(next); }}>Resume your edits</Act> : null}
       {page.fill ? <Note tone="info">{page.fill.from}</Note> : null}
       {page.fill?.note ? <Note>{page.fill.note}</Note> : null}
       {page.cast?.says && page.damage === null ? <Note>{page.cast.says}</Note> : null}
@@ -863,14 +848,6 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
           {switches}
           {outcome}
           {rowList}
-          {page.test.kind !== "none" ? (
-            <GroupRollButton source={JSON.stringify([rollContext, rows.map((r) => [r, stateOf(shown, r)]), serverRolls(rows), panel.adv, panel.dis, panel.secret, withDamage])} name={setupWords} capability={{ d20: hasServerRoll, visibility: hasServerRoll ? "selectable" : "request", batch: true, manual: { mode: presses.mode } }} valid={() => pageRef.current.phase === "setup" && !offScene} variant="primary" busy={loading} disabled={blocked !== null || offScene || rows.length === 0 || tooMany || bound !== null} onRoll={(override) => {
-              // The damage goes only once the saves did, so a refused roll leaves both for the DM's next press.
-              if (startRoll(undefined, override) && withDamage) rollDamage(override);
-            }}>
-              {bound ?? (loading ? "Loading the stat blocks…" : setupWords)}
-            </GroupRollButton>
-          ) : null}
         </>
       ) : (
         <>
@@ -880,29 +857,39 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
         </>
       )}
       </Held>
-      {reopen?.check === "undone" && page.test.kind !== "none" ? <Button busy={page.rolls.some(roll => roll.state === "sending") || page.requests.some(request => request.state === "sending")} disabled={frozen || offScene} onClick={() => doReroll(rows.map(row => row.holder))}>Roll saves again</Button> : null}
-      {(reopen?.check === "undone" || reopen?.check === "unavailable") ? (
-        confirmStartOver ? <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2), alignItems: "center" }}><span>Start over? This replaces these save results.</span><AskAnswers><Button onClick={startOver}>Start over</Button><Button onClick={() => setConfirmStartOver(false)}>Keep this save</Button></AskAnswers></div> : <Button onClick={() => setConfirmStartOver(true)}>Start over</Button>
+      {reopen?.check === "undone" && page.test.kind !== "none" ? (
+        <Act busy={page.rolls.some((roll) => roll.state === "sending") || page.requests.some((request) => request.state === "sending")} busyWords="Rolling" disabled={frozen || offScene} onClick={() => doReroll(rows.map((row) => row.holder))}>
+          Roll saves again
+        </Act>
       ) : null}
-      {page.phase !== "applying" && page.phase !== "applied" || stranded ? (
-        confirmDiscard ? (
-          <div style={{ display: "flex", gap: theme.space(2), flexWrap: "wrap", alignItems: "center" }}>
-            <span>{discardQuestion(shown, view?.tokens)}</span>
-            <AskAnswers>
-              <Button variant="danger" onClick={close}>
-                Discard
-              </Button>
-              <Button onClick={() => setConfirmDiscard(false)}>Keep it</Button>
-            </AskAnswers>
-          </div>
+      {reopen?.check === "undone" || reopen?.check === "unavailable" ? (
+        <>
+          <Remove asks="step" aria-expanded={confirmStartOver} onRemove={() => setConfirmStartOver(true)}>
+            Start over
+          </Remove>
+          {confirmStartOver ? (
+            <RemoveStep about={discardAbout(page)} lost="Start over? This replaces these save results." leave="Keep this save" onLeave={() => setConfirmStartOver(false)} onRemove={startOver}>
+              Start over
+            </RemoveStep>
+          ) : null}
+        </>
+      ) : null}
+      {/* The end of the page stays in view while it scrolls, so the count, the first row and Apply share a 130% phone's sheet (5.8, Appendix D). */}
+      <Foot line={confirmDiscard && discards ? undefined : says}>
+        {confirmDiscard && discards ? (
+          <RemoveStep about={discardAbout(shown)} lost={discardQuestion(shown, view?.tokens)} leave="Keep it" onLeave={() => setConfirmDiscard(false)} onRemove={close}>
+            Discard
+          </RemoveStep>
         ) : (
-          <Button onClick={() => (rolledAny ? setConfirmDiscard(true) : close())}>Discard</Button>
-        )
-      ) : null}
-      {/* Apply alone in the foot, so the count, the first row and Apply share a 130% phone's sheet with no scroll (5.8, Appendix D). Its own room is even above and below Apply, as the Log's composer's is, under the pane's inset at its foot (review LP17-HP-1). */}
-      {page.phase !== "setup" || page.test.kind === "none" ? (
-        <div style={{ ...stickyPaneFoot(theme.space(2), theme.color.surface), paddingTop: theme.space(2), display: "grid", gap: theme.space(1) }}>{applyButton}</div>
-      ) : null}
+          // One button is each goal in turn, so the row names the goal it stands for by then: a double tap on Apply is no Apply again (lib/doubleTap.ts).
+          <div {...{ [SHOWS_ATTR]: settled ? "done" : lost ? "unknown" : page.phase }}>
+            <ActionRow
+              main={goal()}
+              leave={settled ? <Leave onClick={close}>Done</Leave> : discards ? <Leave onClick={rolledAny ? () => setConfirmDiscard(true) : close}>{rolledAny ? "Discard…" : "Discard"}</Leave> : undefined}
+            />
+          </div>
+        )}
+      </Foot>
       {page.apply === "taken" && !reopen?.tracking ? <AppliedToast page={page} ui={ui} /> : null}
     </div>
   );
@@ -967,32 +954,36 @@ function TestPicker(props: { page: Page; onChange(page: Page): void }) {
   const set = (test: GroupTest) => props.onChange({ ...page, test });
   return (
     <div style={{ display: "grid", gap: theme.space(1) }}>
-      <Segmented<GroupTest["kind"]>
+      <ChooseOne<GroupTest["kind"]>
         label="What they roll"
         value={kind}
-        options={[
+        choices={[
           { value: "save", label: "Save" },
           { value: "check", label: "Check" },
           { value: "none", label: "No save" },
         ]}
         onChange={(k) => set(k === "none" ? { kind: "none" } : k === "save" ? { kind: "save", ability } : { kind: "check", ability })}
-        grow
+        fill
       />
       {kind === "none" ? <Note>No save: everyone takes it.</Note> : null}
       {kind !== "none" ? (
-        <FieldRow label="Ability" fill>
-          <Select<AbilityKey> label="Ability" value={ability} options={ABILITY_KEYS.map((a) => ({ value: a, label: ABILITY_NAMES[a] }))} onChange={(a) => set(kind === "save" ? { kind: "save", ability: a } : { kind: "check", ability: a })} />
-        </FieldRow>
+        <ChooseLong label="Ability" value={ability} onChange={(e) => { const a = e.target.value as AbilityKey; set(kind === "save" ? { kind: "save", ability: a } : { kind: "check", ability: a }); }}>
+          {ABILITY_KEYS.map((a) => (
+            <option key={a} value={a}>
+              {ABILITY_NAMES[a]}
+            </option>
+          ))}
+        </ChooseLong>
       ) : null}
       {kind === "check" ? (
-        <FieldRow label="Skill" fill>
-          <Select<SkillKey | "">
-            label="Skill"
-            value={skill ?? ""}
-            options={[{ value: "", label: "None" }, ...SKILL_KEYS.map((k) => ({ value: k, label: SKILLS[k].name }))]}
-            onChange={(k) => set(k === "" ? { kind: "check", ability } : { kind: "check", ability: SKILLS[k].ability, skill: k })}
-          />
-        </FieldRow>
+        <ChooseLong label="Skill" value={skill ?? ""} onChange={(e) => { const k = e.target.value as SkillKey | ""; set(k === "" ? { kind: "check", ability } : { kind: "check", ability: SKILLS[k].ability, skill: k }); }}>
+          <option value="">None</option>
+          {SKILL_KEYS.map((k) => (
+            <option key={k} value={k}>
+              {SKILLS[k].name}
+            </option>
+          ))}
+        </ChooseLong>
       ) : null}
     </div>
   );
@@ -1031,9 +1022,7 @@ function OutcomePanel(props: {
     return (
       <div style={{ display: "flex", gap: theme.space(2), alignItems: "center", flexWrap: "wrap" }}>
         <span style={{ flex: 1, minWidth: 0 }}>{props.summary}</span>
-        <Button size="sm" onClick={props.onOpen}>
-          Edit
-        </Button>
+        <Act onClick={props.onOpen}>Edit</Act>
       </div>
     );
   }
@@ -1056,20 +1045,13 @@ function OutcomePanel(props: {
           e.preventDefault();
           if (hasDice && !frozen && damageState?.state !== "sending") props.onRoll();
         }}
-        style={{ display: "flex", gap: theme.space(1), marginTop: -theme.space(1) }}
+        style={{ display: "flex", gap: theme.space(2), marginTop: -theme.space(1) }}
       >
-        <Input
-          id={damageId}
-          value={page.outcome.damage}
-          placeholder="8d6 fire, or 28"
-          enterKeyHint="done"
-          autoComplete="off"
-          onChange={(e) => setOutcome({ damage: e.target.value })}
-          error={props.parsed !== null && !props.parsed.ok}
-          style={{ flex: 1, width: 0 }}
-        />
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <TypeAlone id={damageId} value={page.outcome.damage} placeholder="8d6 fire, or 28" enterKeyHint="done" autoComplete="off" onChange={(e) => setOutcome({ damage: e.target.value })} error={props.parsed !== null && !props.parsed.ok} />
+        </div>
         {hasDice ? (
-          <GroupRollButton type="button" source={JSON.stringify([page.id, page.sceneId, page.phase, page.outcome.damage, page.fill, page.secret, damageState, damageTo(page, props.view)])} name="Group damage" capability={{ d20: false, visibility: damageTo({ ...page, secret: true }, props.view) === "dm" ? "selectable" : "creature", damage: true }} valid={() => !frozen && hasDice && !props.blocked} size="sm" disabled={frozen} busy={damageState?.state === "sending"} onRoll={props.onRoll}>
+          <GroupRollButton source={JSON.stringify([page.id, page.sceneId, page.phase, page.outcome.damage, page.fill, page.secret, damageState, damageTo(page, props.view)])} name="Group damage" capability={{ d20: false, visibility: damageTo({ ...page, secret: true }, props.view) === "dm" ? "selectable" : "creature", damage: true }} valid={() => !frozen && hasDice && !props.blocked} disabled={frozen} busy={damageState?.state === "sending"} onRoll={props.onRoll}>
             {damageState?.state === "committed" ? "Roll again" : "Roll"}
           </GroupRollButton>
         ) : null}
@@ -1077,20 +1059,20 @@ function OutcomePanel(props: {
       {props.parsed && !props.parsed.ok ? <Note tone="error">{props.parsed.error}</Note> : rolledText ? <Note><RollResultLine text={rolledText === "Rolled, Secret" ? "Rolled" : rolledText} expanded={rolledText} missing=" Secret" /></Note> : null}
       {summaryParts.length > 0 ? <DamageSummary summary={damageSummary(summaryParts)} /> : null}
       {theirs && !frozen ? (
-        <ChipRow label="Rolled by someone else">
-          <Chip onClick={() => setOutcome({ damage: theirs.text })}>{theirs.chip}</Chip>
-        </ChipRow>
+        <Line label="Rolled by someone else">
+          <FillIn onClick={() => setOutcome({ damage: theirs.text })}>{theirs.chip}</FillIn>
+        </Line>
       ) : null}
       {props.onSlot && page.outcome.slot !== undefined ? (
         <FieldRow label="Slot level" fixed>
-          <Stepper label="Slot level" value={page.outcome.slot} step={1} min={1} max={9} onChange={props.onSlot} />
+          <Step label="Slot level" value={page.outcome.slot} min={1} max={9} onChange={props.onSlot} />
         </FieldRow>
       ) : null}
       <FieldRow label="On a pass">
-        <Segmented<"half" | "none">
+        <ChooseOne<"half" | "none">
           label="On a pass"
           value={page.outcome.onPass}
-          options={[
+          choices={[
             { value: "half", label: "Half" },
             { value: "none", label: "None" },
           ]}
@@ -1098,14 +1080,18 @@ function OutcomePanel(props: {
         />
       </FieldRow>
       <div style={{ display: "grid", gap: theme.space(1) }}>
-        <ChipRow label="On a fail">
+        <Line label="On a fail">
           {page.outcome.conditions.map((k) => (
-            <Chip key={k} remove onClick={() => setOutcome({ conditions: page.outcome.conditions.filter((c) => c !== k) })} aria-label={`Remove ${effectName(k)}`}>
+            <Pill key={k} out onClick={() => setOutcome({ conditions: page.outcome.conditions.filter((c) => c !== k) })}>
               {effectName(k)}
-            </Chip>
+            </Pill>
           ))}
-          {page.outcome.conditions.length < 3 && !frozen ? <Chip onClick={() => props.setPicking(!props.picking)}>Add a condition</Chip> : null}
-        </ChipRow>
+          {page.outcome.conditions.length < 3 && !frozen ? (
+            <Add aria-expanded={props.picking} onClick={() => props.setPicking(!props.picking)}>
+              Add a condition
+            </Add>
+          ) : null}
+        </Line>
         {props.picking ? (
           <EffectPicker
             present={page.outcome.conditions.map((k) => ({ id: k, key: k }) as Effect)}
@@ -1117,28 +1103,21 @@ function OutcomePanel(props: {
         ) : null}
         {page.outcome.conditions.length > 0 ? (
           <>
-            <FieldRow label="It lasts" fill>
-              <Select<"none" | "turnStart" | "turnEnd" | "rounds">
-                label="It lasts"
-                value={page.outcome.lasts.mode}
-                options={[
-                  { value: "none", label: "Until removed" },
-                  { value: "turnStart", label: "Until the start of the next turn" },
-                  { value: "turnEnd", label: "Until the end of the next turn" },
-                  { value: "rounds", label: "For a number of rounds" },
-                ]}
-                onChange={(mode) => setOutcome({ lasts: { ...page.outcome.lasts, mode } })}
-              />
-            </FieldRow>
+            <ChooseLong label="It lasts" value={page.outcome.lasts.mode} onChange={(e) => setOutcome({ lasts: { ...page.outcome.lasts, mode: e.target.value as Page["outcome"]["lasts"]["mode"] } })}>
+              <option value="none">Until removed</option>
+              <option value="turnStart">Until the start of the next turn</option>
+              <option value="turnEnd">Until the end of the next turn</option>
+              <option value="rounds">For a number of rounds</option>
+            </ChooseLong>
             {page.outcome.lasts.mode !== "none" ? (
-              <FieldRow label="Whose turn" fill>
-                <Select<string>
-                  label="Whose turn"
-                  value={page.outcome.lasts.anchor}
-                  options={[{ value: "own", label: "Each creature's own turn" }, ...fight.map((e) => ({ value: e.id, label: e.label ?? entryName(props.view, e) }))]}
-                  onChange={(anchor) => setOutcome({ lasts: { ...page.outcome.lasts, anchor } })}
-                />
-              </FieldRow>
+              <ChooseLong label="Whose turn" value={page.outcome.lasts.anchor} onChange={(e) => setOutcome({ lasts: { ...page.outcome.lasts, anchor: e.target.value } })}>
+                <option value="own">Each creature's own turn</option>
+                {fight.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.label ?? entryName(props.view, e)}
+                  </option>
+                ))}
+              </ChooseLong>
             ) : null}
             {page.outcome.lasts.mode === "rounds" ? (
               <FieldRow label="Rounds">
@@ -1225,22 +1204,13 @@ function GroupRow(props: {
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: theme.space(2), rowGap: theme.space(1) }}>
         <span style={{ fontWeight: theme.weight.strong, minWidth: 80, flex: "1 1 80px", overflowWrap: "anywhere" }}>{props.level ? <ProficiencyLabel level={props.level}>{row.name}</ProficiencyLabel> : row.name}</span>
         {takes ? (
-          <Button size="sm" variant="quiet" expanded={editing} aria-label={`${row.name}'s damage, ${outcome.amount}${s.amount !== undefined ? ", typed" : ""}. Change it`} onClick={() => setEditing((e) => !e)} style={{ fontVariantNumeric: "tabular-nums", minWidth: 44 }}>
+          <Open open={editing} aria-label={`${row.name}'s damage, ${outcome.amount}${s.amount !== undefined ? ", typed" : ""}. Change it`} onClick={() => setEditing((e) => !e)}>
             {String(outcome.amount)}
-          </Button>
+          </Open>
         ) : (
           <span style={{ fontVariantNumeric: "tabular-nums", minWidth: 36, textAlign: "right" }}>{s.gone ? "Gone" : outcome.amount > 0 ? outcome.amount : ""}</span>
         )}
-        <div style={{ flex: "1 1 170px", minWidth: 170 }}>
-          <Segmented<Mark>
-            label={`${row.name}: fail, pass or skip`}
-            value={markValue}
-            options={MARKS}
-            onChange={(m) => props.onChange(mark(page, row.holder, s.mark === m ? null : m))}
-            disabled={waits}
-            grow
-          />
-        </div>
+        <ChooseOne<Mark> label={`${row.name}: fail, pass or skip`} value={markValue} choices={MARKS} disabled={waits} onChange={(m) => props.onChange(mark(page, row.holder, m))} onClear={() => props.onChange(mark(page, row.holder, null))} />
       </div>
       {takes && editing ? (
         <RowDamageField name={row.name} value={s.amount} computed={outcome.computed} summary={outcome.summary} onChange={(value) => props.onChange(setAmount(page, row.holder, value))} />
@@ -1249,10 +1219,10 @@ function GroupRow(props: {
         <span style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>Loading</span>
       ) : setup && row.ways.length > 1 ? (
         <>
-          <Segmented<Way>
+          <ChooseOne<Way>
             label={`How ${row.name} rolls`}
             value={s.way}
-            options={row.ways.map((w) => ({ value: w, label: w === "server" ? serverWords(row, s) : WAY_WORDS[w] }))}
+            choices={row.ways.map((w) => ({ value: w, label: w === "server" ? serverWords(row, s) : WAY_WORDS[w] }))}
             onChange={(way) => set({ way })}
           />
           {s.way === "server" && row.bonus === null ? <RowBonusField name={row.name} value={s.typedBonus} onChange={(typedBonus) => set({ typedBonus })} /> : null}
@@ -1275,25 +1245,14 @@ function GroupRow(props: {
             // The typed bonus and the roll it feeds wrap as one.
             <div style={{ display: "flex", alignItems: "center", gap: theme.space(1), flex: "none" }}>
               {typed.typing ? (
-                <Input
-                  aria-label={`Bonus for ${row.name}`}
-                  data-number=""
-                  value={bonusText}
-                  typedOver=""
-                  placeholder="+0"
-                  enterKeyHint="done"
-                  autoComplete="off"
-                  maxLength={3}
-                  error={typed.error}
-                  onChange={(e) => setBonusText(e.target.value)}
-                  style={{ width: 64, flex: "none", textAlign: "center" }}
-                />
+                <div style={{ width: 64, flex: "none" }}>
+                  <TypeAlone aria-label={`Bonus for ${row.name}`} data-number="" value={bonusText} typedOver="" placeholder="+0" enterKeyHint="done" autoComplete="off" maxLength={3} error={typed.error} onChange={(e) => setBonusText(e.target.value)} />
+                </div>
               ) : null}
               <GroupRollButton
                 source={JSON.stringify([props.source, bonusText])} name={`${row.name}'s requested roll`}
                 capability={{ d20: true, visibility: "request" }} valid={() => !!waitingAsk && typed.bonus !== null && !frozen}
                 onRoll={(override) => typed.bonus !== null && props.onDmRoll(typed.typing ? typed.bonus : undefined, override)}
-                size="sm"
                 disabled={(props.blocked ?? typed.waits) !== null}
                 title={props.blocked ?? typed.waits ?? undefined}
                 busy={page.dmRolls.some((r) => r.holder === row.holder && r.state === "sending")}
@@ -1303,11 +1262,11 @@ function GroupRow(props: {
             </div>
           ) : null}
           {s.status === "notRolled" || s.status === "unknown" || props.reopened && s.way === "server" && !s.gone && s.mark !== "skip" ? (
-            <GroupRollButton source={props.source} name={`${row.name}'s roll`} capability={{ d20: true, visibility: "selectable" }} valid={() => !frozen && !s.gone && (props.reopened || s.status === "notRolled" || s.status === "unknown") === true} size="sm" busy={page.rolls.some(roll => roll.state === "sending" && roll.holders.includes(row.holder))} disabled={props.blocked !== null || rowBonus(row, s) === null} title={props.blocked ?? undefined} onRoll={props.onRollAgain}>
+            <GroupRollButton source={props.source} name={`${row.name}'s roll`} capability={{ d20: true, visibility: "selectable" }} valid={() => !frozen && !s.gone && (props.reopened || s.status === "notRolled" || s.status === "unknown") === true} busy={page.rolls.some(roll => roll.state === "sending" && roll.holders.includes(row.holder))} disabled={props.blocked !== null || rowBonus(row, s) === null} title={props.blocked ?? undefined} onRoll={props.onRollAgain}>
               {props.reopened || s.status === "unknown" ? "Roll again" : "Roll them"}
             </GroupRollButton>
           ) : null}
-          {props.reopened && s.way === "ask" && !s.gone && s.mark !== "skip" ? <Button size="sm" disabled={props.blocked !== null || page.requests.some(request => request.state === "sending")} title={props.blocked ?? undefined} onClick={props.onAskAgain}>Ask again</Button> : null}
+          {props.reopened && s.way === "ask" && !s.gone && s.mark !== "skip" ? <Act disabled={props.blocked !== null || page.requests.some(request => request.state === "sending")} title={props.blocked ?? undefined} onClick={props.onAskAgain}>Ask again</Act> : null}
           {s.way === "type" || s.status ? (
             <NumberField label={`${row.name}'s total`} value={s.typed} min={-50} max={100} nullable placeholder="Total" onCommit={(n) => props.onChange(typeTotal(page, row.holder, n))} width={88} unavailable={waits} />
           ) : null}
@@ -1315,11 +1274,11 @@ function GroupRow(props: {
             // The row's switches grow to fill a line they wrap onto, so one that wraps reads as a line of its own, not as left behind by the buttons above it.
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(1), flex: "1 1 auto" }}>
               {outcome.legendaryLeft > 0 ? (
-                <Checkbox checked={s.legendary === true} onChange={(legendary) => set({ legendary })} label={`Use Legendary Resistance (${outcome.legendaryLeft} left)`} disabled={waits} />
+                <TickBox checked={s.legendary === true} onChange={(legendary) => set({ legendary })} label={`Use Legendary Resistance (${outcome.legendaryLeft} left)`} disabled={waits} />
               ) : null}
-              {outcome.evasionApplies ? <Checkbox checked={outcome.evasion} onChange={(evasion) => set({ evasion })} label="Evasion" disabled={waits} /> : null}
+              {outcome.evasionApplies ? <TickBox checked={outcome.evasion} onChange={(evasion) => set({ evasion })} label="Evasion" disabled={waits} /> : null}
               {outcome.qualified.map((q) => (
-                <Checkbox
+                <TickBox
                   key={q.key}
                   checked={(s.qualifiedOn ?? []).includes(q.key)}
                   onChange={(on) => set({ qualifiedOn: on ? [...(s.qualifiedOn ?? []), q.key] : (s.qualifiedOn ?? []).filter((k) => k !== q.key) })}
@@ -1328,7 +1287,7 @@ function GroupRow(props: {
                 />
               ))}
               {conditionsAnyway ? (
-                <Checkbox checked={s.conditions === "on"} onChange={(on) => set({ conditions: on ? "on" : undefined })} label="Give the conditions anyway" disabled={waits} />
+                <TickBox checked={s.conditions === "on"} onChange={(on) => set({ conditions: on ? "on" : undefined })} label="Give the conditions anyway" disabled={waits} />
               ) : null}
             </div>
           ) : null}
@@ -1356,9 +1315,7 @@ export function OpenGroupSave(props: { page: Page; tokens?: Readonly<Record<stri
       <Notice
         tone="info"
         action={
-          <Button size="sm" onClick={props.onOpen}>
-            Open
-          </Button>
+          <Go onClick={props.onOpen}>Open</Go>
         }
       >
         {`${pageTitle(page, props.tokens)}: ${state}.`}
@@ -1394,13 +1351,20 @@ function groupSeen(dcShown: boolean, hasDc: boolean, resultShown: boolean): stri
   return resultShown ? "Pass or fail shown." : "Pass or fail hidden.";
 }
 
-function GroupRollButton(props: Omit<ButtonProps, "onClick"> & { source: string; name: string; capability: RollModeCapability; valid(): boolean; onRoll(override?: RollModeOverride): void }) {
-  const { source, name, capability, valid, onRoll, ...button } = props;
+/** A roll of this page with its menu of one-roll choices: an Act, or `main` for what the page is for. */
+function GroupRollButton(props: { main?: boolean; source: string; name: string; capability: RollModeCapability; valid(): boolean; onRoll(override?: RollModeOverride): void; disabled?: boolean; busy?: boolean; busyWords?: string; title?: string; children: string }) {
+  const { main, source, name, capability, valid, onRoll, busy = false, busyWords = "Rolling", ...button } = props;
   const room = useRoomStore();
   const viewing = useRoomView((s) => s.sceneId);
   const liveView = useRoomView((s) => s.view);
-  const binding = useRollModeMenu({ source: `${viewing}|${source}`, name, capability, dm: true, disabled: button.disabled || button.busy, valid: () => room.getState().connection === "open" && room.getState().sceneId === viewing && room.getState().view === liveView && valid(), onTap: () => onRoll(), onRoll });
-  return <><Button {...button} {...binding.buttonProps} aria-describedby={binding.describe(button["aria-describedby"])} style={{ ...button.style, ...binding.pressStyle }} />{binding.menu}</>;
+  const binding = useRollModeMenu({ source: `${viewing}|${source}`, name, capability, dm: true, disabled: button.disabled || busy, valid: () => room.getState().connection === "open" && room.getState().sceneId === viewing && room.getState().view === liveView && valid(), onTap: () => onRoll(), onRoll });
+  const own = { ...button, ...binding.kindProps, busy, busyWords, "aria-describedby": binding.describe() };
+  return (
+    <>
+      {main ? <Main {...own} /> : <Act {...own} />}
+      {binding.menu}
+    </>
+  );
 }
 
 /** Player-caster damage keeps its public route, including from an older open menu. */

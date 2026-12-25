@@ -199,7 +199,7 @@ describe("a block whose group is folded (docs/design/design-v1-dice-pass.md 6.6)
   const HOLD = { spell: "Hold Person", roll: "hp", sent: "h1", opened: 1 };
   /** The Spells fold row, with its folded line. */
   function spellsFold(markup: string): string {
-    const row = /<button[^>]*data-group-fold[^>]*>(?:(?!<\/button>).)*?Spells(?:(?!<\/button>).)*<\/button>/.exec(markup)?.[0];
+    const row = /<button[^>]*data-kind="openLine"[^>]*>(?:(?!<\/button>).)*?Spells(?:(?!<\/button>).)*<\/button>/.exec(markup)?.[0];
     assert.ok(row, "the Spells fold row");
     return row;
   }
@@ -243,12 +243,11 @@ describe("a block whose group is folded (docs/design/design-v1-dice-pass.md 6.6)
 });
 
 describe("Ask for saves in its row (docs/design/design-v1-dice-pass.md 7.3)", () => {
-  test("wears the option buttons' outline, as it acts beside Attack and Damage", async () => {
-    const { theme } = await import("../../../lib/theme.ts");
+  test("is an act, as Attack and Damage beside it are", () => {
     const markup = render({ picked: "c:thorn-c", cast: null });
     const button = /<button[^>]*aria-label="Ask the DM for saves against Hold Person"[^>]*>/.exec(markup)?.[0];
     assert.ok(button, "the row's Ask for saves");
-    assert.match(button, new RegExp(`border:${theme.line.border}px solid ${tokenPattern(theme.color.controlBorder)}`));
+    assert.match(button, /data-kind="act"/);
   });
 });
 
@@ -278,7 +277,7 @@ test("cast damage menu keeps panel state, disables d20 damage modes and uses ord
   const fire = render({ picked: "c:thorn-c", selected: ["g1"], cast: { spell: "Fireball", roll: "fb", sent: "fresh", opened: 1 } });
   assert.match(fire, /Hold, right-click or Shift\+F10 for Secret\./);
   const hold = render({ picked: "c:thorn-c", selected: ["g1"], cast: { spell: "Hold Person", roll: "hp", sent: "fresh", opened: 1 } });
-  const ask = /<button[^>]*>Ask the DM<\/button>/.exec(hold)?.[0];
+  const ask = /<button[^>]*>(?:(?!<\/button>).)*>Ask the DM<(?:(?!<\/button>).)*<\/button>/.exec(hold)?.[0];
   assert.ok(ask);
   assert.doesNotMatch(ask, /aria-haspopup/);
 });
@@ -297,11 +296,11 @@ test("cast menu picks reach the damage invocation once before the unchanged ask"
     function collect(value: unknown): void {
       if (Array.isArray(value)) { value.forEach(collect); return; }
       if (!value || typeof value !== "object" || !("props" in value) || !("type" in value)) return;
-      const element = value as { type: { name?: string } | string; props: { children?: unknown; onPick?: typeof pick } };
+      const element = value as { type: { name?: string } | string; props: { children?: unknown; main?: unknown; act?: unknown; onPick?: typeof pick } };
       if (typeof element.type === "function" && element.type.name === "CastBlockView") collect((element.type as (p: never) => unknown)(element.props as never));
-      else if (typeof element.type !== "string" && element.type.name === "Button" && typeof element.props.children === "string" && element.props.children.startsWith("Roll ")) source = element.props as never;
+      else if (typeof element.type !== "string" && element.type.name === "Main" && typeof element.props.children === "string" && element.props.children.startsWith("Roll ")) source = element.props as never;
       else if (typeof element.type !== "string" && element.type.name === "RollModeMenu") pick = element.props.onPick;
-      else collect(element.props.children);
+      else [element.props.children, element.props.main, element.props.act].forEach(collect);
     }
     function Probe() {
       const dice = { view: ready.view, you: P1, srd: { monsters: null, rolls: null } };

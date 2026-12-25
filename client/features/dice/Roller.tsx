@@ -1,23 +1,20 @@
-import { Fragment, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { Fragment, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { useStore } from "zustand";
 import { formatFormula } from "#shared/dice/formula.ts";
 import { labelText } from "#shared/logText.ts";
 import type { DiceRoll, LogEntry } from "#shared/model.ts";
 import type { Proficiency } from "#shared/rules/proficiency.ts";
-import { Button } from "../../components/Button.tsx";
-import { Chip } from "../../components/Chip.tsx";
 import { Input } from "../../components/Field.tsx";
-import { Icon } from "../../components/Icon.tsx";
 import { IconButton } from "../../components/IconButton.tsx";
+import { Act, ChooseOne, FillIn, Main, TurnOnInBar } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
-import { choiceLook } from "../../components/looks.ts";
 import { sectionLabelLook } from "../../components/Panel.tsx";
 import { markedBy, ProficiencyLabel, proficiencyFrame, spokenProficiency } from "../../components/ProficiencyMark.tsx";
 import { ScrollStrip } from "../../components/ScrollStrip.tsx";
 import { useUnsavedInput } from "../../lib/sheetSwipe.ts";
 import { nameShowing, VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { theme } from "../../lib/theme.ts";
-import { ADV_NAME, DIS_NAME } from "./modeNames.ts";
+import { ADV_OR_DIS } from "./modeNames.ts";
 import { useScoped } from "../../state/scope.ts";
 import { useRoomView } from "../../state/view.ts";
 import { diceFillSlot, takeDiceFill } from "./fill.ts";
@@ -270,9 +267,9 @@ export function LastResult(props: { onOpen(lineId: string): void }) {
       <div style={{ display: "flex", alignItems: "center", gap: theme.space(2), minHeight: LAST_LINE_PX, marginTop: meaning ? CHIPS_ROOM : "var(--rvtt-chips-room, 0px)", fontSize: theme.font.body14 }}>
         <div style={{ display: "flex", alignItems: "center", flex: 1, minWidth: 0 }}>{body}</div>
         {again ? (
-          <Button size="sm" variant="quiet" icon="again" busy={waiting} {...repeat.buttonProps} style={{ flex: "none", ...repeat.pressStyle }}>
+          <Act quiet icon="again" busy={waiting} busyWords="Rolling" {...repeat.kindProps}>
             Again
-          </Button>
+          </Act>
         ) : null}
       </div>
       {receipt?.state === "committed" && !holding && first && head ? (
@@ -611,9 +608,9 @@ export function Roller() {
             />
           ) : null}
         </div>
-        <Button variant="primary" size="sm" busy={busy} disabled={blocked !== null || text.trim() === ""} {...menu.buttonProps} style={menu.pressStyle}>
-          {busy ? "Rolling…" : "Roll"}
-        </Button>
+        <Main busy={busy} busyWords="Rolling" disabled={blocked !== null || text.trim() === ""} {...menu.kindProps}>
+          Roll
+        </Main>
       </div>
       {menu.menu}
       <div data-dice-note style={{ height: `${NOTE_LINE}em`, lineHeight: `${NOTE_LINE}em`, fontSize: theme.font.small, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
@@ -645,9 +642,12 @@ export function Roller() {
       </div>
       <ScrollStrip aria-label="Quick dice" gap={theme.space(1)} edge={QUICK_EDGE} style={{ marginInline: -QUICK_EDGE }}>
         {QUICK_DICE.map((sides) => (
-          <Button key={sides} size="sm" aria-label={`Add a d${sides}`} onClick={() => change(addTypedDie(text, sides))} style={{ flex: "none", minWidth: theme.touch }}>
-            d{sides}
-          </Button>
+          // As wide as its words, or the strip would press "d20" onto two lines before it scrolls.
+          <span key={sides} style={{ display: "flex", flex: "none" }}>
+            <FillIn aria-label={`Add a d${sides}`} onClick={() => change(addTypedDie(text, sides))}>
+              {`d${sides}`}
+            </FillIn>
+          </span>
         ))}
       </ScrollStrip>
       <RollModes adv={panel.adv} dis={panel.dis} secret={panel.secret} dm={dm} onPress={panel.press} />
@@ -656,77 +656,29 @@ export function Roller() {
   );
 }
 
-/** Where a toggle of the roll modes stands: the start or end of the joined Adv and Dis, or a pill of its own. */
-type ModeShape = "start" | "end" | "pill";
-
-const MODE_RADIUS: Record<ModeShape, string> = {
-  start: `${theme.radius.pill}px 0 0 ${theme.radius.pill}px`,
-  end: `0 ${theme.radius.pill}px ${theme.radius.pill}px 0`,
-  pill: `${theme.radius.pill}px`,
-};
-
 /**
- * One half of the joined Adv and Dis: a chip's look (components/Chip.tsx)
- * with its outer corners round. The end half lies over the start half's
- * edge, so one 1 px line splits them. A pressed or focused half stands
- * above the other, so its accent outline and its focus ring show whole,
- * and the split line takes the pressed half's accent.
- */
-function ModeHalf(props: { shape: Exclude<ModeShape, "pill">; pressed: boolean; label: string; search: string | undefined; focused: boolean; onFocus(on: boolean): void; onPress(): void; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      data-search={props.search}
-      aria-pressed={props.pressed}
-      aria-label={props.label}
-      onClick={props.onPress}
-      onFocus={() => props.onFocus(true)}
-      onBlur={() => props.onFocus(false)}
-      style={{
-        position: "relative",
-        zIndex: props.focused ? 2 : props.pressed ? 1 : 0,
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
-        flex: "none",
-        minHeight: theme.touch,
-        minWidth: theme.touch,
-        padding: `0 ${theme.space(3)}px`,
-        marginInlineStart: props.shape === "end" ? -theme.line.border : 0,
-        borderRadius: MODE_RADIUS[props.shape],
-        fontSize: theme.font.body14,
-        fontWeight: theme.weight.strong,
-        fontFamily: theme.font.body,
-        whiteSpace: "nowrap",
-        cursor: "pointer",
-        ...choiceLook(props.pressed),
-      }}
-    >
-      {props.children}
-    </button>
-  );
-}
-
-/**
- * Advantage and Disadvantage joined as one choice of two, as D&D Beyond's
- * roll menu puts them. `anchored` marks the Dice panel's own, which room
+ * Advantage and Disadvantage as two boxes 4 px apart, since neither is the
+ * usual state, and a frame around them would say that one always holds. A
+ * second press clears one. `anchored` marks the Dice panel's own, which room
  * search lands on. The turn card draws the same pair (combat/TurnCard.tsx),
  * and one anchor names one place.
  */
-export function ModePair(props: { adv: boolean; dis: boolean; anchored?: boolean; boxRef?: Ref<HTMLDivElement>; onPress(mode: "adv" | "dis"): void }) {
-  const [focused, setFocused] = useState<"adv" | "dis" | null>(null);
-  const focus = (mode: "adv" | "dis") => (on: boolean) => setFocused((f) => (on ? mode : f === mode ? null : f));
+export function ModePair(props: { adv: boolean; dis: boolean; anchored?: boolean; onPress(mode: "adv" | "dis"): void }) {
+  const value = props.adv ? "adv" : props.dis ? "dis" : null;
   return (
-    <div ref={props.boxRef} style={{ display: "flex", flex: "none" }}>
-      <ModeHalf shape="start" pressed={props.adv} label={ADV_NAME} search={props.anchored ? "dice.next.adv" : undefined} focused={focused === "adv"} onFocus={focus("adv")} onPress={() => props.onPress("adv")}>
-        Adv
-      </ModeHalf>
-      <ModeHalf shape="end" pressed={props.dis} label={DIS_NAME} search={props.anchored ? "dice.next.dis" : undefined} focused={focused === "dis"} onFocus={focus("dis")} onPress={() => props.onPress("dis")}>
-        Dis
-      </ModeHalf>
-    </div>
+    <ChooseOne
+      label="Advantage or Disadvantage"
+      choices={props.anchored ? ANCHORED : ADV_OR_DIS}
+      value={value}
+      onChange={props.onPress}
+      onClear={() => {
+        if (value) props.onPress(value);
+      }}
+    />
   );
 }
+
+const ANCHORED = ADV_OR_DIS.map((choice) => ({ ...choice, search: `dice.next.${choice.value}` }));
 
 /** "Next roll" beside the choices for it, in the section label's look. Their group's name says the words, so a reader hears them once. */
 export function NextRollLabel() {
@@ -742,47 +694,24 @@ export const NEXT_ROLL_GROUP = "For the next roll";
 
 /**
  * The one-roll choices (docs/design/design-v1-dice-pass.md 4): "Next roll" in the
- * section label's look, the joined Adv and Dis, and Secret apart, since it
- * answers who sees the roll. The visible words sit inside the group's name,
- * "For the next roll", so the group is named once and a voice user who
- * says what they see still finds it.
- *
- * Where the row has no room for all three, Secret wraps under the pair and
- * fills its line, which a lone part may (docs/design/design-v1-polish.md 4). A
- * flex item grows only once it is known to be alone, and its growing never
- * moves where the line breaks, which its own width decides. Exported for
- * its render test.
+ * section label's look, Adv and Dis, and Secret apart, since it answers who
+ * sees the roll. Its eye is open while everyone will, and crossed while only
+ * the DM will. The visible words sit inside the group's name, "For the next
+ * roll", so the group is named once and a voice user who says what they see
+ * still finds it. Exported for its render test.
  */
 export function RollModes(props: { adv: boolean; dis: boolean; secret: boolean; dm: boolean; onPress(mode: "adv" | "dis" | "secret"): void }) {
-  const pair = useRef<HTMLDivElement>(null);
-  const secret = useRef<HTMLSpanElement>(null);
-  const [wrapped, setWrapped] = useState(false);
-  useLayoutEffect(() => {
-    const row = pair.current?.parentElement;
-    if (!row || typeof ResizeObserver === "undefined") return;
-    const measure = () => {
-      const a = pair.current?.getBoundingClientRect();
-      const b = secret.current?.getBoundingClientRect();
-      if (a && b) setWrapped(b.top >= a.bottom);
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(row);
-    return () => observer.disconnect();
-  }, []);
   return (
     <div role="group" aria-label={NEXT_ROLL_GROUP} data-dice-modes="" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2) }}>
       <NextRollLabel />
-      <ModePair adv={props.adv} dis={props.dis} anchored boxRef={pair} onPress={props.onPress} />
-      {/* A grid stretches the chip to the span's width, so the chip fills the line once the span grows. */}
-      <span ref={secret} data-dice-secret="" style={{ display: "grid", flex: wrapped ? "1 1 auto" : "none" }}>
-        <Chip pressed={props.secret} data-search="dice.next.secret" aria-label={nameShowing("Secret", props.dm ? "Hide from players" : "Only the DM sees it")} onClick={() => props.onPress("secret")}>
-          <span style={{ display: "inline-flex", alignItems: "center", gap: theme.space(1) }}>
-            <Icon name="hidden" size="sm" />
-            Secret
-          </span>
-        </Chip>
+      <ModePair adv={props.adv} dis={props.dis} anchored onPress={props.onPress} />
+      <span data-dice-secret="" style={{ display: "flex" }}>
+        <TurnOnInBar icons={SECRET_EYE} on={props.secret} search="dice.next.secret" aria-label={nameShowing("Secret", props.dm ? "Hide from players" : "Only the DM sees it")} onChange={() => props.onPress("secret")}>
+          Secret
+        </TurnOnInBar>
       </span>
     </div>
   );
 }
+
+const SECRET_EYE = { on: "hidden", off: "shown" } as const;

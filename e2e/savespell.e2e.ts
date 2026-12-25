@@ -353,7 +353,7 @@ describe("raccoon-vtt a player's save spell", { timeout: 600_000 }, () => {
 
   test("ss-2. at level 4, Roll 9d6 Fire and ask throws the dice and asks, and the waiting line shows", async () => {
     const dice = sheet(pat, "Dice");
-    await dice.getByRole("button", { name: "Slot level for Fireball, higher" }).tap();
+    await dice.getByRole("button", { name: "Slot level for Fireball plus" }).tap();
     const block = dice.getByRole("group", { name: "Ask for saves: Fireball" });
     const send = block.getByRole("button", { name: "Roll 9d6 Fire and ask" });
     await send.waitFor();
@@ -557,7 +557,7 @@ describe("raccoon-vtt a player's save spell", { timeout: 600_000 }, () => {
     for (const g of run.goblins) await tapCell(pat, BOUNDS, g);
     await pat.getByRole("dialog", { name: "3 selected tokens" }).waitFor();
     const dice = await openDice(pat);
-    const spells = dice.locator("[data-group-fold]").and(dice.getByRole("button", { name: "Spells", exact: true }));
+    const spells = dice.locator("[data-kind=openLine]").and(dice.getByRole("button", { name: "Spells", exact: true }));
     const block = dice.getByRole("group", { name: "Ask for saves: Hold Person" });
     const focused = (at: Locator) => at.evaluate((el) => el.ownerDocument.activeElement === el);
     /** The Dice sheet's own scroll offset. */
@@ -600,7 +600,7 @@ describe("raccoon-vtt a player's save spell", { timeout: 600_000 }, () => {
       const root = (button as unknown as El).closest("[data-roll-options]")!;
       (button as unknown as El).click();
       await new Promise((done) => setTimeout(done, 0));
-      Array.from(root.querySelectorAll("[data-group-fold]"))
+      Array.from(root.querySelectorAll("[data-kind=openLine]"))
         .find((f) => f.textContent?.startsWith("Spells"))!
         .click();
     });

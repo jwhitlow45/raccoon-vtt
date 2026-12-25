@@ -7,6 +7,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page, type Route, type WebSocketRoute } from "playwright-core";
 import { barControl, ConsoleWatch, diceFoldsOpen, OpSocket, openSideTab, reopenRoom, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, Touches, waitFor, type Server, type TouchAt } from "./harness.ts";
 import { previewAs, foldLine, openGroup, openStatBlock } from "./helpers/groups.ts";
+import { nextRollOf, pressNextRoll } from "./helpers/nextRoll.ts";
 import { containmentLines } from "./helpers/alignment.ts";
 
 /**
@@ -329,21 +330,6 @@ async function rowNames(menu: Locator): Promise<string[]> {
 async function choiceTitles(menu: Locator): Promise<{ title: string; disabled: boolean }[]> {
   await menu.waitFor();
   return menu.getByRole("menuitem").evaluateAll((els) => els.map((el) => ({ title: (el as unknown as { innerText: string }).innerText.trim(), disabled: el.getAttribute("aria-disabled") === "true" })));
-}
-
-/** Where the Dice panel's own Adv, Dis and Secret stand. */
-async function modes(scope: Locator): Promise<{ adv: boolean; dis: boolean; secret: boolean }> {
-  const group = scope.getByRole("group", { name: "For the next roll" });
-  const pressed = async (name: RegExp) => (await group.getByRole("button", { name }).getAttribute("aria-pressed")) === "true";
-  return { adv: await pressed(/^Adv, Advantage$/), dis: await pressed(/^Dis, Disadvantage$/), secret: await pressed(/^Secret, (Hide from players|Only the DM sees it)$/) };
-}
-
-async function pressMode(scope: Locator, name: "Advantage" | "Disadvantage" | "Secret"): Promise<void> {
-  const group = scope.getByRole("group", { name: "For the next roll" });
-  const button = name === "Secret" ? group.getByRole("button", { name: /^Secret, (Hide from players|Only the DM sees it)$/ }) : group.getByRole("button", { name: `${name.slice(0, 3)}, ${name}`, exact: true });
-  const was = await button.getAttribute("aria-pressed");
-  await button.click();
-  await waitFor(`${name} switched`, async () => ((await button.getAttribute("aria-pressed")) !== was ? true : null));
 }
 
 function diceSheet(page: Page): Locator {
@@ -673,8 +659,8 @@ describe("raccoon-vtt rolling from a stat block", { timeout: 900_000 }, () => {
 
   test("sbr-2. Adv pressed in the Dice panel, then a block roll: the roll has no Advantage and Adv stays pressed", async () => {
     let dice = await openDiceSheet(pat);
-    await pressMode(dice, "Advantage");
-    assert.deepEqual(await modes(dice), { adv: true, dis: false, secret: false });
+    await pressNextRoll(dice, "Advantage");
+    assert.deepEqual(await nextRollOf(dice), { adv: true, dis: false, secret: false });
     await closeSheets(pat);
     const sheet = await patSheet();
     const from = patSent.ops.length;
@@ -684,9 +670,9 @@ describe("raccoon-vtt rolling from a stat block", { timeout: 900_000 }, () => {
     assert.equal(sentMode(op), null, "the block roll takes no Advantage");
     await closeSheets(pat);
     dice = await openDiceSheet(pat);
-    assert.deepEqual(await modes(dice), { adv: true, dis: false, secret: false }, "Adv is still pressed");
-    await pressMode(dice, "Advantage");
-    assert.deepEqual(await modes(dice), { adv: false, dis: false, secret: false });
+    assert.deepEqual(await nextRollOf(dice), { adv: true, dis: false, secret: false }, "Adv is still pressed");
+    await pressNextRoll(dice, "Advantage");
+    assert.deepEqual(await nextRollOf(dice), { adv: false, dis: false, secret: false });
     await closeSheets(pat);
   });
 

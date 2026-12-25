@@ -1683,12 +1683,12 @@
     "button \"Spell attack +2\"": "core",
     "button \"Ask the DM for saves against Fireball\"": "core",
     "button \"Damage, Fireball\"": "core",
-    "button \"Slot level for Fireball, lower\"": "core",
-    "button \"Slot level for Fireball, higher\"": "core",
-    "button \"Roll 8d6 Fire and ask\"": "core",
+    "button \"Slot level for Fireball minus\"": "core",
+    "button \"Slot level for Fireball plus\"": "core",
+    "button \"Place its area\"": "areas",
+    "button \"Ask, the DM rolls Select the creatures it targets\"": "core",
     "button \"Cancel\"": "core",
-    "button \"Ask, the DM rolls\"": "core",
-    "button \"Place its area\"": "areas"
+    "button \"Roll 8d6 Fire and ask Select the creatures it targets\"": "core"
   },
   "Dice / slot offers under Fireball's row and in the fallback line / player": {
     "button \"Initiative +2\"": "core",
@@ -1712,8 +1712,8 @@
     "button \"Spell attack +2\"": "core",
     "button \"Ask the DM for saves against Fireball\"": "core",
     "button \"Damage, Fireball\"": "core",
-    "button \"Slot level for Fireball, lower\"": "core",
-    "button \"Slot level for Fireball, higher\"": "core",
+    "button \"Slot level for Fireball minus\"": "core",
+    "button \"Slot level for Fireball plus\"": "core",
     "button \"Use a level 3 spell slot\" #2": "spellSlots",
     "button \"Dismiss the slot offer for Fireball\"": "spellSlots"
   },
@@ -1765,8 +1765,8 @@
     "input[radio] \"Ask\" #3": "core",
     "input[radio] \"Type\" #6": "core",
     "input[radio] \"Server d20\" #5": "core",
-    "button \"Ask 3 players\"": "core",
-    "button \"Discard\"": "core"
+    "button \"Discard\"": "core",
+    "button \"Ask 3 players\"": "core"
   },
   "Dice / the Dice panel / dm": {
     "input[text] \"Dice formula\" @dice.formula": "core",
@@ -1778,9 +1778,9 @@
     "button \"Add a d10\"": "core",
     "button \"Add a d12\"": "core",
     "button \"Add a d100\"": "core",
-    "button \"Adv, Advantage\" @dice.next.adv": "core",
-    "button \"Dis, Disadvantage\" @dice.next.dis": "core",
-    "button \"Secret, Hide from players\" @dice.next.secret": "core",
+    "input[radio] \"Advantage\" @dice.next.adv": "core",
+    "input[radio] \"Disadvantage\" @dice.next.dis": "core",
+    "button[role=switch] \"Secret, Hide from players\" @dice.next.secret": "core",
     "button \"Recent rolls\"": "core",
     "button \"Older rolls are in Chat\"": "core"
   },
@@ -1794,9 +1794,9 @@
     "button \"Add a d10\"": "core",
     "button \"Add a d12\"": "core",
     "button \"Add a d100\"": "core",
-    "button \"Adv, Advantage\" @dice.next.adv": "core",
-    "button \"Dis, Disadvantage\" @dice.next.dis": "core",
-    "button \"Secret, Only the DM sees it\" @dice.next.secret": "core",
+    "input[radio] \"Advantage\" @dice.next.adv": "core",
+    "input[radio] \"Disadvantage\" @dice.next.dis": "core",
+    "button[role=switch] \"Secret, Only the DM sees it\" @dice.next.secret": "core",
     "button[role=tab] \"Br Bree\"": "core",
     "button[role=tab] \"Ow Owl\"": "core",
     "button \"Initiative +2, replaces 15\"": "core",

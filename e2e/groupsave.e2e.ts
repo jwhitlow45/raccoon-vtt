@@ -618,8 +618,9 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     await outcome.getByRole("button", { name: "Roll again", exact: true }).tap();
     await waitFor("explicit damage reroll", () => diceLines(dmSocket.state?.log).length > logged || null);
     // Discard closes page-owned asks without applying this new random result to later fixtures.
-    await sheet.getByRole("button", { name: "Discard", exact: true }).tap();
+    await sheet.getByRole("button", { name: "Discard…", exact: true }).tap();
     await sheet.getByText(/^Discard the /).waitFor();
+    await pressSettled();
     await sheet.getByRole("button", { name: "Discard", exact: true }).tap();
     // Step 6 starts by letting go of the group selected since step 3, which the reload above already dropped, so the goblins are selected again.
     await selectGoblins([0, 1, 2]);
@@ -774,7 +775,7 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
 
   test("dp-gs2. Shared attacks keep their hits and Roll damage through a fold before the answer, a fold between Attack and Damage, and each again across a selection change that keeps two or more, and their results name a mode only where it adds no line", async () => {
     const rolls = await openGroupRolls();
-    const fold = rolls.locator("[data-group-fold]", { hasText: "Shared attacks" });
+    const fold = rolls.locator("[data-kind=openLine]", { hasText: "Shared attacks" });
     // The attack's button adds what bears on it to its name ("Scimitar for 3, Dis: Poisoned"), so the attack is found by its own group's name.
     const shared = (n: number) => rolls.getByRole("group", { name: `Scimitar for ${n}`, exact: true });
     const attack = (n: number) => shared(n).getByRole("button", { name: new RegExp(`^Scimitar for ${n}(, |$)`) });
@@ -789,7 +790,7 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
       await attack(n).evaluate((button, foldName) => {
         type El = { click(): void; textContent: string | null; closest(s: string): El | null; querySelectorAll(s: string): ArrayLike<El> };
         const root = (button as unknown as El).closest('section[aria-label="Group rolls"]')!;
-        const folds = Array.from(root.querySelectorAll("[data-group-fold]"));
+        const folds = Array.from(root.querySelectorAll("[data-kind=openLine]"));
         (button as unknown as El).click();
         folds.find((f) => f.textContent?.startsWith(foldName))!.click();
       }, "Shared attacks");
@@ -969,19 +970,21 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     await groupSave.waitFor();
     await scrollToFoot(groupSave);
     await groupSave.tap();
-    const question = sheet.getByRole("alert").filter({ hasText: "Discard the Dexterity save for 2?" });
+    const question = sheet.getByRole("group", { name: "Discard the Dexterity save for 2?" });
     await question.waitFor();
     await waitFor("the question whole in view", async () => ((await wholeInReach(question)) ? true : null));
-    assert.equal(await question.evaluate((el) => el.ownerDocument.activeElement?.textContent ?? null), "Keep it", "focus on the choice that loses nothing");
+    assert.equal(await question.evaluate((el) => el.ownerDocument.activeElement === el), true, "focus on the question, and on neither answer");
     assert.ok(await wholeInReach(sheet.getByRole("button", { name: "Close Dice" })), "the sheet's header stays in view");
     assert.deepEqual(alignmentLines(await measureAlignment(question), "the replace question at 375 x 667 at 130%"), []);
     await shots.take(dm, "fu42b-replace-confirm-in-view-130");
     await dm.keyboard.press("Enter");
+    assert.ok(await question.isVisible(), "Enter answers nothing");
+    await dm.keyboard.press("Escape");
     await question.waitFor({ state: "detached" });
     await sheet.locator("[data-open-group-save]").getByText(/^Dexterity save for 2: /).waitFor();
   });
 
-  test("fu43a-gs-wide. the same question at 1440 x 900, in the Dice tab of the side panel, comes into view and takes focus on Keep it (FU42-OPUS-3)", async () => {
+  test("fu43a-gs-wide. the same question at 1440 x 900, in the Dice tab of the side panel, comes into view and takes the focus (FU42-OPUS-3)", async () => {
     // The save fu42b-1 kept is still open on this page. The panel is no sheet here, so its scroller is the tab's own.
     await dm.setViewportSize({ width: 1440, height: 900 });
     try {
@@ -997,13 +1000,15 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
       await groupSave.waitFor();
       await scrollToFoot(groupSave);
       await groupSave.click();
-      const question = panel.getByRole("alert").filter({ hasText: "Discard the Dexterity save for 2?" });
+      const question = panel.getByRole("group", { name: "Discard the Dexterity save for 2?" });
       await question.waitFor();
       await waitFor("the question whole in view", async () => ((await wholeInReach(question)) ? true : null));
-      assert.equal(await question.evaluate((el) => el.ownerDocument.activeElement?.textContent ?? null), "Keep it", "focus on the choice that loses nothing");
+      assert.equal(await question.evaluate((el) => el.ownerDocument.activeElement === el), true, "focus on the question, and on neither answer");
       assert.deepEqual(alignmentLines(await measureAlignment(question), "the replace question at 1440 x 900 at 130%"), []);
       await shots.take(dm, "fu43a-replace-confirm-in-view-wide");
       await dm.keyboard.press("Enter");
+      assert.ok(await question.isVisible(), "Enter answers nothing");
+      await dm.keyboard.press("Escape");
       await question.waitFor({ state: "detached" });
       await panel.locator("[data-open-group-save]").getByText(/^Dexterity save for 2: /).waitFor();
     } finally {
@@ -1011,7 +1016,7 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     }
   });
 
-  test("fu43a-gs-cast. a player's ask for saves, opened on the DM's desk while the save is open, asks the same question in view and focuses Keep it (FU42-OPUS-3)", async () => {
+  test("fu43a-gs-cast. a player's ask for saves, opened on the DM's desk while the save is open, asks the same question in view and focuses it (FU42-OPUS-3)", async () => {
     const cookie = (await playerContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
     const asking = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     const castId = uuidv7();
@@ -1024,10 +1029,10 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
       await card.waitFor();
       if ((await card.getByRole("button", { name: /Open/ }).count()) === 0) await card.getByRole("button", { expanded: false }).first().click();
       await card.getByRole("button", { name: /Open/ }).click();
-      const question = card.getByRole("alert").filter({ hasText: "Discard the Dexterity save for 2?" });
+      const question = card.getByRole("group", { name: "Discard the Dexterity save for 2?" });
       await question.waitFor();
       await waitFor("the question whole in view", async () => ((await wholeInReach(question)) ? true : null));
-      assert.equal(await question.evaluate((el) => el.ownerDocument.activeElement?.textContent ?? null), "Keep it", "focus on the choice that loses nothing");
+      assert.equal(await question.evaluate((el) => el.ownerDocument.activeElement === el), true, "focus on the question, and on neither answer");
       assert.deepEqual(alignmentLines(await measureAlignment(question), "the cast page's replace question at 1440 x 900 at 130%"), []);
       await shots.take(dm, "fu43a-replace-confirm-cast-wide");
       await question.getByRole("button", { name: "Keep it" }).click();
@@ -1050,9 +1055,11 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     const open = sheet.locator("[data-open-group-save]").getByRole("button", { name: "Open", exact: true });
     if (await open.isVisible()) {
       await open.tap();
-      const discard = sheet.getByRole("button", { name: "Discard", exact: true });
-      await discard.tap();
-      if ((await sheet.getByText(/^Discard .*\?$/).count()) > 0) await discard.tap();
+      await sheet.getByRole("button", { name: /^Discard…?$/ }).tap();
+      if ((await sheet.getByText(/^Discard .*\?$/).count()) > 0) {
+        await pressSettled();
+        await sheet.getByRole("button", { name: "Discard", exact: true }).tap();
+      }
     }
     const groupSave = sheet.locator("[data-roll-options]").getByRole("button", { name: "Group save, DC 13 DEX" });
     await groupSave.waitFor();
@@ -1146,18 +1153,16 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     assert.equal(diceLines(dmSocket.state?.log).length - before, 2, "one press rolled once each");
   });
 
-  test("qe-2. with that page holding rolls, Save on the group bar asks in the bar, Discard the Dexterity save for 3? with Keep it focused, and Keep it keeps the rolled page", async () => {
+  test("qe-2. with that page holding rolls, Save on the group bar asks in the bar, Discard the Dexterity save for 3? with the question focused, and Keep it keeps the rolled page", async () => {
     const sheet = diceSheet(dm);
     await sheet.getByRole("button", { name: "Close Dice" }).tap();
     await sheet.waitFor({ state: "hidden" });
     const group = dm.locator('[role="dialog"][data-bar-mode]');
     await group.getByText("3 selected").waitFor();
     await (await barControl(group, "Save")).tap();
-    const ask = group.getByRole("alert").filter({ hasText: "Discard the Dexterity save for 3?" });
+    const ask = group.getByRole("group", { name: "Discard the Dexterity save for 3?" });
     await ask.waitFor();
-    await waitFor("focus on Keep it", () =>
-      dm.evaluate(() => ((globalThis as unknown as { document: { activeElement: { textContent: string | null } | null } }).document.activeElement?.textContent ?? "").trim() === "Keep it" || null),
-    );
+    await waitFor("focus on the question", () => ask.evaluate((el) => el.ownerDocument.activeElement === el || null));
     await shots.take(dm, "qe-2-group-save-replace");
     const logged = diceLines(dmSocket.state?.log).length;
     await ask.getByRole("button", { name: "Keep it", exact: true }).tap();
@@ -1167,6 +1172,7 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     // The rolled page is still the one open, so Save asks again, and Discard then opens a fresh page, the selection's rows unrolled.
     await (await barControl(group, "Save")).tap();
     await ask.waitFor();
+    await pressSettled();
     await ask.getByRole("button", { name: "Discard", exact: true }).tap();
     await diceSheet(dm).waitFor();
     await diceSheet(dm).getByText("Dexterity save for 3").first().waitFor();
@@ -1208,7 +1214,9 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
       await sheet.getByRole("button", { name: "Close Dice" }).tap();
       await sheet.waitFor({ state: "hidden" });
       await (await barControl(group, "Save")).tap();
-      const ask = group.getByRole("alert").filter({ hasText: "Discard the Dexterity save for 3?" });
+      const ask = group.getByRole("group", { name: "Discard the Dexterity save for 3?" });
+      await ask.waitFor();
+      await pressSettled();
       await ask.getByRole("button", { name: "Discard", exact: true }).tap();
       await sheet.waitFor();
     };
@@ -1260,7 +1268,9 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
         await selectGoblins([0, 1, 2]);
         await group.getByText("3 selected").waitFor();
         await (await barControl(group, "Save")).click();
-        const ask = group.getByRole("alert").filter({ hasText: "Discard the Dexterity save for 3?" });
+        const ask = group.getByRole("group", { name: "Discard the Dexterity save for 3?" });
+        await ask.waitFor();
+        await pressSettled();
         await ask.getByRole("button", { name: "Discard", exact: true }).click();
         await ask.waitFor({ state: "detached" });
         await panel.getByRole("button", { name: /^Roll 3 saves/ }).first().waitFor();

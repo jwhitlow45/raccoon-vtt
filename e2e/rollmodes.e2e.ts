@@ -1,5 +1,4 @@
 import { pointerText } from "./helpers/pointerText.ts";
-import { pressSettled } from "./helpers/pressAgain.ts";
 import assert from "node:assert/strict";
 import { uuidv7 } from "#shared/ids.ts";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -8,6 +7,8 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { barControl, ConsoleWatch, diceFoldsOpen, OpSocket, openSideTab, pickTool, reopenRoom, resultLine, resultLines, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, Touches, waitFor, TURN_BOX, trackerFold, type ResultLine, type Server, type TouchAt } from "./harness.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
+import { nextRoll, nextRollOf, pressNextRoll } from "./helpers/nextRoll.ts";
 
 /**
  * The one-roll mode menu (docs/design/design-v1-roll-mode-menu.md), its steps
@@ -288,23 +289,6 @@ function describedBy(button: Locator): Promise<string> {
     const doc = (el as unknown as { ownerDocument: { getElementById(id: string): { textContent: string | null } | null } }).ownerDocument;
     return (el.getAttribute("aria-describedby") ?? "").split(" ").filter(Boolean).map((id: string) => doc.getElementById(id)?.textContent ?? `(no ${id})`).join(" | ");
   });
-}
-
-/** Where the panel's own Adv, Dis and Secret stand. */
-async function modes(scope: Locator): Promise<{ adv: boolean; dis: boolean; secret: boolean }> {
-  const group = scope.getByRole("group", { name: "For the next roll" });
-  const pressed = async (name: RegExp) => (await group.getByRole("button", { name }).getAttribute("aria-pressed")) === "true";
-  return { adv: await pressed(/^Adv, Advantage$/), dis: await pressed(/^Dis, Disadvantage$/), secret: await pressed(/^Secret, (Hide from players|Only the DM sees it)$/) };
-}
-
-async function pressMode(scope: Locator, name: "Advantage" | "Disadvantage" | "Secret"): Promise<void> {
-  const group = scope.getByRole("group", { name: "For the next roll" });
-  const button = name === "Secret" ? group.getByRole("button", { name: /^Secret, (Hide from players|Only the DM sees it)$/ }) : group.getByRole("button", { name: `${name.slice(0, 3)}, ${name}`, exact: true });
-  const was = await button.getAttribute("aria-pressed");
-  await button.click();
-  await waitFor(`${name} switched`, async () => ((await button.getAttribute("aria-pressed")) !== was ? true : null));
-  // The roll held next may scroll to where this press was, and a finger's own touches wait for nothing (helpers/pace.ts).
-  await pressSettled();
 }
 
 /** The middle of a control, scrolled to the middle of its scroller, clear of the sticky line, in the viewport's CSS px, where a finger lands. */
@@ -816,8 +800,8 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
 
   test("dpf1-1. Pat holds the formula's Roll: the menu opens with no roll, its release sends nothing, Advantage rolls once, and Dis stays pressed for the next roll", async () => {
     const sheet = await patDice();
-    await pressMode(sheet, "Disadvantage");
-    const before = await modes(sheet);
+    await pressNextRoll(sheet, "Disadvantage");
+    const before = await nextRollOf(sheet);
     assert.deepEqual(before, { adv: false, dis: true, secret: false });
     await sheet.getByLabel("Dice formula", { exact: true }).fill("1d20+3");
     const roll = sheet.getByRole("button", { name: "Roll", exact: true });
@@ -843,13 +827,13 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
     assert.deepEqual(sentMode(op), { t: "dice.roll", mode: "adv", cancelled: false, to: "all" });
     assert.equal(op.rolls?.[0]?.formula, "1d20+3");
     await menu.waitFor({ state: "detached" });
-    assert.deepEqual(await modes(sheet), before, "the menu roll leaves Dis pressed");
+    assert.deepEqual(await nextRollOf(sheet), before, "the menu roll leaves Dis pressed");
 
     const next = patSent.ops.length;
     await sheet.getByLabel("Dice formula", { exact: true }).fill("1d20+1");
     await roll.tap();
     assert.deepEqual(sentMode(await oneRoll(patSent, next, "the next ordinary roll")), { t: "dice.roll", mode: "dis", cancelled: false, to: "all" }, "the ordinary roll takes the Dis still pressed");
-    assert.deepEqual(await modes(sheet), { adv: false, dis: false, secret: false }, "and uses it up, as before");
+    assert.deepEqual(await nextRollOf(sheet), { adv: false, dis: false, secret: false }, "and uses it up, as before");
   });
 
   test("dpf1-2. on the page's own clock, a press lifted at 499 ms is one ordinary roll, and one held 500 ms opens the menu and its release rolls nothing", async () => {
@@ -957,11 +941,11 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
     ];
     for (const [what, gesture] of cancelled) {
       from = patSent.ops.length;
-      const before = await modes(sheet);
+      const before = await nextRollOf(sheet);
       await gesture();
       assert.equal(await rollMenu(pat, "Dice formula").count(), 0, `${what} opened no menu`);
       await noRoll(patSent, from, what);
-      assert.deepEqual(await modes(sheet), before, `${what} changed no mode`);
+      assert.deepEqual(await nextRollOf(sheet), before, `${what} changed no mode`);
       assert.equal(await field.inputValue(), "1d20+5", `${what} left the formula to roll`);
     }
     // The next press is a tap again.
@@ -1013,8 +997,8 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
     const sheet = await patDice();
     const field = sheet.getByLabel("Dice formula", { exact: true });
     const roll = sheet.getByRole("button", { name: "Roll", exact: true });
-    await pressMode(sheet, "Advantage");
-    const before = await modes(sheet);
+    await pressNextRoll(sheet, "Advantage");
+    const before = await nextRollOf(sheet);
     await field.fill("1d20+6");
     const menu = rollMenu(pat, "Dice formula");
     let from = patSent.ops.length;
@@ -1030,7 +1014,7 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
     await hold(patCdp, roll, HELD_MS + 300);
     assert.equal(await menu.count(), 0, "a hold on the open source closed it, and did not open it again");
     await noRoll(patSent, from, "a hold on the open source");
-    assert.deepEqual(await modes(sheet), before, "the source's presses used no mode");
+    assert.deepEqual(await nextRollOf(sheet), before, "the source's presses used no mode");
     assert.equal(await field.inputValue(), "1d20+6");
 
     await hold(patCdp, roll);
@@ -1053,8 +1037,8 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
       const button = family.button(sheet);
       await sourceAria(button, family);
       // Normal clears a manual press for this roll only, and shows only while a press would apply.
-      if (family.press) await pressMode(sheet, family.press);
-      const before = await modes(sheet);
+      if (family.press) await pressNextRoll(sheet, family.press);
+      const before = await nextRollOf(sheet);
       const from = patSent.ops.length;
       await hold(patCdp, button);
       const menu = await opened(pat, button, family.press ? { ...family, items: withNormal(family.items), help: family.help ? [...family.help, NORMAL_HELP] : undefined } : family);
@@ -1063,8 +1047,8 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
       const op = await oneRoll(patSent, from, `${family.pick} on ${family.what}`);
       assert.deepEqual(sentMode(op), { cancelled: false, ...family.sends }, `${family.what}: ${family.pick}`);
       await menu.waitFor({ state: "detached" });
-      assert.deepEqual(await modes(sheet), before, `${family.what}'s pick changed no mode`);
-      if (family.press) await pressMode(sheet, family.press);
+      assert.deepEqual(await nextRollOf(sheet), before, `${family.what}'s pick changed no mode`);
+      if (family.press) await pressNextRoll(sheet, family.press);
     }
   });
 
@@ -1284,10 +1268,10 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
     await waitFor("the goblin's row", () => dmSocket.state?.encounter?.entries.some((e) => e.id === fight.goblin) || null);
     try {
     const panel = await dmDiceFor(run.goblin, "Goblin");
-    const secret = panel.getByRole("group", { name: "For the next roll" }).getByRole("button", { name: "Hide from players" });
-    assert.equal(await secret.getAttribute("aria-pressed"), "true", "a monster's roll starts secret");
+    const secret = nextRoll(panel).secret;
+    assert.equal(await secret.isChecked(), true, "a monster's roll starts secret");
     await secret.click();
-    assert.equal(await secret.getAttribute("aria-pressed"), "false");
+    assert.equal(await secret.isChecked(), false);
     const save = panel.getByRole("button", { name: /^DEX [^,]*, Dexterity save/ });
     let from = dmSent.ops.length;
     await save.click({ button: "right" });
@@ -1295,7 +1279,7 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
     assert.deepEqual(await itemsOf(menu), withNormal(D20), "the Secret turned off is a press a tap would take, so Normal shows");
     await menu.getByRole("menuitem", { name: "Roll normally" }).click();
     assert.deepEqual(sentMode(await oneRoll(dmSent, from, "Normal on the goblin's save")), { t: "dice.roll", mode: null, cancelled: false, to: "dm" }, "Normal uses the monster's default, secret");
-    assert.equal(await secret.getAttribute("aria-pressed"), "false", "and leaves the panel's Secret off");
+    assert.equal(await secret.isChecked(), false, "and leaves the panel's Secret off");
     from = dmSent.ops.length;
     await save.click();
     assert.deepEqual(sentMode(await oneRoll(dmSent, from, "the ordinary save")), { t: "dice.roll", mode: null, cancelled: false, to: "all" }, "the ordinary tap still takes the panel's public choice");
@@ -1611,9 +1595,10 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
     /** The page's Discard, then the question's own Discard. */
     const discardPage = async () => {
       const panel = dmDice();
-      await panel.getByRole("button", { name: "Discard", exact: true }).first().click();
+      await panel.getByRole("button", { name: "Discard…", exact: true }).click();
       await panel.getByText(/^Discard .*\?$/).waitFor();
-      await panel.getByRole("button", { name: "Discard", exact: true }).last().click();
+      await pressSettled();
+      await panel.getByRole("button", { name: "Discard", exact: true }).click();
       await panel.getByText(/^Discard .*\?$/).waitFor({ state: "detached" });
     };
     const buttonsOf = async (scope: Locator) => JSON.stringify(await scope.getByRole("button").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") ?? (e as unknown as { innerText: string }).innerText)));
@@ -1639,10 +1624,10 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
 
     // Rolled secretly from the menu with the panel's Secret off, so each result names Secret, then the panel's Secret turned on,
     // which makes the word no news: the results stay in view, now without it (DPF1BUILD-ASTRA-01).
-    const secret = dmDice().getByRole("group", { name: "For the next roll" }).getByRole("button", { name: /^Secret, (Hide from players|Only the DM sees it)$/ });
+    const secret = nextRoll(dmDice()).secret;
     const setSecret = async (on: boolean) => {
-      if (((await secret.getAttribute("aria-pressed")) === "true") !== on) await secret.click();
-      await waitFor(`the panel's Secret ${on ? "on" : "off"}`, async () => (((await secret.getAttribute("aria-pressed")) === "true") === on ? true : null));
+      if ((await secret.isChecked()) !== on) await secret.click();
+      await waitFor(`the panel's Secret ${on ? "on" : "off"}`, async () => ((await secret.isChecked()) === on ? true : null));
     };
     await setSecret(false);
     // The panel's Secret off for monsters, whose rolls start secret, is a press a tap would take: Normal shows (D-261031-078).
