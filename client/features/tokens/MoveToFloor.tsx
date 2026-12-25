@@ -1,6 +1,7 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Token } from "#shared/model.ts";
 import { GoRow } from "../../components/kinds/index.ts";
+import { useDelayed } from "../../components/Loading.tsx";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { FLOOR_ROOT_ATTR, FLOOR_ROOTS } from "../floors/ids.ts";
@@ -25,7 +26,8 @@ export function useOffersMoveToFloor(tokens: readonly Pick<Token, "sceneId">[]):
  * (docs/design/design-v1-floors.md 7.4). A row is a 44 px button named for the floor. Its second line
  * says why it is off ("Outside Attic"), or warns that the move opens a floor
  * to players. A move is one undo step and shows the floor it went to. While
- * it waits for the server every row is busy and refuses another tap.
+ * it waits for the server its row is busy and every row refuses a tap, and
+ * the others say why once the wait shows.
  */
 export function MoveToFloorList(props: { tokens: readonly Token[]; onMoved?(): void; /** The action bar opens this list at its foot, past a phone's fold, so it scrolls itself into view. A sheet that holds it always does not. */ reveal?: boolean }) {
   const labels = useLabels();
@@ -37,7 +39,7 @@ export function MoveToFloorList(props: { tokens: readonly Token[]; onMoved?(): v
   }, [reveal]);
   const view = useRoomView((s) => s.view);
   const [moving, setMoving] = useState<string | null>(null);
-  const listId = useId();
+  const waits = useDelayed(moving !== null);
   const choices = useMemo(() => (view ? floorChoices(view, props.tokens, labels) : []), [view, props.tokens]);
   if (!view) return null;
 
@@ -56,7 +58,8 @@ export function MoveToFloorList(props: { tokens: readonly Token[]; onMoved?(): v
     <div ref={root} {...{ [FLOOR_ROOT_ATTR]: FLOOR_ROOTS.moveList }} role="group" aria-label={MOVE_TO_FLOOR.replace("…", "")} style={{ display: "grid", gap: theme.space(1), minWidth: 0 }}>
       {choices.length === 0 ? <p style={{ margin: 0, fontSize: theme.font.small, color: theme.color.textMuted }}>No other floor to move to.</p> : null}
       {choices.map((c) => (
-        <GoRow key={c.floor.id} detail={c.off === null && c.warning ? <span style={{ color: theme.color.warning }}>{c.warning}</span> : undefined} why={c.off ?? undefined} busy={moving === c.floor.id} busyWords={MOVING_TO_FLOOR} onClick={() => go(c.floor.id)}>
+        // The row that waits says so itself.
+        <GoRow key={c.floor.id} detail={c.off === null && c.warning ? <span style={{ color: theme.color.warning }}>{c.warning}</span> : undefined} why={c.off ?? (waits && moving !== c.floor.id ? `${MOVING_TO_FLOOR.replace("…", "")} to ${choices.find((to) => to.floor.id === moving)?.name ?? "another floor"}…` : undefined)} busy={moving === c.floor.id} busyWords={MOVING_TO_FLOOR} onClick={() => go(c.floor.id)}>
           {c.name}
         </GoRow>
       ))}
