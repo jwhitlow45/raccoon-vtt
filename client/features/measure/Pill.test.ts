@@ -284,12 +284,19 @@ describe("a pointed pill at the bars", () => {
     }
   });
 
-  test("its reach, which labels keep off, stays on the side it asks for", () => {
+  test("its reach, which labels keep off, stays on the side it asks for, or in a view on the side it has there", () => {
     const y = view.y0 + 0.1;
-    assert.ok(pillReach({ ...name, x, y, above: true }).y1 <= y);
+    const pill = { ...name, x, y, above: true };
+    assert.ok(pillReach(pill).y1 <= y);
+    const turned = pillReach(pill, view);
+    const { box } = pillPlace(pill, view);
+    assert.deepEqual([turned.y0, turned.y1], [box.y0, box.y1]);
+    assert.ok(box.y0 >= y && turned.x0 <= box.x0 && turned.x1 >= box.x1);
+    // Wherever along the bar it slides.
+    assert.deepEqual([turned.x0, turned.x1], [pillReach(pill).x0, pillReach(pill).x1]);
   });
 
-  test("in Isometric it keeps the side the fog was read on, unless its viewer sees all the ground", () => {
+  test("in Isometric it keeps its side", () => {
     const quiet = console.error;
     console.error = () => {};
     try {
@@ -298,8 +305,7 @@ describe("a pointed pill at the bars", () => {
       // A point whose place in the turned view lies just under the top bar.
       const at = toWorld(isometric(0), { x, y: view.y0 + 0.2 } as never, 0);
       const drawn = (all: boolean) => renderToStaticMarkup(createElement(IsoGroundContext.Provider, { value: ground(all) }, createElement(BoardViewContext.Provider, { value: views }, createElement(MarkPill, { ...name, ...at, color: "#fff", above: true }))));
-      assert.match(drawn(true), /pointer-?direction="up"/i);
-      assert.match(drawn(false), /pointer-?direction="down"/i);
+      for (const all of [true, false]) assert.match(drawn(all), /pointer-?direction="down"/i);
     } finally {
       console.error = quiet;
     }

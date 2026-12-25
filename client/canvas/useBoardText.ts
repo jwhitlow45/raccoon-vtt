@@ -39,11 +39,14 @@ export type TokenText = {
  * Other layers' pills as the label pass keeps off them, in screen pixels:
  * the room each takes at this zoom, wherever the view slides it
  * (Pill.tsx pillReach), so a label never lands on a name slid in from the
- * screen's edge, and a pan never lays the labels out again.
+ * screen's edge, and a pan never lays the labels out again. `within`, the
+ * clear board, turns each pill a bar would cover to its point's other side,
+ * as it is drawn there.
  */
-export function pillObstacles(pills: readonly PillSpec[], scale: number, boardPx: number | null): Obstacle[] {
+export function pillObstacles(pills: readonly PillSpec[], scale: number, boardPx: number | null, within: Box | null = null): Obstacle[] {
+  const view = within && { x0: within.x0 / scale, y0: within.y0 / scale, x1: within.x1 / scale, y1: within.y1 / scale };
   return pills.map((spec) => {
-    const p = pillReach({ ...spec, scale, boardPx });
+    const p = pillReach({ ...spec, scale, boardPx }, view);
     return { box: { x0: p.x0 * scale, y0: p.y0 * scale, x1: p.x1 * scale, y1: p.y1 * scale }, kind: "pill" };
   });
 }
@@ -150,7 +153,7 @@ export function useBoardText(input: BoardTextInput): Map<string, TokenText> {
    * A pan moves the clear board over the labels, so it must not lay them
    * all out again (see the pills above): at 200 tokens that cost 5 ms a frame.
    * Only while words cross an edge, or lie wholly past one though their
-   * token shows, are the tokens that reach the clear board laid out again
+   * token shows, or a bar has turned another layer's pill onto them, are the tokens that reach the clear board laid out again
    * inside it, and their words replace the others'. Nothing else can meet a
    * box inside it.
    */
@@ -168,7 +171,12 @@ export function useBoardText(input: BoardTextInput): Map<string, TokenText> {
       if (left && id === selectedId) return overlaps(box, clear);
       return !holds(clear, box) && (overlaps(box, clear) || overlaps(seat.box, clear));
     };
-    if (![...out].some(([id, text]) => crossing(id, text))) {
+    const turned = turnedPills(pills, layout.pills, scale, boardPx, clear);
+    const under = (id: string, text: TokenText) => {
+      const box = turned.length > 0 && wordsBox(text, meta.get(id)!.seat);
+      return !!box && turned.some((pill) => overlaps(box, pill));
+    };
+    if (![...out].some(([id, text]) => crossing(id, text) || under(id, text))) {
       edge.current = null;
       edgeText.current = NO_TEXT;
       return left ? new Map(out).set(selectedId!, { ...out.get(selectedId!)!, plate: null }) : out;
@@ -211,7 +219,7 @@ export function useBoardText(input: BoardTextInput): Map<string, TokenText> {
       const label = labelOf(labels, t);
       const part = platePart(label, m.hpLine, sizes, boardRoom(boardPx, boardHeightPx));
       if (!part) continue;
-      const others: Obstacle[] = [...fixed];
+      const others: Obstacle[] = [...pillObstacles(pills, scale, boardPx, within), ...fixed];
       for (const [other, words] of out ?? shown) {
         const box = other === id ? null : wordsBox(words, meta.get(other)!.seat);
         if (box) others.push({ box, kind: "pill" });
@@ -223,7 +231,17 @@ export function useBoardText(input: BoardTextInput): Map<string, TokenText> {
       out.set(id, { ...text, plate: linesAt(at, m.seat.box) });
     }
     return out ?? shown;
-  }, [layout, shown, within, plateIds, tokens, labels, boardPx, boardHeightPx]);
+  }, [layout, shown, within, plateIds, tokens, labels, pills, scale, boardPx, boardHeightPx]);
+}
+
+/** The rooms of the pills a bar turns to their points' other sides, `rooms` being each one's on its own side. Only those that cross the clear board's top or bottom are placed again, since a pan asks at every frame. */
+function turnedPills(pills: readonly PillSpec[], rooms: readonly Obstacle[], scale: number, boardPx: number | null, clear: Box): Box[] {
+  return pills.flatMap((spec, i) => {
+    const own = rooms[i]!.box;
+    if (own.x1 <= clear.x0 || own.x0 >= clear.x1 || (own.y0 >= clear.y0 && own.y1 <= clear.y1)) return [];
+    const { box } = pillObstacles([spec], scale, boardPx, clear)[0]!;
+    return box.y0 === own.y0 ? [] : [box];
+  });
 }
 
 const NO_TEXT: Map<string, TokenText> = new Map();
@@ -251,7 +269,8 @@ export function layoutBoardText(input: Omit<BoardTextInput, "plateIds"> & { /** 
   const sizes = boardSizes(scale);
   const out = new Map<string, TokenText>();
   const labelInputs: LabelInput[] = [];
-  const obstacles = pillObstacles(pills, scale, boardPx);
+  const pillRooms = pillObstacles(pills, scale, boardPx, within);
+  const obstacles: Obstacle[] = [];
   for (const b of mapLabels) obstacles.push({ box: { x0: b.x0 * scale, y0: b.y0 * scale, x1: b.x1 * scale, y1: b.y1 * scale }, kind: "map" });
   const meta = new Map<string, { widthPx: number; seat: Seat; hpLine: string | null; image: boolean; number: number | undefined; preview: boolean }>();
   let plate: string | null = null;
@@ -324,7 +343,7 @@ export function layoutBoardText(input: Omit<BoardTextInput, "plateIds"> & { /** 
       ...part,
     });
   }
-  const placed = placeLabels(labelInputs, obstacles, measureLabel, kept, within);
+  const placed = placeLabels(labelInputs, [...pillRooms, ...obstacles], measureLabel, kept, within);
   for (const [id, p] of placed) {
     const m = meta.get(id)!;
     const text = out.get(id)!;
@@ -332,7 +351,7 @@ export function layoutBoardText(input: Omit<BoardTextInput, "plateIds"> & { /** 
     text.numberBadge = badgeOf(m, p);
   }
   for (const [id, m] of meta) if (!placed.has(id)) out.get(id)!.numberBadge = badgeOf(m, undefined);
-  return { out, meta, sizes, placed, fixed: obstacles };
+  return { out, meta, sizes, placed, pills: pillRooms, fixed: obstacles };
 }
 
 function badgeOf(m: { image: boolean; number: number | undefined; preview: boolean; widthPx: number }, label: PlacedLabel | undefined): TokenText["numberBadge"] {

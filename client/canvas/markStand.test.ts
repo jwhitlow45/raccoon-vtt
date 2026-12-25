@@ -127,7 +127,7 @@ describe("the stand rule for the board's marks", () => {
             const vx = spec.x + (random() - 0.5) * 6;
             const vy = spec.y + (random() - 0.5) * 6;
             const view = { x0: vx - random() * 4, y0: vy - random() * 4, x1: vx + random() * 4, y1: vy + random() * 4 };
-            // As MarkPill draws it for a player with fog, on the side that was judged.
+            // As MarkPill draws it, on the side that was judged.
             const { box } = pillPlace({ ...spec, flip: false }, k === 0 ? null : view);
             // Its outline, 1.5 px wide and centered on the edge, counts too.
             const edge = 0.75 / scale;

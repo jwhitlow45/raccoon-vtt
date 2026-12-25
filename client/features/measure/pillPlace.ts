@@ -64,9 +64,10 @@ export type PillProps = {
   side?: "left" | "right";
   /**
    * False keeps a pointed pill on its own side at the view's top and
-   * bottom. In Isometric a pill stands over the fog, by a rule that judged
-   * only that side (canvas/markStand.ts `pillStands`), so on a player's
-   * fog the other side could draw it over ground they have not seen.
+   * bottom, as in Isometric. There a pan lays out nothing, and only that
+   * side was judged: against the tokens' names (canvas/relief/isoText.ts
+   * isoNamePill), and against ground a player has not seen
+   * (canvas/markStand.ts `pillStands`).
    */
   flip?: boolean;
 };
@@ -171,12 +172,13 @@ export function pillPlace(props: Omit<PillProps, "color">, view: Box | null): { 
  * before it. Away from the view's edges that is wider than the pill as
  * drawn, a price paid only beside a pointed pill. The side it flips to at
  * the view's top or bottom is left out, or every name would keep a second
- * room clear for the sake of the few beside a bar. A plain pill's is its box
- * with no view.
+ * room clear for the sake of the few beside a bar. Given a `view`, it is the
+ * room on the side the pill stands on there. A plain pill's is its box with
+ * no view.
  */
-export function pillReach(props: Omit<PillProps, "color">): Box {
-  const { box } = pillPlace(props, null);
-  if (!props.above && !props.below) return box;
+export function pillReach(props: Omit<PillProps, "color">, view: Box | null = null): Box {
+  if (!props.above && !props.below) return pillPlace(props, null).box;
+  const { box } = pillPlace(props, view);
   const w = box.x1 - box.x0;
   const corner = Math.min(theme.radius.sm / props.scale, w / 2);
   return { ...box, x0: props.x - w + corner, x1: props.x + w - corner };

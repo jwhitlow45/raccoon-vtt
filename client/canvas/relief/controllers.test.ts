@@ -252,7 +252,7 @@ describe("a hidden drawing tree works for nothing each frame", () => {
   test("a standing ghost's tag is the pill Top-down draws and the stand rule judges, placed over its art (ISO2-FV-6)", () => {
     const drags = read("canvas/RemoteDrags.tsx");
     assert.equal(drags.match(/<Pill \{\.\.\.dragTagPill\(token, shown, props\.name, scale\)\}/g)?.length, 2, "both views spread one pill's props");
-    assert.match(drags, /<Pill \{\.\.\.dragTagPill\(token, shown, props\.name, scale\)\} x=\{ghost\.tag\.x\} y=\{ghost\.tag\.y - 4 \/ scale\} color=\{color\} flip=\{ground\?\.fog\.all === true\} \/>/, "on a player's fog it keeps the side the rule judged");
+    assert.match(drags, /<Pill \{\.\.\.dragTagPill\(token, shown, props\.name, scale\)\} x=\{ghost\.tag\.x\} y=\{ghost\.tag\.y - 4 \/ scale\} color=\{color\} flip=\{false\} \/>/, "on a player's fog it keeps the side the rule judged");
     assert.equal(drags.match(/<Pill /g)?.length, 2);
   });
 

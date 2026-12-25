@@ -223,15 +223,14 @@ describe("a hole's pills keep off the other holes and their pills (LP47B-ISO-1)"
     }
   });
 
-  test("a standing pill's box at the foot of the screen flips over its point, but not on a player's fog, where its name keeps its side", () => {
+  test("a standing pill's box at the foot of the screen flips over its point in Top-down, and keeps its side in Isometric", () => {
     const name = { name: "Down to Undercroft", x: 15, y: 6, below: true, size: "map" as const, small: true, maxLines: 1 as const };
-    for (const turn of [0, 2] as const) {
-      const iso = flat(turn)!;
+    for (const iso of [null, flat(0), flat(2)]) {
       const at = viewPointOf(iso, name);
       const view = { x0: at.x - 20, y0: at.y - 20, x1: at.x + 20, y1: at.y + 0.1 };
-      const box = (all: boolean) => drawnBox(name, 30, null, { ...iso, fog: { all } }, true, true, view);
-      assert.ok(box(true).y1 <= at.y, `turn ${turn}: over it`);
-      assert.deepEqual(box(false), drawnBox(name, 30, null, iso, true, true), `turn ${turn}: under it still`);
+      const box = drawnBox(name, 30, null, iso, true, true, view);
+      if (iso) assert.deepEqual(box, drawnBox(name, 30, null, iso, true, true), `turn ${iso.turn}: under it still`);
+      else assert.ok(box.y1 <= at.y, "over it");
     }
   });
 

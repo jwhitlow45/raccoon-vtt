@@ -252,9 +252,68 @@ describe("words at the edge of the clear board", () => {
     assert.equal(b.set({ plateIds: new Set(["far"]), within: clear({ y1: 555 }) }).get("far")!.plate, null, "none for a body under the bar");
   });
 
+  test("a trap's name that a bar turns over its point is kept off there: by names, by the picked token's plate and by a hovered one's", () => {
+    const pit = { x: 5.5, y: 6, name: "Pit", size: "map" as const, small: true, maxLines: 1 as const, above: true, offsetPx: 16 };
+    const under = clear({ y0: 199 });
+    const drawn = (within: Box) => px(pillPlace({ ...pit, scale, boardPx: 390 }, { x0: within.x0 / scale, y0: within.y0 / scale, x1: within.x1 / scale, y1: within.y1 / scale }).box);
+    assert.ok(drawn(clear()).y1 <= 240 && drawn(under).y0 >= 240, "it turns");
+    const free = words(board([t], { within: under }).text, t)!;
+    assert.ok(overlaps(free, drawn(under)), "and lands where the name goes with no trap");
+    const plain = board([t], { pills: [pit], within: clear() });
+    const before = plain.text;
+    assert.equal(sideOf(words(before, t)!, t), "below");
+    assert.equal(words(plain.set({ within: under }), t), null, "a name has no other side here");
+    assert.equal(plain.set({ within: clear() }).get("g")!.label!.y, before.get("g")!.label!.y, "and comes back with the trap's");
+    for (const selectedId of ["g", null]) {
+      const b = board([t], { pills: [pit], selectedId, plateIds: new Set(["g"]), within: clear() });
+      assert.equal(sideOf(words(b.text, t)!, t), "below");
+      const box = words(b.set({ within: under }), t)!;
+      assert.equal(sideOf(box, t), "right", selectedId ? "picked" : "hovered");
+      assert.ok(!overlaps(box, drawn(under)));
+    }
+  });
+
   test("a board without edges, as Isometric's, places a plate by the same sides and slides none", () => {
     const pal = goblin("pal", 5, 6.2);
     assert.equal(sideOf(words(board([t, pal], { selectedId: "g", plateIds: new Set(["g"]) }).text, t)!, t), "above");
+  });
+
+  test("among creatures shoulder to shoulder the picked one's plate takes a side that is free, and a pinch does not throw it about", () => {
+    const pack = (spots: [number, number][]) => spots.map(([x, y], i) => goblin(`t${i}`, x, y));
+    const row = [3, 4, 6, 7].map((x): [number, number] => [x, 5]);
+    for (const [what, spots, side] of [
+      ["a line of them", [[5, 5], ...row], "below"],
+      ["two lines, the upper picked", [[5, 5], ...row, [3, 6], [4, 6], [5, 6], [6, 6], [7, 6]], "above"],
+      ["two lines, the lower picked", [[5, 5], ...row, [3, 4], [4, 4], [5, 4], [6, 4], [7, 4]], "below"],
+      ["a column's middle", [[5, 5], [5, 4], [5, 6], [6, 4], [6, 5], [6, 6]], "left"],
+    ] as [string, [number, number][], string][]) {
+      const tokens = pack(spots);
+      const picked = { selectedId: "t0", plateIds: new Set(["t0"]) };
+      const free = (text: ReadonlyMap<string, TokenText>, z: number) => {
+        const box = words(text, tokens[0]!, z)!;
+        return tokens.slice(1).every((t) => !overlaps(box, { x0: t.x * z, y0: t.y * z, x1: (t.x + 1) * z, y1: (t.y + 1) * z }));
+      };
+      try {
+        for (const ui of [1, 1.3, 2]) {
+          setBoardInterfaceScale(ui);
+          // Under this a creature's own marks run past its body, onto the sides of its neighbors.
+          for (const z of [28, 33, 40, 66]) {
+            const { text } = board(tokens, { ...picked, scale: z });
+            assert.ok(free(text, z), `${what}, ${z} px, ${ui}`);
+            if (z === 40 && ui === 1) assert.equal(sideOf(words(text, tokens[0]!)!, tokens[0]!), side, what);
+          }
+          // Zoomed step by step, from a zoom at which it was covering too.
+          const all = [...tokens, ...pack([[4, 3], [5, 3], [6, 3], [4, 7], [5, 7], [6, 7], [3, 4], [7, 4], [3, 6], [7, 6], [4, 4], [5, 4], [6, 4], [4, 6], [5, 6], [6, 6]]).map((t, i) => ({ ...t, id: `u${i}` }))];
+          for (const from of [33, 40]) {
+            const b = board(all, { ...picked, scale: from });
+            assert.ok(free(b.set({ tokens }), from), `${what}, the others gone at ${from} px, ${ui}`);
+            for (let z = 30; z <= 60; z += 0.5) assert.ok(free(b.set({ scale: z }), z), `${what}, zoomed to ${z} px, ${ui}`);
+          }
+        }
+      } finally {
+        setBoardInterfaceScale(1);
+      }
+    }
   });
 
   test("a plate wider than a phone wraps to it, at 200% too", () => {
@@ -294,7 +353,8 @@ describe("words at the edge of the clear board", () => {
       const tokens = Array.from({ length: int(r, 2, 16) }, (_, i) =>
         goblin(`t${i}`, int(r, 0, 11), int(r, 0, 11), { name: pick(r, ["Goblin", "Kobold Scale Sorcerer", "Thorn", "Owlbear Matriarch of the Thornwood"]), elevation: chance(r, 0.2) ? 30 : 0, actor: { inline: actor({ hp: { max: 10, cur: int(r, 1, 10), temp: 0 } }) }, hpVisibility: "exact" } as Partial<ViewToken>));
       const selectedId = chance(r, 0.6) ? "t0" : null;
-      const b = board(tokens, { scale: z, selectedId, plateIds: new Set(selectedId ? [selectedId] : []), boardPx: 360, boardHeightPx: 500 });
+      const pills = Array.from({ length: int(r, 0, 3) }, () => ({ x: int(r, 0, 11) + 0.5, y: int(r, 0, 11), name: "Poisoned Needle", size: "map" as const, small: true, maxLines: 1 as const, ...(chance(r, 0.5) ? { above: true } : { below: true }) }));
+      const b = board(tokens, { scale: z, selectedId, plateIds: new Set(selectedId ? [selectedId] : []), boardPx: 360, boardHeightPx: 500, pills });
       let x = int(r, -100, 300);
       let y = int(r, -100, 300);
       for (let f = 0; f < 25; f++) {
