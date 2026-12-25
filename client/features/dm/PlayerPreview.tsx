@@ -156,7 +156,7 @@ export function PlayerPreview(props: {
   // A modal dialog (lib/modalDialog.ts), so the DM's own room behind it is inert and Escape leaves the preview.
   // It holds a whole Room page, whose chrome takes the interface size itself and whose map must not.
   const dialog = useRef<HTMLDialogElement>(null);
-  useModalDialog(dialog, { onClose: onExit, returnFocus: props.returnFocus, zoom: false, speech: false });
+  useModalDialog(dialog, { onClose: onExit, returnFocus: props.returnFocus, zoom: false, holdsRoom: true });
   const zoom = useUiScale();
   // One line on a short screen, as the room's own lasting notices (components/Notice.tsx).
   const compact = useLayoutSize().height < SHORT_LANDSCAPE_MAX;

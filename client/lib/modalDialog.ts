@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { useUiScale } from "../features/device/settings.ts";
 import { isComposing } from "./composing.ts";
+import { escapeIsTaken } from "./escapeFirst.ts";
 import { focusThere, openerNow, openerOf, pageHome, rememberLayerOpener, useLayerOpener } from "./opener.ts";
 import { scopeSlot, useScopedIfAny } from "../state/scope.ts";
 
@@ -117,14 +118,14 @@ export function useModalDialog(
      * does.
      */
     keepOpen?: RefObject<HTMLElement | null>;
-    /** False keeps the room's voices out of this dialog: "view as a player" holds a whole Room with voices of its own (D-261222-029). */
-    speech?: false;
+    /** The dialog holds a whole Room, as "view as a player" does. That has voices of its own (D-261222-029), and its panels' questions are its own to answer. */
+    holdsRoom?: true;
   },
 ): void {
   const latest = useRef(options);
   latest.current = options;
   const speech = useScopedIfAny(speechRootsSlot);
-  const speaks = options.speech !== false;
+  const speaks = options.holdsRoom !== true;
   // Read during the first render, before React commits the dialog: a field inside it with autoFocus takes focus in the commit (openingFocus). A press counts where it did not focus, as in Safari (lib/opener.ts).
   const [beforeCommit] = useState(() => openerNow()?.el ?? null);
   const opening = useRef<OpeningFocus<HTMLElement> | null>(null);
@@ -163,8 +164,10 @@ export function useModalDialog(
     };
     const onKey = (e: KeyboardEvent) => {
       containTab(el, e);
+      // One Escape answers one question: a control inside that has asked something since hears the key after this and takes its own back.
+      if (e.key !== "Escape" || e.defaultPrevented || isComposing(e) || latest.current.holdsRoom || escapeIsTaken(e.target, el)) return;
       // Answered here, as Chrome would close the dialog by itself at the second Escape in a row, with no `cancel` to say no to.
-      if (e.key !== "Escape" || e.defaultPrevented || isComposing(e) || el.querySelector("[data-asks]") === null) return;
+      if (el.querySelector("[data-asks]") === null) return;
       e.preventDefault();
       latest.current.onClose();
     };

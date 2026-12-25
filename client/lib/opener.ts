@@ -176,7 +176,7 @@ export function openerNow(): Opener | null {
 
 /** Whether focus is on the page because the last press was on the map, where a closing layer gives focus to the page home and not to its opener (D-261222-731). */
 export function wentToMap(): boolean {
-  return lost() && (pageRecord?.onMap() ?? false);
+  return focusLost() && (pageRecord?.onMap() ?? false);
 }
 
 /**
@@ -339,7 +339,8 @@ export function focusTwice(el: HTMLElement | null, over?: () => void): void {
   }, 0);
 }
 
-function lost(): boolean {
+/** Whether the focus is on nothing but the page. */
+export function focusLost(): boolean {
   const active = document.activeElement;
   return active === null || active === document.body;
 }
@@ -385,12 +386,12 @@ export function useReturnOnClose(root: RefObject<HTMLElement | null>, given: boo
       const back = own.current;
       // Focus elsewhere, on a control the viewer chose, stays there. Focus on the page, which a tap on the map leaves, never does (contract 1.2).
       const inside = el.contains(document.activeElement);
-      if (!inside && !lost()) return;
+      if (!inside && !focusLost()) return;
       queueMicrotask(() => {
         // Still on the page: React's development double mount, not a close.
         if (el.isConnected) return;
         // Something else took focus in the same commit, such as a sheet the close opened.
-        if (!lost()) return;
+        if (!focusLost()) return;
         const next = successor.current?.();
         // One token's window giving way to another's is no close: focus that was inside goes on to the new one, and focus a tap left on the page stays there, where Space still holds the map.
         if (canFocus(next)) {
