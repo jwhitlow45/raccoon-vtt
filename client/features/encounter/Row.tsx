@@ -11,6 +11,7 @@ import type { ActorTarget } from "#shared/protocol.ts";
 import { AcBadge } from "../../components/AcBadge.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { Act, ActionRow, ChooseOne, FillIn, Go, Line, Open, Remove, Together, TurnOn } from "../../components/kinds/index.ts";
+import { useDelayed } from "../../components/Loading.tsx";
 import { otherFloorName } from "../floors/words.ts";
 import { KIND_SIZES } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
@@ -771,6 +772,7 @@ function InitiativeRoll(props: { entry: InitEntry; creature: ActorTarget; name: 
   const numbers = dice ? creatureRolls(dice, creature) : null;
   const needs = dice ? srdNeeds(dice, creature) : { monsters: false, rolls: false };
   const loading = numbers === null && !failed && (needs.monsters || needs.rolls);
+  const loadsLong = useDelayed(loading);
   const valid = () => {
     const state = room.getState();
     const live = state.view?.encounter?.entries.find((e) => e.id === entry.id);
@@ -820,6 +822,10 @@ function InitiativeRoll(props: { entry: InitEntry; creature: ActorTarget; name: 
           if (node) fallback.current = node.closest("[data-entry-row]")?.querySelector<HTMLElement>("[data-row-button]") ?? null;
           menu.buttonProps.ref(node);
         }}
+        // The value box shows the roll, and nothing else would show the wait for the creature's numbers.
+        busy={loadsLong}
+        busyWords={`Loading ${props.name}'s stat block`}
+        busyIn="words"
         aria-busy={waiting || loading || undefined}
         why={reason ?? undefined}
         title={reason ?? undefined}
