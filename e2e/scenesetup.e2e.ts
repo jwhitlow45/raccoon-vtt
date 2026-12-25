@@ -1236,10 +1236,11 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
             for (const scene of made) {
               const row = rowOf(panel, scene.name);
               rows.push(await row.evaluate((node) => {
-                type Box = { left: number; right: number; top: number; height: number };
+                type Box = { left: number; right: number; top: number; width: number; height: number };
                 type El = { children: ArrayLike<El>; parentElement: El; getBoundingClientRect(): Box };
                 const button = node as unknown as El;
-                const line = button.parentElement;
+                // The button and what a screen reader hears of it share the first half of the line, the dots or the arrows have the other.
+                const line = button.parentElement.parentElement;
                 const origin = line.getBoundingClientRect();
                 const thumb = button.children[0]!.getBoundingClientRect();
                 const text = button.children[1]!.getBoundingClientRect();
@@ -1247,7 +1248,9 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
                 // A row is as high as its words, so a picture and the words stand level by the middle of the row.
                 const card = button.getBoundingClientRect();
                 const off = (box: Box) => box.top + box.height / 2 - (card.top + card.height / 2);
-                return { thumbLeft: thumb.left - origin.left, thumbMiddle: off(thumb), textLeft: text.left - origin.left, textMiddle: off(text), actionRight: action.right - origin.right };
+                // A row too narrow for a picture and a name has no picture, and then no row has one.
+                const pictured = thumb.width > 0;
+                return { thumbLeft: pictured ? thumb.left - origin.left : 0, thumbMiddle: pictured ? off(thumb) : 0, textLeft: text.left - origin.left, textMiddle: off(text), actionRight: action.right - origin.right };
               }));
               lines.push(...alignmentLines(await measureAlignment(row.locator("xpath=ancestor::li[1]")), `FU40-B ${screen} ${state} ${scene.name}`));
             }
