@@ -1068,7 +1068,8 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
     consoles.ana.expectSocketFailures = true;
     await anaContext.setOffline(true);
     await editor.getByRole("button", { name: "Save", exact: true }).click();
-    await editor.getByRole("button", { name: "Saving…", exact: true }).waitFor();
+    // Save keeps its words while it waits, with a spinner over them.
+    await editor.getByRole("button", { name: "Save", exact: true }).and(ana.locator("[aria-busy=true]")).waitFor();
     assert.ok(await editor.getByRole("textbox", { name: "Name", exact: true }).isDisabled(), "the fields hold while the save waits");
     assert.ok(await editor.getByLabel("AC", { exact: true }).isDisabled());
     await shots.take(ana, "companions-editor-saving");
