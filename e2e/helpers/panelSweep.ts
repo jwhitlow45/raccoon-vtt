@@ -45,8 +45,24 @@ export async function asksClear(opener: Locator, question: Locator, at: string):
   await question.waitFor();
   const red = (await question.getByRole("button").last().boundingBox())!;
   const off = 8 - 0.5;
+  // The mouse pressed by hand, so the next press waits out the half second here.
+  await opener.page().waitForTimeout(PAST);
   const clear = red.y + red.height + off <= spot.y || red.y >= spot.y + spot.height + off || red.x + red.width <= spot.x || red.x >= spot.x + spot.width;
   return clear ? [] : [`${at}: the red button at ${red.y.toFixed(1)} to ${(red.y + red.height).toFixed(1)} is not clear of the tapped ${spot.y.toFixed(1)} to ${(spot.y + spot.height).toFixed(1)}`];
+}
+
+/** Says so where a question that has just opened has its last button, the one that does it, below its panel's foot or behind its header. */
+export async function outOfSight(question: Locator, at: string): Promise<string[]> {
+  const cut = await question.getByRole("button").last().evaluate((el) => {
+    type El = { getBoundingClientRect(): { top: number; bottom: number }; parentElement: El | null; scrollHeight: number; clientHeight: number };
+    const button = el as unknown as El;
+    let pane = button.parentElement;
+    while (pane && pane.scrollHeight <= pane.clientHeight + 1) pane = pane.parentElement;
+    if (!pane) return 0;
+    const [b, p] = [button.getBoundingClientRect(), pane.getBoundingClientRect()];
+    return Math.max(p.top - b.top, b.bottom - p.bottom);
+  });
+  return cut > 0.5 ? [`${at}: the question's button is ${cut.toFixed(1)} px out of sight`] : [];
 }
 
 /** The words of what has the focus, as it shows them: it may keep the room of others, unseen. */

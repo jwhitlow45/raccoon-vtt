@@ -7,6 +7,7 @@ import { Act, ActionRow, Fold, GoRow, Leave, Line, Main, OpenLine, Together, Typ
 import { Loading, useDelayed } from "../../components/Loading.tsx";
 import { useMovedFocus } from "../../components/movedFocus.ts";
 import { Note, Section } from "../../components/Panel.tsx";
+import { useQuestionUnder } from "../../components/questionUnder.ts";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { Tag } from "../../components/Tag.tsx";
 import { useUnsavedInput } from "../../lib/sheetSwipe.ts";
@@ -62,7 +63,8 @@ export function SceneList(props: {
   }, [allScenes]);
   const [arranging, setArranging] = useState(false);
   const [confirmMove, setConfirmMove] = useState<string | null>(null);
-  const question = useRef<HTMLDivElement>(null);
+  /** The question opens low in a sheet or under its foot, so the list scrolls for it. */
+  const question = useQuestionUnder(confirmMove);
   const [renaming, setRenaming] = useState<string | null>(null);
   /** The folder whose Rename takes the focus back as its form goes. After a rename it is another folder's, by its new name. */
   const renamed = useRef<string | null>(null);
@@ -80,7 +82,7 @@ export function SceneList(props: {
 
   // A press on a scene that warns shows the warning, and only Move anyway goes past it: another press here may be the second tap of a double tap.
   const movePlayers = (row: Scene, confirmed = false) => {
-    if (confirmMove === row.id && !confirmed) return question.current?.focus();
+    if (confirmMove === row.id && !confirmed) return question.again();
     const scene = props.moveTarget?.(row) ?? row;
     const step = mover.move(scene, { confirmed });
     setConfirmMove(step.t === "ask" ? row.id : null);
@@ -156,13 +158,15 @@ export function SceneList(props: {
             </div>
           )}
           {confirmMove === scene.id ? (
-            <div ref={question} tabIndex={-1} style={{ outline: "none" }}>
-              <Together>
-                <div role="alert">
-                  <Note>{warningFor(props.moveTarget?.(scene) ?? scene)}</Note>
-                </div>
-                <ActionRow leave={<Leave onClick={() => setConfirmMove(null)}>Cancel</Leave>} main={<Main onClick={() => movePlayers(scene, true)}>Move anyway</Main>} />
-              </Together>
+            <div ref={question.step}>
+              <div role="group" aria-label={`Move players to ${name}?`} tabIndex={-1} style={{ outline: "none" }}>
+                <Together>
+                  <div role="alert">
+                    <Note>{warningFor(props.moveTarget?.(scene) ?? scene)}</Note>
+                  </div>
+                  <ActionRow leave={<Leave onClick={() => setConfirmMove(null)}>Cancel</Leave>} main={<Main onClick={() => movePlayers(scene, true)}>Move anyway</Main>} />
+                </Together>
+              </div>
             </div>
           ) : null}
         </Together>
@@ -172,7 +176,7 @@ export function SceneList(props: {
 
   // The sheet's header already says "Scenes", so the list's own label says which ones (F25).
   return (
-    <div data-shows={`${arranging}|${confirmMove}|${renaming}`}>
+    <div {...question.around} data-shows={`${arranging}|${confirmMove}|${renaming}`}>
       <Section
         label="All scenes"
         divider={false}

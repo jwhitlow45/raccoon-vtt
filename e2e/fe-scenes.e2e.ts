@@ -7,7 +7,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import type { Scene } from "#shared/model.ts";
 import { uuidv7 } from "#shared/ids.ts";
 import { ConsoleWatch, openPage, openSceneGroup, openSceneMenu, OpSocket, sceneGroup, sceneGroupFold, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
-import { asksClear, focusedName, panelIn, PAST, PHONE, sweep, SWEEP, twice, WIDE } from "./helpers/panelSweep.ts";
+import { asksClear, focusedName, outOfSight, panelIn, PAST, PHONE, sweep, SWEEP, twice, WIDE } from "./helpers/panelSweep.ts";
 import { SCENE_GROUP_NAMES } from "./helpers/sceneGroups.ts";
 
 /**
@@ -171,8 +171,8 @@ describe("fe-scenes: the list of scenes and its pages", { timeout: 900_000 }, ()
       const row = (id: string) => panel.locator(`[data-search-page="scene:${id}"]`);
       const heights = async () => [(await row(run.keep).boundingBox())!.height, (await row(run.road).boundingBox())!.height];
       const was = await heights();
-      await button(panel, "Move players to Road").click();
-      await button(panel, "Move anyway").waitFor();
+      const asks = panel.getByRole("group", { name: "Move players to Road?", exact: true });
+      lines.push(...(await asksClear(button(panel, "Move players to Road"), asks, `${at} move`)), ...(await outOfSight(asks, `${at} move`)));
       await see("question");
       await dm.waitForTimeout(PAST);
       await button(panel, "Move anyway").click();
