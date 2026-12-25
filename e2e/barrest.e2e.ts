@@ -1256,7 +1256,7 @@ restFile(null, () => {
       replaceChildren(...nodes: PageEl[]): void;
       remove(): void;
     };
-    type PageGlobals = { document: { createElement(tag: string): PageEl; activeElement: PageEl | null }; getComputedStyle(el: PageEl): { columnGap: string; visibility: string; paddingLeft: string; paddingRight: string } };
+    type PageGlobals = { document: { createElement(tag: string): PageEl; activeElement: PageEl | null }; getComputedStyle(el: PageEl): { columnGap: string; visibility: string; paddingLeft: string; paddingRight: string; marginLeft: string } };
 
     /** A token's bar, by its frame's name. */
     const barOf = (page: Page, name: string) => page.getByRole("dialog", { name: `${name} actions` });
@@ -1355,7 +1355,9 @@ restFile(null, () => {
         const shown = items
           .filter((item) => {
             const r = item.getBoundingClientRect();
-            return r.width > 0.5 && getComputedStyle(item).visibility !== "hidden" && r.left >= box.left - 0.5 && r.right <= box.right + 0.5;
+            // Words without a box hang out by their tap area where they start the row.
+            const hang = Math.max(0, -(Number.parseFloat(getComputedStyle(item).marginLeft) || 0)) * zoom;
+            return r.width > 0.5 && getComputedStyle(item).visibility !== "hidden" && r.left >= box.left - hang - 0.5 && r.right <= box.right + 0.5;
           })
           .map((item) => item.dataset.restItem!);
         return { ids: items.map((item) => item.dataset.restItem!), shown, widths, room: box.width - padding, gap, fieldMin: fieldMin || 56 * zoom };
@@ -1623,6 +1625,14 @@ restFile(null, () => {
       };
       const goblin = await openBar(pat, run.goblin1);
       assert.equal(await details(goblin).isVisible(), true, "the strip of a creature whose HP Pat can't change has Details");
+      const edges = await goblin.evaluate((bar) => {
+        type El = { getBoundingClientRect(): { left: number }; querySelector(s: string): El };
+        const page = globalThis as unknown as { document: { createRange(): { selectNodeContents(n: unknown): void; getBoundingClientRect(): { left: number } } } };
+        const words = page.document.createRange();
+        words.selectNodeContents((bar as unknown as El).querySelector("[data-rest-shown] button"));
+        return { words: words.getBoundingClientRect().left, row: (bar as unknown as El).querySelector("[data-rest-row]").getBoundingClientRect().left };
+      });
+      assert.ok(Math.abs(edges.words - edges.row) <= 1, `the first words of the strip's row start on its edge: ${JSON.stringify(edges)}`);
       await expandButton(goblin).tap();
       await collapseButton(goblin).waitFor();
       assert.equal(await details(goblin).isVisible(), true, "and the grown bar has it");

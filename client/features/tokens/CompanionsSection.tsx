@@ -6,7 +6,7 @@ import { playersToken } from "#shared/project.ts";
 import { SIX_SIZES } from "#shared/rules/resize.ts";
 import type { ClientOp, TokenPatch } from "#shared/protocol.ts";
 import { ErrorText, Input } from "../../components/Field.tsx";
-import { Act, ActionRow, Acts, Add, ChooseOne, Go, GoRow, Leave, Main } from "../../components/kinds/index.ts";
+import { Act, ActionRow, Acts, Add, ChooseOne, Go, GoRow, Leave, Line, Main } from "../../components/kinds/index.ts";
 import { Spinner } from "../../components/Loading.tsx";
 import { GROUP_BOX, Help } from "../../components/Panel.tsx";
 import { useSwapGuard } from "../../components/swapGuard.ts";
@@ -153,7 +153,7 @@ export function CharacterCompanions(props: { search?: string; character: Charact
           </ul>
         ) : null}
         {props.canAdd ? (
-          <Acts>
+          <Line>
             <Add onClick={props.onAdd} data-opener={`companion:${props.character.id}`}>
               Add a companion
             </Add>
@@ -162,7 +162,7 @@ export function CharacterCompanions(props: { search?: string; character: Charact
                 {`Stat blocks (${kept})`}
               </Go>
             ) : null}
-          </Acts>
+          </Line>
         ) : null}
       </PanelFold>
     </Module>

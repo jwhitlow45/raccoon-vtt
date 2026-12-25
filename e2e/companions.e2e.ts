@@ -369,7 +369,15 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
   test("1. Ana adds Owl from the SRD: the form fills, and its bar shows the owl's numbers, saves and Stat block, which opens the block with the SRD's credit", async () => {
     await openSideTab(ana, "Characters");
     await openGroup(ana.locator("body"), "Companions");
-    await ana.getByRole("button", { name: "Add a companion" }).click();
+    const adds = ana.getByRole("button", { name: "Add a companion" });
+    const off = await adds.evaluate((b) => {
+      type El = { querySelector(s: string): El; closest(s: string): El; getBoundingClientRect(): { left: number } };
+      const button = b as unknown as El;
+      return button.querySelector("svg").getBoundingClientRect().left - button.closest("[data-line], [data-acts]").getBoundingClientRect().left;
+    });
+    // The plus has an empty margin of 3 px in its picture, which hangs out so that its ink stands on the edge.
+    assert.ok(off >= -4 && off <= 1, `Add a companion starts ${off} px off its section's edge`);
+    await adds.click();
     await ana.getByRole("button", { name: "Choose a stat block" }).click();
     const picker = ana.getByRole("dialog", { name: "Choose a stat block" });
     await picker.getByText("SRD 5.2.1 (330)").waitFor();

@@ -4,7 +4,7 @@ import { emptyStatBlock } from "#shared/statBlock.ts";
 import { Dialog } from "../../components/Dialog.tsx";
 import { Empty } from "../../components/Empty.tsx";
 import { Held } from "../../components/Held.tsx";
-import { Act, ActionRow, Acts, Add, ChooseOne, Fold, Leave, Main } from "../../components/kinds/index.ts";
+import { Act, ActionRow, Acts, Add, ChooseOne, Fold, Leave, Line, Main } from "../../components/kinds/index.ts";
 import { Help, SectionLabel } from "../../components/Panel.tsx";
 import { useSwapGuard } from "../../components/swapGuard.ts";
 import { theme } from "../../lib/theme.ts";
@@ -349,10 +349,10 @@ export function CharacterBlocksPage(props: { character: Pick<Character, "id" | "
   return (
     // The empty line and the rows name the character, whose name may be long and unbroken: it wraps rather than run out of the page.
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2), fontSize: theme.font.body14, overflowWrap: "anywhere" }}>
-      <Acts>
+      <Line>
         <Act onClick={() => newBlock(true)}>Paste a stat block…</Act>
         <Add onClick={() => newBlock(false)}>New stat block</Add>
-      </Acts>
+      </Line>
       {blocks.length === 0 ? (
         <Empty>{`${whose(character.name)} companions' stat blocks go here. Paste one from a book, start one, or pick an SRD creature when you add a companion.`}</Empty>
       ) : (

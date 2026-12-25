@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } f
 import type { ImageRef } from "#shared/model.ts";
 import { fieldStyle } from "../../components/Field.tsx";
 import { Icon, type IconName } from "../../components/Icon.tsx";
+import { Line } from "../../components/kinds/index.ts";
 import { Help } from "../../components/Panel.tsx";
 import { Tag } from "../../components/Tag.tsx";
 import { useTooltip, type TipAnchor } from "../../components/Tooltip.tsx";
@@ -185,8 +186,8 @@ export function CreatureHeader(props: {
       </div>
       {actions.length > 0 ? (
         // Across both columns, wrapping where a phone cannot hold them side by side.
-        <div data-header-actions="" style={{ gridColumn: "1 / -1", display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(1), minWidth: 0 }}>
-          {actions}
+        <div data-header-actions="" style={{ gridColumn: "1 / -1", minWidth: 0 }}>
+          <Line dense>{actions}</Line>
         </div>
       ) : null}
     </div>

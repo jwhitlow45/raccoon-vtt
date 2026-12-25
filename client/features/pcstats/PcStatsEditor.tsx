@@ -11,7 +11,7 @@ import { ABILITY_ABBR, ABILITY_NAMES, SKILLS } from "#shared/rules/skills.ts";
 import { signed } from "#shared/statBlock.ts";
 import { Dialog, DiscardQuestion } from "../../components/Dialog.tsx";
 import { Held } from "../../components/Held.tsx";
-import { aboutOf, Act, ActionRow, Acts, Add, Fold, Go, Leave, Main, Open, Remove, TickBox } from "../../components/kinds/index.ts";
+import { aboutOf, Act, ActionRow, Acts, Add, Fold, Go, Leave, Line, Main, Open, Remove, TickBox } from "../../components/kinds/index.ts";
 import { AskRow } from "../../components/kinds/Remove.tsx";
 import { Field, Input, Select, TextArea } from "../../components/Field.tsx";
 import { Notice } from "../../components/Notice.tsx";
@@ -635,11 +635,11 @@ export function DdbStep(props: {
         </Notice>
       ) : null}
       {id ? (
-        <Acts>
+        <Line>
           <Go href={ddbCharacterUrl(id)} out>
             Open its data in D&D Beyond
           </Go>
-        </Acts>
+        </Line>
       ) : null}
       <Acts>
         <Open open={pasting} onClick={() => setPasting((p) => !p)}>
@@ -1117,12 +1117,12 @@ function Rolls(props: StatsProps & { newId(): string; startOpen: string | null }
                 onRemove={() => remove(roll)}
               />
             ))}
-          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(3) }}>
+          <Line>
             <Add disabled={full} onClick={() => add(group.kind)}>
               {group.add}
             </Add>
             <span style={{ color: theme.color.textMuted, fontSize: theme.font.small }}>{full ? "At most 40 rolls." : `${stats.rolls.length} of ${MAX_PC_ROLLS} rolls`}</span>
-          </div>
+          </Line>
         </Section>
       ))}
     </>
@@ -1301,12 +1301,16 @@ function RollRow(props: { ref?: Ref<HTMLDivElement>; roll: PcRoll; stats: PcStat
             <PartFields key={i} roll={roll} part={part} index={i} onChange={(next) => setPart(i, next)} onRemove={() => onChange({ ...roll, dice: roll.dice.filter((_, k) => k !== i) })} />
           ))}
           <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2), justifyContent: "space-between" }}>
-            <Add disabled={roll.dice.length >= MAX_PC_DICE_PARTS} onClick={() => set({ dice: [...roll.dice, { formula: "" }] })}>
-              Add dice
-            </Add>
-            <Remove about={roll.id} aria-label={`Remove ${title}`} onRemove={props.onRemove}>
-              Remove
-            </Remove>
+            <Line>
+              <Add disabled={roll.dice.length >= MAX_PC_DICE_PARTS} onClick={() => set({ dice: [...roll.dice, { formula: "" }] })}>
+                Add dice
+              </Add>
+            </Line>
+            <Line>
+              <Remove about={roll.id} aria-label={`Remove ${title}`} onRemove={props.onRemove}>
+                Remove
+              </Remove>
+            </Line>
           </div>
       </Fold>
     </div>

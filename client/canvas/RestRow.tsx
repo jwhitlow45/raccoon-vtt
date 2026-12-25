@@ -16,6 +16,15 @@ export type RestItem = { id: string; node: ReactNode };
 const RING_ROOM = 4;
 
 /**
+ * Words without a box carry their tap area around them, so where one starts
+ * the row its letters stand on the row's edge, under the name, as on any
+ * line of controls (globals.css [data-line]). The clip leaves it that much
+ * more room there.
+ */
+const HANG = theme.space(3);
+const BARE: ReadonlySet<string> = new Set(["multiSelect", "roll", "details"]);
+
+/**
  * A candidate that does not fit: out of the row's flow and unseen, but
  * mounted and measured where it stands. It stands at the row's right
  * corner, so one wider than the row runs out on the left, which no box
@@ -100,16 +109,17 @@ export function RestRow(props: { items: readonly RestItem[]; critInHead?: boolea
   }, [shown]);
 
   const showing = new Set(shown ?? order);
+  const hangs = shown !== null && shown[0] !== undefined && BARE.has(shown[0]);
   return (
     <div
       data-rest-row=""
       ref={rowRef}
-      style={{ position: "relative", display: "flex", flexWrap: "nowrap", alignItems: "center", gap: theme.space(1), minWidth: 0, minHeight: theme.touch, clipPath: `inset(-${RING_ROOM}px)` }}
+      style={{ position: "relative", display: "flex", flexWrap: "nowrap", alignItems: "center", gap: theme.space(1), minWidth: 0, minHeight: theme.touch, clipPath: `inset(-${RING_ROOM}px -${RING_ROOM}px -${RING_ROOM}px -${hangs ? HANG : RING_ROOM}px)` }}
     >
       {order.map((id) => {
         const on = showing.has(id);
         return (
-          <div key={id} data-rest-item={id} data-rest-shown={on ? "" : undefined} style={on ? { display: "flex", flex: id === "mode" ? "1 1 0" : "none", minWidth: 0 } : { display: "flex", ...SKIPPED }}>
+          <div key={id} data-rest-item={id} data-rest-shown={on ? "" : undefined} style={on ? { display: "flex", flex: id === "mode" ? "1 1 0" : "none", minWidth: 0, marginInlineStart: hangs && id === shown[0] ? -HANG : undefined } : { display: "flex", ...SKIPPED }}>
             {byId.get(id)?.node}
           </div>
         );
