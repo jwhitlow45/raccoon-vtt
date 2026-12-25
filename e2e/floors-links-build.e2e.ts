@@ -357,6 +357,7 @@ describe("raccoon-vtt stairs and ladders: the DM's building side", { timeout: 90
     await refuses({ x: 14, y: 8 }, { x: 15, y: 8 }, LINK_WORDS.pit("Upper floor"));
     // Past the other floor's edge: Upper floor shrinks to 10 across, which the square at 12, 9 would not survive.
     await ops.send({ t: "floorLink.delete", linkId: endOn(run.towerId, 12, 9)!.id });
+    await waitFor("that pair gone from the DM's copy, which the next step counts", () => (endOn(run.towerId, 12, 9) ? null : true));
     await ops.send({ t: "scene.update", sceneId: run.upperId, patch: { bounds: { w: 10, h: 14 } } });
     await refuses({ x: 11, y: 1 }, { x: 12, y: 1 }, LINK_WORDS.pastEdge("Upper floor"));
     await ops.send({ t: "scene.update", sceneId: run.upperId, patch: { bounds: BOUNDS } });
