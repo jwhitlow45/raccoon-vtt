@@ -74,18 +74,22 @@ const same = (what: string, a: Box, b: Box) => {
 const middle = (b: Box) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
 const holds = (b: Box, p: { x: number; y: number }) => p.x >= b.x && p.x <= b.x + b.width && p.y >= b.y && p.y <= b.y + b.height;
 
-/** Taps the middle of a control, and that place on the screen again a moment later, whatever stands there then. Gives the place. */
-async function tapTwice(page: Page, control: Locator): Promise<{ x: number; y: number }> {
+/** Whether two controls share no spot of the screen. */
+const apart = (a: Box, b: Box) => a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
+
+/** Taps the middle of a control, and that place on the screen again a moment later, whatever stands there then. Gives the place, and the control's box as it was tapped. */
+async function tapTwice(page: Page, control: Locator): Promise<{ x: number; y: number; was: Box }> {
   await control.scrollIntoViewIfNeeded();
   await page.waitForTimeout(300);
-  const at = middle(await boxOf(control, "the control"));
+  const was = await boxOf(control, "the control");
+  const at = middle(was);
   const first = Date.now();
   await page.touchscreen.tap(at.x, at.y);
   await page.waitForTimeout(Math.max(0, TAPS_APART_MS - (Date.now() - first)));
   await page.touchscreen.tap(at.x, at.y);
   // Long enough for a wrong second press to reach the server and come back.
   await page.waitForTimeout(800);
-  return at;
+  return { ...at, was };
 }
 
 async function atSize(scale: number, scheme: "dark" | "light" = "dark"): Promise<void> {
@@ -117,6 +121,16 @@ async function startsInView(deed: Locator): Promise<boolean> {
     const words = (el as unknown as { closest(s: string): El }).closest('[role="group"]').firstElementChild;
     const r = words.getBoundingClientRect();
     return words.contains((el as unknown as { ownerDocument: { elementFromPoint(x: number, y: number): unknown } }).ownerDocument.elementFromPoint(r.left + 6, r.top + 6));
+  });
+}
+
+/** Whether a control shows whole, with nothing over its corners. */
+async function inView(control: Locator): Promise<boolean> {
+  return control.evaluate((node) => {
+    type El = { contains(e: unknown): boolean; getBoundingClientRect(): { left: number; right: number; top: number; bottom: number }; ownerDocument: { elementFromPoint(x: number, y: number): unknown } };
+    const el = node as unknown as El;
+    const r = el.getBoundingClientRect();
+    return [r.top + 4, r.bottom - 4].every((y) => el.contains(el.ownerDocument.elementFromPoint((r.left + r.right) / 2, y)));
   });
 }
 
@@ -326,7 +340,7 @@ describe("the room's screens in the new controls", { timeout: 900_000 }, () => {
     const deed = actions.getByRole("button", { name: "Remove", exact: true });
     await deed.waitFor();
     assert.ok(players().includes("Ana"), "a double tap removed Ana");
-    assert.ok(!holds(await boxOf(deed, "Remove"), finger), "Remove lies where Remove… was tapped");
+    assert.ok(apart(await boxOf(deed, "Remove"), finger.was), "Remove lies where Remove… was tapped");
     assert.ok(await startsInView(deed), "the question before Remove opened out of view");
     await shots.take(dm, "controls-room-remove-member");
     await actions.getByRole("button", { name: "Cancel", exact: true }).tap();
@@ -347,8 +361,9 @@ describe("the room's screens in the new controls", { timeout: 900_000 }, () => {
     const at = await tapTwice(dm, opener);
     const red = sheet.getByRole("button", { name: "Delete room", exact: true });
     await red.waitFor();
-    assert.ok(!holds(await boxOf(red, "Delete room"), at), "the red button lies where the opener was tapped");
-    assert.ok(await startsInView(red), "the question before Delete room opened out of view");
+    assert.ok(apart(await boxOf(red, "Delete room"), at.was), "the red button lies where the opener was tapped");
+    // Its first line may be a scroll away, since the sheet is too short for the question and for the red button clear of the finger.
+    assert.ok(await inView(red), "Delete room's own question opened out of view");
     await shots.take(dm, "controls-room-delete-room");
     assert.equal((await dmContext.request.get(`${server.origin}/api/rooms/${run.roomId}/me`)).status(), 200, "a double tap deleted the room");
     await sheet.getByRole("button", { name: "Cancel", exact: true }).tap();

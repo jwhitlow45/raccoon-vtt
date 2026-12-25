@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, type MouseEvent, type RefObject } from "react";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
-import { nearInScrollBox } from "../../lib/reveal.ts";
+import { nearInScrollBox, scrollBox } from "../../lib/reveal.ts";
 import { effectiveZoom } from "../device/layout.ts";
 
 /** How far the red button stands from the place that was pressed, in screen px. */
@@ -22,7 +22,9 @@ export function roomUnder(red: Edges, pressed: Edges): number {
  * What takes a whole thing away stands last on its page, so there is often
  * nothing under it to open into: the page scrolls, and the question's red
  * button would come up right where the finger still is. The question then
- * gets room under it, and the red button stands over the finger instead.
+ * gets room under it, and the red button stands over the finger instead. In
+ * a sheet too short for the question and that room, the question's first
+ * line goes out of sight before the red button lies where the finger is.
  *
  * `around` goes on what holds the buttons and the question, and lets no
  * second tap through as either comes or goes. `step` is the question's box.
@@ -38,10 +40,14 @@ export function useQuestionUnder(asks: string | null): { around: { onClickCaptur
     box.style.paddingBottom = "";
     nearInScrollBox(box);
     const red = [...box.querySelectorAll("button")].at(-1);
-    const room = red && pressed.current ? roomUnder(red.getBoundingClientRect(), pressed.current) : 0;
+    const missing = () => (red && pressed.current ? roomUnder(red.getBoundingClientRect(), pressed.current) : 0);
+    const room = missing();
     if (room === 0) return;
-    box.style.paddingBottom = `${room / effectiveZoom(box)}px`;
+    const zoom = effectiveZoom(box);
+    box.style.paddingBottom = `${room / zoom}px`;
     nearInScrollBox(box);
+    const pane = scrollBox(box);
+    if (pane) pane.scrollTop += missing() / zoom;
   };
   useLayoutEffect(() => {
     if (asks !== null) show();
