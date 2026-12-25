@@ -51,7 +51,6 @@ import {
   lineKey,
   lineXp,
   monsterXps,
-  removeLine,
   resolveLine,
   roomLeft,
   setCount,
@@ -66,7 +65,9 @@ import { changeKept, choosePlacing, openKept, renameKept, savedKept } from "./ke
 import { keptEncounterSlot, leaveKept, type OpenEncounter, type PlaceChoices } from "./kept.ts";
 import { useSrdMonsters, type SrdList } from "./useSrd.ts";
 import { SrdLoadFailed } from "../monsters/SrdLoadFailed.tsx";
+import { useGoneFocus } from "../../components/movedFocus.ts";
 import { PartyEditor } from "./PartyEditor.tsx";
+import { useRows, type Likeness } from "./rows.ts";
 
 /**
  * The DM's encounter builder (features section 10, v1): fights built ahead
@@ -75,6 +76,9 @@ import { PartyEditor } from "./PartyEditor.tsx";
  * Players never receive a saved encounter (design 7.3), only the tokens it
  * places.
  */
+
+/** The same line when it holds the same, and else when it is of the same monster, whose count another device changed. */
+const SAME_LINE: Likeness<SavedEncounterMonster> = [(m) => `${m.count} ${lineKey(m)}`, lineKey];
 
 /** Search results shown at once. More than this and the DM types more or filters. */
 const MAX_RESULTS = 30;
@@ -204,8 +208,9 @@ export function Builder(props: { open: OpenEncounter; srd: SrdList; close: Panel
   useUnsavedInput(changed);
   const named = draft.name.trim() !== "";
 
-  const edit = (next: Draft) => {
-    changeKept(kept, (e) => editDraft(e, next));
+  /** `next` is made from the draft as it is by then, since a number still being typed is sent as its field leaves the page. */
+  const edit = (next: (draft: Draft) => Draft) => {
+    changeKept(kept, (e) => editDraft(e, next(e.draft)));
     setError(null);
     setLeaving(false);
   };
@@ -246,8 +251,11 @@ export function Builder(props: { open: OpenEncounter; srd: SrdList; close: Panel
     leaveKept(kept);
   };
 
+  const lines = useRows(draft.monsters, SAME_LINE, (next) => edit((d) => ({ ...d, monsters: next })));
+  const lineIds = lines.rows.map((row) => row.id);
   // Remove brings the next monster's Remove up under the finger.
-  const guard = usePressGuard(draft.monsters.map((_, i) => `${i}`));
+  const guard = usePressGuard(lineIds);
+  const { list, going } = useGoneFocus<HTMLDivElement>(lineIds, '[data-kind="removeIcon"]', 'button[aria-haspopup="dialog"]');
 
   const label = saveLabel(editing);
   const saveWhy = label === "Saved" ? "Every change is saved." : named ? undefined : "Name it to save it.";
@@ -270,7 +278,18 @@ export function Builder(props: { open: OpenEncounter; srd: SrdList; close: Panel
   return (
     <Parts>
       <Part>
-        <TypeAlone type="text" aria-label="Encounter name" placeholder="Name: Ambush at the ford" maxLength={80} value={draft.name} enterKeyHint="done" onChange={(e) => edit({ ...draft, name: e.target.value })} />
+        <TypeAlone
+          type="text"
+          aria-label="Encounter name"
+          placeholder="Name: Ambush at the ford"
+          maxLength={80}
+          value={draft.name}
+          enterKeyHint="done"
+          onChange={(e) => {
+            const name = e.target.value;
+            edit((d) => ({ ...d, name }));
+          }}
+        />
         {news ? <Notice>{news}</Notice> : null}
         {/* The notice's words, spoken from a region that stood empty before them: a status that comes with its words is often not read out. It is not the adding list's region, since one press can change both and each would wipe the other. */}
         <div role="status" style={VISUALLY_HIDDEN}>
@@ -279,29 +298,36 @@ export function Builder(props: { open: OpenEncounter; srd: SrdList; close: Panel
       </Part>
 
       <Part title={`Monsters (${creatureCount(draft.monsters)})`}>
-        {draft.monsters.length === 0 ? (
-          <Help tapWords>Add monsters below. Each tap adds one more.</Help>
-        ) : (
-          <div {...guard}>
-            <Together>
-              {draft.monsters.map((m, i) => (
-                <MonsterLine
-                  key={`${i}:${lineKey(m)}`}
-                  line={m}
-                  view={resolve(m)?.view ?? null}
-                  loading={"srdId" in m && !props.srd.list}
-                  room={"monsterId" in m}
-                  maxCount={m.count + roomLeft(draft)}
-                  onCount={(n) => edit(setCount(draft, i, n))}
-                  onLair={(on) => edit(setLair(draft, i, on))}
-                  onRemove={() => edit(removeLine(draft, i))}
-                />
-              ))}
-            </Together>
-          </div>
-        )}
-        {placing.deleted > 0 ? <Notice>{placing.deleted === 1 ? "1 creature" : `${placing.deleted} creatures`} of a monster deleted from this room will be left out.</Notice> : null}
-        <AddMonsters srd={props.srd} monsters={monsters} draft={draft} foot={spacer} onAdd={edit} />
+        {/* With the last line gone, the focus goes on to Filters: in the search field it would bring up a phone's keyboard. */}
+        <div ref={list} style={{ display: "contents" }}>
+          {draft.monsters.length === 0 ? (
+            <Help tapWords>Add monsters below. Each tap adds one more.</Help>
+          ) : (
+            <div {...guard}>
+              <Together>
+                {lines.rows.map(({ id: line, value: m }, i) => (
+                  <MonsterLine
+                    key={line}
+                    id={line}
+                    line={m}
+                    view={resolve(m)?.view ?? null}
+                    loading={"srdId" in m && !props.srd.list}
+                    room={"monsterId" in m}
+                    maxCount={m.count + roomLeft(draft)}
+                    onCount={(n) => lines.change(line, (monsters, at) => setCount({ ...draft, monsters }, at, n).monsters)}
+                    onLair={(on) => lines.change(line, (monsters, at) => setLair({ ...draft, monsters }, at, on).monsters)}
+                    onRemove={() => {
+                      going(i);
+                      lines.remove(line);
+                    }}
+                  />
+                ))}
+              </Together>
+            </div>
+          )}
+          {placing.deleted > 0 ? <Notice>{placing.deleted === 1 ? "1 creature" : `${placing.deleted} creatures`} of a monster deleted from this room will be left out.</Notice> : null}
+          <AddMonsters srd={props.srd} monsters={monsters} draft={draft} foot={spacer} onAdd={(next) => edit(() => next)} />
+        </div>
       </Part>
 
       <div>
@@ -309,7 +335,7 @@ export function Builder(props: { open: OpenEncounter; srd: SrdList; close: Panel
           <Placement placing={placing} choices={props.open.choices} onChoose={(next) => choosePlacing(kept, next)} />
         </Fold>
         <Fold title="Party" value={partyWords(party)} {...fold("party")}>
-          <PartyEditor party={draft.party} roomParty={roomParty} onChange={(next) => edit({ ...draft, party: next })} />
+          <PartyEditor party={draft.party} roomParty={roomParty} onChange={(next) => edit((d) => ({ ...d, party: next }))} />
         </Fold>
         <Fold title="XP budget" value={budgetWords(xp.total, xp.unknown, party)} {...fold("budget")}>
           <BudgetView
@@ -471,6 +497,8 @@ const MIDDLE_FACES = [{ words: "Place in the middle of the view", players: "show
 
 /** A saved encounter's line: its monster, how many, Remove, and In its lair where its block has a lair, or the line is already in it. */
 export function MonsterLine(props: {
+  /** Its row's name (rows.ts). */
+  id: string;
   line: SavedEncounterMonster;
   view: StatBlockMonster | null;
   loading: boolean;
@@ -495,7 +523,7 @@ export function MonsterLine(props: {
         <div style={{ marginInlineStart: "auto", minWidth: 0 }}>
           <Line>
             <Step label={`How many ${view?.name ?? "of this monster"}`} value={line.count} min={1} max={props.maxCount} onChange={props.onCount} />
-            <Remove about={aboutOf(line)} alone onRemove={props.onRemove}>{`Remove ${view?.name ?? "this monster"}`}</Remove>
+            <Remove about={aboutOf(props.id, line)} alone onRemove={props.onRemove}>{`Remove ${view?.name ?? "this monster"}`}</Remove>
           </Line>
         </div>
       </Line>

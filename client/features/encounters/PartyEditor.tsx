@@ -5,11 +5,13 @@ import { MAX_PARTY_GROUPS } from "#shared/protocol.ts";
 import { MAX_LEVEL, MIN_LEVEL } from "#shared/srd/xp-budget.ts";
 import { Select } from "../../components/Field.tsx";
 import { aboutOf, Act, Acts, Add, Line, Part, Remove, Step, Together } from "../../components/kinds/index.ts";
+import { useGoneFocus } from "../../components/movedFocus.ts";
 import { Help } from "../../components/Panel.tsx";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { theme } from "../../lib/theme.ts";
 import { partySize, type partyFromCharacters } from "./budget.ts";
 import { addGroup, setGroup } from "./draft.ts";
+import { useRows, type Likeness } from "./rows.ts";
 
 /*
  * The party editor, shared by the Encounters panel's builder and the
@@ -18,6 +20,10 @@ import { addGroup, setGroup } from "./draft.ts";
  */
 
 const LEVEL_OPTIONS = Array.from({ length: MAX_LEVEL - MIN_LEVEL + 1 }, (_, i) => ({ value: String(i + MIN_LEVEL), label: `Level ${i + MIN_LEVEL}` }));
+
+/** A level is the group's name in this list, so one whose count another device changed is still the same. */
+const SAME_GROUP: Likeness<PartyGroup> = [(g) => `${g.count} at ${g.level}`, (g) => `${g.level}`];
+const NO_GROUPS: PartyGroup[] = [];
 
 /**
  * The party the budget is for. By default the room's player characters by
@@ -28,15 +34,18 @@ const LEVEL_OPTIONS = Array.from({ length: MAX_LEVEL - MIN_LEVEL + 1 }, (_, i) =
  */
 export function PartyEditor(props: { party: PartyGroup[] | null; roomParty: ReturnType<typeof partyFromCharacters>; onChange(next: PartyGroup[] | null): void }) {
   const { party, roomParty } = props;
-  const rows = useRef<HTMLDivElement>(null);
+  const { rows, change, remove, append } = useRows(party ?? NO_GROUPS, SAME_GROUP, props.onChange);
+  const ids = rows.map((row) => row.id);
+  const first = useRef<HTMLDivElement>(null);
   const edit = useRef<HTMLButtonElement>(null);
   const editing = party !== null;
   // Edit the party, Add a level and a level's Remove each bring another control up or down to where they stood.
-  const guard = usePressGuard(party === null ? ["room"] : [...party.map((_, i) => `${i}`), "add"]);
+  const guard = usePressGuard(party === null ? ["room"] : [...ids, "add"]);
+  const { list, going } = useGoneFocus<HTMLDivElement>(ids, '[data-kind="removeIcon"]', '[data-kind="add"]');
   const opened = useRef(editing);
   useEffect(() => {
     // Opening moves focus to the first stepper, and closing back to Edit the party, so the keyboard never drops to the page.
-    if (editing && !opened.current) rows.current?.querySelector<HTMLElement>("input, button")?.focus({ preventScroll: true });
+    if (editing && !opened.current) first.current?.querySelector<HTMLElement>("input, button")?.focus({ preventScroll: true });
     if (!editing && opened.current) edit.current?.focus({ preventScroll: true });
     opened.current = editing;
   }, [editing]);
@@ -64,19 +73,22 @@ export function PartyEditor(props: { party: PartyGroup[] | null; roomParty: Retu
     );
   }
   return (
-    <div {...guard}>
+    <div ref={list} {...guard}>
       <Part>
         <Together>
-          {party.map((g, i) => (
-            <div key={i} ref={i === 0 ? rows : undefined} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2) }}>
-              <Step label="Characters" value={g.count} min={1} max={LIMITS.charactersPerRoom} onChange={(count) => props.onChange(setGroup(party, i, { ...g, count }, LIMITS.charactersPerRoom))} />
+          {rows.map(({ id, value: g }, i) => (
+            <div key={id} ref={i === 0 ? first : undefined} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2) }}>
+              <Step label="Characters" value={g.count} min={1} max={LIMITS.charactersPerRoom} onChange={(count) => change(id, (groups, at) => setGroup(groups, at, { ...groups[at]!, count }, LIMITS.charactersPerRoom))} />
               {/* The level and its Remove wrap together, so on a narrow column Remove never stands alone under them. */}
               <div style={{ marginInlineStart: "auto", minWidth: 0 }}>
                 <Line>
                   <Select
                     aria-label="Their level"
                     value={String(g.level)}
-                    onChange={(e) => props.onChange(setGroup(party, i, { ...g, level: Number(e.target.value) }, LIMITS.charactersPerRoom))}
+                    onChange={(e) => {
+                      const level = Number(e.target.value);
+                      change(id, (groups, at) => setGroup(groups, at, { ...groups[at]!, level }, LIMITS.charactersPerRoom));
+                    }}
                     style={{ flex: "0 1 auto", minWidth: 0 }}
                   >
                     {LEVEL_OPTIONS.map((o) => (
@@ -85,8 +97,14 @@ export function PartyEditor(props: { party: PartyGroup[] | null; roomParty: Retu
                       </option>
                     ))}
                   </Select>
-                  {/* A level has no id. So its question is about the whole party with the place in it, and any change of the party takes it back. */}
-                  <Remove about={aboutOf(party, i)} alone onRemove={() => props.onChange(party.filter((_, j) => j !== i))}>
+                  <Remove
+                    about={aboutOf(id, g)}
+                    alone
+                    onRemove={() => {
+                      going(i);
+                      remove(id);
+                    }}
+                  >
                     Remove this level
                   </Remove>
                 </Line>
@@ -95,7 +113,7 @@ export function PartyEditor(props: { party: PartyGroup[] | null; roomParty: Retu
           ))}
           {party.length === 0 ? <Help>No characters: add a level for the budget.</Help> : null}
           <Line>
-            <Add onClick={() => props.onChange(addGroup(party))} disabled={party.length >= MAX_PARTY_GROUPS}>
+            <Add onClick={() => append(addGroup)} disabled={party.length >= MAX_PARTY_GROUPS}>
               Add a level
             </Add>
           </Line>

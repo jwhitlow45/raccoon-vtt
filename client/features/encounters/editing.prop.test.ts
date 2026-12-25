@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import fc from "fast-check";
 import type { SavedEncounter, SavedEncounterMonster } from "#shared/model.ts";
 import { stableStringify } from "#shared/project.ts";
-import { addMonster, countOf, draftOf, encounterPatch, removeLine, setCount, type Draft } from "./draft.ts";
+import { addMonster, countOf, draftOf, encounterPatch, setCount, type Draft } from "./draft.ts";
 import { editDraft, elsewhereWords, followRoom, hasChanges, openEncounter, savedAs, saveLabel, savePressed, type Editing } from "./editing.ts";
 
 /*
@@ -112,7 +112,7 @@ function play(list: readonly Step[]): void {
     if (step.k === "add") edit(dm, "monsters", addMonster(draft, { srdId: KINDS[step.kind]! }));
     else if (step.k === "remove" || step.k === "count") {
       const i = draft.monsters.findIndex((m) => nameOf(m) === KINDS[step.kind]);
-      if (i >= 0) edit(dm, "monsters", step.k === "count" ? setCount(draft, i, step.to) : removeLine(draft, i));
+      if (i >= 0) edit(dm, "monsters", step.k === "count" ? setCount(draft, i, step.to) : { ...draft, monsters: draft.monsters.filter((_, k) => k !== i) });
     } else if (step.k === "rename") edit(dm, "name", { ...draft, name: ["Crypt", "Gate", "Tomb"][step.to]! });
     else if (step.k === "party") edit(dm, "party", { ...draft, party: step.level === 0 ? null : [{ count: 4, level: step.level }] });
     else if (step.k === "save") {

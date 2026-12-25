@@ -16,7 +16,7 @@ import {
   encounterPatch,
   lineXp,
   monsterXps,
-  removeLine,
+
   resolveLine,
   setCount,
   setGroup,
@@ -49,7 +49,6 @@ describe("encounter draft", () => {
     assert.equal(addMonster(d, { srdId: "monster-1" }), d);
     assert.ok(savedEncounterInputSchema.safeParse(encounterInput("e2", d)).success);
     assert.equal(setCount(d, 0, 0).monsters[0]!.count, 1);
-    assert.deepEqual(removeLine(d, 0).monsters.length, 19);
   });
 
   test("a monster counts on every line of it, in its lair and out, and what an add says counts them the same", () => {

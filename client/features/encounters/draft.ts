@@ -91,10 +91,6 @@ export function setCount(draft: Draft, index: number, count: number): Draft {
   return { ...draft, monsters: draft.monsters.map((m, i) => (i === index ? { ...m, count: next } : m)) };
 }
 
-export function removeLine(draft: Draft, index: number): Draft {
-  return { ...draft, monsters: draft.monsters.filter((_, i) => i !== index) };
-}
-
 export function setLair(draft: Draft, index: number, inLair: boolean): Draft {
   return {
     ...draft,

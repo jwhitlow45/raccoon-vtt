@@ -24,7 +24,7 @@ const lurker = monsterView(customMonster("lurker", { name: "Cave Lurker", traits
 
 function line(view: ReturnType<typeof monsterView>, inLair = false): string {
   const saved: SavedEncounterMonster = { monsterId: "m1", count: 1, ...(inLair ? { inLair } : {}) };
-  return renderToStaticMarkup(createElement(MonsterLine, { line: saved, view, loading: false, room: true, maxCount: 20, onCount: () => {}, onLair: () => {}, onRemove: () => {} }));
+  return renderToStaticMarkup(createElement(MonsterLine, { id: "row", line: saved, view, loading: false, room: true, maxCount: 20, onCount: () => {}, onLair: () => {}, onRemove: () => {} }));
 }
 
 describe("an encounter's line offers In its lair where its block has a lair, as the place card does (FU33-O1, LAIR-TICK-CARRY)", () => {
