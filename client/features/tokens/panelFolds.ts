@@ -86,9 +86,9 @@ export function foldDefaults(layout: Size): Folds {
     image: false,
     // The token card's seldom used rest (canvas/CardParts.tsx).
     "card.more": false,
-    // A stat block opens on what a fight needs: a monster's attacks, a character's abilities and skills.
+    // A stat block opens on what a fight needs: a monster's attacks and the boxes its saves and checks are rolled from, a character's abilities and skills.
     "block.attacks": true,
-    "block.abilities": false,
+    "block.abilities": true,
     "block.traits": false,
     "sheet.abilities": true,
     "sheet.weapons": false,

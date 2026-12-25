@@ -296,7 +296,7 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
     assert.deepEqual(lines, []);
   });
 
-  test("fe10token-2. with none and with two conditions the stat block's line stands right under Hit Points, no lower than it did before the new controls, open on the attacks or the abilities", async () => {
+  test("fe10token-2. with none and with two conditions the stat block's line stands right under Hit Points, no lower than it did before the new controls, open on the attacks and the abilities", async () => {
     // Where its top stood then, in the panel and on the page, at the two sizes it was measured at: on the screen, and on a phone from the sheet's top, which the room sets.
     const most = [
       { size: WIDE, panel: 317, page: 818 },
@@ -328,7 +328,7 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
           assert.ok(y < (await at.getByRole("heading", { name: "Conditions" }).boundingBox())!.y, `${who.name}'s conditions under it, ${where}`);
           if (size !== WIDE) continue;
           assert.equal(await block(at).getAttribute("aria-expanded"), "true");
-          assert.equal(await button(at, /^Abilities and skills/).getAttribute("aria-expanded"), String(who === THORN));
+          assert.equal(await button(at, /^Abilities and skills/).getAttribute("aria-expanded"), "true");
           if (who === BOSS) await at.getByText("Multiattack.", { exact: true }).waitFor();
         }
         await reopenAt(size);

@@ -8,11 +8,11 @@ import { useFold } from "./useFold.ts";
 
 /**
  * A creature's stat block on its token's panel, in parts that fold: what it
- * does in a fight first and open, then its abilities and skills, then its
- * traits. Each says what it holds while it is shut, and stays as this
- * device left it. The Monsters panel shows the block whole
- * (monsters/StatBlockView.tsx), as this does for one written without
- * actions.
+ * does in a fight first, then its abilities and skills, both open, so a save
+ * is no tap farther than in a block shown whole, then its traits. Each says
+ * what it holds while it is shut, and stays as this device left it. The
+ * Monsters panel shows the block whole (monsters/StatBlockView.tsx), as this
+ * does for one written without actions.
  */
 export function MonsterParts(props: ComponentProps<typeof StatBlockView>) {
   const fold = useFold();

@@ -38,7 +38,7 @@ const FOLDED: Folds = {
   image: false,
   "card.more": false,
   "block.attacks": true,
-  "block.abilities": false,
+  "block.abilities": true,
   "block.traits": false,
   "sheet.abilities": true,
   "sheet.weapons": false,
@@ -65,12 +65,12 @@ describe("the folds' defaults", () => {
     assert.equal(foldDefaults({ width: 932, height: 430 }).statBlock, false, "a large phone held sideways in the wide layout");
   });
 
-  test("every section starts folded, everywhere, but another creature's Notes, a stat block's first part, and a character's page's First steps and Companions", () => {
+  test("every section starts folded, everywhere, but another creature's Notes, what a fight needs of a stat block, and a character's page's First steps and Companions", () => {
     for (const layout of [NARROW, WIDE]) {
       const folds = foldDefaults(layout);
       assert.equal(folds["other.statBlock"], folds.statBlock, "a block folds by the same layout rule for any creature");
       const open = FOLD_KEYS.filter((key) => folds[key] && !key.endsWith("statBlock"));
-      assert.deepEqual([...open].sort(), ["block.attacks", "other.notes", "page.companions", "page.setup", "sheet.abilities"]);
+      assert.deepEqual([...open].sort(), ["block.abilities", "block.attacks", "other.notes", "page.companions", "page.setup", "sheet.abilities"]);
     }
   });
 });

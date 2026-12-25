@@ -46,8 +46,8 @@ export async function openGroup(panel: Locator | Page, name: string): Promise<vo
 }
 
 /**
- * Opens a creature's stat block and in it the part with its ability boxes.
- * A monster's opens on its actions, and a creature's shape reads as one.
+ * Opens a creature's stat block and in it the part with its ability boxes,
+ * which this device may have shut before.
  */
 export async function openStatBlock(panel: Locator): Promise<void> {
   const fold = foldLine(panel, "Stat block");
