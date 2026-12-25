@@ -119,7 +119,7 @@ export function CreatureHeader(props: {
         ) : null}
       </span>
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1) }}>
-        <FirstLine state={props.state} line={theme.font.heading * theme.leading.tight} on={!props.nameAbove}>
+        <FirstLine state={props.state} line={renaming ? theme.touch : theme.font.heading * theme.leading.tight} on={!props.nameAbove}>
           <h3
             {...(props.focusable ? { tabIndex: -1, "data-creature-heading": "" } : {})}
             style={props.nameAbove ? VISUALLY_HIDDEN : { margin: 0, fontSize: theme.font.heading, fontWeight: theme.weight.bold, lineHeight: theme.leading.tight, overflowWrap: "anywhere" }}
@@ -193,7 +193,7 @@ export function CreatureHeader(props: {
   );
 }
 
-/** The header's first line shown (`on`), with the creature's state at its end. The words, `line` px tall, wrap in what is left, and the state stays beside their first line. */
+/** The header's first line shown (`on`), with the creature's state at its end. The words, `line` px tall, wrap in what is left, and the state stays beside their first line, or beside the field the name is typed in. */
 function FirstLine(props: { state: ReactNode; line: number; on: boolean; children: ReactNode }) {
   if (!props.on) return props.children;
   return (
@@ -216,7 +216,8 @@ const PENCIL_ROOM = PENCIL_PX + 6;
  * last word, which a press swaps for a field in the same place. The heading
  * around both stays, so focus sent to it from elsewhere still lands. Enter
  * and Escape give focus back to the name. A tap elsewhere keeps the focus
- * where it went.
+ * where it went. The header holds `editing`, since the field is taller than
+ * the name and a note may stand under it.
  */
 function RenamableName(props: { name: string; spoken: string; rename: HeaderRename; noteId: string | undefined; editing: boolean; setEditing(editing: boolean): void; anchor: TipAnchor }) {
   const id = useId();
