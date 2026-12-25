@@ -1815,7 +1815,7 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
       await page.getByRole("status", { name: "Connected" }).first().waitFor();
       await openSideTab(page, "Scenes");
       const scenes = page.getByRole("tabpanel", { name: sideTabName("Scenes") });
-      const form = await openSceneGroup(scenes, "New scene");
+      const form = await openNewScene(scenes);
       await form.getByRole("radio", { name: "Map image", exact: true }).click();
       await form.getByLabel("Scene name").fill("Flooded cave");
       const map = await sharp({ create: { width: 700, height: 500, channels: 3, background: "#2f4a52" } }).png().toBuffer();

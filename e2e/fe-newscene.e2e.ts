@@ -21,6 +21,9 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  *   stays in one piece in Kind of scene, and each form lines up.
  * - 1b: a second tap that lands where New scene, Cancel or Create stood does
  *   nothing. Back keeps the form as it is, and Cancel clears it.
+ * - 1c: another tab, or a phone's sheet closed, keeps the name, the kind, the
+ *   size and the picks, and Scenes opens on the page again. Empty, it opens on
+ *   the list.
  * - 2: a search for "map" or "add a map" has New map image first, which picks
  *   Map image and puts focus on it, on an idle form and while a map uploads,
  *   whose upload goes on.
@@ -336,6 +339,52 @@ describe("fe-newscene: New scene's page", { timeout: 900_000 }, () => {
       await dm.waitForTimeout(500);
       assert.equal(scenes().length, before + 1, `${at}: one scene from two taps`);
       assert.equal(await dm.getByRole("alert").filter({ visible: true }).count(), 0, `${at}: no question about the players`);
+    }
+  });
+
+  test("fe10new-1c. another tab, or the sheet closed, keeps what is filled in, and Scenes opens on it again", async () => {
+    for (const size of [WIDE, { width: 390, height: 844 }]) {
+      const at = `${size.width} px`;
+      await reopenAt(size, 1);
+      const away = async () => {
+        await dm.waitForTimeout(600);
+        if (size === WIDE) return openSideTab(dm, "Characters");
+        await dm.locator('dialog[data-rvtt-sheet][aria-label="Scenes"]').getByRole("button", { name: "Close", exact: true }).click();
+        await dm.locator('dialog[data-rvtt-sheet][aria-label="Scenes"]').waitFor({ state: "detached" });
+      };
+      const back = async () => {
+        if (size === WIDE) return openSideTab(dm, "Scenes");
+        await dm.locator('button[title="Panels"]').click();
+        await dm.getByRole("list", { name: "Panels" }).getByRole("button", { name: /^Scenes( ?\d+ unread)?$/ }).click();
+      };
+      const form = await newSceneForm();
+      const list = dm.getByRole("button", { name: "New scene", exact: true });
+      await kindRadio(form, "Builder").check();
+      await away();
+      await back();
+      await list.waitFor();
+      assert.equal(await form.count(), 0, `${at}: a kind picked and nothing filled in opens on the list`);
+
+      await newSceneForm();
+      await kindRadio(form, "Builder").check();
+      await form.getByRole("textbox", { name: "Scene name" }).fill("Cave of the Owl");
+      await form.getByRole("spinbutton", { name: "Squares across" }).fill("12");
+      await form.getByRole("radio", { name: "Hex rows", exact: true }).check();
+      await away();
+      await back();
+      await form.waitFor();
+      assert.equal(await form.getByRole("textbox", { name: "Scene name" }).inputValue(), "Cave of the Owl", `${at}: the name`);
+      assert.equal(await kindRadio(form, "Builder").isChecked(), true, `${at}: the kind`);
+      assert.equal(await form.getByRole("spinbutton", { name: "Across", exact: true }).inputValue(), "12", `${at}: the size`);
+      assert.equal(await form.getByRole("radio", { name: "Hex rows", exact: true }).isChecked(), true, `${at}: the grid`);
+
+      await dm.waitForTimeout(600);
+      await form.getByRole("button", { name: "Cancel", exact: true }).click();
+      await list.waitFor();
+      await away();
+      await back();
+      await list.waitFor();
+      assert.equal(await form.count(), 0, `${at}: Cancel lets it go`);
     }
   });
 

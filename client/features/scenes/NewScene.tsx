@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useStore } from "zustand";
 import { LIMITS } from "#shared/limits.ts";
 import { MAX_SCENE_CELLS } from "#shared/protocol.ts";
 import { gridOfShape } from "#shared/rules/grid.ts";
@@ -12,7 +13,7 @@ import { Help } from "../../components/Panel.tsx";
 import { api, type AssetRow } from "../../lib/api.ts";
 import { useUnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
-import { useRoomScope } from "../../state/scope.ts";
+import { useRoomScope, useScoped } from "../../state/scope.ts";
 import { useAssets, useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { copyUrls, importFound, importSearch, IMPORT_WAIT_MS, nameGivesSize, searchOnImport, type ImportSearch, type ImportWait } from "../grid/findGrid.ts";
 import { showOutcome } from "../grid/outcome.ts";
@@ -36,21 +37,17 @@ import { thisDevice } from "../uvtt/limits.ts";
 import { UvttNewScene } from "../uvtt/UvttImport.tsx";
 import { partMark } from "../modules/gate.ts";
 import { HiddenHere, useModule } from "../modules/Gate.tsx";
-import { NewScenePlayersSee, type PlayersSeeValue } from "../vision/PlayersSee.tsx";
+import { NewScenePlayersSee } from "../vision/PlayersSee.tsx";
 import { openMadeScene, sceneRenamed, type Left, type NewSceneKind as Kind } from "./arrival.ts";
 import { ColorInput, NUMBER_WIDTH, NumberInput } from "./controls.tsx";
-import { builderScene, MAT_BACKGROUND, mapScene, matScene, nameCellPx, nameFromFile, newSceneIntent, newScenePreset, newSceneShape, pickNow, withPlayersSee, type MapAsset, type NewSceneIntent, type SceneInput } from "./create.ts";
+import { builderScene, mapScene, matScene, nameCellPx, nameFromFile, newSceneIntent, newScenePreset, newSceneShape, pickNow, withPlayersSee, type MapAsset, type NewSceneIntent, type SceneInput } from "./create.ts";
 import { SCENES_FULL } from "./floorSource.ts";
+import { MAT_SIZE, newSceneSlot, type NewSceneDraft, type Way } from "./newSceneDraft.ts";
 import { uploadErrorText, uploadMap } from "./upload.ts";
 import type { PanelClose } from "../panels.ts";
 
 /** A generated dungeon is a builder scene, so its Players see and grid start as a builder scene's do. */
 const startsAs = (k: Kind) => (k === "dungeon" ? "builder" : k);
-
-/** The ways to a new scene: the kinds this form makes, and a Universal VTT file, which brings its own size, grid and name. */
-type Way = Kind | "vtt";
-
-const MAT_SIZE = { w: 30, h: 20 } as const;
 
 /** The size a builder scene starts at, and where Generate a dungeon's Custom size starts. */
 const BUILDER_SIZE = { w: 40, h: 30 } as const;
@@ -145,10 +142,10 @@ function useAnchoringPause(): (from: Element | null) => void {
  * It is a page of its own in the Scenes panel (panels/ScenesPanel.tsx), so
  * the form for a new scene never stands over the settings of the one on
  * screen. It stays mounted while the page is away (`shown`), so Back cuts no
- * upload short and keeps what is filled in, and a picture a paste hands over
- * finds it there (`onShow`). Cancel clears the form and leaves (`onLeave`).
- * During an upload it stops the upload and keeps the form, so the DM can try
- * again.
+ * upload short, and a picture a paste hands over finds it there (`onShow`).
+ * What is filled in outlives the panel too (newSceneDraft.ts). Cancel clears
+ * the form and leaves (`onLeave`). During an upload it stops the upload and
+ * keeps the form, so the DM can try again.
  *
  * A pick on the page moves nothing between the ways and Players see, nor the
  * foot: what a way needs, and the words that differ by grid, keep the
@@ -162,21 +159,15 @@ export function NewScene(props: { sceneCount: number; close: PanelClose; shown: 
   const ui = useRoomUi();
   const roomId = useRoomView((s) => s.roomId);
   const store = useRoomStore();
-  const [picked, setWay] = useState<Way | null>("mat");
-  const [name, setName] = useState("");
-  const [w, setW] = useState<number>(MAT_SIZE.w);
-  const [h, setH] = useState<number>(MAT_SIZE.h);
+  const draft = useScoped(newSceneSlot);
+  const { way: picked, name, w, h, background, file, pasted, seen, shapePick } = useStore(draft);
+  const fill = (patch: Partial<NewSceneDraft>) => draft.setState(patch);
   // Map builder hidden on this device takes the Builder way, and the Dungeon generator the Dungeon way, from another window too, so a form left on one waits for another pick (docs/design/design-v1-features.md 3).
   const builderShown = useModule("builder");
   const dungeonShown = useModule("dungeon");
-  if ((picked === "builder" && !builderShown) || (picked === "dungeon" && !dungeonShown)) setWay(null);
-  const way = picked;
+  const way = (picked === "builder" && !builderShown) || (picked === "dungeon" && !dungeonShown) ? null : picked;
   /** What this form makes itself, null while the way is a file that makes the scene. */
   const kind: Kind | null = way === "vtt" ? null : way;
-  const [background, setBackground] = useState(MAT_BACKGROUND);
-  const [file, setFile] = useState<File | null>(null);
-  /** The file came from a paste, which may be re-encoded before it uploads (upload.ts). */
-  const [pasted, setPasted] = useState(false);
   const [starter, setStarter] = useState(false);
   const starterButton = useRef<HTMLButtonElement>(null);
   /** The choice the starter dialog was opened with, which its copy makes the scene with. */
@@ -191,11 +182,7 @@ export function NewScene(props: { sceneCount: number; close: PanelClose; shown: 
   const feetPerCell = useRoomView((s) => s.view?.meta.settings.feetPerCell ?? 5);
   const setting = useRoomView((s) => s.view?.meta.settings.newScenePlayers);
   const shapeSetting = useRoomView((s) => s.view?.meta.settings.newScenes);
-  /** The DM's own pick of the grid, null for the kind's start. */
-  const [shapePick, setShapePick] = useState<ShapeChoice | null>(null);
   const current = useRoomView((s) => (s.sceneId ? s.view?.scenes[s.sceneId] : undefined));
-  /** The DM's own pick of Players see, null for the kind's start. */
-  const [seen, setSeen] = useState<PlayersSeeValue | null>(null);
   const [status, setStatus] = useState<{ busy: boolean; waiting: boolean; finding?: boolean; error: string | null; step?: string }>({ busy: false, waiting: false, error: null });
   // An animated map (docs/design/design-v1-animated-maps.md 4.1): the picker takes a video while the server's switch is on.
   const videos = useServerAnimatedMaps();
@@ -218,10 +205,8 @@ export function NewScene(props: { sceneCount: number; close: PanelClose; shown: 
     },
     [],
   );
-  // Only Create sends it, so a sheet's swipe springs back once a name or a size is typed or a map picked (docs/design/design-v1-sheet-swipe.md 4.5), and an update's reload waits. The draft is kept while the page is away, so it holds then too, and the reload's notice says what to do with it.
-  const held = JSON.stringify({ name, w, h, background, file: file?.name ?? null, seen, shapePick });
-  const [start, setStart] = useState(held);
-  useUnsavedInput(held !== start, props.shown || kind ? undefined : "create or cancel your new scene", status.busy ? "upload" : "typed");
+  // Closing the panel stops an upload, so a sheet's swipe springs back meanwhile (docs/design/design-v1-sheet-swipe.md 4.5). What is filled in is kept, so it holds only the page's reload, from beside the page (NewSceneHold).
+  useUnsavedInput(status.busy, undefined, "upload");
 
   const full = props.sceneCount >= LIMITS.scenesPerRoom;
   const takesPaste = props.shown && way === "map";
@@ -237,13 +222,10 @@ export function NewScene(props: { sceneCount: number; close: PanelClose; shown: 
   });
   const paste = usePasteTarget(formRef, { accepts: "image", takes: takesPaste ? "open" : "none", disabled: status.busy || !takesPaste, closed: !takesPaste, onFile: (f) => pickFile(f, true) });
 
-  /** The size a way starts with, and nothing of it the DM's own typing. A color kept from an earlier mat is not either. */
+  /** The size a way starts with, and nothing of it the DM's own typing. */
   const startAt = (next: Way) => {
     const size = next === "builder" ? BUILDER_SIZE : next === "mat" ? MAT_SIZE : { w, h };
-    setWay(next);
-    setW(size.w);
-    setH(size.h);
-    setStart(JSON.stringify({ name: "", w: size.w, h: size.h, background, file: null, seen: null, shapePick: null }));
+    fill({ way: next, w: size.w, h: size.h, start: { w: size.w, h: size.h, background } });
   };
 
   /** Ends the upload in flight and the search for its grid, or a map scene would still be made after the DM moved on. */
@@ -262,10 +244,7 @@ export function NewScene(props: { sceneCount: number; close: PanelClose; shown: 
 
   /** The form as it opens. */
   const startOver = () => {
-    setName("");
-    setFile(null);
-    setSeen(null);
-    setShapePick(null);
+    fill({ name: "", file: null, seen: null, shapePick: null });
     startAt("mat");
   };
 
@@ -366,8 +345,7 @@ export function NewScene(props: { sceneCount: number; close: PanelClose; shown: 
   };
 
   const pickFile = (next: File | null, fromPaste = false) => {
-    setFile(next);
-    setPasted(fromPaste);
+    fill({ file: next, pasted: fromPaste });
     setStatus({ busy: false, waiting: false, error: null });
     stopSearch();
     // Another file lets go of a video an earlier pick left waiting for its still.
@@ -450,14 +428,14 @@ export function NewScene(props: { sceneCount: number; close: PanelClose; shown: 
         <Line>
           {/* The two sizes keep their line together, so a narrow form puts the color under them and never leaves Down alone. */}
           <span style={BESIDE}>
-            {fields ? <NumberInput label={size.across} value={w} min={1} max={MAX_SCENE_CELLS} onChange={setW} /> : <FieldRoom />}
+            {fields ? <NumberInput label={size.across} value={w} min={1} max={MAX_SCENE_CELLS} onChange={(next) => fill({ w: next })} /> : <FieldRoom />}
             <span aria-hidden>×</span>
-            {fields ? <NumberInput label={size.down} value={h} min={1} max={MAX_SCENE_CELLS} onChange={setH} /> : <FieldRoom />}
+            {fields ? <NumberInput label={size.down} value={h} min={1} max={MAX_SCENE_CELLS} onChange={(next) => fill({ h: next })} /> : <FieldRoom />}
           </span>
           {color ? (
             <span style={BESIDE}>
               <span style={{ fontSize: theme.font.body14 }}>Color</span>
-              {fields ? <ColorInput label="Background color" value={background} onChange={setBackground} /> : <FieldRoom square />}
+              {fields ? <ColorInput label="Background color" value={background} onChange={(next) => fill({ background: next })} /> : <FieldRoom square />}
             </span>
           ) : null}
         </Line>
@@ -570,7 +548,7 @@ export function NewScene(props: { sceneCount: number; close: PanelClose; shown: 
   const fields = (k: Kind) => (
     <Part>
       <SameRoom others={[...SHAPE_CHOICES.filter((c) => way !== "mat" || c.value !== shape).map((c) => sizeRow(c.value, true, false)), ...(way === "map" ? [] : [fileRow(false)]), ...(way === "dungeon" ? [] : [<Help>{DUNGEON_NEXT}</Help>])]}>{needs()}</SameRoom>
-      <Type label="Name" aria-label="Scene name" placeholder="The flooded crypt" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
+      <Type label="Name" aria-label="Scene name" placeholder="The flooded crypt" maxLength={80} value={name} onChange={(e) => fill({ name: e.target.value })} />
       <ShapeRow
         name="Grid"
         // What hexes leave out stands under Players see, where a way may say more, and still describes the choice.
@@ -578,13 +556,13 @@ export function NewScene(props: { sceneCount: number; close: PanelClose; shown: 
         value={shape}
         disabled={status.busy}
         onChange={(next) => {
-          setShapePick(next);
+          fill({ shapePick: next });
           // A search started at the pick looks for squares, which a map for hexes never takes.
           if (way === "map" && next !== "squares") stopSearch();
         }}
       />
       {/* A new map image has no walls yet, so Explore there is warned. */}
-      <NewScenePlayersSee kind={startsAs(k)} setting={setting} value={seen ?? newScenePreset(setting, startsAs(k))} like={current} wallless={k === "map"} disabled={status.busy} onChange={setSeen} />
+      <NewScenePlayersSee kind={startsAs(k)} setting={setting} value={seen ?? newScenePreset(setting, startsAs(k))} like={current} wallless={k === "map"} disabled={status.busy} onChange={(next) => fill({ seen: next })} />
       {more()}
     </Part>
   );

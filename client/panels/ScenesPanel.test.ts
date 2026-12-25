@@ -19,6 +19,7 @@ const { renderToStaticMarkup } = await import("react-dom/server");
 const { RoomProvider } = await import("../state/view.ts");
 const { RoomScopeProvider } = await import("../state/scope.ts");
 const { default: ScenesPanel } = await import("./ScenesPanel.tsx");
+const { newSceneSlot } = await import("../features/scenes/newSceneDraft.ts");
 
 /** Tower (Ground, Upper, Roof) beside a Cave, the players starting on `start`. */
 function world(start: string): RoomState {
@@ -35,7 +36,7 @@ function world(start: string): RoomState {
   return state;
 }
 
-function draw(state: RoomState, shown: string, moved: string[] = []): string {
+function draw(state: RoomState, shown: string, moved: string[] = [], scope = new RoomScope()): string {
   const store = createStore(() => ({
     view: state,
     you: { memberId: "dm1", role: "dm" },
@@ -48,7 +49,7 @@ function draw(state: RoomState, shown: string, moved: string[] = []): string {
   }));
   return renderToStaticMarkup(
     createElement(RoomScopeProvider, {
-      scope: new RoomScope(),
+      scope,
       children: createElement(RoomProvider, {
         store: store as never,
         actions: { dispatch: () => 1, newId: () => "x", switchScene: () => {}, showFloor: () => {} } as never,
@@ -147,5 +148,28 @@ describe("New scene, a page of its own", () => {
     const html = draw(empty, "g");
     assert.match(html, /aria-label="Kind of scene"/);
     assert.doesNotMatch(html, /All scenes|data-search="scenes\.new"|data-floors/);
+  });
+});
+
+describe("what the Scenes panel opens on", () => {
+  /** The panel in a room whose DM left New scene so. */
+  const after = (left: { open: boolean; name: string }) => {
+    const scope = new RoomScope();
+    const draft = scope.get(newSceneSlot);
+    draft.setState(left);
+    draft.getInitialState = draft.getState;
+    return draw(world("g"), "g", [], scope);
+  };
+  const page = (html: string) => html.includes('data-new-scene=""');
+
+  test("New scene's page again once something on it is filled in, or the name would seem gone", () => {
+    const html = after({ open: true, name: "Cave of the Owl" });
+    assert.ok(page(html));
+    assert.match(html, /value="Cave of the Owl"/);
+  });
+
+  test("the scenes, when the page was left empty or by Back", () => {
+    assert.ok(!page(after({ open: true, name: "" })));
+    assert.ok(!page(after({ open: false, name: "Cave of the Owl" })));
   });
 });

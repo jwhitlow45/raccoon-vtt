@@ -11,6 +11,7 @@ import { roomPasteSlot } from "../features/images/roomPaste.ts";
 import { usePanelHeader, type PanelProps } from "../features/panels.ts";
 import { SCENES_FULL } from "../features/scenes/floorSource.ts";
 import { NewScene } from "../features/scenes/NewScene.tsx";
+import { isFilledIn, newSceneSlot } from "../features/scenes/newSceneDraft.ts";
 import { SceneList } from "../features/scenes/SceneList.tsx";
 import { SceneSettings } from "../features/scenes/SceneSettings.tsx";
 import { NEW_SCENE_PAGE, recordId, useRouteRequest } from "../features/search/route.ts";
@@ -26,9 +27,9 @@ import { useRoomView } from "../state/view.ts";
  * All scenes come first, with New scene at the end of them, then the
  * settings of the scene on screen. New scene is a page of its own, so its
  * form never stands over the settings of a scene that is there already. A
- * room with no scene opens on it. The form stays mounted while its page is
- * away, so a map upload in it, or a picture a paste hands it, is never cut
- * short.
+ * room with no scene opens on it, and so does a panel that was left with it
+ * filled in. The form stays mounted while its page is away, so a map upload
+ * in it, or a picture a paste hands it, is never cut short.
  */
 export default function ScenesPanel(props: PanelProps) {
   const scenes = useRoomView((s) => s.view?.scenes);
@@ -37,8 +38,13 @@ export default function ScenesPanel(props: PanelProps) {
   const role = useRoomView((s) => s.you?.role ?? "player");
   /** Whether New scene's page shows. Null until the room is here, whose scenes decide what the panel opens on. */
   const [making, setMaking] = useState<boolean | null>(null);
-  if (making === null && scenes && role === "dm") setMaking(Object.keys(scenes).length === 0);
-  usePanelHeader(role === "dm" && making ? { title: "New scene", parent: "Scenes", id: NEW_SCENE_PAGE, onBack: () => setMaking(false), backTo: [NEW_SCENE] } : null);
+  const draft = useScoped(newSceneSlot);
+  if (making === null && scenes && role === "dm") setMaking(Object.keys(scenes).length === 0 || (draft.getState().open && isFilledIn(draft.getState())));
+  const show = (page: boolean) => {
+    setMaking(page);
+    draft.setState({ open: page });
+  };
+  usePanelHeader(role === "dm" && making ? { title: "New scene", parent: "Scenes", id: NEW_SCENE_PAGE, onBack: () => show(false), backTo: [NEW_SCENE] } : null);
   const guard = useSwapGuard(making ? "new" : "scenes");
   const uploading = useStore(useScoped(roomPasteSlot), (s) => s.busy.scene);
   /*
@@ -78,7 +84,7 @@ export default function ScenesPanel(props: PanelProps) {
     setShownFolder((id !== null ? scenes?.[id]?.folder : undefined) ?? null);
     if (request.anchor?.startsWith("scenes.floor.")) setFloorsAsk((n) => n + 1);
     // Any other page or control is on the first one.
-    if (request.anchor !== undefined || request.page !== undefined) setMaking(request.page === NEW_SCENE_PAGE);
+    if (request.anchor !== undefined || request.page !== undefined) show(request.page === NEW_SCENE_PAGE);
   });
   if (role !== "dm") return null;
   const current = shownId ? scenes?.[shownId] : undefined;
@@ -101,7 +107,7 @@ export default function ScenesPanel(props: PanelProps) {
               </div>
             ) : (
               <Line>
-                <Add search="scenes.new" data-opener={NEW_SCENE} onClick={() => setMaking(true)}>
+                <Add search="scenes.new" data-opener={NEW_SCENE} onClick={() => show(true)}>
                   New scene
                 </Add>
                 {uploading ? <Loading small text="Uploading a map…" /> : null}
@@ -110,7 +116,7 @@ export default function ScenesPanel(props: PanelProps) {
           }
         />
       )}
-      <NewScene shown={making === true} sceneCount={sceneCount} close={props.close} onShow={() => setMaking(true)} onLeave={() => setMaking(false)} />
+      <NewScene shown={making === true} sceneCount={sceneCount} close={props.close} onShow={() => show(true)} onLeave={() => show(false)} />
       {current && !making ? <SceneSettings key={viewingId ?? current.id} scene={current} scenes={list} close={props.close} floorsAsk={floorsAsk} /> : null}
     </div>
   );

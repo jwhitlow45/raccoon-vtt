@@ -20,25 +20,27 @@ import { SCENES_FULL } from "./floorSource.ts";
  * it makes is recorded for the arrival notice.
  */
 
-// Server rendering runs no effects, so the one that holds the page's reload is run as it renders.
+// Server rendering runs no effects, so the ones that hold the page's reload and let the draft go are run as they render.
 registerHooks({
   load(url, context, next) {
     const result = next(url, context);
-    if (!url.endsWith("/state/reloadHold.ts")) return result;
+    if (!url.endsWith("/state/reloadHold.ts") && !url.endsWith("/scenes/newSceneDraft.ts")) return result;
     const source = Buffer.from(result.source as Uint8Array).toString();
     const replaced = source.replaceAll("useEffect(", "((run) => void run())(");
-    assert.notEqual(source, replaced, "the hold is an effect");
+    assert.notEqual(source, replaced, "an effect");
     return { ...result, source: replaced };
   },
 });
 
-const { createElement } = await import("react");
+const { createElement, useState } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { RoomProvider } = await import("../../state/view.ts");
 const { RoomScopeProvider } = await import("../../state/scope.ts");
 const { setModuleShown } = await import("../modules/store.ts");
 const { arrivalSlot } = await import("./arrival.ts");
+const { roomPasteSlot } = await import("../images/roomPaste.ts");
 const { NewScene } = await import("./NewScene.tsx");
+const { NewSceneHold, newSceneSlot } = await import("./newSceneDraft.ts");
 
 type Props = Record<string, unknown>;
 
@@ -87,14 +89,14 @@ const press = (words: string): Step => (form) => {
 const typeName = (name: string): Step => (form) => (form.get("Scene name", (p) => p["aria-label"] === "Scene name").onChange as (e: unknown) => void)({ target: { value: name } });
 
 /** The form after some presses, each on the form the one before it left. */
-function newScene(steps: readonly Step[], view: RoomState = room()) {
-  const scope = new RoomScope();
+function newScene(steps: readonly Step[], view: RoomState = room(), role: "dm" | "player" = "dm", scope = new RoomScope()) {
+  const draft = scope.get(newSceneSlot);
   const did: string[] = [];
   const sent: ClientOp[] = [];
   const told: (OnRemint | undefined)[] = [];
   let waits: unknown = null;
   const props = { sceneCount: Object.keys(view.scenes).length, close: () => void did.push("closed"), shown: true, onShow: () => void did.push("page"), onLeave: () => void did.push("left") };
-  const store = createStore(() => ({ view, you: { memberId: "dm1", role: "dm" }, roomId: "r1", sceneId: "s1", connection: "open", pending: [], local: { selectedIds: [], multi: false } }));
+  const store = createStore(() => ({ view, you: { memberId: "dm1", role }, roomId: "r1", sceneId: "s1", connection: "open", pending: [], local: { selectedIds: [], multi: false } }));
   let ids = 0;
   const around = (child: ReactElement) =>
     createElement(RoomScopeProvider, {
@@ -109,14 +111,19 @@ function newScene(steps: readonly Step[], view: RoomState = room()) {
     });
   const left = [...steps];
   let form = new Form(null);
+  // A server's rendering reads a store as it began, and draws nothing again as it changes.
+  draft.getInitialState = draft.getState;
   // A state set while a component renders draws it again before anything is written, so each step meets the form the last one left.
   function Pressed() {
-    waits = null;
+    const [, drawAgain] = useState(0);
     form = new Form(NewScene(props));
+    const before = draft.getState();
     left.shift()?.(form, props);
+    if (draft.getState() !== before) drawAgain((n) => n + 1);
     return null;
   }
   renderToStaticMarkup(around(createElement(Pressed)));
+  renderToStaticMarkup(around(createElement(NewSceneHold)));
   assert.equal(left.length, 0, "a step changed nothing, so the ones after it never ran");
   return { form, did, sent, told, waits, made: () => scope.get(arrivalSlot).getState().made?.sceneId, left: () => scope.get(arrivalSlot).getState().made?.left, html: () => renderToStaticMarkup(around(createElement("div", null, form.tree))).replaceAll("&#x27;", "'") };
 }
@@ -133,16 +140,50 @@ const held = (html: string) => {
 };
 
 describe("an update's reload waits for a new scene that is being made", () => {
-  test("not for a page nobody typed on, for one with a name, and for the draft it keeps while the page is away, which the notice names", () => {
+  const until = { until: "create or cancel your new scene" };
+  test("not for a page nobody typed on, nor for a way picked, and for each thing the DM filled in, until Cancel or Create", () => {
     assert.equal(newScene([]).waits, null);
-    assert.equal(newScene([typeName("Cave")]).waits, "typed");
-    // A step that only looks elsewhere draws nothing again, so the name is typed as the page goes.
-    const away: Step = (form, props) => {
-      props.shown = false;
-      typeName("Cave")(form, props);
-    };
-    assert.deepEqual(newScene([away]).waits, { until: "create or cancel your new scene" });
+    for (const way of ["map", "builder", "dungeon", "vtt"] as const) assert.equal(newScene([pick(way)]).waits, null, way);
+    const across: Step = (form) => (form.get("Squares across", (p) => p.label === "Squares across").onChange as (n: number) => void)(12);
+    const color: Step = (form) => (form.get("Color", (p) => p.label === "Background color").onChange as (c: string) => void)("#336699");
+    for (const step of [typeName("Cave"), across, color, grid("hexRows")]) assert.deepEqual(newScene([step]).waits, until);
     assert.equal(newScene([typeName("Cave"), press("Cancel")]).waits, null);
+    assert.equal(newScene([typeName("Cave"), press("Create")]).waits, null);
+  });
+
+  test("while its map uploads, for the upload, whose words say what to wait for", () => {
+    const scope = new RoomScope();
+    const paste = scope.get(roomPasteSlot);
+    paste.setState({ busy: { scene: true, handout: false } });
+    paste.getInitialState = paste.getState;
+    assert.equal(newScene([typeName("Cave")], room(), "dm", scope).waits, "upload");
+  });
+
+  test("a color kept from the mat before is nothing the DM filled in for the next one", () => {
+    const color: Step = (form) => (form.get("Color", (p) => p.label === "Background color").onChange as (c: string) => void)("#336699");
+    assert.equal(newScene([color, press("Create")]).waits, null);
+  });
+});
+
+describe("what is filled in on New scene's page outlives the panel", () => {
+  const nameIn = (form: Form) => form.get("Scene name", (p) => p["aria-label"] === "Scene name").value;
+  test("another tab and back finds the way, the name, the size and the picks as they were", () => {
+    const scope = new RoomScope();
+    const across: Step = (form) => (form.get("Squares across", (p) => p.label === "Squares across").onChange as (n: number) => void)(12);
+    newScene([pick("builder"), typeName("Cave"), across, grid("hexRows")], room(), "dm", scope);
+    const { form } = newScene([], room(), "dm", scope);
+    assert.equal(form.get("Kind of scene", kindOfScene).value, "builder");
+    assert.equal(nameIn(form), "Cave");
+    assert.equal(form.get("Across", (p) => p.max !== undefined && p.min === 1).value, 12);
+    assert.equal(form.get("Grid", (p) => p.name === "Grid").value, "hexRows");
+  });
+
+  test("Cancel clears it, and a DM made a player keeps none of it", () => {
+    const scope = new RoomScope();
+    newScene([typeName("Cave"), press("Cancel")], room(), "dm", scope);
+    assert.equal(nameIn(newScene([typeName("Crypt")], room(), "dm", scope).form), "Crypt");
+    newScene([], room(), "player", scope);
+    assert.equal(nameIn(newScene([], room(), "dm", scope).form), "");
   });
 });
 
