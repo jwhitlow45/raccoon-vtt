@@ -605,6 +605,8 @@ describe("raccoon-vtt player limits on a device", { timeout: 600_000 }, () => {
           }
           ana_.toServer = null;
           await ana.keyboard.press("Escape");
+          // The question takes no answer for its first half second (client/components/kinds/Remove.tsx).
+          await ana.waitForTimeout(PRESS_SETTLED_MS);
           await editor.getByRole("button", { name: "Discard", exact: true }).click();
           await editor.waitFor({ state: "detached" });
         }

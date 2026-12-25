@@ -1,5 +1,6 @@
 import { APART_MS } from "./helpers/pace.ts";
 import { pointerText } from "./helpers/pointerText.ts";
+import { PRESS_SETTLED_MS } from "./helpers/pressAgain.ts";
 import assert from "node:assert/strict";
 import { uuidv7 } from "#shared/ids.ts";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -299,6 +300,8 @@ async function cannotSave(editor: Locator, field: Locator, value: string, label:
 /** Cancel, then Discard: the only way a draft goes without being saved. */
 async function discard(editor: Locator): Promise<void> {
   await editor.getByRole("button", { name: "Cancel", exact: true }).click();
+  // The question takes no answer for its first half second (client/components/kinds/Remove.tsx).
+  await editor.page().waitForTimeout(PRESS_SETTLED_MS);
   await editor.getByRole("button", { name: "Discard" }).click();
   await editor.waitFor({ state: "detached" });
 }
@@ -1216,6 +1219,8 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
     assert.equal(await editor.getByRole("textbox", { name: "Name", exact: true }).inputValue(), "Wisp");
     await shots.take(dm, "companions-viewing-as-save");
     await editor.getByRole("button", { name: "Cancel", exact: true }).click();
+    // The question takes no answer for its first half second (client/components/kinds/Remove.tsx).
+    await editor.page().waitForTimeout(PRESS_SETTLED_MS);
     await editor.getByRole("button", { name: "Discard" }).click();
     await preview.getByRole("button", { name: "Exit", exact: true }).click();
     assert.equal(Object.values(dmSocket.state!.companionBlocks).some((b) => b?.name === "Wisp"), false);
