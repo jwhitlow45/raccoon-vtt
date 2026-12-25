@@ -1375,6 +1375,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       list: "1d6 goblins, 1d4 wolves",
       slip: "1d8 cold + 2d6 bludgening",
       short: "100d100 drop the lowest and the highest 50",
+      often: "4d6 drop lowest 100 times",
       type: "1d8+3 longsword of warning + 1d6 fire",
       flat: "1d6 cold + 1000 bludgeoning",
     };

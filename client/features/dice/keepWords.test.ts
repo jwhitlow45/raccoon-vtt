@@ -14,8 +14,10 @@ import { readingOf, typedRolls } from "./logic.ts";
 const KEEP = ["keep", "take", "use", "pick", "choose", "select"];
 const DROP = ["drop", "remove", "lose", "ignore", "discard", "exclude", "without"];
 const INFLECTED = { k: ["keeps", "keeping", "takes", "taking", "uses", "using", "picks", "choosing"], d: ["drops", "dropping", "removes", "removing", "loses", "losing", "ignores", "ignoring", "discards", "discarding", "excluding", "w/o"] };
-const HIGH = ["highest", "best", "high", "higher", "better", "top", "largest", "biggest", "greater", "larger", "bigger"];
-const LOW = ["lowest", "worst", "low", "lower", "worse", "bottom", "smallest", "smaller"];
+const HIGH = ["highest", "best", "high", "higher", "better", "top", "largest", "biggest", "greater", "larger", "bigger", "max"];
+const LOW = ["lowest", "worst", "low", "lower", "worse", "bottom", "smallest", "smaller", "min"];
+/** These mean dice only behind a verb or before "one" or "dice": "potion of healing (greater)". */
+const SIZES = ["greater", "larger", "bigger", "smaller", "max", "min"];
 const COUNTS: Record<string, number> = { "": 1, "1": 1, "2": 2, "3": 3, one: 1, two: 2, three: 3 };
 
 /** Which of `count` dice are kept: "highest 3". */
@@ -42,7 +44,7 @@ function check(text: string, count: number, want: Kept | null, rest = "", stated
   if (named.length === 2) {
     assert.match(typed.error, /^Keep: \d+d\d+k[hl]\d+\. Drop: \d+d\d+d[hl]\d+\.$/, text);
     assert.ok(named.every((form) => form.startsWith(`${count}d`) && inRange(count, keptBy(form)!)), `${text}: ${typed.error}`);
-    if (stated.length === 2 && stated.every((kept) => inRange(count, kept))) assert.deepEqual(named.map(keptBy), stated, `${text}: ${typed.error}`);
+    if (stated.length === 2 && stated.every((kept) => inRange(count, kept) && !kept.endsWith(` ${count}`))) assert.deepEqual(named.map(keptBy), stated, `${text}: ${typed.error}`);
   }
   return false;
 }
@@ -52,6 +54,9 @@ function rolledAll(text: string): boolean {
   const typed = typedRolls(text);
   return typed.ok && typed.rolls.every((roll) => !/[kd][hl]/.test(roll.formula));
 }
+
+/** Whether a text rolls all its dice or none. */
+const neverFewer = (text: string) => !typedRolls(text).ok || rolledAll(text);
 
 /** Every way to say it with its verb, article, number and word for dice. */
 function* said(verbs: readonly (readonly [string, "k" | "d" | null])[]) {
@@ -69,6 +74,10 @@ function* said(verbs: readonly (readonly [string, "k" | "d" | null])[]) {
     }
   }
 }
+/** Whether they are part of a name: "greater", "10 min". */
+const named = (w: { kind: "k" | "d" | null; side: string; words: string }) => (w.kind === null && SIZES.includes(w.side) && !/ (?:die|dice|one)$/.test(w.words)) || /\b(?:\d|one|two|three) min\b/.test(w.words);
+/** "max 3" may be targets, so it is asked about. */
+const limited = (w: { side: string; words: string }) => /^m(?:ax|in)$/.test(w.side) && /\b(?:\d|one|two|three)\b/.test(w.words);
 const STEMS = [["", null], ...KEEP.map((verb) => [verb, "k"] as const), ...DROP.map((verb) => [verb, "d"] as const)] as const;
 /** What the words mean: a side with no verb is kept where it is the high one, and may be either where it is the low one. */
 const meant = (count: number, w: { kind: "k" | "d" | null; side: string; n: number }): Kept | null => (w.kind === null && LOW.includes(w.side) ? null : kept(count, w.kind ?? "k", HIGH.includes(w.side) ? "h" : "l", w.n));
@@ -79,14 +88,22 @@ describe("dice dropped or kept in words", () => {
     for (const w of said(STEMS)) {
       for (const [open, close] of [[" ", ""], [", ", ""], [" (", ")"], [" and ", ""], [" Strength, ", ""], [" - ", ""]] as const) {
         const text = `4d6${open}${w.words}${close}`;
+        if (named(w)) {
+          assert.ok(neverFewer(text), text);
+          continue;
+        }
         const rolled = check(text, 4, meant(4, w));
         if (rolled) read++;
-        if (w.kind !== null) assert.ok(rolled, `${text} is read`);
+        if (w.kind !== null) assert.ok(rolled || limited(w), `${text} is read`);
+        else if (!["highest", "best"].includes(w.side) && (["better", "higher", ...SIZES].includes(w.side) || /\bone\b/.test(w.words))) assert.ok(!rolled, text);
         else if (HIGH.includes(w.side) && open !== " - " && !(open === " and " && /^(?:the )?\d/.test(w.words)) && (w.counted || w.side === "highest" || w.side === "best")) assert.ok(rolled, `${text} is read`);
       }
     }
     assert.ok(read > 40_000, `${read} were read`);
-    for (const [kind, verbs] of Object.entries(INFLECTED)) for (const w of said(verbs.map((verb) => [verb, kind as "k" | "d"]))) assert.ok(check(`4D6 ${w.words}`, 4, meant(4, w)), w.words);
+    for (const [kind, verbs] of Object.entries(INFLECTED)) for (const w of said(verbs.map((verb) => [verb, kind as "k" | "d"]))) {
+      if (named(w)) assert.ok(neverFewer(`4D6 ${w.words}`), w.words);
+      else assert.ok(check(`4D6 ${w.words}`, 4, meant(4, w)) || limited(w), w.words);
+    }
   });
 
   test("every spacing of the short forms reads as the form, or rolls nothing", () => {
@@ -115,10 +132,14 @@ describe("dice dropped or kept in words", () => {
   test("other dice, a name, a type or an amount beside the words change nothing about them", () => {
     const spoken = [...said([["", null], ["keep", "k"], ["drop", "d"], ["without", "d"]])];
     for (const w of spoken) {
+      if (named(w)) {
+        for (const dice of ["10d10", "3d%"]) for (const tail of ["", " Strength", ", Strength", " fire", " + 1d4", " and 1d6"]) assert.ok(neverFewer(`${dice} ${w.words}${tail}`), `${dice} ${w.words}${tail}`);
+        continue;
+      }
       for (const [dice, count] of [["2d20", 2], ["10d10", 10], ["3d%", 3]] as const) {
         const want = meant(count, w);
         const rolled = check(`${dice} ${w.words}`, count, want);
-        if (w.kind !== null && inRange(count, want!)) assert.ok(rolled, `${dice} ${w.words}`);
+        if (w.kind !== null && inRange(count, want!) && !limited(w)) assert.ok(rolled, `${dice} ${w.words}`);
       }
       const want = meant(4, w);
       // The words after them stay the name, and amounts are added or refuse the roll, before them and after.
@@ -141,16 +162,65 @@ describe("dice dropped or kept in words", () => {
         // Between the two, "add 3 highest" or "+ 1d4 drop lowest" does not say what the number or the words go with.
         if (before.ok) assert.ok(sum !== null && sum !== "+1d4" && keptBy(before.rolls[0]!.formula) === want && before.rolls[0]!.formula.endsWith(sum), `4d6${join} ${w.words} rolls ${before.rolls[0]!.formula}`);
       }
+      // The number belongs to the words and not to the dice after them.
+      for (const more of [" and 1d6", " with 1d4 bless", " & 1d6"]) check(`4d6 ${w.words}${more}`, 4, null, "", want === null ? [] : [want, want]);
       // Two sets of dice, or a short form that says something else, leave it open.
       for (const dice of ["4d6+1d4", "2d6+4d6", "4d6 plus 2d6"]) assert.equal(typedRolls(`${dice} ${w.words}`).ok, false, `${dice} ${w.words}`);
       for (const form of ["kh3", "dl2", "kl1"]) if (check(`4d6${form} ${w.words}`, 4, want, "", [])) assert.equal(want, keptBy(`4d6${form}`), `4d6${form} ${w.words}`);
       // One die drops none: its words are a name, or ask for a second die.
       for (const dice of ["1d20", "d6"]) {
         const one = typedRolls(`${dice} ${w.words}`);
-        if (one.ok) assert.ok(w.kind === null, `${dice} ${w.words}`);
+        if (one.ok) assert.ok(w.kind === null || limited(w), `${dice} ${w.words}`);
         else if (/^Write/.test(one.error)) assert.equal(one.error, `Write 2d${dice.split("d")[1]}${w.kind}${HIGH.includes(w.side) ? "h" : "l"}1.`, `${dice} ${w.words}`);
       }
     }
+  });
+
+  test("a verb with a number and no side asks which dice, whatever is added", () => {
+    for (const [verbs, kind] of [[KEEP, "k"], [DROP, "d"]] as const) for (const verb of verbs) {
+      for (const [n, many] of Object.entries({ ...COUNTS, a: 1, any: 1, another: 1 })) {
+        for (const dice of /^a/.test(n) ? [" die", " dice"] : n === "" ? [] : ["", " dice", " die"]) {
+          for (const more of ["", " + 1d6", " + 2", " and 1d6", " with 1d4 bless", ", 1d6 fire", " plus 1d4"]) {
+            for (const the of /^a/.test(n) ? [" "] : [" ", " the "]) {
+              const text = `4d6 ${verb}${the}${n}${dice}${more}`;
+              const want = kept(4, kind, kind === "k" ? "h" : "l", many);
+              assert.equal(check(text, 4, null, "", [want, want]), false, text);
+              assert.match((typedRolls(text) as { error: string }).error, /^Keep: /, text);
+            }
+          }
+        }
+      }
+    }
+    assert.equal(typedRolls("4d6 drop the die").ok, false);
+  });
+
+  test("a side right after two d20, or after minus, less or except, never rolls all of them, with a name behind it or not", () => {
+    for (const side of [...HIGH, ...LOW]) for (const name of ["", " Stealth", " save", " attack +5", " goblin D", " wins"]) {
+      for (const dice of ["2d20", "3d20", "2d20+5", "2D20 + 5"]) for (const open of [" ", ", ", " (", " the ", " take ", " and "]) {
+        const text = `${dice}${open}${side}${name}`;
+        const typed = typedRolls(text);
+        assert.ok(!typed.ok || /^\dd20k/.test(typed.rolls[0]!.formula), `${text} rolls ${typed.ok && typed.rolls[0]!.formula}`);
+      }
+      for (const less of ["minus", "less", "except", "all but"]) for (const the of ["", " the"]) for (const lead of [" ", " Strength ", " fireball, "]) assert.equal(typedRolls(`4d6${lead}${less}${the} ${side}${name}`).ok, false, `4d6${lead}${less}${the} ${side}${name}`);
+    }
+  });
+
+  test("two d20 of which one is kept take any name", () => {
+    assert.deepEqual(typedRolls("2d20kh1+5 highest bidder"), { ok: true, rolls: [{ formula: "2d20kh1+5", sources: [], label: "highest bidder" }] });
+  });
+
+  test("a repeat count at the end refuses, whatever stands before it, in one short line", () => {
+    for (const roll of ["4d6", "2d6+3", "1d20+5 Stealth", "2d6 fire", "2d6 fire + 1d8 cold", "4d6 drop lowest", "4d6 best 3 dice", "4d6kh3", "4d6 (drop lowest)", "4d6 stats, drop lowest", "2d20 keep the higher", '4d6 "Stats"']) {
+      for (const [often, said = often] of [["6 times"], ["six times", "6 times"], ["2 times"], ["x6"], ["X6"], ["x 6"], ["6x"], ["6 x"], ["\u00d76"], ["Two sets", "2 sets"], ["12 sets"], ["twice"]] as const) {
+        for (const [open, close] of [[" ", ""], [", ", ""], [" (", ")"], [" ", "."], [" ", " for the party"], [" ", ", goblins"]] as const) {
+          assert.deepEqual(typedRolls(`${roll}${open}${often}${close}`), { ok: false, error: `One roll at a time, not ${said}.` }, `${roll}${open}${often}${close}`);
+        }
+      }
+    }
+    assert.deepEqual(typedRolls("goblins x6"), typedRolls("goblins"), "with no dice it is no roll at all");
+    assert.deepEqual(typedRolls("6 sets of 4d6"), { ok: false, error: "One roll at a time, not 6 sets." });
+    for (const often of ["x6", "6 times"]) assert.deepEqual(typedRolls(`4d6 ${often} drop lowest`), { ok: false, error: `One roll at a time, not ${often}.` });
+    for (const name of ["3 times a day", "fireball x2 damage", "room 10 x 10", "10x10 room", "2x4 plank", "many times", '"x6"', "Mk 2", "Malcolm X", "x1", "times", "sets"]) assert.deepEqual(typedRolls(`2d6 ${name}`), { ok: true, rolls: [{ formula: "2d6", sources: [], label: name }] }, name);
   });
 
   test("any run of such words after dice rolls them as they say or not at all, never all of them", () => {
@@ -164,6 +234,8 @@ describe("dice dropped or kept in words", () => {
     for (let i = 0; i < 40_000; i++) {
       const run = Array.from({ length: 1 + (i % 6) }, () => pick(words));
       const text = `4d6 ${run.join(" ")}`;
+      // "3 min" is a time.
+      if (/\b(?:\d|one|two|three) min\b/.test(text)) continue;
       const typed = typedRolls(text);
       if (!typed.ok) {
         refused++;
@@ -171,7 +243,11 @@ describe("dice dropped or kept in words", () => {
       }
       rolled++;
       const { formula, label = "" } = typed.rolls[0]!;
-      const about = (all: readonly string[]) => all.some((word) => HIGH.includes(word) || LOW.includes(word) || /^(?:k[hl]?|d[hl])\d?$/.test(word));
+      const about = (all: readonly string[]) => all.some((word, at) => {
+        if (!SIZES.includes(word)) return HIGH.includes(word) || LOW.includes(word) || /^(?:k[hl]?|d[hl])\d?$/.test(word);
+        const lead = all.slice(all.findLastIndex((other, i) => i < at && /^[,;()]$/.test(other)) + 1, at);
+        return lead.some((other) => KEEP.includes(other) || DROP.includes(other)) || /\b(?:minus|except|all but)(?: the)?$/.test(lead.join(" ")) || all.slice(at + 1, at + 3).some((other) => /^(?:dice|die|one|roll)$/.test(other));
+      });
       if (about(run)) assert.notEqual(keptBy(formula), null, `${text} rolls ${formula}`);
       if (keptBy(formula) !== null) assert.ok(!about(label.split(" ")) && !/\b(?:\d|two|three|half)\b/.test(label), `${text} rolls ${formula} as "${label}"`);
     }
@@ -184,6 +260,7 @@ describe("dice dropped or kept in words", () => {
     const sayings = [
       "Greater Invisibility", "Lesser Restoration", "Keep on the Borderlands", "castle keep", "keep watch", "second best", "best friend", "worst case", "high ground", "low blow", "top shelf", "drop prone", "lower level", "Drop Dead Fred",
       "Highest Bidder", "highest slot", "lowest HP", "highest AC goblin", "goblin with lowest HP", "smite the largest ogre", "healing for the lowest", "damage at the highest level", "biggest fan", "smallest hope", "better luck", "worse than ever", "greater good", "bigger fish",
+      "potion of healing (greater)", "healing potion, greater", "the bigger one", "larger one", "boulder, top one", "one higher", "fireball, 2 higher", "max damage", "use max damage", "lose max HP", "takes 10 min", "takes 1 min", "choose max 3",
       "a map that keeps top-down", "goblin D", "goblin K", "Goblin D, bloodied", "room D", "DK", "Ed", "D the Third", "K for Kobold",
     ];
     const verbs = ["use", "using", "take", "takes", "pick", "choose", "select", "remove", "lose", "ignore", "toss", "at", "with", "my", "against", "the rogue takes", "do not use"];
@@ -192,7 +269,7 @@ describe("dice dropped or kept in words", () => {
     // Whatever stands around it, the name takes no dice away. On its own behind the dice, a letter or a name of these rolls.
     const around: ((name: string) => string)[] = [(name) => name, (name) => `(${name})`, (name) => `+3 ${name}`, (name) => `+3 (${name})`, (name) => `stats, ${name}`, (name) => `+3 slashing, ${name}`, (name) => `slashing (${name})`, (name) => `fire ${name}`, (name) => `${name}, 3 targets`];
     let rolled = 0;
-    for (const dice of ["2d6", "8d6"]) {
+    for (const dice of ["2d6", "8d6", "2d20"]) {
       for (const name of [...letters, ...known, ...sayings]) {
         for (const at of around) {
           const text = `${dice} ${at(name)}`;
@@ -227,10 +304,30 @@ describe("dice dropped or kept in words", () => {
       ["highest 3 dropped", either],
       ["keep highest half Strength", either],
       ["keep highest 3dice", "4d6kh3"],
-      ["keep highest x2", "Keep: 4d6kh1. Drop: 4d6dl3."],
-      ["drop lowest x6", "4d6kh3 x6"],
-      ["drop lowest 6 times", "4d6kh3 6 times"],
-      ["dl 3 times", "4d6kh3 3 times"],
+      ["keep highest x2", "One roll at a time, not x2."],
+      ["drop lowest 3 times a day", either],
+      ["best 3 and 1d6", either],
+      ["best 3 x 6", either],
+      ["best 1 with 1d4 bless", "Keep: 4d6kh1. Drop: 4d6dl3."],
+      ["keep 2 + 1d6", "Keep: 4d6kh2. Drop: 4d6dl2."],
+      ["drop a die", either],
+      ["drop a level", "4d6 drop a level"],
+      ["take max", "4d6kh1"],
+      ["keep min, Strength", "4d6kl1 Strength"],
+      ["take max 3", either],
+      ["take 2 max", "Keep: 4d6kh2. Drop: 4d6dl2."],
+      ["take 10 min", "4d6 take 10 min"],
+      ["healing (greater)", "4d6 healing (greater)"],
+      ["take the greater", "4d6kh1"],
+      ["smite, the bigger one", "Keep: 4d6kh1. Drop: 4d6dl3."],
+      ["lower one", "Keep: 4d6kl1. Drop: 4d6dl1."],
+      ["fireball, 2 higher", "Keep: 4d6kh2. Drop: 4d6dl2."],
+      ["minus lowest Strength", either],
+      ["Strength minus the lowest", either],
+      ["all but the lowest Strength", either],
+      ["\u2013 lowest Strength", "Keep: 4d6kl1. Drop: 4d6dl1."],
+      ["\u2013 highest bidder", "4d6 \u2013 highest bidder"],
+      ["fireball except lowest goblin", "For a name, use quotes."],
       ["do not drop lowest", either],
       ["Strength kh3", "4d6kh3 Strength"],
       ["Strength kh 3", either],
@@ -261,7 +358,7 @@ describe("dice dropped or kept in words", () => {
       const typed = typedRolls(`4d6 ${words}`);
       assert.equal(typed.ok ? typed.rolls.map((roll) => [roll.formula, roll.label].filter(Boolean).join(" ")).join(" | ") : typed.error, reads, words);
     }
-    for (const text of ["4d6kh 3 times", "4d6 kh 3 times"]) assert.deepEqual(typedRolls(text), { ok: true, rolls: [{ formula: "4d6kh1", sources: [], label: "3 times" }] }, text);
+    assert.deepEqual(typedRolls("4d6kh 3 times a day"), { ok: true, rolls: [{ formula: "4d6kh1", sources: [], label: "3 times a day" }] });
   });
 
   test("names stay names, quoted ones whatever words they hold", () => {

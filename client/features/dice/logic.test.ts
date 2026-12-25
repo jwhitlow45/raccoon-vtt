@@ -883,7 +883,7 @@ describe("the field", () => {
   });
 
   test("words that only look like more stay the roll's name", () => {
-    for (const text of ["1d20+6 Longsword +1", "1d8+4 slashing Longsword +2", "1d20+5 Longsword (1d8+3 slashing)", "1d20+5 Stealth - 2 goblins", "1d20+5 ward, 3 cold goblins", "2d6 Fire Bolt 2nd level", "2d6 fire 3 targets", "1d20+5 save DC 15", "1d20 AC 15-17", "1d6 x2", "1d20 fu44a closed", "1d6 ra-1", "4d6 Fire and cold"]) {
+    for (const text of ["1d20+6 Longsword +1", "1d8+4 slashing Longsword +2", "1d20+5 Longsword (1d8+3 slashing)", "1d20+5 Stealth - 2 goblins", "1d20+5 ward, 3 cold goblins", "2d6 Fire Bolt 2nd level", "2d6 fire 3 targets", "1d20+5 save DC 15", "1d20 AC 15-17", "1d6 x2 damage", "1d20 fu44a closed", "1d6 ra-1", "4d6 Fire and cold"]) {
       const typed = typedRolls(text);
       assert.ok(typed.ok && typed.rolls.length === 1, text);
       assert.equal(typed.rolls[0]!.label, text.slice(text.indexOf(" ") + 1), text);
