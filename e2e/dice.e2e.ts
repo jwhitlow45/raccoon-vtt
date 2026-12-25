@@ -1392,7 +1392,13 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       const d20 = player.locator('button[aria-label="Add a d20"]');
       const top = async () => (await d20.boundingBox())!.y;
       const empty = await top();
-      if (width === 390 && scale === 1) await shots.take(player, "dice-readline-empty");
+      const signs = player.locator("[data-dice-note]").getByText("> Advantage, < Disadvantage", { exact: true });
+      const [signsBox, signsLine] = [(await signs.boundingBox())!, (await player.locator("[data-dice-note]").boundingBox())!];
+      assert.ok(signsBox.x + signsBox.width <= signsLine.x + signsLine.width + 1 && signsBox.y + signsBox.height <= signsLine.y + signsLine.height + 1, `${label}: the empty field's line names both signs whole`);
+      await shots.take(player, `dice-readline-empty-${width}-${Math.round(scale * 100)}`);
+      await field(player).fill("1d20+5 > Stealth");
+      await player.getByText("1d20+5 with Advantage, Stealth", { exact: true }).waitFor();
+      assert.equal(await top(), empty, `${label}: a sign's reading holds the quick dice`);
       await field(player).fill("4d20+2d4");
       await player.getByText(/^4d20\+2d4: [\d,]+ to [\d,]+$/).waitFor();
       assert.equal(await top(), empty, `${label}: a reading holds the quick dice`);

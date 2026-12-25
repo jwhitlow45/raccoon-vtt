@@ -1599,7 +1599,8 @@ Every roll happens on the server, with a secure random source, so everyone sees 
 - The Dice panel is for everyone, after Initiative among the tabs.
   - Type any formula and tap Roll, or press Enter: "10d4+1d8", "4d6kh3" (keep the three highest), "4d6dl1" (drop the lowest), "d%", "2d6+3 fire" (the words after the formula are its label) or "1d20+5 Stealth adv".
   - "adv", "advantage", "dis" and "disadvantage" roll with it wherever they stand, also as "(advantage)", "with adv" or "disadv", and leave the label: among the words, in front of the dice ("adv 1d20+5"), stuck to them ("1d20adv+5") or after a mark ("1d20+5, dis"). "no advantage" and a name in quotes do not.
-  - Alone in the field, "adv" rolls 1d20 with Advantage and "dis -1" rolls 1d20-1 with Disadvantage. The room search shows no roll for these, since names begin with them too.
+  - ">" is Advantage and "<" Disadvantage right behind the formula ("1d20+5 > Stealth"), in front of it ("> 1d20") and at the very end of the text ("1d20+5 Stealth <"). Before a number or an AC ("> 15"), in a longer mark ("->") and between words a sign is part of the name.
+  - Alone in the field, "adv" or ">" rolls 1d20 with Advantage and "dis -1" rolls 1d20-1 with Disadvantage. The room search shows no roll for these, since names begin with them too.
   - Words for dice that are dropped or kept read as those short forms: "4d6 drop lowest", "4d6, drop the lowest", "4d6 Strength, drop lowest", "4d6 take the best three dice", "4 d6, highest 3", "2d20 keep the lower", "4d6 kh 3". Where they do not say for certain which dice they mean, as in "4d6 keep 3" or "4d6+1d4 drop lowest", nothing rolls and the line gives both forms: "Keep: 4d6kh3. Drop: 4d6dl1."
   - Dice typed with a space in them, "4 d6" or "1d8+3 + 2 d6 fire", are dice. Where the number may as well be a bonus with the next plus left out, as in "1d20+5 d4 guidance" or "2d6 + 1 d4 cold", nothing rolls and the line gives both ways to write it: "Write +5d4 or +5+d4."
   - Such words never take dice away under a name. "8d6 Fireball (highest slot)" and "2d6+3 D" roll every die, and "8d6 fireball, use highest slot" rolls nothing and says "For a name, use quotes."
@@ -1614,7 +1615,7 @@ Every roll happens on the server, with a secure random source, so everyone sees 
   - A name that looks like a slip of a damage type is asked about under the field before the roll: "2d6 frie" reads "Did you mean fire?" beside its reading. Roll still rolls it under the name as typed. Beside another part, "2d6 frie + 1d8 cold", it rolls nothing until the type is put right.
   - A slip of "lowest", "highest", "advantage" or "disadvantage" is asked about in the same way, where it would change the dice: "4d6 drop lowst" reads "Did you mean lowest?"
   - A roll holds up to 100 dice and 20 parts.
-  - The line under the field reads the roll and its range before you roll it, such as "2d6+3, fire: 5 to 15". The empty field's hint shows that words name a roll: "1d20+5 Stealth or 2d6+3 fire", or in a narrower field "1d20+5 Stealth" or "1d20+5".
+  - The line under the field reads the roll and its range before you roll it, such as "2d6+3, fire: 5 to 15". Under an empty field it says "> Advantage, < Disadvantage". The empty field's hint shows that words name a roll: "1d20+5 Stealth or 2d6+3 fire", or in a narrower field "1d20+5 Stealth" or "1d20+5".
   - Quick dice, the d20 first, then d4 to d100, add a die to the field, and line up with its edge.
 - **Next roll** sits under the quick dice: Adv and Dis joined as one choice of two, and Secret beside them, since it answers who sees the roll rather than how it rolls.
   - Where the row has no room, as on a phone at 130%, Secret wraps under them and fills its line.

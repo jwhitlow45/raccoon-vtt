@@ -102,12 +102,67 @@ describe("a mode counts wherever it stands", () => {
   });
 
   test("a long run of modes and marks is read at once", () => {
-    for (const run of ["adv ", "adv, ", "(adv) ", "no adv ", "adv - ", "adv 1", "with "]) for (const end of ["", "1d20", "x"]) {
+    for (const run of ["adv ", "adv, ", "(adv) ", "no adv ", "adv - ", "adv 1", "with ", "> ", "<a ", "> , "]) for (const end of ["", "1d20", "x"]) {
       const text = `${run.repeat(TYPED_CHARS)}`.slice(0, TYPED_CHARS - end.length) + end;
       const start = performance.now();
       typedRolls(text);
       assert.ok(performance.now() - start < 1000, text);
     }
+  });
+});
+
+describe("> is Advantage and < Disadvantage in three places", () => {
+  test("right behind the formula, in front of it or alone, and at the very end", () => {
+    same([
+      ["1d20+5>", "1d20+5 with Advantage"],
+      ["1d20+5 >", "1d20+5 with Advantage"],
+      ["1d20+5 > Stealth", "1d20+5 with Advantage, Stealth"],
+      ["1d20+5 >Stealth", "1d20+5 with Advantage, Stealth"],
+      ["1d20+5 <, Stealth", "1d20+5 with Disadvantage, Stealth"],
+      ["1d20> +5", "1d20+5 with Advantage"],
+      ["1d20>+5", "1d20+5 with Advantage"],
+      ["1d20 < + 1d4", "1d20+1d4 with Disadvantage"],
+      ["1d20+5 > Acrobatics", "1d20+5 with Advantage, Acrobatics"],
+      ["1d20+5 trap 2>", "1d20+5 with Advantage, trap 2"],
+      ["1 d20 > - 1", "1d20-1 with Advantage"],
+      [">1d20+5", "1d20+5 with Advantage"],
+      ["> d20", "1d20 with Advantage"],
+      [">", "1d20 with Advantage"],
+      [" < ", "1d20 with Disadvantage"],
+      ["> +5", "1d20+5 with Advantage"],
+      ["< - 1d20", "1d20 with Disadvantage"],
+      ["< -1", "1d20-1 with Disadvantage"],
+      ["1d20+5 Stealth >", "1d20+5 with Advantage, Stealth"],
+      ["1d20+5 Stealth<", "1d20+5 with Disadvantage, Stealth"],
+      ["1d20+5 \"Lost\" >", "1d20+5 with Advantage, \"Lost\""],
+      ["1d20+5 save DC 15 >", "1d20+5 with Advantage, save DC 15"],
+      ["1d20+5 attack + 1d4 bless >", "1d20+5+1d4 with Advantage, attack, bless"],
+    ]);
+  });
+
+  test("with a word or a sign of the same kind it is one, with the other kind they cancel", () => {
+    same([
+      ["1d20+5 > adv", "1d20+5 with Advantage"],
+      ["1d20+5 adv >", "1d20+5 with Advantage"],
+      ["> 1d20+5 Stealth >", "1d20+5 with Advantage, Stealth"],
+      ["> adv 1d20", "1d20 with Advantage"],
+      ["1d20+5 < Stealth >", "1d20+5, Stealth"],
+      ["1d20+5 > dis", "1d20+5"],
+      ["dis 1d20+5 Stealth >", "1d20+5, Stealth"],
+      ["1d20+5 > <", "1d20+5"],
+    ]);
+  });
+
+  test("before what a roll has to beat, in a longer mark, in brackets or between words it is part of the name", () => {
+    for (const words of ["> 15", ">15", ">= 15", "> = 15", "<3", "> AC 15", "< the DC", "> d20", "> < d20", ">: d20", "=> Stealth", ">> Stealth", "<- Stealth", "<> Stealth", "Stealth ->", "Stealth =>", "Stealth >>", ">:(", "poison > fire", "HP < half", "<Stealth>", "<fire> damage", "(>)", "\"Stealth >\""]) {
+      assert.equal(read(`1d20+5 ${words}`), `1d20+5, ${words}`, words);
+    }
+    for (const text of ["> 15", ">15", ">= 1d20", ">> 1d20", "<> 1d20", ">= dis 1d20", "> < adv 1d20", "> - > dis", "<-1", "<1d20>", "1d20+5>15", "1d20+5, >", "> Stealth"]) assert.equal(read(text), OTHER, text);
+    for (const text of ["-> 1d20", "1d20+5 -> Stealth", "1d20+5 ->"]) assert.equal(read(text), "End with dice or a number.", text);
+  });
+
+  test("behind dice that take no mode it is part of the name, and stuck to them it says so", () => {
+    same([["2d6 fire >", "2d6, fire >"], ["2d6 >", "2d6, >"], ["2d6>", "Adv or Dis needs one d20."], ["> 2d6", "Adv or Dis needs one d20."]]);
   });
 });
 
@@ -123,6 +178,8 @@ test("a quick die leaves a mode in front and loses none stuck to the dice", () =
     ["dis -1", 6, "dis 1d20-1+1d6"],
     ["1d20+5 - dis", 4, "1d20+5+1d4 dis"],
     ["1d20adv", 4, "1d20+1d4 adv"],
+    ["1d20+5 > Stealth", 4, "1d20+5+1d4 > Stealth"],
+    [">", 20, "adv 1d20"],
     ["", 20, "1d20"],
   ] as const) assert.equal(addTypedDie(text, sides), next, text);
 });

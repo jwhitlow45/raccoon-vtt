@@ -132,6 +132,14 @@ describe("the roller's frame (7.4, 7.7, 7.9)", () => {
     assert.match(markup, /placeholder="1d20\+5 Stealth or 2d6\+3 fire"/);
   });
 
+  test("an empty field's line shows the signs of a mode, and a screen reader hears the words to type instead", () => {
+    const markup = inRoom(P1, [createElement(Roller, { key: "roller" })]);
+    const [, id] = markup.match(/aria-label="Dice formula"[^>]*aria-describedby="([^"]+)"/)!;
+    const [, line] = markup.match(new RegExp(`<span id="${id}"[^>]*>(.*?)</div>`))!;
+    assert.match(line!, /<span aria-hidden="true">&gt; Advantage, &lt; Disadvantage<\/span>/);
+    assert.equal(line!.replace(/<span aria-hidden="true">.*?<\/span>/, "").replace(/<[^>]*>/g, ""), "Type adv for Advantage, dis for Disadvantage");
+  });
+
   test("the hint is the longest that fits the field whole, else the shortest", () => {
     // Measured in the app's own font: 215.2, 112.5 and 55.9 px, in fields from 437 px wide to 125.
     const widths = new Map<string, number>([[HINTS[0], 215.2], [HINTS[1], 112.5], [HINTS[2], 55.9]]);

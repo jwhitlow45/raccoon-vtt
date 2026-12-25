@@ -60,11 +60,18 @@ const ROLLING = "Rolling…";
  * a refusal or the blocked note coming and going while someone types never
  * moves the quick dice. The blocked note shares the line and wins: a blocked
  * panel cannot roll, so its reading and refusals add nothing. A question
- * about a slip, "Did you mean fire?", stands before the reading. Long text cuts
+ * about a slip, "Did you mean fire?", stands before the reading. Under an
+ * empty field it says how to type a mode (SIGNS_HINT). Long text cuts
  * with an ellipsis, a reading's before its range, and the full words stay in
  * the field's description.
  */
 const NOTE_LINE = 1.3;
+/**
+ * What the line says under an empty field, in as few words as a phone has
+ * room for. A screen reader would say "greater than", so it hears the words
+ * to type instead.
+ */
+export const SIGNS_HINT = { seen: "> Advantage, < Disadvantage", heard: "Type adv for Advantage, dis for Disadvantage" } as const;
 // The d20 leads, as the die rolled most: at 130% on a phone the strip scrolls after d10, and at 100% after d12.
 const QUICK_DICE = [20, 4, 6, 8, 10, 12, 100] as const;
 /**
@@ -498,6 +505,7 @@ export function Roller() {
   const typed = useMemo(() => typedRolls(text), [text]);
   const reading = useMemo(() => readingOf(text), [text]);
   const readingId = useId();
+  const hintId = useId();
   const blockedId = useId();
   const field = useRef<HTMLInputElement>(null);
   const [hint, setHint] = useState<string>(HINTS[0]);
@@ -578,7 +586,7 @@ export function Roller() {
             search="dice.formula"
             value={text}
             aria-label="Dice formula"
-            aria-describedby={blocked !== null ? blockedId : reading || error ? readingId : undefined}
+            aria-describedby={blocked !== null ? blockedId : reading || error ? readingId : hintId}
             aria-invalid={error ? true : undefined}
             placeholder={hint}
             autoComplete="off"
@@ -628,7 +636,12 @@ export function Roller() {
             <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{reading.text.slice(0, -reading.range.length)}</span>
             <span style={{ flex: "none" }}>{reading.range}</span>
           </span>
-        ) : null}
+        ) : (
+          <span id={hintId} style={{ color: theme.color.textMuted }}>
+            <span aria-hidden="true">{SIGNS_HINT.seen}</span>
+            <span style={VISUALLY_HIDDEN}>{SIGNS_HINT.heard}</span>
+          </span>
+        )}
       </div>
       <ScrollStrip aria-label="Quick dice" gap={theme.space(1)} edge={QUICK_EDGE} style={{ marginInline: -QUICK_EDGE }}>
         {QUICK_DICE.map((sides) => (

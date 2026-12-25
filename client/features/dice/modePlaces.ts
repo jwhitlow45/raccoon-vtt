@@ -1,4 +1,5 @@
-import { addDie, MODES, MODES_JOINED, scan } from "#shared/dice/formula.ts";
+import { addDie, formatFormula, MODES, MODES_JOINED, scan } from "#shared/dice/formula.ts";
+import { acceptsRollMode } from "./rollMode.ts";
 
 /**
  * Where people put "adv" and "dis": in front of the dice, stuck to them,
@@ -6,6 +7,10 @@ import { addDie, MODES, MODES_JOINED, scan } from "#shared/dice/formula.ts";
  * formula and refuses each of those texts, since there the formula has to
  * start the text and end at a space. So they are written its way first, and
  * no text it reads changes.
+ *
+ * ">" is Advantage and "<" Disadvantage in three places only, where each is
+ * written as its word: in front, right behind the formula and as the last
+ * mark of the text. Anywhere else they are part of a name.
  */
 
 const DASH = "[\\-\\u2212\\u2013\\u2014]";
@@ -21,12 +26,21 @@ const AHEAD = new RegExp(`^\\s*(${SAID}(?:\\s*[,;]\\s*${SAID})*)\\s*(?:[.,;:/|]|
 const MEANT = new RegExp(`^(?:$|${BONUS})`, "iu");
 /** Stuck to the dice behind it: "adv1d20". */
 const STUCK = new RegExp(`^\\s*${MODES}(?=\\d*d[\\d%])`, "iu");
-/** Right behind the formula: "1d20adv", "1d20+5(dis)", or with a mark between, "1d20+5, dis". */
-const NEXT = new RegExp(`^(?:[,;:/|&]\\s*)?(?=${held(MODES_JOINED.source)})`, "iu");
+/** A name in angle brackets. */
+const NAMED = "<[^\\s<>][^<>]*>";
+const SIGNS = { ">": "adv", "<": "dis" } as const;
+/** A sign alone, "1d20>+5", and none in "->", ">=" or "<fire>", nor before what a roll has to beat: "> 15", "< AC", "> d20". */
+const SIGN = `(?!${NAMED})([<>])(?=$|[\\s\\p{L}+]|[,;:](?:\\s|$))(?![\\s<>,;:]*(?:=|\\d|d\\s*[\\d%]|(?:the\\s+)?[AD]C(?!\\p{L})))`;
+const SIGN_AHEAD = new RegExp(`^\\s*(?!${NAMED})([<>])(?!${DASH})(?=\\s*(?:$|[\\p{L}\\p{N}+]|${DASH}\\s*\\d))`, "iu");
+const SIGN_NEXT = new RegExp(`^\\s*${SIGN}`, "iu");
+const SIGN_LAST = /(?<=^|[\s\p{L}\p{N}%)\]}])(?<!<[^\s<>][^<>]*)([<>])\s*$/u;
+/** Right behind the formula: "1d20adv", "1d20+5(dis)", "1d20>", or a word with a mark between, "1d20+5, dis". */
+const NEXT = new RegExp(`^(?:(?:[,;:/|&]\\s*)?(?=${held(MODES_JOINED.source)})|${SIGN})`, "iu");
+const wordOf = (_: string, sign: string) => ` ${SIGNS[sign as keyof typeof SIGNS]} `;
 
 /** The modes a text starts with, and the text without them, or null. `meant` says that nobody typed its 1d20: "adv", "dis -1". */
 export function modesAhead(text: string): { said: string; rest: string; meant: boolean } | null {
-  const apart = text.replace(STUCK, "$& ");
+  const apart = text.replace(SIGN_AHEAD, wordOf).replace(STUCK, "$& ");
   const ahead = AHEAD.exec(apart);
   if (!ahead) return null;
   const rest = apart.slice(ahead[0].length);
@@ -38,7 +52,17 @@ export function modesAhead(text: string): { said: string; rest: string; meant: b
 export function modesApart(text: string): string {
   const { rest } = scan(text);
   const next = NEXT.exec(rest);
-  return next ? `${text.slice(0, text.length - rest.length).replace(/[+\-\u2212]\s*$/, "")} ${rest.slice(next[0].length)}` : text;
+  const formula = text.slice(0, text.length - rest.length).replace(/[+\-\u2212]\s*$/, "");
+  // The scan has read the dash of "->" too.
+  if (!next || (next[1] && formula.length + rest.length < text.length)) return text;
+  return `${formula} ${next[1] ? wordOf("", next[1]) : ""}${rest.slice(next[0].length)}`;
+}
+
+/** A text with its signs as words. Behind dice that take no mode, "2d6 >", they are part of the name. */
+export function signsRead(text: string): string {
+  const { terms, rest } = scan(text);
+  if (!acceptsRollMode(formatFormula(terms))) return text;
+  return text.slice(0, text.length - rest.length) + rest.replace(SIGN_NEXT, wordOf).replace(SIGN_LAST, wordOf);
 }
 
 /** A text with the modes from its front behind the formula. One that is no roll stays as it is. */

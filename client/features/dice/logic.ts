@@ -12,7 +12,7 @@ import { cutText } from "#shared/storable.ts";
 import { distance } from "../search/match.ts";
 import { keepWords, NUMBER_WORD } from "./keepWords.ts";
 import { DAMAGE_WORD } from "./options.ts";
-import { modesAhead, modesApart, modesBehind } from "./modePlaces.ts";
+import { modesAhead, modesApart, modesBehind, signsRead } from "./modePlaces.ts";
 import { AGAINST, DICE_AMONG, holdsThreat, spacedDice, TABLE_AHEAD } from "./spacedDice.ts";
 import type { PanelRoll } from "./useDicePanel.ts";
 
@@ -354,7 +354,7 @@ export function typedText(typed: string): ReadText & { either?: ReadText & { ask
   const ahead = modesAhead(masked);
   const { text, either } = spacedDice(signedText(ahead?.rest ?? masked));
   const read = (spaced: string): ReadText => {
-    const kept = keepWords(modesApart(spaced));
+    const kept = keepWords(signsRead(modesApart(spaced)));
     const signed = signedText(kept.text);
     return { ...kept, text: ahead ? modesBehind(signed, ahead.said) : signed };
   };
