@@ -567,6 +567,8 @@ describe("raccoon-vtt roll requests on phones", { timeout: 300_000 }, () => {
     await fold.tap();
     await sheet.getByRole("checkbox", { name: "Players see the DC" }).uncheck();
     await sheet.getByLabel("Note for the players").fill("to hear the guards");
+    // Open, its own fields say it. Folded, its line does.
+    await fold.tap();
     await sheet.getByText("DC hidden. Pass or fail shown. Note: to hear the guards", { exact: true }).waitFor();
     await shots.take(dm, "rolls-sheet-what-players-see");
     await sheet.getByLabel("DC", { exact: true }).press("Enter");
