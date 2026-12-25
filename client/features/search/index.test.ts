@@ -285,6 +285,14 @@ describe("a typed dice formula", () => {
     assert.equal(diceRow("1d20+5 minus 2 adv")?.title, "Roll 1d20+5-2 adv");
     assert.equal(diceRow("4d6 drop lowest")?.title, "Roll 4d6kh3");
     assert.equal(diceRow("4d6 drop lowest, Strength")?.title, "Roll 4d6kh3 Strength");
+    for (const [text, title] of [["1 d 20 + 5", "Roll 1d20+5"], ["4 d 6", "Roll 4d6"], ["4 d6 drop lowest", "Roll 4d6kh3"], ["4d 6", "Roll 4d6"], ["d%", "Roll 1d100"], ["1d8+3 + 2 d6 fire", "Roll 1d8+3+2d6 fire"]] as const) assert.equal(diceRow(text)?.title, title);
+  });
+
+  test("a word that looks like a slip is asked about on the row, as a pick rolls at once", () => {
+    for (const [text, asks] of [["4d6 drop lowst", "Did you mean lowest?"], ["1d20 advantge", "Did you mean advantage?"], ["2d6 frie", "Did you mean fire?"], ["2d6 fire", undefined]] as const) {
+      assert.equal(diceRow(text)?.description, asks);
+      assert.equal(diceRow(text)?.title, `Roll ${text}`);
+    }
   });
 
   test("its row rolls what the typed text rolls, with a mode in any marks", () => {
@@ -306,7 +314,7 @@ describe("a typed dice formula", () => {
   });
 
   test("anything else is no row", () => {
-    for (const text of ["dmg", "d", "2", "3d", "dex save", "2d0", "2d6+ fire", "1d20+5 attack, 1d4", "4d6 keep 3", "4d6 keep the top three of", "1d20 ".concat("x".repeat(200))]) assert.equal(diceRow(text), null, text);
+    for (const text of ["dmg", "d", "2", "3d", "dex save", "2d0", "2d6+ fire", "Feed 3 goblins", "1d20+5 d4 bless", "2d6 + 1 d4 cold", "1d20+5 attack, 1d4", "4d6 keep 3", "4d6 keep the top three of", "1d20 ".concat("x".repeat(200))]) assert.equal(diceRow(text), null, text);
   });
 });
 

@@ -467,7 +467,7 @@ function finish(role: SearchRole, b: Builder): SearchIndex {
  */
 export function diceRow(text: string): SearchEntry | null {
   const typed = text.trim();
-  if (typed.length > TYPED_CHARS || !/d\d/i.test(typed)) return null;
+  if (typed.length > TYPED_CHARS || !/d\s*[\d%]/i.test(typed)) return null;
   const { text: read, shown } = typedText(typed);
   const parsed = splitRollText(read);
   const rolls = typedRolls(typed);
@@ -478,6 +478,8 @@ export function diceRow(text: string): SearchEntry | null {
     kind: "dice",
     title: ROW_WORDS.roll(said),
     where: ROW_WORDS.dice,
+    // The question the Dice field shows before its reading, as the pick rolls at once.
+    ...(rolls.asks ? { description: rolls.asks } : {}),
     icon: "dice",
     // "Lost (adv)" has Advantage, and "adv Lost" has none.
     act: { t: "roll", text: JSON.stringify(typedRolls(said)) === JSON.stringify(rolls) ? said : typed },
