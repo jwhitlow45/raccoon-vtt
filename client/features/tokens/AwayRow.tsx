@@ -1,7 +1,8 @@
-import { useId, useRef, useState } from "react";
+import { useId, useRef } from "react";
 import { aboutOf, Remove, RemoveStep, Together, type RemoveSign } from "../../components/kinds/index.ts";
 import { useQuestionUnder } from "../../components/questionUnder.ts";
 import { useSwapGuard } from "../../components/swapGuard.ts";
+import { useArmed } from "../../components/useArmed.ts";
 import { theme } from "../../lib/theme.ts";
 import { useKeyed } from "./keyed.ts";
 
@@ -16,9 +17,14 @@ import { useKeyed } from "./keyed.ts";
  * to scroll for it, and its red button would then come up to where the finger
  * is. So it stands clear over that spot (components/questionUnder.ts), and the
  * second tap of a double tap does nothing there either.
+ *
+ * The question closes as soon as another thing would go than the one it was
+ * asked about: "Delete 3 tokens?" reads the same after one of the three was
+ * swapped for a fourth. Where the same thing would go and only the words are
+ * new, as after a rename, it stays and can be answered once they can be read.
  */
 export function AwayRow(props: {
-  /** What the answer takes away (components/kinds/asking.ts aboutOf). */
+  /** What the answer takes away, by its ids alone (components/kinds/asking.ts aboutOf): the question closes once they change. */
   about: string;
   /** The button's word, "Delete". */
   children: string;
@@ -34,7 +40,7 @@ export function AwayRow(props: {
   /** Runs while the question still stands, with the row, for a caller that hands the focus on. */
   onRemove(row: HTMLElement | null): void;
 }) {
-  const [asks, setAsks] = useState(false);
+  const [asks, setAsks] = useArmed(props.about);
   const row = useRef<HTMLDivElement>(null);
   const lostId = useId();
   const keyed = useKeyed();

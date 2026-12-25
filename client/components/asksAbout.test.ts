@@ -34,7 +34,8 @@ const { RoomScope, RoomScopeProvider } = await import("../state/scope.ts");
  * or a list closes up and brings another row to the place that asked. So
  * each question says what it is `about` (kinds/asking.ts aboutOf). Once that
  * changes, one asked in a button's own place is gone, and one that stands
- * open takes no answer until its new words could be read.
+ * open takes no answer until its new words could be read. Where its words
+ * would not show the change, the place that asked closes it (AwayRow.tsx).
  */
 
 // The test page has no layout, so nothing scrolls.
@@ -237,12 +238,11 @@ describe("the room changes under a question", () => {
     const group = (ids: string[]) => createElement(AwayRow, { about: Kinds.aboutOf(ids), lost: "Their notes go too.", question: `Delete ${ids.length} tokens?`, onRemove: () => (deleted = ids), children: "Delete" });
     const r = await drawn(group(["a", "b"]));
     await press(r.button("Delete\u2026"), 0);
-    const asked = performance.now();
-    await new Promise((later) => setTimeout(later, 60));
     await r.show(group(["a", "b", "c"]));
-    await pointer(r.button("Delete"), { at: asked + LATER });
+    assert.deepEqual(r.buttons().map((b) => b.textContent), ["Delete\u2026"], "the question about two is gone");
+    await press(r.button("Delete\u2026"));
     assert.deepEqual(deleted, []);
-    await press(r.button("Delete"));
+    await press(r.button("Delete"), 3 * LATER);
     assert.deepEqual(deleted, ["a", "b", "c"], "a yes to three");
   });
 
@@ -332,7 +332,6 @@ const BY_HAND: Readonly<Record<string, string>> = {
   "client/features/search/SearchSheet.tsx": "holds the about (chipMenus.ts asksFor)",
   "client/features/sound/engine/useSoundAsk.ts": "about this device's own sound",
   "client/features/sound/music/Maker.tsx": "any edit takes it back",
-  "client/features/tokens/AwayRow.tsx": "opened, and its RemoveStep has the about",
   "client/features/tokens/CharactersPanel.tsx": "opened, and its Finish waits as it changes (useAnswersOnceRead)",
   "client/features/tokens/characterPage.ts": "holds the draft it asked about",
   "client/features/tokens/MaxHpChoice.tsx": "asks only while the field holds that number",
