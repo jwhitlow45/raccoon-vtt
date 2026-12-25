@@ -12,7 +12,7 @@ import type { ChipItem } from "../pages/chipMenus.ts";
 import type { Live, LiveNode } from "./testing/live.ts";
 
 const { createElement, useState } = await import("react");
-const { live } = await import("./testing/live.ts");
+const { live, LiveNode: Node } = await import("./testing/live.ts");
 const { Button } = await import("./Button.tsx");
 const { SheetRow } = await import("../features/scenes/SceneSheet.tsx");
 const Scenes = await import("../features/scenes/controls.tsx");
@@ -77,6 +77,26 @@ describe("a question asked in place", () => {
       assert.equal(pressed(asker, 100, 300), 0, "nor from a third tap");
       assert.equal(pressed(asker, 200, PRESS_AGAIN_MS + 100), 1, "the question still stands after them");
       assert.equal(pressed(asker, PRESS_AGAIN_MS + 100), 1);
+    });
+  }
+
+  for (const name of ["the scenes' ConfirmButton", "the tokens' ConfirmButton"]) {
+    test(`of ${name} is the button's name also where it has a line of its own and the button keeps its words`, (t) => {
+      // A row just wide enough for the resting words.
+      t.mock.method(Node.prototype, "getBoundingClientRect", function (this: LiveNode) {
+        const width = this.type === "button" ? this.words.length * 8 : 60;
+        return { left: 0, right: width, top: 0, bottom: 44, width, height: 44 };
+      });
+      const page = live(createElement("div", null, ASKERS[name]!(() => {}), createElement("i")));
+      const button = () => page.page.body.all().find((n) => n.type === "button")!;
+      const rest = button().words;
+      page.click(button(), performance.now());
+      const { words } = page.page.body;
+      const question = words.replace(rest, "");
+      assert.match(question, /again$/, `the question stands beside the button, which keeps its words: ${words}`);
+      assert.equal(button().words, rest);
+      assert.equal(button().props["aria-label"], question);
+      page.unmount();
     });
   }
 

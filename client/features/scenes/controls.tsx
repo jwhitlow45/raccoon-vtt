@@ -196,7 +196,8 @@ export function ConfirmButton(props: { label: string; confirm: string; worded?: 
       variant="danger"
       armed={armed}
       title={props.title}
-      aria-label={accessibleName(armed ? confirm : props.label, props.title)}
+      // With the question on a line of its own the button still shows its label, so its name must ask.
+      aria-label={place.line ? confirm : accessibleName(armed ? confirm : props.label, props.title)}
       disabled={props.disabled}
       onClick={() => {
         if (armed) {
