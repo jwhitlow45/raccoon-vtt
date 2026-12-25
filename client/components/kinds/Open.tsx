@@ -15,7 +15,13 @@ import { atTheEnd, SIGNS, type OwnIcon } from "./signs.ts";
  * the page itself and where a popover's `anchorProps` are spread
  * (components/Popover.tsx), which say it. `sign` is the form with no words:
  * three dots at the end of a row, three lines for a page's menu, with
- * `children` as the name.
+ * `children` as the name. What it opens over the page leaves a box on it. A
+ * part it unfolds under its own row says itself that it is open, and the box
+ * would reach past the row's end, on a phone up to the screen's edge.
+ *
+ * `alone` leaves its own icon, with `children` as the name, for a header too
+ * narrow for the words. It has no arrow then, so the icon is one that names
+ * a thing and never an act.
  *
  * `alone` leaves its own icon, with `children` as the name, for a header too
  * narrow for the words. It has no arrow then, so the icon is one that names
@@ -39,7 +45,8 @@ export function Open(props: OwnProps & { children: string; open: boolean; menu?:
   const aria = { "aria-expanded": open, "aria-haspopup": menu ?? rest["aria-haspopup"], "aria-controls": open ? (controls ?? rest["aria-controls"]) : undefined, "aria-describedby": [rest["aria-describedby"], describes ? detailId : null].filter(Boolean).join(" ") || undefined };
   const state = open ? "chosen" : "rest";
   const lone = sign ? SIGNS[sign] : alone ? icon : undefined;
-  if (lone) return <Press {...rest} {...aria} kind="openIcon" state={state} face={{}} alone={{ icon: lone, name: children }} />;
+  const unfolds = aria["aria-haspopup"] === undefined;
+  if (lone) return <Press {...rest} {...aria} kind="openIcon" state={unfolds ? "rest" : state} face={{}} alone={{ icon: lone, name: children }} />;
   const before = leading ?? (players ? <Sign name={players === "see" ? SIGNS.seen : SIGNS.unseen} /> : icon ? <Sign name={icon} /> : undefined);
   const quiet = detail === undefined ? undefined : { words: detail, id: describes ? detailId : undefined, color: off ? theme.color.textDisabled : theme.color.textMuted };
   return <Press {...rest} {...aria} kind="open" state={state} face={{ before, words: children, detail: quiet, after: <Sign name={open ? SIGNS.opened : SIGNS.opens} /> }} />;

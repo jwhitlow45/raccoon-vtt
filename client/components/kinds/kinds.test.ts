@@ -211,6 +211,13 @@ describe("what a control says of its state", () => {
     }
   });
 
+  test("open, the sign alone has a box over what covers the page and none over a part of its own row", () => {
+    const opened = (menu?: "menu" | "dialog") => tagOf(html(h(Open, { open: true, sign: "dots", menu, onClick: go, children: "Goblin options" })));
+    for (const menu of ["menu", "dialog"] as const) assert.ok(opened(menu).includes("data-chosen"), menu);
+    assert.ok(opened().includes('aria-expanded="true"') && !opened().includes("data-chosen"));
+    assert.ok(opened().includes("data-taps"), "a mouse finds it as while shut");
+  });
+
   test("Go says where you are, and a row says why it is off and keeps its place in the Tab order", () => {
     assert.ok(tagOf(html(h(Go, { here: true, children: "Stat block" }))).includes('aria-current="page"'));
     const row = html(h(GoRow, { onClick: go, why: "Not on this scene", detail: "12 of 17 HP", children: "Mara" }));

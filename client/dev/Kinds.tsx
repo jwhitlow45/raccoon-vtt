@@ -750,7 +750,7 @@ const KINDS: readonly Parameters<typeof Kind>[0][] = [
       ],
       [
         "Dots, open",
-        <Open open sign="dots">
+        <Open open sign="dots" menu="menu">
           More for Goblin
         </Open>,
       ],
