@@ -215,8 +215,12 @@ export default function LogPanel(props: PanelProps) {
   editedRow.current = () => (inField === null || shortRef.current ? null : rowOf(listRef.current, folded.into.get(inField) ?? inField));
   // Whether the reader has the message being edited in view, or has scrolled on past it to read what came since.
   const seesEdited = useRef(false);
-  // Where the pane stopped for that message, short of the log's end. A reader still there follows the end again once the edit is over.
-  const stopped = useRef<number | null>(null);
+  // Where the pane stopped for that message, short of the log's end, and how far down it the message stands (roomOver). A reader still there follows the end again once the edit is over and a new row comes.
+  const stopped = useRef<{ at: number; id: string; over: number } | null>(null);
+  const stopAt = (el: HTMLElement, row: HTMLElement) => {
+    stopped.current = { at: el.scrollTop, id: row.getAttribute("data-log-id")!, over: roomOver(el, row) };
+  };
+  const lastRow = useRef<string | null>(null);
   const toEnd = (el: HTMLElement) => {
     const newest = listRef.current?.lastElementChild as HTMLElement | null | undefined;
     if (shortRef.current && !atComposer.current) {
@@ -228,7 +232,8 @@ export default function LogPanel(props: PanelProps) {
     // New lines push the message being edited up as far as the pane's top, and no further.
     const past = edited ? -roomOver(el, edited) : 0;
     if (past > 0) el.scrollTop -= past / effectiveZoom(el, el.getBoundingClientRect().width);
-    stopped.current = past > 0 ? el.scrollTop : null;
+    stopped.current = null;
+    if (edited && past > 0) stopAt(el, edited);
     // Between a keyboard and a notice there can be less room than the field and what stands under it: then the field shows from its top.
     const over = shortRef.current && composerRef.current ? pastTop(el, composerRef.current) : 0;
     if (over > 0) el.scrollTop -= over;
@@ -239,7 +244,7 @@ export default function LogPanel(props: PanelProps) {
     const edited = editedRow.current();
     // 2 px are rounding, here and below.
     seesEdited.current = edited !== null && roomOver(el, edited) > -2;
-    if (stopped.current !== null && !shortRef.current && Math.abs(el.scrollTop - stopped.current) < 2) return;
+    if (stopped.current !== null && !shortRef.current && Math.abs(el.scrollTop - stopped.current.at) < 2) return;
     stopped.current = null;
     const past = !shortRef.current ? null : newest ? pastTop(el, newest) : 0;
     const left = el.scrollHeight - el.scrollTop - el.clientHeight;
@@ -318,6 +323,9 @@ export default function LogPanel(props: PanelProps) {
   useLayoutEffect(() => {
     const kept = anchor.current;
     const el = scrollParent(listRef.current);
+    const last = listRef.current?.lastElementChild?.getAttribute("data-log-id") ?? null;
+    const noNewRow = last === lastRow.current;
+    lastRow.current = last;
     if (kept) {
       // The rows have not moved yet: a commit of new live lines came first.
       if (kept.rows === history.rows) return;
@@ -335,6 +343,14 @@ export default function LogPanel(props: PanelProps) {
         sentRef.current = false;
         return;
       }
+    }
+    // A Save's answer ends the edit and brings its line in one draw. An edit is no new row to follow, so the message stays where the reader has it. In a full log the line pushes the oldest row out, so it is the row that is held and not the scroll.
+    const stop = noNewRow && inField === null && !sentRef.current && !shortRef.current ? stopped.current : null;
+    const held = stop ? rowOf(listRef.current, stop.id) : null;
+    if (el && stop && held) {
+      el.scrollTop += (roomOver(el, held) - stop.over) / effectiveZoom(el, el.getBoundingClientRect().width);
+      stopped.current = { ...stop, at: el.scrollTop };
+      return;
     }
     // Somebody who writes stays at the composer, whatever the last scroll told, and who has sent sees the message go in.
     const writing = atField.current && (composerRef.current?.closest("form")?.contains(document.activeElement) ?? false);
@@ -368,7 +384,7 @@ export default function LogPanel(props: PanelProps) {
     // It was the edit that moved a reader at the end, who has not left it.
     if (!following || atEnd.current) return;
     atEnd.current = true;
-    stopped.current = el.scrollTop;
+    stopAt(el, row);
   };
   useLayoutEffect(() => showEdited.current(), [inField]);
 

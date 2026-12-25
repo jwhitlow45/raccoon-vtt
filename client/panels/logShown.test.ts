@@ -293,6 +293,16 @@ async function editingNewest(zoom = 1) {
       await settled();
       body.dispatchEvent(new PageEvent("scroll", { bubbles: false }));
     },
+    /** One more line comes in, which pushes the oldest out of a `full` log. */
+    comes: (entry: LogEntry, full = false) => m.store.setState({ view: m.view([...m.store.getState().view.log.slice(full ? 1 : 0), entry]) } as never),
+    ends: (saved: boolean) => endEdit(slot, "p1", openEdit(slot.getState().composer)!, saved),
+    /** All of it drawn, with the composer's change of height and the scroll the browser tells of. */
+    drawn: async () => {
+      await settled();
+      watched.get(body)!();
+      body.dispatchEvent(new PageEvent("scroll", { bubbles: false }));
+      await settled();
+    },
     end: async () => {
       proto.getBoundingClientRect = measured;
       await m.end();
@@ -318,6 +328,37 @@ test("new lines push the message being edited up to the top of the view and no f
     await p.upTo(31);
     assert.equal(p.left(), 0);
     await p.end();
+  }
+});
+
+test("the message just edited stays where it was as its new words come in, with the end of the edit or after it, and so it does for another edit", async () => {
+  const edited = { ...line(31), revises: "13:0", text: "Line 13, corrected" };
+  const another = { ...line(31), revises: "20:0", text: "Line 20, corrected" };
+  for (const zoom of [1, 1.3]) {
+    // In a full log each line that comes pushes the oldest out, an edit's too.
+    for (const full of [false, true]) {
+      for (const way of ["at once", "end first", "words first", "another after Cancel"]) {
+        const p = await editingNewest(zoom);
+        const where = `${way}, ${full ? "a full log" : "room left"}, ${zoom * 100}%`;
+        await p.upTo(30);
+        assert.equal(p.top("13:0"), 8);
+        if (way === "words first") {
+          p.comes(edited, full);
+          await p.drawn();
+          p.ends(true);
+        } else {
+          p.ends(way !== "another after Cancel");
+          if (way !== "at once") await p.drawn();
+          p.comes(way === "another after Cancel" ? another : edited, full);
+        }
+        await p.drawn();
+        assert.equal(p.top("13:0"), 8, where);
+        p.comes(line(32), full);
+        await p.drawn();
+        assert.equal(p.left(), 0, `the next line is followed: ${where}`);
+        await p.end();
+      }
+    }
   }
 });
 

@@ -950,6 +950,11 @@ describe("chat: messages one tap away, and answers to one person", { concurrency
     await pace(page);
     await editField(page).press("Enter");
     await waitFor("focus on the row", async () => ((await focused(editOf(page, "A line mended"))) ? true : null));
+    // The composer has changed its height within the next frames, which is when a list that follows would have gone.
+    await page.waitForTimeout(300);
+    const [saved, foot, body] = [(await rowOf(page, "A line mended").boundingBox())!, (await form(page).boundingBox())!, (await page.locator("[data-pane-body]").filter({ has: field(page) }).last().boundingBox())!];
+    assert.ok(saved.y >= body.y - 1 && saved.y + saved.height <= foot.y + 1, `the message just saved stands at ${JSON.stringify({ saved, foot, body })}`);
+    await shots.take(page, "chat-9-saved-in-view-upright");
     await ops.send({ t: "log.chat", text: "And back to the end." });
     await newest(page, "And back to the end.");
     await sheetOf(page).getByRole("button", { name: `Close ${CHAT}` }).tap();
