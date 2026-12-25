@@ -294,22 +294,26 @@ describe("fe-scenes: the list of scenes and its pages", { timeout: 900_000 }, ()
   });
 
   test("fe10scenes-4. Delete at the end of the settings asks under itself, and a double tap deletes nothing", async () => {
-    for (const size of [WIDE, PHONE]) {
-      const at = `${size.width}x${size.height}`;
+    for (const [size, scale] of [[WIDE, 1], [PHONE, 1], [{ width: 320, height: 568 }, 1.3]] as const) {
+      const at = `${size.width}x${size.height} ${scale * 100}%`;
       await ops.send({ t: "room.setPlayerScene", sceneId: run.keep });
-      const panel = await reopenAt(size, 1);
+      const panel = await reopenAt(size, scale);
       await panel.locator(`[data-search-page="scene:${run.mill}"]`).getByRole("button", { name: /^Mill/ }).click();
       await waitFor("the DM on the Mill", () => dmSocket.you?.sceneId === run.mill || null);
       const ask = button(panel, "Delete scene…");
       await dm.waitForTimeout(PAST);
+      await ask.scrollIntoViewIfNeeded();
+      const spot = (await ask.boundingBox())!;
       await twice(ask);
       const step = panel.getByRole("group", { name: /^Delete Mill\?/ });
       await step.waitFor();
+      const red = (await button(step, "Delete scene").boundingBox())!;
+      assert.ok(red.y >= spot.y + spot.height || red.y + red.height <= spot.y || red.x >= spot.x + spot.width || red.x + red.width <= spot.x, `${at}: the red button came up where the opener was tapped`);
       await dm.waitForTimeout(300);
       assert.ok(sceneAt(run.mill), `${at}: two taps deleted the scene`);
       const last = step.locator("xpath=../..");
-      assert.deepEqual(await sweep(last, 1, at), []);
-      await shots.take(dm, `fe10scenes-delete-${at}`);
+      assert.deepEqual(await sweep(last, scale, at), []);
+      await shots.take(dm, `fe10scenes-delete-${size.width}x${size.height}`);
       await button(step, "Cancel").click();
       await step.waitFor({ state: "detached" });
       await focusIs(/^Delete scene/, "after Cancel");
