@@ -258,6 +258,16 @@ describe("the ways", () => {
     assert.match(newScene([pick("vtt")]).html(), /Choose files/);
   });
 
+  test("a file that made its scene, of one floor or several, clears the form and leaves, so nothing holds an update's reload", () => {
+    const scope = new RoomScope();
+    const made: Step = (form) => (form.get("the way of a file", (p) => typeof p.onMade === "function" && "sceneCount" in p).onMade as () => void)();
+    const { did, waits } = newScene([typeName("Cave"), grid("hexRows"), pick("vtt"), made], room(), "dm", scope);
+    assert.deepEqual(did, ["left"]);
+    assert.equal(waits, null);
+    const { name, way, shapePick } = scope.get(newSceneSlot).getState();
+    assert.deepEqual([name, way, shapePick], ["", "mat", null]);
+  });
+
   test("Cancel clears the form and leaves", () => {
     const run = newScene([pick("builder"), typeName("Crypt"), grid("hexRows"), press("Cancel")]);
     assert.deepEqual([run.did, run.sent], [["left"], []]);

@@ -248,12 +248,16 @@ export function NewScene(props: { sceneCount: number; close: PanelClose; shown: 
     startAt("mat");
   };
 
+  /** Whatever made or gave up the scene, nothing of this form is left for the next one. */
+  const done = () => {
+    startOver();
+    props.onLeave();
+  };
+
   const cancel = () => {
     const working = status.busy;
     stopWork();
-    if (working) return;
-    startOver();
-    props.onLeave();
+    if (!working) done();
   };
 
   /** The grid the form shows for a kind: the DM's pick, or the kind's start. */
@@ -273,8 +277,7 @@ export function NewScene(props: { sceneCount: number; close: PanelClose; shown: 
   const open = (id: string, tool: string | null, left?: Left | null) => {
     pauseAnchoring(formRef.current);
     openMadeScene(scope, actions, id, left);
-    startOver();
-    props.onLeave();
+    done();
     if (tool) {
       ui.setTool(tool);
       props.close({ placing: true });
@@ -602,7 +605,7 @@ export function NewScene(props: { sceneCount: number; close: PanelClose; shown: 
         {props.shown ? page : null}
         {/* It stays while the page or its way is away: its dialog may still be making the scene. */}
         <div hidden={!props.shown || full || way !== "vtt"} style={{ minHeight: heldRoom.current }}>
-          <UvttNewScene sceneCount={props.sceneCount} onMade={props.onLeave} />
+          <UvttNewScene sceneCount={props.sceneCount} onMade={done} />
         </div>
         {/* Where a hidden Map builder or Dungeon generator comes back (docs/design/design-v1-features.md 6, the newScene home). */}
         {props.shown && !full ? <HiddenHere home="newScene" /> : null}
@@ -634,9 +637,7 @@ export function NewScene(props: { sceneCount: number; close: PanelClose; shown: 
           onClose={(made) => {
             setGenerate(null);
             // A dungeon is on its way, so the form starts over as a Create does, and a second Make makes no second scene.
-            if (!made) return;
-            startOver();
-            props.onLeave();
+            if (made) done();
           }}
           onMade={(id, left) => {
             setGenerate(null);
