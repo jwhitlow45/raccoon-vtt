@@ -459,7 +459,7 @@ Today the token bar (`role="dialog"`, named "Thorn actions", `TokenActionBar.tsx
 | Outliner (d-tab-outliner, p-dm-sheet-outliner) | Chips fine, weight 500 rows, "Under fog" pills. | Chip, Row and muted Tags. | features/outliner/* |
 | Library (d-tab-library) | A hint line at 14 px. | Empty. | panels/LibraryPanel.tsx, features/images/LibraryGrid.tsx |
 | Areas (d-tab-areas, p-player-sheet-areas), part 7 | Plain text. A 4 px stripe on area cards. An in-body "‹ Areas" on the damage page. | Empty. Stripe 3 px. The damage page is a subpage with "Back to Areas" in the header. | features/areas/AreasPanel.tsx, AreaDamage.tsx |
-| Log (d-tab-log, p-player-sheet-log) | A white checkbox for "Chat only". Olive Send. | "Chat only" stays a checkbox, as a filter, now dark. Show older and Export as small buttons. Disabled per F1. Whisper marks keep `accentSoft`. | panels/LogPanel.tsx, features/log/* |
+| Log (d-tab-log, p-player-sheet-log) | A white checkbox for "Chat only". Olive Send. | "Chat only" applies at once, so it is a switch, now named "Messages only". Show older and Export as small buttons. Disabled per F1. Whisper marks keep `accentSoft`. | panels/LogPanel.tsx, features/log/* |
 | Journal (d-tab-journal, p-player-sheet-journal) | "New page" is a small primary. A page has an in-body "‹ Journal" in accent. | A block primary, as in Characters. Empty for no pages. A page is a subpage named by its title, with "Back to Journal" in the header. | features/journal/* |
 | DM (d-tab-dm, p-dm-sheet-dm) | Four primaries, 15 px sentence-case headings. | Sections with SectionLabels ("Players' view", "Undo", "Handouts", "Player link", "Table display"). View, Show a handout, Show the player link and Add a TV become secondary. Switch rows. The "viewing as" banner is a Notice in the highlight tone. | panels/DmPanel.tsx, features/dm/*, features/handouts/* |
 | Menu (d-tab-menu, p-player-sheet-menu) | "Copy player link" in accent text. In-body back links. | "Copy player link" as a quiet small button with the copy icon. Menu items as card Rows. Subpages name themselves through `usePanelHeader`, with "Back to Menu" (F10). | panels/MenuPanel.tsx |
@@ -536,9 +536,9 @@ It keeps its black stage, its large type and its lack of chrome. Only its banner
 
 One rule per place, so a control's look says how it behaves:
 
-- In a panel, a setting that takes effect at once is a **Switch row**: `role="switch"`, a fixed name (the setting's name), the state in `aria-checked`, the help as its description.
+- In a panel, a setting that takes effect at once, or a filter on its own over the panel's list, as Chat's "Messages only", is a **Switch row**: `role="switch"`, a fixed name (the setting's name), the state in `aria-checked`, the help as its description.
 - In a tool's options bar or a pane, an option that takes effect at once is a **pressed button** with a fixed name that says what pressed means, and `aria-pressed`, as "DM only", "Snap" and the token bar's "Hidden" are already. A switch row does not fit a bar.
-- An option that a button then submits, a filter, a pick-several list and a mixed state are **checkboxes**.
+- An option that a button then submits, a pick-several list, filters picked together, as "Legendary" and "Has a lair" for monsters, and a mixed state are **checkboxes**.
 - An action pair whose label names what a tap does (Edit and Done, Reorder and Done, Hide and Show, Add and Done) is a plain button and stays as it is.
 
 | Today | Where | After |
@@ -550,7 +550,8 @@ One rule per place, so a control's look says how it behaves:
 | `Toggle` (tokens/ui.tsx), a checkbox row that applies at once | TokenPanel.tsx:229 "Hide the name from players", :285 "Hidden from players", :291 "Locked", :292 "Always visible, even under fog", TokenSight.tsx:64 "Shares sight with the party", StatsSection.tsx:77 "Hovers" | Switch |
 | `Toggle` (tokens/ui.tsx), pick-several or filter | TokenPanel.tsx:330 owners, CharacterCard.tsx:119 played by, MonsterFilters.tsx:274-275 | Checkbox |
 | `Toggle` (tokens/ui.tsx) submitted by a button | JournalEditor.tsx:297, PinPane.tsx:222, RequestSheet.tsx:180, EncountersPanel.tsx:353-354,412, EffectsSection.tsx:432,440, CharactersPanel.tsx:367, MonstersPanel.tsx:182,193-194, MonsterImage.tsx:133 | Checkbox |
-| Native checkboxes | LogPanel.tsx:150 "Chat only" (a filter), SceneSettings.tsx:337, SceneSheet.tsx:141, HandoutsSection.tsx:200, ImportDialog.tsx:496, HpSection.tsx:125, GroupMoreSheet.tsx:158 (mixed), Home.tsx:381 | Checkbox, dark through `color-scheme` |
+| Native checkboxes | SceneSettings.tsx:337, SceneSheet.tsx:141, HandoutsSection.tsx:200, ImportDialog.tsx:496, HpSection.tsx:125, GroupMoreSheet.tsx:158 (mixed), Home.tsx:381 | Checkbox, dark through `color-scheme` |
+| "Chat only", a native checkbox | LogPanel.tsx:150 | Switch "Messages only" |
 | "Fog is on" and "Fog is off" | SceneSettings.tsx:41-45 | Switch "Fog" |
 | "Shown" and "Hidden" under "Grid lines" | SceneSettings.tsx:186 | Switch "Grid lines" |
 | "Players see only what their characters see" and "Players see everything you reveal" | VisionSettings.tsx:47-51 | Switch "Party vision", whose help says which way it is |
