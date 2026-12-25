@@ -99,19 +99,6 @@ export function commitDraft(label: Pick<Label, "x" | "y" | "text" | "size">, dra
   return { kind: "update", label: { x: label.x, y: label.y, text, size: draft.size } };
 }
 
-/** How long Delete waits for its second tap, as the app's other confirm buttons do. */
-export const CONFIRM_MS = 4_000;
-
-/** Whether Delete, first tapped at `armedAt`, is waiting for its second tap. */
-export function deleteArmed(armedAt: number | null, now: number): boolean {
-  return armedAt !== null && now - armedAt >= 0 && now - armedAt < CONFIRM_MS;
-}
-
-/** A tap on Delete: the first arms it, a second while armed deletes. */
-export function tapDelete(armedAt: number | null, now: number): { armedAt: number | null; confirmed: boolean } {
-  return deleteArmed(armedAt, now) ? { armedAt: null, confirmed: true } : { armedAt: now, confirmed: false };
-}
-
 /**
  * Whether an Escape closes the pane. A modal dialog over the room takes it,
  * and so does a text field outside the pane, which uses Escape to drop its

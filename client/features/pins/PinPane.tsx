@@ -1,11 +1,9 @@
-import { pointerWords } from "../../lib/pointerWords.ts";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { JournalPage, Member, Pin } from "#shared/model.ts";
 import { MAX_NAME } from "#shared/protocol.ts";
-import { Button } from "../../components/Button.tsx";
-import { Checkbox } from "../../components/Checkbox.tsx";
-import { Input, Select } from "../../components/Field.tsx";
+import { HeaderDots } from "../../components/HeaderDots.tsx";
 import { Held } from "../../components/Held.tsx";
+import { ActionRow, ChooseLong, Go, Main, TickBox, TypeAlone } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
 import { Help, Note } from "../../components/Panel.tsx";
 import { PaneHeader } from "../../components/SheetHeader.tsx";
@@ -22,10 +20,9 @@ import { useRoomScope } from "../../state/scope.ts";
 import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
 import { requestPan } from "../encounter/pan.ts";
 import { placementSlot } from "../tokens/placement.ts";
-import { CONFIRM_MS, paneEscape, panePlacement, sheetPanAnchor, SHEET_BELOW_PX, tapDelete } from "../builder/labelEdit.ts";
+import { paneEscape, panePlacement, sheetPanAnchor, SHEET_BELOW_PX } from "../builder/labelEdit.ts";
 import { useReturnOnClose } from "../../lib/opener.ts";
 import { labelPaneFrame, PANE_HEIGHT_UNMEASURED } from "../builder/labelPaneFrame.ts";
-import { PaneFooter } from "../builder/PaneFooter.tsx";
 import { accessText, groupPages } from "../journal/draft.ts";
 import { journalSlot } from "../journal/store.ts";
 import { closedAnswerText, editDraft, pendingCloseText, saveAnswered, saveNotSent, saveSent, saveState } from "../journal/pendingSave.ts";
@@ -109,7 +106,7 @@ export default function PinPane(props: { pin: Pin; camera: Camera; viewport: Siz
   return (
     <>
       <div ref={paneRef} role="dialog" aria-label="Edit pin" data-map-pane="" style={{ ...labelPaneFrame(place), overflowY: "auto", overscrollBehavior: "contain", color: theme.color.text }}>
-        {/* Keyed by pin, so a draft or an armed Delete never carries over to the next pin tapped. */}
+        {/* Keyed by pin, so a draft or a Delete that asks never carries over to the next pin tapped. */}
         <DraftScope value={drafts}>
           <PinEditor key={pin.id} pin={pin} onClose={props.onClose} dismissRef={dismissRef} sheet={sheet} controls={swipe.controls} />
         </DraftScope>
@@ -134,7 +131,6 @@ export function PinEditor(props: { pin: Pin; onClose(): void; dismissRef: { curr
   // Only Done sends it, so a swipe springs back once the draft changed, until Done has sent it (docs/design/design-v1-sheet-swipe.md 4.5).
   useUnsavedSince(draft, !saving);
   const setDraft = (change: (d: PinDraft) => PinDraft) => setState((s) => editDraft(s, change));
-  const [armedAt, setArmedAt] = useState<number | null>(null);
   // A page deleted on another DM device takes the link with it, and the pin is DM only now (rules.ts withPageGone).
   // While Done is pending the draft stays locked, and this runs again once the answer unlocks it.
   const pageGone = draft.pageId !== null && pages[draft.pageId] === undefined;
@@ -164,12 +160,6 @@ export function PinEditor(props: { pin: Pin; onClose(): void; dismissRef: { curr
     input?.focus();
     input?.select();
   }, []);
-
-  useEffect(() => {
-    if (armedAt === null) return;
-    const timer = setTimeout(() => setArmedAt(null), Math.max(0, armedAt + CONFIRM_MS - Date.now()));
-    return () => clearTimeout(timer);
-  }, [armedAt]);
 
   // The pane stays until the server has taken the pin (rules.ts pinSaveAnswer), and says itself why it did not.
   const done = () => {
@@ -210,10 +200,7 @@ export function PinEditor(props: { pin: Pin; onClose(): void; dismissRef: { curr
     props.onClose();
   };
   props.dismissRef.current = close;
-  const tapDeleteButton = () => {
-    const next = tapDelete(armedAt, Date.now());
-    setArmedAt(next.armedAt);
-    if (!next.confirmed) return;
+  const remove = () => {
     actions.dispatch({ t: "pin.remove", pinId: pin.id });
     props.onClose();
   };
@@ -225,7 +212,14 @@ export function PinEditor(props: { pin: Pin; onClose(): void; dismissRef: { curr
   // One column no wider than the pane: a field's own minimum width would otherwise widen it and scroll the pane sideways.
   return (
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
-      <PaneHeader title="Pin" closeLabel={saving ? "Close" : "Close without saving"} onClose={close} grab={props.sheet} controls={props.controls} />
+      <PaneHeader
+        title="Pin"
+        closeLabel={saving ? "Close" : "Close without saving"}
+        onClose={close}
+        actions={<HeaderDots menu={{ label: "More for this pin", items: [{ id: "delete", kind: "remove", title: "Delete pin", about: pin.id, disabled: saving }], onPick: remove }} />}
+        grab={props.sheet}
+        controls={props.controls}
+      />
       {/*
         Held as a whole while Done is pending, as editDraft refuses their edits: the label, the page, the color and DM only.
         The group stops each control and draws it off. Done stays outside it, busy, and Delete waits.
@@ -233,7 +227,7 @@ export function PinEditor(props: { pin: Pin; onClose(): void; dismissRef: { curr
       <Held held={saving} aria-busy={saving}>
         <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
           <div ref={fieldRef}>
-            <Input
+            <TypeAlone
               type="text"
               aria-label="Pin label"
               placeholder="Label (optional)"
@@ -247,34 +241,31 @@ export function PinEditor(props: { pin: Pin; onClose(): void; dismissRef: { curr
                 // A held Enter is still the press that placed the pin, not Done.
                 if (e.key === "Enter" && !e.repeat) done();
               }}
-              style={{ width: "100%" }}
             />
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: theme.space(2), flexWrap: "wrap" }}>
-            <Select
-              aria-label="Linked page"
-              value={draft.pageId ?? ""}
-              onChange={(e) => {
-                const pageId = e.target.value === "" ? null : e.target.value;
-                setDraft((d) => withPage(pin, d, pageId, pages));
-              }}
-              style={{ flex: "1 1 180px", maxWidth: "100%" }}
-            >
-              <option value="">No page</option>
-              {ordered.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.title} ({accessText(p.access, members)})
-                </option>
-              ))}
-            </Select>
-            {draft.pageId !== null && pages[draft.pageId] ? (
-              <Button size="sm" onClick={() => openPage(draft.pageId!)}>
-                Open page
-              </Button>
-            ) : null}
+          {/* The Go stands on the list's own line, and under it where the two don't fit. */}
+          <div style={{ display: "flex", alignItems: "flex-end", gap: theme.space(2), flexWrap: "wrap" }}>
+            <div style={{ flex: "1 1 180px", minWidth: 0 }}>
+              <ChooseLong
+                label="Linked page"
+                value={draft.pageId ?? ""}
+                onChange={(e) => {
+                  const pageId = e.target.value === "" ? null : e.target.value;
+                  setDraft((d) => withPage(pin, d, pageId, pages));
+                }}
+              >
+                <option value="">No page</option>
+                {ordered.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.title} ({accessText(p.access, members)})
+                  </option>
+                ))}
+              </ChooseLong>
+            </div>
+            {draft.pageId !== null && pages[draft.pageId] ? <Go onClick={() => openPage(draft.pageId!)}>Open page</Go> : null}
           </div>
           <Swatches flush label="Pin color" value={draft.color} options={MEMBER_COLORS} onChange={(color) => setDraft((d) => ({ ...d, color }))} />
-          <Checkbox checked={draft.dmOnly} onChange={(on) => setDraft((d) => withDmOnly(d, on))} label="DM only" />
+          <TickBox checked={draft.dmOnly} onChange={(on) => setDraft((d) => withDmOnly(d, on))} label="DM only" />
         </div>
       </Held>
       <div role="status" style={{ fontSize: theme.font.body14 }}>
@@ -292,24 +283,13 @@ export function PinEditor(props: { pin: Pin; onClose(): void; dismissRef: { curr
         </p>
       ) : null}
       {saving ? <Loading text={connected ? "Saving the pin…" : "Waiting for the connection to save…"} /> : null}
-      <PaneFooter>
-        <Button
-          size="sm"
-          variant="danger"
-          armed={armedAt !== null}
-          disabled={saving}
-          icon="delete"
-          iconOnly={armedAt === null ? "always" : undefined}
-          title="Delete this pin"
-          aria-label={armedAt !== null ? pointerWords("Tap again to delete") : "Delete this pin"}
-          onClick={tapDeleteButton}
-        >
-          {armedAt !== null ? pointerWords("Tap again to delete") : "Delete"}
-        </Button>
-        <Button size="sm" variant="primary" busy={saving} disabled={commit.kind === "tooLong"} onClick={done}>
-          {saving ? "Saving…" : "Done"}
-        </Button>
-      </PaneFooter>
+      <ActionRow
+        main={
+          <Main busy={saving} busyWords="Saving the pin" disabled={commit.kind === "tooLong"} onClick={done}>
+            Done
+          </Main>
+        }
+      />
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { LIMITS } from "#shared/limits.ts";
 import { cellWord, isHex, sceneGrid, type Grid } from "#shared/rules/grid.ts";
 import { ABILITY_KEYS, CONDITION_KEYS, MIN_HEIGHT_FT, type AbilityKey, type BuildChunk, type ConditionKey, type SkillKey, type Trap, type TrapAction, type TrapArea, type TrapCheck, type TrapRig, type TrapSound } from "#shared/model.ts";
@@ -8,19 +8,16 @@ import { ABILITY_NAMES, choiceText, SKILLS } from "#shared/rules/skills.ts";
 import { pitOpen, trapCreature, zoneHexes } from "#shared/rules/traps.ts";
 import { floorBelow } from "#shared/rules/floorLinks.ts";
 import { CONDITIONS } from "#shared/srd/conditions.ts";
-import { Button } from "../../components/Button.tsx";
-import { Checkbox } from "../../components/Checkbox.tsx";
-import { ErrorText, FieldRow, Input, Select, TextArea } from "../../components/Field.tsx";
-import { Chip, ChipRow } from "../../components/Chip.tsx";
-import { Group, Help, Note } from "../../components/Panel.tsx";
-import { Segmented } from "../../components/Segmented.tsx";
+import { ErrorText, FieldRow } from "../../components/Field.tsx";
+import { Help, Note } from "../../components/Panel.tsx";
 import { PaneHeader } from "../../components/SheetHeader.tsx";
-import { Switch } from "../../components/Switch.tsx";
 import { useBackClose } from "../../lib/backClose.ts";
 import type { Camera, Insets, Size } from "../../lib/camera.ts";
 import { isComposing } from "../../lib/composing.ts";
 import { displayName } from "../../lib/scene.ts";
+import { Act, ActionRow, Add, ChooseLong, ChooseOne, Fold, Leave, Line, Main, PickAny, Pill, Remove, TickBox, Together, TurnOn, TypeAlone, TypeLong } from "../../components/kinds/index.ts";
 import { SAVED_VALUE_ATTR, useSheetSwipe, type SheetControls } from "../../lib/sheetSwipe.ts";
+import { GAPS } from "../../lib/kindLooks.ts";
 import { boardTheme, theme } from "../../lib/theme.ts";
 import { paneDockFits, useAlertsLane, usePublishPaneLane } from "../../pages/fold.ts";
 import { PaneDockRow, usePaneDock } from "../../pages/RoomDock.tsx";
@@ -31,11 +28,10 @@ import { draftFromTemplate, newDraft, type AreaDraft, type AreaTokens } from "..
 import { paneEscape, panePlacement, sheetPanAnchor, SHEET_BELOW_PX } from "../builder/labelEdit.ts";
 import { useReturnOnClose } from "../../lib/opener.ts";
 import { labelPaneFrame, PANE_HEIGHT_UNMEASURED } from "../builder/labelPaneFrame.ts";
-import { PaneFooter } from "../builder/PaneFooter.tsx";
 import { findDoor } from "../doors/doors.ts";
 import { playTrapSound } from "../encounter/alerts.ts";
 import { requestPan } from "../encounter/pan.ts";
-import { ChoiceRows, ConfirmButton, type RowOption } from "../measure/controls.tsx";
+import { ChoiceRows, type RowOption } from "../measure/controls.tsx";
 import { openAsk } from "../rolls/open.ts";
 import { NumberInput } from "../scenes/controls.tsx";
 import { diceLeft, diceRested, diceTyped, lineLeft, lineRested, lineTyped, NOTE_REST_MS, type DiceState, type LineState } from "./fieldNote.ts";
@@ -166,7 +162,7 @@ export default function TrapPane(props: { trap: Trap; hidden: boolean; camera: C
         hidden={hidden}
         style={{ ...labelPaneFrame(place), overflowY: "auto", overscrollBehavior: "contain", color: theme.color.text, ...(hidden ? { display: "none" } : null) }}
       >
-        {/* Keyed by trap, so a half-typed field or an armed Delete never carries over to the next trap tapped. */}
+        {/* Keyed by trap, so a half-typed field or a Delete that asks never carries over to the next trap tapped. */}
         <TrapEditor key={trap.id} trap={trap} sheet={sheet} onClose={props.onClose} controls={swipe.controls} />
       </div>
       {dock.summary && place.kind === "sheet" && !hidden ? <PaneDockRow ref={dock.row} pane={paneRef} bottom={place.bottom} summary={dock.summary} onClose={() => closeRef.current()} /> : null}
@@ -190,6 +186,8 @@ function TrapEditor(props: { trap: Trap; sheet: boolean; onClose(): void; contro
   const [open, setOpen] = useState<ReadonlySet<Part>>(() => new Set());
   const [askUses, setAskUses] = useState(false);
   const setOffId = useId();
+  const whoId = useId();
+  const intoId = useId();
   if (!rig) return null;
 
   const update = (patch: TrapPatch) => actions.dispatch({ t: "trap.update", trapId: trap.id, patch });
@@ -256,148 +254,170 @@ function TrapEditor(props: { trap: Trap; sheet: boolean; onClose(): void; contro
       {/* The groups stack as the token panel's do, their lines doing the parting (docs/design/design-v1-look-pass-2.md 2.6). */}
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)" }}>
         {/* No summary: the pane's title already shows the name. */}
-        <Group label="Name" holds="rows" {...fold("name")}>
-          <TextField label="Name" value={trap.name} max={MAX_NAME} required="A trap needs a name." onSave={(name) => name && update({ name })} />
-          <Help>Players see this name once the trap is found.</Help>
-        </Group>
+        <Fold title="Name" {...fold("name")}>
+          <Together>
+            <TextField label="Name" value={trap.name} max={MAX_NAME} required="A trap needs a name." onSave={(name) => name && update({ name })} />
+            <Help>Players see this name once the trap is found.</Help>
+          </Together>
+        </Fold>
 
-        <Group label="Trigger" summary={triggerSummary({ zone: trap.zone, rig })} holds="rows" {...fold("when")}>
-          {squares ? (
-            <div role="group" aria-label="Trigger" style={{ display: "grid", gap: theme.space(1) }}>
-              {TRIGGER_ORDER.map((t) => {
-                const on = rig.on.includes(t);
-                const last = on && rig.on.length === 1;
-                return (
-                  <Checkbox
-                    key={t}
-                    label={TRIGGER_LABELS[t]}
-                    checked={on}
-                    // The last way it goes off keeps its tick and its place in the focus order, with the reason (docs/design/design-v1-look-pass-2.md 2.7).
-                    aria-disabled={last}
-                    help={last ? `A trap on ${cellWord(grid, true)} goes off at least one way.` : undefined}
-                    onChange={(next) => setRig({ on: TRIGGER_ORDER.filter((o) => (o === t ? next : rig.on.includes(o))) })}
-                  />
-                );
-              })}
-            </div>
-          ) : (
-            <Help>{zoneKind(trap.zone) === "wire" ? "A creature crosses it." : "A creature opens it."}</Help>
-          )}
-          {squares ? (
-            <div>
-              <Button size="sm" icon="plus" onClick={() => pick("squares")}>
-                Add {cellWord(grid, true)}
-              </Button>
-            </div>
-          ) : null}
-          <Segmented<TrapRig["who"]>
-            label="Who"
-            value={rig.who}
-            even
-            options={(["party", "others", "any"] as const).map((w) => ({ value: w, label: WHO_CHOICES[w] }))}
-            description={WHO_HELP[rig.who]}
-            onChange={(who) => setRig({ who })}
-          />
-          <Switch label="Small or larger only" checked={rig.minSize === "small"} onChange={(on) => setRig({ minSize: on ? "small" : null })} />
-          <Switch label="Only creatures on the floor" help="Leaves out fliers, burrowers and riders." checked={rig.floor} onChange={(floor) => setRig({ floor })} />
-        </Group>
-
-        <Group label="Aftermath" summary={afterSummary(rig, pitDepth, opened, below)} holds="rows" {...fold("after")}>
-          {/* Off is the plain case, a trap that goes off once (docs/design/design-v1-look-pass-2.md 2.7). */}
-          <Switch label="Arms again at the start of the next turn" checked={rig.resets === "nextTurn"} onChange={(on) => setRig({ resets: on ? "nextTurn" : "never" })} />
-          <UsesField value={rig.usesLeft ?? null} onChange={(usesLeft) => setRig({ usesLeft })} />
-          <Switch label="Stops the creature where it goes off" help="A silent trap should not stop the creature: its player would notice." checked={rig.stops} onChange={(stops) => setRig({ stops })} />
-          <Switch label="Marks itself found when players see it go off" checked={rig.foundOnSpring} onChange={(foundOnSpring) => setRig({ foundOnSpring })} />
-          {squares ? (
-            // An opened pit cannot be undone, so its switch stays disabled with the line that says where its floor is.
-            <Switch
-              label="Opens a pit"
-              help={opened && rig.pit ? openedLine(rig.pit) : undefined}
-              checked={into !== null}
-              disabled={opened}
-              onChange={(on) => setRig(opensPitPatch(on, ground, rig))}
-            />
-          ) : null}
-          {/* Into shows only where there is a floor to drop to, and never once a pit has opened, since its ground is already lowered. */}
-          {squares && into !== null && !opened && below !== null ? (
-            <div {...{ [TRAP_INTO_ATTR]: into }}>
-              <Segmented<"pit" | "below">
-                label={INTO_GROUP}
-                value={into}
-                even
-                // A floor's name may be long, so it wraps inside its option rather than pushing the pair off the pane.
-                wrap
-                options={[
-                  { value: "pit", label: A_PIT },
-                  { value: "below", label: below },
-                ]}
-                description={into === "below" ? intoHelp(below) : undefined}
-                onChange={(choice) => setRig(intoPatch(choice, ground, rig))}
-              />
-            </div>
-          ) : null}
-          {squares && rig.below === true && below === null ? <Note>{noFloorUnder(floorName)}</Note> : null}
-          {squares && pitDepth !== null ? (
-            <PartRow>
-              <Pair>
-                <NumberInput label="Pit depth, feet" value={pitDepth} min={1} max={ground - MIN_HEIGHT_FT} onChange={(depth) => setRig({ pit: { floor: pitFloor(ground, depth) } })} />
-                <Words>ft deep</Words>
-              </Pair>
-            </PartRow>
-          ) : null}
-        </Group>
-
-        <Group label="Targets" summary={hitsSummary(grid, rig)} holds="rows" {...fold("hits")}>
-          <HitsChoice trap={trap} rig={rig} chunks={chunks} grid={grid} setRig={setRig} pick={pick} />
-        </Group>
-
-        <Group label="Save and damage" summary={saveSummary(rig)} holds="rows" {...fold("save")}>
-          <SaveFields rig={rig} setRig={setRig} />
-        </Group>
-
-        <Group label="Message" summary={readSummary(rig)} holds="rows" {...fold("read")}>
-          <TextField label="What players read" placeholder="The floor gives way!" value={rig.message ?? ""} max={LIMITS.trapMessageChars} onSave={(message) => setRig({ message })} />
-          {/* Play acts on the sound it follows, so it stands beside it rather than at the row's end, where a remove stands. */}
-          <PartRow>
-            <Select aria-label="Sound" value={rig.sound ?? ""} onChange={(e) => setRig({ sound: e.target.value === "" ? null : (e.target.value as TrapSound) })}>
-              <option value="">No sound</option>
-              {TRAP_SOUNDS.map((s) => (
-                <option key={s} value={s}>
-                  {SOUND_NAMES[s]}
-                </option>
-              ))}
-            </Select>
-            {rig.sound ? (
-              <Button size="sm" onClick={() => playTrapSound(rig.sound!, true)}>
-                Play
-              </Button>
+        <Fold title="Trigger" value={triggerSummary({ zone: trap.zone, rig })} {...fold("when")}>
+          <Together>
+            {squares ? (
+              <div role="group" aria-label="Trigger" style={{ display: "grid", gap: theme.space(1) }}>
+                {TRIGGER_ORDER.map((t) => {
+                  const on = rig.on.includes(t);
+                  const last = on && rig.on.length === 1;
+                  return (
+                    <TickBox
+                      key={t}
+                      label={TRIGGER_LABELS[t]}
+                      checked={on}
+                      // The last way it goes off keeps its tick and its place in the focus order, with the reason (docs/design/design-v1-look-pass-2.md 2.7).
+                      aria-disabled={last}
+                      help={last ? `A trap on ${cellWord(grid, true)} goes off at least one way.` : undefined}
+                      onChange={(next) => setRig({ on: TRIGGER_ORDER.filter((o) => (o === t ? next : rig.on.includes(o))) })}
+                    />
+                  );
+                })}
+              </div>
+            ) : (
+              <Help>{zoneKind(trap.zone) === "wire" ? "A creature crosses it." : "A creature opens it."}</Help>
+            )}
+            {squares ? (
+              <Line>
+                <Add onClick={() => pick("squares")}>{`Add ${cellWord(grid, true)}`}</Add>
+              </Line>
             ) : null}
-          </PartRow>
-          <Help>Players read the line, and hear the sound where their sound is on, when they see it go off.</Help>
-        </Group>
+            <div style={DESCRIBED}>
+              <ChooseOne<TrapRig["who"]>
+                label="Who"
+                value={rig.who}
+                fill
+                choices={(["party", "others", "any"] as const).map((w) => ({ value: w, label: WHO_CHOICES[w] }))}
+                describedBy={whoId}
+                onChange={(who) => setRig({ who })}
+              />
+              <Help id={whoId}>{WHO_HELP[rig.who]}</Help>
+            </div>
+            <TurnOn on={rig.minSize === "small"} onChange={(on) => setRig({ minSize: on ? "small" : null })}>
+              Small or larger only
+            </TurnOn>
+            <TurnOn help="Leaves out fliers, burrowers and riders." on={rig.floor} onChange={(floor) => setRig({ floor })}>
+              Only creatures on the floor
+            </TurnOn>
+          </Together>
+        </Fold>
 
-        <Group label="Map effects" summary={alsoSummary(rig)} holds="rows" {...fold("also")}>
-          <ActionList trap={trap} rig={rig} setRig={setRig} />
-          {/* The tool's options say what to tap once the pick starts (TrapTool.tsx PICK_LINES). */}
-          <div>
-            <Button size="sm" icon="plus" disabled={rig.actions.length >= LIMITS.trapActions} onClick={() => pick("action")}>
-              Add an effect
-            </Button>
-          </div>
-        </Group>
+        <Fold title="Aftermath" value={afterSummary(rig, pitDepth, opened, below)} {...fold("after")}>
+          <Together>
+            {/* Off is the plain case, a trap that goes off once (docs/design/design-v1-look-pass-2.md 2.7). */}
+            <TurnOn on={rig.resets === "nextTurn"} onChange={(on) => setRig({ resets: on ? "nextTurn" : "never" })}>
+              Arms again at the start of the next turn
+            </TurnOn>
+            <UsesField value={rig.usesLeft ?? null} onChange={(usesLeft) => setRig({ usesLeft })} />
+            <TurnOn help="A silent trap should not stop the creature: its player would notice." on={rig.stops} onChange={(stops) => setRig({ stops })}>
+              Stops the creature where it goes off
+            </TurnOn>
+            <TurnOn on={rig.foundOnSpring} onChange={(foundOnSpring) => setRig({ foundOnSpring })}>
+              Marks itself found when players see it go off
+            </TurnOn>
+            {squares ? (
+              // An opened pit cannot be undone, so its switch stays off to a tap, with the line that says where its floor is.
+              <TurnOn why={opened && rig.pit ? openedLine(rig.pit) : undefined} on={into !== null} onChange={(on) => setRig(opensPitPatch(on, ground, rig))}>
+                Opens a pit
+              </TurnOn>
+            ) : null}
+            {/* Into shows only where there is a floor to drop to, and never once a pit has opened, since its ground is already lowered. */}
+            {squares && into !== null && !opened && below !== null ? (
+              <div {...{ [TRAP_INTO_ATTR]: into }} style={DESCRIBED}>
+                <ChooseOne<"pit" | "below">
+                  label={INTO_GROUP}
+                  value={into}
+                  fill
+                  choices={[
+                    { value: "pit", label: A_PIT },
+                    { value: "below", label: below },
+                  ]}
+                  describedBy={into === "below" ? intoId : undefined}
+                  onChange={(choice) => setRig(intoPatch(choice, ground, rig))}
+                />
+                {into === "below" ? <Help id={intoId}>{intoHelp(below)}</Help> : null}
+              </div>
+            ) : null}
+            {squares && rig.below === true && below === null ? <Note>{noFloorUnder(floorName)}</Note> : null}
+            {squares && pitDepth !== null ? (
+              <PartRow>
+                <Pair>
+                  <NumberInput label="Pit depth, feet" value={pitDepth} min={1} max={ground - MIN_HEIGHT_FT} onChange={(depth) => setRig({ pit: { floor: pitFloor(ground, depth) } })} />
+                  <Words>ft deep</Words>
+                </Pair>
+              </PartRow>
+            ) : null}
+          </Together>
+        </Fold>
 
-        <Group label="Finding and disarming" summary={findSummary(rig)} holds="rows" {...fold("find")}>
-          <FindFields rig={rig} setRig={setRig} />
-        </Group>
+        <Fold title="Targets" value={hitsSummary(grid, rig)} {...fold("hits")}>
+          <Together>
+            <HitsChoice trap={trap} rig={rig} chunks={chunks} grid={grid} setRig={setRig} pick={pick} />
+          </Together>
+        </Fold>
 
-        <Group label="DM note" summary={noteSummary(rig)} holds="rows" {...fold("note")}>
-          <NoteField value={rig.note ?? ""} onSave={(note) => setRig({ note })} />
-          <Help>Shown on the card when it goes off.</Help>
-        </Group>
+        <Fold title="Save and damage" value={saveSummary(rig)} {...fold("save")}>
+          <Together>
+            <SaveFields rig={rig} setRig={setRig} />
+          </Together>
+        </Fold>
+
+        <Fold title="Message" value={readSummary(rig)} {...fold("read")}>
+          <Together>
+            <TextField label="What players read" placeholder="The floor gives way!" value={rig.message ?? ""} max={LIMITS.trapMessageChars} onSave={(message) => setRig({ message })} />
+            {/* Play acts on the sound it follows, so it stands beside it rather than at the row's end, where a remove stands. */}
+            <PartRow>
+              <ChooseLong aria-label="Sound" value={rig.sound ?? ""} onChange={(e) => setRig({ sound: e.target.value === "" ? null : (e.target.value as TrapSound) })}>
+                <option value="">No sound</option>
+                {TRAP_SOUNDS.map((s) => (
+                  <option key={s} value={s}>
+                    {SOUND_NAMES[s]}
+                  </option>
+                ))}
+              </ChooseLong>
+              {rig.sound ? <Act onClick={() => playTrapSound(rig.sound!, true)}>Play</Act> : null}
+            </PartRow>
+            <Help>Players read the line, and hear the sound where their sound is on, when they see it go off.</Help>
+          </Together>
+        </Fold>
+
+        <Fold title="Map effects" value={alsoSummary(rig)} {...fold("also")}>
+          <Together>
+            <ActionList trap={trap} rig={rig} setRig={setRig} />
+            {/* The tool's options say what to tap once the pick starts (TrapTool.tsx PICK_LINES). */}
+            <Line>
+              <Add disabled={rig.actions.length >= LIMITS.trapActions} onClick={() => pick("action")}>
+                Add an effect
+              </Add>
+            </Line>
+          </Together>
+        </Fold>
+
+        <Fold title="Finding and disarming" value={findSummary(rig)} {...fold("find")}>
+          <Together>
+            <FindFields rig={rig} setRig={setRig} />
+          </Together>
+        </Fold>
+
+        <Fold title="DM note" value={noteSummary(rig)} {...fold("note")}>
+          <Together>
+            <NoteField value={rig.note ?? ""} onSave={(note) => setRig({ note })} />
+            <Help>Shown on the card when it goes off.</Help>
+          </Together>
+        </Fold>
       </div>
 
       <div style={{ display: "grid", gap: theme.space(2), borderTop: `${theme.line.border}px solid ${theme.color.border}`, paddingTop: theme.space(2) }}>
-        <Switch label="Armed" help={trap.state === "sprung" ? "Sprung. Arm it to set it again." : undefined} checked={trap.state === "armed"} onChange={arm} />
+        <TurnOn help={trap.state === "sprung" ? "Sprung. Arm it to set it again." : undefined} on={trap.state === "armed"} onChange={arm}>
+          Armed
+        </TurnOn>
         {askUses ? (
           <UsesPrompt
             onArm={(usesLeft) => {
@@ -407,54 +427,42 @@ function TrapEditor(props: { trap: Trap; sheet: boolean; onClose(): void; contro
             onCancel={() => setAskUses(false)}
           />
         ) : null}
-        <Switch label="Found" help="Players see a found trap's name and where it lies." checked={trap.found} onChange={(found) => update({ found })} />
-        {/*
-         * Two to a line in even halves where a half holds "Ask to disarm" on
-         * one line, from 248 px up, and one to a line below that. Set it off
-         * comes last, so when it would stand alone in a half (an odd count of
-         * buttons) it takes the whole line: no button trails alone at the end
-         * of a ragged row, and none breaks its words in two.
-         */}
-        <div style={{ display: "grid", gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, max(${ASK_WIDTH}px, calc(50% - ${theme.space(1)}px))), 1fr))`, gap: theme.space(2) }}>
-          {search ? (
-            <Button size="sm" onClick={() => ask(search)}>
-              Ask to search
-            </Button>
-          ) : null}
-          {disarm ? (
-            <Button size="sm" onClick={() => ask(disarm)}>
-              Ask to disarm
-            </Button>
-          ) : null}
-          <Button size="sm" aria-describedby={setOffId} onClick={setOff} style={((search ? 1 : 0) + (disarm ? 1 : 0)) % 2 === 0 ? { gridColumn: "1 / -1" } : undefined}>
+        <TurnOn help="Players see a found trap's name and where it lies." on={trap.found} onChange={(found) => update({ found })}>
+          Found
+        </TurnOn>
+        <Line>
+          {search ? <Act onClick={() => ask(search)}>Ask to search</Act> : null}
+          {disarm ? <Act onClick={() => ask(disarm)}>Ask to disarm</Act> : null}
+          <Act aria-describedby={setOffId} onClick={setOff}>
             Set it off
-          </Button>
-        </div>
+          </Act>
+        </Line>
         <Help id={setOffId}>With Set it off, {selected.length > 0 ? "the selected creatures" : "the creatures on it now"} set it off.</Help>
       </div>
-      <PaneFooter>
-        <ConfirmButton
-          about={trap.id}
-          icon="delete"
-          iconOnly
-          label="Delete"
-          confirm="Tap again to delete"
-          title="Delete this trap"
-          onConfirm={() => {
-            actions.dispatch({ t: "trap.delete", trapId: trap.id });
-            props.onClose();
-          }}
-        />
-        <Button size="sm" variant="primary" onClick={props.onClose}>
-          Done
-        </Button>
-      </PaneFooter>
+      <ActionRow
+        act={<Leave onClick={props.onClose}>Done</Leave>}
+        away={
+          <Remove
+            about={trap.id}
+            title="Delete this trap"
+            onRemove={() => {
+              actions.dispatch({ t: "trap.delete", trapId: trap.id });
+              props.onClose();
+            }}
+          >
+            Delete
+          </Remove>
+        }
+      />
     </div>
   );
 }
 
-/** The foot's widest button with its words on one line, "Ask to disarm" at 118.6 px, rounded up. */
-const ASK_WIDTH = 120;
+/** A field for a few digits or dice, which shares its line. */
+const SHORT_FIELD: CSSProperties = { flex: "none", width: theme.layout.options.field };
+
+/** A choice with the line that says what the pick means under it, as near as a label is to its field. */
+const DESCRIBED: CSSProperties = { display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: GAPS.label };
 
 /** Who's options in a word each, so the three share a row at any width. The summaries keep rules.ts WHO_WORDS, as they are sentences. */
 const WHO_CHOICES: Record<TrapRig["who"], string> = { party: "Party", others: "Others", any: "Any" };
@@ -498,7 +506,7 @@ function TextField(props: { label: string; value: string; max: number; placehold
   };
   return (
     <>
-      <Input
+      <TypeAlone
         type="text"
         aria-label={props.label}
         aria-describedby={refused ? noteId : undefined}
@@ -514,7 +522,6 @@ function TextField(props: { label: string; value: string; max: number; placehold
         onKeyDown={(e) => {
           if (e.key === "Enter") save(true);
         }}
-        style={{ width: "100%" }}
       />
       {refused ? <Note id={noteId}>{props.required}</Note> : null}
     </>
@@ -525,7 +532,7 @@ function NoteField(props: { value: string; onSave(value: string | null): void })
   const [text, setText] = useState(props.value);
   useEffect(() => setText(props.value), [props.value]);
   return (
-    <TextArea
+    <TypeLong
       aria-label="DM note"
       maxLength={LIMITS.trapNoteChars}
       value={text}
@@ -535,7 +542,6 @@ function NoteField(props: { value: string; onSave(value: string | null): void })
         const clean = cleanNote(text);
         if ((clean ?? "") !== props.value) props.onSave(clean);
       }}
-      style={{ width: "100%" }}
     />
   );
 }
@@ -560,19 +566,20 @@ function UsesField(props: { value: number | null; onChange(value: number | null)
   };
   return (
     <FieldRow label="Uses left" htmlFor={id} hint="Each time it goes off spends one. Empty for no limit.">
-      <Input
-        id={id}
-        inputMode="numeric"
-        placeholder="No limit"
-        value={text}
-        {...{ [SAVED_VALUE_ATTR]: shown }}
-        onChange={(e) => setText(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") commit();
-        }}
-        style={{ width: theme.layout.options.field, textAlign: "center" }}
-      />
+      <div style={SHORT_FIELD}>
+        <TypeAlone
+          id={id}
+          inputMode="numeric"
+          placeholder="No limit"
+          value={text}
+          {...{ [SAVED_VALUE_ATTR]: shown }}
+          onChange={(e) => setText(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") commit();
+          }}
+        />
+      </div>
     </FieldRow>
   );
 }
@@ -581,26 +588,12 @@ function UsesField(props: { value: number | null; onChange(value: number | null)
 function UsesPrompt(props: { onArm(uses: number | null): void; onCancel(): void }) {
   const [uses, setUses] = useState(1);
   return (
-    // A line and its buttons under Armed, with no box of its own: Done stays the pane's one primary (docs/design/design-v1-look-pass-2.md 2.2).
-    <div role="group" aria-label="Give it uses" style={{ display: "grid", gap: theme.space(2) }}>
+    <div role="group" aria-label="Give it uses" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
       <Help>It has no uses left. How many more times can it go off?</Help>
-      {/* Arm beside the number it takes, and No limit with Cancel, so no button trails alone where the row wraps. */}
-      <PartRow>
-        <Pair>
-          <NumberInput label="Uses" value={uses} min={1} max={99} onChange={setUses} />
-          <Button size="sm" onClick={() => props.onArm(uses)}>
-            Arm
-          </Button>
-        </Pair>
-        <Pair>
-          <Button size="sm" onClick={() => props.onArm(null)}>
-            No limit
-          </Button>
-          <Button size="sm" onClick={props.onCancel}>
-            Cancel
-          </Button>
-        </Pair>
-      </PartRow>
+      <Line>
+        <NumberInput label="Uses" value={uses} min={1} max={99} onChange={setUses} />
+      </Line>
+      <ActionRow act={<Act onClick={() => props.onArm(null)}>No limit</Act>} leave={<Leave onClick={props.onCancel}>Cancel</Leave>} main={<Main onClick={() => props.onArm(uses)}>Arm</Main>} />
     </div>
   );
 }
@@ -675,20 +668,18 @@ function HitsChoice(props: { trap: Trap; rig: TrapRig; chunks: Readonly<Record<s
       {/* Its names wrap, so a narrow pane never scrolls sideways for them (docs/design/design-v1-look-pass-2.md D2). */}
       <ChoiceRows<HitsKind> label="Targets" value={shown} options={options} onChange={choose} wrap />
       {shown === "cells" ? (
-        <PartRow>
-          <Button size="sm" onClick={() => props.pick("hits", true)}>
-            Draw them again
-          </Button>
+        <Line>
+          <Act onClick={() => props.pick("hits", true)}>Draw them again</Act>
           {/* Named apart from Trigger's Add squares, which grows the trap itself. */}
-          <Button size="sm" icon="plus" aria-label={`Add ${cellWord(grid, true)} it hits`} onClick={() => props.pick("hits")}>
-            Add {cellWord(grid, true)}
-          </Button>
-        </PartRow>
+          <Add aria-label={`Add ${cellWord(grid, true)} it hits`} onClick={() => props.pick("hits")}>
+            {`Add ${cellWord(grid, true)}`}
+          </Add>
+        </Line>
       ) : null}
       {shown === "area" ? (
-        <Button size="sm" onClick={aim}>
-          Place the area
-        </Button>
+        <Line>
+          <Act onClick={aim}>Place the area</Act>
+        </Line>
       ) : null}
     </>
   );
@@ -736,7 +727,7 @@ function SaveFields(props: { rig: TrapRig; setRig(patch: RigPatch): void }) {
   return (
     <>
       <PartRow>
-        <Select
+        <ChooseLong
           aria-label="Save"
           value={rig.save?.ability ?? ""}
           onChange={(e) => {
@@ -750,7 +741,7 @@ function SaveFields(props: { rig: TrapRig; setRig(patch: RigPatch): void }) {
               {ABILITY_NAMES[a]} save
             </option>
           ))}
-        </Select>
+        </ChooseLong>
       </PartRow>
       {/* The group save's own rows, which these fields fill (features/dice/groupSave/GroupSave.tsx). */}
       {rig.save ? (
@@ -760,10 +751,10 @@ function SaveFields(props: { rig: TrapRig; setRig(patch: RigPatch): void }) {
       ) : null}
       {rig.save && damage.length > 0 ? (
         <FieldRow label="On a pass">
-          <Segmented<"half" | "none">
+          <ChooseOne<"half" | "none">
             label="On a pass"
             value={rig.save.onPass}
-            options={[
+            choices={[
               { value: "half", label: "Half" },
               { value: "none", label: "None" },
             ]}
@@ -784,35 +775,35 @@ function SaveFields(props: { rig: TrapRig; setRig(patch: RigPatch): void }) {
         />
       ))}
       {damage.length < LIMITS.trapDamageParts ? (
-        <Button size="sm" icon="plus" onClick={() => setDamage([...damage, { formula: "1d6", type: "bludgeoning" }])}>
-          Add damage
-        </Button>
+        <Line>
+          <Add onClick={() => setDamage([...damage, { formula: "1d6", type: "bludgeoning" }])}>Add damage</Add>
+        </Line>
       ) : null}
       {conditions.length > 0 ? (
         // Removable choices, as the group save's conditions (docs/design/design-v1-look-pass-2.md 2.4).
-        <ChipRow label="On a fail">
+        <PickAny label="On a fail">
           {conditions.map((c) => (
-            <Chip key={c} remove aria-label={`Remove ${CONDITIONS[c].name}`} onClick={() => setConditions(conditions.filter((o) => o !== c))}>
+            <Pill key={c} out onClick={() => setConditions(conditions.filter((o) => o !== c))}>
               {CONDITIONS[c].name}
-            </Chip>
+            </Pill>
           ))}
-        </ChipRow>
+        </PickAny>
       ) : null}
       <PartRow>
         {conditions.length < LIMITS.trapConditions ? (
-          <Select aria-label="Add a condition on a fail" value="" onChange={(e) => e.target.value && setConditions([...conditions, e.target.value as ConditionKey])}>
+          <ChooseLong aria-label="Add a condition on a fail" value="" onChange={(e) => e.target.value && setConditions([...conditions, e.target.value as ConditionKey])}>
             <option value="">{conditions.length === 0 ? "A condition on a fail…" : "Another condition…"}</option>
             {CONDITION_KEYS.filter((c) => !conditions.includes(c)).map((c) => (
               <option key={c} value={c}>
                 {CONDITIONS[c].name}
               </option>
             ))}
-          </Select>
+          </ChooseLong>
         ) : null}
       </PartRow>
       {conditions.length > 0 ? (
         <PartRow>
-          <Select
+          <ChooseLong
             aria-label="How long the conditions last"
             value={rig.lasts?.mode ?? ""}
             onChange={(e) => {
@@ -825,7 +816,7 @@ function SaveFields(props: { rig: TrapRig; setRig(patch: RigPatch): void }) {
                 {o.label}
               </option>
             ))}
-          </Select>
+          </ChooseLong>
           {rig.lasts?.mode === "rounds" ? (
             <Pair>
               <NumberInput label="Rounds" value={rig.lasts.rounds ?? 1} min={1} max={1000} onChange={(rounds) => setRig({ lasts: { mode: "rounds", rounds } })} />
@@ -861,33 +852,34 @@ function DamagePart(props: { part: { formula: string; type: DamageType }; onForm
   };
   return (
     <div style={{ display: "grid", gap: theme.space(1) }}>
-      <PartRow end={<Button size="sm" variant="danger" icon="delete" iconOnly="always" aria-label="Remove this damage" onClick={props.onRemove} />}>
-        <Input
-          type="text"
-          aria-label="Damage dice"
-          aria-invalid={bad || undefined}
-          aria-describedby={bad ? errorId : undefined}
-          error={bad}
-          value={text}
-          typedOver={props.part.formula}
-          {...{ [SAVED_VALUE_ATTR]: props.part.formula }}
-          onChange={(e) => {
-            setField(diceTyped(field, e.target.value));
-            rest.start(() => setField(diceRested));
-          }}
-          onBlur={() => save(false)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") save(true);
-          }}
-          style={{ width: theme.layout.options.field }}
-        />
-        <Select aria-label="Damage type" value={props.part.type} onChange={(e) => props.onType(e.target.value as DamageType)}>
+      <PartRow end={<Remove alone asks="undo" onRemove={props.onRemove}>Remove this damage</Remove>}>
+        <div style={SHORT_FIELD}>
+          <TypeAlone
+            type="text"
+            aria-label="Damage dice"
+            aria-invalid={bad || undefined}
+            aria-describedby={bad ? errorId : undefined}
+            error={bad}
+            value={text}
+            typedOver={props.part.formula}
+            {...{ [SAVED_VALUE_ATTR]: props.part.formula }}
+            onChange={(e) => {
+              setField(diceTyped(field, e.target.value));
+              rest.start(() => setField(diceRested));
+            }}
+            onBlur={() => save(false)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") save(true);
+            }}
+          />
+        </div>
+        <ChooseLong aria-label="Damage type" value={props.part.type} onChange={(e) => props.onType(e.target.value as DamageType)}>
           {DAMAGE_TYPES.map((t) => (
             <option key={t} value={t}>
               {damageTypeName(t)}
             </option>
           ))}
-        </Select>
+        </ChooseLong>
       </PartRow>
       {bad ? (
         <div id={errorId}>
@@ -945,10 +937,10 @@ function ActionList(props: { trap: Trap; rig: TrapRig; setRig(patch: RigPatch): 
           const gone = view ? findDoor(view.buildChunks, trap.sceneId, a.door) === null : false;
           what = gone ? "A door that is gone" : "A door";
           choice = (
-            <Segmented<"closed" | "open" | "locked">
+            <ChooseOne<"closed" | "open" | "locked">
               label="Set the door"
               value={a.state}
-              options={[
+              choices={[
                 { value: "closed", label: "Close" },
                 { value: "open", label: "Open" },
                 { value: "locked", label: "Lock" },
@@ -960,10 +952,10 @@ function ActionList(props: { trap: Trap; rig: TrapRig; setRig(patch: RigPatch): 
           const light = view?.lights[a.light];
           what = light ? (light.label ?? "A light") : "A light that is gone";
           choice = (
-            <Segmented<"off" | "on">
+            <ChooseOne<"off" | "on">
               label="Set the light"
               value={a.on ? "on" : "off"}
-              options={[
+              choices={[
                 { value: "off", label: "Put out" },
                 { value: "on", label: "Light" },
               ]}
@@ -978,7 +970,7 @@ function ActionList(props: { trap: Trap; rig: TrapRig; setRig(patch: RigPatch): 
         }
         return (
           // What it acts on heads the row beside its remove, and its choice takes the row's whole width under them, so the two never share a line at one width and part at another.
-          <PartRow key={i} end={<Button size="sm" variant="danger" icon="delete" iconOnly="always" aria-label="Remove this effect" onClick={() => put(i, null)} />} under={choice}>
+          <PartRow key={i} end={<Remove alone asks="undo" onRemove={() => put(i, null)}>Remove this effect</Remove>} under={choice}>
             <span style={{ minWidth: 0, minHeight: theme.touch, display: "flex", alignItems: "center" }}>{what}</span>
           </PartRow>
         );
@@ -1006,14 +998,14 @@ function checkOf(value: string, rest: Pick<TrapCheck, "dc" | "what">): TrapCheck
 function CheckRow(props: { check: TrapCheck; what: boolean; onChange(check: TrapCheck): void; onRemove(): void }) {
   const { check } = props;
   return (
-    <PartRow end={<Button size="sm" variant="danger" icon="delete" iconOnly="always" aria-label="Remove this check" onClick={props.onRemove} />}>
-      <Select aria-label="Check" value={checkValue(check)} onChange={(e) => props.onChange(checkOf(e.target.value, check))}>
+    <PartRow end={<Remove alone asks="undo" onRemove={props.onRemove}>Remove this check</Remove>}>
+      <ChooseLong aria-label="Check" value={checkValue(check)} onChange={(e) => props.onChange(checkOf(e.target.value, check))}>
         {CHECK_CHOICES.map((c) => (
           <option key={c.value} value={c.value}>
             {c.label}
           </option>
         ))}
-      </Select>
+      </ChooseLong>
       <Pair>
         <Words>DC</Words>
         <NumberInput label="Check DC" value={check.dc} min={LIMITS.rollDcMin} max={LIMITS.rollDcMax} onChange={(dc) => props.onChange({ ...check, dc })} />
@@ -1040,23 +1032,17 @@ function FindFields(props: { rig: TrapRig; setRig(patch: RigPatch): void }) {
         <CheckRow key={i} check={c} what onChange={(next) => setFind(rig.find.map((o, j) => (j === i ? next : o)))} onRemove={() => setFind(rig.find.filter((_, j) => j !== i))} />
       ))}
       {rig.find.length < LIMITS.trapFindChecks ? (
-        <Button size="sm" icon="plus" onClick={() => setFind([...rig.find, { ability: "wis", skill: "perception", dc: 15 }])}>
-          Add a check to find it
-        </Button>
+        <Line>
+          <Add onClick={() => setFind([...rig.find, { ability: "wis", skill: "perception", dc: 15 }])}>Add a check to find it</Add>
+        </Line>
       ) : null}
-      <Switch
-        label="Hint when a creature's Passive Perception would notice it"
-        help={perception ? undefined : "Needs a Wisdom (Perception) check."}
-        checked={rig.notice && perception}
-        disabled={!perception}
-        onChange={(notice) => setRig({ notice })}
-      />
+      <TurnOn why={perception ? undefined : "Needs a Wisdom (Perception) check."} on={rig.notice && perception} onChange={(notice) => setRig({ notice })}>
+        Hint when a creature's Passive Perception would notice it
+      </TurnOn>
       <TextField label="How it is disarmed" placeholder="Wedging an iron spike under the plate" value={disarm?.text ?? ""} max={LIMITS.trapDisarmChars} onSave={(text) => setDisarm({ ...(text ? { text } : {}), ...(disarm?.check ? { check: disarm.check } : {}) })} />
-      <Switch
-        label="With a check"
-        checked={disarm?.check !== undefined}
-        onChange={(on) => setDisarm({ ...(disarm?.text ? { text: disarm.text } : {}), ...(on ? { check: { ability: "dex", skill: "sleight-of-hand", dc: 15 } } : {}) })}
-      />
+      <TurnOn on={disarm?.check !== undefined} onChange={(on) => setDisarm({ ...(disarm?.text ? { text: disarm.text } : {}), ...(on ? { check: { ability: "dex", skill: "sleight-of-hand", dc: 15 } } : {}) })}>
+        With a check
+      </TurnOn>
       {disarm?.check ? <CheckRow check={disarm.check} what={false} onChange={(check) => setDisarm({ ...(disarm.text ? { text: disarm.text } : {}), check })} onRemove={() => setDisarm(disarm.text ? { text: disarm.text } : null)} /> : null}
       {rig.find.length > 0 || disarm?.check ? <Help>{[...rig.find.map(checkText), ...(disarm?.check ? [`Disarm: ${checkText(disarm.check)}`] : [])].join(". ")}.</Help> : null}
     </>

@@ -180,7 +180,7 @@ describe("raccoon-vtt notes and pins on a wave 5 build", { timeout: 180_000 }, (
     await pane.getByRole("checkbox", { name: "DM only" }).uncheck();
     await dmOffline(true);
     await pane.getByRole("button", { name: "Done" }).click();
-    await pane.getByRole("button", { name: "Saving…" }).waitFor();
+    await pane.locator('button[aria-busy="true"]', { hasText: "Done" }).waitFor();
     await dm.keyboard.press("Escape");
     await pane.waitFor({ state: "detached" });
     await dm.getByRole("status").filter({ hasText: PENDING_NOTICE }).waitFor();
@@ -205,7 +205,7 @@ describe("raccoon-vtt notes and pins on a wave 5 build", { timeout: 180_000 }, (
     await pane.getByLabel("Pin label").fill("Older well");
     await dmOffline(true);
     await pane.getByRole("button", { name: "Done" }).click();
-    await pane.getByRole("button", { name: "Saving…" }).waitFor();
+    await pane.locator('button[aria-busy="true"]', { hasText: "Done" }).waitFor();
     await dm.goBack();
     await pane.waitFor({ state: "detached" });
     await dm.getByRole("status").filter({ hasText: PENDING_NOTICE }).waitFor();

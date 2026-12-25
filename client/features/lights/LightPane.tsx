@@ -2,15 +2,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Light } from "#shared/model.ts";
 import { MAX_LIGHT_FT } from "#shared/model.ts";
 import { MAX_NAME, type LightInput } from "#shared/protocol.ts";
-import { Button } from "../../components/Button.tsx";
-import { Input } from "../../components/Field.tsx";
 import { Help } from "../../components/Panel.tsx";
-import { Segmented } from "../../components/Segmented.tsx";
 import { PaneHeader } from "../../components/SheetHeader.tsx";
 import { useBackClose } from "../../lib/backClose.ts";
 import { SAVED_VALUE_ATTR, useSheetSwipe, type SheetControls } from "../../lib/sheetSwipe.ts";
 import type { Camera, Insets, Size } from "../../lib/camera.ts";
 import { isComposing } from "../../lib/composing.ts";
+import { GAPS } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import { paneDockFits, useAlertsLane, usePublishPaneLane } from "../../pages/fold.ts";
 import { PaneDockRow, usePaneDock } from "../../pages/RoomDock.tsx";
@@ -20,11 +18,10 @@ import { lightCaption, lightSlot } from "../builder/lightTap.ts";
 import { paneEscape, panePlacement, sheetPanAnchor, SHEET_BELOW_PX } from "../builder/labelEdit.ts";
 import { useReturnOnClose } from "../../lib/opener.ts";
 import { labelPaneFrame, PANE_HEIGHT_UNMEASURED } from "../builder/labelPaneFrame.ts";
-import { PaneFooter } from "../builder/PaneFooter.tsx";
+import { ActionRow, FillIn, Leave, Remove, TurnOn, TypeAlone } from "../../components/kinds/index.ts";
 import { requestPan } from "../encounter/pan.ts";
-import { ConfirmButton, OptButton } from "../measure/controls.tsx";
 import { NumberInput } from "../scenes/controls.tsx";
-import { PLACED_LIGHTS, presetOf } from "../vision/presets.ts";
+import { PLACED_LIGHTS } from "../vision/presets.ts";
 import { lightScreenBox } from "./paneBox.ts";
 import { cleanLabel, patched } from "./rules.ts";
 
@@ -101,7 +98,7 @@ export default function LightPane(props: { light: Light; camera: Camera; viewpor
   return (
     <>
       <div ref={paneRef} role="dialog" aria-label="Edit light" data-map-pane="" style={{ ...labelPaneFrame(place), overflowY: "auto", overscrollBehavior: "contain", color: theme.color.text }}>
-        {/* Keyed by light, so a half-typed name or an armed Delete never carries over to the next light tapped. */}
+        {/* Keyed by light, so a half-typed name or a Delete that asks never carries over to the next light tapped. */}
         <LightEditor key={light.id} light={light} onClose={props.onClose} sheet={sheet} controls={swipe.controls} />
       </div>
       {dock.summary && place.kind === "sheet" ? <PaneDockRow ref={dock.row} pane={paneRef} bottom={place.bottom} summary={dock.summary} onClose={() => closeRef.current()} /> : null}
@@ -126,22 +123,16 @@ function LightEditor(props: { light: Light; onClose(): void; sheet: boolean; con
   };
   // A light still named after its preset takes the next preset's name. A name the DM gave it stays.
   const presetNamed = !light.label || PLACED_LIGHTS.some((p) => p.name === light.label);
-  const chosen = presetOf(light, PLACED_LIGHTS, light.label);
 
   return (
     <div style={{ display: "grid", gap: theme.space(2) }}>
       <PaneHeader title={light.label || "Light"} onClose={props.onClose} grab={props.sheet} controls={props.controls} />
       <Help>{lightCaption({ ...light, label: undefined }, feetPerCell)}</Help>
-      <div role="group" aria-label="Light sources" style={{ display: "flex", flexWrap: "wrap", gap: theme.space(1) }}>
+      <div role="group" aria-label="Light sources" style={{ display: "flex", flexWrap: "wrap", gap: GAPS.dense }}>
         {PLACED_LIGHTS.map((p) => (
-          <OptButton
-            key={p.name}
-            label={`${p.name}: ${p.bright} ft bright, dim for ${p.dim} ft beyond`}
-            pressed={chosen?.name === p.name}
-            onClick={() => put({ bright: p.bright, dim: p.dim, ...(presetNamed ? { label: p.name } : {}) })}
-          >
+          <FillIn key={p.name} title={`${p.bright} ft bright, dim for ${p.dim} ft beyond`} onClick={() => put({ bright: p.bright, dim: p.dim, ...(presetNamed ? { label: p.name } : {}) })}>
             {p.name}
-          </OptButton>
+          </FillIn>
         ))}
       </div>
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2) }}>
@@ -151,22 +142,21 @@ function LightEditor(props: { light: Light; onClose(): void; sheet: boolean; con
         <NumberInput label="Dim Light beyond it, feet" value={light.dim} min={0} max={MAX_LIGHT_FT} onChange={(dim) => put({ dim })} />
         <span style={{ color: theme.color.textMuted }}>ft beyond</span>
       </div>
-      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2) }}>
-        <Segmented<"on" | "off">
-          label="Light on or off"
-          value={light.on ? "on" : "off"}
-          onChange={(v) => put({ on: v === "on" })}
-          options={[
-            { value: "on", label: "Lit" },
-            { value: "off", label: "Out" },
-          ]}
-        />
-        <OptButton label="Walls block this light. Off, it shines through them." pressed={light.walls} onClick={() => put({ walls: !light.walls })}>
-          Walls cast shadows
-        </OptButton>
+      {/* On one line where both fit, so on a phone the map above the sheet still shows the light. */}
+      <div style={{ display: "flex", flexWrap: "wrap", gap: `${theme.space(2)}px ${theme.space(6)}px` }}>
+        <div style={{ flex: "0 0 auto" }}>
+          <TurnOn on={light.on} onChange={(on) => put({ on })}>
+            Lit
+          </TurnOn>
+        </div>
+        <div style={{ flex: "1 0 auto", maxWidth: "100%" }}>
+          <TurnOn hint="Walls block this light. Off, it shines through them." on={light.walls} onChange={(walls) => put({ walls })}>
+            Walls cast shadows
+          </TurnOn>
+        </div>
       </div>
       <div onBlur={saveName}>
-        <Input
+        <TypeAlone
           type="text"
           aria-label="Name"
           placeholder="Name, such as Brazier"
@@ -177,27 +167,24 @@ function LightEditor(props: { light: Light; onClose(): void; sheet: boolean; con
           onKeyDown={(e) => {
             if (e.key === "Enter") saveName();
           }}
-          style={{ width: "100%" }}
         />
       </div>
-      <PaneFooter>
-        <ConfirmButton
-          about={light.id}
-          icon="delete"
-          iconOnly
-          label="Delete"
-          confirm="Tap again to delete"
-          title="Delete this light"
-          onConfirm={() => {
-            actions.dispatch({ t: "build.lights", sceneId: light.sceneId, remove: [light.id] });
-            scope.get(lightSlot).setState({ lightId: null, dragTo: null });
-            props.onClose();
-          }}
-        />
-        <Button size="sm" variant="primary" onClick={props.onClose}>
-          Done
-        </Button>
-      </PaneFooter>
+      <ActionRow
+        act={<Leave onClick={props.onClose}>Done</Leave>}
+        away={
+          <Remove
+            about={light.id}
+            title="Delete this light"
+            onRemove={() => {
+              actions.dispatch({ t: "build.lights", sceneId: light.sceneId, remove: [light.id] });
+              scope.get(lightSlot).setState({ lightId: null, dragTo: null });
+              props.onClose();
+            }}
+          >
+            Delete
+          </Remove>
+        }
+      />
     </div>
   );
 }

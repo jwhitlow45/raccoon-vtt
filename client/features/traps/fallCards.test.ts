@@ -183,7 +183,7 @@ describe("the fall card's buttons", () => {
   test("a region named for its creature, found by its card's id, titled Fall", () => {
     const html = markup(card());
     assert.match(html, /role="region" aria-label="Fall: Thorn" data-fall-card="120:0"/);
-    assert.deepEqual(buttons(html), ["Fall", "Apply", "Dismiss"]);
+    assert.deepEqual(buttons(html), ["Fall", "Dismiss", "Apply"]);
     assert.match(html, /aria-label="Dismiss Thorn&#x27;s fall"/);
     assert.deepEqual(buttons(markup(card({ ft: 5 }))), ["Fall", "Dismiss"], "no damage, nothing to apply");
   });

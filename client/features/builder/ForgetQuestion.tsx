@@ -1,6 +1,6 @@
 import { FORGET_ASK } from "#shared/protocol.ts";
-import { Button } from "../../components/Button.tsx";
 import { Dialog } from "../../components/Dialog.tsx";
+import { ActionRow, Leave, Main } from "../../components/kinds/index.ts";
 import { Help } from "../../components/Panel.tsx";
 import { theme } from "../../lib/theme.ts";
 import { useRoomUi, useRoomView } from "../../state/view.ts";
@@ -10,7 +10,7 @@ import { BUILD_ASKING } from "./ask.ts";
 export const FORGET_TITLE = "Remembered map";
 export const FORGET_HELP = "Their map can keep only so much that changed out of their sight. The ground this change runs past that goes back under the fog for them, as if never seen, and neither Undo nor Undo setup in Setup history brings it back.";
 export const FORGET_YES = "Go ahead";
-export const FORGET_BUSY = "Saving…";
+export const FORGET_BUSY = "Saving";
 
 /**
  * The builder's forget question (docs/design/design-v1-map-discovery.md 5.3): a
@@ -41,14 +41,18 @@ export function ForgetDialog({ sending, held, answer }: { sending: boolean; held
       backClose
       dismissOnBackdrop={!sending}
       footer={
-        <>
-          <Button disabled={sending} onClick={() => answer(false)}>
-            Cancel
-          </Button>
-          <Button variant="primary" busy={sending} disabled={held && !sending} onClick={() => answer(true)}>
-            {sending ? FORGET_BUSY : FORGET_YES}
-          </Button>
-        </>
+        <ActionRow
+          leave={
+            <Leave disabled={sending} onClick={() => answer(false)}>
+              Cancel
+            </Leave>
+          }
+          main={
+            <Main busy={sending} busyWords={FORGET_BUSY} disabled={held && !sending} onClick={() => answer(true)}>
+              {FORGET_YES}
+            </Main>
+          }
+        />
       }
     >
       <div data-forget-question="" style={{ display: "grid", gap: theme.space(2) }}>

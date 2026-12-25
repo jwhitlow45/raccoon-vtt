@@ -250,7 +250,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/builder/tool.tsx", sites: 1, ...BUILDER },
   { file: "client/features/lights/LightOptions.tsx", sites: 2, ...BUILDER },
   // ft-2 and ft-3: the builder's Wing pane
-  { file: "client/features/builder/WingPane.tsx", sites: 11, ...WING },
+  { file: "client/features/builder/WingPane.tsx", sites: 12, ...WING },
   // ft-2: the generated dungeon dialog, its choices and the room pane
   { file: "client/features/dungeon/Choices.tsx", sites: 21, ...DUNGEON },
   { file: "client/features/dungeon/GenerateDialog.tsx", sites: 17, ...DUNGEON },
@@ -727,6 +727,7 @@ export const PRIMITIVES: readonly string[] = [
   "client/features/builder/LinkPaneHost.tsx#LinkPane",
   "client/features/builder/LinkPaneHost.tsx#LinkPaneHost",
   "client/features/builder/Options.tsx#BuilderOptions",
+  "client/features/builder/WingPane.tsx#AskForget",
   "client/features/builder/WingPane.tsx#WingPane",
   "client/features/builder/WingPaneHost.tsx#WingPane",
   "client/features/builder/WingPaneHost.tsx#WingPaneHost",

@@ -41,7 +41,6 @@ describe("stairs' words", () => {
     assert.equal(words.lockedHelp("stairs"), "Go up and Go down are off while they're locked. A party member who climbs opens the floor to players.");
     assert.equal(words.notReachedLine("Attic", "up", "ladder"), 'Players haven\'t reached Attic, so they see "Ladder up" here.');
     assert.equal(words.goToFloor("Upper floor"), "Go to Upper floor");
-    assert.equal(words.removeWords("stairs"), "Remove stairs");
     assert.equal(words.REMOVE_BOTH, "Remove both ends");
   });
 
@@ -106,8 +105,6 @@ describe("openings' words and hidden stairs (phase 4, 3, 5, 7.4 and 8.1)", () =>
     assert.equal(words.paneTitle("down", "opening", "Ground floor"), "Opening down to Ground floor");
     assert.deepEqual(["stairs", "ladder", "opening"].map((k) => words.paneName(k as "stairs")), ["Edit stairs", "Edit ladder", "Edit opening"]);
     assert.deepEqual(words.PANE_KINDS, ["stairs", "ladder"]);
-    assert.equal(words.removeWords("opening"), "Remove opening");
-    assert.equal(words.removeWords("ladder"), "Remove ladder");
     assert.equal(words.HIDDEN_SWITCH, "Hidden from players");
     assert.equal(words.hiddenHelp("stairs"), "Players see nothing of these stairs until you turn this off.");
     assert.equal(words.hiddenHelp("ladder"), "Players see nothing of this ladder until you turn this off.");

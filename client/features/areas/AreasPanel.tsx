@@ -1,7 +1,7 @@
 import { pointerWords } from "../../lib/pointerWords.ts";
 import { useCallback, useMemo } from "react";
 import type { AreaTemplate, RoomState } from "#shared/model.ts";
-import { Button } from "../../components/Button.tsx";
+import { Act, ActionRow, Remove } from "../../components/kinds/index.ts";
 import { Empty } from "../../components/Empty.tsx";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { displayName } from "../../lib/scene.ts";
@@ -106,33 +106,38 @@ export default function AreasPanel(props: PanelProps) {
               {inAreaText(entries)}
             </div>
             {triggerSummary(t.triggers) ? <div style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>{triggerSummary(t.triggers)}</div> : null}
-            <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2), marginTop: theme.space(1) }}>
-              <Button
-                size="sm"
-                icon={editable ? "edit" : "focus"}
-                onClick={() => {
-                  pickTemplate(scope, t.id, actions);
-                  ui.setTool("area");
-                  // The tool's bar shows only with no sheet open on a phone.
-                  props.close({ placing: true });
-                }}
-              >
-                {editable ? "Edit" : "Show"}
-              </Button>
-              {/* Every area's button is named alike, so Back from its group save finds this one by its area's id (features/panels.ts useSubpageFocus). */}
-              {you.role === "dm" ? (
-                <Button size="sm" onClick={() => openDamage(area, ui, t.id, here)} data-opener={`area-${t.id}`}>
-                  Save and damage
-                </Button>
-              ) : t.ownerId === you.memberId ? (
-                <AreaAskButton template={t} />
-              ) : null}
-              {editable ? (
-                <Button size="sm" variant="danger" icon="delete" iconOnly="always" title={`Delete ${areaTitle(t)}`} onClick={() => deleteTemplate(env, t.id)}>
-                  Delete
-                </Button>
-              ) : null}
-            </div>
+            <ActionRow
+              act={
+                <>
+                  <Act
+                    icon={editable ? "edit" : "focus"}
+                    onClick={() => {
+                      pickTemplate(scope, t.id, actions);
+                      ui.setTool("area");
+                      // The tool's bar shows only with no sheet open on a phone.
+                      props.close({ placing: true });
+                    }}
+                  >
+                    {editable ? "Edit" : "Show"}
+                  </Act>
+                  {/* Every area's button is named alike, so Back from its group save finds this one by its area's id (features/panels.ts useSubpageFocus). */}
+                  {you.role === "dm" ? (
+                    <Act onClick={() => openDamage(area, ui, t.id, here)} data-opener={`area-${t.id}`}>
+                      Save and damage
+                    </Act>
+                  ) : t.ownerId === you.memberId ? (
+                    <AreaAskButton template={t} />
+                  ) : null}
+                </>
+              }
+              away={
+                editable ? (
+                  <Remove alone asks="undo" onRemove={() => deleteTemplate(env, t.id)}>
+                    {`Delete ${areaTitle(t)}`}
+                  </Remove>
+                ) : undefined
+              }
+            />
           </li>
         );
       })}
@@ -144,8 +149,8 @@ export default function AreasPanel(props: PanelProps) {
 function AreaAskButton(props: { template: AreaTemplate }) {
   const ask = useAreaAsk(props.template);
   return (
-    <Button size="sm" aria-label={ask.name} title={ask.disabled ?? undefined} disabled={ask.disabled !== null} onClick={ask.open}>
+    <Act aria-label={ask.name} title={ask.disabled ?? undefined} disabled={ask.disabled !== null} onClick={ask.open}>
       {ask.words}
-    </Button>
+    </Act>
   );
 }

@@ -1,24 +1,24 @@
 import { useId } from "react";
 import type { Token } from "#shared/model.ts";
 import { MAX_RANGE_RINGS, MAX_RANGE_RING_FT, type TokenPatch } from "#shared/protocol.ts";
-import { Button } from "../../components/Button.tsx";
-import { Chip, ChipRow } from "../../components/Chip.tsx";
+import { Line, PickAny, Pill, Remove } from "../../components/kinds/index.ts";
 import { Help, Section } from "../../components/Panel.tsx";
 import { useTerm } from "../../components/Term.tsx";
 import { theme } from "../../lib/theme.ts";
 import { NumberField } from "../tokens/ui.tsx";
 import { RING_PRESETS, ringsText } from "./rings.ts";
 
+const FULL = `At most ${MAX_RANGE_RINGS} rings. Turn one off to add another.`;
+
 /**
  * The token menu's range rings (features section 4): common ranges to tap
  * on and off, any other distance typed in, at most four. The DM and the
  * token's owners set them, and everyone who sees the token sees them.
  *
- * The presets are circle Chips (docs/design/design-v1-visual.md 2.3), quick picks
- * that show pressed while their ring is on. Each is named by its distance,
+ * The presets are pills, with a check while their ring is on. Each is named by its distance,
  * a name that stays the same on and off (3.7), in a group named "Range
- * rings in feet". The field for another distance ends the same row, its
- * placeholder saying what it takes, so the section is one block of
+ * rings in feet". The field for another distance ends their row, or has the
+ * next line where they leave it no room, its placeholder saying what it takes, so the section is one block of
  * controls with no lines of help under it. Its name starts with the
  * placeholder's words, so a voice user says what they see.
  *
@@ -48,20 +48,22 @@ export function RangeRingsSection(props: { token: Pick<Token, "rangeRings">; can
       label={label.button}
       action={
         rings.length > 0 ? (
-          <Button size="sm" variant="danger" icon="eraser" aria-label="Remove every range ring" title="Remove every range ring" onClick={() => set([])}>
-            Clear
-          </Button>
+          <Line>
+            <Remove quiet asks="undo" aria-label="Clear every range ring" title="Clear every range ring" onRemove={() => set([])}>
+              Clear
+            </Remove>
+          </Line>
         ) : null
       }
     >
       {label.popover}
-      <ChipRow label="Range rings in feet">
+      <PickAny label="Range rings in feet">
         {[...RING_PRESETS, ...custom].map((ft) => {
           const on = rings.includes(ft);
           return (
-            <Chip key={ft} circle pressed={on} unavailable={!on && full} describedBy={!on && full ? fullId : undefined} title={`A ring at ${ft} ft`} onClick={() => toggle(ft)}>
-              {ft}
-            </Chip>
+            <Pill key={ft} picked={on} why={!on && full ? FULL : undefined} title={`A ring at ${ft} ft`} onClick={() => toggle(ft)}>
+              {String(ft)}
+            </Pill>
           );
         })}
         {/*
@@ -85,8 +87,8 @@ export function RangeRingsSection(props: { token: Pick<Token, "rangeRings">; can
             onCommit={(ft) => !full && ft !== null && set([...rings, ft])}
           />
         </span>
-      </ChipRow>
-      {full ? <Help id={fullId}>At most {MAX_RANGE_RINGS} rings. Turn one off to add another.</Help> : null}
+      </PickAny>
+      {full ? <Help id={fullId}>{FULL}</Help> : null}
     </Section>
   );
 }

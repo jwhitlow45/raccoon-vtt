@@ -293,9 +293,9 @@ describe("raccoon-vtt stairs and ladders: the DM's building side", { timeout: 90
     await pane().getByRole("heading", { name: "Ladder down to Ground floor" }).waitFor();
 
     // Remove takes a second tap, removes both ends, and Setup history's Undo brings them back.
-    await pane().getByRole("button", { name: "Remove ladder" }).click();
+    await pane().getByRole("button", { name: "Remove both ends", exact: true }).click();
     assert.equal(ends().length, 2, "one tap removes nothing");
-    await pane().getByRole("button", { name: "Remove both ends" }).click();
+    await pane().getByRole("button", { name: "Remove both ends?", exact: true }).click();
     await waitFor("no ends", () => (ends().length === 0 ? true : null));
     await pane().waitFor({ state: "detached" });
     await undoSetup(dm);
@@ -592,7 +592,7 @@ describe("raccoon-vtt stairs and ladders: the DM's building side", { timeout: 90
     await modeOffered();
     await pickOption(dm, TOOL, "Builder mode", "Between floors");
     await tapCell(dm, BOUNDS, { x: 7, y: 5 });
-    await pane().getByText(LINK_WORDS.wall("Ground floor"), { exact: true }).waitFor();
+    await pane().getByText(LINK_WORDS.wall("Ground floor"), { exact: true }).filter({ visible: true }).waitFor();
     assert.equal(await pane().getByRole("button", { name: "Line up with Upper floor" }).isDisabled(), true);
     await ops.send({ t: "build.edge", sceneId: run.towerId, edges: [{ key: "4,3,w", feature: null }] });
     await dm.keyboard.press("Escape");

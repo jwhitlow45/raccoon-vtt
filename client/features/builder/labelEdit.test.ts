@@ -4,12 +4,10 @@ import type { Op } from "#shared/protocol.ts";
 import { applyOp } from "#shared/reducer.ts";
 import { apply, DM, env, room } from "#shared/testutil.ts";
 import {
-  CONFIRM_MS,
   LABEL_SIZES,
   PANE_WIDTH,
   cleanLabelText,
   commitDraft,
-  deleteArmed,
   labelPaneAllowed,
   labelTapOutcome,
   paneEscape,
@@ -17,7 +15,6 @@ import {
   panePlacement,
   paneSizes,
   sheetPanAnchor,
-  tapDelete,
 } from "./labelEdit.ts";
 import { LANE_WIDTH, paneLaneBox, SUMMARY_ROW } from "../../canvas/barDock.ts";
 
@@ -146,24 +143,6 @@ describe("undo and redo of what the pane sends", () => {
   test("a delete", () => {
     const after = roundTrip({ t: "build.label", sceneId: "s1", labelId: "l1", label: null });
     assert.equal(after.labels["l1"], undefined);
-  });
-});
-
-describe("delete confirm", () => {
-  test("the first tap arms, a second within the window deletes", () => {
-    const first = tapDelete(null, 1_000);
-    assert.deepEqual(first, { armedAt: 1_000, confirmed: false });
-    assert.equal(deleteArmed(first.armedAt, 1_000 + CONFIRM_MS - 1), true);
-    assert.deepEqual(tapDelete(first.armedAt, 1_000 + CONFIRM_MS - 1), { armedAt: null, confirmed: true });
-  });
-
-  test("a second tap after the window arms again instead", () => {
-    assert.equal(deleteArmed(1_000, 1_000 + CONFIRM_MS), false);
-    assert.deepEqual(tapDelete(1_000, 1_000 + CONFIRM_MS), { armedAt: 1_000 + CONFIRM_MS, confirmed: false });
-  });
-
-  test("a clock that went back does not count as armed", () => {
-    assert.equal(deleteArmed(5_000, 4_000), false);
   });
 });
 

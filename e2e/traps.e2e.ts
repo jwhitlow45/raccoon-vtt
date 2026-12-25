@@ -1,3 +1,4 @@
+import { foldLine } from "./helpers/groups.ts";
 import { pointerText } from "./helpers/pointerText.ts";
 import assert from "node:assert/strict";
 import { OUTCOME_RESTORED, OUTCOME_UNDONE, assertPrivateOutcome, dismissRedoToasts, saveOutcomes } from "./helpers/saveOutcomes.ts";
@@ -125,7 +126,7 @@ function pane(page: Page): Locator {
 
 /** A group of the pane, unfolded. */
 async function unfold(page: Page, label: string): Promise<void> {
-  const fold = pane(page).getByRole("button", { name: label, exact: true });
+  const fold = foldLine(pane(page), label);
   if ((await fold.getAttribute("aria-expanded")) !== "true") await fold.click();
 }
 
@@ -212,14 +213,14 @@ function patHeardOfTrap(): boolean {
  * each remove's middle against the first line of the fields it removes,
  * each FieldRow's control against its label, each unit against its field,
  * each tick with help against its label's first line, and the foot's Set
- * it off, alone on its line after the two asks, against the line's width.
+ * it off against the first of the two asks before it.
  */
 type PaneRows = {
   removes: { name: string; offset: number }[];
   fieldRows: { label: string; offset: number; wrapped: boolean }[];
   units: { unit: string; offset: number; sameLine: boolean }[];
   ticks: { label: string; offset: number }[];
-  setOff: { left: number; short: number; height: number } | null;
+  setOff: { height: number } | null;
 };
 
 /** The page's elements, as far as paneRows reads them: the e2e files build without the DOM's types. */
@@ -293,8 +294,7 @@ function paneRows(target: Locator): Promise<PaneRows> {
     const buttons = all("button");
     const set = buttons.find((b) => b.textContent?.trim() === "Set it off");
     const search = buttons.find((b) => b.textContent?.trim() === "Ask to search");
-    const line = set?.parentElement ?? null;
-    const setOff = set && search && line ? { left: tenth(box(set).left - box(search).left), short: tenth(box(line).width - box(set).width), height: tenth(box(search).bottom - box(search).top - (box(set).bottom - box(set).top)) } : null;
+    const setOff = set && search ? { height: tenth(box(search).bottom - box(search).top - (box(set).bottom - box(set).top)) } : null;
     return { removes, fieldRows, units, ticks, setOff };
   });
 }
@@ -823,7 +823,7 @@ describe("raccoon-vtt traps", { timeout: 600_000 }, () => {
         }
         // The folds, the pane scrolling inside to its lower ones. At 844 x 390 at 130% the tool's hint line may cover the foot of a pane at its least height, as before, so this asks only that no alert does.
         for (const fold of ["Name", "Targets"]) {
-          const target = pane(dm).getByRole("button", { name: fold, exact: true });
+          const target = foldLine(pane(dm), fold);
           await target.scrollIntoViewIfNeeded();
           assert.ok(await clearOfAlerts(target), `${label}: an alert covers the pane's ${fold} fold`);
         }
@@ -1202,7 +1202,7 @@ describe("raccoon-vtt traps", { timeout: 600_000 }, () => {
     await pickTool(dm, "Select");
   });
 
-  test("pl1-a. a trap with every part filled lays out its rows level, as a card at 1440 x 900 and as a sheet at 320 x 568 at 130%: each remove beside its fields' first line, DC, On a pass and Uses left beside their labels, rounds beside its field, Set it off filling its line with every button's words on one line, and the last tick on its label's first line (docs/design/design-v1-polish.md R1 to R3)", async () => {
+  test("pl1-a. a trap with every part filled lays out its rows level, as a card at 1440 x 900 and as a sheet at 320 x 568 at 130%: each remove beside its fields' first line, DC, On a pass and Uses left beside their labels, rounds beside its field, every button of the foot with its words on one line, and the last tick on its label's first line (docs/design/design-v1-polish.md R1 to R3)", async () => {
     // A door for the trap to lock, as an effect with a choice.
     await ops.send({ t: "build.edge", sceneId: run.sceneId, edges: [{ key: "12,9,w", feature: { kind: "door", state: "closed", secret: false, discovered: false } }] });
     const needleId = uuidv7();
@@ -1264,7 +1264,6 @@ describe("raccoon-vtt traps", { timeout: 600_000 }, () => {
       assert.equal(rows.units.length, 1, `${label}: rounds was not read`);
       for (const u of rows.units) assert.ok(u.sameLine && Math.abs(u.offset) <= 1, `${label}: ${u.unit} stands ${u.sameLine ? `${u.offset} px off` : "apart from"} its field`);
       assert.ok(rows.setOff, `${label}: the foot's buttons were not read`);
-      assert.ok(Math.abs(rows.setOff.left) <= 1 && Math.abs(rows.setOff.short) <= 1, `${label}: Set it off, alone on its line, does not fill it: ${JSON.stringify(rows.setOff)}`);
       assert.ok(Math.abs(rows.setOff.height) <= 1, `${label}: Ask to search breaks its words where Set it off does not: ${JSON.stringify(rows.setOff)}`);
       await pane(dm).getByRole("button", { name: "Done", exact: true }).click();
       await pane(dm).waitFor({ state: "detached" });
@@ -1303,37 +1302,34 @@ describe("raccoon-vtt traps", { timeout: 600_000 }, () => {
     await tapCell(dm, BOUNDS, { x: 10, y: 8 });
     const editor = pane(dm);
     await editor.getByText("Bare Trap", { exact: true }).first().waitFor();
-    for (let open = editor.locator('[data-group-fold][aria-expanded="true"]'); (await open.count()) > 0; ) await open.first().click();
+    for (let open = editor.locator('button[data-kind="openLine"][aria-expanded="true"]'); (await open.count()) > 0; ) await open.first().click();
     await dm.waitForTimeout(200);
-    const off = alignmentLines(await measureAlignment(editor.locator("[data-panel-group] > div:first-child")), "the trap's pane at 320 x 568 at 130%");
-    // A summary wraps under its name only where the name and the summary, up to its 4em floor, cannot share the row.
+    const off = alignmentLines(await measureAlignment(editor.locator('button[data-kind="openLine"]')), "the trap's pane at 320 x 568 at 130%");
+    // A summary stands under its name only where the two cannot share the row.
     const heads = await editor.evaluate((root) => {
-      type E = { getAttribute(n: string): string | null; getBoundingClientRect(): { top: number; bottom: number; width: number }; querySelectorAll(s: string): ArrayLike<E>; textContent: string | null; parentElement: E | null };
-      const doc = (globalThis as unknown as { document: { getElementById(id: string): E | null; createRange(): { selectNodeContents(n: E): void; getBoundingClientRect(): { width: number } } } }).document;
+      type E = { getBoundingClientRect(): { top: number; bottom: number; width: number }; querySelectorAll(s: string): ArrayLike<E>; textContent: string | null; parentElement: E | null };
+      const doc = (globalThis as unknown as { document: { createRange(): { selectNodeContents(n: E): void; getBoundingClientRect(): { width: number } } } }).document;
       const words = (el: E) => {
         const range = doc.createRange();
         range.selectNodeContents(el);
         return range.getBoundingClientRect().width;
       };
-      return Array.from((root as unknown as E).querySelectorAll("[data-group-fold]")).map((fold) => {
-        const name = doc.getElementById(fold.getAttribute("aria-labelledby") ?? "")!;
-        const summary = doc.getElementById(fold.getAttribute("aria-describedby") ?? "");
-        const floor = summary ? 4 * parseFloat((globalThis as unknown as { getComputedStyle(e: E): { fontSize: string } }).getComputedStyle(summary).fontSize) * (((summary as unknown as { currentCSSZoom?: number }).currentCSSZoom) ?? 1) : 0;
+      return Array.from((root as unknown as E).querySelectorAll('button[data-kind="openLine"]')).map((fold) => {
+        const [name, summary = null] = Array.from(fold.querySelectorAll("[data-words]")) as [E, E?];
         return {
           name: name.textContent ?? "",
           summary: summary?.textContent ?? null,
           row: name.parentElement!.getBoundingClientRect().width,
           nameWidth: words(name),
           summaryWidth: summary ? words(summary) : 0,
-          floor,
           wrapped: summary !== null && summary.getBoundingClientRect().top >= name.getBoundingClientRect().bottom - 0.5,
         };
       });
     });
     assert.ok(heads.some((h) => h.name === "Save and damage" && h.summary === "None"), `a new trap's Save and damage says None: ${JSON.stringify(heads)}`);
     for (const h of heads) {
-      const needs = h.nameWidth + 8 * 1.3 + Math.min(h.summaryWidth, h.floor);
-      if (h.wrapped && needs <= h.row - 1) off.push(`${h.name}: its summary "${h.summary}" wrapped though the name (${h.nameWidth.toFixed(1)} px), the gap and ${Math.min(h.summaryWidth, h.floor).toFixed(1)} px of it need ${needs.toFixed(1)} of the row's ${h.row.toFixed(1)}`);
+      const needs = h.nameWidth + 8 * 1.3 + h.summaryWidth;
+      if (h.wrapped && needs <= h.row - 1) off.push(`${h.name}: its summary "${h.summary}" wrapped though the name (${h.nameWidth.toFixed(1)} px), the gap and its ${h.summaryWidth.toFixed(1)} px need ${needs.toFixed(1)} of the row's ${h.row.toFixed(1)}`);
     }
     await shots.take(dm, "traps-dpfix-1-320x568-130-folded");
     await editor.getByRole("button", { name: "Done", exact: true }).click();

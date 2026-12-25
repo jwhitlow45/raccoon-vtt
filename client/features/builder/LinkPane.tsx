@@ -1,12 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FloorLink } from "#shared/model.ts";
 import { linkDir } from "#shared/rules/floorLinks.ts";
-import { Button } from "../../components/Button.tsx";
-import { aboutOf } from "../../components/kinds/asking.ts";
+import { aboutOf, Act, ActionRow, ChooseOne, Go, Line, Remove, TurnOn } from "../../components/kinds/index.ts";
 import { Help } from "../../components/Panel.tsx";
-import { Segmented } from "../../components/Segmented.tsx";
 import { PaneHeader } from "../../components/SheetHeader.tsx";
-import { Switch } from "../../components/Switch.tsx";
 import { useBackClose } from "../../lib/backClose.ts";
 import type { Camera, Insets, Size } from "../../lib/camera.ts";
 import { isComposing } from "../../lib/composing.ts";
@@ -20,8 +17,7 @@ import { useRoomScope } from "../../state/scope.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { requestPan } from "../encounter/pan.ts";
 import { LINK_PANE_ATTR } from "../floors/ids.ts";
-import { goToFloor, HIDDEN_SWITCH, hiddenHelp, KIND_GROUP, KIND_NAMES, LOCKED_SWITCH, lockedHelp, notReachedLine, PANE_KINDS, paneName, paneTitle, REMOVE_BOTH, removeWords } from "../floors/linkWords.ts";
-import { ConfirmButton } from "../scenes/controls.tsx";
+import { goToFloor, HIDDEN_SWITCH, hiddenHelp, KIND_GROUP, KIND_NAMES, LOCKED_SWITCH, lockedHelp, notReachedLine, PANE_KINDS, paneName, paneTitle, REMOVE_BOTH } from "../floors/linkWords.ts";
 import { playersAt } from "../scenes/floorWords.ts";
 import { trapScreenBox } from "../traps/paneBox.ts";
 import { boxCenter, zoneBox } from "../traps/rules.ts";
@@ -125,7 +121,7 @@ export default function LinkPane(props: { link: FloorLink; camera: Camera; viewp
         {...{ [LINK_PANE_ATTR]: link.id }}
         style={{ ...labelPaneFrame(place), overflowY: "auto", overscrollBehavior: "contain", color: theme.color.text }}
       >
-        {/* Keyed by end, so an armed Remove never carries over to the next end tapped. */}
+        {/* Keyed by end, so a Remove that asks never carries over to the next end tapped. */}
         <LinkEditor key={link.id} link={link} sheet={sheet} onClose={props.onClose} controls={swipe.controls} />
       </div>
       {dock.summary && place.kind === "sheet" ? <PaneDockRow ref={dock.row} pane={paneRef} bottom={place.bottom} summary={dock.summary} onClose={() => closeRef.current()} /> : null}
@@ -178,28 +174,40 @@ function LinkEditor(props: { link: FloorLink; sheet: boolean; onClose(): void; c
         <>
           <div ref={kindRef} style={{ display: "flex", alignItems: "center", gap: theme.space(2) }}>
             <span style={{ flex: 1, color: theme.color.textMuted }}>{KIND_GROUP}</span>
-            <Segmented<FloorLink["kind"]> label={KIND_GROUP} value={link.kind} options={KINDS} onChange={(kind) => update({ kind })} />
+            <ChooseOne<FloorLink["kind"]> label={KIND_GROUP} value={link.kind} choices={KINDS} onChange={(kind) => update({ kind })} />
           </div>
-          <Switch label={LOCKED_SWITCH} help={lockedHelp(link.kind)} checked={link.locked === true} onChange={(locked) => update({ locked })} />
-          <Switch label={HIDDEN_SWITCH} help={hiddenHelp(link.kind)} checked={link.hidden === true} onChange={(hidden) => update({ hidden })} />
+          <TurnOn help={lockedHelp(link.kind)} on={link.locked === true} onChange={(locked) => update({ locked })}>
+            {LOCKED_SWITCH}
+          </TurnOn>
+          <TurnOn help={hiddenHelp(link.kind)} on={link.hidden === true} onChange={(hidden) => update({ hidden })}>
+            {HIDDEN_SWITCH}
+          </TurnOn>
         </>
       )}
       {apart ? (
         <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1) }}>
           <Help>{otherSquaresLine(farName)}</Help>
-          <Button size="sm" variant="secondary" onClick={lineUp} disabled={lineUpWhy !== null}>
-            {lineUpWords(farName)}
-          </Button>
+          <Line>
+            <Act why={lineUpWhy ?? undefined} onClick={lineUp}>
+              {lineUpWords(farName)}
+            </Act>
+          </Line>
           {lineUpWhy !== null ? <Help>{lineUpWhy}</Help> : null}
         </div>
       ) : null}
       {at === "not" ? <Help>{notReachedLine(farName, dir, link.kind)}</Help> : null}
-      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: theme.space(2), marginTop: theme.space(1) }}>
-        <ConfirmButton about={aboutOf(link.id, link.pair)} label={removeWords(link.kind)} confirm={REMOVE_BOTH} onConfirm={remove} wrap />
-        <Button ref={goRef} size="sm" variant="primary" onClick={goTo}>
-          {goToFloor(farName)}
-        </Button>
-      </div>
+      <ActionRow
+        act={
+          <Go ref={goRef} onClick={goTo}>
+            {goToFloor(farName)}
+          </Go>
+        }
+        away={
+          <Remove about={aboutOf(link.id, link.pair)} onRemove={remove}>
+            {REMOVE_BOTH}
+          </Remove>
+        }
+      />
     </div>
   );
 }

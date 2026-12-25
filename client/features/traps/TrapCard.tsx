@@ -2,8 +2,9 @@ import { useLayoutEffect, useRef, useState } from "react";
 import type { LogEntry, Trap, TrapDue } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import type { ProjectedTrap } from "#shared/project.ts";
-import { Button } from "../../components/Button.tsx";
 import { Icon } from "../../components/Icon.tsx";
+import { Act, ActionRow, Line, Main } from "../../components/kinds/index.ts";
+import { atTheEnd, SIGNS } from "../../components/kinds/signs.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { cardStyle } from "../rolls/parts.tsx";
@@ -91,7 +92,7 @@ export function TrapCard(props: { trap: Trap & Pick<ProjectedTrap, "away">; due:
           minHeight: theme.touch,
           display: "flex",
           alignItems: "center",
-          gap: theme.space(1),
+          gap: theme.space(2),
           padding: 0,
           background: "transparent",
           border: "none",
@@ -101,8 +102,8 @@ export function TrapCard(props: { trap: Trap & Pick<ProjectedTrap, "away">; due:
           cursor: "pointer",
         }}
       >
-        <Icon name={props.open ? "chevronDown" : "chevronRight"} size="sm" />
         <span style={{ flex: 1, minWidth: 0, fontWeight: theme.weight.bold, fontSize: theme.font.body14 }}>{title}</span>
+        <Icon name={props.open ? SIGNS.opened : SIGNS.opens} size="sm" style={{ color: theme.color.textMuted, ...atTheEnd(SIGNS.opens) }} />
       </button>
       {props.open ? (
         <>
@@ -123,26 +124,30 @@ export function TrapCard(props: { trap: Trap & Pick<ProjectedTrap, "away">; due:
           )}
           {trap.rig?.note ? <span style={{ fontSize: theme.font.small, color: theme.color.textMuted, whiteSpace: "pre-wrap" }}>{trap.rig.note}</span> : null}
           {saving ? <TrapSaveStart trap={trap} due={due} onDone={() => setSaving(false)} /> : null}
-          <div style={{ display: "flex", gap: theme.space(2), flexWrap: "wrap" }}>
-            {offersSave ? (
-              <Button ref={saveButton} size="sm" variant="primary" onClick={() => setSaving(true)}>
-                {applyWord}
-              </Button>
-            ) : null}
-            {due.hidden && !due.acted ? (
-              <>
-                <Button size="sm" busy={busy === "act"} onClick={() => send("act", { t: "trap.act", trapId: trap.id, due: due.id })}>
-                  Do its effects
-                </Button>
-                <Button size="sm" busy={busy === "sprung"} onClick={() => send("sprung", { t: "trap.settle", trapId: trap.id, due: due.id, sprung: true })}>
-                  Mark sprung
-                </Button>
-              </>
-            ) : null}
-            <Button size="sm" busy={busy === "dismiss"} aria-label={`Dismiss ${title}`} onClick={() => send("dismiss", { t: "trap.settle", trapId: trap.id, due: due.id })}>
-              Dismiss
-            </Button>
-          </div>
+          {due.hidden && !due.acted ? (
+            <Line>
+              <Act busy={busy === "act"} busyWords="Doing its effects" onClick={() => send("act", { t: "trap.act", trapId: trap.id, due: due.id })}>
+                Do its effects
+              </Act>
+              <Act busy={busy === "sprung"} busyWords="Marking it sprung" onClick={() => send("sprung", { t: "trap.settle", trapId: trap.id, due: due.id, sprung: true })}>
+                Mark sprung
+              </Act>
+            </Line>
+          ) : null}
+          <ActionRow
+            act={
+              <Act busy={busy === "dismiss"} busyWords="Dismissing" aria-label={`Dismiss ${title}`} onClick={() => send("dismiss", { t: "trap.settle", trapId: trap.id, due: due.id })}>
+                Dismiss
+              </Act>
+            }
+            main={
+              offersSave ? (
+                <Main ref={saveButton} onClick={() => setSaving(true)}>
+                  {applyWord}
+                </Main>
+              ) : undefined
+            }
+          />
           {error ? (
             <div role="alert">
               <Note tone="error">{error}</Note>

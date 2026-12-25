@@ -13,7 +13,7 @@ type Node = { type: string; start: number; end: number; [key: string]: unknown }
 const isNode = (v: unknown): v is Node => typeof v === "object" && v !== null && typeof (v as { type?: unknown }).type === "string";
 
 /** The tags that draw a text box and pass their attributes to it. */
-const BOXES = new Set(["input", "Input", "Field"]);
+const BOXES = new Set(["input", "Input", "Field", "Type", "TypeAlone"]);
 const TEXT_TYPES = new Set(["text", "search", "tel"]);
 const DIGIT_KEYPADS = new Set(["numeric", "decimal"]);
 /** What the app reads a typed number with. */

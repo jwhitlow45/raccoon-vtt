@@ -1140,7 +1140,7 @@ describe("raccoon-vtt parts hidden on this device", { timeout: 600_000 }, () => 
       await tapCell(dm, BOUNDS, { x: 4, y: 10 });
       const pane = dm.getByRole("dialog", { name: "Edit trap" });
       await pane.waitFor();
-      const targets = pane.getByRole("button", { name: "Targets", exact: true });
+      const targets = foldLine(pane, "Targets");
       if ((await targets.getAttribute("aria-expanded")) !== "true") await targets.click();
       await pane.getByRole("radiogroup", { name: "Targets" }).getByRole("radio", { name: "Everyone in an area" }).click();
       await pane.getByRole("button", { name: "Place the area", exact: true }).click();

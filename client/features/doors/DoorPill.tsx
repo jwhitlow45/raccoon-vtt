@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useStore } from "zustand";
 import type { BuildChunk, FogTile, Scene, Token } from "#shared/model.ts";
 import { DOOR_TOO_FAR, reachesDoor } from "#shared/permissions.ts";
-import { Button } from "../../components/Button.tsx";
+import { Act, Line } from "../../components/kinds/index.ts";
 import { PaneHeader } from "../../components/SheetHeader.tsx";
 import { useBackClose } from "../../lib/backClose.ts";
 import type { Insets, Size } from "../../lib/camera.ts";
@@ -157,25 +157,25 @@ function Pill(props: { door: DoorOnMap; selected: string | undefined; takeFocus:
       }}
     >
       <PaneHeader title={name} />
-      <div ref={buttonsRef} style={{ display: "flex", gap: theme.space(1) }}>
-        {choices.map((choice, slot) => (
-          <Button
-            // By slot, so a press that changes the label, Open to Close, keeps the same button and its focus.
-            key={slot}
-            size="sm"
-            onClick={() => {
-              if (!reached()) {
-                ui.notify(DOOR_TOO_FAR);
-                return;
-              }
-              const by = choice.op.state === "open" ? opener() : undefined;
-              actions.dispatch(by !== undefined ? { ...choice.op, by } : choice.op);
-            }}
-            style={{ flex: 1, padding: `0 ${theme.space(2)}px`, whiteSpace: "nowrap" }}
-          >
-            {choice.label}
-          </Button>
-        ))}
+      <div ref={buttonsRef}>
+        <Line dense>
+          {choices.map((choice, slot) => (
+            <Act
+              // By slot, so a press that changes the label, Open to Close, keeps the same button and its focus.
+              key={slot}
+              onClick={() => {
+                if (!reached()) {
+                  ui.notify(DOOR_TOO_FAR);
+                  return;
+                }
+                const by = choice.op.state === "open" ? opener() : undefined;
+                actions.dispatch(by !== undefined ? { ...choice.op, by } : choice.op);
+              }}
+            >
+              {choice.label}
+            </Act>
+          ))}
+        </Line>
       </div>
     </div>
   );

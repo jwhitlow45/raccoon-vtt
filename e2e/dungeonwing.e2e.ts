@@ -409,8 +409,8 @@ describe("raccoon-vtt Add a wing: the DM's mode, pane and ghost", { timeout: 900
     assert.ok(after > before);
     await shots.take(dm, "dgw-2-pane-and-ghost");
 
-    await pane().getByRole("button", { name: "Edit rooms" }).click();
-    assert.equal(await pane().getByRole("button", { name: "Edit rooms" }).getAttribute("aria-pressed"), "true");
+    await pane().getByRole("switch", { name: "Edit rooms" }).click();
+    assert.equal(await pane().getByRole("switch", { name: "Edit rooms" }).getAttribute("aria-checked"), "true");
     await shots.take(dm, "dgw-2-room-numbers");
 
     // The pane, its foot and the row in line at the sweep's sizes, at 100% and 130%.
@@ -485,7 +485,7 @@ describe("raccoon-vtt Add a wing: the DM's mode, pane and ghost", { timeout: 900
     await bar.getByRole("button", { name: "Generate a wing" }).click();
     await pane().waitFor();
     await waitFor("the plan's counts", async () => (/rooms?\b.*doors?\b/.test(await planLine().innerText()) ? true : null));
-    await pane().getByRole("button", { name: "Edit rooms" }).click();
+    await pane().getByRole("switch", { name: "Edit rooms" }).click();
     // A tap that misses every room is near no wall in the empty area, which leaves the pane as it was.
     const panel = pane().locator("[data-room-panel]");
     let opened = false;
@@ -504,7 +504,7 @@ describe("raccoon-vtt Add a wing: the DM's mode, pane and ghost", { timeout: 900
     await shots.take(dm, "lp37fix-room-panel-w-title");
     await panel.getByRole("button", { name: "Done", exact: true }).click();
     await panel.waitFor({ state: "detached" });
-    assert.equal(await pane().getByRole("button", { name: "Edit rooms" }).evaluate((el) => el === (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement), true, "Done gave focus back to Edit rooms");
+    assert.equal(await pane().getByRole("switch", { name: "Edit rooms" }).evaluate((el) => el === (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement), true, "Done gave focus back to Edit rooms");
     await dm.keyboard.press("Escape");
     await pane().waitFor({ state: "detached" });
   });

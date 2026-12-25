@@ -415,7 +415,7 @@ describe("the light theme", { concurrency: false }, () => {
     await tapCell(dm, BOUNDS, { x: 17, y: 3 });
     const pane = dm.getByRole("dialog", { name: "Edit trap" });
     await pane.waitFor();
-    const hits = pane.getByRole("button", { name: "Targets", exact: true });
+    const hits = foldLine(pane, "Targets");
     if ((await hits.getAttribute("aria-expanded")) !== "true") await hits.click();
     await pane.getByRole("button", { name: "Place the area", exact: true }).click();
     const areaBar = dm.getByRole("toolbar", { name: "Area options" });

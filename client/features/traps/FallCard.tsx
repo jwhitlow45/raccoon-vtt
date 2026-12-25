@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { Fall } from "#shared/model.ts";
 import { sameScene } from "#shared/rules/floors.ts";
-import { Button } from "../../components/Button.tsx";
 import { Icon } from "../../components/Icon.tsx";
+import { Act, ActionRow, Main } from "../../components/kinds/index.ts";
+import { atTheEnd, SIGNS } from "../../components/kinds/signs.ts";
 import { useDelayed } from "../../components/Loading.tsx";
 import { theme } from "../../lib/theme.ts";
 import { focusMap, mapFocusSlot } from "../../pages/mapFocus.ts";
@@ -113,7 +114,7 @@ export function FallCard(props: { card: Fall; open: boolean; onToggle(): void; t
           minHeight: theme.touch,
           display: "flex",
           alignItems: "center",
-          gap: theme.space(1),
+          gap: theme.space(2),
           padding: 0,
           background: "transparent",
           border: "none",
@@ -123,28 +124,34 @@ export function FallCard(props: { card: Fall; open: boolean; onToggle(): void; t
           cursor: "pointer",
         }}
       >
-        <Icon name={props.open ? "chevronDown" : "chevronRight"} size="sm" />
         <span style={{ flex: 1, minWidth: 0, fontWeight: theme.weight.bold, fontSize: theme.font.body14 }}>{FALL_TITLE}</span>
+        <Icon name={props.open ? SIGNS.opened : SIGNS.opens} size="sm" style={{ color: theme.color.textMuted, ...atTheEnd(SIGNS.opens) }} />
       </button>
       {props.open ? (
         <>
           <span style={{ fontSize: theme.font.small }}>{read.line}</span>
           {saving ? <FallSaveStart card={card} tokenIds={read.tokenIds} onDone={() => setSaving(false)} /> : null}
-          <div style={{ display: "flex", gap: theme.space(2), flexWrap: "wrap" }}>
-            {read.kind === "here" && read.dice > 0 ? (
-              <Button size="sm" variant="primary" aria-label={`Apply ${read.whose}`} onClick={() => setSaving(true)}>
-                Apply
-              </Button>
-            ) : null}
-            {read.kind === "elsewhere" ? (
-              <Button size="sm" busy={late && busy === "show"} aria-busy={busy === "show" ? true : undefined} onClick={show}>
-                Show
-              </Button>
-            ) : null}
-            <Button size="sm" busy={late && busy === "dismiss"} aria-busy={busy === "dismiss" ? true : undefined} aria-label={`Dismiss ${read.whose}`} onClick={dismiss}>
-              Dismiss
-            </Button>
-          </div>
+          <ActionRow
+            act={
+              <>
+                {read.kind === "elsewhere" ? (
+                  <Act busy={late && busy === "show"} busyWords="Showing it" aria-busy={busy === "show" ? true : undefined} onClick={show}>
+                    Show
+                  </Act>
+                ) : null}
+                <Act busy={late && busy === "dismiss"} busyWords="Dismissing" aria-busy={busy === "dismiss" ? true : undefined} aria-label={`Dismiss ${read.whose}`} onClick={dismiss}>
+                  Dismiss
+                </Act>
+              </>
+            }
+            main={
+              read.kind === "here" && read.dice > 0 ? (
+                <Main aria-label={`Apply ${read.whose}`} onClick={() => setSaving(true)}>
+                  Apply
+                </Main>
+              ) : undefined
+            }
+          />
           {error ? (
             <div role="alert">
               <Note tone="error">{error}</Note>

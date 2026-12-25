@@ -1,12 +1,10 @@
-import { pointerWords } from "../../lib/pointerWords.ts";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useStore } from "zustand";
 import type { Label } from "#shared/model.ts";
 import { MAX_NAME } from "#shared/protocol.ts";
-import { Button } from "../../components/Button.tsx";
-import { Input } from "../../components/Field.tsx";
+import { HeaderDots } from "../../components/HeaderDots.tsx";
+import { ActionRow, ChooseOne, Main, TypeAlone } from "../../components/kinds/index.ts";
 import { Note } from "../../components/Panel.tsx";
-import { Segmented } from "../../components/Segmented.tsx";
 import { PaneHeader } from "../../components/SheetHeader.tsx";
 import { useBackClose } from "../../lib/backClose.ts";
 import { DraftScope, useDraftRegistry, useSheetSwipe, useUnsavedSince, type SheetControls } from "../../lib/sheetSwipe.ts";
@@ -19,15 +17,14 @@ import { PaneDockRow, usePaneDock } from "../../pages/RoomDock.tsx";
 import { useRoomScope } from "../../state/scope.ts";
 import { useRoomActions } from "../../state/view.ts";
 import { requestPan } from "../encounter/pan.ts";
-import { CONFIRM_MS, commitDraft, paneEscape, panePlacement, paneSizes, SHEET_BELOW_PX, sheetPanAnchor, tapDelete, type LabelDraft } from "./labelEdit.ts";
+import { commitDraft, paneEscape, panePlacement, paneSizes, SHEET_BELOW_PX, sheetPanAnchor, type LabelDraft } from "./labelEdit.ts";
 import { useReturnOnClose } from "../../lib/opener.ts";
 import { labelPaneFrame, labelScreenBox, PANE_HEIGHT_UNMEASURED, type LabelLook } from "./labelPaneFrame.ts";
-import { PaneFooter } from "./PaneFooter.tsx";
 import { useBuilderStore } from "./store.ts";
 
 /**
  * A map label's edit pane (features section 3), for the DM: its text, its
- * size, Delete and Done. It hangs beside the label on a wide screen and is
+ * size and Done, with Delete under the header's three dots. It hangs beside the label on a wide screen and is
  * a bottom sheet on a phone (labelEdit.ts panePlacement).
  *
  * Edits apply on Done, as one `build.label` op and so one step to undo. A
@@ -111,7 +108,7 @@ export default function LabelPane(props: { label: Label; camera: Camera; look?: 
         data-map-pane=""
         style={{ ...labelPaneFrame(place), overflowY: "auto", overscrollBehavior: "contain", color: theme.color.text }}
       >
-        {/* Keyed by label, so a draft or an armed Delete never carries over to the next label tapped. */}
+        {/* Keyed by label, so a draft or a Delete that asks never carries over to the next label tapped. */}
         <DraftScope value={drafts}>
           <LabelEditor key={label.id} label={label} onClose={props.onClose} sheet={sheet} controls={swipe.controls} />
         </DraftScope>
@@ -127,7 +124,6 @@ function LabelEditor(props: { label: Label; onClose(): void; sheet: boolean; con
   const [draft, setDraft] = useState<LabelDraft>({ text: label.text, size: label.size });
   // Only Done sends it, so a swipe springs back once the text or the size changed (docs/design/design-v1-sheet-swipe.md 4.5).
   useUnsavedSince(draft);
-  const [armedAt, setArmedAt] = useState<number | null>(null);
   const fieldRef = useRef<HTMLDivElement>(null);
 
   // With a keyboard at hand the text is ready to retype. A phone would
@@ -139,21 +135,12 @@ function LabelEditor(props: { label: Label; onClose(): void; sheet: boolean; con
     input?.select();
   }, []);
 
-  useEffect(() => {
-    if (armedAt === null) return;
-    const timer = setTimeout(() => setArmedAt(null), Math.max(0, armedAt + CONFIRM_MS - Date.now()));
-    return () => clearTimeout(timer);
-  }, [armedAt]);
-
   const commit = commitDraft(label, draft);
   const done = () => {
     if (commit.kind === "update") actions.dispatch({ t: "build.label", sceneId: label.sceneId, labelId: label.id, label: commit.label });
     if (commit.kind === "update" || commit.kind === "unchanged") props.onClose();
   };
-  const tapDeleteButton = () => {
-    const next = tapDelete(armedAt, Date.now());
-    setArmedAt(next.armedAt);
-    if (!next.confirmed) return;
+  const remove = () => {
     actions.dispatch({ t: "build.label", sceneId: label.sceneId, labelId: label.id, label: null });
     props.onClose();
   };
@@ -161,9 +148,16 @@ function LabelEditor(props: { label: Label; onClose(): void; sheet: boolean; con
   // One column no wider than the pane: a field's own minimum width would otherwise widen it and scroll the pane sideways.
   return (
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
-      <PaneHeader title="Label" closeLabel="Close without saving" onClose={props.onClose} grab={props.sheet} controls={props.controls} />
+      <PaneHeader
+        title="Label"
+        closeLabel="Close without saving"
+        onClose={props.onClose}
+        actions={<HeaderDots menu={{ label: "More for this label", items: [{ id: "delete", kind: "remove", title: "Delete label", about: label.id }], onPick: remove }} />}
+        grab={props.sheet}
+        controls={props.controls}
+      />
       <div ref={fieldRef}>
-        <Input
+        <TypeAlone
           type="text"
           aria-label="Label text"
           placeholder="Label text"
@@ -173,27 +167,25 @@ function LabelEditor(props: { label: Label; onClose(): void; sheet: boolean; con
           onKeyDown={(e) => {
             if (e.key === "Enter") done();
           }}
-          style={{ width: "100%" }}
         />
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: theme.space(2) }}>
         <span style={{ flex: 1, color: theme.color.textMuted }}>Size</span>
-        <Segmented<number>
+        <ChooseOne<number>
           label="Label size"
           value={draft.size}
-          options={paneSizes(label.size).map((o) => ({ value: o.value, label: o.label, title: `Size ${o.label}` }))}
+          choices={paneSizes(label.size).map((o) => ({ value: o.value, label: o.label, title: `Size ${o.label}` }))}
           onChange={(size) => setDraft({ ...draft, size })}
         />
       </div>
-      {commit.kind === "empty" ? <Note>A label needs text. Delete removes it.</Note> : null}
-      <PaneFooter>
-        <Button size="sm" variant="danger" armed={armedAt !== null} icon="delete" iconOnly={armedAt === null ? "always" : undefined} title="Delete this label" aria-label={armedAt !== null ? pointerWords("Tap again to delete") : "Delete this label"} onClick={tapDeleteButton}>
-          {armedAt !== null ? pointerWords("Tap again to delete") : "Delete"}
-        </Button>
-        <Button size="sm" variant="primary" disabled={commit.kind === "empty" || commit.kind === "tooLong"} onClick={done}>
-          Done
-        </Button>
-      </PaneFooter>
+      {commit.kind === "empty" ? <Note>A label needs text. Delete label, under the three dots, removes it.</Note> : null}
+      <ActionRow
+        main={
+          <Main disabled={commit.kind === "empty" || commit.kind === "tooLong"} onClick={done}>
+            Done
+          </Main>
+        }
+      />
     </div>
   );
 }

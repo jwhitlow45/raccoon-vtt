@@ -29,6 +29,7 @@ import { chromium, type Locator, type Page } from "playwright-core";
 import sharp from "sharp";
 import { uvttFile } from "../client/features/uvtt/synthetic.ts";
 import { dragCells, expandBar, OpSocket, openSideTab, pagePoint, pickOption, pickTool, ROOT, sideTabName, SocketWatch, sleep, startServer, tapCell, waitFor, newSceneFromVtt } from "../e2e/harness.ts";
+import { foldLine } from "../e2e/helpers/groups.ts";
 
 const PORT = Number(process.env.GUIDE_PORT ?? 3197);
 const DATABASE_URL = process.env.DATABASE_URL ?? "postgres://raccoon:raccoon@localhost:5434/raccoon";
@@ -250,7 +251,7 @@ try {
   await tapCell(dm, BOUNDS, { x: TRAPDOOR.x, y: TRAPDOOR.y });
   const trapPane = dm.getByRole("dialog", { name: "Edit trap" });
   await trapPane.waitFor();
-  const fold = trapPane.getByRole("button", { name: "Aftermath", exact: true });
+  const fold = foldLine(trapPane, "Aftermath");
   if ((await fold.getAttribute("aria-expanded")) !== "true") await fold.click();
   await trapPane.getByRole("radio", { name: "Ground floor", exact: true }).click();
   await trapPane.getByText("Creatures standing on it fall to Ground floor, onto the same squares.", { exact: true }).waitFor();

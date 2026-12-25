@@ -176,10 +176,7 @@ export function goToFloor(floor: string): string {
   return `Go to ${floor}`;
 }
 
-/** "Remove stairs", "Remove ladder" or "Remove opening", then on a second tap "Remove both ends". */
-export function removeWords(kind: Kind): string {
-  return `Remove ${noun(kind)}`;
-}
+/** Stairs, a ladder or an opening goes with its end on the other floor. */
 export const REMOVE_BOTH = "Remove both ends";
 
 // The builder's undo steps (7.2): the server's labels after "Undo ", "placing stairs to Upper floor".

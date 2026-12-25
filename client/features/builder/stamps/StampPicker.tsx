@@ -2,7 +2,8 @@ import { pointerWords } from "../../../lib/pointerWords.ts";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Dialog } from "../../../components/Dialog.tsx";
 import { Empty } from "../../../components/Empty.tsx";
-import { ErrorText, Input } from "../../../components/Field.tsx";
+import { ErrorText } from "../../../components/Field.tsx";
+import { SwitchView, TypeAlone } from "../../../components/kinds/index.ts";
 import { LoadFailed } from "../../../components/LoadFailed.tsx";
 import { Loading } from "../../../components/Loading.tsx";
 import { choiceLook } from "../../../components/looks.ts";
@@ -98,7 +99,9 @@ export function StampPicker(props: {
       headerActions={
         // The Starter tab searches its packs in a field of its own, as the image picker's does.
         tab === "stamps" ? (
-          <Input type="search" aria-label="Search stamps" placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} style={{ flex: `0 1 ${SEARCH_BASIS}px`, width: 0 }} />
+          <div style={{ flex: `0 1 ${SEARCH_BASIS}px`, width: 0 }}>
+            <TypeAlone type="search" aria-label="Search stamps" placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} />
+          </div>
         ) : undefined
       }
     >
@@ -111,34 +114,18 @@ export function StampPicker(props: {
             <ErrorText>{upload.error}</ErrorText>
           </div>
         ) : null}
-        <div role="tablist" aria-label="Which stamps" style={{ display: "flex", gap: theme.space(1), marginBottom: theme.space(3) }}>
-          {TABS.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              aria-selected={tab === t.id}
-              onClick={() => {
-                if (t.id === tab) return;
-                // Paste an image and its box sit on the Stamps tab, so a tab change closes the box, its note and a read still waiting, as a form that folds away does. The note would otherwise point at a box no longer drawn.
-                paste.control.close();
-                setTab(t.id);
-              }}
-              style={{
-                flex: "1 0 auto",
-                minHeight: theme.touch,
-                padding: `0 ${theme.space(3)}px`,
-                borderRadius: theme.radius.md,
-                fontFamily: theme.font.body,
-                fontSize: theme.font.body14,
-                fontWeight: theme.weight.strong,
-                cursor: "pointer",
-                ...choiceLook(tab === t.id),
-              }}
-            >
-              {t.label}
-            </button>
-          ))}
+        <div style={{ marginBottom: theme.space(3) }}>
+          <SwitchView
+            label="Which stamps"
+            views={TABS}
+            value={tab}
+            onChange={(next) => {
+              if (next === tab) return;
+              // Paste an image and its box sit on the Stamps tab, so a tab change closes the box, its note and a read still waiting, as a form that folds away does. The note would otherwise point at a box no longer drawn.
+              paste.control.close();
+              setTab(next);
+            }}
+          />
         </div>
         <div role="tabpanel">
           {tab === "stamps" ? (
@@ -171,8 +158,8 @@ export function StampPicker(props: {
 }
 
 const TABS = [
-  { id: "stamps", label: "Stamps" },
-  { id: "starter", label: "Starter" },
+  { value: "stamps", label: "Stamps" },
+  { value: "starter", label: "Starter" },
 ] as const;
 
 const STARTER_STAMP_USES = ["stamp"] as const;

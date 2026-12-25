@@ -4,7 +4,7 @@ import type { CellRect, PartyGroup, RoomState, Scene } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { isHex, sceneGrid, type Grid } from "#shared/rules/grid.ts";
 import type { WingClear } from "#shared/rules/wingClear.ts";
-import { Button } from "../../components/Button.tsx";
+import { Act, ActionRow, Leave, Line, Main, Remove, TurnOnInBar } from "../../components/kinds/index.ts";
 import { useDelayed } from "../../components/Loading.tsx";
 import { Help } from "../../components/Panel.tsx";
 import { PaneHeader } from "../../components/SheetHeader.tsx";
@@ -606,14 +606,14 @@ export default function WingPane(props: {
       <div ref={scrollRef} style={{ flex: 1, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain" }}>
         {short ? header : null}
         <div ref={firstRef} style={{ display: "grid", alignContent: "start", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
-            <Button size="sm" icon="again" onClick={() => setSeed(newSeed())}>
+          <Line>
+            <Act icon="again" onClick={() => setSeed(newSeed())}>
               Reroll
-            </Button>
-            <Button ref={editRef} size="sm" pressed={edit} onClick={() => builder.setState({ wingEdit: !edit, wingRoom: null })}>
+            </Act>
+            <TurnOnInBar ref={editRef} on={edit} onChange={(on) => builder.setState({ wingEdit: on, wingRoom: null })}>
               Edit rooms
-            </Button>
-          </div>
+            </TurnOnInBar>
+          </Line>
           <p style={{ margin: 0 }}>{areaLine(grid, picks.area, feetPerCell)}</p>
           {/* A planner that gives no room facts has no rooms to edit. */}
           {pickedRoom !== null && facts.length > 0 ? (
@@ -637,9 +637,9 @@ export default function WingPane(props: {
                 <div data-edits-dropped="" style={EDITS_LINE}>
                   <Help style={{ flex: "1 1 12em" }}>{edits.gone ? EDITS_GONE : EDITS_DROPPED}</Help>
                   {edits.dropped ? (
-                    <Button size="sm" onClick={bringBack}>
+                    <Act icon="undo" onClick={bringBack}>
                       {BRING_BACK}
-                    </Button>
+                    </Act>
                   ) : null}
                 </div>
               ) : null}
@@ -672,9 +672,9 @@ export default function WingPane(props: {
               {edits.edits ? (
                 <div data-edits-line="" style={EDITS_LINE}>
                   <Help style={{ flex: "1 1 12em" }}>{editedLine(editedRooms(edits))}</Help>
-                  <Button size="sm" onClick={() => editStep({ k: "drop" })}>
+                  <Remove about={editedLine(editedRooms(edits))} onRemove={() => editStep({ k: "drop" })}>
                     {DROP_EDITS}
-                  </Button>
+                  </Remove>
                 </div>
               ) : null}
             </>
@@ -688,31 +688,29 @@ export default function WingPane(props: {
           {warnings ? <Help style={{ color: theme.color.warning }}>{warnings}</Help> : null}
         </div>
       </div>
-      {forget ? (
-        <div role="group" aria-label={FORGET_TITLE} style={{ display: "grid", gap: theme.space(2), paddingTop: theme.space(2), borderTop: `${theme.line.border}px solid ${theme.color.border}`, flex: "0 1 auto", minHeight: 0, overflowY: "auto", overscrollBehavior: "contain" }}>
-          <span role="heading" aria-level={3} style={{ fontWeight: 600 }}>
-            {FORGET_TITLE}
-          </span>
-          <p style={{ margin: 0 }}>{FORGET_ASK_WORDS}</p>
-          <Help>{FORGET_HELP}</Help>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
-            <Button size="sm" variant="primary" onClick={() => forget(true)}>
-              Go ahead
-            </Button>
-            <Button size="sm" onClick={() => forget(false)}>
-              Cancel
-            </Button>
-          </div>
-        </div>
-      ) : null}
+      {forget ? <AskForget answer={forget} /> : null}
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: theme.space(2), paddingTop: theme.space(2), borderTop: `${theme.line.border}px solid ${theme.color.border}` }}>
         <span role="status" style={{ flex: "1 1 10em", minWidth: 0, color: theme.color.textMuted, fontSize: theme.font.body14 }}>
           {status}
         </span>
-        <Button size="sm" variant="primary" disabled={!ready} busy={sending !== null} onClick={() => void add()}>
+        <Main solid={forget === null} disabled={!ready} busy={sending !== null} busyWords="Adding the wing" onClick={() => void add()}>
           Add the wing
-        </Button>
+        </Main>
       </div>
+    </div>
+  );
+}
+
+/** The forget question (ForgetQuestion.tsx), in the pane that waits for its answer. */
+function AskForget(props: { answer(yes: boolean): void }) {
+  return (
+    <div role="group" aria-label={FORGET_TITLE} style={{ display: "grid", gap: theme.space(2), paddingTop: theme.space(2), borderTop: `${theme.line.border}px solid ${theme.color.border}`, flex: "0 1 auto", minHeight: 0, overflowY: "auto", overscrollBehavior: "contain" }}>
+      <span role="heading" aria-level={3} style={{ fontWeight: 600 }}>
+        {FORGET_TITLE}
+      </span>
+      <p style={{ margin: 0 }}>{FORGET_ASK_WORDS}</p>
+      <Help>{FORGET_HELP}</Help>
+      <ActionRow leave={<Leave onClick={() => props.answer(false)}>Cancel</Leave>} main={<Main onClick={() => props.answer(true)}>Go ahead</Main>} />
     </div>
   );
 }

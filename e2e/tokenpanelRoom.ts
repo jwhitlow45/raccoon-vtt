@@ -502,7 +502,7 @@ export async function steadyAboveSize(b: Locator, label: string): Promise<void> 
   assert.ok(steady.bottom <= size.top + 1, `${label}: Size stands above Conditions`);
 }
 
-/** Range rings in one block (docs/design/design-v1-token-panel.md 3.8): circle presets with their digits centered, and the field for another distance ending their row. */
+/** Range rings in one block (docs/design/design-v1-token-panel.md 3.8): pill presets with their digits centered, and the field for another distance ending their row, or on a line of its own as wide as theirs. */
 export async function ringsCompact(panel: Locator, where: string): Promise<void> {
   await openGroup(panel, "Position");
   const group = panel.getByRole("group", { name: "Range rings in feet", exact: true });
@@ -518,7 +518,7 @@ export async function ringsCompact(panel: Locator, where: string): Promise<void>
   );
   assert.equal(chips.length, 8, `${where}: the eight presets`);
   for (const { box, text } of chips) {
-    assert.ok(Math.abs(box.width - box.height) <= 1, `${where}: a preset is a circle, ${box.width} x ${box.height}`);
+    assert.ok(box.width >= 44 && box.height >= 44, `${where}: a preset is a finger's size, ${box.width} x ${box.height}`);
     assert.ok(Math.abs(text.left + text.width / 2 - (box.left + box.width / 2)) <= 1, `${where}: a preset's digits sit in its middle`);
   }
   const last = chips[chips.length - 1]!.box;
@@ -535,7 +535,9 @@ export async function ringsCompact(panel: Locator, where: string): Promise<void>
   });
   assert.ok(room.inside >= room.text, `${where}: the placeholder is cut, ${room.text} px in ${room.inside}`);
   const field = await rectOf(fieldBox);
-  assert.ok(Math.abs(field.top + field.height / 2 - (last.top + last.height / 2)) <= 2 && field.left >= last.right, `${where}: the field ends the presets' row`);
+  const ends = Math.abs(field.top + field.height / 2 - (last.top + last.height / 2)) <= 2 && field.left >= last.right;
+  const under = field.top >= last.bottom && Math.abs(field.left - chips[0]!.box.left) <= 1 && field.left + field.width >= Math.max(...chips.map((c) => c.box.right));
+  assert.ok(ends || under, `${where}: the field ends the presets' row or has the line under them`);
   assert.equal(await panel.getByText("Another distance", { exact: true }).count(), 0, `${where}: no label or help under the rings`);
 }
 
@@ -587,20 +589,30 @@ export async function hpPairSideBySide(panel: Locator, where: string, labels: "b
 
 /**
  * With four rings on (docs/design/design-v1-token-panel.md 3.8), one muted line says so, and the presets that are off and the
- * field stay in the tab order, aria-disabled and described by that line, doing nothing when pressed. Clear empties it again.
+ * field stay in the tab order, aria-disabled and described by its words, doing nothing when pressed. Turning rings on moves
+ * no preset. Clear empties it again.
  */
 export async function ringsFull(panel: Locator, where: string): Promise<void> {
   const group = panel.getByRole("group", { name: "Range rings in feet", exact: true });
+  const FULL = "At most 4 rings. Turn one off to add another.";
+  /** Where each preset stands from the group's own corner. */
+  const places = () => group.evaluate((el) => {
+    const g = el as unknown as El;
+    const at = g.getBoundingClientRect();
+    return Array.from(g.querySelectorAll("button")).map((b) => b.getBoundingClientRect()).map((b) => [b.left - at.left, b.top - at.top, b.width].map(Math.round));
+  });
+  const before = await places();
   for (const ft of ["5", "10", "15", "30"]) await group.getByRole("button", { name: ft, exact: true }).click();
-  const line = panel.getByText("At most 4 rings. Turn one off to add another.", { exact: true });
-  await line.waitFor();
-  const lineId = await line.getAttribute("id");
-  assert.ok(lineId, `${where}: the line has an id`);
+  await panel.getByText(FULL, { exact: true }).filter({ visible: true }).waitFor();
+  assert.deepEqual(await places(), before, `${where}: turning rings on moved a preset`);
   const off = group.getByRole("button", { name: "60", exact: true });
   const field = group.getByRole("textbox", { name: "Custom ring distance in feet", exact: true });
   for (const control of [off, field]) {
     assert.equal(await control.getAttribute("aria-disabled"), "true", `${where}: aria-disabled`);
-    assert.equal(await control.getAttribute("aria-describedby"), lineId, `${where}: described by the line`);
+    assert.equal(await control.evaluate((el) => {
+      const own = el as unknown as { getAttribute(n: string): string | null; ownerDocument: { getElementById(id: string): { textContent: string | null } | null } };
+      return own.ownerDocument.getElementById(own.getAttribute("aria-describedby") ?? "")?.textContent;
+    }), FULL, `${where}: described by the line's words`);
     // Not the `disabled` attribute, which would take it out of the tab order. Playwright's isDisabled counts aria-disabled too.
     assert.equal(await control.evaluate((el) => (el as unknown as { disabled: boolean }).disabled), false, `${where}: still in the tab order`);
     await control.focus();
@@ -620,8 +632,8 @@ export async function ringsFull(panel: Locator, where: string): Promise<void> {
   assert.equal(await group.getByRole("button", { pressed: true }).count(), 4, `${where}: still four rings`);
   await group.scrollIntoViewIfNeeded();
   await shots.take(panel.page(), "tokenpanel-range-rings-full");
-  await panel.getByRole("button", { name: "Remove every range ring", exact: true }).click();
-  await line.waitFor({ state: "detached" });
+  await panel.getByRole("button", { name: "Clear every range ring", exact: true }).click();
+  await panel.getByText(FULL, { exact: true }).first().waitFor({ state: "detached" });
 }
 
 export function focused(page: Page): Promise<{ name: string; expanded: string | null; role: string | null }> {
