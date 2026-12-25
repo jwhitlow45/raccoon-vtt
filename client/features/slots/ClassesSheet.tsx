@@ -12,7 +12,7 @@ import { Help } from "../../components/Panel.tsx";
 import { UnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomUi } from "../../state/view.ts";
-import { DISCARD, useDiscard } from "../clock/useDiscard.ts";
+import { DISCARD, DISCARD_WORD, useDiscard } from "../clock/useDiscard.ts";
 import { CHARACTER_GONE, usePendingNumbers } from "../tokens/characterPage.ts";
 import { SheetDialog } from "../tokens/SheetDialog.tsx";
 import { SmallButton, Stepper } from "../tokens/ui.tsx";
@@ -151,8 +151,8 @@ export function ClassesSheet(props: { character: Character; gone?: boolean; open
       }
       footer={
         <div style={ONE_ROW}>
-          <Button variant={armed ? "danger" : "secondary"} armed={armed} onClick={leave} style={ONE_ROW_CANCEL}>
-            {armed ? DISCARD : "Cancel"}
+          <Button variant={armed ? "danger" : "secondary"} armed={armed} aria-label={armed ? DISCARD : undefined} onClick={leave} style={ONE_ROW_CANCEL}>
+            {armed ? DISCARD_WORD : "Cancel"}
           </Button>
           <Button variant="primary" type="submit" form={formId} busy={sending} disabled={patch === null} style={{ flex: "1 1 auto" }}>
             {mainLabel}

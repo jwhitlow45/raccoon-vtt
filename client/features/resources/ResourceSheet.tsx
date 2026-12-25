@@ -13,7 +13,7 @@ import { Help, Section } from "../../components/Panel.tsx";
 import { Segmented } from "../../components/Segmented.tsx";
 import { UnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
-import { DISCARD, useDiscard } from "../clock/useDiscard.ts";
+import { DISCARD, DISCARD_WORD, useDiscard } from "../clock/useDiscard.ts";
 import { Module } from "../modules/Gate.tsx";
 import { useRoomActions, useRoomUi } from "../../state/view.ts";
 import { CHARACTER_GONE } from "../tokens/characterPage.ts";
@@ -183,8 +183,8 @@ export function ResourceSheet(props: { character: Character; gone?: boolean; mod
         }
         footer={
           <div style={ONE_ROW}>
-            <Button variant={armed ? "danger" : "secondary"} armed={armed} onClick={leave} style={ONE_ROW_CANCEL}>
-              {armed ? DISCARD : "Cancel"}
+            <Button variant={armed ? "danger" : "secondary"} armed={armed} aria-label={armed ? DISCARD : undefined} onClick={leave} style={ONE_ROW_CANCEL}>
+              {armed ? DISCARD_WORD : "Cancel"}
             </Button>
             <Button variant="primary" type="submit" form={formId} busy={sending} disabled={gone} style={{ flex: "1 1 auto" }}>
               {sending ? "Saving…" : mainLabel}

@@ -5,7 +5,7 @@ import { Button } from "../../components/Button.tsx";
 import { Dialog, DiscardQuestion, ONE_ROW, ONE_ROW_CANCEL } from "../../components/Dialog.tsx";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { DateFieldsEditor } from "./DateFieldsEditor.tsx";
-import { DISCARD, useDiscard } from "./useDiscard.ts";
+import { DISCARD, DISCARD_WORD, useDiscard } from "./useDiscard.ts";
 import { withClaim } from "./claim.ts";
 import { sameCalendar } from "./calendarDraft.ts";
 import { composeDraft, draftDate, keptSeconds, reconcileDate, remapMonth, setAt } from "./words.ts";
@@ -71,8 +71,8 @@ export function SetTimeDialog(props: { clock: RoomClock; opener: RefObject<HTMLE
       status={armed ? <DiscardQuestion /> : undefined}
       footer={
         <div style={ONE_ROW}>
-          <Button variant={armed ? "danger" : "secondary"} armed={armed} onClick={leave} style={ONE_ROW_CANCEL}>
-            {armed ? DISCARD : "Cancel"}
+          <Button variant={armed ? "danger" : "secondary"} armed={armed} aria-label={armed ? DISCARD : undefined} onClick={leave} style={ONE_ROW_CANCEL}>
+            {armed ? DISCARD_WORD : "Cancel"}
           </Button>
           <Button variant="primary" onClick={set} style={{ flex: "1 1 auto" }}>
             Set

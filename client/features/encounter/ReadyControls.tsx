@@ -2,11 +2,11 @@ import { pointerWords } from "../../lib/pointerWords.ts";
 import { useEffect, useState } from "react";
 import type { Effect } from "#shared/model.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
-import { AskingSpot } from "../../components/AskingSpot.tsx";
 import { Button } from "../../components/Button.tsx";
 import { Input } from "../../components/Field.tsx";
 import { Help } from "../../components/Panel.tsx";
 import { Switch } from "../../components/Switch.tsx";
+import { AskingLine, useAskingPlace } from "../../components/useAskingPlace.tsx";
 import { useUnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions } from "../../state/view.ts";
@@ -34,6 +34,7 @@ export function ReadyControls(props: { answer: ReactionTarget; target: ActorTarg
   useUnsavedInput(!readied && trigger.trim() !== "");
   // "Drop it" takes two taps, like ending the fight: a player cannot undo it, and the marker is gone for good.
   const [confirmDrop, setConfirmDrop] = useState(false);
+  const dropPlace = useAskingPlace(confirmDrop);
   useEffect(() => {
     if (!confirmDrop) return;
     const t = setTimeout(() => setConfirmDrop(false), 4000);
@@ -59,24 +60,27 @@ export function ReadyControls(props: { answer: ReactionTarget; target: ActorTarg
           <Button size="sm" busy={fire.waiting} onClick={() => fire.send(fireOps({ target, effectId: readied.id, answer }))}>
             It fired: Reaction used
           </Button>
-          <AskingSpot asks={confirmDrop}>
-            <Button
-              size="sm"
-              variant="danger"
-              armed={confirmDrop}
-              busy={drop.waiting}
-              onClick={() => {
-                if (!confirmDrop) {
-                  setConfirmDrop(true);
-                  return;
-                }
-                setConfirmDrop(false);
-                drop.send({ t: "actor.effect.remove", target, effectId: readied.id });
-              }}
-            >
-              {confirmDrop ? pointerWords("Tap again to drop it") : "Drop it"}
-            </Button>
-          </AskingSpot>
+          <Button
+            ref={dropPlace.button}
+            size="sm"
+            variant="danger"
+            armed={confirmDrop}
+            busy={drop.waiting}
+            aria-label={confirmDrop ? pointerWords("Tap again to drop it") : undefined}
+            style={dropPlace.box}
+            onClick={() => {
+              if (!confirmDrop) {
+                dropPlace.note();
+                setConfirmDrop(true);
+                return;
+              }
+              setConfirmDrop(false);
+              drop.send({ t: "actor.effect.remove", target, effectId: readied.id });
+            }}
+          >
+            {confirmDrop && !dropPlace.line ? pointerWords("Tap again to drop it") : "Drop it"}
+          </Button>
+          {dropPlace.line ? <AskingLine>{pointerWords("Tap again to drop it")}</AskingLine> : null}
         </div>
       </div>
     );

@@ -5,7 +5,6 @@ import { hpSettingIdle } from "#shared/dmCharacters.ts";
 import { playersToken } from "#shared/project.ts";
 import { SIX_SIZES } from "#shared/rules/resize.ts";
 import type { ClientOp, TokenPatch } from "#shared/protocol.ts";
-import { AskingSpot } from "../../components/AskingSpot.tsx";
 import { Button } from "../../components/Button.tsx";
 import { ErrorText, Input } from "../../components/Field.tsx";
 import { Icon } from "../../components/Icon.tsx";
@@ -14,6 +13,8 @@ import { GROUP_BOX, GROUP_FOLD, Group, Help } from "../../components/Panel.tsx";
 import { Row, RowList } from "../../components/Row.tsx";
 import { Segmented } from "../../components/Segmented.tsx";
 import { Tag } from "../../components/Tag.tsx";
+import { AskingLine, useAskingPlace } from "../../components/useAskingPlace.tsx";
+import { DISCARD_WORD } from "../clock/useDiscard.ts";
 import { SOURCE_TAG_PX } from "../monsters/MonsterList.tsx";
 import { layoutSize } from "../device/layout.ts";
 import { uiScale } from "../device/settings.ts";
@@ -226,6 +227,7 @@ export function CompanionForm(props: {
   const focusChange = useRef(false);
   // Typed changes ask first, but not once Add sent them: then leaving throws nothing away.
   const leave = useLeaveForm(formId, typed, !waiting && JSON.stringify(typed) !== start, props.onDone, props.opened, props.since);
+  const cancel = useAskingPlace(leave.asking);
   usePanelHeader({
     title: `Add a companion for ${character.name}`,
     parent: character.name,
@@ -392,11 +394,20 @@ export function CompanionForm(props: {
         <Button variant="primary" size="sm" busy={waiting} disabled={!placement?.ok} aria-describedby="companion-where" onClick={add} style={{ flex: "1 1 auto" }}>
           {waiting ? "Adding…" : "Add and place"}
         </Button>
-        <AskingSpot asks={leave.asking} grow>
-          <Button size="sm" armed={leave.asking} onClick={leave.press} style={{ flex: "1 1 auto" }}>
-            {leave.asking ? DISCARD : "Cancel"}
-          </Button>
-        </AskingSpot>
+        <Button
+          ref={cancel.button}
+          size="sm"
+          armed={leave.asking}
+          aria-label={leave.asking ? DISCARD : undefined}
+          style={{ flex: "1 1 auto", ...cancel.box }}
+          onClick={() => {
+            cancel.note();
+            leave.press();
+          }}
+        >
+          {!leave.asking ? "Cancel" : cancel.line ? DISCARD_WORD : DISCARD}
+        </Button>
+        {cancel.line ? <AskingLine>{DISCARD}</AskingLine> : null}
       </div>
       {where ? <Help id="companion-where">{where}</Help> : null}
       {choosing ? <ChooseBlockDialog character={character} name={draft.name} onChoose={choose} onClose={() => setChoosing(false)} /> : null}

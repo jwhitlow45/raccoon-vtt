@@ -37,6 +37,14 @@ export class LiveNode {
   set parent(next: LiveNode | null) {
     this.#held.parent = next;
   }
+  get parentElement(): LiveNode | null {
+    return this.parent;
+  }
+  /** Nothing here is laid out, so every box is empty and every question fits its button. */
+  getBoundingClientRect(): { left: number; right: number; top: number; bottom: number; width: number; height: number } {
+    return { left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 };
+  }
+  readonly style: Record<string, string> = {};
   get children(): LiveNode[] {
     return this.#held.children;
   }
@@ -109,6 +117,7 @@ export class LivePage {
 }
 
 // Whatever listens to the window hears nothing here: a test's keys and presses go to the page's own nodes.
+if (!("getComputedStyle" in globalThis)) Object.defineProperty(globalThis, "getComputedStyle", { value: () => ({ width: "0px" }), configurable: true, writable: true });
 if (!("window" in globalThis)) Object.defineProperty(globalThis, "window", { value: new EventTarget(), configurable: true, writable: true });
 
 type Reconciler = {

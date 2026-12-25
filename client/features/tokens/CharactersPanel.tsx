@@ -4,7 +4,6 @@ import { useShallow } from "zustand/react/shallow";
 import { clockNow } from "#shared/calendar.ts";
 import type { Character, CreatureSize, Member } from "#shared/model.ts";
 import { usePanelHeader, type PanelClose, type PanelProps } from "../panels.ts";
-import { AskingSpot } from "../../components/AskingSpot.tsx";
 import { Button } from "../../components/Button.tsx";
 import { Checkbox } from "../../components/Checkbox.tsx";
 import { Empty } from "../../components/Empty.tsx";
@@ -12,6 +11,7 @@ import { ErrorText, FieldRow, Input, Select } from "../../components/Field.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { Help, Note, Section } from "../../components/Panel.tsx";
 import { Row, RowList } from "../../components/Row.tsx";
+import { AskingLine, useAskingPlace } from "../../components/useAskingPlace.tsx";
 import { SHOWS_ATTR } from "../../lib/doubleTap.ts";
 import { handFocusNow, pressedControl } from "../../lib/handFocus.ts";
 import { useUnsavedSince } from "../../lib/sheetSwipe.ts";
@@ -22,6 +22,7 @@ import { dispatchGesture } from "../../state/actions.ts";
 import { randomTag } from "../../state/ids.ts";
 import type { OpAnswer } from "../../state/types.ts";
 import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
+import { DISCARD_WORD } from "../clock/useDiscard.ts";
 import { ImageField, type ImageRef } from "../images/ImageField.tsx";
 import { ImagePreview } from "../images/IconDisk.tsx";
 import { hiddenModules } from "../modules/gate.ts";
@@ -478,6 +479,7 @@ function NewCharacter(props: { formId: string; since: number; onDone(id: string 
   useUnsavedSince(typed);
   useKeepDraft(props.formId, typed, start);
   const leave = useLeaveForm(props.formId, typed, JSON.stringify(typed) !== start, (to) => props.onDone(null, to), props.opened, props.since);
+  const cancel = useAskingPlace(leave.asking);
   usePanelHeader({ title: "New character", parent: "Characters", id: "new-character", onBack: leave.press, armed: leave.asking ? DISCARD : null, backTo: ["new-character"] });
 
   /** `place` is the click that asked to place the character too, or null for Create alone. */
@@ -579,11 +581,20 @@ function NewCharacter(props: { formId: string; since: number; onDone(id: string 
         <Button size="sm" style={{ flex: "1 1 auto" }} onClick={() => create(null)}>
           Create
         </Button>
-        <AskingSpot asks={leave.asking} grow>
-          <Button size="sm" armed={leave.asking} style={{ flex: "1 1 auto" }} onClick={leave.press}>
-            {leave.asking ? DISCARD : "Cancel"}
-          </Button>
-        </AskingSpot>
+        <Button
+          ref={cancel.button}
+          size="sm"
+          armed={leave.asking}
+          aria-label={leave.asking ? DISCARD : undefined}
+          style={{ flex: "1 1 auto", ...cancel.box }}
+          onClick={() => {
+            cancel.note();
+            leave.press();
+          }}
+        >
+          {!leave.asking ? "Cancel" : cancel.line ? DISCARD_WORD : DISCARD}
+        </Button>
+        {cancel.line ? <AskingLine>{DISCARD}</AskingLine> : null}
       </div>
     </div>
   );

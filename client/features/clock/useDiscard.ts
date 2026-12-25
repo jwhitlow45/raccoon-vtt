@@ -3,6 +3,9 @@ import { useUnsavedInput } from "../../lib/sheetSwipe.ts";
 
 export const DISCARD = "Discard changes?";
 
+/** What the button says where the question stands on a line of its own beside it. */
+export const DISCARD_WORD = "Discard";
+
 /**
  * Leaving a dialog with changes asks first, as the new character form does:
  * the first Cancel, Escape or backdrop tap turns Cancel into "Discard

@@ -12,7 +12,7 @@ import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { calendarOf, calendarUpdate, draftOf, draftYearDays, followMonth, type CalendarDraft, type MonthRow } from "./calendarDraft.ts";
 import { DateFieldsEditor } from "./DateFieldsEditor.tsx";
-import { DISCARD, useDiscard } from "./useDiscard.ts";
+import { DISCARD, DISCARD_WORD, useDiscard } from "./useDiscard.ts";
 import { composeDraft, draftDate, firstDay, keptSeconds, reconcileDate, type DateDraft } from "./words.ts";
 import { randomTag } from "../../state/ids.ts";
 
@@ -113,8 +113,8 @@ export function CalendarDialog(props: {
       status={armed ? <DiscardQuestion /> : error ? <ErrorText>{error}</ErrorText> : undefined}
       footer={
         <div style={ONE_ROW}>
-          <Button variant={armed ? "danger" : "secondary"} armed={armed} onClick={leave} style={ONE_ROW_CANCEL}>
-            {armed ? DISCARD : "Cancel"}
+          <Button variant={armed ? "danger" : "secondary"} armed={armed} aria-label={armed ? DISCARD : undefined} onClick={leave} style={ONE_ROW_CANCEL}>
+            {armed ? DISCARD_WORD : "Cancel"}
           </Button>
           <Button variant="primary" onClick={save} style={{ flex: "1 1 auto" }}>
             Save

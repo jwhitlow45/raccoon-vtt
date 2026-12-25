@@ -8,7 +8,7 @@ import { Help, SectionLabel } from "../../components/Panel.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { theme } from "../../lib/theme.ts";
 import { useAssets, useRoomView } from "../../state/view.ts";
-import { useDiscard } from "../clock/useDiscard.ts";
+import { DISCARD_WORD, useDiscard } from "../clock/useDiscard.ts";
 import { Module, useModule } from "../modules/Gate.tsx";
 import { SheetDialog } from "../tokens/SheetDialog.tsx";
 import { ConfirmButton, FieldRow, Select, Stepper } from "../tokens/ui.tsx";
@@ -272,8 +272,8 @@ function OpenSheet(props: SheetProps) {
       footer={
         pending ? (
           <div style={ONE_ROW}>
-            <Button variant={armed ? "danger" : "secondary"} armed={armed} onClick={state.saving ? close : leave} style={ONE_ROW_CANCEL}>
-              {armed ? DISCARD_MODEL : "Cancel"}
+            <Button variant={armed ? "danger" : "secondary"} armed={armed} aria-label={armed ? DISCARD_MODEL : undefined} onClick={state.saving ? close : leave} style={ONE_ROW_CANCEL}>
+              {armed ? DISCARD_WORD : "Cancel"}
             </Button>
             <Button variant="primary" busy={state.saving} disabled={!session.canSave && !state.saving} onClick={save} style={{ flex: "1 1 auto" }}>
               {state.saving ? "Saving…" : "Save"}
