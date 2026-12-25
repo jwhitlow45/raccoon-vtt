@@ -773,8 +773,7 @@ describe("the music player in the Sound panel", { concurrency: false }, () => {
     await win.getByRole("status").filter({ hasText: `${harbor[4]} is now 9 of 10.` }).waitFor();
     // The rows take no tap for a moment after they changed places.
     await dm.waitForTimeout(PAST);
-    await order.getByRole("button", { name: `Remove ${harbor[9]}`, exact: true }).click();
-    await order.getByRole("button", { name: new RegExp(`Remove ${harbor[9]}`) }).click();
+    await order.getByRole("button", { name: new RegExp(`^Take ${harbor[9]} out of `) }).click();
     const left = stepped.slice(0, 9);
     assert.deepEqual(await shown(), left);
 

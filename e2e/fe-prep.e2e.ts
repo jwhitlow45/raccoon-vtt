@@ -334,9 +334,10 @@ describe("fe-prep: the panels a DM prepares from", { timeout: 900_000 }, () => {
       await dm.waitForTimeout(500);
       assert.deepEqual((await tracks()).slice(2), ["March"], `${at}: two taps added a second track`);
       await dm.waitForTimeout(PAST);
-      await twice(button(win, "Remove Road"));
+      const [, next, last] = await tracks();
+      await twice(button(win, "Take Road out of Tavern night"));
       await dm.waitForTimeout(500);
-      assert.equal((await tracks()).length, 3, `${at}: two taps took a track out`);
+      assert.deepEqual(await tracks(), [next, last], `${at}: two taps take one track out, not the next one too`);
       await dm.waitForTimeout(PAST);
       await twice(button(win, "Delete playlist…"));
       const question = win.getByRole("group", { name: "Delete Tavern night?" });

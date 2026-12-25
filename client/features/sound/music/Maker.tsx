@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { DeletePart } from "../../../components/DeletePart.tsx";
 import { DiscardQuestion } from "../../../components/Dialog.tsx";
-import { Act, ActionRow, Add, AskRow, ChooseOne, Leave, Line, Main, Parts, Remove, SwitchView, Together, TurnOnInBar, Type, TypeAlone } from "../../../components/kinds/index.ts";
+import { Act, ActionRow, Add, AskRow, ChooseOne, Leave, Line, Main, Parts, SwitchView, Together, TurnOnInBar, Type, TypeAlone } from "../../../components/kinds/index.ts";
 import { ListHead } from "../../../components/ListHead.tsx";
 import { useGoneFocus } from "../../../components/movedFocus.ts";
 import { Help } from "../../../components/Panel.tsx";
@@ -44,11 +44,11 @@ import {
   PLAY,
   PLAYLIST_FULL,
   PLAYLIST_TABS,
-  removeName,
   REPEAT,
   SAVE,
   SEARCH_MUSIC,
   SHUFFLE,
+  takeOutName,
   TRACKS,
   TRACKS_CHANGED,
   TRACKS_IN_ORDER,
@@ -282,7 +282,7 @@ export function MakerBody(props: {
       {tracks.length === 0 ? (
         <Help>{props.wide ? MAKER_EMPTY_WIDE : MAKER_EMPTY_NARROW}</Help>
       ) : (
-        <MakerOrder ids={tracks.map((s) => s.id)} sounds={sounds} onChange={(ids) => set({ sounds: ids })} />
+        <MakerOrder playlist={draft.name.trim()} underClose={!props.wide} ids={tracks.map((s) => s.id)} sounds={sounds} onChange={(ids) => set({ sounds: ids })} />
       )}
     </Together>
   );
@@ -403,12 +403,20 @@ function Choice<T extends string | number>(props: { name: string; value: T; choi
   );
 }
 
-/** The draft's tracks in order, each with its handle and its bin, reordered by drag and keys as Up next is (4.3), on the draft. */
-function MakerOrder(props: { ids: readonly SoundId[]; sounds: Sounds; onChange(ids: SoundId[]): void }) {
+/**
+ * The draft's tracks in order, each with its handle and a cross, reordered
+ * by drag and keys as Up next is (4.3), on the draft. A track taken out stays
+ * in the Library, so nothing is lost and it has no bin.
+ *
+ * `underClose` is for the narrow dialog, where the list's end is the edge the
+ * dialog's own cross stands on: the rows' crosses stand in from it, or a tap
+ * meant for one would look like it closes the other.
+ */
+function MakerOrder(props: { playlist: string; underClose: boolean; ids: readonly SoundId[]; sounds: Sounds; onChange(ids: SoundId[]): void }) {
   const helpId = useId();
-  // A track that goes brings up the next one's bin.
+  // A track that goes brings up the next one's cross.
   const guard = usePressGuard(props.ids);
-  const { list, going } = useGoneFocus<HTMLDivElement>(props.ids, '[data-kind="removeIcon"]', '[role="tab"], [data-kind="add"]');
+  const { list, going } = useGoneFocus<HTMLDivElement>(props.ids, '[data-kind="leaveIcon"]', '[role="tab"], [data-kind="add"]');
   const handles = useRef(new Map<SoundId, HTMLButtonElement>());
   const focusAfter = useRef<SoundId | null>(null);
   const [status, setStatus] = useState("");
@@ -458,15 +466,17 @@ function MakerOrder(props: { ids: readonly SoundId[]; sounds: Sounds; onChange(i
                 events={drag.handle(id)}
               />
               <TrackLine name={name} ms={props.sounds[id]?.ms ?? 0} />
-              <Remove
-                alone
-                onRemove={() => {
-                  going(i);
-                  props.onChange(props.ids.filter((x) => x !== id));
-                }}
-              >
-                {removeName(name)}
-              </Remove>
+              <span style={{ flex: "none", display: "flex", marginInlineEnd: props.underClose ? theme.space(4) : 0 }}>
+                <Leave
+                  sign="close"
+                  onClick={() => {
+                    going(i);
+                    props.onChange(props.ids.filter((x) => x !== id));
+                  }}
+                >
+                  {takeOutName(name, props.playlist)}
+                </Leave>
+              </span>
             </OrderRow>
           );
         })}

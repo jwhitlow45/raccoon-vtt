@@ -125,6 +125,7 @@ export function tracksTab(count: number): string {
 export function addName(name: string): string {
   return `Add ${name}`;
 }
-export function removeName(name: string): string {
-  return `Remove ${name}`;
+/** The cross of a track in the maker. The track stays in the Library, so it says what it leaves. */
+export function takeOutName(name: string, playlist: string): string {
+  return `Take ${name} out of ${playlist || "the playlist"}`;
 }
