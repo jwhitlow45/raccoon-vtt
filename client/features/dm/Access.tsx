@@ -7,6 +7,7 @@ import { Loading } from "../../components/Loading.tsx";
 import { Notice } from "../../components/Notice.tsx";
 import { Help } from "../../components/Panel.tsx";
 import { QrCode } from "../../components/QrCode.tsx";
+import { useQuestionUnder } from "../../components/questionUnder.ts";
 import { lineAbove } from "../../components/Row.tsx";
 import { Tag } from "../../components/Tag.tsx";
 import { api, ApiError, type DmDevice, type DmInviteState } from "../../lib/api.ts";
@@ -21,7 +22,6 @@ import { ASK_ONLY_LINK_NOTE, useJoinMode } from "./JoinRequests.tsx";
 import { absoluteLink, deviceSeenText, inviteCountdown, inviteUsed, passwordProblem, signOutNames, weakPasswordText } from "./invite.ts";
 import { PlayerLinkShare } from "./PlayerLinkShare.tsx";
 import { createPlayerLinkLoader, type LinkState } from "./playerLinkLoader.ts";
-import { useQuestionUnder } from "./questionUnder.ts";
 
 /**
  * The DM's access tools (design 10.2 and 10.8). Each runs over HTTP, not as

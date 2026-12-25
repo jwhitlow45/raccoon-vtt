@@ -2,10 +2,10 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { useHeld } from "../../components/Held.tsx";
 import { Act, Acts, Remove, RemoveStep, Together, type RemoveSign } from "../../components/kinds/index.ts";
 import { buttonLook } from "../../components/looks.ts";
+import { useQuestionUnder } from "../../components/questionUnder.ts";
 import { copyText, SELECTED_NOTE, type CopyResult } from "../../lib/clipboard.ts";
 import { theme } from "../../lib/theme.ts";
 import { EndRow } from "./EndRow.tsx";
-import { useQuestionUnder } from "./questionUnder.ts";
 
 /**
  * Small form pieces the DM tools, settings and members panels share. Every
@@ -17,7 +17,7 @@ import { useQuestionUnder } from "./questionUnder.ts";
 /**
  * A Remove that asks in a step: at the right end of its line, with what it is
  * about at the left (`children`), and the question under that, whose red
- * button never comes up where the finger was (questionUnder.ts).
+ * button never comes up where the finger was (components/questionUnder.ts).
  */
 export function ConfirmAction(props: {
   label: string;
