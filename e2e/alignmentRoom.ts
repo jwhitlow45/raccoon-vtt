@@ -3874,13 +3874,17 @@ async function groupNameEdges(root: Locator, at: string, screen: string): Promis
       const name = fold.querySelector("[data-words]");
       const arrow = fold.querySelector(":scope > svg:last-child");
       const label = (name?.textContent ?? "").trim();
-      if (name && drawn(name)) edges.push({ kind: "name", label, left: name.getBoundingClientRect().left });
+      // One inside another's body, as Spells in a stat block, has its name on the body's edge, where the group's own name stands after its icon.
+      const group = fold.closest("[data-panel-group]");
+      const outer = group?.querySelector('button[data-kind="openLine"]') ?? null;
+      const inside = outer !== null && outer !== fold ? ` in ${(outer.querySelector("[data-words]")?.textContent ?? "").trim()}` : "";
+      if (name && drawn(name)) edges.push({ kind: `name${inside}`, label, left: name.getBoundingClientRect().left });
       if (arrow && drawn(arrow)) edges.push({ kind: "arrow", label, left: arrow.getBoundingClientRect().left });
     }
     return edges;
   });
   const out: string[] = [];
-  for (const kind of ["name", "lead", "icon", "arrow"]) {
+  for (const kind of new Set(found.map((e) => e.kind))) {
     const of = found.filter((e) => e.kind === kind);
     if (of.length < 2) continue;
     const least = Math.min(...of.map((e) => e.left));
