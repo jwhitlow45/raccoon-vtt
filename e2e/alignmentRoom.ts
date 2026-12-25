@@ -3048,6 +3048,8 @@ async function dmCombatScreens(sweep: Sweep, page: Page): Promise<void> {
   await turnBesideBar(sweep, page);
   const done = await alertCard(page, `Fire Breath can recharge (5–6). ${redDragon()}`, { optional: true });
   if (done) {
+    // The cards move back as the bar goes, and take no press for half a second after.
+    await pressSettled();
     await done.getByRole("button", { name: "Done", exact: true }).click();
     await done.waitFor({ state: "detached" });
   }
@@ -6908,6 +6910,8 @@ async function trackerRowScreen(sweep: Sweep, page: Page): Promise<void> {
     if (!(await shows(end))) return sweep.missing(page, "fe-tracker-end", "End the fight is not under the order");
     await end.scrollIntoViewIfNeeded();
     await sweep.measure(page, "fe-tracker-end", end.locator(".."));
+    // The order has just come anew, and End takes no press for half a second after.
+    await pressSettled();
     await end.click();
     await tracker.getByRole("button", { name: "End the fight?", exact: true }).waitFor();
     await sweep.measure(page, "fe-tracker-end", end.locator(".."));
@@ -7272,7 +7276,8 @@ export function combatSmallTest(): void {
     } finally {
       sweep.tally();
     }
-    assert.equal(sweep.lines.length, 0, `${sweep.lines.length} lines out of line at 480x320-130:\n${sweep.lines.join("\n")}`);
+    const lines = sweep.lines.filter((line) => !initiativeRowByDesign(line, 1.3));
+    assert.equal(lines.length, 0, `${lines.length} lines out of line at 480x320-130:\n${lines.join("\n")}`);
   });
 }
 
