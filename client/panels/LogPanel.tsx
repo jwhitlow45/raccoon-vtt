@@ -20,7 +20,7 @@ import {
   type LogRow,
 } from "../features/log/format.ts";
 import { buttonNames, canEdit, editTurn, foldEdits, withLiveEdits, type EditContext, type EditedMark, type RowButtons } from "../features/log/edits.ts";
-import { EDIT_NO_LONGER, editing, endEdit, openEdit, saveEdit, saveOff } from "../features/log/editSession.ts";
+import { EDIT_NO_LONGER, cancelEdit, editing, openEdit, saveEdit, saveOff } from "../features/log/editSession.ts";
 import { addressed, chatComposerSlot, choices, compose, composerOp, ended, goesOn, layerKey, putBack, receiver, replying, replyLine, replyName, returnedLine, setAside, topLayer, typed, waiting, writtenBy, type ComposerLayer, type EditLayer } from "../features/log/composer.ts";
 import { sendChat } from "../features/log/send.ts";
 import { canUndoLogLine } from "../features/encounter/hpLog.ts";
@@ -828,7 +828,7 @@ function Composer(props: { names: LogNames; me: string; shown: boolean; saved: b
     props.onSend();
     sendChat(host, me);
   };
-  const cancel = () => edit && endEdit(slot, me, edit, false);
+  const cancel = () => edit && cancelEdit(slot, me, edit, actions.takeBack);
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (isComposing(e.nativeEvent) || e.defaultPrevented) return;
@@ -930,7 +930,7 @@ function Composer(props: { names: LogNames; me: string; shown: boolean; saved: b
                 {why}
               </span>
             ) : null}
-            {waitsForLine ? <span style={{ color: theme.color.textMuted }}>Editing needs a connection.</span> : null}
+            {waitsForLine ? <span style={{ color: theme.color.textMuted }}>{edit.state === "saving" ? "Your edit is saved once the connection is back." : "Editing needs a connection."}</span> : null}
           </div>
         ) : null}
         {edit ? (

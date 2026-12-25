@@ -70,6 +70,8 @@ export type EditLayer = {
   readonly state: "open" | "saving" | "unsure";
   readonly sent: string | null;
   readonly said: string | null;
+  /** The op of a Save that waits for its answer, which Cancel takes back. */
+  readonly op: number | null;
 };
 
 export type ComposerLayer = MessageLayer | ReplyLayer | ReturnedLayer | EditLayer;

@@ -238,6 +238,55 @@ describe("a Save that does not go through", () => {
     assert.doesNotMatch(p.text(), /Editing needs a connection\./);
   });
 
+  test("waits for the connection and says so, and Cancel takes it back, by its button and by Escape", async () => {
+    for (const back of ["button", "Escape", null]) {
+      const p = await started();
+      await p.submit();
+      await p.offline();
+      assert.match(p.text(), /Your edit is saved once the connection is back\./);
+      assert.doesNotMatch(p.text(), /Editing needs a connection\./);
+      if (back === "button") await pointer(p.button("Cancel editing")!);
+      else if (back) await press(back);
+      p.wire();
+      await p.connect();
+      await p.arrive();
+      assert.equal(/I rolled a 15/.test(p.row(p.id).textContent), back === null, `after ${back}`);
+      assert.deepEqual([p.store.store.getState().pending, p.names("Cancel editing"), p.toasts], [[], [], []]);
+      await leave();
+    }
+  });
+
+  test("that the room had before the connection went stands, whatever Cancel takes back", async () => {
+    const p = await started();
+    await p.submit();
+    p.arriveUnanswered();
+    await p.offline();
+    await pointer(p.button("Cancel editing")!);
+    await p.connect();
+    assert.match(p.row(p.id).textContent, /I rolled a 15$/);
+    assert.deepEqual([p.store.store.getState().pending, p.toasts], [[], []]);
+  });
+
+  test("and is cancelled before this device knows that the connection is gone does not go in after it", async () => {
+    const p = await started();
+    await p.submit();
+    await pointer(p.button("Cancel editing")!);
+    p.wire();
+    await p.offline();
+    await p.connect();
+    await p.arrive();
+    assert.match(p.row(p.id).textContent, /I rolled a 51$/);
+    assert.deepEqual([p.store.store.getState().pending, p.toasts], [[], []]);
+  });
+
+  test("and is cancelled while the room can be reached still goes in, as it is on its way", async () => {
+    const p = await started();
+    await p.submit();
+    await pointer(p.button("Cancel editing")!);
+    await p.arrive();
+    assert.match(p.row(p.id).textContent, /I rolled a 15$/);
+  });
+
   test("keeps the words with the room's reason under the field, and in no toast", async () => {
     const p = await started();
     await p.submit();

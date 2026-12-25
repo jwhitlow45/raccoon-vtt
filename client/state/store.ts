@@ -224,6 +224,9 @@ export function withToast(toasts: readonly Toast[], toast: Toast): Toast[] {
   return out;
 }
 
+/** An edit of a message that no room has: the room refuses it, which changes nothing and settles its number. */
+const TAKEN_BACK: ClientOp = { t: "log.revise", id: "0:0", kind: "chat", text: "-" };
+
 /** What a toast's button that waits on the server says when its send threw, which no answer explains. */
 export const SEND_FAILED = "That could not be sent.";
 
@@ -430,6 +433,8 @@ export type RoomStore = {
    * where `dispatch` would have refused it, and the rest still go.
    */
   dispatchMany(entries: readonly { op: ClientOp; opts?: DispatchOptions }[]): (number | null)[];
+  /** Takes back an op that waits for the connection (types.ts RoomActions). */
+  takeBack(n: number): void;
   activateHistory(direction: HistoryDirection, options?: HistoryActivation): boolean;
   applyHistory(message: HistoryMessage, connection?: number): void;
   historyConnection(): number;
@@ -871,6 +876,8 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
   let outbox: Outbox | null = null;
   /** A snapshot is applied on the current socket, so ops may go out. */
   let ready = false;
+  /** Ops taken back that no answer has settled yet: one still on its way as its connection goes is not sent again. */
+  const takenBack = new Set<number>();
   /** When each op went out on the current socket. Kept out of the store, so sending causes no render. */
   const sentAt = new Map<number, number>();
   /**
@@ -1078,6 +1085,14 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
     const changed = (Object.keys(next) as (keyof typeof next)[]).some((k) => next[k] !== s[k]);
     if (changed || over.extra) store.setState({ ...over.extra, ...next });
     armSweep();
+  }
+
+  /** Puts TAKEN_BACK in the place of each op taken back. The room takes a page's numbers without a gap, so none can go. */
+  function emptyTakenBack(): void {
+    const { pending } = get();
+    const found = pending.some((p) => takenBack.has(p.n));
+    if (found) commit({ pending: pending.map((p) => (takenBack.has(p.n) ? { n: p.n, op: TAKEN_BACK, at: p.at, quiet: true } : p)) });
+    takenBack.clear();
   }
 
   /** One store update with a fresh view. */
@@ -1780,6 +1795,12 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
 
     pushToast,
 
+    takeBack(n) {
+      takenBack.add(n);
+      if (get().connection === "open") return;
+      emptyTakenBack();
+    },
+
     setOutbox(next) {
       outbox = next;
     },
@@ -1789,6 +1810,7 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
     },
 
     prepareHello() {
+      emptyTakenBack();
       const now = clock.now();
       const pending = get().pending;
       const fresh = pending.filter((p) => now - p.at <= MAX_OP_AGE_MS);

@@ -707,6 +707,28 @@ describe("reconnect", () => {
     assert.equal(s.state().view?.tokens.g1?.x, 3, "dropped ops leave the view");
   });
 
+  test("an op taken back as the connection goes leaves the view and never goes out again, and its number does", () => {
+    for (const late of [true, false]) {
+      const s = setup(room({ tokens: { g1: token("g1"), g2: token("g2"), g3: token("g3") } }));
+      s.connect();
+      const heard: unknown[] = [];
+      const ns = ["g1", "g2", "g3"].map((id) => s.room.dispatch(move(id, 5, 5), { onAnswer: (answer) => heard.push(answer) })!);
+      if (!late) s.room.takeBack(ns[1]!);
+      assert.equal(s.state().pending.length, 3, "it is on its way");
+      s.outbox.sent = [];
+      s.room.suspend();
+      s.room.setConnection("reconnecting");
+      if (late) s.room.takeBack(ns[1]!);
+      else s.room.prepareHello();
+      s.room.takeBack(99);
+      assert.deepEqual([s.state().pending.map((p) => [p.n, p.op.t]), s.state().view?.tokens.g2?.x], [[[ns[0], "token.move"], [ns[1], "log.revise"], [ns[2], "token.move"]], s.state().confirmed?.tokens.g2?.x]);
+      s.room.setConnection("open");
+      s.room.applySnapshot(s.server.hello({ resumeFrom: s.room.prepareHello().resumeFrom, sceneId: "s1" }));
+      assert.deepEqual(s.outbox.takeOps(), ns, "the room refuses a number that skips one");
+      assert.deepEqual(heard, []);
+    }
+  });
+
   test("each op's sender hears what became of it: taken only when the server said so", () => {
     const s = setup(room({ tokens: { g1: token("g1", { actor: { inline: actor({ hp: { cur: 7, max: 7, temp: 0 } }) } }) } }));
     s.connect();

@@ -258,7 +258,7 @@ describe("an answer changes its own edit alone", () => {
 describe("the message must stay itself", () => {
   const line = { id: "5:0", at: "2026-12-22T20:28:00.000Z", kind: "whisper", from: "pat", to: ["lee", "morgan"], text: "Psst" } as LogEntry;
   const message = sentMessage(line)!;
-  const edit = (over: Partial<EditLayer> = {}): EditLayer => ({ kind: "edit", session: 1, message, began: "Psst", text: "Hush", state: "open", sent: null, said: null, ...over });
+  const edit = (over: Partial<EditLayer> = {}): EditLayer => ({ kind: "edit", session: 1, message, began: "Psst", text: "Hush", state: "open", sent: null, said: null, op: null, ...over });
 
   const others: [string, LogEntry][] = [
     ["of another time", { ...line, at: "2026-12-22T20:28:00.001Z" }],

@@ -780,6 +780,15 @@ export type RoomActions = {
    */
   dispatchMany?(entries: readonly { op: ClientOp; opts?: UndoGroupOptions & { onAnswer?: OnAnswer } }[]): (number | null)[];
   /**
+   * Takes back the op `n`, so it never goes out again. While the room can be
+   * reached it is on its way and its answer comes as ever. Once the
+   * connection is gone its sender hears no answer. The room may have it
+   * already where the connection went before the answer came, and then it
+   * stands.
+   * Absent where nothing waits, as on a preview.
+   */
+  takeBack?(n: number): void;
+  /**
    * Sends an ephemeral event on the current scene, coalesced to one per
    * animation frame (design 7.6), and shows it locally as this member's own.
    * `localOnly` shows it here without sending, for a preview that is private

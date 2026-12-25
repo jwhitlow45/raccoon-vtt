@@ -292,3 +292,32 @@ describe("C17 through a page's store and the room's actor", () => {
   });
 });
 
+
+describe("an op taken back, through a page's store and the room's actor", () => {
+  test("changes nothing, and the ones before and after it land, be they queued or lost with their socket", async (t) => {
+    for (const as of ["queued", "written"] as const) {
+      for (const taken of [0, 1, 2]) {
+        const { room, page } = await openRoom(t);
+        const at = (id: string) => [room.state.tokens[id]!.x, room.state.tokens[id]!.y];
+        const before = at("b");
+        if (as === "queued") page.drop();
+        const others = ["a", "a", "a"].map((id, i) => move(id, inF(1 + i, 2)));
+        others[taken] = move("b", inF(5, 5));
+        const ns = others.map((op) => page.store.dispatch(op as never)!);
+        if (as === "written") {
+          page.outbox.sent.splice(0);
+          page.drop();
+        }
+        page.store.takeBack(ns[taken]!);
+        await page.open();
+        const last = inF(1 + (taken === 2 ? 1 : 2), 2);
+        assert.deepEqual([at("a"), at("b")], [[last.x, last.y], before], `${as}, number ${taken}`);
+        assert.deepEqual([page.store.store.getState().pending, page.store.store.getState().toasts], [[], []]);
+        const next = inF(4, 4);
+        page.store.dispatch(move("a", next) as never);
+        await page.pump();
+        assert.deepEqual(at("a"), [next.x, next.y]);
+      }
+    }
+  });
+});

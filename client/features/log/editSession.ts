@@ -51,7 +51,7 @@ export function editing(state: ComposerState, line: LogEntry, log: readonly LogE
   const message = sentMessage(line);
   if (!message) return state;
   const words = fieldWords(newestWords(log, line));
-  return raised(state, { kind: "edit", session: ++lastSession, message, began: words, text: words, state: "open", sent: null, said: null });
+  return raised(state, { kind: "edit", session: ++lastSession, message, began: words, text: words, state: "open", sent: null, said: null, op: null });
 }
 
 function patched(state: ComposerState, session: number, patch: Partial<EditLayer>): ComposerState {
@@ -156,5 +156,11 @@ export function saveEdit(host: SaveHost, me: string): void {
       if (!onScreen) host.notify(said, { label: "Show", name: "Show your edit", run: show });
     },
   });
-  if (n === null) settle({ state: "open", said: SEND_FAILED });
+  settle(n === null ? { state: "open", said: SEND_FAILED } : { op: n });
+}
+
+/** Cancel, and Escape in the field: the edit ends, and a Save that is not on its way to the room never goes out. */
+export function cancelEdit(slot: StoreApi<ChatComposer>, me: string, edit: EditLayer, takeBack: ((n: number) => void) | undefined): void {
+  if (edit.state === "saving" && edit.op !== null) takeBack?.(edit.op);
+  endEdit(slot, me, edit, false);
 }
