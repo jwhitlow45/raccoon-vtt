@@ -242,7 +242,7 @@ describe("camera gesture", () => {
   test("one finger on empty map pans", () => {
     const g = new CameraGesture();
     assert.equal(g.down(1, { x: 10, y: 10 }, cam, true), "pan");
-    assert.deepEqual(g.move(1, { x: 30, y: 5 }), { x: 20, y: -5, scale: 50 });
+    assert.deepEqual(g.move(1, { x: 30, y: 5 }), { cam: { x: 20, y: -5, scale: 50 }, grip: { cam, others: cam, at: { x: 10, y: 10 }, to: { x: 30, y: 5 }, factor: 1 } });
     assert.deepEqual(g.up(1, cam), { tapOnEmpty: false, held: false });
     assert.equal(g.mode, "idle");
   });
@@ -265,9 +265,9 @@ describe("camera gesture", () => {
     const g = new CameraGesture();
     g.down(1, { x: 100, y: 100 }, cam, false);
     assert.equal(g.down(2, { x: 200, y: 100 }, cam, true), "pinch");
-    const zoomed = g.move(2, { x: 300, y: 100 });
-    assert.ok(zoomed);
+    const { cam: zoomed, grip } = g.move(2, { x: 300, y: 100 })!;
     close(zoomed.scale, 100);
+    assert.deepEqual(grip, { cam, others: cam, at: { x: 150, y: 100 }, to: { x: 200, y: 100 }, factor: 2 });
     // The midpoint moved from 150 to 200 and the world point under it stayed.
     const pinned = toWorld(TOP_DOWN, screenToView(cam, { x: 150, y: 100 }));
     const under = toWorld(TOP_DOWN, screenToView(zoomed, { x: 200, y: 100 }));
@@ -279,13 +279,29 @@ describe("camera gesture", () => {
     const g = new CameraGesture();
     g.down(1, { x: 100, y: 100 }, cam, true);
     g.down(2, { x: 200, y: 100 }, cam, true);
-    const zoomed = g.move(2, { x: 300, y: 100 })!;
+    const zoomed = g.move(2, { x: 300, y: 100 })!.cam;
     g.up(2, zoomed);
     assert.equal(g.mode, "pan");
     // The remaining finger has not moved yet, so the camera holds.
-    assert.deepEqual(g.move(1, { x: 100, y: 100 }), zoomed);
-    assert.deepEqual(g.move(1, { x: 110, y: 100 }), { ...zoomed, x: zoomed.x + 10 });
+    assert.deepEqual(g.move(1, { x: 100, y: 100 })!.cam, zoomed);
+    assert.deepEqual(g.move(1, { x: 110, y: 100 })!.cam, { ...zoomed, x: zoomed.x + 10 });
     assert.deepEqual(g.up(1, zoomed), { tapOnEmpty: false, held: false });
+  });
+
+  test("a pinch and a pan carry where the screens that follow stood as their fingers landed, and a zoom past the limit its whole factor", () => {
+    const g = new CameraGesture();
+    g.minScale = 40;
+    let theirs: Camera = { x: 5, y: 6, scale: 70 };
+    g.others = () => theirs;
+    const landed = theirs;
+    g.down(1, { x: 100, y: 100 }, cam, true);
+    g.down(2, { x: 200, y: 100 }, cam, true);
+    theirs = { x: 0, y: 0, scale: 60 };
+    const pinched = g.move(2, { x: 120, y: 100 })!;
+    assert.equal(pinched.cam.scale, 40);
+    assert.deepEqual([pinched.grip.others, pinched.grip.factor], [landed, 0.2]);
+    g.up(2, pinched.cam);
+    assert.equal(g.move(1, { x: 90, y: 100 })!.grip.others, theirs, "one finger left begins again from where they stand now");
   });
 
   test("three or more fingers are ignored, and going back to two re-baselines", () => {
@@ -296,7 +312,7 @@ describe("camera gesture", () => {
     assert.equal(g.move(3, { x: 80, y: 80 }), null);
     g.up(3, cam);
     assert.equal(g.mode, "pinch");
-    assert.deepEqual(g.move(1, { x: 0, y: 0 }), cam);
+    assert.deepEqual(g.move(1, { x: 0, y: 0 })!.cam, cam);
   });
 
   test("a press its hold-to-ping fired for is a held tap, and the next press starts unheld", () => {

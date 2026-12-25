@@ -65,7 +65,7 @@ import { isAppleDevice } from "../lib/device.ts";
 import { pointerTail } from "../lib/pointerWords.ts";
 import { fitTarget } from "../lib/fitTarget.ts";
 import { revealedMask, type FogMask } from "../lib/fogTiles.ts";
-import { CameraGesture, distance, LongPress, mousePans, TAP_SLOP_PX } from "../lib/gestures.ts";
+import { CameraGesture, distance, LongPress, mousePans, TAP_SLOP_PX, type Grip } from "../lib/gestures.ts";
 import { groupFollowers, tokensByCenter, tokensInBox } from "../lib/group.ts";
 import { GROUND, isEcho } from "../lib/doubleTap.ts";
 import { displayName, drawsAboveFog, dragAim, footprint, type ViewToken } from "../lib/scene.ts";
@@ -115,7 +115,7 @@ import { canDragToken, movesOthers } from "./dragRights.ts";
 import { fitSlot, openFramed, type GoesOut, type MapNow } from "./fitSlot.ts";
 import { coversOver, coversSlot, middleInView } from "./covers.ts";
 import { OwedMove, ZOOM_REST_MS } from "./owedMove.ts";
-import { dragged, inView, OwnView, type MovedBy, type Place, type Worked } from "./ownView.ts";
+import { inView, OwnView, type MovedBy, type Place, type Worked } from "./ownView.ts";
 import { tokenRect, tokenTarget } from "../features/find/findToken.ts";
 import { FogShape } from "./FogShape.tsx";
 import { FogStripes } from "./FogStripes.tsx";
@@ -204,7 +204,7 @@ type Lift = Board["lift"];
 const NO_LIFT: Lift = () => 0;
 
 /** A camera this app works out takes what goes out for it along, so that no way to set one can leave the ground only the DM knows in there. The app's own moves and the layout's shifts go nowhere. */
-type SetCam = { (to: Worked, by: "opens" | "hand" | "fits"): void; (to: Camera, by: "app" | "layout"): void };
+type SetCam = { (to: Worked, by: Exclude<MovedBy, "layout">): void; (to: Camera, by: "app" | "layout"): void };
 
 /** A fit's target, null where it is the whole scene, whose size the fit then follows. */
 const wholeToNull = (target: Rect, { bounds }: Pick<Scene, "bounds">) => (target.width === bounds.w && target.height === bounds.h ? null : target);
@@ -662,8 +662,7 @@ export function MapStage(props: {
     }
     if (lent) askAgainRef.current();
     // Written at once, so a second measure in the same frame still finds the camera it fitted.
-    if (outStays) setCam(next.cam, "app");
-    else setCam(next, "fits");
+    setCam(next, outStays ? "app" : "fits");
   };
   const { top, right, bottom, left } = insets;
   const { w, h } = scene.bounds;
@@ -710,13 +709,18 @@ export function MapStage(props: {
   useEffect(() => {
     if (size) gestureRef.current.minScale = farthest(size);
   }, [size, scene, shown]);
-  /** What goes out of a DM's map that a hand takes to `to` (ownView.ts dragged). Raised ground only ever lets a map go further out, so the players' is read once it is past the end it has without any. */
-  const draggedRef = useRef<(from: Camera, to: Camera, viewport: Size) => Camera>(null!);
-  draggedRef.current = (from, to, viewport) => {
-    if (role !== "dm" || to.scale >= farthestOver(viewport, 0)) return to;
-    const middle = clearMiddle(viewport, placeRef.current({ camera: to, viewport, view: shownRef.current }).clear(true));
-    return dragged({ from, to, was: ownView.goes(from), least: farthest(viewport, true), middle });
+  /** Tells what goes out of a DM's map (ownView.ts) that a hand is about to take it from `from` to `to`. */
+  const gripsRef = useRef<(from: Camera, grip: Grip, to: { wanted: Camera; cam: Camera }, viewport: Size, keep: (c: Camera, was: Camera) => Camera) => void>(null!);
+  gripsRef.current = (from, grip, to, viewport, keep) => {
+    // Raised ground only ever lets a map go further out, so the players' is read once the zoom is past the end it has without any.
+    const least = grip.factor === 1 || grip.others.scale * grip.factor >= farthestOver(viewport, 0) ? MIN_SCALE : farthest(viewport, true);
+    ownView.grips(placeRef.current({ camera: from, viewport, view: shownRef.current }), grip, to, least, keep);
   };
+  const othersRef = useRef<(cam: Camera) => Camera>(null!);
+  othersRef.current = (camera) => (role === "dm" && size ? ownView.held(placeRef.current({ camera, viewport: size, view: shownRef.current })) : camera);
+  useEffect(() => {
+    gestureRef.current.others = (cam) => othersRef.current(cam);
+  }, []);
 
   /*
    * The moves of the map the app makes for the viewer: Find my token, a row
@@ -785,9 +789,14 @@ export function MapStage(props: {
     // A map nobody has moved can stand at what only the DM knows of, and goes out as a view worked out for the others.
     const from = unmoved ? firstSentRef.current(now.viewport).cam : live.camera;
     const out = camera({ ...now, pick: pickOfRef.current(from, true) });
+    const apart = out === from;
     // On another floor they do not show it, and what they were sent of an unmoved map is not held here.
-    return out && { cam, out, stays: out === from && !unmoved && floor === sceneRef.current.id };
+    return out && { cam, out, apart, stays: apart && !unmoved && floor === sceneRef.current.id };
   }, [role]);
+  /** Shows what a press worked out. One that leaves the DM's own map as it is takes the others nowhere: that map can stand at a creature it was brought to by itself, which they know nothing of. */
+  const press = useCallback((next: Worked & { stays: boolean }, from: Camera) => {
+    if (role !== "dm" || !heldCamera(next.cam, from)) moveTo(next.stays ? next.cam : next);
+  }, [role, moveTo]);
   /** Lends the fitted map at `cam`, or takes it back where that is the fit itself. */
   const lend = useCallback((fit: Fit, cam: Camera) => {
     lentRef.current = sameCamera(cam, fit.cam) ? null : { fit, cam };
@@ -818,7 +827,7 @@ export function MapStage(props: {
     const show = (sceneId: string, camera: (now: MapNow) => Camera | null) =>
       owe(sceneId, (now) => {
         const next = workOut(now, camera);
-        if (next) moveTo(next);
+        if (next) press(next, now.pick.camera);
       });
     const clear = () => {
       const s = sizeRef.current;
@@ -832,7 +841,7 @@ export function MapStage(props: {
       if (slot.show === show) slot.show = null;
       if (slot.clear === clear) slot.clear = null;
     };
-  }, [scope, role, owed, runOwed, owe, moveTo]);
+  }, [scope, role, owed, runOwed, owe, workOut, press]);
 
   /*
    * A DM's "look here" (design 7.6). The store records one only for
@@ -947,11 +956,10 @@ export function MapStage(props: {
             return;
           }
           const next = workOut(now, frame)!;
-          // A press that leaves the DM's own map as it is takes the others nowhere: that map can stand at a creature it was brought to by itself, which they know nothing of.
-          if (next.cam !== c) moveTo(next.stays ? next.cam : next);
+          if (next.cam !== c) press(next, c);
         }),
       ),
-    [scope, owe, moveTo],
+    [scope, owe, moveTo, workOut, press],
   );
 
   /*
@@ -1522,7 +1530,7 @@ export function MapStage(props: {
 
   const zoomRestRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(zoomRestRef.current), []);
-  const scheduleCam = useCallback((wanted: Camera, by: "hand" | "app") => {
+  const scheduleCam = useCallback((wanted: Camera, by: Grip | "app") => {
     // A pan or a zoom never leaves the screen without some of the map on it, nor puts the map's edge under an upright phone's strip, unless it already stood there (docs/design/design-v1-bar-compact.md 4).
     const s = sizeRef.current;
     const clear = s && scope.get(barDockSlot).getState().bar?.mode === "span" ? besideWindowRef.current(s, "drawn") : insetsRef.current;
@@ -1533,11 +1541,8 @@ export function MapStage(props: {
     pendingCamRef.current = moved ? next : from;
     // Such a move ends the fit and what it lent for good, even one that comes back to the very same spot.
     if (moved) {
-      const out = by === "hand" && from && s ? draggedRef.current(from, wanted, s) : wanted;
-      const was = from && ownView.goes(from);
-      // Where the others stay as they are it was no move of theirs to follow, and says nothing of the ground that let the DM's go on.
-      if (out !== wanted && out === was) movesRef.current("app", from!, null);
-      else movesRef.current(by, from ?? null, out === wanted ? null : { cam: next, out: keep(out, was) });
+      if (by !== "app" && role === "dm" && from && s) gripsRef.current(from, by, { wanted, cam: next }, s, keep);
+      else movesRef.current(by === "app" ? by : "hand", from ?? null, null);
       fittedRef.current = null;
       lentRef.current = null;
     }
@@ -1578,8 +1583,8 @@ export function MapStage(props: {
     const zoomBy = (factor: number) => {
       const s = sizeRef.current;
       if (!s) return;
-      const next = zoomWhileIdle(dragRef.current !== null, pendingCamRef.current ?? camRef.current, { x: s.width / 2, y: s.height / 2 }, factor, gestureRef.current.minScale);
-      if (next) scheduleCam(next, "hand");
+      const next = zoomWhileIdle(dragRef.current !== null, pendingCamRef.current ?? camRef.current, { x: s.width / 2, y: s.height / 2 }, factor, gestureRef.current);
+      if (next) scheduleCam(next.cam, next.grip);
     };
     const nudge = (dx: number, dy: number) => {
       if (dragRef.current) return;
@@ -1840,7 +1845,7 @@ export function MapStage(props: {
       if (pan && pan.pointerId === e.pointerId) {
         if (distance(pan.start, p) > TAP_SLOP_PX) pan.moved = true;
         const next = gesture.move(e.pointerId, p);
-        if (next) scheduleCam(next, "hand");
+        if (next) scheduleCam(next.cam, next.grip);
         return;
       }
       const refused = refusedPressRef.current;
@@ -1856,7 +1861,7 @@ export function MapStage(props: {
       }
       const next = gesture.move(e.pointerId, p);
       if (next) {
-        scheduleCam(next, "hand");
+        scheduleCam(next.cam, next.grip);
         return;
       }
       if (toolPointerRef.current === e.pointerId && handlers?.move) {
@@ -1923,8 +1928,8 @@ export function MapStage(props: {
     };
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      const next = zoomWhileIdle(dragRef.current !== null, currentCam(), local(e), wheelZoomFactor(e.deltaY, e.deltaMode, e.ctrlKey), gesture.minScale);
-      if (next) scheduleCam(next, "hand");
+      const next = zoomWhileIdle(dragRef.current !== null, currentCam(), local(e), wheelZoomFactor(e.deltaY, e.deltaMode, e.ctrlKey), gesture);
+      if (next) scheduleCam(next.cam, next.grip);
     };
     const onContextMenu = (e: Event) => e.preventDefault();
     // A middle-button press would start the browser's own autoscroll on some systems.

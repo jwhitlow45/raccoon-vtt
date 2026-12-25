@@ -1,6 +1,8 @@
-import { cameraAt, cameraForView, sameCamera, screenToView, zoomAt, type Camera, type Insets, type Point } from "../lib/camera.ts";
+import { cameraAt, cameraForView, clampScale, heldCamera, sameCamera, screenToView, viewToScreen, type Camera, type Insets } from "../lib/camera.ts";
+import type { Grip } from "../lib/gestures.ts";
 import { toView, type Live, type View } from "../lib/view.ts";
 import { focusFromStage } from "../features/dm/camera.ts";
+import { clearMiddle } from "./clearMap.ts";
 
 /** This screen's map on a floor. `clear` is what the bars and everything over it leave of it, a token's window counted or not. */
 export type Place = { floor: string; live: Live; clear(window: boolean): Insets };
@@ -13,8 +15,10 @@ export type Standing = { floor: string; live: Live; clear(): Insets; unmoved: bo
  * `cam` on the ground as this screen draws it, and `out` on the ground every
  * player knows, for what goes out of a DM's map. In Isometric the ground's
  * height moves a camera, and the DM's holds what lies under the fog.
+ * `apart` says that only this screen had to move, and `out` is what the
+ * others have already.
  */
-export type Worked = { cam: Camera; out: Camera };
+export type Worked = { cam: Camera; out: Camera; apart?: boolean };
 
 /**
  * Who sets the map's camera. Everything that does names it, so that a new
@@ -42,23 +46,21 @@ export function inView(live: Live, clear: Insets, view: View): Live {
 }
 
 /**
- * What goes out of a DM's map that a hand takes from `from` to `to`: the map
- * as it stands, and no further out than `least`, where a hand's zoom ends on
- * the ground every player knows. The DM's own ends further out where they
- * have raised hidden ground. `was` goes out before, and it is what comes
- * back where nothing changes for the others, as for a zoom out at that end.
- * A pan past it takes the others along by the DM's `middle`.
+ * Where the others' map goes as a hand takes this one to `to`. It zooms by
+ * the same factor around the same spot of the map, wherever that stands on
+ * it, and pans by as many squares. So it neither jumps to this screen's map
+ * nor drifts from it, and says nothing of hidden ground that this one was
+ * fitted to. `least` is how far out a hand's zoom goes on the ground every
+ * player knows.
  */
-export function dragged(a: { from: Camera; to: Camera; was: Camera; least: number; middle: Point }): Camera {
-  const { from, to, was } = a;
-  const least = Math.min(a.least, was.scale);
-  if (to.scale >= least) return to;
-  if (to.scale >= from.scale) return cameraAt(a.middle, screenToView(to, a.middle), least);
-  const factor = to.scale / from.scale;
-  // The one point of the screen that a zoom leaves where it is.
-  const still = { x: (to.x - from.x * factor) / (1 - factor), y: (to.y - from.y * factor) / (1 - factor) };
-  if (from.scale > least) return cameraAt(still, screenToView(from, still), least);
-  return was.scale > least ? zoomAt(was, still, factor, least) : was;
+export function alongside(grip: Grip, to: Camera, least: number): Camera {
+  const { cam, others, at, factor } = grip;
+  const scale = clampScale(others.scale * factor, Math.min(least, others.scale));
+  if (sameCamera(cam, others) && scale === to.scale) return to;
+  const spot = screenToView(cam, at);
+  const stood = viewToScreen(others, spot);
+  const squares = scale / to.scale;
+  return cameraAt({ x: stood.x + (grip.to.x - at.x) * squares, y: stood.y + (grip.to.y - at.y) * squares }, spot, scale);
 }
 
 /** A camera on a floor, in the view shown. */
@@ -77,17 +79,42 @@ export class OwnView {
   /** Whether a hand has moved the map since the scene opened. Only a hand's move says so, so a way to move it that forgets this class shows the others the party, never what the DM's screen came to. */
   #byHand = false;
 
-  /** The camera is about to be set, to `to` where it was worked out. `from` is the map before, or null while it has no camera. */
+  /** The camera is about to be set, to `to` where it was worked out. `from` is the map before, or null while it has no camera. A move of the app's own that brings an `out` leaves the others there, on the view they share with this map. */
   moves(by: Exclude<MovedBy, "layout">, floor: string, from: Camera | null, to: Worked | null): void {
     if (by === "app") {
-      if (from) this.#leaves({ floor, camera: from });
+      if (to) this.#out = to.out;
+      else if (from) this.#leaves({ floor, camera: from });
       return;
     }
     // The fit a map has on the floor the app took it to is not the DM's own view.
     if (by === "fits" && (!this.#byHand || (this.#left && this.#left.floor !== floor))) return;
-    this.#left = null;
+    this.#left = to?.apart ? { floor, camera: to.out } : null;
     this.#out = to && by !== "opens" && !sameCamera(to.cam, to.out) ? to.out : null;
     if (by !== "fits") this.#byHand = by === "hand";
+  }
+
+  /** What the others' map stands at as a hand takes hold of this one: what goes out, or this map at their zoom where the app has taken it elsewhere. */
+  held({ live, clear }: Place): Camera {
+    const { camera, viewport } = live;
+    const theirs = this.goes(camera);
+    if (!this.#left) return theirs;
+    if (theirs.scale === camera.scale) return camera;
+    const middle = clearMiddle(viewport, clear(true));
+    return cameraAt(middle, screenToView(camera, middle), theirs.scale);
+  }
+
+  /**
+   * A hand is about to take the map from `now` to `cam`, which is `wanted`
+   * with the map's edges kept on the screen (`keep`).
+   */
+  grips(now: Place, grip: Grip, to: { wanted: Camera; cam: Camera }, least: number, keep: (c: Camera, was: Camera) => Camera): void {
+    const from = now.live.camera;
+    const along = alongside(grip, to.wanted, least);
+    if (along === to.wanted) return this.moves("hand", now.floor, from, null);
+    const was = this.held(now);
+    const out = keep(along, was);
+    // At the end of the others' zoom it is no move for them to follow, and says nothing of the ground that let the DM's go on.
+    this.moves(heldCamera(out, was) ? "app" : "hand", now.floor, from, { cam: to.cam, out });
   }
 
   /**

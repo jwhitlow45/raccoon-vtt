@@ -3,9 +3,10 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { focusFromStage, followSends, sentAfterLayout, type Sent } from "../features/dm/camera.ts";
 import { viewEvent } from "../features/dm/tableDisplay.ts";
-import { zoomAt, type Camera, type Insets } from "../lib/camera.ts";
+import { pinchCamera, screenToView, zoomAt, type Camera, type Insets, type Point } from "../lib/camera.ts";
+import type { Grip } from "../lib/gestures.ts";
 import { isometric, TOP_DOWN, type View } from "../lib/view.ts";
-import { dragged, OwnView, type Place } from "./ownView.ts";
+import { alongside, OwnView, type Place } from "./ownView.ts";
 
 const viewport = { width: 390, height: 844 };
 const bars: Insets = { top: 52, right: 0, bottom: 60, left: 0 };
@@ -171,26 +172,89 @@ test("a turn of the view that works the fit out again keeps a view of the DM's o
   close(middle(own, at(-20, "upper", isometric(1))), focusFromStage(at(-100).live, bars), "the ground floor's");
 });
 
-test("a hand's map goes out as it stands, and no further out than the players' ground lets it", () => {
-  const middle = { x: 195, y: 418 };
-  const go = (from: Camera, to: Camera, was = from) => dragged({ from, to, was, least: 33, middle });
-  const [near, end] = [{ x: 10, y: 20, scale: 60 }, { x: 10, y: 20, scale: 33 }];
+/** Where a spot of `from`'s map stands on `to`'s screen. */
+const across = (from: Camera, p: Point, to: Camera): Point => {
+  const at = screenToView(from, p);
+  return { x: at.x * to.scale + to.x, y: at.y * to.scale + to.y };
+};
+const near = (a: Camera, b: Camera, what: string) => {
+  for (const k of ["x", "y", "scale"] as const) assert.ok(Math.abs(a[k] - b[k]) < 1e-9, `${what}: ${JSON.stringify(a)}, not ${JSON.stringify(b)}`);
+};
+
+test("the others' map zooms by the hand's factor around the spot the hand is on, and no further out than the players' ground lets it", () => {
   const over = { x: 300, y: 90 };
-  assert.deepEqual(go(near, { x: 30, y: 50, scale: 60 }), { x: 30, y: 50, scale: 60 });
-  const crossed = go(near, zoomAt(near, over, 0.2, 5));
-  const alone = zoomAt(near, over, 0.2, 33);
-  for (const k of ["x", "y", "scale"] as const) assert.ok(Math.abs(crossed[k] - alone[k]) < 1e-9, "past the end it stops where it would without the hidden ground");
-  assert.equal(go(end, zoomAt(end, over, 0.5, 5)), end, "at the end already, nothing changes");
-  const beyond = zoomAt(end, over, 0.5, 5);
-  assert.equal(go(beyond, zoomAt(beyond, over, 0.5, 5), end), end);
-  const panned = { ...beyond, x: beyond.x + 50 };
-  const out = go(beyond, panned, end);
-  assert.equal(out.scale, 33);
-  assert.deepEqual([(middle.x - out.x) / 33, (middle.y - out.y) / 33].map((n) => n.toFixed(6)), [(middle.x - panned.x) / panned.scale, (middle.y - panned.y) / panned.scale].map((n) => n.toFixed(6)), "a pan out there takes the others to the DM's middle");
-  const [fitted, theirs] = [{ x: 0, y: 0, scale: 20 }, { x: 5, y: 5, scale: 66 }];
-  assert.equal(go(fitted, zoomAt(fitted, over, 0.9, 5), theirs).scale.toFixed(4), "59.4000", "a zoom from a fit takes theirs as far out as the DM's");
+  const [mine, others] = [{ x: 10, y: 20, scale: 30 }, { x: -40, y: 90, scale: 54 }];
+  const zoom = (cam: Camera, theirs: Camera, factor: number, ends: number, least: number) => {
+    const grip: Grip = { cam, others: theirs, at: over, to: over, factor };
+    const to = zoomAt(cam, over, factor, ends);
+    return [to, alongside(grip, to, least)] as const;
+  };
+  const [to, along] = zoom(mine, mine, 0.9, 20, 27);
+  assert.equal(along, to, "one map, and the DM's camera is what goes out");
+  const [, apart] = zoom(mine, others, 0.9, 20, 27);
+  near(apart, zoomAt(others, across(mine, over, others), 0.9, 27), "two maps");
+  // Past the players' end and back in: the hand's factors count from there, whatever this screen's own end is.
+  const [out, held] = zoom(mine, mine, 0.2, 20, 25);
+  near(held, zoomAt(mine, over, 0.2, 25), "past the end");
+  const [, back] = zoom(out, held, 2, 20, 25);
+  assert.equal(back.scale, 50);
+  assert.deepEqual([across(out, over, held), across(out, over, back)].map((p) => [p.x.toFixed(6), p.y.toFixed(6)]), [["300.000000", "90.000000"], ["300.000000", "90.000000"]]);
   const saved = { x: 0, y: 0, scale: 4 };
-  assert.deepEqual(go(saved, { ...saved, x: 9 }), { ...saved, x: 9 }, "a saved view from further out goes on as it stands");
+  near(zoom(saved, saved, 0.9, 20, 25)[1], saved, "a saved view from further out than any hand goes stays there");
+});
+
+test("a pan takes the others' map as many squares, and a pinch at the end of the zoom keeps its shift", () => {
+  const [mine, others] = [{ x: 10, y: 20, scale: 20 }, { x: -40, y: 90, scale: 50 }];
+  const pan: Grip = { cam: mine, others, at: { x: 100, y: 100 }, to: { x: 140, y: 80 }, factor: 1 };
+  near(alongside(pan, { ...mine, x: 50, y: 0 }, 33), { x: -40 + 100, y: 90 - 50, scale: 50 }, "two squares across, one up");
+  const end = { x: 10, y: 20, scale: 33 };
+  const [mid, to] = [{ x: 200, y: 400 }, { x: 240, y: 400 }];
+  const pinched = pinchCamera({ cam: end, mid, dist: 200 }, { mid: to, dist: 100 }, 11);
+  const out = alongside({ cam: end, others: end, at: mid, to, factor: 0.5 }, pinched, 33);
+  assert.equal(out.scale, 33);
+  assert.ok(Math.abs(out.x - end.x - (40 * 33) / 16.5) < 1e-9 && Math.abs(out.y - end.y) < 1e-9, JSON.stringify(out));
+});
+
+test("after a move of the app's own a hand takes the others from where the DM's map stands, at the zoom they had", () => {
+  const own = moved();
+  const others = { x: 0, y: 0, scale: 54 };
+  own.moves("hand", "ground", cam(-100), { cam: cam(-100), out: others });
+  assert.equal(own.held(at(-100)), others);
+  own.moves("app", "ground", cam(-100), null);
+  const held = own.held(at(-300));
+  assert.equal(held.scale, 54);
+  // A token's window stands over the map as the hand takes it.
+  const middle = { x: 195, y: 52 + (844 - 52 - 300) / 2 };
+  const [a, b] = [screenToView(held, middle), screenToView(cam(-300), middle)];
+  assert.ok(Math.abs(a.x - b.x) < 1e-9 && Math.abs(a.y - b.y) < 1e-9, `${JSON.stringify(a)}, not ${JSON.stringify(b)}`);
+  const plain = moved();
+  plain.moves("app", "ground", cam(-100), null);
+  assert.deepEqual(plain.held(at(-300)), cam(-300));
+});
+
+test("a zoom out past the players' end leaves them where they were, also where the app has the DM's map elsewhere", () => {
+  const over = { x: 300, y: 90 };
+  const wheel = (own: OwnView, x: number) => {
+    const now = at(x);
+    const wanted = zoomAt(cam(x), over, 0.5, 5);
+    own.grips(now, { cam: cam(x), others: own.held(now), at: over, to: over, factor: 0.5 }, { wanted, cam: wanted }, 33, (c) => c);
+    return own.goes(wanted);
+  };
+  const own = moved();
+  near(wheel(own, -100), cam(-100), "on the map the others have");
+  const kept = moved();
+  kept.moves("app", "ground", cam(-100), null);
+  assert.deepEqual(wheel(kept, -300), cam(-100));
+  const opened = new OwnView();
+  wheel(opened, -100);
+  assert.equal(opened.read(at(-100)).unmoved, true, "a map nobody else saw move");
+});
+
+test("a press that only the DM's screen has to move for leaves the others where they are, and a hand takes them on from the DM's map", () => {
+  const own = moved();
+  own.moves("hand", "ground", cam(-100), { cam: cam(-500), out: cam(-100), apart: true });
+  assert.deepEqual(out(own, at(-500)), [-100, "ground"]);
+  assert.deepEqual(own.held(at(-500)), cam(-500));
 });
 
 test("Stage.tsx sets the camera in one place, which asks who moves it", () => {

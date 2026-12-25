@@ -4,16 +4,18 @@ import { CHUNK_CELLS, type BuildChunk, type InitEntry, type RoomState, type Toke
 import { playersSee } from "#shared/rules/floors.ts";
 import { encodeHeights } from "#shared/rules/heights.ts";
 import { chance, character, entry, int, member, pick, rng, room, scene, token } from "#shared/testutil.ts";
-import { sceneMinScale, zoomAt, type Camera, type Insets, type Point, type Rect, type Size } from "../lib/camera.ts";
+import { heldCamera, keepInView, sceneMinScale, viewToScreen, type Camera, type Insets, type Point, type Rect, type Size } from "../lib/camera.ts";
+import { CameraGesture, type Grip } from "../lib/gestures.ts";
 import type { ViewToken } from "../lib/scene.ts";
-import { isometric, TOP_DOWN, viewBox, type View } from "../lib/view.ts";
+import { isometric, toView, TOP_DOWN, viewBox, type View } from "../lib/view.ts";
 import { focusFromStage } from "../features/dm/camera.ts";
 import { findTokenCamera, tokenTarget } from "../features/find/findToken.ts";
-import { drawnAt, DrawnHeightsMemo, liftIn, standsFor } from "./boardPick.ts";
-import { clearMiddle, frameCamera } from "./clearMap.ts";
+import { drawnAt, DrawnHeightsMemo, groundMapOf, liftIn, standsFor } from "./boardPick.ts";
+import { frameCamera } from "./clearMap.ts";
+import { zoomWhileIdle } from "./dragZoom.ts";
 import { firstBoard, firstSight, goesOut, openlyPartys, opensOn, partyElsewhere, type FirstSight, type Opens, type Outgoing } from "./firstSight.ts";
 import { focusOnToken } from "./firstView.ts";
-import { dragged, inView, OwnView, type MovedBy, type Place, type Worked } from "./ownView.ts";
+import { inView, OwnView, type MovedBy, type Place, type Worked } from "./ownView.ts";
 import { acrossFirst, fitScene, fitUnder, holdViewStill, openFirst, openSceneCamera, refitAcrossView, refitted, SETTLE_MS, settleNow, type Board, type Fit, type Settle } from "./sceneCamera.ts";
 
 /*
@@ -71,6 +73,7 @@ class Page {
   readonly #cam = { current: null as Camera | null };
   readonly #fitted = { current: null as Fit | null };
   readonly #own = new OwnView();
+  readonly #gesture = new CameraGesture();
   readonly #settle = { current: null as Settle | null };
   readonly #cameraScene = { current: null as string | null };
   #refitScene: string | null = null;
@@ -89,7 +92,13 @@ class Page {
     this.shared = shared;
     this.size = size;
     this.view = view;
+    this.#gesture.others = () => this.#own.held(this.#place());
     this.commit();
+  }
+
+  /** The camera that goes out of this map once a hand has moved it. */
+  get theirs(): Camera {
+    return this.#own.goes(this.camera);
   }
 
   get camera(): Camera {
@@ -196,49 +205,73 @@ class Page {
     const { floor, live, unmoved } = this.#own.read(this.#place());
     const from = unmoved ? this.#first(this.#sight(true), true).cam : live.camera;
     const out = camera(true, from);
-    return { cam: camera(false, this.camera), out, stays: out === from && !unmoved && floor === this.floor };
+    const apart = out === from;
+    return { cam: camera(false, this.camera), out, apart, stays: apart && !unmoved && floor === this.floor };
   }
 
-  /** The wheel, turned over a point of the screen, and what of it goes out. */
-  wheel(factor: number, over: Point) {
-    const farthest = (lift: number) => {
-      const box = viewBox(this.view, { x: 0, y: 0, width: this.#scene.bounds.w, height: this.#scene.bounds.h }, Math.max(0, lift));
-      return sceneMinScale(this.size, { w: box.width, h: box.height });
-    };
-    const end = (known: boolean) => farthest(liftIn(this.#pick(known, { x: 0, y: 0, scale: farthest(0) }).heights, { x: 0, y: 0, width: this.#scene.bounds.w, height: this.#scene.bounds.h }));
-    const from = this.camera;
-    const to = zoomAt(from, over, factor, end(false));
-    if (to.scale === from.scale) return;
-    const was = this.#own.goes(from);
-    const out = dragged({ from, to, was, least: end(true), middle: clearMiddle(this.size, this.bars) });
-    this.#fitted.current = null;
-    if (out === was) this.#put(to, "app");
-    else this.#put({ cam: to, out }, "hand");
-  }
-
-  /** A row pressed, which shows its token where it is out of sight. Whether it moved this screen. */
-  row(id: string): boolean {
-    const t = this.#sight(false).tokens.get(id);
-    if (!t) return false;
-    const at = (known: boolean, camera: Camera) => {
-      const pick = this.#pick(known, camera);
-      return frameCamera(this.size, this.bars, tokenTarget(pick, t, this.#scene.bounds), pick.camera, "showIfHidden");
-    };
-    const next = this.#workOut(at);
-    if (next.cam === this.camera) return false;
+  /** Stage's press: whether it moved this screen. */
+  #press(next: Worked & { stays: boolean }): boolean {
+    if (heldCamera(next.cam, this.camera)) return false;
     this.#fitted.current = null;
     if (next.stays) this.#put(next.cam, "app");
     else this.#put(next, "hand");
     return true;
   }
 
-  /** Find my token, pressed. */
-  find(id: string) {
-    const t = this.#sight(false).tokens.get(id);
-    if (!t) return;
-    const at = (known: boolean, camera: Camera) => findTokenCamera({ viewport: this.size, clearFor: () => this.bars, ui: 1 }, this.#pick(known, camera), t);
+  /** Stage's scheduleCam: whether a hand's move moved this screen. */
+  #schedule(move: { cam: Camera; grip: Grip } | null): boolean {
+    const from = this.camera;
+    const keep = (c: Camera, was: Camera) => keepInView(c, this.size, this.#scene.bounds, this.bars, 64, was, groundMapOf(this.view));
+    const cam = move && keep(move.cam, from);
+    if (!cam || heldCamera(cam, from)) return false;
+    this.#own.grips(this.#place(), move.grip, { wanted: move.cam, cam }, this.#end(true), keep);
     this.#fitted.current = null;
-    this.#put(this.#workOut(at), "hand");
+    this.#cam.current = cam;
+    return true;
+  }
+
+  /** How far out a hand's zoom goes, on the ground this screen draws or the ground every player knows. */
+  #end(known: boolean): number {
+    const { w, h } = this.#scene.bounds;
+    const farthest = (lift: number) => {
+      const box = viewBox(this.view, { x: 0, y: 0, width: w, height: h }, Math.max(0, lift));
+      return sceneMinScale(this.size, { w: box.width, h: box.height });
+    };
+    return farthest(liftIn(this.#pick(known, { x: 0, y: 0, scale: farthest(0) }).heights, { x: 0, y: 0, width: w, height: h }));
+  }
+
+  /** The wheel, or a zoom key, over a point of the screen. */
+  wheel(factor: number, over: Point): boolean {
+    this.#gesture.minScale = this.#end(false);
+    return this.#schedule(zoomWhileIdle(false, this.camera, over, factor, this.#gesture));
+  }
+
+  /** One finger or two, down at the first of these places and then moved through the others: for each move, whether it moved this screen. */
+  fingers(...path: [Point, Point?][]): boolean[] {
+    this.#gesture.minScale = this.#end(false);
+    const fingers = path[0]!.length;
+    for (let id = 0; id < fingers; id++) this.#gesture.down(id, path[0]![id]!, this.camera, true);
+    const moved: boolean[] = [];
+    for (const at of path.slice(1)) for (let id = 0; id < fingers; id++) moved.push(this.#schedule(this.#gesture.move(id, at[id]!)));
+    for (let id = 0; id < fingers; id++) this.#gesture.up(id, this.camera);
+    return moved;
+  }
+
+  /** A row pressed, which shows its token where it is out of sight. */
+  row(id: string): boolean {
+    const t = this.#sight(false).tokens.get(id);
+    if (!t) return false;
+    return this.#press(this.#workOut((known, camera) => {
+      const pick = this.#pick(known, camera);
+      return frameCamera(this.size, this.bars, tokenTarget(pick, t, this.#scene.bounds), pick.camera, "showIfHidden");
+    }));
+  }
+
+  /** Find my token, or a row of the Outliner, pressed. */
+  find(id: string): boolean {
+    const t = this.#sight(false).tokens.get(id);
+    if (!t) return false;
+    return this.#press(this.#workOut((known, camera) => findTokenCamera({ viewport: this.size, clearFor: () => this.bars, ui: 1 }, this.#pick(known, camera), t)));
   }
 
   /** The viewer's own pan and zoom to a place. */
@@ -302,8 +335,7 @@ class Page {
       const next = refitted(standing, board, this.#settle.current, this.now, () => []);
       if (next) {
         this.#fitted.current = next;
-        if (next.out === standing.out) this.#put(next.cam, "app");
-        else this.#put(next, "fits");
+        this.#put(next, next.out === standing.out ? "app" : "fits");
       }
     }
     this.#refitScene = this.floor;
@@ -485,7 +517,7 @@ test("ground only the DM knows is in nothing that goes out, whichever way this a
       for (const dm of [known, whole]) {
         dm.now += next.wait;
         if (what === "fit") dm.fitWhole();
-        if (what === "find") dm.find(next.id);
+        if (what === "find") pressed.push(dm.find(next.id));
         if (what === "row") pressed.push(dm.row(next.id));
         if (what === "turn") dm.turn(next.id);
         if (what === "view") dm.view = next.view;
@@ -891,4 +923,108 @@ test("a switch of floor keeps the camera, whoever stands there and whatever grou
       }
     }
   }
+});
+
+type Chain = { pages: readonly Page[]; r: R; size: Size };
+
+/** One gesture of a hand on each of these maps, over the same point of the screen or the same spot of the map: for each map, which of its moves moved it. */
+function gesture({ pages, r, size }: Chain, spot?: (dm: Page) => Point): boolean[][] {
+  const over = { x: int(r, 40, size.width - 40), y: int(r, 100, size.height - 100) };
+  const how = pick(r, ["wheel", "pinch", "pan", "key"] as const);
+  const [factor, back] = [pick(r, [0.3, 0.7, 0.9, 1.2, 2.5]), pick(r, [0.5, 1, 1.6])];
+  const [dx, dy] = [int(r, -60, 60) || 5, int(r, -60, 60)];
+  return pages.map((dm) => {
+    const at = spot?.(dm) ?? over;
+    // As many squares, whatever the zoom.
+    const by = spot ? dm.camera.scale / 40 : 1;
+    if (how === "key") return [dm.wheel(factor, spot ? at : { x: size.width / 2, y: size.height / 2 })];
+    if (how === "wheel") return [dm.wheel(factor, at)];
+    if (how === "pan") return dm.fingers([at], [{ x: at.x + dx * by, y: at.y }], [{ x: at.x + dx * by, y: at.y + dy * by }]);
+    // In past the end and back out within one pinch, the fingers' middle shifted along on one map alone: over the hill its zoom ends elsewhere, and the same px are other squares.
+    const apart = (ratio: number, shift: number): [Point, Point] => [{ x: at.x - 50 * ratio + shift, y: at.y }, { x: at.x + 50 * ratio + shift, y: at.y }];
+    return dm.fingers(apart(1, 0), apart(factor, 0), apart(factor * back, spot ? 0 : dx));
+  });
+}
+
+test("a hand's move goes out as the DM's own map, to the last digit, where every player knows the ground", () => {
+  let moves = 0;
+  for (let seed = 1; seed <= 1500; seed++) {
+    const r = rng(seed);
+    const [size, view] = [pick(r, [PHONE, DESK]), pick(r, [TOP_DOWN, isometric(0), isometric(2)])];
+    const dm = new Page(table(r, chance(r, 0.5)), chance(r, 0.5), size, view);
+    if (chance(r, 0.5)) dm.fitWhole();
+    let along = true;
+    for (let i = 0; i < 12; i++) {
+      if (gesture({ pages: [dm], r, size }).flat().some(Boolean)) [moves, along] = [moves + 1, true];
+      if (along) assert.deepEqual(dm.theirs, dm.camera, `seed ${seed}, move ${i}`);
+      if (chance(r, 0.2)) [along] = [false, dm.turn(Object.keys(dm.state.tokens)[0] ?? "")];
+    }
+  }
+  assert.ok(moves > 10_000, `${moves} moves`);
+});
+
+/** Maps of the same table over flat ground and over a hill under the fog, which only the DM knows of. */
+function overHill(r: R, size: Size, view: View): Page[] {
+  const flat = table(r, true);
+  const raised: RoomState = { ...flat, buildChunks: Object.fromEntries(FLOORS.map((f) => [`${f}:0,0`, hill(f, spot(r), pick(r, [20, 40, 80]))])) };
+  return [flat, raised].map((state) => new Page(state, true, size, view));
+}
+
+test("a hand that zooms and pans by the same spots of the map sends the same over flat ground and over a hill under the fog", () => {
+  let [moves, further] = [0, 0];
+  for (let seed = 1; seed <= 2500; seed++) {
+    const r = rng(seed);
+    const [size, view] = [pick(r, [PHONE, DESK]), pick(r, [isometric(0), isometric(1), isometric(2)])];
+    const pages = overHill(r, size, view);
+    for (const dm of pages) dm.fitWhole();
+    for (let i = 0; i < 8; i++) {
+      const at = toView(view, { x: int(r, 4, 26), y: int(r, 4, 16) });
+      const [flat, raised] = gesture({ pages, r, size }, (dm) => viewToScreen(dm.camera, at));
+      // A move that the DM's own map takes nothing of, at its edge, takes the others nowhere.
+      if (flat!.some((moved, step) => moved && !raised![step])) break;
+      assert.deepEqual(rounded(pages[1]!.out()), rounded(pages[0]!.out()), `seed ${seed}, move ${i}`);
+      moves++;
+      if (pages[1]!.camera.scale < pages[1]!.theirs.scale) further++;
+    }
+  }
+  assert.ok(moves > 5000 && further > 1000, `${moves} moves, ${further} with the DM's own map further out`);
+});
+
+test("Fit the map brings the DM's map and what goes out of it back to the fits, whatever a hand did before", () => {
+  let apart = 0;
+  for (let seed = 1; seed <= 600; seed++) {
+    const r = rng(seed);
+    const [size, view] = [pick(r, [PHONE, DESK]), pick(r, [isometric(0), isometric(2)])];
+    const pages = overHill(r, size, view);
+    for (const dm of pages) dm.fitWhole();
+    const fits = pages.map((dm) => [dm.camera, dm.theirs]);
+    for (let i = 0; i < 6; i++) for (const dm of pages) gesture({ pages: [dm], r, size });
+    for (const dm of pages) dm.fitWhole();
+    assert.deepEqual(pages.map((dm) => [dm.camera, dm.theirs]), fits, `seed ${seed}`);
+    assert.deepEqual(fits[1]![1], fits[0]![1], `seed ${seed}: what goes out knows no hill`);
+    if (JSON.stringify(fits[1]![0]) !== JSON.stringify(fits[0]![0])) apart++;
+  }
+  assert.ok(apart > 100, `the DM's own fit stood by the hill ${apart} times`);
+});
+
+test("an Outliner row pressed for a hidden creature the turn has brought the DM's map to sends nothing, and pressed from elsewhere takes the others there", () => {
+  let still = 0;
+  for (let seed = 1; seed <= 300; seed++) {
+    const r = rng(seed);
+    const base = table(r, true);
+    const at = spot(r);
+    const state = { ...base, tokens: { ...base.tokens, lurker: token("lurker", { sceneId: "ground", ...at, visibility: "dm" }) } };
+    const dm = new Page(state, true, pick(r, [PHONE, DESK]), pick(r, [TOP_DOWN, isometric(0)]));
+    // At a zoom that finds a token without another, so the turn and the row show it alike.
+    dm.stands({ x: int(r, -3000, 0), y: int(r, -3000, 0), scale: 66 });
+    const before = dm.out();
+    dm.turn("lurker");
+    const stood = dm.camera;
+    if (dm.find("lurker")) assert.notDeepEqual(dm.out(), before, `seed ${seed}`);
+    else {
+      assert.deepEqual([dm.out(), dm.camera], [before, stood], `seed ${seed}`);
+      still++;
+    }
+  }
+  assert.ok(still > 50, `${still} left the DM's map as it was`);
 });

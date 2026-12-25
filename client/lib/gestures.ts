@@ -37,16 +37,27 @@ export function midpoint(a: Point, b: Point): Point {
  */
 export type GestureMode = "idle" | "pan" | "tool" | "pinch" | "ignored";
 
+/**
+ * What a hand does to the map: what stood at `at` on the screen goes to
+ * `to`, and the map zooms by `factor` around it, before any limit. It began
+ * on `cam`, as the screens that follow this map stood at `others`
+ * (canvas/ownView.ts).
+ */
+export type Grip = { cam: Camera; others: Camera; at: Point; to: Point; factor: number };
+
+type Held = { cam: Camera; others: Camera };
 type Baseline =
   | { kind: "none" }
-  | { kind: "pan"; cam: Camera; start: Point }
-  | { kind: "pinch"; cam: Camera; mid: Point; dist: number };
+  | ({ kind: "pan"; start: Point } & Held)
+  | ({ kind: "pinch"; mid: Point; dist: number } & Held);
 
 export class CameraGesture {
   readonly pointers = new Map<number, Point>();
   mode: GestureMode = "idle";
   /** How far a pinch may zoom out: the scene's own floor (camera.ts sceneMinScale). */
   minScale = MIN_SCALE;
+  /** Where the screens that follow this map stand while it is at `cam`. */
+  others: (cam: Camera) => Camera = (cam) => cam;
   private base: Baseline = { kind: "none" };
   /** Whether the gesture so far can still be a tap: one pointer, never past the slop. */
   private tapCandidate = false;
@@ -63,7 +74,7 @@ export class CameraGesture {
     this.pointers.set(id, p);
     if (this.pointers.size === 1) {
       this.mode = onEmpty ? "pan" : "tool";
-      this.base = { kind: "pan", cam, start: p };
+      this.base = { kind: "pan", cam, others: this.others(cam), start: p };
       this.tapCandidate = true;
       this.held = false;
       this.downAt = p;
@@ -74,17 +85,20 @@ export class CameraGesture {
     return this.mode;
   }
 
-  /** A pointer moved. Returns the camera to show, or null when this gesture does not move it. */
-  move(id: number, p: Point): Camera | null {
+  /** A pointer moved. Returns the camera to show and what the hand did for it, or null when this gesture does not move it. */
+  move(id: number, p: Point): { cam: Camera; grip: Grip } | null {
     if (!this.pointers.has(id)) return null;
     this.pointers.set(id, p);
     if (this.tapCandidate && distance(p, this.downAt) > TAP_SLOP_PX) this.tapCandidate = false;
     if (this.mode === "pan" && this.base.kind === "pan") {
-      return panBy(this.base.cam, p.x - this.base.start.x, p.y - this.base.start.y);
+      const { cam, others, start } = this.base;
+      return { cam: panBy(cam, p.x - start.x, p.y - start.y), grip: { cam, others, at: start, to: p, factor: 1 } };
     }
     if (this.mode === "pinch" && this.base.kind === "pinch") {
       const [a, b] = [...this.pointers.values()];
-      return pinchCamera(this.base, { mid: midpoint(a!, b!), dist: distance(a!, b!) }, this.minScale);
+      const { cam, others, mid, dist } = this.base;
+      const now = { mid: midpoint(a!, b!), dist: distance(a!, b!) };
+      return { cam: pinchCamera(this.base, now, this.minScale), grip: { cam, others, at: mid, to: now.mid, factor: dist > 0 ? now.dist / dist : 1 } };
     }
     return null;
   }
@@ -132,10 +146,10 @@ export class CameraGesture {
     const points = [...this.pointers.values()];
     if (points.length === 1) {
       this.mode = "pan";
-      this.base = { kind: "pan", cam, start: points[0]! };
+      this.base = { kind: "pan", cam, others: this.others(cam), start: points[0]! };
     } else if (points.length === 2) {
       this.mode = "pinch";
-      this.base = { kind: "pinch", cam, mid: midpoint(points[0]!, points[1]!), dist: distance(points[0]!, points[1]!) };
+      this.base = { kind: "pinch", cam, others: this.others(cam), mid: midpoint(points[0]!, points[1]!), dist: distance(points[0]!, points[1]!) };
     } else {
       this.mode = "ignored";
       this.base = { kind: "none" };
