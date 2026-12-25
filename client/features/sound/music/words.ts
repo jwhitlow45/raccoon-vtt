@@ -114,7 +114,8 @@ export const TRACKS_STAY = "Its tracks stay in Library.";
 export const PLAYLIST_TABS = "Playlist";
 export const MAKER_EMPTY_WIDE = "No tracks yet. Add them from the list beside this one.";
 export const MAKER_EMPTY_NARROW = "No tracks yet. Add them under Add tracks.";
-export const ALL_IN = "Every music track is in this playlist.";
+/** Where a track's Add stood, once it is in. */
+export const ADDED = "Added";
 /** The server's own words for the 100-track cap, said before anything is sent. */
 export const PLAYLIST_FULL = SOUND_WORDS.playlistFull;
 export const TRACKS_CHANGED = "Another DM changed this playlist's tracks. Saving keeps your list.";

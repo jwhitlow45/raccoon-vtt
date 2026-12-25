@@ -737,19 +737,23 @@ describe("the music player in the Sound panel", { concurrency: false }, () => {
     await name.fill("Harbor nights");
     const search = win.getByRole("searchbox", { name: "Search music" });
     await search.fill("harbor");
-    // The list takes no tap for a moment after a search has drawn other rows.
-    await dm.waitForTimeout(PAST);
     const harbor = run.names.filter((n) => n.startsWith("Harbor"));
     assert.equal(harbor.length, 10);
-    for (const n of harbor) {
-      await win.getByRole("button", { name: `Add ${n}`, exact: true }).click();
-      // An added track leaves the list, whose next row takes no tap for a moment.
-      await dm.waitForTimeout(PAST);
-    }
+    // One right after another: an added track keeps its row, so no Add waits for the one before.
+    const offered = win.getByRole("list", { name: "Music to add" }).locator("[data-music-row]");
+    /** Where each row stands under the first one, however far the list is scrolled. */
+    const rowTops = () =>
+      offered.evaluateAll((rows) => {
+        const at = rows.map((row) => (row as unknown as { getBoundingClientRect(): { top: number } }).getBoundingClientRect().top);
+        return at.map((top) => Math.round(top - at[0]!));
+      });
+    const tops = await rowTops();
+    for (const n of harbor) await win.getByRole("button", { name: `Add ${n}`, exact: true }).click();
     const order = win.getByRole("list", { name: "Tracks in order" });
     const shown = () => order.locator("[data-music-row-name]").allTextContents();
     assert.deepEqual(await shown(), harbor, "added in the order picked");
-    await win.getByText("No track matches \"harbor\".", { exact: true }).waitFor();
+    assert.equal(await offered.getByText("Added", { exact: true }).count(), 10, "each says that it is in");
+    assert.deepEqual(await rowTops(), tops, "and none has moved");
     await shots.take(dm, "mu-5-maker-new");
 
     // A drag by the handle: the fifth row to the top. Then keys: End sends the new first row to the end, Up steps one back.
@@ -1054,7 +1058,6 @@ describe("the music player in the Sound panel", { concurrency: false }, () => {
     const win = maker("New playlist");
     await win.getByRole("textbox", { name: "Name" }).fill("Across the line");
     await win.getByRole("searchbox", { name: "Search music" }).fill("crypt at dusk");
-    await dm.waitForTimeout(PAST);
     await win.getByRole("button", { name: "Add Crypt at dusk", exact: true }).click();
     for (const size of [{ width: 860, height: 900 }, DESK]) {
       await dm.setViewportSize(size);

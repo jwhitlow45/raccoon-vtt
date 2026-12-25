@@ -321,8 +321,6 @@ describe("the Sound panel", { concurrency: false }, () => {
     await made.getByRole("textbox", { name: "Name" }).fill("Tavern night");
     for (const track of ["Road", "The Prancing Pony"]) {
       await made.getByRole("button", { name: `Add ${track}`, exact: true }).click();
-      // An added track leaves the list, whose next row takes no tap for a moment.
-      await dm.waitForTimeout(PAST);
     }
     await made.getByRole("button", { name: "Move The Prancing Pony, 2 of 2", exact: true }).focus();
     await dm.keyboard.press("ArrowUp");

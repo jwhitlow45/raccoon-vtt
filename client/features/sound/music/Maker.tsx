@@ -3,6 +3,7 @@ import { DeletePart } from "../../../components/DeletePart.tsx";
 import { DiscardQuestion } from "../../../components/Dialog.tsx";
 import { aboutOf, Act, ActionRow, Add, AskRow, ChooseOne, Leave, Line, Main, Parts, SwitchView, Together, TurnOnInBar, Type, TypeAlone } from "../../../components/kinds/index.ts";
 import { ListHead } from "../../../components/ListHead.tsx";
+import { MeasuringContext } from "../../../components/measuring.ts";
 import { useGoneFocus } from "../../../components/movedFocus.ts";
 import { Help } from "../../../components/Panel.tsx";
 import { RowList } from "../../../components/Row.tsx";
@@ -17,7 +18,7 @@ import { SOUND_LIMITS } from "#shared/limits.ts";
 import { FADES, REPEATS, type Fade, type Playlist, type Repeat, type SoundId } from "#shared/sound.ts";
 import { send } from "../panel/ops.ts";
 import { nameOf, orderFor, scenesNamingPlaylist, soundsByUse, totalMs, type Playlists, type Sounds } from "../panel/state.ts";
-import { PLAYING_CHANGES, playlistDetail, playlistLeavesScenes, REPEAT_CHOICES } from "../panel/words.ts";
+import { NO_MUSIC, PLAYING_CHANGES, playlistDetail, playlistLeavesScenes, REPEAT_CHOICES } from "../panel/words.ts";
 import { keyMovedInList, movedInList } from "./dragOrder.ts";
 import { matches } from "./Library.tsx";
 import { changedFields, draftDirty, sameList, savedFields, savedTracks, tracksChanged } from "./makerDraft.ts";
@@ -26,8 +27,8 @@ import { dragRowStyle, Handle, HandleHelp, MoveStatus, useRowDrag } from "./part
 import { HANDLE_KEYS, OrderedList, OrderRow, TrackLine } from "./UpNext.tsx";
 import {
   ADD_TRACKS,
+  ADDED,
   addName,
-  ALL_IN,
   CANCEL,
   CREATE_PLAYLIST,
   CROSSFADE,
@@ -267,13 +268,16 @@ export function MakerBody(props: {
   const [query, setQuery] = useState("");
   const views = useId();
   const inIt = new Set(draft.sounds);
-  const free = soundsByUse(sounds, "music").filter((s) => !inIt.has(s.id) && matches(nameOf(s), query));
+  const music = soundsByUse(sounds, "music");
+  // A track that is in keeps its row, so several can be added one after another with no row moving under the finger.
+  const found = music.filter((s) => matches(nameOf(s), query));
   const full = draft.sounds.length >= SOUND_LIMITS.playlistTracks;
   const searching = query.trim() !== "";
-  // An added track leaves this list, and the next one's Add comes up under the finger.
-  const freeIds = free.map((s) => s.id);
-  const addGuard = usePressGuard(freeIds);
-  const { list: addList, going: adding } = useGoneFocus<HTMLDivElement>(freeIds, '[data-kind="add"]', 'input[type="search"]');
+  // A track that comes or goes on another device moves the rows. Typing does so too, and takes no press: nobody taps twice to type.
+  const addGuard = usePressGuard(music.map((s) => s.id));
+  // Add goes from its row once the track is in, and the focus goes on to the next one.
+  const free = found.filter((s) => !inIt.has(s.id)).map((s) => s.id);
+  const { list: addList, going: adding } = useGoneFocus<HTMLDivElement>(free, '[data-adds]', 'input[type="search"]');
 
   const tracksPart = (
     <Together>
@@ -290,32 +294,37 @@ export function MakerBody(props: {
       {props.wide ? <ListHead>{ADD_TRACKS}</ListHead> : null}
       <TypeAlone type="search" aria-label={SEARCH_MUSIC} placeholder={SEARCH_MUSIC} enterKeyHint="search" value={query} onChange={(e) => setQuery(e.target.value)} />
       {full ? <Help>{PLAYLIST_FULL}</Help> : null}
-      {free.length > 0 ? (
+      {found.length > 0 ? (
         <div ref={addList} {...addGuard}>
           <RowList label={MUSIC_TO_ADD}>
-            {free.map((s, i) => {
+            {found.map((s) => {
               const name = nameOf(s);
               return (
                 // Words at the column's edge, as Add tracks and the search above them stand, and as the order's rows beside them read.
                 <div key={s.id} data-music-row="" style={{ display: "flex", alignItems: "center", gap: theme.space(1), minWidth: 0, minHeight: 56 }}>
                   <TrackLine name={name} ms={s.ms} />
-                  <Add
-                    aria-label={addName(name)}
-                    disabled={full}
-                    onClick={() => {
-                      adding(i);
-                      set({ sounds: [...draft.sounds, s.id] });
-                    }}
-                  >
-                    Add
-                  </Add>
+                  {inIt.has(s.id) ? (
+                    <Added />
+                  ) : (
+                    <Add
+                      data-adds=""
+                      aria-label={addName(name)}
+                      disabled={full}
+                      onClick={() => {
+                        adding(free.indexOf(s.id));
+                        set({ sounds: [...draft.sounds, s.id] });
+                      }}
+                    >
+                      Add
+                    </Add>
+                  )}
                 </div>
               );
             })}
           </RowList>
         </div>
       ) : (
-        <Help>{searching ? noTrackMatches(query.trim()) : ALL_IN}</Help>
+        <Help>{searching ? noTrackMatches(query.trim()) : NO_MUSIC}</Help>
       )}
     </Together>
   );
@@ -383,6 +392,20 @@ export function MakerBody(props: {
         )}
       </Parts>
     </div>
+  );
+}
+
+/** In Add's place once its track is in. It keeps the button's room, or a name beside it would take one line fewer as its Add goes. */
+function Added() {
+  return (
+    <span style={{ flex: "none", display: "grid", alignItems: "center" }}>
+      <span style={{ gridArea: "1 / 1", justifySelf: "center", fontSize: theme.font.body14, color: theme.color.textMuted }}>{ADDED}</span>
+      <MeasuringContext.Provider value>
+        <span data-spare-room="" aria-hidden="true" inert style={{ gridArea: "1 / 1", display: "grid", visibility: "hidden" }}>
+          <Add>Add</Add>
+        </span>
+      </MeasuringContext.Provider>
+    </span>
   );
 }
 
