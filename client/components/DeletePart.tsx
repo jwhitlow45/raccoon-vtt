@@ -45,16 +45,19 @@ export function DeletePart(props: { lost: string; why?: string | null; children:
       </LossRow>
       {asking ? (
         <div ref={step}>
-          <RemoveStep
-            lost={props.ask}
-            onLeave={() => setAsking(false)}
-            onRemove={() => {
-              setAsking(false);
-              props.onRemove();
-            }}
-          >
-            {props.deed}
-          </RemoveStep>
+          {/* Room under the question, so a page that scrolls for it leaves its buttons clear of the panel's edge. */}
+          <div style={{ paddingBottom: theme.space(2) }}>
+            <RemoveStep
+              lost={props.ask}
+              onLeave={() => setAsking(false)}
+              onRemove={() => {
+                setAsking(false);
+                props.onRemove();
+              }}
+            >
+              {props.deed}
+            </RemoveStep>
+          </div>
         </div>
       ) : null}
     </div>
