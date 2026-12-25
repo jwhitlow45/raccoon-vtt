@@ -1353,10 +1353,10 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     const field = b.getByRole("textbox", { name: "HP change" });
     await field.fill("=12");
     await b.getByText("You can only deal damage to or heal this creature.").waitFor();
-    assert.equal(await b.getByText("Set HP to 12").count(), 0, "the summary promises a set");
-    assert.equal(await b.getByText("Brings back 1 dead creature.").count(), 0, "a line promises what a set would do");
+    assert.equal(await b.getByText("Set HP to 12").count(), 0, "the summary promises no set");
+    assert.equal(await b.getByText("Brings back 1 dead creature.").count(), 0, "no line promises what a set would do");
     for (const name of ["Damage", "Heal"]) assert.ok(await b.getByRole("button", { name, exact: true }).isDisabled(), `${name} waits for something Ana may send`);
-    assert.equal(await b.getByRole("button", { name: "Set HP", exact: true }).count(), 0, "Set HP is offered to Ana");
+    assert.equal(await b.getByRole("button", { name: "Set HP", exact: true }).count(), 0, "Set HP is not offered to Ana");
     await shots.take(ana, "combat-relative-set-refused");
     await field.fill("+5");
     await b.getByText("Brings back 1 dead creature.").waitFor();

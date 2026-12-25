@@ -316,13 +316,13 @@ describe("turnfoot: Initiative on the DM's phone", { concurrency: false }, () =>
     await trackerFold(sheet(), "HP changes");
     await trackerFold(sheet(), "Fight settings", false);
     await openAt({ ...PHONE, scale: 1 });
-    assert.equal(await line("HP changes").getAttribute("aria-expanded"), "true", "HP changes is shut after a reload");
-    assert.equal(await line("Fight settings").getAttribute("aria-expanded"), "false", "Fight settings is open after a reload");
+    assert.equal(await line("HP changes").getAttribute("aria-expanded"), "true", "HP changes stays open over a reload");
+    assert.equal(await line("Fight settings").getAttribute("aria-expanded"), "false", "Fight settings stays shut over a reload");
     await trackerFold(sheet(), "HP changes", false);
     await trackerFold(sheet(), "Fight settings");
     await openAt({ ...PHONE, scale: 1 });
-    assert.equal(await line("HP changes").getAttribute("aria-expanded"), "false", "HP changes is open after a reload");
-    assert.equal(await line("Fight settings").getAttribute("aria-expanded"), "true", "Fight settings is shut after a reload");
+    assert.equal(await line("HP changes").getAttribute("aria-expanded"), "false", "HP changes stays shut over a reload");
+    assert.equal(await line("Fight settings").getAttribute("aria-expanded"), "true", "Fight settings stays open over a reload");
   });
 
   test("turnfoot-5. at 320 px and 130% nothing in the panel runs out at the side, and Next takes a tap", async () => {
