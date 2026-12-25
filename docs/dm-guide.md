@@ -2081,7 +2081,7 @@ The pane holds everything about the trap, in sections that fold to one line each
 6. **Message**: the line your players see when it goes off, such as "The floor gives way!", and a sound to go with it. A silent trap has no line.
 7. **Map effects**: up to eight things it does to the map. Press **Add an effect**, then tap a door to close, open or lock it, a light to put it out or light it, or a hidden creature or stamp to reveal it. This is how a trap drops a portcullis or springs an ambush.
 8. **Finding and disarming**: the checks that find it, such as "Wisdom (Perception) DC 15: the pressure plate", whether to hint when a creature's Passive Perception would notice it, and how it is disarmed.
-9. **DM note**: anything you want in front of you when it goes off.
+9. **DM note**: anything you want in front of you when it goes off. If your co-DM writes in it while you do, the app keeps both notes, as [with any text two people change](#when-two-people-change-the-same-text).
 
 ![A Hidden Pit just inside the crypt chamber's door, hatched in red under its name, and its pane: "From Hidden Pit, levels 5–10", then each section folded to one line that sums it up, such as Targets, "The creature that set it off", and Message, "The floor gives way!"](dm-guide/trap-pane.webp)
 
