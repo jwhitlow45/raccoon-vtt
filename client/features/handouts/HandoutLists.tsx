@@ -154,9 +154,11 @@ export function HandoutLists(props: {
    * (features/search/catalog/dm.ts): the list's title. On one row's button an
    * Enter would hide, or show the players, another handout than the one that
    * was looked for. One shown again from the list below stays there, and with
-   * none showing above, Hide comes to its button.
+   * none showing above, where a hidden one's row may still keep its place,
+   * Hide comes to its button.
    */
-  const shownBelow = nowKeys.length === 0 ? recentKeys.find((key) => shownAt(again, key) !== null) : undefined;
+  const shownAbove = nowKeys.some((key) => shownAt(hidden, key) !== null);
+  const shownBelow = !shownAbove ? recentKeys.find((key) => shownAt(again, key) !== null) : undefined;
   const list = (label: string, rows: HeldRows<HeldShow>, keys: readonly string[]) => (
     <ul aria-label={label} style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)" }}>
       {keys.map((key, i) => {
@@ -224,7 +226,7 @@ export function HandoutLists(props: {
     <div {...guard}>
       {library}
       <Parts>
-        {nowKeys.length > 0 ? <Part title="Showing now" {...HIDE}>{list("Handouts showing", hidden, nowKeys)}</Part> : null}
+        {nowKeys.length > 0 ? <Part title="Showing now" {...(shownBelow === undefined ? HIDE : null)}>{list("Handouts showing", hidden, nowKeys)}</Part> : null}
         {recentKeys.length > 0 ? <Part title="Recent handouts" search="dm.handouts.recent">{list("Recent handouts", again, recentKeys)}</Part> : null}
       </Parts>
     </div>

@@ -126,6 +126,19 @@ describe("the DM panel's handouts under a finger", () => {
     assert.deepEqual(t.lands("dm.handouts.hide"), ["Hide Letter"]);
   });
 
+  test("Hide lands on that row too while the list above still holds the place of one that was hidden", async () => {
+    const one = shown("h1", "d1", "Map", "2026-11-02T00:00:00Z");
+    const t = await mount({ h1: one }, ["d1", "d2"]);
+    await t.tap(t.rows("Handouts showing")[0], 1_000);
+    await t.draw({});
+    assert.deepEqual(t.names("Handouts showing"), ["Show Map to the party"], "the hidden one's row stays, with Show in it");
+    await t.tap(t.rows("Recent handouts")[0], 1_000);
+    const { id } = (t.sent.at(-1)!.op as unknown as { handout: { id: string } }).handout;
+    t.sent.at(-1)!.answer?.("taken", null as never);
+    await t.draw({ [id]: shown(id, "d2", "Letter", "2026-11-03T00:00:00Z") });
+    assert.deepEqual(t.lands("dm.handouts.hide"), ["Hide Letter"]);
+  });
+
   test("a row that another device's showing moved takes no tap for a moment", async () => {
     const t = await mount({}, ["d1", "d2", "d3"]);
     await t.draw({ h9: shown("h9", "d1", "Map", "2026-11-03T00:01:00Z") });
