@@ -395,9 +395,18 @@ export function DmDevices() {
   const [devices, setDevices] = useState<DmDevice[] | null>(null);
   const [invites, setInvites] = useState<DmInviteState[] | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
-  /** What a button started and the server has not answered: one at a time, so a double tap never makes two invites. */
-  const [busy, setBusy] = useState<"mint" | "other" | null>(null);
-  const busyRef = useRef(false);
+  /**
+   * What was pressed and is not done: "mint", "replace" or the session of a
+   * device to sign out. Each question shows its own, and the same one twice
+   * counts once, so a double tap never makes two invites. The server gets
+   * them one after another, so an invite asked for before the link is
+   * replaced never shows up after it, when it no longer works.
+   */
+  const [working, setWorking] = useState<ReadonlySet<string>>(new Set());
+  const asked = useRef(new Set<string>());
+  const last = useRef<Promise<void>>(Promise.resolve());
+  /** Why a press came to nothing. It stays through the loads that another device's changes start, until the next press. */
+  const [refused, setRefused] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [invite, setInvite] = useState<{ link: string; expiresAt: string } | null>(null);
   // The path, joined to the share origin on each render, so a new network address reaches a link already shown.
@@ -419,6 +428,7 @@ export function DmDevices() {
   const refresh = async () => {
     if (refreshing) return;
     setRefreshing(true);
+    setRefused(null);
     try {
       await load();
     } finally {
@@ -434,25 +444,29 @@ export function DmDevices() {
   }, [load, online, accessVersion]);
   const used = invite !== null && inviteUsed(invites, invite.expiresAt);
 
-  const act = async (fn: () => Promise<void>, what: "mint" | "other" = "other") => {
-    if (busyRef.current) return;
-    busyRef.current = true;
-    setBusy(what);
-    setError(null);
-    try {
-      await fn();
-    } catch (err) {
-      setError(errorText(err));
-    } finally {
-      busyRef.current = false;
-      setBusy(null);
-    }
+  const act = (what: string, fn: () => Promise<void>): Promise<void> => {
+    if (asked.current.has(what)) return last.current;
+    if (asked.current.size === 0) setRefused(null);
+    const mark = () => setWorking(new Set(asked.current));
+    asked.current.add(what);
+    mark();
+    last.current = last.current.then(async () => {
+      try {
+        await fn();
+      } catch (err) {
+        setRefused(errorText(err));
+      } finally {
+        asked.current.delete(what);
+        mark();
+      }
+    });
+    return last.current;
   };
   const mint = () =>
-    act(async () => {
+    act("mint", async () => {
       const res = await api.mintInvite(roomId);
       setInvite({ link: res.link, expiresAt: res.expiresAt });
-    }, "mint");
+    });
 
   const ownerName = (id: string) => (members?.[id] ? personName(members, id) : undefined);
   const signOut = signOutNames(devices ?? [], ownerName);
@@ -471,7 +485,7 @@ export function DmDevices() {
                   label="Sign out"
                   name={signOut[i]}
                   sign="door"
-                  busy={busy !== null}
+                  busy={working.has(d.sessionId)}
                   busyWords="Signing out"
                   warning={
                     d.display
@@ -481,8 +495,11 @@ export function DmDevices() {
                         : "Sign this device out of DM? Its sockets close now and its unused invites stop working."
                   }
                   onConfirm={() =>
-                    act(async () => {
-                      await api.revokeDmDevice(roomId, d.sessionId);
+                    act(d.sessionId, async () => {
+                      await api.revokeDmDevice(roomId, d.sessionId).catch((err: unknown) => {
+                        // Another DM, or a DM link replaced while this waited its turn, signed it out already.
+                        if (!(err instanceof ApiError && err.code === "not_found")) throw err;
+                      });
                       await load();
                     })
                   }
@@ -504,11 +521,11 @@ export function DmDevices() {
         ) : null}
         <Acts>
           {!invite ? (
-            <Act search="menu.members.dm-devices.add" busy={busy === "mint"} busyWords="Making an invite" disabled={busy === "other"} onClick={() => void mint()}>
+            <Act search="menu.members.dm-devices.add" busy={working.has("mint")} busyWords="Making an invite" disabled={working.size > 0 && !working.has("mint")} onClick={() => void mint()}>
               Add a DM device
             </Act>
           ) : null}
-          <Act icon="retry" busy={refreshing} busyWords="Refreshing" disabled={busy !== null} onClick={() => void refresh()}>
+          <Act icon="retry" busy={refreshing} busyWords="Refreshing" disabled={working.size > 0} onClick={() => void refresh()}>
             Refresh
           </Act>
         </Acts>
@@ -517,7 +534,7 @@ export function DmDevices() {
             link={invite.link}
             expiresAt={invite.expiresAt}
             used={used}
-            minting={busy === "mint"}
+            minting={working.has("mint")}
             onAnother={() => void mint()}
             onDone={() => {
               setInvite(null);
@@ -525,7 +542,7 @@ export function DmDevices() {
             }}
           />
         ) : null}
-        <ErrorText>{error}</ErrorText>
+        <ErrorText>{refused ?? error}</ErrorText>
       </Part>
       <Part search="menu.members.dm-link" title="DM link">
         {newLink ? (
@@ -548,11 +565,11 @@ export function DmDevices() {
             label="Replace the DM link"
             sign="link"
             search="menu.members.dm-link.replace"
-            busy={busy !== null}
+            busy={working.has("replace")}
             busyWords="Replacing the DM link"
             warning="Every other DM device and every co-DM loses DM right now, and the old link stops working. The new link is shown once. Replace it?"
             onConfirm={() =>
-              act(async () => {
+              act("replace", async () => {
                 const res = await api.replaceDmLink(roomId);
                 setInvite(null);
                 setNewPath(res.dmLink);
