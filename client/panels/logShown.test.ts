@@ -36,6 +36,8 @@ const { createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { RoomProvider } = await import("../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../state/scope.ts");
+const { chatComposerSlot, compose, replying } = await import("../features/log/composer.ts");
+const { editing, endEdit, openEdit } = await import("../features/log/editSession.ts");
 const { default: LogPanel } = await import("./LogPanel.tsx");
 
 // The archive, one page back and one page on.
@@ -79,7 +81,7 @@ function mounted() {
     scope.dispose();
     at.remove();
   };
-  return { at, view, store, draw, box, scrolled, end };
+  return { at, view, store, scope, draw, box, scrolled, end };
 }
 
 test("shown again, it is at its newest line, and a window that had parted from the live log is back on it", async () => {
@@ -252,4 +254,98 @@ test("the earlier words of an edited message come up over the composer, and one 
     assert.equal(body.scrollTop, by, `${tall} px of them`);
     await end();
   }
+});
+
+/** Lines 100 px high in a body of 500 whose last 100 the composer covers, with Edit pressed on line 13, the newest. */
+async function editingNewest(zoom = 1) {
+  const m = mounted();
+  await m.draw(true);
+  const body = m.box();
+  const rows = () => m.at.root.querySelectorAll("li[data-log-id]");
+  const top = (id: string) => 100 * rows().findIndex((row) => row.getAttribute("data-log-id") === id) - body.scrollTop;
+  const proto = Object.getPrototypeOf(rows()[0]!);
+  const measured = proto.getBoundingClientRect;
+  proto.getBoundingClientRect = function (this: { nodeName: string; getAttribute(name: string): string | null }) {
+    const id = this.getAttribute("data-log-id");
+    const [from, height] = id !== null ? [top(id), 100] : this.nodeName === "FORM" ? [400, 100] : [0, 500];
+    return { left: 0, right: 0, width: 0, height: height * zoom, top: from * zoom, bottom: (from + height) * zoom };
+  };
+  let at = 0;
+  Object.defineProperties(body, {
+    scrollHeight: { get: () => 100 * rows().length + 100 },
+    scrollTop: { get: () => at, set: (to: number) => (at = Math.min(Math.max(0, to), Math.max(0, body.scrollHeight - 500))) },
+  });
+  Object.assign(body, { clientHeight: 500, currentCSSZoom: zoom });
+  watched.get(body)!();
+  const slot = m.scope.get(chatComposerSlot);
+  compose(slot, "p1", (s) => editing(s, line(13), [line(13)]));
+  await settled();
+  return {
+    ...m,
+    body,
+    slot,
+    top: (id: string) => Math.round(top(id) * zoom),
+    left: () => body.scrollHeight - body.scrollTop - 500,
+    resized: () => watched.get(body)!(),
+    /** The log up to line `n`, and the scroll the browser tells of. */
+    upTo: async (n: number) => {
+      m.store.setState({ view: m.view(Array.from({ length: n - 10 }, (_, i) => line(i + 11))) } as never);
+      await settled();
+      body.dispatchEvent(new PageEvent("scroll", { bubbles: false }));
+    },
+    end: async () => {
+      proto.getBoundingClientRect = measured;
+      await m.end();
+    },
+  };
+}
+
+test("new lines push the message being edited up to the top of the view and no further, and the end is followed again once the edit is over", async () => {
+  for (const zoom of [1, 1.3]) {
+    const p = await editingNewest(zoom);
+    await p.upTo(15);
+    assert.equal(p.left(), 0, "there is room for both");
+    for (const n of [17, 18, 30]) {
+      await p.upTo(n);
+      assert.equal(p.top("13:0"), 8, `line ${n} at ${zoom * 100}%`);
+    }
+    p.resized();
+    assert.equal(p.top("13:0"), 8);
+    endEdit(p.slot, "p1", openEdit(p.slot.getState().composer)!, false);
+    await settled();
+    p.resized();
+    assert.equal(p.top("13:0"), 8, "the composer's own change of height moves nobody");
+    await p.upTo(31);
+    assert.equal(p.left(), 0);
+    await p.end();
+  }
+});
+
+test("a reader who goes on past the message being edited follows the newest lines, and one who goes further up stays there", async () => {
+  const p = await editingNewest();
+  await p.upTo(20);
+  p.scrolled(p.body.scrollHeight);
+  await p.upTo(21);
+  assert.equal(p.left(), 0);
+  p.scrolled(0);
+  await p.upTo(25);
+  assert.equal(p.body.scrollTop, 0);
+  await p.end();
+});
+
+test("a reply over an edit has Chat at its newest line, and the message being edited comes back into view with its edit", async () => {
+  const p = await editingNewest();
+  await p.upTo(20);
+  await p.draw(false);
+  compose(p.slot, "p1", (s) => replying(s, "dm1", "Morgan"));
+  await settled();
+  await p.draw(true);
+  p.resized();
+  assert.equal(p.left(), 0);
+  await p.upTo(21);
+  assert.equal(p.left(), 0);
+  compose(p.slot, "p1", (s) => ({ ...s, over: s.over.filter((layer) => layer.kind === "edit") }));
+  await settled();
+  assert.equal(p.top("13:0"), 8);
+  await p.end();
 });

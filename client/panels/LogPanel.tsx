@@ -81,6 +81,11 @@ function pastTop(pane: HTMLElement, part: Element): number {
   return LINE_TOP - (part.getBoundingClientRect().top - box.top) / effectiveZoom(pane, box.width);
 }
 
+/** How far down the pane a row stands, with the room for its outline over it, in px on the screen. Below 0 its top is out of view. */
+function roomOver(pane: HTMLElement, row: Element): number {
+  return row.getBoundingClientRect().top - EDITED_ROOM - pane.getBoundingClientRect().top;
+}
+
 /**
  * The log (features section 16): chat, whispers, and the room's events in
  * one list, each event rendered with this viewer's own names. The live
@@ -173,6 +178,11 @@ export default function LogPanel(props: PanelProps) {
   // Edit comes to a message as its time starts and leaves it as that is up, with nothing else to draw the list anew.
   const slot = useScoped(chatComposerSlot);
   const open = useStore(slot, (s) => (s.composer.writer === me ? (openEdit(s.composer)?.message.id ?? null) : null));
+  // The message whose words are in the field. Under a reply its edit waits, and the lines are the reply's to read.
+  const inField = useStore(slot, (s) => {
+    const top = s.composer.writer === me ? topLayer(s.composer) : null;
+    return top?.kind === "edit" ? top.message.id : null;
+  });
   const serverOffset = useRoomView((s) => s.serverOffset);
   const [, setTick] = useState(0);
   const now = serverNow({ serverOffset });
@@ -199,14 +209,26 @@ export default function LogPanel(props: PanelProps) {
   // Whether the focus in the composer means somebody writes there. A phone's Back hides the keyboard and leaves the focus, so a drag or a wheel in the pane ends it, as sending does, until the field is focused, tapped or typed in again (as lib/keyboardInset.ts useFieldInView).
   const atField = useRef(false);
   const underEdit = useRef(false);
-  underEdit.current = open !== null;
+  underEdit.current = inField !== null;
+  const editedRow = useRef((): HTMLElement | null => null);
+  // Where the composer scrolls there is no room for both, and the field, which holds the message's words, is the one in view.
+  editedRow.current = () => (inField === null || shortRef.current ? null : rowOf(listRef.current, folded.into.get(inField) ?? inField));
+  // Whether the reader has the message being edited in view, or has scrolled on past it to read what came since.
+  const seesEdited = useRef(false);
+  // Where the pane stopped for that message, short of the log's end. A reader still there follows the end again once the edit is over.
+  const stopped = useRef<number | null>(null);
   const toEnd = (el: HTMLElement) => {
     const newest = listRef.current?.lastElementChild as HTMLElement | null | undefined;
     if (shortRef.current && !atComposer.current) {
       if (newest) startInScrollBox(newest, LINE_TOP);
       return;
     }
+    const edited = seesEdited.current ? editedRow.current() : null;
     el.scrollTop = el.scrollHeight;
+    // New lines push the message being edited up as far as the pane's top, and no further.
+    const past = edited ? -roomOver(el, edited) : 0;
+    if (past > 0) el.scrollTop -= past / effectiveZoom(el, el.getBoundingClientRect().width);
+    stopped.current = past > 0 ? el.scrollTop : null;
     // Between a keyboard and a notice there can be less room than the field and what stands under it: then the field shows from its top.
     const over = shortRef.current && composerRef.current ? pastTop(el, composerRef.current) : 0;
     if (over > 0) el.scrollTop -= over;
@@ -214,6 +236,11 @@ export default function LogPanel(props: PanelProps) {
   /** Where the reader is: at the log's end or not, and past its newest line, at a composer that scrolls. */
   const read = (el: HTMLElement) => {
     const newest = listRef.current?.lastElementChild;
+    const edited = editedRow.current();
+    // 2 px are rounding, here and below.
+    seesEdited.current = edited !== null && roomOver(el, edited) > -2;
+    if (stopped.current !== null && !shortRef.current && Math.abs(el.scrollTop - stopped.current) < 2) return;
+    stopped.current = null;
     const past = !shortRef.current ? null : newest ? pastTop(el, newest) : 0;
     const left = el.scrollHeight - el.scrollTop - el.clientHeight;
     atEnd.current = past === null ? left < 48 : past > -48;
@@ -259,7 +286,9 @@ export default function LogPanel(props: PanelProps) {
       const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 2;
       if (!atEnd.current && (grew || bottom)) read(el);
       atComposer.current = writing;
-      if (atEnd.current) toEnd(el);
+      // The composer gets shorter as an edit ends, which leaves its message where the reader has it.
+      const kept = stopped.current !== null && !next && editedRow.current() === null;
+      if (atEnd.current && !kept) toEnd(el);
       // The keyboard coming up for an edit, or its line over the field, would otherwise cover the very message.
       showEdited.current();
     };
@@ -322,17 +351,26 @@ export default function LogPanel(props: PanelProps) {
     const box = row.getBoundingClientRect();
     const pane = el.getBoundingClientRect();
     const under = box.bottom + EDITED_ROOM - (shortRef.current ? pane.bottom : foot.getBoundingClientRect().top);
-    const spare = box.top - EDITED_ROOM - pane.top;
-    const by = Math.min(Math.max(under, 0), spare);
+    const by = Math.min(Math.max(under, 0), roomOver(el, row));
     if (by === 0) return;
     // Measured on the screen, which the interface size makes larger than what scrolls.
     el.scrollTop += by / effectiveZoom(el, pane.width);
     read(el);
   };
   const showEdited = useRef(() => {});
-  // Where the composer scrolls there is no room for both, and the field, which holds the message's words, is the one in view.
-  showEdited.current = () => showRow(open === null || shortRef.current ? null : rowOf(listRef.current, folded.into.get(open) ?? open));
-  useLayoutEffect(() => showEdited.current(), [open]);
+  showEdited.current = () => {
+    const el = scrollParent(listRef.current);
+    const row = editedRow.current();
+    if (!el || !row) return;
+    const following = atEnd.current;
+    showRow(row);
+    seesEdited.current = true;
+    // It was the edit that moved a reader at the end, who has not left it.
+    if (!following || atEnd.current) return;
+    atEnd.current = true;
+    stopped.current = el.scrollTop;
+  };
+  useLayoutEffect(() => showEdited.current(), [inField]);
 
   // An edit that ends on screen puts focus on its message's row, and never in the field, which may hold a message to everyone again. Focus that has moved on elsewhere stays there.
   const endedEdit = useStore(slot, (s) => s.endedEdit);
