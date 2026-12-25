@@ -6,7 +6,6 @@ import { useGoneFocus } from "../../../components/movedFocus.ts";
 import { Help } from "../../../components/Panel.tsx";
 import { RowList } from "../../../components/Row.tsx";
 import { usePressGuard } from "../../../components/rowsInPlace.ts";
-import { useSwapGuard } from "../../../components/swapGuard.ts";
 import { useUnsavedInput } from "../../../lib/sheetSwipe.ts";
 import { theme } from "../../../lib/theme.ts";
 import type { RoomActions } from "../../../state/types.ts";
@@ -169,7 +168,6 @@ export function useMakerControl(input: {
   const [busy, setBusy] = useState<"save" | "play" | null>(null);
   const [asking, setAsking] = useState(false);
   // Cancel asks, and Keep editing puts Save back, so the second tap of a double tap does nothing in either.
-  const swap = useSwapGuard(asking ? "asking" : "editing");
   // Any edit after the question takes it back, as every editor's discard does (features/clock/useDiscard.ts).
   useEffect(() => setAsking(false), [draft]);
   const dirty = draft !== null && draftDirty(draft, sounds);
@@ -224,7 +222,7 @@ export function useMakerControl(input: {
     play,
     status: asking ? <DiscardQuestion /> : line,
     footer: (
-      <div {...swap} style={{ flex: "1 1 100%", minWidth: 0 }}>
+      <div data-shows={asking ? "asking" : "editing"} style={{ flex: "1 1 100%", minWidth: 0 }}>
         {asking ? (
           <AskRow leave="Keep editing" onLeave={() => setAsking(false)} onRemove={input.onSaved}>
             Discard

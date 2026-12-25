@@ -8,7 +8,6 @@ import { Loading, useDelayed } from "../../components/Loading.tsx";
 import { useMovedFocus } from "../../components/movedFocus.ts";
 import { Note, Section } from "../../components/Panel.tsx";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
-import { useSwapGuard } from "../../components/swapGuard.ts";
 import { Tag } from "../../components/Tag.tsx";
 import { useUnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
@@ -122,7 +121,6 @@ export function SceneList(props: {
   };
 
   // A question or a form that comes or goes, and Reorder, put something else under the finger that tapped.
-  const swap = useSwapGuard(`${arranging}|${confirmMove}|${renaming}`);
   // A scene or a folder that an arrow has moved leaves another one's arrow there.
   const moved = usePressGuard(places);
 
@@ -174,7 +172,7 @@ export function SceneList(props: {
 
   // The sheet's header already says "Scenes", so the list's own label says which ones (F25).
   return (
-    <div {...swap}>
+    <div data-shows={`${arranging}|${confirmMove}|${renaming}`}>
       <Section
         label="All scenes"
         divider={false}

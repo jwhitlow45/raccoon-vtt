@@ -26,7 +26,6 @@ import { Loading } from "../../components/Loading.tsx";
 import { useGoneFocus, useMovedFocus } from "../../components/movedFocus.ts";
 import { Help } from "../../components/Panel.tsx";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
-import { useSwapGuard } from "../../components/swapGuard.ts";
 import { theme } from "../../lib/theme.ts";
 import type { OpAnswer, OpRefusal, UnknownCause } from "../../state/types.ts";
 import { useReloadHold } from "../../state/reloadHold.ts";
@@ -372,9 +371,8 @@ export function MonsterEditor(props: {
 
   const title = target ? (target.existing ? `Edit ${target.existing.name}` : `New stat block for ${target.character.name}`) : opened.monster ? `Edit ${opened.monster.name}` : "New monster";
   // Close asks, and Keep editing puts Save back, so the second tap of a double tap does nothing in either.
-  const swap = useSwapGuard(leaving ? "leaving" : "editing");
   const footer = (
-    <div {...swap} style={{ flex: "1 1 100%", minWidth: 0 }}>
+    <div data-shows={leaving ? "leaving" : "editing"} style={{ flex: "1 1 100%", minWidth: 0 }}>
       {leaving ? (
         <AskRow leave="Keep editing" onLeave={() => setLeaving(false)} onRemove={props.onClose}>
           Discard

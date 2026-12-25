@@ -9,7 +9,6 @@ import { FieldRow } from "../../components/Field.tsx";
 import { Act, ActionRow, Acts, Line, Main, Part, Parts, Step, TickBox, Together, TypeAlone } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
 import { Help } from "../../components/Panel.tsx";
-import { useSwapGuard } from "../../components/swapGuard.ts";
 import { hasKeyboard, subscribeKeyboard } from "../../lib/device.ts";
 import { useUnsavedSince } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
@@ -85,11 +84,9 @@ export default function MonstersPanel(props: PanelProps) {
     />
   ) : null;
 
-  // A row opens its monster under the finger, and the list comes back where Delete was.
-  const swap = useSwapGuard(detail ? detail.key : "list");
   if (detail) {
     return (
-      <div {...swap}>
+      <>
         <MonsterDetail
           listed={detail}
           onBack={() => setChosen(null)}
@@ -103,12 +100,12 @@ export default function MonstersPanel(props: PanelProps) {
           onDeleted={() => setChosen(null)}
         />
         {editor}
-      </div>
+      </>
     );
   }
 
   return (
-    <div {...swap} style={{ fontSize: theme.font.body14 }}>
+    <div style={{ fontSize: theme.font.body14 }}>
       <Parts>
         <Together>
           <MonsterFilterBar filters={filters} onChange={setFilters} count={monsters ? ownResults.length + srdResults.length : null}>

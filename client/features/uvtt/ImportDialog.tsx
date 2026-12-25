@@ -6,7 +6,6 @@ import { ErrorText } from "../../components/Field.tsx";
 import { Act, ActFile, ActionRow, ChooseOne, Leave, Line, Main, TickBox, Type } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
 import { Help, Note } from "../../components/Panel.tsx";
-import { useSwapGuard } from "../../components/swapGuard.ts";
 import { ApiError } from "../../lib/api.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomScope } from "../../state/scope.ts";
@@ -371,7 +370,6 @@ export function ImportDialog(props: {
   const makes = phase ? "phase" : floorTarget ? "floor" : "scene";
   /** The image is on its way, which Cancel stops. Everywhere else its place has the way out of the dialog. */
   const sending = step.k === "image" || step.k === "upload";
-  const swap = useSwapGuard(sending ? "cancel" : "leave");
   const title = phase ? "Add a phase from a Universal VTT file" : floorTarget ? `Import a floor ${floorTarget.side} ${besideName}` : "Import a Universal VTT map";
 
   return (
@@ -381,7 +379,7 @@ export function ImportDialog(props: {
       width="lg"
       phone="fill"
       footer={
-        <div {...swap} style={{ width: "100%" }}>
+        <div data-shows={sending ? "cancel" : "leave"} style={{ width: "100%" }}>
           <ActionRow
             leave={<Leave onClick={sending ? () => abortRef.current?.abort() : props.onClose}>{sending ? "Cancel" : step.k === "walls" ? "Hide (keep this page open)" : step.k === "checking" ? "Hide" : "Close"}</Leave>}
             main={

@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Act, TurnOnInBar } from "../../../components/kinds/index.ts";
 import { Help, Section } from "../../../components/Panel.tsx";
-import { useSwapGuard } from "../../../components/swapGuard.ts";
 import { theme } from "../../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../../state/view.ts";
 import { LOOP_START_VOLUME, type Playing, type Sound } from "#shared/sound.ts";
@@ -70,9 +69,8 @@ export function LoopsSection(props: { editing: boolean; onEditing(editing: boole
     send(actions, { t: "loop.start", id: actions.newId(), soundId: sound.id, volume: LOOP_START_VOLUME });
   };
   // The toggles turn into rows under a finger that taps twice, and back.
-  const guard = useSwapGuard(String(editing));
   return (
-    <div {...guard}>
+    <div data-shows={String(editing)}>
       <Section
         label="Background"
         search="sound.background"

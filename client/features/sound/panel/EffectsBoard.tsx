@@ -1,7 +1,6 @@
 import { useEffect } from "react";
 import { Act } from "../../../components/kinds/index.ts";
 import { Help, Section } from "../../../components/Panel.tsx";
-import { useSwapGuard } from "../../../components/swapGuard.ts";
 import { theme } from "../../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../../state/view.ts";
 import type { BuiltinSound, Sound } from "#shared/sound.ts";
@@ -89,9 +88,8 @@ export function EffectsBoard(props: { serverOn: boolean; editing: boolean; onEdi
     if (editing && !canEdit) onEditing(false);
   }, [editing, canEdit, onEditing]);
   // The room's effects turn into rows under a finger that taps twice, and back.
-  const guard = useSwapGuard(String(editing));
   return (
-    <div {...guard}>
+    <div data-shows={String(editing)}>
       <Section
         label="Effects"
         search="sound.effects"

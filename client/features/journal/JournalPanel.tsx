@@ -7,7 +7,6 @@ import { Empty } from "../../components/Empty.tsx";
 import { Act, ActionRow, Acts, Fold, GoRow, Main, Parts, Together } from "../../components/kinds/index.ts";
 import { Markdown } from "../../components/Markdown.tsx";
 import { Help } from "../../components/Panel.tsx";
-import { useSwapGuard } from "../../components/swapGuard.ts";
 import { Tag } from "../../components/Tag.tsx";
 import { theme } from "../../lib/theme.ts";
 import { partMark } from "../modules/gate.ts";
@@ -50,7 +49,6 @@ export default function JournalPanel(props: PanelProps) {
   const dm = role === "dm";
   const back = () => open.setState({ pageId: null });
   // A page opens where its row stood, with Edit under the finger that tapped the row.
-  const guard = useSwapGuard(page?.id ?? "list");
   usePanelHeader(
     page
       ? {
@@ -77,13 +75,11 @@ export default function JournalPanel(props: PanelProps) {
 
   return (
     <>
-      <div {...guard}>
-        {page ? (
-          <PageView page={page} dm={dm} shown={props.shown} onBack={back} onEdit={() => setEditing({ page })} close={props.close} />
-        ) : (
-          <PageList pages={pages} dm={dm} onOpen={(id) => open.setState({ pageId: id })} onNew={() => setEditing({ page: null })} />
-        )}
-      </div>
+      {page ? (
+        <PageView page={page} dm={dm} shown={props.shown} onBack={back} onEdit={() => setEditing({ page })} close={props.close} />
+      ) : (
+        <PageList pages={pages} dm={dm} onOpen={(id) => open.setState({ pageId: id })} onNew={() => setEditing({ page: null })} />
+      )}
       {editor}
     </>
   );
@@ -262,10 +258,9 @@ const READING = { fontSize: theme.font.body14, lineHeight: 1.5 } as const;
  */
 function SecretBlock(props: { revealed: boolean; onReveal(revealed: boolean): void; children: ReactNode }) {
   // The second tap of a double tap on Hide would show the secret again.
-  const guard = useSwapGuard(props.revealed ? "revealed" : "secret");
   return (
     <section
-      {...guard}
+      data-shows={props.revealed ? "revealed" : "secret"}
       aria-label={props.revealed ? "Revealed secret" : "Secret"}
       style={{
         display: "grid",

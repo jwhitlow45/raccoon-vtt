@@ -10,7 +10,6 @@ import { useGoneFocus, useMovedFocus } from "../../components/movedFocus.ts";
 import { Notice } from "../../components/Notice.tsx";
 import { Help, Note } from "../../components/Panel.tsx";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
-import { useSwapGuard } from "../../components/swapGuard.ts";
 import { theme } from "../../lib/theme.ts";
 import { partMark } from "../modules/gate.ts";
 import { useModule } from "../modules/Gate.tsx";
@@ -169,9 +168,8 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
   };
 
   // Close asks, and Keep editing puts Save back, so the second tap of a double tap does nothing in either.
-  const swap = useSwapGuard(leaving ? "leaving" : "editing");
   const footer = (
-    <div {...swap} style={{ flex: "1 1 100%", minWidth: 0 }}>
+    <div data-shows={leaving ? "leaving" : "editing"} style={{ flex: "1 1 100%", minWidth: 0 }}>
       {leaving ? (
         <AskRow leave="Keep editing" onLeave={() => setLeaving(false)} onRemove={props.onClose}>
           Discard

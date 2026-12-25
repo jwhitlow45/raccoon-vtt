@@ -6,7 +6,6 @@ import { mainFloorId, sameScene } from "#shared/rules/floors.ts";
 import { Add, Line } from "../components/kinds/index.ts";
 import { Loading } from "../components/Loading.tsx";
 import { Help } from "../components/Panel.tsx";
-import { useSwapGuard } from "../components/swapGuard.ts";
 import { roomPasteSlot } from "../features/images/roomPaste.ts";
 import { usePanelHeader, type PanelProps } from "../features/panels.ts";
 import { SCENES_FULL } from "../features/scenes/floorSource.ts";
@@ -45,7 +44,6 @@ export default function ScenesPanel(props: PanelProps) {
     draft.setState({ open: page });
   };
   usePanelHeader(role === "dm" && making ? { title: "New scene", parent: "Scenes", id: NEW_SCENE_PAGE, onBack: () => show(false), backTo: [NEW_SCENE] } : null);
-  const guard = useSwapGuard(making ? "new" : "scenes");
   const uploading = useStore(useScoped(roomPasteSlot), (s) => s.busy.scene);
   /*
    * A scene is one row, by its main floor (docs/design/design-v1-floors.md 7.1,
@@ -90,7 +88,7 @@ export default function ScenesPanel(props: PanelProps) {
   const current = shownId ? scenes?.[shownId] : undefined;
   const full = sceneCount >= LIMITS.scenesPerRoom;
   return (
-    <div {...guard} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)" }}>
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)" }}>
       {making ? null : (
         <SceneList
           scenes={list}

@@ -6,9 +6,7 @@ import { FLOOR_WORDS } from "#shared/rules/floors.ts";
 import { DeletePart } from "../../components/DeletePart.tsx";
 import { Act, Acts, Leave, Line, Part, Step, Together, Type } from "../../components/kinds/index.ts";
 import { Help } from "../../components/Panel.tsx";
-import { useSwapGuard } from "../../components/swapGuard.ts";
 import { useEscapeDiscard } from "../../lib/escape.ts";
-import { SAVED_VALUE_ATTR } from "../../lib/sheetSwipe.ts";
 import { SAVED_VALUE_ATTR } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
@@ -32,7 +30,6 @@ export function FloorPage(props: { floor: Scene; selectName: boolean; onBack(): 
   const view = useRoomView((s) => s.view);
   const shownId = useRoomView((s) => s.sceneId);
   // The lowest floor has no height, so a move to and from the bottom shifts what stands under it, and the second tap of a double tap would land on another button.
-  const swap = useSwapGuard(floor.floor?.level === 0 ? "lowest" : "above");
   if (!view || !floor.floor) return null;
   const floors = floorsTopFirst(view, floor.id);
   const bottomFirst = floors.slice().reverse();
@@ -67,7 +64,7 @@ export function FloorPage(props: { floor: Scene; selectName: boolean; onBack(): 
   };
 
   return (
-    <div {...{ [FLOOR_ROOT_ATTR]: FLOOR_ROOTS.page }} {...swap} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(4), minWidth: 0 }}>
+    <div {...{ [FLOOR_ROOT_ATTR]: FLOOR_ROOTS.page }} data-shows={floor.floor?.level === 0 ? "lowest" : "above"} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(4), minWidth: 0 }}>
       <Line>
         <Leave onClick={props.onBack}>Back to Floors</Leave>
       </Line>

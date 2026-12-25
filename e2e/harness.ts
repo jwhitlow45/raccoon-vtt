@@ -855,7 +855,7 @@ export async function leaveNewScene(panel: Page | Locator): Promise<void> {
   await pastSecondTap(panel);
 }
 
-/** A page that swapped under a tap takes no second one on the same spot for a moment (components/swapGuard.ts), and a run is faster than a hand. */
+/** A page that swapped under a tap takes no second one on the same spot for a moment (client/lib/doubleTap.ts), and a run is faster than a hand. */
 async function pastSecondTap(panel: Page | Locator): Promise<void> {
   await ("page" in panel ? panel.page() : panel).waitForTimeout(PRESS_AGAIN_MS);
 }

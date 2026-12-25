@@ -7,7 +7,6 @@ import { Loading } from "../../components/Loading.tsx";
 import { useMovedFocus } from "../../components/movedFocus.ts";
 import { Help, Note } from "../../components/Panel.tsx";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
-import { useSwapGuard } from "../../components/swapGuard.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomScope } from "../../state/scope.ts";
 import { SETUP_SAVED } from "../../state/store.ts";
@@ -239,7 +238,6 @@ export function FloorsImportDialog(props: { files: readonly File[]; device: Devi
   /** The file on its way, which Cancel stops. Everywhere else its place has the way out of the dialog. */
   const at = step.k === "reading" || step.k === "upload" ? step.at : null;
   const sending = at !== null;
-  const swap = useSwapGuard(sending ? "cancel" : "leave");
   return (
     <Dialog
       title={dialogTitle(rows.length)}
@@ -249,7 +247,7 @@ export function FloorsImportDialog(props: { files: readonly File[]; device: Devi
       status={STATUS}
       statusGrow
       footer={
-        <div {...swap} style={{ width: "100%" }}>
+        <div data-shows={sending ? "cancel" : "leave"} style={{ width: "100%" }}>
           <ActionRow
             leave={<Leave onClick={sending ? cancel : props.onClose}>{sending ? "Cancel" : step.k === "walls" ? "Hide (keep this page open)" : step.k === "checking" ? "Hide" : "Close"}</Leave>}
             main={

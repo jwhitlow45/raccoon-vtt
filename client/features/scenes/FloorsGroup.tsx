@@ -6,7 +6,6 @@ import { isHex, sceneGrid } from "#shared/rules/grid.ts";
 import { Act, Acts, ChooseOne, GoRow, Together } from "../../components/kinds/index.ts";
 import { Help, Note } from "../../components/Panel.tsx";
 import { SettingRow } from "../../components/SettingRow.tsx";
-import { useSwapGuard } from "../../components/swapGuard.ts";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
@@ -86,7 +85,6 @@ export function FloorsGroup(props: { scene: Scene; fold: { open: boolean; onTogg
     if (groupOpen) setMap("blank");
   }, [groupOpen]);
   // The page takes the list's place and gives it back, so the second tap of a double tap would land on what nobody has seen yet, such as Show to players.
-  const swap = useSwapGuard(page?.id ?? "");
   /** The floor whose page was left, whose row takes the focus back. */
   const left = useRef<string | null>(null);
   useEffect(() => {
@@ -145,7 +143,7 @@ export function FloorsGroup(props: { scene: Scene; fold: { open: boolean; onTogg
 
   return (
     <Module id="floors" when={floors.length <= 1}>
-      <div ref={root} {...{ [FLOOR_ROOT_ATTR]: FLOOR_ROOTS.group }} {...swap}>
+      <div ref={root} {...{ [FLOOR_ROOT_ATTR]: FLOOR_ROOTS.group }} data-shows={page?.id ?? ""}>
         <SceneFold title={SCENE_GROUP_LABELS.floors} icon={SCENE_GROUP_ICONS.floors} {...props.fold} value={floorsSummary(floors, shownId)} search="scenes.floors">
           {pageFloor ? (
             <FloorPage
