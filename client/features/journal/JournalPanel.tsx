@@ -48,7 +48,6 @@ export default function JournalPanel(props: PanelProps) {
   const folders = useMemo(() => [...new Set(Object.values(pages).flatMap((p) => (p.folder === undefined ? [] : [p.folder])))].sort(), [pages]);
   const dm = role === "dm";
   const back = () => open.setState({ pageId: null });
-  // A page opens where its row stood, with Edit under the finger that tapped the row.
   usePanelHeader(
     page
       ? {

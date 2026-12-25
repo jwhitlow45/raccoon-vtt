@@ -29,7 +29,6 @@ export function FloorPage(props: { floor: Scene; selectName: boolean; onBack(): 
   const actions = useRoomActions();
   const view = useRoomView((s) => s.view);
   const shownId = useRoomView((s) => s.sceneId);
-  // The lowest floor has no height, so a move to and from the bottom shifts what stands under it, and the second tap of a double tap would land on another button.
   if (!view || !floor.floor) return null;
   const floors = floorsTopFirst(view, floor.id);
   const bottomFirst = floors.slice().reverse();

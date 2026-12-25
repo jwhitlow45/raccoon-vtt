@@ -72,7 +72,6 @@ export function NumberInput(props: { label: string; value: number; min: number; 
       {...{ [SAVED_VALUE_ATTR]: String(props.value) }}
       inputMode="numeric"
       value={text}
-      {...{ [SAVED_VALUE_ATTR]: String(props.value) }}
       disabled={disabled}
       onChange={(e) => {
         drop.onType();

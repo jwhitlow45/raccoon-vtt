@@ -84,7 +84,6 @@ export function FloorsGroup(props: { scene: Scene; fold: { open: boolean; onTogg
   useEffect(() => {
     if (groupOpen) setMap("blank");
   }, [groupOpen]);
-  // The page takes the list's place and gives it back, so the second tap of a double tap would land on what nobody has seen yet, such as Show to players.
   /** The floor whose page was left, whose row takes the focus back. */
   const left = useRef<string | null>(null);
   useEffect(() => {

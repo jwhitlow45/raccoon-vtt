@@ -270,7 +270,7 @@ export function lengthText(ms: number): string {
   return clockText(ms);
 }
 
-/** Delete's second tap on a sound's page (4.1). */
+/** What a sound's delete takes with it, said over the button on its page (4.1). */
 export const DELETE_SOUND_LOST = "Its file goes too, and it leaves every playlist and scene.";
 
 /** The reducer's own refusals, so a refusal the panel says first reads as the server's would (docs/design/design-v1-music-player.md 6.4). */
@@ -289,7 +289,7 @@ export function useLeavesLine(name: string, playlists: number, scenes: number): 
   return `${name} leaves ${parts.join(" and ")}.`;
 }
 
-/** The second tap of Delete playlist, when scenes name it (4.1). */
+/** What else a playlist's delete takes with it, when scenes name it (4.1). */
 export function playlistLeavesScenes(scenes: number): string | null {
   if (scenes === 0) return null;
   return scenes === 1 ? "It leaves 1 scene's sound." : `It leaves ${scenes} scenes' sound.`;

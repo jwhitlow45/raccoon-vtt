@@ -171,7 +171,6 @@ export function useMakerControl(input: {
   const { draft, sounds, actions } = input;
   const [busy, setBusy] = useState<"save" | "play" | null>(null);
   const [asking, setAsking] = useState(false);
-  // Cancel asks, and Keep editing puts Save back, so the second tap of a double tap does nothing in either.
   // Any edit after the question takes it back, as every editor's discard does (features/clock/useDiscard.ts).
   useEffect(() => setAsking(false), [draft]);
   const dirty = draft !== null && draftDirty(draft, sounds);
@@ -223,6 +222,7 @@ export function useMakerControl(input: {
     play,
     status: asking ? <DiscardQuestion /> : line,
     footer: (
+      // Cancel asks, and Keep editing puts Save back, so the second tap of a double tap does nothing in either.
       <div data-shows={asking ? "asking" : "editing"} style={{ flex: "1 1 100%", minWidth: 0 }}>
         {asking ? (
           <AskRow about={aboutOf(draft)} leave="Keep editing" onLeave={() => setAsking(false)} onRemove={input.onSaved}>

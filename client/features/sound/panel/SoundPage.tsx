@@ -47,7 +47,6 @@ function NameField(props: { name: string; onSave(name: string): void }) {
       label="Name"
       {...{ [SAVED_VALUE_ATTR]: props.name }}
       value={value}
-      {...{ [SAVED_VALUE_ATTR]: props.name }}
       maxLength={MAX_NAME}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={save}
