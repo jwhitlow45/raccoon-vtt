@@ -229,7 +229,6 @@ const WAYS: { what: string; asks: RegExp; files: readonly string[] }[] = [
     what: "a Button's armed, or that of a control around one",
     asks: /<(?!SheetDialog\b)[A-Z]\w*\b(?:[^<>]|=>|<[^<>]*>)*?\sarmed(?=[\s=>/])/,
     files: [
-      "client/canvas/TokenActionBar.tsx",
       "client/components/kinds/Remove.tsx",
       "client/features/admin/RoomsCard.tsx",
       "client/features/builder/LabelPane.tsx",
@@ -239,24 +238,19 @@ const WAYS: { what: string; asks: RegExp; files: readonly string[] }[] = [
       "client/features/display/DisplayRoom.tsx",
       "client/features/dm/Access.tsx",
       "client/features/dm/controls.tsx",
-      "client/features/encounter/ReadyControls.tsx",
       "client/features/images/LibraryGrid.tsx",
       "client/features/journal/JournalEditor.tsx",
       "client/features/measure/controls.tsx",
       "client/features/models/ModelSheet.tsx",
       "client/features/monsters/MonsterEditor.tsx",
-      "client/features/pcstats/PcStatsEditor.tsx",
       "client/features/pins/PinPane.tsx",
       "client/features/resources/ResourceSheet.tsx",
       "client/features/scenes/controls.tsx",
       "client/features/slots/ClassesSheet.tsx",
       "client/features/sound/panel/SoundPage.tsx",
-      "client/features/tokens/AltImages.tsx",
       "client/features/tokens/CharactersPanel.tsx",
-      "client/features/tokens/CompanionsSection.tsx",
       "client/features/tokens/ui.tsx",
       "client/pages/Home.tsx",
-      "client/panels/TrackerPanel.tsx",
     ],
   },
   {
@@ -268,9 +262,7 @@ const WAYS: { what: string; asks: RegExp; files: readonly string[] }[] = [
       "client/features/builder/stamps/StampOptions.tsx",
       "client/features/device/ShortcutSheet.tsx",
       "client/features/drawings/DrawTool.tsx",
-      "client/features/encounters/EncountersPanel.tsx",
       "client/features/fog/Options.tsx",
-      "client/features/images/ImageField.tsx",
       "client/features/images/LibraryGrid.tsx",
       "client/features/journal/JournalEditor.tsx",
       "client/features/journal/JournalPanel.tsx",
@@ -283,11 +275,8 @@ const WAYS: { what: string; asks: RegExp; files: readonly string[] }[] = [
       "client/features/scenes/FloorPage.tsx",
       "client/features/scenes/SceneSettings.tsx",
       "client/features/sound/music/Maker.tsx",
-      "client/features/tokens/CharacterCard.tsx",
-      "client/features/tokens/CompanionBlocks.tsx",
       "client/features/tokens/MonstersPanel.tsx",
       "client/features/traps/TrapPane.tsx",
-      "client/panels/TokenPanel.tsx",
     ],
   },
   { what: "useAnswers, in a control of its own", asks: /\buseAnswers\(/, files: ["client/components/Button.tsx", "client/components/SheetHeader.tsx", "client/components/useAnswers.ts", "client/features/display/DisplayRoom.tsx", "client/features/scenes/ArrivalNotice.tsx", "client/features/scenes/SceneSheet.tsx"] },
@@ -302,7 +291,6 @@ const WORDS_ONLY: Record<string, string> = {
   "client/components/kinds/asking.ts": "a Remove's",
   "client/features/phases/rules.ts": "PhasesSection's ConfirmButton",
   "client/features/sound/music/words.ts": "Maker's ConfirmButton",
-  "client/features/tokens/groupEdit.ts": "TokenActionBar's Delete",
   "client/features/dice/apply.ts": "Apply counts a second press half a second after it said so (told)",
   "client/features/dice/groupSave/landings.ts": "the same, for a group save",
   "client/pages/Room.tsx": "a tool's own button, which shows and hides its options",
@@ -349,7 +337,7 @@ describe("every question asked in place", () => {
     // Press is what a Remove draws itself with, and keeps its own time.
     const around = new Set(files.flatMap((f) => [...f.text.matchAll(/<([A-Z]\w*)\b(?:[^<>]|=>|<[^<>]*>)*?\sarmed(?=[\s=>/])/g)].map((m) => m[1]!)));
     for (const name of ["Button", "Press", "SheetDialog"]) around.delete(name);
-    assert.deepEqual([...around].sort(), ["BarButton", "ConfirmFace", "MenuButton", "SmallButton"]);
+    assert.deepEqual([...around].sort(), ["ConfirmFace", "MenuButton"]);
     for (const name of around) {
       const own = files.map((f) => f.text.split(new RegExp(`\\nfunction ${name}\\(|\\nexport function ${name}\\(`))[1]?.split("\n}\n")[0]).find((body) => body !== undefined);
       assert.match(own ?? "", /<Button\b[^]*?\sarmed=\{props\.armed\}|useAnswers\(props\.armed === true\)/, name);
