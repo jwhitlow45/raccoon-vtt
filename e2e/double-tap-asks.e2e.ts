@@ -13,8 +13,8 @@ import { barControl, expandBar, openPage, openSceneMenu, openSideTab, waitFor } 
  * useAskingPlace.tsx). The rest of the double tap's steps are in
  * double-tap-over.e2e.ts.
  *
- * - DO6: Cancel in a changed Set the date and time stops at "Discard
- *   changes?", and never presses Set.
+ * - DO6: Cancel in a changed Set the date and time stops at its question,
+ *   whose Discard comes up clear of the finger, and never presses Set.
  * - DO17: Finish in the party's Long Rest rests once and leaves its card shut,
  *   and Enter twice on what opens the card rests nobody.
  * - DO22 to DO25: a question asked in place, such as "Tap again: reveal all",
@@ -45,11 +45,8 @@ doubleTapFile("double tap: a question asked in place waits for a tap that is mea
       await at(dm, size, scale);
       const dialog = await openSetTime();
       await dialog.getByLabel("Day", { exact: true }).fill("9");
-      // The question takes a line of its own, and Cancel asks where it stood.
-      assert.deepEqual(await tapTwice(dm, dialog.getByRole("button", { name: "Cancel", exact: true }), /^Discard changes\? /), ["Cancel"], `${size.width} px`);
-      assert.ok(await dialog.isVisible(), `${size.width} px: the second tap threw the change away`);
-      // A tap of its own answers the question.
-      await tap(dialog.getByRole("button", { name: /^Discard changes/ }).first());
+      // The question takes the place of both buttons, and a tap of its own answers it.
+      await tap(await cancelAsks(dm, dialog, `do-6-${size.width}`));
       await dialog.waitFor({ state: "detached" });
     }
   });
@@ -238,7 +235,7 @@ doubleTapFile("double tap: a question asked in place waits for a tap that is mea
     await dialog.getByLabel("Day", { exact: true }).fill("9");
     await activateTwice(dialog.getByRole("button", { name: /^Close/ }));
     assert.ok(await dialog.getByText("Throw away your changes?").isVisible(), "the change stays");
-    await tap(dialog.getByRole("button", { name: "Discard changes?", exact: true }));
+    await tap(dialog.getByRole("button", { name: "Discard", exact: true }));
     await dialog.waitFor({ state: "detached" });
   });
 
@@ -265,7 +262,7 @@ doubleTapFile("double tap: a question asked in place waits for a tap that is mea
     }
   });
 
-  test("do-28. Cancel asks where it stood in a dialog and in New character, and a second tap there a moment later leaves. In a form with the new controls its question brings Discard clear of the finger", async () => {
+  test("do-28. Cancel asks where it stood in New character, and a second tap there a moment later leaves. In a dialog and a form with the new controls its question brings Discard clear of the finger", async () => {
     const characters = Object.keys(state().characters).length;
     const tokens = Object.keys(state().tokens).length;
     for (const scale of [1, 1.3, 2]) {
@@ -273,7 +270,7 @@ doubleTapFile("double tap: a question asked in place waits for a tap that is mea
       const dialog = await openSetTime();
       const time = JSON.stringify(state().clock);
       await dialog.getByLabel("Day", { exact: true }).fill("9");
-      await answersInPlace(dm, dialog.getByRole("button", { name: "Cancel", exact: true }), "Discard changes?", `do-28-time-${scale * 100}`);
+      await tap(await cancelAsks(dm, dialog, `do-28-time-${scale * 100}`));
       await dialog.waitFor({ state: "detached" });
       assert.equal(JSON.stringify(state().clock), time, "the time stands");
 

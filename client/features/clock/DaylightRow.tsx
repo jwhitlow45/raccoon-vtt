@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { RoomClock } from "#shared/model.ts";
-import { Button } from "../../components/Button.tsx";
-import { Field } from "../../components/Field.tsx";
-import { Help, Section } from "../../components/Panel.tsx";
+import { Act, ActionRow, Leave, Main, Part, Type } from "../../components/kinds/index.ts";
 import { isComposing } from "../../lib/composing.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions } from "../../state/view.ts";
+import { EndRow } from "../dm/EndRow.tsx";
 import { composeDaylight, DAYLIGHT_HELP, daylightDraft, daylightText, sameDaylight } from "./words.ts";
 
 /**
@@ -53,17 +52,19 @@ export function DaylightRow(props: { clock: RoomClock }) {
   };
 
   return (
-    <Section label="Dawn and dusk" divider={false} search="time.daylight">
-      <Help>{DAYLIGHT_HELP}</Help>
+    <Part title="Dawn and dusk" about={DAYLIGHT_HELP} search="time.daylight">
       {draft === null ? (
-        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2), justifyContent: "space-between" }}>
+        <EndRow
+          end={
+            <Act ref={change} onClick={() => setDraft(daylightDraft(clock))}>
+              Change
+            </Act>
+          }
+        >
           <span data-clock-daylight="" style={{ fontSize: theme.font.body14, color: theme.color.textMuted }}>
             {daylightText(clock)}
           </span>
-          <Button ref={change} onClick={() => setDraft(daylightDraft(clock))}>
-            Change
-          </Button>
-        </div>
+        </EndRow>
       ) : (
         <form
           onKeyDown={onKeyDown}
@@ -71,23 +72,16 @@ export function DaylightRow(props: { clock: RoomClock }) {
             e.preventDefault();
             save();
           }}
-          style={{ display: "grid", gap: theme.space(3), minWidth: 0 }}
+          style={{ display: "grid", gap: theme.space(4), minWidth: 0 }}
         >
           {/* Side by side while the content is 360 px wide or more, stacked below. */}
-          <div style={{ display: "grid", gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, ${176}px), 1fr))`, gap: theme.space(2) }}>
-            <Field label="Dawn" type="time" autoFocus value={draft.dawn} typedOver={daylightDraft(clock).dawn} error={bad("dawn")} onChange={(e) => setDraft({ ...draft, dawn: e.target.value })} />
-            <Field label="Dusk" type="time" value={draft.dusk} typedOver={daylightDraft(clock).dusk} error={bad("dusk")} onChange={(e) => setDraft({ ...draft, dusk: e.target.value })} />
+          <div style={{ display: "grid", gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, ${176}px), 1fr))`, gap: `${theme.space(4)}px ${theme.space(2)}px` }}>
+            <Type label="Dawn" type="time" autoFocus value={draft.dawn} typedOver={daylightDraft(clock).dawn} error={bad("dawn")} onChange={(e) => setDraft({ ...draft, dawn: e.target.value })} />
+            <Type label="Dusk" type="time" value={draft.dusk} typedOver={daylightDraft(clock).dusk} error={bad("dusk")} onChange={(e) => setDraft({ ...draft, dusk: e.target.value })} />
           </div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
-            <Button variant="secondary" onClick={close} style={{ flex: "1 1 auto" }}>
-              Cancel
-            </Button>
-            <Button type="submit" variant="primary" style={{ flex: "1 1 auto" }}>
-              Save
-            </Button>
-          </div>
+          <ActionRow leave={<Leave onClick={close}>Cancel</Leave>} main={<Main submit>Save</Main>} />
         </form>
       )}
-    </Section>
+    </Part>
   );
 }

@@ -8171,7 +8171,7 @@ async function clockScreens(sweep: Sweep, page: Page, at: Pair): Promise<void> {
   await ops.send({ t: "clock.start", id: uuidv7(), at: 8 * 3_600, shown: true, calendar: { kind: "days" } });
   const panel = await openPanel(page, "Time");
   await panel.getByRole("button", { name: "Set the date and time…", exact: true }).waitFor();
-  await panel.getByRole("button", { name: "Other amount…", exact: true }).click();
+  await panel.getByRole("button", { name: "Other amount", exact: true }).click();
   await panel.getByRole("textbox", { name: "Amount", exact: true }).fill("0");
   await panel.getByRole("button", { name: "Move on", exact: true }).click();
   await panel.getByRole("alert").first().waitFor();
@@ -8654,7 +8654,7 @@ export function panelGroupTests(): void {
           await time.getByRole("button", { name: "Set the date and time…", exact: true }).waitFor();
           await groups(sweep, page, "pg-time-clock", time, time, false);
           await shots.take(page, `alignment-${sweep.at}-pg-time-clock`);
-          await time.getByRole("button", { name: "Other amount…", exact: true }).click();
+          await time.getByRole("button", { name: "Other amount", exact: true }).click();
           await time.getByRole("textbox", { name: "Amount", exact: true }).waitFor();
           await groups(sweep, page, "pg-time-other-amount", time, time, false);
 

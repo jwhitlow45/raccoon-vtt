@@ -1,15 +1,14 @@
-import { pointerWords } from "../../lib/pointerWords.ts";
 import { useLayoutEffect, useRef, useState } from "react";
 import { clockNow, dateText, fightStarted } from "#shared/calendar.ts";
 import type { RoomClock } from "#shared/model.ts";
-import { Button } from "../../components/Button.tsx";
+import { LossRow } from "../../components/DeletePart.tsx";
 import { Empty } from "../../components/Empty.tsx";
-import { Help, Section } from "../../components/Panel.tsx";
-import { Switch } from "../../components/Switch.tsx";
-import { useArmed } from "../../components/useArmed.ts";
+import { Help } from "../../components/Panel.tsx";
+import { Act, Line, Part, Parts, Remove, Together, TurnOn } from "../../components/kinds/index.ts";
 import { startInScrollBox } from "../../lib/reveal.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
+import { EndRow } from "../dm/EndRow.tsx";
 import { takeOverPanelScroll, type PanelProps } from "../panels.ts";
 import { CalendarDialog } from "./CalendarDialog.tsx";
 import { DaylightRow } from "./DaylightRow.tsx";
@@ -50,7 +49,7 @@ export default function TimePanel(_props: PanelProps) {
 
   const now = clockNow(clock, encounter);
   return (
-    <div style={{ display: "grid", gap: theme.space(4), minWidth: 0 }}>
+    <Parts>
       {/* A place for focus to land after this device's own start (landOnOwnStart), not a control, so it draws no ring (globals.css). */}
       <div ref={dateBlock} tabIndex={-1} role="status" aria-live="polite" aria-atomic="true" style={{ display: "grid", gap: theme.space(1), minWidth: 0 }}>
         <span data-clock-date="" style={{ fontSize: theme.font.display, fontWeight: theme.weight.bold, lineHeight: theme.leading.tight, overflowWrap: "anywhere" }}>
@@ -62,7 +61,7 @@ export default function TimePanel(_props: PanelProps) {
       </div>
       {/* Keyed by the clock, so an armed Stop, an open dialog or Other amount's row goes with the clock it was for, however it went: a stop here or on another device, or an Undo (ASTRA-07). */}
       {role === "dm" ? <RunningClock key={clock.id} clock={clock} now={now} fight={fightStarted(encounter)} /> : null}
-    </div>
+    </Parts>
   );
 }
 
@@ -107,53 +106,48 @@ function RunningClock(props: { clock: RoomClock; now: number; fight: boolean }) 
   const { clock } = props;
   const actions = useRoomActions();
   const [dialog, setDialog] = useState<"set" | "calendar" | null>(null);
-  const [stopArmed, setStopArmed] = useArmed(clock.id);
   const setButton = useRef<HTMLButtonElement>(null);
   const calendarButton = useRef<HTMLButtonElement>(null);
   return (
     <>
-      {props.fight ? <Help>{FIGHT_NOTE}</Help> : null}
-      {clock.shown ? null : <Help>{HIDDEN_NOTE}</Help>}
-      <StepButtons now={props.now} clock={clock} />
-      <div style={{ display: "flex" }}>
-        <Button ref={setButton} search="time.set" onClick={() => setDialog("set")}>
-          Set the date and time…
-        </Button>
-      </div>
-      <Section label="Sharing" divider={false}>
-        <Switch label="Players see the date and time" search="time.shown" help={SHARE_HELP} checked={clock.shown} onChange={(shown) => actions.dispatch({ t: "clock.update", shown })} />
-      </Section>
-      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2), justifyContent: "space-between" }}>
-        <Button ref={calendarButton} search="time.calendar" onClick={() => setDialog("calendar")}>
-          Calendar…
-        </Button>
+      {props.fight || !clock.shown ? (
+        <Together>
+          {props.fight ? <Help>{FIGHT_NOTE}</Help> : null}
+          {clock.shown ? null : <Help>{HIDDEN_NOTE}</Help>}
+        </Together>
+      ) : null}
+      <Part title="Move the clock on" search="time.steps">
+        <StepButtons now={props.now} clock={clock} />
+        <Line>
+          <Act ref={setButton} search="time.set" onClick={() => setDialog("set")}>
+            Set the date and time…
+          </Act>
+        </Line>
+      </Part>
+      <Part title="Sharing">
+        <TurnOn search="time.shown" help={SHARE_HELP} on={clock.shown} onChange={(shown) => actions.dispatch({ t: "clock.update", shown })}>
+          Players see the date and time
+        </TurnOn>
+      </Part>
+      <EndRow
+        end={
+          <Act ref={calendarButton} search="time.calendar" onClick={() => setDialog("calendar")}>
+            Calendar…
+          </Act>
+        }
+      >
         <span data-clock-calendar="" style={{ fontSize: theme.font.body14, color: theme.color.textMuted }}>
           {calendarSummary(clock.calendar)}
         </span>
-      </div>
+      </EndRow>
       <DaylightRow clock={clock} />
-      <Section label="Stop" tone="danger">
-        <Help>{STOP_HELP}</Help>
-        <div style={{ display: "flex" }}>
-          <Button
-            variant="danger"
-            search="time.stop"
-            armed={stopArmed}
-            onBlur={() => setStopArmed(false)}
-            onClick={() => {
-              if (!stopArmed) {
-                setStopArmed(true);
-                return;
-              }
-              // Disarmed here too, so a stop the server refuses leaves it as it was.
-              setStopArmed(false);
-              actions.dispatch({ t: "clock.stop" });
-            }}
-          >
-            {stopArmed ? pointerWords("Tap again to stop the clock") : "Stop the clock"}
-          </Button>
-        </div>
-      </Section>
+      <div style={{ paddingTop: theme.space(4), borderTop: `${theme.line.border}px solid ${theme.color.border}` }}>
+        <LossRow lost={STOP_HELP}>
+          <Remove about={clock.id} search="time.stop" onRemove={() => actions.dispatch({ t: "clock.stop" })}>
+            Stop the clock
+          </Remove>
+        </LossRow>
+      </div>
       {dialog === "set" ? <SetTimeDialog clock={clock} opener={setButton} onClose={() => setDialog(null)} /> : null}
       {dialog === "calendar" ? <CalendarDialog initial={clock.calendar} clock={clock} opener={calendarButton} onClose={() => setDialog(null)} /> : null}
     </>

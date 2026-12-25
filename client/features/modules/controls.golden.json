@@ -243,7 +243,7 @@
     "button \"Move the clock on 1 hour\"": "time",
     "button \"Move the clock on 8 hours\"": "time",
     "button \"Move the clock on to dawn, 6:00 AM\"": "time",
-    "button \"Other amount…\"": "time",
+    "button \"Other amount\"": "time",
     "button \"Set the date and time…\" @time.set": "time",
     "button[role=switch] \"Players see the date and time\" @time.shown": "time",
     "button \"Calendar…\" @time.calendar": "time",

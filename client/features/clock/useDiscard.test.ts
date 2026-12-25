@@ -17,6 +17,7 @@ const { RoomProvider } = await import("../../state/view.ts");
 const { useMakerControl } = await import("../sound/music/Maker.tsx");
 const { CalendarDialog, STARTING_MONTHS } = await import("./CalendarDialog.tsx");
 const { DateFieldsEditor } = await import("./DateFieldsEditor.tsx");
+const { DiscardFoot } = await import("./DiscardFoot.tsx");
 const { SetTimeDialog } = await import("./SetTimeDialog.tsx");
 const { useDiscard } = await import("./useDiscard.ts");
 
@@ -33,41 +34,51 @@ function opened(draw: () => ReactNode) {
     run();
     page.settle();
   };
+  const foot = (type: unknown) => elementsIn(DiscardFoot((props().footer as ReactElement<Parameters<typeof DiscardFoot>[0]>).props)).find((e) => e.type === type);
   return {
     all,
     act,
     status: () => props().status as Element | undefined,
     asks: () => (props().status as Element | undefined)?.type === DiscardQuestion,
     cancel: () => act(props().onClose as () => void),
-    main: () => act(elementsIn(props().footer as ReactNode).find((e) => e.props.variant === "primary")!.props.onClick as () => void),
+    /** A control the foot draws now, by its kind. */
+    foot,
+    main: () => act(foot(Main)!.props.onClick as () => void),
+    /** The question's two answers. */
+    answer: (what: "onLeave" | "onRemove") => act(foot(AskRow)!.props[what] as () => void),
   };
 }
 
-describe("the main button answers the question Cancel asked, so what it says shows", () => {
-  test("Calendar: Save on a month with no such days says why", () => {
+describe("the question Cancel asks takes the main button's place", () => {
+  test("Calendar: no Save beside the question, and after Keep editing Save on a month with no such days says why", () => {
     const calendar = opened(() => CalendarDialog({ initial: STARTING_MONTHS, clock: null, onClose: () => assert.fail("it closed") }));
     calendar.act(() => (calendar.all().find((e) => e.props["aria-label"] === "Days in Month 1")!.props.onChange as (e: unknown) => void)({ target: { value: "none" } }));
     calendar.cancel();
-    assert.equal(calendar.asks(), true);
-    calendar.main();
+    assert.deepEqual([calendar.asks(), calendar.foot(Main)], [true, undefined]);
+    calendar.answer("onLeave");
     assert.equal(calendar.asks(), false);
-    assert.ok(calendar.status(), "the reason stands in its place");
-    // The same reason again, after the question came back.
-    calendar.cancel();
     calendar.main();
+    assert.ok(calendar.status(), "the reason stands in the question's place");
+    // The question again, over the reason, which is back once it is answered.
+    calendar.cancel();
+    assert.equal(calendar.asks(), true);
+    calendar.answer("onLeave");
     assert.deepEqual([calendar.asks(), calendar.status() !== undefined], [false, true]);
   });
 
-  test("Set the date and time: Set on a day the month has not marks the field, and Cancel asks again after it", () => {
-    const time = opened(() => SetTimeDialog({ clock: { at: 0, calendar: STARTING_MONTHS } as never, opener: { current: null }, onClose: () => assert.fail("it closed") }));
+  test("Set the date and time: Enter in a field answers it too, on a day the month has not it marks the field, Cancel asks again after it, and Discard leaves", () => {
+    let left = 0;
+    const time = opened(() => SetTimeDialog({ clock: { at: 0, calendar: STARTING_MONTHS } as never, opener: { current: null }, onClose: () => (left += 1) }));
     const fields = () => time.all().find((e) => e.type === DateFieldsEditor)!.props as { value: object; showErrors: boolean; onChange(value: object): void };
     time.act(() => fields().onChange({ ...fields().value, day: "99" }));
     time.cancel();
     assert.equal(time.asks(), true);
-    time.main();
+    time.act(() => (time.all().find((e) => e.type === "form")!.props.onSubmit as (e: unknown) => void)({ preventDefault() {} }));
     assert.deepEqual([time.asks(), fields().showErrors], [false, true]);
     time.cancel();
-    assert.equal(time.asks(), true);
+    assert.deepEqual([time.asks(), left], [true, 0]);
+    time.answer("onRemove");
+    assert.equal(left, 1);
   });
 
   test("the playlist maker: its question takes Save's place, Keep editing brings Save back, and the next Cancel asks again", () => {

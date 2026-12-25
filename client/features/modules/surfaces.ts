@@ -130,7 +130,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   // Builder options
   { file: "client/features/builder/Options.tsx", sites: 30, ...BUILDER_OPTIONS },
   // Time, Sound, Initiative, Log, Members
-  { file: "client/features/clock/TimePanel.tsx", sites: 12, ...ROOM_PANELS },
+  { file: "client/features/clock/TimePanel.tsx", sites: 10, ...ROOM_PANELS },
   { file: "client/features/combat/TurnCard.tsx", sites: 10, ...ROOM_PANELS },
   { file: "client/features/encounter/Row.tsx", sites: 36, ...ROOM_PANELS },
   { file: "client/features/sound/panel/EffectsBoard.tsx", sites: 8, ...ROOM_PANELS },
@@ -204,11 +204,11 @@ export const SURFACES: readonly SurfaceEntry[] = [
   // ft-2: the top bar's clock chip
   { file: "client/features/clock/ClockChip.tsx", sites: 1, ...CLOCK_CHIP },
   // ft-2: the Time panel's rows and dialogs, hidden with the panel
-  { file: "client/features/clock/CalendarDialog.tsx", sites: 15, ...TIME_INSIDE },
+  { file: "client/features/clock/CalendarDialog.tsx", sites: 14, ...TIME_INSIDE },
   { file: "client/features/clock/DateFieldsEditor.tsx", sites: 4, ...TIME_INSIDE },
-  { file: "client/features/clock/DaylightRow.tsx", sites: 6, ...TIME_INSIDE },
-  { file: "client/features/clock/SetTimeDialog.tsx", sites: 4, ...TIME_INSIDE },
-  { file: "client/features/clock/StartClock.tsx", sites: 7, ...TIME_INSIDE },
+  { file: "client/features/clock/DaylightRow.tsx", sites: 5, ...TIME_INSIDE },
+  { file: "client/features/clock/SetTimeDialog.tsx", sites: 5, ...TIME_INSIDE },
+  { file: "client/features/clock/StartClock.tsx", sites: 6, ...TIME_INSIDE },
   { file: "client/features/clock/StepButtons.tsx", sites: 7, ...TIME_INSIDE },
   // ft-2: the Sound panel's music and upload pages, hidden with the panel
   { file: "client/features/sound/music/Library.tsx", sites: 14, ...SOUND_INSIDE },
@@ -319,6 +319,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/components/kinds/Step.tsx", sites: 2, ...LIBRARY },
   { file: "client/components/kinds/TurnOn.tsx", sites: 3, ...LIBRARY },
   { file: "client/components/kinds/Type.tsx", sites: 6, ...LIBRARY },
+  { file: "client/features/clock/DiscardFoot.tsx", sites: 1, ...LIBRARY },
   { file: "client/features/dm/controls.tsx", sites: 5, ...LIBRARY },
   { file: "client/features/measure/controls.tsx", sites: 12, ...LIBRARY },
   { file: "client/features/measure/optionKinds.tsx", sites: 16, ...LIBRARY },
@@ -740,6 +741,7 @@ export const PRIMITIVES: readonly string[] = [
   "client/features/clock/ClockChip.tsx#ClockChip",
   "client/features/clock/DateFieldsEditor.tsx#DateFieldsEditor",
   "client/features/clock/DaylightRow.tsx#DaylightRow",
+  "client/features/clock/DiscardFoot.tsx#DiscardFoot",
   "client/features/clock/SetTimeDialog.tsx#SetTimeDialog",
   "client/features/clock/StartClock.tsx#StartClock",
   "client/features/clock/StepButtons.tsx#ClockSteps",

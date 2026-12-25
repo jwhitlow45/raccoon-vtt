@@ -1,12 +1,13 @@
-import { useId, useState } from "react";
+import { useState } from "react";
 import type { RoomClock } from "#shared/model.ts";
-import { Button } from "../../components/Button.tsx";
-import { ErrorText, Input, Select } from "../../components/Field.tsx";
-import { SectionLabel } from "../../components/Panel.tsx";
+import { Act, ActionRow, ChooseLong, Main, Open, Together, Type } from "../../components/kinds/index.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions } from "../../state/view.ts";
 import { withClaim } from "./claim.ts";
 import { AMOUNT_UNITS, amountBy, stepName, STEPS, toDawn, type AmountUnit } from "./words.ts";
+
+/** The least a step may be wide: its longest words on one line. */
+const STEP_WIDTH = 132;
 
 /**
  * Move the clock on (docs/design/design-v1-calendar.md 4.2): 10 minutes, 1 hour,
@@ -16,14 +17,12 @@ import { AMOUNT_UNITS, amountBy, stepName, STEPS, toDawn, type AmountUnit } from
  * against a second quick tap (D-261102-120).
  *
  * The five are one size (docs/design/design-v1-sound-layout.md 7,
- * D-261106-095): equal 44 px buttons in one grid, two by two where the
- * content is 360 px wide or more and one column below (never more than two,
- * however wide), with Other amount… across its own row. Move on keeps the
- * default size too.
+ * D-261106-095): equal 44 px buttons in one grid, two by two wherever two
+ * fit, as in a side panel at its usual width, and one column below (never
+ * more than two, however wide), with Other amount across its own row.
  */
 export function StepButtons(props: { now: number; clock: Pick<RoomClock, "daylight"> }) {
   const actions = useRoomActions();
-  const nameId = useId();
   const [other, setOther] = useState(false);
   const [count, setCount] = useState("");
   const [unit, setUnit] = useState<AmountUnit>("hours");
@@ -42,15 +41,14 @@ export function StepButtons(props: { now: number; clock: Pick<RoomClock, "daylig
   };
 
   return (
-    <div style={{ display: "grid", gap: theme.space(2), minWidth: 0 }}>
-      <SectionLabel id={nameId} search="time.steps">
-        Move the clock on
-      </SectionLabel>
-      <div role="group" aria-labelledby={nameId} style={{ display: "grid", gridTemplateColumns: `repeat(auto-fill, minmax(max(176px, calc(50% - ${theme.space(1)}px)), 1fr))`, gap: theme.space(2) }}>
+    <Together>
+      <div data-clock-steps="" style={{ display: "grid", gridTemplateColumns: `repeat(auto-fill, minmax(max(${STEP_WIDTH}px, calc(50% - ${theme.space(1)}px)), 1fr))`, gap: theme.space(2) }}>
         <ClockSteps now={props.now} clock={props.clock} />
-        <Button expanded={other} onClick={() => setOther(!other)} style={{ gridColumn: "1 / -1" }}>
-          Other amount…
-        </Button>
+        <div style={{ gridColumn: "1 / -1", display: "grid" }}>
+          <Open open={other} onClick={() => setOther(!other)}>
+            Other amount
+          </Open>
+        </div>
       </div>
       {other ? (
         <form
@@ -61,43 +59,39 @@ export function StepButtons(props: { now: number; clock: Pick<RoomClock, "daylig
           }}
         >
           {/* The amount and its unit share a line that never wraps, and Move on takes the line under, so a narrow sheet never strands one part. */}
-          <div style={{ display: "flex", gap: theme.space(2), alignItems: "center" }}>
-            <Input
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: theme.space(2) }}>
+            <Type
+              label="Amount"
               type="text"
               inputMode="numeric"
-              aria-label="Amount"
               value={count}
               typedOver=""
-              error={error !== null}
+              error={error}
               autoFocus
               onChange={(e) => {
                 setCount(e.target.value);
                 setError(null);
               }}
-              style={{ flex: "1 1 0", minWidth: 0, textAlign: "right" }}
             />
-            <Select aria-label="Unit" value={unit} onChange={(e) => setUnit(e.target.value as AmountUnit)} style={{ flex: "none" }}>
+            <ChooseLong label="Unit" value={unit} onChange={(e) => setUnit(e.target.value as AmountUnit)}>
               {AMOUNT_UNITS.map((u) => (
                 <option key={u.value} value={u.value}>
                   {u.label}
                 </option>
               ))}
-            </Select>
+            </ChooseLong>
           </div>
-          <Button type="submit" variant="primary" block>
-            Move on
-          </Button>
-          <ErrorText>{error}</ErrorText>
+          <ActionRow main={<Main submit>Move on</Main>} />
         </form>
       ) : null}
-    </div>
+    </Together>
   );
 }
 
 /**
  * The four steps, each one `clock.advance`: 10 minutes, 1 hour, 8 hours
  * and To dawn, for the grid that holds them. Time's panel lays them out
- * with Other amount… after them, and the DM's clock chip two by two in its
+ * with Other amount after them, and the DM's clock chip two by two in its
  * popover (docs/design/design-v1-qol.md 4, C5), so both send the same steps.
  */
 export function ClockSteps(props: { now: number; clock: Pick<RoomClock, "daylight"> }) {
@@ -107,13 +101,13 @@ export function ClockSteps(props: { now: number; clock: Pick<RoomClock, "dayligh
   return (
     <>
       {STEPS.map((s) => (
-        <Button key={s.id} aria-label={stepName(s.label)} onClick={() => step(s.by)}>
+        <Act key={s.id} aria-label={stepName(s.label)} onClick={() => step(s.by)}>
           {s.label}
-        </Button>
+        </Act>
       ))}
-      <Button aria-label={dawn.name} onClick={() => step(dawn.by)}>
+      <Act aria-label={dawn.name} onClick={() => step(dawn.by)}>
         To dawn
-      </Button>
+      </Act>
     </>
   );
 }

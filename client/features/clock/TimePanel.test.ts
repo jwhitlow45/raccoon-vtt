@@ -53,9 +53,9 @@ function draw(role: "dm" | "player", clock: RoomState["clock"] | null): string {
   );
 }
 
-/** Every button in the steps group, by its words, with the style it draws. */
+/** Every button in the steps' grid, by its words, with the style it draws. */
 function steps(html: string): { words: string; style: string; expanded: string | null }[] {
-  const group = /<div role="group" aria-labelledby="[^"]+"[^>]*>([\s\S]*?)<\/div>/.exec(html)?.[1] ?? "";
+  const group = /<div data-clock-steps=""[^>]*>([\s\S]*?<\/div>)/.exec(html)?.[1] ?? "";
   return [...group.matchAll(/<button([^>]*)>([\s\S]*?)<\/button>/g)].map((m) => ({
     words: m[2]!.replace(/<[^>]+>/g, ""),
     style: /style="([^"]*)"/.exec(m[1]!)?.[1] ?? "",
@@ -70,11 +70,11 @@ describe("the DM's Time", () => {
     assert.doesNotMatch(html, /data-clock-date/);
   });
 
-  test("a clock: the date and time, Move the clock on, Sharing, Calendar and Stop, each heading a level under the panel's", () => {
+  test("a clock: the date and time, Move the clock on, Sharing, Calendar and Stop the clock, each heading a level under the panel's", () => {
     const html = draw("dm", CLOCK);
     assert.match(html, /data-clock-date=""[^>]*>Day 4</);
     const headings = [...html.matchAll(/<h(\d)[^>]*>([^<]*)<\/h\1>/g)].map((m) => `h${m[1]} ${m[2]}`);
-    assert.deepEqual(headings, ["h3 Move the clock on", "h3 Sharing", "h3 Dawn and dusk", "h3 Stop"], "no h4 left from Ambiance's Time group");
+    assert.deepEqual(headings, ["h3 Move the clock on", "h3 Sharing", "h3 Dawn and dusk"], "no h4 left from Ambiance's Time group");
   });
 
   test("Dawn and dusk reads the room's times with a Change button, and the part of the day follows them", () => {
@@ -87,18 +87,21 @@ describe("the DM's Time", () => {
     assert.match(early, /data-clock-time=""[^>]*>5:40 AM, Dawn</);
   });
 
-  test("the five step buttons are one size in one grid, Other amount… across its own row (D-261106-095)", () => {
-    const buttons = steps(draw("dm", CLOCK));
+  test("the five step buttons are one size in one grid, two by two in a side panel at its usual width, Other amount across its own row (D-261106-095)", () => {
+    const html = draw("dm", CLOCK);
+    const buttons = steps(html);
     assert.deepEqual(
       buttons.map((b) => b.words),
-      ["10 minutes", "1 hour", "8 hours", "To dawn", "Other amount…"],
+      ["10 minutes", "1 hour", "8 hours", "To dawn", "Other amount"],
     );
-    const size = (style: string) => /font-size:[^;]+;padding:[^;]+/.exec(style)?.[0];
-    assert.ok(size(buttons[0]!.style), "a step's size is read");
-    for (const b of buttons) assert.equal(size(b.style), size(buttons[0]!.style), `${b.words} is the steps' size`);
-    assert.match(buttons[4]!.style, /grid-column:1 \/ -1/);
-    assert.equal(buttons[4]!.expanded, "false");
-    for (const b of buttons.slice(0, 4)) assert.doesNotMatch(b.style, /grid-column/);
+    // One look and no size of its own, so the grid alone says how wide each is.
+    assert.equal(new Set(buttons.slice(0, 4).map((b) => b.style)).size, 1);
+    const box = (style: string) => /min-height:[^;]+/.exec(style)?.[0];
+    assert.deepEqual([box(buttons[4]!.style), buttons[4]!.expanded], [box(buttons[0]!.style), "false"]);
+    assert.ok(box(buttons[0]!.style), "a step's height is read");
+    assert.match(html, /<div style="grid-column:1 \/ -1;display:grid"><button[^>]*aria-expanded="false"/);
+    const least = Number(/repeat\(auto-fill, minmax\(max\((\d+)px/.exec(html)![1]);
+    assert.ok(2 * least + 8 <= 296, "two fit beside each other in a panel 328 px wide, 16 px in at each side");
   });
 });
 

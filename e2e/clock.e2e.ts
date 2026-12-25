@@ -1,5 +1,4 @@
-import { pointerText } from "./helpers/pointerText.ts";
-import { pressSettled } from "./helpers/pressAgain.ts";
+import { pressSettled, removeTwice } from "./helpers/pressAgain.ts";
 import assert from "node:assert/strict";
 import { uuidv7 } from "#shared/ids.ts";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -208,10 +207,10 @@ describe("the room clock's Time panel", () => {
 
   test("ck-2. the steps, Other amount and Set the date and time each send one op and write one line", async () => {
     const panel = await timePanel();
-    const group = panel.getByRole("group", { name: "Move the clock on" });
+    const group = panel.locator("[data-clock-steps]");
     assert.deepEqual(
       (await group.getByRole("button").allInnerTexts()).map((t) => t.trim()),
-      ["10 minutes", "1 hour", "8 hours", "To dawn", "Other amount…"],
+      ["10 minutes", "1 hour", "8 hours", "To dawn", "Other amount"],
     );
     await group.getByRole("button", { name: "Move the clock on 10 minutes", exact: true }).click();
     await reads(panel, "Day 1", "8:10 AM, Morning");
@@ -227,7 +226,7 @@ describe("the room clock's Time panel", () => {
     await reads(panel, "Day 3", "6:00 AM, Dawn");
 
     // Other amount: a row opens in place, refuses what is no step, and Enter moves on.
-    await panel.getByRole("button", { name: "Other amount…", exact: true }).click();
+    await panel.getByRole("button", { name: "Other amount", exact: true }).click();
     const amount = panel.getByRole("textbox", { name: "Amount", exact: true });
     await amount.fill("0");
     await amount.press("Enter");
@@ -252,7 +251,7 @@ describe("the room clock's Time panel", () => {
     await dialog.getByLabel("Time", { exact: true }).fill("22:00");
     // Cancel with changes asks first.
     await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
-    await dialog.getByRole("button", { name: "Discard changes?", exact: true }).waitFor();
+    await dialog.getByRole("button", { name: "Keep editing", exact: true }).waitFor();
     await dialog.getByLabel("Time", { exact: true }).fill("22:00");
     await dialog.getByRole("button", { name: "Set", exact: true }).click();
     await dialog.waitFor({ state: "detached" });
@@ -282,7 +281,8 @@ describe("the room clock's Time panel", () => {
     const stop = panel.getByRole("button", { name: "Stop the clock", exact: true });
     await stop.click();
     assert.notEqual(dmSocket.state?.clock ?? null, null, "one tap only arms it");
-    await panel.getByRole("button", { name: await pointerText(panel, "Tap again to stop the clock"), exact: true }).click();
+    await pressSettled();
+    await panel.getByRole("button", { name: "Stop the clock?", exact: true }).click();
     await waitFor("no clock in the DM's copy", () => (dmSocket.state?.clock == null ? true : null));
     await waitFor("no clock in Pat's copy", () => (patSocket.state?.clock == null ? true : null));
 
@@ -361,8 +361,7 @@ describe("the room clock's Time panel", () => {
     const panel = await timePanel();
     const t = dmSocket.state!.clock!.t;
     const id = dmSocket.state!.clock!.id;
-    await panel.getByRole("button", { name: "Stop the clock", exact: true }).click();
-    await panel.getByRole("button", { name: await pointerText(panel, "Tap again to stop the clock"), exact: true }).click();
+    await removeTwice(panel, "Stop the clock");
     await waitFor("no clock", () => (dmSocket.state?.clock == null ? true : null));
     await panel.getByRole("button", { name: "Start the clock", exact: true }).waitFor();
     await waitFor("no clock in Pat's copy", () => (patSocket.state?.clock == null ? true : null));
@@ -377,7 +376,7 @@ describe("the room clock's Time panel", () => {
   test("ck-2b. Pat gets a toast for a step while his Log and Time panel are closed, and the DM's own device gets none", async () => {
     const panel = await timePanel();
     const before = clockLines(patSocket).length;
-    await panel.getByRole("group", { name: "Move the clock on" }).getByRole("button", { name: "Move the clock on 1 hour", exact: true }).click();
+    await panel.locator("[data-clock-steps]").getByRole("button", { name: "Move the clock on 1 hour", exact: true }).click();
     await waitFor("the new line in Pat's copy", () => (clockLines(patSocket).length === before + 1 ? true : null));
     await pat.getByText(/^1 hour passes\. It is now /).first().waitFor();
     assert.equal(await dm.getByText(/^1 hour passes\. It is now /).count(), 0, "the DM's own device shows no toast for its own step");
@@ -551,7 +550,7 @@ describe("the room clock's Time panel", () => {
     await calendar.waitFor({ state: "detached" });
     await waitFor("the rename in the DM's copy", () => (dmSocket.state?.clock?.calendar.kind === "months" && dmSocket.state.clock.calendar.months[1]?.name === "Thaw" ? true : null));
     // A step after them, so whatever they sent has arrived before the count.
-    await panel.getByRole("group", { name: "Move the clock on" }).getByRole("button", { name: "Move the clock on 10 minutes", exact: true }).click();
+    await panel.locator("[data-clock-steps]").getByRole("button", { name: "Move the clock on 10 minutes", exact: true }).click();
     await clockT(dmSocket, at + 600);
     assert.deepEqual(clockLines(dmSocket).slice(before).map((l) => l.by), [600], "the step's line alone: Set and the rename wrote none");
   });
@@ -589,7 +588,7 @@ describe("the room clock's Time panel", () => {
     await dm.keyboard.press("Escape");
     await asks.waitFor();
     await pressSettled();
-    await calendar.getByRole("button", { name: "Discard changes?", exact: true }).click();
+    await calendar.getByRole("button", { name: "Discard", exact: true }).click();
     await calendar.waitFor({ state: "detached" });
     assert.equal(dmSocket.state!.clock!.t, t, "nothing was sent");
     assert.equal(dmSocket.state!.clock!.calendar.kind === "months" && dmSocket.state!.clock!.calendar.months.length, 2);
@@ -613,9 +612,9 @@ describe("the room clock's Time panel", () => {
     await dm.keyboard.press("Escape");
     await set.getByRole("alert").filter({ hasText: "Throw away your changes?" }).waitFor();
     await shots.take(dm, "cf-3-set-discard-question");
-    await set.getByRole("button", { name: "Discard changes?", exact: true }).waitFor();
+    await set.getByRole("button", { name: "Discard", exact: true }).waitFor();
     await pressSettled();
-    await set.getByRole("button", { name: "Discard changes?", exact: true }).click();
+    await set.getByRole("button", { name: "Discard", exact: true }).click();
     await set.waitFor({ state: "detached" });
     await ops.send({ t: "clock.update", calendar: clock.calendar });
   });
@@ -640,9 +639,9 @@ describe("the room clock's Time panel", () => {
     await monthError(set, "Pick a month.");
     assert.equal(dmSocket.state!.clock!.t, t, "nothing was sent");
     await dm.keyboard.press("Escape");
-    await set.getByRole("button", { name: "Discard changes?", exact: true }).waitFor();
+    await set.getByRole("button", { name: "Discard", exact: true }).waitFor();
     await pressSettled();
-    await set.getByRole("button", { name: "Discard changes?", exact: true }).click();
+    await set.getByRole("button", { name: "Discard", exact: true }).click();
     await set.waitFor({ state: "detached" });
     await ops.send({ t: "clock.update", calendar: before });
   });
@@ -651,24 +650,24 @@ describe("the room clock's Time panel", () => {
     const panel = await timePanel();
     const stop = panel.getByRole("button", { name: "Stop the clock", exact: true });
     await stop.click();
-    await panel.getByRole("button", { name: await pointerText(panel, "Tap again to stop the clock"), exact: true }).waitFor();
+    await panel.getByRole("button", { name: "Stop the clock?", exact: true }).waitFor();
     await ops.send({ t: "clock.stop" });
     await panel.getByRole("button", { name: "Start the clock", exact: true }).waitFor();
     await ops.send({ t: "clock.start", id: uuidv7(), at: 8 * HOUR, shown: true, calendar: { kind: "days" } });
     await stop.waitFor();
-    assert.equal(await panel.getByRole("button", { name: await pointerText(panel, "Tap again to stop the clock"), exact: true }).count(), 0, "a new clock's Stop is not armed");
+    assert.equal(await panel.getByRole("button", { name: "Stop the clock?", exact: true }).count(), 0, "a new clock's Stop is not armed");
 
     // Stop armed, then another device stops the clock and Undo setup brings the same clock back.
     const id = dmSocket.state!.clock!.id;
     await stop.click();
-    await panel.getByRole("button", { name: await pointerText(panel, "Tap again to stop the clock"), exact: true }).waitFor();
+    await panel.getByRole("button", { name: "Stop the clock?", exact: true }).waitFor();
     await ops.send({ t: "clock.stop" });
     await panel.getByRole("button", { name: "Start the clock", exact: true }).waitFor();
     await undoSetup(dm);
     await waitFor("the clock back", () => (dmSocket.state?.clock?.id === id ? true : null));
     const again = await timePanel();
     await again.getByRole("button", { name: "Stop the clock", exact: true }).waitFor();
-    assert.equal(await again.getByRole("button", { name: await pointerText(again, "Tap again to stop the clock"), exact: true }).count(), 0, "the clock Undo brought back finds Stop unarmed");
+    assert.equal(await again.getByRole("button", { name: "Stop the clock?", exact: true }).count(), 0, "the clock Undo brought back finds Stop unarmed");
 
     // A dialog open when another device stops the clock goes with it, and never opens again on the clock that comes back.
     await again.getByRole("button", { name: "Set the date and time…", exact: true }).click();

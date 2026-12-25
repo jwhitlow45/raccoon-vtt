@@ -2,17 +2,15 @@ import { useRef, useState, type RefObject } from "react";
 import { clockNow } from "#shared/calendar.ts";
 import { LIMITS } from "#shared/limits.ts";
 import type { Calendar, RoomClock } from "#shared/model.ts";
-import { Button } from "../../components/Button.tsx";
-import { Dialog, DiscardQuestion, ONE_ROW, ONE_ROW_CANCEL } from "../../components/Dialog.tsx";
-import { ErrorText, Field, Input } from "../../components/Field.tsx";
-import { Help, Section } from "../../components/Panel.tsx";
-import { IconButton } from "../../components/IconButton.tsx";
-import { RadioCards } from "../../components/RadioCards.tsx";
+import { Dialog, DiscardQuestion } from "../../components/Dialog.tsx";
+import { ErrorText } from "../../components/Field.tsx";
+import { aboutOf, Act, ActionRow, Add, ChooseCards, Leave, Line, Main, Part, Parts, Together, Type, TypeAlone } from "../../components/kinds/index.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { calendarOf, calendarUpdate, draftOf, draftYearDays, followMonth, type CalendarDraft, type MonthRow } from "./calendarDraft.ts";
 import { DateFieldsEditor } from "./DateFieldsEditor.tsx";
-import { DISCARD, DISCARD_WORD, useDiscard } from "./useDiscard.ts";
+import { DiscardFoot } from "./DiscardFoot.tsx";
+import { useDiscard } from "./useDiscard.ts";
 import { composeDraft, draftDate, firstDay, keptSeconds, reconcileDate, type DateDraft } from "./words.ts";
 import { randomTag } from "../../state/ids.ts";
 
@@ -112,57 +110,68 @@ export function CalendarDialog(props: {
       statusAbove={armed}
       status={armed ? <DiscardQuestion /> : error ? <ErrorText>{error}</ErrorText> : undefined}
       footer={
-        <div style={ONE_ROW}>
-          <Button variant={armed ? "danger" : "secondary"} armed={armed} aria-label={armed ? DISCARD : undefined} onClick={leave} style={ONE_ROW_CANCEL}>
-            {armed ? DISCARD_WORD : "Cancel"}
-          </Button>
-          <Button variant="primary" onClick={save} style={{ flex: "1 1 auto" }}>
-            Save
-          </Button>
-        </div>
+        <DiscardFoot asking={armed} about={aboutOf(draft, dateEdit)} onStay={stay} onDiscard={props.onClose}>
+          <ActionRow leave={<Leave onClick={leave}>Cancel</Leave>} main={<Main onClick={save}>Save</Main>} />
+        </DiscardFoot>
       }
     >
-      <div style={{ display: "grid", gap: theme.space(4), minWidth: 0 }}>
-        <RadioCards legend="Calendar" value={draft.kind} options={KIND_OPTIONS} onChange={(kind) => edit({ ...draft, kind })} />
+      <Parts>
+        <ChooseCards legend="Calendar" value={draft.kind} options={KIND_OPTIONS} onChange={(kind) => edit({ ...draft, kind })} />
         {draft.kind === "months" ? (
           <>
-            <Section label="Months" divider={false}>
-              <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: theme.space(2) }}>
-                {draft.rows.map((row, i) => (
-                  <li key={row.key} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2) }}>
-                    {/* Name and days stay together and the three buttons wrap under them as one, so a narrow dialog never strands a part. */}
-                    <span style={{ flex: "1 1 220px", minWidth: 0, display: "flex", gap: theme.space(2) }}>
-                      <Input aria-label={`Month ${i + 1} name`} value={row.name} maxLength={LIMITS.calendarNameChars} onChange={(e) => setRow(row.key, { name: e.target.value })} style={{ flex: "1 1 0", minWidth: 0 }} />
-                      <Input aria-label={`Days in ${row.name.trim() || `month ${i + 1}`}`} inputMode="numeric" value={row.days} onChange={(e) => setRow(row.key, { days: e.target.value })} style={{ width: 80, flex: "none" }} />
-                    </span>
-                    <span style={{ display: "flex", flex: "none" }}>
-                      <IconButton icon="arrowUp" label={`Move up ${row.name.trim() || `month ${i + 1}`}`} disabled={i === 0} onClick={() => move(i, -1)} />
-                      <IconButton icon="arrowDown" label={`Move down ${row.name.trim() || `month ${i + 1}`}`} disabled={i === draft.rows.length - 1} onClick={() => move(i, 1)} />
-                      <IconButton icon="delete" label={`Remove ${row.name.trim() || `month ${i + 1}`}`} disabled={draft.rows.length <= 1} onClick={() => edit({ ...draft, rows: draft.rows.filter((r) => r.key !== row.key) })} />
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              <div style={{ display: "flex" }}>
-                <Button size="sm" icon="plus" disabled={draft.rows.length >= LIMITS.calendarMonths} onClick={() => edit({ ...draft, rows: [...draft.rows, { key: nextKey(), name: `Month ${draft.rows.length + 1}`, days: "30" }] })}>
-                  Add a month
-                </Button>
-              </div>
-              <Help>A 1-day month, such as a festival day, shows by its name alone.</Help>
-            </Section>
-            <Field label="Day names" value={draft.week} hint="In order, split by commas. Leave it empty for no week." onChange={(e) => edit({ ...draft, week: e.target.value })} />
-            <Field label="After the year" value={draft.era} maxLength={LIMITS.calendarEraChars} hint="Words after the year, such as an era's initials. Leave it empty for none." onChange={(e) => edit({ ...draft, era: e.target.value })} />
-            <p aria-live="polite" style={{ margin: 0, fontSize: theme.font.body14, color: theme.color.textMuted }}>
-              A year is {days.toLocaleString("en-US")} {days === 1 ? "day" : "days"}.
-            </p>
+            <Part title="Months" about="A 1-day month, such as a festival day, shows by its name alone.">
+              <Together>
+                <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: theme.space(2) }}>
+                  {draft.rows.map((row, i) => {
+                    const name = row.name.trim() || `month ${i + 1}`;
+                    return (
+                      <li key={row.key} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-end", gap: theme.space(2) }}>
+                        {/* Name and days stay together and the three buttons wrap under them as one, so a narrow dialog never strands a part. */}
+                        <span style={{ flex: "1 1 220px", minWidth: 0, display: "flex", gap: theme.space(2) }}>
+                          <span style={{ flex: "1 1 0", minWidth: 0 }}>
+                            <TypeAlone aria-label={`Month ${i + 1} name`} value={row.name} maxLength={LIMITS.calendarNameChars} onChange={(e) => setRow(row.key, { name: e.target.value })} />
+                          </span>
+                          <span style={{ flex: "none", width: 80 }}>
+                            <TypeAlone aria-label={`Days in ${name}`} inputMode="numeric" value={row.days} onChange={(e) => setRow(row.key, { days: e.target.value })} />
+                          </span>
+                        </span>
+                        <Line dense>
+                          <Act alone="bare" icon="arrowUp" disabled={i === 0} onClick={() => move(i, -1)}>
+                            {`Move up ${name}`}
+                          </Act>
+                          <Act alone="bare" icon="arrowDown" disabled={i === draft.rows.length - 1} onClick={() => move(i, 1)}>
+                            {`Move down ${name}`}
+                          </Act>
+                          <Leave sign="close" disabled={draft.rows.length <= 1} onClick={() => edit({ ...draft, rows: draft.rows.filter((r) => r.key !== row.key) })}>
+                            {`Remove ${name}`}
+                          </Leave>
+                        </Line>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <Line>
+                  <Add disabled={draft.rows.length >= LIMITS.calendarMonths} onClick={() => edit({ ...draft, rows: [...draft.rows, { key: nextKey(), name: `Month ${draft.rows.length + 1}`, days: "30" }] })}>
+                    Add a month
+                  </Add>
+                </Line>
+              </Together>
+            </Part>
+            <Part>
+              <Type label="Day names" value={draft.week} hint="In order, split by commas. Leave it empty for no week." onChange={(e) => edit({ ...draft, week: e.target.value })} />
+              <Type label="After the year" value={draft.era} maxLength={LIMITS.calendarEraChars} hint="Words after the year, such as an era's initials. Leave it empty for none." onChange={(e) => edit({ ...draft, era: e.target.value })} />
+              <p aria-live="polite" style={{ margin: 0, fontSize: theme.font.body14, color: theme.color.textMuted }}>
+                A year is {days.toLocaleString("en-US")} {days === 1 ? "day" : "days"}.
+              </p>
+            </Part>
           </>
         ) : null}
         {clock && result.ok && dateValue && composed ? (
-          <Section label="Today in this calendar">
+          <Part title="Today in this calendar">
             <DateFieldsEditor calendar={result.calendar} value={dateValue} onChange={setDateEdit} composed={composed} showErrors={triedDate} />
-          </Section>
+          </Part>
         ) : null}
-      </div>
+      </Parts>
     </Dialog>
   );
 }

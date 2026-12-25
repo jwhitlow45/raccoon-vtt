@@ -1,12 +1,11 @@
 import { useRef, useState } from "react";
 import type { Calendar } from "#shared/model.ts";
-import { Button } from "../../components/Button.tsx";
-import { RadioCards } from "../../components/RadioCards.tsx";
-import { Help, Section } from "../../components/Panel.tsx";
-import { Switch } from "../../components/Switch.tsx";
+import { Act, ActionRow, ChooseCards, Main, Part, Parts, Together, TurnOn } from "../../components/kinds/index.ts";
+import { Help } from "../../components/Panel.tsx";
 import { theme } from "../../lib/theme.ts";
 import { useReloadHold } from "../../state/reloadHold.ts";
 import { useRoomActions } from "../../state/view.ts";
+import { EndRow } from "../dm/EndRow.tsx";
 import { CalendarDialog, KIND_OPTIONS, STARTING_MONTHS } from "./CalendarDialog.tsx";
 import { DateFieldsEditor } from "./DateFieldsEditor.tsx";
 import { withClaim } from "./claim.ts";
@@ -52,26 +51,35 @@ export function StartClock(props: { onStart(id: string): void }) {
   };
 
   return (
-    <div style={{ display: "grid", gap: theme.space(4), minWidth: 0 }}>
+    <Parts>
       <Help>{START_INTRO}</Help>
-      <div style={{ display: "grid", gap: theme.space(2) }}>
-        <RadioCards legend="Calendar" value={calendar.kind} options={KIND_OPTIONS} onChange={pickKind} />
+      <Together>
+        <ChooseCards legend="Calendar" value={calendar.kind} options={KIND_OPTIONS} onChange={pickKind} />
         {calendar.kind === "months" ? (
-          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2), justifyContent: "space-between" }}>
+          <EndRow
+            end={
+              <Act ref={changeButton} onClick={() => setDialog(calendar)}>
+                Change
+              </Act>
+            }
+          >
             <span style={{ fontSize: theme.font.body14 }}>{calendarSummary(calendar)}</span>
-            <Button ref={changeButton} size="sm" onClick={() => setDialog(calendar)}>
-              Change
-            </Button>
-          </div>
+          </EndRow>
         ) : null}
-      </div>
-      <Section label="It is now" divider={false}>
+      </Together>
+      <Part title="It is now">
         <DateFieldsEditor calendar={calendar} value={date} onChange={(next) => setForm({ ...form, date: next })} composed={composed} showErrors={tried} />
-      </Section>
-      <Switch label="Players see the date and time" help={SHARE_HELP} checked={shown} onChange={setShown} />
-      <Button variant="primary" block search="time.start" onClick={start}>
-        Start the clock
-      </Button>
+      </Part>
+      <TurnOn help={SHARE_HELP} on={shown} onChange={setShown}>
+        Players see the date and time
+      </TurnOn>
+      <ActionRow
+        main={
+          <Main search="time.start" onClick={start}>
+            Start the clock
+          </Main>
+        }
+      />
       {dialog ? (
         <CalendarDialog
           initial={dialog}
@@ -81,6 +89,6 @@ export function StartClock(props: { onStart(id: string): void }) {
           onClose={() => setDialog(null)}
         />
       ) : null}
-    </div>
+    </Parts>
   );
 }

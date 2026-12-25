@@ -246,9 +246,6 @@ const WAYS: { what: string; asks: RegExp; files: readonly string[] }[] = [
       "client/components/kinds/Remove.tsx",
       "client/features/admin/RoomsCard.tsx",
       "client/features/builder/LabelPane.tsx",
-      "client/features/clock/CalendarDialog.tsx",
-      "client/features/clock/SetTimeDialog.tsx",
-      "client/features/clock/TimePanel.tsx",
       "client/features/display/DisplayRoom.tsx",
       "client/features/dm/Access.tsx",
       "client/features/dm/controls.tsx",
@@ -322,7 +319,7 @@ describe("every question asked in place", () => {
 
   test("and a Cancel that turns into its question is armed", () => {
     const turning = files.flatMap((f) => [...f.text.matchAll(/<Button\b((?:[^<>]|=>)*)>\s*\{(?:!?[\w.]+ \? (?:DISCARD|"Cancel")|\w+\.says\(DISCARD, "Cancel")/g)].map((m) => ({ path: f.path, armed: /\sarmed=/.test(m[1]!) })));
-    assert.ok(turning.length >= 5, "Cancel in the forms and the dialogs");
+    assert.ok(turning.length >= 3, "Cancel in the forms and the dialogs that still ask so");
     assert.deepEqual(turning.filter((b) => !b.armed), []);
   });
 
