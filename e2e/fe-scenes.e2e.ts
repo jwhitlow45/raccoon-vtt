@@ -305,6 +305,42 @@ describe("fe-scenes: the list of scenes and its pages", { timeout: 900_000 }, ()
     await button(panel, "Done").click();
   });
 
+  test("fe10scenes-3b. a scene goes to the folder picked, or to a new one, once Move is pressed, and a pick alone moves nothing", async () => {
+    for (const [size, scale] of [[WIDE, 1], [{ width: 390, height: 844 }, 1], [{ width: 320, height: 568 }, 1.3]] as const) {
+      const at = `${size.width}x${size.height}@${scale * 100}`;
+      const panel = await reopenAt(size, scale);
+      const folderDialog = async () => {
+        await dm.waitForTimeout(PAST);
+        await button(panel, "More for Road").click();
+        await dm.getByRole("menuitem", { name: /^Move to folder…/ }).click();
+        const dialog = dm.getByRole("dialog", { name: "Move Road to a folder" });
+        await dialog.waitFor();
+        await dm.waitForTimeout(PAST);
+        return dialog;
+      };
+      const folder = () => sceneAt(run.road).folder;
+      const from = folder();
+      let dialog = await folderDialog();
+      assert.equal(await dialog.getByRole("radio", { name: "No folder", exact: true }).isChecked(), from === undefined, `${at}: it starts on where the scene is`);
+      await shots.take(dm, `fe10scenes-folder-${at}`);
+      await dialog.getByRole("radio", { name: "Act one", exact: true }).check();
+      await dm.waitForTimeout(300);
+      assert.equal(folder(), from, `${at}: the pick alone moved it`);
+      await button(dialog, "Move").click();
+      await waitFor("the Road in Act one", () => folder() === "Act one" || null);
+      await dialog.waitFor({ state: "detached" });
+
+      dialog = await folderDialog();
+      await dialog.getByRole("radio", { name: "New folder", exact: true }).check();
+      await dialog.getByRole("textbox", { name: "New folder name" }).fill("Act nine");
+      await shots.take(dm, `fe10scenes-folder-new-${at}`);
+      await dm.keyboard.press("Enter");
+      await waitFor("the Road in Act nine", () => folder() === "Act nine" || null);
+      await ops.send({ t: "scene.update", sceneId: run.road, patch: { folder: null } });
+      await waitFor("the Road out again", () => folder() === undefined || null);
+    }
+  });
+
   test("fe10scenes-4. Delete at the end of the settings asks under itself, and a double tap deletes nothing", async () => {
     for (const [size, scale] of [[WIDE, 1], [PHONE, 1], [{ width: 320, height: 568 }, 1.3]] as const) {
       const at = `${size.width}x${size.height} ${scale * 100}%`;
