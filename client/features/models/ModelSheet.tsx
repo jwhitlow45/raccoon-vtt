@@ -3,6 +3,7 @@ import { MODEL_LIMITS } from "#shared/limits.ts";
 import type { ImageRef } from "#shared/model.ts";
 import { Button } from "../../components/Button.tsx";
 import { DiscardQuestion, ONE_ROW, ONE_ROW_CANCEL } from "../../components/Dialog.tsx";
+import { aboutOf } from "../../components/kinds/asking.ts";
 import { Loading } from "../../components/Loading.tsx";
 import { Help, SectionLabel } from "../../components/Panel.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
@@ -228,6 +229,7 @@ function OpenSheet(props: SheetProps) {
             Choose another file
           </Button>
           <RemoveModel
+            about={aboutOf(props.wearers)}
             onConfirm={() => {
               focusChooser.current = true;
               session.remove();
@@ -248,6 +250,7 @@ function OpenSheet(props: SheetProps) {
           {/* A group whose tokens wear different models has no stored views, and still takes them all off. */}
           {anyModel ? (
             <RemoveModel
+              about={aboutOf(props.wearers)}
               onConfirm={() => {
                 focusChooser.current = true;
                 session.remove();
@@ -294,10 +297,10 @@ function OpenSheet(props: SheetProps) {
 }
 
 /** Remove model: two taps for everyone, since a player has no Undo for it (D-261127-370, 416). */
-function RemoveModel(props: { onConfirm(): void }) {
+function RemoveModel(props: { about: string; onConfirm(): void }) {
   return (
     <>
-      <ConfirmButton icon="delete" confirm="Tap again to remove" describedBy="model-remove-what" onConfirm={props.onConfirm}>
+      <ConfirmButton about={props.about} icon="delete" confirm="Tap again to remove" describedBy="model-remove-what" onConfirm={props.onConfirm}>
         Remove model
       </ConfirmButton>
       <span id="model-remove-what" style={VISUALLY_HIDDEN}>

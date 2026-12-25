@@ -13,7 +13,7 @@ const { RoomScope, RoomScopeProvider } = await import("../state/scope.ts");
 const { headerSections, pageDots } = await import("./HeaderDots.tsx");
 const { SheetHeader } = await import("./SheetHeader.tsx");
 
-const REMOVE: HeaderMenuItem = { id: "delete", kind: "remove", title: "Delete encounter" };
+const REMOVE: HeaderMenuItem = { id: "delete", kind: "remove", title: "Delete encounter", about: "e1" };
 const COPY: HeaderMenuItem = { id: "copy", kind: "act", title: "Duplicate", icon: "copy" };
 const page = (over: Partial<PanelHeader> = {}): PanelHeader => ({ title: "Goblin ambush", parent: "Encounters", id: "e1", onBack() {}, menu: { label: "More for this encounter", items: [REMOVE], onPick() {} }, ...over });
 

@@ -378,6 +378,7 @@ function BlockRow(props: { block: CompanionBlock; open: boolean; onToggle(): voi
       </Acts>
       <StatBlockView view={viewOf(block)} source={block.fromSrd ? "srd" : "room"} credit={block.fromSrd !== undefined} />
       <AwayRow
+        about={block.id}
         lost="Companions using it keep their numbers and show that it was deleted."
         question={`Delete ${block.name}?`}
         busy={remove.waiting}

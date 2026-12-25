@@ -45,9 +45,9 @@ function Own(props: { deed(): void }) {
 
 const ASKERS: Record<string, Asker> = {
   "a Button": (deed) => createElement(Own, { deed }),
-  "the scenes' ConfirmButton": (deed) => createElement(Scenes.ConfirmButton, { label: "Fog all", confirm: "Tap again", onConfirm: deed }),
-  "the tools' ConfirmButton": (deed) => createElement(Tools.ConfirmButton, { label: "Clear all", confirm: "Tap again", onConfirm: deed }),
-  "the tokens' ConfirmButton": (deed) => createElement(Tokens.ConfirmButton, { confirm: "Tap again", onConfirm: deed, children: "Delete" }),
+  "the scenes' ConfirmButton": (deed) => createElement(Scenes.ConfirmButton, { about: "hall", label: "Fog all", confirm: "Tap again", onConfirm: deed }),
+  "the tools' ConfirmButton": (deed) => createElement(Tools.ConfirmButton, { about: "hall", label: "Clear all", confirm: "Tap again", onConfirm: deed }),
+  "the tokens' ConfirmButton": (deed) => createElement(Tokens.ConfirmButton, { about: "goblin", confirm: "Tap again", onConfirm: deed, children: "Delete" }),
 };
 
 /** What an asker does as its one button is pressed at these times after its first press. */
@@ -97,7 +97,7 @@ describe("a question asked in place", () => {
 
   test("leaves a button too narrow for Again? its own words", (t) => {
     layOut(t);
-    const page = live(createElement("div", null, createElement(Scenes.ConfirmButton, { label: "Fog", confirm: "Tap again", onConfirm() {} }), createElement("i")));
+    const page = live(createElement("div", null, createElement(Scenes.ConfirmButton, { about: "hall", label: "Fog", confirm: "Tap again", onConfirm() {} }), createElement("i")));
     const button = () => page.page.body.all().find((n) => n.type === "button")!;
     page.click(button(), performance.now());
     assert.equal(button().words, "Fog");

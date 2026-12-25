@@ -7,10 +7,11 @@ import { gridOfShape, isHex, sceneGrid } from "#shared/rules/grid.ts";
 import { LossRow } from "../../components/DeletePart.tsx";
 import { useExpansionFocus } from "../../components/expansionFocus.ts";
 import { ErrorText } from "../../components/Field.tsx";
-import { Act, ActFile, Acts, ChooseLong, ChooseOne, Leave, Line, Part, Parts, Remove, TickBox, Together, TurnOn, Type } from "../../components/kinds/index.ts";
+import { aboutOf, Act, ActFile, Acts, ChooseLong, ChooseOne, Leave, Line, Part, Parts, Remove, TickBox, Together, TurnOn, Type } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
 import { Help, Note } from "../../components/Panel.tsx";
 import { SettingRow } from "../../components/SettingRow.tsx";
+import { useArmed } from "../../components/useArmed.ts";
 import { useEscapeDiscard } from "../../lib/escape.ts";
 import { SAVED_VALUE_ATTR, useUnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
@@ -163,7 +164,7 @@ export function SceneSettings(props: { scene: Scene; scenes: readonly Scene[]; c
                   </Act>
                 </Line>
                 <LossRow lost="Clearing takes away every floor, wall, door, height, stair, label, light and stamp.">
-                  <Remove onRemove={() => actions.dispatch({ t: "build.clear", sceneId: scene.id })}>Clear the build</Remove>
+                  <Remove about={scene.id} onRemove={() => actions.dispatch({ t: "build.clear", sceneId: scene.id })}>Clear the build</Remove>
                 </LossRow>
               </Together>
             </Module>
@@ -487,11 +488,10 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
   );
   const firstFog = fogsWithFirstMap(scene, hasBuild);
   /** On the players' scene: the DM has read the warning, and the picker is out. */
-  const [armed, setArmed] = useState(false);
+  const [armed, setArmed] = useArmed(scene.id);
   const [fogIt, setFogIt] = useState(true);
   // The picked image reads the fog choice, so a sheet's swipe springs back while the picker is out with it changed (docs/design/design-v1-sheet-swipe.md 4.5).
   useUnsavedInput(armed && !fogIt);
-  useEffect(() => setArmed(false), [scene.id]);
   /*
    * The question opens under the button that asks it. Focus follows: to the
    * picker, which names the warning over it as its description, and back
@@ -712,7 +712,7 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
           {parts.fogHelp ? <Help>Fog turns on with the first map, as for a scene made from a map.</Help> : null}
           {map ? (
             <LossRow lost={phaseCount > 1 ? `Removing it takes all ${phaseCount} map phases with it.` : undefined}>
-              <Remove onRemove={() => actions.dispatch({ t: "scene.setMap", sceneId: scene.id, map: null })}>Remove map image</Remove>
+              <Remove about={aboutOf(scene.id, map.assetId, scene.phases?.map((p) => p.id))} onRemove={() => actions.dispatch({ t: "scene.setMap", sceneId: scene.id, map: null })}>Remove map image</Remove>
             </LossRow>
           ) : null}
         </Together>

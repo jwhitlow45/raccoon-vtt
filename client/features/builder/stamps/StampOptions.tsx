@@ -171,6 +171,7 @@ export function useStampSlots(input: { more(): HTMLElement | null }): { slots: S
         compact: true,
         control: (
           <ConfirmButton
+            about={selected.id}
             icon="delete"
             label="Delete"
             confirm="Tap again to delete"

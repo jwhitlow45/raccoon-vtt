@@ -35,7 +35,8 @@ export { ChooseOne, PickAny, Pill, SwitchView, type Choice } from "./Choices.tsx
 export { Go, GoLink, GoRow } from "./Go.tsx";
 export { Open, OpenLine } from "./Open.tsx";
 export { Fold, Part, Parts, Together } from "./Parts.tsx";
-export { AskRow, Remove, RemoveStep } from "./Remove.tsx";
+export { aboutOf } from "./asking.ts";
+export { AskRow, Remove, RemoveStep, wordsOf } from "./Remove.tsx";
 export { RemoveDialog } from "./RemoveDialog.tsx";
 export type { RemoveSign } from "./signs.ts";
 export { Step } from "./Step.tsx";

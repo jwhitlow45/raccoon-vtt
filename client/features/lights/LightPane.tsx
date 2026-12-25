@@ -182,6 +182,7 @@ function LightEditor(props: { light: Light; onClose(): void; sheet: boolean; con
       </div>
       <PaneFooter>
         <ConfirmButton
+          about={light.id}
           icon="delete"
           iconOnly
           label="Delete"

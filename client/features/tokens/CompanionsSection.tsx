@@ -382,6 +382,7 @@ export function CompanionForm(props: {
         </>
       ) : null}
       <ImageField
+        about={formId}
         value={draft.image ?? undefined}
         onChange={(image) => set({ image })}
         shape={draft.what === "effect" ? "square" : "circle"}

@@ -9,8 +9,10 @@ import { Checkbox } from "../../components/Checkbox.tsx";
 import { Empty } from "../../components/Empty.tsx";
 import { ErrorText, FieldRow, Input, Select } from "../../components/Field.tsx";
 import { Icon } from "../../components/Icon.tsx";
+import { aboutOf } from "../../components/kinds/asking.ts";
 import { Help, Note, Section } from "../../components/Panel.tsx";
 import { Row, RowList } from "../../components/Row.tsx";
+import { useAnswersOnceRead } from "../../components/useAnswers.ts";
 import { AskingLine, useAskingPlace } from "../../components/useAskingPlace.tsx";
 import { SHOWS_ATTR } from "../../lib/doubleTap.ts";
 import { handFocusNow, pressedControl } from "../../lib/handFocus.ts";
@@ -286,6 +288,8 @@ export function PartyLongRest() {
   const party = view ? partyBarCharacters(view) : [];
   const resting = party.filter((c) => c.actor.life === "alive" && c.actor.hp.cur >= 1);
   const left = party.length - resting.length;
+  // Another member may change who rests, and with it what the card says, while it is open.
+  const answers = useAnswersOnceRead(aboutOf(resting.map((c) => c.id), left));
   const outsiders = Object.values(view?.characters ?? {}).filter((c) => c !== undefined).length > party.length;
   const offId = useId();
   const off =
@@ -348,7 +352,8 @@ export function PartyLongRest() {
           variant="primary"
           size="sm"
           style={{ flex: 1 }}
-          onClick={() => {
+          onClick={(e) => {
+            if (!answers(e.timeStamp)) return;
             dispatchGesture(actions, partyRestOps(resting.map((c) => c.id), moveClock, randomTag()));
             setAsking(false);
             setMoves(true);
@@ -520,7 +525,7 @@ function NewCharacter(props: { formId: string; since: number; onDone(id: string 
 
   return (
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2), fontSize: theme.font.body14 }}>
-      <ImageField value={image ?? undefined} onChange={setImage} shape="circle" aspect={1} canEdit ring={theme.color.ally} />
+      <ImageField about={props.formId} value={image ?? undefined} onChange={setImage} shape="circle" aspect={1} canEdit ring={theme.color.ally} />
       <FieldRow label="Name" fill>
         <Input aria-label="Name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} error={error !== null} style={{ flex: 1 }} />
       </FieldRow>

@@ -52,7 +52,7 @@ describe("stable widths (6.2)", () => {
   });
 
   test("a confirm button outside a slot shows only its words, as in a pane on the map", () => {
-    const markup = html(createElement(ConfirmButton, { label: "Delete", confirm: "Tap again to delete", onConfirm: () => {} }));
+    const markup = html(createElement(ConfirmButton, { about: "light", label: "Delete", confirm: "Tap again to delete", onConfirm: () => {} }));
     assert.doesNotMatch(markup, /Tap again/);
   });
 });

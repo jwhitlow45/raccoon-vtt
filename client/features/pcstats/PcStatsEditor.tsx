@@ -11,7 +11,7 @@ import { ABILITY_ABBR, ABILITY_NAMES, SKILLS } from "#shared/rules/skills.ts";
 import { signed } from "#shared/statBlock.ts";
 import { Dialog, DiscardQuestion } from "../../components/Dialog.tsx";
 import { Held } from "../../components/Held.tsx";
-import { Act, ActionRow, Acts, Add, Fold, Go, Leave, Main, Open, Remove, TickBox } from "../../components/kinds/index.ts";
+import { aboutOf, Act, ActionRow, Acts, Add, Fold, Go, Leave, Main, Open, Remove, TickBox } from "../../components/kinds/index.ts";
 import { AskRow } from "../../components/kinds/Remove.tsx";
 import { Field, Input, Select, TextArea } from "../../components/Field.tsx";
 import { Notice } from "../../components/Notice.tsx";
@@ -361,7 +361,7 @@ function BlockEditor(props: { characterId: string; start?: PcStatsStart; on: Non
   const foot = (row: ReactElement) => (
     <div {...guard} style={{ flex: "1 1 100%", minWidth: 0 }}>
       {leaving ? (
-        <AskRow leave="Keep editing" onLeave={() => setLeaving(false)} onRemove={() => send({ t: "close" })}>
+        <AskRow about={aboutOf(draft, pasted, ddbLink, ddbJson)} leave="Keep editing" onLeave={() => setLeaving(false)} onRemove={() => send({ t: "close" })}>
           Discard
         </AskRow>
       ) : (
@@ -1311,7 +1311,7 @@ function RollRow(props: { ref?: Ref<HTMLDivElement>; roll: PcRoll; stats: PcStat
             <Add disabled={roll.dice.length >= MAX_PC_DICE_PARTS} onClick={() => set({ dice: [...roll.dice, { formula: "" }] })}>
               Add dice
             </Add>
-            <Remove aria-label={`Remove ${title}`} onRemove={props.onRemove}>
+            <Remove about={roll.id} aria-label={`Remove ${title}`} onRemove={props.onRemove}>
               Remove
             </Remove>
           </div>
@@ -1400,7 +1400,10 @@ function PartFields(props: { roll: PcRoll; part: PcDice; index: number; onChange
         </Labeled>
       ) : null}
       <div style={{ display: "flex", justifyContent: "flex-end" }}>
-        <Remove onRemove={props.onRemove}>Remove these dice</Remove>
+        {/* Dice have no id. So the question is about all of the roll's with the place among them, and any change of them takes it back. */}
+        <Remove about={aboutOf(roll.id, roll.dice, props.index)} onRemove={props.onRemove}>
+          Remove these dice
+        </Remove>
       </div>
     </fieldset>
   );

@@ -137,7 +137,9 @@ function LiveRemove() {
   const [gone, setGone] = useState(0);
   return (
     <div data-gone={gone} style={{ display: "flex", maxWidth: "100%" }}>
-      <Remove onRemove={() => setGone(gone + 1)}>Delete</Remove>
+      <Remove about={String(gone)} onRemove={() => setGone(gone + 1)}>
+        Delete
+      </Remove>
     </div>
   );
 }
@@ -197,7 +199,7 @@ function LiveMenu(props: { busy?: boolean }) {
                 { id: "split", kind: "act", title: "Split the fight\u2026", disabled: true, description: "No fight is under way." },
               ],
             },
-            { key: "remove", separator: true, items: [{ id: "delete", kind: "remove", title: "Delete encounter", ...(props.busy === undefined ? null : { busy: props.busy, busyWords: "Deleting" }) }] },
+            { key: "remove", separator: true, items: [{ id: "delete", kind: "remove", title: "Delete encounter", about: "ambush", ...(props.busy === undefined ? null : { busy: props.busy, busyWords: "Deleting" }) }] },
           ]}
         />
       </Popover>
@@ -389,7 +391,7 @@ function LiveStepAsk() {
         Delete the scene
       </Remove>
       {asks ? (
-        <RemoveStep lost="The scene, its fog and its 3 notes are gone for good." onLeave={() => setAsks(false)} onRemove={() => setAsks(false)}>
+        <RemoveStep about="the scene" lost="The scene, its fog and its 3 notes are gone for good." onLeave={() => setAsks(false)} onRemove={() => setAsks(false)}>
           Delete the scene
         </RemoveStep>
       ) : null}
@@ -417,7 +419,7 @@ function LiveDialogAsk(props: { fails?: boolean }) {
         Forget room
       </Remove>
       {asks ? (
-        <RemoveDialog title="Forget The Drowned Abbey?" busy={busy} busyWords="Forgetting" lost="It leaves this device's list. The room stays as it is, and its link brings you back." onLeave={() => close("cancel")} onRemove={() => (props.fails ? setBusy(true) : close("deed"))}>
+        <RemoveDialog about="the-drowned-abbey" title="Forget The Drowned Abbey?" busy={busy} busyWords="Forgetting" lost="It leaves this device's list. The room stays as it is, and its link brings you back." onLeave={() => close("cancel")} onRemove={() => (props.fails ? setBusy(true) : close("deed"))}>
           Forget room
         </RemoveDialog>
       ) : null}
@@ -442,7 +444,7 @@ function PictureRow() {
       detail="AC 15"
       leading={<span style={{ width: 40, height: 40, borderRadius: theme.radius.md, background: theme.color.softFill }} />}
       beside={[
-        <Remove key="r" onRemove={nothing} alone>
+        <Remove key="r" about="goblin-boss" onRemove={nothing} alone>
           Delete Goblin Boss
         </Remove>,
         <Open key="o" open={false} sign="dots">
@@ -561,19 +563,19 @@ const KINDS: readonly Parameters<typeof Kind>[0][] = [
       ["Armed", <Press kind="remove" state="armed" face={{ before: <Sign name={SIGNS.bin} />, words: asQuestion("Delete") }} others={[{ before: <Sign name={SIGNS.bin} />, words: "Delete" }]} />],
       [
         "Off",
-        <Remove onRemove={nothing} disabled>
+        <Remove about="the scene" onRemove={nothing} disabled>
           Delete
         </Remove>,
       ],
       [
         "Busy",
-        <Remove onRemove={nothing} busy busyWords="Deleting">
+        <Remove about="the scene" onRemove={nothing} busy busyWords="Deleting">
           Delete
         </Remove>,
       ],
       [
         "A person leaves",
-        <Remove onRemove={nothing} sign="door">
+        <Remove about="the scene" onRemove={nothing} sign="door">
           Sign out
         </Remove>,
       ],
@@ -591,7 +593,7 @@ const KINDS: readonly Parameters<typeof Kind>[0][] = [
       ],
       [
         "Ends what is under way",
-        <Remove onRemove={nothing} sign="flag">
+        <Remove about="the fight" onRemove={nothing} sign="flag">
           End the fight
         </Remove>,
       ],
@@ -607,17 +609,17 @@ const KINDS: readonly Parameters<typeof Kind>[0][] = [
           Mark dead
         </Remove>,
       ],
-      ["The longest that asks here", <Remove onRemove={nothing}>Change the password</Remove>],
-      ["With a long name", <Remove onRemove={nothing}>Delete Bartholomew Featherstonehaugh</Remove>],
+      ["The longest that asks here", <Remove about="the password" onRemove={nothing}>Change the password</Remove>],
+      ["With a long name", <Remove about="bartholomew" onRemove={nothing}>Delete Bartholomew Featherstonehaugh</Remove>],
       [
         "Alone in a row",
-        <Remove onRemove={nothing} alone>
+        <Remove about="the scene" onRemove={nothing} alone>
           Delete Goblin
         </Remove>,
       ],
       [
         "Alone, busy",
-        <Remove onRemove={nothing} alone busy busyWords="Deleting">
+        <Remove about="the scene" onRemove={nothing} alone busy busyWords="Deleting">
           Delete Goblin
         </Remove>,
       ],
@@ -861,7 +863,7 @@ const KINDS: readonly Parameters<typeof Kind>[0][] = [
           onClick={nothing}
           detail="AC 15"
           beside={[
-            <Remove key="r" onRemove={nothing} alone>
+            <Remove key="r" about="goblin" onRemove={nothing} alone>
               Delete Goblin
             </Remove>,
             <Open key="o" open={false} sign="dots">
@@ -1190,7 +1192,7 @@ const ROWS: readonly (readonly [string, ReactNode])[] = [
       <span style={{ flex: "1 1 auto", minWidth: 0 }}>Goblin</span>
       <Line>
         <Step label="How many" value={3} min={1} max={8} onChange={nothing} />
-        <Remove onRemove={nothing} alone>
+        <Remove about="goblin" onRemove={nothing} alone>
           Take out Goblin
         </Remove>
       </Line>
@@ -1201,12 +1203,12 @@ const ROWS: readonly (readonly [string, ReactNode])[] = [
     <Together>
       <Line>
         <Add onClick={nothing}>Note</Add>
-        <Remove onRemove={nothing} alone>
+        <Remove about="the list" onRemove={nothing} alone>
           Delete the list
         </Remove>
       </Line>
       <Line>
-        <Remove onRemove={nothing} alone>
+        <Remove about="the entry" onRemove={nothing} alone>
           Delete the entry
         </Remove>
         <Go onClick={nothing}>Journal</Go>
@@ -1253,7 +1255,7 @@ const ROWS: readonly (readonly [string, ReactNode])[] = [
         <>
           <Act onClick={nothing}>Preview for everyone</Act>
           <Act onClick={nothing}>Duplicate</Act>
-          <Remove onRemove={nothing}>Delete</Remove>
+          <Remove about="the scene" onRemove={nothing}>Delete</Remove>
         </>
       }
     />,
@@ -1261,7 +1263,7 @@ const ROWS: readonly (readonly [string, ReactNode])[] = [
   ["Only a way out", <ActionRow leave={<Leave onClick={nothing}>Done</Leave>} />],
   [
     "A question",
-    <RemoveStep lost="The scene, its fog and its 3 notes are gone for good." onLeave={nothing} onRemove={nothing}>
+    <RemoveStep about="the scene" lost="The scene, its fog and its 3 notes are gone for good." onLeave={nothing} onRemove={nothing}>
       Delete the scene
     </RemoveStep>,
   ],
@@ -1310,7 +1312,7 @@ function ShortPage() {
                   </Together>
                 ))}
               </Part>
-              <Remove onRemove={nothing}>End fight</Remove>
+              <Remove about="the fight" onRemove={nothing}>End fight</Remove>
               <div>
                 Round 3
                 <span data-late="" tabIndex={-1} style={VISUALLY_HIDDEN}>
@@ -1343,7 +1345,7 @@ function FoldedFoot(props: { foot: boolean }) {
         <Parts>
           <Together>
             <GoRow onClick={nothing}>Goblin</GoRow>
-            <Remove onRemove={nothing}>End fight</Remove>
+            <Remove about="the fight" onRemove={nothing}>End fight</Remove>
           </Together>
           <div>
             <Fold title="Results" keep open={open} onToggle={() => setOpen(!open)}>

@@ -106,7 +106,7 @@ export function FloorPage(props: { floor: Scene; selectName: boolean; onBack(): 
           </Act>
         </Line>
       </Together>
-      <DeletePart search="scenes.floor.remove" lost={`Removes ${floor.floor.name} with everything on it. Undo brings it back.`} why={remove} ask={`Remove ${floor.floor.name} and everything on it?`} deed="Remove floor" onRemove={removeFloor}>
+      <DeletePart about={floor.id} search="scenes.floor.remove" lost={`Removes ${floor.floor.name} with everything on it. Undo brings it back.`} why={remove} ask={`Remove ${floor.floor.name} and everything on it?`} deed="Remove floor" onRemove={removeFloor}>
         Remove floor
       </DeletePart>
     </div>

@@ -5,7 +5,9 @@ import type { IconName } from "../../components/Icon.tsx";
 import { buttonLook } from "../../components/looks.ts";
 import { FieldRow as PanelFieldRow, fieldStyle, NUMBER_FIELD_WIDTH, Select as FieldSelect, useRowHint } from "../../components/Field.tsx";
 import { useHeld } from "../../components/Held.tsx";
+import { aboutOf, wordsOf } from "../../components/kinds/index.ts";
 import { Help, Section as PanelSection } from "../../components/Panel.tsx";
+import { useArmed } from "../../components/useArmed.ts";
 import { AskingLine, useAskingPlace } from "../../components/useAskingPlace.tsx";
 import { isComposing } from "../../lib/composing.ts";
 import { hasKeyboard, isCoarsePointer } from "../../lib/device.ts";
@@ -551,6 +553,7 @@ export function Stepper(props: {
  * did that with pointerWords(template, names) because the words hold a name.
  */
 export function ConfirmButton(props: {
+  about: string;
   onConfirm(): void;
   children: ReactNode;
   confirm: string;
@@ -564,7 +567,7 @@ export function ConfirmButton(props: {
   /** The icon alone until armed, then the icon and the confirm words (docs/design/design-v1-icons.md 3.1 rule 6). */
   iconOnly?: boolean;
 }) {
-  const [armed, setArmed] = useState(false);
+  const [armed, setArmed] = useArmed(aboutOf(props.about, wordsOf(props.children), props.label, props.confirm));
   const place = useAskingPlace(armed);
   useEffect(() => {
     if (!armed) return;

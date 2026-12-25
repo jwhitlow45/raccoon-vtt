@@ -7,6 +7,7 @@ import { isCoarsePointer } from "../../lib/device.ts";
 import { TAP_SLOP_PX } from "../../lib/gestures.ts";
 import { boardPickOf, pressGap } from "../../canvas/boardPick.ts";
 import { Icon, type IconName } from "../../components/Icon.tsx";
+import { aboutOf } from "../../components/kinds/asking.ts";
 import { Segmented } from "../../components/Segmented.tsx";
 import { memberColorName } from "../../components/Swatches.tsx";
 import { MEMBER_COLORS, theme } from "../../lib/theme.ts";
@@ -493,7 +494,7 @@ function DrawOptions(props: { role: "dm" | "player" }) {
           id: "clearAll",
           priority: 9,
           always: true,
-          control: <ConfirmButton icon="eraser" label="Clear all" confirm="Tap again to clear all" armedMs={CLEAR_ALL_ARMED_MS} disabled={!sceneId} onConfirm={() => sceneId && actions.dispatch({ t: "drawing.clear", sceneId, scope: "all" })} />,
+          control: <ConfirmButton about={aboutOf(sceneId)} icon="eraser" label="Clear all" confirm="Tap again to clear all" armedMs={CLEAR_ALL_ARMED_MS} disabled={!sceneId} onConfirm={() => sceneId && actions.dispatch({ t: "drawing.clear", sceneId, scope: "all" })} />,
         },
       ]}
     />

@@ -206,6 +206,7 @@ export function CharacterPage(props: { character: Character; close: PanelClose; 
         return (
           <PanelFold key={id} title="Image" icon="image" search="character.image" fold={fold("page.image")}>
             <ImageField
+              about={character.id}
               value={character.defaultImage}
               onChange={setImage}
               shape="circle"
@@ -434,7 +435,7 @@ function RemoveCharacter(props: { character: Character; dm: boolean; onDelete():
   const waiting = useAnyPending(sent === null ? [] : [sent]);
   return (
     <Section>
-      <AwayRow lost={deleteWarning({ tokens: tokens ?? {}, encounter }, character, props.dm)} question={`Delete ${character.name}?`} busy={waiting} busyWords="Deleting" onRemove={() => setSent(props.onDelete())}>
+      <AwayRow key={character.id} about={character.id} lost={deleteWarning({ tokens: tokens ?? {}, encounter }, character, props.dm)} question={`Delete ${character.name}?`} busy={waiting} busyWords="Deleting" onRemove={() => setSent(props.onDelete())}>
         Delete
       </AwayRow>
     </Section>

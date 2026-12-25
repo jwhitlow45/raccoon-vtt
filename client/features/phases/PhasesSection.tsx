@@ -3,6 +3,7 @@ import type { MapPhase, Scene } from "#shared/model.ts";
 import { LIMITS } from "#shared/limits.ts";
 import { Button } from "../../components/Button.tsx";
 import { ErrorText, Input } from "../../components/Field.tsx";
+import { aboutOf } from "../../components/kinds/asking.ts";
 import { Loading, Spinner } from "../../components/Loading.tsx";
 import { buttonLook } from "../../components/looks.ts";
 import { Help } from "../../components/Panel.tsx";
@@ -141,6 +142,7 @@ export function PhasesSection(props: { scene: Scene }) {
         {phases.map((phase, i) => (
           <PhaseRow
             key={phase.id || "first"}
+            about={aboutOf(scene.id, phase.id)}
             phase={phase}
             showing={phase.id === active}
             editing={editing === phase.id}
@@ -206,6 +208,8 @@ export function PhasesSection(props: { scene: Scene }) {
 const ellipsis = { display: "block", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } as const;
 
 function PhaseRow(props: {
+  /** The scene and the phase, since the first phase of every scene has the same id. */
+  about: string;
   phase: MapPhase;
   showing: boolean;
   editing: boolean;
@@ -254,7 +258,7 @@ function PhaseRow(props: {
             <Button size="sm" icon="arrowDown" iconOnly="always" aria-label={`Move ${phase.name} down`} disabled={props.last} onClick={() => props.onMove(1)} />
           </div>
           {props.canRemove ? (
-            <ConfirmButton {...props.remove} onConfirm={props.onRemove} />
+            <ConfirmButton about={props.about} {...props.remove} onConfirm={props.onRemove} />
           ) : null}
         </div>
       ) : null}

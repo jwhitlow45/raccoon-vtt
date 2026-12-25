@@ -161,7 +161,7 @@ export function SoundPage(props: { sound: Sound; onDeleted(): void }) {
         </Line>
         <Help>{LISTEN_HELP}</Help>
       </Together>
-      <DeletePart lost={DELETE_SOUND_LOST} why={refusal} ask={`Delete ${name}?`} deed="Delete sound" onRemove={remove}>
+      <DeletePart about={sound.id} lost={DELETE_SOUND_LOST} why={refusal} ask={`Delete ${name}?`} deed="Delete sound" onRemove={remove}>
         Delete sound
       </DeletePart>
     </Parts>

@@ -19,7 +19,7 @@ import {
 } from "#shared/statBlock.ts";
 import { Dialog, DiscardQuestion } from "../../components/Dialog.tsx";
 import { Held } from "../../components/Held.tsx";
-import { Act, ActFile, ActionRow, Acts, Add, AskRow, ChooseLong, FillIn, Leave, Line, Main, Part, Parts, Remove, Together, Type, TypeAlone, TypeLong } from "../../components/kinds/index.ts";
+import { aboutOf, Act, ActFile, ActionRow, Acts, Add, AskRow, ChooseLong, FillIn, Leave, Line, Main, Part, Parts, Remove, Together, Type, TypeAlone, TypeLong } from "../../components/kinds/index.ts";
 import { Markdown } from "../../components/Markdown.tsx";
 import { Notice } from "../../components/Notice.tsx";
 import { Loading } from "../../components/Loading.tsx";
@@ -374,7 +374,7 @@ export function MonsterEditor(props: {
   const footer = (
     <div data-shows={leaving ? "leaving" : "editing"} style={{ flex: "1 1 100%", minWidth: 0 }}>
       {leaving ? (
-        <AskRow leave="Keep editing" onLeave={() => setLeaving(false)} onRemove={props.onClose}>
+        <AskRow about={aboutOf(draft)} leave="Keep editing" onLeave={() => setLeaving(false)} onRemove={props.onClose}>
           Discard
         </AskRow>
       ) : (
@@ -446,7 +446,7 @@ export function MonsterEditor(props: {
                 file={{ accept, reading, locked: leaving || gone, dragging, notice: fileNotice, onFile: pick }}
               />
               <Part title={target ? "Picture" : "Token image"}>
-                <MonsterImageField value={draft.defaultImage} onChange={(image) => setDraft((d) => withImage(d, image))} name={draft.name} onOpen={setImageOpen} />
+                <MonsterImageField about={aboutOf(target, opened.monster?.id)} value={draft.defaultImage} onChange={(image) => setDraft((d) => withImage(d, image))} name={draft.name} onOpen={setImageOpen} />
                 <Help>
                   {target
                     ? "Each companion added from this stat block starts with this picture."
@@ -816,7 +816,8 @@ function Entries(props: { section: SectionKey; title: string; entries: StatBlock
             <Together>
               {entries.map((entry, i) => (
                 <EntryEditor
-                  key={ids[i] ?? i}
+                  key={ids[i]!}
+                  id={ids[i]!}
                   entry={entry}
                   index={i}
                   count={entries.length}
@@ -848,6 +849,7 @@ function Entries(props: { section: SectionKey; title: string; entries: StatBlock
 }
 
 function EntryEditor(props: {
+  id: string;
   entry: StatBlockEntry;
   index: number;
   count: number;
@@ -867,7 +869,7 @@ function EntryEditor(props: {
           <Act alone="boxed" icon="arrowDown" why={props.index === props.count - 1 ? "It is the last already." : undefined} onClick={() => props.onMove(1)}>
             {`Move ${where} down`}
           </Act>
-          <Remove alone onRemove={props.onRemove}>
+          <Remove about={aboutOf(props.id, props.entry)} alone onRemove={props.onRemove}>
             {`Remove ${where}`}
           </Remove>
         </Line>

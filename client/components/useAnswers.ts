@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { PRESS_AGAIN_MS } from "../lib/pressAgain.ts";
 
 /**
@@ -34,4 +34,20 @@ export function useAnswersAbout(): (about: string, asks: boolean, pressedAt: num
     last.current = { about, at: performance.now() };
     return true;
   };
+}
+
+/**
+ * For the button that answers a question which stands open, such as the red
+ * one under "Delete Goblin 2?". It takes no press for half a second after the
+ * question came up, in case that was under a finger that taps twice. Nor does
+ * it for half a second after what the question is `about` has changed
+ * (kinds/asking.ts aboutOf): the words are others now, and nobody has read
+ * them yet.
+ */
+export function useAnswersOnceRead(about: string): (pressedAt: number) => boolean {
+  const since = useRef(0);
+  useLayoutEffect(() => {
+    since.current = performance.now();
+  }, [about]);
+  return (pressedAt) => pressedAt - since.current >= PRESS_AGAIN_MS;
 }

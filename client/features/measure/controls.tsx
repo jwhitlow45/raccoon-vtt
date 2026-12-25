@@ -20,6 +20,7 @@ import { Button } from "../../components/Button.tsx";
 import { Input, Select } from "../../components/Field.tsx";
 import { useHeld } from "../../components/Held.tsx";
 import { Icon, type IconName } from "../../components/Icon.tsx";
+import { aboutOf } from "../../components/kinds/asking.ts";
 import { Loading } from "../../components/Loading.tsx";
 import { buttonLook, choiceLook } from "../../components/looks.ts";
 import { MeasuringContext } from "../../components/measuring.ts";
@@ -28,6 +29,7 @@ import { inPopoverBox, Popover, usePopover, type PopoverHandle } from "../../com
 import type { Rect } from "../../components/popoverPlace.ts";
 import { Segmented, type SegmentedOption } from "../../components/Segmented.tsx";
 import { Swatches, type SwatchOption } from "../../components/Swatches.tsx";
+import { useArmed } from "../../components/useArmed.ts";
 import { accessibleName, VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { KEY_REPEATS } from "../../lib/heldKey.ts";
 import { HoldRepeat, type RepeatValue } from "../../lib/holdRepeat.ts";
@@ -1694,7 +1696,7 @@ const ARMED_MS = 4000;
  * the caller did that with pointerWords(template, names) because the words
  * hold a name.
  */
-export function ConfirmButton(props: { label: string; confirm: string; worded?: true; title?: string; onConfirm(): void; disabled?: boolean; short?: string; armedMs?: number; icon?: IconName; iconOnly?: boolean }) {
+export function ConfirmButton(props: { about: string; label: string; confirm: string; worded?: true; title?: string; onConfirm(): void; disabled?: boolean; short?: string; armedMs?: number; icon?: IconName; iconOnly?: boolean }) {
   const place = useSlotPlace();
   if (place?.at === "measure") return <ConfirmFace {...props} armed={false} form={place.form} />;
   return <LiveConfirm {...props} place={place} />;
@@ -1715,8 +1717,8 @@ function ConfirmFace(props: { label: string; confirm: string; short?: string; wo
   );
 }
 
-function LiveConfirm(props: { label: string; confirm: string; worded?: true; title?: string; onConfirm(): void; disabled?: boolean; short?: string; armedMs?: number; icon?: IconName; iconOnly?: boolean; place: SlotPlace | null }) {
-  const [armed, setArmed] = useState(false);
+function LiveConfirm(props: { about: string; label: string; confirm: string; worded?: true; title?: string; onConfirm(): void; disabled?: boolean; short?: string; armedMs?: number; icon?: IconName; iconOnly?: boolean; place: SlotPlace | null }) {
+  const [armed, setArmed] = useArmed(aboutOf(props.about, props.label, props.confirm, props.title));
   const { task } = usePopoverClose();
   useEffect(() => {
     if (!armed) return;

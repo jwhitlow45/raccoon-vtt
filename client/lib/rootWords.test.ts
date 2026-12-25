@@ -16,7 +16,7 @@ registerHooks({
     const result = next(url, context);
     if (!/\/(scenes\/controls|tokens\/ui|measure\/controls)\.tsx$/.test(url)) return result;
     const source = String(result.source);
-    const armed = source.replaceAll("const [armed, setArmed] = useState(false);", "const [armed, setArmed] = useState(true);");
+    const armed = source.replaceAll("const [armed, setArmed] = useArmed(", "const [armed, setArmed] = ((_about) => [true, () => {}])(");
     assert.notEqual(source, armed, "each ConfirmButton file has its armed state to start on");
     return { ...result, source: armed };
   },
@@ -60,9 +60,9 @@ function kids(parts: string[]): string | string[] {
 
 describe("the three ConfirmButtons word their second press for the pointer", () => {
   const buttons = {
-    "the scenes one": (confirm: string, worded?: true) => createElement(SceneConfirm, { label: "Remove", confirm, ...(worded ? { worded } : null), onConfirm: NOOP }),
-    "the token panel's": (confirm: string, worded?: true) => createElement(TokenConfirm, { confirm, ...(worded ? { worded } : null), onConfirm: NOOP, children: "Delete" }),
-    "the options kit's": (confirm: string, worded?: true) => createElement(OptionsConfirm, { label: "Remove", confirm, ...(worded ? { worded } : null), onConfirm: NOOP }),
+    "the scenes one": (confirm: string, worded?: true) => createElement(SceneConfirm, { about: "it", label: "Remove", confirm, ...(worded ? { worded } : null), onConfirm: NOOP }),
+    "the token panel's": (confirm: string, worded?: true) => createElement(TokenConfirm, { about: "it", confirm, ...(worded ? { worded } : null), onConfirm: NOOP, children: "Delete" }),
+    "the options kit's": (confirm: string, worded?: true) => createElement(OptionsConfirm, { about: "it", label: "Remove", confirm, ...(worded ? { worded } : null), onConfirm: NOOP }),
   };
   for (const [name, button] of Object.entries(buttons)) {
     test(`${name} reads Click on a mouse and Tap on a touch screen`, () => {

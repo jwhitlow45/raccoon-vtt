@@ -3,7 +3,7 @@ import type { Scene } from "#shared/model.ts";
 import { LEAVE_PLAYERS_ASK } from "#shared/limits.ts";
 import { floorsOf } from "#shared/rules/floors.ts";
 import { DeletePart } from "../../components/DeletePart.tsx";
-import { RemoveDialog } from "../../components/kinds/index.ts";
+import { aboutOf, RemoveDialog } from "../../components/kinds/index.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { deleteBlocked, leavesPlayers, sceneAfterDelete } from "./afterDelete.ts";
@@ -15,6 +15,8 @@ export type SceneDelete = {
   floors: number;
   /** The players start on it or on one of its floors, so a delete leaves them with no map. */
   playersHere: boolean;
+  /** What the delete takes, for the question that asks for it (components/kinds/asking.ts aboutOf). */
+  about: string;
   remove(): void;
 };
 
@@ -23,7 +25,8 @@ export type SceneDelete = {
  * players' map goes only with the DM's yes to leaving them with no map until
  * the DM moves them (docs/design/design-v1-player-limits.md 5.1). They can
  * arrive while a menu or a question is open, sent from another DM device, so
- * every place reads `playersHere` as it draws and again as it deletes. Undo
+ * every place reads `playersHere` as it draws and again as it deletes, and a
+ * question about the scene without them starts anew (`about`). Undo
  * brings all of it back, with the players on it.
  */
 export function useSceneDelete(scene: Scene, scenes: readonly Scene[], viewing: boolean): SceneDelete {
@@ -36,6 +39,7 @@ export function useSceneDelete(scene: Scene, scenes: readonly Scene[], viewing: 
     blocked: deleteBlocked(scenes, scene.id),
     floors: floorIds.length,
     playersHere,
+    about: aboutOf(scene.id, floorIds, playersHere),
     remove: () => {
       const next = sceneAfterDelete(scenes, scene.id);
       if (!next) return;
@@ -60,6 +64,7 @@ export function SceneDeleteDialog(props: { scene: Scene; deletion: SceneDelete; 
   const { scene, deletion } = props;
   return (
     <RemoveDialog
+      about={deletion.about}
       title={question(scene, deletion.floors)}
       lost={
         <div style={{ display: "grid", gap: theme.space(2) }}>
@@ -85,7 +90,7 @@ export function SceneDeletePart(props: { scene: Scene; scenes: readonly Scene[] 
   const deletion = useSceneDelete(scene, props.scenes, true);
   const asked = question(scene, deletion.floors);
   return (
-    <DeletePart lost={lostWith(deletion.floors)} why={deletion.blocked} ask={deletion.playersHere ? `${asked} ${LEAVE_PLAYERS_ASK}` : asked} deed="Delete scene" onRemove={deletion.remove}>
+    <DeletePart key={scene.id} about={deletion.about} lost={lostWith(deletion.floors)} why={deletion.blocked} ask={deletion.playersHere ? `${asked} ${LEAVE_PLAYERS_ASK}` : asked} deed="Delete scene" onRemove={deletion.remove}>
       Delete scene
     </DeletePart>
   );

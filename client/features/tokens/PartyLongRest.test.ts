@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import type { Character, RoomClock, RoomState } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { actor, character } from "#shared/testutil.ts";
+import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
 import { markup, tower, words } from "../party/table.testutil.ts";
 
 const { createElement, isValidElement, useState } = await import("react");
@@ -34,7 +35,7 @@ function table(over: (characters: Record<string, Character>) => void = () => {},
   });
 }
 
-type Props = { children?: unknown; onClick?(): void };
+type Props = { children?: unknown; onClick?(e?: { timeStamp: number }): void };
 
 /** The button under `node` that reads `name`. */
 function button(node: unknown, name: string): Props | null {
@@ -62,7 +63,7 @@ function draw(view: RoomState, ...presses: ((tree: unknown) => void)[]): { text:
 }
 
 const opens = (tree: unknown) => button(tree, OPEN)!.onClick!();
-const finishes = (tree: unknown) => button(tree, FINISH)!.onClick!();
+const finishes = (tree: unknown) => button(tree, FINISH)!.onClick!({ timeStamp: PRESS_AGAIN_MS });
 const rested = (sent: readonly ClientOp[]) => sent.flatMap((op) => (op.t === "actor.rest" && "characterId" in op.target ? [op.target.characterId] : []));
 
 describe("the DM's Long Rest for the party", () => {

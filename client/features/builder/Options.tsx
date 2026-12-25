@@ -9,6 +9,7 @@ import { useRoomScope, useScoped } from "../../state/scope.ts";
 import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
 import { ChoiceRows, ChoiceTiles, ConfirmButton, OptButton, OptInput, OptionsStrip, OptSegmented, PickCloses, Stepper, StripWait, ValueChip, type Slot, type StripLine } from "../measure/controls.tsx";
 import { Icon } from "../../components/Icon.tsx";
+import { aboutOf } from "../../components/kinds/asking.ts";
 import { useDelayed } from "../../components/Loading.tsx";
 import { theme } from "../../lib/theme.ts";
 import { BRUSH_MAX, BRUSH_MIN } from "./cells.ts";
@@ -491,6 +492,7 @@ export default function BuilderOptions() {
     always: true,
     control: (
       <ConfirmButton
+        about={aboutOf(sceneId)}
         label="Clear build"
         confirm="Tap again to clear"
         title="Remove every floor, wall, door, height, stair, difficult ground mark, label, light and stamp on this scene"

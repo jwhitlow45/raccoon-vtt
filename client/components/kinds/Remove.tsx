@@ -1,21 +1,25 @@
 import { useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { ESCAPE_FIRST } from "../../lib/escapeFirst.ts";
 import { useReturnOnClose } from "../../lib/opener.ts";
-import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
 import { theme } from "../../lib/theme.ts";
+import { useAnswersOnceRead } from "../useAnswers.ts";
 import { ActionRow } from "./ActionRow.tsx";
 import { Leave } from "./Actions.tsx";
-import { asked, asQuestion, opensStep } from "./asking.ts";
+import { aboutOf, asked, asQuestion, opensStep } from "./asking.ts";
 import { Press, Sign, type Busy, type Face, type OwnProps } from "./Press.tsx";
 import { SIGNS, type RemoveSign } from "./signs.ts";
 import { useAsking } from "./useAsking.ts";
+
+/** How a Remove asks. One that asks in its own place says what it is about, and the others leave that to the question they open. */
+type Way = { asks?: "again"; about: string } | { asks: "step" | "undo"; about?: undefined };
 
 /**
  * Takes something away. It asks first or offers Undo, always:
  *
  * - `again`, for a small deed or one a tap makes good again. The first tap
  *   turns the button's own words into a question, in red, and the second
- *   removes, on the same spot and at the same size.
+ *   removes, on the same spot and at the same size. `about` is what it takes
+ *   away (aboutOf), and once that changes the button stands at rest again.
  * - `step`, for what loses words, can't come back or hurts others. The words
  *   end in dots, and `onRemove` opens a RemoveStep or a RemoveDialog, which
  *   say what is lost.
@@ -28,13 +32,13 @@ import { useAsking } from "./useAsking.ts";
  * `quiet` has its words and its sign and no box, for the end of the line of
  * the value it is about, such as Mark dead beside Hit Points.
  */
-export function Remove(props: Omit<OwnProps, "onClick" | "ref"> & Busy & { children: string; sign?: RemoveSign; asks?: "again" | "step" | "undo"; onRemove(): void } & ({ alone?: boolean; quiet?: undefined } | { alone?: undefined; quiet: true })) {
-  const { children, sign = "bin", asks = "again", alone, quiet, busy, busyWords, onRemove, onBlur, onKeyDown, ...rest } = props;
+export function Remove(props: Omit<OwnProps, "onClick" | "ref"> & Busy & { children: string; sign?: RemoveSign; onRemove(): void } & Way & ({ alone?: boolean; quiet?: undefined } | { alone?: undefined; quiet: true })) {
+  const { children, sign = "bin", asks = "again", about, alone, quiet, busy, busyWords, onRemove, onBlur, onKeyDown, ...rest } = props;
   const again = asks === "again";
   const button = useRef<HTMLButtonElement>(null);
   // Off or busy, a second tap could not act, so nothing is asked.
   const asking = useAsking<"it">(
-    () => busy !== true && rest.disabled !== true,
+    () => (busy === true || rest.disabled === true ? null : aboutOf(about, children, rest["aria-label"])),
     (_, target) => button.current?.contains(target) === true,
   );
   const armed = asking.asks !== null;
@@ -95,9 +99,12 @@ export function Remove(props: Omit<OwnProps, "onClick" | "ref"> & Busy & { child
  *
  * It takes the focus as it opens, so a screen reader starts at what is lost,
  * and gives it back to what opened it. Escape is the way out.
+ *
+ * The words may change while it stands, as when a player comes to the scene
+ * it would delete. A screen reader hears the new ones.
  */
 export function RemoveStep(props: Asks & { lost: ReactNode }) {
-  const { lost, onLeave, busy } = props;
+  const { about, lost, onLeave, busy } = props;
   const lostId = useId();
   const step = useRef<HTMLDivElement>(null);
   useReturnOnClose(step);
@@ -120,24 +127,26 @@ export function RemoveStep(props: Asks & { lost: ReactNode }) {
       }}
       style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(4), minWidth: 0 }}
     >
-      <div id={lostId} style={{ fontSize: theme.font.body14, lineHeight: theme.leading.body, overflowWrap: "break-word" }}>
+      <div id={lostId} aria-live="polite" style={{ fontSize: theme.font.body14, lineHeight: theme.leading.body, overflowWrap: "break-word" }}>
         {lost}
       </div>
-      <AskRow {...props} />
+      <AskRow {...props} about={aboutOf(about, wordsOf(lost))} />
     </div>
   );
 }
 
-/** What asks before a loss: the deed in its own words ("Forget room"), and the way out. */
-export type Asks = Busy & { children: string; sign?: RemoveSign; leave?: string; onLeave(): void; onRemove(): void };
+/** Words that change make another question. What is drawn is new at every draw, so what it names is the caller's to say, in `about`. */
+export function wordsOf(said: ReactNode): string | null {
+  return typeof said === "string" ? said : null;
+}
 
-/** Cancel, then the deed, in red and as wide as its words. The deed takes no tap for the first half second, in case the question opened under a finger that taps twice. */
+/** What asks before a loss: what the question is about (aboutOf), the deed in its own words ("Forget room"), and the way out. */
+export type Asks = Busy & { about: string; children: string; sign?: RemoveSign; leave?: string; onLeave(): void; onRemove(): void };
+
+/** Cancel, then the deed, in red and as wide as its words. The deed takes no tap for the first half second, in case the question opened under a finger that taps twice, nor for half a second after what it is about has changed, as nobody has read the new question yet. It stays as it is through that, with the focus and what was typed around it. */
 export function AskRow(props: Asks) {
-  const { children, sign = "bin", leave = "Cancel", onLeave, onRemove, busy, busyWords } = props;
-  const openedAt = useRef(0);
-  useLayoutEffect(() => {
-    openedAt.current = performance.now();
-  }, []);
+  const { about, children, sign = "bin", leave = "Cancel", onLeave, onRemove, busy, busyWords } = props;
+  const answers = useAnswersOnceRead(aboutOf(about, children));
   return (
     <ActionRow
       leave={
@@ -152,7 +161,7 @@ export function AskRow(props: Asks) {
           busy={busy}
           busyWords={busyWords}
           onClick={(e) => {
-            if (e.timeStamp - openedAt.current >= PRESS_AGAIN_MS) onRemove();
+            if (answers(e.timeStamp)) onRemove();
           }}
         />
       }

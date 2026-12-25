@@ -138,7 +138,7 @@ describe("Leave", () => {
 
 describe("Remove", () => {
   test("keeps the room of its question from the start, and says only its own words", () => {
-    const markup = html(h(Remove, { onRemove: go, children: "Revoke" }));
+    const markup = html(h(Remove, { about: "link", onRemove: go, children: "Revoke" }));
     assert.ok(markup.includes("Revoke?"), "the question's copy");
     assert.equal(heard(markup), "Revoke");
     assert.ok(markup.includes('role="status"'), "the announcement's place is there before it is needed");
@@ -158,8 +158,8 @@ describe("Remove", () => {
   });
 
   test("alone is named by its words, and a step is a group named by what is lost", () => {
-    assert.ok(tagOf(html(h(Remove, { alone: true, onRemove: go, children: "Delete Goblin" }))).includes('aria-label="Delete Goblin"'));
-    const step = html(h(RemoveStep, { lost: "The scene is gone for good.", onLeave: go, onRemove: go, children: "Delete the scene" }));
+    assert.ok(tagOf(html(h(Remove, { about: "goblin", alone: true, onRemove: go, children: "Delete Goblin" }))).includes('aria-label="Delete Goblin"'));
+    const step = html(h(RemoveStep, { about: "scene", lost: "The scene is gone for good.", onLeave: go, onRemove: go, children: "Delete the scene" }));
     const id = /aria-labelledby="([^"]+)"/.exec(step)![1]!;
     assert.ok(step.includes(`id="${id}"`));
     assert.equal(heard(step), "The scene is gone for good. Cancel Delete the scene");
@@ -343,7 +343,7 @@ describe("a look of a caller's own", () => {
     drawn("Act", h(Act, { ...own, children: "Duplicate" }));
     drawn("Act alone", h(Act, { ...own, icon: "edit", alone: "bare", children: "Rename" }));
     drawn("a link", h(Go, { ...own, href: "/x", children: "Rules" }));
-    drawn("Remove", h(Remove, { ...own, onRemove: go, children: "Delete" }));
+    drawn("Remove", h(Remove, { ...own, about: "goblin", onRemove: go, children: "Delete" }));
     drawn("Leave", h(Leave, { ...own, children: "Cancel" }));
     drawn("Add", h(Add, { ...own, children: "Add a name" }));
     drawn("Open", h(Open, { ...own, open: false, children: "More" }));

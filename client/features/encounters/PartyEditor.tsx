@@ -4,7 +4,7 @@ import { LIMITS } from "#shared/limits.ts";
 import { MAX_PARTY_GROUPS } from "#shared/protocol.ts";
 import { MAX_LEVEL, MIN_LEVEL } from "#shared/srd/xp-budget.ts";
 import { Select } from "../../components/Field.tsx";
-import { Act, Acts, Add, Line, Part, Remove, Step, Together } from "../../components/kinds/index.ts";
+import { aboutOf, Act, Acts, Add, Line, Part, Remove, Step, Together } from "../../components/kinds/index.ts";
 import { Help } from "../../components/Panel.tsx";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { theme } from "../../lib/theme.ts";
@@ -85,7 +85,8 @@ export function PartyEditor(props: { party: PartyGroup[] | null; roomParty: Retu
                       </option>
                     ))}
                   </Select>
-                  <Remove alone onRemove={() => props.onChange(party.filter((_, j) => j !== i))}>
+                  {/* A level has no id. So its question is about the whole party with the place in it, and any change of the party takes it back. */}
+                  <Remove about={aboutOf(party, i)} alone onRemove={() => props.onChange(party.filter((_, j) => j !== i))}>
                     Remove this level
                   </Remove>
                 </Line>

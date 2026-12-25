@@ -290,13 +290,13 @@ export default function FogOptions() {
           id: "fogAll",
           priority: 9,
           always: true,
-          control: <ConfirmButton label="Fog all" confirm="Tap again: fog all" title="Cover the whole scene for the players now" onConfirm={() => actions.dispatch({ t: "fog.reset", sceneId, to: "hidden" }, answered("hide"))} />,
+          control: <ConfirmButton about={sceneId} label="Fog all" confirm="Tap again: fog all" title="Cover the whole scene for the players now" onConfirm={() => actions.dispatch({ t: "fog.reset", sceneId, to: "hidden" }, answered("hide"))} />,
         },
         {
           id: "revealAll",
           priority: 9,
           always: true,
-          control: <ConfirmButton label="Reveal all" confirm="Tap again: reveal all" title="Clear the whole scene for the players now" onConfirm={() => actions.dispatch({ t: "fog.reset", sceneId, to: "revealed" }, answered("reveal"))} />,
+          control: <ConfirmButton about={sceneId} label="Reveal all" confirm="Tap again: reveal all" title="Clear the whole scene for the players now" onConfirm={() => actions.dispatch({ t: "fog.reset", sceneId, to: "revealed" }, answered("reveal"))} />,
         },
       ]}
     />

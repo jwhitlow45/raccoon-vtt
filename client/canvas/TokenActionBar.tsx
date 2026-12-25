@@ -14,7 +14,7 @@ import { Button } from "../components/Button.tsx";
 import { RETURN_RANK, useSheetReturnFocus } from "../components/sheetFocus.ts";
 import { Icon } from "../components/Icon.tsx";
 import { IconButton } from "../components/IconButton.tsx";
-import { Act, Go, Line, Open, Step, Together, TurnOn, TurnOnInBar } from "../components/kinds/index.ts";
+import { aboutOf, Act, Go, Line, Open, Step, Together, TurnOn, TurnOnInBar } from "../components/kinds/index.ts";
 import { ACCENT_FILL } from "../components/looks.ts";
 import { Help } from "../components/Panel.tsx";
 import { inPopoverBox } from "../components/Popover.tsx";
@@ -440,6 +440,7 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
         return (
           <AwayRow
             key={id}
+            about={token.id}
             lost={"inline" in token.actor ? "Its HP, conditions and notes go too." : "The character and its HP stay."}
             question={`Delete ${displayName(token, labels)}?`}
             shortcut="delete"
@@ -1047,6 +1048,7 @@ function GroupBarBody(props: { tokens: readonly ViewToken[]; movable: number; on
             </div>
             {offers.dm ? (
               <AwayRow
+                about={aboutOf([...ids].sort())}
                 lost="Their HP, conditions and notes go too. Characters stay."
                 question={`Delete ${tokens.length} tokens?`}
                 shortcut="delete"
@@ -2500,6 +2502,7 @@ export function DismissRow(props: { tokenId: string; name: string; handOff?(from
   const { send, waiting } = useSend();
   return (
     <AwayRow
+      about={props.tokenId}
       sign="door"
       lost="It leaves the map and the fight."
       question={`Dismiss ${props.name}?`}

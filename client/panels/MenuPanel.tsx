@@ -187,7 +187,7 @@ export default function MenuPanel(props: PanelProps) {
           {/* Above the row, which stays under the finger (`turn`), so the question shows with both its buttons and a second tap finds neither. */}
           {asking ? (
             <div ref={question}>
-              <RemoveStep sign="door" lost={asking} leave="Stay" onLeave={() => turn(null)} onRemove={leave}>
+              <RemoveStep about={asking} sign="door" lost={asking} leave="Stay" onLeave={() => turn(null)} onRemove={leave}>
                 Leave anyway
               </RemoveStep>
             </div>

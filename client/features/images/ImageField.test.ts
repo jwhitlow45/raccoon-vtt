@@ -15,7 +15,7 @@ const assets = { url: (id: string, variant: string) => `/a/${id}/${variant}` };
 
 /** The token panel's Image field, a 48 px wide preview in a footprint `aspect` wide for each unit tall: the height of its first line on either side, a button and the room over and under it on the pair's. */
 function firstLine(aspect: number): { preview: number; pair: number } {
-  const field = createElement(ImageField, { value: undefined, onChange() {}, shape: "square", aspect, canEdit: true, previewSize: 48, extra: { beside: null } });
+  const field = createElement(ImageField, { about: "goblin", value: undefined, onChange() {}, shape: "square", aspect, canEdit: true, previewSize: 48, extra: { beside: null } });
   const markup = renderToStaticMarkup(createElement(RoomProvider, { store: store as never, actions: { dispatch: () => null } as never, ui: {} as never, assets, children: field }));
   const pair = /data-image-pair="" style="[^"]*padding-block:([\d.]+)(?:px)?[;"]/.exec(markup);
   const preview = /<span style="display:flex;align-items:center;min-height:([\d.]+)px;flex:none">/.exec(markup);

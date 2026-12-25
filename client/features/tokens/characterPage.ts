@@ -254,7 +254,7 @@ export type LeaveFor = "back" | "page";
  * remount, such as a turn across 900 px, never meets it again: a form kept
  * after its question asks only when Back or Cancel is pressed.
  */
-export function useLeaveForm(formId: string, draft: unknown, changed: boolean, leave: (to: LeaveFor) => void, opened: number, since: number): { asking: boolean; press(): void; stay(): void } {
+export function useLeaveForm(formId: string, draft: unknown, changed: boolean, leave: (to: LeaveFor) => void, opened: number, since: number): { asking: boolean; about: string; press(): void; stay(): void } {
   const store = useScoped(characterPageSlot);
   const now = JSON.stringify(draft);
   const [asked, setAsked] = useState<{ at: string; to: LeaveFor } | null>(null);
@@ -270,7 +270,7 @@ export function useLeaveForm(formId: string, draft: unknown, changed: boolean, l
     patchForm(store, formId, (form) => ({ ...form, opened }));
     press("page", false);
   });
-  return { asking, press: () => press("back", true), stay: () => setAsked(null) };
+  return { asking, about: now, press: () => press("back", true), stay: () => setAsked(null) };
 }
 
 /**

@@ -18,7 +18,7 @@ import type { useLeaveForm } from "./characterPage.ts";
  * press was somewhere else.
  */
 export function LeaveRow(props: { leave: ReturnType<typeof useLeaveForm>; main: ReactElement }) {
-  const { asking, press, stay } = props.leave;
+  const { asking, about, press, stay } = props.leave;
   const [here, setHere] = useState(false);
   const row = useRef<HTMLDivElement>(null);
   const under = useQuestionUnder(asking && here ? "asks" : null);
@@ -45,6 +45,7 @@ export function LeaveRow(props: { leave: ReturnType<typeof useLeaveForm>; main: 
         <div ref={under.step} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(4) }}>
           <DiscardQuestion />
           <AskRow
+            about={about}
             leave="Keep editing"
             onLeave={() => {
               goesTo.current = true;

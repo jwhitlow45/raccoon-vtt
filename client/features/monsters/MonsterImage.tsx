@@ -1,6 +1,6 @@
 import { useId, useMemo, useRef, useState } from "react";
 import type { ImageRef } from "#shared/model.ts";
-import { Act, Line, Part, Remove, TickBox, Together } from "../../components/kinds/index.ts";
+import { aboutOf, Act, Line, Part, Remove, TickBox, Together } from "../../components/kinds/index.ts";
 import { Notice } from "../../components/Notice.tsx";
 import { Help } from "../../components/Panel.tsx";
 import { theme } from "../../lib/theme.ts";
@@ -41,6 +41,8 @@ type Step = { kind: "pick" } | { kind: "crop"; assetId: string; initial: Crop } 
  * back to it.
  */
 export function MonsterImageField(props: {
+  /** Whose image it is, for the question of its Remove (components/kinds/asking.ts aboutOf). */
+  about: string;
   value: ImageRef | undefined;
   fallback?: ImageRef | undefined;
   onChange(next: ImageRef | null): void;
@@ -65,7 +67,7 @@ export function MonsterImageField(props: {
   const modelShown = useModule("isometric");
   const gone = () => props.onChange(null);
   const remove = !set ? null : twoTaps ? (
-    <Remove aria-describedby={removeHelp} onRemove={gone}>
+    <Remove about={aboutOf(props.about, props.value)} aria-describedby={removeHelp} onRemove={gone}>
       {props.fallback ? "Use the default icon" : "Remove image"}
     </Remove>
   ) : props.fallback ? (
@@ -206,7 +208,7 @@ export function MonsterImageSection(props: {
       }}
     >
       <Part title="Token image">
-        <MonsterImageField value={props.image} fallback={props.fallback} onChange={props.onChange} name={props.name} />
+        <MonsterImageField about={aboutOf(target)} value={props.image} fallback={props.fallback} onChange={props.onChange} name={props.name} />
         <Help>
           {props.image
             ? `Every ${props.name} placed from now on starts with this image. Players see it only on those tokens.`

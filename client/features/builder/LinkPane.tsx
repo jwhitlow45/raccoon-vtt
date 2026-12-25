@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FloorLink } from "#shared/model.ts";
 import { linkDir } from "#shared/rules/floorLinks.ts";
 import { Button } from "../../components/Button.tsx";
+import { aboutOf } from "../../components/kinds/asking.ts";
 import { Help } from "../../components/Panel.tsx";
 import { Segmented } from "../../components/Segmented.tsx";
 import { PaneHeader } from "../../components/SheetHeader.tsx";
@@ -194,7 +195,7 @@ function LinkEditor(props: { link: FloorLink; sheet: boolean; onClose(): void; c
       ) : null}
       {at === "not" ? <Help>{notReachedLine(farName, dir, link.kind)}</Help> : null}
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: theme.space(2), marginTop: theme.space(1) }}>
-        <ConfirmButton label={removeWords(link.kind)} confirm={REMOVE_BOTH} onConfirm={remove} wrap />
+        <ConfirmButton about={aboutOf(link.id, link.pair)} label={removeWords(link.kind)} confirm={REMOVE_BOTH} onConfirm={remove} wrap />
         <Button ref={goRef} size="sm" variant="primary" onClick={goTo}>
           {goToFloor(farName)}
         </Button>

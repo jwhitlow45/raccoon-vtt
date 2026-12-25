@@ -7,10 +7,12 @@ import { drawnSize } from "#shared/videoGeometry.ts";
 import { Button } from "../../components/Button.tsx";
 import { Empty } from "../../components/Empty.tsx";
 import { useHeld } from "../../components/Held.tsx";
+import { aboutOf } from "../../components/kinds/asking.ts";
 import { LoadFailed } from "../../components/LoadFailed.tsx";
 import { Loading } from "../../components/Loading.tsx";
 import { Help, Section, SectionLabel } from "../../components/Panel.tsx";
 import { TAG_TONES } from "../../components/tones.ts";
+import { useArmed } from "../../components/useArmed.ts";
 import { MODEL_LIMITS } from "#shared/limits.ts";
 import type { AssetKind, AssetRow, AssetVariant } from "../../lib/api.ts";
 import { theme } from "../../lib/theme.ts";
@@ -277,7 +279,7 @@ function ManagedLibrary(props: { roomId: string; library: LibraryState; unlisted
         // As the card offered it: an image nothing uses, and not a running upload's page, which the upload may still save.
         actions:
           row?.inUse === false && !held.has(id) ? (
-            <TwoTapDelete busy={busy} confirm="Delete it?" onConfirm={() => void remove([id]).then(close)}>
+            <TwoTapDelete about={id} busy={busy} confirm="Delete it?" onConfirm={() => void remove([id]).then(close)}>
               Delete
             </TwoTapDelete>
           ) : undefined,
@@ -303,6 +305,7 @@ function ManagedLibrary(props: { roomId: string; library: LibraryState; unlisted
         details: <span>{docDetails(doc.pages.length, docBytes(doc, byId), showing)}</span>,
         actions: showing ? undefined : (
           <TwoTapDelete
+            about={aboutOf(doc.id, doc.pages.map((p) => p.assetId))}
             busy={flow !== undefined && deleteRunning(flow)}
             confirm={doc.pages.length === 1 ? "Delete it?" : `Delete all ${doc.pages.length} pages?`}
             onConfirm={() => {
@@ -374,6 +377,7 @@ function ManagedLibrary(props: { roomId: string; library: LibraryState; unlisted
               {unused.length > 0 ? (
                 <div style={{ display: "grid", gap: theme.space(1), justifyItems: "start" }}>
                   <TwoTapDelete
+                    about={aboutOf(unused.map((r) => r.id))}
                     buttonRef={cleanFocus.leaving}
                     busy={busy}
                     onConfirm={() => void remove(unused.map((r) => r.id))}
@@ -853,8 +857,8 @@ function Thumb(props: { id: string; disabled?: boolean; front?: boolean }) {
  * 12?" is shorter than what it stands for, and a second tap on the end of
  * the button would hit nothing.
  */
-function TwoTapDelete(props: { busy: boolean; confirm: string; onConfirm(): void; children: ReactNode; buttonRef?: Ref<HTMLButtonElement> }) {
-  const [armed, setArmed] = useState(false);
+function TwoTapDelete(props: { about: string; busy: boolean; confirm: string; onConfirm(): void; children: ReactNode; buttonRef?: Ref<HTMLButtonElement> }) {
+  const [armed, setArmed] = useArmed(aboutOf(props.about, props.confirm));
   const [width, setWidth] = useState("");
   useEffect(() => {
     if (!armed) return;

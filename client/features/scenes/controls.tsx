@@ -2,6 +2,8 @@ import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { Button } from "../../components/Button.tsx";
 import { fieldStyle } from "../../components/Field.tsx";
 import { useHeld } from "../../components/Held.tsx";
+import { aboutOf } from "../../components/kinds/asking.ts";
+import { useArmed } from "../../components/useArmed.ts";
 import { AskingLine, useAskingPlace } from "../../components/useAskingPlace.tsx";
 import { accessibleName } from "../../lib/a11y.ts";
 import { useEscapeDiscard } from "../../lib/escape.ts";
@@ -183,8 +185,8 @@ export function Slider(props: { label: string; value: number; min: number; max: 
  * A mouse reads "Click" for the "Tap" in `confirm`. `worded` says the caller
  * did that with pointerWords(template, names) because the words hold a name.
  */
-export function ConfirmButton(props: { label: string; confirm: string; worded?: true; title?: string; onConfirm(): void; disabled?: boolean; shrink?: boolean; wrap?: boolean }) {
-  const [armed, setArmed] = useState(false);
+export function ConfirmButton(props: { about: string; label: string; confirm: string; worded?: true; title?: string; onConfirm(): void; disabled?: boolean; shrink?: boolean; wrap?: boolean }) {
+  const [armed, setArmed] = useArmed(aboutOf(props.about, props.label, props.confirm, props.title));
   const place = useAskingPlace(armed);
   useEffect(() => {
     if (!armed) return;

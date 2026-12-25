@@ -7,7 +7,7 @@ import { theme } from "../lib/theme.ts";
 import { letterOf } from "../state/shortcuts.ts";
 import { useHeld } from "./Held.tsx";
 import { Icon } from "./Icon.tsx";
-import { asked, asQuestion } from "./kinds/asking.ts";
+import { aboutOf, asked, asQuestion } from "./kinds/asking.ts";
 import { menuLine, type MenuDeed } from "./kinds/menuLine.tsx";
 import { Said } from "./kinds/Said.tsx";
 import { useAsking } from "./kinds/useAsking.ts";
@@ -47,7 +47,18 @@ import { focusInView, usePopoverContext } from "./Popover.tsx";
  * (D-261101-314).
  */
 
-export type MenuItem = {
+/**
+ * "radio" (the default): one of the menu's one choice. "checkbox": a switch of its own, checked in the pressed look with a check mark at its end.
+ * "action": a plain menuitem that does something and holds no state, so it has no checked state to announce.
+ * "act" and "remove": an action in the look of its kind of control (kinds/menuLine.tsx), which the menu draws whole, so `glyph`, `content` and `style` are not for them. A remove asks first, by the menu too.
+ *
+ * One that asks in the menu says what it takes away in `about` (kinds/asking.ts aboutOf), and its line stands at rest again once that changes.
+ */
+export type MenuAsks = { kind: "remove"; asks?: "again"; about: string } | { kind: "remove"; asks: "step" | "undo"; about?: undefined } | { kind?: "radio" | "checkbox" | "action" | "act"; asks?: undefined; about?: undefined };
+
+export type MenuItem = MenuFace & MenuAsks;
+
+type MenuFace = {
   id: string;
   /** Its visible name, which typeahead reads. */
   title: string;
@@ -58,18 +69,11 @@ export type MenuItem = {
   description?: string;
   /** A tile's glyph, above its words, or a row's, before them. */
   glyph?: ReactNode;
-  /**
-   * "radio" (the default): one of the menu's one choice. "checkbox": a switch of its own, checked in the pressed look with a check mark at its end.
-   * "action": a plain menuitem that does something and holds no state, so it has no checked state to announce.
-   * "act" and "remove": an action in the look of its kind of control (kinds/menuLine.tsx), which the menu draws whole, so `glyph`, `content` and `style` are not for them. A remove asks first, by the menu too.
-   */
-  kind?: "radio" | "checkbox" | "action" | "act" | "remove";
   /** An "act" line's sign, or for one that shows something to players or takes it back, the eye. */
   icon?: MenuDeed["icon"];
   players?: MenuDeed["players"];
-  /** A "remove" line's sign, a bin unless given, and how it asks: "again", in place, unless given. */
+  /** A "remove" line's sign, a bin unless given. How it asks is its `asks`: "again", in place, unless given. */
   sign?: MenuDeed["sign"];
-  asks?: MenuDeed["asks"];
   /** `aria-disabled`: it stays focusable and picks nothing. */
   disabled?: boolean;
   /** Muted words at a row's end, such as "on top". Hidden from screen readers, since its description says it. */
@@ -180,7 +184,7 @@ export function Menu(props: {
   const asking = useAsking<string>(
     (id) => {
       const it = items.find((item) => item.id === id);
-      return asksAgain(it) && canPick(it);
+      return it && asksAgain(it) && canPick(it) ? aboutOf(it.about, it.label ?? it.title) : null;
     },
     (id, target) => nodes.current.get(id)?.contains(target) === true,
   );

@@ -43,7 +43,7 @@ describe("one initials() everywhere a creature shows initials", () => {
 
   test("the monster image field, in the editor and on a stat block's page, draws the board's initials", () => {
     for (const name of NAMES) {
-      const markup = renderToStaticMarkup(createElement(MonsterImageField, { value: undefined, onChange() {}, name }));
+      const markup = renderToStaticMarkup(createElement(MonsterImageField, { about: "goblin", value: undefined, onChange() {}, name }));
       // The field also holds its Set image button, so only the disk's span is read.
       const disk = /<span aria-hidden="true"[^>]*><span[^>]*>[^<]*<\/span><\/span>/.exec(markup)?.[0];
       assert.ok(disk, `a disk in ${markup}`);

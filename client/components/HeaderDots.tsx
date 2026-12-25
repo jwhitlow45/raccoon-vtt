@@ -5,7 +5,7 @@ import { KIND_SIZES } from "../lib/kindLooks.ts";
 import { theme } from "../lib/theme.ts";
 import { Open } from "./kinds/Open.tsx";
 import { SIGNS, signHang } from "./kinds/signs.ts";
-import { Menu, type MenuItem, type MenuPickBy, type MenuPickResult, type MenuSection } from "./Menu.tsx";
+import { Menu, type MenuAsks, type MenuItem, type MenuPickBy, type MenuPickResult, type MenuSection } from "./Menu.tsx";
 import { Popover, usePopover } from "./Popover.tsx";
 
 /**
@@ -24,7 +24,7 @@ export type HeaderMenu = {
   onPick(id: string, by: MenuPickBy): MenuPickResult;
 };
 
-export type HeaderMenuItem = { kind: "act" | "remove" } & Pick<MenuItem, "id" | "title" | "label" | "description" | "note" | "disabled" | "busy" | "busyWords" | "icon" | "players" | "sign" | "asks">;
+export type HeaderMenuItem = Pick<MenuItem, "id" | "title" | "label" | "description" | "note" | "disabled" | "busy" | "busyWords" | "icon" | "players" | "sign"> & ({ kind: "act"; asks?: undefined; about?: undefined } | Extract<MenuAsks, { kind: "remove" }>);
 
 /** The acts first, and what takes something away under a line, last. */
 export function headerSections(items: readonly HeaderMenuItem[]): MenuSection[] {

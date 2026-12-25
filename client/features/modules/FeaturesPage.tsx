@@ -242,7 +242,8 @@ function ResetAll(): ReactNode {
   return (
     <div style={{ display: "grid", gap: theme.space(2), justifyItems: "start", paddingTop: theme.space(3), borderTop: `${theme.line.border}px solid ${theme.color.border}` }}>
       <Help id={helpId}>{FEATURES_WORDS.resetHelp}</Help>
-      <ConfirmButton label={FEATURES_WORDS.reset} confirm={FEATURES_WORDS.resetConfirm} wrap onConfirm={resetAllFeatures} />
+      {/* Every one of this device's choices, whichever they are by then. */}
+      <ConfirmButton about="every feature" label={FEATURES_WORDS.reset} confirm={FEATURES_WORDS.resetConfirm} wrap onConfirm={resetAllFeatures} />
     </div>
   );
 }

@@ -411,6 +411,7 @@ function ImageRow(props: { token: Token; name: string; access: TokenAccess; upda
   return (
     <div>
       <ImageField
+        about={token.id}
         value={token.image}
         onChange={(image) => update({ image })}
         shape={shape}
@@ -807,6 +808,7 @@ function DmActions(props: { token: Token; name: string; onDeleted(): void }) {
   return (
     <Section>
       <AwayRow
+        about={props.token.id}
         lost="Takes it off the map, with its notes. Undo brings it back."
         question={`Delete ${props.name}?`}
         shortcut="delete"

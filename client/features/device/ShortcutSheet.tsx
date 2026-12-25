@@ -69,6 +69,8 @@ export function ShortcutSheetHost(props: { role: "dm" | "player" }) {
       footer={
         rebind ? (
           <Remove
+            // All of them, whichever were changed: no other device or person changes these.
+            about="every key"
             onRemove={() => {
               setKeyChanges({});
               setSaid("Every key is back to its default.");

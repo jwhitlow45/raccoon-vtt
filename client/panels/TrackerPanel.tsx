@@ -5,7 +5,7 @@ import { MAX_ENTRIES_PER_OP, type EntryInput } from "#shared/protocol.ts";
 import { floorsOf } from "#shared/rules/floors.ts";
 import { creatureKey, orderRevealOf } from "#shared/rules/initiative.ts";
 import { Empty } from "../components/Empty.tsx";
-import { Act, Acts, ActionRow, ChooseLong, ChooseOne, Fold, Foot, Line, Main, Part, Parts, Remove, Together, TurnOn } from "../components/kinds/index.ts";
+import { aboutOf, Act, Acts, ActionRow, ChooseLong, ChooseOne, Fold, Foot, Line, Main, Part, Parts, Remove, Together, TurnOn } from "../components/kinds/index.ts";
 import { QuickStartLink } from "../features/guide/GuideLink.tsx";
 import { Help } from "../components/Panel.tsx";
 import { usePressGuard } from "../components/rowsInPlace.ts";
@@ -1084,10 +1084,13 @@ function TurnTimer() {
 export function EndFight(props: { onPress(ops: readonly number[] | null): void }) {
   const actions = useRoomActions();
   const turnWait = useTurnWait();
+  const startSeq = useRoomView((s) => s.view?.encounter?.startSeq);
   return (
     <ActionRow
       away={
         <Remove
+          // Which fight, by the op that started it. One that another DM ends goes with this button.
+          about={aboutOf(startSeq)}
           sign="flag"
           search="tracker.end"
           busy={turnWait.shown}

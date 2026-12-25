@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } fr
 import { roomHandoutPages } from "#shared/handouts.ts";
 import { useStore } from "zustand";
 import { ErrorText } from "../../../components/Field.tsx";
-import { Act, ActionRow, Go, Leave, Main, Part, Remove, Type } from "../../../components/kinds/index.ts";
+import { aboutOf, Act, ActionRow, Go, Leave, Main, Part, Remove, Type } from "../../../components/kinds/index.ts";
 import { Loading } from "../../../components/Loading.tsx";
 import { Help } from "../../../components/Panel.tsx";
 import { VISUALLY_HIDDEN } from "../../../lib/a11y.ts";
@@ -164,7 +164,7 @@ function Body(props: {
   // Before a page has gone up there is nothing to lose, so it asks nothing.
   const back = <Leave onClick={leaving(() => runner?.cancel())}>Cancel upload</Leave>;
   const cancel = (busy = false) => (
-    <Remove busy={busy} busyWords="Cancelling" onRemove={leaving(() => runner?.cancel())}>
+    <Remove about={job.docId} busy={busy} busyWords="Cancelling" onRemove={leaving(() => runner?.cancel())}>
       Cancel upload
     </Remove>
   );
@@ -364,7 +364,7 @@ function Body(props: {
         <>
           <Summary lines={recoveryWords(phase.ledger)} thumb={phase.ledger.uncertain?.thumb ?? null} />
           {phase.ledger.ids.length > 0 ? (
-            <ActionRow act={<Act onClick={leaving(() => runner?.keepRecovered())}>Keep them</Act>} away={<Remove onRemove={leaving(() => runner?.removeRecovered())}>Remove them</Remove>} />
+            <ActionRow act={<Act onClick={leaving(() => runner?.keepRecovered())}>Keep them</Act>} away={<Remove about={aboutOf(phase.ledger.ids)} onRemove={leaving(() => runner?.removeRecovered())}>Remove them</Remove>} />
           ) : (
             only("Done")
           )}

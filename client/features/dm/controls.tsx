@@ -20,6 +20,8 @@ import { EndRow } from "./EndRow.tsx";
  * button never comes up where the finger was (components/questionUnder.ts).
  */
 export function ConfirmAction(props: {
+  /** What the answer acts on, and what its words name (components/kinds/asking.ts aboutOf). */
+  about: string;
   label: string;
   /** The accessible name where the words alone would stand twice on a surface, such as one row's Sign out. It begins with the words. */
   name?: string;
@@ -54,6 +56,7 @@ export function ConfirmAction(props: {
         {open ? (
           <div ref={question.step}>
             <RemoveStep
+              about={props.about}
               sign={props.sign}
               lost={props.warning}
               busy={props.busy ?? false}

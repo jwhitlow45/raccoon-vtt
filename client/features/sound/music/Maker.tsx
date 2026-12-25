@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { DeletePart } from "../../../components/DeletePart.tsx";
 import { DiscardQuestion } from "../../../components/Dialog.tsx";
-import { Act, ActionRow, Add, AskRow, ChooseOne, Leave, Line, Main, Parts, SwitchView, Together, TurnOnInBar, Type, TypeAlone } from "../../../components/kinds/index.ts";
+import { aboutOf, Act, ActionRow, Add, AskRow, ChooseOne, Leave, Line, Main, Parts, SwitchView, Together, TurnOnInBar, Type, TypeAlone } from "../../../components/kinds/index.ts";
 import { ListHead } from "../../../components/ListHead.tsx";
 import { useGoneFocus } from "../../../components/movedFocus.ts";
 import { Help } from "../../../components/Panel.tsx";
@@ -225,7 +225,7 @@ export function useMakerControl(input: {
     footer: (
       <div data-shows={asking ? "asking" : "editing"} style={{ flex: "1 1 100%", minWidth: 0 }}>
         {asking ? (
-          <AskRow leave="Keep editing" onLeave={() => setAsking(false)} onRemove={input.onSaved}>
+          <AskRow about={aboutOf(draft)} leave="Keep editing" onLeave={() => setAsking(false)} onRemove={input.onSaved}>
             Discard
           </AskRow>
         ) : (
@@ -340,7 +340,7 @@ export function MakerBody(props: {
   );
   // The last thing in both layouts, under the settings, away from the buttons pressed most (5).
   const remove = props.stored ? (
-    <DeletePart lost={leaves ? `${TRACKS_STAY} ${leaves}` : TRACKS_STAY} ask={`Delete ${props.stored.name}?`} deed={DELETE_PLAYLIST} onRemove={props.onDelete}>
+    <DeletePart key={props.stored.id} about={props.stored.id} lost={leaves ? `${TRACKS_STAY} ${leaves}` : TRACKS_STAY} ask={`Delete ${props.stored.name}?`} deed={DELETE_PLAYLIST} onRemove={props.onDelete}>
       {DELETE_PLAYLIST}
     </DeletePart>
   ) : null;

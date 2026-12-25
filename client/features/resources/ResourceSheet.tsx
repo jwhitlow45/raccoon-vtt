@@ -8,6 +8,7 @@ import { Checkbox } from "../../components/Checkbox.tsx";
 import { DiscardQuestion, ONE_ROW, ONE_ROW_CANCEL } from "../../components/Dialog.tsx";
 import { FieldRow, Input, NUMBER_FIELD_WIDTH, Select } from "../../components/Field.tsx";
 import { Held } from "../../components/Held.tsx";
+import { aboutOf } from "../../components/kinds/asking.ts";
 import { Notice } from "../../components/Notice.tsx";
 import { Help, Section } from "../../components/Panel.tsx";
 import { Segmented } from "../../components/Segmented.tsx";
@@ -241,7 +242,7 @@ export function ResourceSheet(props: { character: Character; gone?: boolean; mod
               {mode.kind === "edit" && editing && !gone ? (
                 <Section label="Remove" divider={false}>
                   <div>
-                    <ConfirmButton confirm="Tap again to remove" wrap onConfirm={() => sendOutcome(removeOutcome(resources, editing.id))}>
+                    <ConfirmButton about={aboutOf(character.id, editing.id)} confirm="Tap again to remove" wrap onConfirm={() => sendOutcome(removeOutcome(resources, editing.id))}>
                       {`Remove ${editing.name}`}
                     </ConfirmButton>
                   </div>

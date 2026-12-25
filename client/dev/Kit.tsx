@@ -685,7 +685,7 @@ function KitMenu(props: { remote: Remote }) {
               label: "More for this encounter",
               items: [
                 { id: "rename", kind: "act", title: "Name it Owlbear den", icon: "edit" },
-                { id: "delete", kind: "remove", title: "Delete encounter" },
+                { id: "delete", kind: "remove", title: "Delete encounter", about: `encounter-${encounter.n}` },
               ],
               onPick: (id) => (id === "delete" ? leave.current() : setEncounter({ ...encounter, name: "Owlbear den" })),
             },

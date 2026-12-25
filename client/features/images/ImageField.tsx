@@ -1,7 +1,7 @@
 import { Children, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { isAssetImage, keepModel } from "#shared/imageRef.ts";
 import type { ImageRef } from "#shared/model.ts";
-import { Act, Acts, Remove } from "../../components/kinds/index.ts";
+import { aboutOf, Act, Acts, Remove } from "../../components/kinds/index.ts";
 import { Help } from "../../components/Panel.tsx";
 import { GAPS } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
@@ -53,6 +53,8 @@ export function inPairs(items: readonly ReactNode[]): ReactNode {
  * crop shows less than the whole image (docs/design/design-v1-dm-tools.md 3.13).
  */
 export function ImageField(props: {
+  /** Whose image it is, for the question of its Remove (components/kinds/asking.ts aboutOf). */
+  about: string;
   value: ImageRef | undefined;
   onChange(next: ImageRef | null): void;
   shape: "circle" | "square";
@@ -114,7 +116,7 @@ export function ImageField(props: {
   const gone = () => each(() => null);
   const remove = !set ? null : hasModel ? (
     // The model goes with its picture and cannot be rebuilt from the room, so this asks twice (D-261127-388).
-    <Remove aria-describedby={removeHelp} onRemove={gone}>
+    <Remove about={aboutOf(props.about, wearers)} aria-describedby={removeHelp} onRemove={gone}>
       Remove
     </Remove>
   ) : (

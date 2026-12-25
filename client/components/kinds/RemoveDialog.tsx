@@ -2,7 +2,8 @@ import { useRef, type ReactNode, type RefObject } from "react";
 import { UnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import { Dialog } from "../Dialog.tsx";
-import { AskRow, type Asks } from "./Remove.tsx";
+import { aboutOf } from "./asking.ts";
+import { AskRow, wordsOf, type Asks } from "./Remove.tsx";
 
 /**
  * The question of a Remove over the page, where what is lost is more than the
@@ -18,7 +19,7 @@ import { AskRow, type Asks } from "./Remove.tsx";
  * does under a held Escape, opens again on what it says.
  */
 export function RemoveDialog(props: Asks & { title: string; lost: ReactNode; opener?: RefObject<HTMLElement | null> }) {
-  const { title, lost, opener, onLeave, busy = false } = props;
+  const { about, title, lost, opener, onLeave, busy = false } = props;
   const said = useRef<HTMLDivElement>(null);
   return (
     <Dialog
@@ -32,11 +33,11 @@ export function RemoveDialog(props: Asks & { title: string; lost: ReactNode; ope
       onClose={() => {
         if (!busy) onLeave();
       }}
-      footer={<AskRow {...props} />}
+      footer={<AskRow {...props} about={aboutOf(about, title, wordsOf(lost))} />}
     >
       {/* A sheet swiped down springs back while it can't close. */}
       <UnsavedInput unsaved={busy} />
-      <div ref={said} tabIndex={-1} style={{ fontSize: theme.font.body14, lineHeight: theme.leading.body, overflowWrap: "break-word", outline: "none" }}>
+      <div ref={said} aria-live="polite" tabIndex={-1} style={{ fontSize: theme.font.body14, lineHeight: theme.leading.body, overflowWrap: "break-word", outline: "none" }}>
         {lost}
       </div>
     </Dialog>

@@ -4,7 +4,7 @@ import { LIMITS } from "#shared/limits.ts";
 import { MAX_NAME } from "#shared/protocol.ts";
 import { Dialog, DiscardQuestion } from "../../components/Dialog.tsx";
 import { Held } from "../../components/Held.tsx";
-import { Act, ActionRow, Add, AskRow, ChooseLong, ChooseOne, Leave, Line, Main, Part, Parts, Remove, TickBox, Together, Type, TypeLong } from "../../components/kinds/index.ts";
+import { aboutOf, Act, ActionRow, Add, AskRow, ChooseLong, ChooseOne, Leave, Line, Main, Part, Parts, Remove, TickBox, Together, Type, TypeLong } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
 import { useGoneFocus, useMovedFocus } from "../../components/movedFocus.ts";
 import { Notice } from "../../components/Notice.tsx";
@@ -175,7 +175,7 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
   const footer = (
     <div data-shows={leaving ? "leaving" : "editing"} style={{ flex: "1 1 100%", minWidth: 0 }}>
       {leaving ? (
-        <AskRow leave="Keep editing" onLeave={() => setLeaving(false)} onRemove={props.onClose}>
+        <AskRow about={aboutOf(draft)} leave="Keep editing" onLeave={() => setLeaving(false)} onRemove={props.onClose}>
           Discard
         </AskRow>
       ) : (
@@ -276,6 +276,7 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
                   {draft.blocks.map((block, i) => (
                     <BlockEditor
                       key={block.id}
+                      id={block.id}
                       index={i}
                       count={draft.blocks.length}
                       text={block.text}
@@ -344,6 +345,7 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
 }
 
 function BlockEditor(props: {
+  id: string;
   index: number;
   count: number;
   text: string;
@@ -378,7 +380,7 @@ function BlockEditor(props: {
           <Act alone="boxed" icon="arrowDown" why={props.index === props.count - 1 ? "It is the last already." : undefined} onClick={() => props.onMove(1)}>
             {`Move block ${n} down`}
           </Act>
-          <Remove alone onRemove={props.onDelete}>
+          <Remove about={props.id} alone onRemove={props.onDelete}>
             {`Delete block ${n}`}
           </Remove>
         </Line>

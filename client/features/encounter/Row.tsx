@@ -937,7 +937,7 @@ function RowMenu(props: {
       ) : null}
       <ActionRow
         away={
-          <Remove sign="door" busy={remove.waiting} busyWords="Removing it" onRemove={() => remove.send({ t: "encounter.remove", entryIds: [entry.id] })}>
+          <Remove about={entry.id} sign="door" busy={remove.waiting} busyWords="Removing it" onRemove={() => remove.send({ t: "encounter.remove", entryIds: [entry.id] })}>
             Remove from the fight
           </Remove>
         }

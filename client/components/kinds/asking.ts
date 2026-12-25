@@ -27,6 +27,21 @@ export function asksSince(at: number, by: PressBy): Question {
   return { at, lasts: by === "key" ? Infinity : TAP_ASKS_MS };
 }
 
+/**
+ * What a question is about, as one string: everything the answer acts on and
+ * everything its words name. A room changes while a question stands, by
+ * another person's hand too, and an answer to "Delete 2 tokens?" is none to
+ * the 3 that are selected by then. So the parts are ids, and the values the
+ * words name, such as a count or who is there, as the same id may come to
+ * hold another value. A place in a list is no part, since another thing may
+ * take it. What asks adds its own words by itself where they are plain text.
+ * A list whose order says nothing is sorted first, or a mere reorder would
+ * count as a change.
+ */
+export function aboutOf(...parts: readonly unknown[]): string {
+  return JSON.stringify(parts);
+}
+
 export type RemoveTap = "ask" | "wait" | "remove";
 
 /**

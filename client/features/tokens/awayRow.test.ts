@@ -22,7 +22,7 @@ async function drawn() {
   const root = createRoot(at.root as never);
   const removed: unknown[] = [];
   const store = createStore(() => ({ view: { meta: { settings: {} } }, you: DM }));
-  const row = createElement(AwayRow, { children: "Delete", lost: "The token and its notes. Undo brings them back.", question: "Delete Goblin 2?", shortcut: "delete", onRemove: (el: HTMLElement | null) => void removed.push(el) });
+  const row = createElement(AwayRow, { about: "goblin2", children: "Delete", lost: "The token and its notes. Undo brings them back.", question: "Delete Goblin 2?", shortcut: "delete", onRemove: (el: HTMLElement | null) => void removed.push(el) });
   root.render(createElement(RoomProvider, { store: store as never, actions: {} as never, ui: {} as never, children: createElement(RoomScopeProvider, { scope: new RoomScope(), children: row }) }));
   await settled();
   leave = () => root.unmount();

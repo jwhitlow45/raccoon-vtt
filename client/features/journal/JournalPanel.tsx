@@ -232,7 +232,7 @@ function PageView(props: { page: JournalPage; dm: boolean; shown: boolean; onBac
           )}
         </Together>
         {dm ? (
-          <DeletePart lost="Every pin linked to it becomes DM only. Undo setup in Setup history brings both back." ask={`Delete ${page.title}?`} deed="Delete page" onRemove={remove}>
+          <DeletePart key={page.id} about={page.id} lost="Every pin linked to it becomes DM only. Undo setup in Setup history brings both back." ask={`Delete ${page.title}?`} deed="Delete page" onRemove={remove}>
             Delete page
           </DeletePart>
         ) : null}

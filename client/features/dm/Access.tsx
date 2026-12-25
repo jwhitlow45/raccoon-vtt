@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { personName } from "#shared/logText.ts";
 import { generatePassphrase } from "#shared/passphrase.ts";
 import { ErrorText } from "../../components/Field.tsx";
-import { Act, ActionRow, Acts, FillIn, Fold, Leave, Line, Main, Part, Remove, RemoveStep, Together, Type } from "../../components/kinds/index.ts";
+import { aboutOf, Act, ActionRow, Acts, FillIn, Fold, Leave, Line, Main, Part, Remove, RemoveStep, Together, Type } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
 import { Notice } from "../../components/Notice.tsx";
 import { Help } from "../../components/Panel.tsx";
@@ -10,6 +10,7 @@ import { QrCode } from "../../components/QrCode.tsx";
 import { useQuestionUnder } from "../../components/questionUnder.ts";
 import { lineAbove } from "../../components/Row.tsx";
 import { Tag } from "../../components/Tag.tsx";
+import { useAsked } from "../../components/useArmed.ts";
 import { api, ApiError, type DmDevice, type DmInviteState } from "../../lib/api.ts";
 import { forgetRoom, setHomeNotice } from "../../lib/knownRooms.ts";
 import { navigate } from "../../lib/navigation.ts";
@@ -66,7 +67,8 @@ export function MemberActions(props: { memberId: string; name: string; kind: "dm
     const timer = setTimeout(() => setDone(null), 60_000);
     return () => clearTimeout(timer);
   }, [done]);
-  const [asking, setAsking] = useState<MemberDeed | null>(null);
+  // Another DM may take the DM role away meanwhile, and Remove DM then goes with its question.
+  const [asking, setAsking] = useAsked<MemberDeed>((deed) => (deed === "dm" && props.kind !== "dm" ? null : aboutOf(props.memberId, deed)));
   const question = useQuestionUnder(asking);
   useEffect(() => {
     if (!props.open) setAsking(null);
@@ -141,6 +143,7 @@ export function MemberActions(props: { memberId: string; name: string; kind: "dm
             {asked ? (
               <div ref={question.step} key={asking}>
                 <RemoveStep
+                  about={aboutOf(props.memberId, asking)}
                   sign={asked.sign}
                   lost={asked.lost}
                   busy={busy}
@@ -285,6 +288,7 @@ export function PlayerPassword() {
           }
         />
         <ConfirmAction
+          about={password}
           label="Change the password"
           sign="key"
           search="menu.members.password.change"
@@ -463,6 +467,7 @@ export function DmDevices() {
             {devices.map((d, i) => (
               <li key={d.sessionId} style={{ minWidth: 0, paddingBlock: theme.space(2), ...lineAbove(i === 0) }}>
                 <ConfirmAction
+                  about={d.sessionId}
                   label="Sign out"
                   name={signOut[i]}
                   sign="door"
@@ -539,6 +544,7 @@ export function DmDevices() {
           </>
         ) : (
           <ConfirmAction
+            about={roomId}
             label="Replace the DM link"
             sign="link"
             search="menu.members.dm-link.replace"
@@ -601,6 +607,7 @@ export function DeleteRoom() {
         }}
       />
       <ConfirmAction
+        about={aboutOf(roomId, typed)}
         label="Delete room"
         searchOff="menu.members.delete.name"
         disabled={!matches}

@@ -1,7 +1,7 @@
 import { useMemo, type ReactNode, type RefObject } from "react";
 import type { CreatureSize, HpVisibility, Member, Token } from "#shared/model.ts";
 import type { ClientOp, TokenGroupPatch } from "#shared/protocol.ts";
-import { ChooseOne, TickBox } from "../../components/kinds/index.ts";
+import { aboutOf, ChooseOne, TickBox } from "../../components/kinds/index.ts";
 import { DotLabel } from "../../components/Row.tsx";
 import { theme } from "../../lib/theme.ts";
 import { dispatchGesture } from "../../state/actions.ts";
@@ -124,7 +124,7 @@ export function GroupMoreSheet(props: { tokens: readonly Token[]; onClose(): voi
           />
         </FieldRow>
         <FieldRow label="Image" hint={sameImages ? undefined : "They differ. A new one goes on all of them."}>
-          <ImageField value={image} onChange={() => {}} group={{ images, onEach: (change) => send(imageOps(tokens, change)) }} shape="circle" aspect={1} canEdit />
+          <ImageField about={aboutOf(tokens.map((t) => t.id).sort())} value={image} onChange={() => {}} group={{ images, onEach: (change) => send(imageOps(tokens, change)) }} shape="circle" aspect={1} canEdit />
         </FieldRow>
       </Section>
       <Section title="Player view">

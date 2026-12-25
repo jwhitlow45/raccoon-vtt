@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from "react";
-import { Remove, RemoveStep, Together, type RemoveSign } from "../../components/kinds/index.ts";
+import { aboutOf, Remove, RemoveStep, Together, type RemoveSign } from "../../components/kinds/index.ts";
 import { useQuestionUnder } from "../../components/questionUnder.ts";
 import { useSwapGuard } from "../../components/swapGuard.ts";
 import { theme } from "../../lib/theme.ts";
@@ -18,6 +18,8 @@ import { useKeyed } from "./keyed.ts";
  * second tap of a double tap does nothing there either.
  */
 export function AwayRow(props: {
+  /** What the answer takes away (components/kinds/asking.ts aboutOf). */
+  about: string;
   /** The button's word, "Delete". */
   children: string;
   sign?: RemoveSign;
@@ -69,7 +71,7 @@ export function AwayRow(props: {
         </div>
         {asks ? (
           <div ref={under.step}>
-            <RemoveStep {...busy} lost={props.question} onLeave={() => setAsks(false)} onRemove={() => props.onRemove(row.current)}>
+            <RemoveStep {...busy} about={aboutOf(props.about, props.lost)} lost={props.question} onLeave={() => setAsks(false)} onRemove={() => props.onRemove(row.current)}>
               {props.children}
             </RemoveStep>
           </div>

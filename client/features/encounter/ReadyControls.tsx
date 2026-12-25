@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Effect } from "#shared/model.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
-import { Act, Line, Remove, Together, TurnOn, TypeAlone } from "../../components/kinds/index.ts";
+import { aboutOf, Act, Line, Remove, Together, TurnOn, TypeAlone } from "../../components/kinds/index.ts";
 import { Help } from "../../components/Panel.tsx";
 import { useUnsavedInput } from "../../lib/sheetSwipe.ts";
 import { useRoomActions } from "../../state/view.ts";
@@ -48,7 +48,7 @@ export function ReadyControls(props: { answer: ReactionTarget; target: ActorTarg
             It fired: Reaction used
           </Act>
           {/* It asks again: a player cannot undo it, and the marker is gone for good. */}
-          <Remove busy={drop.waiting} busyWords="Dropping it" onRemove={() => drop.send({ t: "actor.effect.remove", target, effectId: readied.id })}>
+          <Remove about={aboutOf(target, readied.id)} busy={drop.waiting} busyWords="Dropping it" onRemove={() => drop.send({ t: "actor.effect.remove", target, effectId: readied.id })}>
             Drop it
           </Remove>
         </Line>

@@ -724,7 +724,7 @@ export const FIXTURES: readonly Fixture[] = [
   },
   { surface: "Token panel", name: "a goblin", roles: ["dm"], homes: [{ home: "images" }], local: { selectedId: "g1", selectedIds: ["g1"] }, draw: () => createElement(TokenPanel as never, { ...PANEL, selectedTokenId: "g1" } as never) },
   // A picture with a model asks twice before Remove takes both, a branch no token of the table room draws.
-  { surface: "Token panel", name: "a picture carrying a 3D model", roles: ["dm", "player"], homes: [{ home: "images" }], draw: () => createElement(ImageField, { value: MODELLED, onChange: noop, shape: "circle", aspect: 1, canEdit: true }) },
+  { surface: "Token panel", name: "a picture carrying a 3D model", roles: ["dm", "player"], homes: [{ home: "images" }], draw: () => createElement(ImageField, { about: "g1", value: MODELLED, onChange: noop, shape: "circle", aspect: 1, canEdit: true }) },
   {
     surface: "Token panel",
     name: "a goblin's Make a companion open",

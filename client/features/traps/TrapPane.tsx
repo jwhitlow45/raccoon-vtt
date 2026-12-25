@@ -434,6 +434,7 @@ function TrapEditor(props: { trap: Trap; sheet: boolean; onClose(): void; contro
       </div>
       <PaneFooter>
         <ConfirmButton
+          about={trap.id}
           icon="delete"
           iconOnly
           label="Delete"

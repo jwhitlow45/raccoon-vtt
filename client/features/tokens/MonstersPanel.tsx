@@ -264,6 +264,8 @@ function MonsterDetail(props: {
         </Together>
         {listed.source === "room" ? (
           <DeletePart
+            key={listed.monster.id}
+            about={listed.monster.id}
             lost="Tokens made from it stay on the map."
             ask={`Delete ${m.name}?`}
             deed="Delete monster"

@@ -9,7 +9,7 @@ import { usePanelHeader, type PanelClose, type PanelProps } from "../panels.ts";
 import { Empty } from "../../components/Empty.tsx";
 import { ErrorText } from "../../components/Field.tsx";
 import { Icon } from "../../components/Icon.tsx";
-import { Act, ActionRow, Acts, Fold, Foot, GoRow, Line, Main, Part, Parts, Remove, Step, TickBox, Together, TurnOn, TypeAlone } from "../../components/kinds/index.ts";
+import { aboutOf, Act, ActionRow, Acts, Fold, Foot, GoRow, Line, Main, Part, Parts, Remove, Step, TickBox, Together, TurnOn, TypeAlone } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
 import { Notice } from "../../components/Notice.tsx";
 import { Help } from "../../components/Panel.tsx";
@@ -169,8 +169,6 @@ function summary(e: SavedEncounter, srd: SrdList, monsters: Readonly<Record<stri
 const SAVE_FACES = [{ words: "Save" }, { words: "Saved" }] as const;
 const PLACE_FACES = [{ words: "Place on the map", players: "show" }, { words: "Place on the map" }] as const;
 
-const PAGE_MENU = [{ id: "delete", kind: "remove", title: "Delete encounter" }] as const;
-
 /**
  * The editor of the encounter kept open (kept.ts). Its foot says what the
  * monsters cost and has the two steps, Save and then Place on the map: the
@@ -264,7 +262,7 @@ export function Builder(props: { open: OpenEncounter; srd: SrdList; close: Panel
     armed: leaving ? "Discard changes?" : null,
     menu:
       saved && id !== null
-        ? { label: "More for this encounter", items: PAGE_MENU, onPick: () => void (actions.dispatch({ t: "savedEncounter.delete", encounterId: id }) !== null && leaveKept(kept)) }
+        ? { label: "More for this encounter", items: [{ id: "delete", kind: "remove", title: "Delete encounter", about: id }], onPick: () => void (actions.dispatch({ t: "savedEncounter.delete", encounterId: id }) !== null && leaveKept(kept)) }
         : null,
   });
 
@@ -496,7 +494,7 @@ export function MonsterLine(props: {
         <div style={{ marginInlineStart: "auto", minWidth: 0 }}>
           <Line>
             <Step label={`How many ${view?.name ?? "of this monster"}`} value={line.count} min={1} max={props.maxCount} onChange={props.onCount} />
-            <Remove alone onRemove={props.onRemove}>{`Remove ${view?.name ?? "this monster"}`}</Remove>
+            <Remove about={aboutOf(line)} alone onRemove={props.onRemove}>{`Remove ${view?.name ?? "this monster"}`}</Remove>
           </Line>
         </div>
       </Line>

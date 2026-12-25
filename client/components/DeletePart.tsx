@@ -1,6 +1,6 @@
 import { useState, type ReactElement } from "react";
 import { theme } from "../lib/theme.ts";
-import { Remove, RemoveStep } from "./kinds/index.ts";
+import { aboutOf, Remove, RemoveStep } from "./kinds/index.ts";
 import { Help } from "./Panel.tsx";
 import { useQuestionUnder } from "./questionUnder.ts";
 
@@ -24,9 +24,10 @@ export function LossRow(props: { lost?: string; children: ReactElement }) {
  * one that deletes comes up clear of it (questionUnder.ts).
  *
  * `why` is why it cannot go now, in place of what is lost. `ask` is the
- * question, and `deed` its answer in its own words.
+ * question, and `deed` its answer in its own words. `about` is what the
+ * answer takes (kinds/asking.ts aboutOf).
  */
-export function DeletePart(props: { lost: string; why?: string | null; children: string; ask: string; deed: string; search?: string; onRemove(): void }) {
+export function DeletePart(props: { about: string; lost: string; why?: string | null; children: string; ask: string; deed: string; search?: string; onRemove(): void }) {
   const [asked, setAsking] = useState(false);
   const asking = asked && !props.why;
   const { around, step, again } = useQuestionUnder(asking ? "delete" : null);
@@ -48,6 +49,7 @@ export function DeletePart(props: { lost: string; why?: string | null; children:
           {/* Room under the question, so a page that scrolls for it leaves its buttons clear of the panel's edge. */}
           <div style={{ paddingBottom: theme.space(2) }}>
             <RemoveStep
+              about={aboutOf(props.about, props.lost)}
               lost={props.ask}
               onLeave={() => setAsking(false)}
               onRemove={() => {

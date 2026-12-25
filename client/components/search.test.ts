@@ -111,7 +111,7 @@ describe("the kit's anchors for the room search", () => {
   });
 
   test("an action that waits for a confirm: on its first button, with the field that turns it on named while it is off (route.ts landOn)", () => {
-    const action = (searchOff?: string) => draw(createElement(ConfirmAction, { label: "Change the password", warning: "Sure?", disabled: true, search: ID, ...(searchOff ? { searchOff } : null), onConfirm: noop }));
+    const action = (searchOff?: string) => draw(createElement(ConfirmAction, { about: "password", label: "Change the password", warning: "Sure?", disabled: true, search: ID, ...(searchOff ? { searchOff } : null), onConfirm: noop }));
     const tag = anchored(action("menu.test.field"));
     assert.match(tag, /^<button/);
     assert.match(tag, /\sdata-search-off="menu\.test\.field"/);
