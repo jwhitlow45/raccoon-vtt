@@ -966,7 +966,7 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
         await whole.click();
         await pressSettled();
         await light.click();
-        await pat.getByRole("group", { name: "Light", exact: true }).getByRole("button", { name: /^Torch/ }).click();
+        await pat.getByRole("group", { name: "Light", exact: true }).getByRole("radio", { name: /^Torch/ }).click();
         await noStep(`Thistle carries a torch at ${size.width}`);
         await ops.send({ t: "token.update", tokenId: token, patch: { light: null } });
         await ops.send({ t: "fog.reset", sceneId: vault, to: "hidden" });

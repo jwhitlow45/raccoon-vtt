@@ -106,7 +106,7 @@ describe("Fog and vision (docs/design/design-v1-map-discovery.md 8.1, docs/desig
     assert.match(html, /aria-labelledby="[^"]+"[^>]*>[^]*?>Reveal by hand</);
     assert.doesNotMatch(html, /Turn fog on/, "Explore turns fog on now");
     assert.doesNotMatch(html, /role="switch"/, "the fold of the two switches starts closed");
-    assert.match(html, /<button type="button" aria-expanded="false"[^>]*>.*?Switches/);
+    assert.match(html, /<button[^>]*aria-expanded="false"[^>]*>.*?Switches/);
     assert.doesNotMatch(html, /Use these settings on other scenes/);
   });
 
@@ -115,18 +115,19 @@ describe("Fog and vision (docs/design/design-v1-map-discovery.md 8.1, docs/desig
     assert.doesNotMatch(html, /<input type="radio"[^>]*checked=""[^>]*value="(explore|reveal|all)"/);
     assert.equal(named(html, group, "aria-describedby"), "Custom: party vision is on and fog is off, so players see the whole map, dimmed outside what their characters see.");
     assert.match(html, /aria-expanded="true"/);
-    assert.match(html, /role="switch" aria-checked="false"[^>]*>[^]*?>Fog</);
-    assert.match(html, /role="switch" aria-checked="true"[^>]*>[^]*?>Party vision</);
+    assert.match(html, /<button(?=[^>]*role="switch")(?=[^>]*aria-checked="false")[^>]*>(?:(?!<\/button>)[^])*?>Fog</);
+    assert.match(html, /<button(?=[^>]*role="switch")(?=[^>]*aria-checked="true")[^>]*>(?:(?!<\/button>)[^])*?>Party vision</);
     assert.ok(html.indexOf(">Fog<") > html.indexOf(">Switches<"), "the Fog switch sits in the fold, moved from This scene");
   });
 
-  test("Switches folds as a Section: its label in a heading, chevron first, and folded, both switches' state beside it, so it says what it holds without echoing the group's name (D-261102-931)", () => {
-    const html = render(table({ on: true, light: "dark" }));
-    assert.match(html, /<h[34][^>]*><button type="button" aria-expanded="false"[^>]*><svg[^>]*>[\s\S]*?<\/svg>Switches<\/button><\/h[34]>/, "the chevron, then the label");
-    assert.match(html, /Switches<\/button><\/h[34]><span[^>]*>Fog on · Party vision on<\/span>/, "the summary after the heading, outside its button");
-    const custom = render(table({ on: true, light: "dark" }, false));
-    assert.match(custom, /<button type="button" aria-expanded="true"[^>]*><svg[^>]*>[\s\S]*?<\/svg>Switches/);
-    assert.doesNotMatch(custom, /Party vision on</, "open, no summary");
+  test("Switches folds: its name in a heading a level under the group's, and folded, both switches' state on its line, so it says what it holds without echoing the group's name (D-261102-931)", () => {
+    const line = (html: string) => /<h4[^>]*>(<button type="button"[^>]*>(?:(?!<\/button>)[\s\S])*?Switches[\s\S]*?<\/button>)<\/h4>/.exec(html)?.[1] ?? "";
+    const shut = line(render(table({ on: true, light: "dark" })));
+    assert.match(shut, /^<button[^>]*aria-expanded="false"/);
+    assert.equal(shut.replace(/<[^>]+>/g, "|").replace(/\|+/g, "|"), "|Switches|Fog on · Party vision on|");
+    const open = line(render(table({ on: true, light: "dark" }, false)));
+    assert.match(open, /^<button[^>]*aria-expanded="true"/);
+    assert.match(open, /<span aria-hidden="true"[^>]*visibility:hidden[^>]*>[\s\S]*Party vision on/, "open, the room of what it holds is kept and nothing of it is said");
   });
 
   test("Explore on a map image with nothing that blocks sight warns, and a wall on it ends the warning", () => {
@@ -155,7 +156,7 @@ describe("Copy to other scenes… (docs/design/design-v1-scenes-reorg.md 6)", ()
     const view = table({ on: true, light: "dark" });
     view.scenes.s2 = scene("s2", { name: "Hall" });
     const html = render(view);
-    const button = /<button[^>]*aria-describedby="[^"]+"[^>]*>Copy to other scenes…<\/button>/;
+    const button = /<button[^>]*aria-describedby="[^"]+"[^>]*>(?:<[^>]+>)*Copy to other scenes…/;
     assert.match(html, button);
     assert.equal(named(html, button, "aria-describedby"), "Copies Players see, Light and Sight.");
     assert.ok(html.indexOf("Copy to other scenes…") > html.indexOf(">Switches<"), "after the Switches fold");
@@ -187,7 +188,7 @@ describe("the scene's light, first in Light and weather (D-261102-933)", () => {
     assert.match(html, /A phase&#x27;s light becomes the scene&#x27;s light/);
     assert.ok(html.indexOf(">Light per phase<") > html.indexOf(">Light<"), "the row named Light per phase, after Light");
     assert.doesNotMatch(html, /Light with each map phase/);
-    assert.match(html, /aria-label="Light with Night"/, "each phase's pick still names its phase");
+    assert.match(html, /<label[^>]*>Light with Night<\/label>/, "each phase's pick still names its phase");
     assert.doesNotMatch(html, /Light works only with party vision/);
     assert.doesNotMatch(html, /Players see|Sight|Switches/, "Fog and vision's rows stay in their group");
   });

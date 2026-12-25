@@ -15,8 +15,7 @@ import {
   phaseProblem,
   phasesOf,
   referenceGrid,
-  removeButtonProps,
-  removeConfirmText,
+  removingSwitchesTo,
   removePhase,
   renamePhase,
   TOO_SMALL,
@@ -166,28 +165,11 @@ describe("editing the list", () => {
     assert.equal(removePhase(phased([DAY, NIGHT]), "gone"), null);
   });
 
-  test("removing the phase showing says, once armed, which phase the map switches to", () => {
+  test("removing the phase showing says which phase the map switches to, and removing another says nothing of it", () => {
     const list = [DAY, NIGHT, FIRE];
-    assert.equal(removeConfirmText(list, DAY.id, true, true), `Tap again: the map switches to ${NIGHT.name}`);
-    assert.equal(removeConfirmText(list, NIGHT.id, true, true), `Tap again: the map switches to ${DAY.name}`);
-    // A phase not showing changes nothing anyone sees.
-    assert.equal(removeConfirmText(list, FIRE.id, false, true), "Tap again to remove");
-  });
-
-  test("the Remove button takes those words as worded, so the central pass never reads a phase's name (FW-3)", () => {
-    const list = [DAY, { ...NIGHT, name: "Tap" }, FIRE];
-    const props = removeButtonProps(list, DAY, true, false);
-    assert.equal(props.worded, true);
-    assert.equal(props.confirm, "Click again: the map switches to Tap");
-    assert.equal(props.label, "Remove");
-    assert.equal(removeButtonProps(list, FIRE, false, true).title, `Remove ${FIRE.name}`);
-  });
-
-  test("a mouse reads Click in those words, and a phase named Tap keeps its name", () => {
-    const list = [DAY, { ...NIGHT, name: "Tap" }, FIRE];
-    assert.equal(removeConfirmText(list, DAY.id, true, false), "Click again: the map switches to Tap");
-    assert.equal(removeConfirmText(list, DAY.id, true, true), "Tap again: the map switches to Tap");
-    assert.equal(removeConfirmText(list, FIRE.id, false, false), "Click again to remove");
+    assert.equal(removingSwitchesTo(list, DAY.id, true), NIGHT);
+    assert.equal(removingSwitchesTo(list, NIGHT.id, true), DAY);
+    assert.equal(removingSwitchesTo(list, FIRE.id, false), undefined);
   });
 });
 

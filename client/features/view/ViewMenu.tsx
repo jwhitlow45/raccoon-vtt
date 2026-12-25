@@ -1,9 +1,9 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { useStore } from "zustand";
 import type { Scene } from "#shared/model.ts";
-import { Button } from "../../components/Button.tsx";
-import { Icon } from "../../components/Icon.tsx";
-import { buttonLook } from "../../components/looks.ts";
+import { useHeld } from "../../components/Held.tsx";
+import { Act, Acts } from "../../components/kinds/index.ts";
+import { framed, optionLook, RADIO_COVER } from "../../components/kinds/look.ts";
 import { Help } from "../../components/Panel.tsx";
 import { SheetDialog } from "../tokens/SheetDialog.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
@@ -176,6 +176,7 @@ export function ViewVoice() {
  */
 export function ViewMenuBody(props: { choice: ViewChoiceState; steadyTurns?: boolean }) {
   const { choice } = props;
+  const off = useHeld();
   const group = useRef<HTMLDivElement>(null);
   // After the sheet's dialog has opened and the popover has placed itself, both in layout effects.
   useEffect(() => {
@@ -195,16 +196,17 @@ export function ViewMenuBody(props: { choice: ViewChoiceState; steadyTurns?: boo
   const rightKey = useKeyHint("turnRight");
   return (
     <div data-view-menu="" style={{ display: "grid", gap: theme.space(3), minWidth: 0 }}>
-      <div ref={group} role="radiogroup" aria-label={VIEW_GROUP} style={{ display: "grid", gap: theme.space(0.5), minWidth: 0 }}>
+      <div ref={group} role="radiogroup" aria-label={VIEW_GROUP} data-kind-frame="" style={{ ...framed(off), display: "grid" }}>
         {VIEW_CHOICES.map((c) => {
           const chosen = c === value;
           return (
-            <label key={c} className="rvtt-choice" style={{ ...ROW, ...buttonLook("quiet", { pressed: chosen }) }}>
+            <label key={c} className="rvtt-choice" {...optionLook(chosen, off, ROW)}>
               <input
                 type="radio"
                 name={name}
                 value={c}
                 checked={chosen}
+                disabled={off}
                 aria-describedby={c === "follow" ? helpId : undefined}
                 onChange={() => choice.pick(pickOf(c))}
                 style={RADIO_COVER}
@@ -217,27 +219,22 @@ export function ViewMenuBody(props: { choice: ViewChoiceState; steadyTurns?: boo
                   </span>
                 ) : null}
               </span>
-              {chosen ? <Icon name="check" size="sm" style={{ flex: "none" }} /> : null}
             </label>
           );
         })}
       </div>
       {forced && !props.steadyTurns ? <Help>{forced}</Help> : null}
       {turns || props.steadyTurns ? (
-        <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
-          {/* The key after the words, on a device with a keyboard, inside one span so the button's gap never parts them. */}
-          <Button size="sm" icon="turnLeft" disabled={!turns} aria-describedby={described(leftId)} aria-keyshortcuts={leftKey?.aria} onClick={() => choice.turn(-1)} style={TURN_BUTTON}>
-            <span>
-              {TURN_LEFT}
-              <span aria-hidden>{keySuffix(leftKey)}</span>
-            </span>
-          </Button>
-          <Button size="sm" icon="turnRight" disabled={!turns} aria-describedby={described(rightId)} aria-keyshortcuts={rightKey?.aria} onClick={() => choice.turn(1)} style={TURN_BUTTON}>
-            <span>
-              {TURN_RIGHT}
-              <span aria-hidden>{keySuffix(rightKey)}</span>
-            </span>
-          </Button>
+        <div style={{ minWidth: 0 }}>
+          {/* The key after the words, on a device with a keyboard, and not in the name, which aria-keyshortcuts says it for. */}
+          <Acts>
+            <Act icon="turnLeft" disabled={!turns} aria-label={TURN_LEFT} aria-describedby={described(leftId)} aria-keyshortcuts={leftKey?.aria} onClick={() => choice.turn(-1)}>
+              {TURN_LEFT + keySuffix(leftKey)}
+            </Act>
+            <Act icon="turnRight" disabled={!turns} aria-label={TURN_RIGHT} aria-describedby={described(rightId)} aria-keyshortcuts={rightKey?.aria} onClick={() => choice.turn(1)}>
+              {TURN_RIGHT + keySuffix(rightKey)}
+            </Act>
+          </Acts>
           <span id={leftId} style={VISUALLY_HIDDEN}>
             {TURN_LEFT_DESCRIPTION}
           </span>
@@ -298,27 +295,17 @@ export function ViewName(props: { kind: ViewKind }) {
   );
 }
 
-/** A row the whole of its 44 px, as components/Segmented.tsx builds its options: a tap anywhere on it hits the radio. Its words wrap rather than cut at a large interface size. */
+/** A row the whole of its 44 px. Its words wrap rather than cut at a large interface size. */
 const ROW: CSSProperties = {
   position: "relative",
   display: "flex",
   alignItems: "center",
   gap: theme.space(2),
-  minHeight: theme.touch,
-  padding: `${theme.space(1)}px ${theme.space(3)}px`,
   boxSizing: "border-box",
-  borderRadius: theme.radius.md,
-  fontSize: theme.font.body14,
-  fontWeight: theme.weight.strong,
   lineHeight: theme.leading.tight,
   whiteSpace: "normal",
   overflowWrap: "break-word",
-  cursor: "pointer",
 };
-
-const RADIO_COVER: CSSProperties = { position: "absolute", inset: 0, width: "100%", height: "100%", margin: 0, opacity: 0, cursor: "inherit" };
 
 const STACKED: CSSProperties = { gridArea: "1 / 1", minWidth: 0 };
 
-/** The two share their line, and stack where one line cannot hold both. */
-const TURN_BUTTON: CSSProperties = { flex: "1 1 auto" };

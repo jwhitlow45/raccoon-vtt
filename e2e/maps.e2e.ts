@@ -329,7 +329,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
   test("5. a second map phase never reaches the player until it shows, and then only as the map", async () => {
     const file = path.join(work, PHASE.file);
     writeFileSync(file, await makeImage(UVTT.cols, UVTT.rows, UVTT.ppg, [220, 90, 40]));
-    await dm.getByLabel("Add a phase from an image").setInputFiles(file);
+    await dm.getByRole("button", { name: "Add a phase", exact: true }).setInputFiles(file);
     const scene = await waitFor("two phases", () => {
       const s = sceneOf(dmSocket.state, run.sceneId);
       return s?.phases?.length === 2 ? s : null;
@@ -342,14 +342,14 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     assert.equal(scene.map?.assetId, run.dayAssetId, "adding a phase does not switch to it");
 
     // The player has nothing of it, and cannot fetch its image ahead of time.
-    await dm.getByRole("group", { name: "Show a phase" }).waitFor();
+    await dm.getByRole("radiogroup", { name: "Show a phase" }).waitFor();
     assert.equal(playerSocket.everSaw(run.fireAssetId), false, "the other phase's image reached the player");
     assert.equal(playerSocket.everSaw(PHASE.name), false, "the other phase's name reached the player");
     const early = await playerContext.request.get(`${server.origin}/api/assets/${run.fireAssetId}/mobile`);
     assert.equal(early.ok(), false, "the player could fetch a phase that is not showing");
 
     const loaded = imageLoaded(player, run.fireAssetId);
-    await dm.getByRole("button", { name: `Show ${PHASE.name}` }).click();
+    await dm.getByRole("radiogroup", { name: "Show a phase" }).getByRole("radio", { name: PHASE.name, exact: true }).click();
     await waitFor("the player's map to switch", () => sceneOf(playerSocket.state, run.sceneId)?.map?.assetId === run.fireAssetId || null);
     await loaded;
     // The DM's socket hears the switch on its own, in no set order with the player's.
@@ -365,7 +365,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     await shots.take(player, "maps-player-phase-switched");
 
     // Back to day from the top bar's Phase menu.
-    await dm.getByLabel("Map phase").selectOption({ label: "Day" });
+    await dm.getByLabel("Map phase", { exact: true }).selectOption({ label: "Day" });
     await waitFor("the player's map back to day", () => sceneOf(playerSocket.state, run.sceneId)?.map?.assetId === run.dayAssetId || null);
     assert.equal(playerSocket.everSaw(PHASE.name), false);
   });

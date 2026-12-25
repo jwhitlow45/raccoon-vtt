@@ -1,7 +1,7 @@
 import { useId } from "react";
 import type { LightLevel } from "#shared/model.ts";
+import { ChooseOne } from "../../components/kinds/index.ts";
 import { Help } from "../../components/Panel.tsx";
-import { Segmented } from "../../components/Segmented.tsx";
 import { theme } from "../../lib/theme.ts";
 import { LIGHT_LEVELS } from "./settings.ts";
 import type { LightProposal } from "./uvttLight.ts";
@@ -23,14 +23,14 @@ export const IMPORT_CHOICE_NAME = { fontSize: theme.font.input, fontWeight: them
 export function UvttLightChoice(props: { value: LightLevel; proposal: LightProposal | null; disabled: boolean; onChange(level: LightLevel): void }) {
   const labelId = useId();
   return (
-    <div style={{ display: "grid", gap: theme.space(1) }}>
+    <div style={{ display: "grid", justifyItems: "start", gap: theme.space(1) }}>
       <span id={labelId} style={IMPORT_CHOICE_NAME}>
         Light, for party vision
       </span>
-      <Segmented<LightLevel>
+      <ChooseOne<LightLevel>
         labelledBy={labelId}
         value={props.value}
-        options={LIGHT_LEVELS.map((l) => ({ value: l.value, label: l.label }))}
+        choices={LIGHT_LEVELS.map((l) => ({ value: l.value, label: l.label }))}
         disabled={props.disabled}
         onChange={props.onChange}
       />

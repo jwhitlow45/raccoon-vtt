@@ -110,19 +110,20 @@ import { BADGE_PX } from "../../client/features/traps/badge.ts";
  *   name on two lines over one line of help), or different rows of
  *   boxes, are compared only among themselves, since the one is meant to
  *   be taller. An icon beside the words changes nothing.
- * - Words with no box of their own (`data-hang`) are placed by their
- *   letters, not by the tap area around them.
+ * - Words with no box of their own (`data-hang`, and a line of a popover
+ *   that does something) are placed by their letters, not by the tap area
+ *   around them.
  * - An edge is where two rows or more start. A row starts where the
  *   words it sets at its start start, painted or not, so a chosen
  *   option's fill, which stands its padding outside words that line up
  *   with its unchosen kin, places nothing, whether the row draws it or
  *   it is drawn inside the row around the chosen control (a checked,
  *   selected, pressed or current one). A row that draws a box around
- *   words it centers (a stacked foot's full-width button) starts at its
- *   box. A lone painted notice may start at its words, or at its box
- *   with its fill on the column's edge, its words then set in by its
- *   border and padding alone: set in further, they have drifted inside
- *   it. Painted rows stacked together also share their fills' edge and
+ *   words it centers (a stacked foot's full-width button, a choice in
+ *   one frame) starts at its box. A lone painted notice may start at
+ *   its words, or at its box with its fill on the column's edge, its
+ *   words then set in by its border and padding alone: set in further,
+ *   they have drifted inside it. Painted rows stacked together also share their fills' edge and
  *   their words' edge. What is set centered or at the end, as a field
  *   row's field at its right or a QR code over its caption, is no edge.
  *   Three rows that each start apart share none. A nested list or group
@@ -1147,6 +1148,8 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
    * around it. That they do is kinds.e2e.ts's to measure.
    */
   const hangs = (el: DomElement) => el.getAttribute("data-hang") !== null;
+  /** A line of a popover that is one button (client/components/kinds/Press.tsx ACROSS): its tap area stands out over both edges by its padding. */
+  const standsOut = (el: DomElement) => el.matches('[data-kind="actLine"], [data-kind="removeLine"]');
   /** The control a row starts with, or the row. */
   const firstOf = (row: DomElement): DomElement => atomsOf(row).find((a) => a.start)?.element ?? row;
 
@@ -1469,10 +1472,12 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
         if (inner.length) return Math.min(...inner.map((x) => x.l));
       }
       if (a.element && hangs(a.element)) return rectOf(a.element).l + (parseFloat(style(a.element).getPropertyValue("--rvtt-hang-start")) || 0) * zoomOf(a.element);
+      if (a.element && standsOut(a.element)) return boxes(a.element).inner.l + boxes(a.element).pad.l;
       const edge = column && a.element?.matches('[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]') ? edgeOf(a.element) : null;
       return edge?.words ?? edge?.box ?? a.l;
     });
-    const words = starts.length ? round(Math.min(...starts)) : null;
+    // A choice in one frame centers its words in their parts, so it starts at its frame, whichever part is the chosen one.
+    const words = starts.length && !(box !== null && row.matches('[role="radiogroup"]')) ? round(Math.min(...starts)) : null;
     if (words === null && box === null) return null;
     const chosen = row.matches(CHOSEN) || (tag(row) === "label" && row.querySelector("input:checked") !== null);
     const notice = box !== null && !chosen && !row.matches(INTERACTIVE) && !row.matches("label, li, summary");

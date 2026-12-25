@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { Scene, ScenePreset } from "#shared/model.ts";
-import { Button } from "../../components/Button.tsx";
 import { useHeld } from "../../components/Held.tsx";
+import { ActionRow, ChooseCards, Leave, Main } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
 import { Note } from "../../components/Panel.tsx";
-import { RadioCards, type RadioCardOption } from "../../components/RadioCards.tsx";
+import type { RadioCardOption } from "../../components/RadioCards.tsx";
 import { isComposing } from "../../lib/composing.ts";
+import { GAPS } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import type { NewSceneKind } from "../scenes/create.ts";
 import { likeSummary, newSceneNotes, PLAYERS_SEE, PLAYERS_SEE_NAME, type PlayersSeeNotes } from "./playersSeeRules.ts";
@@ -51,7 +52,7 @@ export function PlayersSeeChoice(props: {
     return { ...card, help };
   });
   return (
-    <RadioCards<PlayersSeeValue>
+    <ChooseCards<PlayersSeeValue>
       radiogroup
       search={props.search}
       legend={PLAYERS_SEE_NAME}
@@ -110,10 +111,11 @@ export function WarningStatus(props: { text: string | null }) {
 /**
  * The question a change that forgets something asks first, under the
  * control that asked (8.1): its words in a polite status kept mounted,
- * then Cancel and Change. Focus stays on the control through the question,
- * as an untick's does, and Escape anywhere around it answers no (`useAsk`).
+ * then Cancel and the deed, `yes`. Focus stays on the control through the
+ * question, and Escape anywhere around it answers no (`useAsk`, and the
+ * row of an untick). While another change is on its way, the deed waits.
  */
-export function AskFirst(props: { question: string | null; label: string; busy?: boolean; onCancel(): void; onConfirm(): void }) {
+export function AskFirst(props: { question: string | null; label: string; yes?: string; busy: boolean; onCancel(): void; onConfirm(): void }) {
   const open = props.question !== null;
   // Closed, only the empty status is left, which takes no room in its control's box.
   return (
@@ -123,16 +125,7 @@ export function AskFirst(props: { question: string | null; label: string; busy?:
       data-ask-first={open ? true : undefined}
       style={
         open
-          ? {
-              display: "grid",
-              gap: theme.space(2),
-              marginTop: theme.space(2),
-              padding: theme.space(3),
-              borderRadius: theme.radius.md,
-              border: `${theme.line.border}px solid ${theme.color.border}`,
-              background: theme.color.bg,
-              minWidth: 0,
-            }
+          ? { display: "grid", gap: GAPS.groups, padding: `${GAPS.group}px 0`, minWidth: 0 }
           : undefined
       }
     >
@@ -140,14 +133,14 @@ export function AskFirst(props: { question: string | null; label: string; busy?:
         {props.question}
       </p>
       {open ? (
-        <div style={{ display: "flex", gap: theme.space(2), flexWrap: "wrap" }}>
-          <Button size="sm" onClick={props.onCancel}>
-            Cancel
-          </Button>
-          <Button size="sm" variant="primary" busy={props.busy} onClick={props.onConfirm}>
-            Change
-          </Button>
-        </div>
+        <ActionRow
+          leave={<Leave onClick={props.onCancel}>Cancel</Leave>}
+          main={
+            <Main busy={props.busy} busyWords="Working it out" onClick={props.onConfirm}>
+              {props.yes ?? "Change"}
+            </Main>
+          }
+        />
       ) : null}
     </div>
   );

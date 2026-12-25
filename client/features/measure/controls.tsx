@@ -21,7 +21,7 @@ import { useHeld } from "../../components/Held.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { Loading } from "../../components/Loading.tsx";
 import { Open } from "../../components/kinds/index.ts";
-import { framed, wear } from "../../components/kinds/look.ts";
+import { framed, optionLook, RADIO_COVER, wear } from "../../components/kinds/look.ts";
 import { SIGNS } from "../../components/kinds/signs.ts";
 import { MeasuringContext } from "../../components/measuring.ts";
 import { sectionLabelLook } from "../../components/Panel.tsx";
@@ -1125,20 +1125,6 @@ export function PickCloses(props: { children: ReactNode }) {
 function isRadio(target: EventTarget): target is HTMLInputElement {
   return target instanceof HTMLInputElement && target.type === "radio";
 }
-
-/**
- * A tile or a row looks as a choice of a ChooseOne does (components/kinds/
- * Choices.tsx): one frame around all, since one always holds, and a ring on
- * the picked one. It is drawn here for the glyph, the color or the picture
- * it has, and for its layout.
- */
-function optionLook(chosen: boolean, off: boolean, layout: CSSProperties) {
-  const { style, ...marks } = wear("choose", off ? (chosen ? "offChosen" : "off") : chosen ? "chosen" : "rest");
-  return { ...marks, style: { ...style, backgroundClip: "padding-box", ...layout } };
-}
-
-/** An option the whole of its tile or row, as in a ChooseOne: a tap anywhere on it hits the radio. */
-const RADIO_COVER: CSSProperties = { position: "absolute", inset: 0, width: "100%", height: "100%", margin: 0, opacity: 0, cursor: "inherit" };
 
 /** `spoken` names the tile for a screen reader where its words would read badly, as "Walls/doors" reads "Walls slash doors", and stands for its words beside a title as they would. */
 /** `disabled` is a tile the scene cannot use now, its `title` the reason, which its name carries to a screen reader. */

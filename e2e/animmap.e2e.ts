@@ -751,7 +751,7 @@ describe("animated maps", { concurrency: false }, () => {
     const group = await openSceneGroup(crypt, "Map and grid");
     const phaseCount = () => dmSocket.state!.scenes[run.cryptId]?.phases?.length ?? 1;
     const start = phaseCount();
-    const add = group.getByLabel("Add a phase from an image", { exact: true });
+    const add = group.getByRole("button", { name: "Add a phase", exact: true });
     try {
       // amr-b: neither the picked file nor its stored copy can be read here (docs/design/design-v1-video-turns.md 8 step 5).
       await amd.probeRefuses(dm, "NotSupportedError", "any");

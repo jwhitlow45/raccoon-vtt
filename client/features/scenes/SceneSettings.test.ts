@@ -135,12 +135,12 @@ describe("the scene settings page's groups (docs/design/design-v1-scenes-reorg.m
   test("Light and weather holds the light, then the weather's rows, then where devices decide, all before Fog and vision", () => {
     const html = page(ALL_OPEN, { weather: { kind: "rain", heavy: true, wind: "strong" } });
     const at = (words: string) => html.indexOf(words);
-    const order = ["Light and weather", "Light level", 'aria-label="Weather"', "Strength", "Wind blows toward", "Weather rules on rolls", "Players see it at once", ">Fog and vision<", ">Explore<"];
+    const order = ["Light and weather", "Light level", "scenes.light.weather", "Strength", "Wind blows toward", "Weather rules on rolls", "Players see it at once", ">Fog and vision<", ">Explore<"];
     for (let i = 1; i < order.length; i++) assert.ok(at(order[i - 1]!) < at(order[i]!) && at(order[i - 1]!) >= 0, `${order[i - 1]} before ${order[i]}`);
     assert.doesNotMatch(html, /aria-expanded="[^"]*"[^>]*>(?:<[^>]+>)*Weather</, "the Weather fold is gone");
     // Inside the group's own box, so the weather folds with it.
     const light = groupBox(html, "Light and weather");
-    assert.match(light, /aria-label="Light level"[\s\S]*aria-label="Weather"[\s\S]*Players see it at once/);
+    assert.match(light, /aria-label="Light level"[\s\S]*scenes\.light\.weather[\s\S]*Players see it at once/);
   });
 
   test("folded, each group says what it holds beside its name, and Light and weather, open everywhere, says nothing", () => {

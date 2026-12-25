@@ -56,8 +56,7 @@ describe("the scene's weather rows", () => {
       assert.doesNotMatch(html, /aria-expanded/);
       assert.doesNotMatch(html, /<section/);
       // The rows that set the look stand in Weather's own wrapper, which hides them with the part (docs/design/design-v1-features.md 3).
-      assert.match(html, /^<div[^>]*><div data-part="weather" style="display:contents"><div data-setting-row=""[^>]*>(?:(?!<\/div>)[\s\S])*?Weather/, "the Weather row first");
-      assert.match(html, /<select[^>]*aria-label="Weather"/, "the kind's picker");
+      assert.match(html, /^<div[^>]*><div data-part="weather" style="display:contents"><div data-search="scenes\.light\.weather"[^>]*><label for="([^"]+)"[^>]*>Weather<\/label><select id="\1"/, "the kind's picker first, under its name");
       assert.match(text(html), /Players see it at once\. Each device can show it still or turn it off in This device\. $/, "the devices line last");
     }
   });
@@ -111,7 +110,7 @@ describe("the scene's weather rows", () => {
 
   test("a weather with a rule: the switch's help says what rolls here do in one sentence, then a line per weather part, kept with the switch off (docs/design/design-v1-polish-pass.md 3.2)", () => {
     const on = render({ kind: "rain", heavy: true, wind: "strong" });
-    assert.match(on, /role="switch" aria-checked="true"/);
+    assert.match(on, /<button(?=[^>]*role="switch")(?=[^>]*aria-checked="true")/);
     assert.equal(named(on, /<button[^>]*role="switch"[^>]*>/, "aria-labelledby"), "Weather rules on rolls");
     assert.equal(
       named(on, /<button[^>]*role="switch"[^>]*>/, "aria-describedby"),
@@ -135,7 +134,7 @@ describe("the scene's weather rows", () => {
     assert.ok(on.indexOf("Strong wind:") < on.indexOf("Players see it at once"), "the lines before where devices decide");
     assert.equal((text(on).match(/Perception/g) ?? []).length, 2, "Perception said twice, once for rolls and once for the rule");
     const off = render({ kind: "rain", heavy: true, wind: "strong", rules: false });
-    assert.match(off, /role="switch" aria-checked="false"/);
+    assert.match(off, /<button(?=[^>]*role="switch")(?=[^>]*aria-checked="false")/);
     assert.equal(named(off, /<button[^>]*role="switch"[^>]*>/, "aria-describedby"), "Rolls here ignore these rules.");
     assert.match(text(off), /Heavy rain: Lightly Obscured[\s\S]*Strong wind: Disadvantage on ranged attack rolls with weapons\./, "the lines stay");
   });

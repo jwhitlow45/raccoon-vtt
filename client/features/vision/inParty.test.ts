@@ -28,9 +28,9 @@ function sight(view: State, id = "t1", on: On = {}) {
   const you = on.you ?? { memberId: "dm1", role: "dm" as const };
   const props = { token: t, actor: undefined, access: tokenAccess({ ...you, view, token: t }), update: (patch: TokenPatch) => void patches.push(patch) };
   const shown = { sceneId: t.sceneId, ...on, dispatch: (op: ClientOp) => ops.push(op) };
-  const switches = elements(view, shown, () => TokenSight(props)).filter((e) => typeof e.props.label === "string" && "checked" in e.props);
+  const switches = elements(view, shown, () => TokenSight(props)).filter((e) => typeof e.props.children === "string" && typeof e.props.on === "boolean");
   const html = markup(view, shown, createElement(TokenSight, props));
-  return { labels: switches.map((e) => e.props.label), at: (label: string) => switches.find((e) => e.props.label === label)?.props, html, words: words(html), ops, patches };
+  return { labels: switches.map((e) => e.props.children), at: (label: string) => switches.find((e) => e.props.children === label)?.props, html, words: words(html), ops, patches };
 }
 
 const perPlayer = (s: State) => (s.scenes.g!.vision = { on: true, light: "dark", perPlayer: true });
@@ -40,7 +40,7 @@ describe("a token's Sight, for a character no player plays", () => {
   test("offers the character's In the party instead of the token's Shares sight", () => {
     const s = sight(tower(at()));
     assert.deepEqual(s.labels, ["In the party"]);
-    assert.equal(s.at("In the party")?.checked, false);
+    assert.equal(s.at("In the party")?.on, false);
     assert.match(s.words, /On, players know Thorn by name, always see it and share its sight\. Off, they know only its token, by its own name and picture\. What it showed stays shown\./);
     (s.at("In the party")!.onChange as (on: boolean) => void)(true);
     assert.deepEqual([s.ops, s.patches], [[{ t: "character.update", characterId: "thorn", patch: { party: true } }], []], "the mark is the character's, not the token's");
@@ -49,7 +49,7 @@ describe("a token's Sight, for a character no player plays", () => {
   test("reads on for a character in the party, and says which floors the mark would open", () => {
     const marked = tower(at());
     marked.characters.thorn!.party = true;
-    assert.equal(sight(marked).at("In the party")?.checked, true);
+    assert.equal(sight(marked).at("In the party")?.on, true);
     const upstairs = sight(tower((s) => void (s.tokens.t1 = stands("t1", "a"))));
     assert.match(described(upstairs.html, /<button[^>]*role="switch"[^>]*>/), /^Players haven't reached Attic\. .*On, players know Thorn/);
   });

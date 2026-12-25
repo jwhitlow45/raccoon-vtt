@@ -287,47 +287,15 @@ describe("Group", () => {
 });
 
 describe("SettingRow", () => {
-  test("panel groups 6.2: with onOpen the row is one button holding the name, the help and a trailing chevron, named by its label and described by its help", () => {
-    const markup = renderToStaticMarkup(createElement(SettingRow, { name: "Scene sound", help: "Goblin cave's sound: Tavern night.", label: "Scene sound, in Scenes", onOpen: () => {} }));
-    const helpId = /<span id="([^"]+)" style="[^"]*">Goblin cave&#x27;s sound: Tavern night.<\/span>/.exec(markup)?.[1];
-    assert.ok(helpId, "the help, with its id");
-    assert.match(
-      markup,
-      new RegExp(`^<button type="button" data-setting-row="" aria-label="Scene sound, in Scenes" aria-describedby="${helpId}" style="display:flex;flex-wrap:nowrap;align-items:center;gap:8px 12px;min-height:44px;padding:8px 0;width:100%;margin:0;background:transparent;border:none`),
-      "a setting's row, its own box, no card, described by its help (SCN-O-01)",
-    );
-    assert.equal(markup.match(/<button/g)?.length, 1, "one button, no control inside it");
-    assert.doesNotMatch(markup, /<div/, "a button holds spans only");
-    assert.match(markup, /<span id="[^"]+" style="[^"]*">Scene sound<\/span><span id="[^"]+" style="[^"]*">Goblin cave/);
-    const chevron = /<span style="flex:none;display:flex;color:([^"]+)"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="16" height="16"/.exec(markup);
-    assert.ok(chevron, "a chevron at sm where a control would sit, as an opening group's (SCN-O-11)");
-    assert.equal(markup.indexOf("Tavern night") < markup.indexOf("<svg"), true, "after the words");
-  });
-
-  test("with onOpen and no label, its name names it and its help describes it, so the help is read once", () => {
-    const markup = renderToStaticMarkup(createElement(SettingRow, { name: "Weather", help: "Clear", onOpen: () => {} }));
-    assert.doesNotMatch(markup, /aria-label=/);
-    const nameId = /<span id="([^"]+)" style="[^"]*">Weather<\/span>/.exec(markup)?.[1];
-    const helpId = /<span id="([^"]+)" style="[^"]*">Clear<\/span>/.exec(markup)?.[1];
-    assert.ok(nameId && helpId);
-    assert.match(markup, new RegExp(`aria-labelledby="${nameId}" aria-describedby="${helpId}"`));
-    const bare = renderToStaticMarkup(createElement(SettingRow, { name: "Weather", onOpen: () => {} }));
-    assert.doesNotMatch(bare, /aria-describedby/, "no help, no description");
-  });
-
-  test("without onOpen the row draws as it always has: the words and the control in their own boxes, no button of its own", () => {
+  test("the words and the control stand in their own boxes, and the row is no button of its own", () => {
     const markup = renderToStaticMarkup(createElement(SettingRow, { name: "Light", help: "Bright", children: "control" }));
     assert.match(markup, /^<div data-setting-row="" style="display:flex;flex-wrap:nowrap;align-items:center;gap:8px 12px;min-height:44px;padding:8px 0"><div style="flex:1 1 auto;min-width:0;display:grid;gap:2px"><span id="[^"]+" style="[^"]*">Light<\/span><span id="[^"]+" style="[^"]*">Bright<\/span><\/div><div style="flex:none;min-width:0;display:flex;justify-content:flex-end">control<\/div><\/div>$/);
     assert.doesNotMatch(markup, /<button/);
   });
 
-  test("a row takes its control or onOpen, one of the two, by its type", () => {
-    // @ts-expect-error: a row with neither has nothing to show where its control would sit.
+  test("a row with no control is a type error", () => {
+    // @ts-expect-error: it has nothing to show where its control would sit.
     void createElement(SettingRow, { name: "Nothing" });
-    // @ts-expect-error: a row that opens elsewhere holds no control of its own.
-    void createElement(SettingRow, { name: "Both", onOpen: () => {}, children: "control" });
-    // @ts-expect-error: a label names the button, so a row with a control takes none.
-    void createElement(SettingRow, { name: "Label", label: "x", children: "control" });
     assert.ok(true);
   });
 });

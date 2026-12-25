@@ -7,7 +7,7 @@ import { tokenPattern } from "../../components/testing/tokenPattern.ts";
 const { createElement: h } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { Held } = await import("../../components/Held.tsx");
-const { ColorInput, NumberInput, Select, Slider } = await import("./controls.tsx");
+const { ColorInput, NumberInput, Slider } = await import("./controls.tsx");
 
 /*
  * LOCKED-LOOK: the Scenes panel's own small controls read a held group, as
@@ -16,7 +16,6 @@ const { ColorInput, NumberInput, Select, Slider } = await import("./controls.tsx
  */
 const nothing = () => {};
 const controls = {
-  Select: () => h(Select<"a">, { label: "Grid", value: "a", options: [{ value: "a", label: "Squares" }], onChange: nothing }),
   NumberInput: () => h(NumberInput, { label: "Width", value: 30, min: 1, max: 99, onChange: nothing }),
   ColorInput: () => h(ColorInput, { label: "Background", value: "#336699", onChange: nothing }),
   Slider: () => h(Slider, { label: "Dim", value: 3, min: 0, max: 9, step: 1, onChange: nothing }),

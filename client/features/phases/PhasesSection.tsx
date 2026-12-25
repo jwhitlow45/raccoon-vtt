@@ -1,14 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { MapPhase, Scene } from "#shared/model.ts";
 import { LIMITS } from "#shared/limits.ts";
-import { Button } from "../../components/Button.tsx";
-import { ErrorText, Input } from "../../components/Field.tsx";
-import { aboutOf } from "../../components/kinds/asking.ts";
-import { Loading, Spinner } from "../../components/Loading.tsx";
-import { buttonLook } from "../../components/looks.ts";
+import { LossRow } from "../../components/DeletePart.tsx";
+import { ErrorText } from "../../components/Field.tsx";
+import { aboutOf, Act, ActFile, Acts, ChooseOne, Leave, Line, Open, Part, Remove, Together, TypeAlone } from "../../components/kinds/index.ts";
+import { Loading } from "../../components/Loading.tsx";
+import { useGoneFocus, useMovedFocus } from "../../components/movedFocus.ts";
 import { Help } from "../../components/Panel.tsx";
 import { Tag } from "../../components/Tag.tsx";
-import { accessibleName } from "../../lib/a11y.ts";
 import { useEscapeDiscard } from "../../lib/escape.ts";
 import { SAVED_VALUE_ATTR } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
@@ -19,17 +18,16 @@ import { ProbeHost, StillPick, useVideoUpload } from "../animmap/MapVideoRow.tsx
 import { useServerAnimatedMaps } from "../animmap/status.ts";
 import { animatedUploadText, mapAccept, stepText, VIDEO_PICK_HELP } from "../animmap/upload.ts";
 import { PHASE_VIDEO_TAG } from "../animmap/words.ts";
-import { ConfirmButton } from "../scenes/controls.tsx";
-import { PasteButton, PasteStatus, usePasteTarget } from "../images/PasteImage.tsx";
+import { PasteStatus, usePasteTarget } from "../images/PasteImage.tsx";
 import { nameFromFile, type MapAsset } from "../scenes/create.ts";
 import { uploadErrorText, uploadMap } from "../scenes/upload.ts";
 import { UvttAddPhase } from "../uvtt/UvttImport.tsx";
-import { activePhaseId, addPhase, canAddPhase, movePhase, phasesOf, removeButtonProps, removePhase, renamePhase } from "./rules.ts";
+import { activePhaseId, addPhase, canAddPhase, movePhase, phasesOf, removePhase, removingSwitchesTo, renamePhase } from "./rules.ts";
 
 /**
  * A map's phases in the scene's settings (docs/design/design-v1-maps-vision.md
  * section 3.4): the same place as another image, such as night or on fire.
- * A row of chips switches the map with one tap and no confirmation, since
+ * Show a phase switches the map with one tap and no confirmation, since
  * the DM prepared it and the switch is the point. The list below adds,
  * renames, reorders and removes phases.
  *
@@ -61,8 +59,11 @@ export function PhasesSection(props: { scene: Scene }) {
   const addRef = useRef<HTMLDivElement>(null);
   const paste = usePasteTarget(addRef, { accepts: "image", takes: "focus", disabled: upload.busy, onFile: (f) => void add(f, true) });
 
-  if (!scene.map) return null;
   const phases = phasesOf(scene);
+  const ids = phases.map((p) => p.id);
+  const moveFocus = useMovedFocus(ids);
+  const { list, going } = useGoneFocus<HTMLUListElement>(ids, EDIT, EDIT);
+  if (!scene.map) return null;
   const active = activePhaseId(scene, phases);
   const send = (list: MapPhase[] | null) => {
     if (list) actions.dispatch({ t: "scene.update", sceneId: scene.id, patch: { phases: list } });
@@ -110,35 +111,24 @@ export function PhasesSection(props: { scene: Scene }) {
     }
   };
 
-  // One column that never grows past the panel: a phase name from a file can be 80 characters on one line.
+  const cancel = () => {
+    abortRef.current?.abort();
+    video.cancel();
+    setUpload({ busy: false, waiting: false, error: null });
+  };
+
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2), minWidth: 0, padding: `${theme.space(2)}px 0` }}>
-      <h4 style={{ margin: 0, fontSize: theme.font.input, fontWeight: theme.weight.strong, lineHeight: theme.leading.tight }}>
-        Map phases
-      </h4>
+    <Part title="Map phases" level={4}>
       {phases.length > 1 ? (
-        <div role="group" aria-label="Show a phase" data-search="scenes.map.phases" style={{ display: "flex", alignItems: "center", gap: theme.space(1), flexWrap: "wrap" }}>
-          {phases.map((phase) => {
-            const title = phase.id === active ? `${phase.name} is showing` : `Show ${phase.name}`;
-            return (
-              <Button
-                key={phase.id}
-                size="sm"
-                title={title}
-                aria-label={accessibleName(phase.name, title)}
-                pressed={phase.id === active}
-                onClick={() => {
-                  if (phase.id !== active) actions.dispatch({ t: "scene.setPhase", sceneId: scene.id, phaseId: phase.id });
-                }}
-                style={{ flex: "0 1 auto", minWidth: 0, maxWidth: "100%" }}
-              >
-                <span style={ellipsis}>{phase.name}</span>
-              </Button>
-            );
-          })}
-        </div>
+        <ChooseOne<string>
+          label="Show a phase"
+          search="scenes.map.phases"
+          value={active ?? null}
+          choices={phases.map((phase) => ({ value: phase.id, label: phase.name }))}
+          onChange={(phaseId) => actions.dispatch({ t: "scene.setPhase", sceneId: scene.id, phaseId })}
+        />
       ) : null}
-      <ul style={{ listStyle: "none", margin: 0, padding: 0, borderBottom: `${theme.line.border}px solid ${theme.color.border}` }}>
+      <ul ref={list} style={{ listStyle: "none", margin: 0, padding: 0, borderBottom: `${theme.line.border}px solid ${theme.color.border}` }}>
         {phases.map((phase, i) => (
           <PhaseRow
             key={phase.id || "first"}
@@ -150,60 +140,64 @@ export function PhasesSection(props: { scene: Scene }) {
             first={i === 0}
             last={i === phases.length - 1}
             canRemove={phases.length > 1}
-            remove={removeButtonProps(phases, phase, phase.id === active)}
+            switchesTo={removingSwitchesTo(phases, phase.id, phase.id === active)}
             onRename={(name) => send(renamePhase(scene, phase.id, name, actions.newId))}
-            onMove={(delta) => send(movePhase(scene, phase.id, delta))}
+            onMove={(delta) => {
+              moveFocus();
+              send(movePhase(scene, phase.id, delta));
+            }}
             onRemove={() => {
+              going(i);
               setEditing(null);
               send(removePhase(scene, phase.id));
             }}
           />
         ))}
       </ul>
-      <Help>
-        {canAddPhase(phases)
-          ? "Another image of this same map, such as night or on fire. Players see only the phase showing. Tokens, fog and the build stay where they are."
-          : `A map can have at most ${LIMITS.phasesPerScene} phases.`}
-      </Help>
-      {canAddPhase(phases) ? (
-        <div ref={addRef} style={{ position: "relative", display: "grid", gap: theme.space(2), justifyItems: "start" }}>
-          <ProbeHost host={video.host} />
-          <div style={{ display: "flex", gap: theme.space(2), flexWrap: "wrap" }}>
-            <AddPicker busy={upload.busy} step={upload.step} accept={mapAccept(videos)} onFile={(f) => void add(f)} />
-            <PasteButton paste={paste} />
+      <Together>
+        <Help>
+          {canAddPhase(phases)
+            ? "Another image of this same map, such as night or on fire. Players see only the phase showing. Tokens, fog and the build stay where they are."
+            : `A map can have at most ${LIMITS.phasesPerScene} phases.`}
+        </Help>
+        {canAddPhase(phases) ? (
+          <div ref={addRef} style={{ position: "relative", minWidth: 0 }}>
+            <ProbeHost host={video.host} />
+            <Together>
+              <Acts>
+                <ActFile accept={mapAccept(videos)} busy={upload.busy} busyWords="Uploading" onFiles={([file]) => (file ? void add(file) : undefined)}>
+                  Add a phase
+                </ActFile>
+                <Act disabled={paste.disabled && !paste.reading} busy={paste.reading} busyWords="Pasting" onClick={paste.press}>
+                  Paste an image
+                </Act>
+              </Acts>
+              {/* The button over it says that it uploads, so a screen reader hears that once and no percents. */}
+              {upload.busy ? <Loading small delay={0} live={false} text={upload.step ?? "Uploading…"} /> : null}
+              {video.pending ? <StillPick pending={video.pending} busy={upload.busy} onStill={(still) => void add(video.pending!.file, false, still)} onRetry={() => void add(video.pending!.file)} /> : null}
+              {(upload.busy && upload.video) || (video.pending && !upload.busy) ? (
+                <Line>
+                  <Leave onClick={cancel}>Cancel</Leave>
+                </Line>
+              ) : null}
+              {videos ? <Help>{VIDEO_PICK_HELP}</Help> : null}
+              <PasteStatus paste={paste} />
+              <UvttAddPhase scene={scene} />
+            </Together>
           </div>
-          {upload.busy && upload.video ? (
-            <Button
-              size="sm"
-              onClick={() => {
-                abortRef.current?.abort();
-                video.cancel();
-                setUpload({ busy: false, waiting: false, error: null });
-              }}
-            >
-              Cancel
-            </Button>
-          ) : null}
-          {video.pending ? (
-            <>
-              <StillPick pending={video.pending} busy={upload.busy} onStill={(still) => void add(video.pending!.file, false, still)} onRetry={() => void add(video.pending!.file)} />
-              {upload.busy ? null : (
-                <Button size="sm" onClick={video.cancel}>
-                  Cancel
-                </Button>
-              )}
-            </>
-          ) : null}
-          {videos ? <Help>{VIDEO_PICK_HELP}</Help> : null}
-          <PasteStatus paste={paste} />
-          <UvttAddPhase scene={scene} />
-        </div>
-      ) : null}
-      <Loading text="Waiting for the server…" active={upload.waiting} />
-      <ErrorText>{upload.error}</ErrorText>
-    </div>
+        ) : null}
+        <Loading text="Waiting for the server…" active={upload.waiting} />
+        <ErrorText>{upload.error}</ErrorText>
+      </Together>
+    </Part>
   );
 }
+
+/** A row's Edit, which takes the focus once a removed row's own is gone. */
+const EDIT = "[data-phase-edit]";
+
+/** As wide as "Showing now" in its tag, the gap and Edit. */
+const WORDS_PX = 190;
 
 const ellipsis = { display: "block", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } as const;
 
@@ -216,50 +210,65 @@ function PhaseRow(props: {
   first: boolean;
   last: boolean;
   canRemove: boolean;
-  remove: ReturnType<typeof removeButtonProps>;
+  /** The phase the map shows once this one is removed, where that changes what it shows. */
+  switchesTo: MapPhase | undefined;
   onEdit(): void;
   onRename(name: string): void;
   onMove(delta: -1 | 1): void;
   onRemove(): void;
 }) {
   const { phase } = props;
+  const partId = useId();
   return (
     <li style={{ borderTop: `${theme.line.border}px solid ${theme.color.border}`, padding: `${theme.space(2)}px 0` }}>
-      <div style={{ display: "flex", alignItems: "center", gap: theme.space(3) }}>
+      {/* Where the line is too short for "Showing now" beside Edit, the two go under the picture together. */}
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: `${theme.space(2)}px ${theme.space(3)}px` }}>
         <Thumb assetId={phase.assetId} />
-        <div style={{ flex: 1, minWidth: 0, display: "grid", gap: theme.space(0.5), justifyItems: "start" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: theme.space(1), maxWidth: "100%", minWidth: 0 }}>
-            <div style={{ ...ellipsis, fontSize: theme.font.input, fontWeight: theme.weight.strong, lineHeight: theme.leading.tight }}>{phase.name}</div>
-            {/* After a video phase's name (docs/design/design-v1-animated-maps.md 4.2). */}
-            {phase.video ? (
-              <span style={{ flex: "none", display: "flex" }}>
-                <Tag dense>{PHASE_VIDEO_TAG}</Tag>
-              </span>
-            ) : null}
-          </div>
-          {props.showing ? (
-            <Tag tone="turn">Showing now</Tag>
-          ) : (
-            <div style={{ fontSize: theme.font.small, lineHeight: theme.leading.tight, color: theme.color.textMuted }}>
-              {phase.widthPx} × {phase.heightPx} px
+        <div style={{ flex: `1 1 ${WORDS_PX}px`, minWidth: 0, display: "flex", alignItems: "center", gap: theme.space(3) }}>
+          <div style={{ flex: 1, minWidth: 0, display: "grid", gap: theme.space(0.5), justifyItems: "start" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: theme.space(1), maxWidth: "100%", minWidth: 0 }}>
+              <div style={{ ...ellipsis, fontSize: theme.font.input, fontWeight: theme.weight.strong, lineHeight: theme.leading.tight }}>{phase.name}</div>
+              {/* After a video phase's name (docs/design/design-v1-animated-maps.md 4.2). */}
+              {phase.video ? (
+                <span style={{ flex: "none", display: "flex" }}>
+                  <Tag dense>{PHASE_VIDEO_TAG}</Tag>
+                </span>
+              ) : null}
             </div>
-          )}
+            {props.showing ? (
+              <Tag tone="turn">Showing now</Tag>
+            ) : (
+              <div style={{ fontSize: theme.font.small, lineHeight: theme.leading.tight, color: theme.color.textMuted }}>
+                {phase.widthPx} × {phase.heightPx} px
+              </div>
+            )}
+          </div>
+          <Open data-phase-edit="" aria-label={`Edit ${phase.name}`} open={props.editing} controls={partId} onClick={props.onEdit}>
+            Edit
+          </Open>
         </div>
-        <Button size="sm" aria-label={props.editing ? undefined : `Edit ${phase.name}`} title={props.editing ? undefined : `Edit ${phase.name}`} pressed={props.editing} onClick={props.onEdit}>
-          {props.editing ? "Done" : "Edit"}
-        </Button>
       </div>
       {/* The name keeps its arrows on its line, and Remove takes a line of its own under them, so nothing wraps alone. */}
       {props.editing ? (
-        <div style={{ display: "grid", gap: theme.space(2), justifyItems: "start", padding: `${theme.space(2)}px 0 0` }}>
-          <div style={{ display: "flex", alignItems: "center", gap: theme.space(2), width: "100%", minWidth: 0 }}>
-            <PhaseName name={phase.name} onSave={props.onRename} />
-            <Button size="sm" icon="arrowUp" iconOnly="always" aria-label={`Move ${phase.name} up`} disabled={props.first} onClick={() => props.onMove(-1)} />
-            <Button size="sm" icon="arrowDown" iconOnly="always" aria-label={`Move ${phase.name} down`} disabled={props.last} onClick={() => props.onMove(1)} />
-          </div>
-          {props.canRemove ? (
-            <ConfirmButton about={props.about} {...props.remove} onConfirm={props.onRemove} />
-          ) : null}
+        <div id={partId} style={{ paddingTop: theme.space(2) }}>
+          <Together>
+            <div style={{ display: "flex", alignItems: "center", gap: theme.space(2), minWidth: 0 }}>
+              <PhaseName name={phase.name} onSave={props.onRename} />
+              <Act alone="boxed" icon="arrowUp" why={props.first ? "It is the first already." : undefined} onClick={() => props.onMove(-1)}>
+                {`Move ${phase.name} up`}
+              </Act>
+              <Act alone="boxed" icon="arrowDown" why={props.last ? "It is the last already." : undefined} onClick={() => props.onMove(1)}>
+                {`Move ${phase.name} down`}
+              </Act>
+            </div>
+            {props.canRemove ? (
+              <LossRow lost={props.switchesTo ? `Removing it switches the map to ${props.switchesTo.name}.` : undefined}>
+                <Remove about={props.about} aria-label={`Remove ${phase.name}`} onRemove={props.onRemove}>
+                  Remove
+                </Remove>
+              </LossRow>
+            ) : null}
+          </Together>
         </div>
       ) : null}
     </li>
@@ -296,7 +305,7 @@ function PhaseName(props: { name: string; onSave(name: string): void }) {
   const drop = useEscapeDiscard(() => setText(props.name));
   return (
     <div style={{ flex: "1 1 0", minWidth: 0, display: "flex" }}>
-      <Input
+      <TypeAlone
         aria-label="Phase name"
         value={text}
         {...{ [SAVED_VALUE_ATTR]: props.name }}
@@ -311,50 +320,7 @@ function PhaseName(props: { name: string; onSave(name: string): void }) {
           drop.onKeyDown(e);
           if (e.key === "Enter") save();
         }}
-        style={{ flex: 1, width: "100%", minWidth: 0 }}
       />
     </div>
-  );
-}
-
-function AddPicker(props: { busy: boolean; step?: string; accept: string; onFile(file: File): void }) {
-  return (
-    <label
-      style={{
-        position: "relative",
-        display: "inline-grid",
-        placeItems: "center",
-        minHeight: theme.touch,
-        padding: `0 ${theme.space(3)}px`,
-        borderRadius: theme.radius.md,
-        fontSize: theme.font.body14,
-        fontWeight: theme.weight.strong,
-        cursor: props.busy ? "default" : "pointer",
-        ...buttonLook("secondary", { disabled: props.busy }),
-      }}
-    >
-      {props.busy ? (
-        <span style={{ display: "inline-flex", alignItems: "center", gap: theme.space(2) }}>
-          <Spinner size={theme.icon.sm} />
-          {props.step ?? "Uploading…"}
-        </span>
-      ) : (
-        "Add a phase"
-      )}
-      <input
-        type="file"
-        accept={props.accept}
-        aria-label="Add a phase from an image"
-        disabled={props.busy}
-        // An empty title, or Chrome shows "No file chosen" on hover over the whole button.
-        title=""
-        style={{ position: "absolute", inset: 0, opacity: 0, width: "100%", cursor: "pointer" }}
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          e.target.value = "";
-          if (f) props.onFile(f);
-        }}
-      />
-    </label>
   );
 }

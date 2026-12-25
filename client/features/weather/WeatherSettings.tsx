@@ -3,16 +3,15 @@ import type { Scene } from "#shared/model.ts";
 import { weatherHasRules, weatherRuleLines, type WeatherRuleLine } from "#shared/rules/weather.ts";
 // The shared type is read here as Weather, since SceneWeather names this file's controls.
 import { weatherParts, type SceneWeather as Weather, type WeatherKind } from "#shared/weather.ts";
-import { choiceLook } from "../../components/looks.ts";
+import { useHeld } from "../../components/Held.tsx";
 import { Icon } from "../../components/Icon.tsx";
+import { ChooseLong, ChooseOne, TurnOn } from "../../components/kinds/index.ts";
+import { optionLook, RADIO_COVER } from "../../components/kinds/look.ts";
 import { Help, Note } from "../../components/Panel.tsx";
-import { Segmented } from "../../components/Segmented.tsx";
 import { SettingRow } from "../../components/SettingRow.tsx";
-import { Switch } from "../../components/Switch.tsx";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions } from "../../state/view.ts";
 import { Module } from "../modules/Gate.tsx";
-import { Select } from "../scenes/controls.tsx";
 import {
   buildWeather,
   COMPASS,
@@ -76,16 +75,28 @@ function WeatherBody(props: { picker: Picker; weather: Weather | undefined; forc
   return (
     <div style={{ display: "grid", minWidth: 0 }}>
       <Module id="weather">
-        <SettingRow name="Weather">
-          <Select<WeatherKind> label="Weather" search="scenes.light.weather" value={picker.kind} options={KIND_CHOICES} onChange={(kind) => change({ kind })} />
-        </SettingRow>
+        <ChooseLong
+          label="Weather"
+          search="scenes.light.weather"
+          value={picker.kind}
+          onChange={(e) => {
+            const picked = KIND_CHOICES.find((k) => k.value === e.target.value);
+            if (picked) change({ kind: picked.value });
+          }}
+        >
+          {KIND_CHOICES.map((k) => (
+            <option key={k.value} value={k.value}>
+              {k.label}
+            </option>
+          ))}
+        </ChooseLong>
         {clear ? null : (
           <SettingRow name="Strength" wide>
             {(ids) => (
-              <Segmented<"light" | "heavy">
+              <ChooseOne<"light" | "heavy">
                 labelledBy={ids.nameId}
                 value={picker.heavy ? "heavy" : "light"}
-                options={[
+                choices={[
                   { value: "light", label: light },
                   { value: "heavy", label: heavy },
                 ]}
@@ -96,11 +107,11 @@ function WeatherBody(props: { picker: Picker; weather: Weather | undefined; forc
         )}
         <SettingRow name="Wind" wide help={help ? <span role="status">{help}</span> : undefined}>
           {(ids) => (
-            <Segmented<WindLevel>
+            <ChooseOne<WindLevel>
               labelledBy={ids.nameId}
-              {...(ids.helpId ? { describedBy: ids.helpId } : {})}
+              describedBy={ids.helpId}
               value={picker.wind}
-              options={WIND_CHOICES.map((w) => ({ ...w, disabled: !windOffered(picker, w.value) }))}
+              choices={WIND_CHOICES.map((w) => ({ ...w, disabled: !windOffered(picker, w.value) }))}
               onChange={(wind) => change({ wind })}
             />
           )}
@@ -120,7 +131,9 @@ function WeatherBody(props: { picker: Picker; weather: Weather | undefined; forc
        */}
       {weatherHasRules(weather) ? (
         <>
-          <Switch label="Weather rules on rolls" help={rules.rolls} checked={picker.rules} onChange={(on) => change({ rules: on })} />
+          <TurnOn help={rules.rolls} on={picker.rules} onChange={(on) => change({ rules: on })}>
+            Weather rules on rolls
+          </TurnOn>
           <div style={{ display: "grid", gap: theme.space(1), paddingBottom: theme.space(2) }}>
             {rules.lines.map((line) => (
               <RuleLine key={line.name} line={line} />
@@ -164,10 +177,12 @@ function RuleLine(props: { line: WeatherRuleLine }) {
  */
 function Compass(props: { value: number; onChange(toward: number): void }) {
   const name = useId();
+  const held = useHeld();
   return (
     <div
       role="radiogroup"
       aria-label="Wind blows toward"
+      aria-disabled={held ? true : undefined}
       style={{ display: "grid", gridTemplateColumns: `repeat(3, ${theme.touch}px)`, gridTemplateRows: `repeat(3, ${theme.touch}px)`, gap: theme.space(1), flex: "none" }}
     >
       {/* A cell as tall as the buttons around it, so the row is level whatever its box, with the square centered in it. */}
@@ -180,16 +195,17 @@ function Compass(props: { value: number; onChange(toward: number): void }) {
           <label
             key={c.toward}
             className="rvtt-choice"
-            style={{ gridRow: c.row, gridColumn: c.col, position: "relative", display: "flex", alignItems: "center", justifyContent: "center", borderRadius: theme.radius.md, cursor: "pointer", ...choiceLook(chosen) }}
+            {...optionLook(chosen, held, { gridRow: c.row, gridColumn: c.col, position: "relative", display: "flex", alignItems: "center", justifyContent: "center", paddingInline: 0 }, "chooseApart")}
           >
             <input
               type="radio"
               name={name}
               value={c.toward}
               checked={chosen}
+              disabled={held}
               aria-label={c.name}
               onChange={() => props.onChange(c.toward)}
-              style={{ position: "absolute", inset: 0, width: "100%", height: "100%", margin: 0, opacity: 0, cursor: "inherit" }}
+              style={RADIO_COVER}
             />
             <Icon name="windToward" style={{ transform: `rotate(${c.toward}deg)`, pointerEvents: "none" }} />
           </label>

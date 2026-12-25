@@ -321,7 +321,7 @@ async function pickSight(choice: "Whole party" | "Per player"): Promise<void> {
   const done = () => has.perPlayer(sockets.dm.state) === (choice === "Per player");
   await waitFor(`the question or the scene ${choice}`, async () => (done() || (await asked.count()) > 0 ? true : null));
   if (!done()) {
-    assert.equal((await asked.getByRole("status").innerText()).trim(), "Each player's own map joins the party's. Undo setup in Setup history does not split them again.");
+    assert.equal((await asked.getByRole("status").filter({ hasText: /\S/ }).innerText()).trim(), "Each player's own map joins the party's. Undo setup in Setup history does not split them again.");
     await asked.getByRole("button", { name: "Change", exact: true }).click();
   }
   await waitFor(`the scene ${choice} in the DM's copy`, () => (done() ? true : null));
@@ -1041,7 +1041,7 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
   });
 
   test("pv-5. a Night phase switch keeps the scene per player", async () => {
-    await dm.getByLabel("Map phase").selectOption({ label: "Night" });
+    await dm.getByLabel("Map phase", { exact: true }).selectOption({ label: "Night" });
     await waitFor("Night in the DM's copy", () => (sockets.dm.state?.scenes[run.sceneId]?.phaseId === run.phases.night ? true : null));
     await waitFor("Night's map on Ben's phone", () => (sockets.ben.state?.scenes[run.sceneId]?.map?.assetId === run.nightMap ? true : null));
     for (const [who, watch] of Object.entries(sockets)) assert.equal(has.perPlayer(watch.state), true, `${who}'s copy lost Per player`);

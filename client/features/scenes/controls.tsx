@@ -1,8 +1,9 @@
-import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "../../components/Button.tsx";
 import { fieldStyle } from "../../components/Field.tsx";
 import { useHeld } from "../../components/Held.tsx";
 import { aboutOf } from "../../components/kinds/asking.ts";
+import { marks } from "../../components/kinds/Type.tsx";
 import { useArmed } from "../../components/useArmed.ts";
 import { AskingLine, useAskingPlace } from "../../components/useAskingPlace.tsx";
 import { accessibleName } from "../../lib/a11y.ts";
@@ -14,38 +15,9 @@ import { theme } from "../../lib/theme.ts";
 /**
  * Small controls shared by the Scenes panel, the light pane and the phases
  * section. Every target is at least 44 px and every input 16 px text
- * (design 14.4). They draw from the shared Button and field look
- * (components/), so they look like the rest of the app.
+ * (design 14.4). A field looks as the kinds' does (components/kinds/
+ * Type.tsx).
  */
-
-export function Select<T extends string>(props: {
-  label: string;
-  value: T;
-  options: readonly { value: T; label: string }[];
-  onChange(value: T): void;
-  /** The room search's anchor id (features/search/entry.ts), set as `data-search` on the select. */
-  search?: string;
-}) {
-  const disabled = useHeld();
-  return (
-    <select
-      aria-label={props.label}
-      data-search={props.search}
-      value={props.value}
-      disabled={disabled}
-      onChange={(e) => props.onChange(e.target.value as T)}
-      style={{ ...fieldStyle({ disabled }), flex: "none", padding: `0 ${theme.space(2)}px` }}
-    >
-      {props.options.map((o) => (
-        <option key={o.value} value={o.value}>
-          {o.label}
-        </option>
-      ))}
-    </select>
-  );
-}
-
-const inputStyle = (disabled: boolean): CSSProperties => ({ ...fieldStyle({ disabled }), padding: `0 ${theme.space(2)}px` });
 
 /** How wide a number's field is unless its place asks for another width, in px. */
 export const NUMBER_WIDTH = 64;
@@ -66,8 +38,10 @@ export function NumberInput(props: { label: string; value: number; min: number; 
     if (clamped !== props.value) props.onChange(clamped);
   };
   const drop = useEscapeDiscard(() => setText(String(props.value)));
+  const look = marks(disabled, false);
   return (
     <input
+      {...look}
       aria-label={props.label}
       {...{ [SAVED_VALUE_ATTR]: String(props.value) }}
       inputMode="numeric"
@@ -83,7 +57,7 @@ export function NumberInput(props: { label: string; value: number; min: number; 
         drop.onKeyDown(e);
         if (e.key === "Enter") commit((e.target as HTMLInputElement).value);
       }}
-      style={{ ...inputStyle(disabled), width: props.width ?? NUMBER_WIDTH, textAlign: "center" }}
+      style={{ ...fieldStyle({ disabled }), ...look.style, padding: `0 ${theme.space(2)}px`, width: props.width ?? NUMBER_WIDTH, textAlign: "center" }}
     />
   );
 }
@@ -126,22 +100,16 @@ export function useDebounced<T>(value: T, send: (v: T) => void, ms = 250): [T, (
 export function ColorInput(props: { label: string; value: string; onChange(value: string): void }) {
   const [local, set] = useDebounced(props.value, props.onChange);
   const disabled = useHeld();
+  const look = marks(disabled, false);
   return (
     <input
+      {...look}
       type="color"
       aria-label={props.label}
       disabled={disabled}
       value={/^#[0-9a-fA-F]{6}$/.test(local) ? local : theme.color.white}
       onChange={(e) => set(e.target.value)}
-      style={{
-        width: theme.touch,
-        height: theme.touch,
-        padding: theme.space(0.5),
-        border: `${theme.line.border}px solid ${disabled ? theme.color.border : theme.color.controlBorder}`,
-        borderRadius: theme.radius.md,
-        background: theme.color.bg,
-        flex: "none",
-      }}
+      style={{ ...fieldStyle({ disabled }), ...look.style, width: theme.touch, height: theme.touch, padding: theme.space(0.5), flex: "none" }}
     />
   );
 }

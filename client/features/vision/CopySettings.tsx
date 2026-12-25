@@ -1,10 +1,9 @@
-import { useId, useMemo, useRef, useState, type RefObject } from "react";
+import { useId, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { RoomState, Scene } from "#shared/model.ts";
 import { floorsOf, playersSee } from "#shared/rules/floors.ts";
-import { Button } from "../../components/Button.tsx";
-import { Checkbox } from "../../components/Checkbox.tsx";
 import { Dialog } from "../../components/Dialog.tsx";
-import { Help, sectionLabelLook } from "../../components/Panel.tsx";
+import { Act, ActionRow, Leave, Line, Main, Part, Parts, TickBox, Together } from "../../components/kinds/index.ts";
+import { Help } from "../../components/Panel.tsx";
 import { theme } from "../../lib/theme.ts";
 import type { OpAnswer, OpRefusal } from "../../state/types.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
@@ -48,13 +47,15 @@ export function CopySettingsButton(props: { scene: Scene }) {
   const helpId = useId();
   if (others.length === 0 && floors.length === 0) return null;
   return (
-    <div style={{ display: "grid", gap: theme.space(1), justifyItems: "start", minWidth: 0 }}>
-      <Button ref={opener} size="sm" aria-describedby={helpId} onClick={() => setOpen(true)}>
-        {COPY_BUTTON}
-      </Button>
+    <Together>
+      <Line>
+        <Act ref={opener} aria-describedby={helpId} onClick={() => setOpen(true)}>
+          {COPY_BUTTON}
+        </Act>
+      </Line>
       <Help id={helpId}>{COPY_BUTTON_HELP}</Help>
       {open ? <CopySheet source={props.scene} floors={floors} scenes={others} opener={opener} onClose={() => setOpen(false)} /> : null}
-    </div>
+    </Together>
   );
 }
 
@@ -114,6 +115,10 @@ function CopySheet(props: { source: Scene; floors: Scene[]; scenes: Scene[]; ope
     });
   };
 
+  const box = (scene: Scene, name: string) => (
+    <TickBox key={scene.id} label={<span style={{ overflowWrap: "anywhere" }}>{name}</span>} help={copyLine(scene, patch, seen(scene.id))} checked={picked.has(scene.id)} disabled={busy} onChange={(on) => toggle(scene.id, on)} />
+  );
+
   return (
     <Dialog
       title={copyTitle(source.name)}
@@ -124,66 +129,68 @@ function CopySheet(props: { source: Scene; floors: Scene[]; scenes: Scene[]; ope
       backClose
       bodyStyle={{ fontSize: theme.font.body14 }}
       footer={
-        <>
-          {/* Both grow to share the line they stand on (docs/design/design-v1-polish.md R6), so Copy wrapped under Close fills its line. */}
-          <Button ref={closeButton} onClick={props.onClose} style={{ flex: "1 1 auto" }}>
-            Close
-          </Button>
-          <Button ref={copyButton} variant="primary" busy={busy} disabled={!busy && chosen.length === 0} onClick={copy} style={{ flex: "1 1 auto" }}>
-            {busy ? "Copying…" : copyButtonText(chosen.length)}
-          </Button>
-        </>
+        <ActionRow
+          leave={
+            <Leave ref={closeButton} onClick={props.onClose}>
+              Close
+            </Leave>
+          }
+          main={
+            <Main ref={copyButton} busy={busy} busyWords="Copying" disabled={!busy && chosen.length === 0} onClick={copy}>
+              {copyButtonText(chosen.length)}
+            </Main>
+          }
+        />
       }
     >
-      <div style={{ display: "grid", gap: theme.space(3), minWidth: 0 }}>
-        <Help>{COPY_HELP}</Help>
-        <div style={{ display: "flex" }}>
-          <Button
-            size="sm"
-            disabled={busy || chosen.length === scenes.length}
-            onClick={() => {
-              setPicked(new Set(scenes.map((s) => s.id)));
-              setResult(null);
-            }}
-          >
-            Select all
-          </Button>
-        </div>
+      <Parts>
+        <Part>
+          <Help>{COPY_HELP}</Help>
+          <Line>
+            <Act
+              disabled={busy || chosen.length === scenes.length}
+              onClick={() => {
+                setPicked(new Set(scenes.map((s) => s.id)));
+                setResult(null);
+              }}
+            >
+              Select all
+            </Act>
+          </Line>
+        </Part>
         {floors.length > 0 ? (
-          <div role="group" aria-label={`Floors of ${source.name}`} style={{ display: "grid", minWidth: 0 }}>
-            <span style={{ ...sectionLabelLook(), overflowWrap: "anywhere", padding: `${theme.space(1)}px 0` }}>Floors of {source.name}</span>
-            {floors.map((floor) => (
-              <Checkbox
-                key={floor.id}
-                label={<span style={{ overflowWrap: "anywhere" }}>{floor.floor?.name ?? floor.name}</span>}
-                help={copyLine(floor, patch, seen(floor.id))}
-                checked={picked.has(floor.id)}
-                disabled={busy}
-                onChange={(on) => toggle(floor.id, on)}
-              />
-            ))}
-          </div>
+          <Part title={`Floors of ${source.name}`}>
+            <Boxes>{floors.map((floor) => box(floor, floor.floor?.name ?? floor.name))}</Boxes>
+          </Part>
         ) : null}
-        {groups.map((g) => (
-          <div key={g.folder ?? ""} role="group" aria-label={g.folder ?? "Scenes in no folder"} style={{ display: "grid", minWidth: 0 }}>
-            {g.folder !== null ? <span style={{ ...sectionLabelLook(), overflowWrap: "anywhere", padding: `${theme.space(1)}px 0` }}>{g.folder}</span> : null}
-            {g.scenes.map((scene) => (
-              <Checkbox
-                key={scene.id}
-                label={<span style={{ overflowWrap: "anywhere" }}>{scene.name}</span>}
-                help={copyLine(scene, patch, seen(scene.id))}
-                checked={picked.has(scene.id)}
-                disabled={busy}
-                onChange={(on) => toggle(scene.id, on)}
-              />
-            ))}
-          </div>
-        ))}
-        <Help>{COPY_UNDO}</Help>
-        <p role="status" style={{ margin: 0, fontSize: theme.font.body14, lineHeight: theme.leading.body, overflowWrap: "anywhere" }}>
-          {result}
-        </p>
-      </div>
+        {groups.map((g) => {
+          const boxes = g.scenes.map((scene) => box(scene, scene.name));
+          return g.folder !== null ? (
+            <Part key={g.folder} title={g.folder}>
+              <Boxes>{boxes}</Boxes>
+            </Part>
+          ) : (
+            <Boxes key="" label="Scenes in no folder">
+              {boxes}
+            </Boxes>
+          );
+        })}
+        <Part>
+          <Help>{COPY_UNDO}</Help>
+          <p role="status" style={{ margin: 0, fontSize: theme.font.body14, lineHeight: theme.leading.body, overflowWrap: "anywhere" }}>
+            {result}
+          </p>
+        </Part>
+      </Parts>
     </Dialog>
+  );
+}
+
+/** Lines of 44 px and more that stand on each other, as every list of tick boxes does. */
+function Boxes(props: { label?: string; children: ReactNode }) {
+  return (
+    <div role={props.label ? "group" : undefined} aria-label={props.label} style={{ display: "grid", minWidth: 0 }}>
+      {props.children}
+    </div>
   );
 }

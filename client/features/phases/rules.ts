@@ -115,29 +115,9 @@ export function movePhase(scene: Scene, phaseId: string, delta: -1 | 1): MapPhas
   return next;
 }
 
-/**
- * What a phase's Remove says once armed. Removing the phase showing
- * switches the map to the first phase left, on the players' screens too
- * when they are on this scene, so the visible words say so, not only the
- * button's title, which a phone never shows. It holds the phase's name, so
- * the words are chosen here and the button takes them as `worded`.
- */
-export function removeConfirmText(phases: readonly MapPhase[], phaseId: string, showing: boolean, touch?: boolean): string {
-  const next = showing ? phases.find((p) => p.id !== phaseId) : undefined;
-  return next ? pointerWords("Tap again: the map switches to {name}", { name: next.name }, touch) : pointerWords("Tap again to remove", {}, touch);
-}
-
-/**
- * The props of a phase row's Remove button. The armed words hold a phase's name, so they are worded here and the button takes them as `worded`, which a test reads directly.
- */
-export function removeButtonProps(phases: readonly MapPhase[], phase: MapPhase, showing: boolean, touch?: boolean) {
-  return {
-    label: "Remove",
-    confirm: removeConfirmText(phases, phase.id, showing, touch),
-    worded: true as const,
-    title: showing ? `Remove ${phase.name}. The map shows the first phase left.` : `Remove ${phase.name}`,
-    shrink: true as const,
-  };
+/** The phase the map switches to as the one showing is removed: the first one left (removePhase). Undefined for a phase that is not showing, whose going changes nothing on the map. */
+export function removingSwitchesTo(phases: readonly MapPhase[], phaseId: string, showing: boolean): MapPhase | undefined {
+  return showing ? phases.find((p) => p.id !== phaseId) : undefined;
 }
 
 /**

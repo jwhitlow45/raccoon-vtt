@@ -331,7 +331,7 @@ describe("raccoon-vtt paste run", { timeout: 300_000 }, () => {
     // Add a phase takes a key paste only with focus in its row.
     await openSideTab(dm, "Scenes");
     const scenes = dm.getByRole("tabpanel", { name: "Scenes" });
-    await scenes.getByLabel("Add a phase from an image").focus();
+    await scenes.getByRole("button", { name: "Add a phase", exact: true }).focus();
     // A phase has the map's shape, 1400 by 1000.
     assert.equal(await paste(dm, { files: [await swatch([220, 90, 40], "Blazing_inferno.png", { width: 700, height: 500 })] }), true);
     const phases = await waitFor("the pasted phase", () => {

@@ -9,6 +9,7 @@ import sharp from "sharp";
 import type { RoomState, Scene } from "#shared/model.ts";
 import { ConsoleWatch, OpSocket, openSceneGroup, openSideTab, pickOption, pickTool, reopenRoom, sceneGroup, sceneGroupFold, Shots, sideTabName, SocketWatch, startServer, waitFor, openNewScene, type Server, newSceneFromVtt } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { foldLine } from "./helpers/groups.ts";
 import { pressScene } from "./helpers/pressAgain.ts";
 import { SCENE_GROUP_NAMES } from "./helpers/sceneGroups.ts";
 import { historyOf, playControl, setupHistory } from "./helpers/undoScope.ts";
@@ -400,7 +401,7 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
     await reveal.click();
     const question = what.getByRole("group", { name: "Change what players see?" });
     await question.waitFor();
-    assert.equal((await question.getByRole("status").innerText()).trim(), LEAVE);
+    assert.equal((await question.getByRole("status").filter({ hasText: /\S/ }).innerText()).trim(), LEAVE);
     assert.equal(await checked(see), "explore", "the question is answered before anything changes");
     await question.scrollIntoViewIfNeeded();
     await shots.take(dm, "ss-1-leave-explore-asks");
@@ -417,7 +418,7 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
     assert.equal(await what.getByRole("group", { name: "Change what players see?" }).count(), 0);
 
     // The fold of the two switches starts closed. Party vision off from it asks too, and Cancel answers no.
-    const fold = what.getByRole("button", { name: "Switches", exact: true });
+    const fold = foldLine(what, "Switches");
     assert.equal(await fold.getAttribute("aria-expanded"), "false");
     assert.equal(await what.getByRole("switch", { name: "Fog", exact: true }).count(), 0);
     await fold.click();
@@ -518,7 +519,7 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
     const copy = sheet.getByRole("button", { name: /^Copy to/ });
     assert.equal(await copy.isDisabled(), true, "nothing ticked, nothing to copy");
     for (const name of ["Arena", "Crypt", "Battle mat"]) await sheet.getByRole("checkbox", { name, exact: true }).check();
-    assert.equal(await copy.textContent(), "Copy to 3 scenes");
+    assert.equal(await copy.innerText(), "Copy to 3 scenes");
     await shots.take(dm, "ss-3-copy-sheet");
     const before = { arena: seeOf(run.arenaId), crypt: seeOf(run.cryptId), mat: seeOf(run.matId) };
     await copy.click();
@@ -594,7 +595,7 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
     await toExplore();
 
     // By keyboard: Party vision off in the fold asks, and closing the fold over the question keeps focus on its header (MS1-F-1).
-    const fold = what.getByRole("button", { name: "Switches", exact: true });
+    const fold = foldLine(what, "Switches");
     if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
     const party = what.getByRole("switch", { name: "Party vision", exact: true });
     await party.focus();
@@ -983,13 +984,13 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
         await shots.take(page, `dp-1a-${at.name}-map-image-question`);
         await cancel.click();
 
-        // Switches folds as a section, chevron first, saying both switches while folded, and starts closed on another scene.
+        // Switches folds as a part does, its arrow last on the line, saying both switches while folded, and starts closed on another scene.
         if ((await fold("Fog and vision").getAttribute("aria-expanded")) === "false") await fold("Fog and vision").click();
         const what = section(panel, "Fog and vision");
-        const fog = what.getByRole("heading", { name: "Switches", exact: true }).getByRole("button");
+        const fog = foldLine(what, "Switches");
         assert.equal(await fog.getAttribute("aria-expanded"), "false");
-        assert.equal(await fog.evaluate((el) => (el as unknown as { firstElementChild: { tagName: string } | null }).firstElementChild?.tagName.toLowerCase()), "svg", "the chevron first");
-        assert.equal(await what.getByRole("heading", { name: "Switches", exact: true }).evaluate((el) => (el as unknown as { tagName: string }).tagName), "H4", "a level under the group's heading");
+        assert.equal(await fog.evaluate((el) => (el as unknown as { lastElementChild: { tagName: string } | null }).lastElementChild?.tagName.toLowerCase()), "svg", "the arrow last");
+        assert.equal(await fog.evaluate((el) => (el as unknown as { parentElement: { tagName: string } }).parentElement.tagName), "H4", "a level under the group's heading");
         await what.getByText(/^Fog (on|off) · Party vision (on|off)$/).waitFor();
         await fog.click();
         await what.getByRole("switch", { name: /^Fog/ }).waitFor();
@@ -1000,7 +1001,7 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
         await view(other, page);
         panel = await scenesPanel(page);
         if ((await fold("Fog and vision").getAttribute("aria-expanded")) === "false") await fold("Fog and vision").click();
-        assert.equal(await section(panel, "Fog and vision").getByRole("heading", { name: "Switches", exact: true }).getByRole("button").getAttribute("aria-expanded"), "false", "closed on another scene");
+        assert.equal(await foldLine(section(panel, "Fog and vision"), "Switches").getAttribute("aria-expanded"), "false", "closed on another scene");
       } finally {
         await context.close();
       }
@@ -1110,7 +1111,7 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
             await openSceneGroup(panel, "Fog and vision");
             const what = section(panel, "Fog and vision");
             await playersSee(what).waitFor();
-            await what.getByRole("button", { name: "Switches", exact: true }).click();
+            await foldLine(what, "Switches").click();
             await playersSee(what).getByRole("radio", { name: "Everything", exact: true }).click();
             await what.getByRole("group", { name: "Change what players see?" }).waitFor();
             await measure("what-players-see", what);

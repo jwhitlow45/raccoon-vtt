@@ -92,6 +92,20 @@ export function framed(off: boolean): CSSProperties {
   return { minWidth: 0, maxWidth: "100%", borderRadius: LOOKS.choose.box.borderRadius, backgroundColor, boxShadow: LINE_INSIDE + borderColor };
 }
 
+/**
+ * A choice of a ChooseOne that a screen draws itself, since it has a
+ * picture, a second line or a layout a ChooseOne has no form for. The box
+ * around all of them is `framed`, for one always holds, and each has a
+ * native radio under RADIO_COVER.
+ */
+export function optionLook(chosen: boolean, off: boolean, layout: CSSProperties, kind: "choose" | "chooseApart" = "choose") {
+  const { style, ...marks } = wear(kind, off ? (chosen ? "offChosen" : "off") : chosen ? "chosen" : "rest");
+  return { ...marks, style: { ...style, backgroundClip: "padding-box", ...layout } };
+}
+
+/** The radio lies unseen over the whole of its choice, so a tap anywhere on it hits the radio. */
+export const RADIO_COVER: CSSProperties = { position: "absolute", inset: 0, width: "100%", height: "100%", margin: 0, opacity: 0, cursor: "inherit" };
+
 /** A control's props without a look of the caller's own. The types refuse one that is written out, and a spread can still carry it. */
 export function lookless<P extends object>(props: P): P {
   const { className: _class, style: _style, ...rest } = props as P & { className?: unknown; style?: unknown };

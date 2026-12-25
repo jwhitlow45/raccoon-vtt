@@ -1,17 +1,17 @@
 import { useId } from "react";
 import type { Scene } from "#shared/model.ts";
 import { gridOfShape, switchRefusal } from "#shared/rules/grid.ts";
+import { ChooseOne } from "../../components/kinds/index.ts";
 import { Help } from "../../components/Panel.tsx";
-import { Segmented } from "../../components/Segmented.tsx";
 import { SettingRow } from "../../components/SettingRow.tsx";
 import { theme } from "../../lib/theme.ts";
 import { SHAPE_CHOICES, storedShape, type ShapeChoice } from "./words.ts";
 
 /**
  * A grid shape choice (docs/design/design-v1-hex-grids.md section 8): Squares,
- * Hex rows and Hex columns as one radio group sharing one row evenly, a
- * label wrapping between its words, and one per row where a third of the
- * row cannot hold a word (docs/design/design-v1-design-pass.md 4.2). A choice the
+ * Hex rows and Hex columns as one radio group sharing one row evenly, or
+ * one per row where a third of the row cannot hold the longest name, as in a
+ * phone's column (docs/design/design-v1-design-pass.md 4.2). A choice the
  * scene cannot take is off, and the reason shows under the group and
  * describes it, so focus stays on the chosen radio and a screen reader
  * hears why. `refused` holds each choice's reason. A line about the choice
@@ -35,15 +35,14 @@ export function ShapeRow(props: {
     <SettingRow name={props.name} help={props.help} wide>
       {(ids) => (
         <div style={{ display: "grid", gap: theme.space(1), minWidth: 0, width: "100%" }}>
-          <Segmented<ShapeChoice>
+          <ChooseOne<ShapeChoice>
             labelledBy={ids.nameId}
             search={props.search}
             describedBy={[ids.helpId, props.describedBy, reasons.length > 0 ? reasonId : null].filter(Boolean).join(" ")}
             value={props.value}
             disabled={props.disabled}
-            even
-            wrap
-            options={SHAPE_CHOICES.map((c) => ({ ...c, disabled: props.refused?.[c.value] !== undefined && c.value !== props.value }))}
+            fill
+            choices={SHAPE_CHOICES.map((c) => ({ ...c, disabled: props.refused?.[c.value] !== undefined && c.value !== props.value }))}
             onChange={props.onChange}
           />
           {reasons.length > 0 ? <Help id={reasonId}>{reasons.join(" ")}</Help> : null}

@@ -4,8 +4,8 @@ import type { TokenPatch } from "#shared/protocol.ts";
 import { playersToken } from "#shared/players.ts";
 import { perPlayerScene } from "#shared/project.ts";
 import { ownEntry } from "#shared/records.ts";
+import { TurnOn } from "../../components/kinds/index.ts";
 import { Help, Section } from "../../components/Panel.tsx";
-import { Switch } from "../../components/Switch.tsx";
 import { handFocusTo } from "../../lib/handFocus.ts";
 import { nearestHome } from "../../lib/opener.ts";
 import { theme } from "../../lib/theme.ts";
@@ -36,7 +36,7 @@ import { usePartyReport } from "./usePartyReport.ts";
  *
  * It shows on a scene with party vision, and anywhere while the token
  * carries a light or shares sight, so either can be taken off. Sharing
- * sight takes effect at once, so it is a Switch (docs/design/design-v1-visual.md
+ * sight takes effect at once, so it is a TurnOn (docs/design/design-v1-visual.md
  * 3.7).
  */
 export function TokenSight(props: { token: Token; actor: Partial<Actor> | undefined; access: TokenAccess; update(patch: TokenPatch): void }) {
@@ -91,27 +91,25 @@ export function TokenSight(props: { token: Token; actor: Partial<Actor> | undefi
         <Help>{lit ? `Carries a light: ${lightText(token.light, feetPerCell)}` : "Carries no light"}</Help>
       )}
       {offersParty !== null ? (
-        <Switch
-          label="In the party"
-          help={<PartyHelp character={offersParty} dms={dms} />}
-          checked={offersParty.party === true}
-          onChange={(party) => actions.dispatch({ t: "character.update", characterId: offersParty.id, patch: { party } })}
-        />
+        <TurnOn help={<PartyHelp character={offersParty} dms={dms} />} on={offersParty.party === true} onChange={(party) => actions.dispatch({ t: "character.update", characterId: offersParty.id, patch: { party } })}>
+          In the party
+        </TurnOn>
       ) : null}
       {offersShare || (access.dm && shares) ? (
-        <Switch
-          checked={shares}
+        <TurnOn
+          on={shares}
           onChange={(partyVision) => {
             if (!partyVision && !offersShare) focusPast(document.activeElement);
             update({ partyVision });
           }}
-          label="Shares sight with the party"
           help={
             offersShare && character !== undefined
               ? `Every player and the TV see what ${character.name} sees. Off, only its players do.`
               : "For an ally you run: the party sees what it sees, and players always see it."
           }
-        />
+        >
+          Shares sight with the party
+        </TurnOn>
       ) : null}
     </Section>
   );

@@ -1,10 +1,9 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { MAX_LIGHT_FT, type Token, type TokenLight } from "#shared/model.ts";
-import { Button } from "../../components/Button.tsx";
-import { Open } from "../../components/kinds/index.ts";
-import { Input } from "../../components/Field.tsx";
+import { Act, ChooseOne, Open, TypeAlone, type Choice } from "../../components/kinds/index.ts";
 import { Help } from "../../components/Panel.tsx";
 import { isComposing } from "../../lib/composing.ts";
+import { GAPS } from "../../lib/kindLooks.ts";
 import { useSelectAgain } from "../../lib/selectAgain.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
@@ -43,6 +42,17 @@ export function LightChip(props: { token: Pick<Token, "id" | "sceneId" | "light"
   );
 }
 
+/** What the choices hold beside a light's own name: no light at all, and radii typed in. */
+const NONE = "None";
+const CUSTOM = "Custom";
+
+/** Seven, one more than a ChooseOne is for: a browser's list would take a tap more to light a torch, and hide what there is. */
+const LIGHTS: readonly Choice<string>[] = [
+  { value: NONE, label: NONE },
+  ...CARRIED_LIGHTS.map((p) => ({ value: p.name, label: p.name, title: `${p.name}: ${lightText(p)}` })),
+  { value: CUSTOM, label: CUSTOM },
+];
+
 /**
  * The choices, a row of their own. On the token card `order` puts them
  * under all of the row's buttons, so the buttons keep their places, and
@@ -71,6 +81,13 @@ export function LightChoices(props: { light: TokenLight | undefined; onChoose(li
     setBright(String(light?.bright ?? 20));
     setDim(String(light?.dim ?? 20));
   }, [radii]);
+  const pick = (name: string) => {
+    setCustom(name === CUSTOM);
+    if (name === CUSTOM) return;
+    const preset = CARRIED_LIGHTS.find((p) => p.name === name);
+    setPicked(preset?.name ?? null);
+    props.onChoose(preset ? { bright: preset.bright, dim: preset.dim } : null);
+  };
   const apply = () => {
     const next = { bright: clampFeet(Number(bright)), dim: clampFeet(Number(dim)) };
     // The fields then hold what was sent. Radii that come out as the light's own change nothing that would bring them back.
@@ -79,35 +96,13 @@ export function LightChoices(props: { light: TokenLight | undefined; onChoose(li
     props.onChoose(next);
   };
   return (
-    <div ref={ref} role="group" aria-label="Light" style={{ flexBasis: "100%", display: "grid", gap: theme.space(1), ...props.style }}>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(1) }}>
-        <ChipButton pressed={!lit && !custom} onClick={() => {
-            setCustom(false);
-            setPicked(null);
-            props.onChoose(null);
-          }}>
-          None
-        </ChipButton>
-        {CARRIED_LIGHTS.map((p) => (
-          <ChipButton key={p.name} pressed={chosen?.name === p.name} label={`${p.name}: ${lightText(p)}`} onClick={() => {
-              setCustom(false);
-              setPicked(p.name);
-              props.onChoose({ bright: p.bright, dim: p.dim });
-            }}>
-            {p.name}
-          </ChipButton>
-        ))}
-        <ChipButton pressed={custom} onClick={() => setCustom(!custom)}>
-          Custom
-        </ChipButton>
-      </div>
+    <div ref={ref} role="group" aria-label="Light" style={{ flexBasis: "100%", minWidth: 0, display: "grid", justifyItems: "start", gap: GAPS.group, ...props.style }}>
+      <ChooseOne label="Light it carries" value={custom ? CUSTOM : lit ? (chosen?.name ?? null) : NONE} choices={LIGHTS} onChange={pick} />
       {custom ? (
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "end", gap: theme.space(2) }}>
           <FeetField label="Bright, ft" value={bright} over={String(light?.bright ?? 20)} onChange={setBright} onEnter={apply} />
           <FeetField label="Dim beyond, ft" value={dim} over={String(light?.dim ?? 20)} onChange={setDim} onEnter={apply} />
-          <Button size="sm" onClick={apply}>
-            Set
-          </Button>
+          <Act onClick={apply}>Set</Act>
         </div>
       ) : null}
       <Help>
@@ -137,11 +132,11 @@ function FeetField(props: { label: string; value: string; over: string; onChange
   const box = useRef<HTMLInputElement>(null);
   const selectAgain = useSelectAgain([box], true);
   return (
-    <div style={{ display: "grid", gap: theme.space(0.5) }}>
-      <label htmlFor={id} style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>
+    <div style={{ display: "grid", gap: GAPS.label }}>
+      <label htmlFor={id} style={{ fontSize: theme.font.body14, fontWeight: theme.weight.strong }}>
         {props.label}
       </label>
-      <Input
+      <TypeAlone
         ref={box}
         id={id}
         number
@@ -165,19 +160,5 @@ function FeetField(props: { label: string; value: string; over: string; onChange
         }}
       />
     </div>
-  );
-}
-
-/**
- * A quick pick among the lights, in the Chip's look (components/Chip.tsx):
- * a pill, the chosen one pressed. A small Button rather than a Chip, since
- * a preset's name says its radii ("Torch: 20 ft bright, 20 ft dim"), which
- * its visible word alone does not.
- */
-function ChipButton(props: { onClick(): void; children: ReactNode; label?: string; pressed?: boolean }) {
-  return (
-    <Button size="sm" pressed={props.pressed} aria-label={props.label} title={props.label} onClick={props.onClick} style={{ borderRadius: theme.radius.pill }}>
-      {props.children}
-    </Button>
   );
 }

@@ -1,4 +1,4 @@
-import { Button } from "../../components/Button.tsx";
+import { Act } from "../../components/kinds/index.ts";
 import { Notice } from "../../components/Notice.tsx";
 import { displayName } from "../../lib/scene.ts";
 import { theme } from "../../lib/theme.ts";
@@ -50,8 +50,7 @@ export function ViewingNotice() {
       <Notice
         float
         action={
-          <Button
-            size="sm"
+          <Act
             onClick={() => {
               // The notice goes with the switch, so focus waits on the control that picks floors. Folded into the closed Menu panel, it has none on screen, and focus left on the page would send the next Tab to the page's start.
               const floor = document.querySelector<HTMLElement>(`[data-rvtt-topbar] ${floorRoot(FLOOR_ROOTS.button)}`);
@@ -61,7 +60,7 @@ export function ViewingNotice() {
             }}
           >
             {backLabel(back)}
-          </Button>
+          </Act>
         }
       >
         {/* The floor's name is the news, so a narrow screen wraps it under "Viewing" rather than cut it. */}

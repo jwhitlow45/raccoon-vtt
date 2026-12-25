@@ -1134,7 +1134,7 @@ describe("raccoon-vtt vision run", { timeout: 300_000 }, () => {
       await question.waitFor();
       assert.equal(await hasFocus(pat), true, `focus left Pat's box as the question opened${how}`);
       assert.equal(await pat.isChecked(), true, `Pat's box unticked before the question was answered${how}`);
-      assert.match((await question.getByRole("status").innerText()).trim(), /^Untick Pat\? They forget their map of this scene\.$/);
+      assert.match((await question.getByRole("status").filter({ hasText: /\S/ }).innerText()).trim(), /^Untick Pat\? They forget their map of this scene\.$/);
       await pressSettled();
     };
 

@@ -3,17 +3,13 @@ import type { Character, LightLevel, Scene } from "#shared/model.ts";
 import { LIMITS } from "#shared/limits.ts";
 import type { OpOf } from "#shared/protocol.ts";
 import { sceneWalls } from "#shared/rules/walls.ts";
-import { Button } from "../../components/Button.tsx";
-import { Checkbox } from "../../components/Checkbox.tsx";
-import { aboutOf } from "../../components/kinds/asking.ts";
+import { aboutOf, Act, ChooseLong, ChooseOne, Fold, TickBox, Together, TurnOn } from "../../components/kinds/index.ts";
 import { Loading, useDelayed } from "../../components/Loading.tsx";
-import { Help, Note, Section } from "../../components/Panel.tsx";
-import { Segmented } from "../../components/Segmented.tsx";
+import { Help, Note } from "../../components/Panel.tsx";
 import { lineAbove } from "../../components/Row.tsx";
 import { usePressInPlace } from "../../components/pressInPlace.ts";
 import { useHeldRows, usePressGuard, useRowPlaces, type HeldRows } from "../../components/rowsInPlace.ts";
 import { SettingRow } from "../../components/SettingRow.tsx";
-import { Switch } from "../../components/Switch.tsx";
 import { useAsked } from "../../components/useArmed.ts";
 import { isComposing } from "../../lib/composing.ts";
 import { handFocusOn } from "../../lib/handFocus.ts";
@@ -21,7 +17,6 @@ import { displayName } from "../../lib/scene.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomStore, useRoomView } from "../../state/view.ts";
 import { useMarkWarnings } from "../party/PartyHelp.tsx";
-import { Select } from "../scenes/controls.tsx";
 import { fogFoldSummary } from "../scenes/sceneSummary.ts";
 import { CopySettingsButton } from "./CopySettings.tsx";
 import { HOLDERS_UNDER, holderRows, holdersAfter, lendsText, sharedOnlyText, unsharedMounts, untickQuestion } from "./holders.ts";
@@ -90,14 +85,15 @@ export function LightSettings(props: { scene: Scene }) {
   return (
     <>
       <SettingRow name="Light" search="scenes.light.level" help={on ? lightHelp(scene, clock) : LIGHT_NEEDS_VISION} wide>
-        <Segmented<LightChoice>
-          label="Light level"
-          value={lightChoiceOf(scene)}
-          options={lightChoices(scene, hasClock)}
-          // Each choice keeps the width its words ask for and the row wraps, so "Time of day" never sits cramped in a quarter of a narrow panel.
-          grow
-          onChange={(choice) => update({ vision: choice === "clock" ? timeOfDayPatch(scene) : lightPatch(scene, choice) })}
-        />
+        {(ids) => (
+          <ChooseOne<LightChoice>
+            label="Light level"
+            describedBy={ids.helpId}
+            value={lightChoiceOf(scene)}
+            choices={lightChoices(scene, hasClock)}
+            onChange={(choice) => update({ vision: choice === "clock" ? timeOfDayPatch(scene) : lightPatch(scene, choice) })}
+          />
+        )}
       </SettingRow>
       {unlit ? <Note>{unlit}</Note> : null}
 
@@ -107,23 +103,27 @@ export function LightSettings(props: { scene: Scene }) {
           help={on ? PHASE_LIGHT_HELP : LIGHT_NEEDS_VISION}
           wide
         >
-          <div style={{ display: "grid", gap: theme.space(1), width: "100%", minWidth: 0 }}>
-            {phases.map((phase) => (
-              <div key={phase.id} style={{ display: "flex", alignItems: "center", gap: theme.space(2), minWidth: 0 }}>
-                <span title={phase.name} style={{ flex: 1, minWidth: 0, fontSize: theme.font.body14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                  {phase.name}
-                </span>
-                <Select<LightLevel | "keep">
+          <div style={{ width: "100%", minWidth: 0 }}>
+            <Together>
+              {phases.map((phase) => (
+                <ChooseLong
+                  key={phase.id}
                   label={`Light with ${phase.name}`}
                   value={phase.light ?? "keep"}
-                  options={PHASE_LIGHTS}
-                  onChange={(v) => {
-                    const list = phaseWithLight(scene.phases, phase.id, v === "keep" ? null : v);
+                  onChange={(e) => {
+                    const picked = PHASE_LIGHTS.find((l) => l.value === e.target.value)?.value ?? "keep";
+                    const list = phaseWithLight(scene.phases, phase.id, picked === "keep" ? null : picked);
                     if (list) update({ phases: list });
                   }}
-                />
-              </div>
-            ))}
+                >
+                  {PHASE_LIGHTS.map((l) => (
+                    <option key={l.value} value={l.value}>
+                      {l.label}
+                    </option>
+                  ))}
+                </ChooseLong>
+              ))}
+            </Together>
           </div>
         </SettingRow>
       ) : null}
@@ -232,42 +232,42 @@ export function VisionSettings(props: { scene: Scene; wallless: boolean }) {
       {on ? <Sources sceneId={scene.id} perPlayer={perPlayer} /> : null}
       {perPlayer ? <MountNotes sceneId={scene.id} /> : null}
 
-      {/* A part of the group that folds, so a Section's fold: chevron first, its label a level under the group's (docs/design/design-v1-design-pass.md 4.1).
-          "Switches", since the group's own name already says Fog and vision (D-261102-931): its summary names the two. */}
-      <Section
-        label="Switches"
-        fold={{
-          open: fold.open,
-          onToggle: () => {
-            // Focus stays on the fold's header, which the Section gives it first, as the question goes with the fold.
-            if (ask.asking?.change.where === "fold") ask.dismiss();
-            fold.toggle();
-          },
-          summary: fold.open ? undefined : <span style={{ color: theme.color.textMuted, fontSize: theme.font.small }}>{fogFoldSummary(scene)}</span>,
+      {/* A part of the group that folds, its name a level under the group's (docs/design/design-v1-design-pass.md 4.1).
+          "Switches", since the group's own name already says Fog and vision (D-261102-931): what it holds names the two. */}
+      <Fold
+        title="Switches"
+        level={4}
+        open={fold.open}
+        value={fogFoldSummary(scene)}
+        onToggle={() => {
+          // Focus stays on the fold's header, which takes it first, as the question goes with the fold.
+          if (ask.asking?.change.where === "fold") ask.dismiss();
+          fold.toggle();
         }}
       >
-        <div onKeyDown={ask.asking?.change.where === "fold" ? ask.onKeyDown : undefined} style={{ display: "grid", minWidth: 0 }}>
-          <Switch
-            label="Fog"
-            help={scene.fogEnabled ? "Players see only what you reveal. Use the fog tool to reveal." : "Players see the whole scene."}
-            checked={scene.fogEnabled}
-            onChange={(fog) => change("fold", { fog })}
-          />
-          <Switch
-            label="Party vision"
-            help={
-              on
-                ? visionOnHelp(scene)
-                : "Off: players see everything you reveal. Turn it on for dynamic lighting: players see what their characters see, and remember what they explored. It turns fog on too."
-            }
-            checked={on}
-            busy={showWorking}
-            onChange={(partyVision) => change("fold", { partyVision })}
-          />
-          {on ? <FogLine scene={scene} /> : null}
+        <div onKeyDown={ask.asking?.change.where === "fold" ? ask.onKeyDown : undefined}>
+          <Together>
+            <TurnOn help={scene.fogEnabled ? "Players see only what you reveal. Use the fog tool to reveal." : "Players see the whole scene."} on={scene.fogEnabled} onChange={(fog) => change("fold", { fog })}>
+              Fog
+            </TurnOn>
+            <TurnOn
+              help={
+                on
+                  ? visionOnHelp(scene)
+                  : "Off: players see everything you reveal. Turn it on for dynamic lighting: players see what their characters see, and remember what they explored. It turns fog on too."
+              }
+              on={on}
+              busy={showWorking}
+              busyWords="Working it out"
+              onChange={(partyVision) => change("fold", { partyVision })}
+            >
+              Party vision
+            </TurnOn>
+            {on ? <FogLine scene={scene} /> : null}
+          </Together>
           {question("fold")}
         </div>
-      </Section>
+      </Fold>
 
       <CopySettingsButton scene={scene} />
     </>
@@ -309,6 +309,7 @@ function SightRow(props: { scene: Scene; working: SightChoice | null }) {
   const showWorking = useDelayed(working !== null);
   const choice = sightOf(scene);
   const help = SIGHT_CHOICES.find((c) => c.value === choice)?.help;
+  const helpId = useId();
   const holdersExplored = useRoomView((s) => (s.floorView ? holdersExploredHere(s.floorView, scene.id) : false));
   const store = useRoomStore();
   const ask = useAsk<boolean>(aboutOf(scene.id, choice, holdersExplored));
@@ -322,19 +323,22 @@ function SightRow(props: { scene: Scene; working: SightChoice | null }) {
     <div data-vision-sight onKeyDown={ask.asking ? ask.onKeyDown : undefined}>
       <SettingRow name="Sight" wide>
         {(ids) => (
-          <div aria-busy={working !== null ? true : undefined} style={{ width: "100%", minWidth: 0 }}>
-            <Segmented<SightChoice>
+          <div aria-busy={working !== null ? true : undefined} style={{ width: "100%", minWidth: 0, display: "grid", justifyItems: "start", gap: theme.space(1) }}>
+            <ChooseOne<SightChoice>
               labelledBy={ids.nameId}
+              describedBy={helpId}
               value={choice}
-              options={SIGHT_CHOICES}
+              choices={SIGHT_CHOICES}
               onChange={(next) => {
                 if (working !== null || next === choice) return;
                 const question = sightQuestion(scene, next === "player", holdersExplored);
                 if (question) ask.ask(question, next === "player");
                 else send(next === "player");
               }}
-              description={<SightStatus help={help} working={showWorking && working !== null ? sightWorkingText(working === "player") : null} />}
             />
+            <Help id={helpId}>
+              <SightStatus help={help} working={showWorking && working !== null ? sightWorkingText(working === "player") : null} />
+            </Help>
           </div>
         )}
       </SettingRow>
@@ -357,8 +361,8 @@ function SightRow(props: { scene: Scene; working: SightChoice | null }) {
  * server is working out, as the small loading line
  * (docs/design/design-v1-design-pass.md 4.4). Its status stays mounted through
  * both, so a screen reader hears the change, and the line inside says
- * nothing of its own. It sits in the Segmented's description, a `p`, so
- * everything in it is a `span`.
+ * nothing of its own. It sits in a Help, a `p`, so everything in it is a
+ * `span`.
  */
 export function SightStatus(props: { help: string | undefined; working: string | null }) {
   return <span role="status">{props.working !== null ? <Loading small live={false} delay={0} text={props.working} /> : props.help}</span>;
@@ -427,7 +431,7 @@ function HolderList(props: { sceneId: string; busy: boolean }) {
       <div style={{ display: "grid", minWidth: 0 }}>
         {rows.map((row) => (
           <div key={row.memberId} onKeyDown={asking === row.memberId ? escapeFrom(row.memberId) : undefined} style={{ display: "grid", minWidth: 0 }}>
-            <Checkbox
+            <TickBox
               ref={(el) => {
                 if (el) boxes.current.set(row.memberId, el);
                 else boxes.current.delete(row.memberId);
@@ -437,9 +441,10 @@ function HolderList(props: { sceneId: string; busy: boolean }) {
               checked={row.on}
               onChange={(tick) => change(row.memberId, tick)}
             />
-            <UntickQuestion
-              open={asking === row.memberId}
-              name={row.name}
+            <AskFirst
+              question={asking === row.memberId ? untickQuestion(row.name) : null}
+              label={`Untick ${row.name}?`}
+              yes="Untick"
               busy={busy}
               onCancel={() => backTo(row.memberId)}
               onConfirm={() => {
@@ -453,50 +458,6 @@ function HolderList(props: { sceneId: string; busy: boolean }) {
       </div>
       <div role="status">{refusal ? <Note>{refusal}</Note> : null}</div>
       <Help id={underId}>{HOLDERS_UNDER}</Help>
-    </div>
-  );
-}
-
-/**
- * The question an untick asks, under its box. Its words go in a status
- * that stays mounted, empty while nothing is asked, so a screen reader
- * hears them as they come. Escape answers no (HolderList's row). While
- * another change is on its way, Untick waits.
- */
-function UntickQuestion(props: { open: boolean; name: string; busy: boolean; onCancel(): void; onConfirm(): void }) {
-  const { open } = props;
-  return (
-    <div
-      role={open ? "group" : undefined}
-      aria-label={open ? `Untick ${props.name}?` : undefined}
-      style={
-        open
-          ? {
-              display: "grid",
-              gap: theme.space(2),
-              padding: theme.space(3),
-              margin: `${theme.space(1)}px 0`,
-              borderRadius: theme.radius.md,
-              border: `${theme.line.border}px solid ${theme.color.border}`,
-              background: theme.color.bg,
-              minWidth: 0,
-            }
-          : undefined
-      }
-    >
-      <p role="status" style={{ margin: 0, fontSize: theme.font.body14, lineHeight: theme.leading.body, overflowWrap: "anywhere" }}>
-        {open ? untickQuestion(props.name) : null}
-      </p>
-      {open ? (
-        <div style={{ display: "flex", gap: theme.space(2), flexWrap: "wrap" }}>
-          <Button size="sm" onClick={props.onCancel}>
-            Cancel
-          </Button>
-          <Button size="sm" variant="primary" busy={props.busy} onClick={props.onConfirm}>
-            Untick
-          </Button>
-        </div>
-      ) : null}
     </div>
   );
 }
@@ -653,9 +614,9 @@ function OutsideRow(props: { character: Character; added: boolean; staysId: stri
         ) : null}
       </div>
       {added ? null : (
-        <Button size="sm" aria-label={`Add to the party, ${character.name}`} aria-describedby={warnings.length > 0 ? `${warningsId} ${props.staysId}` : props.staysId} onClick={(e) => props.onAdd(e.currentTarget.closest("li"))}>
+        <Act aria-label={`Add to the party, ${character.name}`} aria-describedby={warnings.length > 0 ? `${warningsId} ${props.staysId}` : props.staysId} onClick={(e) => props.onAdd(e.currentTarget.closest("li"))}>
           Add to the party
-        </Button>
+        </Act>
       )}
     </div>
   );

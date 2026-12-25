@@ -1656,7 +1656,7 @@ panelFile(null, () => {
         await openGroup(panel, "Position");
         await groupIn(panel, "Position").getByRole("button", { name: "Attach", exact: true }).waitFor();
         // The row's label, not the preset of the same word under it.
-        await groupIn(panel, "Position").locator('xpath=.//span[normalize-space()="Light"][not(ancestor::button)]').waitFor();
+        await groupIn(panel, "Position").locator('xpath=.//span[normalize-space()="Light"][not(ancestor::button or ancestor::label)]').waitFor();
         assert.equal(await groupIn(panel, "Position").getByText("Light it carries").count(), 0, `${at}: Sight's light row in its old words`);
         // Position whole, its attach controls with it: Elevation and Facing keep their labels beside their steppers wherever both fit (S2-POS-1).
         await check(dm, groupIn(panel, "Position"), `the goblin's Position at ${at}`);

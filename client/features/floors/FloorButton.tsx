@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { Icon } from "../../components/Icon.tsx";
+import { wear } from "../../components/kinds/look.ts";
 import { Popover, usePopover, type Rect } from "../../components/Popover.tsx";
 import { addsWords, useTooltip } from "../../components/Tooltip.tsx";
 import { useLayoutSize } from "../device/layout.ts";
@@ -92,17 +93,19 @@ function FloorFace(props: { name: string; form: "name" | "icon"; onClick(e: { de
   const keys = useFloorKeys();
   const tooltip = useTooltip(keys.tip, { describes: addsWords(keys.tip, label) });
   const withName = props.form === "name";
+  const { style, ...marks } = wear("actIcon");
   return (
     <span style={{ flex: "none", display: "flex" }}>
       <button
         type="button"
+        {...marks}
         aria-label={label}
         aria-keyshortcuts={keys.aria}
         {...{ [FLOOR_ROOT_ATTR]: FLOOR_ROOTS.button }}
         {...props.anchor}
         {...tooltip.anchor()}
         onClick={props.onClick}
-        style={withName ? NAMED : SQUARE}
+        style={{ ...style, ...FACE, ...(withName ? NAMED : null) }}
       >
         <Icon name="floors" />
         {withName ? (
@@ -116,27 +119,8 @@ function FloorFace(props: { name: string; form: "name" | "icon"; onClick(e: { de
   );
 }
 
-const BASE: CSSProperties = {
-  flex: "none",
-  height: theme.touch,
-  border: `${theme.line.border}px solid transparent`,
-  borderRadius: theme.radius.md,
-  background: "transparent",
-  color: theme.color.text,
-  cursor: "pointer",
-};
-
-/** The icon alone, 44 px square as the bar's other buttons. */
-const SQUARE: CSSProperties = { ...BASE, display: "grid", placeItems: "center", width: theme.touch, padding: 0 };
+/** 44 px high and at least as wide, as the bar's other buttons, which wear an Act's icon alone too (pages/RoomChrome.tsx). */
+const FACE: CSSProperties = { flex: "none", display: "flex", alignItems: "center", justifyContent: "center", boxSizing: "border-box", padding: 0 };
 
 /** The icon and the floor's name, as wide as the name, up to FLOOR_NAME_MAX_PX of it. */
-const NAMED: CSSProperties = {
-  ...BASE,
-  display: "flex",
-  alignItems: "center",
-  gap: theme.space(1.5),
-  padding: `0 ${theme.space(2)}px`,
-  fontFamily: theme.font.body,
-  fontSize: theme.font.body14,
-  fontWeight: theme.weight.strong,
-};
+const NAMED: CSSProperties = { gap: theme.space(1.5), padding: `0 ${theme.space(2)}px`, fontSize: theme.font.body14, fontWeight: theme.weight.strong };

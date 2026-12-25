@@ -439,10 +439,9 @@ async function describedBy(target: Locator): Promise<string[]> {
  * (docs/design/design-v1-design-pass.md 4.2), as lines: `across` of them share
  * each row, which they fill from edge to edge. "words" lets every row hold
  * as many as their words leave room for. Every option is 44 px or
- * more each way, no word breaks across lines, and `wraps` names an option
- * whose words take two lines, broken between them.
+ * more each way, and no word breaks across lines.
  */
-async function evenLines(group: Locator, count: number, across: number | "words", screen: string, wraps: string | null = null): Promise<string[]> {
+async function evenLines(group: Locator, count: number, across: number | "words", screen: string): Promise<string[]> {
   const got = await group.evaluate((node) => {
     // The e2e files build without the DOM's types, so the few used here are named by hand.
     type Rect = { left: number; right: number; top: number; bottom: number; width: number; height: number };
@@ -461,11 +460,8 @@ async function evenLines(group: Locator, count: number, across: number | "words"
       while (text && !text.textContent?.trim()) text = texts.nextNode();
       const words = text?.textContent ?? "";
       const range = doc.createRange();
-      let lines = 0;
       const split: string[] = [];
       if (text) {
-        range.selectNodeContents(text);
-        lines = lineTops(range);
         let at = 0;
         for (const word of words.split(" ")) {
           range.setStart(text, at);
@@ -474,7 +470,7 @@ async function evenLines(group: Locator, count: number, across: number | "words"
           at += word.length + 1;
         }
       }
-      return { text: words, l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width, h: r.height, lines, split };
+      return { text: words, l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width, h: r.height, split };
     });
     return { l: box.left, r: box.right, options };
   });
@@ -494,10 +490,6 @@ async function evenLines(group: Locator, count: number, across: number | "words"
     const over = across === "words" ? undefined : got.options[i - across];
     if (over && o.t < over.b - 1) say(`${o.text} is not under ${over.text}`);
   });
-  if (wraps) {
-    const o = got.options.find((x) => x.text === wraps);
-    if (o?.lines !== 2) say(`${wraps} takes ${o?.lines ?? 0} lines, not 2`);
-  }
   return out;
 }
 
@@ -1259,7 +1251,7 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
     assert.deepEqual(off, [], "out of line by more than 1 px");
   });
 
-  test("dp-2a. Grid shape, the new scene form's Grid and Room settings' Grid on new scenes stand one per row at full width at 320 x 568 and 130%, else share one row, Hex columns wrapping between its words at 390 x 844 and 130%, and the five kinds of scene fill the rows their words need, with no option under 44 px, no sideways scroll, and within 1 px at each size (docs/design/design-v1-design-pass.md 4.2)", async () => {
+  test("dp-2a. Grid shape, the new scene form's Grid and Room settings' Grid on new scenes stand one per row at full width in a 320 px column and under it, which their words do not fit three times, and the five kinds of scene fill the rows their words need, with no option under 44 px, no sideways scroll, and within 1 px at each size (docs/design/design-v1-design-pass.md 4.2)", async () => {
     const wrong: string[] = [];
     const off: string[] = [];
     let phone: Awaited<ReturnType<typeof dmPhone>> | null = null;
@@ -1272,14 +1264,12 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
         }
         for (const scale of SCALES) {
           const at = `${size.name} at ${scale * 100}%`;
-          // Measured at 320 x 568 and 130%, each row is under 220 px: 213 in a scene's settings, 187 in the new scene form.
-          const each = size.name === "320x568" && scale === 1.3 ? 1 : 3;
           await openAt(page, size, scale);
 
           const menu = await openRoomSettings(page);
           const start = menu.getByRole("radiogroup", { name: "Grid on new scenes" });
           await start.scrollIntoViewIfNeeded();
-          wrong.push(...(await evenLines(start, 3, each, `Grid on new scenes at ${at}`)), ...(await sideways(start, `Room settings at ${at}`)));
+          wrong.push(...(await evenLines(start, 3, 1, `Grid on new scenes at ${at}`)), ...(await sideways(start, `Room settings at ${at}`)));
           off.push(...alignmentLines(await measureAlignment(start.locator("xpath=..")), `Grid on new scenes at ${at}`));
           await shots.take(page, `dp-2a-room-settings-${size.name}-${scale * 100}`);
           await page.keyboard.press("Escape");
@@ -1289,7 +1279,7 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
           await openSceneGroup(panel, "Map and grid");
           const shape = panel.getByRole("radiogroup", { name: "Grid shape", exact: true });
           await shape.scrollIntoViewIfNeeded();
-          wrong.push(...(await evenLines(shape, 3, each, `Grid shape at ${at}`, size.name === "390x844" && scale === 1.3 ? "Hex columns" : null)), ...(await sideways(shape, `a scene's settings at ${at}`)));
+          wrong.push(...(await evenLines(shape, 3, 1, `Grid shape at ${at}`)), ...(await sideways(shape, `a scene's settings at ${at}`)));
           off.push(...alignmentLines(await measureAlignment(shape.locator("xpath=..")), `Grid shape at ${at}`));
           await shots.take(page, `dp-2a-grid-shape-${size.name}-${scale * 100}`);
 
@@ -1301,7 +1291,7 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
           await kinds.getByRole("radio", { name: "Battle mat", exact: true }).click();
           const grid = panel.getByRole("radiogroup", { name: "Grid", exact: true });
           await grid.scrollIntoViewIfNeeded();
-          wrong.push(...(await evenLines(grid, 3, each, `the new scene form's Grid at ${at}`)), ...(await sideways(grid, `the new scene form at ${at}`)));
+          wrong.push(...(await evenLines(grid, 3, 1, `the new scene form's Grid at ${at}`)), ...(await sideways(grid, `the new scene form at ${at}`)));
           off.push(...alignmentLines(await measureAlignment(grid.locator("xpath=..")), `the new scene form's Grid at ${at}`));
           await shots.take(page, `dp-2a-new-scene-${size.name}-${scale * 100}`);
           await panel.getByRole("button", { name: "Cancel", exact: true }).first().click();

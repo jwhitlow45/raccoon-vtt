@@ -92,7 +92,7 @@ export function noFloorBelow(floor: string): string {
 export const FLOORS_GROUP = "Floors";
 
 /** The DM's way from the Floors menu to the Floors settings group. */
-export const FLOORS_SETTINGS = "Floors…";
+export const FLOORS_SETTINGS = "Floor settings";
 
 /** A player's mark on their own creature's floor in the Floors menu. */
 export const YOU_ARE_HERE = "You are here";

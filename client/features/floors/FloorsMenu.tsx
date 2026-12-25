@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, type CSSProperties, type KeyboardEvent, type RefObject } from "react";
-import { Button } from "../../components/Button.tsx";
-import { Icon } from "../../components/Icon.tsx";
-import { buttonLook } from "../../components/looks.ts";
+import { useHeld } from "../../components/Held.tsx";
+import { Go, Line } from "../../components/kinds/index.ts";
+import { framed, optionLook, RADIO_COVER } from "../../components/kinds/look.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomScope } from "../../state/scope.ts";
 import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
@@ -19,7 +19,7 @@ import { useLabels } from "../../state/labels.ts";
  * DM's row says whether players are there, reached it or not yet, with
  * the party members there by initials. A player's names the party's
  * creatures there that they see and "You are here" on their own creature's
- * floor. A DM's ends with Floors…, the settings group.
+ * floor. A DM's ends with Floor settings, the settings group.
  */
 
 /**
@@ -42,6 +42,7 @@ export function FloorsMenuBody(props: { onDone(): void }) {
   const actions = useRoomActions();
   const ui = useRoomUi();
   const scope = useRoomScope();
+  const off = useHeld();
   const group = useRef<HTMLDivElement>(null);
   const name = useId();
   useEffect(() => {
@@ -65,35 +66,34 @@ export function FloorsMenuBody(props: { onDone(): void }) {
   };
   return (
     <div {...{ [FLOOR_ROOT_ATTR]: FLOOR_ROOTS.menu }} style={{ display: "grid", gap: theme.space(2), minWidth: 0 }}>
-      <div ref={group} role="radiogroup" aria-label={FLOORS_GROUP} onKeyDown={onKeyDown} style={{ display: "grid", gap: theme.space(0.5), minWidth: 0 }}>
+      <div ref={group} role="radiogroup" aria-label={FLOORS_GROUP} onKeyDown={onKeyDown} data-kind-frame="" style={{ ...framed(off), display: "grid" }}>
         {top.map((floor) => {
           const chosen = floor.id === sceneId;
           const marks = floorMarks(view, floor, you, followed, labels);
           const own = floor.floor?.name ?? floor.name;
           return (
-            <label key={floor.id} className="rvtt-choice" data-floor-row={floor.id} style={{ ...ROW, ...buttonLook("quiet", { pressed: chosen }) }}>
-              <input type="radio" name={name} value={floor.id} checked={chosen} aria-label={[own, ...marks].join(", ")} onChange={() => actions.showFloor(floor.id)} onClick={props.onDone} style={RADIO_COVER} />
+            <label key={floor.id} className="rvtt-choice" data-floor-row={floor.id} {...optionLook(chosen, off, ROW)}>
+              <input type="radio" name={name} value={floor.id} checked={chosen} disabled={off} aria-label={[own, ...marks].join(", ")} onChange={() => actions.showFloor(floor.id)} onClick={props.onDone} style={RADIO_COVER} />
               <span aria-hidden style={{ flex: 1, minWidth: 0, display: "grid", gap: theme.space(0.5) }}>
                 <span>{own}</span>
                 {marks.length > 0 ? <span style={MARKS}>{marks.join(" · ")}</span> : null}
               </span>
-              {chosen ? <Icon name="check" size="sm" style={{ flex: "none" }} /> : null}
             </label>
           );
         })}
       </div>
       {you.role === "dm" ? (
-        <Button
-          size="sm"
-          icon="settings"
-          onClick={() => {
-            props.onDone();
-            openAt(scope, ui, { panel: "scenes", section: "floors", anchor: FLOOR_SEARCH.group });
-          }}
-          style={{ justifySelf: "start" }}
-        >
-          {FLOORS_SETTINGS}
-        </Button>
+        <Line>
+          <Go
+            icon="settings"
+            onClick={() => {
+              props.onDone();
+              openAt(scope, ui, { panel: "scenes", section: "floors", anchor: FLOOR_SEARCH.group });
+            }}
+          >
+            {FLOORS_SETTINGS}
+          </Go>
+        </Line>
       ) : null}
     </div>
   );
@@ -108,24 +108,16 @@ export function FloorsSheetDialog(props: { opener?: RefObject<HTMLElement | null
   );
 }
 
-/** A row the whole of its 44 px, as the View menu's: a tap anywhere on it hits the radio. Its marks wrap under the name. */
+/** A row the whole of its 44 px, as the View menu's. Its marks wrap under the name. */
 const ROW: CSSProperties = {
   position: "relative",
   display: "flex",
   alignItems: "center",
   gap: theme.space(2),
-  minHeight: theme.touch,
-  padding: `${theme.space(1)}px ${theme.space(3)}px`,
   boxSizing: "border-box",
-  borderRadius: theme.radius.md,
-  fontSize: theme.font.body14,
-  fontWeight: theme.weight.strong,
   lineHeight: theme.leading.tight,
   whiteSpace: "normal",
   overflowWrap: "break-word",
-  cursor: "pointer",
 };
 
 const MARKS: CSSProperties = { fontSize: theme.font.small, fontWeight: theme.weight.regular, color: theme.color.textMuted, lineHeight: theme.leading.body };
-
-const RADIO_COVER: CSSProperties = { position: "absolute", inset: 0, width: "100%", height: "100%", margin: 0, opacity: 0, cursor: "inherit" };
