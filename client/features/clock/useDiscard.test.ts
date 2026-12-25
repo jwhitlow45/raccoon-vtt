@@ -85,7 +85,7 @@ describe("the question Cancel asks takes the main button's place", () => {
     let left = 0;
     const page = hookPage();
     const draft = { base: null, playlistId: "p", name: "Harbor", sounds: [], shuffle: false, repeat: "all", fade: 0, tab: "tracks" };
-    const maker = page.mount(() => useMakerControl({ draft: draft as never, stored: undefined, sounds: {}, playingIt: false, actions: { newId: () => "p", dispatch: () => null }, room: () => ({ playlists: {}, sounds: {} }), setDraft() {}, onSaved: () => (left += 1) }));
+    const maker = page.mount(() => useMakerControl({ draft: draft as never, stored: undefined, sounds: {}, playingIt: false, actions: { newId: () => "p", dispatch: () => null }, room: () => ({ playlists: {}, sounds: {} }), update: { saving: false, failure: null, back: null, save() {} }, setDraft() {}, onSaved: () => (left += 1) }));
     const foot = (type: unknown) => elementsIn(maker.now.footer).find((e) => e.type === type);
     const leave = () => {
       maker.now.leave();

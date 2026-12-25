@@ -18,6 +18,8 @@ export function useEditorSave(of: {
   target: EditTarget;
   /** The editor closes as the save goes out, unless it goes nowhere. Otherwise it stays until the answer. */
   atOnce?: boolean;
+  /** For an editor that a turn of the device draws afresh with the same draft: whether it is still open then, to close as the room has the save. */
+  stillOpen?(): boolean;
   onSaved(): void;
   /** The fields stay, with why. Without words the answer was lost, and the room does not hold it. */
   onProblem(why: string | undefined, refusal: OpRefusal | undefined): void;
@@ -40,12 +42,13 @@ export function useEditorSave(of: {
   latest.current = of;
 
   const ended = (end: SaveEnd): boolean => {
-    if (!open.current) return false;
-    setSaving(false);
     if (end.kind === "saved") {
-      latest.current.onSaved();
+      setSaving(false);
+      if (open.current || latest.current.stillOpen?.()) latest.current.onSaved();
       return false;
     }
+    if (!open.current) return false;
+    setSaving(false);
     const { edit } = end;
     const room = host.room.getState().view;
     const gone = room !== null && isGone(room, edit);

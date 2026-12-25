@@ -12,6 +12,8 @@ const { createElement } = await import("react");
 const { button, clear, draw, words, write } = await import("./drawing.testing.ts");
 const { MonsterEditor } = await import("../monsters/MonsterEditor.tsx");
 const { JournalEditor } = await import("../journal/JournalEditor.tsx");
+const { default: MakerDialog } = await import("../sound/music/MakerDialog.tsx");
+const { draftOf, makerSlot, openMaker } = await import("../sound/music/open.ts");
 
 afterEach(clear);
 Object.assign(PageElement.prototype, { scrollIntoView() {} });
@@ -21,6 +23,7 @@ const field = (label: string) => {
   const id = page.querySelectorAll("label").find((l) => l.textContent === label)?.getAttribute("for");
   return [...page.querySelectorAll("input"), ...page.querySelectorAll("textarea")].find((i) => (id ? i.getAttribute("id") === id : i.getAttribute("aria-label") === label)) as PageInput;
 };
+const buttonNamed = (label: string) => page.querySelectorAll("button").find((b) => b.getAttribute("aria-label")?.startsWith(label))!;
 const alerts = () => page.querySelectorAll('[role="alert"]').map((e) => e.textContent).filter((t) => t !== "");
 const figures = () => page.querySelectorAll("figure").map((f) => f.textContent);
 
@@ -230,5 +233,86 @@ describe("a journal page's editor", () => {
     w.answerAll();
     assert.equal(w.unsaved().length, 1);
     assert.deepEqual([w.unsaved()[0]!.name, w.says().at(-1)], ["Journal page The crypt", unsavedText(w.unsaved())]);
+  });
+});
+
+describe("the playlist maker", () => {
+  async function editing(w: Window) {
+    const slot = w.scope.get(makerSlot);
+    openMaker(slot, draftOf(w.server.state.playlists!.night!), null);
+    const go = await draw(w, () => createElement(MakerDialog));
+    return { open: () => slot.getState().draft !== null, go };
+  }
+  const change = async (w: Window, fields: Record<string, unknown>) => {
+    w.server.change({ t: "playlist.update", id: "night", ...fields } as ClientOp);
+    w.hear();
+    await settled();
+  };
+  const now = (w: Window) => w.server.state.playlists!.night!;
+
+  test("keeps the track another DM added beside the one taken out here", async () => {
+    const w = new Window(new Server());
+    const e = await editing(w);
+    await pointer(buttonNamed("Take Harbor out"));
+    await change(w, { sounds: ["harbor", "storm", "tavern"], fade: 0 });
+    assert.deepEqual(words(), ["This playlist has changed. Saving keeps those changes and adds yours."]);
+    await pointer(button("Save")!);
+    w.answerAll();
+    await settled();
+    assert.deepEqual([now(w).sounds, now(w).fade, e.open()], [["storm", "tavern"], 0, false]);
+  });
+
+  test("shows both names of a playlist both renamed, and the tracks by name where they cannot be put together", async () => {
+    const w = new Window(new Server());
+    const e = await editing(w);
+    await write(field("Name"), "Midnight");
+    await change(w, { name: "Evening" });
+    assert.deepEqual(words(), ["This playlist has changed where you changed it: Name. Save shows both versions to choose from."]);
+    await pointer(button("Save")!);
+    assert.deepEqual([w.sent.length, figures()], [0, ["In the roomEvening", "YoursMidnight"]]);
+    await pointer(button("Back to editing")!);
+    assert.equal(field("Name").value, "Midnight");
+    await pointer(button("Save")!);
+    await pointer(button("Use yours")!);
+    w.answerAll();
+    await settled();
+    assert.deepEqual([now(w).name, e.open()], ["Midnight", false]);
+  });
+
+  test("plays what the room holds once a change on its way has been put beside its own", async () => {
+    const w = new Window(new Server());
+    const e = await editing(w);
+    await pointer(buttonNamed("Take Harbor out"));
+    await pointer(button("Play")!);
+    assert.deepEqual(w.sent.map((op) => op.t), ["playlist.update"]);
+    w.server.change({ t: "playlist.update", id: "night", sounds: ["harbor", "storm", "tavern"] });
+    w.answerAll();
+    await settled();
+    assert.deepEqual(now(w).sounds, ["storm", "tavern"]);
+    const played = w.sent.at(-1) as { t: string; order: string[] };
+    assert.deepEqual([played.t, played.order, e.open()], ["music.play", ["storm", "tavern"], true]);
+  });
+
+  test("says why a save was refused and keeps the draft", async () => {
+    const w = new Window(new Server());
+    const e = await editing(w);
+    await write(field("Name"), "Midnight");
+    await pointer(button("Save")!);
+    w.server.refuses = "this room is full";
+    w.answerAll();
+    await settled();
+    assert.deepEqual([e.open(), alerts(), field("Name").value], [true, ["Not saved. This room is full."], "Midnight"]);
+  });
+
+  test("drawn afresh by a turn of the device while its save is on its way still closes with it", async () => {
+    const w = new Window(new Server());
+    const e = await editing(w);
+    await write(field("Name"), "Midnight");
+    await pointer(button("Save")!);
+    await e.go();
+    await draw(w, () => createElement(MakerDialog));
+    w.answerAll();
+    await settled();
+    assert.deepEqual([now(w).name, e.open()], ["Midnight", false]);
   });
 });

@@ -21,8 +21,8 @@ import { nameOf, orderFor, scenesNamingPlaylist, soundsByUse, totalMs, type Play
 import { NO_MUSIC, PLAYING_CHANGES, playlistDetail, playlistLeavesScenes, REPEAT_CHOICES } from "../panel/words.ts";
 import { keyMovedInList, movedInList } from "./dragOrder.ts";
 import { matches } from "./Library.tsx";
-import { changedFields, draftDirty, sameList, savedFields, savedTracks, tracksChanged } from "./makerDraft.ts";
-import { draftOf, type MakerDraft, type MakerTab } from "./open.ts";
+import { changedFields, draftDirty, savedFields, savedTracks } from "./makerDraft.ts";
+import { draftOf, type MakerDraft, type MakerFields, type MakerTab } from "./open.ts";
 import { dragRowStyle, Handle, HandleHelp, MoveStatus, useRowDrag } from "./parts.tsx";
 import { HANDLE_KEYS, OrderedList, OrderRow, TrackLine } from "./UpNext.tsx";
 import {
@@ -52,7 +52,6 @@ import {
   SHUFFLE,
   takeOutName,
   TRACKS,
-  TRACKS_CHANGED,
   TRACKS_IN_ORDER,
   TRACKS_STAY,
   tracksTab,
@@ -67,11 +66,8 @@ import {
  */
 
 /** The status line's words (5), the most pressing first, or null. */
-export function makerStatus(input: { draft: MakerDraft; stored: Playlist | undefined; sounds: Sounds; playingIt: boolean }): string | null {
-  const { draft, stored } = input;
-  if (draft.base !== null && stored === undefined) return DELETED_ELSEWHERE;
-  // The draft's change of tracks reads as Save reads it, so the line shows only when Save would send this list over another DM's.
-  if (draft.base !== null && stored !== undefined && stored.rev !== draft.base.rev && !sameList(stored.sounds, draft.base.sounds) && tracksChanged(draft, draft.base, input.sounds)) return TRACKS_CHANGED;
+export function makerStatus(input: { draft: MakerDraft; stored: Playlist | undefined; playingIt: boolean }): string | null {
+  if (input.draft.base !== null && input.stored === undefined) return DELETED_ELSEWHERE;
   if (input.playingIt) return PLAYING_CHANGES;
   return null;
 }
@@ -98,7 +94,7 @@ export function savedPlaylist(draft: MakerDraft, playlistId: string, stored: Pla
 /**
  * Sends the draft as one Setup op: `playlist.create` for a new playlist,
  * or for one deleted elsewhere under a fresh id, so an undo of that delete
- * never meets it, else `playlist.update` with only the changed fields.
+ * never meets it, else `update` with only the changed fields.
  * `onDone` hears the answer, with what was saved once the server took it.
  * A saved playlist with nothing changed sends nothing and is done at once.
  */
@@ -107,6 +103,7 @@ export function saveDraft(
   draft: MakerDraft,
   stored: Playlist | undefined,
   sounds: Sounds,
+  update: MakerUpdate["save"],
   onDone: (saved: Saved | null) => void,
   onRemint?: (playlistId: string) => void,
 ): void {
@@ -132,8 +129,18 @@ export function saveDraft(
     onDone({ playlistId: draft.playlistId });
     return;
   }
-  send(actions, { t: "playlist.update", id: draft.playlistId, ...changed }, (answer) => onDone(answer === "taken" ? { playlistId: draft.playlistId } : null));
+  update(changed, () => onDone({ playlistId: draft.playlistId }));
 }
+
+/** How a saved playlist's changes go out beside another DM's (MakerDialog.tsx, edits/useEditorSave.ts). */
+export type MakerUpdate = {
+  saving: boolean;
+  /** Why the last one did not go through. */
+  failure: string | null;
+  /** The dialog shows both DMs' versions to choose from, and this takes it back to the maker. */
+  back: (() => void) | null;
+  save(changed: Partial<MakerFields>, saved: () => void): void;
+};
 
 /** The maker's footer and status for its Dialog, and what leaving does. */
 export type MakerControl = {
@@ -166,11 +173,15 @@ export function useMakerControl(input: {
   actions: Pick<RoomActions, "dispatch" | "newId">;
   /** The room store's playlists and sounds now, which an answer reads before React renders the batch it came with. */
   room(): { playlists: Playlists; sounds: Sounds };
+  update: MakerUpdate;
   setDraft(draft: MakerDraft): void;
   onSaved(): void;
 }): MakerControl {
-  const { draft, sounds, actions } = input;
-  const [busy, setBusy] = useState<"save" | "play" | null>(null);
+  const { draft, sounds, actions, update } = input;
+  // What was pressed for the save on its way: of a new playlist, whose answer ends it here, or of a saved one's changes.
+  const [creating, setCreating] = useState(false);
+  const [pressed, setPressed] = useState<"save" | "play">("save");
+  const busy = creating || update.saving ? pressed : null;
   const [asking, setAsking] = useState(false);
   // Any edit after the question takes it back, as every editor's discard does (features/clock/useDiscard.ts).
   useEffect(() => setAsking(false), [draft]);
@@ -181,7 +192,9 @@ export function useMakerControl(input: {
   const save = (kind: "save" | "play", then: (saved: Saved) => void) => {
     setAsking(false);
     if (draft === null || busy !== null) return;
-    setBusy(kind);
+    setPressed(kind);
+    const creates = draft.base === null || input.stored === undefined;
+    if (creates) setCreating(true);
     // A new playlist takes its id as its first save goes, never as the maker opens (docs/design/design-v1-player-limits.md
     // 3.4), and keeps it in the draft, so a save sent again after a lost answer makes one playlist.
     const sending = draft.base === null && draft.playlistId === "" ? { ...draft, playlistId: actions.newId() } : draft;
@@ -190,8 +203,8 @@ export function useMakerControl(input: {
       const now = latest.current.draft;
       if (now && now.base === null) latest.current.setDraft({ ...now, playlistId });
     };
-    saveDraft(actions, sending, input.stored, sounds, (saved) => {
-      setBusy(null);
+    saveDraft(actions, sending, input.stored, sounds, update.save, (saved) => {
+      setCreating(false);
       if (saved) then(saved);
     }, follow);
   };
@@ -215,7 +228,7 @@ export function useMakerControl(input: {
 
   if (draft === null) return { footer: null, status: null, asking: false, dirty: false, busy: null, leave, stay, play };
   const creates = draft.base === null || input.stored === undefined;
-  const line = makerStatus({ draft, stored: input.stored, sounds, playingIt: input.playingIt });
+  const line = update.back ? null : update.failure !== null ? <span role="alert" style={{ color: theme.color.dangerText }}>{update.failure}</span> : makerStatus({ draft, stored: input.stored, playingIt: input.playingIt });
   return {
     asking,
     dirty,
@@ -231,6 +244,8 @@ export function useMakerControl(input: {
           <AskRow about={aboutOf(draft)} leave="Keep editing" onLeave={stay} onRemove={input.onSaved}>
             Discard
           </AskRow>
+        ) : update.back ? (
+          <ActionRow leave={<Leave onClick={update.back}>Back to editing</Leave>} />
         ) : (
           <ActionRow
             leave={<Leave onClick={leave}>{CANCEL}</Leave>}

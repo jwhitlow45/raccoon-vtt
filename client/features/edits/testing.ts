@@ -52,6 +52,8 @@ export class Server {
     characters: { bree: character("bree", { name: "Bree", ownerIds: ["p1"], actor: actor({ notes: START, dmNotes: START }) }) },
     monsters: { m1: { ...emptyStatBlock(), id: "m1", rev: 1, name: "Dire Wolf", ac: 14, actions: [{ name: "Bite", text: START }] } },
     journal: { crypt: { id: "crypt", rev: 1, title: "The crypt", access: "dm", blocks: [{ id: "block1block1", text: START }, { id: "block2block2", text: "Behind the altar.", secret: { revealed: false } }] } },
+    sounds: Object.fromEntries(["Harbor", "Storm", "Tavern"].map((name) => [name.toLowerCase(), { id: name.toLowerCase(), rev: 1, name, assetId: name, ms: 60_000, use: "music" }])),
+    playlists: { night: { id: "night", rev: 1, name: "Night", sounds: ["harbor", "storm"], repeat: "all", fade: 5 } },
     companionBlocks: { owl: companionBlock("owl", "bree", { name: "Owl", ac: 11 }) },
     tokens: { wolf: token("wolf", { actor: { inline: actor({}) }, notes: START, ownerIds: ["p1"], sceneId: "s1" }) },
   });
@@ -102,7 +104,7 @@ export class Window implements EditHost {
   }
 
   readonly actions = {
-    newId: () => String(Math.random()),
+    newId: () => crypto.randomUUID(),
     dispatch: (op: unknown, opts?: { onAnswer?: OnAnswer }) => {
       const parsed = clientOpSchema.safeParse(op);
       if (!parsed.success) return null;

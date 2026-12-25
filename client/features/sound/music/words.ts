@@ -118,7 +118,6 @@ export const MAKER_EMPTY_NARROW = "No tracks yet. Add them under Add tracks.";
 export const ADDED = "Added";
 /** The server's own words for the 100-track cap, said before anything is sent. */
 export const PLAYLIST_FULL = SOUND_WORDS.playlistFull;
-export const TRACKS_CHANGED = "Another DM changed this playlist's tracks. Saving keeps your list.";
 export const DELETED_ELSEWHERE = "This playlist was deleted on another device. Create playlist makes it again.";
 export function tracksTab(count: number): string {
   return `Tracks (${count})`;

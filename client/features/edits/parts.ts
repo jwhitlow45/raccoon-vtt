@@ -114,6 +114,20 @@ export function pageNow(base: JournalPage, now: JournalPage, draft: Readonly<Rec
   return (["title", "folder", "access", "blocks"] as const).map((part) => ({ part, base: pagePart(base, part), now: pagePart(now, part), mine: draft[part] }));
 }
 
+type PlaylistFields = { name: string; sounds: readonly string[]; shuffle?: boolean; repeat: Repeat; fade: Fade };
+const PLAYLIST_PARTS = ["name", "sounds", "shuffle", "repeat", "fade"] as const;
+const playlistPart = (of: PlaylistFields, part: (typeof PLAYLIST_PARTS)[number]): unknown => (part === "shuffle" ? of.shuffle === true : of[part]);
+
+/** The parts of a playlist's edit: what its Save changes, with what the playlist held as the maker opened it. */
+export function playlistParts(base: PlaylistFields, changed: Partial<PlaylistFields>): Partial<Record<SavedPart, { base: unknown; mine: unknown }>> {
+  return Object.fromEntries(PLAYLIST_PARTS.filter((part) => changed[part] !== undefined).map((part) => [part, { base: playlistPart(base, part), mine: changed[part] }]));
+}
+
+/** Every part of a playlist as its maker opened it, as the room holds it now, and as Save would leave it. */
+export function playlistNow(base: PlaylistFields, now: PlaylistFields, changed: Partial<PlaylistFields>): { part: SavedPart; base: unknown; now: unknown; mine: unknown }[] {
+  return PLAYLIST_PARTS.map((part) => ({ part, base: playlistPart(base, part), now: playlistPart(now, part), mine: changed[part] ?? playlistPart(base, part) }));
+}
+
 /** Items named by what they are, the second of a name by its place among them. */
 function numbered<T>(list: readonly T[], name: (item: T) => string): Map<T, string> {
   const seen = new Map<string, number>();

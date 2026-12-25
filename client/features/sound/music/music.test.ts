@@ -132,28 +132,23 @@ describe("the maker's draft", () => {
     assert.equal(draftDirty(newDraft("n", "a"), sounds), true, "one started from a track has");
   });
 
-  test("the status line: deleted elsewhere first, then another DM's change of tracks, then the playing note", () => {
+  test("the status line: deleted elsewhere first, then the playing note", () => {
     const draft = { ...draftOf(saved), sounds: ["b"] };
-    assert.equal(makerStatus({ draft, stored: undefined, sounds, playingIt: false }), words.DELETED_ELSEWHERE);
-    assert.equal(makerStatus({ draft, stored: { ...saved, rev: 5, sounds: ["a", "b", "c"] }, sounds, playingIt: true }), words.TRACKS_CHANGED);
-    assert.equal(makerStatus({ draft: draftOf(saved), stored: { ...saved, rev: 5, sounds: ["a", "b", "c"] }, sounds, playingIt: true }), "Changes apply the next time it starts.", "a draft that kept the tracks takes no warning");
-    assert.equal(makerStatus({ draft, stored: { ...saved, rev: 5, name: "Renamed" }, sounds, playingIt: false }), null, "another field's change is no conflict");
+    assert.equal(makerStatus({ draft, stored: undefined, playingIt: true }), words.DELETED_ELSEWHERE);
+    assert.equal(makerStatus({ draft, stored: { ...saved, rev: 5, sounds: ["a", "b", "c"] }, playingIt: true }), "Changes apply the next time it starts.");
+    assert.equal(makerStatus({ draft, stored: saved, playingIt: false }), null);
   });
 
-  test("a rename while another DM deletes a track the draft holds and adds one: Save sends the name alone, the draft is clean, and no warning shows", () => {
+  test("a rename while another DM deletes a track the draft holds and adds one: Save sends the name alone, and the draft is clean", () => {
     const draft = { ...draftOf(saved), name: "Tavern late" };
-    // Another DM deleted b, which left every playlist, and added c.
+    // Another DM deleted b, which left every playlist.
     const { b: _gone, ...left } = sounds;
-    const stored: Playlist = { ...saved, rev: 6, sounds: ["a", "c"] };
     assert.deepEqual(changedFields(draft, left), { name: "Tavern late" }, "so c stays");
     assert.equal(draftDirty(draftOf(saved), left), false, "an untouched draft has nothing to throw away");
-    assert.equal(makerStatus({ draft, stored, sounds: left, playingIt: false }), null);
     const moved = { ...draft, sounds: ["a"] };
     assert.deepEqual(changedFields(moved, left), { name: "Tavern late" }, "a list that only lost b is the same list");
-    assert.equal(makerStatus({ draft: moved, stored, sounds: left, playingIt: false }), null, "so it warns of nothing");
     const edited = { ...draft, sounds: ["c", "a"] };
     assert.deepEqual(changedFields(edited, left), { name: "Tavern late", sounds: ["c", "a"] }, "a real change of tracks still sends them");
-    assert.equal(makerStatus({ draft: edited, stored, sounds: left, playingIt: false }), words.TRACKS_CHANGED, "and warns that it keeps this list");
   });
 
   test("Play starts the playlist as the store holds it once the save is answered: another DM's tracks, Repeat, Crossfade and Shuffle, with nothing laid over it", () => {
@@ -170,27 +165,29 @@ describe("the maker's draft", () => {
   });
 
   test("Play reads the room store as the save's answer comes, before React renders its batch: a save of [b, a] and another DM's append of c in one answer batch plays [b, a, c] (MB-ASTRA-02)", () => {
-    const sent: { op: Record<string, unknown>; onAnswer?: (answer: "taken") => void }[] = [];
+    const sent: { op: Record<string, unknown> }[] = [];
     let ids = 0;
     // The store before the batch, as the last render saw it, then after.
     let room: { playlists: Record<string, Playlist>; sounds: typeof sounds } = { playlists: { pl: saved }, sounds };
     const drafts: MakerDraft[] = [];
+    const saves: { changed: object; saved(): void }[] = [];
     const input = {
       draft: { ...draftOf(saved), sounds: ["b", "a"] },
       stored: saved,
       sounds,
       playingIt: false,
-      actions: { dispatch: (op: unknown, opts?: { onAnswer?: (answer: "taken") => void }) => void sent.push({ op: op as Record<string, unknown>, onAnswer: opts?.onAnswer }), newId: () => `id${++ids}` },
+      actions: { dispatch: (op: unknown) => void sent.push({ op: op as Record<string, unknown> }), newId: () => `id${++ids}` },
       room: () => room,
+      update: { saving: false, failure: null, back: null, save: (changed: object, saved: () => void) => void saves.push({ changed, saved }) },
       setDraft: (d: MakerDraft) => void drafts.push(d),
       onSaved() {},
     };
     const control = drawn((p: typeof input) => useMakerControl(p as never) as never, input) as unknown as { play(): void };
     control.play();
-    assert.deepEqual(sent.map((s) => s.op), [{ t: "playlist.update", id: "pl", sounds: ["b", "a"] }], "Play saves first");
+    assert.deepEqual([saves.map((s) => s.changed), sent], [[{ sounds: ["b", "a"] }], []], "Play saves first");
     room = { playlists: { pl: { ...saved, rev: 6, sounds: ["b", "a", "c"] } }, sounds };
-    sent[0]!.onAnswer!("taken");
-    const played = sent.slice(1).map((s) => s.op);
+    saves[0]!.saved();
+    const played = sent.map((s) => s.op);
     assert.equal(played.length, 1);
     assert.equal(played[0]!.t, "music.play");
     assert.deepEqual(played[0]!.order, ["b", "a", "c"], "the order the server holds, so its playlist-order check takes it");
