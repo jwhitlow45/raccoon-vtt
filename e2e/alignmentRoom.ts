@@ -7508,7 +7508,7 @@ export function fu30Tests(): void {
         await review.getByText(/^Read from D&D Beyond: /).waitFor();
         await review.getByText("D&D Beyond has 14 class resources for Thorn, more than the 12 a character holds, so 2 were not read. Class resources here that they would change stay as they are.", { exact: true }).waitFor();
         await sweep.measure(pat, "fu30-ddb-review", review);
-        const group = review.getByRole("button", { name: "Class resources", exact: true });
+        const group = foldLine(review, "Class resources");
         if ((await group.getAttribute("aria-expanded")) !== "true") await group.click();
         await review.getByText("Adds Knack 12: 2 uses, back on a Long Rest", { exact: true }).waitFor();
         await sweep.measure(pat, "fu30-ddb-review-resources", review);
@@ -7678,9 +7678,9 @@ async function summaryScreen(sweep: Sweep, page: Page, c: { name: string; tap: {
   await sweep.measure(page, screen, bar.locator("[data-vitals], [data-saves]"));
   await sweep.add(page, screen, await speedEndLines(bar, `${sweep.at} ${screen}`));
   if (shot) await shots.take(page, `alignment-fu30-${sweep.at}-${screen}`);
-  // What a word means, and What these do at the window's foot (components/Term.tsx, features/help/WhatTheseDo.tsx).
+  // What a word means, and What these do under the card's More (components/Term.tsx, features/help/WhatTheseDo.tsx).
   await openedFrom(sweep, page, `${screen}-term`, bar.getByRole("button", { name: /^PP \d/ }), /^Passive Perception \d/);
-  await openedFrom(sweep, page, `${screen}-help`, bar.getByRole("button", { name: /^What these do/ }), "What these do");
+  await openedFrom(sweep, page, `${screen}-help`, await barControl(bar, /^What these do/), "What these do");
   await bar.getByRole("button", { name: "Close", exact: true }).first().click();
   await bar.waitFor({ state: "detached" });
 }
@@ -7825,12 +7825,9 @@ async function fixedRowScreen(sweep: Sweep, page: Page, screen: string, scope: L
 
 /** A panel's group by the name on its fold, unfolded. */
 async function openedGroup(panel: Locator, name: string): Promise<Locator> {
-  const fold = panel.getByRole("button", { name, exact: true });
-  await fold.first().waitFor();
-  if ((await fold.first().getAttribute("aria-expanded")) === "false") await fold.first().click();
-  await waitFor(`${name} open`, async () => ((await fold.first().getAttribute("aria-expanded")) === "true" ? true : null), SHOWS_MS);
-  // A filter's inner locator is read inside each group, so it starts from the page, not the panel.
-  return panel.locator("[data-panel-group]").filter({ has: panel.page().getByRole("button", { name, exact: true }) });
+  await foldLine(panel, name).waitFor();
+  await openGroup(panel, name);
+  return foldPart(panel, name);
 }
 
 /** fu32-a's screens at one size: each short label beside its Stepper or choices, and the part around it. */
@@ -12966,8 +12963,7 @@ async function qolAuditScreens(sweep: Sweep, page: Page, at: { size: Size; scale
   if (await clearAt(page, { x: w1.at.x + 0.5, y: w1.at.y + 0.5 })) {
     const bar = await selectToken(page, dmName(w1.id), w1.at);
     if (bar) {
-      const all = bar.getByRole("button", { name: "All 2 Goblin Warriors", exact: true });
-      if (!(await visible(all))) await expandBar(bar);
+      const all = await barControl(bar, "All 2 Goblin Warriors");
       if (await visible(all)) await sweep.measure(page, "qe-bar-all-of-kind", bar);
       else sweep.lines.push(`${sweep.at} qe-bar-all-of-kind: the warrior's bar has no All 2 Goblin Warriors`);
       const conditions = await barControl(bar, "Conditions");
@@ -13000,7 +12996,7 @@ async function qolAuditScreens(sweep: Sweep, page: Page, at: { size: Size; scale
       if (!(await visible(bar))) {
         if (!(await selectToken(page, dmName(w1.id), w1.at))) sweep.lines.push(`${sweep.at} qe-group-bar: the warrior's bar did not open again`);
       }
-      if ((await visible(bar)) && !(await visible(all))) await expandBar(bar);
+      if (await visible(bar)) await barControl(bar, "All 2 Goblin Warriors");
       if (await visible(all)) {
         await all.click();
         const group = page.locator('[role="dialog"][data-bar-mode]');

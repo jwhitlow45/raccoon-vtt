@@ -9,7 +9,7 @@ import { ddbCharacterId, ddbSheetUrl } from "#core/rules/dnd5e/ddbLink.ts";
 import { readDdbCharacter } from "../shared/ddb/read.ts";
 import type { PcStats } from "../shared/model.ts";
 import { barControl, ConsoleWatch, openSideTab, OpSocket, reopenRoom, Shots, sleep, SocketWatch, startServer, tapCell, waitFor, wholeInReach, type Server } from "./harness.ts";
-import { openGroup } from "./helpers/groups.ts";
+import { foldLine, foldValue, openGroup } from "./helpers/groups.ts";
 import { setupHistory } from "./helpers/undoScope.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { pastVoice } from "./helpers/voice.ts";
@@ -1062,9 +1062,8 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
       anaDdb.next({ fixture: fixtureD });
       const review = await openResync(ana);
       await review.getByText("D&D Beyond has 14 class resources for Bree Tallow, more than the 12 a character holds, so 2 were not read. Class resources here that they would change stay as they are.", { exact: true }).waitFor();
-      const group = review.getByRole("button", { name: "Class resources", exact: true });
-      const summary = await group.evaluate((el) => el.ownerDocument.getElementById(el.getAttribute("aria-describedby") ?? "")?.textContent ?? "");
-      assert.equal(summary, "12: Adds Knack 1, and 11 more", `${at}: the group's summary`);
+      const group = foldLine(review, "Class resources");
+      assert.equal(await foldValue(group), "12: Adds Knack 1, and 11 more", `${at}: the group's summary`);
       await group.click();
       await review.getByText("Adds Knack 12: 2 uses, back on a Long Rest", { exact: true }).waitFor();
       const sideways = await review.evaluate((dialog) => {

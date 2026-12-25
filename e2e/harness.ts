@@ -648,7 +648,7 @@ export async function barControl(bar: Locator, name: string | RegExp, role: "but
   await expandBar(bar);
   if (resting) await sleep(PRESS_AGAIN_MS + 50);
   if (await there()) return control;
-  // The token's other pages are in the header's menu, never under More.
+  // Stat block stands on the card, and the token's other pages in the header's menu, never under More.
   const page = exact && /^(Details|Stat block|View as )/.test(name);
   const more = bar.locator('button[data-kind="openLine"][aria-expanded="false"]').filter({ hasText: /^More/ });
   if (!page && (await more.count()) > 0) {
