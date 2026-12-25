@@ -12,6 +12,7 @@ import { useQuestionUnder } from "../../components/questionUnder.ts";
 import { useEscapeStep } from "../../components/useEscapeStep.ts";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { Tag } from "../../components/Tag.tsx";
+import { useAnswersOnceRead } from "../../components/useAnswers.ts";
 import { useAsked } from "../../components/useArmed.ts";
 import { refitOn } from "../../components/WholeParts.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
@@ -431,7 +432,10 @@ function FolderRename(props: { folder: string; folders: readonly string[]; onLea
   // A rename only Save sends keeps the sheet from a swipe's close (docs/design/design-v1-sheet-swipe.md 4.5).
   useUnsavedInput(draft !== folder);
   const merge = renameMergesInto(props.folders, folder, draft);
-  const save = () => {
+  // Another DM may give a folder this very name while the form is open, and Save would then merge the two unread.
+  const read = useAnswersOnceRead(aboutOf(props.folders));
+  const save = (pressedAt: number) => {
+    if (!read(pressedAt)) return;
     const name = cleanFolderName(draft);
     if (name === null) setInvalid(true);
     else props.onRename(name);
@@ -450,10 +454,10 @@ function FolderRename(props: { folder: string; folders: readonly string[]; onLea
           setInvalid(false);
         }}
         onKeyDown={(e) => {
-          if (e.key === "Enter") save();
+          if (e.key === "Enter") save(e.timeStamp);
         }}
       />
-      <ActionRow leave={<Leave onClick={props.onLeave}>Cancel</Leave>} main={<Main onClick={save}>Save</Main>} />
+      <ActionRow leave={<Leave onClick={props.onLeave}>Cancel</Leave>} main={<Main onClick={(e) => save(e.timeStamp)}>Save</Main>} />
     </Together>
   );
 }
