@@ -397,6 +397,8 @@ describe("the room clock's Time panel", () => {
     const box = panel.getByRole("checkbox", { name: "Move the clock on 8 hours", exact: true });
     assert.equal(await box.isChecked(), true, "ticked by default");
     assert.equal(await panel.getByText(/finished a Long Rest at /).count(), 0, "no stamp yet, no note");
+    // The two only just joined the party, and Finish takes no press within half a second of a change in who rests.
+    await pressSettled();
     await panel.getByRole("button", { name: "Finish the Long Rest", exact: true }).click();
     await clockT(dmSocket, t0 + 8 * HOUR);
     await waitFor("both stamps", () => (dmSocket.state?.characters[run.thorn]?.longRest && dmSocket.state.characters[run.bree]?.longRest ? true : null));
@@ -448,6 +450,7 @@ describe("the room clock's Time panel", () => {
     await panel.getByText("3 characters get all HP back and lose Temporary HP and one Exhaustion level. 1 character at 0 HP stays as they are. Characters outside the party don't rest.", { exact: true }).waitFor();
     await shots.take(dm, "ck-3b-rest-card");
     await panel.getByRole("checkbox", { name: "Move the clock on 8 hours", exact: true }).uncheck();
+    await pressSettled();
     await finish.click();
     await waitFor("Fern rested", () => (dmSocket.state?.characters[fern]?.actor.hp.cur === 10 ? true : null));
     const sent = dmSocket.sent.slice(from).map((f) => JSON.parse(f) as { t: string; op?: { t: string; target?: { characterId?: string } } });

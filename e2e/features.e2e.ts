@@ -900,6 +900,8 @@ describe("raccoon-vtt parts hidden on this device", { timeout: 600_000 }, () => 
       const box = panel.getByRole("checkbox", { name: "Move the clock on 8 hours", exact: true });
       await box.waitFor();
       const ticked = await box.isChecked();
+      // Finish takes no press within half a second of the card's coming up.
+      await pressSettled();
       await panel.getByRole("button", { name: "Finish the Long Rest", exact: true }).click();
       await waitFor("the clock 8 hours on", () => (dmSocket.state?.clock?.t === DAWN + 8 * HOUR ? true : null));
       await waitFor("Thorn's rest", () => (thorn()?.longRest?.at === DAWN + 8 * HOUR ? true : null));
