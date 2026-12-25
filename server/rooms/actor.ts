@@ -41,6 +41,7 @@ import { RoomIdKeys } from "./idKeys.ts";
 import { reidDue, reidRoom, renamedOp } from "./reid.ts";
 import { newV7Ids } from "./newIdPaths.ts";
 import { olderPageJoins, olderPagePlaces } from "./olderPage.ts";
+import { settledCopy, type PageBefore } from "./pageCopies.ts";
 import { isDiceOp, resolveDice } from "./dice.ts";
 import { rideEndOps } from "./rideEnd.ts";
 import { cancelLost, cancelPreviews, holdsPreview, Outbox, rejudgePreviews, routeEphemeral, sweepPreviews } from "./ephemeral.ts";
@@ -980,6 +981,8 @@ export class RoomActor {
    * gesture again.
    */
   #hits = new Map<ClientKey, { group: string; by: Map<string, Hit> }>();
+  /** What the characters' pages each client's latest gesture changed said before it, for the copies that follow in the gesture (pageCopies.ts). */
+  #pagesBefore = new Map<ClientKey, { group: string; by: Map<string, PageBefore> }>();
   /** Each client's last Undo or Redo refused with FORGET_ASK, and the step it asked about (docs/design/design-v1-map-discovery.md 5.3). */
   #forgetAsks = new Map<ClientKey, { n: number; head: string }>();
   /**
@@ -2949,13 +2952,7 @@ export class RoomActor {
     }
     const reached = this.#hitAlready(key, cmd.group, op);
     if (reached) {
-      wm.staged = n;
-      const batch = this.#ensureBatch();
-      this.#countAnswer(batch);
-      push(batch.acks, key, n);
-      if (reached.detail) push(batch.ackDetails, key, { n, ...reached.detail });
-      batch.watermarks.set(key, n);
-      this.#scheduleCommit();
+      this.#takeIdle(key, wm, n, reached.detail);
       return;
     }
     // A live op only: a restore replays what was stored, and stored ops apply as stored. Only once the op is permitted, since
@@ -2990,6 +2987,16 @@ export class RoomActor {
     if (sameGroup && actionScope !== "none" && actionScope !== priorGroup.scope) {
       this.#refuse(key, wm, n, "invalid", "this gesture's undo scope was fixed by its first accepted part", admitted);
       return;
+    }
+    // A live op only: a restore puts back what was stored.
+    if (!restoredFrom) {
+      const pages = this.#pagesBefore.get(key);
+      const settled = settledCopy(op, before, pages?.group === cmd.group ? pages?.by : undefined, viewer.role === "player");
+      if (settled === null) {
+        this.#takeIdle(key, wm, n, conn.ackDetails ? { scope: actionScope, changed: false, recorded: false } : null);
+        return;
+      }
+      op = settled;
     }
     // The DM's builder ops ask before players' remembered map is forgotten, unless sent with the yes (5.3).
     const asks = viewer.role === "dm" && ASK_OPS.has(op.t) && (op as { forget?: true }).forget !== true;
@@ -3067,6 +3074,18 @@ export class RoomActor {
     const detail: Hit["detail"] = conn.ackDetails ? { scope: actionScope, changed: reduced.changed, recorded: recording === "recorded", ...(recording === "too-large" ? { tooLarge: true as const } : {}) } : null;
     if (detail) push(batch.ackDetails, key, { n, ...detail });
     this.#keepHit(key, cmd.group, op, before, detail);
+    if (!restoredFrom) this.#keepPage(key, cmd.group, op, before);
+    this.#scheduleCommit();
+  }
+
+  /** Answers an op that is taken with nothing to do, and so is not stored. */
+  #takeIdle(key: ClientKey, wm: Watermark, n: number, detail: Hit["detail"]): void {
+    wm.staged = n;
+    const batch = this.#ensureBatch();
+    this.#countAnswer(batch);
+    push(batch.acks, key, n);
+    if (detail) push(batch.ackDetails, key, { n, ...detail });
+    batch.watermarks.set(key, n);
     this.#scheduleCommit();
   }
 
@@ -3089,6 +3108,15 @@ export class RoomActor {
     let kept = this.#hits.get(key);
     if (kept?.group !== group) this.#hits.set(key, (kept = { group, by: new Map() }));
     if (!kept.by.has(hit.creature)) kept.by.set(hit.creature, { target: hit.target, detail });
+  }
+
+  #keepPage(key: ClientKey, group: string | undefined, op: Op, before: RoomState): void {
+    if (group === undefined || op.t !== "character.update" || (op.patch.name === undefined && op.patch.defaultImage === undefined)) return;
+    const was = ownEntry(before.characters, op.characterId);
+    if (!was) return;
+    let kept = this.#pagesBefore.get(key);
+    if (kept?.group !== group) this.#pagesBefore.set(key, (kept = { group, by: new Map() }));
+    if (!kept.by.has(was.id)) kept.by.set(was.id, { name: was.name, defaultImage: was.defaultImage });
   }
 
   /** Every key a recorded id may have been made under: each current member's and the room's server key. */

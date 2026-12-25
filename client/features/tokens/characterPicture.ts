@@ -1,4 +1,4 @@
-import { isAssetImage } from "#shared/imageRef.ts";
+import { samePicture } from "#shared/imageRef.ts";
 import type { Character, CharacterId, ImageRef, RoomState } from "#shared/model.ts";
 import { coveredToken, partysCharacter } from "#shared/players.ts";
 import type { ClientOp } from "#shared/protocol.ts";
@@ -30,10 +30,4 @@ export function pagePictureNote(view: View, character: Character): string | null
   if (!partysCharacter(view, character)) return "Its tokens keep their own pictures.";
   const hides = Object.values(view.tokens).some((token) => token && characterOf(view, token) === character && coveredToken(view, token));
   return hides ? "A token that hides its name keeps its own picture." : null;
-}
-
-/** Whether a token still shows the old portrait's picture, whatever its crop: the same upload, or the same icon. */
-function samePicture(image: ImageRef, old: ImageRef | undefined): boolean {
-  if (!old) return false;
-  return isAssetImage(image) ? isAssetImage(old) && image.assetId === old.assetId : !isAssetImage(old) && image.icon === old.icon;
 }

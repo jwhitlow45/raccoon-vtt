@@ -56,6 +56,12 @@ export function sameImage(a: ImageRef | null | undefined, b: ImageRef | null | u
   return a.assetId === b.assetId && a.crop.cx === b.crop.cx && a.crop.cy === b.crop.cy && a.crop.zoom === b.crop.zoom;
 }
 
+/** Whether an image still shows the old one's picture, whatever its crop, color or model: the same upload, or the same icon. */
+export function samePicture(image: ImageRef, old: ImageRef | undefined): boolean {
+  if (!old) return false;
+  return isAssetImage(image) ? isAssetImage(old) && image.assetId === old.assetId : !isAssetImage(old) && image.icon === old.icon;
+}
+
 function sameModel(a: ModelRef | undefined, b: ModelRef | undefined): boolean {
   if (!a || !b) return !a && !b;
   if (a.assetId !== b.assetId || a.side !== b.side || a.anchorY !== b.anchorY || a.boxes.length !== b.boxes.length) return false;
