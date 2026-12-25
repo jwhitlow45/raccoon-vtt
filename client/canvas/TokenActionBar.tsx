@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactElement, type ReactNode, type RefObject } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactElement, type ReactNode, type Ref, type RefObject } from "react";
 import { useStore } from "zustand";
 import { healRevivesDead } from "#shared/migrate.ts";
 import { CONDITION_KEYS, STATUS_KEYS, type Actor, type Effect } from "#shared/model.ts";
@@ -156,7 +156,7 @@ import {
   topStays,
 } from "./barDock.ts";
 import { barButtons, barShort, CLIMB_ICON, END_TURN_STACKED, isCompanion, type BarButtonId } from "./barButtons.ts";
-import { groupRestButtons, restButtons, restHeadButton, restStatus, type EntryStatus, type RestFit, type RestStatus } from "./barButtons.ts";
+import { groupRestButtons, restButtons, restHeadButtons, restStatus, type EntryStatus, type RestFit, type RestStatus } from "./barButtons.ts";
 import { CARD_GAP, CardMenu, CardMore, CardWays, HIDE_OR_SHOW } from "./CardParts.tsx";
 import { RestRow, type RestItem } from "./RestRow.tsx";
 import { NOTE_INSET } from "./barDock.ts";
@@ -485,16 +485,19 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
     }
   };
 
+  // What the quick row had no room for and the strip's header has.
+  const headIds = frame.strip && !scrolls ? restHeadButtons(restIds, drawn, frame.strip.width) : [];
   // The strip's own buttons. Conditions and Uses expand the card with their drawer open, and Undo move draws as the undo arrow (3.3, 5.3, R13).
   const restButton = (id: string): ReactNode => {
     switch (id) {
       case "undoMove":
         return <UndoMoveButton tokenIds={undoIds} arrow="boxed" />;
       case "conditions":
+        return <RestConditions ref={headIds.includes(id) ? undefined : drawers.ref("rest", id)} open={drawer === id} onClick={() => drawers.fromRest(id)} />;
       case "uses":
         return (
-          <Open ref={drawers.ref("rest", id)} open={drawer === id} disabled={id === "uses" && usesPresence === "loading"} {...(id === "conditions" ? keyed.on("conditions", "Conditions") : null)} onClick={() => drawers.fromRest(id)}>
-            {id === "uses" ? "Uses" : "Conditions"}
+          <Open ref={drawers.ref("rest", id)} open={drawer === id} disabled={usesPresence === "loading"} onClick={() => drawers.fromRest(id)}>
+            Uses
           </Open>
         );
       case "multiSelect":
@@ -513,8 +516,19 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
         return button(id as BarButtonId);
     }
   };
+  const headButton = (id: string): ReactNode => {
+    switch (id) {
+      case "conditions":
+        return <RestConditions key={id} icon ref={drawers.ref("rest", id)} open={drawer === id} onClick={() => drawers.fromRest(id)} />;
+      case "undoMove":
+        return <UndoMoveButton key={id} tokenIds={undoIds} arrow="bare" />;
+      case CLIMB_ICON:
+        return climb ? <ClimbButton key={id} token={token} offer={climb} icon="bare" /> : null;
+      default:
+        return button(id as BarButtonId);
+    }
+  };
   const restItems: RestItem[] = restIds.map((id) => ({ id, node: restButton(id) }));
-  const headId = frame.strip?.roomy && !scrolls ? restHeadButton(restIds, drawn) : null;
   // What the quick row drew is out of the scrolling strip's rows below it. Before its first fit, every candidate counts as drawn. End turn drawn in either form is drawn.
   const inStrip = (id: string) => scrolls && (drawn ?? restIds).some((at) => at === id || (id === "endTurn" && at === END_TURN_STACKED) || (id === "climb" && at === CLIMB_ICON));
   const status = useRestStatus({ entry: lead ? entry : QUIET_ENTRY, idle: vitalsWords(split.line), critInRow: drawn === null || drawn.includes("crit"), active: resting });
@@ -562,7 +576,7 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
         title={displayName(token, labels)}
         status={resting ? status.node : undefined}
         sentence={resting ? status.status.sentence : null}
-        passing={headId === "undoMove" ? <UndoMoveButton tokenIds={undoIds} arrow="bare" /> : headId !== null && climb ? <ClimbButton token={token} offer={climb} icon="bare" /> : null}
+        kept={headIds.map(headButton)}
         actions={badgeInHeader ? badgeText : null}
         menu={menu ? <CardMenu {...ways} onOpen={frame.raiseViewAs} /> : null}
         onClose={props.onClose}
@@ -917,6 +931,7 @@ function GroupBarBody(props: { tokens: readonly ViewToken[]; movable: number; on
       }}
     />
   );
+  const headIds = frame.strip && !scrolls ? restHeadButtons(restIds, drawn, frame.strip.width) : [];
   const rollButton = (
     <Go key="roll" onClick={openRolls}>
       Roll
@@ -927,9 +942,7 @@ function GroupBarBody(props: { tokens: readonly ViewToken[]; movable: number; on
     id,
     node:
       id === "conditions" ? (
-        <Open ref={drawers.ref("rest", id)} open={drawer === "conditions"} {...keyed.on("conditions", "Conditions")} onClick={() => drawers.fromRest("conditions")}>
-          Conditions
-        </Open>
+        <RestConditions ref={headIds.includes(id) ? undefined : drawers.ref("rest", id)} open={drawer === "conditions"} onClick={() => drawers.fromRest("conditions")} />
       ) : id === "undoMove" ? (
         <UndoMoveButton tokenIds={ids} arrow="boxed" />
       ) : id === "roll" ? (
@@ -952,7 +965,7 @@ function GroupBarBody(props: { tokens: readonly ViewToken[]; movable: number; on
 
   return (
     <div style={{ display: "contents" }} {...guard}>
-      <BarHeader title={`${tokens.length} selected`} status={resting ? status.node : undefined} sentence={resting ? status.status.sentence : null} passing={frame.strip?.roomy && !scrolls && restHeadButton(restIds, drawn) !== null ? <UndoMoveButton tokenIds={ids} arrow="bare" /> : null} menu={menuInHeader ? menu : null} onClose={props.onClose} closeLabel="Deselect all" />
+      <BarHeader title={`${tokens.length} selected`} status={resting ? status.node : undefined} sentence={resting ? status.status.sentence : null} kept={headIds.map((id) => (id === "undoMove" ? <UndoMoveButton key={id} tokenIds={ids} arrow="bare" /> : id === "conditions" ? <RestConditions key={id} icon ref={drawers.ref("rest", id)} open={drawer === "conditions"} onClick={() => drawers.fromRest("conditions")} /> : rollButton))} menu={menuInHeader ? menu : null} onClose={props.onClose} closeLabel="Deselect all" />
       {resting ? status.probe : null}
       <CardTop resting={resting}>
         {/* The names stand in the strip's status line while it rests, so they are hidden there, and the entry after them keeps its place. */}
@@ -1148,6 +1161,18 @@ function GroupBarHp(props: { tokens: readonly ViewToken[]; rest?: HpRest }) {
   return <GroupHpEntry tokens={props.tokens} place="bar" rest={props.rest} />;
 }
 
+/** The strip's Conditions, which expands the card with its drawer open: in its quick row, or its icon alone in its header where the row has no room (barButtons.ts restHeadButtons). */
+function RestConditions(props: { ref?: Ref<HTMLButtonElement>; open: boolean; onClick(): void; icon?: boolean }) {
+  const own = { ref: props.ref, open: props.open, onClick: props.onClick, ...useKeyed().on("conditions", "Conditions") };
+  return props.icon ? (
+    <Open {...own} icon="conditions" alone="bare">
+      Conditions
+    </Open>
+  ) : (
+    <Open {...own}>Conditions</Open>
+  );
+}
+
 /**
  * A player's way to take back the moves they just made with a finger
  * (features 13), newest first, shown while the move is the newest change of
@@ -1255,10 +1280,11 @@ type FrameControls = {
  * What the strip's header needs of its frame (docs/design/design-v1-bar-compact.md
  * 3.5 and 5.4): Scroll for more and the way back to the top in the
  * scrolling strip, and the alerts' summary row while it stands in the
- * header for want of a spot over the band. `roomy` is a strip wide enough
- * for one more button in its header.
+ * header for want of a spot over the band. `width` is the strip's, in layout
+ * px, which says how much of the quick row's rest the header takes
+ * (barButtons.ts restHeadButtons).
  */
-type StripControls = { scrollMore(): void; toTop(): void; summary: HeaderSummary | null; roomy: boolean };
+type StripControls = { scrollMore(): void; toTop(): void; summary: HeaderSummary | null; width: number };
 
 /** The header outside a frame. */
 const WHOLE_HEADER: HeaderLayout = { grip: "button", menu: true, badge: true };
@@ -1278,13 +1304,6 @@ const FrameContext = createContext<FrameControls>({ handle: null, sticky: false,
  * to a phone at 85%, such as 390 x 844 (443 px).
  */
 const EXPAND_WORDS_MIN = 431;
-
-/**
- * The strip's width, in layout px, from which its header has room for Go up,
- * Go down or Undo move beside Expand: a 375 px phone's 359 with some to
- * spare. The title keeps 176 px, so "AC 14 · HP 104/127 Bloodied" shows whole.
- */
-const PASSING_MIN = 340;
 
 /** Reset's name and tooltip, on every device. */
 const RESET_LABEL = "Reset window position and size";
@@ -1310,10 +1329,10 @@ type RestSentence = { text: string; error: boolean; place: "title" | "note" };
  * Where Expand is not offered the header scrolls with the strip, and
  * Scroll for more takes Expand's place (5.4). The alerts' summary row,
  * where no spot is left for it over the band, stands left of that button
- * (3.5), and else what passes and the quick row had no room for
- * (barButtons.ts restHeadButton).
+ * (3.5), and else what the quick row had no room for (`kept`,
+ * barButtons.ts restHeadButtons).
  */
-function BarHeader(props: { title: string; status?: ReactNode; sentence?: RestSentence | null; passing?: ReactNode; actions?: ReactNode; menu?: ReactElement | null; onClose(): void; closeLabel?: string }) {
+function BarHeader(props: { title: string; status?: ReactNode; sentence?: RestSentence | null; kept?: ReactNode; actions?: ReactNode; menu?: ReactElement | null; onClose(): void; closeLabel?: string }) {
   const frame = useContext(FrameContext);
   const { place, rest, strip } = frame;
   const resting = rest?.resting === true;
@@ -1392,7 +1411,7 @@ function BarHeader(props: { title: string; status?: ReactNode; sentence?: RestSe
         <IconButton icon="windowHome" label={RESET_LABEL} onClick={place.reset} onFocus={() => place.onResetFocus(true)} onBlur={() => place.onResetFocus(false)} />
       ) : (
         <>
-          {summary ?? (resting ? props.passing : null)}
+          {summary ?? (resting ? props.kept : null)}
           {sizeButton}
         </>
       )}
@@ -2045,7 +2064,7 @@ function BarFrame(props: {
           },
           toTop,
           summary: headerSummary,
-          roomy: placed.hang.width >= PASSING_MIN,
+          width: placed.hang.width,
         }
       : null;
   const controls: FrameControls = { handle, sticky: mode === "dock" || (mode === "span" && !scrolls), place, rest, header, pinTop, short, raiseAttach: setAttachRaised, raiseViewAs: setViewAsRaised, strip, folded, comingRows: { over: rowsGoOver(placed.hang, mode, barHeight), measured: contentMeasured } };

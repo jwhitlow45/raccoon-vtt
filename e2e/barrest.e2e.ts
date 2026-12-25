@@ -1479,9 +1479,9 @@ restFile(null, () => {
         });
       assert.deepEqual(await focused(), { name: "Conditions", open: "true", inRow: false }, "focus on the expanded bar's Conditions, open");
       await shots.take(pat, "br-c-1-conditions-from-rest");
-      // With no door in reach the passing row holds no button, and takes no room and no gap.
+      // With no door in reach the passing row holds no button, and a row like that takes no room and no gap.
       const empty = await thorn.locator("[data-bar-row]:not(:has(button))").evaluateAll((els) => els.map((el) => ({ row: el.getAttribute("data-bar-row"), boxes: (el as unknown as { getClientRects(): ArrayLike<unknown> }).getClientRects().length })));
-      assert.deepEqual(empty, [{ row: "passing", boxes: 0 }], "the row without a button");
+      assert.deepEqual(empty.filter((row) => row.boxes > 0), [], "a row without a button takes room");
       await thorn.getByRole("button", { name: "Conditions", exact: true }).tap();
       await expandButton(thorn).waitFor();
       assert.equal(await thorn.getByRole("group", { name: "Conditions" }).count(), 0, "the drawer closed");
@@ -1556,6 +1556,62 @@ restFile(null, () => {
       if (cur === 0) await ops.send({ t: "actor.deathSave", target: { tokenId: run.thorn.id }, ok: 0, fail: 0 });
       await waitFor(`Thorn at ${cur}`, () => thornHp()?.hp?.cur === cur && (cur > 0 || thornHp()?.life === "dying"));
     }
+
+    test("fe10token-8. a narrow phone's strip keeps Conditions as its icon beside Expand, before Roll and never moved by Undo move, one tap from its list and back, down to 360 px at 130%", async () => {
+      const views = [
+        { view: { width: 360, height: 740, scale: 1 }, row: ["mode", "roll"] },
+        { view: { width: 320, height: 568, scale: 1 }, row: ["mode"] },
+        { view: { width: 390, height: 844, scale: 1.3 }, row: ["mode"] },
+        { view: { width: 360, height: 740, scale: 1.3 }, row: ["mode"] },
+      ];
+      const focused = () =>
+        dm.evaluate(() => {
+          const el = (globalThis as unknown as PageGlobals).document.activeElement;
+          return { name: el?.getAttribute("aria-label") ?? el?.textContent?.trim() ?? "", open: el?.getAttribute("aria-expanded") ?? null };
+        });
+      for (const { view, row } of views) {
+        const label = `the DM at ${view.width} x ${view.height} at ${view.scale * 100}%`;
+        await setUp(dm, view);
+        const strip = await openBar(dm, run.thorn);
+        assert.deepEqual((await fitsByWidth(strip, label)).shown, row, `${label}: the row`);
+        // One Conditions is on the screen, and it is the header's: no words, the name for a screen reader.
+        const icon = strip.getByRole("button", { name: "Conditions", exact: true });
+        assert.equal(await icon.count(), 1, `${label}: one Conditions`);
+        assert.equal(await icon.innerText(), "", `${label}: its icon alone`);
+        const [at, expand] = [await rectOf(icon), await rectOf(expandButton(strip))];
+        const least = 44 * view.scale - 0.5;
+        assert.ok(at.right - at.left >= least && at.bottom - at.top >= least && at.right <= expand.left - 4 * view.scale + 0.5 && Math.abs(at.top - expand.top) <= 0.5, `${label}: ${JSON.stringify({ at, expand })}`);
+        assert.equal(await said(strip), view.scale === 1.3 && view.width === 360 ? "HP 24/24" : "AC 14 · HP 24/24", `${label}: the line under the name`);
+        assert.deepEqual(await alignmentOf(dm, strip, `the strip with Conditions as its icon, ${label}`), []);
+        await shots.take(dm, `fe10token-8-${view.width}-${view.scale * 100}`);
+        await icon.tap();
+        await strip.getByRole("group", { name: "Conditions" }).waitFor();
+        assert.deepEqual(await focused(), { name: "Conditions", open: "true" }, `${label}: focus on the open list's button`);
+        await pressSettled();
+        await strip.getByRole("button", { name: "Conditions", exact: true }).tap();
+        await expandButton(strip).waitFor();
+        assert.deepEqual(await focused(), { name: "Conditions", open: "false" }, `${label}: focus back on the strip's icon`);
+        assert.equal(await strip.locator("[data-rest-row]").getByRole("button", { name: "Conditions", exact: true }).count(), 0, `${label}: in the header still`);
+        await closeBars(dm);
+      }
+
+      // Undo move takes Roll's place in the row, and a finger on its way to Conditions still finds it.
+      const { pagePoint, touchSwipe } = await harness();
+      await setUp(pat, views[0]!.view);
+      const thorn = await openBar(pat, run.thorn);
+      const conditions = thorn.getByRole("button", { name: "Conditions", exact: true });
+      const still = await rectOf(conditions);
+      const before = patSocket.state!.tokens[run.thorn.id]!;
+      await touchSwipe(patCdp, await pagePoint(pat, BOUNDS, { x: before.x + 0.5, y: before.y + 0.5 }), await pagePoint(pat, BOUNDS, { x: before.x + 1.5, y: before.y + 0.5 }), { steps: 10, everyMs: 20 });
+      const undo = thorn.getByRole("button", { name: "Undo move", exact: true });
+      await undo.waitFor();
+      assert.deepEqual(await rectOf(conditions), still, "Conditions stays where it was as Undo move comes");
+      assert.deepEqual((await fitsByWidth(thorn, "Pat at 360 x 740, Undo move")).shown, ["mode", "undoMove"]);
+      assert.deepEqual(await alignmentOf(pat, thorn, "the strip with Undo move in its row and Conditions in its header"), []);
+      await shots.take(pat, "fe10token-8-undo-360");
+      await undo.tap();
+      await waitFor("Thorn back", () => patSocket.state?.tokens[run.thorn.id]?.x === before.x);
+    });
 
     test("br-c-2. the HP entry in the strip: Heal, the field and Damage, invalid input, a refusal, Crit on a dying creature, a kept Crit at 320 x 568 at 130%, a group's left-out creatures and a dead line", async () => {
       await setUp(dm, PHONES[0]);

@@ -1753,24 +1753,24 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
     }
   });
 
-  test("qe-1. with a keyboard joined to Pat's phone, C on Thorn's resting strip grows his bar with Conditions open on their first cell and Escape closes them with focus back on a Conditions button, resting the bar on the goblin's turn, where the strip shows Conditions, and leaving it grown on Thorn's own, where it does not, a digit starts his HP change in the strip's field, and on the goblin, not his, neither key does a thing", async () => {
+  test("qe-1. with a keyboard joined to Pat's phone, C on Thorn's resting strip grows his bar with Conditions open on their first cell and Escape closes them with focus back on a Conditions button and the bar at rest, on the goblin's turn and on Thorn's own, a digit starts his HP change in the strip's field, and on the goblin, not his, neither key does a thing", async () => {
     const focus = () =>
       pat.evaluate(() => {
         type El = { tagName: string; value?: string; textContent: string | null; getAttribute(n: string): string | null; closest(s: string): El | null };
         const el = (globalThis as unknown as { document: { activeElement: El | null } }).document.activeElement;
         return { tag: el?.tagName ?? "", name: (el?.getAttribute("aria-label") ?? el?.textContent ?? "").trim(), value: el?.value ?? null, group: el?.closest('[role="group"]')?.getAttribute("aria-label") ?? null };
       });
-    // Each Escape branch pinned to its turn: on the goblin's the strip shows Conditions to come back to, and on Thorn's own HP, Roll and End turn fill it.
-    for (const [name, entryId, onStrip] of [
-      ["e-gob", fightIds.gob, true],
-      ["e-thorn", fightIds.thorn, false],
+    // On Thorn's own turn HP and End turn fill the strip's row, and Conditions stands in its header.
+    for (const [name, entryId] of [
+      ["e-gob", fightIds.gob],
+      ["e-thorn", fightIds.thorn],
     ] as const) {
       if (dmSocket.state?.encounter?.activeEntryId !== entryId) await ops.send({ t: "encounter.next" });
       await waitFor(`${name}'s turn on Pat's page`, () => (patSocket.state?.encounter?.activeEntryId === entryId ? true : null));
       await setUp(pat, VIEWS[0]!);
       const bar = await thornsBar(pat);
       assert.equal(await bar.getAttribute("data-bar-state"), "rest", `${name}: Thorn's bar opens as the strip`);
-      assert.equal(await bar.getByRole("button", { name: "Conditions", exact: true }).isVisible(), onStrip, `${name}: the strip ${onStrip ? "shows" : "has no"} Conditions`);
+      assert.ok(await bar.getByRole("button", { name: "Conditions", exact: true }).isVisible(), `${name}: the strip has no Conditions`);
 
       await pat.keyboard.press("c");
       await waitFor("the bar grown with Conditions open", async () => ((await bar.getAttribute("data-bar-state")) === "expanded" ? true : null));
@@ -1785,7 +1785,7 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
         return f.tag === "BUTTON" && f.name === "Conditions" ? true : null;
       });
       assert.equal(await bar.getByRole("group", { name: "Conditions", exact: true }).count(), 0, `${name}: Escape left the drawer open`);
-      assert.equal(await bar.getAttribute("data-bar-state"), onStrip ? "rest" : "expanded", `${name}: the bar after Escape, the strip ${onStrip ? "showing" : "without"} Conditions`);
+      assert.equal(await bar.getAttribute("data-bar-state"), "rest", `${name}: the bar after Escape`);
       assert.ok(await bar.isVisible(), `${name}: Escape in the drawer closed Thorn's bar`);
       await bar.getByRole("button", { name: "Close", exact: true }).first().tap();
       await bar.waitFor({ state: "detached" });

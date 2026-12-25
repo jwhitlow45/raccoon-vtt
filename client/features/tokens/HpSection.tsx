@@ -10,7 +10,6 @@ import { Act, Acts, FillIn, Line, Main, Pill, Remove, TickBox, TypeAlone } from 
 import { Section as PanelSection, SectionLabel } from "../../components/Panel.tsx";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { Tag } from "../../components/Tag.tsx";
-import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { refitOn } from "../../components/WholeParts.tsx";
 import { critSent, REST_FIELD_MIN, type EntryStatus } from "../../canvas/barButtons.ts";
 import { measureLabel } from "../../canvas/measureText.ts";
@@ -88,7 +87,7 @@ export type HpRest = {
   items: readonly RestItem[];
   /** The ids the quick row drew (RestRow's fit), or null before its first fit. */
   shown: readonly string[] | null;
-  /** Hears the ids the quick row draws, whenever they change. */
+  /** Hears the ids the strip's quick row draws, whenever they change. The row of an expanded bar holds the entry alone and isn't told, so as the bar rests the header offers only what the strip's row leaves out. */
   onFit?(shown: readonly string[]): void;
   /** What the entry has to say, for the status line (canvas/barButtons.ts restStatus). */
   onStatus(status: EntryStatus): void;
@@ -302,7 +301,7 @@ export function HpEntry(props: {
       ]
     : [{ id: "mode", node: lead }];
   // The same wrapper in both states of an upright bar, so the field under it is never mounted afresh.
-  const fieldRow = rest ? <RestRow items={restItems} onFit={rest.onFit} /> : lead;
+  const fieldRow = rest ? <RestRow items={restItems} onFit={rest.resting ? rest.onFit : undefined} /> : lead;
   const brief = props.brief;
   // The scrolling strip holds under its quick row what the row leaves out (5.4).
   const offered = brief || (resting && !rest!.scrolls) ? [] : offers.filter((offer) => !(resting && offer === newest && shown("useRoll")));
@@ -978,8 +977,8 @@ function DeathRoll(props: { target: ActorTarget; children: ReactNode }) {
  * changes, so focus moves to what reads the new state (hpFocusSpot.ts). Not
  * to the HP field, where Ctrl+Z would not reach the room's undo, and not to
  * the button that comes in its place, where a second Enter would undo the
- * change. A double
- * tap has its second half refused there for the same reason.
+ * change. A double tap has its second half refused there for the same
+ * reason.
  */
 function useLifePress(target: ActorTarget): { place: RefObject<HTMLSpanElement | null>; press(life: LifeState): void } {
   const actions = useRoomActions();

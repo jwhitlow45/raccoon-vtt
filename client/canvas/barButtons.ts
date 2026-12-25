@@ -276,17 +276,39 @@ export const CLIMB_ICON = "climbIcon";
 /** End turn's narrow form in the strip, its words on two lines (docs/design/design-v1-qol.md 3, Q6), offered beside its one-line form, at most one of them drawn. */
 export const END_TURN_STACKED = "endTurnStacked";
 
+/*
+ * The strip's widths, in layout px, from which its header has room beside
+ * Expand for what the quick row left out, each after what the title keeps.
+ * Conditions as its icon leaves the title 96 px on a 360 px phone at 130%,
+ * the least that shows a name such as Goblin Boss. Go up, Go down or Undo
+ * move as an icon leaves it 176 on a 356 px phone, or 128 beside
+ * Conditions. Roll's word and arrow take 16 more than an icon, and a 375 px
+ * phone still has them.
+ */
+const HEAD_CONDITIONS_MIN = 260;
+const HEAD_PASSING_MIN = 340;
+const HEAD_ROLL_MIN = HEAD_PASSING_MIN + 16;
+
 /**
  * What the strip's header offers, beside Expand, of what the quick row had
- * no room for: Go up, Go down or Undo move as its icon, so on a phone of
- * 375 or 390 px each stays one tap away. Only the first that applies, as
- * in the row, and nothing before the row's first fit (`drawn` null).
+ * no room for, in the order it shows, so on a phone it stays one tap away.
+ * Conditions, as its icon, needs the least room, since it is put on more
+ * often than a check is rolled. It stands last, next to Expand, so nothing
+ * that comes or goes beside it moves it under a finger. Before it, Go up, Go
+ * down or Undo move as its icon, only the first that applies, as in the row,
+ * and else Roll. `width` is the strip's, in layout px. Nothing before the
+ * row's first fit (`drawn` null).
  */
-export function restHeadButton(ids: readonly string[], drawn: readonly string[] | null): string | null {
-  const id = PASSING.find((at) => ids.includes(at));
-  if (drawn === null || id === undefined || id === "door") return null;
-  if (drawn.includes(id) || (id === "climb" && drawn.includes(CLIMB_ICON))) return null;
-  return id === "climb" ? CLIMB_ICON : id;
+export function restHeadButtons(ids: readonly string[], drawn: readonly string[] | null, width: number): string[] {
+  if (drawn === null) return [];
+  const left = (id: string) => ids.includes(id) && !drawn.includes(id);
+  const passing = PASSING.find((at) => ids.includes(at));
+  const head: string[] = [];
+  if (passing !== undefined && passing !== "door" && left(passing) && !(passing === "climb" && drawn.includes(CLIMB_ICON))) {
+    if (width >= HEAD_PASSING_MIN) head.push(passing === "climb" ? CLIMB_ICON : passing);
+  } else if (left("roll") && width >= HEAD_ROLL_MIN) head.push("roll");
+  if (left("conditions") && width >= HEAD_CONDITIONS_MIN) head.push("conditions");
+  return head;
 }
 
 /** Drawn widths are fractions of a pixel, so a sum may land a hair over the room it fills exactly. */

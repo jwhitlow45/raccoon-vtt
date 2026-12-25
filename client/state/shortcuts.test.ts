@@ -1498,9 +1498,8 @@ describe("a control shows the key of the shortcut it does (D-261028-09)", () => 
     ["lock", "client/canvas/TokenActionBar.tsx", "a group's Locked"],
     ["delete", "client/canvas/TokenActionBar.tsx", "Delete, a token's and a group's"],
     ["conditions", "client/canvas/TokenActionBar.tsx", "a token's Conditions"],
-    ["conditions", "client/canvas/TokenActionBar.tsx", "a token's strip's Conditions"],
     ["conditions", "client/canvas/TokenActionBar.tsx", "a group's Conditions"],
-    ["conditions", "client/canvas/TokenActionBar.tsx", "a group's strip's Conditions"],
+    ["conditions", "client/canvas/TokenActionBar.tsx", "a strip's Conditions, a token's or a group's"],
     ["turn", "client/panels/TrackerPanel.tsx", "the DM's Start and Next"],
     ["turn", "client/features/encounter/parts.tsx", "a player's End turn, in the tracker and the phone's band"],
     ["fit", "client/pages/RoomChrome.tsx", "the top bar's Fit"],
@@ -1535,7 +1534,7 @@ describe("a control shows the key of the shortcut it does (D-261028-09)", () => 
   const calls = (source: string, id: string) =>
     id === "tool:*"
       ? source.split("hints(`tool:${").length - 1
-      : (source.match(new RegExp(`(?:useKeyHint|hints|keyed\\.(?:on|of|step))\\("${escape(id)}"|shortcut=(?:"${escape(id)}"|\\{[^}]*"${escape(id)}"\\})`, "g")) ?? []).length;
+      : (source.match(new RegExp(`(?:useKeyHint|hints|(?:keyed|useKeyed\\(\\))\\.(?:on|of|step))\\("${escape(id)}"|shortcut=(?:"${escape(id)}"|\\{[^}]*"${escape(id)}"\\})`, "g")) ?? []).length;
 
   test("every shortcut lists the controls that do it, or why none does", () => {
     const listed = new Set(CONTROLS.map(([id]) => id));

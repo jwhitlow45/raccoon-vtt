@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { barButtons, barCapacity, barShort, CLIMB_ICON, critSent, groupRestButtons, isCompanion, restButtons, restFit, restHeadButton, restStatus, SPAN_SHORT_BAR_PX, type BarButtonInput, type BarRoom, type EntryStatus, type RestFit, type RestStatusInput } from "./barButtons.ts";
+import { barButtons, barCapacity, barShort, CLIMB_ICON, critSent, groupRestButtons, isCompanion, restButtons, restFit, restHeadButtons, restStatus, SPAN_SHORT_BAR_PX, type BarButtonInput, type BarRoom, type EntryStatus, type RestFit, type RestStatusInput } from "./barButtons.ts";
 import { deadCase, type HpTarget } from "../features/tokens/groupHp.ts";
 import { parseHpInput } from "../features/tokens/hpInput.ts";
 import { DEFAULT_SPOT, freeArea, placeBar, spanRoomAtWorst, type Chrome } from "./barDock.ts";
@@ -250,26 +250,53 @@ describe("the resting strip's quick row (docs/design/design-v1-bar-compact.md 3.
     }
   });
 
-  test("a passing action the quick row has no room for stands in the header as its icon, so it stays one tap away", () => {
+  test("a passing action the quick row has no room for stands in the header as its icon, and Roll as its word, so each stays one tap away", () => {
     // The lead with Heal and Damage in words (146), Conditions with its chevron (123) and Roll with its own (73), as drawn.
     const drawn = { mode: 146, conditions: 123, undoMove: 44, roll: 73 };
     const ids = Object.keys(drawn);
-    for (const room of [INNER.p390, INNER.p375]) {
+    // The strips of a 390 and a 375 px phone, whose header has room for Roll's word.
+    for (const [room, width] of [[INNER.p390, 374], [INNER.p375, 359]] as const) {
       const shown = restFit(drawn, room, GAP, FIELD_MIN);
       assert.deepEqual(shown, ["mode", "conditions"], `${room}`);
-      assert.equal(restHeadButton(ids, shown), "undoMove", `${room}`);
+      assert.deepEqual(restHeadButtons(ids, shown, width), ["undoMove"], `${room}`);
+      const still = restFit({ mode: 146, conditions: 123, roll: 73 }, room, GAP, FIELD_MIN);
+      assert.deepEqual(restHeadButtons(["mode", "conditions", "roll"], still, width), ["roll"], `${room}`);
     }
     const wide = restFit(drawn, INNER.p440, GAP, FIELD_MIN);
     assert.deepEqual(wide, ["mode", "conditions", "undoMove"]);
-    assert.equal(restHeadButton(ids, wide), null, "in the row already");
+    // The row holds Undo move then, and Roll, whose place it took, stands in the header.
+    assert.deepEqual(restHeadButtons(ids, wide, 424), ["roll"]);
+    assert.deepEqual(restHeadButtons(ids, wide, 355), [], "no room for a word");
     // Go up comes first, as its icon, and neither of its forms in the row leaves it to the header too.
-    assert.equal(restHeadButton(["mode", "climb", CLIMB_ICON, "undoMove"], ["mode"]), CLIMB_ICON);
-    assert.equal(restHeadButton(["mode", "climb", CLIMB_ICON, "undoMove"], ["mode", CLIMB_ICON]), null);
-    assert.equal(restHeadButton(["mode", "climb", CLIMB_ICON], ["mode", "climb"]), null);
+    const climbs = ["mode", "climb", CLIMB_ICON, "undoMove"];
+    assert.deepEqual(restHeadButtons(climbs, ["mode"], 374), [CLIMB_ICON]);
+    assert.deepEqual(restHeadButtons(climbs, ["mode", CLIMB_ICON], 374), []);
+    assert.deepEqual(restHeadButtons(climbs, ["mode", "climb"], 374), []);
     // The door has no icon that says enough, and nothing comes and goes before the row's first fit.
-    assert.equal(restHeadButton(["mode", "door"], ["mode"]), null);
-    assert.equal(restHeadButton(["mode", "undoMove"], null), null);
-    assert.equal(restHeadButton(["mode", "roll"], ["mode"]), null);
+    assert.deepEqual(restHeadButtons(["mode", "door"], ["mode"], 374), []);
+    assert.deepEqual(restHeadButtons(["mode", "conditions", "undoMove", "roll"], null, 374), []);
+    assert.deepEqual(restHeadButtons(["mode", "roll"], ["mode", "roll"], 374), []);
+  });
+
+  test("on a narrow phone Conditions comes before Roll: its icon stands in the header down to a 360 px phone at 130%, always next to Expand", () => {
+    const now = { mode: 146, conditions: 123, roll: 73 };
+    const ids = Object.keys(now);
+    const strip = (phone: number, scale = 1) => {
+      const width = phone / scale - 16;
+      const row = restFit(now, width - 26, GAP, FIELD_MIN);
+      return { row, head: restHeadButtons(ids, row, width) };
+    };
+    assert.deepEqual(strip(360), { row: ["mode", "roll"], head: ["conditions"] });
+    assert.deepEqual(strip(320), { row: ["mode"], head: ["conditions"] });
+    assert.deepEqual(strip(390, 1.3), { row: ["mode"], head: ["conditions"] });
+    assert.deepEqual(strip(360, 1.3), { row: ["mode"], head: ["conditions"] });
+    // A 246 px phone's header would leave the name 66 px.
+    assert.deepEqual(strip(320, 1.3), { row: ["mode"], head: [] });
+    // What passes stands before it, so Conditions keeps its spot as Undo move comes and goes.
+    assert.deepEqual(restHeadButtons(["mode", "conditions", "undoMove", "roll"], ["mode"], 344), ["undoMove", "conditions"]);
+    assert.deepEqual(restHeadButtons(["mode", "conditions", "undoMove", "roll"], ["mode"], 304), ["conditions"]);
+    // A player's own turn, End turn having taken the row.
+    assert.deepEqual(restHeadButtons(["mode", "conditions", "roll", "endTurn"], ["mode", "endTurn"], 374), ["roll", "conditions"]);
   });
 
   test("Go up takes Roll's place with its words where they fit, else as its icon alone, and at 320 x 568 at 130% waits behind Expand (docs/design/design-v1-floors.md phase 2, 6.2, Appendix)", () => {
