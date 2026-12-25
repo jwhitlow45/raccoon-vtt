@@ -22,7 +22,7 @@ import { ROW_WORDS, TOKEN_KIND_WORD } from "./words.ts";
 import { labelsOf } from "../../state/labels.ts";
 import { claimShown, searchKey } from "../modules/gate.ts";
 import type { FeatureChoices } from "../modules/store.ts";
-import { typedRolls } from "../dice/logic.ts";
+import { signedText, typedRolls } from "../dice/logic.ts";
 
 /**
  * The room search's index for one viewer (docs/design/design-v1-qol.md 5, What keeps it current),
@@ -468,7 +468,7 @@ function finish(role: SearchRole, b: Builder): SearchIndex {
 export function diceRow(text: string): SearchEntry | null {
   const typed = text.trim();
   if (!/d\d/i.test(typed)) return null;
-  const parsed = splitRollText(typed);
+  const parsed = splitRollText(signedText(typed));
   if (!parsed.ok || !typedRolls(typed).ok) return null;
   const said = [formatFormula(parsed.formula), ...new Set(parsed.sources.map((s) => (s.kind === "adv" ? "adv" : "dis"))), parsed.words].filter(Boolean).join(" ");
   return {

@@ -219,8 +219,6 @@ function wordsType(label: string): DamageType | undefined {
 export type TypedRolls = { ok: true; rolls: PanelRoll[] } | { ok: false; error: string };
 
 const TYPES = DAMAGE_TYPES.join("|");
-/** "plus 3" and "minus 1d6" read as "+" and "-" do. */
-const signed = (words: string) => words.replace(/\b(plus|minus)\s+(?=\d|d\d|d%)/gi, (_, word: string) => (word.toLowerCase() === "plus" ? "+ " : "- "));
 /** Dice, with a number before them or not: "2d6", "d8", "3 + 1d6". */
 const DICE_NEXT = "(?:\\d+\\s*[+\\-\\u2212]\\s*)*\\d*d(?:\\d|%)";
 /** The start of a number, which "2nd" is not. */
@@ -285,6 +283,35 @@ const NO_SIDES = `[x?]*d+(?:[x?#]+|(?![aceijmoru])\\p{L})?(?![\\p{L}\\p{N}'\\u20
 /** Joined to the roll and dice but for a slip. After a comma or "and" a name may follow, "History, D&D lore", so only what is no word counts there. */
 const NEAR_DICE = new RegExp(`(?:\\+|(?<=^|[\\s,;&])[-\\u2212]|\\b(?:plus|minus)\\b)\\s*(?:${SLIP}|${MIXED}|${NO_SIDES})|(?:${COMMA}|\\b(?:and|with)\\b)\\s*(?:${SLIP})`, "iu");
 
+const SIGN_WORD = /\b(plus|minus)\s*(?=((?:(?:an?|the|my)\s+)?\d*d(?:\d|%))|\d)/gi;
+const signOf = (word: string) => (word.toLowerCase() === "plus" ? "+ " : "- ");
+const TERM = "(?:\\d*d(?:\\d+|%)(?:[kd][hl]\\d*)?|\\d+)";
+/** "plus" or "minus" at the start of a formula or between its terms: "minus 2 + 1d8", "1d8+3 minus 2". */
+const SIGN_WORD_IN_FORMULA = new RegExp(`^(\\s*(?:[+\\-\\u2212]\\s*)?(?:${TERM}(?:\\s*[+\\-\\u2212]\\s*${TERM})*\\s+)?)(plus|minus)\\s*(?=${TERM}(?![\\p{L}\\p{N}]))`, "iu");
+
+/**
+ * A typed text with "plus" and "minus" in its first formula as the signs
+ * they are, so the formula takes in what they join: "1d8+3 minus 2
+ * slashing" is 1d8+3-2. Whoever splits a typed text reads this.
+ */
+export function signedText(text: string): string {
+  let signed = text;
+  for (;;) {
+    const next = signed.replace(SIGN_WORD_IN_FORMULA, (_, before: string, word: string) => before + signOf(word));
+    if (next === signed) return signed;
+    signed = next;
+  }
+}
+
+/** The same for the words after a formula. A number after the dice a save is rolled against is part of what they say: "save vs 4d6 poison minus 3". */
+function signedWords(words: string): string {
+  return words.replace(SIGN_WORD, (typed, word: string, dice: string | undefined, at: number) => {
+    const before = words.slice(0, at);
+    const described = dice === undefined && [...before.matchAll(DICE_AMONG)].some((die) => AGAINST.test(before.slice(0, die.index)));
+    return described ? typed : signOf(word);
+  });
+}
+
 /**
  * Whether words hold something their writer expects to be rolled: dice, or
  * a number that is added. Everything else is the roll's name, and a refusal
@@ -295,7 +322,7 @@ const NEAR_DICE = new RegExp(`(?:\\+|(?<=^|[\\s,;&])[-\\u2212]|\\b(?:plus|minus)
  * a name is a magic item's ("Longsword +1").
  */
 function holdsMore(words: string, rolled: Formula): boolean {
-  const said = signed(words.replace(/\([^)]*\)/g, " "));
+  const said = signedWords(words.replace(/\([^)]*\)/g, " "));
   const sizes = new Set(rolled.map((term) => (term.kind === "dice" ? term.sides : 0)));
   let left = "";
   let end = 0;
@@ -322,7 +349,7 @@ function holdsMore(words: string, rolled: Formula): boolean {
   }
   left += said.slice(end);
   const type = TYPE_AHEAD.exec(left);
-  const less = /(?:(\d*)\s|[,;&])[-\u2212]\s*(\d+)\s*$/.exec(left);
+  const less = /(?:^|(\d*)\s|[,;&])[-\u2212]\s*(\d+)\s*$/.exec(left);
   if (NEAR_DICE.test(left) || (type && AMOUNT_AHEAD.test(left.slice(type[0].length)))) return true;
   if (!acceptsRollMode(formatFormula(rolled)) && AMOUNT_LATER.test(left)) return true;
   if (less && (!less[1] || Number(less[2]) <= Number(less[1]))) return true;
@@ -385,7 +412,7 @@ function severalRolls(first: Formula, words: string): TypedRolls {
   const parts: TypedPart[] = [{ terms: first }];
   const test = acceptsRollMode(formatFormula(first));
   // The scan takes a comma glued to a term for a typo.
-  let rest = signed(words.replace(/(?<=[\d%](?:[kd][hl])?)[,;&]/gi, " $&"));
+  let rest = signedWords(words.replace(/(?<=[\d%](?:[kd][hl])?)[,;&]/gi, " $&"));
   for (;;) {
     const part = parts.at(-1)!;
     const typed = test && part === parts[0] ? null : TYPE_AHEAD.exec(rest);
@@ -483,7 +510,8 @@ function addedRolls(parts: readonly TypedPart[]): TypedRolls | null {
  * attack's or a sheet's roll is named by whoever wrote it, and "Sphere of
  * Force damage" says nothing of its type.
  */
-export function typedRolls(text: string): TypedRolls {
+export function typedRolls(typed: string): TypedRolls {
+  const text = signedText(typed);
   const read = splitRollText(text);
   if (!read.ok) return read;
   if (holdsMore(read.words, read.formula)) {

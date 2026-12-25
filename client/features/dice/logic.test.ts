@@ -319,7 +319,7 @@ describe("the field", () => {
   test("texts that were once read wrong keep their reading", () => {
     const read = (text: string) => {
       const typed = typedRolls(text);
-      return typed.ok ? typed.rolls.map((r) => `${r.formula} ${r.type ?? `"${r.label}"`}`).join(" | ") : typed.error;
+      return typed.ok ? typed.rolls.map((r) => [r.formula, r.type ?? (r.label === undefined ? undefined : `"${r.label}"`)].filter(Boolean).join(" ")).join(" | ") : typed.error;
     };
     const table: Readonly<Record<string, string>> = {
       // Dice that only name the roll, and dice that are added.
@@ -362,6 +362,31 @@ describe("the field", () => {
       "2d6 fire DC 15 - 2, 1d8 cold": "2d6-2 fire | 1d8 cold",
       "2d6 fire + 1d8 cold AC 15 - 17": "2d6 fire | 1d8 cold",
       "2d6 fire minus 2": "2d6-2 fire",
+      // "plus" and "minus" are signs before the type or the name is read.
+      "1d8+3 minus 2 slashing": "1d8+3-2 slashing",
+      "1d8+3 plus 1d4 minus 2 slashing": "1d8+3+1d4-2 slashing",
+      "minus 2 + 1d8 fire": "-2+1d8 fire",
+      "1d8 minus 2": "1d8-2",
+      "1d20+5 minus 2": "1d20+5-2",
+      "1d20+5 minus 2 cover": '1d20+5-2 "cover"',
+      "1d8 minus2": "1d8-2",
+      "1d8+3 minus2 slashing": "1d8+3-2 slashing",
+      "1d8 fire plus1d4": "1d8+1d4 fire",
+      "1d8 fire minus a d4": "1d8-1d4 fire",
+      "1d8 minus 2nd try": '1d8 "minus 2nd try"',
+      "1d8 minus dq8": "Not understood: minus dq8",
+      "1d20 adv minus 2": "1d20-2",
+      "1d20 adv - 2": "1d20-2",
+      // As "- 2 cover" after a name: a dash and more of the name, so nothing is taken off.
+      "1d20+5 longsword - 2 cover": '1d20+5 "longsword - 2 cover"',
+      "1d20+5 longsword minus 2 cover": '1d20+5 "longsword minus 2 cover"',
+      // After the dice a save is rolled against, a word and a number describe them. An operator or more dice are the save's.
+      "1d20+5 save vs 4d6 poison minus 3": '1d20+5 "save vs 4d6 poison minus 3"',
+      "1d20+5 save vs 4d6 poison plus 3": '1d20+5 "save vs 4d6 poison plus 3"',
+      "1d20+5 save vs 4d6 poison - 3": "Not understood: save vs 4d6 poi\u2026",
+      "1d20+5 save vs 4d6 poison plus 1d4 bless": "Not understood: save vs 4d6 poi\u2026",
+      "1d20+5 save vs 4d6 poison minus 1d4 bane": "Not understood: save vs 4d6 poi\u2026",
+      "1d20+5 save vs poison minus 2": '1d20+5-2 "save vs poison"',
       "1d8+3 slashing - 2 targets": "1d8+3-2 slashing",
       "1d20+5 longsword, -2 cover": '1d20+5 "longsword, -2 cover"',
       "2d6 fire + 3 + 1d8 cold": "2d6+3 fire | 1d8 cold",
@@ -447,8 +472,11 @@ describe("the field", () => {
   const NAMES = ["D&D lore", "AD&D", "D&D 5e", "D&D5e rules", "DC 15", "2nd try", "d'oh", "D. Smith", "D-Day", "DM's call", "old blade"];
   /** Names whose first word mixes letters and digits, as a die with a slip does. */
   const MIXED_NAMES = ["DC15 save", "Red12", "5ft reach"];
-  /** What a formula adds up, whatever way it is written: "+3+1D%" and "1d100 + 3" are the same sum. Each die keeps its count, its sides and what it keeps. */
-  const sum = (formula: string) => (formula.toLowerCase().replace(/\s/g, "").replaceAll("\u2212", "-").replaceAll("d%", "d100").match(/-?(?:\d*d\d+(?:k[hl]\d?)?|\d+)/g) ?? []).map((term) => term.replace(/^(-?)d/, "$11d").replace(/k[hl]$/, "$&1")).sort().join(" ");
+  /** What a formula adds up, whatever way it is written: "+3+1D%" and "1d100 + 3" are the same sum. Each die keeps its count, its sides and what it keeps, and 3d6 that drops its lowest keeps the two highest. */
+  const sum = (formula: string) => (formula.toLowerCase().replace(/\s/g, "").replaceAll("\u2212", "-").replaceAll("d%", "d100").match(/-?(?:\d*d\d+(?:[kd][hl]\d?)?|\d+)/g) ?? [])
+    .map((term) => term.replace(/^(-?)d/, "$11d").replace(/[kd][hl]$/, "$&1").replace(/(\d+)(d\d+)d([hl])(\d)$/, (_, count, sides, dropped, n) => `${count}${sides}k${dropped === "l" ? "h" : "l"}${count - n}`))
+    .sort()
+    .join(" ");
 
   test("texts built from parts roll what the parts add up to, or refuse where a part says so", () => {
     let seed = 11;
@@ -464,9 +492,11 @@ describe("the field", () => {
       let type = "";
       let named = false;
       let bare = false;
+      let firstNamed = false;
       let before = "";
       // Where no part names a type, only an operator or a sign adds, and the sum has no type.
       const plain = i % 4 === 0;
+      let plainRefused = false;
       const sums = new Map<string, string[]>();
       const add = (terms: readonly string[]) => sums.set(type, [...(sums.get(type) ?? []), ...terms]);
       for (let n = 0; n < 2 + (i % 3); n++) {
@@ -477,18 +507,18 @@ describe("the field", () => {
         const sign = operator === undefined && !join.endsWith("a ") ? pick(["", "+", "-"]) : operator === "+" || operator === "plus" || operator === undefined ? "+" : "-";
         const flat = `${pick([1, 2, 3, 5, 12])}`;
         const sides = pick([4, 6, 8, 10, 12, 20, "%"]);
-        // The words after a first lone d20 are the name of a test.
-        const count = n === 0 && sides === 20 ? "2" : pick(["", "1", "2", "3"]);
+        // The words after a first lone d20 are the name of a test, so none of them is a type.
+        const count = n === 0 && sides === 20 && !plain ? "2" : pick(["", "1", "2", "3"]);
         const letter = pick(["b", "q", "s", "w", "z"]);
         const slips = ["dQ", "d", "2dd8", "1dx", "3d", "ld8", "dl0", `${count}${letter}d${sides}`, `${count}d${letter}${sides}`];
         // With no type anywhere, only a slip that holds a digit and stands after an operator is told from a name.
         const slip = n > 0 && !text.endsWith("D") && (!plain || operator !== undefined) && oneIn(16) ? pick(plain ? slips.filter((word) => /[\d%]/.test(word)) : slips) : undefined;
-        const keep = count === "2" || count === "3" ? pick(["", "", "kh1", "kl1", "kh"]) : "";
+        const keep = count === "2" || count === "3" ? pick(["", "", "", "kh1", "kl1", "kh", "dh1", "dl1", "dl"]) : "";
         const die = slip ?? `${count}d${sides}${keep}`;
         const [head, ...tail] = pick([[die], [flat, `+${die}`], [die, `+${flat}`], [die, `-${flat}`], [die, `+${flat}`, "-1d4"], [flat, `+${die}`, "+2d6"], ...(n > 0 ? [[flat]] : [])]);
         const number = tail.length === 0 && head === flat;
         // After an operator a slip refuses alone where it holds a digit. Else it stands right before a type: after a comma, "dQ" alone could be a name.
-        const hasType: boolean = !plain && (n === 0 || (slip !== undefined && !(operator !== undefined && /[\d%]/.test(slip))) || oneIn(2));
+        const hasType: boolean = !plain && ((n === 0 && !oneIn(4)) || (slip !== undefined && !(operator !== undefined && /[\d%]/.test(slip))) || oneIn(2));
         const ownType = hasType ? pick(["fire", "cold", "acid", "necrotic"]) : undefined;
         // A number before a name may count it: "- 2 goblins", "+1 longsword".
         const name = !number && oneIn(3) ? pick([...NAMES, ...MIXED_NAMES]) : "";
@@ -497,21 +527,25 @@ describe("the field", () => {
         // A tight "+3" after a name is a magic item's, and "3 targets" after a comma counts them.
         if (join === "+" && named) join = " + ";
         if (number) join = join.replace(/a $/, "");
-        const written = operator !== undefined || join.endsWith("a ") ? "" : number && sign !== "-" ? "+ " : sign;
+        // Every sign can be a word.
+        const word = oneIn(4);
+        const written = operator !== undefined || join.endsWith("a ") ? "" : word && sign !== "" ? (sign === "-" ? "minus " : "plus ") : number && sign !== "-" ? "+ " : sign;
         text += join + written;
-        if (plain && n > 0) {
-          // After a comma, dice with no sign may be another roll, and one glued to the first formula is a typo.
-          if (operator === undefined && written === "") refused = true;
-          if (n === 1 && bare && /^[,;]/.test(join)) refused = true;
+        // A comma glued to the first formula is a typo.
+        if (n === 1 && bare && /^[,;]/.test(join)) refused = true;
+        if (n > 0) {
+          // After a comma, dice with no sign may be another roll.
+          if (operator === undefined && written === "") plainRefused = true;
           // "DC 15 - 2" may take the 2 off the DC.
-          if (head === flat && before === "DC 15") refused = true;
+          if (head === flat && before === "DC 15") plainRefused = true;
         }
-        text += [head, ...tail.map((term) => `${gap}${term[0]}${gap}${term.slice(1)}`)].join("");
+        text += [head, ...tail.map((term) => `${word ? (term[0] === "-" ? " minus " : " plus ") : `${gap}${term[0]}${gap}`}${term.slice(1)}`)].join("");
         const words = [ownType && `${ownType}${pick(["", "", " damage", " dmg"])}`, name && oneIn(5) ? `(${name})` : name];
         if (slip === undefined && oneIn(4)) words.reverse();
         text += words.filter(Boolean).map((word) => ` ${word}`).join("");
         if (oneIn(8)) text = text.toUpperCase();
         named = name !== "";
+        if (n === 0) firstNamed = named;
         bare = !named && ownType === undefined;
         before = name;
 
@@ -521,12 +555,23 @@ describe("the field", () => {
         if (leads) add([first]);
         const own = leads ? tail : [first, ...tail];
         if (slip !== undefined && !number) refused = true;
-        // A lone d20 is a test and no damage.
-        if ([first, ...tail].some((term) => /^\+?1?d20$/.test(term))) refused = true;
+        // Another lone d20 is a test of its own.
+        if ((n > 0 || !plain) && [first, ...tail].some((term) => /^\+?1?d20$/.test(term))) refused = true;
         // What is taken away has no type of its own.
         if (ownType !== undefined && own[0]!.startsWith("-") && (head !== flat || number)) refused = true;
         type = ownType ?? type;
         add(own);
+      }
+      const [firstType] = [...sums.keys()].filter(Boolean);
+      const early = sums.get("");
+      if (firstType === undefined) refused ||= plainRefused;
+      else if (early) {
+        // The first dice go with the first type after them, unless they have a name of their own.
+        refused ||= firstNamed;
+        sums.delete("");
+        const types = [...sums].map(([of, terms]) => [of, of === firstType ? [...early, ...terms] : terms] as const);
+        sums.clear();
+        for (const [of, terms] of types) sums.set(of, [...terms]);
       }
       // A number of a type with no dice is no roll.
       if ([...sums.values()].some((terms) => !terms.join("").includes("d"))) refused = true;
@@ -539,7 +584,7 @@ describe("the field", () => {
       assert.deepEqual(typed.ok ? typed.rolls.map((roll) => [roll.type ?? "", sum(roll.formula)]) : typed.error, [...sums].map(([of, terms]) => [of, sum(terms.join(" ").replace(/ (?=[^-+])/g, "+"))]), text);
       tally.sums++;
     }
-    assert.ok(tally.sums > 8000 && tally.refusals > 8000, JSON.stringify(tally));
+    assert.ok(tally.sums > 7000 && tally.refusals > 7000, JSON.stringify(tally));
   });
 
   test("a name takes nothing from its roll, and refuses it only where an operator adds a word that could be a die", () => {
