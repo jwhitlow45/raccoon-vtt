@@ -109,7 +109,7 @@ class Dm {
     const shown = { current: this.view };
     const setCam = (c: Camera) => { this.#cam.current = c; };
     openSceneCamera({
-      size: this.size, scene: this.#scene, shown, viewSeen: this.#viewSeen, cameraScene: this.#cameraScene, pendingCam: { current: null }, fitted: this.#fitted, cam: this.#cam,
+      size: this.size, scene: this.#scene, shown, viewSeen: this.#viewSeen, cameraScene: this.#cameraScene, pendingCam: { current: null }, fitted: this.#fitted, cam: this.#cam, settle: this.#settle,
       groundUnder: () => 0, fit: () => this.#open(), setCam,
     });
     const sight = this.#sight();
@@ -283,4 +283,21 @@ test("a creature in the air stays what a first view centers as its bars come", (
   };
   const [up, down] = [at(10), at(0)];
   assert.ok(Math.abs(up.y - down.y - 2 * 0.8660254037844386 * down.scale) < 1e-9, `${up.y} over ${down.y}`);
+});
+
+test("a floor switch within the opening's moment keeps the camera, whoever stands on the floor it comes to", () => {
+  const thorn = token("thorn", { sceneId: "ground", x: 4, y: 4, kind: "pc", actor: { ref: "thorn" } });
+  const dragon = token("dragon", { sceneId: "upper", x: 4, y: 4, elevation: 60 });
+  for (const view of [TOP_DOWN, isometric(0)]) {
+    const dm = new Dm({ ...table(rng(1), false), buildChunks: { "upper:0,0": hill("upper", { x: 0, y: 0 }, 40) }, encounter: null, tokens: { thorn, dragon } }, false, PHONE, view);
+    const { camera } = dm;
+    dm.now += 100;
+    dm.floor = "upper";
+    dm.commit();
+    assert.equal(dm.camera, camera, view.kind);
+    // Its first moment is over, so the bars that come next move nothing either.
+    dm.bars = { ...dm.bars, top: 88 };
+    dm.commit();
+    assert.equal(dm.camera, camera, `${view.kind}, with the turn band`);
+  }
 });

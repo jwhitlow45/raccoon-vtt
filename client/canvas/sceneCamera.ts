@@ -31,7 +31,9 @@ const cameraGroups = new WeakMap<object, string | null>();
  *
  * A switch to another floor of the same scene keeps the camera: floors line
  * up square for square, so the view stays on the same squares
- * (docs/design/design-v1-floors.md 7.3).
+ * (docs/design/design-v1-floors.md 7.3). A moment that still settles ends
+ * with it (`settle`), or the next measure would place the view anew on the
+ * floor it has come to.
  */
 export function openSceneCamera<Fit extends { cam: Camera }>(a: {
   size: Size | null;
@@ -42,6 +44,7 @@ export function openSceneCamera<Fit extends { cam: Camera }>(a: {
   pendingCam: Ref<Camera | null>;
   fitted: Ref<Fit | null>;
   cam: Ref<Camera | null>;
+  settle?: Ref<Settle | null>;
   groundUnder(at: { x: number; y: number }, zoom: number): number;
   fit(): Fit;
   setCam(c: Camera): void;
@@ -53,7 +56,10 @@ export function openSceneCamera<Fit extends { cam: Camera }>(a: {
   cameraGroups.set(a.cameraScene, group);
   const floorSwitch = a.cameraScene.current !== null && group !== null && was === group && a.cam.current !== null;
   a.cameraScene.current = scene.id;
-  if (floorSwitch) return;
+  if (floorSwitch) {
+    if (a.settle) a.settle.current = null;
+    return;
+  }
   a.viewSeen.current = a.shown.current;
   a.pendingCam.current = null;
   let next: Camera;

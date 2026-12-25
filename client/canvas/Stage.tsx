@@ -461,7 +461,7 @@ export function MapStage(props: {
   useLayoutEffect(() => {
     // A dialog's one-shot frame (fitSlot.ts) is taken on every new scene, so a scene with a saved view also drops one meant for another.
     openFramed(scope.get(fitSlot), {
-      size, scene, shown: shownRef, viewSeen: viewSeenRef, cameraScene: cameraSceneRef, pendingCam: pendingCamRef, fitted: fittedRef, cam: camRef,
+      size, scene, shown: shownRef, viewSeen: viewSeenRef, cameraScene: cameraSceneRef, pendingCam: pendingCamRef, fitted: fittedRef, cam: camRef, settle: settleRef,
       groundUnder: (at, zoom) => groundUnderRef.current(at, zoom),
       fit: (frame) => (frame || display ? fitScene(boardRef.current(size!), frame) : openFirstRef.current(size!)),
       setCam,
