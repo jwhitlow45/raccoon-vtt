@@ -363,8 +363,9 @@ export type ChatComposer = {
 /**
  * What this page is writing in Chat. With the room page and not with the
  * panel, so closing Chat, another tab, a blackout or a turn of the phone
- * changes nothing in it. Only Send, End reply, Discard, or leaving or
- * reloading the room takes words out, and none are stored on the device.
+ * changes nothing in it. Only Send, End reply, Discard, an edit's Save or
+ * Cancel, or leaving or reloading the room takes words out, and none are
+ * stored on the device.
  */
 export const chatComposerSlot = scopeSlot<StoreApi<ChatComposer>>(() => createStore(() => ({ composer: EMPTY_COMPOSER, focusNext: false, shown: false, endedEdit: null })));
 
