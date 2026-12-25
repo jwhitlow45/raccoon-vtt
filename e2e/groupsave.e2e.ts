@@ -226,7 +226,7 @@ function dmSelection(): Promise<number> {
 async function openGroupRolls(): Promise<Locator> {
   const sheet = diceSheet(dm);
   if (!(await sheet.isVisible())) {
-    await dm.locator('[role="dialog"][data-bar-mode]').getByRole("button", { name: "Roll", exact: true }).tap();
+    await (await barControl(dm.locator('[role="dialog"][data-bar-mode]'), "Roll")).tap();
     await sheet.waitFor();
   }
   const rolls = sheet.locator('section[aria-label="Group rolls"]');
@@ -324,7 +324,7 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     await tapCell(dm, run.bounds, goblin);
     const bar = dm.getByRole("dialog", { name: `${goblin.name} actions` });
     await bar.waitFor();
-    await bar.getByRole("button", { name: "Roll", exact: true }).tap();
+    await (await barControl(bar, "Roll")).tap();
     const sheet = diceSheet(dm);
     await sheet.waitFor();
     const options = sheet.locator("[data-roll-options]");
@@ -361,7 +361,7 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     await tapCell(dm, run.bounds, goblin);
     const bar = dm.getByRole("dialog", { name: `${goblin.name} actions` });
     await bar.waitFor();
-    await bar.getByRole("button", { name: "Roll", exact: true }).tap();
+    await (await barControl(bar, "Roll")).tap();
     const sheet = diceSheet(dm);
     await sheet.waitFor();
     const options = sheet.locator("[data-roll-options]");
@@ -412,7 +412,7 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     await multiSelect(bar);
     for (const t of [...run.goblins.slice(1), run.bree]) await tapCell(dm, run.bounds, t);
     const group = dm.locator('[role="dialog"][data-bar-mode]');
-    await group.getByRole("button", { name: "Roll", exact: true }).tap();
+    await (await barControl(group, "Roll")).tap();
     const sheet = diceSheet(dm);
     await sheet.waitFor();
     const groupRolls = sheet.getByRole("region", { name: "Group rolls" }).or(sheet.locator('section[aria-label="Group rolls"]'));
@@ -637,7 +637,7 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     await tapCell(dm, run.bounds, run.dragon);
     const bar = dm.getByRole("dialog", { name: `${run.dragon.name} actions` });
     await bar.waitFor();
-    await bar.getByRole("button", { name: "Roll", exact: true }).tap();
+    await (await barControl(bar, "Roll")).tap();
     const sheet = diceSheet(dm);
     await sheet.waitFor();
     const groupSave = sheet.locator("[data-roll-options]").getByRole("button", { name: "Group save, DC 13 DEX" });
@@ -656,7 +656,7 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     await multiSelect(goblinBar);
     for (const g of run.goblins.slice(1)) await tapCell(dm, run.bounds, g);
     // The group's Roll opens the Dice panel's first page, where the open group save's row opens it again.
-    await dm.locator('[role="dialog"][data-bar-mode]').getByRole("button", { name: "Roll", exact: true }).tap();
+    await (await barControl(dm.locator('[role="dialog"][data-bar-mode]'), "Roll")).tap();
     await sheet.waitFor();
     await sheet.getByText("Fire Breath's save: set up.").locator("xpath=..").getByRole("button", { name: "Open" }).tap();
     const creatures = sheet.getByRole("group", { name: "Creatures" });
@@ -745,7 +745,7 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     await tapCell(player, run.bounds, run.wolf);
     const bar = player.getByRole("dialog", { name: `${run.wolf.name} actions` });
     await bar.waitFor();
-    await bar.getByRole("button", { name: "Roll", exact: true }).tap();
+    await (await barControl(bar, "Roll")).tap();
     const sheet = diceSheet(player);
     await sheet.waitFor();
     const options = sheet.locator("[data-roll-options]");
@@ -961,7 +961,7 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     await tapCell(dm, run.bounds, run.dragon);
     const bar = dm.getByRole("dialog", { name: `${run.dragon.name} actions` });
     await bar.waitFor();
-    await bar.getByRole("button", { name: "Roll", exact: true }).tap();
+    await (await barControl(bar, "Roll")).tap();
     await sheet.waitFor();
     const groupSave = sheet.locator("[data-roll-options]").getByRole("button", { name: "Group save, DC 13 DEX" });
     await groupSave.waitFor();
