@@ -120,10 +120,10 @@ export function CreatureHeader(props: {
         ) : null}
       </span>
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1) }}>
-        <FirstLine state={props.state} line={renaming ? theme.touch : theme.font.heading * theme.leading.tight} on={!props.nameAbove}>
+        <FirstLine state={props.state} line={renaming ? theme.touch : theme.font.heading * theme.leading.tight} least={renaming ? NAME_FIELD_LEAST : undefined} on={!props.nameAbove}>
           <h3
             {...(props.focusable ? { tabIndex: -1, "data-creature-heading": "" } : {})}
-            style={props.nameAbove ? VISUALLY_HIDDEN : { margin: 0, fontSize: theme.font.heading, fontWeight: theme.weight.bold, lineHeight: theme.leading.tight, overflowWrap: "anywhere" }}
+            style={props.nameAbove ? VISUALLY_HIDDEN : { margin: 0, fontSize: theme.font.heading, fontWeight: theme.weight.bold, lineHeight: theme.leading.tight, overflowWrap: "break-word" }}
           >
             {props.rename ? (
               <RenamableName name={props.name} spoken={props.spokenName ?? props.name} rename={props.rename} noteId={note !== null ? noteId : undefined} editing={renaming} setEditing={setRenaming} anchor={renameTip.anchor()} />
@@ -149,9 +149,9 @@ export function CreatureHeader(props: {
             {props.nameHelp}
           </p>
         ) : null}
-        {/* A companion's character's name may be one unbroken word as long as a name may be, so the line breaks anywhere. */}
+        {/* A companion's character's name may be one unbroken word as long as a name may be, so a word too long for the line breaks. */}
         <FirstLine state={props.state} line={theme.font.small * theme.leading.body} on={props.nameAbove === true}>
-          <p data-kind-line="" style={{ margin: 0, color: theme.color.textMuted, fontSize: theme.font.small, lineHeight: theme.leading.body, overflowWrap: "anywhere" }}>
+          <p data-kind-line="" style={{ margin: 0, color: theme.color.textMuted, fontSize: theme.font.small, lineHeight: theme.leading.body, overflowWrap: "break-word" }}>
             {/* "Companion of Thorn" is always its own element with exactly those words, which the tracker's row repeats. */}
             {line.companionOf === undefined ? line.kind : props.onCompanionOf ? <CompanionOfLink onClick={props.onCompanionOf}>{line.kind}</CompanionOfLink> : <span>{line.kind}</span>}
             {" · "}
@@ -194,12 +194,23 @@ export function CreatureHeader(props: {
   );
 }
 
-/** The header's first line shown (`on`), with the creature's state at its end. The words, `line` px tall, wrap in what is left, and the state stays beside their first line, or beside the field the name is typed in. */
-function FirstLine(props: { state: ReactNode; line: number; on: boolean; children: ReactNode }) {
+/** What the field a name is typed in keeps beside the state: about eight letters. */
+const NAME_FIELD_LEAST = "min(100%, 8em)";
+
+/**
+ * The header's first line shown (`on`), with the creature's state at its
+ * end. The words, `line` px tall, wrap in what is left, and the state stays
+ * beside their first line, or beside the field the name is typed in. Where
+ * the longest word would not fit beside it, the state goes under the words,
+ * so none breaks for its sake. The words' box asks for its longest word
+ * alone (`min-content`), which `overflow-wrap: break-word` leaves whole in
+ * that sum and `anywhere` would not.
+ */
+function FirstLine(props: { state: ReactNode; line: number; least?: string; on: boolean; children: ReactNode }) {
   if (!props.on) return props.children;
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "start", columnGap: theme.space(2) }}>
-      {props.children}
+    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-start", columnGap: theme.space(2) }}>
+      <div style={{ flex: "1 1 auto", width: "min-content", minWidth: props.least ?? 0 }}>{props.children}</div>
       {props.state ? <span style={{ display: "flex", alignItems: "center", height: props.line }}>{props.state}</span> : null}
     </div>
   );
@@ -266,7 +277,7 @@ function RenamableName(props: { name: string; spoken: string; rename: HeaderRena
         font: "inherit",
         textAlign: "left",
         whiteSpace: "normal",
-        overflowWrap: "anywhere",
+        overflowWrap: "break-word",
         cursor: "pointer",
       }}
     >
@@ -381,7 +392,7 @@ function CompanionOfLink(props: { onClick(): void; children: ReactNode }) {
         textAlign: "left",
         textDecoration: "underline",
         textUnderlineOffset: 2,
-        overflowWrap: "anywhere",
+        overflowWrap: "break-word",
         cursor: "pointer",
       }}
     >

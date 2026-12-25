@@ -7,7 +7,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { uuidv7 } from "#shared/ids.ts";
 import type { Actor } from "#shared/model.ts";
 import { EMPTY_PC_STATS } from "#shared/rules/pcStats.ts";
-import { barControl, ConsoleWatch, expandBar, multiSelect, openPage, openSideTab, OpSocket, pagePoint, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { barControl, ConsoleWatch, expandBar, multiSelect, openPage, openSideTab, OpSocket, pagePoint, pressFit, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 
 /**
@@ -29,6 +29,9 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  * - 7: the card has Stat block one tap away, over Conditions, Uses and Hide
  *   on one line, and the gaps between the controls on its lines are equal
  *   to the eye.
+ * - 9: a creature's state goes under its name before a word of the name
+ *   breaks, for the DM and for a player, and the header is no taller for it
+ *   at 100%.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus one hundred and four, one
  * file after another. The other environment variables are the smoke run's
@@ -61,6 +64,7 @@ const run = {
   roomId: "",
   roomName: `E2E token controls ${new Date().toISOString().slice(0, 19)}`,
   sceneId: "",
+  password: "",
   thorn: { character: uuidv7(), id: uuidv7(), at: { x: 5, y: 6 } },
   boss: { id: uuidv7(), at: { x: 9, y: 6 } },
 };
@@ -211,6 +215,51 @@ async function twoConditions(): Promise<void> {
   }
 }
 
+/** The page of the DM, or of whoever `from` signed in, on a phone. */
+async function onPhone(size: { width: number; height: number }, scale: number, from: BrowserContext = context): Promise<Page> {
+  const phone = await browser.newContext({ viewport: size, isMobile: true, hasTouch: true, deviceScaleFactor: 2, reducedMotion: "reduce", storageState: await from.storageState() });
+  await phone.addInitScript((s) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.uiScale", String(s)), scale);
+  const page = await phone.newPage();
+  await openPage(page, `${server.origin}/r/${run.roomId.slice(0, 4)}-${run.roomId.slice(4)}`);
+  await page.getByRole("status", { name: "Connected" }).first().waitFor();
+  await page.locator(".konvajs-content").first().waitFor();
+  return page;
+}
+
+async function tapCard(page: Page, who: Who): Promise<Locator> {
+  // A phone opens on a part of the map.
+  await pressFit(page);
+  const p = await pagePoint(page, BOUNDS, { x: who.at.x + 0.5, y: who.at.y + 0.5 });
+  await page.touchscreen.tap(p.x, p.y);
+  const card = page.getByRole("dialog", { name: `${who.name} actions` });
+  await card.waitFor();
+  return card;
+}
+
+/** A creature's name in its header: each word that stands on two lines, and where its state stands. */
+function nameAndState(header: Locator): Promise<{ broken: string[]; state: "beside" | "under"; tall: number }> {
+  return header.evaluate((node) => {
+    type Box = { top: number; bottom: number; height: number };
+    type Text = { data: string };
+    type El = { textContent: string; childElementCount: number; getBoundingClientRect(): Box; querySelector(s: string): El; querySelectorAll(s: string): Iterable<El> };
+    const { document } = globalThis as unknown as { document: { createTreeWalker(on: El, what: number): { nextNode(): Text | null }; createRange(): { setStart(n: Text, at: number): void; setEnd(n: Text, at: number): void; getClientRects(): Iterable<Box> } } };
+    const root = node as unknown as El;
+    const name = root.querySelector("h3");
+    const texts = document.createTreeWalker(name, 4);
+    const broken: string[] = [];
+    for (let text = texts.nextNode(); text; text = texts.nextNode()) {
+      for (const word of text.data.matchAll(/\S+/g)) {
+        const range = document.createRange();
+        range.setStart(text, word.index);
+        range.setEnd(text, word.index + word[0].length);
+        if (new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1) broken.push(word[0]);
+      }
+    }
+    const state = [...root.querySelectorAll("span")].find((el) => el.childElementCount === 0 && el.textContent === "Healthy")!.getBoundingClientRect();
+    return { broken, state: state.top >= name.getBoundingClientRect().bottom - 1 ? "under" : "beside", tall: root.getBoundingClientRect().height };
+  });
+}
+
 describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, () => {
   before(async () => {
     server = await startServer({ port: PORT, assetDir: path.join(work, "assets"), databaseUrl: DATABASE_URL });
@@ -241,6 +290,7 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
     await dm.goto(`${server.origin}/`);
     await dm.getByLabel("Room name").fill(run.roomName);
     await dm.getByLabel("Your name").fill("Dana the DM");
+    run.password = await dm.getByLabel("Player password").inputValue();
     await dm.getByRole("button", { name: "Create room" }).click();
     await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
     const link = (await dm.locator("code").first().textContent()) ?? "";
@@ -501,6 +551,60 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
       await button(group, "Deselect all").click();
     }
     assert.deepEqual(lines, []);
+  });
+
+  test("fe10token-9. a creature's state goes under its name before a word of the name breaks, and makes the header no taller at 100%", async () => {
+    const pat = await browser.newContext({ viewport: PHONE });
+    const headers = { Origin: server.origin, "content-type": "application/json" };
+    const joined = await pat.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
+    const { ticket } = (await joined.json()) as { ticket: string };
+    assert.ok((await pat.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Pat", color: "#30a46c" } })).ok());
+    const patId = await waitFor("Pat", () => Object.entries(dmSocket.state!.members).find(([, m]) => m?.name === "Pat")?.[0]);
+    // How tall each header was at 100% while the state always stood beside the name.
+    const heroes = [
+      { name: "Bramble Thistledown", at: { x: 2, y: 2 }, tall: { dm: 149.8, pat: 93.8, wide: 171.4 } },
+      { name: "Thistledownbramblewood", at: { x: 2, y: 8 }, tall: { dm: 171.4, pat: 115.4, wide: 171.4 } },
+    ].map((hero) => ({ ...hero, id: uuidv7(), character: uuidv7() }));
+    const lines: string[] = [];
+    const see = async (page: Page, who: string, at: string, most: number | null) => {
+      const header = page.locator("[data-creature-header]").first();
+      await header.waitFor();
+      await page.waitForTimeout(400);
+      const { broken, state, tall } = await nameAndState(header);
+      if (broken.length > 0) lines.push(`${who} ${at}: ${broken.join(" and ")} on two lines`);
+      if (most !== null && tall > most + 0.5) lines.push(`${who} ${at}: ${tall} px tall, and ${most} before`);
+      lines.push(...alignmentLines(await measureAlignment(header), `${who} ${at}`));
+      await shots.take(page, `fe10token-state-${who.replaceAll(" ", "-")}-${at}`);
+      return state;
+    };
+    const stood = new Set<string>();
+    try {
+      for (const { name, at, id, character } of heroes) {
+        await ops.send({ t: "character.create", character: { id: character, name, size: "medium", level: 5, ownerIds: [patId], actor: actor({ hp: { cur: 24, max: 24, temp: 0 }, ac: 15 }) } } as never);
+        await ops.send({ t: "token.create", token: { id, sceneId: run.sceneId, size: "medium", visibility: "all", ...at, disposition: "ally", kind: "pc", name, actor: { ref: character } } } as never);
+      }
+      for (const [who, signedIn] of [["dm", context], ["pat", pat]] as const) {
+        for (const [size, scale] of [[{ width: 320, height: 568 }, 1.3], [PHONE, 1], [PHONE, 1.3], [PHONE, 1.5]] as const) {
+          for (const hero of heroes) {
+            const page = await onPhone(size, scale, signedIn);
+            await (await barControl(await tapCard(page, hero), "Details")).tap();
+            stood.add(await see(page, `${who} ${hero.name}`, `${size.width}@${scale * 100}`, scale === 1 ? hero.tall[who] : null));
+            await page.context().close();
+          }
+        }
+      }
+      await reopenAt(WIDE);
+      for (const hero of heroes) {
+        await openPanel(hero);
+        await see(dm, `dm ${hero.name}`, "wide", hero.tall.wide);
+        await button(cardOf(hero.name), "Close").click();
+      }
+      assert.deepEqual(lines, []);
+      assert.deepEqual([...stood].sort(), ["beside", "under"], "both places are seen");
+    } finally {
+      for (const { character } of heroes) await ops.send({ t: "character.delete", characterId: character } as never);
+      await pat.close();
+    }
   });
 
   test("fe10token-6. no page errors along the way", () => {
