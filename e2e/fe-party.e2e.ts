@@ -45,6 +45,8 @@ const PHONE = { width: 390, height: 844 };
 const SMALL = { width: 320, height: 568 };
 const SIDEWAYS = { width: 844, height: 390 };
 const BOUNDS = { w: 20, h: 14 };
+/** How far, in px, the empty side of the arrow that ends a line hangs over the line's edge, so that its paint ends on it (client/components/kinds/signs.ts atTheEnd). */
+const ARROW_HANGS = 3;
 
 let server: Server;
 let browser: Browser;
@@ -354,7 +356,7 @@ describe("fe-party: a character in the party before a player plays it", { timeou
         const e = el as unknown as { scrollWidth: number; clientWidth: number };
         return e.scrollWidth - e.clientWidth;
       });
-      if (past > 1) lines.push(`${screen}: ${past} px past its side`);
+      if (past > ARROW_HANGS) lines.push(`${screen}: ${past} px past its side`);
     };
     for (const [size, scale] of [[WIDE, 1], [WIDE, 1.3], [WIDE, 2], [PHONE, 1], [PHONE, 1.3], [SMALL, 1], [SMALL, 1.3], [SIDEWAYS, 1]] as const) {
       const at = `${size.width}x${size.height} at ${Math.round(scale * 100)}%`;
