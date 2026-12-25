@@ -895,17 +895,17 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
     await tapCell(dm, BOUNDS, cellOf(run.thornId));
     const bar = dm.getByRole("dialog", { name: "Thorn actions" });
     await bar.waitFor();
-    await viewFrom(bar.getByRole("button", { name: "View as Ana", exact: true }), "Ana", run.anaId, "bar");
+    await (await pagesOf(bar, "Thorn")).getByText("View as Ana", { exact: true }).click();
+    await previewShows("Ana", run.anaId, "bar", bar.getByRole("button", { name: "More for Thorn", exact: true }));
 
     await openSideTab(dm, "Token");
     const panel = dm.getByRole("tabpanel", { name: sideTabName("Token") });
     await viewFrom(panel.locator("[data-creature-header]").getByRole("button", { name: "View as Ana", exact: true }), "Ana", run.anaId, "panel-header");
-    const owners = panel.getByRole("button", { name: "Owners", exact: true });
-    if ((await owners.getAttribute("aria-expanded")) === "false") await owners.click();
+    await openGroup(panel, "Owners");
     // Every player has an eye there, owner or not, and the DM none.
     assert.equal(await panel.getByRole("button", { name: /^View as Dana/ }).count(), 0, "the DM's own row has an eye");
     await viewFrom(panel.getByRole("button", { name: "View as Ben", exact: true }), "Ben", run.benId, "owners-eye");
-    await owners.click();
+    await foldLine(panel, "Owners").click();
   });
 
   test("dp-4a. a creature header's actions row at a desk: View as Ana under Thorn's quick numbers, View as a player under a companion's whose character Ana and Ben play, no row and no gap for the goblin, and Place a token in the same place on the character's page (va-2 measures the page at every size, then removes Ivy and her hawk)", async () => {
