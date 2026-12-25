@@ -10,6 +10,7 @@ import type { OrderReveal } from "#shared/model.ts";
 import { ConsoleWatch, LoadWatch, openPage, openSideTab, OpSocket, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, type Server, TURN_BOX } from "./harness.ts";
 import { previewAs } from "./helpers/groups.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { brokenWords } from "./helpers/words.ts";
 
 /**
  * What Initiative tells a player in a running fight: the line under the
@@ -22,6 +23,7 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  * - fe-joinfight-3: Dana's "View as a player" shows the line as Pat gets it.
  * - fe-joinfight-4: a creature Dana hid is not offered, and is again once shown.
  * - fe-joinfight-5: Add Thistle pressed while Pat is offline stays busy until the server's answer, a second press adds nothing, and the row then shows with its Roll.
+ * - fe-joinfight-5b: Pat's own row before its roll keeps a longer name on one line beside Roll, cut with dots where it must be, at a desk and on the phone.
  * - fe-joinfight-6: both help lines sit in line and whole at every window and interface size.
  * - fe-joinfight-7: no page logged an error.
  *
@@ -310,6 +312,40 @@ describe("fe-joinfight: the line under a player's order, and the way into a figh
     patConsole.expectSocketFailures = false;
     await ops.send({ t: "encounter.remove", entryIds: [row(run.tokens.thistle)!.id] });
     await addButton("Thistle").waitFor();
+  });
+
+  test("fe-joinfight-5b. Pat's own row before its roll keeps a longer name on one line beside Roll, cut with dots where it must be, at a desk and on the phone (LPL-A3)", async () => {
+    const rename = async (name: string) => {
+      await ops.send({ t: "character.update", characterId: run.thistle, patch: { name } } as never);
+      await ops.send({ t: "token.update", tokenId: run.tokens.thistle, patch: { name } } as never);
+      await waitFor(`${name} on Pat's page`, () => (patSocket.state?.characters[run.thistle]?.name === name ? true : null));
+    };
+    const own = uuidv7();
+    await ops.send({ t: "encounter.add", entries: [{ id: own, tokenId: run.tokens.thistle }] } as never);
+    try {
+      for (const name of ["Thistle Underbough", "Odo of the Long Marsh and Lower Fen"]) {
+        await rename(name);
+        for (const size of [{ width: 1440, height: 900 }, DESK, PHONE]) {
+          const label = `${name} at ${size.width}`;
+          await patAt(size, 1);
+          const tracker = await patsTracker();
+          const line = tracker.locator("li[data-entry-row]").filter({ hasText: name });
+          await line.getByRole("button", { name: /^Roll/ }).first().waitFor();
+          const drawn = line.locator("[data-row-name]");
+          assert.deepEqual(await brokenWords(drawn), [], label);
+          const box = (await drawn.boundingBox())!;
+          assert.ok(box.height < 24, `${label}: the name is ${box.height} px high`);
+          assert.ok(box.width >= 64, `${label}: the name has ${box.width} px`);
+          const wren = (await tracker.locator("li[data-entry-row]").filter({ hasText: "Wren" }).boundingBox())!;
+          // Pat reads its AC, whose shield is 2 px taller than the words under Wren's name. A second line of the name would be 19.
+          assert.ok((await line.boundingBox())!.height - wren.height < 4, `${label}: the row is ${(await line.boundingBox())!.height} px high and Wren's ${wren.height}`);
+          await shots.take(pat, `fe-joinfight-5b-${name.split(" ")[0]!.toLowerCase()}-${size.width}`);
+        }
+      }
+    } finally {
+      await ops.send({ t: "encounter.remove", entryIds: [own] });
+      await rename("Thistle");
+    }
   });
 
   test("fe-joinfight-6. both help lines sit in line and whole at every window and interface size", async () => {

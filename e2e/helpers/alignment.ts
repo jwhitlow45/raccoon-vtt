@@ -69,7 +69,9 @@ import { BADGE_PX } from "../../client/features/traps/badge.ts";
  * - The button that is a list's row (`data-row-button`) is as tall as its
  *   words, so it may stand taller than the boxes beside it, which are set
  *   on its middle (a creature's row in Initiative, beside its value).
- *   Those still share one height.
+ *   Those still share one height. Where its name stands over the rest
+ *   (`data-row-build="over"`), they lie on its last line, and its words are
+ *   set in its middle together with them.
  * - A name over smaller words in one control is set by its letters, from the
  *   first line's capitals to the last line's baseline, and is judged by them.
  *   Its two line boxes hold unlike room.
@@ -1579,8 +1581,10 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
             return stackLines[k]!.items.some((it) => it.s.items.some((a) => a.wrap && above.has(a.wrap)));
           };
           const wrapped = stackLines.length > 1 && stackLines.every((_, k) => k === 0 || wrapsOn(k));
-          const several = stacks.some((s) => linesOf(s.items).length > 1) || wrapped;
-          const judged = several ? [{ box: union(stacks.map((s) => s.box)), items: atoms }] : stacks;
+          // The value, the dots and a tie's handle lie on the last line of a list's row whose name stands over the rest, beside its words there.
+          const lying = el.matches('[data-row-build="over"] > [data-row-button]') ? Array.from(el.parentElement!.children).filter((n) => n !== el && shown(n)).map((n) => boxes(n).border) : [];
+          const several = stacks.some((s) => linesOf(s.items).length > 1) || wrapped || lying.length > 0;
+          const judged = several ? [{ box: union([...stacks.map((s) => s.box), ...lying]), items: atoms }] : stacks;
           for (const s of judged) {
             const off = mid(s.box) - mid(b.inner);
             if (Math.abs(round(off)) > LIMIT) {

@@ -132,7 +132,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   // Time, Sound, Initiative, Log, Members
   { file: "client/features/clock/TimePanel.tsx", sites: 12, ...ROOM_PANELS },
   { file: "client/features/combat/TurnCard.tsx", sites: 10, ...ROOM_PANELS },
-  { file: "client/features/encounter/Row.tsx", sites: 35, ...ROOM_PANELS },
+  { file: "client/features/encounter/Row.tsx", sites: 36, ...ROOM_PANELS },
   { file: "client/features/sound/panel/EffectsBoard.tsx", sites: 8, ...ROOM_PANELS },
   { file: "client/features/sound/panel/LoopsSection.tsx", sites: 6, ...ROOM_PANELS },
   { file: "client/features/sound/panel/NowPlaying.tsx", sites: 19, ...ROOM_PANELS },
@@ -917,6 +917,7 @@ export const PRIMITIVES: readonly string[] = [
   "client/features/encounter/RechargeCard.tsx#RechargeCard",
   "client/features/encounter/Row.tsx#CompanionMenu",
   "client/features/encounter/Row.tsx#CompanionRow",
+  "client/features/encounter/Row.tsx#CreatureLine",
   "client/features/encounter/Row.tsx#DragHandle",
   "client/features/encounter/Row.tsx#EntryRow",
   "client/features/encounter/Row.tsx#InitiativeRoll",

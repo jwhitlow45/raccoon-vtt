@@ -2172,7 +2172,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
         // Where LA and LR fit on a line side by side, they share it.
         const pair = await row.locator("[data-row-button]").evaluate((button) => {
           const doc = button.ownerDocument;
-          const line = doc.getElementById(button.getAttribute("aria-describedby") ?? "");
+          const line = (button.getAttribute("aria-describedby") ?? "").split(" ").map((id: string) => doc.getElementById(id)).find((part: { textContent: string | null } | null) => part?.textContent?.includes("LA "));
           if (!line) return null;
           // Each with the dot after it, which goes where its word goes.
           const tag = (lead: string) => [...line.querySelectorAll("span")].find((el) => el.children.length === 0 && new RegExp(`^${lead} \\d+/\\d+$`).test(el.textContent ?? ""))?.parentElement?.getBoundingClientRect();

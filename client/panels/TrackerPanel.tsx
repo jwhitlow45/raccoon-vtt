@@ -624,6 +624,8 @@ function EntryList(props: { close(): void }) {
   const dragRef = useRef<DragState | null>(null);
   dragRef.current = drag;
   const rows = useRef(new Map<string, HTMLLIElement>());
+  const order = useRef<HTMLOListElement>(null);
+  const linePx = useWidth(order, entries.length > 0);
 
   // A change from the server mid-drag can move rows under the finger, so the drag gives up.
   useEffect(() => setDrag(null), [entries]);
@@ -708,7 +710,7 @@ function EntryList(props: { close(): void }) {
   }
 
   return (
-    <ol {...guard} style={{ margin: 0, padding: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 0 }}>
+    <ol ref={order} {...guard} style={{ margin: 0, padding: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 0 }}>
       {entries.map((entry, index) => {
         const run = tieRun(entries, index);
         const tied = run.end - run.start > 1;
@@ -736,6 +738,7 @@ function EntryList(props: { close(): void }) {
             onShow={() => show(entry.tokenId)}
             onShowToken={show}
             drag={rowDrag}
+            linePx={linePx}
             rowRef={(el) => {
               if (el) rows.current.set(entry.id, el);
               else rows.current.delete(entry.id);
@@ -745,6 +748,22 @@ function EntryList(props: { close(): void }) {
       })}
     </ol>
   );
+}
+
+/** An element's width while `on`, kept current as it resizes. 0 until measured. */
+function useWidth(ref: RefObject<HTMLElement | null>, on: boolean): number {
+  const [px, setPx] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!on || !el) return;
+    const measure = () => setPx(el.clientWidth);
+    measure();
+    // Committed in the observer's callback, before the frame paints, so no frame shows the rows built for the old width.
+    const observer = new ResizeObserver(() => flushSync(measure));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [ref, on]);
+  return px;
 }
 
 function ValueEntryFromView(props: { onDone(): void }) {

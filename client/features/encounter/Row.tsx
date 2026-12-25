@@ -46,6 +46,9 @@ import { CreatureUses, useUsesPresence } from "../combat/CombatUses.tsx";
 import { markChips } from "../combat/logic.ts";
 import { offersLair, useLairCounts } from "../combat/state.ts";
 import { useLabels } from "../../state/labels.ts";
+import { useBoardFontEpoch } from "../../canvas/boardFont.ts";
+import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
+import { endPx, HANDLE_OUT, HANDLE_PX, nameFits, nameRoom, ROW_BOX, ROW_GAP, rowBuild, rowName, VALUE_BOX_PX, type RowBuild, type RowParts } from "./rowBuild.ts";
 
 export type RowDrag = {
   /** Pointer handlers for the drag handle. Absent when the row has no tie to reorder. */
@@ -86,10 +89,12 @@ export function EntryRow(props: {
   /** A tap on a companion listed under the row, which does what a row tap does for its token. */
   onShowToken(tokenId: string): void;
   drag: RowDrag | null;
+  /** The order's width, which says how the row is built (rowBuild.ts). 0 until it is measured. */
+  linePx?: number;
   rowRef: Ref<HTMLLIElement>;
 }) {
   const labels = useLabels();
-  const { entry, active, role, mine } = props;
+  const { entry, active, role, mine, linePx = 0 } = props;
   const dm = role === "dm";
   // With typed totals off a player rolls their initiative and never types it (shared/permissions.ts playersTypeTotals).
   const typeTotals = useRoomView((s) => playersTypeTotals(s.view?.meta.settings ?? {}));
@@ -105,7 +110,6 @@ export function EntryRow(props: {
   const hp = hpLess(actor, token) ? NO_HP : hpView(actor);
   // The AC shield, first on the second line, which is the row button's description (docs/design/design-v1-combat-flow.md 3.3).
   const ac = rowAc(actor, token);
-  const lineId = useId();
   // The companions listed under the row, and whose they are (docs/design/design-v1-combat-flow.md 3.6.7).
   const tokens = useRoomView((s) => s.view?.tokens);
   const companions = useMemo(() => (tokens ? nestedCompanions({ tokens }, entry, labels) : NO_COMPANIONS), [tokens, entry]);
@@ -143,17 +147,23 @@ export function EntryRow(props: {
   // A player character's own stat block, or the shape it takes, opens from its row for the DM and its players, on its token (docs/design/design-v1-pc-stats.md 7.4).
   const pcBlock = (dm || mine) && token !== undefined && "ref" in token.actor && (character?.stats !== undefined || character?.actor.srdId !== undefined);
   const drag = props.drag;
-  const slotted = drag?.handle !== undefined;
+  // The sign's button takes the handle's room while a value is typed. Nobody drags then.
+  const [typing, setTyping] = useState(false);
+  const slotted = drag?.handle !== undefined && !typing;
   // Whoever rolls this creature's initiative rolls it from the row: a player their own, the DM a creature no player plays (docs/design/design-v1-roll-options.md 4.5).
   const creature = useMemo(() => rowCreature(entry.tokenId, entry.characterId), [entry.tokenId, entry.characterId]);
   const rolls = creature !== null && (mine || (dm && !playerOwned));
   const [rollAt, setRollAt] = useState<RollAt | null>(null);
-  const lineRef = useRef<HTMLDivElement>(null);
-  const linePx = useWidth(lineRef, rolls);
   const rolling = useRowResult(rollRow(entry.id)).waiting;
   const rollButton = rolls && creature ? <InitiativeRoll entry={entry} creature={creature} name={name} onRolled={setRollAt} /> : null;
+  const parts = { linePx, picturePx: PICTURE_PX, handle: slotted, end: endPx(DOTS_PX, typing) };
+  useBoardFontEpoch();
   // Beside the box only while the row has no value: a set row's Roll waits in its options as "Roll again", so a stray tap mid-fight never reorders it (W7B-P-6).
-  const rollBeside = entry.value === null && rollFitsBeside(linePx, slotted);
+  const rollBeside = entry.value === null && rolls && rollFitsBeside(mine ? null : name, { ...parts, end: endPx(DOTS_PX, false) });
+  // A player knows their own creature by its first letters, and looks for its Roll. The DM's own rows may differ in their last word alone.
+  const oneLine = rollBeside && mine;
+  const build = oneLine ? "beside" : rowBuild(name, parts, theme.font.input);
+  const indent = optionsIndent(drag?.handle !== undefined && build === "beside");
 
   const rowStyle: CSSProperties = {
     position: "relative",
@@ -175,82 +185,67 @@ export function EntryRow(props: {
       data-entry-row=""
       data-standard-row={companions.length === 0 && !props.expanded ? "" : undefined}
     >
-      <div ref={lineRef} style={{ paddingBlock: ROW_AIR_PX }}>
-        <Line>
-        {drag?.handle ? <DragHandle handle={drag.handle} dragging={drag.dragging} name={name} /> : null}
-        <button
-          type="button"
-          data-row-button=""
-          onClick={props.onShow}
-          aria-label={`${name}${active ? ", acting now" : ""}. ${props.picking ? "Pick for the shared HP entry" : "Show it on the map with its actions"}`}
-          aria-describedby={lineId}
-          aria-pressed={props.picking ? props.selected : undefined}
-          style={{
-            ...ROW_BUTTON,
-            background: active ? theme.color.turnTint : theme.color.surfaceRaised,
-            borderColor: props.selected ? theme.color.accent : active ? theme.color.accentSoft : "transparent",
-          }}
-        >
-          <Portrait entry={entry} size={36} ring={active ? theme.color.accentSoft : undefined} dim={dead || muted} />
-          <span style={{ flex: 1, minWidth: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(0.5) }}>
-            <span
-              data-row-name=""
-              style={{
-                ...WHOLE_NAME,
-                fontSize: theme.font.input,
-                fontWeight: active ? theme.weight.bold : theme.weight.strong,
-                color: dead || muted ? theme.color.textMuted : active ? theme.color.accentSoft : theme.color.text,
-                textDecoration: dead ? "line-through" : undefined,
-              }}
-            >
-              {name}
+      <CreatureLine
+        build={build}
+        handle={slotted ? <DragHandle handle={drag.handle!} dragging={drag.dragging} name={name} /> : null}
+        endPx={parts.end}
+        onClick={props.onShow}
+        label={`${name}${active ? ", acting now" : ""}. ${props.picking ? "Pick for the shared HP entry" : "Show it on the map with its actions"}`}
+        pressed={props.picking ? props.selected : undefined}
+        box={{
+          background: active ? theme.color.turnTint : theme.color.surfaceRaised,
+          borderColor: props.selected ? theme.color.accent : active ? theme.color.accentSoft : "transparent",
+        }}
+        picture={<Portrait entry={entry} size={build === "over" ? SMALL_PICTURE_PX : PICTURE_PX} ring={active ? theme.color.accentSoft : undefined} dim={dead || muted} />}
+        name={name}
+        nameStyle={{
+          ...(oneLine ? ONE_LINE : null),
+          fontSize: theme.font.input,
+          fontWeight: active ? theme.weight.bold : theme.weight.strong,
+          color: dead || muted ? theme.color.textMuted : active ? theme.color.accentSoft : theme.color.text,
+          textDecoration: dead ? "line-through" : undefined,
+        }}
+        numbers={linePart("numbers", [ac !== null ? <AcBadge ac={ac} size="sm" /> : null, hp.kind !== "none" ? <DescribedHp hp={hp} dead={dead} /> : null])}
+        facts={[
+          wordsPart("state", [
+            reminder ? <RollBadge kind={reminder} /> : null,
+            dm && entry.hidden ? <StateWord>Hidden</StateWord> : null,
+            secret ? <StateWord title={SECRET_ROW.help}>{SECRET_ROW.label}</StateWord> : null,
+            readied ? <StateWord tone="turn">Readied</StateWord> : null,
+            entry.reactionUsed ? <StateWord>Reaction used</StateWord> : null,
+            companionOf !== undefined ? <StateWord>Companion of {companionOf}</StateWord> : null,
+            link.riding !== null ? <StateWord>{link.riding}</StateWord> : null,
+            floorName !== null ? (
+              <StateWord>
+                <Icon name="floors" size={theme.font.small} style={{ display: "inline", verticalAlign: "-0.15em", marginInlineEnd: theme.space(1) }} />
+                {floorName}
+              </StateWord>
+            ) : null,
+            // Lair is what a legendary creature's counts are higher by, so it stands before them.
+            entry.inLair ? <StateWord>Lair</StateWord> : null,
+            legendary && legendary.actionsMax > 0 ? (
+              <StateWord tone="turn">
+                LA {legendary.actionsMax - legendary.actionsUsed}/{legendary.actionsMax}
+              </StateWord>
+            ) : null,
+            legendary && legendary.resistMax > 0 ? (
+              <StateWord tone="turn">
+                LR {legendary.resistMax - legendary.resistUsed}/{legendary.resistMax}
+              </StateWord>
+            ) : null,
+          ]),
+          link.controlled !== null ? (
+            // A sentence, so it has a line of its own, which wraps on a phone.
+            <span data-controlled-by="" style={{ flexBasis: "100%", minWidth: 0, overflowWrap: "anywhere" }}>
+              {link.controlled}
             </span>
-            <span id={lineId} style={ROW_FACTS}>
-              <DescribedItems
-                items={[
-                  linePart("numbers", [ac !== null ? <AcBadge ac={ac} size="sm" /> : null, hp.kind !== "none" ? <DescribedHp hp={hp} dead={dead} /> : null]),
-                  wordsPart("state", [
-                    reminder ? <RollBadge kind={reminder} /> : null,
-                    dm && entry.hidden ? <StateWord>Hidden</StateWord> : null,
-                    secret ? <StateWord title={SECRET_ROW.help}>{SECRET_ROW.label}</StateWord> : null,
-                    readied ? <StateWord tone="turn">Readied</StateWord> : null,
-                    entry.reactionUsed ? <StateWord>Reaction used</StateWord> : null,
-                    companionOf !== undefined ? <StateWord>Companion of {companionOf}</StateWord> : null,
-                    link.riding !== null ? <StateWord>{link.riding}</StateWord> : null,
-                    floorName !== null ? (
-                      <StateWord>
-                        <Icon name="floors" size={theme.font.small} style={{ display: "inline", verticalAlign: "-0.15em", marginInlineEnd: theme.space(1) }} />
-                        {floorName}
-                      </StateWord>
-                    ) : null,
-                    // Lair is what a legendary creature's counts are higher by, so it stands before them.
-                    entry.inLair ? <StateWord>Lair</StateWord> : null,
-                    legendary && legendary.actionsMax > 0 ? (
-                      <StateWord tone="turn">
-                        LA {legendary.actionsMax - legendary.actionsUsed}/{legendary.actionsMax}
-                      </StateWord>
-                    ) : null,
-                    legendary && legendary.resistMax > 0 ? (
-                      <StateWord tone="turn">
-                        LR {legendary.resistMax - legendary.resistUsed}/{legendary.resistMax}
-                      </StateWord>
-                    ) : null,
-                  ]),
-                  link.controlled !== null ? (
-                    // A sentence, so it has a line of its own, which wraps on a phone.
-                    <span data-controlled-by="" style={{ flexBasis: "100%", minWidth: 0, overflowWrap: "anywhere" }}>
-                      {link.controlled}
-                    </span>
-                  ) : null,
-                  dm ? spentWords(actor?.uses) : null,
-                  effects.length > 0 ? <Chips effects={effects} max={6} /> : null,
-                ]}
-              />
-            </span>
-          </span>
-        </button>
-        {rollBeside ? rollButton : null}
-        <ValueBox entry={entry} name={name} editable={dm || (mine && typeTotals)} rolling={rolls && rolling} />
+          ) : null,
+          dm ? spentWords(actor?.uses) : null,
+          effects.length > 0 ? <Chips effects={effects} max={6} /> : null,
+        ]}
+      >
+        {rollBeside && !typing ? rollButton : null}
+        <ValueBox entry={entry} name={name} editable={dm || (mine && typeTotals)} rolling={rolls && rolling} onTyping={setTyping} />
         {dm || mine ? (
           <Open sign="dots" open={props.expanded} onClick={props.onExpand}>
             {`${name} options`}
@@ -259,15 +254,15 @@ export function EntryRow(props: {
           // Keeps the value column lined up with rows that have options.
           <span style={{ width: DOTS_PX, flex: "none" }} />
         )}
-        </Line>
-      </div>
-      {rollAt ? <RollLanding at={rollAt} indent={optionsIndent(slotted)} /> : null}
+      </CreatureLine>
+      {rollAt ? <RollLanding at={rollAt} indent={indent} /> : null}
       {props.expanded ? (
         <RowMenu
           entry={entry}
           name={name}
           role={role}
           drag={drag}
+          indent={indent}
           roll={rollBeside ? null : rollButton}
           target={rowTarget({ tokens: token ? { [token.id]: token } : {}, characters: character ? { [character.id]: character } : {} }, entry)}
           readied={readied}
@@ -281,7 +276,7 @@ export function EntryRow(props: {
         // After the row's options, so those stay under the dots that opened them.
         <ul aria-label={`Acting on ${rowOwner ?? name}'s turn`} style={{ margin: 0, padding: `0 0 ${theme.space(1)}px`, display: "grid", gridTemplateColumns: "minmax(0, 1fr)" }}>
           {companions.map((c) => (
-            <CompanionRow key={c.id} token={c} characterName={rowOwner ?? name} entryId={entry.id} role={role} onShow={() => props.onShowToken(c.id)} />
+            <CompanionRow key={c.id} token={c} characterName={rowOwner ?? name} entryId={entry.id} role={role} linePx={linePx} onShow={() => props.onShowToken(c.id)} />
           ))}
         </ul>
       ) : null}
@@ -298,19 +293,20 @@ const DOTS_PX = theme.touch - KIND_SIZES.hang;
 /** How far a companion stands in under its character's row. */
 const COMPANION_INDENT = theme.space(6);
 
+/** A row's picture, and the smaller one of a row whose name stands over the rest, where it shares the name's line. A companion's is small in both. */
+const PICTURE_PX = 36;
+const SMALL_PICTURE_PX = 28;
+
 /** The button that is most of a row: a filled box, so it reads as one thing to tap beside the row's number. */
 const ROW_BUTTON: CSSProperties = {
   flex: "1 1 0",
   minWidth: 0,
   boxSizing: "border-box",
-  display: "flex",
-  alignItems: "center",
-  gap: theme.space(2),
   minHeight: KIND_SIZES.line,
-  padding: `${theme.space(1)}px ${theme.space(2)}px`,
+  padding: `${theme.space(1)}px ${ROW_BOX.pad}px`,
   background: theme.color.surfaceRaised,
   borderRadius: theme.radius.md,
-  borderWidth: theme.line.strong,
+  borderWidth: ROW_BOX.edge,
   borderStyle: "solid",
   borderColor: "transparent",
   color: theme.color.text,
@@ -318,16 +314,102 @@ const ROW_BUTTON: CSSProperties = {
   textAlign: "start",
   cursor: "pointer",
 };
+const BUTTON_BESIDE: CSSProperties = { ...ROW_BUTTON, display: "flex", alignItems: "center", gap: ROW_GAP };
+/** The room over the picture and the name, and under the line the handle and the value stand on. */
+const OVER_PAD = theme.space(0.75);
+const BUTTON_OVER: CSSProperties = { ...ROW_BUTTON, padding: `${OVER_PAD}px ${ROW_BOX.pad}px`, display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", alignItems: "center", gap: `${theme.space(0.5)}px ${ROW_GAP}px` };
+const WORDS: CSSProperties = { flex: 1, minWidth: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(0.5) };
 
-/** A creature's name in its row, never cut: a long one goes on in the next line, and a word longer than the line breaks in it. */
-const WHOLE_NAME: CSSProperties = { overflowWrap: "anywhere", hyphens: "auto", lineHeight: theme.leading.tight };
+/** Beside its Roll, a player's own name stays on one line. */
+const ONE_LINE: CSSProperties = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
+/** A creature's name in its row, never cut but in that one place: a long one goes on in the next line, and only a word longer than the line breaks in it. */
+const WHOLE_NAME: CSSProperties = { overflowWrap: "anywhere", hyphens: "manual", lineHeight: theme.leading.tight };
 
 /** A row's second line, the button's description. */
 const ROW_FACTS: CSSProperties = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: `${theme.space(1)}px ${theme.space(2)}px`, fontSize: theme.font.small, color: theme.color.textMuted, fontVariantNumeric: "tabular-nums" };
 
+/**
+ * A creature's own line: its button, with its picture, its name and what is
+ * known of it, then `children`, the controls that end the line, `endPx` wide.
+ *
+ * Where the name has no room beside all that (rowBuild.ts), the button takes
+ * the whole width, with the name on its first line. The handle and the
+ * controls then lie on its last line, beside AC and HP, which leave them
+ * their room.
+ */
+function CreatureLine(props: {
+  build: RowBuild;
+  handle?: ReactNode;
+  endPx: number;
+  onClick(): void;
+  label: string;
+  pressed?: boolean;
+  box?: CSSProperties;
+  picture: ReactNode;
+  name: string;
+  nameStyle: CSSProperties;
+  numbers: ReactNode;
+  facts: readonly ReactNode[];
+  children: ReactNode;
+}) {
+  const { build, handle, numbers } = props;
+  const over = build === "over";
+  const numbersId = useId();
+  const factsId = useId();
+  const name = (
+    <span data-row-name="" style={{ ...WHOLE_NAME, ...props.nameStyle }}>
+      {rowName(props.name)}
+    </span>
+  );
+  const facts = props.facts.some((item) => item !== null && item !== false && item !== undefined);
+  return (
+    <div data-row-build={build} style={{ position: "relative", display: "flex", alignItems: "center", gap: ROW_GAP, paddingBlock: ROW_AIR_PX }}>
+      {handle ? <div style={over ? { position: "absolute", insetInlineStart: ROW_BOX.edge, insetBlockEnd: ROW_AIR_PX + ROW_BOX.edge + OVER_PAD } : { flex: "none", marginInline: `${-HANDLE_OUT}px ${-ROW_GAP}px` }}>{handle}</div> : null}
+      <button type="button" data-row-button="" onClick={props.onClick} aria-label={props.label} aria-describedby={over && facts ? `${numbersId} ${factsId}` : numbersId} aria-pressed={props.pressed} style={{ ...(over ? BUTTON_OVER : BUTTON_BESIDE), ...props.box }}>
+        {props.picture}
+        {over ? (
+          <>
+            <span style={WORDS}>
+              {name}
+              {facts ? (
+                <span id={factsId} style={ROW_FACTS}>
+                  <DescribedItems items={props.facts} />
+                </span>
+              ) : null}
+            </span>
+            <span
+              id={numbersId}
+              style={{
+                ...ROW_FACTS,
+                gridColumn: "1 / -1",
+                minHeight: theme.touch,
+                paddingInlineStart: handle ? theme.touch - ROW_BOX.pad : 0,
+                paddingInlineEnd: props.endPx + ROW_GAP,
+              }}
+            >
+              {numbers}
+              {facts ? <span style={VISUALLY_HIDDEN}>, </span> : null}
+            </span>
+          </>
+        ) : (
+          <span style={WORDS}>
+            {name}
+            <span id={numbersId} style={ROW_FACTS}>
+              <DescribedItems items={[numbers, ...props.facts]} />
+            </span>
+          </span>
+        )}
+      </button>
+      <div style={over ? { position: "absolute", insetInlineEnd: ROW_BOX.edge + ROW_BOX.pad, insetBlockEnd: ROW_AIR_PX + ROW_BOX.edge + OVER_PAD } : { flex: "none" }}>
+        <Line>{props.children}</Line>
+      </div>
+    </div>
+  );
+}
+
 /** Where a row's options start: under its button's own words, after the handle where it has one. */
 function optionsIndent(slotted: boolean): number {
-  return (slotted ? theme.touch + theme.space(2) : 0) + theme.space(2) + theme.line.strong;
+  return (slotted ? HANDLE_PX : 0) + theme.space(2) + theme.line.strong;
 }
 
 /**
@@ -360,7 +442,7 @@ const NO_HP: HpView = { kind: "none" };
  * and its owners, its dots open, for the DM, Revive, then its uses, Reaction,
  * Ready and its stat block.
  */
-function CompanionRow(props: { token: Token; characterName: string; entryId: string; role: "dm" | "player"; onShow(): void }) {
+function CompanionRow(props: { token: Token; characterName: string; entryId: string; role: "dm" | "player"; linePx: number; onShow(): void }) {
   const labels = useLabels();
   const { token, role } = props;
   const dm = role === "dm";
@@ -368,7 +450,6 @@ function CompanionRow(props: { token: Token; characterName: string; entryId: str
   const memberId = useRoomView((s) => s.you?.memberId);
   const characters = useRoomView((s) => s.view?.characters);
   const playerOwned = useRoomView((s) => (s.view ? playerPlays(s.view, { token }) : false));
-  const lineId = useId();
   const name = displayName(token, labels);
   const actor = "inline" in token.actor ? (token.actor.inline as ProjectedActor) : undefined;
   const hp = hpLess(actor, token) ? NO_HP : hpView(actor);
@@ -381,53 +462,39 @@ function CompanionRow(props: { token: Token; characterName: string; entryId: str
   const playerBlock = useCompanionBlockOpens(!dm && owner ? token : undefined);
   return (
     <li style={{ listStyle: "none" }} data-companion-row="">
-      <div style={{ paddingBlock: ROW_AIR_PX, paddingInlineStart: COMPANION_INDENT }}>
-        <Line>
-        <button
-          type="button"
-          data-row-button=""
+      <div style={{ paddingInlineStart: COMPANION_INDENT }}>
+        <CreatureLine
+          build={rowBuild(name, { linePx: props.linePx > 0 ? props.linePx - COMPANION_INDENT : 0, picturePx: SMALL_PICTURE_PX, handle: false, end: DOTS_PX }, theme.font.body14)}
+          endPx={DOTS_PX}
           onClick={props.onShow}
-          aria-label={`${name}, acts on ${props.characterName}'s turn. Show it on the map with its actions.`}
-          aria-describedby={lineId}
-          style={ROW_BUTTON}
+          label={`${name}, acts on ${props.characterName}'s turn. Show it on the map with its actions.`}
+          picture={<Portrait entry={{ tokenId: token.id }} size={SMALL_PICTURE_PX} dim={dead} />}
+          name={name}
+          nameStyle={{
+            fontSize: theme.font.body14,
+            fontWeight: theme.weight.strong,
+            color: dead ? theme.color.textMuted : theme.color.text,
+            textDecoration: dead ? "line-through" : undefined,
+          }}
+          numbers={linePart("numbers", [ac !== null ? <AcBadge ac={ac} size="sm" /> : null, hp.kind !== "none" ? <DescribedHp hp={hp} dead={dead} /> : null])}
+          facts={[
+            wordsPart("state", [
+              dm && token.visibility === "dm" ? <StateWord>Hidden</StateWord> : null,
+              readied ? <StateWord tone="turn">Readied</StateWord> : null,
+              spent ? <StateWord>Reaction used</StateWord> : null,
+            ]),
+            dm ? spentWords(actor?.uses) : null,
+            effects.length > 0 ? <Chips effects={effects} max={6} /> : null,
+          ]}
         >
-          <Portrait entry={{ tokenId: token.id }} size={28} dim={dead} />
-          <span style={{ flex: 1, minWidth: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(0.5) }}>
-            <span
-              style={{
-                ...WHOLE_NAME,
-                fontSize: theme.font.body14,
-                fontWeight: theme.weight.strong,
-                color: dead ? theme.color.textMuted : theme.color.text,
-                textDecoration: dead ? "line-through" : undefined,
-              }}
-            >
-              {name}
-            </span>
-            <span id={lineId} style={ROW_FACTS}>
-              <DescribedItems
-                items={[
-                  linePart("numbers", [ac !== null ? <AcBadge ac={ac} size="sm" /> : null, hp.kind !== "none" ? <DescribedHp hp={hp} dead={dead} /> : null]),
-                  wordsPart("state", [
-                    dm && token.visibility === "dm" ? <StateWord>Hidden</StateWord> : null,
-                    readied ? <StateWord tone="turn">Readied</StateWord> : null,
-                    spent ? <StateWord>Reaction used</StateWord> : null,
-                  ]),
-                  dm ? spentWords(actor?.uses) : null,
-                  effects.length > 0 ? <Chips effects={effects} max={6} /> : null,
-                ]}
-              />
-            </span>
-          </span>
-        </button>
-        {dm || owner ? (
-          <Open sign="dots" open={open} onClick={() => setOpen((o) => !o)}>
-            {`${name} options`}
-          </Open>
-        ) : (
-          <span style={{ width: DOTS_PX, flex: "none" }} />
-        )}
-        </Line>
+          {dm || owner ? (
+            <Open sign="dots" open={open} onClick={() => setOpen((o) => !o)}>
+              {`${name} options`}
+            </Open>
+          ) : (
+            <span style={{ width: DOTS_PX, flex: "none" }} />
+          )}
+        </CreatureLine>
       </div>
       {open && (dm || owner) ? (
         <CompanionMenu
@@ -525,8 +592,8 @@ function DragHandle(props: { handle: NonNullable<RowDrag["handle"]>; dragging: b
  * where its number will stand, so the row's Roll keeps its words and its
  * width.
  */
-function ValueBox(props: { entry: InitEntry; name: string; editable: boolean; rolling: boolean }) {
-  const { entry } = props;
+function ValueBox(props: { entry: InitEntry; name: string; editable: boolean; rolling: boolean; onTyping(typing: boolean): void }) {
+  const { entry, onTyping } = props;
   const { send, waiting } = useSend();
   const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -539,6 +606,9 @@ function ValueBox(props: { entry: InitEntry; name: string; editable: boolean; ro
     if (text === null && dropped.current) button.current?.focus({ preventScroll: true });
     dropped.current = false;
   }, [text]);
+  // Before the frame that shows the box, which is wider with its sign's button.
+  const typing = text !== null;
+  useLayoutEffect(() => onTyping(typing), [typing, onTyping]);
 
   const commit = () => {
     if (text === null) return;
@@ -639,9 +709,6 @@ function ValueBox(props: { entry: InitEntry; name: string; editable: boolean; ro
   );
 }
 
-/** The value box's width, which a row's Roll measures its room against. */
-const VALUE_BOX_PX = 52;
-
 /** The row a tap rolled for, whose words show under it until it lands (the write itself is the room's, useWatchInitiative). */
 type RollAt = { entryId: string };
 
@@ -659,43 +726,20 @@ function rowCreature(tokenId: string | undefined, characterId: string | undefine
   return null;
 }
 
-/** An element's width while `on`, kept current as it resizes. 0 until measured. */
-function useWidth(ref: RefObject<HTMLElement | null>, on: boolean): number {
-  const [px, setPx] = useState(0);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!on || !el) return;
-    const measure = () => setPx(el.clientWidth);
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [ref, on]);
-  return px;
-}
-
 /** How wide "Roll +10" is, the widest a bonus makes it. */
 const ROLL_PX = 84;
-/** The least a name keeps beside Roll: room for a word such as "Goblin" in one piece. */
+/** The least a name keeps beside Roll, so a short one keeps its AC and HP on one line. */
 const NAME_MIN_PX = 64;
 
 /**
- * Whether a row's line has room for Roll before its value box with 64 px
- * left for the name. The line holds the drag handle where the row has one,
- * the row's button around the name (its edges, its side padding, the 36 px
- * portrait and the gap after it), Roll, the box and the options' dots, 8 px
- * apart. That is 320 px, as on a 360 px phone, and 372 px for a row with a
- * handle. On a narrower line, such as the side panel's, Roll waits in the
- * row's options instead, so the name is never squeezed out. An unmeasured
- * line (0) has no room.
+ * Whether a row's line has room for Roll before its value box with the name
+ * still whole beside it, or with the start of one that may be cut (null).
+ * On a narrower line Roll waits in the row's options instead, so the name is
+ * never squeezed out. An unmeasured line (0) has no room.
  */
-function rollFitsBeside(linePx: number, slotted: boolean): boolean {
-  const gap = theme.space(2);
-  const slot = slotted ? theme.touch + gap : 0;
-  const button = 2 * (theme.line.strong + theme.space(2)) + 36 + theme.space(2);
-  const rest = gap + ROLL_PX + gap + VALUE_BOX_PX + gap + DOTS_PX;
-  return linePx - slot - button - rest >= NAME_MIN_PX;
+function rollFitsBeside(name: string | null, parts: RowParts): boolean {
+  const room = nameRoom(parts) - ROLL_PX - ROW_GAP;
+  return room >= NAME_MIN_PX && (name === null || nameFits(name, room, theme.font.input));
 }
 
 /**
@@ -819,6 +863,8 @@ function RowMenu(props: {
   name: string;
   role: "dm" | "player";
   drag: RowDrag | null;
+  /** Where its parts start. */
+  indent: number;
   /** The row's creature for effect ops, when this view holds it. */
   target: ActorTarget | null;
   readied: Effect | undefined;
@@ -859,7 +905,7 @@ function RowMenu(props: {
   return (
     <div
       data-row-options=""
-      style={{ ...OPTIONS, paddingInlineStart: optionsIndent(drag?.handle !== undefined) }}
+      style={{ ...OPTIONS, paddingInlineStart: props.indent }}
     >
       {/* The creature's things first, in its Combat section's order, then the row's own setup, then Remove (docs/design/design-v1-token-sections.md 4). */}
       {dm && props.revive && props.target ? (

@@ -46,6 +46,11 @@ export function measureLabel(text: string, px: number): number {
   return measureWith(`${LABEL_WEIGHT} ${px}px ${LABEL_FAMILY}`, text, 0.58, px);
 }
 
+/** The width of a panel's words in the interface font, before the interface size's zoom, as layout px are. */
+export function measureWords(text: string, px: number, weight: number): number {
+  return measureWith(`${weight} ${px}px ${LABEL_FAMILY}`, text, 0.58, px);
+}
+
 /** A pill's width: bold in `family` at `px`, the widest of its lines. */
 export function measurePill(text: string, px: number, family: string): number {
   return Math.max(...text.split("\n").map((line) => measureWith(`bold ${px}px ${family}`, line, 0.62, px)));

@@ -4429,6 +4429,12 @@ const CASES = `
 <div data-case="row-button-off">
   <div style="display: flex; align-items: center; gap: 4px"><button data-row-button="" style="height: 72px">Name<br>Elf wizard</button><button style="margin-top: 6px">20</button></div>
 </div>
+<div data-case="row-over-even">
+  <div data-row-build="over" style="position: relative; display: flex"><button data-row-button="" style="flex: 1; height: auto; padding: 4px; display: grid; align-items: center"><span>Name</span><span style="min-height: 44px; display: flex; align-items: center">20/20</span></button><div style="position: absolute; right: 8px; bottom: 5px"><button>20</button></div></div>
+</div>
+<div data-case="row-over-off">
+  <div data-row-build="over" style="position: relative; display: flex"><button data-row-button="" style="flex: 1; height: auto; padding: 4px 4px 14px; display: grid; align-items: center"><span>Name</span><span style="min-height: 44px; display: flex; align-items: center">20/20</span></button><div style="position: absolute; right: 8px; bottom: 15px"><button>20</button></div></div>
+</div>
 <div data-case="row-even-heights">
   <div style="display: flex; align-items: center; gap: 4px"><button>One</button><button>Two</button></div>
 </div>
@@ -5167,6 +5173,9 @@ export function helperTest(): void {
       await caught("row-button-short", "row-height");
       await caught("row-button-beside", "row-height");
       await caught("row-button-off", "row");
+      // Where the name stands over the rest, the value on the last line is set in the row's middle with the words.
+      await passes("row-over-even");
+      await caught("row-over-off", "center");
       await passes("row-even-heights");
       // A mixed row is judged by the alignment most of its parts take.
       await caught("mixed-start", "row");
@@ -6857,10 +6866,13 @@ async function trackerRowScreen(sweep: Sweep, page: Page): Promise<void> {
       type El = { getAttribute(n: string): string | null; ownerDocument: { getElementById(id: string): { setAttribute(n: string, v: string): void } | null } };
       let marked = 0;
       for (const b of buttons as unknown as El[]) {
-        const line = b.ownerDocument.getElementById(b.getAttribute("aria-describedby") ?? "");
-        if (!line) continue;
-        line.setAttribute("data-e2e-state-line", "");
-        marked++;
+        // Two lines where the name stands over the rest: its states under it, and its numbers beside the value.
+        for (const id of (b.getAttribute("aria-describedby") ?? "").split(" ")) {
+          const line = b.ownerDocument.getElementById(id);
+          if (!line) continue;
+          line.setAttribute("data-e2e-state-line", "");
+          marked++;
+        }
       }
       return marked;
     });
