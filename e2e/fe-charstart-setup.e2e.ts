@@ -360,7 +360,7 @@ describe("fe-charstart-setup: a new character's first steps, and its name rename
       {
         step: "statBlock",
         async type() {
-          await sheetOf(dm, "Oswin's stat block").getByRole("button", { name: "D&D Beyond", exact: true }).click();
+          await sheetOf(dm, "Oswin's stat block").getByRole("button", { name: "D&D Beyond…", exact: true }).click();
           const sheet = sheetOf(dm, "D&D Beyond");
           await sheet.getByRole("textbox", { name: "Share link or character number", exact: true }).fill("https://www.dndbeyond.com/characters/678");
           return sheet;

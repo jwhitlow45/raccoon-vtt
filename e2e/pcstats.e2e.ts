@@ -8,6 +8,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { barControl, busyButton, ConsoleWatch, openSideTab, OpSocket, reopenRoom, Shots, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { disabledLookLines } from "./helpers/alignment.ts";
 import { foldLine, foldValue, openGroup } from "./helpers/groups.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 
 /**
  * Stat blocks for player characters end to end (docs/design/design-v1-pc-stats.md
@@ -827,6 +828,8 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
     stillWolf();
     const open = async (words: string) => {
       await openPicker();
+      // Back stands in the header, so this button counts the next press on its spot as the second tap of the one that left it.
+      await pressSettled();
       await picker.getByRole("button", { name: words, exact: true }).click();
       await step.waitFor();
     };
@@ -904,6 +907,7 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
     assert.equal(after.stats!.evasion, true);
     assert.equal(after.stats!.rolls.find((r) => r.name === "Rapier")?.ddb, true);
     assert.equal(after.actor.sheetUrl, "https://www.dndbeyond.com/characters/87654321");
+    await openGroup(panel, "Weapons");
     await panel.locator("[data-pc-stats]").getByText("Rapier.", { exact: false }).waitFor();
   });
 
@@ -911,7 +915,7 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
     const panel = await showBree(ana);
     await panel.getByRole("button", { name: "Edit", exact: true }).click();
     const sheet = editor(ana);
-    await sheet.getByRole("button", { name: "D&D Beyond", exact: true }).click();
+    await sheet.getByRole("button", { name: "D&D Beyond…", exact: true }).click();
     const step = ana.getByRole("dialog", { name: "D&D Beyond" });
     await step.getByRole("button", { name: "Paste its JSON instead" }).click();
     await step.locator("textarea").fill(JSON.stringify(withResources()));

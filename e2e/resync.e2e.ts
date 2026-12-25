@@ -901,7 +901,7 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
     const sheet = editor(ana);
     await sheet.waitFor();
     anaDdb.next({ fixture: faster });
-    await sheet.getByRole("button", { name: "D&D Beyond", exact: true }).click();
+    await sheet.getByRole("button", { name: "D&D Beyond…", exact: true }).click();
     await ana.getByRole("dialog", { name: "D&D Beyond" }).getByRole("button", { name: "Get it", exact: true }).click();
     const read = ana.getByRole("dialog", { name: "Import review" });
     await read.getByText(/^Read from D&D Beyond: Bree Tallow, level 6\./).waitFor();
