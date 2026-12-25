@@ -3,7 +3,9 @@ import { coveredToken, partysToken } from "#shared/players.ts";
 import { floorsOf } from "#shared/rules/floors.ts";
 import { playersChunks } from "#shared/rules/walkWorld.ts";
 import { turnToken } from "../features/encounter/followTurn.ts";
+import { tokenRect } from "../features/find/findToken.ts";
 import { cameraForView, type Camera, type Insets, type Point, type Rect } from "../lib/camera.ts";
+import { onMap } from "../lib/fitTarget.ts";
 import type { ViewToken } from "../lib/scene.ts";
 import { toView, type Live, type View } from "../lib/view.ts";
 import { boardPickFor, liftIn, standsFor, type BoardPick, type DrawnHeightsMemo } from "./boardPick.ts";
@@ -32,11 +34,15 @@ export function openlyPartys(state: Pick<RoomState, "members" | "characters">, t
   return token.visibility === "all" && token.nameHidden !== true && partysToken(state, token) && !coveredToken(state, token);
 }
 
-/** Whether one of the party, as every player knows them, stands on another floor of the scene than this one. */
+/** Whether one of the party, as every player knows them, stands on another floor of the scene than this one. One parked off that floor's map stands on none, as for a first view (firstView.ts firstFocus). */
 export function partyElsewhere(state: Pick<RoomState, "scenes" | "tokens" | "members" | "characters">, sceneId: string): boolean {
-  const others = new Set(floorsOf(state, sceneId).map((f) => f.id));
+  const others = new Map(floorsOf(state, sceneId).map((f) => [f.id, f.bounds]));
   others.delete(sceneId);
-  return others.size > 0 && Object.values(state.tokens).some((t) => others.has(t.sceneId) && openlyPartys(state, t));
+  const stands = (t: Token) => {
+    const bounds = others.get(t.sceneId);
+    return bounds !== undefined && onMap(tokenRect(t), bounds) && openlyPartys(state, t);
+  };
+  return others.size > 0 && Object.values(state.tokens).some(stands);
 }
 
 export type FirstSight = {

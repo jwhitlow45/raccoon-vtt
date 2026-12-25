@@ -396,8 +396,10 @@ describe("what goes out of a DM's map", () => {
       assert.deepEqual(live.camera, plain.camera, "as Fit the map shows it on flat ground");
       const middle = focusFromStage(live, clear);
       assert.ok(Math.abs(middle.x - 15) < 1e-6 && Math.abs(middle.y - 10) < 1e-6, `${middle.x}, ${middle.y}`);
-      change(known, { state: { ...known.state, tokens: { ...known.state.tokens, thorn: { ...thorn, nameHidden: true } } } });
-      assert.equal(known.out(), null, "one who plays under no name is nobody the others know there");
+      for (const [what, more] of [["plays under no name", { nameHidden: true }], ["is parked beside the map", { x: 30 }]] as const) {
+        change(known, { state: { ...known.state, tokens: { ...known.state.tokens, thorn: { ...thorn, ...more } } } });
+        assert.equal(known.out(), null, `one who ${what} stands on no floor`);
+      }
     }
   });
 
