@@ -258,8 +258,17 @@ const INSTEAD = /\b(?:or|instead of)\s+(?:(?:a|an|the)\s+)?$/i;
 const TIME_AHEAD = /^\s*(?:rounds?|turns?|minutes?|hours?|days?|weeks?)\b/i;
 /** Right after a die that names a table: "d100 wild magic table". */
 const TABLE_AHEAD = /^\s*(?:\S+\s+){0,3}(?:table|chart|list)\b/i;
-/** Joined to the roll and dice but for a slip: "+ dX", "- 2dd8", "and 1dx", "+ ld8". */
-const NEAR_DICE = /(?:[+,;&]|(?<=^|\s)[-\u2212]|\b(?:and|plus|with)\b)\s*(?:[\p{L}\d?]{0,2}d+\d|(?:[\dx?]*d+[\dx?]+|[\dx?]+d+)(?![\p{L}\p{N}]))|\+\s*d(?![\p{L}\p{N}])/iu;
+/** Joined to the roll and dice but for a slip: "+ dX", "- 2dd8", "and 1dx", "+ ld8", "+ dQ cold". */
+const NEAR_DICE = new RegExp(
+  `(?:[+,;&]|(?<=^|\\s)[-\\u2212]|\\b(?:and|plus|with)\\b)\\s*(?:${[
+    `[\\p{L}\\d?]{0,2}d+\\p{L}?\\d`,
+    `(?:[\\dx?]*d+[\\dx?]+|[\\dx?]+d+)(?![\\p{L}\\p{N}])`,
+    `\\d+d(?!ays?\\b)\\p{L}+`,
+    // A single letter for the sides. "DC", "do" and "Dr" are words, but not right before a type.
+    `d(?:\\p{L}(?=\\s+(?:${TYPES})\\b)|(?![aceijmoru])\\p{L}(?![\\p{L}\\p{N}'\\u2019])|(?![\\p{L}\\p{N}'\\u2019]))`,
+  ].join("|")})`,
+  "iu",
+);
 
 /**
  * Whether words hold something their writer expects to be rolled: dice, or
@@ -363,8 +372,8 @@ function severalRolls(first: Formula, words: string): TypedRolls {
     if (!join || !read || read.error || read.terms.length === 0) return unread(rest);
     const [head, ...more] = read.terms;
     const terms: Formula = join[1] === undefined || join[1] === "+" ? read.terms : [{ ...head!, sign: head!.sign === 1 ? -1 : 1 }, ...more];
-    // "fire + 3 + 1d8 cold" reads as one formula, and its 3 is the fire's.
-    const dice = Math.max(0, terms.findIndex((term) => term.kind === "dice"));
+    // "fire + 3 + 1d8 cold" reads as one formula, and its 3 is the fire's. Without an operator, "fire, 3+1d8 cold", it is the cold's own.
+    const dice = join[1] === undefined ? 0 : Math.max(0, terms.findIndex((term) => term.kind === "dice"));
     part.terms = [...part.terms, ...terms.slice(0, dice)];
     parts.push({ terms: terms.slice(dice), count: join[1] === undefined && diceCount(terms) === 0 });
     rest = read.rest.trimStart();

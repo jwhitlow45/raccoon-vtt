@@ -267,8 +267,8 @@ describe("the field", () => {
       ["2d6 fire (hot)+3 + 1d8 cold", "2d6+3 fire", "1d8 cold"],
       ["2d6 fire - 1d4 bane", "2d6-1d4 fire"],
       ["2d6 fire + 3 + 1d8 cold", "2d6+3 fire", "1d8 cold"],
-      ["2d6 fire (hot) and 3 + 1d8 cold", "2d6+3 fire", "1d8 cold"],
-      ["2d6 fire, 3 + 1d8 cold", "2d6+3 fire", "1d8 cold"],
+      ["2d6 fire (hot) and 3 + 1d8 cold", "2d6 fire", "3+1d8 cold"],
+      ["2d6 fire burn, 3 + 1d8 cold", "2d6 fire", "3+1d8 cold"],
       ["2d6 fire plus 3", "2d6+3 fire"],
       ["2d6 fire - 1 + 1d8 cold", "2d6-1 fire", "1d8 cold"],
       ["2d6 fire burn + 2", "2d6+2 fire"],
@@ -281,6 +281,60 @@ describe("the field", () => {
     assert.equal(severalFor("2d6 fire (blade) + 1d8 cold hex").labels[0], "Fire and Cold damage (blade, hex), Fire");
     assert.equal(severalFor("2d6 fire, burning (hot) + 1d4 bless").labels[0], "fire (burning (hot), bless)");
     assert.equal(severalFor("1d8 slashing blade that hums + 1d8 thunder when it moves away").labels[0], "Slashing and Thunder damage, Slashing", "names too long for a label go");
+  });
+
+  test("texts that were once read wrong keep their reading", () => {
+    const read = (text: string) => {
+      const typed = typedRolls(text);
+      return typed.ok ? typed.rolls.map((r) => `${r.formula} ${r.type ?? `"${r.label}"`}`).join(" | ") : typed.error;
+    };
+    const table: Readonly<Record<string, string>> = {
+      // Dice that only name the roll, and dice that are added.
+      "1d100 on the d100 table": '1d100 "on the d100 table"',
+      "1d20+3 save vs 8d6 fire": '1d20+3 "save vs 8d6 fire"',
+      "1d20+5 d20 table lookup": '1d20+5 "d20 table lookup"',
+      "1d6 Bless + 1d4": "Not understood: Bless + 1d4",
+      // Names after the dice of a part.
+      "2d6+4 piercing + 2d6 sneak attack": "2d6+4+2d6 piercing",
+      "1d10 force + 1d6 necrotic hex": "1d10 force | 1d6 necrotic",
+      "1d8 slashing + 7 poison": "Needs dice: 7 Poison",
+      // A number before dice is the part's own, unless an operator adds it to the part before.
+      "2d6 fire, 3+1d8 cold": "2d6 fire | 3+1d8 cold",
+      "2d6 fire, 3 + 1d8 cold": "2d6 fire | 3+1d8 cold",
+      "2d6 fire; 3+1d8 cold": "2d6 fire | 3+1d8 cold",
+      "2d6 fire and 3+1d8 cold": "2d6 fire | 3+1d8 cold",
+      "2d6 fire 3+1d8 cold": "2d6 fire | 3+1d8 cold",
+      "2d6 fire, 3-1d8 cold": "2d6 fire | 3-1d8 cold",
+      "2d6 fire, 3+1d8": "2d6+3+1d8 fire",
+      "2d6 fire + 3 + 1d8 cold": "2d6+3 fire | 1d8 cold",
+      "2d6 fire+3+1d8 cold": "2d6+3 fire | 1d8 cold",
+      "2d6 fire plus 3 + 1d8 cold": "2d6+3 fire | 1d8 cold",
+      "2d6 fire - 3 + 1d8 cold": "2d6-3 fire | 1d8 cold",
+      "2d6 fire + 1d8+3 cold": "2d6 fire | 1d8+3 cold",
+      "2d6 fire + 3-1d8 cold": "Not understood: cold",
+      // A die with sides that are none.
+      "2d6 fire + dX cold": "Not understood: + dX cold",
+      "2d6 fire + dQ cold": "Not understood: + dQ cold",
+      "2d6 fire + dQ": "Not understood: + dQ",
+      "2d6 fire - dQ cold": "Not understood: - dQ cold",
+      "2d6 fire, dQ cold": "Not understood: , dQ cold",
+      "2d6 fire and d# cold": "Not understood: and d# cold",
+      "2d6 fire and 2dQQ cold": "Not understood: and 2dQQ cold",
+      "2d6 fire + dl0 cold": "Not understood: + dl0 cold",
+      "2d6 fire + dr cold": "Not understood: + dr cold",
+      "2d6 fire + d0 cold": "Not understood: + d0 cold",
+      "2d6 fire + d1 cold": "Not understood: + d1 cold",
+      "2d6 fire + d5000 cold": "Not understood: + d5000 cold",
+      "2d6 fire + 1d8 cold + dQ acid": "Not understood: + dQ acid",
+      // Words that begin with a d are words.
+      "2d6 fire + DC 15 save": '2d6 "fire + DC 15 save"',
+      "2d6 fire and drow poison": '2d6 "fire and drow poison"',
+      "2d6 fire, dead goblins": '2d6 "fire, dead goblins"',
+      "2d6 fire, d\u2019Artagnan": '2d6 "fire, d\u2019Artagnan"',
+      "2d6 fire + 1d8 cold with DM fiat": "2d6 fire | 1d8 cold",
+      "2d6 fire damage, 3days later": "2d6 fire",
+    };
+    for (const [text, reading] of Object.entries(table)) assert.equal(read(text), reading, text);
   });
 
   test("whatever parts are typed, every die and number is rolled once or none is", () => {

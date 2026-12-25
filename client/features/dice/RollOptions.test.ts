@@ -11,6 +11,7 @@ import { SKILLS } from "#shared/rules/skills.ts";
 import { DM, P1, actor, character, customMonster, entry, room, token } from "#shared/testutil.ts";
 import { creatureRolls, type DiceView } from "./creature.ts";
 import { DICE_FOLD_KEYS, diceFoldsSlot } from "./diceFolds.ts";
+import { cutLabel } from "./options.ts";
 import { optionSlot } from "./optionState.ts";
 import { noteAttack } from "./rowCritical.ts";
 import { openedBlock } from "./cast/cast.ts";
@@ -174,15 +175,15 @@ describe("a roll option's result shows in the header line, never under its butto
 });
 
 describe("the row's Critical is a 20's whose damage is still to roll (rowCritical.ts)", () => {
-  /** The Rapier's Critical chip and Damage button after its attacks landed with these d20 faces, a round of a fight each or all in one turn. With `other`, Thorn has a second weapon of that name, and the attacks are known by theirs alone. */
-  function row(faces: number[], { rounds = false, other }: { rounds?: boolean; other?: string } = {}): { pressed: string | undefined; damage: string | undefined } {
+  /** The Rapier's Critical chip and Damage button after its attacks landed with these d20 faces, a round of a fight each or all in one turn. With `other`, Thorn has a second weapon of that name, and the attacks are known by theirs alone. `name` is the Rapier's own. */
+  function row(faces: number[], { rounds = false, other, name = "Rapier" }: { rounds?: boolean; other?: string; name?: string } = {}): { pressed: string | undefined; damage: string | undefined } {
     const state = table();
-    if (other) state.characters.thorn!.stats = { ...THORN, rolls: [...THORN.rolls, { ...THORN.rolls[0]!, id: "r2", name: other }] };
+    if (other) state.characters.thorn!.stats = { ...THORN, rolls: [{ ...THORN.rolls[0]!, name }, ...THORN.rolls.slice(1), { ...THORN.rolls[0]!, id: "r2", name: other }] };
     const view = projectState(state, P1, { sceneId: "s1" }) as unknown as RoomState;
     const dice: DiceView = { you: P1, view, srd: { monsters: null, rolls: null } };
     const creature = { characterId: "thorn" } as const;
     const rolls = creatureRolls(dice, creature)!;
-    const attack = `c:thorn|${rolls.named.find((r) => r.name === "Rapier")!.key}|attack`;
+    const attack = `c:thorn|${rolls.named.find((r) => r.name === name)!.key}|attack`;
     const scope = new RoomScope();
     const log: LogEntry[] = [];
     const tracker = scope.get(receiptsSlot);
@@ -191,8 +192,8 @@ describe("the row's Critical is a 20's whose damage is still to roll (rowCritica
     faces.forEach((face, i) => {
       const tag = `swing-${i}`;
       const encounter = { rev: 0, round: rounds ? i + 1 : 1, activeEntryId: "e1", entries: [] };
-      noteAttack(options, { ...view, encounter }, { tag, rolls: [{ formula: "1d20+7", label: "Rapier", creature }], ...(other ? {} : { rows: [attack] }) }, (sent) => tracker.state(sent));
-      log.push(line(tag, face + 7, "Rapier", i + 1));
+      noteAttack(options, { ...view, encounter }, { tag, rolls: [{ formula: "1d20+7", label: cutLabel(name), creature }], ...(other ? {} : { rows: [attack] }) }, (sent) => tracker.state(sent));
+      log.push(line(tag, face + 7, cutLabel(name), i + 1));
       tracker.sending(tag, 0);
       tracker.answer(tag, 0, "taken");
     });
@@ -208,7 +209,7 @@ describe("the row's Critical is a 20's whose damage is still to roll (rowCritica
       }),
     );
     const buttons = [...markup.matchAll(/<button[^>]*>/g)].map((m) => m[0]);
-    const chip = buttons.find((b) => b.includes("Critical Hit for Rapier"));
+    const chip = buttons.find((b) => b.includes(`Critical Hit for ${name}`));
     return { pressed: /aria-pressed="(\w+)"/.exec(chip ?? "")?.[1], damage: buttons.map((b) => /aria-label="(Damage, Rapier[^"]*)"/.exec(b)?.[1]).find((name) => name !== undefined) };
   }
 
@@ -223,6 +224,10 @@ describe("the row's Critical is a 20's whose damage is still to roll (rowCritica
   test("a 20 known by its name alone presses the one weapon of that name, and neither of two", () => {
     assert.equal(row([20], { other: "Dagger" }).pressed, "true");
     assert.deepEqual(row([20], { other: "Rapier" }), { pressed: "false", damage: "Damage, Rapier" });
+    // A roll keeps 60 characters of a name, so two long names can come back as one.
+    const long = "Rapier of the Seventh Lantern, bound to the drowned court of Vael";
+    assert.equal(row([20], { name: `${long}, main hand`, other: `${long}, off hand` }).pressed, "false");
+    assert.equal(row([20], { name: `${long}, main hand`, other: `Second ${long}` }).pressed, "true");
   });
 });
 

@@ -1120,9 +1120,10 @@ function NamedRow(props: { ctx: Ctx; named: NamedRoll }) {
   // Where Pact Magic is the only pool that covers the spell, its level starts at the Pact level (docs/design/design-v1-slots.md 3.2, D-261127-401).
   const slot = slots ? Math.max(slots.from, Math.min(9, slotPicked ?? pactStart(character?.classes, slots.from) ?? slots.from)) : null;
   const named = slots && slot !== null ? slots.at(slot) : props.named;
-  // An attack known by its name alone could be either of two weapons called the same.
-  const twin = ctx.rolls.named.some((r) => r.attack !== undefined && r.key !== props.named.key && r.name === props.named.name);
-  const { on: crit, press: pressCrit, take: takeCrit } = useRowCritical({ key: rowKey, attack: attackRow(ctx.key, props.named.key), named: twin ? null : namedAttackKey(ctx.key, named.name) });
+  // An attack known by its name alone could be of either of two weapons whose names a roll's label cuts to the same.
+  const nameKey = namedAttackKey(ctx.key, props.named.name);
+  const twin = ctx.rolls.named.some((r) => r.attack !== undefined && r.key !== props.named.key && namedAttackKey(ctx.key, r.name) === nameKey);
+  const { on: crit, press: pressCrit, take: takeCrit } = useRowCritical({ key: rowKey, attack: attackRow(ctx.key, props.named.key), named: twin ? null : nameKey });
   const on = useMemo(() => new Set(riders ?? []), [riders]);
   const rechargeUse = ctx.spends ? rechargeUseOf(props.named, ctx.uses) : null;
   const used = rechargeUse !== null && markOf(ctx.marks, rechargeUse.key, "recharge") !== undefined;
