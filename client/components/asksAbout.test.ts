@@ -22,6 +22,8 @@ const Tokens = await import("../features/tokens/ui.tsx");
 const { AwayRow } = await import("../features/tokens/AwayRow.tsx");
 const { PartyEditor } = await import("../features/encounters/PartyEditor.tsx");
 const { SceneDeletePart } = await import("../features/scenes/SceneDelete.tsx");
+const { SceneList } = await import("../features/scenes/SceneList.tsx");
+const { escapeStepsSlot } = await import("../lib/escape.ts");
 const { RoomProvider } = await import("../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../state/scope.ts");
 
@@ -63,6 +65,7 @@ async function drawn(first: ReactNode, view: RoomState = room({ members: { dm1: 
   const buttons = () => at.root.querySelectorAll("button");
   return {
     root: at.root,
+    scope,
     sent,
     show,
     buttons,
@@ -170,6 +173,42 @@ describe("a question that stands open", () => {
     await pointer(r.button("Delete it"), { at: asked + LATER });
     assert.equal(done, 0);
     assert.equal(r.root.querySelectorAll('[aria-live="polite"]').at(-1)?.textContent, "Two players are here.");
+  });
+});
+
+describe("Escape with the focus on the button that asked", () => {
+  test("takes back the question alone: two quick presses on Delete leave the focus there, and the room asks for what stands open", async () => {
+    let done = 0;
+    const r = await drawn(createElement(AwayRow, { about: "goblin", lost: "Its notes go too.", question: "Delete Goblin?", onRemove: () => (done += 1), children: "Delete" }));
+    const steps = r.scope.get(escapeStepsSlot);
+    assert.equal(steps.size, 0);
+    await press(r.button("Delete\u2026"), 0);
+    assert.ok(r.root.textContent.includes("Delete Goblin?"));
+    const [step] = steps;
+    assert.ok(step && r.root.contains(step.el as never), "it is on the room's list");
+    step.cancel();
+    await settled();
+    assert.deepEqual([r.root.textContent.includes("Delete Goblin?"), done, steps.size], [false, 0, 0]);
+  });
+
+  test("does so for a scene's Move players too, and for the next scene's once that asks instead", async () => {
+    const scenes = { s1: scene("s1", { name: "Hall" }), vault: scene("vault", { name: "Vault", order: 1, fogEnabled: false }), crypt: scene("crypt", { name: "Crypt", order: 2, fogEnabled: false }) };
+    const r = await drawn(createElement(SceneList, { scenes: Object.values(scenes), viewingId: "s1", playerSceneId: "s1" }), room({ members: { dm1: member("dm1", "dm") }, scenes }));
+    const steps = r.scope.get(escapeStepsSlot);
+    for (const name of ["Vault", "Crypt"]) {
+      await press(r.button(new RegExp(`^Move players to ${name}$`)));
+      assert.equal(steps.size, 1);
+      const [step] = steps;
+      assert.ok(r.root.contains(step!.el as never) && step!.el.textContent!.includes("Move anyway"), `${name}'s own question is the one on the list`);
+    }
+    [...steps][0]!.cancel();
+    await settled();
+    assert.deepEqual([r.root.textContent.includes("Move anyway"), steps.size, r.sent.length], [false, 0, 0]);
+  });
+
+  test("leaves one whose deed is under way", async () => {
+    const r = await drawn(createElement(Kinds.RemoveStep, { about: "x", lost: "Gone.", busy: true, busyWords: "Deleting", onLeave() {}, onRemove() {}, children: "Delete it" }));
+    assert.equal(r.scope.get(escapeStepsSlot).size, 0);
   });
 });
 

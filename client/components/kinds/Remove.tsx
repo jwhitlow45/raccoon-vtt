@@ -3,6 +3,7 @@ import { ESCAPE_FIRST } from "../../lib/escapeFirst.ts";
 import { useReturnOnClose } from "../../lib/opener.ts";
 import { theme } from "../../lib/theme.ts";
 import { useAnswersOnceRead } from "../useAnswers.ts";
+import { useEscapeStep } from "../useEscapeStep.ts";
 import { ActionRow } from "./ActionRow.tsx";
 import { Leave } from "./Actions.tsx";
 import { aboutOf, asked, asQuestion, opensStep } from "./asking.ts";
@@ -147,6 +148,8 @@ export type Asks = Busy & { about: string; children: string; sign?: RemoveSign; 
 export function AskRow(props: Asks) {
   const { about, children, sign = "bin", leave = "Cancel", onLeave, onRemove, busy, busyWords } = props;
   const answers = useAnswersOnceRead(aboutOf(about, children));
+  const deed = useRef<HTMLButtonElement>(null);
+  useEscapeStep(deed, busy ? null : "asks", onLeave);
   return (
     <ActionRow
       leave={
@@ -156,6 +159,7 @@ export function AskRow(props: Asks) {
       }
       deed={
         <Press
+          ref={deed}
           kind="remove"
           face={{ before: <Sign name={SIGNS[sign]} />, words: children }}
           busy={busy}

@@ -9,6 +9,7 @@ import { Loading, useDelayed } from "../../components/Loading.tsx";
 import { useMovedFocus } from "../../components/movedFocus.ts";
 import { Note } from "../../components/Panel.tsx";
 import { useQuestionUnder } from "../../components/questionUnder.ts";
+import { useEscapeStep } from "../../components/useEscapeStep.ts";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { Tag } from "../../components/Tag.tsx";
 import { useAsked } from "../../components/useArmed.ts";
@@ -106,6 +107,9 @@ export function SceneList(props: {
     answered.current = id;
     setConfirmMove(null);
   };
+  useEscapeStep(question.step, confirmMove, () => {
+    if (confirmMove !== null) dropQuestion(confirmMove);
+  });
   const underWay = mover.movingTo !== null;
   useLayoutEffect(() => {
     // One that closed by itself, over what it warned of, takes the focus with it just the same.
