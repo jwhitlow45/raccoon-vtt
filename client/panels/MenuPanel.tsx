@@ -9,6 +9,7 @@ import ThisDevice from "../features/device/ThisDevice.tsx";
 import { usePreview } from "../features/dm/previewContext.ts";
 import { GUIDE_PATH } from "../features/guide/guide.ts";
 import { holdInPane } from "../features/encounters/holdInPane.ts";
+import { useUnsaved } from "../features/edits/Unsaved.tsx";
 import { ENCOUNTER_UNTIL, useUnsavedEncounter } from "../features/encounters/kept.ts";
 import { useJobActive } from "../features/handouts/pdf/live.ts";
 import { joinLinkToShare } from "../features/dm/shareLink.ts";
@@ -156,6 +157,7 @@ export default function MenuPanel(props: PanelProps) {
                 </Act>
               </Line>
             </div>
+            <UnsavedRow />
             <FloorRow />
             <ViewRow />
             <GoRow line leading={lineIcon("group")} detail={role === "dm" ? "Who is here, password, DM devices" : "Who is here"} opener="menu-members" onClick={() => setPage("members")}>
@@ -278,6 +280,31 @@ function menuFallback(place: HTMLElement | null): HTMLElement | null {
   const pane = place?.closest('[role="tabpanel"][aria-labelledby], [role="group"][aria-labelledby]');
   const label = pane?.getAttribute("aria-labelledby");
   return label ? document.getElementById(label) : null;
+}
+
+/** What was written on this device and the room does not hold, while there is any (features/edits/kept.ts). */
+function UnsavedRow() {
+  const { edits, show } = useUnsaved();
+  const place = useRef<HTMLDivElement>(null);
+  const any = edits.length > 0;
+  const had = useRef(any);
+  useEffect(() => {
+    if (had.current && !any) {
+      // The row goes as its dialog closes on the last one, so the focus goes where a subpage hands it.
+      const active = document.activeElement;
+      if (active === null || active === document.body) menuFallback(place.current)?.focus({ preventScroll: true });
+    }
+    had.current = any;
+  }, [any]);
+  return (
+    <div ref={place} style={{ display: "contents" }}>
+      {any ? (
+        <GoRow line leading={lineIcon("notes")} detail={edits.length === 1 ? edits[0]!.name : `${edits.length} texts kept on this device`} opener="menu-unsaved" onClick={show}>
+          Unsaved writing
+        </GoRow>
+      ) : null}
+    </div>
+  );
 }
 
 /**

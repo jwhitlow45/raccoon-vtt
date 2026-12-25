@@ -139,3 +139,15 @@ export function joinList<T>(base: readonly T[], theirs: readonly T[], mine: read
   }
   return keys.map((key) => kept.get(key)!);
 }
+
+/** The lines of a changed text, each with whether the change wrote it, so a long one shows where to look. */
+export function markedLines(base: string, text: string): { line: string; changed: boolean }[] {
+  const lines = linesOf(text);
+  const changed = new Set<number>();
+  let shift = 0;
+  for (const hunk of hunksOf(linesOf(base), lines)) {
+    hunk.lines.forEach((_, i) => changed.add(hunk.from + shift + i));
+    shift += hunk.lines.length - (hunk.to - hunk.from);
+  }
+  return lines.map((line, i) => ({ line, changed: changed.has(i) }));
+}

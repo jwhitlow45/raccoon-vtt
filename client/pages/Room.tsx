@@ -57,6 +57,7 @@ import { GridHold } from "../features/grid/hold.ts";
 import { HandoutHold } from "../features/handouts/hold.ts";
 import { CharacterFormHold } from "../features/tokens/characterFormHold.ts";
 import { PlaylistHold } from "../features/sound/music/makerDraft.ts";
+import { UnsavedHost } from "../features/edits/Unsaved.tsx";
 import { EncounterHold } from "../features/encounters/kept.ts";
 import { NewSceneHold } from "../features/scenes/newSceneDraft.ts";
 import { EditorHost } from "../features/monsters/EditorHost.tsx";
@@ -400,6 +401,8 @@ export function Room() {
       <PlaylistHold />
       {/* And what is being written in Chat, which counts with the panel closed, and which a blackout keeps. */}
       <ChatHold />
+      {/* What was written in any editor and is not in the room yet, whose dialog shows over whatever the page shows. */}
+      <UnsavedHost />
       {/* Above the blackout and scene gates, so the DM's page plays on behind a blackout and nothing stops for a scene change (docs/design/design-v1-music.md 9). */}
       <SoundHost />
       {/* Above them too, so what it says keeps its place in the room's history through a blackout (features/announce). */}

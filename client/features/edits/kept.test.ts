@@ -1,0 +1,340 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import type { RoomState } from "#shared/model.ts";
+import { P1 } from "#shared/testutil.ts";
+import { NOT_SENT, reread, settleEdit, TOO_LONG_TOGETHER } from "./kept.ts";
+import { Device, NOTES, Server, START, TOKEN, Window } from "./testing.ts";
+
+/** What a person wrote, from the save to the room or back to them (testing.ts). */
+
+/** The most characters a note holds. */
+const MOST = 4000;
+
+describe("a save that nobody else crosses", () => {
+  test("is kept on the device until the room has it, and nothing is said", () => {
+    const w = new Window(new Server());
+    w.save("one\ntwo\nthree\nfour");
+    assert.match(w.device.getItem("edits")!, /four/);
+    w.answerAll();
+    assert.equal(w.server.notes(), "one\ntwo\nthree\nfour");
+    assert.equal(w.device.items.size, 0);
+    assert.deepEqual(w.says(), []);
+    assert.deepEqual(w.ends, [{ kind: "saved", joined: false }]);
+  });
+
+  for (const predicts of [true, false]) {
+    test(`three in a row go through before the first is answered, with a view that ${predicts ? "shows" : "does not show"} them yet`, () => {
+      const w = new Window(new Server());
+      w.predicts = predicts;
+      w.save("A", START);
+      w.save("AB", "A");
+      w.save("ABC", "AB");
+      assert.equal(w.waiting.length, 3);
+      w.answerAll();
+      assert.equal(w.server.notes(), "ABC");
+      assert.equal(w.sent.length, 3);
+      assert.deepEqual([w.says(), w.device.items.size], [[], 0]);
+    });
+  }
+
+  test("each part of a character and of a token takes a save right after a save", () => {
+    for (const [target, part, read] of [
+      [NOTES, "actor.notes", (s: RoomState) => s.characters.bree!.actor.notes],
+      [NOTES, "actor.dmNotes", (s: RoomState) => s.characters.bree!.actor.dmNotes],
+      [TOKEN, "notes", (s: RoomState) => s.tokens.wolf!.notes],
+    ] as const) {
+      const w = new Window(new Server());
+      const texts = [START, "  first \n\n", "", "last\t"];
+      for (let i = 1; i < texts.length; i++) w.save(texts[i]!, texts[i - 1]!, target, part);
+      w.answerAll();
+      assert.equal(read(w.server.state), "last\t", part);
+      assert.equal(w.sent.length, 3, part);
+      assert.deepEqual(w.says(), [], part);
+    }
+  });
+
+  test("one that changes nothing sends nothing", () => {
+    const w = new Window(new Server());
+    w.save(START);
+    assert.equal(w.sent.length, 0);
+    assert.equal(w.device.items.size, 0);
+  });
+});
+
+describe("a save someone else crosses", () => {
+  test("in another paragraph is joined and saved again by itself, and it says so", () => {
+    const w = new Window(new Server());
+    w.save("one\ntwo\nthree, mine");
+    w.server.write("one, theirs\ntwo\nthree");
+    w.answerAll();
+    assert.equal(w.server.notes(), "one, theirs\ntwo\nthree, mine");
+    assert.equal(w.sent.length, 2);
+    assert.deepEqual(w.says(), ["Card notes of Bree had changed meanwhile. Both changes are saved."]);
+    assert.equal(w.device.items.size, 0);
+  });
+
+  test("known before it is sent is joined at once", () => {
+    const w = new Window(new Server());
+    w.server.write("one, theirs\ntwo\nthree");
+    w.hear();
+    w.save("one\ntwo\nthree, mine", START);
+    w.answerAll();
+    assert.equal(w.server.notes(), "one, theirs\ntwo\nthree, mine");
+    assert.equal(w.sent.length, 1);
+    assert.equal(w.says().length, 1);
+  });
+
+  test("in the same paragraph replaces nothing, and both versions stay", () => {
+    const w = new Window(new Server());
+    w.save("one\nmine\nthree");
+    w.server.write("one\ntheirs\nthree");
+    w.answerAll();
+    assert.equal(w.server.notes(), "one\ntheirs\nthree");
+    assert.deepEqual(w.unsaved().map((e) => e.parts), [{ "actor.notes": { base: START, mine: "one\nmine\nthree" } }]);
+    assert.deepEqual(w.says(), ["Not saved: Card notes of Bree. Your version is still here."]);
+    assert.match(w.device.getItem("edits")!, /mine/);
+  });
+
+  test("while two saves are out keeps the words of the second, which holds the first's", () => {
+    const w = new Window(new Server());
+    w.save("one\ntwo\nthree\nfour");
+    w.save("one\ntwo\nthree\nfour\nfive");
+    w.server.write("theirs\ntwo\nthree");
+    w.answerAll();
+    assert.equal(w.server.notes(), "theirs\ntwo\nthree\nfour\nfive");
+    assert.equal(w.unsaved().length, 0);
+    assert.equal(w.says().length, 1);
+  });
+
+  test("between two saves, the first of them taken, compares the second with the first", () => {
+    const w = new Window(new Server());
+    w.save("one\ntwo\nthree\nfour");
+    w.save("one\ntwo\nthree\nfour\nfive");
+    w.answer();
+    w.server.write("one\ntwo\nthree");
+    w.answerAll();
+    // Someone took "four" out again, so only "five" comes back with it.
+    assert.equal(w.server.notes(), "one\ntwo\nthree\nfive");
+  });
+
+  test("over and over is asked about in the end", () => {
+    const w = new Window(new Server());
+    w.save("one\ntwo\nthree, mine");
+    for (let i = 0; i < 20 && w.waiting.length > 0; i++) {
+      w.server.write(`one ${i}\ntwo\nthree`);
+      w.answer();
+    }
+    assert.equal(w.sent.length, 6);
+    assert.equal(w.unsaved().length, 1);
+    assert.deepEqual(w.unsaved()[0]!.parts["actor.notes"], { base: START, mine: "one\ntwo\nthree, mine" });
+  });
+
+  test("that is too long together says so and keeps what was typed", () => {
+    const w = new Window(new Server());
+    w.server.write(`${"x".repeat(MOST - 20)}\n${START}`);
+    w.hear();
+    w.save(`${START}\n${"y".repeat(100)}`, START);
+    assert.equal(w.sent.length, 0);
+    assert.equal(w.unsaved()[0]!.why, TOO_LONG_TOGETHER);
+    assert.deepEqual(w.unsaved()[0]!.parts["actor.notes"], { base: START, mine: `${START}\n${"y".repeat(100)}` });
+  });
+});
+
+describe("a save the room does not take", () => {
+  test("for another reason keeps the text and the reason", () => {
+    const w = new Window(new Server());
+    w.server.refuses = "the room is full";
+    w.save("one\ntwo\nfour");
+    w.answerAll();
+    assert.equal(w.unsaved()[0]!.why, "Not saved. The room is full.");
+    w.server.refuses = null;
+    settleEdit(w.kept, w, w.unsaved()[0]!, "mine");
+    w.answerAll();
+    assert.equal(w.server.notes(), "one\ntwo\nfour");
+    assert.deepEqual([w.says(), w.device.items.size], [[], 0]);
+  });
+
+  test("since it is no longer theirs to write keeps the text", () => {
+    const w = new Window(new Server(), new Device(), P1);
+    w.save("one\ntwo\nfour");
+    w.server.state = { ...w.server.state, characters: { bree: { ...w.server.state.characters.bree!, ownerIds: [] } } };
+    w.answerAll();
+    assert.equal(w.unsaved().length, 1);
+    assert.ok(w.unsaved()[0]!.why);
+  });
+
+  test("since the thing is gone keeps the text, and only letting go of it is left", () => {
+    const w = new Window(new Server());
+    w.server.state = { ...w.server.state, characters: {} };
+    w.predicts = false;
+    w.save("one\ntwo\nfour");
+    w.answerAll();
+    const [edit] = w.unsaved();
+    assert.ok(edit);
+    for (const choice of ["mine", "theirs", "both"] as const) settleEdit(w.kept, w, edit, choice);
+    assert.equal(w.unsaved().length, 1);
+    settleEdit(w.kept, w, edit, "discard");
+    assert.equal(w.unsaved().length, 0);
+  });
+
+  test("a text no op can hold is kept too", () => {
+    const w = new Window(new Server());
+    w.save("z".repeat(MOST + 1));
+    assert.equal(w.unsaved()[0]!.why, NOT_SENT);
+  });
+});
+
+describe("a save whose answer never comes", () => {
+  test("is let go once the room is seen to hold it", () => {
+    const w = new Window(new Server());
+    w.save("one\ntwo\nthree\nfour");
+    w.loseAnswer();
+    assert.deepEqual([w.unsaved().length, w.device.items.size, w.says()], [0, 0, []]);
+  });
+
+  test("and which the room does not hold is asked about, never sent again by itself", () => {
+    const w = new Window(new Server());
+    w.save("one\ntwo\nthree\nfour");
+    w.server.refuses = "";
+    w.waiting.shift()!.onAnswer!("unknown", undefined, "snapshot");
+    assert.equal(w.unsaved().length, 1);
+    assert.equal(w.sent.length, 1);
+  });
+
+  test("and which was too old to send waits for the snapshot", () => {
+    const w = new Window(new Server());
+    w.save("one\ntwo\nthree\nfour");
+    const { onAnswer } = w.waiting.shift()!;
+    onAnswer!("unknown", undefined, "expired");
+    assert.deepEqual(w.says(), []);
+    const late = Date.now() + 20_000;
+    const now = Date.now;
+    Date.now = () => late;
+    try {
+      w.open();
+    } finally {
+      Date.now = now;
+    }
+    assert.equal(w.unsaved().length, 1);
+    assert.equal(w.says().length, 1);
+    w.open();
+    assert.equal(w.says().length, 1);
+  });
+});
+
+describe("a page loaded again", () => {
+  /** The device after a window wrote with no connection and was closed. */
+  function closedOffline(server: Server): Device {
+    const w = new Window(server);
+    w.save("one\nmine\nthree");
+    const held = JSON.parse(w.device.getItem("edits")!) as { at: number }[];
+    w.device.setItem("edits", JSON.stringify(held.map((e) => ({ ...e, at: e.at - 60_000 }))));
+    return w.device;
+  }
+
+  test("tells of what never reached the room, and saves it when asked", () => {
+    const server = new Server();
+    const w = new Window(server, closedOffline(server));
+    assert.deepEqual(w.says(), ["Not saved: Card notes of Bree. Your version is still here."]);
+    assert.equal(w.sent.length, 0);
+    settleEdit(w.kept, w, w.unsaved()[0]!, "mine");
+    w.answerAll();
+    assert.equal(server.notes(), "one\nmine\nthree");
+    assert.equal(w.device.items.size, 0);
+  });
+
+  test("offers both where someone changed the same line since", () => {
+    const server = new Server();
+    const device = closedOffline(server);
+    server.write("one\ntheirs\nthree");
+    for (const [choice, notes] of [
+      ["theirs", "one\ntheirs\nthree"],
+      ["both", "one\ntheirs\nthree\n\none\nmine\nthree"],
+      ["mine", "one\nmine\nthree"],
+    ] as const) {
+      const again = new Device();
+      again.items.set("edits", device.getItem("edits")!);
+      const w = new Window(server, again);
+      const before = server.state;
+      settleEdit(w.kept, w, w.unsaved()[0]!, choice);
+      w.answerAll();
+      assert.equal(server.notes(), notes, choice);
+      assert.deepEqual([w.says(), again.items.size], [[], 0], choice);
+      server.state = before;
+    }
+  });
+
+  test("a choice crossed by a third change is never a word lost", () => {
+    const server = new Server();
+    const device = closedOffline(server);
+    server.write("one\ntheirs\nthree");
+    const w = new Window(server, device);
+    settleEdit(w.kept, w, w.unsaved()[0]!, "mine");
+    server.write("one\na third\nthree");
+    w.answerAll();
+    assert.equal(server.notes(), "one\na third\nthree");
+    assert.deepEqual(w.unsaved()[0]!.parts["actor.notes"], { base: "one\ntheirs\nthree", mine: "one\nmine\nthree" });
+  });
+
+  test("says nothing of what the room holds by now", () => {
+    const server = new Server();
+    const device = closedOffline(server);
+    server.write("one\nmine\nthree\nand more");
+    const w = new Window(server, device);
+    assert.deepEqual([w.unsaved().length, w.says(), device.items.size], [0, [], 0]);
+  });
+
+  test("leaves a save just made in another window to that window", () => {
+    const server = new Server();
+    const device = new Device();
+    const first = new Window(server, device);
+    first.save("one\nmine\nthree");
+    const second = new Window(server, device);
+    assert.deepEqual([second.unsaved().length, second.says()], [0, []]);
+    clearTimeout(second.kept.timer);
+    first.answerAll();
+    assert.equal(device.items.size, 0);
+  });
+
+  test("reads nothing it does not know", () => {
+    for (const raw of ["{", "7", "[null, 3, {}]", JSON.stringify([{ id: "a", at: 1, name: "x", state: "unsaved", target: { t: "room.delete" }, parts: { x: { base: 1, mine: 2 } } }])]) {
+      const device = new Device();
+      device.items.set("edits", raw);
+      assert.deepEqual(new Window(new Server(), device).unsaved(), [], raw);
+    }
+  });
+});
+
+describe("two windows of one person", () => {
+  test("neither drops what the other keeps", () => {
+    const server = new Server();
+    const device = new Device();
+    const [a, b] = [new Window(server, device), new Window(server, device)];
+    server.refuses = "no";
+    a.save("one\ntwo\na");
+    b.save("one\ntwo\nb");
+    a.answerAll();
+    b.answerAll();
+    reread(a.kept);
+    assert.equal(a.unsaved().length, 2);
+    settleEdit(b.kept, b, b.unsaved()[0]!, "discard");
+    reread(a.kept);
+    assert.equal(a.unsaved().length, 1);
+  });
+
+  test("a device that takes nothing keeps it on the page, and takes it all once it can", () => {
+    const server = new Server();
+    const w = new Window(server);
+    w.device.items.set("edits", JSON.stringify([{ id: "old", at: 1, name: "Old", state: "unsaved", target: TOKEN, parts: { notes: { base: "x", mine: "y" } } }]));
+    w.device.full = true;
+    server.refuses = "no";
+    w.save("one\ntwo\na");
+    w.answerAll();
+    assert.equal(w.kept.store.getState().durable, false);
+    assert.equal(w.unsaved().at(-1)?.name, "Card notes of Bree");
+    w.device.full = false;
+    reread(w.kept);
+    assert.equal(w.kept.store.getState().durable, true);
+    assert.deepEqual(w.unsaved().map((e) => e.name), ["Old", "Card notes of Bree"]);
+  });
+});
