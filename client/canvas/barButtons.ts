@@ -105,6 +105,8 @@ export function barButtons(input: BarButtonInput): BarRows {
   if (input.climb) passing.push("climb");
   if (input.undoMove) passing.push("undoMove");
   if (!dm && owner && input.door) passing.push("door");
+  // Last, so its coming moves no button of this row: a shove or a teleport is told from a walk right after the move.
+  if (plays && input.movedThisTurn) passing.push("countLeg");
   const play: BarButtonId[] = [];
   if (plays) play.push("conditions");
   // Held while the block loads, so Hide does not jump when it shows (docs/design/design-v1-combat-controls.md 6).
@@ -115,7 +117,6 @@ export function barButtons(input: BarButtonInput): BarRows {
   if (!dm && owner && input.endTurn) play.push("endTurn");
   const switches: BarButtonId[] = ["multiSelect"];
   if (input.placeFreely) switches.push("placeFreely");
-  if (plays && input.movedThisTurn) switches.push("countLeg");
   if (dm) switches.push("locked");
   const deeds: BarButtonId[] = [];
   if (plays && input.light) deeds.push("light");
@@ -327,7 +328,8 @@ const REST_PLAY: readonly BarButtonId[] = ["conditions", "roll", "multiSelect", 
  */
 export function restButtons(input: BarButtonInput & { lead: boolean }): string[] {
   const rows = barButtons(input);
-  const ids: string[] = [...rows.passing, ...[...rows.play, ...rows.switches].filter((id) => REST_PLAY.includes(id))];
+  // The switch of the last move needs a line of its own for its words, so it waits behind Expand.
+  const ids: string[] = [...rows.passing.filter((id) => id !== "countLeg"), ...[...rows.play, ...rows.switches].filter((id) => REST_PLAY.includes(id))];
   if (rows.passing.includes("climb")) ids.push(CLIMB_ICON);
   if (rows.play.includes("endTurn")) ids.push(END_TURN_STACKED);
   if (input.lead) ids.push("mode");

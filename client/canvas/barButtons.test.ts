@@ -15,9 +15,9 @@ describe("the card's rows", () => {
   test("the DM on a monster: the row a turn needs, the switches, what is done once, and Delete by itself", () => {
     assert.deepEqual(barButtons(DM), { passing: [], play: ["conditions", "roll", "hidden"], switches: ["multiSelect", "locked"], deeds: ["duplicate"], away: "delete" });
     assert.deepEqual(barButtons({ ...DM, uses: "yes", undoMove: true, movedThisTurn: true, light: true, floors: true, allOfKind: true, attach: ["attach"], placeFreely: true, snapToGrid: true }), {
-      passing: ["undoMove"],
+      passing: ["undoMove", "countLeg"],
       play: ["conditions", "uses", "roll", "hidden"],
-      switches: ["multiSelect", "placeFreely", "countLeg", "locked"],
+      switches: ["multiSelect", "placeFreely", "locked"],
       deeds: ["light", "attach", "moveToFloor", "duplicate", "allOfKind", "snapToGrid"],
       away: "delete",
     });
@@ -26,9 +26,9 @@ describe("the card's rows", () => {
   test("a player on their own character: Undo move and the door come and go, and nothing is locked, hidden, copied or deleted", () => {
     assert.deepEqual(barButtons(OWNER), { passing: [], play: ["conditions", "roll"], switches: ["multiSelect"], deeds: [], away: null });
     assert.deepEqual(barButtons({ ...OWNER, undoMove: true, movedThisTurn: true, door: true, light: true, floors: true, allOfKind: true }), {
-      passing: ["undoMove", "door"],
+      passing: ["undoMove", "door", "countLeg"],
       play: ["conditions", "roll"],
-      switches: ["multiSelect", "countLeg"],
+      switches: ["multiSelect"],
       deeds: ["light"],
       away: null,
     });
@@ -46,6 +46,16 @@ describe("the card's rows", () => {
       const rest = barButtons(who).play;
       for (const extra of [{ undoMove: true, movedThisTurn: true, door: true, climb: true }, { companion: true, light: true }, { attach: ["detach", "attach"] as const, placeFreely: true, snapToGrid: true }]) assert.deepEqual(barButtons({ ...who, ...extra }).play, rest);
     }
+  });
+
+  test("the last move's switch comes last in its row, and the strip leaves it behind Expand", () => {
+    for (const who of [DM, OWNER]) {
+      const before = barButtons({ ...who, undoMove: true, door: true, climb: true }).passing;
+      const moved = { ...who, undoMove: true, door: true, climb: true, movedThisTurn: true };
+      assert.deepEqual(barButtons(moved).passing, [...before, "countLeg"], "it moves none of the others");
+      assert.ok(!restButtons({ ...moved, lead: true }).includes("countLeg"));
+    }
+    assert.ok(!barButtons({ ...NOTHING, movedThisTurn: true }).passing.includes("countLeg"), "nor is it another player's to say");
   });
 
   test("Uses holds its place while its block loads (docs/design/design-v1-combat-controls.md 6)", () => {

@@ -1228,11 +1228,11 @@ The whole bar, as the window on a wider screen or the expanded bar on a phone, h
 - **Stat block**, which opens the creature's full stat block in the Token panel, and **Roll**, which opens its roll options in the Dice panel.
 - **Conditions** and **Uses**, which open their lists right under the buttons, and a second tap closes them. **Uses** appears only for a creature with something to spend, such as Legendary Actions, a breath weapon that recharges or a character's Rage (see [Uses and Legendary Actions](#uses-and-legendary-actions)). Beside them stands **Hide from players** (`H`, an eye struck through). Once a token is hidden, the same button reads **Show to players**.
 - The conditions the creature has, by name, and "Hidden from players" while it is hidden.
-- **Go up** or **Go down** on stairs or a ladder between floors (see [Stairs and ladders](#stairs-and-ladders)), **Undo move** for a player, and **Open door** or **Close door** when their token stands by a door. Each is there only while it can do something.
+- **Go up** or **Go down** on stairs or a ladder between floors (see [Stairs and ladders](#stairs-and-ladders)), **Undo move** for a player, **Open door** or **Close door** when their token stands by a door, and the switch **Last move uses no Speed** once the creature whose turn it is has moved, for a shove or a teleport (see [Measuring and movement](#measuring-and-movement)). Each is there only while it can do something.
 - For a monster or NPC, its six saving throws and its resistances, immunities and vulnerabilities, which only you see.
 - **More**, which holds what you need a few times a night. It stays open or shut as you leave it, and a phone's expanded bar shows it all:
   - **Elevation**, with **−** (or Page Down) and **+** (or Page Up), 5 feet at a time, and **Size**, whose **−** and **+** step the creature one size smaller or larger, for Enlarge, Wild Shape or a polymorph. The **+** and **−** stay under the pointer while you press them, whatever the first step brings.
-  - The switches **Multi-select**, **Place freely**, **Last move uses no Speed** once the creature whose turn it is has moved (see [Measuring and movement](#measuring-and-movement)), and **Locked** (`L`), which keeps everyone from dragging the token, you included. Where the first step up brings **Last move uses no Speed** in a window at the foot of the map, it stands over **More**.
+  - The switches **Multi-select**, **Place freely** and **Locked** (`L`), which keeps everyone from dragging the token, you included.
   - **Light**, on a scene with party vision or while the token carries a light, **Attach** (see [Mounts, familiars and dragging](#mounts-familiars-and-dragging)) and **Duplicate**.
   - **What these do**, which says what Elevation, Multi-select, Attach and Place freely are for, whichever of them the bar shows.
   - **Delete**, at the right, which first asks and tells you what goes with the token. The Delete key deletes at once, and Ctrl+Z takes it back.
@@ -1911,7 +1911,7 @@ During a fight, the app keeps track of where the creature whose turn it is has g
 - Each drop adds a leg to the turn's path, which is drawn on the map with a ring where the turn began and bends where the walk went around something. "Moved 20 ft" totals the whole path, and each leg is checked for the enemies whose reach it leaves (see [Opportunity Attacks](#opportunity-attacks), below).
 - When difficult terrain made the turn cost more than its distance, you and the creature's players read both, "Moved 15 ft, used 20 ft", and what is left of its Speed counts what it used. Other players see only "Moved".
 - Inside Spirit Guardians, or any area set to Half Speed that affects it, a creature's Speed is halved, rounded down, so a 25 ft Speed becomes 12 ft. The label says "Half Speed in Spirit Guardians" while the drag would end inside, and the colors count the halved Speed at each step. Leaving the area gives the full Speed back, less what was used.
-- **Last move uses no Speed**, a switch in the action bar, leaves the last leg out of the total, for a shove or a teleport.
+- **Last move uses no Speed**, a switch that comes into the action bar right after a move, leaves the last leg out of the total, for a shove or a teleport.
 - Players get **Undo move** for their own newest move. Your own moves are undone with **Undo** in the top bar. A player can't undo a move that a trap cut short or that showed them something, since the trap has already happened (see [Traps](#traps)).
 
 ### Opportunity Attacks

@@ -136,8 +136,8 @@ export function useStandsOver(stands: boolean, coming: FrameControls["comingRows
 const STEP_BRINGS_MS = 3_000;
 /** A row that no step brought has the pointer on no stepper. */
 const BY_A_MOVE: FrameControls["comingRows"] = { over: true, measured: true };
-/** A switch that no step brought stands among the others, under the stepper. */
-const IN_ITS_PLACE: FrameControls["comingRows"] = { over: false, measured: true };
+/** The narrowest the switch of the last move stands beside Undo move, its name on one line. A narrower card gives it the next line whole. */
+const LEG_MIN = 232;
 
 type Drawer = "conditions" | "uses" | "floor" | null;
 
@@ -308,7 +308,7 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
     dm: access.dm,
     owner: access.owner,
     undoMove: offersUndo(undoOffer, undoIds),
-    movedThisTurn: path !== null && path.stops.length >= 2,
+    movedThisTurn: lastLeg(path, token) !== null,
     // A player's own token: the door button finds the nearest door in reach itself, and shows nothing without one.
     door: true,
     light: (scene !== undefined && visionOn(scene)) || (token.light !== undefined && (token.light.bright > 0 || token.light.dim > 0)),
@@ -336,8 +336,9 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
   const stepped = performance.now() - steppedAt.current < STEP_BRINGS_MS;
   const coming = stepped ? frame.comingRows : BY_A_MOVE;
   const groundOver = useStandsOver(below !== null, coming);
-  const passingOver = useStandsOver(rows.passing.some((id) => id !== "door" || door !== null), coming);
-  const legOver = useStandsOver(rows.switches.includes("countLeg"), stepped ? frame.comingRows : IN_ITS_PLACE);
+  const buttonsOver = useStandsOver(rows.passing.some((id) => id !== "countLeg" && (id !== "door" || door !== null)), coming);
+  // Apart from the buttons, which may stand there already as a step brings it.
+  const legOver = useStandsOver(rows.passing.includes("countLeg"), coming);
   const underStepper = elevates && (!moreFolds || folds["card.more"]);
   const lead = access.hp !== "none" && !noHp;
   // The strip's quick row: the HP entry's lead and its own candidates, then these (docs/design/design-v1-bar-compact.md 3.3).
@@ -541,18 +542,30 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
     ...(statBlock ? [<Go key="statBlock" onClick={() => openStatBlock(scope, ui, token.id)}>Stat block</Go>] : []),
     ...play.filter(leaves).map(button),
   ];
-  const switches = rows.switches.filter((id) => !inStrip(id) && !(legOver && id === "countLeg"));
+  const switches = rows.switches.filter((id) => !inStrip(id));
 
   const groundNotice = <GroundNotice token={token} />;
-  const passingRow =
-    passing.length > 0 ? (
+  /** The passing row over the stepper, or what of it a step brought and stands under it. */
+  const passingRow = (under: boolean) => {
+    const here = passing.filter((id) => (underStepper && !(id === "countLeg" ? legOver : buttonsOver)) === under);
+    if (here.length === 0) return null;
+    const buttons = here.filter((id) => id !== "countLeg");
+    const leg = here.length > buttons.length ? <div style={{ flex: `1 1 ${LEG_MIN}px`, minWidth: 0 }}>{button("countLeg")}</div> : null;
+    // Go up's note stands right under its button, so there the switch comes after it, on a line of its own.
+    const climbs = here.includes("climb");
+    return (
       <div data-bar-row="passing">
         <Together dense>
-          <Line dense>{passing.map(button)}</Line>
-          {passing.includes("climb") ? <ClimbNote offer={climb} /> : null}
+          <Line dense>
+            {buttons.map(button)}
+            {climbs ? null : leg}
+          </Line>
+          {climbs ? <ClimbNote offer={climb} /> : null}
+          {climbs ? leg : null}
         </Together>
       </div>
-    ) : null;
+    );
+  };
 
   return (
     <div style={{ display: "contents" }} {...guard}>
@@ -615,8 +628,7 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
             </Together>
           ) : null}
 
-          {passingOver || !underStepper ? passingRow : null}
-          {legOver ? <div>{button("countLeg")}</div> : null}
+          {passingRow(false)}
           {groundOver || !underStepper ? groundNotice : null}
 
           {savesAndDefenses}
@@ -653,7 +665,7 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
                 ) : null}
               </Together>
             ) : null}
-            {underStepper && !passingOver ? passingRow : null}
+            {passingRow(true)}
             {underStepper && !groundOver ? groundNotice : null}
             {switches.length > 0 ? <div>{switches.map(button)}</div> : null}
             {rows.deeds.length > 0 ? (
@@ -1195,6 +1207,12 @@ function UndoMoveButton(props: { tokenIds: readonly string[]; arrow?: "boxed" | 
   );
 }
 
+/** The stop its last move of the turn went to. A resize's leg, or a squeeze's in place, is no move, so it has nothing to stop counting (docs/design/design-v1-token-window.md 8.7). */
+function lastLeg(path: ReturnType<typeof pathNow>, token: ViewToken) {
+  const [before, last] = path?.stops.slice(-2) ?? [];
+  return before && last && !reshapeLeg(before, last, stopFootprint(token)) ? last : null;
+}
+
 /**
  * "Last move uses no Speed" (features section 4), for the DM and the
  * creature's owners, on the active creature once it has moved this turn: its
@@ -1213,11 +1231,8 @@ function CountLeg(props: { token: ViewToken }) {
   const undoing = useStore(slot, (s) => s.undoing !== null);
   const historyBlocked = useRoomView((s) => s.connection !== "open" || !!s.history?.pending);
   const preview = usePreview() !== null;
-  const path = pathNow(encounter, props.token, role);
-  const last = path && path.stops.length >= 2 ? path.stops[path.stops.length - 1] : undefined;
-  const before = path && path.stops.length >= 2 ? path.stops[path.stops.length - 2] : undefined;
-  // A resize's leg, or a squeeze's in place, is no move, so it has nothing to stop counting (docs/design/design-v1-token-window.md 8.7).
-  if (!last || !before || reshapeLeg(before, last, stopFootprint(props.token))) return null;
+  const last = lastLeg(pathNow(encounter, props.token, role), props.token);
+  if (!last) return null;
   const off = last.uncounted === true;
   const press = () => {
     // The card's undo waits for the server, and a second press meanwhile would act on a mark about to change.
