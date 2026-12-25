@@ -93,6 +93,8 @@ export type IconName =
   | "device"
   | "about"
   | "leave"
+  | "key"
+  | "link"
   | "guide"
   | "external"
   | "pass"
@@ -195,6 +197,8 @@ export const LUCIDE: Partial<Record<IconName, LucideIcon>> = {
   device: "smartphone",
   about: "info",
   leave: "log-out",
+  key: "key",
+  link: "link",
   guide: "book-open",
   external: "external-link",
   fullScreen: "maximize-2",
@@ -522,6 +526,21 @@ const SHAPES: Record<IconName, ReactNode> = {
   ),
   // Lucide log-out: leave a room, or sign out.
   leave: <path {...STROKE} d="M16 17l5-5-5-5M21 12H9M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />,
+  // Lucide key: a password that changes, which puts out whoever came in with the old one. Never a lock, which holds a token still.
+  key: (
+    <g {...STROKE} transform="translate(0 .5)">
+      <path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4" />
+      <path d="m21 2-9.6 9.6" />
+      <circle cx="7.5" cy="15.5" r="5.5" />
+    </g>
+  ),
+  // Lucide link: a link that is replaced, so the old one stops working. Never Copy, which is two pages.
+  link: (
+    <g {...STROKE}>
+      <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+      <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+    </g>
+  ),
   // Lucide book-open: the DM guide.
   guide: <path {...STROKE} d="M12 7v14M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" />,
   // Lucide external-link: a link that opens another site in a new tab.

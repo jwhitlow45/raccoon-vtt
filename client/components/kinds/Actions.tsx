@@ -75,11 +75,14 @@ export function Act(props: OwnProps & Busy & Faces & Why & { children: string; s
  * and no cross. The cross also ends a row of a list that is not saved yet,
  * and takes the row out of it, such as a track out of a playlist before its
  * Save. The track itself stays in the library.
+ *
+ * `folds` puts the arrow up before the words, for what folds away the thing
+ * it stands under, which an Act or a Main opened: Hide the player link.
  */
-export function Leave(props: OwnProps & { children: string; sign?: "back" | "close" }) {
-  const { children, sign, ...rest } = props;
+export function Leave(props: OwnProps & { children: string } & ({ sign?: "back" | "close"; folds?: undefined } | { sign?: undefined; folds: true })) {
+  const { children, sign, folds, ...rest } = props;
   if (sign) return <Press {...rest} kind="leaveIcon" face={{}} alone={{ icon: SIGNS[sign], name: children }} />;
-  return <Press {...rest} kind="leave" face={{ words: children }} />;
+  return <Press {...rest} kind="leave" face={{ before: folds ? <Sign name={SIGNS.opened} /> : undefined, words: children }} />;
 }
 
 /**

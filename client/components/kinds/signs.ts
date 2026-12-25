@@ -12,6 +12,10 @@ export const SIGNS = {
   bin: "delete",
   /** A person or a device leaves: sign out, remove a member. */
   door: "leave",
+  /** A password changes, and whoever came in with the old one is out. */
+  key: "key",
+  /** A link is replaced, and the old one stops working. */
+  link: "link",
   /** What is under way ends: a fight. */
   flag: "flag",
   /** A creature is marked dead, as the map crosses out its token. */
@@ -76,10 +80,11 @@ export type IconPair = { on: OwnIcon; off: OwnIcon } | { on: typeof SIGNS.seen; 
 /**
  * What stands before red words, since red alone is no sign for who can't
  * tell it from white: `bin` for what is deleted, `door` where a person or a
- * device leaves, `flag` for ending what is under way, `dead` for marking a
+ * device leaves, `key` for a password and `link` for a link that stop
+ * working, `flag` for ending what is under way, `dead` for marking a
  * creature dead. The skull stays the sign of Monsters.
  */
-export type RemoveSign = "bin" | "door" | "flag" | "dead";
+export type RemoveSign = "bin" | "door" | "key" | "link" | "flag" | "dead";
 
 /**
  * A control that shows something to players, or takes it back, wears the

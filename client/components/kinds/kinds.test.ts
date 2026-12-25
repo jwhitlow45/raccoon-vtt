@@ -125,6 +125,16 @@ describe("a control that can be busy", () => {
   });
 });
 
+describe("Leave", () => {
+  test("that folds away what is over it has the arrow up before its words, and is named by the words", () => {
+    const markup = html(h(Leave, { folds: true, children: "Hide the player link" }));
+    assert.equal(heard(markup), "Hide the player link");
+    const arrow = /<svg.*?<\/svg>/.exec(html(h(Icon, { name: "chevronUp", size: "sm" })))![0].match(/ d="[^"]*"/)![0];
+    assert.ok(markup.includes(arrow) && markup.indexOf(arrow) < markup.indexOf("Hide the player link"));
+    assert.ok(!html(h(Leave, { children: "Cancel" })).includes("<svg"), "one that only backs out has words alone");
+  });
+});
+
 describe("Remove", () => {
   test("keeps the room of its question from the start, and says only its own words", () => {
     const markup = html(h(Remove, { onRemove: go, children: "Revoke" }));
@@ -135,7 +145,7 @@ describe("Remove", () => {
 
   test("wears the sign of what it takes away", () => {
     const drawn = (sign?: RemoveSign) => /<svg.*?<\/svg>/.exec(html(h(Remove, { sign, asks: "undo", onRemove: go, children: "End" })))![0];
-    const signs = [undefined, "door", "flag", "dead"] as const;
+    const signs = [undefined, "door", "key", "link", "flag", "dead"] as const;
     assert.equal(new Set(signs.map(drawn)).size, signs.length);
     assert.equal(drawn(), drawn("bin"));
   });
