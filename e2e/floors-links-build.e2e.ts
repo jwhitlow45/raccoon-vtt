@@ -398,7 +398,7 @@ describe("raccoon-vtt stairs and ladders: the DM's building side", { timeout: 90
     const below = group.getByRole("button", { name: "Add a floor below" });
     assert.equal(await above.isDisabled(), true, "above Ground floor puts a floor between it and Upper floor");
     assert.equal(await below.isDisabled(), false, "below Ground floor joins nothing");
-    await group.getByText(joins, { exact: false }).waitFor();
+    await group.getByText(joins, { exact: false }).filter({ visible: true }).waitFor();
     await shots.take(dm, "flrk-4-add-off");
 
     // Upper floor's page: Move down swaps it with Ground floor, which keeps them next to each other, and Move up would take Attic between.
@@ -407,7 +407,7 @@ describe("raccoon-vtt stairs and ladders: the DM's building side", { timeout: 90
     await page.waitFor();
     assert.equal(await page.getByRole("button", { name: "Move down" }).isDisabled(), false);
     assert.equal(await page.getByRole("button", { name: "Move up" }).isDisabled(), true);
-    await page.getByText(joins, { exact: false }).waitFor();
+    await page.getByText(joins, { exact: false }).filter({ visible: true }).waitFor();
     await shots.take(dm, "flrk-4-move-off");
     await page.getByRole("button", { name: "Back to Floors" }).click();
 
