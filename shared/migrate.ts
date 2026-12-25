@@ -12,7 +12,7 @@ import { ownEntry } from "./records.ts";
  * no old ops at all. The op pipeline is here for the crash case.
  */
 export const SNAPSHOT_VERSION = 55;
-export const OP_VERSION = 75;
+export const OP_VERSION = 76;
 
 export type MigrationStep = {
   from: number;
@@ -1692,6 +1692,16 @@ export const opMigrations: MigrationStep[] = [
     to: 75,
     apply: (op) => op,
   },
+  {
+    // What an edit was made from (EDIT_EXPECT_OP_VERSION, shared/edits.ts): eight ops may carry `expect`, or more parts
+    // in it, which an older schema refuses. No stored op changes shape, so the step is the identity. No rule asks the
+    // version: `expect` is checked where ops arrive, never on replay. The snapshot format stays.
+    // Deploy: back up the database just before. Rollback needs the backup for any room with changes at this version
+    // after its last snapshot, which an older build refuses.
+    from: 75,
+    to: 76,
+    apply: (op) => op,
+  },
 ];
 
 /**
@@ -3041,3 +3051,6 @@ export function needsDmCharactersUpgrade(snapshotVersion: number): boolean {
 
 /** The op version of edited chat messages (shared/chatEdits.ts): an identity step, read by no rule. The room format is unchanged. */
 export const CHAT_EDIT_OP_VERSION = 75;
+
+/** The op version of edits that say what they were made from (shared/edits.ts): an identity step, read by no rule. The room format is unchanged. */
+export const EDIT_EXPECT_OP_VERSION = 76;

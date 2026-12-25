@@ -20,6 +20,7 @@ import { saveOutcomePageSchema, saveOutcomeTransitionSchema, savePageAskFieldsSc
 import { LIMITS, MARKED_SHARE_MOST, MOST_SIGHT_HOLDERS, SOUND_LIMITS, VIDEO_LIMITS, serializedBytes, videoGeometryProblem } from "./limits.ts";
 import { FADES, LEVEL_MAX, LEVEL_MIN, REPEATS, SOUND_USES, type QueueEdit } from "./sound.ts";
 import { ATTACH_KINDS } from "./rules/attach.ts";
+import { EDIT_PARTS, sendsWhatItExpects, type EditOpName, type EditPart } from "./editParts.ts";
 import { critBound } from "./dice/crit.ts";
 import { applyMode, diceCount, doubleDice, parseExtra, parseFormula, type Formula } from "./dice/formula.ts";
 import { sceneWeatherSchema } from "./weather.ts";
@@ -1041,7 +1042,9 @@ const ddbSyncPatch = z.strictObject({ ...ddbSyncFields, at: ddbSyncFields.at.opt
  * actor's AC, speeds, senses, sheet link, HP and shape, the sync record,
  * and the class resources with their counts spent
  * (docs/design/design-v1-ddb-resources.md 5). Each is a part the character's
- * players receive whole, so no hash covers what a player's copy lacks.
+ * players receive whole, so no hash covers what a player's copy lacks. Its
+ * two notes are apart (shared/editParts.ts), since the DM's is one no
+ * player's copy holds.
  */
 export const EXPECT_PARTS = [
   "stats.abilities",
@@ -1068,7 +1071,15 @@ export const EXPECT_PARTS = [
   "classes",
 ] as const;
 export type ExpectPart = (typeof EXPECT_PARTS)[number];
-const characterExpect = z.strictObject(Object.fromEntries(EXPECT_PARTS.map((part) => [part, syncHash.optional()])) as { [P in ExpectPart]: z.ZodOptional<typeof syncHash> });
+const hashOf = <P extends string>(parts: readonly P[]) => Object.fromEntries(parts.map((part) => [part, syncHash.optional()])) as { [K in P]: z.ZodOptional<typeof syncHash> };
+const characterExpect = z.strictObject({ ...hashOf(EXPECT_PARTS), ...hashOf(EDIT_PARTS["character.update"]) });
+/**
+ * What the long parts an edit sends held when it began, a hash each
+ * (shared/edits.ts). It is checked where ops arrive, never on replay, and
+ * an op without it is taken as it is.
+ */
+const editExpect = <T extends EditOpName>(t: T) => z.strictObject(hashOf<EditPart<T>>(EDIT_PARTS[t])).optional();
+const expectsWhatItSends = { message: "expect names a part this op does not send" };
 
 // Combat uses (docs/design/design-v1-combat-controls.md 3.1).
 
@@ -2539,7 +2550,8 @@ const stateClientOps = [
   // For both roles and for replay, so no mixed patch reaches a branch of the permission check that skips the move check.
   // From change format 74, `fromPage` says that the patch copies the name or the picture of the token's character, which the
   // token takes only while it goes by that page (players.ts takesFromPage).
-  op("token.update", { tokenId: id, patch: tokenPatch, fromPage: z.literal(true).optional() })
+  op("token.update", { tokenId: id, patch: tokenPatch, expect: editExpect("token.update"), fromPage: z.literal(true).optional() })
+    .refine(sendsWhatItExpects, expectsWhatItSends)
     .refine((o) => o.patch.drawnAt === undefined || Object.keys(o.patch).length === 1, { message: "a placement between squares is sent alone" })
     .refine((o) => o.fromPage === undefined || copiesPage(o.patch), { message: "a token takes only a name or a picture from its page" }),
   op("token.delete", { tokenId: id }),
@@ -2741,13 +2753,14 @@ const stateClientOps = [
    * (players.ts givesToPage).
    */
   op("character.update", { characterId: id, patch: characterPatch, expect: characterExpect.optional(), fromToken: id.optional() })
+    .refine(sendsWhatItExpects, expectsWhatItSends)
     .refine((o) => o.patch.spent === undefined || (o.patch.classes !== undefined && o.patch.ddbSync !== undefined && o.expect?.classes !== undefined), {
       message: "spent counts come back only with a re-sync's Undo",
     })
     .refine((o) => o.fromToken === undefined || Object.keys(o.patch).join() === "name", { message: "a page takes only a name from a token" }),
   op("character.delete", { characterId: id }),
   op("monster.create", { monster: monsterInput }),
-  op("monster.update", { monsterId: id, patch: monsterPatch }),
+  op("monster.update", { monsterId: id, patch: monsterPatch, expect: editExpect("monster.update") }).refine(sendsWhatItExpects, expectsWhatItSends),
   op("monster.delete", { monsterId: id }),
   /** The image an SRD monster's new tokens start with, or null to go back to none. */
   op("monster.setSrdImage", { srdId, image: imageRef.nullable() }),
@@ -2758,11 +2771,11 @@ const stateClientOps = [
    * does, and never names the character or the SRD source, which stay.
    */
   op("companionBlock.create", { block: companionBlockInput }),
-  op("companionBlock.update", { blockId: id, patch: monsterPatch }),
+  op("companionBlock.update", { blockId: id, patch: monsterPatch, expect: editExpect("companionBlock.update") }).refine(sendsWhatItExpects, expectsWhatItSends),
   op("companionBlock.delete", { blockId: id }),
   op("savedEncounter.create", { encounter: savedEncounterInput }),
   /** `party: null` goes back to the room's characters. */
-  op("savedEncounter.update", { encounterId: id, patch: savedEncounterPatch }),
+  op("savedEncounter.update", { encounterId: id, patch: savedEncounterPatch, expect: editExpect("savedEncounter.update") }).refine(sendsWhatItExpects, expectsWhatItSends),
   op("savedEncounter.delete", { encounterId: id }),
   op("template.create", { template: templateInput }),
   op("template.update", { templateId: id, patch: templatePatch }),
@@ -2847,7 +2860,7 @@ const stateClientOps = [
   /** Traps, the DM's alone (docs/design/design-v1-traps.md 6.2). */
   op("trap.create", { trap: trapInput }),
   /** Only the fields that changed, so two DM devices editing different fields never undo each other. */
-  op("trap.update", { trapId: id, patch: trapPatch }),
+  op("trap.update", { trapId: id, patch: trapPatch, expect: editExpect("trap.update") }).refine(sendsWhatItExpects, expectsWhatItSends),
   op("trap.delete", { trapId: id }),
   /** Set it off by hand, for the creatures named, whatever its state and wherever it is (6.2). */
   op("trap.spring", { trapId: id, tokenIds: z.array(id).max(LIMITS.trapSpringTokens).refine((ids) => new Set(ids).size === ids.length, { message: "a creature is listed twice" }) }),
@@ -2929,10 +2942,19 @@ const stateClientOps = [
   op("sound.delete", { id }),
   op("playlist.create", { id, name, sounds: playlistSounds, shuffle: z.literal(true).optional(), repeat: soundRepeat, fade: soundFade }),
   /** `shuffle: false` removes the stored setting. */
-  op("playlist.update", { id, name: name.optional(), sounds: playlistSounds.optional(), shuffle: z.boolean().optional(), repeat: soundRepeat.optional(), fade: soundFade.optional() }).refine(
-    (o) => o.name !== undefined || o.sounds !== undefined || o.shuffle !== undefined || o.repeat !== undefined || o.fade !== undefined,
-    { message: "a playlist update changes something" },
-  ),
+  op("playlist.update", {
+    id,
+    name: name.optional(),
+    sounds: playlistSounds.optional(),
+    shuffle: z.boolean().optional(),
+    repeat: soundRepeat.optional(),
+    fade: soundFade.optional(),
+    expect: editExpect("playlist.update"),
+  })
+    .refine((o) => o.name !== undefined || o.sounds !== undefined || o.shuffle !== undefined || o.repeat !== undefined || o.fade !== undefined, {
+      message: "a playlist update changes something",
+    })
+    .refine(sendsWhatItExpects, expectsWhatItSends),
   op("playlist.delete", { id }),
   /**
    * Add to playlist (docs/design/design-v1-music-player.md 6.3): one track
@@ -3023,7 +3045,10 @@ const stateClientOps = [
   }).refine((o) => (o.add?.length ?? 0) + (o.remove?.length ?? 0) > 0, { message: "an effects op adds or removes something" }),
   /** Journal pages (section 3.7), all DM only. A page's blocks are bounded with the rest of the op. */
   op("journal.create", { page: journalPageInput }).refine((o) => serializedBytes(o) <= LIMITS.journalPageBytes, withinPageBytes),
-  op("journal.update", { pageId: id, patch: journalPatch }).refine((o) => serializedBytes(o) <= LIMITS.journalPageBytes, withinPageBytes),
+  // `expect` is none of the page, so it takes nothing of the page's room.
+  op("journal.update", { pageId: id, patch: journalPatch, expect: editExpect("journal.update") })
+    .refine(({ expect: _expect, ...o }) => serializedBytes(o) <= LIMITS.journalPageBytes, withinPageBytes)
+    .refine(sendsWhatItExpects, expectsWhatItSends),
   /** Reveals a secret block to the page's readers, or hides it again. Only this op changes what is revealed. */
   op("journal.reveal", { pageId: id, blockId: journalBlockId, revealed: z.boolean() }),
   /** Deletes a page, and in the same op makes every pin linked to it DM only and unlinks it. */

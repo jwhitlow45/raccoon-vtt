@@ -16,6 +16,7 @@ import {
   MODELS_SNAPSHOT_VERSION,
   OPPORTUNITY_OP_VERSION,
   CHAT_EDIT_OP_VERSION,
+  EDIT_EXPECT_OP_VERSION,
   PARTY_OP_VERSION,
   PARTY_SNAPSHOT_VERSION,
   DM_CHARACTERS_OP_VERSION,
@@ -2540,7 +2541,6 @@ describe("op version 75, an author fixes a chat message (CHAT_EDIT_OP_VERSION)",
 
   test("is an identity step at 75", () => {
     assert.equal(CHAT_EDIT_OP_VERSION, 75);
-    assert.equal(OP_VERSION, CHAT_EDIT_OP_VERSION);
     for (const op of [edit, chat]) {
       assert.equal(runMigrations(op, 74, 75, opMigrations), op);
       assert.ok(opSchema.safeParse(op).success, JSON.stringify(op));
@@ -2549,5 +2549,24 @@ describe("op version 75, an author fixes a chat message (CHAT_EDIT_OP_VERSION)",
 
   test("a build at 74 refuses every op from this one by number, plain chat included", () => {
     for (const op of [edit, chat]) assert.throws(() => runMigrations(op, 75, 74, opMigrations), /cannot migrate from version 75 down to 74/);
+  });
+});
+
+describe("op version 76, a save says what it was made from (EDIT_EXPECT_OP_VERSION)", () => {
+  const save = { t: "journal.update", pageId: "p1", patch: { blocks: [] }, expect: { blocks: "0123456789ab" } };
+  const chat = { t: "log.chat", text: "hi" };
+
+  test("is an identity step at 76, and the room format stays", () => {
+    assert.equal(EDIT_EXPECT_OP_VERSION, 76);
+    assert.equal(OP_VERSION, EDIT_EXPECT_OP_VERSION);
+    assert.equal(SNAPSHOT_VERSION, DM_CHARACTERS_SNAPSHOT_VERSION);
+    for (const op of [save, chat]) {
+      assert.equal(runMigrations(op, 75, 76, opMigrations), op);
+      assert.ok(opSchema.safeParse(op).success, JSON.stringify(op));
+    }
+  });
+
+  test("a build at 75 refuses every op from this one by number", () => {
+    for (const op of [save, chat]) assert.throws(() => runMigrations(op, 76, 75, opMigrations), /cannot migrate from version 76 down to 75/);
   });
 });

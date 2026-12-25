@@ -1,0 +1,75 @@
+/**
+ * The long parts of the ops that save an edit: texts a person writes and
+ * lists of many entries. A save replaces such a part whole, so one made
+ * from an older copy would drop what someone else wrote since. For each part
+ * it sends, a save may say in `expect` what the part held when the edit
+ * began (shared/edits.ts), and the server refuses it once the part holds
+ * something else.
+ *
+ * Switches, numbers and one-line names are left out: there the newest one
+ * wins. A stat block is the exception, since one Save sends its lines
+ * together. Its picture is left out.
+ */
+const BLOCK_LINES = [
+  "name",
+  "size",
+  "sizeAlt",
+  "type",
+  "alignment",
+  "ac",
+  "initiative",
+  "hp",
+  "speed",
+  "abilities",
+  "skills",
+  "vulnerabilities",
+  "resistances",
+  "immunities",
+  "gear",
+  "senses",
+  "passivePerception",
+  "languages",
+  "cr",
+  "xp",
+  "xpInLair",
+  "traits",
+  "actions",
+  "bonusActions",
+  "reactions",
+  "legendaryActions",
+] as const;
+
+/** Each part is the path of its field in the op's patch. A character's other parts are EXPECT_PARTS (shared/protocol.ts). */
+export const EDIT_PARTS = {
+  "journal.update": ["blocks"],
+  "token.update": ["notes", "actor.notes", "actor.dmNotes"],
+  "character.update": ["actor.notes", "actor.dmNotes"],
+  "monster.update": BLOCK_LINES,
+  "companionBlock.update": BLOCK_LINES,
+  "savedEncounter.update": ["monsters", "party"],
+  "playlist.update": ["sounds"],
+  "trap.update": ["rig.note"],
+} as const;
+
+export type EditOpName = keyof typeof EDIT_PARTS;
+export type EditPart<T extends EditOpName = EditOpName> = (typeof EDIT_PARTS)[T][number];
+
+/**
+ * Whether an op sends every part its `expect` names. A part named without
+ * being sent would ask about a text the sender does not write: a player
+ * could learn from the answer whether a guess at the DM's note is right.
+ */
+export function sendsWhatItExpects(op: { t: EditOpName; patch?: object; expect?: object }): boolean {
+  const parts: readonly string[] = EDIT_PARTS[op.t];
+  return Object.keys(op.expect ?? {}).every((part) => !parts.includes(part) || sentPart(op, part) !== undefined);
+}
+
+/** The part as the op sends it, undefined when it does not. A playlist's fields lie on the op itself. */
+export function sentPart(op: { t: EditOpName; patch?: object }, part: string): unknown {
+  let at: unknown = op.patch ?? op;
+  for (const key of part.split(".")) {
+    if (typeof at !== "object" || at === null) return undefined;
+    at = (at as Record<string, unknown>)[key];
+  }
+  return at;
+}

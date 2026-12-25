@@ -3,9 +3,10 @@ import { chunkKey, doorChunk, holderChunkKey, keys, parseKey, wallMidpoint } fro
 import { imageAssetId, imageModelId } from "./imageRef.ts";
 import { ownLines } from "./logRings.ts";
 import type { Actor, AreaTemplate, BuildChunk, CastAsk, Character, Drawing, DurationAnchor, Effect, FallRecord, FloorLink, ImageRef, InitEntry, JournalAccess, MapVideo, PromptKey, RollRequest, RollTarget, RoomSettings, RoomState, Scene, ShownEnds, Token, Viewer } from "./model.ts";
-import { MAX_ROUTE_REACH, syncStampFits, type ActorTarget, type CharacterExpect, type DoorRef, type EntryInput, type ExpectPart, type Op, type OpOf, type RefusalCode, type TokenInput, type TokenPatch } from "./protocol.ts";
+import { EXPECT_PARTS, MAX_ROUTE_REACH, syncStampFits, type ActorTarget, type CharacterExpect, type DoorRef, type EntryInput, type ExpectPart, type Op, type OpOf, type RefusalCode, type TokenInput, type TokenPatch } from "./protocol.ts";
+import { editFits, savesEdit } from "./edits.ts";
 import { gridOfToken, hash128, heldFreeDoor, holdsCharacter, inSightOfNonOwners, ownsCharacter, ownsEntry, ownsToken, projectEntity, shownFreeWall, stableStringify, type ProjectOpts, type ProjectedEncounter } from "./project.ts";
-import { CHARACTER_CHANGED, HIDDEN_ROW_REFUSED, LIMITS, stillFitsVideo } from "./limits.ts";
+import { CHARACTER_CHANGED, EDIT_CHANGED, HIDDEN_ROW_REFUSED, LIMITS, stillFitsVideo } from "./limits.ts";
 import { referencedVideoIds, restoreAddedAssets } from "./referencedAssets.ts";
 import { handoutPages } from "./handouts.ts";
 import { movementRules, type Blocker, type LegEnd } from "./ruleHooks.ts";
@@ -335,7 +336,10 @@ function decide(op: Op, actor: Viewer, state: RoomState, deps: PermissionDeps, s
   const stamped = stampFits(op, check);
   if (!stamped.ok) return stamped;
   const prompted = promptFits(op, check);
-  return prompted.ok ? expectFits(op, check) : prompted;
+  if (!prompted.ok) return prompted;
+  // As expectFits: for every role, after the role's checks, and never in the reducer, so replay never runs it.
+  if (savesEdit(op) && !editFits(state, op)) return refuse("invalid", EDIT_CHANGED);
+  return expectFits(op, check);
 }
 
 /**
@@ -541,7 +545,8 @@ function expectFits(op: Op, c: Check): Decision {
   if (op.t !== "character.update" || op.expect === undefined) return OK;
   const character = ownEntry(c.state.characters, op.characterId);
   if (!character) return OK;
-  for (const [part, hash] of Object.entries(op.expect) as [ExpectPart, string | undefined][]) {
+  for (const part of EXPECT_PARTS) {
+    const hash = op.expect[part];
     if (hash !== undefined && expectHash(character, part) !== hash) return refuse("invalid", CHARACTER_CHANGED);
   }
   return OK;

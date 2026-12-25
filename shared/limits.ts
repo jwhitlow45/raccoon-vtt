@@ -1166,6 +1166,13 @@ export function blocksRoomTooFull(role: "dm" | "player"): string {
  * it by these words.
  */
 export const CHARACTER_CHANGED = "This character changed since you looked. Check it again.";
+/**
+ * The refusal of a save made from an older copy of a text or a list someone
+ * has changed since (shared/edits.ts): these words whatever differed, so it
+ * tells nothing of the other text. The page that sent the save knows it by
+ * them, and shows its own person both.
+ */
+export const EDIT_CHANGED = "Someone else changed this first.";
 /** A block save at the room's storage quota, in place of the quota's words (section 3.4). Deleting is still accepted. */
 export const BLOCKS_AT_QUOTA = "The room is at its storage limit, so stat blocks cannot be saved until the DM frees space. Deleting a stat block still works.";
 /** The same for the DM, who is the one to free the space. */
