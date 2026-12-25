@@ -338,8 +338,8 @@ function NameField(props: { rename: HeaderRename; noteId: string | undefined; ho
         }
         focus.onKeyDown(e);
       }}
-      // The first line of the name stood at the picture's middle, and the field stands there in its place.
-      style={{ ...fieldStyle(), display: "block", width: "100%", marginTop: -reachOf(theme.font.heading * theme.leading.tight), fontWeight: theme.weight.bold }}
+      // With all of its height in the column, so the picture stays at the middle of the lines beside it.
+      style={{ ...fieldStyle(), display: "block", width: "100%", fontWeight: theme.weight.bold }}
     />
   );
 }
