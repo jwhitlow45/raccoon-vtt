@@ -1,5 +1,5 @@
 import type { Browser, BrowserContext, ElementHandle, Keyboard, Locator, Page } from "playwright-core";
-import { NEAR_PX, PRESS_AGAIN_MS } from "../../client/lib/pressAgain.ts";
+import { NEAR_PX, PRESS_AGAIN_MS, RISEN_MS } from "../../client/lib/pressAgain.ts";
 
 /**
  * Keeps a test's presses as far apart as a person's. A script presses what
@@ -18,6 +18,11 @@ import { NEAR_PX, PRESS_AGAIN_MS } from "../../client/lib/pressAgain.ts";
  * held. Any other key between counts as it does on the page: the press after
  * a digit, Tab or Escape is meant, and goes at once. A field that a script
  * fills had no key.
+ *
+ * A card that comes up by itself, such as a roll the DM asks for, takes no
+ * press for its first half second either (client/components/rowsInPlace.ts
+ * `rises`), and a script presses it as soon as it stands. A press refused
+ * there is made again once the card takes one, as a person reads it first.
  *
  * That would hide a quick press the page should have taken, so a step on
  * what people press quickly, a stepper or a die, uses `pressFast` or
@@ -73,9 +78,25 @@ function paceControls(one: Pressed): void {
       const page = "page" in this ? this.page() : (await this.ownerFrame())?.page();
       if (page && name === "press") await keyWaitsItsTurn(page, args[0] as string);
       else if (page) await waitItsTurn(page, this, (args[0] as { position?: Spot } | undefined)?.position);
-      await original.apply(this, args);
+      const press = () => original.apply(this, args);
+      await (page ? pressRead(page, press) : press());
     };
   }
+}
+
+/** Makes a press, and makes it again where it came before anybody could have read the card it landed in. */
+async function pressRead(page: Page, press: () => Promise<void>): Promise<void> {
+  // A checkbox that a refused press left as it was makes the press itself fail.
+  const failed = await press().then(
+    () => null,
+    (error: unknown) => ({ error }),
+  );
+  const left = await page.evaluate<number>("window.e2eUnreadFor ?? 0").catch(() => 0);
+  if (left > 0) {
+    await page.waitForTimeout(left + 50);
+    return press();
+  }
+  if (failed) throw failed.error;
 }
 
 function paceLocators(page: Page): void {
@@ -113,6 +134,14 @@ const NOTES_PRESSES = `(() => {
     if (window.e2eLastPress) window.e2eLastPress.at = performance.now();
     own();
   };
+  // For how much longer the card takes no press, where it has just refused this one. A dialog refuses Escape too.
+  const unread = (e, card) => {
+    const rose = e.isTrusted ? card?.getAttribute("data-rvtt-rose") : null;
+    window.e2eUnreadFor = rose ? Number(rose) + ${RISEN_MS} - e.timeStamp : 0;
+  };
+  window.addEventListener("click", (e) => unread(e, e.target.closest?.("[data-rvtt-rose]")), true);
+  window.addEventListener("keydown", (e) => unread(e, e.key === "Escape" ? document.querySelector("dialog[open][data-rvtt-rose]") : null), true);
+  window.addEventListener("pointerdown", (e) => unread(e, null), true);
   window.addEventListener("pointerdown", note, true);
   window.addEventListener("pointerup", letGo, true);
   window.addEventListener("keyup", (e) => (e.key === "Enter" || e.key === " ") && letGo(), true);
@@ -155,7 +184,7 @@ export async function pacePresses(page: Page): Promise<void> {
     const held = new Set<string>();
     keyboard.press = async (key, options) => {
       await keyWaitsItsTurn(page, key);
-      await press(key, options);
+      await pressRead(page, () => press(key, options));
     };
     keyboard.down = async (key) => {
       // Down again with no up between is the key's own repeat.

@@ -11,7 +11,7 @@ import { ProficiencyLabel } from "../../components/ProficiencyMark.tsx";
 import { coversSlot, leaveReader, shownPart, type Drawn } from "../../canvas/covers.ts";
 import { askedAlerts, barDockSlot, CARD_MAX, columnFacts, columnRoom, columnTop, DOCK_MIN_WIDTH, EDGE, placedChrome, raisedRow, SHADOW_ROOM, SUMMARY_ROW, type AskedAlerts, type ColumnFacts } from "../../canvas/barDock.ts";
 import { ScrollForMore } from "../../canvas/TokenActionBar.tsx";
-import { usePressGuard } from "../../components/rowsInPlace.ts";
+import { risesAnew, useCardsRise, usePressGuard } from "../../components/rowsInPlace.ts";
 import { useAlertsSummaryEntry } from "../../components/sheetFocus.ts";
 import { useBackClose } from "../../lib/backClose.ts";
 import { containTab, inertOutside, speechRootsSlot } from "../../lib/modalDialog.ts";
@@ -865,6 +865,10 @@ function FightAlerts() {
     columnRows({ ...combat, prompts, saves, rolls, timeUp: timeUp.text ? timeUp.key : null, notices, turn: combat.turn !== null && !turnHidden }),
     !overlay,
   );
+  // The turn's card stays in its place from one creature to the next, whose buttons are as new as another card's.
+  const turnId = combat.turn?.id ?? null;
+  useLayoutEffect(() => risesAnew(turnRef.current), [turnId]);
+  useCardsRise(cardsRef, drawnCards);
   /*
    * Where the summary row stands (barDock.ts raisedRow). Its place is under
    * the top bars and any lasting notice. Where that would put it over the

@@ -34,6 +34,10 @@ export class PageEvent {
   stopPropagation(): void {
     this.stopped = true;
   }
+  /** What else listens where this one does still hears it here. */
+  stopImmediatePropagation(): void {
+    this.stopped = true;
+  }
 }
 
 class Target {

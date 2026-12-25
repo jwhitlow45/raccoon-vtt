@@ -277,6 +277,7 @@ export function HandoutPopup() {
       onClose={close}
       pages={pages}
       showing={key}
+      rises
       headerActions={
         // A busy button says so in its own words at once, and takes no second tap (components/Loading.tsx).
         <Button

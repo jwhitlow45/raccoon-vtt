@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, type MouseEvent } from "react";
 import { PRESS_AGAIN_MS, secondTapReach } from "../lib/pressAgain.ts";
-import { pressedOn, usePressGuard } from "./rowsInPlace.ts";
+import { pressedOn } from "./rowsInPlace.ts";
 
 /** A press's place on screen. */
 export type PressPlace = { x: number; y: number };
@@ -15,15 +15,15 @@ export function secondTapOnOpener(opening: Opening, press: PressPlace & { at: nu
 }
 
 /**
- * The guard for a card that stands alone, clear of the chips that open it. A
- * card that takes another's place, after Later or Send, takes no press for a
- * moment, as a list whose rows moved (rowsInPlace.ts). One the person asked
+ * The guard for a card that stands alone, clear of the chips that open it.
+ * One that comes up by itself, or in another's place after Later or Send,
+ * takes no press at first (rowsInPlace.ts `rises`). One the person asked
  * for by a press elsewhere is what they mean to press next, so there only a
  * press near that one is refused. `opens` is called with the card's id as the
- * press asks for it. `drawn` is false while the card is up but folded.
+ * press asks for it, and `asked` tells whether a card was asked for so.
+ * `drawn` is false while the card is up but folded.
  */
-export function useOpenedCardGuard(shown: string | null, drawn: boolean): { guard: { onClickCapture(e: MouseEvent): void }; opens(id: string): void } {
-  const replaced = usePressGuard(shown === null ? [] : [shown]);
+export function useOpenedCardGuard(shown: string | null, drawn: boolean): { guard: { onClickCapture(e: MouseEvent): void }; opens(id: string): void; asked(id: string): boolean } {
   const lastPress = useRef<PressPlace>({ x: 0, y: 0 });
   const opening = useRef<Opening | null>(null);
   useEffect(() => {
@@ -43,18 +43,14 @@ export function useOpenedCardGuard(shown: string | null, drawn: boolean): { guar
   const opens = useCallback((id: string) => {
     opening.current = { id, ...lastPress.current, at: null };
   }, []);
-  const { onClickCapture: refuseReplaced } = replaced;
-  const onClickCapture = useCallback(
-    (e: MouseEvent) => {
-      const o = opening.current;
-      if (o === null || o.at === null) return refuseReplaced(e);
-      // A press by keys has no place, and it acts on the control that has the focus.
-      if (e.detail === 0 || !pressedOn(e.currentTarget, e.target)) return;
-      if (!secondTapOnOpener(o, { x: e.clientX, y: e.clientY, at: e.timeStamp })) return;
-      e.preventDefault();
-      e.stopPropagation();
-    },
-    [refuseReplaced],
-  );
-  return { guard: { onClickCapture }, opens };
+  const asked = useCallback((id: string) => opening.current?.id === id, []);
+  const onClickCapture = useCallback((e: MouseEvent) => {
+    const o = opening.current;
+    // A press by keys has no place, and it acts on the control that has the focus.
+    if (o === null || e.detail === 0 || !pressedOn(e.currentTarget, e.target)) return;
+    if (!secondTapOnOpener(o, { x: e.clientX, y: e.clientY, at: e.timeStamp })) return;
+    e.preventDefault();
+    e.stopPropagation();
+  }, []);
+  return { guard: { onClickCapture }, opens, asked };
 }

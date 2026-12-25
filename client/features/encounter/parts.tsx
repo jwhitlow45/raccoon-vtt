@@ -1,6 +1,7 @@
 import { Fragment, useId, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import type { Effect, InitEntry } from "#shared/model.ts";
 import { PILL_FOCUS } from "../../components/HeaderRow.tsx";
+import { rises } from "../../components/rowsInPlace.ts";
 import { Spinner as SharedSpinner } from "../../components/Loading.tsx";
 import { Tag as SharedTag, type TagTone } from "../../components/Tag.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
@@ -289,6 +290,8 @@ export function EndTurnPill(props: { waiting: boolean; stack?: boolean; onClick(
   const hintId = useId();
   const button = (
     <button
+      // It comes up as the turn does, where a finger may be on its way to the tracker.
+      ref={rises}
       type="button"
       // N's key in the hover title only: the phone band's pill has no room for more words.
       title={keys ? `${withKey("End turn", keys)}. ${END_TURN_HINT}` : END_TURN_HINT}

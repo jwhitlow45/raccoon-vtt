@@ -44,6 +44,25 @@ export class LiveNode {
   getBoundingClientRect(): { left: number; right: number; top: number; bottom: number; width: number; height: number } {
     return { left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 };
   }
+  /** It shows from the moment it is on the page. */
+  getClientRects(): object[] {
+    return this.isConnected ? [this.getBoundingClientRect()] : [];
+  }
+  /** What the code itself marks on an element, beside the attributes that React gives it. */
+  readonly #marks = new Map<string, string>();
+  hasAttribute(name: string): boolean {
+    return this.getAttribute(name) !== null;
+  }
+  getAttribute(name: string): string | null {
+    const given = this.props[name];
+    return this.#marks.get(name) ?? (given === undefined ? null : `${given as string}`);
+  }
+  setAttribute(name: string, value: string): void {
+    this.#marks.set(name, value);
+  }
+  removeAttribute(name: string): void {
+    this.#marks.delete(name);
+  }
   readonly style: Record<string, string> = {};
   get children(): LiveNode[] {
     return this.#held.children;

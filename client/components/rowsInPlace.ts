@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject } from "react";
 import { isAlwaysPressed } from "../lib/doubleTap.ts";
-import { inPlace, PressGuard, rowsMoved, SteeredPresses } from "../lib/pressAgain.ts";
+import { inPlace, PressGuard, RISEN_MS, rowsMoved, SteeredPresses } from "../lib/pressAgain.ts";
 
 const LIST = "list";
 
@@ -56,13 +56,116 @@ export function refusesPress<Key>(guard: PressGuard<Key>, key: Key, press: Guard
   return true;
 }
 
+/** When a card that came up by itself first showed, on the page's clock as an event's `timeStamp` is. Empty until it shows. */
+export const ROSE_ATTR = "data-rvtt-rose";
+
+/**
+ * The ref of a card that comes up by itself: a roll the DM asks for, a
+ * death save, a notice, a toast. It takes no press for its first half
+ * second (lib/pressAgain.ts RISEN_MS), on any of its buttons or beside
+ * them, or a tap on its way to what stood there would answer a card nobody
+ * has read. A press by keys is as blind, also one after Tab, since the
+ * focus may have gone on into a card that was not there when the person
+ * reached for the key. Nothing shows the wait: it is over before anybody
+ * could have aimed at the card.
+ *
+ * The page refuses the press at the window, before any control hears it,
+ * so a card needs no more than this ref. One that comes up folded away
+ * counts from when it first shows. Going away and coming back starts
+ * nothing, since it has been seen. `asked`, read as it first shows, says
+ * the person opened it by a press elsewhere, and means to press it next.
+ */
+export function rises(card: HTMLElement | null, asked?: () => boolean): (() => void) | undefined {
+  if (card === null || card.hasAttribute(ROSE_ATTR)) return undefined;
+  const shows = () => card.getClientRects().length > 0;
+  const rose = () => card.setAttribute(ROSE_ATTR, `${asked?.() ? -Infinity : performance.now()}`);
+  if (shows()) {
+    rose();
+    return undefined;
+  }
+  card.setAttribute(ROSE_ATTR, "");
+  const observer = new ResizeObserver(() => {
+    if (!shows()) return;
+    rose();
+    observer.disconnect();
+  });
+  observer.observe(card);
+  return () => {
+    observer.disconnect();
+    // Not seen yet, so a ref that takes it up again starts over.
+    if (card.getAttribute(ROSE_ATTR) === "") card.removeAttribute(ROSE_ATTR);
+  };
+}
+
+/** For a card that stays in place as something else comes up in it, such as the next turn's. */
+export function risesAnew(card: HTMLElement | null): (() => void) | undefined {
+  card?.removeAttribute(ROSE_ATTR);
+  return rises(card);
+}
+
+/** `rises` for every card in a stack that others fill, as `cardsIn` lists them. */
+export function useCardsRise(stack: RefObject<HTMLElement | null>, cardsIn: (stack: HTMLElement) => readonly HTMLElement[]): void {
+  useLayoutEffect(() => {
+    const el = stack.current;
+    if (!el) return;
+    const look = () => {
+      for (const card of cardsIn(el)) rises(card);
+    };
+    look();
+    const observer = new MutationObserver(look);
+    observer.observe(el, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [stack, cardsIn]);
+}
+
+/** Whether a card that comes up by itself has stood long enough by `at` for a press to be meant for it. */
+export function hasStood(card: Pick<Element, "getAttribute">, at: number): boolean {
+  const rose = card.getAttribute(ROSE_ATTR);
+  return rose !== null && rose !== "" && at - Number(rose) >= RISEN_MS;
+}
+
+/** Whether a press on `target` landed in a card that had just come up by itself. */
+export function pressedUnread(press: GuardedPress, target: Element): boolean {
+  if (!press.isTrusted || isAlwaysPressed(target)) return false;
+  const card = target.closest(`[${ROSE_ATTR}]`);
+  if (card === null || hasStood(card, press.timeStamp)) return false;
+  // Pressed, it shows, whatever the browser has said of its size.
+  if (card.getAttribute(ROSE_ATTR) === "") card.setAttribute(ROSE_ATTR, `${press.timeStamp}`);
+  return true;
+}
+
+/** Whether a dialog that came up by itself, such as the X-card, stands unread over the page at `at`. */
+function dialogUnread(at: number): boolean {
+  return [...document.querySelectorAll(`dialog[open][${ROSE_ATTR}]`)].some((dialog) => !hasStood(dialog, at));
+}
+
 // As the file loads and not with the first guard, which a press may bring up. A test loads it with no window.
 if (typeof window !== "undefined") {
-  window.addEventListener("keydown", (e) => presses.key(e.key), true);
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      // Escape closes a dialog as its Close does, and the browser closes none for a key the page has taken.
+      if (e.key === "Escape" && e.isTrusted && dialogUnread(e.timeStamp)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
+      }
+      presses.key(e.key);
+    },
+    true,
+  );
   window.addEventListener(
     "click",
     (e) => {
       if (!e.isTrusted) return;
+      // No press at all, so no guard counts from it either. The page itself, which a click may also land on, is in no card.
+      const target = e.target as Partial<Element> | null;
+      if (target?.closest !== undefined && pressedUnread(e, target as Element)) {
+        // A checkbox would turn by itself.
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
+      }
       steered = presses.press(e.detail);
       pressedBefore = pressedAt;
       pressedAt = e.timeStamp;
@@ -76,11 +179,12 @@ if (typeof window !== "undefined") {
  * an element around it. `rows` names the rows drawn, in order, and what
  * stands in each: once one of them moves or holds another control, a press
  * in the list does nothing for a moment. A row that joins at the end starts
- * none, so a card that has just come up can be pressed at once. The guard
- * takes the click itself, which a tap, a mouse, Enter, Space and a screen
- * reader all end in, before any control in the list hears it. A press by
- * keys on a control the person went to by keys always counts. `hangs` says
- * the list hangs from its top, so its last row's leaving moves no other.
+ * none here, since a card that comes up by itself keeps presses off on its
+ * own (`rises`). The guard takes the click itself, which a tap, a mouse,
+ * Enter, Space and a screen reader all end in, before any control in the
+ * list hears it. A press by keys on a control the person went to by keys
+ * always counts. `hangs` says the list hangs from its top, so its last
+ * row's leaving moves no other.
  */
 export function usePressGuard(rows: readonly string[], hangs = false): { onClickCapture(e: MouseEvent): void } {
   const [guard] = useState(() => new PressGuard());

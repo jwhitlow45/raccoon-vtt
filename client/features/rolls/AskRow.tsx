@@ -2,6 +2,7 @@ import { useState } from "react";
 import { SETTLED_MEANWHILE } from "#shared/permissions.ts";
 import type { RollChange, RollRequest, RollTarget } from "#shared/model.ts";
 import { Button } from "../../components/Button.tsx";
+import { rises } from "../../components/rowsInPlace.ts";
 import { theme } from "../../lib/theme.ts";
 import type { OpAnswer, OpRefusal } from "../../state/types.ts";
 import { useRoomActions, useRoomStore, useRoomUi } from "../../state/view.ts";
@@ -58,7 +59,8 @@ export function AskRow(props: {
     if (actions.dispatch({ t: "roll.change", rollId: request.id, target: ref, clear: change.id }, { quiet: true, onAnswer: done }) !== null) setBusy("keep");
   };
   return (
-    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(1) }}>
+    // It comes up by itself in a card the DM may be pressing, and so does the ask that replaces it.
+    <div key={change.id} ref={rises} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(1) }}>
       {props.words === false ? null : <span style={{ fontSize: theme.font.small, flex: "1 1 120px" }}>{askRowText(change)}</span>}
       <Button size="sm" variant="primary" busy={busy === "allow"} disabled={busy === "keep"} aria-label={`Allow ${name}'s ask`} onClick={allow}>
         Allow

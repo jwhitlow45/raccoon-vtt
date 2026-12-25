@@ -8,7 +8,7 @@ import { Loading } from "../../components/Loading.tsx";
 import { Group, Help, Section } from "../../components/Panel.tsx";
 import { RadioCards } from "../../components/RadioCards.tsx";
 import { Row, RowDot } from "../../components/Row.tsx";
-import { useHeldRows, usePressGuard, useRowPlaces, type HeldRows } from "../../components/rowsInPlace.ts";
+import { rises, useHeldRows, usePressGuard, useRowPlaces, type HeldRows } from "../../components/rowsInPlace.ts";
 import { api, ApiError, type JoinMode, type LetInAs } from "../../lib/api.ts";
 import { theme } from "../../lib/theme.ts";
 import { scopeSlot, useScoped } from "../../state/scope.ts";
@@ -319,6 +319,8 @@ export function JoinRequestsSection(props: { answered: AnsweredRequests }) {
               boxRef={(el) => {
                 if (el) boxes.current.set(id, el);
                 else boxes.current.delete(id);
+                // Let in stands where the panel's first group did a moment ago.
+                rises(el);
               }}
               answered={listed.has(id) || !was ? null : answeredText(was.value.answer, members)}
               minHeight={was?.height}

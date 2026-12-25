@@ -6,6 +6,7 @@ import { EDGE } from "../canvas/barDock.ts";
 import type { FittedNotice, NoticesRoom } from "./noticesFit.ts";
 
 const { NOTICE_LINE, NOTICE_ROOM } = await import("../components/Notice.tsx");
+const { ROSE_ATTR } = await import("../components/rowsInPlace.ts");
 const { fitNotices, NOTICE_WAITS, noticesRoom, settleNotices } = await import("./noticesFit.ts");
 
 /** The map between a 53 px top bar and a 61 px toolbar on a phone held sideways, at an interface size. */
@@ -102,6 +103,15 @@ test("a notice that waits is marked until it fits, each fallen character for its
     rows.setAttribute("data-notice-rows", "");
     assert.deepEqual(settle({ px: 130, waits: "past" }), [banner, thorn]);
     assert.equal(rows.style[NOTICE_ROOM], "100vh", "it is measured at its own height while it waits");
+    // Back after a wait, it takes no press for a moment, like one that has just come.
+    for (const el of [banner, rows]) {
+      el.setAttribute(ROSE_ATTR, "5");
+      Object.assign(el, { getClientRects: () => [{}] });
+    }
+    const back = performance.now();
+    settle({ px: 300, waits: "past" });
+    assert.ok(Number(rows.getAttribute(ROSE_ATTR)) >= back);
+    assert.equal(banner.getAttribute(ROSE_ATTR), "5", "one that stood all along takes a press");
   } finally {
     PageElement.prototype.getBoundingClientRect = rects;
     remove();

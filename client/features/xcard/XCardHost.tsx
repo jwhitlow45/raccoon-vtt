@@ -56,7 +56,7 @@ function XCard(props: { tapCloses: boolean; onDismiss(): void }) {
 
   return (
     // The body's padding moves onto the card's content, so a tap anywhere on the card lands on it.
-    <Dialog title="X-card" header={false} width="md" phone="sheet" onClose={props.onDismiss} backClose bodyStyle={{ padding: 0 }}>
+    <Dialog title="X-card" header={false} width="md" phone="sheet" onClose={props.onDismiss} backClose rises bodyStyle={{ padding: 0 }}>
       <div
         role="alert"
         onClick={props.tapCloses ? props.onDismiss : undefined}

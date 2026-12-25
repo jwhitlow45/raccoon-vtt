@@ -1,5 +1,6 @@
 import { EDGE } from "../canvas/barDock.ts";
 import { NOTICE_LINE, NOTICE_ROOM } from "../components/Notice.tsx";
+import { risesAnew, ROSE_ATTR } from "../components/rowsInPlace.ts";
 import { focusThere, pageHome } from "../lib/opener.ts";
 
 /*
@@ -91,7 +92,12 @@ export function settleNotices(stack: HTMLElement, room: NoticesRoom, zoom: numbe
     const own = rooms[i] ?? null;
     if (own !== null) {
       growTo(el, `${own}px`);
-      el.removeAttribute(NOTICE_WAITS);
+      if (el.hasAttribute(NOTICE_WAITS)) {
+        el.removeAttribute(NOTICE_WAITS);
+        // Back by itself, it covers what a finger was on its way to, as at its first showing.
+        const card = part(el, `[${ROSE_ATTR}]`);
+        if (card) risesAnew(card);
+      }
       return true;
     }
     // At its own height, so the next measure sees how much it needs.

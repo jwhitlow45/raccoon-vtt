@@ -7,7 +7,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { loadMonsters, monsterActor } from "#shared/srd/monsters.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { UNSEEN_MS } from "../client/lib/pressAgain.ts";
+import { RISEN_MS } from "../client/lib/pressAgain.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { namedId, barControl, ConsoleWatch, expandBar, OpSocket, pagePoint, readCamera, reopenRoom, Shots, SocketWatch, startServer, tapCell, Touches, waitFor, wholeInReach, type Server } from "./harness.ts";
 
@@ -1905,10 +1905,10 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
     }
     assert.deepEqual(off, []);
     await setUp({ ...PORTRAIT, scale: 1 });
-    // A finger there as it comes meant the map, so a press sooner than anyone can have seen it leaves the toasts.
+    // A finger there as it comes meant the map, so a press in its first half second leaves the toasts. The page refuses that click before anybody hears it, so the press is timed as it goes down.
     for (const n of [1, 2]) await whisperToPat(`Whisper ${n} under a finger.`);
     const came = player.evaluate<number>(`new Promise((done) => { const look = () => (document.querySelector("[data-rvtt-dismiss-all]") ? done(performance.now()) : requestAnimationFrame(look)); look(); })`);
-    const pressed = player.evaluate<number>(`new Promise((done) => addEventListener("click", (e) => done(e.timeStamp), { capture: true, once: true }))`);
+    const pressed = player.evaluate<number>(`new Promise((done) => addEventListener("pointerdown", (e) => done(e.timeStamp), { capture: true, once: true }))`);
     await ops.send({ t: "log.whisper", to: [run.patId], text: "Whisper 3 under a finger." });
     const since = await came;
     const early = await rectOf(all);
@@ -1916,9 +1916,9 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
     const after = (await pressed) - since;
     await player.waitForTimeout(100);
     // A machine too slow to press in time shows nothing here.
-    if (after < UNSEEN_MS - 50) assert.equal(await toasts.count(), 3, `the press ${Math.round(after)} ms after it came took them`);
+    if (after < RISEN_MS - 50) assert.equal(await toasts.count(), 3, `the press ${Math.round(after)} ms after it came took them`);
     await waitFor("the toasts' time to run out", async () => (await toasts.count()) === 0 || null);
-    // With the keyboard it works at once, and focus never falls to the page.
+    // With the keyboard it works as well, and focus never falls to the page.
     for (const n of [1, 2, 3]) await whisperToPat(`Whisper ${n} by key.`);
     await all.focus();
     await player.keyboard.press("Enter");

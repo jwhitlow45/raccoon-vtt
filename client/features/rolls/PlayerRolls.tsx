@@ -11,6 +11,7 @@ import { Chip } from "../../components/Chip.tsx";
 import { Menu } from "../../components/Menu.tsx";
 import { Popover, usePopover } from "../../components/Popover.tsx";
 import { useOpenedCardGuard } from "../../components/openedCard.ts";
+import { rises } from "../../components/rowsInPlace.ts";
 import { MarkedText, ProficiencyLabel, spokenProficiency, spokenText } from "../../components/ProficiencyMark.tsx";
 import type { Rect } from "../../components/popoverPlace.ts";
 import { popoverSlot } from "../../components/popoverRules.ts";
@@ -338,7 +339,7 @@ export function PlayerRolls() {
   const underPopover = atFoot && toolPopover && !foldedBySheet && !yieldsToBar;
   // Never while someone types in it (typingHere above).
   const cardHidden = shown !== undefined && !typingHere && (foldedBySheet || underPopover);
-  // Later or Send brings the next request's card up in the same place. The card at a phone's foot is out of the column's own guard, since it stands elsewhere on the page.
+  // The card at a phone's foot is out of the column's own guard, since it stands elsewhere on the page.
   const cardGuard = useOpenedCardGuard(shown?.id ?? null, !cardHidden && !yieldsToBar);
   // As the DM's cards do: the column sits above a phone's sheets in portrait, so everything folds into one summary
   // while one is open. A card folded under a sheet in landscape, or under a popover of the tool's options, takes the chips with it into the same summary.
@@ -452,6 +453,7 @@ export function PlayerRolls() {
     <RollCard
       key={shown.id}
       guard={cardGuard.guard}
+      asked={() => cardGuard.asked(shown.id)}
       cardRef={cardRef}
       request={shown}
       drafts={drafts.current}
@@ -553,8 +555,10 @@ export function rollResultEffect(a: {
 }
 
 export function RollCard(props: {
-  /** Refuses the second tap of a double tap on the card before this one, or on what opened this one (components/openedCard.ts). */
+  /** Refuses the second tap of a double tap on what opened this one (components/openedCard.ts). */
   guard?: ReturnType<typeof useOpenedCardGuard>["guard"];
+  /** Whether the player opened it by a press elsewhere, so it takes a press at once. */
+  asked?(): boolean;
   cardRef: RefObject<HTMLElement | null>;
   request: RollRequest;
   drafts: Map<string, AnswerDraft>;
@@ -589,6 +593,10 @@ export function RollCard(props: {
   onFocusWithin(inside: boolean): void;
 }) {
   const { request } = props;
+  const askedNow = useRef(props.asked);
+  askedNow.current = props.asked;
+  // Before the alerts column looks for cards of its own that came up (InitiativeStrip.tsx), which knows of none that was asked for.
+  useLayoutEffect(() => rises(props.cardRef.current, () => askedNow.current?.() === true), [props.cardRef]);
   const levelOf = useProficiency();
   const zoom = useUiScale();
   // The toolbar and the active tool's options as Room measured them (canvas/barDock.ts Chrome), in the card's own pixels, lifted onto the on-screen keyboard while someone types (placedChrome).

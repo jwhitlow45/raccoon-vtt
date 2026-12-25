@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { theme } from "../lib/theme.ts";
 import { Button } from "./Button.tsx";
+import { rises } from "./rowsInPlace.ts";
 import { NOTICE_TONES, type NoticeTone } from "./tones.ts";
 
 export type { NoticeTone } from "./tones.ts";
@@ -18,7 +19,8 @@ export type { NoticeTone } from "./tones.ts";
  *
  * `float` is for a notice over the map: it adds the floating shadow and
  * stacks in the notice layer under the top bar, which the caller places.
- * An inline notice has no shadow. `role` is the caller's: "status" for
+ * It comes up by itself, so it takes no press at first (rowsInPlace.ts
+ * `rises`). An inline notice has no shadow. `role` is the caller's: "status" for
  * news, "alert" for what needs attention now.
  *
  * `compact` is a notice that lasts over the map on a short screen
@@ -75,6 +77,8 @@ export function Notice(props: {
   const cut = props.compact === true && !more;
   const opened = props.compact === true && more;
   const root = useRef<HTMLDivElement>(null);
+  const float = props.float === true;
+  useLayoutEffect(() => (float ? rises(root.current) : undefined), [float]);
   useLayoutEffect(() => {
     if (opened) showInSheet(root.current);
   }, [opened]);

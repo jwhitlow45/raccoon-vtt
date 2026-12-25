@@ -3,7 +3,6 @@ import { useStore } from "zustand";
 import { Button } from "../../components/Button.tsx";
 import { IconButton } from "../../components/IconButton.tsx";
 import { Notice } from "../../components/Notice.tsx";
-import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { focusThere, nearestHome, pageHome } from "../../lib/opener.ts";
 import { sceneGate } from "../../lib/scene.ts";
@@ -75,9 +74,6 @@ function PlayersStep(props: { shows(panelId: string): boolean; covered: boolean 
   const panel = step && panelOf(step.kind);
   const drawn = step && (black === null || stood) && others === 0 && !props.covered && !(panel && props.shows(panel)) ? step : null;
 
-  // Place Thistle during a fight brings Join the fight up under the finger. A notice that comes up where none stood takes a press at once.
-  const guard = usePressGuard(drawn ? [`${drawn.kind} ${drawn.subject}`] : []);
-
   const gate = sceneGate({ view: confirmed, sceneId, role: "player" }).kind;
   // Before the page paints, so words on their way to the room's voice never outlast the box.
   useLayoutEffect(() => {
@@ -104,9 +100,8 @@ function PlayersStep(props: { shows(panelId: string): boolean; covered: boolean 
   const row = form.row || slot !== null;
   return inModal(
     <StepBox
-      // A box of its own for each step and form, so one that leaves under focus hands it on.
+      // A box of its own for each step and form, so one that leaves under focus hands it on, and one that comes up under a finger, as Join the fight does after Place Thistle, takes no press at first (components/Notice.tsx `float`).
       key={`${drawn.kind} ${drawn.subject} ${row}`}
-      guard={guard}
       step={drawn}
       row={row}
       places={row ? 1 : form.places}
@@ -118,7 +113,7 @@ function PlayersStep(props: { shows(panelId: string): boolean; covered: boolean 
   );
 }
 
-function StepBox(props: { guard: ReturnType<typeof usePressGuard>; step: NextStep; row: boolean; places: number; busy: boolean; onTake(button: StepButton): void; onDismiss(button: HTMLElement): void }) {
+function StepBox(props: { step: NextStep; row: boolean; places: number; busy: boolean; onTake(button: StepButton): void; onDismiss(button: HTMLElement): void }) {
   const { step, row } = props;
   const wordsId = useId();
   const box = useLeavesFocus();
@@ -144,7 +139,7 @@ function StepBox(props: { guard: ReturnType<typeof usePressGuard>; step: NextSte
   });
   if (row) {
     return (
-      <div {...props.guard} ref={box} data-rvtt-next-step={step.kind} style={{ ...BOX, maxWidth: `min(100%, ${theme.layout.notice}px)` }}>
+      <div ref={box} data-rvtt-next-step={step.kind} style={{ ...BOX, maxWidth: `min(100%, ${theme.layout.notice}px)` }}>
         <Notice float style={{ padding: `${theme.space(1)}px ${theme.space(2)}px` }}>
           <div style={{ display: "flex", alignItems: "center", gap: theme.space(2) }}>
             {main.length > 0 ? (
@@ -166,7 +161,7 @@ function StepBox(props: { guard: ReturnType<typeof usePressGuard>; step: NextSte
     );
   }
   return (
-    <div {...props.guard} ref={box} data-rvtt-next-step={step.kind} style={{ ...BOX, width: "100%", maxWidth: theme.layout.notice }}>
+    <div ref={box} data-rvtt-next-step={step.kind} style={{ ...BOX, width: "100%", maxWidth: theme.layout.notice }}>
       <Notice float>
         {/* The words and the buttons share a line where they fit, and the buttons go under the words where they do not. */}
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2) }}>

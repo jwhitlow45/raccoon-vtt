@@ -19,6 +19,14 @@ export const PRESS_AGAIN_MS = 500;
 /** Nobody sees what has just been drawn and presses it sooner than this. */
 export const UNSEEN_MS = 250;
 
+/**
+ * How long a card that came up by itself takes no press, from the first
+ * time it shows. Longer than UNSEEN_MS, since nobody waited for the card: a
+ * finger was on its way to something else, and the card has to be read
+ * before one of its buttons can be meant.
+ */
+export const RISEN_MS = PRESS_AGAIN_MS;
+
 /** A finger's second tap lands this close to its first, in px: a button's height. */
 export const NEAR_PX = 44;
 

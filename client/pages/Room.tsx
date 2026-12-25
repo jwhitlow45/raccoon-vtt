@@ -39,7 +39,7 @@ import { NextStepNotice } from "../features/nextStep/NextStepNotice.tsx";
 import { QuietLoadNotice } from "./QuietLoadNotice.tsx";
 import { useTypedHold } from "./typedHold.ts";
 import { UpdateNotice } from "./UpdateNotice.tsx";
-import { DISMISS_ALL, dismissAllBox, restingToasts, ToastNote, toastPortals, toastRow, toastStacks, useToastStack, type ToastPress } from "./ToastParts.tsx";
+import { DISMISS_ALL, dismissAllBox, ToastNote, toastPortals, toastRow, toastStacks, useToastStack, type ToastPress } from "./ToastParts.tsx";
 import { dockedBarEdge, measureMapToasts, noticesBesideBar, noticesBesideSheet, noticesDock, phoneToastRoom, placeRoomToasts, settleToastHosts, lowerFloor, rowFootOf, dismissAllFits, sheetToastsToDismiss, toastHostOf, toastLists, toastStartTop } from "./toastPlacement.ts";
 import { BlackoutChip, ChipDialogs, chipDialogSlot, DmChip, DmClockChip, useBlackoutShown, YouChip } from "./ChipMenus.tsx";
 import { Loading } from "../components/Loading.tsx";
@@ -114,7 +114,7 @@ import { moduleById, MODULES, type ModuleId } from "../features/modules/registry
 import { ShowFocus, useShowSaid } from "../features/modules/ShowFocus.tsx";
 import { useFocusedFieldInView, useKeyboardView } from "../lib/keyboardInset.ts";
 import { sheetStepping } from "../lib/modalDialog.ts";
-import { PressGuard, type Place } from "../lib/pressAgain.ts";
+import { movedPlaces, PressGuard, type Place } from "../lib/pressAgain.ts";
 import { roomPath } from "../lib/roomId.ts";
 import { sceneGate, settleSelection, type SelectionOn } from "../lib/scene.ts";
 import { theme } from "../lib/theme.ts";
@@ -2341,7 +2341,7 @@ function Toasts(props: {
     }
     const allBox = allIn === null ? null : dismissAllBox(stacks[allIn].box.current);
     if (allBox) stand.set(DISMISS_ALL, { top: allBox.top, left: allBox.left });
-    for (const id of restingToasts(stood.current, stand)) moved.moved(id, performance.now());
+    for (const id of movedPlaces(stood.current, stand)) moved.moved(id, performance.now());
     moved.keepOnly(new Set(stand.keys()));
     stood.current = stand;
     rowStood.current = rowToast !== undefined;

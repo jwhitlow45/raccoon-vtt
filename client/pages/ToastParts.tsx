@@ -4,11 +4,11 @@ import { fitToasts, TOAST_MIN, type ToastEdges } from "../canvas/barDock.ts";
 import { SCROLL_FOR_MORE_PX, ScrollForMore } from "../canvas/TokenActionBar.tsx";
 import { Button } from "../components/Button.tsx";
 import { IconButton } from "../components/IconButton.tsx";
+import { rises } from "../components/rowsInPlace.ts";
 import { NOTICE_TONES } from "../components/tones.ts";
 import { D20Icon } from "../features/dice/throw/D20Icon.tsx";
 import { VISUALLY_HIDDEN } from "../lib/a11y.ts";
 import { focusThere, pageHome } from "../lib/opener.ts";
-import { movedPlaces, type Place } from "../lib/pressAgain.ts";
 import { theme } from "../lib/theme.ts";
 import { holdsPlace, type Toast, type ToastDie } from "../state/types.ts";
 import { TOAST_ROW_TOP, toastPortalKey } from "./toastPlacement.ts";
@@ -130,24 +130,10 @@ export function dismissAllBox(stack: HTMLElement | null): DOMRect | null {
   return stack?.querySelector("[data-rvtt-dismiss-all]")?.getBoundingClientRect() ?? null;
 }
 
-/**
- * Which toasts, and "Dismiss all" among them, take no press for a moment
- * after a render: those that may stand where another did (lib/pressAgain.ts
- * movedPlaces), and two more. "Dismiss all" comes by itself, where a finger
- * may be on its way to the map. And as a new toast pushes it down, that
- * toast stands where it stood, and a press meant for it would close the
- * toast unread.
- */
-export function restingToasts(was: ReadonlyMap<number, Place>, now: ReadonlyMap<number, Place>): Set<number> {
-  const resting = new Set(movedPlaces(was, now));
-  if (now.has(DISMISS_ALL) && !was.has(DISMISS_ALL)) resting.add(DISMISS_ALL);
-  else if (resting.has(DISMISS_ALL)) for (const id of now.keys()) if (!was.has(id)) resting.add(id);
-  return resting;
-}
-
 /** Under a stack's box and out of its flow, so what is measured of the stack is the toasts alone. */
 function DismissAll(props: { onClick: DismissAllPress }) {
   const root = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => rises(root.current), []);
   // It goes with a press, and by itself once a toast's time is over. Focus on it then goes to the page's home, never to the page.
   useLayoutEffect(() => {
     const el = root.current;
@@ -184,7 +170,8 @@ function DismissAll(props: { onClick: DismissAllPress }) {
  * a toast that leaves brings the next one's button up under the finger, so
  * a double tap on Mark found marked two traps found. Nor do a toast's words,
  * which would dismiss it before anyone read it, or open the next one in the
- * row.
+ * row. Nor does a toast that has just come, or "Dismiss all" under it
+ * (components/rowsInPlace.ts `rises`).
  */
 export function ToastNote(props: { toast: Toast; onDismiss(): void; form?: "stack" | "row" | "whole"; onWhole?(): void; onShrink?(): void; onPress?(index: number): void; again?(press: ToastPress): boolean }) {
   const t = props.toast;
@@ -220,7 +207,7 @@ export function ToastNote(props: { toast: Toast; onDismiss(): void; form?: "stac
   // Keep the same controls at the same React positions when a resize changes
   // the form. Only their layout changes, so a focused action is never detached.
   return (
-    <div data-toast-form={whole ? "whole" : undefined} style={whole ? { position: "relative", width: "100%", maxWidth: TOAST_MAX_PX, pointerEvents: "auto" } : { display: "flex", flexDirection: "column", width: "100%", maxWidth: row ? "none" : TOAST_MAX_PX }}>
+    <div ref={rises} data-toast-form={whole ? "whole" : undefined} style={whole ? { position: "relative", width: "100%", maxWidth: TOAST_MAX_PX, pointerEvents: "auto" } : { display: "flex", flexDirection: "column", width: "100%", maxWidth: row ? "none" : TOAST_MAX_PX }}>
       <div
         data-toast={boxed ? "" : undefined}
         data-toast-form={row ? "row" : undefined}
