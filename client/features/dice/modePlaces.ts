@@ -1,5 +1,6 @@
 import { addDie, formatFormula, MODES, MODES_JOINED, parseFormula, scan, splitRollText, type AdvantageSource } from "#shared/dice/formula.ts";
 import { acceptsRollMode } from "./rollMode.ts";
+import { spacedDice } from "./spacedDice.ts";
 
 /**
  * Where people put "adv" and "dis": in front of the dice, stuck to them,
@@ -105,9 +106,10 @@ export function modesSaid(said: string): { sources: AdvantageSource[]; words: st
   return read.ok ? read : { sources: [], words: said };
 }
 
-/** addDie for a text with modes in any of these places. The d20 that "adv" alone means is there already, so its button writes it. */
+/** addDie for a text with modes in any of these places, or with spaces in its dice. The d20 that "adv" alone means is there already, so its button writes it. */
 export function addTypedDie(text: string, sides: number): string {
   const ahead = modesAhead(text);
-  if (!ahead) return addDie(modesApart(text), sides);
-  return `${ahead.said} ${ahead.meant && sides === 20 ? ahead.rest : addDie(modesApart(ahead.rest), sides)}`;
+  const dice = modesApart(spacedDice(ahead?.rest ?? text).text);
+  if (!ahead) return addDie(dice, sides);
+  return `${ahead.said} ${ahead.meant && sides === 20 ? ahead.rest : addDie(dice, sides)}`;
 }

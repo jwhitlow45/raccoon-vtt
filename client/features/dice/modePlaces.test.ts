@@ -289,6 +289,10 @@ test("a quick die leaves a mode in front and loses none stuck to the dice", () =
     ["1d20>+5 Stealth", 4, "1d20+1d4 adv +5 Stealth"],
     ["1d20+5> ", 4, "1d20+5+1d4 adv"],
     [">", 20, "adv 1d20"],
+    ["adv 1 d20+5", 4, "adv 1d20+5+1d4"],
+    ["1 d20+5 Stealth", 4, "1d20+5+1d4 Stealth"],
+    ["4 d 6", 6, "5d6"],
+    ["1d20+5 d4 guidance", 4, "1d20+5+1d4 d4 guidance"],
     ["", 20, "1d20"],
   ] as const) assert.equal(addTypedDie(text, sides), next, text);
 });
