@@ -212,7 +212,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/clock/StepButtons.tsx", sites: 7, ...TIME_INSIDE },
   // ft-2: the Sound panel's music and upload pages, hidden with the panel
   { file: "client/features/sound/music/Library.tsx", sites: 14, ...SOUND_INSIDE },
-  { file: "client/features/sound/music/Maker.tsx", sites: 16, ...SOUND_INSIDE },
+  { file: "client/features/sound/music/Maker.tsx", sites: 18, ...SOUND_INSIDE },
   { file: "client/features/sound/music/MakerDialog.tsx", sites: 2, ...SOUND_INSIDE },
   { file: "client/features/sound/music/MakerHost.tsx", sites: 4, ...SOUND_INSIDE },
   { file: "client/features/sound/music/NowFull.tsx", sites: 15, ...SOUND_INSIDE },
@@ -1232,6 +1232,7 @@ export const PRIMITIVES: readonly string[] = [
   "client/features/sound/music/Library.tsx#Library",
   "client/features/sound/music/Library.tsx#RowPlayButton",
   "client/features/sound/music/Library.tsx#TrackMore",
+  "client/features/sound/music/Maker.tsx#Added",
   "client/features/sound/music/Maker.tsx#Choice",
   "client/features/sound/music/Maker.tsx#MakerBody",
   "client/features/sound/music/Maker.tsx#MakerOrder",
