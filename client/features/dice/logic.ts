@@ -283,6 +283,20 @@ const NO_SIDES = `[x?]*d+(?:[x?#]+|(?![aceijmoru])\\p{L})?(?![\\p{L}\\p{N}'\\u20
 /** Joined to the roll and dice but for a slip. After a comma or "and" a name may follow, "History, D&D lore", so only what is no word counts there. */
 const NEAR_DICE = new RegExp(`(?:\\+|(?<=^|[\\s,;&])[-\\u2212]|\\b(?:plus|minus)\\b)\\s*(?:${SLIP}|${MIXED}|${NO_SIDES})|(?:${COMMA}|\\b(?:and|with)\\b)\\s*(?:${SLIP})`, "iu");
 
+/** Every dash that may be meant as a minus, a pasted one included: no formula reads "1d8 \u2013 2" as 1d8-2, and its 2 must not stay in the name unseen. */
+const DASH = "[-\\u2212\\u2013\\u2014]";
+/** An operator that still stands before a number, dice or another operator. "plus-size" holds none. */
+const SIGN_LEFT = new RegExp(
+  `(?:\\+|${DASH}|\\b(?:plus|minus)\\b(?!-\\p{L}))(?=\\s*(?:(?:(?:an?|the|my)\\s+)?(?:${NUMBER_NEXT}|d\\d|d%)|\\+|${DASH}|(?:plus|minus)\\b))`,
+  "giu",
+);
+/** A magic item's tight "+1" to "+3", beside a word: "Longsword +1", "+1 longsword". After a number it is none, "DC 15+2", nor after a bare "and". */
+const MAGIC = /(?<!\d\s*)\+[1-3]\b(?:(?<=(?<!\p{L})(?!(?:and|with)\b)\p{L}.*)|(?=\s+\p{L}))/giu;
+/** Two numbers with a dash between them. The 1 of "Longsword +1 - 2 cover" starts none. */
+const SPAN = new RegExp(`(?<!\\d|[+]|${DASH})(\\d+)(\\s*)${DASH}\\s*(\\d+)`, "g");
+/** After a dash that joins words, "Stealth - 2 goblins", what the number counts. */
+const COUNTED = new RegExp(`^(?:${DASH}|minus)\\s*(?:(?:an?|the|my)\\s+)?\\d+[^\\s\\d+,;&]*\\s+(?!(?:and|with|plus|minus)\\b)\\p{L}`, "iu");
+
 const SIGN_WORD = /\b(plus|minus)\s*(?=((?:(?:an?|the|my)\s+)?\d*d(?:\d|%))|\d)/gi;
 const signOf = (word: string) => (word.toLowerCase() === "plus" ? "+ " : "- ");
 const TERM = "(?:\\d*d(?:\\d+|%)(?:[kd][hl]\\d*)?|\\d+)";
@@ -356,6 +370,32 @@ function holdsMore(words: string, rolled: Formula): boolean {
   return [...left.matchAll(/\+(\s*)(?!\d+(?:st|nd|rd|th)\b)(\d+)/gi)].some(([, space, n]) => space !== "" || Number(n) > 3);
 }
 
+/**
+ * Where an operator is left in the first `end` letters of the words, or -1:
+ * the last check on a name, once all that rolls is read. A number behind one
+ * was meant to count, so such a text is refused rather than rolled without
+ * it. A name keeps what is no operator: a remark in parentheses, a range
+ * ("AC 15 - 17"), a magic item's "+1", the numbers of dice that only say
+ * what the roll is for, and all that follows the dice a save is against.
+ * Where the name is `alone`, with no part added to the roll, it also keeps
+ * one dash inside a word or between two ("ra-1", "Stealth - 2 goblins").
+ */
+function signLeft(words: string, end: number, alone: boolean): number {
+  const said = words.replace(/\([^)]*\)/g, (remark) => " ".repeat(remark.length));
+  const kept = new Set([...said.matchAll(SPAN)].flatMap((span) => (Number(span[3]) > Number(span[1]) ? [span.index + span[1]!.length + span[2]!.length] : [])));
+  for (const item of said.matchAll(MAGIC)) kept.add(item.index);
+  let against = said.length;
+  for (const dice of said.matchAll(DICE_AMONG)) {
+    if (AGAINST.test(said.slice(0, dice.index))) against = Math.min(against, dice.index);
+    for (let at = dice.index; at < dice.index + dice[0].length; at++) kept.add(at);
+  }
+  const left = [...said.matchAll(SIGN_LEFT)].map((sign) => sign.index).filter((at) => at < Math.min(end, against) && !kept.has(at));
+  const [at] = left;
+  if (at === undefined) return -1;
+  const joins = /\p{L}-\d$/u.test(said.slice(0, at + 2)) || (/\p{L}/u.test(said.slice(0, at)) && COUNTED.test(said.slice(at)));
+  return alone && left.length === 1 && joins ? -1 : at;
+}
+
 /** Whether a word is one slip from a damage type, "cld" or "radient". A short type needs a letter lost, added or swapped, since "hold" and "gold" are words. */
 function nearType(word: string): boolean {
   const letters = (of: string) => [...of].sort().join("");
@@ -396,6 +436,12 @@ function nameType(words: string, part: TypedPart): DamageType | undefined | null
   return [...types][0];
 }
 
+/** A refusal with the words it is about, cut to the one line under the field, which holds about 32 letters on the narrowest phone with its text at 130%. */
+function refused(why: string, from: string): TypedRolls & { ok: false } {
+  return { ok: false, error: `${why}: ${from.trim().length > 16 ? `${cutText(from.trim(), 15)}…` : from.trim()}` };
+}
+const unread = (from: string) => refused("Not understood", from);
+
 /**
  * Dice and types that go on past the first formula: "2d6 fire + 1d8 cold".
  * A part with no type of its own goes with the one before it, so "2d6 fire
@@ -406,9 +452,6 @@ function nameType(words: string, part: TypedPart): DamageType | undefined | null
  * of a damage.
  */
 function severalRolls(first: Formula, words: string): TypedRolls {
-  // Cut to the one line under the field, which holds about 32 letters on the narrowest phone with its text at 130%.
-  const refused = (why: string, from: string): TypedRolls => ({ ok: false, error: `${why}: ${from.trim().length > 16 ? `${cutText(from.trim(), 15)}…` : from.trim()}` });
-  const unread = (from: string) => refused("Not understood", from);
   const parts: TypedPart[] = [{ terms: first }];
   const test = acceptsRollMode(formatFormula(first));
   // The scan takes a comma glued to a term for a typo.
@@ -431,6 +474,8 @@ function severalRolls(first: Formula, words: string): TypedRolls {
       const slip = rest.replace(/\([^)]*\)/g, (remark) => " ".repeat(remark.length)).search(NEAR_DICE);
       // "2d6 fire, 3 fire giants" counts giants, so a number is only named after an operator.
       if (type === null || (slip >= 0 && slip < name.length) || (!part.added && diceCount(part.terms) === 0) || (type !== undefined && takenAway(part.terms))) return unread(rest);
+      const left = signLeft(rest, name.length, false);
+      if (left >= 0) return unread(rest.slice(left));
       if (type) part.type = type;
       part.name = name.replace(/^[\s,;&+]+|[\s,;&]+$/g, "").trim().replace(/^\(([^()]*)\)$/, "$1");
       rest = rest.slice(name.length);
@@ -520,6 +565,8 @@ export function typedRolls(typed: string): TypedRolls {
     const [sum] = several.rolls;
     return sum && acceptsRollMode(sum.formula) ? { ok: true, rolls: [{ ...sum, sources: read.sources }] } : { ok: false, error: FORMULA_ERRORS.mode };
   }
+  const left = signLeft(read.words, read.words.length, true);
+  if (left >= 0) return unread(read.words.slice(left));
   const parsed = parseRollText(text);
   if (!parsed.ok) return parsed;
   const roll: PanelRoll = { formula: formatFormula(parsed.formula), sources: parsed.sources };

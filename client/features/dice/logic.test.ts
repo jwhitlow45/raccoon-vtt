@@ -282,6 +282,65 @@ describe("the field", () => {
     assert.equal(severalFor("1d8 slashing blade that hums + 1d8 thunder when it moves away").labels[0], "Slashing and Thunder damage, Slashing", "names too long for a label go");
   });
 
+  test("an operator left in a name before a number, dice or another operator refuses the whole text, and says from where", () => {
+    for (const [text, from] of [
+      // Two operators in a row.
+      ["1d8 minus -2", "minus -2"],
+      ["1d8 longsword plus -2", "plus -2"],
+      ["1d8 longsword plus plus 2", "plus + 2"],
+      ["1d8 longsword + +2", "+ +2"],
+      ["1d20+5 Stealth - - 2 goblins", "- - 2 goblins"],
+      ["1d20+5 Stealth -- goblins", "-- goblins"],
+      ["1d20+5 attack plus +1 dagger", "plus +1 dagger"],
+      ["1d20+5 attack - minus goblins", "- minus goblins"],
+      // A number taken off before a name, beside a part that is added.
+      ["1d20+7 attack - 5 sharpshooter + 1d4 bless", "- 5 sharpshoote\u2026"],
+      ["1d20+7 attack minus 5 sharpshooter + 1d4 bless", "- 5 sharpshoote\u2026"],
+      ["1d20+7 attack - the 5 goblins + 1d4 bless", "- the 5 goblins\u2026"],
+      ["1d20+7 attack + 1d4 bless - 2 cover", "- 2 cover"],
+      ["1d20+7 attack, -2 cover + 1d4 bless", "-2 cover + 1d4 \u2026"],
+      ["1d20+7 Longsword +1 - 2 cover + 1d4 bless", "- 2 cover + 1d4\u2026"],
+      ["1d20+7 ra-1 + 1d4 bless", "-1 + 1d4 bless"],
+      ["2d6 fire burn - 2 weak + 1d8 cold", "- 2 weak + 1d8 \u2026"],
+      ["2d6 fire + 1d8 cold burn - 2 weak", "- 2 weak"],
+      // With nothing added, one dash joins two names. A second one, or one before a number that counts nothing, does not.
+      ["1d20+5 attack - 2 cover - 1 prone", "- 2 cover - 1 p\u2026"],
+      ["1d20+5 Stealth - 2, goblins", "- 2, goblins"],
+      ["1d20+5 Stealth - 2 and goblins", "- 2 and goblins"],
+      ["1d20+5 Stealth- 2, goblins", "- 2, goblins"],
+      ["1d8 (magic) - 2 cover", "- 2 cover"],
+      // "+2" is a magic item's after a word, and no number's.
+      ["1d20 DC 15+2", "+2"],
+      ["1d20 DC 15 +2 cover", "+2 cover"],
+      ["1d20 DC 15-2", "-2"],
+      ["1d8 , +2", "+2"],
+      ["1d8 and +2", "+2"],
+      ["1d8 (magic) +2", "+2"],
+      // The dashes a pasted text may bring.
+      ["1d8 \u2013 2 slashing", "\u2013 2 slashing"],
+      ["1d8+3 longsword \u2014 5", "\u2014 5"],
+      ["1d6 hex \u2013 d6 bane", "\u2013 d6 bane"],
+      ["1d20+7 attack \u2013 5 sharpshooter + 1d4 bless", "\u2013 5 sharpshoote\u2026"],
+    ] as const) assert.deepEqual(typedRolls(text), { ok: false, error: `Not understood: ${from}` }, text);
+    for (const [text, formula, label] of [
+      ["1d20+5 Stealth - 2 goblins", "1d20+5", "Stealth - 2 goblins"],
+      ["1d20+5 Stealth \u2014 the 2 goblins", "1d20+5", "Stealth \u2014 the 2 goblins"],
+      ["1d20+5 longsword minus 2 cover", "1d20+5", "longsword minus 2 cover"],
+      ["1d20+5 longbow - 120' range", "1d20+5", "longbow - 120' range"],
+      ["1d20 ra-1", "1d20", "ra-1"],
+      ["1d20+5 plus-size armor", "1d20+5", "plus-size armor"],
+      ["1d8 , +1 longsword", "1d8", ", +1 longsword"],
+      ["1d20 AC 15\u201317", "1d20", "AC 15\u201317"],
+      ["1d20+5 attack + 1d4 bless AC 15-17", "1d20+5+1d4", "attack, bless AC 15-17"],
+      ["1d8+3 Longsword +1 + 1d6 hex", "1d8+3+1d6", "Longsword +1, hex"],
+      ["1d8+3 longsword (-2 cover) + 1d6 hex", "1d8+3+1d6", "longsword (-2 cover), hex"],
+      ["1d20+5 save vs 4d6 poison minus 3", "1d20+5", "save vs 4d6 poison minus 3"],
+      ["1d20+3 save vs. the 8d6+4 fire breath", "1d20+3", "save vs. the 8d6+4 fire breath"],
+      ["1d8 poisoned for 1d4+1 rounds", "1d8", "poisoned for 1d4+1 rounds"],
+      ["1d20+5 attack +", "1d20+5", "attack +"],
+    ] as const) assert.deepEqual(sentFor(text), { formula, label, sources: [] }, text);
+  });
+
   test("added dice with no damage type in any part are one sum, with the words as its label", () => {
     for (const [text, formula, label] of [
       ["1d8+3 longsword + 2d6 sneak attack", "1d8+3+2d6", "longsword, sneak attack"],
@@ -504,6 +563,12 @@ describe("the field", () => {
         let join: string = n === 0 ? "" : pick([", ", ",", "; ", " & ", " and ", ", and ", " and a ", " with ", ...(bare ? [] : [" + ", "+", " - ", " \u2212 ", " plus ", " minus "])]);
         // An operator is the sign of what follows it. After a comma or a word, a part has a sign of its own.
         const operator = /[-+\u2212]|plus|minus/.exec(join)?.[0];
+        // Two operators in a row are none that anybody means.
+        const twice = operator !== undefined && oneIn(24);
+        if (twice) {
+          join += pick(["+", "-", "+ ", "- ", "plus ", "minus "]);
+          refused = true;
+        }
         const sign = operator === undefined && !join.endsWith("a ") ? pick(["", "+", "-"]) : operator === "+" || operator === "plus" || operator === undefined ? "+" : "-";
         const flat = `${pick([1, 2, 3, 5, 12])}`;
         const sides = pick([4, 6, 8, 10, 12, 20, "%"]);
@@ -544,6 +609,11 @@ describe("the field", () => {
         if (slip === undefined && oneIn(4)) words.reverse();
         text += words.filter(Boolean).map((word) => ` ${word}`).join("");
         if (oneIn(8)) text = text.toUpperCase();
+        // A number taken off before a word counts for nothing beside parts that are added.
+        if (name !== "" && slip === undefined && oneIn(16)) {
+          text += pick([" - 2 cover", " \u2212 5 weak", ", -1 prone", " minus 2 cover"]);
+          refused = true;
+        }
         named = name !== "";
         if (n === 0) firstNamed = named;
         bare = !named && ownType === undefined;
