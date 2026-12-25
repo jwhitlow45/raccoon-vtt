@@ -243,7 +243,7 @@ These jobs run on Ubuntu:
   (`E2E_BROWSERS=chromium,webkit`), on a postgres container of its own, once
   the build has said the push is not docs only. It covers the desktop app's
   web side over plain HTTP, where WebKit differs from Chrome.
-- **unit**, 4 shards at once: `pnpm test --test-shard=<i>/4`, Node's own split of the
+- **unit**, 5 shards at once: `pnpm test --test-shard=<i>/5`, Node's own split of the
   files `pnpm test` runs, so each file runs in one shard. It needs no database.
   The step runs under `scripts/unit-watch.ts`, which fails a shard still running
   3 minutes before the job's limit and names each test file it was still running.
@@ -313,8 +313,8 @@ lands, rewrite the list from a few green runs with
 `node scripts/e2e-durations.ts <run id> ...`, which reads those times
 through `gh`. The list holds CI seconds, the largest of the runs given, and
 the longest of the 14 shards plans about 16 minutes. A 15th shard would save
-about one minute of that, so the count stays. A run is 23 jobs and peaks at 21
-at once, of the account's 20 Linux jobs, so one job waits for a runner, and a
+about one minute of that, so the count stays. A run is 24 jobs and peaks at 22
+at once, of the account's 20 Linux jobs, so two jobs wait for a runner, and a
 second run that overlaps it queues part of its shards, and so do the jobs of
 other workflows while a run is at its peak.
 
