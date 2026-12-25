@@ -101,7 +101,7 @@ describe("two windows that write one note, against the server", () => {
     assert.deepEqual(a.unsaved()[0]?.parts, { "actor.notes": { base: START, mine: "one\nfrom a\nthree" } });
     a.settle("both");
     await a.settled();
-    await until("the other window has it", () => b.notes() === "one\nfrom b\nthree\n\none\nfrom a\nthree");
+    await until("the other window has it", () => b.notes() === "one\nfrom b\nfrom a\nthree");
     assert.equal(a.unsaved().length, 0);
   });
 

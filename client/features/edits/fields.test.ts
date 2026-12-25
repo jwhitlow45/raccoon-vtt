@@ -106,7 +106,7 @@ describe("a note as a field", () => {
     await pointer(button("Keep both")!);
     w.answerAll();
     await settled();
-    assert.equal(w.server.notes(), `one\ntwo\nTHREE\n\n${START}!`);
+    assert.equal(w.server.notes(), "one\ntwo\nTHREE\nthree!");
     assert.equal(page.querySelectorAll("figure").length, 0);
   });
 

@@ -249,7 +249,7 @@ describe("a page loaded again", () => {
     server.write("one\ntheirs\nthree");
     for (const [choice, notes] of [
       ["theirs", "one\ntheirs\nthree"],
-      ["both", "one\ntheirs\nthree\n\none\nmine\nthree"],
+      ["both", "one\ntheirs\nmine\nthree"],
       ["mine", "one\nmine\nthree"],
     ] as const) {
       const again = new Device();
@@ -261,6 +261,24 @@ describe("a page loaded again", () => {
       assert.equal(server.notes(), notes, choice);
       assert.deepEqual([w.says(), again.items.size], [[], 0], choice);
       server.state = before;
+    }
+  });
+
+  test("a choice is about the line both changed, and what else either changed stays", () => {
+    for (const [choice, notes] of [
+      ["mine", "ONE\nmine\nthree\nfour"],
+      ["theirs", "ONE\ntheirs\nthree\nfour"],
+      ["both", "ONE\ntheirs\nmine\nthree\nfour"],
+      ["discard", "ONE\ntheirs\nthree"],
+    ] as const) {
+      const server = new Server();
+      const w = new Window(server);
+      server.write("ONE\ntheirs\nthree");
+      w.save("one\nmine\nthree\nfour");
+      w.answerAll();
+      settleEdit(w.kept, w, w.unsaved()[0]!, choice);
+      w.answerAll();
+      assert.deepEqual([server.notes(), w.unsaved().length], [notes, 0], choice);
     }
   });
 

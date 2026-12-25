@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import fc from "fast-check";
 import { holds } from "#shared/propertyTestutil.ts";
-import { joinList, joinText, type ListRule } from "./join.ts";
+import { joinList, joinText, type ListRule, type Prefer } from "./join.ts";
 
 const PAGE = "The cellar is dark.\n\nA door leads north.\n\nThe duke sleeps here.";
 
@@ -16,6 +16,15 @@ describe("two changes of one text", () => {
     assert.equal(joinText(PAGE, PAGE.replace("dark", "very dark"), PAGE.replace("dark", "cold")), null);
     assert.equal(joinText(PAGE, PAGE.replace("The cellar is dark.\n\n", ""), PAGE.replace("dark", "cold")), null, "one removed it and the other changed it");
     assert.equal(joinText("one", "", "one and two"), null);
+  });
+
+  test("to the same paragraph stand as the person chose, and the rest of both stays", () => {
+    const [base, theirs, mine] = ["one\ntwo\nthree\nfour", "ONE\ntwo b\nthree\nfour", "one\ntwo a\nthree\nFOUR"];
+    assert.equal(joinText(base, theirs, mine), null);
+    assert.equal(joinText(base, theirs, mine, "mine"), "ONE\ntwo a\nthree\nFOUR");
+    assert.equal(joinText(base, theirs, mine, "theirs"), "ONE\ntwo b\nthree\nFOUR");
+    assert.equal(joinText(base, theirs, mine, "both"), "ONE\ntwo b\ntwo a\nthree\nFOUR");
+    assert.equal(joinText("one\ntwo", "", "one!\ntwo", "both"), "one!\ntwo", "what one side took out stands in the other's version");
   });
 
   test("that add in the same place are both kept, theirs first", () => {
@@ -39,6 +48,8 @@ describe("two changes of one text", () => {
         assert.equal(joinText(base, mine, mine), mine);
         const joined = joinText(base, theirs, mine);
         assert.equal(joined === null, joinText(base, mine, theirs) === null, "either way round");
+        assert.equal(joinText(base, theirs, mine, "both") !== null, true);
+        if (joined !== null) for (const prefer of ["mine", "theirs", "both"] as const) assert.equal(joinText(base, theirs, mine, prefer), joined, "nothing to choose");
         if (joined === null) return;
         const count = (t: string, l: string) => (t === "" ? [] : t.split("\n")).filter((x) => x === l).length;
         for (const l of ["a", "b", "c", "d"]) {
@@ -70,8 +81,8 @@ const items: ListRule<Item> = {
   },
 };
 const list = (spec: string): Item[] => (spec === "" ? [] : spec.split(" ").map((s) => ({ id: s[0]!, text: s.slice(1).replaceAll("/", "\n") })));
-const join = (base: string, theirs: string, mine: string) =>
-  joinList(list(base), list(theirs), list(mine), items)
+const join = (base: string, theirs: string, mine: string, prefer?: Prefer) =>
+  joinList(list(base), list(theirs), list(mine), items, prefer)
     ?.map((i) => i.id + i.text.replaceAll("\n", "/"))
     .join(" ") ?? null;
 
@@ -87,6 +98,17 @@ describe("two changes of one list", () => {
     assert.equal(join("a1 b", "a2 b", "a3 b"), null);
     assert.equal(join("a1 b", "b", "a3 b"), null, "removed by one and changed by the other");
     assert.equal(join("b", "b a1", "b a2"), null, "both added it, with two texts");
+  });
+
+  test("to one item stand as the person chose", () => {
+    assert.equal(join("a1 b c", "a2 b x", "a3 c", "mine"), "a3 x");
+    assert.equal(join("a1 b c", "a2 b x", "a3 c", "theirs"), "a2 x");
+    assert.equal(join("a1 b", "a2 b", "a3 b", "both"), null, "an item is one thing");
+    assert.equal(join("a1 b", "b", "a3 b", "mine"), "a3 b");
+    assert.equal(join("a1 b", "b", "a3 b", "theirs"), "b");
+    assert.equal(join("a1 b", "b", "a3 b", "both"), "a3 b");
+    assert.equal(join("a1 b", "a3 b", "b", "mine"), "b");
+    assert.equal(join("a1 b", "a3 b", "b", "both"), "a3 b");
   });
 
   test("that add keep both, each where it was added", () => {

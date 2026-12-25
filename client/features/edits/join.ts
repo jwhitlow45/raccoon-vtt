@@ -9,7 +9,7 @@ type Hunk = { from: number; to: number; lines: readonly string[] };
 
 const linesOf = (text: string): string[] => (text === "" ? [] : text.replace(/\r\n?/g, "\n").split("\n"));
 
-/** What turns `a` into `b`: runs of `a`'s lines and what stands in their place, in order, with at least one kept line between two of them. */
+/** What turns `a` into `b`: runs of `a`'s lines and what stands in their place, in order. A run changed into as many lines counts line by line. */
 function hunksOf(a: readonly string[], b: readonly string[]): Hunk[] {
   let start = 0;
   while (start < a.length && start < b.length && a[start] === b[start]) start++;
@@ -40,19 +40,36 @@ function hunksOf(a: readonly string[], b: readonly string[]): Hunk[] {
       if (j >= cols || (i < rows && longest[(i + 1) * width + j]! >= longest[i * width + j + 1]!)) i++;
       else j++;
     }
-    out.push({ from: start + from, to: start + i, lines: b.slice(start + at, start + j) });
+    const lines = b.slice(start + at, start + j);
+    if (lines.length === i - from) lines.forEach((line, k) => out.push({ from: start + from + k, to: start + from + k + 1, lines: [line] }));
+    else out.push({ from: start + from, to: start + i, lines });
   }
   return out;
 }
 
 const sameLines = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((line, i) => line === b[i]);
 
+/** What stands where both changed the same thing, once a person said so. */
+export type Prefer = "mine" | "theirs" | "both";
+
+/** What stands in place of the lines `from` to `to` after the changes in it. */
+function changed(lines: readonly string[], from: number, to: number, hunks: readonly Hunk[]): string[] {
+  const out: string[] = [];
+  let at = from;
+  for (const h of hunks) {
+    out.push(...lines.slice(at, h.from), ...h.lines);
+    at = h.to;
+  }
+  return [...out, ...lines.slice(at, to)];
+}
+
 /**
  * Two changes of one text, joined by line, which is a paragraph where
  * people write notes. Lines both added in the same place stay both,
- * theirs first.
+ * theirs first. Null where both changed the same lines, unless `prefer`
+ * says what stands there.
  */
-export function joinText(base: string, theirs: string, mine: string): string | null {
+export function joinText(base: string, theirs: string, mine: string, prefer?: Prefer): string | null {
   if (mine === base) return theirs;
   if (theirs === base || theirs === mine) return mine;
   const lines = linesOf(base);
@@ -60,28 +77,26 @@ export function joinText(base: string, theirs: string, mine: string): string | n
   const b = hunksOf(lines, linesOf(mine));
   const out: string[] = [];
   let at = 0;
-  const take = (h: Hunk) => {
-    out.push(...lines.slice(at, h.from), ...h.lines);
-    at = h.to;
-  };
   let i = 0;
   let j = 0;
   while (i < a.length || j < b.length) {
-    const x = a[i];
-    const y = b[j];
-    if (x && y && x.from === y.from && x.to === y.to && sameLines(x.lines, y.lines)) {
-      take(x);
-      i++;
-      j++;
-    } else if (x && y && x.from < y.to && y.from < x.to) return null;
+    const [x, y] = [a[i], b[j]];
     // An added run stands before what replaces the line after it.
-    else if (!y || (x && (x.from < y.from || (x.from === y.from && x.to <= y.to)))) {
-      take(x!);
-      i++;
-    } else {
-      take(y);
-      j++;
-    }
+    const first = !y || (x && (x.from < y.from || (x.from === y.from && x.to <= y.to))) ? x! : y;
+    const { from } = first;
+    let { to } = first;
+    // The next change goes with every change of either side that overlaps it, and with the other's own adding of the same lines.
+    const goes = (h: Hunk | undefined) => h !== undefined && (h === first || (h.from < to && from < h.to) || (h.from === from && h.to === to && sameLines(h.lines, first.lines)));
+    const [x0, y0] = [i, j];
+    while (goes(a[i]) || goes(b[j])) to = Math.max(to, goes(a[i]) ? a[i++]!.to : b[j++]!.to);
+    const t = changed(lines, from, to, a.slice(x0, i));
+    const m = changed(lines, from, to, b.slice(y0, j));
+    out.push(...lines.slice(at, from));
+    at = to;
+    if (j === y0 || sameLines(t, m)) out.push(...t);
+    else if (i === x0) out.push(...m);
+    else if (prefer === undefined) return null;
+    else out.push(...(prefer === "mine" ? [] : t), ...(prefer === "theirs" ? [] : m));
   }
   out.push(...lines.slice(at));
   return out.join("\n");
@@ -99,9 +114,11 @@ export type ListRule<T> = {
  * Two changes of one list, joined by item. An item one side removed and the
  * other changed cannot be joined. The order is mine where I moved items,
  * else theirs, and what the other side added stands after the item it was
- * added after.
+ * added after. `prefer` says what stands where the two cannot be joined, and
+ * both of a removed item and a changed one is the changed one. Two changes
+ * of one item cannot both stand, so that is still null.
  */
-export function joinList<T>(base: readonly T[], theirs: readonly T[], mine: readonly T[], rule: ListRule<T>): T[] | null {
+export function joinList<T>(base: readonly T[], theirs: readonly T[], mine: readonly T[], rule: ListRule<T>, prefer?: Prefer): T[] | null {
   const byKey = (list: readonly T[]) => new Map(list.map((item) => [rule.key(item), item]));
   const [was, t, m] = [byKey(base), byKey(theirs), byKey(mine)];
   if (was.size !== base.length || t.size !== theirs.length || m.size !== mine.length) return null;
@@ -112,7 +129,7 @@ export function joinList<T>(base: readonly T[], theirs: readonly T[], mine: read
       if (rule.same(x, y) || (b !== undefined && rule.same(y, b))) kept.set(key, x);
       else if (b !== undefined && rule.same(x, b)) kept.set(key, y);
       else {
-        const joined = b === undefined ? null : (rule.join?.(b, x, y) ?? null);
+        const joined = (b === undefined ? null : rule.join?.(b, x, y)) ?? (prefer === "mine" ? y : prefer === "theirs" ? x : null);
         if (joined === null) return null;
         kept.set(key, joined);
       }
@@ -120,7 +137,10 @@ export function joinList<T>(base: readonly T[], theirs: readonly T[], mine: read
       const one = (x ?? y)!;
       if (b === undefined) kept.set(key, one);
       // The other side removed it.
-      else if (!rule.same(one, b)) return null;
+      else if (!rule.same(one, b)) {
+        if (prefer === undefined) return null;
+        if (prefer === "both" || (prefer === "mine") === (y !== undefined)) kept.set(key, one);
+      }
     }
   }
   const order = (list: ReadonlyMap<string, T>, other: ReadonlyMap<string, T>) => [...list.keys()].filter((key) => other.has(key));

@@ -4,7 +4,8 @@ import { CHARACTER_CHANGED, EDIT_CHANGED } from "#shared/limits.ts";
 import { scopeSlot } from "../../state/scope.ts";
 import type { RoomUi } from "../../state/store.ts";
 import type { OpAnswer, OpRefusal, RoomActions, RoomView, UnknownCause } from "../../state/types.ts";
-import { bothOf, joinPart, knownPart, partHash, partNow, samePart, saveOp, type SavedPart } from "./parts.ts";
+import type { Prefer } from "./join.ts";
+import { joinPart, knownPart, partHash, partNow, samePart, saveOp, type SavedPart } from "./parts.ts";
 
 /**
  * What a person wrote and saved, kept on this device from the moment it is
@@ -239,28 +240,33 @@ const MARK = "unsaved-writing";
 export const unsavedOf = (edits: readonly KeptEdit[]): KeptEdit[] => edits.filter((e) => e.state === "unsaved");
 
 /**
- * What its writer chose. Where both changed the same thing, `mine` puts
- * their version in place of what is there now, `theirs` leaves what is
- * there, and `both` holds the two in one. What nobody else changed is saved
- * with any of these, and `discard` alone lets all of it go.
+ * What its writer chose. Where both changed the same thing, their version
+ * stands with `mine`, the room's with `theirs`, and one after the other with
+ * `both`. All else either of them changed is kept, whichever it is. `discard`
+ * alone lets their version go whole.
  */
-export type Choice = "mine" | "theirs" | "both" | "discard";
+export type Choice = Prefer | "discard";
+
+/** The room's value of a part and the one a choice makes of it, or null where the thing is gone or the two cannot both stand. */
+export function chosen(room: EditRoom, edit: Pick<KeptEdit, "target" | "parts">, prefer: Prefer): Partial<Record<SavedPart, { base: unknown; mine: unknown }>> | null {
+  const out: Partial<Record<SavedPart, { base: unknown; mine: unknown }>> = {};
+  for (const [part, { base, mine }] of partsOf(edit.parts)) {
+    const now = partNow(room, edit.target, part);
+    const joined = now === undefined ? null : joinPart(part, base, now, mine, prefer);
+    if (joined === null) return null;
+    if (!samePart(joined.value, now)) out[part] = { base: now, mine: joined.value };
+  }
+  return out;
+}
 
 export function settleEdit(kept: KeptEdits, host: EditHost, edit: KeptEdit, choice: Choice): void {
   const room = host.room.getState().view;
-  const parts: Record<string, { base: unknown; mine: unknown }> = {};
-  if (choice !== "discard") {
-    for (const [part, { base, mine }] of partsOf(edit.parts)) {
-      const now = room ? partNow(room, edit.target, part) : undefined;
-      if (now === undefined) return;
-      const joined = joinPart(part, base, now, mine);
-      parts[part] = { base: now, mine: joined ? joined.value : choice === "theirs" ? now : ((choice === "both" ? bothOf(part, now, mine) : null) ?? mine) };
-    }
-  }
+  const parts = choice === "discard" ? {} : room && chosen(room, edit, choice);
+  if (!parts) return;
   forget(kept, edit.id);
   const left = unsavedOf(kept.store.getState().edits).length;
   for (const toast of host.room.getState().toasts) if (toast.action?.mark === MARK && (left === 0 || toast.text === unsavedText([edit]))) host.ui.dismissToast(toast.id);
-  if (choice !== "discard") saveEdit(kept, host, { name: edit.name, target: edit.target, parts });
+  if (Object.keys(parts).length > 0) saveEdit(kept, host, { name: edit.name, target: edit.target, parts });
 }
 
 /**

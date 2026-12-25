@@ -1,13 +1,15 @@
 import { EDIT_PARTS, type EditOpName, type EditPart } from "#shared/editParts.ts";
 import { editHash, editValue, type EditRoom, type EditTarget } from "#shared/edits.ts";
-import type { ClassLevel, StatBlockEntry } from "#shared/model.ts";
+import type { AbilityKey, ClassLevel, StatBlock, StatBlockEntry } from "#shared/model.ts";
 import { expectHash } from "#shared/permissions.ts";
 import { stableStringify } from "#shared/project.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { ownEntry } from "#shared/records.ts";
 import { asInputs, CLASS_NAMES, type ResourceInput } from "#shared/rules/classResources.ts";
+import { ABILITY_ABBR } from "#shared/rules/skills.ts";
 import { levelOf, MAX_LEVEL } from "#shared/rules/spellSlots.ts";
-import { joinList, joinText, type ListRule } from "./join.ts";
+import { hpLine, signed } from "#shared/statBlock.ts";
+import { joinList, joinText, type ListRule, type Prefer } from "./join.ts";
 
 /**
  * What a page can save as an edit made from an older copy: each long part
@@ -68,41 +70,43 @@ function numbered<T>(list: readonly T[], name: (item: T) => string): Map<T, stri
   return out;
 }
 
-function joinNamed<T>(base: readonly T[], theirs: readonly T[], mine: readonly T[], name: (item: T) => string, join?: ListRule<T>["join"]): T[] | null {
+function joinNamed<T>(base: readonly T[], theirs: readonly T[], mine: readonly T[], name: (item: T) => string, prefer: Prefer | undefined, join?: ListRule<T>["join"]): T[] | null {
   const keys = new Map([...numbered(base, name), ...numbered(theirs, name), ...numbered(mine, name)]);
-  return joinList<T>(base, theirs, mine, { key: (item) => keys.get(item)!, same: samePart, ...(join ? { join } : {}) });
+  return joinList<T>(base, theirs, mine, { key: (item) => keys.get(item)!, same: samePart, ...(join ? { join } : {}) }, prefer);
 }
 
 /**
  * Someone else's change and this page's, joined, or null where both changed
- * the same paragraph, entry, class or line.
+ * the same paragraph, entry, class or line. `prefer` then says what stands
+ * there, and it is null still where no two values can stand at once.
  */
-export function joinPart(part: SavedPart, base: unknown, theirs: unknown, mine: unknown): { value: unknown } | null {
+export function joinPart(part: SavedPart, base: unknown, theirs: unknown, mine: unknown, prefer?: Prefer): { value: unknown } | null {
   if (samePart(mine, base) || samePart(mine, theirs)) return { value: theirs };
   if (samePart(theirs, base)) return { value: mine };
-  const joined = join(part, base, theirs, mine);
+  const joined = join(part, base, theirs, mine, prefer) ?? (prefer === "mine" ? mine : prefer === "theirs" ? theirs : null);
   return joined === null ? null : { value: joined };
 }
 
-function join(part: SavedPart, base: unknown, theirs: unknown, mine: unknown): unknown {
-  if (isText(part, base) && isText(part, theirs) && isText(part, mine)) return joinText(base, theirs, mine);
+function join(part: SavedPart, base: unknown, theirs: unknown, mine: unknown, prefer: Prefer | undefined): unknown {
+  const all = <T>(is: (value: unknown) => value is T): [T, T, T] | null => (is(base) && is(theirs) && is(mine) ? [base, theirs, mine] : null);
+  const texts = all((value): value is string => isText(part, value));
+  if (texts) return joinText(...texts, prefer);
   if (part === "classes") {
-    const joined = joinNamed(base as ClassLevel[], theirs as ClassLevel[], mine as ClassLevel[], (c) => c.id);
+    const joined = joinNamed(base as ClassLevel[], theirs as ClassLevel[], mine as ClassLevel[], (c) => c.id, prefer);
     return joined && levelOf(joined) <= MAX_LEVEL ? joined : null;
   }
-  if (part === "resources") return joinNamed(base as ResourceInput[], theirs as ResourceInput[], mine as ResourceInput[], (r) => r.id);
-  if (isEntries(base) && isEntries(theirs) && isEntries(mine)) {
-    return joinNamed(base, theirs, mine, (e) => e.name, (b, t, m) => {
-      const text = joinText(b.text, t.text, m.text);
-      return text === null ? null : { ...t, text };
-    });
+  if (part === "resources") return joinNamed(base as ResourceInput[], theirs as ResourceInput[], mine as ResourceInput[], (r) => r.id, prefer);
+  if (part === "abilities") {
+    const rows = (value: unknown) => Object.entries(value as StatBlock["abilities"]);
+    const joined = joinNamed(rows(base), rows(theirs), rows(mine), ([key]) => key, prefer);
+    return joined && Object.fromEntries(joined);
   }
-  return null;
-}
-
-/** Both versions in one, for a text: theirs with mine under it. Null where a part holds only one of two. */
-export function bothOf(part: SavedPart, theirs: unknown, mine: unknown): string | null {
-  return isText(part, theirs) && isText(part, mine) ? `${theirs}\n\n${mine}` : null;
+  const entries = all(isEntries);
+  if (!entries) return null;
+  return joinNamed<StatBlockEntry>(...entries, (e) => e.name, prefer, (b, t, m) => {
+    const text = joinText(b.text, t.text, m.text, prefer);
+    return text === null ? null : { ...t, text };
+  });
 }
 
 /** Whether an op's parts are ones a page can keep, for what comes back from the device's storage. */
@@ -123,6 +127,8 @@ export function partWords(part: SavedPart, value: unknown): string {
   if (typeof value === "number") return String(value);
   if (part === "classes") return (value as ClassLevel[]).map((c) => `${c.id === "other" ? `Other class, d${c.die},` : CLASS_NAMES[c.id]} ${c.level}`).join("\n");
   if (part === "resources") return (value as ResourceInput[]).map((r) => `${r.name}, ${r.max}, ${BACK[r.reset]}`).join("\n");
+  if (part === "abilities") return Object.entries(value as StatBlock["abilities"]).map(([key, { score, save }]) => `${ABILITY_ABBR[key as AbilityKey]} ${score}, save ${signed(save)}`).join("\n");
+  if (part === "hp") return hpLine(value as StatBlock["hp"]);
   if (isEntries(value)) return value.map((e) => (e.text ? `${e.name}. ${e.text}` : e.name)).join("\n");
   return "";
 }

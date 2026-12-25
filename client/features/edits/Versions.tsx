@@ -3,8 +3,8 @@ import { Act, Acts, aboutOf, Remove } from "../../components/kinds/index.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomView } from "../../state/view.ts";
 import { markedLines } from "./join.ts";
-import { settleEdit, type KeptEdit } from "./kept.ts";
-import { bothOf, joinPart, partNow, partWords, samePart, type SavedPart } from "./parts.ts";
+import { chosen, settleEdit, type Choice, type KeptEdit } from "./kept.ts";
+import { joinPart, partNow, partWords, samePart, type SavedPart } from "./parts.ts";
 import { useEdits } from "./useEdits.ts";
 
 /**
@@ -23,12 +23,14 @@ export function Versions(props: { edit: KeptEdit }) {
     return { part, base, mine, now, clashes: now !== undefined && joinPart(part, base, now, mine) === null };
   });
   const gone = parts.some((p) => p.now === undefined);
-  const clashing = parts.filter((p) => p.clashes);
-  const shown = clashing.length > 0 ? clashing : parts.filter((p) => !samePart(p.now, p.mine));
-  const settle = (choice: Parameters<typeof settleEdit>[3]) => settleEdit(kept, host, edit, choice);
+  const clashes = parts.some((p) => p.clashes);
+  // Only where they meet is there something to choose, and what else was written goes with any choice.
+  const shown = clashes ? parts.filter((p) => p.clashes) : parts.filter((p) => !samePart(p.now, p.mine));
+  const rest = chosen(room, edit, "theirs");
+  const settle = (choice: Choice) => settleEdit(kept, host, edit, choice);
   return (
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
-      <p style={{ margin: 0, fontSize: theme.font.body14, lineHeight: theme.leading.body }}>{gone ? GONE : (edit.why ?? (clashing.length > 0 ? CHANGED : NEVER))}</p>
+      <p style={{ margin: 0, fontSize: theme.font.body14, lineHeight: theme.leading.body }}>{gone ? GONE : (edit.why ?? (clashes ? CHANGED : NEVER))}</p>
       {shown.map((p) => (
         <div key={p.part} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
           {p.clashes ? <Version title="In the room" base={p.base} value={p.now} part={p.part} /> : null}
@@ -36,15 +38,14 @@ export function Versions(props: { edit: KeptEdit }) {
         </div>
       ))}
       <Acts label={edit.name}>
-        {gone ? null : clashing.length === 0 ? (
-          <Act onClick={() => settle("mine")}>Save yours</Act>
-        ) : (
+        {gone ? null : clashes ? (
           <>
-            {clashing.every((p) => bothOf(p.part, p.now, p.mine) !== null) ? <Act onClick={() => settle("both")}>Keep both</Act> : null}
+            {chosen(room, edit, "both") ? <Act onClick={() => settle("both")}>Keep both</Act> : null}
             <Act onClick={() => settle("mine")}>Use yours</Act>
-            {/* The rest of what was typed is saved with it. */}
-            {parts.length > clashing.length ? <Act onClick={() => settle("theirs")}>Use the room's</Act> : null}
+            {rest && Object.keys(rest).length > 0 ? <Act onClick={() => settle("theirs")}>Use the room's</Act> : null}
           </>
+        ) : (
+          <Act onClick={() => settle("mine")}>Save yours</Act>
         )}
         <Remove about={aboutOf(edit.id)} onRemove={() => settle("discard")}>
           Discard yours
@@ -55,7 +56,7 @@ export function Versions(props: { edit: KeptEdit }) {
 }
 
 const GONE = "What this belongs to is no longer in the room.";
-const CHANGED = "The room's version changed too, in the same place.";
+const CHANGED = "The room's version changed too, in the same place. Changes in other places are kept whichever you use.";
 const NEVER = "This did not reach the room.";
 
 function Version(props: { title: string; part: SavedPart; base: unknown; value: unknown }): ReactNode {
