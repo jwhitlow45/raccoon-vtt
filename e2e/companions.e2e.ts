@@ -231,8 +231,9 @@ async function openCard(page: Page, characterId: string): Promise<void> {
 /** Leaves the add form, whose block or fields were changed, by its Cancel and then the Discard it brings (docs/design/design-v1-look-pass.md 3.1). */
 async function discardForm(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Cancel", exact: true }).last().click();
-  await page.getByRole("button", { name: "Discard", exact: true }).click();
-  await page.getByRole("button", { name: "Add and place" }).waitFor({ state: "detached" });
+  const discard = page.getByRole("button", { name: "Discard", exact: true });
+  await discard.click();
+  await discard.waitFor({ state: "detached" });
 }
 
 /** A stat block's lines, for blocks the DM makes by op. */
@@ -835,13 +836,13 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
       await viaToken();
       // The form held typing, so it asks first, its draft still there.
       await ana.getByRole("button", { name: "Discard changes?" }).first().waitFor();
-      // The armed Back stands in the header in the title's place.
-      await ana.getByRole("button", { name: "Add and place" }).waitFor();
+      // The armed Back stands in the header in the title's place, and the form's own row asks too.
+      await ana.getByRole("button", { name: "Keep editing" }).waitFor();
       assert.equal(await ana.getByRole("textbox", { name: "Name", exact: true }).inputValue(), "Moss");
       await shots.take(ana, "companions-lp10-outside-open-asks");
       await ana.getByRole("button", { name: "Discard changes?" }).first().click();
       await ana.locator("[data-creature-heading]").filter({ hasText: "Bree" }).waitFor();
-      assert.equal(await ana.getByRole("button", { name: "Add and place" }).count(), 0, "Discard changes? went on to Bree's page");
+      assert.equal(await ana.getByRole("textbox", { name: "Name", exact: true }).count(), 0, "Discard changes? went on to Bree's page");
     } finally {
       await setUp(ana, cdp, { width: 1280, height: 800, scale: 1 });
     }
