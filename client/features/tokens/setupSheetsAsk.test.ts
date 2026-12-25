@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { describe, test } from "node:test";
 import type { ReactElement, ReactNode } from "react";
 import type { Character } from "#shared/model.ts";
-import { character } from "#shared/testutil.ts";
+import { character, room as roomOf } from "#shared/testutil.ts";
 
 // A dialog draws in place, since there is no page body for it.
 (createRequire(import.meta.url)("react-dom") as { createPortal(children: unknown): unknown }).createPortal = (children) => children;
@@ -16,6 +16,7 @@ const { useBackClose } = await import("../../lib/backClose.ts");
 const { Remove, Step } = await import("../../components/kinds/index.ts");
 const { DiscardFoot } = await import("../clock/DiscardFoot.tsx");
 const { floating } = await import("../../lib/backClose.testing.ts");
+const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { RoomProvider } = await import("../../state/view.ts");
 const { ResourceSheet, OwnFields } = await import("../resources/ResourceSheet.tsx");
 const { ClassesSheet } = await import("../slots/ClassesSheet.tsx");
@@ -41,7 +42,13 @@ function sheetOver(draw: (onClose: () => void) => ReactNode, sends: "taken" | "n
     newId: () => "id",
     dispatch: (op: unknown, options: { onAnswer: Answer }) => (sends === "null" ? null : sent.push({ op, answer: options.onAnswer })),
   };
-  const room = floating(RoomProvider({ store: {} as never, actions: actions as never, ui: { notify() {}, holdReload() {} } as never, children: null }) as ReactElement);
+  const confirmed = roomOf({ characters: { bree } });
+  const shown = { confirmed, view: confirmed, toasts: [] };
+  const store = { getState: () => shown, subscribe: () => () => {} };
+  const room = floating(
+    RoomProvider({ store: store as never, actions: actions as never, ui: { notify() {}, dismissToast() {}, holdReload() {} } as never, children: null }) as ReactElement,
+    RoomScopeProvider({ scope: new RoomScope(), children: null }) as ReactElement,
+  );
   const openPanel = () => room.mount(() => {
     const [open, setOpen] = useState(true);
     useBackClose(open, () => setOpen(false), "room");

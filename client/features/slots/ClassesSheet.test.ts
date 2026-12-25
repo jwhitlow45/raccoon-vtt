@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import { createStore } from "zustand/vanilla";
 import type { Character } from "#shared/model.ts";
+import { expectHash } from "#shared/permissions.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { P1, character, room } from "#shared/testutil.ts";
 import { trackNumberEntry } from "../../lib/numberEntry.ts";
@@ -109,7 +110,8 @@ describe("the Classes sheet while a level is typed", () => {
     await type("5");
     assert.equal(s.save().disabled, false);
     await s.pressSave();
-    assert.deepEqual(s.sent, [{ t: "character.update", characterId: "bree", patch: { classes: [{ id: "wizard", level: 15 }, { id: "cleric", level: 5 }], level: 20 } }]);
+    const classes = [{ id: "wizard" as const, level: 15 }, { id: "cleric" as const, level: 3 }];
+    assert.deepEqual(s.sent, [{ t: "character.update", characterId: "bree", patch: { classes: [classes[0], { id: "cleric", level: 5 }], level: 20 }, expect: { classes: expectHash(character("bree", { classes }), "classes") } }]);
   });
 
   test("a Save that lowers the level asks first, and asks again after another level is typed", async () => {
@@ -140,7 +142,7 @@ describe("the Classes sheet while a level is typed", () => {
     assert.equal(s.asks(), null);
     await s.pressSave();
     await pointer(s.answer("Lower to level 5 and save"), { at: performance.now() + 2 * PRESS_AGAIN_MS });
-    assert.deepEqual(s.sent, [{ t: "character.update", characterId: "bree", patch: { classes: [{ id: "wizard", level: 5 }], level: 5 } }]);
+    assert.deepEqual(s.sent, [{ t: "character.update", characterId: "bree", patch: { classes: [{ id: "wizard", level: 5 }], level: 5 }, expect: { classes: expectHash(character("bree", { classes: [{ id: "wizard", level: 8 }] }), "classes") } }]);
     assert.equal(s.asks(), null);
   });
 

@@ -2,6 +2,7 @@ import { page, place, pointer, settled, type PageElement } from "../../component
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createStore } from "zustand/vanilla";
+import { expectHash } from "#shared/permissions.ts";
 import { P1, character, room } from "#shared/testutil.ts";
 import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
 
@@ -33,7 +34,7 @@ test("what goes with a class resource stands on its Remove's line, ahead of the 
   await pointer(remove, { at: performance.now() });
   assert.deepEqual(sent, []);
   await pointer(remove, { at: performance.now() + 2 * PRESS_AGAIN_MS });
-  assert.deepEqual(sent, [{ t: "character.update", characterId: "bree", patch: { resources: [] } }]);
+  assert.deepEqual(sent, [{ t: "character.update", characterId: "bree", patch: { resources: [] }, expect: { resources: expectHash(bree, "resources") } }]);
   root.unmount();
   at.remove();
 });

@@ -1,6 +1,6 @@
-import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useState, type ReactNode, type RefObject } from "react";
 import type { Character } from "#shared/model.ts";
-import { CLASS_IDS, CLASS_NAMES, type ClassId, type CountAbility, type LevelUp, type ResourceInput } from "#shared/rules/classResources.ts";
+import { asInputs, CLASS_IDS, CLASS_NAMES, type ClassId, type CountAbility, type LevelUp } from "#shared/rules/classResources.ts";
 import { ABILITY_NAMES } from "#shared/rules/skills.ts";
 import { LIMITS } from "#shared/limits.ts";
 import { LossRow } from "../../components/DeletePart.tsx";
@@ -15,7 +15,9 @@ import { theme } from "../../lib/theme.ts";
 import { DiscardFoot } from "../clock/DiscardFoot.tsx";
 import { useDiscard } from "../clock/useDiscard.ts";
 import { Module } from "../modules/Gate.tsx";
-import { useRoomActions, useRoomUi } from "../../state/view.ts";
+import { useRoomActions } from "../../state/view.ts";
+import { partWords, samePart } from "../edits/parts.ts";
+import { sheetNews, useSheetSave } from "../edits/useSheetSave.ts";
 import { CHARACTER_GONE } from "../tokens/characterPage.ts";
 import { SheetDialog } from "../tokens/SheetDialog.tsx";
 import { Select } from "../tokens/ui.tsx";
@@ -87,60 +89,41 @@ export function ResourceSheet(props: { character: Character; gone?: boolean; mod
   const { character, mode } = props;
   const gone = props.gone === true;
   const actions = useRoomActions();
-  const ui = useRoomUi();
   const resources = character.resources;
   const editing = mode.kind === "edit" ? resources?.find((r) => r.id === mode.id) : undefined;
   const [tab, setTab] = useState<Tab>("class");
   const [pick, setPick] = useState<PickDraft>(() => (mode.kind === "update" ? startUpdate(resources, mode.up) : startPick(resources, character.level, character.classes)));
   const [modText, setModText] = useState<Partial<Record<CountAbility, string>>>({});
   const [own, setOwn] = useState<OwnDraft>(() => (editing ? editDraft(editing) : EMPTY_OWN));
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [opened] = useState(() => JSON.stringify({ pick, own }));
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  // The resource the fields were taken from, which the room's may leave behind.
+  const [from, setFrom] = useState(editing);
+  const [opened, setOpened] = useState(() => JSON.stringify({ pick, own }));
+  // The list as the room holds it, with the resource being edited as the fields were taken from it.
+  const now = asInputs(resources);
+  const base = now.map((r) => (r.id === from?.id ? asInputs([from])[0]! : r));
+  const edited = mode.kind === "edit" ? editOutcome(own, { resources, id: mode.id }) : null;
+  const news = edited?.ok ? sheetNews("This resource has", "resources", { base, now, mine: edited.resources }, partWords("resources", asInputs([editing!]))) : null;
+  const { sending, error, setError, submit: save } = useSheetSave({ name: `Class resources of ${character.name}`, target: { t: "character.update", characterId: character.id }, part: "resources", news, onClose: props.onClose });
   const formId = useId();
   const block = blockModifiers(character.stats);
   const draft: PickDraft = { ...pick, modifiers: { wis: modifierOf(modText.wis), cha: modifierOf(modText.cha) } };
   const unsaved = !sending && (JSON.stringify({ pick, own }) !== opened || Object.values(modText).some((t) => t?.trim()));
+  // Fields nobody touched follow the room's.
+  const follows = editing !== undefined && !unsaved && !sending && !samePart(asInputs([editing]), from && asInputs([from]));
+  useEffect(() => {
+    if (!follows) return;
+    setOwn(editDraft(editing));
+    setOpened(JSON.stringify({ pick, own: editDraft(editing) }));
+    setFrom(editing);
+  }, [follows, editing, pick]);
   const { armed, leave, onClose, stay } = useDiscard(unsaved, props.onClose, tab, pick, own, modText);
   const pickMode = mode.kind === "update" ? "update" : "add";
   const rows = pickRows(draft, resources, block);
 
-  const send = (list: ResourceInput[]) => {
-    if (sending || gone) return;
-    const n = actions.dispatch(
-      { t: "character.update", characterId: character.id, patch: { resources: list } },
-      {
-        quiet: true,
-        onAnswer: (answer, refusal) => {
-          if (!mounted.current) {
-            if (answer === "refused") ui.notify(refusal?.text ?? "Not saved.", "error");
-            return;
-          }
-          if (answer === "refused") {
-            setSending(false);
-            setError(refusal?.text ?? "Not saved.");
-          } else props.onClose();
-        },
-      },
-    );
-    if (n === null) setError("That could not be sent. Check it and try again.");
-    else {
-      setSending(true);
-      setError(null);
-    }
-  };
-
   const sendOutcome = (outcome: Outcome) => {
     stay();
-    if (outcome.ok) send(outcome.resources);
-    else setError(outcome.error);
+    if (!outcome.ok) setError(outcome.error);
+    else if (!sending && !gone) save({ base, now, mine: outcome.resources });
   };
 
   const submit = () => {
@@ -215,6 +198,11 @@ export function ResourceSheet(props: { character: Character; gone?: boolean; mod
               {gone ? (
                 <Notice tone="warning" role="alert">
                   {CHARACTER_GONE}
+                </Notice>
+              ) : null}
+              {news ? (
+                <Notice tone="warning" role="status">
+                  {news.text}
                 </Notice>
               ) : null}
               {mode.kind === "add" ? <ChooseOne<Tab> label="Add from" value={tab} choices={TABS} onChange={change(setTab)} fill /> : null}

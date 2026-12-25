@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
-import type { Character, HitDieSize } from "#shared/model.ts";
+import type { Character, ClassLevel, HitDieSize } from "#shared/model.ts";
 import { CLASS_NAMES, type ClassId } from "#shared/rules/classResources.ts";
 import { MAX_LEVEL, THIRD_CLASSES, THIRD_FROM } from "#shared/rules/spellSlots.ts";
 import { DiscardQuestion } from "../../components/Dialog.tsx";
@@ -12,13 +12,15 @@ import { useQuestionUnder } from "../../components/questionUnder.ts";
 import { useArmed } from "../../components/useArmed.ts";
 import { UnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
-import { useRoomActions, useRoomUi } from "../../state/view.ts";
+import { useRoomActions } from "../../state/view.ts";
 import { DiscardFoot } from "../clock/DiscardFoot.tsx";
 import { useDiscard } from "../clock/useDiscard.ts";
+import { partWords, samePart } from "../edits/parts.ts";
+import { sheetNews, useSheetSave } from "../edits/useSheetSave.ts";
 import { CHARACTER_GONE, usePendingNumbers } from "../tokens/characterPage.ts";
 import { SheetDialog } from "../tokens/SheetDialog.tsx";
 import { Select } from "../tokens/ui.tsx";
-import { classChoices, lowering, newRow, pickLine, preview, savePatch, startRows, type ClassRow } from "./logic.ts";
+import { classChoices, lowering, newRow, pickLine, preview, rowsClasses, savePatch, startRows, type ClassRow } from "./logic.ts";
 
 const DIES: HitDieSize[] = [6, 8, 10, 12];
 const THIRD_HELP = "From level 3. Its slots follow the one-third caster table, which is not in SRD 5.2.1.";
@@ -40,30 +42,37 @@ const THIRD_HELP = "From level 3. Its slots follow the one-third caster table, w
 export function ClassesSheet(props: { character: Character; gone?: boolean; opener: RefObject<HTMLElement | null>; onClose(): void }) {
   const { character } = props;
   const actions = useRoomActions();
-  const ui = useRoomUi();
   const keyRef = useRef(0);
   const newKey = () => `row${(keyRef.current += 1)}`;
   const [rows, setRows] = useState<ClassRow[]>(() => startRows(character, newKey));
   // The one row of a character with no classes takes focus as the sheet opens, since picking its class is all there is to do.
   const [startKey] = useState(() => (rows.length === 1 && rows[0]!.id === null ? rows[0]!.key : null));
-  const [opened] = useState(() => JSON.stringify(rows.map(({ key: _k, ...r }) => r)));
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const mounted = useRef(true);
+  const [opened, setOpened] = useState(() => JSON.stringify(rows.map(({ key: _k, ...r }) => r)));
+  // The classes the rows were taken from, and the room's now.
+  const [base, setBase] = useState<readonly ClassLevel[]>(character.classes ?? []);
+  const held = character.classes ?? [];
   const addButton = useRef<HTMLButtonElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const focusNext = useRef<string | null>(null);
   const formId = useId();
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
   // A level still being typed counts, since Back closes the sheet without the field losing focus.
   const levels = usePendingNumbers<Record<string, number>>(Object.fromEntries(rows.map((r) => [r.key, r.level])));
   const typed = JSON.stringify(rows.map(({ key, ...r }) => ({ ...r, level: levels.typed[key] })));
+  // The rows as Save would send them now, so the lines and the button go with a level still being typed.
+  const now = rows.map((r) => ({ ...r, level: levels.typed[r.key] ?? r.level }));
+  const mine = rowsClasses(now);
+  const news = sheetNews("These classes have", "classes", { base, now: held, mine }, partWords("classes", held).replaceAll("\n", "; "));
+  const { sending, error, setError, submit: save } = useSheetSave({ name: `Classes of ${character.name}`, target: { t: "character.update", characterId: character.id }, part: "classes", news, onClose: props.onClose });
   const dirty = !sending && typed !== opened;
+  // Rows nobody touched follow the room's.
+  const follows = !sending && typed === opened && !samePart(base, held);
+  useEffect(() => {
+    if (!follows) return;
+    const next = startRows(character, newKey);
+    setRows(next);
+    setOpened(JSON.stringify(next.map(({ key: _k, ...r }) => r)));
+    setBase(character.classes ?? []);
+  }, [follows, character]);
   // By what the rows say, so a level that commits once the question was asked leaves it standing.
   const { armed, leave, onClose, stay } = useDiscard(dirty, props.onClose, typed);
   // An added row takes focus on its Class, and a removed one hands it to the next row's Class, else Add a class.
@@ -75,8 +84,6 @@ export function ClassesSheet(props: { character: Character; gone?: boolean; open
     (next ?? addButton.current)?.focus();
   }, [rows]);
 
-  // The rows as Save would send them now, so the lines and the button go with a level still being typed.
-  const now = rows.map((r) => ({ ...r, level: levels.typed[r.key] ?? r.level }));
   const shown = preview(now, character.level);
   const lower = lowering(character.name, character.level, now);
   // A change takes the question back, and the next Save asks again. So does one of the character's level from elsewhere, which the words name, and the character going to somebody else, or the question would come up by itself once it is back.
@@ -114,27 +121,10 @@ export function ClassesSheet(props: { character: Character; gone?: boolean; open
     else send(patch);
   };
   const send = (patch: NonNullable<ReturnType<typeof savePatch>>) => {
-    const n = actions.dispatch(
-      { t: "character.update", characterId: character.id, patch },
-      {
-        quiet: true,
-        onAnswer: (answer, refusal) => {
-          if (!mounted.current) {
-            if (answer === "refused") ui.notify(refusal?.text ?? "Not saved.", "error");
-            return;
-          }
-          if (answer === "refused") {
-            setSending(false);
-            setError(refusal?.text ?? "Not saved.");
-          } else props.onClose();
-        },
-      },
-    );
-    if (n === null) setError("That could not be sent. Check it and try again.");
-    else {
-      setSending(true);
-      setError(null);
-    }
+    if (!samePart(mine, held)) return save({ base, now: held, mine });
+    // The classes are the room's already, and only the level may differ.
+    if (patch.level !== undefined) actions.dispatch({ t: "character.update", characterId: character.id, patch: { level: patch.level } });
+    props.onClose();
   };
 
   return (
@@ -187,6 +177,11 @@ export function ClassesSheet(props: { character: Character; gone?: boolean; open
             {props.gone ? (
               <Notice tone="warning" role="alert">
                 {CHARACTER_GONE}
+              </Notice>
+            ) : null}
+            {news ? (
+              <Notice tone="warning" role="status">
+                {news.text}
               </Notice>
             ) : null}
             {rows.length === 0 ? <Help>No classes. Saving with none removes them and every spent slot and die, and keeps the level.</Help> : null}

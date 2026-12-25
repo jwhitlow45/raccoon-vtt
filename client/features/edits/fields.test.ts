@@ -1,0 +1,310 @@
+import { fakeWindow, page, PageEvent, PageInput, place, pointer, press, settled, type, type PageElement } from "../../components/testing/dom.ts";
+import assert from "node:assert/strict";
+import { afterEach, describe, test } from "node:test";
+import type { FunctionComponent } from "react";
+import type { ClassLevel } from "#shared/model.ts";
+import { trackNumberEntry } from "../../lib/numberEntry.ts";
+import { Device, NOTES, Server, START, Window } from "./testing.ts";
+
+/** The fields and sheets that save through the edits this device keeps, on a page over a room other people change (testing.ts). */
+
+const { createElement } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { RoomProvider, useRoomView } = await import("../../state/view.ts");
+const { RoomScopeProvider } = await import("../../state/scope.ts");
+const { ClassesSheet } = await import("../slots/ClassesSheet.tsx");
+const { ResourceSheet } = await import("../resources/ResourceSheet.tsx");
+const { ASKS, KEEPS, NoteField } = await import("./NoteField.tsx");
+
+trackNumberEntry(page as never, fakeWindow as never);
+Object.assign(globalThis, { HTMLInputElement: PageInput });
+
+let leave: (() => Promise<void>)[] = [];
+afterEach(async () => {
+  for (const go of leave) await go();
+  leave = [];
+});
+
+/** Draws `what` over the window's room. The answer takes it off the page again. */
+async function draw(w: Window, what: FunctionComponent): Promise<() => Promise<void>> {
+  const at = place();
+  const root = createRoot(at.root as never);
+  root.render(createElement(RoomProvider, { store: w.room as never, actions: w.actions as never, ui: w.ui as never, assets: { url: () => "" } as never, children: createElement(RoomScopeProvider, { scope: w.scope, children: createElement(what) }) }));
+  await settled();
+  let on = true;
+  const go = async () => {
+    if (!on) return;
+    on = false;
+    root.unmount();
+    await settled();
+    at.remove();
+  };
+  leave.push(go);
+  return go;
+}
+
+const button = (words: string) => page.querySelectorAll("button").find((b) => b.textContent.startsWith(words)) as PageElement | undefined;
+/** Puts `text` in a field in place of all it holds, as a person does who selects it first. */
+async function write(field: PageInput, text: string): Promise<void> {
+  field.focus();
+  field.setSelectionRange(0, field.value.length);
+  field.typed(text);
+  await settled();
+}
+const words = () => page.querySelectorAll('[role="status"]').map((e) => e.textContent).filter((t) => t !== "");
+const bree = (w: Window) => w.server.state.characters.bree!;
+
+describe("a note as a field", () => {
+  const Notes = () => createElement(NoteField, { of: { name: "Card notes of Bree", target: NOTES, part: "actor.notes" }, label: "Card notes", value: useRoomView((s) => s.view!.characters.bree!.actor.notes ?? ""), maxLength: 4000 });
+  const field = () => page.querySelector("textarea") as PageInput;
+
+  test("saves what was typed as the person leaves it, with what it was made from", async () => {
+    const w = new Window(new Server());
+    await draw(w, Notes);
+    await write(field(), `${START}!`);
+    assert.equal(w.sent.length, 0);
+    field().blur();
+    await settled();
+    assert.equal((w.sent[0] as { expect?: object }).expect !== undefined, true);
+    w.answerAll();
+    assert.equal(w.server.notes(), `${START}!`);
+  });
+
+  test("keeps what is typed as someone else saves another paragraph, says so, and saves both", async () => {
+    const w = new Window(new Server());
+    await draw(w, Notes);
+    await write(field(), `${START}!`);
+    assert.deepEqual(words(), []);
+    w.server.write("ONE\ntwo\nthree");
+    w.hear();
+    await settled();
+    assert.equal(field().value, `${START}!`);
+    assert.deepEqual(words(), [KEEPS]);
+    field().blur();
+    await settled();
+    w.answerAll();
+    await settled();
+    assert.equal(w.server.notes(), "ONE\ntwo\nthree!");
+    assert.equal(field().value, "ONE\ntwo\nthree!");
+    assert.deepEqual(words(), []);
+  });
+
+  test("shows both versions under it where the two changed one paragraph, and saves the choice", async () => {
+    const w = new Window(new Server());
+    await draw(w, Notes);
+    await write(field(), `${START}!`);
+    w.server.write("one\ntwo\nTHREE");
+    w.hear();
+    await settled();
+    assert.deepEqual(words(), [ASKS]);
+    field().blur();
+    await settled();
+    assert.equal(w.sent.length, 0);
+    assert.equal(field().value, "one\ntwo\nTHREE");
+    assert.deepEqual(page.querySelectorAll("figure").map((f) => f.textContent), ["In the roomonetwoTHREE", "Yoursonetwothree!"]);
+    assert.deepEqual(page.querySelectorAll("[data-changed]").map((f) => f.textContent), ["THREE", "three!"]);
+    await pointer(button("Keep both")!);
+    w.answerAll();
+    await settled();
+    assert.equal(w.server.notes(), `one\ntwo\nTHREE\n\n${START}!`);
+    assert.equal(page.querySelectorAll("figure").length, 0);
+  });
+
+  test("taken off the page with words typed saves them, and the refusal later leaves them on the device", async () => {
+    const w = new Window(new Server());
+    const go = await draw(w, Notes);
+    await write(field(), `${START}!`);
+    await go();
+    assert.equal(w.sent.length, 1);
+    w.server.write("one\ntwo\nTHREE");
+    w.answerAll();
+    assert.equal(w.unsaved().length, 1);
+    await draw(w, Notes);
+    assert.equal(page.querySelectorAll("figure").length, 2);
+    // Discard asks first.
+    await pointer(button("Discard yours")!);
+    assert.equal(w.unsaved().length, 1);
+    await pointer(button("Discard yours")!, { at: performance.now() + 2_000 });
+    assert.equal(w.unsaved().length, 0);
+    assert.equal(w.server.notes(), "one\ntwo\nTHREE");
+  });
+
+  test("Escape lets the typed words go and saves nothing", async () => {
+    const w = new Window(new Server());
+    await draw(w, Notes);
+    field().focus();
+    await type("!");
+    await press("Escape");
+    assert.equal(field().value, START);
+    assert.equal(w.sent.length, 0);
+  });
+});
+
+const rage = { id: "rage", name: "Rage", max: 3, reset: "long" as const };
+const ki = { id: "ki", name: "Focus Points", max: 5, reset: "short" as const };
+
+/** Bree with these classes and resources, and the sheet named open on them. */
+async function sheet(which: "classes" | "edit", classes: ClassLevel[] = [{ id: "wizard", level: 3 }]) {
+  const server = new Server();
+  server.change({ t: "character.update", characterId: "bree", patch: { classes, level: classes.reduce((n, c) => n + c.level, 0), resources: [rage, ki] } });
+  const w = new Window(server, new Device());
+  let closed = 0;
+  const Sheet = () => {
+    const character = useRoomView((s) => s.view!.characters.bree!) as never;
+    const common = { character, opener: { current: null }, onClose: () => void (closed += 1) };
+    return which === "classes" ? createElement(ClassesSheet, common) : createElement(ResourceSheet, { ...common, mode: { kind: "edit", id: "rage" } });
+  };
+  const go = await draw(w, Sheet);
+  return {
+    w,
+    server,
+    go,
+    closed: () => closed,
+    field: (label: string) => page.querySelector(`input[aria-label="${label}"]`) as PageInput,
+    async change(patch: object) {
+      server.change({ t: "character.update", characterId: "bree", patch });
+      w.hear();
+      await settled();
+    },
+    async save() {
+      page.querySelector("form")!.dispatchEvent(new PageEvent("submit"));
+      await settled();
+    },
+  };
+}
+/** Longer than the half second a person needs to read the news. */
+const readIt = () => new Promise((done) => setTimeout(done, 600));
+
+describe("the Classes sheet over a character someone else changes", () => {
+  test("saves again by itself where only a spell slot was spent meanwhile", async () => {
+    const s = await sheet("classes");
+    s.field("Wizard level").focus();
+    await type("4");
+    await s.save();
+    s.server.change({ t: "actor.use", target: { characterId: "bree" }, use: { kind: "slot", level: 1 } } as never);
+    s.w.answerAll();
+    assert.deepEqual(bree(s.w).classes, [{ id: "wizard", level: 4 }]);
+    assert.equal(bree(s.w).level, 4);
+    assert.equal(s.closed(), 1);
+    assert.deepEqual(s.w.says(), []);
+  });
+
+  test("keeps a class someone added and adds its own change", async () => {
+    const s = await sheet("classes");
+    s.field("Wizard level").focus();
+    await type("4");
+    await s.change({ classes: [{ id: "wizard", level: 3 }, { id: "cleric", level: 1 }], level: 4 });
+    assert.ok(words().includes("These classes have changed. Saving keeps those changes and adds yours."));
+    await s.save();
+    s.w.answerAll();
+    assert.deepEqual(bree(s.w).classes, [{ id: "wizard", level: 4 }, { id: "cleric", level: 1 }]);
+    assert.equal(bree(s.w).level, 5);
+    assert.deepEqual(s.w.says(), ["Classes of Bree had changed meanwhile. Both changes are saved."]);
+  });
+
+  test("replaces a change to the same class only once the news of it could be read", async () => {
+    const s = await sheet("classes");
+    s.field("Wizard level").focus();
+    await type("4");
+    await s.change({ classes: [{ id: "wizard", level: 2 }], level: 2 });
+    const news = "These classes have changed: Wizard 2. Saving replaces that with yours.";
+    assert.ok(words().includes(news));
+    await s.save();
+    assert.equal(s.w.sent.length, 0);
+    assert.equal(s.closed(), 0);
+    assert.ok(words().includes(news));
+    await readIt();
+    await s.save();
+    s.w.answerAll();
+    assert.deepEqual(bree(s.w).classes, [{ id: "wizard", level: 4 }]);
+    assert.equal(s.closed(), 1);
+  });
+
+  test("replaces a higher level someone set by the question's own button", async () => {
+    const s = await sheet("classes");
+    s.field("Wizard level").focus();
+    await type("4");
+    await s.change({ classes: [{ id: "wizard", level: 7 }], level: 7 });
+    await s.save();
+    const lower = page.querySelectorAll("button").find((b) => b.textContent === "Lower to level 4 and save")!;
+    assert.equal(s.w.sent.length, 0);
+    await readIt();
+    await pointer(lower, { at: performance.now() });
+    s.w.answerAll();
+    assert.deepEqual([bree(s.w).classes, bree(s.w).level], [[{ id: "wizard", level: 4 }], 4]);
+    assert.deepEqual([s.closed(), s.w.says()], [1, []]);
+  });
+
+  test("refused for a change on its way stays open with what was set", async () => {
+    const s = await sheet("classes");
+    s.field("Wizard level").focus();
+    await type("4");
+    await s.save();
+    s.server.change({ t: "character.update", characterId: "bree", patch: { classes: [{ id: "wizard", level: 7 }], level: 7 } });
+    s.w.answerAll();
+    await settled();
+    assert.deepEqual(bree(s.w).classes, [{ id: "wizard", level: 7 }]);
+    assert.equal(s.closed(), 0);
+    assert.equal(s.field("Wizard level").value, "4");
+    assert.ok(words().includes("These classes have changed: Wizard 7. Saving replaces that with yours."));
+    assert.deepEqual([s.w.unsaved().length, s.w.says()], [0, []]);
+  });
+
+  test("closed before the refusal keeps what was set on the device", async () => {
+    const s = await sheet("classes");
+    s.field("Wizard level").focus();
+    await type("4");
+    await s.save();
+    await s.go();
+    s.server.change({ t: "character.update", characterId: "bree", patch: { classes: [{ id: "wizard", level: 7 }], level: 7 } });
+    s.w.answerAll();
+    assert.deepEqual(s.w.says(), ["Not saved: Classes of Bree. Your version is still here."]);
+    assert.equal(s.w.unsaved().length, 1);
+  });
+
+  test("follows the room while nobody changed a row", async () => {
+    const s = await sheet("classes");
+    await s.change({ classes: [{ id: "wizard", level: 7 }], level: 7 });
+    assert.equal(s.field("Wizard level").value, "7");
+    assert.equal(words().some((t) => t.includes("have changed")), false);
+  });
+
+  test("saves a level that differs from classes nobody changed", async () => {
+    const s = await sheet("classes");
+    await s.change({ level: 2 });
+    await s.save();
+    s.w.answerAll();
+    assert.equal(bree(s.w).level, 3);
+    assert.equal(s.closed(), 1);
+  });
+});
+
+describe("a class resource edited over a list someone else changes", () => {
+  test("keeps what they did to another resource", async () => {
+    const s = await sheet("edit");
+    await write(s.field("Name"), "Fury");
+    await s.change({ resources: [rage, { ...ki, max: 6 }] });
+    await s.save();
+    s.w.answerAll();
+    assert.deepEqual(bree(s.w).resources!.map((r) => [r.name, r.max]), [["Fury", 3], ["Focus Points", 6]]);
+  });
+
+  test("says what they made of the same one before it replaces it", async () => {
+    const s = await sheet("edit");
+    await write(s.field("Name"), "Fury");
+    await s.change({ resources: [{ ...rage, max: 4 }, ki] });
+    assert.ok(words().includes("This resource has changed: Rage, 4, back on a Long Rest. Saving replaces that with yours."));
+    await s.save();
+    assert.equal(s.w.sent.length, 0);
+    await readIt();
+    await s.save();
+    s.w.answerAll();
+    assert.deepEqual(bree(s.w).resources!.map((r) => [r.name, r.max]), [["Fury", 3], ["Focus Points", 5]]);
+  });
+
+  test("follows the room while nobody changed a field", async () => {
+    const s = await sheet("edit");
+    await s.change({ resources: [{ ...rage, name: "Wrath" }, ki] });
+    assert.equal(s.field("Name").value, "Wrath");
+  });
+});
