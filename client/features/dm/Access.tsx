@@ -201,7 +201,7 @@ export function PlayerLinkSection(props: { fold?: { open: boolean; onToggle(): v
         <>
           <PlayerLinkShare roomId={roomId} password={state.password} />
           <Line>
-            <Leave onClick={() => loader.hide()}>Hide the player link</Leave>
+            <Leave folds onClick={() => loader.hide()}>Hide the player link</Leave>
           </Line>
         </>
       ) : state.kind === "none" ? (
@@ -289,7 +289,7 @@ export function PlayerPassword() {
           />
           <ConfirmAction
             label="Change the password"
-            sign="door"
+            sign="key"
             search="menu.members.password.change"
             searchOff="menu.members.password.new"
             busy={busy}
@@ -547,7 +547,7 @@ export function DmDevices() {
           ) : (
             <ConfirmAction
               label="Replace the DM link"
-              sign="door"
+              sign="link"
               search="menu.members.dm-link.replace"
               busy={busy !== null}
               busyWords="Replacing the DM link"
