@@ -18,6 +18,8 @@ import { theme } from "../client/lib/theme.ts";
 import { PRESS_AGAIN_MS } from "../client/lib/pressAgain.ts";
 import { coverBrowser, coverContext } from "./coverage.ts";
 import { foldLine } from "./helpers/groups.ts";
+import { LOCALHOST_IN_CHROME, LOOPBACK } from "./helpers/localhost.ts";
+import { RUN_ENV, RUN_HEADER } from "./helpers/namesItsRun.ts";
 import { paceBrowser, paceContext, pacePresses } from "./helpers/pace.ts";
 
 /**
@@ -68,7 +70,7 @@ function holderOf(port: number): string {
   }
 }
 
-/** Throws when something listens on the port already, on either address `localhost` names. The tests would open that server and not their own. */
+/** Throws when something listens on the port already, on either address `localhost` names. On 127.0.0.1 the child could not listen, and on ::1 whoever opens the test server by hand would get the other one. */
 export async function refuseTakenPort(port: number): Promise<void> {
   const answers = (host: string) =>
     new Promise<boolean>((resolve) => {
@@ -76,37 +78,51 @@ export async function refuseTakenPort(port: number): Promise<void> {
       socket.once("connect", () => (socket.destroy(), resolve(true)));
       socket.once("error", () => resolve(false));
     });
-  const taken = await Promise.all(["127.0.0.1", "::1"].map(answers));
+  const taken = await Promise.all([LOOPBACK, "::1"].map(answers));
   if (taken.includes(true)) throw new Error(`Port ${port} is taken${holderOf(port)}, so no test server can start there.`);
+}
+
+/** The run named by whoever answers /healthz on the port, or null when no one does or the answer names none. */
+async function runAnswering(port: number, signal: AbortSignal): Promise<string | null> {
+  try {
+    const res = await fetch(`http://${LOOPBACK}:${port}/healthz`, { signal });
+    await res.arrayBuffer();
+    return res.ok ? res.headers.get(RUN_HEADER) : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
  * Waits until the child's own server answers /healthz. Another server can
  * take the port in the time the child boots, and would answer for it, so
- * nothing is asked before the child says that it listens.
+ * only an answer that names the run the child was started for counts.
  */
-export async function untilItAnswers(child: ChildProcess, port: number, output: () => string): Promise<void> {
-  const deadline = Date.now() + 20_000;
-  for (;;) {
-    if (child.exitCode !== null || child.signalCode !== null) throw new Error(`The server exited during startup:\n${output()}`);
-    if (output().includes("Server listening at")) {
-      try {
-        const res = await fetch(`http://127.0.0.1:${port}/healthz`);
-        if (res.ok) return;
-      } catch {
-        // Not answering yet.
+export async function untilItAnswers(child: ChildProcess, port: number, run: string, output: () => string): Promise<void> {
+  // Ends a request still under way too, since one that is never answered would outlast any deadline looked at between requests.
+  const deadline = new AbortController();
+  const timer = setTimeout(() => deadline.abort(), 20_000);
+  try {
+    for (;;) {
+      const answered = (await runAnswering(port, deadline.signal)) === run;
+      // Looked at after the answer, since the child can end while that is on its way.
+      if (child.exitCode !== null || child.signalCode !== null) throw new Error(`The server exited during startup:\n${output()}`);
+      if (answered) return;
+      if (deadline.signal.aborted) {
+        child.kill("SIGKILL");
+        throw new Error(`The server did not answer /healthz within 20 s:\n${output()}`);
       }
+      await sleep(100);
     }
-    if (Date.now() > deadline) {
-      child.kill("SIGKILL");
-      throw new Error(`The server did not answer /healthz within 20 s:\n${output()}`);
-    }
-    await sleep(100);
+  } finally {
+    clearTimeout(timer);
   }
 }
 
 /** Ends a child when this process ends, however that happens. The child's stdin must be a pipe. */
 export const END_WITH_PARENT = ["--import", new URL("./helpers/endWithParent.ts", import.meta.url).href];
+/** Has a child's /healthz answers name the run that RUN_ENV gave it. */
+export const NAME_ITS_RUN = ["--import", new URL("./helpers/namesItsRun.ts", import.meta.url).href];
 
 /**
  * Starts `node server/main.ts` serving dist/, the way the Docker image runs
@@ -116,11 +132,13 @@ export const END_WITH_PARENT = ["--import", new URL("./helpers/endWithParent.ts"
 export async function startServer(opts: ServerOptions): Promise<Server> {
   await refuseTakenPort(opts.port);
   const origin = `http://localhost:${opts.port}`;
+  const run = randomUUID();
   const env: NodeJS.ProcessEnv = {
     ...process.env,
+    [RUN_ENV]: run,
     NODE_ENV: "development",
     PORT: String(opts.port),
-    HOST: "127.0.0.1",
+    HOST: LOOPBACK,
     PUBLIC_ORIGIN: origin,
     DATABASE_URL: opts.databaseUrl,
     ASSET_DIR: opts.assetDir,
@@ -135,7 +153,7 @@ export async function startServer(opts: ServerOptions): Promise<Server> {
     // Local mode refuses these, so a value from the shell must not reach it.
     for (const name of ["PUBLIC_ORIGIN", "TRUST_CF_CONNECTING_IP", "TURNSTILE_SITE_KEY", "TURNSTILE_SECRET", "ADMIN_PASSWORD_HASH", "EGRESS_STRICT_PROXY", "EGRESS_PUBLIC_PROXY"]) delete env[name];
   }
-  const child: ChildProcess = spawn(process.execPath, [...END_WITH_PARENT, "server/main.ts"], {
+  const child: ChildProcess = spawn(process.execPath, [...END_WITH_PARENT, ...NAME_ITS_RUN, "server/main.ts"], {
     cwd: ROOT,
     env,
     stdio: ["pipe", "pipe", "pipe"],
@@ -147,7 +165,7 @@ export async function startServer(opts: ServerOptions): Promise<Server> {
   let alive = true;
   void exited.then(() => (alive = false));
 
-  await untilItAnswers(child, opts.port, () => out);
+  await untilItAnswers(child, opts.port, run, () => out);
 
   // Module-level ids are made before a fresh database's first room load would set the id cutover, so the cutover is set
   // far in the past, as for a server that has run this build for a long time. The raw sockets make version 7 ids, as a
@@ -380,10 +398,15 @@ const COVERAGE_DIR = process.env.E2E_COVERAGE_DIR;
  */
 const CHROME_PATH = process.env.E2E_CHROME_PATH;
 
-function pinChrome<T extends { channel?: string; executablePath?: string }>(options: T | undefined): T | undefined {
-  if (!CHROME_PATH || options?.channel !== "chrome") return options;
+function pinChrome<T extends { channel?: string; executablePath?: string }>(options: T): T {
+  if (!CHROME_PATH || options.channel !== "chrome") return options;
   const { channel: _channel, ...rest } = options;
   return { ...rest, executablePath: CHROME_PATH } as unknown as T;
+}
+
+/** What Chrome starts with, whatever a file asks for: the pinned build, and `localhost` as one address. */
+export function launchOptions<T extends { channel?: string; executablePath?: string; args?: string[] }>(options: T | undefined): T {
+  return pinChrome({ ...options, args: [...(options?.args ?? []), LOCALHOST_IN_CHROME] } as T);
 }
 
 let browserTold = false;
@@ -397,7 +420,7 @@ function tellBrowser(version: string): void {
 // Every e2e file imports this module before it launches a browser, and shares this one `chromium`.
 const launch = chromium.launch.bind(chromium);
 chromium.launch = async (options?: Parameters<typeof chromium.launch>[0]) => {
-  const browser = await launch(pinChrome(options));
+  const browser = await launch(launchOptions(options));
   tellBrowser(browser.version());
   paceBrowser(browser);
   if (COVERAGE_DIR) coverBrowser(browser, COVERAGE_DIR);
@@ -406,7 +429,7 @@ chromium.launch = async (options?: Parameters<typeof chromium.launch>[0]) => {
 const launchPersistent = chromium.launchPersistentContext.bind(chromium);
 chromium.launchPersistentContext = async (...args: Parameters<typeof chromium.launchPersistentContext>) => {
   const [dir, options] = args;
-  const context = await launchPersistent(dir, pinChrome(options));
+  const context = await launchPersistent(dir, launchOptions(options));
   // A persistent context has no browser object in some Playwright builds, so it only tells when it has one.
   const version = context.browser()?.version();
   if (version) tellBrowser(version);
