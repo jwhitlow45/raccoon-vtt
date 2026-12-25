@@ -2107,8 +2107,10 @@ The DM asks players for a saving throw or an ability check, and each player roll
 - **Edit** at the end of your own message or whisper changes its words for 15 minutes after you sent it, up to 5 times. The new words go to the very people the message went to, and nobody else learns of it.
   - The message is outlined and its words stand in the field, with **Cancel** and **Save** under it. Escape cancels too. What you were writing before is set aside and comes back after.
   - The message keeps its place and its time, and reads **Edited** beside it for everyone who has it. Pressing that opens its earlier words with their times, oldest first.
-  - An edit makes no notice, no sound and no count of new messages.
-  - Save needs a connection. When the message is too old, edited too often or gone by then, Chat says so and keeps your words in the field.
+  - While you edit, new lines push the message up as far as the top of the list and no further, so it stays in view. The next new line after Save or Cancel brings Chat to its newest line again. Where the screen is too low for the message and the field, the field stays in view.
+  - An edit makes no notice, no sound and no count of new messages. A whisper's notice that is still on screen changes to the new words.
+  - Save needs a connection. When the connection goes while an edit is being saved, Chat says "Your edit is saved once the connection is back." and Cancel takes the edit back, unless the room has it already.
+  - When the message is too old, edited too often or gone by then, Chat says so and keeps your words in the field.
   - Where the message is on an older page than the ones loaded, its newest words stand alone as "Edit of an earlier message" until **Show older** reaches it.
   - An exported file keeps both lines, the later one with the time of the message it edits. A backup carries the edits of the messages in it.
 - What you write in Chat stays until you send it, also when you close Chat, swipe it away, open another panel or turn the phone, and when the DM pauses the game. Leaving or reloading the room drops it, and nothing you write is stored on the device.
