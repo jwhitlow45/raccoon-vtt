@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { ActionRow, Fold, Main } from "../components/kinds/index.ts";
-import { Card, Field } from "../components/Field.tsx";
+import { ActionRow, Fold, Main, Type } from "../components/kinds/index.ts";
+import { Card } from "../components/Field.tsx";
 import { api, ApiError } from "../lib/api.ts";
 import { parseClaimInput, type ClaimInput } from "../lib/links.ts";
 import { navigate } from "../lib/navigation.ts";
@@ -71,7 +71,7 @@ export function DmLinkEntry(props: { title?: string; hint?: string; foot?: React
 
   const form = (
     <form onSubmit={submit} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(3) }}>
-      <Field
+      <Type
         label="DM link or invite"
         value={input}
         onChange={(e) => setInput(e.target.value)}

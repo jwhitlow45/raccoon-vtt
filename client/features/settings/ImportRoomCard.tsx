@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { generatePassphrase } from "#shared/passphrase.ts";
-import { Card, ErrorText, Field } from "../../components/Field.tsx";
-import { ActFile, ActionRow, FillIn, Leave, Line, Main } from "../../components/kinds/index.ts";
+import { Card, ErrorText } from "../../components/Field.tsx";
+import { ActFile, ActionRow, FillIn, Leave, Line, Main, Type } from "../../components/kinds/index.ts";
 import { besideCheck, CHECK_WAIT, useTurnstile } from "../../components/Turnstile.tsx";
 import { api } from "../../lib/api.ts";
 import { rememberedName, rememberName } from "../../lib/device.ts";
@@ -133,14 +133,14 @@ export function ImportRoomCard(props: { onImported(created: Created): void }) {
             </span>
           ) : null}
         </div>
-        <Field
+        <Type
           label="New room name"
           value={name}
           onChange={(e) => setName(e.target.value)}
           maxLength={80}
           hint="Leave it empty to keep the name in the backup."
         />
-        <Field
+        <Type
           label="Your name"
           value={dmName}
           onChange={(e) => setDmName(e.target.value)}
@@ -148,7 +148,7 @@ export function ImportRoomCard(props: { onImported(created: Created): void }) {
           autoComplete="nickname"
           hint="You will be the DM of the new room."
         />
-        <Field
+        <Type
           label="Player password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}

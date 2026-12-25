@@ -1,14 +1,11 @@
 import { useId, useState, type FormEvent, type InputHTMLAttributes } from "react";
 import type { RoomSettings, ScenePreset, WhichPlayers } from "#shared/model.ts";
-import { Button } from "../components/Button.tsx";
-import { Checkbox } from "../components/Checkbox.tsx";
 import { Empty } from "../components/Empty.tsx";
-import { Input, NUMBER_FIELD_WIDTH } from "../components/Field.tsx";
+import { NUMBER_FIELD_WIDTH } from "../components/Field.tsx";
+import { Act, ChooseCards, Part, Parts, TickBox, Together, TurnOn, TypeAlone } from "../components/kinds/index.ts";
 import { Loading } from "../components/Loading.tsx";
-import { Help, Section } from "../components/Panel.tsx";
-import { RadioCards } from "../components/RadioCards.tsx";
+import { Help } from "../components/Panel.tsx";
 import { SettingRow } from "../components/SettingRow.tsx";
-import { Switch } from "../components/Switch.tsx";
 import { ShapeRow } from "../features/grid/ShapeRow.tsx";
 import { roomHasHexes } from "../features/grid/words.ts";
 import type { PanelProps } from "../features/panels.ts";
@@ -62,20 +59,33 @@ export default function SettingsPanel(_props: PanelProps) {
   };
 
   return (
-    <div style={{ display: "grid" }}>
-      <Section divider={false}>
-        <RoomName current={name} onSave={(value) => actions.dispatch({ t: "room.update", name: value })} />
-      </Section>
+    <Parts>
+      <RoomName current={name} onSave={(value) => actions.dispatch({ t: "room.update", name: value })} />
       {settingGroups(hexes).map((group) => (
-        <Section key={group.heading} label={group.heading} search={groupAnchor(group.heading)}>
-          {group.fields.map((field) => (
-            <SettingControl key={field.key} field={field} settings={settings} onChange={apply} />
+        <Part key={group.heading} title={group.heading} search={groupAnchor(group.heading)}>
+          {switchesTogether(group.fields).map((fields) => (
+            <Together key={fields[0]!.key}>
+              {fields.map((field) => (
+                <SettingControl key={field.key} field={field} settings={settings} onChange={apply} />
+              ))}
+            </Together>
           ))}
-        </Section>
+        </Part>
       ))}
       <ExportSection />
-    </div>
+    </Parts>
   );
+}
+
+/** The group's settings in their order, with switches that follow each other as one block, and every other setting alone. */
+function switchesTogether(fields: readonly SettingField[]): SettingField[][] {
+  const blocks: SettingField[][] = [];
+  for (const field of fields) {
+    const last = blocks.at(-1);
+    if (field.kind === "toggle" && last?.[0]?.kind === "toggle") last.push(field);
+    else blocks.push([field]);
+  }
+  return blocks;
 }
 
 function SettingControl(props: { field: SettingField; settings: RoomSettings; onChange(next: Partial<RoomSettings>): void }) {
@@ -84,22 +94,24 @@ function SettingControl(props: { field: SettingField; settings: RoomSettings; on
   const search = settingAnchor(field.key);
   switch (field.kind) {
     case "toggle":
-      return <Switch label={field.label} search={search} help={field.help} checked={toggleOn(settings, field.key)} onChange={(v) => onChange({ [field.key]: v })} />;
+      return (
+        <TurnOn search={search} help={field.help} on={toggleOn(settings, field.key)} onChange={(v) => onChange({ [field.key]: v })}>
+          {field.label}
+        </TurnOn>
+      );
     case "number":
       return <FeetPerCell label={field.label} search={search} help={field.help} value={settings.feetPerCell} onSave={(v) => onChange({ feetPerCell: v })} />;
     case "seconds":
       // Rooms from before the timer have no value, which is off.
       return (
-        <div style={{ padding: `${theme.space(2)}px 0` }}>
-          <RadioCards<string>
-            legend={field.label}
-            search={search}
-            help={field.help}
-            value={String(settings[field.key] ?? 0)}
-            options={timerChoices(settings[field.key] ?? 0).map((o) => ({ value: String(o.value), label: o.label }))}
-            onChange={(v) => onChange({ [field.key]: Number(v) })}
-          />
-        </div>
+        <ChooseCards<string>
+          legend={field.label}
+          search={search}
+          help={field.help}
+          value={String(settings[field.key] ?? 0)}
+          options={timerChoices(settings[field.key] ?? 0).map((o) => ({ value: String(o.value), label: o.label }))}
+          onChange={(v) => onChange({ [field.key]: Number(v) })}
+        />
       );
     case "movers":
       return <ChosenPlayers field={field} search={search} group={CHOSEN_PLAYERS.playersMoveAny} value={settings.playersMoveAny} onChange={(playersMoveAny) => onChange({ playersMoveAny })} />;
@@ -107,18 +119,16 @@ function SettingControl(props: { field: SettingField; settings: RoomSettings; on
       return <ChosenPlayers field={field} search={search} group={CHOSEN_PLAYERS.playersDraw} value={drawersOf(settings)} onChange={(playersDraw) => onChange({ playersDraw })} />;
     case "newScenes":
       return (
-        <div style={{ padding: `${theme.space(2)}px 0` }}>
-          <RadioCards<ScenePreset | "before">
-            legend={field.label}
-            search={search}
-            help={field.help}
-            value={newScenesChoice(settings)}
-            options={newScenesOptions(field, settings)}
-            onChange={(v) => {
-              if (v !== "before") onChange({ newScenePlayers: v });
-            }}
-          />
-        </div>
+        <ChooseCards<ScenePreset | "before">
+          legend={field.label}
+          search={search}
+          help={field.help}
+          value={newScenesChoice(settings)}
+          options={newScenesOptions(field, settings)}
+          onChange={(v) => {
+            if (v !== "before") onChange({ newScenePlayers: v });
+          }}
+        />
       );
     case "gridShape":
       // The scene's own Grid shape choice, so one choice has one look (docs/design/design-v1-design-pass.md 4.2). A room refuses no shape.
@@ -126,16 +136,14 @@ function SettingControl(props: { field: SettingField; settings: RoomSettings; on
     case "choice":
       // Each key's options are typed to its own values, so the cast only widens for the shared component.
       return (
-        <div style={{ padding: `${theme.space(2)}px 0` }}>
-          <RadioCards<string>
-            legend={field.label}
-            search={search}
-            help={field.help}
-            value={choiceOf(settings, field.key)}
-            options={field.options}
-            onChange={(v) => onChange({ [field.key]: v } as Partial<RoomSettings>)}
-          />
-        </div>
+        <ChooseCards<string>
+          legend={field.label}
+          search={search}
+          help={field.help}
+          value={choiceOf(settings, field.key)}
+          options={field.options}
+          onChange={(v) => onChange({ [field.key]: v } as Partial<RoomSettings>)}
+        />
       );
   }
 }
@@ -154,8 +162,8 @@ function ChosenPlayers(props: { field: Extract<SettingField, { kind: "movers" | 
     .sort((a, b) => a.name.localeCompare(b.name));
   const chosen = Array.isArray(value) ? value : null;
   return (
-    <div style={{ display: "grid", gap: theme.space(1), padding: `${theme.space(2)}px 0` }}>
-      <RadioCards<MoveAnyMode>
+    <Together>
+      <ChooseCards<MoveAnyMode>
         legend={field.label}
         search={props.search}
         help={field.help}
@@ -167,14 +175,14 @@ function ChosenPlayers(props: { field: Extract<SettingField, { kind: "movers" | 
         players.length > 0 ? (
           <div role="group" aria-label={props.group} data-search={`${props.search}.chosen`} style={{ display: "grid", paddingLeft: theme.space(4) }}>
             {players.map((m) => (
-              <Checkbox key={m.id} label={m.name} checked={chosen.includes(m.id)} onChange={(on) => props.onChange(withMover(value, m.id, on))} />
+              <TickBox key={m.id} label={m.name} checked={chosen.includes(m.id)} onChange={(on) => props.onChange(withMover(value, m.id, on))} />
             ))}
           </div>
         ) : (
           <Help>No players have joined yet. They show here once they do.</Help>
         )
       ) : null}
-    </div>
+    </Together>
   );
 }
 
@@ -199,17 +207,13 @@ function SavedSetting(props: {
       <SettingRow name={props.name} help={props.help} wide={props.wide}>
         {(ids) => (
           <div style={{ display: "flex", gap: theme.space(2), flex: props.wide ? 1 : "none", minWidth: 0 }}>
-            <Input
-              {...props.input}
-              aria-labelledby={ids.nameId}
-              aria-describedby={[ids.helpId, props.error ? errorId : undefined].filter(Boolean).join(" ") || undefined}
-              error={props.error !== null}
-              // A wide field has no width of its own, only its share of the row: a text field's own width, about 20 characters, set the row's least width and pushed Room settings sideways on a 320 px phone at 130%.
-              style={props.wide ? { flex: 1, minWidth: 0, width: 0 } : { width: NUMBER_FIELD_WIDTH, textAlign: "right" }}
-            />
-            <Button type="submit" size="sm" disabled={!props.dirty} aria-label={`Save the ${props.name.charAt(0).toLowerCase()}${props.name.slice(1)}`}>
+            {/* A wide field has no width of its own, only its share of the row: a text field's own width, about 20 characters, set the row's least width and pushed Room settings sideways on a 320 px phone at 130%. */}
+            <div style={props.wide ? { flex: 1, minWidth: 0 } : { width: NUMBER_FIELD_WIDTH }}>
+              <TypeAlone {...props.input} aria-labelledby={ids.nameId} aria-describedby={[ids.helpId, props.error ? errorId : undefined].filter(Boolean).join(" ") || undefined} error={props.error !== null} />
+            </div>
+            <Act submit disabled={!props.dirty} aria-label={`Save the ${props.name.charAt(0).toLowerCase()}${props.name.slice(1)}`}>
               Save
-            </Button>
+            </Act>
           </div>
         )}
       </SettingRow>

@@ -328,7 +328,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   // The app outside a room
   { file: "client/App.tsx", sites: 25, ...APP },
   { file: "client/features/admin/LoginCard.tsx", sites: 3, ...APP },
-  { file: "client/features/admin/RoomsCard.tsx", sites: 8, ...APP },
+  { file: "client/features/admin/RoomsCard.tsx", sites: 6, ...APP },
   { file: "client/features/admin/StorageCard.tsx", sites: 2, ...APP },
   { file: "client/main.tsx", sites: 1, ...APP },
   { file: "client/pages/Admin.tsx", sites: 9, ...APP },
@@ -510,9 +510,9 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/panels/AboutPanel.tsx", sites: 12, ...CHROME },
   { file: "client/panels/SetupHistory.tsx", sites: 9, ...CHROME },
   // Room settings
-  { file: "client/features/settings/ExportSection.tsx", sites: 3, ...SETTINGS },
+  { file: "client/features/settings/ExportSection.tsx", sites: 2, ...SETTINGS },
   { file: "client/features/settings/ImportRoomCard.tsx", sites: 9, ...SETTINGS },
-  { file: "client/panels/SettingsPanel.tsx", sites: 19, ...SETTINGS },
+  { file: "client/panels/SettingsPanel.tsx", sites: 17, ...SETTINGS },
   // The room's frame
   { file: "client/pages/LiveRoom.tsx", sites: 3, ...SHELL },
   { file: "client/pages/PanelEdge.tsx", sites: 1, ...SHELL },
@@ -527,7 +527,8 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/panels/Panels.tsx", sites: 3, ...SHELL },
   // Table display
   { file: "client/features/display/DisplayPages.tsx", sites: 10, ...DISPLAY },
-  { file: "client/features/display/DisplayRoom.tsx", sites: 38, ...DISPLAY },
+  { file: "client/features/display/DisplayRoom.tsx", sites: 37, ...DISPLAY },
+  { file: "client/features/display/TvButton.tsx", sites: 1, ...DISPLAY },
   { file: "client/features/display/HomeCard.tsx", sites: 2, ...DISPLAY },
 ];
 
@@ -839,7 +840,6 @@ export const PRIMITIVES: readonly string[] = [
   "client/features/display/DisplayRoom.tsx#DisplaySoundCard",
   "client/features/display/DisplayRoom.tsx#DisplayTable",
   "client/features/display/DisplayRoom.tsx#DisplayView",
-  "client/features/display/DisplayRoom.tsx#EndButton",
   "client/features/display/DisplayRoom.tsx#HandoutBar",
   "client/features/display/DisplayRoom.tsx#HandoutPagesView",
   "client/features/display/DisplayRoom.tsx#MenuButton",
@@ -847,6 +847,7 @@ export const PRIMITIVES: readonly string[] = [
   "client/features/display/DisplayRoom.tsx#TextSize",
   "client/features/display/DisplayRoom.tsx#WeatherRow",
   "client/features/display/HomeCard.tsx#TableDisplayCard",
+  "client/features/display/TvButton.tsx#TvButton",
   "client/features/dm/Access.tsx#DeleteRoom",
   "client/features/dm/Access.tsx#DmDevices",
   "client/features/dm/Access.tsx#InviteCard",
@@ -1440,6 +1441,7 @@ export const PRIMITIVES: readonly string[] = [
   "client/features/xcard/XCardHost.tsx#XCardHost",
   "client/pages/Admin.tsx#Admin",
   "client/pages/AskToJoin.tsx#AskToJoin",
+  "client/pages/AskToJoin.tsx#OutcomeActions",
   "client/pages/AskToJoin.tsx#WaitingCard",
   "client/pages/ChipMenus.tsx#BlackoutChip",
   "client/pages/ChipMenus.tsx#ChipButton",

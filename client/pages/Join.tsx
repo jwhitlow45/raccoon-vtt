@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
-import { ActionRow, GoRow, Main } from "../components/kinds/index.ts";
-import { Card, ErrorText, Field, Page } from "../components/Field.tsx";
+import { ActionRow, GoRow, Main, Type } from "../components/kinds/index.ts";
+import { Card, ErrorText, Page } from "../components/Field.tsx";
 import { Loading } from "../components/Loading.tsx";
 import { RowDot } from "../components/Row.tsx";
 import { usePressGuard } from "../components/rowsInPlace.ts";
@@ -326,7 +326,7 @@ function PasswordStep(props: {
     <Card title="Join the game">
       <form onSubmit={submit} style={{ display: "grid", gap: theme.space(3) }}>
         {props.start.notice ? <p style={{ margin: 0, color: theme.color.textMuted }}>{props.start.notice}</p> : null}
-        <Field
+        <Type
           label="Player password"
           value={password}
           onChange={(e) => {
@@ -534,7 +534,7 @@ function PickPlayer(props: {
       ) : null}
       <Card title={players.length > 0 ? "Or join as someone new" : "Join as a new player"}>
         <form onSubmit={submitNew} style={{ display: "grid", gap: theme.space(3) }}>
-          <Field ref={nameRef} label="Your name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoComplete="nickname" />
+          <Type ref={nameRef} label="Your name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoComplete="nickname" />
           <div style={{ display: "grid", gap: theme.space(1) }}>
             <span id={colorLabel} style={{ fontSize: theme.font.body14, fontWeight: theme.weight.strong }}>
               Your color

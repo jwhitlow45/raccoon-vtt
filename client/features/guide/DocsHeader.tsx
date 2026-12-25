@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Line } from "../../components/kinds/index.ts";
 import { theme } from "../../lib/theme.ts";
 import { DOC_TITLE_SIZE, EYEBROW } from "./look.ts";
 
@@ -29,7 +30,9 @@ export function DocsTopBar(props: { actions: ReactNode }) {
        * right, where they stand beside the name on a wider screen, rather
        * than sit alone at its start (the alignment check's lone part).
        */}
-      <div style={{ display: "flex", flex: "1 0 auto", justifyContent: "flex-end", gap: theme.space(2), flexWrap: "wrap" }}>{props.actions}</div>
+      <div style={{ display: "flex", flex: "1 0 auto", justifyContent: "flex-end" }}>
+        <Line>{props.actions}</Line>
+      </div>
     </div>
   );
 }

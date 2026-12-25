@@ -1,5 +1,4 @@
 import { Suspense, useEffect, useRef, useState, type FormEvent } from "react";
-import { Button } from "../../components/Button.tsx";
 import { Card, ErrorText, Page } from "../../components/Field.tsx";
 import { LoadBoundary, LoadFailureNotice } from "../../components/LoadBoundary.tsx";
 import { Loading } from "../../components/Loading.tsx";
@@ -10,7 +9,8 @@ import { retryableLazy } from "../../lib/retryableLazy.ts";
 import { theme } from "../../lib/theme.ts";
 import { codeFromHash, formatDisplayCode, normalizeDisplayCode } from "./logic.ts";
 import { displayPath, rememberDisplayRoom } from "./remember.ts";
-import { TV_BUTTON_HEIGHT, TV_CODE_FIELD_HEIGHT, TV_TEXT } from "./tvType.ts";
+import { TvButton } from "./TvButton.tsx";
+import { TV_CODE_FIELD_HEIGHT, TV_TEXT } from "./tvType.ts";
 
 /*
  * The table display's pages (docs/design/design-v1-dm-tools.md 3.1): `/display`,
@@ -141,21 +141,18 @@ function CodePage(props: { hash: string; badId: boolean }) {
               A code has no letters O, I or L. Typed, they count as <span style={CODE_FACE}>0</span> and <span style={CODE_FACE}>1</span>.
             </p>
           </div>
-          <Button
-            type="submit"
-            variant="primary"
-            busy={busy}
-            disabled={!busy && input.trim() === ""}
-            style={{ minHeight: TV_BUTTON_HEIGHT, fontSize: TV_TEXT.body }}
-          >
-            {busy ? "Connecting this display…" : "Connect"}
-          </Button>
+          <TvButton kind="main" submit busy={busy} disabled={!busy && input.trim() === ""}>
+            Connect
+          </TvButton>
           {busy ? <Loading text="Connecting this display to the room…" /> : null}
           <ErrorText>{error}</ErrorText>
         </form>
-        <Button variant="quiet" onClick={() => navigate("/")} style={{ justifySelf: "start" }}>
-          Home
-        </Button>
+        {/* It has no box, so its letters stand on the card's edge and not its tap area. */}
+        <div style={{ display: "flex", marginInlineStart: -theme.space(4) }}>
+          <TvButton kind="go" onClick={() => navigate("/")}>
+            Home
+          </TvButton>
+        </div>
       </Card>
     </Page>
   );
@@ -203,10 +200,14 @@ function DisplayRoute(props: { roomId: string }) {
               It may have been signed out, or the player password changed. Enter a new code from the DM's Table display
               section.
             </p>
-            <Button variant="primary" onClick={() => navigate("/display")}>
-              Enter a code
-            </Button>
-            <Button onClick={() => navigate("/")}>Home</Button>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
+              <TvButton kind="main" onClick={() => navigate("/display")}>
+                Enter a code
+              </TvButton>
+              <TvButton kind="go" onClick={() => navigate("/")}>
+                Home
+              </TvButton>
+            </div>
           </Card>
         </Page>
       );
@@ -215,15 +216,15 @@ function DisplayRoute(props: { roomId: string }) {
         <Page zoom={false}>
           <Card>
             <ErrorText>{state.message}</ErrorText>
-            <Button
-              variant="primary"
+            <TvButton
+              kind="main"
               onClick={() => {
                 setState({ kind: "checking" });
                 setAttempt((n) => n + 1);
               }}
             >
               Try again
-            </Button>
+            </TvButton>
           </Card>
         </Page>
       );

@@ -1,8 +1,8 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { generatePassphrase } from "#shared/passphrase.ts";
 import { Dialog } from "../components/Dialog.tsx";
-import { Act, ActionRow, ChooseOne, FillIn, Fold, Go, GoRow, Leave, Line, Main, TickBox } from "../components/kinds/index.ts";
-import { Card, ErrorText, Field, Page } from "../components/Field.tsx";
+import { Act, ActionRow, ChooseOne, FillIn, Fold, Go, GoRow, Leave, Line, Main, TickBox, Type } from "../components/kinds/index.ts";
+import { Card, ErrorText, Page } from "../components/Field.tsx";
 import { Notice } from "../components/Notice.tsx";
 import { Help } from "../components/Panel.tsx";
 import { QrCode } from "../components/QrCode.tsx";
@@ -391,7 +391,7 @@ function JoinCard() {
   return (
     <Card title="Join a room">
       <form onSubmit={submit} style={{ display: "grid", gap: theme.space(3) }}>
-        <Field
+        <Type
           label="Player link or room ID"
           hint="Your DM sends the player link. It opens the room with the password filled in."
           value={input}
@@ -479,8 +479,8 @@ function CreateCard(props: { onCreated(created: CreatedRoom): void }) {
   return (
     <Card title="Create a room">
       <form onSubmit={submit} style={{ display: "grid", gap: theme.space(3) }}>
-        <Field label="Room name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="Tuesday campaign" />
-        <Field
+        <Type label="Room name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="Tuesday campaign" />
+        <Type
           label="Your name"
           value={dmName}
           onChange={(e) => setDmName(e.target.value)}
@@ -488,7 +488,7 @@ function CreateCard(props: { onCreated(created: CreatedRoom): void }) {
           autoComplete="nickname"
           hint="You will be the DM."
         />
-        <Field
+        <Type
           label="Player password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}

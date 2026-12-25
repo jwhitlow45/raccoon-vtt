@@ -887,10 +887,9 @@ describe("raccoon-vtt join requests", { timeout: 600_000 }, () => {
     await shots.take(wren.page, "dmjoin-room-full");
     // CLAIMRETRY: Try again at the still-full room shows the retry ran: the button checks, then the line says it was checked again.
     const retriedAt = Date.now();
-    await wren.page.getByRole("button", { name: "Try again" }).click();
-    const checking = wren.page.getByRole("button", { name: "Checking…" });
-    await checking.waitFor({ timeout: 2_000 });
-    assert.equal(await checking.getAttribute("aria-busy"), "true", "the button shows it is checking");
+    const retry = wren.page.getByRole("button", { name: "Try again" });
+    await retry.click();
+    await waitFor("the button to show it is checking", async () => ((await retry.getAttribute("aria-busy")) === "true" ? true : null), 2_000);
     await shots.take(wren.page, "claimretry-claim-checking");
     const stillFull = wren.page.getByText("This room is still full. Checked again just now. Ask the DM to remove a player who left, then try again.", { exact: true });
     await stillFull.waitFor();

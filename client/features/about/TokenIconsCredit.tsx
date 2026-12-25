@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { GoLink } from "../../components/kinds/index.ts";
 import { theme } from "../../lib/theme.ts";
 import { listText, tokenIconsSection } from "./credits.ts";
 
@@ -36,10 +36,12 @@ export function TokenIconsCredit() {
   );
 }
 
-function Link(props: { href: string; children: ReactNode }) {
+function Link(props: { href: string; children: string }) {
   return (
-    <a href={props.href} target="_blank" rel="noopener noreferrer" style={{ color: theme.color.accent, overflowWrap: "anywhere" }}>
-      {props.children}
-    </a>
+    <span style={{ wordBreak: "break-word" }}>
+      <GoLink out href={props.href}>
+        {props.children}
+      </GoLink>
+    </span>
   );
 }

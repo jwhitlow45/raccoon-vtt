@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
-import { Button } from "../../components/Button.tsx";
-import { Card, ErrorText, Field } from "../../components/Field.tsx";
+import { Card, ErrorText } from "../../components/Field.tsx";
+import { ActionRow, Main, Type } from "../../components/kinds/index.ts";
 import { Notice } from "../../components/Notice.tsx";
 import { useTurnstile } from "../../components/Turnstile.tsx";
 import { theme } from "../../lib/theme.ts";
@@ -42,7 +42,7 @@ export function LoginCard(props: { notice?: string | null; onSignedIn(): void })
     <Card title="Sign in">
       {props.notice ? <Notice tone="warning">{props.notice}</Notice> : null}
       <form onSubmit={submit} style={{ display: "grid", gap: theme.space(3) }}>
-        <Field
+        <Type
           label="Admin password"
           type="password"
           autoComplete="current-password"
@@ -54,9 +54,13 @@ export function LoginCard(props: { notice?: string | null; onSignedIn(): void })
         />
         {turnstile.widget}
         <ErrorText>{error}</ErrorText>
-        <Button type="submit" variant="primary" block busy={busy} disabled={!busy && (waiting || password === "")}>
-          {busy ? "Signing in…" : "Sign in"}
-        </Button>
+        <ActionRow
+          main={
+            <Main submit busy={busy} busyWords="Signing in" disabled={!busy && (waiting || password === "")}>
+              Sign in
+            </Main>
+          }
+        />
       </form>
     </Card>
   );

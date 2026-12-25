@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Button } from "../components/Button.tsx";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Card, ErrorText } from "../components/Field.tsx";
+import { Act, ActionRow, Main } from "../components/kinds/index.ts";
+import { StandContext } from "../components/kinds/stand.ts";
 import { Loading } from "../components/Loading.tsx";
 import { adminApi, type AdminRoom, type AdminStorage } from "../features/admin/api.ts";
 import { LoginCard } from "../features/admin/LoginCard.tsx";
@@ -18,9 +19,6 @@ type Phase =
   | { name: "signedOut"; notice: string | null }
   | { name: "ready"; storage: AdminStorage; rooms: AdminRoom[]; at: number }
   | { name: "failed"; message: string };
-
-/** Where the two actions stand one under the other, on a small phone, each fills its line, so their edges are in line (D-261223-157). Beside each other they keep their own widths, since their group is then as wide as they are. */
-const FILLS_ITS_LINE: CSSProperties = { flexGrow: 1 };
 
 /**
  * The admin page (docs/design/design-v1-dm-tools.md 3.18), a chunk of its own that
@@ -86,9 +84,7 @@ export default function Admin() {
         <HomeHeader size={false} />
         <Card title="Page not found">
           <p style={{ margin: 0 }}>There is nothing here.</p>
-          <Button variant="primary" block onClick={() => navigate("/")}>
-            Home
-          </Button>
+          <ActionRow main={<Main onClick={() => navigate("/")}>Home</Main>} />
         </Card>
       </AdminPage>
     );
@@ -102,12 +98,12 @@ export default function Admin() {
         actions={
           phase.name === "ready" ? (
             <>
-              <Button busy={refreshing} icon="retry" style={FILLS_ITS_LINE} onClick={() => void load("refresh")}>
-                {refreshing ? "Refreshing…" : "Refresh"}
-              </Button>
-              <Button variant="danger" busy={signingOut} icon="leave" style={FILLS_ITS_LINE} onClick={() => void signOut()}>
-                {signingOut ? "Signing out…" : "Sign out"}
-              </Button>
+              <Act busy={refreshing} busyWords="Refreshing" icon="retry" onClick={() => void load("refresh")}>
+                Refresh
+              </Act>
+              <Act busy={signingOut} busyWords="Signing out" onClick={() => void signOut()}>
+                Sign out
+              </Act>
             </>
           ) : null
         }
@@ -116,9 +112,13 @@ export default function Admin() {
       {phase.name === "failed" ? (
         <Card title="The admin page did not load">
           <ErrorText>{phase.message}</ErrorText>
-          <Button variant="primary" block icon="retry" onClick={() => void load("first")}>
-            Try again
-          </Button>
+          <ActionRow
+            main={
+              <Main icon="retry" onClick={() => void load("first")}>
+                Try again
+              </Main>
+            }
+          />
         </Card>
       ) : null}
       {phase.name === "signedOut" ? <LoginCard notice={phase.notice} onSignedIn={() => void load("first")} /> : null}
@@ -150,7 +150,9 @@ function AdminPage(props: { children: ReactNode }) {
         padding: `calc(${theme.safe.top} + ${theme.space(6)}px) calc(${theme.safe.right} + ${theme.space(4)}px) calc(${theme.safe.bottom} + ${theme.space(6)}px) calc(${theme.safe.left} + ${theme.space(4)}px)`,
       }}
     >
-      <div style={{ maxWidth: 760, margin: "0 auto", display: "grid", gap: theme.space(4) }}>{props.children}</div>
+      <div style={{ maxWidth: 760, margin: "0 auto", display: "grid", gap: theme.space(4) }}>
+        <StandContext.Provider value="in">{props.children}</StandContext.Provider>
+      </div>
     </main>
   );
 }

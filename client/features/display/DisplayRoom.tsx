@@ -6,7 +6,7 @@ import { handoutPages } from "#shared/handouts.ts";
 import type { Handout } from "#shared/model.ts";
 import { MapStage } from "../../canvas/Stage.tsx";
 import { SceneLoadingOverlay } from "../../canvas/SceneLoading.tsx";
-import { Button, destructiveStyle } from "../../components/Button.tsx";
+import { destructiveStyle } from "../../components/Button.tsx";
 import { ConnectionDot } from "../../components/ConnectionStatus.tsx";
 import { Icon, type IconName } from "../../components/Icon.tsx";
 import { Loading } from "../../components/Loading.tsx";
@@ -90,6 +90,7 @@ import {
   useDisplayWeather,
 } from "./remember.ts";
 import { DisplayMain } from "./DisplayMain.tsx";
+import { TvButton } from "./TvButton.tsx";
 import { TV_BUTTON_HEIGHT, TV_HANDOUT_SCRIM, TV_TEXT } from "./tvType.ts";
 import { labelsOf } from "../../state/labels.ts";
 
@@ -1335,11 +1336,13 @@ function DisplayEnded(props: { ended: Ended; roomId: string }) {
       <div style={{ display: "grid", gap: theme.space(4), maxWidth: 520 }}>
         <h1 style={{ margin: 0, fontSize: TV_TEXT.title }}>{title}</h1>
         <p style={{ margin: 0, color: theme.color.textMuted, fontSize: TV_TEXT.body, lineHeight: 1.5 }}>{body}</p>
-        <div style={{ display: "flex", gap: theme.space(3), justifyContent: "center" }}>
-          <EndButton primary onClick={() => navigate("/display", { replace: true })}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2), justifyContent: "center" }}>
+          <TvButton kind="main" onClick={() => navigate("/display", { replace: true })}>
             Set up again
-          </EndButton>
-          <EndButton onClick={() => navigate("/", { replace: true })}>Home</EndButton>
+          </TvButton>
+          <TvButton kind="go" onClick={() => navigate("/", { replace: true })}>
+            Home
+          </TvButton>
         </div>
       </div>
     </div>
@@ -1364,12 +1367,4 @@ function useMovedTo(roomId: string): string | null {
     return () => window.removeEventListener("storage", onStorage);
   }, [roomId]);
   return movedTo;
-}
-
-function EndButton(props: { primary?: boolean; onClick(): void; children: ReactNode }) {
-  return (
-    <Button variant={props.primary ? "primary" : "secondary"} onClick={props.onClick} style={{ minHeight: TV_BUTTON_HEIGHT, fontSize: TV_TEXT.body }}>
-      {props.children}
-    </Button>
-  );
 }

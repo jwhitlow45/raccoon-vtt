@@ -5,6 +5,7 @@ import { Loading } from "../../components/Loading.tsx";
 import { Act, Acts, Line, Main } from "../../components/kinds/index.ts";
 import { Help } from "../../components/Panel.tsx";
 import { api, FileTooLargeError, logExportUrl, type LogRange } from "../../lib/api.ts";
+import { startDownload } from "../../lib/download.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomView } from "../../state/view.ts";
 import { prefersShare, shareFile } from "../mapexport/save.ts";
@@ -112,7 +113,7 @@ export function ExportLog(props: { onClose(): void }) {
       const share = prefersShare(file);
       setJob({ kind: "made", key, made: { file, url, share } });
       // A computer saves it at once. A phone's share sheet needs a tap of its own.
-      if (!share) download(url, file.name);
+      if (!share) startDownload(url, file.name);
     } catch (err) {
       if (abort.signal.aborted) return;
       // Line counts say nothing of bytes, so only the file itself tells that it is too large to hold here.
@@ -162,7 +163,7 @@ export function ExportLog(props: { onClose(): void }) {
                   Save or share
                 </Main>
               ) : null}
-              <Act onClick={() => download(job.made.url, job.made.file.name)}>Download</Act>
+              <Act onClick={() => startDownload(job.made.url, job.made.file.name)}>Download</Act>
             </Acts>
             <Help>{job.made.share ? `Ready: ${job.made.file.name}.` : `Saved ${job.made.file.name} to your downloads.`}</Help>
             {shareFailed ? <ErrorText>Sharing did not work here. Use Download instead.</ErrorText> : null}
@@ -206,19 +207,8 @@ function LargeFile(props: { href: string }) {
     <div style={{ display: "grid", gap: theme.space(1) }}>
       <Help>{LARGE_FILE_NOTE}</Help>
       <Line>
-        <Main onClick={() => download(props.href)}>Download</Main>
+        <Main onClick={() => startDownload(props.href)}>Download</Main>
       </Line>
     </div>
   );
-}
-
-/** Starts the browser's own download: of a file this page made, under `name`, or of one the server names. */
-function download(url: string, name = ""): void {
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.style.display = "none";
-  document.body.append(a);
-  a.click();
-  a.remove();
 }

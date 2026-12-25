@@ -671,7 +671,7 @@ const FORMS: Form[] = [
       await card.getByRole("button", { name: "Ask to join" }).click();
       return card;
     },
-    waits: "Checking you're human…",
+    waits: "Checking you're human",
     resends: true,
   },
 ];

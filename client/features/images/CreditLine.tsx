@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import type { AssetCredit } from "#shared/protocol.ts";
+import { GoLink } from "../../components/kinds/index.ts";
 import { theme } from "../../lib/theme.ts";
 import { creditParts } from "./credit.ts";
 
@@ -17,15 +18,15 @@ export function CreditLine(props: {
 }) {
   const parts = creditParts(props.credit, props.stored, props.crop);
   return (
-    <p style={{ margin: 0, color: theme.color.textMuted, fontSize: theme.font.small, overflowWrap: "anywhere", ...props.style }}>
-      <a href={parts.workUrl} target="_blank" rel="noopener noreferrer" style={{ color: theme.color.accent }}>
+    <p style={{ margin: 0, color: theme.color.textMuted, fontSize: theme.font.small, overflowWrap: "anywhere", wordBreak: "break-word", ...props.style }}>
+      <GoLink out href={parts.workUrl}>
         {parts.work}
-      </a>
+      </GoLink>
       ,{" "}
       {parts.licenseUrl ? (
-        <a href={parts.licenseUrl} target="_blank" rel="noopener noreferrer" style={{ color: theme.color.accent }}>
+        <GoLink out href={parts.licenseUrl}>
           {parts.license}
-        </a>
+        </GoLink>
       ) : (
         parts.license
       )}

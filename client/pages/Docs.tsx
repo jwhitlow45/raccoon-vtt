@@ -1,6 +1,6 @@
 import { useEffect } from "react";
-import { Button } from "../components/Button.tsx";
 import { Icon } from "../components/Icon.tsx";
+import { Go } from "../components/kinds/index.ts";
 import { DOCS } from "../features/guide/docs.ts";
 import { DocsTopBar, DocTitle } from "../features/guide/DocsHeader.tsx";
 import { navigate } from "../lib/navigation.ts";
@@ -32,11 +32,7 @@ export default function Docs() {
     >
       <div style={{ maxWidth: 720, margin: "0 auto" }}>
         <DocsTopBar
-          actions={
-            <Button size="sm" onClick={() => navigate("/")}>
-              Home
-            </Button>
-          }
+          actions={<Go onClick={() => navigate("/")}>Home</Go>}
         />
         <DocTitle label="RaccoonVTT documentation" title="Docs" subtitle="Everything written about RaccoonVTT." />
         <ul style={{ listStyle: "none", margin: `${theme.space(8)}px 0 0`, padding: 0, display: "grid", gap: theme.space(3) }}>

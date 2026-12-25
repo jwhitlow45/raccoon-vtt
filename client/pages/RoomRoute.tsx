@@ -1,6 +1,6 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
-import { Button } from "../components/Button.tsx";
 import { Card, ErrorText, Page } from "../components/Field.tsx";
+import { ActionRow, Main } from "../components/kinds/index.ts";
 import { LoadBoundary, LoadFailureNotice } from "../components/LoadBoundary.tsx";
 import { Loading } from "../components/Loading.tsx";
 import { chromeZoom } from "../features/device/layout.ts";
@@ -174,9 +174,7 @@ export function RoomRoute(props: { roomId: string; link: LinkPassword | null }) 
             <p style={{ margin: 0 }}>
               There is no room {formatRoomId(roomId)}. Check the ID with your DM.
             </p>
-            <Button variant="primary" block onClick={() => navigate("/")}>
-              Home
-            </Button>
+            <ActionRow main={<Main onClick={() => navigate("/")}>Home</Main>} />
           </Card>
         </Page>
       );
@@ -186,16 +184,18 @@ export function RoomRoute(props: { roomId: string; link: LinkPassword | null }) 
           <HomeHeader />
           <Card>
             <ErrorText>{state.message}</ErrorText>
-            <Button
-              variant="primary"
-              block
-              onClick={() => {
-                setState({ kind: "checking" });
-                setAttempt((n) => n + 1);
-              }}
-            >
-              Try again
-            </Button>
+            <ActionRow
+              main={
+                <Main
+                  onClick={() => {
+                    setState({ kind: "checking" });
+                    setAttempt((n) => n + 1);
+                  }}
+                >
+                  Try again
+                </Main>
+              }
+            />
           </Card>
         </Page>
       );

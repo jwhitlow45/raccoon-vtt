@@ -1,12 +1,11 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { personName } from "#shared/logText.ts";
 import type { Member } from "#shared/model.ts";
-import { Parts } from "../components/kinds/index.ts";
+import { ActionRow, Leave, Open, Parts } from "../components/kinds/index.ts";
 import { DeleteRoom, DmDevices, MemberActions, PlayerPassword } from "../features/dm/Access.tsx";
 import { JoiningSetting } from "../features/dm/JoinRequests.tsx";
 import { usePreview } from "../features/dm/previewContext.ts";
 import type { PanelProps } from "../features/panels.ts";
-import { Button } from "../components/Button.tsx";
 import { Loading } from "../components/Loading.tsx";
 import { Help } from "../components/Panel.tsx";
 import { Row, RowDot, RowList } from "../components/Row.tsx";
@@ -80,35 +79,19 @@ export default function MembersPanel(_props: PanelProps) {
                     </>
                   }
                   detail={says.detail}
+                  wrapDetail
                   trailing={
                     <>
                       {says.tag ? <Tag tone={isOnline ? "success" : "muted"}>{says.tag}</Tag> : null}
                       {canPick ? (
-                        <Button
-                          ref={colorButton}
-                          size="sm"
-                          aria-label="Change your color"
-                          search="menu.members.color"
-                          aria-expanded={open}
-                          aria-controls={open ? pickerId : undefined}
-                          onClick={() => setPicking(!picking)}
-                        >
-                          <RowDot color={m.color} size={14} />
+                        <Open ref={colorButton} leading={<RowDot color={m.color} size={14} />} open={open} controls={pickerId} aria-label="Change your color" search="menu.members.color" onClick={() => setPicking(!picking)}>
                           Color
-                        </Button>
+                        </Open>
                       ) : null}
                       {manages ? (
-                        <Button
-                          size="sm"
-                          icon="more"
-                          iconOnly="always"
-                          aria-label={`Manage ${name}`}
-                          aria-expanded={managed}
-                          aria-controls={managed ? actionsId : undefined}
-                          onClick={() => toggleManage(m.id)}
-                        >
-                          Manage
-                        </Button>
+                        <Open sign="dots" open={managed} controls={actionsId} onClick={() => toggleManage(m.id)}>
+                          {`Manage ${name}`}
+                        </Open>
                       ) : null}
                     </>
                   }
@@ -203,11 +186,7 @@ function ColorPicker(props: { id: string; member: Member; others: readonly Membe
       <ColorPreview color={color} scheme={scheme} />
       {/* Done under the help, at the end: beside it the help wrapped to six lines on a phone at 130%, with Done 78 px off its middle (QE2-OLD). */}
       <Help>Your pings, laser, rulers and buttons change now. Drawings, pins and areas you already made keep their color.</Help>
-      <div style={{ display: "flex", justifyContent: "flex-end" }}>
-        <Button size="sm" onClick={props.onDone}>
-          Done
-        </Button>
-      </div>
+      <ActionRow leave={<Leave onClick={props.onDone}>Done</Leave>} />
     </div>
   );
 }

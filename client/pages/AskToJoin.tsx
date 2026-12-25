@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
-import { Button } from "../components/Button.tsx";
-import { Card, ErrorText, Field } from "../components/Field.tsx";
+import { Card, ErrorText } from "../components/Field.tsx";
+import { Act, ActionRow, Leave, Line, Main, Type } from "../components/kinds/index.ts";
 import { Loading } from "../components/Loading.tsx";
 import { Swatches } from "../components/Swatches.tsx";
 import { useTurnstile } from "../components/Turnstile.tsx";
@@ -265,7 +265,7 @@ export function AskToJoin(props: {
           <form onSubmit={submit} style={{ display: "grid", gap: theme.space(3) }}>
             {props.mode === "ask_only" && props.linkOpened ? <p style={{ margin: 0, color: theme.color.textMuted }}>{LINK_IN_ASK_ONLY}</p> : null}
             <p style={{ margin: 0, color: theme.color.textMuted, fontSize: theme.font.body14 }}>The DM sees your name and color, then lets you in or says no.</p>
-            <Field label="Your name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoComplete="nickname" />
+            <Type label="Your name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoComplete="nickname" />
             <div style={{ display: "grid", gap: theme.space(1) }}>
               <span id={colorLabel} style={{ fontSize: theme.font.body14, fontWeight: theme.weight.strong }}>
                 Your color
@@ -279,14 +279,20 @@ export function AskToJoin(props: {
               </>
             ) : null}
             <ErrorText>{error}</ErrorText>
-            <Button type="submit" variant="primary" busy={state.kind === "asking"}>
-              {state.kind === "asking" ? "Asking…" : resend ? "Checking you're human…" : "Ask to join"}
-            </Button>
-            {props.mode === "ask" && props.onBack ? (
-              <Button onClick={props.onBack} disabled={state.kind === "asking"}>
-                Back
-              </Button>
-            ) : null}
+            <ActionRow
+              main={
+                <Main submit busy={state.kind === "asking"} busyWords="Asking">
+                  {resend ? "Checking you're human" : "Ask to join"}
+                </Main>
+              }
+              leave={
+                props.mode === "ask" && props.onBack ? (
+                  <Leave onClick={props.onBack} disabled={state.kind === "asking"}>
+                    Back
+                  </Leave>
+                ) : undefined
+              }
+            />
           </form>
         </Card>
       );
@@ -307,37 +313,34 @@ export function AskToJoin(props: {
     case "outcome":
       return (
         <OutcomeCard key={state.outcome} outcome={state.outcome}>
-          {outcomeButtons(state.outcome).length > 0 ? (
-            <div style={{ display: "grid", gap: theme.space(2) }}>
-              {outcomeButtons(state.outcome).map((button) =>
-                button === "here" ? (
-                  <Button key={button} variant="primary" onClick={() => dispatch({ type: "waitHere" })}>
-                    Wait here
-                  </Button>
-                ) : button === "again" ? (
-                  <Button key={button} variant="primary" onClick={() => dispatch({ type: "reset" })}>
-                    Ask again
-                  </Button>
-                ) : (
-                  <Button
-                    key={button}
-                    onClick={() => {
-                      dispatch({ type: "reset" });
-                      if (props.mode === "ask") props.onBack?.();
-                    }}
-                  >
-                    Back
-                  </Button>
-                ),
-              )}
-            </div>
-          ) : null}
+          <OutcomeActions
+            buttons={outcomeButtons(state.outcome)}
+            onHere={() => dispatch({ type: "waitHere" })}
+            onAgain={() => dispatch({ type: "reset" })}
+            onBack={() => {
+              dispatch({ type: "reset" });
+              if (props.mode === "ask") props.onBack?.();
+            }}
+          />
         </OutcomeCard>
       );
   }
 }
 
 const CHALLENGE_NOTICE_ASK = CHALLENGE_NOTICE.startsWith("Too many wrong passwords") ? "Please confirm you're human before asking." : CHALLENGE_NOTICE;
+
+/** What a card the page stops on offers (askToJoin.ts outcomeButtons): the way on, the way back, or neither. */
+function OutcomeActions(props: { buttons: ReturnType<typeof outcomeButtons>; onHere(): void; onAgain(): void; onBack(): void }) {
+  const { buttons } = props;
+  if (buttons.length === 0) return null;
+  const on = buttons.includes("here") ? { words: "Wait here", go: props.onHere } : buttons.includes("again") ? { words: "Ask again", go: props.onAgain } : null;
+  return (
+    <ActionRow
+      main={on ? <Main onClick={on.go}>{on.words}</Main> : undefined}
+      leave={buttons.includes("back") ? <Leave onClick={props.onBack}>Back</Leave> : undefined}
+    />
+  );
+}
 
 function WaitingCard(props: { state: Extract<AskState, { kind: "waiting" }>; onCancel(): void }) {
   const heading = useHeadingFocus();
@@ -354,9 +357,12 @@ function WaitingCard(props: { state: Extract<AskState, { kind: "waiting" }>; onC
       ) : null}
       <p style={{ margin: 0, color: theme.color.textMuted, fontSize: theme.font.body14 }}>Keep this page open. A request ends after 10 minutes.</p>
       <ErrorText>{state.cancelFailed ? "Could not cancel. Try again." : null}</ErrorText>
-      <Button busy={cancelling} disabled={state.cancel === "deciding"} onClick={props.onCancel}>
-        {cancelling ? "Cancelling…" : "Cancel"}
-      </Button>
+      {/* No Leave: it takes the request back from the DM, and works at that. */}
+      <Line>
+        <Act busy={cancelling} busyWords="Cancelling" disabled={state.cancel === "deciding"} onClick={props.onCancel}>
+          Cancel
+        </Act>
+      </Line>
     </Card>
   );
 }

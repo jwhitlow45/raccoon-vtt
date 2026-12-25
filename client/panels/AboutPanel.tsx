@@ -1,9 +1,10 @@
-import type { ReactNode } from "react";
 import NOTICE from "../../shared/srd/NOTICE.md?raw";
+import { GoLink } from "../components/kinds/index.ts";
 import { creditSections, type CreditRow, type CreditSection } from "../features/about/credits.ts";
 import { parseMarkdown, type Block, type Inline } from "../features/about/notice.ts";
 import { TokenIconsCredit } from "../features/about/TokenIconsCredit.tsx";
 import type { PanelProps } from "../features/panels.ts";
+import { VISUALLY_HIDDEN } from "../lib/a11y.ts";
 import { theme } from "../lib/theme.ts";
 
 /**
@@ -54,12 +55,15 @@ export default function AboutPanel(_props: PanelProps) {
 }
 
 /** A bare URL breaks anywhere, so a long one fills its line and keeps the full stop after it on the same line. */
-function ExternalLink(props: { href: string; name?: string; children: ReactNode }) {
+function ExternalLink(props: { href: string; children: string; of?: string }) {
   const bare = props.children === props.href;
   return (
-    <a href={props.href} aria-label={props.name} target="_blank" rel="noopener noreferrer" style={{ color: theme.color.accent, wordBreak: bare ? "break-all" : "normal", overflowWrap: "anywhere" }}>
-      {props.children}
-    </a>
+    <span style={{ wordBreak: bare ? "break-all" : "break-word" }}>
+      <GoLink out href={props.href}>
+        {props.children}
+        {props.of ? <span style={VISUALLY_HIDDEN}> by {props.of}</span> : null}
+      </GoLink>
+    </span>
   );
 }
 
@@ -75,7 +79,7 @@ function CreditItem(props: { row: CreditRow; repeated: boolean }) {
     <li>
       {row.sourceUrl ? (
         // A title another work shares links to a different page, so its name says whose it is.
-        <ExternalLink href={row.sourceUrl} name={props.repeated ? `${row.title} by ${row.author}` : undefined}>
+        <ExternalLink href={row.sourceUrl} of={props.repeated ? row.author : undefined}>
           {row.title}
         </ExternalLink>
       ) : (

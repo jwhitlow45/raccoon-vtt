@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Button } from "../components/Button.tsx";
-import { Card, ErrorText, Field, Page } from "../components/Field.tsx";
-import { Icon } from "../components/Icon.tsx";
-import { Row, RowDot } from "../components/Row.tsx";
+import { Card, ErrorText, Page } from "../components/Field.tsx";
+import { ActionRow, Go, GoRow, Main, Together, Type } from "../components/kinds/index.ts";
+import { RowDot } from "../components/Row.tsx";
 import { api, ApiError, type DmClaimChoice, type MemberSummary } from "../lib/api.ts";
 import { rememberedName, rememberName } from "../lib/device.ts";
 import type { FragmentSecret } from "../lib/links.ts";
@@ -112,30 +111,27 @@ export function Claim(props: { roomId: string; fragment: FragmentSecret; onDone(
       {phase.kind === "error" ? (
         <Card>
           <ErrorText>{phase.message}</ErrorText>
-          <div style={{ display: "flex", gap: theme.space(2), flexWrap: "wrap" }}>
-            {phase.retry ? (
-              <Button
-                icon="retry"
-                variant="primary"
-                busy={rechecking}
-                onClick={() => tryAgain(lastChoice.current, { start, claim: (choice) => void claim(choice, null, true) })}
+          <ActionRow
+            main={
+              phase.retry ? (
+                <Main icon="retry" busy={rechecking} busyWords="Checking" onClick={() => tryAgain(lastChoice.current, { start, claim: (choice) => void claim(choice, null, true) })}>
+                  Try again
+                </Main>
+              ) : (
+                <Main onClick={onDone}>Continue to the room</Main>
+              )
+            }
+            act={
+              <Go
+                onClick={() => {
+                  navigate("/");
+                  onDone();
+                }}
               >
-                {rechecking ? "Checking…" : "Try again"}
-              </Button>
-            ) : (
-              <Button variant="primary" onClick={onDone}>
-                Continue to the room
-              </Button>
-            )}
-            <Button
-              onClick={() => {
-                navigate("/");
-                onDone();
-              }}
-            >
-              Home
-            </Button>
-          </div>
+                Home
+              </Go>
+            }
+          />
         </Card>
       ) : null}
     </Page>
@@ -166,22 +162,13 @@ function ChooseMember(props: {
             Opening the DM link on another phone or computer? Pick yourself to carry on as the same DM, with your whispers
             and undo.
           </p>
-          <div style={{ display: "grid", gap: theme.space(2) }}>
+          <Together>
             {props.dmMembers.map((m) => (
-              <Row
-                key={m.id}
-                onClick={() => props.onPick(m.id)}
-                leading={<RowDot color={m.color} />}
-                title={m.name}
-                trailing={
-                  <span style={{ display: "flex", alignItems: "center", gap: theme.space(1), fontSize: theme.font.body14, fontWeight: theme.weight.strong }}>
-                    This is me
-                    <Icon name="chevronRight" size="sm" />
-                  </span>
-                }
-              />
+              <GoRow key={m.id} leading={<RowDot color={m.color} />} value="This is me" onClick={() => props.onPick(m.id)}>
+                {m.name}
+              </GoRow>
             ))}
-          </div>
+          </Together>
         </Card>
       ) : null}
       <Card title={known ? "Someone new" : "What should the table call you?"}>
@@ -189,7 +176,7 @@ function ChooseMember(props: {
           <p style={{ margin: 0, color: known ? theme.color.textMuted : undefined, fontSize: known ? theme.font.body14 : undefined }}>
             {known ? "A co-DM joins as a new DM member with their own name." : "This device is new to the room."}
           </p>
-          <Field
+          <Type
             label="Your name"
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -197,9 +184,13 @@ function ChooseMember(props: {
             autoComplete="nickname"
             autoFocus={!known}
           />
-          <Button type="submit" variant={known ? "secondary" : "primary"} disabled={name.trim() === ""}>
-            {known ? "Join as a new DM" : "Continue as DM"}
-          </Button>
+          <ActionRow
+            main={
+              <Main submit solid={!known} disabled={name.trim() === ""}>
+                {known ? "Join as a new DM" : "Continue as DM"}
+              </Main>
+            }
+          />
         </form>
       </Card>
     </>

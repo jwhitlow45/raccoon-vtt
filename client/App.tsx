@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useState, useSyncExternalStore } from "react";
-import { Button } from "./components/Button.tsx";
 import { Card, Page } from "./components/Field.tsx";
+import { ActionRow, Main } from "./components/kinds/index.ts";
 import { LoadBoundary, LoadFailureNotice } from "./components/LoadBoundary.tsx";
 import { Loading } from "./components/Loading.tsx";
 import { StatusBand } from "./components/StatusBand.tsx";
@@ -152,9 +152,7 @@ function NotFound(props: { message?: string }) {
       <HomeHeader />
       <Card title="Page not found">
         <p style={{ margin: 0 }}>{props.message ?? "There is nothing here."}</p>
-        <Button variant="primary" block onClick={() => navigate("/")}>
-          Home
-        </Button>
+        <ActionRow main={<Main onClick={() => navigate("/")}>Home</Main>} />
       </Card>
     </Page>
   );
@@ -167,9 +165,7 @@ function CutOffLink(props: { roomId: string }) {
       <HomeHeader />
       <Card title="This link looks cut off">
         <p style={{ margin: 0 }}>Copy the whole DM link or invite and open it again.</p>
-        <Button variant="primary" block onClick={() => navigate(roomPath(props.roomId), { replace: true })}>
-          Go to the room
-        </Button>
+        <ActionRow main={<Main onClick={() => navigate(roomPath(props.roomId), { replace: true })}>Go to the room</Main>} />
       </Card>
     </Page>
   );

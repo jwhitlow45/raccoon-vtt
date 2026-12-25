@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import GUIDE from "../../docs/dm-guide.md?raw";
-import { Button } from "../components/Button.tsx";
 import { Dialog } from "../components/Dialog.tsx";
+import { Go, Open } from "../components/kinds/index.ts";
 import { type MarkdownImage } from "../components/Markdown.tsx";
 import { parseMarkdown } from "../components/markdown.ts";
 import { useLayoutSize } from "../features/device/layout.ts";
@@ -100,12 +100,8 @@ export default function DmGuide() {
         <DocsTopBar
           actions={
             <>
-              <Button size="sm" onClick={() => navigate(DOCS_PATH)}>
-                All docs
-              </Button>
-              <Button size="sm" onClick={() => navigate("/")}>
-                Home
-              </Button>
+              <Go onClick={() => navigate(DOCS_PATH)}>All docs</Go>
+              <Go onClick={() => navigate("/")}>Home</Go>
             </>
           }
         />
@@ -145,35 +141,30 @@ export default function DmGuide() {
       </div>
       {wide ? null : (
         // The way around a long page stays one tap away from anywhere in it.
-        <button
-          type="button"
-          ref={contentsButton}
-          onClick={() => {
-            // Set on each opening, so a sheet dismissed after an earlier pick gives focus back here, not to that pick's heading. A tap on a phone may not focus the button, so the dialog's own fallback can't be relied on.
-            chosen.current = contentsButton.current;
-            setSheet(true);
-          }}
-          aria-haspopup="dialog"
+        <div
           style={{
             position: "fixed",
             right: `calc(${theme.safe.right} + ${theme.space(4)}px)`,
             bottom: `calc(${theme.safe.bottom} + ${theme.space(4)}px)`,
-            display: "inline-flex",
-            alignItems: "center",
-            minHeight: theme.touch,
-            padding: `0 ${theme.space(4)}px`,
-            borderRadius: theme.radius.pill,
+            display: "flex",
+            borderRadius: theme.radius.md,
             background: theme.color.surfaceRaised,
-            border: `${theme.line.border}px solid ${theme.color.border}`,
             boxShadow: theme.shadow.float,
-            color: theme.color.text,
-            font: "inherit",
-            fontSize: theme.font.body14,
-            fontWeight: theme.weight.strong,
           }}
         >
-          Contents
-        </button>
+          <Open
+            ref={contentsButton}
+            open={sheet}
+            menu="dialog"
+            onClick={() => {
+              // Set on each opening, so a sheet dismissed after an earlier pick gives focus back here, not to that pick's heading. A tap on a phone may not focus the button, so the dialog's own fallback can't be relied on.
+              chosen.current = contentsButton.current;
+              setSheet(true);
+            }}
+          >
+            Contents
+          </Open>
+        </div>
       )}
       {sheet ? (
         <Dialog title="Contents" phone="sheet" width="sm" onClose={() => setSheet(false)} opener={chosen} bodyStyle={{ padding: `${theme.space(2)}px ${theme.space(4)}px ${theme.space(4)}px` }}>
