@@ -1859,6 +1859,8 @@ function useLogAlerts() {
   const preview = usePreview();
   const keptKey = roomId && !preview ? checksKey(roomId, you.memberId) : null;
   const read = useRef("0:0");
+  // Checks on their way into `prompts`, which the first write after they are found holds too.
+  const found = useRef<ConcentrationPrompt[]>([]);
 
   useEffect(() => {
     if (!log) return;
@@ -1867,6 +1869,7 @@ function useLogAlerts() {
     if (!seen.current) {
       seen.current = new Set(confirmed.map((e) => e.id));
       const again = checksAgain(confirmed, loadChecks(keptKey)).filter((prompt) => answersPrompt(factsRef.current.view, you, prompt));
+      found.current = again;
       if (again.length > 0) setPrompts(again);
       return;
     }
@@ -1887,13 +1890,16 @@ function useLogAlerts() {
         newNotices.push({ id: entry.id, text: `${what} ended on ${who}.`, key: expiry.key });
       }
     }
+    found.current = newPrompts;
     if (newPrompts.length > 0) setPrompts((p) => [...p, ...newPrompts]);
     if (newNotices.length > 0) setNotices((n) => [...n, ...newNotices].slice(-MAX_NOTICES));
   }, [log, confirmedSeq, you, keptKey]);
 
   // After the effect above, which reads what the tab kept before this writes over it.
   useEffect(() => {
-    if (seen.current) keepChecks(keptKey, { read: read.current, open: prompts.map((prompt) => prompt.logId) });
+    if (!seen.current) return;
+    keepChecks(keptKey, { read: read.current, open: [...prompts, ...found.current].map((prompt) => prompt.logId) });
+    found.current = [];
   }, [prompts, log, confirmedSeq, keptKey]);
 
   const sceneId = useRoomView((s) => s.sceneId);

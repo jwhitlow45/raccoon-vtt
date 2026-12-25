@@ -9,7 +9,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { openGroup } from "./helpers/groups.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
-import { barControl, ConsoleWatch, OpSocket, openSceneGroup, pagePoint, pickOption, pickTool, reopenRoom, Shots, SocketWatch, startServer, tapCell, Touches, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { barControl, ConsoleWatch, forgetChecks, OpSocket, openSceneGroup, pagePoint, pickOption, pickTool, reopenRoom, Shots, SocketWatch, startServer, tapCell, Touches, waitFor, wholeInReach, type Server } from "./harness.ts";
 import { outlinerRow } from "./helpers/outliner.ts";
 import { boardLabel, numberScope, ownLabel, previewNumbers } from "../shared/numbering.ts";
 
@@ -215,8 +215,11 @@ async function setUp(view: { width: number; height: number; scale: number; top?:
   await dm.setViewportSize({ width: view.width, height: view.height });
   await dm.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), view.scale);
   // A reload keeps the concentration checks the tab still showed, which each test but kc-1 starts without.
-  if (!view.keepChecks) await dm.evaluate(() => Object.keys(sessionStorage).forEach((key) => key.startsWith("rvtt.checks.") && sessionStorage.removeItem(key)));
-  await reopenRoom(dm);
+  if (view.keepChecks) await dm.reload();
+  else {
+    await forgetChecks(dm);
+    await reopenRoom(dm);
+  }
   await dm.getByRole("status", { name: "Connected" }).first().waitFor();
   await dm.locator(".konvajs-content").first().waitFor();
 }
@@ -703,8 +706,19 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
     await hurtHag();
     await hurtHag();
     await waiting(2, "as the damage lands");
+    // Each write the page makes from its first moment on, since one with nothing open would lose the checks to a second reload.
+    await dm.addInitScript(() => {
+      const { setItem } = Storage.prototype;
+      const kept: string[] = ((globalThis as unknown as { keptChecks: string[] }).keptChecks = []);
+      Storage.prototype.setItem = function (key, value) {
+        if (key.startsWith("rvtt.checks.")) kept.push(value);
+        setItem.call(this, key, value);
+      };
+    });
     await setUp({ width: 390, height: 844, scale: 1, keepChecks: true });
     await waiting(2, "after a reload");
+    const writes = await dm.evaluate(() => (globalThis as unknown as { keptChecks: string[] }).keptChecks.map((raw) => (JSON.parse(raw) as { open: string[] }).open.length));
+    assert.ok(writes.length > 0 && writes.every((open) => open === 2), `checks kept by each write after the reload: ${writes}`);
     const row = dm.getByRole("button", { name: /^Concentration save/ });
     if (!(await checks.first().isVisible())) await row.tap();
     await checks.first().getByRole("button", { name: "Passed", exact: true }).tap();

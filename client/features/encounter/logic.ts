@@ -769,10 +769,12 @@ export function answersPrompt(view: AnswerView, you: { memberId: string; role: "
 }
 
 /** Whether the line says that a creature's concentration ended, by a check, a fall to 0 HP or a hand that took it off. */
-function endsConcentration(entry: LogEntry, tokenId: string): boolean {
+export function endsConcentration(entry: LogEntry, { tokenId, characterId }: LineAbout): boolean {
   const { data } = entry;
-  if (data?.type === "concentration") return data.ended === true && data.tokenId === tokenId;
-  return data?.type === "effect" && data.key === "concentrating" && (data.action === "remove" || data.action === "expire") && data.tokenId === tokenId;
+  if (data?.type !== "concentration" && data?.type !== "effect") return false;
+  const ends = data.type === "concentration" ? data.ended === true : data.key === "concentrating" && (data.action === "remove" || data.action === "expire");
+  // Damage may land on a character's token and the end on its page, or the other way round.
+  return ends && ((tokenId !== undefined && data.tokenId === tokenId) || (characterId !== undefined && data.characterId === characterId));
 }
 
 /** What a device holds while its concentration cards wait: its scene, the creatures and characters in its copy, and its log. */
@@ -795,7 +797,7 @@ export function openChecks(prompts: readonly ConcentrationPrompt[], role: "dm" |
     const tokenId = about.tokenId;
     if (role !== "dm" || tokenId === undefined) return false;
     if (was.sceneId === now.sceneId && was.view.tokens[tokenId] && !log.some((entry) => entry.id === logId)) return false;
-    return log.every((entry) => (entry.id === logId ? concentrationPrompt(entry) !== null : compareLogIds(entry.id, logId) < 0 || !endsConcentration(entry, tokenId)));
+    return log.every((entry) => (entry.id === logId ? concentrationPrompt(entry) !== null : compareLogIds(entry.id, logId) < 0 || !endsConcentration(entry, about)));
   });
 }
 

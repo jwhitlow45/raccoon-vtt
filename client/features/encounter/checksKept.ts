@@ -1,6 +1,6 @@
 import type { LogEntry } from "#shared/model.ts";
 import { compareLogIds } from "#shared/keys.ts";
-import { concentrationPrompt, type ConcentrationPrompt } from "./logic.ts";
+import { concentrationPrompt, endsConcentration, type ConcentrationPrompt } from "./logic.ts";
 
 /*
  * What a tab goes on with after a reload: the concentration checks it still
@@ -17,10 +17,18 @@ export function checksKey(roomId: string, memberId: string): string {
   return `rvtt.checks.${roomId}.${memberId}`;
 }
 
-/** The checks a page shows as it opens: those the tab had open, and any that came while it was loading. */
+/**
+ * The checks a page shows as it opens: those the tab had open, and any from
+ * the lines it has not read, however long it was away. Not one whose
+ * concentration a later line ends, though the creature may concentrate on
+ * something new by now: Failed would end that instead.
+ */
 export function checksAgain(log: readonly LogEntry[], kept: KeptChecks | null): ConcentrationPrompt[] {
   if (!kept) return [];
-  return log.flatMap((entry) => (kept.open.includes(entry.id) || compareLogIds(entry.id, kept.read) > 0 ? (concentrationPrompt(entry) ?? []) : []));
+  return log.flatMap((entry) => {
+    const prompt = kept.open.includes(entry.id) || compareLogIds(entry.id, kept.read) > 0 ? concentrationPrompt(entry) : null;
+    return prompt && !log.some((later) => compareLogIds(later.id, entry.id) > 0 && endsConcentration(later, prompt.about)) ? prompt : [];
+  });
 }
 
 /** `key` is null where nothing is kept, as in "view as a player". */

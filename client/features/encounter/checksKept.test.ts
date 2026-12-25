@@ -4,13 +4,32 @@ import type { LogEntry } from "#shared/model.ts";
 import { checksAgain, checksKey, keepChecks, loadChecks } from "./checksKept.ts";
 
 const check = (id: string, over: object = {}) => ({ id, at: "2026-01-01T00:00:00.000Z", kind: "event", by: null, data: { type: "concentration", tokenId: "hag", dc: 10, ...over } }) as unknown as LogEntry;
-const LOG = [check("8:1"), check("9:0"), check("9:1", { ended: true }), check("10:0"), check("12:0"), check("13:0", { gone: true })];
+const LOG = [check("8:1"), check("9:0"), check("9:1", { ended: true, tokenId: "owl" }), check("10:0"), check("12:0"), check("13:0", { gone: true })];
 const again = (kept: Parameters<typeof checksAgain>[1]) => checksAgain(LOG, kept).map((prompt) => prompt.logId);
 
 test("a page shows the checks its tab had open and those that came while it loaded, and no other in the Log", () => {
   assert.deepEqual(again({ read: "10:0", open: ["8:1", "9:1"] }), ["8:1", "12:0"]);
   assert.deepEqual(again({ read: "13:0", open: [] }), []);
   assert.deepEqual(again(null), [], "a new tab, or a device that never had them");
+});
+
+test("a check whose concentration a later line ends stays away, kept open or not read yet, and one from after that end shows", () => {
+  const about = { type: "effect", tokenId: "hag", key: "concentrating" };
+  const pc = { tokenId: "thorn", characterId: "pc" };
+  const ends: [string, object, object][] = [
+    ["a failed check or 0 HP", {}, { ended: true }],
+    ["taken off", {}, { ...about, action: "remove" }],
+    ["run out", {}, { ...about, action: "expire" }],
+    ["a character's, ended on its page", pc, { ...pc, ...about, tokenId: undefined, action: "remove" }],
+  ];
+  for (const [what, over, end] of ends) {
+    const log = [check("7:0", { ...over, ended: true }), check("8:0", over), check("9:0", end), check("10:0", { ...about, action: "add" }), check("11:0", over)];
+    const shown = (kept: Parameters<typeof checksAgain>[1]) => checksAgain(log, kept).map((prompt) => prompt.logId);
+    assert.deepEqual(shown({ read: "8:0", open: ["8:0"] }), ["11:0"], `${what}, kept open`);
+    assert.deepEqual(shown({ read: "7:0", open: [] }), ["11:0"], `${what}, both while the page was away`);
+  }
+  const other = [check("8:0"), check("9:0", { ended: true, tokenId: "owl" }), check("10:0", { ...about, key: "prone", action: "remove" })];
+  assert.deepEqual(checksAgain(other, { read: "8:0", open: ["8:0"] }).length, 1, "another creature's, or another effect's");
 });
 
 const KEY = checksKey("room", "dm");
