@@ -7,6 +7,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
 import sharp from "sharp";
 import { ConsoleWatch, openSideTab, OpSocket, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { openGroup } from "./helpers/groups.ts";
 import { dismissNextStep } from "./helpers/nextStep.ts";
 
 /**
@@ -448,6 +449,7 @@ async function sweepVeiled(): Promise<void> {
     const { context, page } = await openViewer("dm", ratio);
     try {
       await openSideTab(page, "DM");
+      await openGroup(page.getByRole("tabpanel", { name: "DM", exact: true }), "Preview");
       await page.getByRole("switch", { name: /^Party sight/ }).click();
       await waitFor("the veil on the board", () =>
         page.evaluate(() => {
