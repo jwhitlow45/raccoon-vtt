@@ -7,6 +7,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { uuidv7 } from "#shared/ids.ts";
 import { emptyStatBlock } from "#shared/statBlock.ts";
 import { openGroup } from "./helpers/groups.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 import { ConsoleWatch, openPage, openSideTab, OpSocket, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 
 /**
@@ -346,7 +347,10 @@ describe("raccoon-vtt: two windows that write one text", { timeout: 300_000 }, (
     await ops.send({ t: "journal.update", pageId: page, patch: { access: "all" } });
     await last.getByText("Everyone can read this page now. Saving shows them what you wrote.").waitFor();
     await shots.take(beside, "lt-page-shared-phone");
+    assert.ok(await last.getByRole("radio", { name: "Everyone" }).isChecked(), "the field says who reads the page by now");
     await last.getByRole("button", { name: "Cancel" }).click();
+    // The question takes no press for half a second after it came up.
+    await pressSettled();
     await last.getByRole("button", { name: "Discard", exact: true }).click();
     await last.waitFor({ state: "detached" });
     assert.ok(texts()?.[0]?.includes("the inn."), "nothing of it reached the page");
