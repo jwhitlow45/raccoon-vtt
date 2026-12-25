@@ -2409,7 +2409,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       await waitFor("Thorn, immune to Fire, hurt by the Cold alone", () => (hpOf(qe.thorn) === full - cold ? true : null));
 
       const before = diceLines(dmSocket).length;
-      for (const [text, words] of [["1d20+5 to hit, 2d6+3 slashing", "Two rolls. Roll the d20 first."], ["1d6 goblins, 1d4 wolves", "Roll these one at a time."], ["2d6 fire + 1d8 cld", "Did you mean cold?"], ["4d6 best 3", "Write 4d6kh3."], ["2d6 fire + dX cold", "Not understood: + dX cold"]] as const) {
+      for (const [text, words] of [["1d20+5 to hit, 2d6+3 slashing", "Two rolls. Roll the d20 first."], ["1d6 goblins, 1d4 wolves", "Roll these one at a time."], ["2d6 fire + 1d8 cld", "Did you mean cold?"], ["4d6 keep 3", "Keep: 4d6kh3. Drop: 4d6dl1."], ["2d6 fire + dX cold", "Not understood: + dX cold"]] as const) {
         await field(page).fill(text);
         await field(page).press("Enter");
         await note.getByRole("alert").waitFor();
@@ -2426,7 +2426,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       await shots.take(page, "qe-2d-did-you-mean");
       const frie = (await rollWithEnter(page, dmSocket, "2d6 frie")).rolls;
       assert.deepEqual(frie.map((r) => [r.formula, r.label, r.type]), [["2d6", "frie", undefined]]);
-      const stats = (await rollWithEnter(page, dmSocket, "4d6, drop lowest")).rolls;
+      const stats = (await rollWithEnter(page, dmSocket, "4d6, drop the lowest one")).rolls;
       assert.deepEqual(stats.map((r) => [r.formula, r.label]), [["4d6kh3", undefined]], "the lowest die is dropped");
 
       const save = (await rollWithEnter(page, dmSocket, "1d20+3 save vs 8d6 fire")).rolls;

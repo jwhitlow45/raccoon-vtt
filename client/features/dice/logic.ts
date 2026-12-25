@@ -10,6 +10,7 @@ import { DAMAGE_TYPES, damageTypeName, type DamageType } from "#shared/rules/dam
 import { parseParts } from "#shared/rules/typedDamage.ts";
 import { cutText } from "#shared/storable.ts";
 import { distance } from "../search/match.ts";
+import { keepWords, NUMBER_WORD } from "./keepWords.ts";
 import { DAMAGE_WORD } from "./options.ts";
 import type { PanelRoll } from "./useDicePanel.ts";
 
@@ -291,9 +292,11 @@ const NEAR_DICE = new RegExp(`(?:\\+|(?<=^|[\\s,;&])[-\\u2212]|\\b(?:plus|minus)
 
 /** Every dash that may be meant as a minus, a pasted one included: no formula reads "1d8 \u2013 2" as 1d8-2, and its 2 must not stay in the name unseen. */
 const DASH = "[-\\u2212\\u2013\\u2014]";
+/** Words that add or take away: "and add 3", "less 2". */
+const SUM_WORD = "(?:plus|minus|add(?:s|ing)?|subtract(?:s|ing)?|less)";
 /** An operator that still stands before a number, dice or another operator. "plus-size" holds none. */
 const SIGN_LEFT = new RegExp(
-  `(?:\\+|${DASH}|\\b(?:plus|minus)\\b(?!-\\p{L}))(?=\\s*(?:(?:(?:an?|the|my)\\s+)?(?:${NUMBER_NEXT}|d\\d|d%)|\\+|${DASH}|(?:plus|minus)\\b))`,
+  `(?:\\+|${DASH}|\\b${SUM_WORD}\\b(?!-\\p{L}))(?=\\s*(?:(?:(?:an?|the|my|another)\\s+)?(?:${NUMBER_NEXT}|d\\d|d%)|\\+|${DASH}|(?:plus|minus)\\b))|(?:\\+|(?<![\\p{L}\\p{N}])${DASH}|\\b${SUM_WORD}\\s)\\s*(?:(?:an?|the|my|another)\\s+)?${NUMBER_WORD}\\b`,
   "giu",
 );
 /** A magic item's tight "+1" to "+3", beside a word: "Longsword +1", "+1 longsword". After a number it is none, "DC 15+2", nor after a bare "and". */
@@ -301,7 +304,7 @@ const MAGIC = /(?<!\d\s*)\+[1-3]\b(?:(?<=(?<!\p{L})(?!(?:and|with)\b)\p{L}.*)|(?
 /** Two numbers with a dash between them. The 1 of "Longsword +1 - 2 cover" starts none. */
 const SPAN = new RegExp(`(?<!\\d|[+]|${DASH})(\\d+)(\\s*)${DASH}\\s*(\\d+)`, "g");
 /** After a dash that joins words, "Stealth - 2 goblins", what the number counts. */
-const COUNTED = new RegExp(`^(?:${DASH}|minus)\\s*(?:(?:an?|the|my)\\s+)?\\d+[^\\s\\d+,;&]*\\s+(?!(?:and|with|plus|minus)\\b)\\p{L}`, "iu");
+const COUNTED = new RegExp(`^(?:${DASH}|minus)\\s*(?:(?:an?|the|my)\\s+)?(?:\\d+[^\\s\\d+,;&]*|${NUMBER_WORD})\\s+(?!(?:and|or|but|then|with|plus|minus|dice|die|kept|dropped)\\b)\\p{L}`, "iu");
 
 const SIGN_WORD = /\b(plus|minus)\s*(?=((?:(?:an?|the|my)\s+)?\d*d(?:\d|%))|\d)/gi;
 const signOf = (word: string) => (word.toLowerCase() === "plus" ? "+ " : "- ");
@@ -323,84 +326,29 @@ function signedText(text: string): string {
   }
 }
 
-const NUMBERS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
-const MANY = `(\\d{1,3}|${NUMBERS.join("|")})\\b`;
-const JOINT = "[+\\-\\u2212]|(?<=\\s)(?:plus|minus)(?:\\s+an?)?(?=\\s)";
-/** Dice, and numbers and more dice added to them with no name between. */
-const CHAIN = new RegExp(`(?<![\\p{L}\\p{N}])${TERM}(?:\\s*(?:${JOINT}|(?:&|(?<=\\s)(?:and|with)(?:\\s+an?)?(?=\\s))(?:\\s*(?:${JOINT}))?)\\s*${TERM})*(?![\\p{L}\\p{N}])`, "giu");
-const DICE_TERM = /(\d*)d(\d+|%)((?:[kd][hl]\d*)?)/gi;
-/** A short form a space away from its dice, "4d6 dl1". On one die it needs its number, since "1d20 DH" may be somebody's initials. */
-const SHORT_APART = /(?<![\p{L}\p{N}])(?:(\d*d(?:\d+|%))\s+(?=[kd][hl]\d)|((?!1?d)\d+d(?:\d+|%))\s+(?=[kd][hl](?![\p{L}\p{N}])))/giu;
-/** Dice to drop or keep, in words that leave no doubt: "drop lowest", "keep the highest 3", "(dropping the two lowest dice)". "keep high ground" is a name. */
-const KEEP = new RegExp(
-  `(\\()?\\b(drop|keep)(?:s|p?ing)?[\\s-]+(?:the\\s+)?(?:${MANY}\\s+)?(lowest|highest|worst|best|(?:low|high)(?=\\s*(?:\\d+\\s*)?(?:$|[^\\s\\p{L}\\p{N}])))\\b(?:\\s+${MANY})?(?:\\s+(?:dice|die|rolls?|results?)\\b)?(\\))?`,
-  "iu",
-);
-const MOST = "(?:lowest|highest|smallest|biggest|largest)";
-const CLAUSE_END = "(?=\\s*(?:$|[+\\-\\u2212,;&)]))";
-/** Words that say to drop or keep some of the dice, but not for certain which: "keep 3", "take the highest", "lowest dropped", "best 3", "- lowest". Right after the dice a number they have is enough (`few`), "4d6 best 3 fire", while "2d6 drop 10 feet" is a name. */
-const KEEP_UNSURE = new RegExp(
-  [
-    `\\b(?:drop|keep|discard|remov|ignor|exclud|tak|los|us|count)(?:e|es|s|p?ed|d|p?ing)?\\s[^+,;&]*?\\b${MOST}\\b`,
-    `\\b(?:without|w/o|minus|less|except)\\s[^+,;&]*?\\b${MOST}\\b`,
-    `\\b(?:${MOST}|best|worst)\\b[^+,;&]*?\\b(?:dropped|kept|removed|discarded|ignored|excluded|only|counts?)\\b`,
-    `[,;(]?\\s*\\b(?:drop|keep)(?:s|p?ing)?\\s+(?:the\\s+)?${MANY}(?:\\s+(?:dice|die)\\b)?${CLAUSE_END}`,
-    `(?:(?<=[\\d%])|[,;&(\\-\\u2212\\u2013\\u2014]|\\b(?:and|or|of)\\b)\\s*(?:the\\s+)?(?:${MOST}|best|worst|top|bottom)\\b(?:\\s+${MANY})?(?:\\s+of\\s+${MANY})?(?:\\s+(?:dice|die)\\b)?${CLAUSE_END}`,
-    `(?<=[\\d%])\\s*[,;(]?\\s*(?:(?:drop|keep)(?:s|p?ing)?\\s+(?:the\\s+)?|(?:the\\s+)?(?:${MOST}|best|worst|top|bottom)\\s+|k)(?<few>\\d{1,3}|${NUMBERS.join("|")})\\b`,
-  ].join("|"),
-  "giu",
-);
-const DROPS = /drop|discard|remov|ignor|exclud|los|without|w\/o|minus|less|except|^\s*[-\u2212\u2013\u2014]/i;
-
-/** The last formula with dice before `at`, or null. */
-function chainBefore(text: string, at: number): { from: number; dice: RegExpExecArray[] } | null {
-  const chains = [...text.slice(0, at).matchAll(CHAIN)].map((chain) => ({ from: chain.index, dice: [...chain[0].matchAll(DICE_TERM)] }));
-  return chains.findLast((chain) => chain.dice.length > 0) ?? null;
-}
-
-/** Which dice a short form keeps: "dl1" and "kh3" of four are the same. */
-function keptOf(count: number, form: string): string {
-  const [, how, n] = /([kd][hl])(\d*)/i.exec(form)!;
-  const kept = how![0]!.toLowerCase() === "k" ? Number(n || 1) : count - Number(n || 1);
-  return `${/^(?:kh|dl)$/i.test(how!) ? "highest" : "lowest"} ${kept}`;
-}
-
-const manyOf = (said: string | undefined) => (said === undefined ? undefined : NUMBERS.includes(said.toLowerCase()) ? NUMBERS.indexOf(said.toLowerCase()) + 1 : Number(said));
+/** Words in quotes. A single one opens after a space and closes before one, since "d'oh" and "DM's" hold apostrophes. */
+const QUOTED = /"[^"]+"|\u201c[^\u201d]+\u201d|(?<![\p{L}\p{N}])\u2018[^\u2019]+\u2019(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])'[^']+'(?![\p{L}\p{N}])/gu;
+/** The first of a run of letters nobody types here, each standing for one quoted name (typedText). */
+const QUOTE_LETTER = 0xa000;
+const QUOTE_LETTERS = /([\ua000-\ua0ff])\1*/g;
 
 /**
- * A typed text in the short forms the formula reader knows: "plus" and
- * "minus" as signs, and the words for dice that are dropped or kept as "dl",
- * "dh", "kh" and "kl", so "4d6 drop lowest" is 4d6dl1. The words go with the
- * dice before them, a name between or not. Where they say to drop or keep
- * dice but not for certain which, `write` is the short form to ask for:
- * such a text once rolled and added every die under its own words. Whoever
- * splits a typed text reads this.
+ * A typed text as the reader takes it: "plus" and "minus" as signs, and the
+ * words for dice that are dropped or kept as short forms (keepWords.ts), so
+ * "4d6 drop lowest" is 4d6dl1. `write` is the refusal where such words do
+ * not say for certain which dice they mean. What stands in quotes is a
+ * name, whatever words it holds, so letters stand in for it until `shown`
+ * puts it back. A damage type alone in quotes stays one. Whoever splits a
+ * typed text reads this.
  */
-export function shortText(typed: string): { text: string; write?: string } {
-  let text = signedText(typed).replace(SHORT_APART, "$1$2");
-  for (let read = false; ; read = true) {
-    const keep = KEEP.exec(text);
-    // One die has none to drop, and dice in the short form say it already, so other words there are a name.
-    const said = keep ?? [...text.matchAll(KEEP_UNSURE)].find((words) => chainBefore(text, words.index)?.dice.some((dice) => Number(dice[1] || 1) > Math.max(1, (manyOf(words.groups?.few) ?? 0) - 1) && (read || dice[3] === "")));
-    const chain = said && chainBefore(text, said.index);
-    if (!said || !chain) return { text: signedText(text) };
-    const open = chain.dice.filter((term) => term[3] === "");
-    const dice = [...open, ...chain.dice].find((term) => Number(term[1] || 1) > 1) ?? chain.dice[0]!;
-    const count = Math.max(2, Number(dice[1] || 1));
-    const drop = keep ? keep[2]!.toLowerCase() === "drop" : DROPS.test(said[0]);
-    const low = /low|worst|small|bottom/i.test(said[0]) || (drop && !/high|best|big|larg|top/i.test(said[0]));
-    const n = manyOf(keep ? (keep[3] ?? keep[5]) : new RegExp(`(?:\\b|k)${MANY}`, "i").exec(said[0])?.[1]) ?? 1;
-    const short = `${drop ? "d" : "k"}${low ? "l" : "h"}`;
-    const after = text.slice(said.index + said[0].length);
-    const same = dice[3] !== "" && keptOf(count, dice[3]!) === keptOf(count, `${short}${n}`);
-    const sure = keep !== null && (same || (open.length === 1 && open[0] === dice && Number(dice[1] || 1) > 1)) && (keep[3] === undefined || keep[5] === undefined) && (keep[1] === undefined) === (keep[6] === undefined) && !/^\s*(?:of\s+)?\d*d[\d%]/i.test(after);
-    if (!sure) return { text, write: `${count}d${dice[2]}${read && dice[3] ? dice[3] : `${short}${n < count || (!drop && n === count) ? n : 1}`}` };
-    const at = chain.from + dice.index + dice[0].length;
-    const between = text.slice(at, said.index).replace(/\s*[,;]?\s*$/, "");
-    // Right after dice a comma is a typo, so a space keeps the one after the words apart from them.
-    const rest = after.replace(/^(?=[,;\p{L}\p{N}])/u, " ");
-    text = `${text.slice(0, at)}${same ? "" : `${short}${n}`}${between}${rest}`;
-  }
+export function typedText(typed: string): { text: string; write?: string; shown(words: string): string } {
+  const quotes: string[] = [];
+  const masked = typed.replace(QUOTED, (quote) => {
+    if (typeWord(quote.slice(1, -1).trim()) !== undefined || quotes.length > 0xff || typed.search(QUOTE_LETTERS) >= 0) return quote;
+    return String.fromCharCode(QUOTE_LETTER + quotes.push(quote) - 1).repeat(quote.length);
+  });
+  const read = keepWords(signedText(masked));
+  return { ...read, text: signedText(read.text), shown: (words) => (quotes.length === 0 ? words : words.replace(QUOTE_LETTERS, (run, letter: string) => quotes[letter.charCodeAt(0) - QUOTE_LETTER]?.slice(0, run.length) ?? run)) };
 }
 
 /** The same for the words after a formula. A number after the dice a save is rolled against is part of what they say: "save vs 4d6 poison minus 3". */
@@ -413,8 +361,8 @@ function signedWords(words: string): string {
 }
 
 /** Parentheses that hold a part and no remark, right after an operator: "plus (1d4 cold)", "+ (3)". */
-const PART_IN_REMARK = new RegExp(`^\\(+\\s*(?:[+\\-\\u2212]\\s*)?(?:\\d*d(?:\\d|%)|\\d+\\s*(?:[)+\\-\\u2212]|(?:${TYPES})\\b))`, "i");
-const OPERATOR_BEFORE = new RegExp(`(?:\\+|${DASH}|\\b(?:plus|minus))\\s*$`, "i");
+const PART_IN_REMARK = new RegExp(`^\\(+\\s*(?:(?:[+\\-\\u2212]|${SUM_WORD}\\b)\\s*)?(?:(?:an?|the|my|another)\\s+)?(?:\\d*d(?:\\d|%)|\\d+\\s*(?:[)+\\-\\u2212]|(?:${TYPES})\\b))`, "i");
+const OPERATOR_BEFORE = new RegExp(`(?:\\+|${DASH}|\\b${SUM_WORD})\\s*$`, "i");
 /** Words with their remarks in parentheses blanked, so every place in them stays. */
 function noRemarks(words: string): string {
   return words.replace(/\([^)]*\)/g, (remark, at: number) => (OPERATOR_BEFORE.test(words.slice(0, at)) && PART_IN_REMARK.test(remark) ? remark.replace(/[()]/g, " ") : " ".repeat(remark.length)));
@@ -709,8 +657,15 @@ function addedRolls(parts: readonly TypedPart[]): TypedRolls | null {
  * Force damage" says nothing of its type.
  */
 export function typedRolls(typed: string): TypedRolls {
-  const { text, write } = shortText(typed);
-  if (write !== undefined) return { ok: false, error: `Write ${write}.` };
+  const { text, write, shown } = typedText(typed);
+  if (write !== undefined) return { ok: false, error: write };
+  const read = rollsIn(text, shown);
+  if (!read.ok) return { ...read, error: shown(read.error) };
+  return { ...read, rolls: read.rolls.map((roll) => (roll.label === undefined ? roll : { ...roll, label: shown(roll.label) })) };
+}
+
+/** What typedRolls reads in a typed text, its quoted names still masked. */
+function rollsIn(text: string, shown: (words: string) => string): TypedRolls {
   const read = splitRollText(text);
   if (!read.ok) {
     // A comma glued to the first dice is a typo, but "1d20+5, 2d6 fire" says what it wants.
@@ -730,7 +685,7 @@ export function typedRolls(typed: string): TypedRolls {
   if (!parsed.ok) return parsed;
   const roll: PanelRoll = { formula: formatFormula(parsed.formula), sources: parsed.sources };
   // "4d6 drop lowest, Strength" has the comma before its name.
-  const label = parsed.label?.replace(/^[,;]\s*/, "");
+  const label = shown(parsed.label?.replace(/^[,;]\s*/, "") ?? "");
   if (!label) return { ok: true, rolls: [roll] };
   roll.label = label;
   // "1d20+5 save vs fire" is no damage, nor is one "vs 8d6 fire damage", and a roll with a type takes no Advantage when it is repeated (modeRepeat).

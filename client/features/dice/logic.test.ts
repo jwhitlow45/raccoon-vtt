@@ -274,6 +274,16 @@ describe("the field", () => {
   test("an operator before parentheses that hold dice or a number refuses the roll, and other remarks stay in the name", () => {
     for (const [text, from] of [
       ["2d6 fire damage plus (1d4 cold)", "plus (1d4 cold)"],
+      ["2d6 fire damage plus (a d4 cold)", "plus (a d4 cold)"],
+      ["2d6 fire + (the 1d4)", "+ (the 1d4)"],
+      ["2d6 fire damage add (another 2d4 cold)", "add (another 2d…"],
+      ["4d6 stats, add 3", "add 3"],
+      ["4d6 and add 1d4", "and add 1d4"],
+      ["4d6 stats and subtract 2", "subtract 2"],
+      ["4d6 stats, less two", "less two"],
+      ["4d6 stats plus three", "plus three"],
+      ["4d6 stats - three", "- three"],
+      ["4d6 stats minus 2 dice", "minus 2 dice"],
       ["2d6 fire + (1d4 cold)", "+ (1d4 cold)"],
       ["2d6 fire + ((1d4 cold))", "+ ((1d4 cold))"],
       ["2d6 fire + (+1d4 cold)", "+ (+1d4 cold)"],
@@ -356,96 +366,6 @@ describe("the field", () => {
     }
     assert.deepEqual(typedRolls("1d20+5 frie"), { ok: true, rolls: [{ formula: "1d20+5", sources: [], label: "frie" }] }, "a test has no damage type");
     assert.deepEqual(typedRolls("2d6 fire + 1d4 aid"), { ok: true, rolls: [{ formula: "2d6+1d4", label: "fire (aid)", type: "fire", sources: [] }] });
-  });
-
-  test("words that say which dice to drop or keep read as the short form, with the dice before them", () => {
-    for (const [text, formula, label] of [
-      ["4d6 drop lowest", "4d6kh3"],
-      ["4d6 drop the lowest", "4d6kh3"],
-      ["4d6, drop lowest", "4d6kh3"],
-      ["4d6 drop lowest 1", "4d6kh3"],
-      ["4d6 drop-lowest", "4d6kh3"],
-      ["4d6 Drop Low", "4d6kh3"],
-      ["4d6 (drop lowest)", "4d6kh3"],
-      ["4d6 dropping the two lowest dice", "4d6kh2"],
-      ["4d6 drop highest", "4d6kl3"],
-      ["4d6 keep highest 3", "4d6kh3"],
-      ["4d6 keep the best three", "4d6kh3"],
-      ["2d20 keep lowest", "2d20kl1"],
-      ["2d% keep highest", "2d100kh1"],
-      ["4d6 dl1", "4d6kh3"],
-      ["4d6 dl", "4d6kh3"],
-      ["1d20 DH", "1d20", "DH"],
-      // A name between or after, a number, more parts.
-      ["4d6 Strength, drop lowest", "4d6kh3", "Strength"],
-      ["4d6 drop lowest, Strength", "4d6kh3", "Strength"],
-      ["4d6 drop lowest STR, then DEX", "4d6kh3", "STR, then DEX"],
-      ["2d20+5 attack keep highest", "2d20kh1+5", "attack"],
-      ["4d6+2 drop lowest", "4d6kh3+2"],
-      ["4d6 drop lowest + 2", "4d6kh3+2"],
-      ["4d6 drop lowest plus 2", "4d6kh3+2"],
-      ["4d6 drop lowest + 4d6 drop lowest", "4d6kh3+4d6kh3"],
-      ["1d8+3 longsword + 2d6 drop lowest sneak attack", "1d8+3+2d6kh1", "longsword, sneak attack"],
-      // Words beside the short form that says the same.
-      ["4d6dl1 drop lowest", "4d6kh3"],
-      ["4d6kh3 (drop the lowest)", "4d6kh3"],
-      ["4d6dl1 best 3", "4d6kh3", "best 3"],
-      // No dice are dropped or kept here.
-      ["2d6 keep high ground", "2d6", "keep high ground"],
-      ["2d6 drop 10 feet", "2d6", "drop 10 feet"],
-      ["2d6 take the best shot", "2d6", "take the best shot"],
-      ["1d20+5 highest bidder", "1d20+5", "highest bidder"],
-      ["1d20 lowest", "1d20", "lowest"],
-    ] as const) assert.deepEqual(sentFor(text), { formula, sources: [], ...(label ? { label } : {}) }, text);
-    assert.deepEqual(sentFor("4d6 drop lowest fire"), { formula: "4d6kh3", label: "fire", type: "fire", sources: [] });
-    const two = typedRolls("2d6 fire + 4d6 drop lowest, 1d8 cold");
-    assert.deepEqual(two.ok && two.rolls.map((r) => [r.formula, r.type]), [["2d6+4d6kh3", "fire"], ["1d8", "cold"]]);
-    const read = readingOf("4d6, drop lowest");
-    assert.equal(read?.ok && read.text, "4d6kh3: 3 to 18");
-  });
-
-  test("words that say to drop or keep dice, but not for certain which, never roll them all: the refusal names the short form", () => {
-    for (const [text, short] of [
-      ["4d6 keep 3", "4d6kh3"],
-      ["4d6 drop 1", "4d6dl1"],
-      ["4d6 drop two dice", "4d6dl2"],
-      ["4d6 k3", "4d6kh3"],
-      ["4d6k3", "4d6kh3"],
-      ["4d6 best 3", "4d6kh3"],
-      ["4d6, best three of four", "4d6kh3"],
-      ["2d20 highest", "2d20kh1"],
-      ["2d20 (lowest)", "2d20kl1"],
-      ["2d20+5 take the highest", "2d20kh1"],
-      ["4d6 discard lowest", "4d6dl1"],
-      ["4d6 lowest dropped", "4d6dl1"],
-      ["4d6 without the lowest", "4d6dl1"],
-      ["4d6 w/o the highest", "4d6dh1"],
-      ["4d6 minus the lowest", "4d6dl1"],
-      ["4d6 - lowest", "4d6dl1"],
-      ["4d6 \u2013 the lowest", "4d6dl1"],
-      ["4d6 drop 2 lowest 1", "4d6dl2"],
-      ["4d6 (drop lowest", "4d6dl1"],
-      ["4d6 drop lowest and highest", "4d6dl1"],
-      ["4d6 drop lowest of 4d6", "4d6dl1"],
-      ["4d6+1d4 drop lowest", "4d6dl1"],
-      ["1d8+2d6 drop lowest", "2d6dl1"],
-      ["4d6kh3 drop highest", "4d6dh1"],
-      ["4d6kh3 keep highest 2", "4d6kh2"],
-      ["1d8+4d6kh3 drop highest", "4d6dh1"],
-      ["4d6 fire, best three of four", "4d6kh3"],
-      ["2d6 keep 3 dice", "2d6kh1"],
-      ["2d6, keep 3", "2d6kh1"],
-      ["4d6 best 5", "4d6kh1"],
-      ["1d20 highest bidder, 4d6 keep 3", "4d6kh3"],
-      ["2d6 fire + 4d6 best 3 cold", "4d6kh3"],
-      ["4d6 highest 3 for STR", "4d6kh3"],
-      ["4d6 keep 3 for STR", "4d6kh3"],
-      ["4d6 drop 1 die for STR", "4d6dl1"],
-      // One die is asked for as two.
-      ["1d20 keep highest", "2d20kh1"],
-      ["d20 drop lowest", "2d20dl1"],
-    ] as const) assert.deepEqual(typedRolls(text), { ok: false, error: `Write ${short}.` }, text);
-    assert.deepEqual(typedRolls("4d6 drop lowest 4"), { ok: false, error: "Keep 1 to all of the dice." });
   });
 
   test("an operator left in a name before a number, dice or another operator refuses the whole text, and says from where", () => {
@@ -761,7 +681,9 @@ describe("the field", () => {
         // What is dropped or kept can be said in words: right after its die, after the numbers and dice joined to it, or after the names.
         const inWords = slip === undefined && !number && keep !== "" && oneIn(2) ? pick(["die", "sum", "names"] as const) : undefined;
         const keepWords = () => {
-          const [verb, which] = [keep[0] === "k" ? pick(["keep", "keeping"]) : pick(["drop", "drops", "dropping"]), keep[1] === "h" ? pick(["highest", "best"]) : pick(["lowest", "worst"])];
+          // "best" and "worst" start names, so before one they leave the dice open.
+          const plainly = name !== "" && inWords !== "names";
+          const [verb, which] = [keep[0] === "k" ? pick(["keep", "keeping"]) : pick(["drop", "drops", "dropping"]), keep[1] === "h" ? pick(["highest", plainly ? "highest" : "best"]) : pick(["lowest", plainly ? "lowest" : "worst"])];
           const words = `${verb} ${pick(["", "the ", "1 ", "the one "])}${which}${pick(["", " die", " roll"])}`;
           return pick([` ${words}`, `, ${words}`, ` (${words})`]);
         };
@@ -769,7 +691,8 @@ describe("the field", () => {
         const typedDie = inWords ? die.slice(0, -keep.length) : die;
         const asTyped = (term: string) => (inWords && term.endsWith(die) ? `${typedDie}${inWords === "die" ? keepWords() : ""}` : term);
 
-        const gap = pick(["", " "]);
+        // "drop lowest-1" may count the dice.
+        const gap = inWords === "die" ? " " : pick(["", " "]);
         // A tight "+3" after a name is a magic item's, and "3 targets" after a comma counts them.
         if (join === "+" && named) join = " + ";
         if (number) join = join.replace(/a $/, "");
