@@ -11,6 +11,7 @@ import { namedId, ConsoleWatch, openSideTab, OpSocket, reopenRoom, Shots, sideTa
 import type { Handout } from "#shared/model.ts";
 import { A5, BANDS, LETTER, LETTER_WIDE, bandProblem, fontBoxDistance, pdfOf, shapeProblem, type PdfPage } from "./pdfFixture.ts";
 import { previewAs } from "./helpers/groups.ts";
+import { removeTwice } from "./helpers/pressAgain.ts";
 
 /**
  * PDF handouts end to end (docs/design/design-v1-pdf-handouts.md 11.3): a handout
@@ -689,8 +690,9 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
       "page 2's bytes were already in the library, so its upload made nothing",
     );
     assert.equal(answers[1]!.id, kept, "page 2 is not the kept image");
-    const cancel = block.getByRole("button", { name: "Cancel upload" });
-    await cancel.click();
+    // It asks first, since pages have gone up.
+    await removeTwice(block, "Cancel upload");
+    const cancel = block.getByRole("button", { name: "Cancel upload", exact: true });
     await waitFor("Cancel upload at work", async () => (await cancel.getAttribute("aria-busy")) === "true" || null);
     fourth.release();
     await shown(block, "Removed 3 pages.").waitFor({ timeout: 20_000 });
@@ -718,8 +720,8 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     await block.getByRole("button", { name: "Upload 6 pages", exact: true }).click();
     await waitFor("page 4's upload", () => hung);
     consoles.dm.allow = [/net::ERR_/];
+    await removeTwice(block, "Cancel upload");
     const pressed = Date.now();
-    await block.getByRole("button", { name: "Cancel upload" }).click();
     await shown(block, /^Page 4 was uploading and may remain in the library as a loose handout image, \d+ × \d+ px\.$/).waitFor({ timeout: 30_000 });
     const took = Date.now() - pressed;
     assert.ok(took >= 9_000 && took < 15_000, `Cancel ended ${took} ms after it was pressed, not about its 10 s grace`);
@@ -870,7 +872,7 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     const recovery = jobBlock("Torn map");
     await shown(recovery, "A PDF upload did not finish: Torn map, 3 pages are in the library.").waitFor({ timeout: 30_000 });
     await shots.take(dm, "pdf-recovery");
-    await recovery.getByRole("button", { name: "Remove them" }).click();
+    await removeTwice(recovery, "Remove them");
     await shown(recovery, "Removed 3 pages.").waitFor();
     const after = await libraryIds();
     assert.deepEqual([...before].filter((id) => !after.has(id)).sort(), [...ledger!.ids].sort(), "Remove them deleted other than the ledger's pages");
