@@ -882,12 +882,13 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
     }
   });
 
-  test("lp8fix-a. on a tablet and a phone held sideways, Delete asks with a red button that stands clear of the spot its opener was tapped, so a second tap there deletes nothing", async () => {
+  test("lp8fix-a. on a tablet, on a phone held sideways, and in the Token panel at half height on a small phone at 130%, Delete asks with a red button that stands clear of the spot its opener was tapped, so a second tap there deletes nothing", async () => {
     const bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
     const cell = { x: Math.floor(bounds.w / 2), y: Math.floor(bounds.h / 2) };
     for (const view of [
       { width: 820, height: 1180, scale: 1 },
       { width: 844, height: 390, scale: 1, side: 47, bottom: 21 },
+      { width: 320, height: 568, scale: 1.3 },
     ]) {
       const label = `${view.width} x ${view.height}`;
       const id = uuidv7();
@@ -899,17 +900,25 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
       await dm.touchscreen.tap(p.x, p.y);
       const bar = dm.getByRole("dialog", { name: `${boardName(id)} actions` });
       await bar.waitFor();
-      const opener = await barControl(bar, "Delete…");
+      const inPanel = view.scale > 1;
+      if (inPanel) await (await barControl(bar, "Details")).click();
+      const home = inPanel ? dm.getByRole("tabpanel", { name: "Token", exact: true }).or(dm.getByRole("region", { name: "Token", exact: true })) : bar;
+      const opener = inPanel ? home.locator("[data-away-row]").getByRole("button", { name: "Delete…", exact: true }) : await barControl(bar, "Delete…");
       await opener.scrollIntoViewIfNeeded();
-      await dm.waitForTimeout(250);
+      // The panel or the open part came up under the last tap, and takes none for a moment.
+      await dm.waitForTimeout(700);
       const was = await rectOf(opener);
       const spot = { x: (was.left + was.right) / 2, y: (was.top + was.bottom) / 2 };
       await dm.touchscreen.tap(spot.x, spot.y);
-      const sure = bar.getByRole("group", { name: /^Delete Zombie/ }).getByRole("button", { name: "Delete", exact: true });
+      const sure = home.getByRole("group", { name: /^Delete Zombie/ }).getByRole("button", { name: "Delete", exact: true });
       await sure.waitFor();
       await shots.take(dm, `dmphone-delete-asks-${view.width}x${view.height}`);
       const red = await rectOf(sure);
-      assert.ok(spot.x < red.left || spot.x > red.right || spot.y < red.top || spot.y > red.bottom, `${label}: the red button stands where its opener was tapped: ${JSON.stringify({ was, red })}`);
+      // As far off as two buttons stand apart, not only out of the finger's middle. A scroll place rounds by up to a pixel.
+      const clear = red.bottom <= was.top - 7 || red.top >= was.bottom || red.right <= was.left || red.left >= was.right;
+      assert.ok(clear, `${label}: the red button is not clear of where its opener was tapped: ${JSON.stringify({ was, red })}`);
+      const seen = await shownRect(sure);
+      assert.ok(seen.bottom - seen.top >= red.bottom - red.top - 1, `${label}: the red button is out of view: ${JSON.stringify({ red, seen })}`);
       await dm.touchscreen.tap(spot.x, spot.y);
       await dm.waitForTimeout(800);
       assert.ok(dmSocket.state?.tokens[id], `${label}: the second tap at the opener's spot deleted`);

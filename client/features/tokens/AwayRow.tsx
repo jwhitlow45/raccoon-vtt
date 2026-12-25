@@ -1,9 +1,7 @@
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Remove, RemoveStep, Together, type RemoveSign } from "../../components/kinds/index.ts";
-import { useSwapGuard } from "../../components/swapGuard.ts";
-import { nearInScrollBox } from "../../lib/reveal.ts";
+import { useQuestionUnder } from "../../components/questionUnder.ts";
 import { theme } from "../../lib/theme.ts";
-import { effectiveZoom } from "../device/layout.ts";
 import { useKeyed } from "./keyed.ts";
 
 /**
@@ -15,8 +13,8 @@ import { useKeyed } from "./keyed.ts";
  * It always asks first, since the right is where a thumb rests. The question
  * opens under the button, which stays where it is. A card or a page may have
  * to scroll for it, and its red button would then come up to where the finger
- * is. So it scrolls on until that spot is empty, into room kept under the
- * question. The second tap of a double tap does nothing there either.
+ * is. So it stands clear over that spot (components/questionUnder.ts), and the
+ * second tap of a double tap does nothing there either.
  */
 export function AwayRow(props: {
   /** The button's word, "Delete". */
@@ -35,49 +33,32 @@ export function AwayRow(props: {
 }) {
   const [asks, setAsks] = useState(false);
   const row = useRef<HTMLDivElement>(null);
-  const step = useRef<HTMLDivElement>(null);
-  const opener = useRef<HTMLSpanElement>(null);
-  /** Where the opener stood as it was pressed. */
-  const pressed = useRef<Edges | null>(null);
   const lostId = useId();
   const keyed = useKeyed();
-  const guard = useSwapGuard(asks ? "question" : "line");
-  useLayoutEffect(() => {
-    const el = step.current;
-    if (!asks || !el) return;
-    nearInScrollBox(el);
-    const red = Array.from(el.querySelectorAll("button")).at(-1);
-    const over = pressed.current && red ? overSpot(pressed.current, red.getBoundingClientRect()) : 0;
-    if (over === 0) return;
-    el.style.paddingBottom = `${over / effectiveZoom(el)}px`;
-    nearInScrollBox(el);
-  }, [asks]);
+  const under = useQuestionUnder(asks ? "asks" : null);
   const busy = props.busyWords === undefined ? {} : { busy: props.busy === true, busyWords: props.busyWords };
   return (
-    <div ref={row} data-away-row="" {...guard}>
+    <div ref={row} data-away-row="" {...under.around}>
       <Together>
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2) }}>
           <span id={lostId} style={{ flex: "1 1 140px", minWidth: 0, fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.textMuted, overflowWrap: "break-word" }}>
             {props.lost}
           </span>
-          <span ref={opener} style={{ display: "flex", minWidth: 0, marginInlineStart: "auto" }}>
+          <span style={{ display: "flex", minWidth: 0, marginInlineStart: "auto" }}>
             <Remove
               sign={props.sign}
               asks="step"
               {...(props.shortcut === undefined ? null : keyed.on(props.shortcut, props.children))}
               aria-expanded={asks}
               aria-describedby={lostId}
-              onRemove={() => {
-                pressed.current = opener.current?.getBoundingClientRect() ?? null;
-                setAsks(!asks);
-              }}
+              onRemove={() => setAsks(!asks)}
             >
               {props.children}
             </Remove>
           </span>
         </div>
         {asks ? (
-          <div ref={step}>
+          <div ref={under.step}>
             <RemoveStep {...busy} lost={props.question} onLeave={() => setAsks(false)} onRemove={() => props.onRemove(row.current)}>
               {props.children}
             </RemoveStep>
@@ -86,12 +67,4 @@ export function AwayRow(props: {
       </Together>
     </div>
   );
-}
-
-type Edges = Pick<DOMRectReadOnly, "left" | "top" | "right" | "bottom">;
-
-/** How much farther up a button must go, in px of the screen, to stand clear above the spot another was pressed at, and 0 where it is clear of it already. */
-export function overSpot(spot: Edges, now: Edges): number {
-  const apart = now.right <= spot.left || now.left >= spot.right || now.bottom <= spot.top || now.top >= spot.bottom;
-  return apart ? 0 : now.bottom - spot.top + theme.space(1);
 }

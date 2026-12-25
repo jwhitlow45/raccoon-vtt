@@ -9,7 +9,7 @@ const { createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { RoomProvider } = await import("../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
-const { AwayRow, overSpot } = await import("./AwayRow.tsx");
+const { AwayRow } = await import("./AwayRow.tsx");
 
 // The test page has no layout, so nothing scrolls.
 Object.assign(globalThis, { getComputedStyle: () => ({ overflowY: "visible" }) });
@@ -32,7 +32,7 @@ async function drawn() {
 
 /** One tap of a finger at a spot of the screen, `ms` into the page's life. */
 async function tap(on: PageElement, x: number, y: number, at: number): Promise<void> {
-  on.dispatchEvent(new PageEvent("click", { detail: 1, button: 0, pointerType: "touch", clientX: x, clientY: y, timeStamp: at }));
+  on.dispatchEvent(new PageEvent("click", { isTrusted: true, detail: 1, button: 0, pointerType: "touch", clientX: x, clientY: y, timeStamp: at }));
   await settled();
 }
 
@@ -78,16 +78,4 @@ describe("the last line of a creature's card, panel or page", () => {
     await tap(red(), 204, 298, performance.now() + PRESS_AGAIN_MS);
     assert.equal(r.removed.length, 1, "a tap once the question could be read counts");
   });
-});
-
-test("the question's red button goes on up where it would stand on the spot its opener was pressed at", () => {
-  const spot = { left: 669, top: 244, right: 776, bottom: 288 };
-  // At the foot of a card held sideways the question scrolls its button to where the opener stood.
-  const over = { left: 683, top: 244, right: 776, bottom: 288 };
-  const up = overSpot(spot, over);
-  assert.equal(up, 48);
-  const moved = { ...over, top: over.top - up, bottom: over.bottom - up };
-  assert.equal(overSpot(spot, moved), 0);
-  assert.equal(overSpot(spot, { ...over, top: 300, bottom: 344 }), 0, "under the opener it stays");
-  assert.equal(overSpot(spot, { ...over, left: 500, right: 600 }), 0, "beside it too");
 });
