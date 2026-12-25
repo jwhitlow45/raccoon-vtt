@@ -588,6 +588,15 @@ select:disabled {
   font-size: calc(16px / var(--rvtt-ui, 1)) !important;
 }
 
+/* A row whose controls stay beside it at any width (components/kinds/Go.tsx
+   GoRow `level`). Under 208 px its picture, 64 px wide in the widest, would
+   leave the name less than 80 px, so the picture goes. */
+@container rvtt-row (width < 208px) {
+  [data-row-picture] {
+    display: none !important;
+  }
+}
+
 /* Max HP and Temp HP (features/tokens/HpSection.tsx) stand side by side in
    two equal columns. Under 320 px a column cannot hold "Temp HP" beside
    its 88 px field, so both labels go above their fields at once and the

@@ -4,6 +4,7 @@ import { mainFloorId } from "#shared/rules/floors.ts";
 import { LIMITS } from "#shared/limits.ts";
 import { useSceneLoading } from "../../canvas/SceneLoading.tsx";
 import { aboutOf, Act, ActionRow, Fold, GoRow, Leave, Line, Main, OpenLine, Together, Type } from "../../components/kinds/index.ts";
+import type { Busy } from "../../components/kinds/Press.tsx";
 import { ListHead } from "../../components/ListHead.tsx";
 import { Loading, useDelayed } from "../../components/Loading.tsx";
 import { useMovedFocus } from "../../components/movedFocus.ts";
@@ -166,14 +167,16 @@ export function SceneList(props: {
     const name = scene.name || "Untitled";
     const awaited = moving === scene.id;
     const playersHere = scene.id === playerSceneId && !awaited;
+    // While arranging, two arrows stand beside the name, so the spinner's place is kept for it only once it turns.
+    const work: Busy = arranging && scene.id !== loadingId ? {} : { busy: scene.id === loadingId, busyWords: "Loading" };
     return (
       <li key={scene.id} data-search-page={recordPage("scene", scene.id)}>
         <Together dense>
           <GoRow
             index
+            level
             here={viewing}
-            busy={scene.id === loadingId}
-            busyWords="Loading"
+            {...work}
             leading={<SceneThumb scene={scene} />}
             detail={<RowDetail about={sceneRowDetail(scene, floorCounts.get(scene.id))} viewing={viewing} playersHere={playersHere} />}
             beside={arranging ? arrows(name, i > 0 ? () => reorder(moveScene(groups, scene.id, -1)) : null, i < group.scenes.length - 1 ? () => reorder(moveScene(groups, scene.id, 1)) : null) : <SceneMenuButton scene={scene} viewing={viewing} scenes={scenes} folders={folders} />}

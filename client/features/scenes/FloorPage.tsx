@@ -65,7 +65,10 @@ export function FloorPage(props: { floor: Scene; selectName: boolean; onBack(): 
   return (
     <div {...{ [FLOOR_ROOT_ATTR]: FLOOR_ROOTS.page }} data-shows={floor.floor?.level === 0 ? "lowest" : "above"} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(4), minWidth: 0 }}>
       <Line>
-        <Leave onClick={props.onBack}>Back to Floors</Leave>
+        <Leave sign="back" onClick={props.onBack}>
+          Back to Floors
+        </Leave>
+        <div style={{ flex: "1 1 96px", minWidth: 0, overflowWrap: "anywhere", fontSize: theme.font.input, fontWeight: theme.weight.strong, lineHeight: theme.leading.tight }}>{floor.floor.name}</div>
       </Line>
       <FloorName key={floor.id} floor={floor} others={floors} select={props.selectName} />
       {level === 0 ? null : (

@@ -169,6 +169,18 @@ describe("fe-scenes: the list of scenes and its pages", { timeout: 900_000 }, ()
       };
       await see("list");
       const row = (id: string) => panel.locator(`[data-search-page="scene:${id}"]`);
+      // Dots on a line of their own could be of the scene over them or of the one under them.
+      const strays = async (what: string) => {
+        for (const id of [run.keep, run.road, run.mill, run.cave]) {
+          const item = row(id);
+          const card = (await item.locator('[data-kind="goRow"]').boundingBox())!;
+          for (const box of await item.locator("[data-beside] button").evaluateAll((all) => all.map((el) => el.getBoundingClientRect().toJSON() as { x: number; y: number; height: number }))) {
+            const middle = box.y + box.height / 2;
+            if (box.x < card.x + card.width || middle < card.y || middle > card.y + card.height) lines.push(`${at} ${what}: a control stands beside no scene, at ${Math.round(middle)} px, the card from ${Math.round(card.y)} to ${Math.round(card.y + card.height)} px`);
+          }
+        }
+      };
+      await strays("list");
       const heights = async () => [(await row(run.keep).boundingBox())!.height, (await row(run.road).boundingBox())!.height];
       const was = await heights();
       const asks = panel.getByRole("group", { name: "Move players to Road?", exact: true });
@@ -191,6 +203,7 @@ describe("fe-scenes: the list of scenes and its pages", { timeout: 900_000 }, ()
       await button(panel, "Reorder").click();
       await button(panel, "Move Road up").waitFor();
       await see("arrange");
+      await strays("arrange");
       await dm.waitForTimeout(PAST);
       await button(panel, "Done").click();
       await dm.waitForTimeout(PAST);
@@ -280,6 +293,7 @@ describe("fe-scenes: the list of scenes and its pages", { timeout: 900_000 }, ()
     await focusIs("Rename folder Act two", "after Cancel");
     await dm.keyboard.press("Enter");
     await panel.getByRole("textbox", { name: "Folder name" }).fill("Act one");
+    await dm.waitForTimeout(PAST);
     await dm.keyboard.press("Enter");
     await focusIs("Rename folder Act one", "after the new name");
 

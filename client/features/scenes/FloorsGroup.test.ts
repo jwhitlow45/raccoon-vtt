@@ -180,3 +180,14 @@ describe("the Floors group's Generate a dungeon", () => {
     assert.equal(after(map("dungeon"), add, hide, show)(dialog), undefined);
   });
 });
+
+test("the way back from a floor's page wears its arrow, beside the floor's name", async () => {
+  const { FloorPage } = await import("./FloorPage.tsx");
+  const state = tower();
+  const page = inRoom(state, UPPER, createElement(FloorPage, { floor: state.scenes[UPPER]!, selectName: false, onBack() {} }));
+  const back = page.slice(page.indexOf('data-kind="leaveIcon"'));
+  const end = back.indexOf("</button>");
+  assert.match(back.slice(0, end), /aria-label="Back to Floors"/);
+  // The arrow's words show over it on hover, then comes the name.
+  assert.match(back.slice(end).replace(/<[^>]*>/g, " "), new RegExp(`^\\s*Back to Floors\\s+${state.scenes[UPPER]!.floor!.name}\\s`));
+});

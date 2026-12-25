@@ -77,6 +77,11 @@ export function GoLink(props: { children: ReactNode; href?: string; out?: boolea
  * `beside` it, each with its own 44 px, and a bin 16 px clear of both. The
  * rest go into three dots.
  *
+ * They go onto a line of their own where they would leave the name too little
+ * room. With `level` they stay beside it at any width, and the picture goes
+ * instead: for icons without words, of which nobody could tell whether they
+ * belong to the row over them or to the one under them.
+ *
  * `index` leaves out the arrow, for a list in which every row goes
  * somewhere. `line` is the form without a box, for a list that is a menu of
  * the page. `out` is for what opens in a new tab, as on a Go. `why` says why
@@ -92,6 +97,7 @@ export function GoRow(props: Busy & {
   /** A value or a tag at its end, before the arrow. Never a control. */
   value?: ReactNode;
   beside?: ReactElement | readonly [ReactElement, ReactElement];
+  level?: boolean;
   here?: boolean;
   index?: boolean;
   line?: boolean;
@@ -108,7 +114,7 @@ export function GoRow(props: Busy & {
   // Off by its own `why`, it keeps the focus, so a keyboard reaches the words that say why.
   const inert = !held && props.why !== undefined;
   const off = held || inert;
-  const { busy, here, line, out } = props;
+  const { busy, here, level, line, out } = props;
   const arrow = out ? SIGNS.out : SIGNS.goes;
   const { style, ...marks } = wear(line ? "goLine" : "goRow", off ? "off" : busy ? atWork(here === true) : here ? "chosen" : "rest");
   const detail = props.why ?? props.detail;
@@ -132,7 +138,7 @@ export function GoRow(props: Busy & {
       }}
       style={{ ...style, ...FILL, ...(detail && !line ? { minHeight: WITH_DETAIL } : null) }}
     >
-      {props.leading ? <span style={{ flex: "none", display: "grid", placeItems: "center" }}>{props.leading}</span> : null}
+      {props.leading ? <span data-row-picture="" style={{ flex: "none", display: "grid", placeItems: "center" }}>{props.leading}</span> : null}
       <span data-lines="" style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: theme.space(0.5), lineHeight: theme.leading.tight }}>
         <Words style={{ overflowWrap: "break-word" }}>{props.children}</Words>
         {out ? <SaysNewTab /> : null}
@@ -142,7 +148,7 @@ export function GoRow(props: Busy & {
           </Words>
         ) : null}
         {/* Draws nothing. The row counts as this wide when it is decided whether the controls fit beside it, and may still be narrower on a line of its own. */}
-        {props.beside ? <span aria-hidden style={{ width: NAME_ROOM, maxWidth: "100%", marginTop: -theme.space(0.5) }} /> : null}
+        {props.beside && !level ? <span aria-hidden style={{ width: NAME_ROOM, maxWidth: "100%", marginTop: -theme.space(0.5) }} /> : null}
       </span>
       {props.value !== undefined ? <span style={{ flex: "none", display: "flex", alignItems: "center", fontSize: theme.font.body14, fontWeight: theme.weight.regular, color: quiet }}>{props.value}</span> : null}
       {/* The spinner takes the arrow's place, and an index keeps that place only where it can be busy. */}
@@ -159,8 +165,8 @@ export function GoRow(props: Busy & {
     );
   }
   return (
-    <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "flex-end", alignItems: "center", gap: KIND_SIZES.between, minWidth: 0 }}>
-      <div style={{ display: "flex", flex: "1 1 min-content", minWidth: 0 }}>
+    <div style={{ display: "flex", flexWrap: level ? "nowrap" : "wrap", justifyContent: "flex-end", alignItems: "center", gap: KIND_SIZES.between, minWidth: 0 }}>
+      <div style={{ display: "flex", minWidth: 0, ...(level ? LEVEL_FILL : { flex: "1 1 min-content" }) }}>
         {fill}
         {said}
       </div>
@@ -173,6 +179,8 @@ export function GoRow(props: Busy & {
 
 /** What a row keeps for the name itself, past its picture, its sides and its arrow. The controls beside it go onto a line of their own before they take it, as on a phone at 200%. */
 const NAME_ROOM = 120;
+/** With `level`, globals.css takes the picture out of a row too narrow for both it and a name. */
+const LEVEL_FILL: CSSProperties = { flex: "1 1 0", containerType: "inline-size", containerName: "rvtt-row" };
 /** A row that says more under its name. */
 const WITH_DETAIL = 56;
 const FILL: CSSProperties = { display: "flex", alignItems: "center", gap: theme.space(3), flex: 1, width: "100%", minWidth: 0, textAlign: "start" };
