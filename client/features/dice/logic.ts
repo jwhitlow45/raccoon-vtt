@@ -219,8 +219,8 @@ function wordsType(label: string): DamageType | undefined {
 export type TypedRolls = { ok: true; rolls: PanelRoll[] } | { ok: false; error: string };
 
 const TYPES = DAMAGE_TYPES.join("|");
-/** "plus 3" and "plus 1d6" add as a "+" does. */
-const PLUS_WORD = /\bplus\s+(?=\d|d\d|d%)/gi;
+/** "plus 3" and "minus 1d6" read as "+" and "-" do. */
+const signed = (words: string) => words.replace(/\b(plus|minus)\s+(?=\d|d\d|d%)/gi, (_, word: string) => (word.toLowerCase() === "plus" ? "+ " : "- "));
 /** Dice, with a number before them or not: "2d6", "d8", "3 + 1d6". */
 const DICE_NEXT = "(?:\\d+\\s*[+\\-\\u2212]\\s*)*\\d*d(?:\\d|%)";
 /** The start of a number, which "2nd" is not. */
@@ -274,16 +274,18 @@ const TIME_AHEAD = /^\s*(?:rounds?|turns?|minutes?|hours?|days?|weeks?)\b/i;
 const TABLE_AHEAD = /^\s*(?:\S+\s+){0,3}(?:table|chart|list)\b/i;
 /** Before a type, a die that lacks its sides is still a die: "dQ cold", "d#+1 cold". */
 const TYPE_NEXT = `(?:\\s*[+\\-\\u2212]\\s*\\d+)*\\s+(?:${TYPES})\\b`;
-/** Dice but for a slip, as a whole word that no name is: "2dd8", "1dx", "3d", "ld8", "dQ cold". */
+/** Dice but for a slip, as a whole word that no name is: "2dd8", "1dx", "3d", "ld8", and before a type "dQ cold", "sd8 cold". "DC15 cold" is a save. */
 const SLIP = [
   `\\d[\\dlox?]*d+(?!ays?\\b)[\\p{L}\\d?]*`,
   `(?:an?\\s*|[liox?])?d+\\d`,
-  `(?:(?:an?|the|my)\\s+)?[\\dliox?]*d+(?:[lio]?[\\dx?#]|\\p{L})?(?=${TYPE_NEXT})`,
+  `(?:(?:an?|the|my)\\s+)?(?:[\\dliox?]*d+(?:[lio]?[\\dx?#]|\\p{L})?|\\d*\\p{L}?d(?!c)\\p{L}?(?:\\d+|%))(?=${TYPE_NEXT})`,
 ].join("|");
-/** An operator adds, so sides that are none are a slip there too: "+ dQ", "- d". "DC", "do" and "Dr" are words, and the "D" of "D&D" or "D. Smith" is no die. */
-const SLIP_ADDED = `(?:[liox?]?d+[lio]?[\\dx?#][\\dliox?#]*|d+(?:(?![aceijmoru])\\p{L})?)(?![\\p{L}\\p{N}'\\u2019.]|\\s?&|[-/]\\p{L})`;
+/** After an operator, any word of letters and digits left once the dice are read could be a die with a slip: "sd8", "dq8", "DC15". "2nd" is a name. */
+const MIXED = `(?:(?:an?|the|my)\\s+)?(?!\\d+(?:st|nd|rd|th)\\b)(?=[\\p{L}\\d?]*[\\d%])(?=[\\d?]*\\p{L})`;
+/** After an operator, sides that are none are a slip too: "+ dQ", "- d". "DC", "do" and "Dr" are words, and the "D" of "D&D" or "D. Smith" is no die. */
+const NO_SIDES = `[x?]*d+(?:[x?#]+|(?![aceijmoru])\\p{L})?(?![\\p{L}\\p{N}'\\u2019.]|\\s?&|[-/]\\p{L})`;
 /** Joined to the roll and dice but for a slip. After a comma or "and" a name may follow, "History, D&D lore", so only what is no word counts there. */
-const NEAR_DICE = new RegExp(`(?:\\+|(?<=^|[\\s,;&])[-\\u2212]|\\bplus\\b)\\s*(?:${SLIP}|${SLIP_ADDED})|(?:${COMMA}|\\b(?:and|with)\\b)\\s*(?:${SLIP})`, "iu");
+const NEAR_DICE = new RegExp(`(?:\\+|(?<=^|[\\s,;&])[-\\u2212]|\\b(?:plus|minus)\\b)\\s*(?:${SLIP}|${MIXED}|${NO_SIDES})|(?:${COMMA}|\\b(?:and|with)\\b)\\s*(?:${SLIP})`, "iu");
 
 /**
  * Whether words hold something their writer expects to be rolled: dice, or
@@ -295,7 +297,7 @@ const NEAR_DICE = new RegExp(`(?:\\+|(?<=^|[\\s,;&])[-\\u2212]|\\bplus\\b)\\s*(?
  * a name is a magic item's ("Longsword +1").
  */
 function holdsMore(words: string, rolled: Formula): boolean {
-  const said = words.replace(/\([^)]*\)/g, " ").replace(PLUS_WORD, "+ ");
+  const said = signed(words.replace(/\([^)]*\)/g, " "));
   const sizes = new Set(rolled.map((term) => (term.kind === "dice" ? term.sides : 0)));
   let left = "";
   let end = 0;
@@ -372,8 +374,8 @@ function severalRolls(first: Formula, words: string): TypedRolls {
   const refused = (why: string, from: string): TypedRolls => ({ ok: false, error: `${why}: ${from.trim().length > 18 ? `${cutText(from.trim(), 17)}…` : from.trim()}` });
   const unread = (from: string) => refused("Not understood", from);
   const parts: { terms: Formula; type?: DamageType; said?: string; name?: string; count?: boolean }[] = [{ terms: first }];
-  // The scan takes a comma glued to a number for a typo.
-  let rest = words.replace(/(?<=\d)[,;&]/g, " $&").replace(PLUS_WORD, "+ ");
+  // The scan takes a comma glued to a term for a typo.
+  let rest = signed(words.replace(/(?<=[\d%](?:[kd][hl])?)[,;&]/gi, " $&"));
   for (;;) {
     const part = parts.at(-1)!;
     const typed = TYPE_AHEAD.exec(rest);
