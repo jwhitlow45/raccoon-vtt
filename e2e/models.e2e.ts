@@ -818,7 +818,7 @@ describe("3D models on token pictures", { concurrency: false }, () => {
     await (await barControl(bar(pat, "Thorn"), "Details")).click();
     const panel = tokenPanel(pat);
     await openGroup(panel, "Image");
-    await panel.getByRole("button", { name: "3D model", exact: true }).click();
+    await panel.getByRole("button", { name: "3D model…", exact: true }).click();
     const sheet = modelSheet(pat);
     await sheet.getByRole("img", { name: /^The model, seen from / }).waitFor();
     const remove = (await sheet.getByRole("button", { name: "Remove model", exact: true }).elementHandle())!;
