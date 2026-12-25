@@ -1,4 +1,4 @@
-import { page, place, pointer, settled, type PageElement } from "../../components/testing/dom.ts";
+import { assertFocus, page, place, pointer, press, settled, type PageElement } from "../../components/testing/dom.ts";
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import { createStore } from "zustand/vanilla";
@@ -12,6 +12,7 @@ const { createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { RoomProvider } = await import("../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
+const { openerNow } = await import("../../lib/opener.ts");
 const { PartyLongRest } = await import("./CharactersPanel.tsx");
 
 // The test page has no layout, so nothing scrolls.
@@ -38,14 +39,16 @@ function party(hp: { bree: number; moss: number; thorn: number }, t = DAY): Room
   });
 }
 
-/** The party's Long Rest drawn for real, in a panel that has stood for longer than a question waits. */
+/** The party's Long Rest drawn for real, in a panel with a title and a field, that has stood for longer than a question waits. */
 async function drawn(view: RoomState) {
   const at = place();
   const root = createRoot(at.root as never);
   const sent: ClientOp[] = [];
   const state = (v: RoomState) => ({ view: v, floorView: v, confirmed: v, you: DM, roomId: "r1", sceneId: "g", connection: "open", pending: [], online: [], local: { selectedIds: [], multi: false } });
   const store = createStore(() => state(view));
-  root.render(createElement(RoomProvider, { store: store as never, actions: { dispatch: (op: ClientOp) => sent.push(op), newId: () => "new" } as never, ui: {} as never, children: createElement(RoomScopeProvider, { scope: new RoomScope(), children: createElement(PartyLongRest) }) }));
+  // As the room does before anything opens in it (useOpenerRecord).
+  openerNow();
+  root.render(createElement(RoomProvider, { store: store as never, actions: { dispatch: (op: ClientOp) => sent.push(op), newId: () => "new" } as never, ui: {} as never, children: createElement(RoomScopeProvider, { scope: new RoomScope(), children: createElement("section", { "data-focus-home": "", tabIndex: -1 }, createElement(PartyLongRest), createElement("input")) }) }));
   await settled();
   leave = () => {
     root.unmount();
@@ -61,6 +64,8 @@ async function drawn(view: RoomState) {
   };
   return {
     root: at.root,
+    title: () => at.root.querySelector("[data-focus-home]")!,
+    field: () => at.root.querySelectorAll("input").at(-1)!,
     button,
     names: () => buttons().map((b) => b.textContent),
     rested: () => sent.flatMap((op) => (op.t === "actor.rest" && "characterId" in op.target ? [op.target.characterId] : [])),
@@ -152,5 +157,47 @@ describe("the party's Long Rest, asked in a panel that has stood a while", () =>
     await r.room(party({ bree: 2, moss: 0, thorn: 7 }));
     await pointer(r.button(FINISH), { at: asked + PRESS_AGAIN_MS + 50 });
     assert.deepEqual(r.rested().sort(), ["bree", "thorn"]);
+  });
+});
+
+describe("the focus, once the party's Long Rest card has closed", () => {
+  const two = party({ bree: 4, moss: 0, thorn: 7 });
+  /** The card, long enough up that Finish counts, with the focus on it. */
+  async function up() {
+    const r = await drawn(two);
+    r.button(OPEN).focus();
+    await press("Enter");
+    assertFocus(r.button(FINISH));
+    return r;
+  }
+
+  test("is on the button that opened it, by Finish and by Cancel", async () => {
+    for (const by of [FINISH, "Cancel"]) {
+      const r = await up();
+      await pointer(r.button(by), { at: performance.now() + PRESS_AGAIN_MS + 50 });
+      assertFocus(r.button(OPEN), by);
+      leave();
+    }
+  });
+
+  test("is there too where the card closed by itself, for others who would rest", async () => {
+    const r = await up();
+    await r.room(party({ bree: 0, moss: 4, thorn: 7 }));
+    assertFocus(r.button(OPEN));
+  });
+
+  test("is on the panel's title where nobody is left to rest, since the button is off", async () => {
+    const r = await up();
+    await r.room(party({ bree: 0, moss: 0, thorn: 0 }));
+    assert.ok(r.button(OPEN).disabled);
+    assertFocus(r.title());
+  });
+
+  test("stays in a field somebody has gone on to", async () => {
+    const r = await up();
+    r.field().focus();
+    await r.room(party({ bree: 0, moss: 4, thorn: 7 }));
+    assert.deepEqual(r.names(), [OPEN]);
+    assertFocus(r.field());
   });
 });

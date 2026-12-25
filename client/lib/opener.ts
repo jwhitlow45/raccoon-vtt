@@ -299,12 +299,14 @@ export function pageHome(from: Element | null = null): HTMLElement | null {
 /**
  * Where focus goes when a layer closes (contract 1.2 steps 3, 5 and 6): its
  * opener, followed back and found again, else the home the opener sat in,
- * else the page home. `scope` is where to look for the opener again.
+ * else the page home. An opener that is off by now, as "Long Rest for the
+ * party" is with nobody left to rest, takes no focus and counts as gone.
+ * `scope` is where to look for the opener again.
  */
 export function returnTarget(opener: Opener | null, scope: HTMLElement | null = document.body): HTMLElement | null {
   const chained = openerChain(opener);
   const found = findOpener(scope, chained);
-  if (canFocus(found)) return found;
+  if (canFocus(found) && (found as HTMLButtonElement).disabled !== true) return found;
   const home = chained?.home;
   const fromHome = home?.isConnected ? homeOf(home) : null;
   if (canFocus(fromHome)) return fromHome;

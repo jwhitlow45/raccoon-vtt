@@ -16,6 +16,7 @@ import { useAnswersOnceRead } from "../../components/useAnswers.ts";
 import { AskingLine, useAskingPlace } from "../../components/useAskingPlace.tsx";
 import { SHOWS_ATTR } from "../../lib/doubleTap.ts";
 import { handFocusNow, pressedControl } from "../../lib/handFocus.ts";
+import { useReturnOnClose } from "../../lib/opener.ts";
 import { useUnsavedSince } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import { hpDisplay, hpText, initials } from "../../lib/tokenView.ts";
@@ -283,6 +284,9 @@ export function PartyLongRest() {
   /** Who would rest and how many, as last drawn, or null while the card is shut. */
   const [asked, setAsked] = useState<{ who: string; count: number } | null>(null);
   const asking = asked !== null;
+  // However the card closes, focus in it goes back to its button, or to the panel's title while nobody can rest. It reads what opened the card, so it runs before Finish takes the focus.
+  const card = useRef<HTMLDivElement>(null);
+  useReturnOnClose(card, asking);
   // The press takes its own button away, so focus goes to the card's Finish, as the room search's case has it (docs/design/design-v1-qol.md 8), never to the page.
   const finish = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
@@ -335,6 +339,9 @@ export function PartyLongRest() {
   }
   return (
     <div
+      // Never the button's own line drawn anew, or it would not leave the page as it closes (useReturnOnClose).
+      key="card"
+      ref={card}
       // The card stands in the button's place with the focus on Finish, which the second half of a double press must not take.
       {...{ [SHOWS_ATTR]: "party-rest" }}
       style={{
