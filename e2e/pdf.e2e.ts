@@ -780,7 +780,7 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     await showing.waitFor();
     await shots.take(dm, "pdf-job-beside-a-showing");
     // Hide stops showing it to players (docs/design/design-v1-icons.md 2.3).
-    await showing.getByRole("button", { name: "Hide", exact: true }).click();
+    await showing.getByRole("button", { name: "Hide Long book", exact: true }).click();
     await showing.waitFor({ state: "detached" });
 
     // An image uploaded in the form meanwhile goes before the job's next page.
@@ -1014,7 +1014,7 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     await thumb.click();
     const view = viewer(dm, "Strange letter");
     await view.waitFor();
-    await view.getByText("To Everyone, 3 pages. Showing now.").waitFor();
+    await view.getByText("To the party, 3 pages. Showing now.").waitFor();
     await indicatorIs(view, "1 of 3", "the DM's view of the showing");
     await view.getByRole("button", { name: "Next page" }).click();
     await indicatorIs(view, "2 of 3", "Next page in the DM's view");
