@@ -2,7 +2,6 @@ import { useState, type FormEvent } from "react";
 import { generatePassphrase } from "#shared/passphrase.ts";
 import { Card, ErrorText, Field } from "../../components/Field.tsx";
 import { ActFile, ActionRow, FillIn, Leave, Line, Main } from "../../components/kinds/index.ts";
-import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { besideCheck, CHECK_WAIT, useTurnstile } from "../../components/Turnstile.tsx";
 import { api } from "../../lib/api.ts";
 import { rememberedName, rememberName } from "../../lib/device.ts";
@@ -35,8 +34,6 @@ export function ImportRoomCard(props: { onImported(created: Created): void }) {
   const turnstile = useTurnstile();
   const fileProblem = file ? importFileProblem(file) : null;
   const pwProblem = password.length > 0 ? passwordProblem(password) : null;
-  // The form comes up where Import from a backup was, so the second tap of a double tap would open the file picker.
-  const guard = usePressGuard([`${open}`]);
 
   if (leftOut) {
     return (
@@ -53,15 +50,13 @@ export function ImportRoomCard(props: { onImported(created: Created): void }) {
     return (
       <Card title="Import a room">
         <p style={{ margin: 0, color: theme.color.textMuted, fontSize: theme.font.body14 }}>Restore a room from a backup file that a DM downloaded.</p>
-        <div {...guard}>
-          <ActionRow
-            main={
-              <Main solid={false} onClick={() => setOpen(true)}>
-                Import from a backup
-              </Main>
-            }
-          />
-        </div>
+        <ActionRow
+          main={
+            <Main solid={false} onClick={() => setOpen(true)}>
+              Import from a backup
+            </Main>
+          }
+        />
       </Card>
     );
   }
@@ -117,7 +112,7 @@ export function ImportRoomCard(props: { onImported(created: Created): void }) {
 
   return (
     <Card title="Import a room">
-      <form {...guard} onSubmit={submit} style={{ display: "grid", gap: theme.space(3) }}>
+      <form onSubmit={submit} style={{ display: "grid", gap: theme.space(3) }}>
         <div style={{ display: "grid", gap: theme.space(1) }}>
           <span style={{ fontSize: theme.font.body14, fontWeight: theme.weight.strong }}>Backup file</span>
           <Line>

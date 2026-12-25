@@ -434,7 +434,7 @@ function PickPlayer(props: {
   const stand = useTagsStand(props.answeredAt);
   const swatches = memberSwatches({ players, dmColors: props.dmColors });
   const colorLabel = useId();
-  // The list comes up where Next was, and a removed player's row takes the next one up with it. The second tap of a double tap there would join as somebody else.
+  // The list comes up where Next was, once the server has answered, and a removed player's row takes the next one up with it. A tap on Next again, by somebody who waited, would join as somebody else.
   const [up, setUp] = useState(false);
   useEffect(() => setUp(true), []);
   const guard = usePressGuard([`${up}`, ...players.map((p) => p.id)]);

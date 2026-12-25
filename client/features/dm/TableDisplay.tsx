@@ -4,7 +4,6 @@ import { Act, ActionRow, Acts, Fold, GoLink, Leave, Line, Main, Part, TurnOn } f
 import { Notice } from "../../components/Notice.tsx";
 import { Help } from "../../components/Panel.tsx";
 import { QrCode } from "../../components/QrCode.tsx";
-import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { api, ApiError, type DisplayCode } from "../../lib/api.ts";
 import { useShareOrigin } from "../../lib/shareOrigin.ts";
 import { theme } from "../../lib/theme.ts";
@@ -74,9 +73,6 @@ export function TableDisplaySection(props: { fold: { open: boolean; onToggle(): 
     );
   };
 
-  // Done takes the code's card away, and a second tap would open a window by the button that comes up there.
-  const guard = usePressGuard([code ? "code" : "none"]);
-
   return (
     <Fold title="Table display" {...props.fold} keep value={displaysSummary(displays)} search="dm.display">
       <Help>
@@ -95,20 +91,18 @@ export function TableDisplaySection(props: { fold: { open: boolean; onToggle(): 
       >
         Show my view on the table display
       </TurnOn>
-      <div {...guard}>
-        {code ? (
-          <CodeCard code={code} minting={busy === "add"} onAnother={() => void mint("add", setCode)} onDone={() => setCode(null)} />
-        ) : (
-          <Acts>
-            <Act search="dm.display.add" busy={busy === "add"} busyWords="Making a code" disabled={busy === "open" || preview} onClick={() => void mint("add", setCode)}>
-              Add a TV
-            </Act>
-            <Act search="dm.display.open" busy={busy === "open"} busyWords="Opening" disabled={busy === "add" || preview} onClick={openHere}>
-              Open on this device
-            </Act>
-          </Acts>
-        )}
-      </div>
+      {code ? (
+        <CodeCard code={code} minting={busy === "add"} onAnother={() => void mint("add", setCode)} onDone={() => setCode(null)} />
+      ) : (
+        <Acts>
+          <Act search="dm.display.add" busy={busy === "add"} busyWords="Making a code" disabled={busy === "open" || preview} onClick={() => void mint("add", setCode)}>
+            Add a TV
+          </Act>
+          <Act search="dm.display.open" busy={busy === "open"} busyWords="Opening" disabled={busy === "add" || preview} onClick={openHere}>
+            Open on this device
+          </Act>
+        </Acts>
+      )}
       {blocked ? (
         <Notice role="status">
           The browser kept the new window from opening.{" "}

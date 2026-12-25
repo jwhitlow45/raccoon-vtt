@@ -7,7 +7,6 @@ import { Act, ActFile, ActionRow, Acts, ChooseCards, Go, Leave, Line, Main, Part
 import { Loading } from "../../components/Loading.tsx";
 import { Help } from "../../components/Panel.tsx";
 import { DotLabel } from "../../components/Row.tsx";
-import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { Tag } from "../../components/Tag.tsx";
 import { api, ApiError, type AssetRow } from "../../lib/api.ts";
 import { theme } from "../../lib/theme.ts";
@@ -194,8 +193,6 @@ export function ShowHandoutForm(props: {
   const [starter, setStarter] = useState(false);
   const [libraryFailed, setLibraryFailed] = useState(false);
   const starterButton = useRef<HTMLButtonElement>(null);
-  // Chosen players puts the names in where the finger is, so the second tap of a double tap ticked one of them.
-  const guard = usePressGuard([audience]);
   // A PDF saved while the form is open with nothing picked is picked at once, its title too unless one was typed (4.1.5).
   const savedDocId = pdf.job?.phase.k === "saved" ? pdf.job.docId : null;
   const savedDocHere = savedDocId !== null && props.docs[savedDocId] !== undefined;
@@ -471,7 +468,7 @@ export function ShowHandoutForm(props: {
           players.length === 0 ? (
             <Help>No players have joined yet.</Help>
           ) : (
-            <div {...guard} role="group" aria-label="Players to show it to" style={{ display: "grid" }}>
+            <div role="group" aria-label="Players to show it to" style={{ display: "grid" }}>
               {players.map((p) => (
                 <TickBox
                   key={p.id}
