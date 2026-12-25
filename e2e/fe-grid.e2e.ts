@@ -220,7 +220,7 @@ describe("Line up grid's Done", { timeout: 240_000 }, () => {
     await dm.getByRole("button", { name: "Menu", exact: true }).tap();
     const inRoom = new URL(dm.url()).pathname;
     await menu.getByRole("button", { name: /^Leave room/ }).tap();
-    const asks = menu.getByRole("group", { name: "Leave the room" });
+    const asks = menu.getByRole("group", { name: /Leave anyway\?/ });
     await asks.getByText("You still have to finish lining up the grid. Leave anyway? You lose what you typed or picked.", { exact: true }).waitFor();
     await pressSettled();
     await shots.take(dm, "fe10grid-leave-room-asks");

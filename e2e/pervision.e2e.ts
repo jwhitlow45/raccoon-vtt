@@ -1632,7 +1632,7 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
     }
   });
 
-  test("va-9. a handout uploaded and picked in Show a handout holds the update's reload with another tab in view, first as an upload and then by its form's buttons, and Cancel reloads once", async () => {
+  test("va-9. a handout uploaded in Show a handout holds the update's reload with its dialog closed and another tab in view, then by the dialog's own buttons once it is picked, and Cancel reloads once", async () => {
     const page = await dmContext.newPage();
     const watch = new ConsoleWatch("dm page with a handout");
     watch.attach(page);
@@ -1650,12 +1650,13 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
       await page.getByRole("status", { name: "Connected" }).first().waitFor();
       await openSideTab(page, "DM");
       await page.getByRole("button", { name: "Show a handout", exact: true }).click();
-      const form = page.getByRole("group", { name: "Show a handout" });
+      const form = page.getByRole("dialog", { name: "Show a handout", exact: true });
       const picture = await sharp({ create: { width: 320, height: 200, channels: 3, background: "#7a5230" } }).png().toBuffer();
       await form.getByLabel("Upload a file").setInputFiles({ name: "The old map.png", mimeType: "image/png", buffer: picture });
       await form.getByText("Uploading…", { exact: true }).waitFor();
-      await openSideTab(page, "Dice");
+      await form.getByRole("button", { name: "Cancel", exact: true }).click();
       await form.waitFor({ state: "detached" });
+      await openSideTab(page, "Dice");
       own.updated = true;
       own.close();
       await waitFor("the page told of the update", () => own.told > 0 || null);
@@ -1668,9 +1669,9 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
       assert.equal(loads, 1, "the page reloaded over the upload");
       // A form that opens again meanwhile is still busy with it.
       await openSideTab(page, "DM");
+      await page.getByRole("button", { name: "Show a handout", exact: true }).click();
       await form.getByText("Uploading…", { exact: true }).waitFor();
       assert.equal(await form.getByRole("button", { name: "Show", exact: true }).isDisabled(), true);
-      await openSideTab(page, "Dice");
       send();
       await notice("you show or cancel your handout").waitFor();
       await page.waitForTimeout(2_500);
@@ -1679,8 +1680,7 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
       assert.deepEqual(alignmentLines(await measureAlignment(notice("you show or cancel your handout")), "va-9"), []);
       await shots.take(page, "va-9-update-waits-handout");
 
-      await openSideTab(page, "DM");
-      await form.getByRole("button", { name: "Change", exact: true }).waitFor();
+      await form.getByRole("button", { name: "Change…", exact: true }).waitFor();
       assert.equal(await form.getByLabel("Title").inputValue(), "The old map");
       await form.getByRole("button", { name: "Cancel", exact: true }).click();
       await waitFor("the page to reload", () => loads === 2 || null);
