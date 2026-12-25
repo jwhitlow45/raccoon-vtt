@@ -1,4 +1,4 @@
-import { place, pointer, settled, type PageElement } from "./testing/dom.ts";
+import { PageElement, place, pointer, settled, type } from "./testing/dom.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, test } from "node:test";
@@ -26,6 +26,10 @@ const { SceneList } = await import("../features/scenes/SceneList.tsx");
 const { ArrivalNotice } = await import("../features/scenes/ArrivalNotice.tsx");
 const { sceneMade } = await import("../features/scenes/arrival.ts");
 const { escapeStepsSlot } = await import("../lib/escape.ts");
+const { dmMenuSections, itemsOf } = await import("../pages/chipMenus.ts");
+const Chips = await import("../pages/ChipMenus.tsx");
+const { SearchSheetHost } = await import("../features/search/SearchSheet.tsx");
+const { setSearchSheet } = await import("../state/shortcuts.ts");
 const { RoomProvider } = await import("../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../state/scope.ts");
 
@@ -42,6 +46,7 @@ const { RoomScope, RoomScopeProvider } = await import("../state/scope.ts");
 
 // The test page has no layout, so nothing scrolls.
 Object.assign(globalThis, { getComputedStyle: () => ({ overflowY: "visible", width: "0px" }) });
+Object.assign(PageElement.prototype, { scrollIntoView() {} });
 
 let leave = () => {};
 afterEach(() => leave());
@@ -257,6 +262,55 @@ describe("the room changes under a question", () => {
     await press(r.button(/^Move players anyway/), 2 * LATER);
     assert.deepEqual(r.sent, [{ t: "room.setPlayerScene", sceneId: "s1" }]);
   });
+
+  /** The DM menu. It stands in a popover, as the Line above does, so its lines are drawn as plain buttons. */
+  function DmMenu() {
+    const host = Chips.useChipHost({ open: true, close() {} } as never);
+    const env = Chips.useChipEnv(() => null);
+    const items = itemsOf(Chips.useDrawnBy(host, dmMenuSections(Chips.useDmMenuView(false, false, null))));
+    return items.map((i) => createElement("button", { key: i.id, role: "option", onClick: (e: { timeStamp: number }) => void host.pick(env, items, i.id, e.timeStamp) }, i.title, i.under?.text));
+  }
+  const MOVERS: Record<string, { drawn(): ReactNode; open(r: Awaited<ReturnType<typeof drawn>>): Promise<void> }> = {
+    "the DM menu": { drawn: () => createElement(DmMenu), open: async () => {} },
+    "the room's search": {
+      drawn: () => createElement(SearchSheetHost, { wide: true, tools: [], top: 0, panelOptions: {} as never, preview: false }),
+      open: async (r) => {
+        setSearchSheet(r.scope, true);
+        await settled();
+        await type("move players here");
+      },
+    },
+  };
+  for (const [name, mover] of Object.entries(MOVERS)) {
+    test(`${name} moves the players past the warning the DM read, and past no other`, async () => {
+      const dark = scene("s1", { name: "Crypt", fogEnabled: true, vision: { on: true, light: "dark" } });
+      const lit = scene("s1", { name: "Crypt", fogEnabled: false });
+      const at = (s1: typeof dark) => {
+        const r = room({ members: { dm1: member("dm1", "dm") }, scenes: { s1, hall: scene("hall", { name: "Hall", order: 1 }) } });
+        return { ...r, meta: { ...r.meta, playerSceneId: "hall" } };
+      };
+      const r = await drawn(mover.drawn(), at(dark));
+      await mover.open(r);
+      const line = (words: RegExp) => ([...document.querySelectorAll('[role="option"]')] as unknown as PageElement[]).find((el) => words.test(el.textContent));
+      const move = /^Move players here/;
+      const anyway = /^Move players anyway/;
+      await press(line(move)!);
+      assert.match(line(anyway)!.textContent, /No party creature on this scene can see/);
+
+      await r.room(at(lit));
+      assert.ok(!line(anyway), "the warning the DM read holds no longer");
+      await r.room(at(dark));
+      assert.ok(!line(anyway), "and one that comes back was not asked anew");
+      await r.room(at(lit));
+      await press(line(move)!);
+      assert.match(line(anyway)!.textContent, /Fog is off here/);
+      assert.deepEqual(r.sent, []);
+      await press(line(anyway)!, 100);
+      assert.deepEqual(r.sent, [], "nobody has read the new warning yet");
+      await press(line(anyway)!);
+      assert.deepEqual(r.sent[0], { t: "room.setPlayerScene", sceneId: "s1" });
+    });
+  }
 
   test("a third token that joins the two is not deleted by a yes to two", async () => {
     let deleted: string[] = [];

@@ -1,5 +1,6 @@
 import type { Character, Handout, HandoutDoc, Member, RoomState, Scene } from "#shared/model.ts";
 import type { OpRefusal, RoomActions, Toast } from "../state/types.ts";
+import { aboutOf } from "../components/kinds/asking.ts";
 import type { ModuleId } from "../features/modules/registry.ts";
 import { focusEvent, type Focus } from "../features/dm/camera.ts";
 import { sendFollow, type FollowAt } from "../features/dm/followReceipt.ts";
@@ -98,7 +99,7 @@ export type ChipItem = {
   disabled?: boolean;
   busy?: boolean;
   under?: ChipUnder;
-  /** What it acts on, for one that may ask first: the scene's id. Its id and its words may stay as they are while it comes to mean another scene. */
+  /** What its question is about (kinds/asking.ts aboutOf), for one that may ask first: the scene and what moving the players there warns of now. Its id and its words may stay as they are while either changes. */
   about?: string;
   /** The part hidden on this device that takes the item with it, marked on the drawn item for the parts markup test (D-261127-631). */
   part?: ModuleId;
@@ -180,6 +181,8 @@ export type DmMenuView = {
   nowPlaying: boolean;
   /** The speaker's value, "80%" or "Muted", while it gave way from the bar (docs/design/design-v1-volume.md 3), else null. */
   volume: string | null;
+  /** What moving the players to `viewing` asks first (movePlayers.ts moveQuestion), or null where it goes at once. */
+  moveAsks: string | null;
   /** The scene a move this page sent is going to, before the server answers (movePlayers.ts movingPlayersTo). */
   movingTo: string | null;
   /** The scene a reveal's guarded lift names while it is out. Until it is answered the players still see black, so the blackout's items stay. */
@@ -246,7 +249,7 @@ function overtakenBy(room: MoveRoom, targetId: string): "floor" | "scene" {
 function moveRun(scene: Scene, reveal: boolean): ChipRun {
   return (env, opts) => {
     const step = movePlayers(env.actions, scene, env.moveRoom, { confirmed: opts?.confirmed === true, reveal, quiet: true });
-    if (step.t === "ask") return { t: "ask", about: scene.id, warning: step.warning, anyway: reveal ? CHIP_WORDS.showAnyway : CHIP_WORDS.moveAnyway };
+    if (step.t === "ask") return { t: "ask", about: aboutOf(scene.id, step.warning), warning: step.warning, anyway: reveal ? CHIP_WORDS.showAnyway : CHIP_WORDS.moveAnyway };
     return { t: "wait", answer: step.answer.then((answer) => moveWords(answer, overtakenBy(env.moveRoom, scene.id))) };
   };
 }
@@ -289,7 +292,7 @@ export function blackoutItems(view: DmMenuView): ChipItem[] {
   const items: ChipItem[] = [{ id: "endBlackout", kind: "endBlackout", title: CHIP_WORDS.endBlackout, role: "action", description: CHIP_WORDS.endBlackoutDescription, run: send({ t: "view.blackout", blackout: false }) }];
   const scene = view.viewing;
   if (scene && (elsewhere(view) || revealOut(view))) {
-    items.push({ id: "showPlayers", kind: "showPlayers", title: showPlayers(placeOf(scene)), role: "action", description: CHIP_WORDS.showPlayersDescription, ...moving(view, revealOut(view)), about: scene.id, run: moveRun(scene, true) });
+    items.push({ id: "showPlayers", kind: "showPlayers", title: showPlayers(placeOf(scene)), role: "action", description: CHIP_WORDS.showPlayersDescription, ...moving(view, revealOut(view)), about: aboutOf(scene.id, view.moveAsks), run: moveRun(scene, true) });
   }
   return items;
 }
@@ -348,7 +351,7 @@ export function dmMenuSections(view: DmMenuView): ChipSection[] {
     run: followRun(!view.follow),
   });
   if (scene && away) {
-    screens.push({ id: "movePlayers", kind: "movePlayers", title: CHIP_WORDS.movePlayers, role: "action", note: onScene(placeOf(scene)), ...moving(view, moveOut(view)), about: scene.id, run: moveRun(scene, false) });
+    screens.push({ id: "movePlayers", kind: "movePlayers", title: CHIP_WORDS.movePlayers, role: "action", note: onScene(placeOf(scene)), ...moving(view, moveOut(view)), about: aboutOf(scene.id, view.moveAsks), run: moveRun(scene, false) });
     // Off on a floor players have not reached, it says why on screen as an off item does, and not to a screen reader alone (design 7.3, ViewControls.tsx's notice).
     if (sibling) screens.push({ id: "bringEveryone", kind: "bringEveryone", title: CHIP_WORDS.bringEveryone, role: "action", disabled: !view.playersHoldHere || !view.focusHere, ...(unreached !== null ? { description: unreached, under: { text: unreached, tone: "note" } } : {}), run: bringRun(scene.id) });
   } else if (scene) {
@@ -498,7 +501,7 @@ export function asksFor(ask: Pick<ChipAsk, "id" | "about"> | null, item: Pick<Ch
  * The sections as the open menu draws them (design-v1-qol.md 4, C2's move, D-261106-136):
  * an item that asked stands as its anyway item, the warning under its
  * words and as its description, then Cancel. One that acts on another scene
- * by now stands as it did before it asked. An item a refusal answered
+ * by now, or would warn of something else, stands as it did before it asked. An item a refusal answered
  * shows why, under its words and as its description, until it is pressed
  * again or the menu closes.
  */

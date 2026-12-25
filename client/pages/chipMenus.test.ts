@@ -10,7 +10,7 @@ import { scene as sceneOf } from "#shared/testutil.ts";
 import type { OnAnswer, OpAnswer, OpRefusal } from "../state/types.ts";
 import { followReceipt, type FollowAt } from "../features/dm/followReceipt.ts";
 import type { RecentHandout, RecentShow } from "../features/handouts/recent.ts";
-import type { MoveRoom } from "../features/scenes/movePlayers.ts";
+import { moveQuestion, type MoveRoom } from "../features/scenes/movePlayers.ts";
 import { CHIP_WORDS, DM_MENU_SECTIONS } from "./chipWords.ts";
 import {
   anywayId,
@@ -52,6 +52,7 @@ function viewOf(over: Partial<DmMenuView> = {}): DmMenuView {
   const players = over.playerScene !== undefined ? over.playerScene : { id: hall.id, name: hall.name };
   const here = viewing !== null && viewing.id === players?.id;
   return {
+    moveAsks: viewing && moveQuestion(viewing, { viewingId: moveRoom.viewingId, sight: undefined }),
     playersHoldHere: here,
     playersSceneHere: here,
     blackout: false,

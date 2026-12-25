@@ -1,3 +1,4 @@
+import { sightOf } from "#shared/keys.ts";
 import { onPlayersScene, openFloor } from "#shared/rules/floors.ts";
 import type { IconName } from "../../../components/Icon.tsx";
 import { dmMenuSections, playerSceneOf, type ChipItem, type DmMenuView } from "../../../pages/chipMenus.ts";
@@ -7,6 +8,7 @@ import { TIME_ENTRIES } from "../../clock/search.ts";
 import { DM_MEMBERS_ENTRIES, DM_PANEL_ENTRIES } from "../../dm/search.ts";
 import { TRACKER_ENTRIES } from "../../encounter/search.ts";
 import { entryKey } from "../../handouts/recentList.ts";
+import { moveQuestion } from "../../scenes/movePlayers.ts";
 import { SCENES_ENTRIES } from "../../scenes/search.ts";
 import { ROOM_SETTINGS_ENTRIES } from "../../settings/search.ts";
 import { SOUND_ENTRIES } from "../../sound/search.ts";
@@ -130,10 +132,11 @@ export function dmMenuEntries(view: DmMenuView): CatalogEntry[] {
  */
 export function dmMenuViewOf(state: Pick<RoomView, "view" | "sceneId">): DmMenuView {
   const view = state.view;
+  const viewing = (state.sceneId ? view?.scenes[state.sceneId] : undefined) ?? null;
   return {
     blackout: view?.meta.view.blackout === true,
     follow: view?.meta.view.follow === true,
-    viewing: (state.sceneId ? view?.scenes[state.sceneId] : undefined) ?? null,
+    viewing,
     playerScene: view ? playerSceneOf(view) : null,
     playersHoldHere: view && state.sceneId ? openFloor(view, state.sceneId) : false,
     playersSceneHere: view && state.sceneId ? onPlayersScene(view, state.sceneId) : false,
@@ -146,6 +149,7 @@ export function dmMenuViewOf(state: Pick<RoomView, "view" | "sceneId">): DmMenuV
     time: null,
     nowPlaying: false,
     volume: null,
+    moveAsks: view && viewing ? moveQuestion(viewing, { viewingId: viewing.id, sight: sightOf(view) }) : null,
     movingTo: null,
     revealing: null,
     outShown: false,

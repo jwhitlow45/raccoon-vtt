@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref, type RefObject } from "react";
 import { useStore } from "zustand";
 import { clockNow } from "#shared/calendar.ts";
+import { sightOf } from "#shared/keys.ts";
 import { Go, Line, Part } from "../components/kinds/index.ts";
 import { Icon } from "../components/Icon.tsx";
 import { Loading, useDelayed } from "../components/Loading.tsx";
@@ -22,7 +23,7 @@ import { HandoutViewer } from "../features/handouts/HandoutViewer.tsx";
 import { JobBlock } from "../features/handouts/pdf/JobBlock.tsx";
 import { loadRecent, recentHandoutsSlot, rememberShow } from "../features/handouts/recent.ts";
 import { useLibrary } from "../features/images/library.ts";
-import { movingPlayersTo } from "../features/scenes/movePlayers.ts";
+import { moveQuestion, movingPlayersTo } from "../features/scenes/movePlayers.ts";
 import { stepOf } from "../features/nextStep/nextStep.ts";
 import { useMovePlayers } from "../features/scenes/useMovePlayers.ts";
 import { useVolumeNote, VolumeDialog } from "../features/sound/device/Speaker.tsx";
@@ -521,7 +522,14 @@ export function useChipHost(handle: PopoverHandle) {
     return undefined;
   };
 
-  return { ask, said, target, drawn, pick, shape, setShape };
+  /** The question no longer fits what its item does. Hidden alone, it would come back unasked, and take the next press for its answer, once what it was about does. */
+  const letGo = (focusLost: boolean) => {
+    setAsk(null);
+    // Its item goes with it, and the focus where it stood there.
+    setTarget(focusLost && ask ? ask.id : null);
+  };
+
+  return { ask, said, target, drawn, pick, letGo, shape, setShape };
 }
 
 export type ChipHost = ReturnType<typeof useChipHost>;
@@ -563,14 +571,26 @@ export function menuItemOf(item: ChipItem): MenuItem {
   };
 }
 
-/** One chip's menu, drawn while open: the sections as the host draws them, the pick through the host, and focus where the host moves it. */
-export function ChipMenuBody(props: { host: ChipHost; env: ChipEnv; label: string; sections: readonly ChipSection[]; mark: string }) {
-  const { host } = props;
-  const drawn = asDrawn(props.sections, { ask: host.ask, said: host.said });
+/** The sections as the host has them now, for as long as the open menu draws them: a question that fits its item no more is let go. */
+export function useDrawnBy(host: ChipHost, sections: readonly ChipSection[]): ChipSection[] {
+  const { ask } = host;
+  const drawn = asDrawn(sections, { ask, said: host.said });
   const items = itemsOf(drawn);
   useLayoutEffect(() => {
     host.drawn.current = { open: true, ids: new Set(items.map((i) => i.id)) };
   });
+  const stands = ask === null || items.some((i) => i.id === anywayId(ask.id));
+  useLayoutEffect(() => {
+    if (!stands) host.letGo(document.activeElement === null || document.activeElement === document.body);
+  }, [stands]);
+  return drawn;
+}
+
+/** One chip's menu, drawn while open: the sections as the host draws them, the pick through the host, and focus where the host moves it. */
+export function ChipMenuBody(props: { host: ChipHost; env: ChipEnv; label: string; sections: readonly ChipSection[]; mark: string }) {
+  const { host } = props;
+  const drawn = useDrawnBy(host, props.sections);
+  const items = itemsOf(drawn);
   const shape = items.map((i) => (i.under ? `${i.id}:${i.under.tone}` : i.id)).join(" ");
   const { setShape } = host;
   useLayoutEffect(() => setShape(shape), [shape, setShape]);
@@ -619,6 +639,8 @@ export function useDmMenuView(timeGaveWay: boolean, nowPlayingGaveWay: boolean, 
   const members = useRoomView((s) => s.view?.members);
   const clock = useRoomView((s) => s.view?.clock);
   const encounter = useRoomView((s) => s.view?.encounter);
+  // A string too: the party's sight changes at every step of a token, and what a move warns of rarely.
+  const moveAsks = useRoomView((s) => (s.view && viewing ? moveQuestion(viewing, { viewingId: s.sceneId, sight: sightOf(s.view) }) : null));
   const movingTo = useRoomView((s) => movingPlayersTo(s.pending));
   const revealing = useRoomView((s) => revealingTo(s.pending));
   const outShown = useDelayed(movingTo !== null || revealing !== null);
@@ -649,6 +671,7 @@ export function useDmMenuView(timeGaveWay: boolean, nowPlayingGaveWay: boolean, 
     time: timeGaveWay && clock && now !== null ? { text: chipText(now, clock.calendar), name: chipName(now, clock) } : null,
     nowPlaying: nowPlayingGaveWay,
     volume: volumeGaveWay ? volume : null,
+    moveAsks,
     movingTo,
     revealing,
     outShown,

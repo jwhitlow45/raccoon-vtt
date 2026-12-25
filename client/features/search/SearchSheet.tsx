@@ -473,7 +473,7 @@ type BodyProps = SearchHostProps & { role: "dm" | "player"; opener: RefObject<HT
 export function useDmSearchMenu(): { view: DmMenuView; probe: ReactNode } {
   const [images, setImages] = useImages();
   const v = useDmMenuView(false, false, images);
-  const view = useMemo(() => v, [v.blackout, v.follow, v.viewing, v.playerScene?.id, v.playerScene?.name, v.focusHere, v.handouts, v.handoutDocs, v.members, v.recent, v.images, v.time?.text, v.nowPlaying, v.movingTo, v.revealing, v.outShown]);
+  const view = useMemo(() => v, [v.blackout, v.follow, v.viewing, v.playerScene?.id, v.playerScene?.name, v.focusHere, v.handouts, v.handoutDocs, v.members, v.recent, v.images, v.time?.text, v.nowPlaying, v.moveAsks, v.movingTo, v.revealing, v.outShown]);
   return { view, probe: view.recent.some((e) => e.kind === "image") ? <LibraryProbe onImages={setImages} /> : null };
 }
 
@@ -624,8 +624,8 @@ function SearchDialog(props: BodyProps & { items: readonly ChipItem[]; env: Chip
   const activeEntry = at >= 0 ? rows[at] : undefined;
   const activeLook = activeEntry ? itemLook(itemOf(activeEntry), asked, said) : null;
   const drawn = new Set(rows.flatMap((entry) => (entry.act.t === "item" && itemOf(entry) ? [entry.act.itemId] : [])));
-  // An item that asked first and then left the list is no longer armed, so its row coming back runs nothing unasked.
-  if (asked !== null && !drawn.has(asked.id)) setAsked(null);
+  // An item that asked first and then left the list, or would ask something else by now, is no longer armed, so neither its row nor what it warned of coming back runs anything unasked.
+  if (asked !== null && !(drawn.has(asked.id) && props.items.some((i) => asksFor(asked, i)))) setAsked(null);
   const stranded = strandedRefusal(latest, said, drawn);
   const rowSays = activeLook?.under?.text ?? stranded;
   const [status, setStatus] = useState("");
