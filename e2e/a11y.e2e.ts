@@ -9,6 +9,7 @@ import { uuidv7 } from "#shared/ids.ts";
 import { openGroup, previewAs, SHUT } from "./helpers/groups.ts";
 import { controls, nameClashes } from "./helpers/names.ts";
 import { barControl, ConsoleWatch, openSideTab, OpSocket, pagePoint, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 
 /*
  * The accessibility sweep: axe-core over the app's main surfaces, as the DM
@@ -509,11 +510,12 @@ async function menuPage(page: Page, item: string, phone: boolean): Promise<Locat
 
 /** Every folded group in `root`, opened, so the scan reads what each holds. */
 async function unfoldAll(root: Locator, phone: boolean): Promise<void> {
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < 40; i++) {
     const folded = root.locator(SHUT).filter({ visible: true });
     if ((await folded.count()) === 0) return;
     await press(folded.first(), phone);
-    await root.page().waitForTimeout(100);
+    // What came up under the press takes none for a moment.
+    await pressSettled();
   }
 }
 
