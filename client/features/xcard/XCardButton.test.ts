@@ -60,7 +60,7 @@ describe("the X-card's button", () => {
   test("on the pause screen the card stands in the button's place", async () => {
     const t = await mount(false);
     await pointer(t.button("X-card")!, { focuses: false });
-    assert.equal(t.button("X-card"), null);
+    assert.ok(t.button("X-card") === null, "the button gave way");
     assert.ok(t.button("Send the X-card"));
   });
 
@@ -92,7 +92,7 @@ describe("the X-card's button", () => {
       await pointer(t.button("X-card")!, { focuses: false });
       assertFocus(t.words(), "the card's words");
       await press("Escape");
-      assert.equal(t.button("Send the X-card"), null);
+      assert.ok(t.button("Send the X-card") === null, "the card is away");
       assertFocus(t.button("X-card"), "the X-card's button");
       page.body.focus();
     });
@@ -108,7 +108,7 @@ describe("the X-card's button", () => {
     assert.ok(t.button("Send the X-card"), "the card stays while the focus is in it");
     line.focus();
     await settled();
-    assert.equal(t.button("Send the X-card"), null);
+    assert.ok(t.button("Send the X-card") === null, "the card is away");
     assertFocus(line, "the line");
     page.body.focus();
     under.remove();
