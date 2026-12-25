@@ -143,8 +143,7 @@ export type MakerControl = {
   asking: boolean;
   dirty: boolean;
   busy: "save" | "play" | null;
-  /** Leaving by Cancel, Back, the close button, Escape or Android's Back: asks first while the draft has changes, and `go` on the next press. */
-  /** The dialog's own close: it asks first with changes, and means no while that question stands. */
+  /** Leaving by Cancel, Back, the close button, Escape or Android's Back: it asks first with changes, and means no while that question stands. */
   leave(): void;
   play(): void;
 };
