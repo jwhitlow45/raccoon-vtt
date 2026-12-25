@@ -25,11 +25,15 @@ Object.assign(globalThis, {
   },
 });
 
+// A line's id has nothing to escape.
+Object.assign(globalThis, { CSS: { escape: (text: string) => text } });
+
 const { createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { RoomProvider } = await import("../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../state/scope.ts");
-const { chatComposerSlot } = await import("../features/log/composer.ts");
+const { chatComposerSlot, compose } = await import("../features/log/composer.ts");
+const { editing, endEdit, openEdit } = await import("../features/log/editSession.ts");
 const { default: LogPanel } = await import("./LogPanel.tsx");
 
 const line = (n: number): LogEntry => ({ id: `${n}:0`, at: "", kind: "chat", from: "dm1", text: `Line ${n}` });
@@ -123,6 +127,28 @@ async function log(count: number, height: number, zoom = 1, long = 0) {
     draw: (shown: boolean) => open(true, shown),
     /** What Reply and Edit do: the next field drawn takes the focus. */
     ask: () => scope.get(chatComposerSlot).setState({ focusNext: true }),
+    /** Edit pressed on the line `n`, and the end of that edit. */
+    edit: async (n: number) => {
+      compose(scope.get(chatComposerSlot), "p1", (c) => editing(c, line(n), lines), true);
+      await settled();
+      told();
+    },
+    ends: async (saved: boolean) => {
+      const slot = scope.get(chatComposerSlot);
+      endEdit(slot, "p1", openEdit(slot.getState().composer)!, saved);
+      await settled();
+      for (const tell of watched) tell();
+      told();
+      await settled();
+    },
+    /** The log told of again with no new row, as when an edit's words come in. */
+    same: async () => {
+      store.setState({ view: view() } as never);
+      await settled();
+      told();
+    },
+    /** Where the line `n` starts under the pane's top. */
+    row: (n: number) => HEAD + (n - 1) * LINE - top,
     composer: () => pane.querySelector("form")! as unknown as PageElement & { style: Record<string, string> },
     field: () => pane.querySelector("input[enterkeyhint]") ?? pane.querySelectorAll("input").at(-1)!,
     /** Where the newest line starts under the pane's top. */
@@ -444,5 +470,61 @@ test("in a short pane a field that Reply asks for comes into view, whether the p
   l.ask();
   await l.draw(true);
   assert.equal(l.left(), 0, "the panel opened for a reply without its field");
+  await l.end();
+});
+
+test("in a short pane an edit that ends brings its message into view and holds it there, and the next new line is followed again", async () => {
+  for (const zoom of [1, 1.3]) {
+    for (const saved of [true, false]) {
+      const l = await log(20, 119, zoom);
+      await l.edit(20);
+      assert.equal(l.left(), 0, "at the field");
+      for (let i = 0; i < 8; i++) await l.say();
+      assert.equal(l.left(), 0);
+      await l.ends(saved);
+      const held = l.row(20);
+      assert.ok(held >= 0 && held + LINE - 8 <= 119, `the message stands at ${held}`);
+      await l.same();
+      assert.equal(l.row(20), held, "no new row, nobody moves");
+      for (let i = 0; i < 2; i++) {
+        await l.say();
+        assert.equal(l.newest(), 4, `saved ${saved} at ${zoom * 100}%`);
+      }
+      // Whoever writes right after has the field in view, not the message: once the log is told of again, and as the keyboard comes up.
+      for (const next of [() => l.same(), () => l.resize(110)]) {
+        await l.edit(28);
+        await l.say();
+        await l.ends(saved);
+        assert.ok(l.left() > 0);
+        l.field().focus();
+        await next();
+        assert.equal(l.left(), 0, "the field slips out of view");
+        l.field().blur();
+      }
+      await l.resize(119);
+      // Whoever scrolls away from there is a reader further up, whom no line moves.
+      await l.edit(28);
+      await l.say();
+      await l.ends(saved);
+      await l.drag(200);
+      await l.say();
+      assert.equal(l.pane.scrollTop, 200);
+      await l.end();
+    }
+  }
+});
+
+test("a pane made short while an ended edit's message is held in it has its newest line in view, and keeps it there", async () => {
+  const l = await log(20, 400);
+  await l.edit(20);
+  for (let i = 0; i < 12; i++) await l.say();
+  await l.ends(true);
+  assert.ok(l.left() > 100, "held short of the end");
+  await l.resize(119);
+  assert.equal(l.newest(), 4);
+  await l.same();
+  assert.equal(l.newest(), 4);
+  await l.resize(110);
+  assert.equal(l.newest(), 4);
   await l.end();
 });

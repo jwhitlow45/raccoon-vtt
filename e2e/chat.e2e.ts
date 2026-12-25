@@ -26,6 +26,7 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  * - chat-7b: focus on that button goes to the side panel, or to its button, where the layout gets wide and takes the button away.
  * - chat-9: a message being edited stays in view while lines come in, and Reply in a whisper's notice, which shows the whisper's newest words, opens Chat at it.
  * - chat-9b: an edit cancelled on a dead line that looks open holds up nothing that was made after it.
+ * - chat-9c: on a low screen at a large interface size too, the next new line after Save or Cancel brings Chat to its newest.
  * - chat-10: no page logged an error.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus one hundred and one, one
@@ -132,6 +133,13 @@ async function firstPanel(page: Page): Promise<string> {
   return name;
 }
 
+/** Chat opened on a phone whose toolbar may have no room for its button, as at a large interface size. */
+async function openChat(page: Page): Promise<void> {
+  if ((await chatButton(page).count()) > 0) return chatButton(page).tap();
+  await panelsButton(page).tap();
+  await page.getByRole("region", { name: "Panels" }).getByRole("list", { name: "Panels" }).getByRole("button").first().tap();
+}
+
 /** Whether the tools' strip has nothing to scroll to. */
 const stripFits = (page: Page): Promise<boolean> =>
   toolbar(page).evaluate((nav) => {
@@ -152,7 +160,7 @@ async function newest(page: Page, words: string): Promise<void> {
       const body = await page.locator("[data-pane-body]").filter({ has: field(page) }).last().boundingBox();
       last = JSON.stringify({ text, row, foot, body });
       if (!row || !foot || !body || !text.includes(words)) return null;
-      return row.y >= body.y - 1 && row.y + row.height <= foot.y + 1 ? true : null;
+      return row.y >= body.y - 1 && row.y + row.height <= Math.min(foot.y, body.y + body.height) + 1 ? true : null;
     });
   } catch (err) {
     await shots.take(page, "chat-failed-newest");
@@ -1016,6 +1024,47 @@ describe("chat: messages one tap away, and answers to one person", { concurrency
     assert.equal(await editedOf(page, "The first of two").count(), 0);
     await shots.take(page, "chat-9b-after-the-dead-line");
     await sheetOf(page).getByRole("button", { name: `Close ${CHAT}` }).tap();
+  });
+
+  test("chat-9c. on a phone at 130% with the keyboard up the edited message comes into view after Save and after Cancel, and the next new line brings Chat to its newest", async () => {
+    const { page } = pat;
+    await scale(page, 1.3);
+    await reload(pat);
+    try {
+      await openChat(page);
+      await field(page).waitFor();
+      // What a keyboard leaves of the window.
+      await page.setViewportSize({ width: 390, height: 508 });
+      for (const [end, words] of [["Save edit", "Low down one"], ["Cancel editing", "Low down two"]] as const) {
+        await field(page).fill(words);
+        await pace(page);
+        await field(page).press("Enter");
+        await editOf(page, words).waitFor({ state: "attached" });
+        await pace(page);
+        await editOf(page, words).tap();
+        await editField(page).fill(`${words}, edited`);
+        for (let n = 1; n <= 8; n++) await ops.send({ t: "log.chat", text: `While ${words}: ${n}.` });
+        await rowOf(page, `While ${words}: 8.`).waitFor({ state: "attached" });
+        await pace(page);
+        await editForm(page).getByRole("button", { name: end, exact: true }).tap();
+        await field(page).waitFor({ state: "attached" });
+        await waitFor(`"${words}" in view after ${end}`, async () => {
+          const [row, body] = [await rowOf(page, words).filter({ hasNotText: "While" }).boundingBox(), await page.locator("[data-pane-body]").filter({ has: page.locator("li[data-log-id]"), visible: true }).last().boundingBox()];
+          return row && body && row.y >= body.y - 1 && row.y + row.height <= body.y + body.height + 1 ? true : null;
+        });
+        await page.waitForTimeout(300);
+        await shots.take(page, `chat-9c-after-${end.split(" ")[0]!.toLowerCase()}`);
+        for (const n of [1, 2]) {
+          await ops.send({ t: "log.chat", text: `After ${words}: ${n}.` });
+          await newest(page, `After ${words}: ${n}.`);
+        }
+      }
+      await sheetOf(page).getByRole("button", { name: `Close ${CHAT}` }).tap();
+    } finally {
+      await scale(page, 1);
+      await page.setViewportSize(UPRIGHT);
+      await reload(pat);
+    }
   });
 
   test("chat-10. no page logged an error", () => {

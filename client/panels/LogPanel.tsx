@@ -224,6 +224,7 @@ export default function LogPanel(props: PanelProps) {
   const toEnd = (el: HTMLElement) => {
     const newest = listRef.current?.lastElementChild as HTMLElement | null | undefined;
     if (shortRef.current && !atComposer.current) {
+      stopped.current = null;
       if (newest) startInScrollBox(newest, LINE_TOP);
       return;
     }
@@ -244,7 +245,7 @@ export default function LogPanel(props: PanelProps) {
     const edited = editedRow.current();
     // 2 px are rounding, here and below.
     seesEdited.current = edited !== null && roomOver(el, edited) > -2;
-    if (stopped.current !== null && !shortRef.current && Math.abs(el.scrollTop - stopped.current.at) < 2) return;
+    if (stopped.current !== null && Math.abs(el.scrollTop - stopped.current.at) < 2) return;
     stopped.current = null;
     const past = !shortRef.current ? null : newest ? pastTop(el, newest) : 0;
     const left = el.scrollHeight - el.scrollTop - el.clientHeight;
@@ -281,9 +282,10 @@ export default function LogPanel(props: PanelProps) {
       // Hidden with its sheet, the pane has no height to go by.
       if (el.clientHeight === 0) return;
       const grew = el.clientHeight > height;
+      const wasShort = shortRef.current;
       const next = el.clientHeight - foot.offsetHeight < (underEdit.current ? EDITING_ROOM : LINE_ROOM);
       // Under the keyboard, which comes up for the field, and in a panel opened for a reply, the field stays in view. Just made short, as by a phone's turn, the pane has its newest line in view.
-      const writing = (atField.current && foot.contains(document.activeElement)) || (height !== 0 && next === shortRef.current && atComposer.current);
+      const writing = (atField.current && foot.contains(document.activeElement)) || (height !== 0 && next === wasShort && atComposer.current);
       height = el.clientHeight;
       shortRef.current = next;
       setShort(next);
@@ -291,8 +293,8 @@ export default function LogPanel(props: PanelProps) {
       const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 2;
       if (!atEnd.current && (grew || bottom)) read(el);
       atComposer.current = writing;
-      // The composer gets shorter as an edit ends, which leaves its message where the reader has it.
-      const kept = stopped.current !== null && !next && editedRow.current() === null;
+      // The composer gets shorter as an edit ends, which leaves its message where the reader has it. Not under a composer that scrolls and is written in, nor in a pane just made short.
+      const kept = stopped.current !== null && (!next || (wasShort && !writing)) && editedRow.current() === null;
       if (atEnd.current && !kept) toEnd(el);
       // The keyboard coming up for an edit, or its line over the field, would otherwise cover the very message.
       showEdited.current();
@@ -345,7 +347,8 @@ export default function LogPanel(props: PanelProps) {
       }
     }
     // A Save's answer ends the edit and brings its line in one draw. An edit is no new row to follow, so the message stays where the reader has it. In a full log the line pushes the oldest row out, so it is the row that is held and not the scroll.
-    const stop = noNewRow && inField === null && !sentRef.current && !shortRef.current ? stopped.current : null;
+    const writing = atField.current && (composerRef.current?.closest("form")?.contains(document.activeElement) ?? false);
+    const stop = noNewRow && inField === null && !sentRef.current && !(shortRef.current && writing) ? stopped.current : null;
     const held = stop ? rowOf(listRef.current, stop.id) : null;
     if (el && stop && held) {
       el.scrollTop += (roomOver(el, held) - stop.over) / effectiveZoom(el, el.getBoundingClientRect().width);
@@ -353,7 +356,6 @@ export default function LogPanel(props: PanelProps) {
       return;
     }
     // Somebody who writes stays at the composer, whatever the last scroll told, and who has sent sees the message go in.
-    const writing = atField.current && (composerRef.current?.closest("form")?.contains(document.activeElement) ?? false);
     if (writing || sentRef.current) atComposer.current = writing;
     if (el && (atEnd.current || sentRef.current)) toEnd(el);
     sentRef.current = false;
@@ -373,18 +375,22 @@ export default function LogPanel(props: PanelProps) {
     el.scrollTop += by / effectiveZoom(el, pane.width);
     read(el);
   };
-  const showEdited = useRef(() => {});
-  showEdited.current = () => {
+  /** Shows the row of an edit that begins or ends. It moves a reader who was at the end, and who has not left it by that. */
+  const showForEdit = (row: HTMLElement | null) => {
     const el = scrollParent(listRef.current);
-    const row = editedRow.current();
     if (!el || !row) return;
     const following = atEnd.current;
     showRow(row);
-    seesEdited.current = true;
-    // It was the edit that moved a reader at the end, who has not left it.
     if (!following || atEnd.current) return;
     atEnd.current = true;
     stopAt(el, row);
+  };
+  const showEdited = useRef(() => {});
+  showEdited.current = () => {
+    const row = editedRow.current();
+    if (!row) return;
+    showForEdit(row);
+    seesEdited.current = true;
   };
   useLayoutEffect(() => showEdited.current(), [inField]);
 
@@ -404,7 +410,7 @@ export default function LogPanel(props: PanelProps) {
     if (button) button.focus({ preventScroll: true });
     else leaveField(listRef.current);
     // Where the composer scrolls, the reader was at the field, with the row out of view.
-    if (shortRef.current) showRow(row ?? null);
+    if (shortRef.current) showForEdit(row ?? null);
   }, [endedEdit, slot, folded]);
 
   // A hidden sheet or pane keeps the panel mounted, so the reader's place would outlast it. Shown again, it is at the newest line, as each opening is (features/panels.ts opensAtEnd). After the sheet's own effects, since a closed one has no box to scroll.
