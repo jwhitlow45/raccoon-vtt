@@ -6,6 +6,7 @@ import { hasSlots } from "#shared/rules/spellSlots.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
 import { Held } from "../../components/Held.tsx";
 import { ActionRow, ChooseOne, Leave, Main } from "../../components/kinds/index.ts";
+import { showOpened } from "../../lib/reveal.ts";
 import { useUnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
@@ -68,6 +69,14 @@ function RestCardBox(props: { kind: RestKind; children: ReactNode }) {
       });
     };
   }, []);
+  useLayoutEffect(() => {
+    // The choice alone would read as a rest already taken, at the foot of a phone's sheet with the card and its Finish under the edge.
+    const card = root.current;
+    const choice = card?.closest("section")?.querySelector<HTMLElement>('[role="radiogroup"]');
+    if (!card || !choice || showOpened(choice, card)) return;
+    // Without room for both, the card says which rest it is as well. By keys the focus is still on the choice, which stays in sight.
+    if (!choice.querySelector(":focus-visible")) showOpened(card);
+  }, [props.kind]);
   return (
     // The section's own spacing (components/Panel.tsx Section), so the box moves nothing.
     <div ref={root} data-rest-card="" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>

@@ -137,6 +137,37 @@ export function nearInScrollBox(target: HTMLElement | Node, style: StyleOf = sty
   box.scrollTop = Math.max(0, Math.min(box.scrollTop + by / zoom, box.scrollHeight - box.clientHeight));
 }
 
+/** The least of what has opened that comes into view where all of it has no room, as a share of the room. */
+const OPENED_SHARE = 0.5;
+
+/**
+ * Shows what has just opened under the control that opened it. `whole`
+ * holds both, and `last` is what opened where `whole` goes on under it. The
+ * scroll box goes down just far enough for its foot, where a step has its
+ * button, so the control moves no more than it must, and stays in sight.
+ * What is higher than the room can't show its foot, so it comes up to half
+ * the room. The box stays where it is once that much is in sight.
+ *
+ * It says whether there is room for all of it.
+ */
+export function showOpened(whole: HTMLElement | Node, last: HTMLElement | Node = whole, style: StyleOf = styleOf): boolean {
+  const el = whole as Node;
+  const box = scrollBox(el, style);
+  if (!box) return true;
+  const b = box.getBoundingClientRect();
+  const zoom = effectiveZoom(box, b.width);
+  const viewTop = b.top + coveredTop(el, box, style) * zoom;
+  const viewBottom = b.top + (box.clientHeight - (parseFloat(style(box).scrollPaddingBottom) || 0)) * zoom;
+  const head = el.getBoundingClientRect().top;
+  const end = last.getBoundingClientRect().bottom;
+  const room = viewBottom - viewTop;
+  const fits = end - head <= room;
+  const foot = fits ? end : head + room * OPENED_SHARE;
+  const by = Math.min(foot - viewBottom, head - viewTop);
+  if (by > 0) box.scrollTop = Math.min(box.scrollTop + by / zoom, box.scrollHeight - box.clientHeight);
+  return fits;
+}
+
 /** How far `el`'s foot lies below what its scroll box shows clear of the scroll-padding, on the screen. 0 where it shows or no box scrolls. */
 export function belowScrollBox(target: HTMLElement | Node, style: StyleOf = styleOf): number {
   const el = target as Node;

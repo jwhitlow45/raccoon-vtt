@@ -1,6 +1,7 @@
 import { useId, type CSSProperties, type ReactNode } from "react";
 import { GAPS, KIND_SIZES } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
+import { useOpenedInView } from "../openedInView.ts";
 import { OpenLine } from "./Open.tsx";
 import type { OwnIcon } from "./signs.ts";
 
@@ -59,13 +60,20 @@ export function Part(props: { title?: string; about?: ReactNode; level?: 2 | 3 |
  * `keep` leaves what is inside mounted while it is shut, only hidden, for
  * what must not start again: a countdown, a list that is fetched, words half
  * typed.
+ *
+ * A press that opens it at a page's foot scrolls what it opened into view.
  */
 export function Fold(props: { title: string; open: boolean; onToggle(): void; value?: string; icon?: OwnIcon; level?: 2 | 3 | 4; keep?: boolean; disabled?: boolean; search?: string; children: ReactNode }) {
   const { open, keep } = props;
   const body = useId();
+  const { whole, pressing } = useOpenedInView<HTMLDivElement>(open);
+  const toggle = () => {
+    pressing();
+    props.onToggle();
+  };
   return (
-    <div style={{ borderTop: `${theme.line.border}px solid ${theme.color.border}`, minWidth: 0 }}>
-      <OpenLine open={open} onClick={props.onToggle} controls={body} value={props.value} icon={props.icon} level={props.level} disabled={props.disabled} search={props.search}>
+    <div ref={whole} style={{ borderTop: `${theme.line.border}px solid ${theme.color.border}`, minWidth: 0 }}>
+      <OpenLine open={open} onClick={toggle} controls={body} value={props.value} icon={props.icon} level={props.level} disabled={props.disabled} search={props.search}>
         {props.title}
       </OpenLine>
       {open || keep ? (

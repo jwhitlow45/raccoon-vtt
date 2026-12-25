@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { belowScrollBox, coveredTop, nearInScrollBox, revealInScrollBox, scrollBox, shiftScrollBox, startInScrollBox, visibleInScrollBox } from "./reveal.ts";
+import { belowScrollBox, coveredTop, nearInScrollBox, revealInScrollBox, scrollBox, shiftScrollBox, showOpened, startInScrollBox, visibleInScrollBox } from "./reveal.ts";
 
 /**
  * A column 200 px tall that holds cards 100 px tall, 8 px apart, laid out
@@ -257,5 +257,58 @@ describe("a quick band stuck over a panel (D-261222-586)", () => {
     assert.equal(coveredTop(at(900, "149px"), pane, bandStyle), 61);
     nearInScrollBox(at(540, "149px"), bandStyle);
     assert.equal(pane.scrollTop, 540 - 61, "it scrolls to the item, and no further");
+  });
+});
+
+/** A sheet 400 px high on the screen at `zoom`, whose line at 700 px opens `body` px under itself, with `more` px of page after that. */
+function sheet(o: { body: number; scrolled: number; zoom?: number; more?: number }) {
+  const { zoom = 1, more = 20 } = o;
+  const TOP = 100;
+  const LINE = 700;
+  const pane = {
+    parentElement: null,
+    currentCSSZoom: zoom,
+    offsetWidth: 300,
+    clientHeight: 400 / zoom,
+    scrollHeight: LINE + 44 + o.body + more,
+    scrollTop: o.scrolled,
+    getBoundingClientRect: () => ({ top: TOP, bottom: TOP + 400, left: 0, right: 300 * zoom, width: 300 * zoom }),
+  };
+  const at = (top: number, height: number) => ({ top: TOP + (top - pane.scrollTop) * zoom, bottom: TOP + (top + height - pane.scrollTop) * zoom, left: 0, right: 300 * zoom, width: 300 * zoom });
+  const whole = { parentElement: pane, getBoundingClientRect: () => at(LINE, 44 + o.body) };
+  const plain = (el: unknown) => ({ overflowY: el === pane ? "auto" : "visible", scrollPaddingTop: "auto", scrollPaddingBottom: "auto" });
+  return { pane, whole: whole as never, plain: plain as never, view: { top: TOP, bottom: TOP + 400 }, head: () => at(LINE, 44).top, foot: () => at(LINE, 44 + o.body).bottom };
+}
+
+describe("what opens under its control", () => {
+  test("in sight already, moves nothing", () => {
+    const s = sheet({ body: 160, scrolled: 600 });
+    assert.equal(showOpened(s.whole, s.whole, s.plain), true);
+    assert.equal(s.pane.scrollTop, 600);
+  });
+
+  test("under the sheet's edge, comes up to its foot and no farther, at every interface size", () => {
+    for (const zoom of [1, 1.3, 2]) {
+      const s = sheet({ body: 100, scrolled: 744 - 400 / zoom, zoom });
+      showOpened(s.whole, s.whole, s.plain);
+      assert.ok(Math.abs(s.foot() - s.view.bottom) < 0.01, `at ${zoom} its foot is at ${s.foot()}`);
+      assert.ok(s.head() >= s.view.top, `at ${zoom} its line has left`);
+    }
+  });
+
+  test("higher than the sheet, comes up to half of it, and not at all where that much shows", () => {
+    const s = sheet({ body: 900, scrolled: 344 });
+    assert.equal(showOpened(s.whole, s.whole, s.plain), false, "it says that there is no room for it");
+    assert.equal(s.head(), s.view.top + 200);
+    const shows = sheet({ body: 900, scrolled: 600 });
+    showOpened(shows.whole, shows.whole, shows.plain);
+    assert.equal(shows.pane.scrollTop, 600);
+  });
+
+  test("in a page that goes on under it, only what opened counts", () => {
+    const s = sheet({ body: 900, scrolled: 344 });
+    const card = { parentElement: s.pane, getBoundingClientRect: () => ({ top: s.head() + 44, bottom: s.head() + 144, left: 0, right: 300, width: 300 }) };
+    showOpened(s.whole, card as never, s.plain);
+    assert.equal(s.head() + 144, s.view.bottom);
   });
 });

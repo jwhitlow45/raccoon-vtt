@@ -3,6 +3,7 @@ import { pointerWords } from "../lib/pointerWords.ts";
 import { theme } from "../lib/theme.ts";
 import { useHeld } from "./Held.tsx";
 import { Icon, type IconName } from "./Icon.tsx";
+import { useOpenedInView } from "./openedInView.ts";
 
 /**
  * The parts every panel lays itself out with (docs/design/design-v1-visual.md
@@ -136,10 +137,16 @@ export function Section(props: {
   // spaces them by space(4), so none adds its own bottom padding, and their labels are a level under the group's heading.
   const inGroup = useContext(InGroup);
   const divider = props.divider ?? !inGroup;
+  const opened = useOpenedInView<HTMLElement>(props.fold?.open === true);
   if (props.fold) {
     const { fold } = props;
+    const toggle = () => {
+      opened.pressing();
+      fold.onToggle();
+    };
     return (
       <section
+        ref={opened.whole}
         aria-labelledby={props.region ? id : undefined}
         style={{
           display: "grid",
@@ -151,7 +158,7 @@ export function Section(props: {
           ...props.style,
         }}
       >
-        <FoldLabel id={id} label={props.label} tone={props.tone} fold={fold} level={inGroup ? 4 : 3} search={props.search} />
+        <FoldLabel id={id} label={props.label} tone={props.tone} fold={{ ...fold, onToggle: toggle }} level={inGroup ? 4 : 3} search={props.search} />
         {fold.keep ? (
           <div hidden={!fold.open} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
             {props.children}
@@ -365,6 +372,7 @@ export function Group(props: GroupProps) {
   const opens = props.onOpen !== undefined;
   const folds = !opens && props.open !== undefined && props.onToggle !== undefined;
   const open = props.open ?? true;
+  const opened = useOpenedInView<HTMLDivElement>(folds && open);
   // Marked so a check finds every group's name, a group with no fold included, which has no button to find it by (e2e/alignmentRoom.ts).
   const name = (
     <span id={id} data-group-name="" style={{ flex: "0 1 auto", minWidth: 0, fontSize: theme.font.input, fontWeight: theme.weight.bold, lineHeight: theme.leading.tight }}>
@@ -469,7 +477,7 @@ export function Group(props: GroupProps) {
   };
   const body = props.children && (open || props.keep);
   return (
-    <div data-panel-group="" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", borderTop: props.divider === false ? undefined : `${theme.line.border}px solid ${theme.color.border}` }}>
+    <div ref={opened.whole} data-panel-group="" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", borderTop: props.divider === false ? undefined : `${theme.line.border}px solid ${theme.color.border}` }}>
       {/* The action wraps under the name where both do not fit, as Add a stat block and Take a shape do in a narrow card, rather than run over it. */}
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2), minHeight: GROUP_ROW }}>
         <h3 data-search={props.search} tabIndex={props.search && !opens && !folds ? -1 : undefined} style={{ margin: 0, display: "flex", flex: "1 1 auto", minWidth: 0 }}>
@@ -505,6 +513,7 @@ export function Group(props: GroupProps) {
               onClick={(e) => {
                 // As FoldLabel: focus first, so a field being typed in commits before the fold hides or unmounts it.
                 e.currentTarget.focus();
+                opened.pressing();
                 props.onToggle?.();
               }}
               style={button}

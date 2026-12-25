@@ -143,6 +143,21 @@ function alerts(page: Page, kind: string): Locator {
 }
 
 /** A slot row by its name, its count read from its pips as countReads in classresources.e2e.ts does. */
+/** How much of a control is in sight, from 0 to 1, past every box that scrolls or clips it. */
+async function shownShare(control: Locator): Promise<number> {
+  return control.evaluate(
+    (el) =>
+      new Promise<number>((said) => {
+        const Watch = (globalThis as unknown as { IntersectionObserver: new (told: (seen: { intersectionRatio: number }[]) => void) => { observe(el: unknown): void; disconnect(): void } }).IntersectionObserver;
+        const watch = new Watch((seen) => {
+          watch.disconnect();
+          said(Math.round(seen[0]!.intersectionRatio * 100) / 100);
+        });
+        watch.observe(el);
+      }),
+  );
+}
+
 async function pipsRead(row: Locator): Promise<string> {
   return row.evaluate((el) => {
     type E = { querySelector(s: string): E | null; querySelectorAll(s: string): ArrayLike<E> };
@@ -376,8 +391,12 @@ describe("raccoon-vtt: spell slots and Hit Point Dice", { timeout: 900_000 }, ()
     const page = await breesPage(kim);
     const rest = section(page, "Rest");
     await rest.getByText("Hit Point Dice: 1 of 1 d8, 3 of 3 d6", { exact: true }).waitFor();
-    await rest.getByRole("radio", { name: "Short Rest" }).check();
+    // At the sheet's foot, where all the card would open under the edge.
+    const short = rest.getByRole("radio", { name: "Short Rest" });
+    await short.evaluate((el) => (el as unknown as { scrollIntoView(o: object): void }).scrollIntoView({ block: "end" }));
+    await short.check();
     await rest.getByText("Spend Hit Point Dice one at a time. Each one heals at once.", { exact: true }).waitFor();
+    assert.deepEqual([await shownShare(rest.locator("[data-rest-card]")), await shownShare(rest.getByRole("button", { name: "Finish the Short Rest" }))], [1, 1], "the whole card is in sight, down to its Finish");
     // Bree has no stat block, so the modifier is typed, and this device keeps it.
     await rest.getByRole("textbox", { name: "Constitution modifier" }).fill("1");
     let hp = 5;
