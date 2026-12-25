@@ -105,7 +105,6 @@ describe("the kit's anchors for the room search", () => {
 
   test("the token panel's fields: on the input or the select", () => {
     assert.match(anchored(draw(createElement(ui.TextField, { label: "Name", value: "", onCommit: noop, search: ID }))), /^<input/);
-    assert.match(anchored(draw(createElement(ui.TextField, { label: "Notes", value: "", multiline: true, onCommit: noop, search: ID }))), /^<textarea/);
     assert.match(anchored(draw(createElement(ui.NumberField, { label: "AC", value: 15, min: 0, max: 99, onCommit: noop, search: ID }))), /^<input/);
     assert.match(anchored(draw(createElement(ui.Select, { label: "Size", value: "m", options: [{ value: "m", label: "Medium" }], onChange: noop, search: ID }))), /^<select/);
   });

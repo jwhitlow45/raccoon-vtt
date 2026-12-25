@@ -169,9 +169,6 @@ export function TextField(props: {
   id?: string;
   placeholder?: string;
   maxLength?: number;
-  multiline?: boolean;
-  /** A multiline field's starting height in rows. It still resizes. */
-  rows?: number;
   /** A number kept as text, such as a width in half squares: the decimal keypad, and entering it selects it (lib/numberEntry.ts). */
   number?: boolean;
   disabled?: boolean;
@@ -204,21 +201,6 @@ export function TextField(props: {
       if (focus.onBlur()) commit();
     },
   };
-  if (props.multiline) {
-    return (
-      <textarea
-        {...common}
-        rows={props.rows ?? 3}
-        onChange={(e) => {
-          focus.onType();
-          setDraft(e.target.value);
-        }}
-        // Enter adds a line here, so only Escape is ours. It drops the edit as a one-line field's does, since the blur would save it.
-        onKeyDown={focus.onKeyDown}
-        style={{ ...look.style, ...fieldStyle({ disabled }), width: "100%", padding: theme.space(3), resize: "vertical", lineHeight: theme.leading.body, ...props.style }}
-      />
-    );
-  }
   return (
     <input
       {...common}

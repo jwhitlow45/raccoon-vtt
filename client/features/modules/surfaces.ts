@@ -326,7 +326,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/measure/controls.tsx", sites: 12, ...LIBRARY },
   { file: "client/features/measure/optionKinds.tsx", sites: 16, ...LIBRARY },
   { file: "client/features/scenes/controls.tsx", sites: 4, ...LIBRARY },
-  { file: "client/features/tokens/ui.tsx", sites: 11, ...LIBRARY },
+  { file: "client/features/tokens/ui.tsx", sites: 10, ...LIBRARY },
   // The app outside a room
   { file: "client/App.tsx", sites: 25, ...APP },
   { file: "client/features/admin/LoginCard.tsx", sites: 3, ...APP },

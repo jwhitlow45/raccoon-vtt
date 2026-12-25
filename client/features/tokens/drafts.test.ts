@@ -34,7 +34,7 @@ afterEach(async () => {
   at = place();
   root = createRoot(at.root as never);
 });
-const box = () => (at.root.querySelector("input") ?? at.root.querySelector("textarea")) as PageInput;
+const box = () => at.root.querySelector("input") as PageInput;
 const enter = async (select = true) => {
   box().focus();
   if (select) box().setSelectionRange(0, box().value.length);
@@ -47,7 +47,7 @@ const out = async () => {
 
 describe("a field nobody typed in", () => {
   let sent: string[] = [];
-  const note = (value: string) => createElement(TextField, { label: "Note", value, multiline: true, onCommit: (v) => sent.push(v) });
+  const note = (value: string) => createElement(TextField, { label: "Note", value, onCommit: (v) => sent.push(v) });
   beforeEach(() => {
     sent = [];
   });

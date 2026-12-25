@@ -31,7 +31,6 @@ describe("the value a field's draft follows", () => {
   const none = () => {};
   test("is named on every field built on the draft", () => {
     assert.deepEqual(saved(renderToStaticMarkup(createElement(TextField, { label: "Notes", value: "Goblin", onCommit: none }))), ["Goblin"]);
-    assert.deepEqual(saved(renderToStaticMarkup(createElement(TextField, { label: "Notes", value: "a", multiline: true, onCommit: none }))), ["a"]);
     assert.deepEqual(saved(renderToStaticMarkup(createElement(NumberField, { label: "Max HP", value: 24, min: 1, max: 99, onCommit: none }))), ["24"]);
     assert.deepEqual(saved(renderToStaticMarkup(createElement(NumberField, { label: "Counter", value: undefined, min: 0, max: 99, nullable: true, onCommit: none }))), [""]);
     assert.deepEqual(saved(renderToStaticMarkup(createElement(Stepper, { label: "Level", value: 3, step: 1, min: 1, max: 6, onChange: none }))), ["3"]);
