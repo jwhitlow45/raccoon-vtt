@@ -1,4 +1,4 @@
-import { addDie, formatFormula, MODES, MODES_JOINED, scan } from "#shared/dice/formula.ts";
+import { addDie, formatFormula, MODES, MODES_JOINED, scan, splitRollText, type AdvantageSource } from "#shared/dice/formula.ts";
 import { acceptsRollMode } from "./rollMode.ts";
 
 /**
@@ -65,10 +65,10 @@ export function signsRead(text: string): string {
   return text.slice(0, text.length - rest.length) + rest.replace(SIGN_NEXT, wordOf).replace(SIGN_LAST, wordOf);
 }
 
-/** A text with the modes from its front behind the formula. One that is no roll stays as it is. */
-export function modesBehind(text: string, said: string): string {
-  const { rest, error } = scan(text);
-  return error ? text : `${text.slice(0, text.length - rest.length)} ${said}${rest}`;
+/** What the modes ahead of the dice say, read with nothing beside them. A refused one, "no adv", is words of the label. */
+export function modesSaid(said: string): { sources: AdvantageSource[]; words: string } {
+  const read = splitRollText(`1d20 ${said}`);
+  return read.ok ? read : { sources: [], words: said };
 }
 
 /** addDie for a text with modes in any of these places. The d20 that "adv" alone means is there already, so its button writes it. */

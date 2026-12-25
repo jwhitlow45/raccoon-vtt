@@ -468,11 +468,11 @@ function finish(role: SearchRole, b: Builder): SearchIndex {
 export function diceRow(text: string): SearchEntry | null {
   const typed = text.trim();
   if (typed.length > TYPED_CHARS || !/d\s*[\d%]/i.test(typed)) return null;
-  const { text: read, shown } = typedText(typed);
+  const { text: read, ahead = { sources: [], words: "" }, shown } = typedText(typed);
   const parsed = splitRollText(read);
   const rolls = typedRolls(typed);
   if (!parsed.ok || !rolls.ok) return null;
-  const said = [formatFormula(parsed.formula), ...new Set(parsed.sources.map((s) => (s.kind === "adv" ? "adv" : "dis"))), shown(parsed.words.replace(/^[,;]\s*(?=\D*$)/, ""))].filter(Boolean).join(" ");
+  const said = [formatFormula(parsed.formula), ...new Set([...ahead.sources, ...parsed.sources].map((s) => (s.kind === "adv" ? "adv" : "dis"))), ahead.words, shown(parsed.words.replace(/^[,;]\s*(?=\D*$)/, ""))].filter(Boolean).join(" ");
   return {
     id: `dice:${said.toLowerCase()}`,
     kind: "dice",

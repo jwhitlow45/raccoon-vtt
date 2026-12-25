@@ -33,6 +33,29 @@ describe("a mode counts wherever it stands", () => {
     ]);
   });
 
+  test("a mode in front of the dice and one behind them each keep their own words", () => {
+    same([
+      ["no adv 1d20+5 dis from fog", "1d20+5 with Disadvantage, no adv from fog"],
+      ["adv 1d20 dis canceled", "1d20 with Advantage, dis canceled"],
+      ["no dis 1d20+5 adv", "1d20+5 with Advantage, no dis"],
+      ["no adv 1d20+5, dis", "1d20+5 with Disadvantage, no adv"],
+      ["adv 1d20 dis", "1d20"],
+      ["no dis 1d20+5 attack + 1d4 bless, adv", "1d20+5+1d4 with Advantage, no dis attack, bless"],
+      [`no adv 1d20 ${"x".repeat(54)}`, "Label: 60 characters at most."],
+      ["no adv 2d6+3 fire", "2d6+3, no adv fire"],
+      ["no adv 2d6 fire + 1d8 cold", "2d6 Fire + 1d8 Cold"],
+      ["adv 2d6 fire + 1d8 cold", "Adv or Dis needs one d20."],
+    ]);
+    const modes = (text: string) => {
+      const rolls = typedRolls(text);
+      assert.ok(rolls.ok, text);
+      return rolls.rolls.flatMap((roll) => roll.sources ?? []);
+    };
+    for (const front of ["adv", "dis", "(adv)", "no adv", "(no dis)", "without any adv", "adv, no dis", "adv/dis"]) for (const mark of [" ", ": ", ", "]) for (const behind of ["", " dis from fog", " dis canceled", " adv", " no adv", ", dis", " and dis canceled", " Restrained's dis cancel", " canceled", " doesn't apply", " (can't see but adv)", " Stealth, no dis"]) {
+      assert.deepEqual(modes(`${front}${mark}1d20+5${behind}`), [...modes(`1d20+5 ${front}`), ...modes(`1d20+5${behind}`)], `${front}${mark}1d20+5${behind}`);
+    }
+  });
+
   test("stuck to the dice or behind one mark", () => {
     same([
       ["1d20adv+5", "1d20+5 with Advantage"],
