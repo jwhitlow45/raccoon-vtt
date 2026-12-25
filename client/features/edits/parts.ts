@@ -3,7 +3,7 @@ import { editHash, editValue, type EditRoom, type EditTarget } from "#shared/edi
 import type { AbilityKey, ClassLevel, JournalPage, PartyGroup, RoomState, SavedEncounterMonster, StatBlock, StatBlockEntry } from "#shared/model.ts";
 import { expectHash } from "#shared/permissions.ts";
 import { stableStringify } from "#shared/project.ts";
-import { clientOpSchema, type ClientOp, type JournalBlockInput } from "#shared/protocol.ts";
+import { clientOpSchema, type ClientOp, type JournalBlockInput, type SavedEncounterPatch } from "#shared/protocol.ts";
 import { ownEntry } from "#shared/records.ts";
 import { asInputs, CLASS_NAMES, type ResourceInput } from "#shared/rules/classResources.ts";
 import { ABILITY_ABBR } from "#shared/rules/skills.ts";
@@ -112,6 +112,11 @@ const pagePart = (page: JournalPage, part: SavedPart): unknown => partNow({ jour
 /** Every part of a page as its editor opened it, as the room holds it now, and as a draft has it. */
 export function pageNow(base: JournalPage, now: JournalPage, draft: Readonly<Record<"title" | "folder" | "access" | "blocks", unknown>>): { part: SavedPart; base: unknown; now: unknown; mine: unknown }[] {
   return (["title", "folder", "access", "blocks"] as const).map((part) => ({ part, base: pagePart(base, part), now: pagePart(now, part), mine: draft[part] }));
+}
+
+/** The parts of a saved encounter's edit: `patch` as its Save sends it, with what the encounter held. */
+export function encounterParts(saved: { name: string; monsters: unknown; party?: unknown }, patch: SavedEncounterPatch): Partial<Record<SavedPart, { base: unknown; mine: unknown }>> {
+  return Object.fromEntries((["name", "monsters", "party"] as const).filter((part) => patch[part] !== undefined).map((part) => [part, { base: saved[part] ?? null, mine: patch[part] }]));
 }
 
 type PlaylistFields = { name: string; sounds: readonly string[]; shuffle?: boolean; repeat: Repeat; fade: Fade };

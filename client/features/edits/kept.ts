@@ -60,7 +60,7 @@ type Values = Partial<Record<SavedPart, unknown>>;
  * unanswered op of it sent, oldest first, none once its answer is lost and
  * only the next snapshot can say whether the room took it.
  */
-type Flight = { sends: Values[]; tries: number; joined: boolean; onEnd: OnSaveEnd | undefined };
+type Flight = { sends: Values[]; tries: number; joined: boolean; onEnd: OnSaveEnd | undefined; shows: (() => boolean) | undefined };
 
 type Storage = Pick<globalThis.Storage, "getItem" | "setItem" | "removeItem">;
 
@@ -158,8 +158,10 @@ const nothing = (values: Values | null): boolean => values !== null && Object.ke
 /**
  * Saves an edit: `parts` holds what each part was when it began and what it
  * is now. What someone else changed in the room since is joined first.
+ * Where `shows` answers true, the editor itself shows a change that crossed
+ * the save on its way, and the save ends there instead of being joined.
  */
-export function saveEdit(kept: KeptEdits, host: EditHost, written: Pick<KeptEdit, "name" | "target" | "parts">, onEnd?: OnSaveEnd): void {
+export function saveEdit(kept: KeptEdits, host: EditHost, written: Pick<KeptEdit, "name" | "target" | "parts">, onEnd?: OnSaveEnd, shows?: () => boolean): void {
   // As the store sends it and the room holds it, or the two would never compare equal.
   const edit = wellFormedDeep(written);
   const room = host.room.getState().view;
@@ -173,7 +175,7 @@ export function saveEdit(kept: KeptEdits, host: EditHost, written: Pick<KeptEdit
   // An earlier save still on its way goes on by itself, and this one is for its writer to choose about.
   if (values === null) return ask(kept, host, before ? { ...fresh, id: host.actions.newId() } : fresh, undefined, onEnd);
   if (nothing(values)) return void onEnd?.({ kind: "saved", joined: false });
-  const flight = kept.flights.get(fresh.id) ?? { sends: [], tries: 0, joined: false, onEnd };
+  const flight = kept.flights.get(fresh.id) ?? { sends: [], tries: 0, joined: false, onEnd, shows };
   flight.onEnd = onEnd;
   flight.joined ||= partsOf(edit.parts).some(([part, { base }]) => !samePart(base, nowOf(part)));
   kept.flights.set(fresh.id, flight);
@@ -212,6 +214,7 @@ function answered(kept: KeptEdits, host: EditHost, id: string, sent: Values, ans
   }
   if (answer === "taken") return end(kept, host, edit, flight.onEnd);
   const stale = answer === "refused" && (refusal?.message === EDIT_CHANGED || refusal?.message === CHARACTER_CHANGED);
+  if (stale && flight.shows?.()) return ask(kept, host, edit, undefined, flight.onEnd);
   if (answer === "refused" && !stale) return ask(kept, host, edit, refusal?.text ?? NOT_SENT, flight.onEnd, refusal);
   // Dropped for its age ahead of a snapshot, which alone says whether the room took it (openKept).
   if (unknown === "expired") return;
@@ -285,6 +288,11 @@ export const GONE = "What this belongs to is no longer in the room, so it cannot
 /** Whether the thing an edit changes has left the room. */
 export function isGone(room: EditRoom, edit: Pick<KeptEdit, "target" | "parts">): boolean {
   return partsOf(edit.parts).some(([part]) => partNow(room, edit.target, part) === undefined);
+}
+
+/** Whether the room holds something else than the edit was made from, or nothing of it any more. */
+export function movedOn(room: EditRoom, edit: Pick<KeptEdit, "target" | "parts">): boolean {
+  return isGone(room, edit) || partsOf(edit.parts).some(([part, { base }]) => !samePart(partNow(room, edit.target, part), base));
 }
 
 /** Whether the room and the edit changed the same thing, so that only its writer can say what stands there. */

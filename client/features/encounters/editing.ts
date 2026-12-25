@@ -6,14 +6,16 @@ import { draftOf, emptyDraft, encounterPatch, type Draft } from "./draft.ts";
 /*
  * An encounter open in the editor while the room's copy of it can change:
  * another DM saves it, this DM saves it on a second device, or an Undo
- * takes a save back. The server replaces each field of a save whole and
- * checks no older copy, so the editor keeps the copy its draft was taken
- * from (`base`) and compares with that.
+ * takes a save back. The server replaces each field of a save whole, and
+ * refuses one whose monsters or party were changed from an older copy
+ * (shared/edits.ts), so a change that crosses it on its way stands and is
+ * shown here first. The editor keeps the copy its draft was taken from
+ * (`base`) and compares with that.
  *
  * - A field nobody changed here follows the room's copy.
  * - A changed field keeps this DM's value, and only changed fields are sent.
- * - Where both sides changed a field, the last save wins, as it does on the
- *   server, and the words name every monster it takes out before and after.
+ * - Where both sides changed a field, saving replaces the room's, and the
+ *   words name every monster it takes out before and after.
  *
  * `base` moves only with the server's confirmed copy, so a refused save
  * leaves the draft as unsaved changes.

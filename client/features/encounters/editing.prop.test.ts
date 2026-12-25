@@ -8,9 +8,11 @@ import { editDraft, elsewhereWords, followRoom, hasChanges, openEncounter, saved
 
 /*
  * Two editors of one saved encounter against a server that replaces each
- * field of a save whole, with every order of edits, saves, refusals, lost
- * sends, deletions, undos and frames that skip versions. No monster may go
- * from the room or from a screen without a word on some screen.
+ * field of a save whole and refuses monsters or a party changed from an
+ * older copy, with every order of edits, saves, refusals, lost sends,
+ * deletions, undos and frames that skip versions. No monster may go from the
+ * room without a word before the press that took it out, or from a screen
+ * without a word there.
  */
 
 const KINDS = ["wolf", "ogre", "imp"] as const;
@@ -22,7 +24,7 @@ type Patch = Partial<Draft>;
 type Version = { copy: SavedEncounter | undefined; by: number | null };
 /** What an editor said and showed at one step, and the version its page held then. */
 type Heard = { version: number; words: string; draft: Draft };
-type Sent = { patch: Patch; settledAt: number | null; pressed: Heard };
+type Sent = { patch: Patch; from: Draft; settledAt: number | null; pressed: Heard };
 type Dm = {
   editing: Editing;
   sent: Sent[];
@@ -121,7 +123,7 @@ function play(list: readonly Step[]): void {
       if (!patch) continue;
       assert.equal(saveLabel(dm.editing), "Save");
       for (const field of Object.keys(patch)) assert.ok(dm.edited.has(field), `a save sent ${field}, which this DM never changed`);
-      dm.sent.push({ patch, settledAt: null, pressed: now(dm) });
+      dm.sent.push({ patch, from: at, settledAt: null, pressed: now(dm) });
       dm.editing = followRoom(savePressed(dm.editing), versions[dm.at]!.copy, waiting(dm));
       note(dm);
       assert.equal(saveLabel(dm.editing), "Saved", "nothing is left to send");
@@ -129,7 +131,8 @@ function play(list: readonly Step[]): void {
       const next = dm.sent.find((s) => s.settledAt === null);
       if (!next) continue;
       const { copy } = versions.at(-1)!;
-      const taken = copy !== undefined && !step.refuse;
+      const stale = copy !== undefined && (["monsters", "party"] as const).some((field) => field in next.patch && !same(next.from[field] ?? null, copy[field] ?? null));
+      const taken = copy !== undefined && !step.refuse && !stale;
       if (taken) {
         const { party, ...rest } = next.patch;
         const made: SavedEncounter = { ...copy, ...rest, rev: copy.rev + 1 };
@@ -173,8 +176,8 @@ function play(list: readonly Step[]): void {
       const told = (h: Heard) => named(h.words, srdId) >= n || named(h.words, srdId) + count(h.draft.monsters, srdId) >= held;
       const why = () => `${srdId} ×${n} went from the room, unsaid: ${JSON.stringify({ pressed: own.pressed.words, heard: heard.map((h) => h.words) })}`;
       assert.ok(heard.some(told), why());
-      // Before the press, where the page had the list by then, and after the save, where it hears of it alone.
-      if (own.pressed.version === v - 1) assert.ok(told(own.pressed), `before the press, ${why()}`);
+      // Before the press, and after the save, where the page hears of it alone.
+      assert.ok(told(own.pressed), `before the press, ${why()}`);
       if (after === v) assert.ok(told(heard.find((h) => h.version === v)!), `after the save, ${why()}`);
     }
   });

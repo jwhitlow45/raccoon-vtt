@@ -26,6 +26,9 @@ import { useRoomScope, useScoped } from "../../state/scope.ts";
 import { fightAhead } from "../../state/store.ts";
 import type { RoomView } from "../../state/types.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
+import { isGone, movedOn, unsavedText } from "../edits/kept.ts";
+import { encounterParts } from "../edits/parts.ts";
+import { useEdits } from "../edits/useEdits.ts";
 import { useFightAhead } from "../encounter/hooks.ts";
 import { wholeWords } from "../encounter/rowBuild.ts";
 import { viewOf } from "../monsters/draft.ts";
@@ -179,6 +182,8 @@ const PLACE_FACES = [{ words: "Place on the map", players: "show" }, { words: "P
  */
 export function Builder(props: { open: OpenEncounter; srd: SrdList; close: PanelClose }) {
   const actions = useRoomActions();
+  const ui = useRoomUi();
+  const edits = useEdits();
   const kept = useScoped(keptEncounterSlot);
   const room = useRoomStore();
   const { id, editing } = props.open;
@@ -221,7 +226,15 @@ export function Builder(props: { open: OpenEncounter; srd: SrdList; close: Panel
       const patch = encounterPatch(saved, draft);
       if (!patch) return;
       changeKept(kept, savePressed);
-      if (actions.dispatch({ t: "savedEncounter.update", encounterId: id, patch }) === null) setError("This encounter could not be saved.");
+      // The page keeps the encounter with its panel shut, so what is shown there is asked of the page.
+      const here = () => kept.store.getState().open?.id === id;
+      edits.save({ name: `Encounter ${saved.name}`, target: { t: "savedEncounter.update", encounterId: id }, parts: encounterParts(saved, patch) }, (end) => {
+        if (end.kind === "saved" || !here()) return false;
+        // Its own words say what someone else changed, and that it was deleted.
+        const now = edits.host.room.getState().confirmed;
+        if (!now || !(end.edit.why ? isGone : movedOn)(now, end.edit)) ui.notify(end.edit.why ?? unsavedText([end.edit]), "error");
+        return true;
+      }, here);
       return;
     }
     // A new one, or one deleted while it was open here, which saving makes again.
