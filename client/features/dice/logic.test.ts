@@ -214,12 +214,7 @@ describe("the field", () => {
     for (const [text, words] of [
       ["2d6 fire + 1d8 cld", "cld"],
       ["2d6 fir + 1d8 cold", "fir + 1d8 cold"],
-      ["1d20+5 attack + 1d4", "attack + 1d4"],
-      ["1d20+5 to hit + 1d4 bless", "to hit + 1d4 bless"],
-      ["1d20+5 Longsword to hit + 1d4", "Longsword to hit …"],
-      ["1d20+5 Stealth + 2", "Stealth + 2"],
-      ["1d20+5 Stealth +5", "Stealth +5"],
-      ["1d20 save -2", "save -2"],
+      ["1d20+5 attack, 1d4", "attack, 1d4"],
       ["2d6 fire + 1d8cold", "+ 1d8cold"],
       ["2d6 fire - 1d8 cold", "cold"],
       ["2d6 fire + 1d8 cld damage", "cld damage"],
@@ -229,10 +224,13 @@ describe("the field", () => {
       ["2d6 fire, 3 fire giants", "giants"],
       ["2d6 fire - 1d4 snap cold", "snap cold"],
       ["2d6 necrotic + 1d8 healing", "healing"],
-      ["2d6 fire Fireball 8d6 fire", "Fireball 8d6 fire"],
+      ["2d4+2 healing + 1d8 fire", "healing"],
+      ["2d6 fire Fireball 8d6 fire", "Fireball 8d6 fi…"],
+      ["1d6 goblins, 1d4 wolf", "goblins, 1d4 wo…"],
+      ["1d6 goblin, 1d4 wolf", "goblin, 1d4 wolf"],
       ["1d8+4 slashing +1 longsword", "+1 longsword"],
-      ["1d20 to hit + 1d8 cold", "to hit + 1d8 cold"],
-      ["2d6 fire blade - 2 (cover)", "blade - 2 (cover)"],
+      ["1d20 to hit + 1d8 cold", "to hit + 1d8 co…"],
+      ["2d6 fire blade - 2 (cover)", "blade - 2 (cove…"],
       ["1d20+5 and 1d8", "and 1d8"],
       ["1d20 fire + 1d8 cold", "fire + 1d8 cold"],
       ["2d6 1d8", "1d8"],
@@ -280,8 +278,42 @@ describe("the field", () => {
     ] as const) assert.deepEqual(severalFor(text).rolls, rolls, text);
     assert.equal(severalFor("2d6 fire (blade) + 1d8 cold hex").labels[0], "Fire and Cold damage (blade, hex), Fire");
     assert.equal(severalFor("2d6 fire, burning (hot) + 1d4 bless").labels[0], "fire (burning (hot), bless)");
-    assert.equal(severalFor("2d6 fire burn, + 3").labels[0], "fire (burn)");
+    for (const text of ["2d6 fire burn, + 3", "2d6 fire burn and + 3", "2d6 fire burn with - 3", "2d6 fire burn, and + 3"]) assert.equal(severalFor(text).labels[0], "fire (burn)", text);
     assert.equal(severalFor("1d8 slashing blade that hums + 1d8 thunder when it moves away").labels[0], "Slashing and Thunder damage, Slashing", "names too long for a label go");
+  });
+
+  test("added dice with no damage type in any part are one sum, with the words as its label", () => {
+    for (const [text, formula, label] of [
+      ["1d8+3 longsword + 2d6 sneak attack", "1d8+3+2d6", "longsword, sneak attack"],
+      ["1d8+3 longsword plus 2d6 sneak attack + 1d6 hex", "1d8+3+2d6+1d6", "longsword, sneak attack, hex"],
+      ["1d8+3 longsword + 2d6 sneak attack damage", "1d8+3+2d6", "longsword, sneak attack damage"],
+      ["1d8+3 longsword damage + 2d6 sneak attack damage", "1d8+3+2d6", "longsword damage, sneak attack damage"],
+      ["1d8+3 longsword + 2 + 1d6 hex", "1d8+3+2+1d6", "longsword, hex"],
+      ["1d8+3 longsword +5", "1d8+3+5", "longsword"],
+      ["1d6 hex + 1d6 hex", "1d6+1d6", "hex"],
+      ["1d6 goblins + 1d4 wolves", "1d6+1d4", "goblins, wolves"],
+      ["2d4+2 healing + 1d8", "2d4+2+1d8", "healing"],
+      ["2d4+2 healing + 1d8 healing word", "2d4+2+1d8", "healing, healing word"],
+      ["1d4 rounds + 1", "1d4+1", "rounds"],
+      ["1d20+5 attack + 1d4 bless", "1d20+5+1d4", "attack, bless"],
+      ["1d20+5 attack - 1d4 bane", "1d20+5-1d4", "attack, bane"],
+      ["1d20+7 Fire Bolt + 1d4 bless", "1d20+7+1d4", "Fire Bolt, bless"],
+      ["1d20+5 Longsword +1 + 2", "1d20+5+2", "Longsword +1"],
+      ["1d20 attack vs AC 15 + 1d4 bless", "1d20+1d4", "attack vs AC 15, bless"],
+      ["1d20 Stealth - 2", "1d20-2", "Stealth"],
+      ["1d20 save -2", "1d20-2", "save"],
+      ["1d20+5 Stealth +5", "1d20+5+5", "Stealth"],
+      ["1d20+5 Longsword to hit + 1d4", "1d20+5+1d4", "Longsword to hit"],
+    ] as const) assert.deepEqual(sentFor(text), { formula, label, sources: [] }, text);
+    const adv = sentFor("1d20+5 attack + 1d4 bless adv");
+    assert.deepEqual([adv.formula, adv.label, adv.sources?.map((s) => s.kind)], ["1d20+5+1d4", "attack, bless", ["adv"]]);
+    const read = readingOf("1d20+5 attack + 1d4 bless");
+    assert.equal(read?.ok && read.text, "1d20+5+1d4, attack, bless: 7 to 29");
+    for (const [text, error] of [
+      ["1d8 sword + 1d6 hex adv", "Adv or Dis needs one d20."],
+      ["1d8 sword + 100d6 meteor", "Roll 1 to 100 dice, as 1d20+5."],
+      [`1d8 ${"sword ".repeat(6)}+ 1d6 ${"smite ".repeat(6)}`, "Label: 60 characters at most."],
+    ] as const) assert.deepEqual(typedRolls(text), { ok: false, error }, text);
   });
 
   test("texts that were once read wrong keep their reading", () => {
@@ -294,7 +326,9 @@ describe("the field", () => {
       "1d100 on the d100 table": '1d100 "on the d100 table"',
       "1d20+3 save vs 8d6 fire": '1d20+3 "save vs 8d6 fire"',
       "1d20+5 d20 table lookup": '1d20+5 "d20 table lookup"',
-      "1d6 Bless + 1d4": "Not understood: Bless + 1d4",
+      "1d6 Bless + 1d4": '1d6+1d4 "Bless"',
+      "1d8+3 longsword + 2d6 sneak attack": '1d8+3+2d6 "longsword, sneak attack"',
+      "1d8+3 longsword + 1d6 fire": "Needs a type: longsword",
       // Names after the dice of a part.
       "2d6+4 piercing + 2d6 sneak attack": "2d6+4+2d6 piercing",
       "1d10 force + 1d6 necrotic hex": "1d10 force | 1d6 necrotic",
@@ -322,7 +356,7 @@ describe("the field", () => {
       "2d6 fire - 3-1d8 cold": "Not understood: cold",
       "1d8+4 Longsword +2 slashing": "1d8+4 slashing",
       "1d8+4 slashing, +1 longsword": '1d8+4 "slashing, +1 longsword"',
-      "2d6 slashing, +1 longsword + 1d6 fire": "Not understood: , +1 longsword + \u2026",
+      "2d6 slashing, +1 longsword + 1d6 fire": "Not understood: , +1 longsword \u2026",
       // A number taken off after a name, and a range.
       "2d6 fire burn - 2, 1d8 cold": "2d6-2 fire | 1d8 cold",
       "2d6 fire DC 15 - 2, 1d8 cold": "2d6-2 fire | 1d8 cold",
@@ -430,6 +464,9 @@ describe("the field", () => {
       let type = "";
       let named = false;
       let bare = false;
+      let before = "";
+      // Where no part names a type, only an operator or a sign adds, and the sum has no type.
+      const plain = i % 4 === 0;
       const sums = new Map<string, string[]>();
       const add = (terms: readonly string[]) => sums.set(type, [...(sums.get(type) ?? []), ...terms]);
       for (let n = 0; n < 2 + (i % 3); n++) {
@@ -443,13 +480,15 @@ describe("the field", () => {
         // The words after a first lone d20 are the name of a test.
         const count = n === 0 && sides === 20 ? "2" : pick(["", "1", "2", "3"]);
         const letter = pick(["b", "q", "s", "w", "z"]);
-        const slip = n > 0 && !text.endsWith("D") && oneIn(16) ? pick(["dQ", "d", "2dd8", "1dx", "3d", "ld8", "dl0", `${count}${letter}d${sides}`, `${count}d${letter}${sides}`]) : undefined;
+        const slips = ["dQ", "d", "2dd8", "1dx", "3d", "ld8", "dl0", `${count}${letter}d${sides}`, `${count}d${letter}${sides}`];
+        // With no type anywhere, only a slip that holds a digit and stands after an operator is told from a name.
+        const slip = n > 0 && !text.endsWith("D") && (!plain || operator !== undefined) && oneIn(16) ? pick(plain ? slips.filter((word) => /[\d%]/.test(word)) : slips) : undefined;
         const keep = count === "2" || count === "3" ? pick(["", "", "kh1", "kl1", "kh"]) : "";
         const die = slip ?? `${count}d${sides}${keep}`;
         const [head, ...tail] = pick([[die], [flat, `+${die}`], [die, `+${flat}`], [die, `-${flat}`], [die, `+${flat}`, "-1d4"], [flat, `+${die}`, "+2d6"], ...(n > 0 ? [[flat]] : [])]);
         const number = tail.length === 0 && head === flat;
         // After an operator a slip refuses alone where it holds a digit. Else it stands right before a type: after a comma, "dQ" alone could be a name.
-        const hasType: boolean = n === 0 || (slip !== undefined && !(operator !== undefined && /[\d%]/.test(slip))) || oneIn(2);
+        const hasType: boolean = !plain && (n === 0 || (slip !== undefined && !(operator !== undefined && /[\d%]/.test(slip))) || oneIn(2));
         const ownType = hasType ? pick(["fire", "cold", "acid", "necrotic"]) : undefined;
         // A number before a name may count it: "- 2 goblins", "+1 longsword".
         const name = !number && oneIn(3) ? pick([...NAMES, ...MIXED_NAMES]) : "";
@@ -458,7 +497,15 @@ describe("the field", () => {
         // A tight "+3" after a name is a magic item's, and "3 targets" after a comma counts them.
         if (join === "+" && named) join = " + ";
         if (number) join = join.replace(/a $/, "");
-        text += join + (operator !== undefined || join.endsWith("a ") ? "" : number && sign !== "-" ? "+ " : sign);
+        const written = operator !== undefined || join.endsWith("a ") ? "" : number && sign !== "-" ? "+ " : sign;
+        text += join + written;
+        if (plain && n > 0) {
+          // After a comma, dice with no sign may be another roll, and one glued to the first formula is a typo.
+          if (operator === undefined && written === "") refused = true;
+          if (n === 1 && bare && /^[,;]/.test(join)) refused = true;
+          // "DC 15 - 2" may take the 2 off the DC.
+          if (head === flat && before === "DC 15") refused = true;
+        }
         text += [head, ...tail.map((term) => `${gap}${term[0]}${gap}${term.slice(1)}`)].join("");
         const words = [ownType && `${ownType}${pick(["", "", " damage", " dmg"])}`, name && oneIn(5) ? `(${name})` : name];
         if (slip === undefined && oneIn(4)) words.reverse();
@@ -466,6 +513,7 @@ describe("the field", () => {
         if (oneIn(8)) text = text.toUpperCase();
         named = name !== "";
         bare = !named && ownType === undefined;
+        before = name;
 
         const first = `${sign === "-" ? "-" : ""}${head}`;
         // An operator adds a number that leads to the part before it.
@@ -488,7 +536,7 @@ describe("the field", () => {
         tally.refusals++;
         continue;
       }
-      assert.deepEqual(typed.ok ? typed.rolls.map((roll) => [roll.type, sum(roll.formula)]) : typed.error, [...sums].map(([of, terms]) => [of, sum(terms.join(" ").replace(/ (?=[^-+])/g, "+"))]), text);
+      assert.deepEqual(typed.ok ? typed.rolls.map((roll) => [roll.type ?? "", sum(roll.formula)]) : typed.error, [...sums].map(([of, terms]) => [of, sum(terms.join(" ").replace(/ (?=[^-+])/g, "+"))]), text);
       tally.sums++;
     }
     assert.ok(tally.sums > 8000 && tally.refusals > 8000, JSON.stringify(tally));
@@ -533,11 +581,12 @@ describe("the field", () => {
     assert.equal(sentFor("2d6 poison damage for 1d4 rounds").type, "poison");
   });
 
-  test("dice somebody expects to be added refuse the roll, whatever words join them", () => {
+  test("dice that are no part of the roll, or may be of another, refuse it", () => {
     for (const text of [
-      "1d6 Bless + 1d4",
-      "1d6 Bless + d6",
+      "1d20+5 attack + d20 bless",
       "1d20+5 attack, d20 bless",
+      "1d20+5 attack, 1d4 bless",
+      "1d20+5 attack with 1d4 bless",
       "1d20+5 attack and d20",
       "1d20+5 with a d20 from Luck",
       "1d20+5 Bless d4",
@@ -549,6 +598,16 @@ describe("the field", () => {
       "1d6 vs 1d6",
       "1d6+3 Shortsword 1d6 Sneak Attack",
       "1d6 goblins, 1d4 wolves",
+      "1d6 goblins and 1d4 wolves",
+      "1d20+5 longsword + 1d8+3 slashing",
+      "1d20+5 longsword + 1d8+3 damage",
+      "1d20+3 save for half damage + 1d8 damage",
+      "1d20+7 Fire Bolt + 1d10 fire",
+      "1d8+3 longsword + 1d4 healing",
+      "1d8+3 longsword damage + 1d4 temp hp",
+      "2d4+2 healing + 1d8 damage",
+      "1d6 goblins + 1d4 rounds",
+      "1d8+3 longsword or 1d10+3 two-handed + 2d6 sneak attack",
       "1d20+3 save for Bob with 1d4 bless",
       "1d20+3 save vs 8d6 fire + 1d4 bless",
       "1d20+3 save vs 8d6 + 1d4 bless",

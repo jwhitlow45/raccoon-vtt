@@ -273,6 +273,7 @@ describe("a typed dice formula", () => {
     assert.equal(adv?.title, "Roll 1d20+5 adv hit");
     assert.deepEqual(adv?.act, { t: "roll", text: "1d20+5 adv hit" });
     assert.equal(diceRow("2d6 fire + 1d8 cold")?.title, "Roll 2d6 fire + 1d8 cold");
+    assert.equal(diceRow("1d20+5 attack + 1d4 bless")?.title, "Roll 1d20+5 attack + 1d4 bless");
   });
 
   test("its row comes first, above the entries the words match", () => {
@@ -284,7 +285,7 @@ describe("a typed dice formula", () => {
   });
 
   test("anything else is no row", () => {
-    for (const text of ["dmg", "d", "2", "3d", "dex save", "2d0", "2d6+ fire", "1d20+5 attack + 1d4", "1d20 ".concat("x".repeat(200))]) assert.equal(diceRow(text), null, text);
+    for (const text of ["dmg", "d", "2", "3d", "dex save", "2d0", "2d6+ fire", "1d20+5 attack, 1d4", "1d20 ".concat("x".repeat(200))]) assert.equal(diceRow(text), null, text);
   });
 });
 

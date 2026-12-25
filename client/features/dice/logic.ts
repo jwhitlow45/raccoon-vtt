@@ -247,9 +247,9 @@ const JOIN_LATER = new RegExp(
   [
     `(?:\\s*(?:\\+|${COMMA})|\\s+(?:and|with)\\b|\\s+[-\\u2212])(?:\\s|\\+|${COMMA}|and\\b)*(?:(?:an?|the|my)\\s+)?(?=\\d*d(?:\\d|%))`,
     `(?:\\s*${COMMA}|\\s+(?:and|with)\\b)\\s*(?:(?:an?|the|my)\\s+)?(?=(?:[+\\-\\u2212]\\s*)?(?:${DICE_NEXT}|\\d+\\s+(?:${TYPES})\\b))`,
-    `\\s*\\+(?!\\s*\\d+(?:st|nd|rd|th)\\b)(?=\\s+\\d|[4-9]|\\d\\d)|(?<=\\))\\s*\\+(?=\\d)`,
+    `(?:\\s+(?:and|with)\\b)?\\s*\\+(?!\\s*\\d+(?:st|nd|rd|th)\\b)(?=\\s+\\d|[4-9]|\\d\\d)|(?<=\\))\\s*\\+(?=\\d)`,
     // "Stealth - 2 goblins" is two names.
-    `(?:\\s+|\\s*${COMMA}\\s*)[-\\u2212]\\s*(?=\\d+\\s*(?:$|[+,;&]|(?:and|with)\\b)|${DICE_NEXT})`,
+    `(?:(?:\\s+(?:and|with)\\b)?\\s+|\\s*${COMMA}\\s*)[-\\u2212]\\s*(?=\\d+\\s*(?:$|[+,;&]|(?:and|with)\\b)|${DICE_NEXT})`,
   ].join("|"),
   "gi",
 );
@@ -257,9 +257,7 @@ const JOIN_LATER = new RegExp(
 const MAGIC_AHEAD = new RegExp(`^${APART}*\\+[1-3]\\s+(?!(?:and|plus|with|${TYPES})\\b)\\p{L}`, "iu");
 /** A number with a type of its own, joined on after words: "fire burn, 3 cold", "fire burn +3 cold". The one type after "Longsword +2 slashing" is the dice's. */
 const AMOUNT_LATER = new RegExp(`(?:[,;&]|\\s[-\\u2212]|\\b(?:and|plus|with)\\b|\\b(?:${TYPES})\\b.*(?=\\+))\\s*(?:[+\\-\\u2212]\\s*)?\\d+\\s+(?:${TYPES})\\b`, "i");
-const ANY_TYPE = new RegExp(`\\b(?:${TYPES})\\b`, "i");
-/** Words after dice that are no damage. */
-const NO_DAMAGE = /^\s*(?:rounds?|turns?|minutes?|hours?|days?|weeks?)\b|\b(?:heal\w*|temp\w*|hp|hit points?)\b/i;
+const HEAL_WORDS = /\b(?:heal\w*|temp\w*|hp|hit points?)\b/i;
 /** Dice among the words, with a number added to them: how many, and their sides. */
 const DICE_AMONG = /(?<![\p{L}\p{N}])(?<!\ba?d&)(\d*)d(\d+|%)(?:[kd][hl]\d*)?(?:\s*[+\-\u2212]\s*\d+(?!\d*d))?/giu;
 /** Right before dice that are added to the roll. */
@@ -352,9 +350,19 @@ function takenAway(terms: Formula): boolean {
   return terms[0]!.sign === -1 && (terms.find((term) => term.kind === "dice") ?? terms[0]!).sign === -1;
 }
 
-/** The type that the words after a part's dice name, undefined for none, or null where they cannot be told: two types, a slip in one, a time, healing or more dice. */
-function nameType(words: string, part: { terms: Formula; type?: DamageType }): DamageType | undefined | null {
-  if (NO_DAMAGE.test(words) || holdsMore(words, part.terms)) return null;
+/** The dice between two joins, with what stands after them. `added` is one joined by an operator, and `flat` one that opens with a number. */
+type TypedPart = { terms: Formula; type?: DamageType; said?: string; name?: string; added?: boolean; flat?: boolean };
+
+/** What a part's name says its dice are, where it says so. */
+function madeOf(part: TypedPart): "time" | "healing" | "damage" | undefined {
+  const name = part.name ?? "";
+  return TIME_AHEAD.test(name) ? "time" : HEAL_WORDS.test(name) ? "healing" : DAMAGE_WORD.test(name) ? "damage" : undefined;
+}
+
+/** The type that the words after a part's dice name, undefined for none, or null where they cannot be told: two types, a slip in one or more dice. A d20 is a test, so its words name none ("Fire Bolt"). */
+function nameType(words: string, part: TypedPart): DamageType | undefined | null {
+  if (holdsMore(words, part.terms)) return null;
+  if (acceptsRollMode(formatFormula(part.terms))) return undefined;
   const said = (words.toLowerCase().match(/[\p{L}-]+/gu) ?? []).filter((word) => !DAMAGE_WORD.test(word));
   const types = new Set([...(part.type ? [part.type] : []), ...said.flatMap((word) => typeWord(word) ?? [])]);
   if (types.size > 1 || (types.size === 0 && said.some(nearType))) return null;
@@ -365,20 +373,22 @@ function nameType(words: string, part: { terms: Formula; type?: DamageType }): D
  * Dice and types that go on past the first formula: "2d6 fire + 1d8 cold".
  * A part with no type of its own goes with the one before it, so "2d6 fire
  * + 3" is 2d6+3 fire, and words after a part's dice name it, "2d6 sneak
- * attack". All dice and numbers are read or none is rolled: the rest once
- * stood in the label, and the roll was short by it without a word. A d20 is
- * a test and no part of a damage.
+ * attack". Where no part has a type they are one sum (addedRolls). All dice
+ * and numbers are read or none is rolled: the rest once stood in the label,
+ * and the roll was short by it without a word. A d20 is a test and no part
+ * of a damage.
  */
 function severalRolls(first: Formula, words: string): TypedRolls {
-  // Cut to the one line under the field, which is 34 letters long on the narrowest phone.
-  const refused = (why: string, from: string): TypedRolls => ({ ok: false, error: `${why}: ${from.trim().length > 18 ? `${cutText(from.trim(), 17)}…` : from.trim()}` });
+  // Cut to the one line under the field, which holds about 32 letters on the narrowest phone with its text at 130%.
+  const refused = (why: string, from: string): TypedRolls => ({ ok: false, error: `${why}: ${from.trim().length > 16 ? `${cutText(from.trim(), 15)}…` : from.trim()}` });
   const unread = (from: string) => refused("Not understood", from);
-  const parts: { terms: Formula; type?: DamageType; said?: string; name?: string; count?: boolean }[] = [{ terms: first }];
+  const parts: TypedPart[] = [{ terms: first }];
+  const test = acceptsRollMode(formatFormula(first));
   // The scan takes a comma glued to a term for a typo.
   let rest = signed(words.replace(/(?<=[\d%](?:[kd][hl])?)[,;&]/gi, " $&"));
   for (;;) {
     const part = parts.at(-1)!;
-    const typed = TYPE_AHEAD.exec(rest);
+    const typed = test && part === parts[0] ? null : TYPE_AHEAD.exec(rest);
     if (typed) {
       if (takenAway(part.terms)) return unread(rest);
       part.type = typed[1]!.toLowerCase() as DamageType;
@@ -393,9 +403,7 @@ function severalRolls(first: Formula, words: string): TypedRolls {
       // A slip is told by the type after it, ", dQ + 1 cold", where the name is cut before that.
       const slip = rest.replace(/\([^)]*\)/g, (remark) => " ".repeat(remark.length)).search(NEAR_DICE);
       // "2d6 fire, 3 fire giants" counts giants, so a number is only named after an operator.
-      if (type === null || (slip >= 0 && slip < name.length) || part.count || (type !== undefined && takenAway(part.terms))) return unread(rest);
-      // The first dice have no type before them to go with.
-      if (type === undefined && part === parts[0]) return !acceptsRollMode(formatFormula(first)) && ANY_TYPE.test(rest) ? refused("Needs a type", name) : unread(rest);
+      if (type === null || (slip >= 0 && slip < name.length) || (!part.added && diceCount(part.terms) === 0) || (type !== undefined && takenAway(part.terms))) return unread(rest);
       if (type) part.type = type;
       part.name = name.replace(/^[\s,;&+]+|[\s,;&]+$/g, "").trim().replace(/^\(([^()]*)\)$/, "$1");
       rest = rest.slice(name.length);
@@ -410,13 +418,17 @@ function severalRolls(first: Formula, words: string): TypedRolls {
     // "fire + 3 + 1d8 cold" reads as one formula, and its 3 is the fire's. After a comma or "and" it is the cold's own, "fire, 3+1d8 cold", and so is its sign, "fire, +3+1d8 cold".
     const dice = operator === undefined || apart!.trim() !== "" ? 0 : Math.max(0, terms.findIndex((term) => term.kind === "dice"));
     part.terms = [...part.terms, ...terms.slice(0, dice)];
-    parts.push({ terms: terms.slice(dice), count: operator === undefined && diceCount(terms) === 0 });
+    parts.push({ terms: terms.slice(dice), added: operator !== undefined, flat: terms[0]!.kind === "number" });
     rest = read.rest.trimStart();
   }
-  if (parts.some((part) => acceptsRollMode(formatFormula(part.terms)))) return unread(words);
-  const byType = new Map<DamageType, Formula>();
   let type = parts.find((part) => part.type)?.type;
-  if (!type) return unread(words);
+  if (!type) return addedRolls(parts) ?? unread(words);
+  if (parts.some((part) => acceptsRollMode(formatFormula(part.terms)))) return unread(words);
+  const other = parts.find((part) => madeOf(part) === "time" || madeOf(part) === "healing");
+  if (other) return unread(other.name!);
+  // The first dice have no type before them to go with.
+  if (parts[0]!.name !== undefined && !parts[0]!.type) return refused("Needs a type", parts[0]!.name);
+  const byType = new Map<DamageType, Formula>();
   for (const part of parts) {
     type = part.type ?? type;
     byType.set(type, [...(byType.get(type) ?? []), ...part.terms]);
@@ -436,6 +448,35 @@ function severalRolls(first: Formula, words: string): TypedRolls {
 }
 
 /**
+ * Added dice whose words name no damage type, as one sum with the words as
+ * its label: "1d8+3 longsword + 2d6 sneak attack", "1d20+5 attack + 1d4
+ * bless". Null where they are not one roll. Only an operator adds: a comma
+ * or "and" may list rolls ("1d6 goblins, 1d4 wolves"). Nor does an attack's
+ * damage add to its d20, or healing to a damage. Right after dice or a
+ * number in a name, it may be that one the writer adds to ("save vs 8d6 +
+ * 1d4", "DC 15 - 2").
+ */
+function addedRolls(parts: readonly TypedPart[]): TypedRolls | null {
+  const [first, ...more] = parts as readonly [TypedPart, ...TypedPart[]];
+  const test = acceptsRollMode(formatFormula(first.terms));
+  const kind = test ? undefined : madeOf(first);
+  let before = first;
+  for (const part of more) {
+    const made = madeOf(part);
+    const name = before.name ?? "";
+    if (!part.added || acceptsRollMode(formatFormula(part.terms))) return null;
+    if (name.search(DICE_AMONG) >= 0 || (part.flat && /(?<!\+)\b\d+$/.test(name))) return null;
+    if (made !== undefined && made !== kind && (made !== "damage" || test || kind !== undefined)) return null;
+    before = part;
+  }
+  const sum = parseFormula(formatFormula(parts.flatMap((part) => part.terms)));
+  if (!sum.ok) return sum;
+  const label = [...new Set(parts.flatMap((part) => part.name || []))].join(", ");
+  if (label.length > LIMITS.diceLabelChars) return { ok: false, error: FORMULA_ERRORS.label };
+  return { ok: true, rolls: [{ formula: formatFormula(sum.formula), sources: [], ...(label ? { label } : {}) }] };
+}
+
+/**
  * The rolls a typed text sends. Its words are the only ones a damage type
  * is ever read from, here and once, and the roll carries it from then on, so
  * a creature's defenses count as for "10 slashing" in the HP entry. An
@@ -447,7 +488,9 @@ export function typedRolls(text: string): TypedRolls {
   if (!read.ok) return read;
   if (holdsMore(read.words, read.formula)) {
     const several = severalRolls(read.formula, read.words);
-    return several.ok && read.sources.length > 0 ? { ok: false, error: FORMULA_ERRORS.mode } : several;
+    if (!several.ok || read.sources.length === 0) return several;
+    const [sum] = several.rolls;
+    return sum && acceptsRollMode(sum.formula) ? { ok: true, rolls: [{ ...sum, sources: read.sources }] } : { ok: false, error: FORMULA_ERRORS.mode };
   }
   const parsed = parseRollText(text);
   if (!parsed.ok) return parsed;

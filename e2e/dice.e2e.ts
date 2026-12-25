@@ -1370,7 +1370,8 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       long: `${Array.from({ length: 15 }, () => "100d1000").join("+")}`,
       label: `1d20 ${"x".repeat(61)}`,
       other: "xyz",
-      unread: "1d20+5 to hit + 1d4 bless",
+      unread: "1d20+5 to hit, 1d4 bless",
+      type: "1d8+3 longsword of warning + 1d6 fire",
       flat: "1d6 cold + 1000 bludgeoning",
     };
     const blockedWords = ["Rolls are not sent from a preview.", "Rolling needs a connection.", FORMULA_ERRORS.mode];
@@ -2396,7 +2397,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       await waitFor("Thorn, immune to Fire, hurt by the Cold alone", () => (hpOf(qe.thorn) === full - cold ? true : null));
 
       const before = diceLines(dmSocket).length;
-      for (const [text, words] of [["1d20+5 attack + 1d4 bless", "Not understood: attack + 1d4 bless"], ["2d6 fire + 1d8 cld", "Not understood: cld"], ["2d6 fire + dX cold", "Not understood: + dX cold"]] as const) {
+      for (const [text, words] of [["1d6 goblins, 1d4 wolves", "Not understood: goblins, 1d4 wo…"], ["2d6 fire + 1d8 cld", "Not understood: cld"], ["2d6 fire + dX cold", "Not understood: + dX cold"]] as const) {
         await field(page).fill(text);
         await field(page).press("Enter");
         await note.getByRole("alert").waitFor();
