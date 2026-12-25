@@ -135,7 +135,7 @@ export default function MenuPanel(props: PanelProps) {
       <Parts>
         <XCardButton over />
         <Part title="You">
-          <GoRow line leading={lineIcon("device")} detail="Size, theme, sounds, shortcuts" opener="menu-device" onClick={() => setPage("device")}>
+          <GoRow line leading={lineIcon("device")} detail={"Size, theme, sounds,\u00a0shortcuts"} opener="menu-device" onClick={() => setPage("device")}>
             This device
           </GoRow>
         </Part>
