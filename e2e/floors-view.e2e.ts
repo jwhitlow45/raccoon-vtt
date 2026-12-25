@@ -8,6 +8,7 @@ import sharp from "sharp";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { ConsoleWatch, OpSocket, ROOT, Shots, SocketWatch, sleep, startServer, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 
 /**
  * Which floor each device shows (docs/design/design-v1-floors.md 7.2, 7.3), on
@@ -437,6 +438,8 @@ describe("Which floor each device shows on a scene of several floors", { concurr
     assert.doesNotMatch(await dm.locator("[data-entry-row]").filter({ has: dm.locator("[data-row-name]", { hasText: /^Bree$/ }) }).innerText(), /Ground floor/, "Bree's row is on the floor shown");
     await shots.take(dm, "flrv-6-dm-tracker-floor-tag");
     assert.deepEqual(alignmentLines(await measureAlignment(row), "Thorn's row on Upper floor"), [], "the tracker row out of line");
+    // The fight has just started, which changed all the tracker holds, and nothing there takes a press for a moment after.
+    await pressSettled();
     await row.locator("[data-row-button]").click();
     await showsFloor(dm, "Upper floor", "a tap on Thorn's row shows Upper floor");
     // And selects him there, as a tap on his token does: the switch of floors keeps the selection (FLRBUILD-ASTRA-04).
