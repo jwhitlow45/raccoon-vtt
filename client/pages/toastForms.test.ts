@@ -7,7 +7,7 @@ import type { ToastPress } from "./ToastParts.tsx";
 import type { Toast } from "../state/types.ts";
 import { sheetToastsToDismiss, settleToastHosts, toastHostOf, toastLists } from "./toastPlacement.ts";
 
-const { Button } = await import("../components/Button.tsx");
+const { Act } = await import("../components/kinds/index.ts");
 const { ToastNote, toastForm, toastPortals, toastRow, ToastStack, toastStacks } = await import("./ToastParts.tsx");
 const { renderToStaticMarkup } = await import("react-dom/server");
 
@@ -108,12 +108,12 @@ test("FU39 confer: a toast that went has its host removed before the others are 
 });
 
 // Walk the real tree for the toast's own button. Function components other
-// than ToastNote's Button stand as one step each, so a focused button keeps
+// than ToastNote's Act stand as one step each, so a focused button keeps
 // the same path through every form.
 function buttonPath(node: Node, label: string, path: string[] = []): string[] | null {
   const name = typeof node.type === "function" ? node.type.name : String(node.type);
   const here = [...path, `${name}:${node.key ?? ""}`];
-  if ((node.type === "button" || node.type === Button) && (node.props.children === label || node.props["aria-label"] === label)) return here;
+  if ((node.type === "button" || node.type === Act) && (node.props.children === label || node.props["aria-label"] === label)) return here;
   if (typeof node.type === "function") return null;
   for (const [index, child] of children(node).entries()) {
     const found = buttonPath(child, label, [...here, String(index)]);
@@ -142,7 +142,7 @@ for (const action of [undefined, { label: "Save and damage", run() {} }]) test(`
 function presses(node: Node): Map<string, (e: ToastPress) => void> {
   const found = new Map<string, (e: ToastPress) => void>();
   const walk = (at: Node) => {
-    if (at.type === "button" || at.type === Button) found.set(String(at.props.children), at.props.onClick as (e: ToastPress) => void);
+    if (at.type === "button" || at.type === Act) found.set(String(at.props.children), at.props.onClick as (e: ToastPress) => void);
     else for (const child of children(at)) walk(child);
   };
   walk(node);
@@ -195,7 +195,7 @@ test("FU39 confer: sheet toasts stay assigned to the sheet and are dismissed whe
 
 test("a toast's button says who it answers where its word alone does not, and carries the mark of what it does", async () => {
   const { renderToStaticMarkup } = await import("react-dom/server");
-  const drawn = (action: Toast["action"]) => /<button[^>]*>(?:Reply|Undo)<\/button>/.exec(renderToStaticMarkup(React.createElement(ToastNote, { toast: { id: 5, text: "Morgan whispers: Psst", tone: "info", action } as Toast, onDismiss() {} })))![0];
+  const drawn = (action: Toast["action"]) => /<button[^>]*>(?=(?:<span[^>]*>)*(?:Reply|Undo)<)/.exec(renderToStaticMarkup(React.createElement(ToastNote, { toast: { id: 5, text: "Morgan whispers: Psst", tone: "info", action } as Toast, onDismiss() {} })))![0];
   assert.match(drawn({ label: "Reply", name: "Reply to Morgan", mark: "reply:m1", run() {} }), /^(?=.*aria-label="Reply to Morgan")(?=.*data-rvtt-action="reply:m1")/);
   assert.doesNotMatch(drawn({ label: "Undo", run() {} }), /aria-label|data-rvtt-action/);
 });
@@ -251,7 +251,7 @@ test("Enter or Space held on a toast's button that waits on the server presses i
     const send = (label: string) => ({ label, name: `Apply to ${label}`, send: async () => null });
     const toast: Toast = { id: 5, text: "Bree rolled 9.", tone: "info", actions: [send("Goblin 1"), send("Goblin 2")], actionsLabel: "Apply to" };
     const t = live(React.createElement(ToastNote, { toast, onDismiss() {}, onPress: (i: number) => void pressed.push(i) }));
-    const button = t.page.body.all().find((n) => n.type === "button" && n.words === "Goblin 2")!;
+    const button = t.page.body.all().find((n) => n.type === "button" && n.props["aria-label"] === "Apply to Goblin 2")!;
     t.key(button, key, 0);
     for (let at = 500; at < 1_500; at += 30) t.key(button, key, at, true);
     assert.deepEqual(pressed, [1]);
@@ -274,6 +274,6 @@ test("Dismiss all stands under the one stack it is for, outside its box, and a p
   const none = toastStacks({ layer, lowAt: null, stacks: { notices: stack(), layer: stack() } }) as Node;
   assert.equal((none.props.children as [Node])[0].props.dismissAll, null);
   const box = renderToStaticMarkup(React.createElement(ToastStack, { stack: stack(), style: { width: "100%" }, dismissAll: () => {} } as never));
-  assert.match(box, /position:absolute;top:100%[^>]*><button[^>]*>.*Dismiss all/);
+  assert.match(box, /position:absolute;top:100%[^>]*><span[^>]*><button[^>]*>.*Dismiss all/);
   assert.doesNotMatch(renderToStaticMarkup(React.createElement(ToastStack, { stack: stack(), style: {} } as never)), /Dismiss all/);
 });

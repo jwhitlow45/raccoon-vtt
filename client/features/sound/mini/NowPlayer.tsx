@@ -1,7 +1,7 @@
 import { useId, type CSSProperties } from "react";
-import { Button } from "../../../components/Button.tsx";
-import { IconButton } from "../../../components/IconButton.tsx";
+import { Act, Go } from "../../../components/kinds/index.ts";
 import { sectionLabelLook } from "../../../components/Panel.tsx";
+import { usePressGuard } from "../../../components/rowsInPlace.ts";
 import { theme } from "../../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../../state/view.ts";
 import type { Playing } from "#shared/sound.ts";
@@ -32,8 +32,12 @@ import { crossfadeAt } from "./NowChip.tsx";
 export default function NowPlayer(props: { fadeControl: FadeControl; onOpenSound(): void }) {
   const music = useRoomView((s) => s.view?.playing?.music ?? null);
   const sounding = useSoundToStop();
+  const playing = useRoomView((s) => s.view?.playing ?? null);
+  const sounds = useRoomView((s) => soundsOf(s.view));
+  // Around the whole player: the last Stop's own row goes, and Stop all sound comes up under the finger.
+  const guard = usePressGuard(backgroundRows(playing, sounds).map((row) => row.id));
   return (
-    <div data-now-player="" style={BODY}>
+    <div {...guard} data-now-player="" style={BODY}>
       <NowFull fadeControl={props.fadeControl} />
       <DmOnlyLine />
       {music ? <NextLine /> : null}
@@ -41,9 +45,9 @@ export default function NowPlayer(props: { fadeControl: FadeControl; onOpenSound
       <Background />
       <div data-now-foot="" style={FOOT}>
         {sounding ? <StopAllButton /> : null}
-        <Button size="sm" icon="music" data-now-open-sound="" onClick={props.onOpenSound}>
+        <Go icon="music" data-now-open-sound="" onClick={props.onOpenSound}>
           {OPEN_SOUND}
-        </Button>
+        </Go>
       </div>
     </div>
   );
@@ -94,7 +98,9 @@ function Background() {
       {rows.map((row) => (
         <div key={row.id} data-now-loop="" style={ROW}>
           <span style={{ flex: 1, minWidth: 0, fontSize: theme.font.body14, lineHeight: theme.leading.body, overflowWrap: "anywhere" }}>{row.name}</span>
-          <IconButton icon="stop" label={stopName(row.name)} onClick={() => send(actions, { t: "loop.stop", id: row.id })} />
+          <Act alone="bare" icon="stop" onClick={() => send(actions, { t: "loop.stop", id: row.id })}>
+            {stopName(row.name)}
+          </Act>
         </div>
       ))}
     </section>

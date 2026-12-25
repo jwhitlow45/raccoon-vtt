@@ -1,4 +1,5 @@
 import "../../components/testing/register.ts";
+import { withoutKept } from "../../components/testing/kept.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
@@ -137,13 +138,13 @@ class Seat {
 }
 
 /** The names of the buttons drawn, as a screen reader hears them. */
-const buttons = (markup: string) => [...markup.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map(([tag, inside]) => /^<button[^>]*?aria-label="([^"]*)"/.exec(tag)?.[1] ?? inside!.replace(/<[^>]*>/g, ""));
+const buttons = (markup: string) => [...withoutKept(markup).matchAll(/<button[^>]*>(.*?)<\/button>/g)].map(([tag, inside]) => /^<button[^>]*?aria-label="([^"]*)"/.exec(tag)?.[1] ?? inside!.replace(/<[^>]*>/g, ""));
 const text = (markup: string) => markup.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
 
 describe("the notice's forms", () => {
   test("its words, its buttons and Dismiss, each main button described by the words", () => {
     const markup = new Seat().draw(table());
-    assert.equal(text(markup), "You have no character yet. Make one here, or ask the DM to give you one. Make your character Dismiss");
+    assert.equal(text(markup), "You have no character yet. Make one here, or ask the DM to give you one. Dismiss Make your character");
     const id = /<span id="([^"]+)"/.exec(markup)![1]!;
     assert.ok(markup.includes(`aria-describedby="${id}"`));
     assert.doesNotMatch(markup, /role="status"|aria-live/, "the Announcer speaks for it");
@@ -152,13 +153,13 @@ describe("the notice's forms", () => {
   test("three Place buttons, and one on a short screen", () => {
     const state = withCharacters("Ash", "Bree", "Thistle", "Wren");
     assert.deepEqual(buttons(new Seat().draw(state)), ["Place Ash", "Place Bree", "Place Thistle", "Dismiss"]);
-    assert.deepEqual(buttons(new Seat().draw(state, { height: 499 })), ["Place Ash", "Dismiss"]);
+    assert.deepEqual(buttons(new Seat().draw(state, { height: 499 })), ["Dismiss", "Place Ash"]);
   });
 
   test("the one thing to do is filled, and of several equal ones none is", () => {
-    const looks = (markup: string) => new Set([...markup.matchAll(/<button[^>]*style="([^"]*)"/g)].map(([, style]) => /background[^;]*/.exec(style!)?.[0])).size;
-    assert.equal(looks(new Seat().draw(withCharacters("Ash"))), 2);
-    assert.equal(looks(new Seat().draw(withCharacters("Ash", "Bree"))), 1);
+    const kinds = (markup: string) => [...markup.matchAll(/<button[^>]*data-kind="([^"]*)"/g)].map(([, kind]) => kind);
+    assert.deepEqual(kinds(new Seat().draw(withCharacters("Ash"))), ["leave", "main"]);
+    assert.deepEqual(kinds(new Seat().draw(withCharacters("Ash", "Bree"))), ["act", "act", "leave"]);
   });
 
   test("one row under 360: the button says the step, its words are heard, and Dismiss is an X", () => {
@@ -166,7 +167,7 @@ describe("the notice's forms", () => {
     assert.deepEqual(buttons(fighting), ["Join with Thistle", "Dismiss"]);
     assert.match(fighting, /clip:rect[^>]*>A fight is on, and Thistle is not in it yet\.</);
     assert.doesNotMatch(fighting, /More/);
-    assert.deepEqual(buttons(new Seat().draw(inFight(), { height: 360 })), ["Join the fight", "Dismiss"]);
+    assert.deepEqual(buttons(new Seat().draw(inFight(), { height: 360 })), ["Dismiss", "Join the fight"]);
     const asks = new Seat().draw(table((s) => (s.meta.settings.playersCreateCharacters = false)), { height: 359 });
     assert.match(text(asks), /^You have no character yet\. Ask the DM to give you one\./, "with no button, the words are drawn");
     assert.doesNotMatch(asks, /clip:rect/);

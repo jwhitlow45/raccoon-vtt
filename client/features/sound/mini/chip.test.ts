@@ -355,10 +355,15 @@ describe("the chip's player (5.3)", () => {
     const background = elements(tree).find((e) => typeof e.type === "function" && (e.type as { name: string }).name === "Background");
     assert.ok(background, "the Background part");
     const rows = drawn(background.type as (p: object) => ReactElement, {}, r.around);
-    const stops = elements(rows).filter((e) => typeof e.props.label === "string" && (e.props.label as string).startsWith("Stop "));
-    assert.deepEqual(stops.map((s) => s.props.label), ["Stop Rain on the cobblestones", "Stop Crowd"]);
+    const stops = elements(rows).filter((e) => typeof e.props.children === "string" && e.props.children.startsWith("Stop "));
+    assert.deepEqual(stops.map((s) => s.props.children), ["Stop Rain on the cobblestones", "Stop Crowd"]);
     (stops[1]!.props.onClick as () => void)();
     assert.deepEqual(r.sent, [{ t: "loop.stop", id: "l2" }]);
+  });
+
+  test("the player holds the guard for rows that move: a Stop's second tap would land on the next one, or on Stop all sound", () => {
+    const body = elements(drawn(NowPlayer, { fadeControl: "inline", onOpenSound: noop }, inRoom(playing({ loops: LOOPS })).around)).find((e) => "data-now-player" in e.props);
+    assert.equal(typeof body?.props.onClickCapture, "function");
   });
 
   test("background sounds in the order they started, whatever order the room lists them", () => {

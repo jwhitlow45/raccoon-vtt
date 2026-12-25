@@ -1,8 +1,9 @@
 import { useMemo, useState, type CSSProperties, type MouseEvent } from "react";
 import { AcBadge } from "../../components/AcBadge.tsx";
-import { Button } from "../../components/Button.tsx";
+import { Act } from "../../components/kinds/index.ts";
+import { wear } from "../../components/kinds/look.ts";
+import { SIGNS } from "../../components/kinds/signs.ts";
 import { Empty } from "../../components/Empty.tsx";
-import { titleLook } from "../../components/Panel.tsx";
 import { Pill, PILL_FOCUS, PILL_HOST, PillButton } from "../../components/HeaderRow.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { ScrollStrip } from "../../components/ScrollStrip.tsx";
@@ -117,10 +118,11 @@ export function PartyBar(props: { dock?: boolean; short?: boolean; onLeave?(): v
     return props.dock ? null : <Empty>No one is in the party yet. Characters players play, and ones you put in the party, show here.</Empty>;
   }
 
+  const { style: headingLook, ...marks } = wear("openLine");
   const heading = props.dock ? (
-    <button type="button" onClick={toggle} aria-expanded={!folded} style={{ ...headingButton, flex: folded ? "none" : 1 }}>
+    <button type="button" {...marks} onClick={toggle} aria-expanded={!folded} style={{ ...headingLook, ...HEADING, flex: folded ? "none" : 1 }}>
       Party
-      <Icon name={folded ? "chevronRight" : "chevronDown"} size="sm" />
+      <Icon name={folded ? SIGNS.opens : SIGNS.opened} size="sm" style={{ color: theme.color.textMuted }} />
     </button>
   ) : null;
 
@@ -145,13 +147,7 @@ export function PartyBar(props: { dock?: boolean; short?: boolean; onLeave?(): v
     <Frame aria-label={props.dock ? "Party" : undefined} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1) }}>
       <div style={{ display: "flex", alignItems: "center", gap: theme.space(1), minHeight: theme.touch }}>
         {heading ?? <span style={{ flex: 1 }} />}
-        {props.dock ? (
-          <PillButton onClick={ask}>Ask the party</PillButton>
-        ) : (
-          <Button size="sm" onClick={ask}>
-            Ask the party
-          </Button>
-        )}
+        {props.dock ? <PillButton onClick={ask}>Ask the party</PillButton> : <Act onClick={ask}>Ask the party</Act>}
       </div>
       {/* One column no wider than the bar, so a long name ends in an ellipsis rather than pushing every row's HP past the edge. */}
       <ul style={{ listStyle: "none", margin: 0, padding: props.dock ? `0 0 ${theme.space(2)}px` : 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(0.5), maxHeight: props.dock ? screenHeight(40) : undefined, overflowY: props.dock ? "auto" : undefined }}>
@@ -316,9 +312,9 @@ export function Entry(props: { entry: PartyEntry; onFrame(): void; onPlace?(e: M
         {/* Words to read and no part of the button that is off, so they keep the contrast of other small words. */}
         <span style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>Not on this scene</span>
         {props.onPlace ? (
-          <Button size="sm" aria-label={`Place ${entry.character.name} here`} onClick={props.onPlace}>
+          <Act aria-label={`Place ${entry.character.name} here`} onClick={props.onPlace}>
             Place here
-          </Button>
+          </Act>
         ) : null}
       </div>
     </div>
@@ -328,21 +324,8 @@ export function Entry(props: { entry: PartyEntry; onFrame(): void; onPlace?(e: M
 /** A row's portrait, in px, which the line under an off-scene row starts beside. */
 const PORTRAIT = 36;
 
-/** The "Party" heading as a disclosure, in the look of a section label (components/Panel.tsx SectionLabel), with a chevron that says which way it folds. */
-const headingButton: CSSProperties = {
-  flex: 1,
-  display: "flex",
-  alignItems: "center",
-  gap: theme.space(1),
-  minHeight: theme.touch,
-  padding: 0,
-  background: "transparent",
-  border: "none",
-  ...titleLook(),
-  fontFamily: theme.font.body,
-  textAlign: "left",
-  cursor: "pointer",
-};
+/** The "Party" heading as an OpenLine drawn by hand: as high as the header's other targets, and its arrow beside the word, since at the line's end it would stand by Ask and seem to be Ask's. */
+const HEADING: CSSProperties = { minHeight: theme.touch, display: "flex", alignItems: "center", gap: theme.space(1), textAlign: "start" };
 
 /** A party chip: a 44 px target with its shape on a pill (components/HeaderRow.tsx). */
 const pill: CSSProperties = {

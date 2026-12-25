@@ -25,7 +25,7 @@ import {
 import { BarWidthProbe } from "../canvas/BarWidthProbe.tsx";
 import { SceneLoadingOverlay } from "../canvas/SceneLoading.tsx";
 import { MapStage } from "../canvas/Stage.tsx";
-import { Button } from "../components/Button.tsx";
+import { ActionRow, Go, Leave, Line, Main } from "../components/kinds/index.ts";
 import { ConnectionDot, ReconnectNotice, useReconnectDue } from "../components/ConnectionStatus.tsx";
 import { Card, Page } from "../components/Field.tsx";
 import { pageDots } from "../components/HeaderDots.tsx";
@@ -2498,12 +2498,17 @@ function EndedScreen(props: { ended: Ended; roomId: string; role: "dm" | "player
       <HomeHeader />
       <Card title={text.title}>
         <p style={{ margin: 0 }}>{text.body}</p>
-        {text.rejoin ? (
-          <Button variant={text.dmLink ? "secondary" : "primary"} onClick={() => location.assign(roomPath(props.roomId))}>
-            {text.rejoin}
-          </Button>
-        ) : null}
-        <Button onClick={() => location.assign("/")}>Home</Button>
+        <ActionRow
+          leave={<Go href="/">Home</Go>}
+          main={
+            text.rejoin ? (
+              // A DM's way back is the link they type under this card, whose button is then the solid one.
+              <Main solid={!text.dmLink} onClick={() => location.assign(roomPath(props.roomId))}>
+                {text.rejoin}
+              </Main>
+            ) : undefined
+          }
+        />
       </Card>
       {text.dmLink ? <DmLinkEntry /> : null}
     </Page>
@@ -3886,14 +3891,12 @@ function SoundAskNotice() {
       {/* Its words and its two buttons share a line where they fit, and the buttons go under the words where they do not. */}
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2) }}>
         <span style={{ flex: "1 1 14em", minWidth: 0 }}>{ASK_TEXT}</span>
-        <span style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
-          <Button size="sm" variant="primary" onClick={ask.playHere}>
-            Play here
-          </Button>
-          <Button size="sm" onClick={ask.notHere}>
-            Stay muted
-          </Button>
-        </span>
+        <div style={{ marginInlineStart: "auto" }}>
+          <Line>
+            <Leave onClick={ask.notHere}>Stay muted</Leave>
+            <Main onClick={ask.playHere}>Play here</Main>
+          </Line>
+        </div>
       </div>
     </Notice>,
     slot,

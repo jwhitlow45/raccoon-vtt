@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { useStore } from "zustand";
-import { Button } from "../../components/Button.tsx";
-import { IconButton } from "../../components/IconButton.tsx";
+import { Act, Leave, Line, Main } from "../../components/kinds/index.ts";
+import type { Busy } from "../../components/kinds/Press.tsx";
 import { Notice } from "../../components/Notice.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { focusThere, nearestHome, pageHome } from "../../lib/opener.ts";
@@ -106,7 +106,7 @@ function PlayersStep(props: { shows(panelId: string): boolean; covered: boolean 
       step={drawn}
       row={row}
       places={row ? 1 : form.places}
-      busy={drawn.kind === "join" && adding.has(drawn.subject)}
+      busy={drawn.kind === "join" ? adding.has(drawn.subject) : undefined}
       onTake={(button) => takeStep({ scope, room, actions, ui }, button.does)}
       onDismiss={dismiss}
     />,
@@ -114,28 +114,27 @@ function PlayersStep(props: { shows(panelId: string): boolean; covered: boolean 
   );
 }
 
-function StepBox(props: { step: NextStep; row: boolean; places: number; busy: boolean; onTake(button: StepButton): void; onDismiss(button: HTMLElement): void }) {
+function StepBox(props: { step: NextStep; row: boolean; places: number; busy: boolean | undefined; onTake(button: StepButton): void; onDismiss(button: HTMLElement): void }) {
   const { step, row } = props;
   const wordsId = useId();
   const box = useLeavesFocus();
   const buttons = step.buttons.slice(0, props.places);
+  const working: Busy = props.busy === undefined ? {} : { busy: props.busy, busyWords: "Adding" };
   const main = buttons.map((button, i) => {
     const { text, whole } = row ? button.row : button;
+    // Several characters to place are equal choices, and one filled button among them would say which.
+    const Kind = buttons.length === 1 ? Main : Act;
     return (
-      <Button
+      <Kind
         key={i}
-        size="sm"
-        // Several characters to place are equal choices, and one filled button among them would say which.
-        variant={buttons.length === 1 ? "primary" : "secondary"}
-        busy={props.busy}
+        {...working}
         aria-describedby={wordsId}
         // A cut name is whole in the button's own name and its tooltip.
         {...(whole !== text ? { "aria-label": whole, title: whole } : {})}
         onClick={() => props.onTake(button)}
-        style={{ minWidth: theme.touch, maxWidth: "100%", overflowWrap: "anywhere" }}
       >
         {text}
-      </Button>
+      </Kind>
     );
   });
   if (row) {
@@ -155,12 +154,20 @@ function StepBox(props: { step: NextStep; row: boolean; places: number; busy: bo
                 <Words id={wordsId} step={step} />
               </span>
             )}
-            <IconButton icon="close" label="Dismiss" onClick={(e) => props.onDismiss(e.currentTarget)} />
+            <Leave sign="close" onClick={(e) => props.onDismiss(e.currentTarget)}>
+              Dismiss
+            </Leave>
           </div>
         </Notice>
       </div>
     );
   }
+  // Beside the one Main it stands first, so that one ends the row. After several Acts it is the last. The key keeps its focus as their number changes.
+  const dismiss = (
+    <Leave key="dismiss" onClick={(e) => props.onDismiss(e.currentTarget)}>
+      Dismiss
+    </Leave>
+  );
   return (
     <div ref={box} data-rvtt-next-step={step.kind} style={{ ...BOX, width: "100%", maxWidth: theme.layout.notice }}>
       <Notice float>
@@ -169,12 +176,9 @@ function StepBox(props: { step: NextStep; row: boolean; places: number; busy: bo
           <span style={{ flex: "1 1 14em", minWidth: 0 }}>
             <Words id={wordsId} step={step} />
           </span>
-          <span style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2), minWidth: 0, maxWidth: "100%" }}>
-            {main}
-            <Button size="sm" onClick={(e) => props.onDismiss(e.currentTarget)}>
-              Dismiss
-            </Button>
-          </span>
+          <div style={{ minWidth: 0, maxWidth: "100%", marginInlineStart: "auto" }}>
+            <Line>{buttons.length === 1 ? [dismiss, ...main] : [...main, dismiss]}</Line>
+          </div>
         </div>
       </Notice>
     </div>

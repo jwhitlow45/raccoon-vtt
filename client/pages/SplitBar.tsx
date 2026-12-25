@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import { headerRow, Pill, PILL_FOCUS, PILL_HOST } from "../components/HeaderRow.tsx";
 import { Icon } from "../components/Icon.tsx";
-import { IconButton } from "../components/IconButton.tsx";
+import { Act, Leave } from "../components/kinds/index.ts";
 import { Menu, type MenuSection } from "../components/Menu.tsx";
 import { Popover, usePopover, type PopoverSide } from "../components/Popover.tsx";
 import { panelSections, type PanelDef } from "../features/panels.ts";
@@ -235,11 +235,15 @@ export function SplitBar(props: {
       </Popover>
       {/* The bar's blank part, a drag handle as the grip is. */}
       <span aria-hidden style={{ flex: 1, alignSelf: "stretch", cursor: "row-resize" }} />
-      <IconButton icon="swapPanels" label="Swap panels" aria-describedby={swapDescribed} onClick={props.onSwap} />
+      <Act icon="swapPanels" alone="bare" aria-describedby={swapDescribed} onClick={props.onSwap}>
+        Swap panels
+      </Act>
       <span id={swapDescribed} hidden>
         Puts {props.below.title} on top
       </span>
-      <IconButton icon="close" label={`Close ${props.below.title}`} onClick={props.onClose} />
+      <Leave sign="close" onClick={props.onClose}>
+        {`Close ${props.below.title}`}
+      </Leave>
     </div>
   );
 }

@@ -47,21 +47,22 @@ describe("Expand sheet", () => {
     assert.deepEqual(rest.map((b) => b.name), ["All panels", "Expand sheet", "Close Log"]);
     assert.equal(rest[1]!.svg, icon("chevronUp"));
     assert.match(rest[1]!.tag, /aria-pressed="false"/);
-    assert.match(rest[1]!.tag, /min-width:44px;min-height:44px/);
+    assert.match(rest[1]!.tag, /min-height:44px;min-width:44px/);
     const full = buttons(header({ expand: { pressed: true, onPress() {} } }));
     assert.equal(full[1]!.svg, icon("chevronDown"));
     assert.match(full[1]!.tag, /aria-pressed="true"/);
     assert.equal(full[1]!.name, "Expand sheet", "its name stays, since aria-pressed says the rest");
   });
 
-  test("while Back asks its question it and Close stay together at the right: the first of the two takes the room", () => {
+  test("while Back asks its question it and Close stay together at the right: the room goes before the first of the two", () => {
     const asking = { ...back, armed: "Discard changes?" };
-    const push = (b: { tag: string }) => /margin-left:auto/.test(b.tag);
-    assert.deepEqual(buttons(header({ back: asking })).map((b) => [b.name, push(b)]), [["Discard changes?", false], ["Expand sheet", true], ["Close Log", false]]);
-    assert.deepEqual(buttons(header({ back: asking, expand: undefined })).map((b) => [b.name, push(b)]), [["Discard changes?", false], ["Close Log", true]]);
-    assert.deepEqual(buttons(header({ back: asking, expand: undefined, onHide() {}, hideLabel: "Hide Log" })).map((b) => [b.name, push(b)]), [["Discard changes?", false], ["Hide Log", true], ["Close Log", false]]);
-    assert.deepEqual(buttons(header()).filter(push), [], "with a title between them nothing is pushed");
-    assert.deepEqual(buttons(header({ back: asking, stacked: true })).filter(push), [], "the stacked row has a spacer of its own");
+    /** The buttons' names, and "room" where the free room goes. */
+    const order = (more: Record<string, unknown> = {}) => [...header(more).matchAll(/<span style="flex:1"><\/span>|<button[^>]*aria-label="([^"]*)"/g)].map((m) => m[1] ?? "room");
+    assert.deepEqual(order({ back: asking }), ["Discard changes?", "room", "Expand sheet", "Close Log"]);
+    assert.deepEqual(order({ back: asking, expand: undefined }), ["Discard changes?", "room", "Close Log"]);
+    assert.deepEqual(order({ back: asking, expand: undefined, onHide() {}, hideLabel: "Hide Log" }), ["Discard changes?", "room", "Hide Log", "Close Log"]);
+    assert.deepEqual(order(), ["All panels", "Expand sheet", "Close Log"], "with a title between them it takes the room");
+    assert.deepEqual(order({ back: asking, stacked: true }), ["Discard changes?", "room", "Expand sheet", "Close Log"], "the stacked row always has it");
   });
 });
 

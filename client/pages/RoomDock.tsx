@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Ref, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref, type RefObject } from "react";
 import { useStore } from "zustand";
-import { Button } from "../components/Button.tsx";
+import { Leave } from "../components/kinds/index.ts";
+import { wear } from "../components/kinds/look.ts";
 import { Icon } from "../components/Icon.tsx";
-import { IconButton } from "../components/IconButton.tsx";
 import { actionPadding } from "../components/SheetHeader.tsx";
 import { useAlertsSummaryEntry } from "../components/sheetFocus.ts";
 import { SHEET_MAX_WIDTH, sheetFoot, sheetKeyboard } from "../components/sheetCap.ts";
@@ -123,7 +123,9 @@ export function DockRow(props: {
             <span style={ellipsis}>{bar.text}</span>
             <Icon name="chevronRight" size="sm" />
           </button>
-          <IconButton label={bar.closeLabel} icon="close" onClick={actions.closeBar} />
+          <Leave sign="close" onClick={actions.closeBar}>
+            {bar.closeLabel}
+          </Leave>
         </div>
       ) : null}
       {/* At the right, under where the column hangs when it is not folded. */}
@@ -274,17 +276,15 @@ export function DockHeaderActions(props: { summary: AlertsSummary | null; action
   return (
     <>
       {bar ? (
-        <Button ref={props.showRef} size="sm" aria-label={bar.show} title={bar.show} onClick={actions.showBar} style={{ ...headerButton, gap: theme.space(1.5) }} data-rvtt-dock-action="">
-          <Icon name="chevronUp" size="sm" />
+        <HeaderButton ref={props.showRef} name={bar.show} onClick={actions.showBar}>
           <span style={ellipsis}>{bar.text}</span>
-        </Button>
+        </HeaderButton>
       ) : null}
       {summary ? (
-        <Button ref={props.summaryRef} size="sm" aria-label={summary.name} title={summary.name} onClick={() => actions.showAlerts(summary)} style={{ ...headerButton, gap: theme.space(1.5) }} data-rvtt-dock-action="">
+        <HeaderButton ref={props.summaryRef} name={summary.name} onClick={() => actions.showAlerts(summary)}>
           {/* The arrow leads, as on the card's button beside it, so the one the row's own words end in stays out. */}
-          <Icon name="chevronUp" size="sm" />
           <SummaryWords summary={summary} chevron={false} />
-        </Button>
+        </HeaderButton>
       ) : null}
     </>
   );
@@ -371,8 +371,16 @@ const showStyle: CSSProperties = {
   cursor: "pointer",
 };
 
-/** A small button in a sheet's header that gives way, its words shrinking before the close does. */
-const headerButton: CSSProperties = { flex: "0 1 auto", minWidth: theme.touch, padding: actionPadding };
+/** A button in a sheet's header that gives way, its words shrinking before the close does. An Act's box, drawn here since the kind's words break into lines, and these end in an ellipsis. */
+function HeaderButton(props: { ref: Ref<HTMLButtonElement>; name: string; onClick(): void; children: ReactNode }) {
+  const { style, ...marks } = wear("act");
+  return (
+    <button ref={props.ref} type="button" {...marks} aria-label={props.name} title={props.name} onClick={props.onClick} data-rvtt-dock-action="" style={{ ...style, flex: "0 1 auto", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: theme.space(1.5), padding: actionPadding }}>
+      <Icon name="chevronUp" size="sm" />
+      {props.children}
+    </button>
+  );
+}
 
 /** How long after it arrived an alert that folds away still counts as news. */
 const FRESH_MS = 1_000;

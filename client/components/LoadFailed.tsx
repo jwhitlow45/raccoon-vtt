@@ -1,6 +1,6 @@
 import type { MouseEvent, ReactNode } from "react";
 import { theme } from "../lib/theme.ts";
-import { Button } from "./Button.tsx";
+import { Act } from "./kinds/index.ts";
 
 /**
  * Try again where a second request can succeed, or a reload (ReloadButton
@@ -51,9 +51,9 @@ export function LoadFailed(props: { children: ReactNode; centered?: boolean } & 
     >
       <span style={{ flex: "1 1 160px", minWidth: 0 }}>{props.children}</span>
       {retry ? (
-        <Button icon="retry" size="sm" onClick={onRetry}>
+        <Act icon="retry" onClick={onRetry}>
           Try again
-        </Button>
+        </Act>
       ) : (
         <div style={{ display: "grid", gap: theme.space(1), minWidth: 0 }}>{props.reload}</div>
       )}

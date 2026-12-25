@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { theme } from "../lib/theme.ts";
-import { Button } from "./Button.tsx";
+import { Icon } from "./Icon.tsx";
+import { wear } from "./kinds/look.ts";
+import { SIGNS } from "./kinds/signs.ts";
 import { rises } from "./rowsInPlace.ts";
 import { NOTICE_TONES, type NoticeTone } from "./tones.ts";
 
@@ -89,9 +91,7 @@ export function Notice(props: {
   }, [opened]);
   const whole = props.compact === true && props.wraps === true && props.lead === undefined;
   const toggle = props.compact ? (
-    <Button size="sm" variant="quiet" expanded={more} onClick={() => setMore((m) => !m)} style={{ flex: "none", color: "inherit" }}>
-      {more ? "Less" : "More"}
-    </Button>
+    <MoreOrLess more={more} onClick={() => setMore((m) => !m)} />
   ) : null;
   return (
     <div
@@ -177,6 +177,23 @@ function IfCut(props: { opened: boolean; children: ReactNode }) {
   );
 }
 
+/** An Open without its box, as narrow as it can be, since each px here is taken from the words: its arrow is as small and as close as a round chip's (pages/ChipMenus.tsx), or a 320 px phone at 130% would put OK on a line of its own. In the notice's own ink, which on cream is dark, under a mouse too. */
+function MoreOrLess(props: { more: boolean; onClick(): void }) {
+  const { style, ...marks } = wear("openIcon");
+  return (
+    <button
+      type="button"
+      {...marks}
+      aria-expanded={props.more}
+      onClick={props.onClick}
+      style={{ ...style, flex: "none", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 1, paddingInline: theme.space(1), color: "inherit", fontSize: theme.font.body14, ["--kind-hover-words" as string]: "inherit", ["--kind-press-words" as string]: "inherit" }}
+    >
+      {props.more ? "Less" : "More"}
+      <Icon name={props.more ? SIGNS.opened : SIGNS.opens} size={14} />
+    </button>
+  );
+}
+
 /** An action with its buttons under one another from the left where they must, their edges in line. */
 const WRAPS: CSSProperties = { flex: "0 1 auto", minWidth: 0, flexWrap: "wrap" };
 
@@ -185,7 +202,7 @@ const SHARES: CSSProperties = { flex: "0 1 auto", minWidth: 0 };
 
 const LEAD: CSSProperties = { display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 2, overflow: "hidden" };
 
-/** The least width the words of a compact notice keep beside its buttons: "Thistle is" on one line. An upright 320 px sheet at 130% leaves them about 86 px, and its capped box has no room for a second row. */
+/** The least width the words of a compact notice keep beside its buttons: "Thistle is" on one line. An upright 320 px sheet at 130% leaves them little more, and its capped box has no room for a second row. */
 const WORDS_MIN = 72;
 const COMPACT_WORDS: CSSProperties = { flex: `1 1 ${WORDS_MIN}px`, minWidth: 0 };
 

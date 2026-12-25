@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { useStore } from "zustand";
 import { barDockSlot } from "../../canvas/barDock.ts";
-import { Button } from "../../components/Button.tsx";
+import { Act } from "../../components/kinds/index.ts";
 import { Notice } from "../../components/Notice.tsx";
 import { focusThere, nearestHome, pageHome } from "../../lib/opener.ts";
 import { theme } from "../../lib/theme.ts";
@@ -68,12 +68,11 @@ export function LifeNotice(props: { line?: boolean }) {
       {shown.map((life) => {
         const words = noticeWords(life.name, life.life, life.row);
         const button = (
-          <Button
+          <Act
             ref={(el: HTMLButtonElement | null) => {
               if (el) okRefs.current.set(life.characterId, el);
               else okRefs.current.delete(life.characterId);
             }}
-            size="sm"
             // Two characters down show two notices, so each OK says whose it is.
             aria-label={`OK: ${words.lead}`}
             onFocus={() => {
@@ -85,7 +84,7 @@ export function LifeNotice(props: { line?: boolean }) {
             onClick={(e) => ok(life, e.currentTarget)}
           >
             OK
-          </Button>
+          </Act>
         );
         return (
           <div key={life.characterId} data-rvtt-life-notice={life.characterId} data-rvtt-notice-urgent={life.life === "dying" ? "" : undefined} style={{ pointerEvents: "auto", width: "100%", maxWidth: theme.layout.notice }}>

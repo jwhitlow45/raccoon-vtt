@@ -1,8 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useStore } from "zustand";
 import type { BuildChunk, FogTile, Scene } from "#shared/model.ts";
-import { Button } from "../../components/Button.tsx";
-import { IconButton } from "../../components/IconButton.tsx";
+import { Leave, Main } from "../../components/kinds/index.ts";
 import { Help } from "../../components/Panel.tsx";
 import { PaneHeader } from "../../components/SheetHeader.tsx";
 import type { Insets, Size } from "../../lib/camera.ts";
@@ -189,11 +188,19 @@ export function StopNoteHost(props: { scene: Scene; chrome: ChromeCamera; viewpo
   );
   // The note's one action, so the primary (docs/design/design-v1-visual.md 2.3). The help is its description, read with it.
   const action = (
-    <Button variant="primary" size="sm" busy={busy} onClick={teleport} aria-describedby={helpId} style={oneRow ? { flex: 1, minWidth: 0 } : undefined}>
-      {busy ? "Teleporting…" : "Teleport here"}
-    </Button>
+    <div style={{ display: "grid", ...(oneRow ? { flex: 1, minWidth: 0 } : null) }}>
+      <Main busy={busy} busyWords="Teleporting" onClick={teleport} aria-describedby={helpId}>
+        Teleport here
+      </Main>
+    </div>
   );
-  const closeButton = <IconButton icon="close" label="Close" onClick={close} style={oneRow ? undefined : { alignSelf: "flex-start", marginTop: -lift }} />;
+  const closeButton = (
+    <span style={{ display: "flex", ...(oneRow ? null : { alignSelf: "flex-start", marginTop: -lift }) }}>
+      <Leave sign="close" onClick={close}>
+        Close
+      </Leave>
+    </span>
+  );
   const help = teleportHelp(note);
   const body = (
     <div data-stop-note-body="" style={{ flex: 1, minWidth: 0, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", paddingTop: (oneRow ? theme.space(2) : theme.space(3)) - lift }}>

@@ -38,7 +38,8 @@ describe("the notice of a page that waits to reload for an update", () => {
   });
 
   test("the box is no live region, since the announcer says the words once", () => {
-    assert.doesNotMatch(draw({}), /role="(status|alert)"|aria-live/);
+    // Its button has a status of its own for the reload under way, which is empty.
+    assert.doesNotMatch(draw({}), /(role="(status|alert)"|aria-live)[^>]*>[^<]/);
   });
 
   test("only a page that waits for a form or an upload shows it", () => {

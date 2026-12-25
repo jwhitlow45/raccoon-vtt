@@ -25,7 +25,7 @@ function draw(props: Omit<Props, "children">, opened: boolean): string {
     if (Array.isArray(node)) return node.map(toggle).find(Boolean);
     const el = node as Drawn | null;
     if (el === null || typeof el !== "object" || !el.props) return undefined;
-    return "expanded" in el.props ? el : toggle(el.props.children);
+    return "more" in el.props ? el : toggle(el.props.children);
   };
   return renderToStaticMarkup(
     createElement(function Stepped() {
@@ -50,7 +50,7 @@ describe("a compact notice in the room over the toolbar", () => {
     const html = draw({ wraps: true, lead: "Thistle is dying.", action }, true);
     assert.match(styleOf(html, "<strong>"), /max-height:max\(2\.8em, calc\(var\(--rvtt-notice-room, 100vh\) - 62px\)\);overflow-y:auto/);
     assert.equal(html.match(/max-height/g)?.length, 1, "one scroller");
-    assert.match(html, />Less<\/button><button id="act"/, "Less and the action are neighbors");
+    assert.match(html, />Less<svg.*?<\/svg><\/button><button id="act"/, "Less and the action are neighbors");
   });
 
   test("one that wraps with no lead is bounded whole, cut and opened, More beside its words", () => {
@@ -58,7 +58,7 @@ describe("a compact notice in the room over the toolbar", () => {
       const html = draw({ wraps: true, action }, opened);
       assert.match(html, /^<div style="[^"]*max-height:max\(54px, var\(--rvtt-notice-room, 100vh\)\);overflow-y:auto"/);
       assert.equal(html.match(/max-height/g)?.length, 1, "one scroller");
-      assert.match(html, new RegExp(`>${opened ? "Less" : "More"}</button></div><div style="[^"]*"><button id="act"`), "the action has a group of its own");
+      assert.match(html, new RegExp(`>${opened ? "Less" : "More"}<svg.*?</svg></button></div><div style="[^"]*"><button id="act"`), "the action has a group of its own");
       assert.equal(/-webkit-line-clamp:2/.test(styleOf(html, "the rest")), !opened);
       assert.match(html, /^<div style="[^"]*"(?: data-rvtt-notice-opened="")? data-notice-rows="">/, "an upright sheet leaves its row of buttons their room");
     }

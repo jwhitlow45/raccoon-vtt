@@ -1,4 +1,5 @@
 import "./testing/register.ts";
+import { withoutKept } from "./testing/kept.ts";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
@@ -14,7 +15,7 @@ const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { LoadFailureNotice } = await import("./LoadBoundary.tsx");
 
-const buttons = (markup: string) => [...markup.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]);
+const buttons = (markup: string) => [...withoutKept(markup).matchAll(/<button[^>]*>(.*?)<\/button>/g)].map((m) => m[1]!.replace(/<[^>]*>/g, ""));
 
 describe("a part whose code did not load", () => {
   for (const failure of ["offline", "failed", "updated"] as const) {

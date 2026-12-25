@@ -3,7 +3,8 @@ import { classifyLoadFailure, isChunkLoadError, reloadGate, type LoadFailure, ty
 import type { ConnectionState } from "../lib/connection.ts";
 import { retryFailedLoads } from "../lib/retryableLazy.ts";
 import { theme } from "../lib/theme.ts";
-import { Button } from "./Button.tsx";
+import { Act, Line, Main, Remove } from "./kinds/index.ts";
+import { aboutOf } from "./kinds/asking.ts";
 
 /** `checking` while the page asks the server why a load failed, `error` for anything that is not a load. */
 export type Failure = LoadFailure | "checking" | "error";
@@ -103,14 +104,16 @@ export const LEAVES_VIEW = "The page comes back in your DM view.";
  * Inside the view (`leavesView`) it asks the DM's own room
  * (state/roomReload.ts), and the words beside it say LEAVES_VIEW before the
  * press, since the screen may be shared with the players.
- * `beforeReload` notes what to open again on the other side.
+ * `beforeReload` notes what to open again on the other side. `waits` is for
+ * a notice that can wait, whose Reload never takes the solid look from
+ * what the page is for.
  *
  * It is the one answer to code that did not load, here and wherever the
  * SRD's monsters did not load (features/monsters/SrdLoadFailed.tsx):
  * Chrome keeps a module that failed for the life of the page and never
  * fetches it again, so a Retry that imports it again cannot work there.
  */
-export function ReloadButton(props: { pending: number; connection: ConnectionState; viewingAs: boolean; leavesView: boolean; label?: string; size?: "sm"; beforeReload?(): void }) {
+export function ReloadButton(props: { pending: number; connection: ConnectionState; viewingAs: boolean; leavesView: boolean; label?: string; waits?: boolean; beforeReload?(): void }) {
   const [asked, setAsked] = useState(false);
   const gate = reloadGate(props);
   const reload = () => {
@@ -122,12 +125,16 @@ export function ReloadButton(props: { pending: number; connection: ConnectionSta
   });
   return (
     <>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
-        <Button variant={props.size ? undefined : "primary"} size={props.size} disabled={asked} onClick={() => setAsked(true)}>
-          {asked ? "Reloading…" : (props.label ?? "Reload")}
-        </Button>
-        {asked && !gate.ready ? <Button size={props.size} onClick={reload}>Reload now and lose them</Button> : null}
-      </div>
+      <Line>
+        <Main solid={!props.waits} busy={asked} busyWords="Reloading" onClick={() => setAsked(true)}>
+          {props.label ?? "Reload"}
+        </Main>
+        {asked && !gate.ready ? (
+          <Remove about={aboutOf(props.pending, props.connection)} onRemove={reload}>
+            Reload now and lose them
+          </Remove>
+        ) : null}
+      </Line>
       {asked && gate.status ? <p style={{ margin: 0, color: theme.color.textMuted, fontSize: theme.font.body14 }}>{gate.status}</p> : null}
     </>
   );
@@ -204,7 +211,9 @@ export function LoadFailureNotice(
       {reloads ? (
         <ReloadButton pending={props.pending ?? 0} connection={props.connection ?? browserConnection} viewingAs={props.viewingAs ?? false} leavesView={props.leavesView ?? false} beforeReload={props.beforeReload} />
       ) : failure === "error" ? (
-        <Button onClick={retry}>Retry</Button>
+        <Act icon="retry" onClick={retry}>
+          Retry
+        </Act>
       ) : null}
     </div>
   );

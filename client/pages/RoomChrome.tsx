@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ButtonHTMLA
 import { fitSlot } from "../canvas/fitSlot.ts";
 import { ReconnectBanner } from "../components/ConnectionStatus.tsx";
 import { Icon, type IconName } from "../components/Icon.tsx";
+import { wear } from "../components/kinds/look.ts";
 import { Popover, usePopover, type Rect } from "../components/Popover.tsx";
 import { addsWords, useTooltip } from "../components/Tooltip.tsx";
 import { useLayoutSize } from "../features/device/layout.ts";
@@ -330,12 +331,11 @@ export function HistoryLoading(props: { slot: HTMLElement | null }) {
 }
 
 /**
- * A 44 px square icon button for the top bar, in the shape of
- * components/IconButton.tsx. Its own, since Fit and Find draw shapes of
- * their own beside Undo, Redo and Full screen from Icon.tsx, and all of
- * them keep the text color: they are the bar's actions, not a header's
- * close. `words` stand beside the icon where a wide bar has the room
- * (topBarFit.ts WORD_STEPS), and the button is then as wide as they are.
+ * A 44 px square icon button for the top bar, with the look of an Act's icon
+ * alone (components/kinds). Its own, since Fit and Find draw shapes of
+ * their own beside Undo, Redo and Full screen from Icon.tsx. `words` stand
+ * beside the icon where a wide bar has the room (topBarFit.ts WORD_STEPS),
+ * and the button is then as wide as they are.
  */
 function IconButton(props: {
   label: string;
@@ -361,10 +361,12 @@ function IconButton(props: {
   const tooltip = useTooltip(tip, { describes: addsWords(tip, props.label), ...(props.tapNames && !props.words ? { tapName: props.label } : null) });
   // Words that say all the tooltip would need none.
   const tipped = tip !== props.words;
+  const { style, ...marks } = wear("actIcon", props.disabled ? "off" : "rest");
   return (
     <>
       <button
         type="button"
+        {...marks}
         aria-label={props.label}
         data-rvtt-action={props.action}
         disabled={props.disabled}
@@ -373,23 +375,17 @@ function IconButton(props: {
         {...(tipped ? tooltip.anchor() : null)}
         onClick={props.onClick}
         style={{
+          ...style,
           flex: "none",
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
           gap: theme.space(1.5),
           boxSizing: "border-box",
-          minWidth: theme.touch,
-          height: theme.touch,
           padding: props.words ? `0 ${theme.space(2)}px` : 0,
-          border: `${theme.line.border}px solid transparent`,
-          borderRadius: theme.radius.md,
-          background: "transparent",
-          color: props.disabled ? theme.color.textDisabled : theme.color.text,
           fontSize: theme.font.body14,
           fontWeight: theme.weight.strong,
           whiteSpace: "nowrap",
-          cursor: props.disabled ? "default" : "pointer",
         }}
       >
         {typeof props.draw === "string" ? (

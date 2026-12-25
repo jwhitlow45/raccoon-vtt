@@ -103,7 +103,7 @@ async function press(name: string): Promise<void> {
   await pressSettled();
   await button(name).tap();
 }
-const buttonNames = () => step().getByRole("button").evaluateAll((all) => all.map((b) => (b as unknown as { getAttribute(n: string): string | null; textContent: string | null }).getAttribute("aria-label") ?? (b as unknown as { textContent: string | null }).textContent ?? ""));
+const buttonNames = () => step().getByRole("button").evaluateAll((all) => all.map((b) => (b as unknown as { getAttribute(n: string): string | null }).getAttribute("aria-label") ?? (b as unknown as { innerText: string }).innerText.trim()));
 const openSheet = () => pat.locator("dialog[data-rvtt-sheet][open]");
 const middle = (box: { x: number; y: number; width: number; height: number }) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
 const nameField = () => openSheet().getByRole("textbox", { name: "Name", exact: true });
@@ -313,7 +313,7 @@ async function drawnStep(): Promise<Drawn> {
         tools: rect(tools),
         buttons: [...box.querySelectorAll("button")].map((el) => {
           const r = el.getBoundingClientRect();
-          return { name: el.getAttribute("aria-label") ?? (el.textContent ?? "").trim(), rect: rect(el), onTop: el.contains(document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2)), cut: el.scrollWidth > el.clientWidth + 1 };
+          return { name: el.getAttribute("aria-label") ?? el.innerText.trim(), rect: rect(el), onTop: el.contains(document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2)), cut: el.scrollWidth > el.clientWidth + 1 };
         }),
       };
     })()`) as Promise<Drawn | null>;
@@ -397,7 +397,7 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
 
   test("fe-nextstep-1. with no character Pat is told so, and Make your character opens New character, where what Pat typed is kept from the notice, the toast and the name menu", async () => {
     await stepIs("make", MAKE);
-    assert.deepEqual(await buttonNames(), ["Make your character", "Dismiss"]);
+    assert.deepEqual(await buttonNames(), ["Dismiss", "Make your character"]);
     await said(MAKE);
     await shots.take(pat, "fe-nextstep-1-make");
 
@@ -543,7 +543,7 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
     await fresh();
     const thistle = await give("Thistle");
     await stepIs("place", PLACE);
-    assert.deepEqual(await buttonNames(), ["Place Thistle", "Dismiss"]);
+    assert.deepEqual(await buttonNames(), ["Dismiss", "Place Thistle"]);
     await said(PLACE);
     await shots.take(pat, "fe-nextstep-5-place");
     // Find my token says the same, with the same button.
@@ -579,7 +579,7 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
     await pat.setViewportSize(PHONE_SIDEWAYS);
     try {
       await waitFor("one Place button", async () => ((await buttonNames()).length === 2 ? true : null));
-      assert.deepEqual(await buttonNames(), ["Place Ash", "Dismiss"]);
+      assert.deepEqual(await buttonNames(), ["Dismiss", "Place Ash"]);
     } finally {
       await pat.setViewportSize(PHONE);
     }
@@ -614,7 +614,7 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
     await noStep("Dana still prepares the fight");
     await ops.send({ t: "encounter.next" });
     await stepIs("join", JOIN);
-    assert.deepEqual(await buttonNames(), ["Join the fight", "Dismiss"]);
+    assert.deepEqual(await buttonNames(), ["Dismiss", "Join the fight"]);
     await said(JOIN);
     await shots.take(pat, "fe-nextstep-8-join");
     await press("Join the fight");
@@ -872,7 +872,9 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
         // Initiative, a computer's first tab, holds the join itself.
         if (form.wide) await openSideTab(pat, "Chat");
         else await closeSheets();
-        const want = [...names(form), "Dismiss"];
+        // The one button to take ends the row, after Dismiss. In the one row of a low window Dismiss is the X at its end.
+        const takes = names(form);
+        const want = takes.length === 1 && !form.row ? ["Dismiss", ...takes] : [...takes, "Dismiss"];
         await step(pat, kind).waitFor();
         await waitFor(`${at}: its buttons`, async () => ((await buttonNames()).length === want.length ? true : null)).catch(() => {});
         const seen = await drawnStep();

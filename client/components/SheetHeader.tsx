@@ -1,13 +1,14 @@
-import { useId, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from "react";
+import { useId, type ButtonHTMLAttributes, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from "react";
 import { measureWords } from "../canvas/measureText.ts";
 import { VISUALLY_HIDDEN } from "../lib/a11y.ts";
 import { ASKS } from "../lib/doubleTap.ts";
 import { GRAB_ATTR, GRAB_STYLE, type SheetControls } from "../lib/sheetSwipe.ts";
 import { theme } from "../lib/theme.ts";
-import { Icon } from "./Icon.tsx";
-import { IconButton } from "./IconButton.tsx";
-import { dangerLook } from "./looks.ts";
+import { Icon, type IconName } from "./Icon.tsx";
+import { Act, Leave } from "./kinds/index.ts";
+import { wear } from "./kinds/look.ts";
 import { SheetGrabber, useGrabberRoom, useSheetArrows } from "./SheetGrabber.tsx";
+import { useTooltip } from "./Tooltip.tsx";
 import { useAnswers } from "./useAnswers.ts";
 
 /**
@@ -23,8 +24,12 @@ import { useAnswers } from "./useAnswers.ts";
 export type HeaderBack = { label: string; onBack(): void; armed?: string | null };
 
 /** Hide, for the side panel and a sideways sheet alike (docs/design/design-v1-layout-hierarchy.md 4.1, 4.2): one icon wherever a panel goes away and stays mounted. */
-export function HideButton(props: { label: string; onClick(): void; style?: CSSProperties }) {
-  return <IconButton icon="collapsePanel" label={props.label} onClick={props.onClick} style={props.style} />;
+export function HideButton(props: { label: string; onClick(): void }) {
+  return (
+    <Act icon="collapsePanel" alone="bare" onClick={props.onClick}>
+      {props.label}
+    </Act>
+  );
 }
 
 /** The side padding of a button in `actions`: 12 px, and 8 on a row of their own, so two names of common length share it on a 320 px phone at 130%. */
@@ -158,16 +163,23 @@ export function SheetHeader(props: {
   const closeLabel = props.closeLabel ?? (typeof props.title === "string" ? `Close ${props.title}` : "Close");
   const backButton = back ? <BackButton back={back} ref={props.backRef} /> : null;
   const expand = arrows ? undefined : props.expand;
-  // With no title between them, the first of the buttons after Back takes the room, so they stay together at the right.
-  const push: CSSProperties | undefined = asking && !props.stacked ? { marginLeft: "auto" } : undefined;
+  // With no title between them, the room goes before the buttons after Back, so they stay together at the right.
+  const push = asking && !props.stacked;
   const trailing = (
     <>
       {/* One box in both places, with no layout of its own in the row, so the buttons keep focus as they move between the two. */}
       {actions ? <div style={below ? ACTIONS_ROW : IN_ROW}>{actions}</div> : null}
       {asking ? null : props.dots}
-      {props.onHide ? <HideButton label={props.hideLabel ?? "Hide"} onClick={props.onHide} style={push} /> : null}
-      {expand ? <IconButton icon={expand.pressed ? "chevronDown" : "chevronUp"} label="Expand sheet" pressed={expand.pressed} onClick={expand.onPress} style={props.onHide ? undefined : push} /> : null}
-      {props.onClose ? <IconButton ref={props.closeRef} icon="close" label={closeLabel} onClick={(e) => props.onClose?.(e.timeStamp)} style={props.onHide || expand ? undefined : push} /> : null}
+      {push ? <span style={{ flex: 1 }} /> : null}
+      {props.onHide ? <HideButton label={props.hideLabel ?? "Hide"} onClick={props.onHide} /> : null}
+      {expand ? (
+        <IconAlone look={wear("turnOnIcon", expand.pressed ? "chosen" : "rest")} icon={expand.pressed ? "chevronDown" : "chevronUp"} name="Expand sheet" aria-pressed={expand.pressed} onClick={expand.onPress} />
+      ) : null}
+      {props.onClose ? (
+        <Leave ref={props.closeRef} sign="close" onClick={(e) => props.onClose?.(e.timeStamp)}>
+          {closeLabel}
+        </Leave>
+      ) : null}
     </>
   );
   const heading = (stacked: boolean) => (
@@ -307,17 +319,20 @@ const PANE_TOP_SPACE = PANE_FRAME_TOP + PANE_ROW_SPACE;
  * One `<button>` in both states, so arming it changes its content, name
  * and look but keeps the element, and keyboard focus stays on it: the
  * Enter that arms is followed by the Enter that confirms. As two elements
- * (an IconButton, then a text button) React replaced the node, and focus
- * fell to the page.
+ * (an icon alone, then a text button) React replaced the node, and focus
+ * fell to the page. So it wears the looks of a Leave and of a Remove that
+ * asks, and is neither.
  */
 function BackButton(props: { back: HeaderBack; ref?: Ref<HTMLButtonElement> }) {
   const { back } = props;
   const armed = back.armed ? back.armed : null;
   const answers = useAnswers(armed !== null);
+  const { style, ...marks } = armed ? wear("remove", "armed") : wear("leaveIcon");
   return (
     <button
       ref={props.ref}
       type="button"
+      {...marks}
       {...(armed ? ASKS : null)}
       aria-label={armed ?? back.label}
       title={armed ?? back.label}
@@ -325,23 +340,15 @@ function BackButton(props: { back: HeaderBack; ref?: Ref<HTMLButtonElement> }) {
         if (answers(e.timeStamp)) back.onBack();
       }}
       style={{
+        ...style,
         flex: "none",
         display: "inline-flex",
         alignItems: "center",
         justifyContent: "center",
         gap: theme.space(1),
-        minWidth: theme.touch,
-        minHeight: theme.touch,
         padding: armed ? `0 ${theme.space(3)}px 0 ${theme.space(2)}px` : 0,
-        borderRadius: theme.radius.md,
-        fontFamily: theme.font.body,
         fontSize: theme.font.body14,
-        fontWeight: theme.weight.strong,
         whiteSpace: "nowrap",
-        cursor: "pointer",
-        ...(armed
-          ? { background: "transparent", ...dangerLook(true) }
-          : { background: "transparent", border: `${theme.line.border}px solid transparent`, color: theme.color.textMuted }),
       }}
     >
       <Icon name="back" />
@@ -369,6 +376,21 @@ export type PaneHandle = {
   onPointerCancel(e: ReactPointerEvent<HTMLDivElement>): void;
   grip: { label: string; description: string; ref?: Ref<HTMLButtonElement>; onKeyDown(e: ReactKeyboardEvent<HTMLButtonElement>): void; dots?: boolean };
 };
+
+/** A header's own icon button that no kind draws: the grip, which is dragged, and Expand sheet, whose chevron says which way the sheet goes. */
+function IconAlone(props: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "type" | "name"> & { ref?: Ref<HTMLButtonElement>; look: ReturnType<typeof wear>; icon: IconName; name: string }) {
+  const { look, icon, name, style, "aria-describedby": describedBy, ...rest } = props;
+  const { style: worn, ...marks } = look;
+  const tooltip = useTooltip(name);
+  return (
+    <>
+      <button type="button" {...marks} aria-label={name} {...rest} {...tooltip.anchor({ "aria-describedby": describedBy })} style={{ ...worn, flex: "none", display: "inline-grid", placeItems: "center", padding: 0, ...style }}>
+        <Icon name={icon} />
+      </button>
+      {tooltip.tip}
+    </>
+  );
+}
 
 /** Marks the grip, so the header's handle takes a press on it while it skips the header's other buttons. */
 export const GRIP_ATTR = "data-pane-grip";
@@ -424,10 +446,12 @@ export function PaneHeader(props: {
     </span>
   ) : handle ? (
     <>
-      <IconButton
+      {/* A tap on it does nothing, so it is no kind and only wears a look. */}
+      <IconAlone
+        look={wear("actIcon")}
         ref={handle.grip.ref}
         icon="grip"
-        label={handle.grip.label}
+        name={handle.grip.label}
         aria-describedby={descriptionId}
         {...{ [GRIP_ATTR]: "" }}
         onKeyDown={handle.grip.onKeyDown}
@@ -452,7 +476,11 @@ export function PaneHeader(props: {
       {props.title}
     </strong>
   );
-  const close = props.onClose ? <IconButton ref={props.closeRef} icon="close" label={props.closeLabel ?? "Close"} onClick={props.onClose} /> : null;
+  const close = props.onClose ? (
+    <Leave ref={props.closeRef} sign="close" onClick={props.onClose}>
+      {props.closeLabel ?? "Close"}
+    </Leave>
+  ) : null;
   /*
    * A grab area reaches up over the frame's top padding, taken back from
    * its margin, so the grabber drawn there is on the header and a drag that

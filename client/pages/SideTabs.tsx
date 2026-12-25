@@ -6,7 +6,7 @@ import { useTooltip } from "../components/Tooltip.tsx";
 import { PRESSED } from "../components/looks.ts";
 import { Menu, type MenuItem, type MenuSection } from "../components/Menu.tsx";
 import { Popover, usePopover, type Rect } from "../components/Popover.tsx";
-import { IconButton } from "../components/IconButton.tsx";
+import { Act } from "../components/kinds/index.ts";
 import { panelSections, tabGroup, type PanelDef } from "../features/panels.ts";
 import { tabKeyIndex, VISUALLY_HIDDEN } from "../lib/a11y.ts";
 import { isCoarsePointer } from "../lib/device.ts";
@@ -473,16 +473,15 @@ export function SideTabs(props: {
           <Menu label="More panels" sections={sections} onPick={pick} data={{ "data-tabs-menu": "" }} />
         </Popover>
         {/* Puts the side panel back to its default width. The row's fit measures the list's room, so a tab goes into More for it where it must. */}
-        {props.onResetWidth ? <IconButton icon="foldWidth" label="Reset width" onClick={props.onResetWidth} style={{ flex: "none" }} /> : null}
+        {props.onResetWidth ? (
+          <Act icon="foldWidth" alone="bare" onClick={props.onResetWidth}>
+            Reset width
+          </Act>
+        ) : null}
         {/* SheetHeader.tsx HideButton's look, with S in its tooltip. */}
-        <IconButton
-          icon="collapsePanel"
-          label="Hide panels"
-          title={hideKey ? withKey("Hide panels", hideKey) : undefined}
-          aria-keyshortcuts={hideKey?.aria}
-          onClick={props.onHide}
-          style={{ flex: "none" }}
-        />
+        <Act icon="collapsePanel" alone="bare" title={hideKey ? withKey("Hide panels", hideKey) : undefined} aria-keyshortcuts={hideKey?.aria} onClick={props.onHide}>
+          Hide panels
+        </Act>
         {/* More's description, outside it so it is no part of its name or its text, and hidden, as only a screen reader reads it. */}
         {description ? (
           <span id={describedId} hidden>

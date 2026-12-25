@@ -138,18 +138,18 @@ describe("the stopped walk's note on a short screen (review LP2L2-ASTRA-2)", () 
     const markup = render(246, 369);
     assert.match(markup, /max-height:118px/);
     assert.match(markup, /grid-template-rows:minmax\(0, 1fr\) auto/);
-    const body = /<div data-stop-note-body=""[^>]*overflow-y:auto[^>]*>([\s\S]*?)<\/div><button/.exec(markup);
+    const body = /<div data-stop-note-body=""[^>]*overflow-y:auto[^>]*>([\s\S]*?)<\/div><span[^>]*><button/.exec(markup);
     assert.ok(body, "a scrolling body, then Close");
     assert.match(body[1]!, /<span role="status" aria-live="polite">Too far to work out a way around\. Stopped at a wall\. There is no way around it that you have seen\.<\/span>/);
     assert.match(body[1]!, />For Misty Step and anything else that passes walls\./);
     assert.doesNotMatch(body[1]!, /<button/, "Close and Teleport here stand outside the body");
-    assert.match(markup, /<\/div><button[^>]*aria-label="Close"/);
+    assert.match(markup, /<\/div><span[^>]*><button[^>]*aria-label="Close"/);
     assert.match(markup, /aria-describedby="[^"]+"[^>]*>(?:<[^>]+>)*Teleport here/);
     assert.doesNotMatch(markup, /data-stop-note-actions/, "118 px keeps Close beside the body");
     // A short card keeps even room above and below, and Close and the sentence stay where a 4 px top put them.
     assert.match(markup, /data-stop-note=""[^>]*padding:12px 12px 12px/);
     assert.match(markup, /data-stop-note-body=""[^>]*padding-top:4px/);
-    assert.match(markup, /<button[^>]*aria-label="Close"[^>]*margin-top:-8px/);
+    assert.match(markup, /<span[^>]*margin-top:-8px[^>]*><button[^>]*aria-label="Close"/);
   });
 
   // 480 x 320 at 130% over a phone's 21 px home bar leaves 97 px (review LP2L2-ASTRA-3).
@@ -159,7 +159,7 @@ describe("the stopped walk's note on a short screen (review LP2L2-ASTRA-2)", () 
     assert.match(markup, /max-height:97px/);
     const row = /<div data-stop-note-actions=""[^>]*display:flex[^>]*>([\s\S]*)<\/div><\/div>$/.exec(markup);
     assert.ok(row, `one row of actions at the foot: ${markup}`);
-    assert.match(row[1]!, /^<button[^>]*aria-describedby="[^"]+"[^>]*>(?:<[^>]+>)*Teleport here[\s\S]*<button[^>]*aria-label="Close"/, "Teleport here, then Close beside it");
+    assert.match(row[1]!, /^<div[^>]*><button[^>]*aria-describedby="[^"]+"[^>]*>(?:<[^>]+>)*Teleport here[\s\S]*<button[^>]*aria-label="Close"/, "Teleport here, then Close beside it");
     const body = /<div data-stop-note-body=""[^>]*overflow-y:auto[^>]*>([\s\S]*?)<\/div><div data-stop-note-actions/.exec(markup);
     assert.ok(body, "the body scrolls over the row");
     assert.doesNotMatch(body[1]!, /<button/);
@@ -180,8 +180,9 @@ describe("what the stopped walk's note says aloud (review P3-7)", () => {
     slot.setState({ note });
     Object.assign(slot, { getInitialState: slot.getState });
     const markup = inRoom(view, createElement(StopNoteHost, { scene: view.scenes.s1!, chrome: flatChrome({ x: 0, y: 0, scale: 40 }), viewport: { width: 1280, height: 800 }, insets: { top: 52, right: 0, bottom: 60, left: 0 } }), scope);
-    const statuses = markup.match(/role="status"/g) ?? [];
-    assert.equal(statuses.length, 1, "one status");
+    // The button has one of its own for the teleport under way, which is empty.
+    const statuses = markup.match(/role="status"[^>]*>[^<]/g) ?? [];
+    assert.equal(statuses.length, 1, "one status that says something");
     assert.match(markup, /<span role="status" aria-live="polite">Stopped at a wall\. There is no way around it that you have seen\.<\/span>/);
     assert.doesNotMatch(markup, /aria-hidden="true"[^>]*>For Misty Step/, "the help is never hidden");
   });

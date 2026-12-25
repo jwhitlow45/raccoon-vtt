@@ -815,7 +815,7 @@ describe("raccoon-vtt vision run", { timeout: 300_000 }, () => {
       assert.ok(ordinary.scrolls, "the body scrolls");
       assert.ok(ordinary.shown > 0, `the help shows ${ordinary.shown} px once scrolled to`);
       // The capped search's sentence, which a scene this size cannot stage, put in the ordinary one's place: the body takes it, and Close and Teleport here stay where they were.
-      await note.getByRole("status").evaluate((el) => {
+      await note.getByRole("status").first().evaluate((el) => {
         (el as unknown as { textContent: string }).textContent = "Too far to work out a way around. Stopped at a wall. There is no way around it that you have seen.";
       });
       const capped = await helpInView();

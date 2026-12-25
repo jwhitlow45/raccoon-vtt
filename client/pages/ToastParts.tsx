@@ -2,8 +2,7 @@ import { createPortal } from "react-dom";
 import { useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { fitToasts, TOAST_MIN, type ToastEdges } from "../canvas/barDock.ts";
 import { SCROLL_FOR_MORE_PX, ScrollForMore } from "../canvas/TokenActionBar.tsx";
-import { Button } from "../components/Button.tsx";
-import { IconButton } from "../components/IconButton.tsx";
+import { Act, Leave } from "../components/kinds/index.ts";
 import { hasStood, rises } from "../components/rowsInPlace.ts";
 import { NOTICE_TONES } from "../components/tones.ts";
 import { D20Icon } from "../features/dice/throw/D20Icon.tsx";
@@ -156,9 +155,10 @@ function DismissAll(props: { onClick: DismissAllPress }) {
   }, []);
   return (
     <div ref={root} data-rvtt-dismiss-all="" style={{ position: "absolute", top: "100%", left: 0, right: 0, paddingTop: theme.space(2), display: "flex", justifyContent: "center" }}>
-      <Button size="sm" onClick={props.onClick} style={{ pointerEvents: "auto", boxShadow: theme.shadow.float }}>
-        Dismiss all
-      </Button>
+      {/* A Leave is words alone, which the map under them would make hard to read. */}
+      <span style={{ display: "flex", pointerEvents: "auto", borderRadius: theme.radius.md, boxShadow: theme.shadow.float }}>
+        <Act onClick={props.onClick}>Dismiss all</Act>
+      </span>
     </div>
   );
 }
@@ -234,8 +234,7 @@ export function ToastNote(props: { toast: Toast; onDismiss(): void; form?: "stac
           {row ? <span style={ROW_WORDS}>{t.text}</span> : !buttons && t.die ? <ToastD20 die={t.die} text={t.text} /> : t.text}
         </button>
         {action ? (
-          <Button
-            size="sm"
+          <Act
             aria-label={action.name}
             data-rvtt-action={action.mark}
             onClick={(e) => {
@@ -245,10 +244,9 @@ export function ToastNote(props: { toast: Toast; onDismiss(): void; form?: "stac
               props.onDismiss();
               action.run();
             }}
-            style={{ flex: "none", ...(row ? { height: theme.touch, minHeight: theme.touch } : null) }}
           >
             {action.label}
-          </Button>
+          </Act>
         ) : null}
         {sends.length > 0 ? (
           // The group says its label, so the label's own words are not said twice. No hook here: the form tests call this as a function.
@@ -257,20 +255,20 @@ export function ToastNote(props: { toast: Toast; onDismiss(): void; form?: "stac
               {t.actionsLabel}
             </span>
             {sends.map((send, i) => (
-              <Button
-                key={i}
-                size="sm"
-                busy={t.busy === i}
-                disabled={waits && t.busy !== i}
-                aria-label={send.name}
-                onClick={(e) => {
-                  if (!props.again?.(e)) props.onPress?.(i);
-                }}
-                // Each grows to share its line, so one that wraps alone fills its line.
-                style={{ flex: "1 1 auto", maxWidth: "100%", whiteSpace: "normal", textAlign: "center" }}
-              >
-                {send.label}
-              </Button>
+              // Each grows to share its line, so one that wraps alone fills its line.
+              <div key={i} style={{ flex: "1 1 auto", maxWidth: "100%", display: "grid" }}>
+                <Act
+                  busy={t.busy === i}
+                  busyWords="Sending"
+                  disabled={waits && t.busy !== i}
+                  aria-label={send.name}
+                  onClick={(e) => {
+                    if (!props.again?.(e)) props.onPress?.(i);
+                  }}
+                >
+                  {send.label}
+                </Act>
+              </div>
             ))}
           </div>
         ) : null}
@@ -280,7 +278,13 @@ export function ToastNote(props: { toast: Toast; onDismiss(): void; form?: "stac
           </p>
         ) : null}
       </div>
-      {whole ? <IconButton icon="close" label="Close" onClick={props.onShrink} style={{ position: "absolute", top: 0, right: 0 }} /> : null}
+      {whole ? (
+        <span style={{ position: "absolute", top: 0, right: 0, display: "flex" }}>
+          <Leave sign="close" onClick={props.onShrink}>
+            Close
+          </Leave>
+        </span>
+      ) : null}
     </div>
   );
 }

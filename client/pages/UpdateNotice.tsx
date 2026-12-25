@@ -42,7 +42,7 @@ export function UpdateNotice() {
   }, [announcer, held]);
   if (!held) return null;
   return inModal(
-    <Notice float compact={compact} wraps style={{ pointerEvents: "auto", width: "100%", maxWidth: theme.layout.notice }} action={<ReloadButton {...room} label="Reload now" size="sm" />}>
+    <Notice float compact={compact} wraps style={{ pointerEvents: "auto", width: "100%", maxWidth: theme.layout.notice }} action={<ReloadButton {...room} label="Reload now" waits />}>
       {updateWaits(held)}
     </Notice>,
     slot,
