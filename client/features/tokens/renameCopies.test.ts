@@ -87,6 +87,17 @@ test("a token that hides its name is renamed alone from its header, and no playe
   for (const sent of r.read()) assert.ok(!sent.includes("Vess"));
 });
 
+test("a name typed in the header of a token another DM just deleted goes on the token alone when their Undo brings it back before its part arrives", async (t) => {
+  const r = await open(t);
+  const [page, own] = tokenRenameOps(r.state(), you(r.f), r.f.pc, "Bryn");
+  const group = uuidv7();
+  await r.other.apply({ t: "token.delete", tokenId: r.f.pc });
+  await r.dm.apply(page, group);
+  await r.other.restore("play");
+  await r.dm.apply(own, group);
+  assert.deepEqual(names(r.state(), r.f), ["Korvath", "Korvath", "Bree", "Bryn", "Bree"]);
+});
+
 test("a new name on the page of a character of the party takes its tokens along, and changes nothing players read of one under a hood", async (t) => {
   const r = await open(t);
   const before = r.copies();

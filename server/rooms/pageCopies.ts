@@ -80,9 +80,9 @@ export class PageCopies {
     }
   }
 
-  /** Remembers the token whose header a page's new name came from, once the page took it. */
-  took(op: Op, client: string, group: string | undefined): void {
-    if (group !== undefined && op.t === "character.update" && op.fromToken !== undefined) this.#headers.set(client, { group, tokenId: op.fromToken });
+  /** Remembers the token whose header a page's new name came from, once the page took it. A page takes none from a token that is off the board, which an undo may bring back before the token's own half arrives. */
+  took(op: Op, before: State, client: string, group: string | undefined): void {
+    if (group !== undefined && op.t === "character.update" && op.fromToken !== undefined && ownEntry(before.tokens, op.fromToken)) this.#headers.set(client, { group, tokenId: op.fromToken });
   }
 
   #typedHalf(op: Extract<Op, { t: "token.update" }>, client: string, group: string | undefined): boolean {

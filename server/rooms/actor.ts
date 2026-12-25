@@ -3074,7 +3074,7 @@ export class RoomActor {
     const detail: Hit["detail"] = conn.ackDetails ? { scope: actionScope, changed: reduced.changed, recorded: recording === "recorded", ...(recording === "too-large" ? { tooLarge: true as const } : {}) } : null;
     if (detail) push(batch.ackDetails, key, { n, ...detail });
     this.#keepHit(key, cmd.group, op, before, detail);
-    if (!restoredFrom) this.#pageCopies.took(op, key, cmd.group);
+    if (!restoredFrom) this.#pageCopies.took(op, before, key, cmd.group);
     this.#scheduleCommit();
   }
 
