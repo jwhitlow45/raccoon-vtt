@@ -10,6 +10,7 @@ import { sampleStatBlock } from "#core/testing/statBlock.ts";
 import { uuidv7 } from "#shared/ids.ts";
 import { ConsoleWatch, OpSocket, openSideTab, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { PRESS_SETTLED_MS } from "./helpers/pressAgain.ts";
 
 /**
  * Opening a stat block file in the monster editor
@@ -254,6 +255,8 @@ async function newMonster(): Promise<Locator> {
 /** Cancel, then Discard if the editor asks. */
 async function discard(editor: Locator): Promise<void> {
   await editor.getByRole("button", { name: "Cancel", exact: true }).click();
+  // The question takes no answer for its first half second (client/components/kinds/Remove.tsx).
+  await editor.page().waitForTimeout(PRESS_SETTLED_MS);
   const throwAway = editor.getByRole("button", { name: "Discard", exact: true });
   if (await throwAway.isVisible()) await throwAway.click();
   await editor.waitFor({ state: "detached" });
@@ -396,6 +399,7 @@ describe("raccoon-vtt stat block files", { timeout: 600_000 }, () => {
     await editor.getByRole("button", { name: "Cancel", exact: true }).click();
     await editor.getByRole("alert").filter({ hasText: "Throw away your changes?" }).waitFor();
     assert.ok(await fileInput(editor, REPLACE_LABEL).isDisabled(), "no file is read while the editor asks");
+    await dm.waitForTimeout(PRESS_SETTLED_MS);
     await editor.getByRole("button", { name: "Discard", exact: true }).click();
     await editor.waitFor({ state: "detached" });
     assert.equal(Object.values(dmSocket.state!.monsters ?? {}).find((m) => m.name === "Hedge Raccoon")?.ac, 12, "nothing was saved");
