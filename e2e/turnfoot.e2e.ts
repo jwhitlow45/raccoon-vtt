@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
-import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
+import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page, type WebSocketRoute } from "playwright-core";
 import { uuidv7 } from "#shared/ids.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { brokenWords } from "./helpers/words.ts";
@@ -21,6 +21,7 @@ import { ConsoleWatch, openPage, openSideTab, OpSocket, Shots, sideTabName, slee
  * - turnfoot-5: at 320 px and 130% nothing in the panel runs out at the side, and Next takes a tap.
  * - turnfoot-5b: a creature's row in every state shows its name with no word broken, clear of its controls, and no taller than its name's lines need, on phones of 320, 360 and 390 px at 100% to 200%.
  * - turnfoot-5c: the foot's line cuts a name too long for it right before "'s turn", with no gap, and says it whole to a screen reader.
+ * - turnfoot-5d: Previous and Next stay where they are as "Reconnecting…" comes into the sheet and as it goes.
  * - turnfoot-5e: Type several values, at a width that left a group's name less than its longest word, breaks it in no word.
  * - turnfoot-5f: at a desk a tied row is as high as another one, with its name on one line.
  * - turnfoot-5g: at a desk the round's header shows whose turn it is whole.
@@ -414,6 +415,37 @@ describe("turnfoot: Initiative on the DM's phone", { concurrency: false }, () =>
     // Letters are 5 to 12 px wide here, and the next one had no room.
     assert.ok(words.width <= box.width && words.width > box.width - 16, `"${cut}" is ${words.width} px wide in ${box.width}`);
     await shots.take(dm, "turnfoot-5c-cut-name");
+  });
+
+  test("turnfoot-5d. Previous and Next stay where they are as \"Reconnecting…\" comes into the sheet and as it goes (LPL-B7)", async () => {
+    const wire: { down: boolean; page: WebSocketRoute | null; upstream: WebSocketRoute | null } = { down: false, page: null, upstream: null };
+    await dm.routeWebSocket(/\/ws\?room=/, (ws) => {
+      if (wire.down) return void ws.close({ code: 1012 });
+      wire.page = ws;
+      wire.upstream = ws.connectToServer();
+    });
+    await fight();
+    await openAt({ ...PHONE, scale: 1 });
+    await foot().waitFor();
+    const places = async () => ({ next: await button("Next turn").boundingBox(), previous: await button("Previous turn").boundingBox() });
+    await settled(button("Next turn"));
+    const at = await places();
+    const notice = sheet().locator('[data-rvtt-modal-slot="connection"]').getByText(/^Reconnecting/).first();
+    try {
+      wire.down = true;
+      await wire.page!.close({ code: 1012 });
+      await wire.upstream!.close();
+      await notice.waitFor();
+      await sleep(400);
+      assert.equal(await foot().count(), 1, "the foot went as the notice came");
+      assert.deepEqual(await places(), at, "the buttons moved as the notice came");
+      await shots.take(dm, "turnfoot-5d-reconnecting");
+    } finally {
+      wire.down = false;
+    }
+    await notice.waitFor({ state: "detached", timeout: 30_000 });
+    await sleep(400);
+    assert.deepEqual(await places(), at, "the buttons moved as the notice went");
   });
 
   test("turnfoot-5e. Type several values breaks a group's name in no word at 360 px and 130%, where Split beside it left it too little (LPL-B4)", async () => {

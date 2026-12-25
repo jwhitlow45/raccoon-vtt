@@ -5,7 +5,7 @@ import { afterEach, test } from "node:test";
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { RoomScope, RoomScopeProvider } = await import("../state/scope.ts");
-const { ModalSlots, passingNoticesPx } = await import("./modalSlot.tsx");
+const { briefNoticesPx, ModalSlots, passingNoticesPx } = await import("./modalSlot.tsx");
 
 const style = Object.getOwnPropertyDescriptor(globalThis, "getComputedStyle");
 afterEach(() => (style ? Object.defineProperty(globalThis, "getComputedStyle", style) : Reflect.deleteProperty(globalThis, "getComputedStyle")));
@@ -19,6 +19,15 @@ test("notices that wait unseen over the keyboard take nothing of a sheet, and sh
   const shown = passingNoticesPx(sheet(false));
   assert.ok(shown > 0 && shown % 52 === 0, `${shown}`);
   assert.equal(passingNoticesPx(sheet(true)), 0);
+});
+
+test("a part that waits out the connection counts its notice too, and no notice that stays until it is dealt with", () => {
+  Object.defineProperty(globalThis, "getComputedStyle", { configurable: true, value: () => ({ rowGap: "8px" }) });
+  const sheet = (shown: string) => {
+    const notices = { hasAttribute: () => false, querySelector: (place: string) => ({ offsetHeight: place.includes(`"${shown}"`) ? 44 : 0 }) };
+    return { closest: () => ({ querySelector: () => notices }) } as unknown as Element;
+  };
+  assert.deepEqual(["connection", "toasts", "quiet", "frame", "preview"].map((name) => [briefNoticesPx(sheet(name)), passingNoticesPx(sheet(name))]), [[52, 0], [52, 52], [0, 0], [0, 0], [0, 0]]);
 });
 
 test("an upright sheet gives its notices both caps and only the lasting places, and a full one no cap and every place", () => {

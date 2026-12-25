@@ -61,7 +61,7 @@ import { VISUALLY_HIDDEN } from "../lib/a11y.ts";
 import { useBoardFontEpoch } from "../canvas/boardFont.ts";
 import { measureWords } from "../canvas/measureText.ts";
 import { cutName } from "../features/encounter/rowBuild.ts";
-import { passingNoticesPx } from "../pages/modalSlot.tsx";
+import { briefNoticesPx, passingNoticesPx } from "../pages/modalSlot.tsx";
 import { useRoomScope, useScoped } from "../state/scope.ts";
 import { useKeyHint, withKey } from "../state/shortcuts.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../state/view.ts";
@@ -162,8 +162,9 @@ const COLUMN: CSSProperties = { gridTemplateColumns: "minmax(0, 1fr)" };
  * reaches Next: in a phone's sheet, as long as it is tall enough for the
  * foot to stay in view (logic.ts turnFootFits). In the side panel, and in a
  * shorter sheet, as on a phone held sideways, they stay in the header, which
- * has a form for a short panel. What "Your turn" and a toast take from the
- * sheet for a few seconds counts as its own, so neither moves Next. It is
+ * has a form for a short panel. What "Your turn", a toast and
+ * "Reconnecting…" take from the sheet while they show counts as its own, so
+ * none of them moves Next. It is
  * measured with no fight too, so the first turn button that a start draws,
  * and that takes the focus, is the one that stays.
  *
@@ -182,7 +183,7 @@ function useTurnFoot(box: RefObject<HTMLElement | null>): boolean {
       if (hiddenNow(scroller)) return;
       const pad = getComputedStyle(scroller);
       const side = (parseFloat(pad.paddingLeft) || 0) + (parseFloat(pad.paddingRight) || 0);
-      setFoot(turnFootFits({ height: scroller.clientHeight + passingNoticesPx(scroller), width: scroller.clientWidth - side, under: parseFloat(pad.paddingBottom) || 0 }));
+      setFoot(turnFootFits({ height: scroller.clientHeight + briefNoticesPx(scroller), width: scroller.clientWidth - side, under: parseFloat(pad.paddingBottom) || 0 }));
     };
     // Committed before the frame paints, as the header's form is (RoundSection).
     const observer = new ResizeObserver(() => {

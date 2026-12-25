@@ -43,6 +43,8 @@ const SHOWN: readonly ModalSlotName[] = ["preview", "connection", "frame", "quie
 
 /** The places of notices that go by themselves within seconds. */
 const PASSING: readonly ModalSlotName[] = ["turn", "toasts"];
+/** Those, and the connection's, whose notice goes by itself too, once the room is back. */
+const BRIEF: readonly ModalSlotName[] = [...PASSING, "connection"];
 /** The places an upright sheet beside the map has. */
 const LASTING: readonly ModalSlotName[] = ["preview", "connection", "frame", "quiet"];
 
@@ -66,11 +68,20 @@ export function useModalSlot(name: ModalSlotName): HTMLElement | null {
  * taken. 0 outside the very short sheet.
  */
 export function passingNoticesPx(inside: Element): number {
+  return noticesPx(inside, PASSING);
+}
+
+/** The same with the connection's notice, for a part that stays where it is while the page connects again, such as the turn buttons under the order. */
+export function briefNoticesPx(inside: Element): number {
+  return noticesPx(inside, BRIEF);
+}
+
+function noticesPx(inside: Element, names: readonly ModalSlotName[]): number {
   const notices = inside.closest("dialog")?.querySelector("[data-rvtt-modal-notices]");
   if (!notices || notices.hasAttribute("data-rvtt-notices-wait")) return 0;
   const gap = parseFloat(getComputedStyle(notices).rowGap) || 0;
   let px = 0;
-  for (const name of PASSING) {
+  for (const name of names) {
     const place = notices.querySelector<HTMLElement>(`[data-rvtt-modal-slot="${name}"]`);
     if (place && place.offsetHeight > 0) px += place.offsetHeight + gap;
   }
