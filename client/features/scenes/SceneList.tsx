@@ -322,12 +322,17 @@ function RowDetail(props: { about: string; viewing: boolean; playersHere: boolea
       {props.viewing ? <HereWords /> : null}
       {props.playersHere ? (
         <span style={{ display: "block", paddingTop: theme.space(1) }}>
-          <Tag tone="turn">Players here</Tag>
+          <span style={{ display: "inline-flex", verticalAlign: TAG_HANGS }}>
+            <Tag tone="turn">Players here</Tag>
+          </span>
         </span>
       ) : null}
     </>
   );
 }
+
+/** A row keeps the room that letters need under their last line (globals.css, data-lines). A tag's edge reaches this much further down, which set the words over it off the row's middle. */
+const TAG_HANGS = "1.25px";
 
 /**
  * An element's own style takes a size only with its unit. Without one the
