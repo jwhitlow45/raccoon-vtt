@@ -55,7 +55,7 @@ function question(scene: Scene, floors: number): string {
   return floors > 1 ? `Delete ${name} and its ${floors} floors?` : `Delete ${name}?`;
 }
 
-/** The question over the page, for the delete of a scene's menu where more than its own words must be said: its floors go too, or the players stand on it. */
+/** The question over the page, for the delete of a scene's menu. */
 export function SceneDeleteDialog(props: { scene: Scene; deletion: SceneDelete; opener?: RefObject<HTMLElement | null>; onClose(): void }) {
   const { scene, deletion } = props;
   return (

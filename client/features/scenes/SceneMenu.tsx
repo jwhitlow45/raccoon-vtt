@@ -54,8 +54,7 @@ export function SceneMenuButton(props: { scene: Scene; viewing: boolean; scenes:
       id: "delete",
       kind: "remove",
       title: "Delete scene",
-      // The players' map, or a scene with floors, takes more words than the line's own.
-      asks: deletion.playersHere || deletion.floors > 1 ? "step" : "again",
+      asks: "step",
       disabled: deletion.blocked !== null,
       note: deletion.blocked !== null ? "The last one" : undefined,
       description: deletion.blocked ?? lostWith(deletion.floors),
@@ -66,9 +65,7 @@ export function SceneMenuButton(props: { scene: Scene; viewing: boolean; scenes:
       void thumbnail.run();
       return "stay";
     }
-    // The players can have come to the scene between the two taps.
-    if (id === "delete" && !deletion.playersHere && deletion.floors === 1) deletion.remove();
-    else setStep(id as Step);
+    setStep(id as Step);
   };
   return (
     <>
