@@ -647,7 +647,7 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
   const label = map ? "Replace map image" : "Add a map image";
   const ways = (words: string) => (
     <>
-      <ActFile ref={fileRef} accept={mapAccept(videos)} busy={upload.busy} busyWords={busyText(upload)} aria-describedby={playersHere ? warningId : undefined} onFiles={(files) => void choose(files[0]!)}>
+      <ActFile ref={fileRef} accept={mapAccept(videos)} busy={upload.busy} busyWords={upload.finding ? "Looking for a grid" : "Uploading"} aria-describedby={playersHere ? warningId : undefined} onFiles={(files) => void choose(files[0]!)}>
         {words}
       </ActFile>
       <Act disabled={paste.disabled && !paste.reading} busy={paste.reading} busyWords="Pasting" onClick={paste.press}>
@@ -659,7 +659,8 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
     <>
       {/* What a video makes, under the ways to bring an image (docs/design/design-v1-animated-maps.md 4.1). */}
       {videos ? <Help>{VIDEO_PICK_HELP}</Help> : null}
-      {upload.busy ? <Loading small delay={0} text={busyText(upload)} /> : null}
+      {/* The button over it says that it uploads, so a screen reader hears that once and no percents. */}
+      {upload.busy ? <Loading small delay={0} live={false} text={busyText(upload)} /> : null}
       {video.pending ? (
         <StillPick
           pending={video.pending}

@@ -521,7 +521,8 @@ function PasteBox(props: {
         </ActFile>
       </Acts>
       {file.dragging ? <Help>{DROP_TEXT}</Help> : null}
-      <Loading text={READING_TEXT} active={file.reading} />
+      {/* The button over it says the same, so a screen reader hears it once. */}
+      <Loading text={READING_TEXT} active={file.reading} live={false} />
       {file.notice?.kind === "read" ? (
         <div role="status" style={{ display: "grid", gap: theme.space(1) }}>
           <Notice>{file.notice.text}</Notice>

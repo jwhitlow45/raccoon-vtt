@@ -465,6 +465,9 @@ describe("fe-newscene: New scene's page", { timeout: 900_000 }, () => {
       await form.getByRole("textbox", { name: "Scene name" }).fill("Kept meanwhile");
       await dm.getByRole("button", { name: "Back to Scenes", exact: true }).filter({ visible: true }).click();
       await group.getByText("Uploading…", { exact: true }).filter({ visible: true }).first().waitFor();
+      const heard = group.getByRole("status").filter({ hasText: "Uploading" });
+      await heard.first().waitFor({ state: "attached" });
+      assert.equal(await heard.count(), 1, "a screen reader hears the upload once, from its button");
       await firstIsNewMapImage("add a map");
       await dm.keyboard.press("Enter");
       await onMapImage(form);
