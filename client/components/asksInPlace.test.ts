@@ -186,6 +186,22 @@ describe("a question beside the button that asks it", () => {
     page.unmount();
   });
 
+  test("of a scene's button that goes off is over, and once it is on again the next press asks anew", () => {
+    let done = 0;
+    const draw = (disabled: boolean) => createElement(Scenes.ConfirmButton, { about: "hall", label: "Fog all", confirm: "Tap again", disabled, onConfirm: () => (done += 1) });
+    const page = live(draw(false));
+    const button = () => page.page.body.all().find((n) => n.type === "button")!;
+    page.click(button(), performance.now());
+    const asked = performance.now();
+    page.show(draw(true));
+    page.show(draw(false));
+    page.click(button(), asked + PRESS_AGAIN_MS + 100);
+    assert.equal(done, 0, "that press asks");
+    page.click(button(), performance.now() + PRESS_AGAIN_MS + 200);
+    assert.equal(done, 1);
+    page.unmount();
+  });
+
   test("of a menu's item takes none either, nor does the menu close on one", () => {
     const runs: string[] = [];
     const item = (id: string) => ({ id, title: id, role: "action", run: (_env: unknown, opts?: { confirmed?: boolean }) => (opts?.confirmed ? (runs.push(id), { t: "done" }) : { t: "ask", warning: "Fog is off.", anyway: "Anyway" }) }) as unknown as ChipItem;

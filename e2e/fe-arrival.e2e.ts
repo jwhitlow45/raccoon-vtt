@@ -777,11 +777,13 @@ describe("fe-arrival: from a new scene to the party on it", { timeout: 900_000 }
     });
     assert.deepEqual(await cut(), []);
     assert.deepEqual(await notice(phone).getByRole("button").allInnerTexts(), ["More", "Not now", "Move here"]);
-    await notice(phone).getByRole("button", { name: "Move players here", exact: true }).click();
+    // Its name begins with the words it shows, so voice control finds it by them, and goes on to who moves.
+    await act(phone, "Move here. Move players here").click();
     await noticeSays(phone, "Fog is off here, so players will see the whole scene.");
     await shots.take(phone, "fe-arrival-320-130-sheet-asks");
     assert.deepEqual(await cut(), []);
     assert.deepEqual((await notice(phone).getByRole("button").allInnerTexts()).filter((words) => words !== "More"), ["Cancel", "Move now"], "the press shows that it was heard");
+    await act(phone, "Move now. Move players anyway").waitFor();
     await past(phone);
     await act(phone, "Cancel").click();
     await past(phone);

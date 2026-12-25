@@ -185,7 +185,7 @@ export function Slider(props: { label: string; value: number; min: number; max: 
  * did that with pointerWords(template, names) because the words hold a name.
  */
 export function ConfirmButton(props: { about: string; label: string; confirm: string; worded?: true; title?: string; onConfirm(): void; disabled?: boolean; shrink?: boolean; wrap?: boolean }) {
-  const [armed, setArmed] = useArmed(aboutOf(props.about, props.label, props.confirm, props.title));
+  const [armed, setArmed] = useArmed(aboutOf(props.about, props.label, props.confirm, props.title, props.disabled === true));
   const place = useAskingPlace(armed);
   useEffect(() => {
     if (!armed) return;

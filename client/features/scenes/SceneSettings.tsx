@@ -488,7 +488,7 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
   );
   const firstFog = fogsWithFirstMap(scene, hasBuild);
   /** On the players' scene: the DM has read the warning, and the picker is out. */
-  const [armed, setArmed] = useArmed(scene.id);
+  const [armed, setArmed] = useArmed(aboutOf(scene.id, playersHere));
   const [fogIt, setFogIt] = useState(true);
   // The picked image reads the fog choice, so a sheet's swipe springs back while the picker is out with it changed (docs/design/design-v1-sheet-swipe.md 4.5).
   useUnsavedInput(armed && !fogIt);

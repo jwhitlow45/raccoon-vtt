@@ -23,6 +23,8 @@ const { AwayRow } = await import("../features/tokens/AwayRow.tsx");
 const { PartyEditor } = await import("../features/encounters/PartyEditor.tsx");
 const { SceneDeletePart } = await import("../features/scenes/SceneDelete.tsx");
 const { SceneList } = await import("../features/scenes/SceneList.tsx");
+const { ArrivalNotice } = await import("../features/scenes/ArrivalNotice.tsx");
+const { sceneMade } = await import("../features/scenes/arrival.ts");
 const { escapeStepsSlot } = await import("../lib/escape.ts");
 const { RoomProvider } = await import("../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../state/scope.ts");
@@ -233,6 +235,29 @@ describe("the room changes under a question", () => {
     assert.deepEqual(r.sent, [{ t: "scene.delete", sceneId: "s1", leavePlayers: true }]);
   });
 
+  test("the notice's move, whose warning goes away and comes back, asks anew with a time of its own to read it", async () => {
+    const at = (fogEnabled: boolean) => {
+      const r = room({ members: { dm1: member("dm1", "dm") }, scenes: { s1: scene("s1", { name: "Hall", fogEnabled }), crypt: scene("crypt", { name: "Crypt", order: 1 }) } });
+      return { ...r, meta: { ...r.meta, playerSceneId: "crypt" } };
+    };
+    const r = await drawn(createElement(ArrivalNotice), at(false));
+    sceneMade(r.scope, "s1");
+    await settled();
+    await press(r.button(/^Move players here/), 0);
+    assert.ok(r.root.textContent.includes("Fog is off here"));
+    const asked = performance.now();
+    // Another DM turns the fog on, and off again.
+    await r.room(at(true));
+    assert.ok(!r.root.textContent.includes("Fog is off here"));
+    await r.room(at(false));
+    await pointer(r.button(/^Move players here/), { at: asked + LATER });
+    assert.deepEqual(r.sent, [], "that press asks");
+    await press(r.button(/^Move players anyway/), 100);
+    assert.deepEqual(r.sent, [], "nobody has read it yet");
+    await press(r.button(/^Move players anyway/), 2 * LATER);
+    assert.deepEqual(r.sent, [{ t: "room.setPlayerScene", sceneId: "s1" }]);
+  });
+
   test("a third token that joins the two is not deleted by a yes to two", async () => {
     let deleted: string[] = [];
     const group = (ids: string[]) => createElement(AwayRow, { about: Kinds.aboutOf(ids), lost: "Their notes go too.", question: `Delete ${ids.length} tokens?`, onRemove: () => (deleted = ids), children: "Delete" });
@@ -328,7 +353,6 @@ const BY_HAND: Readonly<Record<string, string>> = {
   "client/features/monsters/MonsterEditor.tsx": "opened, and its AskRow has the about",
   "client/features/pcstats/PcStatsEditor.tsx": "any edit takes it back",
   "client/features/pins/PinPane.tsx": "the editor is keyed by the pin",
-  "client/features/scenes/ArrivalNotice.tsx": "holds the about",
   "client/features/search/SearchSheet.tsx": "holds the about (chipMenus.ts asksFor)",
   "client/features/sound/engine/useSoundAsk.ts": "about this device's own sound",
   "client/features/sound/music/Maker.tsx": "any edit takes it back",

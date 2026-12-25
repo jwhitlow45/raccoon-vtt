@@ -6,6 +6,7 @@ import { aboutOf, ActionRow, Leave, Line, Main } from "../../components/kinds/in
 import { useDelayed } from "../../components/Loading.tsx";
 import { Notice, showInSheet } from "../../components/Notice.tsx";
 import { useAnswers } from "../../components/useAnswers.ts";
+import { useAsked } from "../../components/useArmed.ts";
 import { canFocus, nearestHome, pageHome } from "../../lib/opener.ts";
 import { theme } from "../../lib/theme.ts";
 import { CHIP_WORDS } from "../../pages/chipWords.ts";
@@ -120,12 +121,18 @@ export function ArrivalNotice() {
   const { width, height } = useLayoutSize();
   const slot = useModalSlot("quiet");
   const gen = current?.gen ?? 0;
-  /** The occurrence whose move asked its question, with the floor it asked about and what it warned of, and the one whose move was refused, with the words. Neither outlives it. */
-  const [asked, setAsked] = useState<{ gen: number; about: string } | null>(null);
-  const [refused, setRefused] = useState<{ gen: number; words: string } | null>(null);
   const questions = useRef(0);
   /** Which question stands in the notice, set with the press and not as it draws, since the announcer may speak before it drew. */
   const standing = useRef<string | null>(null);
+  const warningNow = shown?.t === "made" && !shown.busy ? mover.question(shown.floor) : null;
+  /** The occurrence whose move asked its question. A warning that no longer holds leaves nothing to confirm, and neither does another warning or another floor, whose own question was not asked yet. */
+  const [asks, ask] = useAsked((key) => (shown?.t === "made" && key === `${gen}` && warningNow !== null ? aboutOf(shown.floor.id, warningNow) : null));
+  const question = asks === null ? null : warningNow;
+  useEffect(() => {
+    if (asks === null) standing.current = null;
+  }, [asks]);
+  /** The occurrence whose move was refused, with the words, which don't outlive it. */
+  const [refused, setRefused] = useState<{ gen: number; words: string } | null>(null);
   const mounted = useRef(false);
   useEffect(() => {
     mounted.current = true;
@@ -150,14 +157,14 @@ export function ArrivalNotice() {
     standing.current = null;
     const step = mover.move(floor, { quiet: true, confirmed: sure });
     if (step.t === "ask") {
-      setAsked({ gen, about: aboutOf(floor.id, step.warning) });
+      ask(`${gen}`);
       questions.current += 1;
       const what = `asked:${questions.current}`;
       standing.current = what;
       sayOnce(scope, gen, what, step.warning, () => (standing.current === what ? askedNow(scope, gen, floor.id) : null));
       return;
     }
-    setAsked(null);
+    ask(null);
     const press = records.getState().gen;
     void step.answer.then((answer) => {
       const said = moveWords(answer);
@@ -182,9 +189,6 @@ export function ArrivalNotice() {
   };
 
   if (!shown) return null;
-  // Asked anew at each render: a warning that no longer holds leaves nothing to confirm, and neither does another warning or another floor, whose own question was not asked yet.
-  const warning = shown.t === "made" && !shown.busy && asked?.gen === gen ? mover.question(shown.floor) : null;
-  const question = shown.t === "made" && warning !== null && asked?.about === aboutOf(shown.floor.id, warning) ? warning : null;
   return inModal(
     <ArrivalBox
       shown={shown}
@@ -201,7 +205,7 @@ export function ArrivalNotice() {
           return dismissArrival(scope);
         }
         standing.current = null;
-        setAsked(null);
+        ask(null);
       }}
     />,
     slot,
@@ -274,7 +278,8 @@ export function ArrivalBox(props: {
       busy={props.moving}
       busyWords={compact && props.narrow ? "Moving" : "Moving players"}
       aria-describedby={lineId}
-      aria-label={compact && short !== act && !props.moving ? act : undefined}
+      // The words it shows come first, as voice control finds it by them.
+      aria-label={compact && short !== act && !props.moving ? `${short}. ${act}` : undefined}
       onClick={(e) => {
         if (shown.t === "arrived") props.onPlace(shown.missing, e);
         // Refused from the press on, before the button shows that it waits.

@@ -300,7 +300,11 @@ describe("the notice as its move goes", () => {
   test("on a small phone too, the button that asks and the one that answers have words of their own", () => {
     const small = { compact: true, narrow: true };
     assert.match(words(box(small)), /Not nowMove here$/);
-    assert.match(words(box({ ...small, question: "Players will see this whole map at once." })), /CancelMove now$/);
+    const asked = { ...small, question: "Players will see this whole map at once." };
+    assert.match(words(box(asked)), /CancelMove now$/);
+    // The whole deed is their name, after the words that voice control finds them by.
+    assert.match(box(small), /aria-label="Move here\. Move players here"/);
+    assert.match(box(asked), /aria-label="Move now\. Move players anyway"/);
   });
 
   test("a refusal stands before the line and keeps the buttons", () => {
