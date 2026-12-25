@@ -1479,6 +1479,9 @@ restFile(null, () => {
         });
       assert.deepEqual(await focused(), { name: "Conditions", open: "true", inRow: false }, "focus on the expanded bar's Conditions, open");
       await shots.take(pat, "br-c-1-conditions-from-rest");
+      // With no door in reach the passing row holds no button, and takes no room and no gap.
+      const empty = await thorn.locator("[data-bar-row]:not(:has(button))").evaluateAll((els) => els.map((el) => ({ row: el.getAttribute("data-bar-row"), boxes: (el as unknown as { getClientRects(): ArrayLike<unknown> }).getClientRects().length })));
+      assert.deepEqual(empty, [{ row: "passing", boxes: 0 }], "the row without a button");
       await thorn.getByRole("button", { name: "Conditions", exact: true }).tap();
       await expandButton(thorn).waitFor();
       assert.equal(await thorn.getByRole("group", { name: "Conditions" }).count(), 0, "the drawer closed");
