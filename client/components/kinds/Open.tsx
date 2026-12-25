@@ -17,6 +17,10 @@ import { atTheEnd, SIGNS, type OwnIcon } from "./signs.ts";
  * three dots at the end of a row, three lines for a page's menu, with
  * `children` as the name.
  *
+ * `alone` leaves its own icon, with `children` as the name, for a header too
+ * narrow for the words. It has no arrow then, so the icon is one that names
+ * a thing and never an act.
+ *
  * `players` makes it the one that says who sees a thing: the eye while
  * players see it and the crossed eye while they don't. Its words say the
  * same, and a tap opens the choice. It never shows anything by itself.
@@ -26,15 +30,16 @@ import { atTheEnd, SIGNS, type OwnIcon } from "./signs.ts";
  * so by its picture and in `detail`, a quiet second line about it. The box is
  * 44 px high with one line and grows with two.
  */
-export function Open(props: OwnProps & { children: string; open: boolean; menu?: "menu" | "listbox" | "dialog"; controls?: string; sign?: "dots" | "lines"; detail?: string } & ({ icon?: OwnIcon; players?: "see" | "none"; leading?: undefined } | { icon?: undefined; players?: undefined; leading: ReactNode })) {
-  const { children, open, icon, sign, players, leading, detail, menu, controls, ...rest } = props;
+export function Open(props: OwnProps & { children: string; open: boolean; menu?: "menu" | "listbox" | "dialog"; controls?: string; sign?: "dots" | "lines"; detail?: string } & ({ icon?: OwnIcon; players?: "see" | "none"; leading?: undefined; alone?: undefined } | { icon?: undefined; players?: undefined; leading: ReactNode; alone?: undefined } | { icon: OwnIcon; alone: "bare"; players?: undefined; leading?: undefined; sign?: undefined; detail?: undefined })) {
+  const { children, open, icon, sign, players, leading, alone, detail, menu, controls, ...rest } = props;
   const off = useHeld(rest.disabled);
   const detailId = useId();
   // A name of its own hides the button's words from a screen reader, so the second line is then said as what describes it.
   const describes = detail !== undefined && !sign && (rest["aria-label"] ?? rest["aria-labelledby"]) !== undefined;
   const aria = { "aria-expanded": open, "aria-haspopup": menu ?? rest["aria-haspopup"], "aria-controls": open ? (controls ?? rest["aria-controls"]) : undefined, "aria-describedby": [rest["aria-describedby"], describes ? detailId : null].filter(Boolean).join(" ") || undefined };
   const state = open ? "chosen" : "rest";
-  if (sign) return <Press {...rest} {...aria} kind="openIcon" state={state} face={{}} alone={{ icon: SIGNS[sign], name: children }} />;
+  const lone = sign ? SIGNS[sign] : alone ? icon : undefined;
+  if (lone) return <Press {...rest} {...aria} kind="openIcon" state={state} face={{}} alone={{ icon: lone, name: children }} />;
   const before = leading ?? (players ? <Sign name={players === "see" ? SIGNS.seen : SIGNS.unseen} /> : icon ? <Sign name={icon} /> : undefined);
   const quiet = detail === undefined ? undefined : { words: detail, id: describes ? detailId : undefined, color: off ? theme.color.textDisabled : theme.color.textMuted };
   return <Press {...rest} {...aria} kind="open" state={state} face={{ before, words: children, detail: quiet, after: <Sign name={open ? SIGNS.opened : SIGNS.opens} /> }} />;

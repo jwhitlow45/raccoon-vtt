@@ -182,6 +182,15 @@ describe("what a control says of its state", () => {
     }
   });
 
+  test("an Open whose icon stands alone has its words as its name, says that it is open, and draws no arrow", () => {
+    for (const open of [false, true]) {
+      const markup = html(h(Open, { open, menu: "dialog", icon: "conditions", alone: "bare", onClick: go, children: "Conditions" }));
+      const tag = tagOf(markup);
+      for (const has of ['aria-label="Conditions"', 'aria-haspopup="dialog"', `aria-expanded="${open}"`]) assert.ok(tag.includes(has), `${has} on ${tag}`);
+      assert.ok(markup.includes(html(h(Icon, { name: "conditions", size: "md" }))) && markup.match(/<svg/g)?.length === 1, "its own icon and nothing beside it");
+    }
+  });
+
   test("Go says where you are, and a row says why it is off and keeps its place in the Tab order", () => {
     assert.ok(tagOf(html(h(Go, { here: true, children: "Stat block" }))).includes('aria-current="page"'));
     const row = html(h(GoRow, { onClick: go, why: "Not on this scene", detail: "12 of 17 HP", children: "Mara" }));

@@ -728,6 +728,18 @@ const KINDS: readonly Parameters<typeof Kind>[0][] = [
           More for Goblin
         </Open>,
       ],
+      [
+        "Its own icon alone",
+        <Open open={false} icon="conditions" alone="bare">
+          Conditions
+        </Open>,
+      ],
+      [
+        "Its own icon alone, open",
+        <Open open icon="conditions" alone="bare">
+          Conditions
+        </Open>,
+      ],
     ],
   },
   { name: "Open, a line", does: "a part that folds", wide: true, live: <LiveOpenLine />, states: [
