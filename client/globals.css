@@ -979,6 +979,34 @@ select:disabled {
   }
 }
 
+/* The grids of Request a roll (features/rolls/PickGrid.tsx), which measure
+   their own room. The six abilities stand in one line while each keeps its
+   44 px, else three over three. The 18 skills stand in three columns, by
+   name down each, while a third holds "Investigation" (88 px) with its
+   ring and 2 px on both sides, else in two. No row is lower than a tap needs. */
+.rvtt-pick-grid {
+  display: grid;
+  grid-auto-rows: minmax(44px, auto);
+}
+.rvtt-pick-abilities {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.rvtt-pick-skills {
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-template-rows: repeat(6, minmax(44px, auto));
+}
+@container (width < 264px) {
+  .rvtt-pick-abilities {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container (width < 282px) {
+  .rvtt-pick-skills {
+    grid-template-rows: repeat(9, minmax(44px, auto));
+  }
+}
+
 /* The buttons of a fight's card (features/encounter/CardRoll.tsx). The card
    lies over the map, and on a 320 px phone a second row of buttons under two
    cards leaves none of it. So a narrow row keeps no room for a spinner before

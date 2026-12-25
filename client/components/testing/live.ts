@@ -123,6 +123,11 @@ export class LiveNode {
   get words(): string {
     return this.text ?? this.children.map((c) => c.words).join("");
   }
+  /** The words of it that show: without the unseen copies that hold a control's width (kinds/Press.tsx). */
+  get shown(): string {
+    if ((this.props.style as { visibility?: string } | undefined)?.visibility === "hidden") return "";
+    return this.text ?? this.children.map((c) => c.shown).join("");
+  }
 }
 
 export class LivePage {

@@ -68,19 +68,19 @@ import {
   IDLE,
   landingOf,
   tallyText,
-  dcChips,
   draftInput,
   fillDraft,
   parseRecent,
   recentLabel,
   recentOf,
   seenSummary,
+  typicalDcs,
+  whoSummary,
   switchesOf,
-  tapDc,
   withRecent,
   parseRecentDcs,
-  recentDcChips,
-  saveDcChips,
+  lowestFirst,
+  recentSaveDcs,
   withRecentDc,
   RECENT_DCS,
   type RecentAsk,
@@ -308,9 +308,9 @@ describe("the picker, at random", () => {
         return { name: `dc "${dc}"`, i, apply: (x) => ({ ...x, dc }), forbidden: () => false };
       }
       case 7: {
-        // A chip is drawn only while every pick is a check, so a tap needs one there.
+        // A typical DC is drawn only while every pick is a check, so a tap needs one there.
         const dc = pickOne(r, [5, 10, 15, 20, 25, 30]);
-        return { name: `chip ${dc}`, i, apply: (x) => (dcChips(x) ? tapDc(x, dc) : x), forbidden: () => false };
+        return { name: `typical ${dc}`, i, apply: (x) => (typicalDcs(x) ? { ...x, dc: String(dc) } : x), forbidden: () => false };
       }
       case 8:
         return { name: "spell", i, apply: (x) => ({ ...x, spell: !x.spell }), forbidden: () => false };
@@ -373,21 +373,20 @@ describe("the picker, at random", () => {
           assert.equal(a.kind, b.kind, `two choices share a kind, ${where}`);
           assert.ok(!samePick(a, b), `two choices never match, ${where}`);
         }
-        // The chips show the field's value, and only for checks.
-        const chips = dcChips(draft);
+        // The typical DCs stand only for checks.
+        const typical = typicalDcs(draft);
         const picked = draft.choices.filter((p) => p !== null);
-        assert.equal(chips !== null, picked.length > 0 && picked.every((p) => p.kind === "check"), `chips only while every pick is a check, ${where}`);
-        if (chips) assert.deepEqual(chips.filter((c) => c.pressed).map((c) => String(c.dc)), chips.some((c) => String(c.dc) === draft.dc.trim()) ? [draft.dc.trim()] : [], `the chips show the field, ${where}`);
+        assert.equal(typical !== null, picked.length > 0 && picked.every((p) => p.kind === "check"), `typical DCs only while every pick is a check, ${where}`);
         const test = draftTest(draft);
         const status = askStatus(draft);
         const check = draftOp(draft, "r1", 0);
         if (check.ok) {
           const spell = draft.spell && test?.kind === "save";
           assert.equal(check.op.request.spell === true, spell, `Against a spell goes only while it applies, ${where}`);
-          assert.equal(seenSummary(draft).includes("Against a spell."), spell, `and the summary says what goes, ${where}`);
+          assert.equal(seenSummary(draft).includes("Against a spell"), spell, `and the summary says what goes, ${where}`);
         }
         if (test === null) {
-          assert.match(status, /^Pick what to roll\./, where);
+          assert.match(status, draft.choices[0] ? /^Pick the second choice, or remove it\./ : /^Pick what to roll\./, where);
           assert.equal(check.ok, false, where);
         } else {
           assert.ok(status.startsWith(titleOf(test)), `the status line names the test, ${where}`);
@@ -491,16 +490,15 @@ describe("the DM's sheet", () => {
 
   test("Send's request: the DC row, Against a spell for saves alone, and the switches each caller passes", () => {
     const base: AskDraft = { ...emptyDraft([{ characterId: "ayla" }]), choices: [{ kind: "check", ability: "wis", skill: "perception" }] };
-    const chip = tapDc(base, 15);
-    assert.deepEqual(dcChips(chip)?.filter((c) => c.pressed).map((c) => c.dc), [15]);
-    assert.equal(tapDc(chip, 15).dc, "", "a tap on the pressed chip empties the field");
-    const save = choose(chip, 0, DEX_PICK);
-    assert.equal(dcChips(save), null, "a save offers the field alone");
+    assert.deepEqual(typicalDcs(base)?.map((c) => c.dc), [5, 10, 15, 20, 25, 30]);
+    const check: AskDraft = { ...base, dc: "15" };
+    const save = choose(check, 0, DEX_PICK);
+    assert.equal(typicalDcs(save), null, "a save offers the field alone");
     assert.equal(save.dc, "15", "and the field keeps 15");
-    assert.equal(dcChips(emptyDraft([])), null, "nothing picked, no chips");
+    assert.equal(typicalDcs(emptyDraft([])), null, "nothing picked, none");
     const spell = draftInput({ ...save, spell: true });
     assert.ok(spell.ok && spell.input.spell === true);
-    const checkSpell = draftInput({ ...chip, spell: true });
+    const checkSpell = draftInput({ ...check, spell: true });
     assert.ok(checkSpell.ok && checkSpell.input.spell === undefined, "a check is never against a spell");
     assert.deepEqual(draftInput({ ...save, dc: "1.5" }), { ok: false, error: "A DC is a whole number from 1 to 50, or empty for none." });
     // Doc 3's save-ends request passes its own switches and its link, whatever this device's sheet starts with.
@@ -512,12 +510,23 @@ describe("the DM's sheet", () => {
 
   test("what players see folds into one line that says what Send sends", () => {
     const draft: AskDraft = { ...emptyDraft([]), choices: [DEX_PICK] };
-    assert.equal(seenSummary(draft), "Pass or fail shown. No note.");
-    assert.equal(seenSummary({ ...draft, dc: "15" }), "The DC and pass or fail. No note.");
-    assert.equal(seenSummary({ ...draft, dc: "15", dcShown: false }), "DC hidden. Pass or fail shown. No note.");
-    assert.equal(seenSummary({ ...draft, dc: "15", dcShown: false, resultShown: false }), "DC and pass or fail hidden. No note.");
-    assert.equal(seenSummary({ ...draft, resultShown: false, spell: true, note: " against  the poison " }), "Pass or fail hidden. Against a spell. Note: against the poison.");
-    assert.equal(seenSummary({ ...draft, dc: "15", dcShown: false, spell: true, choices: [{ kind: "check", ability: "str" }] }), "DC hidden. Pass or fail shown. No note.", "a DC typed then cleared, or a spell on a check, leaves the summary");
+    assert.equal(seenSummary(draft), "Pass or fail shown");
+    assert.equal(seenSummary({ ...draft, dc: "15" }), "The DC and pass or fail");
+    assert.equal(seenSummary({ ...draft, dc: "15", dcShown: false }), "DC hidden. Pass or fail shown");
+    assert.equal(seenSummary({ ...draft, dc: "15", dcShown: false, resultShown: false }), "DC and pass or fail hidden");
+    assert.equal(seenSummary({ ...draft, resultShown: false, spell: true, note: " against  the poison " }), "Pass or fail hidden. Against a spell. Note: against the poison");
+    assert.equal(seenSummary({ ...draft, dc: "15", dcShown: false, spell: true, choices: [{ kind: "check", ability: "str" }] }), "DC hidden. Pass or fail shown", "a DC typed then cleared, or a spell on a check, leaves the summary");
+  });
+
+  test("the Who fold says everyone, nobody or how many, and one who can't be asked is not counted", () => {
+    const ref = (id: string) => ({ characterId: id });
+    const options = [{ ref: ref("a") }, { ref: ref("b") }, { ref: ref("far"), why: "on another scene" }, { ref: { tokenId: "gone" }, why: "not on the players' scene", blocked: true }];
+    assert.equal(whoSummary(options, []), "Nobody yet");
+    assert.equal(whoSummary([], []), "Nobody yet");
+    assert.equal(whoSummary(options, [ref("a")]), "1 of 3");
+    assert.equal(whoSummary(options, [ref("a"), ref("far")]), "2 of 3", "one here and one elsewhere is not everyone here");
+    assert.equal(whoSummary(options, [ref("a"), ref("b"), ref("far")]), "Everyone (3)");
+    assert.equal(whoSummary(options, [ref("a"), ref("b")]), "Everyone here (2)");
   });
 
   test("recent requests: newest first, one per test and DC, three at most, a bad entry dropped, and the switches follow the newest", () => {
@@ -567,22 +576,13 @@ describe("the DM's sheet", () => {
     assert.deepEqual(parseRecentDcs("{not json"), []);
     assert.deepEqual(parseRecentDcs(JSON.stringify({ dc: 15 })), []);
     assert.deepEqual(parseRecentDcs(JSON.stringify([15, "13", 99, 15, 12.5, 0, 17, 13, 11])), [15, 17, 13], "a bad or repeated entry is dropped, the rest kept to three");
-    // Lowest first, so a chip keeps its place while the same few come back, and each is a view of the field.
-    assert.deepEqual(recentDcChips(" 15 ", list), [
-      { dc: 13, pressed: false },
-      { dc: 15, pressed: true },
-      { dc: 17, pressed: false },
-    ]);
+    // Lowest first, so each keeps its place while the same few come back.
+    assert.deepEqual(lowestFirst([17, 13, 15]), [13, 15, 17]);
     const save: AskDraft = { ...emptyDraft([]), choices: [DEX_PICK] };
-    assert.deepEqual(saveDcChips(save, list)?.map((c) => c.dc), [13, 15, 17]);
-    assert.equal(saveDcChips(save, []), null, "nothing sent yet: no row");
-    assert.equal(saveDcChips({ ...save, choices: [{ kind: "check", ability: "dex" }] }, list), null, "a check keeps its typical DCs");
-    assert.equal(saveDcChips({ ...save, choices: [null] }, list), null, "nothing picked yet");
-    assert.ok(dcChips({ ...save, choices: [{ kind: "check", ability: "dex" }] }), "and a check still has them");
-    assert.equal(dcChips(save), null, "a save still has no typical DC");
-    // A tap fills the field, and a second one empties it, as a typical DC does.
-    assert.equal(tapDc(save, 15).dc, "15");
-    assert.equal(tapDc(tapDc(save, 15), 15).dc, "");
+    assert.deepEqual(recentSaveDcs(save, [17, 13, 15]), [13, 15, 17]);
+    assert.equal(recentSaveDcs(save, []), null, "nothing sent yet: no row");
+    assert.equal(recentSaveDcs({ ...save, choices: [{ kind: "check", ability: "dex" }] }, list), null, "a check keeps its typical DCs");
+    assert.equal(recentSaveDcs({ ...save, choices: [null] }, list), null, "nothing picked yet");
   });
 
   test("the words a card reads", () => {

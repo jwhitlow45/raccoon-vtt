@@ -111,6 +111,8 @@ export type CardRoll = {
   blocked: string | null;
   /** How the tap will roll (5.3), or null with no preset and nothing pressed or typed. */
   reading: string | null;
+  /** The bare roll, "Rolls 1d20+1.", for a place that keeps the reading's line with nothing to read out. */
+  plain: string;
   /** How long the player's extra may be, so the whole extra keeps within its 40 characters. */
   extraRoom: number;
   /** The `roll.dice` fields the tap sends, or the words of what the server would refuse first. */
@@ -168,7 +170,19 @@ export function cardRoll(input: { bonus: number | null; preset: RollPreset | nul
   if (typed && !typed.ok) fields = { ok: false, error: typed.error };
   else if (bonus === null) fields = { ok: false, error: TYPE_BONUS };
   else fields = rollFields(base, extra, own, mode, input.bonus === null ? bonus : undefined);
-  return { label, blocked, reading, extraRoom: Math.max(0, LIMITS.diceExtraChars - presetExtra.length), fields };
+  return { label, blocked, reading, plain: `Rolls ${base}.`, extraRoom: Math.max(0, LIMITS.diceExtraChars - presetExtra.length), fields };
+}
+
+/**
+ * The one line over a card's controls: how the roll will go, then what its
+ * conditions say that no roll can carry, such as Frightened's line of sight.
+ * `quiet` when it holds the bare roll alone, which Roll says too, so a
+ * screen short of room can do without it. `preset` is null until the
+ * creature's numbers have loaded, and the notes are then all its `reminders`.
+ */
+export function cardLine(roll: Pick<CardRoll, "reading" | "plain">, preset: Pick<RollPreset, "notes"> | null, reminders: readonly { text: string }[]): { text: string; quiet: boolean } {
+  const notes = (preset ? preset.notes : reminders).map((r) => r.text);
+  return { text: [roll.reading ?? roll.plain, ...notes].join(" "), quiet: roll.reading === null && notes.length === 0 };
 }
 
 /** The checks the server makes first, in its words (5.2): the extra reads, and the roll keeps within -50 to 100. */

@@ -8,6 +8,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { namedId, ConsoleWatch, OpSocket, pickTool, reopenRoom, Shots, sleep, SocketWatch, startServer, tapCell, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 
 /**
  * Roll requests on phones (docs/design/design-v1-visual.md 3.3.1): the real
@@ -378,7 +379,7 @@ describe("raccoon-vtt roll requests on phones", { timeout: 300_000 }, () => {
     await player.getByRole("button", { name: "STR save: waiting for your roll.", exact: true }).tap();
     await card(player).getByText("The DM asks for a Strength saving throw.").waitFor();
     await sleep(CARDS_MOVED_MS);
-    await card(player).getByRole("button", { name: "Fold it into a chip, to answer later" }).tap();
+    await card(player).getByRole("button", { name: "Later, fold it into a chip" }).tap();
     await card(player).getByText("The DM asks for a Constitution saving throw.").waitFor();
 
     await openLog(player);
@@ -389,7 +390,7 @@ describe("raccoon-vtt roll requests on phones", { timeout: 300_000 }, () => {
     // Every one put off: the summary undoes Later for the newest.
     for (let i = 0; i < 2; i++) {
       await sleep(CARDS_MOVED_MS);
-      await card(player).getByRole("button", { name: "Fold it into a chip, to answer later" }).tap();
+      await card(player).getByRole("button", { name: "Later, fold it into a chip" }).tap();
     }
     await waitFor("every request put off", async () => (await cardElement(player).count()) === 0 || null);
     await openLog(player);
@@ -483,7 +484,7 @@ describe("raccoon-vtt roll requests on phones", { timeout: 300_000 }, () => {
   test("9. a request put off with Later stays put off through Escape, and focus goes to the token bar", async () => {
     await ask("check", "str");
     await card(player).waitFor();
-    await card(player).getByRole("button", { name: "Fold it into a chip, to answer later" }).tap();
+    await card(player).getByRole("button", { name: "Later, fold it into a chip" }).tap();
     await card(player).waitFor({ state: "detached" });
     const scene = playerSocket.state!.scenes[run.sceneId]!;
     await tapCell(player, scene.bounds, { x: 5, y: 5 });
@@ -504,20 +505,19 @@ describe("raccoon-vtt roll requests on phones", { timeout: 300_000 }, () => {
     const sheet = dm.getByRole("dialog", { name: "Request a roll" });
     await sheet.waitFor();
     assert.equal(await sheet.locator("input[type=radio]:checked").count(), 0, "nothing is picked at open");
-    assert.equal(await sheet.getByRole("combobox", { name: "Skill check" }).inputValue(), "");
     await sheet.getByText(/^Pick what to roll\. 1 asked\.$/).waitFor();
-    await sheet.getByRole("button", { name: "Send", exact: true }).tap();
-    await sheet.getByRole("alert").filter({ hasText: "Pick what to roll first." }).waitFor();
+    assert.equal(await sheet.getByRole("button", { name: "Send", exact: true }).isDisabled(), true, "nothing to send yet");
+    assert.equal(await sheet.getByRole("radiogroup", { name: "Skill check" }).getByRole("radio").count(), 18, "every skill is in view, with no list to open");
     await shots.take(dm, "rolls-sheet-nothing-picked");
 
     await sheet.getByRole("radiogroup", { name: "Ability check" }).getByRole("radio", { name: "Dexterity" }).tap();
-    await sheet.getByRole("combobox", { name: "Skill check" }).selectOption("perception");
+    await sheet.getByRole("radiogroup", { name: "Skill check" }).getByRole("radio", { name: "Perception" }).tap();
     await sheet.getByText(/^Wisdom \(Perception\) check, no DC\. 1 asked\.$/).waitFor();
-    assert.equal(await sheet.locator("input[type=radio]:checked").count(), 0, "the Check row shows nothing while a skill is picked");
+    assert.equal(await sheet.getByRole("radiogroup", { name: "Ability check" }).getByRole("radio", { checked: true }).count(), 0, "the Check row shows nothing while a skill is picked");
     assert.equal(await sheet.getByRole("combobox", { name: "Ability for Perception" }).inputValue(), "wis");
     await sheet.getByRole("radiogroup", { name: "Ability check" }).getByRole("radio", { name: "Strength" }).tap();
     await sheet.getByText(/^Strength check, no DC\. 1 asked\.$/).waitFor();
-    assert.equal(await sheet.getByRole("combobox", { name: "Skill check" }).inputValue(), "", "Perception went back to Choose a skill");
+    assert.equal(await sheet.getByRole("radiogroup", { name: "Skill check" }).getByRole("radio", { checked: true }).count(), 0, "Perception is no longer picked");
     await shots.take(dm, "rolls-sheet-strength-check");
 
     // Two choices: each has Remove, and removing the first makes the second the first.
@@ -529,7 +529,9 @@ describe("raccoon-vtt roll requests on phones", { timeout: 300_000 }, () => {
     await second.getByText("Both choices are checks. STR check is the first choice.").waitFor();
     await sheet.getByText(/^Strength or Dexterity check, no DC\. 1 asked\.$/).waitFor();
     await shots.take(dm, "rolls-sheet-two-choices");
-    await sheet.getByRole("button", { name: "Remove the first choice" }).tap();
+    await sheet.getByRole("button", { name: "Remove the first choice", exact: true }).tap();
+    await pressSettled();
+    await sheet.getByRole("button", { name: "Remove the first choice?", exact: true }).tap();
     await sheet.getByText(/^Dexterity check, no DC\. 1 asked\.$/).waitFor();
     assert.equal(await sheet.getByRole("group", { name: "Second choice" }).count(), 0);
     assert.equal(await sheet.getByRole("button", { name: /^Remove/ }).count(), 0, "one choice has no Remove");
@@ -557,15 +559,15 @@ describe("raccoon-vtt roll requests on phones", { timeout: 300_000 }, () => {
 
     const fold = sheet.getByRole("button", { name: "Player view" });
     assert.equal(await fold.getAttribute("aria-expanded"), "false", "folded at first");
-    await sheet.getByText("Pass or fail shown. No note.").waitFor();
+    await sheet.getByText("Pass or fail shown", { exact: true }).waitFor();
     assert.equal(await sheet.getByRole("checkbox", { name: "Players see the DC" }).count(), 0, "no DC, no switch for it");
     await sheet.getByLabel("DC", { exact: true }).fill("12");
-    assert.equal(await sheet.getByRole("button", { name: "10, Easy" }).getAttribute("aria-pressed"), "false", "no typical DC is 12");
-    await sheet.getByText("The DC and pass or fail. No note.").waitFor();
+    assert.equal(await sheet.getByRole("group", { name: "Typical DCs" }).getByRole("button").count(), 6, "a check keeps its typical DCs beside a typed one");
+    await sheet.getByText("The DC and pass or fail", { exact: true }).waitFor();
     await fold.tap();
     await sheet.getByRole("checkbox", { name: "Players see the DC" }).uncheck();
     await sheet.getByLabel("Note for the players").fill("to hear the guards");
-    await sheet.getByText("DC hidden. Pass or fail shown. Note: to hear the guards.").waitFor();
+    await sheet.getByText("DC hidden. Pass or fail shown. Note: to hear the guards", { exact: true }).waitFor();
     await shots.take(dm, "rolls-sheet-what-players-see");
     await sheet.getByLabel("DC", { exact: true }).press("Enter");
     await sheet.waitFor({ state: "detached" });
@@ -579,9 +581,9 @@ describe("raccoon-vtt roll requests on phones", { timeout: 300_000 }, () => {
     await dm.getByRole("button", { name: "Ask the party" }).first().tap();
     await sheet.waitFor();
     assert.deepEqual(await recent.getByRole("button").allInnerTexts(), ["STR check, DC 12", "STR check"]);
-    await sheet.getByText("Pass or fail shown. No note.").waitFor();
+    await sheet.getByText("Pass or fail shown", { exact: true }).waitFor();
     await recent.getByRole("button", { name: "STR check, DC 12" }).tap();
-    await sheet.getByText("DC hidden. Pass or fail shown. Note: to hear the guards.").waitFor();
+    await sheet.getByText("DC hidden. Pass or fail shown. Note: to hear the guards", { exact: true }).waitFor();
     await shots.take(dm, "rolls-sheet-recent");
     await sheet.getByRole("button", { name: "Cancel" }).tap();
     await sheet.waitFor({ state: "detached" });
@@ -594,9 +596,11 @@ describe("raccoon-vtt roll requests on phones", { timeout: 300_000 }, () => {
     const c = card(player);
     await c.getByText("The DM asks for a Dexterity saving throw, DC 10.").waitFor();
     assert.equal(await c.getByRole("button", { name: "Roll d20 for Thorn" }).isDisabled(), true, "no bonus is known yet");
-    await c.getByText(/^Type your bonus first, such as \+5 or 0\./).waitFor();
+    // The button names its reason to a screen reader too, unseen, so the line is the one a player sees.
+    const why = c.getByText(/^Type your bonus first, such as \+5 or 0\./).filter({ visible: true });
+    await why.waitFor();
     // LP33-POLISH: the reason is a line a player reads, not text for screen readers alone (clipped to one pixel).
-    assert.ok((await c.getByText(/^Type your bonus first, such as \+5 or 0\./).evaluate((el) => (el as unknown as { getBoundingClientRect(): { width: number } }).getBoundingClientRect().width)) > 40, "the reason Roll waits shows");
+    assert.ok((await why.evaluate((el) => (el as unknown as { getBoundingClientRect(): { width: number } }).getBoundingClientRect().width)) > 40, "the reason Roll waits shows");
     await c.getByLabel("Your bonus for Thorn").fill("4");
     await c.getByRole("button", { name: "Roll d20+4 for Thorn" }).tap();
     await c.getByText(/^Rolled \d+ \(1d20\+4: \d+\)\./).waitFor();
@@ -647,12 +651,12 @@ describe("raccoon-vtt roll requests on phones", { timeout: 300_000 }, () => {
     const roll = c.getByRole("button", { name: "Roll +5 for Thorn" });
     await roll.waitFor();
     await c.getByText("Rolls 1d20+5 with Disadvantage (Restrained).", { exact: true }).waitFor();
-    await c.getByRole("button", { name: "Adv, Advantage", exact: true }).tap();
+    await c.getByRole("radio", { name: "Advantage", exact: true }).tap();
     await c.getByText("Rolls 1d20+5: Advantage and Restrained cancel.").waitFor();
     await shots.take(player, "rolls-card-restrained-adv");
     await c.getByLabel("Total Thorn rolled").fill("9");
     assert.equal(await roll.isDisabled(), true, "Clear the total to roll instead");
-    await c.getByText(/^Clear the total to roll instead\./).waitFor();
+    await c.getByText(/^Clear the total to roll instead\./).filter({ visible: true }).waitFor();
     await c.getByLabel("Total Thorn rolled").fill("");
 
     // Stunned fails a Dexterity save whatever the roll: its Fail comes first.
@@ -681,7 +685,7 @@ describe("raccoon-vtt roll requests on phones", { timeout: 300_000 }, () => {
     await player.getByRole("button", { name: /^WIS check: sent 12\./ }).tap();
     await c.getByLabel("Total Thorn rolled").waitFor();
     assert.equal(await c.getByRole("button", { name: /^Roll .* for Thorn$/ }).count(), 0, "no roll after a typed answer");
-    await c.getByRole("button", { name: "Fold it into a chip, to answer later" }).or(c.getByRole("button", { name: "Done, fold it into a chip" })).tap();
+    await c.getByRole("button", { name: "Later, fold it into a chip" }).or(c.getByRole("button", { name: "Done, fold it into a chip" })).tap();
     await closeAll();
   });
 

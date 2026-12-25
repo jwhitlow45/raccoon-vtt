@@ -1,11 +1,11 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { bonusFor, testOf } from "#shared/dice/bonus.ts";
 import { ANSWERED_MEANWHILE } from "#shared/permissions.ts";
 import { ABILITY_ABBR } from "#shared/rules/skills.ts";
 import { useStore } from "zustand";
 import type { RollRequest, RollTarget } from "#shared/model.ts";
-import { Button } from "../../components/Button.tsx";
-import { Input } from "../../components/Field.tsx";
+import { Icon } from "../../components/Icon.tsx";
+import { Act, ChooseOne, Line, Open, TypeAlone } from "../../components/kinds/index.ts";
 import { MarkedText, ProficiencyLabel } from "../../components/ProficiencyMark.tsx";
 import { useAlertsSummary } from "../../components/sheetFocus.ts";
 import { revealAndFocus } from "../../lib/reveal.ts";
@@ -65,6 +65,11 @@ const NO_ROLLS = {};
 const NO_CASTS = {};
 const NO_TRAPS = {};
 const NO_FALLS = {};
+
+/** What stands over the map with no card around it: it takes taps where its layer does not, and casts the cards' shadow. */
+function Floats(props: { end?: boolean; children: ReactNode }) {
+  return <div style={{ pointerEvents: "auto", justifySelf: props.end ? "end" : "start", maxWidth: "100%", borderRadius: theme.radius.md, boxShadow: theme.shadow.float, fontVariantNumeric: "tabular-nums" }}>{props.children}</div>;
+}
 
 /** The ids of the parts the desk draws in the column, in order, so the dock's summary republishes when one is replaced by another of the same count. */
 export function deskDrawnIds(a: { traps: { due: { id: string } }[]; falls?: { id: string }[]; asks: { id: string }[]; cards: { id: string }[]; button: boolean }): string[] {
@@ -275,17 +280,18 @@ export function DmDesk() {
     ? foldedWithTraps(foldedWithFalls(foldedWithAsks(foldedCards.length > 0 ? foldedChips(foldedCards, stack.button) : null, foldedAsks.length, stack.button), foldedFalls.length, stack.button), foldedTraps.length, stack.button)
     : null;
   const summaryButton = summary ? (
-    <Button
-      size="sm"
-      aria-label={summary.label}
-      title={summary.label}
-      onClick={() => (stack.button === "sheet" ? open() : setExpanded(stack.button === "more"))}
-      // Showing and folding the cards past the newest two is a disclosure. The sheet's kind closes the sheet instead, so it has none.
-      expanded={stack.button === "sheet" ? undefined : stack.button === "less"}
-      style={{ pointerEvents: "auto", justifySelf: stack.button === "sheet" ? "end" : undefined, boxShadow: theme.shadow.float, fontVariantNumeric: "tabular-nums" }}
-    >
-      {summary.text}
-    </Button>
+    <Floats end={stack.button === "sheet"}>
+      {/* Showing and folding the cards past the newest two is a disclosure. Under a sheet the tap closes the sheet instead and goes to the newest card. */}
+      {stack.button === "sheet" ? (
+        <Act aria-label={summary.label} title={summary.label} onClick={open}>
+          {summary.text}
+        </Act>
+      ) : (
+        <Open open={stack.button === "less"} aria-label={summary.label} title={summary.label} onClick={() => setExpanded(stack.button === "more")}>
+          {summary.text}
+        </Open>
+      )}
+    </Floats>
   ) : null;
 
   return (
@@ -303,9 +309,9 @@ export function DmDesk() {
           }}
         >
           {closesAll ? (
-            <Button size="sm" onClick={() => close(done, "all")} style={{ boxShadow: theme.shadow.float }}>
-              Close all answered ({done.length})
-            </Button>
+            <Floats>
+              <Act onClick={() => close(done, "all")}>{`Close all answered (${done.length})`}</Act>
+            </Floats>
           ) : null}
           {shownTraps.map(({ trap, due }) => (
             <TrapCard
@@ -372,7 +378,7 @@ export function DmCard(props: { toggleRef(el: HTMLButtonElement | null): void; o
   const hidden = request.resultShown ? "" : ", pass or fail hidden from players";
   return (
     <section role="group" aria-label={`Roll request: ${title}`} style={{ ...cardStyle, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1) }}>
-      <div style={{ display: "flex", alignItems: "center", gap: theme.space(1) }}>
+      <div style={{ display: "flex", alignItems: "center", gap: theme.space(2) }}>
         <button
           ref={props.toggleRef}
           type="button"
@@ -382,8 +388,10 @@ export function DmCard(props: { toggleRef(el: HTMLButtonElement | null): void; o
             flex: 1,
             minWidth: 0,
             minHeight: theme.touch,
-            display: "grid",
-            alignContent: "center",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: theme.space(2),
             padding: 0,
             background: "transparent",
             border: "none",
@@ -393,23 +401,21 @@ export function DmCard(props: { toggleRef(el: HTMLButtonElement | null): void; o
             cursor: "pointer",
           }}
         >
-          <span style={{ fontWeight: theme.weight.bold, fontSize: theme.font.body14 }}>
-            <MarkedText text={title} marks={titleMarks} />
+          <span style={{ display: "grid", minWidth: 0 }}>
+            <span style={{ fontWeight: theme.weight.bold, fontSize: theme.font.body14 }}>
+              <MarkedText text={title} marks={titleMarks} />
+            </span>
+            <span style={{ fontSize: theme.font.small, color: theme.color.textMuted, fontVariantNumeric: "tabular-nums" }}>
+              {tally.answered}
+              {hidden}
+            </span>
+            {asks ? <span style={{ fontSize: theme.font.small, color: theme.color.text }}>{asks}</span> : null}
           </span>
-          <span style={{ fontSize: theme.font.small, color: theme.color.textMuted, fontVariantNumeric: "tabular-nums" }}>
-            {tally.answered}
-            {hidden}
-          </span>
-          {asks ? <span style={{ fontSize: theme.font.small, color: theme.color.text }}>{asks}</span> : null}
+          <Icon name={props.open ? "chevronUp" : "chevronDown"} size="sm" />
         </button>
-        <Button
-          size="sm"
-          aria-label={`Close the ${testShortText(request.test)} request`}
-          title={`Close the ${testShortText(request.test)} request`}
-          onClick={props.onClose}
-        >
+        <Act aria-label={`Close the ${testShortText(request.test)} request`} title={`Close the ${testShortText(request.test)} request`} onClick={props.onClose}>
           Close
-        </Button>
+        </Act>
       </div>
       {props.open ? (
         <>
@@ -431,7 +437,6 @@ function TargetRow(props: { request: RollRequest; target: RollTarget; levelOf: L
   const actions = useRoomActions();
   const name = useRoomView((s) => (s.view ? targetName(s.view, target, labels, s.sceneId) : ""));
   const ref = targetRef(target);
-  const waiting = !answered(target);
   // With several creatures the title stays neutral, so a row's name carries its mark. A recorded choice of two is marked where the answer names it.
   const nameTest = request.targets.length > 1 ? rowTest(request, target) : null;
   const nameLevel = nameTest ? props.levelOf(ref, nameTest) : "none";
@@ -442,50 +447,49 @@ function TargetRow(props: { request: RollRequest; target: RollTarget; levelOf: L
     if (target.result === result) return;
     actions.dispatch({ t: "roll.answer", rollId: request.id, target: ref, result, tag: actions.newId() });
   };
-  // Tight, so the name and both marks fit the column's 300 px card.
-  const markStyle = { padding: `0 ${theme.space(2)}px` };
   return (
     <li
       style={{
-        display: "flex",
-        alignItems: "center",
+        display: "grid",
+        gridTemplateColumns: "minmax(0, 1fr)",
         gap: theme.space(1),
         borderTop: `${theme.line.border}px solid ${theme.color.border}`,
         paddingTop: theme.space(1),
       }}
     >
-      <div style={{ flex: 1, minWidth: 0, display: "grid" }}>
-        <span style={{ display: "flex", alignItems: "center", gap: theme.space(1), minWidth: 0 }}>
-          {/* The name cuts itself with "…", so a marked one gets 1 px of room, taken back by its margin, for the frame drawn 1 px outside it (D-261030-527). */}
-          <strong style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: theme.font.body14, ...(nameLevel === "none" ? {} : { padding: 1, margin: -1 }) }}>
-            {nameTest ? <ProficiencyLabel level={nameLevel}>{name}</ProficiencyLabel> : name}
-          </strong>
-          <ResultBadge result={target.result} wantsMark={wantsMark(request, target)} />
-        </span>
-        <RollResultLine text={answerText} suffix={suffix} style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>
-          <MarkedText text={answerText} marks={answerMarks} />
-        </RollResultLine>
-        {answered(target) ? (
-          // It acts in place, so it reads as a quiet button rather than a link's accent (docs/design/design-v1-visual.md F24).
-          <Button
-            variant="quiet"
-            size="sm"
-            onClick={() => actions.dispatch({ t: "roll.reopen", rollId: request.id, target: ref })}
-            style={{ justifySelf: "start", padding: 0, fontSize: theme.font.small }}
-          >
-            Reopen for one more answer
-          </Button>
-        ) : waiting ? (
-          <DmRollButton request={request} target={target} name={name} />
-        ) : null}
-        {target.change ? <AskRow request={request} target={target} change={target.change} name={name} /> : null}
+      <div style={{ display: "flex", alignItems: "center", gap: theme.space(2) }}>
+        <div style={{ flex: 1, minWidth: 0, display: "grid" }}>
+          <span style={{ display: "flex", alignItems: "center", gap: theme.space(1), minWidth: 0 }}>
+            {/* The name cuts itself with "…", so a marked one gets 1 px of room, taken back by its margin, for the frame drawn 1 px outside it (D-261030-527). */}
+            <strong style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: theme.font.body14, ...(nameLevel === "none" ? {} : { padding: 1, margin: -1 }) }}>
+              {nameTest ? <ProficiencyLabel level={nameLevel}>{name}</ProficiencyLabel> : name}
+            </strong>
+            <ResultBadge result={target.result} wantsMark={wantsMark(request, target)} />
+          </span>
+          <RollResultLine text={answerText} suffix={suffix} style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>
+            <MarkedText text={answerText} marks={answerMarks} />
+          </RollResultLine>
+        </div>
+        <ChooseOne
+          label={`Pass or fail for ${name}`}
+          value={target.result ?? null}
+          choices={[
+            { value: "pass", label: "Pass", title: `Mark ${name} passed` },
+            { value: "fail", label: "Fail", title: `Mark ${name} failed` },
+          ]}
+          onChange={mark}
+        />
       </div>
-      <Button size="sm" icon="pass" pressed={target.result === "pass"} aria-label={`Mark ${name} passed`} title={`Mark ${name} passed`} onClick={() => mark("pass")} style={markStyle}>
-        Pass
-      </Button>
-      <Button size="sm" icon="fail" pressed={target.result === "fail"} aria-label={`Mark ${name} failed`} title={`Mark ${name} failed`} onClick={() => mark("fail")} style={markStyle}>
-        Fail
-      </Button>
+      {answered(target) ? (
+        <Line>
+          <Act quiet icon="undo" onClick={() => actions.dispatch({ t: "roll.reopen", rollId: request.id, target: ref })}>
+            Reopen for one more answer
+          </Act>
+        </Line>
+      ) : (
+        <DmRollButton request={request} target={target} name={name} />
+      )}
+      {target.change ? <AskRow request={request} target={target} change={target.change} name={name} /> : null}
     </li>
   );
 }
@@ -557,42 +561,29 @@ function DmRollButton(props: { request: RollRequest; target: RollTarget; name: s
     onTap: () => tap(), onRoll: tap,
   });
   if (!dice || !rolls) return null;
-  const button = (
-    <>
-      <Button
-        {...menu.buttonProps}
-        ref={(node) => { sourceButton.current = node; menu.buttonProps.ref(node); }}
-        variant="quiet"
-        size="sm"
-        busy={busy}
-        disabled={!connected || waits !== null}
-        title={!connected ? NEEDS_CONNECTION : (waits ?? undefined)}
-        aria-label={`${roll.label} for ${name}`}
-        aria-describedby={menu.describe()}
-        style={{ justifySelf: "start", padding: 0, fontSize: theme.font.small, textAlign: "left", ...menu.pressStyle }}
-      >
-        {roll.label}
-      </Button>
-      {menu.menu}
-    </>
-  );
-  if (known !== null) return button;
+  const { ref: menuRef, ...own } = menu.kindProps;
   return (
-    <span style={{ display: "flex", alignItems: "center", gap: theme.space(1), flexWrap: "wrap" }}>
-      <Input
-        aria-label={`Bonus for ${name}`}
-        data-number=""
-        value={text}
-        typedOver=""
-        placeholder="+0"
-        enterKeyHint="done"
-        autoComplete="off"
-        maxLength={3}
-        error={error}
-        onChange={(e) => setText(e.target.value)}
-        style={{ width: 64, flex: "none", textAlign: "center" }}
-      />
-      {button}
-    </span>
+    <Line>
+      {known === null ? (
+        <div style={{ width: 64, flex: "none" }}>
+          <TypeAlone
+            aria-label={`Bonus for ${name}`}
+            data-number=""
+            value={text}
+            typedOver=""
+            placeholder="+0"
+            enterKeyHint="done"
+            autoComplete="off"
+            maxLength={3}
+            error={error}
+            onChange={(e) => setText(e.target.value)}
+          />
+        </div>
+      ) : null}
+      <Act {...own} ref={(node) => { sourceButton.current = node; menuRef(node); }} busy={busy} busyWords="Rolling" disabled={!connected} why={waits ?? undefined} title={connected ? undefined : NEEDS_CONNECTION} aria-label={`${roll.label} for ${name}`} aria-describedby={menu.describe()}>
+        {roll.label}
+      </Act>
+      {menu.menu}
+    </Line>
   );
 }

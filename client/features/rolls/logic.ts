@@ -328,7 +328,7 @@ export function pickerView(draft: Pick<AskDraft, "choices">, i: number): PickerV
 export function askStatus(draft: AskDraft): string {
   const asked = `${draft.ticked.length} asked.`;
   const test = draftTest(draft);
-  if (!test) return `Pick what to roll. ${asked}`;
+  if (!test) return `${draft.choices[0] ? "Pick the second choice, or remove it." : "Pick what to roll."} ${asked}`;
   const dc = draft.dc.trim() ? `, DC ${draft.dc.trim()}` : ", no DC";
   return `${testTitle(test)}${dc}. ${asked}`;
 }
@@ -367,11 +367,17 @@ export type AskInput = {
   targets: readonly ActorTarget[];
 };
 
+/** What must be picked before the sheet can send, or null once every choice has a pick. */
+export function missingPick(draft: Pick<AskDraft, "choices">): string | null {
+  const empty = draft.choices.findIndex((c) => c === null);
+  if (empty === -1) return null;
+  return empty === 0 ? "Pick what to roll first." : "Pick the second choice, or remove it.";
+}
+
 /** The sheet's draft as a request (4.9), or what to pick or fix first, in the sheet's words. */
 export function draftInput(draft: AskDraft): { ok: true; input: AskInput } | { ok: false; error: string } {
-  const empty = draft.choices.findIndex((c) => c === null);
-  if (empty === 0) return { ok: false, error: "Pick what to roll first." };
-  if (empty > 0) return { ok: false, error: "Pick the second choice, or remove it." };
+  const missing = missingPick(draft);
+  if (missing !== null) return { ok: false, error: missing };
   const test = draftTest(draft)!;
   const dcText = draft.dc.trim();
   let dc: number | undefined;
@@ -428,20 +434,9 @@ export function askOp(input: AskInput, id: string, open: number): AskCheck {
   };
 }
 
-/**
- * The typical DCs beside the DC field (4.4), while every pick is a check,
- * else none: each pressed exactly while the field holds its number, so the
- * chips are a view of the field and hold no value of their own.
- */
-export function dcChips(draft: Pick<AskDraft, "choices" | "dc">): { dc: number; name: string; pressed: boolean }[] | null {
-  if (!allChecks(draft)) return null;
-  const typed = draft.dc.trim();
-  return TYPICAL_DCS.map((t) => ({ ...t, pressed: typed === String(t.dc) }));
-}
-
-/** A tap on a typical DC: the field takes its number, or empties when it already holds it. */
-export function tapDc(draft: AskDraft, dc: number): AskDraft {
-  return { ...draft, dc: draft.dc.trim() === String(dc) ? "" : String(dc) };
+/** The typical DCs beside the DC field (4.4), while every pick is a check, else none. A tap types one into the field. */
+export function typicalDcs(draft: Pick<AskDraft, "choices">): readonly { dc: number; name: string }[] | null {
+  return allChecks(draft) ? TYPICAL_DCS : null;
 }
 
 /** What the sheet's Send does: the draft as a request, then the request's own checks. */
@@ -451,19 +446,30 @@ export function draftOp(draft: AskDraft, id: string, open: number): AskCheck {
 }
 
 /**
- * The fold's summary of what players see (4.6): the switches as they
- * apply, "Against a spell." while it applies, then the note or "No
- * note.", so the folded line always says what Send sends.
+ * What the "Player view" fold holds (4.6): the switches as they apply,
+ * "Against a spell" while it applies, then the note, so the folded line
+ * always says what Send sends.
  */
 export function seenSummary(draft: AskDraft): string {
   const dc = draft.dc.trim() !== "";
   let seen: string;
-  if (dc && draft.dcShown) seen = draft.resultShown ? "The DC and pass or fail." : "The DC. Pass or fail hidden.";
-  else if (dc) seen = draft.resultShown ? "DC hidden. Pass or fail shown." : "DC and pass or fail hidden.";
-  else seen = draft.resultShown ? "Pass or fail shown." : "Pass or fail hidden.";
-  const spell = draft.spell && allSaves(draft) ? " Against a spell." : "";
+  if (dc && draft.dcShown) seen = draft.resultShown ? "The DC and pass or fail" : "The DC. Pass or fail hidden";
+  else if (dc) seen = draft.resultShown ? "DC hidden. Pass or fail shown" : "DC and pass or fail hidden";
+  else seen = draft.resultShown ? "Pass or fail shown" : "Pass or fail hidden";
   const note = draft.note.replace(/\s+/g, " ").trim();
-  return `${seen}${spell} ${note !== "" ? `Note: ${note}.` : "No note."}`;
+  return [seen, ...(draft.spell && allSaves(draft) ? ["Against a spell"] : []), ...(note !== "" ? [`Note: ${note}`] : [])].join(". ");
+}
+
+/** What the "Who" fold holds: everyone, everyone on the players' scene, nobody, or how many of those who can be asked. */
+export function whoSummary(options: readonly Pick<TargetOption, "ref" | "why" | "blocked">[], ticked: readonly ActorTarget[]): string {
+  if (ticked.length === 0) return "Nobody yet";
+  const key = (ref: ActorTarget) => ("tokenId" in ref ? `t:${ref.tokenId}` : `c:${ref.characterId}`);
+  const picked = new Set(ticked.map(key));
+  const open = options.filter((o) => !o.blocked);
+  const here = open.filter((o) => !o.why);
+  if (picked.size === open.length) return here.length === open.length ? `Everyone here (${open.length})` : `Everyone (${open.length})`;
+  if (picked.size === here.length && here.every((o) => picked.has(key(o.ref)))) return `Everyone here (${here.length})`;
+  return `${picked.size} of ${open.length}`;
 }
 
 // ------------------------------------------------------------ recent requests
@@ -612,20 +618,14 @@ export function rememberSaveDc(roomId: string, dc: number): void {
   }
 }
 
-/**
- * The recent DCs as chips beside a save's DC field, lowest first, so each
- * keeps its place while the same few come back, each pressed exactly while
- * the field holds its number, as the typical DCs are for a check.
- */
-export function recentDcChips(typed: string, recent: readonly number[]): { dc: number; pressed: boolean }[] {
-  const now = typed.trim();
-  return [...recent].sort((a, b) => a - b).map((dc) => ({ dc, pressed: now === String(dc) }));
+/** The recent DCs as they stand beside a save's DC field: lowest first, so each keeps its place while the same few come back. */
+export function lowestFirst(recent: readonly number[]): number[] {
+  return [...recent].sort((a, b) => a - b);
 }
 
 /** The request sheet's recent DCs: while every pick is a save, and there is one, else none, since a check has its typical DCs. */
-export function saveDcChips(draft: Pick<AskDraft, "choices" | "dc">, recent: readonly number[]): { dc: number; pressed: boolean }[] | null {
-  if (!allSaves(draft) || recent.length === 0) return null;
-  return recentDcChips(draft.dc, recent);
+export function recentSaveDcs(draft: Pick<AskDraft, "choices">, recent: readonly number[]): number[] | null {
+  return allSaves(draft) && recent.length > 0 ? lowestFirst(recent) : null;
 }
 
 /**

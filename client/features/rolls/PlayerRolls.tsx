@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type ReactNode, type Ref, type RefObject } from "react";
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent, type ReactNode, type Ref, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { Effect, RollRequest, RollTarget, RoomState } from "#shared/model.ts";
 import type { Proficiency } from "#shared/rules/proficiency.ts";
@@ -6,8 +6,8 @@ import { bonusFor, testOf } from "#shared/dice/bonus.ts";
 import { rollReminders } from "#shared/rules/rollReminders.ts";
 import { choiceText } from "#shared/rules/skills.ts";
 import { CONDITIONS } from "#shared/srd/conditions.ts";
-import { Button } from "../../components/Button.tsx";
-import { Chip } from "../../components/Chip.tsx";
+import { Act, ActionRow, Acts, ChooseOne, Go, Leave, Line, Main, Open, OpenLine, TypeAlone } from "../../components/kinds/index.ts";
+import { Loading } from "../../components/Loading.tsx";
 import { Menu } from "../../components/Menu.tsx";
 import { Popover, usePopover } from "../../components/Popover.tsx";
 import { useOpenedCardGuard } from "../../components/openedCard.ts";
@@ -15,7 +15,6 @@ import { rises } from "../../components/rowsInPlace.ts";
 import { MarkedText, ProficiencyLabel, spokenProficiency, spokenText } from "../../components/ProficiencyMark.tsx";
 import type { Rect } from "../../components/popoverPlace.ts";
 import { popoverSlot } from "../../components/popoverRules.ts";
-import { Input } from "../../components/Field.tsx";
 import { Segmented } from "../../components/Segmented.tsx";
 import { SheetGrabber, useGrabberRoom } from "../../components/SheetGrabber.tsx";
 import { dockSummaryButton, RETURN_RANK, sheetFocusSlot, useAlertsSummary, useSheetReturnFocus } from "../../components/sheetFocus.ts";
@@ -29,7 +28,8 @@ import { useStore } from "zustand";
 import { barChrome, barDockSlot, placedChrome, raisedCardTop, type CardAt, type Chrome } from "../../canvas/barDock.ts";
 import { coversSlot, leaveReader } from "../../canvas/covers.ts";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
-import { ADV_NAME, DIS_NAME } from "../dice/modeNames.ts";
+import { useFolds } from "../../lib/folds.ts";
+import { ADV_OR_DIS } from "../dice/modeNames.ts";
 import { useReloadHold } from "../../state/reloadHold.ts";
 import { useScoped } from "../../state/scope.ts";
 import { sheetOpen, type OpAnswer, type OpRefusal } from "../../state/types.ts";
@@ -53,7 +53,8 @@ import { chromeZoom, screenHeight, smallUi, useLayoutSize } from "../device/layo
 import { uiScale, useUiScale } from "../device/settings.ts";
 import { useHeldPlace } from "./heldPlace.ts";
 import { answerFocus, rollArrival } from "./rollFocus.ts";
-import { askedText, askItems, askKept, bestChoice, cardRoll, choiceLabel, KEPT, naturalText, normalResult, requestRollSource, rolledText, RollResultLine, parseBonus, rolledDice, verdictText, type AskItem, type RollInputs } from "./card.ts";
+import { rollCardFoldsSlot } from "./cardFolds.ts";
+import { askedText, askItems, askKept, bestChoice, cardLine, cardRoll, choiceLabel, KEPT, naturalText, normalResult, requestRollSource, rolledText, RollResultLine, parseBonus, rolledDice, verdictText, type AskItem, type RollInputs } from "./card.ts";
 import {
   answerFields,
   answersTyped,
@@ -435,18 +436,18 @@ export function PlayerRolls() {
     else setExpanded(stack.button === "more");
   };
   const summaryButton = summary ? (
-    <Button
-      ref={summaryRef}
-      size="sm"
-      aria-label={summary.label}
-      title={summary.label}
-      onClick={tapSummary}
-      // Showing and folding the chips past the first two is a disclosure. The sheet's kind closes the sheet instead, so it has none.
-      expanded={stack.button === "sheet" ? undefined : stack.button === "less"}
-      style={{ pointerEvents: "auto", boxShadow: theme.shadow.float, fontVariantNumeric: "tabular-nums" }}
-    >
-      {summary.text}
-    </Button>
+    <div style={{ pointerEvents: "auto", width: "fit-content", maxWidth: "100%", borderRadius: theme.radius.md, boxShadow: theme.shadow.float, fontVariantNumeric: "tabular-nums" }}>
+      {/* It shows and folds the chips past the first two, right here. The sheet's kind closes the sheet to bring the card back. */}
+      {stack.button === "sheet" ? (
+        <Act ref={summaryRef} aria-label={summary.label} title={summary.label} onClick={tapSummary}>
+          {summary.text}
+        </Act>
+      ) : (
+        <Open ref={summaryRef} open={stack.button === "less"} aria-label={summary.label} title={summary.label} onClick={tapSummary}>
+          {summary.text}
+        </Open>
+      )}
+    </div>
   ) : null;
 
   const card = shown ? (
@@ -777,15 +778,19 @@ export function RollCard(props: {
             <MarkedText text={question} marks={request.targets.length === 1 ? requestMarks(question, request, request.targets[0]!, levelOf, { from: "The DM asks for ".length }) : []} />
           </div>
         </div>
-        {done ? (
-          <Button ref={headerButton} size="sm" aria-label="Done, fold it into a chip" title="Done, fold it into a chip" onClick={props.onFold}>
-            Done
-          </Button>
-        ) : (
-          <Button ref={headerButton} size="sm" aria-label="Fold it into a chip, to answer later" title="Fold it into a chip, to answer later" onClick={props.onFold}>
-            Later
-          </Button>
-        )}
+        <div style={{ flex: "none" }}>
+          <Line>
+            {done ? (
+              <Leave ref={headerButton} aria-label="Done, fold it into a chip" title="Done, fold it into a chip" onClick={props.onFold}>
+                Done
+              </Leave>
+            ) : (
+              <Leave ref={headerButton} aria-label="Later, fold it into a chip" title="Later, fold it into a chip" onClick={props.onFold}>
+                Later
+              </Leave>
+            )}
+          </Line>
+        </div>
       </div>
       {request.targets.map((target) => (
         // Keyed by the total too, so an answer sent from this player's other device fills the field here.
@@ -797,6 +802,7 @@ export function RollCard(props: {
           onDraft={props.onDraft}
           several={request.targets.length > 1}
           quietWhy={props.quietWhy}
+          atFoot={props.sheet}
           onEngage={props.onEngage}
           onSent={() => sent(targetKey(target))}
         />
@@ -926,6 +932,8 @@ function CreatureAnswer(props: {
   onDraft(): void;
   several: boolean;
   quietWhy?: boolean;
+  /** On a phone's foot, where the card grows upward. */
+  atFoot: boolean;
   onEngage(): void;
   onSent(): void;
 }) {
@@ -987,10 +995,17 @@ function CreatureAnswer(props: {
   const failsFirst = waiting && preset?.fails !== undefined && request.test.kind === "save" && !final;
   const busy = flow.busy?.op ?? null;
   const readingId = useId();
-  // Roll's description: why it waits, then how it will roll. Only the reading shows under the roll row (5.3): the field it
-  // waits on stands beside it, and a line more would fold the card on a phone on its side.
+  const formId = useId();
+  const extraId = useId();
+  const bonusId = useId();
+  const totalId = useId();
+  const failId = useId();
   const waitsFor = !connected ? NEEDS_CONNECTION : roll.blocked;
-  const whyId = useId();
+  const line = cardLine(roll, preset, reminders);
+  const failFold = useFolds(rollCardFoldsSlot)("fail");
+  const canFail = request.test.kind === "save" && !failsFirst;
+  // The one solid button: the answer the player has begun, else the one the rules give.
+  const lead = typeTotals && text.trim() !== "" ? "send" : failsFirst ? "fail" : "roll";
   const failName = preset?.fails ? CONDITIONS[preset.fails].name : null;
 
   /** Settles one op by its own answer. A lost one is settled by where it landed while the request is open (5.6), never sent again. */
@@ -1118,23 +1133,12 @@ function CreatureAnswer(props: {
     props.onEngage();
   };
 
-  const failButton = (primary: boolean) => (
-    <Button
-      size="sm"
-      variant={primary ? "primary" : "secondary"}
-      busy={busy === "fail"}
-      disabled={busy !== null && busy !== "fail"}
-      onClick={() => send({ fail: true })}
-      style={primary ? { justifySelf: "start" } : undefined}
-    >
-      {primary && failName ? `Fail (${failName})` : "Fail without rolling"}
-    </Button>
-  );
-
   return (
     <div
       ref={answerRoot}
       data-roll-answer-row={tkey}
+      role={props.several ? "group" : undefined}
+      aria-label={props.several ? name : undefined}
       style={{
         display: "grid",
         gap: theme.space(2),
@@ -1183,65 +1187,46 @@ function CreatureAnswer(props: {
               }}
             />
           ) : null}
-          {reminders.length > 0 ? (
-            <ul
-              aria-label="Reminders"
-              style={{ margin: 0, paddingLeft: theme.space(4), display: "grid", gap: theme.space(0.5), fontSize: theme.font.small, color: theme.color.textMuted }}
-            >
-              {reminders.map((r) => (
-                <li key={r.key}>{r.text}</li>
-              ))}
-            </ul>
-          ) : null}
+          {!waiting && reminders.length > 0 ? <div style={READING}>{reminders.map((r) => r.text).join(" ")}</div> : null}
           {/* The answer block (5.7), which a card at a phone's foot measures so all of it shows and takes a tap at once where it fits. */}
-          <div data-answer="" style={{ display: "grid", gap: theme.space(2) }}>
-            {failsFirst ? failButton(true) : null}
+          <div data-answer="" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
+            {failsFirst ? (
+              <ActionRow
+                main={
+                  <Main solid={lead === "fail"} busy={busy === "fail"} busyWords="Sending" disabled={busy !== null && busy !== "fail"} onClick={() => send({ fail: true })}>
+                    {failName ? `Fail (${failName})` : FAIL}
+                  </Main>
+                }
+              />
+            ) : null}
             {waiting ? (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  tapRoll();
-                }}
-                style={{ display: "grid", gap: theme.space(1) }}
-              >
+              <>
                 {/*
-                 * Roll, Adv and Dis share the first line at every supported
-                 * size. The bonus and extra fields follow on it together while
-                 * both fit whole, else start the next line together, so the
-                 * extra field never stands alone under the rest (Appendix A).
-                 * Roll and the fields grow to share the line they stand on, as
-                 * a window's buttons do (docs/design/design-v1-polish.md R6).
+                 * Why Roll waits takes the place of how it will roll, in the
+                 * same room, so typing a total moves no button. Where a short
+                 * screen or a held strip has no room for a line that says only
+                 * what Roll does, it keeps to screen readers (globals.css,
+                 * rvtt-roll-why, and quietWhy).
+                 */}
+                <div className={line.quiet ? "rvtt-roll-why" : undefined} {...(line.quiet && props.quietWhy === true ? { [WHY_QUIET_ATTR]: "", style: { ...VISUALLY_HIDDEN, display: "grid" } } : { style: { ...READING, display: "grid" } })}>
+                  <span id={readingId} style={{ gridArea: "1 / 1", visibility: waitsFor ? "hidden" : undefined }}>
+                    {line.text}
+                  </span>
+                  {waitsFor ? <span style={{ gridArea: "1 / 1" }}>{waitsFor}</span> : null}
+                </div>
+                {/*
+                 * What the player adds, then Roll. A column too narrow for all
+                 * of it gives Roll a line of its own, and a field that has no
+                 * room beside Adv and Dis goes under them with its label.
                  */}
                 <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2) }}>
-                  <Button
-                    {...rollMenu.buttonProps}
-                    type="submit"
-                    onClick={(event) => {
-                      event.preventDefault();
-                      rollMenu.buttonProps.onClick?.(event);
-                    }}
-                    size="sm"
-                    style={{ flex: "1 1 auto", ...rollMenu.pressStyle }}
-                    variant={failsFirst || (typeTotals && text.trim() !== "") ? "secondary" : "primary"}
-                    aria-label={`${roll.label} for ${name}`}
-                    aria-describedby={rollMenu.describe([waitsFor ? whyId : null, roll.reading ? readingId : null].filter((d) => d !== null).join(" ") || undefined)}
-                    busy={busy === "roll"}
-                    disabled={busy === null ? !offers.roll : busy !== "roll"}
-                  >
-                    {roll.label}
-                  </Button>
-                  {rollMenu.menu}
-                  <span style={{ display: "inline-flex", gap: theme.space(1) }}>
-                    <Chip pressed={inputs.pressed === "adv"} aria-label={ADV_NAME} disabled={busy !== null} onClick={() => setInput({ pressed: inputs.pressed === "adv" ? null : "adv" })}>
-                      Adv
-                    </Chip>
-                    <Chip pressed={inputs.pressed === "dis"} aria-label={DIS_NAME} disabled={busy !== null} onClick={() => setInput({ pressed: inputs.pressed === "dis" ? null : "dis" })}>
-                      Dis
-                    </Chip>
-                  </span>
-                  <span style={{ flex: "1 1 auto", display: "flex", gap: theme.space(2) }}>
-                    {fields.bonus ? (
-                      <Input
+                  {/* Outside the form, where Enter on a pick would roll. */}
+                  <ChooseOne label={props.several ? `Advantage or Disadvantage for ${name}` : "Advantage or Disadvantage"} choices={ADV_OR_DIS} value={inputs.pressed} disabled={busy !== null} onChange={(pressed) => setInput({ pressed })} onClear={() => setInput({ pressed: null })} />
+                  {fields.bonus ? (
+                    <Labeled id={bonusId} label="Your bonus" width={NUMBER_WIDTH}>
+                      <TypeAlone
+                        id={bonusId}
+                        form={formId}
                         aria-label={`Your bonus for ${name}`}
                         data-number=""
                         value={inputs.bonus}
@@ -1252,13 +1237,16 @@ function CreatureAnswer(props: {
                         disabled={busy !== null}
                         error={typedBonus?.ok === false}
                         onChange={(e) => setInput({ bonus: e.target.value })}
-                        style={{ width: BONUS_FIELD_WIDTH, flex: "1 1 auto", textAlign: "center" }}
                       />
-                    ) : null}
-                    <Input
-                      aria-label={`Extra dice for ${name}`}
+                    </Labeled>
+                  ) : null}
+                  <Labeled id={extraId} label="Extra bonus" width={NUMBER_WIDTH}>
+                    <TypeAlone
+                      id={extraId}
+                      form={formId}
+                      aria-label={`Extra bonus for ${name}`}
                       value={inputs.extra}
-                      placeholder="+1d4"
+                      placeholder="+2"
                       enterKeyHint="go"
                       autoComplete="off"
                       autoCapitalize="off"
@@ -1266,22 +1254,41 @@ function CreatureAnswer(props: {
                       maxLength={roll.extraRoom}
                       disabled={busy !== null}
                       onChange={(e) => setInput({ extra: e.target.value })}
-                      style={{ width: EXTRA_FIELD_WIDTH, flex: "1 1 auto" }}
                     />
-                  </span>
+                  </Labeled>
+                  <form
+                    id={formId}
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      tapRoll();
+                    }}
+                    style={{ flex: `1 1 max(${ROLL_WIDTH}px, (${ONE_LINE}px - 100%) * 999)`, maxWidth: "100%", minWidth: 0 }}
+                  >
+                    <ActionRow
+                      main={
+                        <Main
+                          {...rollMenu.kindProps}
+                          submit
+                          solid={lead === "roll"}
+                          onClick={(event) => {
+                            event.preventDefault();
+                            rollMenu.kindProps.onClick?.(event);
+                          }}
+                          aria-label={`${roll.label} for ${name}`}
+                          aria-describedby={rollMenu.describe(waitsFor ? undefined : readingId)}
+                          busy={busy === "roll"}
+                          busyWords="Rolling"
+                          why={busy === null && !offers.roll && waitsFor ? waitsFor : undefined}
+                          disabled={busy === null ? !offers.roll && !waitsFor : busy !== "roll"}
+                        >
+                          {roll.label}
+                        </Main>
+                      }
+                    />
+                    {rollMenu.menu}
+                  </form>
                 </div>
-                {/* Shown, since a disabled Roll's title is no help on a phone. A short screen keeps it for screen readers only, where a line more folds the card (globals.css, rvtt-roll-why), and so does a held strip its line would squeeze (quietWhy). */}
-                {waitsFor ? (
-                  <div id={whyId} className="rvtt-roll-why" {...(props.quietWhy === true ? { [WHY_QUIET_ATTR]: "", style: VISUALLY_HIDDEN } : { style: { fontSize: theme.font.small, color: theme.color.textMuted } })}>
-                    {waitsFor}
-                  </div>
-                ) : null}
-                {roll.reading ? (
-                  <div id={readingId} style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>
-                    {roll.reading}
-                  </div>
-                ) : null}
-              </form>
+              </>
             ) : null}
             {/* Off, a player's answer is rolled on the server, and the server refuses a typed one (shared/permissions.ts playersTypeTotals). */}
             {fields.total ? (
@@ -1292,51 +1299,65 @@ function CreatureAnswer(props: {
                 }}
                 style={{ display: "flex", gap: theme.space(2) }}
               >
-                <Input
-                  ref={field}
-                  aria-label={`Total ${name} rolled`}
-                  value={text}
-                  inputMode="numeric"
-                  enterKeyHint="send"
-                  autoComplete="off"
-                  placeholder="Total"
-                  error={flow.error !== null}
-                  disabled={busy === "roll"}
-                  onChange={(e) => {
-                    setText(e.target.value);
-                    keep({ text: e.target.value });
-                    step({ t: "edit" });
-                    props.onEngage();
-                  }}
-                  onFocus={() => keep({ focused: true })}
-                  onBlur={() => {
-                    if (drafts.has(key)) keep({ focused: false });
-                  }}
-                  style={{ flex: 1, width: 0 }}
-                />
-                <Button
-                  type="submit"
-                  variant={text.trim() !== "" ? "primary" : "secondary"}
-                  size="sm"
+                <Labeled id={totalId} label="Own dice" width={NUMBER_WIDTH}>
+                  <TypeAlone
+                    id={totalId}
+                    ref={field}
+                    aria-label={`Total ${name} rolled`}
+                    value={text}
+                    inputMode="numeric"
+                    enterKeyHint="send"
+                    autoComplete="off"
+                    placeholder="Total"
+                    error={flow.error !== null}
+                    disabled={busy === "roll"}
+                    onChange={(e) => {
+                      setText(e.target.value);
+                      keep({ text: e.target.value });
+                      step({ t: "edit" });
+                      props.onEngage();
+                    }}
+                    onFocus={() => keep({ focused: true })}
+                    onBlur={() => {
+                      if (drafts.has(key)) keep({ focused: false });
+                    }}
+                  />
+                </Labeled>
+                <Main
+                  submit
+                  solid={lead === "send"}
                   // Its roll, since a player answering for two creatures or two requests has a Send on each.
-                  aria-label={`${answerLabel(busy === "send", connected, answered(target))} ${testTitle(request.test)} for ${name}`}
+                  aria-label={`${answerLabel(false, connected, answered(target))} ${testTitle(request.test)} for ${name}`}
                   busy={busy === "send"}
+                  busyWords={connected ? "Sending" : "Waiting for the connection to send"}
                   disabled={busy === null ? text.trim() === "" : busy !== "send"}
                 >
-                  {answerLabel(busy === "send", connected, answered(target))}
-                </Button>
+                  {answerLabel(false, connected, answered(target))}
+                </Main>
               </form>
             ) : null}
           </div>
-          {/* After the block: the measure stops at the type row (5.7), so a plain fail never pushes Send out of reach. */}
-          {(request.test.kind === "save" && !failsFirst) || (waiting && bonus === null && noBlock) ? (
-            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2) }}>
-              {request.test.kind === "save" && !failsFirst ? failButton(false) : null}
-              {waiting && bonus === null && noBlock ? (
-                <Button variant="quiet" size="sm" onClick={() => openStats(noBlock)} style={{ fontSize: theme.font.small }}>
-                  Add a stat block
-                </Button>
-              ) : null}
+          {/* After the block: the measure stops at the type row (5.7), so neither of these pushes Send out of reach. */}
+          {waiting && bonus === null && noBlock ? (
+            <Line>
+              <Go onClick={() => openStats(noBlock)}>Add a stat block</Go>
+            </Line>
+          ) : null}
+          {/* A card at a phone's foot grows upward, so there what the line opens stands over it, and the line stays under the finger. */}
+          {canFail ? (
+            <div style={{ display: "flex", flexDirection: props.atFoot ? "column-reverse" : "column", gap: failFold.open ? theme.space(1) : 0 }}>
+              <OpenLine open={failFold.open} onClick={failFold.onToggle} controls={failId}>
+                Fail instead
+              </OpenLine>
+              <div id={failId} hidden={!failFold.open}>
+                {failFold.open ? (
+                  <Line>
+                    <Act busy={busy === "fail"} busyWords="Sending" disabled={busy !== null && busy !== "fail"} onClick={() => send({ fail: true })}>
+                      {FAIL}
+                    </Act>
+                  </Line>
+                ) : null}
+              </div>
             </div>
           ) : null}
           {answered(target) ? (
@@ -1372,10 +1393,27 @@ function choiceOption(value: 0 | 1, words: string, bonus: number | null, level: 
 /** How far the question stands under Later's top: its first line, 16 px at tight leading, centered on Later's 44 px. */
 const QUESTION_DROP = (theme.touch - theme.font.input * theme.leading.tight) / 2;
 
-/** The bonus field, as wide as "-20" in the 16 px field (Appendix A: 64 px). */
-const BONUS_FIELD_WIDTH = 64;
-/** The extra dice field (Appendix A: 88 px), as wide as "+1d4" with room to spare. */
-const EXTRA_FIELD_WIDTH = 88;
+/** The least a field takes, as wide as "+1d4" in the 16 px field. It grows with its line. */
+const NUMBER_WIDTH = 72;
+/** What Roll takes at least where it shares a line, and the narrowest column in which it does. */
+const ROLL_WIDTH = 160;
+const ONE_LINE = 520;
+const FAIL = "Fail without rolling";
+/** How the roll will go, one step back from the controls under it. */
+const READING: CSSProperties = { fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.textMuted, overflowWrap: "break-word" };
+
+/** A field with its label before it on one line, which the two share as one: neither ever wraps without the other. */
+function Labeled(props: { id: string; label: string; width: number; children: ReactNode }) {
+  return (
+    <span style={{ flex: "1 1 auto", minWidth: 0, display: "flex", alignItems: "center", gap: theme.space(2) }}>
+      <label htmlFor={props.id} style={{ flex: "none", fontSize: theme.font.small, color: theme.color.textMuted }}>
+        {props.label}
+      </label>
+      {/* A width of its own, not a basis: the line around it would count the browser's own width of a field and wrap too soon. */}
+      <span style={{ flex: "1 1 auto", width: props.width, minWidth: 0, display: "flex" }}>{props.children}</span>
+    </span>
+  );
+}
 
 /**
  * "Ask to change it" under a final answer (5.5), a menu on the shared
@@ -1399,37 +1437,31 @@ function AskChange(props: {
   const pending = target.change;
   return (
     <div style={{ display: "grid", gap: theme.space(1), justifyItems: "start" }}>
-      {pending ? <div style={{ fontSize: theme.font.small }}>{askedText(pending)}</div> : props.kept ? <div style={{ fontSize: theme.font.small }}>{KEPT}</div> : null}
-      <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
+      {props.busy === "ask" ? <Loading small text="Asking the DM…" /> : pending ? <div style={{ fontSize: theme.font.small }}>{askedText(pending)}</div> : props.kept ? <div style={{ fontSize: theme.font.small }}>{KEPT}</div> : null}
+      <Acts>
         {props.offers.ask ? (
-          <>
-            <Button
-              {...menu.anchorProps}
-              size="sm"
-              busy={props.busy === "ask"}
-              disabled={props.busy !== null && props.busy !== "ask"}
-              aria-label={`Ask the DM to change ${props.name}'s answer`}
-            >
-              Ask to change it
-            </Button>
-            <Popover handle={menu} side="above" bound={viewportBound}>
-              <Menu
-                label={`Ask the DM to change ${props.name}'s answer`}
-                sections={[{ key: "asks", items: items.map((i) => ({ id: i.id, title: i.label, kind: "action" as const })) }]}
-                onPick={(id) => {
-                  const item = items.find((i) => i.id === id);
-                  if (item) props.onAsk(item);
-                }}
-              />
-            </Popover>
-          </>
+          <Open {...menu.anchorProps} open={menu.open} disabled={props.busy !== null && props.busy !== "ask"} aria-label={`Ask the DM to change ${props.name}'s answer`}>
+            Ask to change it
+          </Open>
         ) : null}
         {pending && props.offers.withdraw ? (
-          <Button size="sm" busy={props.busy === "withdraw"} disabled={props.busy !== null && props.busy !== "withdraw"} onClick={props.onWithdraw}>
+          <Act busy={props.busy === "withdraw"} busyWords="Withdrawing" disabled={props.busy !== null && props.busy !== "withdraw"} onClick={props.onWithdraw}>
             Withdraw
-          </Button>
+          </Act>
         ) : null}
-      </div>
+      </Acts>
+      {props.offers.ask ? (
+        <Popover handle={menu} side="above" bound={viewportBound}>
+          <Menu
+            label={`Ask the DM to change ${props.name}'s answer`}
+            sections={[{ key: "asks", items: items.map((i) => ({ id: i.id, title: i.label, kind: "action" as const })) }]}
+            onPick={(id) => {
+              const item = items.find((i) => i.id === id);
+              if (item) props.onAsk(item);
+            }}
+          />
+        </Popover>
+      ) : null}
     </div>
   );
 }
