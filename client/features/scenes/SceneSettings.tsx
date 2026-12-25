@@ -635,14 +635,15 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
     }
   };
 
-  /** Stops a video's upload at any step, and keeps the row as it was. */
-  const cancelVideo = () => {
+  /** Stops an upload at any step, and keeps the row as it was. */
+  const cancel = () => {
     abortRef.current?.abort();
     video.cancel();
     setUpload({ busy: false, waiting: false, error: null });
+    setArmed(false);
   };
 
-  const parts = mapImageParts({ playersHere, armed, busy: upload.busy, map: map !== undefined, video: map?.video !== undefined, firstFog });
+  const parts = mapImageParts({ playersHere, armed, busy: upload.busy, failed: upload.error !== null, still: video.pending !== null, map: map !== undefined, video: map?.video !== undefined, firstFog });
   const label = map ? "Replace map image" : "Add a map image";
   const ways = (words: string) => (
     <>
@@ -667,9 +668,9 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
           onRetry={() => void choose(video.pending!.file)}
         />
       ) : null}
-      {(upload.busy && upload.video) || video.pending ? (
+      {((upload.busy && upload.video) || video.pending) && !parts.step?.cancel ? (
         <Line>
-          <Leave onClick={cancelVideo}>Cancel</Leave>
+          <Leave onClick={cancel}>Cancel</Leave>
         </Line>
       ) : null}
       <PasteStatus paste={paste} />
@@ -698,17 +699,17 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
             <Together label={label}>
               <Note id={warningId}>The players are on this scene. They see the new image as soon as it uploads.</Note>
               {parts.step.fog ? <TickBox label="Start it under fog, so they see only what you reveal" checked={fogIt} onChange={setFogIt} /> : null}
-              <Acts>{ways("Choose the image")}</Acts>
+              {parts.step.ways ? <Acts>{ways("Choose the image")}</Acts> : null}
               {status}
               {parts.step.cancel ? (
                 <Line>
-                  <Leave onClick={() => setArmed(false)}>Cancel</Leave>
+                  <Leave onClick={cancel}>Cancel</Leave>
                 </Line>
               ) : null}
             </Together>
-          ) : parts.asks ? null : (
+          ) : parts.status ? (
             status
-          )}
+          ) : null}
           {parts.fogHelp ? <Help>Fog turns on with the first map, as for a scene made from a map.</Help> : null}
           {map ? (
             <LossRow lost={phaseCount > 1 ? `Removing it takes all ${phaseCount} map phases with it.` : undefined}>
@@ -734,12 +735,24 @@ function busyText(upload: { finding?: boolean; step?: string }): string {
  * and holds the first map's fog choice, the ways to bring an image and
  * Cancel, so it reads before its answers. While an image uploads there the
  * warning stands and Cancel has nothing left to take back.
+ *
+ * The players may arrive after the pick. Why that image failed then stands
+ * under the button that asks, and a video that waits for its still keeps it
+ * under the warning, without the other ways: those wait for the question.
  */
-export function mapImageParts(s: { playersHere: boolean; armed: boolean; busy: boolean; map: boolean; video: boolean; firstFog: boolean }): { asks: boolean; still: boolean; step: { fog: boolean; cancel: boolean } | null; fogHelp: boolean } {
+export function mapImageParts(s: { playersHere: boolean; armed: boolean; busy: boolean; failed: boolean; still: boolean; map: boolean; video: boolean; firstFog: boolean }): {
+  asks: boolean;
+  still: boolean;
+  step: { fog: boolean; ways: boolean; cancel: boolean } | null;
+  status: boolean;
+  fogHelp: boolean;
+} {
+  const step = s.playersHere && (s.armed || s.busy || s.still);
   return {
     asks: s.playersHere,
     still: s.map && s.video,
-    step: s.playersHere && (s.armed || s.busy) ? { fog: s.firstFog, cancel: !s.busy } : null,
+    step: step ? { fog: s.firstFog, ways: s.armed || s.busy, cancel: !s.busy } : null,
+    status: !step && (!s.playersHere || s.failed),
     fogHelp: !s.playersHere && s.firstFog,
   };
 }

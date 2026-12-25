@@ -29,6 +29,8 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  *   whose upload goes on.
  * - 2b: a map on its way to the scene on screen goes on while New scene
  *   shows, opened by its button or by a search, and lands.
+ * - 2c: a map that fails after the players came to its scene says why, under
+ *   the button that asks before another one.
  * - 3: New map image in a phone's Setup menu, and in the Tools menu of a
  *   short window at 200%, opens New scene with Map image picked and focused,
  *   the phone's with the file picker in view.
@@ -476,6 +478,45 @@ describe("fe-newscene: New scene's page", { timeout: 900_000 }, () => {
       release();
       await sent;
       await dm.unroute(MAP_UPLOAD, hold);
+    }
+  });
+
+  test("fe10new-2c. a map that fails after the players came to its scene says why, under the button that asks before another one", async () => {
+    const sceneId = dmSocket.you!.sceneId!;
+    const { name } = scenes().find((s) => s.id === sceneId)!;
+    const file = path.join(work, "cellar-dry_12x9.png");
+    await sharp({ create: { width: 12 * 70, height: 9 * 70, channels: 3, background: { r: 150, g: 120, b: 60 } } }).png().toFile(file);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let asked = 0;
+    const refuse = async (route: Route) => {
+      asked++;
+      await gate;
+      await route.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ error: "unreadable" }) });
+    };
+    await openSideTab(dm, "Scenes");
+    const panel = dm.getByRole("tabpanel", { name: sideTabName("Scenes") });
+    const group = await openSceneGroup(panel, "Map and grid");
+    await dm.route(MAP_UPLOAD, refuse);
+    try {
+      await group.getByRole("button", { name: "Replace map image", exact: true }).setInputFiles(file);
+      await waitFor("the upload under way", () => asked > 0 || null);
+      await panel.getByRole("button", { name: `Move players to ${name}`, exact: true }).click();
+      const anyway = panel.getByRole("button", { name: "Move anyway", exact: true });
+      await waitFor("the players on it", async () => {
+        if (dmSocket.state?.meta.playerSceneId === sceneId) return true;
+        if (await anyway.isVisible()) await anyway.click();
+        return null;
+      });
+      await group.getByText("The players are on this scene. They see the new image as soon as it uploads.", { exact: true }).waitFor();
+      release();
+      await group.getByRole("button", { name: "Replace map image…", exact: true }).waitFor();
+      await group.getByText("That image could not be read. It may be damaged.", { exact: true }).waitFor();
+      await shots.take(dm, "fe10new-map-failed-players-here");
+      assert.equal(await group.getByRole("button", { name: "Choose the image", exact: true }).count(), 0, "another one waits for the question");
+    } finally {
+      release();
+      await dm.unroute(MAP_UPLOAD, refuse);
     }
   });
 

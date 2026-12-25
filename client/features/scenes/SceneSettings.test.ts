@@ -187,18 +187,25 @@ describe("Fog and vision says No walls while folded (D-261102-932)", () => {
 
 describe("Map and grid's Map image row", () => {
   type State = Parameters<typeof mapImageParts>[0];
-  const at = (over: Partial<State>) => mapImageParts({ playersHere: false, armed: false, busy: false, map: true, video: true, firstFog: false, ...over });
+  const at = (over: Partial<State>) => mapImageParts({ playersHere: false, armed: false, busy: false, failed: false, still: false, map: true, video: true, firstFog: false, ...over });
 
   test("only the players' scene asks first, and while an image uploads there its warning stands with nothing left to cancel", () => {
-    assert.deepEqual(at({}), { asks: false, still: true, step: null, fogHelp: false });
+    assert.deepEqual(at({}), { asks: false, still: true, step: null, status: true, fogHelp: false });
     assert.deepEqual(at({ playersHere: true }).step, null);
-    assert.deepEqual(at({ playersHere: true, armed: true }).step, { fog: false, cancel: true });
-    for (const armed of [false, true]) assert.deepEqual(at({ playersHere: true, armed, busy: true }).step, { fog: false, cancel: false });
+    assert.deepEqual(at({ playersHere: true, armed: true }).step, { fog: false, ways: true, cancel: true });
+    for (const armed of [false, true]) assert.deepEqual(at({ playersHere: true, armed, busy: true }).step, { fog: false, ways: true, cancel: false });
     assert.equal(at({ busy: true, armed: true }).step, null, "the players elsewhere");
   });
 
+  test("what came of an image is said though the players arrived after the pick, and nothing else skips the question", () => {
+    const failed = at({ playersHere: true, failed: true });
+    assert.deepEqual([failed.step, failed.status], [null, true], "why it failed stands under the button that asks");
+    assert.equal(at({ playersHere: true }).status, false);
+    assert.deepEqual(at({ playersHere: true, still: true }).step, { fog: false, ways: false, cancel: true }, "a video's still is asked for under the warning");
+  });
+
   test("the first map's fog is a choice on the players' scene and a line elsewhere, and only an animated map has its still to keep", () => {
-    assert.deepEqual(at({ playersHere: true, armed: true, firstFog: true }).step, { fog: true, cancel: true });
+    assert.deepEqual(at({ playersHere: true, armed: true, firstFog: true }).step, { fog: true, ways: true, cancel: true });
     assert.equal(at({ map: false, video: false, firstFog: true }).fogHelp, true);
     assert.equal(at({ playersHere: true, firstFog: true }).fogHelp, false);
     assert.equal(at({ video: false }).still, false);
