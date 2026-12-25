@@ -594,11 +594,11 @@ describe("an amount a roll filled in lands on a creature once", () => {
     }
   });
 
-  test("a number over the dead says what healing would do, since Heal is one press away", () => {
+  test("a number over the dead says what healing and Set HP would do, since each is one press away", () => {
     const dead = { Thistle: token("Thistle", { name: "Thistle", ownerIds: ["p1"], actor: { inline: actor({ hp: { cur: 0, max: 7, temp: 0 }, life: "dead" }) } }) };
     const t = mount([T], { view: { tokens: dead } });
     t.entry().type("5");
-    assert.match(t.entry().shown(), /Healing brings back 1 dead creature\./);
+    assert.match(t.entry().shown(), /Heal or Set HP brings back 1 dead creature\./);
     t.entry().type("-5");
     assert.doesNotMatch(t.entry().shown(), /dead/);
     t.entry().type("+5");

@@ -169,10 +169,10 @@ export function HpEntry(props: {
 
   // Typed math such as =12 may ask for what this viewer cannot send, which shows at once in the summary's place.
   const refusal = preview?.ok ? entryRefusal(props.access, preview.change, props.targets.length) : null;
-  // What will be sent decides the lines on the dead. A bare number may still become a heal.
+  // What will be sent decides the lines on the dead. A bare number goes by any button in view, and the strip has no Set HP.
   const revives = useRoomView((s) => healRevivesDead(s.view?.meta.settings ?? {}));
   const dm = useRoomView((s) => s.you?.role === "dm");
-  const operation = entryOperation(props.access, typedMode(text) ?? (filled ? entry.mode : null), preview);
+  const operation = entryOperation(props.access, typedMode(text), preview, { heals: enter === "heal", sets: props.rest?.resting !== true });
   const lines = deadLines(props.targets, operation, { revives, dm });
   // The newest rolled damage and the newest rolled healing, this viewer's own and another's (docs/design/design-v1-roll-options.md 4.3).
   const rolledDamage = useHpChips("damage");

@@ -1330,7 +1330,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await ops.send({ t: "actor.life", target: { tokenId: run.goblins[11]! }, life: "dead" });
     await waitFor("dead again", () => (goblinState(11)?.life === "dead" ? true : null));
     await b.getByRole("textbox", { name: "HP change" }).fill("5");
-    await b.getByText("Healing does nothing while Goblin 12 is dead. Revive Goblin 12 first.").waitFor();
+    await b.getByText("Healing does nothing while Goblin 12 is dead, and Set HP leaves Goblin 12 dead at the new HP. Revive Goblin 12 first.").waitFor();
     await b.getByRole("button", { name: "Heal", exact: true }).click();
     await dm.waitForTimeout(400);
     assert.equal(goblinState(11)?.life, "dead", "a heal leaves it dead");
