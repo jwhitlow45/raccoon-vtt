@@ -19,7 +19,7 @@ import {
   type LogNames,
   type LogRow,
 } from "../features/log/format.ts";
-import { buttonNames, canEdit, editTurn, foldEdits, type EditContext, type EditedMark, type RowButtons } from "../features/log/edits.ts";
+import { buttonNames, canEdit, editTurn, foldEdits, withLiveEdits, type EditContext, type EditedMark, type RowButtons } from "../features/log/edits.ts";
 import { EDIT_NO_LONGER, editing, endEdit, openEdit, saveEdit, saveOff } from "../features/log/editSession.ts";
 import { addressed, chatComposerSlot, choices, compose, composerOp, ended, goesOn, layerKey, putBack, receiver, replying, replyLine, replyName, returnedLine, setAside, topLayer, typed, waiting, writtenBy, type EditLayer } from "../features/log/composer.ts";
 import { sendChat } from "../features/log/send.ts";
@@ -161,7 +161,7 @@ export default function LogPanel(props: PanelProps) {
 
   // Cached revert records may outlive retention. Check the live undo ids,
   // and include loaded take-backs even when they are outside the live tail.
-  const allEntries = useMemo(() => (apart ? held : held.length > 0 ? mergeLog(held, log) : log), [apart, held, log]);
+  const allEntries = useMemo(() => (apart ? withLiveEdits(held, log) : held.length > 0 ? mergeLog(held, log) : log), [apart, held, log]);
   const undoable = (entry: LogEntry): boolean => canUndoLogLine(names, allEntries, entry, retainedIds, confirmedSeq);
 
   const seams = mine ? history.seams : undefined;

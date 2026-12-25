@@ -1,4 +1,5 @@
 import { EDIT_WINDOW_MS, EDITS_MAX, editMatches, editsOf, inEditWindow, isEditableRoot } from "#shared/chatEdits.ts";
+import { mergeLog } from "#shared/logText.ts";
 import type { LogEntry } from "#shared/model.ts";
 import { cutText } from "#shared/storable.ts";
 
@@ -125,6 +126,23 @@ export function foldEdits(lines: readonly LogEntry[], seams: readonly string[] =
     out.push({ ...line, text: newest.text });
   }
   return { lines: out, edited, into, seams: moved };
+}
+
+/**
+ * Lines read apart from the live log (panels/historyWindow.ts), with the live
+ * log's edits of the messages among them, so an edit just saved shows on a
+ * message further back too. No other live line comes in, nor an edit that
+ * would stand on its own.
+ */
+export function withLiveEdits(held: readonly LogEntry[], live: readonly LogEntry[]): readonly LogEntry[] {
+  const edits = live.filter((line) => line.revises !== undefined);
+  if (edits.length === 0) return held;
+  const byId = new Map(held.map((line) => [line.id, line]));
+  const missing = edits.filter((line) => {
+    const message = byId.get(line.revises!);
+    return message !== undefined && editMatches(line, message);
+  });
+  return missing.length === 0 ? held : mergeLog(held, missing);
 }
 
 /** How much of a message a button's name says. */

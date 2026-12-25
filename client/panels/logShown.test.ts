@@ -173,6 +173,26 @@ test("newer rows that come in under a reader leave them there, and no change of 
   await end();
 });
 
+test("apart from the live log, a message further back shows the words of an edit just made, and nobody's place moves", async () => {
+  const { at, view, store, draw, box, scrolled, end } = mounted();
+  await draw(true);
+  const body = box();
+  Object.assign(body, { scrollHeight: 600, clientHeight: 400 });
+  watched.get(body)!();
+  scrolled(100);
+  await pointer(at.root.querySelectorAll("button").find((b) => b.textContent === "Show older")!);
+  scrolled(100);
+  store.setState({ view: view([100, 101].map(line)) } as never);
+  await settled();
+  store.setState({ view: view([...[100, 101].map(line), { ...line(102), revises: "12:0", text: "Line 12, corrected" }]) } as never);
+  await settled();
+  const rows = at.root.querySelectorAll("li[data-log-id]");
+  assert.deepEqual(rows.map((row) => row.getAttribute("data-log-id")), ["8:0", "9:0", "10:0", "11:0", "12:0", "13:0"]);
+  assert.match(rows[4]!.textContent, /Line 12, corrected$/);
+  assert.equal(body.scrollTop, 100);
+  await end();
+});
+
 test("an edit whose message comes with an older page goes into it, and the lines being read stay where they are", async () => {
   // With others in view under it, the next one keeps its place. Alone in view, its message takes it.
   for (const [height, held, zoom] of [[250, "12:0", 1], [90, "9:0", 1], [250, "12:0", 1.3], [150, "12:0", 2]] as const) {

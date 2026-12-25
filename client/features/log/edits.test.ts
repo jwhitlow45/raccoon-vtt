@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { EDIT_WINDOW_MS } from "#shared/chatEdits.ts";
 import type { LogEntry } from "#shared/model.ts";
-import { buttonNames, canEdit, editTurn, foldEdits, seqOf, type EditContext } from "./edits.ts";
+import { buttonNames, canEdit, editTurn, foldEdits, seqOf, withLiveEdits, type EditContext } from "./edits.ts";
 import { secretRuns } from "./format.ts";
 
 const START = Date.parse("2026-12-22T20:28:00.000Z");
@@ -98,6 +98,19 @@ test("a page's edge on a line that folds away moves to the next one drawn, so a 
   const folded = foldEdits([root, secret("2:0"), edit("3:0", 1, "Two", root), secret("4:0"), secret("5:0")], ["3:0"]);
   assert.deepEqual(folded.seams, ["4:0"]);
   assert.deepEqual(secretRuns(folded.lines, folded.seams).map((r) => [r.entry.id, r.times]), [["1:0", 1], ["2:0", 1], ["5:0", 2]]);
+});
+
+test("lines read apart from the live log take in its edits of their messages, and nothing else of it", () => {
+  const root = chat("1:0", 0, "I rolled a 51");
+  const other = chat("2:0", 1, "Nice", "lee");
+  const held = [root, other];
+  const live = [other, chat("700:0", 30, "Much later", "lee"), edit("701:0", 14, "I rolled a 15", root), edit("702:0", 31, "Of one not here", chat("699:0", 30, "Gone")), edit("703:0", 14, "Not mine", root, { from: "lee" })];
+  const { lines, edited } = foldEdits(withLiveEdits(held, live));
+  assert.deepEqual(texts(lines), ["1:0 I rolled a 15", "2:0 Nice"]);
+  assert.equal(edited.get("1:0")!.earlier.length, 1);
+  // Once the archive's own page brings that edit in, it is there once.
+  assert.deepEqual(withLiveEdits([...held, live[2]!], live).map((l) => l.id), ["1:0", "2:0", "701:0"]);
+  assert.equal(withLiveEdits(held, live.slice(0, 2)), held);
 });
 
 describe("which messages offer Edit", () => {
