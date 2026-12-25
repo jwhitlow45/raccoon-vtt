@@ -115,7 +115,7 @@ When you pick a tool, its options appear in a row just above the toolbar, and an
 
 **Tap or click.** A device whose main pointer is a mouse or trackpad words the app's lines with "Click" where a phone says "Tap": "Click again to delete", "Click the caster.", "Click anywhere to start the sound." This guide quotes the phone's words and adds the mouse's where a line is one you will need to find. A name keeps the words you gave it, so a pin page called "Tap Room" stays as it is.
 
-**Buttons that ask twice.** **Clear all** in Draw, **Fog all** and **Reveal all** in Fog, **Clear build** in the map builder and a stamp's **Delete** change nothing the first time you press them. The button turns red and asks again, such as "Tap again: fog all" ("Click again: fog all" with a mouse), and the second press does it. A double tap only asks: the second press has to come half a second or more after the first. If you don't press again within a few seconds, it goes back to what it was. When one of them waits behind **⋯**, the pop-up widens to hold the whole question, so no word is cut off.
+**Buttons that ask twice.** **Clear all** in Draw, **Fog all** and **Reveal all** in Fog, **Clear build** in the map builder and a stamp's **Delete** change nothing the first time you press them. The button turns red and asks in its own words, such as "Fog all?", and the second press does it. A double tap only asks: the second press has to come half a second or more after the first. If you don't press again within a few seconds, it goes back to what it was. The question comes up in the button itself, so nothing around it moves.
 
 ![A narrow window used with a mouse: the Fog tool's More options pop-up open, with Draft and Live, then Fog all turned red and asking "Click again: fog all", and Reveal all below it, which asks the same way when pressed.](dm-guide/armed-confirm.webp)
 
@@ -361,7 +361,7 @@ Stairs and ladders let a character change floors without asking you. They are no
 
 The squares must be open, level ground on both floors. A wall through them, two heights under them, a pit trap or the edge of a floor refuses the placement, and the box turns red with the reason under the toolbar. A scene holds 16 pairs. Once a pair is placed, the app keeps the ground under it as it is, so an undo of a climb always lands where the creature stood. A height, a paint stroke, an erase or a generated dungeon over its squares is refused, and so are a wall through them and a pit trap under them, each with "Remove them first." Adding a floor between two linked floors, or moving one there, is off too, with "Stairs join Ground floor and Upper floor. Remove them before putting a floor between." on the floor's page.
 
-Tap an end while **Between floors** is open to open its pane. **Kind** turns stairs into a ladder and back on both ends. **Locked** switches **Go up** and **Go down** off while it is on, which suits a stair you want shut until the party has earned it. **Go to Upper floor** shows the other end, and **Remove stairs** asks again as **Remove both ends**. Removing a floor takes the stairs to it with it, and the floor's undo brings them back.
+Tap an end while **Between floors** is open to open its pane. **Kind** turns stairs into a ladder and back on both ends. **Locked** switches **Go up** and **Go down** off while it is on, which suits a stair you want shut until the party has earned it. **Go to Upper floor** shows the other end, and **Remove both ends** takes the pair away once you confirm it. Removing a floor takes the stairs to it with it, and the floor's undo brings them back.
 
 **Hidden stairs.** A secret stair behind a bookcase needs **Hidden from players** in the pane. While it is on, players receive nothing of the pair, so they see no end, their climb answers "There are no stairs here.", and no ruler names it. The pane's help reads "Players see nothing of these stairs until you turn this off." Switch it off when the party finds the stair. A party member who climbs a hidden stair still opens the far floor to the players, so lock the stairs too if the floor should stay shut.
 
@@ -427,7 +427,7 @@ A trapdoor in a tavern floor, a collapsed roof over a cellar and a well shaft ar
 
 ![The Map builder in Between floors on Upper floor with Kind on Opening: a dashed 4 by 4 hole in the boards showing the stone hall below, named Down to Ground floor, with its pane open above it showing Remove opening and Go to Ground floor.](dm-guide/floors-opening-builder.webp)
 
-An opening's pane has **Go to Ground floor**, which shows the floor below with the lower end open, and **Remove opening**, which asks again as **Remove both ends**. It has no **Locked** switch and no **Kind** choice, so to turn an opening into stairs, remove it and place stairs. Placing an opening, or moving it, drops every creature standing over its new squares (see [Falls](#falls)).
+An opening's pane has **Go to Ground floor**, which shows the floor below with the lower end open, and **Remove both ends**, which asks before it takes the opening away. It has no **Locked** switch and no **Kind** choice, so to turn an opening into stairs, remove it and place stairs. Placing an opening, or moving it, drops every creature standing over its new squares (see [Falls](#falls)).
 
 A hole shows what lies under it. On a device that holds the floor below, the hole is a window onto that floor's map, walls and creatures, dimmed, with a "10 ft down" chip over it. Where the players have not reached the floor below, the hole is black and shows nothing of that floor, not even its name. A cellar you are still stocking is safe under a trapdoor until a party member goes down or you show it (see [What players are sent](#what-players-are-sent)).
 
@@ -1084,8 +1084,8 @@ On a scene whose **Automatic walls** go **Around floor only**, as on a map image
 **Map phases** are other images of the same map, such as the village at night, or the same village on fire. When you switch phases, the tokens, fog and build stay exactly where they are, and only the picture changes. Players only ever receive the phase that is showing. A map scene can have up to 8 phases, its first image included.
 
 1. In the scene's **Map phases** section, press **Add a phase** and pick an image with the same shape as the map. The current image becomes the first phase, named "Day".
-2. Once there are two or more phases, a row of chips switches between them with one tap. On a computer, the **Phase** menu in the top bar does the same.
-3. **Edit** lets you rename a phase, move it in the list, or remove it.
+2. Once there are two or more phases, their names stand in a row under **Map phases**, and a tap on one shows it. On a computer, the **Phase** menu in the top bar does the same.
+3. **Edit** lets you rename a phase, move it up or down the list, or remove it.
 
 A phase can also set the scene's light. Under **Light and weather**, **Light per phase** picks Bright, Dim, Dark or **Leave the light** for each phase, so switching to Night can make the scene dark. It won't turn party vision on by itself, though, and light matters only while party vision is on. A phase with its own light also takes the scene off Time of day (see [Time of day light](#time-of-day-light)).
 
