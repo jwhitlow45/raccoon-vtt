@@ -89,6 +89,13 @@ test("New fight names the selected token as one, and says who Visible to players
   assert.ok(!panel(late, DM, "orc").includes(help), "the line is New fight's");
 });
 
+test("the room's search lands on New fight's title, not on the button that puts everyone here in a fight", () => {
+  const { encounter: _none, ...rest } = fight();
+  const calm = panel({ ...rest, encounter: null }, DM);
+  assert.match(calm, /<h\d [^>]*data-search="tracker\.new-fight"[^>]*tabindex="-1"[^>]*>New fight</);
+  assert.equal(calm.split('data-search="tracker.new-fight"').length, 2, "on the title alone");
+});
+
 test("a fight's end and its start each leave one control marked to take focus, the first way to start and the turn button", () => {
   const { encounter: _none, ...rest } = fight();
   const calm = panel({ ...rest, encounter: null }, DM, "orc");

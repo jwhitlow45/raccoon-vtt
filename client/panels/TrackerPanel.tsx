@@ -860,7 +860,7 @@ function StartFight(props: { selectedTokenId: string | null; onPress(ops: readon
     props.onPress(ops);
   };
   return (
-    <Part title="New fight">
+    <Part title="New fight" search="tracker.new-fight">
       {floors ? (
         <ChooseOne<FightFloors>
           label="Floors"
@@ -893,7 +893,7 @@ function StartFight(props: { selectedTokenId: string | null; onPress(ops: readon
 /** Boxes of one width, two in a row where a word such as "Everyone" fits in half the column: a picked token's name on one of them moves none of the others sideways. */
 function EvenBoxes(props: { starts?: true; children: ReactNode }) {
   return (
-    <div data-fight-starts={props.starts ? "" : undefined} data-search={props.starts ? "tracker.new-fight" : undefined} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 120px), 1fr))", gap: theme.space(2) }}>
+    <div data-fight-starts={props.starts ? "" : undefined} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 120px), 1fr))", gap: theme.space(2) }}>
       {props.children}
     </div>
   );
