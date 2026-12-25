@@ -29,6 +29,7 @@ import {
   ownCandidates,
   ownsEntry,
   parseInitiative,
+  playersSee,
   playerOwnedEntry,
   reorderTie,
   keepsDragSlot,
@@ -938,6 +939,25 @@ describe("one Initiative row a creature (LP52B-INIT-ROWS, D-261128-039, 040)", (
     assert.deepEqual(ids(fightCandidates(both, null, (e) => creatureKey(s, e))), ["sb", "gob"], "the group's Add to the fight");
     const ops = fightOps(both, null, () => "n", undefined, (e) => creatureKey(s, e));
     assert.deepEqual(ops, [{ t: "encounter.start", entries: [{ id: "n", tokenId: "sb" }, { id: "n", tokenId: "gob" }] }]);
+  });
+
+  test("of a creature's two selected tokens the one players see joins, before one under the fog that shows more openly whose it is", () => {
+    const s = shade();
+    s.scenes.s1!.fogEnabled = true;
+    s.fogTiles["s1:0,0"] = { sceneId: "s1", tx: 0, ty: 0, rev: 0, bits: encodeTile(fullTileBits()) };
+    s.characters.shade = { ...s.characters.shade!, ownerIds: [] };
+    s.tokens.sa = { ...s.tokens.sa!, sceneId: "s1", ownerIds: [], x: 40, y: 40 };
+    s.tokens.sb = { ...s.tokens.sb!, ownerIds: [], nameHidden: true, publicName: "Masked guard" };
+    const both = [s.tokens.sa, s.tokens.sb];
+    const creatureOf = (e: Parameters<typeof creatureKey>[1]) => creatureKey(s, e);
+    const openness = (t: { id: string }) => tokenOpenness(s, s.tokens[t.id]!);
+    const seen = (t: { id: string }) => playersSee(s, s.tokens[t.id]!);
+    assert.deepEqual([seen(s.tokens.sa), seen(s.tokens.sb)], [false, true]);
+    assert.deepEqual(ids(fightCandidates(both, null, creatureOf, openness, seen)), ["sb"]);
+    assert.deepEqual(fightOps(both, null, () => "n", undefined, creatureOf, openness, seen), [{ t: "encounter.start", entries: [{ id: "n", tokenId: "sb" }] }]);
+    assert.deepEqual(ids(addCandidates(s, "s1", "scene", null, new Map())).filter((id) => id !== "gob"), ["sb"], "as Everyone here picks");
+    s.scenes.s1!.fogEnabled = false;
+    assert.deepEqual(ids(fightCandidates(both, null, creatureOf, openness, seen)), ["sa"], "with both in view the one that shows its name");
   });
 
   test("a creature with an open token and one that hides its name joins by the open one, unless players see only the other", () => {

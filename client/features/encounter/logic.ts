@@ -580,7 +580,7 @@ export function oncePerCreature<T extends Pick<Token, "id">>(tokens: readonly T[
 }
 
 /** Whether every player can see the token where it stands: not hidden, nor withheld from all of them (the Visible mode's rule). */
-function playersSee(view: RoomState, token: Token): boolean {
+export function playersSee(view: RoomState, token: Token): boolean {
   return token.visibility !== "dm" && !withheldFromEveryPlayer(view, token);
 }
 

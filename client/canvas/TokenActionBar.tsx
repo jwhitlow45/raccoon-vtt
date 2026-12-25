@@ -32,7 +32,7 @@ import { tokenSizeLabel } from "../features/grid/words.ts";
 import { ViewAsButton } from "../features/dm/viewAs.tsx";
 import { useFightAhead, useRowFacts, useSend, useSortedEntries } from "../features/encounter/hooks.ts";
 import { useEndTurn } from "../features/encounter/InitiativeStrip.tsx";
-import { turnStatus, type CreatureOf } from "../features/encounter/logic.ts";
+import { playersSee, turnStatus, type CreatureOf } from "../features/encounter/logic.ts";
 import { EndTurnPill } from "../features/encounter/parts.tsx";
 import { tokenAccess } from "../features/tokens/access.ts";
 import { AltImagesRow } from "../features/tokens/AltImages.tsx";
@@ -743,10 +743,15 @@ function GroupBarBody(props: { tokens: readonly ViewToken[]; movable: number; on
   const floorTokens = useRoomView((s) => s.floorView?.tokens);
   const creatureOf = useMemo((): CreatureOf => (entry) => creatureKey({ tokens: floorTokens ?? {} }, entry), [floorTokens]);
   const members = useRoomView((s) => s.floorView?.members);
+  const floorView = useRoomView((s) => s.floorView);
   const openness = useCallback(({ id }: { id: string }) => {
     const token = floorTokens?.[id];
     return token !== undefined && members !== undefined ? tokenOpenness({ members, characters }, token) : 0;
   }, [floorTokens, members, characters]);
+  const seen = useCallback(({ id }: { id: string }) => {
+    const token = floorView?.tokens[id];
+    return floorView != null && token !== undefined && playersSee(floorView, token);
+  }, [floorView]);
   const [drawer, setDrawer] = useState<Drawer>(null);
   const [more, setMore] = useState(false);
   const moreButton = useRef<HTMLButtonElement>(null);
@@ -763,7 +768,7 @@ function GroupBarBody(props: { tokens: readonly ViewToken[]; movable: number; on
   const hidden = flagLit(tokens, "hidden");
   const locked = flagLit(tokens, "locked");
   // The rows join by the rule every path into a fight shares (combat/state.ts useFightJoin), reading their blocks for the DM only.
-  const joining = useMemo(() => (offers.dm ? fightCandidates(tokens, fight, creatureOf, openness) : []), [offers.dm, tokens, fight, creatureOf, openness]);
+  const joining = useMemo(() => (offers.dm ? fightCandidates(tokens, fight, creatureOf, openness, seen) : []), [offers.dm, tokens, fight, creatureOf, openness, seen]);
   const join = useFightJoin(joining);
   const joinState = join.stateOf(joining);
   const outOfFight = fightCandidates(tokens, fight, creatureOf).length;
@@ -884,7 +889,7 @@ function GroupBarBody(props: { tokens: readonly ViewToken[]; movable: number; on
               </BarButton>
             ) : null}
             {offers.dm && outOfFight > 0 ? (
-              <BarButton busy={joinState === "loading"} disabled={joinState === "failed"} onClick={() => send(fightOps(tokens, fight, actions.newId, join.mark, creatureOf, openness))}>
+              <BarButton busy={joinState === "loading"} disabled={joinState === "failed"} onClick={() => send(fightOps(tokens, fight, actions.newId, join.mark, creatureOf, openness, seen))}>
                 {fight ? "Add to the fight" : "Start a fight"}
               </BarButton>
             ) : null}
