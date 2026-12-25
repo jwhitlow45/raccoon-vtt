@@ -3,7 +3,23 @@ import { describe, test } from "node:test";
 import { AREA_SPELLS } from "#shared/srd/area-spells.ts";
 import { loadMonsters } from "#shared/srd/monsters.ts";
 import { SAVE_SPELLS } from "#shared/srd/save-spells.ts";
-import { readingOf, typedRolls } from "./logic.ts";
+import { readingOf, typedRolls as readTyped } from "./logic.ts";
+
+/**
+ * Every text of these tests is read through here: a short form in a refusal
+ * names as many dice as the text holds. Only one d20 is told of two, as
+ * keeping one is Advantage.
+ */
+function typedRolls(text: string): ReturnType<typeof readTyped> {
+  const read = readTyped(text);
+  if (read.ok) return read;
+  for (const [, count, sides] of read.error.matchAll(/(\d+)d(\d+|%)[kd][hl]\d/g)) {
+    const typed = [...text.matchAll(/(?<![\p{L}\p{N}])(\d*)\s*d\s*(\d+|%)/giu)].filter((dice) => dice[2] === sides).map((dice) => Number(dice[1] || 1));
+    const all = typed.reduce((sum, n) => sum + n, 0);
+    assert.ok(typed.includes(Number(count)) || all === Number(count) || (sides === "20" && all === 1 && read.error.startsWith("Write 2d20")), `${text}: ${read.error}`);
+  }
+  return read;
+}
 
 /**
  * Words for dice that are dropped or kept, tried in every combination of
@@ -171,7 +187,7 @@ describe("dice dropped or kept in words", () => {
       for (const dice of ["1d20", "d6"]) {
         const one = typedRolls(`${dice} ${w.words}`);
         if (one.ok) assert.ok(w.kind === null || limited(w), `${dice} ${w.words}`);
-        else if (/^Write/.test(one.error)) assert.equal(one.error, `Write 2d${dice.split("d")[1]}${w.kind}${HIGH.includes(w.side) ? "h" : "l"}1.`, `${dice} ${w.words}`);
+        else if (/^Write/.test(one.error)) assert.equal(one.error, `Write 2d20${w.kind}${HIGH.includes(w.side) ? "h" : "l"}1.`, `${dice} ${w.words}`);
       }
     }
   });
@@ -464,6 +480,18 @@ describe("dice dropped or kept in words", () => {
       ["4d6 gimme 3 best", "Keep: 4d6kh3. Drop: 4d6dl1."],
       ["1d20 keep highest", "Write 2d20kh1."],
       ["d20 drop lowest", "Write 2d20dl1."],
+      ["d6 drop lowest", "Keep 1 to all of the dice."],
+      ["1d6 keep highest", "Keep 1 to all of the dice."],
+      ["4 x d6 drop lowest", "Keep 1 to all of the dice."],
+      ["4x d20 drop lowest", "Keep 1 to all of the dice."],
+      ["4 x d20 drop lowest", "Keep 1 to all of the dice."],
+      ["4 \u00d7 d20 drop lowest", "Keep 1 to all of the dice."],
+      ["room 4 d20 keep highest", "Keep 1 to all of the dice."],
+      ["1d20+1d20+1d20 best", "Keep: 3d20kh1. Drop: 3d20dl2."],
+      ["1d20+3d20 best", "Keep: 3d20kh1. Drop: 3d20dl2."],
+      ["4 d6 keep 3", "Keep: 4d6kh3. Drop: 4d6dl1."],
+      ["2 d20 Stealth best", "2d20kh1. For a name, use quotes."],
+      ["4 d6 6 times", "One roll at a time, not 6 times."],
       ["4d6 drop lowest 4", "Keep 1 to all of the dice."],
       ["4d6 drop the lowest, and add 3", "Not understood: add 3"],
     ] as const) assert.deepEqual(typedRolls(text), { ok: false, error }, text);
@@ -476,4 +504,18 @@ test("a phone's curly apostrophe turns a verb around as the straight one does", 
     assert.equal(straight.ok, false, not);
     assert.deepEqual(typedRolls(`4d6 ${not.replace("'", "\u2019")} drop lowest`), straight, not);
   }
+});
+
+test("dice with a space in them read as without it where the text begins so", () => {
+  for (const words of ["", " drop lowest", " keep highest 3", ", best 3", " Strength, drop lowest", " fire", "+2", " + 2 d8 cold", " fire + 1 d 8 cold", " kh 3", "kh3", " keep 3", " drop 2", " x6"]) {
+    const tight = typedRolls(`4d6${words.replace(/(\d) *d *(\d)/g, "$1d$2")}`);
+    for (const dice of ["4 d6", "4d 6", "4 d 6", "4  d6", " 4 D6", "4\td6"]) assert.deepEqual(typedRolls(`${dice}${words}`), tight, `${dice}${words}`);
+  }
+  assert.deepEqual(typedRolls("1 d20+5 save vs 8 d6 fire"), typedRolls("1d20+5 save vs 8d6 fire"));
+  assert.deepEqual(typedRolls("4 d6 room b4 d6"), typedRolls("4d6 room b4 d6"));
+  assert.deepEqual(typedRolls("4 d% drop lowest"), typedRolls("4d% drop lowest"));
+  assert.deepEqual(typedRolls("2d6 room 4 d6"), { ok: true, rolls: [{ formula: "2d6", sources: [], label: "room 4 d6" }] });
+  for (const text of ["1d20+5 d4 bless", "2d6 + 4 d6"]) assert.equal(typedRolls(text).ok, false, text);
+  assert.equal(typedRolls("4 dragons").ok, false);
+  assert.equal(typedRolls('4 "d6"').ok, false);
 });

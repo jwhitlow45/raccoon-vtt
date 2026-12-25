@@ -320,7 +320,8 @@ function readAt(place: Place, i: number): Step | null {
     // One die has none to drop. Words with no verb are its name, and so are initials, "1d20 DH".
     if (!said.verb || (said.short && said.n === undefined)) return null;
     if (place.others) return refusal(place, i);
-    if (!said.short && n === 1) return { write: `Write 2d${meant.sides}${said.verb}${said.side}1.` };
+    // One d20 kept is Advantage, so of two. In "4 x d20" and with other dice the number is the writer's to say.
+    if (!said.short && n === 1) return { write: meant.sides === "20" && !/\d\s*[x\u00d7]?\s*$/i.test(place.text.slice(0, place.chain.at)) ? `Write 2d20${said.verb}${said.side}1.` : FORMULA_ERRORS.keep };
   }
   return written(place, meant, `${said.verb ?? "k"}${said.side}${n}`, tokens[i]!.at, tokens[last - 1]!.end);
 }
@@ -390,11 +391,12 @@ const MODE = new RegExp(`^${MODES}$`);
  */
 function askD20(text: string): string | null {
   const loose = chainsOf(text).flatMap((chain) => chain.dice.filter((dice) => dice.sides === "20" && dice.form === ""));
-  if (loose.reduce((sum, dice) => sum + dice.count, 0) < 2) return null;
+  const count = loose.reduce((sum, dice) => sum + dice.count, 0);
+  if (count < 2) return null;
   const tokens = tokensOf(text, 0, text.length);
   const i = tokens.findIndex((token) => SIDES.has(token.word));
   if (i < 0) return tokens.some((token) => MODE.test(token.word)) ? FORMULA_ERRORS.mode : null;
-  const most = loose[0]!;
+  const most = loose.find((dice) => dice.count > 1) ?? { ...loose[0]!, count };
   const lead = leadOf(tokens, i);
   // Advantage keeps one, "best of two", but where the number is right beside the side.
   const n = [lead.at(-1)?.n, tokens[i + 1]?.n].find((beside) => beside !== undefined && beside <= most.count) ?? 1;
@@ -436,9 +438,13 @@ function oftenIn(text: string): string | null {
   return null;
 }
 
+/** Dice at the start of a text with spaces in them, "4 d6" and "4d 6", can only be dice. Who writes them so writes the others so. */
+const SPACED_START = /^\s*\d+(?:\s+d|d\s)/i;
+const SPACED_DICE = /(?<![\p{L}\p{N}.])(\d+)\s*d\s*(?=\d|%)/giu;
+
 /** The text with every set of such words as a short form, or the words of its refusal. */
 export function keepWords(typed: string): { text: string; write?: string } {
-  let text = typed
+  let text = (SPACED_START.test(typed) ? typed.replace(SPACED_DICE, "$1d") : typed)
     .replace(TIGHT, (_, dice: string, verb: string, side: string, n: string) => `${dice}${verb}${side || (verb.toLowerCase() === "k" ? "h" : "l")}${n}`)
     .replace(NUMBER_APART, (_, dice: string, n: string) => `${dice}${numberOf(n)}`);
   const often = oftenIn(text);
