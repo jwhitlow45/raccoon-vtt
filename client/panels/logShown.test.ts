@@ -397,7 +397,8 @@ test("with older pages open, the way to a whisper that waits goes back to the li
   await draw(true);
   const body = box();
   Object.assign(body, { scrollHeight: 3000, clientHeight: 400 });
-  Object.assign(at.root.querySelector("form")!, { offsetHeight: 129 });
+  // The composer under 271 px of lines, all of which stand at their top.
+  Object.assign(at.root.querySelector("form")!, { offsetHeight: 129, getBoundingClientRect: () => ({ top: 271, bottom: 400, left: 0, right: 300, width: 300, height: 129 }) });
   watched.get(body)!();
   scrolled(100);
   await pointer(at.root.querySelectorAll("button").find((b) => b.textContent === "Show older")!);

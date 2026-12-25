@@ -23,6 +23,7 @@ import { buttonNames, canEdit, editTurn, foldEdits, withLiveEdits, type EditCont
 import { EDIT_NO_LONGER, cancelEdit, editing, openEdit, saveEdit, saveOff } from "../features/log/editSession.ts";
 import { addressed, chatComposerSlot, choices, compose, composerOp, ended, goesOn, layerKey, putBack, receiver, replying, replyLine, replyName, returnedLine, setAside, topLayer, typed, waiting, writtenBy, type ComposerLayer, type EditLayer } from "../features/log/composer.ts";
 import { sendChat } from "../features/log/send.ts";
+import { useChatInSight } from "../features/log/chatInSight.ts";
 import { ALL_SEEN, outOfView, waitingFor, waitingPlace, waitingText, waitingWhispersSlot, whispersSeen, type OutOfView } from "../features/log/waiting.ts";
 import { canUndoLogLine } from "../features/encounter/hpLog.ts";
 import { useConfirmedSeq } from "../features/encounter/hooks.ts";
@@ -68,8 +69,10 @@ const EDITING_ROOM = 40;
 const WAITING_ROOM = 36;
 /** Between the last line and the composer. */
 const LIST_GAP = theme.space(2);
-/** A whisper's heading, its sender's name and a line of its words. */
-const WHISPER_ROOM = 62;
+/** How near its end a reader of the log follows it. */
+const NEAR_END = 48;
+/** A line of a message's words. */
+const WORDS_LINE = theme.font.body14 * theme.leading.body;
 /** That way's height, a button's, with the gap under it. */
 const WAITING_LINE = theme.touch + theme.space(2);
 
@@ -225,35 +228,40 @@ export default function LogPanel(props: PanelProps) {
   editedRow.current = () => (inField === null || shortRef.current ? null : rowOf(listRef.current, folded.into.get(inField) ?? inField));
   // Whether the reader has the message being edited in view, or has scrolled on past it to read what came since.
   const seesEdited = useRef(false);
-  // Where the pane stopped for that message, short of the log's end, and how far down it the message stands (roomOver). A reader still there follows the end again once the edit is over and a new row comes.
+  // Where the pane stopped for that message, or for a whisper the reader asked for, short of the log's end, and how far down it the message stands (roomOver). A reader still there follows the end again once the edit is over and a new row comes.
   const stopped = useRef<{ at: number; id: string; over: number } | null>(null);
   // Whispers to this member that no notice told of (features/log/waiting.ts), and which of them a look at the pane found out of view.
   const waitsSlot = useScoped(waitingWhispersSlot);
   const waits = useStore(waitsSlot);
   const waiting = useMemo(() => waitingFor(mainLog, waits, me), [mainLog, waits, me]);
   const [out, setOut] = useState<OutOfView>(ALL_SEEN);
-  const look = useRef(() => {});
+  const inSight = useChatInSight(listRef, props.shown);
+  /** Marks what came into view as seen, and returns whether any still waits. */
+  const look = useRef((): boolean => false);
   look.current = () => {
     const el = scrollParent(listRef.current);
-    if (!el || el.clientHeight === 0 || (waiting.length === 0 && out === ALL_SEEN)) return;
+    // What nobody can see is neither read nor out of view, and is not said where nobody hears it.
+    if (!el || !inSight || el.clientHeight === 0 || (waiting.length === 0 && out === ALL_SEEN)) return waiting.length > 0;
     const pane = el.getBoundingClientRect();
     const zoom = effectiveZoom(el, pane.width);
     const bottom = bottomOf(el);
     // What the list can show of its last line, which has a gap to the composer.
-    const fits = Math.max((bottom - pane.top) / zoom, WAITING_ROOM) - LIST_GAP;
-    const enough = Math.min(WHISPER_ROOM, fits) * zoom;
+    const fits = (Math.max((bottom - pane.top) / zoom, WAITING_ROOM) - LIST_GAP) * zoom;
     const seen = new Set<string>();
     let up: boolean | null = null;
     for (const { id } of waiting) {
-      const box = rowOf(listRef.current, id)?.getBoundingClientRect();
-      // Of a long one a line of its words is enough, and in a low list what fits there. 2 px are rounding.
-      if (box && Math.min(box.bottom, bottom) - Math.max(box.top, pane.top) > Math.min(box.height, enough) - 2) seen.add(id);
+      const row = rowOf(listRef.current, id);
+      const box = row?.getBoundingClientRect();
+      const words = row?.querySelector("[data-words]")?.getBoundingClientRect();
+      // Seen by its beginning, down to the first line of its words, and in a low list by as much of that as fits. 2 px are rounding.
+      if (box && words && box.top > pane.top - 2 && bottom - box.top > Math.min(words.top + WORDS_LINE * zoom - box.top, fits) - 2) seen.add(id);
       else up ??= box !== undefined && box.top < pane.top;
     }
     const left = waiting.filter((e) => !seen.has(e.id));
     const next = outOfView(out, left, up ?? false, names.members);
     if (next !== out) setOut(next);
     whispersSeen(waitsSlot, seen);
+    return left.length > 0;
   };
   const stopAt = (el: HTMLElement, row: HTMLElement) => {
     stopped.current = { at: el.scrollTop, id: row.getAttribute("data-log-id")!, over: roomOver(el, row) };
@@ -290,11 +298,13 @@ export default function LogPanel(props: PanelProps) {
     const edited = editedRow.current();
     // 2 px are rounding, here and below.
     seesEdited.current = edited !== null && roomOver(el, edited) > -2 && edited.getBoundingClientRect().top < bottomOf(el);
+    // Whoever leaves it reads on, by the scrollbar too, which leaves the focus in the field.
+    if (edited !== null && !seesEdited.current) atField.current = false;
     if (stopped.current !== null && Math.abs(el.scrollTop - stopped.current.at) < 2) return;
     stopped.current = null;
     const past = !shortRef.current ? null : newest ? pastTop(el, newest) : 0;
     const left = el.scrollHeight - el.scrollTop - el.clientHeight;
-    atEnd.current = past === null ? left < 48 : past > -48;
+    atEnd.current = past === null ? left < NEAR_END : past > -NEAR_END;
     // Nearer the composer, all the way down, than the newest line's place. 2 px are rounding.
     atComposer.current = past !== null && past > Math.max(2, left);
   };
@@ -322,6 +332,7 @@ export default function LogPanel(props: PanelProps) {
     };
     atField.current = foot.contains(document.activeElement);
     let height = 0;
+    let footHeight = 0;
     // The body gets shorter under a notice, a header's second row or the keyboard, and the composer taller with a reply. Neither scrolls anything, so the newest line would slip under the composer.
     const resized = () => {
       // Hidden with its sheet, the pane has no height to go by.
@@ -336,6 +347,7 @@ export default function LogPanel(props: PanelProps) {
       // Under the keyboard, which comes up for the field, and in a panel opened for a reply, the field stays in view. Just made short, as by a phone's turn, the pane has its newest line in view.
       const writing = (atField.current && foot.contains(document.activeElement)) || (height !== 0 && next === wasShort && atComposer.current);
       height = el.clientHeight;
+      footHeight = foot.offsetHeight;
       shortRef.current = next;
       setShort(next);
       // A pane that grows can reach the log's end with a reader who was further up, by a scroll of the browser's own or by none, as one can whose lines get shorter by a turn. One that only shrinks brings nobody there, though the top of a long newest line may stand near its own.
@@ -343,7 +355,7 @@ export default function LogPanel(props: PanelProps) {
       if (!atEnd.current && (grew || bottom)) read(el);
       atComposer.current = writing;
       // The composer gets shorter as an edit ends, which leaves its message where the reader has it. Not under a composer that scrolls and is written in, nor in a pane just made short.
-      const kept = stopped.current !== null && (!next || (wasShort && !writing)) && editedRow.current() === null;
+      const kept = stopped.current !== null && (!next || (wasShort && !writing));
       if (atEnd.current && !kept) toEnd(el);
       // The keyboard coming up for an edit, or its line over the field, would otherwise cover the very message. A reader who has moved on to other lines stays with those, unless they write.
       if (sawEdited || writing) showEdited.current();
@@ -354,6 +366,8 @@ export default function LogPanel(props: PanelProps) {
       if (el.clientHeight === 0) return;
       // Told after the body changed its height, of a scroll from before: no reader left the end by it.
       if (height !== 0 && el.clientHeight !== height) return resized();
+      // Nor by one to the end from before the composer grew over it, as with the way to a whisper longer than the list.
+      if (atEnd.current && stopped.current === null && foot.offsetHeight > footHeight) return resized();
       read(el);
       look.current();
     };
@@ -400,7 +414,7 @@ export default function LogPanel(props: PanelProps) {
     }
     // A Save's answer ends the edit and brings its line in one draw. An edit is no new row to follow, so the message stays where the reader has it. In a full log the line pushes the oldest row out, so it is the row that is held and not the scroll.
     const writing = atField.current && (composerRef.current?.closest("form")?.contains(document.activeElement) ?? false);
-    const stop = noNewRow && inField === null && !sentRef.current && !(shortRef.current && writing) ? stopped.current : null;
+    const stop = noNewRow && !sentRef.current && !(shortRef.current && writing) ? stopped.current : null;
     const held = stop ? rowOf(listRef.current, stop.id) : null;
     if (el && stop && held) {
       el.scrollTop += (roomOver(el, held) - stop.over) / effectiveZoom(el, el.getBoundingClientRect().width);
@@ -454,10 +468,13 @@ export default function LogPanel(props: PanelProps) {
     wanted.current = null;
     startInScrollBox(row, LINE_TOP);
     read(el);
+    // With no other to go to, the way here goes, and the log's end is as much nearer. A whisper a little longer than the list has its beginning in view, which that end would push out.
+    const left = el.scrollHeight - el.scrollTop - el.clientHeight - (look.current() ? 0 : WAITING_LINE);
+    atEnd.current = left < NEAR_END;
+    if (atEnd.current && left > 2) stopAt(el, row);
     const reply = row.querySelector<HTMLElement>("[data-reply]");
     if (reply) reply.focus({ preventScroll: true });
     else leaveField(listRef.current);
-    look.current();
   };
   useLayoutEffect(showWanted, [entries]);
   const away = waiting.filter((e) => out.ids.includes(e.id));
@@ -487,7 +504,7 @@ export default function LogPanel(props: PanelProps) {
   }, [endedEdit, slot, folded]);
 
   // After all that moves the reader for these lines: a whisper that came into view with them never shows as waiting, and one that was only scrolled past on the way does.
-  useLayoutEffect(() => look.current(), [waiting, entries, props.shown, short]);
+  useLayoutEffect(() => void look.current(), [waiting, entries, inSight, short]);
 
   // A hidden sheet or pane keeps the panel mounted, so the reader's place would outlast it. Shown again, it is at the newest line, as each opening is (features/panels.ts opensAtEnd). After the sheet's own effects, since a closed one has no box to scroll.
   const { shown } = props;
@@ -804,7 +821,9 @@ function EntryRow(props: EntryRowProps) {
           </Button>
         ) : null}
       </span>
-      <span style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{entry.text}</span>
+      <span data-words="" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+        {entry.text}
+      </span>
       {mark && earlier ? (
         <ul id={earlierId} aria-label="Earlier words" style={{ listStyle: "none", margin: 0, padding: `${theme.space(1)}px 0 0`, display: "grid", gap: theme.space(0.5), borderTop: `${theme.line.border}px solid ${theme.color.border}`, color: theme.color.textMuted, fontSize: theme.font.small }}>
           {mark.earlier.map((e) => (

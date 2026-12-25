@@ -29,6 +29,7 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  * - chat-9c: on a low screen at a large interface size too, the next new line after Save or Cancel brings Chat to its newest.
  * - chat-9d: on a laptop with Chat open, a whisper out of view waits over the field by its sender's name, with nothing moved, until one press goes to it.
  * - chat-9e: on a phone too, and a window with no room for it has it once there is some.
+ * - chat-9f: a whisper that went by behind another browser tab or a dialog, or whose beginning is over the list, waits too.
  * - chat-10: no page logged an error.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus one hundred and one, one
@@ -1214,6 +1215,86 @@ describe("chat: messages one tap away, and answers to one person", { concurrency
       await scale(page, 1);
       await reload(pat);
     }
+  });
+
+  test("chat-9f. a whisper that went by behind another browser tab or a dialog waits once Chat can be seen, one still in view does not, and one longer than the list leads to its beginning", async () => {
+    const { page } = dana;
+    const waits = page.getByRole("button", { name: /^(Whisper from |\d+ whispers).*, further (up|down)$/ });
+    // The tests' browser calls every page visible, so the page is told what a tab in front of it tells.
+    const tab = (state: "hidden" | "visible") =>
+      page.evaluate((now) => {
+        const d = (globalThis as unknown as { document: { dispatchEvent(e: Event): void } }).document;
+        Object.defineProperty(d, "visibilityState", { configurable: true, get: () => now });
+        d.dispatchEvent(new Event("visibilitychange"));
+      }, state);
+    const covers = [
+      { name: "tab", on: () => tab("hidden"), off: () => tab("visible") },
+      {
+        name: "dialog",
+        on: async () => {
+          // In the field it would be a word's end.
+          await page.evaluate(() => (globalThis as unknown as { document: { activeElement: { blur(): void } } }).document.activeElement.blur());
+          await page.keyboard.press("?");
+          await page.locator("dialog[open]").waitFor();
+        },
+        off: async () => {
+          await page.keyboard.press("Escape");
+          await page.locator("dialog[open]").waitFor({ state: "detached" });
+        },
+      },
+    ];
+    for (const cover of covers) {
+      await leeOps.send({ t: "log.chat", text: `Before the ${cover.name}.` });
+      await rowOf(page, `Before the ${cover.name}.`).waitFor();
+      await cover.on();
+      await leeOps.send({ t: "log.whisper", to: [dana.id], text: `Opal behind the ${cover.name}` });
+      for (let n = 1; n <= 16; n++) await leeOps.send({ t: "log.chat", text: `Over the ${cover.name} ${n}.` });
+      await rowOf(page, `Over the ${cover.name} 16.`).waitFor({ state: "attached" });
+      await page.waitForTimeout(300);
+      assert.equal(await page.locator("[data-waiting]").count(), 0, `${cover.name}: the way came with nobody to see it`);
+      await cover.off();
+      await waits.waitFor();
+      assert.equal(await waits.getAttribute("aria-label"), "Whisper from Lee, further up");
+      await shots.take(page, `chat-9f-after-${cover.name}`);
+      await waits.click();
+      await waits.waitFor({ state: "detached" });
+      await field(page).fill(`Back from the ${cover.name}`);
+      await field(page).press("Enter");
+      await rowOf(page, `Back from the ${cover.name}`).waitFor();
+
+      await cover.on();
+      await leeOps.send({ t: "log.whisper", to: [dana.id], text: `Still in view, ${cover.name}` });
+      await rowOf(page, `Still in view, ${cover.name}`).waitFor({ state: "attached" });
+      await cover.off();
+      await page.waitForTimeout(300);
+      for (let n = 1; n <= 16; n++) await leeOps.send({ t: "log.chat", text: `After the ${cover.name} ${n}.` });
+      await rowOf(page, `After the ${cover.name} 16.`).waitFor();
+      await page.waitForTimeout(300);
+      assert.equal(await page.locator("[data-waiting]").count(), 0, `${cover.name}: seen, and told of again`);
+    }
+
+    // As long as a message gets, in the smallest window with the side panel that has room for the way.
+    await page.setViewportSize({ width: 1100, height: 480 });
+    await pace(page);
+    await leeOps.send({ t: "log.whisper", to: [dana.id], text: `Long opal. ${"The vault under the mill opens at dusk. ".repeat(40)}`.slice(0, 1000) });
+    await waits.waitFor();
+    assert.equal(await waits.getAttribute("aria-label"), "Whisper from Lee, further up");
+    await shots.take(page, "chat-9f-long-whisper-waits");
+    await waits.click();
+    await waits.waitFor({ state: "detached" });
+    await page.waitForTimeout(300);
+    const reply = rowOf(page, "Long opal.").getByRole("button", { name: "Reply to Lee", exact: true });
+    assert.equal(await focused(reply), true);
+    const [row, foot] = [(await rowOf(page, "Long opal.").boundingBox())!, (await form(page).boundingBox())!];
+    const top = await rowOf(page, "Long opal.").evaluate((li) => {
+      type El = { parentElement: El | null; getBoundingClientRect(): { top: number }; scrollHeight: number; clientHeight: number };
+      let el = (li as unknown as El).parentElement;
+      while (el && el.scrollHeight <= el.clientHeight + 1) el = el.parentElement;
+      return el ? el.getBoundingClientRect().top : 0;
+    });
+    assert.ok(row.y >= top - 1 && row.y < foot.y, `it begins at ${row.y}, the list at ${top}`);
+    await shots.take(page, "chat-9f-long-whisper-begins");
+    await page.setViewportSize(DESK);
   });
 
   test("chat-10. no page logged an error", () => {

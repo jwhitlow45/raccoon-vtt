@@ -35,6 +35,7 @@ const { RoomScope, RoomScopeProvider } = await import("../state/scope.ts");
 const { chatComposerSlot, compose } = await import("../features/log/composer.ts");
 const { editing, endEdit, openEdit } = await import("../features/log/editSession.ts");
 const { useLogUnread } = await import("../features/log/useLogUnread.ts");
+const { speechRootsSlot } = await import("../lib/modalDialog.ts");
 const { default: LogPanel } = await import("./LogPanel.tsx");
 
 const line = (n: number): LogEntry => ({ id: `${n}:0`, at: "", kind: "chat", from: "dm1", text: `Line ${n}` });
@@ -47,6 +48,8 @@ const FORM = 129;
 const EDITING = 44;
 /** What the way to a whisper out of view adds to the composer, with the gap under it. */
 const WAITING = 52;
+/** The line of a row over its words. */
+const NAME = 20;
 /** The message field's height, and what of the composer stands under it. */
 const FIELD = 44;
 const UNDER = 24;
@@ -75,7 +78,10 @@ async function log(count: number, height: number, zoom = 1, long = 0) {
   const form = () => FORM + (pane.querySelector("[aria-label='Cancel editing']") ? EDITING : 0) + (waitingLine() ? WAITING : 0);
   // An edit is drawn in its message's row and has none of its own.
   const rows = () => lines.filter((e) => e.revises === undefined).length;
-  const scrollHeight = () => HEAD + rows() * LINE + long + form();
+  /** How much taller than the others the row of a long whisper is, by its place. */
+  const taller = new Map<number, number>();
+  const more = (at: number) => [...taller].reduce((sum, [row, px]) => sum + (row < at ? px : 0), 0);
+  const scrollHeight = () => HEAD + rows() * LINE + long + more(rows()) + form();
   const most = () => Math.max(0, scrollHeight() - tall);
   Object.defineProperties(pane, {
     clientHeight: { get: () => tall },
@@ -96,10 +102,14 @@ async function log(count: number, height: number, zoom = 1, long = 0) {
       const bottom = 100 + ((this as unknown as { style: Record<string, string> }).style.position === "sticky" ? Math.min(ends, tall) : ends) * zoom;
       return { top: bottom - form() * zoom, bottom, left: 0, right: 300 * zoom, width: 300 * zoom, height: form() * zoom };
     }
+    if (this.getAttribute("data-words") !== null) {
+      const row = this.parentElement!.getBoundingClientRect();
+      return { ...row, top: row.top! + NAME * zoom, height: row.height! - NAME * zoom };
+    }
     if (this.nodeName !== "LI") return rects.call(this);
     const at = [...this.parentElement!.children].indexOf(this);
-    const from = 100 + (HEAD + at * LINE + (at >= count ? long : 0) - top) * zoom;
-    const tallness = (LINE - 8 + (at === count - 1 ? long : 0)) * zoom;
+    const from = 100 + (HEAD + at * LINE + (at >= count ? long : 0) + more(at) - top) * zoom;
+    const tallness = (LINE - 8 + (at === count - 1 ? long : 0) + (taller.get(at) ?? 0)) * zoom;
     return { top: from, bottom: from + tallness, left: 0, right: 300 * zoom, width: 300 * zoom, height: tallness };
   };
   Object.defineProperty(PageElement.prototype, "offsetHeight", { configurable: true, get(this: PageElement) { return this.nodeName === "FORM" ? form() : 0; } });
@@ -179,7 +189,7 @@ async function log(count: number, height: number, zoom = 1, long = 0) {
       told();
     },
     /** Where the line `n` starts under the pane's top. */
-    row: (n: number) => HEAD + (n - 1) * LINE - top,
+    row: (n: number) => HEAD + (n - 1) * LINE + more(n - 1) - top,
     composer: () => pane.querySelector("form")! as unknown as PageElement & { style: Record<string, string> },
     field: () => pane.querySelector("input[enterkeyhint]") ?? pane.querySelectorAll("input").at(-1)!,
     /** Where the newest line starts under the pane's top. */
@@ -225,9 +235,10 @@ async function log(count: number, height: number, zoom = 1, long = 0) {
     way: () => waitingLine()!,
     waits: () => waitingLine()?.textContent ?? null,
     said: () => pane.querySelectorAll("span").filter((el) => el.getAttribute("role") === "status").map((el) => el.textContent).find((text) => /further/.test(text)) ?? null,
-    /** A whisper to this page's member. A list that does not move tells of no scroll. */
-    whisper: async (from: string) => {
+    /** A whisper to this page's member, whose row is `px` taller than the others. A list that does not move tells of no scroll. */
+    whisper: async (from: string, px = 0) => {
       const was = top;
+      taller.set(rows(), px);
       lines.push({ ...line(lines.length + 1), kind: "whisper", from, to: ["p1"] });
       store.setState({ view: view(), confirmed: view() } as never);
       await settled();
@@ -237,6 +248,36 @@ async function log(count: number, height: number, zoom = 1, long = 0) {
     /** What the browser tells once the composer has another height. */
     footTold: async () => {
       for (const tell of watched) tell();
+      await settled();
+    },
+    /** The browser tab behind another one while `meanwhile` runs, and in front again. */
+    behind: async (meanwhile: () => Promise<void>) => {
+      const turn = async (state: "hidden" | "visible") => {
+        Object.assign(page, { visibilityState: state });
+        page.dispatchEvent(new PageEvent("visibilitychange"));
+        await settled();
+      };
+      await turn("hidden");
+      await meanwhile();
+      await turn("visible");
+    },
+    /** View as a player over the DM's room while `meanwhile` runs. */
+    viewingAs: async (meanwhile: () => Promise<void>) => {
+      store.setState({ viewingAs: true } as never);
+      await settled();
+      await meanwhile();
+      store.setState({ viewingAs: false } as never);
+      await settled();
+    },
+    /** A modal over the page while `meanwhile` runs, or, with `around`, one that Chat itself is in, as a phone's full sheet is. */
+    modal: async (around: boolean, meanwhile: () => Promise<void>) => {
+      const dialog = around ? at.root : page.createElement("div");
+      if (!around) page.body.appendChild(dialog);
+      const gone = scope.get(speechRootsSlot).add(dialog as never);
+      await settled();
+      await meanwhile();
+      gone();
+      if (!around) page.body.removeChild(dialog);
       await settled();
     },
     /** Reply in the row of line `n`. */
@@ -674,12 +715,16 @@ test("a whisper is in view only over the composer, and comes into view as the pa
 test("a reader who has gone further up than the message they edit stays there as a whisper comes and its way goes", async () => {
   const l = await log(20, 400);
   await l.edit(20);
-  l.field().blur();
-  await l.drag(100);
+  // By the scrollbar, which leaves the focus in the field and is no wheel and no finger.
+  await l.scroll(100);
   await l.whisper("dm1");
   await l.footTold();
   assert.equal(l.waits(), "Whisper from dm1");
-  assert.equal(l.pane.scrollTop, 100);
+  assert.equal(l.pane.scrollTop, 100, "pulled back to the message");
+  // A tap in the field is back to writing: the keyboard that comes up shows the message.
+  await pointer(l.field());
+  await l.resize(300);
+  assert.ok(l.row(20) >= 0 && l.row(20) + LINE - 8 <= 300 - FORM - EDITING, `the message stands at ${l.row(20)}`);
   await l.end();
 });
 
@@ -759,5 +804,82 @@ test("a whisper that only the panel's own scrolling went past, on the way from t
   assert.notEqual(l.said(), null);
   await l.resize(400);
   assert.equal(l.waits(), "Whisper from dm1");
+  await l.end();
+});
+
+test("a whisper is seen only while the reader can see Chat: not behind another browser tab, under View as a player or under a dialog", async () => {
+  for (const cover of ["behind", "viewingAs", "modal"] as const) {
+    const under = (l: Awaited<ReturnType<typeof log>>, meanwhile: () => Promise<void>) => (cover === "modal" ? l.modal(false, meanwhile) : l[cover](meanwhile));
+    const l = await log(20, 400);
+    await under(l, async () => {
+      await l.whisper("dm1");
+      for (let i = 0; i < 12; i++) await l.say();
+      assert.equal(l.said(), null, `${cover}: said where nobody hears it`);
+    });
+    assert.equal(l.waits(), "Whisper from dm1", cover);
+    assert.equal(l.said(), "Whisper from dm1, further up.", cover);
+    await l.end();
+
+    // Still in view as the cover goes, it counts at once and never waits.
+    const still = await log(20, 400);
+    await under(still, () => still.whisper("dm1"));
+    assert.equal(still.said(), null, cover);
+    for (let i = 0; i < 12; i++) await still.say();
+    assert.equal(still.waits(), null, `${cover}: read, and told of again`);
+    await still.end();
+  }
+  // A sheet that fills a phone's screen is modal itself and holds Chat.
+  const l = await log(20, 400);
+  await l.modal(true, async () => {
+    await l.whisper("dm1");
+    for (let i = 0; i < 12; i++) await l.say();
+  });
+  assert.equal(l.waits(), null, "read in the sheet, and told of again");
+  await l.end();
+});
+
+test("a whisper is seen by its heading and its first line, so one longer than the list waits from its end, and the way there keeps its beginning in view", async () => {
+  // 20 px longer than the list, and 200.
+  for (const px of [250, 430]) {
+    const l = await log(20, 400);
+    await l.whisper("dm1", px);
+    await l.footTold();
+    assert.equal(l.left(), 0, "Chat stays at its end");
+    assert.equal(l.way().getAttribute("aria-label"), "Whisper from dm1, further up");
+    await pointer(l.way());
+    await settled();
+    await l.footTold();
+    assert.equal(l.waits(), null);
+    assert.ok(l.row(21) >= 0 && l.row(21) < LINE, `${px}: it begins at ${l.row(21)}`);
+    // Read, the next line is followed as ever by whoever is near the end.
+    if (px === 250) {
+      await l.say();
+      assert.equal(l.left(), 0);
+    }
+    await l.end();
+  }
+  // An edit that is open meanwhile pulls nobody back to its message, neither as the way goes nor as another line changes.
+  const editing = await log(20, 400);
+  await editing.edit(20);
+  await editing.scroll(100);
+  // About 25 px longer than the list, which is lower by the edit's line.
+  await editing.whisper("dm1", 210);
+  await editing.footTold();
+  await pointer(editing.way());
+  await settled();
+  await editing.footTold();
+  const begins = editing.row(21);
+  assert.ok(begins >= 0 && begins < LINE, `it begins at ${begins}`);
+  await editing.same();
+  assert.equal(editing.row(21), begins);
+  await editing.end();
+  // Its middle filling the list is not its beginning.
+  const l = await log(20, 400);
+  await l.scroll(200);
+  await l.whisper("dm1", 600);
+  await l.scroll(l.pane.scrollTop + l.row(21) + 100);
+  assert.equal(l.way().getAttribute("aria-label"), "Whisper from dm1, further up");
+  await l.scroll(l.pane.scrollTop + l.row(21) - 4);
+  assert.equal(l.waits(), null);
   await l.end();
 });
