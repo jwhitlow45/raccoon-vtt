@@ -242,14 +242,16 @@ function askedBy(button: unknown): Asked {
   return { words: el.textContent, box: [left, top, right, bottom], line: line ? { words: line.textContent, read: read(at!.top + 2) && read(at!.bottom - 2) } : null };
 }
 
-/** How far a dialog's main button may give way as Cancel becomes Discard. */
+/** How far a control beside a button that asks may move toward the finger, or off its own far edge. */
 const GIVES_PX = 12;
 
 /**
  * Taps a button that asks in place, sees its question under the same spot,
  * with the controls beside it whole and where they were, and answers with a
- * second tap there a moment later. A question on a line of its own can be
- * read, and leaves the button its box. Gives what showed as it asked.
+ * second tap there a moment later. A main that takes what the way out leaves
+ * of their row (client/components/kinds/ActionRow.tsx) may give way to a
+ * longer question, away from the finger. A question on a line of its own can
+ * be read, and leaves the button its box. Gives what showed as it asked.
  */
 export async function answersInPlace(page: Page, control: Locator, question: string, what: string): Promise<Asked> {
   const spot = await middleOf(control);
@@ -270,7 +272,8 @@ export async function answersInPlace(page: Page, control: Locator, question: str
   for (const [i, now] of (await neighbors()).entries()) {
     const was = before[i]!;
     assert.ok(now.whole, `${what}: the question covers ${was.words}`);
-    assert.ok(Math.abs(now.left - was.left) <= GIVES_PX && Math.abs(now.right - was.right) <= GIVES_PX, `${what}: ${was.words} moved from ${was.left}..${was.right} to ${now.left}..${now.right}`);
+    const [near, far] = was.left >= spot.x ? [was.left - now.left, now.right - was.right] : [now.right - was.right, now.left - was.left];
+    assert.ok(near <= GIVES_PX && Math.abs(far) <= GIVES_PX, `${what}: ${was.words} moved from ${was.left}..${was.right} to ${now.left}..${now.right}`);
   }
   await shots.take(page, what);
   await page.waitForTimeout(SETTLED_MS);

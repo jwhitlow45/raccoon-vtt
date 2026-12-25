@@ -400,7 +400,11 @@ describe("dm-characters: a character the DM keeps out of the party", { timeout: 
     const measure = async (page: Page, root: Locator, place: string, at: string) => {
       await root.scrollIntoViewIfNeeded();
       lines.push(...alignmentLines(await measureAlignment(root), `${place}, ${at}`));
-      const past = await root.evaluate((el) => (el as unknown as El).scrollWidth - (el as unknown as El).clientWidth);
+      const past = await root.evaluate((el) => {
+        // The bar of a token about to be placed stands over the map, in no panel.
+        const pane = (el as unknown as { closest(s: string): El | null }).closest("[data-pane-body]") ?? (el as unknown as El);
+        return pane.scrollWidth - pane.clientWidth;
+      });
       if (past > 1) lines.push(`${place}, ${at}: ${past} px past its side`);
       await shots.take(page, `${place}-${at}`);
     };
@@ -495,7 +499,7 @@ describe("dm-characters: a character the DM keeps out of the party", { timeout: 
     const before = pictures();
     const image = await group(await characterPage(dm, SPY), "Image");
     await image.getByText("Its tokens keep their own pictures.", { exact: true }).waitFor();
-    await image.getByRole("button", { name: /^(Add|Change) image$/ }).click();
+    await image.getByRole("button", { name: /^(Add|Change) image…$/ }).click();
     const picker = dm.getByRole("dialog").filter({ has: dm.getByRole("tab", { name: "Icons" }) });
     await picker.getByRole("tab", { name: "Icons", exact: true }).click();
     await picker.getByRole("list", { name: "Icons" }).getByRole("button").first().click();
@@ -503,7 +507,7 @@ describe("dm-characters: a character the DM keeps out of the party", { timeout: 
     await waitFor("the page's picture", () => (pictures()[0] && JSON.stringify(pictures()[0]) !== JSON.stringify(before[0])) || null);
     assert.deepEqual(pictures()[1], before[1]);
     const other = await group(await characterPage(dm, "Thorn"), "Image");
-    await other.getByRole("button", { name: /^(Add|Change) image$/ }).waitFor();
+    await other.getByRole("button", { name: /^(Add|Change) image…$/ }).waitFor();
     assert.equal(await other.getByText(/keeps? (its|their) own/).count(), 0);
     await ops.send({ t: "character.update", characterId: run.spy, patch: { defaultImage: before[0] } });
   });

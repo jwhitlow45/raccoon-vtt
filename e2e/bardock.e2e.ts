@@ -973,7 +973,7 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     }
   });
 
-  test("15b. on its turn, six quick presses on the elevation's +5 raise a creature by 30 ft, and eight on −5 lower it into the ground, with the window at the foot of the map, at its top and cut short, and what they bring stands on the side the card grows to", async () => {
+  test("15b. on its turn, six quick presses on the elevation's +5 raise a creature by 30 ft, and eight on −5 lower it into the ground, with the window at the foot of the map, at its top and cut short, and what they bring stands on the side the window grows to", async () => {
     const goblin = run.goblins[1]!;
     const feet = () => dmSocket.state?.tokens[goblin.id]?.elevation ?? 0;
     const height = async (want: number, label: string) => waitFor(`${label}: ${want} ft`, () => (feet() === want ? true : null), 3_000).catch(() => assert.fail(`${label}: ${feet()} ft, not ${want}`));
@@ -981,17 +981,19 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     const [up, down] = [bar.getByRole("button", { name: "Elevation plus 5", exact: true }), bar.getByRole("button", { name: "Elevation minus 5", exact: true })];
     const noSpeed = bar.getByRole("switch", { name: /^Last move uses no Speed/ });
     const standOnIt = bar.getByRole("button", { name: "Stand on it" });
-    for (const { label, view, top } of [
-      { label: "at the foot", view: { width: 1440, height: 900, scale: 1 }, top: false },
-      { label: "at the foot, at 130%", view: { width: 1920, height: 1200, scale: 1.3 }, top: false },
-      { label: "at the top", view: { width: 1440, height: 900, scale: 1 }, top: true },
-      { label: "cut short", view: { width: 1440, height: 520, scale: 1 }, top: false },
+    // Under the stepper at the top, where the window grows downward, and at the foot where it already fills its room, so it draws from its top.
+    for (const { label, view, spot, over } of [
+      { label: "at the foot", view: { width: 1440, height: 1300, scale: 1 }, spot: BR, over: true },
+      { label: "at the foot, at 130%", view: { width: 1920, height: 1700, scale: 1.3 }, spot: BR, over: true },
+      { label: "at the top", view: { width: 1440, height: 900, scale: 1 }, spot: null, over: false },
+      { label: "cut short", view: { width: 1440, height: 900, scale: 1 }, spot: BR, over: false },
+      { label: "cut short, a low window", view: { width: 1440, height: 520, scale: 1 }, spot: BR, over: false },
     ]) {
       const entry = uuidv7();
       await ops.send({ t: "encounter.start", entries: [{ id: entry, tokenId: goblin.id, value: 20 }, { id: uuidv7(), tokenId: run.thorn.id, value: 5 }] });
       await ops.send({ t: "encounter.next" });
       await waitFor("the goblin's turn", () => (dmSocket.state?.encounter?.activeEntryId === entry ? true : null));
-      await setUp(dm, view, top ? null : BR);
+      await setUp(dm, view, spot);
       await clickCell(dm, goblin);
       await bar.waitFor();
       await barControl(bar, "Elevation plus 5");
@@ -1011,7 +1013,7 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
       assert.equal(await standOnIt.count(), 1, `${label}: it says that the goblin is inside the ground`);
       const stepper = await rectOf(down);
       for (const [what, row] of [["the move's switch", await rectOf(noSpeed)], ["the ground's note", await rectOf(standOnIt)]] as const) {
-        assert.ok(top ? row.top >= stepper.bottom : row.bottom <= stepper.top, `${label}: ${what}, at ${row.top}..${row.bottom}, is not ${top ? "under" : "over"} the stepper, at ${stepper.top}..${stepper.bottom}`);
+        assert.ok(over ? row.bottom <= stepper.top : row.top >= stepper.bottom, `${label}: ${what}, at ${row.top}..${row.bottom}, is not ${over ? "over" : "under"} the stepper, at ${stepper.top}..${stepper.bottom}`);
       }
       await shots.take(dm, `bardock-15b-${label.replace(/[^a-z0-9]+/g, "-")}`);
       await clickCell(dm, EMPTY);
