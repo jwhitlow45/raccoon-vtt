@@ -2,7 +2,6 @@ import { useLayoutEffect, useRef, type MouseEvent, type RefObject } from "react"
 import { effectiveZoom } from "../features/device/layout.ts";
 import { nearInScrollBox, scrollBox } from "../lib/reveal.ts";
 import { theme } from "../lib/theme.ts";
-import { usePressGuard } from "./rowsInPlace.ts";
 
 /** How far the red button stands from the place that was pressed, in screen px. */
 const CLEAR = theme.space(2);
@@ -52,22 +51,21 @@ export function showQuestion(question: HTMLElement, pressed: Edges | null): void
  * RemoveStep), shown by `showQuestion`. `asks` names the open question, or
  * is null.
  *
- * `around` goes on what holds the buttons and the question, and lets no
- * second tap through as either comes or goes. `step` is the question's box.
- * `again` leads back to a question that is open already.
+ * `around` goes on what holds the buttons and the question, and marks where
+ * a press landed. The second tap of a double tap is refused by the page
+ * itself (lib/doubleTap.ts), so Cancel takes an aimed press at once. `step`
+ * is the question's box. `again` leads back to a question that is open
+ * already.
  */
 export function useQuestionUnder(asks: string | null): { around: { onClickCapture(e: MouseEvent): void }; step: RefObject<HTMLDivElement | null>; again(): void } {
   const step = useRef<HTMLDivElement>(null);
   const pressed = useRef<Edges | null>(null);
-  const guard = usePressGuard([asks ?? "nothing"]);
   useLayoutEffect(() => {
     if (asks !== null && step.current) showQuestion(step.current, pressed.current);
   }, [asks]);
   return {
     around: {
       onClickCapture(e) {
-        guard.onClickCapture(e);
-        if (e.isPropagationStopped()) return;
         // Keys have no finger to stay clear of.
         pressed.current = e.detail === 0 ? null : ((e.target as Element).closest("button")?.getBoundingClientRect() ?? null);
       },
