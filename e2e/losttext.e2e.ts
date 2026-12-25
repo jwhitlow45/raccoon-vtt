@@ -1,0 +1,307 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { after, before, describe, test } from "node:test";
+import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
+import { uuidv7 } from "#shared/ids.ts";
+import { openGroup } from "./helpers/groups.ts";
+import { ConsoleWatch, openPage, openSideTab, OpSocket, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+
+/**
+ * Two windows that write the same text, on the real server serving the
+ * production build: Dana, the DM, at a desk, and Pat, who plays Thorn, on a
+ * phone. Nobody's words are replaced without a word, and nothing a person
+ * typed is lost: offline, with the panel closed, with the page closed, or
+ * once their seat is gone.
+ *
+ * It runs with `pnpm test:e2e` on E2E_PORT plus one hundred and seven, one
+ * file after another. The other environment variables are the smoke run's
+ * (smoke.e2e.ts).
+ */
+
+const PORT = Number(process.env.E2E_PORT ?? 3100) + 107;
+const DATABASE_URL = process.env.DATABASE_URL ?? "postgres://raccoon:raccoon@localhost:5434/raccoon";
+const SHOT_DIR = process.env.E2E_SCREENSHOT_DIR ?? "test-results/e2e-screenshots";
+
+const work = mkdtempSync(path.join(tmpdir(), "raccoon-e2e-losttext-"));
+const shots = new Shots(SHOT_DIR === "0" ? null : SHOT_DIR);
+
+let server: Server;
+let browser: Browser;
+let dmContext: BrowserContext;
+let patContext: BrowserContext;
+let dm: Page;
+let pat: Page;
+let ops: OpSocket;
+let dmSocket = new SocketWatch("dm");
+let patSocket = new SocketWatch("pat");
+const dmConsole = new ConsoleWatch("dm");
+const patConsole = new ConsoleWatch("pat");
+
+const run = { roomId: "", roomName: `E2E lost text ${new Date().toISOString().slice(0, 19)}`, patId: "", thorn: uuidv7() };
+const NOTES = "Carries a silver key.\nOwes the smith 12 gp.\nAfraid of spiders.";
+
+const actor = (notes: string) => ({ hp: { cur: 45, max: 45, temp: 0 }, life: "alive", ac: 15, speeds: { walk: 30 }, initBonus: 1, passivePerception: 11, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes, dmNotes: "" });
+
+/** The room's notes of Thorn, as the DM's page has them from the server. */
+const stored = () => dmSocket.state?.characters[run.thorn]?.actor.notes;
+const reads = (notes: string) => waitFor(`the room's notes to read ${JSON.stringify(notes)}`, () => (stored() === notes ? true : null), 10_000).catch(() => assert.equal(stored(), notes));
+/** Someone else writes Thorn's notes, from a device of their own. */
+const write = (notes: string) => ops.send({ t: "character.update", characterId: run.thorn, patch: { actor: { notes } } });
+
+const connected = (page: Page) => page.getByRole("status", { name: "Connected" }).first().waitFor({ timeout: 30_000 });
+const toast = (page: Page, words: string) => page.locator("[data-toast]").filter({ hasText: words });
+
+/** Thorn's page: Pat's Characters sheet opens on it, and the DM's opens it from its row. */
+async function thorn(page: Page): Promise<Locator> {
+  const tabs = page.getByRole("tablist", { name: "Panels" });
+  let panel: Locator;
+  if ((await tabs.count()) > 0 && (await tabs.first().isVisible())) {
+    await openSideTab(page, "Characters");
+    panel = page.getByRole("tabpanel", { name: "Characters" });
+  } else {
+    panel = page.locator('dialog[data-rvtt-sheet][aria-label="Characters"]');
+    await panels(page, "Characters", panel);
+  }
+  const heading = panel.locator("[data-creature-heading]").filter({ hasText: "Thorn" });
+  const opener = panel.locator(`[data-opener="character:${run.thorn}"]`);
+  await heading.or(opener).first().waitFor();
+  if ((await heading.count()) === 0) await opener.click();
+  await heading.waitFor();
+  return panel;
+}
+
+/** Opens a phone's sheet from the tool bar's Panels list. */
+async function panels(page: Page, name: string, sheet: Locator): Promise<void> {
+  if (await sheet.isVisible()) return;
+  await closeSheets(page);
+  await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).click();
+  await page.getByRole("region", { name: "Panels" }).getByRole("button", { name: new RegExp(`^${name}`) }).click();
+  await sheet.waitFor();
+}
+
+async function closeSheets(page: Page): Promise<void> {
+  const open = page.locator("dialog[data-rvtt-sheet]").filter({ visible: true });
+  for (let i = 0; i < 3 && (await open.count()) > 0; i++) {
+    const n = await open.count();
+    await open.first().getByRole("button", { name: /^Close / }).first().click();
+    await waitFor("a sheet put away", async () => ((await open.count()) < n ? true : null), 5_000);
+  }
+}
+
+/** The field with Thorn's card notes on his page. */
+async function notesOf(page: Page): Promise<{ panel: Locator; field: Locator }> {
+  const panel = await thorn(page);
+  await openGroup(panel, "Notes");
+  const field = panel.getByRole("textbox", { name: "Card notes" });
+  await field.waitFor();
+  return { panel, field };
+}
+
+async function offline(context: BrowserContext, page: Page, watch: ConsoleWatch): Promise<void> {
+  watch.expectSocketFailures = true;
+  await context.setOffline(true);
+  await waitFor("the page to see it is offline", async () => ((await page.getByRole("status", { name: "Connected" }).count()) === 0 ? true : null), 20_000);
+}
+
+/** Pat's page, on a phone. */
+async function patsPage(): Promise<void> {
+  pat = await patContext.newPage();
+  patConsole.attach(pat);
+  patSocket = new SocketWatch("pat");
+  await patSocket.attach(patContext, pat);
+  await openPage(pat, `${server.origin}/r/${run.roomId}`);
+  await connected(pat);
+}
+
+describe("raccoon-vtt: two windows that write one text", { timeout: 300_000 }, () => {
+  before(async () => {
+    server = await startServer({ port: PORT, assetDir: path.join(work, "assets"), databaseUrl: DATABASE_URL });
+    browser = await chromium.launch({ channel: "chrome", headless: process.env.E2E_HEADED !== "1" });
+    dmContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    patContext = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+    dm = await dmContext.newPage();
+    dmConsole.attach(dm);
+    await dmSocket.attach(dmContext, dm);
+  });
+
+  after(async () => {
+    if (process.env.E2E_DEBUG === "1") for (const c of [dmConsole, patConsole]) console.error(`[${c.label}] errors`, c.errors, "warnings", c.warnings);
+    ops?.close();
+    if (run.roomId && dmContext) {
+      const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } }).catch(() => null);
+      if (!res?.ok()) console.error(`Deleting room ${run.roomId} answered ${res?.status()}`);
+    }
+    await browser?.close();
+    await server?.stop();
+    rmSync(work, { recursive: true, force: true });
+  });
+
+  test("lt-1. a room with Pat's Thorn, whose card has notes", async () => {
+    await dm.goto(`${server.origin}/`);
+    await dm.getByLabel("Room name").fill(run.roomName);
+    await dm.getByLabel("Your name").fill("Dana the DM");
+    const password = await dm.getByLabel("Player password").inputValue();
+    await dm.getByRole("button", { name: "Create room" }).click();
+    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
+    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec((await dm.locator("code").first().textContent()) ?? "");
+    assert.ok(match);
+    run.roomId = match[1]!.replace("-", "");
+    await dm.getByLabel("I saved my DM link").check();
+    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    await waitFor("the DM's snapshot", () => dmSocket.state);
+    const headers = { Origin: server.origin, "content-type": "application/json" };
+    const joined = await patContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password } });
+    const { ticket } = (await joined.json()) as { ticket: string };
+    const done = await patContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Pat", color: "#30a46c" } });
+    run.patId = ((await done.json()) as { member: { id: string } }).member.id;
+    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
+    await ops.send({ t: "character.create", character: { id: run.thorn, name: "Thorn", size: "medium", ownerIds: [run.patId], actor: actor(NOTES), level: 5 } });
+    await ops.send({ t: "character.update", characterId: run.thorn, patch: { classes: [{ id: "fighter", level: 5 }] } });
+    await reads(NOTES);
+    await patsPage();
+  });
+
+  test("lt-2. a note saved elsewhere while it is typed in stays out of the field, and the save holds both", async () => {
+    const { panel, field } = await notesOf(dm);
+    await field.focus();
+    await field.evaluate((el) => (el as unknown as { setSelectionRange(a: number, b: number): void; value: string }).setSelectionRange(9_999, 9_999));
+    await dm.keyboard.type("\nLikes Dana's dog.");
+    const typed = `${NOTES}\nLikes Dana's dog.`;
+    assert.equal(await field.inputValue(), typed);
+    const { field: phone } = await notesOf(pat);
+    await phone.fill(NOTES.replace("12 gp", "9 gp"));
+    await phone.blur();
+    await reads(NOTES.replace("12 gp", "9 gp"));
+    await panel.getByText("This note has changed. Saving keeps those changes and adds yours.").waitFor();
+    assert.equal(await field.inputValue(), typed, "nothing moves under the hand");
+    await shots.take(dm, "lt-note-changed-desk");
+    await field.blur();
+    await reads(typed.replace("12 gp", "9 gp"));
+    await toast(dm, "Card notes of Thorn had changed meanwhile. Both changes are saved.").waitFor();
+    assert.equal(await field.inputValue(), typed.replace("12 gp", "9 gp"));
+    await write(NOTES);
+    await reads(NOTES);
+  });
+
+  test("lt-3. one line changed by both is not replaced: both versions stand under the field to choose from", async () => {
+    const { panel, field } = await notesOf(dm);
+    await field.fill(NOTES.replace("spiders", "the dark"));
+    await write(NOTES.replace("spiders", "deep water"));
+    await panel.getByText("This note has changed where you changed it.").waitFor();
+    await field.blur();
+    await panel.getByRole("group", { name: "In the room" }).waitFor();
+    assert.equal(stored(), NOTES.replace("spiders", "deep water"));
+    assert.equal(await field.inputValue(), NOTES.replace("spiders", "deep water"), "the field shows the room's");
+    assert.match((await panel.getByRole("group", { name: "Yours" }).textContent()) ?? "", /the dark/);
+    await panel.getByRole("button", { name: "Keep both" }).scrollIntoViewIfNeeded();
+    await shots.take(dm, "lt-note-versions-desk");
+    await panel.getByRole("button", { name: "Keep both" }).click();
+    await reads(`${NOTES.replace("spiders", "deep water")}\nAfraid of the dark.`);
+    await panel.getByRole("group", { name: "Yours" }).waitFor({ state: "detached" });
+    await write(NOTES);
+    await reads(NOTES);
+  });
+
+  test("lt-4. written with no connection, the panel and then the page closed: it is offered as the page opens again", async () => {
+    const { field } = await notesOf(pat);
+    await offline(patContext, pat, patConsole);
+    await field.fill(NOTES.replace("spiders", "the dark"));
+    await field.blur();
+    await closeSheets(pat);
+    await write(NOTES.replace("spiders", "deep water"));
+    await pat.close();
+    await patContext.setOffline(false);
+    patConsole.expectSocketFailures = false;
+    await patsPage();
+    const note = toast(pat, "Not saved: Card notes of Thorn. Your version is still here.");
+    await note.waitFor({ timeout: 20_000 });
+    await shots.take(pat, "lt-unsaved-toast-phone");
+    assert.equal(stored(), NOTES.replace("spiders", "deep water"), "nothing is sent by itself");
+    // The Menu has it too, for when the toast is gone.
+    const menu = pat.locator('dialog[data-rvtt-sheet][aria-label="Menu"]');
+    await panels(pat, "Menu", menu);
+    const row = menu.getByRole("button", { name: /^Unsaved writing/ });
+    await row.waitFor();
+    await row.scrollIntoViewIfNeeded();
+    await shots.take(pat, "lt-menu-row-phone");
+    await row.tap();
+    const dialog = pat.getByRole("dialog", { name: "Unsaved writing", exact: true });
+    await dialog.getByRole("group", { name: "Yours" }).waitFor();
+    await shots.take(pat, "lt-unsaved-dialog-phone");
+    await dialog.getByRole("button", { name: "Use yours" }).tap();
+    await reads(NOTES.replace("spiders", "the dark"));
+    await dialog.waitFor({ state: "detached" });
+    await row.waitFor({ state: "detached" });
+    assert.notEqual(await pat.evaluate(() => (globalThis as unknown as { document: { activeElement: { tagName: string } | null } }).document.activeElement?.tagName), "BODY", "the focus is not lost with the row");
+    assert.deepEqual(await kept(pat), []);
+    await write(NOTES);
+    await reads(NOTES);
+  });
+
+  test("lt-5. written with no connection and nothing else changed there: it goes out as the connection is back, without a word", async () => {
+    const { field } = await notesOf(pat);
+    await offline(patContext, pat, patConsole);
+    await field.fill(`${NOTES}\nSings badly.`);
+    await field.blur();
+    await closeSheets(pat);
+    await patContext.setOffline(false);
+    await connected(pat);
+    patConsole.expectSocketFailures = false;
+    await reads(`${NOTES}\nSings badly.`);
+    assert.equal(await pat.locator("[data-toast]").count(), 0);
+    await waitFor("the device to keep nothing", async () => ((await kept(pat)).length === 0 ? true : null));
+  });
+
+  test("lt-6. two open Classes sheets: the second Save keeps the first one's class", async () => {
+    const open = async (page: Page) => {
+      const panel = await thorn(page);
+      await openGroup(panel, "Uses and rest");
+      await panel.getByRole("button", { name: "Edit classes" }).click();
+      const sheet = page.getByRole("dialog", { name: "Classes", exact: true });
+      await sheet.waitFor();
+      return sheet;
+    };
+    const [mine, theirs] = [await open(pat), await open(dm)];
+    await mine.getByRole("button", { name: "Add a class" }).tap();
+    await mine.getByRole("combobox").last().selectOption({ label: "Wizard" });
+    await theirs.getByRole("button", { name: "Add a class" }).click();
+    await theirs.getByRole("combobox").last().selectOption({ label: "Rogue" });
+    await theirs.getByRole("button", { name: "Save", exact: true }).click();
+    await theirs.waitFor({ state: "detached" });
+    await mine.getByText("These classes have changed. Saving keeps those changes and adds yours.").waitFor();
+    await shots.take(pat, "lt-classes-changed-phone");
+    await mine.getByRole("button", { name: "Save", exact: true }).tap();
+    await mine.waitFor({ state: "detached" });
+    const classes = () => dmSocket.state?.characters[run.thorn]?.classes?.map((c) => `${c.id} ${c.level}`);
+    await waitFor("both classes in the room", () => (classes()?.length === 3 ? true : null));
+    assert.deepEqual(classes(), ["fighter 5", "rogue 1", "wizard 1"]);
+  });
+
+  test("lt-7. a player taken out of the room keeps what they typed on the page, and the device forgets it", async () => {
+    const { field } = await notesOf(pat);
+    await offline(patContext, pat, patConsole);
+    await field.fill("A word of farewell.");
+    await field.blur();
+    assert.equal((await kept(pat)).length, 1);
+    const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}/members/${run.patId}`, { headers: { Origin: server.origin } });
+    assert.ok(res.ok(), `taking Pat out answered ${res.status()}`);
+    patConsole.allow = [/401|403|404/];
+    await patContext.setOffline(false);
+    await pat.getByRole("heading", { name: "Your unsaved writing" }).waitFor({ timeout: 30_000 });
+    await pat.getByRole("group", { name: "Yours" }).getByText("A word of farewell.").waitFor();
+    await shots.take(pat, "lt-out-of-the-room-phone");
+    assert.deepEqual(await kept(pat), []);
+  });
+
+  test("lt-8. no page logged an error", () => {
+    assert.deepEqual([dmConsole.errors, patConsole.errors], [[], []]);
+  });
+});
+
+/** The keys of what the device keeps of anyone's writing. */
+function kept(page: Page): Promise<string[]> {
+  return page.evaluate(() => Object.keys((globalThis as unknown as { localStorage: Record<string, string> }).localStorage).filter((key) => key.startsWith("rvtt.edits.")));
+}
