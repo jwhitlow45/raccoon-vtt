@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { EDIT_WINDOW_MS } from "#shared/chatEdits.ts";
 import type { LogEntry } from "#shared/model.ts";
-import { buttonNames, canEdit, editEnds, foldEdits, seqOf, type EditContext } from "./edits.ts";
+import { buttonNames, canEdit, editTurn, foldEdits, seqOf, type EditContext } from "./edits.ts";
 import { secretRuns } from "./format.ts";
 
 const START = Date.parse("2026-12-22T20:28:00.000Z");
@@ -145,12 +145,24 @@ describe("which messages offer Edit", () => {
   });
 
   test("the list is drawn again when the first of them ends, and then it offers none", () => {
-    const wait = editEnds(log, ctx())!;
+    const wait = editTurn(log, ctx())!;
     assert.equal(wait, EDIT_WINDOW_MS - 60_000 + 1);
     assert.equal(canEdit(mine, ctx({ now: START + 60_000 + wait })), false);
     assert.equal(canEdit(mine, ctx({ now: START + 60_000 + wait - 1 })), true);
-    assert.equal(editEnds(log, ctx({ now: START + 60_000 + wait })), 60_000, "then the next one's turn");
-    assert.equal(editEnds([log[0]!], ctx()), null);
+    assert.equal(editTurn(log, ctx({ now: START + 60_000 + wait })), 60_000, "then the next one's turn");
+    assert.equal(editTurn([log[0]!], ctx()), null);
+  });
+
+  test("and when one whose time is ahead of the page's clock starts to offer it", () => {
+    const now = START - EDIT_WINDOW_MS - 5_000;
+    assert.equal(canEdit(mine, ctx({ now })), false);
+    assert.equal(editTurn(log, ctx({ now })), 5_000);
+    assert.equal(canEdit(mine, ctx({ now: now + 4_999 })), false);
+    assert.equal(canEdit(mine, ctx({ now: now + 5_000 })), true);
+    assert.equal(editTurn(log, ctx({ now: now + 5_000 })), 60_000, "then the next one starts, before this one ends");
+    assert.equal(editTurn([mine], ctx({ now: now + 5_000 })), 2 * EDIT_WINDOW_MS + 1);
+    assert.equal(editTurn([{ ...mine, at: "never" }], ctx({ now })), null);
+    assert.equal(editTurn(log, ctx({ now, preview: true })), null);
   });
 });
 

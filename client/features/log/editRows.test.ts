@@ -181,6 +181,18 @@ describe("Edit on a message of one's own", () => {
     assert.equal(p.names("Edit your message").length, 0);
   });
 
+  test("comes to a message whose time is ahead of this device's as its 15 minutes start, and one far ahead draws nothing meanwhile", async () => {
+    const ahead = (ms: number) => new Date(Date.now() + EDIT_WINDOW_MS + ms).toISOString();
+    const p = await chat([
+      { id: "1:0", at: ahead(400), kind: "chat", from: "pat", text: "One" },
+      { id: "2:0", at: ahead(2 ** 32), kind: "chat", from: "pat", text: "Two" },
+    ]);
+    assert.equal(p.names("Edit your message").length, 0);
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    await settled();
+    assert.equal(p.names("Edit your message").length, 1);
+  });
+
   test("none in View as a player, where an edited message still shows its newest words", async () => {
     const p = await chat([], { preview: true });
     const id = await p.says("One");

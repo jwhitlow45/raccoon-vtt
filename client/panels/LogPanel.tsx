@@ -19,7 +19,7 @@ import {
   type LogNames,
   type LogRow,
 } from "../features/log/format.ts";
-import { buttonNames, canEdit, editEnds, foldEdits, type EditContext, type EditedMark, type RowButtons } from "../features/log/edits.ts";
+import { buttonNames, canEdit, editTurn, foldEdits, type EditContext, type EditedMark, type RowButtons } from "../features/log/edits.ts";
 import { EDIT_NO_LONGER, editing, endEdit, openEdit, saveEdit, saveOff } from "../features/log/editSession.ts";
 import { addressed, chatComposerSlot, choices, compose, composerOp, ended, goesOn, layerKey, putBack, receiver, replying, replyLine, replyName, returnedLine, setAside, topLayer, typed, waiting, writtenBy, type EditLayer } from "../features/log/composer.ts";
 import { sendChat } from "../features/log/send.ts";
@@ -61,6 +61,8 @@ const EDITED_OUT = 4;
 const EDITED_ROOM = EDITED_LINE + EDITED_OUT + 2;
 /** The least the lines keep while one of them is edited, less than LINE_ROOM: the writer's name and most of the message's first line, on a phone on its side. */
 const EDITING_ROOM = 40;
+/** The longest a browser's timer waits. A longer one runs at once. */
+const TIMER_MAX_MS = 2 ** 31 - 1;
 
 const visuallyHidden: CSSProperties = { position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" };
 
@@ -166,20 +168,21 @@ export default function LogPanel(props: PanelProps) {
   const folded = useMemo(() => foldEdits(chatOnly ? allEntries.filter((e) => e.kind !== "event") : displayLog(allEntries), seams), [allEntries, chatOnly, seams]);
   const entries = useMemo(() => secretRuns(folded.lines, folded.seams), [folded]);
 
-  // Edit leaves each message as its time is up, with nothing else to draw the list anew.
+  // Edit comes to a message as its time starts and leaves it as that is up, with nothing else to draw the list anew.
   const slot = useScoped(chatComposerSlot);
   const open = useStore(slot, (s) => (s.composer.writer === me ? (openEdit(s.composer)?.message.id ?? null) : null));
   const serverOffset = useRoomView((s) => s.serverOffset);
   const [, setTick] = useState(0);
   const now = serverNow({ serverOffset });
   const edits: EditContext = { me, log: mainLog, confirmed: confirmedSeq, now, preview: preview !== null, open };
-  const ends = editEnds(mainLog, edits);
-  const endsAt = ends === null ? null : Math.ceil(now + ends);
+  const turn = editTurn(mainLog, edits);
+  const turnsAt = turn === null ? null : Math.ceil(now + turn);
   useEffect(() => {
-    if (endsAt === null) return;
-    const timer = setTimeout(() => setTick((n) => n + 1), Math.max(0, endsAt - serverNow({ serverOffset })));
+    if (turnsAt === null) return;
+    // An imported line can lie any time ahead.
+    const timer = setTimeout(() => setTick((n) => n + 1), Math.min(Math.max(0, turnsAt - serverNow({ serverOffset })), TIMER_MAX_MS));
     return () => clearTimeout(timer);
-  }, [endsAt, serverOffset]);
+  }, [turnsAt, serverOffset]);
   const buttons = buttonNames(folded, (message) => canEdit(message, edits), time, (id) => personName(names.members, id));
 
   /*

@@ -41,11 +41,20 @@ export function canEdit(message: LogEntry, ctx: EditContext): boolean {
   return inEditWindow(message.at, ctx.now) && editable(message, ctx);
 }
 
-/** How long until the first of `messages` that offers Edit now stops offering it, in ms, or null where none does. */
-export function editEnds(messages: readonly LogEntry[], ctx: EditContext): number | null {
-  const left = messages.filter((m) => canEdit(m, { ...ctx, open: null })).map((m) => Date.parse(m.at) + EDIT_WINDOW_MS - ctx.now);
-  // The window's last moment still counts, so it is over one past it.
-  return left.length === 0 ? null : Math.min(...left) + 1;
+/**
+ * How long until the first of `messages` starts or stops offering Edit, in
+ * ms, or null where none will. One starts where its time is further ahead of
+ * the page's clock than the window is long (inEditWindow).
+ */
+export function editTurn(messages: readonly LogEntry[], ctx: EditContext): number | null {
+  let first: number | null = null;
+  for (const message of messages) {
+    const ahead = Date.parse(message.at) - ctx.now;
+    // The window's last moment still counts, so it is over one past it.
+    const wait = ahead > EDIT_WINDOW_MS ? ahead - EDIT_WINDOW_MS : ahead + EDIT_WINDOW_MS + 1;
+    if (wait > 0 && (first === null || wait < first) && editable(message, ctx)) first = wait;
+  }
+  return first;
 }
 
 /** What an edited row says beside its newest words: when those came, and the words before them, oldest first. `sent` is the message itself, which an edit alone does not know. */
