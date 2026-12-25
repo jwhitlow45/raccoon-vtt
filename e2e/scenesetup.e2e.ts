@@ -1236,7 +1236,7 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
             for (const scene of made) {
               const row = rowOf(panel, scene.name);
               rows.push(await row.evaluate((node) => {
-                type Box = { left: number; right: number; top: number };
+                type Box = { left: number; right: number; top: number; height: number };
                 type El = { children: ArrayLike<El>; parentElement: El; getBoundingClientRect(): Box };
                 const button = node as unknown as El;
                 const line = button.parentElement;
@@ -1244,12 +1244,16 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
                 const thumb = button.children[0]!.getBoundingClientRect();
                 const text = button.children[1]!.getBoundingClientRect();
                 const action = line.children[1]!.getBoundingClientRect();
-                return { thumbLeft: thumb.left - origin.left, thumbTop: thumb.top - origin.top, textLeft: text.left - origin.left, textTop: text.top - origin.top, actionRight: action.right - origin.right };
+                // A row is as high as its words, so a picture and the words stand level by the middle of the row.
+                const card = button.getBoundingClientRect();
+                const off = (box: Box) => box.top + box.height / 2 - (card.top + card.height / 2);
+                return { thumbLeft: thumb.left - origin.left, thumbMiddle: off(thumb), textLeft: text.left - origin.left, textMiddle: off(text), actionRight: action.right - origin.right };
               }));
               lines.push(...alignmentLines(await measureAlignment(row.locator("xpath=ancestor::li[1]")), `FU40-B ${screen} ${state} ${scene.name}`));
             }
-            for (const key of ["thumbLeft", "thumbTop", "textLeft", "textTop", "actionRight"] as const) {
+            for (const key of ["thumbLeft", "thumbMiddle", "textLeft", "textMiddle", "actionRight"] as const) {
               const positions = rows.map((row) => row[key]);
+              if (key.endsWith("Middle")) assert.ok(positions.every((at) => Math.abs(at) <= 1), `FU40-B ${screen} ${state}: ${key} is off the row's middle: ${positions.join(", ")}`);
               assert.ok(Math.max(...positions) - Math.min(...positions) <= 1, `FU40-B ${screen} ${state}: ${key} differs across DM, player and ordinary rows: ${positions.join(", ")}`);
             }
           };
