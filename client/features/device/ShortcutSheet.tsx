@@ -453,9 +453,10 @@ const CONTROLS_CELL: CSSProperties = { padding: `${theme.space(1)}px 0 ${theme.s
  * The table sizes this cell at its narrowest, and a grid's auto column
  * there stops at its buttons' 44 px minimum, so Change, wider than that,
  * ran left over the row's words. A max-content column holds the widest
- * button whole at any interface size, and the words wrap beside it.
+ * button whole at any interface size, and the words wrap beside it. Reset
+ * takes that width too, so the two share both edges.
  */
-const CONTROLS: CSSProperties = { display: "grid", gridTemplateColumns: "max-content", justifyItems: "end", gap: theme.space(1) };
+const CONTROLS: CSSProperties = { display: "grid", gridTemplateColumns: "max-content", justifyItems: "stretch", gap: theme.space(1) };
 
 const STACKED_CONTROLS: CSSProperties = { display: "flex", flexWrap: "wrap", gap: theme.space(1) };
 
