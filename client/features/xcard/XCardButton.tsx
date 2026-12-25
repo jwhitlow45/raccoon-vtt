@@ -5,6 +5,7 @@ import { Icon } from "../../components/Icon.tsx";
 import { Leave } from "../../components/kinds/index.ts";
 import { api } from "../../lib/api.ts";
 import { ALWAYS_PRESSED } from "../../lib/doubleTap.ts";
+import { ESCAPE_FIRST } from "../../lib/escapeFirst.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomUi, useRoomView } from "../../state/view.ts";
 import { usePreview } from "../dm/previewContext.ts";
@@ -25,14 +26,15 @@ const CLOSED_MIN = 76;
  *
  * The small card opens with focus on its words, never on the X, so a
  * second press of Enter or Space reads what the X does instead of sending
- * it. Cancel gives focus back to the X-card button.
+ * it. Cancel gives focus back to the X-card button, and so does Escape.
  *
  * `over` is for the Menu, where lines stand under it: the closed card keeps
  * its place and the open one lies over the lines, so nothing moves, and the
- * X starts below where the finger was. The pause screen (pages/RoomChrome.tsx),
- * with nothing under it, opens the card in the button's place, since a phone
- * held sideways has no room below. The lines that a closing card bares take
- * no second tap of its Cancel (lib/doubleTap.ts).
+ * X starts below where the finger was. The focus moving on folds it away, or
+ * it would go to a line that nobody sees. The lines that a closing card bares
+ * take no second tap of its Cancel (lib/doubleTap.ts). The pause screen
+ * (pages/RoomChrome.tsx), with nothing under it, opens the card in the
+ * button's place, since a phone held sideways has no room below.
  */
 export function XCardButton(props: { over?: boolean }) {
   const ui = useRoomUi();
@@ -43,7 +45,7 @@ export function XCardButton(props: { over?: boolean }) {
   const words = useRef<HTMLParagraphElement>(null);
   useExpansionFocus(open, { inside: words, opener });
 
-  const card = open ? <XCardCard words={words} onCancel={() => setOpen(false)} onSent={() => setOpen(false)} closeSheet={() => ui.closePanel()} framed /> : null;
+  const card = open ? <XCardCard words={words} onCancel={() => setOpen(false)} onSent={() => setOpen(false)} closeSheet={() => ui.closePanel()} framed over={props.over} /> : null;
   if (open && !props.over) return card;
 
   const quiet = preview ? theme.color.textDisabled : theme.color.textMuted;
@@ -108,11 +110,12 @@ export function XCardButton(props: { over?: boolean }) {
  * Cancel. The Menu panel opens it in place of its button, and a player's
  * You menu in a sheet of its own (docs/design/design-v1-qol.md 4, C7). `words` takes
  * focus as it opens, never the X. `framed` draws its own outline and its
- * Cancel, which a sheet gives it already with its frame and its Close. A
- * send that went out calls `onSent`, then `closeSheet`, so the sender sees
- * the map under the shared card.
+ * Cancel, and answers Escape, which a sheet gives it already with its frame
+ * and its Close. `over` is XCardButton's. A send that went out calls
+ * `onSent`, then `closeSheet`, so the sender sees the map under the shared
+ * card.
  */
-export function XCardCard(props: { words: RefObject<HTMLParagraphElement | null>; onCancel(): void; onSent(): void; closeSheet(): void; framed?: boolean }) {
+export function XCardCard(props: { words: RefObject<HTMLParagraphElement | null>; onCancel(): void; onSent(): void; closeSheet(): void; framed?: boolean; over?: boolean }) {
   const roomId = useRoomView((s) => s.roomId);
   const [state, setState] = useState<SendState>({ kind: "idle" });
   const live = useRef(true);
@@ -141,6 +144,17 @@ export function XCardCard(props: { words: RefObject<HTMLParagraphElement | null>
   return (
     <section
       aria-label="X-card"
+      {...{ [ESCAPE_FIRST]: props.framed && !sending ? "" : undefined }}
+      onKeyDown={(e) => {
+        if (!props.framed || sending || e.key !== "Escape") return;
+        e.preventDefault();
+        e.stopPropagation();
+        props.onCancel();
+      }}
+      onBlur={(e) => {
+        const next = e.relatedTarget;
+        if (props.over && !sending && next && !e.currentTarget.contains(next)) props.onCancel();
+      }}
       style={{
         display: "grid",
         justifyItems: "center",

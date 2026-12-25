@@ -85,4 +85,32 @@ describe("the X-card's button", () => {
     assert.equal(sent.mock.callCount(), 0);
     page.body.focus();
   });
+
+  for (const over of [true, false])
+    test(`Escape folds the card away and gives the focus back, ${over ? "in the Menu" : "on the pause screen"}`, async () => {
+      const t = await mount(over);
+      await pointer(t.button("X-card")!, { focuses: false });
+      assertFocus(t.words(), "the card's words");
+      await press("Escape");
+      assert.equal(t.button("Send the X-card"), null);
+      assertFocus(t.button("X-card"), "the X-card's button");
+      page.body.focus();
+    });
+
+  test("in the Menu the focus moving on folds the card away, since it covers the line under it", async () => {
+    const t = await mount(true);
+    const under = place();
+    const line = page.createElement("button");
+    under.root.appendChild(line);
+    await pointer(t.button("X-card")!, { focuses: false });
+    t.button("Cancel")!.focus();
+    await settled();
+    assert.ok(t.button("Send the X-card"), "the card stays while the focus is in it");
+    line.focus();
+    await settled();
+    assert.equal(t.button("Send the X-card"), null);
+    assertFocus(line, "the line");
+    page.body.focus();
+    under.remove();
+  });
 });
