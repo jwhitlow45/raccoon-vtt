@@ -14,6 +14,7 @@ import { choiceLook } from "../../components/looks.ts";
 import { Notice } from "../../components/Notice.tsx";
 import { useTooltip } from "../../components/Tooltip.tsx";
 import { useAnswers } from "../../components/useAnswers.ts";
+import { useArmed } from "../../components/useArmed.ts";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { api, ApiError, displayAssetUrl, type AssetVariant } from "../../lib/api.ts";
 import { fitRect, NO_INSETS, type Camera, type Rect, type Size } from "../../lib/camera.ts";
@@ -942,7 +943,7 @@ function DisplayMenu(props: {
   onTouch(): void;
   onClose(): void;
 }) {
-  const [armed, setArmed] = useState(false);
+  const [armed, setArmed] = useArmed(props.roomId);
   const [leaving, setLeaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fullscreen = useFullscreen();

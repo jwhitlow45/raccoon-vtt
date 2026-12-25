@@ -18,7 +18,7 @@ import { useModalDialog } from "../../lib/modalDialog.ts";
 import { footprint } from "../../lib/scene.ts";
 import { statusBand, theme } from "../../lib/theme.ts";
 import { LibraryProbe, useChipEnv, useDmMenuView, useImages } from "../../pages/ChipMenus.tsx";
-import { dmMenuSections, itemsOf, youMenuSections, type ChipAnswer, type ChipEnv, type ChipItem, type ChipUnder, type DmMenuView } from "../../pages/chipMenus.ts";
+import { asksFor, dmMenuSections, itemsOf, youMenuSections, type ChipAnswer, type ChipAsk, type ChipEnv, type ChipItem, type ChipUnder, type DmMenuView } from "../../pages/chipMenus.ts";
 import { focusMap, mapFocusSlot } from "../../pages/mapFocus.ts";
 import { useRoomScope, useScoped } from "../../state/scope.ts";
 import { keyText, letterOf, searchSheetSlot, setSearchSheet, SHORTCUTS, useKeyHint, useShortcutKeys, withKey, type KeyPress, type ShortcutEnv, type ShortcutTool } from "../../state/shortcuts.ts";
@@ -364,18 +364,15 @@ export function loadRows(dm: DmCatalogState, monsters: MonstersPart, typed: bool
 
 // ---------------------------------------------------------------- a menu item's row
 
-/** A menu item that asked first, as its row stands until a second Enter (chipMenus.ts ChipAsk). */
-type Asked = { id: string; warning: string; anyway: string };
-
 /**
  * A menu item's row as the menu draws the item (design-v1-qol.md 5, Acting,
  * chipMenus.ts asDrawn). Asked, its title is the item's confirm with the
  * warning under it. Refused, why is under it. Busy, its busy words. Null for
  * a row that is no menu item.
  */
-export function itemLook(item: Pick<ChipItem, "id" | "busy" | "under" | "disabled"> | undefined, asked: Asked | null, said: ReadonlyMap<string, string>): { title?: string; under?: ChipUnder; inert: boolean } | null {
+export function itemLook(item: Pick<ChipItem, "id" | "about" | "busy" | "under" | "disabled"> | undefined, asked: ChipAsk | null, said: ReadonlyMap<string, string>): { title?: string; under?: ChipUnder; inert: boolean } | null {
   if (!item) return null;
-  if (asked?.id === item.id && !item.busy) return { title: asked.anyway, under: { text: asked.warning, tone: "warning" }, inert: false };
+  if (asked && asksFor(asked, item) && !item.busy) return { title: asked.anyway, under: { text: asked.warning, tone: "warning" }, inert: false };
   const refused = said.get(item.id);
   if (refused !== undefined && !item.busy) return { under: { text: refused, tone: "danger" }, inert: item.disabled === true };
   // A note says why an item is off, which the row's detail line already says from the item's description.
@@ -605,7 +602,7 @@ function SearchDialog(props: BodyProps & { items: readonly ChipItem[]; env: Chip
   const load = loadRows(dm, monsters, typed);
 
   // A menu item's asking, its answers and its wait, kept while the search is open (design-v1-qol.md 5, Acting).
-  const [asked, setAsked] = useState<Asked | null>(null);
+  const [asked, setAsked] = useState<ChipAsk | null>(null);
   const [said, setSaid] = useState<ReadonlyMap<string, string>>(new Map());
   // The item refused last, so its refusal is still said once its row has gone (strandedRefusal).
   const [latest, setLatest] = useState<string | null>(null);
@@ -667,7 +664,7 @@ function SearchDialog(props: BodyProps & { items: readonly ChipItem[]; env: Chip
   const runItem = (itemId: string, pressedAt: number) => {
     const item = props.items.find((i) => i.id === itemId);
     if (!item || item.busy || item.disabled || waiting.current.has(itemId)) return;
-    const confirmed = asked?.id === itemId;
+    const confirmed = asksFor(asked, item);
     if (!answers(itemId, confirmed, pressedAt)) return;
     setAsked(null);
     setLatest(null);
@@ -679,7 +676,7 @@ function SearchDialog(props: BodyProps & { items: readonly ChipItem[]; env: Chip
     });
     const result = item.run(props.env, confirmed ? { confirmed: true } : undefined);
     if (result.t === "ask") {
-      setAsked({ id: itemId, warning: result.warning, anyway: result.anyway });
+      setAsked({ id: itemId, about: result.about, warning: result.warning, anyway: result.anyway });
       return;
     }
     if (result.t === "wait") {

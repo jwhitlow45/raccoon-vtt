@@ -510,7 +510,7 @@ export function useChipHost(handle: PopoverHandle) {
     }
     const result = item.run(env);
     if (result.t === "ask") {
-      setAsk({ id: base, warning: result.warning, anyway: result.anyway });
+      setAsk({ id: base, about: result.about, warning: result.warning, anyway: result.anyway });
       setTarget(anywayId(base));
       return "stay";
     }

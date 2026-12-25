@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Keyb
 import { useStore, type StoreApi } from "zustand";
 import { sightOf } from "#shared/keys.ts";
 import type { Character, Scene } from "#shared/model.ts";
-import { ActionRow, Leave, Line, Main } from "../../components/kinds/index.ts";
+import { aboutOf, ActionRow, Leave, Line, Main } from "../../components/kinds/index.ts";
 import { useDelayed } from "../../components/Loading.tsx";
 import { Notice, showInSheet } from "../../components/Notice.tsx";
 import { useAnswers } from "../../components/useAnswers.ts";
@@ -120,8 +120,8 @@ export function ArrivalNotice() {
   const { width, height } = useLayoutSize();
   const slot = useModalSlot("quiet");
   const gen = current?.gen ?? 0;
-  /** The occurrence whose move asked its question, with the floor it asked about, and the one whose move was refused, with the words. Neither outlives it. */
-  const [asked, setAsked] = useState<{ gen: number; floorId: string } | null>(null);
+  /** The occurrence whose move asked its question, with the floor it asked about and what it warned of, and the one whose move was refused, with the words. Neither outlives it. */
+  const [asked, setAsked] = useState<{ gen: number; about: string } | null>(null);
   const [refused, setRefused] = useState<{ gen: number; words: string } | null>(null);
   const questions = useRef(0);
   /** Which question stands in the notice, set with the press and not as it draws, since the announcer may speak before it drew. */
@@ -150,7 +150,7 @@ export function ArrivalNotice() {
     standing.current = null;
     const step = mover.move(floor, { quiet: true, confirmed: sure });
     if (step.t === "ask") {
-      setAsked({ gen, floorId: floor.id });
+      setAsked({ gen, about: aboutOf(floor.id, step.warning) });
       questions.current += 1;
       const what = `asked:${questions.current}`;
       standing.current = what;
@@ -182,8 +182,9 @@ export function ArrivalNotice() {
   };
 
   if (!shown) return null;
-  // Asked anew at each render: a warning that no longer holds leaves nothing to confirm, and neither does another floor, whose own question was not asked yet.
-  const question = shown.t === "made" && !shown.busy && asked?.gen === gen && asked.floorId === shown.floor.id ? mover.question(shown.floor) : null;
+  // Asked anew at each render: a warning that no longer holds leaves nothing to confirm, and neither does another warning or another floor, whose own question was not asked yet.
+  const warning = shown.t === "made" && !shown.busy && asked?.gen === gen ? mover.question(shown.floor) : null;
+  const question = shown.t === "made" && warning !== null && asked?.about === aboutOf(shown.floor.id, warning) ? warning : null;
   return inModal(
     <ArrivalBox
       shown={shown}

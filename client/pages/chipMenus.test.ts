@@ -323,8 +323,10 @@ describe("a move from the menu (design-v1-qol.md 4, C2's move)", () => {
     if (asked.t !== "ask") return;
     assert.equal(asked.anyway, CHIP_WORDS.showAnyway);
     assert.match(asked.warning, /^Fog is off here/);
-    const drawn = asDrawn(dmMenuSections(view), { ask: { id: "showPlayers", warning: asked.warning, anyway: asked.anyway }, said: new Map() });
+    const drawn = asDrawn(dmMenuSections(view), { ask: { id: "showPlayers", about: asked.about, warning: asked.warning, anyway: asked.anyway }, said: new Map() });
     assert.deepEqual(titles(drawn)[0], ["(blackout)", ["End the blackout", "Show players anyway", "Cancel"]]);
+    const elsewhere = asDrawn(dmMenuSections(viewOf({ viewing: { ...open, id: "attic" }, blackout: true })), { ask: { id: "showPlayers", about: asked.about, warning: asked.warning, anyway: asked.anyway }, said: new Map() });
+    assert.equal(titles(elsewhere)[0]?.[1]?.includes("Show players anyway"), false, "the DM looks at another scene by now, which nobody asked about");
     const anyway = item(drawn, anywayId("showPlayers"));
     assert.deepEqual([anyway.description, anyway.under], [asked.warning, { text: asked.warning, tone: "warning" }]);
     assert.equal(item(drawn, cancelId("showPlayers")).kind, "cancel");
@@ -375,7 +377,7 @@ describe("a move from the menu (design-v1-qol.md 4, C2's move)", () => {
     const said = new Map([["movePlayers", "Players not moved. That scene was deleted."]]);
     const drawn = item(asDrawn(dmMenuSections(view), { ask: null, said }), "movePlayers");
     assert.deepEqual([drawn.description, drawn.under], [said.get("movePlayers"), { text: said.get("movePlayers"), tone: "danger" }]);
-    const busy = item(asDrawn(dmMenuSections({ ...view, movingTo: "crypt" }), { ask: { id: "movePlayers", warning: "w", anyway: "a" }, said }), "movePlayers");
+    const busy = item(asDrawn(dmMenuSections({ ...view, movingTo: "crypt" }), { ask: { id: "movePlayers", about: "crypt", warning: "w", anyway: "a" }, said }), "movePlayers");
     assert.equal(busy.busy, true);
     assert.equal(busy.under, undefined);
   });

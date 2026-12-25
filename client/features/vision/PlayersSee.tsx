@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { Scene, ScenePreset } from "#shared/model.ts";
 import { Button } from "../../components/Button.tsx";
 import { useHeld } from "../../components/Held.tsx";
@@ -160,8 +160,12 @@ export function AskFirst(props: { question: string | null; label: string; busy?:
  * the control that asked it, so focus goes back to the choice the DM made
  * last, and `dismiss` closes a question without moving focus, for a
  * change that goes at once or a fold that closes over it.
+ *
+ * Its words come from the room as it stood when it asked, so it also closes
+ * once what they were `about` has changed (components/kinds/asking.ts
+ * aboutOf), as by another DM.
  */
-export function useAsk<T>(): {
+export function useAsk<T>(about: string): {
   asking: { text: string; change: T } | null;
   ask(text: string, change: T): void;
   answer(): T | null;
@@ -169,7 +173,8 @@ export function useAsk<T>(): {
   dismiss(): void;
   onKeyDown(e: KeyboardEvent<HTMLElement>): void;
 } {
-  const [asking, setAsking] = useState<{ text: string; change: T } | null>(null);
+  const [asked, setAsking] = useState<{ text: string; change: T; about: string } | null>(null);
+  const asking = asked?.about === about ? asked : null;
   const opener = useRef<HTMLElement | null>(null);
   const back = () => {
     const el = opener.current;
@@ -180,13 +185,21 @@ export function useAsk<T>(): {
     setAsking(null);
     back();
   };
+  const outdated = asked !== null && asking === null;
+  useEffect(() => {
+    if (!outdated) return;
+    setAsking(null);
+    // Nobody pressed anything, so the focus stays where it is, unless it was in the question.
+    if (document.activeElement === null || document.activeElement === document.body) back();
+    else opener.current = null;
+  }, [outdated]);
   return {
     asking,
     ask: (text, change) => {
       const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       // Focus on a question's own buttons is no control to go back to.
       if (!active?.closest("[data-ask-first]")) opener.current = active;
-      setAsking({ text, change });
+      setAsking({ text, change, about });
     },
     answer: () => {
       const change = asking?.change ?? null;

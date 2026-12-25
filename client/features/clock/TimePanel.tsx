@@ -6,6 +6,7 @@ import { Button } from "../../components/Button.tsx";
 import { Empty } from "../../components/Empty.tsx";
 import { Help, Section } from "../../components/Panel.tsx";
 import { Switch } from "../../components/Switch.tsx";
+import { useArmed } from "../../components/useArmed.ts";
 import { startInScrollBox } from "../../lib/reveal.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
@@ -106,7 +107,7 @@ function RunningClock(props: { clock: RoomClock; now: number; fight: boolean }) 
   const { clock } = props;
   const actions = useRoomActions();
   const [dialog, setDialog] = useState<"set" | "calendar" | null>(null);
-  const [stopArmed, setStopArmed] = useState(false);
+  const [stopArmed, setStopArmed] = useArmed(clock.id);
   const setButton = useRef<HTMLButtonElement>(null);
   const calendarButton = useRef<HTMLButtonElement>(null);
   return (

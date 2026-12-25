@@ -95,6 +95,7 @@ import { castFill } from "../cast/castStart.ts";
 import { sentAny } from "./start.ts";
 import { parseDamageOverride } from "./damageInput.ts";
 import { Loading } from "../../../components/Loading.tsx";
+import { useArmed } from "../../../components/useArmed.ts";
 import { saveRechargeSpendSchema } from "#shared/saveOutcomeContract.ts";
 import { LIMITS, serializedBytes } from "#shared/limits.ts";
 import { noticeWords, prepareSave, reconcileSave, resumeSaveEdits, saveEditable, SAVE_MEMORY_ONLY, OUTCOME_UNAVAILABLE, type SaveHistory, type SaveSession } from "./reopen.ts";
@@ -248,8 +249,9 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   const applies = useScoped(applySlot);
   // What the last Apply said of creatures the damage roll already landed on.
   const [asked, setAsked] = useState<SaveAsk | null>(null);
-  const [confirmDiscard, setConfirmDiscard] = useState(false);
-  const [confirmStartOver, setConfirmStartOver] = useState(false);
+  // This component outlives its page, so neither question goes on to the next one's.
+  const [confirmDiscard, setConfirmDiscard] = useArmed(page.id);
+  const [confirmStartOver, setConfirmStartOver] = useArmed(page.id);
   const [seenOpen, setSeenOpen] = useState(false);
   const [picking, setPicking] = useState(false);
   const [outcomeOpen, setOutcomeOpen] = useState(page.phase === "setup");

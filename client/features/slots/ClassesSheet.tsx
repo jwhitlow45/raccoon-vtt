@@ -7,8 +7,10 @@ import { Checkbox } from "../../components/Checkbox.tsx";
 import { DiscardQuestion, ONE_ROW, ONE_ROW_CANCEL } from "../../components/Dialog.tsx";
 import { FieldRow, Select } from "../../components/Field.tsx";
 import { Held } from "../../components/Held.tsx";
+import { aboutOf } from "../../components/kinds/asking.ts";
 import { Notice } from "../../components/Notice.tsx";
 import { Help } from "../../components/Panel.tsx";
+import { useArmed } from "../../components/useArmed.ts";
 import { UnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomUi } from "../../state/view.ts";
@@ -47,7 +49,6 @@ export function ClassesSheet(props: { character: Character; gone?: boolean; open
   const [opened] = useState(() => JSON.stringify(rows.map(({ key: _k, ...r }) => r)));
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [lowerArmed, setLowerArmed] = useState(false);
   const mounted = useRef(true);
   const addButton = useRef<HTMLButtonElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -73,13 +74,13 @@ export function ClassesSheet(props: { character: Character; gone?: boolean; open
     const next = key === "" ? null : body.current?.querySelector<HTMLElement>(`[data-class-row="${key}"] select`);
     (next ?? addButton.current)?.focus();
   }, [rows]);
-  // A change disarms the second tap, which then asks again.
-  useEffect(() => setLowerArmed(false), [typed]);
 
   // The rows as Save would send them now, so the lines and the button go with a level still being typed.
   const now = rows.map((r) => ({ ...r, level: levels.typed[r.key] ?? r.level }));
   const shown = preview(now, character.level);
   const lower = lowering(character.name, character.level, now);
+  // A change disarms the second tap, which then asks again. So does one of the character's level from elsewhere, which the words name.
+  const [lowerArmed, setLowerArmed] = useArmed(aboutOf(character.id, typed, lower));
   const patch = props.gone ? null : savePatch(now, character.level);
   const pick = pickLine(now);
 

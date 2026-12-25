@@ -346,11 +346,12 @@ describe("what a pick does (design-v1-qol.md 5, Acting, D-261106-144)", () => {
   });
 
   test("a menu item's row draws it as the menu does: asked, refused, waiting or off", () => {
-    const item = { id: "movePlayers", busy: false, disabled: false };
-    const asked = { id: "movePlayers", warning: "Fog is off on Crypt.", anyway: "Move anyway" };
+    const item = { id: "movePlayers", about: "crypt", busy: false, disabled: false };
+    const asked = { id: "movePlayers", about: "crypt", warning: "Fog is off on Crypt.", anyway: "Move anyway" };
     assert.equal(itemLook(undefined, asked, new Map()), null, "a row that is no menu item");
     assert.deepEqual(itemLook(item, null, new Map()), { inert: false });
     assert.deepEqual(itemLook(item, asked, new Map()), { title: "Move anyway", under: { text: "Fog is off on Crypt.", tone: "warning" }, inert: false });
+    assert.deepEqual(itemLook({ ...item, about: "hall" }, asked, new Map()), { inert: false }, "the DM looks at another scene by now, which nobody asked about");
     assert.deepEqual(itemLook(item, null, new Map([["movePlayers", "Players not moved: the scene was deleted."]])), { under: { text: "Players not moved: the scene was deleted.", tone: "danger" }, inert: false });
     const busy = { ...item, busy: true, under: { text: "Moving players…", tone: "busy" as const } };
     assert.deepEqual(itemLook(busy, asked, new Map([["movePlayers", "no"]])), { under: { text: "Moving players…", tone: "busy" }, inert: true }, "a second Enter is refused while it waits");

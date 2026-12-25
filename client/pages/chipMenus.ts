@@ -77,7 +77,7 @@ export type ChipAnswer = { t: "taken" } | { t: "refused"; words: string };
  * says yes. `wait`: sent, and the answer settles with its words.
  * `opened`: a dialog, sheet, page or preview took focus.
  */
-export type ChipRunResult = { t: "done" } | { t: "ask"; warning: string; anyway: string } | { t: "wait"; answer: Promise<ChipAnswer> } | { t: "opened" };
+export type ChipRunResult = { t: "done" } | { t: "ask"; about: string; warning: string; anyway: string } | { t: "wait"; answer: Promise<ChipAnswer> } | { t: "opened" };
 
 export type ChipRun = (env: ChipEnv, opts?: { confirmed?: boolean }) => ChipRunResult;
 
@@ -98,6 +98,8 @@ export type ChipItem = {
   disabled?: boolean;
   busy?: boolean;
   under?: ChipUnder;
+  /** What it acts on, for one that may ask first: the scene's id. Its id and its words may stay as they are while it comes to mean another scene. */
+  about?: string;
   /** The part hidden on this device that takes the item with it, marked on the drawn item for the parts markup test (D-261127-631). */
   part?: ModuleId;
   run: ChipRun;
@@ -244,7 +246,7 @@ function overtakenBy(room: MoveRoom, targetId: string): "floor" | "scene" {
 function moveRun(scene: Scene, reveal: boolean): ChipRun {
   return (env, opts) => {
     const step = movePlayers(env.actions, scene, env.moveRoom, { confirmed: opts?.confirmed === true, reveal, quiet: true });
-    if (step.t === "ask") return { t: "ask", warning: step.warning, anyway: reveal ? CHIP_WORDS.showAnyway : CHIP_WORDS.moveAnyway };
+    if (step.t === "ask") return { t: "ask", about: scene.id, warning: step.warning, anyway: reveal ? CHIP_WORDS.showAnyway : CHIP_WORDS.moveAnyway };
     return { t: "wait", answer: step.answer.then((answer) => moveWords(answer, overtakenBy(env.moveRoom, scene.id))) };
   };
 }
@@ -287,7 +289,7 @@ export function blackoutItems(view: DmMenuView): ChipItem[] {
   const items: ChipItem[] = [{ id: "endBlackout", kind: "endBlackout", title: CHIP_WORDS.endBlackout, role: "action", description: CHIP_WORDS.endBlackoutDescription, run: send({ t: "view.blackout", blackout: false }) }];
   const scene = view.viewing;
   if (scene && (elsewhere(view) || revealOut(view))) {
-    items.push({ id: "showPlayers", kind: "showPlayers", title: showPlayers(placeOf(scene)), role: "action", description: CHIP_WORDS.showPlayersDescription, ...moving(view, revealOut(view)), run: moveRun(scene, true) });
+    items.push({ id: "showPlayers", kind: "showPlayers", title: showPlayers(placeOf(scene)), role: "action", description: CHIP_WORDS.showPlayersDescription, ...moving(view, revealOut(view)), about: scene.id, run: moveRun(scene, true) });
   }
   return items;
 }
@@ -346,7 +348,7 @@ export function dmMenuSections(view: DmMenuView): ChipSection[] {
     run: followRun(!view.follow),
   });
   if (scene && away) {
-    screens.push({ id: "movePlayers", kind: "movePlayers", title: CHIP_WORDS.movePlayers, role: "action", note: onScene(placeOf(scene)), ...moving(view, moveOut(view)), run: moveRun(scene, false) });
+    screens.push({ id: "movePlayers", kind: "movePlayers", title: CHIP_WORDS.movePlayers, role: "action", note: onScene(placeOf(scene)), ...moving(view, moveOut(view)), about: scene.id, run: moveRun(scene, false) });
     // Off on a floor players have not reached, it says why on screen as an off item does, and not to a screen reader alone (design 7.3, ViewControls.tsx's notice).
     if (sibling) screens.push({ id: "bringEveryone", kind: "bringEveryone", title: CHIP_WORDS.bringEveryone, role: "action", disabled: !view.playersHoldHere || !view.focusHere, ...(unreached !== null ? { description: unreached, under: { text: unreached, tone: "note" } } : {}), run: bringRun(scene.id) });
   } else if (scene) {
@@ -481,16 +483,22 @@ export function youMenuSections(view: YouMenuView): ChipSection[] {
 
 // ---------------------------------------------------------------- the menu's own asking and answers
 
-/** A run that asked, armed in the open menu: its item, the warning, and the anyway words. */
-export type ChipAsk = { id: string; warning: string; anyway: string };
+/** A run that asked, armed in the open menu: its item with what that acted on, the warning, and the anyway words. */
+export type ChipAsk = { id: string; about: string; warning: string; anyway: string };
 
 export const anywayId = (id: string) => `${id}:anyway`;
 export const cancelId = (id: string) => `${id}:cancel`;
 
+/** Whether the question that stands is this item's, about what it acts on now. */
+export function asksFor(ask: Pick<ChipAsk, "id" | "about"> | null, item: Pick<ChipItem, "id" | "about">): boolean {
+  return ask !== null && ask.id === item.id && ask.about === item.about;
+}
+
 /**
  * The sections as the open menu draws them (design-v1-qol.md 4, C2's move, D-261106-136):
  * an item that asked stands as its anyway item, the warning under its
- * words and as its description, then Cancel. An item a refusal answered
+ * words and as its description, then Cancel. One that acts on another scene
+ * by now stands as it did before it asked. An item a refusal answered
  * shows why, under its words and as its description, until it is pressed
  * again or the menu closes.
  */
@@ -499,7 +507,7 @@ export function asDrawn(sections: readonly ChipSection[], host: { ask: ChipAsk |
     ...s,
     items: s.items.flatMap((item): ChipItem[] => {
       const ask = host.ask;
-      if (ask && ask.id === item.id && !item.busy) {
+      if (ask && asksFor(ask, item) && !item.busy) {
         return [
           { ...item, id: anywayId(item.id), title: ask.anyway, note: undefined, description: ask.warning, under: { text: ask.warning, tone: "warning" }, run: (env) => item.run(env, { confirmed: true }) },
           { id: cancelId(item.id), kind: "cancel", title: CHIP_WORDS.cancel, role: "action", run: () => DONE },

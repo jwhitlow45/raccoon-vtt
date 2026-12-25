@@ -5,6 +5,7 @@ import type { OpOf } from "#shared/protocol.ts";
 import { sceneWalls } from "#shared/rules/walls.ts";
 import { Button } from "../../components/Button.tsx";
 import { Checkbox } from "../../components/Checkbox.tsx";
+import { aboutOf } from "../../components/kinds/asking.ts";
 import { Loading, useDelayed } from "../../components/Loading.tsx";
 import { Help, Note, Section } from "../../components/Panel.tsx";
 import { Segmented } from "../../components/Segmented.tsx";
@@ -13,6 +14,7 @@ import { usePressInPlace } from "../../components/pressInPlace.ts";
 import { useHeldRows, usePressGuard, useRowPlaces, type HeldRows } from "../../components/rowsInPlace.ts";
 import { SettingRow } from "../../components/SettingRow.tsx";
 import { Switch } from "../../components/Switch.tsx";
+import { useAsked } from "../../components/useArmed.ts";
 import { isComposing } from "../../lib/composing.ts";
 import { handFocusOn } from "../../lib/handFocus.ts";
 import { displayName } from "../../lib/scene.ts";
@@ -182,7 +184,7 @@ export function VisionSettings(props: { scene: Scene; wallless: boolean }) {
   const choice = playersSeeOf(scene);
   const explored = useRoomView((s) => (s.floorView ? exploredHere(s.floorView, scene.id) : false));
   const store = useRoomStore();
-  const ask = useAsk<{ where: "preset" | "fold"; intent: PlayersSeeIntent }>();
+  const ask = useAsk<{ where: "preset" | "fold"; intent: PlayersSeeIntent }>(aboutOf(scene.id, choice, explored));
   const fold = useFold(choice === "custom");
 
   const send = (intent: PlayersSeeIntent) => {
@@ -309,7 +311,7 @@ function SightRow(props: { scene: Scene; working: SightChoice | null }) {
   const help = SIGHT_CHOICES.find((c) => c.value === choice)?.help;
   const holdersExplored = useRoomView((s) => (s.floorView ? holdersExploredHere(s.floorView, scene.id) : false));
   const store = useRoomStore();
-  const ask = useAsk<boolean>();
+  const ask = useAsk<boolean>(aboutOf(scene.id, choice, holdersExplored));
   // The patch carries party vision and the light as the store has them as it goes, which an open question may have outlived.
   const send = (perPlayer: boolean) => {
     const now = store.getState().floorView?.scenes[scene.id] ?? scene;
@@ -376,7 +378,8 @@ function HolderList(props: { sceneId: string; busy: boolean }) {
   const holders = useRoomView((s) => s.floorView?.holders);
   const rows = useMemo(() => holderRows({ members: members ?? {}, holders: holders ?? {} }, sceneId), [members, holders, sceneId]);
   const [refusal, setRefusal] = useState<string | null>(null);
-  const [asking, setAsking] = useState<string | null>(null);
+  // Another DM may untick the player first, and there is nothing to ask then.
+  const [asking, setAsking] = useAsked<string>((id) => (rows.some((r) => r.memberId === id && r.on) ? aboutOf(sceneId, id) : null));
   const boxes = useRef(new Map<string, HTMLInputElement>());
   const nameId = useId();
   const underId = useId();

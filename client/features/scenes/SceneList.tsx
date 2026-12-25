@@ -3,7 +3,7 @@ import type { Scene } from "#shared/model.ts";
 import { mainFloorId } from "#shared/rules/floors.ts";
 import { LIMITS } from "#shared/limits.ts";
 import { useSceneLoading } from "../../canvas/SceneLoading.tsx";
-import { Act, ActionRow, Fold, GoRow, Leave, Line, Main, OpenLine, Together, Type } from "../../components/kinds/index.ts";
+import { aboutOf, Act, ActionRow, Fold, GoRow, Leave, Line, Main, OpenLine, Together, Type } from "../../components/kinds/index.ts";
 import { ListHead } from "../../components/ListHead.tsx";
 import { Loading, useDelayed } from "../../components/Loading.tsx";
 import { useMovedFocus } from "../../components/movedFocus.ts";
@@ -11,6 +11,7 @@ import { Note } from "../../components/Panel.tsx";
 import { useQuestionUnder } from "../../components/questionUnder.ts";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { Tag } from "../../components/Tag.tsx";
+import { useAsked } from "../../components/useArmed.ts";
 import { refitOn } from "../../components/WholeParts.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { GAPS } from "../../lib/kindLooks.ts";
@@ -66,9 +67,6 @@ export function SceneList(props: {
     return counts;
   }, [allScenes]);
   const [arranging, setArranging] = useState(false);
-  const [confirmMove, setConfirmMove] = useState<string | null>(null);
-  /** The question opens low in a sheet or under its foot, so the list scrolls for it. */
-  const question = useQuestionUnder(confirmMove);
   const [renaming, setRenaming] = useState<string | null>(null);
   /** The folder whose Rename takes the focus back as its form goes. After a rename it is another folder's, by its new name. */
   const renamed = useRef<string | null>(null);
@@ -82,7 +80,16 @@ export function SceneList(props: {
   const mover = useMovePlayers();
   const movingTo = mover.shownMovingTo;
   const moving = movingTo !== null && allScenes ? mainFloorId({ scenes: allScenes }, movingTo) : movingTo;
-  const warningFor = mover.question;
+  const warningFor = (row: Scene) => mover.question(props.moveTarget?.(row) ?? row);
+  /** The scene whose Move players asked, for as long as what it warns of holds: another DM may turn the fog on, move the players there or delete the scene. */
+  const [confirmMove, setConfirmMove] = useAsked<string>((id) => {
+    const row = scenes.find((s) => s.id === id);
+    const warning = row && id !== playerSceneId ? warningFor(row) : null;
+    return row && warning !== null ? aboutOf(id, (props.moveTarget?.(row) ?? row).id, warning) : null;
+  });
+  /** The question opens low in a sheet or under its foot, so the list scrolls for it. */
+  const question = useQuestionUnder(confirmMove);
+  const stood = useRef<string | null>(null);
 
   /** The scene whose Move players or question goes with the press on it. The focus then stays in that scene's row. */
   const answered = useRef<string | null>(null);
@@ -101,7 +108,9 @@ export function SceneList(props: {
   };
   const underWay = mover.movingTo !== null;
   useLayoutEffect(() => {
-    const id = answered.current;
+    // One that closed by itself, over what it warned of, takes the focus with it just the same.
+    const id = answered.current ?? (confirmMove === null ? stood.current : null);
+    stood.current = confirmMove;
     if (id === null) return;
     if (!underWay) answered.current = null;
     if (document.activeElement !== null && document.activeElement !== document.body) return;
@@ -183,7 +192,7 @@ export function SceneList(props: {
               <div role="group" aria-label={`Move players to ${name}?`} tabIndex={-1} style={{ outline: "none" }}>
                 <Together>
                   <div role="alert">
-                    <Note>{warningFor(props.moveTarget?.(scene) ?? scene)}</Note>
+                    <Note>{warningFor(scene)}</Note>
                   </div>
                   <ActionRow leave={<Leave onClick={() => dropQuestion(scene.id)}>Cancel</Leave>} main={<Main onClick={() => movePlayers(scene, true)}>Move anyway</Main>} />
                 </Together>
