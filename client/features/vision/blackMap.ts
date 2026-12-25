@@ -1,6 +1,7 @@
 import { sightOf, viewMapsOf } from "#shared/keys.ts";
-import type { RoomState, Scene } from "#shared/model.ts";
-import { parseSenses, type Senses } from "#shared/rules/vision.ts";
+import { FOG_SUBCELLS, type FogTile, type RoomState, type Scene } from "#shared/model.ts";
+import { decodeTile, getBit, TILE_SUB } from "#shared/rules/fog.ts";
+import { parseSenses, seenFogBits, type Senses } from "#shared/rules/vision.ts";
 import { visionOn } from "./sightMode.ts";
 
 /*
@@ -17,20 +18,36 @@ import { visionOn } from "./sightMode.ts";
  */
 export const BLACK_MS = 3_000;
 
-type Tiles = Readonly<Record<string, unknown>> | undefined;
-
-/** Whether a map of tiles holds one of the scene. A tile with nothing revealed or seen in it is never kept (shared/model.ts FogTile, SightTile). */
-function anyTile(tiles: Tiles, sceneId: string): boolean {
-  const prefix = `${sceneId}:`;
-  for (const key in tiles) if (key.startsWith(prefix)) return true;
+/**
+ * Whether a map of tiles shows a spot of the scene inside its map. A tile
+ * with nothing in it is never kept (shared/model.ts FogTile, SightTile), but
+ * a map made smaller keeps the tiles past its new edges, whole or in part,
+ * and nobody sees those. `bitsOf` reads a tile in the fog's bit layout, null
+ * for one that can't be read, which draws as black.
+ */
+function anySpot<T>(tiles: Readonly<Record<string, T | undefined>> | undefined, scene: Pick<Scene, "id" | "bounds">, bitsOf: (tile: T) => Uint8Array | null): boolean {
+  const prefix = `${scene.id}:`;
+  for (const key in tiles) {
+    const tile = tiles[key];
+    if (!tile || !key.startsWith(prefix)) continue;
+    const [tx = NaN, ty = NaN] = key.slice(prefix.length).split(",").map(Number);
+    const right = Math.min(TILE_SUB, scene.bounds.w * FOG_SUBCELLS - tx * TILE_SUB);
+    const foot = Math.min(TILE_SUB, scene.bounds.h * FOG_SUBCELLS - ty * TILE_SUB);
+    if (!(right > 0 && foot > 0)) continue;
+    const bits = bitsOf(tile);
+    if (!bits) continue;
+    for (let y = 0; y < foot; y++) for (let x = 0; x < right; x++) if (getBit(bits, x, y)) return true;
+  }
   return false;
 }
 
+const fogBits = (tile: FogTile) => decodeTile(tile.bits);
+
 /** Whether nothing of the scene's map shows in this copy: it has fog, no spot is revealed or explored, and with party vision nobody sees one now. */
-export function mapIsBlack(view: RoomState, scene: Pick<Scene, "id" | "fogEnabled" | "vision">): boolean {
+export function mapIsBlack(view: RoomState, scene: Pick<Scene, "id" | "fogEnabled" | "vision" | "bounds">): boolean {
   if (!scene.fogEnabled) return false;
-  if (anyTile(view.fogTiles, scene.id) || anyTile(view.exploredTiles, scene.id) || anyTile(viewMapsOf(view).exploredAny, scene.id)) return false;
-  return !(visionOn(scene) && anyTile(sightOf(view), scene.id));
+  if ([view.fogTiles, view.exploredTiles, viewMapsOf(view).exploredAny].some((tiles) => anySpot(tiles, scene, fogBits))) return false;
+  return !(visionOn(scene) && anySpot(sightOf(view), scene, seenFogBits));
 }
 
 /** Whether a creature sees nothing on a scene that is Dark for want of a light: it carries none and has no sense that does without. */
