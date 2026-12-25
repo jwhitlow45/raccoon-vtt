@@ -87,7 +87,7 @@ panelFile("focus and group lines", () => {
         await dm.keyboard.down("Shift");
         await tapToken(dm, run.bog.at);
         await dm.keyboard.up("Shift");
-        await (await barControl(dm.getByRole("dialog", { name: "2 selected tokens" }), "More")).click();
+        await (await barControl(dm.getByRole("dialog", { name: "2 selected tokens" }), /^More for /)).click();
         const more = dm.getByRole("dialog", { name: "2 tokens" });
         const owners = more.locator("section").filter({ has: dm.getByRole("heading", { name: "Owners", exact: true }) });
         await owners.getByText("Pat", { exact: true }).waitFor();

@@ -599,11 +599,11 @@ describe("raccoon-vtt dialogs at the larger interface sizes", { timeout: 600_000
         await closeDialog(blockEditor);
         await page.getByRole("button", { name: "Back to Thorn", exact: true }).click();
 
-        // SheetDialog: More, for the goblin and the orc together, picked with a Shift box over both.
+        // SheetDialog: the header's dots, for the goblin and the orc together, picked with a Shift box over both.
         await closeSheet(phone);
         await page.keyboard.press("Escape");
         await boxSelect({ x: run.orc.x - 1, y: run.orc.y - 1 }, { x: run.goblin.x + 2, y: run.goblin.y + 2 });
-        await (await barControl(page.locator('[role="dialog"][data-bar-mode]'), "More")).click();
+        await (await barControl(page.locator('[role="dialog"][data-bar-mode]'), /^More for /)).click();
         const more = page.getByRole("dialog", { name: "2 tokens" });
         await checkDialog(more, `${label}, 2 tokens`, null);
         await shoot("group-more");
