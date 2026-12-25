@@ -1,15 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { CHUNK_CELLS, type BuildChunk, type InitEntry, type RoomState, type Token } from "#shared/model.ts";
+import { playersSee } from "#shared/rules/floors.ts";
 import { encodeHeights } from "#shared/rules/heights.ts";
 import { chance, character, entry, int, member, pick, rng, room, scene, token } from "#shared/testutil.ts";
 import type { Camera, Insets, Size } from "../lib/camera.ts";
 import type { ViewToken } from "../lib/scene.ts";
 import { isometric, TOP_DOWN, type View } from "../lib/view.ts";
 import { DrawnHeightsMemo, standsFor } from "./boardPick.ts";
-import { firstBoard, firstSight, hasCome, openlyPartys, opensOn, type Opens } from "./firstSight.ts";
+import { firstBoard, firstSight, goesOut, openlyPartys, opensOn, type FirstSight, type Opens, type Outgoing } from "./firstSight.ts";
 import { focusOnToken } from "./firstView.ts";
-import { acrossFirst, fitUnder, holdViewStill, openFirst, openSceneCamera, opensForPlayers, refitted, SETTLE_MS, settleNow, stillWaits, type Board, type Fit, type Settle } from "./sceneCamera.ts";
+import { acrossFirst, fitScene, fitUnder, holdViewStill, openFirst, openSceneCamera, refitted, SETTLE_MS, settleNow, type Board, type Fit, type Settle } from "./sceneCamera.ts";
 
 /*
  * What a first view may read on a map whose view goes to the players
@@ -50,7 +51,7 @@ function hill(sceneId: string, at: { x: number; y: number }, feet: number): Buil
 
 const FLOORS = ["ground", "upper"] as const;
 
-/** A page's canvas, a DM's unless told otherwise, with the opening, the refit, the switch of view and the opening anew run as Stage's effects run them. */
+/** A page's canvas, a DM's unless told otherwise, with the opening, the refit, the switch of view, the opening anew and what goes out run as Stage's effects run them. */
 class Page {
   state: RoomState;
   shared: boolean;
@@ -67,6 +68,8 @@ class Page {
   readonly #fitted = { current: null as Fit | null };
   readonly #settle = { current: null as Settle | null };
   readonly #cameraScene = { current: null as string | null };
+  #refitScene: string | null = null;
+  #wasShared = false;
   readonly #viewSeen = { current: TOP_DOWN as View };
   readonly #heights = { own: new DrawnHeightsMemo(), shared: new DrawnHeightsMemo() };
 
@@ -87,24 +90,42 @@ class Page {
     return this.state.scenes[this.floor]!;
   }
 
-  #sight() {
+  #sight(shared = this.shared): FirstSight {
     const tokens = new Map(Object.values(this.state.tokens).filter((t) => t.sceneId === this.floor).map((t) => [t.id, t as ViewToken]));
-    return firstSight({ shared: this.shared, room: this.state, scene: this.#scene, role: this.role, fog: this.#scene.fogEnabled, lowPower: false, tokens, heights: this.#heights });
+    return firstSight({ shared, room: this.state, scene: this.#scene, role: this.role, fog: this.#scene.fogEnabled, lowPower: false, tokens, heights: this.#heights });
   }
 
-  #board(): Board {
-    return firstBoard(this.#sight(), { size: this.size, bounds: this.#scene.bounds, bars: this.bars, view: this.view, ui: 1, held: null }, () => true);
+  #board(sight = this.#sight()): Board {
+    return firstBoard(sight, { size: this.size, bounds: this.#scene.bounds, bars: this.bars, view: this.view, ui: 1, held: null }, () => true);
+  }
+
+  #first(sight: FirstSight): Fit {
+    const { focus, waits } = opensOn(sight, this.#opens());
+    return openFirst(this.#board(sight), null, focus, [], waits);
   }
 
   #open(): Fit {
     this.#settle.current = { until: this.now + SETTLE_MS, shows: false, lineUntil: this.now + SETTLE_MS, opening: true };
-    const { focus, waits } = opensOn(this.#sight(), this.#opens());
-    return openFirst(this.#board(), null, focus, [], { shared: this.shared, waits });
+    return this.#first(this.#sight());
   }
 
   #opens(): Opens {
     const { bounds } = this.#scene;
     return { ...this.state, role: this.role, scene: this.#scene, target: { x: 0, y: 0, width: bounds.w, height: bounds.h }, owns: (t) => "ref" in t.actor && t.actor.ref === "thorn", ground: this.ground };
+  }
+
+  /** What Follow me or the table display's switch sends now, with this much of the map clear on this screen. */
+  out(clear = this.bars): Outgoing | null {
+    return goesOut({
+      live: { camera: this.camera, viewport: this.size, view: this.view }, clear, unmoved: this.#standing()?.first !== undefined, seen: playersSee(this.state, this.floor),
+      first: () => ({ fit: this.#first(this.#sight(true)), bars: this.bars }),
+    });
+  }
+
+  /** Fit the map, pressed. */
+  fitWhole() {
+    this.#fitted.current = fitScene(this.#board(this.#sight(false)));
+    this.#cam.current = this.#fitted.current.cam;
   }
 
   /** The viewer's own pan. */
@@ -125,8 +146,8 @@ class Page {
       size: this.size, scene: this.#scene, shown, viewSeen: this.#viewSeen, cameraScene: this.#cameraScene, pendingCam: { current: null }, fitted: this.#fitted, cam: this.#cam, settle: this.#settle,
       groundUnder: () => 0, fit: () => this.#open(), setCam,
     });
-    const sight = this.#sight();
-    const selected = () => (this.#standing()?.first ? sight.tokens.get(this.selected ?? "") : undefined);
+    const sight = this.#sight(false);
+    const selected = () => sight.tokens.get(this.selected ?? "");
     holdViewStill({
       shown: this.view, viewSeen: this.#viewSeen, pendingCam: { current: null }, cam: this.#cam, size: { current: this.size }, fitted: this.#fitted, insets: this.bars,
       pick: (view, camera, s) => sight.pick(view, camera, s.height),
@@ -140,23 +161,25 @@ class Page {
       setCam,
     });
     const standing = this.#standing();
-    if (standing) {
+    if (standing && this.#refitScene === this.floor) {
       this.#settle.current = settleNow(standing, this.#board(), this.#settle.current, this.now, () => false);
       const next = refitted(standing, this.#board(), this.#settle.current, this.now, () => []);
       if (next) [this.#fitted.current, this.#cam.current] = [next, next.cam];
     }
-    const now = this.#standing();
-    if (opensForPlayers(now, this.shared) || (stillWaits(now, this.floor) && hasCome(this.#sight(), this.#opens()))) {
+    this.#refitScene = this.floor;
+    const first = this.#standing()?.first;
+    if (first && ((this.shared && !this.#wasShared) || (first.opened.waits && !opensOn(this.#sight(), this.#opens()).waits))) {
       this.#fitted.current = this.#open();
       this.#cam.current = this.#fitted.current.cam;
     }
+    this.#wasShared = this.shared;
   }
 }
 
 type R = ReturnType<typeof rng>;
 const spot = (r: R) => ({ x: int(r, 0, 28), y: int(r, 0, 18) });
 
-/** A party on two floors, as every player sees it, with a rider on a mount only the DM may hold. */
+/** A party on two floors of the players' scene, as every player sees it, with a rider on a mount only the DM may hold. The upper floor is open in half of them, and where one of the party stands on it. */
 function table(r: R, fogEnabled: boolean): RoomState {
   const floor = (id: string, level: number) => scene(id, { name: "Keep", bounds: { w: 30, h: 20 }, fogEnabled, floor: { of: "ground", level, name: id } });
   const tokens: RoomState["tokens"] = {};
@@ -165,6 +188,8 @@ function table(r: R, fogEnabled: boolean): RoomState {
     tokens[id] = token(id, { ...spot(r), sceneId: pick(r, FLOORS), kind: "pc", elevation: pick(r, [0, 0, 20]), actor: { ref: "thorn" }, attached: { to: "mount", kind: "ride" } });
   }
   return room({
+    meta: { ...room().meta, playerSceneId: "ground" },
+    openFloors: chance(r, 0.5) ? { upper: { sceneId: "upper", rev: 0 } } : {},
     members: { dm: member("dm", "dm"), pat: member("pat") },
     characters: { thorn: character("thorn", { ownerIds: ["pat"] }), villain: character("villain", { ownerIds: [] }) },
     scenes: { ground: floor("ground", 0), upper: floor("upper", 1) },
@@ -174,7 +199,7 @@ function table(r: R, fogEnabled: boolean): RoomState {
   });
 }
 
-/** Adds, moves or takes away what the players do not know: a hidden creature, a stranger, the mount under a rider, and ground under the fog. */
+/** Adds, moves or takes away what the players do not know: a hidden creature, a stranger, the mount under a rider, and ground under the fog or on a floor they have not reached. */
 function secrets(r: R, state: RoomState): RoomState {
   const tokens: RoomState["tokens"] = {};
   const put = (id: string, more: Partial<Token>) => {
@@ -189,32 +214,35 @@ function secrets(r: R, state: RoomState): RoomState {
   put("lent", { actor: inline, ownerIds: ["pat"], nameHidden: true });
   put("spy", { kind: "pc", actor: { ref: "villain" }, ownerIds: ["pat"] });
   for (const [id, t] of Object.entries(state.tokens)) if (id.startsWith("party")) tokens[id] = t;
-  const buildChunks = state.scenes.ground!.fogEnabled ? { "ground:0,0": hill("ground", spot(r), pick(r, [10, 40])), "upper:0,0": hill("upper", spot(r), 30) } : state.buildChunks;
+  const fogged = state.scenes.ground!.fogEnabled;
+  const buildChunks = { ...state.buildChunks };
+  if (fogged) buildChunks["ground:0,0"] = hill("ground", spot(r), pick(r, [10, 40]));
+  if (fogged || !playersSee({ ...state, tokens }, "upper")) buildChunks["upper:0,0"] = hill("upper", spot(r), 30);
   return { ...state, tokens, buildChunks };
 }
 
-test("nothing the players do not know moves a first view that goes out to them: opening, refit, turn, switch of view and of floor", () => {
-  const seen = new Set<string>();
+const STEPS = ["secrets", "secrets", "party", "share", "share", "size", "bars", "view", "view", "floor", "select"] as const;
+
+test("nothing the players do not know is in what goes out of a map nobody has moved, whatever its screen read or showed before", () => {
+  const seen = new Map<string, number>();
   for (let seed = 1; seed <= 1500; seed++) {
     const r = rng(seed);
     let plain = table(r, chance(r, 0.5));
-    const start = secrets(r, plain);
     const size = pick(r, [PHONE, DESK]);
     const view = pick(r, [TOP_DOWN, isometric(0), isometric(2)]);
-    // A page that opened before its view went anywhere may have opened on a secret, and opens anew as it does.
-    const late = chance(r, 0.3);
-    const known = new Page(plain, !late, size, view);
-    const whole = new Page(start, !late, size, view);
-    const both = (change: (dm: Page) => void) => {
-      for (const dm of [known, whole]) {
-        change(dm);
-        dm.commit();
-      }
+    const start = secrets(r, plain);
+    let shared = chance(r, 0.5);
+    const known = new Page(plain, shared, size, view);
+    const whole = new Page(start, shared, size, view);
+    const check = (what: string) => {
+      // One of the party who plays under no name opens the floor they stand on, and the players hold it then.
+      if (playersSee(known.state, known.floor) !== playersSee(whole.state, whole.floor)) return;
+      assert.deepEqual(whole.out(), known.out(), `seed ${seed}: ${what}`);
+      if (known.out()) seen.set(what, (seen.get(what) ?? 0) + 1);
     };
-    if (late) both((dm) => { dm.shared = true; });
-    assert.deepEqual(whole.camera, known.camera, `seed ${seed}: as it opens${late ? " to the players" : ""}`);
-    for (let step = 1; step <= 8; step++) {
-      const what = pick(r, ["secrets", "secrets", "party", "size", "bars", "view", "view", "floor", "select"] as const);
+    check("open");
+    for (let step = 1; step <= 10; step++) {
+      const what = pick(r, STEPS);
       const wait = pick(r, [16, 300, SETTLE_MS + 1]);
       const next = { size: pick(r, [PHONE, DESK, { width: 844, height: 390 }]), top: pick(r, [52, 88, 140]), view: pick(r, [TOP_DOWN, isometric(0), isometric(1), isometric(2)]), secret: pick(r, ["lurker", "masked", "lent", "mount"]) };
       const chosen = Object.keys(plain.tokens)[0] ?? null;
@@ -225,57 +253,136 @@ test("nothing the players do not know moves a first view that goes out to them: 
         known.state = plain;
       }
       if (what === "secrets" || what === "party") whole.state = secrets(r, plain);
-      both((dm) => {
+      if (what === "share") shared = !shared;
+      for (const dm of [known, whole]) {
         dm.now += wait;
+        dm.shared = shared;
         if (what === "size") dm.size = next.size;
         if (what === "bars") dm.bars = { ...dm.bars, top: next.top };
         if (what === "view") dm.view = next.view;
         if (what === "floor") dm.floor = dm.floor === "ground" ? "upper" : "ground";
-        // Whoever the DM has picked, a token the players do not know counts as none.
         if (what === "select") dm.selected = mine ? chosen : dm === whole ? next.secret : null;
-      });
-      seen.add(what);
-      assert.deepEqual(whole.camera, known.camera, `seed ${seed}, step ${step}: ${what}`);
+        const was = dm.camera;
+        dm.commit();
+        if (what === "floor") assert.equal(dm.camera, was, `seed ${seed}: floors line up, so a switch keeps the camera`);
+        const sent = what === "share" && shared ? dm.out() : null;
+        if (sent) assert.deepEqual(dm.camera, sent.live.camera, `seed ${seed}: the DM sees what the players are sent`);
+      }
+      check(what);
     }
   }
-  assert.equal(seen.size, 7, "every kind of step ran");
+  assert.equal(seen.size, new Set(STEPS).size + 1, "every kind of step ran");
+  for (const [what, times] of seen) assert.ok(times > 200, `${what}: ${times} compared`);
 });
 
-test("a map that goes nowhere opens on whoever acts, hidden or not, and opens anew on the party once it goes to the players", () => {
+describe("what goes out of a DM's map", () => {
   const thorn = token("thorn", { sceneId: "ground", x: 4, y: 4, kind: "pc", actor: { ref: "thorn" } });
   const lurker = token("lurker", { sceneId: "ground", x: 22, y: 14, visibility: "dm" });
-  const state = { ...table(rng(1), true), tokens: { thorn, lurker }, encounter: { rev: 0, round: 1, activeEntryId: "e1", entries: [entry("e1", { tokenId: "lurker" })] } };
-  const middle = (dm: Page) => Math.round((195 - dm.camera.x) / dm.camera.scale - 0.5);
-  const dm = new Page(state, false, PHONE, TOP_DOWN);
-  assert.equal(middle(dm), 22);
-  dm.shared = true;
-  dm.commit();
-  const opened = new Page(state, true, PHONE, TOP_DOWN);
-  assert.deepEqual(dm.camera, opened.camera);
-  assert.notEqual(middle(dm), 22);
-  // Once only: a view already picked for them stays.
-  const { camera } = dm;
-  dm.commit();
-  assert.deepEqual(dm.camera, camera);
-});
+  const flat = (more: Partial<RoomState> = {}): RoomState => ({ ...table(rng(1), false), buildChunks: {}, openFloors: { upper: { sceneId: "upper", rev: 0 } }, encounter: null, tokens: { thorn, lurker }, ...more });
+  const lurks = { rev: 0, round: 1, activeEntryId: "e1", entries: [entry("e1", { tokenId: "lurker" })] };
+  const change = (dm: Page, next: Partial<Pick<Page, "shared" | "size" | "view" | "floor" | "selected" | "state">>) => {
+    Object.assign(dm, next);
+    dm.now += 60_000;
+    dm.commit();
+  };
 
-test("only a first view picked from all the DM holds opens anew for the players, never one a hand has moved", () => {
-  const board: Board = { size: PHONE, bounds: { w: 30, h: 20 }, bars: { top: 52, right: 0, bottom: 60, left: 0 }, view: TOP_DOWN, ui: 1, held: null, lift: () => 0 };
-  const focus = { group: { x: 0, y: 0, width: 30, height: 20 }, anchor: { x: 14.5, y: 9.5, width: 1, height: 1 } };
-  const own = openFirst(board, null, focus, []);
-  assert.equal(opensForPlayers(own, true), true);
-  assert.equal(opensForPlayers(own, false), false);
-  assert.equal(opensForPlayers(openFirst(board, null, focus, [], { shared: true }), true), false);
-  assert.equal(opensForPlayers(null, true), false, "a map a hand has moved stands on no fit");
-  const { first: _first, ...plain } = own;
-  assert.equal(opensForPlayers(plain, true), false, "Fit the map is the DM's own press");
-  // What it opened with stays with it through a refit and a switch.
-  const settle: Settle = { until: SETTLE_MS, shows: false, lineUntil: SETTLE_MS };
-  for (const shared of [true, false]) {
-    const opened = openFirst(board, null, focus, [], { shared });
-    assert.equal(refitted(opened, { ...board, size: DESK }, settle, 0, () => [])!.first!.opened.shared, shared);
-    assert.equal(acrossFirst({ ...opened, first: opened.first! }, board, null, null).first!.opened.shared, shared);
-  }
+  test("a map that goes nowhere opens on whoever acts, hidden or not, and stands on the party each time it goes to the players", () => {
+    const dm = new Page(flat({ encounter: lurks }), false, PHONE, TOP_DOWN);
+    const middle = () => Math.round((195 - dm.camera.x) / dm.camera.scale - 0.5);
+    assert.equal(middle(), 22);
+    const party = new Page(dm.state, true, PHONE, TOP_DOWN).camera;
+    for (let i = 0; i < 2; i++) {
+      change(dm, { shared: true });
+      assert.deepEqual([dm.camera, dm.out()?.live.camera], [party, party]);
+      change(dm, { shared: false });
+      change(dm, { size: DESK, selected: "lurker" });
+      change(dm, { view: isometric(0) });
+      change(dm, { view: TOP_DOWN });
+      change(dm, { size: PHONE });
+      assert.notDeepEqual(dm.camera, party, "the DM's own screen went elsewhere meanwhile");
+    }
+  });
+
+  test("a hidden creature the DM has picked is in the middle of their screen after a switch of view, and nowhere in what goes out", () => {
+    const dm = new Page(flat({ tokens: { thorn, lurker: { ...lurker, x: 7, y: 7 } } }), true, PHONE, TOP_DOWN);
+    const out = dm.out();
+    change(dm, { selected: "lurker", view: isometric(0) });
+    change(dm, { view: TOP_DOWN });
+    assert.notDeepEqual(dm.camera, out!.live.camera);
+    assert.deepEqual(dm.out(), out);
+  });
+
+  test("ground under the fog that this screen read while its view went nowhere is not in what goes out after", () => {
+    const [low, high] = [0, 40].map((feet) => {
+      const dm = new Page({ ...table(rng(1), true), encounter: null, tokens: { thorn }, buildChunks: { "ground:0,0": hill("ground", { x: 3, y: 3 }, feet) } }, true, PHONE, isometric(0));
+      change(dm, { shared: false });
+      change(dm, { size: DESK });
+      const own = dm.camera;
+      change(dm, { shared: true });
+      return { own, out: dm.out() };
+    });
+    assert.notDeepEqual(high!.own, low!.own, "the DM's own screen stands by the ground it holds");
+    assert.deepEqual(high!.out, low!.out);
+  });
+
+  test("a floor the players have not reached sends nothing, and leaves nothing in what the next one sends", () => {
+    const at = (feet: number) => flat({ openFloors: {}, buildChunks: { "upper:0,0": hill("upper", { x: 13, y: 8 }, feet) } });
+    const [low, high] = [0, 20].map((feet) => {
+      const dm = new Page(at(feet), true, PHONE, isometric(0));
+      change(dm, { floor: "upper" });
+      change(dm, { size: DESK });
+      change(dm, { size: PHONE });
+      assert.equal(dm.out(), null);
+      change(dm, { floor: "ground" });
+      return dm.out();
+    });
+    assert.deepEqual(high, low);
+    assert.deepEqual(low!.live.camera, new Page(at(0), true, PHONE, isometric(0)).camera);
+  });
+
+  test("with nobody of the party there nothing goes out, until one comes or the DM moves the map", () => {
+    const dm = new Page(flat({ tokens: { lurker, stranger: token("stranger", { sceneId: "ground", x: 9, y: 9 }) }, encounter: lurks }), true, PHONE, TOP_DOWN);
+    assert.equal(dm.out(), null);
+    const { camera } = dm;
+    change(dm, { state: { ...dm.state, tokens: { ...dm.state.tokens, thorn } } });
+    assert.equal(dm.camera, camera, "the DM's own map stays");
+    assert.deepEqual(dm.out()!.live.camera, new Page(dm.state, true, PHONE, TOP_DOWN).camera);
+    change(dm, { state: { ...dm.state, tokens: { lurker } } });
+    assert.equal(dm.out(), null);
+    dm.pan(5);
+    assert.equal(dm.out()!.live.camera, dm.camera);
+  });
+
+  test("a map nobody has moved sends nothing while a blackout hides it or the players are on another scene, whoever stands there", () => {
+    const { meta } = room();
+    for (const away of [{ playerSceneId: "elsewhere" }, { playerSceneId: "ground", view: { follow: true, blackout: true } }]) {
+      const dm = new Page(flat({ meta: { ...meta, ...away } }), true, PHONE, TOP_DOWN);
+      assert.equal(dm.out(), null);
+      change(dm, { state: { ...dm.state, meta: { ...meta, playerSceneId: "ground" } } });
+      assert.ok(dm.out());
+    }
+  });
+
+  test("a window over this screen's map is nothing that goes out of one nobody has moved", () => {
+    const dm = new Page(flat(), true, PHONE, TOP_DOWN);
+    const covered = { ...dm.bars, bottom: 400 };
+    assert.deepEqual(dm.out(covered), dm.out());
+    dm.pan(5);
+    assert.equal(dm.out(covered)!.clear, covered);
+  });
+
+  test("a map the DM has moved, or fitted, goes as it stands, from any floor", () => {
+    const dm = new Page(flat({ openFloors: {}, encounter: lurks }), false, PHONE, TOP_DOWN);
+    dm.pan(5);
+    const { camera } = dm;
+    change(dm, { shared: true });
+    assert.equal(dm.camera, camera);
+    assert.deepEqual(dm.out(), { live: { camera, viewport: PHONE, view: TOP_DOWN }, clear: dm.bars });
+    change(dm, { floor: "upper" });
+    assert.equal(dm.out()!.live.camera, camera);
+    dm.fitWhole();
+    assert.equal(dm.out()!.live.camera, dm.camera);
+  });
 });
 
 test("whose turn it is, on a map that goes to the players: a row the DM hid is none, and a hidden twin stands for no one", () => {
@@ -290,6 +397,9 @@ test("whose turn it is, on a map that goes to the players: a row the DM hid is n
   // A row by the character alone acts through its first token.
   const byPage = { characterId: "thorn", tokenId: undefined };
   assert.deepEqual([at(true, byPage), at(false, byPage)], ["a", "0"]);
+  // A row whose own token the players do not know says nothing of the character it also names.
+  const both = { characterId: "thorn", tokenId: "0" };
+  assert.deepEqual([at(true, both), at(false, both)], ["a,b", "0"]);
 });
 
 test("a creature in the air stays what a first view centers as its bars come", () => {
@@ -350,71 +460,51 @@ describe("a first view that found nothing to open on", () => {
     assert.equal(page.camera, camera);
   });
 
-  test("a DM's opens on the first of the party that comes, not on a monster, nor on the turn of one", () => {
-    const page = new Page(empty(), false, PHONE, TOP_DOWN);
+  test("a DM's waits for nothing: with no party it opens on the middle of the map at a readable zoom, and stays there", () => {
+    for (const shared of [false, true]) {
+      const page = new Page(empty(), shared, PHONE, TOP_DOWN);
+      const { camera } = page;
+      assert.ok(camera.scale > 32);
+      page.state = { ...page.state, encounter: { rev: 0, round: 1, activeEntryId: "e1", entries: [entry("e1", { tokenId: "troll" })] } };
+      come(page, [thorn(), token("troll", { sceneId: "ground", x: 20, y: 9 })]);
+      assert.equal(page.camera, camera);
+    }
+  });
+
+  test("a map the player has moved never opens anew", () => {
+    const page = new Page(empty(), false, PHONE, TOP_DOWN, "player");
+    page.pan(5);
     const { camera } = page;
-    assert.ok(camera.scale > 32, "the middle of the map at a readable zoom meanwhile");
-    come(page, [token("troll", { sceneId: "ground", x: 20, y: 9 })]);
-    page.state = { ...page.state, encounter: { rev: 0, round: 1, activeEntryId: "e1", entries: [entry("e1", { tokenId: "troll" })] } };
+    come(page, [thorn()]);
+    assert.equal(page.camera, camera);
+  });
+
+  test("on another floor it still waits, and opens on what that floor holds", () => {
+    const page = new Page(empty(), false, PHONE, TOP_DOWN, "player");
+    page.floor = "upper";
     page.commit();
-    assert.equal(page.camera, camera);
-    page.state = { ...page.state, encounter: null };
     come(page, [thorn()]);
-    assert.notDeepEqual(page.camera, camera);
-    assert.deepEqual(page.camera, opened(page).camera);
-  });
-
-  test("on a DM's map that goes to the players, a party token they do not know ends no wait", () => {
-    const page = new Page(empty(), true, PHONE, TOP_DOWN);
-    const { camera } = page;
-    come(page, [thorn({ visibility: "dm" })]);
-    come(page, [thorn({ nameHidden: true })]);
-    assert.equal(page.camera, camera);
-    come(page, [thorn()]);
-    assert.notDeepEqual(page.camera, camera);
-  });
-
-  test("a map the viewer has moved never opens anew", () => {
-    for (const role of ["dm", "player"] as const) {
-      const page = new Page(empty(), false, PHONE, TOP_DOWN, role);
-      page.pan(5);
-      const { camera } = page;
-      come(page, [thorn()]);
-      assert.equal(page.camera, camera, role);
-    }
-  });
-
-  test("on another floor a player's still waits, and a DM's keeps the squares it showed", () => {
-    for (const role of ["dm", "player"] as const) {
-      const page = new Page(empty(), false, PHONE, TOP_DOWN, role);
-      const { camera } = page;
-      page.floor = "upper";
-      page.commit();
-      come(page, [thorn({ sceneId: "upper" })]);
-      if (role === "dm") assert.equal(page.camera, camera);
-      else assert.ok(page.camera.scale > 32);
-      page.floor = "ground";
-      page.commit();
-      const { camera: back } = page;
-      come(page, [thorn()]);
-      assert.equal(page.camera !== back, role === "dm", `${role}: back on the first floor`);
-    }
+    assert.ok(page.camera.scale < 32);
+    come(page, [thorn({ sceneId: "upper" })]);
+    assert.ok(page.camera.scale > 32);
   });
 });
 
-test("a floor switch within the opening's moment keeps the camera, whoever stands on the floor it comes to", () => {
+test("a switch of floor keeps the camera, whoever stands there and whatever ground lies under what the view centered", () => {
   const thorn = token("thorn", { sceneId: "ground", x: 4, y: 4, kind: "pc", actor: { ref: "thorn" } });
   const dragon = token("dragon", { sceneId: "upper", x: 4, y: 4, elevation: 60 });
   for (const view of [TOP_DOWN, isometric(0)]) {
-    const dm = new Page({ ...table(rng(1), false), buildChunks: { "upper:0,0": hill("upper", { x: 0, y: 0 }, 40) }, encounter: null, tokens: { thorn, dragon } }, false, PHONE, view);
-    const { camera } = dm;
-    dm.now += 100;
-    dm.floor = "upper";
-    dm.commit();
-    assert.equal(dm.camera, camera, view.kind);
-    // Its first moment is over, so the bars that come next move nothing either.
-    dm.bars = { ...dm.bars, top: 88 };
-    dm.commit();
-    assert.equal(dm.camera, camera, `${view.kind}, with the turn band`);
+    // Within the opening's moment and long after it.
+    for (const wait of [100, 60_000]) {
+      // With nobody to center, what a view holds is the ground in the middle, as high as it stands.
+      for (const tokens of [{ thorn, dragon }, { dragon }] as Record<string, Token>[]) {
+        const dm = new Page({ ...table(rng(1), false), buildChunks: { "upper:0,0": hill("upper", { x: 12, y: 7 }, 100) }, encounter: null, tokens }, false, PHONE, view);
+        const { camera } = dm;
+        dm.now += wait;
+        dm.floor = "upper";
+        dm.commit();
+        assert.equal(dm.camera, camera, `${view.kind} after ${wait} ms, ${Object.keys(tokens).join()}`);
+      }
+    }
   }
 });

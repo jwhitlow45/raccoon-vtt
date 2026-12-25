@@ -1,6 +1,8 @@
 import type { Camera, Insets, Rect, Size } from "../lib/camera.ts";
 import type { ViewToken } from "../lib/scene.ts";
+import type { Live } from "../lib/view.ts";
 import type { BoardPick } from "./boardPick.ts";
+import type { Outgoing } from "./firstSight.ts";
 import { openSceneCamera } from "./sceneCamera.ts";
 import { scopeSlot } from "../state/scope.ts";
 
@@ -29,6 +31,9 @@ export type MapNow = { viewport: Size; bars: Insets; clear: Insets; clearFor(sho
  *   none where what it was for has gone.
  * - `clear` is what the bars and everything over the map leave clear now
  *   (canvas/clearMap.ts), the bars alone while a sheet fills the screen.
+ * - `goesOut` is what of the map shown the players' screens and the table
+ *   display are sent, or null for nothing (canvas/firstSight.ts goesOut).
+ *   `seen` says whether players see that floor now.
  * - `frameOnOpen` is left by a dialog about to open a scene it made, such
  *   as a generated dungeon framed on its entrance (D-261102-387). The
  *   canvas takes it when it next opens a scene, whichever scene that is
@@ -39,6 +44,7 @@ export const fitSlot = scopeSlot(() => ({
   fit: null as (() => void) | null,
   show: null as ((sceneId: string, camera: (now: MapNow) => Camera | null) => void) | null,
   clear: null as (() => Insets) | null,
+  goesOut: null as ((live: Live, seen: boolean) => Outgoing | null) | null,
   frameOnOpen: null as FrameRequest | null,
 }));
 

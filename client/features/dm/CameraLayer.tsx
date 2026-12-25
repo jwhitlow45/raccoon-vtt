@@ -1,9 +1,10 @@
 import { useEffect, useRef } from "react";
 import { liveCameraSlot, onCameraMove } from "../../state/liveCamera.ts";
+import { fitSlot } from "../../canvas/fitSlot.ts";
 import type { ControllerProps } from "../layers.ts";
 import { useRoomScope, useScoped } from "../../state/scope.ts";
 import { useRoomActions, useRoomStore, useRoomView } from "../../state/view.ts";
-import { currentFocus, focusEvent, focusScene, followReach, followSends, publishFocus, sentAfterLayout, sentAsOpened, takeStill, turnedOnHere, type Sent } from "./camera.ts";
+import { focusEvent, focusFromStage, focusScene, followReach, followSends, publishFocus, sentAfterLayout, sentAsOpened, takeStill, turnedOnHere, type Sent } from "./camera.ts";
 import { sendsView, useShowView, viewEvent } from "./tableDisplay.ts";
 import { playersSee } from "#shared/rules/floors.ts";
 
@@ -33,6 +34,11 @@ const FOLLOW_MS = 120;
  * rest. Only while this device shows a floor players see, so a TV never
  * moves to a scene or a floor they cannot see. Each event goes out on the
  * floor shown, which the server sends only to displays that hold it.
+ *
+ * This screen's own camera says when either sends, and `goesOut`
+ * (canvas/firstSight.ts) says what: never a view nobody has moved, which
+ * can stand where it does for something the players do not know. "Bring
+ * everyone here" is the DM's own press, and sends the map as it stands.
  */
 export function CameraController(props: ControllerProps) {
   // The latest camera, for the timers that send it later.
@@ -59,29 +65,35 @@ export function CameraController(props: ControllerProps) {
   const toDisplays = sendsView({ dm, on: showView, seen }) && displays > 0;
   const viewSentRef = useRef(Number.NEGATIVE_INFINITY);
   const viewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  /** The area sent last, so a render that moved nothing sends nothing. */
+  /** The area this screen showed at the last send, so a render that moved nothing sends nothing. */
   const lastViewRef = useRef("");
 
+  const goesOut = () => scope.get(fitSlot).goesOut?.(liveRef.current, seen) ?? null;
+
   const sendView = (again = false) => {
-    const e = viewEvent(liveRef.current);
-    const sent = `${e.x},${e.y},${e.w},${e.h}`;
-    if (!again && sent === lastViewRef.current) return;
-    lastViewRef.current = sent;
+    const shown = viewEvent(liveRef.current);
+    const now = `${shown.x},${shown.y},${shown.w},${shown.h}`;
+    if (!again && now === lastViewRef.current) return;
+    lastViewRef.current = now;
     viewSentRef.current = performance.now();
-    actions.sendEph(e);
+    const out = goesOut();
+    if (out) actions.sendEph(viewEvent(out.live));
+    // Still owed, for the render in which there is something to show.
+    else lastViewRef.current = "";
   };
 
-  /** The camera and view the players were last sent or left be at, null while the next send is owed, and undefined until this canvas first publishes. */
+  /** The camera and view this screen had as the players were last sent to or left be, null while the next send is owed, and undefined until this canvas first publishes. */
   const lastFocusRef = useRef<Sent | null | undefined>(undefined);
   const shot = (): Sent => ({ sceneId, camera: liveRef.current.camera, view: liveRef.current.view });
   const on = dm && follow && heard > 0;
   const due = () => followSends({ on, open, now: shot(), sent: lastFocusRef.current ?? null });
   const send = () => {
-    const f = currentFocus(scope);
-    if (!f || f.sceneId !== sceneId || !due()) return;
-    actions.sendEph(focusEvent(f));
-    lastFocusRef.current = shot();
+    if (focusScene(scope) !== sceneId || !due()) return;
     lastSentRef.current = performance.now();
+    const out = goesOut();
+    if (out) actions.sendEph(focusEvent(focusFromStage(out.live, out.clear)));
+    // With nothing to show yet it stays owed. A floor players do not see owes them nothing (turnedOnHere).
+    if (out || !seen) lastFocusRef.current = shot();
   };
 
   // Each render and each camera move, read the camera then.

@@ -57,6 +57,8 @@ type Placed = Pick<Token, "id" | "sceneId" | "actor">;
  * The active combatant's token on the scene shown, by its id, or null:
  * no fight, nobody acting, or their token is on another scene. A row added
  * for a character, with no token of its own, finds that character's token.
+ * One whose own token is not among `tokens` finds none: another token of the
+ * character would say who acts to someone who may not know (canvas/firstSight.ts).
  */
 export function turnToken(
   encounter: Pick<Encounter, "activeEntryId" | "entries"> | null | undefined,
@@ -65,9 +67,9 @@ export function turnToken(
 ): string | null {
   const entry = encounter?.entries.find((e) => e.id === encounter.activeEntryId);
   if (!entry) return null;
-  let token = entry.tokenId !== undefined ? tokens[entry.tokenId] : undefined;
-  if (!token && entry.characterId !== undefined) {
-    token = Object.values(tokens).find((t) => t !== undefined && t.sceneId === sceneId && "ref" in t.actor && t.actor.ref === entry.characterId);
-  }
+  const token =
+    entry.tokenId !== undefined ? tokens[entry.tokenId]
+    : entry.characterId !== undefined ? Object.values(tokens).find((t) => t !== undefined && t.sceneId === sceneId && "ref" in t.actor && t.actor.ref === entry.characterId)
+    : undefined;
   return token && token.sceneId === sceneId ? token.id : null;
 }

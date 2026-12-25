@@ -2,21 +2,23 @@ import type { RoomState, Scene, Token } from "#shared/model.ts";
 import { coveredToken, partysToken } from "#shared/players.ts";
 import { playersChunks } from "#shared/rules/walkWorld.ts";
 import { turnToken } from "../features/encounter/followTurn.ts";
-import type { Camera, Rect } from "../lib/camera.ts";
+import type { Camera, Insets, Rect } from "../lib/camera.ts";
 import type { ViewToken } from "../lib/scene.ts";
-import type { View } from "../lib/view.ts";
+import type { Live, View } from "../lib/view.ts";
 import { boardPickFor, liftIn, standsFor, type BoardPick, type DrawnHeightsMemo } from "./boardPick.ts";
 import { firstFocus, type FirstFocus } from "./firstView.ts";
-import { seatBox, type Board, type Waits } from "./sceneCamera.ts";
+import { fitClear, seatBox, type Board, type Fit } from "./sceneCamera.ts";
 
 /*
  * What a scene's first view may read of the board. The app picks that view,
- * not a hand, and with Follow me on, or this device's view on the table
- * display, its camera goes out to the players. Any number in it that came
- * from a hidden creature would show them where it stands. So everything a
- * first view reads comes through here, and on such a map that is only what
- * every player knows: whom it centers, how high they stand and on what
- * ground, and the token a switch of view holds still.
+ * not a hand, from all this device holds, and any number in it that came
+ * from a hidden creature would show the players where it stands. So with
+ * Follow me on, or this device's view on the table display, the view nobody
+ * has moved never goes out (`goesOut`). What goes is a first view worked
+ * out then, for the floor on screen, from what every player knows: whom it
+ * centers, how high they stand and on what ground. The DM's own screen
+ * takes that view as it opens and as either comes on, so that both show the
+ * same.
  */
 
 /**
@@ -30,7 +32,7 @@ export function openlyPartys(state: Pick<RoomState, "members" | "characters">, t
 }
 
 export type FirstSight = {
-  /** Whether it is held to what every player knows. */
+  /** Whether it is held to what every player knows, for a view other screens show. */
   shared: boolean;
   tokens: ReadonlyMap<string, ViewToken>;
   pick(view: View, camera: Camera, canvasHeight: number): BoardPick;
@@ -39,7 +41,6 @@ export type FirstSight = {
 const NO_CHUNKS: RoomState["buildChunks"] = {};
 
 export function firstSight(a: {
-  /** Whether this map's view goes to other screens. */
   shared: boolean;
   room: Pick<RoomState, "scenes" | "members" | "characters" | "tokens" | "buildChunks" | "fogTiles" | "meta"> | null;
   scene: Scene;
@@ -70,25 +71,15 @@ export type Opens = Pick<RoomState, "members" | "characters" | "encounter"> & {
   ground: boolean;
 };
 
-/** What the scene opens on (canvas/firstView.ts firstFocus), by the tokens and the turn this sight holds, and what it waits for where it finds neither a token nor ground. */
-export function opensOn(sight: FirstSight, a: Opens): { focus: FirstFocus; waits: Waits | null } {
-  const focus = sightFocus(sight, a);
-  if (focus.bodies || a.ground) return { focus, waits: null };
-  return { focus, waits: a.role === "dm" ? { role: a.role, sceneId: a.scene.id } : { role: a.role } };
-}
-
-/** Whether what a first view waits for has come. A turn is nothing it waits for, so a fight that starts moves no map. */
-export function hasCome(sight: FirstSight, a: Omit<Opens, "encounter">): boolean {
-  return opensOn(sight, { ...a, encounter: null }).waits === null;
-}
-
-function sightFocus(sight: FirstSight, a: Opens): FirstFocus {
+/** What the scene opens on (canvas/firstView.ts firstFocus), by the tokens and the turn this sight holds, and whether a player's map waits for more: it holds no token of their own and no ground they see. */
+export function opensOn(sight: FirstSight, a: Opens): { focus: FirstFocus; waits: boolean } {
   const { role, scene, target, encounter } = a;
   const acts = encounter?.entries.find((e) => e.id === encounter.activeEntryId);
   // Players hear of no turn of a row the DM hid.
   const known = acts !== undefined && !(sight.shared && acts.hidden);
   const actingId = role === "dm" && known ? turnToken(encounter, Object.fromEntries(sight.tokens), scene.id) : null;
-  return firstFocus({ role, bounds: scene.bounds, target, actingId, tokens: sight.tokens.values(), party: (t) => partysToken(a, t), owns: a.owns });
+  const focus = firstFocus({ role, bounds: scene.bounds, target, actingId, tokens: sight.tokens.values(), party: (t) => partysToken(a, t), owns: a.owns });
+  return { focus, waits: role === "player" && !focus.bodies && !a.ground };
 }
 
 /** The board a first view is worked out on (canvas/sceneCamera.ts Board). */
@@ -104,4 +95,24 @@ export function firstBoard(sight: FirstSight, rest: Omit<Board, "lift" | "seat">
       return seatBox(pick, bodies, (t) => stands(t as ViewToken));
     },
   };
+}
+
+/** A view as another screen is sent it, and the insets of the clear map its middle is read in. */
+export type Outgoing = { live: Live; clear: Insets };
+
+/**
+ * What goes out of a DM's map. A map a hand has moved, by a pan, a saved
+ * view or a button, is the DM's own view and goes as it stands. One nobody
+ * has moved (`unmoved`) goes as `first` works it out at that moment, however
+ * this screen came to stand where it does. It does not go at all from a floor
+ * players do not see (`seen`), nor with nobody of the party there: a player's
+ * own map waits for their token then (`opensOn`), and a bare middle would end
+ * that wait.
+ */
+export function goesOut(a: Outgoing & { unmoved: boolean; seen: boolean; first(): { fit: Fit; bars: Insets } }): Outgoing | null {
+  if (!a.unmoved) return { live: a.live, clear: a.clear };
+  if (!a.seen) return null;
+  const { fit, bars } = a.first();
+  if (!fit.first?.bodies) return null;
+  return { live: { ...a.live, camera: fit.cam }, clear: fitClear(fit.size, bars, fit.covers, fit.zoom) };
 }
