@@ -1,3 +1,4 @@
+import { FORMULA_ERRORS } from "#shared/dice/formula.ts";
 import { DAMAGE_TYPES } from "#shared/rules/damage.ts";
 
 /**
@@ -81,7 +82,7 @@ function chainsOf(text: string): Chain[] {
 
 /** Words, numbers and signs from `from` to `to`. A number tight to letters before it is one, "best3", and before them is none, "3rd". "K7QH" is one word, and so is "10 min". */
 function tokensOf(text: string, from: number, to: number): Token[] {
-  return [...text.slice(from, to).matchAll(/w\/o\b|(?<![\p{L}\d])(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s*min\b|\p{L}+\d+(?!(?:dice|die)\b)\p{L}[\p{L}\p{N}]*|\p{L}[\p{L}'\u2019]*|\d+(?!(?:dice|die)\b)\p{L}[\p{L}\p{N}]*|\d+|\S/giu)].map((token) => {
+  return [...text.slice(from, to).matchAll(/w\/o\b|(?<![\p{L}\d]|[+\-\u2212]\s*)(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s*min\b|\p{L}+\d+(?!(?:dice|die)\b)\p{L}[\p{L}\p{N}]*|\p{L}[\p{L}'\u2019]*|\d+(?!(?:dice|die)\b)\p{L}[\p{L}\p{N}]*|\d+|\S/giu)].map((token) => {
     const word = token[0].toLowerCase();
     const n = /^\d+$/.test(word) ? Number(word) : NUMBERS.includes(word) ? NUMBERS.indexOf(word) + 1 : undefined;
     return { at: from + token.index, end: from + token.index + token[0].length, word, ...(n !== undefined ? { n } : {}) };
@@ -216,7 +217,7 @@ const NAME: Step = { write: "For a name, use quotes." };
  * Where no number is known, `n` undefined, they drop the lowest die. The
  * line under the field holds about 32 letters.
  */
-function bothForms(dice: Dice, verb: Verb | undefined, side: Side, n: number | undefined): Step {
+function bothForms(dice: Dice, verb: Verb | undefined, side: Side, n: number | undefined): { write: string; keep: string } {
   const count = Math.max(2, dice.count);
   const other = side === "h" ? "l" : "h";
   const [keep, drop] =
@@ -226,19 +227,22 @@ function bothForms(dice: Dice, verb: Verb | undefined, side: Side, n: number | u
     : [`k${side}${n}`, `d${other}${count - n}`];
   const typed = `${count}d${dice.sides}`;
   const words = `Keep: ${typed}${keep}. Drop: ${typed}${drop}.`;
-  return { write: words.length > 30 ? `Keep with ${keep}, drop with ${drop}.` : words };
+  return { write: words.length > 30 ? `Keep with ${keep}, drop with ${drop}.` : words, keep: `${typed}${keep}` };
 }
+
+/** The last verb among words. "except the lowest" drops it. */
+const verbIn = (words: readonly Token[]) => words.flatMap(({ word }) => VERBS.get(word) ?? (/^(?:minus|less|except|not)$/.test(word) ? "d" : [])).at(-1);
 
 /** The refusal for the words at token `i`, whose forms say as much as they do. */
 function refusal({ tokens, most, amount }: Place, i: number): Step {
   const token = tokens[i]!;
   const said = saidAt(tokens, i);
-  // "except the lowest" drops it.
-  const verb = said?.verb ?? [...leadOf(tokens, i), token].flatMap((word) => VERBS.get(word.word) ?? (/^(?:minus|less|except|not)$/.test(word.word) ? "d" : [])).at(-1);
+  const verb = said?.verb ?? verbIn([...leadOf(tokens, i), token]);
   const side = said?.side ?? SIDES.get(token.word) ?? (verb === "d" ? "l" : "h");
-  const numbers = tokens.flatMap((word, at) => (word.n === undefined || repeats(tokens, at) || adds(tokens[at - 1]) ? [] : [word.n]));
-  // "2 highest one": the first number counts, and "one" stands for a die.
-  const own = (SIDES.has(token.word) ? leadOf(tokens, i).at(-1)?.n : undefined) ?? (verb || i > 0 ? undefined : amount) ?? said?.n ?? (VERBS.has(token.word) ? tokens.slice(i + 1).find((word) => word.word !== "the")?.n : undefined);
+  const numbers = tokens.flatMap((word, at) => (word.n === undefined || word.n > most.count || repeats(tokens, at) || adds(tokens[at - 1]) ? [] : [word.n]));
+  // "2 highest one": the first number counts, and "one" stands for a die. "DC 15 best" counts none.
+  const beside = SIDES.has(token.word) ? leadOf(tokens, i).at(-1)?.n : undefined;
+  const own = (beside !== undefined && beside <= most.count ? beside : undefined) ?? (verb || i > 0 ? undefined : amount) ?? said?.n ?? (VERBS.has(token.word) ? tokens.slice(i + 1).find((word) => word.word !== "the")?.n : undefined);
   // "the lowest and the highest", "keep the highest half"
   const unclear = most.form !== "" || tokens.filter((word) => SIDES.has(word.word)).length > 1 || tokens.some((word) => word.word !== "of" && AMOUNTS.has(word.word));
   return bothForms(most, verb, side, unclear ? undefined : (own ?? (numbers.length === 0 ? 1 : numbers.length === 1 ? numbers[0] : undefined)));
@@ -333,8 +337,8 @@ function doubtAt(place: Place, i: number): Step | null {
     const counted = few(lead.at(-1)) || few(after);
     const spoken = lead.map((token) => token.word).join(" ");
     const takenOut = TAKEN_OUT.test(spoken);
-    // Nobody adds two d20 for "2d20 highest Stealth".
-    if (most.sides === "20" && most.form === "" && tokens.slice(0, i).every((token) => LIGHT.has(token.word) || about(token) || token.n !== undefined)) return refusal(place, i);
+    // "choose max 3 targets"
+    if (/^(?:max|min)$/.test(word) && after?.n !== undefined && inName(tokens[i + 2]) && /^(?:choose|pick|select)/.test(lead.at(-1)?.word ?? "")) return null;
     if (VERB_SIDES.has(word) && !takenOut && !tokens.slice(i + 1, i + 3).some((token) => DICE_WORDS.has(token.word)) && !(verbAt >= 0 && lead.slice(verbAt).every((token) => LIGHT.has(token.word) || token.n !== undefined || SIGN.test(token.word)))) return null;
     if (takenOut || (SIDES.get(word) === "l" && DASHED.test(spoken))) return light || !inName(after) ? refusal(place, i) : NAME;
     if (inName(after)) {
@@ -375,13 +379,38 @@ function stepAfter(place: Place): Step | null {
   return null;
 }
 
+const MODES = /^(?:dis)?adv(?:antage)?$|^dis$/;
+
+/**
+ * The refusal for two or more d20 that keep none, with a side anywhere in
+ * the text, or null. Two d20 in one roll are advantage almost every time,
+ * so there a side is never passed over as part of a name: asking costs a
+ * tap, and the sum of both costs the check. Advantage in words they cannot
+ * take, wherever it stands.
+ */
+function askD20(text: string): string | null {
+  const loose = chainsOf(text).flatMap((chain) => chain.dice.filter((dice) => dice.sides === "20" && dice.form === ""));
+  if (loose.reduce((sum, dice) => sum + dice.count, 0) < 2) return null;
+  const tokens = tokensOf(text, 0, text.length);
+  const i = tokens.findIndex((token) => SIDES.has(token.word));
+  if (i < 0) return tokens.some((token) => MODES.test(token.word)) ? FORMULA_ERRORS.mode : null;
+  const most = loose[0]!;
+  const lead = leadOf(tokens, i);
+  // Advantage keeps one, "best of two", but where the number is right beside the side.
+  const n = [lead.at(-1)?.n, tokens[i + 1]?.n].find((beside) => beside !== undefined && beside <= most.count) ?? 1;
+  const { keep, write } = bothForms(most, verbIn(lead), SIDES.get(tokens[i]!.word)!, n);
+  const either = `${keep}. For a name, use quotes.`;
+  // "100d20kh99" leaves no room for both in the line.
+  return tokens.some(inName) && either.length <= 33 ? either : write;
+}
+
 const TIGHT = /(?<![\p{L}\p{N}])(\d*d(?:\d+|%))([kd])([hl]?)(\d*)(?![\p{L}\p{N}])/giu;
 /** A number a space away from its short form: "4d6kh 3". */
 const NUMBER_APART = new RegExp(`(?<![\\p{L}\\p{N}])(\\d*d(?:\\d+|%)[kd][hl])\\s+(\\d+|${NUMBER_WORD})(?![\\p{L}\\p{N}]|\\s+(?:times?|sets?)\\b)`, "giu");
 
 const MANY = `(?:[2-9]|[1-9]\\d{1,2}|${NUMBERS.slice(1).join("|")})`;
-/** How often to roll, at the end of the text or of a part of it: "6 times", "x6", "6x", "two sets", "6 sets of". "10 x 10" is a room, and "3 times a day" and "2x4 plank" are names. */
-const REPEATED = new RegExp(`(?<![\\p{L}\\p{N}.])(?:${MANY}\\s*(?:times|sets|[x\\u00d7])|(?:[x\\u00d7]|(?<![\\p{L}\\p{N}][\\s,(]+\\d+\\s)[x\\u00d7]\\s+)${MANY}|twice)(?=\\s*(?:$|[,;.)\\]]|(?:for|of|each|keep|drop)\\b))`, "iu");
+/** How often to roll, at the end of the text or of a part of it: "6 times", "x6", "6x", "two sets", "6 sets of", "repeat 6", "for 6 stats". "10 x 10" is a room, and "3 times a day" and "2x4 plank" are names. */
+const REPEATED = new RegExp(`(?<![\\p{L}\\p{N}.])(?:${MANY}\\s*(?:times|sets|[x\\u00d7])|(?:[x\\u00d7]|(?<![\\p{L}\\p{N}][\\s,(]+\\d+\\s)[x\\u00d7]\\s+)${MANY}|(?<=\\brepeat(?:ed)?\\s+)${MANY}|(?<![+\\-\\u2212]\\s*)${MANY}(?=\\s+(?:ability\\s+)?(?:stats|scores)\\b)|twice)(?=\\s*(?:$|[,;.)\\]]|(?:for|of|each|keep|drop|stats|scores|ability)\\b))`, "iu");
 
 /** The text with every set of such words as a short form, or the words of its refusal. */
 export function keepWords(typed: string): { text: string; write?: string } {
@@ -396,13 +425,14 @@ export function keepWords(typed: string): { text: string; write?: string } {
     let many: Dice | undefined;
     for (const [i, chain] of chains.entries()) {
       const step = stepAfter(placeOf(text, chain, chains[i + 1], many));
-      if (step && "write" in step) return { text, write: step.write };
+      if (step && "write" in step) return { text, write: askD20(text) ?? step.write };
       if (step) {
         text = step.text;
         continue read;
       }
       many ??= chain.dice.find((dice) => dice.count > 1);
     }
-    return { text };
+    const ask = askD20(text);
+    return ask ? { text, write: ask } : { text };
   }
 }
