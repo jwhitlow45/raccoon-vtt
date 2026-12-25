@@ -437,24 +437,28 @@ async function describedBy(target: Locator): Promise<string[]> {
 /**
  * What is wrong with a choice of `count` even options that wrap
  * (docs/design/design-v1-design-pass.md 4.2), as lines: `across` of them share
- * each row, which they fill from edge to edge. Every option is 44 px or
+ * each row, which they fill from edge to edge. "words" lets every row hold
+ * as many as their words leave room for. Every option is 44 px or
  * more each way, no word breaks across lines, and `wraps` names an option
  * whose words take two lines, broken between them.
  */
-async function evenLines(group: Locator, count: number, across: number, screen: string, wraps: string | null = null): Promise<string[]> {
+async function evenLines(group: Locator, count: number, across: number | "words", screen: string, wraps: string | null = null): Promise<string[]> {
   const got = await group.evaluate((node) => {
     // The e2e files build without the DOM's types, so the few used here are named by hand.
     type Rect = { left: number; right: number; top: number; bottom: number; width: number; height: number };
-    type Text = { nodeType: number; textContent: string | null };
-    type Elem = { getBoundingClientRect(): Rect; querySelectorAll(s: string): ArrayLike<Elem>; childNodes: ArrayLike<Text> };
+    type Text = { textContent: string | null };
+    type Elem = { getBoundingClientRect(): Rect; querySelectorAll(s: string): ArrayLike<Elem> };
     type Range = { selectNodeContents(n: unknown): void; setStart(n: unknown, at: number): void; setEnd(n: unknown, at: number): void; getClientRects(): ArrayLike<Rect> };
-    const doc = (globalThis as unknown as { document: { createRange(): Range } }).document;
+    const doc = (globalThis as unknown as { document: { createRange(): Range; createTreeWalker(root: Elem, what: number): { nextNode(): Text | null } } }).document;
     const el = node as unknown as Elem;
     const box = el.getBoundingClientRect();
     const lineTops = (range: Range) => new Set(Array.from(range.getClientRects()).filter((r) => r.width > 0).map((r) => Math.round(r.top))).size;
     const options = Array.from(el.querySelectorAll("label")).map((label) => {
       const r = label.getBoundingClientRect();
-      const text = Array.from(label.childNodes).find((n) => n.nodeType === 3);
+      // The option's words, straight in its label or in what draws them there. 4 is the filter's SHOW_TEXT.
+      const texts = doc.createTreeWalker(label, 4);
+      let text = texts.nextNode();
+      while (text && !text.textContent?.trim()) text = texts.nextNode();
       const words = text?.textContent ?? "";
       const range = doc.createRange();
       let lines = 0;
@@ -480,12 +484,14 @@ async function evenLines(group: Locator, count: number, across: number, screen: 
   got.options.forEach((o, i) => {
     if (o.w < 44 || o.h < 44) say(`${o.text} is ${o.w.toFixed(1)} x ${o.h.toFixed(1)}`);
     if (o.split.length > 0) say(`${o.text} breaks inside ${o.split.join(", ")}`);
-    const at = i % across;
-    if (at === 0 && Math.abs(o.l - got.l) > 1) say(`${o.text} starts at ${o.l.toFixed(1)}, not the row's ${got.l.toFixed(1)}`);
-    if (at === across - 1 && Math.abs(o.r - got.r) > 1) say(`${o.text} ends at ${o.r.toFixed(1)}, not the row's ${got.r.toFixed(1)}`);
-    const beside = at > 0 ? got.options[i - 1] : undefined;
-    if (beside && (Math.abs(o.t - beside.t) > 1 || o.l < beside.r - 1)) say(`${o.text} is not beside ${beside.text}`);
-    const over = got.options[i - across];
+    const before = got.options[i - 1];
+    const after = got.options[i + 1];
+    const starts = across === "words" ? !before || o.t >= before.b - 1 : i % across === 0;
+    const ends = across === "words" ? !after || after.t >= o.b - 1 : i % across === across - 1;
+    if (starts && Math.abs(o.l - got.l) > 1) say(`${o.text} starts at ${o.l.toFixed(1)}, not the row's ${got.l.toFixed(1)}`);
+    if (ends && Math.abs(o.r - got.r) > 1) say(`${o.text} ends at ${o.r.toFixed(1)}, not the row's ${got.r.toFixed(1)}`);
+    if (!starts && before && (Math.abs(o.t - before.t) > 1 || o.l < before.r - 1)) say(`${o.text} is not beside ${before.text}`);
+    const over = across === "words" ? undefined : got.options[i - across];
     if (over && o.t < over.b - 1) say(`${o.text} is not under ${over.text}`);
   });
   if (wraps) {
@@ -1253,7 +1259,7 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
     assert.deepEqual(off, [], "out of line by more than 1 px");
   });
 
-  test("dp-2a. Grid shape, the new scene form's Grid and Room settings' Grid on new scenes stand one per row at full width at 320 x 568 and 130%, else share one row, Hex columns wrapping between its words at 390 x 844 and 130%, and the four kinds of scene share one row or stand two by two where a quarter of it would break Dungeon, with no option under 44 px, no sideways scroll, and within 1 px at each size (docs/design/design-v1-design-pass.md 4.2)", async () => {
+  test("dp-2a. Grid shape, the new scene form's Grid and Room settings' Grid on new scenes stand one per row at full width at 320 x 568 and 130%, else share one row, Hex columns wrapping between its words at 390 x 844 and 130%, and the five kinds of scene fill the rows their words need, with no option under 44 px, no sideways scroll, and within 1 px at each size (docs/design/design-v1-design-pass.md 4.2)", async () => {
     const wrong: string[] = [];
     const off: string[] = [];
     let phone: Awaited<ReturnType<typeof dmPhone>> | null = null;
@@ -1268,8 +1274,6 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
           const at = `${size.name} at ${scale * 100}%`;
           // Measured at 320 x 568 and 130%, each row is under 220 px: 213 in a scene's settings, 187 in the new scene form.
           const each = size.name === "320x568" && scale === 1.3 ? 1 : 3;
-          // Kind of scene has 357 px at 390 x 844, and 287, 267 and 213 px on the smaller three, under the 306 px four options need.
-          const kindsEach = size.name === "1440x900" || (size.name === "390x844" && scale === 1) ? 4 : 2;
           await openAt(page, size, scale);
 
           const menu = await openRoomSettings(page);
@@ -1292,7 +1296,7 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
           await openNewScene(panel);
           const kinds = panel.getByRole("radiogroup", { name: "Kind of scene", exact: true });
           await kinds.scrollIntoViewIfNeeded();
-          wrong.push(...(await evenLines(kinds, 4, kindsEach, `Kind of scene at ${at}`)));
+          wrong.push(...(await evenLines(kinds, 5, "words", `Kind of scene at ${at}`)));
           off.push(...alignmentLines(await measureAlignment(kinds.locator("xpath=..")), `Kind of scene at ${at}`));
           await kinds.getByRole("radio", { name: "Battle mat", exact: true }).click();
           const grid = panel.getByRole("radiogroup", { name: "Grid", exact: true });
