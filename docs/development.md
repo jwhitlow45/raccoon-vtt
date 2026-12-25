@@ -308,8 +308,9 @@ logs kept, rather than the job being cut off.
 A shard counts one and a half times the recorded time for every file it still
 has to run, and leaves out a file the time left can't hold. That fails the
 shard with "not run, too little of the job's time left". The e2e job's limit
-is 55 minutes, which holds the fullest shard at that pace after 6 minutes of
-setup, and `scripts/ci-workflow.test.ts` fails once it no longer does.
+is 65 minutes, which holds the fullest shard at that pace after 6 minutes of
+setup, with room for files to come, and `scripts/ci-workflow.test.ts` fails
+once it no longer does.
 
 `scripts/e2e-shard.ts` decides which files each shard runs, by the times in
 `e2e/durations.json`: the longest file first, each onto the shard with the
