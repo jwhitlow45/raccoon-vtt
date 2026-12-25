@@ -6,7 +6,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page, type Route } from "playwright-core";
 import sharp from "sharp";
 import type { RoomState, Scene } from "#shared/model.ts";
-import { ConsoleWatch, openPage, openSideTab, Shots, sideTabName, SocketWatch, startServer, waitFor, openNewScene, type Server } from "./harness.ts";
+import { ConsoleWatch, openPage, openSideTab, Shots, sideTabName, SocketWatch, startServer, waitFor, openNewScene, openSceneGroup, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 
 /**
@@ -27,6 +27,8 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  * - 2: a search for "map" or "add a map" has New map image first, which picks
  *   Map image and puts focus on it, on an idle form and while a map uploads,
  *   whose upload goes on.
+ * - 2b: a map on its way to the scene on screen goes on while New scene
+ *   shows, opened by its button or by a search, and lands.
  * - 3: New map image in a phone's Setup menu, and in the Tools menu of a
  *   short window at 200%, opens New scene with Map image picked and focused,
  *   the phone's with the file picker in view.
@@ -430,6 +432,51 @@ describe("fe-newscene: New scene's page", { timeout: 900_000 }, () => {
     assert.equal(asked, 1, "one upload");
     assert.ok(made.map, "with its map");
     await waitFor("the DM on it", () => (dmSocket.you?.sceneId === made.id ? true : null), 30_000);
+  });
+
+  test("fe10new-2b. a map on its way to the scene on screen goes on while New scene shows, by its button or by a search, and lands", async () => {
+    const sceneId = dmSocket.you!.sceneId!;
+    const mapNow = () => scenes().find((s) => s.id === sceneId)?.map?.assetId;
+    const was = mapNow();
+    assert.ok(was, "the scene of the test before has its map");
+    const file = path.join(work, "cellar-wet_12x9.png");
+    await sharp({ create: { width: 12 * 70, height: 9 * 70, channels: 3, background: { r: 60, g: 90, b: 120 } } }).png().toFile(file);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let asked = 0;
+    let failed = 0;
+    let sent: Promise<void> = Promise.resolve();
+    const hold = (route: Route) => {
+      asked++;
+      sent = gate.then(() => route.continue()).catch(() => void failed++);
+      return sent;
+    };
+    await openSideTab(dm, "Scenes");
+    const panel = dm.getByRole("tabpanel", { name: sideTabName("Scenes") });
+    const group = await openSceneGroup(panel, "Map and grid");
+    await dm.route(MAP_UPLOAD, hold);
+    try {
+      await group.getByRole("button", { name: "Replace map image", exact: true }).setInputFiles(file);
+      await waitFor("the upload under way", () => asked > 0 || null);
+      const form = await newSceneForm();
+      assert.equal(await group.isVisible(), false, "New scene's form stands alone");
+      await form.getByRole("textbox", { name: "Scene name" }).fill("Kept meanwhile");
+      await dm.getByRole("button", { name: "Back to Scenes", exact: true }).filter({ visible: true }).click();
+      await group.getByRole("button", { name: "Uploading", exact: false }).first().waitFor();
+      await firstIsNewMapImage("add a map");
+      await dm.keyboard.press("Enter");
+      await onMapImage(form);
+      release();
+      await waitFor("the new map on the scene", () => (mapNow() !== was ? true : null), 30_000);
+      assert.deepEqual([asked, failed], [1, 0], "one upload, sent whole");
+      assert.equal(await form.getByRole("textbox", { name: "Scene name" }).inputValue(), "Kept meanwhile", "and the form is as it was");
+      await dm.waitForTimeout(600);
+      await form.getByRole("button", { name: "Cancel", exact: true }).click();
+    } finally {
+      release();
+      await sent;
+      await dm.unroute(MAP_UPLOAD, hold);
+    }
   });
 
   test("fe10new-3. New map image, in a phone's Setup menu and in the Tools menu of a short window, opens New scene with Map image picked and focused", async () => {

@@ -27,8 +27,9 @@ import { useRoomView } from "../state/view.ts";
  * settings of the scene on screen. New scene is a page of its own, so its
  * form never stands over the settings of a scene that is there already. A
  * room with no scene opens on it, and so does a panel that was left with it
- * filled in. The form stays mounted while its page is away, so a map upload
- * in it, or a picture a paste hands it, is never cut short.
+ * filled in. Both pages stay mounted while the other one shows: a map upload
+ * in either is never cut short, a picture a paste hands New scene finds it,
+ * and a folder's name typed in the list is still there on the way back.
  */
 export default function ScenesPanel(props: PanelProps) {
   const scenes = useRoomView((s) => s.view?.scenes);
@@ -89,7 +90,7 @@ export default function ScenesPanel(props: PanelProps) {
   const full = sceneCount >= LIMITS.scenesPerRoom;
   return (
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)" }}>
-      {making ? null : (
+      <div hidden={making === true}>
         <SceneList
           scenes={list}
           viewingId={viewingId}
@@ -113,9 +114,13 @@ export default function ScenesPanel(props: PanelProps) {
             )
           }
         />
-      )}
+      </div>
       <NewScene shown={making === true} sceneCount={sceneCount} close={props.close} onShow={() => show(true)} onLeave={() => show(false)} />
-      {current && !making ? <SceneSettings key={viewingId ?? current.id} scene={current} scenes={list} close={props.close} floorsAsk={floorsAsk} /> : null}
+      {current ? (
+        <div hidden={making === true}>
+          <SceneSettings key={viewingId ?? current.id} scene={current} scenes={list} close={props.close} floorsAsk={floorsAsk} />
+        </div>
+      ) : null}
     </div>
   );
 }

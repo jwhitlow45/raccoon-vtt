@@ -147,7 +147,9 @@ describe("New scene, a page of its own", () => {
     const empty = { ...world("g"), scenes: {} } as RoomState;
     const html = draw(empty, "g");
     assert.match(html, /aria-label="Kind of scene"/);
-    assert.doesNotMatch(html, /All scenes|data-search="scenes\.new"|data-floors/);
+    // The list waits hidden before the form, as it does in a room with scenes.
+    assert.match(html, /^<div[^>]*><div hidden="">/);
+    assert.doesNotMatch(html.slice(html.indexOf("data-new-scene")), /All scenes|data-search="scenes\.new"|data-floors/);
   });
 });
 
@@ -166,6 +168,18 @@ describe("what the Scenes panel opens on", () => {
     const html = after({ open: true, name: "Cave of the Owl" });
     assert.ok(page(html));
     assert.match(html, /value="Cave of the Owl"/);
+  });
+
+  test("the list and the settings of the scene on screen stay there, hidden, so a map on its way to that scene is not cut off", () => {
+    const html = after({ open: true, name: "Cave of the Owl" });
+    const form = html.indexOf("data-new-scene");
+    const list = html.indexOf('data-search-page="scene:cave"');
+    const settings = html.indexOf('data-floors="group"');
+    assert.ok(list > 0 && list < form && form < settings, "both are drawn, around the form");
+    assert.match(html, /^<div[^>]*><div hidden="">/);
+    const before = html.slice(form, settings);
+    assert.ok(before.lastIndexOf('<div hidden="">') > before.lastIndexOf("</button>"), "nothing of the settings shows under the form");
+    assert.match(html.slice(settings), /Replace map image|Add a map image/, "the row that uploads is among them");
   });
 
   test("the scenes, when the page was left empty or by Back", () => {
