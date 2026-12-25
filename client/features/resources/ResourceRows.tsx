@@ -1,10 +1,8 @@
-import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from "react";
+import { Children, useEffect, useId, useRef, useState, type ReactNode, type Ref } from "react";
 import type { CharacterId, ClassResource } from "#shared/model.ts";
 import type { ActorTarget, ClientOp } from "#shared/protocol.ts";
-import { Button } from "../../components/Button.tsx";
 import { CountPips, countWords, NameLine } from "../../components/CountPips.tsx";
-import { Input } from "../../components/Field.tsx";
-import { buttonLook } from "../../components/looks.ts";
+import { Act, Leave, Line, Main, TypeAlone } from "../../components/kinds/index.ts";
 import { isComposing } from "../../lib/composing.ts";
 import { theme } from "../../lib/theme.ts";
 import type { OnAnswer } from "../../state/types.ts";
@@ -43,10 +41,11 @@ export function ClassResourceRows(props: { characterId: CharacterId; target: Act
 
 /**
  * The rows themselves, with one status line under them that says why a tap
- * was refused, such as the last use spent first on another device.
+ * was refused, such as the last use spent first on another device, or why
+ * the button that was tapped is off.
  */
 function ResourceList(props: { target: ActorTarget; resources: readonly ClassResource[]; back: boolean; label: string; edit?(r: ClassResource, opener: HTMLElement): void }) {
-  const [status, setStatus] = useState<string | null>(null);
+  const [status, setStatus] = useState<RowStatus>(null);
   return (
     <div data-resource-list {...partMark("classResources")} style={{ display: "grid", gap: theme.space(1) }}>
       <ul aria-label={props.label} style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: theme.space(3) }}>
@@ -54,11 +53,7 @@ function ResourceList(props: { target: ActorTarget; resources: readonly ClassRes
           <ResourceRow key={r.id} target={props.target} resource={r} back={props.back} edit={props.edit} onStatus={setStatus} />
         ))}
       </ul>
-      {status ? (
-        <p role="status" style={{ margin: 0, fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.dangerText }}>
-          {status}
-        </p>
-      ) : null}
+      <StatusLine status={status} />
     </div>
   );
 }
@@ -92,11 +87,11 @@ export function amountFor(opened: Amount | null, r: Pick<ClassResource, "name" |
  * stand a line shorter than one whose words push its Use under them, such
  * as Channel Divinity's. A pool's Use…
  * and Restore… open an amount field under the row, 16 px and numeric,
- * with Spend or Restore and Cancel. A button waits for the server's
+ * with Cancel and Spend or Restore. A button waits for the server's
  * answer, busy and deaf to a second tap, since the rules of a use are the
  * server's.
  */
-function ResourceRow(props: { target: ActorTarget; resource: ClassResource; back: boolean; edit?(r: ClassResource, opener: HTMLElement): void; onStatus(text: string | null): void }) {
+function ResourceRow(props: { target: ActorTarget; resource: ClassResource; back: boolean; edit?(r: ClassResource, opener: HTMLElement): void; onStatus(status: RowStatus): void }) {
   const r = props.resource;
   const actions = useRoomActions();
   const [sent, setSent] = useState<{ n: number; back: boolean } | null>(null);
@@ -121,7 +116,7 @@ function ResourceRow(props: { target: ActorTarget; resource: ClassResource; back
   useEffect(() => {
     if (!shut) return;
     setAmount(null);
-    if (gone !== null) props.onStatus(gone);
+    if (gone !== null) props.onStatus({ text: gone, refused: false });
     if (fieldFocused.current) useButton.current?.focus();
     fieldFocused.current = false;
   }, [shut]);
@@ -133,11 +128,11 @@ function ResourceRow(props: { target: ActorTarget; resource: ClassResource; back
   const send = (op: ClientOp, back: boolean) => {
     if (busy) return;
     const onAnswer: OnAnswer = (answer, refusal) => {
-      props.onStatus(answer === "refused" ? reasonText(refusal) : null);
+      props.onStatus(answer === "refused" ? { text: reasonText(refusal), refused: true } : null);
       if (answer === "taken" && amount) closeAmount();
     };
     const n = actions.dispatch(op, { quiet: true, onAnswer });
-    if (n === null) props.onStatus("That could not be sent.");
+    if (n === null) props.onStatus(NOT_SENT);
     else setSent({ n, back });
   };
   const use = (back: boolean, value?: number) =>
@@ -165,21 +160,19 @@ function ResourceRow(props: { target: ActorTarget; resource: ClassResource; back
         spoken={countWords({ left: remaining, max: r.max })}
         end={<CountPips left={remaining} max={r.max} words={pool} />}
         sub={RESET_WORDS[r.reset]}
-        hidden={
-          <>
-            <span id={`${id}-none`} hidden>
-              {emptyText(r)}
-            </span>
-            <span id={`${id}-full`} hidden>
-              {fullText(r)}
-            </span>
-          </>
+        edit={
+          props.edit ? (
+            <Act alone="bare" icon="edit" onClick={(e) => props.edit?.(r, e.currentTarget)}>
+              {`Edit ${r.name}`}
+            </Act>
+          ) : null
         }
       >
         <RowButton
           ref={useButton}
           label={useLabel(r)}
-          off={remaining === 0 ? `${id}-none` : undefined}
+          off={remaining === 0 ? emptyText(r) : null}
+          onStatus={props.onStatus}
           busy={busy && amount === null && sent?.back === false}
           expanded={pool ? verb === "Spend" : undefined}
           onClick={() => (pool ? toggle("Spend") : use(false))}
@@ -189,7 +182,8 @@ function ResourceRow(props: { target: ActorTarget; resource: ClassResource; back
         {props.back ? (
           <RowButton
             label={backLabel(r)}
-            off={r.used === 0 ? `${id}-full` : undefined}
+            off={r.used === 0 ? fullText(r) : null}
+            onStatus={props.onStatus}
             busy={busy && amount === null && sent?.back === true}
             expanded={pool ? verb === "Restore" : undefined}
             onClick={() => (pool ? toggle("Restore") : use(true))}
@@ -197,63 +191,39 @@ function ResourceRow(props: { target: ActorTarget; resource: ClassResource; back
             {pool ? "Restore…" : "Restore"}
           </RowButton>
         ) : null}
-        {props.edit ? (
-          // The pencil alone, at its 44 px, so Use and Restore take the rest of the line (docs/design/design-v1-token-sections.md 3.1).
-          <Button size="sm" icon="edit" iconOnly="always" onClick={(e) => props.edit?.(r, e.currentTarget)} style={{ flex: "none" }}>
-            {`Edit ${r.name}`}
-          </Button>
-        ) : null}
       </CountRowHead>
       {amount ? (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            submitAmount();
-          }}
-          onFocus={() => (fieldFocused.current = true)}
-          onBlur={() => (fieldFocused.current = false)}
-          style={{ display: "grid", gap: theme.space(1) }}
-        >
-          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(1) }}>
-            <Input
-              ref={amountField}
-              aria-label={amount.verb === "Spend" ? `${r.name} to spend, up to ${remaining}` : `${r.name} to restore, up to ${r.used}`}
-              aria-describedby={amount.error ? `${id}-amount` : undefined}
-              error={amount.error !== null}
-              inputMode="numeric"
-              enterKeyHint="done"
-              autoComplete="off"
-              placeholder={amount.verb === "Spend" ? `1 to ${remaining}` : `1 to ${r.used}`}
-              value={amount.text}
-              typedOver=""
-              onChange={(e) => setAmount({ ...amount, text: e.target.value, error: null })}
-              onKeyDown={(e) => {
-                if (e.key !== "Escape" || isComposing(e.nativeEvent)) return;
-                // Only the field closes, never the sheet or panel around it. Used, so a sheet over the whole screen does not close with it.
-                e.preventDefault();
-                e.stopPropagation();
-                closeAmount();
-              }}
-              style={{ flex: "1 1 96px", minWidth: 0, fontVariantNumeric: "tabular-nums" }}
-            />
-            {/* One part, so a narrow row wraps both buttons under the field together, never Cancel alone. */}
-            <div style={{ flex: "1 0 auto", display: "flex", justifyContent: "flex-end", gap: theme.space(1) }}>
-              <Button size="sm" variant="primary" type="submit" busy={busy}>
-                {amount.verb}
-              </Button>
-              <Button size="sm" onClick={closeAmount}>
-                Cancel
-              </Button>
-            </div>
-          </div>
-          {amount.error ? (
-            <p id={`${id}-amount`} style={{ margin: 0, fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.dangerText }}>
-              {amount.error}
-            </p>
-          ) : null}
-        </form>
+        <AmountForm
+          ref={amountField}
+          label={amount.verb === "Spend" ? `${r.name} to spend, up to ${remaining}` : `${r.name} to restore, up to ${r.used}`}
+          placeholder={amount.verb === "Spend" ? `1 to ${remaining}` : `1 to ${r.used}`}
+          verb={amount.verb}
+          text={amount.text}
+          error={amount.error}
+          busy={busy}
+          onText={(text) => setAmount({ ...amount, text, error: null })}
+          onFocused={(on) => (fieldFocused.current = on)}
+          onSubmit={submitAmount}
+          onCancel={closeAmount}
+        />
       ) : null}
     </li>
+  );
+}
+
+/** What a list says of its last tap, in one line under its rows: why it was refused, or why the button it was on is off. */
+export type RowStatus = { text: string; refused: boolean } | null;
+
+/** For what never reached the server. */
+export const NOT_SENT: RowStatus = { text: "That could not be sent.", refused: true };
+
+/** The line itself, red where something went wrong. */
+export function StatusLine(props: { status: RowStatus }) {
+  if (!props.status) return null;
+  return (
+    <p role="status" style={{ margin: 0, fontSize: theme.font.small, lineHeight: theme.leading.body, color: props.status.refused ? theme.color.dangerText : theme.color.textMuted }}>
+      {props.status.text}
+    </p>
   );
 }
 
@@ -261,43 +231,139 @@ function ResourceRow(props: { target: ActorTarget; resource: ClassResource; back
  * A count row's head, the class resource row's shape that spell slot rows
  * reuse whole (docs/design/design-v1-slots.md 3.2, D-261127-273): its name
  * and count at the line's right end, the muted line under them, then its
- * buttons (`children`) on a line of their own. `hidden` holds the off
- * buttons' descriptions.
+ * buttons (`children`) on a line of their own, with `edit`, a pencil, at
+ * that line's right end.
  */
-export function CountRowHead(props: { name: ReactNode; spoken: string; end: ReactNode; sub: ReactNode; hidden?: ReactNode; children: ReactNode }) {
+export function CountRowHead(props: { name: ReactNode; spoken: string; end: ReactNode; sub: ReactNode; edit?: ReactNode; children: ReactNode }) {
   return (
     <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: theme.space(2), rowGap: theme.space(1), minHeight: theme.touch }}>
       <div style={{ flex: "1 1 auto", minWidth: 0 }}>
         <NameLine name={props.name} spoken={props.spoken} end={props.end} />
         <div style={{ fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.textMuted }}>{props.sub}</div>
       </div>
-      <div style={{ flex: "1 1 100%", minWidth: 0, maxWidth: "100%", display: "flex", flexWrap: "wrap", gap: theme.space(1) }}>{props.children}</div>
-      {/* What an off button's description reads. Hidden, as a description may name a hidden element. */}
-      {props.hidden}
+      <RowButtons edit={props.edit}>{props.children}</RowButtons>
     </div>
   );
 }
 
 /**
- * A row's Use or Restore. Off, it keeps its focus and says why through
- * the line `off` names (docs/design/design-v1-combat-controls.md 9), rather than
- * dropping out of the Tab order as a disabled button would.
+ * A row's buttons, on a line of their own under its words. Beside the words
+ * where they fit, a row's height would follow how many buttons it holds, so
+ * a full Legendary Resistance's lone Use would stand a line shorter than its
+ * Restore, and than the rows around it. The pencil stands 4 px from them, so
+ * a pool's Use… and Restore… share its line on the narrowest phone at 130%.
+ *
+ * Of three or more, the last two are one part, so a narrow row takes both to
+ * its last line and never leaves Restore alone on it.
  */
-export function RowButton(props: { ref?: Ref<HTMLButtonElement>; label: string; off?: string; busy?: boolean; expanded?: boolean; onClick(): void; children: ReactNode }) {
-  const off = props.off !== undefined;
+export function RowButtons(props: { edit?: ReactNode; children: ReactNode }) {
+  const buttons = Children.toArray(props.children);
   return (
-    <Button
+    <div style={{ flex: "1 1 100%", minWidth: 0, display: "grid", gridTemplateColumns: props.edit ? "minmax(0, 1fr) auto" : "minmax(0, 1fr)", alignItems: "center", gap: theme.space(1) }}>
+      <Line>
+        {buttons.length > 2 ? (
+          <>
+            {buttons.slice(0, -2)}
+            <Line>{buttons.slice(-2)}</Line>
+          </>
+        ) : (
+          buttons
+        )}
+      </Line>
+      {props.edit}
+    </div>
+  );
+}
+
+/**
+ * A row's button, such as Use or Restore. `off` says why it can't act now.
+ * It keeps its focus then, tells a screen reader why by itself
+ * (docs/design/design-v1-combat-controls.md 9), and a tap puts the reason in
+ * the list's status line, where everyone else reads it.
+ *
+ * `waits` is for a button that something else holds back for a moment, such
+ * as a turn change on its way: it is busy to a screen reader at once and
+ * deaf to a tap, and shows no spinner until `busy`.
+ */
+export function RowButton(props: { ref?: Ref<HTMLButtonElement>; label?: string; off?: string | null; onStatus(status: RowStatus): void; busy?: boolean; busyWords?: string; waits?: boolean; expanded?: boolean; controls?: string; onClick(): void; children: string }) {
+  const { off = null, busy = false, waits = false } = props;
+  return (
+    <Act
       ref={props.ref}
-      size="sm"
       aria-label={props.label}
-      aria-disabled={off || undefined}
-      aria-describedby={props.off}
-      expanded={props.expanded}
-      busy={props.busy}
-      onClick={off ? undefined : props.onClick}
-      style={{ whiteSpace: "nowrap", flex: "1 1 auto", ...(off ? { ...buttonLook("secondary", { disabled: true }), cursor: "default" } : null) }}
+      aria-expanded={props.expanded}
+      aria-controls={props.controls}
+      aria-busy={busy || waits || undefined}
+      busy={busy}
+      busyWords={props.busyWords ?? "Saving"}
+      busyIn="words"
+      why={off ?? undefined}
+      onWhy={() => {
+        if (off !== null && !waits) props.onStatus({ text: off, refused: false });
+      }}
+      onClick={() => {
+        if (!waits) props.onClick();
+      }}
     >
       {props.children}
-    </Button>
+    </Act>
+  );
+}
+
+/**
+ * What a row's button opens under it for an amount: the field, then Cancel
+ * and the button that sends it. The two are one part, so a narrow row wraps
+ * both under the field together, never one alone. The one that sends has the
+ * box of an Act: the solid button near it is a tracker's Next or a Short
+ * Rest's Finish.
+ */
+export function AmountForm(props: { ref: Ref<HTMLInputElement>; label: string; placeholder: string; verb: string; text: string; error: string | null; busy: boolean; onText(text: string): void; onFocused?(on: boolean): void; onSubmit(): void; onCancel(): void }) {
+  const errorId = useId();
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        props.onSubmit();
+      }}
+      onFocus={() => props.onFocused?.(true)}
+      onBlur={() => props.onFocused?.(false)}
+      style={{ display: "grid", gap: theme.space(1) }}
+    >
+      <Line>
+        <div style={{ flex: "1 1 96px", minWidth: 0 }}>
+          <TypeAlone
+            ref={props.ref}
+            aria-label={props.label}
+            aria-describedby={props.error ? errorId : undefined}
+            error={props.error !== null}
+            inputMode="numeric"
+            enterKeyHint="done"
+            autoComplete="off"
+            placeholder={props.placeholder}
+            value={props.text}
+            typedOver=""
+            onChange={(e) => props.onText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== "Escape" || isComposing(e.nativeEvent)) return;
+              // Only the field closes, never the sheet or panel around it. Used, so a sheet over the whole screen does not close with it.
+              e.preventDefault();
+              e.stopPropagation();
+              props.onCancel();
+            }}
+          />
+        </div>
+        <div style={{ flex: "1 0 auto", display: "flex", justifyContent: "flex-end", gap: theme.space(1) }}>
+          <Leave onClick={props.onCancel}>Cancel</Leave>
+          <Main solid={false} submit busy={props.busy} busyWords="Saving" busyIn="words">
+            {props.verb}
+          </Main>
+        </div>
+      </Line>
+      {props.error ? (
+        <p id={errorId} style={{ margin: 0, fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.dangerText }}>
+          {props.error}
+        </p>
+      ) : null}
+    </form>
   );
 }

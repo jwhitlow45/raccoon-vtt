@@ -152,7 +152,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/tokens/CompanionsSection.tsx", sites: 30, ...CHARACTERS },
   { file: "client/features/tokens/RestSection.tsx", sites: 7, ...CHARACTERS },
   { file: "client/features/tokens/SetupGroup.tsx", sites: 4, ...CHARACTERS },
-  { file: "client/features/slots/HitDiceRows.tsx", sites: 9, ...CHARACTERS },
+  { file: "client/features/slots/HitDiceRows.tsx", sites: 7, ...CHARACTERS },
   { file: "client/features/slots/SlotsMenu.tsx", sites: 2, ...CHARACTERS },
   // Token panel
   { file: "client/features/combat/UsesSection.tsx", sites: 8, ...TOKEN_PANEL },
@@ -162,8 +162,8 @@ export const SURFACES: readonly SurfaceEntry[] = [
   // Action bar Uses
   { file: "client/canvas/CardParts.tsx", sites: 5, ...ACTION_BAR_USES },
   { file: "client/canvas/TokenActionBar.tsx", sites: 105, ...ACTION_BAR_USES },
-  { file: "client/features/combat/CombatUses.tsx", sites: 9, ...ACTION_BAR_USES },
-  { file: "client/features/resources/ResourceRows.tsx", sites: 9, ...ACTION_BAR_USES },
+  { file: "client/features/combat/CombatUses.tsx", sites: 8, ...ACTION_BAR_USES },
+  { file: "client/features/resources/ResourceRows.tsx", sites: 10, ...ACTION_BAR_USES },
   { file: "client/features/slots/SlotRows.tsx", sites: 10, ...ACTION_BAR_USES },
   // Dialogs and sheets
   { file: "client/features/images/RoomPaste.tsx", sites: 6, ...DIALOGS },
@@ -751,7 +751,6 @@ export const PRIMITIVES: readonly string[] = [
   "client/features/clock/TimePanel.tsx#TimePanel",
   "client/features/combat/CombatUses.tsx#CombatUses",
   "client/features/combat/CombatUses.tsx#CreatureUses",
-  "client/features/combat/CombatUses.tsx#UseButton",
   "client/features/combat/CombatUses.tsx#UseLine",
   "client/features/combat/CombatUses.tsx#UsesDrawer",
   "client/features/combat/DeathSaveCard.tsx#DeathSaveCard",
@@ -1145,6 +1144,7 @@ export const PRIMITIVES: readonly string[] = [
   "client/features/placing/PlaceMarker.tsx#PlaceMarker",
   "client/features/placing/PlaceMarker.tsx#PlaceMarkerHost",
   "client/features/placing/PlaceRow.tsx#PlaceHereButton",
+  "client/features/resources/ResourceRows.tsx#AmountForm",
   "client/features/resources/ResourceRows.tsx#ClassResourceRows",
   "client/features/resources/ResourceRows.tsx#ResourceList",
   "client/features/resources/ResourceRows.tsx#ResourceRow",

@@ -135,9 +135,9 @@ describe("Combat's Uses for a character", () => {
     assert.ok(named(markup, "Restore one use of Rage"));
     assert.match(markup, /aria-label="Edit Rage"/);
     assert.match(markup, /aria-label="Edit Lay on Hands"/);
-    // Edit stands with Use and Restore on one line: no element closes between Restore and Edit but Restore's own.
+    // Edit stands beside Use and Restore, at their line's end: nothing but their own line closes between Restore and Edit.
     const rageLine = markup.slice(markup.indexOf('aria-label="Restore one use of Rage"'), markup.indexOf('aria-label="Edit Rage"'));
-    assert.equal([...rageLine.matchAll(/<\/div>/g)].length, 0, rageLine);
+    assert.equal([...rageLine.matchAll(/<\/div>/g)].length, 1, rageLine);
     assert.ok(markup.indexOf("Edit Lay on Hands") < markup.indexOf("Add a class resource"), "Add after the rows");
     assert.equal(asks({ resources: [rage, hands], level: 5 }), "", "the level has not risen");
     assert.ok(!markup.includes(NOTHING_TO_LIST.slice(0, 20)), "no help line beside rows");
@@ -284,6 +284,12 @@ describe("a monster's rows, its counts as pips", () => {
       restores(spentList).map((b) => /aria-disabled/.test(b)),
       [false, false, false],
     );
+  });
+
+  test("the last two of three buttons are one part, so a narrow row never leaves Restore alone on its last line", () => {
+    const parts = (kind: string) => row(list(spent), kind).split(/<div data-line=""[^>]*>/).slice(1).map((html) => [...html.matchAll(/<button[^>]* aria-label="(\w+)/g)].map((m) => m[1]));
+    assert.deepEqual(parts("legendary"), [["Use"], ["Use", "Restore"]]);
+    assert.deepEqual(parts("resist"), [["Use", "Restore"]]);
   });
 
   test("on its own turn its legendary actions are off and Restore still corrects the count", () => {

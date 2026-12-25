@@ -66,8 +66,8 @@ describe("a character's class resource rows", () => {
     assert.ok(named(markup, "Restore one use of Rage"));
     assert.ok(named(markup, "Use Lay on Hands, 25 of 25 left"));
     assert.ok(named(markup, "Restore Lay on Hands"));
-    assert.match(markup, />Use…<\/button>/);
-    assert.match(markup, />Restore…<\/button>/);
+    assert.match(markup, />Use…<\/span>/);
+    assert.match(markup, />Restore…<\/span>/);
     assert.match(named(markup, "Use Lay on Hands, 25 of 25 left")!, /aria-expanded="false"/, "a pool's Use… opens its amount field");
     assert.doesNotMatch(named(markup, "Use Rage, 2 of 3 left")!, /aria-expanded/, "a count's Use spends at once");
     assert.equal(named(markup, "Edit Rage"), undefined, "Edit is the section's");
@@ -122,7 +122,7 @@ describe("a class resource's count as pips", () => {
       // The row: a wrapping line of the words' column, then the buttons' line, which takes the whole width under it.
       assert.match(c.li, /^<li style="display:grid;gap:4px"><div style="display:flex;flex-wrap:wrap;align-items:center;column-gap:8px;row-gap:4px;min-height:44px"><div style="flex:1 1 auto;min-width:0">/, c.name);
       // The words' column: the name line, then the rest under it, and the buttons' line straight after.
-      const restAt = c.li.indexOf(`>${c.rest}</div></div><div style="flex:1 1 100%;min-width:0;max-width:100%;display:flex;flex-wrap:wrap;gap:4px">`);
+      const restAt = c.li.indexOf(`>${c.rest}</div></div><div style="flex:1 1 100%;min-width:0;display:grid;grid-template-columns:minmax(0, 1fr) auto;align-items:center;gap:4px">`);
       assert.ok(restAt > c.li.indexOf(`>${c.name}<`), `${c.name}: its rest under its name, before its buttons`);
       assert.match(c.li, new RegExp(`<div style="font-size:13px;line-height:1.4;color:[^"]*">${c.rest}</div>`), `${c.name}: the rest's words as before`);
       assert.deepEqual(buttons(c.li).map((b) => /aria-label="([^"]+)"/.exec(b)?.[1]), c.labels, c.name);

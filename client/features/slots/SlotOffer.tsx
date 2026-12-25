@@ -1,8 +1,7 @@
-import { useId, useState } from "react";
+import { useState } from "react";
 import type { RoomState } from "#shared/model.ts";
 import type { ActorTarget, ClientOp } from "#shared/protocol.ts";
-import { Button } from "../../components/Button.tsx";
-import { buttonLook } from "../../components/looks.ts";
+import { Leave, Line } from "../../components/kinds/index.ts";
 import { theme } from "../../lib/theme.ts";
 import type { OnAnswer } from "../../state/types.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
@@ -13,6 +12,7 @@ import { useAnyPending } from "../encounter/hooks.ts";
 import { partMark } from "../modules/gate.ts";
 import { useModule } from "../modules/Gate.tsx";
 import { reasonText } from "../resources/logic.ts";
+import { NOT_SENT, RowButton, StatusLine, type RowStatus } from "../resources/ResourceRows.tsx";
 import { offerLine, offerPools } from "./logic.ts";
 
 /** The character a creature plays: its own, or its token's. */
@@ -57,21 +57,20 @@ function OfferLine(props: { offer: Offer }) {
   const { offer } = props;
   const store = useOptionStore();
   const actions = useRoomActions();
-  const id = useId();
   const character = useRoomView((s) => s.view?.characters[offer.characterId]);
   const [sent, setSent] = useState<{ n: number; kind: string } | null>(null);
   const busy = useAnyPending(sent === null ? [] : [sent.n]);
-  const [status, setStatus] = useState<string | null>(null);
+  const [status, setStatus] = useState<RowStatus>(null);
   const pools = offerPools(character, offer.level);
   const dismiss = () => store.setState((s) => ({ offers: offerGone(s.offers, offer.key, offer.spell) }));
   const use = (kind: string, op: ClientOp) => {
     if (busy) return;
     const onAnswer: OnAnswer = (answer, refusal) => {
-      if (answer === "refused") setStatus(reasonText(refusal));
+      if (answer === "refused") setStatus({ text: reasonText(refusal), refused: true });
       else if (answer === "taken") dismiss();
     };
     const n = actions.dispatch(op, { quiet: true, onAnswer });
-    if (n === null) setStatus("That could not be sent.");
+    if (n === null) setStatus(NOT_SENT);
     else {
       setStatus(null);
       setSent({ n, kind });
@@ -81,35 +80,17 @@ function OfferLine(props: { offer: Offer }) {
   return (
     <div role="group" aria-label={`${offer.spell}: ${offerLine(offer.level)}`} data-slot-offer="" style={{ display: "grid", gap: theme.space(1) }}>
       <div style={{ fontSize: theme.font.body14, lineHeight: theme.leading.body }}>{offerLine(offer.level)}</div>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(1) }}>
+      <Line>
         {pools.map((pool) => (
-          <span key={pool.kind} style={{ display: "contents" }}>
-            <Button
-              size="sm"
-              aria-disabled={pool.off !== null || undefined}
-              aria-describedby={pool.off !== null ? `${id}-${pool.kind}` : undefined}
-              busy={busy && sent?.kind === pool.kind}
-              onClick={() => (pool.off !== null ? setStatus(pool.off) : use(pool.kind, pool.op))}
-              style={{ flex: "1 1 auto", ...(pool.off !== null ? { ...buttonLook("secondary", { disabled: true }), cursor: "default" } : null) }}
-            >
-              {pool.text}
-            </Button>
-            {pool.off !== null ? (
-              <span id={`${id}-${pool.kind}`} hidden>
-                {pool.off}
-              </span>
-            ) : null}
-          </span>
+          <RowButton key={pool.kind} off={pool.off} busy={busy && sent?.kind === pool.kind} onStatus={setStatus} onClick={() => use(pool.kind, pool.op)}>
+            {pool.text}
+          </RowButton>
         ))}
-        <Button size="sm" aria-label={`Dismiss the slot offer for ${offer.spell}`} onClick={dismiss} style={{ flex: "0 1 auto" }}>
+        <Leave aria-label={`Dismiss the slot offer for ${offer.spell}`} onClick={dismiss}>
           Dismiss
-        </Button>
-      </div>
-      {status ? (
-        <p role="status" style={{ margin: 0, fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.dangerText }}>
-          {status}
-        </p>
-      ) : null}
+        </Leave>
+      </Line>
+      <StatusLine status={status} />
     </div>
   );
 }

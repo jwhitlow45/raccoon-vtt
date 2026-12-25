@@ -1,9 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { CharacterId } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
-import { Button } from "../../components/Button.tsx";
 import { CountPips, countWords } from "../../components/CountPips.tsx";
-import { buttonLook } from "../../components/looks.ts";
+import { Line } from "../../components/kinds/index.ts";
 import { isComposing } from "../../lib/composing.ts";
 import { theme } from "../../lib/theme.ts";
 import type { OnAnswer } from "../../state/types.ts";
@@ -11,7 +10,7 @@ import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { useAnyPending } from "../encounter/hooks.ts";
 import { partMark } from "../modules/gate.ts";
 import { reasonText } from "../resources/logic.ts";
-import { CountRowHead, RowButton } from "../resources/ResourceRows.tsx";
+import { CountRowHead, NOT_SENT, RowButton, StatusLine, type RowStatus } from "../resources/ResourceRows.tsx";
 import {
   FOLDED_NAME,
   foldedBack,
@@ -56,7 +55,7 @@ export type SlotForm = "full" | "folded" | "drawer";
  */
 export function SlotRows(props: { characterId: CharacterId; form: SlotForm; label: string; search?: string }) {
   const character = useRoomView((s) => s.view?.characters[props.characterId]);
-  const [status, setStatus] = useState<string | null>(null);
+  const [status, setStatus] = useState<RowStatus>(null);
   if (!character || slotCount(character.classes) === 0) return null;
   const { levels, pact } = slotLevels(character);
   const folded = props.form !== "full";
@@ -70,17 +69,13 @@ export function SlotRows(props: { characterId: CharacterId; form: SlotForm; labe
         )}
         {pact ? <PactRow characterId={character.id} pact={pact} back={props.form !== "folded"} onStatus={setStatus} /> : null}
       </ul>
-      {status ? (
-        <p role="status" style={{ margin: 0, fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.dangerText }}>
-          {status}
-        </p>
-      ) : null}
+      <StatusLine status={status} />
     </div>
   );
 }
 
 /** One use op at a time, busy and deaf to a second tap until its answer, a refusal said in the list's status line. */
-function useSlotSend(onStatus: (text: string | null) => void) {
+function useSlotSend(onStatus: (status: RowStatus) => void) {
   const actions = useRoomActions();
   const [sent, setSent] = useState<{ n: number; key: string } | null>(null);
   const busy = useAnyPending(sent === null ? [] : [sent.n]);
@@ -88,18 +83,17 @@ function useSlotSend(onStatus: (text: string | null) => void) {
     busy: busy ? (sent?.key ?? null) : null,
     send(key: string, op: ClientOp) {
       if (busy) return;
-      const onAnswer: OnAnswer = (answer, refusal) => onStatus(answer === "refused" ? reasonText(refusal) : null);
+      const onAnswer: OnAnswer = (answer, refusal) => onStatus(answer === "refused" ? { text: reasonText(refusal), refused: true } : null);
       const n = actions.dispatch(op, { quiet: true, onAnswer });
-      if (n === null) onStatus("That could not be sent.");
+      if (n === null) onStatus(NOT_SENT);
       else setSent({ n, key });
     },
   };
 }
 
 /** One slot level as a class resource row (D-261127-273): "Level 3 spell slots", its pips, "Back on a Long Rest", Use and Restore. */
-function SlotRow(props: { characterId: CharacterId; slot: SlotLevel; onStatus(text: string | null): void }) {
+function SlotRow(props: { characterId: CharacterId; slot: SlotLevel; onStatus(status: RowStatus): void }) {
   const s = props.slot;
-  const id = useId();
   const sender = useSlotSend(props.onStatus);
   return (
     <li data-slot-level={s.level} style={{ display: "grid", gap: theme.space(1) }}>
@@ -108,21 +102,11 @@ function SlotRow(props: { characterId: CharacterId; slot: SlotLevel; onStatus(te
         spoken={countWords({ left: s.left, max: s.max })}
         end={<CountPips left={s.left} max={s.max} />}
         sub={SLOT_BACK}
-        hidden={
-          <>
-            <span id={`${id}-none`} hidden>
-              {slotEmptyText(s.level)}
-            </span>
-            <span id={`${id}-full`} hidden>
-              {slotFullText(s.level)}
-            </span>
-          </>
-        }
       >
-        <RowButton label={slotUseLabel(s)} off={s.left === 0 ? `${id}-none` : undefined} busy={sender.busy === "use"} onClick={() => sender.send("use", slotOp(props.characterId, s.level, false))}>
+        <RowButton label={slotUseLabel(s)} off={s.left === 0 ? slotEmptyText(s.level) : null} onStatus={props.onStatus} busy={sender.busy === "use"} onClick={() => sender.send("use", slotOp(props.characterId, s.level, false))}>
           Use
         </RowButton>
-        <RowButton label={slotBackLabel(s.level)} off={s.left >= s.max ? `${id}-full` : undefined} busy={sender.busy === "back"} onClick={() => sender.send("back", slotOp(props.characterId, s.level, true))}>
+        <RowButton label={slotBackLabel(s.level)} off={s.left >= s.max ? slotFullText(s.level) : null} onStatus={props.onStatus} busy={sender.busy === "back"} onClick={() => sender.send("back", slotOp(props.characterId, s.level, true))}>
           Restore
         </RowButton>
       </CountRowHead>
@@ -131,9 +115,8 @@ function SlotRow(props: { characterId: CharacterId; slot: SlotLevel; onStatus(te
 }
 
 /** Pact Magic's one row: "Pact Magic, level 3", "Back on a Short or Long Rest", Use, and Restore off the turn card. */
-function PactRow(props: { characterId: CharacterId; pact: { slots: number; level: number; left: number }; back: boolean; onStatus(text: string | null): void }) {
+function PactRow(props: { characterId: CharacterId; pact: { slots: number; level: number; left: number }; back: boolean; onStatus(status: RowStatus): void }) {
   const p = props.pact;
-  const id = useId();
   const sender = useSlotSend(props.onStatus);
   return (
     <li data-slot-pact="" style={{ display: "grid", gap: theme.space(1) }}>
@@ -142,22 +125,12 @@ function PactRow(props: { characterId: CharacterId; pact: { slots: number; level
         spoken={countWords({ left: p.left, max: p.slots })}
         end={<CountPips left={p.left} max={p.slots} />}
         sub={PACT_BACK}
-        hidden={
-          <>
-            <span id={`${id}-none`} hidden>
-              {PACT_EMPTY}
-            </span>
-            <span id={`${id}-full`} hidden>
-              {PACT_FULL}
-            </span>
-          </>
-        }
       >
-        <RowButton label={pactUseLabel(p)} off={p.left === 0 ? `${id}-none` : undefined} busy={sender.busy === "use"} onClick={() => sender.send("use", pactOp(props.characterId, false))}>
+        <RowButton label={pactUseLabel(p)} off={p.left === 0 ? PACT_EMPTY : null} onStatus={props.onStatus} busy={sender.busy === "use"} onClick={() => sender.send("use", pactOp(props.characterId, false))}>
           Use
         </RowButton>
         {props.back ? (
-          <RowButton label={PACT_BACK_LABEL} off={p.left >= p.slots ? `${id}-full` : undefined} busy={sender.busy === "back"} onClick={() => sender.send("back", pactOp(props.characterId, true))}>
+          <RowButton label={PACT_BACK_LABEL} off={p.left >= p.slots ? PACT_FULL : null} onStatus={props.onStatus} busy={sender.busy === "back"} onClick={() => sender.send("back", pactOp(props.characterId, true))}>
             Restore
           </RowButton>
         ) : null}
@@ -174,7 +147,7 @@ function PactRow(props: { characterId: CharacterId; pact: { slots: number; level
  * adds Restore a slot…. Escape or a second tap closes it, and Escape hands
  * focus back to the button that opened it.
  */
-function FoldedRow(props: { characterId: CharacterId; levels: readonly SlotLevel[]; back: boolean; onStatus(text: string | null): void }) {
+function FoldedRow(props: { characterId: CharacterId; levels: readonly SlotLevel[]; back: boolean; onStatus(status: RowStatus): void }) {
   const [open, setOpen] = useState<"use" | "back" | null>(null);
   const sender = useSlotSend(props.onStatus);
   const useButton = useRef<HTMLButtonElement>(null);
@@ -197,13 +170,13 @@ function FoldedRow(props: { characterId: CharacterId; levels: readonly SlotLevel
   return (
     <li data-slot-folded="" style={{ display: "grid", gap: theme.space(1) }}>
       <CountRowHead name={FOLDED_NAME} spoken={line} end={null} sub={<span aria-hidden="true">{line}</span>}>
-        <Button ref={useButton} size="sm" expanded={open === "use"} aria-controls={open === "use" ? `${id}-levels` : undefined} onClick={() => toggle("use")} style={{ whiteSpace: "nowrap", flex: "1 1 auto" }}>
+        <RowButton ref={useButton} expanded={open === "use"} controls={open === "use" ? `${id}-levels` : undefined} onStatus={props.onStatus} onClick={() => toggle("use")}>
           Use a slot…
-        </Button>
+        </RowButton>
         {props.back ? (
-          <Button ref={backButton} size="sm" expanded={open === "back"} aria-controls={open === "back" ? `${id}-levels` : undefined} onClick={() => toggle("back")} style={{ whiteSpace: "nowrap", flex: "1 1 auto" }}>
+          <RowButton ref={backButton} expanded={open === "back"} controls={open === "back" ? `${id}-levels` : undefined} onStatus={props.onStatus} onClick={() => toggle("back")}>
             Restore a slot…
-          </Button>
+          </RowButton>
         ) : null}
       </CountRowHead>
       {open ? (
@@ -219,33 +192,19 @@ function FoldedRow(props: { characterId: CharacterId; levels: readonly SlotLevel
             e.stopPropagation();
             close();
           }}
-          style={{ display: "flex", flexWrap: "wrap", gap: theme.space(1) }}
         >
-          {props.levels.map((s) => {
-            const words = open === "use" ? foldedUse(s) : foldedBack(s);
-            const off = open === "use" ? (s.left === 0 ? slotEmptyText(s.level) : null) : s.left >= s.max ? slotFullText(s.level) : null;
-            const key = `${open}:${s.level}`;
-            return (
-              <span key={key} style={{ display: "contents" }}>
-                <Button
-                  size="sm"
-                  aria-label={words.label}
-                  aria-disabled={off !== null || undefined}
-                  aria-describedby={off !== null ? `${id}-${s.level}-off` : undefined}
-                  busy={sender.busy === key}
-                  onClick={() => (off !== null ? props.onStatus(off) : sender.send(key, slotOp(props.characterId, s.level, open === "back")))}
-                  style={{ whiteSpace: "nowrap", flex: "1 1 auto", ...(off !== null ? { ...buttonLook("secondary", { disabled: true }), cursor: "default" } : null) }}
-                >
+          <Line>
+            {props.levels.map((s) => {
+              const words = open === "use" ? foldedUse(s) : foldedBack(s);
+              const off = open === "use" ? (s.left === 0 ? slotEmptyText(s.level) : null) : s.left >= s.max ? slotFullText(s.level) : null;
+              const key = `${open}:${s.level}`;
+              return (
+                <RowButton key={key} label={words.label} off={off} busy={sender.busy === key} onStatus={props.onStatus} onClick={() => sender.send(key, slotOp(props.characterId, s.level, open === "back"))}>
                   {words.text}
-                </Button>
-                {off !== null ? (
-                  <span id={`${id}-${s.level}-off`} hidden>
-                    {off}
-                  </span>
-                ) : null}
-              </span>
-            );
-          })}
+                </RowButton>
+              );
+            })}
+          </Line>
         </div>
       ) : null}
     </li>

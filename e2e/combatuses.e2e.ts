@@ -1109,7 +1109,7 @@ describe("raccoon-vtt: combat uses", { timeout: 900_000 }, () => {
     assert.deepEqual(patConsole.errors, [], "Pat's page");
   });
 
-  test("mu-a. the dragon's row shows its counts as pips on their title lines, to read only: a most of 1 to 6 as pips at the line's right end and on its buttons' right edge, beside the name where its longest word fits and as one part on the next line where not, and 7 in words, in line at 320 x 568 and 390 x 844 at 130% (docs/design/design-v1-monster-uses.md 3.1)", async () => {
+  test("mu-a. the dragon's row shows its counts as pips on their title lines, to read only: a most of 1 to 6 as pips at the line's right end, beside the name where its longest word fits and as one part on the next line where not, and 7 in words, in line at 320 x 568 and 390 x 844 at 130% (docs/design/design-v1-monster-uses.md 3.1)", async () => {
     const before = dragon()!.legendary!;
     const seen: string[] = [];
     try {
@@ -1698,10 +1698,10 @@ async function countShows(scope: Locator, kind: string, count: string): Promise<
  * (docs/design/design-v1-monster-uses.md 3.1): its name, its pips' count and
  * width, whether they share the name's line or stand on the next, how far
  * their right end stands from the title line's and from the row's
- * buttons', and whether they should share it: the name's longest word,
+ * Edit's, and whether they should share it: the name's longest word,
  * the gap and the pips side by side within the line.
  */
-function titleLines(root: Locator): Promise<{ name: string; pips: number; shares: boolean; fits: boolean; endOff: number; buttonsOff: number | null; under: number; words: boolean; broken: boolean; text: string }[]> {
+function titleLines(root: Locator): Promise<{ name: string; pips: number; shares: boolean; fits: boolean; endOff: number; editOff: number | null; under: number; words: boolean; broken: boolean; text: string }[]> {
   return root.first().evaluate((el) => {
     type R = { left: number; right: number; top: number; bottom: number; width: number; height: number };
     type E = {
@@ -1717,7 +1717,7 @@ function titleLines(root: Locator): Promise<{ name: string; pips: number; shares
     };
     const doc = (el as unknown as { ownerDocument: { createRange(): { setStart(n: unknown, o: number): void; setEnd(n: unknown, o: number): void; getBoundingClientRect(): R } } }).ownerDocument;
     const style = (e: E) => (globalThis as unknown as { getComputedStyle(e: E): { columnGap: string; width: string; whiteSpace: string; fontSize: string } }).getComputedStyle(e);
-    const out: { name: string; pips: number; shares: boolean; fits: boolean; endOff: number; buttonsOff: number | null; under: number; words: boolean; broken: boolean; text: string }[] = [];
+    const out: { name: string; pips: number; shares: boolean; fits: boolean; endOff: number; editOff: number | null; under: number; words: boolean; broken: boolean; text: string }[] = [];
     for (const pips of Array.from((el as unknown as E).querySelectorAll("[data-use-pips]"))) {
       const nameBox = pips.previousElementSibling!;
       const nameEl = nameBox.firstElementChild!;
@@ -1752,16 +1752,16 @@ function titleLines(root: Locator): Promise<{ name: string; pips: number; shares
       const scale = p.width / parseFloat(style(pips).width) || 1;
       const n = nameBox.getBoundingClientRect();
       const l = line.getBoundingClientRect();
-      // The row's item, which holds the buttons: a monster row's title line is its child, a class resource's sits in its words' column.
+      // The row's item, which holds its Edit: a monster row's title line is its child, a class resource's sits in its words' column.
       const row = line.closest("li")!;
-      const buttons = Array.from(row.querySelectorAll("button")).map((b) => b.getBoundingClientRect().right);
+      const edit = row.querySelector('button[aria-label^="Edit "]');
       out.push({
         name,
         pips: pips.querySelectorAll("[data-pip]").length,
         shares: p.top < n.bottom - 1,
         fits: longest + parseFloat(style(line).columnGap) * scale + p.width <= l.width + 0.5,
         endOff: Math.abs(p.right - l.right),
-        buttonsOff: buttons.length > 0 ? Math.abs(p.right - Math.max(...buttons)) : null,
+        editOff: edit ? Math.abs(p.right - edit.getBoundingClientRect().right) : null,
         under: p.top - n.bottom,
         words: pips.querySelector("[data-pip]") === null,
         // Words are one line tall, so they were not broken inside "20 of 25". The interface size zooms the page, so the font's length is scaled to match the box.
@@ -1773,7 +1773,7 @@ function titleLines(root: Locator): Promise<{ name: string; pips: number; shares
   });
 }
 
-/** The title lines' rule, as `titleLines` reads them: the pips, or the words of a count past 6 or a pool's, at the line's right end and on the buttons' right edge, sharing the name's line exactly where they fit beside its longest word. */
+/** The title lines' rule, as `titleLines` reads them: the pips, or the words of a count past 6 or a pool's, at the line's right end and on the right edge of the row's Edit, sharing the name's line exactly where they fit beside its longest word. */
 async function titlesInLine(root: Locator, screen: string, seen: string[], expect: readonly string[] = []): Promise<void> {
   const lines = await titleLines(root);
   // A count the rule never reached is not in line, it is missing: every name the caller expects stands among the lines read.
@@ -1783,7 +1783,7 @@ async function titlesInLine(root: Locator, screen: string, seen: string[], expec
     if (t.words) assert.equal(t.broken, false, `${what}: its words broke inside the count`);
     seen.push(`${what}: ${t.shares ? "beside the name" : "on the next line"} (${t.text})`);
     assert.ok(t.endOff <= 1, `${what}: the pips ${t.endOff} px from the line's right end`);
-    if (t.buttonsOff !== null) assert.ok(t.buttonsOff <= 1, `${what}: the pips ${t.buttonsOff} px from the buttons' right edge`);
+    if (t.editOff !== null) assert.ok(t.editOff <= 1, `${what}: the pips ${t.editOff} px from Edit's right edge`);
     assert.equal(t.shares, t.fits, `${what}: ${t.shares ? "beside the name where they do not fit" : "on the next line where they fit beside the name"} (${t.text})`);
     // Dropped, they stand right under the name, as its second line would, so the row is as tall as one whose name wraps beside them.
     if (!t.shares) assert.ok(Math.abs(t.under) <= 1, `${what}: ${t.under} px between the name and the pips under it`);

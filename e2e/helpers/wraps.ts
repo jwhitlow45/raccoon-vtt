@@ -1,7 +1,7 @@
 import type { Locator } from "playwright-core";
 
 type Dom = { createRange(): { selectNodeContents(n: unknown): void; getClientRects(): ArrayLike<{ top: number }> } };
-type Node = { textContent: string | null };
+type Node = { textContent: string | null; childNodes: ArrayLike<{ nodeType: number }>; closest(selector: string): unknown };
 type Root = Node & { querySelectorAll(selector: string): ArrayLike<Node> };
 
 /** How many lines an element's text lays out in. The words alone count: a control's own boxes around them start higher. */
@@ -9,15 +9,20 @@ export async function textLines(el: Locator): Promise<number> {
   return (await wordLines(el)).length;
 }
 
-/** The buttons under `root` whose text starts with `prefix`: how many, and the texts of those that wrap. */
+/** The buttons under `root` whose text starts with `prefix`: how many, and the texts of those that wrap. The unseen copies that keep a button's size (components/kinds/Press.tsx) don't count. */
 export function wrappedButtons(root: Locator, prefix: string): Promise<{ seen: number; wrapped: string[] }> {
   return root.evaluate((node, start) => {
     const doc = (globalThis as unknown as { document: Dom }).document;
     const found = Array.from((node as unknown as Root).querySelectorAll("button")).filter((b) => (b.textContent ?? "").startsWith(start));
     const wrapped = found.filter((b) => {
-      const range = doc.createRange();
-      range.selectNodeContents(b);
-      return new Set(Array.from(range.getClientRects()).map((r) => Math.round(r.top))).size > 1;
+      const shown = [b, ...Array.from((b as Root).querySelectorAll("*"))].filter((el) => el.closest("[data-kept]") === null);
+      const texts = shown.flatMap((el) => Array.from(el.childNodes).filter((n) => n.nodeType === 3));
+      const tops = texts.flatMap((text) => {
+        const range = doc.createRange();
+        range.selectNodeContents(text);
+        return Array.from(range.getClientRects()).map((r) => Math.round(r.top));
+      });
+      return new Set(tops).size > 1;
     });
     return { seen: found.length, wrapped: wrapped.map((b) => b.textContent ?? "") };
   }, prefix);

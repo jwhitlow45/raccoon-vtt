@@ -1,6 +1,6 @@
 import type { LifeState, TokenKind } from "#shared/model.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
-import { Button } from "../../components/Button.tsx";
+import { Act } from "../../components/kinds/index.ts";
 import { handFocusOn } from "../../lib/handFocus.ts";
 import { useRoomActions } from "../../state/view.ts";
 
@@ -32,8 +32,7 @@ export function offersRevive(life: LifeState | undefined, kind: TokenKind | unde
 export function ReviveButton(props: { target: ActorTarget; describedBy: string; focusTo: { scope: string; to: readonly string[] } }) {
   const actions = useRoomActions();
   return (
-    <Button
-      size="sm"
+    <Act
       aria-describedby={props.describedBy}
       onClick={(e) => {
         const scope = e.currentTarget.closest<HTMLElement>(props.focusTo.scope);
@@ -41,6 +40,6 @@ export function ReviveButton(props: { target: ActorTarget; describedBy: string; 
       }}
     >
       Revive
-    </Button>
+    </Act>
   );
 }

@@ -4,14 +4,12 @@ import type { LimitedUse } from "#shared/dice/uses.ts";
 import { uuidv7 } from "#shared/ids.ts";
 import type { ClassResource, PromptKey } from "#shared/model.ts";
 import type { ActorTarget, ClientOp } from "#shared/protocol.ts";
-import { Button } from "../../components/Button.tsx";
 import { CountPips, countWords, EndWords, NameLine, type Count } from "../../components/CountPips.tsx";
 import { Loading } from "../../components/Loading.tsx";
 import { GROUP_BOX } from "../../components/Panel.tsx";
 import { showListWithOpener } from "../../canvas/openerRow.ts";
 import { FOLD_LINE } from "../tokens/PanelFold.tsx";
 import { creatureUsesWords } from "../tokens/usesWords.ts";
-import { buttonLook } from "../../components/looks.ts";
 import { isComposing } from "../../lib/composing.ts";
 import { handFocusTo } from "../../lib/handFocus.ts";
 import { theme } from "../../lib/theme.ts";
@@ -23,7 +21,7 @@ import { useAnyPending } from "../encounter/hooks.ts";
 import { hiddenModules } from "../modules/gate.ts";
 import { useFeaturesHere, useModule } from "../modules/Gate.tsx";
 import { SrdLoadFailed } from "../monsters/SrdLoadFailed.tsx";
-import { ClassResourceRows } from "../resources/ResourceRows.tsx";
+import { ClassResourceRows, NOT_SENT, RowButton, RowButtons, StatusLine, type RowStatus } from "../resources/ResourceRows.tsx";
 import { slotCount, slotsListLabel } from "../slots/logic.ts";
 import { SlotRows } from "../slots/SlotRows.tsx";
 import { reasonText } from "../resources/logic.ts";
@@ -107,18 +105,18 @@ export function CombatUses(props: UsesSlots & { target: ActorTarget; form: UsesF
   const turnWait = useTurnWait();
   const turn = turnKey(encounter);
   const rows = usesRows({ form, uses: props.uses, actor, ownTurn: props.ownTurn, record });
-  const [status, setStatus] = useState<{ text: string; refused: boolean } | null>(null);
+  const [status, setStatus] = useState<RowStatus>(null);
   const trouble = useListRollTrouble(
     holder,
     rows.flatMap((r) => (r.kind === "ability" && r.use.kind === "recharge" ? [r.use.key] : [])),
     turn,
   );
   // The roll's trouble stands until the list's next tap says something of its own, then stays away for that roll.
-  const onStatus = (next: { text: string; refused: boolean } | null) => {
+  const onStatus = (next: RowStatus) => {
     setStatus(next);
     trouble.silence();
   };
-  const shown = status ?? (trouble.shown ? { text: trouble.shown.text, refused: true } : null);
+  const shown: RowStatus = status ?? (trouble.shown ? { text: trouble.shown.text, refused: true } : null);
   const seenTag = status === null ? (trouble.shown?.tag ?? null) : null;
   const see = trouble.see;
   useEffect(() => {
@@ -142,11 +140,7 @@ export function CombatUses(props: UsesSlots & { target: ActorTarget; form: UsesF
       {characterId !== undefined ? <ClassResourceRows characterId={characterId} target={target} form={form} label={rows.length > 0 || slotRows > 0 ? `${props.name}'s class resources` : `${props.name}'s uses`} edit={props.edit} /> : null}
       {/* After the class resources, wherever they show (docs/design/design-v1-slots.md 3.2): folded on the turn card and an upright phone's drawer. */}
       {characterId !== undefined && slotsShown ? <SlotRows characterId={characterId} form={form === "card" ? "folded" : props.folded ? "drawer" : "full"} label={slotsListLabel(props.name)} search={props.slotsSearch} /> : null}
-      {shown ? (
-        <p role="status" style={{ margin: 0, fontSize: theme.font.small, lineHeight: theme.leading.body, color: shown.refused ? theme.color.dangerText : theme.color.textMuted }}>
-          {shown.text}
-        </p>
-      ) : null}
+      <StatusLine status={shown} />
     </div>
   );
 }
@@ -292,7 +286,7 @@ type LineProps = {
   turnWait: { waits: boolean; shown: boolean };
   encounter: Parameters<typeof openRecord>[0];
   actor: Parameters<typeof openRecord>[1];
-  onStatus(status: { text: string; refused: boolean } | null): void;
+  onStatus(status: RowStatus): void;
 };
 
 /**
@@ -333,19 +327,22 @@ function UseLine(props: LineProps) {
   const count: Count | null = rowCount(row);
   let note: string | null = null;
   const buttons: ReactNode[] = [];
-  const add = (key: string, b: Omit<UseButtonProps, "busy"> & { op?: ClientOp | null }) => {
-    const { op, ...rest } = b;
-    const press = rest.onClick ?? (() => op && send.send(key, op));
+  const add = (key: string, b: { text: string; label: string; off?: string | null; waits?: boolean; op: ClientOp | null }) => {
     buttons.push(
-      <UseButton
+      <RowButton
         key={key}
-        {...rest}
-        busy={send.busy === key || (rest.waits === true && props.turnWait.shown)}
+        label={b.label}
+        off={b.off}
+        onStatus={props.onStatus}
+        waits={b.waits}
+        busy={send.busy === key || (b.waits === true && props.turnWait.shown)}
         onClick={() => {
-          press();
+          if (b.op) send.send(key, b.op);
           keepFocus();
         }}
-      />,
+      >
+        {b.text}
+      </RowButton>,
     );
   };
   switch (row.kind) {
@@ -355,17 +352,17 @@ function UseLine(props: LineProps) {
      */
     case "resist":
       head = LEGENDARY_RESISTANCE;
-      add("use", { text: "Use", label: `Use Legendary Resistance, ${row.left} left`, off: row.left === 0 ? "No Legendary Resistance left." : null, offId: `${id}-off`, op: resistOp(target), onOff: props.onStatus });
-      if (form === "list") add("back", { text: "Restore", label: "Restore one Legendary Resistance", off: row.left >= row.max ? "Legendary Resistance is full." : null, offId: `${id}-full`, op: resistOp(target, true), onOff: props.onStatus });
+      add("use", { text: "Use", label: `Use Legendary Resistance, ${row.left} left`, off: row.left === 0 ? "No Legendary Resistance left." : null, op: resistOp(target) });
+      if (form === "list") add("back", { text: "Restore", label: "Restore one Legendary Resistance", off: row.left >= row.max ? "Legendary Resistance is full." : null, op: resistOp(target, true) });
       break;
     case "legendary":
       head = LEGENDARY_ACTIONS;
       if (form === "card") note = LEGENDARY_CARD_LINE;
       for (const [i, b] of row.buttons.entries()) {
         const off = legendaryOffText(b);
-        add(`la${i}`, { text: legendaryText(b), label: legendaryLabel(b, row.left), off: off === null ? null : `${b.name || "A Legendary Action"}: ${off.toLowerCase()}.`, offId: `${id}-la${i}`, op: legendaryOp(target, b), onOff: props.onStatus });
+        add(`la${i}`, { text: legendaryText(b), label: legendaryLabel(b, row.left), off: off === null ? null : `${b.name || "A Legendary Action"}: ${off.toLowerCase()}.`, op: legendaryOp(target, b) });
       }
-      if (form === "list") add("back", { text: "Restore", label: "Restore one Legendary Action", off: row.left >= row.max ? "Legendary Actions are full." : null, offId: `${id}-full`, op: legendaryBackOp(target, row.buttons, props.actor), onOff: props.onStatus });
+      if (form === "list") add("back", { text: "Restore", label: "Restore one Legendary Action", off: row.left >= row.max ? "Legendary Actions are full." : null, op: legendaryBackOp(target, row.buttons, props.actor) });
       break;
     case "ability": {
       const { use, mark } = row;
@@ -383,8 +380,8 @@ function UseLine(props: LineProps) {
       if (use.kind === "day") {
         const left = dayLeft(use, mark);
         if (form === "card" && left === 0) break;
-        add("use", { text: "Use", label: `Use ${use.name}, ${left} left`, off: left === 0 ? `No uses of ${use.name} left.` : null, offId: `${id}-off`, op: abilityOp(target, use), onOff: props.onStatus });
-        if (form === "list") add("back", { text: "Restore", label: `Restore one use of ${use.name}`, off: left >= use.max ? `${use.name} is full.` : null, offId: `${id}-full`, op: abilityOp(target, use, { back: true }), onOff: props.onStatus });
+        add("use", { text: "Use", label: `Use ${use.name}, ${left} left`, off: left === 0 ? `No uses of ${use.name} left.` : null, op: abilityOp(target, use) });
+        if (form === "list") add("back", { text: "Restore", label: `Restore one use of ${use.name}`, off: left >= use.max ? `${use.name} is full.` : null, op: abilityOp(target, use, { back: true }) });
         break;
       }
       if (!mark) {
@@ -394,20 +391,21 @@ function UseLine(props: LineProps) {
       if (form === "card") break;
       if (use.kind === "recharge") {
         buttons.push(
-          <UseButton
+          <RowButton
             key="roll"
-            text="Roll recharge"
             label={`Roll the recharge of ${use.name}, 1d6`}
             busy={recharge.waiting || props.turnWait.shown}
+            busyWords="Rolling"
             waits={props.turnWait.waits}
             off={recharge.blocked}
-            offId={`${id}-roll`}
-            onOff={props.onStatus}
+            onStatus={props.onStatus}
             onClick={() => {
               recharge.roll(target, use, openRecord(props.encounter, props.actor, `recharge:${use.key}`, props.turnWait.waits));
               keepFocus();
             }}
-          />,
+          >
+            Roll recharge
+          </RowButton>,
         );
       }
       add("ready", { text: "Mark ready", label: `Mark ${use.name} ready`, op: abilityOp(target, use, { back: true }) });
@@ -430,12 +428,7 @@ function UseLine(props: LineProps) {
     <li ref={line} data-use-row={row.kind} data-use-key={rowKey(row)} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: theme.space(2), rowGap: theme.space(1), minHeight: theme.touch }}>
       <NameLine name={head} spoken={count ? countWords(count) : (state ?? undefined)} end={count ? <CountPips {...count} /> : state ? <EndWords>{state}</EndWords> : null} />
       {note ? <div style={{ flex: "1 1 100%", fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.textMuted }}>{note}</div> : null}
-      {/*
-       * The buttons take a line of their own under the row's words, each growing to fill it, as a card's do. Beside
-       * the words where they fit, a row's height would follow how many buttons it holds, so a full Legendary
-       * Resistance's lone Use would stand a line shorter than its Restore, and than the rows around it.
-       */}
-      {buttons.length > 0 ? <div style={{ flex: "1 1 100%", minWidth: 0, maxWidth: "100%", display: "flex", flexWrap: "wrap", gap: theme.space(1) }}>{buttons}</div> : null}
+      {buttons.length > 0 ? <RowButtons>{buttons}</RowButtons> : null}
     </li>
   );
 }
@@ -465,7 +458,7 @@ function useUseSend(onStatus: LineProps["onStatus"]) {
       if (pending) return;
       const onAnswer: OnAnswer = (answer, refusal) => onStatus(answer === "refused" ? { text: reasonText(refusal), refused: true } : null);
       const n = actions.dispatch(op, { quiet: true, onAnswer });
-      if (n === null) onStatus({ text: "That could not be sent.", refused: true });
+      if (n === null) onStatus(NOT_SENT);
       else setSent({ key, n });
     },
   };
@@ -542,43 +535,4 @@ function useListRollTrouble(holder: string, keys: readonly string[], turn: strin
     },
     see,
   };
-}
-
-type UseButtonProps = {
-  text: string;
-  label: string;
-  busy?: boolean;
-  /** A turn change waits for its answer: busy to a reader at once and deaf to a tap, its spinner left to `busy`. */
-  waits?: boolean;
-  /** Why it cannot act now, or null: it keeps its focus, says so to a reader, and a tap puts it in the status line. */
-  off?: string | null;
-  offId?: string;
-  onOff?(status: { text: string; refused: boolean } | null): void;
-  onClick?(): void;
-};
-
-/** A use's button, 44 px. Off, it looks disabled but keeps its focus and says why (docs/design/design-v1-combat-controls.md 9). */
-function UseButton(props: UseButtonProps) {
-  const off = props.off !== undefined && props.off !== null;
-  return (
-    <>
-      <Button
-        size="sm"
-        aria-label={props.label}
-        aria-disabled={off || undefined}
-        aria-describedby={off ? props.offId : undefined}
-        busy={props.busy}
-        aria-busy={props.busy || props.waits || undefined}
-        onClick={() => (props.waits ? undefined : off ? props.onOff?.({ text: props.off!, refused: false }) : props.onClick?.())}
-        style={{ flex: "1 1 auto", whiteSpace: "nowrap", ...(off ? { ...buttonLook("secondary", { disabled: true }), cursor: "default" } : null) }}
-      >
-        {props.text}
-      </Button>
-      {off ? (
-        <span id={props.offId} hidden>
-          {props.off}
-        </span>
-      ) : null}
-    </>
-  );
 }
