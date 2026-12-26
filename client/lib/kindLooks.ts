@@ -98,7 +98,7 @@ export const GAPS = {
  * The states. `chosen` is the kind's own lasting state: open, on, picked,
  * or the place you are at. `off` cannot act now, and words nearby say why
  * (`reasonLook`), and `offChosen` is what stays chosen while it cannot
- * change. `armed` asks for the second tap. A kind that never has a state
+ * change. `armed` asks for the second tap, or is the answer to a question. A kind that never has a state
  * draws its `rest` there, so a component can look any state up, and
  * `KIND_STATES` says which are its own.
  */

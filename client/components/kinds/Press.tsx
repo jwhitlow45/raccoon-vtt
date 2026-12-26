@@ -166,7 +166,7 @@ export function Press(
   const inert = !disabled && why !== undefined;
   const isOff = disabled || inert;
   const whyId = useId();
-  const shownState = isOff ? (state === "chosen" ? "offChosen" : "off") : busy ? atWork(state === "chosen") : state;
+  const shownState = isOff ? (state === "chosen" ? "offChosen" : "off") : busy ? atWork(state === "chosen", state === "armed") : state;
   const { style, ...marks } = wear(kind, shownState);
   // With its words out of sight for a spinner, a control is still named by them.
   const name = rest["aria-label"] ?? alone?.name ?? (busyIn && typeof face.words === "string" ? face.words : undefined);

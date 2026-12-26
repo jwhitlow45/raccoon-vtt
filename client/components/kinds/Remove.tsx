@@ -232,7 +232,7 @@ function useQuietAfter(deed: RefObject<HTMLElement | null>, overPage: boolean, b
   }, [deed, overPage, answered]);
 }
 
-/** Cancel, then the deed, in red and as wide as its words. The deed takes no tap for the first half second, in case the question opened under a finger that taps twice, nor for half a second after what it is about has changed, as nobody has read the new question yet, or after a `why` has gone, which moves it. It stays as it is through that, with the focus and what was typed around it. Over the page, `overPage` is set once the dialog's own way out has answered it. */
+/** Cancel, then the deed, in red and as wide as its words. It wears the armed look, as the second tap of a Remove that asks in its own place does, so nobody takes it for the button that opened the question. The deed takes no tap for the first half second, in case the question opened under a finger that taps twice, nor for half a second after what it is about has changed, as nobody has read the new question yet, or after a `why` has gone, which moves it. It stays as it is through that, with the focus and what was typed around it. Over the page, `overPage` is set once the dialog's own way out has answered it. */
 export function Answers(props: Asks & { overPage?: RefObject<boolean> }) {
   const { about, beside, children, sign = "bin", leave = "Cancel", onLeave, onRemove, why, busy, busyWords } = props;
   const answers = useAnswersOnceRead(aboutOf(about, beside, children, why));
@@ -260,6 +260,7 @@ export function Answers(props: Asks & { overPage?: RefObject<boolean> }) {
           <Press
             ref={deed}
             kind="remove"
+            state="armed"
             face={{ before: <Sign name={lossSign(sign)} />, words: children }}
             why={why}
             busy={busy}

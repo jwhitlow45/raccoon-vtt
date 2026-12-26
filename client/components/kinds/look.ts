@@ -40,11 +40,11 @@ function under(name: "hover" | "press", look: StateLook): Record<string, string>
   };
 }
 
-/** Work under way changes nothing of what a control says: one that is chosen looks chosen, and only takes no tap. */
-type Worn = KindState | "chosenBusy";
+/** Work under way changes nothing of what a control says: one that is chosen looks chosen, one that is armed looks armed, and only takes no tap. */
+type Worn = KindState | "chosenBusy" | "armedBusy";
 
 /** The state of one that can be both at work and chosen. */
-export const atWork = (chosen: boolean): Worn => (chosen ? "chosenBusy" : "busy");
+export const atWork = (chosen: boolean, armed = false): Worn => (armed ? "armedBusy" : chosen ? "chosenBusy" : "busy");
 
 /**
  * What an element of a kind wears in a state: spread it on the element.
@@ -58,7 +58,7 @@ export const atWork = (chosen: boolean): Worn => (chosen ? "chosenBusy" : "busy"
  * edge.
  */
 export function wear(name: KindName, state: Worn = "rest", look: KindLook = LOOKS[name]): { "data-kind": KindName; "data-taps"?: ""; "data-chosen"?: ""; "data-off"?: ""; "data-flat"?: ""; style: CSSProperties } {
-  const { backgroundColor, borderColor, color, boxShadow, outlineColor } = look[state === "chosenBusy" ? "chosen" : state];
+  const { backgroundColor, borderColor, color, boxShadow, outlineColor } = look[state === "chosenBusy" ? "chosen" : state === "armedBusy" ? "armed" : state];
   const inside = look.focus.outlineOffset !== undefined && look.focus.outlineOffset < 0;
   // A ring's halo on the board takes the place of an element's shadow, and repeats this one line from --rvtt-edge (looks.ts EDGE_SHADOW).
   const line = boxShadow?.startsWith(LINE_INSIDE) ? { "--rvtt-edge": boxShadow.slice(LINE_INSIDE.length), boxShadow: EDGE_SHADOW } : boxShadow ? { boxShadow } : null;

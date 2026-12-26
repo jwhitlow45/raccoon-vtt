@@ -185,6 +185,13 @@ describe("Remove", () => {
     assert.equal(drawn(), drawn("bin"));
   });
 
+  test("the red answer wears the armed look, at work too, so it is not taken for the button that opened the question", () => {
+    const answer = (busy: boolean) => /<button[^>]*data-kind="remove"[^>]*>/.exec(html(h(RemoveStep, { about: "scene", lost: "Gone for good.", busy, busyWords: "Deleting", onLeave: go, onRemove: go, children: "Delete scene" })))![0];
+    const { backgroundColor, borderColor } = LOOKS.remove.armed;
+    for (const tag of [answer(false), answer(true)]) assert.ok(tag.includes(`background-color:${backgroundColor};border-color:${borderColor}`), tag);
+    assert.ok(!tagOf(html(h(Remove, { asks: "step", onRemove: go, children: "Delete scene" }))).includes(`background-color:${backgroundColor}`), "the one that opens it rests");
+  });
+
   test("that asks in a step ends in dots and keeps no question", () => {
     const markup = html(h(Remove, { asks: "step", onRemove: go, children: "Delete the scene" }));
     assert.equal(heard(markup), "Delete the scene\u2026");
