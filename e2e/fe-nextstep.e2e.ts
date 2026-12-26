@@ -956,6 +956,7 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
         await patAt(size, 1);
         await stepIs("black", TOO_DARK);
         await findMyToken();
+        if (size === DESK) await pat.locator('button[data-kind="openLine"]').filter({ hasText: /^MoreLight, /, visible: true }).waitFor();
         const light = pat.getByRole("button", { name: "Light", exact: true });
         const whole = size === PHONE ? pat.getByRole("button", { name: "Expand", exact: true }) : pat.locator('button[data-kind="openLine"]').filter({ hasText: /^More/, visible: true });
         await whole.waitFor();

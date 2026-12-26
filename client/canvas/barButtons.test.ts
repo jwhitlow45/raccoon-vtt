@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { barButtons, barCapacity, barHeadOver, barShort, CLIMB_ICON, critSent, groupRestButtons, isCompanion, restButtons, headHoldsCrit, restFit, restHeadButtons, restStatus, SPAN_SHORT_BAR_PX, type BarButtonInput, type BarRoom, type EntryStatus, type RestFit, type RestStatusInput } from "./barButtons.ts";
+import { barButtons, barCapacity, barHeadOver, barShort, CLIMB_ICON, critSent, groupRestButtons, isCompanion, moreHolds, restButtons, headHoldsCrit, restFit, restHeadButtons, restStatus, SPAN_SHORT_BAR_PX, type BarButtonInput, type BarRoom, type EntryStatus, type RestFit, type RestStatusInput } from "./barButtons.ts";
 import { deadCase, type HpTarget } from "../features/tokens/groupHp.ts";
 import { parseHpInput } from "../features/tokens/hpInput.ts";
 import { DEFAULT_SPOT, freeArea, placeBar, spanRoomAtWorst, type Chrome } from "./barDock.ts";
@@ -32,6 +32,13 @@ describe("the card's rows", () => {
       deeds: ["light"],
       away: null,
     });
+  });
+
+  test("the folded More names Light first where it holds it", () => {
+    assert.equal(moreHolds(barButtons({ ...OWNER, light: true }), true), "Light, elevation, size, placement");
+    assert.equal(moreHolds(barButtons(OWNER), true), "Elevation, size, placement");
+    assert.equal(moreHolds(barButtons({ ...OWNER, light: true }), false), "Light, size, placement");
+    assert.equal(moreHolds(barButtons({ ...NOTHING, light: true }), false), "Size, placement", "another player's creature, whose light is not theirs");
   });
 
   test("a player on another's creature: Undo move when they could move it, and Multi-select, with no Roll", () => {
