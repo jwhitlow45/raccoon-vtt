@@ -9,6 +9,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import type { AreaTemplate, LogEntry, LogEvent } from "../shared/model.ts";
 import { ConsoleWatch, diceFoldsOpen, dragCells, LoadWatch, multiSelect, OpSocket, pagePoint, pickTool, pressFit, Shots, SocketWatch, startServer, tapCell, waitFor, wholeInReach, type Server } from "./harness.ts";
 import { toastOverlapLines } from "./helpers/alignment.ts";
+import { foldLine } from "./helpers/groups.ts";
 import { dismissToasts } from "./helpers/toasts.ts";
 
 /**
@@ -557,7 +558,7 @@ describe("raccoon-vtt a player's save spell", { timeout: 600_000 }, () => {
     for (const g of run.goblins) await tapCell(pat, BOUNDS, g);
     await pat.getByRole("dialog", { name: "3 selected tokens" }).waitFor();
     const dice = await openDice(pat);
-    const spells = dice.locator("[data-kind=openLine]").and(dice.getByRole("button", { name: "Spells", exact: true }));
+    const spells = foldLine(dice, "Spells");
     const block = dice.getByRole("group", { name: "Ask for saves: Hold Person" });
     const focused = (at: Locator) => at.evaluate((el) => el.ownerDocument.activeElement === el);
     /** The Dice sheet's own scroll offset. */

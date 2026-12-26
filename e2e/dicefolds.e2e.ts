@@ -6,6 +6,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { barControl, ConsoleWatch, OpSocket, openSideTab, reopenRoom, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { foldLine } from "./helpers/groups.ts";
 import { keepBonus } from "./helpers/typedBonus.ts";
 
 /**
@@ -123,7 +124,7 @@ async function closeDiceSheet(page: Page): Promise<void> {
 
 /** A group's fold line in the options, named by the group alone (features/dice/OptionFold.tsx). */
 function fold(options: Locator, name: string): Locator {
-  return options.locator("[data-kind=openLine]").and(options.getByRole("button", { name, exact: true }));
+  return foldLine(options, name);
 }
 
 /** Whether each named group shows open, waiting for the options to draw. */

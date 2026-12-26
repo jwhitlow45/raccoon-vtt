@@ -11,7 +11,7 @@ import type { DiceRoll, LogEvent } from "#shared/model.ts";
 import { namedId, barControl, ConsoleWatch, diceFoldsOpen, OpSocket, openSideTab, pressFit, reopenRoom, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { nextRoll, nextRollOf } from "./helpers/nextRoll.ts";
 import { alignmentLines, containmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { openGroup, previewAs, foldLine, openStatBlock } from "./helpers/groups.ts";
+import { openGroup, previewAs, foldLine, foldPart, openStatBlock } from "./helpers/groups.ts";
 import { dismissNextStep } from "./helpers/nextStep.ts";
 import { PRESS_AGAIN_MS } from "../client/lib/pressAgain.ts";
 import { chipsReady, pressSettled } from "./helpers/pressAgain.ts";
@@ -1944,7 +1944,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     const at = { x: 5, y: 3 };
     const tokenId = uuidv7();
     const effectId = uuidv7();
-    const group = (rolls: Locator, name: string) => rolls.locator("[data-option-fold]").filter({ has: rolls.page().getByRole("button", { name, exact: true }) });
+    const group = (rolls: Locator, name: string) => foldPart(rolls, name);
     // Said where a sighted player reads it before a tap, once in each group: never only in a button's name.
     const shown = async (rolls: Locator, where: string) => {
       const card = rolls.locator("[data-dice-card]");

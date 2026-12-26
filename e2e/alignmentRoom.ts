@@ -30,7 +30,7 @@ import { fitScale, parseUiScale, tabRowOffered, type UiScale } from "../client/f
 import { alignmentLines, badgeCrossLines, badgeGapsInPage, containmentLines, disabledLookLines, headerLines, headerPlaces, leadLines, LIMIT_PX, measureAlignment, menuWordLines, pillLines, popoverScrollbarLines, proficiencyHeightLines, proficiencyLines, rollingGridLines, rollRowLines, saveOutlineLines, toastLaneLines, toastsUnderCards, type HeaderPlace, type PillPoint } from "./helpers/alignment.ts";
 import { measureSpacing, spacingLines, type SpacingFinding } from "./helpers/spacing.ts";
 import { moreMenuFixture } from "./helpers/menuFixture.ts";
-import { foldLine, foldPart, openGroup, openStatBlock } from "./helpers/groups.ts";
+import { foldLine, foldPart, foldValue, openGroup, openStatBlock } from "./helpers/groups.ts";
 import { pressScene, pressSettled, removeTwice } from "./helpers/pressAgain.ts";
 import { dismissToasts } from "./helpers/toasts.ts";
 import { bonusPopover } from "./helpers/typedBonus.ts";
@@ -2323,7 +2323,7 @@ async function openDice(page: Page): Promise<Locator> {
 /** Every skill's name and bonus stay on one line, wholly inside their button, even if its tag needs another line. */
 async function skillLabelScreen(sweep: Sweep, page: Page, host: Locator, creature: string): Promise<void> {
   const screen = `fl6-skills-${creature}`;
-  const skills = host.locator("[data-panel-group]").filter({ has: page.getByRole("button", { name: "Skills", exact: true }) });
+  const skills = foldPart(host, "Skills");
   await skills.evaluate(async (el) => { await (el as unknown as { ownerDocument: { fonts: { ready: Promise<unknown> } } }).ownerDocument.fonts.ready; });
   await sweep.measure(page, screen, skills);
   const lines = await skills.locator("button[aria-label]").evaluateAll((buttons, names) => {
@@ -5851,23 +5851,6 @@ async function proficiencyScreen(sweep: Sweep, page: Page, screen: string, root:
 }
 
 /**
- * A folded line only previews (D-261031-290): `root` is measured by the
- * sweep and draws no frame or tint, while its names keep their level and
- * the unseen picture a screen reader hears.
- */
-async function plainPreview(sweep: Sweep, page: Page, screen: string, root: Locator): Promise<void> {
-  await root.locator("[data-proficiency-label]").first().waitFor({ state: "attached" });
-  // Not sweep.measure: its proficiency checks demand a drawn mark on every proficient name, which is what a preview must not have.
-  const shown = root.filter({ visible: true });
-  await sweep.add(page, `fl18-${screen}`, [...alignmentLines(await measureAlignment(shown), `${sweep.at} fl18-${screen}`), ...spacingLines(await measureSpacing(shown), `${sweep.at} fl18-${screen}`)]);
-  assert.equal(await root.locator("[data-proficiency-mark]").count(), 0, `fl18: ${sweep.at} ${screen} frames a name in a preview`);
-  const styled = await root.locator("[data-proficiency-label]").evaluateAll((all) => all.filter((n) => (n as unknown as { style: { boxShadow: string } }).style.boxShadow !== "").length);
-  assert.equal(styled, 0, `fl18: ${sweep.at} ${screen} draws a border on a name`);
-  assert.ok((await root.locator('[data-proficiency-level="prof"], [data-proficiency-level="expert"]').count()) > 0, `fl18: ${sweep.at} ${screen} keeps the level on its names`);
-  assert.ok((await root.locator("[data-proficiency-marker]").count()) > 0, `fl18: ${sweep.at} ${screen} keeps the unseen level for a screen reader`);
-}
-
-/**
  * A text surface that is not a roll (D-261030-539): `root` is measured by
  * the sweep and holds no frame, no tint and no unseen proficiency picture,
  * and no line that lists proficiencies, which FL-15 took out (D-261030-588).
@@ -5946,9 +5929,8 @@ async function unfoldProficiencyOptions(host: Locator): Promise<Locator> {
   const options = host.locator("[data-roll-options]");
   // The options load after the panel. Folded lines can already hold some of the same names.
   for (const name of ["Saves and checks", "Skills"]) {
-    const fold = options.getByRole("button", { name, exact: true });
-    await fold.waitFor();
-    if ((await fold.getAttribute("aria-expanded")) !== "true") await fold.click();
+    await foldLine(options, name).waitFor();
+    await openGroup(options, name);
   }
   return options;
 }
@@ -5956,8 +5938,8 @@ async function unfoldProficiencyOptions(host: Locator): Promise<Locator> {
 /**
  * The Dice panel's options for one creature, open and folded: every save
  * and skill button carries its level, the saves stay three across, a
- * folded group keeps its one 48 px row, and for the PC the sticky line
- * keeps its 44 px with the result's label marked.
+ * folded group says a few of its rolls in plain words, and for the PC the
+ * sticky line keeps its 44 px with the result's label marked.
  */
 async function proficiencyOptions(sweep: Sweep, page: Page, host: Locator, kind: "pc" | "monster" | "companion", shot: (page: Page, name: string) => Promise<void>): Promise<void> {
   const options = await unfoldProficiencyOptions(host);
@@ -5977,27 +5959,13 @@ async function proficiencyOptions(sweep: Sweep, page: Page, host: Locator, kind:
     await shot(page, `${kind}-options-open`);
   }
   for (const [name, screen] of [["Saves and checks", "saves"], ["Skills", "skills"]] as const) {
-    const fold = options.getByRole("button", { name, exact: true });
+    const fold = foldLine(options, name);
     await fold.click();
     assert.equal(await fold.getAttribute("aria-expanded"), "false", `fl7: ${name} folds`);
-    const summary = page.locator(`[id="${await fold.getAttribute("aria-describedby")}"]`);
-    await summary.waitFor();
-    // The line shares the name's row wherever the name and the line's 4em floor fit there, as before FL-7 (components/Panel.tsx Group), so the fold stays one 48 px row.
-    const room = await page.locator(`[id="${await fold.getAttribute("aria-labelledby")}"]`).evaluate((node) => {
-      const nameBox = node as unknown as { getBoundingClientRect(): { width: number }; parentElement: { getBoundingClientRect(): { width: number } } };
-      return nameBox.parentElement.getBoundingClientRect().width - nameBox.getBoundingClientRect().width;
-    });
-    const zoomOf = await fold.evaluate((node) => (node as unknown as { currentCSSZoom?: number }).currentCSSZoom ?? 1);
-    const row = await heightOf(fold);
-    if (room >= (8 + 4 * 13) * zoomOf) assert.ok(Math.abs(row - FL7_GROUP_ROW) <= 1, `fl7: ${sweep.at} folded ${name} keeps its ${FL7_GROUP_ROW} px row: ${row.toFixed(1)}`);
-    const parts = summary.locator("[data-summary-part]");
-    const tops = await parts.evaluateAll((all) => all.filter((p) => (p as unknown as { getClientRects(): ArrayLike<unknown> }).getClientRects().length > 0 && (p as unknown as { style: { position: string } }).style.position !== "absolute").map((p) => Math.round((p as unknown as { getBoundingClientRect(): { top: number } }).getBoundingClientRect().top)));
-    assert.ok(tops.length > 0 && new Set(tops).size === 1, `fl7: ${sweep.at} folded ${name} is one line: ${JSON.stringify(tops)}`);
-    // A cut line hides whole parts and ends with "…". It never shows the start of a part it cut.
-    const cut = await summary.getAttribute("data-summary-cut");
-    // Or its first part alone is too long, and the summary's own ellipsis cuts it.
-    if (cut !== null && !((await summary.locator("[data-summary-more]").isVisible()) || (await summary.evaluate((node) => (node as unknown as { scrollWidth: number; clientWidth: number }).scrollWidth > (node as unknown as { clientWidth: number }).clientWidth)))) await sweep.add(page, `fl7-${kind}-${screen}-folded`, [`${sweep.at} fl7-${kind}-${screen}-folded: a cut ${name} line does not end with "…"`]);
-    await plainPreview(sweep, page, `${kind}-${screen}-folded`, summary);
+    assert.notEqual(await foldValue(fold), "", `fl7: folded ${name} says what it holds`);
+    // The levels show once it is open: its line names a few rolls and draws nothing on them.
+    assert.equal(await fold.locator("[data-proficiency-label], [data-proficiency-mark]").count(), 0, `fl18: ${sweep.at} folded ${name} marks a name`);
+    await sweep.measure(page, `fl18-${kind}-${screen}-folded`, fold);
     if (kind !== "companion") {
       await fold.scrollIntoViewIfNeeded();
       await shot(page, `${kind}-${screen}-folded`);
@@ -6146,7 +6114,7 @@ async function proficiencyResults(sweep: Sweep, page: Page, shot: (page: Page, n
   await shot(page, "toast-several-rolls");
   const dice = await openDice(page);
   const recent = dice.locator("[data-dice-recent]");
-  const recentFold = recent.getByRole("button", { name: "Recent rolls", exact: true });
+  const recentFold = foldLine(recent, "Recent rolls");
   await recentFold.waitFor();
   if ((await recentFold.getAttribute("aria-expanded")) !== "true") await recentFold.click();
   await proficiencyLevel(recent, /^Perception check$/, "expert");
@@ -6156,7 +6124,7 @@ async function proficiencyResults(sweep: Sweep, page: Page, shot: (page: Page, n
   await recentFold.click();
   const row = await heightOf(recentFold);
   assert.ok(Math.abs(row - FL7_GROUP_ROW) <= 1, `fl7: ${sweep.at} folded Recent rolls keeps its ${FL7_GROUP_ROW} px row: ${row.toFixed(1)}`);
-  await proficiencyScreen(sweep, page, "recent-folded", recent);
+  await sweep.measure(page, "fl7-recent-folded", recent);
   await shot(page, "recent-rolls-folded");
   const log = await openPanel(page, "Chat");
   // The Log's own controls are measured by fe-source.e2e.ts src-10, so the sweep measures the lines that name the roll.
