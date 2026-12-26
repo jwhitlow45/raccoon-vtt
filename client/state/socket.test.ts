@@ -30,7 +30,7 @@ import {
 } from "./socket.ts";
 import { LocalServer } from "../dev/localServer.ts";
 import { browserBuildReload, type AppBuild, type BuildReload } from "../lib/buildReload.ts";
-import { leaveTab, memoryStorage, useScripts, useStorage } from "../lib/buildReload.testutil.ts";
+import { handPresses, leaveTab, memoryStorage, useScripts, useStorage } from "../lib/buildReload.testutil.ts";
 import { sceneGate } from "../lib/scene.ts";
 import { createRoomActions } from "./actions.ts";
 import { randomTag } from "./ids.ts";
@@ -104,6 +104,7 @@ function fakeBuild(own: number, kept: { tried: number | null | "unknown" } = { t
       return kept.tried === "unknown" ? "unknown" : { op: kept.tried, pages: [], agreed: false };
     },
     agree: () => {},
+    presses: handPresses(),
     remember: (server) => {
       if (!keeps || kept.tried === "unknown") return false;
       kept.tried = server.op;
@@ -1734,15 +1735,16 @@ describe("a page of another build than the client the server serves (page frame)
     useStorage(storage);
     useScripts(own.page === null ? "/main.tsx" : `/assets/${own.page}`);
     const build = browserBuildReload();
+    const presses = handPresses();
     let reads = 0;
     let reloads = 0;
     const s = setup({
       ...(viewer ? { viewer } : {}),
-      buildReload: { ...build, own: { op: own.op, page: build.own.page }, tried: () => (reads++, build.tried()), reload: () => void reloads++ },
+      buildReload: { ...build, presses, own: { op: own.op, page: build.own.page }, tried: () => (reads++, build.tried()), reload: () => void reloads++ },
     });
     s.socket.start();
     const notes = () => s.room.store.getState().toasts.filter((t) => t.text === NOTE).length;
-    return { ...s, notes, reads: () => reads, reloads: () => reloads };
+    return { ...s, presses, notes, reads: () => reads, reloads: () => reloads };
   }
 
   /** The server's answer to a hello as it orders its frames. One from before `page` names no build of the client, and one from before `build` nothing at all. */
@@ -1894,6 +1896,7 @@ describe("a page of another build than the client the server serves (page frame)
     const holds: [string, (p: ReturnType<typeof pageIn>) => void, (p: ReturnType<typeof pageIn>) => void][] = [
       ["a form", (p) => p.room.ui.holdReload(form, "typed"), (p) => p.room.ui.holdReload(form, null)],
       ["View as a player", (p) => p.room.ui.setViewingAs(true), (p) => p.room.ui.setViewingAs(false)],
+      ["a press", (p) => p.presses.press(), (p) => p.presses.lift()],
       ["a change", (p) => void p.room.dispatch({ t: "token.move", tokenId: "g1", x: 5, y: 5 }), (p) => p.last().emit({ t: "ev", seq: 1, changes: [], acks: [1] })],
     ];
     for (const [name, hold, free] of holds) {
@@ -1910,6 +1913,55 @@ describe("a page of another build than the client the server serves (page frame)
       p.clock.advance(BUILD_RELOAD_NOTE_MS);
       assert.equal(p.reloads(), 1, name);
     }
+  });
+
+  test("a drag holds it from its start until the drop's move is queued, however long the route search takes, and the move until its answer", () => {
+    const p = pageIn(memoryStorage(), { op: 10, page: A });
+    openOn(p, { op: 10, page: A });
+    p.presses.press();
+    const drag = p.socket.startDrag("g1", { x: 0, y: 0 }, []);
+    p.last().drop(1006);
+    p.clock.advance(10_000);
+    openOn(p, { op: 10, page: B });
+    p.presses.lift();
+    p.clock.advance(3 * BUILD_RELOAD_NOTE_MS);
+    assert.deepEqual([p.notes(), p.reloads()], [0, 0], "the route is still searched");
+    assert.equal(p.room.store.getState().reloadHeld, null, "the notice of a page that waits says nothing of it");
+    p.room.dispatch({ t: "token.move", tokenId: "g1", x: 5, y: 5 });
+    drag.end([{ x: 5, y: 5 }]);
+    p.clock.advance(3 * BUILD_RELOAD_NOTE_MS);
+    assert.deepEqual([p.notes(), p.reloads()], [0, 0], "the move waits for its answer");
+    p.last().emit({ t: "ev", seq: 1, changes: [], acks: [1] });
+    p.clock.advance(BUILD_RELOAD_NOTE_MS);
+    assert.deepEqual([p.notes(), p.reloads()], [1, 1]);
+  });
+
+  test("two drags hold it until both are over, one put back as well as one that ends with no move", () => {
+    const p = pageIn(memoryStorage(), { op: 10, page: A });
+    openOn(p, { op: 10, page: B });
+    const [first, second] = [p.socket.startDrag("g1", { x: 0, y: 0 }, []), p.socket.startDrag("g1", { x: 0, y: 0 }, [])];
+    first.cancel();
+    first.cancel();
+    p.clock.advance(3 * BUILD_RELOAD_NOTE_MS);
+    assert.deepEqual([p.notes(), p.reloads()], [1, 0], "the note was up before the drag, and nothing new is said during it");
+    second.end([null]);
+    p.clock.advance(BUILD_RELOAD_NOTE_MS - 1);
+    assert.equal(p.reloads(), 0, "the note gets its whole time again");
+    p.clock.advance(1);
+    assert.equal(p.reloads(), 1);
+  });
+
+  test("a press as the note counts down stops that reload, and the note starts over at the lift", () => {
+    const p = pageIn(memoryStorage(), { op: 10, page: A });
+    openOn(p, { op: 10, page: B });
+    p.presses.press();
+    p.clock.advance(3 * BUILD_RELOAD_NOTE_MS);
+    assert.equal(p.reloads(), 0);
+    p.presses.lift();
+    p.clock.advance(BUILD_RELOAD_NOTE_MS - 1);
+    assert.equal(p.reloads(), 0);
+    p.clock.advance(1);
+    assert.equal(p.reloads(), 1);
   });
 
   test("a resync while the note shows asks the storage nothing more and reloads for that build all the same", () => {
@@ -1967,7 +2019,12 @@ describe("a page of another build than the client the server serves (page frame)
         }
         if (r() < 0.3) {
           held = !held;
-          p.room.ui.holdReload(form, held ? "typed" : null);
+          if (r() < 0.5) p.room.ui.holdReload(form, held ? "typed" : null);
+          else if (held) p.presses.press();
+          if (!held) {
+            p.room.ui.holdReload(form, null);
+            p.presses.lift();
+          }
         }
         const free: boolean = !held;
         p.clock.advance(Math.floor(r() * 3_000));

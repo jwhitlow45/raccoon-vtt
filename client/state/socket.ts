@@ -532,7 +532,10 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
   let reloadFor: AppBuild | null = null;
   /** This page has asked for its reload. It runs on until the new page answers, which can take a while, and a second ask would spend another of the build's tries. */
   let reloading = false;
+  /** Drags not over yet: from their start until the drop's moves are queued, which a route search can hold up, or they are cancelled (startDrag). */
+  let dragsOn = 0;
   let unsubscribeStore: (() => void) | null = null;
+  let unwatchPresses: (() => void) | null = null;
   /** Wakes the outbox once the op it could not send fits the socket's budget. */
   const paceTimer = new Timer(clock);
   let budget = new SendBudget(clock);
@@ -1042,12 +1045,19 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
    * What a reload waits for: this page's work, queued edits not answered yet and creates still waiting on the room's
    * answer about their ids, since a reload drops both, then a form with something in it and an upload under way
    * (reloadHold.ts), and View as a player, since a reload closes it and shows the DM's own map on a screen the players
-   * may be watching. client/lib/chunkLoad.ts reloadGate is the same for a Reload button, whose press is the person's own
-   * choice, so no form holds it. While a form or an upload holds this one, a notice says so (pages/UpdateNotice.tsx).
+   * may be watching. Last, whatever the person has in hand: anything pressed on the page, and a drag until its moves are
+   * queued. No edit stands for either before, and both are over in a moment. client/lib/chunkLoad.ts reloadGate is the
+   * same for a Reload button, whose press is the person's own choice, so no form holds it. While a form or an upload
+   * holds this one, a notice says so (pages/UpdateNotice.tsx).
    */
   function reloadWaits(): boolean {
     const s = room.store.getState();
-    return unsavedChanges(s) > 0 || (s.reloadHeld ?? null) !== null || s.viewingAs === true;
+    return unsavedChanges(s) > 0 || (s.reloadHeld ?? null) !== null || s.viewingAs === true || dragsOn > 0 || options.buildReload?.presses.down() === true;
+  }
+
+  function dragOver(): void {
+    dragsOn--;
+    considerBuildReload();
   }
 
   function onSnapshot(msg: Extract<ServerMessage, { t: "snapshot" }>): void {
@@ -1515,7 +1525,10 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
     start() {
       if (phase !== "idle" || unsubscribeEnv) return;
       room.setOutbox({ send: sendOp, reminted });
-      if (options.buildReload) unsubscribeStore = room.store.subscribe(considerBuildReload);
+      if (options.buildReload) {
+        unsubscribeStore = room.store.subscribe(considerBuildReload);
+        unwatchPresses = options.buildReload.presses.watch(considerBuildReload);
+      }
       unsubscribeEnv =
         env?.subscribe({
           wake,
@@ -1550,6 +1563,8 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
       unsubscribeEnv = null;
       unsubscribeStore?.();
       unsubscribeStore = null;
+      unwatchPresses?.();
+      unwatchPresses = null;
       buildReloadTimer.clear();
       room.setOutbox(null);
       try {
@@ -1622,6 +1637,7 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
         sentOn: null,
       };
       gestures.set(g, gesture);
+      dragsOn++;
       let done = false;
       stepGesture(gesture, { k: "dragStart", tokenId, g, x: from.x, y: from.y });
       return {
@@ -1635,11 +1651,13 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
           if (done) return;
           done = true;
           stepGesture(gesture, { k: "groupEnd", tokenId, g, at: [...at] });
+          dragOver();
         },
         cancel() {
           if (done) return;
           done = true;
           stepGesture(gesture, { k: "dragCancel", tokenId, g });
+          dragOver();
         },
       };
     },

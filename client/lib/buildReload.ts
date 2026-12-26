@@ -1,5 +1,6 @@
 import { OP_VERSION } from "#shared/migrate.ts";
 import { pageScript } from "#shared/pageScript.ts";
+import { browserPresses, type Presses } from "./presses.ts";
 
 /** A build of the app: the op version of its code, and its client's entry script (shared/pageScript.ts), or null where nobody can say, as in development or on a server from before it said so. */
 export type AppBuild = { op: number; page: string | null };
@@ -33,6 +34,8 @@ export type BuildReload = {
   agree(): void;
   /** Keeps the server's build for the tab. False when it could not be kept, which must stop the reload: nothing would stop the next one. */
   remember(server: AppBuild): boolean;
+  /** What is pressed on the page, which a reload would take out of the person's hand. */
+  presses: Presses;
   reload(): void;
 };
 
@@ -109,6 +112,7 @@ export function browserBuildReload(): BuildReload {
         return false;
       }
     },
+    presses: browserPresses(),
     reload() {
       location.reload();
     },

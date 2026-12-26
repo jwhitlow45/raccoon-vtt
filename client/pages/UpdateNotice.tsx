@@ -22,9 +22,9 @@ export function updateWaits(held: ReloadHeld): string {
  * The lasting notice of a page that waits to reload for an update, since a
  * form on it has something in it or an upload runs (state/reloadHold.ts),
  * with Reload now for a person who would rather not wait. It goes as the
- * wait ends, and the reload's own note takes its place. Unsaved changes and
- * View as a player hold the reload too, but the first is over in a moment
- * and the second covers the page, so neither shows it.
+ * wait ends, and the reload's own note takes its place. Unsaved changes, a
+ * press or a drag, and View as a player hold the reload too, but the first
+ * two are over in a moment and the last covers the page, so none shows it.
  *
  * It says itself to a screen reader once, through the announcer, however
  * often what holds the page comes and goes (D-261223-151), so the box is no

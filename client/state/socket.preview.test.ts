@@ -5,6 +5,7 @@ import { projectState } from "#shared/project.ts";
 import type { ClientMessage, ServerMessage } from "#shared/protocol.ts";
 import { DM, P1, P2, rng, room, token } from "#shared/testutil.ts";
 import type { BuildReload } from "../lib/buildReload.ts";
+import { handPresses } from "../lib/buildReload.testutil.ts";
 import { BUILD_RELOAD_NOTE_MS, CLOSE_DENIED, createRoomSocket, OPEN_TIMEOUT_MS, PING_INTERVAL_MS, PONG_TIMEOUT_MS, previewSocketUrl, SNAPSHOT_DEADLINE_MS, type SocketLike } from "./socket.ts";
 import { createRoomStore } from "./store.ts";
 import { FakeClock } from "./testing.ts";
@@ -99,7 +100,7 @@ describe("view as a player's socket (7.4)", () => {
   test("never reloads the page for the server's newer code or another build of the client, which the DM's own socket behind it does", () => {
     let asked = 0;
     const never = () => (asked++, assert.fail("a preview reloads nothing"));
-    const s = setup("p1", { own: { op: 1, page: "index-AAAAAAAA.js" }, tried: never, agree: never, remember: never, reload: never });
+    const s = setup("p1", { own: { op: 1, page: "index-AAAAAAAA.js" }, tried: never, agree: never, remember: never, presses: handPresses(), reload: never });
     s.socket.start();
     s.last().open();
     s.last().emit({ t: "build", opVersion: 2 });

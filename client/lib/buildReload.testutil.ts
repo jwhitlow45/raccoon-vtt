@@ -1,4 +1,6 @@
-/** A browser tab as the page's own reload reads it (buildReload.ts): what it kept across reloads, and the scripts of the page it shows. */
+/** A browser tab as the page's own reload reads it (buildReload.ts): what it kept across reloads, the scripts of the page it shows, and what is pressed on it. */
+
+import type { Presses } from "./presses.ts";
 
 export type TabStorage = { getItem(key: string): string | null; setItem(key: string, value: string): void };
 
@@ -25,6 +27,24 @@ export function useScripts(...paths: string[]): void {
     configurable: true,
     writable: true,
   });
+}
+
+/** Presses made by hand, whose lift is over at once. */
+export function handPresses(): Presses & { press(): void; lift(): void } {
+  let down = false;
+  const watching = new Set<() => void>();
+  return {
+    down: () => down,
+    watch(lifted) {
+      watching.add(lifted);
+      return () => void watching.delete(lifted);
+    },
+    press: () => void (down = true),
+    lift() {
+      down = false;
+      for (const lifted of watching) lifted();
+    },
+  };
 }
 
 export function leaveTab(): void {
