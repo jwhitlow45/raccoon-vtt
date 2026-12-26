@@ -2170,6 +2170,7 @@ The DM asks players for a saving throw or an ability check, and each player roll
 - **Edit** at the end of your own message or whisper changes its words for 15 minutes after you sent it, up to 5 times. The new words go to the very people the message went to, and nobody else learns of it.
   - The message is outlined and its words stand in the field, with **Cancel** and **Save** under it. Escape cancels too. What you were writing before is set aside and comes back after.
   - The message keeps its place and its time, and reads **Edited** beside it for everyone who has it. Pressing that opens its earlier words with their times, oldest first.
+  - Where the name, the time and the buttons do not fit on one line, as on a small phone at a large interface size, **Edited** and **Edit** or **Reply** share the line under the name.
   - While you edit, new lines push the message up as far as the top of the list and no further, so it stays in view. The next new line after Save or Cancel brings Chat to its newest line again. Where the screen is too low for the message and the field, the field stays in view.
   - An edit makes no notice, no sound and no count of new messages. A whisper's notice that is still on screen changes to the new words.
   - Save needs a connection. When the connection goes while an edit is being saved, Chat says "Your edit is saved once the connection is back." and Cancel takes the edit back, unless the room has it already.
