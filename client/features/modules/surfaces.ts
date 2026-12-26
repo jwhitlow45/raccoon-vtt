@@ -368,7 +368,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/uvtt/ImportDialog.tsx", sites: 14, ...MAP },
   { file: "client/features/uvtt/UvttImport.tsx", sites: 5, ...MAP },
   { file: "client/features/vision/CopySettings.tsx", sites: 7, ...MAP },
-  { file: "client/features/vision/LightChip.tsx", sites: 7, ...MAP },
+  { file: "client/features/vision/LightChip.tsx", sites: 8, ...MAP },
   { file: "client/features/vision/PartySightToggle.tsx", sites: 1, ...MAP },
   { file: "client/features/vision/PlayersSee.tsx", sites: 4, ...MAP },
   { file: "client/features/vision/TokenSight.tsx", sites: 4, ...MAP },
