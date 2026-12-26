@@ -72,6 +72,7 @@ describe("Custom, chosen for a creature's light", () => {
       await pointer(c.radio("Custom"));
       assert.equal(c.radio("Custom").checked, true);
       const [bright] = c.fields();
+      assert.notEqual(c.button("Cancel")!.parentElement!.style.visibility, "hidden");
       bright!.focus();
       bright!.setSelectionRange(0, 9);
       await type("45");
@@ -85,10 +86,10 @@ describe("Custom, chosen for a creature's light", () => {
     }
   });
 
-  test("has no Cancel while the creature carries such a light, as Custom is what holds", async () => {
+  test("shows no Cancel while the creature carries such a light, as Custom is what holds, and keeps its room", async () => {
     const c = await drawn({ bright: 7, dim: 3 });
     assert.equal(c.radio("Custom").checked, true);
-    assert.equal(c.button("Cancel"), undefined);
+    assert.equal(c.button("Cancel")!.parentElement!.style.visibility, "hidden");
     c.fields()[0]!.focus();
     await press("Enter");
     assert.deepEqual(c.sent, [{ bright: 7, dim: 3 }]);

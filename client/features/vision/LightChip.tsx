@@ -111,18 +111,20 @@ export function LightChoices(props: { light: TokenLight | undefined; onChoose(li
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "end", gap: theme.space(2) }}>
           <FeetField label="Bright, ft" value={bright} over={String(light?.bright ?? 20)} onChange={setBright} onEnter={apply} />
           <FeetField label="Dim beyond, ft" value={dim} over={String(light?.dim ?? 20)} onChange={setDim} onEnter={apply} />
-          <Act onClick={apply}>Set</Act>
-          {/* Custom sends nothing by itself, so there is a way back. With such a light on, Custom is what holds. */}
-          {own ? null : (
-            <Leave
-              onClick={() => {
-                back.current = true;
-                follow();
-              }}
-            >
-              Cancel
-            </Leave>
-          )}
+          <div style={{ display: "flex", gap: theme.space(2) }}>
+            <Act onClick={apply}>Set</Act>
+            {/* Custom sends nothing by itself, so there is a way back. With such a light on, Custom is what holds. Its room stays, or the two would fit beside the fields again and Set would leave the finger that pressed it. */}
+            <div style={{ display: "flex", visibility: own ? "hidden" : undefined }}>
+              <Leave
+                onClick={() => {
+                  back.current = true;
+                  follow();
+                }}
+              >
+                Cancel
+              </Leave>
+            </div>
+          </div>
         </div>
       ) : null}
       <Help>
