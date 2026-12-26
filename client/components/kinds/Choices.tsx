@@ -101,8 +101,10 @@ function joinedAt(index: number, count: number): CSSProperties {
  * `onClear` is for a choice that may be empty, such as Adv and Dis: it starts
  * with nothing picked (`value` null), and a second tap on the pick clears it.
  * Its choices are one shape with a line between them and no frame, since a
- * frame says that one always holds. They stay on one line, or the shape
- * would break. Leave it out where one must.
+ * frame says that one always holds. Two always stay on one line. Three
+ * with larger text on a small phone go on in a second line, and the shape is
+ * still round only at its start and its end, as marked words are that go
+ * over a line's end. Leave it out where one must.
  *
  * `fill` spreads the choices over the column in equal parts. Too narrow for
  * their words, each takes the width of its own words. Where that line is too
@@ -135,7 +137,7 @@ export function ChooseOne<V extends string | number>(props: { label?: string; la
       style={{
         ...(onClear ? { minWidth: 0, maxWidth: "100%" } : framed(held)),
         display: fill ? "flex" : "inline-flex",
-        flexWrap: onClear || fill === "line" ? "nowrap" : "wrap",
+        ...(onClear && choices.length > 2 ? { flexWrap: "wrap", rowGap: GAPS.dense } : { flexWrap: onClear || fill === "line" ? "nowrap" : "wrap" }),
       }}
     >
       {choices.map((c, i) => (

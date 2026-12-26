@@ -361,6 +361,9 @@ describe("what a control says of its state", () => {
     assert.ok(!three.includes("data-kind-frame"));
     assert.deepEqual([...three.matchAll(/border-radius:([^;"]*)/g)].map((m) => m[1]), ["10px 0px 0px 10px", "0px 0px 0px 0px", "0px 10px 10px 0px"], "round only at the shape's ends");
     assert.equal(three.match(/data-divider/g)?.length, 2, "a line between each two");
+    const group = (markup: string) => /role="radiogroup"[^>]*>/.exec(markup)![0];
+    assert.match(group(three), /flex-wrap:wrap;row-gap:4px/, "three go on in a second line before a word breaks");
+    assert.match(group(html(h(ChooseOne<string>, { label: "Theme", value: null, choices, onChange: go, onClear: go }))), /flex-wrap:nowrap/, "two stay on one line");
     assert.ok(!html(h(ChooseOne<string>, { label: "Theme", value: "a", choices, onChange: go })).includes("data-divider"));
     assert.ok(html(h(ChooseOne<string>, { label: "Theme", value: "a", choices, onChange: go })).includes("data-kind-frame"));
     assert.ok(!html(h(ChooseOne<string>, { label: "Theme", value: null, choices, onChange: go, onClear: go })).includes("checked"));
