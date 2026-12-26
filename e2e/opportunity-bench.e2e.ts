@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { availableParallelism, loadavg } from "node:os";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type CDPSession, type Page } from "playwright-core";
 import { build } from "vite";
@@ -21,12 +22,17 @@ import { ROOT } from "./harness.ts";
  * fixture of 200 hostile creatures with 10 ft reach round a 50-stop walk,
  * on squares and on hexes. Targets: a drag answer's scan at most 4 ms,
  * median of 20, and every slice at most 8 ms. It runs on demand, by the
- * lane, never in CI, whose runners' speed says nothing of a phone's.
+ * lane, never in CI, whose runners' speed says nothing of a phone's. Nor
+ * does a busy machine's: the first slice on a fresh page, which compiles
+ * the code, took 5 ms on a quiet Mac and 9 to 12 ms beside other runs. There
+ * the times are printed and held to nothing, and the tests count as skipped.
  */
 
 const THROTTLE = 6;
 const DRAG_MEDIAN_MS = 4;
 const SLICE_MS = 8;
+/** The load average over which the machine is busy: more than half its cores at work before the benchmark starts. */
+const BUSY_LOAD = availableParallelism() / 2;
 const SKIP = process.env.CI ? "the phone benchmark runs on demand, not in CI" : false;
 
 let browser: Browser;
@@ -114,7 +120,7 @@ describe("the Opportunity Attacks phone benchmark", { skip: SKIP, timeout: 600_0
 
   for (const make of [goblins, () => dense("square"), () => dense("hexRows")]) {
     const fixture = make();
-    test(`${fixture.name}: a drag answer's scan within ${DRAG_MEDIAN_MS} ms median of 20, every slice within ${SLICE_MS} ms`, async () => {
+    test(`${fixture.name}: a drag answer's scan within ${DRAG_MEDIAN_MS} ms median of 20, every slice within ${SLICE_MS} ms`, async (t) => {
       type Bench = { sliceTimes(room: unknown, viewer: unknown): { slices: number[] }; dragTimes(room: unknown, viewer: unknown, moverId: string, targets: unknown): { ms: number[]; said: string[] } };
       // A page of its own, so its first scans run cold, as the first card after a load does.
       const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
@@ -137,6 +143,8 @@ describe("the Opportunity Attacks phone benchmark", { skip: SKIP, timeout: 600_0
       assert.equal(drag.ms.length, 20);
       assert.ok(first.said.some((s) => s !== "none"), "a first drag that names someone or reaches the drag's cap, so the scan is timed doing its work");
       assert.ok(slices.length >= (fixture.room.tokens.thorn?.path?.stops.length ?? 1) - 1, "a slice or more for each leg");
+      const load = loadavg()[0]!;
+      if (load > BUSY_LOAD) return t.skip(`the machine is busy, load ${round(load)} on ${availableParallelism()} cores: a drag answer's scan ${round(dragMedian)} ms, median of 20, the longest slice ${round(sliceMax)} ms, held to no limit`);
       assert.ok(dragMedian <= DRAG_MEDIAN_MS, `a drag answer's scan took ${round(dragMedian)} ms, median of 20, over ${DRAG_MEDIAN_MS} ms`);
       assert.ok(sliceMax <= SLICE_MS, `a slice took ${round(sliceMax)} ms, over ${SLICE_MS} ms: ${JSON.stringify(slices.map(round))}`);
     });
