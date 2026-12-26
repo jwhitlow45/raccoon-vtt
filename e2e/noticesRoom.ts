@@ -71,7 +71,7 @@ function actor(max: number) {
 }
 
 type Rect = { l: number; t: number; r: number; b: number };
-type Drawn = { bars: { top: number; toolbar: number; options: number; row: number; hint: Rect | null }; notices: { words: string; box: Rect; waits: boolean; buttons: { name: string; rect: Rect; over: string | null; seen: boolean }[] }[]; free: { x: number; y: number } | null };
+type Drawn = { bars: { top: number; toolbar: number; options: number; row: number; hint: Rect | null }; notices: { words: string; box: Rect; waits: boolean; cut: boolean; buttons: { name: string; rect: Rect; over: string | null; seen: boolean }[] }[]; free: { x: number; y: number } | null };
 
 /**
  * The bars and the notices as drawn, in screen px: the foot of the bars
@@ -96,7 +96,9 @@ async function drawn(page: Page): Promise<Drawn> {
         words: (el.textContent ?? "").replace(/\\s+/g, " ").trim(),
         box: rect(el),
         waits: el.hasAttribute("data-rvtt-notice-waits"),
-        buttons: [...el.querySelectorAll("button")].map((b) => {
+        cut: [...el.querySelectorAll("*")].some((c) => getComputedStyle(c).webkitLineClamp !== "none" && c.scrollHeight > c.clientHeight + 1),
+        // Where the words are whole without it, More is not drawn at all (components/Notice.tsx moreIfCut).
+        buttons: [...el.querySelectorAll("button")].filter((b) => b.getClientRects().length > 0).map((b) => {
           const r = rect(b);
           // Its middle and its edges' middles, clear of the round corners.
           const [x, y] = [(r.l + r.r) / 2, (r.t + r.b) / 2];
@@ -161,6 +163,7 @@ function misses(at: string, size: Size, seen: Drawn, want: readonly RegExp[]): s
     if (n.box.b > options + 0.5) off.push(`${name} ends at ${n.box.b}, under the ${options < toolbar ? "options" : "toolbar"} at ${options}`);
     if (n.box.l < -0.5 || n.box.r > size.width + 0.5) off.push(`${name} leaves the screen: ${box(n.box)}`);
     if (hint && meets(n.box, hint)) off.push(`${name}, ${box(n.box)}, meets the tool's hint, ${box(hint)}`);
+    if (n.cut && !n.buttons.some((b) => b.name === "More" || b.name === "Less")) off.push(`${name} is cut, and nothing shows the rest`);
     for (const b of n.buttons) {
       if (b.rect.r - b.rect.l < theme.touch - 0.5 || b.rect.b - b.rect.t < theme.touch - 0.5) off.push(`${name}: "${b.name}" is ${box(b.rect)}`);
       if (b.over !== null) off.push(`${name}: "${b.name}" at ${box(b.rect)} is cut or covered by ${b.over}`);
