@@ -40,6 +40,8 @@ import { namedId, barControl, ConsoleWatch, expandBar, OpSocket, pagePoint, read
  *   several's tap off hides it and keeps the group, and Back then lets go.
  *   The Multi-select bar stays one row, and on screens too short for the
  *   bar it opens compact, where every button still takes a tap.
+ * - A roll the DM asks for while the player types in Chat leaves the field
+ *   its focus, whichever way the card before it went (LP3-E1).
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus seven. The other
  * environment variables are the smoke run's (smoke.e2e.ts).
@@ -2358,6 +2360,78 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
       await ops.send({ t: "token.delete", tokenId: lurker }).catch(() => {});
       await ops.send({ t: "token.move", tokenId: run.thorn.id, x: 8, y: 6 });
       await ops.send({ t: "token.move", tokenId: run.goblin.id, x: 12, y: 9 });
+    }
+  });
+
+  test("lp3-e1. on Pat's own turn at 390 x 844 an ask for a roll that comes while he types in Chat leaves the focus, his words and the caret in its field, whichever way the card before it went", async () => {
+    newEntryIds();
+    await ops.send({ t: "encounter.start", entries: [{ id: run.thorn.entryId, tokenId: run.thorn.id, value: 18 }, { id: run.goblin.entryId, tokenId: run.goblin.id, value: 10 }] });
+    await ops.send({ t: "encounter.next" });
+    const open = new Set<string>();
+    const ask = async () => {
+      const id = uuidv7();
+      await ops.send({ t: "roll.ask", request: { id, test: { kind: "save", choices: [{ ability: "dex" }] }, dcShown: true, resultShown: true, targets: [{ characterId: run.thorn.characterId }] } });
+      open.add(id);
+      await waitFor("the ask on Pat's phone", () => playerSocket.state?.rolls[id] ?? null);
+      return id;
+    };
+    const close = async (ids: string[]) => {
+      await ops.send({ t: "roll.close", rollIds: ids });
+      for (const id of ids) open.delete(id);
+    };
+    const at = card(player);
+    const total = at.getByLabel("Own dice: total Thorn rolled");
+    // Each leaves the focus inside the card as it goes.
+    const ways: Record<string, (id: string) => Promise<void>> = {
+      Later: () => at.getByRole("button", { name: "Later, fold it into a chip" }).tap(),
+      "Roll, then Done": async (id) => {
+        await at.getByRole("button", { name: /^Roll .*for Thorn$/ }).tap();
+        await waitFor("the roll", () => playerSocket.state?.rolls[id]?.targets[0]?.dice ?? null);
+        await at.getByRole("button", { name: "Done, fold it into a chip" }).tap();
+      },
+      "his own total, sent": async () => {
+        await total.fill("14");
+        await total.press("Enter");
+      },
+      "the DM's close": async (id) => {
+        await total.focus();
+        await close([id]);
+      },
+    };
+    try {
+      await waitFor("Thorn's turn on Pat's page", () => playerSocket.state?.encounter?.activeEntryId === run.thorn.entryId || null);
+      await setUp({ ...PORTRAIT, scale: 1 });
+      for (const [way, goes] of Object.entries(ways)) {
+        const first = await ask();
+        await at.waitFor();
+        await pressSettled();
+        await goes(first);
+        await at.waitFor({ state: "detached" });
+
+        await player.locator('nav[aria-label="Tools"] button[title="Panels"]').tap();
+        await player.getByRole("list", { name: "Panels" }).getByRole("button", { name: /^Chat/ }).tap();
+        const field = player.getByRole("region", { name: "Chat" }).getByRole("textbox", { name: "Message" });
+        await field.tap();
+        await player.keyboard.type("On my way");
+        for (let i = 0; i < 4; i++) await player.keyboard.press("ArrowLeft");
+        await ask();
+        await player.getByRole("button", { name: /roll asked/i }).filter({ visible: true }).first().waitFor();
+        await player.waitForTimeout(300);
+        assert.equal((await focused(player)).name, "Message", `after ${way}: Chat's field has the focus`);
+        await player.keyboard.type("!");
+        const typed = await field.evaluate((el) => {
+          const box = el as unknown as { value: string; selectionStart: number };
+          return [box.value, box.selectionStart];
+        });
+        assert.deepEqual(typed, ["On my! way", 6], `after ${way}: his words and the caret`);
+        await field.fill("");
+        await player.getByRole("button", { name: "Close Chat" }).tap();
+        await close([...open]);
+        await at.waitFor({ state: "detached" });
+      }
+    } finally {
+      await close([...open].filter((id) => dmSocket.state?.rolls[id] !== undefined)).catch(() => {});
+      await ops.send({ t: "encounter.end" }).catch(() => {});
     }
   });
 
