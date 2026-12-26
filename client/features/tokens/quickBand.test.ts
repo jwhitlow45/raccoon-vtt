@@ -515,8 +515,7 @@ describe("the band sticks", () => {
   test("it rests under the roll header once a roll draws one, and covers no less for it", async () => {
     const lurker = token("lurker", { name: "Lurker", actor: { inline: actor({ hp: { cur: 22, max: 22, temp: 0 }, monsterId: "lurker" } as never) } });
     const p = await panel({ token: "lurker" }, DM, { monsters: { lurker: customMonster("lurker") }, tokens: { lurker } });
-    p.folds.tap("statBlock", true, false);
-    p.folds.tap("other.statBlock", true, false);
+    p.folds.tap("monster.statBlock", true, false);
     p.folds.tap("block.abilities", true, false);
     await settled();
     const top = () => (p.band()!.style as Record<string, unknown>).top;

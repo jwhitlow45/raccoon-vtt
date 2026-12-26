@@ -17,8 +17,9 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  *
  * - 1: everything in them lines up at 1440 x 900, 390 x 844 and 320 x 568,
  *   at 100% and 130%, with every control 44 px or more.
- * - 2: with two conditions the line of the stat block is in view at
- *   1440 x 900 before anything scrolls, open on what a fight asks for.
+ * - 2: with two conditions the stat block's line, Conditions and Reaction
+ *   are in view at 1440 x 900 before anything scrolls, the block shut on
+ *   what counts of it.
  * - 3: nothing the viewer types or turns on moves the HP rows or the button
  *   under their finger, and the line under the rows shows only while the
  *   panel runs under them.
@@ -426,7 +427,7 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
     assert.deepEqual(lines, []);
   });
 
-  test("fe10token-2. with none and with two conditions the stat block's line stands right under Hit Points, no lower than it did before the new controls, open on the attacks and the abilities", async () => {
+  test("fe10token-2. with none and with two conditions the stat block's line stands right under Hit Points, no lower than it did before the new controls, shut on what counts of it, with Conditions and Reaction in view under it", async () => {
     // Where its top stood then, in the panel and on the page, at the two sizes it was measured at: on the screen, and on a phone from the sheet's top, which the room sets.
     const most = [
       { size: WIDE, panel: 317, page: 818 },
@@ -457,9 +458,10 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
           assert.ok(y <= panel, `${who.name}'s panel, ${where}: ${y}`);
           assert.ok(y < (await at.getByRole("heading", { name: "Conditions" }).boundingBox())!.y, `${who.name}'s conditions under it, ${where}`);
           if (size !== WIDE) continue;
-          assert.equal(await block(at).getAttribute("aria-expanded"), "true");
-          assert.equal(await button(at, /^Abilities and skills/).getAttribute("aria-expanded"), "true");
-          if (who === BOSS) await at.getByText("Multiattack.", { exact: true }).waitFor();
+          assert.equal(await block(at).getAttribute("aria-expanded"), "false");
+          assert.match(await block(at).innerText(), who === BOSS ? /CR 1, \d attacks?/ : /Level \d+/);
+          const reaction = await at.getByRole("switch", { name: "Reaction used", exact: true }).boundingBox();
+          if (reaction !== null) assert.ok(reaction.y + reaction.height <= size.height, `${who.name}'s Reaction ends at ${reaction.y + reaction.height}, ${where}`);
         }
         await reopenAt(size);
         const y = await top(await openCharacter());

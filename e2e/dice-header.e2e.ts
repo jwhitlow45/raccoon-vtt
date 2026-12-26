@@ -37,8 +37,8 @@ const SPRITE_BLOCK = {
   traits: [], actions: [], bonusActions: [], reactions: [], legendaryActions: [],
 };
 
-/** The token panel's groups folded and its stat block open, for the DM's own creatures (client/features/tokens/panelFolds.ts). */
-const SHORT_PANEL = JSON.stringify({ statBlock: true, uses: false, notes: false, position: false, image: false, stats: false, settings: false });
+/** The token panel's groups folded and its stat block open, a character's and a monster's (client/features/tokens/panelFolds.ts). */
+const SHORT_PANEL = JSON.stringify({ statBlock: true, "monster.statBlock": true, uses: false, notes: false, position: false, image: false, stats: false, settings: false });
 
 /** What `watchHeader` saw from its start, in the page's milliseconds and screen px. */
 type HeaderWatched = {

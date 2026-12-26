@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { usesRows } from "../combat/logic.ts";
-import { creatureUsesWords, usesWords } from "./usesWords.ts";
+import { characterUsesWords, creatureUsesWords, usesWords } from "./usesWords.ts";
 
 const r = (name: string, max: number, used: number) => ({ name, max, used });
 
@@ -11,6 +11,16 @@ test("the folded line of Uses and rest says what is left of two class resources,
   assert.equal(usesWords([r("Rage", 3, 1)]), "Rage 2/3");
   assert.equal(usesWords([r("Rage", 3, 1), r("Ki", 5, 9), r("Luck", 3, 0), r("Smite", 1, 0)]), "Rage 2/3, Ki 0/5, 2 more");
   assert.equal(usesWords([r("Rage", 3, 1), r("Ki", 5, 9), r("Luck", 3, 0)]), "Rage 2/3, Ki 0/5, 1 more");
+});
+
+test("a character's says its level and the Hit Dice left, or its class resources where no dice count", () => {
+  const both = { hitDice: true, classResources: true };
+  const bree = { level: 5, classes: [{ id: "barbarian" as const, level: 5 }], spent: { dice: { d12: 3 } }, resources: [{ id: "r1", name: "Rage", max: 3, used: 1, reset: "long" as const }] };
+  assert.equal(characterUsesWords(bree as never, both), "Level 5, 2 of 5 Hit Dice");
+  assert.equal(characterUsesWords(bree as never, { ...both, hitDice: false }), "Level 5, Rage 2/3");
+  assert.equal(characterUsesWords({ level: 5 }, both), "Level 5");
+  assert.equal(characterUsesWords({}, both), "No class resources yet");
+  assert.equal(characterUsesWords({}, { hitDice: false, classResources: false }), undefined);
 });
 
 test("a creature with no character says what its stat block counts: Legendary Actions, then what recharges, then the rest", () => {

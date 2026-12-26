@@ -24,8 +24,7 @@ import { AttachBlockDialog } from "./CompanionBlocks.tsx";
 import { linkedBlockSummary } from "./creatureKind.ts";
 import { whose } from "./companionBlocks.ts";
 import { usePreview } from "../dm/previewContext.ts";
-import { relationKey, statBlockOpen, statBlockOpenedSlot, usePanelFolds } from "./panelFolds.ts";
-import { panelRelation } from "./panelOrder.ts";
+import { blockKey, statBlockOpen, statBlockOpenedSlot, usePanelFolds } from "./panelFolds.ts";
 import { statBlockRequest } from "./statBlockOpen.ts";
 import { MonsterParts } from "./MonsterParts.tsx";
 import { FOLD_LINE, PanelFold } from "./PanelFold.tsx";
@@ -93,8 +92,8 @@ export function StatBlockSection(props: {
   const override = useStore(openedStore);
   const request = useScoped(statBlockRequest);
   const asked = useStore(request, (s) => (s.tokenId === token.id ? s : null));
-  const relation = panelRelation(access);
-  const open = statBlockOpen(folds, override, token.id, relation);
+  const character = "ref" in token.actor;
+  const open = statBlockOpen(folds, override, token.id, character);
   const openEditor = useOpenEditor();
   const store = useRoomStore();
   const [picking, setPicking] = useState(false);
@@ -120,9 +119,9 @@ export function StatBlockSection(props: {
   const toggle = () => {
     // A tap is the viewer's own choice: the request's override gives way to it, and it is what this device remembers.
     openedStore.setState({ tokenId: null });
-    slot.tap(relationKey("statBlock", relation), !open, !preview);
+    slot.tap(blockKey(character), !open, !preview);
   };
-  if ("ref" in token.actor) {
+  if (character) {
     return (
       <div ref={ref} data-stat-block="" style={{ scrollMarginTop: UNDER_BAND, overflowWrap: "anywhere" }}>
         {pc ? <PcStatBlock character={pc} roll={roll} search={props.search} fold={{ open, onToggle: toggle }} /> : <Bare search={props.search} />}
@@ -160,7 +159,7 @@ export function StatBlockSection(props: {
     // Its lines and buttons name the companion's character, whose name may be long and unbroken: it wraps rather than run out of the panel.
     <div ref={ref} data-stat-block="" style={{ scrollMarginTop: UNDER_BAND, overflowWrap: "anywhere" }}>
       {statBlockFoldable(link) ? (
-        <PanelFold title="Stat block" icon="statBlock" search={props.search} fold={{ open, onToggle: toggle }} value={linkedBlockSummary(link, srd.list)}>
+        <PanelFold title="Stat block" icon="statBlock" search={props.search} fold={{ open, onToggle: toggle }} value={linkedBlockSummary(link, srd.list, actor?.cr)}>
           {link.kind === "room" ? (
             <>
               <MonsterParts view={viewOf(link.monster)} source="room" roll={roll} />

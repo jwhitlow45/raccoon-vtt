@@ -728,3 +728,7 @@ The saves line in the bar and under "More stats" (3.3) draws "Saves" and six pla
 ## As built: FL-15, the outlined ability box (D-261030-588)
 
 The stat block section lists no proficiencies in text. Its ability grid outlines the box of each proficient save instead (docs/design/design-v1-dice-ui.md). The saves line stays plain.
+
+## As built: the stat block on one line (D-261226-629)
+
+The stat block starts shut at every size, on one line with what counts of it: "Level 5, PB +3" for a character, "CR 3, 3 attacks" for a monster. Conditions and Reaction stand right under it, in the first view at 1440 x 900 and 1280 x 720. The device remembers it open or shut twice: once for characters and once for monsters (`statBlock` and `monster.statBlock` in `panelFolds.ts`), whoever views it. "Stat block" on the card opens it for that creature and leaves what is remembered alone, as in 3.4. Uses and rest starts shut too, on the character's level and its Hit Point Dice left. This replaces the default by the layout's size in 3.5 and the relation keys of `design-v1-token-panel-groups.md`.

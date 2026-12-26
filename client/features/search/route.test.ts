@@ -100,9 +100,9 @@ describe("openAt opens a panel at its page (design-v1-qol.md 5, The route)", () 
   test("a character's Companions opens whether the character has any or none, and nothing is written", () => {
     const r = room();
     const folds = r.scope.get(panelFoldsSlot);
-    assert.equal(folds.get(PHONE)["page.companionsNone"], false);
+    assert.equal(folds.get()["page.companionsNone"], false);
     r.go({ panel: "characters", page: recordPage("character", "bree"), section: "page.companions", anchor: "character.companions" });
-    assert.deepEqual([folds.get(PHONE)["page.companions"], folds.get(PHONE)["page.companionsNone"]], [true, true]);
+    assert.deepEqual([folds.get()["page.companions"], folds.get()["page.companionsNone"]], [true, true]);
     assert.deepEqual(writes, []);
   });
 
@@ -204,16 +204,16 @@ describe("a section in a closed fold opens for now, never written (design-v1-qol
     assert.deepEqual(writes, []);
   });
 
-  test("the token panel's folds, the viewer's own and another creature's alike, and a character's page's", () => {
+  test("the token panel's folds, a character's stat block and any other creature's alike, and a character's page's", () => {
     const r = room();
     const folds = r.scope.get(panelFoldsSlot);
-    const shut = folds.get(PHONE);
-    assert.deepEqual([shut.stats, shut.statBlock, shut["other.statBlock"], shut["page.stats"]], [false, false, false, false]);
+    const shut = folds.get();
+    assert.deepEqual([shut.stats, shut.statBlock, shut["monster.statBlock"], shut["page.stats"]], [false, false, false, false]);
     r.go({ panel: "token", section: "stats", anchor: "token.stats.speed" });
     r.go({ panel: "token", section: "statBlock", anchor: "token.stat-block" });
     r.go({ panel: "characters", page: recordPage("character", "bree"), section: "page.stats", anchor: "characters.page.senses" });
-    const open = folds.get(PHONE);
-    assert.deepEqual([open.stats, open.statBlock, open["other.statBlock"], open["page.stats"]], [true, true, true, true]);
+    const open = folds.get();
+    assert.deepEqual([open.stats, open.statBlock, open["monster.statBlock"], open["page.stats"]], [true, true, true, true]);
     assert.equal(open.settings, false, "only what a route named");
     assert.deepEqual(writes, []);
   });
@@ -240,7 +240,7 @@ describe("a section in a closed fold opens for now, never written (design-v1-qol
     r.go({ panel: "token", section: "page.stats" });
     assert.equal(r.scope.get(dmPanelFoldsSlot).get(390, ROOM).check, false);
     assert.equal(r.scope.get(thisDeviceFoldsSlot).get(390, ROOM).theme, false, "This device's folds are its page's alone");
-    assert.equal(r.scope.get(panelFoldsSlot).get(PHONE)["page.stats"], false, "a character's page's folds need its page");
+    assert.equal(r.scope.get(panelFoldsSlot).get()["page.stats"], false, "a character's page's folds need its page");
   });
 
   test("routeFolds names each surface's sections, for the catalog's test", () => {
@@ -249,7 +249,7 @@ describe("a section in a closed fold opens for now, never written (design-v1-qol
     assert.deepEqual(routeFolds("sound"), ["upnext"]);
     assert.ok(routeFolds("menu", "device").includes("rolls"));
     assert.deepEqual(routeFolds("menu"), []);
-    assert.deepEqual(routeFolds("token").filter((k) => k.startsWith("other.") || k.startsWith("page.")), []);
+    assert.deepEqual(routeFolds("token").filter((k) => k.startsWith("other.") || k.startsWith("monster.") || k.startsWith("page.")), []);
     assert.ok(routeFolds("token").includes("statBlock"));
     assert.deepEqual(routeFolds("characters"), []);
     assert.ok(routeFolds("characters", recordPage("character", "c")).includes("page.uses"));
@@ -262,18 +262,18 @@ describe("a section in a closed fold opens for now, never written (design-v1-qol
 describe("the token panel's and a character's page's fold store keeps reveals apart from taps", () => {
   test("a reveal shows open, a tap ends it as the viewer's own choice, and endReveals folds the rest", () => {
     const folds = createPanelFolds(localStorage);
-    const before = folds.get(PHONE);
+    const before = folds.get();
     folds.reveal("stats");
     folds.reveal("settings");
-    const open = folds.get(PHONE);
+    const open = folds.get();
     assert.deepEqual([open.stats, open.settings], [true, true]);
-    assert.equal(folds.get(PHONE), open, "the same answer while nothing changes, as useSyncExternalStore needs");
+    assert.equal(folds.get(), open, "the same answer while nothing changes, as useSyncExternalStore needs");
     folds.tap("stats", false, true);
-    assert.equal(folds.get(PHONE).stats, false, "the tap folds it and ends its reveal");
+    assert.equal(folds.get().stats, false, "the tap folds it and ends its reveal");
     assert.deepEqual(writes, ["rvtt.tokenPanelFolds"], "only the tap is written");
     folds.endReveals();
-    assert.equal(folds.get(PHONE).settings, false);
-    assert.deepEqual(folds.get(PHONE), before);
+    assert.equal(folds.get().settings, false);
+    assert.deepEqual(folds.get(), before);
   });
 
   test("listeners hear a reveal and its end, and nothing for a reveal already shown", () => {

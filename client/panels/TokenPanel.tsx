@@ -49,7 +49,7 @@ import { useSrdList } from "../features/tokens/StatSummary.tsx";
 import { useDuplicate, type DuplicateFocus } from "../features/tokens/useDuplicate.ts";
 import { useResize } from "../features/tokens/useResize.ts";
 import { useFold } from "../features/tokens/useFold.ts";
-import { usesWords } from "../features/tokens/usesWords.ts";
+import { characterUsesWords, usesWords } from "../features/tokens/usesWords.ts";
 import { vitals } from "../features/tokens/statSummary.ts";
 import { QuickBand, useBandWaits } from "../features/tokens/QuickBand.tsx";
 import { QuickNumbers } from "../features/tokens/QuickNumbers.tsx";
@@ -170,6 +170,7 @@ function TokenDetails(props: PanelProps) {
   const creatureUses = useUsesWords(access?.full ? self : null);
   // Hidden class resources leave the rest's words, as their rows leave Uses (docs/design/design-v1-features.md 3).
   const resourcesShown = useModule("classResources");
+  const diceShown = useModule("hitDice");
   // Each a yes or no, so the panel draws again only when one changes, not on every change to the room.
   const reaction = useRoomView((s) => (self && s.view ? reactionFor(s.view, s.you, self) !== null : false));
   const attach = useRoomView((s) => {
@@ -305,7 +306,7 @@ function TokenDetails(props: PanelProps) {
   };
 
   // A group's one line, shown while it is folded.
-  const usesValue = resourcesShown && (classResources || character?.resources?.length) ? usesWords(character?.resources) : (creatureUses ?? undefined);
+  const usesValue = character && classResources ? characterUsesWords(character, { hitDice: diceShown, classResources: resourcesShown }) : resourcesShown && character?.resources?.length ? usesWords(character.resources) : (creatureUses ?? undefined);
   const rings = token.rangeRings ?? [];
   const height = elevationBadge(token.elevation);
   const noteCount = [token.notes, actor?.notes, access.dm ? actor?.dmNotes : undefined].filter((n) => typeof n === "string" && n.trim() !== "").length;

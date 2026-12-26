@@ -302,8 +302,7 @@ panelFile(null, () => {
     assert.equal(headings.includes("companion"), false);
     for (const name of ["Hit Points", "Conditions"]) assert.equal(await foldLine(panel, name).count(), 0, `${name} folds`);
     assert.equal(await panel.getByRole("region").count(), 0, "no part is a landmark");
-    for (const name of ["Notes", "Position", "Image", "Stats", "Token settings", "Owners"]) assert.equal(await foldLine(panel, name).getAttribute("aria-expanded"), "false", `${name} starts open`);
-    assert.equal(await foldLine(panel, "Uses and rest").getAttribute("aria-expanded"), "true", "Uses and rest starts shut");
+    for (const name of ["Notes", "Position", "Image", "Stats", "Token settings", "Owners", "Stat block", "Uses and rest"]) assert.equal(await foldLine(panel, name).getAttribute("aria-expanded"), "false", `${name} starts open`);
     // A shut part says what it holds on its line, and only while shut.
     const rowText = async (name: string) => ((await foldLine(panel, name).innerText()) ?? "").replace(/\s+/g, " ").trim();
     assert.equal(await rowText("Notes"), "Notes None yet");
@@ -666,7 +665,7 @@ panelFile(null, () => {
     // A fresh room with nothing stored: at 899 the block is folded, the request opens it, and 900 keeps it open.
     for (const [from, to, stored] of [
       [899, 900, null],
-      [900, 899, JSON.stringify({ statBlock: false })],
+      [900, 899, JSON.stringify({ "monster.statBlock": false })],
     ] as const) {
       await setUp(dm, dmCdp, { width: from, height: 844, scale: 1 }, stored);
       if (from >= 900) await dm.getByRole("tab", { name: "Initiative" }).click();

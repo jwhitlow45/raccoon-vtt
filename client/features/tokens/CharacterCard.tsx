@@ -47,7 +47,7 @@ import { vitals } from "./statSummary.ts";
 import { CardNotesField, SheetUrlField, StatsFields } from "./StatsSection.tsx";
 import { NumberField, TextField } from "./ui.tsx";
 import { useFold } from "./useFold.ts";
-import { usesWords } from "./usesWords.ts";
+import { characterUsesWords } from "./usesWords.ts";
 import type { PanelClose } from "../panels.ts";
 
 export { myToken } from "./placeMine.ts";
@@ -103,6 +103,7 @@ export function CharacterPage(props: { character: Character; close: PanelClose; 
   const placeMine = useRoomView((s) => (s.view ? playersPlace(s.view) : false));
   // Hidden class resources leave the rest's words, as their rows leave Uses (docs/design/design-v1-features.md 3).
   const resourcesShown = useModule("classResources");
+  const diceShown = useModule("hitDice");
   const steps = useSetupSteps(character);
   const fold = useFold();
   // As the page opened, so the step that adds the block leaves the list open under it.
@@ -165,7 +166,7 @@ export function CharacterPage(props: { character: Character; close: PanelClose; 
       case "setup":
         return <SetupGroup key={id} character={character} steps={steps} fold={fold(opened.withBlock ? "page.setupRest" : "page.setup")} />;
       case "statBlock":
-        // The one fold the page shares with the token panel: the `own` relation's, as every viewer of the page plays or runs the character.
+        // The one fold the page shares with the token panel.
         return <PcStatBlock key={id} search="character.stat-block" character={character} roll={blockRoll} fold={fold("statBlock")} />;
       case "hp":
         return (
@@ -182,7 +183,7 @@ export function CharacterPage(props: { character: Character; close: PanelClose; 
         );
       case "uses":
         return (
-          <PanelFold key={id} above={<UsesAsks character={character} />} usesOf={character.id} title="Uses and rest" icon="uses" search="character.uses" fold={fold("page.uses")} value={resourcesShown ? usesWords(character.resources) : undefined}>
+          <PanelFold key={id} above={<UsesAsks character={character} />} usesOf={character.id} title="Uses and rest" icon="uses" search="character.uses" fold={fold("page.uses")} value={characterUsesWords(character, { hitDice: diceShown, classResources: resourcesShown })}>
             <UsesSection target={{ characterId: character.id }} name={character.name} character={character} search={{ classes: "character.classes", slots: "character.slots" }} />
             <RestSection actor={actor} target={{ characterId: character.id }} resources={resourcesShown ? character.resources : undefined} character={character} search={{ short: "character.rest.short", long: "character.rest.long", hitDice: "character.hit-dice" }} />
           </PanelFold>

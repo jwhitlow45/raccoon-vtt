@@ -446,12 +446,12 @@ describe("a character's page's parts (docs/design/design-v1-look-pass.md 3.1)", 
     assert.equal(none.indexOf("statBlock"), none.indexOf("hp") + 1);
   });
 
-  test("First steps stands between Hit Points and the stat block while any is open, for whoever fills them in", () => {
+  test("First steps stands under what a fight changes while any is open, for whoever fills them in", () => {
     const state = room();
     state.characters.c = character("c", { ownerIds: ["p1"] });
     for (const viewer of [DM, P1]) {
       const parts = pageFor(state, viewer, "c", { setup: true });
-      assert.deepEqual(parts.slice(0, 4), ["header", "hp", "setup", "statBlock"], viewer.memberId);
+      assert.deepEqual(parts.slice(0, 5), ["header", "hp", "statBlock", "fight", "setup"], viewer.memberId);
       assert.deepEqual(parts.filter((p) => p !== "setup"), pageFor(state, viewer, "c"), "nothing else moves");
     }
     assert.deepEqual(pageFor(state, P2, "c", { setup: true }), ["header"], "never for anyone else");
@@ -493,7 +493,7 @@ describe("the quick band's place", () => {
     state.tokens.g = token("g", { actor: { inline: actor({ srdId: "goblin-warrior" }) } });
     const page = { dm: true, plays: false, setup: false, statBlock: true, companions: true, notes: true, image: true };
     assert.deepEqual(cardGroups({ ...page, band: true }).slice(0, 4), ["header", "band", "hp", "statBlock"]);
-    assert.deepEqual(cardGroups({ ...page, band: true, setup: true }).slice(0, 5), ["header", "band", "hp", "setup", "statBlock"], "a new character's First steps come after its HP");
+    assert.deepEqual(cardGroups({ ...page, band: true, setup: true }).slice(0, 6), ["header", "band", "hp", "statBlock", "fight", "setup"], "a new character's First steps come after what a fight changes");
     assert.ok(!cardGroups(page).includes("band"));
     const input = inputFor(state, DM, "g");
     const parts = panelGroups({ ...input, band: true });

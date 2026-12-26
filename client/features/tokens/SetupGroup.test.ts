@@ -140,7 +140,7 @@ describe("First steps on a character's page", () => {
     await press("Enter");
     assert.equal(b.fold()!.textContent, "First steps1 of 4 done");
     assert.ok(b.step("classes") === null);
-    assert.equal(b.scope.get(panelFoldsSlot).get({ width: 390, height: 844 })["page.setup"], false);
+    assert.equal(b.scope.get(panelFoldsSlot).get()["page.setup"], false);
   });
 
   test("a page opened with a stat block keeps the rest of them to one line, over the block, and the step that adds the block leaves them open", async () => {

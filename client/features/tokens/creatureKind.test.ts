@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Character, CompanionBlock, CustomMonster, PcStats } from "#shared/model.ts";
+import { loadMonsters } from "#shared/srd/monsters.ts";
+import { statBlockFromSrd } from "#shared/statBlock.ts";
 import { characterKind, kindLine, kindLineText, knownFormsWords, linkedBlockSummary, pcBlockSummary, sizeText, tokenKind } from "./creatureKind.ts";
 
 const MEDIUM = sizeText("medium", { w: 1, h: 1 }, 5);
@@ -103,22 +105,24 @@ describe("the folded Stat block names its source (3.3)", () => {
     assert.equal(pcBlockSummary(thorn(5, { srdId: "brown-bear", wild: false }, true)), "Shape: Brown Bear");
   });
 
-  const wolf = { srdId: "wolf", name: "Wolf", cr: "1/4" };
-
-  test("a companion's or a monster's linked block: its name and CR", () => {
-    assert.equal(linkedBlockSummary({ kind: "block", block: { name: "Moth Spirit", cr: "1/4" } as CompanionBlock }, null), "Moth Spirit, CR 1/4");
-    assert.equal(linkedBlockSummary({ kind: "room", monster: { name: "Goblin Boss", cr: "1" } as CustomMonster }, null), "Goblin Boss, CR 1");
-    assert.equal(linkedBlockSummary({ kind: "block", block: { name: "Pip", cr: "" } as CompanionBlock }, null), "Pip", "a block with no CR, its name alone");
+  test("a companion's or a monster's linked block: its CR and its attacks, or its name with neither", async () => {
+    const owlbear = statBlockFromSrd((await loadMonsters()).find((m) => m.srdId === "owlbear")!);
+    assert.equal(linkedBlockSummary({ kind: "room", monster: { ...owlbear, id: "m1" } as CustomMonster }, null), "CR 3, 1 attack");
+    assert.equal(linkedBlockSummary({ kind: "block", block: { ...owlbear, id: "b1", actions: [] } as unknown as CompanionBlock }, null), "CR 3");
+    assert.equal(linkedBlockSummary({ kind: "block", block: { ...owlbear, id: "b2", name: "Pip", cr: "", actions: [] } as unknown as CompanionBlock }, null), "Pip");
   });
 
-  test("an SRD block reads its CR once the page has the SRD, and its name alone while it loads or after it failed", () => {
-    assert.equal(linkedBlockSummary({ kind: "srd", srdId: "wolf" }, [wolf]), "Wolf, CR 1/4");
+  test("an SRD block reads its own numbers once the page has the SRD, and the token's CR, or its name, while it loads or after it failed", async () => {
+    const srd = await loadMonsters();
+    assert.equal(linkedBlockSummary({ kind: "srd", srdId: "wolf" }, srd, "5"), "CR 1/4, 1 attack");
+    assert.equal(linkedBlockSummary({ kind: "srd", srdId: "goblin-boss" }, srd), "CR 1, 2 attacks");
+    assert.equal(linkedBlockSummary({ kind: "srd", srdId: "wolf" }, null, "1/4"), "CR 1/4");
     assert.equal(linkedBlockSummary({ kind: "srd", srdId: "giant-wolf-spider" }, null), "Giant Wolf Spider");
-    assert.equal(linkedBlockSummary({ kind: "srd", srdId: "giant-wolf-spider" }, [wolf]), "Giant Wolf Spider", "an id the SRD lacks");
+    assert.equal(linkedBlockSummary({ kind: "srd", srdId: "no-such-beast" }, srd), "No Such Beast", "an id the SRD lacks");
   });
 
   test("a link with no block to fold has no summary", () => {
-    assert.equal(linkedBlockSummary({ kind: "none" }, [wolf]), undefined);
+    assert.equal(linkedBlockSummary({ kind: "none" }, null), undefined);
     assert.equal(linkedBlockSummary({ kind: "deleted", monsterId: "m1" }, null), undefined);
   });
 });

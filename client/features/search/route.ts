@@ -29,7 +29,7 @@ import { journalSlot } from "../journal/store.ts";
 import { canonicalPanelId, SOUND_PANEL, takeOverPanelScroll } from "../panels.ts";
 import { openSoundNow, soundViewSlot, type SoundView } from "../sound/music/open.ts";
 import { characterPageSlot, openCharacterPage } from "../tokens/characterPage.ts";
-import { FOLD_KEYS, PAGE_FOLD_KEYS, panelFoldsSlot, type FoldKey, type RelationFold } from "../tokens/panelFolds.ts";
+import { FOLD_KEYS, PAGE_FOLD_KEYS, panelFoldsSlot, type FoldKey } from "../tokens/panelFolds.ts";
 import { SEARCH_OFF_ATTR, searchSelector, type SearchRoute } from "./entry.ts";
 
 /*
@@ -158,14 +158,14 @@ function soundView(page: string | undefined): SoundView | null {
 
 /* Folds. */
 
-/** The token panel's own folds, by the names a route gives them: the viewer's own relation (panelFolds.ts relationKey). */
-const TOKEN_FOLDS: readonly FoldKey[] = FOLD_KEYS.filter((k) => !k.startsWith("other.") && !(PAGE_FOLD_KEYS as readonly string[]).includes(k));
+/** The folds kept twice, by whose creature it is or by what it is (panelFolds.ts relationKey and blockKey): a route names the first and opens both. */
+const TWINS: Partial<Record<FoldKey, FoldKey>> = { statBlock: "monster.statBlock", notes: "other.notes" };
+
+/** The token panel's own folds, by the names a route gives them. */
+const TOKEN_FOLDS: readonly FoldKey[] = FOLD_KEYS.filter((k) => !Object.values(TWINS).includes(k) && !(PAGE_FOLD_KEYS as readonly string[]).includes(k));
 
 /** A character's page's folds: its own, and the stat block's, which it shares with the token panel. */
 const PAGE_FOLDS: readonly FoldKey[] = [...PAGE_FOLD_KEYS, "statBlock"];
-
-/** The folds kept apart by relation (panelFolds.ts RelationFold): a route opens the viewer's own and another creature's alike. */
-const RELATION_FOLDS: readonly string[] = ["statBlock", "notes"] satisfies RelationFold[];
 
 const NO_FOLDS: readonly string[] = [];
 
@@ -232,7 +232,8 @@ function revealOnRoute(scope: RoomScope, panel: string, page: string | undefined
     default: {
       const folds = scope.get(panelFoldsSlot);
       folds.reveal(section as FoldKey);
-      if (panel === "token" && RELATION_FOLDS.includes(section)) folds.reveal(`other.${section}` as FoldKey);
+      const twin = panel === "token" ? TWINS[section as FoldKey] : undefined;
+      if (twin) folds.reveal(twin);
       // The part of a character with no companions folds on its own, and either may be the one drawn.
       if (section === "page.companions") folds.reveal("page.companionsNone");
     }

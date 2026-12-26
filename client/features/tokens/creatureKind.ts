@@ -1,7 +1,9 @@
+import { blockActions } from "#shared/dice/named.ts";
 import type { Character, CreatureSize } from "#shared/model.ts";
 import { pcProficiency, pcShape } from "#shared/rules/pcStats.ts";
 import type { SrdMonster } from "#shared/srd/monsters.ts";
 import { signed } from "#shared/statBlock.ts";
+import { viewOf } from "../monsters/draft.ts";
 import type { TokenStatBlock } from "../monsters/statBlockLink.ts";
 import { srdTitle } from "./companionBlocks.ts";
 import { SIZE_WORDS } from "./resize.ts";
@@ -126,23 +128,18 @@ export function knownFormsWords(forms: number): string | null {
 }
 
 /**
- * A companion's or a monster's folded Stat block (3.3): the linked block's
- * name and CR, "Wolf, CR 1/4". An SRD block the page has not loaded, or
- * failed to, names itself from its id alone, so folding never loads the
- * SRD. A link with no block to fold has no summary.
+ * A companion's or a monster's folded Stat block (3.3): its CR and how many
+ * attacks it has, "CR 3, 3 attacks", or the block's name with neither known.
+ * An SRD block the page has not loaded, or failed to, has the token's own
+ * `cr` alone, so folding never loads the SRD. A link with no block to fold
+ * has no summary.
  */
-export function linkedBlockSummary(link: TokenStatBlock, srd: readonly Pick<SrdMonster, "srdId" | "name" | "cr">[] | null): string | undefined {
-  const named = (name: string, cr: string) => (cr.trim() ? `${name}, CR ${cr.trim()}` : name);
-  switch (link.kind) {
-    case "room":
-      return named(link.monster.name, link.monster.cr);
-    case "block":
-      return named(link.block.name, link.block.cr);
-    case "srd": {
-      const monster = srd?.find((m) => m.srdId === link.srdId);
-      return monster ? named(monster.name, monster.cr) : srdTitle(link.srdId);
-    }
-    default:
-      return undefined;
-  }
+export function linkedBlockSummary(link: TokenStatBlock, srd: readonly SrdMonster[] | null, tokenCr = ""): string | undefined {
+  const block = link.kind === "room" ? viewOf(link.monster) : link.kind === "block" ? viewOf(link.block) : link.kind === "srd" ? srd?.find((m) => m.srdId === link.srdId) : undefined;
+  if (!block && link.kind !== "srd") return undefined;
+  const cr = (block?.cr ?? tokenCr).trim();
+  const attacks = block ? blockActions(block).filter((a) => a.attack !== undefined).length : 0;
+  const parts = [cr ? `CR ${cr}` : "", attacks > 0 ? `${attacks} ${attacks === 1 ? "attack" : "attacks"}` : ""].filter(Boolean);
+  if (parts.length > 0) return parts.join(", ");
+  return block?.name ?? (link.kind === "srd" ? srdTitle(link.srdId) : undefined);
 }

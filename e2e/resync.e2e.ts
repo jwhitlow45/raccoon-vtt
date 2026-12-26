@@ -293,8 +293,9 @@ async function breeBlock(page: Page): Promise<Locator> {
   if ((await edit.count()) > 0 && (await edit.isVisible())) return panel;
   await tapCell(page, BOUNDS, { x: 5, y: 5 });
   await bar(page).waitFor();
+  // A wide window's panel stands beside the card, so there the card's button opens the group in it.
   if (wide) await openSideTab(page, "Token");
-  else await (await barControl(bar(page), "Stat block")).click();
+  await (await barControl(bar(page), "Stat block")).click();
   await edit.waitFor();
   return panel;
 }

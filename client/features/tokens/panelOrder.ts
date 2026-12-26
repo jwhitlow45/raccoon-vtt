@@ -205,8 +205,8 @@ export type CardGroupsInput = {
 /**
  * Which parts a character's page shows, in the token panel's order by use:
  * the header with the quick numbers and its actions (headerActions), the
- * quick band with HP and spell slots, a new character's First steps while
- * any is open, the stat block, what else a fight changes, Uses and rest,
+ * quick band with HP and spell slots, the stat block, what else a fight
+ * changes, a new character's First steps while any is open, Uses and rest,
  * Companions, Notes, then setup folded at the foot, and Remove last. A
  * player opens the page for companions more often than to edit its
  * numbers (docs/design/design-v1-combat-flow.md 3.7.5), so Companions follows
@@ -220,9 +220,9 @@ export function cardGroups(input: CardGroupsInput): CardPartId[] {
   if (!input.dm && !input.plays) return out;
   if (input.band === true) out.push("band");
   out.push("hp");
-  if (input.setup) out.push("setup");
   if (input.statBlock) out.push("statBlock");
   out.push("fight");
+  if (input.setup) out.push("setup");
   // Uses always stands, since only the DM and the character's players open the page, and both edit its class resources.
   out.push("uses");
   if (input.companions) out.push("companions");
