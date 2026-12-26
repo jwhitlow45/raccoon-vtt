@@ -16,11 +16,12 @@ const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { RoomProvider } = await import("../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../state/scope.ts");
+const { askCardSlot } = await import("../features/rolls/askCard.ts");
 const { default: TrackerPanel, EndFight } = await import("./TrackerPanel.tsx");
 
 type Node = import("react").ReactNode;
 
-function around(state: RoomState, who: Viewer, child: Node, sent: ClientOp[] = []): string {
+function around(state: RoomState, who: Viewer, child: Node, sent: ClientOp[] = [], scope = new RoomScope()): string {
   const store = createStore(() => ({ view: state, floorView: state, roomId: "r1", connection: "open", sceneId: "s1", you: who, pending: [], online: [], toasts: [], local: { ...INITIAL_LOCAL } }));
   return renderToStaticMarkup(
     createElement(RoomProvider, {
@@ -28,7 +29,7 @@ function around(state: RoomState, who: Viewer, child: Node, sent: ClientOp[] = [
       actions: { dispatch: (op: ClientOp) => sent.push(op), newId: () => "x" } as never,
       ui: { notify() {} } as never,
       assets: { url: () => "" } as never,
-      children: createElement(RoomScopeProvider, { scope: new RoomScope(), children: child }),
+      children: createElement(RoomScopeProvider, { scope, children: child }),
     }),
   );
 }
@@ -103,4 +104,20 @@ test("a fight's end and its start each leave one control marked to take focus, t
   assert.match(starts, /^[^>]*><button(?![^>]*disabled)[^>]*>(?:<[^>]*>)*Everyone here /);
   assert.equal(panel(fight(), DM).split('data-rvtt-action="turn"').length, 2, "one turn button");
   assert.doesNotMatch(panel({ ...rest, encounter: null }, P1), /data-fight-starts/, "a player starts none");
+});
+
+test("a player's End turn is the solid button, and outlined while the card that asks them for a roll stands open", () => {
+  const state = fight();
+  state.tokens.gob = token("gob", { ownerIds: ["p1"] });
+  const endTurn = (open: boolean) => {
+    const scope = new RoomScope();
+    const store = scope.get(askCardSlot);
+    store.setState({ open });
+    store.getInitialState = store.getState;
+    const html = around(state, P1, createElement(TrackerPanel as never, { close() {}, selectedTokenId: null } as never), [], scope);
+    const button = /<button[^>]*data-rvtt-action="end-turn"[^>]*>/.exec(html);
+    assert.ok(button, "End turn shows");
+    return /data-kind="(\w+)"/.exec(button[0])?.[1];
+  };
+  assert.deepEqual([endTurn(false), endTurn(true)], ["main", "act"]);
 });
