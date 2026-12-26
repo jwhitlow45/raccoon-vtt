@@ -5,7 +5,7 @@ import { TAP_SLOP_PX } from "../../lib/gestures.ts";
 import { scopeSlot, useScoped } from "../../state/scope.ts";
 import type { ToolContext, ToolDef, ToolPointer } from "../tools.ts";
 import { OptionsStrip } from "../measure/controls.tsx";
-import { OptTurnOn } from "../measure/optionKinds.tsx";
+import { OptTurnOn, SOUNDS } from "../measure/optionKinds.tsx";
 import { setSoundEnabled, usePingSound } from "./feedback.ts";
 import { lookHereEvent } from "./lookHere.ts";
 import { TOOL_ORDER } from "../toolbarOrder.ts";
@@ -87,7 +87,7 @@ function PingOptions(props: { role: "dm" | "player" }) {
           priority: 1,
           control: (
             // The same setting, and the same fixed name, as This device's "Ping sound" (docs/design/design-v1-visual.md 3.7).
-            <OptTurnOn on={sound} title="Play a sound for pings on this device" onChange={setSoundEnabled}>
+            <OptTurnOn icons={SOUNDS} on={sound} title="Play a sound for pings on this device" onChange={setSoundEnabled}>
               Ping sound
             </OptTurnOn>
           ),

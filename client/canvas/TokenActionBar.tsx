@@ -412,7 +412,7 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
       // For the next drag of this token alone, then it lets go by itself (canvas/Stage.tsx).
       case "placeFreely":
         return (
-          <TurnOnInBar key={id} lit once on={placingThis} onChange={(on) => placing.setState({ tokenId: on ? token.id : null })}>
+          <TurnOnInBar key={id} once on={placingThis} onChange={(on) => placing.setState({ tokenId: on ? token.id : null })}>
             Place freely once
           </TurnOnInBar>
         );

@@ -53,6 +53,7 @@ export type IconName =
   | "shapeLine"
   | "shapeArrow"
   | "shapeBox"
+  | "shapeFilled"
   | "shapeCircle"
   | "shapePolygon"
   | "areaCone"
@@ -371,6 +372,8 @@ const SHAPES: Record<IconName, ReactNode> = {
   shapeLine: <path {...STROKE} d="M5 19L19 5" />,
   shapeArrow: <path {...STROKE} d="M5 19L19 5M10 5h9v9" />,
   shapeBox: <rect {...STROKE} x="4" y="6" width="16" height="12" rx="1" />,
+  // The same rectangle filled in, for Draw's Fill while it is on.
+  shapeFilled: <rect {...STROKE} fill="currentColor" x="4" y="6" width="16" height="12" rx="1" />,
   shapeCircle: <circle {...STROKE} cx="12" cy="12" r="8" />,
   shapePolygon: <path {...STROKE} d="M12 3.5l8 6-3 10.5H7L4 9.5z" />,
   areaCone: <path {...STROKE} d="M4 12L20 5v14z" />,

@@ -15,7 +15,7 @@ import { useRoomScope, useScoped } from "../../state/scope.ts";
 import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
 import type { ToolContext, ToolDef, ToolPointer } from "../tools.ts";
 import { ChoiceTiles, Labelled, OptInput, OptionsStrip, PickCloses, PopoverSwatches, ValueChip, type Slot } from "../measure/controls.tsx";
-import { HIDES, OptAct, OptLeave, OptMain, OptRemove, OptTurnOn } from "../measure/optionKinds.tsx";
+import { FILLS, HIDES, OptAct, OptLeave, OptMain, OptRemove, OptTurnOn } from "../measure/optionKinds.tsx";
 import { DRAWING_TURNED_OFF } from "./gate.ts";
 import { eraseTarget, estimateEm, fillable, fillFor, simplifyStroke } from "./geometry.ts";
 import { accessOf, DRAW_MODES, drawSlot, pickDrawMode, type DrawMode, type DrawToolState } from "./store.ts";
@@ -473,7 +473,7 @@ function DrawOptions(props: { role: "dm" | "player" }) {
           id: "fill",
           priority: 4 + drop,
           control: (
-            <OptTurnOn on={st.fill} onChange={(fill) => drawStore.setState({ fill })}>
+            <OptTurnOn icons={FILLS} on={st.fill} onChange={(fill) => drawStore.setState({ fill })}>
               Fill
             </OptTurnOn>
           ),

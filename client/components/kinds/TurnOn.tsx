@@ -78,8 +78,8 @@ export function TurnOn(props: Busy & { ref?: Ref<HTMLButtonElement>; children: s
   );
 }
 
-/** The 26 x 16 switch of a tool's bar, whose edge is all of its box that a phone shows, so the knob says the state by its end. */
-function SmallTrack(props: { on: boolean; off: boolean }) {
+/** The 26 x 16 switch after the words of a TurnOnInBar with no icons, whose edge is all of its box that a phone shows, so the knob says the state by its end. */
+export function SmallTrack(props: { on: boolean; off: boolean }) {
   const { on, off } = props;
   const look = PARTS.track[off ? (on ? "offChosen" : "off") : on ? "chosen" : "rest"];
   return (
@@ -97,27 +97,26 @@ function SmallTrack(props: { on: boolean; off: boolean }) {
  *
  * Where no icon has two such forms, leave `icons` out: words and a small
  * switch with no box around them, since a switch in a button reads as two
- * controls.
+ * controls. A box that only fills while it is on shows before the tap
+ * neither that it stays on nor that it is off now.
  *
  * A tool's options stand in one line over the map, and what finds no room
  * there waits behind three dots, a tap further. So there the icon may stand
- * `alone`, with `children` as its name, and one without two such icons is
- * `lit`: a box that fills and takes a ring while it is on, in place of a
- * switch, whose 34 px would push another option out.
+ * `alone`, with `children` as its name.
  *
  * `once` is for what holds for one deed and then lets go by itself, such as
- * the next drag. A switch would promise to stay, so this is a lit button
- * that is pressed, and its words say how long it holds.
+ * the next drag. A switch would promise to stay, so this is a box with no
+ * switch that lights as it is pressed, and its words say how long it holds.
  *
  * `patched` is for the place beside a ChooseOne that may be empty, such as
  * Secret beside Adv and Dis: it has that one's fill in place of an edge.
  */
-export function TurnOnInBar(props: Omit<OwnProps, "onClick"> & Why & { children: string; on: boolean; onChange(on: boolean): void } & ({ icons?: IconPair; alone?: undefined; lit?: undefined; patched?: undefined } | { icons: IconPair; alone: true; lit?: undefined; patched?: undefined } | { icons: IconPair; alone?: undefined; lit?: undefined; patched: true } | { icons?: undefined; alone?: undefined; lit: true; patched?: undefined; once?: true })) {
-  const { children, icons, alone, lit, patched, once, on, onChange, ...rest } = { once: undefined, ...props };
+export function TurnOnInBar(props: Omit<OwnProps, "onClick"> & Why & { children: string; on: boolean; onChange(on: boolean): void } & ({ icons?: IconPair; alone?: undefined; patched?: undefined; once?: undefined } | { icons: IconPair; alone: true; patched?: undefined; once?: undefined } | { icons: IconPair; alone?: undefined; patched: true; once?: undefined } | { icons?: undefined; alone?: undefined; patched?: undefined; once: true })) {
+  const { children, icons, alone, patched, once, on, onChange, ...rest } = props;
   const says = once ? { "aria-pressed": on } : { role: "switch", "aria-checked": on };
   const off = useHeld(rest.disabled);
-  const boxed = icons !== undefined || lit === true;
-  const face = lit ? { words: children } : icons ? { before: <Sign name={on ? icons.on : icons.off} />, words: children } : { words: children, after: <SmallTrack on={on} off={off} /> };
+  const boxed = icons !== undefined || once === true;
+  const face = once ? { words: children } : icons ? { before: <Sign name={on ? icons.on : icons.off} />, words: children } : { words: children, after: <SmallTrack on={on} off={off} /> };
   return <Press {...rest} kind={patched ? "turnOnPatch" : boxed ? "turnOnBar" : "turnOnWords"} state={on ? "chosen" : "rest"} {...says} face={face} alone={alone ? { icon: on ? icons.on : icons.off, name: children } : undefined} onClick={() => onChange(!on)} />;
 }
 

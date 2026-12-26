@@ -296,11 +296,11 @@ describe("what a control says of its state", () => {
     }
   });
 
-  test("a TurnOnInBar for one deed is pressed and no switch, with the look of a lit one", () => {
+  test("a TurnOnInBar for one deed is a box that is pressed, and no switch", () => {
     for (const on of [false, true]) {
-      const [once, lit] = [{ once: true } as const, {}].map((own) => html(h(TurnOnInBar, { lit: true, ...own, on, onChange: go, children: "Place freely once" }))) as [string, string];
+      const once = html(h(TurnOnInBar, { once: true, on, onChange: go, children: "Place freely once" }));
       assert.ok(tagOf(once).includes(`aria-pressed="${on}"`) && !tagOf(once).includes("role="), tagOf(once));
-      assert.equal(once.replace(`aria-pressed="${on}"`, `role="switch" aria-checked="${on}"`), lit);
+      assert.ok(once.includes('data-kind="turnOnBar"') && !once.includes("data-knob") && !once.includes("<svg"), once);
     }
   });
 

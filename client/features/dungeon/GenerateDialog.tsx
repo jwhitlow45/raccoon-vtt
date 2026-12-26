@@ -510,7 +510,7 @@ export function GenerateDialog(props: {
   // Edit rooms stands over the preview's top right corner, or above the choices where the preview is too short for it beside Reroll (Preview.tsx topCornerFits).
   const cornerEdit = topCornerFits(layout.height);
   const editButton = (onBoard: boolean) => (
-    <TurnOnInBar ref={editRef} lit {...(onBoard ? ON_BOARD : null)} on={picked !== null} disabled={locked || facts.length === 0} onChange={() => (picked !== null ? done() : setPicked(facts[0]?.room ?? null))}>
+    <TurnOnInBar ref={editRef} {...(onBoard ? ON_BOARD : null)} on={picked !== null} disabled={locked || facts.length === 0} onChange={() => (picked !== null ? done() : setPicked(facts[0]?.room ?? null))}>
       {EDIT_ROOMS}
     </TurnOnInBar>
   );
@@ -821,7 +821,7 @@ const SIDES = { display: "grid", gridTemplateColumns: "max-content max-content",
 /** The dungeon's counts stand beside its buttons where both fit, and the preview gets the height. As wide as the buttons (fitRows.ts), so the counts leave the line only where there is no room beside them. */
 const BESIDE_STATUS = { flex: "1 1 auto", minWidth: 0 } as const;
 
-/** A ground for Edit rooms, which lets what lies under it show while it is off, and that is the picture. */
+/** A ground for Edit rooms, whose words and switch have no box of their own, over the picture. */
 const UNDER_EDIT = { display: "flex", borderRadius: theme.radius.md, background: theme.color.surface } as const;
 
 const LIGHT_FACES = [true, false].map((kept) => ({ words: lightLine(kept).action }));

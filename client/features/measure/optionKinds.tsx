@@ -25,16 +25,18 @@ import { chipLook, inPopover, Labelled, PickCloses, StableWords, usePopoverClose
  * - In the measuring layer, a copy with its look and its words and nothing
  *   else, whose width the strip reads.
  *
- * The row's rule comes before one look everywhere: what finds room in it
- * must find room in every form it can take, since what does not waits
- * behind ⋯, a tap further. So what is on or off fills its box here in place
- * of carrying a switch.
+ * What finds room in the row must find room in every form it can take,
+ * since what does not waits behind ⋯, a tap further.
  */
 
 /** The two forms of the eye for what hides a thing from players while it is on. */
 export const HIDES: IconPair = { on: "hidden", off: "shown" };
 /** The same for what shows a thing to players while it is on. */
 export const SHOWS: IconPair = { on: "shown", off: "hidden" };
+/** The two forms of the speaker for what makes a sound on this device while it is on. */
+export const SOUNDS: IconPair = { on: "volume", off: "muted" };
+/** The two forms of a shape for what fills it while it is on. */
+export const FILLS: IconPair = { on: "shapeFilled", off: "shapeBox" };
 
 /** What a button takes. React's own `about`, a word of RDFa, would stand in the way of a Remove's. */
 type Own = Omit<OwnProps, "onClick" | "title" | "about">;
@@ -183,8 +185,8 @@ const AT_THE_END: CSSProperties = { display: "flex", marginInlineStart: "auto" }
 export const CLEAR_GIVES = BIN_CLEAR - 8;
 
 /**
- * Turns one thing on or off. In the row its box fills and takes a ring while
- * it is on, with the two forms of an icon where one has them (`icons`). In ⋯
+ * Turns one thing on or off. In the row it is a box with the two forms of an
+ * icon where one has them (`icons`), else its words with a small switch. In ⋯
  * it is a line with a switch. `short` are its compact form's words, and
  * `compactAlone` draws that form as the icon alone.
  */
@@ -194,7 +196,7 @@ export function OptTurnOn(props: Omit<Opt, "onClick" | "ends"> & { children: str
   if (at.line) return <TurnOn ref={rest.ref} on={on} onChange={onChange} disabled={rest.disabled} why={why} search={rest.search} hint={title}>{children}</TurnOn>;
   const words = short !== undefined && at.compact ? short : children;
   const common = { ...at.own, why, on, onChange };
-  if (!icons) return <TurnOnInBar {...common} lit>{words}</TurnOnInBar>;
+  if (!icons) return <TurnOnInBar {...common}>{words}</TurnOnInBar>;
   if (compactAlone && at.compact) return <TurnOnInBar {...common} icons={icons} alone>{children}</TurnOnInBar>;
   return <TurnOnInBar {...common} icons={icons}>{words}</TurnOnInBar>;
 }

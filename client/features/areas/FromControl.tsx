@@ -2,6 +2,7 @@ import { useEffect, useId, type CSSProperties, type KeyboardEvent as ReactKeyboa
 import { Icon } from "../../components/Icon.tsx";
 import { wear } from "../../components/kinds/look.ts";
 import { SIGNS } from "../../components/kinds/signs.ts";
+import { SmallTrack } from "../../components/kinds/TurnOn.tsx";
 import { Popover, usePopover } from "../../components/Popover.tsx";
 import { theme } from "../../lib/theme.ts";
 import { POPOVER_MIN } from "../../pages/optionsLayout.ts";
@@ -183,8 +184,15 @@ function face(control: ShownFrom, form: SlotForm, open: boolean): ReactNode {
       </>
     );
   }
-  if (control.form === "toggle") return <FromWords name={control.offer.name} />;
-  if (control.form === "disabled") return <FromWords name={control.name} />;
+  if (control.form !== "chip") {
+    const off = control.form === "disabled";
+    return (
+      <>
+        <FromWords name={off ? control.name : control.offer.name} />
+        <SmallTrack on={!off && control.on} off={off} />
+      </>
+    );
+  }
   const current = control.offers.find((o) => o.tokenId === control.on);
   return (
     <>
@@ -248,10 +256,11 @@ function Picture(props: { creature: AreaCreature }) {
 }
 
 /**
- * The look of what a tap does: the toggle's box fills while it is on, as a
- * tool's other options do (components/kinds/TurnOn.tsx TurnOnInBar), and
+ * The look of what a tap does: the toggle is words with a small switch, as a
+ * tool's other options are (components/kinds/TurnOn.tsx TurnOnInBar), and
  * the chip is a value chip (controls.tsx chipLook). Both are a 44 px square
- * in the compact form.
+ * in the compact form, where the toggle's box fills while it is on, over the
+ * picture's two forms.
  */
 function look(control: ShownFrom, form: SlotForm, open: boolean) {
   const square = form === "compact";
@@ -259,9 +268,9 @@ function look(control: ShownFrom, form: SlotForm, open: boolean) {
     const { style, ...marks } = chipLook(open, false);
     return { ...marks, style: square ? { ...style, ...SQUARE } : style };
   }
-  const { style, ...marks } = wear("turnOnBar", control.form === "disabled" ? "off" : control.on ? "chosen" : "rest");
+  const { style, ...marks } = wear(square ? "turnOnBar" : "turnOnWords", control.form === "disabled" ? "off" : control.on ? "chosen" : "rest");
   return { ...marks, style: { ...style, ...(square ? SQUARE : TOGGLE) } };
 }
 
-const TOGGLE: CSSProperties = { flex: "none", boxSizing: "border-box", whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", justifyContent: "center" };
+const TOGGLE: CSSProperties = { flex: "none", boxSizing: "border-box", whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: theme.space(2) };
 const SQUARE: CSSProperties = { flex: "none", boxSizing: "border-box", position: "relative", display: "grid", placeItems: "center", width: theme.touch, height: theme.touch, padding: 0 };
