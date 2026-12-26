@@ -28,7 +28,6 @@ import { useStore } from "zustand";
 import { barChrome, barDockSlot, placedChrome, raisedCardTop, type CardAt, type Chrome } from "../../canvas/barDock.ts";
 import { coversSlot, leaveReader } from "../../canvas/covers.ts";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
-import { useFolds } from "../../lib/folds.ts";
 import { ADV_OR_DIS } from "../dice/modeNames.ts";
 import { useReloadHold } from "../../state/reloadHold.ts";
 import { useScoped } from "../../state/scope.ts";
@@ -54,7 +53,7 @@ import { uiScale, useUiScale } from "../device/settings.ts";
 import { useAskCardStands } from "./askCard.ts";
 import { useHeldPlace } from "./heldPlace.ts";
 import { answerFocus, rollArrival } from "./rollFocus.ts";
-import { rollCardFoldsSlot } from "./cardFolds.ts";
+import { useFailFold } from "./cardFolds.ts";
 import { askedText, askItems, askKept, bestChoice, cardLine, cardRoll, choiceLabel, CLEAR_TOTAL, KEPT, naturalText, normalResult, requestRollSource, rolledText, RollResultLine, TYPE_BONUS, parseBonus, rolledDice, verdictText, type AskItem, type RollInputs } from "./card.ts";
 import {
   answerFields,
@@ -1007,7 +1006,7 @@ function CreatureAnswer(props: {
   const line = cardLine(roll, preset, reminders);
   // The longest reason this card can come to give, whose room is kept from the start.
   const longest = fields.bonus ? TYPE_BONUS : fields.total ? CLEAR_TOTAL : null;
-  const failFold = useFolds(rollCardFoldsSlot)("fail");
+  const failFold = useFailFold(key);
   const canFail = request.test.kind === "save" && !failsFirst;
   // The one solid button: the answer the player has begun, else the one the rules give.
   const lead = typeTotals && text.trim() !== "" ? "send" : failsFirst ? "fail" : "roll";
