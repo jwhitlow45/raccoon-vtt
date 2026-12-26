@@ -355,7 +355,7 @@ describe("raccoon-vtt: class resources", { timeout: 900_000 }, () => {
     assert.equal(await rage.isChecked(), true, "Rage starts ticked");
     await add.getByText("3 uses. One back on a Short Rest, all on a Long Rest.", { exact: true }).waitFor();
     await shots.take(pat, "cr-c-add-barbarian-5");
-    await add.getByRole("button", { name: "Add 1 resource" }).tap();
+    await add.getByRole("button", { name: "Add resource", exact: true }).tap();
     await add.waitFor({ state: "detached" });
     await countReads(page, "Rage", "3 of 3");
     const r = await waitFor("Rage in the DM's copy", () => stored().find((x) => x.name === "Rage"));
@@ -397,7 +397,7 @@ describe("raccoon-vtt: class resources", { timeout: 900_000 }, () => {
     assert.equal(await add.getByRole("combobox", { name: "Paladin level" }).inputValue(), "3");
     await add.getByText("A pool of 15. Back on a Long Rest.", { exact: true }).waitFor();
     await add.getByRole("checkbox", { name: "Channel Divinity" }).uncheck();
-    await add.getByRole("button", { name: "Add 1 resource" }).tap();
+    await add.getByRole("button", { name: "Add resource", exact: true }).tap();
     await add.waitFor({ state: "detached" });
     await countReads(page, "Lay on Hands", "15 of 15", true);
 
@@ -649,6 +649,17 @@ describe("raccoon-vtt: class resources", { timeout: 900_000 }, () => {
       await level.selectOption("14");
       await add.getByText("Path of the Berserker. 1 use. Back on a Long Rest.", { exact: true }).waitFor();
       await measure(page, add, `the Add sheet from a class at ${at}`);
+      // Each on one line on the narrowest phone too, or little of the form is left in sight between them.
+      const middle = async (el: Locator) => {
+        const box = await el.boundingBox();
+        return box!.y + box!.height / 2;
+      };
+      for (const [one, other] of [
+        [add.getByRole("button", { name: "Cancel", exact: true }), add.getByRole("button", { name: /^Add resources?$/ })],
+        [add.getByRole("radio", { name: "By class" }), add.getByRole("radio", { name: "Your own" })],
+      ] as const) {
+        assert.ok(Math.abs((await middle(one)) - (await middle(other))) < 1, `${at}: ${await other.evaluate((el) => (el as unknown as { textContent: string }).textContent || "the choice")} stands on a line of its own`);
+      }
       // Natural Recovery's two uses stand as two rows of a subclass, each left unticked.
       await add.getByRole("combobox", { name: "Class" }).selectOption("druid");
       await add.getByRole("combobox", { name: "Druid level" }).selectOption("6");

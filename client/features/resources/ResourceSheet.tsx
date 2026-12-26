@@ -52,12 +52,12 @@ type Tab = "class" | "own";
 const LEVELS = Array.from({ length: 20 }, (_, i) => i + 1);
 
 const TABS: { value: Tab; label: string }[] = [
-  { value: "class", label: "From a class" },
+  { value: "class", label: "By class" },
   { value: "own", label: "Your own" },
 ];
 
-/** What the add button can say, so a tick moves nothing beside it. */
-const ADD_FACES = [{ words: "Add resource" }, { words: "Add 1 resource" }, { words: "Add 9 resources" }];
+/** What the add button can say, so a tick moves nothing beside it. Short enough to share a line with Cancel on the narrowest phone at 130%, which leaves the ticks in sight. */
+const ADD_FACES = [{ words: "Add resource" }, { words: "Add resources" }];
 
 /** A modifier as typed: a whole number, a plus sign allowed, within what a score of 1 to 30 gives. */
 function modifierOf(text: string | undefined): number | null {
@@ -158,7 +158,7 @@ export function ResourceSheet(props: { character: Character; gone?: boolean; mod
 
   const fresh = rows.filter((r) => r.ticked && !r.have).length;
   const mainLabel =
-    mode.kind === "edit" ? "Save" : mode.kind === "update" ? "Update" : tab === "own" || fresh === 0 ? "Add resource" : fresh === 1 ? "Add 1 resource" : `Add ${fresh} resources`;
+    mode.kind === "edit" ? "Save" : mode.kind === "update" ? "Update" : tab === "own" || fresh < 2 ? "Add resource" : "Add resources";
   const title = mode.kind === "edit" ? `Edit ${editing?.name ?? "a class resource"}` : mode.kind === "update" ? updateTitle(mode.up.classId) : "Add a class resource";
   const change = <T,>(set: (v: T) => void) => (v: T) => {
     set(v);
