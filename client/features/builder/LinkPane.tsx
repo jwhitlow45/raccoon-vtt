@@ -148,7 +148,7 @@ function LinkEditor(props: { link: FloorLink; sheet: boolean; onClose(): void; c
   const update = (patch: { kind?: FloorLink["kind"]; locked?: boolean; hidden?: boolean }) => actions.dispatch({ t: "floorLink.update", linkId: link.id, patch });
   const opening = link.kind === "opening";
   const goTo = () => {
-    actions.showFloor(link.to);
+    actions.showFloor(link.to, "floor");
     // The other end, on the floor now shown, is the one whose pane stays open.
     scope.get(linkPaneSlot).setState({ linkId: link.pair });
   };

@@ -45,7 +45,7 @@ import { addToSelection, bringToken, doneSelecting, keepSelected, selectToken, s
 import { canonicalPanelId, panelById } from "../features/panels.ts";
 import { claimShown, toolShown } from "../features/modules/gate.ts";
 import { changesIn } from "../lib/chunkLoad.ts";
-import { crossWide, EMPTY_EPHEMERAL, INITIAL_LOCAL, MAX_REFUSED, withoutBelow, withoutPanel, withoutSheets, withPanel, withPanelList, withSheetExpanded, withSheetHidden, withSide, withSidePanelHidden, withSplit, withSplitFits, withSwap, type Ended, type LocalUi, type OnAnswer, type OnRemint, type OpAnswer, type OpRefusal, type PanelHow, type PendingOp, type ReloadHeld, type ReloadHold, type RoomView, type SideStand, type Toast, type ToastAction, type ToastDie, type ToastSends, type UnknownCause, type You, hasButtons, holdsPlace } from "./types.ts";
+import { crossWide, EMPTY_EPHEMERAL, INITIAL_LOCAL, MAX_REFUSED, withoutBelow, withoutPanel, withoutSheets, withPanel, withPanelList, withSheetExpanded, withSheetHidden, withSide, withSidePanelHidden, withSplit, withSplitFits, withSwap, type Ended, type FloorAim, type LocalUi, type OnAnswer, type OnRemint, type OpAnswer, type OpRefusal, type PanelHow, type PendingOp, type ReloadHeld, type ReloadHold, type RoomView, type SideStand, type Toast, type ToastAction, type ToastDie, type ToastSends, type UnknownCause, type You, hasButtons, holdsPlace } from "./types.ts";
 
 export type { PendingOp } from "./types.ts";
 
@@ -478,8 +478,9 @@ export type RoomStore = {
    * (RoomActions.showFloor, docs/design/design-v1-floors.md 7.3): a DM's
    * pick, or a player's, which holds until their followed creature changes
    * floor or their turn starts. Null is a player's Back. It sends nothing.
+   * `to` as in RoomActions.
    */
-  showFloor(sceneId: SceneId | null): void;
+  showFloor(sceneId: SceneId | null, to?: FloorAim): void;
   /**
    * A DM's switch to a floor of another scene, which the socket asks for by
    * its main floor (the `scene` message names a main floor): the floor to
@@ -1060,7 +1061,7 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
    * own ephemeral events, and the switch for the polite status. `shown` is
    * the floor shown before, or the one the change asks for.
    */
-  function floorState(next: { view: RoomStoreState["view"]; before: RoomStoreState["view"]; you: You | null; anchor: SceneId | null; shown: SceneId | null; selected: readonly string[]; floors: FloorEphemeral }): Pick<RoomStoreState, "sceneId" | "floorView" | "floorFollow" | "floorShift" | "ephemeral" | "ephemeralFloors"> {
+  function floorState(next: { view: RoomStoreState["view"]; before: RoomStoreState["view"]; you: You | null; anchor: SceneId | null; shown: SceneId | null; to?: FloorAim; selected: readonly string[]; floors: FloorEphemeral }): Pick<RoomStoreState, "sceneId" | "floorView" | "floorFollow" | "floorShift" | "ephemeral" | "ephemeralFloors"> {
     const s = get();
     const out = nextFloor({
       role: next.you?.role ?? "player",
@@ -1080,7 +1081,7 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
     // Nothing of a floor this device no longer holds stays to draw.
     const floors = keepFloors(next.floors, (id) => held.has(id));
     const within = s.sceneId !== null && out.sceneId !== null && s.sceneId !== out.sceneId && held.has(s.sceneId);
-    const shift = within ? { n: (s.floorShift?.n ?? 0) + 1, tokenId: out.movedBy, byItself: out.sceneId !== next.shown } : s.floorShift;
+    const shift = within ? { n: (s.floorShift?.n ?? 0) + 1, tokenId: out.movedBy, byItself: out.sceneId !== next.shown, ...(next.to ? { to: next.to } : {}) } : s.floorShift;
     const follow = out.follow === null ? null : s.floorFollow && s.floorFollow.sceneId === out.follow.sceneId && s.floorFollow.tokenId === out.follow.tokenId ? s.floorFollow : out.follow;
     return {
       sceneId: out.sceneId,
@@ -1093,7 +1094,7 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
   }
 
   /** The floor state again over the view as it stands, after a pick, the selection, or an event that names a floor. */
-  function refloor(over: { shown?: SceneId | null; floors?: FloorEphemeral; extra?: Partial<RoomStoreState> } = {}): void {
+  function refloor(over: { shown?: SceneId | null; to?: FloorAim; floors?: FloorEphemeral; extra?: Partial<RoomStoreState> } = {}): void {
     const s = get();
     const local = over.extra?.local ?? s.local;
     const next = floorState({
@@ -1102,6 +1103,7 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
       you: s.you,
       anchor: s.projectedSceneId,
       shown: over.shown !== undefined ? over.shown : s.sceneId,
+      to: over.to,
       selected: local.selectedIds,
       floors: over.floors ?? s.ephemeralFloors,
     });
@@ -1802,12 +1804,12 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
       setEphemeral(onFloor(s.ephemeralFloors, s.sceneId, (eph) => applyEph(eph, you.memberId, e, clock.now(), { local: true, role: you.role })));
     },
 
-    showFloor(sceneId) {
+    showFloor(sceneId, to) {
       const s = get();
       if (!s.view || !s.you || display) return;
       const held = heldHere(s.view, s.projectedSceneId);
       if (s.you.role === "dm") {
-        if (sceneId !== null && held.some((f) => f.id === sceneId)) refloor({ shown: sceneId });
+        if (sceneId !== null && held.some((f) => f.id === sceneId)) refloor({ shown: sceneId, to });
         return;
       }
       pick = pickOf(sceneId, s.floorFollow ?? null, held);

@@ -1,7 +1,8 @@
 import "../../components/testing/register.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { token } from "#shared/testutil.ts";
+import type { RoomState } from "#shared/model.ts";
+import { room, token } from "#shared/testutil.ts";
 import { boardPickFor, DrawnHeightsMemo, groundIn, ringCenter, type BoardPick } from "../../canvas/boardPick.ts";
 import { fitSlot, type MapNow } from "../../canvas/fitSlot.ts";
 import { fitRect, viewToScreen, type Camera, type Insets } from "../../lib/camera.ts";
@@ -97,6 +98,17 @@ test("a row for anything but a token keeps its fit between the bars, and goes fa
 test("a token deleted between the pick and its move moves nothing", () => {
   const gob = token("gob", { x: 9, y: 9 });
   assert.equal(framed(row("token", "gob", { x: 9, y: 9, width: 1, height: 1 }), { gob }, flatPickAt(12), bars, {}), null);
+});
+
+test("a row's press says of the room as it is when the map moves whether the players' maps come along", () => {
+  const scope = new RoomScope();
+  let openly: ((room: RoomState) => boolean) | undefined;
+  scope.get(fitSlot).show = (_sceneId, _camera, asked) => void (openly = asked);
+  const gob = token("gob", { x: 9, y: 9 });
+  focusOutlineRow(row("token", "gob", { x: 9, y: 9, width: 1, height: 1 }), { scope, ui: { setTool: () => {}, tap: () => {}, select: () => {}, bring: () => {}, showActions: () => {} } as never, actions: {} as never, sceneId: "s1", tokens: { gob }, selected: null });
+  const shown = room({ tokens: { gob } });
+  assert.equal(openly?.(shown), true);
+  assert.equal(openly?.({ ...shown, tokens: { gob: { ...gob, visibility: "dm" } } }), false, "hidden in the meantime");
 });
 
 test("a trap's row with Traps hidden on this device frames the trap and picks no tool (docs/design/design-v1-features.md 8)", () => {

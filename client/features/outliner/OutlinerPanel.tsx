@@ -143,7 +143,7 @@ function Outliner(props: { sceneId: string; role: "dm" | "player"; close(): void
     // On a phone the sheet closes first, so the item is not under it.
     if (!wide) props.close();
     // A creature on another floor: that floor shows first, as the tracker's row does. Floors line up square for square, so the framing stands.
-    if (row.floor !== undefined) actions.showFloor(row.floor);
+    if (row.floor !== undefined) actions.showFloor(row.floor, [row.id]);
     focusOutlineRow(row, { scope, ui, actions, sceneId: row.floor ?? props.sceneId, tokens: pieces?.whole.tokens ?? {}, selected: room.getState().local.selectedId, keyless });
   };
   const toggle = (g: OutlineGroup) =>

@@ -1,3 +1,4 @@
+import type { RoomState } from "#shared/model.ts";
 import type { Camera, Insets, Point, Rect, Size } from "../lib/camera.ts";
 import type { ViewToken } from "../lib/scene.ts";
 import type { Live } from "../lib/view.ts";
@@ -32,7 +33,9 @@ export type MapNow = { viewport: Size; bars: Insets; clear: Insets; clearFor(sho
  * - `fit` fits the map, or a player's revealed part of it.
  * - `show` moves to a camera the caller works out once the press that asked
  *   is drawn, as "Find my token" does (features/find/findToken.ts), or to
- *   none where what it was for has gone.
+ *   none where what it was for has gone. The screens that follow a DM come
+ *   along only where `openly` says, of the room as it is then on the floor
+ *   shown, that every player sees what the press is for.
  * - `clear` is what the bars and everything over the map leave clear now
  *   (canvas/clearMap.ts), the bars alone while a sheet fills the screen.
  * - `goesOut` is what of the map shown the players' screens and the table
@@ -55,7 +58,7 @@ export type MapNow = { viewport: Size; bars: Insets; clear: Insets; clearFor(sho
  */
 export const fitSlot = scopeSlot(() => ({
   fit: null as (() => void) | null,
-  show: null as ((sceneId: string, camera: (now: MapNow) => Camera | null) => void) | null,
+  show: null as ((sceneId: string, camera: (now: MapNow) => Camera | null, openly?: (room: RoomState) => boolean) => void) | null,
   clear: null as (() => Insets) | null,
   goesOut: null as GoesOut | null,
   own: null as ((live: Live) => Standing) | null,

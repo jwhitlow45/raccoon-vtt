@@ -1,9 +1,13 @@
 import { type AreaTemplate, type BuildChunk, type Drawing, type FreeWall, type RoomState, type Token, type Trap, type Viewer } from "#shared/model.ts";
-import { keys } from "#shared/keys.ts";
+import { keys, type EntityKey } from "#shared/keys.ts";
 import type { DoorRef } from "#shared/protocol.ts";
-import { gridOfScene, projectEntity, projectState, stampCells } from "#shared/project.ts";
+import { gridOfScene, partySightOf, projectEntity, projectState, stampCells } from "#shared/project.ts";
+import { playersSee } from "#shared/rules/floors.ts";
+import { labelCells } from "#shared/rules/fog.ts";
 import type { Grid } from "#shared/rules/grid.ts";
+import { groundSeen, wallSpans } from "#shared/rules/held.ts";
 import { labelBox } from "#shared/rules/labels.ts";
+import { openlySeen } from "../../canvas/firstSight.ts";
 import type { Rect } from "../../lib/camera.ts";
 import { edgeWords, positionWords } from "../../lib/cellWords.ts";
 import { displayName, footprint } from "../../lib/scene.ts";
@@ -320,6 +324,68 @@ function pinMark(
     return shown ? `Only ${memberName(access.member)}` : "Under fog";
   }
   return seenByAnyone ? null : "Under fog";
+}
+
+/**
+ * Whether every player has what a row stands for, so that a press on it may
+ * take the screens that follow the DM there, on the scene and behind the
+ * blackout as they are now. Where the DM's copy cannot tell, they stay where
+ * they are:
+ *
+ * - A creature goes by where it stands (canvas/firstSight.ts openlySeen),
+ *   and so does an area on one. A kept ruler on a creature is stored where
+ *   that stood as it was kept, so it takes nobody along.
+ * - Players remember labels, stamps and the build as they last saw them, and
+ *   only the server knows what they remember. So these count where their
+ *   ground is in every player's sight or revealed by the DM, which shows
+ *   them as they are (rules/held.ts).
+ */
+export function openlyListed(state: RoomState, sceneId: string, { kind, id }: Pick<OutlineRow, "kind" | "id">): boolean {
+  if (!playersSee(state, sceneId)) return false;
+  const given = <T>(key: EntityKey) => projectEntity(key, state, ANYONE, { sceneId: null }) as T | null;
+  const ground = groundSeen(state, sceneId, partySightOf(state, sceneId))!;
+  switch (kind) {
+    case "token":
+      return openlySeen(state, id);
+    case "light":
+      return false;
+    case "pin":
+      return given(keys.pin(id)) !== null;
+    case "trap":
+      return given(keys.trap(id)) !== null;
+    case "area": {
+      const area = given<AreaTemplate>(keys.template(id));
+      return area !== null && (area.attachedTo === undefined || openlySeen(state, area.attachedTo));
+    }
+    case "drawing": {
+      const drawing = given<Drawing>(keys.drawing(id));
+      return drawing !== null && !drawing.anchors?.some((token) => token !== null);
+    }
+    case "label": {
+      const label = state.labels[id];
+      return label !== undefined && ground.rangeLive(labelCells(label));
+    }
+    case "stamp": {
+      const stamp = state.stamps[id];
+      return stamp !== undefined && stamp.visibility !== "dm" && ground.rangeLive(stampCells(stamp));
+    }
+    case "door":
+    case "window": {
+      const [at = "", name = ""] = id.split(":");
+      const chunk = state.buildChunks[`${sceneId}:${at}`];
+      const wall = chunk?.walls?.find((w) => w.id === name);
+      const opening = chunk?.edges[name] ?? wall?.f;
+      // A secret door nobody has found is a wall to players.
+      if (opening?.kind !== kind || (opening.kind === "door" && opening.secret && !opening.discovered)) return false;
+      if (!wall) {
+        const [x, y, side] = name.split(",");
+        return ground.live(Number(x), Number(y)) || ground.live(Number(x) - (side === "w" ? 1 : 0), Number(y) - (side === "n" ? 1 : 0));
+      }
+      const live = wallSpans(ground.grid, wall).map((span) => ground.keyLive(span.cell));
+      // Players get such a door whole, and of a window the parts whose ground they know.
+      return kind === "door" ? live.includes(true) : !live.includes(false);
+    }
+  }
 }
 
 /** Every door and window of the scene's build, on grid edges and free walls alike. */

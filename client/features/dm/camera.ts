@@ -2,7 +2,7 @@ import type { RoomState } from "#shared/model.ts";
 import type { EphEvent } from "#shared/protocol.ts";
 import { playersSee } from "#shared/rules/floors.ts";
 import { scopeSlot, type RoomScope } from "../../state/scope.ts";
-import { sameCamera, WHOLE_FLOOR, type Camera, type Insets } from "../../lib/camera.ts";
+import { sameCamera, WHOLE_FLOOR, type Camera, type Insets, type Point } from "../../lib/camera.ts";
 import { groundAtMiddle, type Live, type View } from "../../lib/view.ts";
 import { fitSlot } from "../../canvas/fitSlot.ts";
 import type { RoomActions, RoomView } from "../../state/types.ts";
@@ -50,7 +50,7 @@ export function bringEveryone(scope: RoomScope, sceneId: string, { sendEph }: Pi
   if (current?.sceneId !== sceneId) return false;
   const { brings, clear } = scope.get(fitSlot);
   const { live, whole } = brings?.() ?? { live: current.live, whole: false };
-  sendEph(focusEvent(focusSent(live, clear?.(), whole), shows !== null));
+  sendEph(focusEvent(focusSent({ live, at: groundAtMiddle(live, clear?.()), whole }), shows !== null));
   shows?.();
   return true;
 }
@@ -78,9 +78,8 @@ export function focusFromStage(live: Live, clear?: Insets): { x: number; y: numb
 }
 
 /** What a focus event carries of a map. All of a floor has a zoom that no map has, and each device fits that to its own screen. */
-export function focusSent(live: Live, clear: Insets | undefined, whole: boolean): { x: number; y: number; zoom: number } {
-  const at = focusFromStage(live, clear);
-  return whole ? { ...at, zoom: WHOLE_FLOOR } : at;
+export function focusSent({ live, at, whole }: { live: Live; at: Point; whole: boolean }): { x: number; y: number; zoom: number } {
+  return { x: at.x, y: at.y, zoom: whole ? WHOLE_FLOOR : live.camera.scale };
 }
 
 /** The camera and view a focus event last went out for, whether a hand had moved the map by then, and whether it was all of the floor (canvas/ownView.ts). */

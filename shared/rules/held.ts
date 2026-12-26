@@ -218,6 +218,17 @@ export function groundOf(state: RoomState, sceneId: string, holder: string | nul
   return ground;
 }
 
+/**
+ * What everyone shares of a scene's ground, as a DM's device reads it: its
+ * copy holds the fog layers apart, as the server's state does, and `sight`
+ * is what every viewer sees as the server sent it (project.ts partySightOf),
+ * since a device works out no sight. For a floor players see now.
+ */
+export function groundSeen(view: RoomState, sceneId: string, sight: PartySight): Ground | null {
+  const scene = ownEntry(view.scenes, sceneId);
+  return scene ? groundWith(view, scene, null, remembers(scene) ? sight : null, true) : null;
+}
+
 /*
  * Each class's last ground on a scene, by the scene object and every other
  * input it reads: the fog layers and the class's sight. A fan-out asks it

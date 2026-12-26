@@ -17,7 +17,7 @@ import { lightModeSlot } from "../lights/store.ts";
 import { pinSlot } from "../pins/store.ts";
 import { trapSlot } from "../traps/store.ts";
 import { flash } from "./flash.ts";
-import { frameRect, type OutlineRow } from "./rows.ts";
+import { frameRect, openlyListed, type OutlineRow } from "./rows.ts";
 
 /**
  * A tap on an outliner row (docs/design/design-v1-dm-tools.md 3.2): the map frames
@@ -30,7 +30,8 @@ import { frameRect, type OutlineRow } from "./rows.ts";
  * thing, with no tool (docs/design/design-v1-features.md 8): only the DM's
  * rows name a tool, so the DM's choices decide.
  *
- * The caller closes a phone's sheet first, so the item is not under it.
+ * The caller closes a phone's sheet first, so the item is not under it. The
+ * players' maps come along to what every player has (rows.ts openlyListed).
  */
 export function focusOutlineRow(row: OutlineRow, env: { scope: RoomScope; ui: RoomUi; actions: RoomActions; sceneId: string; tokens: RoomState["tokens"]; selected: string | null; keyless?: boolean }): void {
   pick(row, env);
@@ -47,7 +48,7 @@ export function focusOutlineRow(row: OutlineRow, env: { scope: RoomScope; ui: Ro
     return findOnBoard(now, frameRect(row.rect), now.pick, { fit: ground, at: ground }, (found, board) =>
       Math.min(fitScale(now.viewport, now.bars, found, FIT_PADDING_PX), fitScale(now.viewport, now.clear, targetOn(board, row.rect, ground(board)), FIT_PADDING_PX)),
     );
-  });
+  }, (room) => openlyListed(room, env.sceneId, row));
 }
 
 /** The room a fit keeps round what it frames, in px (lib/camera.ts fitRect). */

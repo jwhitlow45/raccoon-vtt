@@ -61,7 +61,7 @@ export function createRoomActions(room: RoomStore, socket: Pick<RoomSocket, "sen
     },
     startDrag: (tokenId, from, members) => (socket.startDrag ? socket.startDrag(tokenId, from, members) : loneDrag(tokenId, from, members, (e) => actions.sendEph(e))),
     switchScene: (sceneId) => socket.switchScene(sceneId),
-    showFloor: (sceneId) => room.showFloor(sceneId),
+    showFloor: (sceneId, to) => room.showFloor(sceneId, to),
     // Undo while a gesture waits takes back that gesture, which the server never saw, and sends no undo.
     undo: (options) => {
       if (options?.scope !== "setup" && options?.of === undefined && room.cancelHeld()) return;

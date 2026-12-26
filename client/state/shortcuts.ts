@@ -505,7 +505,7 @@ function floorKey(env: ShortcutEnv, by: 1 | -1): void {
   const s = env.getState();
   const held = heldHere(s.view, s.projectedSceneId);
   const next = floorBeside(held, s.sceneId, by);
-  if (next !== null) env.actions.showFloor(next);
+  if (next !== null) env.actions.showFloor(next, "floor");
   else env.ui.notify(by === 1 ? noFloorAbove(floorNameOf(held, s.sceneId)) : noFloorBelow(floorNameOf(held, s.sceneId)));
 }
 

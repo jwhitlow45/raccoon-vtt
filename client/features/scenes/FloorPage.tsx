@@ -56,7 +56,7 @@ export function FloorPage(props: { floor: Scene; selectName: boolean; onBack(): 
     // The view moves off a floor that is about to go, to the one below it, else the one above.
     if (shown) {
       const neighbor = bottomFirst[level - 1] ?? bottomFirst[level + 1];
-      if (neighbor) actions.showFloor(neighbor.id);
+      if (neighbor) actions.showFloor(neighbor.id, "floor");
     }
     actions.dispatch({ t: "scene.delete", sceneId: floor.id });
     props.onBack();
@@ -103,7 +103,7 @@ export function FloorPage(props: { floor: Scene; selectName: boolean; onBack(): 
         {moveReason !== null ? <Help>{moveReason}</Help> : null}
         {/* It moves the DM's view and not the floor, so it has a line apart from the stack's two moves. */}
         <Line>
-          <Act search="scenes.floor.show" faces={SHOW_FACES} why={shown ? "It is on your screen now." : undefined} onClick={() => actions.showFloor(floor.id)}>
+          <Act search="scenes.floor.show" faces={SHOW_FACES} why={shown ? "It is on your screen now." : undefined} onClick={() => actions.showFloor(floor.id, "floor")}>
             {shown ? ON_YOUR_SCREEN : GO_TO_FLOOR}
           </Act>
         </Line>

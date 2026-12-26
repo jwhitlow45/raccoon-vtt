@@ -116,7 +116,7 @@ export function CameraController(props: ControllerProps) {
     if (focusScene(scope) !== sceneId || !due()) return;
     lastSentRef.current = performance.now();
     const out = goesOut();
-    if (out) actions.sendEph(focusEvent(focusSent(out.live, out.clear, out.whole), toDisplays));
+    if (out) actions.sendEph(focusEvent(focusSent(out), toDisplays));
     // With nothing to show yet it stays owed. A floor players do not see owes them nothing (turnedOnHere).
     if (out || !seen) lastFocusRef.current = shot();
   };

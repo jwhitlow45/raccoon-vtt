@@ -972,7 +972,7 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
     }
   });
 
-  test("4n. a hidden creature's row in the Outliner, pressed where the turn has brought the DM's map to it, sends nothing", async () => {
+  test("4n. a hidden creature's row in the Outliner sends nothing, pressed where the turn has brought the DM's map to it or from elsewhere, a zoom there leaves the players' place alone, and a party member's row takes them along", async () => {
     const [mine, lurker] = [uuidv7(), uuidv7()];
     await thornOn(scenes.night, mine, { x: 10, y: 12 });
     await token(scenes.night, lurker, "Lurker", { x: 30, y: 20 }, { visibility: "dm" });
@@ -984,14 +984,15 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
       await open(player, scenes.night, PHONE);
       await setUp(dm, LAPTOP);
       await openSideTab(dm, "Outliner");
-      const row = outlinerRow(dm.getByRole("tabpanel", { name: "Outliner" }), /^Lurker/);
+      const outliner = dm.getByRole("tabpanel", { name: "Outliner" });
+      const row = outlinerRow(outliner, /^Lurker/);
       // Its window is open from here on, or the row would move the map to make room for it.
       await row.click();
       await dm.waitForTimeout(700);
       for (let i = 0; i < 3; i++) await pan(dm, 300, 0, { x: 200, y: 400 });
       const opened = await restingCamera(dm);
       await dm.waitForTimeout(400);
-      const from = dmSocket.sent.length;
+      let from = dmSocket.sent.length;
       await ops.send({ t: "encounter.next" });
       await waitFor("the DM's map on the lurker", async () => ((await restingCamera(dm)).x !== opened.x ? true : null));
       const stood = await restingCamera(dm);
@@ -999,6 +1000,23 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
       await dm.waitForTimeout(700);
       assert.deepEqual(await restingCamera(dm), stood, "the row leaves the DM's map where it is");
       assert.deepEqual(sentSince(from), []);
+      await outlinerRow(outliner, /^Thorn/).click();
+      const taken = await waitFor("the players' maps on Thorn", () => sentSince(from).at(-1) ?? null);
+      near(taken.x, 10.5, 0.05, "Thorn's middle, across");
+      near(taken.y, 12.5, 0.05, "Thorn's middle, down");
+      await dm.waitForTimeout(700);
+      const onThorn = await restingCamera(dm);
+      from = dmSocket.sent.length;
+      await row.click();
+      await waitFor("the DM's map on the lurker again", async () => ((await restingCamera(dm)).x !== onThorn.x ? true : null));
+      await dm.waitForTimeout(700);
+      assert.deepEqual(sentSince(from), [], "the row from elsewhere");
+      await dm.mouse.move(400, 400);
+      await dm.mouse.wheel(0, -60);
+      const zoomed = await waitFor("the zoom goes out", () => sentSince(from).at(-1) ?? null);
+      near(zoomed.x, taken.x, 0.05, "the players' place after the zoom, across");
+      near(zoomed.y, taken.y, 0.05, "the players' place after the zoom, down");
+      assert.ok(zoomed.zoom! > taken.zoom!, "and their zoom");
     } finally {
       await sidePanelChoice(dm, null);
       await followTurn(false);

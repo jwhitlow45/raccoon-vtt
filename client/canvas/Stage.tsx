@@ -102,7 +102,7 @@ import type { DragMember, OutgoingDrag } from "../state/socket.ts";
 import { settleFollowers } from "./dropSettle.ts";
 import { barChrome, barDockSlot, clearAnchor, DOCK_MIN_WIDTH, keepsOpening, restingBar, stripSqueezed, windowCover, type BarSubject } from "./barDock.ts";
 import { clearBeforeFloor, clearMap, clearMiddle, drawnSize, frameCamera, readableCell, type Cover } from "./clearMap.ts";
-import { firstBoard, firstSight, goesOut, openlyPartys, opensOn, type FirstSight, type Opens, type Outgoing } from "./firstSight.ts";
+import { firstBoard, firstSight, goesOut, openlyPartys, openlySeen, opensOn, type FirstSight, type Opens, type Outgoing } from "./firstSight.ts";
 import { focusOnToken } from "./firstView.ts";
 import { footAnchor, headAnchor } from "./anchors.ts";
 import { acrossFirst, fitClear, fitScene, fitUnder, holdViewStill, openFirst, refitAcrossView, refitted, screenHeld, SETTLE_MS, settleNow, type Board, type Fit, type Lent, type Settle } from "./sceneCamera.ts";
@@ -204,7 +204,7 @@ type Lift = Board["lift"];
 const NO_LIFT: Lift = () => 0;
 
 /** A camera this app works out takes what goes out for it along, so that no way to set one can leave the ground only the DM knows in there. The app's own moves and the layout's shifts go nowhere. */
-type SetCam = { (to: Worked, by: "opens" | "hand" | "fits"): void; (to: Camera, by: "app" | "turn" | "layout"): void };
+type SetCam = { (to: Worked | Camera): void; (to: Worked, by: "opens" | "hand" | "fits"): void; (to: Camera, by: "layout"): void };
 
 /** A fit's target, null where it is the whole scene, whose size the fit then follows. */
 const wholeToNull = (target: Rect, { bounds }: Pick<Scene, "bounds">) => (target.width === bounds.w && target.height === bounds.h ? null : target);
@@ -346,12 +346,12 @@ export function MapStage(props: {
   // The board's clear part once the camera rests, for the holes' pills to judge their slide from without laying out on every pan frame (boardView.ts restViewSlot). A camera set here is no gesture's frame (those go through scheduleCam), so it settles at once.
   const settleRestView = useWriteRestView(size, insets, scene.id);
   const [, sayAgain] = useReducer((n: number) => n + 1, 0);
-  /** Shows a camera, a worked-out one with what goes out for it. What nobody moved is nothing for the players who follow a DM. */
+  /** Shows a camera, a worked-out one with what goes out for it. It stays on this screen unless `by` says who else it is for. */
   const setCam = useCallback(
-    (to: Worked | Camera, by: MovedBy) => {
+    (to: Worked | Camera, by?: MovedBy) => {
       const from = liveCam.camera;
       const c = "cam" in to ? to.cam : to;
-      if (by !== "layout") movesRef.current(by, from, "cam" in to ? to : null);
+      if (by !== "layout") movesRef.current(by, from, to);
       else if (from) {
         const went = ownView.goes(from);
         ownView.shifts(c.x - from.x, c.y - from.y);
@@ -470,12 +470,12 @@ export function MapStage(props: {
   const [ownView] = useState(() => new OwnView());
   const placeRef = useRef<(live: Live) => Place>(null!);
   placeRef.current = (live) => ({ floor: scene.id, live, clear: (window) => fitClear(live.viewport, insetsRef.current, coversRef.current(live.viewport, "drawn", window ? undefined : false), uiScale()) });
-  /** Tells it that the camera is about to be set from `from`, by whom, and to what where that was worked out. */
-  const movesRef = useRef<(by: Exclude<MovedBy, "layout">, from: Camera | null, to: Worked | null) => void>(null!);
+  /** Tells it that the camera is about to be set from `from`, by whom, and to what. */
+  const movesRef = useRef<(by: Exclude<MovedBy, "layout"> | undefined, from: Camera | null, to: Worked | Camera) => void>(null!);
   movesRef.current = (by, from, to) => {
     const went = from && ownView.goes(from);
     ownView.moves(by, sceneRef.current.id, from, to);
-    if (by === "fits" && went && to) leaveFollowersBe(scope, went, ownView.goes(to.cam));
+    if (by === "fits" && went && "cam" in to) leaveFollowersBe(scope, went, ownView.goes(to.cam));
   };
   const floorSeenRef = useRef({ floor: scene.id, shift: store.getState().floorShift?.n });
   // Before the first write of the camera for the new floor, which the camera layer hears at once. Another scene opens below, on a camera of its own.
@@ -489,7 +489,7 @@ export function MapStage(props: {
       const token = floorView?.tokens[id];
       return token?.sceneId === scene.id && openlyPartys(floorView!, token);
     };
-    ownView.toFloor(scene.id, { floor: seen.floor, camera }, shift && shift.n !== seen.shift ? shift : null, openly);
+    ownView.toFloor(scene.id, { floor: seen.floor, camera }, shift && shift.n !== seen.shift ? shift : null, { openly, seen: (id) => openlySeen(floorView, id) });
   }, [scene.id]);
   useLayoutEffect(() => {
     // A dialog's one-shot frame (fitSlot.ts) is taken on every new scene, so a scene with a saved view also drops one meant for another.
@@ -546,7 +546,7 @@ export function MapStage(props: {
         const viewport = sizeRef.current;
         if (viewport) ownView.turns(placeRef.current({ ...was, viewport }), shown, "cam" in to);
         if ("cam" in to) setCam(to, "fits");
-        else setCam(to, "app");
+        else setCam(to);
       },
     });
   }, [shown]);
@@ -662,8 +662,7 @@ export function MapStage(props: {
     }
     if (lent) askAgainRef.current();
     // Written at once, so a second measure in the same frame still finds the camera it fitted.
-    if (outStays) setCam(next.cam, "app");
-    else setCam(next, "fits");
+    setCam(next, "fits");
   };
   const { top, right, bottom, left } = insets;
   const { w, h } = scene.bounds;
@@ -771,11 +770,11 @@ export function MapStage(props: {
     },
     [owed, settleOwed],
   );
-  /** Shows a camera no fit asked for, so the bars changing never move it back. */
-  const moveTo = useCallback((next: Worked | Camera, by: "app" | "turn" = "app") => {
+  /** Shows a camera no fit asked for, so the bars changing never move it back. On this screen alone unless it was worked out for the others too. */
+  const moveTo = useCallback((next: Worked | Camera) => {
     fittedRef.current = null;
     if ("cam" in next) setCam(next, "hand");
-    else setCam(next, by);
+    else setCam(next);
   }, []);
   /**
    * A press's move by what a token or a part of the map shows as: worked out
@@ -793,14 +792,23 @@ export function MapStage(props: {
     // On another floor they do not show it, and what they were sent of an unmoved map is not held here.
     return out && { cam, out, stays: out === from && !unmoved && floor === sceneRef.current.id };
   }, [role]);
-  /** Shows what a press worked out. One that leaves the DM's own map as it is takes the others nowhere: that map can stand at a creature it was brought to by itself, which they know nothing of. */
-  const press = useCallback((next: Worked & { stays: boolean }, from: Camera) => {
-    if (role !== "dm" || !heldCamera(next.cam, from)) moveTo(next.stays ? next.cam : next);
-  }, [role, moveTo]);
+  /**
+   * Shows what a press asked for. The others come along where every player
+   * sees that (`openly`), and hear nothing of the press where one may not. One
+   * that leaves the DM's own map as it is takes them nowhere: that map can
+   * stand at a creature it was brought to by itself, which they know nothing of.
+   */
+  const press = useCallback((now: MapNow, camera: (now: MapNow) => Camera | null, openly: boolean) => {
+    const next = openly ? workOut(now, camera) : null;
+    const cam = next ? next.cam : camera(now);
+    const from = now.pick.camera;
+    if (!cam || cam === from || (role === "dm" && heldCamera(cam, from))) return;
+    moveTo(!next || next.stays ? cam : next);
+  }, [role, workOut, moveTo]);
   /** Lends the fitted map at `cam`, or takes it back where that is the fit itself. */
   const lend = useCallback((fit: Fit, cam: Camera) => {
     lentRef.current = sameCamera(cam, fit.cam) ? null : { fit, cam };
-    if (camRef.current && !sameCamera(cam, camRef.current)) setCam(cam, "app");
+    if (camRef.current && !sameCamera(cam, camRef.current)) setCam(cam);
   }, []);
   const screenFilled = fills || alertsFill;
   useEffect(() => {
@@ -824,10 +832,10 @@ export function MapStage(props: {
     };
     // "Find my token" and the Outliner's rows (features/find/findToken.ts).
     // A plain camera rather than a fit, so the bars changing never move it back.
-    const show = (sceneId: string, camera: (now: MapNow) => Camera | null) =>
+    const show: NonNullable<typeof slot.show> = (sceneId, camera, openly) =>
       owe(sceneId, (now) => {
-        const next = workOut(now, camera);
-        if (next) press(next, now.pick.camera);
+        const { floorView } = store.getState();
+        press(now, camera, floorView !== null && openly?.(floorView) === true);
       });
     const clear = () => {
       const s = sizeRef.current;
@@ -841,7 +849,7 @@ export function MapStage(props: {
       if (slot.show === show) slot.show = null;
       if (slot.clear === clear) slot.clear = null;
     };
-  }, [scope, role, owed, runOwed, owe, workOut, press]);
+  }, [scope, store, role, owed, runOwed, owe, press]);
 
   /*
    * A DM's "look here" (design 7.6). The store records one only for
@@ -874,7 +882,7 @@ export function MapStage(props: {
     if (!controlled || !size) return;
     fittedRef.current = null;
     pendingCamRef.current = null;
-    setCam(controlled(size), "app");
+    setCam(controlled(size));
   }, [controlled, size, scene.id]);
 
   /*
@@ -901,7 +909,7 @@ export function MapStage(props: {
     const dy = shiftAt((from.y - c.y) / uiScale());
     const next = dy === 0 ? from : barShift(from, dy * uiScale(), s, sceneRef.current.bounds, besideWindowRef.current(s, "drawn"), groundMapOf(shownRef.current));
     if (fit) lend(fit, next);
-    else if (next !== c) setCam(next, "app");
+    else if (next !== c) setCam(next);
   }, [owed, owe, lend]);
 
   /*
@@ -938,8 +946,8 @@ export function MapStage(props: {
       watchPans(scope, (p) =>
         owe(p.sceneId, (now) => {
           const { viewport, bars, clearFor, pick, token } = now;
-          const c = pick.camera;
           if (p.how === "anchor") {
+            const c = pick.camera;
             const at = clearAnchor({ x: viewport.width * p.anchor.x, y: viewport.height * p.anchor.y }, viewport, bars, besideWindowRef.current(viewport, "opening"));
             moveTo(cameraAt(at, toView(shownRef.current, p, groundUnderRef.current(p, c.scale)), c.scale));
             return;
@@ -950,16 +958,10 @@ export function MapStage(props: {
             const target = tokenTarget(at, t, sceneRef.current.bounds);
             return frameCamera(viewport, clearFor(drawnSize(target, at.camera.scale)), target, at.camera, "showIfHidden");
           };
-          if (p.by === "turn") {
-            const next = frame(now);
-            if (next !== c) moveTo(next, "turn");
-            return;
-          }
-          const next = workOut(now, frame)!;
-          if (next.cam !== c) press(next, c);
+          press(now, frame, p.by === "hand" && openlySeen(store.getState().floorView, t.id));
         }),
       ),
-    [scope, owe, moveTo, workOut, press],
+    [scope, store, owe, moveTo, press],
   );
 
   /*
@@ -999,7 +1001,7 @@ export function MapStage(props: {
     followedRef.current = { entryId: activeEntryId, on: followTurn };
     if (!followTurn || (prev.on && prev.entryId === activeEntryId)) return;
     const acting = turnToken(store.getState().floorView?.encounter, store.getState().floorView?.tokens ?? {}, scene.id);
-    if (acting) requestPan(scope, { sceneId: scene.id, how: "showIfHidden", tokenId: acting, by: "turn" });
+    if (acting) requestPan(scope, { sceneId: scene.id, how: "showIfHidden", tokenId: acting });
   }, [activeEntryId, followTurn, scene.id, scope, store]);
 
   const tokens = useMemo(() => {
@@ -1253,10 +1255,10 @@ export function MapStage(props: {
   const firstSentRef = useRef<(at: Size) => Fit>(null!);
   firstSentRef.current = (at) => firstFitRef.current(at, firstSightRef.current(true), coversRef.current(at, "fresh", false), true);
   goesOutRef.current = (now, players) => {
-    const { floor, live, clear, unmoved, whole } = ownView.read(placeRef.current(now));
-    if (floor !== scene.id) return null;
-    const out = goesOut({ ...players, live, clear: clear(), unmoved, whole, first: () => ({ fit: firstSentRef.current(live.viewport), bars: insetsRef.current }) });
-    if (unmoved && out) ownView.sends(out.spot);
+    const own = ownView.read(placeRef.current(now));
+    if (own.floor !== scene.id) return null;
+    const out = goesOut({ ...players, ...own, first: () => ({ fit: firstSentRef.current(own.live.viewport), bars: insetsRef.current }) });
+    if (out) ownView.sends(out.at);
     return out;
   };
   // Before the camera layer's own effects, which send (features/dm/CameraLayer.tsx).
@@ -1562,7 +1564,7 @@ export function MapStage(props: {
     pendingCamRef.current = still ? from : next;
     const gripped = by !== "app" && role === "dm" && from && s;
     const moved = gripped ? gripsRef.current(from, next, by, s, keep) : !still;
-    if (moved && !gripped) movesRef.current(by === "app" ? by : "hand", from ?? null, null);
+    if (moved && !gripped) movesRef.current(by === "app" ? undefined : "hand", from ?? null, next);
     // Such a move ends the fit and what it lent for good, even one that comes back to the very same spot.
     if (moved) {
       fittedRef.current = null;

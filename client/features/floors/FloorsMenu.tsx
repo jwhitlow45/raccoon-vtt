@@ -61,7 +61,7 @@ export function FloorsMenuBody(props: { onDone(): void }) {
     const radios = [...(group.current?.querySelectorAll<HTMLInputElement>("input[type=radio]") ?? [])];
     const to = e.key === "Home" ? radios[0] : radios[radios.length - 1];
     if (!to) return;
-    if (!to.checked) actions.showFloor(to.value);
+    if (!to.checked) actions.showFloor(to.value, "floor");
     props.onDone();
   };
   return (
@@ -73,7 +73,7 @@ export function FloorsMenuBody(props: { onDone(): void }) {
           const own = floor.floor?.name ?? floor.name;
           return (
             <label key={floor.id} className="rvtt-choice" data-floor-row={floor.id} {...optionLook(chosen, off, ROW)}>
-              <input type="radio" name={name} value={floor.id} checked={chosen} disabled={off} aria-label={[own, ...marks].join(", ")} onChange={() => actions.showFloor(floor.id)} onClick={props.onDone} style={RADIO_COVER} />
+              <input type="radio" name={name} value={floor.id} checked={chosen} disabled={off} aria-label={[own, ...marks].join(", ")} onChange={() => actions.showFloor(floor.id, "floor")} onClick={props.onDone} style={RADIO_COVER} />
               <span aria-hidden style={{ flex: 1, minWidth: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(0.5) }}>
                 <span>{own}</span>
                 {marks.length > 0 ? <span style={MARKS}>{marks.join(" · ")}</span> : null}

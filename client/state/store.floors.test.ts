@@ -48,6 +48,12 @@ describe("a DM's floors", () => {
     assert.deepEqual(Object.keys(s.state().floorView!.tokens), ["imp"]);
     assert.deepEqual(s.state().floorShift, { n: 1, tokenId: null, byItself: false });
     assert.deepEqual(s.outbox.sent, [], "a switch of floors sends nothing");
+    s.room.showFloor(ATTIC, ["imp"]);
+    assert.deepEqual(s.state().floorShift, { n: 2, tokenId: null, byItself: false, to: ["imp"] }, "a press on a creature says whom it is for");
+    s.room.showFloor(TOWER, "floor");
+    assert.deepEqual(s.state().floorShift, { n: 3, tokenId: null, byItself: false, to: "floor" }, "a pick of a floor that it is for the floor");
+    s.room.showFloor(UPPER);
+    assert.deepEqual(s.state().floorShift, { n: 4, tokenId: null, byItself: false }, "and nothing is left of it for the next one");
     s.room.showFloor(CAVE);
     assert.equal(s.state().sceneId, UPPER, "another scene is no floor to show: the socket asks for it");
   });

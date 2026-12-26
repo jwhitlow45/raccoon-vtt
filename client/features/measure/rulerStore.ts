@@ -190,7 +190,7 @@ export function takeStairs(ctx: PublishCtx & Pick<ToolContext, "getState">, plan
     ctx.ui?.notify(CARRIED_TOO_LONG);
     return false;
   }
-  ctx.actions.showFloor(plan.carry.floor);
+  ctx.actions.showFloor(plan.carry.floor, "floor");
   if (ctx.getState().sceneId !== plan.carry.floor) return false;
   tool.crossing = plan.carry.floor;
   tool.gesture = null;

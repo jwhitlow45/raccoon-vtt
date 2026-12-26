@@ -1,7 +1,7 @@
 import type { RoomState, Scene, Token } from "#shared/model.ts";
 import { coveredToken, partysToken } from "#shared/players.ts";
-import { floorsOf } from "#shared/rules/floors.ts";
-import { playersChunks } from "#shared/rules/walkWorld.ts";
+import { floorsOf, playersSee } from "#shared/rules/floors.ts";
+import { playersChunks, publicToken } from "#shared/rules/walkWorld.ts";
 import { turnToken } from "../features/encounter/followTurn.ts";
 import { tokenRect } from "../features/find/findToken.ts";
 import { cameraForView, type Camera, type Insets, type Point, type Rect } from "../lib/camera.ts";
@@ -32,6 +32,16 @@ import { fitClear, seatBox, type Board, type Fit } from "./sceneCamera.ts";
  */
 export function openlyPartys(state: Pick<RoomState, "members" | "characters">, token: Pick<Token, "visibility" | "ownerIds" | "actor" | "nameHidden">): boolean {
   return token.visibility === "all" && token.nameHidden !== true && partysToken(state, token) && !coveredToken(state, token);
+}
+
+/**
+ * Whether a DM's press on a creature may take the screens that follow them to
+ * it: every player sees it where it stands, whosever it is. One the room no
+ * longer holds is seen by nobody.
+ */
+export function openlySeen(state: RoomState | null, tokenId: string): boolean {
+  const token = state?.tokens[tokenId];
+  return !!state && !!token && playersSee(state, token.sceneId) && publicToken(state, token, { role: "dm" });
 }
 
 /** Whether one of the party, as every player knows them, stands on another floor of the scene than this one. One parked off that floor's map stands on none, as for a first view (firstView.ts firstFocus). */
@@ -111,8 +121,8 @@ export function firstBoard(sight: FirstSight, rest: Omit<Board, "lift" | "seat">
   };
 }
 
-/** A view as another screen is sent it, and the insets of the clear map its middle is read in. `spot` is the middle a map nobody has moved is sent with again, and `whole` says that it is all of the floor. */
-export type Outgoing = { live: Live; clear: Insets; spot: Point | null; whole: boolean };
+/** A view as another screen is sent it, and the point on flat ground in its middle (`at`). `spot` is the middle a map nobody has moved is sent with again, and `whole` says that it is all of the floor. */
+export type Outgoing = { live: Live; at: Point; spot: Point | null; whole: boolean };
 
 /**
  * What goes out of a DM's map. A map a hand has moved, by a pan, a saved
@@ -134,8 +144,8 @@ export type Outgoing = { live: Live; clear: Insets; spot: Point | null; whole: b
  * whole, since only what goes out takes the other screens to the DM's
  * floor.
  */
-export function goesOut(a: { live: Live; clear: Insets; spot: Point | null; unmoved: boolean; whole: boolean; seen: boolean; elsewhere: boolean; first(): { fit: Fit; bars: Insets } }): Outgoing | null {
-  if (!a.unmoved) return { live: a.live, clear: a.clear, spot: null, whole: a.whole };
+export function goesOut(a: { live: Live; middle(): Point; spot: Point | null; unmoved: boolean; whole: boolean; seen: boolean; elsewhere: boolean; first(): { fit: Fit; bars: Insets } }): Outgoing | null {
+  if (!a.unmoved) return { live: a.live, at: a.middle(), spot: null, whole: a.whole };
   if (!a.seen) return null;
   const { fit, bars } = a.first();
   const { first } = fit;
@@ -143,5 +153,5 @@ export function goesOut(a: { live: Live; clear: Insets; spot: Point | null; unmo
   const clear = fitClear(fit.size, bars, fit.covers, fit.zoom);
   const spot = (first.bodies && a.spot) || { x: first.at.x + first.at.width / 2, y: first.at.y + first.at.height / 2 };
   const camera = cameraForView(a.live.viewport, toView(a.live.view, spot), fit.cam.scale, clear);
-  return { live: { ...a.live, camera }, clear, spot: first.bodies ? spot : null, whole: !first.bodies };
+  return { live: { ...a.live, camera }, at: spot, spot: first.bodies ? spot : null, whole: !first.bodies };
 }

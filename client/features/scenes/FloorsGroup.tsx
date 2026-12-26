@@ -136,7 +136,7 @@ export function FloorsGroup(props: { scene: Scene; fold: { open: boolean; onTogg
       setAdding(null);
       return;
     }
-    actions.showFloor(id);
+    actions.showFloor(id, "floor");
     setPage({ id, selectName: true });
   };
 

@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { findDoor } from "../doors/doors.ts";
 import { describe, test } from "node:test";
-import type { BuildChunk, Drawing, Light, Pin, Stamp } from "#shared/model.ts";
+import { lift } from "#shared/discoveryTestutil.ts";
+import type { BuildChunk, Drawing, Light, Pin, RoomState, Scene, Stamp } from "#shared/model.ts";
+import { withCellVision } from "#shared/perPlayerTestutil.ts";
 import { projectState } from "#shared/project.ts";
-import { character, reveal, room, scene, template, token, trap } from "#shared/testutil.ts";
+import { character, DM, member, reveal, room, scene, template, token, trap } from "#shared/testutil.ts";
 import { floorViewOf } from "../../state/floorView.ts";
 import { ATTIC, GROUND, UPPER, thornToken, tower } from "#shared/floorLinksTestutil.ts";
-import { filterRows, frameRect, listItems, outlineRows, playerRows, ROW_PX, windowRange, type OutlineRow } from "./rows.ts";
+import { filterRows, frameRect, listItems, openlyListed, outlineRows, playerRows, ROW_PX, windowRange, type OutlineRow } from "./rows.ts";
 
 const stamp = (id: string, o: Partial<Stamp> = {}): Stamp => ({ id, rev: 0, sceneId: "s1", art: { key: "chest" }, x: 20, y: 20, w: 1, h: 1, rotation: 0, z: 0, visibility: "all", ...o });
 const pin = (id: string, o: Partial<Pin> = {}): Pin => ({ id, rev: 0, sceneId: "s1", x: 4.5, y: 4.5, color: "#ff0000", visibility: "all", ...o });
@@ -174,6 +176,68 @@ describe("the scene outliner's rows", () => {
     assert.equal(r.get("pin:p3")?.mark, "Only p1");
     assert.equal(r.get("pin:p4")?.mark, "DM only");
     assert.equal(r.get("pin:p5")?.mark, "Under fog", "the page's reader is under the fog too");
+  });
+
+  describe("whether a press takes the players' maps along (openlyListed)", () => {
+    /** One of each kind on the scene players are on, revealed but for its far corner, as the DM's device holds it. */
+    const held = (over: Partial<Scene> = {}, change: (state: RoomState) => void = () => {}): RoomState => {
+      const state = room({
+        scenes: { s1: scene("s1", { fogEnabled: true, bounds: { w: 32, h: 32 }, ...over }), s2: scene("s2") },
+        members: { dm1: member("dm1", "dm"), p1: member("p1"), p2: member("p2") },
+        characters: { bree: character("bree", { ownerIds: ["p1"] }) },
+        tokens: { bree: token("bree", { x: 2, y: 2, kind: "pc", actor: { ref: "bree" } }), gob: token("gob", { x: 4, y: 3 }), far: token("far", { x: 25, y: 25 }) },
+        stamps: { s: stamp("s", { x: 3, y: 3 }), hidden: stamp("hidden", { x: 3, y: 3, visibility: "dm" }), away: stamp("away", { x: 25, y: 25 }) },
+        labels: { l: { id: "l", rev: 0, sceneId: "s1", x: 3, y: 3, text: "Hall", size: 1 }, away: { id: "away", rev: 0, sceneId: "s1", x: 25, y: 25, text: "Vault", size: 1 } },
+        pins: { p: pin("p"), away: pin("away", { x: 25.5, y: 25.5 }), hidden: pin("hidden", { visibility: "dm" }) },
+        lights: { li: light("li") },
+        templates: { onGob: template("onGob", { ownerId: "dm1", attachedTo: "gob" }), onFar: template("onFar", { ownerId: "dm1", attachedTo: "far" }), hidden: template("hidden", { ownerId: "dm1", visibility: "dm" }) },
+        drawings: { d: drawing("d"), hidden: drawing("hidden", { visibility: "dm" }), ruler: drawing("ruler", { anchors: ["gob", null, null] } as Partial<Drawing>) },
+        traps: { found: trap("found", { found: true }), unfound: trap("unfound") },
+        buildChunks: {
+          "s1:0,0": chunk(
+            { "3,3,n": { kind: "door", state: "closed", secret: false, discovered: false }, "5,3,n": { kind: "door", state: "closed", secret: true, discovered: false }, "6,3,n": { kind: "door", state: "closed", secret: true, discovered: true }, "4,4,w": { kind: "window" } },
+            [{ id: "door", a: [2.2, 5.3], b: [2.8, 5.9], f: { kind: "door", state: "locked", secret: false, discovered: false } }, { id: "pane", a: [4, 5.5], b: [7, 5.5], f: { kind: "window" } }],
+          ),
+          "s1:1,1": { ...chunk({ "25,25,n": { kind: "door", state: "closed", secret: false, discovered: false } }), cx: 1, cy: 1 },
+        },
+      });
+      state.meta = { ...state.meta, playerSceneId: "s1", view: { follow: true, blackout: false } };
+      reveal(state, "s1", { x: 0, y: 0, w: 12, h: 12 });
+      change(state);
+      return withCellVision(() => projectState(state, DM, { sceneId: "s1" }) as unknown as RoomState);
+    };
+    const along = (state: RoomState): string[] => {
+      const rows = outlineRows(state, "s1", new Map());
+      assert.equal(rows.length, 27, "every row is asked");
+      return rows.filter((r) => openlyListed(state, "s1", r)).map((r) => r.key).sort();
+    };
+    const OPEN = ["area:onGob", "door:0,0:3,3,n", "door:0,0:6,3,n", "door:0,0:door", "drawing:d", "label:l", "pin:p", "stamp:s", "token:bree", "token:gob", "trap:found", "window:0,0:4,4,w", "window:0,0:pane"];
+
+    test("what every player has takes them along, and what the DM hid, lies under fog or nobody has found does not, nor a light or a ruler kept on a creature", () => {
+      assert.deepEqual(along(held()), OPEN);
+    });
+
+    test("nothing does behind a blackout, or on a scene the players are not on", () => {
+      assert.deepEqual(along(held({}, (s) => void (s.meta.view = { follow: true, blackout: true }))), []);
+      assert.deepEqual(along(held({}, (s) => void (s.meta.playerSceneId = "s2"))), []);
+    });
+
+    test("on ground players only remember, what they may remember otherwise does not", () => {
+      // The party explored it all and walked on: only what Bree sees from the corner is as it stands now.
+      const explored = (state: RoomState) => {
+        state.fogTiles = {};
+        lift(state, "party", { x: 0, y: 0, w: 12, h: 12 });
+        Object.assign(state.tokens.bree!, { x: 11, y: 11 });
+        state.tokens.gob!.fogExempt = true;
+      };
+      const vision = { on: true, light: "bright" } as const;
+      assert.deepEqual(along(held({ vision }, explored)), ["area:onGob", "drawing:d", "pin:p", "token:bree", "token:gob", "trap:found"]);
+      const back = (state: RoomState) => (explored(state), void Object.assign(state.tokens.bree!, { x: 2, y: 2 }));
+      assert.deepEqual(along(held({ vision }, back)), OPEN.filter((key) => key !== "window:0,0:pane" && key !== "door:0,0:6,3,n"), "a window is held where one of its squares is only remembered");
+      // On a scene where each player sees for themselves, what one of them sees is not what everyone does.
+      const alone = (state: RoomState) => (back(state), (state.tokens.gob!.fogExempt = false), void (state.holders.s1 = { sceneId: "s1", rev: 0, entries: [{ memberId: "p1", on: true }] }));
+      assert.deepEqual(along(held({ vision: { ...vision, perPlayer: true } }, alone)), ["drawing:d", "pin:p", "token:bree", "trap:found"]);
+    });
   });
 
   test("search narrows every group by name and detail, and a chip to one group", () => {

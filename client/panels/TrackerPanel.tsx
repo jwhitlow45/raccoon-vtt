@@ -670,7 +670,7 @@ function EntryList(props: { close(): void }) {
       return;
     }
     // A creature on another floor of the scene: that floor shows first, and the camera keeps its place unless the creature is hidden there, since floors line up square for square (docs/design/design-v1-floors.md 7.6).
-    if (token.sceneId !== store.getState().sceneId) actions.showFloor(token.sceneId);
+    if (token.sceneId !== store.getState().sceneId) actions.showFloor(token.sceneId, [token.id]);
     ui.tap(token.id);
     props.close();
     requestPan(scope, { sceneId: token.sceneId, how: "showIfHidden", tokenId: token.id, by: "hand" });

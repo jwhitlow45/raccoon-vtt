@@ -203,6 +203,6 @@ export function sendMoveToFloor(
     waiting += 1;
     if (actions.dispatch(op, { ...(group !== undefined ? { group } : {}), onAnswer: settle }) === null) settle();
   }
-  actions.showFloor(choice.floor.id);
+  actions.showFloor(choice.floor.id, tokens.map((t) => t.id));
   return null;
 }

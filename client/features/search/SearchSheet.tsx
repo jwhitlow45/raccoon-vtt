@@ -754,7 +754,7 @@ function SearchDialog(props: BodyProps & { items: readonly ChipItem[]; env: Chip
         // Its floor shows too, so the selection is on the board in view.
         const now = store.getState();
         const floor = now.view?.tokens[step.tokenId]?.sceneId;
-        if (floor !== undefined && floor !== now.sceneId) actions.showFloor(floor);
+        if (floor !== undefined && floor !== now.sceneId) actions.showFloor(floor, [step.tokenId]);
         ui.select(step.tokenId);
         ui.showActions(false);
         openAt(scope, ui, { panel: "token" });
@@ -774,12 +774,12 @@ function SearchDialog(props: BodyProps & { items: readonly ChipItem[]; env: Chip
       const floor = s.view?.tokens[step.tokenId]?.sceneId;
       if (!row || !floor || !s.sceneId || !s.view) return;
       // A token on another held floor of the scene: show that floor first, then select and frame it.
-      if (floor !== s.sceneId) actions.showFloor(floor);
+      if (floor !== s.sceneId) actions.showFloor(floor, [step.tokenId]);
       // On a phone the panel's sheet goes first, so the token is not under it, as the outliner's tap does.
       if (!props.wide) ui.closePanel();
       focusOutlineRow(row, { scope, ui, actions, sceneId: floor, tokens: s.view.tokens, selected: s.local.selectedId });
     } else if (step.t === "floor") {
-      actions.showFloor(step.sceneId);
+      actions.showFloor(step.sceneId, "floor");
     } else if (step.t === "moveToFloor") {
       const refusal = s.view ? moveToFloorPick(actions, s.view, step, labelsOf(s)) : ROW_WORDS.floorGone;
       if (refusal !== null) ui.notify(refusal, "error");

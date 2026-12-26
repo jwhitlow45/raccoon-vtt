@@ -15,6 +15,9 @@ import type { DragMember, OutgoingDrag } from "./socket.ts";
 /** Who this device is in the room, from its grant. Authority is the server's: this only shapes the UI. */
 export type You = { memberId: MemberId; role: "dm" | "player" };
 
+/** What a press shows another floor for: the floor itself, or creatures by id that it asks to see there. */
+export type FloorAim = "floor" | readonly string[];
+
 /** What a player's device follows on a scene with floors (RoomView.floorFollow): their creature and its floor, or the start floor alone. */
 export type FloorFollow = { sceneId: SceneId | null; tokenId: string | null };
 
@@ -629,9 +632,10 @@ export type RoomView = {
    * creature whose move made the switch, so the polite status says it once
    * ("Thorn is on Upper floor. Showing Upper floor."). `byItself` marks one
    * nobody on this device asked for: with the turn, or after a creature.
-   * Absent until the first.
+   * `to` is what a press here showed the floor for. Absent until the
+   * first.
    */
-  floorShift?: { n: number; tokenId: string | null; byItself: boolean };
+  floorShift?: { n: number; tokenId: string | null; byItself: boolean; to?: FloorAim };
   /** `open` only once the snapshot has arrived (section 7.5). */
   connection: ConnectionState;
   /** The scene this device asked for and is waiting on (sceneLoad.ts). A read-only player preview leaves it out. */
@@ -826,9 +830,12 @@ export type RoomActions = {
    * `]`, a tracker tag, a search row. It sends nothing, since every held
    * floor is in `view` already. A player's pick holds until their followed
    * creature changes floor, their turn starts or they tap Back, and null
-   * is Back: the device follows their creature again.
+   * is Back: the device follows their creature again. `to` says
+   * what the press is for, and the screens that follow a DM come along only
+   * for the floor itself or for creatures every player sees
+   * (canvas/ownView.ts toFloor).
    */
-  showFloor(sceneId: SceneId | null): void;
+  showFloor(sceneId: SceneId | null, to?: FloorAim): void;
   /** Sends an undo, or while a builder gesture waits on its asks, cancels the newest such gesture instead (holdBuild). */
   undo(options?: HistoryActivation): void;
   /** Sends a redo, or while a builder gesture waits on its asks, does nothing (holdBuild). */

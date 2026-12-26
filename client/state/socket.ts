@@ -1580,7 +1580,7 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
       // Another floor of the scene projected is in the view already: shown at once, with nothing sent (docs/design/design-v1-floors.md 10).
       const settled = wantedScene === null && !sceneInFlight && !sceneRetryTimer.pending;
       if (state.view && projected !== null && settled && sameScene(state.view, asked, projected)) {
-        room.showFloor(asked);
+        room.showFloor(asked, "floor");
         return;
       }
       // The `scene` message names a main floor, and the floor asked shows once its snapshot lands.
@@ -1597,7 +1597,7 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
         wantedScene = null;
         room.wantFloor(null);
         room.trackScene({ t: "cancel" });
-        room.showFloor(asked);
+        room.showFloor(asked, "floor");
         return;
       }
       room.trackScene({ t: "request", sceneId });
