@@ -669,7 +669,10 @@ describe("what shows below the band stays where it is as the band's height chang
     assert.equal(below(), content);
   });
 
-  test("a press elsewhere, or focus on a control below the band, ends its claim, though an amount waits in it, and a press in it takes it back", async () => {
+  test("a press elsewhere, or focus on a control below the band, ends its claim, though an amount waits in it, and a press in it takes it back", async (t) => {
+    // The band is the person's own for a second after a press (QuickBand.tsx OWN_MS), and on a busy machine these frames take longer.
+    const now = Date.now();
+    t.mock.method(Date, "now", () => now);
     for (const [what, go] of [
       ["a press", (p: Awaited<ReturnType<typeof panel>>) => void p.field("Max HP")!.dispatchEvent(new PageEvent("pointerdown"))],
       ["focus", (p: Awaited<ReturnType<typeof panel>>) => p.field("Max HP")!.focus()],
