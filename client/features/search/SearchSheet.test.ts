@@ -409,7 +409,7 @@ describe("the ways in (design-v1-qol.md 5, Opening)", () => {
     assert.ok(!field.includes("<kbd"), "no key on a device that has shown no keyboard");
     const icon = inRoom(createElement(SearchButton, { form: "icon" }));
     assert.match(icon, /data-search-form="icon"/);
-    assert.match(icon, /width:44px;height:44px/);
+    assert.match(icon, /min-height:44px.*(?<![-a-z])width:44px/);
     assert.match(icon, /d="m21 21-4\.34-4\.34"/);
   });
 

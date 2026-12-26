@@ -5,7 +5,7 @@ import type { Effect } from "#shared/model.ts";
 import type { ActorTarget, ClientOp } from "#shared/protocol.ts";
 import { Icon } from "../../components/Icon.tsx";
 import { asked as askedWords, asQuestion, type PressBy } from "../../components/kinds/asking.ts";
-import { Leave } from "../../components/kinds/index.ts";
+import { Act, Leave } from "../../components/kinds/index.ts";
 import { useAsking } from "../../components/kinds/useAsking.ts";
 import { ReloadButton } from "../../components/LoadBoundary.tsx";
 import { LoadFailed } from "../../components/LoadFailed.tsx";
@@ -1048,8 +1048,6 @@ export function SearchList(props: {
   );
 }
 
-const BARE: CSSProperties = { flex: "none", border: `${theme.line.border}px solid transparent`, borderRadius: theme.radius.md, background: "transparent", fontFamily: theme.font.body, cursor: "pointer" };
-
 function ListLabel(props: { id: string; children: ReactNode }) {
   // In by the rows' padding and border, so the label starts where their icons do.
   return (
@@ -1185,20 +1183,17 @@ export function SearchButton(props: { form: "field" | "icon" }) {
   const label = searchButtonName(SEARCH_WORDS.name, props.form, hint ? SEARCH_WORDS.keycap(apple) : null);
   // The key is in the field's name already, so the tooltip adds it to the description only where the name lacks it.
   const tooltip = useTooltip(tip, { describes: addsWords(tip, label) });
-  const common = { type: "button" as const, "aria-label": label, "aria-keyshortcuts": hint?.aria, "data-search-open": "bar", "data-search-form": props.form, onClick: () => open() };
+  const common = { "aria-label": label, "aria-keyshortcuts": hint?.aria, "data-search-open": "bar", "data-search-form": props.form, onClick: () => open() };
   if (props.form === "icon") {
     return (
-      <>
-        <button {...common} {...tooltip.anchor()} style={{ ...BARE, display: "grid", placeItems: "center", width: theme.touch, height: theme.touch, padding: 0, color: theme.color.text }}>
-          <Icon name="search" />
-        </button>
-        {tooltip.tip}
-      </>
+      <Act alone="bare" icon="search" title={tip} {...common}>
+        {SEARCH_WORDS.name}
+      </Act>
     );
   }
   return (
     <>
-      <button {...common} {...tooltip.anchor()} style={{ flex: "none", display: "flex", alignItems: "center", width: BAR_FIELD_PX, height: theme.touch, padding: 0, border: 0, background: "transparent", color: theme.color.textMuted, cursor: "pointer", font: "inherit" }}>
+      <button type="button" {...common} {...tooltip.anchor()} style={{ flex: "none", display: "flex", alignItems: "center", width: BAR_FIELD_PX, height: theme.touch, padding: 0, border: 0, background: "transparent", color: theme.color.textMuted, cursor: "pointer", font: "inherit" }}>
         <span
           style={{
             flex: "1 1 auto",
