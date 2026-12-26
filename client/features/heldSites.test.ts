@@ -88,7 +88,7 @@ function assertOff(markup: string, label: string) {
   assert.match(tag, dim, `${label} draws textDisabled`);
 }
 
-/** The words of an options row (a Segmented) draw dim: its labels carry the color, not the group. */
+/** The words of an options row (a ChooseOne) draw dim: its labels carry the color, not the group. */
 function assertOptionsDim(markup: string, group: string) {
   const at = markup.indexOf(tagOf(markup, group));
   assert.match(markup.slice(at).match(/<label[^>]*>/)?.[0] ?? "", dim, `${group} options draw textDisabled`);

@@ -429,6 +429,8 @@ describe("what a control says of its state", () => {
       const frame = html(h(ChooseOne<string>, { label: "Way", value, choices, onChange: go }));
       const picked = [...frame.matchAll(/<label[^>]*>/g)].map(([tag]) => tag).filter((tag) => tag.includes("data-chosen"));
       assert.deepEqual(picked.map(edge), [color], value);
+      const off = html(h(ChooseOne<string>, { label: "Way", value, choices, disabled: true, onChange: go }));
+      assert.ok(!off.includes(effects.harm.edge) && !off.includes(effects.heal.edge) && off.includes(KIND_COLORS.off.words), `${value}: off, in the look of off`);
       assert.equal(edge(/<button[^>]*>/.exec(box(value))![0]), color, value);
     }
     assert.deepEqual([heard(box("heal")), heard(box("heal", true))], ["Heal", "+"], "its sign alone where the word has no room");
@@ -439,11 +441,7 @@ describe("what a control says of its state", () => {
     assert.deepEqual([heard(box(null)), heard(box(null, true))], ["Choose", "?"], "and no choice's word stands for one");
   });
 
-  test("five choices stand in one line, else three over two, else two, two and one, else each alone", () => {
-    const labels = ["Battle mat", "Map image", "Builder", "Dungeon", "VTT file"];
-    const markup = html(h(ChooseOne<string>, { label: "Kind of scene", value: "Battle mat", fill: true, choices: labels.map((l) => ({ value: l, label: l })), onChange: go }));
-    const sizes = markup.split("<label").slice(1).map((label) => [/flex:1 1 ([^;"]*)/.exec(label)![1]!, /max-width:(max\([^;"]*)/.exec(label)![1]!] as const);
-    assert.equal(sizes.length, 5);
+  test("choices that fill their row stand in one line, else in even shorter ones, else each alone, and never two over one", () => {
     // The browser's own arithmetic, with a zero 9 px wide.
     const px = (css: string, width: number): number => {
       const words = css.match(/max|min|[\d.]+|px|ch|%|[()+*,-]/g)!;
@@ -476,7 +474,10 @@ describe("what a control says of its state", () => {
       };
       return sum();
     };
-    const lines = (width: number) => {
+    const linesOf = (labels: readonly string[]) => (width: number) => {
+      const markup = html(h(ChooseOne<string>, { label: "Kind", value: labels[0]!, fill: true, choices: labels.map((l) => ({ value: l, label: l })), onChange: go }));
+      const sizes = markup.split("<label").slice(1).map((label) => [/flex:1 1 ([^;"]*)/.exec(label)![1]!, /max-width:(max\([^;"]*)/.exec(label)![1]!] as const);
+      assert.equal(sizes.length, labels.length);
       const counts = [0];
       let left = width;
       for (const [basis, most] of sizes) {
@@ -490,7 +491,12 @@ describe("what a control says of its state", () => {
       }
       return counts;
     };
-    assert.deepEqual([700, 520, 350, 240, 130].map(lines), [[5], [5], [3, 2], [2, 2, 1], [1, 1, 1, 1, 1]]);
+    const alone = (n: number) => Array<number>(n).fill(1);
+    assert.deepEqual([700, 520, 350, 240, 130].map(linesOf(["Battle mat", "Map image", "Builder", "Dungeon", "VTT file"])), [[5], [5], [3, 2], [2, 2, 1], alone(5)]);
+    assert.deepEqual([400, 200, 100].map(linesOf(["Dark", "Light"])), [[2], [2], alone(2)]);
+    assert.deepEqual([400, 330, 280, 130].map(linesOf(["Squares", "Hex rows", "Hex columns"])), [[3], [3], alone(3), alone(3)]);
+    assert.deepEqual([700, 280, 130].map(linesOf(["Battle mat", "Map image", "Builder", "Dungeon"])), [[4], [2, 2], alone(4)]);
+    assert.deepEqual([600, 330, 200, 110, 60].map(linesOf(["Str", "Dex", "Con", "Int", "Wis", "Cha"])), [[6], [6], [3, 3], [2, 2, 2], alone(6)]);
   });
 
   test("the spinner of an index row with a picture turns on the picture, so the row's words keep their width", () => {

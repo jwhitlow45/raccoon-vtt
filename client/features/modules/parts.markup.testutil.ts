@@ -190,7 +190,7 @@ export type Anchor = { id: string; owner: string; within: readonly string[]; way
 /** What a drawing holds: its controls in order, its anchors, its parts and its Hidden on this device lines. */
 export type Drawing = { controls: Control[]; anchors: Anchor[]; parts: Set<string>; lines: Map<string, string[]> };
 
-/** An option a part takes from inside a shared control its gate cannot mark, such as one radio of a Segmented: the surface, the control's key without its count, the part, and why. */
+/** An option a part takes from inside a shared control its gate cannot mark, such as one radio of a ChooseOne: the surface, the control's key without its count, the part, and why. */
 export type InnerOwner = { surface: string; key: string; owner: ModuleId; why: string };
 
 export function readDrawing(html: string, surface: string, inner: readonly InnerOwner[]): Drawing {

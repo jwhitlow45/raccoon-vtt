@@ -76,7 +76,7 @@ const REGENERATE = "UPDATE_GOLDEN=1 node --test client/features/modules/parts.ma
 
 /**
  * Options a part takes from inside a shared control whose gate cannot mark
- * them: a Segmented draws its own radios, so the part's option has no
+ * them: a ChooseOne draws its own radios, so the part's option has no
  * element of its own to carry `data-part`. Each is its part's while drawn.
  */
 const INNER_OWNERS: readonly InnerOwner[] = [

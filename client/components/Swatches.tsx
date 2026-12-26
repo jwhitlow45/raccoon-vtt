@@ -48,7 +48,7 @@ function spreadOut(colors: number): CSSProperties {
  * the chosen one ringed in text color with a gap of the page color, so the
  * ring reads around any color, white included.
  *
- * Each option is a native radio over its whole option, as in Segmented:
+ * Each option is a native radio over its whole option, as in ChooseOne:
  * one Tab stop for the row, arrow keys that move and choose, and the focus
  * ring on the option (`.rvtt-choice` in globals.css).
  *
@@ -79,7 +79,7 @@ export function Swatches(props: {
   style?: CSSProperties;
 }) {
   const name = useId();
-  // A measuring copy draws the disks alone, as Segmented's does.
+  // A measuring copy draws the disks alone, as ChooseOne's does.
   const measuring = useMeasuring();
   const value = props.value?.toLowerCase() ?? null;
   const disabled = useHeld(props.disabled);

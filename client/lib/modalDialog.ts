@@ -647,7 +647,7 @@ export type RadioMark = { name: string; checked: boolean };
 
 /**
  * The places Tab stops in the dialog, in order. A group of native radios
- * (one name, as Segmented and Swatches render) is one stop, as the
+ * (one name, as ChooseOne and Swatches render) is one stop, as the
  * browser makes it: its checked radio, or its first when none is checked.
  * Counted radio by radio, a group last in a dialog with no footer took
  * Shift+Tab from the first control to its last radio whatever was

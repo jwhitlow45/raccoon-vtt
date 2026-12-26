@@ -487,7 +487,7 @@ dialog[data-rvtt-sheet]:not([open]) {
 }
 
 /* A choice's native radio lies unseen over its option (components/
-   Segmented.tsx, Swatches.tsx), so the ring goes on the option. */
+   kinds/Choices.tsx, Swatches.tsx), so the ring goes on the option. */
 .rvtt-choice:has(> input:focus-visible) {
   outline: 2px solid var(--rvtt-focus, var(--rvtt-accent, var(--rvtt-base-accent, #f7df00)));
   outline-offset: var(--rvtt-ring-offset, 2px);
@@ -907,40 +907,6 @@ select:disabled {
   display: none;
 }
 
-/* Four options that share a row evenly (components/Segmented.tsx `even`)
-   go two by two where the row is too narrow
-   for four labels side by side, as in a token window beside a phone's
-   sideways sheet, so none runs out of its row. */
-@container (width < 210px) {
-  .rvtt-even-choices {
-    flex-wrap: wrap !important;
-  }
-  .rvtt-even-choices > .rvtt-choice {
-    flex: 1 1 calc(50% - 4px) !important;
-  }
-}
-/* The same at any width, where the group's owner measured a label too wide
-   for its quarter (components/Segmented.tsx `pairs`). */
-.rvtt-even-choices.rvtt-even-pairs {
-  flex-wrap: wrap !important;
-}
-.rvtt-even-choices.rvtt-even-pairs > .rvtt-choice {
-  flex: 1 1 calc(50% - 4px) !important;
-}
-
-/* Six even options, such as the six abilities of Request a roll
-   (docs/design/design-v1-roll-request.md 4.2), need 6 x 44 + 5 x 4 = 284 px.
-   Narrower, they go three by three, never two by two, so two even rows
-   keep the abilities in their usual order. */
-@container (width < 284px) {
-  .rvtt-even-choices.rvtt-even-six {
-    flex-wrap: wrap !important;
-  }
-  .rvtt-even-choices.rvtt-even-six > .rvtt-choice {
-    flex: 1 1 calc((100% - 8px) / 3) !important;
-  }
-}
-
 /* The table display's Text size (features/display/DisplayRoom.tsx
    TextSize): six buttons in one row while each keeps the Volume row's
    least width, 6 x 52 + 5 x 8 = 352 px, else three by three, never five
@@ -951,38 +917,6 @@ select:disabled {
 @container (width < 352px) {
   .rvtt-display-sizes {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-/* Three even options whose words wrap (components/Segmented.tsx `wrap`),
-   such as Grid shape (docs/design/design-v1-design-pass.md 4.2), share one
-   row while a third of it holds their longest word whole:
-   "columns" is 58 px at 14 px weight 600, plus an option's 10 px of
-   padding and border, three times, plus two 4 px gaps, is 212, and 8 px
-   more allow for a wider fallback font. Narrower, they stand one per row
-   at full width in their order, never two over one, which would leave the
-   third alone. Its selector is more specific than the two by two rule's,
-   so it wins under 210 px too. */
-@container (width < 220px) {
-  .rvtt-even-choices.rvtt-even-three {
-    flex-wrap: wrap !important;
-  }
-  .rvtt-even-choices.rvtt-even-three > .rvtt-choice {
-    flex: 1 1 100% !important;
-  }
-}
-
-/* Four even options whose words wrap, such as Kind of scene, share one row
-   while a quarter of it holds their longest word whole: "Dungeon" is 61 px
-   at 14 px weight 600, plus an option's 10 px of padding and border, four
-   times, plus three 4 px gaps, is 298, and 8 px more allow for a wider
-   fallback font. Narrower, they go two by two. */
-@container (width < 306px) {
-  .rvtt-even-choices.rvtt-even-four {
-    flex-wrap: wrap !important;
-  }
-  .rvtt-even-choices.rvtt-even-four > .rvtt-choice {
-    flex: 1 1 calc(50% - 4px) !important;
   }
 }
 

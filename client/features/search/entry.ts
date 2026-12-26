@@ -104,8 +104,8 @@ export type SearchEntry = {
 };
 
 /**
- * The attribute an anchor carries. The kit's Group, Switch, Checkbox,
- * Segmented, Field and Button, and features/tokens/ui.tsx's fields, take
+ * The attribute an anchor carries. The kinds (components/kinds), the
+ * kit's Section and Field, and features/tokens/ui.tsx's fields, take
  * an optional `search` prop that sets it. The route finds the
  * control by it alone, never by its words, which broke on rows that start
  * with initials or headers that carry a summary.

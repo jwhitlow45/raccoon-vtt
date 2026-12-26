@@ -1,6 +1,5 @@
 import "./testing/register.ts";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { accentFor, contrast, mix } from "../lib/accent.ts";
 import { MEMBER_COLORS, PALETTES, SCHEMES, theme } from "../lib/theme.ts";
@@ -9,10 +8,9 @@ import { tokenPattern, tokenValue } from "./testing/tokenPattern.ts";
 
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { Segmented } = await import("./Segmented.tsx");
 const { Swatches } = await import("./Swatches.tsx");
 const { Checkbox } = await import("./Checkbox.tsx");
-const { Pill, TurnOn } = await import("./kinds/index.ts");
+const { ChooseOne, Pill, TurnOn } = await import("./kinds/index.ts");
 const { Field, Input, Select } = await import("./Field.tsx");
 const { Row } = await import("./Row.tsx");
 const { SettingRow } = await import("./SettingRow.tsx");
@@ -45,12 +43,12 @@ function mulberry32(seed: number): () => number {
 }
 
 describe("choices are native radios", () => {
-  test("Segmented: one named radiogroup, every option a radio sharing one name, one checked", () => {
+  test("ChooseOne: one named radiogroup, every option a radio sharing one name, one checked", () => {
     const markup = html(
-      createElement(Segmented<string>, {
+      createElement(ChooseOne<string>, {
         label: "Ability",
         value: "dex",
-        options: [
+        choices: [
           { value: "str", label: "Str" },
           { value: "dex", label: "Dex" },
           { value: "con", label: "Con" },
@@ -69,38 +67,18 @@ describe("choices are native radios", () => {
     assert.equal([...markup.matchAll(/class="rvtt-choice"/g)].length, 3, "each option carries the focus ring rule");
   });
 
-  test("two Segmented groups get different names", () => {
-    const one = { label: "A", value: "x", options: [{ value: "x", label: "X" }], onChange() {} };
-    const markup = html(createElement("div", null, createElement(Segmented<string>, one), createElement(Segmented<string>, { ...one, label: "B" })));
+  test("two ChooseOne groups get different names", () => {
+    const one = { label: "A", value: "x", choices: [{ value: "x", label: "X" }], onChange() {} };
+    const markup = html(createElement("div", null, createElement(ChooseOne<string>, one), createElement(ChooseOne<string>, { ...one, label: "B" })));
     const names = new Set(radios(markup).map((i) => /name="([^"]+)"/.exec(i)?.[1]));
     assert.equal(names.size, 2);
   });
 
-  test("Segmented: a description is a Help line the radiogroup points at, and without one there is none", () => {
-    const options = [
-      { value: "c", label: "Controlled" },
-      { value: "i", label: "Independent" },
-    ];
-    for (const even of [false, true]) {
-      const markup = html(createElement(Segmented<string>, { label: "Ride", value: "c", options, even, description: "Warhorse moves on Thorn's turn.", onChange() {} }));
-      const id = /role="radiogroup"[^>]* aria-describedby="([^"]+)"/.exec(markup)?.[1];
-      assert.ok(id, "the radiogroup names its description");
-      assert.match(markup, new RegExp(`<p id="${id}"[^>]*>Warhorse moves on Thorn&#x27;s turn.</p>`));
-    }
-    // Its style places the whole choice: on the outer box with the Help line, never inside it, even or not (review P3-3).
-    for (const even of [false, true]) {
-      const markup = html(createElement(Segmented<string>, { label: "Ride", value: "c", options, even, description: "Warhorse moves on Thorn's turn.", style: { marginTop: 7 }, onChange() {} }));
-      assert.match(markup, /^<div style="display:grid;[^"]*margin-top:7px">/, `the outer box takes the style${even ? ", even" : ""}`);
-      assert.equal(markup.match(/margin-top:7px/g)?.length, 1, `only the outer box${even ? ", even" : ""}`);
-    }
-    const plain = html(createElement(Segmented<string>, { label: "Ride", value: "c", options, onChange() {} }));
-    assert.doesNotMatch(plain, /aria-describedby/);
-    assert.match(plain, /^<div role="radiogroup"/, "without a description the group is drawn as before");
-  });
-
-  test("a glyph option is named by its title", () => {
-    const markup = html(createElement(Segmented<number>, { label: "Size", value: 1, options: [{ value: 1, label: "+", title: "Bigger" }], onChange() {} }));
-    assert.match(radios(markup)[0]!, /aria-label="Bigger"/);
+  test("ChooseOne: lines placed elsewhere describe the group, and without one nothing does", () => {
+    const choices = [{ value: "c", label: "Controlled" }, { value: "i", label: "Independent" }];
+    const group = (describedBy?: string) => /role="radiogroup"[^>]*>/.exec(html(createElement(ChooseOne<string>, { label: "Ride", value: "c", choices, describedBy, onChange() {} })))![0];
+    assert.match(group("ride-help"), /aria-describedby="ride-help"/);
+    assert.doesNotMatch(group(), /aria-describedby/);
   });
 
   test("Swatches: named by color, never by hex, one checked, in a named radiogroup", () => {
@@ -129,7 +107,7 @@ describe("choices are native radios", () => {
 describe("disabled controls swap colors and never fade", () => {
   const cases = {
     TurnOn: createElement(TurnOn, { on: true, help: "Hides the map", disabled: true, onChange() {}, children: "Fog" }),
-    Segmented: createElement(Segmented<string>, { label: "Light", value: "a", disabled: true, options: [{ value: "a", label: "A" }, { value: "b", label: "B" }], onChange() {} }),
+    ChooseOne: createElement(ChooseOne<string>, { label: "Light", value: "a", disabled: true, choices: [{ value: "a", label: "A" }, { value: "b", label: "B" }], onChange() {} }),
     Swatches: createElement(Swatches, { label: "Color", value: "#30a46c", disabled: true, options: [...MEMBER_COLORS], onChange() {} }),
     Checkbox: createElement(Checkbox, { label: "Secret", checked: false, disabled: true, onChange() {} }),
     Pill: createElement(Pill, { picked: true, disabled: true, onClick() {}, children: "Monsters" }),
@@ -276,53 +254,6 @@ for (const scheme of SCHEMES) {
   });
 }
 
-describe("three and four even choices that wrap (docs/design/design-v1-design-pass.md 4.2)", () => {
-  const three = [
-    { value: "squares", label: "Squares" },
-    { value: "hexRows", label: "Hex rows" },
-    { value: "hexColumns", label: "Hex columns" },
-  ];
-  const classOf = (props: Record<string, unknown>) => /role="radiogroup"[^>]* class="([^"]+)"/.exec(html(createElement(Segmented<string>, { label: "Grid shape", value: "squares", options: three, onChange() {}, ...props })))?.[1];
-
-  test("carry their own class, and three without wrap or six that wrap do not", () => {
-    assert.equal(classOf({ even: true, wrap: true }), "rvtt-even-choices rvtt-even-three");
-    assert.equal(classOf({ even: true }), "rvtt-even-choices", "Who in the trap pane keeps the two by two");
-    assert.equal(classOf({ wrap: true }), undefined, "not even, no rule");
-    const four = [...three, { value: "x", label: "X" }];
-    assert.equal(classOf({ even: true, wrap: true, options: four }), "rvtt-even-choices rvtt-even-four");
-    assert.equal(classOf({ even: true, options: four }), "rvtt-even-choices", "four on one line each keep the narrower rule");
-    const six = [...four, { value: "y", label: "Y" }, { value: "z", label: "Z" }];
-    assert.equal(classOf({ even: true, wrap: true, options: six }), "rvtt-even-choices rvtt-even-six");
-    assert.equal(classOf({ even: true, options: four, pairs: true }), "rvtt-even-choices rvtt-even-pairs");
-    assert.equal(classOf({ even: true, options: six, pairs: true }), "rvtt-even-choices rvtt-even-six", "six never go two by two");
-  });
-
-  test("their rule stands them one per row under 220 px of their container, above the two by two rule's reach", () => {
-    const css = readFileSync(new URL("../globals.css", import.meta.url), "utf8");
-    const rule = /@container \(width < (\d+)px\) \{\s*\.rvtt-even-choices\.rvtt-even-three \{\s*flex-wrap: wrap !important;\s*\}\s*\.rvtt-even-choices\.rvtt-even-three > \.rvtt-choice \{\s*flex: 1 1 100% !important;\s*\}\s*\}/.exec(css);
-    assert.ok(rule, "one option per row at full width");
-    assert.equal(Number(rule[1]), 220);
-    const pair = /@container \(width < (\d+)px\) \{\s*\.rvtt-even-choices \{/.exec(css);
-    assert.ok(pair && Number(pair[1]) < 220, "the two by two rule starts narrower, where the more specific three rule still wins");
-  });
-
-  test("four stand two by two while a quarter of the row would break Dungeon, 61 px of Kind of scene", () => {
-    const css = readFileSync(new URL("../globals.css", import.meta.url), "utf8");
-    const rule = /@container \(width < (\d+)px\) \{\s*\.rvtt-even-choices\.rvtt-even-four \{\s*flex-wrap: wrap !important;\s*\}\s*\.rvtt-even-choices\.rvtt-even-four > \.rvtt-choice \{\s*flex: 1 1 calc\(50% - 4px\) !important;\s*\}\s*\}/.exec(css);
-    assert.ok(rule, "two by two");
-    const quarter = (Number(rule[1]) - 3 * 4) / 4 - 10;
-    assert.ok(quarter >= 62, `a quarter of the narrowest row of four holds ${quarter} px of a word`);
-  });
-
-  test("a group told to pair up goes two by two at any width, by the same rule as a narrow one", () => {
-    const css = readFileSync(new URL("../globals.css", import.meta.url), "utf8");
-    const rule = /\n\.rvtt-even-choices\.rvtt-even-pairs \{\s*flex-wrap: wrap !important;\s*\}\n\.rvtt-even-choices\.rvtt-even-pairs > \.rvtt-choice \{\s*(flex: [^;]+;)\s*\}/.exec(css);
-    const narrow = /\.rvtt-even-choices > \.rvtt-choice \{\s*(flex: [^;]+;)\s*\}/.exec(css);
-    assert.ok(rule && narrow, "both rules stand, the pairs' outside any container query");
-    assert.equal(rule[1], narrow[1]);
-  });
-});
-
 describe("radio cards (docs/design/design-v1-design-pass.md 4.2)", () => {
   const OPTIONS = [
     { value: "phone", label: "Phone size", help: "Loads faster and needs less memory." },
@@ -441,7 +372,7 @@ describe("SettingRow", () => {
         name: "Interface size",
         help: "For this device only.",
         wide: true,
-        children: (ids) => createElement(Segmented<string>, { labelledBy: ids.nameId, value: "100", options: [{ value: "100", label: "100%" }], onChange() {} }),
+        children: (ids) => createElement(ChooseOne<string>, { labelledBy: ids.nameId, value: "100", choices: [{ value: "100", label: "100%" }], onChange() {} }),
       }),
     );
     const labelledBy = /role="radiogroup" aria-labelledby="([^"]+)"/.exec(markup)?.[1];
@@ -468,41 +399,6 @@ describe("rows carry their callers' states and marks", () => {
     const open = html(createElement(Row, { title: "Thorn", expanded: true, onClick() {} }));
     assert.match(open, /<button[^>]* aria-expanded="true"/);
     assert.doesNotMatch(html(createElement(Row, { title: "Thorn", onClick() {} })), /aria-expanded/);
-  });
-});
-
-describe("a Segmented option with its own chosen look", () => {
-  // The HP entry draws Damage in red and Heal in green rather than the accent (docs/design/design-v1-visual.md 2.3).
-  const red = { border: `${theme.line.border}px solid ${theme.color.danger}`, background: theme.color.dangerTint };
-  const render = (value: string, disabled = false) =>
-    html(
-      createElement(Segmented<string>, {
-        label: "What the number does",
-        value,
-        disabled,
-        options: [
-          { value: "damage", label: "Damage", chosenStyle: red },
-          { value: "heal", label: "Heal" },
-        ],
-        onChange() {},
-      }),
-    );
-
-  test("draws its look only while chosen, and the accent's look is gone from it", () => {
-    const chosen = render("damage");
-    assert.match(chosen, new RegExp(tokenPattern(theme.color.danger)));
-    assert.match(chosen, new RegExp(escape(theme.color.dangerTint)));
-    // The other option is at rest, so nothing in the group wears the accent's chosen look.
-    assert.doesNotMatch(chosen, new RegExp(escape(theme.color.accentTint)));
-    const other = render("heal");
-    assert.doesNotMatch(other, new RegExp(tokenPattern(theme.color.danger)));
-    assert.match(other, new RegExp(escape(theme.color.accentTint)), "an option with no look of its own keeps the accent's");
-  });
-
-  test("a disabled chosen option keeps the disabled look", () => {
-    const markup = render("damage", true);
-    assert.doesNotMatch(markup, new RegExp(tokenPattern(theme.color.danger)));
-    assert.match(markup, new RegExp(`border:${theme.line.border}px solid ${tokenPattern(theme.color.textDisabled)}`));
   });
 });
 

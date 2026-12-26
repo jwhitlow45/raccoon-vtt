@@ -124,7 +124,7 @@ function DiceSetTiles(props: { store: ThrowStore }) {
                   value={set.id}
                   checked={picked}
                   onChange={() => setDiceSetId(set.id)}
-                  // Unseen over its whole tile, as Segmented's: a tap anywhere hits it, the arrow keys move along the group, and a screen reader reads "Dice: Ruby, selected".
+                  // Unseen over its whole tile, as a ChooseOne's: a tap anywhere hits it, the arrow keys move along the group, and a screen reader reads "Dice: Ruby, selected".
                   style={{ position: "absolute", inset: 0, width: "100%", height: "100%", margin: 0, opacity: 0, cursor: "inherit" }}
                 />
                 {/* Drawn over the radio, so taps pass through it to the radio under it. */}

@@ -18,8 +18,7 @@ const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { RoomProvider } = await import("../../state/view.ts");
 const { LIGHT_NEEDS_VISION, LightSettings, SightStatus, useWallless, VisionSettings } = await import("./VisionSettings.tsx");
-const { Segmented } = await import("../../components/Segmented.tsx");
-const { SIGHT_CHOICES } = await import("./settings.ts");
+const { Help } = await import("../../components/Panel.tsx");
 
 function table(vision: Scene["vision"], fogEnabled = true): RoomState {
   const s = room({ members: { dm1: member("dm1", "dm"), ana: { ...member("ana"), name: "Ana" }, gus: { ...member("gus"), name: "Gus" } } });
@@ -209,9 +208,7 @@ describe("the scene's light, first in Light and weather (D-261102-933)", () => {
 
 describe("Sight's working line (docs/design/design-v1-design-pass.md 4.4)", () => {
   function sight(working: string | null): string {
-    return renderToStaticMarkup(
-      createElement(Segmented, { label: "Sight", value: "party", options: SIGHT_CHOICES, onChange: () => {}, description: createElement(SightStatus, { help: "The party shares one map.", working }) }),
-    );
+    return renderToStaticMarkup(createElement(Help, { id: "sight-help", children: createElement(SightStatus, { help: "The party shares one map.", working }) }));
   }
 
   test("the description's p holds the mounted status span, with the small loading line inside it, and no div", () => {

@@ -131,7 +131,7 @@ const NAVIGATES = '[role="radiogroup"], [role="slider"], [role="tablist"], [role
 
 /**
  * Whether focus is on a control that answers the arrow and Page keys
- * itself: a native radio (Segmented, Swatches, design 2.3), a range
+ * itself: a native radio (ChooseOne, Swatches, design 2.3), a range
  * slider, or anything inside a radio group, slider, tab list, list box or
  * menu. There the keys choose, so the map's shortcuts on the same keys stand
  * aside: with a token selected, ArrowRight on the HP modes moved the token

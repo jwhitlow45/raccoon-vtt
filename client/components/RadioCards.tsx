@@ -19,7 +19,7 @@ export const CARDS_NAME: CSSProperties = { padding: 0, fontSize: theme.font.body
  * device's Map images, a handout's Show to and Players see. The chosen card
  * takes the accent's outline, 2 px, and tint. A disabled group keeps its shape
  * with a quiet outline and dim text, never a fade. A choice of a few short
- * words with no help of their own is a `Segmented` instead
+ * words with no help of their own is a `ChooseOne` instead
  * (docs/design/design-v1-design-pass.md 2.4 rule 4).
  *
  * The cards stand in one block under the name and its help: their fills

@@ -2,8 +2,8 @@ import type { CSSProperties } from "react";
 import { theme } from "../lib/theme.ts";
 
 /**
- * The colors of a control in each state, shared by Button, IconButton,
- * Segmented and the tabs (docs/design/design-v1-visual.md 2.2 and 2.3), so
+ * The colors of a control in each state, shared by Button, IconButton
+ * and the tabs (docs/design/design-v1-visual.md 2.2 and 2.3), so
  * "chosen" and "cannot act yet" look the same wherever they appear.
  *
  * Disabled swaps colors and keeps the shape. It never fades by opacity:
@@ -97,7 +97,7 @@ export function buttonLook(variant: ButtonVariant, state: ControlState = {}): CS
 }
 
 /**
- * A choice among others (a Segmented option, a tab): raised at
+ * A choice among others (a tab): raised at
  * rest, the pressed look when chosen, and when disabled a dim label, or a
  * dim outline for the chosen one.
  */

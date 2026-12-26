@@ -768,7 +768,7 @@ function useBodyLayout(root: RefObject<HTMLDivElement | null>): { wide: boolean;
 /**
  * The wide card's preview side. Half the room is its floor, so the two columns
  * split evenly on a narrow card. The choices keep a side panel's width, the
- * width their Segmented rows are designed at, once the room allows it, so a
+ * width their rows of choices are designed at, once the room allows it, so a
  * wide card gives the preview the rest. The body's height caps it.
  */
 export function previewSide(width: number, height: number): number {

@@ -6,7 +6,7 @@ import { tokenPattern } from "../../components/testing/tokenPattern.ts";
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { MeasuringContext } = await import("../../components/measuring.ts");
-const { Segmented } = await import("../../components/Segmented.tsx");
+const { ChooseOne } = await import("../../components/kinds/index.ts");
 const { Swatches } = await import("../../components/Swatches.tsx");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { ChoiceRows, ChoiceTiles, hintIn, OptInput, OptionsStrip, StableWords, ValueChip } = await import("./controls.tsx");
@@ -30,12 +30,12 @@ function inRoom(element: ReturnType<typeof createElement>): string {
 
 describe("a measuring copy", () => {
   test("draws a choice's options with no radio, so it never joins the real group's name", () => {
-    const options = [
+    const choices = [
       { value: "a", label: "Remove fog" },
       { value: "b", label: "Add fog" },
     ];
-    const real = html(createElement(Segmented, { label: "Add or remove fog", value: "a", options, onChange: () => {} }));
-    const copy = html(createElement(MeasuringContext.Provider, { value: true }, createElement(Segmented, { label: "Add or remove fog", value: "a", options, onChange: () => {} })));
+    const real = html(createElement(ChooseOne<string>, { label: "Add or remove fog", value: "a", choices, onChange: () => {} }));
+    const copy = html(createElement(MeasuringContext.Provider, { value: true }, createElement(ChooseOne<string>, { label: "Add or remove fog", value: "a", choices, onChange: () => {} })));
     assert.match(real, /type="radio"/);
     assert.doesNotMatch(copy, /<input/);
     assert.match(copy, /Remove fog/);
