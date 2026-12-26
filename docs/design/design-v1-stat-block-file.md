@@ -56,7 +56,7 @@ A file over the room's monster budget (D-261201-023): 16 KiB (`LIMITS.monsterByt
 - While a read runs, **Save** shows busy and refuses a press, as it does while a companion save waits.
 - A read starts only when the editor may take one: not held, not asking whether to discard, not gone, not in preview, and not already reading. The button is locked or hidden in each of those states.
 - A read that answers after the editor entered any of those states, or after Cancel, is thrown away and changes nothing.
-- The read path goes through `startRead` and `finishRead` in `statBlockFile.ts`, so both orders are unit-tested with a deferred read and a deferred save answer from `blockSave.ts`.
+- The read path goes through `startRead` and `finishRead` in `statBlockFile.ts`, so both orders are unit-tested with a deferred read and a deferred save answer.
 
 ### 2.4 Drops (D-261201-017, 036)
 
