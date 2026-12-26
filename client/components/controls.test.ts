@@ -11,8 +11,8 @@ const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { Segmented } = await import("./Segmented.tsx");
 const { Swatches } = await import("./Swatches.tsx");
-const { Switch } = await import("./Switch.tsx");
 const { Checkbox } = await import("./Checkbox.tsx");
+const { TurnOn } = await import("./kinds/index.ts");
 const { Chip } = await import("./Chip.tsx");
 const { Field, Input, Select } = await import("./Field.tsx");
 const { Row } = await import("./Row.tsx");
@@ -129,7 +129,7 @@ describe("choices are native radios", () => {
 
 describe("disabled controls swap colors and never fade", () => {
   const cases = {
-    Switch: createElement(Switch, { label: "Fog", help: "Hides the map", checked: true, disabled: true, onChange() {} }),
+    TurnOn: createElement(TurnOn, { on: true, help: "Hides the map", disabled: true, onChange() {}, children: "Fog" }),
     Segmented: createElement(Segmented<string>, { label: "Light", value: "a", disabled: true, options: [{ value: "a", label: "A" }, { value: "b", label: "B" }], onChange() {} }),
     Swatches: createElement(Swatches, { label: "Color", value: "#30a46c", disabled: true, options: [...MEMBER_COLORS], onChange() {} }),
     Checkbox: createElement(Checkbox, { label: "Secret", checked: false, disabled: true, onChange() {} }),
@@ -211,36 +211,7 @@ describe("Checkbox", () => {
   });
 });
 
-describe("Switch", () => {
-  test("a switch named by its setting alone, with the help as its description", () => {
-    const markup = html(createElement(Switch, { label: "Fog", help: "Players see only what you reveal.", checked: false, onChange() {} }));
-    assert.match(markup, /role="switch"/);
-    assert.match(markup, /aria-checked="false"/);
-    const labelledBy = /aria-labelledby="([^"]+)"/.exec(markup)?.[1];
-    const describedBy = /aria-describedby="([^"]+)"/.exec(markup)?.[1];
-    assert.ok(labelledBy && describedBy && labelledBy !== describedBy);
-    assert.match(markup, new RegExp(`id="${labelledBy}"[^>]*>Fog<`));
-    assert.match(markup, new RegExp(`id="${describedBy}"[^>]*>Players see only what you reveal\\.<`));
-  });
-
-  test("ariaDisabled reads as disabled to a screen reader and to the eye, as disabled does, and keeps the button focusable (TA-B-OPUS-19)", () => {
-    const inert = html(createElement(Switch, { label: "Fog", help: "Players see only what you reveal.", checked: false, ariaDisabled: true, onChange() {} }));
-    const disabled = html(createElement(Switch, { label: "Fog", help: "Players see only what you reveal.", checked: false, disabled: true, onChange() {} }));
-    assert.match(inert, /aria-disabled="true"/);
-    assert.doesNotMatch(inert, / disabled=""/);
-    // The same look: drop the attributes that differ, and the markup is the disabled switch's.
-    const look = (markup: string) => markup.replace(/ aria-disabled="true"| disabled=""/g, "").replace(/ id="[^"]*"| aria-(labelledby|describedby)="[^"]*"/g, "");
-    assert.equal(look(inert), look(disabled));
-    assert.doesNotMatch(html(createElement(Switch, { label: "Fog", checked: false, onChange() {} })), /aria-disabled/);
-  });
-
-  test("busy keeps the switch enabled and says so", () => {
-    const markup = html(createElement(Switch, { label: "Fog", checked: true, busy: true, onChange() {} }));
-    assert.match(markup, /aria-busy="true"/);
-    assert.doesNotMatch(markup, / disabled=""/);
-    assert.match(markup, /rvtt-spin/);
-  });
-
+describe("a switch's track", () => {
   test("the knob reads on the accent for every member color and any color at all", () => {
     const random = mulberry32(20261014);
     const colors = [...MEMBER_COLORS, ...Array.from({ length: 4000 }, () => `#${Math.floor(random() * 0x1000000).toString(16).padStart(6, "0")}`)];

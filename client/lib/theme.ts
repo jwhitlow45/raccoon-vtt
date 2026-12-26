@@ -29,7 +29,7 @@ export type Palette = {
   border: string;
   /**
    * The outline that identifies a control with no text of its own: a text,
-   * number or select field, a Switch's off track. At least 3:1 against
+   * number or select field, a TurnOn's off track. At least 3:1 against
    * bg, surface and a raised surface, as WCAG 1.4.11 asks (dark: 3.9, 3.6
    * and 3.1).
    */

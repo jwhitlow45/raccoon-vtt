@@ -58,7 +58,6 @@ const { renderToStaticMarkup } = await import("react-dom/server");
 const { Notice } = await import("./Notice.tsx");
 const { RadioCards } = await import("./RadioCards.tsx");
 const { Row } = await import("./Row.tsx");
-const { Switch } = await import("./Switch.tsx");
 const { Checkbox } = await import("./Checkbox.tsx");
 const { tileStyle } = await import("../features/device/DiceSetPicker.tsx");
 
@@ -78,14 +77,6 @@ describe("controls that draw their own accent look", () => {
   test("a chosen or pressed row has them, a plain row does not", () => {
     for (const props of [{ chosen: true }, { pressed: true }]) assert.ok(renderToStaticMarkup(createElement(Row, { title: "Cave", onClick() {}, ...props })).includes(RING), JSON.stringify(props));
     assert.ok(!renderToStaticMarkup(createElement(Row, { title: "Cave", onClick() {} })).includes("--rvtt-focus"));
-  });
-
-  test("a switch that is on rings in the text color, an off or disabled one keeps the accent ring", () => {
-    const sw = (checked: boolean, extra: object = {}) => renderToStaticMarkup(createElement(Switch, { label: "Fog", checked, onChange() {}, ...extra }));
-    assert.ok(sw(true).includes(RING));
-    assert.ok(!sw(false).includes("--rvtt-focus"));
-    assert.ok(!sw(true, { disabled: true }).includes("--rvtt-focus"));
-    assert.ok(!sw(true, { ariaDisabled: true }).includes("--rvtt-focus"));
   });
 
   test("a picked dice tile keeps its 2 px edge and takes the ring", () => {

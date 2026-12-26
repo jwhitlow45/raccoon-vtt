@@ -9,7 +9,7 @@ import { useHeld } from "./Held.tsx";
  * items in a list, a filter, and options of a form that a button then
  * submits: placing monsters, a journal page's secret block, a pin's DM
  * only, a roll request's "Players see" options. A setting that takes
- * effect at once is a Switch instead.
+ * effect at once is a TurnOn instead.
  *
  * The box takes the accent through `accentColor`, and `color-scheme: dark`
  * (globals.css) draws an unchecked one dark, where it used to be a white

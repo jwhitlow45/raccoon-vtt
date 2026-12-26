@@ -16,7 +16,7 @@ import { menuAction, openingIndex, typeahead, type Typed } from "./menuKeys.ts";
 import { laidGap, menuWidth, tileRows } from "./menuTiles.ts";
 import { sectionLabelLook } from "./Panel.tsx";
 import { focusInView, usePopoverContext } from "./Popover.tsx";
-import { SwitchTrack } from "./Switch.tsx";
+import { SwitchTrack } from "./SwitchTrack.tsx";
 
 /**
  * A pick list on the shared popover base (docs/design/design-v1-panel-tabs.md

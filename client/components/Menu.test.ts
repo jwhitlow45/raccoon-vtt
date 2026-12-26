@@ -16,7 +16,7 @@ const { renderToStaticMarkup } = await import("react-dom/server");
 const { Menu, focusMove, openingAt } = await import("./Menu.tsx");
 const { Popover, usePopoverContext } = await import("./Popover.tsx");
 const { Held } = await import("./Held.tsx");
-const { SwitchTrack } = await import("./Switch.tsx");
+const { SwitchTrack } = await import("./SwitchTrack.tsx");
 const { theme } = await import("../lib/theme.ts");
 
 type Props = Parameters<typeof Menu>[0];

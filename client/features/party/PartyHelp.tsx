@@ -31,7 +31,7 @@ function partyWords(name: string, dms: readonly Pick<Member, "name">[], apart: s
  * warnings come first, since on a small phone at a large text size the row
  * can be taller than the sheet, and the switch, in the row's middle, would be
  * in reach before a line at its end. All of it is the switch's description. In
- * spans, since a Switch is a button.
+ * spans, since a TurnOn is a button.
  */
 export function PartyHelp(props: { character: Character; dms: readonly Pick<Member, "name">[] }) {
   const { character, dms } = props;

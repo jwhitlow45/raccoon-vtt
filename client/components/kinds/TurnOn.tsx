@@ -3,7 +3,7 @@ import { theme } from "../../lib/theme.ts";
 import { useHeld } from "../Held.tsx";
 import type { IconName } from "../Icon.tsx";
 import { Spinner } from "../Loading.tsx";
-import { SwitchTrack } from "../Switch.tsx";
+import { SwitchTrack } from "../SwitchTrack.tsx";
 import { atWork, PARTS, wear } from "./look.ts";
 import { Press, Sign, Words, type Busy, type Keys, type OwnProps, type Why } from "./Press.tsx";
 import { Said } from "./Said.tsx";

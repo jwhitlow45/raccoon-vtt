@@ -502,6 +502,24 @@ describe("what a control says of its state", () => {
     assert.deepEqual(buttons.map((b) => [/title="([^"]*)"/.exec(b)?.[1], /aria-keyshortcuts="([^"]*)"/.exec(b)?.[1]]), [locked, down, up].map((k) => [k.title, k.aria]));
   });
 
+  test("a TurnOn draws its help under its name and is described by it, and is off with a reason in the very look of off, but keeps the focus", () => {
+    const fog = (more: object) => html(h(TurnOn, { on: false, onChange: go, children: "Fog", ...more }));
+    const words = "Players see only what you reveal.";
+    const helped = fog({ help: words });
+    const id = /aria-describedby="([^"]+)"/.exec(tagOf(helped))![1]!;
+    assert.ok(new RegExp(`id="${id}"[^>]*>${words.replace(".", "\\.")}<`).test(helped), helped);
+    const [off, why] = [fog({ help: words, disabled: true }), fog({ why: words })];
+    assert.ok(tagOf(off).includes(' disabled=""') && tagOf(why).includes('aria-disabled="true"') && !tagOf(why).includes(' disabled=""'));
+    const look = (markup: string) => markup.replace(/ aria-disabled="true"| disabled=""| id="[^"]*"| aria-(?:labelledby|describedby)="[^"]*"/g, "");
+    assert.equal(look(why), look(off));
+  });
+
+  test("a TurnOn at work is not disabled, says so and turns a spinner", () => {
+    const markup = html(h(TurnOn, { on: true, busy: true, busyWords: "Turning it off", onChange: go, children: "Fog" }));
+    assert.ok(tagOf(markup).includes('aria-busy="true"') && !tagOf(markup).includes(' disabled=""'), tagOf(markup));
+    assert.match(markup, /rvtt-spin/);
+  });
+
   test("a TurnOn's hint is its hover title and its description and is not drawn, and why it is off is described in its place", () => {
     const hint = "Spent until its next turn.";
     const reaction = (more: object) => html(h(TurnOn, { on: true, hint, onChange: go, children: "Reaction", ...more }));

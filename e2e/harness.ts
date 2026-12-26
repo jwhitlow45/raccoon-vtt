@@ -301,7 +301,7 @@ export async function waitFor<T>(what: string, check: () => T | Promise<T>, time
 /**
  * Waits until a control takes a tap: enabled and not busy. A control that
  * is busy while what it needs still loads drops a tap meanwhile, as In
- * lair does while its creature's block loads (Switch.tsx), so a test that
+ * lair does while its creature's block loads (kinds/TurnOn.tsx), so a test that
  * taps it then waits on an answer that never comes.
  */
 export async function untilReady(control: Locator, what: string, timeoutMs = 15_000): Promise<void> {
