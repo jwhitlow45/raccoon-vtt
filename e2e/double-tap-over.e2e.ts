@@ -83,6 +83,7 @@ doubleTapFile("double tap: nothing that came up under the first tap is pressed b
     await tapTwice(ana, end, /^Initiative, round/);
     assert.equal(state().encounter?.activeEntryId, second, "the turn is over");
     assert.equal(await ana.locator('dialog[aria-label="Initiative"]').count(), 0, "and no panel is over the map");
+    await ops.send({ t: "encounter.end" });
   });
 
   test("do-2. two taps on Duplicate make one copy of the goblin's size, on the ground as it is", async () => {
@@ -107,7 +108,6 @@ doubleTapFile("double tap: nothing that came up under the first tap is pressed b
     assert.equal(goblins().length, 2, "one copy");
     assert.deepEqual(goblins().map((t) => [t.size, t.elevation ?? 0]), [["medium", 0], ["medium", 0]], "and none changed its size or its height");
     for (const t of goblins()) if (t.id !== run.goblin) await ops.send({ t: "token.delete", tokenId: t.id });
-    await ops.send({ t: "encounter.end" });
   });
 
   test("do-3. two taps on the first monster's Remove only ask, and two that answer take that one out and leave the next, which comes up under them", async () => {
