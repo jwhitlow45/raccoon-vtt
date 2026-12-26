@@ -1,22 +1,17 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Button } from "../components/Button.tsx";
-import { Checkbox } from "../components/Checkbox.tsx";
-import { Chip, ChipRow } from "../components/Chip.tsx";
 import { Dialog } from "../components/Dialog.tsx";
 import { Empty } from "../components/Empty.tsx";
-import { Field, FieldRow, Input, Select, TextArea } from "../components/Field.tsx";
+import { FieldRow } from "../components/Field.tsx";
 import { Icon, ICON_NAMES } from "../components/Icon.tsx";
-import { IconButton } from "../components/IconButton.tsx";
+import { Act, Acts, Add, ChooseLong, ChooseOne, Go, Leave, Main, Open, Remove, TickBox, TurnOn, TurnOnInBar, Type, TypeAlone, TypeLong } from "../components/kinds/index.ts";
 import { Loading, Spinner } from "../components/Loading.tsx";
 import { Notice } from "../components/Notice.tsx";
 import { Help, Note, Section, SectionLabel } from "../components/Panel.tsx";
-import { Row, RowDisk, RowDot, RowList } from "../components/Row.tsx";
-import { Segmented } from "../components/Segmented.tsx";
+import { Row, RowDot, RowList } from "../components/Row.tsx";
 import { SettingRow } from "../components/SettingRow.tsx";
 import { Sheet } from "../components/Sheet.tsx";
 import { PaneHeader, SheetHeader } from "../components/SheetHeader.tsx";
 import { Swatches } from "../components/Swatches.tsx";
-import { Switch } from "../components/Switch.tsx";
 import { Tag } from "../components/Tag.tsx";
 import { Modal } from "../features/images/Modal.tsx";
 import { PanelHeaderHost, usePanelHeader, type PanelHeader } from "../features/panels.ts";
@@ -28,7 +23,8 @@ import { RoomScope, RoomScopeProvider } from "../state/scope.ts";
 import { Kinds } from "./Kinds.tsx";
 
 /**
- * Every shared component in every state, at `/dev/kit` in development only
+ * The shared components the controls stand in, such as sections, rows,
+ * notices, dialogs and sheets, at `/dev/kit` in development only
  * (docs/design/design-v1-visual.md 5.1, part 1). The design pass is reviewed
  * here before any screen moves onto the kit, and e2e/kit.e2e.ts drives it
  * with real keys.
@@ -47,8 +43,8 @@ import { Kinds } from "./Kinds.tsx";
  * `?theme=light` or `?theme=dark` in that scheme. With neither theme, the
  * page opens in the device's own.
  *
- * `?page=kinds` shows the controls by kind instead (Kinds.tsx), which every
- * screen moves onto. The components below are the older set.
+ * `?page=kinds` shows the controls by kind instead, each in every state
+ * (Kinds.tsx).
  */
 
 const ACCENTS = { yellow: "#f7df00", blue: "#3e8ef7", white: "#e5e5e5" } as const;
@@ -93,20 +89,20 @@ export default function Kit() {
       <div style={{ maxWidth: 1200, margin: "0 auto", display: "grid", gap: theme.space(4) }}>
         <header style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(3) }}>
           <h1 style={{ flex: "1 1 200px", margin: 0, fontSize: theme.font.display, fontWeight: theme.weight.bold }}>Kit</h1>
-          <Segmented<AccentName>
+          <ChooseOne<AccentName>
             label="Accent"
             value={accent}
-            options={[
+            choices={[
               { value: "yellow", label: "Yellow" },
               { value: "blue", label: "Blue" },
               { value: "white", label: "White" },
             ]}
             onChange={setAccent}
           />
-          <Segmented<Scheme>
+          <ChooseOne<Scheme>
             label="Theme"
             value={scheme}
-            options={[
+            choices={[
               { value: "dark", label: "Dark" },
               { value: "light", label: "Light" },
             ]}
@@ -123,7 +119,7 @@ export default function Kit() {
             <Choices />
             <Fields />
             <Rows />
-            <ChipsAndTags />
+            <Tags />
             <Notices />
             <Shells />
             <Folding />
@@ -161,62 +157,22 @@ function Wrap(props: { children: ReactNode }) {
 
 function Buttons() {
   const [pressed, setPressed] = useState(true);
-  const [armed, setArmed] = useState(false);
   return (
     <Card title="Buttons">
-      <SectionLabel>Medium</SectionLabel>
-      <Wrap>
-        <Button variant="primary">Create room</Button>
-        <Button>Open</Button>
-        <Button variant="quiet">Cancel</Button>
-        <Button variant="danger" armed={armed} onClick={() => setArmed((a) => !a)}>
-          {armed ? "Delete it" : "Delete"}
-        </Button>
-      </Wrap>
-      <SectionLabel>Small</SectionLabel>
-      <Wrap>
-        <Button size="sm" variant="primary">
-          Apply
-        </Button>
-        <Button size="sm">Show older</Button>
-        <Button size="sm" variant="quiet" icon="copy">
-          Copy player link
-        </Button>
-        <Button size="sm" pressed={pressed} onClick={() => setPressed((p) => !p)}>
-          DM only
-        </Button>
-        <Button size="sm" variant="danger" armed>
-          Remove
-        </Button>
-      </Wrap>
-      <SectionLabel>Disabled</SectionLabel>
-      <Wrap>
-        <Button variant="primary" disabled>
-          Join
-        </Button>
-        <Button disabled>Open</Button>
-        <Button variant="quiet" disabled>
-          Cancel
-        </Button>
-        <Button variant="danger" disabled>
+      <Acts>
+        <Main>Create room</Main>
+        <Act>Open</Act>
+        <Leave>Cancel</Leave>
+        <Remove about="the room" onRemove={() => {}}>
           Delete
-        </Button>
-        <Button size="sm" pressed disabled>
+        </Remove>
+        <TurnOnInBar once on={pressed} onChange={setPressed}>
+          DM only
+        </TurnOnInBar>
+        <TurnOnInBar once on disabled onChange={() => {}}>
           Snap
-        </Button>
-      </Wrap>
-      <SectionLabel>Busy</SectionLabel>
-      <Wrap>
-        <Button variant="primary" busy>
-          Saving…
-        </Button>
-        <Button size="sm" busy>
-          Sending…
-        </Button>
-      </Wrap>
-      <Button variant="primary" block icon="plus">
-        New character
-      </Button>
+        </TurnOnInBar>
+      </Acts>
     </Card>
   );
 }
@@ -227,12 +183,12 @@ function IconsAndHeaders() {
     <Card title="Icons and headers">
       <Wrap>
         {ICON_NAMES.map((name) => (
-          <IconButton key={name} icon={name} label={`Icon ${name}`} />
+          <span key={name} title={name}>
+            <Icon name={name} />
+          </span>
         ))}
       </Wrap>
       <Wrap>
-        <IconButton icon="filter" label="Filters on" pressed />
-        <IconButton icon="more" label="More, disabled" disabled />
         <span style={{ color: theme.color.textMuted, display: "flex", gap: theme.space(2) }}>
           {ICON_NAMES.map((name) => (
             <Icon key={name} name={name} size="sm" />
@@ -255,9 +211,7 @@ function IconsAndHeaders() {
           title="A long sheet title that has to give way"
           back={{ label: "Back to Menu", onBack: () => {} }}
           actions={
-            <Button size="sm" icon="chevronRight">
-              Thorn
-            </Button>
+            <Go>Thorn</Go>
           }
           onClose={() => {}}
         />
@@ -277,25 +231,35 @@ function Settings() {
   return (
     <Card title="Settings">
       <Section label="Scene" divider={false}>
-        <Switch label="Fog" help="Players see only what you reveal." checked={fog} onChange={setFog} />
-        <Switch label="Grid lines" checked={grid} onChange={setGrid} />
-        <Switch label="Party vision" help="Turned off for this scene." checked={false} disabled onChange={() => {}} />
-        <Switch label="Walls and ledges block players' moves" checked disabled onChange={() => {}} />
-        <Switch label="Turn sound" help="Waiting for the server." checked busy onChange={() => {}} />
+        <TurnOn help="Players see only what you reveal." on={fog} onChange={setFog}>
+          Fog
+        </TurnOn>
+        <TurnOn on={grid} onChange={setGrid}>
+          Grid lines
+        </TurnOn>
+        <TurnOn help="Turned off for this scene." on={false} disabled onChange={() => {}}>
+          Party vision
+        </TurnOn>
+        <TurnOn on disabled onChange={() => {}}>
+          Walls and ledges block players' moves
+        </TurnOn>
+        <TurnOn help="Waiting for the server." on busy busyWords="Turning it off" onChange={() => {}}>
+          Turn sound
+        </TurnOn>
       </Section>
-      <Section label="This device" action={<Button size="sm">Reset</Button>}>
+      <Section label="This device" action={<Act>Reset</Act>}>
         <SettingRow name="Interface size" help="Bigger text and buttons on this device only." wide>
           {(ids) => (
-            <Segmented
+            <ChooseOne
               labelledBy={ids.nameId}
               value={size}
-              options={["85", "100", "115", "130"].map((v) => ({ value: v, label: `${v}%` }))}
+              choices={["85", "100", "115", "130"].map((v) => ({ value: v, label: `${v}%` }))}
               onChange={setSize}
             />
           )}
         </SettingRow>
         <SettingRow name="Walking speed" help="In feet a turn.">
-          {(ids) => <Input number aria-labelledby={ids.nameId} aria-describedby={ids.helpId} value={speed} onChange={(e) => setSpeed(e.target.value)} />}
+          {(ids) => <TypeAlone number aria-labelledby={ids.nameId} aria-describedby={ids.helpId} value={speed} onChange={(e) => setSpeed(e.target.value)} />}
         </SettingRow>
         <Help>Help explains a setting in one sentence.</Help>
         <Note>A note warns what a change will cost.</Note>
@@ -315,25 +279,25 @@ function Choices() {
   const [players, setPlayers] = useState(true);
   return (
     <Card title="Choices">
-      <SectionLabel>Segmented</SectionLabel>
-      <Segmented
+      <SectionLabel>One of a few</SectionLabel>
+      <ChooseOne
         label="Ability"
         value={ability}
-        options={["str", "dex", "con", "int", "wis", "cha"].map((v) => ({ value: v, label: v.toUpperCase() }))}
+        choices={["str", "dex", "con", "int", "wis", "cha"].map((v) => ({ value: v, label: v.toUpperCase() }))}
         onChange={setAbility}
       />
-      <Segmented
+      <ChooseOne
         label="Scene kind"
-        grow
+        fill
         value={kind}
-        options={[
+        choices={[
           { value: "map", label: "Map" },
           { value: "builder", label: "Builder" },
           { value: "uvtt", label: "Import", disabled: true },
         ]}
         onChange={setKind}
       />
-      <Segmented label="Who can read it" disabled value="dm" options={[{ value: "dm", label: "DM only" }, { value: "all", label: "Everyone" }]} onChange={() => {}} />
+      <ChooseOne label="Who can read it" disabled value="dm" choices={[{ value: "dm", label: "DM only" }, { value: "all", label: "Everyone" }]} onChange={() => {}} />
       <SectionLabel>Swatches</SectionLabel>
       <Swatches
         label="Your color"
@@ -346,10 +310,10 @@ function Choices() {
       />
       <Swatches label="Pin color, disabled" disabled value={MEMBER_COLORS[3]} options={MEMBER_COLORS.slice(0, 5)} onChange={() => {}} />
       <SectionLabel>Checkboxes</SectionLabel>
-      <Checkbox label="Secret block" help="Only the DM sees it." checked={secret} onChange={setSecret} />
-      <Checkbox label="Players see the DC" checked={players} onChange={setPlayers} />
-      <Checkbox label="Hidden on some selected tokens" checked={false} indeterminate onChange={() => {}} />
-      <Checkbox label="Played by Pat" checked disabled onChange={() => {}} />
+      <TickBox label="Secret block" help="Only the DM sees it." checked={secret} onChange={setSecret} />
+      <TickBox label="Players see the DC" checked={players} onChange={setPlayers} />
+      <TickBox label="Hidden on some selected tokens" checked={false} indeterminate onChange={() => {}} />
+      <TickBox label="Played by Pat" checked disabled onChange={() => {}} />
     </Card>
   );
 }
@@ -358,24 +322,24 @@ function Fields() {
   const [name, setName] = useState("");
   return (
     <Card title="Fields">
-      <Field label="Room name" placeholder="Friday game" value={name} onChange={(e) => setName(e.target.value)} />
-      <Field label="Your name" hint="Shown to everyone in the room." defaultValue="Dana" />
-      <Field label="Player password" error="That password is not right." defaultValue="hunter2" />
-      <Field label="Room ID" disabled defaultValue="K7QH-2MXA" />
+      <Type label="Room name" placeholder="Friday game" value={name} onChange={(e) => setName(e.target.value)} />
+      <Type label="Your name" hint="Shown to everyone in the room." defaultValue="Dana" />
+      <Type label="Player password" error="That password is not right." defaultValue="hunter2" />
+      <Type label="Room ID" disabled defaultValue="K7QH-2MXA" />
       <FieldRow label="HP" htmlFor="kit-hp">
-        <Input id="kit-hp" number defaultValue={12} />
+        <TypeAlone id="kit-hp" number defaultValue={12} />
       </FieldRow>
       <FieldRow label="Name on the map" fill htmlFor="kit-label" hint="Up to 40 letters.">
-        <Input id="kit-label" defaultValue="Goblin Boss" style={{ flex: 1 }} />
+        <TypeAlone id="kit-label" defaultValue="Goblin Boss" />
       </FieldRow>
       <FieldRow label="Size" htmlFor="kit-size">
-        <Select id="kit-size" defaultValue="medium">
+        <ChooseLong id="kit-size" defaultValue="medium">
           <option value="small">Small</option>
           <option value="medium">Medium</option>
           <option value="large">Large</option>
-        </Select>
+        </ChooseLong>
       </FieldRow>
-      <TextArea aria-label="Notes" defaultValue="Text areas share the field look." />
+      <TypeLong aria-label="Notes" defaultValue="Long texts share the field look." />
     </Card>
   );
 }
@@ -391,7 +355,11 @@ function Rows() {
           leading={<RowDot color={MEMBER_COLORS[5]} />}
           title="Lee, whose name is long enough to need cutting short"
           detail="Player, last seen yesterday"
-          trailing={<IconButton icon="more" label="More for Lee" />}
+          trailing={
+            <Open sign="dots" menu="menu" open={false}>
+              More for Lee
+            </Open>
+          }
         />
       </RowList>
       <div style={{ display: "grid", gap: theme.space(2) }}>
@@ -401,7 +369,7 @@ function Rows() {
         ].map((s) => (
           <Row key={s.id} title={s.name} detail={s.detail} chosen={scene === s.id} onClick={() => setScene(s.id)} trailing={<Icon name="chevronRight" />} />
         ))}
-        <Row leading={<RowDisk color={theme.color.hostile}>GB</RowDisk>} title="Goblin Boss" detail="AC 17, HP 21" turn trailing={<Tag tone="turn" dense>LA 3/3</Tag>} card />
+        <Row leading={<RowDot color={theme.color.hostile} />} title="Goblin Boss" detail="AC 17, HP 21" turn trailing={<Tag tone="turn" dense>LA 3/3</Tag>} card />
         <Row title="Join as a new DM" detail="Every DM seat is taken" disabled onClick={() => {}} />
       </div>
       <MovingRows />
@@ -417,56 +385,24 @@ function MovingRows() {
     <Section label="Rows that move">
       <RowList label="Initiative order">
         {ids.map((id) => (
-          <Row key={id} title={`Creature ${id.toUpperCase()}`} trailing={<Input aria-label={`Note for ${id.toUpperCase()}`} style={{ width: 120 }} />} />
+          <Row key={id} title={`Creature ${id.toUpperCase()}`} trailing={<TypeAlone tight aria-label={`Note for ${id.toUpperCase()}`} />} />
         ))}
       </RowList>
       <Wrap>
-        <Button size="sm" onClick={() => setIds((list) => [list[list.length - 1]!, ...list.slice(0, -1)])}>
+        <Act onClick={() => setIds((list) => [list[list.length - 1]!, ...list.slice(0, -1)])}>
           Move the last row to the top
-        </Button>
-        <Button size="sm" onClick={() => setIds((list) => [`n${++added.current}`, ...list])}>
+        </Act>
+        <Act onClick={() => setIds((list) => [`n${++added.current}`, ...list])}>
           Add a row at the top
-        </Button>
+        </Act>
       </Wrap>
     </Section>
   );
 }
 
-function ChipsAndTags() {
-  const [on, setOn] = useState<Set<string>>(new Set(["Monsters"]));
-  const toggle = (label: string) =>
-    setOn((prev) => {
-      const next = new Set(prev);
-      if (next.has(label)) next.delete(label);
-      else next.add(label);
-      return next;
-    });
+function Tags() {
   return (
-    <Card title="Chips and tags">
-      <ChipRow label="Filters">
-        {[
-          ["Monsters", 4],
-          ["Characters", 2],
-          ["Objects", 0],
-        ].map(([label, count]) => (
-          <Chip key={label} count={count as number} pressed={on.has(label as string)} onClick={() => toggle(label as string)}>
-            {label}
-          </Chip>
-        ))}
-        <Chip pressed disabled onClick={() => {}}>
-          Under fog
-        </Chip>
-        <Chip disabled onClick={() => {}}>
-          Hidden
-        </Chip>
-      </ChipRow>
-      <ChipRow label="Filters that are on">
-        {[...on].map((label) => (
-          <Chip key={label} remove aria-label={`Remove the filter ${label}`} onClick={() => toggle(label)}>
-            {label}
-          </Chip>
-        ))}
-      </ChipRow>
+    <Card title="Tags">
       <Wrap>
         <Tag tone="success">Healthy</Tag>
         <Tag tone="warning">Bloodied</Tag>
@@ -496,15 +432,13 @@ function Notices() {
       <Notice
         tone="highlight"
         action={
-          <Button size="sm" style={{ minWidth: theme.touch }}>
-            Exit preview
-          </Button>
+          <Act>Exit preview</Act>
         }
       >
         You are viewing as Pat.
       </Notice>
       <Empty>No fight is running.</Empty>
-      <Empty action={<Button size="sm" icon="plus">New page</Button>}>The journal is empty. Add a page for notes, handouts or lore.</Empty>
+      <Empty action={<Add>New page</Add>}>The journal is empty. Add a page for notes, handouts or lore.</Empty>
       <Loading text="Loading the monsters…" delay={0} />
       <span style={{ color: theme.color.textMuted, display: "flex", gap: theme.space(2), alignItems: "center", fontSize: theme.font.body14 }}>
         <Spinner /> A spinner alone
@@ -519,40 +453,38 @@ function Shells() {
   const close = () => setOpen(null);
   const footer = (
     <>
-      <Button onClick={close}>Cancel</Button>
-      <Button variant="primary" onClick={close}>
-        Save
-      </Button>
+      <Leave onClick={close}>Cancel</Leave>
+      <Main onClick={close}>Save</Main>
     </>
   );
   return (
     <Card title="Dialogs">
       <Wrap>
-        <Button size="sm" onClick={() => setOpen("fill")}>
+        <Act onClick={() => setOpen("fill")}>
           Editor dialog
-        </Button>
-        <Button size="sm" onClick={() => setOpen("sheet")}>
+        </Act>
+        <Act onClick={() => setOpen("sheet")}>
           Picker dialog
-        </Button>
-        <Button size="sm" onClick={() => setOpen("modal")}>
+        </Act>
+        <Act onClick={() => setOpen("modal")}>
           Modal wrapper
-        </Button>
-        <Button size="sm" onClick={() => setOpen("sheetDialog")}>
+        </Act>
+        <Act onClick={() => setOpen("sheetDialog")}>
           SheetDialog wrapper
-        </Button>
-        <Button size="sm" onClick={() => setOpen("tabs")}>
+        </Act>
+        <Act onClick={() => setOpen("tabs")}>
           Tab order dialog
-        </Button>
+        </Act>
       </Wrap>
       {open === "tabs" ? (
         // A body that ends in a choice and no footer: the choice is the dialog's last Tab stop, where the focus trap must wrap.
         <Dialog title="Pick an ability" width="sm" phone="sheet" onClose={close}>
           <div style={{ display: "grid", gap: theme.space(3) }}>
             <Help>Tab from the chosen ability goes back to Close.</Help>
-            <Segmented
+            <ChooseOne
               label="Ability for the check"
               value={ability}
-              options={[
+              choices={[
                 { value: "str", label: "Str" },
                 { value: "dex", label: "Dex" },
                 { value: "con", label: "Con" },
@@ -565,17 +497,17 @@ function Shells() {
       {open === "fill" ? (
         <Dialog title="New page" width="md" onClose={close} footer={footer} status="Saved as a draft on this device.">
           <div style={{ display: "grid", gap: theme.space(4) }}>
-            <Field label="Title" defaultValue="The old mill" />
+            <Type label="Title" defaultValue="The old mill" />
             <SettingRow name="Who can read it" wide>
-              {(ids) => <Segmented labelledBy={ids.nameId} value="dm" options={[{ value: "dm", label: "DM only" }, { value: "all", label: "Everyone" }]} onChange={() => {}} />}
+              {(ids) => <ChooseOne labelledBy={ids.nameId} value="dm" choices={[{ value: "dm", label: "DM only" }, { value: "all", label: "Everyone" }]} onChange={() => {}} />}
             </SettingRow>
-            <TextArea aria-label="Text" rows={8} defaultValue="Write the page here." />
+            <TypeLong aria-label="Text" rows={8} defaultValue="Write the page here." />
           </div>
         </Dialog>
       ) : null}
       {open === "sheet" ? (
         <Dialog title="Request a roll" width="md" phone="sheet" backClose onClose={close} footer={footer}>
-          <Segmented label="What to roll" value="save" options={[{ value: "save", label: "Saving throw" }, { value: "check", label: "Ability check" }]} onChange={() => {}} />
+          <ChooseOne label="What to roll" value="save" choices={[{ value: "save", label: "Saving throw" }, { value: "check", label: "Ability check" }]} onChange={() => {}} />
         </Dialog>
       ) : null}
       {open === "modal" ? (
@@ -584,8 +516,8 @@ function Shells() {
         </Modal>
       ) : null}
       {open === "sheetDialog" ? (
-        <SheetDialog title="3 tokens" onClose={close} footer={<Button onClick={close}>Done</Button>}>
-          <Checkbox label="Hidden from players" checked={false} indeterminate onChange={() => {}} />
+        <SheetDialog title="3 tokens" onClose={close} footer={<Leave onClick={close}>Done</Leave>}>
+          <TickBox label="Hidden from players" checked={false} indeterminate onChange={() => {}} />
         </SheetDialog>
       ) : null}
     </Card>
@@ -607,7 +539,9 @@ function Folding() {
   const [scope] = useState(() => new RoomScope());
   return (
     <Card title="Sheets and folding">
-      <Switch label="Reserve room for the dock" help="Keeps 56 px above the sheet, as the dock does on a phone." checked={reserve} onChange={setReserve} />
+      <TurnOn help="Keeps 56 px above the sheet, as the dock does on a phone." on={reserve} onChange={setReserve}>
+        Reserve room for the dock
+      </TurnOn>
       <div style={{ position: "relative", height: 420, overflow: "hidden", borderRadius: theme.radius.md, background: theme.color.fog, border: `${theme.line.border}px solid ${theme.color.border}` }}>
         <RoomScopeProvider scope={scope}>
           <Sheet title="Menu" mode="bottom" headerWidth={360} inset={{ top: 0, bottom: 0 }} reserveTop={reserve ? 56 : 0} subpage={header} onClose={() => {}}>
@@ -618,20 +552,22 @@ function Folding() {
         </RoomScopeProvider>
       </div>
       <Wrap>
-        <Button size="sm" onClick={() => setRemote((r) => ({ n: r.n + 1, page: "settings" }))}>
+        <Act onClick={() => setRemote((r) => ({ n: r.n + 1, page: "settings" }))}>
           Open Room settings from outside the sheet
-        </Button>
-        <Button size="sm" onClick={() => setRemote((r) => ({ n: r.n + 1, page: null }))}>
+        </Act>
+        <Act onClick={() => setRemote((r) => ({ n: r.n + 1, page: null }))}>
           Close the subpage from outside the sheet
-        </Button>
+        </Act>
       </Wrap>
-      <Switch label="Fold the token bar" checked={folded} onChange={setFolded} />
-      <Button size="sm">Before the folded bar</Button>
+      <TurnOn on={folded} onChange={setFolded}>
+        Fold the token bar
+      </TurnOn>
+      <Act>Before the folded bar</Act>
       <div hidden={folded} data-kit="folded" role="group" aria-label="Folded token bar" style={{ display: "grid", gap: theme.space(2), padding: theme.space(2), border: `${theme.line.border}px dashed ${theme.color.border}`, borderRadius: theme.radius.md }}>
-        <Button size="sm">Inside the folded bar</Button>
-        <Input aria-label="Folded HP" defaultValue="7" />
+        <Act>Inside the folded bar</Act>
+        <TypeAlone aria-label="Folded HP" defaultValue="7" />
       </div>
-      <Button size="sm">After the folded bar</Button>
+      <Act>After the folded bar</Act>
     </Card>
   );
 }
@@ -710,7 +646,9 @@ function KitMenu(props: { remote: Remote }) {
     return (
       <div>
         {Array.from({ length: 12 }, (_, i) => (
-          <Switch key={i} label={`Setting ${i + 1}`} checked={i % 3 === 0} onChange={() => {}} />
+          <TurnOn key={i} on={i % 3 === 0} onChange={() => {}}>
+            {`Setting ${i + 1}`}
+          </TurnOn>
         ))}
       </div>
     );
@@ -719,19 +657,17 @@ function KitMenu(props: { remote: Remote }) {
     return (
       <div style={{ display: "grid", gap: theme.space(2) }}>
         <Help>Change something, then go back: the back button asks first. The name titles the page as it is typed.</Help>
-        <Field label="Encounter name" value={encounter.name} onChange={(e) => setEncounter({ ...encounter, name: e.target.value })} />
+        <Type label="Encounter name" value={encounter.name} onChange={(e) => setEncounter({ ...encounter, name: e.target.value })} />
         <Wrap>
-          <Button
-            size="sm"
+          <Act
             onClick={() => {
               setDirty(true);
               setAsking(false);
             }}
           >
             Add a goblin
-          </Button>
-          <Button
-            size="sm"
+          </Act>
+          <Act
             onClick={() => {
               const n = (encounter.n + 1) % ENCOUNTER_NAMES.length;
               setEncounter({ n, name: ENCOUNTER_NAMES[n]! });
@@ -740,7 +676,7 @@ function KitMenu(props: { remote: Remote }) {
             }}
           >
             Next encounter
-          </Button>
+          </Act>
         </Wrap>
       </div>
     );
@@ -750,12 +686,12 @@ function KitMenu(props: { remote: Remote }) {
     const { handout } = page;
     return (
       <Wrap>
-        <Button size="sm" onClick={() => setHandouts((list) => [handout, ...list.filter((h) => h.id !== handout.id)])}>
+        <Act onClick={() => setHandouts((list) => [handout, ...list.filter((h) => h.id !== handout.id)])}>
           Move this to the top
-        </Button>
-        <Button size="sm" variant="danger" onClick={() => setHandouts((list) => list.filter((h) => h.id !== handout.id))}>
+        </Act>
+        <Remove asks="undo" onRemove={() => setHandouts((list) => list.filter((h) => h.id !== handout.id))}>
           Remove this one
-        </Button>
+        </Remove>
       </Wrap>
     );
   }

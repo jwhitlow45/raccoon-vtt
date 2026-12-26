@@ -11,8 +11,8 @@ import { ConsoleWatch, Shots, touchSwipe } from "./harness.ts";
 /**
  * The shared components on the dev-only kit page (client/dev/Kit.tsx,
  * docs/design/design-v1-visual.md 5.3, part 1), with real keys in a real browser:
- * a Segmented or Swatches row is one Tab stop whose arrow keys move and
- * choose, Space flips a Switch, the focus ring shows in the accent and in
+ * a ChooseOne or Swatches row is one Tab stop whose arrow keys move and
+ * choose, Space flips a TurnOn, the focus ring shows in the accent and in
  * ink on a highlight Notice, a body folded with `hidden` over an inline
  * display is neither seen nor reached by Tab, a panel's subpage titles
  * the sheet with its own back button and moves focus in and out of it,
@@ -114,7 +114,7 @@ describe("raccoon-vtt shared components on the kit page", { timeout: 180_000 }, 
     await vite?.stop();
   });
 
-  test("1. the kit page shows every component, in the crest yellow, with nothing in the console", async () => {
+  test("1. the kit page opens in the crest yellow, with nothing in the console", async () => {
     await page.goto(`${ORIGIN}/dev/kit`);
     await page.getByRole("heading", { name: "Kit", exact: true }).waitFor();
     const accent = await page.evaluate(() => (globalThis as unknown as { getComputedStyle(el: unknown): { getPropertyValue(n: string): string }; document: { documentElement: unknown } }).getComputedStyle((globalThis as unknown as { document: { documentElement: unknown } }).document.documentElement).getPropertyValue("--rvtt-accent").trim());
@@ -123,7 +123,7 @@ describe("raccoon-vtt shared components on the kit page", { timeout: 180_000 }, 
     assert.deepEqual(consoleWatch.errors, []);
   });
 
-  test("2. a Segmented row is one Tab stop, and its arrow keys move and choose", async () => {
+  test("2. a ChooseOne row is one Tab stop, and its arrow keys move and choose", async () => {
     await focusCard("Choices");
     await page.keyboard.press("Tab");
     let f = await focused();
@@ -168,7 +168,7 @@ describe("raccoon-vtt shared components on the kit page", { timeout: 180_000 }, 
     assert.equal(await page.getByRole("radiogroup", { name: "Your color" }).getByRole("radio").count(), 11);
   });
 
-  test("4. Space flips a Switch named by its setting alone, and its state is aria-checked", async () => {
+  test("4. Space flips a TurnOn named by its setting alone, and its state is aria-checked", async () => {
     const grid = page.getByRole("switch", { name: "Grid lines", exact: true });
     await grid.focus();
     assert.equal(await grid.getAttribute("aria-checked"), "false");
