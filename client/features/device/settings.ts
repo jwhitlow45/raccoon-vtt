@@ -605,15 +605,20 @@ function followPanelWidth(): void {
  * "Tab row" (docs/design/design-v1-qol.md 3, Q10, D-261106-178): the panels this device
  * keeps out of the side panel's row of tabs, by role, so More always holds
  * them. Every panel starts in the row, and a panel added later does too,
- * since only the ones left out are stored. Nothing counts use: only these
+ * since only the ones left out are stored. Chat, which has a button in the
+ * top bar, starts out of it (features/panels.ts `tabOnAsk`), so `asked`
+ * stores that a device wants its tab. Nothing counts use: only these
  * ticks change the row. A DM's and a player's panels are kept apart, so a
  * device that plays in one room and runs another keeps each row.
  */
 export type TabRowRole = "dm" | "player";
-export type TabRow = Readonly<Record<TabRowRole, readonly string[]>>;
+export type TabRow = Readonly<Record<TabRowRole, readonly string[]>> & { readonly asked: Readonly<Record<TabRowRole, readonly string[]>> };
+
+/** What the row reads of a panel. */
+type TabPanel = { id: string; tabOnAsk?: unknown };
 
 export const TAB_ROW_KEY = "rvtt.tabRow";
-export const TAB_ROW_NONE: TabRow = { dm: [], player: [] };
+export const TAB_ROW_NONE: TabRow = { dm: [], player: [], asked: { dm: [], player: [] } };
 
 /** A panel id as the registry writes one, and no more of them than a role could have. */
 const tabIds = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.filter((id): id is string => typeof id === "string" && /^[a-z][a-z0-9-]{0,31}$/.test(id)))].slice(0, 50) : []);
@@ -621,21 +626,29 @@ const tabIds = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.filte
 export function parseTabRow(raw: string | null): TabRow {
   if (raw === null) return TAB_ROW_NONE;
   try {
-    const v = JSON.parse(raw) as Partial<Record<TabRowRole, unknown>> | null;
+    const v = JSON.parse(raw) as (Partial<Record<TabRowRole, unknown>> & { asked?: Partial<Record<TabRowRole, unknown>> | null }) | null;
     if (!v || typeof v !== "object" || Array.isArray(v)) return TAB_ROW_NONE;
-    return { dm: tabIds(v.dm), player: tabIds(v.player) };
+    return { dm: tabIds(v.dm), player: tabIds(v.player), asked: { dm: tabIds(v.asked?.dm), player: tabIds(v.asked?.player) } };
   } catch {
     return TAB_ROW_NONE;
   }
 }
 
-/** The row with one panel ticked into it or out of it, for one role. */
-export function withTabKept(row: TabRow, role: TabRowRole, id: string, kept: boolean): TabRow {
-  const left = row[role].filter((p) => p !== id);
-  return { ...row, [role]: kept ? left : [...left, id] };
+/** Whether this device lets a panel stand in a role's row. */
+export function inTabRow(row: TabRow, role: TabRowRole, p: TabPanel): boolean {
+  return p.tabOnAsk === undefined ? !row[role].includes(p.id) : row.asked[role].includes(p.id);
 }
 
-const tabRowSetting = setting<TabRow>(TAB_ROW_KEY, parseTabRow, (row) => JSON.stringify({ dm: row.dm, player: row.player }));
+/** The row with one panel ticked into it or out of it, for one role. */
+export function withTabKept(row: TabRow, role: TabRowRole, p: TabPanel, kept: boolean): TabRow {
+  const put = (ids: readonly string[], there: boolean) => [...ids.filter((id) => id !== p.id), ...(there ? [p.id] : [])];
+  if (p.tabOnAsk === undefined) return { ...row, [role]: put(row[role], !kept) };
+  return { ...row, asked: { ...row.asked, [role]: put(row.asked[role], kept) } };
+}
+
+const tabRowSetting = setting<TabRow>(TAB_ROW_KEY, parseTabRow, (row) =>
+  JSON.stringify({ dm: row.dm, player: row.player, ...(row.asked.dm.length + row.asked.player.length > 0 ? { asked: row.asked } : null) }),
+);
 
 export const tabRow = tabRowSetting.get;
 export const setTabRow = tabRowSetting.set;

@@ -39,9 +39,11 @@ import {
   setSayMoves,
   setSheetHandle,
   setTabRow,
+  inTabRow,
   tabRow as tabRowNow,
   useTabRow,
   withTabKept,
+  type TabRow,
   type TabRowRole,
   setUiScale,
   setThemeChoice,
@@ -137,7 +139,7 @@ export default function ThisDevice(props: PanelProps & { onFeatures?(): void; ke
   const tabRole: TabRowRole | null = room && !room.display && tabRowOfferedNow() ? room.role : null;
   const tabPanels = tabRole ? panelsFor(tabRole, true, { clock: true, sound: true }) : [];
   const keptFocus = useKeptFocus(props.keptFocus, wide, tabPanels);
-  const leftOut = useTabRow()[tabRole ?? "player"];
+  const tabRowHere = useTabRow();
   const summary = deviceSummaries({
     scale,
     shownScale,
@@ -153,7 +155,7 @@ export default function ThisDevice(props: PanelProps & { onFeatures?(): void; ke
     soundShown,
     diceAnimation: diceAnimation.on,
     handle,
-    tabsLeftOut: tabPanels.filter((p) => leftOut.includes(p.id)).length,
+    tabsLeftOut: tabRole ? tabPanels.filter((p) => !inTabRow(tabRowHere, tabRole, p)).length : 0,
   });
   const part = (key: ThisDeviceSection) => ({ ...fold(key), keep: true, value: summary[key] });
   const features = props.onFeatures && room && !room.display && !preview ? props.onFeatures : null;
@@ -313,7 +315,7 @@ export default function ThisDevice(props: PanelProps & { onFeatures?(): void; ke
           </ChooseLong>
           <SheetHandlePreview id={handle} />
         </Fold>
-        {tabRole ? <TabRowSection picks={keptFocus.tabRow} role={tabRole} panels={tabPanels} left={leftOut} wide={wide} fold={part("tabRow")} /> : null}
+        {tabRole ? <TabRowSection picks={keptFocus.tabRow} role={tabRole} panels={tabPanels} row={tabRowHere} wide={wide} fold={part("tabRow")} /> : null}
       </div>
     </Parts>
   );
@@ -395,13 +397,13 @@ export const TAB_ROW_NARROW = "At this interface size the panels open from Panel
 
 /**
  * Tab row (docs/design/design-v1-qol.md 3, Q10, D-261106-178): one pill for each of the
- * role's panels, all picked at first, so the row is the registry's until
- * the DM takes one out. A panel taken out stays in More, and the row holds
- * the picked ones in the registry's order, as many as fit
- * (pages/tabFit.ts). Only these pills move a tab, never use. Under 900 px
+ * role's panels, all picked at first but Chat, which has a button in the
+ * top bar, so the row is the registry's until the DM takes one out. A
+ * panel taken out stays in More, and the row holds the picked ones in the
+ * registry's order, as many as fit (pages/tabFit.ts). Only these pills move a tab, never use. Under 900 px
  * they keep working for when the side panel is back, and a line says so.
  */
-export function TabRowSection(props: { picks?: Ref<HTMLDivElement>; role: TabRowRole; panels: readonly PanelDef[]; left: readonly string[]; wide: boolean; fold: PartFold }) {
+export function TabRowSection(props: { picks?: Ref<HTMLDivElement>; role: TabRowRole; panels: readonly PanelDef[]; row: TabRow; wide: boolean; fold: PartFold }) {
   const helpId = useId();
   return (
     <Fold title="Tab row" {...props.fold} search="menu.this-device.tab-row">
@@ -410,10 +412,10 @@ export function TabRowSection(props: { picks?: Ref<HTMLDivElement>; role: TabRow
       <div ref={props.picks} data-search="menu.this-device.tab-row.panels">
         <PickAny label="Panels that may be tabs" describedBy={helpId}>
           {props.panels.map((p) => {
-            const picked = !props.left.includes(p.id);
+            const picked = inTabRow(props.row, props.role, p);
             return (
               // From the stored row, not this render's, so two quick taps never lose one.
-              <Pill key={p.id} picked={picked} onClick={() => setTabRow(withTabKept(tabRowNow(), props.role, p.id, !picked))}>
+              <Pill key={p.id} picked={picked} onClick={() => setTabRow(withTabKept(tabRowNow(), props.role, p, !picked))}>
                 {p.title}
               </Pill>
             );

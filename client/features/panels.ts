@@ -71,11 +71,12 @@ export type PanelProps = {
 /**
  * Which group a panel is in (docs/design/design-v1-layout-hierarchy.md M3): the
  * ones a table reaches for in play, the ones that run the table, the ones for
- * preparing, and the room's own Menu. The groups keep to the order's ranges:
- * play 10 to 20, table 30 to 39, prepare 40 to 48, and Menu 90. A player's
- * list is not grouped, so a player's Sound and Time follow Areas
+ * preparing, and the room's own: Chat, whose button stands in the top bar,
+ * and Menu. The groups keep to the order's ranges: play 10 to 20, table 30
+ * to 39, prepare 40 to 48, and the room's 80 to 90. A player's list is not
+ * grouped, so a player's Sound and Time follow Areas
  * (docs/design/design-v1-panel-groups.md 3), and Characters, which a player
- * reaches for in play, follows the Log (`playerOrder`). tabGroup gives all
+ * reaches for in play, follows Dice (`playerOrder`). tabGroup gives all
  * three In play's gaps in a player's tab row.
  */
 export type PanelGroup = "play" | "table" | "prepare" | "room";
@@ -92,15 +93,14 @@ export type PanelDef = {
   order: number;
   /** Its position in a player's list, where that is not `order`: a DM prepares characters, while a player opens theirs in play. */
   playerOrder?: number;
-  /**
-   * Position in a phone's list of panels, where it is another one, still
-   * ahead of the next group's range so its group stays in one piece. For the
-   * panel that a phone's toolbar gives a button of its own where one fits
-   * (pages/optionsLayout.ts chatOnBar): where none does, its tile leads the
-   * list, so it is always in one place.
-   */
-  phoneOrder?: number;
   group: PanelGroup;
+  /**
+   * It has a button in the top bar at every size, so the side panel's row
+   * keeps no tab for it unless this device's Tab row asks for one
+   * (inTabRow). That tab then stands here among the others, not at the
+   * lists' end, where the row would never reach it.
+   */
+  tabOnAsk?: { order: number; group: PanelGroup };
   /** It shows its newest line at its foot, so it opens there each time it shows, never where it was left. */
   opensAtEnd?: true;
   /** Its close throws nothing away, so a swipe closes its sheet, or goes back to the list, whatever is typed in it. */
@@ -122,8 +122,8 @@ function panel(def: {
   icon: IconName;
   order: number;
   playerOrder?: number;
-  phoneOrder?: number;
   group: PanelGroup;
+  tabOnAsk?: { order: number; group: PanelGroup };
   opensAtEnd?: true;
   keeps?: true;
   dmOnly?: boolean;
@@ -142,8 +142,8 @@ function panel(def: {
     icon: def.icon,
     order: def.order,
     ...(def.playerOrder === undefined ? null : { playerOrder: def.playerOrder }),
-    ...(def.phoneOrder === undefined ? null : { phoneOrder: def.phoneOrder }),
     group: def.group,
+    ...(def.tabOnAsk ? { tabOnAsk: def.tabOnAsk } : null),
     ...(def.opensAtEnd ? { opensAtEnd: def.opensAtEnd } : null),
     ...(def.keeps ? { keeps: def.keeps } : null),
     dmOnly,
@@ -164,10 +164,12 @@ export const CHAT_PANEL = "log";
 
 /**
  * Every panel, one per line, ordered by use (docs/design/design-v1-layout-hierarchy.md
- * M3): in play the DM and the players look for the token, Initiative, the
- * party and Chat first, so they lead, and the panels for preparing a
- * session follow. The Token panel stays first and Initiative second, the
- * side panel's default tab.
+ * M3): in play the DM and the players look for the token, Initiative and the
+ * party first, so they lead, and the panels for preparing a session follow.
+ * The Token panel stays first and Initiative second, the side panel's
+ * default tab. Chat stands at the end, before Menu: its own button in the
+ * top bar (pages/RoomChrome.tsx ChatButton) is the way to it, and the lists
+ * keep it for whoever looks there.
  */
 export const PANELS: readonly PanelDef[] = [
   panel({ id: "token", title: "Token", icon: "token", order: 10, group: "play", subject: "selection", guide: "tokens", load: () => import("../panels/TokenPanel.tsx") }),
@@ -179,7 +181,7 @@ export const PANELS: readonly PanelDef[] = [
   // Sound before Time: at 640 px the tab row holds nine tabs, and the ninth is the first of Run the table after Scenes (docs/design/design-v1-sound-layout.md 3.1).
   panel({ id: SOUND_PANEL, title: "Sound", icon: "music", order: 34, group: "table", needsSound: true, guide: "music-and-sound", load: () => import("./sound/panel/SoundPanel.tsx") }),
   panel({ id: TIME_PANEL, title: "Time", icon: "time", order: 36, group: "table", needsClock: true, guide: "time-and-the-calendar", load: () => import("./clock/TimePanel.tsx") }),
-  panel({ id: CHAT_PANEL, title: "Chat", icon: "log", order: 16, phoneOrder: 9, group: "play", opensAtEnd: true, keeps: true, load: () => import("../panels/LogPanel.tsx") }),
+  panel({ id: CHAT_PANEL, title: "Chat", icon: "log", order: 80, group: "room", tabOnAsk: { order: 16, group: "play" }, opensAtEnd: true, keeps: true, load: () => import("../panels/LogPanel.tsx") }),
   panel({ id: "journal", title: "Journal", icon: "journal", order: 18, group: "play", load: () => import("./journal/JournalPanel.tsx") }),
   panel({ id: "characters", title: "Characters", icon: "characters", order: 44, playerOrder: 17, group: "prepare", guide: "characters-and-their-stat-blocks", load: () => import("./tokens/CharactersPanel.tsx") }),
   panel({ id: "monsters", title: "Monsters", icon: "monsters", order: 40, group: "prepare", dmOnly: true, guide: "monsters", load: () => import("./tokens/MonstersPanel.tsx") }),
@@ -219,13 +221,21 @@ export function panelOffered(p: PanelDef, role: "dm" | "player", wide = false, o
   return true;
 }
 
+/** Where a panel stands in a role's lists. */
+const placeOf = (p: PanelDef, role: "dm" | "player"): number => (role === "player" ? p.playerOrder : undefined) ?? p.order;
+
 /** The panels a role is offered, in the registry's order for that role: the side panel's from 900 px up (`wide`), a phone's list below. */
 export function panelsFor(role: "dm" | "player", wide = false, opts: PanelsForOptions = {}): PanelDef[] {
-  const place = (p: PanelDef) => (wide ? undefined : p.phoneOrder) ?? (role === "player" ? p.playerOrder : undefined) ?? p.order;
-  return PANELS.filter((p) => panelOffered(p, role, wide, opts)).sort((a, b) => place(a) - place(b));
+  return PANELS.filter((p) => panelOffered(p, role, wide, opts)).sort((a, b) => placeOf(a, role) - placeOf(b, role));
 }
 
-/** The labels of a DM's groups of panels (docs/design/design-v1-layout-hierarchy.md M3). Menu, the room's own, follows a plain line instead. */
+/** `panels` as the side panel's row of tabs reads them, where a tab this device asked for has a place of its own (PanelDef.tabOnAsk). */
+export function tabOrder(panels: readonly PanelDef[], role: "dm" | "player"): PanelDef[] {
+  const place = (p: PanelDef) => p.tabOnAsk?.order ?? placeOf(p, role);
+  return [...panels].sort((a, b) => place(a) - place(b));
+}
+
+/** The labels of a DM's groups of panels (docs/design/design-v1-layout-hierarchy.md M3). The room's own, Chat and Menu, follow a plain line instead. */
 const GROUP_LABELS: Partial<Record<PanelGroup, string>> = { play: "In play", table: "Run the table", prepare: "Prepare" };
 
 /**
@@ -235,6 +245,7 @@ const GROUP_LABELS: Partial<Record<PanelGroup, string>> = { play: "In play", tab
  * there and would otherwise open a gap on each side of itself.
  */
 export function tabGroup(p: PanelDef, grouped: boolean): PanelGroup {
+  if (p.tabOnAsk) return p.tabOnAsk.group;
   return !grouped && (p.group === "table" || p.playerOrder !== undefined) ? "play" : p.group;
 }
 
@@ -243,7 +254,7 @@ export type PanelSection = {
   key: PanelGroup | "all";
   /** "In play", "Run the table" or "Prepare" over the section's panels. */
   label?: string;
-  /** A plain line before the section, as before Menu. */
+  /** A plain line before the section, as before Chat and Menu. */
   line: boolean;
   panels: PanelDef[];
 };
@@ -252,7 +263,7 @@ export type PanelSection = {
  * Panels in sections, one rule for a DM's phone list of panels and the
  * side panel's More (docs/design/design-v1-panel-tabs.md 4.1), so a phone and a
  * computer group them one way. Grouped, for a DM, each group in the slice
- * opens a section, under its label, and Menu after a plain line. A group
+ * opens a section, under its label, and Chat and Menu after a plain line. A group
  * with no panel in the slice has no section, so More's list shows a label
  * only over panels it holds. A player's list is not grouped: five panels
  * read at a glance. The order stays the slice's, the registry's.

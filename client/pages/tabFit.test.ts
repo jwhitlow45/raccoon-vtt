@@ -197,7 +197,7 @@ describe("the measured fonts (3.2)", () => {
 });
 
 describe("each panel's icon in the row (docs/design/design-v1-icons-2.md 3.1)", () => {
-  // Today's registry, with Dice after Initiative. Its widths in the four fonts were measured as the others were, in Chrome on 2026-10-24. The panel-tabs cases above keep the registry they were written for.
+  // The registry with Dice after Initiative, and Chat where a device that asks for its tab has it. Its widths in the four fonts were measured as the others were, in Chrome on 2026-10-24. The panel-tabs cases above keep the registry they were written for.
   const DM_NOW = [DM[0]!, DM[1]!, ["Dice", "play"] as const, ...DM.slice(2)];
   const PLAYER_NOW = [PLAYER[0]!, PLAYER[1]!, ["Dice", "play"] as const, ...PLAYER.slice(2)];
   // A named tab is its words' tab with the 16 px icon and its 2 px margin before them, and More draws the icon too.
@@ -239,6 +239,18 @@ describe("each panel's icon in the row (docs/design/design-v1-icons-2.md 3.1)", 
       }
     }
     assert.deepEqual(widthsFor("stacked", { ...widths(INTER, DM_NOW, 295), tabs: [{ ...plain(60, 80), stacked: 20 }] }).tabs.map((t) => t.rest), [TAB_MIN], "a narrower measure keeps the target");
+  });
+
+  test("without Chat, whose button is in the top bar, a DM's 295 px row has Journal as its fourth tab, but for DejaVu Sans, and a player's holds three, since Characters is wider and waits for a wider side panel", () => {
+    const dm = DM_NOW.filter(([t]) => t !== "Chat");
+    const pat = [PLAYER_NOW[0]!, PLAYER_NOW[1]!, PLAYER_NOW[2]!, ["Characters", "play"] as const, ...PLAYER_NOW.slice(3).filter(([t]) => t !== "Chat" && t !== "Characters")];
+    const least = (font: Font, panels: typeof pat, title: string) => {
+      const drawn = widthsFor("stacked", named(widths(font, panels, 0)));
+      for (let room = 0; room <= 400; room++) if (panels.slice(0, fitTabs({ ...drawn, room })?.count ?? 0).some(([t]) => t === title)) return room;
+      return null;
+    };
+assert.deepEqual([INTER, MACOS, SEGOE, DEJAVU].map((font) => least(font, dm, "Journal")), [294, 294, 290, 310]);
+    assert.deepEqual([INTER, MACOS, SEGOE, DEJAVU].map((font) => least(font, pat, "Characters")), [313, 313, 306, 334]);
   });
 
   test("More names every panel it holds whole at every room the four fonts leave it, under its icon where beside it is too wide, but for the two longest in DejaVu Sans", () => {

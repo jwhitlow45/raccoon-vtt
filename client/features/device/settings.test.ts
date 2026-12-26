@@ -430,21 +430,40 @@ test("the side panel's width follows another window's change, and a cleared stor
   }
 });
 
-test("the tab row keeps every panel at first, stores only the ones left out, by role, and a broken value reads as none left out", async () => {
+test("the tab row keeps every panel at first but one asked for, stores only what a device changed, by role, and a broken value reads as nothing changed", async () => {
   reset({ writes: true, reads: true });
   const s = await loadPage();
-  assert.deepEqual(s.tabRow(), { dm: [], player: [] });
-  let row = s.withTabKept(s.tabRow(), "dm", "log", false);
-  row = s.withTabKept(row, "dm", "journal", false);
-  row = s.withTabKept(row, "dm", "log", false);
-  assert.deepEqual(row.dm, ["journal", "log"], "a panel left out twice is stored once");
-  assert.deepEqual(s.withTabKept(row, "dm", "log", true).dm, ["journal"], "ticked back into the row");
+  const none = { dm: [], player: [] };
+  assert.deepEqual(s.tabRow(), { ...none, asked: none });
+  const [dice, journal] = [{ id: "dice" }, { id: "journal" }];
+  const chat = { id: "log", tabOnAsk: { order: 16, group: "play" } };
+  assert.deepEqual([dice, journal, chat].map((p) => s.inTabRow(s.tabRow(), "dm", p)), [true, true, false]);
+  let row = s.withTabKept(s.tabRow(), "dm", dice, false);
+  row = s.withTabKept(row, "dm", journal, false);
+  row = s.withTabKept(row, "dm", dice, false);
+  assert.deepEqual(row.dm, ["journal", "dice"], "a panel left out twice is stored once");
+  assert.equal(s.inTabRow(row, "dm", dice), false);
+  assert.deepEqual(s.withTabKept(row, "dm", dice, true).dm, ["journal"], "ticked back into the row");
   assert.deepEqual(row.player, [], "a DM's ticks leave a player's row alone");
   s.setTabRow(row);
-  assert.equal(stored.get("rvtt.tabRow"), '{"dm":["journal","log"],"player":[]}');
+  assert.equal(stored.get("rvtt.tabRow"), '{"dm":["journal","dice"],"player":[]}');
   assert.deepEqual((await loadPage()).tabRow(), row);
-  assert.deepEqual(s.parseTabRow('{"dm":["log",7,"Log","log","dice"],"player":"menu"}'), { dm: ["log", "dice"], player: [] }, "only panel ids, once each");
-  for (const raw of ["", "{", "null", "[]", "7", '"log"']) assert.deepEqual(s.parseTabRow(raw), { dm: [], player: [] }, raw);
+  // Chat is stored where it is wanted, not where it is left out.
+  const wanted = s.withTabKept(s.withTabKept(row, "player", chat, true), "player", chat, true);
+  assert.deepEqual([wanted.dm, wanted.player, wanted.asked], [row.dm, [], { dm: [], player: ["log"] }]);
+  assert.deepEqual([s.inTabRow(wanted, "player", chat), s.inTabRow(wanted, "dm", chat)], [true, false]);
+  s.setTabRow(wanted);
+  assert.equal(stored.get("rvtt.tabRow"), '{"dm":["journal","dice"],"player":[],"asked":{"dm":[],"player":["log"]}}');
+  assert.deepEqual((await loadPage()).tabRow(), wanted);
+  assert.deepEqual(s.withTabKept(wanted, "player", chat, false), row, "and unticked it is as before");
+  // A row stored while Chat was a tab like any other keeps what it left out, and Chat stands out of it either way.
+  for (const raw of ['{"dm":["log","dice"],"player":[]}', '{"dm":["dice"],"player":[]}']) {
+    const old = s.parseTabRow(raw);
+    assert.deepEqual([s.inTabRow(old, "dm", dice), s.inTabRow(old, "dm", journal), s.inTabRow(old, "dm", chat)], [false, true, false], raw);
+  }
+  assert.deepEqual(s.parseTabRow('{"dm":["log",7,"Log","log","dice"],"player":"menu","asked":{"dm":["log",7,"log"],"player":3}}'), { dm: ["log", "dice"], player: [], asked: { dm: ["log"], player: [] } }, "only panel ids, once each");
+  for (const raw of ["", "{", "null", "[]", "7", '"log"']) assert.deepEqual(s.parseTabRow(raw), { ...none, asked: none }, raw);
+  assert.deepEqual(s.parseTabRow('{"dm":[],"player":[],"asked":null}').asked, none);
 });
 
 test("the map size asks for the touch screen query once a page and reads it as it changes (FU52PERF-LEFT)", async () => {

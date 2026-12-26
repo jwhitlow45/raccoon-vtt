@@ -7,13 +7,13 @@ import { PRESSED } from "../components/looks.ts";
 import { Menu, type MenuItem, type MenuSection } from "../components/Menu.tsx";
 import { Popover, usePopover, type Rect } from "../components/Popover.tsx";
 import { Act } from "../components/kinds/index.ts";
-import { panelById, panelSections, tabGroup, type PanelDef } from "../features/panels.ts";
+import { panelById, panelSections, tabGroup, tabOrder, type PanelDef } from "../features/panels.ts";
 import { tabKeyIndex, VISUALLY_HIDDEN } from "../lib/a11y.ts";
 import { isCoarsePointer } from "../lib/device.ts";
 import { theme } from "../lib/theme.ts";
 import { useKeyHint, withKey } from "../state/shortcuts.ts";
 import { Badge, Stacked } from "./RoomChrome.tsx";
-import { useTabRow } from "../features/device/settings.ts";
+import { inTabRow, useTabRow } from "../features/device/settings.ts";
 import { useRoomView } from "../state/view.ts";
 import { useHiddenHere } from "../features/modules/Gate.tsx";
 import { moduleById, type ModuleId } from "../features/modules/registry.ts";
@@ -185,8 +185,8 @@ export function SideTabs(props: {
   const { tab, tabRef } = props;
   // The panels this device lets stand in the row come first, in the registry's order, and the fit holds only those (tabFit.ts kept).
   const role = useRoomView((s) => s.you?.role ?? "player");
-  const left = useTabRow()[role];
-  const { ordered: tabs, kept } = keptOrder(props.tabs, new Set(left));
+  const asRow = useTabRow();
+  const { ordered: tabs, kept } = keptOrder(tabOrder(props.tabs, role), new Set(props.tabs.flatMap((p) => (inTabRow(asRow, role, p) ? [] : [p.id]))));
   // The panels of parts hidden on this device, whose way back More holds (docs/design/design-v1-features.md 6, D-261127-313).
   const hiddenPanels = useHiddenHere("panels");
   const said = useShowSaid();

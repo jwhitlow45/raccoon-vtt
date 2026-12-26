@@ -57,11 +57,13 @@ test("Tab row says why its pills change nothing yet while the panels open from P
   const { renderToStaticMarkup } = await import("react-dom/server");
   const { TabRowSection, TAB_ROW_HELP, TAB_ROW_NARROW } = await import("./ThisDevice.tsx");
   const { panelsFor } = await import("../panels.ts");
-  const draw = (wide: boolean) => renderToStaticMarkup(createElement(TabRowSection, { role: "player", panels: panelsFor("player", true, { clock: true, sound: true }), left: [], wide, fold: { open: true, onToggle: () => {} } as never }));
+  const { TAB_ROW_NONE } = await import("./settings.ts");
+  const draw = (wide: boolean) => renderToStaticMarkup(createElement(TabRowSection, { role: "player", panels: panelsFor("player", true, { clock: true, sound: true }), row: TAB_ROW_NONE, wide, fold: { open: true, onToggle: () => {} } as never }));
   const narrow = draw(false);
   assert.equal(TAB_ROW_NARROW, "At this interface size the panels open from Panels. The tab row shows beside the map at a smaller size.");
   assert.ok(narrow.indexOf(TAB_ROW_HELP) < narrow.indexOf(TAB_ROW_NARROW), "under the help");
-  assert.match(narrow, /<button[^>]*aria-pressed="true"/);
+  const pressed = (title: string) => narrow.match(new RegExp(`<button[^>]*aria-pressed="(true|false)"[^>]*>(?:<[^>]*>)*${title}<`))?.[1];
+  assert.deepEqual([pressed("Initiative"), pressed("Menu"), pressed("Chat")], ["true", "true", "false"], "every panel picked but Chat, whose button is in the top bar");
   assert.doesNotMatch(narrow, /<button[^>]*disabled/);
   assert.ok(!draw(true).includes(TAB_ROW_NARROW), "beside the side panel there is nothing to explain");
 });
