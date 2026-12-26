@@ -6,7 +6,7 @@ import type { Handout, HandoutDoc, MapVideo, Scene } from "#shared/model.ts";
 import { drawnSize } from "#shared/videoGeometry.ts";
 import { Empty } from "../../components/Empty.tsx";
 import { useHeld } from "../../components/Held.tsx";
-import { aboutOf, Act, Line, Remove, RemoveDialog, RemoveStep } from "../../components/kinds/index.ts";
+import { aboutOf, Act, Remove, RemoveDialog, RemoveStep } from "../../components/kinds/index.ts";
 import { LoadFailed } from "../../components/LoadFailed.tsx";
 import { Loading } from "../../components/Loading.tsx";
 import { Help, Section, SectionLabel } from "../../components/Panel.tsx";
@@ -18,6 +18,7 @@ import { useScoped } from "../../state/scope.ts";
 import { useAssets, useRoomActions, useRoomStore, useRoomView, type AssetSource } from "../../state/view.ts";
 import { FilmStrip } from "../animmap/MapVideoRow.tsx";
 import { videoLength } from "../animmap/words.ts";
+import { EndRow } from "../dm/EndRow.tsx";
 import { HandoutViewer, type ViewerPage } from "../handouts/HandoutViewer.tsx";
 import { pageCountText, pageName } from "../handouts/handouts.ts";
 import { HiddenHere, useModule } from "../modules/Gate.tsx";
@@ -859,11 +860,13 @@ export function CleanupDelete(props: { ids: readonly string[]; size: string | nu
   const images = ids.length === 1 ? "image" : "images";
   return (
     <div {...around} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
-      <Line>
-        <Remove asks="step" busy={busy} busyWords="Deleting" onRemove={() => (asking ? again() : setAsking(true))}>
-          {`Delete ${ids.length} not in use${props.size !== null ? ` (${props.size})` : ""}`}
-        </Remove>
-      </Line>
+      <EndRow
+        end={
+          <Remove asks="step" busy={busy} busyWords="Deleting" onRemove={() => (asking ? again() : setAsking(true))}>
+            {`Delete ${ids.length} not in use${props.size !== null ? ` (${props.size})` : ""}`}
+          </Remove>
+        }
+      />
       <Help>No token, scene, stamp or handout uses these. A deleted image is gone for good, from undo too.</Help>
       {asking ? (
         <div ref={step}>
