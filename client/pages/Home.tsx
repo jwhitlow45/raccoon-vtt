@@ -122,15 +122,7 @@ function OtherDevice(props: { hostPage: string | null }) {
  * `size` false.
  */
 export function HomeHeader(props: { title?: string; tagline?: string; actions?: ReactNode; size?: boolean }) {
-  const actions =
-    props.size === false ? (
-      props.actions
-    ) : (
-      <>
-        {props.actions}
-        <SizeButton />
-      </>
-    );
+  const { actions } = props;
   return (
     <header style={{ display: "flex", alignItems: "center", gap: theme.space(3), flexWrap: "wrap" }}>
       <img src="/icon.svg" alt="" width={48} height={48} />
@@ -144,13 +136,26 @@ export function HomeHeader(props: { title?: string; tagline?: string; actions?: 
        */}
       <div style={{ flex: actions ? "1 1 160px" : "1 1 0", minWidth: 0 }}>
         <h1 tabIndex={-1} style={{ margin: 0, fontSize: theme.font.display, fontWeight: theme.weight.bold, lineHeight: theme.leading.tight, overflowWrap: "anywhere" }}>{props.title ?? "RaccoonVTT"}</h1>
-        {props.tagline ? <p style={{ margin: 0, color: theme.color.textMuted, fontSize: theme.font.body14 }}>{props.tagline}</p> : null}
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: theme.space(3) }}>
+          {props.tagline ? <p style={{ margin: 0, color: theme.color.textMuted, fontSize: theme.font.body14 }}>{props.tagline}</p> : null}
+          {props.size === false ? null : (
+            // Its words stand on the tagline's line, and what its 44 px have over that line reaches into the name above and the gap below, where nothing else taps.
+            <div data-page-end="" style={{ marginInlineStart: "auto", marginBlock: -SIZE_REACH }}>
+              <Line>
+                <SizeButton />
+              </Line>
+            </div>
+          )}
+        </div>
       </div>
       {/* Wrapped under the name, they keep to that line's right, as the docs bar's buttons do (features/guide/DocsHeader.tsx), and wrap among themselves where they are wider than the page. */}
       {actions ? <div style={{ display: "flex", flex: "0 1 auto", marginLeft: "auto", justifyContent: "flex-end", gap: theme.space(2), flexWrap: "wrap" }}>{actions}</div> : null}
     </header>
   );
 }
+
+/** How far the size button's tap area reaches past the 20 px its line keeps, above and below. */
+const SIZE_REACH = (theme.touch - 20) / 2;
 
 /**
  * The interface size before joining, for someone who cannot read the page
@@ -163,7 +168,7 @@ function SizeButton() {
   const shown = useUiScale();
   return (
     <>
-      <Act onClick={() => setOpen(true)}>{`Interface size ${uiScaleLabel(shown)}`}</Act>
+      <Act quiet icon="zoomIn" onClick={() => setOpen(true)}>{`Interface size ${uiScaleLabel(shown)}`}</Act>
       {open ? <SizeDialog onClose={() => setOpen(false)} /> : null}
     </>
   );

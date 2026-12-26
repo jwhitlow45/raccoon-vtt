@@ -294,6 +294,13 @@ dialog[data-rvtt-sheet]:not([open]) {
   margin-inline-start: -8px;
   padding-inline-start: 7px !important;
 }
+/* The same at the end of a line that ends at a page's own margin, 16 px at
+   every interface size, where the 12 px beside the words would scroll the
+   page sideways from 150% up (pages/Home.tsx HomeHeader). */
+[data-page-end] > [data-line] > [data-hang]:nth-last-child(1 of :not([popover], [role="status"])) {
+  margin-inline-end: -8px;
+  padding-inline-end: 7px !important;
+}
 /* Such words in a group of boxes (Acts), as a Done that ends a pane. The
    group is as narrow as its margins make it, so without their share the
    words would break. */

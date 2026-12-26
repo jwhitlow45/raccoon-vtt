@@ -119,10 +119,10 @@ describe("the interface size on pages outside a room", () => {
     }
   });
 
-  test("beside buttons the name asks for 160 px and they keep to the right, and alone it takes the row", () => {
-    const withButton = renderToStaticMarkup(createElement(HomeHeader));
-    assert.match(withButton, /<div style="flex:1 1 160px;min-width:0"><h1/);
-    assert.match(withButton, /<div style="display:flex;flex:0 1 auto;margin-left:auto;/);
+  test("the size stands under the name, which takes the row, and beside Admin's own buttons the name asks for 160 px", () => {
+    const withSize = renderToStaticMarkup(createElement(HomeHeader, { tagline: "Room K7QH-2MXA" }));
+    assert.match(withSize, /<div style="flex:1 1 0;min-width:0"><h1/);
+    assert.match(withSize, /<\/h1>.*Room K7QH-2MXA<\/p>.*Interface size 100%.*<\/header>/, "on the line of what is under the name, so it costs no row of its own");
     const own = renderToStaticMarkup(createElement(HomeHeader, { size: false, actions: createElement("button", { type: "button" }, "Refresh") }));
     assert.match(own, /flex:1 1 160px.*>Refresh</, "Admin's own buttons stay");
     assert.match(renderToStaticMarkup(createElement(HomeHeader, { size: false })), /<div style="flex:1 1 0;min-width:0"><h1/);
