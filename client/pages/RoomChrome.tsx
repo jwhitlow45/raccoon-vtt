@@ -1,7 +1,7 @@
 import { HistoryDialogs } from "../panels/SetupHistory.tsx";
-import { EMPTY_HISTORY, HISTORY_LOADING } from "../state/history.ts";
+import { HISTORY_LOADING } from "../state/history.ts";
 import { Loading } from "../components/Loading.tsx";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { fitSlot } from "../canvas/fitSlot.ts";
 import { ReconnectBanner } from "../components/ConnectionStatus.tsx";
 import { Icon, type IconName } from "../components/Icon.tsx";
@@ -16,6 +16,7 @@ import { findTokenCamera, nextOwnToken } from "../features/find/findToken.ts";
 import { badgeText } from "../features/log/unread.ts";
 import { sayFindNone } from "../features/nextStep/take.ts";
 import { claimShown } from "../features/modules/gate.ts";
+import { CHAT_PANEL, panelById } from "../features/panels.ts";
 import { useFeaturesHere } from "../features/modules/Gate.tsx";
 import type { FeatureChoices } from "../features/modules/store.ts";
 import { VIEW_GROUP, VIEW_TIP, viewButtonLabel } from "../features/view/choice.ts";
@@ -27,9 +28,11 @@ import { VISUALLY_HIDDEN } from "../lib/a11y.ts";
 import { accentVars, boardAccentVars, type Accent } from "../lib/accent.ts";
 import { isComposing } from "../lib/composing.ts";
 import { escapeStepsSlot, escapeTarget, leaveField, openStep, roomLetGo } from "../lib/escape.ts";
+import { chatName } from "./chatButton.ts";
 import { useLasting } from "./lasting.ts";
 import { focusMap, mapFocusSlot } from "./mapFocus.ts";
 import { inModal } from "./modalSlot.tsx";
+import { usePlayHistory } from "./playHistory.ts";
 import { toggleFullscreen, useFullscreen } from "../lib/fullscreen.ts";
 import { takeReopen, type Reopen } from "../lib/reopen.ts";
 import { preloadLazies } from "../lib/retryableLazy.ts";
@@ -293,31 +296,21 @@ export function PauseScreen() {
  * The DM's Undo and Redo, one click or tap away in the top bar on every
  * layout (docs/design/design-v1-layout-hierarchy.md M2): Undo is used every
  * scene, and a DM with a mouse had only the DM panel's copy or Ctrl+Z.
- * They tuck into the bar's padding as its last button would. `tuck` false
- * keeps Redo whole where a button follows at a phone's tight gap, which
- * overlapped its last 6 px.
  * They undo this member's own changes (design 7.7), and the server
  * answers an empty stack with a notice, so both stay enabled: knowing the
  * depth here would need a new field on the socket for each member.
+ * `redo` false leaves Redo to the DM menu, as the bar's last step
+ * (topBarFit.ts redoFold).
  */
-export function UndoButtons(props: { tuck?: boolean }) {
+export function UndoButtons(props: { redo: boolean }) {
   const actions = useRoomActions();
-  const history = useRoomView((s) => s.history ?? EMPTY_HISTORY);
-  const online = useRoomView((s) => s.connection === "open");
-  const held = useRoomView((s) => s.buildHeldSince !== undefined);
-  const preview = usePreview() !== null;
-  const disabled = !online || preview || history.pending > 0;
-  const description = (direction: "undo" | "redo") => {
-    const verb = direction === "undo" ? "Undo" : "Redo";
-    const head = history.summary?.play[direction].head;
-    return head ? `${verb} your last play or board change: ${head.label}` : `${verb} your last play or board change`;
-  };
+  const { undo, redo } = usePlayHistory();
   const undoKey = useKeyHint("undo");
   const redoKey = useKeyHint("redo");
   return (
-    <span style={{ flex: "none", display: "flex", marginRight: props.tuck === false ? 0 : -theme.space(2) }}>
-      <IconButton label="Undo" tapNames action="undo" title={description("undo")} keys={undoKey} draw="undo" disabled={preview || (!held && (disabled || (history.ready && !history.summary?.play.undo.head)))} onClick={(e) => actions.undo({ control: "toolbar-undo", detail: e.detail })} />
-      <IconButton label="Redo" tapNames action="redo" title={description("redo")} keys={redoKey} draw="redo" disabled={disabled || held || (history.ready && !history.summary?.play.redo.head)} onClick={(e) => actions.redo({ control: "toolbar-redo", detail: e.detail })} />
+    <span style={{ flex: "none", display: "flex" }}>
+      <IconButton label="Undo" tapNames action="undo" title={`Undo ${undo.what}`} keys={undoKey} draw="undo" disabled={undo.off} onClick={(e) => actions.undo({ control: "toolbar-undo", detail: e.detail })} />
+      {props.redo ? <IconButton label="Redo" tapNames action="redo" title={`Redo ${redo.what}`} keys={redoKey} draw="redo" disabled={redo.off} onClick={(e) => actions.redo({ control: "toolbar-redo", detail: e.detail })} /> : null}
       <HistoryDialogs />
     </span>
   );
@@ -347,7 +340,11 @@ function IconButton(props: {
   /** The key of the shortcut it does (state/shortcuts.ts useKeyHint): in its tooltip and `aria-keyshortcuts`, never its name. */
   keys?: KeyHint | null;
   draw: IconName | { path: string };
-  onClick(e: { detail: number }): void;
+  onClick(e: MouseEvent<HTMLButtonElement>): void;
+  /** Whether what it shows is on screen, for a button a second press turns back: it wears a Turn on's icon look then. */
+  pressed?: boolean;
+  /** A count on its icon's corner, which its label says to a screen reader. It stands inside the button's box, so nothing moves as it comes and goes. */
+  count?: number;
   /** Drawn beside the icon: its name's first words. */
   words?: string;
   /** Opens nothing that names it, so on a touch screen a tap on its icon alone shows its name as it acts. */
@@ -362,7 +359,7 @@ function IconButton(props: {
   const tooltip = useTooltip(tip, { describes: addsWords(tip, props.label), ...(props.tapNames && !props.words ? { tapName: props.label } : null) });
   // Words that say all the tooltip would need none.
   const tipped = tip !== props.words;
-  const { style, ...marks } = wear("actIcon", props.disabled ? "off" : "rest");
+  const { style, ...marks } = wear(props.pressed === undefined ? "actIcon" : "turnOnIcon", props.disabled ? "off" : props.pressed ? "chosen" : "rest");
   // Beside words the arrow says that they open something, as on the bar's chips. An icon alone has no room for one.
   const opens = props.words !== undefined && props.anchor?.["aria-haspopup"] !== undefined;
   return (
@@ -372,6 +369,7 @@ function IconButton(props: {
         {...marks}
         aria-label={props.label}
         data-rvtt-action={props.action}
+        aria-pressed={props.pressed}
         disabled={props.disabled}
         aria-keyshortcuts={props.keys?.aria}
         {...props.anchor}
@@ -379,6 +377,7 @@ function IconButton(props: {
         onClick={props.onClick}
         style={{
           ...style,
+          position: "relative",
           flex: "none",
           display: "flex",
           alignItems: "center",
@@ -400,6 +399,7 @@ function IconButton(props: {
         )}
         {props.words}
         {opens ? <Icon name={props.anchor?.["aria-expanded"] ? SIGNS.opened : SIGNS.opens} size="sm" /> : null}
+        {props.count ? <Badge count={props.count} corner="icon" spoken={false} /> : null}
       </button>
       {tipped ? tooltip.tip : null}
     </>
@@ -416,8 +416,9 @@ function IconButton(props: {
  * up and a bottom sheet on a phone. `onOpen` hears whether the popover is
  * open, so the bar can stand over the notices while it is
  * (docs/design/design-v1-tool-options.md 7.6). It also says each change of the
- * view in the polite status, whatever made it. `folded`, on the narrowest
- * phones, leaves only the status, and the room's menu holds the View row
+ * view in the polite status, whatever made it. `folded`, where the bar
+ * has no room for the button, leaves only the status, and the menu of the
+ * DM's or the player's chip and the room's menu hold a View row
  * (D-261026-12).
  */
 export function ViewButton(props: { onOpen?(open: boolean): void; folded?: boolean; words?: boolean }) {
@@ -506,15 +507,13 @@ function viewportBound(): Rect {
 /**
  * Fits the map to the screen (UP-20): the way back after zooming or
  * panning into the dark, which before took a reload. In the top bar, where
- * it never covers the map or the tool options. It tucks into the bar's
- * padding as its last button. `tuck` false keeps it whole where Full screen
- * follows at a phone's tight gap, whose box would stand over its last 2 px.
+ * it never covers the map or the tool options.
  */
-export function FitButton(props: { tuck?: boolean; words?: boolean }) {
+export function FitButton(props: { words?: boolean }) {
   const slot = useScoped(fitSlot);
   const keys = useKeyHint("fit");
   return (
-    <span style={{ flex: "none", display: "flex", marginRight: props.tuck === false ? 0 : -theme.space(2) }}>
+    <span style={{ flex: "none", display: "flex" }}>
       <IconButton
         label="Fit the map to the screen"
         title="Fit the map to the screen"
@@ -529,7 +528,7 @@ export function FitButton(props: { tuck?: boolean; words?: boolean }) {
 }
 
 /**
- * The whole page in full screen and back (lib/fullscreen.ts), last in the
+ * The whole page in full screen and back (lib/fullscreen.ts), after Fit in the
  * top bar on a computer and on a roomy phone's (topBarFit.ts roomyBar), for
  * the DM and players. The Room page leaves it out where the browser cannot
  * go full screen. Named for what a press
@@ -540,10 +539,36 @@ export function FullscreenButton() {
   const label = on ? "Leave full screen" : "Full screen";
   const keys = useKeyHint("fullscreen");
   return (
-    <span style={{ flex: "none", display: "flex", marginRight: -theme.space(2) }}>
+    <span style={{ flex: "none", display: "flex" }}>
       <IconButton label={label} title={label} tapNames keys={keys} draw={on ? "leaveFullScreen" : "fullScreen"} onClick={() => void toggleFullscreen()} />
     </span>
   );
+}
+
+/** What the top bar's Chat button shows, and what a press does (Room.tsx toggleChat). */
+export type ChatButtonState = { open: boolean; unread: number; onPress(e: MouseEvent<HTMLButtonElement>): void };
+
+/**
+ * Chat's button, last in the top bar at every size and for every member:
+ * beside the side panel it opens in from 900 px up, and in a phone's
+ * corner. It holds the one count of unread messages, and looks pressed
+ * while Chat is on screen, since a second press puts back what stood
+ * there. It tucks into the bar's padding, as the bar's last button always
+ * has. The lists of panels keep Chat too, whose tile does the same and
+ * shares its mark (panelAction).
+ */
+export function ChatButton(props: ChatButtonState) {
+  const { title, icon } = panelById(CHAT_PANEL)!;
+  return (
+    <span style={{ flex: "none", display: "flex", marginRight: -theme.space(2) }}>
+      <IconButton label={chatName(title, props.unread)} title={title} action={panelAction(CHAT_PANEL)} draw={icon} pressed={props.open} count={props.unread} onClick={props.onPress} />
+    </span>
+  );
+}
+
+/** The mark a panel's tile and its own button in the top bar share (`data-rvtt-action`), so the check of control names counts the two as one action. */
+export function panelAction(panelId: string): string {
+  return `panel:${panelId}`;
 }
 
 /**
@@ -625,9 +650,16 @@ export function Stacked(props: { icon: ReactNode; text: string; cut?: boolean })
 /** A line as tall as its letters would cut the tail of a "p" where it hides what passes its box, so the box takes that room below and gives it back. */
 const CUT_NAME: CSSProperties = { maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", paddingBottom: theme.space(0.5), marginBottom: -theme.space(0.5) };
 
+/** Where a count stands on a button: past its corner, or over its icon's top right corner, where even "9+" stays inside a 44 px square. */
+const BADGE_CORNER = {
+  button: { position: "absolute", top: -6, right: -4 },
+  icon: { position: "absolute", top: 3, left: 22 },
+} as const satisfies Record<string, CSSProperties>;
+
 /**
- * A small count of unread messages beside a panel's name, or on the
- * corner of the Panels button so the toolbar keeps its width. Screen
+ * A small count of unread messages beside a panel's name, on the corner of
+ * the Panels button so the toolbar keeps its width, or on the corner of a
+ * top bar button's icon, inside its 44 px. Screen
  * readers hear "3 unread", or `label` where the count is of something
  * else, such as "1 upload waiting" (docs/design/design-v1-pdf-handouts.md 4.1.1).
  * A count is a status, so it never wears the accent: text-colored with
@@ -635,7 +667,7 @@ const CUT_NAME: CSSProperties = { maxWidth: "100%", overflow: "hidden", textOver
  */
 export function Badge(props: {
   count: number;
-  corner?: boolean;
+  corner?: boolean | "icon";
   label?: string;
   /**
    * False leaves out its hidden "N unread", for a button whose name may
@@ -649,7 +681,7 @@ export function Badge(props: {
   return (
     <span
       style={{
-        ...(props.corner ? { position: "absolute" as const, top: -6, right: -4 } : null),
+        ...(props.corner ? BADGE_CORNER[props.corner === "icon" ? "icon" : "button"] : null),
         display: "inline-grid",
         placeItems: "center",
         minWidth: 18,

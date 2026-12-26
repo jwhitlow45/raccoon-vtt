@@ -11,9 +11,10 @@ import { MOVING_PLAYERS } from "../features/scenes/movePlayers.ts";
 /**
  * Each kind of item the DM menu and the Blackout menu hold (design-v1-qol.md
  * 4, C1 and C2). The search pairs each kind with its twin, the panel control
- * that does the same (design-v1-qol.md 5, Acting). Time, Now playing and Volume stand in for
- * the bar's parts that gave way, and the search leaves them out: it reaches
- * Time and Now playing as panels, and Volume in This device.
+ * that does the same (design-v1-qol.md 5, Acting). Time, Now playing, Volume, View, Floor
+ * and Redo stand in for the bar's parts that gave way, and the search
+ * leaves them out: it reaches Time and Now playing as panels, Volume in
+ * This device, and the rest by what each does.
  */
 export type DmItemKind =
   | "hideHandout"
@@ -28,22 +29,26 @@ export type DmItemKind =
   | "time"
   | "nowPlaying"
   | "volume"
+  | "view"
+  | "floor"
+  | "redo"
   | "endBlackout"
   | "showPlayers";
 
 /**
  * The DM menu's sections in order, each shown only while it holds
- * something. During a blackout its two items lead, above a line. This
- * device comes first after them: it holds the speaker's Volume only on the
- * one layout whose bar has no room for the speaker, where a row last in a
- * long menu would sit below its fold (docs/design/design-v1-volume.md 3,
- * D-261108-382).
+ * something. During a blackout its two items lead, above a line. Redo and
+ * This device come first after them: they hold what the bar had no
+ * room for, where a row last in a long menu would sit below its fold
+ * (docs/design/design-v1-volume.md 3, D-261108-382).
  */
-export type DmMenuSection = "thisDevice" | "handouts" | "screens" | "phase" | "preview" | "time" | "nowPlaying";
+export type DmMenuSection = "changes" | "thisDevice" | "handouts" | "screens" | "phase" | "preview" | "time" | "nowPlaying";
 
-export const DM_MENU_SECTIONS: readonly DmMenuSection[] = ["thisDevice", "handouts", "screens", "phase", "preview", "time", "nowPlaying"];
+export const DM_MENU_SECTIONS: readonly DmMenuSection[] = ["changes", "thisDevice", "handouts", "screens", "phase", "preview", "time", "nowPlaying"];
 
 export const DM_MENU_HEADINGS: Readonly<Record<DmMenuSection, string>> = {
+  // Over Redo, which takes back the last Undo of the DM's own.
+  changes: "Your changes",
   // Over the row Volume, so the word never shows twice, and apart from Now playing's room sound (D-261108-386).
   thisDevice: "This device",
   handouts: "Handouts",
@@ -92,6 +97,10 @@ export const CHIP_WORDS = {
   xcard: "X-card…",
   // The speaker's row in the DM menu and the You menu where it left the bar, its note the level (docs/design/design-v1-volume.md 9).
   volume: "Volume",
+  // The bar's own words for the parts it folds into those menus.
+  view: "View",
+  floor: "Floor",
+  redo: "Redo",
   handoutDialogTitle: "Show a handout",
   rememberedTitleHint: "This device keeps the title for the next time you show this image.",
   document: "Document",

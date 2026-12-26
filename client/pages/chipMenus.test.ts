@@ -68,6 +68,9 @@ function viewOf(over: Partial<DmMenuView> = {}): DmMenuView {
     time: null,
     nowPlaying: false,
     volume: null,
+    view: null,
+    floor: null,
+    redo: null,
     movingTo: null,
     revealing: null,
     outShown: false,
@@ -92,6 +95,7 @@ function fakeEnv(focusScene: string | null = "hall", confirmed: MoveRoom["confir
   const toasts: string[] = [];
   const opened: ChipOpen[] = [];
   const remembered: RecentShow[] = [];
+  const redone: string[] = [];
   let ids = 0;
   const env: ChipEnv = {
     actions: {
@@ -101,6 +105,7 @@ function fakeEnv(focusScene: string | null = "hall", confirmed: MoveRoom["confir
         return sent.length;
       },
       sendEph: (e) => void eph.push(e),
+      redo: (from) => void redone.push(from?.control ?? ""),
     },
     notify: (text, tone) => void toasts.push(`${tone}: ${text}`),
     moveRoom: { ...moveRoom, confirmed },
@@ -109,7 +114,7 @@ function fakeEnv(focusScene: string | null = "hall", confirmed: MoveRoom["confir
     followAt: () => at.follow,
     remember: (show) => void remembered.push(show),
   };
-  return { env, sent, eph, toasts, opened, remembered, at };
+  return { env, sent, eph, toasts, opened, remembered, redone, at };
 }
 
 const titles = (sections: readonly ChipSection[]) => sections.map((s) => [s.heading ?? `(${s.key})`, s.items.map((i) => i.title)]);
@@ -243,6 +248,29 @@ describe("the speaker in the DM menu (docs/design/design-v1-volume.md 3, D-26110
     assert.deepEqual(volume.run(room.env), { t: "opened" });
     assert.deepEqual(room.opened, [{ t: "volume" }], "the card or sheet in place, never This device");
     assert.deepEqual(room.sent, []);
+  });
+
+  test("Redo off a narrow phone's bar leads the menu, as the button's own words and press, off while there is nothing to redo", () => {
+    assert.ok(!itemsOf(dmMenuSections(viewOf())).some((i) => i.kind === "redo"), "on the bar, the menu holds none");
+    const what = "your last play or board change: Move Belak";
+    const sections = dmMenuSections(viewOf({ redo: { what, off: false }, volume: "80%", view: "Isometric", floor: "Cellar" }));
+    assert.deepEqual(titles(sections).slice(0, 2), [["Your changes", ["Redo"]], ["This device", ["Volume", "View", "Floor"]]]);
+    const redo = item(sections, "redo");
+    assert.deepEqual([redo.description, redo.disabled], ["Your last play or board change: Move Belak", false]);
+    const room = fakeEnv();
+    assert.deepEqual(redo.run(room.env), { t: "done" });
+    assert.deepEqual([room.redone, room.sent, room.opened], [["dm-menu-redo"], [], []]);
+    assert.equal(item(dmMenuSections(viewOf({ redo: { what, off: true } })), "redo").disabled, true);
+  });
+
+  test("View and Floor off the bar are rows with what this device shows, each opening the sheet its button does", () => {
+    const sections = dmMenuSections(viewOf({ view: "Top-down", floor: "Ground floor" }));
+    assert.deepEqual(titles(sections)[0], ["This device", ["View", "Floor"]]);
+    const room = fakeEnv();
+    for (const id of ["view", "floor"]) assert.deepEqual(item(sections, id).run(room.env), { t: "opened" });
+    assert.deepEqual(room.opened, [{ t: "view" }, { t: "floor" }]);
+    assert.deepEqual([item(sections, "view").note, item(sections, "floor").note], ["Top-down", "Ground floor"]);
+    assert.deepEqual([item(sections, "view").part, item(sections, "floor").part], ["isometric", undefined], "View wears its part's mark");
   });
 
   test("during a blackout its items lead above the line, then This device's Volume", () => {
@@ -480,7 +508,7 @@ describe("a player's You menu (design-v1-qol.md 4, C7)", () => {
     assert.deepEqual(titles(youMenuSections({ memberId: "pat", member: members.pat, characters: projected, preview: false })), [["Pat", ["Thorn's sheet", "X-card…"]]]);
   });
 
-  test("once the speaker gave way from the bar, Volume with its level after their sheets and before X-card…, opening the same card or sheet", () => {
+  test("once the speaker gave way from the bar, Volume with its level after their sheets and before X-card…, opening the same card or sheet, and View and Floor after it", () => {
     const sections = youMenuSections({ memberId: "pat", member: members.pat, characters, preview: false, volume: "Muted" });
     assert.deepEqual(titles(sections), [["Pat", ["Bree's sheet", "Thorn's sheet", "Volume", "X-card…"]]]);
     const volume = item(sections, "volume");
@@ -489,6 +517,10 @@ describe("a player's You menu (design-v1-qol.md 4, C7)", () => {
     volume.run(room.env);
     assert.deepEqual(room.opened, [{ t: "volume" }]);
     assert.ok(!itemsOf(youMenuSections({ memberId: "pat", member: members.pat, characters, preview: false, volume: null })).some((i) => i.kind === "volume"), "on the bar, none");
+    const folded = youMenuSections({ memberId: "pat", member: members.pat, characters, preview: false, volume: "Muted", view: "Top-down", floor: "Cellar" });
+    assert.deepEqual(titles(folded), [["Pat", ["Bree's sheet", "Thorn's sheet", "Volume", "View", "Floor", "X-card…"]]]);
+    item(folded, "floor").run(room.env);
+    assert.deepEqual(room.opened, [{ t: "volume" }, { t: "floor" }]);
   });
 
   test("Make your character comes first while that is their next step, opening the Characters panel's own form", () => {

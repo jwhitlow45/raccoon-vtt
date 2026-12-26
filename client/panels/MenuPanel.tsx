@@ -280,8 +280,7 @@ function menuFallback(place: HTMLElement | null): HTMLElement | null {
 }
 
 /**
- * The View row, while the narrowest phone's top bar has folded its View
- * button away (features/view/choice.ts viewFoldSlot, D-261026-12): it
+ * The View row, while a full top bar has folded its View button away (features/view/choice.ts viewFoldSlot, D-261026-12): it
  * opens the same View sheet the button does, over the menu. Its place
  * stays in the menu, empty while the bar holds the button, so the menu's
  * sheet can still be found from it once the row is gone.

@@ -43,7 +43,7 @@ import { UpdateNotice } from "./UpdateNotice.tsx";
 import { DISMISS_ALL, dismissAllBox, dismissAllTakes, ToastNote, toastPortals, toastRow, toastStacks, useToastStack, type ToastPress } from "./ToastParts.tsx";
 import { dockedBarEdge, measureMapToasts, noticesBesideBar, noticesBesideSheet, noticesDock, phoneToastRoom, placeRoomToasts, settleToastHosts, lowerFloor, rowFootOf, dismissAllFits, sheetToastsToDismiss, toastHostOf, toastLists, toastStartTop } from "./toastPlacement.ts";
 import { chipDialogSlot } from "./chipDialog.ts";
-import { BlackoutChip, ChipDialogs, DmChip, DmClockChip, useBlackoutShown, YouChip } from "./ChipMenus.tsx";
+import { BlackoutChip, ChipDialogs, DmChip, DmClockChip, useBlackoutShown, YouChip, type GaveWay } from "./ChipMenus.tsx";
 import { Loading } from "../components/Loading.tsx";
 import { ScrollStrip } from "../components/ScrollStrip.tsx";
 import { Sheet, paneBodyPadding, type SheetMode } from "../components/Sheet.tsx";
@@ -87,7 +87,7 @@ import { barInset, chromeZoom, effectiveZoom, smallUi, useLayoutSize } from "../
 import { uiScale as uiScaleNow, usePanelWidth, useUiScale } from "../features/device/settings.ts";
 import { activeTool, TOOLS, toolsFor, type ToolDef } from "../features/tools.ts";
 import { HIDDEN_TOOLS_BUTTON, SETUP_BUTTON, SETUP_TOOLS, toolbarButtons, type HiddenToolCounts } from "../features/toolbarOrder.ts";
-import { Icon, type IconName } from "../components/Icon.tsx";
+import { Icon } from "../components/Icon.tsx";
 import { Menu, type MenuItem, type MenuSection } from "../components/Menu.tsx";
 import { Popover, usePopover, type PopoverHandle } from "../components/Popover.tsx";
 import { popoverSlot } from "../components/popoverRules.ts";
@@ -102,7 +102,7 @@ import { floorFoldSlot, isoOffered, viewFoldSlot } from "../features/view/choice
 import { FloorButton } from "../features/floors/FloorButton.tsx";
 import { useFloorVoice, useHeldFloors, useShownFloor } from "../features/floors/useFloors.ts";
 import { ViewingNotice } from "../features/floors/ViewingNotice.tsx";
-import { fitKey, fitStep, fullscreenOnBar, nameSteps, roomyBar, sameRecord, shapeOf, shownBar, stepsFor, type BarContent, type FitRecord } from "./topBarFit.ts";
+import { barGaps, fitKey, fitStep, fullscreenOnBar, nameSteps, ROOM_NAME_PX, roomyBar, sameRecord, shapeOf, shownBar, stepsFor, type BarContent, type FitRecord } from "./topBarFit.ts";
 import { VISUALLY_HIDDEN } from "../lib/a11y.ts";
 import { useBackClose } from "../lib/backClose.ts";
 import { useWakeLock } from "../lib/wakeLock.ts";
@@ -139,7 +139,7 @@ import { dmBadgeLabel, panelsButtonLabel } from "../features/dm/joinRequests.ts"
 import { usePasteRouter } from "../features/images/pasteRouter.ts";
 import { RoomPasteHost } from "../features/images/RoomPaste.tsx";
 import { ShortcutSheetHost } from "../features/device/ShortcutSheet.tsx";
-import { hasButtons, sheetOpen as sheetShows, type Ended, type Toast } from "../state/types.ts";
+import { hasButtons, INITIAL_LOCAL, sheetOpen as sheetShows, type Ended, type Toast } from "../state/types.ts";
 import { barDismiss, dismissal } from "../state/selection.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../state/view.ts";
 import { nextReserve, NOTHING_HELD, type LineBox } from "./lineReserve.ts";
@@ -157,12 +157,11 @@ import { SideTabs } from "./SideTabs.tsx";
 import { SplitBar } from "./SplitBar.tsx";
 import { readSplit, roomForTwo, sameSplit, ScrollKeep, shareOf, splitPanes, swapFocus, writeSplit, type SplitEntry } from "./splitPanes.ts";
 import { clockLinesShown, playerWaits } from "./timeSound.ts";
+import { leaveChat, type BeforeChat } from "./chatButton.ts";
 import { inModal, ModalSlots, useModalSlot } from "./modalSlot.tsx";
 import { NOTICE_URGENT, noticesIn, noticesRoom, settleNotices } from "./noticesFit.ts";
 import { useLasting } from "./lasting.ts";
 import {
-  besideChat,
-  chatOnBar,
   FLOAT_MAX,
   inToolbarRow,
   optionsLift,
@@ -184,7 +183,7 @@ import {
 } from "./optionsLayout.ts";
 import { OptionsFrameContext, type OptionsFrame } from "../features/measure/controls.tsx";
 import type { Rect } from "../components/popoverPlace.ts";
-import { Badge, FindButton, FitButton, FullscreenButton, HistoryLoading, PauseScreen, Stacked, UndoButtons, useAccentVars, useEscape, useNoPageZoom, usePreloadAndReopen, useRoomTitle, ViewButton } from "./RoomChrome.tsx";
+import { Badge, ChatButton, type ChatButtonState, FindButton, FitButton, FullscreenButton, HistoryLoading, panelAction, PauseScreen, Stacked, UndoButtons, useAccentVars, useEscape, useNoPageZoom, usePreloadAndReopen, useRoomTitle, ViewButton } from "./RoomChrome.tsx";
 import { DockHeaderActions, DockRow, FoldStatus, SAFE_PROBE_STYLE, useDockSummary, useLayoutHeight, useSafeAreas, type DockActions } from "./RoomDock.tsx";
 import { MAP_FOCUS_ATTRS, MAP_FOCUS_STYLE, MAP_GROUND, SCENE_GATE_STYLE, toolGround, toolOnBoard } from "./onBoard.ts";
 
@@ -372,9 +371,8 @@ function useOptionsBox(scale: number, toolbar: RefObject<HTMLElement | null>, li
  * - The panels move behind one Panels button that opens a sheet listing
  *   all of them as large buttons. Panel names are long words, so a row of
  *   them could show three at most, and a list shows every one at once. An
- *   open panel's sheet has a back button to that list. The panel of messages
- *   has a button of its own beside Panels where the toolbar has the room
- *   (optionsLayout.ts chatOnBar), and leads that list.
+ *   open panel's sheet has a back button to that list. Chat has a button of
+ *   its own in the top bar, at every size (RoomChrome.tsx ChatButton).
  * From 900 px up the tools fit, and the side panel's tabs stand in one
  * row, the most used first and the rest behind More, whose menu lists
  * them (pages/SideTabs.tsx).
@@ -653,8 +651,9 @@ function RoomPage() {
   useLayoutEffect(() => {
     if (!wide) ui.fitSplit(false);
   }, [wide, ui]);
-  // New messages and whispers mark Chat's button while it is not on screen.
-  const unread = useLogUnread(wide ? sideShows("log") : sheet?.id === "log");
+  // New messages and whispers mark Chat's button in the top bar while Chat is not on screen, and nothing else: one count, in one place.
+  const chatShown = wide ? sideShows(CHAT_PANEL) : sheet?.id === CHAT_PANEL;
+  const unread = useLogUnread(chatShown);
   // Others' rolls as toasts while the Dice panel is not on screen (docs/design/design-v1-dice.md 8.5), first in every screen this page draws, so its memory of the log lasts through them.
   const rollToasts = <RollToasts diceShown={wide ? sideShows("dice") : sheet?.id === "dice"} />;
   /** Whether a panel is on screen: in either pane of the side panel, or as the phone's sheet. */
@@ -666,7 +665,7 @@ function RoomPage() {
   const uploadWaiting = useJobWaiting() && role === "dm" ? 1 : 0;
   // Join requests waiting on the DM badge the same places (docs/design/design-v1-join-requests.md 2.3).
   const joinWaiting = useJoinRequestsRoom();
-  const badges: Record<string, number> = { log: unread, journal: journalUnread, dm: uploadWaiting + joinWaiting };
+  const badges: Record<string, number> = { journal: journalUnread, dm: uploadWaiting + joinWaiting };
   const badgeLabels: Record<string, string> = { dm: dmBadgeLabel(uploadWaiting, joinWaiting) };
   usePdfJobRoom();
   useTypedHold();
@@ -697,27 +696,56 @@ function RoomPage() {
   const pickerOpen = !wide && picker && !sheet;
   const closeSheets = useCallback(() => ui.closeSheets(), [ui]);
   const newMap = useCallback(() => void openNewScene(scope, ui, "map"), [scope, ui]);
+  // Chat's sheet belongs to its button in the top bar, which looks pressed for it, so Panels does not: it does for its list and for every other panel.
+  const chatSheet = sheet?.id === CHAT_PANEL;
+  const panelsPressed = pickerOpen || (sheet !== undefined && !chatSheet);
+  // Chat has a way back to the list only for someone who came from there (D-261225-562).
+  const [chatFromList, setChatFromList] = useState(false);
+  useLayoutEffect(() => {
+    if (mounted?.id !== CHAT_PANEL) setChatFromList(false);
+  }, [mounted?.id]);
   /*
    * A hidden sheet comes back in one tap, with focus on its title, in place
-   * of the list. The list opened by a key starts at its title, so Tab goes
-   * on into it (D-261222-077): a click with no pointer behind it on Panels
-   * while Panels has focus. A script's click elsewhere leaves focus where
-   * it is.
+   * of the list. Over Chat's own sheet Panels opens the list, as it does
+   * with nothing open. The list opened by a key starts at its title, so Tab
+   * goes on into it (D-261222-077): a click with no pointer behind it on
+   * Panels while Panels has focus. A script's click elsewhere leaves focus
+   * where it is.
    */
   const togglePanels = (e?: { detail: number; currentTarget: EventTarget | null }) => {
     if (mounted && !sheet) {
       focusNext.current = { kind: "panel" };
       ui.hideSheet(false);
-    } else if (sheet || pickerOpen) closeSheets();
+    } else if (panelsPressed) closeSheets();
     else {
+      if (sheet) {
+        ui.closePanel();
+        sheetOpener.current = openerNow();
+      }
       if (e?.detail === 0 && e.currentTarget !== null && e.currentTarget === document.activeElement) focusNext.current = { kind: "list" };
       setPicker(true);
     }
   };
-  // The panel of messages from its own button on a phone's toolbar: opened, or shown again with focus on its title as Panels brings a hidden sheet back, or closed where it shows. A key's press starts at its title too, so Tab goes on into it.
+  // The side panel as it stood before Chat came to it, by whichever way it came.
+  const beforeChat = useRef<BeforeChat | null>(null);
+  useLayoutEffect(() => {
+    if (wide && !chatShown) beforeChat.current = { tab: tabId, below: belowId, hidden: sidePanelHidden };
+  }, [wide, chatShown, tabId, belowId, sidePanelHidden]);
+  /*
+   * Chat from its button in the top bar. A press opens it, on a phone also
+   * where it is the hidden sheet, and a second one takes it away again: a
+   * phone's sheet closes, and the side panel goes back to what it showed.
+   * A key's press moves focus on to what it opened, so Tab goes into it. A
+   * pointer's leaves focus on the button, so the arrow keys still move the
+   * selected token. In place of another sheet it is what opened this one,
+   * so closing Chat gives focus back to it.
+   */
   const toggleChat = (e: ReactMouseEvent<HTMLButtonElement>) => {
-    if (sheet?.id === CHAT_PANEL) return closeSheets();
-    if (mounted?.id === CHAT_PANEL || (e.detail === 0 && e.currentTarget === document.activeElement)) focusNext.current = { kind: "panel" };
+    if (chatShown && !wide) return closeSheets();
+    if (chatShown) return leaveChat(ui, () => store.getState().local, CHAT_PANEL, beforeChat.current, (id) => panels.some((p) => p.id === id), INITIAL_LOCAL.tab);
+    if (mounted?.id === CHAT_PANEL || (e.detail === 0 && e.currentTarget === document.activeElement)) focusNext.current = { kind: "panel", id: CHAT_PANEL };
+    if (sheetOpen) sheetOpener.current = openerNow();
+    setChatFromList(false);
     ui.openPanel(CHAT_PANEL, { pane: "top" });
   };
   // Android's Back closes the sheet before it leaves the room (lib/backClose.ts).
@@ -870,14 +898,8 @@ function RoomPage() {
   const optionsDrawn = tool.Options !== undefined && optionsShown && !sheet && !pickerOpen;
   const named = !wide || touchFirst;
   const arrangementInput = { width, height, sidePanel: sideShown, panelWidth, safeLeft: safe.left, safeRight: safe.right, safeTop: safe.top, safeBottom: safe.bottom, toolbar: toolbarShape(tools, wide, hiddenToolCounts(hiddenTools)), named, dm: role === "dm" };
-  const arranged = optionsArrangement(arrangementInput);
-  // Messages take a button of their own beside Panels where the toolbar has the room. "View as a player" keeps its toolbar to what the DM checks there.
-  const chatPanel = preview ? undefined : panels.find((p) => p.id === CHAT_PANEL);
-  const chatButton = chatPanel !== undefined && chatOnBar(arrangementInput, arranged);
-  const optionsPlaceNow = besideChat(arranged, chatButton);
-  const optionsEdges = mergedEdges(arrangementInput, optionsPlaceNow.arrangement === "pair" ? PAIR : arrangementInput.toolbar, chatButton);
-  // With that button there, its badge counts the messages, and Panels counts what waits behind Panels alone.
-  const behindPanels = (chatButton ? 0 : unread) + journalUnread;
+  const optionsPlaceNow = optionsArrangement(arrangementInput);
+  const optionsEdges = mergedEdges(arrangementInput, optionsPlaceNow.arrangement === "pair" ? PAIR : arrangementInput.toolbar);
   /*
    * The pair's last tool and tuck (docs/design/design-v1-tool-options.md 5.2, 5.4),
    * this page's own, in its scope. Any way a tool becomes active makes it
@@ -1378,6 +1400,7 @@ function RoomPage() {
             focusNext.current = { kind: "panel", id: TIME_PANEL };
             ui.openPanel(TIME_PANEL, { pane: "top" });
           }}
+          chat={{ open: chatShown, unread, onPress: toggleChat }}
         />
         {/* The room's one main landmark, around the map and its focus target, so a screen reader's landmark list reaches the map. Everything in it is positioned out of the flow, so it has no size and nothing moves. It follows the top bar, the banner, in the page's order as on screen, so a screen reader hears the room's name first and Tab goes from the map on to the tool options beside it (D-261222-078). The options keep a region of their own below. */}
         <main>
@@ -1450,11 +1473,15 @@ function RoomPage() {
             shown={sheet !== undefined}
             inset={{ top: topInset, bottom: TOOLBAR }}
             onClose={() => ui.closePanel()}
-            onBack={() => {
-              focusNext.current = { kind: "tile", panelId: mounted.id };
-              ui.closePanel();
-              setPicker(true);
-            }}
+            onBack={
+              mounted.id === CHAT_PANEL && !chatFromList
+                ? undefined
+                : () => {
+                    focusNext.current = { kind: "tile", panelId: mounted.id };
+                    ui.closePanel();
+                    setPicker(true);
+                  }
+            }
             onHide={() => ui.hideSheet(true)}
             keeps={mounted.keeps}
             hideFocus={panelsRef}
@@ -1516,6 +1543,7 @@ function RoomPage() {
               grouped={role === "dm"}
               onPick={(id) => {
                 focusNext.current = { kind: "panel" };
+                setChatFromList(id === CHAT_PANEL);
                 ui.openPanel(id, { pane: "top" });
               }}
             />
@@ -1575,12 +1603,11 @@ function RoomPage() {
           onMenu={setToolbarMenu}
           popover={popoverInputs}
           toolbar={toolbarEl}
-          panelsOpen={sheet !== undefined || pickerOpen}
+          panelsOpen={panelsPressed}
           hiddenSheet={mounted && !sheet ? mounted.title : null}
           onPanels={togglePanels}
-          chat={chatPanel && chatButton ? { title: chatPanel.title, icon: chatPanel.icon, open: sheet?.id === CHAT_PANEL, unread, onPress: toggleChat } : null}
-          unread={behindPanels + uploadWaiting + joinWaiting}
-          unreadLabel={panelsButtonLabel(behindPanels, uploadWaiting, joinWaiting)}
+          unread={journalUnread + uploadWaiting + joinWaiting}
+          unreadLabel={panelsButtonLabel(journalUnread, uploadWaiting, joinWaiting)}
           panelsRef={panelsRef}
           sideHidden={wide && sidePanelHidden}
           sidePanelId={sidePanelId}
@@ -1791,9 +1818,9 @@ function MapArea(props: {
 /**
  * The top bar: the room name beside the DM's or the player's chip, a DM's
  * Undo and Redo, Find my token, the View button once Isometric is offered
- * (features/view/choice.ts), Fit map, and from 900 px up, and on a roomy
+ * (features/view/choice.ts), Fit map, from 900 px up, and on a roomy
  * phone layout (topBarFit.ts roomyBar), Full screen where the browser can
- * go full screen. The initiative strip sits in
+ * go full screen, and last Chat's button. The initiative strip sits in
  * its row or in a band of its own under it (`placement`,
  * features/encounter/band.ts). `compact` keeps only the tight gaps, the
  * name's way of giving way first, and the phase menu's absence, which a
@@ -1805,14 +1832,16 @@ function MapArea(props: {
  * chip leaves, the Now playing chip goes to its icon, the blackout notice
  * folds into the DM chip's place, the chip keeps its dot, Now playing leaves,
  * Full screen leaves, then the Phase menu, the turn chip's next faces, the
- * gaps' room, the View button, and last the turn chip's name and an overrun
- * timer's words. On a phone the DM chip's dot and Search's move to the
+ * gaps' room, the View button, the speaker, the turn chip's name and an
+ * overrun timer's words. On a phone the DM chip's dot and Search's move to the
  * Panels field come before the strip's move to the band, and on a roomy
  * one the band comes first and Full screen's leaving next. Each step's
- * part stays in reach: the DM menu holds the clock, Now playing and the
- * phases, the Menu and a key Full screen, the room's menu View. Undo and Redo
- * never leave (docs/design/design-v1-layout-hierarchy.md M2). The room name
- * shrinks to a few letters before any step.
+ * part stays in reach: the DM menu holds the clock, Now playing, the
+ * phases, the speaker, View and Floor, and the Menu and a key Full screen. Undo,
+ * Fit map and Chat never leave (docs/design/design-v1-layout-hierarchy.md
+ * M2), and Redo only after every other step, into the DM menu. The room name
+ * shrinks to a few letters before any step, but on a DM's phone a name cut
+ * under ROOM_NAME_PX takes the steps up to View's.
  *
  * The steps start over, in the same layout pass and before paint, whenever
  * what the bar holds changes (a fight starts or ends, whose turn, a
@@ -1837,6 +1866,7 @@ function TopBar(props: {
   /** This device's speaker, everywhere but in "view as a player". */
   speaker: boolean;
   openTime(): void;
+  chat: ChatButtonState;
 }) {
   const name = useRoomView((s) => s.view?.meta.name ?? "");
   const role = useRoomView((s) => s.you?.role);
@@ -1887,7 +1917,7 @@ function TopBar(props: {
   const volumeDialogOpen = useStore(dialogs, (s) => s.open?.what.t === "volume");
   const openVolumeDialog = useCallback((from: HTMLElement | null) => dialogs.setState({ open: { what: { t: "volume" }, returnFocus: from } }), [dialogs]);
   const stripIn = !fight ? "none" : places === "bar" ? "bar" : places === "either" ? "movable" : "none";
-  // A part hidden on this device takes its parts off the bar before the fit (topBarFit.ts shownBar): Sound's Now playing and speaker, Date and time's clock, Isometric view's View, which takes the view's gaps with it.
+  // A part hidden on this device takes its parts off the bar before the fit (topBarFit.ts shownBar): Sound's Now playing and speaker, Date and time's clock, Isometric view's View.
   const featureChoices = useFeatureChoicesHere();
   const isoShown = useModule("isometric");
   const soundShown = useModule("sound");
@@ -1904,7 +1934,6 @@ function TopBar(props: {
     blackout: dm && blackout,
     fullscreen: fullscreenOnBar({ phone: props.compact, roomy: props.roomy, supported: fullscreenSupported() }),
     phase: !props.compact && dm && phaseNames !== null,
-    gaps: iso,
     find: props.canFit && role === "player",
     view: iso && props.canFit,
     fit: props.canFit,
@@ -1938,8 +1967,8 @@ function TopBar(props: {
     () => ({ faces: shape.faces, nameCap: shape.nameCap, timerShort: shape.timerShort, yourTurn: shape.yourTurn }),
     [shape.faces, shape.nameCap, shape.timerShort, shape.yourTurn],
   );
-  // On a phone's bar, whose gaps are tight, the button before Full screen keeps its whole width.
-  const beforeFullscreen = props.compact && shape.fullscreen;
+  const gaveWay: GaveWay = { volume: content.volume && !shape.volume, view: content.view && shape.viewFold, floor: shape.floor === "menu", redo: !shape.redo };
+  const gaps = barGaps({ phone: props.compact, tight: shape.tight });
   const setBand = useBandStep();
   useLayoutEffect(() => setBand(shape.band), [setBand, shape.band]);
   const fold = useScoped(viewFoldSlot);
@@ -1953,7 +1982,7 @@ function TopBar(props: {
     if (!row) return;
     // The strip's place is the Room's (band.ts), which follows the band step a render later: measure only once it has.
     if (content.strip === "movable" && shape.band !== (props.placement === "band")) return;
-    // The last button tucks into the bar's padding by a negative margin (RoomChrome.tsx FitButton), which is room the row has, not overflow.
+    // The last button tucks into the bar's padding by a negative margin (RoomChrome.tsx ChatButton), which is room the row has, not overflow.
     const last = row.lastElementChild;
     const tuck = last ? Math.max(0, -parseFloat(getComputedStyle(last).marginRight) || 0) : 0;
     const overflow = row.scrollWidth - row.clientWidth - tuck;
@@ -1967,9 +1996,10 @@ function TopBar(props: {
     const chipSliver = chipName !== null && chipCut > 0 && chipName.clientWidth < 1.5 * (parseFloat(getComputedStyle(chipName).fontSize) || 0);
     // The room's name shrinks before anything else, so a part joining a roomy bar, or words beside a wide one's icons, would cut it with the row never overflowing.
     const nameCut = (props.roomy || !props.compact) && headingRef.current ? cutOff(headingRef.current) : 0;
-    const next = fitStep(record, key, { width: row.clientWidth, overflow, name: turnName, chipCut, chipSliver, nameCut }, steps, names);
+    const nameShort = props.compact && role === "dm" && headingRef.current !== null && cutOff(headingRef.current) > 0 && headingRef.current.clientWidth < ROOM_NAME_PX;
+    const next = fitStep(record, key, { width: row.clientWidth, overflow, name: turnName, chipCut, chipSliver, nameCut, nameShort }, steps, names);
     if (!sameRecord(next, record)) setRecord(next);
-  }, [content.strip, shape.band, props.placement, props.compact, props.roomy, strip, record, key, steps, names]);
+  }, [content.strip, shape.band, props.placement, props.compact, props.roomy, role, strip, record, key, steps, names]);
   const checkRef = useRef(check);
   useLayoutEffect(() => {
     checkRef.current = check;
@@ -2006,8 +2036,8 @@ function TopBar(props: {
         style={{
           display: "flex",
           alignItems: "center",
-          // A DM's phone fits the name, Undo, Redo and Fit only with tighter gaps, and the narrowest phones the View button only with tighter still. From 900 px up a full row takes a phone's gaps before the View button folds.
-          gap: props.compact ? theme.space(shape.tight ? 0.5 : 1.5) : theme.space(shape.tight ? 1.5 : 3),
+          // A DM's phone fits the name, Undo, Redo, Fit and Chat only with tighter gaps, and the narrowest phones only with tighter still. From 900 px up a full row takes a phone's gaps before the View button folds.
+          gap: gaps.gap,
           height: TOP_BAR,
         }}
       >
@@ -2017,7 +2047,7 @@ function TopBar(props: {
           ref={headingRef}
           tabIndex={-1}
           style={{
-            margin: 0,
+            margin: `0 ${gaps.afterName}px 0 ${gaps.beforeName}px`,
             fontSize: theme.font.input,
             fontWeight: theme.weight.bold,
             // A few letters and the ellipsis always show, so the bar still names the room (the owner's decision).
@@ -2037,9 +2067,9 @@ function TopBar(props: {
         </h1>
         {/* The chips open menus (docs/design/design-v1-qol.md 4, C1, C2 and C7). In its short form the blackout's crossed eye is the DM chip, whose menu leads with the blackout's items. */}
         {role === "dm" ? (
-          <DmChip dot={shape.dmDot} eye={shape.eye} eyeSlim={shape.eyeSlim} timeGaveWay={timeShown && clockText !== null && !shape.clock} nowPlayingGaveWay={soundShown && shape.nowPlaying === "off"} volumeGaveWay={content.volume && !shape.volume} chipRef={dmChipRef} onOpen={raiseFor.dm} />
+          <DmChip dot={shape.dmDot} eye={shape.eye} eyeSlim={shape.eyeSlim} timeGaveWay={timeShown && clockText !== null && !shape.clock} nowPlayingGaveWay={soundShown && shape.nowPlaying === "off"} gaveWay={gaveWay} chipRef={dmChipRef} onOpen={raiseFor.dm} />
         ) : role === "player" ? (
-          <YouChip dot={props.chipDot || shape.chipDot} volumeGaveWay={content.volume && !shape.volume} onOpen={raiseFor.you} />
+          <YouChip dot={props.chipDot || shape.chipDot} gaveWay={gaveWay} onOpen={raiseFor.you} />
         ) : null}
         {shape.blackout ? <BlackoutChip fallbackFocus={() => dmChipRef.current} onOpen={raiseFor.blackout} /> : null}
         {/* Below 900 px a step folds it into the Panels list's field, which is always there (topBarFit.ts searchPanels). */}
@@ -2049,15 +2079,16 @@ function TopBar(props: {
         {/* This device's sound beside the room's, at the bar's own gap (docs/design/design-v1-volume.md 3). */}
         {shape.volume ? <Speaker popover={!props.compact} dialogOpen={volumeDialogOpen} onOpen={raiseFor.volume} openDialog={openVolumeDialog} /> : null}
         {shape.clock ? role === "dm" ? <DmClockChip onOpenTime={props.openTime} onOpen={raiseFor.clock} /> : <ClockChip onOpen={props.openTime} /> : null}
-        {/* Once Isometric is offered, View or Fit always follows them on a scene, so they keep their whole width. */}
-        {props.undo ? <UndoButtons tuck={!(iso && props.canFit) && !beforeFullscreen} /> : null}
+        {props.undo ? <UndoButtons redo={shape.redo} /> : null}
         {shape.phase ? <PhaseMenu /> : null}
         {props.placement === "bar" ? <InitiativeStrip placement="bar" notice={notice} stripRef={setStrip} fit={stripFit} onTurn={onTurn} /> : null}
         {props.canFit && role === "player" ? <FindButton words={shape.findWords} /> : null}
         {shape.floor === "name" || shape.floor === "icon" ? <FloorButton form={shape.floor} arrow={shape.floorArrow} onOpen={setFloorOpen} /> : null}
         {content.view ? <ViewButton onOpen={setViewOpen} folded={shape.viewFold} words={shape.viewWords} /> : null}
-        {props.canFit ? <FitButton tuck={!beforeFullscreen} words={shape.fitWords} /> : null}
+        {props.canFit ? <FitButton words={shape.fitWords} /> : null}
         {shape.fullscreen ? <FullscreenButton /> : null}
+        {/* Once the role is known, as Search and the speaker. A preview's bar has it too, as that player's bar does. */}
+        {role === "dm" || role === "player" ? <ChatButton {...props.chat} /> : null}
       </div>
       {props.placement === "band" ? <InitiativeStrip placement="band" notice={notice} onTurn={onTurn} /> : null}
       <FightWatch />
@@ -2820,9 +2851,7 @@ function Toolbar(props: {
   toolbar: RefObject<HTMLElement | null>;
   panelsOpen: boolean;
   onPanels(): void;
-  /** The panel of messages as a button of its own before Panels, on a phone whose toolbar has the room (pages/optionsLayout.ts chatOnBar), or null. */
-  chat: { title: string; icon: IconName; open: boolean; unread: number; onPress(e: ReactMouseEvent<HTMLButtonElement>): void } | null;
-  /** What waits behind the Panels button on phones: unread messages, unless `chat` counts them on a button of its own, unread journal pages, a PDF upload and join requests. */
+  /** What waits behind the Panels button on phones: unread journal pages, a PDF upload and join requests. Unread messages stand on Chat's own button (RoomChrome.tsx ChatButton). */
   unread: number;
   /** What the count says to a screen reader, such as "2 unread, 1 upload waiting". */
   unreadLabel: string;
@@ -2910,23 +2939,6 @@ function Toolbar(props: {
     const to = toolbarButtonFor(swap.held, { pair, ids: layout.ids, inUse: props.tool });
     const button = to === PAIR_SECOND ? all.anchor.current : to === SETUP_BUTTON ? setup.anchor.current : to === HIDDEN_TOOLS_BUTTON ? back.anchor.current : props.toolbar.current?.querySelector<HTMLElement>(`[data-tool="${to}"]`);
     button?.focus();
-  });
-  // The same for the button of messages where the new row has no room for it: focus on it goes to Panels, whose list its tile leads.
-  const { chat, panelsRef } = props;
-  const chatRef = useRef<HTMLButtonElement>(null);
-  const chatDrawn = useRef(chat !== null);
-  const chatHadFocus = useRef(false);
-  if (chatDrawn.current !== (chat !== null)) {
-    chatDrawn.current = chat !== null;
-    chatHadFocus.current = chat === null && chatRef.current !== null && chatRef.current === document.activeElement;
-  }
-  useLayoutEffect(() => {
-    if (!chatHadFocus.current) return;
-    // The first time a page is wide its side panel may start hidden, and Panels then comes with the render after this one. Until something has the focus, it is still Panels' to take.
-    const lost = document.activeElement === null || document.activeElement === document.body;
-    if (panelsRef.current === null && lost) return;
-    chatHadFocus.current = false;
-    if (lost) panelsRef.current?.focus({ preventScroll: true });
   });
   const showItems = (parts: readonly HiddenPart[]): MenuItem[] =>
     parts.map((p) => {
@@ -3120,13 +3132,7 @@ function Toolbar(props: {
           </div>
         ) : null
       ) : (
-        <div style={{ flex: "none", display: "flex", alignItems: "center", gap: theme.space(1), height: "100%", paddingLeft: theme.space(1), borderLeft: `${theme.line.border}px solid ${theme.color.border}`, pointerEvents: "auto" }}>
-          {chat ? (
-            <ToolButton ref={chatRef} label={chat.title} action={panelAction(CHAT_PANEL)} active={chat.open} onClick={chat.onPress} size={inRow ? size : "panels"}>
-              <Stacked icon={<Icon name={chat.icon} size={TOOL_ICON_PX} />} text={chat.title} />
-              <Badge count={chat.unread} corner />
-            </ToolButton>
-          ) : null}
+        <div style={{ flex: "none", display: "flex", alignItems: "center", height: "100%", paddingLeft: theme.space(1), borderLeft: `${theme.line.border}px solid ${theme.color.border}`, pointerEvents: "auto" }}>
           <ToolButton ref={props.panelsRef} label="Panels" active={props.panelsOpen} onClick={props.onPanels} describedBy={props.hiddenSheet ? `${ids}-sheet` : undefined} size={inRow ? size : "panels"}>
             <Stacked icon={panelsIcon} text="Panels" />
             <Badge count={props.unread} corner label={props.unreadLabel} />
@@ -3246,11 +3252,6 @@ function panelTile(panelId: string): string {
   return `panel-${panelId}`;
 }
 
-/** The mark a panel's tile and its own button on a phone's toolbar share (`data-rvtt-action`), so the check of control names counts the two as one action. */
-function panelAction(panelId: string): string {
-  return `panel:${panelId}`;
-}
-
 /** A pick on the list drawn under a panel during its swipe back, which no press reaches. */
 function noPick(): void {}
 
@@ -3260,7 +3261,7 @@ function noOpen(): void {}
 /**
  * Every panel the role has, as large buttons, for the phone's Panels sheet:
  * card rows (components/Row.tsx), the open panel in the pressed look.
- * `grouped` labels a DM's groups, "In play", "Run the table" and "Prepare", with Menu after
+ * `grouped` labels a DM's groups, "In play", "Run the table" and "Prepare", with Chat and Menu after
  * a plain divider, so a DM finds a panel for preparing without reading the
  * ones for play. The labels are items that span the grid, so it stays one
  * list named "Panels" and its tiles keep their names.
@@ -3387,8 +3388,6 @@ function ToolButton(props: {
   tool?: string;
   /** The part of the app the tool is, as `data-part` (features/modules/gate.ts partMark), for the parts' e2e probes. */
   part?: ModuleId | null;
-  /** What it does, as `data-rvtt-action`, where another control on the page does the same under the same name (panelAction). */
-  action?: string;
   children: ReactNode;
 }) {
   const popup = props.popup ?? props.keysMenu;
@@ -3419,7 +3418,6 @@ function ToolButton(props: {
         type="button"
         {...onBoard.attrs}
         data-tool={props.tool}
-        data-rvtt-action={props.action}
         {...(props.part ? partMark(props.part) : null)}
         data-active={props.active}
         aria-pressed={expanded === undefined && !popup ? props.active : undefined}

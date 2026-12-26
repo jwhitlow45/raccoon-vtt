@@ -69,6 +69,9 @@ function menuView(over: Partial<DmMenuView> = {}): DmMenuView {
     time: { text: "Day 4, 8:00 PM", name: "Time: Day 4" },
     nowPlaying: true,
     volume: "80%",
+    view: "Top-down",
+    floor: "Ground floor",
+    redo: { what: "your last play or board change", off: false },
     movingTo: null,
     revealing: null,
     outShown: false,
@@ -92,12 +95,15 @@ const KINDS = {
   time: true,
   nowPlaying: true,
   volume: true,
+  view: true,
+  floor: true,
+  redo: true,
   endBlackout: true,
   showPlayers: true,
 } as const satisfies Record<DmItemKind, true>;
 
-/** The kinds that stand in for a part of the bar that gave way: the search reaches each elsewhere, Volume in This device (docs/design/design-v1-volume.md 3). */
-const UNSEARCHED: readonly string[] = ["time", "nowPlaying", "volume"];
+/** The kinds that stand in for a part of the bar that gave way: the search reaches each elsewhere, Volume in This device (docs/design/design-v1-volume.md 3), and Redo, View and Floor by what each does. */
+const UNSEARCHED: readonly string[] = ["time", "nowPlaying", "volume", "view", "floor", "redo"];
 
 const dmCtx = ctxOf(DM_VIEW(), { dmMenu: AT_PLAY });
 const patCtx = ctxOf(PAT_VIEW());
@@ -163,7 +169,7 @@ describe("the catalogs' entries (design-v1-qol.md 5, What keeps it current)", ()
 });
 
 describe("the DM menu's items (design-v1-qol.md 5, Acting and 6)", () => {
-  test("every kind the menu draws is one row with its twin, but Time, Now playing and Volume", () => {
+  test("every kind the menu draws is one row with its twin, but those that stand in for the bar's own", () => {
     const drawn = new Set([...itemsOf(dmMenuSections(AT_PLAY)), ...itemsOf(dmMenuSections(IN_BLACKOUT))].map((i) => i.kind));
     assert.deepEqual([...drawn].sort(), Object.keys(KINDS).sort(), "the two views draw every kind");
     const searched = Object.keys(KINDS).filter((k) => !UNSEARCHED.includes(k));

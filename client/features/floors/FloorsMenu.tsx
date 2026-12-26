@@ -99,7 +99,7 @@ export function FloorsMenuBody(props: { onDone(): void }) {
   );
 }
 
-/** Floors as a bottom sheet, a centered card from 600 px up: the phone's Floor button opens it, and the Menu panel's Floor row where the bar folded the button away. */
+/** Floors as a bottom sheet, a centered card from 600 px up: the phone's Floor button opens it, and where the bar folded the button away, Floor in the menu of the DM's or the player's chip, and the Menu panel's Floor row. */
 export function FloorsSheetDialog(props: { opener?: RefObject<HTMLElement | null>; onClose(): void }) {
   return (
     <SheetDialog title={FLOORS_GROUP} opener={props.opener} onClose={props.onClose} width={theme.layout.dialog.sm}>

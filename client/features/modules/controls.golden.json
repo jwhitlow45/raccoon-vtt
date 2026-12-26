@@ -1837,7 +1837,10 @@
   },
   "Journal / a page open in the panel / player": {},
   "Chip menus / the DM menu / dm": {
+    "div[role=menuitem] \"Redo Your last play or board change\"": "core",
     "div[role=menuitem] \"Volume 100%\"": "core",
+    "div[role=menuitem] \"View Top-down\"": "isometric",
+    "div[role=menuitem] \"Floor Ground floor\"": "core",
     "div[role=menuitem] \"Show a handout…\"": "core",
     "div[role=menuitemcheckbox] \"Black out players' screens\"": "core",
     "div[role=menuitemcheckbox] \"Follow me\"": "core",
@@ -1897,7 +1900,6 @@
     "button \"Token\"": "core",
     "button \"Initiative\"": "core",
     "button \"Dice\"": "core",
-    "button \"Chat\"": "core",
     "button \"Journal\"": "journal",
     "button \"Areas\"": "areas",
     "button \"DM\"": "core",
@@ -1909,6 +1911,7 @@
     "button \"Characters\"": "core",
     "button \"Outliner\"": "outliner",
     "button \"Library\"": "core",
+    "button \"Chat\"": "core",
     "button \"Menu\"": "core"
   },
   "This device / every section / player": {
@@ -1957,7 +1960,6 @@
     "button \"Token\"": "core",
     "button \"Initiative\"": "core",
     "button \"Dice\"": "core",
-    "button \"Chat\"": "core",
     "button \"Characters\"": "core",
     "button \"Journal\"": "journal",
     "button \"Areas\"": "areas",
@@ -1965,6 +1967,7 @@
     "button \"Time\"": "time",
     "button \"Outliner\"": "outliner",
     "button \"Library\"": "core",
+    "button \"Chat\"": "core",
     "button \"Menu\"": "core"
   }
 }

@@ -23,8 +23,8 @@ describe("the chips' words (docs/design/design-v1-qol.md 4, Words)", () => {
     for (const word of [...Object.values(CHIP_WORDS), ...Object.values(DM_MENU_HEADINGS)]) assert.doesNotMatch(word, /[\u2014;]/, word);
   });
 
-  test("the speaker's row leads the DM menu under This device, never the word Volume twice (docs/design/design-v1-volume.md 3, D-261108-382 and 386)", () => {
-    assert.equal(DM_MENU_SECTIONS[0], "thisDevice");
+  test("Redo and then This device's rows, which stand in for the bar's own, lead the DM menu, never the word Volume twice (docs/design/design-v1-volume.md 3, D-261108-382 and 386)", () => {
+    assert.deepEqual(DM_MENU_SECTIONS.slice(0, 2), ["changes", "thisDevice"]);
     assert.deepEqual(DM_MENU_SECTIONS.slice(-2), ["time", "nowPlaying"], "Time and Now playing stay last");
     assert.equal(DM_MENU_HEADINGS.thisDevice, "This device");
     assert.equal(CHIP_WORDS.volume, "Volume");

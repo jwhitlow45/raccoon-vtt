@@ -40,7 +40,7 @@ import {
  */
 
 /** A player's You menu's items (design-v1-qol.md 4, C7, and design-v1-volume.md 3 for Volume). */
-export type YouItemKind = "newCharacter" | "sheet" | "volume" | "xcard";
+export type YouItemKind = "newCharacter" | "sheet" | "volume" | "view" | "floor" | "xcard";
 
 /** What a run opened, which the room's chip dialogs or the preview draw (ChipMenus.tsx). */
 export type ChipOpen =
@@ -48,6 +48,8 @@ export type ChipOpen =
   | { t: "time" }
   | { t: "nowPlaying" }
   | { t: "volume" }
+  | { t: "view" }
+  | { t: "floor" }
   | { t: "xcard" }
   | { t: "viewAs"; memberId: string; name: string }
   | { t: "sheet"; characterId: string }
@@ -55,7 +57,7 @@ export type ChipOpen =
 
 /** The room as a run reaches it. The menu builds one over its Room, and the search over its own. */
 export type ChipEnv = {
-  actions: Pick<RoomActions, "dispatch" | "newId" | "sendEph">;
+  actions: Pick<RoomActions, "dispatch" | "newId" | "sendEph" | "redo">;
   notify(text: string, tone: Toast["tone"]): void;
   /** What a move reads of the room (scenes/movePlayers.ts). */
   moveRoom: MoveRoom;
@@ -154,8 +156,16 @@ export const SCENE_GONE = "That scene was deleted.";
 const DONE: ChipRunResult = { t: "done" };
 const OPENED: ChipRunResult = { t: "opened" };
 
+/**
+ * What the bar folded into its chip's menu, each as the words at its
+ * row's end, or null while it stands on the bar: the speaker's value, "80%"
+ * or "Muted" (docs/design/design-v1-volume.md 3), the view this device
+ * shows, and the floor.
+ */
+export type BarRows = { volume: string | null; view: string | null; floor: string | null };
+
 /** The DM's view as the DM menu reads it. Every field is the room's own, `view` being the optimistic one. */
-export type DmMenuView = {
+export type DmMenuView = BarRows & {
   blackout: boolean;
   follow: boolean;
   /** The scene the DM looks at. */
@@ -184,8 +194,8 @@ export type DmMenuView = {
   time: { text: string; name: string } | null;
   /** Now playing's chip gave way from the bar (the sound layout's SL-C). */
   nowPlaying: boolean;
-  /** The speaker's value, "80%" or "Muted", while it gave way from the bar (docs/design/design-v1-volume.md 3), else null. */
-  volume: string | null;
+  /** Redo gave way from the bar: what it would bring back, in the button's own words, and whether it can. Else null. */
+  redo: { what: string; off: boolean } | null;
   /** What moving the players to `viewing` asks first (movePlayers.ts moveQuestion), or null where it goes at once. */
   moveAsks: string | null;
   /** The scene a move this page sent is going to, before the server answers (movePlayers.ts movingPlayersTo). */
@@ -304,8 +314,8 @@ export function blackoutItems(view: DmMenuView): ChipItem[] {
 
 /**
  * The DM menu (design-v1-qol.md 4, C1, D-261106-121): during a blackout its two items
- * first, above a line, then This device's Volume where the speaker gave
- * way (docs/design/design-v1-volume.md 3, D-261108-382), Handouts,
+ * first, above a line, then Redo and This device's Volume, View and Floor
+ * where they gave way (docs/design/design-v1-volume.md 3, D-261108-382), Handouts,
  * Players' screens, Map phase, Preview, and the chips that gave way from
  * the bar. A section shows only while it holds something.
  */
@@ -318,7 +328,8 @@ export function dmMenuSections(view: DmMenuView): ChipSection[] {
     if (items.length > 0) sections.push({ key, heading: DM_MENU_HEADINGS[key], ...(separator && sections.length === 1 ? { separator: true } : {}), items });
   };
 
-  if (view.volume !== null) section("thisDevice", [volumeItem(view.volume)]);
+  if (view.redo) section("changes", [{ id: "redo", kind: "redo", title: CHIP_WORDS.redo, role: "action", description: sentenceCase(view.redo.what), disabled: view.redo.off, run: redoRun }]);
+  section("thisDevice", barItems(view));
 
   // Handouts: Hide what shows, newest first, then up to three recent ones that do not show, then the form.
   const showing = Object.values(view.handouts)
@@ -389,10 +400,22 @@ export function dmMenuSections(view: DmMenuView): ChipSection[] {
   return sections;
 }
 
-/** The speaker that left the bar, as a row: it opens the same card or sheet, never This device (no jump rows). */
-function volumeItem(note: string): ChipItem {
-  return { id: "volume", kind: "volume", title: CHIP_WORDS.volume, role: "action", note, run: openRun({ t: "volume" }) };
+/** What left the bar, as rows: each opens the card or sheet its button does, never a panel (no jump rows). */
+function barItems(rows: Partial<BarRows>): ChipItem[] {
+  const row = (kind: keyof BarRows, part?: ModuleId): ChipItem[] => {
+    const note = rows[kind] ?? null;
+    return note === null ? [] : [{ id: kind, kind, title: CHIP_WORDS[kind], role: "action", note, ...(part ? { part } : null), run: openRun({ t: kind }) }];
+  };
+  return [...row("volume"), ...row("view", "isometric"), ...row("floor")];
 }
+
+const sentenceCase = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);
+
+/** The same press as the bar's Redo. */
+const redoRun: ChipRun = (env) => {
+  env.actions.redo({ control: "dm-menu-redo" });
+  return DONE;
+};
 
 function openRun(what: ChipOpen): ChipRun {
   return (env) => {
@@ -447,7 +470,7 @@ function reshowRun(entry: RecentHandout, room: RecentRoom): ChipRun {
 }
 
 /** A player's view as the You menu reads it: their own member and the characters their projection holds. */
-export type YouMenuView = {
+export type YouMenuView = Partial<BarRows> & {
   memberId: string;
   member: Pick<Member, "name"> | undefined;
   /** A player's projection leaves out the owners of a character that is not theirs (`ownerIds ?? []`). */
@@ -456,8 +479,6 @@ export type YouMenuView = {
   makes?: boolean;
   /** The DM viewing as this player, where the X-card cannot be sent (XCardButton.tsx). */
   preview: boolean;
-  /** The speaker's value while it gave way from the bar, as DmMenuView's. The search's You menu leaves it out. */
-  volume?: string | null;
 };
 
 /** Said on the X-card item in a preview, as the Menu panel's X-card says it. */
@@ -466,8 +487,8 @@ export const XCARD_PREVIEW = "Not available while viewing as a player.";
 /**
  * A player's You menu (design-v1-qol.md 4, C7), headed with their name: Make
  * your character while that is their next step, each character they own, by
- * name, opening its sheet, Volume while the speaker gave way from the bar,
- * then X-card…. Only the characters their
+ * name, opening its sheet, what gave way from the bar (BarRows, which the
+ * search's You menu leaves out), then X-card…. Only the characters their
  * projection lists with them among its owners.
  */
 export function youMenuSections(view: YouMenuView): ChipSection[] {
@@ -482,7 +503,7 @@ export function youMenuSections(view: YouMenuView): ChipSection[] {
       items: [
         ...(view.makes ? [{ id: "newCharacter", kind: "newCharacter", title: CHIP_WORDS.makeCharacter, role: "action", run: openRun({ t: "newCharacter" }) } satisfies ChipItem] : []),
         ...own.map((c): ChipItem => ({ id: `sheet:${c.id}`, kind: "sheet", title: sheetOf(c.name), role: "action", run: openRun({ t: "sheet", characterId: c.id }) })),
-        ...(view.volume ? [volumeItem(view.volume)] : []),
+        ...barItems(view),
         { id: "xcard", kind: "xcard", title: CHIP_WORDS.xcard, role: "action", ...(view.preview ? { disabled: true, description: XCARD_PREVIEW } : {}), run: openRun({ t: "xcard" }) },
       ],
     },

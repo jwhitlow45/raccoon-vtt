@@ -208,6 +208,7 @@
   },
   "topBar": {
     "blackout": "core",
+    "chat": "core",
     "clock": "time",
     "dot": "core",
     "find": "core",

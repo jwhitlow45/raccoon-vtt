@@ -5,10 +5,11 @@ import { holds } from "#shared/propertyTestutil.ts";
 import { fitKey, fitStep, nameSteps, sameRecord, shapeOf, SIGN_STEPS, stepsFor, WORD_STEPS, type BarContent, type BarStep, type FitMeasure, type FitRecord } from "./topBarFit.ts";
 
 /*
- * A bar that is not roomy (topBarFit.ts roomyBar) gives way exactly as it
- * did before any bar was: the same steps, in the same order, for any
- * content and any run of measures, whatever the row cuts off the room's
- * name. A bar from 900 px up takes the words off beside its icons before
+ * A bar that is not roomy (topBarFit.ts roomyBar) gives way as it did
+ * before any bar was: the same steps, in the same order, for any content
+ * and any run of measures, whatever the row cuts off the room's name. A
+ * DM's phone alone folds Redo after them, and takes the steps up to View's
+ * while its room name is short. A bar from 900 px up takes the words off beside its icons before
  * anything else, and past them the steps it took before it had any.
  */
 
@@ -19,22 +20,27 @@ function before(c: BarContent): BarStep[] {
     ["blackoutFold", dm && c.blackout],
     ["dmDot", dm && !c.blackout],
     ["searchPanels", c.search],
-    ["band", c.strip === "movable"],
     ["nowPlayingOff", dm && c.nowPlaying],
-    ["tightGaps", c.gaps],
+    ["tightGaps", true],
+    ["band", c.strip === "movable"],
     ["viewFold", c.view || c.floor],
     ["volumeFold", c.volume],
     ["eyeSlim", dm && c.blackout],
+    ["redoFold", dm],
   ];
   return list.filter(([, has]) => has).map(([step]) => step);
 }
 
-/** The steps taken before roomy bars: the next one while the row overflows, and Search's move and the tight gaps for a player's cut name. */
-function takenBefore(steps: readonly BarStep[], taken: number, m: FitMeasure): number {
+/** The steps past which a DM's short room name takes nothing, and the band, which no name takes. */
+const NOT_FOR_A_NAME: readonly BarStep[] = ["band", "volumeFold", "eyeSlim", "redoFold"];
+
+/** The steps taken before roomy bars: the next one while the row overflows, and Search's move and the tight gaps for a player's cut name. A DM's bar cuts no chip's name, and its short room name takes every step but NOT_FOR_A_NAME. */
+function takenBefore(c: BarContent, steps: readonly BarStep[], taken: number, m: FitMeasure): number {
   const step = steps[taken];
   if (step === undefined) return taken;
   if (m.overflow > 0) return taken + 1;
-  return (m.chipCut ?? 0) > 0 && (step === "searchPanels" || step === "tightGaps") ? taken + 1 : taken;
+  const forName = c.role === "dm" ? m.nameShort === true && !NOT_FOR_A_NAME.includes(step) : (m.chipCut ?? 0) > 0 && (step === "searchPanels" || step === "tightGaps");
+  return forName ? taken + 1 : taken;
 }
 
 const contents: fc.Arbitrary<BarContent> = fc.record({
@@ -47,7 +53,6 @@ const contents: fc.Arbitrary<BarContent> = fc.record({
   blackout: fc.boolean(),
   fullscreen: fc.boolean(),
   phase: fc.constant(false),
-  gaps: fc.boolean(),
   find: fc.boolean(),
   view: fc.boolean(),
   fit: fc.boolean(),
@@ -66,7 +71,11 @@ const measures: fc.Arbitrary<FitMeasure> = fc.record({
   name: fc.constant(null),
   chipCut: fc.constantFrom(0, 0, 7),
   nameCut: fc.constantFrom(0, 30),
+  nameShort: fc.boolean(),
 });
+
+/** The measures TopBar takes of a role's phone: only a player's chip holds a name to cut, and only a DM's bar asks whether the room's is short. */
+const measuredFor = (c: BarContent, m: FitMeasure): FitMeasure => (c.role === "dm" ? { ...m, chipCut: 0 } : { ...m, nameShort: false });
 
 /** A bar from 900 px up, with every part it can have. */
 const wideContents: fc.Arbitrary<BarContent> = fc
@@ -89,13 +98,14 @@ function wideBefore(c: BarContent): BarStep[] {
     ["phaseOff", dm && c.phase],
     ["floorIcon", c.floor],
     ["facesNone", strip && c.faces > 0],
-    ["tightGaps", c.gaps],
+    ["tightGaps", true],
     ["viewFold", c.view || c.floor],
     ["volumeFold", c.volume],
     ["turnName", strip],
     ["timerShort", strip && c.timerOver],
     ["yourTurnOff", strip && c.yourTurn],
     ["eyeSlim", dm && c.blackout],
+    ["redoFold", dm],
   ];
   return list.filter(([, has]) => has).map(([step]) => step);
 }
@@ -121,7 +131,9 @@ describe("a bar from 900 px up", () => {
         const whole = shapeOf(c, key, null);
         let record: FitRecord | null = null;
         let taken = 0;
-        for (const m of run) {
+        for (const each of run) {
+          // From 900 px up nothing asks whether the name is short.
+          const m = { ...each, nameShort: false };
           const next: FitRecord = fitStep(record, key, m, steps, nameSteps(c));
           const cut = (m.chipCut ?? 0) > 0 || (m.nameCut ?? 0) > 0;
           if (taken < steps.length && (m.overflow > 0 || (cut && taken < words))) taken++;
@@ -142,7 +154,7 @@ describe("a bar that is not roomy", () => {
     holds(
       fc.property(contents, (c) => {
         assert.deepEqual(stepsFor(c), before(c));
-        assert.deepEqual(nameSteps(c), ["searchPanels", "tightGaps"]);
+        assert.deepEqual(nameSteps(c), c.role === "dm" ? ["blackoutFold", "dmDot", "searchPanels", "nowPlayingOff", "tightGaps", "viewFold"] : ["searchPanels", "tightGaps"]);
       }),
       500,
     );
@@ -154,9 +166,10 @@ describe("a bar that is not roomy", () => {
         const steps = stepsFor(c);
         let record: FitRecord | null = null;
         let taken = 0;
-        for (const m of run) {
+        for (const each of run) {
+          const m = measuredFor(c, each);
           const next: FitRecord = fitStep(record, "k", m, steps, nameSteps(c));
-          taken = takenBefore(steps, taken, m);
+          taken = takenBefore(c, steps, taken, m);
           assert.equal(next.taken, taken);
           record = sameRecord(next, record) ? record : next;
         }

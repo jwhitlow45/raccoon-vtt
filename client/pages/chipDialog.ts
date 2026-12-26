@@ -3,7 +3,7 @@ import { scopeSlot } from "../state/scope.ts";
 import type { ChipOpen } from "./chipMenus.ts";
 
 /** A dialog a chip's menu, the DM panel or the search opened in the room, and where focus goes back when it closes. */
-export type ChipDialog = { what: Extract<ChipOpen, { t: "handout" | "time" | "xcard" | "nowPlaying" | "volume" }>; returnFocus: HTMLElement | null };
+export type ChipDialog = { what: Extract<ChipOpen, { t: "handout" | "time" | "xcard" | "nowPlaying" | "volume" | "view" | "floor" }>; returnFocus: HTMLElement | null };
 
 /**
  * The one such dialog open in this Room, drawn by ChipDialogs

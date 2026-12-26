@@ -266,8 +266,9 @@ export function ViewMenuBody(props: { choice: ViewChoiceState; steadyTurns?: boo
 
 /**
  * The View menu as a bottom sheet, a centered card from 600 px up: the
- * phone's View button opens it, and the room's menu's View row where the
- * narrowest phone's bar folded the button away.
+ * phone's View button opens it, and where the bar folded the button
+ * away, View in the menu of the DM's or the player's chip, and the room's
+ * menu's View row.
  */
 export function ViewSheetDialog(props: { choice: ViewChoiceState; opener?: RefObject<HTMLElement | null>; onClose(): void }) {
   return (

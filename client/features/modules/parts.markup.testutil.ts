@@ -503,10 +503,10 @@ function useMenuShows() {
   return useHiddenHere("menu").map((p) => ({ id: p.id, label: p.label, show: p.show }));
 }
 
-/** The DM menu as the DM chip draws it open (ChipMenus.tsx DmMenuBody), its Time item there while Date and time shows, as Room passes it (D-261127-631). */
+/** The DM menu as the DM chip draws it open (ChipMenus.tsx DmMenuBody), its Time and View items there while their parts show, as Room passes them (D-261127-631). */
 function DmMenu() {
   const host = useChipHost(OPEN_MENU as never);
-  const view = useDmMenuView(useModule("time"), true, null, true);
+  const view = { ...useDmMenuView(useModule("time"), true, null), volume: "100%", view: useModule("isometric") ? "Top-down" : null, floor: "Ground floor", redo: { what: "your last play or board change", off: false } };
   const env = useChipEnv(() => null);
   const shows = useMenuShows();
   return createElement(ChipMenuBody, { host, env, label: CHIP_WORDS.dmMenuName, sections: [...dmMenuSections(view), ...showSection(shows)], mark: "dm" });

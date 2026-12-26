@@ -33,15 +33,18 @@ import { onOff } from "./write.ts";
  */
 
 /**
- * The DM menu's kinds the search finds. Time, Now playing and Volume stand
- * in for the bar's parts that gave way, and the search reaches those
- * elsewhere: Time and Now playing as panels (design-v1-qol.md 5, What it
- * finds), Volume as This device's own rows (docs/design/design-v1-volume.md 3).
+ * The DM menu's kinds the search finds. The rest stand in for the bar's
+ * parts that gave way, and the search reaches those elsewhere: Time and Now
+ * playing as panels (design-v1-qol.md 5, What it finds), Volume as This
+ * device's own rows (docs/design/design-v1-volume.md 3), and Redo, View and
+ * Floor by what each does.
  */
-export type SearchedItemKind = Exclude<DmItemKind, "time" | "nowPlaying" | "volume">;
+export type SearchedItemKind = Exclude<DmItemKind, "time" | "nowPlaying" | "volume" | "view" | "floor" | "redo">;
+
+const UNSEARCHED: ReadonlySet<ChipItem["kind"]> = new Set(["time", "nowPlaying", "volume", "view", "floor", "redo", "cancel", "sheet", "xcard", "show"]);
 
 export function searchedKind(kind: ChipItem["kind"]): kind is SearchedItemKind {
-  return kind !== "time" && kind !== "nowPlaying" && kind !== "volume" && kind !== "cancel" && kind !== "sheet" && kind !== "xcard" && kind !== "show";
+  return !UNSEARCHED.has(kind);
 }
 
 const dm = (anchor: string): SearchRoute => ({ panel: "dm", anchor });
@@ -149,6 +152,9 @@ export function dmMenuViewOf(state: Pick<RoomView, "view" | "sceneId">): DmMenuV
     time: null,
     nowPlaying: false,
     volume: null,
+    view: null,
+    floor: null,
+    redo: null,
     moveAsks: view && viewing ? moveQuestion(viewing, { viewingId: viewing.id, sight: sightOf(view) }) : null,
     movingTo: null,
     revealing: null,

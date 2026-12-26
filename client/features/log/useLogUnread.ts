@@ -36,14 +36,14 @@ function writeSeen(key: string, id: string | null): void {
 }
 
 /**
- * Chat's unread count for the Room page's buttons, and a toast for each
+ * Chat's unread count for its button in the top bar, and a toast for each
  * whisper to this member that arrives while Chat is not showing
  * (unread.ts), with Reply for an answer to whoever sent it, and to nobody
  * else. "View as a player" sends nothing, so there it has none. While Chat
  * shows, a whisper waits in Chat instead until it has been in view
  * (waiting.ts), so it is told in one place and never in both.
  * `logVisible` is whether Chat is on screen now: a phone's Chat sheet, or
- * the side panel's Chat tab.
+ * Chat in the side panel.
  */
 export function useLogUnread(logVisible: boolean): number {
   // What the server wrote, and never this device's own message on its way: that borrows an id a whisper may come in under, which a cursor past it would then skip. A view as a player has no other log than its own.

@@ -27,10 +27,14 @@ import { useLibrary } from "../features/images/library.ts";
 import { moveQuestion, movingPlayersTo } from "../features/scenes/movePlayers.ts";
 import { stepOf } from "../features/nextStep/nextStep.ts";
 import { useMovePlayers } from "../features/scenes/useMovePlayers.ts";
+import { FloorsSheetDialog } from "../features/floors/FloorsMenu.tsx";
+import { useShownFloor } from "../features/floors/useFloors.ts";
 import { useVolumeNote, VolumeDialog } from "../features/sound/device/Speaker.tsx";
 import { NowPlayerDialog } from "../features/sound/mini/NowChip.tsx";
 import { characterPageSlot, openCharacterPage, openNewCharacter } from "../features/tokens/characterPage.ts";
 import { SheetDialog } from "../features/tokens/SheetDialog.tsx";
+import { VIEW_NAMES } from "../features/view/choice.ts";
+import { useRoomViewChoice, ViewSheetDialog } from "../features/view/ViewMenu.tsx";
 import { XCardCard } from "../features/xcard/XCardButton.tsx";
 import type { AssetRow } from "../lib/api.ts";
 import { ASKS } from "../lib/doubleTap.ts";
@@ -52,6 +56,7 @@ import {
   showSection,
   youMenuSections,
   type ChipAct,
+  type BarRows,
   type ChipAnswer,
   type ChipAsk,
   type ChipEnv,
@@ -66,6 +71,7 @@ import { useHiddenHere } from "../features/modules/Gate.tsx";
 import { useShowSaid } from "../features/modules/ShowFocus.tsx";
 import { CHIP_WORDS, youChipName } from "./chipWords.ts";
 import { memberDotStyle } from "./onBoard.ts";
+import { usePlayHistory } from "./playHistory.ts";
 
 /*
  * The top bar's chips that open something (docs/design/design-v1-qol.md 4,
@@ -95,7 +101,7 @@ export function ChipButton(props: {
   tip?: string;
   alert?: boolean;
   round?: boolean;
-  /** A round form without its caret, its mark centered at the dot's width: the crossed eye at the top bar's last step (topBarFit.ts eyeSlim). */
+  /** A round form without its caret, its mark centered at the dot's width: the crossed eye where the top bar slims it (topBarFit.ts eyeSlim). */
   slim?: boolean;
   /** A player's name gives way to the bar's buttons, cut with an ellipsis, down to its dot (features section 13). */
   shrink?: boolean;
@@ -206,7 +212,8 @@ export function useChipEnv(returnFocus: () => HTMLElement | null): ChipEnv {
  * by the DM menu's Now playing while the chip is off the bar
  * (docs/design/design-v1-sound-layout.md 5.3), and the speaker's Volume
  * the same way (docs/design/design-v1-volume.md 3). One at a time, in the
- * room's scope, so the search's twins open the same ones.
+ * room's scope, so the search's twins open the same ones. View and Floors
+ * are the sheets the bar's own buttons open.
  */
 export function ChipDialogs(props: { openTime(): void }) {
   const store = useScoped(chipDialogSlot);
@@ -233,7 +240,13 @@ export function ChipDialogs(props: { openTime(): void }) {
   }
   if (open.what.t === "xcard") return <XCardSheet opener={opener} onClose={close} />;
   if (open.what.t === "volume") return <VolumeDialog opener={opener} onClose={close} />;
+  if (open.what.t === "view") return <ViewDialog opener={opener} onClose={close} />;
+  if (open.what.t === "floor") return <FloorsSheetDialog opener={opener} onClose={close} />;
   return <NowPlayerDialog opener={opener} onClose={close} />;
+}
+
+function ViewDialog(props: { opener: RefObject<HTMLElement | null>; onClose(): void }) {
+  return <ViewSheetDialog choice={useRoomViewChoice()} {...props} />;
 }
 
 /** A player's X-card from their You menu: the Menu panel's small card, in a sheet of its own (design-v1-qol.md 4, C7). */
@@ -540,6 +553,9 @@ const ACT_SIGNS: Readonly<Record<ChipAct, IconName>> = {
   time: "time",
   nowPlaying: "music",
   volume: "volume",
+  view: "viewTopDown",
+  floor: "floors",
+  redo: "redo",
   newCharacter: "characters",
   sheet: "characters",
   xcard: "about",
@@ -622,11 +638,11 @@ export function useBlackoutShown(): boolean {
  * The DM's view as the DM menu reads it (chipMenus.ts DmMenuView), for the
  * menu while it is open and the search's twins. `timeGaveWay`: the clock
  * chip is off the bar. `nowPlayingGaveWay`: Now playing's is. `images`:
- * the library's handout images once listed (LibraryProbe), else null.
- * `volumeGaveWay`: the speaker is off the bar, which the search never
- * says, since it reaches Volume in This device.
+ * the library's handout images once listed (LibraryProbe), else null. The
+ * rows for what else gave way are the menu's to add (useBarRows), since the
+ * search reaches each of those elsewhere.
  */
-export function useDmMenuView(timeGaveWay: boolean, nowPlayingGaveWay: boolean, images: ReadonlySet<string> | null, volumeGaveWay = false): DmMenuView {
+export function useDmMenuView(timeGaveWay: boolean, nowPlayingGaveWay: boolean, images: ReadonlySet<string> | null): DmMenuView {
   const roomId = useRoomView((s) => s.roomId);
   const blackout = useRoomView((s) => s.view?.meta.view.blackout === true);
   const follow = useRoomView((s) => s.view?.meta.view.follow === true);
@@ -656,8 +672,8 @@ export function useDmMenuView(timeGaveWay: boolean, nowPlayingGaveWay: boolean, 
   // The same read serves a render to markup, so the room search's test can draw the menu's view (features/search/SearchSheet.test.ts).
   const focusScene = useSyncExternalStore(subscribe, readFocus, readFocus);
   const now = clock ? clockNow(clock, encounter) : null;
-  const volume = useVolumeNote();
   return {
+    ...ON_THE_BAR,
     blackout,
     follow,
     viewing,
@@ -672,7 +688,7 @@ export function useDmMenuView(timeGaveWay: boolean, nowPlayingGaveWay: boolean, 
     images,
     time: timeGaveWay && clock && now !== null ? { text: chipText(now, clock.calendar), name: chipName(now, clock) } : null,
     nowPlaying: nowPlayingGaveWay,
-    volume: volumeGaveWay ? volume : null,
+    redo: null,
     moveAsks,
     movingTo,
     revealing,
@@ -718,9 +734,27 @@ function useMenuShows(): ChipShow[] {
   }));
 }
 
-function DmMenuBody(props: { host: ChipHost; anchor: () => HTMLElement | null; timeGaveWay: boolean; nowPlayingGaveWay: boolean; volumeGaveWay: boolean; blackoutOnly: boolean }) {
+/** Which of the bar's other buttons are off it, and so rows in its chip's menu. Redo is a DM's alone. */
+export type GaveWay = { volume?: boolean; view?: boolean; floor?: boolean; redo?: boolean };
+
+const ON_THE_BAR: BarRows = { volume: null, view: null, floor: null };
+
+/** Those rows' words. Read by the open menu alone. */
+function useBarRows(gaveWay: GaveWay): BarRows {
+  const volume = useVolumeNote();
+  const { shown } = useRoomViewChoice();
+  const floor = useShownFloor();
+  return {
+    volume: gaveWay.volume ? volume : null,
+    view: gaveWay.view ? VIEW_NAMES[shown.kind] : null,
+    floor: gaveWay.floor && floor ? (floor.floor?.name ?? floor.name) : null,
+  };
+}
+
+function DmMenuBody(props: { host: ChipHost; anchor: () => HTMLElement | null; timeGaveWay: boolean; nowPlayingGaveWay: boolean; gaveWay: GaveWay; blackoutOnly: boolean }) {
   const [images, setImages] = useImages();
-  const view = useDmMenuView(props.timeGaveWay, props.nowPlayingGaveWay, images, props.volumeGaveWay);
+  const history = usePlayHistory();
+  const view: DmMenuView = { ...useDmMenuView(props.timeGaveWay, props.nowPlayingGaveWay, images), ...useBarRows(props.gaveWay), redo: props.gaveWay.redo ? history.redo : null };
   const env = useChipEnv(props.anchor);
   // The menu home's ways back end the DM menu (docs/design/design-v1-features.md 6), never the blackout's own menu.
   const hidden = useMenuShows();
@@ -738,10 +772,10 @@ function DmMenuBody(props: { host: ChipHost; anchor: () => HTMLElement | null; t
  * opening the DM menu under it, on a computer and a phone alike
  * (D-261106-120, D-261106-176). Where the bar is short it is its dot, and
  * during a blackout there the crossed eye, whose menu leads with the
- * blackout's items (D-261106-123). `volumeGaveWay`: the speaker is off the
- * bar, so the menu holds its Volume.
+ * blackout's items (D-261106-123). `gaveWay`: the bar's buttons that are
+ * off it, which the menu holds as rows.
  */
-export function DmChip(props: { dot: boolean; eye: boolean; eyeSlim?: boolean; timeGaveWay: boolean; nowPlayingGaveWay?: boolean; volumeGaveWay?: boolean; chipRef?: Ref<HTMLButtonElement>; onOpen?(open: boolean): void }) {
+export function DmChip(props: { dot: boolean; eye: boolean; eyeSlim?: boolean; timeGaveWay: boolean; nowPlayingGaveWay?: boolean; gaveWay?: GaveWay; chipRef?: Ref<HTMLButtonElement>; onOpen?(open: boolean): void }) {
   const menu = usePopover({ kind: "menu" });
   useRaise(menu.open, props.onOpen);
   const host = useChipHost(menu);
@@ -765,7 +799,7 @@ export function DmChip(props: { dot: boolean; eye: boolean; eyeSlim?: boolean; t
     <>
       {chip}
       <Popover handle={menu} side="below" bound={viewportBound} contentKey={host.shape}>
-        <DmMenuBody host={host} anchor={anchor} timeGaveWay={props.timeGaveWay} nowPlayingGaveWay={props.nowPlayingGaveWay === true} volumeGaveWay={props.volumeGaveWay === true} blackoutOnly={false} />
+        <DmMenuBody host={host} anchor={anchor} timeGaveWay={props.timeGaveWay} nowPlayingGaveWay={props.nowPlayingGaveWay === true} gaveWay={props.gaveWay ?? {}} blackoutOnly={false} />
       </Popover>
     </>
   );
@@ -789,7 +823,7 @@ export function BlackoutChip(props: { fallbackFocus(): HTMLElement | null; onOpe
         {CHIP_WORDS.playersSeeBlack}
       </ChipButton>
       <Popover handle={menu} side="below" bound={viewportBound} contentKey={host.shape}>
-        <DmMenuBody host={host} anchor={anchor} timeGaveWay={false} nowPlayingGaveWay={false} volumeGaveWay={false} blackoutOnly />
+        <DmMenuBody host={host} anchor={anchor} timeGaveWay={false} nowPlayingGaveWay={false} gaveWay={{}} blackoutOnly />
       </Popover>
     </>
   );
@@ -797,8 +831,8 @@ export function BlackoutChip(props: { fallbackFocus(): HTMLElement | null; onOpe
 
 // ---------------------------------------------------------------- a player's chip
 
-function YouMenuBody(props: { host: ChipHost; anchor: () => HTMLElement | null; volumeGaveWay: boolean }) {
-  const volume = useVolumeNote();
+function YouMenuBody(props: { host: ChipHost; anchor: () => HTMLElement | null; gaveWay: GaveWay }) {
+  const rows = useBarRows(props.gaveWay);
   const memberId = useRoomView((s) => s.you?.memberId ?? "");
   const member = useRoomView((s) => (s.you ? s.view?.members[s.you.memberId] : undefined));
   const characters = useRoomView((s) => s.view?.characters);
@@ -806,7 +840,7 @@ function YouMenuBody(props: { host: ChipHost; anchor: () => HTMLElement | null; 
   const makes = useRoomView((s) => stepOf(s, preview)?.kind === "make");
   const env = useChipEnv(props.anchor);
   const hidden = useMenuShows();
-  const sections = [...youMenuSections({ memberId, member, characters: characters ?? {}, makes, preview, volume: props.volumeGaveWay ? volume : null }), ...showSection(hidden)];
+  const sections = [...youMenuSections({ memberId, member, characters: characters ?? {}, makes, preview, ...rows }), ...showSection(hidden)];
   return <ChipMenuBody host={props.host} env={env} label={CHIP_WORDS.youMenuName} sections={sections} mark="you" />;
 }
 
@@ -814,11 +848,11 @@ function YouMenuBody(props: { host: ChipHost; anchor: () => HTMLElement | null; 
  * A player's chip (design-v1-qol.md 4, C7, D-261106-130): their dot, their name and a
  * caret, or only the dot where the bar is short, opening the You menu:
  * Make your character while that is their next step, each of their
- * characters' sheets, Volume while the speaker is off the bar
- * (`volumeGaveWay`), and the X-card. In View as a player it is that
+ * characters' sheets, the bar's buttons that are off it (`gaveWay`), and
+ * the X-card. In View as a player it is that
  * player's, from the preview's projection, its X-card off (D-261106-134).
  */
-export function YouChip(props: { dot: boolean; volumeGaveWay?: boolean; onOpen?(open: boolean): void }) {
+export function YouChip(props: { dot: boolean; gaveWay?: GaveWay; onOpen?(open: boolean): void }) {
   const menu = usePopover({ kind: "menu" });
   useRaise(menu.open, props.onOpen);
   const host = useChipHost(menu);
@@ -839,7 +873,7 @@ export function YouChip(props: { dot: boolean; volumeGaveWay?: boolean; onOpen?(
         </ChipButton>
       )}
       <Popover handle={menu} side="below" bound={viewportBound} contentKey={host.shape}>
-        <YouMenuBody host={host} anchor={anchor} volumeGaveWay={props.volumeGaveWay === true} />
+        <YouMenuBody host={host} anchor={anchor} gaveWay={props.gaveWay ?? {}} />
       </Popover>
     </>
   );
