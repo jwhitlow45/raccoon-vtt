@@ -6,7 +6,6 @@ import { holdKey } from "../lib/heldKey.ts";
 import { theme } from "../lib/theme.ts";
 import { letterOf } from "../state/shortcuts.ts";
 import { useHeld } from "./Held.tsx";
-import { Icon } from "./Icon.tsx";
 import { aboutOf, asked, asQuestion } from "./kinds/asking.ts";
 import { menuLine, type MenuDeed } from "./kinds/menuLine.tsx";
 import { Said } from "./kinds/Said.tsx";
@@ -17,6 +16,7 @@ import { menuAction, openingIndex, typeahead, type Typed } from "./menuKeys.ts";
 import { laidGap, menuWidth, tileRows } from "./menuTiles.ts";
 import { sectionLabelLook } from "./Panel.tsx";
 import { focusInView, usePopoverContext } from "./Popover.tsx";
+import { SwitchTrack } from "./Switch.tsx";
 
 /**
  * A pick list on the shared popover base (docs/design/design-v1-panel-tabs.md
@@ -49,7 +49,7 @@ import { focusInView, usePopoverContext } from "./Popover.tsx";
  */
 
 /**
- * "radio" (the default): one of the menu's one choice. "checkbox": a switch of its own, checked in the pressed look with a check mark at its end.
+ * "radio" (the default): one of the menu's one choice. "checkbox": one thing to turn on or off, with a switch at the end of its line, so it never looks like the choice in use.
  * "action": a plain menuitem that does something and holds no state, so it has no checked state to announce.
  * "act" and "remove": an action in the look of its kind of control (kinds/menuLine.tsx), which the menu draws whole, so `glyph`, `content` and `style` are not for them. A remove asks first, by the menu too.
  *
@@ -360,7 +360,7 @@ export function Menu(props: {
     const armed = asking.asks === it.id;
     const line = isDeed(it) ? menuLine(it, { off: disabled, armed }) : null;
     const plain = it.kind === "action" || line !== null;
-    const look = buttonLook("quiet", { pressed: checked, disabled });
+    const look = buttonLook("quiet", { pressed: checked && !checkbox, disabled });
     return (
       // A binding's handlers go first, so Menu's own click below stays the one pick (docs/design/design-v1-stat-block-rolls.md 4.7).
       <div
@@ -414,7 +414,7 @@ export function Menu(props: {
               </span>
             ) : null}
             {it.badge}
-            {checkbox && checked ? <Icon name="check" size="sm" /> : null}
+            {checkbox ? <SwitchTrack on={checked} disabled={disabled} /> : null}
           </>
         )}
         {/* Hidden, so it is no part of the item's name, and still its description. */}

@@ -16,6 +16,7 @@ const { renderToStaticMarkup } = await import("react-dom/server");
 const { Menu, focusMove, openingAt } = await import("./Menu.tsx");
 const { Popover, usePopoverContext } = await import("./Popover.tsx");
 const { Held } = await import("./Held.tsx");
+const { SwitchTrack } = await import("./Switch.tsx");
 const { theme } = await import("../lib/theme.ts");
 
 type Props = Parameters<typeof Menu>[0];
@@ -197,6 +198,20 @@ describe("a pick that keeps the menu open (docs/design/design-v1-qol.md 4, C2's 
     assert.equal(focusMove("reveal:anyway", "reveal:anyway"), null, "a render while armed leaves focus where the keys put it");
     assert.equal(focusMove("reveal:anyway", "reveal"), "reveal", "Cancel puts the item back with focus on it");
     assert.equal(focusMove("reveal", null), null);
+  });
+});
+
+describe("a line that turns one thing on or off", () => {
+  test("ends in a switch and never takes the look of the choice in use, on or off", () => {
+    const item = (own: Partial<MenuItem>) => draw({ label: "More panels", sections: [{ key: "s", items: [{ id: "two", title: "Two panels", ...own } as MenuItem] }], onPick: () => undefined });
+    const line = (own: Partial<MenuItem>) => item(own).items[0]!.props.style;
+    const track = (on: boolean, disabled: boolean) => `Two panels</span>${renderToStaticMarkup(createElement(SwitchTrack, { on, disabled }))}</div>`;
+    assert.deepEqual(line({ kind: "checkbox", checked: true }), line({ kind: "checkbox", checked: false }));
+    assert.notDeepEqual(line({ checked: true }), line({ checked: false }), "one of a choice is lit");
+    assert.ok(item({ kind: "checkbox", checked: true }).html.includes(track(true, false)));
+    assert.ok(item({ kind: "checkbox", checked: false }).html.includes(track(false, false)));
+    assert.ok(item({ kind: "checkbox", checked: false, disabled: true }).html.includes(track(false, true)));
+    assert.ok(!item({ checked: true }).html.includes("data-knob"));
   });
 });
 
