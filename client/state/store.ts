@@ -1897,9 +1897,12 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
       // A DM keeps the floor shown while the new snapshot holds it, or shows the floor a switch asked for once it lands.
       const view = msg.state as unknown as RoomState;
       const asked = wanted?.floor && projectedSceneId !== null && mainFloorId(view, wanted.floor) === projectedSceneId ? wanted.floor : null;
-      // The switch lands with this snapshot, or is kept while it is still on its way behind it.
-      const press = asked !== null || s.sceneLoad.requested === projectedSceneId ? (wanted ?? undefined) : undefined;
-      if (press || s.sceneLoad.requested === null) wanted = null;
+      // The switch lands with this snapshot, or is kept while it is still on its way behind it. What it is for says
+      // nothing of a scene that comes instead, one picked just before it or the players' where it is gone: that opens for this DM alone.
+      const { requested } = s.sceneLoad;
+      const lands = asked !== null || requested === projectedSceneId;
+      const press: Press | null = lands ? wanted : wanted && requested !== null ? {} : null;
+      if (lands || requested === null) wanted = null;
       const sceneId = asked ?? s.sceneId;
       // Everything up to the watermark is already in the snapshot. A higher
       // watermark than anything sent would mean a reused clientId: never
@@ -1979,7 +1982,7 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
         serverVersion,
         ...settledAsk,
         ...answered,
-      }, press);
+      }, press ?? undefined);
       // Told after the commit, so a sender that looks at the view finds this snapshot in it, and the refused first,
       // as an answer that came settles its op before the snapshot settles the rest with none.
       tell(refusedNow, () => "refused", (p) => {

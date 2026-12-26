@@ -638,9 +638,10 @@ export type RoomView = {
   floorShift?: { n: number; tokenId: string | null; byItself: boolean; to?: FloorAim };
   /**
    * What a press of this DM's opened the scene shown for, out of another
-   * one: `to` as in RoomActions.switchScene, on the floor it opened on.
-   * Absent or null where no press here opened it, as for the scene a page
-   * comes up on.
+   * one: `to` as in RoomActions.switchScene, on the floor it opened on. A
+   * scene that shows on the way to one picked after it is there without
+   * `to`, whatever it was picked for. Absent or null where no press here
+   * opened it, as for the scene a page comes up on.
    */
   opened?: { sceneId: SceneId; to?: FloorAim } | null;
   /** `open` only once the snapshot has arrived (section 7.5). */

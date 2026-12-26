@@ -1601,6 +1601,34 @@ describe("floors on the socket (docs/design/design-v1-floors.md 8.2, 10)", () =>
     }
   });
 
+  test("a scene that another pick has overtaken shows for the DM alone, whatever either was for, and the later one opens for what it was picked for", () => {
+    for (const [first, later] of [[undefined, "floor"], ["floor", undefined], ["floor", "floor"], [undefined, ["g1"]]] as const) {
+      const s = setup({ state: floors() });
+      s.socket.start();
+      s.connect(TOWER);
+      const opened = () => s.room.store.getState().opened;
+      const aim = later === undefined ? {} : { to: later };
+      s.socket.switchScene("s2", first);
+      s.socket.switchScene("keepTop", later);
+      s.last().emit(s.snapshot("s2"));
+      assert.deepEqual(opened(), { sceneId: "s2" }, "the scene on the way");
+      s.last().emit(s.snapshot("keep"));
+      assert.deepEqual(opened(), { sceneId: "keepTop", ...aim }, "the later pick");
+      // The scene asked for first is picked again last, so it is the one that opens.
+      s.socket.switchScene("s2", first);
+      s.socket.switchScene(TOWER, first);
+      s.socket.switchScene("s2", later);
+      s.last().emit(s.snapshot("s2"));
+      assert.deepEqual(opened(), { sceneId: "s2", ...aim }, "picked again");
+      // One that is gone, for which the server sends the players' scene.
+      s.socket.switchScene("keep", "floor");
+      s.last().emit(s.snapshot(TOWER));
+      assert.deepEqual(opened(), { sceneId: TOWER }, "in place of one that is gone");
+      s.last().emit(s.snapshot("s2"));
+      assert.equal(opened(), null, "the server by itself, with nothing picked any more");
+    }
+  });
+
   test("a ruler carried over stairs goes out naming its creatures and ends, and shows here and comes back without them (docs/design/design-v1-floors.md phase 3, 4.2)", () => {
     const s = setup({ state: floors() });
     s.socket.start();
