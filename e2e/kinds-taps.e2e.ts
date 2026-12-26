@@ -450,7 +450,7 @@ kindsFile("the controls by kind, what they do", () => {
       await asks.focus();
       await page.keyboard.press("Enter");
       assert.equal(await hasFocus(dialog), true, `${where}: a reader starts at the question`);
-      assert.match((await dialog.evaluate((el) => (globalThis as unknown as { document: { getElementById(id: string): El | null } }).document.getElementById((el as unknown as El).getAttribute("aria-describedby")!)?.textContent)) ?? "", /^It leaves this device's list\./);
+      assert.match((await dialog.evaluate((el) => (globalThis as unknown as { document: { getElementById(id: string): El | null } }).document.getElementById((el as unknown as El).getAttribute("aria-describedby")!)?.textContent)) ?? "", /^Its creatures, fog and drawings go with it\./);
       assert.equal(await dialog.getByRole("button", { name: /^Close/ }).count(), 0, `${where}: no cross`);
       const cut = await title.evaluate((el) => (el as unknown as El).scrollWidth - (el as unknown as El).clientWidth);
       assert.ok(cut <= 0, `${where}: the title is whole, ${cut} px too wide`);
