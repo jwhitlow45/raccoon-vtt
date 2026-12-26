@@ -32,7 +32,7 @@ export function editValue(room: EditRoom, target: EditTarget, part: EditPart): u
   switch (target.t) {
     case "journal.update": {
       const page = ownEntry(room.journal, target.pageId);
-      return page && (part === "readers" ? readersOf(page) : blocksAsSent(page.blocks));
+      return page && (part === "readers" ? readersOf(page) : part === "shown" ? shownOf(page) : blocksAsSent(page.blocks));
     }
     case "token.update": {
       const token = ownEntry(room.tokens, target.tokenId);
@@ -63,6 +63,24 @@ export type Readers = { access: JournalAccess; revealed: readonly string[] };
 
 export function readersOf(page: Pick<JournalPage, "access" | "blocks">): Readers {
   return { access: page.access, revealed: page.blocks.flatMap((b) => (b.secret?.revealed ? [b.id] : [])) };
+}
+
+/** What a page's readers read on it, whoever they are: all but its hidden secrets. */
+export function shownOf(page: Pick<JournalPage, "title" | "folder" | "blocks">): unknown {
+  return { title: page.title, folder: page.folder ?? null, blocks: page.blocks.filter((b) => b.secret?.revealed !== false).map((b) => ({ id: b.id, text: b.text })) };
+}
+
+/** What a Reveal says it was pressed on: the secret's text, and who would read it. */
+export function revealExpect(page: JournalPage, blockId: string): NonNullable<OpOf<"journal.reveal">["expect"]> {
+  return { text: editHash(page.blocks.find((b) => b.id === blockId)?.text), access: editHash(page.access) };
+}
+
+/** Whether the secret still says what a Reveal was pressed on, to the same readers. A page that is gone is the reducer's to say. */
+export function revealFits(room: Pick<EditRoom, "journal">, op: OpOf<"journal.reveal">): boolean {
+  const page = ownEntry(room.journal, op.pageId);
+  if (!page || !op.expect) return true;
+  const now = revealExpect(page, op.blockId);
+  return (["text", "access"] as const).every((part) => op.expect![part] === undefined || op.expect![part] === now[part]);
 }
 
 /** A page's blocks as an op sends them. Whether a secret is revealed is left out, since a save keeps it as it is: readersOf has it. */

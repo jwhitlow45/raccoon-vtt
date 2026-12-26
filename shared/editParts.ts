@@ -41,13 +41,15 @@ const BLOCK_LINES = [
 
 /**
  * Each part is the path of its field in the op's patch. A character's other
- * parts are EXPECT_PARTS (shared/protocol.ts). A page's `readers` is no
- * field: it is who may read what stands on it (shared/edits.ts readersOf),
+ * parts are EXPECT_PARTS (shared/protocol.ts). Two of a page's are no field:
+ * `readers` is who may read what stands on it (shared/edits.ts readersOf),
  * so what a DM wrote for DMs alone is never saved into a page that someone
- * else has shown to players since.
+ * else has shown to players since. `shown` is what they read there (shownOf),
+ * which a save that shares the page sends, so it shares nothing that its
+ * sender has not seen.
  */
 export const EDIT_PARTS = {
-  "journal.update": ["blocks", "readers"],
+  "journal.update": ["blocks", "readers", "shown"],
   "token.update": ["notes", "actor.notes", "actor.dmNotes"],
   "character.update": ["actor.notes", "actor.dmNotes"],
   "monster.update": BLOCK_LINES,

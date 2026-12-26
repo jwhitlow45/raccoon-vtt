@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { statBlockFields } from "#core/rules/dnd5e/statBlock.ts";
 import { EDIT_PARTS, type EditPart } from "./editParts.ts";
-import { editExpect, editValue, type EditTarget } from "./edits.ts";
+import { editExpect, editValue, revealExpect, type EditTarget } from "./edits.ts";
 import { EDIT_CHANGED, LIMITS, serializedBytes } from "./limits.ts";
 import type { RoomState, Trap, Viewer } from "./model.ts";
 import { canApply } from "./permissions.ts";
@@ -92,8 +92,8 @@ describe("a save that says what it was made from", () => {
     const tried = new Set(CASES.map((c) => `${c.target.t} ${c.part}`));
     for (const [t, parts] of Object.entries(EDIT_PARTS)) {
       if (t === "monster.update" || t === "companionBlock.update") continue;
-      // A page's readers are no part a save sends, and have a test of their own.
-      for (const part of parts) if (part !== "readers") assert.ok(tried.has(`${t} ${part}`), `${t} ${part}`);
+      // Who reads a page and what they read are no parts a save sends, and have a test of their own.
+      for (const part of parts) if (part !== "readers" && part !== "shown") assert.ok(tried.has(`${t} ${part}`), `${t} ${part}`);
     }
   });
 
@@ -177,6 +177,31 @@ describe("a save that says what it was made from", () => {
     assert.deepEqual(answers(apply(state, change({ access: { member: P1.memberId } }))), [false, false, false]);
     assert.deepEqual(answers(apply(state, reveal)), [false, false, false]);
     assert.deepEqual(answers(apply(state, change({ blocks: [block("a", "It is damp.", true)] }))), [false, true, false]);
+  });
+
+  test("a save that shares a page is refused once its readers would read something else, and not for a secret or a note about it", () => {
+    const secret = block("b", "The duke hid it.", true);
+    const target = { t: "journal.update", pageId: "page" } as const;
+    const change = (patch: object) => ({ ...target, patch }) as Op;
+    const state = apply(apply(table(), change({ access: "dm" })), change({ blocks: [block("a", "It is dark."), secret] }));
+    const shares = clientOpSchema.parse({ ...target, patch: { access: "all" }, expect: editExpect(state, target, ["readers", "shown"]) });
+    const after = (patch: object) => answer(apply(state, change(patch)), shares, DM) === "ok";
+    assert.deepEqual([{ title: "The traitor's vault" }, { folder: "Traitors" }, { blocks: [block("a", "It is damp."), secret] }, { blocks: [secret] }].map(after), [false, false, false, false]);
+    assert.equal(after({ blocks: [block("a", "It is dark."), { ...secret, text: "The duchess hid it." }] }), true);
+    assert.equal(answer(apply(state, { t: "journal.reveal", pageId: "page", blockId: secret.id, revealed: true }), shares, DM), `invalid: ${EDIT_CHANGED}`);
+  });
+
+  test("a Reveal is refused once the secret says something else or other people would read it", () => {
+    const state = table();
+    const page = state.journal.page!;
+    const reveal = clientOpSchema.parse({ t: "journal.reveal", pageId: "page", blockId: "a".repeat(12), revealed: true, expect: revealExpect(page, "a".repeat(12)) });
+    const change = (patch: object) => apply(state, { t: "journal.update", pageId: "page", patch } as Op);
+    assert.equal(answer(state, reveal, DM), "ok");
+    assert.equal(answer(change({ title: "The vault", blocks: [block("a", page.blocks[0]!.text, true), block("c", "New.")] }), reveal, DM), "ok");
+    assert.equal(answer(change({ blocks: [block("a", "The duke hid it.", true)] }), reveal, DM), `invalid: ${EDIT_CHANGED}`);
+    assert.equal(answer(change({ access: { member: P1.memberId } }), reveal, DM), `invalid: ${EDIT_CHANGED}`);
+    assert.equal(answer(state, reveal, P1), answer(change({ access: "dm" }), reveal, P1), "a player learns nothing from the answer");
+    assert.equal(answer(apply(state, { t: "journal.delete", pageId: "page" }), reveal, DM), "ok");
   });
 
   test("one part's change refuses no save of another", () => {

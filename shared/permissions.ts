@@ -4,7 +4,7 @@ import { imageAssetId, imageModelId } from "./imageRef.ts";
 import { ownLines } from "./logRings.ts";
 import type { Actor, AreaTemplate, BuildChunk, CastAsk, Character, Drawing, DurationAnchor, Effect, FallRecord, FloorLink, ImageRef, InitEntry, JournalAccess, MapVideo, PromptKey, RollRequest, RollTarget, RoomSettings, RoomState, Scene, ShownEnds, Token, Viewer } from "./model.ts";
 import { EXPECT_PARTS, MAX_ROUTE_REACH, syncStampFits, type ActorTarget, type CharacterExpect, type DoorRef, type EntryInput, type ExpectPart, type Op, type OpOf, type RefusalCode, type TokenInput, type TokenPatch } from "./protocol.ts";
-import { editFits, savesEdit } from "./edits.ts";
+import { editFits, revealFits, savesEdit } from "./edits.ts";
 import { gridOfToken, hash128, heldFreeDoor, holdsCharacter, inSightOfNonOwners, ownsCharacter, ownsEntry, ownsToken, projectEntity, shownFreeWall, stableStringify, type ProjectOpts, type ProjectedEncounter } from "./project.ts";
 import { CHARACTER_CHANGED, EDIT_CHANGED, HIDDEN_ROW_REFUSED, LIMITS, stillFitsVideo } from "./limits.ts";
 import { referencedVideoIds, restoreAddedAssets } from "./referencedAssets.ts";
@@ -339,6 +339,7 @@ function decide(op: Op, actor: Viewer, state: RoomState, deps: PermissionDeps, s
   if (!prompted.ok) return prompted;
   // As expectFits: for every role, after the role's checks, and never in the reducer, so replay never runs it.
   if (savesEdit(op) && !editFits(state, op)) return refuse("invalid", EDIT_CHANGED);
+  if (op.t === "journal.reveal" && !revealFits(state, op)) return refuse("invalid", EDIT_CHANGED);
   return expectFits(op, check);
 }
 
