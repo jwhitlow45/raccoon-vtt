@@ -342,7 +342,7 @@ function play(asPlayer: boolean, steps: readonly Step[]): void {
       // With Heal picked, the damage a roll filled in is a number like any other.
       const heals = step.b % 7 === 3;
       if (heals !== (e.state.mode === "heal")) {
-        e.state = pickWay(e.state, heals ? "heal" : "damage");
+        e.state = pickWay(e.state, heals ? "heal" : "damage", targetsOf(e.picks));
         e.told = e.quiet = null;
       }
       const linked = heals ? null : e.from;

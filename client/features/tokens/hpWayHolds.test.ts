@@ -4,7 +4,7 @@ import { afterEach, describe, test } from "node:test";
 import { createStore } from "zustand/vanilla";
 import type { RoomState, Token } from "#shared/model.ts";
 import type { ClientOp, HpChange } from "#shared/protocol.ts";
-import { P1, P2, actor, entry, room, token } from "#shared/testutil.ts";
+import { P1, P2, actor, character, entry, pick as oneOf, rng, room, token } from "#shared/testutil.ts";
 import type { WaysForm } from "../../canvas/barButtons.ts";
 import type { HpDraft } from "./hpDraft.ts";
 import type { HpMode } from "./hpInput.ts";
@@ -39,7 +39,7 @@ const WAYS: readonly HpMode[] = ["damage", "heal", "temp", "set"];
 const labelOf = (mode: HpMode) => HP_WAYS.find((w) => w.mode === mode)!.label;
 const ENTRY = "What the number does";
 
-/** Ana and Bo are the player's, Cy and Di are not, and players may deal damage and heal. */
+/** Ana, Bo and Bea are the player's, Cy and Di are not, and players may deal damage and heal. Of the player's too are Eva, who is dead, Kim with two tokens, and Hex and Nil, which have no HP: a spell's effect, and a creature whose maximum is 0. */
 const mine = (id: string, over: Partial<Token> = {}) => token(id, { name: id, ownerIds: [P1.memberId], actor: { inline: actor({ hp: { cur: 9, max: 20, temp: 0 } }) }, ...over });
 const theirs = (id: string) => mine(id, { ownerIds: [P2.memberId] });
 
@@ -48,7 +48,17 @@ afterEach(() => leave());
 
 async function table(start: { ids: string[]; form?: Form; draft?: HpDraft; applies?: boolean }) {
   await leave();
-  const base = room({ tokens: { Ana: mine("Ana"), Bo: mine("Bo"), Bea: mine("Bea"), Cy: theirs("Cy"), Di: theirs("Di") } });
+  const kim = { ownerIds: [], actor: { ref: "kim" } };
+  const base = room({
+    tokens: {
+      Ana: mine("Ana"), Bo: mine("Bo"), Bea: mine("Bea"), Cy: theirs("Cy"), Di: theirs("Di"),
+      Eva: mine("Eva", { actor: { inline: actor({ hp: { cur: 0, max: 20, temp: 0 }, life: "dead" }) } }),
+      Kim: mine("Kim", kim), Kit: mine("Kit", kim),
+      Hex: mine("Hex", { kind: "object", companion: { of: "Ana", turn: "shared" } }),
+      Nil: mine("Nil", { actor: { inline: actor({ hp: { cur: 0, max: 0, temp: 0 } }) } }),
+    },
+    characters: { kim: character("kim", { ownerIds: [P1.memberId], actor: actor({ hp: { cur: 9, max: 20, temp: 0 } }) }) },
+  });
   const view: RoomState = { ...base, meta: { ...base.meta, settings: { ...base.meta.settings, playersApplyDamage: start.applies ?? true } } };
   const store = createStore<Record<string, unknown>>(() => ({ view, confirmed: view, you: P1, sceneId: "s1", roomId: "r1", connection: "open", pending: [], local: { selectedIds: start.ids, tool: "select", multi: false, panel: null, panelList: false, sheetHidden: false } }));
   const sent: ClientOp[] = [];
@@ -60,7 +70,8 @@ async function table(start: { ids: string[]; form?: Form; draft?: HpDraft; appli
   /** The bar over the map as it mounts them: one entry for a group, and one of its own for each creature alone. A blackout takes both away, and so do a drag and another tool. */
   function Bar(props: { form: Form }) {
     useDropHpDraftsOnSelect();
-    const tokens = useRoomView((s) => s.view?.tokens ?? {});
+    const tokens = useRoomView((s) => s.view!.tokens);
+    const characters = useRoomView((s) => s.view!.characters);
     const ids = useRoomView((s) => s.local.selectedIds);
     const you = useRoomView((s) => s.you)!;
     const away = useRoomView((s) => s.view?.meta.view.blackout === true || s.local.tool !== "select" || (s as unknown as { dragging?: boolean }).dragging === true);
@@ -72,8 +83,8 @@ async function table(start: { ids: string[]; form?: Form; draft?: HpDraft; appli
     const rest = { ...strip, resting: props.form === "strip" };
     if (away || picked.length === 0) return null;
     if (picked.length >= 2) return h(GroupHpEntry, { tokens: picked, place: "bar", rest, ways });
-    const [target] = hpTargets(picked, { role: you.role, memberId: you.memberId, characters: {}, playersApplyDamage, labels: new Map() });
-    return target!.access === "none" ? null : h(HpEntry, { key: picked[0]!.id, targets: [target!], access: target!.access, place: "bar", rest, ways });
+    const [target] = hpTargets(picked, { role: you.role, memberId: you.memberId, characters, playersApplyDamage, labels: new Map() });
+    return target!.access === "none" || target!.hpLess ? null : h(HpEntry, { key: picked[0]!.id, targets: [target!], access: target!.access, place: "bar", rest, ways });
   }
 
   const at = place();
@@ -350,6 +361,17 @@ const EMPTY: readonly { name: string; ids: string[]; to?: HpMode; drops?: boolea
       await t.state({ dragging: false });
     },
   },
+  {
+    name: "it goes to another player and comes back during a drag",
+    ids: ["Ana"],
+    drops: true,
+    async run(t) {
+      await t.state({ dragging: true });
+      await t.set(owned("Ana", P2.memberId));
+      await t.set(owned("Ana", P1.memberId));
+      await t.state({ dragging: false });
+    },
+  },
   { name: "one of another player's joins", ids: ["Ana", "Bo"], drops: true, run: (t) => t.select(["Ana", "Bo", "Cy"]) },
   { name: "one of another player's joins the one", ids: ["Ana"], drops: true, run: (t) => t.select(["Ana", "Cy"]) },
   {
@@ -378,6 +400,47 @@ const EMPTY: readonly { name: string; ids: string[]; to?: HpMode; drops?: boolea
       await t.tool("select");
     },
   },
+  {
+    name: "a number waits under it, both go to another player, and another of their own is selected with them and then alone",
+    ids: ["Ana", "Bo"],
+    to: "damage",
+    async run(t) {
+      await t.type("8");
+      await t.set(owned("Ana", P2.memberId));
+      await t.set(owned("Bo", P2.memberId));
+      await t.select(["Ana", "Bo", "Bea"]);
+      await t.select(["Bea"]);
+    },
+  },
+  {
+    name: "a number waits under it, others are selected, and the number is taken out",
+    ids: ["Ana", "Bo"],
+    to: "damage",
+    async run(t) {
+      await t.type("8");
+      await t.select(["Bea", "Kim"]);
+      await t.type("");
+    },
+  },
+  {
+    name: "one joins, and the one it was picked for leaves",
+    ids: ["Ana"],
+    to: "damage",
+    async run(t) {
+      await t.select(["Ana", "Bo"]);
+      await t.select(["Bo"]);
+    },
+  },
+  ...["Hex", "Nil"].map((id) => ({
+    name: `the one it was picked for leaves ${id}, which has no HP, and another of their own joins`,
+    ids: ["Ana", id],
+    to: "damage" as const,
+    async run(t: Table) {
+      await t.select([id]);
+      await t.select([id, "Bea"]);
+    },
+  })),
+  { name: "another token of the same character is selected in its place", ids: ["Kim", "Ana"], run: (t) => t.select(["Kit", "Ana"]) },
   { name: "another creature is tapped", ids: ["Ana"], to: "damage", run: (t) => t.select(["Bo"]) },
   { name: "others are selected", ids: ["Ana", "Bo"], to: "damage", run: (t) => t.select(["Bea", "Cy"]) },
   {
@@ -513,4 +576,191 @@ describe("a creature the viewer may not change holds no way", () => {
       }
     });
   }
+});
+
+/*
+ * Everything at once, in any order, with a judge that knows nothing of how
+ * the entry does it. An entry with an empty field stands on another way than
+ * Damage only if the viewer tapped that way while a creature that takes it
+ * was selected, and that same creature has been selected and has taken it at
+ * every moment since. A number in the field goes the way it was typed or
+ * tapped for, or nowhere.
+ */
+const ALL = ["Ana", "Bo", "Bea", "Eva", "Kim", "Kit", "Hex", "Nil", "Cy", "Di"] as const;
+const NO_HP = new Set<string>(["Hex", "Nil"]);
+/** Two tokens of one character are one creature. */
+const creature = (id: string) => (id === "Kit" ? "Kim" : id);
+const NUMBERS: readonly { text: string; way: HpMode | null; change(way: HpMode): HpChange }[] = [
+  ...["7", "8"].map((text) => ({ text, way: null, change: (way: HpMode) => changeOf(way, Number(text)) })),
+  { text: "+5", way: "heal", change: (way) => changeOf(way, 5) },
+  { text: "=20", way: "set", change: (way) => changeOf(way, 20) },
+  { text: "t5", way: "temp", change: (way) => changeOf(way, 5) },
+  { text: "10 fire", way: "damage", change: (way) => (way === "damage" ? fire : changeOf(way, 10)) },
+];
+
+/** What stands in the field, the way it goes, and the way that holds under a sign. */
+type Waiting = { is: (typeof NUMBERS)[number]; way: HpMode; under: HpMode };
+
+describe("no order of taps and changes gives a creature a way that was picked for another", () => {
+  /** What the walks came past, so a judge that never has anything to judge is no green. */
+  const met = { steps: 0, stood: 0, lapsed: 0, refused: 0, sent: 0 };
+
+  async function walk(seed: number, steps: number): Promise<void> {
+    const r = rng(seed);
+    const world = { selected: ["Ana"], theirs: new Set<string>(["Cy", "Di"]), applies: seed % 2 === 0, away: false, tool: "select" };
+    const t = await table({ ids: world.selected, form: oneOf(r, FORMS), applies: world.applies });
+    /** The way last tapped and the creatures that have taken it at every moment since. `steady` while nothing else may have ended it. */
+    let tapped: { way: HpMode; by: Set<string>; steady: boolean } | null = null;
+    let number: Waiting | null = null;
+    /** A number left behind a pause whose entry has not come back yet. */
+    let shelf: Waiting | null = null;
+    let bar: string | null = "Ana";
+    const log: string[] = [];
+
+    const access = (id: string) => (!world.theirs.has(id) ? "all" : world.applies ? "relative" : "none");
+    const takes = (id: string, way: HpMode) => !NO_HP.has(id) && (access(id) === "all" || (access(id) === "relative" && (way === "damage" || way === "heal")));
+    const takers = (way: HpMode) => new Set(world.selected.filter((id) => takes(id, way)).map(creature));
+    const reached = () => world.selected.filter((id) => access(id) !== "none");
+    const open = (way: HpMode) => way === "damage" || way === "heal" || reached().every((id) => access(id) === "all");
+    const barNow = (): string | null => {
+      if (world.away || world.tool !== "select" || reached().length === 0) return null;
+      if (world.selected.length > 1) return "group";
+      return NO_HP.has(world.selected[0]!) ? null : world.selected[0]!;
+    };
+
+    const look = (paused = false) => {
+      const where = `seed ${seed}: ${log.join(", ")}`;
+      if (tapped) {
+        const now = takers(tapped.way);
+        for (const id of tapped.by) if (!now.has(id)) tapped.by.delete(id);
+        if (tapped.by.size === 0) tapped = null;
+      }
+      const next = barNow();
+      if (paused) {
+        if (next === null) [shelf, number] = [number, null];
+      } else if (next !== bar) {
+        number = null;
+        if (next !== null) [number, shelf] = [shelf, null];
+      }
+      bar = next;
+      if (bar === null) return assert.equal(t.field(), undefined, where);
+      if (tapped && !open(tapped.way)) tapped.steady = false;
+      if (number) {
+        const goes = open(number.way);
+        if (!goes) met.refused++;
+        assert.deepEqual([t.lit(), t.off()], [goes ? number.way : null, !goes], where);
+        return assert.match(t.text(), new RegExp(`${/\d+/.exec(number.is.text)![0]}`), where);
+      }
+      assert.equal(t.text(), "", where);
+      const lit = t.lit();
+      if (lit !== "damage") {
+        met.stood++;
+        assert.equal(lit, tapped?.way, `${where}: nobody tapped it for these`);
+      } else if (tapped?.steady) assert.equal(tapped.way, "damage", `${where}: it was tapped for these, and nothing ended it`);
+      else met.lapsed++;
+    };
+
+    const select = async (ids: string[]) => {
+      world.selected = ids;
+      shelf = null;
+      await t.select(ids);
+    };
+    const give = (id: string) => {
+      const back = world.theirs.has(id);
+      if (back) world.theirs.delete(id);
+      else world.theirs.add(id);
+      return owned(id, back ? P1.memberId : P2.memberId);
+    };
+    const applies = () => {
+      world.applies = !world.applies;
+      return (s: RoomState) => ({ meta: { ...s.meta, settings: { ...s.meta.settings, playersApplyDamage: world.applies } } });
+    };
+    /** Kim's two tokens belong to whoever plays the character, so they don't change hands here. */
+    const GIVEN = ["Ana", "Bo", "Bea", "Eva", "Hex", "Nil", "Cy", "Di"] as const;
+
+    const STEPS: readonly [weight: number, name: string, run: () => Promise<boolean | void>][] = [
+      [3, "select", async () => select([...new Set([oneOf(r, ALL), ...(r() < 0.6 ? [oneOf(r, ALL)] : []), ...(r() < 0.3 ? [oneOf(r, ALL)] : [])])])],
+      [5, "add", async () => {
+        const id = oneOf(r, ALL);
+        if (world.selected.includes(id)) return false;
+        await select([...world.selected, id]);
+      }],
+      [5, "take out", async () => {
+        if (world.selected.length === 0) return false;
+        const out = oneOf(r, world.selected);
+        await select(world.selected.filter((id) => id !== out));
+      }],
+      [6, "give or get back", async () => {
+        const selected = GIVEN.filter((id) => world.selected.includes(id));
+        await t.set(give(oneOf(r, selected.length > 0 && r() < 0.7 ? selected : GIVEN)));
+      }],
+      [2, "player damage", async () => t.set(applies())],
+      [1, "tool", async () => {
+        world.tool = world.tool === "select" ? "ruler" : "select";
+        tapped = null;
+        await t.tool(world.tool);
+      }],
+      [1, "drag", async () => {
+        world.away = !world.away;
+        await t.state({ dragging: world.away });
+      }],
+      [1, "pause", async () => {
+        const resume = await paused(t);
+        await resume(r() < 0.5 ? give(oneOf(r, GIVEN)) : undefined);
+      }],
+      [1, "form", async () => t.shape(oneOf(r, FORMS))],
+      [7, "pick", async () => {
+        const way = oneOf(r, WAYS);
+        if (bar === null || !open(way)) return false;
+        if (t.lit() === way) return void (await t.pick(way));
+        await t.pick(way);
+        tapped = way === "damage" ? null : { way, by: takers(way), steady: true };
+        if (number) number = { ...number, way, under: way };
+      }],
+      [8, "type", async () => {
+        if (bar === null) return false;
+        const is = oneOf(r, NUMBERS);
+        const under = number?.under ?? t.lit()!;
+        await t.type(is.text);
+        number = { is, way: is.way ?? under, under };
+      }],
+      [3, "clear", async () => {
+        if (!number) return false;
+        await t.type("");
+        number = null;
+      }],
+      [5, "apply", async () => {
+        if (bar === null) return false;
+        const from = t.sent.length;
+        const sent = await t.apply(r() < 0.5 ? "Apply" : "Enter");
+        const goes = number !== null && open(number.way);
+        const where = `seed ${seed}: ${log.join(", ")}`;
+        assert.equal(sent.length > 0, goes, where);
+        if (!number || !goes) return;
+        for (const one of sent) assert.deepEqual(one, number.is.change(number.way), where);
+        for (const id of t.sentTo().slice(from)) assert.ok(reached().includes(id!), `${where}: ${id}`);
+        met.sent++;
+        [number, tapped] = [null, null];
+      }],
+    ];
+    const bag = STEPS.flatMap((step) => Array.from({ length: step[0] }, () => step));
+    for (let i = 0; i < steps; i++) {
+      // Back from another tool or a drag soon, since nothing can be tapped meanwhile.
+      const back = r() < 0.4 ? (world.away ? "drag" : world.tool !== "select" ? "tool" : null) : null;
+      const [, name, run] = back === null ? oneOf(r, bag) : STEPS.find((step) => step[1] === back)!;
+      log.push(name);
+      if ((await run()) === false) {
+        log.pop();
+        continue;
+      }
+      log[log.length - 1] = `${name} (${world.selected.join(" ")}${t.field() ? `: ${t.lit()} "${t.text()}"` : ""})`;
+      met.steps++;
+      look(name === "pause");
+    }
+  }
+
+  test("sixty walks of sixty steps", async () => {
+    for (let seed = 1; seed <= 60; seed++) await walk(seed, 60);
+    assert.ok(met.steps > 2000 && met.stood > 100 && met.lapsed > 200 && met.refused > 50 && met.sent > 50, JSON.stringify(met));
+  });
 });

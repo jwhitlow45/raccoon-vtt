@@ -1,5 +1,6 @@
 import type { Character, MemberId, Token } from "#shared/model.ts";
 import type { ActorTarget, ClientOp, HpChange } from "#shared/protocol.ts";
+import { hpLess } from "#shared/rules/hp.ts";
 import { rowDamage } from "#shared/rules/typedDamage.ts";
 import { displayName } from "../../lib/scene.ts";
 import { dispatchGesture } from "../../state/actions.ts";
@@ -25,6 +26,8 @@ export type HpTarget = {
   target: ActorTarget;
   name: string;
   access: "all" | "relative" | "none";
+  /** It has no HP to change, whatever the viewer may do, as a spell's effect (shared/rules/hp.ts hpLess). A bar for it alone has no entry. */
+  hpLess?: boolean;
   /** At 0 HP and dying or stable: damage here can be a critical hit (design 9.6). */
   atZero: boolean;
   /** Dead in this viewer's copy, for the entry's lines on healing the dead (deadLines). */
@@ -61,6 +64,7 @@ export function hpTargets(
       target: { tokenId: token.id },
       name: displayName(token as Token, ctx.labels),
       access: access.hp,
+      hpLess: hpLess(actor, token),
       atZero: !!atZero,
       dead: actor?.life === "dead",
       max: actor?.hp?.max,

@@ -9,8 +9,7 @@ import { useRoomStore, useRoomView } from "../../state/view.ts";
 import { critSent } from "../../canvas/barButtons.ts";
 import { sendFilledEntry, type ApplyEnv, type Told } from "../dice/apply.ts";
 import type { HpChip } from "../dice/options.ts";
-import { tokenAccess } from "./access.ts";
-import { entryRefusal, sendHpEntry, type HpTarget } from "./groupHp.ts";
+import { entryRefusal, groupAccess, hpTargets, sendHpEntry, type HpTarget } from "./groupHp.ts";
 import { bareNumber, parseHpInput, typedMode, type HpMode } from "./hpInput.ts";
 
 /**
@@ -23,14 +22,18 @@ import { bareNumber, parseHpInput, typedMode, type HpMode } from "./hpInput.ts";
 export type HpDraft = { mode: HpMode; text: string; crit: boolean; typed?: string; chip?: HpChip; chipMode?: "damage" | "heal" };
 
 /**
- * An HP entry as it is being filled in. `told` is what its last press said
- * of creatures the roll was not free to land on (dice/apply.ts claim):
- * when, for which creatures the entry then held (`key`), and what the words
- * said of each, for which the next press is a go-ahead (Told). Null `covers`
- * means the press sent to the others and the entry is clear, so there is
- * nothing to go ahead with.
+ * An HP entry as it is being filled in. `pickedFor` holds the creatures that
+ * its way was picked for (pickTargets), as long as they are in the entry and
+ * their HP takes it. `told` is what its last press said of creatures the roll
+ * was not free to land on (dice/apply.ts claim): when, for which creatures
+ * the entry then held (`key`), and what the words said of each, for which the
+ * next press is a go-ahead (Told). Null `covers` means the press sent to the
+ * others and the entry is clear, so there is nothing to go ahead with.
  */
-export type HpEntryState = HpDraft & { error: string | null; told: { words: string; at: number; key: string; covers: Told | null } | null };
+export type HpEntryState = HpDraft & { pickedFor: readonly string[]; error: string | null; told: { words: string; at: number; key: string; covers: Told | null } | null };
+
+/** What an entry starts from. A draft that doesn't say whom its way was picked for keeps it for its number alone. */
+export type HpStart = HpDraft & { pickedFor?: readonly string[] };
 
 /*
  * The entry's steps, plain functions of its state, so the entry
@@ -42,8 +45,8 @@ export type HpEntryState = HpDraft & { error: string | null; told: { words: stri
  */
 
 /** A new entry, or one with what was typed before a blackout. Its words do not come back, so the next press checks again. */
-export function startEntry(kept?: HpDraft): HpEntryState {
-  return { mode: "damage", text: "", crit: false, ...kept, error: null, told: null };
+export function startEntry(kept?: HpStart): HpEntryState {
+  return { mode: "damage", text: "", crit: false, pickedFor: [], ...kept, error: null, told: null };
 }
 
 /** What the entry leaves behind a blackout: what was typed, and the roll it came from. */
@@ -56,26 +59,35 @@ export function entryFor(entry: HpEntryState, key: string): HpEntryState {
   return entry.told !== null && entry.told.key !== key ? { ...entry, told: null } : entry;
 }
 
-/** Whether two entries, by their keys (hpPickKey), have a creature in common. */
-function shareCreature(one: string, other: string): boolean {
-  const holders = (key: string) => key.slice(key.indexOf(":") + 1).split("|");
-  // The key of no creature holds one empty name.
-  return holders(one).some((holder) => holder !== "" && holders(other).includes(holder));
+/**
+ * The creatures that a way counts for: those with HP that this viewer may
+ * change that way. A pick is made for these and holds for these alone. One
+ * that no change goes to would carry it on to a creature it wasn't made for.
+ */
+export function pickTargets(targets: readonly Pick<HpTarget, "holder" | "access" | "hpLess">[], way: HpMode): string[] {
+  const takes = (access: HpTarget["access"]) => access === "all" || (access === "relative" && (way === "damage" || way === "heal"));
+  return targets.filter((t) => t.hpLess !== true && takes(t.access)).map((t) => t.holder);
+}
+
+/** Those of the pick's creatures that it still holds for, the same list where that is all of them. One that comes back later doesn't count again. */
+function stillPicked(pickedFor: readonly string[], way: HpMode, targets: readonly HpTarget[]): readonly string[] {
+  const now = pickTargets(targets, way);
+  return pickedFor.every((holder) => now.includes(holder)) ? pickedFor : pickedFor.filter((holder) => now.includes(holder));
 }
 
 /**
- * The entry as its creatures or this viewer's access change under it, `from`
- * and `to` by those whose HP they may change (hpPickKey). With a
- * number waiting it stays as it is. With nothing typed the pick stays while
- * one of its creatures does, since whoever picked Heal and looks at the map
- * doesn't see that somebody removed another one. A way picked for other
- * creatures is no way for these, and one this viewer has no more is let go
- * for good, so it never comes back under a number typed for Damage.
+ * The entry for the creatures it stands for now, and what this viewer may do
+ * to them. A number that waits keeps its way whoever it is for. With nothing
+ * typed the pick stays while one of the creatures it was made for does, since
+ * whoever picked Heal and looks at the map doesn't see that somebody removed
+ * another one. Else it is let go for good, so it never comes back under a
+ * number typed for Damage, and so is a way that not all of them take.
  */
-export function moveEntry(entry: HpEntryState, by: { from: string; to: string; access: "all" | "relative" }): HpEntryState {
-  if (entry.text.trim() !== "") return entry;
-  const mode = shareCreature(by.from, by.to) ? pickedWay(entry, by.access) : "damage";
-  return mode === entry.mode ? entry : { ...entry, mode };
+export function settlePick(entry: HpEntryState, targets: readonly HpTarget[]): HpEntryState {
+  if (entry.mode === "damage") return entry;
+  const pickedFor = stillPicked(entry.pickedFor, entry.mode, targets);
+  if (entry.text.trim() === "" && (pickedFor.length === 0 || (groupAccess(targets) !== "all" && entry.mode !== "heal"))) return { ...entry, mode: "damage", pickedFor: [] };
+  return pickedFor === entry.pickedFor ? entry : { ...entry, pickedFor };
 }
 
 /** Typing changes no pick. A sign shows its way while it stands in the field (entryWay), and the pick holds again once it is gone. */
@@ -89,11 +101,11 @@ export function editEntry(entry: HpEntryState, text: string): HpEntryState {
  * the text is there again as it was typed: `10 fire` sent as a bare 10 would
  * pass every resistance. The way that stands already changes nothing.
  */
-export function pickWay(entry: HpEntryState, mode: HpMode): HpEntryState {
+export function pickWay(entry: HpEntryState, mode: HpMode, targets: readonly HpTarget[]): HpEntryState {
   if ((typedMode(entry.text) ?? entry.mode) === mode) return entry;
   const typed = entry.typed ?? entry.text;
   const text = typedMode(typed) === mode ? typed : bareNumber(typed);
-  return { ...entry, mode, text, typed: text === typed ? undefined : typed, error: null, told: null };
+  return { ...entry, mode, pickedFor: pickTargets(targets, mode), text, typed: text === typed ? undefined : typed, error: null, told: null };
 }
 
 /**
@@ -122,12 +134,12 @@ export function fillByUse(entry: HpEntryState, chip: HpChip, targets: readonly H
   // A critical hit counts for damage alone, so this is when the critical box shows for it.
   const critical = chip.critical && targets.some((t) => t.atZero) && mode === "damage";
   // The previous chip's tick goes with it, so picking another chip never carries its critical hit over.
-  return { ...entry, mode, text: String(chip.amount), typed: undefined, chip, chipMode: mode, crit: critical || (entry.crit && !entry.chip?.critical), error: null, told: null };
+  return { ...entry, mode, pickedFor: pickTargets(targets, mode), text: String(chip.amount), typed: undefined, chip, chipMode: mode, crit: critical || (entry.crit && !entry.chip?.critical), error: null, told: null };
 }
 
 /** A player's Apply to chip filling the entry (HpFill): always damage. */
 export function fillByChip(entry: HpEntryState, chip: HpChip, targets: readonly HpTarget[]): HpEntryState {
-  return { ...entry, mode: "damage", text: String(chip.amount), typed: undefined, chip, chipMode: "damage", crit: chip.critical && targets.some((t) => t.atZero), error: null, told: null };
+  return { ...entry, mode: "damage", pickedFor: [], text: String(chip.amount), typed: undefined, chip, chipMode: "damage", crit: chip.critical && targets.some((t) => t.atZero), error: null, told: null };
 }
 
 /** What an Apply needs. `key` names the entry's creatures (hpDraftKey), and `at` is the press's time on the page's clock (Event.timeStamp). */
@@ -155,7 +167,7 @@ export function applyEntry(now: HpEntryState, by: EntryApply): { state: HpEntryS
   const refused = entryRefusal(by.access, { kind: way }, by.targets.length) ?? (parsed.ok ? null : parsed.error);
   if (!parsed.ok || refused !== null) return { state: { ...entry, error: refused, told: null }, applied: false };
   const crit = critSent({ crit: entry.crit, atZero: by.targets.some((t) => t.atZero), mode: way, preview: parsed });
-  const clear: HpEntryState = { mode: "damage", text: "", crit: false, error: null, told: null };
+  const clear: HpEntryState = { mode: "damage", pickedFor: [], text: "", crit: false, error: null, told: null };
   const unsent = { state: { ...entry, error: null }, applied: false };
   if (!chip) return sendHpEntry(by.env.actions, by.targets, parsed.change, crit).length > 0 ? { state: clear, applied: true } : unsent;
   const { sent, kept, words } = sendFilledEntry(by.env, by.targets, parsed.change, crit, chip, entry.told?.covers ?? undefined);
@@ -202,27 +214,16 @@ export function hpDraftKey(place: HpPlace, targets: readonly Pick<HpTarget, "hol
   return `${place}:${holders}`;
 }
 
-/** Which creatures an entry's pick is for: those whose HP this viewer may change. One that is left out of every change would carry a pick made for another creature on to a third. */
-export function hpPickKey(place: HpPlace, targets: readonly Pick<HpTarget, "holder" | "access">[]): string {
-  return hpDraftKey(place, targets.filter((t) => t.access !== "none"));
-}
-
 /**
  * The way that is picked in the token bar's entry now, and for which
- * creatures (hpPickKey). Null is Damage, which every entry starts on. A
- * group of two that loses one, a second creature that joins the
- * first and a drag over the map each mount the bar's entry afresh, and the
- * pick stays through all of them. It goes with the selection
- * (useDropHpDraftsOnSelect). The panels keep one entry mounted for as long
+ * creatures. Null is Damage, which every entry starts on. A group of two that
+ * loses one, a second creature that joins the first and a drag over the map
+ * each mount the bar's entry afresh, and the pick stays through all of them.
+ * It goes with the selection (useDropHpDraftsOnSelect). The panels keep one entry mounted for as long
  * as it stands for a creature, and never take the bar's pick.
  */
-export type HpPick = { key: string; tokens: readonly string[]; mode: HpMode };
+export type HpPick = { mode: HpMode; pickedFor: readonly string[] };
 export const hpPickSlot = scopeSlot((): { now: HpPick | null } => ({ now: null }));
-
-/** What an entry for `key` (hpPickKey) in the bar starts from: the pick of the entry that stood there for one of its creatures. */
-export function pickBefore(pick: { key: string; mode: HpMode } | null, key: string): HpDraft | undefined {
-  return pick !== null && key.startsWith("bar:") && shareCreature(pick.key, key) ? { mode: pick.mode, text: "", crit: false } : undefined;
-}
 
 /** What an entry leaves as it unmounts: its draft for `key`, only behind a blackout (useKeepHpDraft). */
 export function leaveHpDraft(drafts: Map<string, HpDraft>, key: string, draft: HpDraft, paused: boolean): void {
@@ -242,20 +243,21 @@ export function behindBlackout(s: Pick<RoomView, "view" | "sceneId" | "you">): b
 }
 
 /**
- * The draft an entry for `key` starts from, the one it left behind the pause
+ * What an entry for `key` starts from: the draft it left behind the pause
  * screen, which it takes off the shelf once mounted, or else the pick alone
- * that stood in the bar for `pickKey` (hpPickSlot). With nothing typed a
- * draft is a pick too, and in the bar it goes when every other pick would.
+ * that stood in the bar (hpPickSlot). The pick says whom a draft's way is
+ * for too, since a creature can go and come back while the draft lies there.
+ * What the entry then stands for settles it (settlePick).
  */
-export function useKeptHpDraft(key: string, pickKey: string): HpDraft | undefined {
+export function useKeptHpDraft(key: string): HpStart | undefined {
   const drafts = useScoped(hpDraftSlot);
   const pick = useScoped(hpPickSlot);
   // Read in render and taken once mounted, since the development double render calls the initializer twice.
-  const [kept] = useState(() => {
+  const [kept] = useState((): HpStart | undefined => {
     const draft = drafts.get(key);
-    const before = pickBefore(pick.now, pickKey);
-    if (draft === undefined) return before;
-    return draft.text.trim() === "" && key.startsWith("bar:") ? { ...draft, mode: before?.mode ?? "damage" } : draft;
+    const stood = key.startsWith("bar:") ? pick.now : null;
+    if (draft === undefined) return stood === null ? undefined : { ...stood, text: "", crit: false };
+    return { ...draft, pickedFor: stood?.mode === draft.mode ? stood.pickedFor : [] };
   });
   useEffect(() => {
     takeHpDraft(drafts, key);
@@ -281,14 +283,20 @@ export function useKeepHpDraft(key: string, draft: HpDraft): void {
   );
 }
 
-/** Has the bar's next entry start from this one's pick (hpPickSlot), `key` by hpPickKey. An amount a roll filled in picks its way by itself, and the pick goes with it. */
-export function useStandingPick(key: string, targets: readonly HpTarget[], entry: HpDraft): void {
+/**
+ * Has the bar's next entry start from this one's pick (hpPickSlot). An amount
+ * a roll filled in picks its way by itself, and the pick goes with it. A way
+ * that waits under a number for creatures that don't take it is this
+ * entry's alone.
+ */
+export function useStandingPick(place: HpPlace, targets: readonly HpTarget[], entry: HpEntryState): void {
   const pick = useScoped(hpPickSlot);
-  const mode = entry.chip ? "damage" : entry.mode;
+  const { mode, pickedFor } = entry;
+  const stands = !entry.chip && settlePick({ ...entry, text: "" }, targets).mode !== "damage";
   // Before paint, so an entry that takes this one's place in the next render finds it.
   useLayoutEffect(() => {
-    if (key.startsWith("bar:")) pick.now = mode === "damage" ? null : { key, tokens: targets.flatMap((t) => (t.access !== "none" && "tokenId" in t.target ? t.target.tokenId : [])), mode };
-  }, [pick, key, targets, mode]);
+    if (place === "bar") pick.now = stands ? { mode, pickedFor } : null;
+  }, [pick, place, stands, mode, pickedFor]);
 }
 
 /**
@@ -323,14 +331,17 @@ export function fillWaits(fill: HpFill, selected: readonly string[]): boolean {
   return selected.length === 1 && selected[0] === fill.tokenId;
 }
 
-/** Whether one of the pick's creatures is still selected, with its way still open to this viewer. */
-function pickStands(pick: HpPick, { view, you, local }: Pick<RoomView, "view" | "you" | "local">): boolean {
-  return pick.tokens.some((id) => {
-    const token = view?.tokens[id];
-    if (!token || !local.selectedIds.includes(id)) return false;
-    const { hp } = tokenAccess({ role: you?.role ?? "player", memberId: you?.memberId, view, token });
-    return hp === "all" || (hp === "relative" && pick.mode === "heal");
+/** The bar's pick for what is selected now, null once none of the creatures it was made for is selected and takes it. */
+function pickNow(pick: HpPick, { view, you, local }: Pick<RoomView, "view" | "you" | "local">): HpPick | null {
+  const targets = hpTargets(local.selectedIds.flatMap((id) => view?.tokens[id] ?? []), {
+    role: you?.role ?? "player",
+    memberId: you?.memberId,
+    characters: view?.characters ?? {},
+    playersApplyDamage: view?.meta.settings.playersApplyDamage ?? false,
+    labels: new Map(),
   });
+  const pickedFor = stillPicked(pick.pickedFor, pick.mode, targets);
+  return pickedFor.length === 0 ? null : pickedFor === pick.pickedFor ? pick : { ...pick, pickedFor };
 }
 
 /**
@@ -359,7 +370,8 @@ export function useDropHpDraftsOnSelect(): void {
       store.subscribe((s, was) => {
         // Nearly always null, and then a change of the room costs nothing more.
         if (pick.now === null) return;
-        if (s.local.tool !== was.local.tool || (!behindBlackout(s) && !pickStands(pick.now, s))) pick.now = null;
+        if (s.local.tool !== was.local.tool) pick.now = null;
+        else if ((s.view !== was.view || s.you !== was.you || s.local.selectedIds !== was.local.selectedIds) && !behindBlackout(s)) pick.now = pickNow(pick.now, s);
       }),
     [store, pick],
   );
