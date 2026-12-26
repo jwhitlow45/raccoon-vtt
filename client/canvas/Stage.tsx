@@ -106,7 +106,7 @@ import { firstBoard, firstSight, goesOut, openlyPartys, opensOn, type FirstSight
 import { focusOnToken } from "./firstView.ts";
 import { footAnchor, headAnchor } from "./anchors.ts";
 import { acrossFirst, fitClear, fitScene, fitUnder, holdViewStill, openFirst, refitAcrossView, refitted, screenHeld, SETTLE_MS, settleNow, type Board, type Fit, type Lent, type Settle } from "./sceneCamera.ts";
-import { boardPickFor, boardPickSlot, drawnAt, DrawnHeightsMemo, drawnRing, groundMapOf, heldPoint, liftIn, nudgeStep, pressAt, ringCenter, standsFor, tokenBase, viewGround, type BoardPick } from "./boardPick.ts";
+import { boardPickFor, boardPickSlot, drawnAt, DrawnHeightsMemo, drawnRing, groundMapOf, heldPoint, liftIn, nudgeStep, pressAt, ringCenter, spotOn, standsFor, tokenBase, viewGround, type BoardPick } from "./boardPick.ts";
 import { DRAG_GROUND, liftToDragLayer, returnHome, type Home } from "./dragLayer.ts";
 import { dragLeftBoard } from "./dragLeft.ts";
 import { emptyTap, putAway } from "./emptyTap.ts";
@@ -204,7 +204,7 @@ type Lift = Board["lift"];
 const NO_LIFT: Lift = () => 0;
 
 /** A camera this app works out takes what goes out for it along, so that no way to set one can leave the ground only the DM knows in there. The app's own moves and the layout's shifts go nowhere. */
-type SetCam = { (to: Worked, by: Exclude<MovedBy, "layout">): void; (to: Camera, by: "app" | "layout"): void };
+type SetCam = { (to: Worked, by: "opens" | "hand" | "fits"): void; (to: Camera, by: "app" | "layout"): void };
 
 /** A fit's target, null where it is the whole scene, whose size the fit then follows. */
 const wholeToNull = (target: Rect, { bounds }: Pick<Scene, "bounds">) => (target.width === bounds.w && target.height === bounds.h ? null : target);
@@ -469,7 +469,11 @@ export function MapStage(props: {
   /** Where the DM last put this map, while the app has it elsewhere by itself. */
   const [ownView] = useState(() => new OwnView());
   const placeRef = useRef<(live: Live) => Place>(null!);
-  placeRef.current = (live) => ({ floor: scene.id, live, clear: (window) => fitClear(live.viewport, insetsRef.current, coversRef.current(live.viewport, "drawn", window ? undefined : false), uiScale()) });
+  placeRef.current = (live) => ({
+    floor: scene.id, live,
+    clear: (window) => fitClear(live.viewport, insetsRef.current, coversRef.current(live.viewport, "drawn", window ? undefined : false), uiScale()),
+    square: (cam, at, scale) => spotOn(pickOfRef.current(cam), pickOfRef.current({ x: 0, y: 0, scale }, true), at),
+  });
   /** Tells it that the camera is about to be set from `from`, by whom, and to what where that was worked out. */
   const movesRef = useRef<(by: Exclude<MovedBy, "layout">, from: Camera | null, to: Worked | null) => void>(null!);
   movesRef.current = (by, from, to) => {
@@ -662,7 +666,8 @@ export function MapStage(props: {
     }
     if (lent) askAgainRef.current();
     // Written at once, so a second measure in the same frame still finds the camera it fitted.
-    setCam(next, outStays ? "app" : "fits");
+    if (outStays) setCam(next.cam, "app");
+    else setCam(next, "fits");
   };
   const { top, right, bottom, left } = insets;
   const { w, h } = scene.bounds;
@@ -708,19 +713,19 @@ export function MapStage(props: {
   const farthest = (viewport: Size, known?: boolean) => farthestOver(viewport, liftRef.current(sceneRect(sceneRef.current), farthestOver(viewport, 0), known));
   useEffect(() => {
     if (size) gestureRef.current.minScale = farthest(size);
-  }, [size, scene, shown]);
-  /** Tells what goes out of a DM's map (ownView.ts) that a hand is about to take it from `from` to `to`. */
-  const gripsRef = useRef<(from: Camera, grip: Grip, to: { wanted: Camera; cam: Camera }, viewport: Size, keep: (c: Camera, was: Camera) => Camera) => void>(null!);
-  gripsRef.current = (from, grip, to, viewport, keep) => {
+  }, [size, scene, shown, lowPower]);
+  /** Tells what goes out of a DM's map (ownView.ts) that a hand is about to take it from `from` to `to`, and says whether that moves this map or theirs. */
+  const gripsRef = useRef<(from: Camera, to: Camera, grip: Grip, viewport: Size) => boolean>(null!);
+  gripsRef.current = (from, to, grip, viewport) => {
     // Raised ground only ever lets a map go further out, so the players' is read once the zoom is past the end it has without any.
-    const least = grip.factor === 1 || grip.others.scale * grip.factor >= farthestOver(viewport, 0) ? MIN_SCALE : farthest(viewport, true);
-    ownView.grips(placeRef.current({ camera: from, viewport, view: shownRef.current }), grip, to, least, keep);
+    const least = grip.factor === 1 || grip.others * grip.factor >= farthestOver(viewport, 0) ? MIN_SCALE : farthest(viewport, true);
+    return ownView.grips(placeRef.current({ camera: from, viewport, view: shownRef.current }), to, grip, least);
   };
-  const othersRef = useRef<(cam: Camera) => Camera>(null!);
-  othersRef.current = (camera) => (role === "dm" && size ? ownView.held(placeRef.current({ camera, viewport: size, view: shownRef.current })) : camera);
   useEffect(() => {
-    gestureRef.current.others = (cam) => othersRef.current(cam);
-  }, []);
+    // Without a creature of the party's the others see the whole map until a hand moves this one, and from there on what lies in its middle at a readable zoom, as here.
+    const first = (at: Size) => firstFitRef.current(at, firstSightRef.current(true), coversRef.current(at, "fresh", false)).cam.scale;
+    if (role === "dm") gestureRef.current.others = (cam) => ownView.zoom(cam, () => first(sizeRef.current!));
+  }, [ownView, role]);
 
   /*
    * The moves of the map the app makes for the viewer: Find my token, a row
@@ -789,9 +794,8 @@ export function MapStage(props: {
     // A map nobody has moved can stand at what only the DM knows of, and goes out as a view worked out for the others.
     const from = unmoved ? firstSentRef.current(now.viewport).cam : live.camera;
     const out = camera({ ...now, pick: pickOfRef.current(from, true) });
-    const apart = out === from;
     // On another floor they do not show it, and what they were sent of an unmoved map is not held here.
-    return out && { cam, out, apart, stays: apart && !unmoved && floor === sceneRef.current.id };
+    return out && { cam, out, stays: out === from && !unmoved && floor === sceneRef.current.id };
   }, [role]);
   /** Shows what a press worked out. One that leaves the DM's own map as it is takes the others nowhere: that map can stand at a creature it was brought to by itself, which they know nothing of. */
   const press = useCallback((next: Worked & { stays: boolean }, from: Camera) => {
@@ -1535,16 +1539,18 @@ export function MapStage(props: {
     const s = sizeRef.current;
     const clear = s && scope.get(barDockSlot).getState().bar?.mode === "span" ? besideWindowRef.current(s, "drawn") : insetsRef.current;
     const from = pendingCamRef.current ?? camRef.current ?? undefined;
-    const keep = (c: Camera, was?: Camera) => (s ? keepInView(c, s, sceneRef.current.bounds, clear, 64, was, groundMapOf(shownRef.current)) : c);
-    const next = keep(wanted, from);
-    const moved = !from || !heldCamera(next, from);
-    pendingCamRef.current = moved ? next : from;
+    const next = s ? keepInView(wanted, s, sceneRef.current.bounds, clear, 64, from, groundMapOf(shownRef.current)) : wanted;
+    const still = from !== undefined && heldCamera(next, from);
+    pendingCamRef.current = still ? from : next;
+    const gripped = by !== "app" && role === "dm" && from && s;
+    const moved = gripped ? gripsRef.current(from, next, by, s) : !still;
+    if (moved && !gripped) movesRef.current(by === "app" ? by : "hand", from ?? null, null);
     // Such a move ends the fit and what it lent for good, even one that comes back to the very same spot.
     if (moved) {
-      if (by !== "app" && role === "dm" && from && s) gripsRef.current(from, by, { wanted, cam: next }, s, keep);
-      else movesRef.current(by === "app" ? by : "hand", from ?? null, null);
       fittedRef.current = null;
       lentRef.current = null;
+      // The camera layer hears nothing of a map that stays, and reads what goes out as it renders.
+      if (still) sayAgain();
     }
     owed.gesture(moved);
     if (!owed.pressed) {

@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { uuidv7 } from "#shared/ids.ts";
+import { SQUARES } from "#shared/rules/grid.ts";
 import { after, before, describe, test } from "node:test";
 import type { BrowserContext, Page } from "playwright-core";
-import { isometric, toView } from "../client/lib/view.ts";
+import { flatHeights, isometric, pickWalk, toView } from "../client/lib/view.ts";
 import { mapCanvasBox, openSideTab, pickTool, readCamera, restingCamera, waitFor } from "./harness.ts";
 import { outlinerRow } from "./helpers/outliner.ts";
 import { actor, assertNoConsoleErrors, browser, chrome, closeAll, createRoom, dm, dmContext, dmSocket, openBrowsers, ops, player, playerCdp, playerSocket, run, server, setUp, shots, sidePanelChoice, type Rect } from "./bardockRoom.ts";
@@ -816,11 +817,10 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
     }
   });
 
-  test("4m. a hand that zooms and pans a map fitted to ground raised under the fog takes the others to the same places as over flat ground", async () => {
+  test("4m. a hand that zooms in on ground raised under the fog and out beside it takes the others to the square in the middle of the DM's map each time, at the zoom it has over flat ground", async () => {
     const mine = uuidv7();
-    const hill = Array.from({ length: 25 }, (_, i) => `${9 + (i % 5)},${2 + Math.floor(i / 5)}`);
-    // Between the middles of the two fits, so that no zoom out brings either map to its edge, where the map moves on under the pointer.
-    const spot = { x: 4.5, y: 2.5 };
+    const hill = Array.from({ length: 25 }, (_, i) => `${10 + (i % 5)},${6 + Math.floor(i / 5)}`);
+    const [low, top] = [{ x: 5.4, y: 9.3 }, { x: 12.4, y: 8.3 }];
     await thornOn(scenes.pit, mine, { x: 4, y: 2 });
     await ops.send({ t: "view.follow", follow: true });
     try {
@@ -832,41 +832,61 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
         await sidePanelChoice(dm, "hidden");
         await setUp(dm, LAPTOP);
         await lookIn(dm, "Isometric");
-        /** Where Thorn's square stands on the DM's page. */
-        const thorn = async () => {
-          const [cam, box] = [await shownCamera(dm), await mapCanvasBox(dm, { visible: true })];
-          const at = toView(isometric(0), spot);
-          return { x: box.x + cam.x + at.x * cam.scale, y: box.y + cam.y + at.y * cam.scale, scale: cam.scale };
+        const cells = height / 5;
+        const middleOf = async () => {
+          const { left, top, right, bottom } = await clearOf(dm);
+          return { x: (left + right) / 2, y: (top + bottom) / 2 };
         };
+        const heights = { ...flatHeights({ w: 16, h: 12 }), high: cells, at: (x: number, y: number) => (hill.includes(`${x},${y}`) ? cells : 0) };
         const steps: { what: string; own: number; sent: Sent }[] = [];
-        const step = async (what: string, act: () => Promise<void>) => {
+        let onTop = 0;
+        const step = async (what: string, act: () => Promise<void>, middle = true) => {
           const from = dmSocket.sent.length;
           await act();
           await waitFor(`${what}: the DM's map goes out`, () => (sentSince(from).length > 0 ? true : null));
-          const { scale } = await thorn();
+          const camera = await shownCamera(dm);
           await dm.waitForTimeout(400);
-          steps.push({ what, own: scale, sent: sentSince(from).filter((e) => e.k === "focus").at(-1)! });
+          const sent = sentSince(from).filter((e) => e.k === "focus").at(-1)!;
+          steps.push({ what, own: camera.scale, sent });
+          if (!middle) return;
+          const [mid, box] = [await middleOf(), await mapCanvasBox(dm, { visible: true })];
+          const { point, z } = pickWalk({ camera, view: isometric(0), grid: SQUARES, heights }, { x: mid.x - box.x, y: mid.y - box.y });
+          if (z > 0) onTop++;
+          for (const k of ["x", "y"] as const) near(sent[k], point[k], 0.2, `${what}, over ${height} ft: ${k} in the middle`);
         };
-        const wheel = async (...turns: number[]) => {
-          const at = await thorn();
-          await dm.mouse.move(at.x, at.y);
+        /** The pointer over a spot of the ground, as high as it stands. */
+        const point = async (over: Cell, z: number) => {
+          const [cam, box, at] = [await shownCamera(dm), await mapCanvasBox(dm, { visible: true }), toView(isometric(0), over, z)];
+          await dm.mouse.move(box.x + cam.x + at.x * cam.scale, box.y + cam.y + at.y * cam.scale);
+        };
+        const wheel = async (over: Cell, z: number, ...turns: number[]) => {
+          await point(over, z);
           for (const by of turns) await dm.mouse.wheel(0, by);
         };
-        await step("Fit the map", () => dm.getByRole("button", { name: "Fit the map to the screen", exact: true }).click());
-        await step("the wheel in on Thorn", () => wheel(-120, -120));
-        await step("the wheel out as far as it goes", () => wheel(...Array.from({ length: 12 }, () => 200)));
-        await step("the wheel in on Thorn again", () => wheel(-200, -200));
+        const toMiddle = async (over: Cell, z: number) => {
+          await point(over, z);
+          await dm.mouse.down({ button: "middle" });
+          const mid = await middleOf();
+          await dm.mouse.move(mid.x, mid.y, { steps: 6 });
+          await dm.mouse.up({ button: "middle" });
+        };
+        await step("Fit the map", () => dm.getByRole("button", { name: "Fit the map to the screen", exact: true }).click(), false);
+        for (let look = 1; look <= 3; look++) {
+          await step(`look ${look}, in on the hill`, () => wheel(top, cells, -80, -80));
+          await step(`look ${look}, the hill to the middle`, () => toMiddle(top, cells));
+          await step(`look ${look}, out beside it`, () => wheel(low, 0, 80, 80));
+        }
+        await step("the wheel out as far as it goes", () => wheel(low, 0, ...Array.from({ length: 12 }, () => 200)));
+        await step("the wheel in again", () => wheel(low, 0, -200, -200));
         await step("a zoom key", () => dm.keyboard.press("+"));
+        if (cells > 0) assert.ok(onTop >= 3, `the hill was in the middle after ${onTop} steps`);
         return steps;
       };
       const flat = await goes(0);
       const raised = await goes(40);
       for (const [i, { what, own, sent }] of raised.entries()) {
-        const same = flat[i]!;
-        near(sent.zoom! / same.sent.zoom!, 1, 0.001, `${what}: the zoom`);
-        assert.ok(own < same.own * 0.95, `${what}: the DM's own map stands further out over the hill, at ${own} and ${same.own}`);
-        // The wheel tells whole px, which are more of a square on the map further out. The key zooms around the middle of the screen, which is another spot of the map there.
-        if (what !== "a zoom key") for (const k of ["x", "y"] as const) near(sent[k], same.sent[k], 0.2, `${what}: ${k}`);
+        near(sent.zoom! / flat[i]!.sent.zoom!, 1, 0.001, `${what}: the zoom`);
+        assert.ok(own < flat[i]!.own * 0.95, `${what}: the DM's own map stands further out over the hill, at ${own} and ${flat[i]!.own}`);
       }
     } finally {
       await sidePanelChoice(dm, null);
@@ -909,6 +929,82 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
       await followTurn(false);
       await ops.send({ t: "view.follow", follow: false });
       await ops.send({ t: "encounter.end" });
+      for (const tokenId of [mine, lurker]) await ops.send({ t: "token.delete", tokenId });
+    }
+  });
+
+  test("4o. a zoom out in small steps goes on for the others where ground raised under the fog has the DM's own map at its end first", async () => {
+    const hill = Array.from({ length: 25 }, (_, i) => `${9 + (i % 5)},${2 + Math.floor(i / 5)}`);
+    const mine = uuidv7();
+    await thornOn(scenes.pit, mine, { x: 4, y: 2 });
+    await ops.send({ t: "view.follow", follow: true });
+    try {
+      const goes = async (height: number) => {
+        await ops.send({ t: "build.height", sceneId: scenes.pit, cells: hill, height });
+        await viewChoice(dm, null);
+        await open(player, scenes.pit, PHONE);
+        await sidePanelChoice(dm, "hidden");
+        await setUp(dm, LAPTOP);
+        await lookIn(dm, "Isometric");
+        const opened = dmSocket.sent.length;
+        await dm.getByRole("button", { name: "Fit the map to the screen", exact: true }).click();
+        await waitFor("Fit the map goes out", () => (sentSince(opened).some((e) => e.k === "focus") ? true : null));
+        const steps: { own: number; sent: number }[] = [];
+        const read = async () => {
+          await dm.waitForTimeout(400);
+          steps.push({ own: (await shownCamera(dm)).scale, sent: sentSince(opened).filter((e) => e.k === "focus").at(-1)!.zoom! });
+        };
+        await read();
+        await dm.mouse.move(LAPTOP.width / 2, LAPTOP.height / 2);
+        for (let i = 0; i < 8; i++) {
+          await dm.mouse.wheel(0, 52);
+          await read();
+        }
+        return steps;
+      };
+      const flat = await goes(0);
+      const raised = await goes(80);
+      for (const [i, { sent }] of raised.entries()) near(sent / flat[i]!.sent, 1, 0.001, `step ${i}: the zoom`);
+      const alone = raised.filter(({ own, sent }, i) => i > 0 && own === raised[i - 1]!.own && sent < raised[i - 1]!.sent);
+      assert.ok(alone.length > 0, `the DM's own map ends before that of the others: ${JSON.stringify(raised)}`);
+    } finally {
+      await sidePanelChoice(dm, null);
+      await viewChoice(dm, null);
+      await ops.send({ t: "view.follow", follow: false });
+      await ops.send({ t: "build.height", sceneId: scenes.pit, cells: hill, height: 0 });
+      await ops.send({ t: "token.delete", tokenId: mine });
+    }
+  });
+
+  test("4p. the first zoom of a hand goes out alike with a hidden creature selected, which the DM's own map stands by, and with none", async () => {
+    const [mine, lurker] = [uuidv7(), uuidv7()];
+    await thornOn(scenes.pit, mine, { x: 4, y: 2 });
+    await token(scenes.pit, lurker, "Lurker", { x: 15, y: 11 }, { visibility: "dm" });
+    await ops.send({ t: "view.follow", follow: true });
+    try {
+      const goes = async (selected: boolean) => {
+        await viewChoice(dm, null);
+        await open(player, scenes.pit, PHONE);
+        await sidePanelChoice(dm, "hidden");
+        await setUp(dm, LAPTOP);
+        const { left, top, right, bottom } = await cellRect(dm, { x: 15, y: 11 });
+        if (selected) await dm.mouse.click((left + right) / 2, (top + bottom) / 2);
+        await lookIn(dm, "Isometric");
+        const own = (await shownCamera(dm)).scale;
+        await dm.waitForTimeout(400);
+        const from = dmSocket.sent.length;
+        await dm.mouse.move(LAPTOP.width / 2, LAPTOP.height / 2);
+        await dm.mouse.wheel(0, -60);
+        const sent = await waitFor("the zoom goes out", () => sentSince(from).find((e) => e.k === "focus") ?? null);
+        return { own, sent: sent.zoom! };
+      };
+      const [none, hidden] = [await goes(false), await goes(true)];
+      assert.ok(Math.abs(hidden.own / none.own - 1) > 0.02, `the DM's own map stands by the creature: ${hidden.own} and ${none.own}`);
+      near(hidden.sent / none.sent, 1, 0.001, "the zoom");
+    } finally {
+      await sidePanelChoice(dm, null);
+      await viewChoice(dm, null);
+      await ops.send({ t: "view.follow", follow: false });
       for (const tokenId of [mine, lurker]) await ops.send({ t: "token.delete", tokenId });
     }
   });

@@ -38,14 +38,13 @@ export function midpoint(a: Point, b: Point): Point {
 export type GestureMode = "idle" | "pan" | "tool" | "pinch" | "ignored";
 
 /**
- * What a hand does to the map: what stood at `at` on the screen goes to
- * `to`, and the map zooms by `factor` around it, before any limit. It began
- * on `cam`, as the screens that follow this map stood at `others`
- * (canvas/ownView.ts).
+ * What a hand's zoom asks of the screens that follow this map
+ * (canvas/ownView.ts): `factor` times the zoom they had as it took hold,
+ * `others`, before any limit.
  */
-export type Grip = { cam: Camera; others: Camera; at: Point; to: Point; factor: number };
+export type Grip = { others: number; factor: number };
 
-type Held = { cam: Camera; others: Camera };
+type Held = { cam: Camera; others: number };
 type Baseline =
   | { kind: "none" }
   | ({ kind: "pan"; start: Point } & Held)
@@ -56,8 +55,8 @@ export class CameraGesture {
   mode: GestureMode = "idle";
   /** How far a pinch may zoom out: the scene's own floor (camera.ts sceneMinScale). */
   minScale = MIN_SCALE;
-  /** Where the screens that follow this map stand while it is at `cam`. */
-  others: (cam: Camera) => Camera = (cam) => cam;
+  /** The zoom the screens that follow this map have while it is at `cam`. */
+  others: (cam: Camera) => number = (cam) => cam.scale;
   private base: Baseline = { kind: "none" };
   /** Whether the gesture so far can still be a tap: one pointer, never past the slop. */
   private tapCandidate = false;
@@ -92,13 +91,13 @@ export class CameraGesture {
     if (this.tapCandidate && distance(p, this.downAt) > TAP_SLOP_PX) this.tapCandidate = false;
     if (this.mode === "pan" && this.base.kind === "pan") {
       const { cam, others, start } = this.base;
-      return { cam: panBy(cam, p.x - start.x, p.y - start.y), grip: { cam, others, at: start, to: p, factor: 1 } };
+      return { cam: panBy(cam, p.x - start.x, p.y - start.y), grip: { others, factor: 1 } };
     }
     if (this.mode === "pinch" && this.base.kind === "pinch") {
       const [a, b] = [...this.pointers.values()];
-      const { cam, others, mid, dist } = this.base;
+      const { others, dist } = this.base;
       const now = { mid: midpoint(a!, b!), dist: distance(a!, b!) };
-      return { cam: pinchCamera(this.base, now, this.minScale), grip: { cam, others, at: mid, to: now.mid, factor: dist > 0 ? now.dist / dist : 1 } };
+      return { cam: pinchCamera(this.base, now, this.minScale), grip: { others, factor: dist > 0 ? now.dist / dist : 1 } };
     }
     return null;
   }

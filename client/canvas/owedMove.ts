@@ -74,7 +74,7 @@ export class OwedMove<Now> {
     this.#pressed = false;
   }
 
-  /** A frame of the viewer's own pan or zoom, and whether it `moved` the map. With nothing held down it is a step of a zoom, which another may follow at once. */
+  /** A frame of the viewer's own pan or zoom, and whether it `moved` the map, or for a DM the map of those who follow. With nothing held down it is a step of a zoom, which another may follow at once. */
   gesture(moved: boolean): void {
     if (moved) {
       this.#move = null;

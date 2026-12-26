@@ -9,5 +9,5 @@ import type { CameraGesture, Grip } from "../lib/gestures.ts";
  */
 export function zoomWhileIdle(dragging: boolean, cam: Camera | null | undefined, anchor: Point, factor: number, { minScale, others }: Pick<CameraGesture, "minScale" | "others">): { cam: Camera; grip: Grip } | null {
   if (dragging || !cam) return null;
-  return { cam: zoomAt(cam, anchor, factor, minScale), grip: { cam, others: others(cam), at: anchor, to: anchor, factor } };
+  return { cam: zoomAt(cam, anchor, factor, minScale), grip: { others: others(cam), factor } };
 }
