@@ -6,10 +6,11 @@ import { turnOp, type TurnPress } from "./logic.ts";
 /**
  * The last press on this page that moved the turn, with the turn it moved
  * from. One for the Room, since a double tap may start on the strip and end
- * on a key. `turn` is the turn the page shows (undefined before the first
- * look), and `began` when it came up, for one that somebody else began.
+ * on a key. `spent` is set once the page has shown a turn after the one it
+ * was pressed on, or the server refused it. `turn` is the turn the page shows (undefined before the
+ * first look), and `began` when it came up, for one that somebody else began.
  */
-const lastTurnPress = scopeSlot<{ press: { t: TurnPress["t"]; at: number; turn: string | null } | null; turn: string | null | undefined; began: number | null }>(() => ({ press: null, turn: undefined, began: null }));
+const lastTurnPress = scopeSlot<{ press: { t: TurnPress["t"]; at: number; turn: string | null; spent: boolean } | null; turn: string | null | undefined; began: number | null }>(() => ({ press: null, turn: undefined, began: null }));
 
 /** The turn a room shows, by its round and row, or null out of a fight. */
 export function turnShown(room: Pick<RoomView, "view">): string | null {
@@ -17,11 +18,17 @@ export function turnShown(room: Pick<RoomView, "view">): string | null {
   return encounter ? `${encounter.round}|${encounter.activeEntryId ?? ""}` : null;
 }
 
-/** Notes at `at` that the page shows another turn. One that a press here began is no news to who pressed, and neither is a fight that has only come up. */
+/**
+ * Notes at `at` that the page shows another turn. One that a press here
+ * began is no news to who pressed, and neither is a fight that has only come
+ * up. A press begins one turn: where the turn it was pressed on comes back
+ * and somebody else ends it, the turn after that is news.
+ */
 export function turnCameUp(scope: RoomScope, turn: string | null, at: number): void {
   const last = scope.get(lastTurnPress);
   if (last.turn === turn) return;
-  const own = last.press !== null && last.press.turn === last.turn;
+  const own = last.press !== null && !last.press.spent && last.press.turn === last.turn;
+  if (own) last.press!.spent = true;
   last.began = last.turn === undefined || last.turn === null || own ? null : at;
   last.turn = turn;
 }
@@ -51,7 +58,9 @@ export function pressTurn(room: { actions: Pick<RoomActions, "dispatch">; getSta
   const op = turnOp(t, state);
   // One that hands on a waiting press's turn moves nothing of its own, so the half second still runs from that press.
   const repeats = state.pending.some((p) => p.op.t === t && p.op.from === op.from);
-  const sent = room.actions.dispatch(op);
-  if (sent !== null && !repeats) last.press = { t, at, turn: turnShown(state) };
+  const press = { t, at, turn: turnShown(state), spent: false };
+  // One that the server refuses moves nothing, so the next change of the turn is somebody else's.
+  const sent = room.actions.dispatch(op, { onAnswer: (answer) => void (press.spent ||= answer === "refused") });
+  if (sent !== null && !repeats) last.press = press;
   return sent;
 }

@@ -11,16 +11,16 @@ const { pressTurn, turnCameUp, turnShown } = await import("./turnPress.ts");
 /** A fight of a, b, c and d whose server answers when told to, and moves the turn only for the press that names it. */
 function fight() {
   const order = ["a", "b", "c", "d"];
-  const state = { view: { encounter: { rev: 0, round: 1, activeEntryId: null as string | null, entries: [] } }, pending: [] as { n: number; op: ClientOp }[] };
+  const state = { view: { encounter: { rev: 0, round: 1, activeEntryId: null as string | null, entries: [] } }, pending: [] as { n: number; op: ClientOp; onAnswer?: (answer: string) => void }[] };
   let n = 0;
   let takes = true;
   const room = {
     scope: new RoomScope(),
     getState: () => state as unknown as RoomView,
     actions: {
-      dispatch(op: unknown) {
+      dispatch(op: unknown, options?: { onAnswer?: (answer: string) => void }) {
         if (!takes) return null;
-        state.pending = [...state.pending, { n: ++n, op: op as ClientOp }];
+        state.pending = [...state.pending, { n: ++n, op: op as ClientOp, onAnswer: options?.onAnswer }];
         return n;
       },
     },
@@ -44,6 +44,11 @@ function fight() {
       return sent;
     },
     answer,
+    /** The server refuses what waits. */
+    refuses() {
+      for (const { onAnswer } of state.pending) onAnswer?.("refused");
+      state.pending = [];
+    },
     /** The page draws the turn it was told of, at `at`. */
     shows: (at: number) => turnCameUp(room.scope, turnShown(state as unknown as RoomView), at),
     /** Another device hands the turn to `entry`. */
@@ -136,6 +141,38 @@ describe("a press on Start, Next, End turn or Previous", () => {
     f.answered("encounter.next", 1000);
     f.shows(1400);
     assert.notEqual(f.answered("encounter.next", 1000 + PRESS_AGAIN_MS), null);
+    assert.equal(f.turn(), "b");
+  });
+
+  test("a turn that somebody else began from the one a press here ended before is news again", () => {
+    const f = fight();
+    f.handedOn("a");
+    f.shows(0);
+    f.answered("encounter.next", 1000);
+    f.shows(1050);
+    assert.equal(f.turn(), "b");
+    f.handedOn("a");
+    f.shows(5000);
+    f.handedOn("b");
+    f.shows(9000);
+    assert.equal(f.answered("encounter.next", 9100), null, "b's turn is 100 ms old and began elsewhere");
+    assert.equal(f.turn(), "b");
+    assert.notEqual(f.answered("encounter.next", 9000 + RISEN_MS), null);
+    assert.equal(f.turn(), "c");
+    f.shows(9000 + RISEN_MS + 50);
+    f.answered("encounter.prev", 9000 + RISEN_MS + 100);
+    assert.equal(f.turn(), "b", "and a press here begins one of its own again");
+  });
+
+  test("a press the server refused moved no turn, so the next one that somebody else begins is news", () => {
+    const f = fight();
+    f.handedOn("a");
+    f.shows(0);
+    f.press("encounter.next", 1000);
+    f.refuses();
+    f.handedOn("b");
+    f.shows(5000);
+    assert.equal(f.answered("encounter.next", 5100), null);
     assert.equal(f.turn(), "b");
   });
 
