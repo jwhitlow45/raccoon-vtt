@@ -42,7 +42,7 @@ import { useTurnWait } from "../combat/turnWait.ts";
 import { actorOf, openRecord } from "../combat/logic.ts";
 import { useDeathSaveWaits, WAITS_FOR_REGENERATION } from "../combat/state.ts";
 import { damagePreview, deadCase, deadLines, entryOperation, entryRefusal, type HpTarget } from "./groupHp.ts";
-import { applyEntry, editEntry, entryFor, entryWay, fillByChip, fillByUse, hpDraftKey, keptDraft, linkedChip, moveEntry, pickWay, startEntry, useHpFill, useKeepHpDraft, useKeptHpDraft, useStandingPick, type HpPlace } from "./hpDraft.ts";
+import { applyEntry, editEntry, entryFor, entryWay, fillByChip, fillByUse, hpDraftKey, hpPickKey, keptDraft, linkedChip, moveEntry, pickWay, startEntry, useHpFill, useKeepHpDraft, useKeptHpDraft, useStandingPick, type HpPlace } from "./hpDraft.ts";
 import { FIELD_HINT, SHORT_HINT, wholeHintFits } from "./entryWords.ts";
 import { whose } from "./companionBlocks.ts";
 import { hpFocusSpot } from "./hpFocusSpot.ts";
@@ -153,19 +153,20 @@ export function HpEntry(props: {
   const actions = useRoomActions();
   // What was typed before a blackout unmounted the entry comes back with it (hpDraft.ts).
   const key = hpDraftKey(props.place, props.targets);
-  const kept = useKeptHpDraft(key);
+  const pickKey = hpPickKey(props.place, props.targets);
+  const kept = useKeptHpDraft(key, pickKey);
   const [held, setEntry] = useState(() => startEntry(kept));
   const entry = entryFor(held, key);
   const { text, crit } = entry;
   // The words of the last press go for good once the entry stands for other creatures, so picking the first ones again asks afresh, and so does a way nobody typed a number for (hpDraft.ts moveEntry).
-  const stoodFor = useRef(key);
+  const stoodFor = useRef(pickKey);
   const empty = text.trim() === "";
   useLayoutEffect(() => {
     const from = stoodFor.current;
-    stoodFor.current = key;
-    setEntry((now) => moveEntry(now, { from, to: key, access: props.access }));
-  }, [key, props.access, empty]);
-  useStandingPick(key, props.targets, entry);
+    stoodFor.current = pickKey;
+    setEntry((now) => moveEntry(entryFor(now, key), { from, to: pickKey, access: props.access }));
+  }, [key, pickKey, props.access, empty]);
+  useStandingPick(pickKey, props.targets, entry);
   useTypedText(text, "");
   const setCrit = (next: boolean) => setEntry((now) => ({ ...now, crit: next }));
   useKeepHpDraft(key, keptDraft(entry));

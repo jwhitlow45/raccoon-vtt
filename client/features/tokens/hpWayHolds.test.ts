@@ -46,24 +46,25 @@ const theirs = (id: string) => mine(id, { ownerIds: [P2.memberId] });
 let leave = async () => {};
 afterEach(() => leave());
 
-async function table(start: { ids: string[]; form?: Form; draft?: HpDraft }) {
+async function table(start: { ids: string[]; form?: Form; draft?: HpDraft; applies?: boolean }) {
   await leave();
   const base = room({ tokens: { Ana: mine("Ana"), Bo: mine("Bo"), Bea: mine("Bea"), Cy: theirs("Cy"), Di: theirs("Di") } });
-  const view: RoomState = { ...base, meta: { ...base.meta, settings: { ...base.meta.settings, playersApplyDamage: true } } };
-  const store = createStore<Record<string, unknown>>(() => ({ view, confirmed: view, you: P1, sceneId: "s1", roomId: "r1", connection: "open", pending: [], local: { selectedIds: start.ids, multi: false, panel: null, panelList: false, sheetHidden: false } }));
+  const view: RoomState = { ...base, meta: { ...base.meta, settings: { ...base.meta.settings, playersApplyDamage: start.applies ?? true } } };
+  const store = createStore<Record<string, unknown>>(() => ({ view, confirmed: view, you: P1, sceneId: "s1", roomId: "r1", connection: "open", pending: [], local: { selectedIds: start.ids, tool: "select", multi: false, panel: null, panelList: false, sheetHidden: false } }));
   const sent: ClientOp[] = [];
   const actions = { dispatch: (op: ClientOp) => (store.getState().connection === "closed" ? null : sent.push(op)), newId: () => "g" };
   const scope = new RoomScope();
   if (start.draft) scope.get(hpDraftSlot).set(hpDraftKey("bar", start.ids.map((id) => ({ holder: `token:${id}` }))), start.draft);
   let form: Form = start.form ?? "frame";
 
-  /** The bar over the map as it mounts them: one entry for a group, and one of its own for each creature alone. A blackout takes both away, and so does a drag. */
+  /** The bar over the map as it mounts them: one entry for a group, and one of its own for each creature alone. A blackout takes both away, and so do a drag and another tool. */
   function Bar(props: { form: Form }) {
     useDropHpDraftsOnSelect();
     const tokens = useRoomView((s) => s.view?.tokens ?? {});
     const ids = useRoomView((s) => s.local.selectedIds);
     const you = useRoomView((s) => s.you)!;
-    const away = useRoomView((s) => s.view?.meta.view.blackout === true || (s as unknown as { dragging?: boolean }).dragging === true);
+    const away = useRoomView((s) => s.view?.meta.view.blackout === true || s.local.tool !== "select" || (s as unknown as { dragging?: boolean }).dragging === true);
+    const playersApplyDamage = useRoomView((s) => s.view!.meta.settings.playersApplyDamage);
     const picked = ids.flatMap((id) => tokens[id] ?? []);
     const strip = { resting: true, ways: "word", scrolls: false, items: [], shown: null, critInHead: false, critPlace: null, onStatus() {} } satisfies HpRest;
     const ways = props.form === "strip" ? undefined : props.form;
@@ -71,7 +72,7 @@ async function table(start: { ids: string[]; form?: Form; draft?: HpDraft }) {
     const rest = { ...strip, resting: props.form === "strip" };
     if (away || picked.length === 0) return null;
     if (picked.length >= 2) return h(GroupHpEntry, { tokens: picked, place: "bar", rest, ways });
-    const [target] = hpTargets(picked, { role: you.role, memberId: you.memberId, characters: {}, playersApplyDamage: true, labels: new Map() });
+    const [target] = hpTargets(picked, { role: you.role, memberId: you.memberId, characters: {}, playersApplyDamage, labels: new Map() });
     return target!.access === "none" ? null : h(HpEntry, { key: picked[0]!.id, targets: [target!], access: target!.access, place: "bar", rest, ways });
   }
 
@@ -103,6 +104,8 @@ async function table(start: { ids: string[]; form?: Form; draft?: HpDraft }) {
   const box = () => all("button").find((el) => (el.getAttribute("aria-label") ?? "").startsWith(ENTRY));
   const field = () => all("input").find((el) => el.getAttribute("aria-label") === "HP change") as PageInput;
   const applyButton = () => all("button").find((el) => words(el) === "Apply")!;
+  /** The creatures that a change went to. */
+  const sentTo = () => sent.map((op) => { const { target } = op as { target: { tokenId?: string } }; return target.tokenId; });
   /** The way that stands as picked, in whichever form the entry has. */
   const lit = (): HpMode | null => {
     const frame = radios().find((r) => r.checked);
@@ -111,7 +114,7 @@ async function table(start: { ids: string[]; form?: Form; draft?: HpDraft }) {
   };
   let clock = performance.now() + 10_000;
   const t = {
-    sent, field, lit,
+    sent, sentTo, field, lit,
     text: () => field().value,
     off: () => applyButton().getAttribute("aria-disabled") === "true",
     says: () => words(at.root),
@@ -141,6 +144,10 @@ async function table(start: { ids: string[]; form?: Form; draft?: HpDraft }) {
     },
     async select(ids: string[]) {
       store.setState((s) => ({ local: { ...(s.local as object), selectedIds: ids } }));
+      await settled();
+    },
+    async tool(tool: string) {
+      store.setState((s) => ({ local: { ...(s.local as object), tool } }));
       await settled();
     },
     async shape(next: Form) {
@@ -192,6 +199,12 @@ const TYPED: readonly Typed[] = [
 const life = (id: string, cur: number, state: "dead" | "dying") => (s: RoomState) => ({ tokens: { ...s.tokens, [id]: { ...s.tokens[id]!, actor: { inline: actor({ hp: { cur, max: 20, temp: 0 }, life: state }) } } } });
 const owned = (id: string, by: string) => (s: RoomState) => ({ tokens: { ...s.tokens, [id]: { ...s.tokens[id]!, ownerIds: [by] } } });
 const blackout = (on: boolean) => (s: RoomState) => ({ meta: { ...s.meta, view: { ...s.meta.view, blackout: on } } });
+/** A blackout as a player's copy has it: with no creature in it. Gives back what ends it, with `after` done meanwhile. */
+async function paused(t: Table): Promise<(after?: (s: RoomState) => Partial<RoomState>) => Promise<void>> {
+  let tokens: RoomState["tokens"] = {};
+  await t.set((s) => ((tokens = s.tokens), { ...blackout(true)(s), tokens: {} }));
+  return (after = () => ({})) => t.set((s) => ({ ...blackout(false)(s), tokens, ...after({ ...s, tokens }) }));
+}
 
 /** What can happen to an entry with a number in it. `drops` leaves the viewer damage and healing alone. */
 type Change = { name: string; drops?: boolean; only?: "one" | "group"; run(t: Table, typed: Typed): Promise<void> };
@@ -339,6 +352,32 @@ const EMPTY: readonly { name: string; ids: string[]; to?: HpMode; drops?: boolea
   },
   { name: "one of another player's joins", ids: ["Ana", "Bo"], drops: true, run: (t) => t.select(["Ana", "Bo", "Cy"]) },
   { name: "one of another player's joins the one", ids: ["Ana"], drops: true, run: (t) => t.select(["Ana", "Cy"]) },
+  {
+    name: "a drag of two takes the bar away, and one leaves meanwhile",
+    ids: ["Ana", "Bo"],
+    async run(t) {
+      await t.state({ dragging: true });
+      await t.select(["Ana"]);
+      await t.state({ dragging: false });
+    },
+  },
+  {
+    name: "the game pauses and resumes",
+    ids: ["Ana"],
+    async run(t) {
+      const resume = await paused(t);
+      await resume();
+    },
+  },
+  {
+    name: "another tool is taken, and then Select again",
+    ids: ["Ana"],
+    to: "damage",
+    async run(t) {
+      await t.tool("ruler");
+      await t.tool("select");
+    },
+  },
   { name: "another creature is tapped", ids: ["Ana"], to: "damage", run: (t) => t.select(["Bo"]) },
   { name: "others are selected", ids: ["Ana", "Bo"], to: "damage", run: (t) => t.select(["Bea", "Cy"]) },
   {
@@ -377,6 +416,100 @@ describe("a way picked with nothing typed yet", () => {
         const sent = await t.apply();
         assert.ok(sent.length > 0);
         for (const one of sent) assert.deepEqual(one, changeOf(to, 8));
+      }
+    });
+  }
+});
+
+/*
+ * Players may not touch each other's HP here. Cy is another player's, so a
+ * group with Cy in it leaves Cy out of every change, and a way picked for it
+ * was picked for the others alone.
+ */
+const LEFT_OUT: readonly { name: string; ids: string[]; to?: HpMode; sentTo: string[]; run(t: Table): Promise<void> }[] = [
+  {
+    name: "the one it was picked for leaves, and one of their own joins the one left out",
+    ids: ["Ana", "Cy"],
+    to: "damage",
+    sentTo: ["Bea"],
+    async run(t) {
+      await t.select(["Cy"]);
+      await t.select(["Cy", "Bea"]);
+    },
+  },
+  { name: "one of their own takes the other's place in one step", ids: ["Ana", "Cy"], to: "damage", sentTo: ["Bea"], run: (t) => t.select(["Cy", "Bea"]) },
+  {
+    name: "one of their own takes the other's place during a drag",
+    ids: ["Ana", "Cy"],
+    to: "damage",
+    sentTo: ["Bea"],
+    async run(t) {
+      await t.state({ dragging: true });
+      await t.select(["Cy", "Bea"]);
+      await t.state({ dragging: false });
+    },
+  },
+  {
+    name: "the creature goes to another player and comes back",
+    ids: ["Ana"],
+    to: "damage",
+    sentTo: ["Ana"],
+    async run(t) {
+      await t.set(owned("Ana", P2.memberId));
+      await t.set(owned("Ana", P1.memberId));
+    },
+  },
+  {
+    name: "it goes to another player and comes back in a group with one left out",
+    ids: ["Ana", "Cy"],
+    to: "damage",
+    sentTo: ["Ana"],
+    async run(t) {
+      await t.set(owned("Ana", P2.memberId));
+      await t.set(owned("Ana", P1.memberId));
+    },
+  },
+  {
+    name: "it goes to another player and comes back during a drag",
+    ids: ["Ana"],
+    to: "damage",
+    sentTo: ["Ana"],
+    async run(t) {
+      await t.state({ dragging: true });
+      await t.set(owned("Ana", P2.memberId));
+      await t.set(owned("Ana", P1.memberId));
+      await t.state({ dragging: false });
+    },
+  },
+  {
+    name: "it goes to another player while the game is paused, and comes back after",
+    ids: ["Ana"],
+    to: "damage",
+    sentTo: ["Ana"],
+    async run(t) {
+      const resume = await paused(t);
+      await resume(owned("Ana", P2.memberId));
+      await t.set(owned("Ana", P1.memberId));
+    },
+  },
+  { name: "the one left out leaves", ids: ["Ana", "Cy"], sentTo: ["Ana"], run: (t) => t.select(["Ana"]) },
+  { name: "one of another player's joins", ids: ["Ana"], sentTo: ["Ana"], run: (t) => t.select(["Ana", "Cy"]) },
+  { name: "one of two goes to another player", ids: ["Ana", "Bo"], sentTo: ["Ana"], run: (t) => t.set(owned("Bo", P2.memberId)) },
+];
+
+describe("a creature the viewer may not change holds no way", () => {
+  for (const change of LEFT_OUT) {
+    test(`${change.name}: ${change.to ? "Damage again" : "it stays"}`, async () => {
+      for (const form of FORMS) for (const way of WAYS) {
+        const t = await table({ ids: change.ids, form, applies: false });
+        await t.pick(way);
+        assert.equal(t.lit(), way);
+        await change.run(t);
+        const to = change.to ?? way;
+        assert.equal(t.lit(), to, `${labelOf(way)}, ${form}`);
+        await t.type("8");
+        assert.deepEqual(await t.apply(), [changeOf(to, 8)]);
+        assert.deepEqual(t.sentTo(), change.sentTo);
       }
     });
   }

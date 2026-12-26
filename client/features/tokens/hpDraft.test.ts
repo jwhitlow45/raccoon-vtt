@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { RoomState } from "#shared/model.ts";
 import type { HpTarget } from "./groupHp.ts";
-import { applyEntry, behindBlackout, editEntry, entryWay, fillByChip, fillByUse, fillWaits, hpDraftKey, keptDraft, leaveHpDraft, linkedChip, moveEntry, pickBefore, pickedWay, pickWay, startEntry, takeHpDraft, type HpDraft } from "./hpDraft.ts";
+import { applyEntry, behindBlackout, editEntry, entryWay, fillByChip, fillByUse, fillWaits, hpDraftKey, hpPickKey, keptDraft, leaveHpDraft, linkedChip, moveEntry, pickBefore, pickedWay, pickWay, startEntry, takeHpDraft, type HpDraft } from "./hpDraft.ts";
 
 describe("HP drafts through a blackout (LPD-PLAYER-7)", () => {
   test("one draft per place and set of creatures, whatever order they were selected in", () => {
@@ -143,6 +143,14 @@ describe("the bar's next entry starts from the pick that stood there", () => {
     assert.equal(pickBefore(pick, "panel:token:a"), undefined);
     assert.equal(pickBefore(null, "bar:token:a"), undefined);
   });
+});
+
+test("a pick is for the creatures whose HP this viewer may change, and no creature shares it with none", () => {
+  const all = { holder: "token:a", access: "all" as const };
+  const none = { holder: "token:b", access: "none" as const };
+  assert.equal(hpPickKey("bar", [none, all]), "bar:token:a");
+  const heal = pickWay(startEntry(), "heal");
+  assert.equal(moveEntry(heal, { from: hpPickKey("bar", [none]), to: hpPickKey("bar", [none]), access: "all" }).mode, "damage");
 });
 
 describe("a player's chip's fill waits for its token alone (QOL audit Q2, D-261106-117)", () => {
