@@ -700,21 +700,41 @@ export const NEXT_ROLL_GROUP = "For the next roll";
  * sees the roll. Its eye is open while everyone will, and crossed while only
  * the DM will. The visible words sit inside the group's name, "For the next
  * roll", so the group is named once and a voice user who says what they see
- * still finds it. Exported for its render test.
+ * still finds it.
+ *
+ * Where the row has no room for all three, Adv and Dis stay beside the
+ * words, in the first view of a phone's sheet, and Secret goes under them
+ * and fills its line, as a lone part may (docs/design/design-v1-polish.md 4).
+ * It grows only once it is known to be alone, and its growing never moves
+ * where the line breaks, which its own width decides. Exported for its
+ * render test.
  */
 export function RollModes(props: { adv: boolean; dis: boolean; secret: boolean; dm: boolean; onPress(mode: "adv" | "dis" | "secret"): void }) {
+  const secret = useRef<HTMLSpanElement>(null);
+  const [wrapped, setWrapped] = useState(false);
+  useLayoutEffect(() => {
+    const row = secret.current?.parentElement;
+    if (!row || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      const pair = secret.current?.previousElementSibling?.getBoundingClientRect();
+      const own = secret.current?.getBoundingClientRect();
+      if (pair && own) setWrapped(own.top >= pair.bottom);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, []);
   return (
     <div role="group" aria-label={NEXT_ROLL_GROUP} data-dice-modes="" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2) }}>
       <NextRollLabel />
-      {/* One part of the line, so on a small phone with larger text the two go under the words together, and Secret never alone. */}
-      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2), minWidth: 0 }}>
-        <ModePair adv={props.adv} dis={props.dis} anchored onPress={props.onPress} />
-        <span data-dice-secret="" style={{ display: "flex" }}>
-          <TurnOnInBar icons={SECRET_EYE} on={props.secret} search="dice.next.secret" aria-label={nameShowing("Secret", props.dm ? "Hide from players" : "Only the DM sees it")} onChange={() => props.onPress("secret")}>
-            Secret
-          </TurnOnInBar>
-        </span>
-      </div>
+      <ModePair adv={props.adv} dis={props.dis} anchored onPress={props.onPress} />
+      {/* A grid stretches the button to the span's width, so it fills the line once the span grows. */}
+      <span ref={secret} data-dice-secret="" style={{ display: "grid", flex: wrapped ? "1 1 auto" : "none" }}>
+        <TurnOnInBar icons={SECRET_EYE} on={props.secret} search="dice.next.secret" aria-label={nameShowing("Secret", props.dm ? "Hide from players" : "Only the DM sees it")} onChange={() => props.onPress("secret")}>
+          Secret
+        </TurnOnInBar>
+      </span>
     </div>
   );
 }
