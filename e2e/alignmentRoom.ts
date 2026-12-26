@@ -4626,6 +4626,14 @@ const CASES = `
     <span style="display: grid; gap: 2px"><span style="line-height: 1.4; padding-top: calc((max(22px, 1lh) - 1lh) / 2)">A Dexterity save at the end of each of its turns ends it</span><span style="font-size: 13px; line-height: 1.4">Rolled for each creature it holds.</span></span>
   </label>
 </div>
+<div data-case="choices-first-row" style="display: flex; align-items: flex-start; gap: 8px">
+  <span style="line-height: 44px">Skill</span>
+  <div role="radiogroup" aria-label="Skill" class="box" style="display: grid; grid-template-columns: 90px 90px; grid-auto-rows: 44px"><label style="display: flex; align-items: center; justify-content: center">Arcana</label><label style="display: flex; align-items: center; justify-content: center">Insight</label><label style="display: flex; align-items: center; justify-content: center">Stealth</label><label style="display: flex; align-items: center; justify-content: center">Survival</label></div>
+</div>
+<div data-case="choices-first-row-off" style="display: flex; align-items: flex-start; gap: 8px">
+  <span style="line-height: 20px">Skill</span>
+  <div role="radiogroup" aria-label="Skill" class="box" style="display: grid; grid-template-columns: 90px 90px; grid-auto-rows: 44px"><label style="display: flex; align-items: center; justify-content: center">Arcana</label><label style="display: flex; align-items: center; justify-content: center">Insight</label><label style="display: flex; align-items: center; justify-content: center">Stealth</label><label style="display: flex; align-items: center; justify-content: center">Survival</label></div>
+</div>
 <div data-case="tick-wrapped-middle" style="width: 250px">
   <label style="display: flex; align-items: flex-start; gap: 12px; padding: 4px 0">
     <span style="display: flex; align-items: center; height: max(22px, 2lh); font-size: 14px; line-height: 1.4; flex: none"><input type="checkbox" style="width: 22px; height: 22px; margin: 0"></span>
@@ -5131,6 +5139,9 @@ export function helperTest(): void {
       // A label wrapped onto two lines over its help is met at its first line, so a box there passes and a box centered on both lines is caught.
       await passes("tick-wrapped");
       await caught("tick-wrapped-middle", "row");
+      // A name beside a ring of choices on two rows and more stands by the first of them.
+      await passes("choices-first-row");
+      await caught("choices-first-row-off", "row");
       // A name on two lines that a press renames is read as its words: a picture meets its first line, and one between the two is caught.
       await passes("name-control-wrapped");
       await caught("name-control-middle", "row");
@@ -6165,9 +6176,7 @@ async function proficiencyGroup(sweep: Sweep, page: Page, shot: (page: Page, nam
   await waitFor("fl7: the group's server result lands", () => rolled() > before || null);
   await proficiencyScreen(sweep, page, "group-results", host);
   await shot(page, "group-save-rolled");
-  await host.getByRole("button", { name: "Discard", exact: true }).first().click();
-  const confirm = host.getByRole("button", { name: "Keep it", exact: true });
-  if (await visible(confirm)) await host.getByRole("button", { name: "Discard", exact: true }).first().click();
+  await discardSave(host);
   const requests = Object.keys(dmSocket.state?.rolls ?? {});
   if (requests.length) await ops.send({ t: "roll.close", rollIds: requests });
   await closeSheets(page);
@@ -11040,7 +11049,7 @@ export function undoSaveAlignmentTests(names: readonly string[]): void {
           // Undo from another of the DM's devices reopens the page.
           await ops.step("undo");
           await lifecycle("undone").getByText(OUTCOME_UNDONE, { exact: true }).waitFor();
-          await state(host, "undo-b-reopened", ["Roll saves again", "Start over", /^Apply: /]);
+          await state(host, "undo-b-reopened", ["Roll saves again", "Start over…", /^Apply: /]);
 
           // Redo relocks it.
           await ops.step("redo");
@@ -11075,9 +11084,9 @@ export function undoSaveAlignmentTests(names: readonly string[]): void {
           const dice = await openDice(page);
           await dice.locator("[data-open-group-save]").getByRole("button", { name: "Open", exact: true }).click();
           await lifecycle("unavailable").getByText(OUTCOME_UNAVAILABLE, { exact: true }).waitFor();
-          await state(host, "undo-b-stranded", ["Start over", "Discard"]);
+          await state(host, "undo-b-stranded", ["Start over…", "Discard…"]);
           // Its way out, which the shot from the page's top leaves below the fold on a phone. Centered, as the scroller's foot is under Apply.
-          await host.getByRole("button", { name: "Discard", exact: true }).last().evaluate((el) => el.scrollIntoView({ block: "center" }));
+          await host.getByRole("button", { name: "Discard…", exact: true }).last().evaluate((el) => el.scrollIntoView({ block: "center" }));
           await shots.take(page, `undo-b-stranded-actions-${at}`);
 
           // Another copy of the page applies in its place, so this one cannot be checked.
@@ -11085,7 +11094,7 @@ export function undoSaveAlignmentTests(names: readonly string[]): void {
           const [id, record] = Object.entries(ledger).filter(([, r]) => r.state === "undone").sort((a, b) => b[1].seq - a[1].seq)[0]!;
           await ops.send({ t: "actor.outcome", label: "Scything Door", plan: uuidv7(), page: { id, expectRevision: record.revision }, targets: [{ target: { tokenId: run.ids.thorn } }] });
           await lifecycle("unavailable").getByText(OUTCOME_UNAVAILABLE, { exact: true }).waitFor();
-          await state(host, "undo-b-unavailable", ["Start over"]);
+          await state(host, "undo-b-unavailable", ["Start over…"]);
           // A size at 130% meets the page's Recent DCs with the DC this file's first size sent, and their known finding (QOL_KNOWN).
           leaveKnown(sweep, 0);
           assert.deepEqual(sweep.lines, [], `group save page alignment at ${sweep.at}`);
@@ -11094,11 +11103,7 @@ export function undoSaveAlignmentTests(names: readonly string[]): void {
           if (frames.offline) await goOnline();
           // The page goes, then its requests and the springing, so the next size starts from the same room.
           const host = page.locator('dialog[data-rvtt-sheet][aria-label="Dice"]').or(page.getByRole("tabpanel", { name: /Dice/ }));
-          const discard = host.getByRole("button", { name: "Discard", exact: true });
-          if (await visible(discard)) {
-            await discard.first().click();
-            if (await visible(discard)) await discard.first().click();
-          }
+          await discardSave(host);
           const open = Object.keys(dmSocket.state?.rolls ?? {});
           if (open.length > 0) await ops.send({ t: "roll.close", rollIds: open });
           await settleTraps();
@@ -13154,6 +13159,18 @@ async function qolAuditScreens(sweep: Sweep, page: Page, at: { size: Size; scale
   }
 }
 
+/** Discards the group save open in `host`, if one is: at once while it holds no rolls, else by the step its "Discard…" opens. */
+async function discardSave(host: Locator): Promise<void> {
+  const opens = host.getByRole("button", { name: "Discard…", exact: true }).first();
+  const deed = host.getByRole("button", { name: "Discard", exact: true }).first();
+  if (await visible(opens)) {
+    await opens.click();
+    await deed.waitFor();
+    await pressSettled();
+  }
+  if (await visible(deed)) await deed.click();
+}
+
 /** The group save the group bar's Save opens, with Recent DCs, then the bar's ask before it replaces that page once it holds rolls (audit Q8, L2). */
 async function qolGroupSave(sweep: Sweep, page: Page, group: Locator): Promise<void> {
   await group.getByRole("button", { name: "Save", exact: true }).click();
@@ -13167,7 +13184,7 @@ async function qolGroupSave(sweep: Sweep, page: Page, group: Locator): Promise<v
   } else await sweep.missing(page, "qe-group-save-dcs", "the group save's DC has no Recent DCs");
   await host.getByRole("group", { name: "Recent DCs", exact: true }).getByRole("button", { name: "DC 15", exact: true }).click();
   await host.getByRole("button", { name: /^Roll 2 saves/ }).first().click();
-  await host.getByRole("button", { name: "Discard", exact: true }).first().waitFor();
+  await host.getByRole("button", { name: "Discard…", exact: true }).first().waitFor();
   const sheet = page.locator('dialog[data-rvtt-sheet][aria-label="Dice"]');
   if (await visible(sheet)) {
     await sheet.getByRole("button", { name: "Close Dice", exact: true }).click();

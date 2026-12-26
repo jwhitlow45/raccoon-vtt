@@ -342,7 +342,7 @@ doubleTapFile("double tap: nothing that came up under the first tap is pressed b
     await dc.press("Enter");
     await sheet.getByLabel("Damage", { exact: true }).fill("2d6 fire");
     await tap(sheet.getByRole("button", { name: "Roll 2 saves and damage", exact: true }));
-    // Done comes up at the row's other end, so once Apply is taken no control stands where it did.
+    // Done is narrow and stands at the row's end, so once Apply is taken no control stands where its middle was.
     const heard = await tapTwice(dm, sheet.getByRole("button", { name: /^Apply: / }), /^ @ Dice$/);
     assert.deepEqual(heard.filter((words) => words === "Done"), [], "Done hears nothing");
     await sheet.getByText("Applied to 2. Undo takes it all back.").waitFor();

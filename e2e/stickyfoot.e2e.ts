@@ -316,7 +316,7 @@ describe("raccoon-vtt: sticky footers sit on their pane's foot", { timeout: 600_
     try {
       const apply = dice.getByRole("button", { name: /^Apply/ }).first();
       await apply.waitFor();
-      const foot = apply.locator("xpath=ancestor::div[contains(@style, 'sticky')][1]");
+      const foot = apply.locator("xpath=ancestor::div[@data-foot][1]");
       await footAt(foot);
       await shots.take(dm, "stickyfoot-group-save");
       await flush(foot, "the group save's Apply");
@@ -326,7 +326,7 @@ describe("raccoon-vtt: sticky footers sit on their pane's foot", { timeout: 600_
   });
 
   test("fe15-foot-2. a group save with few creatures has Apply at the foot of a tall pane, opened from Dice and from Areas, and in view at the foot of a resting phone sheet", async () => {
-    const applyFoot = (root: Locator) => root.getByRole("button", { name: /^Apply/ }).first().locator("xpath=ancestor::div[contains(@style, 'sticky')][1]");
+    const applyFoot = (root: Locator) => root.getByRole("button", { name: /^Apply/ }).first().locator("xpath=ancestor::div[@data-foot][1]");
     // Step 3's save, still open in Dice.
     await dm.setViewportSize({ width: 1280, height: 2000 });
     const dice = dm.getByRole("tabpanel", { name: sideTabName("Dice") }).or(dm.getByRole("group", { name: /^Dice below/ }));

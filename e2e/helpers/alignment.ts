@@ -60,7 +60,10 @@ import { BADGE_PX } from "../../client/features/traps/badge.ts";
  *   line. A part that lays out its own row has the first line it lays
  *   out, controls included, and a line it lays out with one part alone
  *   is that part's own first line, so a box meets the first line of a
- *   label wrapped onto two lines above its help. A row set in its middle
+ *   label wrapped onto two lines above its help. The ring around a set of
+ *   choices is one box in a middle, yet it has the first line of what it
+ *   holds: a name stands beside its first row, not halfway down 18 skills.
+ *   A row set in its middle
  *   compares middles, which is how a switch stands against its name and
  *   help together. In a mixed row the alignment most parts take decides,
  *   and a tie is judged both ways. A row whose parts all stretch places
@@ -1368,7 +1371,7 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
   /** Whether an element is one box in a row: a picture, a field, what takes a tap, or something that paints. What a control holds is the centering check's business. */
   const oneBox = (el: DomElement) => !headingWords(el) && (isPicture(el) || FIELD.includes(tag(el)) || el.matches(INTERACTIVE) || paints(el));
 
-  /** What the eye sees of a node, all of it and its first line: one box (oneBox) is itself, anything else what it holds. */
+  /** What the eye sees of a node, all of it and its first line: one box (oneBox) is itself, anything else what it holds. A ring around choices is one box whose first line is their first row. */
   function seen(node: DomNode): { v: Box; first: Box } | null {
     if (node.nodeType === 3) {
       const parent = node.parentElement;
@@ -1384,7 +1387,7 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
     if (!isEl(node)) return null;
     if (oneBox(node)) {
       const r = rectOf(node);
-      return { v: r, first: r };
+      return { v: r, first: (node.matches('[role="radiogroup"]') && laidFirstLine(node)) || r };
     }
     const atoms = atomsOf(node);
     if (!atoms.length) return null;
