@@ -3,10 +3,10 @@ import { flushSync } from "react-dom";
 import { headerRow, Pill, PILL_FOCUS, PILL_HOST } from "../components/HeaderRow.tsx";
 import { Icon, type IconName } from "../components/Icon.tsx";
 import { useTooltip } from "../components/Tooltip.tsx";
-import { PRESSED } from "../components/looks.ts";
 import { Menu, type MenuItem, type MenuSection } from "../components/Menu.tsx";
 import { Popover, usePopover, type Rect } from "../components/Popover.tsx";
 import { Act } from "../components/kinds/index.ts";
+import { LOOKS, wear } from "../components/kinds/look.ts";
 import { panelById, panelSections, tabGroup, tabOrder, type PanelDef } from "../features/panels.ts";
 import { tabKeyIndex, VISUALLY_HIDDEN } from "../lib/a11y.ts";
 import { isCoarsePointer } from "../lib/device.ts";
@@ -38,34 +38,29 @@ import { fitTabs, GROUP_GAP, headerNamesOpen, keptOrder, moreLook, TAB_GAP, TAB_
 
 /** Tabs and More: the 44 px tab, with 6 px side padding so Token, Initiative, Chat and More fit 295 px with a wide font (3.4). */
 const TAB_BOX: CSSProperties = {
+  ...LOOKS.view.box,
+  borderColor: "transparent",
   boxSizing: "border-box",
   display: "inline-flex",
   alignItems: "center",
   justifyContent: "center",
   gap: TAB_GAP,
-  minHeight: theme.touch,
   minWidth: TAB_MIN,
-  padding: `0 ${theme.space(1.5)}px`,
-  border: `${theme.line.border}px solid transparent`,
-  borderRadius: theme.radius.md,
+  paddingBlock: 0,
+  paddingInline: theme.space(1.5),
   fontFamily: theme.font.body,
-  fontSize: theme.font.body14,
-  fontWeight: theme.weight.strong,
   whiteSpace: "nowrap",
 };
 
 /**
- * A side panel tab at rest. The chosen one draws the pressed look on its
- * pill (components/HeaderRow.tsx), as every other chosen option does
- * (docs/design/design-v1-visual.md 3.2), so choosing never changes a width, and
- * the bar's name wears the same pill for the panel below
- * (docs/design/design-v1-side-headers.md).
+ * What a tab wears: the look of a SwitchView's views (lib/kindLooks.ts
+ * `view`), so the open panel has the text's own color and the accent line
+ * under it, at the row's lower edge, and choosing never changes a width. The
+ * bar's name wears it for the panel below (docs/design/design-v1-side-headers.md).
+ * Spread it before a box of its own.
  */
-const TAB_REST: CSSProperties = { background: "transparent", border: `${theme.line.border}px solid transparent`, color: theme.color.textMuted };
-
-/** A tab's look: its text in the accent while chosen, its pill pressed. */
-export function tabLook(chosen: boolean): { button: CSSProperties; pill: CSSProperties | null } {
-  return { button: { ...TAB_REST, ...(chosen ? { color: theme.color.accent } : null) }, pill: chosen ? PRESSED : null };
+export function tabLook(chosen: boolean): ReturnType<typeof wear> {
+  return wear("view", chosen ? "chosen" : "rest");
 }
 
 /**
@@ -73,15 +68,33 @@ export function tabLook(chosen: boolean): { button: CSSProperties; pill: CSSProp
  * narrower than a named tab's, so four tabs from two groups and More with
  * its longest name still share the side panel's row at its default width.
  */
-const STACKED_BOX: CSSProperties = { padding: `0 ${theme.space(1)}px` };
+const STACKED_BOX: CSSProperties = { paddingInline: theme.space(1) };
 
 /**
- * Its pill: 38 px of the 44, so the icon and the name under it, 30 px
- * together, stand clear of the outline. It takes half the gap on either
- * side, which keeps a long name such as Initiative clear of it too and
- * costs the row no width.
+ * Its pill, whose edge its focus ring lies along (`--rvtt-ring-offset`):
+ * from the tab's top to 2 px over the open panel's line, so the ring goes
+ * around the icon and the name under it, 30 px together, and touches
+ * neither them nor the line. It takes half the gap on either side, which
+ * keeps a long name such as Initiative clear of the ring too and costs the
+ * row no width. Its corners are small, or they would cut across the first
+ * and the last letter of such a name.
  */
-const STACKED_PILL: CSSProperties = { top: theme.space(0.75), bottom: theme.space(0.75), left: -TAB_GAP / 2, right: -TAB_GAP / 2 };
+const STACKED_PILL: CSSProperties & Record<"--rvtt-ring-offset", string> = { top: 0, bottom: theme.space(1.25), left: -TAB_GAP / 2, right: -TAB_GAP / 2, borderRadius: theme.radius.sm, "--rvtt-ring-offset": "-2px" };
+
+/** Where its count stands: on the corner of the icon and the name, not on the ring's. */
+const STACKED_CORNER: CSSProperties = { position: "absolute", top: theme.space(0.75), right: 0 };
+
+/** A count on the corner of a tab, or of More. */
+function CornerBadge(props: { stacked: boolean; count: number; label?: string; spoken?: boolean }) {
+  const { stacked, ...count } = props;
+  return stacked ? (
+    <span style={STACKED_CORNER}>
+      <Badge corner {...count} />
+    </span>
+  ) : (
+    <Badge corner {...count} />
+  );
+}
 
 /** A panel's icon before its name, 2 px more than the row's gap apart, as every tab and More draw it and the measuring row measures it. */
 const NAMED_ICON: CSSProperties = { marginRight: theme.space(0.5) };
@@ -102,17 +115,18 @@ const SPLIT_ITEM = "\u0000split";
 
 /**
  * The bottom panel's mark on its tab (docs/design/design-v1-split-panel.md 6): a
- * 2 px accent line along its pill's foot, over the pill's 1 px border,
- * inside the tab's fixed box, so the fit reads nothing new. A border,
- * unlike a shadow, stays in forced colors.
+ * 2 px line where the open panel's stands, inside the tab's fixed box, so
+ * the fit reads nothing new. It is in the quiet color of the tab's words,
+ * since the accent one says which panel this row shows. A border, unlike a
+ * shadow, stays in forced colors.
  */
 const BELOW_MARK: CSSProperties = {
   position: "absolute",
-  left: theme.space(1),
-  right: theme.space(1),
-  bottom: -theme.line.border,
+  left: 0,
+  right: 0,
+  bottom: 0,
   height: 0,
-  borderBottom: `${theme.line.strong}px solid ${theme.color.accent}`,
+  borderBottom: `${theme.line.strong}px solid ${theme.color.textMuted}`,
   pointerEvents: "none",
 };
 
@@ -386,6 +400,9 @@ export function SideTabs(props: {
   const heldLook = layout !== null && chosenHeld !== undefined ? moreLook(layout.fit, layout.widths, chosenIndex) : null;
   const moreStacks = heldLook === "stacked" || heldLook === "cut";
   const moreCut = heldLook === "cut";
+  // Beside tabs that stack, More's count and ring stand as high as theirs.
+  const morePilled = moreStacks || layout?.look === "stacked";
+  const { style: moreWorn, ...moreMarks } = tabLook(chosenHeld !== undefined);
   // On a touch pointer the side panel names a panel whose name More cuts above the panel (docs/design/design-v1-panel-tabs.md 3.8 as docs/design/design-v1-icons-2.md 3.1 amends it). A computer shows the name on hover and focus instead and keeps the panel's height.
   const cutTitle = chosenHeld !== undefined && headerNamesOpen(heldLook, isCoarsePointer()) ? chosenHeld.title : null;
   // More with a cut name shows the whole one on hover, keyboard focus and a long press (docs/design/design-v1-icons-2.md 6).
@@ -405,7 +422,6 @@ export function SideTabs(props: {
             const marked = p.id === below;
             const before = row[i - 1];
             const opensGroup = before !== undefined && tabGroup(before, props.grouped) !== tabGroup(p, props.grouped);
-            const look = tabLook(chosen);
             return (
               <PanelTab
                 key={p.id}
@@ -420,12 +436,12 @@ export function SideTabs(props: {
                 index={i}
                 onClick={() => props.onTab(p.id)}
                 groupStart={opensGroup}
-                style={{ marginLeft: opensGroup ? GROUP_GAP - TAB_GAP : 0, ...look.button }}
+                style={{ marginLeft: opensGroup ? GROUP_GAP - TAB_GAP : 0 }}
               >
-                <Pill look={layout?.look === "stacked" ? { ...STACKED_PILL, ...look.pill } : look.pill}>
-                  <Badge count={props.badges[p.id] ?? 0} corner label={props.badgeLabels[p.id]} />
-                  {marked ? <span aria-hidden data-below-mark="" style={BELOW_MARK} /> : null}
+                <Pill look={layout?.look === "stacked" ? STACKED_PILL : null}>
+                  <CornerBadge stacked={layout?.look === "stacked"} count={props.badges[p.id] ?? 0} label={props.badgeLabels[p.id]} />
                 </Pill>
+                {marked ? <span aria-hidden data-below-mark="" style={BELOW_MARK} /> : null}
               </PanelTab>
             );
           })}
@@ -444,10 +460,11 @@ export function SideTabs(props: {
               data-active={chosenHeld !== undefined}
               data-stop={MORE}
               {...PILL_FOCUS}
+              {...moreMarks}
               {...(moreCut ? moreTip.anchor({ "aria-describedby": description ? describedId : undefined }) : { "aria-describedby": description ? describedId : undefined })}
               onClick={menu.onAnchorClick}
               onKeyDown={menu.onAnchorKeyDown}
-              style={{ ...TAB_BOX, ...PILL_HOST, flex: "0 1 auto", maxWidth: fit.moreRoom, ...(moreStacks ? STACKED_BOX : null), ...tabLook(chosenHeld !== undefined).button, cursor: "pointer" }}
+              style={{ ...moreWorn, ...TAB_BOX, ...PILL_HOST, flex: "0 1 auto", maxWidth: fit.moreRoom, ...(moreStacks ? STACKED_BOX : null) }}
             >
               {/* The held panel's icon before its name, or over it where that would be cut. Past that the name ends in an ellipsis, its tooltip holds it, and the side panel names the panel above it on touch (3.8). */}
               {chosenHeld && moreStacks ? (
@@ -468,8 +485,8 @@ export function SideTabs(props: {
               )}
               {/* The icon set has one chevron for down and up, turned while the menu is open. */}
               <Icon name="chevronDown" size="sm" style={menu.open ? { transform: "rotate(180deg)" } : undefined} />
-              <Pill look={{ ...(moreStacks || layout?.look === "stacked" ? STACKED_PILL : null), ...tabLook(chosenHeld !== undefined).pill }}>
-                <Badge count={heldCount} corner spoken={false} />
+              <Pill look={morePilled ? STACKED_PILL : null}>
+                <CornerBadge stacked={morePilled} count={heldCount} spoken={false} />
               </Pill>
             </button>
           ) : null}
@@ -566,6 +583,7 @@ export function PanelTab(props: {
 }) {
   const { panel, stacked } = props;
   const icon = <Icon name={panel.icon} size="sm" style={stacked ? undefined : NAMED_ICON} />;
+  const { style: worn, ...marks } = tabLook(props.chosen);
   return (
     <button
       ref={props.tabRef}
@@ -581,8 +599,9 @@ export function PanelTab(props: {
       data-index={props.index}
       {...(props.groupStart ? { "data-group-start": "" } : null)}
       {...PILL_FOCUS}
+      {...marks}
       onClick={props.onClick}
-      style={{ ...TAB_BOX, ...PILL_HOST, flex: "none", ...(stacked ? STACKED_BOX : null), ...props.style, cursor: "pointer" }}
+      style={{ ...worn, ...TAB_BOX, ...PILL_HOST, flex: "none", ...(stacked ? STACKED_BOX : null), ...props.style }}
     >
       {stacked ? (
         <Stacked icon={icon} text={panel.title} />

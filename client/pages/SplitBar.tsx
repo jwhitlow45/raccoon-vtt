@@ -17,9 +17,9 @@ import { BAR_PX, dragTop, gripStep, separatorValue, type PaneSizes } from "./spl
  * header and the divider. Left to right, the grip, the bottom panel's
  * name, which opens "Panel below", then Swap and Close. It takes the tab
  * row's look (docs/design/design-v1-side-headers.md): the same band, padding and
- * icons, and the name in the chosen tab's pill, as More wears it for a
- * panel it holds, so the panel below reads as the same kind of thing as
- * the one on top.
+ * icons, and the name with the open tab's line under it, as More wears it
+ * for a panel it holds, so the panel below reads as the same kind of thing
+ * as the one on top.
  *
  * The grip is the keyboard's way to move the bar, a focusable separator
  * whose Up and Down move it 8 px, or 64 with Shift, each press stored at
@@ -219,7 +219,8 @@ export function SplitBar(props: {
           menu.onAnchorKeyDown(e);
         }}
         {...PILL_FOCUS}
-        style={{ ...NAME, ...tabLook(true).button }}
+        {...NAME_MARKS}
+        style={NAME}
       >
         {/* The panel's icon before its name, as its tab draws it (docs/design/design-v1-icons-2.md 3.1). The title cuts in its own span, and the name keeps the whole title and says where it is, so speech input that says "Token" finds it. */}
         <Icon name={props.below.icon} size="sm" style={{ marginRight: theme.space(0.5) }} />
@@ -228,7 +229,7 @@ export function SplitBar(props: {
           <span style={VISUALLY_HIDDEN}> below</span>
         </span>
         <Icon name="chevronDown" size="sm" style={menu.open ? { transform: "rotate(180deg)" } : undefined} />
-        <Pill look={tabLook(true).pill} />
+        <Pill />
       </button>
       <Popover handle={menu} side={side} bound={() => innerBox(props.nameRef.current?.closest("aside") ?? document.body, latest.current.zoom)}>
         <Menu label="Panel below" sections={sections} onPick={props.onPick} data={{ "data-tabs-menu": "" }} />
@@ -259,8 +260,11 @@ const GRIP: CSSProperties = {
   cursor: "row-resize",
 };
 
+const { style: OPEN_TAB, ...NAME_MARKS } = tabLook(true);
+
 /** The bottom panel's name: a tab's box and type, as wide as its words, as More is when it names a panel. */
 const NAME: CSSProperties = {
+  ...OPEN_TAB,
   ...PILL_HOST,
   flex: "0 1 auto",
   minWidth: theme.touch,
@@ -268,11 +272,7 @@ const NAME: CSSProperties = {
   display: "inline-flex",
   alignItems: "center",
   gap: 2,
-  padding: `0 ${theme.space(1.5)}px`,
-  borderRadius: theme.radius.md,
-  fontFamily: theme.font.body,
-  fontSize: theme.font.body14,
-  fontWeight: theme.weight.strong,
+  paddingBlock: 0,
+  paddingInline: theme.space(1.5),
   whiteSpace: "nowrap",
-  cursor: "pointer",
 };

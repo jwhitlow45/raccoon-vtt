@@ -9,11 +9,12 @@ import { LOOKS } from "./kinds/look.ts";
  * one on top: a line of 44 px targets with a 1 px rule at its foot and no
  * padding above or below, which is where the rows lost their room.
  *
- * A control with a shape of its own (a chosen tab, a party chip, Ask)
- * draws it as a 32 px pill centered in its 44 px target, so its outline
- * never meets the rules above and below. Its focus ring is drawn on the
- * pill (globals.css `[data-pill-focus]`), so it hugs the shape and stays
- * inside a strip that scrolls and clips.
+ * A control with a shape of its own (a party chip, Ask) draws it as a
+ * 32 px pill centered in its 44 px target, so its outline never meets the
+ * rules above and below. Its focus ring is drawn on the pill (globals.css
+ * `[data-pill-focus]`), so it hugs the shape and stays inside a strip that
+ * scrolls and clips. A tab has no shape but the line under the open one, and
+ * its pill only holds the ring and a count.
  */
 
 /** The pill's height, and the room above and below it inside a 44 px target. */
@@ -50,9 +51,9 @@ export const PILL_HOST: CSSProperties = { position: "relative", isolation: "isol
 /**
  * The pill behind a control's content, taking no room, so a tab's width is
  * its text's alone and the tab fit reads nothing new. It holds what sits
- * on the shape's corner or foot: a count's badge, the bottom panel's mark.
- * It comes last in its control (PILL_HOST), so a badge's hidden words
- * follow the title in the control's name: "Chat 2 unread".
+ * on the shape's corner: a count's badge. It comes last in its control
+ * (PILL_HOST), so a badge's hidden words follow the title in the control's
+ * name: "Chat 2 unread".
  */
 export function Pill(props: { look?: CSSProperties | null; children?: ReactNode }) {
   return (

@@ -12,6 +12,8 @@ import { describe, test } from "node:test";
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { PanelTab } = await import("./SideTabs.tsx");
+const { LOOKS } = await import("../components/kinds/look.ts");
+const { theme } = await import("../lib/theme.ts");
 const { Badge } = await import("./RoomChrome.tsx");
 const { panelById } = await import("../features/panels.ts");
 
@@ -27,7 +29,7 @@ function spokenName(markup: string): string {
     .trim();
 }
 
-function tab(id: string, stacked: boolean, count: number, label?: string): string {
+function tab(id: string, stacked: boolean, count: number, label?: string, chosen = false): string {
   const panel = panelById(id);
   assert.ok(panel);
   return renderToStaticMarkup(
@@ -36,7 +38,7 @@ function tab(id: string, stacked: boolean, count: number, label?: string): strin
       stacked,
       tabRef: undefined,
       id: `tab-${id}`,
-      chosen: false,
+      chosen,
       controls: undefined,
       describedBy: undefined,
       stop: false,
@@ -66,6 +68,33 @@ describe("a panel's tab, its icon over its name", () => {
       assert.equal(spokenName(markup), "Initiative");
       assert.equal(markup.match(/Initiative/g)?.length, 1);
       assert.doesNotMatch(markup, /tooltip|title=|clip-path/);
+    }
+  });
+});
+
+describe("a panel's tab, open or not", () => {
+  /** The tab's own box, without what it holds. */
+  const box = (stacked: boolean, chosen: boolean) => /<button[^>]*>/.exec(tab("log", stacked, 0, undefined, chosen))![0];
+
+  test("the open one has the text's color and the accent line under its icon and name, as a SwitchView's has, and nothing around it", () => {
+    for (const stacked of [true, false]) {
+      const open = box(stacked, true);
+      assert.match(open, /data-kind="view"[^>]*data-chosen=""/);
+      assert.ok(open.includes(`;color:${theme.color.text};box-shadow:${LOOKS.view.chosen.boxShadow};`), open);
+      assert.match(open, /border-radius:0;/);
+      assert.match(open, /background-color:transparent;border-color:transparent;/);
+      assert.doesNotMatch(tab("log", stacked, 0, undefined, true), new RegExp(`(?:border|background|[^-]color)[^;"]*${theme.color.accent.replace(/[()]/g, "\\$&")}`), "the accent is the line's alone");
+    }
+  });
+
+  test("another is quiet, with no line, and no tab changes its size as it opens", () => {
+    const size = (tag: string) => tag.match(/(?:min-height|min-width|padding-block|padding-inline|border-width|font-size|font-weight):[^;"]+/g)!.join(";");
+    for (const stacked of [true, false]) {
+      const rest = box(stacked, false);
+      assert.ok(rest.includes(`;color:${theme.color.textMuted};`), rest);
+      assert.doesNotMatch(rest, /box-shadow|data-chosen/);
+      assert.equal(size(rest), size(box(stacked, true)));
+      assert.match(size(rest), /^min-height:44px;min-width:44px;padding-block:0;/);
     }
   });
 });
