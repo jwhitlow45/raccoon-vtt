@@ -1377,7 +1377,7 @@ function CreatureAnswer(props: {
           {/* A card at a phone's foot grows upward, so there what the line opens stands over it, and the line stays under the finger. */}
           {canFail ? (
             <div style={{ display: "flex", flexDirection: props.atFoot ? "column-reverse" : "column", gap: failFold.open ? theme.space(1) : 0 }}>
-              <OpenLine open={failFold.open} onClick={failFold.onToggle} controls={failId}>
+              <OpenLine level={2} open={failFold.open} onClick={failFold.onToggle} controls={failId}>
                 Fail instead
               </OpenLine>
               <div id={failId} hidden={!failFold.open}>
