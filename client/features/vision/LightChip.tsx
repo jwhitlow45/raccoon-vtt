@@ -1,6 +1,6 @@
-import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { MAX_LIGHT_FT, type Token, type TokenLight } from "#shared/model.ts";
-import { Act, ChooseOne, Open, TypeAlone, type Choice } from "../../components/kinds/index.ts";
+import { Act, ChooseOne, Leave, Open, TypeAlone, type Choice } from "../../components/kinds/index.ts";
 import { Help } from "../../components/Panel.tsx";
 import { isComposing } from "../../lib/composing.ts";
 import { GAPS } from "../../lib/kindLooks.ts";
@@ -72,15 +72,24 @@ export function LightChoices(props: { light: TokenLight | undefined; onChoose(li
   const [dim, setDim] = useState(String(light?.dim ?? 20));
   // A token's light stores only its radii, so which of two presets with the same radii was tapped lives here.
   const [picked, setPicked] = useState<string | null>(null);
+  const own = isCustom(light, CARRIED_LIGHTS);
   const chosen = custom ? null : presetOf(light, CARRIED_LIGHTS, picked);
+  const follow = () => {
+    setCustom(own);
+    setBright(String(light?.bright ?? 20));
+    setDim(String(light?.dim ?? 20));
+  };
   // When the light changes, here or on another device, the choices follow it. This keys on the
   // radii alone, since `light` is a new object on every edit of the token.
   const radii = light ? `${light.bright}/${light.dim}` : "";
-  useEffect(() => {
-    setCustom(isCustom(light, CARRIED_LIGHTS));
-    setBright(String(light?.bright ?? 20));
-    setDim(String(light?.dim ?? 20));
-  }, [radii]);
+  useEffect(follow, [radii]);
+  // Cancel goes with the fields it stands beside, and the focus to the light that holds again.
+  const back = useRef(false);
+  useLayoutEffect(() => {
+    if (!back.current) return;
+    back.current = false;
+    ref.current?.querySelector<HTMLInputElement>("input:checked")?.focus({ preventScroll: true });
+  });
   const pick = (name: string) => {
     setCustom(name === CUSTOM);
     if (name === CUSTOM) return;
@@ -103,6 +112,17 @@ export function LightChoices(props: { light: TokenLight | undefined; onChoose(li
           <FeetField label="Bright, ft" value={bright} over={String(light?.bright ?? 20)} onChange={setBright} onEnter={apply} />
           <FeetField label="Dim beyond, ft" value={dim} over={String(light?.dim ?? 20)} onChange={setDim} onEnter={apply} />
           <Act onClick={apply}>Set</Act>
+          {/* Custom sends nothing by itself, so there is a way back. With such a light on, Custom is what holds. */}
+          {own ? null : (
+            <Leave
+              onClick={() => {
+                back.current = true;
+                follow();
+              }}
+            >
+              Cancel
+            </Leave>
+          )}
         </div>
       ) : null}
       <Help>

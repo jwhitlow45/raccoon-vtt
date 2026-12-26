@@ -277,7 +277,7 @@ function alternatives(list: string): string[] {
 }
 
 /**
- * A tag, an id, a class, `[name]` and `[name="value"]`, `:not()` of one of
+ * A tag, an id, a class, `[name]` and `[name="value"]`, `:checked`, `:not()` of one of
  * these and `:is()` of several in one compound, after `:scope > ` for a child
  * of what is asked, or `:focus-visible` alone. Anything else throws, so no
  * test passes on a rule read wrongly.
@@ -286,10 +286,11 @@ function matchesOne(el: PageElement, selector: string, scope: PageElement): bool
   if (selector === ":focus-visible") return page.focused === el && (!page.pointed || el instanceof PageInput);
   const child = /^:scope > (.*)$/.exec(selector);
   if (child) return el.parentElement === scope && matchesOne(el, child[1]!, scope);
-  const parts = selector.match(/^[a-z][a-z0-9]*|\[[a-z-]+(?:="[^"]*")?\]|[#.][\w-]+|:(?:not|is)\([^)]*\)/gi) ?? [];
+  const parts = selector.match(/^[a-z][a-z0-9]*|\[[a-z-]+(?:="[^"]*")?\]|[#.][\w-]+|:checked|:(?:not|is)\([^)]*\)/gi) ?? [];
   if (parts.join("") !== selector || selector === "") throw new Error(`the test page reads no selector like ${selector}`);
   return parts.every((part) => {
     if (part.startsWith("#")) return el.id === part.slice(1);
+    if (part === ":checked") return el instanceof PageInput && el.checked;
     if (part.startsWith(":not(")) return !matchesOne(el, part.slice(5, -1), scope);
     if (part.startsWith(":is(")) return alternatives(part.slice(4, -1)).some((one) => matchesOne(el, one, scope));
     if (part.startsWith(".")) return (el.getAttribute("class") ?? "").split(" ").includes(part.slice(1));

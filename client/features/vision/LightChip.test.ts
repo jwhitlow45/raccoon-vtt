@@ -1,10 +1,15 @@
-import "../../components/testing/register.ts";
+import { assertFocus, PageInput, place, pointer, press, settled, type, type PageElement } from "../../components/testing/dom.ts";
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
-import { MAX_LIGHT_FT } from "#shared/model.ts";
+import { afterEach, describe, test } from "node:test";
+import { createStore } from "zustand/vanilla";
+import { MAX_LIGHT_FT, type TokenLight } from "#shared/model.ts";
+import { room } from "#shared/testutil.ts";
 import { clampFeet } from "./presets.ts";
 
-const { stepFeet, takesFeet } = await import("./LightChip.tsx");
+const { createElement } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { RoomProvider } = await import("../../state/view.ts");
+const { LightChoices, stepFeet, takesFeet } = await import("./LightChip.tsx");
 
 describe("a light's feet fields", () => {
   test("take digits with one point at most, and nothing clampFeet would read as no light", () => {
@@ -31,5 +36,61 @@ describe("a light's feet fields", () => {
       assert.equal(stepFeet(text, 1), "5");
       assert.equal(stepFeet(text, -1), "0");
     }
+  });
+});
+
+describe("Custom, chosen for a creature's light", () => {
+  let leave = () => {};
+  afterEach(() => leave());
+
+  /** The choices of a creature that carries `light`, and what they send. */
+  async function drawn(light: TokenLight | undefined) {
+    const at = place();
+    const root = createRoot(at.root as never);
+    const sent: (TokenLight | null)[] = [];
+    const view = room();
+    const store = createStore(() => ({ view, floorView: view, local: { selectedIds: [], multi: false } }));
+    root.render(createElement(RoomProvider, { store: store as never, actions: {} as never, ui: { holdReload() {} } as never, assets: {} as never, children: createElement(LightChoices, { light, onChoose: (next: TokenLight | null) => void sent.push(next) }) }));
+    await settled();
+    leave = () => {
+      root.unmount();
+      at.remove();
+      leave = () => {};
+    };
+    const inputs = () => at.root.querySelectorAll("input") as PageInput[];
+    return {
+      sent,
+      radio: (name: string) => inputs().find((i) => i.type === "radio" && i.closest("label")!.textContent.includes(name))!,
+      fields: () => inputs().filter((i) => i.type !== "radio"),
+      button: (name: string): PageElement | undefined => at.root.querySelectorAll("button").find((b) => b.textContent.includes(name)),
+    };
+  }
+
+  test("sends nothing, and Cancel goes back to the light that holds, with the focus on it", async () => {
+    for (const [light, holds] of [[undefined, "None"], [{ bright: 15, dim: 30 }, "Lamp"]] as const) {
+      const c = await drawn(light);
+      await pointer(c.radio("Custom"));
+      assert.equal(c.radio("Custom").checked, true);
+      const [bright] = c.fields();
+      bright!.focus();
+      bright!.setSelectionRange(0, 9);
+      await type("45");
+      await pointer(c.button("Cancel")!);
+      assert.deepEqual([c.fields().length, c.button("Cancel"), c.radio(holds).checked], [0, undefined, true], `${holds} again`);
+      assertFocus(c.radio(holds));
+      await pointer(c.radio("Custom"));
+      assert.equal(c.fields()[0]!.value, String(light?.bright ?? 20), "what was typed is gone");
+      assert.deepEqual(c.sent, []);
+      leave();
+    }
+  });
+
+  test("has no Cancel while the creature carries such a light, as Custom is what holds", async () => {
+    const c = await drawn({ bright: 7, dim: 3 });
+    assert.equal(c.radio("Custom").checked, true);
+    assert.equal(c.button("Cancel"), undefined);
+    c.fields()[0]!.focus();
+    await press("Enter");
+    assert.deepEqual(c.sent, [{ bright: 7, dim: 3 }]);
   });
 });
