@@ -705,8 +705,8 @@ export const FIXTURES: readonly Fixture[] = [
     room: restingRoom,
     homes: [{ home: "rest", holder: BREE_HOLDS }],
     draw: pressed(RestSection, { actor: { hp: { cur: 10, max: 24, temp: 0 }, life: "alive" }, target: { characterId: "bree" as CharacterId }, resources: [RAGE, HANDS], character: bree(), search: { short: "character.rest.short", long: "character.rest.long", hitDice: "character.hit-dice" } }, (tree) => {
-      const rest = findIn(tree, (p) => p.label === "Rest" && typeof p.onChange === "function");
-      (rest?.onChange as ((kind: string) => void) | undefined)?.("short");
+      const opener = findIn(tree, (p) => p["data-rest-open"] === "short");
+      (opener?.onClick as (() => void) | undefined)?.();
     }),
   },
   { surface: "Characters", name: "Re-sync from D&D Beyond, getting it", roles: ["dm", "player"], draw: () => createElement(ResyncDialog, { characterId: "bree", onClose: noop }) },

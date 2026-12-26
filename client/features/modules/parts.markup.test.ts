@@ -527,8 +527,8 @@ describe("spell slots and Hit Point Dice", async () => {
     const spent: Character = { ...tableRoom().characters.bree!, spent: { slots: [1, 0, 0, 0, 0, 0, 0, 0, 0], dice: { d12: 1 } } };
     const rest = (kind: "short" | "long") =>
       fixture(`Bree's ${kind} rest`, pressed(RestSection, { actor: { hp: { cur: 10, max: 24, temp: 0 }, life: "alive" }, target: { characterId: "bree" }, character: spent }, (tree) => {
-        const choice = findIn(tree, (p) => p.label === "Rest" && typeof p.onChange === "function");
-        (choice?.onChange as ((k: string) => void) | undefined)?.(kind);
+        const opener = findIn(tree, (p) => p["data-rest-open"] === kind);
+        (opener?.onClick as (() => void) | undefined)?.();
       }), { room: restingRoom });
     const long = () => draw(rest("long"), "player").replace(/<[^>]+>/g, " ");
     const short = () => draw(rest("short"), "player");
@@ -563,8 +563,8 @@ describe("spell slots and Hit Point Dice", async () => {
     const long = (resources?: readonly import("#shared/model.ts").ClassResource[]) =>
       draw(
         fixture(`a classless Long Rest${resources ? " with class resources" : ""}`, pressed(RestSection, { actor: { hp: { cur: 10, max: 24, temp: 0 }, life: "alive" }, target: { characterId: "bree" }, character: classless(), ...(resources ? { resources } : {}) }, (tree) => {
-          const choice = findIn(tree, (p) => p.label === "Rest" && typeof p.onChange === "function");
-          (choice?.onChange as ((k: string) => void) | undefined)?.("long");
+          const opener = findIn(tree, (p) => p["data-rest-open"] === "long");
+          (opener?.onClick as (() => void) | undefined)?.();
         }), { room: restingRoom }),
         "player",
       ).replace(/<[^>]+>/g, " ");
