@@ -5,17 +5,18 @@ import { describe, test } from "node:test";
 /*
  * This device's help names the key for Full screen as the device has it. A
  * shortcut can have no key (state/keyBindings.ts keysInEffect), and its help
- * read "With a keyboard,  turns it on and off." with a gap for the key
- * (ISO5P2-OPUS-1).
+ * must then leave no gap where the key would be (ISO5P2-OPUS-1).
  */
 
 const { fullscreenHelp } = await import("./ThisDevice.tsx");
-const { DEFAULT_KEYS } = await import("../../state/shortcuts.ts");
+const { DEFAULT_KEYS, keyHint } = await import("../../state/shortcuts.ts");
 const { UNBOUND } = await import("../../state/keyBindings.ts");
 
-test("Full screen's help names its key, and says so where it has none", () => {
-  assert.equal(fullscreenHelp(DEFAULT_KEYS), "The room fills the whole screen, without the browser's bars. With a keyboard, W turns it on and off.");
-  assert.equal(fullscreenHelp({ ...DEFAULT_KEYS, fullscreen: UNBOUND }), "The room fills the whole screen, without the browser's bars. Its shortcut has no key on this device.");
+test("Full screen's help names its key, and only itself where it has none or there is no keyboard", () => {
+  assert.equal(fullscreenHelp(keyHint("fullscreen", "dm", DEFAULT_KEYS)), "Hides the browser's bars (W)");
+  assert.equal(fullscreenHelp(keyHint("fullscreen", "player", { ...DEFAULT_KEYS, fullscreen: "Y" })), "Hides the browser's bars (Y)");
+  assert.equal(fullscreenHelp(keyHint("fullscreen", "dm", { ...DEFAULT_KEYS, fullscreen: UNBOUND })), "Hides the browser's bars");
+  assert.equal(fullscreenHelp(null), "Hides the browser's bars");
 });
 
 /*

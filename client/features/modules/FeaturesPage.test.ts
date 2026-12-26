@@ -39,7 +39,6 @@ function draw(role: "dm" | "player"): string {
 
 describe("the Features page's words", () => {
   test("section 5's words, whole", () => {
-    assert.equal(FEATURES_WORDS.rowHelp, "Hide the parts you don't use, on this device.");
     assert.equal(FEATURES_WORDS.help, "Hide the parts of the app you don't use. Only this device changes. Everyone else, the game and its rules stay as they are.");
     assert.deepEqual(FEATURES_WORDS.role, { dm: "For your DM rooms on this device.", player: "For the rooms you play in on this device." });
     assert.equal(FEATURES_WORDS.simpleHelp.dm, "The map, tokens, monsters, fog, dice and turns, with Ruler, Areas, Draw and Ping.");
@@ -153,7 +152,6 @@ describe("the Features row", () => {
     );
     assert.equal(html.split(FEATURES_WORDS.everything).length, 2, "the value shows once");
     assert.ok(html.includes(">Features<"), html);
-    assert.ok(html.includes(FEATURES_WORDS.rowHelp.replaceAll("'", "&#x27;")), html);
     assert.match(html, /<button[^>]*data-opener="menu-features"/, "Back from the page finds it");
   });
 });

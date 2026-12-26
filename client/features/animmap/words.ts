@@ -117,10 +117,6 @@ export function deviceStillHelp(reason: StillReason): string | undefined {
   }
 }
 
-/** Low power's help on This device, as weather left it, with animated maps added. */
-export const LOW_POWER_HELP =
-  "Draws the map at a lower resolution, skips small animations, keeps weather and animated maps still and shows rolls without dice, to save battery on long sessions. Text on the map looks softer.";
-
 // ---------------------------------------------------------------- 4.5 a refused video
 
 const MB = VIDEO_LIMITS.fileBytes / (1024 * 1024);

@@ -7,12 +7,11 @@ import { GrabberDrawing } from "../../components/SheetGrabber.tsx";
 import { enterFullscreen, exitFullscreen, fullscreenSupported, useFullscreen } from "../../lib/fullscreen.ts";
 import { thisDeviceFoldsSlot, useFolds, type ThisDeviceSection } from "../../lib/folds.ts";
 import { theme } from "../../lib/theme.ts";
-import { UNBOUND, type KeyMap } from "../../state/keyBindings.ts";
 import { useRoomScope } from "../../state/scope.ts";
 import { useRoomRoleIfAny } from "../../state/view.ts";
 import { panelsFor, type PanelDef, type PanelProps } from "../panels.ts";
 import { tabRowOfferedNow, useLayoutSize } from "./layout.ts";
-import { keyText, setShortcutSheet, useKeyHint, useShortcutKeys, withKey } from "../../state/shortcuts.ts";
+import { setShortcutSheet, useKeyHint, withKey, type KeyHint } from "../../state/shortcuts.ts";
 import { useDeviceVolume } from "../sound/engine/store.ts";
 import { DeviceSound } from "../sound/device/DeviceSound.tsx";
 import { TURN_SOUND, TURN_SOUND_HELP } from "../sound/panel/words.ts";
@@ -21,7 +20,7 @@ import { diceLoader } from "../dice/throw/hooks.ts";
 import { useWeatherStillReason, WEATHER_CARDS } from "../weather/store.ts";
 import { useDeviceStillReason } from "../animmap/AnimMapController.tsx";
 import { useServerAnimatedMaps } from "../animmap/status.ts";
-import { ANIMATED_MAPS_CHOICES, ANIMATED_MAPS_HELP, ANIMATED_MAPS_LABEL, ANIMATED_MAPS_WORDS, deviceStillHelp, LOW_POWER_HELP, type AnimatedMapsChoice } from "../animmap/words.ts";
+import { ANIMATED_MAPS_CHOICES, ANIMATED_MAPS_HELP, ANIMATED_MAPS_LABEL, ANIMATED_MAPS_WORDS, deviceStillHelp, type AnimatedMapsChoice } from "../animmap/words.ts";
 import { DiceSetPicker } from "./DiceSetPicker.tsx";
 import { TurnAlertsSwitch } from "../turnAlerts/TurnAlertsGroup.tsx";
 import { useServerTurnAlerts } from "../turnAlerts/server.ts";
@@ -67,19 +66,18 @@ import {
 } from "./settings.ts";
 
 /*
- * The help below names a key as this device has it. A shortcut can have no
- * key, where a change took its default (state/keyBindings.ts keysInEffect),
- * and then the help says so, as the sheet's "No key" does, rather than
- * leave a gap where the key would be (ISO5P2-OPUS-1).
+ * A switch's help is a few words that hold one line in the side panel, so
+ * the whole list is one look. What more there is to know stands in the DM
+ * guide ("Where things are").
  */
 
+const LOW_POWER_HELP = "Saves battery, the map looks softer";
 /** Say token moves' help (fresh-eyes announce section 4). */
-const SAY_MOVES_HELP = 'A screen reader says where a creature or object moves, by column and row, as "Goblin 2 moved to D6." Hit points and life changes are always said.';
+const SAY_MOVES_HELP = "A screen reader says where tokens move";
 
-/** Full screen's help, with its key as this device has it. */
-export function fullscreenHelp(keys: KeyMap): string {
-  const key = keys.fullscreen === UNBOUND ? null : keyText("fullscreen", keys);
-  return `The room fills the whole screen, without the browser's bars. ${key ? `With a keyboard, ${key} turns it on and off.` : "Its shortcut has no key on this device."}`;
+/** Full screen's help, with its key as this device has it. The key is left out where the shortcut has none or there is no keyboard (state/shortcuts.ts useKeyHint). */
+export function fullscreenHelp(key: KeyHint | null): string {
+  return withKey("Hides the browser's bars", key);
 }
 
 /** The room above and under a line of the list that does not fold, as much as a part that folds has. */
@@ -119,8 +117,7 @@ export default function ThisDevice(props: PanelProps & { onFeatures?(): void; ke
   const preview = usePreview() !== null;
   const dice = useSyncExternalStore(diceLoader.subscribe, diceLoader.state, diceLoader.state);
   const fullscreen = useFullscreen();
-  // The keys the help below names, as this device has them.
-  const keys = useShortcutKeys();
+  const fullscreenKey = useKeyHint("fullscreen");
   const sheetKey = useKeyHint("sheet");
   const handle = useSheetHandle();
   const weather = useWeatherMode();
@@ -189,22 +186,13 @@ export default function ThisDevice(props: PanelProps & { onFeatures?(): void; ke
         {/* Where the browser can, so not on iPhone Safari (lib/fullscreen.ts). Here too, since a phone's top bar has no room for the button and a touch screen may have no keyboard. */}
         {fullscreenSupported() ? (
           <div style={LINED}>
-            <TurnOn search="menu.this-device.screen.fullscreen" help={fullscreenHelp(keys)} on={fullscreen} onChange={(on) => void (on ? enterFullscreen() : exitFullscreen())}>
+            <TurnOn search="menu.this-device.screen.fullscreen" help={fullscreenHelp(fullscreenKey)} on={fullscreen} onChange={(on) => void (on ? enterFullscreen() : exitFullscreen())}>
               Full screen
             </TurnOn>
           </div>
         ) : null}
         <div style={LINED}>
-          <TurnOn
-            search="menu.this-device.battery.low-power"
-            help={
-              animatedMapsOn
-                ? LOW_POWER_HELP
-                : "Draws the map at a lower resolution, skips small animations, keeps weather still and shows rolls without dice, to save battery on long sessions. Text on the map looks softer."
-            }
-            on={lowPower}
-            onChange={setLowPower}
-          >
+          <TurnOn search="menu.this-device.battery.low-power" help={LOW_POWER_HELP} on={lowPower} onChange={setLowPower}>
             Low power
           </TurnOn>
         </div>
@@ -290,7 +278,7 @@ export default function ThisDevice(props: PanelProps & { onFeatures?(): void; ke
       </div>
       <div>
         <div style={LINED}>
-          <GoRow line detail="Every key, and what Shift, Ctrl and Space do with the mouse" search="menu.this-device.shortcuts" keys={sheetKey ? { title: withKey("Shortcuts", sheetKey), aria: sheetKey.aria } : undefined} onClick={() => setShortcutSheet(scope, true)}>
+          <GoRow line search="menu.this-device.shortcuts" keys={sheetKey ? { title: withKey("Shortcuts", sheetKey), aria: sheetKey.aria } : undefined} onClick={() => setShortcutSheet(scope, true)}>
             Shortcuts
           </GoRow>
         </div>

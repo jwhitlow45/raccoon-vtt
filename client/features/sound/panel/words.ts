@@ -124,8 +124,8 @@ export function deviceHelp(player: boolean, music: boolean): string {
   return `${DEVICE_ONLY} ${player ? DEVICE_PLAYER_POINTER : DEVICE_DM_POINTER} ${IPHONE}`;
 }
 export const TURN_SOUND = "Turn sound";
-/** Turn sound's help, here and in the Initiative panel's copy. It gates a trap's sound too, and neither waits on the mute (D-261108-364, 381). */
-export const TURN_SOUND_HELP = "A short chime on your turn and a trap's sound, even while muted. Android phones also vibrate.";
+/** Turn sound's help, here and in the Initiative panel's copy. It gates a trap's sound too, and neither waits on the mute (D-261108-364, 381). The DM guide has the trap and Android's vibration, which the one line here leaves out. */
+export const TURN_SOUND_HELP = "A chime on your turn, even while muted";
 export const PING_SOUND = "Ping sound";
 export const PING_SOUND_HELP = "A short tone when someone pings the map, even while muted.";
 /** A browser without what the mixer needs, in the controls' line and the DM's Now playing. */

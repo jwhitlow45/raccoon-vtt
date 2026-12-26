@@ -103,7 +103,7 @@ describe("the words of the Sound panel's views and the Now playing chip (docs/de
     assert.equal(words.deviceHelp(false, false), "This device only. Table sound, in Sound, sets the volumes for everyone. On an iPhone it pauses other apps' music and plays even with the ringer off.");
     assert.equal(words.deviceHelp(true, true), words.DEVICE_HELP_PLAYER);
     assert.equal(words.deviceHelp(false, true), words.DEVICE_HELP_DM);
-    assert.equal(words.TURN_SOUND_HELP, "A short chime on your turn and a trap's sound, even while muted. Android phones also vibrate.");
+    assert.equal(words.TURN_SOUND_HELP, "A chime on your turn, even while muted");
     assert.equal(words.PING_SOUND_HELP, "A short tone when someone pings the map, even while muted.");
     assert.deepEqual([words.CANNOT_PLAY, words.DEVICE_MUTED], ["This browser can't play the room's sound.", "This device is muted."]);
   });

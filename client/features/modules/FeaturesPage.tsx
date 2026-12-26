@@ -48,7 +48,6 @@ export const SWITCH_ANCHORS: Readonly<Record<ModuleId, { search: string }>> = {
 
 /** The page's words (section 5), here so the page's test reads them whole. */
 export const FEATURES_WORDS = {
-  rowHelp: "Hide the parts you don't use, on this device.",
   help: "Hide the parts of the app you don't use. Only this device changes. Everyone else, the game and its rules stay as they are.",
   role: { dm: "For your DM rooms on this device.", player: "For the rooms you play in on this device." },
   startFrom: "Start from",
@@ -131,7 +130,7 @@ export function FeaturesRow(props: { onOpen(): void }) {
   const { role } = useFeaturesHere();
   const choices = useFeatureChoices();
   return (
-    <GoRow line detail={FEATURES_WORDS.rowHelp} value={featuresValue(role ?? "player", choices)} opener="menu-features" onClick={props.onOpen}>
+    <GoRow line value={featuresValue(role ?? "player", choices)} opener="menu-features" onClick={props.onOpen}>
       Features
     </GoRow>
   );

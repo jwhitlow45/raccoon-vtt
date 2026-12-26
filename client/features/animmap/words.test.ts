@@ -10,7 +10,6 @@ import {
   ANIMATED_MAPS_WORDS,
   codecName,
   deviceStillHelp,
-  LOW_POWER_HELP,
   playbackLine,
   stillReasonText,
   VIDEO_REFUSALS,
@@ -83,7 +82,6 @@ describe("This device and the table display (4.4)", () => {
       moving: "Animated maps move. Downloads each map's video, up to 64 MB.",
       still: "Shows the first frame. Downloads no video.",
     });
-    assert.match(LOW_POWER_HELP, /keeps weather and animated maps still/);
   });
 
   test("only reasons that hold for the whole device have a line under the row", () => {
