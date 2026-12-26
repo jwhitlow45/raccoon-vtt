@@ -180,3 +180,10 @@ export async function readPainted(page: Page, root: string): Promise<Painted[]> 
     };
   });
 }
+
+/** How far apart two pictures of one size are at the pixel where they differ most, in levels of 255. */
+export async function apart(a: Buffer, b: Buffer): Promise<number> {
+  const [one, other] = await Promise.all([a, b].map((png) => sharp(png).removeAlpha().raw().toBuffer({ resolveWithObject: true })));
+  if (one!.info.width !== other!.info.width || one!.info.height !== other!.info.height) return 255;
+  return one!.data.reduce((most, level, i) => Math.max(most, Math.abs(level - other!.data[i]!)), 0);
+}

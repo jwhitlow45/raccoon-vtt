@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { chromium, type Locator } from "playwright-core";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { sweepContrast, sweepRing } from "./helpers/contrast.ts";
-import { PAINTED_ARGS, readPainted } from "./helpers/paint.ts";
+import { apart, PAINTED_ARGS, readPainted } from "./helpers/paint.ts";
 import { box, consoleWatch, figure, hasFocus, kindsFile, letters, open, page, SCREENS, shots, vite, type Dom, type El, type Rect } from "./kindsPage.ts";
 
 /**
@@ -241,7 +241,9 @@ kindsFile("the controls by kind, how they look and stand", () => {
       await words.evaluate((el) => {
         (el as unknown as { style: { overflow: string } }).style.overflow = "visible";
       });
-      assert.ok(cut.equals(await pill.screenshot()), `at ${scale * 100}%`);
+      // The edge of a letter is blended anew without the cut, and on some processors comes out a few levels off. A letter that loses a line of pixels is off by far more.
+      const levels = await apart(cut, await pill.screenshot());
+      assert.ok(levels <= 16, `at ${scale * 100}%: ${levels} of 255 levels apart`);
     }
   });
 
