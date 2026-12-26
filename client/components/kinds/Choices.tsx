@@ -55,7 +55,7 @@ export function SwitchView<V extends string>(props: { label: string; views: read
     e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')[index]?.focus();
   };
   return (
-    <div role="tablist" aria-label={props.label} onKeyDown={onKeyDown} style={{ display: "flex", flexWrap: "wrap", gap: `${GAPS.label}px ${theme.space(6)}px`, minWidth: 0, boxShadow: `inset 0 -${theme.line.border}px 0 ${theme.color.border}` }}>
+    <div role="tablist" aria-label={props.label} onKeyDown={onKeyDown} style={{ display: "flex", flexWrap: "wrap", gap: `${GAPS.label}px ${theme.space(6)}px`, minWidth: 0, boxShadow: theme.shadow.footLine(theme.color.border) }}>
       {views.map((v, i) => {
         const shown = v.value === value;
         const { style, ...marks } = wear("view", shown ? "chosen" : "rest");

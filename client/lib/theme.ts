@@ -399,6 +399,8 @@ export const theme = {
     markDouble: (fill: string) => `inset 0 0 0 2px ${fill}, inset 0 0 0 3px currentColor`,
     /** A sticky foot's `fill` carried over the pane's side padding beside it (components/Sheet.tsx `--pane-pad-x`), taking no room. */
     paneSides: (fill: string) => `calc(-1 * var(--pane-pad-x, 0px)) 0 0 ${fill}, var(--pane-pad-x, 0px) 0 0 ${fill}`,
+    /** The gray line at the foot of a row of views, inside its box so the shown view's own line lies on it (components/kinds/Choices.tsx SwitchView). */
+    footLine: (color: string) => `inset 0 -1px 0 ${color}`,
     /** A page a swipe back slides off the one under it, its soft edge on the left (lib/backSwipe.ts). */
     slide: shadowRef("slide"),
   },
