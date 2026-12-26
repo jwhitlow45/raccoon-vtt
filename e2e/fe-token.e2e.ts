@@ -45,6 +45,8 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  *   Mark dead leave it under the HP rows, for Tab as well as for the eye,
  *   and while they grow or shrink the HP field keeps its focus and what was
  *   typed.
+ * - 15: a change of light moves none of its choices, and Custom's fields
+ *   come into view.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus one hundred and four, one
  * file after another. The other environment variables are the smoke run's
@@ -248,6 +250,21 @@ async function tapCard(page: Page, who: Who): Promise<Locator> {
   await card.waitFor();
   return card;
 }
+
+/** How much of a control's height the card's edges, what stays at its top and "Scroll for more" cover, in px. */
+const hides = (control: Locator): Promise<number> =>
+  control.evaluate((node) => {
+    type Box = { top: number; bottom: number };
+    type El = { closest(s: string): El; querySelector(s: string): El | null; getBoundingClientRect(): Box };
+    const el = node as unknown as El;
+    const card = el.closest("[data-bar-scroll]");
+    const [own, seen] = [el.getBoundingClientRect(), card.getBoundingClientRect()];
+    const head = card.querySelector("[data-sticky-header]")?.getBoundingClientRect();
+    const fade = card.querySelector("[data-scroll-fade] > *")?.getBoundingClientRect();
+    const top = Math.max(own.top, seen.top, head?.bottom ?? 0);
+    const bottom = Math.min(own.bottom, seen.bottom, fade?.top ?? Infinity);
+    return own.bottom - own.top - Math.max(0, bottom - top);
+  });
 
 /** A creature's name in its header: each word that stands on two lines, and where its state stands. */
 function nameAndState(header: Locator): Promise<{ broken: string[]; state: "beside" | "under"; tall: number }> {
@@ -712,20 +729,6 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
 
   test("fe10token-12. on a phone held sideways the line with the HP names the field and ends with Mark dead, the field and Damage show whole at rest, and so does every button once a number is typed", async () => {
     await clearConditions();
-    /** What of a control the card's edges, its header and "Scroll for more" leave to read, as the px they take of its height. */
-    const hides = (control: Locator): Promise<number> =>
-      control.evaluate((node) => {
-        type Box = { top: number; bottom: number };
-        type El = { closest(s: string): El; querySelector(s: string): El | null; getBoundingClientRect(): Box };
-        const el = node as unknown as El;
-        const card = el.closest("[data-bar-scroll]");
-        const [own, seen] = [el.getBoundingClientRect(), card.getBoundingClientRect()];
-        const head = card.querySelector("[data-sticky-header]")?.getBoundingClientRect();
-        const fade = card.querySelector("[data-scroll-fade] > *")?.getBoundingClientRect();
-        const top = Math.max(own.top, seen.top, head?.bottom ?? 0);
-        const bottom = Math.min(own.bottom, seen.bottom, fade?.top ?? Infinity);
-        return own.bottom - own.top - Math.max(0, bottom - top);
-      });
     const failed: string[] = [];
     const insets = { top: 0, left: 47, right: 47, bottom: 21 };
     const views = [
@@ -901,6 +904,90 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
     } finally {
       await ops.send({ t: "token.delete", tokenId: wyrm.id } as never);
     }
+  });
+
+  test("fe10token-15. whatever light a creature carries, its choices and the buttons over them stay under the finger, and Custom brings its fields into view, where a second tap sets nothing", async () => {
+    const failed: string[] = [];
+    // A scene without party vision offers Light only to a creature that carries one, so None could take the choices away with it.
+    const candle = { bright: 5, dim: 5 };
+    const carries = (light: object | null) => ops.send({ t: "token.update", tokenId: run.boss.id, patch: { light } } as never);
+    try {
+      for (const [view, scale] of [[WIDE, 1], [PHONE, 1], [{ width: 320, height: 568 }, 1.3], [{ width: 844, height: 390 }, 1]] as const) {
+        const at = `${view.width}x${view.height}@${scale * 100}`;
+        await carries(candle);
+        const phone = view !== WIDE;
+        if (!phone) await reopenAt(view, scale);
+        const page = phone ? await onPhone(view, scale) : dm;
+        const card = phone ? await tapCard(page, BOSS) : await openCard(BOSS);
+        const press = async (control: Locator, times = 1) => {
+          const box = (await control.boundingBox())!;
+          const spot = [box.x + box.width / 2, box.y + box.height / 2] as const;
+          for (let i = 0; i < times; i++) {
+            if (i > 0) await page.waitForTimeout(120);
+            await (phone ? page.touchscreen.tap(...spot) : page.mouse.click(...spot));
+          }
+        };
+        const opener = await barControl(card, /^Light/);
+        await opener.scrollIntoViewIfNeeded();
+        await page.waitForTimeout(PAST);
+        await press(opener);
+        const group = card.getByRole("group", { name: "Light", exact: true });
+        const choice = (name: string) => group.locator("label.rvtt-choice").filter({ hasText: new RegExp(`^${name}$`) });
+        await choice("Candle").waitFor();
+        await page.waitForTimeout(PAST);
+        const spots = async (): Promise<Record<string, number[]>> => {
+          const all: Record<string, number[]> = {};
+          for (const [name, control] of [["Light", button(card, /^Light/)], ["Attach", button(card, "Attach")], ...["None", "Candle", "Hooded Lantern", "Custom"].map((n) => [n, choice(n)] as const)] as const) {
+            const box = await control.boundingBox();
+            all[name] = box ? [box.x, box.y, box.width, box.height].map((n) => Math.round(n * 10) / 10) : [];
+          }
+          return all;
+        };
+        const light = () => {
+          const { light: now } = dmSocket.state!.tokens[run.boss.id]!;
+          return now && now.bright + now.dim > 0 ? now.bright + now.dim : 0;
+        };
+        for (const [name, reach] of [["Hooded Lantern", 60], ["None", 0], ["Candle", 10], ["None", 0]] as const) {
+          await choice(name).scrollIntoViewIfNeeded();
+          await page.waitForTimeout(PAST);
+          const before = await spots();
+          await press(choice(name));
+          await waitFor(`${at}: ${name}`, () => (light() === reach ? true : null));
+          await page.waitForTimeout(200);
+          const after = await spots();
+          for (const [what, box] of Object.entries(before)) if (JSON.stringify(box) !== JSON.stringify(after[what])) failed.push(`${at}: ${name} moved ${what} from ${box} to ${after[what]}`);
+        }
+
+        await choice("Custom").scrollIntoViewIfNeeded();
+        await page.waitForTimeout(PAST);
+        await press(choice("Custom"), 2);
+        await page.waitForTimeout(PAST);
+        for (const [name, control] of [["Bright, ft", group.getByLabel("Bright, ft")], ["Dim beyond, ft", group.getByLabel("Dim beyond, ft")], ["Set", button(group, "Set")]] as const) {
+          const hidden = await hides(control);
+          // The smallest card has room for the two fields, and shows only the top of Set.
+          if (hidden > (name === "Set" && view.width === 320 ? 50 : 0.5)) failed.push(`${at}: Custom leaves ${hidden.toFixed(1)} px of ${name} covered`);
+        }
+        if (light() !== 0) failed.push(`${at}: the second tap on Custom lit a light that reaches ${light()} ft`);
+        await shots.take(page, `fe10token-light-custom-${at}`);
+
+        await choice("None").scrollIntoViewIfNeeded();
+        await page.waitForTimeout(PAST);
+        const none = (await choice("None").boundingBox())!;
+        await press(choice("None"), 2);
+        await group.getByLabel("Bright, ft").waitFor({ state: "detached" });
+        await page.waitForTimeout(PAST);
+        const [now, end] = [(await choice("None").boundingBox())!, await card.locator("[data-bar-scroll]").evaluate((el) => {
+          const { scrollTop, scrollHeight, clientHeight } = el as unknown as { scrollTop: number; scrollHeight: number; clientHeight: number };
+          return scrollHeight - clientHeight - scrollTop <= 1;
+        })];
+        // A card scrolled past its new end can only come back down.
+        if (Math.abs(now.y - none.y) > 0.5 && !(end && now.y > none.y)) failed.push(`${at}: None moved by ${(now.y - none.y).toFixed(1)} px as Custom's fields went`);
+        if (phone) await page.context().close();
+      }
+    } finally {
+      await carries(null);
+    }
+    assert.deepEqual(failed, []);
   });
 
   test("fe10token-6. no page errors along the way", () => {

@@ -49,7 +49,7 @@ import { usePanelFolds } from "../features/tokens/panelFolds.ts";
 import { DoorButton, useDoorInReach } from "../features/doors/DoorButton.tsx";
 import { ClimbButton, ClimbNote, useClimbOffer } from "../features/floors/ClimbButton.tsx";
 import { GroundNotice, useBelowGround } from "../features/movement/GroundNotice.tsx";
-import { LightChip } from "../features/vision/LightChip.tsx";
+import { LightChip, type LightShows } from "../features/vision/LightChip.tsx";
 import { AttachButton } from "../features/attach/AttachButton.tsx";
 import { DetachButton, DetachNote, GroupLine, useAttachSlots, useDetach } from "../features/attach/BarParts.tsx";
 import { offersRequest } from "../features/rolls/logic.ts";
@@ -235,6 +235,7 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
   const monsters = useRoomView((s) => s.floorView?.monsters);
   const blocks = useRoomView((s) => s.floorView?.companionBlocks);
   const [drawer, setDrawer] = useState<Drawer>(null);
+  const [light, setLight] = useState<LightShows>("button");
   const scope = useRoomScope();
   const openRolls = useOpenRollOptions();
   const undoOffer = useStore(useScoped(lastMoveSlot), offered);
@@ -314,7 +315,7 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
     movedThisTurn: lastLeg(path, token) !== null,
     // A player's own token: the door button finds the nearest door in reach itself, and shows nothing without one.
     door: true,
-    light: (scene !== undefined && visionOn(scene)) || (token.light !== undefined && (token.light.bright > 0 || token.light.dim > 0)),
+    light: light !== "button" || (scene !== undefined && visionOn(scene)) || (token.light !== undefined && (token.light.bright > 0 || token.light.dim > 0)),
     companion: isCompanion(token),
     attach: attachSlots,
     uses: usesPresence,
@@ -331,7 +332,7 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
   useConditionsKey(rows.play.includes("conditions") && !frame.folded, drawers.openByKey);
   const hiding = token.visibility === "dm";
   // What a tap opens, shuts or swaps here moves what stands under it, so the second tap of a double tap does nothing there.
-  const guard = drawers.guard(useSwapGuard([drawer, folds["card.more"], hiding, life, resting].join()));
+  const guard = drawers.guard(useSwapGuard([drawer, folds["card.more"], hiding, life, resting, light, rows.deeds].join()));
   const elevates = access.canEditToken("elevation");
   const moreFolds = frame.rest === null && (access.dm || access.owner);
   const steppedAt = useRef(Number.NEGATIVE_INFINITY);
@@ -402,7 +403,7 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
           />
         );
       case "light":
-        return <LightChip key={id} token={token} />;
+        return <LightChip key={id} token={token} shows={light} onShows={setLight} />;
       case "attach":
         return <AttachButton key={id} token={token} onOpen={frame.raiseAttach} />;
       case "detach":

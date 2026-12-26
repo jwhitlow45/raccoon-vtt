@@ -9,7 +9,9 @@ import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { CARRIED_LIGHTS, clampFeet, isCustom, lightText, presetOf } from "./presets.ts";
 import { radiusCapFt } from "./reach.ts";
-import { visionOn } from "./sightMode.ts";
+
+/** What a card shows of Light: its button alone, its choices too, or also the fields of Custom. */
+export type LightShows = "button" | "choices" | "fields";
 
 /**
  * Light on a token's action bar (docs/design/design-v1-maps-vision.md section
@@ -18,26 +20,27 @@ import { visionOn } from "./sightMode.ts";
  * here. Its light reaches other players only as what the party sees.
  *
  * It shows on a scene with party vision, where light does something, and
- * on any scene while the token carries a light, so it can be put out.
+ * on any scene while the token carries a light, so it can be put out. The
+ * card keeps it while its choices are open, or None would take them away
+ * from under the finger, and holds what it `shows`, since a second tap where
+ * the choices moved does nothing anywhere on the card.
+ *
+ * It says no value: a longer one would push the button beside it onto
+ * another line and the choices down with it. The line under them says it.
  */
-export function LightChip(props: { token: Pick<Token, "id" | "sceneId" | "light"> }) {
-  const { token } = props;
+export function LightChip(props: { token: Pick<Token, "id" | "sceneId" | "light">; shows: LightShows; onShows(shows: LightShows): void }) {
+  const { token, onShows } = props;
   const actions = useRoomActions();
-  const vision = useRoomView((s) => {
-    const scene = s.floorView?.scenes[token.sceneId];
-    return scene !== undefined && visionOn(scene);
-  });
-  const feetPerCell = useRoomView((s) => s.floorView?.meta.settings.feetPerCell ?? 5);
-  const [open, setOpen] = useState(false);
-  const lit = token.light !== undefined && (token.light.bright > 0 || token.light.dim > 0);
-  if (!vision && !lit) return null;
+  // It goes with the part of the card it stands in, and starts shut when that opens again.
+  useEffect(() => () => onShows("button"), [onShows]);
+  const open = props.shows !== "button";
   const set = (light: TokenLight | null) => actions.dispatch({ t: "token.update", tokenId: token.id, patch: { light } });
   return (
     <>
-      <Open open={open} onClick={() => setOpen(!open)}>
-        {lit ? `Light: ${lightText(token.light, feetPerCell)}` : "Light"}
+      <Open open={open} onClick={() => onShows(open ? "button" : "choices")}>
+        Light
       </Open>
-      {open ? <LightChoices light={token.light} onChoose={set} reveal style={{ order: 1 }} /> : null}
+      {open ? <LightChoices light={token.light} onChoose={set} onShows={onShows} style={{ order: 1 }} /> : null}
     </>
   );
 }
@@ -55,15 +58,21 @@ const LIGHTS: readonly Choice<string>[] = [
 
 /**
  * The choices, a row of their own. On the token card `order` puts them
- * under all of the row's buttons, so the buttons keep their places, and
- * `reveal` scrolls a card that has run out of room.
+ * under the buttons on Light's own line, so those keep their places, and
+ * they scroll into view where the card has run out of room. So do the fields
+ * of Custom once a press opens them, and `onShows` tells the card of both.
+ *
+ * What the line under them says fits on one line for every light, so no
+ * change of light moves what stands under it.
  */
-export function LightChoices(props: { light: TokenLight | undefined; onChoose(light: TokenLight | null): void; reveal?: boolean; style?: CSSProperties }) {
-  const { light } = props;
+export function LightChoices(props: { light: TokenLight | undefined; onChoose(light: TokenLight | null): void; onShows?(shows: LightShows): void; style?: CSSProperties }) {
+  const { light, onShows } = props;
+  const onCard = onShows !== undefined;
   const ref = useRef<HTMLDivElement>(null);
+  const fields = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (props.reveal) ref.current?.scrollIntoView({ block: "nearest" });
-  }, [props.reveal]);
+    if (onCard) ref.current?.scrollIntoView({ block: "nearest" });
+  }, [onCard]);
   const lit = light !== undefined && (light.bright > 0 || light.dim > 0);
   const feetPerCell = useRoomView((s) => s.floorView?.meta.settings.feetPerCell ?? 5);
   const cap = radiusCapFt(feetPerCell);
@@ -75,8 +84,11 @@ export function LightChoices(props: { light: TokenLight | undefined; onChoose(li
   const own = isCustom(light, CARRIED_LIGHTS);
   const typed = Number(bright) !== (light?.bright ?? 20) || Number(dim) !== (light?.dim ?? 20);
   const chosen = custom ? null : presetOf(light, CARRIED_LIGHTS, picked);
+  // Only what a press here opened comes into view: a light from another device scrolls nobody's card.
+  const [pressed, setPressed] = useState(false);
   const follow = () => {
     setCustom(own);
+    setPressed(false);
     setBright(String(light?.bright ?? 20));
     setDim(String(light?.dim ?? 20));
   };
@@ -91,8 +103,13 @@ export function LightChoices(props: { light: TokenLight | undefined; onChoose(li
     back.current = false;
     ref.current?.querySelector<HTMLInputElement>("input:checked")?.focus({ preventScroll: true });
   });
+  useEffect(() => {
+    if (onCard && custom && pressed) fields.current?.scrollIntoView({ block: "nearest" });
+  }, [onCard, custom, pressed]);
+  useLayoutEffect(() => onShows?.(custom ? "fields" : "choices"), [custom, onShows]);
   const pick = (name: string) => {
     setCustom(name === CUSTOM);
+    setPressed(name === CUSTOM);
     if (name === CUSTOM) return;
     const preset = CARRIED_LIGHTS.find((p) => p.name === name);
     setPicked(preset?.name ?? null);
@@ -108,8 +125,9 @@ export function LightChoices(props: { light: TokenLight | undefined; onChoose(li
   return (
     <div ref={ref} role="group" aria-label="Light" style={{ flexBasis: "100%", minWidth: 0, display: "grid", justifyItems: "start", gap: GAPS.group, ...props.style }}>
       <ChooseOne label="Light it carries" value={custom ? CUSTOM : lit ? (chosen?.name ?? null) : NONE} choices={LIGHTS} onChange={pick} />
+      <Help>{lit ? lightText(light, feetPerCell) : "No light"}.</Help>
       {custom ? (
-        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "end", gap: theme.space(2) }}>
+        <div ref={fields} style={{ display: "flex", flexWrap: "wrap", alignItems: "end", gap: theme.space(2) }}>
           <FeetField label="Bright, ft" value={bright} over={String(light?.bright ?? 20)} onChange={setBright} onEnter={apply} />
           <FeetField label="Dim beyond, ft" value={dim} over={String(light?.dim ?? 20)} onChange={setDim} onEnter={apply} />
           <div style={{ display: "flex", gap: theme.space(2) }}>
@@ -128,9 +146,11 @@ export function LightChoices(props: { light: TokenLight | undefined; onChoose(li
           </div>
         </div>
       ) : null}
-      <Help>
-        {lit ? lightText(light, feetPerCell) : "No light"}. Each radius stops at {cap} ft{cap < MAX_LIGHT_FT ? " on this grid" : ""}.
-      </Help>
+      {custom ? (
+        <Help>
+          Each radius stops at {cap} ft{cap < MAX_LIGHT_FT ? " on this grid" : ""}.
+        </Help>
+      ) : null}
     </div>
   );
 }

@@ -1,15 +1,16 @@
-import { assertFocus, PageInput, place, pointer, press, settled, type, type PageElement } from "../../components/testing/dom.ts";
+import { assertFocus, PageElement, PageInput, place, pointer, press, settled, type } from "../../components/testing/dom.ts";
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import { createStore } from "zustand/vanilla";
 import { MAX_LIGHT_FT, type TokenLight } from "#shared/model.ts";
 import { room } from "#shared/testutil.ts";
+import type { LightShows } from "./LightChip.tsx";
 import { clampFeet } from "./presets.ts";
 
 const { createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { RoomProvider } = await import("../../state/view.ts");
-const { LightChoices, stepFeet, takesFeet } = await import("./LightChip.tsx");
+const { LightChip, LightChoices, stepFeet, takesFeet } = await import("./LightChip.tsx");
 
 describe("a light's feet fields", () => {
   test("take digits with one point at most, and nothing clampFeet would read as no light", () => {
@@ -107,5 +108,41 @@ describe("Custom, chosen for a creature's light", () => {
     assert.deepEqual(c.sent, []);
     await press("Enter");
     assert.deepEqual(c.sent, [{ bright: 7, dim: 3 }]);
+  });
+});
+
+describe("Light on a token's card", () => {
+  // A page drawn without a layout has nothing to scroll.
+  Object.assign(PageElement.prototype, { scrollIntoView() {} });
+
+  test("says the same for every light, so the button beside it stays on its line, and the line under the choices says which", async () => {
+    const at = place();
+    const root = createRoot(at.root as never);
+    const view = room();
+    const store = createStore(() => ({ view, floorView: view, local: { selectedIds: [], multi: false } }));
+    const told: LightShows[] = [];
+    const onShows = (shows: LightShows) => void told.push(shows);
+    const draw = async (light: TokenLight | undefined, shows: LightShows) => {
+      const chip = createElement(LightChip, { token: { id: "t", sceneId: "s", light }, shows, onShows });
+      root.render(createElement(RoomProvider, { store: store as never, actions: {} as never, ui: { holdReload() {} } as never, assets: {} as never, children: chip }));
+      await settled();
+    };
+    try {
+      for (const [light, says] of [[undefined, "No light."], [{ bright: 5, dim: 5 }, "5 ft bright, dim to 10 ft."], [{ bright: 30, dim: 30 }, "30 ft bright, dim to 60 ft."]] as const) {
+        await draw(light, "choices");
+        const text = at.root.textContent;
+        assert.equal(at.root.querySelectorAll("button")[0]!.textContent, "Light");
+        assert.ok(text.endsWith(says), `${text} ends with ${says}`);
+      }
+      told.length = 0;
+      await pointer((at.root.querySelectorAll("input") as PageInput[]).find((i) => i.closest("label")!.textContent.includes("Custom"))!);
+      assert.deepEqual(told, ["fields"]);
+      assert.match(at.root.textContent, /Each radius stops at 120 ft\.$/);
+    } finally {
+      root.unmount();
+      await settled();
+      at.remove();
+    }
+    assert.equal(told.at(-1), "button", "shut when it is drawn again");
   });
 });
