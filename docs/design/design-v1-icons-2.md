@@ -286,11 +286,11 @@ Each fix passed typecheck and the tests it touches, and the stack's tip the whol
 
 | Case | Expected | Test |
 |---|---|---|
-| Side panel at 295 px | Token, Initiative, Dice, Log as icons, then More | tabFit.test.ts, alignment sweep |
+| Side panel at 295 px | Token, Initiative, Dice, Journal as icons, for a player Characters in place of Journal, then More | tabFit.test.ts, alignment sweep |
 | Side panel at 236 px | Token, Initiative, Dice as icons, More | tabFit.test.ts |
 | A room where every named tab fits | icon and name on each | tabFit.test.ts |
 | Any room 0 to 360, four fonts, both roles | the icons alone never hold fewer tabs than the names | tabFit.test.ts |
-| An unread Log, its tab an icon | named "Log 2 unread" | SideTabs.test.ts, paneltabs e2e |
+| An unread Journal, its tab an icon | named "Journal 2 unread" | SideTabs.test.ts, paneltabs e2e |
 | An upload waiting on the DM tab | named "DM 1 upload waiting" | SideTabs.test.ts |
 | An icon tab chosen on a tablet | the header names the panel, from the first frame | tabFit.test.ts (`headerNamesOpen`), paneltabs e2e |
 | An icon tab chosen on a computer | no header, the name on hover and focus, the panel's height unchanged | tabFit.test.ts, paneltabs e2e |

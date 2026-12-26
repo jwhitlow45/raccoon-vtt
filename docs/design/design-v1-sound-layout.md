@@ -262,8 +262,8 @@ These are the changes to what the owner had already seen, each shown to the owne
 
 | Case | Expected | Test |
 |---|---|---|
-| DM phone list | In play (7), Run the table (DM, Scenes, Sound, Time), Prepare (5), line, Menu | panels.test, sl-1 |
-| DM row at 360 and 640 | 360: Token to Log, More. 640: to Scenes, Sound, More holds Time first | tabFit.test, paneltabs, sl-1 |
+| DM phone list | In play (6), Run the table (DM, Scenes, Sound, Time), Prepare (5), line, Chat, Menu | panels.test, sl-1 |
+| DM row at 360 and 640 | 360: Token to Journal, More. 640: to Sound, More holds Time first | tabFit.test, paneltabs, sl-1 |
 | Player, clock shared, nothing plays | Time listed, Sound not | panels.test, sl-2 |
 | Player's Sound open, music stops | Sound stays, "Nothing is playing.", until closed, then unlisted | panels.test, sl-2 |
 | Player's Time open, DM stops sharing | Time stays with "The DM isn't sharing the date and time now." until closed | sl-2, clock ck-5 |

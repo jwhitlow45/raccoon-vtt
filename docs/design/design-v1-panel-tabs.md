@@ -168,6 +168,8 @@ This header moves no focus and is not a subpage: `useSubpageFocus` keys on subpa
 
 ### 4.1 What it lists
 
+Amended by docs/design/design-v1-qol.md 4: Chat, once the Log, has its button and its count in the top bar, and its entry stands beside Menu.
+
 Amended by docs/design/design-v1-panel-groups.md 3: More lists In play, Run the table (DM, Scenes, Ambiance) and Prepare, Ambiance in place of Time and Sound.
 
 - The panels More holds, in the registry's order, each once.

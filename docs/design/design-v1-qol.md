@@ -56,7 +56,9 @@ Each design ran a throwaway prototype on main, never committed, with a seeded ro
 - **C7, the You menu.** A player's chip opens a dropdown headed with their name: "<Character>'s sheet" for each character they own, and "X-card…".
 - **C8, keys.** No new key. The chips are in Tab order after the room name.
 
-**The top bar's order**, left to right: dot, room name, the DM chip (or the player's), Players see black, Search, the gap, Now playing, clock, Undo, Redo, Phase menu, the turn chip with Next, Find my token, View, Fit, Full screen.
+**The top bar's order**, left to right: dot, room name, the DM chip (or the player's), Players see black, Search, the gap, Now playing, clock, Undo, Redo, Phase menu, the turn chip with Next, Find my token, View, Fit, Full screen, Chat.
+
+**Chat's button** (D-261225-560) ends the bar on every layout, for every member and in View as a player, as a speech bubble with the unread count on its corner. It is the only place that counts messages. A press opens Chat where the layout shows panels, and a second one goes back: a phone's sheet closes, and the side panel shows what it showed, hidden if it was hidden. No step takes the button. Chat's entry stands beside Menu at the end of More and of a phone's list, and in no tab row unless Tab row asks for it (D-261225-561). On a phone only this button looks pressed while Chat is open, and Chat has a way back to the list only when it was opened there (D-261225-562).
 
 **The give-way from 900 px up**, each step putting what left the bar into the DM menu (Search's home off the bar is the Panels field):
 
@@ -70,13 +72,13 @@ Each design ran a throwaway prototype on main, never committed, with a seeded ro
 7. Full screen leaves.
 8. The Phase menu leaves.
 9. The next faces go from 3 to none.
-10. The gaps tighten, then View folds into the Menu.
+10. The gaps tighten, then View and Floor fold into the DM menu, a player's You menu and the Menu.
 11. The turn chip's name gives way by what the row lacks, down to 40 px, then leaves, with the whole name as a tooltip.
-12. An overrun timer shows only "+1:25".
+12. An overrun timer shows only "+1:25", and last of all Redo goes to the top of the DM menu (D-261225-565).
 
-A player's strip takes steps 11 and 12 too, and if it is still short, "Your turn" drops while End turn stays. Its notice stays announced from a visually hidden live region that stays mounted. Below 900 px the strip goes to the band, the blackout folds, the DM chip keeps its dot, Search folds into the Panels field, Now playing compact leaves, the gaps tighten and View folds. Undo, Redo, Search's icon, the turn chip's round, face and timer, Next and Fit never leave.
+A player's strip takes steps 11 and 12 too, and if it is still short, "Your turn" drops while End turn stays. Its notice stays announced from a visually hidden live region that stays mounted. Below 900 px the blackout folds, the DM chip keeps its dot, Search folds into the Panels field, Now playing compact leaves, the gaps tighten, and on a phone held sideways in a fight the strip then goes to the band. View folds next, and then the speaker. A layout with height to spare takes the band first. Chat's button alone, 50 px with its gap, sent the strip to the band at 844 x 390 at 130%, where the 48 px it takes left a field of the token bar under the keyboard, so Now playing and the gaps now come before the band (D-261225-567). On a DM's phone a room name cut under 90 px takes these steps up to View's too, but never the band's (D-261225-564). Last, on a DM's phone 360 px wide or less at 130%, Redo goes to the top of the DM menu (D-261225-565). Undo, Search's icon, the turn chip's round, face and timer, Next, Fit and Chat never leave.
 
-**The worst case**, a long room name, a fight with a timer and a long turn name, a blackout, two phases, the clock, Search and Now playing, at 900 x 900 and at 1170 x 900 at 130%, overflowed by 229 px with steps 0 to 10. Steps 11 and 12 free 186 and 66 px. No measured state overflows. The turn chip's faces failed the alignment row-height check at 1440 (a 26 px face beside 22 px faces), so the next faces stand in one unpainted group.
+**The worst case**, a long room name, a fight with a timer and a long turn name, a blackout, two phases, the clock, Search and Now playing, at 900 x 900 and at 1170 x 900 at 130%, overflowed by 229 px with steps 0 to 10. Steps 11 and 12 free 186 and 66 px, and Redo's 44 more, which Chat's button takes. No measured state overflows. The turn chip's faces failed the alignment row-height check at 1440 (a 26 px face beside 22 px faces), so the next faces stand in one unpainted group.
 
 **The chips' look.** A chip that opens a menu has a 16 px caret inside the same 28 px pill, in a 44 px tall target. The round forms, a member's dot and the crossed eye, stand where the bar is shortest, so their caret is smaller and tighter: 32 px wide against the plain dot's 28. Hover and focus show a tooltip only where the words are cut.
 
@@ -179,7 +181,7 @@ The streams and their order were the sound layout, then the polish pass, then th
 - D-261106-175: the search breaks ties by kind and words, never by use.
 - D-261106-176: the DM menu stays a dropdown that scrolls on a phone, and Show a handout… stays a dialog.
 - D-261106-177: Roll monsters' Initiative is on by default.
-- D-261106-178: Tab row starts with every panel ticked.
+- D-261106-178: Tab row starts with every panel ticked, but Chat since D-261225-561.
 - D-261106-179: a key a device moved to a digit keeps it.
 - The build's guesses are in the lanes' reports: D-261106-206 to 210 (the contract), 220 to 224 (the search core), 225 to 229 (apply chips), 230 to 234 (keys and the bar), 238 to 242 (panels), 250 to 254 (the menus), 255 to 259 (the give-way), 281 to 285 (Now playing), 310 to 314 (the route), 320 to 329 (anchors and the sheet) and 330 to 334 (the rest of the catalog).
 
