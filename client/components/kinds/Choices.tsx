@@ -13,9 +13,9 @@ import { signHang, SIGNS, type OwnIcon } from "./signs.ts";
 
 const CENTERED: CSSProperties = { display: "inline-flex", alignItems: "center", justifyContent: "center", gap: theme.space(2), textAlign: "center", lineHeight: theme.leading.tight, overflowWrap: "break-word", minWidth: 0 };
 
-/** One of a SwitchView's views, as wide as its words, so the line under it is too. No fill comes up behind it, which would hug the letters, and the ring goes around them. */
+/** One of a SwitchView's views, as wide as its words, so the line under it is too. A name too short for a finger, such as Log, stands in the middle of 44 px, and the first view's still starts on the edge. No fill comes up behind it, which would hug the letters, and the ring goes around them. */
 const VIEW: CSSProperties & Record<`--${string}`, string> = {
-  justifyContent: "flex-start",
+  minWidth: theme.touch,
   maxWidth: "100%",
   paddingInline: 0,
   borderInlineWidth: 0,
@@ -56,11 +56,11 @@ export function SwitchView<V extends string>(props: { label: string; views: read
   };
   return (
     <div role="tablist" aria-label={props.label} onKeyDown={onKeyDown} style={{ display: "flex", flexWrap: "wrap", gap: `${GAPS.label}px ${theme.space(6)}px`, minWidth: 0, boxShadow: `inset 0 -${theme.line.border}px 0 ${theme.color.border}` }}>
-      {views.map((v) => {
+      {views.map((v, i) => {
         const shown = v.value === value;
         const { style, ...marks } = wear("view", shown ? "chosen" : "rest");
         return (
-          <button key={v.value} type="button" role="tab" {...marks} aria-selected={shown} aria-controls={shown ? partId?.(v.value) : undefined} tabIndex={shown ? 0 : -1} data-search={v.search} onClick={() => onChange(v.value)} style={{ ...style, ...CENTERED, ...VIEW }}>
+          <button key={v.value} type="button" role="tab" {...marks} aria-selected={shown} aria-controls={shown ? partId?.(v.value) : undefined} tabIndex={shown ? 0 : -1} data-search={v.search} onClick={() => onChange(v.value)} style={{ ...style, ...CENTERED, ...VIEW, ...(i === 0 ? { justifyContent: "flex-start" } : null) }}>
             {v.icon ? <Icon name={v.icon} size="sm" /> : null}
             <Words>{v.label}</Words>
           </button>
