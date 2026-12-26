@@ -54,6 +54,12 @@ describe("Expand sheet", () => {
     assert.equal(full[1]!.name, "Expand sheet", "its name stays, since aria-pressed says the rest");
   });
 
+  test("wears one plain look in both states, since a sheet that is open is not on: its arrow says which way it goes", () => {
+    const [rest, full] = [false, true].map((pressed) => buttons(header({ expand: { pressed, onPress() {} } }))[1]!.tag.replace(/ aria-pressed="[^"]*"/, ""));
+    assert.equal(full, rest);
+    assert.doesNotMatch(full!, /accent|data-chosen/);
+  });
+
   test("while Back asks its question it and Close stay together at the right: the room goes before the first of the two", () => {
     const asking = { ...back, armed: "Discard changes?" };
     /** The buttons' names, and "room" where the free room goes. */
@@ -63,6 +69,42 @@ describe("Expand sheet", () => {
     assert.deepEqual(order({ back: asking, expand: undefined, onHide() {}, hideLabel: "Hide Log" }), ["Discard changes?", "room", "Hide Log", "Close Log"]);
     assert.deepEqual(order(), ["All panels", "Expand sheet", "Close Log"], "with a title between them it takes the room");
     assert.deepEqual(order({ back: asking, stacked: true }), ["Discard changes?", "room", "Expand sheet", "Close Log"], "the stacked row always has it");
+  });
+});
+
+/*
+ * A bare icon's paint stands 12 px and more inside its 44 px, so beside a
+ * header's own padding Back and Close stood 8 to 10 px inside the edges of
+ * the text under them. They reach over that padding, up to the sheet's own
+ * edge and no further.
+ */
+describe("Back and Close on the edges of the text under them", () => {
+  const back = { label: "Back to Menu", onBack() {} };
+  const header = (more: Record<string, unknown> = {}) => renderToStaticMarkup(createElement(SheetHeader, { title: "Members", onClose() {}, back, ...more }));
+  const padding = (markup: string) => Number(/^<header style="[^"]*padding:\d+(?:px)? (\d+)px/.exec(markup)?.[1]);
+  const start = (markup: string) => Number(/<button[^>]*margin-inline-start:-?(\d+)/.exec(markup)?.[1]);
+  const end = (markup: string) => /<span style="[^"]*margin-inline-end:-(\d+)px[^"]*--rvtt-ring-offset:-2px"><button[^>]*aria-label="Close/.exec(markup)?.[1];
+
+  test("both reach the sheet's edge, whatever the header pads, with the ring inside it", () => {
+    for (const [more, pad] of [[{}, 8], [{ actions: "Thorn" }, 4], [{ actions: "Thorn", actionsBelow: true }, 8]] as const) {
+      const markup = header(more);
+      assert.deepEqual([padding(markup), start(markup), Number(end(markup))], [pad, pad, pad]);
+    }
+    assert.match(/<button[^>]*aria-label="Back to Menu"[^>]*>/.exec(header())![0], /--rvtt-ring-offset:-2px/);
+  });
+
+  test("the question has a box, which stays clear of the sheet's edge", () => {
+    assert.equal(start(header({ back: { ...back, armed: "Discard changes?" } })), 4);
+  });
+
+  test("in the side panel, whose edge takes a drag, Back stays inside the padding", () => {
+    assert.equal(start(header({ compact: true, onClose: undefined })), 0);
+  });
+
+  test("a pane standing as a sheet pads 16 px, and its Close reaches over that, while a card's stays", () => {
+    const pane = (grab: boolean) => renderToStaticMarkup(createElement(PaneHeader, { title: "Statue", onClose() {}, grab }));
+    assert.equal(end(pane(true)), "16");
+    assert.equal(end(pane(false)), undefined);
   });
 });
 

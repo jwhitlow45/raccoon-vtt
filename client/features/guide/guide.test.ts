@@ -9,6 +9,10 @@ import { parseRoute } from "../../lib/router.ts";
 import { PANELS } from "../panels.ts";
 import { GUIDE_PATH, guideBody, guideHref, guideImageName, guideImageSize } from "./guide.ts";
 
+const { createElement } = await import("react");
+const { renderToStaticMarkup } = await import("react-dom/server");
+const { PanelGuideLink, QuickStartLink } = await import("./GuideLink.tsx");
+
 const DOCS = new URL("../../../docs/", import.meta.url);
 const SOURCE = readFileSync(new URL("dm-guide.md", DOCS), "utf8");
 const BLOCKS = parseMarkdown(guideBody(SOURCE), { guide: true });
@@ -134,4 +138,17 @@ describe("the DM guide's page", () => {
     assert.equal(guideImageName("other/fog.webp"), null);
     assert.equal(guideImageName("dm-guide/fog.png"), null);
   });
+});
+
+test("the way into the guide at a panel's foot is a Go in the text's color with the sign for a new tab, and in a sentence the link alone is underlined", () => {
+  const tagOf = (markup: string) => /<a[^>]*>/.exec(markup)?.[0] ?? "";
+  const foot = renderToStaticMarkup(createElement(PanelGuideLink, { section: "scenes", panel: "Scenes" }));
+  assert.ok(tagOf(foot).includes(`href="${guideHref("scenes")}"`) && tagOf(foot).includes('aria-label="Guide, Scenes in the DM guide (opens in a new tab)"') && tagOf(foot).includes('target="_blank"'), foot);
+  assert.match(tagOf(foot), /data-kind="go"/);
+  assert.doesNotMatch(tagOf(foot), /underline|color:[^;"]*accent/);
+  assert.match(foot, /<svg/);
+  const sentence = renderToStaticMarkup(createElement(QuickStartLink));
+  assert.match(sentence, /^<p[^>]*>New here\? Start with <a/);
+  assert.ok(tagOf(sentence).includes(`href="${guideHref("quick-start")}"`) && tagOf(sentence).includes('target="_blank"') && tagOf(sentence).includes("underline"), sentence);
+  assert.match(sentence, /<\/a>\.<\/p>$/);
 });

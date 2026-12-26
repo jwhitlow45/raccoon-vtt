@@ -161,7 +161,10 @@ export function SheetHeader(props: {
   const below = !!props.actionsBelow && !props.stacked;
   const actions = asking && !below ? null : props.actions;
   const closeLabel = props.closeLabel ?? (typeof props.title === "string" ? `Close ${props.title}` : "Close");
-  const backButton = back ? <BackButton back={back} ref={props.backRef} /> : null;
+  const padding = theme.space(actions && !below ? 1 : 2);
+  // The side panel's own edge takes a drag 4 px into it (pages/PanelEdge.tsx), so nothing there reaches over the padding.
+  const reach = props.compact ? 0 : padding;
+  const backButton = back ? <BackButton back={back} reach={reach} ref={props.backRef} /> : null;
   const expand = arrows ? undefined : props.expand;
   // With no title between them, the room goes before the buttons after Back, so they stay together at the right.
   const push = asking && !props.stacked;
@@ -173,12 +176,14 @@ export function SheetHeader(props: {
       {push ? <span style={{ flex: 1 }} /> : null}
       {props.onHide ? <HideButton label={props.hideLabel ?? "Hide"} onClick={props.onHide} /> : null}
       {expand ? (
-        <IconAlone look={wear("turnOnIcon", expand.pressed ? "chosen" : "rest")} icon={expand.pressed ? "chevronDown" : "chevronUp"} name="Expand sheet" aria-pressed={expand.pressed} onClick={expand.onPress} />
+        <IconAlone look={wear("openIcon")} icon={expand.pressed ? "chevronDown" : "chevronUp"} name="Expand sheet" aria-pressed={expand.pressed} onClick={expand.onPress} />
       ) : null}
       {props.onClose ? (
-        <Leave ref={props.closeRef} sign="close" onClick={(e) => props.onClose?.(e.timeStamp)}>
-          {closeLabel}
-        </Leave>
+        <span style={onTheEdge(reach)}>
+          <Leave ref={props.closeRef} sign="close" onClick={(e) => props.onClose?.(e.timeStamp)}>
+            {closeLabel}
+          </Leave>
+        </span>
       ) : null}
     </>
   );
@@ -201,7 +206,6 @@ export function SheetHeader(props: {
       {props.title}
     </Heading>
   );
-  const padding = theme.space(actions && !below ? 1 : 2);
   const divider = props.divider ? `${theme.line.border}px solid ${theme.color.border}` : undefined;
   // A grab area's grabber wants more room above the buttons than a row or a stacked header keeps, so it grows its top padding by the difference, which the chosen design sets (SheetGrabber).
   const lift = props.grab ? room - ROW_TOP_SPACE : 0;
@@ -250,6 +254,17 @@ export function SheetHeader(props: {
     </header>
   );
 }
+
+/**
+ * A bare icon that ends a sheet's header: `reach` px past the header's side
+ * padding, so that its paint ends where the lines under the header end, as
+ * an Add's plus starts where they start. Its 44 px then end on the sheet's
+ * own edge, which would cut the focus ring, so the ring goes inside.
+ */
+function onTheEdge(reach: number): CSSProperties {
+  return reach > 0 ? { flex: "none", display: "flex", marginInlineEnd: -reach, ...RING_INSIDE } : IN_ROW;
+}
+const RING_INSIDE = { ["--rvtt-ring-offset" as string]: "-2px" };
 
 /** A grab area's mark and style, or nothing. */
 function grabProps(on: boolean | undefined): { attrs: Record<string, string>; style: CSSProperties | null } {
@@ -314,6 +329,8 @@ const PANE_FRAME_TOP = theme.space(1);
 /** The room a 48 px header row keeps under its 44 px buttons. */
 const PANE_ROW_SPACE = (48 - theme.touch) / 2;
 const PANE_TOP_SPACE = PANE_FRAME_TOP + PANE_ROW_SPACE;
+/** What a pane standing as a bottom sheet pads at its sides (builder/labelPaneFrame.ts), up to the sheet's edge. */
+const SHEET_SIDE = theme.space(4);
 
 /**
  * One `<button>` in both states, so arming it changes its content, name
@@ -322,9 +339,13 @@ const PANE_TOP_SPACE = PANE_FRAME_TOP + PANE_ROW_SPACE;
  * (an icon alone, then a text button) React replaced the node, and focus
  * fell to the page. So it wears the looks of a Leave and of a Remove that
  * asks, and is neither.
+ *
+ * `reach` is how far its 44 px go over the header's side padding, up to the
+ * sheet's edge: its arrow then stands within 2 px of the edge of the text
+ * under it. The question has a box, which keeps half of that from the edge.
  */
-function BackButton(props: { back: HeaderBack; ref?: Ref<HTMLButtonElement> }) {
-  const { back } = props;
+function BackButton(props: { back: HeaderBack; reach: number; ref?: Ref<HTMLButtonElement> }) {
+  const { back, reach } = props;
   const armed = back.armed ? back.armed : null;
   const answers = useAnswers(armed !== null);
   const { style, ...marks } = armed ? wear("remove", "armed") : wear("leaveIcon");
@@ -349,6 +370,8 @@ function BackButton(props: { back: HeaderBack; ref?: Ref<HTMLButtonElement> }) {
         padding: armed ? `0 ${theme.space(3)}px 0 ${theme.space(2)}px` : 0,
         fontSize: theme.font.body14,
         whiteSpace: "nowrap",
+        marginInlineStart: armed ? -reach / 2 : -reach,
+        ...(reach > 0 && !armed ? RING_INSIDE : null),
       }}
     >
       <Icon name="back" />
@@ -477,9 +500,11 @@ export function PaneHeader(props: {
     </strong>
   );
   const close = props.onClose ? (
-    <Leave ref={props.closeRef} sign="close" onClick={props.onClose}>
-      {props.closeLabel ?? "Close"}
-    </Leave>
+    <span style={onTheEdge(props.grab ? SHEET_SIDE : 0)}>
+      <Leave ref={props.closeRef} sign="close" onClick={props.onClose}>
+        {props.closeLabel ?? "Close"}
+      </Leave>
+    </span>
   ) : null;
   /*
    * A grab area reaches up over the frame's top padding, taken back from
