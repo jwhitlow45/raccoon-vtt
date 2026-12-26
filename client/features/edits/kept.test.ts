@@ -512,6 +512,24 @@ describe("a page loaded again", () => {
     assert.deepEqual([server.notes(), w.device.items.size, w.says()], ["one\ntheirs\nmine\nthree\nfour", 0, []]);
   });
 
+  test("a press in the moment another window settled it makes nothing twice", () => {
+    const server = new Server();
+    const device = new Device();
+    const closing = new Window(server, device);
+    closing.drop();
+    const make = { t: "monster.create", monster: { ...emptyStatBlock(), id: closing.store.newId(), name: "Moss Owl" } } as MakeOp;
+    saveEdit(closing.kept, closing, { name: "Moss Owl", ...madeParts(make), make });
+    closing.close();
+    // By now the room takes the id no more, so each window would make it under one of its own.
+    const [one, other] = [openedOn(server, device), openedOn(server, device)];
+    for (const w of [one, other]) assert.equal(w.unsaved().length, 1);
+    settle(one, "mine");
+    settle(other, "mine");
+    assert.deepEqual([one.sent.length, other.sent.length, other.unsaved()], [1, 0, []]);
+    one.answerAll();
+    assert.deepEqual([Object.values(server.state.monsters).filter((m) => m.name === "Moss Owl").length, device.items.size], [1, 0]);
+  });
+
   test("a choice the device can't store leaves the question there until the room has it", () => {
     const server = new Server();
     const device = closedOffline(server);

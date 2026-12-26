@@ -189,7 +189,7 @@ function store(kept: KeptEdits, own: Own): void {
 }
 
 /** Whether another window settled it, or the device forgot it, since it was stored. */
-function settledElsewhere({ place }: KeptEdits, { stored }: Own): boolean {
+function settledElsewhere({ place }: KeptEdits, { stored }: Pick<Own, "stored">): boolean {
   try {
     return place !== null && stored !== null && place.storage.getItem(nameOf(place, stored.edit.id, stored.rev)) === null;
   } catch {
@@ -710,6 +710,9 @@ export function choicesShow(room: Named, edit: KeptEdit): string {
  * or asked about again, and the question goes once its answer is safe.
  */
 export function settleEdit(kept: KeptEdits, host: EditHost, edit: KeptEdit, choice: Choice, how: SaveHow = {}, drawn?: EditRoom): void {
+  const theirs = kept.others.find((e) => e.edit.id === edit.id);
+  // The press was made in the moment another window settled it or wrote on.
+  if (settledElsewhere(kept, { stored: theirs ?? kept.own.get(edit.id)?.stored ?? null })) return look(kept, host);
   if (choice === "discard") return drop(kept, host, edit);
   const { view, confirmed } = host.room.getState();
   const room = drawn ?? view;
@@ -718,7 +721,6 @@ export function settleEdit(kept: KeptEdits, host: EditHost, edit: KeptEdit, choi
   // As in `go`: what this page shows may still be on its way.
   const parts = isEmpty(shown) && confirmed ? (chosen(confirmed, edit, choice) ?? edit.parts) : shown;
   // A correction that this leaves as the room has it waits for the op it corrects.
-  const theirs = kept.others.find((e) => e.edit.id === edit.id);
   const waits = !!theirs && !!confirmed && mayLand(confirmed, theirs.edit) && Object.keys(onTop(theirs.edit)).some((part) => part in theirs.edit.sent! && !(part in parts));
   if (waits) kept.chosen.set(edit.id, theirs.rev);
   if (isEmpty(parts)) {
