@@ -133,8 +133,12 @@ class Page {
   /** Which of the fingers' holds is the first drag since a switch of the view. */
   #firstDrag: number | null = null;
   #holds = 0;
-  /** Whether this map stands as its scene opened, centered on no creature, with nothing sent of it since. A tap's slip leaves it there. */
+  /** Whether this map stands as its scene opened, centered on no creature, with nothing sent of it since. A tap's slip leaves it there, and so does a zoom that waits for others to follow. */
   #asOpened = false;
+  /** Whether it opened where the ground every player knows has it. */
+  #onKnown = false;
+  /** Whether a zoom since then waits for others to follow. */
+  #waits = false;
   /** Where the DM left this map then, null once the others have changed since. */
   #leftAt: { floor: string; camera: Camera } | null = null;
   /** What the end of the DM's own zoom was last worked out for. */
@@ -195,8 +199,11 @@ class Page {
   /** Whether a zoom of this map is the DM's own move though nobody has moved it: it tells of nothing, and nothing goes out for want of anyone of the party in the scene. */
   get free(): boolean {
     const party = (f: Scene) => Object.values(this.state.tokens).some((t) => t.sceneId === f.id && onMap(tokenRect(t), f.bounds) && openlyPartys(this.state, t));
-    return this.#asOpened && this.shared && playersSee(this.state, this.floor) && !floorsOf(this.state, this.floor).some(party);
+    return this.#asOpened && this.#onKnown && this.shared && playersSee(this.state, this.floor) && !floorsOf(this.state, this.floor).some(party);
   }
+
+  /** Stage's nobody. */
+  readonly #nobody = () => this.shared && playersSee(this.state, this.floor) && !partyElsewhere(this.state, this.floor) && !opensOn(this.#sight(true), this.#opens()).focus.bodies;
 
   /** The ground at 0 under the middle of this screen, or of what goes out. */
   middle(camera = this.camera): Point {
@@ -236,6 +243,8 @@ class Page {
     this.#cam.current = "cam" in to ? to.cam : to;
     const bare = "cam" in to && to.first !== undefined && to.first.bodies === undefined;
     this.#asOpened = by === "opens" ? bare && !alone : by === "fits" && bare && this.#asOpened;
+    this.#onKnown = "cam" in to && sameCamera(to.cam, to.out);
+    this.#waits = false;
     if (by !== undefined && by !== "shows") this.apart = 0;
     if (alone) [this.held, this.#leftAt] = [true, null];
     else if (by === undefined || by === "shows") this.#taken(from);
@@ -300,6 +309,11 @@ class Page {
 
   /** What Follow me or the table display's switch sends now, with this much of the map clear on this screen. */
   out(clear = this.bars): Outgoing | null {
+    if (this.free && this.#waits) {
+      this.#was = this.others;
+      this.#shares();
+    }
+    this.#own.shares(this.#place(), () => this.others, this.#keep, this.#nobody);
     const own = this.#own.read(this.#place(clear));
     if (own.floor !== this.floor) return null;
     const sent = this.#goes(this.#spot.at, own);
@@ -422,24 +436,26 @@ class Page {
     return true;
   }
 
+  readonly #keep = (c: Camera, was: Camera, clear = this.bars) => keepInView(c, this.size, this.#scene.bounds, clear, 64, was, groundMapOf(this.view));
+
   /** Stage's scheduleCam: whether a hand's move moved this screen or the others'. */
   #schedule(move: { cam: Camera; grip: Grip } | null): boolean {
     if (!move) return false;
     const from = this.camera;
-    const keep = (c: Camera, was: Camera, clear = this.bars) => keepInView(c, this.size, this.#scene.bounds, clear, 64, was, groundMapOf(this.view));
+    const keep = this.#keep;
     const cam = keep(move.cam, from);
     const was = this.others;
     const [opened, free] = [!this.stand.moved, this.free];
     const [stood, went] = [this.middle(was), minus(this.middle(cam), this.middle(from))];
-    const nobody = () => this.shared && playersSee(this.state, this.floor) && this.#goes(null) === null;
-    if (!this.#own.grips(this.#place(), cam, move.grip, this.#end(true), keep, nobody)) return false;
+    if (!this.#own.grips(this.#place(), cam, move.grip, this.#end(true), keep, this.#nobody)) return false;
     this.#was = was;
     this.#fitted.current = null;
     this.#leftAt = null;
     if (!heldCamera(cam, from)) this.#cam.current = cam;
     const zoomed = this.others.scale !== was.scale;
     if (opened) this.held = !move.grip.drags && !(free && zoomed);
-    if (zoomed || move.grip.drags) this.#asOpened = false;
+    if ((free && zoomed) || move.grip.drags) this.#asOpened = false;
+    this.#waits ||= zoomed;
     this.#slip = { x: this.#slip.x + went.x, y: this.#slip.y + went.y };
     if (move.grip.drags) {
       this.#firstDrag ??= this.#holds;
@@ -765,6 +781,48 @@ test("nothing the players do not know is in what goes out of a map the DM has mo
   assert.ok(went > 1000, `the DM's own screen stood elsewhere for a secret ${went} times`);
 });
 
+test("what the DM zoomed to in a scene with nobody of the party goes out as it is shared the same with all that only the DM knows as without it, or not at all", () => {
+  const seen = { alike: 0, held: 0, raised: 0 };
+  for (let seed = 1; seed <= 2000; seed++) {
+    const r = rng(seed);
+    const at = table(r, chance(r, 0.7));
+    const plain: RoomState = { ...at, tokens: {}, encounter: chance(r, 0.3) ? at.encounter : null };
+    const [follows, size, view] = [chance(r, 0.5), pick(r, [PHONE, DESK]), pick(r, [TOP_DOWN, isometric(0), isometric(2)])];
+    const away = (state: RoomState) => (follows ? { ...state, meta: { ...state.meta, playerSceneId: "elsewhere" } } : state);
+    const pages = [plain, secrets(r, plain)].map((state) => new Page(away(state), follows, size, view));
+    const [known, whole] = pages as [Page, Page];
+    const all = (what: (dm: Page) => void) => {
+      for (const dm of pages) {
+        what(dm);
+        dm.now += SETTLE_MS + 1;
+        dm.commit();
+      }
+    };
+    const next = { size: pick(r, [PHONE, DESK]), view: pick(r, [TOP_DOWN, isometric(1)]), top: pick(r, [52, 88]) };
+    if (chance(r, 0.3)) all((dm) => (dm.size = next.size));
+    if (chance(r, 0.3)) all((dm) => (dm.view = next.view));
+    if (chance(r, 0.3)) all((dm) => (dm.bars = { ...dm.bars, top: next.top }));
+    const zoom = () => {
+      const [over, factor] = [{ x: int(r, 40, known.size.width - 40), y: int(r, 100, known.size.height - 100) }, pick(r, [1.2, 1.6])];
+      all((dm) => dm.wheel(factor, over));
+    };
+    for (let i = int(r, 1, 3); i > 0; i--) zoom();
+    if (chance(r, 0.3)) whole.state = away(secrets(r, plain));
+    all((dm) => (follows ? (dm.state = { ...dm.state, meta: plain.meta }) : (dm.shared = true)));
+    // Some are shared by another page, which has nothing go out before the next zoom.
+    for (const heard of chance(r, 0.5) ? [false, true] : [true]) {
+      if (heard) zoom();
+      const [goes, out] = [known.out(), whole.out()];
+      // A turn of the view around raised ground that everyone knows holds both.
+      if (!goes) assert.equal(out, null, `seed ${seed}`);
+      else if (out) assert.ok(long(minus(out.at, goes.at)) < 1e-6 && Math.abs(out.live.camera.scale / goes.live.camera.scale - 1) < 1e-9, `seed ${seed}: ${JSON.stringify([out, goes])}`);
+      if (goes) seen[out ? "alike" : "held"]++;
+      if (out && Object.keys(whole.state.buildChunks).length > Object.keys(plain.buildChunks).length) seen.raised++;
+    }
+  }
+  for (const [what, times] of Object.entries(seen)) assert.ok(times > 300, `${what}: ${JSON.stringify(seen)}`);
+});
+
 const WAYS = ["hill", "hill", "fit", "find", "row", "turn", "view", "view", "size", "bars", "select", "floor"] as const;
 
 test("ground only the DM knows is in nothing that goes out, whichever way this app works a camera out", () => {
@@ -1045,7 +1103,7 @@ describe("what goes out of a DM's map", () => {
     assert.deepEqual(dm.out(), out);
   });
 
-  test("a zoom from before anyone follows an unmoved map is the zoom the party goes out at once they do, and with nobody of the party there it sends nothing", () => {
+  test("a zoom from before anyone follows an unmoved map is the zoom the party goes out at once they do, and with nobody of the party there on a map that opened on a hidden creature it sends nothing", () => {
     for (const view of [TOP_DOWN, isometric(0)]) {
       const dm = new Page(flat({ encounter: lurks }), false, PHONE, view);
       const { scale } = new Page(dm.state, true, PHONE, view).out()!.live.camera;
@@ -1158,13 +1216,14 @@ describe("what goes out of a DM's map", () => {
       zoom(dm);
       assert.ok(long(minus(dm.out()!.at, dm.middle())) < 1e-6, "and so does the next");
 
+      const turned = empty(true, view);
+      for (const next of [isometric(1), isometric(2), TOP_DOWN]) change(turned, { view: next });
+      change(turned, { view: isometric(3) });
+      zoom(turned);
+      assert.ok(turned.stand.moved, "a switch of view on flat ground tells of nothing");
+
       // Each with one of the three conditions broken, and nothing sent before the zoom.
       const broken: [string, () => Page][] = [
-        ["one of the party has come since, whom a page that has just loaded sends nobody to", () => {
-          const page = empty(true, view);
-          change(page, { state: { ...page.state, tokens: { lurker, thorn } } });
-          return page;
-        }],
         ["players do not see the floor", () => empty(true, view, { meta: { ...flat().meta, playerSceneId: "elsewhere" } })],
         ["this app took the map to a trap", () => {
           const page = empty(true, view);
@@ -1219,6 +1278,104 @@ describe("what goes out of a DM's map", () => {
       change(above, { state: { ...above.state, tokens: { lurker } } });
       zoom(above);
       assert.deepEqual([above.out(), above.stand.moved], [null, false], "all of the floor stays that");
+    }
+  });
+
+  test("with nobody of the party in the scene what the DM zoomed to before the map went to anybody is theirs from the first send or zoom on, unless one of the party has come, the app has moved the map or ground that only the DM knows had put it there", () => {
+    const zoom = (dm: Page) => dm.wheel(1.5, { x: 60, y: 300 });
+    const own = (dm: Page, what: string) => {
+      const out = dm.out();
+      assert.ok(out && long(minus(out.at, dm.middle())) < 1e-6, `${what}: the DM's own middle`);
+      assert.ok(Math.abs(out.live.camera.scale / dm.camera.scale - 1) < 1e-9, `${what}: at their zoom`);
+    };
+    const { meta } = flat();
+    type Starts = { what: string; opens(more?: Partial<RoomState>, alone?: boolean): Page; shares(dm: Page): void };
+    for (const view of [TOP_DOWN, isometric(0)]) {
+      const starts: Starts[] = [
+        {
+          what: "Follow me was off",
+          opens: (more, alone) => new Page(flat({ tokens: { lurker }, ...more }), false, PHONE, view, "dm", alone),
+          shares: (dm) => change(dm, { shared: true }),
+        },
+        {
+          what: "the players were elsewhere",
+          opens: (more, alone) => new Page(flat({ tokens: { lurker }, ...more, meta: { ...meta, playerSceneId: "elsewhere" } }), true, PHONE, view, "dm", alone),
+          shares: (dm) => change(dm, { state: { ...dm.state, meta } }),
+        },
+      ];
+      for (const { what, opens, shares } of starts) {
+        const dm = opens();
+        for (let i = 0; i < 2; i++) zoom(dm);
+        shares(dm);
+        assert.equal(dm.stand.moved, false);
+        own(dm, `${what}, as it is shared`);
+        zoom(dm);
+        own(dm, `${what}, and the next zoom`);
+
+        // Another page shares it, which sends nothing by itself.
+        const heard = opens();
+        zoom(heard);
+        shares(heard);
+        zoom(heard);
+        assert.equal(heard.stand.moved, true, what);
+        own(heard, `${what}, shared by another page`);
+
+        const put = (page: Page, tokens: RoomState["tokens"]) => change(page, { state: { ...page.state, tokens } });
+        const met = opens();
+        zoom(met);
+        put(met, { lurker, thorn });
+        shares(met);
+        const { at, live } = met.out()!;
+        assert.deepEqual([at, met.stand.moved], [{ x: 4.5, y: 4.5 }, false], `${what}: one of the party who has come`);
+        const plain = new Page(flat(), true, PHONE, view).out()!;
+        assert.ok(Math.abs(live.camera.scale / plain.live.camera.scale - 1.5) < 1e-9, `${what}: at the zoom come to`);
+        zoom(met);
+        assert.deepEqual(met.out()!.at, at, `${what}: and the next zoom is in place`);
+
+        // Who stood there at the zoom has gone before anything went out.
+        const left = opens({ tokens: { lurker } });
+        put(left, { lurker, thorn });
+        zoom(left);
+        put(left, { lurker });
+        shares(left);
+        own(left, `${what}, one of the party has come and gone`);
+
+        const taken = opens();
+        zoom(taken);
+        taken.pane({ x: 22, y: 14 });
+        const alone = opens({}, true);
+        zoom(alone);
+        for (const [why, page] of [["the app took the map to a trap", taken], ["the scene opened for the DM alone", alone]] as const) {
+          shares(page);
+          assert.equal(page.out(), null, `${what}: ${why}`);
+          zoom(page);
+          assert.deepEqual([page.out(), page.stand.moved], [null, false], `${what}: ${why}, and the next zoom`);
+          page.fingers([{ x: 100, y: 400 }], [{ x: 160, y: 400 }]);
+          assert.ok(long(minus(page.out()!.at, page.middle())) < 1e-6, `${what}: ${why}, and a drag`);
+        }
+      }
+
+      // Raised ground under the fog, in the middle of the scene, where Isometric opens by its height on a map that goes to nobody.
+      const fogged = (feet: number, shared: boolean) => new Page({ ...flat(), ...table(rng(1), true), encounter: null, tokens: { lurker }, buildChunks: { "ground:0,0": hill("ground", { x: 13, y: 8 }, feet) } }, shared, PHONE, view);
+      for (const feet of [0, 40]) {
+        const hidden = feet > 0 && view.kind === "isometric";
+        const dm = fogged(feet, false);
+        zoom(dm);
+        change(dm, { shared: true });
+        if (hidden) {
+          assert.equal(dm.out(), null, "over a hill the players do not know of");
+          zoom(dm);
+          assert.deepEqual([dm.out(), dm.stand.moved], [null, false], "and the next zoom");
+        } else own(dm, `over ${feet} ft that change nothing in this view`);
+        // Shared before the first zoom, the map stands by what every player knows.
+        const anew = fogged(feet, false);
+        change(anew, { shared: true });
+        zoom(anew);
+        const plain = fogged(0, true);
+        zoom(plain);
+        assert.deepEqual(anew.out(), plain.out(), `${feet} ft`);
+        assert.ok(anew.stand.moved);
+      }
     }
   });
 
@@ -1789,7 +1946,7 @@ describe("a hand on a map over a hill that only the DM knows of", () => {
 const MOVES = ["hand", "hand", "hand", "hand", "hand", "hand", "hand", "hand", "hand", "turn", "row", "find", "view", "size", "bars", "fit", "share", "power", "select", "secrets", "window", "place", "bring", "place", "pane", "opens", "shuts", "hidden", "up"] as const;
 
 test("whatever the DM and this app do in turn, a hand's move takes the others to the middle of the DM's map as its camera stands, at a zoom that says nothing of what only the DM knows", () => {
-  const seen = { zooms: 0, middles: 0, past: 0, alike: 0, raised: 0, looks: 0, further: 0, unshared: 0, first: 0, opened: 0, held: 0, whole: 0, nothing: 0, slips: 0, brought: 0, free: 0 };
+  const seen = { zooms: 0, middles: 0, past: 0, alike: 0, raised: 0, looks: 0, further: 0, unshared: 0, first: 0, opened: 0, held: 0, whole: 0, nothing: 0, slips: 0, brought: 0, free: 0, waited: 0 };
   for (let seed = 1; seed <= 3000; seed++) {
     const r = rng(seed);
     const [size, view, shared, bounds] = [pick(r, SIZES), pick(r, [isometric(0), isometric(1), isometric(2)]), chance(r, 0.5), pick(r, [{ w: 30, h: 20 }, { w: 20, h: 16 }])];
@@ -1887,6 +2044,15 @@ test("whatever the DM and this app do in turn, a hand's move takes the others to
         // A press that moves the DM's own map on one of them and not on the other is another press.
         if (pressed[0] !== pressed[1]) break;
       }
+      // What the DM zoomed to while the map went to nobody is their own move as it goes out.
+      for (const page of pages) {
+        const { moved } = page.stand;
+        const free = page.free;
+        const goes = page.out();
+        if (moved || !page.stand.moved) continue;
+        assert.ok(free && goes && !page.held && page.astray < page.apart + 0.01, `${what}: ${page.astray} squares from the DM's middle as it goes out`);
+        seen.waited++;
+      }
       if (!plain.out() || !dm.out()) continue;
       asFar(pages, what);
       seen.zooms++;
@@ -1894,7 +2060,7 @@ test("whatever the DM and this app do in turn, a hand's move takes the others to
       if (!dm.shared) seen.unshared++;
     }
   }
-  for (const [what, least] of Object.entries({ zooms: 30_000, middles: 20_000, past: 1000, alike: 100, raised: 500, looks: 800, further: 1500, unshared: 15_000, first: 1500, opened: 1000, held: 300, whole: 800, nothing: 800, slips: 5, brought: 1000, free: 100 })) assert.ok(seen[what as keyof typeof seen] > least, `${what}: ${JSON.stringify(seen)}`);
+  for (const [what, least] of Object.entries({ zooms: 30_000, middles: 20_000, past: 1000, alike: 100, raised: 500, looks: 800, further: 1500, unshared: 15_000, first: 1500, opened: 1000, held: 300, whole: 800, nothing: 800, slips: 5, brought: 1000, free: 100, waited: 15 })) assert.ok(seen[what as keyof typeof seen] > least, `${what}: ${JSON.stringify(seen)}`);
 });
 
 test("after a switch of the view a drag moves the others by its own squares from where they stand, over ground or a token that only the DM knows of as without, each later one by twice its own at the most, and both maps are at one middle again once the DM has dragged as far as the switch took them apart", () => {

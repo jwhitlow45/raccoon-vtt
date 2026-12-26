@@ -291,6 +291,38 @@ describe("raccoon-vtt table display run", { timeout: 180_000 }, () => {
     await shots.take(tv, "display-follows-after-pause");
   });
 
+  test("zoom-d. in a scene with nobody of the party the display goes to where the DM zoomed before the switch went on, and along with the next zoom", async () => {
+    const shows = (checked: boolean) => dm.getByRole("switch", { name: /^Show my view on the table display/, checked });
+    await openSideTab(dm, "DM");
+    await openGroup(dm, "Table display");
+    await shows(true).click();
+    await shows(false).waitFor();
+    // The scene opens anew on this page, and nothing has gone out of it.
+    await dm.reload();
+    const canvas = await waitFor("the DM's map", async () => ((await mapCamera(dm)) && (await mapCanvasBox(dm))) || null);
+    const opened = (await mapCamera(dm))!.scale;
+    const frames = tvSocket.received.length;
+    const views = () => tvSocket.received.slice(frames).filter((f) => f.includes('"k":"view"')).length;
+    const zoom = async () => {
+      await dm.mouse.move(canvas.x + canvas.width * 0.7, canvas.y + canvas.height * 0.65);
+      await dm.mouse.wheel(0, -240);
+      await dm.waitForTimeout(300);
+    };
+    await zoom();
+    assert.ok((await mapCamera(dm))!.scale > opened, "the DM's own map zooms");
+    assert.equal(views(), 0, "and goes nowhere");
+
+    await openSideTab(dm, "DM");
+    await openGroup(dm, "Table display");
+    await shows(false).click();
+    await waitForTvOn(() => (views() > 0 ? lastView() : null), "the display where the DM had zoomed to");
+    await assertDmsOwn(lastView()!);
+    const { w } = lastView()!;
+    await zoom();
+    await waitForTvOn(() => (lastView()!.w < w ? lastView() : null), "the display after the next zoom");
+    await assertDmsOwn(lastView()!);
+  });
+
   test("5. on a player's phone, a handout shown while the X-card is up waits until the card is dismissed", async () => {
     // A new device is answered 403 by GET /me before it joins, which Chrome logs.
     playerConsole.allow = [/status of 403 .*\/api\/rooms\/[0-9A-Z]{8}\/me\)$/];

@@ -116,7 +116,7 @@ import { canDragToken, movesOthers } from "./dragRights.ts";
 import { fitSlot, openFramed, type GoesOut, type MapNow } from "./fitSlot.ts";
 import { coversOver, coversSlot, middleInView } from "./covers.ts";
 import { OwedMove, ZOOM_REST_MS } from "./owedMove.ts";
-import { forAll, inView, OwnView, type MovedBy, type Place, type Worked } from "./ownView.ts";
+import { forAll, inView, OwnView, type Keep, type MovedBy, type Place, type Worked } from "./ownView.ts";
 import { tokenRect, tokenTarget } from "../features/find/findToken.ts";
 import { FogShape } from "./FogShape.tsx";
 import { FogStripes } from "./FogStripes.tsx";
@@ -718,17 +718,11 @@ export function MapStage(props: {
     if (size) gestureRef.current.minScale = farthest(size);
   }, [size, scene, shown, lowPower]);
   /** Tells what goes out of a DM's map (ownView.ts) that a hand is about to take it from `from` to `to`, and says whether that moves this map or theirs. */
-  const gripsRef = useRef<(from: Camera, to: Camera, grip: Grip, viewport: Size, keep: (c: Camera, was: Camera, clear: Insets) => Camera) => boolean>(null!);
+  const gripsRef = useRef<(from: Camera, to: Camera, grip: Grip, viewport: Size, keep: Keep) => boolean>(null!);
   gripsRef.current = (from, to, grip, viewport, keep) => {
     // Raised ground only ever lets a map go further out, so the players' is read once the zoom is past the end it has without any.
     const least = grip.factor === 1 || grip.others.scale * grip.factor >= farthestOver(viewport, 0) ? MIN_SCALE : farthest(viewport, true);
-    const live = { camera: from, viewport, view: shownRef.current };
-    // Nothing goes out of a map nobody has moved on a floor the players see only for want of anyone of the party in the scene. The whole room is read for it, since they can stand on another floor.
-    const nobody = () => {
-      const { view } = store.getState();
-      return shared && view !== null && playersSee(view, scene.id) && goesOutRef.current(live, { seen: true, elsewhere: partyElsewhere(view, scene.id), spot: null, all: false }) === null;
-    };
-    return ownView.grips(placeRef.current(live), to, grip, least, keep, nobody);
+    return ownView.grips(placeRef.current({ camera: from, viewport, view: shownRef.current }), to, grip, least, keep, nobodyRef.current);
   };
   useEffect(() => {
     // Without a creature of the party's the others see the whole map until a hand moves this one, and from there on what lies in its middle at a readable zoom, as here.
@@ -1272,8 +1266,17 @@ export function MapStage(props: {
   /** The first view that goes out of a map nobody has moved. The token window is no part of it, since it tells of a selection, which can be a creature the DM hid. */
   const firstSentRef = useRef<(at: Size) => Fit>(null!);
   firstSentRef.current = (at) => firstFitRef.current(at, firstSightRef.current(true), coversRef.current(at, "fresh", false), true);
+  /** Whether nothing goes out of a map nobody has moved only for want of anyone of the party in the scene, on a floor the players see. The whole room is read for it, since they can stand on another floor. */
+  const nobodyRef = useRef<() => boolean>(null!);
+  nobodyRef.current = () => {
+    const { view } = store.getState();
+    return shared && view !== null && playersSee(view, scene.id) && !partyElsewhere(view, scene.id) && !opensOn(firstSightRef.current(true), opensRef.current()).focus.bodies;
+  };
   goesOutRef.current = (now, players) => {
-    const own = ownView.read(placeRef.current(now));
+    const place = placeRef.current(now);
+    const keep: Keep = (c, was, clear) => keepInView(c, now.viewport, scene.bounds, clear, 64, was, groundMapOf(now.view));
+    ownView.shares(place, () => gestureRef.current.others(now.camera), keep, nobodyRef.current);
+    const own = ownView.read(place);
     if (own.floor !== scene.id) return null;
     const out = goesOut({ ...players, ...own, first: () => ({ fit: firstSentRef.current(own.live.viewport), bars: insetsRef.current }) });
     if (out && players.all) ownView.sends(out);

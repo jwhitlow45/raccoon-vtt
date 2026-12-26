@@ -143,3 +143,50 @@ test("a run of resizes, bar changes, switches and selections keeps the side of t
     }
   }
 });
+
+/*
+ * What a view that centers no token says of itself (canvas/ownView.ts): the
+ * same steps, on a board without the ground that only the DM knows, end on
+ * the camera it names for the others. So the two are one where that ground
+ * has no part in where the map stands, and the side of the line it had each
+ * of them take is kept apart.
+ */
+test("a first view that centers no token names the camera that the ground every player knows alone would have given it, through every fit anew", () => {
+  const seen = { alike: 0, apart: 0, line: 0 };
+  for (let seed = 1; seed <= RUNS; seed++) {
+    const r = rng(seed);
+    const { bounds } = scene(r);
+    const whole = { x: 0, y: 0, width: bounds.w, height: bounds.h };
+    const focus = firstFocus<T>({ role: "dm", bounds, target: whole, tokens: [], actingId: null, party: () => false, owns: () => false });
+    /** The highest ground of the scene, and in its middle. */
+    const heights = () => ({ all: pick(r, [0, 4, 16]), middle: pick(r, [0, 4]) });
+    const [known, hidden] = [heights(), chance(r, 0.2) ? { all: 0, middle: 0 } : heights()];
+    const lift = (own: boolean) => (rect: Rect) => {
+      const at = rect.width === bounds.w && rect.height === bounds.h ? "all" : "middle";
+      return own ? Math.max(known[at], hidden[at]) : known[at];
+    };
+    let board: Board = { ...canvas(r, 1), bounds, view: pick(r, [TOP_DOWN, isometric(0)]), ui: 1, held: "portrait", lift: lift(true), known: lift(false) };
+    const plain = () => ({ ...board, lift: lift(false) });
+    let fits = [board, plain()].map((b) => openFirst(b, null, focus, []));
+    let settle: Settle | null = null;
+    let now = 0;
+    for (let step = 0; step < 8; step++) {
+      const [own, others] = fits as [Fit, Fit];
+      assert.ok(sameCamera(own.out, others.cam) && sameCamera(others.out, others.cam), `seed ${seed}, step ${step}`);
+      seen[sameCamera(own.cam, own.out) ? "alike" : "apart"]++;
+      if (own.first!.zoomed !== others.first!.zoomed) seen.line++;
+      now += pick(r, [300, SETTLE_MS + 1]);
+      if (chance(r, 0.5)) {
+        const was = board.view;
+        board = { ...board, view: pick(r, [TOP_DOWN, isometric(0), isometric(2)]) };
+        if (board.view !== was) fits = [board, plain()].map((b, i) => acrossFirst({ ...fits[i]!, first: fits[i]!.first! }, b, null, null));
+        continue;
+      }
+      const { width, height } = board.size;
+      board = { ...board, size: { width: width + 1, height }, ...(chance(r, 0.3) ? { ui: pick(r, UIS) } : {}) };
+      settle = settleNow(own, board, settle, now, () => false);
+      fits = [board, plain()].map((b, i) => refitted(fits[i]!, b, settle, now, () => [])!);
+    }
+  }
+  for (const [what, least] of Object.entries({ alike: 5000, apart: 3000, line: 50 })) assert.ok(seen[what as keyof typeof seen] > least, `${what}: ${JSON.stringify(seen)}`);
+});

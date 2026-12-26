@@ -192,6 +192,8 @@ export type Board = {
 /** A scene's first view, as its fit keeps it for the refits to come. */
 export type FirstView = FirstFocus & {
   zoomed: boolean;
+  /** The side of the line that the view is on as the ground every player knows has it. */
+  outZoomed: boolean;
   /** The box it centered. */
   at: Rect;
   /** How the device was held when its line was last tested. */
@@ -270,18 +272,22 @@ function evenAround(box: ViewBox, y: number): ViewBox {
   return { ...box, y: y - half, height: 2 * half };
 }
 
-type Asked = { target: Rect | null; first: First; opened: FirstView["opened"]; held: Held };
+type Asked = { target: Rect | null; first: First & Partial<Pick<FirstView, "outZoomed">>; opened: FirstView["opened"]; held: Held };
 
 function fitFirst(board: Board, { target, first: asked, opened, held }: Asked, covers: readonly Cover[]): Fit {
   const whole = wholeOf(board);
-  const first = opened.waits ? { ...asked, zoomed: false } : asked;
-  const { cam, zoomed, at } = firstCamera({
-    viewport: board.size, clear: fitClear(board.size, board.bars, covers, board.ui),
-    box: boxOn(board), ...(board.seat ? { seat: board.seat } : {}),
-    target: target ?? whole, whole, first, ui: board.ui, iso: board.view.kind === "isometric",
-  });
-  // A map on its first view goes out by one worked out for the others (firstSight.ts goesOut).
-  return { cam, out: cam, size: board.size, bounds: board.bounds, target, covers, zoom: board.ui, first: { ...first, zoomed, at, held, opened } };
+  const { outZoomed, ...first } = opened.waits ? { ...asked, zoomed: false, outZoomed: false } : asked;
+  const on = (ground: Board, focus: First) =>
+    firstCamera({
+      viewport: board.size, clear: fitClear(board.size, board.bars, covers, board.ui),
+      box: boxOn(ground), ...(board.seat ? { seat: board.seat } : {}),
+      target: target ?? whole, whole, first: focus, ui: board.ui, iso: board.view.kind === "isometric",
+    });
+  const { cam, zoomed, at } = on(board, first);
+  const { bodies, group, anchor } = first;
+  // A map on its first view goes out by one worked out for the others (firstSight.ts goesOut). Where it centers no token, `out` tells whether ground that only the DM knows is what put it there (ownView.ts).
+  const known = bodies ? { cam, zoomed } : on(asKnown(board), { group, anchor, ...(outZoomed === undefined ? {} : { zoomed: outZoomed }) });
+  return { cam, out: known.cam, size: board.size, bounds: board.bounds, target, covers, zoom: board.ui, first: { ...first, zoomed, outZoomed: known.zoomed, at, held, opened } };
 }
 
 /** The view a scene opens on, `target` null for the whole scene. */
@@ -337,7 +343,7 @@ export function refitted(fit: Fit, board: Board, settle: Settle | null, now: num
   const follow = (focus: FirstFocus) => (sameScene || focus.group.width !== was.width || focus.group.height !== was.height ? focus : middleOf(wholeOf(board)));
   const { group, anchor, bodies } = follow(first);
   const opened = { ...first.opened, focus: follow(first.opened.focus) };
-  return fitFirst(board, { target: fit.target, first: { group, anchor, ...(bodies ? { bodies } : {}), ...(line ? {} : { zoomed: first.zoomed }) }, opened, held: line ? board.held : first.held }, over);
+  return fitFirst(board, { target: fit.target, first: { group, anchor, ...(bodies ? { bodies } : {}), ...(line ? {} : { zoomed: first.zoomed, outZoomed: first.outZoomed }) }, opened, held: line ? board.held : first.held }, over);
 }
 
 /** Whether a camera shows what the fit holds clear: all of its target, or what a zoomed first view centered. */
@@ -360,12 +366,13 @@ function fitShows(fit: Fit, cam: Camera, board: Board): boolean {
  * point on screen as any turn does while what the view holds still shows.
  */
 export function acrossFirst(fit: Fit & { first: FirstView }, board: Board, selected: FirstFocus | null, turned: Camera | null): Fit {
-  const { opened, zoomed, held } = fit.first;
+  const { opened, zoomed, outZoomed, held } = fit.first;
   const target = selected ? around([opened.target ?? wholeOf(board), grownBy(selected.group, 1)]) : opened.target;
   const focus = selected ?? opened.focus;
-  const next = fitFirst(board, { target, first: { ...focus, zoomed }, opened, held }, fit.covers);
+  const next = fitFirst(board, { target, first: { ...focus, zoomed, outZoomed }, opened, held }, fit.covers);
   if (!turned) return next;
-  const here = { ...next, cam: turned };
+  // It tells of ground that only the DM knows where the view it turns did.
+  const here = { ...next, cam: turned, out: sameCamera(fit.cam, fit.out) ? turned : next.out };
   return fitShows(here, turned, board) ? here : next;
 }
 

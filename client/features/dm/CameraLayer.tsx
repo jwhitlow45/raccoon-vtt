@@ -93,18 +93,19 @@ export function CameraController(props: ControllerProps) {
   /** The DM's own view, which a move the app made by itself leaves as it was. */
   const own = () => scope.get(fitSlot).own?.(liveRef.current) ?? { floor: sceneId, live: liveRef.current, stood: liveRef.current.camera, unmoved: true, whole: false, again: 0 };
 
+  // The floor too: a switch keeps the map's squares, and a display changes floors only by an event sent on the new one. A press can make a map the DM's own, or all of the floor, that stays where it was, and one after Look here brings the display back to it.
+  const shows = () => {
+    const { floor, live, stood, unmoved, whole, again } = own();
+    return JSON.stringify([floor, unmoved, whole, again, viewEvent({ ...live, camera: stood })]);
+  };
   const sendView = (again = false) => {
-    const { floor, live, stood, unmoved, whole, again: shared } = own();
-    // The floor too: a switch keeps the map's squares, and a display changes floors only by an event sent on the new one. A press can make a map the DM's own, or all of the floor, that stays where it was, and one after Look here brings the display back to it.
-    const now = JSON.stringify([floor, unmoved, whole, shared, viewEvent({ ...live, camera: stood })]);
-    if (!again && now === lastViewRef.current) return;
-    lastViewRef.current = now;
+    if (!again && shows() === lastViewRef.current) return;
     viewSentRef.current = performance.now();
     // A display that connects or a page that reloads sends the players nothing, and they stay on what they had.
     const out = goesOut(!on);
     if (out) actions.sendEph(out.whole ? { k: "view", ...wholeView(props.scene.bounds) } : viewEvent(out.live));
-    // Still owed, for the render in which there is something to show.
-    else lastViewRef.current = "";
+    // Read once it has gone, since a zoom of the DM's from before can become their own move with it (canvas/ownView.ts shares). With nothing to show yet it stays owed, for the render in which there is.
+    lastViewRef.current = out ? shows() : "";
   };
 
   /** The camera and view this screen had as the players were last sent to or left be, null while the next send is owed, and undefined until this canvas first publishes. */
