@@ -98,6 +98,8 @@ export class OwnView {
   #byHand = false;
   /** The middle that last went out, where the others are, or null for one the DM has moved since and where they have none of this page's: all of the floor, or nothing. The first view of a map nobody has moved stops short of it near the map's edge and goes on from it as the party walks. The bars and windows over a map the DM has moved change what is its middle, though neither map moves. */
   #spot: Point | null = null;
+  /** The zoom that `#spot` went out at. */
+  #spotZoom = 0;
   /** Whether what the DM last did was to fit the whole map. Each of the others then does its own Fit the map, since a phone at the zoom of a DM's screen shows a part of it. */
   #whole = false;
   /** The zoom that a hand has come to for the others while they had no place to zoom at. The next one goes out at it. */
@@ -139,8 +141,8 @@ export class OwnView {
   }
 
   /** Every screen that follows this map has been sent a place, or all of the floor. */
-  sends({ at, whole }: { at: Point; whole: boolean }): void {
-    this.#spot = whole ? null : at;
+  sends({ at, whole, live }: { at: Point; whole: boolean; live: Pick<Live, "camera"> }): void {
+    [this.#spot, this.#spotZoom] = [whole ? null : at, live.camera.scale];
     this.#told = null;
     this.#opened = null;
   }
@@ -160,7 +162,10 @@ export class OwnView {
   theirs({ floor, live, clear }: Place, first: () => Camera): Camera {
     const told = this.#told;
     if (told?.floor === floor && (this.#left || !this.#byHand)) return cameraAt(clearMiddle(live.viewport, clear(false)), toView(live.view, told.at), told.zoom);
-    return this.#zoomed({ ...live, camera: this.#byHand ? this.goes(live.camera) : first() }, clear);
+    // On a floor the app went to alone, a map nobody has moved still shows the others what was sent of theirs.
+    const stay = !this.#byHand && this.#spot && this.#left && this.#left.floor !== floor;
+    const camera = this.#byHand ? this.goes(live.camera) : stay ? cameraAt(clearMiddle(live.viewport, clear(false)), toView(live.view, this.#spot!), this.#spotZoom) : first();
+    return this.#zoomed({ ...live, camera }, clear);
   }
 
   /**
@@ -181,8 +186,10 @@ export class OwnView {
    * scene opens on is such a place too: the others are sent one of their own.
    * Where they have all of the floor, or nothing of this page's, as after a
    * reload, there is no place to zoom at. The DM's own map then zooms alone,
-   * and the next place they get goes out at the zoom that comes to. The spot
-   * of Look here is a place like any other, on whichever floor it was.
+   * and the next place they get goes out at the zoom that comes to. So does
+   * the one after a zoom on a floor or in a scene the DM was taken to alone.
+   * The spot of Look here is a place like any other, on whichever floor it
+   * was.
    *
    * With nobody of the party in the scene (`nobody`) nothing goes out as it
    * opens, and a DM who zooms in on an empty map would leave the others on
@@ -204,8 +211,7 @@ export class OwnView {
     const left = free ? null : (this.#left ?? (this.#byHand ? null : { floor, camera: live.camera, screen: null, shown: false }));
     if (left && !drags) {
       const told = this.#told?.floor === floor ? this.#told : null;
-      // On another floor nothing goes out before the map is back on theirs.
-      if ((left.floor !== floor && !told) || scale === was.scale) return !still;
+      if (scale === was.scale) return !still;
       if (told) this.#spot = told.at;
       if (!this.#spot) {
         [this.#left, this.#zoom] = [left, scale];
@@ -213,7 +219,9 @@ export class OwnView {
       }
       const within = clear(false);
       const { at, stand } = this.#stand({ ...live, camera: was }, within);
-      this.#left = { ...left, floor, camera: keep(cameraAt(at, stand, scale), was, within) };
+      const next = cameraAt(at, stand, scale);
+      // On another floor than theirs nothing goes out before the map is back there or the DM moves it here, and the edges of this one are not those they stand by.
+      this.#left = told || left.floor === floor ? { ...left, floor, camera: keep(next, was, within) } : { ...left, camera: next };
       [this.#byHand, this.#whole] = [true, false];
       this.#zoom = this.#told = null;
       return true;
@@ -249,7 +257,7 @@ export class OwnView {
   brings(now: Place, first: () => Camera): { camera: Camera; whole: boolean } {
     const whole = this.#whole && !this.#left;
     const camera = this.#owns(now, first, whole, (c) => c);
-    this.sends({ at: groundAtMiddle({ ...now.live, camera }, now.clear(true)), whole });
+    this.sends({ at: groundAtMiddle({ ...now.live, camera }, now.clear(true)), whole, live: { camera } });
     return { camera, whole };
   }
 

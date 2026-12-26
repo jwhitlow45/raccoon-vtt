@@ -1379,6 +1379,52 @@ describe("what goes out of a DM's map", () => {
     }
   });
 
+  test("a zoom on a floor or in a scene the DM was taken to alone goes nowhere, and with the next place that goes out, by a drag there, Bring everyone here or their own floor again", () => {
+    const zoom = (dm: Page) => dm.wheel(1.5, { x: 60, y: 300 });
+    const drag = (dm: Page) => dm.fingers([{ x: 100, y: 400 }], [{ x: 160, y: 410 }]);
+    /** The floor above is larger, so that a first view of it stands at another zoom. */
+    const flats = (above: number) => {
+      const state = flat();
+      return { ...state, scenes: { ...state.scenes, upper: { ...state.scenes.upper!, bounds: { w: above, h: above } } } };
+    };
+    for (const view of [TOP_DOWN, isometric(0)]) for (const above of [20, 60]) {
+      const starts: [string, (dm: Page) => void][] = [["a map that stands as it opened", () => {}], ["a map the DM has moved", (dm) => drag(dm)]];
+      const ways: [string, Page["floorBy"]][] = [["the turn", "app"], ["a hidden creature's row", { to: "lurker" }]];
+      for (const [start, moves] of starts) for (const [way, by] of ways) for (const end of ["drag", "bring", "back"] as const) {
+        const what = `${start}, by ${way}, then ${end}`;
+        const dm = new Page(flats(above), true, DESK, view);
+        moves(dm);
+        const had = dm.out()!;
+        change(dm, { floor: "upper", floorBy: by } as Partial<Page>);
+        for (let i = 0; i < 2; i++) zoom(dm);
+        assert.equal(dm.out(), null, `${what}: nothing goes out up there`);
+        if (end === "drag") drag(dm);
+        const brought = end === "bring" ? dm.bring() : null;
+        if (end === "back") change(dm, { floor: "ground", floorBy: "hand" } as Partial<Page>);
+        const { at, live } = dm.out()!;
+        assert.ok(Math.abs(live.camera.scale / had.live.camera.scale - 2.25) < 1e-9, `${what}: ${live.camera.scale} from ${had.live.camera.scale}`);
+        if (brought) assert.equal(brought.scale, live.camera.scale, what);
+        assert.ok(long(minus(at, end === "back" ? had.at : dm.middle())) < 1e-6, `${what}: ${JSON.stringify(at)}`);
+      }
+      // A place far past the edges of the floor above, a small one, is no less theirs for them.
+      const far = new Page(flats(4), true, PHONE, view);
+      far.stands(cameraAt({ x: 195, y: 400 }, toView(view, { x: 27, y: 17 }), 60));
+      const there = far.out()!;
+      change(far, { floor: "upper", floorBy: "app" } as Partial<Page>);
+      zoom(far);
+      change(far, { floor: "ground", floorBy: "hand" } as Partial<Page>);
+      const { camera } = far.out()!.live;
+      assert.ok(long(minus(far.place(camera), there.at)) < 1e-6 && Math.abs(camera.scale / 90 - 1) < 1e-9, `${JSON.stringify([there.at, far.place(camera)])}`);
+
+      const alone = new Page(flats(above), true, DESK, view, "dm", true);
+      const { scale } = alone.others;
+      for (let i = 0; i < 2; i++) zoom(alone);
+      assert.equal(alone.out(), null, "a scene opened for the DM alone");
+      drag(alone);
+      assert.ok(Math.abs(alone.out()!.live.camera.scale / scale - 2.25) < 1e-9 && long(minus(alone.out()!.at, alone.middle())) < 1e-6);
+    }
+  });
+
   test("an open floor with nobody of the party on it goes whole while they stand on another, whatever only the DM knows of it", () => {
     for (const view of [TOP_DOWN, isometric(0)]) {
       const at = (feet: number, more: RoomState["tokens"] = {}) => {
@@ -2145,7 +2191,7 @@ test("after a switch of the view a drag moves the others by its own squares from
 type Has = { x: number; y: number; zoom: number } | "whole" | null;
 
 test("the players who follow stand where a zoom finds them, on a spot of Look here too, and with all of the floor, or nothing of this page's, a zoom moves nobody until the DM shares the map", () => {
-  const seen = { place: 0, look: 0, whole: 0, nothing: 0, own: 0, again: 0, drag: 0, free: 0 };
+  const seen = { place: 0, look: 0, whole: 0, nothing: 0, own: 0, again: 0, drag: 0, free: 0, above: 0 };
   for (let seed = 1; seed <= 3000; seed++) {
     const r = rng(seed);
     const state = { ...table(r, chance(r, 0.5)), openFloors: { upper: { sceneId: "upper", rev: 0 } } };
@@ -2163,7 +2209,7 @@ test("the players who follow stand where a zoom finds them, on a spot of Look he
     const trail: string[] = [];
     let looked = false;
     for (let i = 0; i < 12; i++) {
-      const how = pick(r, ["wheel", "wheel", "wheel", "wheel", "key", "look", "look", "turn", "turn", "pane", "fit", "fit", "drag", "view", "floor"] as const);
+      const how = pick(r, ["wheel", "wheel", "wheel", "wheel", "key", "look", "look", "turn", "turn", "pane", "fit", "fit", "drag", "view", "floor", "above"] as const);
       trail.push(how);
       const what = `seed ${seed}: ${trail.join()}`;
       const [factor, at, next] = [pick(r, [0.8, 1.25, 1.5]), { x: int(r, 40, dm.size.width - 40), y: int(r, 100, dm.size.height - 100) }, spot(r)];
@@ -2184,6 +2230,16 @@ test("the players who follow stand where a zoom finds them, on a spot of Look he
       if (how === "drag") dm.fingers([{ x: 200, y: 300 }], [{ x: 230, y: 310 }]);
       if (how === "view") dm.view = pick(r, [TOP_DOWN, isometric(0), isometric(1)]);
       if (how === "floor") for (const floor of ["upper", "ground"] as const) [dm.floor, dm.floorBy, dm.now] = [floor, "app", dm.now + 60_000], dm.commit();
+      // This app takes the map to the other floor, where the DM zooms before they pick theirs again.
+      if (how === "above") {
+        for (const by of ["app", "hand"] as const) {
+          [dm.floor, dm.floorBy, dm.now] = [by === "app" ? "upper" : "ground", by, dm.now + 60_000];
+          dm.commit();
+          if (by === "app") dm.wheel(factor, at);
+          follow();
+          if (by === "app") assert.deepEqual(has, had, `${what}: nothing goes out up there`);
+        }
+      }
       dm.commit();
       follow();
       const now = has as Has;
@@ -2197,6 +2253,10 @@ test("the players who follow stand where a zoom finds them, on a spot of Look he
         if (dm.apart === 0) seen.drag++;
       }
       if (how === "turn" || how === "pane") assert.deepEqual(now, had, what);
+      if (how === "above" && had && had !== "whole" && !looked && factor > 1 && had.zoom * factor < 100) {
+        assert.ok(now && now !== "whole" && Math.hypot(now.x - had.x, now.y - had.y) < 1e-6 && Math.abs(now.zoom / had.zoom / factor - 1) < 1e-6, `${what}: from ${JSON.stringify(had)} to ${JSON.stringify(now)}`);
+        seen.above++;
+      } else if (how === "above" && (had === null || had === "whole")) assert.equal(now, had, what);
       if ((how === "wheel" || how === "key") && dm.camera.scale !== zoomed) {
         if (free) {
           assert.equal(had, null, what);
@@ -2216,7 +2276,7 @@ test("the players who follow stand where a zoom finds them, on a spot of Look he
       if (now !== had) looked = false;
     }
   }
-  for (const [what, least] of Object.entries({ place: 500, look: 500, whole: 300, nothing: 300, own: 300, again: 300, drag: 500, free: 100 })) assert.ok(seen[what as keyof typeof seen] > least, `${what}: ${JSON.stringify(seen)}`);
+  for (const [what, least] of Object.entries({ place: 500, look: 500, whole: 300, nothing: 300, own: 300, again: 300, drag: 500, free: 100, above: 100 })) assert.ok(seen[what as keyof typeof seen] > least, `${what}: ${JSON.stringify(seen)}`);
 });
 
 test("Fit the map or a scene's saved view, and every hand after it, send one place and one zoom, or all of the floor, whether a hill that only the DM knows of stands at the back, in the middle or nowhere", () => {
