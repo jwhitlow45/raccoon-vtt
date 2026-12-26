@@ -462,7 +462,7 @@ describe("raccoon-vtt a player's save spell", { timeout: 600_000 }, () => {
     await dice.getByRole("button", { name: "Ask the DM for saves against Hold Person" }).tap();
     const block = dice.getByRole("group", { name: "Ask for saves: Hold Person" });
     await block.getByText("Targets (2): Goblin 1, Goblin 2").waitFor();
-    await block.getByRole("button", { name: "Casting level for Hold Person, higher" }).tap();
+    await block.getByRole("button", { name: "Casting level for Hold Person plus" }).tap();
     await block.getByText(`Wisdom save, DC ${DC}, against Hold Person at level 3`).waitFor();
     await shots.take(pat, "savespell-hold-person");
     await block.getByRole("button", { name: "Ask the DM", exact: true }).tap();
