@@ -204,6 +204,8 @@ describe("raccoon-vtt: two windows that write one text", { timeout: 300_000 }, (
     assert.equal(await field.inputValue(), NOTES.replace("spiders", "deep water"), "the field shows the room's");
     assert.match((await panel.getByRole("group", { name: "Yours" }).textContent()) ?? "", /the dark/);
     await panel.getByRole("button", { name: "Keep both" }).scrollIntoViewIfNeeded();
+    // The versions say it themselves once they are in sight.
+    await toast(dm, "Not saved: Card notes of Thorn.").waitFor({ state: "detached" });
     await shots.take(dm, "lt-note-versions-desk");
     await panel.getByRole("button", { name: "Keep both" }).click();
     await reads(`${NOTES.replace("spiders", "deep water")}\nAfraid of the dark.`);
