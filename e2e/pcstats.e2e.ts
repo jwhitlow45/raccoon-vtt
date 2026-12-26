@@ -187,6 +187,7 @@ async function openKnownFormsStep(page: Page): Promise<Locator> {
   await page.getByRole("status", { name: "Connected" }).first().waitFor();
   await page.locator(".konvajs-content").first().waitFor();
   const panel = await showBree(page);
+  await openGroup(panel, "Stat block");
   await panel.getByRole("button", { name: "Take a shape" }).click();
   await page.getByRole("dialog", { name: "Take a shape" }).getByRole("button", { name: "Change…", exact: true }).click();
   const step = page.getByRole("dialog", { name: "Bree's known forms" });
@@ -513,7 +514,9 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
       await page.goto(`${server.origin}/r/${run.roomId}`);
       await page.getByRole("status", { name: "Connected" }).first().waitFor();
       await page.locator(".konvajs-content").first().waitFor();
-      await (await showBree(page)).getByRole("button", { name: "Edit", exact: true }).click();
+      const panel = await showBree(page);
+      await openGroup(panel, "Stat block");
+      await panel.getByRole("button", { name: "Edit", exact: true }).click();
       const sheet = editor(page);
       await sheet.waitFor();
       await sheet.getByLabel("Level", { exact: true }).fill("10");

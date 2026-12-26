@@ -581,6 +581,7 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
     await openSideTab(dm, "Token");
     const dmPanel = dm.getByRole("tabpanel", { name: "Token" });
     await dmPanel.getByText(/Level 6 character/).first().waitFor();
+    await openGroup(dmPanel, "Stat block");
     await openGroup(dmPanel, "Spells");
     await dmPanel.locator("[data-pc-stats]").getByText(/^Spellcasting Charisma, save DC \d+/).waitFor();
 
@@ -775,6 +776,7 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
     await reopen(dm, { width: 1440, height: 900 });
     const panel = await openCharacters(dm);
     await openCard(panel, run.bree.characterId);
+    await openGroup(panel, "Stat block");
     await shots.take(dm, "resync-dm-card-1440");
     const resync = panel.getByRole("button", { name: "Re-sync from D&D Beyond…", exact: true });
     const undoSetupByKeys = async () => {
