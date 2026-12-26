@@ -119,6 +119,13 @@ describe("the field", () => {
     assert.deepEqual(readingOf("1d20+5 Stealth adv"), { ok: true, text: "1d20+5 with Advantage, Stealth: 6 to 25", range: ": 6 to 25" });
     assert.deepEqual(readingOf("2d6 adv"), { ok: false, error: "Adv or Dis needs one d20." });
     assert.equal(readingOf("   "), null);
+    // Under a lit Adv or Dis it reads what the roll will do with both.
+    const [adv, dis] = [[{ kind: "adv", from: "pressed" }], [{ kind: "dis", from: "pressed" }]] as const;
+    const said = (text: string, pressed: Parameters<typeof readingOf>[1]) => readingOf(text, pressed)?.ok ? (readingOf(text, pressed) as { text: string }).text : "";
+    assert.equal(said("1d20+1 dis", adv), "1d20+1: 2 to 21", "they cancel");
+    assert.equal(said("1d20+1", adv), "1d20+1 with Advantage: 2 to 21");
+    assert.equal(said("1d20+1 dis", dis), "1d20+1 with Disadvantage: 2 to 21");
+    assert.equal(said("2d6+3", adv), "2d6+3: 5 to 15", "a roll with no d20 takes neither");
     assert.equal(readingOf("fire")?.ok, false);
   });
 

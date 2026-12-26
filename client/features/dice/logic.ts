@@ -1,6 +1,6 @@
 import { acceptsRollMode, type RollModeOverride } from "./rollMode.ts";
 import { askedCritical } from "#shared/dice/crit.ts";
-import { applyMode, diceCount, FORMULA_ERRORS, formatFormula, formulaRange, parseFormula, scan, splitRollText, type AdvantageMode, type Formula } from "#shared/dice/formula.ts";
+import { advantageFields, applyMode, diceCount, FORMULA_ERRORS, formatFormula, formulaRange, parseFormula, scan, splitRollText, type AdvantageMode, type AdvantageSource, type Formula } from "#shared/dice/formula.ts";
 import { hitOf, naturalOf } from "#shared/dice/roll.ts";
 import { creatureName, critSumText, labelText, oneDamage, type LogNames } from "#shared/logText.ts";
 import { ABILITY_KEYS, type DiceResult, type DiceRoll, type LogEntry, type LogEvent } from "#shared/model.ts";
@@ -175,19 +175,19 @@ export function answerVerdict(roll: Pick<DiceResult, "formula" | "faces">, resul
  * `range` is the text's end, ": 5 to 15", which the one line under the
  * field keeps whole when a long formula or label has to be cut. `asks` is
  * the question the line starts with, which stands before Roll is pressed.
+ * `pressed` are the lit Adv and Dis, which a roll that takes a mode adds to
+ * its typed one as the roll itself does (useDicePanel.ts), so a typed "dis"
+ * under a lit Adv reads as neither.
  */
-export function readingOf(text: string): { ok: true; text: string; range: string; asks?: string } | { ok: false; error: string; asks?: string } | null {
+export function readingOf(text: string, pressed: readonly AdvantageSource[] = []): { ok: true; text: string; range: string; asks?: string } | { ok: false; error: string; asks?: string } | null {
   if (text.trim() === "") return null;
   const read = typedRolls(text);
   if (!read.ok) return read;
-  const sources = read.rolls.flatMap((r) => r.sources ?? []);
-  const adv = sources.some((s) => s.kind === "adv");
-  const dis = sources.some((s) => s.kind === "dis");
-  const mode: AdvantageMode | undefined = adv && !dis ? "adv" : dis && !adv ? "dis" : undefined;
   const shown: string[] = [];
   let [min, max] = [0, 0];
   for (const roll of read.rolls) {
     const parsed = parseFormula(roll.formula);
+    const { mode } = advantageFields([...(roll.sources ?? []), ...(acceptsRollMode(roll.formula) ? pressed : [])]);
     const applied = parsed.ok && mode ? applyMode(parsed.formula, mode) : parsed;
     if (!applied.ok) return { ok: false, error: applied.error };
     const lies = formulaRange(applied.formula);

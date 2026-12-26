@@ -500,7 +500,7 @@ export function Roller() {
   const receipt = useReceipt(sent);
   const busy = receipt !== null && (receipt.state === "sending" || receipt.state === "checking");
   const typed = useMemo(() => typedRolls(text), [text]);
-  const reading = useMemo(() => readingOf(text), [text]);
+  const reading = useMemo(() => readingOf(text, [...(panel.adv ? [{ kind: "adv", from: "pressed" } as const] : []), ...(panel.dis ? [{ kind: "dis", from: "pressed" } as const] : [])]), [text, panel.adv, panel.dis]);
   const readingId = useId();
   const hintId = useId();
   const blockedId = useId();
