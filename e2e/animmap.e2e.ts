@@ -1170,21 +1170,25 @@ describe("animated maps", { concurrency: false }, () => {
     assert.equal(requestsFor(pat, id), before, "Still downloads no video");
     await pat.evaluate(() => localStorage.setItem("rvtt.animatedMaps", "moving"));
 
-    // Low power, with This device's help line.
+    // Low power, with the reason beside each setting it holds still.
     await pat.evaluate(() => localStorage.setItem("rvtt.lowPower", "on"));
-    before = requestsFor(pat, id);
-    await pat.reload();
-    await pat.locator(".konvajs-content").first().waitFor();
-    await still(pat, "still low-power");
-    await sleep(800);
-    assert.equal(requestsFor(pat, id), before, "Low power downloads no video");
-    const lowMenu = await openThisDevice(pat);
-    await lowMenu.getByText("Low power keeps animated maps still.", { exact: true }).waitFor();
-    await lowMenu.getByText(/keeps weather and animated maps still/).waitFor();
-    await shots.take(pat, "am-4-this-device-low-power");
-    await closeMenu(pat);
-    await pat.evaluate(() => localStorage.removeItem("rvtt.lowPower"));
-    await pat.reload();
+    try {
+      before = requestsFor(pat, id);
+      await pat.reload();
+      await pat.locator(".konvajs-content").first().waitFor();
+      await still(pat, "still low-power");
+      await sleep(800);
+      assert.equal(requestsFor(pat, id), before, "Low power downloads no video");
+      const lowMenu = await openThisDevice(pat);
+      await lowMenu.getByRole("group", { name: "Animated maps" }).getByText("Low power keeps animated maps still.", { exact: true }).waitFor();
+      await lowMenu.getByRole("group", { name: "Weather on the map" }).getByText("Low power keeps weather still.", { exact: true }).waitFor();
+      await shots.take(pat, "am-4-this-device-low-power");
+      await closeMenu(pat);
+    } finally {
+      // The steps after this one need Pat's map moving again.
+      await pat.evaluate(() => localStorage.removeItem("rvtt.lowPower"));
+      await pat.reload();
+    }
     await pat.locator(".konvajs-content").first().waitFor();
     await boardSays(pat, "playing");
 
