@@ -329,11 +329,12 @@ describe("raccoon-vtt: turn alerts", { timeout: 600_000 }, () => {
 
   test("ta-2. Pat's This device holds Alert me on my turn after Turn sound, off, with its help, and no worker until a tap", async () => {
     const menu = await openDevice(pat);
+    // It comes once the server has said that it sends alerts, so the order is read after it.
+    const sw = turnSwitch(menu);
+    await sw.waitFor();
     type El = { getAttribute(n: string): string | null; ownerDocument: { getElementById(id: string): { textContent: string | null } | null } };
     const names = await menu.getByRole("switch").evaluateAll((all) => (all as unknown as El[]).map((el) => el.ownerDocument.getElementById(el.getAttribute("aria-labelledby") ?? "")?.textContent ?? ""));
     assert.equal(names[names.indexOf("Turn sound") + 1], "Alert me on my turn", names.join(", "));
-    const sw = turnSwitch(menu);
-    await sw.waitFor();
     assert.equal(await sw.getAttribute("aria-checked"), "false");
     await menu.getByText("When your turn comes and RaccoonVTT isn't on screen, this device shows \"Your turn\" and the room's name, even with the screen locked.", { exact: true }).waitFor();
     assert.equal(await menu.getByText("As the DM you get no alerts here.", { exact: false }).count(), 0, "a player's help");
