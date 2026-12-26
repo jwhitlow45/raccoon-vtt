@@ -8,7 +8,6 @@ import { useBackClose } from "../../lib/backClose.ts";
 import { SAVED_VALUE_ATTR, useSheetSwipe, type SheetControls } from "../../lib/sheetSwipe.ts";
 import type { Camera, Insets, Size } from "../../lib/camera.ts";
 import { isComposing } from "../../lib/composing.ts";
-import { GAPS } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import { paneDockFits, useAlertsLane, usePublishPaneLane } from "../../pages/fold.ts";
 import { PaneDockRow, usePaneDock } from "../../pages/RoomDock.tsx";
@@ -18,12 +17,15 @@ import { lightCaption, lightSlot } from "../builder/lightTap.ts";
 import { paneEscape, panePlacement, sheetPanAnchor, SHEET_BELOW_PX } from "../builder/labelEdit.ts";
 import { useReturnOnClose } from "../../lib/opener.ts";
 import { heightAsSheet, labelPaneFrame, PANE_HEIGHT_UNMEASURED } from "../builder/labelPaneFrame.ts";
-import { Act, ActionRow, Leave, Remove, TurnOn, TypeAlone } from "../../components/kinds/index.ts";
+import { ActionRow, ChooseOne, Leave, Remove, TurnOn, TypeAlone } from "../../components/kinds/index.ts";
 import { requestPan } from "../encounter/pan.ts";
 import { NumberInput } from "../scenes/controls.tsx";
-import { PLACED_LIGHTS } from "../vision/presets.ts";
+import { PLACED_LIGHTS, presetChoice, presetOf } from "../vision/presets.ts";
 import { lightScreenBox } from "./paneBox.ts";
 import { cleanLabel, patched } from "./rules.ts";
+
+/** The SRD's lights. The one whose reach the light has holds, and none for a reach typed by hand. */
+const SOURCES = PLACED_LIGHTS.map(presetChoice);
 
 /**
  * A light's pane in the builder's Light mode (docs/design/design-v1-maps-vision.md
@@ -106,7 +108,7 @@ export default function LightPane(props: { light: Light; camera: Camera; viewpor
   );
 }
 
-function LightEditor(props: { light: Light; onClose(): void; sheet: boolean; controls: SheetControls | null }) {
+export function LightEditor(props: { light: Light; onClose(): void; sheet: boolean; controls: SheetControls | null }) {
   const { light } = props;
   const actions = useRoomActions();
   const scope = useRoomScope();
@@ -123,18 +125,20 @@ function LightEditor(props: { light: Light; onClose(): void; sheet: boolean; con
   };
   // A light still named after its preset takes the next preset's name. A name the DM gave it stays.
   const presetNamed = !light.label || PLACED_LIGHTS.some((p) => p.name === light.label);
+  // Two presets have the same radii, and only a preset's name in the light's own tells them apart. Under a name of its own, which one was tapped lives here.
+  const [picked, setPicked] = useState<string | null>(null);
+  const pick = (source: string) => {
+    const preset = PLACED_LIGHTS.find((p) => p.name === source);
+    if (!preset) return;
+    setPicked(preset.name);
+    put({ bright: preset.bright, dim: preset.dim, ...(presetNamed ? { label: preset.name } : {}) });
+  };
 
   return (
     <div style={{ display: "grid", gap: theme.space(2) }}>
       <PaneHeader title={light.label || "Light"} onClose={props.onClose} grab={props.sheet} controls={props.controls} />
       <Help>{lightCaption({ ...light, label: undefined }, feetPerCell)}</Help>
-      <div role="group" aria-label="Light sources" style={{ display: "flex", flexWrap: "wrap", gap: GAPS.dense }}>
-        {PLACED_LIGHTS.map((p) => (
-          <Act key={p.name} title={`${p.bright} ft bright, dim for ${p.dim} ft beyond`} onClick={() => put({ bright: p.bright, dim: p.dim, ...(presetNamed ? { label: p.name } : {}) })}>
-            {p.name}
-          </Act>
-        ))}
-      </div>
+      <ChooseOne label="Light sources" value={presetOf(light, PLACED_LIGHTS, presetNamed ? light.label : picked)?.name ?? null} choices={SOURCES} onChange={pick} />
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2) }}>
         <span style={{ color: theme.color.textMuted }}>Bright</span>
         <NumberInput label="Bright Light, feet" value={light.bright} min={0} max={MAX_LIGHT_FT} onChange={(bright) => put({ bright })} />

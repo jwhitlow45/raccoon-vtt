@@ -7,7 +7,7 @@ import { GAPS } from "../../lib/kindLooks.ts";
 import { useSelectAgain } from "../../lib/selectAgain.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
-import { CARRIED_LIGHTS, clampFeet, isCustom, lightText, presetOf } from "./presets.ts";
+import { CARRIED_LIGHTS, clampFeet, isCustom, lightText, presetChoice, presetOf } from "./presets.ts";
 import { radiusCapFt } from "./reach.ts";
 
 /** What a card shows of Light: its button alone, its choices too, or also the fields of Custom. */
@@ -52,7 +52,7 @@ const CUSTOM = "Custom";
 /** Seven, one more than a ChooseOne is for: a browser's list would take a tap more to light a torch, and hide what there is. */
 const LIGHTS: readonly Choice<string>[] = [
   { value: NONE, label: NONE },
-  ...CARRIED_LIGHTS.map((p) => ({ value: p.name, label: p.name, title: `${p.name}: ${lightText(p)}` })),
+  ...CARRIED_LIGHTS.map(presetChoice),
   { value: CUSTOM, label: CUSTOM },
 ];
 

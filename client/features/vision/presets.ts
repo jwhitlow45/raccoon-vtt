@@ -22,6 +22,11 @@ export const CARRIED_LIGHTS: readonly LightPreset[] = [
 /** What the DM places in the builder's Light mode: the carried ones, and the Daylight spell. */
 export const PLACED_LIGHTS: readonly LightPreset[] = [...CARRIED_LIGHTS, { name: "Daylight", bright: 60, dim: 60 }];
 
+/** A preset as one of a choice (components/kinds/Choices.tsx): its name, and its reach in its tooltip. */
+export function presetChoice(p: LightPreset): { value: string; label: string; title: string } {
+  return { value: p.name, label: p.name, title: `${p.name}: ${lightText(p)}` };
+}
+
 /** Whether a light has the preset's radii. A Torch and the Light cantrip are the same light, so both match one. */
 export function isPreset(light: TokenLight | undefined, preset: LightPreset): boolean {
   return light !== undefined && light.bright === preset.bright && light.dim === preset.dim;
