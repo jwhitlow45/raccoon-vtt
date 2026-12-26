@@ -856,7 +856,7 @@ describe("a place that something left by itself", () => {
     const over = () => new Promise((later) => setTimeout(later, 5));
     // Those of the tests before.
     await over();
-    for (const type of ["pointerdown", "pointerup", "click", "keydown", "keyup", "popstate"]) {
+    for (const type of ["pointerdown", "pointerup", "click", "keydown", "keyup", "input", "popstate"]) {
       p.send(type, 1000, p.now.under, { key: "Tab" });
       assert.equal(byOwnPress(), true, type);
       await over();

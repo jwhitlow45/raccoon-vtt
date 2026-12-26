@@ -56,10 +56,10 @@ export function markEcho(pointerdown: Event): void {
 type Quiet = { box: Box; since: number; keys: boolean };
 let quiets: Quiet[] = [];
 
-/** Something the person has pressed or a key, or the way back, for the length of its own task. */
+/** Something the person has pressed or a key, what they set in a field, which a phone's own picker does with no press the page hears of, or the way back, for the length of its own task. */
 let press: object | null = null;
 
-/** Whether the page is at work on the person's own press now, so that what goes, goes by their hand. */
+/** Whether the page is at work on what the person did just now, a press or a change to a field, so that what goes, goes by their hand. */
 export function byOwnPress(): boolean {
   return press !== null;
 }
@@ -273,7 +273,7 @@ export function refuseDoubleTaps(host: EventTarget = window, elementAt: ElementA
   };
 
   // Before the rest, which may refuse the press.
-  for (const type of ["pointerdown", "pointerup", "click", "keydown", "keyup", "popstate"]) {
+  for (const type of ["pointerdown", "pointerup", "click", "keydown", "keyup", "input", "popstate"]) {
     on(type, () => {
       const own = {};
       press = own;

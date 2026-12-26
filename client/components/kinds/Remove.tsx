@@ -200,7 +200,7 @@ const WHOLE_SCREEN = { left: Number.NEGATIVE_INFINITY, top: Number.NEGATIVE_INFI
  * on its way to Cancel or to the deed. So its place takes no press for half
  * a second, and Enter does nothing where the focus went back to
  * (doubleTap.ts quietPlace). One that a person answered, or closed with
- * anything else they pressed, leaves no such wait. A deed the server refused
+ * anything else they pressed or changed, leaves no such wait. A deed the server refused
  * (`busy` ends and the question still stands) is no answer any more.
  *
  * Over the page its place is the whole screen: a tap beside it was its
