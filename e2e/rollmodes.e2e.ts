@@ -300,6 +300,16 @@ async function middle(control: Locator): Promise<TouchAt> {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
+/**
+ * Stops the page's own clock a second ahead. The clock may not go back, and
+ * between reading it and stopping it a busy machine takes longer than the
+ * 50 ms this once left. A stop that fails leaves every page of the context on
+ * a clock that stands still, so each later hold would open nothing.
+ */
+async function pauseClock(page: Page): Promise<void> {
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
+}
+
 /** One finger held on `control` past the hold, then lifted where it is. */
 async function hold(cdp: CDPSession, control: Locator, ms = HELD_MS): Promise<void> {
   const at = await middle(control);
@@ -893,7 +903,7 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
       await field.fill("1d20+4");
       const at = await middle(roll);
       let from = sent.ops.length;
-      await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 50);
+      await pauseClock(page);
       const touches = new Touches(cdp);
       await touches.start([at]);
       await page.clock.runFor(199);
@@ -911,7 +921,7 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
       from = sent.ops.length;
       // The first roll's sticky line moved the button down.
       const again = await middle(roll);
-      await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 50);
+      await pauseClock(page);
       await touches.start([again]);
       await page.clock.runFor(500);
       await waitFor("the menu at 500 ms", async () => ((await roll.getAttribute("aria-expanded")) === "true" ? true : null));
