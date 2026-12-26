@@ -624,13 +624,18 @@ function menuFaults(button: Locator, at: string, title: string, whole = true, co
  * Scrolls the panel around `button` so the button shows just under the
  * panel's top, as when the panel is scrolled down to a roll low in it, or
  * in its middle, as far as the panel scrolls, and clear of a sticky
- * header. Hands back the button's middle and the panel's box.
+ * header. It waits for the page to draw first: a header may measure that it
+ * sticks only then, as the round's does as a row's options open, and would
+ * lie over a button placed a moment before. Hands back the button's middle
+ * and the panel's box.
  */
 function settleIn(button: Locator, at: "top" | "middle"): Promise<{ x: number; y: number; panel: Box }> {
-  return button.evaluate((el, at) => {
+  return button.evaluate(async (el, at) => {
     type R = { left: number; top: number; right: number; bottom: number; height: number };
     type E = { getBoundingClientRect(): R; contains(n: unknown): boolean; parentElement: E | null; scrollTop: number; offsetHeight: number };
-    const doc = (el as unknown as { ownerDocument: { elementFromPoint(x: number, y: number): unknown; defaultView: { getComputedStyle(e: E): { overflowY: string } } } }).ownerDocument;
+    const doc = (el as unknown as { ownerDocument: { elementFromPoint(x: number, y: number): unknown; defaultView: { getComputedStyle(e: E): { overflowY: string }; requestAnimationFrame(then: () => void): void } } }).ownerDocument;
+    // The second comes once the first frame is drawn.
+    for (let frame = 0; frame < 2; frame++) await new Promise<void>((then) => doc.defaultView.requestAnimationFrame(then));
     const button = el as unknown as E;
     let panel = button.parentElement;
     while (panel && !/(auto|scroll)/.test(doc.defaultView.getComputedStyle(panel).overflowY)) panel = panel.parentElement;
