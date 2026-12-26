@@ -65,7 +65,7 @@ export class OwnView {
   #byHand = false;
   /** The middle that last went out, where the others are, or null for one the DM has moved since. The first view of a map nobody has moved stops short of it near the map's edge and goes on from it as the party walks. The bars and windows over a map the DM has moved change what is its middle, though neither map moves. */
   #spot: Point | null = null;
-  /** Whether what the DM last did was to fit the whole map. Each of the others then fits it to its own screen, since a phone at the zoom of a DM's screen shows a part of it. */
+  /** Whether what the DM last did was to fit the whole map. Each of the others then does its own Fit the map, since a phone at the zoom of a DM's screen shows a part of it. */
   #whole = false;
 
   /** The camera is about to be set to `to`, by something that moves the others too or, where `by` is left out, on this screen alone. `from` is the map before, or null while it has no camera. */

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import { liveCameraSlot, onCameraMove } from "../../state/liveCamera.ts";
 import { partyElsewhere } from "../../canvas/firstSight.ts";
 import { fitSlot } from "../../canvas/fitSlot.ts";
-import type { Point } from "../../lib/camera.ts";
+import { wholeView, type Point } from "../../lib/camera.ts";
 import type { ControllerProps } from "../layers.ts";
 import { useRoomScope, useScoped } from "../../state/scope.ts";
 import { useRoomActions, useRoomStore, useRoomView } from "../../state/view.ts";
@@ -31,13 +31,14 @@ const FOLLOW_MS = 120;
  * move everyone else's map too, nor for this page's own arrival.
  *
  * With "Show my view on the table display" on, it also sends the area it
- * shows to table displays (docs/design/design-v1-dm-tools.md 3.1), as often as
- * Follow me does, once more when another display connects, and never at
- * rest. Only while this device shows a floor players see, so a TV never
- * moves to a scene or a floor they cannot see. Each event goes out on the
- * floor shown, which the server sends only to displays that hold it. What
- * the players' maps get of the same move then goes to no display, which
- * would take whichever came last (camera.ts focusEvent `players`).
+ * shows to table displays (docs/design/design-v1-dm-tools.md 3.1), or that it
+ * shows all of the floor (lib/camera.ts wholeView), as often as Follow me
+ * does, once more when another display connects, and never at rest. Only
+ * while this device shows a floor players see, so a TV never moves to a
+ * scene or a floor they cannot see. Each event goes out on the floor shown,
+ * which the server sends only to displays that hold it. What the players'
+ * maps get of the same move then goes to no display, which would take
+ * whichever came last (camera.ts focusEvent `players`).
  *
  * The DM's own view says when either sends: this screen's camera, or where
  * the DM left it while the app has the map elsewhere by itself
@@ -91,14 +92,14 @@ export function CameraController(props: ControllerProps) {
   const own = () => scope.get(fitSlot).own?.(liveRef.current) ?? { floor: sceneId, live: liveRef.current, unmoved: true, whole: false };
 
   const sendView = (again = false) => {
-    const { floor, live, unmoved } = own();
-    // The floor too: a switch keeps the map's squares, and a display changes floors only by an event sent on the new one. A press can make a map the DM's own that stays where it was.
-    const now = JSON.stringify([floor, unmoved, viewEvent(live)]);
+    const { floor, live, unmoved, whole } = own();
+    // The floor too: a switch keeps the map's squares, and a display changes floors only by an event sent on the new one. A press can make a map the DM's own, or all of the floor, that stays where it was.
+    const now = JSON.stringify([floor, unmoved, whole, viewEvent(live)]);
     if (!again && now === lastViewRef.current) return;
     lastViewRef.current = now;
     viewSentRef.current = performance.now();
     const out = goesOut();
-    if (out) actions.sendEph(viewEvent(out.live));
+    if (out) actions.sendEph(out.whole ? { k: "view", ...wholeView(props.scene.bounds) } : viewEvent(out.live));
     // Still owed, for the render in which there is something to show.
     else lastViewRef.current = "";
   };

@@ -58,9 +58,10 @@ function page(to: "display" | "players" | "both", more: Partial<RoomState> = {})
   let left: Pick<Standing, "floor" | "live"> | null = null;
   let unmoved = false;
   const sent: { floor: string; k: string; turn: number | undefined; zoom: number | undefined; players: boolean }[] = [];
+  let viewed: EphEvent | null = null;
   scope.get(fitSlot).goesOut = (at, players) => (asked.push(players), nothing || (left && left.floor !== shown) ? null : { live: at, at: groundAtMiddle(at), spot: players.spot ?? { x: ++spots, y: 0 }, whole });
   scope.get(fitSlot).own = (at) => ({ middle: () => groundAtMiddle(at), unmoved, whole, ...(left ?? { floor: shown, live: at }) });
-  const actions = { sendEph: (e: EphEvent) => void sent.push({ floor: shown, k: e.k, turn: e.k === "view" ? e.iso?.turn : undefined, zoom: e.k === "focus" ? e.zoom : undefined, players: e.k === "focus" && e.players === true }) };
+  const actions = { sendEph: (e: EphEvent) => ((viewed = e.k === "view" ? e : viewed), void sent.push({ floor: shown, k: e.k, turn: e.k === "view" ? e.iso?.turn : undefined, zoom: e.k === "focus" ? e.zoom : undefined, players: e.k === "focus" && e.players === true })) };
   const hooks = hookPage(RoomProvider({ store: store as never, actions: actions as never, ui: {} as never, children: null }) as ReactElement, RoomScopeProvider({ scope, children: null }) as ReactElement);
   let again = () => {};
   hooks.mount(() => {
@@ -103,6 +104,8 @@ function page(to: "display" | "players" | "both", more: Partial<RoomState> = {})
     showView: (on: boolean) => (setShowView(roomId, on), draw()),
     blackout: (blackout: boolean) => (store.setState({ view: { ...state, meta: { ...state.meta, view: { ...state.meta.view, blackout } } } }), draw()),
     sent: () => sent.splice(0),
+    /** The last view the display was sent. */
+    viewed: () => viewed,
     asked: () => asked.at(-1),
   };
 }
@@ -183,12 +186,26 @@ test("the middle an unmoved map was sent with is asked for again, until the map 
   }
 });
 
-test("all of a floor goes to the players' maps at a zoom no map has, so each fits it to its own screen", () => {
+test("all of a floor goes to the players' maps at a zoom no map has, for which each does its own Fit the map", () => {
   const dm = page("players");
   dm.show({ floor: "upper", whole: true });
   dm.show({ floor: "ground", whole: false });
   assert.deepEqual(dm.sent().map((e) => [e.floor, e.zoom]), [["upper", WHOLE_FLOOR], ["ground", CAMERA.scale]]);
   assert.ok(WHOLE_FLOOR < MIN_SCALE);
+});
+
+test("all of a floor goes to the table display as the scene's bounds, in Isometric too and though the map stays where it was, and Bring everyone here sends it once more", () => {
+  const dm = page("display");
+  const bounds = { k: "view", x: 20, y: 15, w: 40, h: 30 };
+  dm.show({ live: { view: isometric(1) } });
+  assert.notDeepEqual(dm.viewed(), bounds);
+  dm.sent();
+  dm.show({ whole: true });
+  assert.deepEqual([dm.sent().length, dm.viewed()], [1, bounds]);
+  dm.bring();
+  assert.deepEqual([dm.sent().map((e) => e.k), dm.viewed()], [["focus", "view"], bounds]);
+  dm.show({ whole: false });
+  assert.deepEqual(dm.sent().map((e) => [e.k, e.turn]), [["view", 1]]);
 });
 
 test("a move the app makes by itself sends nothing, on this floor or to another, until the DM moves the map or comes back to it", () => {

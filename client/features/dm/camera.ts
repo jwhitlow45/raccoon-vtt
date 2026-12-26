@@ -77,7 +77,7 @@ export function focusFromStage(live: Live, clear?: Insets): { x: number; y: numb
   return { ...groundAtMiddle({ ...live, camera: { ...live.camera, scale } }, clear), zoom: scale };
 }
 
-/** What a focus event carries of a map. All of a floor has a zoom that no map has, and each device fits that to its own screen. */
+/** What a focus event carries of a map. All of a floor has a zoom that no map has, and each device does its own Fit the map for it. */
 export function focusSent({ live, at, whole }: { live: Live; at: Point; whole: boolean }): { x: number; y: number; zoom: number } {
   return { x: at.x, y: at.y, zoom: whole ? WHOLE_FLOOR : live.camera.scale };
 }

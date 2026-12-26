@@ -925,14 +925,17 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
     }
   });
 
-  test("4q. with Follow me and the display's view both on, the display takes the display's alone, and Fit the map in Isometric fills a Top-down display and shows the phone the whole scene", async () => {
-    const mine = uuidv7();
+  test("4q. with Follow me and the display's view both on, the display takes the display's alone, and the DM's Fit the map is on a phone and on a display what each one's own Fit the map shows", async () => {
+    const [mine, vault] = [uuidv7(), uuidv7()];
     const tvContext = await browser.newContext({ viewport: { width: 1280, height: 720 } });
-    await thornOn(scenes.pit, mine, { x: 4, y: 2 });
+    await ops.send({ t: "scene.create", scene: { id: vault, name: "The vault", bounds: { w: 16, h: 12 }, fogEnabled: true } });
+    await ops.send({ t: "fog.live", sceneId: vault, ops: [{ id: uuidv7(), mode: "reveal", shape: { kind: "rect", x: 2, y: 1, w: 6, h: 5 } }] });
+    // Outside the revealed room, so that a fit that leaves the party out shows.
+    await thornOn(vault, mine, { x: 12, y: 8 });
     await ops.send({ t: "view.follow", follow: true });
     await showView(true);
     try {
-      await open(player, scenes.pit, PHONE);
+      await open(player, vault, PHONE);
       await setUp(dm, LAPTOP);
       const tv = await tvContext.newPage();
       const got: string[] = [];
@@ -944,14 +947,23 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
       );
       await pairFollowing(tv);
       await lookIn(dm, "Isometric");
-      await dm.getByRole("button", { name: "Fit the map to the screen", exact: true }).click();
-      await dm.waitForTimeout(600);
-      const whole = async () => {
-        near((await restingCamera(tv)).scale, 60, 0.5, "the display's 720 px for 12 squares");
-        const [first, last, clear] = [await cellRect(player, { x: 0, y: 0 }), await cellRect(player, { x: 15, y: 11 }), await clearOf(player)];
+      const fitMap = (page: Page) => page.getByRole("button", { name: "Fit the map to the screen", exact: true }).click();
+      /** Presses the DM's Fit the map. The phone and the display are to show these squares, a phone's as wide as `least` px or more. */
+      const fits = async (from: Cell, to: Cell, least: number, tvScale: number) => {
+        await fitMap(dm);
+        await dm.waitForTimeout(600);
+        near((await restingCamera(tv)).scale, tvScale, 0.5, "the display's px a square");
+        const [first, last, clear] = [await cellRect(player, from), await cellRect(player, to), await clearOf(player)];
         assert.ok(first.left >= clear.left - 1 && first.top >= clear.top - 1 && last.right <= clear.right + 1 && last.bottom <= clear.bottom + 1, `the phone shows ${JSON.stringify([first, last, clear])}`);
+        const given = await restingCamera(player);
+        assert.ok(given.scale >= least, `${given.scale} px a square on the phone`);
+        await fitMap(player);
+        const own = await restingCamera(player);
+        for (const key of ["x", "y", "scale"] as const) near(given[key], own[key], 0.01, `the phone's own Fit the map, ${key}`);
       };
-      await whole();
+      // 720 px less 24 at each edge, for the 10 rows of the room, the party and the squares around them.
+      const known = () => fits({ x: 1, y: 0 }, { x: 13, y: 9 }, 26, 67.2);
+      await known();
       got.length = 0;
       const phone = await restingCamera(player);
       await dm.mouse.move(640, 400);
@@ -959,15 +971,26 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
       await dm.mouse.move(560, 360, { steps: 12 });
       await dm.mouse.up({ button: "middle" });
       await waitFor("the phone at the DM's zoom", async () => ((await restingCamera(player)).scale !== phone.scale ? true : null));
-      await dm.getByRole("button", { name: "Fit the map to the screen", exact: true }).click();
-      await dm.waitForTimeout(600);
-      await whole();
+      await ops.send({ t: "scene.update", sceneId: vault, patch: { fogEnabled: false } });
+      await fits({ x: 0, y: 0 }, { x: 15, y: 11 }, 20, 56);
       assert.deepEqual([...new Set(got)], ["view"], "what reached the display");
+      // With the switch for the display off again it goes by Follow me alone.
+      await ops.send({ t: "scene.update", sceneId: vault, patch: { fogEnabled: true } });
+      await viewChoice(dm, null);
+      await showView(false);
+      await setUp(dm, LAPTOP);
+      await dm.mouse.move(500, 400);
+      await dm.mouse.wheel(0, -240);
+      await waitFor("the display at the DM's zoom", async () => ((await restingCamera(tv)).scale > 75 ? true : null));
+      got.length = 0;
+      await known();
+      assert.deepEqual([...new Set(got)], ["focus"], "what reached the display");
     } finally {
       await viewChoice(dm, null);
       await showView(false);
       await ops.send({ t: "view.follow", follow: false });
-      await ops.send({ t: "token.delete", tokenId: mine });
+      await show(scenes.pit);
+      await ops.send({ t: "scene.delete", sceneId: vault });
       await closeDisplay(tvContext);
     }
   });

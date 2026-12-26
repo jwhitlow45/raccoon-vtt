@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import type { RoomState } from "#shared/model.ts";
 import { entry, reveal, rng, room, scene, token } from "#shared/testutil.ts";
 import { projectState } from "#shared/project.ts";
-import { fitRect, screenToView, type Rect } from "../../lib/camera.ts";
+import { fitRect, screenToView, wholeView, type Rect } from "../../lib/camera.ts";
 import { isometric, TOP_DOWN, toView, toWorld, viewBox, type Turn } from "../../lib/view.ts";
 import { viewEvent } from "../dm/tableDisplay.ts";
 import { raised, world } from "../movement/testing.ts";
@@ -27,6 +27,7 @@ import {
   pageLine,
   refitAt,
   REFIT_MS,
+  showsWhole,
   stepPage,
   turnText,
   VOLUME_CHOICES,
@@ -103,6 +104,15 @@ describe("the display's camera", () => {
       { x: 0, y: 0, width: 60, height: 40 },
       "with fog off, the whole scene",
     );
+  });
+
+  test("the scene's bounds alone, as they come over the wire, say that the DM shows all of it", () => {
+    for (const [w, h] of [[40, 30], [39, 41], [1, 200]] as const) {
+      const all = JSON.parse(JSON.stringify({ k: "view", ...wholeView({ w, h }) })) as typeof view;
+      assert.ok(showsWhole(all, { w, h }));
+      for (const other of [{ ...all, x: all.x + 0.01 }, { ...all, y: all.y - 0.01 }, { ...all, w: w * 1.001 }, { ...all, h: h * 0.999 }, { ...all, iso: { turn: 0, vw: w, vh: h } }]) assert.ok(!showsWhole(other, { w, h }), JSON.stringify(other));
+      assert.ok(!showsWhole(all, { w: w + 1, h }), "another floor's");
+    }
   });
 
   test("a changed area refits at most once every 2 s", () => {

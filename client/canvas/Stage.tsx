@@ -258,6 +258,8 @@ export function MapStage(props: {
    * DM's "look here" when `ignoreFocus` is off.
    */
   controlledCamera?: ((viewport: Size) => Camera) | null;
+  /** A table display's own Fit the map, which counts the party's tokens where a player's counts their own. All of a floor that the DM shows is this there. */
+  ownFit?: ((viewport: Size) => Camera) | null;
   /** The view a table display shows, its own choice (features/display/DisplayRoom.tsx). The room's page leaves it out, and the board shows the room's view choice. */
   view?: View;
   /** Leaves the DM's focus events unfollowed, for a display fitting the map. */
@@ -810,6 +812,12 @@ export function MapStage(props: {
     lentRef.current = sameCamera(cam, fit.cam) ? null : { fit, cam };
     if (camRef.current && !sameCamera(cam, camRef.current)) setCam(cam);
   }, []);
+  /** Fit the map, for the top bar's button and for all of a floor that the DM shows: the whole scene, or for a player under fog what they know of it (lib/fitTarget.ts). */
+  const fitMap = useCallback((viewport: Size) => {
+    fittedRef.current = fitScene(boardRef.current(viewport), wholeToNull(targetRef.current(), sceneRef.current), coversRef.current(viewport, "opening"));
+    pendingCamRef.current = null;
+    setCam(fittedRef.current, "hand");
+  }, []);
   const screenFilled = fills || alertsFill;
   useEffect(() => {
     if (!screenFilled) settleOwed();
@@ -821,13 +829,8 @@ export function MapStage(props: {
   // the bars like a scene's first fit.
   useEffect(() => {
     const slot = scope.get(fitSlot);
-    const fitNow = ({ viewport }: MapNow) => {
-      fittedRef.current = fitScene(boardRef.current(viewport), wholeToNull(targetRef.current(), sceneRef.current), coversRef.current(viewport, "opening"));
-      pendingCamRef.current = null;
-      setCam(fittedRef.current, "hand");
-    };
     const fit = () => {
-      owed.ask({ sceneId: sceneRef.current.id, run: fitNow });
+      owed.ask({ sceneId: sceneRef.current.id, run: ({ viewport }) => fitMap(viewport) });
       runOwed();
     };
     // "Find my token" and the Outliner's rows (features/find/findToken.ts).
@@ -849,16 +852,19 @@ export function MapStage(props: {
       if (slot.show === show) slot.show = null;
       if (slot.clear === clear) slot.clear = null;
     };
-  }, [scope, store, role, owed, runOwed, owe, press]);
+  }, [scope, store, role, owed, runOwed, owe, press, fitMap]);
 
   /*
    * A DM's "look here" (design 7.6). The store records one only for
    * players, with the mark of the last one followed beside it, so a canvas
    * that mounts again after a scene change or a pause repeats none, and one
    * that came before the canvas had a size is still followed. The DM's spot
-   * lands in the middle of this player's own clear map, and all of a floor
-   * (WHOLE_FLOOR) is fitted to it.
+   * lands in the middle of this player's own clear map. All of a floor
+   * (WHOLE_FLOOR) is this screen's own Fit the map: a whole scene that is
+   * mostly dark would leave a phone nothing it can read, and the fit goes
+   * by nothing but what this screen shows already.
    */
+  const { ownFit } = props;
   const ignoreFocus = props.ignoreFocus === true;
   useEffect(() => {
     if (!focus || !size || focus.id <= (store.getState().followedFocus ?? 0)) return;
@@ -866,15 +872,14 @@ export function MapStage(props: {
     if (ignoreFocus) return;
     owed.ask({
       sceneId: scene.id,
-      run: ({ viewport, clearFor, ui: z }) =>
-        moveTo(
-          focus.zoom < MIN_SCALE
-            ? fitScene(boardRef.current(viewport), null, coversRef.current(viewport, "opening")).cam
-            : cameraForView(viewport, toView(shownRef.current, focus, groundUnderRef.current(focus, focus.zoom)), focus.zoom, clearFor(readableCell(z))),
-        ),
+      run: ({ viewport, clearFor, ui: z }) => {
+        if (focus.zoom >= MIN_SCALE) moveTo(cameraForView(viewport, toView(shownRef.current, focus, groundUnderRef.current(focus, focus.zoom)), focus.zoom, clearFor(readableCell(z))));
+        else if (ownFit) moveTo(ownFit(viewport));
+        else fitMap(viewport);
+      },
     });
     runOwed();
-  }, [focus, size, ignoreFocus, scene.id, store, ui, owed, runOwed, moveTo]);
+  }, [focus, size, ignoreFocus, scene.id, store, ui, owed, runOwed, moveTo, fitMap, ownFit]);
 
   // A table display's camera mode, after the scene's own first camera so it wins.
   const controlled = props.controlledCamera ?? null;

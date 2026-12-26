@@ -62,6 +62,7 @@ import {
   MENU_MS,
   pageLine,
   refitAt,
+  showsWhole,
   stepPage,
   turnText,
   VOLUME_CHOICES,
@@ -265,7 +266,7 @@ function DisplayTable(props: { roomId: string; followDm(on: boolean): void }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [menu, overlay, press, paging]);
 
-  const camera = useDisplayCamera(gate, mode, viewChoice.shown);
+  const { camera, ownFit } = useDisplayCamera(gate, mode, viewChoice.shown);
   const turn = useRoomView((s) => (showTurn && s.view ? turnText({ encounter: s.view.encounter, tokens: s.view.tokens, characters: s.view.characters, labels: labelsOf(s) }) : null));
 
   return (
@@ -282,6 +283,7 @@ function DisplayTable(props: { roomId: string; followDm(on: boolean): void }) {
               onSelect={noop}
               onOpenDetails={noop}
               controlledCamera={camera}
+              ownFit={ownFit}
               ignoreFocus={mode !== "follow"}
               view={viewChoice.shown}
             />
@@ -368,15 +370,19 @@ function Centered(props: { children: ReactNode }) {
  *
  * - Fit the map fits what players can see and the party, and fits again
  *   when that area changes, at most once every 2 s.
- * - Follow the DM fits the area a DM device sends (`view`), and until one
- *   arrives on this scene it fits the map. When the DM leaves for another
- *   scene the display keeps its last view.
+ * - Follow the DM fits the area a DM device sends (`view`). Until one
+ *   arrives on this scene, and while the DM shows all of it (logic.ts
+ *   showsWhole), it fits the map. When the DM leaves for another scene the
+ *   display keeps its last view.
+ *
+ * `ownFit` is Fit the map whatever the mode, for Follow me and Bring
+ * everyone here from a DM who shows all of the scene.
  *
  * Each fits in the display's own view (`shown`), raised by the heights the
  * display has seen, through its shared fog (docs/design/design-v1-isometric-view.md
  * 4.2): never a height hidden from the players.
  */
-function useDisplayCamera(gate: ReturnType<typeof sceneGate>, mode: DisplayMode, shown: View): ((viewport: Size) => Camera) | null {
+function useDisplayCamera(gate: ReturnType<typeof sceneGate>, mode: DisplayMode, shown: View): Record<"camera" | "ownFit", ((viewport: Size) => Camera) | null> {
   const scene = gate.kind === "ready" ? gate.scene : null;
   const fog = gate.kind === "ready" && gate.fog;
   const tokens = useRoomView((s) => s.view?.tokens);
@@ -416,14 +422,16 @@ function useDisplayCamera(gate: ReturnType<typeof sceneGate>, mode: DisplayMode,
   const chunks = room?.buildChunks;
   const feet = room?.meta.settings.feetPerCell;
   const seen = useMemo(() => (isoInPlay && scene && room ? displaySeen({ room, scene, fog }) : null), [isoInPlay, scene, chunks, fogTiles, feet, fog]);
-  return useMemo(() => {
-    if (mode === "follow" && dmView) {
-      const v = { x: dmView.x, y: dmView.y, w: dmView.w, h: dmView.h, ...(dmView.iso ? { iso: dmView.iso } : {}) };
-      return (viewport: Size) => followCamera(viewport, v, shown, seen, bounds);
-    }
-    if (!fitRectNow) return null;
-    return (viewport: Size) => fitRect(viewport, viewBox(shown, fitRectNow, seen ? liftIn(seen, fitRectNow) : 0), 24);
-  }, [mode, dmView, fitRectNow, shown, seen, bounds]);
+  const ownFit = useMemo(
+    () => (fitRectNow ? (viewport: Size) => fitRect(viewport, viewBox(shown, fitRectNow, seen ? liftIn(seen, fitRectNow) : 0), 24) : null),
+    [fitRectNow, shown, seen],
+  );
+  const follow = useMemo(() => {
+    if (mode !== "follow" || !dmView) return null;
+    const v = { x: dmView.x, y: dmView.y, w: dmView.w, h: dmView.h, ...(dmView.iso ? { iso: dmView.iso } : {}) };
+    return bounds && showsWhole(v, bounds) ? null : (viewport: Size) => followCamera(viewport, v, shown, seen, bounds);
+  }, [mode, dmView, shown, seen, bounds]);
+  return { camera: follow ?? ownFit, ownFit };
 }
 
 /** The menu a tap or a key shows for 5 s, and its timer. */

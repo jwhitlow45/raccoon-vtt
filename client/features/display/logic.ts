@@ -1,6 +1,6 @@
 import type { RoomState, Scene, Token } from "#shared/model.ts";
 import { isHex, sceneGrid } from "#shared/rules/grid.ts";
-import { fitRect, type Camera, type Rect, type Size } from "../../lib/camera.ts";
+import { fitRect, wholeView, type Camera, type Rect, type Size } from "../../lib/camera.ts";
 import { drawnHeights, isometric, K, TOP_DOWN, toView, toWorld, viewBox, type DrawnHeights, type Turn, type View, type ViewBox, type ViewPoint } from "../../lib/view.ts";
 import { fitTarget } from "../../lib/fitTarget.ts";
 import type { FogMask } from "../../lib/fogTiles.ts";
@@ -59,6 +59,17 @@ export type DisplayMode = "follow" | "fit";
  * units (docs/design/design-v1-isometric-view.md ISO-D17).
  */
 export type ViewRect = { x: number; y: number; w: number; h: number; iso?: { turn: number; vw: number; vh: number } };
+
+/**
+ * Whether a DM device shows all of the scene (lib/camera.ts wholeView). The
+ * display then does its own Fit the map: the ground the players know, as
+ * large as this screen has room for, where the whole scene would be mostly
+ * dark and small.
+ */
+export function showsWhole(view: ViewRect, bounds: { w: number; h: number }): boolean {
+  const all = wholeView(bounds);
+  return !view.iso && view.x === all.x && view.y === all.y && view.w === all.w && view.h === all.h;
+}
 
 /**
  * Follow the DM: the area a DM device sees, fitted to this screen, so a TV

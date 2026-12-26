@@ -19,8 +19,10 @@ export type Rect = { x: number; y: number; width: number; height: number };
 /** Pixels per cell. Below 4 a 200-cell scene fits a phone, above 400 one cell fills it. */
 export const MIN_SCALE = 4;
 export const MAX_SCALE = 400;
-/** The zoom a focus event carries for all of the floor, which each device fits to its own screen. No map zooms out this far, so none is taken for it. */
+/** The zoom a focus event carries for all of the floor, for which each device does its own Fit the map. No map zooms out this far, so none is taken for it. */
 export const WHOLE_FLOOR = 0.01;
+/** The area a view event carries for all of the floor, which is exactly the scene's bounds. A display does its own Fit the map for it (features/display/logic.ts showsWhole), and one loaded before that rule shows the whole scene. */
+export const wholeView = ({ w, h }: { w: number; h: number }) => ({ x: w / 2, y: h / 2, w, h });
 
 /** `min` is a scene's own floor (sceneMinScale), never below MIN_SCALE. */
 export function clampScale(scale: number, min: number = MIN_SCALE): number {
