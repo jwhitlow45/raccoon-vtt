@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import { theme } from "../lib/theme.ts";
 
 /**
- * The colors of a control in each state, shared by Button, IconButton
+ * The colors of a control in each state, shared by Button
  * and the tabs (docs/design/design-v1-visual.md 2.2 and 2.3), so
  * "chosen" and "cannot act yet" look the same wherever they appear.
  *

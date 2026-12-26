@@ -8,7 +8,6 @@ import { tokenPattern } from "./testing/tokenPattern.ts";
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { Button } = await import("./Button.tsx");
-const { IconButton } = await import("./IconButton.tsx");
 const { ICON_NAMES, Icon } = await import("./Icon.tsx");
 
 const VARIANTS: ButtonVariant[] = ["primary", "secondary", "quiet", "danger"];
@@ -92,21 +91,7 @@ describe("choices and icon buttons", () => {
     assert.equal(choiceLook(true, true).background, "transparent");
   });
 
-  test("an icon button is 44 px, named by its label, and dims its icon when disabled", () => {
-    const markup = html(createElement(IconButton, { icon: "close", label: "Close Journal", disabled: true }));
-    assert.match(markup, /aria-label="Close Journal"/);
-    assert.match(markup, /min-width:44px/);
-    assert.match(markup, new RegExp(`color:${escape(theme.color.textDisabled)}`));
-    assert.doesNotMatch(markup, /opacity/);
-  });
-
   test("an icon alone is named by its words and shows them on hover and focus, never in a native title (docs/design/design-v1-icons.md 3)", () => {
-    const icon = html(createElement(IconButton, { icon: "close", label: "Close Journal" }));
-    assert.doesNotMatch(icon, / title=/);
-    assert.match(icon, /<div[^>]*role="tooltip"[^>]*>Close Journal<\/div>/);
-    assert.doesNotMatch(icon, /aria-describedby/, "a tip that only repeats the name is not read twice");
-    const more = html(createElement(IconButton, { icon: "undo", label: "Undo", title: "Undo your last change" }));
-    assert.match(more, /aria-describedby="([^"]+)"[\s\S]*role="tooltip"[^>]*>Undo your last change</, "a tip that says more is the button's description");
     for (const iconOnly of ["always", "fine"] as const) {
       // A server render has no pointer to ask, so `fine` draws as a computer's.
       const bare = html(createElement(Button, { icon: "delete", iconOnly, title: "Delete Goblin" }, "Delete"));
@@ -127,13 +112,6 @@ describe("choices and icon buttons", () => {
     assert.doesNotMatch(worded, /role="tooltip"/);
   });
 
-  test("a caller's own description is kept beside the tip's, and a tip that only repeats words of the name describes nothing", () => {
-    const joined = html(createElement(IconButton, { icon: "undo", label: "Undo", title: "Undo your last change", "aria-describedby": "own-note" }));
-    assert.match(joined, /aria-describedby="own-note [^"]+"/);
-    const kept = html(createElement(IconButton, { icon: "again", label: "Roll again: 1d20+5 Stealth", title: "Roll again", "aria-describedby": "own-note" }));
-    assert.match(kept, /aria-describedby="own-note"/);
-  });
-
   test("every icon draws and hides itself from screen readers", () => {
     for (const name of ICON_NAMES) {
       const markup = html(createElement(Icon, { name }));
@@ -148,10 +126,10 @@ function escape(text: string): string {
 }
 
 test("roll buttons opt out of tooltip hold handlers while keeping hover and focus tips", () => {
-  for (const icon of [false, true]) {
+  {
     const down = () => {}, up = () => {}, cancel = () => {}, capture = () => {};
     function Probe() {
-      const tree = icon ? IconButton({ icon: "again", label: "Again", tooltipHold: false, onPointerDown: down, onPointerUp: up, onPointerCancel: cancel, onClickCapture: capture }) : Button({ icon: "again", iconOnly: "always", children: "Again", tooltipHold: false, onPointerDown: down, onPointerUp: up, onPointerCancel: cancel, onClickCapture: capture });
+      const tree = Button({ icon: "again", iconOnly: "always", children: "Again", tooltipHold: false, onPointerDown: down, onPointerUp: up, onPointerCancel: cancel, onClickCapture: capture });
       const button = (tree.props.children as unknown as { props: Record<string, unknown> }[])[0]!;
       assert.equal(button.props.onPointerDown, down);
       assert.equal(button.props.onPointerUp, up);
