@@ -566,6 +566,37 @@ kindsFile("the controls by kind, how they look and stand", () => {
     assert.deepEqual(wrong, []);
   });
 
+  test("11a. the contrast sweep holds a switch to the edge its kind has: a box to its own, words to the small switch after them, a patch to none until it is on, and fails one whose edge is gone", async () => {
+    const bare = (l: Locator) =>
+      l.evaluate((el) => {
+        (el as unknown as { style: { borderColor: string } }).style.borderColor = "transparent";
+      });
+    for (const theme of ["dark", "light"] as const) {
+      await open(1280, 1, `&theme=${theme}`);
+      for (const { state, edged } of [
+        { state: "Live", edged: "itself" },
+        { state: "Without two icons", edged: "its small switch" },
+        { state: "Without two icons, on", edged: "its small switch" },
+        { state: "Beside a pick that may be empty", edged: "nothing" },
+        { state: "The same, on", edged: "itself" },
+      ] as const) {
+        const at = `${theme}, ${state}`;
+        const control = figure("Turn on, in a bar", state).getByRole("switch");
+        await control.scrollIntoViewIfNeeded();
+        const outlines = async () => {
+          const sweep = await sweepContrast(control, at);
+          return { read: sweep.measured.filter((m) => m.kind === "outline").length, patches: sweep.excluded["a patch without an edge"] ?? 0, failures: sweep.failures };
+        };
+        assert.deepEqual(await outlines(), { read: edged === "nothing" ? 0 : 1, patches: edged === "nothing" ? 1 : 0, failures: [] }, at);
+        if (edged === "nothing") continue;
+        await bare(edged === "itself" ? control : control.locator("[data-knob]").locator("xpath=.."));
+        const { failures } = await outlines();
+        assert.equal(failures.length, 1, `${at}, its edge gone: ${failures.join(" | ")}`);
+        assert.match(failures[0]!, /: outline <button>/, at);
+      }
+    }
+  });
+
   test("11b. forced colors keep the line of the shown tab, the frame around parts, the edge of what is chosen, the solid Main and a switch's knob, and draw no box where there is none, on the same boxes", async () => {
     type Look = { color: string; backgroundColor: string; borderTopColor: string; boxShadow: string; outlineStyle: string; outlineOffset: string };
     const looks = (l: Locator) =>

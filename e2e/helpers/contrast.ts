@@ -19,8 +19,10 @@ import { PALETTES } from "../../client/lib/theme.ts";
  * ground (#16161a) and over white, its translucent grounds laid over each.
  *
  * Named exclusions only: canvas content and images (nothing a stylesheet
- * colors), visually hidden text (a screen reader's), and an off control's
- * words, which the unit tests hold to 3:1 (lib/theme.test.ts). Each
+ * colors), visually hidden text (a screen reader's), an off control's
+ * words, which the unit tests hold to 3:1 (lib/theme.test.ts), and the edge
+ * of a switch that is a patch and has none, whose fill the unit tests hold
+ * apart from its ground (components/kinds/look.test.ts). Each
  * exclusion is counted, so a sweep that left out everything still shows.
  * A sign of one or two characters hidden from screen readers, such as the
  * HP mode's "−", is an icon whose meaning its control's name carries, so
@@ -266,6 +268,17 @@ function readSamples(rootArg: unknown, opts: { halo: string; ringOnly: boolean }
 
   const off = (el: El): boolean => el.closest(':disabled, [aria-disabled="true"]') !== null;
 
+  /**
+   * The box whose edge says that a field or a switch is there, by the kind it
+   * is marked as (client/lib/kindLooks.ts). Words with a small switch after
+   * them have no box, so the edge is that switch's. A patch has none until it
+   * is on. Every other control answers for its own edge.
+   */
+  const edgeOf = (el: El): El | null => {
+    if (el.matches('[data-kind="turnOnWords"]')) return el.querySelectorAll("[data-knob]")[0]?.parentElement ?? el;
+    return el.matches('[data-kind="turnOnPatch"]:not([data-chosen])') ? null : el;
+  };
+
   try {
     if (opts.ringOnly) {
       // A control marked to ring its pill draws the ring on its pill, not on its larger target (globals.css `[data-pill-focus]`).
@@ -311,10 +324,15 @@ function readSamples(rootArg: unknown, opts: { halo: string; ringOnly: boolean }
       // A field's or switch's outline, against what lies beside it.
       const control = el.matches('input:not([type="radio"], [type="checkbox"], [type="range"], [type="hidden"], [type="color"], [type="file"]), select, textarea, [role="switch"]');
       if (control && !off(el)) {
-        const bw = Number.parseFloat(s.borderTopWidth);
-        if (s.borderTopStyle !== "none" && bw > 0) {
-          const g = groundsAt(box.left + box.width / 2, box.top - 1, el, null) ?? groundsAt(cx, cy, el, el);
-          if (g && !g.image) samples.push({ kind: "outline", what: name(el), color: s.borderTopColor, opacity: opacityOf(el), grounds: g.grounds, board: g.board, large: false });
+        const edged = edgeOf(el);
+        if (!edged) exclude("a patch without an edge");
+        else {
+          const line = css(edged);
+          const at = edged.getBoundingClientRect();
+          if (line.borderTopStyle !== "none" && Number.parseFloat(line.borderTopWidth) > 0) {
+            const g = groundsAt(at.left + at.width / 2, at.top - 1, edged, null) ?? groundsAt(at.left + at.width / 2, at.top + at.height / 2, edged, edged);
+            if (g && !g.image) samples.push({ kind: "outline", what: name(el), color: line.borderTopColor, opacity: opacityOf(edged), grounds: g.grounds, board: g.board, large: false });
+          }
         }
       }
 
