@@ -225,6 +225,8 @@ export type OpRefusal = { code: RefusalCode; message: string; text: string };
 
 export type PendingOp = {
   n: number;
+  /** The number `dispatch` gave its sender, where the op goes again under another. */
+  first?: number;
   op: ClientOp;
   /** When the op was made, in the store clock's milliseconds. */
   at: number;

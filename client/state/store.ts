@@ -1366,6 +1366,10 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
     return { list: out, told };
   }
 
+  /** `p` as it goes again at the end of the queue. Its sender still knows it by its first number (takeBack, showOver). */
+  const renumbered = (p: PendingOp): PendingOp => ({ ...p, n: nextN++, first: p.first ?? p.n });
+  const isOp = (p: PendingOp, n: number): boolean => (p.first ?? p.n) === n && !p.takenBack;
+
   /** `p` once it no longer waits on the server's time, and with no ids named for its retry. */
   function unwaited(p: PendingOp): PendingOp {
     if (!p.waitClock) return p;
@@ -1427,7 +1431,7 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
    */
   function retryOf(p: PendingOp, named: readonly string[] | undefined): PendingOp | null {
     if (p.retried || newIdsIn(p.op).length === 0) return null;
-    return { ...p, n: nextN++, retried: true, waitClock: true, ...(named && named.length > 0 ? { named } : {}) };
+    return { ...renumbered(p), retried: true, waitClock: true, ...(named && named.length > 0 ? { named } : {}) };
   }
 
   /** What a refusal of `p` reads as: one for its ids' time, once its retry is spent, in ID_RETRY_FAILED's words. */
@@ -1851,10 +1855,10 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
 
     takeBack(n) {
       const { pending } = get();
-      if (!pending.some((p) => p.n === n && !p.takenBack)) return;
+      if (!pending.some((p) => isOp(p, n))) return;
       commit({
         pending: pending.map((p) => {
-          if (p.n !== n) return p;
+          if (!isOp(p, n)) return p;
           const next: PendingOp = { ...p, takenBack: true };
           if (wrote.has(p)) wrote.add(next);
           return next;
@@ -1867,10 +1871,10 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
 
     showOver(n, op) {
       const { pending } = get();
-      if (!pending.some((p) => p.n === n && !p.takenBack && (p.over ?? null) !== op)) return;
+      if (!pending.some((p) => isOp(p, n) && (p.over ?? null) !== op)) return;
       commit({
         pending: pending.map((p) => {
-          if (p.n !== n) return p;
+          if (!isOp(p, n)) return p;
           const { over: _was, ...rest } = p;
           const next: PendingOp = op === null ? rest : { ...rest, over: op };
           if (wrote.has(p)) wrote.add(next);
@@ -2238,7 +2242,7 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
       });
       if (again.length > 0) {
         // Never recorded, so never taken: it goes again under fresh ids, at the end of the queue, with the work it holds.
-        const queued = again.map((p) => ({ ...p, n: nextN++ }));
+        const queued = again.map(renumbered);
         const fresh = reminted([...get().pending, ...queued], (p) => (queued.includes(p) ? mintedOf(p.op) : []));
         commit({ pending: fresh.list });
         fresh.told();

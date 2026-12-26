@@ -121,8 +121,8 @@ export type KeptEdits = {
   /** The device's edits of other windows, and the windows that gave no answer. */
   others: readonly Stored[];
   readonly closed: Set<string>;
-  /** Those of closed windows whose writer has chosen, but whose op may still undo what they chose (mayLand). */
-  readonly chosen: Set<string>;
+  /** The versions of closed windows whose writer has chosen, but whose op may still undo what they chose (mayLand). */
+  readonly chosen: Map<string, number>;
   readonly awaited: Set<string>;
   readonly told: Set<string>;
   /** The edits that ask where they were typed, of which no message told. */
@@ -133,7 +133,7 @@ export type KeptEdits = {
 };
 
 export function createKeptEdits(): KeptEdits {
-  return { store: createStore(() => ({ edits: [], loose: new Set<string>(), open: false })), me: uuidv7(), own: new Map(), others: [], closed: new Set(), chosen: new Set(), awaited: new Set(), told: new Set(), untold: new Set(), place: null, timer: undefined };
+  return { store: createStore(() => ({ edits: [], loose: new Set<string>(), open: false })), me: uuidv7(), own: new Map(), others: [], closed: new Set(), chosen: new Map(), awaited: new Set(), told: new Set(), untold: new Set(), place: null, timer: undefined };
 }
 
 export const keptEditsSlot = scopeSlot<KeptEdits>(createKeptEdits, (kept) => clearTimeout(kept.timer));
@@ -227,8 +227,8 @@ function publish(kept: KeptEdits, host: EditHost): void {
   const left = [...kept.own.values()];
   const replaced = new Set(left.flatMap((o) => o.instead.map((e) => e.id)));
   const room = host.room.getState().confirmed;
-  const waits = (e: KeptEdit) => room !== null && mayLand(room, e) && (kept.chosen.has(e.id) || holds(room, e));
-  const theirs = kept.others.flatMap(({ edit: e }) => (!kept.closed.has(e.by) || waits(e) ? [] : e.sent ? { ...e, sent: null, why: CLOSED } : e));
+  const waits = ({ edit: e, rev }: Stored) => room !== null && mayLand(room, e) && (kept.chosen.get(e.id) === rev || holds(room, e));
+  const theirs = kept.others.filter((e) => kept.closed.has(e.edit.by) && !waits(e)).map(({ edit: e }) => (e.sent ? { ...e, sent: null, why: CLOSED } : e));
   const edits = [...left.map((o) => o.edit), ...theirs].filter((e) => !replaced.has(e.id));
   const asked = unsavedOf(kept.store.getState().edits);
   kept.store.setState({ edits, loose: new Set(left.filter((o) => o.stored?.edit !== o.edit).map((o) => o.edit.id)) });
@@ -324,7 +324,15 @@ export function saveEdit(kept: KeptEdits, host: EditHost, written: Written, how:
   if (!out) return go(kept, host, fresh, room);
   const joined = room && joinedWith(room, edit);
   if (!room || !joined || exposed(room, fresh.edit, joined).length > 0) return ask(kept, host, fresh);
-  const parts: KeptParts = { ...out.edit.parts, ...partsFrom(partsOf(joined).map(([part, { base, mine }]) => [part, { base: out.edit.parts[part]?.base ?? base, mine }])) };
+  // The page may not show yet what is on its way, so this joins what that edit holds and not what the page shows.
+  const over: [SavedPart, { base: unknown; mine: unknown }][] = [];
+  for (const [part, { base, mine: typed }] of partsOf(joined)) {
+    const was = out.edit.parts[part];
+    const all = was ? joinPart(part, base, was.mine, typed) : { value: typed };
+    if (all === null) return ask(kept, host, fresh);
+    over.push([part, { base: was ? was.base : base, mine: all.value }]);
+  }
+  const parts: KeptParts = { ...out.edit.parts, ...partsFrom(over) };
   const typed: KeptEdit = { ...out.edit, at: fresh.edit.at, name: edit.name, parts, seen: [...pageLeft(out.edit.seen, edit.parts), ...seen] };
   const top = onTop(typed);
   const moved = differs(room, edit);
@@ -514,7 +522,7 @@ export function judge(kept: KeptEdits, host: EditHost): void {
     });
     publish(kept, host);
   }
-  for (const { edit } of kept.others) if (kept.chosen.has(edit.id) && !mayLand(room, edit)) drop(kept, host, edit);
+  for (const { edit, rev } of kept.others) if (kept.chosen.get(edit.id) === rev && !mayLand(room, edit)) drop(kept, host, edit);
   for (const edit of unsavedOf(kept.store.getState().edits)) if (holds(room, edit)) drop(kept, host, edit);
   const found = kept.store.getState().edits.filter((e) => e.by !== kept.me && !kept.told.has(e.id));
   for (const { id } of found) kept.told.add(id);
@@ -682,9 +690,9 @@ export function settleEdit(kept: KeptEdits, host: EditHost, edit: KeptEdit, choi
   // As in `go`: what this page shows may still be on its way.
   const parts = isEmpty(shown) && confirmed ? (chosen(confirmed, edit, choice) ?? edit.parts) : shown;
   // A correction that this leaves as the room has it waits for the op it corrects.
-  const theirs = kept.others.find((e) => e.edit.id === edit.id)?.edit;
-  const waits = !!theirs && !!confirmed && mayLand(confirmed, theirs) && Object.keys(onTop(theirs)).some((part) => part in theirs.sent! && !(part in parts));
-  if (waits) kept.chosen.add(edit.id);
+  const theirs = kept.others.find((e) => e.edit.id === edit.id);
+  const waits = !!theirs && !!confirmed && mayLand(confirmed, theirs.edit) && Object.keys(onTop(theirs.edit)).some((part) => part in theirs.edit.sent! && !(part in parts));
+  if (waits) kept.chosen.set(edit.id, theirs.rev);
   if (isEmpty(parts)) {
     if (waits) publish(kept, host);
     else drop(kept, host, edit);

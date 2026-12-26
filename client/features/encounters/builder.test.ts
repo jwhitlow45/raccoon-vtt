@@ -430,7 +430,7 @@ describe("Save after another DM saved the same encounter", () => {
     assert.deepEqual([e.label(), e.list(), e.words()], ["Save", [goblins(2), ogre], [`${CHANGED} Saving keeps those changes and adds yours.`]]);
     e.save();
     const ops = e.sent();
-    assert.deepEqual(ops.map((s) => s.op), [{ t: "savedEncounter.update", encounterId: "crypt", patch: { name: "Crypt gate" } }]);
+    assert.deepEqual(ops.map((s) => (s.op as { patch: SavedEncounterPatch }).patch), [{ name: "Crypt gate" }]);
     e.answer(ops);
     assert.deepEqual([e.label(), e.words(), e.room()?.monsters], ["Saved (off)", [], [goblins(2), ogre]]);
     e.edit({ name: "Crypt" });

@@ -304,6 +304,23 @@ describe("a save whose answer never comes", () => {
     }
   });
 
+  test("and which the page no longer shows, as it hears of the room anew, is joined by what is typed by then", () => {
+    for (const [typed, held] of [
+      ["zero\none\ntwo\nthree", ["zero\none\ntwo\nthree\nfour"]],
+      ["one\ntwo\nother", ["one\ntwo\nmine", "one\ntwo\nother"]],
+    ] as const) {
+      const w = new Window(new Server());
+      w.save(held.length > 1 ? held[0] : "one\ntwo\nthree\nfour");
+      w.expire();
+      w.greets();
+      assert.equal(w.shown(), START);
+      w.save(typed);
+      assert.deepEqual(mineOf(w.device.edits()), held);
+      w.connect();
+      assert.deepEqual([mineOf(w.unsaved()), w.waiting.length], [held, 0]);
+    }
+  });
+
   test("and which was not sent yet goes out as the connection comes back", () => {
     const w = new Window(new Server());
     w.drop();
@@ -372,6 +389,29 @@ describe("a new thing", () => {
     settle(again, "mine");
     again.answerAll();
     assert.deepEqual([made(again).map((m) => m.ac), again.device.items.size, again.says()], [[12], 0, []]);
+  });
+
+  test("sent again under another number shows what is typed on top of it, and is taken back with its edit", () => {
+    const server = new Server();
+    const w = new Window(server);
+    const names = () => Object.values(w.room.getState().view!.monsters).map((m) => m.name).sort();
+    makes(w);
+    server.refusesIds = true;
+    w.lands();
+    // The refusal comes, and the room's time, which the op waits for, does not yet.
+    w.online = false;
+    w.hear();
+    w.online = true;
+    w.saves({ name: { base: "Moss Owl", mine: "Mire Owl" } }, {}, draftsEdits(w.kept, "").out!.target, "Moss Owl");
+    assert.deepEqual(names(), ["Dire Wolf", "Mire Owl"]);
+    // As another window that settles it does.
+    w.device.items.clear();
+    w.look();
+    assert.deepEqual([names(), w.unsaved()], [["Dire Wolf"], []]);
+    server.refusesIds = false;
+    w.clock.advance(60_000);
+    w.answerAll();
+    assert.deepEqual([made(w), w.sent.map((op) => op.t)], [[], ["monster.create", "none"]]);
   });
 
   test("whose answer was lost is made once", () => {
