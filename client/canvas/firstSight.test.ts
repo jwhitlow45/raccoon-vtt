@@ -517,9 +517,12 @@ class Page {
     const fingers = path[0]!.length;
     this.#holds++;
     this.#slip = { x: 0, y: 0 };
-    // How far the hand has the map along with it, whatever a pinch takes the fingers apart.
+    // How far the hand has the map along with it, whatever a pinch moves the fingers against each other.
     const [first, second = first] = path[0]!;
-    const along = (a: Point, b: Point) => long(minus({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 })) - Math.abs(long(minus(a, b)) - long(minus(first, second))) / 2;
+    const along = (a: Point, b: Point) => {
+      const [one, two] = [minus(a, first), minus(b, second)];
+      return (long({ x: one.x + two.x, y: one.y + two.y }) - long(minus(one, two))) / 2;
+    };
     const drags = path.some(([a, b = a], i) => along(a, b) > TAP_SLOP_PX || (fingers === 2 && i > 0 && along(a, path[i - 1]![1]!) > TAP_SLOP_PX));
     for (let id = 0; id < fingers; id++) this.#gesture.down(id, path[0]![id]!, this.camera, true);
     const moved: boolean[] = [];
@@ -1390,7 +1393,7 @@ describe("what goes out of a DM's map", () => {
       const was = dm.out()!;
       dm.pane({ x: 20, y: 13 });
       const [a, b] = [{ x: 140, y: 400 }, { x: 240, y: 420 }];
-      dm.fingers([a, b], [a, { x: 290, y: 420 }], [a, { x: 340, y: 420 }]);
+      dm.fingers([a, b], [a, { x: 240, y: 490 }], [a, { x: 240, y: 560 }]);
       const pinched = dm.out()!;
       assert.ok(long(minus(pinched.at, was.at)) < 1e-6 && pinched.live.camera.scale > was.live.camera.scale * 1.5, "in place");
       dm.fingers([a, b], [{ x: 140, y: 380 }, { x: 240, y: 400 }], [{ x: 140, y: 360 }, { x: 240, y: 380 }]);
@@ -1698,12 +1701,12 @@ function gesture(r: R, pages: readonly Page[], square?: Point): boolean[] {
   const how = pick(r, ["wheel", "pinch", "pan", "key"] as const);
   const [factor, back] = [pick(r, [0.3, 0.7, 0.9, 1.2, 2.5]), pick(r, [0.5, 1, 1.6])];
   const [dx, dy] = [int(r, -60, 60) || 5, int(r, -60, 60)];
-  // In past the end and back out within one pinch, the fingers' middle shifted along.
+  // In past the end and back out within one pinch, the fingers' middle shifted along, by no whole px so that no finger stops right on a drag's 8.
   const apart = (ratio: number, shift: number): [Point, Point] => [{ x: at.x - 50 * ratio + shift, y: at.y }, { x: at.x + 50 * ratio + shift, y: at.y }];
   return pages.map((dm) => {
     if (how === "key") return dm.key(factor);
     if (how === "wheel") return dm.wheel(factor, at);
-    const path: [Point, Point?][] = how === "pan" ? [[at], [{ x: at.x + dx, y: at.y }], [{ x: at.x + dx, y: at.y + dy }]] : [apart(1, 0), apart(factor, 0), apart(factor * back, dx)];
+    const path: [Point, Point?][] = how === "pan" ? [[at], [{ x: at.x + dx, y: at.y }], [{ x: at.x + dx, y: at.y + dy }]] : [apart(1, 0), apart(factor, 0), apart(factor * back, dx + 0.3)];
     return dm.fingers(...path).some(Boolean);
   });
 }

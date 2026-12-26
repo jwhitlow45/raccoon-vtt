@@ -344,6 +344,11 @@ describe("camera gesture", () => {
       ["a slow short pan", [by(a, 9), by(b, 9)], true],
       ["a pinch that travels along", [by(a, 35), by(b, 165)], true],
     ];
+    // One finger rests while the other comes nearer or goes away, straight or at an angle.
+    for (const deg of [0, 45, 90, 135, 180]) for (const far of [13, 80]) {
+      const [x, y] = [Math.cos((deg * Math.PI) / 180) * far, Math.sin((deg * Math.PI) / 180) * far];
+      rows.push([`the first resting, ${far} px at ${deg} degrees`, [a, by(b, x, y)], false], [`the second resting, ${far} px at ${deg} degrees`, [by(a, x, y), b], false]);
+    }
     for (const [what, end, want] of rows) for (const steps of [1, 400]) assert.equal(drags([a, b], end, steps), want, `${what}, in ${steps} steps`);
     const back = new CameraGesture();
     back.down(1, a, cam, true);

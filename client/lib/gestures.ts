@@ -29,6 +29,9 @@ export function midpoint(a: Point, b: Point): Point {
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
 }
 
+/** The way from one point to another. */
+const between = (a: Point, b: Point): Point => ({ x: b.x - a.x, y: b.y - a.y });
+
 /**
  * - `pan`: one pointer that went down on empty map. It drags the camera.
  * - `tool`: one pointer that went down on something (a token). Konva owns it.
@@ -51,7 +54,7 @@ type Held = { cam: Camera; others: Camera };
 type Baseline =
   | { kind: "none" }
   | ({ kind: "pan"; start: Point } & Held)
-  | ({ kind: "pinch"; mid: Point; dist: number } & Held);
+  | ({ kind: "pinch"; mid: Point; dist: number; apart: Point } & Held);
 
 export class CameraGesture {
   readonly pointers = new Map<number, Point>();
@@ -102,10 +105,10 @@ export class CameraGesture {
     }
     if (this.mode === "pinch" && this.base.kind === "pinch") {
       const [a, b] = [...this.pointers.values()];
-      const { others, dist, mid } = this.base;
+      const { others, dist, mid, apart } = this.base;
       const now = { mid: midpoint(a!, b!), dist: distance(a!, b!) };
-      // A finger that rests while the other pinches takes the middle along by half of what their distance changes, and drags nothing.
-      this.drags ||= distance(now.mid, mid) - Math.abs(now.dist - dist) / 2 > TAP_SLOP_PX;
+      // Whichever way one finger goes while the other rests, the middle goes half of it along, and that drags nothing.
+      this.drags ||= distance(now.mid, mid) - distance(between(a!, b!), apart) / 2 > TAP_SLOP_PX;
       return { cam: pinchCamera(this.base, now, this.minScale), grip: { others, factor: dist > 0 ? now.dist / dist : 1, drags: this.drags } };
     }
     return null;
@@ -158,7 +161,7 @@ export class CameraGesture {
       this.base = { kind: "pan", cam, others: this.others(cam), start: points[0]! };
     } else if (points.length === 2) {
       this.mode = "pinch";
-      this.base = { kind: "pinch", cam, others: this.others(cam), mid: midpoint(points[0]!, points[1]!), dist: distance(points[0]!, points[1]!) };
+      this.base = { kind: "pinch", cam, others: this.others(cam), mid: midpoint(points[0]!, points[1]!), dist: distance(points[0]!, points[1]!), apart: between(points[0]!, points[1]!) };
     } else {
       this.mode = "ignored";
       this.base = { kind: "none" };

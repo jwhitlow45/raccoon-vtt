@@ -1283,7 +1283,7 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
         await touches.end();
       };
       const rests = { x: 90, y: 300 };
-      const pinched = await after(() => fingers([rests, rests], [{ x: 190, y: 380 }, { x: 240, y: 420 }]));
+      const pinched = await after(() => fingers([rests, rests], [{ x: 190, y: 380 }, { x: 120, y: 490 }]));
       assert.ok(pinched.cam.scale > opened.scale * 1.2, `the pinch zooms: ${pinched.cam.scale} after ${opened.scale}`);
       assert.equal(pinched.sent, undefined);
       assert.deepEqual(await restingCamera(player), stood);
