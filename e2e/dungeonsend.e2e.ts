@@ -256,7 +256,8 @@ describe("dungeon send past the burst", { concurrency: false }, () => {
     dmContext = await browser.newContext({ viewport: DESKTOP });
     dm = await dmContext.newPage();
     dmCdp = await dmContext.newCDPSession(dm);
-    consoles.dm.attach(dm);
+    // The check reads every string of every op, about 10 ms of the dispatch task under the slowdown.
+    consoles.dm.attach(dm, { timed: true });
     await dmSocket.attach(dmContext, dm);
   });
 

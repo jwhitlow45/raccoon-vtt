@@ -526,11 +526,12 @@ export class ConsoleWatch {
     this.label = label;
   }
 
-  attach(page: Page): void {
+  /** `timed` is for a page whose tasks the test times: it runs without the new-id check, which no person's page runs. */
+  attach(page: Page, how: { timed?: boolean } = {}): void {
     void pacePresses(page);
     // The store's new-id check (client/state/store.ts NEW_ID_CHECK_FLAG) on in every page a run reads, from its next
     // load: an op that first brings an id the page made outside a field of a new thing's id logs an error here.
-    void page.addInitScript(() => {
+    if (!how.timed) void page.addInitScript(() => {
       try {
         localStorage.setItem("raccoon:newIdCheck", "1");
       } catch {
