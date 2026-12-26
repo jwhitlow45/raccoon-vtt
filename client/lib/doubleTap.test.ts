@@ -825,6 +825,32 @@ describe("a place that something left by itself", () => {
     assert.equal(p.echoed(), false);
   });
 
+  test("on the map where the last press before it was too is heard whole, down and up, and its tap means nothing", () => {
+    for (const end of ["pointerup", "pointercancel"]) {
+      const p = page();
+      const question = new Box(p.body, "div");
+      p.now.under = question;
+      assert.equal(p.tap(1000), true, "a tap on the question's own words");
+      question.gone = true;
+      quietPlace(LEFT, 1100, false);
+      p.now.under = new Box(p.body, "[data-press-ground]");
+      /** The fingers the map believes in. */
+      let fingers = 0;
+      const at = { clientX: SPOT.x + 10, pointerType: "touch" };
+      if (p.send("pointerdown", 1200, p.now.under, at)) fingers++;
+      assert.equal(p.echoed(), true);
+      assert.equal(fingers, 1);
+      if (p.send(end, 1240, p.now.under, at)) fingers--;
+      assert.equal(fingers, 0, `the map hears ${end}`);
+    }
+  });
+
+  test("a press under way on the map as something over it left is let go there too", () => {
+    const p = page();
+    p.now.under = new Box(p.body, "[data-press-ground]");
+    assert.equal(p.tap(900, {}, p.now.under, "touch", 200, () => quietPlace(LEFT, 1000, false)), true);
+  });
+
   test("never keeps a press from what always takes one", () => {
     const p = page();
     p.now.under = new Box(p.body, "button [data-press-always]");
@@ -832,6 +858,7 @@ describe("a place that something left by itself", () => {
     quietPlace(LEFT, 1000, true);
     assert.equal(p.tap(1100), true);
     assert.equal(p.key(1200, "Enter"), true);
+    assert.equal(p.tap(1300, {}, p.now.under, "touch", 200, () => quietPlace(LEFT, 1400, false)), true, "nor from its end");
   });
 
   test("holds Enter and Space as long where it had the focus, until another key steers them, and a space typed in a field is typed", () => {

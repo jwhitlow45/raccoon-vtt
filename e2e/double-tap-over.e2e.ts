@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { uuidv7 } from "#shared/ids.ts";
 import { actor, ana, anaContext, at, browser, deskWatch, dm, dmContext, dmSocket, doubleTapFile, enter, goblinUnder, hearClicks, HELD_S, middleOf, openSetTime, openSheet, openThorn, ops, reached, RIG, run, server, sessionOf, SETTLED_MS, shots, SMALL, standsAt, state, TALL, tap, TAPS_APART_S, tapSpotTwice, tapTwice, thorn, touch, type Spot } from "./doubleTapRoom.ts";
-import { barControl, expandBar, multiSelect, openPage, openSideTab, OpSocket, pagePoint, pickOption, pressFit, readCamera, sceneGroupFold, tapCell, waitFor } from "./harness.ts";
+import { askSceneDelete, barControl, expandBar, multiSelect, openPage, openSideTab, OpSocket, pagePoint, pickOption, pressFit, readCamera, sceneGroupFold, tapCell, waitFor } from "./harness.ts";
+import { PRESS_AGAIN_MS } from "../client/lib/pressAgain.ts";
 import { pressFast } from "./helpers/pace.ts";
 import { foldLine, openGroup } from "./helpers/groups.ts";
 
@@ -52,6 +53,8 @@ import { foldLine, openGroup } from "./helpers/groups.ts";
  *   out again, and quick taps on two side by side add both.
  * - DO33: a creature dragged away with the second press goes, and a tap on the
  *   spot it left counts.
+ * - DO35: a tap on the map where a question over the page has just closed by
+ *   itself leaves no finger behind there, so the next drag moves the map.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus 93. The other environment
  * variables are the smoke run's (smoke.e2e.ts).
@@ -472,6 +475,36 @@ doubleTapFile("double tap: nothing that came up under the first tap is pressed b
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [], timestamp: start + 0.1 });
     await waitFor("the drag to erase it", () => (state().drawings[drawing] ? null : true), 3_000);
     await tap(dm.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Select/ }));
+  });
+
+  test("do-35. a tap on the map where another device's change has just closed a question over the page leaves no finger on it: the next drag moves the map and keeps its zoom", async () => {
+    await at(dm, { width: 1280, height: 800 }, 1);
+    await openSideTab(dm, "Scenes");
+    const vault = uuidv7();
+    await ops.send({ t: "scene.create", scene: { id: vault, name: "Vault", bounds: { w: 20, h: 20 } } });
+    try {
+      const question = await askSceneDelete(dm, "Vault");
+      // The last press before it goes is on the question itself, over the map.
+      const spot = await middleOf(question.getByRole("heading"));
+      await touch(dm, spot, Date.now() / 1000);
+      await dm.waitForTimeout(200);
+      await ops.send({ t: "scene.delete", sceneId: vault });
+      await question.waitFor({ state: "detached" });
+      const closed = Date.now();
+      assert.match(await standsAt(dm, spot), / @ the map$/);
+      await touch(dm, spot, Date.now() / 1000);
+      assert.ok(Date.now() - closed < PRESS_AGAIN_MS, "the tap came while the place takes none, else this step shows nothing");
+      await dm.waitForTimeout(SETTLED_MS);
+      await pagePoint(dm, { w: 0, h: 0 }, { x: 0, y: 0 });
+      const before = (await readCamera(dm))!;
+      await dragAt(spot, Date.now() / 1000, { x: -80, y: 0 });
+      await dm.waitForTimeout(300);
+      const after = (await readCamera(dm))!;
+      assert.equal(after.scale, before.scale, "one finger is no pinch");
+      assert.ok(before.x - after.x > 50, `the map went with the finger: from ${before.x} to ${after.x}`);
+    } finally {
+      if (dmSocket.state!.scenes[vault]) await ops.send({ t: "scene.delete", sceneId: vault });
+    }
   });
 
   test("do-31. two taps on a creature near a phone's lower edge keep it picked, though the map slides up for its card, and a second press that drags still moves the map", async () => {

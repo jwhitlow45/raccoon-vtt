@@ -241,6 +241,8 @@ export function refuseDoubleTaps(host: EventTarget = window, elementAt: ElementA
   let refusing = false;
   /** Set while the map hears a press whose tap means nothing. */
   let echoing = false;
+  /** Set while a press is down that ends as it began, whatever goes meanwhile: one the map has heard, which would go on believing in a finger, or one on what is never refused. */
+  let endsHeard = false;
   let refusedClickAt = Number.NEGATIVE_INFINITY;
   let refusedKey: string | null = null;
   quiets = [];
@@ -291,9 +293,12 @@ export function refuseDoubleTaps(host: EventTarget = window, elementAt: ElementA
     const control = controlOf(target);
     const near = reach(e);
     const second = () => soon(e.timeStamp) && last!.spot !== null && apart({ x, y }, last!.spot) <= reachOn(control, near, e.timeStamp - last!.at) && !meant(last!, target, { x, y }, elementAt);
-    const refused = !isAlwaysPressed(target) && (quietAt(e.timeStamp).some((q) => holds(q.box, { x, y })) || second());
     // A bar of buttons may stand in the map's own element.
-    echoing = refused && control === null && under(target).place?.matches("[data-press-ground]") === true;
+    const onMap = control === null && under(target).place?.matches("[data-press-ground]") === true;
+    const always = isAlwaysPressed(target);
+    const refused = !always && (quietAt(e.timeStamp).some((q) => holds(q.box, { x, y })) || second());
+    endsHeard = onMap || always;
+    echoing = refused && onMap;
     refusing = refused && !echoing;
     if (echoing) echoes.add(event);
     if (refusing) refuse(e);
@@ -311,7 +316,7 @@ export function refuseDoubleTaps(host: EventTarget = window, elementAt: ElementA
     // A drag is no tap.
     if (apart({ x: e.clientX, y: e.clientY }, spot) > NEAR_PX) last = null;
     // What it was on left while it was down, and its click would go to what came up there.
-    else if (quiets.some((q) => q.since >= last!.at && holds(q.box, spot))) {
+    else if (!endsHeard && quiets.some((q) => q.since >= last!.at && holds(q.box, spot))) {
       refusing = true;
       refuse(e);
     } else if (!echoing) letGo(e.timeStamp, () => pointed(elementAt(spot.x, spot.y), spot, reach(e), e.timeStamp));
