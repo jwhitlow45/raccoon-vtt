@@ -242,7 +242,7 @@ describe("camera gesture", () => {
   test("one finger on empty map pans", () => {
     const g = new CameraGesture();
     assert.equal(g.down(1, { x: 10, y: 10 }, cam, true), "pan");
-    assert.deepEqual(g.move(1, { x: 30, y: 5 }), { cam: { x: 20, y: -5, scale: 50 }, grip: { others: 50, factor: 1 } });
+    assert.deepEqual(g.move(1, { x: 30, y: 5 }), { cam: { x: 20, y: -5, scale: 50 }, grip: { others: cam, factor: 1 } });
     assert.deepEqual(g.up(1, cam), { tapOnEmpty: false, held: false });
     assert.equal(g.mode, "idle");
   });
@@ -267,7 +267,7 @@ describe("camera gesture", () => {
     assert.equal(g.down(2, { x: 200, y: 100 }, cam, true), "pinch");
     const { cam: zoomed, grip } = g.move(2, { x: 300, y: 100 })!;
     close(zoomed.scale, 100);
-    assert.deepEqual(grip, { others: 50, factor: 2 });
+    assert.deepEqual(grip, { others: cam, factor: 2 });
     // The midpoint moved from 150 to 200 and the world point under it stayed.
     const pinned = toWorld(TOP_DOWN, screenToView(cam, { x: 150, y: 100 }));
     const under = toWorld(TOP_DOWN, screenToView(zoomed, { x: 200, y: 100 }));
@@ -288,19 +288,21 @@ describe("camera gesture", () => {
     assert.deepEqual(g.up(1, zoomed), { tapOnEmpty: false, held: false });
   });
 
-  test("a pinch and a pan carry the zoom the screens that follow had as their fingers landed, and a zoom past the limit its whole factor", () => {
+  test("a pinch and a pan carry what had gone out to the screens that follow as their fingers landed, and a zoom past the limit its whole factor", () => {
     const g = new CameraGesture();
     g.minScale = 40;
-    let theirs = 70;
+    const landed = { ...cam, scale: 70 };
+    const since = { ...cam, scale: 60 };
+    let theirs = landed;
     g.others = () => theirs;
     g.down(1, { x: 100, y: 100 }, cam, true);
     g.down(2, { x: 200, y: 100 }, cam, true);
-    theirs = 60;
+    theirs = since;
     const pinched = g.move(2, { x: 120, y: 100 })!;
     assert.equal(pinched.cam.scale, 40);
-    assert.deepEqual(pinched.grip, { others: 70, factor: 0.2 });
+    assert.deepEqual(pinched.grip, { others: landed, factor: 0.2 });
     g.up(2, pinched.cam);
-    assert.deepEqual(g.move(1, { x: 90, y: 100 })!.grip, { others: 60, factor: 1 }, "one finger left begins again from the zoom they have now");
+    assert.deepEqual(g.move(1, { x: 90, y: 100 })!.grip, { others: since, factor: 1 }, "one finger left begins again from what they have now");
   });
 
   test("three or more fingers are ignored, and going back to two re-baselines", () => {

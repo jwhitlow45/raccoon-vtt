@@ -711,16 +711,16 @@ export function MapStage(props: {
     if (size) gestureRef.current.minScale = farthest(size);
   }, [size, scene, shown, lowPower]);
   /** Tells what goes out of a DM's map (ownView.ts) that a hand is about to take it from `from` to `to`, and says whether that moves this map or theirs. */
-  const gripsRef = useRef<(from: Camera, to: Camera, grip: Grip, viewport: Size) => boolean>(null!);
-  gripsRef.current = (from, to, grip, viewport) => {
+  const gripsRef = useRef<(from: Camera, to: Camera, grip: Grip, viewport: Size, keep: (c: Camera, was: Camera, clear: Insets) => Camera) => boolean>(null!);
+  gripsRef.current = (from, to, grip, viewport, keep) => {
     // Raised ground only ever lets a map go further out, so the players' is read once the zoom is past the end it has without any.
-    const least = grip.factor === 1 || grip.others * grip.factor >= farthestOver(viewport, 0) ? MIN_SCALE : farthest(viewport, true);
-    return ownView.grips(placeRef.current({ camera: from, viewport, view: shownRef.current }), to, grip, least);
+    const least = grip.factor === 1 || grip.others.scale * grip.factor >= farthestOver(viewport, 0) ? MIN_SCALE : farthest(viewport, true);
+    return ownView.grips(placeRef.current({ camera: from, viewport, view: shownRef.current }), to, grip, least, keep);
   };
   useEffect(() => {
     // Without a creature of the party's the others see the whole map until a hand moves this one, and from there on what lies in its middle at a readable zoom, as here.
-    const first = (at: Size) => firstFitRef.current(at, firstSightRef.current(true), coversRef.current(at, "fresh", false)).cam.scale;
-    if (role === "dm") gestureRef.current.others = (cam) => ownView.zoom(cam, () => first(sizeRef.current!));
+    const first = (at: Size) => firstFitRef.current(at, firstSightRef.current(true), coversRef.current(at, "fresh", false)).cam;
+    if (role === "dm") gestureRef.current.others = (cam) => ownView.theirs(cam, () => first(sizeRef.current!));
   }, [ownView, role]);
 
   /*
@@ -1535,11 +1535,12 @@ export function MapStage(props: {
     const s = sizeRef.current;
     const clear = s && scope.get(barDockSlot).getState().bar?.mode === "span" ? besideWindowRef.current(s, "drawn") : insetsRef.current;
     const from = pendingCamRef.current ?? camRef.current ?? undefined;
-    const next = s ? keepInView(wanted, s, sceneRef.current.bounds, clear, 64, from, groundMapOf(shownRef.current)) : wanted;
+    const keep = (c: Camera, was?: Camera, within = clear) => (s ? keepInView(c, s, sceneRef.current.bounds, within, 64, was, groundMapOf(shownRef.current)) : c);
+    const next = keep(wanted, from);
     const still = from !== undefined && heldCamera(next, from);
     pendingCamRef.current = still ? from : next;
     const gripped = by !== "app" && role === "dm" && from && s;
-    const moved = gripped ? gripsRef.current(from, next, by, s) : !still;
+    const moved = gripped ? gripsRef.current(from, next, by, s, keep) : !still;
     if (moved && !gripped) movesRef.current(by === "app" ? by : "hand", from ?? null, null);
     // Such a move ends the fit and what it lent for good, even one that comes back to the very same spot.
     if (moved) {

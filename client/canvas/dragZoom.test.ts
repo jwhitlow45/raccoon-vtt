@@ -8,7 +8,8 @@ import { zoomWhileIdle } from "./dragZoom.ts";
 // real mid-drag, so this covers the rule itself.
 const camera: Camera = { x: 100, y: 100, scale: 40 };
 const anchor = { x: 200, y: 200 };
-const limits = (minScale: number) => ({ minScale, others: () => 60 });
+const theirs: Camera = { x: 7, y: 8, scale: 60 };
+const limits = (minScale: number) => ({ minScale, others: () => theirs });
 
 for (const [name, factor] of [["wheel", wheelZoomFactor(-100, 0, false)], ["keys", 1.2]] as const) test(`FU39-B: ${name} keeps a token drag's grip zoom, then zooms once the drag ends`, () => {
   assert.equal(zoomWhileIdle(true, camera, anchor, factor, limits(1)), null, "nothing moves the grip's camera during a token drag");
@@ -25,5 +26,5 @@ test("FU39-B: no camera yet means nothing to zoom", () => {
 test("FU39-B: the minimum scale still bounds a zoom out, and what goes out hears of the whole factor", () => {
   const out = zoomWhileIdle(false, { x: 0, y: 0, scale: 5 }, anchor, 0.1, limits(4))!;
   assert.equal(out.cam.scale, 4);
-  assert.deepEqual(out.grip, { others: 60, factor: 0.1 });
+  assert.deepEqual(out.grip, { others: theirs, factor: 0.1 });
 });

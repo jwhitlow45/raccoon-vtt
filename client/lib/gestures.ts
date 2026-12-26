@@ -39,12 +39,12 @@ export type GestureMode = "idle" | "pan" | "tool" | "pinch" | "ignored";
 
 /**
  * What a hand's zoom asks of the screens that follow this map
- * (canvas/ownView.ts): `factor` times the zoom they had as it took hold,
- * `others`, before any limit.
+ * (canvas/ownView.ts): `factor` times the zoom of `others`, the camera that
+ * went out to them as it took hold, before any limit.
  */
-export type Grip = { others: number; factor: number };
+export type Grip = { others: Camera; factor: number };
 
-type Held = { cam: Camera; others: number };
+type Held = { cam: Camera; others: Camera };
 type Baseline =
   | { kind: "none" }
   | ({ kind: "pan"; start: Point } & Held)
@@ -55,8 +55,8 @@ export class CameraGesture {
   mode: GestureMode = "idle";
   /** How far a pinch may zoom out: the scene's own floor (camera.ts sceneMinScale). */
   minScale = MIN_SCALE;
-  /** The zoom the screens that follow this map have while it is at `cam`. */
-  others: (cam: Camera) => number = (cam) => cam.scale;
+  /** What goes out to the screens that follow this map while it is at `cam`. */
+  others: (cam: Camera) => Camera = (cam) => cam;
   private base: Baseline = { kind: "none" };
   /** Whether the gesture so far can still be a tap: one pointer, never past the slop. */
   private tapCandidate = false;

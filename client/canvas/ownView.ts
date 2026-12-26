@@ -72,9 +72,9 @@ export class OwnView {
     if (by !== "fits") this.#byHand = by === "hand";
   }
 
-  /** The zoom the others have while this map stands at `camera`. `first` is the one of a first view by what every player knows, since this screen's can stand by more until a hand moves it: a creature the DM hid, its window, raised ground. */
-  zoom(camera: Camera, first: () => number): number {
-    return this.#byHand ? this.goes(camera).scale : first();
+  /** What the others have while this map stands at `camera`. `first` is a first view by what every player knows, since this screen's can stand by more until a hand moves it: a creature the DM hid, its window, raised ground. */
+  theirs(camera: Camera, first: () => Camera): Camera {
+    return this.#byHand ? this.goes(camera) : first();
   }
 
   /**
@@ -84,13 +84,17 @@ export class OwnView {
    * zooms by the same factor from the zoom it had, as far out as the ground
    * every player knows lets a hand go (`least`). So no zoom of theirs tells
    * of what this screen alone was fitted to, and it goes on where the DM's
-   * own is at its end. Says whether either map moves.
+   * own is at its end. `keep` holds that middle on the scene (lib/camera.ts
+   * keepInView), since this map can stand past the edge, as after a fit to
+   * such a hill. Says whether either map moves.
    */
-  grips({ floor, live, clear }: Place, cam: Camera, { others, factor }: Grip, least: number): boolean {
-    const scale = clampScale(others * factor, Math.min(least, others));
-    if (heldCamera(cam, live.camera) && scale === this.zoom(live.camera, () => others)) return false;
-    const middle = clearMiddle(live.viewport, clear(true));
-    this.moves("hand", floor, live.camera, { cam, out: scale === cam.scale ? cam : cameraAt(middle, screenToView(cam, middle), scale) });
+  grips({ floor, live, clear }: Place, cam: Camera, { others, factor }: Grip, least: number, keep: (c: Camera, was: Camera, clear: Insets) => Camera): boolean {
+    const was = this.theirs(live.camera, () => others);
+    const scale = clampScale(others.scale * factor, Math.min(least, others.scale));
+    if (heldCamera(cam, live.camera) && scale === was.scale) return false;
+    const within = clear(true);
+    const middle = clearMiddle(live.viewport, within);
+    this.moves("hand", floor, live.camera, { cam, out: keep(scale === cam.scale ? cam : cameraAt(middle, screenToView(cam, middle), scale), was, within) });
     return true;
   }
 
