@@ -7,6 +7,9 @@ import type { ReactElement, ReactNode } from "react";
 import { theme } from "../lib/theme.ts";
 import { tokenPattern } from "../components/testing/tokenPattern.ts";
 
+// Request a roll reads the size of the window as it is first drawn. A phone held sideways has the DC in the held form, not in the foot.
+Object.assign(globalThis, { window: { innerWidth: 844, innerHeight: 390, matchMedia: () => ({ matches: false }), addEventListener() {} } });
+
 const { createElement, isValidElement, cloneElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { drawn } = await import("../components/testing/drawn.ts");
@@ -107,8 +110,8 @@ function checkSite(name: string, draw: () => ReactNode, named: { off?: string[];
 
 describe("the sites that hold a group of controls draw it off through Held (LOCKED-LOOK)", () => {
   checkSite("the roll request sheet", () => drawn(RequestSheet as never, { from: { kind: "free" }, onClose() {} } as never, inRoom), {
-    off: ["Skill check", "DC"],
-    options: ["Saving throw", "Ability check"],
+    off: ["DC"],
+    options: ["Saving throw", "Ability check", "Skill check"],
   });
 
   checkSite(

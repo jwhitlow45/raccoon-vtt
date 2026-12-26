@@ -312,7 +312,7 @@ describe("an amount a roll filled in lands on a creature once", () => {
         shown: () => form.words,
       };
     };
-    const chip = (name: string) => page.page.body.all().find((n) => n.type === "button" && n.props["data-disabled-look"] !== undefined && n.words === name) ?? page.page.body.all().find((n) => n.type === "button" && n.words === name);
+    const chip = (name: string) => page.page.body.all().find((n) => n.type === "button" && n.shown === name);
     const setView = (next: Partial<RoomState>) => page.settled(() => store.setState((s) => ({ view: { ...s.view, ...next } })));
     return {
       page, sent, scope, entry, setView, store,

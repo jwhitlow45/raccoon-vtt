@@ -32,22 +32,23 @@ const SOONS_MS = [0, 120, 350];
 
 const PIXEL = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
-/** Keeps when a card that was not there yet first shows, on the page's own clock, and when each press after it was let go, whatever becomes of it. */
-async function watchFor(page: Page, selector: string): Promise<void> {
+/** Keeps when a card that was not there yet first shows, or what stands there first reads `words`, on the page's own clock, and when each press after it was let go, whatever becomes of it. */
+async function watchFor(page: Page, selector: string, words: string): Promise<void> {
   await page.evaluate(`(() => {
     const seen = (window.e2eSeen = { at: null, presses: [] });
     let shows;
     window.e2eShows = new Promise((done) => (shows = done));
     window.e2eStopSeeing?.();
-    const stood = new Set(document.querySelectorAll(${JSON.stringify(selector)}));
+    const drawn = () => [...document.querySelectorAll(${JSON.stringify(selector)})].filter((e) => e.textContent.includes(${JSON.stringify(words)}));
+    const stood = new Set(drawn());
     const look = () => {
-      const el = [...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => !stood.has(e));
+      const el = drawn().find((e) => !stood.has(e));
       if (seen.at !== null || !el || el.getClientRects().length === 0) return;
       seen.at = performance.now();
       shows();
     };
     const watcher = new MutationObserver(look);
-    watcher.observe(document.documentElement, { childList: true, subtree: true, attributes: true });
+    watcher.observe(document.documentElement, { childList: true, subtree: true, attributes: true, characterData: true });
     const heard = (e) => seen.at !== null && seen.presses.push(e.timeStamp - seen.at);
     window.e2eStopSeeing = () => { watcher.disconnect(); window.removeEventListener("pointerup", heard, true); window.removeEventListener("keyup", heard, true); };
     window.addEventListener("pointerup", heard, true);
@@ -56,11 +57,11 @@ async function watchFor(page: Page, selector: string): Promise<void> {
   })()`);
 }
 
-/** Presses `spot` the moment what `selector` names shows, `soon` ms later, and checks that the press came within the card's first half second. */
-async function pressAsItComes(page: Page, selector: string, soon: number, bring: () => Promise<unknown>, press: (seconds: number) => Promise<void>): Promise<void> {
+/** Presses `spot` the moment what `selector` names shows, or reads `words`, `soon` ms later, and checks that the press came within the card's first half second. */
+async function pressAsItComes(page: Page, selector: string, soon: number, bring: () => Promise<unknown>, press: (seconds: number) => Promise<void>, words = ""): Promise<void> {
   await page.waitForTimeout(SETTLED_MS);
   await sessionOf(page);
-  await watchFor(page, selector);
+  await watchFor(page, selector, words);
   const shows = page.evaluate("window.e2eShows");
   await bring();
   await shows;
@@ -109,13 +110,14 @@ doubleTapFile("a card that comes up by itself takes no press unread", () => {
     assert.equal(active(), entry);
   };
 
-  test("un-1. a tap on its way elsewhere fails no save that has just been asked for, and Enter does not either", async () => {
+  test("un-1. a tap on its way elsewhere opens no way to fail a save that has just been asked for, and Enter does not either", async () => {
     await at(ana, TALL, 1);
     const card = ana.getByRole("dialog", { name: "The DM asks for a roll" });
+    const line = card.getByRole("button", { name: "Fail instead", exact: true });
     const fail = card.getByRole("button", { name: "Fail without rolling", exact: true });
     const first = await ask();
-    await fail.waitFor();
-    const spot = await middleOf(fail);
+    await line.waitFor();
+    const spot = await middleOf(line);
     await take(first);
     await card.waitFor({ state: "detached" });
     const comes = '[role="dialog"][aria-label="The DM asks for a roll"]';
@@ -123,19 +125,20 @@ doubleTapFile("a card that comes up by itself takes no press unread", () => {
     for (const soon of SOONS_MS) {
       await pressAsItComes(ana, comes, soon, async () => (last = await ask()), finger(ana, spot));
       assert.deepEqual(sent(last), [], `a press ${soon} ms after the card came sent a failed save`);
-      assert.ok(await fail.isVisible(), "and the card still waits for its answer");
+      assert.deepEqual([await line.isVisible(), await fail.isVisible()], [true, false], `a press ${soon} ms after the card came opened the way to fail it`);
       if (soon !== SOONS_MS.at(-1)) await take(last);
     }
+    await pressRead(line);
     await pressRead(fail);
     await waitFor("the save sent as failed once the card was read", () => (sent(last).length === 1 ? true : null), 5_000);
     await take(last);
     await card.waitFor({ state: "detached" });
 
     await pressAsItComes(ana, comes, 60, async () => (last = await ask()), async (seconds) => {
-      await fail.focus();
+      await line.focus();
       await enter(ana, seconds);
     });
-    assert.deepEqual(sent(last), [], "Enter sent a failed save");
+    assert.deepEqual([sent(last).length, await fail.isVisible()], [0, false], "Enter opened the way to fail it");
     await take(last);
   });
 
@@ -319,7 +322,7 @@ doubleTapFile("a card that comes up by itself takes no press unread", () => {
       await end.waitFor();
       const spot = await middleOf(end);
       await end.evaluate((el) => el.setAttribute("data-e2e-same", ""));
-      await pressAsItComes(ana, 'header[data-rvtt-topbar] button[aria-label*="Elm"]', soon, () => turnOf(rows.elm), finger(ana, spot));
+      await pressAsItComes(ana, "header[data-rvtt-topbar] [data-rvtt-strip-name]", soon, () => turnOf(rows.elm), finger(ana, spot), "Elm");
       assert.equal(active(), rows.elm, `a press ${soon} ms after Elm's turn came ended it`);
       assert.equal(await end.getAttribute("data-e2e-same"), "", "setup: End turn is a new button, so this step shows nothing");
     }

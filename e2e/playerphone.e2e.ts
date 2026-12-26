@@ -2031,6 +2031,8 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
       assert.ok(await wholeInReach(own), "the bar's End turn takes no tap");
       await shots.take(player, "qe-2-end-turn-own-bar");
 
+      // The turn that the DM began takes no press for its first half second.
+      await pressSettled();
       // One wait for both buttons: the second press while the first waits sends nothing more.
       const sentBefore = nextsSent();
       await player.evaluate(() => {
@@ -2213,8 +2215,8 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
         const end = player.locator("header").getByRole("button", { name: "End turn", exact: true });
         await end.waitFor();
         const pill = async () => ({ kind: await end.locator("[data-pill]").getAttribute("data-kind"), box: await end.locator("[data-pill]").boundingBox() });
-        /** The solid buttons in view that are not off. */
-        const solid = () => player.locator('[data-kind="main"]:not([data-off])').filter({ visible: true }).evaluateAll((all) => (all as unknown as { innerText: string }[]).map((el) => el.innerText.trim().replace(/\s+/g, " ")));
+        /** The solid buttons in view that are not off, on the map and in the top bar: the side panel beside them has its own. */
+        const solid = () => player.locator(':not([role="tabpanel"] *)[data-kind="main"]:not([data-off])').filter({ visible: true }).evaluateAll((all) => (all as unknown as { innerText: string }[]).map((el) => el.innerText.trim().replace(/\s+/g, " ")));
         const before = await pill();
         assert.equal(before.kind, "main", `${at}: End turn is solid`);
         const card = player.locator('[aria-label="The DM asks for a roll"]');
