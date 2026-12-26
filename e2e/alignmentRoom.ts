@@ -10253,8 +10253,7 @@ export function md4Tests(): void {
         await pickTool(page, "Map builder");
         await page.getByRole("toolbar", { name: "Map builder options" }).getByRole("button", { name: "More options" }).click();
         const more = page.getByRole("dialog", { name: "More Map builder options" });
-        await more.getByRole("button", { name: "Clear build", exact: true }).click();
-        await more.getByRole("button", { name: "Clear build?", exact: true }).click();
+        await removeTwice(more, "Clear build");
         if (await more.isVisible()) await page.keyboard.press("Escape");
         const ask = page.getByRole("dialog", { name: "Remembered map" });
         if (await shows(ask)) {

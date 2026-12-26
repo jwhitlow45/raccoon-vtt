@@ -18,7 +18,7 @@ import { sceneWalls } from "#shared/rules/walls.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { assertCanvasAt, ConsoleWatch, dragCells, openSideTab, OpSocket, pagePoint, pickOption, pickTool, pressFit, Shots, showCells, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { pointerText } from "./helpers/pointerText.ts";
-import { pressScene } from "./helpers/pressAgain.ts";
+import { pressScene, removeTwice } from "./helpers/pressAgain.ts";
 
 /**
  * Map discovery (docs/design/design-v1-map-discovery.md section 10, steps md-1 to
@@ -271,8 +271,7 @@ async function dmTo(name: string, sceneId: string): Promise<void> {
 async function clearBuild(page: Page): Promise<void> {
   await page.getByRole("toolbar", { name: "Map builder options" }).getByRole("button", { name: "More options" }).click();
   const more = page.getByRole("dialog", { name: "More Map builder options" });
-  await more.getByRole("button", { name: "Clear build", exact: true }).click();
-  await more.getByRole("button", { name: "Clear build?", exact: true }).click();
+  await removeTwice(more, "Clear build");
   if (await more.isVisible()) await page.keyboard.press("Escape");
 }
 
@@ -620,8 +619,7 @@ describe("raccoon-vtt map discovery run", { timeout: 900_000 }, () => {
       await bar.getByRole("button", { name: "More options" }).click();
       scope = dm.getByRole("dialog", { name: "More Fog options" });
     }
-    await scope.getByRole("button", { name: "Fog all", exact: true }).click();
-    await scope.getByRole("button", { name: "Fog all?", exact: true }).click();
+    await removeTwice(scope, "Fog all");
     await waitFor("the corridor forgotten on Ben's map", () => (corridor(sockets.ben.state) ? null : true));
     assert.equal(holdsAlong(sockets.ben.state, run.halls, HALLS.hallWall), true, "the hall Bree stands in is still live");
     await shots.take(ben, "mapdiscovery-ben-after-fog-all");

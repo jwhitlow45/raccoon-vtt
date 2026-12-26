@@ -658,7 +658,10 @@ async function sweepRoom(page: Page, role: "dm" | "player", size: Size): Promise
       const back = page.getByRole("button", { name: "Back to Characters" }).filter({ visible: true });
       if (await visible(back)) await press(back.first(), phone);
       const discard = page.getByRole("button", { name: "Discard changes?" }).filter({ visible: true });
-      if (await visible(discard)) await press(discard.first(), phone);
+      if (await visible(discard)) {
+        await pressSettled();
+        await press(discard.first(), phone);
+      }
       await closeSheets(page, phone);
     }, "dialog");
   } else {

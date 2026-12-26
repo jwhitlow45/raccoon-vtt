@@ -1253,6 +1253,7 @@ describe("raccoon-vtt: two panels in the side panel", { timeout: 1_200_000 }, ()
     await backToList.waitFor();
     assert.equal(await asks.count(), 0, "a change takes the question back");
     await backToList.click();
+    await pressSettled();
     await asks.first().click();
     await characters.locator('[data-opener="new-character"]').waitFor();
     assert.equal(await thornsPage.count(), 0, "Back went to the list, not to Thorn's page");

@@ -749,7 +749,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     assert.equal(await settled(sheet), "rest", "a changed encounter let the sheet close");
     assert.equal(await name.inputValue(), "Ambush");
     await sheet.getByRole("button", { name: /^Back to Encounters/ }).click();
-    await sheet.getByRole("button", { name: "Discard changes?" }).waitFor();
+    await pressSettled();
     await sheet.getByRole("button", { name: "Discard changes?" }).click();
     await sheet.getByRole("button", { name: "New encounter" }).click();
     await name.waitFor();
@@ -864,6 +864,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     assert.equal(await settled(sheet), "rest", "a number being typed let the sheet close");
     assert.equal(await maxHp.inputValue(), "20", "the number typed was lost");
     await sheet.getByRole("button", { name: "Back to Characters" }).click();
+    await pressSettled();
     await asks.first().click();
     // Add a companion: HP typed, never blurred.
     await sheet.getByRole("button", { name: /Thorn/ }).first().click();
@@ -1611,6 +1612,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
         assert.equal(await expand.count(), 0, `${where}: Expand sheet stayed in a header with no room for it`);
         assert.ok((await rectOf(ask.first())).right <= (await rectOf(close)).left, `${where}: the question runs under Close`);
       }
+      await pressSettled();
       await ask.first().click();
       await sheet.getByRole("button", { name: "New character", exact: true }).waitFor();
       await expandBesideClose(sheet, `${where}, after the answer`);

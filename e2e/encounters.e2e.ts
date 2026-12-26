@@ -625,6 +625,7 @@ describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 6
     await asLeft(sheet);
     await shots.take(dm, "encfb-back-after-x");
     await back.click();
+    await pressSettled();
     await discard.click();
     const horde = sheet.getByRole("button", { name: /^Horde/ });
     await horde.waitFor();
@@ -635,6 +636,7 @@ describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 6
     await sheet.getByRole("button", { name: "Save", exact: true }).waitFor();
     assert.equal(await sheet.getByLabel("Encounter name").inputValue(), "Horde at dawn");
     await back.click();
+    await pressSettled();
     await discard.click();
     await horde.waitFor();
     assert.equal(dmSocket.state?.savedEncounters[run.horde]?.name, "Horde", "nothing was saved by leaving");
@@ -665,6 +667,7 @@ describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 6
     await openSheet(dm, "Characters");
     assert.equal(await name.inputValue(), "Wren");
     await characters.getByRole("button", { name: "Cancel", exact: true }).click();
+    await pressSettled();
     await characters.getByRole("button", { name: "Discard changes?", exact: true }).first().click();
     await name.waitFor({ state: "detached" });
     await characters.getByRole("button", { name: "Close Characters", exact: true }).click();

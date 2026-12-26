@@ -8,6 +8,7 @@ import sharp from "sharp";
 import { uuidv7 } from "#shared/ids.ts";
 import { previewAs } from "./helpers/groups.ts";
 import { ratio } from "./helpers/contrast.ts";
+import { removeTwice } from "./helpers/pressAgain.ts";
 import { assertCanvasAt, ConsoleWatch, openPage, openSideTab, OpSocket, pickOption, pickTool, Shots, SocketWatch, sideTabName, sleep, startServer, waitFor, type Server } from "./harness.ts";
 
 /**
@@ -245,8 +246,7 @@ async function confirm(label: "Fog all" | "Reveal all"): Promise<void> {
     await more.click();
     scope = dm.getByRole("dialog", { name: "More Fog options" });
   }
-  await scope.getByRole("button", { name: label, exact: true }).click();
-  await scope.getByRole("button", { name: `${label}?`, exact: true }).click();
+  await removeTwice(scope, label);
 }
 
 describe("raccoon-vtt: the DM's fog, striped and in words", { timeout: 420_000 }, () => {

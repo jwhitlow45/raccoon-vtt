@@ -291,7 +291,7 @@ describe("raccoon-vtt smoke run", { timeout: 300_000 }, () => {
     await player.getByRole("button", { name: "Area", exact: true }).click();
     const bar = player.getByRole("toolbar", { name: "Area options" });
     // Thorn is the player's only creature here, so areas start from him (docs/design/design-v1-area-from-character.md 3.3).
-    await bar.getByRole("button", { name: "From Thorn", pressed: true }).first().waitFor();
+    await bar.getByRole("switch", { name: "From Thorn", checked: true }).first().waitFor();
     await pickOption(player, "Area", "Shape", "Cone");
     await showCells(player, run.bounds, [{ x: 3, y: 5 }, { x: 6, y: 5 }]);
     await dragCells(player, run.bounds, { x: 3, y: 5 }, { x: 6, y: 5 });

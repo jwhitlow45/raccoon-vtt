@@ -10,6 +10,7 @@ import { framesFor, silentFrames } from "#shared/audio/mp3Testutil.ts";
 import { barControl, ConsoleWatch, dragWorld, openSideTab, OpSocket, pagePoint, pickOption, pickTool, pressFit, reopenRoom, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, waitFor, type Server, newSceneFromVtt, openSceneMenu } from "./harness.ts";
 import { soundView } from "./soundRoom.ts";
 import { openGroup } from "./helpers/groups.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 import { chooseStarterWork, starterWork } from "./starterPick.ts";
 import { A5, LETTER, LETTER_WIDE, pdfOf } from "./pdfFixture.ts";
 
@@ -527,7 +528,10 @@ describe("raccoon-vtt dialogs at the larger interface sizes", { timeout: 600_000
         const discard = page.getByRole("button", { name: "Discard changes?" }).first();
         const list = page.getByRole("button", { name: "New character" });
         await discard.or(list).first().waitFor();
-        if (await discard.isVisible()) await discard.click();
+        if (await discard.isVisible()) {
+          await pressSettled();
+          await discard.click();
+        }
         await list.waitFor();
 
         // Modal: a Universal VTT import.

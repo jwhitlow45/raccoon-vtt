@@ -635,6 +635,7 @@ describe("raccoon-vtt: deleting characters", { timeout: 600_000 }, () => {
     });
     // What was typed before the turn still asks before it goes.
     await dm.getByRole("button", { name: "Back to Characters" }).click();
+    await pressSettled();
     await dm.getByRole("button", { name: "Discard changes?" }).first().click();
     await dm.getByRole("heading", { name: "New character" }).waitFor({ state: "detached" });
 
@@ -650,6 +651,7 @@ describe("raccoon-vtt: deleting characters", { timeout: 600_000 }, () => {
       assert.deepEqual([await value(p, "Name"), await value(p, "HP")], ["Pip", "9"], `Add a companion ${where}`);
     });
     await dm.getByRole("button", { name: "Back to Cyra" }).click();
+    await pressSettled();
     await dm.getByRole("button", { name: "Discard changes?" }).first().click();
     await dm.getByRole("heading", { name: "Add a companion for Cyra" }).waitFor({ state: "detached" });
 

@@ -773,6 +773,7 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
     await ana.getByRole("button", { name: "Back to Bree" }).waitFor();
     assert.equal(await ana.getByRole("button", { name: "Discard changes?" }).count(), 0, "a change takes the question back");
     await ana.getByRole("button", { name: "Back to Bree" }).click();
+    await pressSettled();
     await ana.getByRole("button", { name: "Discard changes?" }).first().click();
     await lands("button Add a companion", "Back hands focus to Add a companion");
     assert.equal(companionOf("Ferrets"), undefined, "nothing was added");
@@ -849,6 +850,7 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
       await ana.getByRole("button", { name: "Keep editing" }).waitFor();
       assert.equal(await ana.getByRole("textbox", { name: "Name", exact: true }).inputValue(), "Moss");
       await shots.take(ana, "companions-lp10-outside-open-asks");
+      await pressSettled();
       await ana.getByRole("button", { name: "Discard changes?" }).first().click();
       await ana.locator("[data-creature-heading]").filter({ hasText: "Bree" }).waitFor();
       assert.equal(await ana.getByRole("textbox", { name: "Name", exact: true }).count(), 0, "Discard changes? went on to Bree's page");

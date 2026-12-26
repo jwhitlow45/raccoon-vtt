@@ -1689,6 +1689,7 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
         if (end === "save") await panel.getByRole("button", { name: "Save", exact: true }).click();
         else {
           await page.getByRole("button", { name: "Back to Encounters", exact: true }).click();
+          await pressSettled();
           await page.getByRole("button", { name: "Discard changes?", exact: true }).click();
         }
         await waitFor("the page to reload", () => loads === 2 || null);

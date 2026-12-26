@@ -9,6 +9,7 @@ import type { FloorLink, RoomState, Scene } from "#shared/model.ts";
 import { LINK_WORDS } from "#shared/rules/floorLinks.ts";
 import { floorRoot, LINK_PANE_ATTR } from "../client/features/floors/ids.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 import { ConsoleWatch, dragCells, OpSocket, goToFloor, openSceneGroup, openSideTab, pagePoint, pickOption, pickTool, Shots, sideTabName, SocketWatch, sleep, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { undoSetup } from "./helpers/undoScope.ts";
 
@@ -295,6 +296,7 @@ describe("raccoon-vtt stairs and ladders: the DM's building side", { timeout: 90
     // Remove takes a second tap, removes both ends, and Setup history's Undo brings them back.
     await pane().getByRole("button", { name: "Remove both ends", exact: true }).click();
     assert.equal(ends().length, 2, "one tap removes nothing");
+    await pressSettled();
     await pane().getByRole("button", { name: "Remove both ends?", exact: true }).click();
     await waitFor("no ends", () => (ends().length === 0 ? true : null));
     await pane().waitFor({ state: "detached" });

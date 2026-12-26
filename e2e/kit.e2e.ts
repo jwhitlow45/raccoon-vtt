@@ -5,6 +5,7 @@ import { accentFor } from "../client/lib/accent.ts";
 import { PALETTES, theme } from "../client/lib/theme.ts";
 import { sweepContrast } from "./helpers/contrast.ts";
 import { startKit, type Kit } from "./helpers/kitServer.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 import { ConsoleWatch, Shots, touchSwipe } from "./harness.ts";
 
 /**
@@ -232,6 +233,7 @@ describe("raccoon-vtt shared components on the kit page", { timeout: 180_000 }, 
     await ask.waitFor();
     assert.equal(await sheet.getByRole("button", { name: "Back to Encounters" }).count(), 0, "while it asks, the question is the button's name");
     assert.equal(await sheet.getByRole("heading", { name: "Goblin ambush" }).count(), 0, "the question takes the title's place");
+    await pressSettled();
     await ask.click();
     await sheet.getByRole("heading", { name: "Menu" }).waitFor();
   });
@@ -304,6 +306,7 @@ describe("raccoon-vtt shared components on the kit page", { timeout: 180_000 }, 
     await page.keyboard.press("Enter");
     let f = await focused();
     assert.deepEqual([f.tag, f.name], ["button", "Discard changes?"], "the same button, now asking");
+    await pressSettled();
     await page.keyboard.press("Enter");
     await sheet.getByRole("heading", { name: "Menu" }).waitFor();
     f = await focused();

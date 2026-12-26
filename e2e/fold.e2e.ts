@@ -6,6 +6,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { ConsoleWatch, OpSocket, pagePoint, reopenRoom, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 
 /**
  * What floats over a phone's map under a sheet (docs/design/design-v1-visual.md
@@ -724,6 +725,7 @@ describe("raccoon-vtt: what floats over a phone's map folds under a sheet", { ti
     await assertHeaderFits(encounters, 1.3, "the encounter editor asking");
     assert.equal(await encounters.locator("header").first().getByRole("button", { name: /^Concentration save/ }).count(), 0, "the dock's buttons stayed beside the question");
     await shots.take(dm, "fold-header-forced-asking");
+    await pressSettled();
     await ask.click();
     await encounters.getByRole("button", { name: "New encounter" }).waitFor();
     await encounters.locator("header").first().getByRole("button", { name: /^Concentration save/ }).waitFor();
