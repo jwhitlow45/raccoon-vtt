@@ -3,10 +3,11 @@ import { askedCritical } from "#shared/dice/crit.ts";
 import { applyMode, diceCount, FORMULA_ERRORS, formatFormula, formulaRange, parseFormula, scan, splitRollText, type AdvantageMode, type Formula } from "#shared/dice/formula.ts";
 import { hitOf, naturalOf } from "#shared/dice/roll.ts";
 import { creatureName, critSumText, labelText, oneDamage, type LogNames } from "#shared/logText.ts";
-import type { DiceResult, DiceRoll, LogEntry, LogEvent } from "#shared/model.ts";
+import { ABILITY_KEYS, type DiceResult, type DiceRoll, type LogEntry, type LogEvent } from "#shared/model.ts";
 import { LIMITS } from "#shared/limits.ts";
 import type { DiceRollInput } from "#shared/protocol.ts";
 import { DAMAGE_TYPES, damageTypeName, type DamageType } from "#shared/rules/damage.ts";
+import { ABILITY_NAMES, SKILLS } from "#shared/rules/skills.ts";
 import { parseParts } from "#shared/rules/typedDamage.ts";
 import { cutText } from "#shared/storable.ts";
 import { distance } from "../search/match.ts";
@@ -346,7 +347,12 @@ type ReadText = { text: string; write?: string; apart?: ReturnType<typeof modesS
 const SIGNED_NUMBER = new RegExp(`(\\+|${DASH})\\s*(\\d+)(?![\\p{L}\\d])`, "gu");
 const ANY_DICE = /(?<!\p{L})d\s*[\d%]/iu;
 /** Words that tell the reader to add, "plus 4 from bless" or "+4 extra", so what they are about is not in the sum yet. */
-const SAYS_TO_ADD = new RegExp(`(?<!\\p{L})(?:${SUM_WORD}|extra|additional(?:ly)?)(?!\\p{L})`, "iu");
+const SAYS_TO_ADD = new RegExp(`(?<!\\p{L})(?:${SUM_WORD}|extra|additional(?:ly)?|also|another|more|further|again|too|as\\s+well)(?!\\p{L})`, "iu");
+const OWN_PART = `(?:${[...ABILITY_KEYS, ...Object.values(ABILITY_NAMES), ...Object.values(SKILLS).map(({ name }) => name), "prof", "proficiency", "PB", "mod", "modifier", "attack", "to\\s+hit", "save", "check"].join("|")})`;
+/** What may stand in brackets before a number that is in the sum already: nothing, or what such a number is made of, as "Arcana +5" and "proficiency bonus +2" have it. */
+const NAMES_OWN = new RegExp(`^[\\s(]*(?:incl(?:\\.|uding|udes)?\\s+)?(?:${OWN_PART}(?:[\\s/]+${OWN_PART})*(?:\\s+bonus)?\\s*[:=]?)?\\s*$`, "iu");
+/** Where one number's words end and the next one's start. Without it all of them belong to the number before. */
+const NOTE_ENDS = /^[^]*(?:[,;/&\u00b7]|(?<!\p{L})and(?!\p{L}))/iu;
 /**
  * Dice and numbers added up with no word between, right at the end of a text
  * but for their damage type. A number before the first of the dice is one of
@@ -367,11 +373,21 @@ const SUM_LAST = new RegExp(`(?:(?<=(?:^|,)\\s*)(?:\\d+\\s*[+\\-\\u2212]\\s*)+|(
  * "1d20+5 [+ 2 Archery]", and so is every number in brackets behind a sign,
  * behind a word, "1d20+4 DEX [+4 bless]", or behind a number that is no part
  * of the sum, "vs DC 5 [+5 bless]", and in those with a damage type, with a
- * word that says to add it, or with none to say what it is. Dice and a mode
- * count wherever they stand.
+ * word that says to add it, or with none to say what it is. A word before
+ * the number leaves it open whether it is one more, "[Bardic Inspiration
+ * +4]", unless it names what a roll's own number is made of. What is open
+ * adds, since a bonus that is lost leaves a total that looks right. Dice and
+ * a mode count wherever they stand.
  */
 function explains(before: string, noted: string): boolean {
-  const signed = [...noted.matchAll(SIGNED_NUMBER)].map(([, sign, digits]) => (sign === "+" ? 1 : -1) * Number(digits));
+  const numbers = [...noted.matchAll(SIGNED_NUMBER)];
+  const signed = numbers.map(([, sign, digits]) => (sign === "+" ? 1 : -1) * Number(digits));
+  const ownWords = (at: number) => {
+    const from = at === 0 ? 0 : numbers[at - 1]!.index + numbers[at - 1]![0].length;
+    const words = noted.slice(from, numbers[at]!.index);
+    return at === 0 ? words : NOTE_ENDS.test(words) ? words.replace(NOTE_ENDS, "") : "";
+  };
+  if (!numbers.every((_, at) => NAMES_OWN.test(ownWords(at)))) return false;
   if (signed.length === 0 || !/\p{L}/u.test(noted) || /^\s*\d/.test(noted) || SAYS_TO_ADD.test(noted)) return false;
   if (ANY_DICE.test(noted) || NEAR_DICE.test(noted) || modesSaid(noted).sources.length > 0) return false;
   if ((noted.match(/\p{L}+/gu) ?? []).some((word) => typeWord(word) !== undefined)) return false;

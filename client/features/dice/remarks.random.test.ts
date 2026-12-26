@@ -23,8 +23,10 @@ type Piece =
 
 const TYPES = ["fire", "cold", "slashing"] as const;
 const ADDS = ["plus", "minus", "add"] as const;
-/** In brackets these say to add too. Elsewhere they are words of a name. */
-const MORE = ["extra", "additional"] as const;
+/** In brackets, in front of a number, these say to add too or leave it open, which adds as well. Elsewhere they are words of a name. */
+const MORE = ["extra", "additional", "also", "and", "another", "bonus", "Bardic"] as const;
+/** These name what a roll's own number is made of. */
+const OWN = ["Dexterity", "proficiency bonus:"] as const;
 /** Few numbers, so that those in brackets often repeat one, of the roll or of a name. */
 const amountOf = fc.integer({ min: 1, max: 5 });
 const signOf = fc.constantFrom("+", "+", "-");
@@ -37,7 +39,7 @@ const type = fc.constantFrom(...TYPES).map((text): Piece => ({ is: "type", text 
 const word = fc.constantFrom("longsword", "DEX", "Stealth", "vs DC", "AC", "save vs", "or", "damage", "to hit", "bless", "and", ",", "adv", ...ADDS).map((text): Piece => ({ is: "word", text }));
 const number = amountOf.map((n): Piece => ({ is: "number", text: `${n}` }));
 const note = fc.record({ sign: fc.constantFrom("+", "+", "+", "-", ""), gap: gapOf, n: amountOf, word: fc.constantFrom("DEX", "Arcana", "bonus", "of the 2nd", "extra from bless", "1d4", "fire", "") }) as fc.Arbitrary<Note>;
-const frame = fc.record({ pair: fc.constantFrom("[]", "()", "{}", "<>"), lead: fc.constantFrom("", "", "", "", "", "bonus", ...ADDS, ...MORE) });
+const frame = fc.record({ pair: fc.constantFrom("[]", "()", "{}", "<>"), lead: fc.oneof({ weight: 2, arbitrary: fc.constant("") }, { weight: 1, arbitrary: fc.constantFrom(...OWN, ...ADDS, ...MORE) }) });
 const inBrackets = ({ pair, lead }: { pair: string; lead: string }, notes: Note[]): Piece => {
   const inside = [lead, ...notes.map(({ sign, gap, n, word }) => `${sign}${sign && gap}${n}${word && ` ${word}`}`)].filter(Boolean).join(" ");
   return { is: "brackets", text: `${pair[0]}${inside}${pair[1]}`, inside, notes, lead };
@@ -78,7 +80,7 @@ function mayExplain(all: readonly Piece[], at: number): boolean {
   const end = sum.at(-1)!;
   const signed = it.notes.filter((note) => note.sign !== "").map((note) => (note.sign === "+" ? note.n : -note.n));
   // "[3 DEX + 2 PB]" starts with a number that has no sign and still is one.
-  if (it.lead === "" && it.notes[0]!.sign === "") return false;
+  if (it.notes[0]!.sign === "") return false;
   if (([...ADDS, ...MORE] as readonly string[]).includes(it.lead) || it.notes.some((note) => ["fire", "1d4", "extra from bless"].includes(note.word))) return false;
   return signed.length > 0 && ((signed.length === 1 && end.is === "amount" && signed[0] === end.n) || total(signed) === total(own));
 }

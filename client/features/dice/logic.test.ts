@@ -329,6 +329,12 @@ describe("the field", () => {
       ["1d20+5+1d4", "[+5 Arcana]"],
       ["3+1d20+2", "[+5 Arcana]"],
       ["1d20+3-1d4+2", "[+5 Arcana]"],
+      // Before a number stand only words that name what a roll's own number is made of.
+      ["1d20+5", "[DEX: +3, proficiency bonus +2]"],
+      ["1d20+5", "[Dexterity +3 and prof +2]"],
+      ["1d20+5", "[Sleight of Hand +5]"],
+      ["1d20+5", "[including +5 Arcana]"],
+      ["1d20+7", "[to hit: +7 with a longbow]"],
     ];
     for (const [dice, remark] of remarks) {
       const [plain, noted] = [sentFor(dice)!, sentFor(`${dice} ${remark}`)];
@@ -362,6 +368,10 @@ describe("the field", () => {
       ["1d20+4 [plus 4 from Bardic Inspiration]", "1d20+4+4"],
       ["1d20+4 [+4 extra from Bardic Inspiration]", "1d20+4+4"],
       ["1d20+4 [an additional +4 from bless]", "1d20+4+4"],
+      ["1d20+4 [+4 more from bless]", "1d20+4+4"],
+      ["1d20+4 [+4 again]", "1d20+4+4"],
+      // Any other word before the number leaves it open whether it is one more, and then it adds.
+      ...["also", "and", "and also", "another", "bonus", "a bonus of", "then", "with", "Bardic Inspiration", "bless:", "longsword", "+4 DEX and another"].map((lead): [string, string] => [`1d20+4+1d4 [${lead} +4 from Bardic Inspiration]`, `1d20+4+1d4${/^\+(\d)/.exec(lead)?.[0] ?? ""}+4`]),
       ["1d20+4+1d4+2 [+4 bless]", "1d20+4+1d4+2+4"],
       ["1d20+4+1d4 [+7 bless]", "1d20+4+1d4+7"],
       ["1d20+5 vs DC 5 +1d4+2 [+7 bless]", "1d20+5+1d4+2+7"],
