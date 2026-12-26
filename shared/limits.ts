@@ -1173,6 +1173,8 @@ export const CHARACTER_CHANGED = "This character changed since you looked. Check
  * them, and shows its own person both.
  */
 export const EDIT_CHANGED = "Someone else changed this first.";
+/** The refusal of a Reveal pressed on a secret that said something else, or whose page had other readers. */
+export const REVEAL_CHANGED = "This page changed as you pressed Reveal, so nothing was revealed.";
 /** A block save at the room's storage quota, in place of the quota's words (section 3.4). Deleting is still accepted. */
 export const BLOCKS_AT_QUOTA = "The room is at its storage limit, so stat blocks cannot be saved until the DM frees space. Deleting a stat block still works.";
 /** The same for the DM, who is the one to free the space. */

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { useStore } from "zustand";
+import { revealExpect } from "#shared/edits.ts";
 import type { JournalBlock, JournalPage, Member } from "#shared/model.ts";
 import { LIMITS } from "#shared/limits.ts";
 import { DeletePart } from "../../components/DeletePart.tsx";
@@ -184,7 +185,7 @@ function PageView(props: { page: JournalPage; dm: boolean; shown: boolean; onBac
     if (props.shown) markRead(page);
   }, [page, props.shown]);
 
-  const reveal = (block: JournalBlock, revealed: boolean) => actions.dispatch({ t: "journal.reveal", pageId: page.id, blockId: block.id, revealed });
+  const reveal = (block: JournalBlock, revealed: boolean) => actions.dispatch({ t: "journal.reveal", pageId: page.id, blockId: block.id, revealed, ...(revealed ? { expect: revealExpect(page, block.id) } : {}) });
   const remove = () => {
     if (actions.dispatch({ t: "journal.delete", pageId: page.id }) !== null) props.onBack();
   };
