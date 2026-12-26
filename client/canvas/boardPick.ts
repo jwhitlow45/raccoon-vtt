@@ -7,7 +7,7 @@ import { footprint, type ViewToken } from "../lib/scene.ts";
 import { cellsMeeting, footprintCells, ruleBoundPoint } from "../lib/groundCells.ts";
 import { sceneWalls } from "#shared/rules/walls.ts";
 import type { StairReader } from "../lib/stairRuns.ts";
-import { arrowStep, drawnFootprintGround, drawnHeights, flatHeights, heightsDetail, heightsStand, pickWalk, standScale, standSurface, surfaceAt, TOP_DOWN, toView, toWorld, type DrawnHeights, type DrawnSource, type PickHit, type PickSource, type View, type ViewPoint } from "../lib/view.ts";
+import { arrowStep, drawnFootprintGround, drawnHeights, flatHeights, heightsDetail, heightsStand, pickWalk, standScale, standSurface, surfaceAt, TOP_DOWN, toView, toWorld, type DrawnHeights, type DrawnSource, type PickHit, type PickSource, type View } from "../lib/view.ts";
 import { scopeSlot, type RoomScope } from "../state/scope.ts";
 import { FogView } from "./relief/fogView.ts";
 import { creatureStands, seatedStandBase, type SeatedToken } from "./relief/stand.ts";
@@ -75,18 +75,6 @@ export function pressAt(pick: BoardPick, screen: Point): Point {
 export function pressHit(pick: BoardPick, screen: Point): PickHit & { rule: Point } {
   const hit = pickWalk(pick, screen);
   return { ...hit, rule: pick.view.kind === "topDown" ? hit.point : ruleBoundPoint(pick.grid, hit.cell, hit.point) };
-}
-
-/**
- * Where the square that shows under a point of the screen lies on the same
- * board over another ground, as the players know it for one, or null where
- * both grounds are as high there and it is the very point on the screen.
- */
-export function spotOn(pick: BoardPick, known: BoardPick, screen: Point): ViewPoint | null {
-  if (pick.view.kind === "topDown") return null;
-  const { point } = pickWalk(pick, screen);
-  const there = surfaceAt(known.heights, point);
-  return surfaceAt(pick.heights, point) === there ? null : toView(pick.view, point, there);
 }
 
 /** A cell's drawn ground in cells of height, under a world point: 0 in Top-down, off the scene and below the stand threshold. */

@@ -1,15 +1,11 @@
-import { cameraAt, cameraForView, clampScale, heldCamera, sameCamera, screenToView, type Camera, type Insets, type Point } from "../lib/camera.ts";
+import { cameraAt, cameraForView, clampScale, heldCamera, sameCamera, screenToView, type Camera, type Insets } from "../lib/camera.ts";
 import type { Grip } from "../lib/gestures.ts";
-import { toView, type Live, type View, type ViewPoint } from "../lib/view.ts";
+import { toView, type Live, type View } from "../lib/view.ts";
 import { focusFromStage } from "../features/dm/camera.ts";
 import { clearMiddle } from "./clearMap.ts";
 
-/**
- * This screen's map on a floor. `clear` is what the bars and everything over
- * it leave of it, a token's window counted or not. `square` finds the square
- * under a point of it on the players' map (canvas/boardPick.ts spotOn).
- */
-export type Place = { floor: string; live: Live; clear(window: boolean): Insets; square(cam: Camera, at: Point, scale: number): ViewPoint | null };
+/** This screen's map on a floor. `clear` is what the bars and everything over it leave of it, a token's window counted or not. */
+export type Place = { floor: string; live: Live; clear(window: boolean): Insets };
 
 /** The DM's own view of a floor, and whether no hand has moved it since the scene opened. */
 export type Standing = { floor: string; live: Live; clear(): Insets; unmoved: boolean };
@@ -82,19 +78,19 @@ export class OwnView {
   }
 
   /**
-   * A hand is about to take the map to `cam`. The others see the square in
-   * its middle in the middle of theirs, and zoom by the same factor from the
-   * zoom they had, as far out as the ground every player knows lets a hand
-   * go (`least`). So they look where the DM does, while no zoom of theirs
-   * tells of what this screen alone was fitted to, and it goes on where the
-   * DM's own is at its end. Says whether either map moves.
+   * A hand is about to take the map to `cam`. The others' map gets the same
+   * middle, as the camera stands. No height is read for it: that of a hill
+   * under the fog would show as a skip once the middle comes to its edge. It
+   * zooms by the same factor from the zoom it had, as far out as the ground
+   * every player knows lets a hand go (`least`). So no zoom of theirs tells
+   * of what this screen alone was fitted to, and it goes on where the DM's
+   * own is at its end. Says whether either map moves.
    */
-  grips({ floor, live, clear, square }: Place, cam: Camera, { others, factor }: Grip, least: number): boolean {
+  grips({ floor, live, clear }: Place, cam: Camera, { others, factor }: Grip, least: number): boolean {
     const scale = clampScale(others * factor, Math.min(least, others));
     if (heldCamera(cam, live.camera) && scale === this.zoom(live.camera, () => others)) return false;
     const middle = clearMiddle(live.viewport, clear(true));
-    const at = square(cam, middle, scale);
-    this.moves("hand", floor, live.camera, { cam, out: at || scale !== cam.scale ? cameraAt(middle, at ?? screenToView(cam, middle), scale) : cam });
+    this.moves("hand", floor, live.camera, { cam, out: scale === cam.scale ? cam : cameraAt(middle, screenToView(cam, middle), scale) });
     return true;
   }
 

@@ -4,14 +4,14 @@ import { test } from "node:test";
 import { focusFromStage, followSends, sentAfterLayout, type Sent } from "../features/dm/camera.ts";
 import { viewEvent } from "../features/dm/tableDisplay.ts";
 import { screenToView, zoomAt, type Camera, type Insets } from "../lib/camera.ts";
-import { isometric, TOP_DOWN, toView, type View } from "../lib/view.ts";
+import { isometric, TOP_DOWN, type View } from "../lib/view.ts";
 import { OwnView, type Place } from "./ownView.ts";
 
 const viewport = { width: 390, height: 844 };
 const bars: Insets = { top: 52, right: 0, bottom: 60, left: 0 };
 const cam = (x: number): Camera => ({ x, y: -200, scale: 33 });
 /** The page's map, under a token's window that takes 300 of its bottom. */
-const at = (x: number, floor = "ground", view: View = TOP_DOWN): Place => ({ floor, live: { camera: cam(x), viewport, view }, clear: (window) => (window ? { ...bars, bottom: 300 } : bars), square: () => null });
+const at = (x: number, floor = "ground", view: View = TOP_DOWN): Place => ({ floor, live: { camera: cam(x), viewport, view }, clear: (window) => (window ? { ...bars, bottom: 300 } : bars) });
 
 /** The page of a DM who has moved the map. */
 const moved = () => {
@@ -193,19 +193,11 @@ test("a hand takes the others to what is in the middle of the DM's map, by its o
   }
 });
 
-test("a hand sends the DM's own camera where the zooms are one and the ground is as high, and else the square as the players' map has it", () => {
+test("a hand sends the DM's own camera as it stands where the others have its zoom", () => {
   const own = moved();
   const to = { x: -40, y: -90, scale: 33 };
-  own.grips(at(-100), to, { others: 33, factor: 1 }, 5);
+  own.grips(at(-100, "ground", isometric(0)), to, { others: 33, factor: 1 }, 5);
   assert.equal(own.goes(to), to);
-  const asked: unknown[] = [];
-  const square: Place["square"] = (...of) => {
-    asked.push(of);
-    return toView(TOP_DOWN, { x: 4, y: 7 });
-  };
-  own.grips({ ...at(-40), live: { ...at(-40).live, camera: to }, square }, cam(-60), { others: 33, factor: 1 }, 5);
-  assert.deepEqual(asked, [[cam(-60), clearSpot, 33]]);
-  near(screenToView(own.goes(cam(-60)), clearSpot), { x: 4, y: 7 }, "the square on lower ground");
 });
 
 test("a hand that moves neither map sends nothing, and at the end of the DM's own zoom takes the others on", () => {

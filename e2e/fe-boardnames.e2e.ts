@@ -3,7 +3,8 @@ import { uuidv7 } from "#shared/ids.ts";
 import { SQUARES } from "#shared/rules/grid.ts";
 import { after, before, describe, test } from "node:test";
 import type { BrowserContext, Page } from "playwright-core";
-import { flatHeights, isometric, pickWalk, toView } from "../client/lib/view.ts";
+import { screenToView } from "../client/lib/camera.ts";
+import { flatHeights, isometric, pickWalk, toView, toWorld } from "../client/lib/view.ts";
 import { mapCanvasBox, openSideTab, pickTool, readCamera, restingCamera, waitFor } from "./harness.ts";
 import { outlinerRow } from "./helpers/outliner.ts";
 import { actor, assertNoConsoleErrors, browser, chrome, closeAll, createRoom, dm, dmContext, dmSocket, openBrowsers, ops, player, playerCdp, playerSocket, run, server, setUp, shots, sidePanelChoice, type Rect } from "./bardockRoom.ts";
@@ -817,7 +818,7 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
     }
   });
 
-  test("4m. a hand that zooms in on ground raised under the fog and out beside it takes the others to the square in the middle of the DM's map each time, at the zoom it has over flat ground", async () => {
+  test("4m. a hand that zooms in on ground raised under the fog and out beside it takes the others to the middle of the DM's map as its camera stands, at the zoom it has over flat ground", async () => {
     const mine = uuidv7();
     const hill = Array.from({ length: 25 }, (_, i) => `${10 + (i % 5)},${6 + Math.floor(i / 5)}`);
     const [low, top] = [{ x: 5.4, y: 9.3 }, { x: 12.4, y: 8.3 }];
@@ -850,8 +851,10 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
           steps.push({ what, own: camera.scale, sent });
           if (!middle) return;
           const [mid, box] = [await middleOf(), await mapCanvasBox(dm, { visible: true })];
-          const { point, z } = pickWalk({ camera, view: isometric(0), grid: SQUARES, heights }, { x: mid.x - box.x, y: mid.y - box.y });
-          if (z > 0) onTop++;
+          const at = { x: mid.x - box.x, y: mid.y - box.y };
+          if (pickWalk({ camera, view: isometric(0), grid: SQUARES, heights }, at).z > 0) onTop++;
+          // No height is read: over the hill it is the ground behind it, as the camera has it.
+          const point = toWorld(isometric(0), screenToView(camera, at));
           for (const k of ["x", "y"] as const) near(sent[k], point[k], 0.2, `${what}, over ${height} ft: ${k} in the middle`);
         };
         /** The pointer over a spot of the ground, as high as it stands. */

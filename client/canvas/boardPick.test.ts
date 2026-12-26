@@ -7,7 +7,7 @@ import { reveal, rng, room, scene } from "#shared/testutil.ts";
 import { screenToView, viewToScreen, type Camera } from "../lib/camera.ts";
 import { isometric, K, TOP_DOWN, toView, toWorld, type Turn } from "../lib/view.ts";
 import { holdStill, NO_INSETS } from "../lib/camera.ts";
-import { boardPickFor, drawnAt, DrawnHeightsMemo, flatPick, heldPoint, liftIn, nudgeStep, pressAt, pressGap, ringCenter, screenAt, spotOn, standsFor, tokenBase, type BoardPick } from "./boardPick.ts";
+import { boardPickFor, drawnAt, DrawnHeightsMemo, flatPick, heldPoint, liftIn, nudgeStep, pressAt, pressGap, ringCenter, screenAt, standsFor, tokenBase, type BoardPick } from "./boardPick.ts";
 import { token } from "#shared/testutil.ts";
 import type { ViewToken } from "../lib/scene.ts";
 import { standeeShape } from "./relief/standee.ts";
@@ -64,26 +64,6 @@ describe("the board's pick (docs/design/design-v1-isometric-view.md 6.1)", () =>
     assert.ok(Math.abs(pressGap(pick, { world, screen: top })(handle) - 10) < 1e-6);
     // Read at 0 instead, the same handle would stand K·2 view units lower.
     assert.ok(Math.abs(pressGap(pick, { world, screen: top })(handle, 0) - Math.hypot(10, 2 * K * CAM.scale)) < 1e-6);
-  });
-
-  test("the square under a point lies where another ground has it, and nowhere else than the point where both are as high", () => {
-    const state = heightsRoom({ "6,6": 10, "3,9": 20 });
-    const pick = pickFor(state, "dm", CAM);
-    const flat = pickFor(heightsRoom({}), "dm", CAM);
-    const known = pickFor(heightsRoom({ "3,9": 20 }), "dm", CAM);
-    const at = (p: { x: number; y: number }, z: number) => screenAt(pick, p, z);
-    const near = (got: { x: number; y: number } | null, p: { x: number; y: number }, z = 0) => {
-      const want = toView(pick.view, p, z);
-      assert.ok(got && Math.hypot(got.x - want.x, got.y - want.y) < 1e-5, JSON.stringify([got, want]));
-    };
-    near(spotOn(pick, flat, at({ x: 6.4, y: 6.3 }, 2)), { x: 6.4, y: 6.3 });
-    // Half up the platform's near side, which is ground of its own square.
-    near(spotOn(pick, flat, at({ x: 7, y: 6.3 }, 1)), { x: 7, y: 6.3 });
-    // From the ground at 0 to a top the players know of.
-    near(spotOn(flat, known, at({ x: 3.4, y: 9.3 }, 0)), { x: 3.4, y: 9.3 }, 4);
-    for (const [p, z] of [[{ x: 1.4, y: 1.3 }, 0], [{ x: 3.4, y: 9.3 }, 4], [{ x: 4, y: 9.3 }, 2]] as const) assert.equal(spotOn(pick, known, at(p, z)), null, JSON.stringify(p));
-    const above = flatPick(CAM);
-    assert.equal(spotOn(above, above, { x: 500, y: 300 }), null);
   });
 
   test("a token's ring stands at its drawn base: on a seen 10 ft platform at 10 ft, and in Top-down at its corner's cell", () => {

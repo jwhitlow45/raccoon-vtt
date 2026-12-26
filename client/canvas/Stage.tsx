@@ -106,7 +106,7 @@ import { firstBoard, firstSight, goesOut, openlyPartys, opensOn, type FirstSight
 import { focusOnToken } from "./firstView.ts";
 import { footAnchor, headAnchor } from "./anchors.ts";
 import { acrossFirst, fitClear, fitScene, fitUnder, holdViewStill, openFirst, refitAcrossView, refitted, screenHeld, SETTLE_MS, settleNow, type Board, type Fit, type Lent, type Settle } from "./sceneCamera.ts";
-import { boardPickFor, boardPickSlot, drawnAt, DrawnHeightsMemo, drawnRing, groundMapOf, heldPoint, liftIn, nudgeStep, pressAt, ringCenter, spotOn, standsFor, tokenBase, viewGround, type BoardPick } from "./boardPick.ts";
+import { boardPickFor, boardPickSlot, drawnAt, DrawnHeightsMemo, drawnRing, groundMapOf, heldPoint, liftIn, nudgeStep, pressAt, ringCenter, standsFor, tokenBase, viewGround, type BoardPick } from "./boardPick.ts";
 import { DRAG_GROUND, liftToDragLayer, returnHome, type Home } from "./dragLayer.ts";
 import { dragLeftBoard } from "./dragLeft.ts";
 import { emptyTap, putAway } from "./emptyTap.ts";
@@ -469,11 +469,7 @@ export function MapStage(props: {
   /** Where the DM last put this map, while the app has it elsewhere by itself. */
   const [ownView] = useState(() => new OwnView());
   const placeRef = useRef<(live: Live) => Place>(null!);
-  placeRef.current = (live) => ({
-    floor: scene.id, live,
-    clear: (window) => fitClear(live.viewport, insetsRef.current, coversRef.current(live.viewport, "drawn", window ? undefined : false), uiScale()),
-    square: (cam, at, scale) => spotOn(pickOfRef.current(cam), pickOfRef.current({ x: 0, y: 0, scale }, true), at),
-  });
+  placeRef.current = (live) => ({ floor: scene.id, live, clear: (window) => fitClear(live.viewport, insetsRef.current, coversRef.current(live.viewport, "drawn", window ? undefined : false), uiScale()) });
   /** Tells it that the camera is about to be set from `from`, by whom, and to what where that was worked out. */
   const movesRef = useRef<(by: Exclude<MovedBy, "layout">, from: Camera | null, to: Worked | null) => void>(null!);
   movesRef.current = (by, from, to) => {
