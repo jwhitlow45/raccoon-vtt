@@ -691,7 +691,7 @@ export const choicesOf = (room: EditRoom, edit: Pick<KeptEdit, "target" | "parts
   });
 
 /** What each choice would show to players that nobody meant for them, and which of the buttons do. */
-export function choicesShow(room: Named, edit: KeptEdit): string {
+function choicesShow(room: Named, edit: KeptEdit): string {
   const ways = choicesOf(room, edit);
   const said = new Map<string, { shown: Exposure; on: string[] }>();
   for (const [prefer, parts] of ways) {
@@ -700,7 +700,20 @@ export function choicesShow(room: Named, edit: KeptEdit): string {
       said.set(key, { shown, on: [...(said.get(key)?.on ?? []), CHOICES[prefer]] });
     }
   }
-  return [...said.values()].flatMap(({ shown, on }) => inWords([shown], on.length === ways.length ? "Saving" : `Saving with ${on.join(" or ")}`)).join(" ");
+  return [...said.values()].flatMap(({ shown, on }) => inWords([shown], on.length === ways.length && on.includes(CHOICES.mine) ? "Saving" : `Saving with ${on.join(" or ")}`)).join(" ");
+}
+
+const CHANGED = "The room's version changed too, in the same place. Changes in other places are kept whichever you use.";
+/** A name twice in the list, so nothing says which entry a change is of. */
+const CHANGED_WHOLE = "The room's version changed too, and the two could not be compared entry by entry. The one you use replaces the other.";
+
+/** All that stands over the buttons of an edit that asks (Versions.tsx): why it asks, and what any of the buttons would show to players. */
+export function askWords(room: Named, edit: KeptEdit): string {
+  const own = edit.why === NOT_SENT || choicesOf(room, edit).some(([prefer]) => prefer === "mine");
+  const why = own ? whyUnsaved(room, edit) : TOO_LONG_TOGETHER;
+  if (own && why !== null) return why;
+  const whole = partsOf(edit.parts).some(([part, { base, mine }]) => joinPart(part, base, partNow(room, edit.target, part), mine, "mine")?.whole === true);
+  return `${why ?? (whole ? CHANGED_WHOLE : CHANGED)} ${choicesShow(room, edit)}`.trim();
 }
 
 /**

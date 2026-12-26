@@ -4,13 +4,15 @@ import { afterEach, beforeEach, describe, test } from "node:test";
 import type { ClassLevel } from "#shared/model.ts";
 import { emptyStatBlock } from "#shared/statBlock.ts";
 import { companionBlock, P1 } from "#shared/testutil.ts";
-import { endKept, saveEdit, type KeptEdit } from "./kept.ts";
+import { endKept, saveEdit, TOO_LONG_TOGETHER, type KeptEdit } from "./kept.ts";
 import { madeParts, type MakeOp } from "./parts.ts";
-import { Device, NOTES, Server, START, Window } from "./testing.ts";
+import { pageSeen } from "./readers.ts";
+import { Device, NOTES, PAGE, Server, START, Window } from "./testing.ts";
 
 /** The fields and sheets that save through the edits this device keeps, on a page over a room other people change (testing.ts). */
 
 const { createElement } = await import("react");
+const { useStore } = await import("zustand");
 const { useRoomView } = await import("../../state/view.ts");
 const { button, clear, draw, words, write } = await import("./drawing.testing.ts");
 const { ClassesSheet } = await import("../slots/ClassesSheet.tsx");
@@ -438,6 +440,34 @@ describe("the Classes sheet over a character someone else changes", () => {
     s.w.answerAll();
     assert.equal(bree(s.w).level, 3);
     assert.equal(s.closed(), 1);
+  });
+});
+
+describe("the two versions of a journal page", () => {
+  const at = { id: "block1block1", text: START };
+  const secret = { id: "block2block2", text: "Behind the altar.", secret: true as const };
+  const shares = (w: Window, patch: object) => (w.server.change({ t: "journal.update", pageId: "crypt", patch } as never), w.hear());
+  /** A DM's title and first line, on a page that is for DMs alone, and the two versions as they are drawn once `theirs` is in the room. */
+  async function versions(theirs: object) {
+    const w = new Window(new Server());
+    const seen = pageSeen(w.server.state.journal.crypt!);
+    shares(w, theirs);
+    saveEdit(w.kept, w, { name: "Journal page The crypt", target: PAGE, seen, parts: { title: { base: "The crypt", mine: "Dana is the traitor" }, blocks: { base: [at, secret], mine: [{ ...at, text: `${"m".repeat(60)}\ntwo\nthree` }, secret] } } });
+    await draw(w, () => {
+      const edit = useStore(w.kept.store, (s) => s.edits[0]);
+      return edit ? createElement(Versions, { edit }) : null;
+    });
+    return w;
+  }
+  const said = () => page.querySelector("p")!.textContent;
+
+  test("say what the one button left would show to players, also where the writer's own is too long", async () => {
+    const w = await versions({ access: "all", blocks: [{ ...at, text: `theirs\ntwo\nthree\n${"x".repeat(3970)}` }, secret] });
+    assert.deepEqual([button("Use yours"), button("Keep both")], [undefined, undefined]);
+    assert.equal(said(), `${TOO_LONG_TOGETHER} Everyone can read this page now. Saving with Use the room's shows them what you wrote.`);
+    await pointer(button("Use the room's")!, { at: performance.now() + 600 });
+    w.answerAll();
+    assert.equal(w.server.state.journal.crypt!.title, "Dana is the traitor");
   });
 });
 

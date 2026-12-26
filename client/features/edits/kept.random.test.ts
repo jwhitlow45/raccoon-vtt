@@ -8,7 +8,7 @@ import { MAX_OP_AGE_MS } from "#shared/pendingOps.ts";
 import { runSettings } from "#shared/propertyTestutil.ts";
 import { emptyStatBlock } from "#shared/statBlock.ts";
 import { DM, P1, member } from "#shared/testutil.ts";
-import { CHOICES, choicesOf, choicesShow, draftsEdits, isGone, saveEdit, settleEdit, whyUnsaved, type KeptEdit, type KeptParts } from "./kept.ts";
+import { askWords, CHOICES, choicesOf, draftsEdits, isGone, saveEdit, settleEdit, whyUnsaved, type KeptEdit, type KeptParts } from "./kept.ts";
 import { madeParts, makeOp, partNow, samePart, type MakeOp, type SavedPart } from "./parts.ts";
 import { pageSeen, type PageSeen } from "./readers.ts";
 import { Device, MONSTER, NOTES, PAGE, Server, Window } from "./testing.ts";
@@ -330,17 +330,13 @@ class World {
     if (!typedOver && !onItsWay && !this.landed.has(word)) this.never.add(word);
   }
 
-  /** The words Unsaved writing draws over the buttons of an edit (Versions.tsx). */
-  #words(room: RoomState, edit: KeptEdit): string {
-    return whyUnsaved(room, edit) ?? choicesShow(room, edit);
-  }
   /** What a press on a button shows to readers, as far as the words drawn for that button said so. */
   #consents(room: RoomState, edit: KeptEdit, parts: KeptParts, choice: keyof typeof CHOICES): void {
     if (edit.target.t !== "journal.update") return;
     const page = room.journal[edit.target.pageId]!;
     const as = this.#showsAs(page, Object.fromEntries(Object.entries(parts).map(([part, p]) => [part, p.mine])));
     const secrets = new Set(page.blocks.filter((b) => b.secret?.revealed === false).map((b) => b.id));
-    const sentences = this.#words(room, edit).split(/(?<=[.]) (?=[A-Z])/);
+    const sentences = askWords(room, edit).split(/(?<=[.]) (?=[A-Z])/);
     for (const [i, said] of sentences.entries()) {
       if (!said.startsWith("Saving") || (said.startsWith("Saving with") && !said.includes(CHOICES[choice]))) continue;
       met.exposed++;

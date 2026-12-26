@@ -7,7 +7,7 @@ import { useAnswersOnceRead } from "../../components/useAnswers.ts";
 import { copyText, SELECTED_NOTE, type CopyResult } from "../../lib/clipboard.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomView } from "../../state/view.ts";
-import { CHOICES, choicesOf, choicesShow, GONE, isGone, mayStillSave, NOT_SENT, settleEdit, TOO_LONG_TOGETHER, whyUnsaved, type Choice, type KeptEdit } from "./kept.ts";
+import { askWords, CHOICES, choicesOf, GONE, isGone, mayStillSave, settleEdit, type Choice, type KeptEdit } from "./kept.ts";
 import { joinPart, markedPart, partName, partNow, partWords, samePart, type SavedPart } from "./parts.ts";
 import { useEdits } from "./useEdits.ts";
 
@@ -56,14 +56,14 @@ function Ways({ edit, room, loose, settle, children }: { edit: KeptEdit; room: R
   const copy = useCopy(edit);
   const parts = (Object.entries(edit.parts) as [SavedPart, { base: unknown; mine: unknown }][]).map(([part, { base, mine }]) => {
     const now = partNow(room, edit.target, part);
-    return { part, base, mine, now, clashes: joinPart(part, base, now, mine) === null, whole: joinPart(part, base, now, mine, "mine")?.whole === true };
+    return { part, base, mine, now, clashes: joinPart(part, base, now, mine) === null };
   });
   const clashes = parts.some((p) => p.clashes);
   // Only where they meet is there something to choose, and what else was written goes with any choice.
   const shown = clashes ? parts.filter((p) => p.clashes) : parts.filter((p) => !samePart(p.now, p.mine));
   const ways = choicesOf(room, edit);
   const may = ways.some(([prefer]) => prefer === "mine");
-  const why = !may && edit.why !== NOT_SENT ? TOO_LONG_TOGETHER : (whyUnsaved(room, edit) ?? `${parts.some((p) => p.whole) ? CHANGED_WHOLE : CHANGED} ${choicesShow(room, edit)}`.trim());
+  const why = askWords(room, edit);
   // A choice is one of what stood here, once it could be read.
   const read = useAnswersOnceRead(aboutOf([why, shown.map((p) => [p.now, p.mine])]));
   const press = (choice: Choice) => (e: MouseEvent) => {
@@ -151,9 +151,6 @@ function useCopy(edit: KeptEdit) {
 const COPY_FACES = [{ icon: "copy", words: "Copied" }] as const;
 const ON_ITS_WAY = "The room has not answered yet.";
 const NOT_YOURS = "You can no longer change this, so it cannot be saved.";
-const CHANGED = "The room's version changed too, in the same place. Changes in other places are kept whichever you use.";
-/** A name twice in the list, so nothing says which entry a change is of. */
-const CHANGED_WHOLE = "The room's version changed too, and the two could not be compared entry by entry. The one you use replaces the other.";
 const UNMARKED = "Too long to mark what changed.";
 const LOOSE = "This device could not store it. It is only on this page.";
 

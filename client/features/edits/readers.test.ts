@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { DM } from "#shared/testutil.ts";
 import type { ClientOp } from "#shared/protocol.ts";
-import { choicesShow, saveEdit, settleEdit, whyUnsaved, type Choice, type KeptParts } from "./kept.ts";
+import { askWords, saveEdit, settleEdit, whyUnsaved, type Choice, type KeptParts } from "./kept.ts";
 import { pageSeen } from "./readers.ts";
 import { PAGE, Server, START, Window } from "./testing.ts";
 
@@ -21,8 +21,8 @@ function save(w: Window, parts: KeptParts) {
 const blocks = (mine: readonly object[]) => ({ blocks: { base: [start, secret], mine } });
 const written = blocks([{ ...start, text: `${START}\nmine` }, secret]);
 const why = (w: Window) => whyUnsaved(w.room.getState().view!, w.unsaved()[0]!);
-/** What stands beside the choice where both changed the same thing. */
-const beside = (w: Window) => choicesShow(w.room.getState().view!, w.unsaved()[0]!);
+/** What stands beside the choice where both changed the same thing, after the line that says so. */
+const beside = (w: Window) => askWords(w.room.getState().view!, w.unsaved()[0]!).replace(/^The room's version .* whichever you use\. /, "");
 const choose = (w: Window, choice: Choice, drawn = w.room.getState().view!) => settleEdit(w.kept, w, w.unsaved()[0]!, choice, {}, drawn);
 const shared = (access: unknown = "all") => {
   const w = new Window(new Server());
