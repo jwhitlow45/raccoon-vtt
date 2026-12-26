@@ -360,7 +360,8 @@ export function Menu(props: {
     const armed = asking.asks === it.id;
     const line = isDeed(it) ? menuLine(it, { off: disabled, armed }) : null;
     const plain = it.kind === "action" || line !== null;
-    const { style: look, ...marks } = wear(plain ? "actLine" : checkbox ? "turnOn" : "choose", checked && !checkbox ? (disabled ? "offChosen" : "chosen") : disabled ? "off" : "rest", LOOKS.choose);
+    // A tile is no line: an actLine's words stand on one edge with those around it, and a tile's stand in its middle.
+    const { style: look, ...marks } = wear(plain ? (tiles ? "actQuiet" : "actLine") : checkbox ? "turnOn" : "choose", checked && !checkbox ? (disabled ? "offChosen" : "chosen") : disabled ? "off" : "rest", LOOKS.choose);
     return (
       // A binding's handlers go first, so Menu's own click below stays the one pick (docs/design/design-v1-stat-block-rolls.md 4.7).
       <div
