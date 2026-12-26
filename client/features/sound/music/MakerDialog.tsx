@@ -26,7 +26,8 @@ export const WIDE_LAYOUT_PX = 912;
  * Leaving it, as D-261106-020 settled: Save and Create playlist close once
  * answered. Cancel, the close button, Escape and Android's Back close at
  * once with no changes, and with changes ask "Throw away your changes?",
- * which the foot's Discard alone answers with yes. A swipe down and Put away sheet never ask:
+ * which the foot's Discard alone answers with yes. That question and Delete's
+ * never stand together: the next one asked takes the other back. A swipe down and Put away sheet never ask:
  * with changes the sheet springs back and keeps the draft (MakerBody's
  * useUnsavedInput), and with none they close as the close button does.
  * It loads on its own (MakerHost.tsx), the DM's alone.
@@ -70,6 +71,7 @@ export default function MakerDialog() {
         playBusy={maker.busy === "play"}
         onChange={(next) => setMakerDraft(slot, next)}
         onPlay={maker.play}
+        onAsk={maker.stay}
         onDelete={() => {
           send(actions, { t: "playlist.delete", id: draft.playlistId });
           close();

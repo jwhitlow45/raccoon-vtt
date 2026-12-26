@@ -30,7 +30,8 @@ export function useDiscard(dirty: boolean, close: () => void, ...edits: readonly
     armed,
     onClose,
     leave() {
-      if (dirty && !armed) setArmed(true);
+      // Asked as every other way out asks, so the focus comes back to Cancel.
+      if (dirty && !armed) onClose();
       else close();
     },
     stay,

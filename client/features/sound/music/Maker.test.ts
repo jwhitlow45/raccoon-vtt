@@ -39,7 +39,7 @@ async function addTracks(start: Partial<MakerDraft> = {}) {
   function Maker(props: { sounds: Record<string, Sound> }) {
     const [now, set] = useState(draft);
     draft = now;
-    return createElement(MakerBody, { draft: now, stored: undefined, sounds: props.sounds, scenes: {}, wide: false, dirty: false, playBusy: false, onChange: set, onPlay() {}, onDelete() {} });
+    return createElement(MakerBody, { draft: now, stored: undefined, sounds: props.sounds, scenes: {}, wide: false, dirty: false, playBusy: false, onChange: set, onPlay() {}, onAsk() {}, onDelete() {} });
   }
   const store = createStore(() => ({ view: room(), roomId: "r1", connection: "open", sceneId: "s1", pending: [], local: { selectedIds: [], multi: false } }));
   const draw = async (sounds: Record<string, Sound>) => {

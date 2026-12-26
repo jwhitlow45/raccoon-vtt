@@ -145,6 +145,8 @@ export type MakerControl = {
   busy: "save" | "play" | null;
   /** Leaving by Cancel, Back, the close button, Escape or Android's Back: it asks first with changes, and means no while that question stands. */
   leave(): void;
+  /** Takes the question about its changes back, as another one opens. */
+  stay(): void;
   play(): void;
 };
 
@@ -208,9 +210,10 @@ export function useMakerControl(input: {
     if (!dirty && draft.base !== null && input.stored !== undefined) start({ playlistId: draft.playlistId });
     else save("play", start);
   };
-  const leave = useAskedClose({ dirty, asking, ask: () => setAsking(true), stay: () => setAsking(false), close: input.onSaved });
+  const stay = () => setAsking(false);
+  const leave = useAskedClose({ dirty, asking, ask: () => setAsking(true), stay, close: input.onSaved });
 
-  if (draft === null) return { footer: null, status: null, asking: false, dirty: false, busy: null, leave, play };
+  if (draft === null) return { footer: null, status: null, asking: false, dirty: false, busy: null, leave, stay, play };
   const creates = draft.base === null || input.stored === undefined;
   const line = makerStatus({ draft, stored: input.stored, sounds, playingIt: input.playingIt });
   return {
@@ -218,13 +221,14 @@ export function useMakerControl(input: {
     dirty,
     busy,
     leave,
+    stay,
     play,
     status: asking ? <DiscardQuestion /> : line,
     footer: (
       // Cancel asks, and Keep editing puts Save back, so the second tap of a double tap does nothing in either.
       <div data-shows={asking ? "asking" : "editing"} style={{ flex: "1 1 100%", minWidth: 0 }}>
         {asking ? (
-          <AskRow about={aboutOf(draft)} leave="Keep editing" onLeave={() => setAsking(false)} onRemove={input.onSaved}>
+          <AskRow about={aboutOf(draft)} leave="Keep editing" onLeave={stay} onRemove={input.onSaved}>
             Discard
           </AskRow>
         ) : (
@@ -257,6 +261,8 @@ export function MakerBody(props: {
   playBusy: boolean;
   onChange(draft: MakerDraft): void;
   onPlay(): void;
+  /** Its Delete has asked. */
+  onAsk(): void;
   onDelete(): void;
 }) {
   const { draft, sounds } = props;
@@ -347,7 +353,7 @@ export function MakerBody(props: {
   );
   // The last thing in both layouts, under the settings, away from the buttons pressed most (5).
   const remove = props.stored ? (
-    <DeletePart key={props.stored.id} about={props.stored.id} lost={leaves ? `${TRACKS_STAY} ${leaves}` : TRACKS_STAY} ask={`Delete ${props.stored.name}?`} deed={DELETE_PLAYLIST} onRemove={props.onDelete}>
+    <DeletePart key={props.stored.id} about={props.stored.id} lost={leaves ? `${TRACKS_STAY} ${leaves}` : TRACKS_STAY} ask={`Delete ${props.stored.name}?`} deed={DELETE_PLAYLIST} onAsk={props.onAsk} onRemove={props.onDelete}>
       {DELETE_PLAYLIST}
     </DeletePart>
   ) : null;

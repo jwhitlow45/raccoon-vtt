@@ -1,6 +1,9 @@
 import { useLayoutEffect, useRef } from "react";
+import { escapeStepsSlot, openStep } from "../lib/escape.ts";
+import { speechRootsSlot } from "../lib/modalDialog.ts";
 import { focusLost, focusThere, openerNow, returnTarget, type Opener } from "../lib/opener.ts";
 import { PRESS_AGAIN_MS } from "../lib/pressAgain.ts";
+import { useScopedIfAny } from "../state/scope.ts";
 
 /** The editor that asks, by the question that stands in it. */
 function askingEditor(): HTMLElement | null {
@@ -18,6 +21,11 @@ function askingEditor(): HTMLElement | null {
  * Within half a second of the question it means nothing yet. That is the
  * second half of a double press, which would take the question away unread.
  *
+ * An editor may hold another question, such as a playlist's Delete or the
+ * lower level that saving classes would set. Closing it with changes means no
+ * to that one first and asks nothing itself, so two red buttons never stand
+ * in one editor.
+ *
  * The question's buttons often take the place of the editor's own, and the
  * focus that stood on one of them would fall to the page. Then the way out
  * of the question takes it as it comes, and as it goes what had the focus
@@ -26,6 +34,8 @@ function askingEditor(): HTMLElement | null {
  */
 export function useAskedClose(input: { dirty: boolean; asking: boolean; ask(): void; stay(): void; close(): void }): () => void {
   const { asking } = input;
+  const steps = useScopedIfAny(escapeStepsSlot);
+  const modals = useScopedIfAny(speechRootsSlot);
   const since = useRef(0);
   const before = useRef<Opener | null>(null);
   /** Null until it has asked once. */
@@ -43,6 +53,10 @@ export function useAskedClose(input: { dirty: boolean; asking: boolean; ask(): v
   return () => {
     if (!input.dirty) input.close();
     else if (!asking) {
+      // What is being closed is the dialog on top.
+      const top = modals?.top();
+      const other = top && steps ? openStep([...steps].filter((step) => top.contains(step.el)), []) : null;
+      if (other) return other.cancel();
       before.current = openerNow();
       input.ask();
     }

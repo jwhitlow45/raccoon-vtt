@@ -25,9 +25,10 @@ export function LossRow(props: { lost?: string; children: ReactElement }) {
  *
  * `why` is why it cannot go now, in place of what is lost. `ask` is the
  * question, and `deed` its answer in its own words. `about` is what the
- * answer takes (kinds/asking.ts aboutOf).
+ * answer takes (kinds/asking.ts aboutOf). `onAsk` tells an editor that asks
+ * about its own changes, so it takes that question back.
  */
-export function DeletePart(props: { about: string; lost: string; why?: string | null; children: string; ask: string; deed: string; search?: string; onRemove(): void }) {
+export function DeletePart(props: { about: string; lost: string; why?: string | null; children: string; ask: string; deed: string; search?: string; onAsk?(): void; onRemove(): void }) {
   const [asked, setAsking] = useState(false);
   const asking = asked && !props.why;
   // A reason ends the question, or it would come back unasked once the reason goes.
@@ -41,7 +42,11 @@ export function DeletePart(props: { about: string; lost: string; why?: string | 
           search={props.search}
           disabled={!!props.why}
           // Once it has asked, only the answer deletes: another press here may be the second tap of a double tap.
-          onRemove={() => (asking ? again() : setAsking(true))}
+          onRemove={() => {
+            if (asking) return again();
+            props.onAsk?.();
+            setAsking(true);
+          }}
         >
           {props.children}
         </Remove>
