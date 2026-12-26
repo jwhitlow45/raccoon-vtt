@@ -110,7 +110,7 @@ function fakeEnv(focusScene: string | null = "hall", confirmed: MoveRoom["confir
     notify: (text, tone) => void toasts.push(`${tone}: ${text}`),
     moveRoom: { ...moveRoom, confirmed },
     open: (what) => void opened.push(what),
-    focus: () => (focusScene ? { sceneId: focusScene, x: 3, y: 4, zoom: 2 } : null),
+    bring: (sceneId) => (focusScene === sceneId ? { sceneId, x: 3, y: 4, zoom: 2 } : null),
     followAt: () => at.follow,
     remember: (show) => void remembered.push(show),
   };

@@ -269,6 +269,27 @@ test("after a turn has taken the map from the others a zoom is theirs too, where
   near(screenToView(own.goes(mine), clearSpot), screenToView(mine, clearSpot), "and the zoom after it");
 });
 
+test("Bring everyone here takes the others to the middle of the DM's map at the zoom they have, and the next zoom goes on from there", () => {
+  for (const by of ["app", "turn"] as const) {
+    const own = moved();
+    own.moves("hand", "ground", cam(-100), { cam: cam(-100), out: { x: 9, y: 9, scale: 54 } });
+    own.moves(by, "ground", cam(-100), null);
+    const mine = { ...cam(-900), scale: 47 };
+    const place = { ...at(0), live: { ...at(0).live, camera: mine } };
+    const brought = own.brings(place, none);
+    assert.equal(brought.scale, 54, "never the DM's own zoom, which can go by what only they know");
+    near(screenToView(brought, clearSpot), screenToView(mine, clearSpot), by);
+    assert.equal(own.goes(mine), brought);
+    const zoomed = zoomAt(mine, { x: 300, y: 90 }, 2, 5);
+    assert.ok(own.grips(place, zoomed, { others: brought, factor: 2, drags: false }, 5, free));
+    near(screenToView(own.goes(zoomed), clearSpot), screenToView(zoomed, clearSpot), `a zoom after ${by}`);
+  }
+  const opened = new OwnView();
+  const first = { x: 3, y: 4, scale: 21 };
+  assert.equal(opened.brings(at(-300), () => first).scale, 21);
+  assert.equal(opened.read(at(-300)).unmoved, false);
+});
+
 test("a drag further into the edge the DM's own map stands at brings the others there, whatever kept them elsewhere", () => {
   for (const by of ["app", "turn"] as const) {
     const own = moved();

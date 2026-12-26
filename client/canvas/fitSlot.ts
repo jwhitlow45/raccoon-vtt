@@ -42,6 +42,8 @@ export type MapNow = { viewport: Size; bars: Insets; clear: Insets; clearFor(sho
  *   last sent for an unmoved map there.
  * - `own` is the DM's own view while the map shows a camera: that camera, or
  *   the one they left when this app moved the map by itself (ownView.ts).
+ * - `brings` makes the map shown what the other screens are to have, for
+ *   Bring everyone here, and returns it as it goes out (ownView.ts).
  * - `frameOnOpen` is left by a dialog about to open a scene it made, such
  *   as a generated dungeon framed on its entrance (D-261102-387). The
  *   canvas takes it when it next opens a scene, whichever scene that is
@@ -54,6 +56,7 @@ export const fitSlot = scopeSlot(() => ({
   clear: null as (() => Insets) | null,
   goesOut: null as GoesOut | null,
   own: null as ((live: Live) => Standing) | null,
+  brings: null as (() => Live | null) | null,
   frameOnOpen: null as FrameRequest | null,
 }));
 

@@ -6,7 +6,7 @@ import { cameraForView } from "../../lib/camera.ts";
 import { isometric, TOP_DOWN, toView } from "../../lib/view.ts";
 import { fitSlot } from "../../canvas/fitSlot.ts";
 import { RoomScope } from "../../state/scope.ts";
-import { currentFocus, focusEvent, focusFromStage, focusScene, followReach, followSends, leaveFollowersBe, publishFocus, sentAfterLayout, sentAsOpened, takeStill, turnedOnHere, type Sent } from "./camera.ts";
+import { bringFocus, focusEvent, focusFromStage, focusScene, followReach, followSends, leaveFollowersBe, publishFocus, sentAfterLayout, sentAsOpened, takeStill, turnedOnHere, type Sent } from "./camera.ts";
 
 describe("follow the DM's camera", () => {
   test("a player's canvas of the same size lands exactly on the DM's camera", () => {
@@ -38,9 +38,22 @@ describe("what the DM sends is the middle of their clear map", () => {
     let clear = { top: 0, right: 0, bottom: 0, left: 0 };
     scope.get(fitSlot).clear = () => clear;
     publishFocus(scope, { sceneId: "s1", live });
-    assert.deepEqual(currentFocus(scope), { sceneId: "s1", x: 15, y: 10, zoom: 40 });
+    assert.deepEqual(bringFocus(scope, "s1"), { sceneId: "s1", x: 15, y: 10, zoom: 40 });
     clear = { ...clear, right: 400, top: 80 };
-    assert.deepEqual(currentFocus(scope), { sceneId: "s1", x: 10, y: 11, zoom: 40 });
+    assert.deepEqual(bringFocus(scope, "s1"), { sceneId: "s1", x: 10, y: 11, zoom: 40 });
+  });
+
+  test("Bring everyone here goes out as the canvas says the others are to have the map, and from no other scene", () => {
+    const scope = new RoomScope();
+    let pressed = 0;
+    scope.get(fitSlot).brings = () => {
+      pressed++;
+      return { ...live, camera: { x: 300, y: 200, scale: 20 } };
+    };
+    publishFocus(scope, { sceneId: "s1", live });
+    assert.equal(bringFocus(scope, "s2"), null);
+    assert.equal(pressed, 0, "a press that sends nothing changes nothing");
+    assert.deepEqual(bringFocus(scope, "s1"), { sceneId: "s1", x: 15, y: 10, zoom: 20 });
   });
 
   test("the scene alone tells a button it can send, and leaving the canvas clears it", () => {
@@ -49,7 +62,7 @@ describe("what the DM sends is the middle of their clear map", () => {
     publishFocus(scope, { sceneId: "s1", live });
     assert.equal(focusScene(scope), "s1");
     publishFocus(scope, null);
-    assert.equal(currentFocus(scope), null);
+    assert.equal(bringFocus(scope, "s1"), null);
   });
 });
 

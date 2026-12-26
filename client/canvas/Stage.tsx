@@ -1262,11 +1262,24 @@ export function MapStage(props: {
     const slot = scope.get(fitSlot);
     const out: GoesOut = (live, players) => goesOutRef.current(live, players);
     const own = (live: Live) => ownView.read(placeRef.current(live));
+    const brings = (): Live | null => {
+      const camera = pendingCamRef.current ?? camRef.current;
+      const viewport = sizeRef.current;
+      if (!camera || !viewport) return null;
+      const live = { camera, viewport, view: shownRef.current };
+      const goes = ownView.brings(placeRef.current(live), () => gestureRef.current.others(camera));
+      // A first view is worked out by what this screen alone may show, so it ends here as a hand would end it.
+      if (fittedRef.current?.first) fittedRef.current = null;
+      sayAgain();
+      return { ...live, camera: goes };
+    };
     slot.goesOut = out;
     slot.own = own;
+    slot.brings = brings;
     return () => {
       if (slot.goesOut === out) slot.goesOut = null;
       if (slot.own === own) slot.own = null;
+      if (slot.brings === brings) slot.brings = null;
     };
   }, [scope]);
   /** Opens a map nobody has moved on its first view again, where `must` says so of the one it stands on. */

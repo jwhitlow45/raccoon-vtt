@@ -63,8 +63,8 @@ export type ChipEnv = {
   moveRoom: MoveRoom;
   /** Opens a dialog, a sheet, a panel's page or the preview, which hands focus back to whatever opened it. */
   open(what: ChipOpen): void;
-  /** Where the DM's camera is (dm/camera.ts), for Bring everyone here. */
-  focus(): Focus | null;
+  /** Where Bring everyone here takes the other screens from a scene, or null while the map shows another (dm/camera.ts). */
+  bring(sceneId: string): Focus | null;
   /** The confirmed room and the scene in view, for the words after Follow me (dm/followReceipt.ts). */
   followAt(): FollowAt | null;
   /** A re-show the server took joins this device's recent handouts (recent.ts rememberShow). */
@@ -435,8 +435,8 @@ function followRun(follow: boolean): ChipRun {
 /** Bring everyone here sends the camera as it is, once, and says so (ViewControls.tsx), only while it stands on that scene. */
 function bringRun(sceneId: string): ChipRun {
   return (env) => {
-    const f = env.focus();
-    if (!f || f.sceneId !== sceneId) return DONE;
+    const f = env.bring(sceneId);
+    if (!f) return DONE;
     env.actions.sendEph(focusEvent(f));
     env.notify(CHIP_WORDS.bringEveryoneDone, "info");
     return DONE;

@@ -10,7 +10,7 @@ import { chipDialogSlot } from "../../pages/chipDialog.ts";
 import { CHIP_WORDS, notReached } from "../../pages/chipWords.ts";
 import { useRoomScope, useScoped } from "../../state/scope.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
-import { currentFocus, focusEvent, focusScene as sceneInFocus, subscribeFocus } from "./camera.ts";
+import { bringFocus, focusEvent, focusScene as sceneInFocus, subscribeFocus } from "./camera.ts";
 import { followAtOf, sendFollow } from "./followReceipt.ts";
 import { SteadyLine } from "./SteadyLine.tsx";
 import { viewAsSlot } from "./viewAs.tsx";
@@ -74,8 +74,8 @@ export function TableNow(props: { showButton: RefObject<HTMLButtonElement | null
               search="dm.screens.bring"
               why={!holdHere ? "Only while you look at the players' scene." : focusScene !== sceneId ? "The map is still loading." : undefined}
               onClick={() => {
-                const f = currentFocus(scope);
-                if (!f || f.sceneId !== sceneId) return;
+                const f = sceneId && bringFocus(scope, sceneId);
+                if (!f) return;
                 actions.sendEph(focusEvent(f));
                 setSent(true);
               }}

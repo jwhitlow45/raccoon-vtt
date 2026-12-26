@@ -35,9 +35,16 @@ export function publishFocus(scope: RoomScope, next: Shown | null): void {
   for (const listener of f.listeners) listener();
 }
 
-export function currentFocus(scope: RoomScope): Focus | null {
+/**
+ * Where Bring everyone here takes the other screens from a scene or floor,
+ * or null while the canvas shows another. The map shown is the DM's own view
+ * for them from then on (canvas/ownView.ts brings).
+ */
+export function bringFocus(scope: RoomScope, sceneId: string): Focus | null {
   const { current } = scope.get(focusSlot);
-  return current && { sceneId: current.sceneId, ...focusFromStage(current.live, scope.get(fitSlot).clear?.()) };
+  if (current?.sceneId !== sceneId) return null;
+  const { brings, clear } = scope.get(fitSlot);
+  return { sceneId, ...focusFromStage(brings?.() ?? current.live, clear?.()) };
 }
 
 /** The scene or floor the canvas shows, or null without one: what a button that sends the view reads to know whether it can. */

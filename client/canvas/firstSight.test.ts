@@ -241,6 +241,14 @@ class Page {
     this.turned = false;
   }
 
+  /** Bring everyone here, pressed: what goes out for it. */
+  bring(): Camera {
+    const goes = this.#own.brings(this.#place(), () => this.others);
+    if (this.#fitted.current?.first) this.#fitted.current = null;
+    this.turned = false;
+    return goes;
+  }
+
   /** The pan to whoever acts, with "Camera follows the turn" on. */
   turn(id: string) {
     const t = this.#sight(false).tokens.get(id);
@@ -702,7 +710,7 @@ test("the turn's switch of floor takes neither the players' maps nor the table d
   }
 });
 
-test("after a turn's pan a zoom by hand sends one place and one zoom wherever the creature stands, and a drag, a fit or a saved place shares the DM's map again", () => {
+test("after a turn's pan a zoom by hand sends one place and one zoom wherever the creature stands, and a drag, a fit, Bring everyone here or a saved place shares the DM's map again", () => {
   const seen = { zooms: 0, slips: 0, unmoved: 0, shares: 0, floors: 0 };
   for (let seed = 1; seed <= 1500; seed++) {
     const r = rng(seed);
@@ -764,8 +772,10 @@ test("after a turn's pan a zoom by hand sends one place and one zoom wherever th
         if (!start) seen.unmoved++;
       }
     }
-    const share = pick(r, ["drag", "fit", "place"] as const);
+    const share = pick(r, ["drag", "fit", "place", "bring"] as const);
     for (const [j, dm] of pages.entries()) {
+      const zoom = dm.others.scale;
+      if (share === "bring") assert.equal(dm.bring().scale, zoom, `seed ${seed}: ${j} brought at the DM's own zoom`);
       if (share === "drag") dm.fingers([{ x: 200, y: 200 }], [{ x: 230, y: 200 }]);
       if (share === "fit") dm.fitWhole();
       if (share === "place") dm.stands({ x: 10, y: 20, scale: 50 });
@@ -1402,10 +1412,10 @@ describe("a hand on a map over a hill that only the DM knows of", () => {
 });
 
 /** What a chain of moves does in turn on a table and on the same one with all that only the DM knows of. */
-const MOVES = ["hand", "hand", "hand", "hand", "hand", "hand", "turn", "row", "find", "view", "size", "bars", "fit", "share", "power", "select", "secrets", "window", "place", "place"] as const;
+const MOVES = ["hand", "hand", "hand", "hand", "hand", "hand", "turn", "row", "find", "view", "size", "bars", "fit", "share", "power", "select", "secrets", "window", "place", "bring", "place"] as const;
 
 test("whatever the DM and this app do in turn, a hand's move takes the others to the middle of the DM's map as its camera stands, at a zoom that says nothing of what only the DM knows", () => {
-  const seen = { zooms: 0, middles: 0, past: 0, alike: 0, raised: 0, looks: 0, further: 0, unshared: 0, first: 0, held: 0 };
+  const seen = { zooms: 0, middles: 0, past: 0, alike: 0, raised: 0, looks: 0, further: 0, unshared: 0, first: 0, held: 0, brought: 0 };
   for (let seed = 1; seed <= 3000; seed++) {
     const r = rng(seed);
     const [size, view, shared, bounds] = [pick(r, SIZES), pick(r, [isometric(0), isometric(1), isometric(2)]), chance(r, 0.5), pick(r, [{ w: 30, h: 20 }, { w: 20, h: 16 }])];
@@ -1471,6 +1481,12 @@ test("whatever the DM and this app do in turn, a hand's move takes the others to
           if (how === "share") page.shared = !page.shared;
           if (how === "select") page.selected = page === dm ? next.secret : null;
           if (how === "place") page.stands(next.place);
+          if (how === "bring") {
+            const zoom = page.others.scale;
+            assert.equal(page.bring().scale, zoom, what);
+            if (page.onScene) assert.ok(page.astray < 1e-6, `${what}: ${page.astray} squares from the DM's middle`);
+            seen.brought++;
+          }
           if (how === "secrets" && page === dm) page.state = secrets(r, known);
           if (how === "window" && page === dm) page.window = !page.window;
           page.commit();
@@ -1486,7 +1502,7 @@ test("whatever the DM and this app do in turn, a hand's move takes the others to
       if (!dm.shared) seen.unshared++;
     }
   }
-  for (const [what, least] of Object.entries({ zooms: 30_000, middles: 20_000, past: 1000, alike: 100, raised: 500, looks: 800, further: 1500, unshared: 15_000, first: 1500, held: 300 })) assert.ok(seen[what as keyof typeof seen] > least, `${what}: ${JSON.stringify(seen)}`);
+  for (const [what, least] of Object.entries({ zooms: 30_000, middles: 20_000, past: 1000, alike: 100, raised: 500, looks: 800, further: 1500, unshared: 15_000, first: 1500, held: 300, brought: 1000 })) assert.ok(seen[what as keyof typeof seen] > least, `${what}: ${JSON.stringify(seen)}`);
 });
 
 test("Fit the map or a scene's saved view, and every hand after it, send one place and one zoom, whether a hill that only the DM knows of stands at the back, in the middle or nowhere", () => {

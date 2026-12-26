@@ -125,6 +125,21 @@ export class OwnView {
   }
 
   /**
+   * Everyone is brought to what this map shows, by a press of the DM's, and
+   * gets the camera returned. Its middle is the DM's own, and its zoom the
+   * one the others have (`first` as for `theirs`), since the DM's own can go
+   * by ground or a creature that only the DM knows of.
+   */
+  brings({ floor, live, clear }: Place, first: () => Camera): Camera {
+    const cam = live.camera;
+    const { scale } = this.theirs(cam, first);
+    const middle = clearMiddle(live.viewport, clear(true));
+    const out = scale === cam.scale ? cam : cameraAt(middle, screenToView(cam, middle), scale);
+    this.moves("hand", floor, cam, { cam, out });
+    return out;
+  }
+
+  /**
    * The view shown turns to `view`, on a map that `was` so before, and the
    * DM's own view turns with it around its middle on flat ground. Once, here:
    * worked out at each read, it would go somewhere else with every panel
@@ -159,7 +174,7 @@ export class OwnView {
     if (along && left) this.#left = { ...left, floor };
     // Back where the DM left it, as after a turn upstairs whose creature was in sight there, the map is theirs again.
     const now = this.#left;
-    if (now?.floor === floor && now.screen && sameCamera(now.screen, from.camera)) [this.#left, this.#turned] = [null, false];
+    if (now?.floor === floor && now.screen && sameCamera(now.screen, from.camera) && sameCamera(now.camera, this.#out ?? now.screen)) [this.#left, this.#turned] = [null, false];
   }
 
   /** The camera that goes out while this screen has `screen`. */
