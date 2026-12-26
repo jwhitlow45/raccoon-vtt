@@ -65,7 +65,7 @@ export function useHeightSlots(rough = false, grid: Grid = SQUARES): Slot[] {
     useShallow((h) => ({ paint: h.paint, shape: h.shape, height: h.height, stairs: h.stairs, rough: h.rough })),
   );
   const set = store.setState;
-  // What a press the browser cancels puts back (Step `repeatValue`).
+  // What a press the browser cancels puts back (Stepper `repeatValue`).
   const height = useMemo(() => ({ read: () => store.getState().height, write: (v: number) => store.setState({ height: v }) }), [store]);
   const shapes = isHex(grid) ? HEX_SHAPES : SHAPES;
   // Difficult ground mode (docs/design/design-v1-movement.md 3.4): the same brush and area, marking or clearing.
