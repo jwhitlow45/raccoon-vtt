@@ -331,8 +331,7 @@ describe("the field", () => {
       for (const cover of ["- 2 cover", "minus 2 cover", "+2"]) assert.deepEqual(typedRolls(`${dice} ${remark} ${cover}`), { ok: false, error: `Not understood: ${cover}` }, "what cannot be read after it is said, as after parentheses");
       assert.deepEqual(sentFor(`${dice} ${remark} adv`)?.sources, sentFor("1d20 adv")!.sources);
     }
-    assert.deepEqual(sentFor("1d20+5 Arcana [+5 INT]"), { formula: "1d20+5", label: "Arcana [+5 INT]", sources: [] });
-    assert.equal(typedRolls("1d20+5 Arcana [+5 INT] - 2 cover").ok, false);
+    assert.equal(typedRolls("2d6+4 slashing [+4 STR] - 2 cover").ok, false);
     for (const text of ["2d6+4 slashing [+4 STR]", "2d6+4 [+4 STR] slashing", "2d6+4 slashing damage {+4 STR}"]) assert.deepEqual(typedRolls(text), { ok: true, rolls: [{ formula: "2d6+4", label: text.slice(6), type: "slashing", sources: [] }] });
     const parts = typedRolls("1d8+4 slashing [+4 STR] + 1d6 fire");
     assert.deepEqual(parts.ok && parts.rolls.map((roll) => [roll.formula, roll.type]), [["1d8+4", "slashing"], ["1d6", "fire"]]);
@@ -346,14 +345,24 @@ describe("the field", () => {
       ["1d20+5 plus [+4 bless]", "1d20+5+4"],
       ["1d20+5 plus [+5 bless]", "1d20+5+5"],
       ["1d20+5 [+4 bless] [+4 bane]", "1d20+5+4+4"],
-      ["1d20+5 [+4 bless] [+5 Arcana]", "1d20+5+4"],
+      ["1d20+5 [+5 bless, +5 bane]", "1d20+5+5+5"],
+      ["1d20+5+2 [+5 bless]", "1d20+5+2+5"],
       // A magic item's bonus is part of its name, in brackets or not.
       ["1d20+5 [+2 longsword]", "1d20+5"],
     ];
     for (const [text, formula] of added) assert.equal(sentFor(text)?.formula, formula, text);
     for (const [text, error] of [["1d8+3 slashing [+5 fire]", "Needs dice: 5 Fire"], ["1d20+5 [+5]", "Not understood: +5]"], ["1d20+5 [-5 cover]", "Not understood: -5 cover]"]] as const) assert.deepEqual(typedRolls(text), { ok: false, error }, text);
-    const types = typedRolls("1d8+3 slashing + 1d6 [+2 fire]");
-    assert.deepEqual(types.ok && types.rolls.map((roll) => [roll.formula, roll.type]), [["1d8+3", "slashing"], ["1d6", "fire"]]);
+    // The brackets are about the part they follow.
+    const parts: [string, string[]][] = [
+      ["1d8+3 slashing + 1d6 [+2 fire]", ["1d8+3 slashing", "1d6 fire"]],
+      ["1d8+4 slashing + 1d6 fire [+4 CHA]", ["1d8+4 slashing", "1d6+4 fire"]],
+      ["1d8+4 slashing + 1d6+2 fire [+6 CHA]", ["1d8+4 slashing", "1d6+2+6 fire"]],
+      ["1d8+4 slashing + 1d6+2 fire [ +2 CHA ]", ["1d8+4 slashing", "1d6+2 fire"]],
+    ];
+    for (const [text, rolls] of parts) {
+      const typed = typedRolls(text);
+      assert.deepEqual(typed.ok && typed.rolls.map((roll) => `${roll.formula} ${roll.type}`), rolls, text);
+    }
   });
 
   test("a remark in parentheses that repeats the number the roll has adds nothing either, with more behind it", () => {
@@ -363,7 +372,6 @@ describe("the field", () => {
       ["1d20+5 (+5 Arcana) + 2", "1d20+5+2"],
       ["1d20+5 (+5 Arcana) +4 bless", "1d20+5+4"],
       ["1d20+5 (+3 DEX, +2 prof) + 1d4", "1d20+5+1d4"],
-      ["1d20+5 Arcana (+5 INT) + 1d4", "1d20+5+1d4"],
       // Any other number counts with more behind it, and is part of the name at the end.
       ["1d20+5 (+4 bless) + 1d4", "1d20+5+4+1d4"],
       ["1d20+5 (+ 2 Archery) + 1d4", "1d20+5+2+1d4"],

@@ -346,27 +346,34 @@ type ReadText = { text: string; write?: string; apart?: ReturnType<typeof modesS
 const SIGNED_NUMBER = new RegExp(`(?:(\\+|\\b(?:plus|add(?:s|ing)?)\\b)|${DASH}|\\b${SUM_WORD}\\b)\\s*(\\d+(?![\\p{L}\\d])|${NUMBER_WORD}\\b)`, "giu");
 const ANY_DICE = /(?<!\p{L})d\s*[\d%]/iu;
 
+const TERM_SIGN = "(?:[+\\-\\u2212]|\\b(?:plus|minus)\\b)";
+/** Dice and numbers at the end of a text, as one part of a roll adds them: the "1d6+2" of "1d8+4 slashing + 1d6+2". */
+const TERMS_LAST = new RegExp(`(?<![\\p{L}\\p{N}.])(?:${TERM_SIGN}\\s*)?${TERM}(?:\\s*${TERM_SIGN}\\s*${TERM})*$`, "iu");
+const ONE_TERM = new RegExp(`([\\-\\u2212]|minus)?\\s*(${TERM})`, "gi");
+
 /**
- * Whether what stands in brackets only says where the number the roll has
- * comes from: "1d20+5 [+5 Arcana]", "1d20+5 (+3 DEX, +2 prof) + 1d4". Each
- * number with a sign in them is one the roll has before them, or together
- * they are all it has. Any other is read as a part, "1d20+5 [+ 2 Archery]",
- * and so is one with a damage type, behind a sign, "1d20+5 plus [+5 bless]",
- * or with no words to say what it is. Dice and a mode count wherever they
- * stand.
+ * Whether what stands in brackets only says where the last number before
+ * them comes from: "1d20+5 [+5 Arcana]", "2d6+3 slashing (+3 STR) + 1d6".
+ * The number with a sign in them is that one, or all of them together are
+ * what is added to the dice there, "1d20+5 [+3 DEX, +2 prof]". Any other is
+ * read as a part, "1d20+5 [+ 2 Archery]", and so is one with a damage type,
+ * behind a sign, "1d20+5 plus [+5 bless]", or with no words to say what it
+ * is. Dice and a mode count wherever they stand.
  */
 function explains(before: string, noted: string): boolean {
   const signed = [...noted.matchAll(SIGNED_NUMBER)].map(([, plus, digits]) => (plus === undefined ? -Number(digits) : Number(digits)));
   if (signed.length === 0 || !/\p{L}/u.test(noted) || OPERATOR_BEFORE.test(before)) return false;
   if (ANY_DICE.test(noted) || NEAR_DICE.test(noted) || modesSaid(noted).sources.length > 0) return false;
   if ((noted.match(/\p{L}+/gu) ?? []).some((word) => typeWord(word) !== undefined)) return false;
-  // What other brackets there add is no number of the roll's own yet.
-  const own = flatNumbers(before.replace(BRACKETS, (words, at: number) => (OPERATOR_BEFORE.test(before.slice(0, at)) ? words : " ")));
-  const sum = (numbers: readonly number[]) => numbers.reduce((total, n) => total + n, 0);
-  return own.length > 0 && (signed.every((n) => own.includes(n)) || sum(signed) === sum(own));
+  const said = before.replace(/[^\d%)\]}>]*$/, "");
+  const terms = [...(TERMS_LAST.exec(said)?.[0] ?? "").matchAll(ONE_TERM)].map(([, minus, term]) => (/d/i.test(term!) ? null : minus === undefined ? Number(term) : -Number(term)));
+  const last = terms.at(-1);
+  if (last == null || !flatNumbers(before).includes(last)) return false;
+  const sum = (numbers: readonly (number | null)[]) => numbers.reduce<number>((total, n) => total + (n ?? 0), 0);
+  return (signed.length === 1 && signed[0] === last) || sum(signed) === sum(terms.slice(terms.indexOf(null) + 1));
 }
 
-/** The numbers without dice that a roll typed so far adds, its quoted names masked. */
+/** The numbers without dice that a text adds to its rolls, its quoted names masked. In "Longsword +1" the reader finds none. */
 function flatNumbers(typed: string): number[] {
   const read = rollsFrom(readText(typed), (words) => words);
   if (!read.ok) return [];
