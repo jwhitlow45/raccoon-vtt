@@ -296,12 +296,10 @@ export function Builder(props: { open: OpenEncounter; srd: SrdList; close: Panel
         </div>
       </Part>
 
-      <Part title={`Monsters (${creatureCount(draft.monsters)})`}>
+      <Part title={`Monsters (${creatureCount(draft.monsters)})`} about={draft.monsters.length === 0 ? <Help tapWords>Add monsters below. Each tap adds one more.</Help> : null}>
         {/* With the last line gone, the focus goes on to Filters: in the search field it would bring up a phone's keyboard. */}
         <div ref={list} style={{ display: "contents" }}>
-          {draft.monsters.length === 0 ? (
-            <Help tapWords>Add monsters below. Each tap adds one more.</Help>
-          ) : (
+          {draft.monsters.length === 0 ? null : (
             <div {...guard}>
               <Together>
                 {lines.rows.map(({ id: line, value: m }, i) => (
