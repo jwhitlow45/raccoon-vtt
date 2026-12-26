@@ -713,6 +713,11 @@ async function settleTraps(): Promise<void> {
   }
 }
 
+/** The page's cards for springings that settled are gone. One stands a moment longer, and Fit the map keeps clear of it. */
+async function settledCardsLeave(page: Page): Promise<void> {
+  await waitFor("the settled trap cards to leave", async () => (await page.getByRole("group", { name: /went off$/ }).count()) === 0 ? true : null);
+}
+
 /** Sets a trap off on Thorn by hand, and arms it again. */
 async function spring(trapId: string): Promise<void> {
   await ops.send({ t: "trap.spring", trapId, tokenIds: [run.ids.thorn] });
@@ -1150,6 +1155,7 @@ async function dmScreens(sweep: Sweep, page: Page, size: Size, scale: number): P
   const headers: HeaderPlace[] = [];
   // Pat's walk left a springing waiting, whose card could cover a trap.
   await settleTraps();
+  await settledCardsLeave(page);
   // The page was fitted clear of that card, and on a phone held sideways that is too small for a trap's name.
   await pressFit(page);
   await sweep.pills(page, "board", { points: await trapPoints(page, true), needPills: true });
@@ -1261,7 +1267,7 @@ async function dmScreens(sweep: Sweep, page: Page, size: Size, scale: number): P
   // One trap card leaves room for a toast below every drawn card, even on
   // the shortest phone. A full stack is measured separately below.
   await settleTraps();
-  await waitFor("the settled trap cards to leave", async () => (await page.getByRole("group", { name: /went off$/ }).count()) === 0 ? true : null);
+  await settledCardsLeave(page);
   await patCrosses();
   const underCard = toasts(page, /went off/);
   if (await shows(underCard.first())) {
@@ -6986,7 +6992,9 @@ const CAP_NAME = "Hidden Pit under the Collapsed Stair of the Sunless Citadel's 
 async function pillCapScreen(sweep: Sweep, page: Page): Promise<void> {
   await closeSheets(page);
   await escapeAll(page);
-  // The screens before this one can come back from another scene, which opens this one closer.
+  // The screens before this one can come back from another scene, which opens this one closer, or with a trap's card up, which Fit the map keeps clear of.
+  await settleTraps();
+  await settledCardsLeave(page);
   await pressFit(page);
   const name = dmSocket.state?.traps?.[run.traps.pit]?.name ?? "Hidden Pit";
   await ops.send({ t: "trap.update", trapId: run.traps.pit, patch: { name: CAP_NAME } });
