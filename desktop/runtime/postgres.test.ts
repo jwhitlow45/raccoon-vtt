@@ -1205,6 +1205,8 @@ describe("a start", { skip: posixOnly }, () => {
     let listings = 0;
     // pg_ctl gives up at once, and its postmaster, named but never ready, is waited on, a listing at a time. Nothing else lists before the cancel, so by the second listing the first wait has seen the file name it. Then the file goes and the start is cancelled.
     const list = async (): Promise<ListedProcess[]> => {
+      // On a busy machine pg_ctl can give up before its postmaster has written the file, and one never named may be killed.
+      if (listings === 0) await until("the postmaster's postmaster.pid", () => launched(join(dir, "postgres", "postmaster.pid")));
       const rows = await asStarted();
       if (++listings === 2) {
         await rm(join(dir, "postgres", "postmaster.pid"));
