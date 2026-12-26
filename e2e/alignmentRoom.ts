@@ -2876,7 +2876,7 @@ async function patCombatScreens(sweep: Sweep, page: Page): Promise<void> {
   await sweep.measure(page, "cr-add-none-yet", add);
   await add.getByRole("combobox", { name: "Class" }).selectOption("bard");
   await add.getByRole("textbox", { name: "Charisma modifier" }).waitFor();
-  await add.getByRole("button", { name: /^Add \d+ resources?$/ }).click();
+  await add.getByRole("button", { name: /^Add resources?$/ }).click();
   await add.getByText(/^Fill in the Charisma modifier/).waitFor();
   await sweep.measure(page, "cr-add-modifier-error", add);
   await add.getByRole("radio", { name: "Your own" }).check();

@@ -1395,7 +1395,7 @@
   },
   "Dialogs and sheets / ResourceSheet, Add / dm": {
     "button \"Close Add a class resource\"": "classResources",
-    "input[radio] \"From a class\"": "classResources",
+    "input[radio] \"By class\"": "classResources",
     "input[radio] \"Your own\"": "classResources",
     "select \"Class\"": "classResources",
     "select \"Barbarian level\"": "classResources",
@@ -1405,7 +1405,7 @@
   },
   "Dialogs and sheets / ResourceSheet, Add / player": {
     "button \"Close Add a class resource\"": "classResources",
-    "input[radio] \"From a class\"": "classResources",
+    "input[radio] \"By class\"": "classResources",
     "input[radio] \"Your own\"": "classResources",
     "select \"Class\"": "classResources",
     "select \"Barbarian level\"": "classResources",
@@ -1435,7 +1435,7 @@
   },
   "Dialogs and sheets / Add a class resource, as the Room's host draws it / dm": {
     "button \"Close Add a class resource\"": "classResources",
-    "input[radio] \"From a class\"": "classResources",
+    "input[radio] \"By class\"": "classResources",
     "input[radio] \"Your own\"": "classResources",
     "select \"Class\"": "classResources",
     "select \"Barbarian level\"": "classResources",
@@ -1445,7 +1445,7 @@
   },
   "Dialogs and sheets / Add a class resource, as the Room's host draws it / player": {
     "button \"Close Add a class resource\"": "classResources",
-    "input[radio] \"From a class\"": "classResources",
+    "input[radio] \"By class\"": "classResources",
     "input[radio] \"Your own\"": "classResources",
     "select \"Class\"": "classResources",
     "select \"Barbarian level\"": "classResources",
