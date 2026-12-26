@@ -9,6 +9,7 @@ import { uuidv7 } from "#shared/ids.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { ConsoleWatch, diceFoldsOpen, openSideTab, OpSocket, reopenRoom, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { nextRoll, nextRollOf } from "./helpers/nextRoll.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 
 /**
  * What an attack roll means (docs/design/design-v1-roll-clarity.md, steps `fa-`),
@@ -100,11 +101,12 @@ function faceOf(line: DiceLine): number {
   return roll.mode === "dis" ? Math.min(...roll.faces) : roll.mode === "adv" ? Math.max(...roll.faces) : roll.faces[0]!;
 }
 
-/** Presses until the d20 decides nothing by itself, and gives that line. A button still busy with its last roll would ignore the press. */
+/** Presses until the d20 decides nothing by itself, and gives that line. A button still busy with its last roll would ignore the press, and so would one pressed a moment ago (features/dice/rollPress.ts). */
 async function plainAttack(watch: SocketWatch, by: string, button: Locator): Promise<DiceLine> {
   for (let i = 0; i < TRIES; i++) {
     const seen = diceLines(watch).length;
     await waitFor("the attack's button free", async () => ((await button.getAttribute("aria-busy")) !== "true" && (await button.isEnabled()) ? true : null));
+    await pressSettled();
     await button.click();
     const line = await waitFor("the attack's line", () => diceLines(watch).slice(seen).find((l) => l.data.by === by)?.data ?? null);
     const face = faceOf(line);
