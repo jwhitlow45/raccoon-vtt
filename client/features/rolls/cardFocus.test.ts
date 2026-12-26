@@ -22,6 +22,7 @@ const { createRoot } = await import("react-dom/client");
 const { RoomProvider } = await import("../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { sheetFocusSlot } = await import("../../components/sheetFocus.ts");
+const { hpDraftSlot, useKeepHpDraft } = await import("../tokens/hpDraft.ts");
 const { PlayerRolls } = await import("./PlayerRolls.tsx");
 
 const STATS = { abilities: { str: 10, dex: 14, con: 12, int: 10, wis: 12, cha: 10 }, saves: [], skills: {}, adjust: {}, defenses: {}, rolls: [] };
@@ -34,6 +35,13 @@ const ask = (id: string, more: Partial<RollRequest["targets"][number]> = {}): Ro
   test: { kind: "save", choices: [{ ability: "dex" }] },
   targets: [{ characterId: "thorn", ...more }],
 });
+
+/** The token bar's HP entry with a number in it. */
+const HEAL = { mode: "heal", text: "8", crit: false } as const;
+function TypedHp() {
+  useKeepHpDraft("bar:token:thorn", HEAL);
+  return null;
+}
 
 type Phone = {
   card(): PageElement | null;
@@ -49,6 +57,8 @@ type Phone = {
   field: PageInput;
   /** Chat opens over the map with `draft` in its field, which takes the focus as the player goes on typing. */
   chat(draft: string): Promise<PageInput>;
+  /** What the token bar was told to do, and what its HP entry left for its return. */
+  bar: { shown: boolean[]; left(): unknown[] };
 };
 
 async function phone(run: (at: Phone) => Promise<void>): Promise<void> {
@@ -69,11 +79,13 @@ async function phone(run: (at: Phone) => Promise<void>): Promise<void> {
     store.setState({ local: { ...local, panel } });
     await settled();
   };
+  const shown: boolean[] = [];
   const buttons = () => page.body.querySelectorAll("button");
-  root.render(createElement(RoomProvider, { store: store as never, actions: { dispatch: () => 1, newId: () => "t1" } as never, ui: { closeSheets() {}, showActions() {} } as never, assets: { url: () => "" } as never, children: createElement(RoomScopeProvider, { scope, children: createElement(PlayerRolls) }) }));
+  root.render(createElement(RoomProvider, { store: store as never, actions: { dispatch: () => 1, newId: () => "t1" } as never, ui: { closeSheets() {}, showActions: (open: boolean) => void shown.push(open) } as never, assets: { url: () => "" } as never, children: createElement(RoomScopeProvider, { scope, children: [createElement(TypedHp, { key: "bar" }), createElement(PlayerRolls, { key: "rolls" })] }) }));
   await settled();
   try {
     await run({
+      bar: { shown, left: () => [...scope.get(hpDraftSlot).values()] },
       field,
       sheet,
       ownDice: async (on) => {
@@ -193,5 +205,16 @@ test("a phone turned gives the focus back to the total being typed, and takes no
     await turn(390, 844);
     assert.ok(total(), "setup: the total is back");
     assertFocus(at.field, "Chat's field");
+  });
+});
+
+test("a chip's tap puts the token bar away, and the number typed in it waits there", async () => {
+  await phone(async (at) => {
+    await at.asks(ask("1"));
+    await pointer(at.button("Later"));
+    assert.deepEqual([at.card(), at.bar.shown, at.bar.left()], [null, [], []], "setup: the chip alone");
+    await pointer(page.body.querySelector("[data-alert-stack]")!.querySelector("button")!);
+    assert.ok(at.card(), "setup: the card is back");
+    assert.deepEqual([at.bar.shown, at.bar.left()], [[false], [HEAL]]);
   });
 });

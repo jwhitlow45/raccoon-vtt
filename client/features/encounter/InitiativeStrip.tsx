@@ -29,6 +29,7 @@ import { screenHeight, useLayoutSize } from "../device/layout.ts";
 import { effectChip } from "../../lib/tokenView.ts";
 import { usePreview } from "../dm/previewContext.ts";
 import { EffectArt, effectHasArt } from "../tokens/EffectIcon.tsx";
+import { usePutBarAside } from "../tokens/hpDraft.ts";
 import { dockSlot, drawn, drawsPaneRow, focusAlert, summaryFor, usePublishAlerts, useUnderSheet, type ColumnAlert, type ShowAsk } from "../../pages/fold.ts";
 import { SummaryButton, useDockSummary } from "../../pages/RoomDock.tsx";
 import { SheetHeader } from "../../components/SheetHeader.tsx";
@@ -690,7 +691,6 @@ function FightAlerts() {
   // A sheet docked on the right in phone landscape would sit under this column, so the column steps left of it.
   const sheetWidth = !wide && width > height && panelOpen ? Math.min(theme.layout.landscapeSheetWidth, width * 0.6) : 0;
   const zoom = useUiScale();
-  const ui = useRoomUi();
   // Under 600 px a player's waiting roll shows in a card at the screen's foot (rolls/PlayerRolls.tsx). The DM's cards stay in this column at any width, so the row's tap shows the column for them.
   const player = useRoomView((s) => s.you?.role === "player");
   const footRolls = player && width < CARD_MIN_WIDTH;
@@ -1159,17 +1159,18 @@ function FightAlerts() {
    * where the cards show beside it.
    */
   const showAsk = useStore(alertsDock, (s) => s.showAsk);
+  const putBarAside = usePutBarAside();
   useLayoutEffect(() => {
     if (!showAsk || folded) return;
     alertsDock.setState({ showAsk: null });
     const barLane = bar?.lane === "summary";
-    if (barLane) ui.showActions(false);
+    if (barLane) putBarAside();
     if (forFootCard) {
       rolls?.open({ barAway: true });
       return;
     }
     setShowAfter({ ...showAsk, barAway: barLane });
-  }, [showAsk, folded, alertsDock, bar, ui, forFootCard, rolls]);
+  }, [showAsk, folded, alertsDock, bar, putBarAside, forFootCard, rolls]);
 
   // Where the cards show once asked for (barDock.ts askedAlerts), from the first card's height and the room the bars leave.
   const askedWhere = (first = firstHeight): AskedAlerts =>
@@ -1337,7 +1338,7 @@ function FightAlerts() {
               paneLane?.close();
               return;
             }
-            ui.showActions(false);
+            putBarAside();
             // A card at a phone's foot opens at once, since it may stay folded for want of room until asked for, and the column has no room to show it.
             if (forFootCard || (forRoom && rolls?.waiting && footRolls)) {
               rolls?.open({ barAway: true });

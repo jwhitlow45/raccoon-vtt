@@ -520,7 +520,9 @@ restFile(null, () => {
           await bar(pat, "Thorn").waitFor();
           assert.equal(await frame(pat).getAttribute("data-bar-mode"), "span", "a card standing opened the bar compact");
           await rollAsked.waitFor();
-          // Roll asked hides the bar and keeps Thorn: the card is answered, and Actions brings the strip back.
+          const change = bar(pat, "Thorn").getByRole("textbox", { name: "HP change" });
+          await change.fill("+7");
+          // Roll asked hides the bar and keeps Thorn and the number: the card is answered, and a tap on Thorn brings the strip back.
           await rollAsked.click();
           await card.waitFor();
           await frame(pat).waitFor({ state: "detached" });
@@ -531,6 +533,20 @@ restFile(null, () => {
           await panTo(pat, patCdp, { x: run.thorn.x + 0.5, y: run.thorn.y + 0.5 }, { x: 160, y: 300 });
           await openOn(pat, run.thorn);
           assert.equal(await frame(pat).getAttribute("data-bar-mode"), "span");
+          assert.equal(await change.inputValue(), "+7", "the number that waited, after the card");
+          // The same from the edge of a sheet, which closes with the tap.
+          await close(id);
+          id = await ask();
+          await rollAsked.waitFor();
+          await openPanel(pat, "Chat");
+          await rollAsked.click();
+          await card.waitFor();
+          await frame(pat).waitFor({ state: "detached" });
+          await close(id);
+          await card.waitFor({ state: "detached" });
+          await openOn(pat, run.thorn);
+          assert.equal(await change.inputValue(), "+7", "the number that waited, after a sheet and the card");
+          await change.fill("");
         } else {
           assert.fail(`the card covers Thorn at 320 x 568 at 130%: ${JSON.stringify(m)}`);
         }

@@ -26,7 +26,7 @@ const { HpEntry } = await import("./HpSection.tsx");
 const { GroupHpEntry } = await import("./GroupHpEntry.tsx");
 const { hpTargets } = await import("./groupHp.ts");
 const { HP_WAYS } = await import("./hpInput.ts");
-const { hpDraftKey, hpDraftSlot, useDropHpDraftsOnSelect } = await import("./hpDraft.ts");
+const { hpDraftKey, hpDraftSlot, useDropHpDraftsOnSelect, usePutBarAside } = await import("./hpDraft.ts");
 
 Object.defineProperty(globalThis, "ResizeObserver", { value: class { observe() {} unobserve() {} disconnect() {} }, configurable: true });
 Object.assign(globalThis, { HTMLInputElement: PageInput, CSS: { escape: (id: string) => id }, matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }), getComputedStyle: () => ({ paddingTop: "0px", scrollPaddingTop: "auto", paddingLeft: "0px", paddingRight: "0px", getPropertyValue: () => "" }) });
@@ -60,21 +60,23 @@ async function table(start: { ids: string[]; form?: Form; draft?: HpDraft; appli
     characters: { kim: character("kim", { ownerIds: [P1.memberId], actor: actor({ hp: { cur: 9, max: 20, temp: 0 } }) }) },
   });
   const view: RoomState = { ...base, meta: { ...base.meta, settings: { ...base.meta.settings, playersApplyDamage: start.applies ?? true } } };
-  const store = createStore<Record<string, unknown>>(() => ({ view, confirmed: view, you: P1, sceneId: "s1", roomId: "r1", connection: "open", pending: [], local: { selectedIds: start.ids, tool: "select", multi: false, panel: null, panelList: false, sheetHidden: false } }));
+  const store = createStore<Record<string, unknown>>(() => ({ view, confirmed: view, you: P1, sceneId: "s1", roomId: "r1", connection: "open", pending: [], local: { selectedIds: start.ids, actionBar: true, tool: "select", multi: false, panel: null, panelList: false, sheetHidden: false } }));
   const sent: ClientOp[] = [];
+  let putBarAside = () => {};
   const actions = { dispatch: (op: ClientOp) => (store.getState().connection === "closed" ? null : sent.push(op)), newId: () => "g" };
   const scope = new RoomScope();
   if (start.draft) scope.get(hpDraftSlot).set(hpDraftKey("bar", start.ids.map((id) => ({ holder: `token:${id}` }))), start.draft);
   let form: Form = start.form ?? "frame";
 
-  /** The bar over the map as it mounts them, or a panel (`at`): one entry for a group, and one of its own for each creature alone. A blackout takes both away, and so do a drag and another tool. */
+  /** The bar over the map as it mounts them, or a panel (`at`): one entry for a group, and one of its own for each creature alone. A blackout takes both away, and so do a drag, another tool and an alert that the viewer opens. */
   function Bar(props: { form: Form }) {
     useDropHpDraftsOnSelect();
+    putBarAside = usePutBarAside();
     const tokens = useRoomView((s) => s.view!.tokens);
     const characters = useRoomView((s) => s.view!.characters);
     const ids = useRoomView((s) => s.local.selectedIds);
     const you = useRoomView((s) => s.you)!;
-    const away = useRoomView((s) => s.view?.meta.view.blackout === true || s.local.tool !== "select" || (s as unknown as { dragging?: boolean }).dragging === true);
+    const away = useRoomView((s) => s.view?.meta.view.blackout === true || s.local.tool !== "select" || !s.local.actionBar || (s as unknown as { dragging?: boolean }).dragging === true);
     const playersApplyDamage = useRoomView((s) => s.view!.meta.settings.playersApplyDamage);
     const picked = ids.flatMap((id) => tokens[id] ?? []);
     const strip = { resting: true, ways: "word", scrolls: false, items: [], shown: null, critInHead: false, critPlace: null, onStatus() {} } satisfies HpRest;
@@ -95,7 +97,7 @@ async function table(start: { ids: string[]; form?: Form; draft?: HpDraft; appli
       h(RoomProvider, {
         store: store as never,
         actions: actions as never,
-        ui: { tap() {}, notify() {}, holdReload() {} } as never,
+        ui: { tap() {}, notify() {}, holdReload() {}, showActions: (actionBar: boolean) => store.setState((s) => ({ local: { ...(s.local as object), actionBar } })) } as never,
         assets: { url: () => "" } as never,
         children: h(RoomScopeProvider, { scope, children: h(Bar, { form }) }),
       }),
@@ -156,8 +158,15 @@ async function table(start: { ids: string[]; form?: Form; draft?: HpDraft; appli
       store.setState(next);
       await settled();
     },
+    /** A tap on them, which brings their bar too. */
     async select(ids: string[]) {
-      store.setState((s) => ({ local: { ...(s.local as object), selectedIds: ids } }));
+      store.setState((s) => ({ local: { ...(s.local as object), selectedIds: [...ids], actionBar: true } }));
+      await settled();
+    },
+    /** The bar goes for a roll's card, as its summary and its chip have it, or by the viewer's own Close beside the token's panel. */
+    async aside(why: "roll" | "close" = "roll") {
+      if (why === "roll") putBarAside();
+      else store.setState((s) => ({ local: { ...(s.local as object), actionBar: false } }));
       await settled();
     },
     async tool(tool: string) {
@@ -581,6 +590,68 @@ describe("a creature the viewer may not change holds no way", () => {
   }
 });
 
+describe("the bar steps aside for a roll's card", () => {
+  const twoForms = ["strip", "frame"] as const;
+
+  test("a number that waits is there again with its way once the same creatures' bar is back", async () => {
+    for (const ids of [["Ana"], ["Ana", "Bo"], ["Kim"]]) for (const form of twoForms) for (const typed of TYPED) {
+      if (typed.draft) continue;
+      const t = await table({ ids, form });
+      await typed.put(t);
+      const [way, text] = [t.lit(), t.text()];
+      await t.aside();
+      assert.equal(t.field(), undefined);
+      await t.select([...ids].reverse());
+      const where = `${typed.name}, ${ids.join(" ")}, ${form}`;
+      assert.deepEqual([t.lit(), t.text()], [way, text], where);
+      assert.deepEqual(await t.apply(), ids.map(() => typed.change), where);
+      assert.equal(t.text(), "", where);
+      // It was there once.
+      await t.aside("close");
+      await t.select(ids);
+      assert.equal(t.text(), "", where);
+    }
+  });
+
+  test("a rolled amount keeps its damage type", async () => {
+    const t = await table({ ids: ["Ana"], draft: rolled("damage") });
+    await t.aside();
+    await t.select(["Ana"]);
+    assert.deepEqual(await t.apply(), [{ kind: "damage", amount: 6, parts: [{ amount: 6, type: "cold" }] }]);
+  });
+
+  test("it waits through a pause as well", async () => {
+    const t = await table({ ids: ["Ana"] });
+    await t.pick("heal");
+    await t.type("8");
+    await t.aside();
+    await (await paused(t))();
+    assert.equal(t.field(), undefined);
+    await t.select(["Ana"]);
+    assert.deepEqual([t.lit(), t.text()], ["heal", "8"]);
+  });
+
+  const GONE: readonly [string, (t: Table) => Promise<void>][] = [
+    ["another creature was picked meanwhile", async (t) => { await t.aside(); await t.select(["Bo"]); }],
+    ["another one joins", async (t) => { await t.aside(); await t.select(["Ana", "Bo"]); }],
+    ["another tool was out meanwhile", async (t) => { await t.aside(); await t.tool("ruler"); await t.tool("select"); }],
+    ["the viewer closed the bar", (t) => t.aside("close")],
+  ];
+  for (const [why, run] of GONE) {
+    test(`the number is gone where ${why}`, async () => {
+      for (const form of twoForms) for (const way of WAYS) {
+        const t = await table({ ids: ["Ana"], form });
+        await t.pick(way);
+        await t.type("8");
+        await run(t);
+        if (t.field()) assert.equal(t.text(), "", labelOf(way));
+        await t.select(["Ana"]);
+        assert.equal(t.text(), "", labelOf(way));
+      }
+    });
+  }
+});
+
 /* Hex is a spell's effect and Nil has a maximum of 0. */
 describe("a creature with no HP", () => {
   const says = (names: string) => `Leaves out ${names}: no HP.`;
@@ -698,12 +769,12 @@ describe("no order of taps and changes gives a creature a way that was picked fo
 
   async function walk(seed: number, steps: number): Promise<void> {
     const r = rng(seed);
-    const world = { selected: ["Ana"], theirs: new Set<string>(["Cy", "Di"]), applies: seed % 2 === 0, away: false, tool: "select" };
+    const world = { selected: ["Ana"], theirs: new Set<string>(["Cy", "Di"]), applies: seed % 2 === 0, away: false, aside: false, tool: "select" };
     const t = await table({ ids: world.selected, form: oneOf(r, FORMS), applies: world.applies });
     /** The way last tapped and the creatures that have taken it at every moment since. `steady` while nothing else may have ended it. */
     let tapped: { way: HpMode; by: Set<string>; steady: boolean } | null = null;
     let number: Waiting | null = null;
-    /** A number left behind a pause whose entry has not come back yet. */
+    /** A number left behind a pause or a roll's card whose entry has not come back yet. */
     let shelf: Waiting | null = null;
     let bar: string | null = "Ana";
     const log: string[] = [];
@@ -714,11 +785,11 @@ describe("no order of taps and changes gives a creature a way that was picked fo
     const reached = () => world.selected.filter((id) => access(id) !== "none" && !NO_HP.has(id));
     const open = (way: HpMode) => way === "damage" || way === "heal" || reached().every((id) => access(id) === "all");
     const barNow = (): string | null => {
-      if (world.away || world.tool !== "select" || reached().length === 0) return null;
+      if (world.away || world.aside || world.tool !== "select" || reached().length === 0) return null;
       return world.selected.length > 1 ? "group" : world.selected[0]!;
     };
 
-    const look = (paused = false) => {
+    const look = (step: string) => {
       const where = `seed ${seed}: ${log.join(", ")}`;
       if (tapped) {
         const now = takers(tapped.way);
@@ -726,7 +797,9 @@ describe("no order of taps and changes gives a creature a way that was picked fo
         if (tapped.by.size === 0) tapped = null;
       }
       const next = barNow();
-      if (paused) {
+      if (step === "roll asked") {
+        if (number) [shelf, number] = [number, null];
+      } else if (step === "pause") {
         // An entry that stood leaves its number, and one that was not up leaves alone what lies there.
         if (next === null && number) [shelf, number] = [number, null];
         else if (next !== null && bar === null) [number, shelf] = [shelf, null];
@@ -753,8 +826,9 @@ describe("no order of taps and changes gives a creature a way that was picked fo
     };
 
     const select = async (ids: string[]) => {
+      if ([...ids].sort().join() !== [...world.selected].sort().join()) shelf = null;
       world.selected = ids;
-      shelf = null;
+      world.aside = false;
       await t.select(ids);
     };
     const give = (id: string) => {
@@ -789,9 +863,15 @@ describe("no order of taps and changes gives a creature a way that was picked fo
       [2, "player damage", async () => t.set(applies())],
       [1, "tool", async () => {
         world.tool = world.tool === "select" ? "ruler" : "select";
-        tapped = null;
+        [tapped, shelf] = [null, null];
         await t.tool(world.tool);
       }],
+      [2, "roll asked", async () => {
+        if (bar === null) return false;
+        world.aside = true;
+        await t.aside();
+      }],
+      [0, "their bar", async () => select(world.selected)],
       [1, "drag", async () => {
         world.away = !world.away;
         await t.state({ dragging: world.away });
@@ -838,7 +918,7 @@ describe("no order of taps and changes gives a creature a way that was picked fo
     const bag = STEPS.flatMap((step) => Array.from({ length: step[0] }, () => step));
     for (let i = 0; i < steps; i++) {
       // Back from another tool or a drag soon, since nothing can be tapped meanwhile.
-      const back = r() < 0.4 ? (world.away ? "drag" : world.tool !== "select" ? "tool" : null) : null;
+      const back = r() < 0.4 ? (world.away ? "drag" : world.tool !== "select" ? "tool" : world.aside ? "their bar" : null) : null;
       const [, name, run] = back === null ? oneOf(r, bag) : STEPS.find((step) => step[1] === back)!;
       log.push(name);
       if ((await run()) === false) {
@@ -847,7 +927,7 @@ describe("no order of taps and changes gives a creature a way that was picked fo
       }
       log[log.length - 1] = `${name} (${world.selected.join(" ")}${t.field() ? `: ${t.lit()} "${t.text()}"` : ""})`;
       met.steps++;
-      look(name === "pause");
+      look(name);
     }
   }
 

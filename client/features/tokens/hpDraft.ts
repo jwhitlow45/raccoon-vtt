@@ -5,7 +5,7 @@ import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
 import { sceneGate } from "../../lib/scene.ts";
 import { scopeSlot, useScoped } from "../../state/scope.ts";
 import type { RoomView } from "../../state/types.ts";
-import { useRoomStore, useRoomView } from "../../state/view.ts";
+import { useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { critSent } from "../../canvas/barButtons.ts";
 import { sendFilledEntry, type ApplyEnv, type Told } from "../dice/apply.ts";
 import type { HpChip } from "../dice/options.ts";
@@ -32,7 +32,7 @@ export type HpDraft = { mode: HpMode; text: string; crit: boolean; typed?: strin
  */
 export type HpEntryState = HpDraft & { pickedFor: readonly string[]; error: string | null; told: { words: string; at: number; key: string; covers: Told | null } | null };
 
-/** What an entry starts from, and what it leaves behind a blackout. A draft that doesn't say whom its way was picked for keeps it for its number alone. */
+/** What an entry starts from, and what it leaves behind a blackout or an alert. A draft that doesn't say whom its way was picked for keeps it for its number alone. */
 export type HpStart = HpDraft & { pickedFor?: readonly string[] };
 
 /*
@@ -44,12 +44,12 @@ export type HpStart = HpDraft & { pickedFor?: readonly string[] };
  * at every step but a tick of Crit.
  */
 
-/** A new entry, or one with what was typed before a blackout. Its words do not come back, so the next press checks again. */
+/** A new entry, or one with what was typed before a blackout or an alert. Its words do not come back, so the next press checks again. */
 export function startEntry(kept?: HpStart): HpEntryState {
   return { mode: "damage", text: "", crit: false, pickedFor: [], ...kept, error: null, told: null };
 }
 
-/** What the entry leaves behind a blackout: what was typed, whom its way was picked for, and the roll it came from. */
+/** What the entry leaves behind a blackout or an alert: what was typed, whom its way was picked for, and the roll it came from. */
 export function keptDraft(entry: HpEntryState): HpStart {
   return { mode: entry.mode, pickedFor: entry.pickedFor, text: entry.text, crit: entry.crit, ...(entry.typed !== undefined ? { typed: entry.typed } : {}), ...(entry.chip ? { chip: entry.chip, ...(entry.chipMode ? { chipMode: entry.chipMode } : {}) } : {}) };
 }
@@ -182,10 +182,12 @@ export function applyEntry(now: HpEntryState, by: EntryApply): { state: HpEntryS
  * token bar and the entry in it unmount, and the number was gone when the
  * game resumed. An entry leaves its draft here as it unmounts behind the
  * pause screen, and takes it back when it mounts again after, which can be
- * a moment after the pause screen goes, once the map is drawn. A draft
- * nothing takes back goes with the next change of selection, so it never
- * turns up on a token picked later. An entry that unmounts for any other
- * reason leaves nothing, and starts empty next time, as it always has.
+ * a moment after the pause screen goes, once the map is drawn. The bar's
+ * entry also leaves its draft as the bar steps aside for an alert
+ * (usePutBarAside). A draft nothing takes back goes with the next change of
+ * selection, so it never turns up on a token picked later. An entry that
+ * unmounts for any other reason leaves nothing, and starts empty next time,
+ * as it always has.
  *
  * Per Room page (state/scope.ts), which outlives the pause screen: Room
  * draws that screen in place of the room rather than leaving the page.
@@ -225,6 +227,23 @@ export function hpDraftKey(place: HpPlace, targets: readonly Pick<HpTarget, "hol
 export type HpPick = { mode: HpMode; pickedFor: readonly string[] };
 export const hpPickSlot = scopeSlot((): { now: HpPick | null } => ({ now: null }));
 
+/** The bar's entries that stand now, each as what puts its draft on the shelf (useKeepHpDraft). */
+const barEntriesSlot = scopeSlot(() => new Set<() => void>());
+
+/**
+ * Puts the token bar away for an alert that this viewer opens, such as the
+ * card of a roll on a phone, which has room for one of the two. They mean to
+ * come back to the bar after it, so what its entry holds waits there.
+ */
+export function usePutBarAside(): () => void {
+  const ui = useRoomUi();
+  const entries = useScoped(barEntriesSlot);
+  return useCallback(() => {
+    for (const leave of entries) leave();
+    ui.showActions(false);
+  }, [ui, entries]);
+}
+
 /** What an entry leaves as it unmounts: its draft for `key`, only behind a blackout (useKeepHpDraft). */
 export function leaveHpDraft(drafts: Map<string, HpStart>, key: string, draft: HpStart, paused: boolean): void {
   if (paused) drafts.set(key, draft);
@@ -244,7 +263,7 @@ export function behindBlackout(s: Pick<RoomView, "view" | "sceneId" | "you">): b
 
 /**
  * What an entry for `key` starts from: the draft it left behind the pause
- * screen, which it takes off the shelf once mounted, or else the pick alone
+ * screen or an alert, which it takes off the shelf once mounted, or else the pick alone
  * that stood in the bar (hpPickSlot). In the bar the pick says whom a
  * draft's way is for too, since a creature can go and come back while the
  * draft lies there, and the pick alone hears of it. A panel has no pick
@@ -271,13 +290,21 @@ export function useKeptHpDraft(key: string): HpStart | undefined {
 /**
  * Leaves `draft` behind for `key` when the entry unmounts behind a
  * blackout. The blackout is already in the state by then: it is what made
- * Room draw the pause screen in the room's place.
+ * Room draw the pause screen in the room's place. An alert says it before
+ * it puts the bar away (usePutBarAside).
  */
 export function useKeepHpDraft(key: string, draft: HpStart): void {
   const store = useRoomStore();
   const drafts = useScoped(hpDraftSlot);
+  const entries = useScoped(barEntriesSlot);
   const latest = useRef(draft);
   latest.current = draft;
+  useEffect(() => {
+    if (!key.startsWith("bar:")) return;
+    const leave = () => void drafts.set(key, latest.current);
+    entries.add(leave);
+    return () => void entries.delete(leave);
+  }, [drafts, entries, key]);
   useEffect(
     () => () => {
       leaveHpDraft(drafts, key, latest.current, behindBlackout(store.getState()));
@@ -349,10 +376,13 @@ function pickNow(pick: HpPick, { view, you, local }: Pick<RoomView, "view" | "yo
 
 /**
  * Room's part: a new selection drops every draft left, whose entry never came
- * back for it, and a fill for a token no longer selected alone.
+ * back for it, and a fill for a token no longer selected alone. A tap that
+ * selects the same creatures again brings their bar back, and its draft waits
+ * for that.
  *
  * The bar's pick goes with its last creature and with the tool. Whoever comes
- * back from another tool starts on Damage, as on another creature. It is
+ * back from another tool starts on Damage, as on another creature, and a
+ * draft that waited for the bar is gone too. The pick is
  * read at each change of the room and not as something draws, since no entry
  * may stand while the viewer loses the creature and gets it back. A player's
  * copy holds no creatures behind a blackout, so the pick waits for what it
@@ -363,19 +393,20 @@ export function useDropHpDraftsOnSelect(): void {
   const drafts = useScoped(hpDraftSlot);
   const fills = useScoped(hpFillSlot);
   const pick = useScoped(hpPickSlot);
-  const selected = useRoomView((s) => s.local.selectedIds);
+  const selected = useRoomView((s) => [...s.local.selectedIds].sort().join("|"));
   useEffect(() => {
     drafts.clear();
-    fills.setState((s) => (s.fill && !fillWaits(s.fill, selected) ? { fill: null } : s));
-  }, [drafts, fills, selected]);
+    fills.setState((s) => (s.fill && !fillWaits(s.fill, store.getState().local.selectedIds) ? { fill: null } : s));
+  }, [store, drafts, fills, selected]);
   useEffect(
     () =>
       store.subscribe((s, was) => {
+        if (s.local.tool !== was.local.tool) for (const key of drafts.keys()) if (key.startsWith("bar:")) drafts.delete(key);
         // Nearly always null, and then a change of the room costs nothing more.
         if (pick.now === null) return;
         if (s.local.tool !== was.local.tool) pick.now = null;
         else if ((s.view !== was.view || s.you !== was.you || s.local.selectedIds !== was.local.selectedIds) && !behindBlackout(s)) pick.now = pickNow(pick.now, s);
       }),
-    [store, pick],
+    [store, drafts, pick],
   );
 }

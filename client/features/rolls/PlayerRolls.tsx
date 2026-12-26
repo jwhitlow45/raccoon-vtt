@@ -49,6 +49,7 @@ import { useProficiency } from "../dice/useProficiency.ts";
 import { refusalWords } from "../dice/useReceipt.ts";
 import { useOpenPcStats } from "../pcstats/open.ts";
 import { editsPcStats } from "../tokens/access.ts";
+import { usePutBarAside } from "../tokens/hpDraft.ts";
 import { announceTurn } from "../encounter/alerts.ts";
 import { chromeZoom, screenHeight, smallUi, useLayoutSize } from "../device/layout.ts";
 import { uiScale, useUiScale } from "../device/settings.ts";
@@ -184,6 +185,7 @@ export function PlayerRolls() {
   const size = useLayoutSize();
   const width = size.width;
   const ui = useRoomUi();
+  const putBarAside = usePutBarAside();
   const covered = useRoomView((s) => sheetOpen(s.local));
   // Folded by Send or Later. The card shown is the one tapped open or being answered, else the newest that still needs an answer.
   const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set());
@@ -365,7 +367,7 @@ export function PlayerRolls() {
    * too tall to stand on the tool's options (`onToolbar`).
    */
   const summon = (id: string, barAway: boolean) => {
-    if (barAway) ui.showActions(false);
+    if (barAway) putBarAside();
     cardGuard.opens(id);
     setSummoned(id);
     setFocusAfter({ card: id });
@@ -407,7 +409,7 @@ export function PlayerRolls() {
         if (cardHidden) return;
         if (yieldsToBar) {
           // Folded for the bar the card would never come, so the bar steps aside here as well, and this runs again.
-          if (compactBar || squeezed) ui.showActions(false);
+          if (compactBar || squeezed) putBarAside();
           return;
         }
         // A card that comes back from Later is not measured before it shows, and only its height says whether it folds.
@@ -420,7 +422,7 @@ export function PlayerRolls() {
       revealAndFocus(firstChip.current);
     }
     setFocusAfter(null);
-  }, [focusAfter, shown?.id, cardHidden, yieldsToBar, compactBar, squeezed, atFoot, footHeight, underSheet]);
+  }, [focusAfter, shown?.id, cardHidden, yieldsToBar, compactBar, squeezed, atFoot, footHeight, underSheet, putBarAside]);
 
   // The rolls' part of the dock's alerts summary, which the dock shows while a portrait sheet folds the column (3.2.1).
   // It names the request its tap opens, as this stack's own summary does.
