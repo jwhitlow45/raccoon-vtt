@@ -423,6 +423,7 @@ test("reopened and relocked pages use the exact lifecycle words and existing con
   const reopened = drawPage(page, [], "open", { check: "undone", notice: OUTCOME_UNDONE });
   assert.match(reopened, /Outcome undone\. Change the DC, roll again, or apply again\./);
   for (const words of ["Roll saves again", "Roll again", "Start over…"]) assert.ok(buttonAt(reopened, words) > 0, words);
+  assert.match(reopened.slice(reopened.indexOf('data-away=""')), /^data-away=""[^>]*><button[^>]*>(?:(?!<\/button>).)*Start over…/s, "what takes the results away stands at the line's far end");
   const restored = drawPage({ ...page, phase: "applied", apply: "taken" }, [], "open", { check: "applied", notice: OUTCOME_RESTORED });
   assert.match(restored, /Outcome restored\. Undo it before changing this save\./);
   assert.match(restored, /<fieldset disabled=""/);

@@ -859,16 +859,20 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
         </>
       )}
       </Held>
-      {reopen?.check === "undone" && page.test.kind !== "none" ? (
-        <Act busy={page.rolls.some((roll) => roll.state === "sending") || page.requests.some((request) => request.state === "sending")} busyWords="Rolling" disabled={frozen || offScene} onClick={() => doReroll(rows.map((row) => row.holder))}>
-          Roll saves again
-        </Act>
-      ) : null}
       {reopen?.check === "undone" || reopen?.check === "unavailable" ? (
         <>
-          <Remove asks="step" aria-expanded={confirmStartOver} onRemove={() => setConfirmStartOver(true)}>
-            Start over
-          </Remove>
+          <ActionRow
+            act={reopen.check === "undone" && page.test.kind !== "none" ? (
+              <Act busy={page.rolls.some((roll) => roll.state === "sending") || page.requests.some((request) => request.state === "sending")} busyWords="Rolling" disabled={frozen || offScene} onClick={() => doReroll(rows.map((row) => row.holder))}>
+                Roll saves again
+              </Act>
+            ) : undefined}
+            away={(
+              <Remove asks="step" aria-expanded={confirmStartOver} onRemove={() => setConfirmStartOver(true)}>
+                Start over
+              </Remove>
+            )}
+          />
           {confirmStartOver ? (
             <RemoveStep about={discardAbout(page)} lost="Start over? This replaces these save results." leave="Keep this save" onLeave={() => setConfirmStartOver(false)} onRemove={startOver}>
               Start over
