@@ -65,6 +65,14 @@ describe("a placed light's sources", () => {
     assert.ok(pane.radio("Torch"), "they stand there all the same");
   });
 
+  test("ring none for a light with no name, so a tap on the one it is like names it", async () => {
+    const { label: _, ...unnamed } = TORCH;
+    const pane = await drawn(unnamed);
+    assert.deepEqual(pane.holds(), []);
+    await pointer(pane.radio("Torch"));
+    assert.deepEqual(pane.sent.map(({ bright, dim, label }) => [bright, dim, label]), [[20, 20, "Torch"]]);
+  });
+
   test("set both distances at a tap, and the name while it is still a source's", async () => {
     const pane = await drawn(TORCH);
     await pointer(pane.radio("Lamp"));

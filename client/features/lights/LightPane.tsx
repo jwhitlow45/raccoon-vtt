@@ -26,7 +26,7 @@ import { PLACED_LIGHTS, presetChoice, presetOf } from "../vision/presets.ts";
 import { lightScreenBox } from "./paneBox.ts";
 import { cleanLabel, patched } from "./rules.ts";
 
-/** The SRD's lights. The one whose reach the light has holds, and none for a reach typed by hand. */
+/** The SRD's lights. The one whose reach the light has holds, and none for a reach typed by hand or a light with no name. */
 const SOURCES = PLACED_LIGHTS.map(presetChoice);
 
 /** Room for three digits. */
@@ -125,6 +125,8 @@ export function LightEditor(props: { light: Light; onClose(): void; sheet: boole
   const presetNamed = !light.label || PLACED_LIGHTS.some((p) => p.name === light.label);
   // Two presets have the same radii, and only a preset's name in the light's own tells them apart. Under a name of its own, which one was tapped lives here.
   const [picked, setPicked] = useState<string | null>(null);
+  // One with no name, as a map file brings it, shows none: a tap on the one that holds changes nothing, so its name could never be picked.
+  const holds = light.label ? presetOf(light, PLACED_LIGHTS, presetNamed ? light.label : picked) : null;
   const pick = (source: string) => {
     const preset = PLACED_LIGHTS.find((p) => p.name === source);
     if (!preset) return;
@@ -136,7 +138,7 @@ export function LightEditor(props: { light: Light; onClose(): void; sheet: boole
     <div style={{ display: "grid", gap: theme.space(2) }}>
       <PaneHeader title={light.label || "Light"} onClose={props.onClose} grab={props.sheet} controls={props.controls} />
       <Help>{lightCaption({ ...light, label: undefined }, feetPerCell)}</Help>
-      <ChooseOne label="Light sources" value={presetOf(light, PLACED_LIGHTS, presetNamed ? light.label : picked)?.name ?? null} choices={SOURCES} onChange={pick} />
+      <ChooseOne label="Light sources" value={holds?.name ?? null} choices={SOURCES} onChange={pick} />
       {/* The words and the two fields fill one line of the card's 270 px. */}
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2) }}>
         <span style={{ color: theme.color.textMuted }}>Bright</span>
