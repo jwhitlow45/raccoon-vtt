@@ -1671,7 +1671,7 @@ restFile(null, () => {
         await tile.waitFor({ state: "detached" });
         assert.deepEqual(thornHp()?.effects ?? [], [], `${at}: the second tap put a condition on`);
 
-        // Down at the list's end it still stands in view, and closing the list leaves it there.
+        // Down at the list's end it still stands in view, and closing the list leaves it there, or as near as a card with too little under it to scroll that far can.
         await pressSettled();
         await opener.tap();
         await bar.getByRole("button", { name: "Readied action", exact: true }).scrollIntoViewIfNeeded();
@@ -1682,7 +1682,11 @@ restFile(null, () => {
         await opener.tap();
         await tile.waitFor({ state: "detached" });
         const after = await rectOf(opener);
-        assert.ok(Math.abs(after.top - held.top) <= 1, `${at}: closing the list moved its button from ${held.top} to ${after.top}`);
+        const under = await bar.locator("[data-bar-scroll]").evaluate((el) => {
+          const box = el as unknown as { scrollHeight: number; clientHeight: number; scrollTop: number };
+          return box.scrollHeight - box.clientHeight - box.scrollTop;
+        });
+        assert.ok(Math.abs(after.top - held.top) <= 1 || (after.top > held.top && under <= 1), `${at}: closing the list moved its button from ${held.top} to ${after.top}, with ${under} px of the card still under its foot`);
       }
     });
 

@@ -723,6 +723,8 @@ async function barUses(view: View, pan = 0, extra = ""): Promise<void> {
   const drawer = bar.locator("[data-uses-drawer]");
   await drawer.waitFor();
   const hands = drawer.getByRole("listitem").filter({ has: pat.getByText("Lay on Hands", { exact: true }) });
+  // For 2 s a press on the spot that opened the drawer closes it (canvas/openerRow.ts SecondPress), and on the smallest phone Use… scrolls to that very spot.
+  await pat.waitForTimeout(2_100);
   await hands.getByRole("button", { name: "Use Lay on Hands, 25 of 25 left" }).tap();
   const field = hands.getByRole("textbox", { name: "Lay on Hands to spend, up to 25" });
   await field.waitFor();
