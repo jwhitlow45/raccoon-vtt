@@ -79,9 +79,10 @@ export function focusedName(page: Page): Promise<string> {
 export function small(at: Locator, scale: number): Promise<string[]> {
   return at.evaluate(
     (node, by) => {
-      type El = { getBoundingClientRect(): { width: number; height: number }; textContent: string | null; getAttribute(n: string): string | null; querySelectorAll(s: string): Iterable<El> };
+      type El = { getBoundingClientRect(): { width: number; height: number }; textContent: string | null; getAttribute(n: string): string | null; closest(s: string): El | null; querySelectorAll(s: string): Iterable<El> };
       return [...(node as unknown as El).querySelectorAll('button, input:not([type="radio"]):not([type="checkbox"]):not([type="file"]), [role="menuitem"]')].flatMap((el) => {
-        const box = el.getBoundingClientRect();
+        // A field in its label, as a number with its unit beside it, is pressed anywhere on the label.
+        const box = (el.closest("label") ?? el).getBoundingClientRect();
         if (box.height === 0 || (box.width >= 44 * by - 0.5 && box.height >= 44 * by - 0.5)) return [];
         return [`${el.getAttribute("aria-label") ?? el.textContent} is ${box.width.toFixed(1)} x ${box.height.toFixed(1)}`];
       });
