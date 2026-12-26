@@ -14,6 +14,9 @@ const cam = (x: number): Camera => ({ x, y: -200, scale: 33 });
 /** The page's map, under a token's window that takes 300 of its bottom. */
 const at = (x: number, floor = "ground", view: View = TOP_DOWN): Place => ({ floor, live: { camera: cam(x), viewport, view }, clear: (window) => (window ? { ...bars, bottom: 300 } : bars) });
 
+/** The same page with its map at a camera. */
+const under = (camera: Camera): Place => ({ ...at(0), live: { ...at(0).live, camera } });
+
 /** The page of a DM who has moved the map. */
 const moved = () => {
   const own = new OwnView();
@@ -24,6 +27,8 @@ const moved = () => {
 const clearSpot = { x: 195, y: 52 + (844 - 52 - 300) / 2 };
 const barsSpot = { x: 195, y: 52 + (844 - 112) / 2 };
 const near = (a: Point, b: Point, what: string) => assert.ok(Math.hypot(a.x - b.x, a.y - b.y) < 1e-9, `${what}: ${JSON.stringify(a)}, not ${JSON.stringify(b)}`);
+/** The square in the middle of a map from above that the others have. */
+const middleOf = (camera: Camera): Point => screenToView(camera, barsSpot);
 const nobody = { openly: () => false, seen: () => false };
 /** The camera and the floor that go out. */
 const out = (own: OwnView, now: Place) => {
@@ -76,7 +81,7 @@ test("a token's window over the map counts for the DM's own view, and not once t
 test("the others stay at the middle they were sent last through the DM's zoom, a turn of the view and Follow me coming on again, whatever window has opened or shut over the DM's map since", () => {
   const own = moved();
   const sent = own.read(at(-100)).middle();
-  own.sends(sent);
+  own.sends({ at: sent, whole: false });
   own.moves(undefined, "ground", cam(-100), cam(-900));
   assert.equal(own.read(at(-900)).middle(), sent, "sent again");
   const zoomed = { ...cam(-900), scale: 66 };
@@ -178,8 +183,8 @@ test("after a turn of the view a panel over the map and a new size of it send th
   own.turns(at(-100), isometric(1), false);
   const page = (x: number, clear: Insets = bars): Place => ({ ...at(x, "ground", isometric(1)), clear: () => clear });
   const shot = (now: Place): Sent => {
-    const { floor, live, unmoved, whole } = own.read(now);
-    return { sceneId: floor, camera: live.camera, view: live.view, unmoved, whole };
+    const { floor, live, stood, unmoved, whole } = own.read(now);
+    return { sceneId: floor, camera: stood, view: live.view, unmoved, whole };
   };
   const sent = shot(page(-900));
   const sends = (now: Place, was: Sent | null) => followSends({ on: true, open: true, now: shot(now), sent: was });
@@ -215,11 +220,11 @@ test("a hand takes the others to what is in the middle of the DM's map, by its o
   own.moves("hand", "ground", cam(-100), { cam: cam(-100), out: { x: 9, y: 9, scale: 54 } });
   const over = { x: 300, y: 90 };
   let mine = cam(-100);
-  const others = own.theirs(mine, none);
+  const others = own.theirs(under(mine), none);
   assert.deepEqual(others, { x: 9, y: 9, scale: 54 });
   for (const [factor, zoom, what] of [[0.9, 48.6, "out"], [0.2, 27, "past their end"], [0.4, 27, "still past it"], [2, 108, "back in, by the whole factor"], [1, 54, "a pan"]] as const) {
     const to = { ...zoomAt(cam(-100), over, factor, 5), x: factor * 70 };
-    assert.ok(own.grips({ ...at(0), live: { ...at(0).live, camera: mine } }, to, { others, factor, drags: factor === 1 }, 27, free), what);
+    assert.ok(own.grips(under(mine), to, { others, factor, drags: factor === 1 }, 27, free), what);
     mine = to;
     const theirs = own.goes(mine);
     assert.ok(Math.abs(theirs.scale - zoom) < 1e-9, `${what}: ${theirs.scale}`);
@@ -236,6 +241,7 @@ test("a hand sends the DM's own camera as it stands where the others have its zo
 
 test("a hand that moves neither map sends nothing, and at the end of the DM's own zoom takes the others on", () => {
   const own = moved();
+  own.sends({ at: middleOf(cam(-100)), whole: false });
   own.moves(undefined, "ground", cam(-100), cam(-300));
   assert.equal(own.grips(at(-300), cam(-300), { others: cam(-100), factor: 1, drags: false }, 5, free), false);
   assert.deepEqual(own.goes(cam(-300)), cam(-100), "kept while the app has the map elsewhere");
@@ -265,22 +271,23 @@ test("the others' zoom is that of the first view worked out for them until a han
   own.moves("fits", "ground", null, { cam: cam(-100), out: cam(-140) });
   own.moves(undefined, "ground", cam(-100), cam(-300));
   const first = { x: 3, y: 4, scale: 21 };
-  assert.equal(own.theirs(cam(-300), () => first), first);
+  assert.equal(own.theirs(at(-300), () => first), first);
   const asked: Camera[] = [];
   assert.ok(own.grips(at(-300), cam(-310), { others: first, factor: 1, drags: true }, 5, (c, was) => [c, asked.push(was)][0] as Camera));
   assert.deepEqual(asked, [first]);
-  assert.equal(own.theirs(cam(-310), none).scale, 21);
+  assert.equal(own.theirs(at(-310), none).scale, 21);
 });
 
 test("after this app has taken the map from the others a zoom is theirs too, where they are, and the first drag brings them along", () => {
   const own = moved();
+  own.sends({ at: middleOf(cam(-100)), whole: false });
   own.moves(undefined, "ground", cam(-100), cam(-900));
   const over = { x: 300, y: 90 };
   let mine = cam(-900);
   const spotOf = () => screenToView(own.goes(mine), barsSpot);
   const [stood, asked] = [spotOf(), [] as unknown[]];
   const hand = (to: Camera, factor: number, drags = false) => {
-    const moves = own.grips({ ...at(0), live: { ...at(0).live, camera: mine } }, to, { others: own.theirs(mine, none), factor, drags }, 5, (c, _was, within) => [c, asked.push(within)][0] as Camera);
+    const moves = own.grips(under(mine), to, { others: own.theirs(under(mine), none), factor, drags }, 5, (c, _was, within) => [c, asked.push(within)][0] as Camera);
     mine = to;
     return moves;
   };
@@ -307,21 +314,21 @@ test("the first zoom on the view a scene opened on is the others' where they are
   const own = new OwnView();
   own.moves("opens", "ground", null, cam(-900));
   const [first, spot] = [cam(-140), { x: 8, y: 9 }];
-  own.sends(spot);
+  own.sends({ at: spot, whole: false });
   let mine = cam(-900);
   const hand = (to: Camera, factor: number, drags = false) => {
-    const moves = own.grips({ ...at(0), live: { ...at(0).live, camera: mine } }, to, { others: own.theirs(mine, () => first), factor, drags }, 5, free);
+    const moves = own.grips(under(mine), to, { others: own.theirs(under(mine), () => first), factor, drags }, 5, free);
     mine = to;
     return moves;
   };
   assert.ok(hand({ ...mine, x: mine.x + 5 }, 1), "the slip of a tap");
   assert.ok(own.read(at(-895)).unmoved, "moves the DM's own map alone");
   assert.ok(hand(zoomAt(mine, { x: 300, y: 90 }, 1.5, 5), 1.5));
-  const sent = own.read({ ...at(0), live: { ...at(0).live, camera: mine } });
+  const sent = own.read(under(mine));
   assert.deepEqual([sent.unmoved, sent.middle(), sent.live.camera.scale], [false, spot, 49.5]);
   near(screenToView(sent.live.camera, barsSpot), spot, "the middle they were sent, though the first view stops short of it at the map's edge");
   // Sent anew after a window has opened over it, and zoomed once more.
-  own.sends(sent.middle());
+  own.sends({ at: sent.middle(), whole: false });
   assert.ok(hand(zoomAt(mine, { x: 20, y: 700 }, 0.5, 5), 0.5));
   near(screenToView(own.goes(mine), barsSpot), spot, "and the next zoom");
   assert.ok(hand({ ...mine, x: mine.x + 30 }, 1, true));
@@ -337,7 +344,7 @@ test("Bring everyone here takes the others to the middle of the DM's map at the 
   own.moves("hand", "ground", cam(-100), { cam: cam(-100), out: { x: 9, y: 9, scale: 54 } });
   const mine = { ...cam(-900), scale: 47 };
   own.moves(undefined, "ground", cam(-100), mine);
-  const place = { ...at(0), live: { ...at(0).live, camera: mine } };
+  const place = under(mine);
   const { camera: brought } = own.brings(place, none);
   assert.equal(brought.scale, 54, "never the DM's own zoom, which can go by what only they know");
   near(screenToView(brought, clearSpot), screenToView(mine, clearSpot), "brought");
@@ -384,15 +391,79 @@ test("a map fitted whole is all of the floor for the others, through whatever th
     ["a zoom", (o) => o.grips(at(-100), { ...cam(-100), scale: 40 }, { others: cam(-100), factor: 40 / 33, drags: false }, 5, free)],
     ["a press", (o) => o.moves("hand", "ground", cam(-100), { cam: cam(0), out: cam(0) })],
     ["another scene", (o) => o.moves("opens", "ground", null, { cam: cam(0), out: cam(0), whole: true })],
-    ["a zoom after a turn", (o) => {
+    ["a drag after a turn", (o) => {
       o.moves(undefined, "ground", cam(-100), cam(-900));
-      o.grips(at(-900), { ...cam(-900), scale: 40 }, { others: cam(-100), factor: 40 / 33, drags: false }, 5, free);
+      o.grips(at(-900), cam(-930), { others: cam(-100), factor: 1, drags: true }, 5, free);
     }],
   ];
   for (const [what, move] of hands) {
     const o = fitted();
     move(o);
     assert.equal(whole(o), false, what);
+  }
+});
+
+test("a zoom where the others have all of the floor, or nothing of this page's, is the DM's alone until a drag or Bring everyone here, which goes out at the zoom that comes to", () => {
+  const starts: [string, () => OwnView, number][] = [
+    ["Fit the map, then a turn", () => {
+      const own = new OwnView();
+      own.moves("hand", "ground", null, { cam: cam(-100), out: { ...cam(-140), scale: 30 }, whole: true });
+      own.sends({ at: { x: 15, y: 10 }, whole: true });
+      own.moves(undefined, "ground", cam(-100), cam(-900));
+      return own;
+    }, 30],
+    ["a page that reloads", () => {
+      const own = new OwnView();
+      own.moves("opens", "ground", null, cam(-900));
+      return own;
+    }, 21],
+    ["one that has moved the map before anyone followed it, then a turn", () => {
+      const own = moved();
+      own.moves(undefined, "ground", cam(-100), cam(-900));
+      return own;
+    }, 33],
+    ["an empty floor", () => {
+      const own = new OwnView();
+      own.moves("opens", "ground", null, cam(-900));
+      own.sends(null);
+      return own;
+    }, 21],
+  ];
+  for (const [what, start, zoom] of starts) for (const end of ["drag", "bring", "sent"] as const) {
+    const own = start();
+    const first = () => ({ x: 3, y: 4, scale: 21 });
+    const { stood, unmoved, whole, floor } = own.read(at(-900));
+    let mine = cam(-900);
+    for (const factor of [2, 1.5]) {
+      const to = zoomAt(mine, { x: 300, y: 90 }, factor, 5);
+      assert.ok(own.grips(under(mine), to, { others: own.theirs(under(mine), first), factor, drags: false }, 5, free), what);
+      mine = to;
+      const now = own.read(under(mine));
+      assert.deepEqual({ stood: now.stood, unmoved: now.unmoved, whole: now.whole, floor: now.floor }, { stood, unmoved, whole, floor }, `${what}: nothing of it goes out`);
+    }
+    if (end === "drag") {
+      const to = { ...mine, x: mine.x + 30 };
+      assert.ok(own.grips(under(mine), to, { others: own.theirs(under(mine), first), factor: 1, drags: true }, 5, free));
+      mine = to;
+    }
+    if (end === "bring") assert.equal(own.brings(under(mine), first).whole, false);
+    if (end !== "sent") {
+      const now = own.read(under(mine));
+      assert.deepEqual([now.unmoved, now.whole, now.zoom], [false, false, null], `${what}: ${end}`);
+      assert.ok(Math.abs(now.live.camera.scale - zoom * 3) < 1e-9, `${what}: ${end}: ${now.live.camera.scale}`);
+      near(screenToView(now.live.camera, clearSpot), screenToView(mine, clearSpot), `${what}: ${end}`);
+      continue;
+    }
+    if (whole) continue;
+    // Follow me comes on, and they get a place. The next zoom is theirs too.
+    const spot = { x: 8, y: 9 };
+    const now = own.read(under(mine));
+    assert.ok(Math.abs(now.zoom! - zoom * 3) < 1e-9 && now.live.camera.scale === now.zoom, `${what}: ${now.zoom}`);
+    own.sends({ at: spot, whole: false });
+    assert.ok(own.grips(under(mine), { ...mine, scale: mine.scale / 2 }, { others: own.theirs(under(mine), first), factor: 0.5, drags: false }, 5, free));
+    const after = own.read(under(mine));
+    assert.deepEqual([after.middle(), after.unmoved, after.zoom], [spot, false, null], what);
+    assert.ok(Math.abs(after.live.camera.scale - zoom * 1.5) < 1e-9, `${what}: ${after.live.camera.scale}`);
   }
 });
 
@@ -436,6 +507,7 @@ test("a map the app takes back to where the DM left it is the others' again, and
   beside.moves(undefined, "ground", cam(-300), cam(-101));
   assert.equal(near(beside, -101), false, "beside it");
   const zoomed = moved();
+  zoomed.sends({ at: middleOf(cam(-100)), whole: false });
   zoomed.moves(undefined, "ground", cam(-100), cam(-300));
   zoomed.grips(at(-300), { ...cam(-300), scale: 50 }, { others: cam(-100), factor: 50 / 33, drags: false }, 5, free);
   zoomed.moves(undefined, "ground", { ...cam(-300), scale: 50 }, cam(-100));

@@ -82,23 +82,26 @@ export function CameraController(props: ControllerProps) {
   useLayoutEffect(() => {
     spotRef.current = null;
   }, [sceneId, seen, follow || showView]);
-  const goesOut = () => {
-    const out = scope.get(fitSlot).goesOut?.(liveRef.current, { seen, elsewhere, spot: spotRef.current }) ?? null;
+  const goesOut = (all: boolean) => {
+    const out = scope.get(fitSlot).goesOut?.(liveRef.current, { seen, elsewhere, spot: spotRef.current, all }) ?? null;
     spotRef.current = out?.spot ?? null;
     return out;
   };
 
+  /** Whether the players' maps follow this page's now, as the room holds it. */
+  const on = dm && follow && heard > 0;
   /** The DM's own view, which a move the app made by itself leaves as it was. */
-  const own = () => scope.get(fitSlot).own?.(liveRef.current) ?? { floor: sceneId, live: liveRef.current, unmoved: true, whole: false };
+  const own = () => scope.get(fitSlot).own?.(liveRef.current) ?? { floor: sceneId, live: liveRef.current, stood: liveRef.current.camera, unmoved: true, whole: false };
 
   const sendView = (again = false) => {
-    const { floor, live, unmoved, whole } = own();
+    const { floor, live, stood, unmoved, whole } = own();
     // The floor too: a switch keeps the map's squares, and a display changes floors only by an event sent on the new one. A press can make a map the DM's own, or all of the floor, that stays where it was.
-    const now = JSON.stringify([floor, unmoved, whole, viewEvent(live)]);
+    const now = JSON.stringify([floor, unmoved, whole, viewEvent({ ...live, camera: stood })]);
     if (!again && now === lastViewRef.current) return;
     lastViewRef.current = now;
     viewSentRef.current = performance.now();
-    const out = goesOut();
+    // A display that connects or a page that reloads sends the players nothing, and they stay on what they had.
+    const out = goesOut(!on);
     if (out) actions.sendEph(out.whole ? { k: "view", ...wholeView(props.scene.bounds) } : viewEvent(out.live));
     // Still owed, for the render in which there is something to show.
     else lastViewRef.current = "";
@@ -107,16 +110,15 @@ export function CameraController(props: ControllerProps) {
   /** The camera and view this screen had as the players were last sent to or left be, null while the next send is owed, and undefined until this canvas first publishes. */
   const lastFocusRef = useRef<Sent | null | undefined>(undefined);
   const shot = (): Sent => {
-    const { floor, live, unmoved, whole } = own();
-    return { sceneId: floor, camera: live.camera, view: live.view, unmoved, whole };
+    const { floor, live, stood, unmoved, whole } = own();
+    return { sceneId: floor, camera: stood, view: live.view, unmoved, whole };
   };
-  const on = dm && follow && heard > 0;
   // An event goes out on the floor shown, so none does while the app shows another than the DM's own.
   const due = () => own().floor === sceneId && followSends({ on, open, now: shot(), sent: lastFocusRef.current ?? null });
   const send = () => {
     if (focusScene(scope) !== sceneId || !due()) return;
     lastSentRef.current = performance.now();
-    const out = goesOut();
+    const out = goesOut(true);
     if (out) actions.sendEph(focusEvent(focusSent(out), toDisplays));
     // With nothing to show yet it stays owed. A floor players do not see owes them nothing (turnedOnHere).
     if (out || !seen) lastFocusRef.current = shot();

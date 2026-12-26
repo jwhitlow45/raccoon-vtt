@@ -604,7 +604,7 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
     }
   });
 
-  test("4i. the turn takes the DM's map to a creature in the fog, on a map nobody has moved and on one the DM has, and the players' maps and the table display stay, through the DM's zoom too, until the DM moves the map", async () => {
+  test("4i. the turn takes the DM's map to a creature in the fog, on a map nobody has moved and on one the DM has, and the players' maps and the table display stay until the DM moves the map: a zoom of the DM's is theirs where they stand, once the DM's page has sent them a place", async () => {
     const [mine, goblin] = [uuidv7(), uuidv7()];
     const tvContext = await browser.newContext({ viewport: { width: 1280, height: 720 } });
     await thornOn(scenes.night, mine, { x: 10, y: 12 });
@@ -632,24 +632,33 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
         const [{ left, top, right, bottom }, cam, box] = [await clearOf(page), await restingCamera(page), await mapCanvasBox(page, { visible: true })];
         return { x: ((left + right) / 2 - box.x - cam.x) / cam.scale, y: ((top + bottom) / 2 - box.y - cam.y) / cam.scale };
       };
-      /** A zoom of the DM's, over a spot well beside the middle. The others zoom in where they are, or leave their own first view for the party's spot where the DM's map has sent nothing yet. */
-      const zoom = async (party?: Cell) => {
-        const pages = [player, tv];
-        const [stood, from] = [await Promise.all(pages.map(async (page) => ({ at: await middleOf(page), scale: (await restingCamera(page)).scale }))), dmSocket.sent.length];
+      /** A zoom of the DM's, over a spot well beside the middle. */
+      const wheel = async () => {
         await dm.mouse.move(60, 300);
         await dm.mouse.wheel(0, -120);
+      };
+      /** The same, and the others zoom in where they are. */
+      const zoom = async () => {
+        const pages = [player, tv];
+        const [stood, from] = [await Promise.all(pages.map(async (page) => ({ at: await middleOf(page), scale: (await restingCamera(page)).scale }))), dmSocket.sent.length];
+        await wheel();
         await waitFor("the zoom goes out", () => (new Set(sentSince(from).map((e) => e.k)).size === 2 ? true : null));
         await dm.waitForTimeout(400);
         for (const [i, page] of pages.entries()) {
           const [at, { scale }, was] = [await middleOf(page), await restingCamera(page), stood[i]!];
-          if (!party) assert.ok(scale > was.scale * 1.05, `${scale} after ${was.scale}`);
-          // The display centers the DM's whole screen, the bars at its top and foot too.
-          for (const k of ["x", "y"] as const) near(at[k], (party ?? was.at)[k], party && i ? 0.6 : 0.2, `${k} in the middle of ${i ? "the display" : "the phone"}`);
+          assert.ok(scale > was.scale * 1.05, `${scale} after ${was.scale}`);
+          for (const k of ["x", "y"] as const) near(at[k], was.at[k], 0.2, `${k} in the middle of ${i ? "the display" : "the phone"}`);
         }
       };
       await turn({ x: 50, y: 10 });
       assert.equal(playerSocket.state?.tokens[goblin], undefined, "the players know nothing of the goblin");
-      await zoom({ x: 10.5, y: 12.5 });
+      // The DM's page has only loaded, and has sent them no place that a zoom could be at.
+      const [stood, had, was] = [await others(), dmSocket.sent.length, await restingCamera(dm)];
+      await wheel();
+      assert.ok((await restingCamera(dm)).scale > was.scale * 1.05, "the DM's own map zooms");
+      await dm.waitForTimeout(400);
+      assert.deepEqual(sentSince(had), []);
+      assert.deepEqual(await others(), stood);
       const from = dmSocket.sent.length;
       await pan(dm, -30, 40, { x: 60, y: 300 });
       await waitFor("the DM's own pan goes out", () => (new Set(sentSince(from).map((e) => e.k)).size === 2 ? true : null));
@@ -979,8 +988,10 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
       await viewChoice(dm, null);
       await showView(false);
       await setUp(dm, LAPTOP);
+      // A page that has just loaded has sent nobody a place, so its zoom goes out with the drag.
       await dm.mouse.move(500, 400);
       await dm.mouse.wheel(0, -240);
+      await pan(dm, 40, 0, { x: 500, y: 400 });
       await waitFor("the display at the DM's zoom", async () => ((await restingCamera(tv)).scale > 75 ? true : null));
       got.length = 0;
       await known();

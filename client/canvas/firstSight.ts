@@ -146,7 +146,8 @@ export type Outgoing = { live: Live; at: Point; spot: Point | null; whole: boole
  * DM's own screen stops short of that. A phone shows so much less that the
  * party could lie past its edge otherwise. That middle is worked out once
  * and handed back in (`spot`), so it holds while the party walks and while
- * this screen turns the view or takes another size.
+ * this screen turns the view or takes another size. A zoom of the DM's from
+ * before anything went out (`zoom`, ownView.ts Standing) is this view's too.
  *
  * Nothing goes from a floor players do not see (`seen`), nor with nobody of
  * the party in the scene: a player's own map waits for their token then
@@ -155,7 +156,7 @@ export type Outgoing = { live: Live; at: Point; spot: Point | null; whole: boole
  * whole, since only what goes out takes the other screens to the DM's
  * floor.
  */
-export function goesOut(a: { live: Live; middle(): Point; spot: Point | null; unmoved: boolean; whole: boolean; seen: boolean; elsewhere: boolean; first(): { fit: Fit; bars: Insets } }): Outgoing | null {
+export function goesOut(a: { live: Live; middle(): Point; spot: Point | null; unmoved: boolean; whole: boolean; zoom: number | null; seen: boolean; elsewhere: boolean; first(): { fit: Fit; bars: Insets } }): Outgoing | null {
   if (!a.unmoved) return { live: a.live, at: a.middle(), spot: null, whole: a.whole };
   if (!a.seen) return null;
   const { fit, bars } = a.first();
@@ -163,6 +164,6 @@ export function goesOut(a: { live: Live; middle(): Point; spot: Point | null; un
   if (!first || (!first.bodies && !a.elsewhere)) return null;
   const clear = fitClear(fit.size, bars, fit.covers, fit.zoom);
   const spot = (first.bodies && a.spot) || { x: first.at.x + first.at.width / 2, y: first.at.y + first.at.height / 2 };
-  const camera = cameraForView(a.live.viewport, toView(a.live.view, spot), fit.cam.scale, clear);
+  const camera = cameraForView(a.live.viewport, toView(a.live.view, spot), (first.bodies && a.zoom) || fit.cam.scale, clear);
   return { live: { ...a.live, camera }, at: spot, spot: first.bodies ? spot : null, whole: !first.bodies };
 }

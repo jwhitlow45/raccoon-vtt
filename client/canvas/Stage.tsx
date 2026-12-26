@@ -724,7 +724,7 @@ export function MapStage(props: {
   useEffect(() => {
     // Without a creature of the party's the others see the whole map until a hand moves this one, and from there on what lies in its middle at a readable zoom, as here.
     const first = (at: Size) => firstFitRef.current(at, firstSightRef.current(true), coversRef.current(at, "fresh", false)).cam;
-    if (role === "dm") gestureRef.current.others = (cam) => ownView.theirs(cam, () => first(sizeRef.current!));
+    if (role === "dm") gestureRef.current.others = (camera) => ownView.theirs(placeRef.current({ camera, viewport: sizeRef.current!, view: shownRef.current }), () => first(sizeRef.current!));
   }, [ownView, role]);
 
   /*
@@ -790,9 +790,10 @@ export function MapStage(props: {
     const cam = camera(now);
     if (!cam) return null;
     if (role !== "dm") return { cam, out: cam, stays: false };
-    const { floor, live, unmoved } = ownView.read(placeRef.current({ camera: now.pick.camera, viewport: now.viewport, view: shownRef.current }));
+    const place = placeRef.current({ camera: now.pick.camera, viewport: now.viewport, view: shownRef.current });
+    const { floor, unmoved } = ownView.read(place);
     // A map nobody has moved can stand at what only the DM knows of, and goes out as a view worked out for the others.
-    const from = unmoved ? firstSentRef.current(now.viewport).cam : live.camera;
+    const from = ownView.theirs(place, () => firstSentRef.current(now.viewport).cam);
     const out = camera({ ...now, pick: pickOfRef.current(from, true) });
     // On another floor they do not show it, and what they were sent of an unmoved map is not held here.
     return out && { cam, out, stays: out === from && !unmoved && floor === sceneRef.current.id };
@@ -1266,7 +1267,7 @@ export function MapStage(props: {
     const own = ownView.read(placeRef.current(now));
     if (own.floor !== scene.id) return null;
     const out = goesOut({ ...players, ...own, first: () => ({ fit: firstSentRef.current(own.live.viewport), bars: insetsRef.current }) });
-    if (out) ownView.sends(out.at);
+    if (players.all) ownView.sends(out);
     return out;
   };
   // Before the camera layer's own effects, which send (features/dm/CameraLayer.tsx).
@@ -1318,6 +1319,10 @@ export function MapStage(props: {
   useLayoutEffect(() => {
     if (shared) openAnewRef.current(() => true);
   }, [shared]);
+  // Players who come to follow have nothing of this map's yet, whatever it sent before, and one that nobody follows is nobody's.
+  useLayoutEffect(() => {
+    if (followedByPlayers || !shared) ownView.sends(null);
+  }, [ownView, followedByPlayers, shared]);
   const arrivedRef = useRef<(fit: Fit) => boolean>(null!);
   arrivedRef.current = (fit) => fit.first?.opened.waits === true && !opensOn(firstSightRef.current(), opensRef.current()).waits;
   // What a player's first view waits for may come with any of these. A finger on the map holds it off as it does a refit.

@@ -9,7 +9,7 @@ import { openSceneCamera } from "./sceneCamera.ts";
 import { scopeSlot } from "../state/scope.ts";
 
 /** What of a DM's map goes to the other screens, by what the players know of its floor (canvas/firstSight.ts goesOut). */
-export type GoesOut = (live: Live, players: { seen: boolean; elsewhere: boolean; spot: Point | null }) => Outgoing | null;
+export type GoesOut = (live: Live, players: { seen: boolean; elsewhere: boolean; spot: Point | null; all: boolean }) => Outgoing | null;
 
 /** A one-shot request that the next scene a canvas opens be framed on a part of it. */
 export type FrameRequest = { sceneId: string; rect: Rect };
@@ -42,7 +42,8 @@ export type MapNow = { viewport: Size; bars: Insets; clear: Insets; clearFor(sho
  *   display are sent, or null for nothing (canvas/firstSight.ts goesOut).
  *   `seen` says whether players see that floor now, and `elsewhere` whether
  *   one of the party stands on another floor of its scene. `spot` is the one
- *   last sent for an unmoved map there.
+ *   last sent for an unmoved map there. `all` says that it goes to every
+ *   screen that follows this page, which then have that (ownView.ts sends).
  * - `own` is the DM's own view while the map shows a camera: that camera, or
  *   the one they left when this app moved the map by itself (ownView.ts).
  * - `zoom` is the one the other screens have of the DM's map, which its own

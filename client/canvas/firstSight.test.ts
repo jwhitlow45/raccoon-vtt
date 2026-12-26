@@ -169,7 +169,7 @@ class Page {
 
   /** What a hand would take the others on from. */
   get others(): Camera {
-    return this.#own.theirs(this.camera, () => this.#first(this.#sight(true)).cam);
+    return this.#own.theirs(this.#place(), () => this.#first(this.#sight(true)).cam);
   }
 
   /** Whether a hand has moved this map, whether it stands on a fit, and whether the others have all of the floor. */
@@ -284,7 +284,7 @@ class Page {
       first: () => ({ fit: this.#first(this.#sight(true), true), bars: this.bars }),
     });
     this.#spot.at = sent?.spot ?? null;
-    if (sent) this.#own.sends(sent.at);
+    this.#own.sends(sent);
     return sent;
   }
 
@@ -360,8 +360,8 @@ class Page {
 
   /** Stage's workOut. */
   #workOut(camera: (known: boolean, from: Camera) => Camera): Worked & { stays: boolean } {
-    const { floor, live, unmoved } = this.#own.read(this.#place());
-    const from = unmoved ? this.#first(this.#sight(true), true).cam : live.camera;
+    const { floor, unmoved } = this.#own.read(this.#place());
+    const from = this.#own.theirs(this.#place(), () => this.#first(this.#sight(true), true).cam);
     const out = camera(true, from);
     return { cam: camera(false, this.camera), out, stays: out === from && !unmoved && floor === this.floor };
   }
@@ -554,6 +554,7 @@ class Page {
       this.#fitted.current = this.#open();
       this.#put(this.#fitted.current, "fits");
     }
+    if (!this.shared && this.#wasShared) this.#own.sends(null);
     this.#wasShared = this.shared;
   }
 }
@@ -830,7 +831,7 @@ test("the turn's switch of floor takes neither the players' maps nor the table d
 const SHOWS = ["turn", "find", "row", "pane", "opens"] as const;
 
 test("after the app has moved the DM's map by itself a zoom by hand sends one place and one zoom wherever it went, and a drag, a fit, Bring everyone here or a saved place shares the DM's map again", () => {
-  const seen = { zooms: 0, slips: 0, unmoved: 0, shares: 0, floors: 0, places: 0, back: 0, turn: 0, find: 0, row: 0, pane: 0, opens: 0 };
+  const seen = { zooms: 0, slips: 0, unmoved: 0, shares: 0, floors: 0, places: 0, back: 0, whole: 0, nothing: 0, turn: 0, find: 0, row: 0, pane: 0, opens: 0 };
   for (let seed = 1; seed <= 1500; seed++) {
     const r = rng(seed);
     const base = table(r, true);
@@ -849,7 +850,9 @@ test("after the app has moved the DM's map by itself a zoom by hand sends one pl
       else dm[how]("lurker");
     };
     const start = chance(r, 0.6) ? { x: int(r, -400, 600), y: int(r, -400, 400), scale: pick(r, [60, 90]) } : null;
-    if (start) for (const dm of pages) dm.stands(start);
+    const fitted = chance(r, 0.2);
+    for (const dm of pages) if (fitted) dm.fitWhole();
+    else if (start) dm.stands(start);
     const same = (what: string) => {
       const [plain, ...others] = pages.map((dm) => dm.out());
       for (const out of others) assert.deepEqual(out, plain, `seed ${seed}: ${what}`);
@@ -857,7 +860,8 @@ test("after the app has moved the DM's map by itself a zoom by hand sends one pl
     };
     /** The place the others are sent, or null for none. */
     const placeOf = (out: Outgoing | null | undefined) => (out && !out.whole ? focusSent(out) : null);
-    const place = placeOf(same("before the app's own"));
+    const has = same("before the app's own");
+    const place = placeOf(has);
     const { bounds } = state.scenes.ground!;
     const onMap = ({ x, y }: Point) => x >= 0 && y >= 0 && x <= bounds.w && y <= bounds.h;
     const stood = pages.map((dm) => dm.camera);
@@ -895,7 +899,13 @@ test("after the app has moved the DM's map by itself a zoom by hand sends one pl
         dm.commit();
       }
       const what = trail.join();
-      const now = placeOf(same(what));
+      const goes = same(what);
+      const now = placeOf(goes);
+      // All of the floor stays that, and nothing stays nothing. Such a zoom is no place to look at.
+      if (!place) {
+        assert.deepEqual([goes === null, goes?.whole], [has === null, has?.whole], `seed ${seed}: ${what}`);
+        seen[has ? "whole" : "nothing"]++;
+      }
       // Off the scene the place gives way, since a zoom in would leave the others nothing of it to see.
       if (place && now && onMap(place)) {
         assert.ok(Math.hypot(now.x - place.x, now.y - place.y) < 1e-6, `seed ${seed}: ${what}: from ${place.x}, ${place.y} to ${now.x}, ${now.y}`);
@@ -910,7 +920,7 @@ test("after the app has moved the DM's map by itself a zoom by hand sends one pl
       }
       if (["wheel", "key", "pinch"].includes(how)) {
         seen.zooms++;
-        if (!start) seen.unmoved++;
+        if (!start && !fitted) seen.unmoved++;
       }
     }
     const share = pick(r, ["drag", "fit", "place", "bring"] as const);
@@ -928,7 +938,7 @@ test("after the app has moved the DM's map by itself a zoom by hand sends one pl
       seen.shares++;
     }
   }
-  for (const [what, least] of Object.entries({ zooms: 2000, slips: 300, unmoved: 500, shares: 1500, floors: 500, places: 3000, back: 10, turn: 100, find: 100, row: 100, pane: 100, opens: 100 })) assert.ok(seen[what as keyof typeof seen] > least, `${what}: ${JSON.stringify(seen)}`);
+  for (const [what, least] of Object.entries({ zooms: 2000, slips: 300, unmoved: 500, shares: 1500, floors: 500, places: 3000, back: 10, whole: 500, nothing: 200, turn: 100, find: 100, row: 100, pane: 100, opens: 100 })) assert.ok(seen[what as keyof typeof seen] > least, `${what}: ${JSON.stringify(seen)}`);
 });
 
 describe("what goes out of a DM's map", () => {
@@ -966,6 +976,38 @@ describe("what goes out of a DM's map", () => {
     change(dm, { view: TOP_DOWN });
     assert.notDeepEqual(dm.camera, out!.live.camera);
     assert.deepEqual(dm.out(), out);
+  });
+
+  test("a zoom from before anyone follows an unmoved map is the zoom the party goes out at once they do, and with nobody of the party there it sends nothing", () => {
+    for (const view of [TOP_DOWN, isometric(0)]) {
+      const dm = new Page(flat({ encounter: lurks }), false, PHONE, view);
+      const { scale } = new Page(dm.state, true, PHONE, view).out()!.live.camera;
+      for (const factor of [1.5, 1.2]) dm.wheel(factor, { x: 60, y: 300 });
+      change(dm, { shared: true });
+      const out = dm.out()!;
+      assert.deepEqual([out.spot, dm.stand.moved], [{ x: 4.5, y: 4.5 }, false]);
+      assert.ok(Math.abs(out.live.camera.scale / scale - 1.8) < 1e-9, `${out.live.camera.scale} from ${scale}`);
+      dm.wheel(1.5, { x: 300, y: 600 });
+      assert.deepEqual(dm.out()!.at, out.at, "and the next zoom is theirs too");
+      assert.ok(Math.abs(dm.out()!.live.camera.scale / scale - 2.7) < 1e-9);
+      const empty = new Page(flat({ tokens: { lurker }, encounter: lurks }), true, PHONE, view);
+      assert.equal(empty.out(), null);
+      empty.wheel(1.5, { x: 60, y: 300 });
+      assert.deepEqual([empty.out(), empty.stand.moved], [null, false]);
+    }
+  });
+
+  test("what a map sent before the players went their own way is no place of theirs once another page has them follow again", () => {
+    const dm = new Page(flat(), true, PHONE, TOP_DOWN);
+    dm.stands({ x: 10, y: 20, scale: 50 });
+    assert.ok(dm.out());
+    change(dm, { shared: false });
+    change(dm, { shared: true });
+    dm.turn("lurker");
+    const { theirs, camera } = dm;
+    dm.wheel(1.5, { x: 60, y: 300 });
+    assert.deepEqual(dm.theirs, theirs);
+    assert.notEqual(dm.camera, camera);
   });
 
   test("a turn that comes back to the hidden creature the map opened on leaves the map unmoved, and sharing it then sends the party", () => {
@@ -1584,7 +1626,7 @@ describe("a hand on a map over a hill that only the DM knows of", () => {
 const MOVES = ["hand", "hand", "hand", "hand", "hand", "hand", "hand", "hand", "hand", "turn", "row", "find", "view", "size", "bars", "fit", "share", "power", "select", "secrets", "window", "place", "bring", "place", "pane", "opens", "shuts", "hidden", "up"] as const;
 
 test("whatever the DM and this app do in turn, a hand's move takes the others to the middle of the DM's map as its camera stands, at a zoom that says nothing of what only the DM knows", () => {
-  const seen = { zooms: 0, middles: 0, past: 0, alike: 0, raised: 0, looks: 0, further: 0, unshared: 0, first: 0, opened: 0, held: 0, slips: 0, brought: 0 };
+  const seen = { zooms: 0, middles: 0, past: 0, alike: 0, raised: 0, looks: 0, further: 0, unshared: 0, first: 0, opened: 0, held: 0, whole: 0, nothing: 0, slips: 0, brought: 0 };
   for (let seed = 1; seed <= 3000; seed++) {
     const r = rng(seed);
     const [size, view, shared, bounds] = [pick(r, SIZES), pick(r, [isometric(0), isometric(1), isometric(2)]), chance(r, 0.5), pick(r, [{ w: 30, h: 20 }, { w: 20, h: 16 }])];
@@ -1608,18 +1650,18 @@ test("whatever the DM and this app do in turn, a hand's move takes the others to
       trail.push(how);
       const what = `seed ${seed}: ${trail.join()}`;
       if (how === "hand") {
-        // What goes out says where, and on another floor than theirs nothing does.
-        const has = (page: Page) => page.out()?.at ?? page.place(page.others);
-        const had = pages.map(has);
+        const had = pages.map((page) => page.out());
         const zooms = pages.map((page) => page.others.scale);
         const moved = gesture(r, pages, aim(r, pages));
         pages.forEach((page, j) => {
           if (!moved[j]) return;
           if (page.held || page.stand.whole) {
-            const place = has(page);
-            if (page.stand.whole) assert.equal(page.others.scale, zooms[j], what);
-            assert.ok(Math.hypot(place.x - had[j]!.x, place.y - had[j]!.y) < 1e-6, `${what}: a zoom on a map the app has moved, or a tap's slip on the whole map, took the others to ${place.x}, ${place.y}`);
-            seen[page.held ? "held" : "slips"]++;
+            const [has, was] = [page.out(), had[j]!];
+            if (page.stand.whole && !page.held) assert.equal(page.others.scale, zooms[j], what);
+            // All of the floor stays that, and nothing stays nothing.
+            assert.deepEqual([has === null, has?.whole], [was === null, was?.whole], what);
+            if (has && was) assert.ok(Math.hypot(has.at.x - was.at.x, has.at.y - was.at.y) < 1e-6, `${what}: a zoom on a map the app has moved, or a tap's slip on the whole map, took the others to ${has.at.x}, ${has.at.y}`);
+            seen[!page.held ? "slips" : !has ? "nothing" : has.whole ? "whole" : "held"]++;
             if (page.held && ![a, b][j]!.moved && page.stand.moved) seen.opened++;
             return;
           }
@@ -1687,7 +1729,7 @@ test("whatever the DM and this app do in turn, a hand's move takes the others to
       if (!dm.shared) seen.unshared++;
     }
   }
-  for (const [what, least] of Object.entries({ zooms: 30_000, middles: 20_000, past: 1000, alike: 100, raised: 500, looks: 800, further: 1500, unshared: 15_000, first: 1500, opened: 1500, held: 300, slips: 5, brought: 1000 })) assert.ok(seen[what as keyof typeof seen] > least, `${what}: ${JSON.stringify(seen)}`);
+  for (const [what, least] of Object.entries({ zooms: 30_000, middles: 20_000, past: 1000, alike: 100, raised: 500, looks: 800, further: 1500, unshared: 15_000, first: 1500, opened: 1000, held: 300, whole: 800, nothing: 800, slips: 5, brought: 1000 })) assert.ok(seen[what as keyof typeof seen] > least, `${what}: ${JSON.stringify(seen)}`);
 });
 
 test("Fit the map or a scene's saved view, and every hand after it, send one place and one zoom, or all of the floor, whether a hill that only the DM knows of stands at the back, in the middle or nowhere", () => {

@@ -55,12 +55,12 @@ function page(to: "display" | "players" | "both", more: Partial<RoomState> = {})
   let whole = false;
   const asked: Parameters<GoesOut>[1][] = [];
   let spots = 0;
-  let left: Pick<Standing, "floor" | "live"> | null = null;
+  let left: Pick<Standing, "floor" | "live" | "stood"> | null = null;
   let unmoved = false;
   const sent: { floor: string; k: string; turn: number | undefined; zoom: number | undefined; players: boolean }[] = [];
   let viewed: EphEvent | null = null;
   scope.get(fitSlot).goesOut = (at, players) => (asked.push(players), nothing || (left && left.floor !== shown) ? null : { live: at, at: groundAtMiddle(at), spot: players.spot ?? { x: ++spots, y: 0 }, whole });
-  scope.get(fitSlot).own = (at) => ({ middle: () => groundAtMiddle(at), unmoved, whole, ...(left ?? { floor: shown, live: at }) });
+  scope.get(fitSlot).own = (at) => ({ middle: () => groundAtMiddle(at), unmoved, whole, zoom: null, ...(left ?? { floor: shown, live: at, stood: at.camera }) });
   const actions = { sendEph: (e: EphEvent) => ((viewed = e.k === "view" ? e : viewed), void sent.push({ floor: shown, k: e.k, turn: e.k === "view" ? e.iso?.turn : undefined, zoom: e.k === "focus" ? e.zoom : undefined, players: e.k === "focus" && e.players === true })) };
   const hooks = hookPage(RoomProvider({ store: store as never, actions: actions as never, ui: {} as never, children: null }) as ReactElement, RoomScopeProvider({ scope, children: null }) as ReactElement);
   let again = () => {};
@@ -81,12 +81,14 @@ function page(to: "display" | "players" | "both", more: Partial<RoomState> = {})
     draw,
     /** The app moves the map by itself, off the DM's own view, until `takes`. */
     leaves(next: { floor?: string; camera?: Live["camera"] }) {
-      left ??= { floor: shown, live };
+      left ??= { floor: shown, live, stood: live.camera };
       shown = next.floor ?? shown;
       live = { ...live, camera: next.camera ?? live.camera };
       draw();
     },
     takes: () => (left = null),
+    /** The DM zooms on such a map, where the others have no place to zoom at. */
+    zooms: (scale: number) => ((left = { ...left!, live: { ...left!.live, camera: { ...left!.live.camera, scale } } }), draw()),
     layout(camera: Live["camera"]) {
       leaveFollowersBe(scope, left ? left.live.camera : live.camera, left ? left.live.camera : camera);
       live = { ...live, camera };
@@ -165,6 +167,26 @@ test("what goes out is asked for by whether players see the floor, and whether t
   assert.deepEqual(known(), { seen: true, elsewhere: false });
   dm.show({ floor: "upper" });
   assert.deepEqual(known(), { seen: true, elsewhere: true });
+});
+
+test("what a page sends a display alone, as it loads or as one connects, is nothing that the players who follow it have", () => {
+  for (const [to, all] of [["display", true], ["both", false]] as const) assert.equal(page(to).asked()?.all, all, to);
+  const dm = page("both");
+  dm.show({ live: { camera: { ...CAMERA, x: 50 } } });
+  assert.equal(dm.asked()?.all, true, "a move goes to both");
+});
+
+test("a zoom that waits for a place of the others' moves nobody, and goes out with the place", () => {
+  for (const to of ["display", "players"] as const) {
+    const dm = page(to);
+    dm.sent();
+    dm.leaves({});
+    dm.zooms(60);
+    assert.deepEqual(dm.sent(), [], to);
+    dm.takes();
+    dm.show({ live: { camera: { ...CAMERA, scale: 60 } } });
+    assert.equal(dm.sent().length, 1, to);
+  }
 });
 
 test("the middle an unmoved map was sent with is asked for again, until the map comes to go out anew", () => {
