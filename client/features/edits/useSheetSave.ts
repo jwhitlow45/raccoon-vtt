@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from "react";
-import { useAnswersOnceRead } from "../../components/useAnswers.ts";
+import { stableStringify } from "#shared/project.ts";
+import { useNewsOnceRead } from "../../components/useAnswers.ts";
 import type { KeptEdit } from "./kept.ts";
 import { joinPart, samePart, type SavedPart } from "./parts.ts";
-import { useEdits } from "./useEdits.ts";
+import { useEditorSave } from "./useEditorSave.ts";
 
 /** A list as the sheet opened on it, as the room holds it now, and as the sheet would save it. */
 type Lists = { base: unknown; now: unknown; mine: unknown };
@@ -23,42 +23,25 @@ export function sheetNews(what: string, part: SavedPart, { base, now, mine }: Li
 /**
  * The save of a sheet that sends a whole list and waits for the answer:
  * taken closes it, and one the room did not take leaves it open as it was,
- * with the reason. Closed before the answer comes, it leaves that to the
- * edits this device keeps (kept.ts).
+ * with the reason.
  *
- * A press on Save that replaces someone's change counts only once the news of it has
- * stood there to be read. Until then the room refuses it like any other.
+ * A press on Save that replaces someone's change counts only once the news
+ * of it has stood there to be read. Until then the room refuses it like any
+ * other, and one pressed under the keyboard, which hides the news, brings
+ * it up.
  */
-export function useSheetSave(of: Pick<KeptEdit, "name" | "target"> & { part: SavedPart; news: { replaces: boolean; text: string } | null; onClose(): void }) {
-  const { save } = useEdits();
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const mounted = useRef(true);
-  const read = useAnswersOnceRead(of.news?.text ?? "");
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+export function useSheetSave(of: Pick<KeptEdit, "name" | "target"> & { part: SavedPart; now: unknown; news: { replaces: boolean; text: string } | null; onClose(): void }) {
+  const edit = useEditorSave({ name: of.name, onSaved: of.onClose, onDiscard: of.onClose });
+  const news = useNewsOnceRead(of.news ? stableStringify([of.news, of.now]) : "");
   return {
-    sending,
-    error,
-    setError,
+    sending: edit.saving,
+    error: edit.problem,
+    discard: edit.discard,
+    onNews: news.onNews,
     submit({ base, now, mine }: Lists) {
-      setError(null);
-      setSending(true);
-      const from = of.news?.replaces && read(performance.now()) ? now : base;
-      save({ name: of.name, target: of.target, parts: { [of.part]: { base: from, mine } } }, (end) => {
-        if (!mounted.current) return false;
-        if (end.kind === "saved") {
-          of.onClose();
-          return false;
-        }
-        setSending(false);
-        setError(end.edit.why ?? null);
-        return true;
-      });
+      if (of.news && news.brings()) return;
+      const from = of.news?.replaces && news.answers(performance.now()) ? now : base;
+      edit.save(of.target, { [of.part]: { base: from, mine } });
     },
   };
 }

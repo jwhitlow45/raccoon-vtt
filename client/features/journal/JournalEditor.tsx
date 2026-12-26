@@ -1,6 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
+import type { EditTarget } from "#shared/edits.ts";
 import type { JournalAccess, JournalPage, Member } from "#shared/model.ts";
 import { LIMITS } from "#shared/limits.ts";
+import { stableStringify } from "#shared/project.ts";
 import { MAX_NAME } from "#shared/protocol.ts";
 import { Dialog, DiscardQuestion } from "../../components/Dialog.tsx";
 import { Held } from "../../components/Held.tsx";
@@ -10,7 +12,7 @@ import { useGoneFocus, useMovedFocus } from "../../components/movedFocus.ts";
 import { Notice } from "../../components/Notice.tsx";
 import { Help, Note } from "../../components/Panel.tsx";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
-import { useAnswersOnceRead } from "../../components/useAnswers.ts";
+import { useNewsOnceRead } from "../../components/useAnswers.ts";
 import { useAskedClose } from "../../components/useAskedClose.ts";
 import { besideBox, KIND_SIZES } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
@@ -22,13 +24,14 @@ import { exposed, pageSeen } from "../edits/readers.ts";
 import { useEditorSave } from "../edits/useEditorSave.ts";
 import { VersionsPage } from "../edits/Versions.tsx";
 import { useReloadHold } from "../../state/reloadHold.ts";
-import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
+import { useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { dateHeading } from "../clock/ties.ts";
-import { draftDirty, draftFields, draftOf, emptyDraft, moveBlock, newBlockId, saveAnswer, saveDraft, sizeNote, type PageDraft } from "./draft.ts";
-import { closedAnswerText, editDraft, pendingCloseText, saveAnswered, saveNotSent, saveSent, saveState } from "./pendingSave.ts";
+import { cleanTitle, draftDirty, draftFields, draftOf, emptyDraft, moveBlock, newBlockId, saveDraft, sizeNote, type PageDraft } from "./draft.ts";
+import { pendingCloseText } from "./pendingSave.ts";
 
 const EMPTY_MEMBERS: Record<string, Member> = {};
 
+type PageTarget = Extract<EditTarget, { t: "journal.update" }>;
 type AccessMode = "dm" | "all" | "member";
 
 /** Ways to add, side by side. Each is a line of its own, so one that wraps starts at the edge as the first does, and their tap areas stand as far apart as in one line. */
@@ -55,7 +58,6 @@ const SIZED_ID = "00000000-0000-7000-8000-000000000000";
  * the disabled look, and Save, outside it in the footer, shows busy.
  */
 export function JournalEditor(props: { page: JournalPage | null; folders: readonly string[]; onClose(): void; onSaved(pageId: string): void }) {
-  const actions = useRoomActions();
   const ui = useRoomUi();
   const store = useRoomStore();
   const clocked = useRoomView((s) => !!s.view?.clock);
@@ -63,58 +65,33 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
   const dateShown = useModule("time");
   const members = useRoomView((s) => s.view?.members ?? EMPTY_MEMBERS);
   const initial = useMemo(() => (props.page ? draftOf(props.page) : emptyDraft()), [props.page]);
-  // The draft locks while a save is pending (pendingSave.ts), so nothing typed then is lost when the acknowledgment closes the editor.
-  const [state, setState] = useState(() => saveState<PageDraft>(initial));
-  const { failure } = state;
-  const setDraft = (change: (d: PageDraft) => PageDraft) => setState((s) => editDraft(s, change));
+  const [typed, setTyped] = useState(initial);
   const [problems, setProblems] = useState<string[]>([]);
   const [leaving, setLeaving] = useState(false);
-  // A new page's id, made as its first save is sent and kept, so a save sent again after a lost answer edits the page
-  // the first one made. Never made as the editor opens: the room takes a new id only within minutes of its making
-  // (docs/design/design-v1-player-limits.md 3.4). Answers arrive between renders, so they read the ref.
-  const [newPageId, setNewPageId] = useState<string | null>(null);
-  const newPageRef = useRef<string | null>(null);
-  const keepPageId = (id: string) => {
-    newPageRef.current = id;
-    setNewPageId(id);
-  };
-  const pageId = props.page?.id ?? newPageId ?? "";
-  // The page as it stands now: a new page once a save of it went through, or the page after other edits since this one opened.
-  const live = useRoomView((s) => s.view?.journal[pageId]);
-  // The page its Save is an edit of: the one it opened with, or a new one that landed unheard.
-  const from = props.page ?? live ?? null;
+  // The page as it stands now, after other edits since this one opened.
+  const from = props.page;
+  const live = useRoomView((s) => (from ? s.view?.journal[from.id] : undefined));
   /** What the field said when the person chose who can read the page, null until they do. Up to then it follows the room, or it would call a page shared meanwhile hidden, and a press on DM only would change nothing. */
   const [chosenOver, setChosenOver] = useState<JournalAccess | null>(null);
-  const draft = useMemo((): PageDraft => (from && chosenOver === null ? { ...state.draft, access: live?.access ?? from.access } : state.draft), [state.draft, from, live, chosenOver]);
+  const draft = useMemo((): PageDraft => (from && chosenOver === null ? { ...typed, access: live?.access ?? from.access } : typed), [typed, from, live, chosenOver]);
   // What Save compares the draft with.
   const basis = useMemo(() => from && { ...from, access: chosenOver ?? live?.access ?? from.access }, [from, live, chosenOver]);
   const edit = useEditorSave({
-    name: `Journal page ${from?.title}`,
-    target: { t: "journal.update", pageId },
-    onSaved: () => props.onSaved(pageId),
-    onProblem: (why, refusal) => {
-      const answer = refusal ? saveAnswer("refused", refusal) : why !== undefined ? saveAnswer("refused", { code: "invalid", message: why, text: why }) : saveAnswer("unknown");
-      if (answer.kind === "kept") setState((s) => saveNotSent(s, answer.problem));
-    },
+    name: `Journal page ${from?.title ?? cleanTitle(typed.title)}`,
+    onSaved: (saved) => props.onSaved(from?.id ?? (saved!.target as PageTarget).pageId),
     onDiscard: props.onClose,
   });
-  const { clash } = edit;
-  const saving = state.pending || edit.saving;
+  const { clash, saving, problem } = edit;
+  // Nothing typed while a save is on its way would be in it, and the answer closes the editor.
+  const setDraft = (change: (d: PageDraft) => PageDraft) => setTyped((d) => (saving ? d : change(d)));
   const connected = useRoomView((s) => s.connection === "open");
   const folderList = useId();
   const accessHelp = useId();
   const problemsRef = useRef<HTMLDivElement>(null);
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
   const dirty = draftDirty(basis ? { ...initial, access: basis.access } : initial, draft);
   useReloadHold(dirty);
   // An id's length counts toward the page's size, so a page not yet saved is sized as it will be sent.
-  const size = sizeNote(live ?? props.page, draft, pageId || SIZED_ID);
+  const size = sizeNote(live ?? from, draft, from?.id ?? SIZED_ID);
   const players = Object.values(members)
     .filter((m) => m.kind === "player")
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -137,11 +114,15 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
   const moved = usePressGuard(blockIds);
 
   useEffect(() => {
-    if (problems.length > 0 || failure !== null) problemsRef.current?.scrollIntoView({ block: "nearest" });
-  }, [problems, failure]);
+    if (problems.length > 0 || problem !== null) problemsRef.current?.scrollIntoView({ block: "nearest" });
+  }, [problems, problem]);
 
   // A pending save was sent as it is and still lands, so closing then discards nothing: no question, and a word on where the save stands.
-  const askedClose = useAskedClose({ dirty, asking: leaving, ask: () => setLeaving(true), stay: () => setLeaving(false), close: props.onClose });
+  const leave = () => {
+    edit.discard();
+    props.onClose();
+  };
+  const askedClose = useAskedClose({ dirty, asking: leaving, ask: () => setLeaving(true), stay: () => setLeaving(false), close: leave });
   const close = () => {
     if (saving) {
       ui.notify(pendingCloseText("page", connected));
@@ -151,60 +132,16 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
     askedClose();
   };
 
-  /**
-   * The draft stays until the server has taken it (draft.ts saveAnswer): a
-   * refused page snaps back out of the view, and closing at once would lose
-   * everything typed with it. The answer is shown here, not in a toast,
-   * which this dialog would cover.
-   */
+  /** The draft stays until the room has taken it, and what became of the save is shown here, not in a toast, which this dialog would cover. */
   const save = () => {
-    if (saving) return;
-    // A new page whose earlier save went through, unheard, is now an edit of that page.
-    const id = props.page?.id ?? newPageRef.current ?? actions.newId();
-    const savedId = () => props.page?.id ?? newPageRef.current ?? id;
-    const result = saveDraft(basis, draft, id, live ?? props.page);
-    if (result.kind === "invalid") {
-      setProblems(result.problems);
-      return;
-    }
-    if (result.kind === "unchanged") {
-      props.onSaved(savedId());
-      return;
-    }
-    setProblems([]);
-    if (result.op.t === "journal.update") {
-      setState((s) => ({ ...s, failure: null }));
-      edit.save(pageParts(basis!, result.op.patch), pageSeen(live && read(performance.now()) ? live : from!));
-      return;
-    }
-    const n = actions.dispatch(result.op, {
-      quiet: true,
-      onAnswer: (answer, refusal) => {
-        if (!mounted.current) {
-          // Closed while pending: no draft is left to show why, so a failure says so in a toast.
-          const text = closedAnswerText("page", answer, refusal);
-          if (text) ui.notify(text, "error");
-          return;
-        }
-        const outcome = saveAnswer(answer, refusal);
-        if (outcome.kind === "saved") {
-          props.onSaved(savedId());
-          return;
-        }
-        setState((s) => saveAnswered(s, outcome).state);
-      },
-      // The store gives the page a fresh id where the room would refuse this one (OnRemint), and the editor follows it.
-      onRemint: (ids) => {
-        const next = ids.get(savedId());
-        if (next && !props.page) keepPageId(next);
-      },
-    });
-    if (n === null) {
-      setState((s) => saveNotSent(s, "The page could not be sent. Your text is still here."));
-      return;
-    }
-    if (!props.page && newPageRef.current === null) keepPageId(id);
-    setState(saveSent);
+    if (saving || (news !== null && read.brings())) return;
+    const result = saveDraft(basis, draft, from?.id ?? edit.newId(), live ?? from);
+    setProblems(result.kind === "invalid" ? result.problems : []);
+    if (result.kind === "invalid") return;
+    const target: PageTarget = { t: "journal.update", pageId: from?.id ?? "" };
+    if (result.kind === "unchanged") edit.save(target, {});
+    else if (result.op.t === "journal.create") edit.create(result.op);
+    else edit.save(target, pageParts(basis!, result.op.patch), pageSeen(live && read.answers(performance.now()) ? live : from!));
   };
 
   const choose = (access: JournalAccess) => {
@@ -221,7 +158,7 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
   const footer = (
     <div data-shows={leaving ? "leaving" : "editing"} style={{ flex: "1 1 100%", minWidth: 0 }}>
       {leaving ? (
-        <AskRow about={aboutOf(state.draft)} leave="Keep editing" onLeave={() => setLeaving(false)} onRemove={props.onClose}>
+        <AskRow about={aboutOf(typed)} leave="Keep editing" onLeave={() => setLeaving(false)} onRemove={leave}>
           Discard
         </AskRow>
       ) : clash ? (
@@ -240,20 +177,21 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
   );
   const news = useMemo(() => {
     if (!from || !live || saving || clash) return null;
-    const target = { t: "journal.update", pageId } as const;
+    const target: PageTarget = { t: "journal.update", pageId: from.id };
     // One who has not chosen who can read it changed nothing there, whatever the field says by now.
     const parts = chosenOver === null ? pageNow(from, live, { ...draftFields(draft), access: from.access }) : pageNow(basis!, live, draftFields(draft));
     const mine = Object.fromEntries(parts.filter((p) => !samePart(p.mine, p.base)).map((p) => [p.part, p]));
-    return [editNews("This page has", target, parts), exposed({ journal: { [pageId]: live }, members }, { target, parts: mine, seen: pageSeen(from) })].filter((words) => words !== null).join(" ") || null;
-  }, [from, basis, chosenOver, live, saving, clash, draft, pageId, members]);
-  const read = useAnswersOnceRead(news ?? "");
+    return [editNews("This page has", target, parts), exposed({ journal: { [from.id]: live }, members }, { target, parts: mine, seen: [pageSeen(from)] })].filter((words) => words !== null).join(" ") || null;
+  }, [from, basis, chosenOver, live, saving, clash, draft, members]);
+  // The same words can come of another change of the page.
+  const read = useNewsOnceRead(news && live ? stableStringify([news, pageSeen(live)]) : "");
   const status = leaving ? (
     <DiscardQuestion />
   ) : saving ? (
     <Loading text={connected ? "Saving the page…" : "Waiting for the connection to save…"} />
   ) : null;
 
-  const dialog = { title: props.page ? `Edit ${props.page.title}` : "New page", width: "md", phone: "fill", onClose: close, news, footer, status } as const;
+  const dialog = { title: props.page ? `Edit ${props.page.title}` : "New page", width: "md", phone: "fill", onClose: close, news, onNews: read.onNews, footer, status } as const;
   if (clash)
     return (
       <Dialog {...dialog} backClose>
@@ -264,14 +202,14 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
     );
   return (
     <Dialog {...dialog} backClose>
-      {/* Disabled as a whole while a save is pending: every field, picker and block button at once, as editDraft refuses their edits. */}
+      {/* Disabled as a whole while a save is pending: every field, picker and block button at once. */}
       <Held held={saving} aria-busy={saving}>
         <Parts>
           <Part>
-            {failure !== null ? (
+            {problem !== null ? (
               <div ref={problemsRef}>
                 <Notice tone="danger" role="alert">
-                  {failure}
+                  {problem}
                 </Notice>
               </div>
             ) : null}

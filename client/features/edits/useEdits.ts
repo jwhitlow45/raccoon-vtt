@@ -1,11 +1,12 @@
 import { useMemo } from "react";
+import { useStore } from "zustand";
 import type { EditRoom } from "#shared/edits.ts";
 import { useScoped } from "../../state/scope.ts";
 import { useRoomActions, useRoomStore, useRoomUi } from "../../state/view.ts";
-import { keptEditsSlot, saveEdit, type EditHost, type KeptEdit, type KeptEdits, type OnSaveEnd } from "./kept.ts";
+import { draftsEdits, keptEditsSlot, saveEdit, type EditHost, type KeptEdits, type SaveHow, type Written } from "./kept.ts";
 
 /** The edits this Room page keeps, and what they need of it. */
-export function useEdits(): { kept: KeptEdits; host: EditHost; save(edit: Pick<KeptEdit, "name" | "target" | "parts" | "seen">, onEnd?: OnSaveEnd, shows?: () => boolean): void } {
+export function useEdits(): { kept: KeptEdits; host: EditHost; save(written: Written, how?: SaveHow): void } {
   const kept = useScoped(keptEditsSlot);
   const store = useRoomStore();
   const actions = useRoomActions();
@@ -21,6 +22,13 @@ export function useEdits(): { kept: KeptEdits; host: EditHost; save(edit: Pick<K
       actions,
       ui,
     };
-    return { kept, host, save: (edit, onEnd, shows) => saveEdit(kept, host, edit, onEnd, shows) };
+    return { kept, host, save: (written, how) => saveEdit(kept, host, written, how) };
   }, [kept, store, actions, ui]);
+}
+
+/** What became of the saves of an open editor's draft, by the key that lives with the draft. */
+export function useDraftsEdits(draft: string): ReturnType<typeof draftsEdits> {
+  const kept = useScoped(keptEditsSlot);
+  const edits = useStore(kept.store, (s) => s.edits);
+  return useMemo(() => draftsEdits(kept, draft), [kept, draft, edits]);
 }

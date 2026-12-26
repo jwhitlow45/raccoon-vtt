@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useStore } from "zustand";
 import { Dialog } from "../../components/Dialog.tsx";
 import { Card } from "../../components/Field.tsx";
@@ -6,10 +6,10 @@ import { Part, Parts } from "../../components/kinds/index.ts";
 import { Help } from "../../components/Panel.tsx";
 import { useReloadHold } from "../../state/reloadHold.ts";
 import { useScoped } from "../../state/scope.ts";
-import { useRoomView } from "../../state/view.ts";
+import { useRoomStore, useRoomView } from "../../state/view.ts";
 import { usePreview } from "../dm/previewContext.ts";
-import { KEPT_DAYS, keyOfEdits, sweepKeptEdits } from "./device.ts";
-import { endKept, keptEditsSlot, openKept, reread, unsavedOf, type KeptEdit, type KeptEdits } from "./kept.ts";
+import { KEPT_DAYS, placeOfEdits, sweepKeptEdits, type DeviceStorage } from "./device.ts";
+import { askWho, endKept, hear, judge, keptEditsSlot, look, openKept, unsavedOf, type KeptEdit, type WindowMessage } from "./kept.ts";
 import { useEdits } from "./useEdits.ts";
 import { Versions, Yours } from "./Versions.tsx";
 
@@ -21,7 +21,11 @@ export function useUnsaved(): { edits: KeptEdit[]; show(): void } {
 }
 
 /** Storage that is blocked throws where it is named, not where it is read. */
-const deviceStorage: NonNullable<KeptEdits["place"]>["storage"] = {
+const deviceStorage: DeviceStorage = {
+  get length() {
+    return localStorage.length;
+  },
+  key: (i) => localStorage.key(i),
   getItem: (key) => localStorage.getItem(key),
   setItem: (key, value) => localStorage.setItem(key, value),
   removeItem: (key) => localStorage.removeItem(key),
@@ -32,8 +36,8 @@ const UNTIL = "save or discard your unsaved writing";
 /**
  * Beside the room's page, so it goes on with every panel closed: it takes up
  * what this device kept of the member's writing (kept.ts), follows the
- * member's other windows, and shows the dialog Unsaved writing. A preview
- * saves nothing, so it keeps nothing.
+ * member's other windows and the room, and shows the dialog Unsaved writing.
+ * A preview saves nothing, so it keeps nothing.
  */
 export function UnsavedHost() {
   const { kept, host } = useEdits();
@@ -42,27 +46,47 @@ export function UnsavedHost() {
   const me = useRoomView((s) => s.you?.memberId ?? null);
   const snapshots = useRoomView((s) => s.snapshots ?? 0);
   const ended = useRoomView((s) => s.ended ?? null) !== null;
-  const key = preview || ended || me === null ? null : keyOfEdits(roomId, me);
+  const prefix = preview || ended || me === null ? null : placeOfEdits(roomId, me);
+  const store = useRoomStore();
+  const windows = useRef<BroadcastChannel | null>(null);
   // Both ahead of the one that takes up what is kept, or lets go of the place.
   useEffect(() => sweepKeptEdits(), []);
   useEffect(() => {
     if (ended) endKept(kept, host);
   }, [kept, host, ended]);
   useEffect(() => {
-    if (snapshots > 0 || key === null) openKept(kept, host, key === null ? null : { key, storage: deviceStorage });
-  }, [kept, host, key, snapshots]);
-  useEffect(() => {
-    if (key === null) return;
+    if (prefix === null) return;
+    // In a browser without it no window ever answers, and what each has on its way asks in the others too.
+    const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(prefix);
+    windows.current = channel;
+    channel?.addEventListener("message", (e: MessageEvent<WindowMessage>) => hear(kept, host, e.data));
     // A null key is the whole storage cleared.
     const onStorage = (e: StorageEvent) => {
-      if (e.key === key || e.key === null) reread(kept);
+      if (e.key === null || e.key.startsWith(prefix)) look(kept, host);
+    };
+    // A window that slept missed both, and one beside it may be closed by now.
+    const onShown = () => {
+      if (document.visibilityState !== "visible") return;
+      look(kept, host);
+      askWho(kept, host);
     };
     window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
-  }, [kept, key]);
+    window.addEventListener("focus", onShown);
+    document.addEventListener("visibilitychange", onShown);
+    return () => {
+      channel?.close();
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener("focus", onShown);
+      document.removeEventListener("visibilitychange", onShown);
+    };
+  }, [kept, host, prefix]);
+  useEffect(() => {
+    if (snapshots > 0 || prefix === null) openKept(kept, host, prefix === null ? null : { prefix, storage: deviceStorage, post: (message) => windows.current?.postMessage(message) });
+  }, [kept, host, prefix, snapshots]);
+  useEffect(() => store.subscribe((now, was) => void (now.confirmed !== was.confirmed && judge(kept, host))), [kept, host, store]);
   const { edits } = useUnsaved();
-  const { open, durable } = useStore(kept.store);
-  useReloadHold(!durable, "typed", UNTIL);
+  const { open, loose } = useStore(kept.store);
+  useReloadHold(loose.size > 0, "typed", UNTIL);
   const shown = open && edits.length > 0 && !ended;
   // The last one settled closes it, and one that comes later does not open it by itself.
   useEffect(() => {
@@ -72,7 +96,7 @@ export function UnsavedHost() {
   return (
     <Dialog title="Unsaved writing" phone="sheet" width="md" backClose onClose={() => kept.store.setState({ open: false })}>
       <Parts>
-        <Help>{`Kept on this device for ${KEPT_DAYS} days.`}</Help>
+        {edits.some((edit) => !loose.has(edit.id)) ? <Help>{`Kept on this device for ${KEPT_DAYS} days.`}</Help> : null}
         {edits.map((edit) => (
           <Part key={edit.id} title={edit.name}>
             <Versions edit={edit} />

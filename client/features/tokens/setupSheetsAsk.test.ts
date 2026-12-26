@@ -17,11 +17,13 @@ const { Remove, Step } = await import("../../components/kinds/index.ts");
 const { DiscardFoot } = await import("../clock/DiscardFoot.tsx");
 const { floating } = await import("../../lib/backClose.testing.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
+const { keptEditsSlot } = await import("../edits/kept.ts");
+const { Device } = await import("../edits/testing.ts");
 const { RoomProvider } = await import("../../state/view.ts");
 const { ResourceSheet, OwnFields } = await import("../resources/ResourceSheet.tsx");
 const { ClassesSheet } = await import("../slots/ClassesSheet.tsx");
 const { SheetDialog } = await import("./SheetDialog.tsx");
-const { useState } = await import("react");
+const { useEffect, useState } = await import("react");
 
 const RAGE = { id: "rage", name: "Rage", max: 3, used: 1, reset: "long" as const };
 const bree = character("bree", { name: "Bree", level: 5, classes: [{ id: "fighter", level: 5 }], resources: [RAGE] }) as Character;
@@ -32,6 +34,7 @@ performance.now = () => now() + ahead;
 const later = () => void (ahead += 1_000);
 /** What the status line says while a sheet asks (DiscardQuestion). */
 const ASKS = "Throw away your changes?";
+const NOT_SENT = "Not saved. That could not be sent. Check it and try again.";
 type Element = ReactElement<Record<string, unknown>>;
 type Answer = (answer: "ok" | "refused", refusal?: { text: string }) => void;
 
@@ -45,9 +48,13 @@ function sheetOver(draw: (onClose: () => void) => ReactNode, sends: "taken" | "n
   const confirmed = roomOf({ characters: { bree } });
   const shown = { confirmed, view: confirmed, toasts: [] };
   const store = { getState: () => shown, subscribe: () => () => {} };
+  const scope = new RoomScope();
+  // A member's page, whose device keeps what the room did not take.
+  const kept = scope.get(keptEditsSlot);
+  kept.place = { prefix: "edits.", storage: new Device(), post() {} };
   const room = floating(
     RoomProvider({ store: store as never, actions: actions as never, ui: { notify() {}, dismissToast() {}, holdReload() {} } as never, children: null }) as ReactElement,
-    RoomScopeProvider({ scope: new RoomScope(), children: null }) as ReactElement,
+    RoomScopeProvider({ scope, children: null }) as ReactElement,
   );
   const openPanel = () => room.mount(() => {
     const [open, setOpen] = useState(true);
@@ -57,6 +64,8 @@ function sheetOver(draw: (onClose: () => void) => ReactNode, sends: "taken" | "n
   let panel = openPanel();
   let open = true;
   const sheet = room.mount(() => {
+    const [, setEdits] = useState<unknown>(null);
+    useEffect(() => kept.store.subscribe(setEdits), []);
     const tree = draw(() => (open = false));
     const props = elementsIn(tree).find((e) => e.type === SheetDialog)!.props;
     Dialog((SheetDialog(props as never) as Element).props as never);
@@ -158,12 +167,12 @@ for (const [name, open, type] of [["the Classes sheet", classes, typed.classes],
       sheet.cancel();
       assert.equal(sheet.status(), ASKS);
       sheet.submit();
-      assert.equal(sheet.status(), "That could not be sent. Check it and try again.");
+      assert.equal(sheet.status(), NOT_SENT);
       // The same words again, after the question came back.
       sheet.cancel();
       assert.equal(sheet.status(), ASKS);
       sheet.submit();
-      assert.equal(sheet.status(), "That could not be sent. Check it and try again.");
+      assert.equal(sheet.status(), NOT_SENT);
       sheet.end();
     });
 
@@ -174,8 +183,8 @@ for (const [name, open, type] of [["the Classes sheet", classes, typed.classes],
       sheet.submit();
       assert.equal(sheet.sent.length, 1);
       assert.equal(sheet.status(), null);
-      sheet.act(() => sheet.sent[0]!.answer("refused", { text: "Not now." }));
-      assert.equal(sheet.status(), "Not now.");
+      sheet.act(() => sheet.sent[0]!.answer("refused", { text: "Not saved. Not now." }));
+      assert.equal(sheet.status(), "Not saved. Not now.");
       sheet.cancel();
       assert.deepEqual([sheet.isOpen(), sheet.status()], [true, ASKS]);
       sheet.end();
@@ -192,7 +201,7 @@ test("the class resource sheet's own refusal shows in place of the question, on 
   assert.equal(sheet.status(), "Give it a name.");
   sheet.cancel();
   sheet.act(sheet.all().find((e) => e.type === Remove)!.props.onRemove as () => void);
-  assert.equal(sheet.status(), "That could not be sent. Check it and try again.");
+  assert.equal(sheet.status(), NOT_SENT);
   sheet.end();
 });
 

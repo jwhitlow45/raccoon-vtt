@@ -4,7 +4,7 @@ import { afterEach, describe, test } from "node:test";
 import type { ClientOp } from "#shared/protocol.ts";
 import { emptyStatBlock } from "#shared/statBlock.ts";
 import { blockLines } from "../monsters/draft.ts";
-import { unsavedText } from "./kept.ts";
+import { settleEdit, unsavedText } from "./kept.ts";
 import { Server, START, Window } from "./testing.ts";
 
 /** The editors that take a dialog of their own and save through the edits this device keeps, over a room someone else changes while they are open (testing.ts). */
@@ -92,11 +92,11 @@ describe("a stat block's editor", () => {
     w.server.change({ t: "companionBlock.update", blockId: "owl", patch: { ac: 15 } });
     w.answerAll();
     await settled();
-    assert.deepEqual([e.closed(), figures(), w.says(), w.device.items.size], [null, ["In the room15", "Yours17"], [], 0]);
+    assert.deepEqual([e.closed(), figures(), w.says(), w.device.items.size], [null, ["In the room15", "Yours17"], [], 1]);
     await pointer(button("Discard yours")!);
     await pointer(button("Discard yours")!, { at: performance.now() + 2_000 });
     await settled();
-    assert.deepEqual([w.sent.length, w.server.state.companionBlocks.owl!.ac, e.closed()], [1, 15, "cancel"]);
+    assert.deepEqual([w.sent.length, w.server.state.companionBlocks.owl!.ac, e.closed(), w.device.items.size], [1, 15, "cancel", 0]);
   });
 
   test("of a block refused for another reason says why over the fields", async () => {
@@ -107,7 +107,7 @@ describe("a stat block's editor", () => {
     w.server.refuses = "this room is full";
     w.answerAll();
     await settled();
-    assert.deepEqual([e.closed(), alerts(), field("AC").value], [null, ["Not saved.This room is full."], "17"]);
+    assert.deepEqual([e.closed(), alerts(), field("AC").value], [null, ["Not saved. This room is full."], "17"]);
   });
 
   test("closed before the refusal leaves the lines with its writer", async () => {
@@ -155,7 +155,7 @@ describe("a new stat block's editor", () => {
       w.server.refuses = "this room is full";
       w.answerAll();
       await settled();
-      assert.deepEqual([e.closed(), alerts(), field("Name").value, field("AC").value], [null, ["Not saved.This room is full."], "Moss Owl", "17"]);
+      assert.deepEqual([e.closed(), alerts(), field("Name").value, field("AC").value], [null, ["Not saved. This room is full."], "Moss Owl", "17"]);
       w.server.refuses = null;
       await pointer(button("Save")!);
       w.answerAll();
@@ -171,7 +171,11 @@ describe("a new stat block's editor", () => {
       await e.go();
       w.server.refuses = "this room is full";
       w.answerAll();
-      assert.equal(w.says().at(-1), "Moss Owl was not saved. This room is full.");
+      assert.deepEqual([w.says().at(-1), w.unsaved()[0]!.why], [unsavedText(w.unsaved()), "Not saved. This room is full."]);
+      w.server.refuses = null;
+      settleEdit(w.kept, w, w.unsaved()[0]!, "mine");
+      w.answerAll();
+      assert.deepEqual([made(w, which).map((m) => m.ac), w.unsaved()], [[17], []]);
     });
 
     test(`of a ${which} whose answer was lost closes where the room has it, and makes no second one`, async () => {
@@ -306,7 +310,7 @@ describe("a journal page's editor", () => {
     w.server.change({ t: "journal.update", pageId: "crypt", patch: { blocks: [{ ...start, text: "one\ntheirs\nthree" }, secret] } });
     w.answerAll();
     await settled();
-    assert.deepEqual([now(w).blocks[0]!.text, e.closed(), figures().length, w.device.items.size], ["one\ntheirs\nthree", null, 2, 0]);
+    assert.deepEqual([now(w).blocks[0]!.text, e.closed(), figures().length, w.device.items.size], ["one\ntheirs\nthree", null, 2, 1]);
   });
 
   test("of a page deleted meanwhile keeps the text and says so", async () => {
@@ -319,7 +323,7 @@ describe("a journal page's editor", () => {
     await pointer(button("Save")!);
     w.answerAll();
     await settled();
-    assert.deepEqual([e.closed(), alerts(), field("Text 1").value], [null, ["Not saved. The page was deleted, or the player it is for left the room, while you edited. Your text is still here."], "one\nmine\nthree"]);
+    assert.deepEqual([e.closed(), alerts(), field("Text 1").value], [null, ["Not saved. What this belongs to is no longer in the room, so it cannot be saved."], "one\nmine\nthree"]);
   });
 
   test("closed before the refusal leaves the page's text with its writer", async () => {

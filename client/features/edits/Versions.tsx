@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useStore } from "zustand";
 import { Act, Acts, aboutOf, Remove } from "../../components/kinds/index.ts";
 import { copyText, SELECTED_NOTE, type CopyResult } from "../../lib/clipboard.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomView } from "../../state/view.ts";
-import { chosen, GONE, mayStillSave, settleEdit, TOO_LONG_TOGETHER, type Choice, type KeptEdit } from "./kept.ts";
+import { chosen, GONE, mayStillSave, NOT_SENT, settleEdit, TOO_LONG_TOGETHER, whyUnsaved, type Choice, type KeptEdit } from "./kept.ts";
 import { joinPart, markedPart, partName, partNow, partWords, samePart, type SavedPart } from "./parts.ts";
-import { exposed } from "./readers.ts";
 import { useEdits } from "./useEdits.ts";
 
 /**
@@ -20,6 +20,8 @@ export function Versions(props: { edit: KeptEdit; onSettle?(choice: Choice): voi
   const { kept, host } = useEdits();
   const room = useRoomView((s) => s.view);
   const you = useRoomView((s) => s.you);
+  const loose = useStore(kept.store, (s) => s.loose.has(edit.id));
+  const copy = useCopy(edit);
   if (!room) return null;
   const settle = props.onSettle ?? ((choice: Choice) => settleEdit(kept, host, edit, choice));
   const discard = (
@@ -36,17 +38,18 @@ export function Versions(props: { edit: KeptEdit; onSettle?(choice: Choice): voi
   // Only where they meet is there something to choose, and what else was written goes with any choice.
   const shown = clashes ? parts.filter((p) => p.clashes) : parts.filter((p) => !samePart(p.now, p.mine));
   const [mine, rest] = [chosen(room, edit, "mine"), chosen(room, edit, "theirs")];
-  const shows = exposed(room, edit);
+  const said = (why: string) => (loose ? `${why} ${LOOSE}` : why);
   const mayNot = !gone && !mayStillSave(room, you, edit);
   if (gone || mayNot)
     return (
-      <Yours edit={edit} why={gone ? GONE : NOT_YOURS}>
+      <Yours edit={edit} why={said(gone ? GONE : NOT_YOURS)}>
         {discard}
       </Yours>
     );
+  const why = mine === null && edit.why !== NOT_SENT ? TOO_LONG_TOGETHER : (whyUnsaved(room, edit) ?? (parts.some((p) => p.whole) ? CHANGED_WHOLE : CHANGED));
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
-      <p style={{ margin: 0, fontSize: theme.font.body14, lineHeight: theme.leading.body }}>{mine === null ? TOO_LONG_TOGETHER : [edit.why ?? (clashes ? (parts.some((p) => p.whole) ? CHANGED_WHOLE : CHANGED) : shows ? null : NEVER), shows].filter((words) => words !== null).join(" ")}</p>
+    <div ref={copy.box} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
+      <p style={{ margin: 0, fontSize: theme.font.body14, lineHeight: theme.leading.body }}>{said(why)}</p>
       {shown.map((p) => (
         <div key={p.part} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
           {partName(edit.target, p.part) ? <h4 style={{ margin: 0, fontSize: theme.font.body14 }}>{partName(edit.target, p.part)}</h4> : null}
@@ -64,8 +67,10 @@ export function Versions(props: { edit: KeptEdit; onSettle?(choice: Choice): voi
         ) : mine ? (
           <Act onClick={() => settle("mine")}>Save yours</Act>
         ) : null}
+        {loose ? copy.act : null}
         {discard}
       </Acts>
+      {loose ? copy.said : null}
     </div>
   );
 }
@@ -84,28 +89,41 @@ export function VersionsPage(props: { edit: KeptEdit; onSettle(choice: Choice): 
 /** What a person wrote where it can no longer be saved, to be copied out. */
 export function Yours(props: { edit: KeptEdit; why?: string; children?: ReactNode }) {
   const { edit } = props;
+  const copy = useCopy(edit);
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
+      {props.why ? <p style={{ margin: 0, fontSize: theme.font.body14, lineHeight: theme.leading.body }}>{props.why}</p> : null}
+      <div ref={copy.box} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
+        {copy.parts.map((p) => (
+          <Version key={p.part} title={p.name === null ? "Yours" : `Yours: ${p.name}`} base={p.base} value={p.mine} part={p.part} />
+        ))}
+      </div>
+      <Acts label={edit.name}>
+        {copy.act}
+        {props.children}
+      </Acts>
+      {copy.said}
+    </div>
+  );
+}
+
+/** Copies all of an edit, or selects `box` where the browser copies nothing. */
+function useCopy(edit: KeptEdit) {
   const room = useRoomView((s) => s.view);
   const [copied, setCopied] = useState<CopyResult | "failed" | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const parts = (Object.entries(edit.parts) as [SavedPart, { base: unknown; mine: unknown }][]).map(([part, { base, mine }]) => ({ part, base, mine, name: partName(edit.target, part) }));
   const text = parts.map((p) => (p.name === null ? "" : `${p.name}\n`) + partWords(p.part, p.mine, room)).join("\n\n");
-  return (
-    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
-      {props.why ? <p style={{ margin: 0, fontSize: theme.font.body14, lineHeight: theme.leading.body }}>{props.why}</p> : null}
-      <div ref={box} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
-        {parts.map((p) => (
-          <Version key={p.part} title={p.name === null ? "Yours" : `Yours: ${p.name}`} base={p.base} value={p.mine} part={p.part} />
-        ))}
-      </div>
-      <Acts label={edit.name}>
-        <Act icon="copy" faces={COPY_FACES} onClick={() => void copyText(text, box.current).then(setCopied)}>
-          {copied === "copied" ? "Copied" : "Copy yours"}
-        </Act>
-        {props.children}
-      </Acts>
-      <div role="status" style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>{copied === "selected" ? SELECTED_NOTE : null}</div>
-    </div>
-  );
+  return {
+    box,
+    parts,
+    act: (
+      <Act icon="copy" faces={COPY_FACES} onClick={() => void copyText(text, box.current).then(setCopied)}>
+        {copied === "copied" ? "Copied" : "Copy yours"}
+      </Act>
+    ),
+    said: <div role="status" style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>{copied === "selected" ? SELECTED_NOTE : null}</div>,
+  };
 }
 
 const COPY_FACES = [{ icon: "copy", words: "Copied" }] as const;
@@ -114,7 +132,7 @@ const CHANGED = "The room's version changed too, in the same place. Changes in o
 /** A name twice in the list, so nothing says which entry a change is of. */
 const CHANGED_WHOLE = "The room's version changed too, and the two could not be compared entry by entry. The one you use replaces the other.";
 const UNMARKED = "Too long to mark what changed.";
-const NEVER = "This did not reach the room.";
+const LOOSE = "This device could not store it. It is only on this page.";
 
 function Version(props: { title: string; part: SavedPart; base: unknown; value: unknown }): ReactNode {
   const { title, part } = props;

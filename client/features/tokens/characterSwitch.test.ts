@@ -79,7 +79,7 @@ async function anaPage() {
   const folds = scope.get(panelFoldsSlot);
   for (const group of ["statBlock", "page.uses", "page.notes", "page.image", "page.stats"] as const) folds.tap(group, true, false);
   const edits = scope.get(keptEditsSlot);
-  edits.place = { key: "edits", storage: new Device() };
+  edits.place = { prefix: "edits.", storage: new Device(), post() {} };
   let header: PanelHeader | null = null;
   const at = place();
   const root = createRoot(at.root as never);

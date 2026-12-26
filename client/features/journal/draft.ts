@@ -1,7 +1,6 @@
 import type { JournalAccess, JournalBlock, JournalPage, Member } from "#shared/model.ts";
 import { LIMITS, serializedBytes } from "#shared/limits.ts";
 import { clientOpSchema, MAX_NAME, type ClientOp } from "#shared/protocol.ts";
-import type { OpAnswer, OpRefusal } from "../../state/types.ts";
 import { cleanFolderName } from "../scenes/folders.ts";
 import { wellFormedDeep } from "#shared/storable.ts";
 
@@ -181,23 +180,6 @@ export function sizeNote(current: JournalPage | null, draft: PageDraft, pageId: 
   if (bytes <= LIMITS.journalPageBytes * 0.75) return null;
   const over = bytes > LIMITS.journalPageBytes;
   return { text: over ? pageTooBig(bytes) : `This page is ${kib(bytes, "down")} KiB of the ${LIMITS.journalPageBytes / 1024} KiB a page may hold.`, over };
-}
-
-/** What the editor does once the server has answered its Save. */
-export type SaveAnswer = { kind: "saved" } | { kind: "kept"; problem: string };
-
-/**
- * The editor closes only once the server has taken the page. A refusal, or
- * an answer lost with the connection, keeps the draft open with the reason,
- * so nothing typed is lost to the snap back of a refused page.
- */
-export function saveAnswer(answer: OpAnswer, refusal?: OpRefusal): SaveAnswer {
-  if (answer === "taken") return { kind: "saved" };
-  if (answer === "unknown") {
-    return { kind: "kept", problem: "The connection dropped before the server answered, so this page may not be saved. Your text is still here. Save again to make sure." };
-  }
-  if (refusal?.code === "gone") return { kind: "kept", problem: "Not saved. The page was deleted, or the player it is for left the room, while you edited. Your text is still here." };
-  return { kind: "kept", problem: refusal?.text ?? "Not saved. The server refused the page. Your text is still here." };
 }
 
 /** Whether the draft differs from what it was opened with, so leaving asks first. */

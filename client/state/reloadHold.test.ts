@@ -50,7 +50,7 @@ const { HandoutHold, handoutUploadSlot, useHandoutHold } = await import("../feat
 const { CharacterFormHold } = await import("../features/tokens/characterFormHold.ts");
 const { characterPageSlot } = await import("../features/tokens/characterPage.ts");
 const { PlaylistHold } = await import("../features/sound/music/makerDraft.ts");
-const { makerSlot, newDraft } = await import("../features/sound/music/open.ts");
+const { MAKER_CLOSED, makerSlot, newDraft } = await import("../features/sound/music/open.ts");
 const { HpEntry } = await import("../features/tokens/HpSection.tsx");
 const { hpDraftKey, hpDraftSlot } = await import("../features/tokens/hpDraft.ts");
 const { useMaxHpChoice } = await import("../features/tokens/MaxHpChoice.tsx");
@@ -210,7 +210,7 @@ describe("what holds the page's own reload goes with the form that reported it (
     { kind: "a handout picked or titled in its dialog (useHandoutHold)", what: { until: "show or cancel your handout" }, Form: HandoutForm, scope: keeping(handoutDraftSlot, { title: "The old map" }) },
     { kind: "a picture on its way into a handout, its form closed or not (HandoutHold)", what: "upload", Form: () => createElement(HandoutHold), scope: keeping(handoutUploadSlot, { status: "Uploading…" }) },
     { kind: "New character with its panel shut (CharacterFormHold)", what: { until: "create or cancel your new character" }, Form: () => createElement(CharacterFormHold), scope: keeping(characterPageSlot, { form: { kind: "new", id: "f1", opened: 0, kept } }) },
-    { kind: "a playlist's draft with the Sound panel shut (PlaylistHold)", what: { until: "create or cancel your playlist" }, Form: () => createElement(PlaylistHold), scope: keeping(makerSlot, { draft: newDraft("", "a"), opener: null }) },
+    { kind: "a playlist's draft with the Sound panel shut (PlaylistHold)", what: { until: "create or cancel your playlist" }, Form: () => createElement(PlaylistHold), scope: keeping(makerSlot, { ...MAKER_CLOSED, draft: newDraft("", "a") }) },
     { kind: "words not sent in Chat (ChatHold)", what: COMPOSER_WAITS.words, Form: () => createElement(ChatHold), scope: writing("words") },
     { kind: "an edit left open in Chat (ChatHold)", what: COMPOSER_WAITS.edit, Form: () => createElement(ChatHold), scope: writing("edit") },
     { kind: "a reply left open in Chat, which the next line would otherwise not go to (ChatHold)", what: COMPOSER_WAITS.reply, Form: () => createElement(ChatHold), scope: writing("reply") },
@@ -236,8 +236,8 @@ describe("what holds the page's own reload goes with the form that reported it (
     assert.equal(held(HandoutHold, keeping(handoutDraftSlot, { title: "The old map" })), null, "Cancel keeps the draft and lets the page go");
     assert.equal(held(HandoutForm, keeping(handoutDraftSlot, { ...EMPTY_DRAFT, title: "  " })), null);
     assert.equal(held(HandoutForm, keeping(handoutDraftSlot, { title: "The old map" }), { role: "player" }), null, "a DM made a player has no such form");
-    assert.equal(held(PlaylistHold, keeping(makerSlot, { draft: newDraft(""), opener: null })), null);
-    assert.equal(held(PlaylistHold, keeping(makerSlot, { draft: newDraft("", "a"), opener: null }), { role: "player" }), null);
+    assert.equal(held(PlaylistHold, keeping(makerSlot, { ...MAKER_CLOSED, draft: newDraft("") })), null);
+    assert.equal(held(PlaylistHold, keeping(makerSlot, { ...MAKER_CLOSED, draft: newDraft("", "a") }), { role: "player" }), null);
   });
 
   test("Line up grid holds while it is open, and another tool or a player's page holds nothing", () => {

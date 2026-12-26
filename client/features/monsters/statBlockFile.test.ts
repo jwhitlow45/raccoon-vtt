@@ -7,7 +7,6 @@ import { sampleStatBlock } from "#core/testing/statBlock.ts";
 import type { StatBlock } from "#shared/model.ts";
 import { holds } from "#shared/propertyTestutil.ts";
 import { emptyStatBlock } from "#shared/statBlock.ts";
-import { markSent, openSave, planSave, answerSave, saveHeld, type BlockSave } from "./blockSave.ts";
 import {
   DRAG_EVENTS,
   dropRead,
@@ -240,20 +239,16 @@ describe("reads and saves never overlap", () => {
   });
 
   test("a companion save pending holds a pick and a drop, and its answer frees them", () => {
-    const draft: StatBlock = { ...emptyStatBlock(), name: "Moth Spirit" };
-    const planned = planSave(openSave(null), { stored: undefined, snapshots: 1 });
-    assert.ok(planned.intent.kind === "create");
-    const sent: BlockSave = markSent(planned.save, draft);
-    const gate = (save: BlockSave): ReadGate => ({ ...open, held: saveHeld(save) });
-    assert.equal(startRead(NO_READS, gate(sent)), null, "a pick waits out the save");
+    const sent: ReadGate = { ...open, held: true };
+    assert.equal(startRead(NO_READS, sent), null, "a pick waits out the save");
     const win = new FakeWindow();
     const picked: File[] = [];
-    let save = sent;
-    guardDrops(win, { inside: () => true, takes: () => readable(gate(save)), dragging: () => {}, pick: (f) => picked.push(f), refuse: () => assert.fail("refused") });
+    let gate = sent;
+    guardDrops(win, { inside: () => true, takes: () => readable(gate), dragging: () => {}, pick: (f) => picked.push(f), refuse: () => assert.fail("refused") });
     assert.equal(win.fire(dropEvent([new File(["{}"], "a.statblock.json")])).prevented, true);
     assert.deepEqual(picked, [], "a drop waits out the save too, and the browser does not open it");
-    save = answerSave(sent, { answer: "taken" }, draft, { stored: draft, snapshots: 1 }, "Bree").save;
-    assert.ok(startRead(NO_READS, gate(save)), "once answered, a pick reads");
+    gate = open;
+    assert.ok(startRead(NO_READS, gate), "once answered, a pick reads");
     win.fire(dropEvent([new File(["{}"], "a.statblock.json")]));
     assert.equal(picked.length, 1);
   });

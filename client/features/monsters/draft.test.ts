@@ -2,9 +2,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { monsterInputSchema } from "#shared/protocol.ts";
 import { emptyStatBlock, statBlockOf } from "#shared/statBlock.ts";
-import { BLOCK_SAVES_TOO_FAST, BLOCKS_ROOM_TOO_FULL, LIMITS } from "#shared/limits.ts";
 import { blockOf, companionBlock, customMonster, imageRef } from "#shared/testutil.ts";
-import { blockSaveOutcome, issueText, lateBlockSaveText, monsterPatch, tidy, viewOf, withCr, withImage, withScore } from "./draft.ts";
+import { isDirty, issueText, monsterPatch, tidy, viewOf, withCr, withImage, withScore } from "./draft.ts";
 
 describe("the editor's draft", () => {
   test("tidy trims, drops blank lines and empty entries, and keeps an ASCII minus in the hit dice", () => {
@@ -114,25 +113,12 @@ describe("a companion block's save (docs/design/design-v1-companion-stat-blocks.
     assert.deepEqual(monsterPatch(stripped(live), draft), { name: "Moth Spirit", ac: 14 });
   });
 
-  test("taken closes, and a refusal keeps the draft with the server's words, a guard's in the blocks' own", () => {
-    assert.deepEqual(blockSaveOutcome("taken", undefined, "Bree\'s stat blocks"), { kind: "saved" });
-    assert.deepEqual(blockSaveOutcome("refused", { message: BLOCKS_ROOM_TOO_FULL }, "Bree\'s stat blocks"), { kind: "problem", text: BLOCKS_ROOM_TOO_FULL });
-    assert.deepEqual(blockSaveOutcome("refused", { message: "Bree can keep at most 100 stat blocks. Delete one first." }, "Bree\'s stat blocks"), {
-      kind: "problem",
-      text: "Bree can keep at most 100 stat blocks. Delete one first.",
-    });
-    assert.deepEqual(blockSaveOutcome("refused", { message: "that is not here" }, "Bree\'s stat blocks"), { kind: "problem", text: "That is not here." });
-    assert.deepEqual(blockSaveOutcome("unknown", undefined, "Bree\'s stat blocks"), { kind: "problem", text: "The connection dropped before the server answered. Check Bree's stat blocks before saving again." });
-  });
-
-  test("past the saves budget the draft stays and Save waits out one refill before it is offered again", () => {
-    assert.deepEqual(blockSaveOutcome("refused", { message: BLOCK_SAVES_TOO_FAST }, "Bree\'s stat blocks"), { kind: "problem", text: BLOCK_SAVES_TOO_FAST, retryInMs: LIMITS.companionBlockWriteRefillMs });
-  });
-
-  test("an answer after Cancel adds the block and says nothing, and a refusal or a lost answer is a toast", () => {
-    assert.equal(lateBlockSaveText("Owl", "Bree's stat blocks", "taken"), null);
-    assert.equal(lateBlockSaveText("Owl", "Bree's stat blocks", "refused", { message: "Bree can keep at most 100 stat blocks. Delete one first." }), "Owl was not saved. Bree can keep at most 100 stat blocks. Delete one first.");
-    assert.equal(lateBlockSaveText("Owl", "Bree's stat blocks", "unknown"), "The connection dropped before the server answered, so Owl may not have been saved. Check Bree's stat blocks.");
+  test("dirty reads the draft against the block as the editor opened, so a co-owner's edit then Cancel closes", () => {
+    const opened = stripped(companionBlock("b1", "bree", { ac: 12 }));
+    // The co-owner's AC 14 arrives in the view. The editor's draft is still what it opened with.
+    assert.equal(isDirty(opened, opened, ""), false);
+    assert.equal(isDirty(opened, { ...opened, ac: 14 }, ""), true);
+    assert.equal(isDirty(opened, opened, "Owl"), true, "text in the paste box counts");
   });
 });
 

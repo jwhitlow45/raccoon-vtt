@@ -5,7 +5,7 @@ import { checkLimits, LIMITS, serializedBytes } from "#shared/limits.ts";
 import { clientOpSchema } from "#shared/protocol.ts";
 import { applyOp } from "#shared/reducer.ts";
 import { DM, room } from "#shared/testutil.ts";
-import { accessText, cleanBlockText, cleanTitle, draftDirty, draftOf, emptyDraft, groupPages, moveBlock, newBlockId, saveAnswer, saveDraft, sizeNote, storedPage, type PageDraft } from "./draft.ts";
+import { accessText, cleanBlockText, cleanTitle, draftDirty, draftOf, emptyDraft, groupPages, moveBlock, newBlockId, saveDraft, sizeNote, storedPage, type PageDraft } from "./draft.ts";
 
 const PAGE: JournalPage = {
   id: "pg1",
@@ -177,15 +177,5 @@ describe("journal drafts", () => {
     const saved = applyOp(revealed.state, result.op, DM, env(3));
     assert.ok(saved.ok);
     assert.deepEqual(storedPage(page, draft, "pg1"), saved.state.journal.pg1);
-  });
-
-  test("the editor closes only once the server took the page, and keeps the draft with the reason otherwise", () => {
-    assert.deepEqual(saveAnswer("taken"), { kind: "saved" });
-    const refused = saveAnswer("refused", { code: "quota", message: "a journal page is at most 32 KiB", text: "Not saved. A journal page is at most 32 KiB." });
-    assert.deepEqual(refused, { kind: "kept", problem: "Not saved. A journal page is at most 32 KiB." });
-    const gone = saveAnswer("refused", { code: "gone", message: "page", text: "Not saved. Page." });
-    assert.ok(gone.kind === "kept" && /deleted/.test(gone.problem));
-    const unknown = saveAnswer("unknown");
-    assert.ok(unknown.kind === "kept" && /may not be saved/.test(unknown.problem));
   });
 });

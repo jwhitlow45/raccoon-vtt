@@ -103,7 +103,9 @@ export function ResourceSheet(props: { character: Character; gone?: boolean; mod
   const base = now.map((r) => (r.id === from?.id ? asInputs([from])[0]! : r));
   const edited = mode.kind === "edit" ? editOutcome(own, { resources, id: mode.id }) : null;
   const news = edited?.ok ? sheetNews("This resource has", "resources", { base, now, mine: edited.resources }, partWords("resources", asInputs([editing!]))) : null;
-  const { sending, error, setError, submit: save } = useSheetSave({ name: `Class resources of ${character.name}`, target: { t: "character.update", characterId: character.id }, part: "resources", news, onClose: props.onClose });
+  const { sending, error: refused, discard, onNews, submit: save } = useSheetSave({ name: `Class resources of ${character.name}`, target: { t: "character.update", characterId: character.id }, part: "resources", now, news, onClose: props.onClose });
+  const [invalid, setInvalid] = useState<string | null>(null);
+  const error = invalid ?? refused;
   const formId = useId();
   const block = blockModifiers(character.stats);
   const draft: PickDraft = { ...pick, modifiers: { wis: modifierOf(modText.wis), cha: modifierOf(modText.cha) } };
@@ -116,14 +118,15 @@ export function ResourceSheet(props: { character: Character; gone?: boolean; mod
     setOpened(JSON.stringify({ pick, own: editDraft(editing) }));
     setFrom(editing);
   }, [follows, editing, pick]);
-  const { armed, leave, onClose, stay } = useDiscard(unsaved, props.onClose, tab, pick, own, modText);
+  const { armed, leave, onClose, stay } = useDiscard(unsaved, () => (discard(), props.onClose()), tab, pick, own, modText);
   const pickMode = mode.kind === "update" ? "update" : "add";
   const rows = pickRows(draft, resources, block);
 
   const sendOutcome = (outcome: Outcome) => {
     stay();
-    if (!outcome.ok) setError(outcome.error);
-    else if (!sending && !gone) save({ base, now, mine: outcome.resources });
+    setInvalid(outcome.ok ? null : outcome.error);
+    if (!outcome.ok) return;
+    if (!sending && !gone) save({ base, now, mine: outcome.resources });
   };
 
   const submit = () => {
@@ -145,7 +148,7 @@ export function ResourceSheet(props: { character: Character; gone?: boolean; mod
   const title = mode.kind === "edit" ? `Edit ${editing?.name ?? "a class resource"}` : mode.kind === "update" ? updateTitle(mode.up.classId) : "Add a class resource";
   const change = <T,>(set: (v: T) => void) => (v: T) => {
     set(v);
-    setError(null);
+    setInvalid(null);
   };
 
   // The part's own sheet, drawn only while Class resources shows here, wherever it is opened from (docs/design/design-v1-features.md 3).
@@ -157,6 +160,7 @@ export function ResourceSheet(props: { character: Character; gone?: boolean; mod
         opener={props.opener}
         width={theme.layout.dialog.md}
         news={news?.text ?? null}
+        onNews={onNews}
         statusGrow
         statusAbove={armed}
         status={

@@ -62,7 +62,7 @@ export function ClassesSheet(props: { character: Character; gone?: boolean; open
   const now = rows.map((r) => ({ ...r, level: levels.typed[r.key] ?? r.level }));
   const mine = rowsClasses(now);
   const news = sheetNews("These classes have", "classes", { base, now: held, mine }, partWords("classes", held).replaceAll("\n", "; "));
-  const { sending, error, setError, submit: save } = useSheetSave({ name: `Classes of ${character.name}`, target: { t: "character.update", characterId: character.id }, part: "classes", news, onClose: props.onClose });
+  const { sending, error, discard, onNews, submit: save } = useSheetSave({ name: `Classes of ${character.name}`, target: { t: "character.update", characterId: character.id }, part: "classes", now: held, news, onClose: props.onClose });
   const dirty = !sending && typed !== opened;
   // Rows nobody touched follow the room's.
   const follows = !sending && typed === opened && !samePart(base, held);
@@ -74,7 +74,7 @@ export function ClassesSheet(props: { character: Character; gone?: boolean; open
     setBase(character.classes ?? []);
   }, [follows, character]);
   // By what the rows say, so a level that commits once the question was asked leaves it standing.
-  const { armed, leave, onClose, stay } = useDiscard(dirty, props.onClose, typed);
+  const { armed, leave, onClose, stay } = useDiscard(dirty, () => (discard(), props.onClose()), typed);
   // An added row takes focus on its Class, and a removed one hands it to the next row's Class, else Add a class.
   useEffect(() => {
     const key = focusNext.current;
@@ -96,11 +96,9 @@ export function ClassesSheet(props: { character: Character; gone?: boolean; open
   const pick = pickLine(now);
 
   const set = (key: string, change: Partial<ClassRow>) => {
-    setError(null);
     setRows((list) => list.map((r) => (r.key === key ? { ...r, ...change } : r)));
   };
   const remove = (key: string) => {
-    setError(null);
     const i = rows.findIndex((r) => r.key === key);
     focusNext.current = rows[i + 1]?.key ?? "";
     setRows(rows.filter((r) => r.key !== key));
@@ -108,7 +106,6 @@ export function ClassesSheet(props: { character: Character; gone?: boolean; open
   const add = () => {
     const row = newRow(rows, newKey());
     if (!row) return;
-    setError(null);
     focusNext.current = row.key;
     setRows([...rows, row]);
   };
@@ -124,6 +121,7 @@ export function ClassesSheet(props: { character: Character; gone?: boolean; open
     if (!samePart(mine, held)) return save({ base, now: held, mine });
     // The classes are the room's already, and only the level may differ.
     if (patch.level !== undefined) actions.dispatch({ t: "character.update", characterId: character.id, patch: { level: patch.level } });
+    discard();
     props.onClose();
   };
 
@@ -134,6 +132,7 @@ export function ClassesSheet(props: { character: Character; gone?: boolean; open
       opener={props.opener}
       width={theme.layout.dialog.md}
       news={news?.text ?? null}
+      onNews={onNews}
       statusGrow
       statusAbove={armed}
       status={

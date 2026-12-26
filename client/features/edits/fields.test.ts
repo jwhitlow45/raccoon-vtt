@@ -356,7 +356,7 @@ describe("the Classes sheet over a character someone else changes", () => {
     assert.equal(s.closed(), 0);
     assert.equal(s.field("Wizard level").value, "4");
     assert.ok(words().includes("These classes have changed: Wizard 7. Saving replaces that with yours."));
-    assert.deepEqual([s.w.unsaved().length, s.w.says()], [0, []]);
+    assert.deepEqual([s.w.unsaved().length, s.w.says()], [1, []], "the device keeps it while the sheet asks");
   });
 
   test("closed before the refusal keeps what was set on the device", async () => {

@@ -28,17 +28,15 @@ const IN_SIGHT = 0.5;
 function Here({ edit }: { edit: KeptEdit }) {
   const { kept, host } = useEdits();
   const box = useRef<HTMLDivElement>(null);
-  const latest = useRef(edit);
-  latest.current = edit;
   useEffect(() => {
-    if (typeof IntersectionObserver === "undefined") return inSight(kept, host, latest.current, false);
-    const observer = new IntersectionObserver((entries) => inSight(kept, host, latest.current, entries.at(-1)!.intersectionRatio >= IN_SIGHT), { threshold: IN_SIGHT });
+    if (typeof IntersectionObserver === "undefined") return inSight(kept, host, edit.id, false);
+    const observer = new IntersectionObserver((entries) => inSight(kept, host, edit.id, entries.at(-1)!.intersectionRatio >= IN_SIGHT), { threshold: IN_SIGHT });
     observer.observe(box.current!);
     return () => {
       observer.disconnect();
-      if (kept.untold.has(latest.current.id)) inSight(kept, host, latest.current, false);
+      inSight(kept, host, edit.id, false);
     };
-  }, [kept, host]);
+  }, [kept, host, edit.id]);
   return (
     <div ref={box} style={{ marginTop: theme.space(2) }}>
       <Versions edit={edit} />
@@ -69,15 +67,15 @@ export function NoteField(props: { of: NoteOf; label: string; value: string; row
   const unsaved = useUnsavedHere(of);
   const now = useRef(of);
   now.current = of;
-  const ended = (end: SaveEnd) => {
+  const onEnd = (end: SaveEnd) => {
     if (!typing.current) focus.reset();
     const stands = box.current !== null && now.current.part === of.part && samePart(now.current.target, of.target);
-    return end.kind === "unsaved" && stands ? "here" : undefined;
+    return end.kind === "unsaved" && stands;
   };
   const commit = () => {
     stop();
     const mine = props.clean ? props.clean(draft) : draft;
-    save({ name: of.name, target: of.target, parts: { [of.part]: { base: base ?? value, mine } } }, ended);
+    save({ name: of.name, target: of.target, parts: { [of.part]: { base: base ?? value, mine } } }, { onEnd });
   };
   leave.current = commit;
   const changed = base !== null && base !== value && draft !== value;

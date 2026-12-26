@@ -1,8 +1,6 @@
 import type { AbilityKey, CompanionBlock, CustomMonster, ImageRef, StatBlock, StatBlockEntry } from "#shared/model.ts";
-import { BLOCK_SAVES_TOO_FAST, LIMITS } from "#shared/limits.ts";
 import { ABILITY_ABBR } from "#shared/rules/skills.ts";
 import type { MonsterPatch } from "#shared/protocol.ts";
-import type { OpAnswer, OpRefusal } from "../../state/types.ts";
 import { stableStringify } from "#shared/project.ts";
 import { abilityMod, monsterView, SECTIONS, XP_BY_CR } from "#shared/statBlock.ts";
 import type { StatBlockMonster } from "#shared/srd/monsters.ts";
@@ -182,39 +180,4 @@ export function viewOf(m: StatBlock): StatBlockMonster {
     views.set(m, view);
   }
   return view;
-}
-
-/** What a stat block's answered save comes to while its editor is open (docs/design/design-v1-companion-stat-blocks.md 6.2). */
-export type BlockSaveOutcome =
-  | { kind: "saved" }
-  /** The draft stays, with the problem above the fields. `retryInMs` keeps Save off that long, past the saves budget. */
-  | { kind: "problem"; text: string; retryInMs?: number };
-
-/**
- * A save's answer, for the editor that sent it: closes on `taken`, and
- * otherwise keeps the draft with the server's words, which for a guard's
- * refusal are already the blocks' own (server/rooms/actor.ts). Past the
- * player's save budget, Save waits out one refill before it is offered again.
- * `list` is where what was saved shows: "Bree's stat blocks".
- */
-export function blockSaveOutcome(answer: OpAnswer, refusal: Pick<OpRefusal, "message"> | undefined, list: string): BlockSaveOutcome {
-  if (answer === "taken") return { kind: "saved" };
-  if (answer === "unknown") return { kind: "problem", text: `The connection dropped before the server answered. Check ${list} before saving again.` };
-  const message = refusal?.message.trim() ?? "";
-  if (message === BLOCK_SAVES_TOO_FAST) return { kind: "problem", text: message, retryInMs: LIMITS.companionBlockWriteRefillMs };
-  return { kind: "problem", text: message ? sentence(message) : "The server refused it." };
-}
-
-/** The toast for a save answered after its editor closed: nothing once saved, since the block shows in the list. */
-export function lateBlockSaveText(name: string, list: string, answer: OpAnswer, refusal?: Pick<OpRefusal, "message">): string | null {
-  if (answer === "taken") return null;
-  if (answer === "unknown") return `The connection dropped before the server answered, so ${name} may not have been saved. Check ${list}.`;
-  const why = refusal?.message.trim().replace(/\.$/, "");
-  return why ? `${name} was not saved. ${why[0]!.toUpperCase()}${why.slice(1)}.` : `${name} was not saved.`;
-}
-
-/** A refusal's words as a sentence of the editor's problem list. */
-function sentence(text: string): string {
-  const capital = `${text[0]!.toUpperCase()}${text.slice(1)}`;
-  return /[.!?]$/.test(capital) ? capital : `${capital}.`;
 }
