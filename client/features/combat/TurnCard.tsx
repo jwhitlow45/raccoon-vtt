@@ -80,6 +80,8 @@ export function reactionUsedOp(mark: ReactionTarget): ClientOp {
 /** A fold's line in the look of an OpenLine (components/kinds/Open.tsx), at a target's height and one line tall while it is folded, with a name of its own. */
 const FOLD_LINE = wear("openLine");
 const FOLD: CSSProperties = { ...FOLD_LINE.style, flex: 1, minWidth: 0, minHeight: theme.touch, display: "flex", alignItems: "center", gap: theme.space(2), textAlign: "start" };
+/** Tight, as an OpenLine's name, so a title of two lines fits the 44 px of Dismiss beside it and the two share a middle. */
+const TITLE: CSSProperties = { flex: 1, minWidth: 0, overflowWrap: "anywhere", lineHeight: theme.leading.tight };
 
 /**
  * The turn card (docs/design/design-v1-combat-controls.md 4.2): from a creature's
@@ -120,7 +122,7 @@ export function TurnCard(props: { model: TurnCardModel; folded: boolean; foldabl
       onBlur={(e) => (holdsFocus.current = e.currentTarget.contains(e.relatedTarget))}
       style={folded ? { ...alertCard, padding: `0 ${theme.space(3)}px` } : { ...alertCard, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}
     >
-      <div style={{ display: "flex", alignItems: !folded && props.foldable ? "flex-start" : "center", minHeight: theme.touch, ...(folded ? null : { margin: `-${theme.space(1)}px -${theme.space(1)}px 0 0` }) }}>
+      <div style={{ display: "flex", alignItems: "center", minHeight: theme.touch, ...(folded ? null : { margin: `-${theme.space(1)}px -${theme.space(1)}px 0 0` }) }}>
         {folded || props.foldable ? (
           // One button either way, so it keeps the focus. Its name says Show or Collapse, which its words do not, and the count that the name would hide is its description.
           <button ref={fold} type="button" {...FOLD_LINE} aria-expanded={!folded} aria-label={`${folded ? "Show" : "Collapse"} ${title}`} aria-describedby={folded ? usesId : undefined} onClick={() => props.onShow(folded)} style={FOLD}>
@@ -129,12 +131,12 @@ export function TurnCard(props: { model: TurnCardModel; folded: boolean; foldabl
                 {title}: <span id={usesId} style={COUNT}>{turnUsesText(model)}</span>
               </span>
             ) : (
-              <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>{title}</span>
+              <span style={TITLE}>{title}</span>
             )}
             <Icon name={folded ? SIGNS.opens : SIGNS.opened} size="sm" style={{ flex: "none", color: theme.color.textMuted, ...(folded ? atTheEnd(SIGNS.opens) : null) }} />
           </button>
         ) : (
-          <span style={{ flex: 1, minWidth: 0, fontWeight: theme.weight.bold, overflowWrap: "anywhere" }}>{title}</span>
+          <span style={{ ...TITLE, fontWeight: theme.weight.bold }}>{title}</span>
         )}
         {/* At the top beside a name of two lines, not in the middle of them (LP34-BAND-1). */}
         {folded ? null : (
