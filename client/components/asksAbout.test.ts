@@ -26,6 +26,7 @@ const { AwayRow } = await import("../features/tokens/AwayRow.tsx");
 const { PartyEditor } = await import("../features/encounters/PartyEditor.tsx");
 const { SceneDeletePart } = await import("../features/scenes/SceneDelete.tsx");
 const { SceneList } = await import("../features/scenes/SceneList.tsx");
+const { PhasesSection } = await import("../features/phases/PhasesSection.tsx");
 const { SceneSettings } = await import("../features/scenes/SceneSettings.tsx");
 const { GroupMoreSheet } = await import("../features/tokens/GroupMoreSheet.tsx");
 const { ArrivalNotice } = await import("../features/scenes/ArrivalNotice.tsx");
@@ -331,6 +332,29 @@ describe("the room changes under a question", () => {
     await new Promise((later) => setTimeout(later, LATER));
     await gone();
     assert.deepEqual(r.sent.map((op) => op.t), ["scene.setMap"]);
+  });
+
+  test("a map phase's Remove asks anew once its answer would switch the map, or switch it to another phase than it said", async () => {
+    const map = { assetId: "day", widthPx: 700, heightPx: 700, cellPx: 70, originPx: { x: 0, y: 0 } };
+    const phase = (id: string, name = id): MapPhase => ({ id, name, assetId: id, widthPx: 700, heightPx: 700 });
+    const hall = (phaseId: string, ...phases: MapPhase[]) => scene("s1", { name: "Hall", map, phases, phaseId });
+    const section = (one: ReturnType<typeof hall>) => createElement(PhasesSection, { scene: one });
+    const [day, dusk, night] = [phase("day"), phase("dusk"), phase("night")];
+    const r = await drawn(section(hall("day", day, dusk, night)));
+    await press(r.button(/^Edit night/), 0);
+    const remove = (ms: number) => press(r.button(/^Remove night/), ms);
+    await remove(2 * LATER);
+    for (const [now, says] of [
+      [hall("night", day, dusk, night), "another DM shows it"],
+      [hall("night", dusk, day, night), "and puts dusk first"],
+      [hall("night", phase("dusk", "Fire"), day, night), "and calls that Fire"],
+    ] as const) {
+      await r.show(section(now));
+      await remove(3 * LATER);
+      assert.deepEqual(r.sent, [], says);
+    }
+    await remove(4 * LATER);
+    assert.deepEqual(r.sent.map((op) => op.t), ["scene.update"]);
   });
 
   test("and so does the 3D models' Remove as the creatures that wear them draw in another order", async () => {

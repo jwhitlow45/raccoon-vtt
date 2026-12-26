@@ -263,7 +263,7 @@ function PhaseRow(props: {
             </div>
             {props.canRemove ? (
               <LossRow lost={props.switchesTo ? `Removing it switches the map to ${props.switchesTo.name}.` : undefined}>
-                <Remove about={props.about} aria-label={`Remove ${phase.name}`} onRemove={props.onRemove}>
+                <Remove about={aboutOf(props.about, props.switchesTo?.id, props.switchesTo?.name)} aria-label={`Remove ${phase.name}`} onRemove={props.onRemove}>
                   Remove
                 </Remove>
               </LossRow>
