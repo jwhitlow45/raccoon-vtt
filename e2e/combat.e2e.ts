@@ -684,10 +684,13 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
         await foot.waitFor();
         assert.equal(await dm.locator("[data-round-header]").count(), 0, `${label}: the round stands over the list too`);
         const next = foot.getByRole("button", { name: "Next turn", exact: true });
-        const at = await next.boundingBox();
+        const at = (await next.boundingBox())!;
         for (const to of [0, 220, 5000]) {
           await scrollPane(dm, to);
-          assert.deepEqual(await next.boundingBox(), at, `${label}: Next moved as the panel scrolled to ${to}`);
+          // The names in the order are lines of 19.2 px, so the page may end between two pixels, and scrolled to its end the foot then stands up to half a pixel higher. The browser draws it on the same pixel.
+          const now = (await next.boundingBox())!;
+          assert.ok(Math.abs(now.y - at.y) < 0.5, `${label}: Next moved from ${at.y} to ${now.y} as the panel scrolled to ${to}`);
+          assert.deepEqual({ ...now, y: at.y }, at, `${label}: Next moved as the panel scrolled to ${to}`);
           assert.ok(await wholeInReach(next), `${label}: Next does not take a tap, scrolled to ${to}`);
         }
         await scrollPane(dm, 220);
