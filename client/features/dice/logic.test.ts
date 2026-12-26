@@ -323,25 +323,34 @@ describe("the field", () => {
       ["1d20+5", "{+5 Arcana}"],
       ["1d20+5", "<+5 Arcana>"],
       ["1d20 + 5", "[Arcana +5]"],
-      ["1d20+5", "[ + 5 INT, DC 15 ]"],
-      ["1d20-5", "[-5 cover]"],
+      ["1d20+5", "[ + 5 INT ]"],
+      ["1d20-1", "[-1 STR]"],
       ["1d20+5", "[+3 DEX, +2 prof]"],
-      ["1d20+5", "[+7 DEX, -2 cover]"],
+      ["1d20+1", "[+2 prof, -1 DEX]"],
       ["1d20+3+2", "[+2 prof]"],
       ["1d20+3+2", "[+5 Arcana]"],
       // The whole sum, whatever dice stand between its numbers.
       ["1d20+4+1d4+2", "[+6 attack modifier]"],
-      ["1d20+4+1d4+2", "[+4 DEX, +2 bless]"],
-      ["1d20+4+1d4+2", "[+2 bless]"],
+      ["1d20+4+1d4+2", "[+4 DEX, +2 prof]"],
+      ["1d20+4+1d4+2", "[+2 prof]"],
       ["1d20+5+1d4", "[+5 Arcana]"],
       ["3+1d20+2", "[+5 Arcana]"],
       ["1d20+3-1d4+2", "[+5 Arcana]"],
-      // Before a number stand only words that name what a roll's own number is made of.
+      // Around a number stand only words that name what a roll's own number is made of.
       ["1d20+5", "[DEX: +3, proficiency bonus +2]"],
       ["1d20+5", "[Dexterity +3 and prof +2]"],
       ["1d20+5", "[Sleight of Hand +5]"],
       ["1d20+5", "[including +5 Arcana]"],
-      ["1d20+7", "[to hit: +7 with a longbow]"],
+      ["1d20+7", "[to hit: +7]"],
+      ["1d20+5", "[+5 to hit]"],
+      ["1d20+5", "[+5 DEX + PB]"],
+      ["1d20+5", "[+5 STR and prof]"],
+      ["1d20+5", "[+5 DEX saving throw]"],
+      ["1d20+7", "[+7 spell attack modifier]"],
+      // Small words say nothing of their own, on either side.
+      ["1d20+4", "[including the +4 DEX]"],
+      ["1d20+4", "[+4 from my Dexterity]"],
+      ["1d20+5", "[a +3 for DEX and the +2 of your proficiency bonus]"],
     ];
     for (const [dice, remark] of remarks) {
       const [plain, noted] = [sentFor(dice)!, sentFor(`${dice} ${remark}`)];
@@ -379,6 +388,12 @@ describe("the field", () => {
       ["1d20+4 [+4 again]", "1d20+4+4"],
       // Any other word before the number leaves it open whether it is one more, and then it adds.
       ...["also", "and", "and also", "another", "bonus", "a bonus of", "then", "with", "Bardic Inspiration", "bless:", "longsword", "+4 DEX and another"].map((lead): [string, string] => [`1d20+4+1d4 [${lead} +4 from Bardic Inspiration]`, `1d20+4+1d4${/^\+(\d)/.exec(lead)?.[0] ?? ""}+4`]),
+      // So does any behind it.
+      ...["from Bardic Inspiration on top", "from Bardic Inspiration", "on top", "in addition", "bonus", "bless", "DEX on top", "to hit with a longbow", "DEX vs AC 15", "the"].map((words): [string, string] => [`1d20+4+1d4 [+4 ${words}]`, "1d20+4+1d4+4"]),
+      ["1d20+5 [+5 bless]", "1d20+5+5"],
+      ["1d20+5 [+5 bonus]", "1d20+5+5"],
+      ["1d20+5 [+5 INT, DC 15]", "1d20+5+5"],
+      ["1d20+5 [+4 DEX, +1 bless]", "1d20+5+4"],
       ["1d20+4+1d4+2 [+4 bless]", "1d20+4+1d4+2+4"],
       ["1d20+4+1d4 [+7 bless]", "1d20+4+1d4+7"],
       ["1d20+5 vs DC 5 +1d4+2 [+7 bless]", "1d20+5+1d4+2+7"],
@@ -389,7 +404,7 @@ describe("the field", () => {
       ["1d20+5 [+2 longsword]", "1d20+5"],
     ];
     for (const [text, formula] of added) assert.equal(sentFor(text)?.formula, formula, text);
-    for (const [text, error] of [["1d8+3 slashing [+5 fire]", "Needs dice: 5 Fire"], ["1d20+5 [+5]", "Not understood: +5]"], ["1d20+5 [-5 cover]", "Not understood: -5 cover]"], ["1d20+4 [Bardic Inspiration, add 4]", "Not understood: add 4]"], ["1d20+1d4 [+4 bless, -4 bane]", "Not understood: -4 bane]"]] as const) assert.deepEqual(typedRolls(text), { ok: false, error }, text);
+    for (const [text, error] of [["1d8+3 slashing [+5 fire]", "Needs dice: 5 Fire"], ["1d20+5 [+5]", "Not understood: +5]"], ["1d20+5 [-5 cover]", "Not understood: -5 cover]"], ["1d20-5 [-5 cover]", "Not understood: -5 cover]"], ["1d20+4 [Bardic Inspiration, add 4]", "Not understood: add 4]"], ["1d20+1d4 [+4 bless, -4 bane]", "Not understood: -4 bane]"]] as const) assert.deepEqual(typedRolls(text), { ok: false, error }, text);
     // The brackets are about the part they follow.
     const parts: [string, string[]][] = [
       ["1d8+3 slashing + 1d6 [+2 fire]", ["1d8+3 slashing", "1d6 fire"]],

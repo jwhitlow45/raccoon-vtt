@@ -11,7 +11,8 @@ import { typedRolls, typedText } from "./logic.ts";
  * numbers, words, DCs and brackets. The test knows each of its pieces, and
  * says from those alone which brackets may be a remark: the ones right
  * behind a sum of dice and numbers, with at most the damage type between,
- * that repeat the number at its end or all of its numbers together.
+ * that repeat the number at its end or all of its numbers together, and hold
+ * no words but the names of what such a number is made of.
  */
 
 type Note = { sign: "" | "+" | "-"; gap: "" | " "; n: number; word: string };
@@ -25,8 +26,11 @@ const TYPES = ["fire", "cold", "slashing"] as const;
 const ADDS = ["plus", "minus", "add"] as const;
 /** In brackets, in front of a number, these say to add too or leave it open, which adds as well. Elsewhere they are words of a name. */
 const MORE = ["extra", "additional", "also", "and", "another", "bonus", "Bardic"] as const;
-/** These name what a roll's own number is made of. */
-const OWN = ["Dexterity", "proficiency bonus:"] as const;
+/** These name what a roll's own number is made of, some with small words beside the name. */
+const OWN = ["Dexterity", "prof bonus:", "including the"] as const;
+const OWN_BEHIND = ["DEX", "Arcana", "to hit", "of DEX"] as const;
+/** Behind a number these leave it open whether it is one more, name a part of the roll, or say nothing. */
+const OPEN_BEHIND = ["bonus", "bless", "of the 2nd", "extra from bless", "DEX on top", "1d4", "fire", ""] as const;
 /** Few numbers, so that those in brackets often repeat one, of the roll or of a name. */
 const amountOf = fc.integer({ min: 1, max: 5 });
 const signOf = fc.constantFrom("+", "+", "-");
@@ -38,7 +42,7 @@ const more = fc.record({ sign: signOf, gap: gapOf, text: fc.constantFrom("1d4", 
 const type = fc.constantFrom(...TYPES).map((text): Piece => ({ is: "type", text }));
 const word = fc.constantFrom("longsword", "DEX", "Stealth", "vs DC", "AC", "save vs", "or", "damage", "to hit", "bless", "and", ",", "adv", ...ADDS).map((text): Piece => ({ is: "word", text }));
 const number = amountOf.map((n): Piece => ({ is: "number", text: `${n}` }));
-const note = fc.record({ sign: fc.constantFrom("+", "+", "+", "-", ""), gap: gapOf, n: amountOf, word: fc.constantFrom("DEX", "Arcana", "bonus", "of the 2nd", "extra from bless", "1d4", "fire", "") }) as fc.Arbitrary<Note>;
+const note = fc.record({ sign: fc.constantFrom("+", "+", "+", "-", ""), gap: gapOf, n: amountOf, word: fc.oneof(fc.constantFrom(...OWN_BEHIND), fc.constantFrom(...OPEN_BEHIND)) }) as fc.Arbitrary<Note>;
 const frame = fc.record({ pair: fc.constantFrom("[]", "()", "{}", "<>"), lead: fc.oneof({ weight: 2, arbitrary: fc.constant("") }, { weight: 1, arbitrary: fc.constantFrom(...OWN, ...ADDS, ...MORE) }) });
 const inBrackets = ({ pair, lead }: { pair: string; lead: string }, notes: Note[]): Piece => {
   const inside = [lead, ...notes.map(({ sign, gap, n, word }) => `${sign}${sign && gap}${n}${word && ` ${word}`}`)].filter(Boolean).join(" ");
@@ -78,11 +82,11 @@ function mayExplain(all: readonly Piece[], at: number): boolean {
   const own = sum.flatMap((piece) => (piece.is === "amount" ? [piece.n] : piece.is === "number" ? [Number(piece.text)] : []));
   if (own.length === 0 || !sum.some((piece) => piece.is === "dice" || piece.is === "more")) return false;
   const end = sum.at(-1)!;
-  const signed = it.notes.filter((note) => note.sign !== "").map((note) => (note.sign === "+" ? note.n : -note.n));
-  // "[3 DEX + 2 PB]" starts with a number that has no sign and still is one.
-  if (it.notes[0]!.sign === "") return false;
-  if (([...ADDS, ...MORE] as readonly string[]).includes(it.lead) || it.notes.some((note) => ["fire", "1d4", "extra from bless"].includes(note.word))) return false;
-  return signed.length > 0 && ((signed.length === 1 && end.is === "amount" && signed[0] === end.n) || total(signed) === total(own));
+  const signed = it.notes.map((note) => (note.sign === "+" ? note.n : -note.n));
+  // In "[3 DEX + 2 PB]" the number with no sign still is one.
+  if (it.notes.some((note) => note.sign === "")) return false;
+  if (([...ADDS, ...MORE] as readonly string[]).includes(it.lead) || it.notes.some((note) => note.word !== "" && (OPEN_BEHIND as readonly string[]).includes(note.word))) return false;
+  return (signed.length === 1 && end.is === "amount" && signed[0] === end.n) || total(signed) === total(own);
 }
 
 /** The pieces as one text. Only an amount and brackets may stand with no space before them. */
