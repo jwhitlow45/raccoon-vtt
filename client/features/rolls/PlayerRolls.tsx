@@ -359,8 +359,10 @@ export function PlayerRolls() {
    * aside first, keeping its token or group (`barAway`), since a compact
    * bar keeps a card at a phone's foot folded (`yieldsToBar`) and a card
    * asked for must show at once. The dock's summary leaves the bar as it
-   * was: closing the sheet brings it back. Asked for, the card shows even
-   * where it is too tall to stand on the tool's options (`onToolbar`).
+   * was, where the screen has room for both: closing the sheet brings it
+   * back. Where the card would stay folded for the bar, the bar steps aside
+   * once the sheet is closed. Asked for, the card shows even where it is
+   * too tall to stand on the tool's options (`onToolbar`).
    */
   const summon = (id: string, barAway: boolean) => {
     if (barAway) ui.showActions(false);
@@ -402,7 +404,14 @@ export function PlayerRolls() {
     if ("card" in focusAfter) {
       // A request the DM closed meanwhile leaves nothing to show.
       if (shown?.id === focusAfter.card) {
-        if (cardHidden || yieldsToBar) return;
+        if (cardHidden) return;
+        if (yieldsToBar) {
+          // Folded for the bar the card would never come, so the bar steps aside here as well, and this runs again.
+          if (compactBar || squeezed) ui.showActions(false);
+          return;
+        }
+        // A card that comes back from Later is not measured before it shows, and only its height says whether it folds.
+        if (atFoot && footHeight === 0) return;
         // In the alerts column, which scrolls as a whole, the card may have scrolled out of sight.
         revealAndFocus(cardRef.current);
       }
@@ -411,7 +420,7 @@ export function PlayerRolls() {
       revealAndFocus(firstChip.current);
     }
     setFocusAfter(null);
-  }, [focusAfter, shown?.id, cardHidden, yieldsToBar, underSheet]);
+  }, [focusAfter, shown?.id, cardHidden, yieldsToBar, compactBar, squeezed, atFoot, footHeight, underSheet]);
 
   // The rolls' part of the dock's alerts summary, which the dock shows while a portrait sheet folds the column (3.2.1).
   // It names the request its tap opens, as this stack's own summary does.

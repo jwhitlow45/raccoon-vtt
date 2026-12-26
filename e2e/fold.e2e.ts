@@ -736,7 +736,8 @@ describe("raccoon-vtt: what floats over a phone's map folds under a sheet", { ti
 
   describe("with a roll waiting for the player (needs the rolls' side of the dock)", { skip: WITHOUT_ROLLS ? "FOLD_WITHOUT_ROLLS=1" : false }, () => {
     test("10. Escape, Back and each Show button with a token selected and a roll asked", async () => {
-      await setUp(player, playerCdp, { width: 375, height: 667, scale: 1 });
+      // Tall enough in a fight for the bar's strip over the card. Step 11b is on a phone that is not.
+      await setUp(player, playerCdp, { width: 390, height: 844, scale: 1 });
       // The card at the screen's foot stands taller with its roll row (docs/design/design-v1-roll-request.md 5.7) and covers Thorn's
       // cell, so Later puts it aside while Thorn is tapped, and the summary brings it back.
       await player.getByRole("dialog", { name: "The DM asks for a roll" }).getByRole("button", { name: "Later" }).click();
@@ -782,6 +783,33 @@ describe("raccoon-vtt: what floats over a phone's map folds under a sheet", { ti
       await player.getByRole("button", { name: /^Roll asked/ }).click();
       await player.getByRole("dialog", { name: "The DM asks for a roll" }).waitFor();
       assert.equal((await focused(player)).inCard, true, "focus after the summary opened the put-off roll");
+    });
+
+    test("11b. in a fight on a phone too low for the token's strip over the card, Roll asked on a sheet's edge puts the strip away and opens the card, one put off before and one that came under the strip", async () => {
+      await setUp(player, playerCdp, { width: 375, height: 667, scale: 1 });
+      const card = player.getByRole("dialog", { name: "The DM asks for a roll" });
+      const later = card.getByRole("button", { name: "Later" });
+      const opens = async (when: string) => {
+        await panelsButton(player).click();
+        await player.getByRole("button", { name: /^Roll asked/ }).click();
+        await player.getByRole("region", { name: "Panels" }).waitFor({ state: "detached" });
+        await card.waitFor();
+        await player.waitForTimeout(150);
+        assert.equal((await focused(player)).inCard, true, `${when}: focus after the summary`);
+        assert.equal(await barFrame(player).isVisible(), false, `${when}: the strip stayed over the card`);
+        await later.click();
+      };
+      await later.click();
+      await tapThorn(player);
+      await opens("put off");
+
+      await tapThorn(player);
+      const id = uuidv7();
+      await ops.send({ t: "roll.ask", request: { id, test: { kind: "save", choices: [{ ability: "con" }] }, dcShown: false, resultShown: false, targets: [{ tokenId: run.thorn.id }] } });
+      await player.getByRole("button", { name: /^Roll asked: the DM asks for a Constitution/ }).waitFor();
+      assert.equal(await card.isVisible(), false, "the card shows beside the strip, so this phone proves nothing");
+      await opens("came under the strip");
+      await ops.send({ t: "roll.close", rollIds: [id] });
     });
   });
 
