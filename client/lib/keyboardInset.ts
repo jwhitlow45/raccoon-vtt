@@ -469,7 +469,24 @@ function scrollerSeen(scroller: HTMLElement, field: HTMLElement, box: DOMRect, z
   return { top: Math.max(box.top + coveredTop(field, scroller) * zoom, seen.top), bottom: Math.min(box.bottom - pad(style.scrollPaddingBottom), seen.bottom) };
 }
 
-function keepInView(scroller: HTMLElement, field: HTMLElement, margin: number): void {
+/** The boxes the browser draws in its top layer, over what they stand in (components/Popover.tsx showInTopLayer, lib/modalDialog.ts). */
+const TOP_LAYER = "[popover], dialog";
+
+/**
+ * Whether scrolling `scroller` moves `field`. A popover opened from a
+ * button in a sheet stands in the sheet's elements, and on the screen over
+ * it. A scroll for the field in it moved the button alone, on a small
+ * phone out of the sheet, and a popover whose button has left the view
+ * closes. Such a field is kept in view by its own popover or dialog.
+ */
+function scrollMoves(scroller: HTMLElement, field: HTMLElement): boolean {
+  const over = field.closest(TOP_LAYER);
+  return over === null || over.contains(scroller);
+}
+
+/** Scrolls `scroller` so `field` shows with what goes with it (fieldScroll), where a scroll of it moves the field (scrollMoves). */
+export function keepInView(scroller: HTMLElement, field: HTMLElement, margin: number): void {
+  if (!scrollMoves(scroller, field)) return;
   const box = scroller.getBoundingClientRect();
   // The boxes are in the page's px, and scrollTop in the scroller's own, which the interface size zooms.
   const zoom = effectiveZoom(scroller, box.width);

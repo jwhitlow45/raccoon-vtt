@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, describe, test, type TestContext } from "node:test";
 import { SHEET_MIN_HEIGHT, sheetCap, sheetFoot, sheetKeyboard, sheetMaxHeight, sheetRoom, sheetTop } from "../components/sheetCap.ts";
-import { fieldScroll, followTyping, holdsField, keyboardView, keyboardViewNow, opensKeyboard, readKeyboardView, subscribeKeyboard, type FocusTarget, type ViewportSource } from "./keyboardInset.ts";
+import { fieldScroll, followTyping, holdsField, keepInView, keyboardView, keyboardViewNow, opensKeyboard, readKeyboardView, subscribeKeyboard, type FocusTarget, type ViewportSource } from "./keyboardInset.ts";
 
 /** A 390 x 844 phone, as the Room lays its sheet: the 52 px top bar and the 60 px toolbar, no safe areas. */
 const PHONE = { height: 844, safeTop: 0, safeBottom: 0, insetTop: 52, insetBottom: 60 };
@@ -381,5 +381,99 @@ describe("how far a sheet's body scrolls to show a focused field", () => {
     assert.equal(fieldScroll({ ...foot, stuck: true }), 0);
     assert.equal(fieldScroll(foot), margin);
     assert.equal(fieldScroll({ ...foot, visible: { top: 400, bottom: 520 }, stuck: true }), 24);
+  });
+});
+
+/** A box of the page: where it stands on the screen, and what it stands in. A scroll moves nothing here, so a test reads what was asked. */
+class FakeBox {
+  scrollTop = 0;
+  readonly offsetWidth = 320;
+  readonly currentCSSZoom = 1;
+  readonly tag: string;
+  readonly parent: FakeBox | null;
+  readonly #span: { top: number; bottom: number };
+  constructor(tag: string, parent: FakeBox | null, top: number, bottom: number) {
+    this.tag = tag;
+    this.parent = parent;
+    this.#span = { top, bottom };
+  }
+  /** Knows a list of tags and `[popover]`, which a tag here may also be. */
+  closest(selector: string): FakeBox | null {
+    const names = selector.split(",").map((s) => s.trim());
+    return names.includes(this.tag) ? this : (this.parent?.closest(selector) ?? null);
+  }
+  contains(other: FakeBox): boolean {
+    return other === this || (other.parent !== null && this.contains(other.parent));
+  }
+  matches(): boolean {
+    return false;
+  }
+  getBoundingClientRect() {
+    return { ...this.#span, width: 320, height: this.#span.bottom - this.#span.top };
+  }
+}
+
+describe("which box scrolls for a focused field", () => {
+  const POPOVER = "[popover]";
+  /** The sheet and its scrolling body, 100 to 500 on the screen. */
+  const sheet = () => {
+    const dialog = new FakeBox("dialog", null, 60, 560);
+    return { dialog, body: new FakeBox("div", dialog, 100, 500) };
+  };
+  const scrolls = (t: TestContext, scroller: FakeBox, focused: FakeBox): number => {
+    const g = globalThis as unknown as { window?: unknown; getComputedStyle?: unknown };
+    const before = { window: g.window, getComputedStyle: g.getComputedStyle };
+    g.window = { visualViewport: null, innerHeight: 568 };
+    g.getComputedStyle = () => ({ scrollPaddingTop: "auto", scrollPaddingBottom: "auto", position: "static" });
+    t.after(() => void Object.assign(g, before));
+    keepInView(scroller as unknown as HTMLElement, focused as unknown as HTMLElement, 8);
+    return scroller.scrollTop;
+  };
+  /** Past the foot of a box that ends at 500, by 60 px and the margin. */
+  const under = { top: 516, bottom: 560 };
+  const by = 560 - (500 - 8);
+
+  test("a sheet's body for a field of its own, straight in it, in a fold or in a list that scrolls too", (t) => {
+    const { body } = sheet();
+    assert.equal(scrolls(t, body, new FakeBox("input", body, under.top, under.bottom)), by);
+    const folded = sheet().body;
+    const fold = new FakeBox("details", folded, 300, 700);
+    assert.equal(scrolls(t, folded, new FakeBox("input", fold, under.top, under.bottom)), by, "in an open fold");
+    const outer = sheet().body;
+    const list = new FakeBox("ul", outer, 300, 700);
+    const inList = new FakeBox("input", list, under.top, under.bottom);
+    assert.equal(scrolls(t, outer, inList), by, "the body, for a list that reaches past its foot");
+    const short = new FakeBox("ul", sheet().body, 300, 500);
+    assert.equal(scrolls(t, short, new FakeBox("input", short, under.top, under.bottom)), by, "and the list itself");
+  });
+
+  test("never a sheet's body for a field in a popover opened from it, which stands over the sheet", (t) => {
+    const { body } = sheet();
+    const popover = new FakeBox(POPOVER, body, 200, 500);
+    assert.equal(scrolls(t, body, new FakeBox("input", popover, under.top, under.bottom)), 0);
+    const above = sheet().body;
+    // The bonus of a roll on a 320 x 568 phone: its popover opens over the sheet's header.
+    assert.equal(scrolls(t, above, new FakeBox("input", new FakeBox(POPOVER, above, 40, 200), 48, 92)), 0, "nor up to one over its header");
+  });
+
+  test("the popover's own box for its field, and a list in the popover", (t) => {
+    const popover = new FakeBox(POPOVER, sheet().body, 200, 500);
+    assert.equal(scrolls(t, popover, new FakeBox("input", popover, under.top, under.bottom)), by);
+    const list = new FakeBox("ul", new FakeBox(POPOVER, sheet().body, 200, 540), 240, 500);
+    assert.equal(scrolls(t, list, new FakeBox("input", list, under.top, under.bottom)), by);
+  });
+
+  test("a dialog's body for its field, never the sheet the dialog was opened from", (t) => {
+    const { body } = sheet();
+    const over = new FakeBox("div", new FakeBox("dialog", body, 80, 540), 120, 500);
+    const field = new FakeBox("input", over, under.top, under.bottom);
+    assert.equal(scrolls(t, over, field), by);
+    assert.equal(scrolls(t, body, field), 0);
+  });
+
+  test("never a popover's box for a field in another popover opened from it", (t) => {
+    const first = new FakeBox(POPOVER, sheet().body, 200, 500);
+    const second = new FakeBox(POPOVER, first, 220, 540);
+    assert.equal(scrolls(t, first, new FakeBox("input", second, under.top, under.bottom)), 0);
   });
 });
