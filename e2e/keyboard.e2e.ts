@@ -7,7 +7,7 @@ import path from "node:path";
 import { after, afterEach, before, beforeEach, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { barControl, ConsoleWatch, OpSocket, pickTool, pressFit, Shots, SocketWatch, startServer, tapCell, touchSwipe, waitFor, type Server } from "./harness.ts";
+import { barControl, ConsoleWatch, hpApply, OpSocket, pickTool, pressFit, Shots, SocketWatch, startServer, tapCell, touchSwipe, waitFor, type Server } from "./harness.ts";
 import { hpPencil, openGroup, openHpFields } from "./helpers/groups.ts";
 import { DEFAULT_SNAPSHOT_BUDGET } from "../server/rooms/budgets.ts";
 
@@ -499,7 +499,7 @@ async function layOnHands(view: View, fight?: "fight"): Promise<void> {
   await field.waitFor({ state: "detached" });
 }
 
-/** The HP change field and its Damage at the top of a creature's panel, in the Token sheet layOnHands left open. */
+/** The HP change field and its Apply at the top of a creature's panel, in the Token sheet layOnHands left open. */
 async function hpChange(view: View): Promise<void> {
   const sheet = tokenSheet(pat);
   const hp = sheet.getByRole("textbox", { name: "HP change" });
@@ -511,7 +511,7 @@ async function hpChange(view: View): Promise<void> {
     await keyboard(pat, layout - view.keyboard);
     await footAt(sheet, layout - view.keyboard, "the sheet's foot on the keyboard");
     const form = sheet.locator("form").filter({ has: pat.getByRole("textbox", { name: "HP change" }) });
-    await wholeInView(sheet, { "HP change": hp, Damage: form.getByRole("button", { name: "Damage", exact: true }) }, `HP change at ${viewName(view)}`);
+    await wholeInView(sheet, { "HP change": hp, Apply: hpApply(form) }, `HP change at ${viewName(view)}`);
     await measure(pat, form, `the Hit Points entry over the keyboard at ${viewName(view)}`, view.keyboard);
     await shotWithKeyboard(pat, `kb-hp-change-${view.width}-${Math.round(view.scale * 100)}`, view.keyboard);
   } finally {
@@ -572,13 +572,13 @@ async function sheetLifted(view: View): Promise<void> {
   await hp.evaluate((el) => (el as unknown as { scrollIntoView(o: unknown): void }).scrollIntoView({ block: "end" }));
   await hp.tap();
   const form = sheet.locator("form").filter({ has: pat.getByRole("textbox", { name: "HP change" }) });
-  await overKeyboard(pat, view, { "HP change": hp, Damage: form.getByRole("button", { name: "Damage", exact: true }) }, `HP change ${where}`, async () => {
+  await overKeyboard(pat, view, { "HP change": hp, Apply: hpApply(form) }, `HP change ${where}`, async () => {
     await shotWithKeyboard(pat, `kb-sheet-hp-lifted-${shotTag(view, "fight")}`, view.keyboard);
   });
   if (!sideways && view.keyboard < 300) {
     // A 300 px keyboard leaves the dock no room above the raised sheet under the turn band: its buttons join the header.
     const tall = { ...view, keyboard: 300 };
-    await overKeyboard(pat, tall, { "HP change": hp, Damage: form.getByRole("button", { name: "Damage", exact: true }) }, `HP change over a 300 px keyboard ${where}`, async () => {
+    await overKeyboard(pat, tall, { "HP change": hp, Apply: hpApply(form) }, `HP change over a 300 px keyboard ${where}`, async () => {
       await shotWithKeyboard(pat, `kb-sheet-hp-lifted-300-${shotTag(view, "fight")}`, 300);
     });
   }
@@ -745,7 +745,7 @@ async function barHp(view: View, pan = 0, extra = ""): Promise<void> {
   await hp.tap();
   const form = bar.locator("form").filter({ has: pat.getByRole("textbox", { name: "HP change" }) }).first();
   const where = `${extra ? `${extra} ` : ""}at ${viewName(view)}`;
-  await overKeyboard(pat, view, { "HP change": hp, Damage: form.getByRole("button", { name: "Damage", exact: true }) }, `the bar's HP entry ${where}`, async () => {
+  await overKeyboard(pat, view, { "HP change": hp, Apply: hpApply(form) }, `the bar's HP entry ${where}`, async () => {
     await measure(pat, form, `the bar's HP entry over the keyboard ${where}`, view.keyboard);
     await shotWithKeyboard(pat, `kb-bar-hp-${shotTag(view, extra)}`, view.keyboard - pan);
   }, pan);
@@ -1258,7 +1258,7 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
     }
   });
 
-  test("kb-24. at 320 x 568 at 130% with the page resized for the keyboard, a tap on the token bar's Damage after a number deals it", async () => {
+  test("kb-24. at 320 x 568 at 130% with the page resized for the keyboard, a tap on the token bar's Apply after a number deals it", async () => {
     const view: View = { width: 320, height: 568, scale: 1.3, keyboard: 260, native: true };
     await setUp(pat, view);
     const hpNow = () => dmSocket.state!.characters[run.thorn]!.actor.hp.cur;
@@ -1270,8 +1270,8 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
       await openKeys(pat, view);
       await hp.fill("5");
       const form = bar.locator("form").filter({ has: pat.getByRole("textbox", { name: "HP change" }) }).first();
-      await form.getByRole("button", { name: "Damage", exact: true }).tap();
-      await waitFor("the damage in the DM's copy", () => (hpNow() === before - 5 ? true : null), 10_000).catch(() => assert.fail(`Thorn has ${hpNow()} HP, not ${before - 5}: the tap missed Damage`));
+      await hpApply(form).tap();
+      await waitFor("the damage in the DM's copy", () => (hpNow() === before - 5 ? true : null), 10_000).catch(() => assert.fail(`Thorn has ${hpNow()} HP, not ${before - 5}: the tap missed Apply`));
     } finally {
       await closeKeys(pat, view);
     }

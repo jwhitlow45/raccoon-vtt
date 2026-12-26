@@ -7,7 +7,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { uuidv7 } from "#shared/ids.ts";
 import type { Actor } from "#shared/model.ts";
 import { EMPTY_PC_STATS } from "#shared/rules/pcStats.ts";
-import { barControl, ConsoleWatch, expandBar, multiSelect, openPage, openSideTab, OpSocket, pagePoint, pressFit, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { barControl, ConsoleWatch, expandBar, hpApply, hpWay, multiSelect, openPage, openSideTab, OpSocket, pagePoint, pressFit, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 
 /**
@@ -89,6 +89,8 @@ const run = {
 };
 
 const button = (at: Locator | Page, name: string | RegExp): Locator => at.getByRole("button", { name, exact: typeof name === "string" });
+/** The frame's four ways and Apply, to read their boxes. */
+const entryParts = (at: Locator): Locator[] => [...(["Damage", "Heal", "Temp HP", "Set"] as const).map((way) => hpWay(at, way)), hpApply(at)];
 const cardOf = (name: string): Locator => dm.getByRole("dialog", { name: `${name} actions` });
 const actorOf = (tokenId: string): Partial<Actor> => {
   const { actor } = dmSocket.state!.tokens[tokenId]!;
@@ -475,7 +477,7 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
       const field = at.locator("[data-rest-field]");
       const places = async () => [
         await field.boundingBox(),
-        ...(await Promise.all(["Damage", "Heal", "Temp HP", "Set HP", "Mark dead"].map((name) => button(at, name).boundingBox()))),
+        ...(await Promise.all([...entryParts(at), button(at, "Mark dead")].map((el) => el.boundingBox()))),
       ];
       const was = await places();
       // By the keyboard, since the panel keeps still for whoever types in it.
@@ -498,9 +500,9 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
       await dm.waitForTimeout(200);
       const mark = was.at(-1)!;
       // Mark dead's words end on the column's edge, its tap area past it, and Revive's box ends where the row under it does.
-      const edge = was[1]!.x + was[1]!.width;
+      const edge = was.at(-2)!.x + was.at(-2)!.width;
       const back = (await revive.boundingBox())!;
-      assert.deepEqual([...(await Promise.all([field, ...["Damage", "Heal", "Temp HP", "Set HP"].map((name) => button(at, name))].map((el) => el.boundingBox()))), back.y, back.x + back.width], [...was.slice(0, -1), mark.y, edge], `${what}: dead`);
+      assert.deepEqual([...(await Promise.all([field, ...entryParts(at)].map((el) => el.boundingBox()))), back.y, back.x + back.width], [...was.slice(0, -1), mark.y, edge], `${what}: dead`);
       await ops.send({ t: "actor.life", target: { tokenId: run.boss.id }, life: "alive" } as never);
       await ops.send({ t: "actor.hp", target: { tokenId: run.boss.id }, change: { kind: "set", cur } } as never);
       await button(at, "Mark dead").waitFor();
@@ -514,10 +516,10 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
     await waitFor("the goblin shown", () => dmSocket.state!.tokens[run.boss.id]!.visibility === "all" || null);
     // The pencil opens its fields under the rows.
     const pencil = button(panel, "Edit Max HP and Temp HP");
-    const rows = [await pencil.boundingBox(), await button(panel, "Damage").boundingBox()];
+    const rows = [await pencil.boundingBox(), await hpApply(panel).boundingBox()];
     await pencil.click();
     await panel.getByRole("spinbutton", { name: "Max HP" }).or(panel.getByRole("textbox", { name: "Max HP" })).first().waitFor();
-    assert.deepEqual([await pencil.boundingBox(), await button(panel, "Damage").boundingBox()], rows, "the pencil's fields");
+    assert.deepEqual([await pencil.boundingBox(), await hpApply(panel).boundingBox()], rows, "the pencil's fields");
     await dm.waitForTimeout(PAST);
     await pencil.click();
     const lineColor = () => panel.locator("[data-quick-band]").evaluate((el) => (globalThis as unknown as { getComputedStyle(e: unknown): { borderBottomColor: string } }).getComputedStyle(el).borderBottomColor);
@@ -738,7 +740,7 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
     }
   });
 
-  test("fe10token-12. on a phone held sideways the line with the HP names the field and ends with Mark dead, the field and Damage show whole at rest, and so does every button once a number is typed", async () => {
+  test("fe10token-12. on a phone held sideways the line with the HP names the field and ends with Mark dead, the field and Apply show whole at rest, and so does the frame once a number is typed", async () => {
     await clearConditions();
     const failed: string[] = [];
     const insets = { top: 0, left: 47, right: 47, bottom: 21 };
@@ -780,7 +782,7 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
             if ((await card.getByRole("heading", { name: "Hit Points", exact: true }).count()) !== (short ? 0 : 1)) failed.push(`${at}: the line "Hit Points" ${short ? "takes room" : "is gone"}`);
             if (short && (await card.getByRole("group", { name: /HP \d+\/21/ }).locator("[data-rest-field]").count()) !== 1) failed.push(`${at}: the line with the HP does not name the field`);
             // In a fight on the smallest one the card is shorter than its header, that line and the field together.
-            if (!(fight && view.width === 480)) await need("at rest", [["the field", field], ["Damage", button(card, "Damage")]]);
+            if (!(fight && view.width === 480)) await need("at rest", [["the field", field], ["Apply", hpApply(card)]]);
             const [words, mark, rows] = [(await line.locator("[data-vitals-part]").last().boundingBox())!, (await dead.boundingBox())!, (await field.boundingBox())!];
             const off = Math.abs(mark.y + mark.height / 2 - (words.y + words.height / 2));
             if (short && (off > 1 || mark.y + mark.height > rows.y || mark.x < words.x + words.width)) failed.push(`${at}: Mark dead at ${JSON.stringify(mark)} does not end the line at ${JSON.stringify(words)} over the field at ${rows.y}`);
@@ -790,7 +792,7 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
             await field.tap();
             await page.keyboard.type("3");
             await page.waitForTimeout(400);
-            await need(`with a number, scrolled ${await scrolled()} px`, [["the field", field], ...["Damage", "Heal", "Temp HP", "Set HP"].map((name) => [name, button(card, name)] as const)]);
+            await need(`with a number, scrolled ${await scrolled()} px`, [["the field", field], ["Damage", hpWay(card, "Damage")], ["Set", hpWay(card, "Set")], ["Apply", hpApply(card)]]);
             await shots.take(page, `fe10token-sideways-${at}-typed`);
             await page.context().close();
           }
@@ -852,7 +854,7 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
       const card = await tapCard(page, wyrm);
       const field = card.locator("[data-rest-field]");
       const place = async (): Promise<"beside" | "under"> => {
-        const [head, first, last] = [await card.locator("[data-dead-or-back]").boundingBox(), await field.boundingBox(), await button(card, "Set HP").boundingBox()];
+        const [head, first, last] = [await card.locator("[data-dead-or-back]").boundingBox(), await field.boundingBox(), await hpApply(card).boundingBox()];
         assert.ok(head!.y + head!.height <= first!.y || head!.y >= last!.y + last!.height, `it stands over the HP rows or under them: ${JSON.stringify([head, first, last])}`);
         return head!.y < first!.y ? "beside" : "under";
       };
@@ -870,8 +872,8 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
       // The very element is marked, so one drawn anew in its place does not pass for it.
       await field.evaluate((el) => (el as unknown as { setAttribute(n: string, v: string): void }).setAttribute("data-same", ""));
       for (const [temp, where, order] of [
-        [1_234, "under", ["Damage", "Heal", "Temp HP", "Set HP", "Mark dead"]],
-        [0, "beside", ["Mark dead", "HP change", "Damage", "Heal", "Temp HP", "Set HP"]],
+        [1_234, "under", ["Apply", "Mark dead"]],
+        [0, "beside", ["Mark dead", "Damage", "HP change", "Apply"]],
       ] as const) {
         await hp(12_345, temp);
         await stands(where);
@@ -1084,7 +1086,7 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
       await ops.send({ t: "room.update", settings: { healRevives: false } } as never);
       const off = "Healing does nothing while Vex is dead. Only the DM's Revive brings Vex back.";
       await waitFor("the room's other rule", async () => ((await healing()).includes(off) ? true : null));
-      for (const [typed, more] of [["5", ["Set HP leaves Vex dead at the new HP."]], ["+5", []], ["=5", ["Vex stays dead at the new HP."]]] as const) {
+      for (const [typed, more] of [["5", []], ["+5", []], ["=5", ["Vex stays dead at the new HP."]]] as const) {
         await field.fill(typed);
         assert.deepEqual((await healing()).sort(), [off, ...more].sort(), typed);
       }

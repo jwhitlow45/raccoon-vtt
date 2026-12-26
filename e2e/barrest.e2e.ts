@@ -45,11 +45,11 @@ restFile(null, () => {
   // ------------------------------------------------------------ br-f: the frame
 
   frameSteps(() => {
-    test("br-f-1. at 390 x 844 the strip opens at 662 to 776 on its first frame, and pans, a pinch and a tap on another token leave its box", async () => {
+    test("br-f-1. at 390 x 844 the strip opens at 614 to 776 on its first frame, and pans, a pinch and a tap on another token leave its box", async () => {
       await ops.send({ t: "scene.update", sceneId: run.sceneId, patch: { defaultView: { x: run.thorn.x + 0.5, y: run.thorn.y + 0.5, zoom: 44 } } });
       await homeTokens();
       await setUp(pat, { ...PHONE, scale: 1 });
-      const strip = { top: 662, bottom: 776, left: 8, right: 382 };
+      const strip = { top: 614, bottom: 776, left: 8, right: 382 };
       // The swipes and the pinch start on the column right of every token in view, so none drags a token.
       const free = 370;
       const at = await middle(pat, run.thorn);
@@ -253,7 +253,7 @@ restFile(null, () => {
       assert.equal(big.bottom, strip.bottom, "the expanded bar left the strip's foot");
       const h = big.bottom - big.top;
       // Two thirds of 843, the layout's height, caps it: 562 (docs/design/design-v1-bar-compact.md 5.1).
-      assert.ok(h > 114 && h <= 563, `expanded ${h} px`);
+      assert.ok(h > strip.bottom - strip.top && h <= 563, `expanded ${h} px`);
       const t = await tokenRect(dm, run.thorn);
       assert.ok(t.bottom <= big.top, `the expanded bar covers Thorn: ${JSON.stringify({ t, big })}`);
       await shots.take(dm, "br-f-7-expanded");
@@ -456,14 +456,14 @@ restFile(null, () => {
       };
       const close = (id: string) => ops.send({ t: "roll.close", rollIds: [id] });
       try {
-        // 390 x 844: the strip rises by the card's height, stays 114 tall, and comes back down as it goes.
+        // 390 x 844: the strip rises by the card's height, keeps its height, and comes back down as it goes.
         await setUp(pat, { ...PHONE, scale: 1 });
         const strip = await openOn(pat, run.thorn);
         let id = await ask();
         await card.waitFor();
         const lifted = await steady(pat);
         const c = await rectOf(card);
-        assert.equal(Math.round(lifted.bottom - lifted.top), 114, "the strip's height over the card");
+        assert.equal(Math.round(lifted.bottom - lifted.top), Math.round(strip.bottom - strip.top), "the strip's height over the card");
         assert.ok(lifted.bottom <= c.top + 0.5, `the strip meets the card: ${JSON.stringify({ lifted, c })}`);
         assert.ok(Math.abs(strip.bottom - lifted.bottom - (c.bottom - c.top)) <= 2, `the strip rose ${strip.bottom - lifted.bottom}, the card is ${c.bottom - c.top} tall`);
         await shots.take(pat, "br-f-9-card-390");
@@ -767,7 +767,7 @@ restFile(null, () => {
             await openOn(dm, run.goblin2);
             const goblin = bar(dm, "Goblin 2");
             // The note stands while the field holds something (review BARBUILD-ASTRA-07).
-            await goblin.locator("[data-rest-row]").getByRole("textbox", { name: "HP change" }).fill("5");
+            await goblin.locator("[data-rest-row]").getByRole("textbox", { name: "HP change" }).fill("+5");
             const note = goblin.locator("[data-rest-note]");
             await note.waitFor();
             await lined(note, "the strip's note");
@@ -1230,7 +1230,7 @@ restFile(null, () => {
     const harness = () => import("./harness.ts");
     // The fit rule itself, by a path the server's typecheck does not follow: it covers e2e and stops at the client's JSX.
     const STRIP: string = "../client/canvas/barButtons.ts";
-    const strip = async () => (await import(STRIP)) as { restFit(widths: Readonly<Record<string, number>>, room: number, gap: number, fieldMin: number, critInHead: boolean): string[]; headHoldsCrit(width: number): boolean };
+    const strip = async () => (await import(STRIP)) as { restFit(widths: Readonly<Record<string, number>>, room: number, gap: number, fieldRoom: number, critInHead: boolean): string[]; headHoldsCrit(width: number): boolean };
     const alignment = () => import("./helpers/alignment.ts");
 
     /** The little of the page's DOM the in-page measures use, since e2e has no DOM types. */
@@ -1369,7 +1369,8 @@ restFile(null, () => {
       const { restFit, headHoldsCrit } = await strip();
       const row = await quickRow(bar);
       // The row stands 13 px in from the strip's edges.
-      const want = restFit(row.widths, row.room, row.gap, row.fieldMin, headHoldsCrit(row.room / (row.gap / 4) + 26));
+      // The fit leaves the field 120 px, whose least is 56 (barButtons.ts REST_FIELD_ROOM).
+      const want = restFit(row.widths, row.room, row.gap, (row.fieldMin * 120) / 56, headHoldsCrit(row.room / (row.gap / 4) + 26));
       assert.deepEqual(row.shown, want, `${label}: the row draws ${row.shown.join(", ")}, the fit gives ${want.join(", ")} for ${JSON.stringify(row)}`);
       return row;
     }
@@ -1690,28 +1691,37 @@ restFile(null, () => {
       }
     });
 
-    test("br-c-2. the HP entry in the strip: Heal, the field and Damage, invalid input, a refusal, Crit on a dying creature, a kept Crit at 320 x 568 at 130%, a group's left-out creatures and a dead line", async () => {
+    test("br-c-2. the HP entry in the strip: the four ways over the field and Apply, one box for them at 320 x 568 at 130%, invalid input, a refusal, Crit on a dying creature, a kept Crit at 320 x 568 at 130%, a group's left-out creatures and a dead line", async () => {
       await setUp(dm, PHONES[0]);
       let thorn = await openBar(dm, run.thorn);
       const row = () => thorn.locator("[data-rest-row]");
       const field = () => row().getByRole("textbox", { name: "HP change" });
-      const verb = (name: "Heal" | "Damage") => row().getByRole("button", { name, exact: true });
+      const { hpApply, hpWay } = await harness();
 
-      // The number, then the verb that does it, one at each side of the field.
-      const [heal, middle, hit] = [await rectOf(verb("Heal")), await rectOf(field()), await rectOf(verb("Damage"))];
-      assert.ok(heal.right <= middle.left && middle.right <= hit.left, `Heal, the field, Damage: ${JSON.stringify({ heal, middle, hit })}`);
+      // What the number does, on one line, then the number and Apply under it, the field wide enough for damage of two types.
+      const ways = await Promise.all((["Damage", "Heal", "Temp HP", "Set"] as const).map((way) => rectOf(hpWay(thorn, way))));
+      const [middle, apply] = [await rectOf(field()), await rectOf(hpApply(thorn))];
+      assert.equal(new Set(ways.map((r) => Math.round(r.top))).size, 1, `the four on one line: ${JSON.stringify(ways)}`);
+      assert.ok(ways[0]!.bottom <= middle.top && middle.right <= apply.left, `the ways, the field, Apply: ${JSON.stringify({ ways, middle, apply })}`);
+      assert.ok(middle.right - middle.left >= 120, `the field is ${middle.right - middle.left} px wide`);
+      assert.equal(await hpWay(thorn, "Damage").isChecked(), true, "Damage is picked to start with");
       await field().fill("10");
       assert.equal(await said(thorn), "10 damage");
-      await verb("Damage").tap();
+      await hpApply(thorn).tap();
       await waitFor("Thorn at 14", () => thornHp()?.hp?.cur === 14);
       assert.equal(await said(thorn), "AC 14 · HP 14/24");
 
-      // A sign in the field says what Enter does, and Heal takes a plain number.
+      // A sign in the field picks its way, and Heal takes a plain number. The next change starts on Damage again.
       await field().fill("+7");
       assert.equal(await said(thorn), "Heal 7");
+      assert.equal(await hpWay(thorn, "Heal").isChecked(), true, "the sign picks Heal");
       await field().fill("7");
-      await verb("Heal").tap();
+      assert.equal(await said(thorn), "7 damage");
+      await hpWay(thorn, "Heal").tap();
+      assert.equal(await said(thorn), "Heal 7");
+      await hpApply(thorn).tap();
       await waitFor("Thorn at 21", () => thornHp()?.hp?.cur === 21);
+      await waitFor("Damage picked again", () => hpWay(thorn, "Damage").isChecked());
       await shots.take(dm, "br-c-2-healed");
 
       // Invalid input: the error in the status line, in the error tone and said once, and focus kept in the field.
@@ -1745,16 +1755,26 @@ restFile(null, () => {
       await field().fill("7");
       // Its own control shows it, so the line does not name it.
       assert.equal(await said(thorn), "7 damage");
-      await verb("Damage").tap();
+      await hpApply(thorn).tap();
       await waitFor("two failed saves", () => thornHp()?.deathSaves?.fail === 2);
       await shots.take(dm, "br-c-2-crit-dying");
 
-      // A kept Crit with valid text at 320 x 568 at 130%, where Crit does not fit: the status line names it, and Damage counts it.
+      // A kept Crit with valid text at 320 x 568 at 130%, where Crit does not fit: the status line names it, and Apply counts it.
       await thornAt(0);
       await setUp(dm, PHONES[3]);
       thorn = await openBar(dm, run.thorn);
       const small = await fitsByWidth(thorn, "the DM on a dying Thorn at 320 x 568 at 130%");
       assert.deepEqual(small.shown, ["mode"], "the lead alone");
+      // The four have no line of their own there. One box shows the pick and opens them.
+      assert.equal(await thorn.locator("[data-hp-rows]").getByRole("radio").count(), 0, "no frame at 320 x 568 at 130%");
+      const pick = thorn.locator("[data-hp-rows]").getByRole("button", { name: /^What the number does: / });
+      await pick.tap();
+      await dm.getByRole("menuitemradio", { name: "Heal", exact: true }).tap();
+      assert.equal(await pick.getAttribute("aria-label"), "What the number does: Heal");
+      await shots.take(dm, "br-c-2-box-heal-320");
+      await pressSettled();
+      await pick.tap();
+      await dm.getByRole("menuitemradio", { name: "Damage", exact: true }).tap();
       await expandButton(thorn).tap();
       await thorn.getByRole("checkbox", { name: "Critical Hit (two failed Death Saves)" }).check({ force: true });
       await collapseButton(thorn).tap();
@@ -1762,7 +1782,7 @@ restFile(null, () => {
       await field().fill("7");
       assert.equal(await said(thorn), "7 damage, Critical Hit");
       await shots.take(dm, "br-c-2-crit-kept-320");
-      await verb("Damage").tap();
+      await hpApply(thorn).tap();
       await waitFor("two failed saves", () => thornHp()?.deathSaves?.fail === 2);
       // With an amount that heals it is never sent, so never named.
       await thornAt(0);
@@ -1783,7 +1803,7 @@ restFile(null, () => {
         const goblinField = goblin.locator("[data-rest-row]").getByRole("textbox", { name: "HP change" });
         await goblinField.fill("=20");
         assert.equal(await said(goblin), "You can only deal damage to or heal this creature.");
-        assert.equal(await goblin.locator("[data-rest-row]").getByRole("button", { name: "Damage", exact: true }).getAttribute("aria-disabled"), "true");
+        assert.equal(await hpApply(goblin).getAttribute("aria-disabled"), "true");
         await shots.take(pat, "br-c-2-refusal");
         await goblinField.fill("");
       } finally {
@@ -1971,11 +1991,11 @@ restFile(null, () => {
       await closeBars(dm);
     });
 
-    /** The DM's strip on a dead Thorn, healing the dead off. A bare number may become a heal, so it says that does nothing. */
-    async function deadThorn(): Promise<{ bar: Locator; field: Locator; heal: Locator }> {
+    /** The DM's strip on a dead Thorn, healing the dead off. */
+    async function deadThorn(): Promise<{ bar: Locator; field: Locator; apply: Locator }> {
       const bar = await openBar(dm, run.thorn);
-      const row = bar.locator("[data-rest-row]");
-      return { bar, field: row.getByRole("textbox", { name: "HP change" }), heal: row.getByRole("button", { name: "Heal", exact: true }) };
+      const { hpApply } = await harness();
+      return { bar, field: bar.locator("[data-rest-row]").getByRole("textbox", { name: "HP change" }), apply: hpApply(bar) };
     }
 
     async function thornDead(): Promise<void> {
@@ -1996,15 +2016,15 @@ restFile(null, () => {
       await thornDead();
       try {
         await setUp(dm, PHONES[3]);
-        const { bar, field, heal } = await deadThorn();
+        const { bar, field, apply } = await deadThorn();
         const vitals = /HP 0\/24 Dead$/;
         // Nothing typed heals nobody, so an empty field says nothing of it (3.3).
         await until("the empty field's line", () => said(bar), (t) => vitals.test(t));
         assert.equal(await drawnSentence(bar), null, "no note, and no sentence in the title, with the field empty");
         await shots.take(dm, "br-c-4-empty-field-no-note");
 
-        // Typed, the dead line stands in the note, whole, and lines up.
-        await field.fill("5");
+        // Typed as healing, the dead line stands in the note, whole, and lines up.
+        await field.fill("+5");
         await until("the note", () => drawnSentence(bar), (d) => d?.place === "note");
         assert.deepEqual(await drawnSentence(bar), { place: "note", text: DEAD_LINE, cut: false });
         assert.deepEqual(await alignmentOf(dm, bar, "the dead line's note at 320 x 568 at 130%"), []);
@@ -2014,16 +2034,16 @@ restFile(null, () => {
         await field.evaluate((el) => (el as unknown as PageEl).blur());
         await until("the note gone", () => drawnSentence(bar), (d) => d === null);
         assert.match(await said(bar), vitals);
-        assert.equal(await field.inputValue(), "5");
+        assert.equal(await field.inputValue(), "+5");
         assert.ok((await describedAs(field)).includes("Healing does nothing while Thorn is dead. Revive Thorn first."), "the description stays whole");
         await shots.take(dm, "br-c-4-blurred");
 
         // Focus back in the strip brings it back, and it stays as focus moves within the strip.
         await field.focus();
         await until("the note back", () => drawnSentence(bar), (d) => d?.place === "note");
-        await heal.focus();
+        await apply.focus();
         await dm.waitForTimeout(150);
-        assert.equal((await drawnSentence(bar))?.place, "note", "focus on Heal keeps the note");
+        assert.equal((await drawnSentence(bar))?.place, "note", "focus on Apply keeps the note");
 
         // Away again, a new sentence brings it back without focus: healing the dead turned on, then off again, changes it twice.
         await field.focus();
@@ -2037,7 +2057,7 @@ restFile(null, () => {
 
         // The server takes the number, which empties the field: the note goes.
         await field.focus();
-        await heal.tap();
+        await apply.tap();
         await waitFor("the field empty", async () => (await field.inputValue()) === "");
         await until("the note gone", () => drawnSentence(bar), (d) => d === null);
         assert.match(await said(bar), vitals);
@@ -2088,7 +2108,7 @@ restFile(null, () => {
       try {
         await setUp(dm, PHONES[0]);
         const { bar, field } = await deadThorn();
-        await field.fill("5");
+        await field.fill("+5");
         const seen = new Set<string>();
         // Each change is made on the standing strip, which settles with its sentence whole, in the note only where the title would cut it.
         const step = async (label: string, change: () => Promise<void>) => {
@@ -2146,13 +2166,13 @@ restFile(null, () => {
           const bar = await tapToken(dm, run.thorn, `${long} actions`);
           const row = bar.locator("[data-rest-row]");
           const field = row.getByRole("textbox", { name: "HP change" });
-          for (const typed of [{ text: "5", warning: "Healing does nothing while ", recovery: " is dead. Revive first." }, { text: "=5", warning: "", recovery: " stays dead at the new HP. Only Revive brings them back." }]) {
+          for (const typed of [{ text: "+5", warning: "Healing does nothing while ", recovery: " is dead. Revive first." }, { text: "=5", warning: "", recovery: " stays dead at the new HP. Only Revive brings them back." }]) {
             await field.fill(typed.text);
             const drawn = (await until(`${label}, ${typed.text}: a sentence`, () => drawnSentence(bar), (d) => d !== null))!;
             assert.equal(drawn.cut, false, `${label}, ${typed.text}: the ${drawn.place} cuts "${drawn.text}"`);
             assert.ok(drawn.text.startsWith(typed.warning) && drawn.text.endsWith(typed.recovery), `${label}, ${typed.text}: "${drawn.text}"`);
             assert.deepEqual(await alignmentOf(dm, bar, `the ${drawn.place} with an 80-letter name at ${label}, ${typed.text}`), []);
-            await shots.take(dm, `br-c-6-${typed.text === "5" ? "heal" : "set"}-${view.width}${view.scale > 1 ? "-130" : ""}`);
+            await shots.take(dm, `br-c-6-${typed.text === "+5" ? "heal" : "set"}-${view.width}${view.scale > 1 ? "-130" : ""}`);
           }
           await field.fill("");
           await closeBars(dm);

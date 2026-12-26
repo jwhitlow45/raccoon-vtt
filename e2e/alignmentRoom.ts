@@ -20,7 +20,7 @@ import { readDdbCharacter } from "../shared/ddb/read.ts";
 import { SKILLS } from "../shared/rules/skills.ts";
 import { loadMonsters, monsterActor, type SrdMonster } from "../shared/srd/monsters.ts";
 import { trapPreset } from "../shared/srd/traps.ts";
-import { assertCanvasAt, barControl, ConsoleWatch, dragCells, expandBar, multiSelect, OpSocket, goToFloor, openSceneGroup, openSideTab, pagePoint, pickOption, pickTool, pressFit, pressOption, reopenRoom, ROOT, sceneGroup, sceneGroupFold, Shots, sideTabName, SocketWatch, startServer, tapCell, touchSwipe, untilReady, waitFor, wholeInReach, TURN_BOX, trackerFold, type Server, newSceneFromVtt, openNewScene } from "./harness.ts";
+import { assertCanvasAt, barControl, ConsoleWatch, dragCells, expandBar, hpApply, multiSelect, OpSocket, goToFloor, openSceneGroup, openSideTab, pagePoint, pickOption, pickTool, pressFit, pressOption, reopenRoom, ROOT, sceneGroup, sceneGroupFold, Shots, sideTabName, SocketWatch, startServer, tapCell, touchSwipe, untilReady, waitFor, wholeInReach, TURN_BOX, trackerFold, type Server, newSceneFromVtt, openNewScene } from "./harness.ts";
 import { pointerText } from "./helpers/pointerText.ts";
 import { endTurnInBar } from "./helpers/endTurn.ts";
 import { DEFAULT_SNAPSHOT_BUDGET } from "../server/rooms/budgets.ts";
@@ -13332,7 +13332,7 @@ export function fu52Tests(): void {
         await bar.waitFor();
         await waitFor(`the entry filled at ${at.size.name}`, async () => (/^\d+$/.test(await bar.getByLabel("HP change", { exact: true }).first().inputValue()) ? true : null));
         await sweep.measure(pat, "fu52-fill-bar", bar);
-        await bar.getByRole("button", { name: "Damage", exact: true }).tap();
+        await hpApply(bar).tap();
         await chips.getByRole("button", { name: new RegExp(`^Applied \\d+ Slashing damage to ${target}$`) }).waitFor();
         await sweep.measure(pat, "fu52-card-applied", card);
         if (!(await chips.getByText(`Applied to ${target}.`).count())) lines.push(`${sweep.at} fu52-card: the row does not say it applied to ${target}`);
