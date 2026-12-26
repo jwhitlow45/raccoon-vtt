@@ -341,7 +341,7 @@ function IconButton(props: {
   keys?: KeyHint | null;
   draw: IconName | { path: string };
   onClick(e: MouseEvent<HTMLButtonElement>): void;
-  /** Whether what it shows is on screen, for a button a second press turns back: it wears a Turn on's icon look then. */
+  /** Whether what it shows is on screen, for a button a second press turns back: it wears the raised look of an open menu's button then, since open is not on. */
   pressed?: boolean;
   /** A count on its icon's corner, which its label says to a screen reader. It stands inside the button's box, so nothing moves as it comes and goes. */
   count?: number;
@@ -359,7 +359,7 @@ function IconButton(props: {
   const tooltip = useTooltip(tip, { describes: addsWords(tip, props.label), ...(props.tapNames && !props.words ? { tapName: props.label } : null) });
   // Words that say all the tooltip would need none.
   const tipped = tip !== props.words;
-  const { style, ...marks } = wear(props.pressed === undefined ? "actIcon" : "turnOnIcon", props.disabled ? "off" : props.pressed ? "chosen" : "rest");
+  const { style, ...marks } = wear(props.pressed === undefined ? "actIcon" : "openIcon", props.disabled ? "off" : props.pressed ? "chosen" : "rest");
   // Beside words the arrow says that they open something, as on the bar's chips. An icon alone has no room for one.
   const opens = props.words !== undefined && props.anchor?.["aria-haspopup"] !== undefined;
   return (
@@ -551,10 +551,10 @@ export type ChatButtonState = { open: boolean; unread: number; onPress(e: MouseE
 /**
  * Chat's button, last in the top bar at every size and for every member:
  * beside the side panel it opens in from 900 px up, and in a phone's
- * corner. It holds the one count of unread messages, and looks pressed
- * while Chat is on screen, since a second press puts back what stood
- * there. It tucks into the bar's padding, as the bar's last button always
- * has. The lists of panels keep Chat too, whose tile does the same and
+ * corner. It holds the one count of unread messages, and looks open, as
+ * the Panels button does, while Chat is on screen, since a second press
+ * puts back what stood there. It tucks into the bar's padding, as the
+ * bar's last button always has. The lists of panels keep Chat too, whose tile does the same and
  * shares its mark (panelAction).
  */
 export function ChatButton(props: ChatButtonState) {

@@ -1,6 +1,9 @@
+import "../components/testing/register.ts";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { LOOKS } from "../components/kinds/look.ts";
 import { CHAT_PANEL } from "../features/panels.ts";
+import { theme } from "../lib/theme.ts";
 import { createRoomStore } from "../state/store.ts";
 import { INITIAL_LOCAL, twoShow, type LocalUi } from "../state/types.ts";
 import { chatName, keepSide, leaveChat, openChat, type ChatMemory, type ChatSide } from "./chatButton.ts";
@@ -212,4 +215,24 @@ describe("Chat's button from 900 px up", () => {
 test("the button's name says its count, and none when there is nothing new", () => {
   assert.equal(chatName("Chat", 3), "Chat, 3 unread");
   assert.equal(chatName("Chat", 0), "Chat");
+});
+
+describe("Chat's button in the top bar", () => {
+  test("looks open while Chat shows, raised with an edge in the words' color as the Panels button is, and never yellow, since open is not on", async () => {
+    const { createElement } = await import("react");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { ChatButton } = await import("./RoomChrome.tsx");
+    const button = (open: boolean, unread: number) => /<button[^>]*>/.exec(renderToStaticMarkup(createElement(ChatButton, { open, unread, onPress: () => {} })))![0];
+    const { backgroundColor, borderColor } = LOOKS.open.chosen;
+    for (const unread of [0, 3]) {
+      const open = button(true, unread);
+      assert.ok(open.includes(`background-color:${backgroundColor}`), open);
+      assert.ok(open.includes(`border-color:${borderColor}`), open);
+      assert.ok(!open.includes(theme.color.accentTint), open);
+      assert.match(open, /aria-pressed="true"/);
+      const closed = button(false, unread);
+      assert.ok(!closed.includes(`background-color:${backgroundColor}`), closed);
+      assert.match(closed, /aria-pressed="false"/);
+    }
+  });
 });
