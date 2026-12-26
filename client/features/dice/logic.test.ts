@@ -356,6 +356,27 @@ describe("the field", () => {
     assert.deepEqual(types.ok && types.rolls.map((roll) => [roll.formula, roll.type]), [["1d8+3", "slashing"], ["1d6", "fire"]]);
   });
 
+  test("a remark in parentheses that repeats the number the roll has adds nothing either, with more behind it", () => {
+    const bless = { formula: "1d20+5+1d4", label: "+5 Arcana, bless", sources: [] };
+    assert.deepEqual(sentFor("1d20+5 (+5 Arcana) + 1d4 bless"), bless);
+    const formulas: [string, string][] = [
+      ["1d20+5 (+5 Arcana) + 2", "1d20+5+2"],
+      ["1d20+5 (+5 Arcana) +4 bless", "1d20+5+4"],
+      ["1d20+5 (+3 DEX, +2 prof) + 1d4", "1d20+5+1d4"],
+      ["1d20+5 Arcana (+5 INT) + 1d4", "1d20+5+1d4"],
+      // Any other number counts with more behind it, and is part of the name at the end.
+      ["1d20+5 (+4 bless) + 1d4", "1d20+5+4+1d4"],
+      ["1d20+5 (+ 2 Archery) + 1d4", "1d20+5+2+1d4"],
+      ["1d20+5 (+5 Arcana)", "1d20+5"],
+      ["1d20+5 (+4 bless)", "1d20+5"],
+    ];
+    for (const [text, formula] of formulas) assert.equal(sentFor(text)?.formula, formula, text);
+    const parts = typedRolls("1d8+4 slashing (+4 STR) + 1d6+4 fire (+4 CHA)");
+    assert.deepEqual(parts.ok && parts.rolls.map((roll) => [roll.formula, roll.type]), [["1d8+4", "slashing"], ["1d6+4", "fire"]]);
+    // A part behind a sign is no remark.
+    for (const text of ["1d20+5 plus (+5 bless) + 1d4", "1d20+5 + (3 bonus)", "2d6 fire plus (1d4 cold)", "2d6 fire + (5 cold)", "1d20+5 (+5 Arcana) - 2 cover"]) assert.equal(typedRolls(text).ok, false, text);
+  });
+
   test("in such brackets a number counts where the roll has none yet, and so do dice, a mode and signs that are no brackets", () => {
     for (const [text, formula] of [["1d20 <+4 bow>", "1d20+4"], ["1d20 [+4 bow]", "1d20+4"], ["1d20+5 <+1d4 bless>", "1d20+5+1d4"], ["1d20+5 [+1d4 bless]", "1d20+5+1d4"], ["1d20+5 [+5 Arcana", "1d20+5+5"]] as const) {
       assert.equal(sentFor(text)?.formula, formula, text);

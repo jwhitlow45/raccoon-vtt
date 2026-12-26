@@ -331,10 +331,9 @@ const QUOTED = /"[^"]+"|\u201c[^\u201d]+\u201d|(?<![\p{L}\p{N}])\u2018(?:[^\u201
 /**
  * A closed pair of brackets and what stands in it. "<" and ">" are signs for
  * Disadvantage and Advantage too, so there a space stands before the pair and
- * no number after it, as one does in "<+5 if HP> 10". Parentheses at the
- * end hold a remark whatever is in them (noRemarks).
+ * no number after it, as one does in "<+5 if HP> 10".
  */
-const BRACKETS = /\[[^[\]]*\]|\{[^{}]*\}|(?<=\s)<(?!\s)[^<>]+>(?!\s*\d)/g;
+const BRACKETS = /\[[^[\]]*\]|\{[^{}]*\}|\([^()]*\)|(?<=\s)<(?!\s)[^<>]+>(?!\s*\d)/g;
 /** The first of a run of letters nobody types here, each standing for one name in quotes, or for one remark in brackets (typedText). */
 const NAME_LETTER = 0xa000;
 const NAME_LETTERS = /([\ua000-\ua0ff])\1*/g;
@@ -349,11 +348,12 @@ const ANY_DICE = /(?<!\p{L})d\s*[\d%]/iu;
 
 /**
  * Whether what stands in brackets only says where the number the roll has
- * comes from: "1d20+5 [+5 Arcana]", "1d20+5 [+3 DEX, +2 prof]". Each
+ * comes from: "1d20+5 [+5 Arcana]", "1d20+5 (+3 DEX, +2 prof) + 1d4". Each
  * number with a sign in them is one the roll has before them, or together
- * they are all it has. Any other adds, "1d20+5 [+ 2 Archery]", and so may
- * one with a damage type, behind a sign, "1d20+5 plus [+5 bless]", or with
- * no words, which say what it is. Dice and a mode count wherever they stand.
+ * they are all it has. Any other is read as a part, "1d20+5 [+ 2 Archery]",
+ * and so is one with a damage type, behind a sign, "1d20+5 plus [+5 bless]",
+ * or with no words to say what it is. Dice and a mode count wherever they
+ * stand.
  */
 function explains(before: string, noted: string): boolean {
   const signed = [...noted.matchAll(SIGNED_NUMBER)].map(([, plus, digits]) => (plus === undefined ? -Number(digits) : Number(digits)));
