@@ -226,7 +226,7 @@ function PhaseRow(props: {
         <Thumb assetId={phase.assetId} />
         <div style={{ flex: `1 1 ${WORDS_PX}px`, minWidth: 0, display: "flex", alignItems: "center", gap: theme.space(3) }}>
           <div style={{ flex: 1, minWidth: 0, display: "grid", gap: theme.space(0.5), justifyItems: "start" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: theme.space(1), maxWidth: "100%", minWidth: 0 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: theme.space(2), maxWidth: "100%", minWidth: 0 }}>
               <div style={{ ...ellipsis, fontSize: theme.font.input, fontWeight: theme.weight.strong, lineHeight: theme.leading.tight }}>{phase.name}</div>
               {/* After a video phase's name (docs/design/design-v1-animated-maps.md 4.2). */}
               {phase.video ? (

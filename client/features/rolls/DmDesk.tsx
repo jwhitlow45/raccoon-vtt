@@ -459,7 +459,7 @@ function TargetRow(props: { request: RollRequest; target: RollTarget; levelOf: L
     >
       <div style={{ display: "flex", alignItems: "center", gap: theme.space(2) }}>
         <div style={{ flex: 1, minWidth: 0, display: "grid" }}>
-          <span style={{ display: "flex", alignItems: "center", gap: theme.space(1), minWidth: 0 }}>
+          <span style={{ display: "flex", alignItems: "center", gap: theme.space(2), minWidth: 0 }}>
             {/* The name cuts itself with "…", so a marked one gets 1 px of room, taken back by its margin, for the frame drawn 1 px outside it (D-261030-527). */}
             <strong style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: theme.font.body14, ...(nameLevel === "none" ? {} : { padding: 1, margin: -1 }) }}>
               {nameTest ? <ProficiencyLabel level={nameLevel}>{name}</ProficiencyLabel> : name}

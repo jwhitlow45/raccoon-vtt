@@ -9,6 +9,7 @@ import { FieldRow } from "../../components/Field.tsx";
 import { Act, ActionRow, Acts, Line, Main, Part, Parts, Step, TickBox, Together, TypeAlone } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
 import { Help } from "../../components/Panel.tsx";
+import { TAGS_GAP } from "../../components/Tag.tsx";
 import { hasKeyboard, subscribeKeyboard } from "../../lib/device.ts";
 import { useUnsavedSince } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
@@ -214,7 +215,7 @@ function MonsterDetail(props: {
             }}
           >
             {/* The card's first line, so the page opens on the card and not on a line of its own above it. */}
-            <div style={{ display: "flex", alignItems: "center", gap: theme.space(2) }}>
+            <div style={{ display: "flex", alignItems: "center", gap: TAGS_GAP }}>
               <span style={{ color: theme.color.textMuted, fontSize: theme.font.small }}>CR {m.cr}</span>
               {listed.source === "room" ? <RoomBadge /> : null}
             </div>

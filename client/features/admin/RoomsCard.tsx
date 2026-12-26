@@ -5,7 +5,7 @@ import { Act, aboutOf, ChooseOne, Line, Remove, RemoveStep, Type } from "../../c
 import { Help } from "../../components/Panel.tsx";
 import { useQuestionUnder } from "../../components/questionUnder.ts";
 import { RowList } from "../../components/Row.tsx";
-import { Tag } from "../../components/Tag.tsx";
+import { Tag, TAGS_GAP } from "../../components/Tag.tsx";
 import { ApiError } from "../../lib/api.ts";
 import { formatRoomId } from "../../lib/roomId.ts";
 import { theme } from "../../lib/theme.ts";
@@ -106,7 +106,7 @@ function RoomRow(props: { room: AdminRoom; now: number; onChanged(): void; onSig
       </Help>
       {/* On a line of their own: beside the 44 px buttons a tag stood half their height, and wrapped alone under them on a phone. */}
       {room.pinned || room.readOnly ? (
-        <div style={{ display: "flex", alignItems: "center", gap: theme.space(2), flexWrap: "wrap" }}>
+        <div style={{ display: "flex", alignItems: "center", columnGap: TAGS_GAP, rowGap: theme.space(1), flexWrap: "wrap" }}>
           {room.pinned ? <Tag>Pinned</Tag> : null}
           {room.readOnly ? <Tag tone="warning">Read-only: at its quota</Tag> : null}
         </div>

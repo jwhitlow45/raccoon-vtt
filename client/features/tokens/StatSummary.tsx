@@ -83,7 +83,12 @@ function Unit(props: { unit: VitalUnit }) {
     case "ac":
       return <AcBadge ac={unit.ac} />;
     case "tag":
-      return <Tag tone={unit.tone}>{unit.text}</Tag>;
+      // In a line of the size beside it, so its words stand on the same baseline as the number they follow.
+      return (
+        <span style={{ minWidth: 0 }}>
+          <Tag tone={unit.tone}>{unit.text}</Tag>
+        </span>
+      );
     case "sheet":
       return <SheetLink url={unit.url} />;
     case "text":
@@ -151,7 +156,8 @@ export function VitalsLine(props: { items: readonly VitalItem[]; id?: string; af
     const quick = quickUnit(item);
     if (quick) return [<QuickNumberUnit key={item.key} unit={quick} style={between} />];
     return item.units.flatMap((unit, j) => {
-      const gap = j === item.units.length - 1 ? between : undefined;
+      // A tag is plain words, so it stands a little further from the number before it than two numbers do.
+      const gap = j === item.units.length - 1 ? between : item.units[j + 1]!.kind === "tag" ? BEFORE_TAG : undefined;
       const shown = (
         <span key={`${item.key}:${j}`} data-unit={item.key} style={{ display: "inline-flex", alignItems: "center", minWidth: 0, maxWidth: "100%", ...(unit.kind === "sheet" ? null : OVER_REACH), ...gap }}>
           <Unit unit={unit} />
@@ -197,6 +203,8 @@ const LINE_PART = { display: "inline-flex", flexWrap: "wrap", rowGap: theme.spac
 const VITALS_PART = { ...LINE_PART, alignItems: "center" } as const;
 const QUICK_PART = { ...VITALS_PART, columnGap: theme.space(1) } as const;
 const QUICK_BETWEEN = { marginInlineEnd: theme.space(2) } as const;
+/** With the line's own 6 px, the 8 px a tag keeps from what it follows (components/Tag.tsx). */
+const BEFORE_TAG = { marginInlineEnd: theme.space(0.5) } as const;
 const SAVES_PART = { ...LINE_PART, alignItems: "baseline" } as const;
 
 /**

@@ -7,7 +7,6 @@ import { Act, ActFile, ActionRow, Acts, ChooseCards, Go, Leave, Line, Main, Part
 import { Loading } from "../../components/Loading.tsx";
 import { Help } from "../../components/Panel.tsx";
 import { DotLabel } from "../../components/Row.tsx";
-import { Tag } from "../../components/Tag.tsx";
 import { api, ApiError, type AssetRow } from "../../lib/api.ts";
 import { theme } from "../../lib/theme.ts";
 import { chipDialogSlot } from "../../pages/chipDialog.ts";
@@ -15,6 +14,7 @@ import { useScoped } from "../../state/scope.ts";
 import { useAssets, useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
 import { honorsImageOrientation } from "../images/orientation.ts";
 import { PasteButton, PasteStatus, usePasteTarget } from "../images/PasteImage.tsx";
+import { PictureMark } from "../images/PictureMark.tsx";
 import { useEntryBusy, useHandoff } from "../images/roomPaste.ts";
 import { apartFromStarter, docShowing, rememberAsset, rememberListing } from "../images/library.ts";
 import { checkImageFile, prepareImageUpload } from "../images/upload.ts";
@@ -418,7 +418,7 @@ export function ShowHandoutForm(props: {
                     >
                       <img src={assets.url(d.pages[0]?.assetId ?? "", "thumb")} alt="" style={{ display: "block", width: "100%", height: "100%", objectFit: "cover", borderRadius: theme.radius.sm }} />
                       <span aria-hidden style={{ position: "absolute", left: theme.space(1), bottom: theme.space(1), display: "flex", pointerEvents: "none" }}>
-                        <Tag dense>{pageCountText(d.pages.length)}</Tag>
+                        <PictureMark>{pageCountText(d.pages.length)}</PictureMark>
                       </span>
                     </button>
                   ))}

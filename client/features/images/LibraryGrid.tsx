@@ -11,7 +11,6 @@ import { LoadFailed } from "../../components/LoadFailed.tsx";
 import { Loading } from "../../components/Loading.tsx";
 import { Help, Section, SectionLabel } from "../../components/Panel.tsx";
 import { useQuestionUnder } from "../../components/questionUnder.ts";
-import { TAG_TONES } from "../../components/tones.ts";
 import { MODEL_LIMITS } from "#shared/limits.ts";
 import type { AssetKind, AssetRow, AssetVariant } from "../../lib/api.ts";
 import { theme } from "../../lib/theme.ts";
@@ -41,6 +40,7 @@ import {
   useLibrary,
   type LibraryState,
 } from "./library.ts";
+import { PictureMark } from "./PictureMark.tsx";
 
 export const tileStyle = {
   display: "block",
@@ -604,33 +604,8 @@ function TileMarks(props: { tag: string | null; status: string | null }) {
         pointerEvents: "none",
       }}
     >
-      {props.tag ? <Mark>{props.tag}</Mark> : null}
-      {props.status ? <Mark end>{props.status}</Mark> : null}
-    </span>
-  );
-}
-
-/** Small text on a solid fill, legible on any image. It wraps rather than run past a narrow tile. */
-function Mark(props: { end?: boolean; children: ReactNode }) {
-  const tone = TAG_TONES.muted;
-  return (
-    <span
-      style={{
-        marginLeft: props.end ? "auto" : 0,
-        maxWidth: "100%",
-        padding: `1px ${theme.space(1)}px`,
-        borderRadius: theme.radius.sm,
-        border: `${theme.line.border}px solid ${tone.outline}`,
-        background: theme.color.bg,
-        color: tone.text,
-        fontSize: theme.font.tiny,
-        fontWeight: theme.weight.strong,
-        lineHeight: theme.leading.tight,
-        textAlign: props.end ? "right" : "left",
-        overflowWrap: "anywhere",
-      }}
-    >
-      {props.children}
+      {props.tag ? <PictureMark>{props.tag}</PictureMark> : null}
+      {props.status ? <PictureMark end>{props.status}</PictureMark> : null}
     </span>
   );
 }

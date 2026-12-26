@@ -4,7 +4,7 @@ import { fieldStyle } from "../../components/Field.tsx";
 import { Icon, type IconName } from "../../components/Icon.tsx";
 import { Line } from "../../components/kinds/index.ts";
 import { Help } from "../../components/Panel.tsx";
-import { Tag } from "../../components/Tag.tsx";
+import { Tag, TAGS_GAP } from "../../components/Tag.tsx";
 import { useTooltip, type TipAnchor } from "../../components/Tooltip.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { isComposing } from "../../lib/composing.ts";
@@ -159,7 +159,7 @@ export function CreatureHeader(props: {
           </p>
         </FirstLine>
         {props.tags.length > 0 ? (
-          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(1) }}>
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: TAGS_GAP, rowGap: theme.space(1) }}>
             {props.tags.map((tag) =>
               typeof tag === "string" ? (
                 <Tag key={tag} cut="100%">

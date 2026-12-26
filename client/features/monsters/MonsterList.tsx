@@ -4,7 +4,7 @@ import type { SrdMonster, StatBlockMonster } from "#shared/srd/monsters.ts";
 import { sizeAndType } from "#shared/statBlock.ts";
 import { GoRow } from "../../components/kinds/index.ts";
 import { Row } from "../../components/Row.tsx";
-import { Tag } from "../../components/Tag.tsx";
+import { Tag, TAGS_GAP } from "../../components/Tag.tsx";
 import { theme } from "../../lib/theme.ts";
 
 /**
@@ -66,7 +66,7 @@ export const ROWS: CSSProperties = { listStyle: "none", margin: 0, padding: 0, d
 export function MonsterRow(props: { item: ListedRow; onPick(key: string): void; subpages?: boolean }) {
   const m = props.item;
   const end = (
-    <>
+    <span style={{ display: "flex", alignItems: "center", gap: TAGS_GAP }}>
       {m.source === "room" ? (
         <RoomBadge />
       ) : m.tag ? (
@@ -76,13 +76,13 @@ export function MonsterRow(props: { item: ListedRow; onPick(key: string): void; 
         </Tag>
       ) : null}
       <span style={{ fontSize: theme.font.small, color: theme.color.textMuted, whiteSpace: "nowrap" }}>CR {m.view.cr}</span>
-    </>
+    </span>
   );
   if (m.pressed !== undefined || m.disabled) {
     return <Row onClick={() => props.onPick(m.key)} label={m.label} pressed={m.pressed} disabled={m.disabled} title={m.view.name} detail={sizeAndType(m.view)} trailing={end} />;
   }
   return (
-    <GoRow index onClick={() => props.onPick(m.key)} label={m.label} opener={props.subpages ? `monster-${m.key}` : undefined} detail={sizeAndType(m.view)} value={<span style={{ display: "flex", alignItems: "center", gap: theme.space(2) }}>{end}</span>}>
+    <GoRow index onClick={() => props.onPick(m.key)} label={m.label} opener={props.subpages ? `monster-${m.key}` : undefined} detail={sizeAndType(m.view)} value={end}>
       {m.view.name}
     </GoRow>
   );

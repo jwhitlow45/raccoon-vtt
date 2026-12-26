@@ -9,16 +9,15 @@ import { theme } from "../lib/theme.ts";
 export type TagTone = "success" | "warning" | "danger" | "muted" | "turn";
 
 /**
- * A Tag's outline and text, on a solid `bg` fill. The fill is solid, so
- * the text reads the same on any row, the tinted turn row included, and
- * each text color is checked against `bg` at 4.5:1 (controls.test.ts).
+ * A Tag's text. It stands on the row itself, so each color is checked at
+ * 4.5:1 against every ground a tag stands on (controls.test.ts).
  */
-export const TAG_TONES: Record<TagTone, { outline: string; text: string }> = {
-  success: { outline: theme.color.success, text: theme.color.success },
-  warning: { outline: theme.color.warning, text: theme.color.warning },
-  danger: { outline: theme.color.danger, text: theme.color.dangerText },
-  muted: { outline: theme.color.border, text: theme.color.textMuted },
-  turn: { outline: theme.color.accentSoft, text: theme.color.accentSoft },
+export const TAG_TONES: Record<TagTone, { text: string }> = {
+  success: { text: theme.color.success },
+  warning: { text: theme.color.warning },
+  danger: { text: theme.color.dangerText },
+  muted: { text: theme.color.textMuted },
+  turn: { text: theme.color.accentSoft },
 };
 
 export type NoticeTone = "info" | "warning" | "danger" | "highlight";

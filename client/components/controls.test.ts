@@ -2,9 +2,9 @@ import "./testing/register.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
-import { accentFor, contrast } from "../lib/accent.ts";
+import { accentFor, contrast, mix } from "../lib/accent.ts";
 import { MEMBER_COLORS, PALETTES, SCHEMES, theme } from "../lib/theme.ts";
-import { NOTICE_TONES, TAG_TONES } from "./tones.ts";
+import { NOTICE_TONES, TAG_TONES, type TagTone } from "./tones.ts";
 import { tokenPattern, tokenValue } from "./testing/tokenPattern.ts";
 
 const { createElement } = await import("react");
@@ -17,6 +17,7 @@ const { Chip } = await import("./Chip.tsx");
 const { Field, Input, Select } = await import("./Field.tsx");
 const { Row } = await import("./Row.tsx");
 const { SettingRow } = await import("./SettingRow.tsx");
+const { Tag } = await import("./Tag.tsx");
 const { RadioCards } = await import("./RadioCards.tsx");
 const { PlayersSeeChoice } = await import("../features/vision/PlayersSee.tsx");
 
@@ -25,6 +26,12 @@ const html = renderToStaticMarkup;
 /** The radio inputs in some markup, with their attributes. */
 function radios(markup: string): string[] {
   return [...markup.matchAll(/<input type="radio"[^>]*>/g)].map((m) => m[0]);
+}
+
+/** A tint, "rgba(247, 223, 0, 0.14)", as it draws over a ground. */
+function tinted(ground: string, tint: string): string {
+  const [r, g, b, a] = tint.match(/[\d.]+/g)!.map(Number);
+  return mix(ground, `#${[r!, g!, b!].map((v) => v.toString(16).padStart(2, "0")).join("")}`, a!);
 }
 
 /** A seeded generator, as accent.test.ts uses, so a failing case comes back the same every run. */
@@ -255,13 +262,34 @@ describe("Switch", () => {
 for (const scheme of SCHEMES) {
   describe(`tones, ${scheme}`, () => {
     const value = (token: string) => tokenValue(token, scheme);
-    const bg = PALETTES[scheme].bg;
+    const { bg, surface, surfaceRaised } = PALETTES[scheme];
     for (const [tone, colors] of Object.entries(TAG_TONES)) {
-      test(`a ${tone} tag's text reads at 4.5:1 on its bg fill`, () => {
-        const ratio = contrast(value(colors.text), bg);
-        assert.ok(ratio >= 4.5, `${tone}: ${value(colors.text)} on ${bg} reads ${ratio.toFixed(2)}`);
+      test(`a ${tone} tag's text reads at 4.5:1 on the page, a panel and a raised card, since it has no fill of its own`, () => {
+        for (const ground of [bg, surface, surfaceRaised]) {
+          const ratio = contrast(value(colors.text), ground);
+          assert.ok(ratio >= 4.5, `${tone}: ${value(colors.text)} on ${ground} reads ${ratio.toFixed(2)}`);
+        }
       });
     }
+
+    test("the tags of a chosen row, Players here on a scene and a known form's mark, read at 4.5:1 on any member's tint", () => {
+      for (const tone of ["turn", "muted"] as const) {
+        for (const color of MEMBER_COLORS) {
+          const ground = tinted(surface, accentFor(color, scheme).tint);
+          const ratio = contrast(value(TAG_TONES[tone].text), ground);
+          assert.ok(ratio >= 4.5, `${tone} on ${color}'s tint, ${ground}, reads ${ratio.toFixed(2)}`);
+        }
+      }
+    });
+
+    test("a tag is words in its tone, with no outline and no fill", () => {
+      for (const tone of Object.keys(TAG_TONES) as TagTone[]) {
+        const markup = html(createElement(Tag, { tone, icon: "locked", children: "Locked" }));
+        assert.match(markup, new RegExp(`^<span style="[^"]*;color:${TAG_TONES[tone].text.replace(/[()]/g, "\\$&")};`));
+        assert.doesNotMatch(markup, /border|background|padding|box-shadow/);
+        assert.match(markup, /<svg/);
+      }
+    });
 
     for (const [tone, colors] of Object.entries(NOTICE_TONES)) {
       test(`a ${tone} notice's text reads at 4.5:1 on its fill`, () => {

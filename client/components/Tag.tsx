@@ -5,12 +5,16 @@ import { TAG_TONES, type TagTone } from "./tones.ts";
 
 export type { TagTone } from "./tones.ts";
 
+/** Between two tags on one line, or a tag and other quiet words, so they read as two. */
+export const TAGS_GAP = theme.space(3);
+
 /**
  * A read-only status (docs/design/design-v1-visual.md 2.3): "Healthy", "Online",
- * "Under fog", "Players here", a legendary counter. A pill with a solid
- * `bg` fill and a 1 px outline in its tone, 13 px weight 600, or 11 px in
- * dense rows such as the tracker's counters. It is not a control, so it
- * needs no 44 px target, and it never wears the accent.
+ * "Under fog", "Players here", a legendary counter. Plain words in the color
+ * of its tone, 13 px weight 600, or 11 px in dense rows. It is not a
+ * control, so it has no outline and no fill, which only what takes a press
+ * has, and it never wears the accent. With no edge of its own it stands 8 px
+ * after a name, and `TAGS_GAP` from another tag.
  */
 export function Tag(props: {
   tone?: TagTone;
@@ -43,10 +47,6 @@ export function Tag(props: {
         alignItems: "center",
         flex: cut !== undefined ? "0 1 auto" : "none",
         ...(cut !== undefined ? { minWidth: 0, maxWidth: cut } : {}),
-        padding: `1px ${theme.space(2)}px`,
-        borderRadius: theme.radius.pill,
-        border: `${theme.line.border}px solid ${tone.outline}`,
-        background: theme.color.bg,
         color: tone.text,
         fontSize: props.dense ? theme.font.tiny : theme.font.small,
         fontWeight: theme.weight.strong,
