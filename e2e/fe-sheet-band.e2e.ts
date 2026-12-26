@@ -486,7 +486,9 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
   test("qb-2. at 1180 x 820 the band keeps its box as the panel scrolls to Uses, with nothing of the sheet over it, and rests right under the roll header after a roll", async () => {
     await at(dm, TABLET);
     const panel = await panelOf(dm, run.lirael, "Lirael");
+    // With both open the panel is longer than its room, and Uses stands well down in it.
     await openGroup(panel, "Uses and rest");
+    await openStatBlock(panel);
     const start = await measured(panel);
     assert.equal(start.sticks, true, "the band does not stick at 1180 x 820");
     const uses = panel.getByRole("heading", { name: "Uses", exact: true }).first();
@@ -614,6 +616,9 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
     await at(dm, TABLET);
     const panel = await panelOf(dm, run.lirael, "Lirael");
     await openGroup(panel, "Uses and rest");
+    await openStatBlock(panel);
+    // A press on a line out of view scrolls to it, and the first roll is for a panel at its top.
+    await scrollTo(panel, 0);
     /** Applies the amount from the token's window, so it goes from the band with no press in the panel. */
     const goes = async (still: Locator, total: number, where: string) => {
       const from = await place(still);

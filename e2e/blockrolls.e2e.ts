@@ -1063,10 +1063,8 @@ describe("raccoon-vtt rolling from a stat block", { timeout: 900_000 }, () => {
     const loneOpener = characters.locator(`[data-opener="character:${run.loneChar}"]`);
     for (let i = 0; i < 3 && !(await loneOpener.isVisible().catch(() => false)); i++) await dm.getByRole("button", { name: /^Back to / }).first().click();
     await loneOpener.click();
+    await openGroup(characters, "Stat block");
     const lone = characters.locator("[data-pc-stats]");
-    await lone.waitFor();
-    const fold = foldLine(characters, "Stat block");
-    if ((await fold.getAttribute("aria-expanded")) !== "true") await fold.click();
     await text(lone, "a DM's page for a character with no token in view");
     const loneToken = uuidv7();
     await ops.send(tokenOp(loneToken, { kind: "pc", name: "Lone", x: 12, y: 8, disposition: "ally", actor: { ref: run.loneChar } }));
