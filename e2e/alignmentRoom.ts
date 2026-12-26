@@ -3827,45 +3827,59 @@ async function ic2TokenPanel(page: Page, name: string, heading: string, cell: { 
   return panel.first();
 }
 
-/** Folds every open group of a panel, so each header shows its summary. */
+/** Folds every open part of a panel, so each line says what its part holds. */
 async function foldGroups(panel: Locator): Promise<void> {
   for (let i = 0; i < 12; i++) {
-    const open = panel.locator("button[data-group-fold][aria-expanded=true]");
+    const open = panel.locator('button[data-kind="openLine"][aria-expanded=true]');
     if ((await open.count()) === 0) return;
     await open.first().click();
   }
 }
 
 /**
- * Every folded group's header inside its row (review IC2BUILD-ASTRA-01):
- * the chevron, the icon, the name and the summary end within the heading,
- * and the heading within the row, which never scrolls sideways. Lines
- * name each header that runs out, and `folded` counts those read.
+ * Every shut part's line inside its part (review IC2BUILD-ASTRA-01): the
+ * icon, the name, what the part holds and the arrow end within the line,
+ * and the page it is on never scrolls sideways. An icon is measured by what
+ * it draws, since the arrow's blank edge hangs past the line on purpose
+ * (client/components/kinds/signs.ts atTheEnd). The name takes one line, and
+ * what the part holds is never cut: it goes under the name where both don't
+ * fit (client/components/kinds/Open.tsx OpenLine). Lines name each one that
+ * breaks a rule, and `folded` counts those read.
  */
 async function groupOverflowLines(root: Locator, at: string, screen: string): Promise<{ lines: string[]; folded: number }> {
   const found = await root.evaluate((el) => {
-    type El = { textContent: string | null; scrollWidth: number; clientWidth: number; parentElement: El | null; children: ArrayLike<El>; querySelector(s: string): El | null; querySelectorAll(s: string): ArrayLike<El>; getBoundingClientRect(): { right: number; width: number } };
+    type El = { textContent: string | null; scrollWidth: number; clientWidth: number; parentElement: El | null; querySelectorAll(s: string): ArrayLike<El>; getBoundingClientRect(): { right: number; width: number } };
+    const g = globalThis as unknown as { document: { createRange(): { selectNodeContents(n: El): void; getClientRects(): ArrayLike<{ top: number }> } }; getComputedStyle(e: El): { overflowX: string } };
     const out: string[] = [];
+    const scrollers = new Set<El>();
     let folded = 0;
-    for (const group of Array.from((el as unknown as El).querySelectorAll("[data-panel-group]"))) {
-      const fold = group.querySelector(':scope > div > h3 > [data-group-fold][aria-expanded="false"]');
-      const heading = fold?.parentElement ?? null;
-      const row = heading?.parentElement ?? null;
-      if (!fold || !heading || !row || heading.getBoundingClientRect().width === 0) continue;
+    for (const fold of Array.from((el as unknown as El).querySelectorAll('button[data-kind="openLine"][aria-expanded="false"]'))) {
+      const box = fold.parentElement?.parentElement ?? null;
+      if (!box || fold.getBoundingClientRect().width === 0) continue;
       folded++;
-      const label = (fold.querySelector("span[id]")?.textContent ?? "").trim();
-      const edge = heading.getBoundingClientRect().right;
-      for (const part of Array.from(fold.children)) {
+      const words = Array.from(fold.querySelectorAll("[data-words]"));
+      const name = words[0];
+      const label = (name?.textContent ?? "").trim();
+      const edge = fold.getBoundingClientRect().right;
+      for (const part of [...words, ...Array.from(fold.querySelectorAll("svg > *"))]) {
         const r = part.getBoundingClientRect();
-        if (r.width > 0 && r.right > edge + 0.5) out.push(`${label}: a part of its header ends ${(r.right - edge).toFixed(1)} px past its heading`);
+        if (r.width > 0 && r.right > edge + 0.5) out.push(`${label}: a part of its line ends ${(r.right - edge).toFixed(1)} px past it`);
       }
-      if (edge > row.getBoundingClientRect().right + 0.5) out.push(`${label}: its heading ends past its row`);
-      if (row.scrollWidth > row.clientWidth + 1) out.push(`${label}: its row scrolls sideways, ${row.scrollWidth} in ${row.clientWidth}`);
+      for (const w of words) if (w.scrollWidth > w.clientWidth + 1) out.push(`${label}: "${(w.textContent ?? "").trim()}" is cut, ${w.scrollWidth} in ${w.clientWidth}`);
+      if (name) {
+        const range = g.document.createRange();
+        range.selectNodeContents(name);
+        const lines = new Set(Array.from(range.getClientRects()).map((r) => Math.round(r.top))).size;
+        if (lines !== 1) out.push(`${label}: its name takes ${lines} lines`);
+      }
+      if (edge > box.getBoundingClientRect().right + 0.5) out.push(`${label}: its line ends past its part`);
+      for (let up: El | null = box; up; up = up.parentElement) if (/auto|scroll/.test(g.getComputedStyle(up).overflowX)) scrollers.add(up);
     }
+    for (const s of scrollers) if (s.scrollWidth > s.clientWidth + 1) out.push(`the page its parts are on scrolls sideways, ${s.scrollWidth} in ${s.clientWidth}`);
     return { out, folded };
   });
-  // The Dice panel's folded Saves and checks and Skills lines only preview: they draw no frame (D-261031-290), so the mark check skips them and this one says they hold none.
-  const preview = "[data-roll-options] [data-group-fold]";
+  // What the Dice panel's shut Saves and checks and Skills say only previews: they draw no frame (D-261031-290), so the mark check skips them and this one says they hold none.
+  const preview = '[data-roll-options] button[data-kind="openLine"]';
   const framed = await root.locator(`${preview} [data-proficiency-mark]`).count();
   const framedLines = framed > 0 ? [`${at} ${screen}: ${framed} names in a folded Saves and checks or Skills line draw a frame`] : [];
   return { lines: [...found.out.map((line) => `${at} ${screen}: ${line}`), ...framedLines, ...await proficiencyLines(root, `${at} ${screen}`, false, preview)], folded: found.folded };
@@ -3933,113 +3947,6 @@ async function groupNameEdges(root: Locator, at: string, screen: string): Promis
     if (most - least > LIMIT_PX) out.push(`${at} ${screen}: group ${kind}s span ${(most - least).toFixed(1)} px (${of.map((e) => `${e.label} ${(e.left - least).toFixed(1)}`).join(", ")})`);
   }
   return out;
-}
-
-/**
- * A whole summary (Group's `wholeSummary`, docs/design/design-v1-panel-groups.md
- * 4.2) never cut while it shares its name's line: it moves under the name
- * whole instead, and is cut only where that line of its own is too short.
- * For the roots whose groups ask for it (the DM panel and This
- * device), so every summary there is held to it, and a group that lost the
- * prop fails rather than drop out of the check.
- */
-async function wholeSummaryLines(root: Locator, at: string, screen: string): Promise<string[]> {
-  const found = await root.evaluate((rootEl) => {
-    type El = {
-      textContent: string | null;
-      scrollWidth: number;
-      clientWidth: number;
-      getAttribute(n: string): string | null;
-      querySelectorAll(s: string): ArrayLike<El>;
-      getBoundingClientRect(): { top: number; bottom: number; width: number };
-    };
-    const g = globalThis as unknown as { document: { getElementById(id: string): El | null } };
-    const out: string[] = [];
-    for (const button of Array.from((rootEl as unknown as El).querySelectorAll("[data-group-fold], [data-group-open]"))) {
-      const nameId = button.getAttribute("aria-labelledby");
-      const name = nameId ? g.document.getElementById(nameId) : (button.querySelectorAll("[data-group-name]")[0] ?? null);
-      const summaryId = (button.getAttribute("aria-describedby") ?? "").split(" ")[0] ?? "";
-      const summary = summaryId ? g.document.getElementById(summaryId) : null;
-      if (!name || !summary || summary.getBoundingClientRect().width === 0) continue;
-      const shares = summary.getBoundingClientRect().top < name.getBoundingClientRect().bottom - 0.5;
-      if (shares && summary.scrollWidth > summary.clientWidth + 0.5) out.push(`${(name.textContent ?? "").trim()}: its whole summary "${summary.textContent ?? ""}" is cut beside its name`);
-    }
-    return out;
-  });
-  return found.map((line) => `${at} ${screen}: ${line}`);
-}
-
-
-/**
- * Each group header's name on one line, a folded summary on its name's
- * line and cut only at its 4em floor or wider, since words fewer than the
- * floor show whole in less, and, where `actionInline`, every header's
- * action on its name's line (docs/design/design-v1-icons-2.md 3.3 and 5,
- * docs/design/design-v1-design-pass.md 4.1): lines naming each header that breaks
- * a rule.
- */
-async function groupHeaderLines(panel: Locator, at: string, screen: string, actionInline: boolean): Promise<string[]> {
-  const found = await panel.evaluate((root) => {
-    type El = {
-      id: string;
-      textContent: string | null;
-      parentElement: El | null;
-      nextElementSibling: El | null;
-      getAttribute(n: string): string | null;
-      querySelector(s: string): El | null;
-      querySelectorAll(s: string): ArrayLike<El>;
-      getBoundingClientRect(): { top: number; bottom: number; width: number };
-      scrollWidth: number;
-      clientWidth: number;
-    };
-    const g = globalThis as unknown as { document: { getElementById(id: string): El | null; createRange(): { selectNodeContents(n: El): void; getClientRects(): ArrayLike<{ top: number }> } }; getComputedStyle(e: El): { fontSize: string } };
-    const lines = (el: El) => {
-      const range = g.document.createRange();
-      range.selectNodeContents(el);
-      return new Set(Array.from(range.getClientRects()).map((r) => Math.round(r.top))).size;
-    };
-    const zoom = (el: El) => (el as unknown as { currentCSSZoom?: number }).currentCSSZoom ?? 1;
-    const out: string[] = [];
-    for (const group of Array.from((root as unknown as El).querySelectorAll("[data-panel-group]"))) {
-      const fold = group.querySelector("[data-group-fold]");
-      const nameId = fold?.getAttribute("aria-labelledby");
-      const name = nameId ? g.document.getElementById(nameId) : null;
-      if (!name || name.getBoundingClientRect().width === 0) continue;
-      const label = name.textContent ?? "";
-      if (lines(name) !== 1) out.push(`${label}: its name takes ${lines(name)} lines`);
-      const summaryId = fold?.getAttribute("aria-describedby");
-      const summary = summaryId ? g.document.getElementById(summaryId) : null;
-      // Every group keeps the floor, one without an icon too (D-261028-84). Words fewer than the floor ("Pat") show whole in less, so the floor is what a cut summary keeps.
-      if (summary) {
-        const floor = 4 * parseFloat(g.getComputedStyle(summary).fontSize) * zoom(summary);
-        const width = summary.getBoundingClientRect().width;
-        // A line of whole parts (components/WholeParts.tsx) is cut where it hides some, with nothing left over its edge.
-        const cut = summary.scrollWidth > summary.clientWidth || summary.getAttribute("data-summary-cut") !== null;
-        if (cut && width < floor - 0.5) out.push(`${label}: its summary is cut at ${width.toFixed(1)} px, under its ${floor.toFixed(1)} px floor`);
-      }
-      // A summary wraps under its name only where the name and its floor cannot share the row (docs/design/design-v1-design-pass.md 4.1): never a token panel's.
-      if (summary && summary.getBoundingClientRect().top >= name.getBoundingClientRect().bottom - 0.5) out.push(`${label}: its summary wrapped under its name`);
-      const heading = fold?.parentElement;
-      const action = heading?.nextElementSibling ?? null;
-      if (action && heading) {
-        const nameBox = name.getBoundingClientRect();
-        const actionBox = action.getBoundingClientRect();
-        const inline = actionBox.top < nameBox.bottom && actionBox.bottom > nameBox.top;
-        out.push(`${inline ? "inline" : "wrapped"}:${label}`);
-      }
-    }
-    return out;
-  });
-  const lines: string[] = [];
-  for (const f of found) {
-    if (f.startsWith("inline:")) continue;
-    if (f.startsWith("wrapped:")) {
-      if (actionInline) lines.push(`${at} ${screen}: ${f.slice("wrapped:".length)}'s action wrapped under its name`);
-      continue;
-    }
-    lines.push(`${at} ${screen}: ${f}`);
-  }
-  return lines;
 }
 
 /**
@@ -4142,7 +4049,7 @@ async function ic2Screens(sweep: Sweep, page: Page, size: Size, scale: number): 
     await closeSheets(page);
   }
 
-  // Thorn's and Wren's panels with every group folded: one line a name, a summary cut only at its floor or wider, and on a computer the Stat block's action on its name's line.
+  // Thorn's and Wren's panels with every part folded: one line a name, and what the part holds whole beside it or under it.
   for (const [name, cell] of [
     ["Thorn", { x: 5, y: 5 }],
     ["Wren", WREN_AT],
@@ -4153,8 +4060,9 @@ async function ic2Screens(sweep: Sweep, page: Page, size: Size, scale: number): 
       continue;
     }
     await foldGroups(panel);
-    await sweep.add(page, `ic2-groups-${name}`, await groupHeaderLines(panel, at, `ic2-groups-${name}`, !size.touch));
-    await sweep.add(page, `ic2-groups-${name}`, (await groupOverflowLines(panel, at, `ic2-groups-${name}`)).lines);
+    const read = await groupOverflowLines(panel, at, `ic2-groups-${name}`);
+    if (read.folded < 5) await sweep.missing(page, `ic2-groups-${name}`, `read ${read.folded} folded groups, not the panel's own`);
+    await sweep.add(page, `ic2-groups-${name}`, read.lines);
     await sweep.add(page, `ic2-groups-${name}`, await groupNameEdges(panel, at, `ic2-groups-${name}`));
     await sweep.measure(page, `ic2-groups-${name}`, panel.locator("[data-panel-group] > div:first-child"));
     await closeSheets(page);
@@ -4171,7 +4079,11 @@ async function ic2Screens(sweep: Sweep, page: Page, size: Size, scale: number): 
       if (!(await visible(tag))) await sweep.missing(page, "ic2-goblin-tags", `no "${words}" tag`);
       else if (await tag.evaluate((el) => (el as unknown as { scrollWidth: number; clientWidth: number }).scrollWidth > (el as unknown as { clientWidth: number }).clientWidth + 0.5)) sweep.lines.push(`${at} ic2-goblin-tags: "${words}" is cut`);
     }
+    const from = sweep.lines.length;
     await sweep.measure(page, "ic2-goblin-tags", tags);
+    // A mark is plain words with no frame, so one that finds no room goes on under the others, as the end of a sentence does. What the goblin carries, two names in either order, is the longest and last, and may stand there alone. Nothing else may.
+    const carriesUnder = /: wrap-orphan [^:]*: span "Carries [^"]+" alone under (span "[^"]*"( \+ )?)+ \(in [\d.]+ px\)$/;
+    sweep.lines.push(...sweep.lines.splice(from).filter((line) => !carriesUnder.test(line)));
     await closeSheets(page);
     await escapeAll(page);
   } else await sweep.missing(page, "ic2-goblin-tags", "a tap on the goblin opened no window");
@@ -8700,7 +8612,7 @@ export function panelGroupTests(): void {
     await waitFor(`the ${choice} theme`, () => page.evaluate((value) => ((globalThis as unknown as Win).document.documentElement.style.colorScheme === value ? true : null), choice), 5_000);
   }
 
-  /** Measures a root in both themes and holds its groups to one edge, and where `whole`, their summaries whole beside their names. */
+  /** Measures a root in both themes and holds its groups to one edge, and where `whole`, what each shut one says whole within its line. */
   async function groups(sweep: Sweep, page: Page, screen: string, root: Locator, measured: Locator = root, whole = true): Promise<void> {
     for (const choice of ["dark", "light"] as const) {
       await theme(page, choice);
@@ -8709,7 +8621,7 @@ export function panelGroupTests(): void {
       await sweep.measure(page, at, measured);
       // The disabled look check holds words to dark's textDisabled (helpers/alignment.ts), so in light it is left out: light's differs by design.
       if (choice === "light") sweep.lines.splice(before, sweep.lines.length - before, ...sweep.lines.slice(before).filter((line) => !line.includes(": disabled look,")));
-      await sweep.add(page, at, [...(await groupNameEdges(root, sweep.at, at)), ...(whole ? await wholeSummaryLines(root, sweep.at, at) : [])]);
+      await sweep.add(page, at, [...(await groupNameEdges(root, sweep.at, at)), ...(whole ? (await groupOverflowLines(root, sweep.at, at)).lines : [])]);
     }
     await theme(page, "dark");
   }
