@@ -8,6 +8,7 @@ import sharp from "sharp";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page, type WebSocketRoute } from "playwright-core";
 import { ConsoleWatch, OpSocket, reopenRoom, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { addSound } from "./soundRoom.ts";
+import { RISEN_MS } from "../client/lib/pressAgain.ts";
 
 /**
  * The top bar's give-way and Next (docs/design/design-v1-qol.md 4 and 8,
@@ -384,6 +385,8 @@ describe("The top bar's give-way and Next", { concurrency: false }, () => {
     const fit = await partsHold(dm, ["faces:5", "turn-name"], [], "five faces at 1500");
     assert.ok(fit.overflow <= 1, `the row overflows by ${fit.overflow} px`);
     await shots.take(dm, "qc-11-turn-chip-1500");
+    // This run's own socket began the turn, not the page, and such a turn takes no press for its first half second (client/features/encounter/turnPress.ts).
+    await dm.waitForTimeout(RISEN_MS + 100);
     for (const at of ["1500", "390"] as const) {
       if (at === "390") {
         await dm.setViewportSize(PHONE);
