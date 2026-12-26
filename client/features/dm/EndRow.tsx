@@ -9,13 +9,14 @@ import { theme } from "../../lib/theme.ts";
  * places.
  *
  * `value` is for words that are a short value the control changes, such as
- * two times. They wrap in the room beside it, and it never goes under them,
- * where it would read as another row's.
+ * two times. They wrap in the room beside it, in lines of one length, so no
+ * lone "PM" stands under a time. The control never goes under them, where it
+ * would read as another row's.
  */
 export function EndRow(props: { children?: ReactNode; end: ReactNode; value?: boolean }) {
   return (
     <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-end", gap: `${theme.space(2)}px ${theme.space(3)}px`, minWidth: 0 }}>
-      {props.children === undefined ? null : <div style={props.value ? { flex: "1 1 0", minWidth: "min-content" } : { flex: "1 1 180px", minWidth: 0 }}>{props.children}</div>}
+      {props.children === undefined ? null : <div style={props.value ? { flex: "1 1 0", minWidth: "min-content", textWrap: "balance" } : { flex: "1 1 180px", minWidth: 0 }}>{props.children}</div>}
       {props.end}
     </div>
   );
