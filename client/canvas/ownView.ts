@@ -47,7 +47,7 @@ export function inView(live: Live, clear: Insets, view: View): Live {
 /** A camera on a floor, in the view shown. */
 type Spot = { floor: string; camera: Camera };
 
-/** The DM's own view, and what this screen's camera was as the app took the map from it, null once the view has turned since. */
+/** The DM's own view, and what this screen's camera was as the app took the map from it, null once the view has turned since and for a map that has stood where it opened. */
 type Left = Spot & { screen: Camera | null };
 
 /**
@@ -109,18 +109,20 @@ export class OwnView {
    * After this app has taken this map somewhere without the others, a zoom
    * is no word on where to look. They zoom by its factor where they are, so
    * that nothing tells them what the DM was shown, a creature or a trap,
-   * until the DM drags the map, fits it or brings everyone here.
+   * until the DM drags the map, fits it or brings everyone here. The view a
+   * scene opens on is such a place too: the others are sent one of their own.
    */
   grips({ floor, live, clear }: Place, cam: Camera, { others, factor, drags }: Grip, least: number, keep: (c: Camera, was: Camera, clear: Insets) => Camera): boolean {
     const was = this.theirs(live.camera, () => others);
     const scale = clampScale(others.scale * factor, Math.min(least, others.scale));
     const still = heldCamera(cam, live.camera);
-    if (this.#left && !drags) {
+    const left = this.#left ?? (this.#byHand ? null : { floor, camera: was, screen: null });
+    if (left && !drags) {
       // On another floor nothing goes out before the map is back on theirs.
-      if (this.#left.floor !== floor || scale === was.scale) return !still;
+      if (left.floor !== floor || scale === was.scale) return !still;
       const within = clear(false);
       const { at, stand } = this.#stand({ ...live, camera: was }, within);
-      this.#left = { ...this.#left, camera: keep(cameraAt(at, stand, scale), was, within) };
+      this.#left = { ...left, camera: keep(cameraAt(at, stand, scale), was, within) };
       [this.#byHand, this.#whole] = [true, false];
       return true;
     }

@@ -297,6 +297,35 @@ test("after this app has taken the map from the others a zoom is theirs too, whe
   near(screenToView(own.goes(mine), clearSpot), screenToView(mine, clearSpot), "and the zoom after it");
 });
 
+test("the first zoom on the view a scene opened on is the others' where they are, and the first drag brings them along", () => {
+  const own = new OwnView();
+  own.moves("opens", "ground", null, cam(-900));
+  const [first, spot] = [cam(-140), { x: 8, y: 9 }];
+  own.sends(spot);
+  let mine = cam(-900);
+  const hand = (to: Camera, factor: number, drags = false) => {
+    const moves = own.grips({ ...at(0), live: { ...at(0).live, camera: mine } }, to, { others: own.theirs(mine, () => first), factor, drags }, 5, free);
+    mine = to;
+    return moves;
+  };
+  assert.ok(hand({ ...mine, x: mine.x + 5 }, 1), "the slip of a tap");
+  assert.ok(own.read(at(-895)).unmoved, "moves the DM's own map alone");
+  assert.ok(hand(zoomAt(mine, { x: 300, y: 90 }, 1.5, 5), 1.5));
+  const sent = own.read({ ...at(0), live: { ...at(0).live, camera: mine } });
+  assert.deepEqual([sent.unmoved, sent.middle(), sent.live.camera.scale], [false, spot, 49.5]);
+  near(screenToView(sent.live.camera, barsSpot), spot, "the middle they were sent, though the first view stops short of it at the map's edge");
+  // Sent anew after a window has opened over it, and zoomed once more.
+  own.sends(sent.middle());
+  assert.ok(hand(zoomAt(mine, { x: 20, y: 700 }, 0.5, 5), 0.5));
+  near(screenToView(own.goes(mine), barsSpot), spot, "and the next zoom");
+  assert.ok(hand({ ...mine, x: mine.x + 30 }, 1, true));
+  near(screenToView(own.goes(mine), clearSpot), screenToView(mine, clearSpot), "a drag");
+  own.moves("hand", "ground", mine, cam(-500));
+  mine = cam(-500);
+  assert.ok(hand(zoomAt(mine, { x: 300, y: 90 }, 1.5, 5), 1.5));
+  near(screenToView(own.goes(mine), clearSpot), screenToView(mine, clearSpot), "a scene that opens on its saved view is the DM's own from the start");
+});
+
 test("Bring everyone here takes the others to the middle of the DM's map at the zoom they have, and the next zoom goes on from there", () => {
   const own = moved();
   own.moves("hand", "ground", cam(-100), { cam: cam(-100), out: { x: 9, y: 9, scale: 54 } });

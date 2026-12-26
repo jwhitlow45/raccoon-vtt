@@ -1069,7 +1069,7 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
     }
   });
 
-  test("4p. the first zoom of a hand goes out alike with a hidden creature selected, which the DM's own map stands by, and with none", async () => {
+  test("4p. the first zoom of a hand leaves the players' maps on the party and goes out alike with a hidden creature selected, which the DM's own map stands by, and with none", async () => {
     const [mine, lurker] = [uuidv7(), uuidv7()];
     await thornOn(scenes.pit, mine, { x: 4, y: 2 });
     await token(scenes.pit, lurker, "Lurker", { x: 15, y: 11 }, { visibility: "dm" });
@@ -1086,9 +1086,11 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
         const own = (await shownCamera(dm)).scale;
         await dm.waitForTimeout(400);
         const from = dmSocket.sent.length;
-        await dm.mouse.move(LAPTOP.width / 2, LAPTOP.height / 2);
+        await dm.mouse.move(LAPTOP.width / 2 + 250, LAPTOP.height / 2 + 150);
         await dm.mouse.wheel(0, -60);
         const sent = await waitFor("the zoom goes out", () => sentSince(from).find((e) => e.k === "focus") ?? null);
+        near(sent.x!, 4.5, 0.01, "the party's middle across");
+        near(sent.y!, 2.5, 0.01, "and down");
         return { own, sent: sent.zoom! };
       };
       const [none, hidden] = [await goes(false), await goes(true)];

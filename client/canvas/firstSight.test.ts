@@ -119,7 +119,7 @@ class Page {
   lowPower = false;
   /** A token's window over the foot of this screen's map. */
   window = false;
-  /** Whether this app has taken this map from the others' since the DM last dragged it, fitted it or put it somewhere, and has not brought it back. */
+  /** Whether this app has taken this map from the others' since the DM last dragged it, fitted it or put it somewhere, and has not brought it back. A zoom on the view a scene opened on counts too. */
   held = false;
   /** Where the DM left this map then, null once the others have changed since. */
   #leftAt: { floor: string; camera: Camera } | null = null;
@@ -380,10 +380,12 @@ class Page {
     const keep = (c: Camera, was: Camera, clear = this.bars) => keepInView(c, this.size, this.#scene.bounds, clear, 64, was, groundMapOf(this.view));
     const cam = keep(move.cam, from);
     const was = this.others;
+    const opened = !this.stand.moved;
     if (!this.#own.grips(this.#place(), cam, move.grip, this.#end(true), keep)) return false;
     this.#was = was;
     this.#fitted.current = null;
     this.#leftAt = null;
+    if (opened) this.held = !move.grip.drags;
     if (!heldCamera(cam, from)) this.#cam.current = cam;
     return true;
   }
@@ -1546,7 +1548,7 @@ describe("a hand on a map over a hill that only the DM knows of", () => {
 const MOVES = ["hand", "hand", "hand", "hand", "hand", "hand", "hand", "hand", "hand", "turn", "row", "find", "view", "size", "bars", "fit", "share", "power", "select", "secrets", "window", "place", "bring", "place", "pane", "opens", "shuts", "hidden", "up"] as const;
 
 test("whatever the DM and this app do in turn, a hand's move takes the others to the middle of the DM's map as its camera stands, at a zoom that says nothing of what only the DM knows", () => {
-  const seen = { zooms: 0, middles: 0, past: 0, alike: 0, raised: 0, looks: 0, further: 0, unshared: 0, first: 0, held: 0, slips: 0, brought: 0 };
+  const seen = { zooms: 0, middles: 0, past: 0, alike: 0, raised: 0, looks: 0, further: 0, unshared: 0, first: 0, opened: 0, held: 0, slips: 0, brought: 0 };
   for (let seed = 1; seed <= 3000; seed++) {
     const r = rng(seed);
     const [size, view, shared, bounds] = [pick(r, SIZES), pick(r, [isometric(0), isometric(1), isometric(2)]), chance(r, 0.5), pick(r, [{ w: 30, h: 20 }, { w: 20, h: 16 }])];
@@ -1582,6 +1584,7 @@ test("whatever the DM and this app do in turn, a hand's move takes the others to
             if (page.stand.whole) assert.equal(page.others.scale, zooms[j], what);
             assert.ok(Math.hypot(place.x - had[j]!.x, place.y - had[j]!.y) < 1e-6, `${what}: a zoom on a map the app has moved, or a tap's slip on the whole map, took the others to ${place.x}, ${place.y}`);
             seen[page.held ? "held" : "slips"]++;
+            if (page.held && ![a, b][j]!.moved && page.stand.moved) seen.opened++;
             return;
           }
           assert.ok(page.astray < 0.01, `${what}: ${page.astray} squares from the DM's middle`);
@@ -1648,7 +1651,7 @@ test("whatever the DM and this app do in turn, a hand's move takes the others to
       if (!dm.shared) seen.unshared++;
     }
   }
-  for (const [what, least] of Object.entries({ zooms: 30_000, middles: 20_000, past: 1000, alike: 100, raised: 500, looks: 800, further: 1500, unshared: 15_000, first: 1500, held: 300, slips: 5, brought: 1000 })) assert.ok(seen[what as keyof typeof seen] > least, `${what}: ${JSON.stringify(seen)}`);
+  for (const [what, least] of Object.entries({ zooms: 30_000, middles: 20_000, past: 1000, alike: 100, raised: 500, looks: 800, further: 1500, unshared: 15_000, first: 1500, opened: 1500, held: 300, slips: 5, brought: 1000 })) assert.ok(seen[what as keyof typeof seen] > least, `${what}: ${JSON.stringify(seen)}`);
 });
 
 test("Fit the map or a scene's saved view, and every hand after it, send one place and one zoom, or all of the floor, whether a hill that only the DM knows of stands at the back, in the middle or nowhere", () => {
