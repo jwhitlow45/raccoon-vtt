@@ -138,23 +138,36 @@ function actor(hp = 20) {
 }
 
 /**
- * How far an alert card shows over the bar, in CSS px, 0 where it keeps
- * above it: the card's bottom as its column clips it, less the bar's top.
+ * How far an alert card shows over the bar once both stand still, in CSS px,
+ * 0 where it keeps above it: the card's bottom as its column clips it, less
+ * the bar's top. The column takes its end from the card's measured height,
+ * so for a frame or two after a new line the card can stand over the bar.
  */
 async function overBar(card: Locator, bar: Locator): Promise<number> {
-  const barTop = (await bar.boundingBox())!.y;
-  const bottom = await card.evaluate((el) => {
-    type Box = { bottom: number };
-    type Node = { getBoundingClientRect(): Box; parentElement: Node | null };
-    const g = globalThis as unknown as { getComputedStyle(n: Node): { overflowY: string; paddingBottom: string } };
-    let shown = (el as unknown as Node).getBoundingClientRect().bottom;
-    for (let box = (el as unknown as Node).parentElement; box; box = box.parentElement) {
-      const style = g.getComputedStyle(box);
-      if (style.overflowY === "auto" || style.overflowY === "scroll") shown = Math.min(shown, box.getBoundingClientRect().bottom - (parseFloat(style.paddingBottom) || 0));
-    }
-    return shown;
+  const read = async () => {
+    const barTop = (await bar.boundingBox())!.y;
+    const bottom = await card.evaluate((el) => {
+      type Box = { bottom: number };
+      type Node = { getBoundingClientRect(): Box; parentElement: Node | null };
+      const g = globalThis as unknown as { getComputedStyle(n: Node): { overflowY: string; paddingBottom: string } };
+      let shown = (el as unknown as Node).getBoundingClientRect().bottom;
+      for (let box = (el as unknown as Node).parentElement; box; box = box.parentElement) {
+        const style = g.getComputedStyle(box);
+        if (style.overflowY === "auto" || style.overflowY === "scroll") shown = Math.min(shown, box.getBoundingClientRect().bottom - (parseFloat(style.paddingBottom) || 0));
+      }
+      return shown;
+    });
+    return bottom - barTop;
+  };
+  let last = await read();
+  await waitFor("the card and the bar at rest", async () => {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const now = await read();
+    const still = now === last;
+    last = now;
+    return still || null;
   });
-  return Math.max(0, Math.round((bottom - barTop) * 10) / 10);
+  return Math.max(0, Math.round(last * 10) / 10);
 }
 
 /** Sets the window and the interface size, then loads the room again. */
