@@ -140,7 +140,7 @@ async function table(start: { ids: string[]; form?: Form; draft?: HpDraft; appli
       // A press on the radio that is on already is no change, which the test page would report as one.
       if (radio) return radio.checked ? undefined : pointer(radio);
       await pointer(box()!);
-      const line = page.querySelectorAll('[role="menuitemradio"]').find((el) => HP_WAYS.some((w) => w.mode === mode && (w.name ?? w.label) === words(el)));
+      const line = page.querySelectorAll('[role="menuitemradio"]').find((el) => HP_WAYS.some((w) => w.mode === mode && w.label === words(el)));
       assert.ok(line, `${mode} in the list`);
       await pointer(line, { at: (clock += 1_000) });
     },

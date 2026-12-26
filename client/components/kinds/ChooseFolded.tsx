@@ -15,10 +15,10 @@ import { SIGNS } from "./signs.ts";
  * The pick costs two taps this way, so it stands only where the frame can't.
  *
  * `sign` stands in the box for the word where even that is too long, and the
- * box is then no wider than a finger needs. The list has the words, and the
- * name says them. With nothing picked the box says that, never one of the
- * choices. The pick that stands already closes the list and is no change, as
- * in a ChooseOne.
+ * box is then no wider than a finger needs. The list has the words of the
+ * frame, and the name says them. With nothing picked the box says that, never
+ * one of the choices. The pick that stands already closes the list and is no
+ * change, as in a ChooseOne.
  */
 export function ChooseFolded<V extends string>(props: { label: string; value: V | null; choices: readonly (Choice<V> & { sign: string })[]; short?: boolean; onChange(value: NoInfer<V>): void }) {
   const { choices, value } = props;
@@ -35,7 +35,7 @@ export function ChooseFolded<V extends string>(props: { label: string; value: V 
       <Popover handle={list} side="above" flip bound={screen}>
         <Menu
           label={props.label}
-          sections={[{ key: "choices", items: choices.map((c) => ({ id: c.value, title: name(c), kind: "radio" as const, checked: c === picked, ...(c === picked && c.effect ? { style: ringOf(c.effect) } : null) })) }]}
+          sections={[{ key: "choices", items: choices.map((c) => ({ id: c.value, title: c.label, label: name(c), kind: "radio" as const, checked: c === picked, ...(c === picked && c.effect ? { style: ringOf(c.effect) } : null) })) }]}
           onPick={(id) => {
             const choice = choices.find((c) => c.value === id);
             if (choice && choice !== picked) props.onChange(choice.value);
