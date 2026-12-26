@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import type { Token } from "#shared/model.ts";
-import { SCROLL_FOR_MORE_PX } from "../../canvas/TokenActionBar.tsx";
+import { SCROLL_FOR_MORE_PX } from "../../components/ScrollForMore.tsx";
 import { Empty } from "../../components/Empty.tsx";
 import { ActionRow, ChooseOne, Main, Open, Together } from "../../components/kinds/index.ts";
 import { useDelayed } from "../../components/Loading.tsx";

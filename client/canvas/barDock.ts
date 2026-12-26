@@ -66,7 +66,7 @@ export const BAR_FLOOR = 120;
 export const SUMMARY_ROW = 44;
 /**
  * How tall the column's "Scroll for more" fade stands over its foot
- * (TokenActionBar.tsx SCROLL_FOR_MORE_PX). A bar stacked under the first
+ * (components/ScrollForMore.tsx SCROLL_FOR_MORE_PX). A bar stacked under the first
  * card keeps up to this much more room under it while more cards follow,
  * so the fade lies past the card and never over its last line (firstFoot).
  */

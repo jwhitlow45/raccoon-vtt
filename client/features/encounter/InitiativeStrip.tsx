@@ -12,7 +12,7 @@ import type { RollModeOverride } from "../dice/rollMode.ts";
 import { ProficiencyLabel } from "../../components/ProficiencyMark.tsx";
 import { coversSlot, leaveReader, shownPart, type Drawn } from "../../canvas/covers.ts";
 import { askedAlerts, barDockSlot, CARD_MAX, columnFacts, columnRoom, columnTop, DOCK_MIN_WIDTH, EDGE, placedChrome, raisedRow, SHADOW_ROOM, SUMMARY_ROW, type AskedAlerts, type ColumnFacts } from "../../canvas/barDock.ts";
-import { ScrollForMore } from "../../canvas/TokenActionBar.tsx";
+import { ScrollForMore } from "../../components/ScrollForMore.tsx";
 import { risesAnew, useCardsRise, usePressGuard } from "../../components/rowsInPlace.ts";
 import { useAlertsSummaryEntry } from "../../components/sheetFocus.ts";
 import { useBackClose } from "../../lib/backClose.ts";

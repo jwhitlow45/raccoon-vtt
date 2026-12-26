@@ -13,7 +13,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { ScrollForMore } from "../canvas/TokenActionBar.tsx";
+import { ScrollForMore } from "./ScrollForMore.tsx";
 import { effectiveZoom } from "../features/device/layout.ts";
 import { subscribeUiScale, uiScale } from "../features/device/settings.ts";
 import { useBackClose } from "../lib/backClose.ts";

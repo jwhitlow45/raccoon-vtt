@@ -61,8 +61,8 @@ describe("a turn card in the column: toasts keep under it, the bar and panes ski
     }
   });
 
-  test("the fade's room is the fade's own height (TokenActionBar.tsx SCROLL_FOR_MORE_PX)", async () => {
-    const { SCROLL_FOR_MORE_PX } = await import("./TokenActionBar.tsx");
+  test("the fade's room is the fade's own height (components/ScrollForMore.tsx SCROLL_FOR_MORE_PX)", async () => {
+    const { SCROLL_FOR_MORE_PX } = await import("../components/ScrollForMore.tsx");
     assert.equal(COLUMN_FADE, SCROLL_FOR_MORE_PX);
   });
 

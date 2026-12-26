@@ -1,7 +1,7 @@
 import { createPortal } from "react-dom";
 import { useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { fitToasts, TOAST_MIN, type ToastEdges } from "../canvas/barDock.ts";
-import { SCROLL_FOR_MORE_PX, ScrollForMore } from "../canvas/TokenActionBar.tsx";
+import { SCROLL_FOR_MORE_PX, ScrollForMore } from "../components/ScrollForMore.tsx";
 import { Act, Leave } from "../components/kinds/index.ts";
 import { hasStood, rises } from "../components/rowsInPlace.ts";
 import { NOTICE_TONES } from "../components/tones.ts";
