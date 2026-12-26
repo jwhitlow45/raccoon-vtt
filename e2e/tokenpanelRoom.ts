@@ -453,6 +453,8 @@ export function entryOrder(b: Locator): Promise<string[]> {
 
 /** What whoever may change every part of a creature's HP reads there. */
 export const ENTRY = ["Damage", "Heal", "Temp HP", "Set HP", "HP change", "Apply"];
+/** The same on a short card, whose one box holds the four (canvas/barButtons.ts cardWaysForm). */
+export const ENTRY_SHORT = ["What the number does: Damage", "HP change", "Apply"];
 
 /** The HP entry's two rows show whole inside the bar's box with the bar at its top, so an HP change needs no scroll. */
 export async function entryInView(b: Locator, label: string): Promise<void> {

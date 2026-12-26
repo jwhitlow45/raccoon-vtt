@@ -6,11 +6,11 @@ import { test } from "node:test";
 import type { Locator, Page } from "playwright-core";
 import { INTER_FAMILY } from "../client/lib/interFont.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { applyHp, barControl, expandBar, hpApply, hpWay, multiSelect, openSideTab, pagePoint, waitFor, wholeInReach } from "./harness.ts";
+import { applyHp, barControl, expandBar, hpApply, hpWayBox, multiSelect, openSideTab, pagePoint, waitFor, wholeInReach } from "./harness.ts";
 import { openGroup, previewAs, foldLine, sectionIn } from "./helpers/groups.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { assetRow, chooseStarterWork, starterCounts, starterWork } from "./starterPick.ts";
-import { actor, bar, DESK, dm, dmCdp, dmConsole, dmContext, dmSocket, type El, ENTRY, entryInView, entryOrder, failSrdData, familyOf, fitMap, focused, footprintRect, groupIn, hpPairSideBySide, imageRow, inside, labelUnderFade, LONG_IMMUNITIES, mapBadges, mapLocks, noSideScroll, ops, panelFile, panelOf, partNames, player, playerCdp, playerContext, playerSocket, reactionIn, reactionSays, rectOf, resize, ringsCompact, ringsFull, run, server, settle, setUp, SHEET, shots, speedUnitsWhole, steadyAboveSize, stepperRows, storedFolds, tapToken, tokenPanel, type View } from "./tokenpanelRoom.ts";
+import { actor, bar, DESK, dm, dmCdp, dmConsole, dmContext, dmSocket, type El, ENTRY, ENTRY_SHORT, entryInView, entryOrder, failSrdData, familyOf, fitMap, focused, footprintRect, groupIn, hpPairSideBySide, imageRow, inside, labelUnderFade, LONG_IMMUNITIES, mapBadges, mapLocks, noSideScroll, ops, panelFile, panelOf, partNames, player, playerCdp, playerContext, playerSocket, reactionIn, reactionSays, rectOf, resize, ringsCompact, ringsFull, run, server, settle, setUp, SHEET, shots, speedUnitsWhole, steadyAboveSize, stepperRows, storedFolds, tapToken, tokenPanel, type View } from "./tokenpanelRoom.ts";
 
 /**
  * The token panel, the stat summary and AC on tokens
@@ -229,7 +229,7 @@ panelFile(null, () => {
     await setUp(dm, dmCdp, DESK, null);
   });
 
-  test("1b. a flip to the short layout while the HP field has focus keeps its focus and what was typed, and the entry's order never changes", async () => {
+  test("1b. a flip to the short layout while the HP field has focus keeps its focus and what was typed, and one box before it takes the frame's place", async () => {
     await setUp(dm, dmCdp, DESK, null);
     await tapToken(dm, run.goblin.at);
     const goblin = bar(dm, "Goblin 4");
@@ -239,10 +239,10 @@ panelFile(null, () => {
     await field.fill("3");
     // A shorter window leaves the docked bar under 300 px: the short layout.
     await resize(dm, dmCdp, { width: DESK.width, height: 430 });
-    assert.ok((await rectOf(hpWay(goblin, "Heal"))).bottom <= (await rectOf(field)).top, "the short layout does not draw what a number does over the field");
+    assert.ok((await rectOf(hpWayBox(goblin))).right <= (await rectOf(field)).left, "the short layout does not draw what a number does before the field");
     assert.equal(await field.evaluate((el) => (el as unknown as { ownerDocument: { activeElement: unknown } }).ownerDocument.activeElement === el), true, "the flip dropped the field's focus");
     assert.equal(await field.inputValue(), "3");
-    assert.deepEqual(await entryOrder(goblin), ENTRY);
+    assert.deepEqual(await entryOrder(goblin), ENTRY_SHORT);
     await goblin.focus();
     await resize(dm, dmCdp, { width: DESK.width, height: DESK.height });
     assert.deepEqual(await entryOrder(goblin), ENTRY);
@@ -712,7 +712,7 @@ panelFile(null, () => {
       assert.equal(await more.getAttribute("aria-expanded"), "false", `${size.label}: More stats starts open`);
       assert.ok((await rectOf(more)).top > rows.bottom, "More stats sits under the HP entry");
       assert.equal(await goblin.locator("[data-saves]").count(), 0);
-      assert.deepEqual(await entryOrder(goblin), ENTRY, `${size.label}: the short layout's entry has an order of its own`);
+      assert.deepEqual(await entryOrder(goblin), ENTRY_SHORT, `${size.label}: the short layout's entry has an order of its own`);
       await steadyAboveSize(goblin, `${size.label}, short`);
       await shots.take(dm, `tokenpanel-${size.label.replace(/ /g, "")}-short-bar`);
       await more.click();
