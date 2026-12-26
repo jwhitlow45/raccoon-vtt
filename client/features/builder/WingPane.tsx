@@ -8,7 +8,6 @@ import { Act, ActionRow, Leave, Line, Main, Remove, TurnOnInBar } from "../../co
 import { useDelayed } from "../../components/Loading.tsx";
 import { Help } from "../../components/Panel.tsx";
 import { PaneHeader } from "../../components/SheetHeader.tsx";
-import { useBackClose } from "../../lib/backClose.ts";
 import type { Camera, Insets, Size } from "../../lib/camera.ts";
 import { isComposing } from "../../lib/composing.ts";
 import { isCoarsePointer } from "../../lib/device.ts";
@@ -49,6 +48,7 @@ import { wingBox, wingFit, wingPanePlacement, wingPlace } from "./wingPanePlacem
 import { areaLine, fnv, JOIN_WORDS, judgeJoin, tokenCellsOf, wingBaseOf, wingWarnings, type WingJoin } from "./wingPick.ts";
 import { JOIN_CHANGED, WING_MOVED } from "#shared/rules/wingClear.ts";
 import { pointerWords } from "../../lib/pointerWords.ts";
+import { usePaneBack } from "./usePaneBack.ts";
 
 /*
  * The wing pane (docs/design: dungeon generator phase 3, 3.3, D-261110-161,
@@ -299,7 +299,7 @@ export default function WingPane(props: {
   const headRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef(props.onClose);
   closeRef.current = props.onClose;
-  useBackClose(true, () => closeRef.current());
+  usePaneBack(paneRef, () => closeRef.current());
   const builder = useBuilderStore();
   const scope = useRoomScope();
   const roomStore = useRoomStore();

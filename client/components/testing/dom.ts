@@ -82,8 +82,8 @@ class Watcher {
   }
 }
 
-/** What `instanceof KeyboardEvent` asks of an event here. */
-class KeyEvent {
+/** What `instanceof KeyboardEvent` asks of an event here, and one the app makes itself. */
+class KeyEvent extends PageEvent {
   static [Symbol.hasInstance](e: { type?: unknown } | null): boolean {
     return typeof e?.type === "string" && e.type.startsWith("key");
   }

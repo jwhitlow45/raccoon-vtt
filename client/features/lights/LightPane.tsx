@@ -4,7 +4,6 @@ import { MAX_LIGHT_FT } from "#shared/model.ts";
 import { MAX_NAME, type LightInput } from "#shared/protocol.ts";
 import { Help } from "../../components/Panel.tsx";
 import { PaneHeader } from "../../components/SheetHeader.tsx";
-import { useBackClose } from "../../lib/backClose.ts";
 import { SAVED_VALUE_ATTR, useSheetSwipe, type SheetControls } from "../../lib/sheetSwipe.ts";
 import type { Camera, Insets, Size } from "../../lib/camera.ts";
 import { isComposing } from "../../lib/composing.ts";
@@ -18,6 +17,7 @@ import { paneEscape, panePlacement, sheetPanAnchor, SHEET_BELOW_PX } from "../bu
 import { useReturnOnClose } from "../../lib/opener.ts";
 import { heightAsSheet, PANE_HEIGHT_UNMEASURED } from "../builder/labelPaneFrame.ts";
 import { scrollingPaneFrame } from "../builder/PaneFrames.tsx";
+import { usePaneBack } from "../builder/usePaneBack.ts";
 import { usePaneHeight } from "../builder/usePaneHeight.ts";
 import { ActionRow, ChooseOne, Foot, Leave, Line, Remove, TurnOnInBar, TypeAlone } from "../../components/kinds/index.ts";
 import { requestPan } from "../encounter/pan.ts";
@@ -48,7 +48,7 @@ export default function LightPane(props: { light: Light; camera: Camera; viewpor
   const paneRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef(props.onClose);
   closeRef.current = props.onClose;
-  useBackClose(true, () => closeRef.current());
+  usePaneBack(paneRef, () => closeRef.current());
   useReturnOnClose(paneRef);
 
   useEffect(() => {

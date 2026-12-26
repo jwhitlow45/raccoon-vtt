@@ -4,7 +4,6 @@ import { linkDir } from "#shared/rules/floorLinks.ts";
 import { aboutOf, Act, ActionRow, ChooseOne, Foot, Go, Line, Remove, TurnOn } from "../../components/kinds/index.ts";
 import { Help } from "../../components/Panel.tsx";
 import { PaneHeader } from "../../components/SheetHeader.tsx";
-import { useBackClose } from "../../lib/backClose.ts";
 import type { Camera, Insets, Size } from "../../lib/camera.ts";
 import { isComposing } from "../../lib/composing.ts";
 import { isCoarsePointer } from "../../lib/device.ts";
@@ -27,6 +26,7 @@ import { heightAsSheet, PANE_HEIGHT_UNMEASURED } from "./labelPaneFrame.ts";
 import { scrollingPaneFrame } from "./PaneFrames.tsx";
 import { HANDLE_PX, judgeChange, lineUpWords, otherSquaresLine, sameRect } from "./linkTap.ts";
 import { linkPaneSlot } from "./store.ts";
+import { usePaneBack } from "./usePaneBack.ts";
 import { usePaneHeight } from "./usePaneHeight.ts";
 
 const KINDS = PANE_KINDS.map((value) => ({ value, label: KIND_NAMES[value] }));
@@ -53,7 +53,7 @@ export default function LinkPane(props: { link: FloorLink; camera: Camera; viewp
   useReturnOnClose(paneRef);
   const closeRef = useRef(props.onClose);
   closeRef.current = props.onClose;
-  useBackClose(true, () => closeRef.current());
+  usePaneBack(paneRef, () => closeRef.current());
   const scene = useRoomView((s) => s.view?.scenes[link.sceneId]);
   const chunks = useRoomView((s) => s.view?.buildChunks);
 

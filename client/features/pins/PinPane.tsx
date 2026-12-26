@@ -7,7 +7,6 @@ import { Loading } from "../../components/Loading.tsx";
 import { Help, Note } from "../../components/Panel.tsx";
 import { PaneHeader } from "../../components/SheetHeader.tsx";
 import { Swatches } from "../../components/Swatches.tsx";
-import { useBackClose } from "../../lib/backClose.ts";
 import { DraftScope, useDraftRegistry, useSheetSwipe, useUnsavedSince, type SheetControls } from "../../lib/sheetSwipe.ts";
 import type { Camera, Insets, Size } from "../../lib/camera.ts";
 import { isComposing } from "../../lib/composing.ts";
@@ -23,6 +22,7 @@ import { paneEscape, panePlacement, sheetPanAnchor, SHEET_BELOW_PX } from "../bu
 import { useReturnOnClose } from "../../lib/opener.ts";
 import { heightAsSheet, PANE_HEIGHT_UNMEASURED } from "../builder/labelPaneFrame.ts";
 import { scrollingPaneFrame } from "../builder/PaneFrames.tsx";
+import { usePaneBack } from "../builder/usePaneBack.ts";
 import { usePaneHeight } from "../builder/usePaneHeight.ts";
 import { accessText, groupPages } from "../journal/draft.ts";
 import { journalSlot } from "../journal/store.ts";
@@ -50,7 +50,7 @@ export default function PinPane(props: { pin: Pin; camera: Camera; viewport: Siz
   useReturnOnClose(paneRef);
   // Escape and Android Back close the way × does, through the editor's own close, which knows whether Done is still pending and says so (W5-ASTRA-07).
   const dismissRef = useRef(props.onClose);
-  useBackClose(true, () => dismissRef.current());
+  usePaneBack(paneRef, () => dismissRef.current());
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

@@ -5,7 +5,6 @@ import { MAX_NAME } from "#shared/protocol.ts";
 import { ActionRow, ChooseOne, Foot, Main, Remove, TypeAlone } from "../../components/kinds/index.ts";
 import { Note } from "../../components/Panel.tsx";
 import { PaneHeader } from "../../components/SheetHeader.tsx";
-import { useBackClose } from "../../lib/backClose.ts";
 import { DraftScope, useDraftRegistry, useSheetSwipe, useUnsavedSince, type SheetControls } from "../../lib/sheetSwipe.ts";
 import type { Camera, Insets, Size } from "../../lib/camera.ts";
 import { isComposing } from "../../lib/composing.ts";
@@ -21,6 +20,7 @@ import { useReturnOnClose } from "../../lib/opener.ts";
 import { heightAsSheet, labelScreenBox, PANE_HEIGHT_UNMEASURED, type LabelLook } from "./labelPaneFrame.ts";
 import { scrollingPaneFrame } from "./PaneFrames.tsx";
 import { useBuilderStore } from "./store.ts";
+import { usePaneBack } from "./usePaneBack.ts";
 import { usePaneHeight } from "./usePaneHeight.ts";
 
 /**
@@ -40,7 +40,7 @@ export default function LabelPane(props: { label: Label; camera: Camera; look?: 
   useReturnOnClose(paneRef);
   const closeRef = useRef(props.onClose);
   closeRef.current = props.onClose;
-  useBackClose(true, () => closeRef.current());
+  usePaneBack(paneRef, () => closeRef.current());
 
   // The room's own Escape handler runs first, since it listened first, and
   // marks an Escape it used, so one press closes one thing (labelEdit.ts paneEscape).

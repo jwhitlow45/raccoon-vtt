@@ -14,3 +14,13 @@ export function escapeIsTaken(target: unknown, inside?: Element): boolean {
   const taker = typeof from?.closest === "function" ? from.closest(`[${ESCAPE_FIRST}]`) : null;
   return taker !== null && (inside === undefined || inside.contains(taker));
 }
+
+/**
+ * Hands Back to a question that stands `inside`, as the Escape it answers to,
+ * and says whether one took it. One Back answers one question, as one Escape
+ * does, so what was typed around the question stays.
+ */
+export function backAnswersQuestion(inside: Element | null): boolean {
+  const asks = inside?.querySelector(`[${ESCAPE_FIRST}]`);
+  return asks != null && !asks.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+}

@@ -1,0 +1,99 @@
+import { fakeWindow, page, PageInput, place, pointer, press, settled } from "../../components/testing/dom.ts";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { afterEach, describe, test } from "node:test";
+import { createStore } from "zustand/vanilla";
+import type { FloorLink, Label, Light, Pin, Trap } from "#shared/model.ts";
+import { sceneGrid } from "#shared/rules/grid.ts";
+import { room } from "#shared/testutil.ts";
+import { ESCAPE_FIRST } from "../../lib/escapeFirst.ts";
+
+const { createElement } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { RoomProvider } = await import("../../state/view.ts");
+const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
+const { default: LabelPane } = await import("./LabelPane.tsx");
+const { default: LinkPane } = await import("./LinkPane.tsx");
+const { default: LightPane } = await import("../lights/LightPane.tsx");
+const { default: PinPane } = await import("../pins/PinPane.tsx");
+const { newTrapInput } = await import("../traps/rules.ts");
+const { default: TrapPane } = await import("../traps/TrapPane.tsx");
+
+// The test page has no layout and measures no words, which the panes place themselves by.
+Object.assign(Object.getPrototypeOf(page.createElement("canvas")) as object, { getContext: () => null });
+Object.assign(PageInput.prototype, { select() {} });
+Object.assign(globalThis, { getComputedStyle: () => ({ paddingBottom: "0px" }), ResizeObserver: class { observe() {} disconnect() {} } });
+
+const view = room();
+const at = { rev: 0, sceneId: "s1", x: 5, y: 5 };
+const map = { camera: { x: 0, y: 0, scale: 40 }, viewport: { width: 390, height: 844 }, insets: { top: 60, right: 0, bottom: 60, left: 0 } } as never as { camera: never; viewport: never; insets: never };
+
+const pit = newTrapInput({ grid: sceneGrid({}), id: "x", sceneId: "s1", start: "hidden-pit", band: "1-4", zone: { cells: [{ x: 5, y: 5, w: 1, h: 1 }] }, chunks: {} });
+
+/** Map panes with a deed that asks at their foot, drawn whole. `field` is the text a person can type as the pane opens. */
+const PANES = {
+  label: { field: "Label text", draw: (onClose: () => void) => createElement(LabelPane, { ...map, onClose, label: { ...at, id: "x", text: "Crypt", size: 1 } as never as Label }) },
+  pin: { field: "Pin label", draw: (onClose: () => void) => createElement(PinPane, { ...map, onClose, pin: { ...at, id: "x", label: "Altar", color: "#0f766e", dmOnly: true, pageId: null } as never as Pin }) },
+  light: { field: "Name", draw: (onClose: () => void) => createElement(LightPane, { ...map, onClose, light: { ...at, id: "x", bright: 20, dim: 20, on: true, walls: true, label: "Torch" } as Light }) },
+  trap: { field: null, draw: (onClose: () => void) => createElement(TrapPane, { ...map, onClose, hidden: false, trap: { rev: 0, state: "armed", found: false, ...pit } as Trap }) },
+  stairs: { field: null, draw: (onClose: () => void) => createElement(LinkPane, { ...map, onClose, link: { rev: 0, sceneId: "s1", to: "s2", id: "x", pair: "y", kind: "stairs", rect: { x: 5, y: 5, w: 1, h: 1 } } as FloorLink }) },
+};
+
+describe("Back on a map pane", () => {
+  let leave = () => {};
+  afterEach(() => leave());
+
+  async function drawn(draw: (onClose: () => void) => ReturnType<typeof createElement>) {
+    const on = place();
+    const root = createRoot(on.root as never);
+    let closed = 0;
+    const store = createStore(() => ({ view, floorView: view, connection: "open", you: { role: "dm" }, local: { selectedIds: [], multi: false } }));
+    const actions = { dispatch() {} };
+    root.render(createElement(RoomScopeProvider, { scope: new RoomScope(), children: createElement(RoomProvider, { store: store as never, actions: actions as never, ui: { holdReload() {} } as never, assets: {} as never, children: draw(() => (closed += 1)) }) }));
+    await settled();
+    leave = () => {
+      root.unmount();
+      on.remove();
+      leave = () => {};
+    };
+    return {
+      closed: () => closed,
+      field: (name: string) => (on.root.querySelectorAll("input") as PageInput[]).find((i) => i.getAttribute("aria-label") === name)!,
+      remove: () => on.root.querySelectorAll("button").findLast((b) => b.textContent.includes("Delete") || b.textContent.includes("Remove"))!,
+      back: async () => {
+        fakeWindow.history.back();
+        await settled();
+      },
+    };
+  }
+
+  for (const [name, { field, draw }] of Object.entries(PANES)) {
+    test(`answers a ${name}'s Delete that asks, keeps what was typed, and closes on the next`, async () => {
+      const pane = await drawn(draw);
+      if (field !== null) {
+        const input = pane.field(field);
+        input.focus();
+        await press("x");
+      }
+      const typed = field === null ? null : pane.field(field).value;
+      await pointer(pane.remove());
+      const asks = () => pane.remove().hasAttribute(ESCAPE_FIRST);
+      assert.ok(asks(), "the first tap asks");
+      await pane.back();
+      assert.deepEqual([asks(), pane.closed()], [false, 0]);
+      if (field !== null) assert.equal(pane.field(field).value, typed);
+      await pane.back();
+      assert.equal(pane.closed(), 1);
+    });
+  }
+
+  test("goes through usePaneBack in every pane with something that asks", () => {
+    const files = readdirSync("client/features", { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".tsx"));
+    const asking = files.filter((f) => {
+      const text = readFileSync(`client/features/${f}`, "utf8");
+      return text.includes("data-map-pane=") && text.includes("<Remove");
+    });
+    assert.deepEqual(asking.sort(), ["builder/LabelPane.tsx", "builder/LinkPane.tsx", "builder/WingPane.tsx", "lights/LightPane.tsx", "pins/PinPane.tsx", "traps/TrapPane.tsx"]);
+    assert.deepEqual(asking.filter((f) => !/\busePaneBack\(/.test(readFileSync(`client/features/${f}`, "utf8")) || /\buseBackClose\(/.test(readFileSync(`client/features/${f}`, "utf8"))), []);
+  });
+});

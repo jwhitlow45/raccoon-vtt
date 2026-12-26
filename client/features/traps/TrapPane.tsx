@@ -11,7 +11,6 @@ import { CONDITIONS } from "#shared/srd/conditions.ts";
 import { ErrorText, FieldRow } from "../../components/Field.tsx";
 import { Help, Note } from "../../components/Panel.tsx";
 import { PaneHeader } from "../../components/SheetHeader.tsx";
-import { useBackClose } from "../../lib/backClose.ts";
 import type { Camera, Insets, Size } from "../../lib/camera.ts";
 import { isComposing } from "../../lib/composing.ts";
 import { displayName } from "../../lib/scene.ts";
@@ -29,6 +28,7 @@ import { paneEscape, panePlacement, sheetPanAnchor, SHEET_BELOW_PX } from "../bu
 import { useReturnOnClose } from "../../lib/opener.ts";
 import { heightAsSheet, PANE_HEIGHT_UNMEASURED } from "../builder/labelPaneFrame.ts";
 import { scrollingPaneFrame } from "../builder/PaneFrames.tsx";
+import { usePaneBack } from "../builder/usePaneBack.ts";
 import { usePaneHeight } from "../builder/usePaneHeight.ts";
 import { findDoor } from "../doors/doors.ts";
 import { playTrapSound } from "../encounter/alerts.ts";
@@ -94,7 +94,7 @@ export default function TrapPane(props: { trap: Trap; hidden: boolean; camera: C
   const closeRef = useRef(props.onClose);
   closeRef.current = props.onClose;
   // While the map picks something for the trap, Back and Escape belong to that pick, which its Done ends.
-  useBackClose(!hidden, () => closeRef.current());
+  usePaneBack(paneRef, () => closeRef.current(), !hidden);
   const chunks = useRoomView((s) => s.view?.buildChunks ?? NO_CHUNKS);
   const shape = useRoomView((s) => s.view?.scenes[trap.sceneId]?.gridShape);
   const grid = sceneGrid({ gridShape: shape });
