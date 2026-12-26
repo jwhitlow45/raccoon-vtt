@@ -1905,6 +1905,8 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       const newLine = async (what: string, press: Locator): Promise<DiceLine> => {
         // The DM may roll 100 at once, then two a second.
         if (++rolled > 80) await sleep(600);
+        // This socket can hear a line before the page does, whose button takes no press until then.
+        await waitFor(`${what} at rest`, async () => ((await press.getAttribute("aria-busy")) === null ? true : null));
         const before = diceLines(dmSocket).length;
         await press.click();
         return waitFor(`the line of ${what}`, () => diceLines(dmSocket).slice(before).at(-1)?.data ?? null);
