@@ -472,7 +472,8 @@ async function turnCard(page: Page, name: string, phone: boolean): Promise<void>
   const summary = page.getByRole("button", { name: /to answer\.$|to see them\.$|to see it\.$/ }).filter({ visible: true }).first();
   await card.or(summary).first().waitFor({ timeout: 10_000 });
   if (!(await visible(card))) await press(summary, phone);
-  const fold = card.locator("button[aria-expanded=false]").first();
+  // By its name, since an unfolded card may hold another part that is shut.
+  const fold = card.getByRole("button", { name: `Show ${name}'s turn`, exact: true });
   if (await visible(fold)) await press(fold, phone);
   await card.getByRole("group", { name: "Opportunity Attacks" }).waitFor({ timeout: 10_000 });
 }
