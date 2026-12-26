@@ -284,7 +284,6 @@ export const SURFACES: readonly SurfaceEntry[] = [
   // Shared controls
   { file: "client/components/Button.tsx", sites: 1, ...LIBRARY },
   { file: "client/components/Checkbox.tsx", sites: 1, ...LIBRARY },
-  { file: "client/components/Chip.tsx", sites: 1, ...LIBRARY },
   { file: "client/components/ConnectionStatus.tsx", sites: 2, ...LIBRARY },
   { file: "client/components/Dialog.tsx", sites: 4, ...LIBRARY },
   { file: "client/components/Field.tsx", sites: 4, ...LIBRARY },
@@ -576,7 +575,6 @@ export const PRIMITIVES: readonly string[] = [
   "client/canvas/TokenActionBar.tsx#UndoMoveButton",
   "client/components/Button.tsx#Button",
   "client/components/Checkbox.tsx#Checkbox",
-  "client/components/Chip.tsx#Chip",
   "client/components/ConnectionStatus.tsx#ReconnectBanner",
   "client/components/ConnectionStatus.tsx#ReconnectNotice",
   "client/components/DeletePart.tsx#DeletePart",

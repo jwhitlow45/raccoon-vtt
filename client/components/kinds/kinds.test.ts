@@ -386,7 +386,7 @@ describe("what a control says of its state", () => {
     assert.match(marked, />Dexterity<\/span>/);
   });
 
-  test("ChooseOne may hold nothing, as one shape with no frame, and a pill that only goes out says so", () => {
+  test("ChooseOne may hold nothing, as one shape with no frame", () => {
     const choices = [{ value: "a", label: "Dark" }, { value: "b", label: "Light" }];
     const three = html(h(ChooseOne<string>, { label: "Theme", value: null, choices: [...choices, { value: "c", label: "Auto" }], onChange: go, onClear: go }));
     assert.ok(!three.includes("data-kind-frame"));
@@ -399,7 +399,25 @@ describe("what a control says of its state", () => {
     assert.ok(html(h(ChooseOne<string>, { label: "Theme", value: "a", choices, onChange: go })).includes("data-kind-frame"));
     assert.ok(!html(h(ChooseOne<string>, { label: "Theme", value: null, choices, onChange: go, onClear: go })).includes("checked"));
     assert.equal(html(h(ChooseOne<string>, { label: "Theme", value: "b", choices, onChange: go })).match(/checked/g)?.length, 1);
-    assert.ok(tagOf(html(h(Pill, { out: true, children: "Goblin" }))).includes('aria-label="Take out Goblin"'));
+  });
+
+  test("a pill says whether it is in, and one that only goes out is no toggle and shows a cross", () => {
+    const pill = (props: object) => html(h(Pill, { onClick: go, children: "Goblin", ...props }));
+    for (const picked of [false, true]) assert.ok(tagOf(pill({ picked })).includes(`aria-pressed="${picked}"`), `picked: ${picked}`);
+    const out = pill({ out: true, "data-filter": "goblin" });
+    assert.ok(tagOf(out).includes('aria-label="Take out Goblin"') && tagOf(out).includes('data-filter="goblin"') && !tagOf(out).includes("aria-pressed"), tagOf(out));
+    assert.ok(out.includes(html(h(Icon, { name: "close", size: CHECK.size }))), "the cross");
+  });
+
+  test("a pill that is off with a reason keeps the focus and shows whether it is in", () => {
+    for (const picked of [false, true]) {
+      const markup = html(h(Pill, { picked, why: "Eight at most.", onClick: go, children: "Goblin" }));
+      const tag = tagOf(markup);
+      assert.ok(!/\sdisabled(=|\s|>)/.test(tag) && tag.includes('aria-disabled="true"') && !tag.includes("data-taps") && tag.includes(`color:${KIND_COLORS.off.words}`), tag);
+      assert.equal(tag.includes('aria-pressed="true"'), picked);
+      const id = /aria-describedby="([^"]+)"/.exec(tag)![1]!;
+      assert.ok(markup.includes(`<span id="${id}" hidden="">Eight at most.</span>`), markup);
+    }
   });
 
   test("a pick that hurts or heals wears its own color, in the frame and in the one box that stands for it", () => {

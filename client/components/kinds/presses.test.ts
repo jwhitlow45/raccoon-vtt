@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 
 const { createElement: h } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { Act, RemoveDialog, RemoveStep, Step } = await import("./index.ts");
+const { Act, Pill, RemoveDialog, RemoveStep, Step } = await import("./index.ts");
 const { PRESS_AGAIN_MS } = await import("../../lib/pressAgain.ts");
 const { marks } = await import("./Type.tsx");
 const { LOOKS } = await import("./look.ts");
@@ -52,6 +52,15 @@ test("an Act that is on, busy or disabled has no reason to tell", async () => {
   ] as const) {
     const told: string[] = [];
     const root = await drawn(h(Act, { ...own, onWhy: () => told.push("why"), onClick: () => told.push("done"), children: "Use" }));
+    await pointer(root.querySelector("button")!);
+    assert.deepEqual(told, expected, JSON.stringify(own));
+  }
+});
+
+test("a press on a pill that is off with a reason, or disabled, does nothing", async () => {
+  for (const [own, expected] of [[{}, ["done"]], [{ why: "Eight at most." }, []], [{ disabled: true }, []]] as const) {
+    const told: string[] = [];
+    const root = await drawn(h(Pill, { ...own, onClick: () => told.push("done"), children: "Goblin" }));
     await pointer(root.querySelector("button")!);
     assert.deepEqual(told, expected, JSON.stringify(own));
   }

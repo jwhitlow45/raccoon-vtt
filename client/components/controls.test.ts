@@ -12,8 +12,7 @@ const { renderToStaticMarkup } = await import("react-dom/server");
 const { Segmented } = await import("./Segmented.tsx");
 const { Swatches } = await import("./Swatches.tsx");
 const { Checkbox } = await import("./Checkbox.tsx");
-const { TurnOn } = await import("./kinds/index.ts");
-const { Chip } = await import("./Chip.tsx");
+const { Pill, TurnOn } = await import("./kinds/index.ts");
 const { Field, Input, Select } = await import("./Field.tsx");
 const { Row } = await import("./Row.tsx");
 const { SettingRow } = await import("./SettingRow.tsx");
@@ -133,7 +132,7 @@ describe("disabled controls swap colors and never fade", () => {
     Segmented: createElement(Segmented<string>, { label: "Light", value: "a", disabled: true, options: [{ value: "a", label: "A" }, { value: "b", label: "B" }], onChange() {} }),
     Swatches: createElement(Swatches, { label: "Color", value: "#30a46c", disabled: true, options: [...MEMBER_COLORS], onChange() {} }),
     Checkbox: createElement(Checkbox, { label: "Secret", checked: false, disabled: true, onChange() {} }),
-    Chip: createElement(Chip, { pressed: true, disabled: true, onClick() {}, children: "Monsters" }),
+    Pill: createElement(Pill, { picked: true, disabled: true, onClick() {}, children: "Monsters" }),
     Field: createElement(Field, { label: "Name", disabled: true, defaultValue: "Pat" }),
     Input: createElement(Input, { "aria-label": "HP", type: "number", disabled: true }),
     Select: createElement(Select, { "aria-label": "Size", disabled: true }),
@@ -464,20 +463,11 @@ describe("panel sections", () => {
   });
 });
 
-describe("rows and chips carry their callers' states and marks", () => {
+describe("rows carry their callers' states and marks", () => {
   test("a row that discloses what is under it says whether it is open", () => {
     const open = html(createElement(Row, { title: "Thorn", expanded: true, onClick() {} }));
     assert.match(open, /<button[^>]* aria-expanded="true"/);
     assert.doesNotMatch(html(createElement(Row, { title: "Thorn", onClick() {} })), /aria-expanded/);
-  });
-
-  test("a chip that removes its filter looks chosen, is named for its tap and is not a toggle", () => {
-    const markup = html(createElement(Chip, { remove: true, "aria-label": "Remove the filter Large", "data-chip": true, onClick() {}, children: "Large" }));
-    assert.match(markup, /aria-label="Remove the filter Large"/);
-    assert.match(markup, /data-chip="true"/);
-    assert.doesNotMatch(markup, /aria-pressed/);
-    assert.match(markup, /<svg/, "it shows the close icon");
-    assert.match(html(createElement(Chip, { pressed: false, onClick() {}, children: "Beast" })), /aria-pressed="false"/);
   });
 });
 

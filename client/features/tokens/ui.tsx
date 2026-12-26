@@ -234,7 +234,7 @@ type NumberFieldProps = {
   placeholder?: string;
   disabled?: boolean;
   /**
-   * Off for now but still in the tab order, as Chip's `unavailable` is:
+   * Off for now but still in the tab order, as a control with a `why` is:
    * read only, `aria-disabled` and the disabled look, with `describedBy`
    * naming the line that says why.
    */
