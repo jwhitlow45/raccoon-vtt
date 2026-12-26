@@ -16,6 +16,7 @@ import { alertCard } from "../encounter/alertCard.ts";
 import { useSend } from "../encounter/hooks.ts";
 import type { ReactionTarget } from "../encounter/ready.ts";
 import { Module } from "../modules/Gate.tsx";
+import { focusFree } from "../rolls/rollFocus.ts";
 import { blockLoad, type BlockReach, type ReachRowModel, type TurnCardModel } from "./alerts.ts";
 import { CombatUses } from "./CombatUses.tsx";
 
@@ -106,7 +107,8 @@ export function TurnCard(props: { model: TurnCardModel; folded: boolean; foldabl
   const holdsFocus = useRef(false);
   useLayoutEffect(() => {
     // A card that folds by itself takes the control in use with it, so the line that stands for the card takes the focus.
-    if (folded && holdsFocus.current && !fold.current?.closest("section")?.contains(document.activeElement)) fold.current?.focus({ preventScroll: true });
+    // One that went before the fold sent no blur, and a field outside that has the focus since keeps it.
+    if (folded && holdsFocus.current && focusFree(document.activeElement, document.body)) fold.current?.focus({ preventScroll: true });
   }, [folded]);
   return (
     // Focusable from script, not by Tab, so the dock's summary can show it (pages/fold.ts focusAlert).

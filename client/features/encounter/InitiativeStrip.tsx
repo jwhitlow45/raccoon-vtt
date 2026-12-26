@@ -70,6 +70,7 @@ import { useAskCardOpen } from "../rolls/askCard.ts";
 import { RollAlerts } from "../rolls/RollAlerts.tsx";
 import { knownOrTyped } from "../rolls/card.ts";
 import { CARD_MIN_WIDTH } from "../rolls/logic.ts";
+import { focusFree } from "../rolls/rollFocus.ts";
 import { bonusFor } from "#shared/dice/bonus.ts";
 import { creatureProficiency, creatureRolls } from "../dice/creature.ts";
 import { dropOldRechargeMarks } from "../dice/options.ts";
@@ -1063,7 +1064,8 @@ function FightAlerts() {
     }
     if (!focusRow.current || !rowRef.current) return;
     focusRow.current = false;
-    rowRef.current.focus({ preventScroll: true });
+    // Where the cards all fit once closed, the row returns only with a later alert, and by then a field may have the focus.
+    if (focusFree(document.activeElement, document.body, boxRef.current)) rowRef.current.focus({ preventScroll: true });
   });
   const overlayTitle = useId();
   const [clipped, setClipped] = useState(false);

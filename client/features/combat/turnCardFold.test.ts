@@ -1,4 +1,4 @@
-import { page, place, press, settled, type PageElement } from "../../components/testing/dom.ts";
+import { assertFocus, page, place, press, settled, type PageElement } from "../../components/testing/dom.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createStore } from "zustand/vanilla";
@@ -19,14 +19,14 @@ const { TurnCard } = await import("./TurnCard.tsx");
 
 const model = { id: "t1", name: "Skeleton 1", blocks: [], left: [], checking: false, count: 0, attacks: 2, since: 0, loading: false, failed: false, usesLoad: { loading: false, failed: false }, rollsFailed: false };
 
-async function card(run: (at: { root: PageElement; draw(folded: boolean, foldable?: boolean): Promise<void>; shows: boolean[]; button(name: string): PageElement }) => Promise<void>): Promise<void> {
+async function card(run: (at: { root: PageElement; draw(folded: boolean, foldable?: boolean, attacks?: number): Promise<void>; shows: boolean[]; button(name: string): PageElement }) => Promise<void>): Promise<void> {
   const store = createStore(() => ({ view: room(), roomId: "r1", connection: "open", you: DM, sceneId: "s1", local: { selectedIds: [], multi: false } }));
   const at = place();
   const root = createRoot(at.root as never);
   const scope = new RoomScope();
   const shows: boolean[] = [];
-  const draw = async (folded: boolean, foldable = true) => {
-    const drawn = createElement(TurnCard, { model, folded, foldable, onShow: (on: boolean) => void shows.push(on), onDismiss() {} });
+  const draw = async (folded: boolean, foldable = true, attacks = model.attacks) => {
+    const drawn = createElement(TurnCard, { model: { ...model, attacks }, folded, foldable, onShow: (on: boolean) => void shows.push(on), onDismiss() {} });
     root.render(createElement(RoomProvider, { store: store as never, actions: { dispatch: () => 1 } as never, ui: {} as never, assets: { url: () => "" } as never, children: createElement(RoomScopeProvider, { scope, children: drawn }) }));
     await settled();
   };
@@ -79,5 +79,23 @@ test("a card that folds by itself hands the focus on to its line, and takes none
     await draw(true);
     assert.equal(page.activeElement, elsewhere);
     page.body.removeChild(elsewhere);
+  });
+});
+
+test("a card that folds after its focused control went takes no focus from a field used since", async () => {
+  await card(async ({ root, draw, button }) => {
+    await draw(false, false);
+    const adv = root.querySelectorAll("input")[0]!;
+    adv.focus();
+    // The last attack is gone, and Adv goes with it.
+    await draw(false, false, 0);
+    assert.equal(adv.isConnected, false, "setup: Adv is gone");
+    const chat = page.createElement("input");
+    page.body.appendChild(chat);
+    chat.focus();
+    await draw(true, true, 0);
+    assert.ok(button("Show Skeleton 1's turn"));
+    assertFocus(chat, "Chat's field");
+    page.body.removeChild(chat);
   });
 });

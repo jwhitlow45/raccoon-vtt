@@ -25,6 +25,7 @@ import { actionFill, areaFill } from "../groupSave/fills.ts";
 import { foldKind, useDiceFolds } from "../diceFolds.ts";
 import { creatureKey, damageRolls, markSendSeen } from "../options.ts";
 import { useOption, useOptionStore, type CastBlock } from "../optionState.ts";
+import { focusFree } from "../../rolls/rollFocus.ts";
 import { throwHooksSlot } from "../throw/hooks.ts";
 import { useDicePanel, useRollPresses } from "../useDicePanel.ts";
 import { useReceipt } from "../useReceipt.ts";
@@ -178,8 +179,8 @@ export function RowCast(props: {
   const asks = named === null ? [] : Object.values(view.casts).filter((ask) => creatureKey(view, { tokenId: ask.caster }) === props.creatureKey && mine(ask));
   const wasOpen = useRef(open);
   useEffect(() => {
-    // Back to the row's Ask for saves when its block closes (6, Accessibility).
-    if (wasOpen.current && !open) props.opener?.current?.focus();
+    // Back to the row's Ask for saves when its block closes (6, Accessibility), which it does by itself once the ask has arrived. A field used meanwhile keeps the focus.
+    if (wasOpen.current && !open && focusFree(document.activeElement, document.body)) props.opener?.current?.focus();
     wasOpen.current = open;
   });
   return (
