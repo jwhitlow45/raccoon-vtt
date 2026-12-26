@@ -9,7 +9,7 @@ import { runSettings } from "#shared/propertyTestutil.ts";
 import { emptyStatBlock } from "#shared/statBlock.ts";
 import { DM, P1, member } from "#shared/testutil.ts";
 import { CHOICES, choicesOf, choicesShow, draftsEdits, isGone, saveEdit, settleEdit, whyUnsaved, type KeptEdit, type KeptParts } from "./kept.ts";
-import { madeParts, partNow, samePart, type MakeOp, type SavedPart } from "./parts.ts";
+import { madeParts, makeOp, partNow, samePart, type MakeOp, type SavedPart } from "./parts.ts";
 import { pageSeen, type PageSeen } from "./readers.ts";
 import { Device, MONSTER, NOTES, PAGE, Server, Window } from "./testing.ts";
 
@@ -46,6 +46,12 @@ const PLACES = [
 ] as const;
 type Entity = (typeof PLACES)[number];
 const entityIn = (state: RoomState, [map, id]: Entity): unknown => (state[map] as Record<string, unknown>)[id];
+/** What an edit brings: a new thing whole, with what was typed on it before. */
+const carried = ({ make, parts }: { make?: MakeOp | undefined; parts: KeptParts }): unknown[] => {
+  const values = Object.fromEntries(Object.entries(parts).map(([part, p]) => [part, p.mine]));
+  return make ? [makeOp(make, values)] : Object.values(values);
+};
+const partsThere = (room: RoomState, { target, parts }: KeptEdit): boolean => Object.keys(parts).every((part) => partNow(room, target, part as SavedPart) !== undefined);
 const written = (state: RoomState): string[] => wordsOf([state.characters.bree?.actor.notes, state.characters.bree?.actor.dmNotes, state.journal, state.monsters, state.playlists, state.savedEncounters.ford?.name, state.savedEncounters.ford?.monsters.map((m) => ("srdId" in m ? m.srdId : ""))]);
 
 const reads = (access: JournalPage["access"]): string[] => PLAYERS.filter((p) => access === "all" || (typeof access === "object" && access.member === p));
@@ -64,7 +70,7 @@ const HOUR = 60 * 60_000;
 
 mock.timers.enable({ apis: ["Date"], now: START });
 
-const met = { joined: 0, chose: 0, exposed: 0, undone: 0, woke: 0, lost: 0, expired: 0, topped: 0, gone: 0, made: 0, vanished: 0, loose: 0, fresh: 0, renamed: 0, late: 0, midst: 0, corrected: 0 };
+const met = { joined: 0, chose: 0, exposed: 0, undone: 0, woke: 0, lost: 0, expired: 0, topped: 0, gone: 0, made: 0, vanished: 0, loose: 0, fresh: 0, greeted: 0, renamed: 0, late: 0, midst: 0, corrected: 0, crossed: 0 };
 
 class World {
   readonly server = new Server();
@@ -100,6 +106,8 @@ class World {
   readonly decided = new Set<string>();
   /** What Unsaved writing drew for a person who presses only later. */
   readonly drawn = new Map<Window, { edit: KeptEdit; room: RoomState }>();
+  /** Set once a person let a new monster go, which an encounter may still name. */
+  unmade = false;
   wasFull = false;
   readonly past: { by: string; at: Entity; before: unknown; after: unknown; undone: boolean }[] = [];
   readonly log: string[] = [];
@@ -135,6 +143,11 @@ class World {
   }
   #shownTo(words: readonly string[], members: readonly string[]): void {
     for (const w of words) for (const m of members) this.readers.get(w)?.add(m);
+  }
+  /** Who says who may read the page says it of all they have on its way there too. */
+  #setsReaders(w: Window, target: EditTarget, access: KeptParts["access"]): void {
+    if (!access) return;
+    for (const { edit } of w.kept.own.values()) if (edit.sent !== null && samePart(edit.target, target)) this.#shownTo(wordsOf(Object.values(edit.parts).map((p) => p.mine)), reads(access.mine as JournalPage["access"]));
   }
   #lines(text: string, [, , a, b]: Step, word: () => string): string {
     const lines = text.split("\n");
@@ -250,10 +263,17 @@ class World {
     // Typed over, in the asking edit of this editor or in what stood in the field.
     for (const gone of without(wordsOf([before && Object.values(before.parts).map((p) => p.mine), Object.values(parts).map((p) => p.base)]), value)) this.#letGo(gone, true);
     for (const p of Object.values(parts)) for (const out of without(wordsOf(p.base), p.mine)) this.removed.add(out);
-    for (const word of words) this.#takenUp(word);
+    const out = [...w.kept.own.values()].filter((o) => o.edit.sent !== null && samePart(o.edit.target, target));
+    const began = wordsOf(out.flatMap((o) => Object.values(o.edit.parts).map((p) => p.base)));
+    for (const word of words) {
+      // What stood there as the edit began is no change once it is put back, so what others make of it stands.
+      if (!began.includes(word)) this.#takenUp(word);
+      else this.#brings(word), this.never.delete(word);
+    }
     if (ed.page) {
       const shown = this.#showsAs(ed.page, value);
       this.#shownTo(readable(shown), reads(shown.access));
+      this.#setsReaders(w, target, parts.access);
     }
     const asked: Asked = { window: w, over: false };
     if (target.t === "playlist.update" && parts.sounds) {
@@ -348,32 +368,38 @@ class World {
     const mine = wordsOf(Object.values(edit.parts).map((p) => p.mine));
     const choice = (["mine", "both", "theirs", "discard"] as const)[b % 4]!;
     this.note(`  ${choice} of ${JSON.stringify(edit.parts)}`);
+    const stored = w.kept.others.find((e) => e.edit.id === edit.id) ?? w.kept.own.get(edit.id)?.stored;
+    // Another window settled it by now, or wrote on, so the press only shows what is there.
+    if (stored && ![...w.device.items.keys()].some((key) => key.endsWith(`${edit.id}.${stored.rev}`))) return void (met.crossed++, settleEdit(w.kept, w, edit, choice, {}, room));
     met.chose++;
+    // Another edit may hold it too, or this one as its window went on with it. One that sleeps in its window and is settled by now does not count.
+    const letsGo = (words: readonly string[], here = false) => {
+      const left = this.windows.flatMap((x) => {
+        const there = new Set(x.device.edits(x.who.memberId).map((e) => e.id));
+        return [...x.kept.own.values()].flatMap((o) => (there.has(o.edit.id) || (o.stored === null && o.edit.id !== edit.id) ? wordsOf([o.edit.sent, Object.values(o.edit.parts).map((p) => p.mine)]) : []));
+      });
+      for (const word of words) if (here || !left.includes(word)) this.#letGo(word, left.includes(word));
+    };
     if (choice === "discard" || isGone(room, edit)) {
+      if (edit.make) this.unmade = true;
       this.decided.add(edit.id);
       settleEdit(w.kept, w, edit, "discard");
-      // Another edit may hold it too. One that sleeps in its window and is settled by now does not count.
-      const left = new Set(this.windows.flatMap((x) => {
-        const there = new Set(x.device.edits(x.who.memberId).map((e) => e.id));
-        return [...x.kept.own.values()].flatMap((o) => (o.stored === null || there.has(o.edit.id) ? wordsOf(Object.values(o.edit.parts).map((p) => p.mine)) : []));
-      }));
-      for (const word of mine) if (!left.has(word)) this.#letGo(word);
-      return;
+      return letsGo(mine);
     }
     // Where the two do not meet, Save yours stands alone.
     const parts = choice === "mine" || whyUnsaved(room, edit) === null ? choicesOf(room, edit).find(([prefer]) => prefer === choice)?.[1] : undefined;
     if (!parts) return;
     const asked: Asked = { window: w, over: false };
     if (choice === "both") for (const [part, p] of Object.entries(edit.parts)) for (const word of wordsOf(p.mine)) if (wordsOf(partNow(room, edit.target, part as SavedPart)).includes(word)) this.doubled.set(word, asked);
-    // A new thing whose own window has it on its way too may come from both, under an id each once the first is too old.
-    if (edit.make) for (const word of mine) this.doubled.set(word, { over: false });
+    // A full device tells the window that slept of no choice. Where the room refuses the id both made it with, each makes it under one of its own.
+    if (edit.make && edit.by !== w.kept.me && w.device.full) for (const word of mine) this.doubled.set(word, asked);
     if (parts.sounds) this.moves.push(Object.assign(asked, { tracks: [parts.sounds.base, edit.parts.sounds?.base].flat() as string[] }));
     const was = w.kept.others.find((e) => e.edit.id === edit.id)?.edit;
     const corrected = Object.entries(was?.sent ?? {}).filter(([part, sent]) => !samePart(sent, was!.parts[part as SavedPart]!.mine));
     if (corrected.every(([part]) => part in parts)) this.decided.add(edit.id);
-    const becomes = Object.values(parts).map((p) => p.mine);
+    const becomes = carried(partsThere(room, edit) ? { parts } : { make: edit.make, parts });
     this.#consents(room, edit, parts, choice);
-    for (const word of without(mine, becomes, written(room as RoomState))) this.#letGo(word);
+    this.#setsReaders(w, edit.target, parts.access);
     // What the page shows already is no answer of theirs: it may be on its way, and thrown away in the other window.
     const added = new Set(without(wordsOf(becomes), Object.values(parts).map((p) => p.base)));
     for (const word of wordsOf(becomes)) {
@@ -383,6 +409,7 @@ class World {
     }
     for (const [part, p] of Object.entries(parts)) for (const out of without(wordsOf(partNow(room, edit.target, part as SavedPart)), p.mine)) this.removed.add(out), this.#letGo(out, true);
     settleEdit(w.kept, w, edit, choice, { onEnd: () => void (asked.over = true) }, room);
+    letsGo(without(mine, becomes, written(room)), true);
   }
 
   /** Reveal and Hide, which this device does not keep, and another DM who shares the page as it is or takes it back. */
@@ -434,7 +461,7 @@ class World {
       const { id, sent, parts } = own.edit;
       const typedOn = Object.entries(parts).some(([part, { mine }]) => !(part in sent && samePart(sent[part as SavedPart], mine)));
       if (typedOn) met.corrected++;
-      if (typedOn && own.stored && !this.decided.has(id)) assert.ok(w.device.edits(w.who.memberId).some((e) => e.id === id), "what was typed on top of an op is there as the op lands");
+      if (typedOn && own.stored?.edit === own.edit && !this.decided.has(id)) assert.ok(w.device.edits(w.who.memberId).some((e) => e.id === id), "what was typed on top of an op is there as the op lands");
     }
     for (const at of PLACES) if (entityIn(before, at) !== entityIn(after, at)) this.past.push({ by: w.who.memberId, at, before: entityIn(before, at), after: entityIn(after, at), undone: false });
     this.#roomIs();
@@ -512,6 +539,11 @@ class World {
       if (awake && !w.online) {
         if (a % 3 === 0 && w.kept.own.size > 0) met.expired++, this.#passes(MAX_OP_AGE_MS + 1);
         else if (a % 3 === 1) this.#passes(HOUR);
+        if (b % 3 === 0 && !w.greeted) {
+          met.greeted++;
+          w.greets();
+          return "greets";
+        }
         const ids = w.room.getState().view!.monsters;
         w.connect();
         if (Object.keys(ids).some((id) => id !== "m1" && !(id in w.room.getState().view!.monsters))) met.renamed++;
@@ -626,7 +658,8 @@ class World {
     for (const word of words) assert.ok(!this.never.has(word), `${word} was let go before anything carried it, and is in the room`);
     const twice = new Set(words.filter((w, i) => words.indexOf(w) !== i));
     for (const word of twice) assert.ok(this.doubled.has(word), `${word} stands twice`);
-    for (const [word, { over }] of this.doubled) if (over && !twice.has(word)) this.doubled.delete(word);
+    const comes = new Set(wordsOf(this.windows.map((w) => [w.waiting, [...w.kept.own.values()].map((o) => o.edit)])));
+    for (const [word, { over }] of this.doubled) if (over && !twice.has(word) && !comes.has(word)) this.doubled.delete(word);
     if (after.monsters.m1 || !before.monsters.m1) for (const word of written(before)) assert.ok(now.has(word) || this.removed.has(word), `nobody took ${word} out of the room`);
     const fresh = words.filter((w) => !this.landed.has(w));
     for (const word of without(words, written(before))) {
@@ -651,7 +684,7 @@ class World {
   }
 
   check(): void {
-    const mine = (edits: readonly KeptEdit[]) => edits.flatMap((e) => wordsOf(Object.values(e.parts).map((p) => p!.mine)));
+    const mine = (edits: readonly KeptEdit[]) => edits.flatMap((e) => wordsOf(carried(e)));
     const devices = [...mine(this.here.edits("dm1")), ...mine(this.here.edits("p1")), ...mine(this.there.edits("dm2"))];
     const held = new Set([...devices, ...this.windows.flatMap((w) => mine([...w.kept.own.values()].map((o) => o.edit)))]);
     for (const word of this.saved) assert.ok(this.landed.has(word) || this.gone.has(word) || held.has(word), `${word} was saved, and is nowhere`);
@@ -708,6 +741,8 @@ class World {
     all((w) => w.look());
     this.check();
     assert.deepEqual([[...this.here.items], [...this.there.items]], [[], []], "nothing is left on the devices");
+    const { monsters, savedEncounters } = this.server.state;
+    if (!this.unmade) for (const m of savedEncounters.ford!.monsters) assert.ok(!("monsterId" in m) || m.monsterId in monsters, "an encounter names monsters that are there");
     for (const w of this.windows) {
       assert.deepEqual(w.says().filter((text) => /not saved/i.test(text)), [], "no message tells of what is settled");
       const shown = w.room.getState().view!;
