@@ -7,7 +7,6 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { barControl, ConsoleWatch, OpSocket, openSideTab, reopenRoom, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { foldLine } from "./helpers/groups.ts";
-import { keepBonus } from "./helpers/typedBonus.ts";
 
 /**
  * The Dice panel's folds (docs/design/design-v1-dice-pass.md 6), on the real
@@ -545,7 +544,7 @@ describe("raccoon-vtt dice folds", { timeout: 300_000 }, () => {
     await tapCell(dm, bounds, run.sildar);
     await openSideTab(dm, "Dice");
     await rolls.getByRole("heading", { name: "2 selected" }).waitFor();
-    await rolls.getByRole("button", { name: "Set up a group save", exact: true }).click();
+    await rolls.getByRole("button", { name: "Set up a group save…", exact: true }).click();
 
     // The panel mounts on the group save page, then steps back to two selected: Recent rolls touches their last group.
     await remount();
@@ -745,9 +744,7 @@ describe("raccoon-vtt dice folds", { timeout: 300_000 }, () => {
   test("dpf1-f4. a menu whose creature leaves Pat's panel goes with it, focus landing in the Dice sheet, never on the page", async () => {
     const options = (await openDiceSheet(pat)).locator("[data-roll-options]");
     await pick(options, "Sildar");
-    // The NPC has no numbers here, so its Initiative rolls by the bonus typed.
     const initiative = options.getByRole("button", { name: /^Initiative/ });
-    await keepBonus(pat, initiative, "Initiative", "+2");
     const menu = await keyMenu(pat, initiative, /^Roll options for Initiative/);
     const sent = patDiceCount();
     await ops.send({ t: "token.update", tokenId: run.sildar.id, patch: { ownerIds: [] } });

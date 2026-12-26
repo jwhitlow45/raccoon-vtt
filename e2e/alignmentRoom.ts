@@ -2587,7 +2587,7 @@ async function dmDiceScreens(sweep: Sweep, page: Page): Promise<void> {
     await rollMenuScreen(sweep, page, "dpf1-menu-several", rolls.getByRole("button", { name: /^DEX save for \d+$/ }).first(), /^Roll options for DEX save for \d+$/, rolls);
 
     // A group save set up and left open: the notice above the card.
-    await rolls.getByRole("button", { name: "Set up a group save", exact: true }).click();
+    await rolls.getByRole("button", { name: "Set up a group save…", exact: true }).click();
     // The page's back button, in the sheet's header on a phone and in the side panel's header on a computer.
     await page.getByRole("button", { name: "Back to Dice" }).filter({ visible: true }).first().click();
     await sweep.measure(page, "dp-open-save", several.locator("[data-open-group-save]"));
@@ -6148,7 +6148,7 @@ async function proficiencyGroup(sweep: Sweep, page: Page, shot: (page: Page, nam
   await group.waitFor();
   await (await barControl(group, "Roll")).click();
   const host = await openDice(page);
-  await host.getByRole("button", { name: "Set up a group save", exact: true }).click();
+  await host.getByRole("button", { name: "Set up a group save…", exact: true }).click();
   await host.getByRole("combobox", { name: "Ability", exact: true }).selectOption("str");
   // Each row's name carries its creature's Strength save: the page names the save once for all of them (D-261029-415).
   await proficiencyLevel(host, /^FL7 Monster$/, "prof");
