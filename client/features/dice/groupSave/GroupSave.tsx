@@ -14,6 +14,8 @@ import { Held } from "../../../components/Held.tsx";
 import { aboutOf, Act, ActionRow, Add, ChooseLong, ChooseOne, FillIn, Fold, Foot, Go, Leave, Line, Main, Open, Pill, Remove, RemoveStep, Step, TickBox, TurnOn, TypeAlone } from "../../../components/kinds/index.ts";
 import { Notice } from "../../../components/Notice.tsx";
 import { ProficiencyLabel } from "../../../components/ProficiencyMark.tsx";
+import { useBoardFontEpoch } from "../../../canvas/boardFont.ts";
+import { measureWords } from "../../../canvas/measureText.ts";
 import { theme } from "../../../lib/theme.ts";
 import { SHOWS_ATTR } from "../../../lib/doubleTap.ts";
 import { useScoped } from "../../../state/scope.ts";
@@ -1138,6 +1140,9 @@ function entryName(view: RoomState, entry: { tokenId?: string; characterId?: str
   return "A creature";
 }
 
+/** The px of its line that a row's name keeps before the line wraps. */
+const NAME_ROOM = 72;
+
 /**
  * One row (5.2, 5.4, 5.8): its name and amount on the first line, its
  * Fail, Pass and Skip, then its details: its total and dice, its way, its
@@ -1198,19 +1203,23 @@ function GroupRow(props: {
   const text = how ?? (s.way === "server" ? serverWords(row, s) : WAY_WORDS[s.way]);
   const effective = returned ? informativeRollMode({ ...returned, mode: undefined, cancelled: undefined }, secret && !page.secret) : "";
   // A page with No save has no roll, so it is in setup until Apply: its rows' amounts open there too.
+  useBoardFontEpoch();
+  // What the name keeps beside the rest of its line, or its own width where that is less. A proficiency mark frames the words and takes no room.
+  const nameRoom = Math.min(NAME_ROOM, Math.ceil(measureWords(row.name, theme.font.input, theme.weight.strong)) + 1);
   const takes = (!setup || page.test.kind === "none") && !frozen && !s.gone && (outcome.result === "fail" || outcome.result === "pass");
   return (
     <div style={{ display: "grid", gap: theme.space(1), padding: `${theme.space(1)}px 0`, borderTop: `${theme.line.border}px solid ${theme.color.border}` }}>
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: theme.space(2), rowGap: theme.space(1) }}>
-        <span style={{ fontWeight: theme.weight.strong, minWidth: 72, flex: "999 1 72px", overflowWrap: "anywhere" }}>{props.level ? <ProficiencyLabel level={props.level}>{row.name}</ProficiencyLabel> : row.name}</span>
+        <span style={{ fontSize: theme.font.input, fontWeight: theme.weight.strong, minWidth: nameRoom, flex: `999 1 ${nameRoom}px`, overflowWrap: "anywhere" }}>{props.level ? <ProficiencyLabel level={props.level}>{row.name}</ProficiencyLabel> : row.name}</span>
         {takes ? (
           <Open open={editing} aria-label={`${row.name}'s damage, ${outcome.amount}${s.amount !== undefined ? ", typed" : ""}. Change it`} onClick={() => setEditing((e) => !e)}>
             {String(outcome.amount)}
           </Open>
         ) : (
-          <span style={{ fontVariantNumeric: "tabular-nums", minWidth: 36, textAlign: "right" }}>{s.gone ? "Gone" : outcome.amount > 0 ? outcome.amount : ""}</span>
+          // Room for three digits from the start, so an amount that comes moves nothing.
+          <span style={{ fontVariantNumeric: "tabular-nums", minWidth: "3ch", textAlign: "right" }}>{s.gone ? "Gone" : outcome.amount > 0 ? outcome.amount : ""}</span>
         )}
-        {/* The name takes the room of a line they share, and at 72 px the three still fit beside a two-digit amount in a computer's side panel (327 px). Where they do not fit, the line under it is theirs whole. */}
+        {/* The name takes the room of a line they share, and at 72 px the three still fit beside a three-digit amount in a computer's side panel (327 px). Where they do not fit, the line under it is theirs whole. */}
         <div style={{ flex: "1 1 auto" }}>
           <ChooseOne<Mark> label={`${row.name}: fail, pass or skip`} value={markValue} choices={MARKS} disabled={waits} onChange={(m) => props.onChange(mark(page, row.holder, m))} onClear={() => props.onChange(mark(page, row.holder, null))} />
         </div>

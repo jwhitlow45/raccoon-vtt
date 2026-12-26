@@ -603,9 +603,9 @@ test("Discard asks with no \"the\" before a name, which already says whose save 
 
 /** Two goblins on a page whose damage roll already landed on Goblin 1, drawn live with the room's part of it (useRestoreGroupSave). */
 function hitBefore(run: (t: ReturnType<typeof drawHit>) => void, over: Partial<Page> = {}): void {
-  // Its number fields ask the page what has focus as they mount.
+  // Its number fields ask the page what has focus as they mount, and its rows measure their names, here by their letters alone.
   const browser = globalThis as { document?: unknown; ResizeObserver?: unknown };
-  browser.document = { activeElement: null };
+  browser.document = { activeElement: null, createElement: () => ({ getContext: () => null }) };
   // The foot's row of buttons and the foot itself watch their size.
   browser.ResizeObserver = class {
     observe() {}
