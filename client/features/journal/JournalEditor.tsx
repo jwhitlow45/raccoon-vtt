@@ -394,9 +394,12 @@ function BlockEditor(props: {
           <Act alone="boxed" icon="arrowDown" why={props.index === props.count - 1 ? "It is the last already." : undefined} onClick={() => props.onMove(1)}>
             {`Move block ${n} down`}
           </Act>
-          <Remove about={props.id} alone onRemove={props.onDelete}>
-            {`Delete block ${n}`}
-          </Remove>
+          {/* Not the line's own child, so it does not hang past the line's end (globals.css): asking again it wears a box, which ends where the field under it does. */}
+          <div style={{ display: "flex" }}>
+            <Remove about={props.id} alone onRemove={props.onDelete}>
+              {`Delete block ${n}`}
+            </Remove>
+          </div>
         </Line>
       </Line>
       <TypeLong
