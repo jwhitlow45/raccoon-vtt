@@ -32,7 +32,7 @@ function commit(before: View, shown: View, changedScene: boolean, saved = true) 
   const shownRef = { current: shown };
   openSceneCamera({
     size, scene: current, shown: shownRef, viewSeen, cameraScene: { current: changedScene ? "previous" : current.id }, pendingCam, fitted: fittedRef, cam: camRef,
-    groundUnder: () => 0,
+    groundKnown: () => 0,
     fit: () => { assert.equal(saved, false); return fitted; },
     setCam: ({ cam }) => show(cam),
   });
@@ -88,7 +88,7 @@ function canvas(scope: RoomScope) {
   const open = (size: Size | null, s: ReturnType<typeof scene>) => {
     openFramed(scope.get(fitSlot), {
       size, scene: s, shown: { current: TOP_DOWN }, viewSeen: { current: TOP_DOWN }, cameraScene, pendingCam: { current: null }, fitted: { current: null }, cam: { current: null },
-      groundUnder: () => 0,
+      groundKnown: () => 0,
       fit: (frame) => {
         framed.push(frame);
         return plainly({ x: 0, y: 0, scale: 10 });
@@ -155,7 +155,7 @@ test("a switch to another floor of the same scene keeps the camera, and another 
     for (const s of shown) {
       openSceneCamera({
         size, scene: s, shown: { current: TOP_DOWN }, viewSeen: { current: TOP_DOWN }, cameraScene, pendingCam: { current: null }, fitted: { current: null }, cam,
-        groundUnder: () => 0,
+        groundKnown: () => 0,
         fit: () => plainly({ x: 0, y: 0, scale: 10 }),
         setCam: ({ cam: c }) => opened.push(c),
       });

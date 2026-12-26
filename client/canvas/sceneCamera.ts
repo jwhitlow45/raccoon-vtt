@@ -46,8 +46,8 @@ export function openSceneCamera<Fit extends Worked>(a: {
   fitted: Ref<Fit | null>;
   cam: Readonly<Ref<Camera | null>>;
   settle?: Ref<Settle | null>;
-  /** The drawn ground under a point, or with `known` the ground every player knows there. */
-  groundUnder(at: { x: number; y: number }, zoom: number, known: boolean): number;
+  /** The ground every player knows under a point. The first pan would move a map that follows this one by any other. */
+  groundKnown(at: { x: number; y: number }, zoom: number): number;
   fit(): Fit;
   /** `chosen` is a view saved for the scene. */
   setCam(c: Worked, chosen: boolean): void;
@@ -72,8 +72,8 @@ export function openSceneCamera<Fit extends Worked>(a: {
     return;
   }
   a.fitted.current = null;
-  const on = (known: boolean) => cameraForView(size, toView(a.shown.current, saved, a.groundUnder(saved, saved.zoom, known)), saved.zoom);
-  a.setCam({ cam: on(false), out: on(true) }, true);
+  const cam = cameraForView(size, toView(a.shown.current, saved, a.groundKnown(saved, saved.zoom)), saved.zoom);
+  a.setCam({ cam, out: cam }, true);
 }
 
 /**

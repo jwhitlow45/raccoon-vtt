@@ -372,7 +372,7 @@ class Page {
     this.#floorSeen = this.floor;
     openSceneCamera({
       size: this.size, scene: this.#scene, shown, viewSeen: this.#viewSeen, cameraScene: this.#cameraScene, pendingCam: { current: null }, fitted: this.#fitted, cam: this.#cam, settle: this.#settle,
-      groundUnder: (p, scale, known) => drawnAt(this.#pick(known, { x: 0, y: 0, scale }), p), fit: () => this.#open(),
+      groundKnown: (p, scale) => drawnAt(this.#pick(true, { x: 0, y: 0, scale }), p), fit: () => this.#open(),
       setCam: (c, chosen) => this.#put(c, chosen ? "hand" : "opens"),
     });
     const sight = this.#sight(false);
@@ -605,7 +605,7 @@ test("ground only the DM knows is in nothing that goes out, whichever way this a
       check();
     }
   }
-  for (const way of ["saved", "fit", "find", "row", "view", "size", "bars"]) assert.ok((went.get(way) ?? 0) > 100, `${way}: the DM's own screen stood by its ground ${went.get(way) ?? 0} times`);
+  for (const way of ["fit", "find", "row", "view", "size", "bars"]) assert.ok((went.get(way) ?? 0) > 100, `${way}: the DM's own screen stood by its ground ${went.get(way) ?? 0} times`);
 });
 
 /** That both send the same zoom. Two ways to work it out part by the last digits. */
@@ -1394,15 +1394,17 @@ test("whatever the DM and this app do in turn, a hand's move takes the others to
   for (const [what, least] of Object.entries({ zooms: 30_000, middles: 20_000, past: 1000, alike: 100, raised: 500, looks: 800, further: 1500, unshared: 15_000, first: 1500 })) assert.ok(seen[what as keyof typeof seen] > least, `${what}: ${JSON.stringify(seen)}`);
 });
 
-test("Fit the map and every hand after it send one place and one zoom, whether a hill that only the DM knows of stands at the back, in the middle or nowhere", () => {
-  const seen = { fits: 0, hands: 0, smaller: 0, ended: 0 };
+test("Fit the map or a scene's saved view, and every hand after it, send one place and one zoom, whether a hill that only the DM knows of stands at the back, in the middle or nowhere", () => {
+  const seen = { saved: 0, fits: 0, hands: 0, smaller: 0, ended: 0 };
   const sizes = [PHONE, DESK, { width: 1440, height: 900 }, { width: 844, height: 390 }, { width: 1920, height: 1080 }];
   for (let seed = 1; seed <= 1500; seed++) {
     const r = rng(seed);
     const [size, view, bounds, feet] = [pick(r, sizes), pick(r, [isometric(0), isometric(1), isometric(2), isometric(3), TOP_DOWN]), pick(r, [{ w: 40, h: 30 }, { w: 30, h: 20 }, { w: 20, h: 16 }, { w: 12, h: 8 }]), pick(r, [10, 40, 80])];
     const base = table(r, true);
     const hills = [null, { x: 0, y: 0 }, { x: Math.min(12, bounds.w / 2 - 2), y: bounds.h / 2 - 2 }];
-    const scenes = { ground: { ...base.scenes.ground!, bounds }, upper: { ...base.scenes.upper!, bounds } };
+    // On top of the hill in the middle, which the DM saved it over.
+    const saved = chance(r, 0.4) ? { defaultView: { x: bounds.w / 2, y: bounds.h / 2, zoom: pick(r, [20, 40, 80]) } } : {};
+    const scenes = { ground: { ...base.scenes.ground!, bounds, ...saved }, upper: { ...base.scenes.upper!, bounds } };
     const pages = hills.map((at) => new Page({ ...base, scenes, buildChunks: at ? { "ground:0,0": hill("ground", at, feet) } : {} }, chance(rng(seed), 0.5), size, view));
     const trail: string[] = [];
     /** Whether one of the DM's own maps has come to an end of its zoom, from where a zoom beside the middle takes them apart. */
@@ -1416,7 +1418,7 @@ test("Fit the map and every hand after it send one place and one zoom, whether a
       }
     };
     for (let i = 0; i < 12; i++) {
-      const how = i === 0 ? "fit" : pick(r, ["fit", "pan", "pan", "wheel", "wheel", "wheel", "pinch"] as const);
+      const how = i === 0 ? (saved.defaultView ? "saved" : "fit") : pick(r, ["fit", "pan", "pan", "wheel", "wheel", "wheel", "pinch"] as const);
       trail.push(how);
       const [by, spot, factor] = [{ x: int(r, -4, 4), y: int(r, -4, 4) }, { x: int(r, -6, 6), y: int(r, -6, 6) }, pick(r, [0.5, 0.8, 0.9, 1.2, 2])];
       for (const dm of pages) {
@@ -1432,12 +1434,12 @@ test("Fit the map and every hand after it send one place and one zoom, whether a
       }
       if (how === "fit") ended = false;
       same();
-      seen[how === "fit" ? "fits" : "hands"]++;
+      seen[how === "fit" ? "fits" : how === "saved" ? "saved" : "hands"]++;
       if (ended) seen.ended++;
       if (pages.slice(1).some((dm) => dm.camera.scale < pages[0]!.camera.scale * 0.99)) seen.smaller++;
     }
   }
-  for (const [what, least] of Object.entries({ fits: 3000, hands: 12_000, smaller: 4000, ended: 1000 })) assert.ok(seen[what as keyof typeof seen] > least, `${what}: ${JSON.stringify(seen)}`);
+  for (const [what, least] of Object.entries({ saved: 400, fits: 2500, hands: 12_000, smaller: 4000, ended: 1000 })) assert.ok(seen[what as keyof typeof seen] > least, `${what}: ${JSON.stringify(seen)}`);
 });
 
 test("Fit the map brings the DM's map and what goes out of it back to the fits, whatever a hand did before", () => {
