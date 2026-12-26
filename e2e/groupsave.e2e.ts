@@ -848,6 +848,8 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     // Fewer than two selected ends the view of several, and its hits go with it.
     await pickOnMap([2, 1]);
     await waitFor("one goblin selected", async () => ((await dmSelection()) === 1 ? true : null));
+    // The next tap is on the goblin just let go, and at once it would be the end of a double tap.
+    await pressSettled();
     await pickOnMap([1, 2]);
     await openGroupRolls();
     await rolls.locator("[data-dice-card]").getByRole("heading", { name: "3 selected" }).waitFor();

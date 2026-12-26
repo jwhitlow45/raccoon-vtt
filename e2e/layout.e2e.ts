@@ -3242,7 +3242,15 @@ describe("raccoon-vtt: the moves in the DM panel, Scenes, Members, Characters an
     mkdirSync(SHOT_DIR, { recursive: true });
     let file = path.join(SHOT_DIR, `moves-${name}.png`);
     for (let n = 2; existsSync(file); n++) file = path.join(SHOT_DIR, `moves-${name}-${n}.png`);
-    await target.screenshot({ path: file });
+    // For a picture taller than the window Chrome lays the page out at the picture's own width for a moment, and the panel would move to a phone's sheet and lose what it asks. So the window grows first.
+    const page = "page" in target ? target.page() : null;
+    const window = page?.viewportSize();
+    const tall = page && window ? Math.ceil((await (target as Locator).boundingBox())?.height ?? 0) : 0;
+    if (page && window && tall > window.height) {
+      await page.setViewportSize({ width: window.width, height: tall + 200 });
+      await target.screenshot({ path: file });
+      await page.setViewportSize(window);
+    } else await target.screenshot({ path: file });
     shotsTaken.push(file);
   }
 

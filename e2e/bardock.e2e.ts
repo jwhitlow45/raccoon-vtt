@@ -893,7 +893,8 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
       assert.ok(Math.abs((r.right - r.left) / view.scale - expected) <= 1, `${label}: the window is ${(r.right - r.left) / view.scale} wide, not the measured ${expected}`);
       assert.ok(oneTop(await buttonTops(goblin, STEADY)), `${label}: Conditions and Hide wrap`);
       if (view.width === DESK.width && view.scale === 1) await shots.take(dm, "token-window-rows-goblin-1280");
-      await clickCell(dm, EMPTY);
+      // By its cross, since a map opens on the party, and a small window may leave the empty cell out of view.
+      await goblin.getByRole("button", { name: "Close", exact: true }).click();
       await barFrame(dm).waitFor({ state: "detached" });
     }
 

@@ -246,7 +246,7 @@ doubleTapFile("a card that comes up by itself takes no press unread", () => {
     }
     // One that Ana asks for is what they mean to press next.
     const library = await openSheet(ana, "Library");
-    const open = library.getByRole("button", { name: "View A song", exact: true });
+    const open = library.getByRole("button", { name: "A song", exact: true });
     await open.waitFor();
     await pressAsItComes(ana, 'dialog[aria-label="A song"]', 200, async () => touch(ana, await middleOf(open), Date.now() / 1000), finger(ana, at2));
     await song.waitFor({ state: "detached" });
