@@ -34,16 +34,29 @@ export function isPreset(light: TokenLight | undefined, preset: LightPreset): bo
 
 /**
  * The one preset a light shows as chosen. A Torch and the Light cantrip
- * have the same radii, so radii alone would light both. `name` settles it:
- * a placed light keeps its preset's name as its label, and the token's
- * Light choices remember the one last tapped. The named preset wins when
- * it has the light's radii, else the first that has them. Null for radii
- * no preset has.
+ * have the same radii, so radii alone would light both. `name` settles it,
+ * the one last tapped. The named preset wins when it has the light's radii,
+ * else the first that has them. Null for radii no preset has.
  */
 export function presetOf(light: TokenLight | undefined, list: readonly LightPreset[], name?: string | null): LightPreset | null {
   if (!light) return null;
   const named = name ? list.find((p) => p.name === name && isPreset(light, p)) : undefined;
   return named ?? list.find((p) => isPreset(light, p)) ?? null;
+}
+
+/**
+ * The one source a placed light shows as chosen. A tap on a source sets its
+ * radii and its name, and a tap on the chosen one changes nothing. So a light
+ * with a source's name shows that one only while it has its radii too, and
+ * none otherwise. One with no name, as a map file brings it, shows none
+ * either. A name of the DM's own stays as it is, so there the radii decide,
+ * and `picked`, the source last tapped, between two that have the same.
+ */
+export function placedSource(light: TokenLight & { label?: string }, picked: string | null): LightPreset | null {
+  if (!light.label) return null;
+  const named = PLACED_LIGHTS.find((p) => p.name === light.label);
+  if (named) return isPreset(light, named) ? named : null;
+  return presetOf(light, PLACED_LIGHTS, picked);
 }
 
 /** Whether a light is one of the list's, by its radii. Anything else is Custom. */

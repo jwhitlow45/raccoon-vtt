@@ -73,6 +73,18 @@ describe("a placed light's sources", () => {
     assert.deepEqual(pane.sent.map(({ bright, dim, label }) => [bright, dim, label]), [[20, 20, "Torch"]]);
   });
 
+  test("ring none for one source's name with another's reach, so a tap on either puts both right", async () => {
+    const lampLike = { ...TORCH, bright: 15, dim: 30 };
+    const pane = await drawn(lampLike);
+    assert.deepEqual(pane.holds(), []);
+    await pointer(pane.radio("Lamp"));
+    await pane.show({ ...lampLike });
+    await pointer(pane.radio("Torch"));
+    assert.deepEqual(pane.sent.map(({ bright, dim, label }) => [bright, dim, label]), [[15, 30, "Lamp"], [20, 20, "Torch"]]);
+    await pane.show({ ...lampLike, label: "Brazier" });
+    assert.deepEqual(pane.holds(), ["Lamp"], "a name of the DM's own says nothing of the source");
+  });
+
   test("set both distances at a tap, and the name while it is still a source's", async () => {
     const pane = await drawn(TORCH);
     await pointer(pane.radio("Lamp"));

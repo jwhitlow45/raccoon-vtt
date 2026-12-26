@@ -42,10 +42,10 @@ describe("light presets", () => {
 
   test("one preset shows as chosen: the one named, when it has the radii, else the first that has them", () => {
     const twenty = { bright: 20, dim: 20 };
-    // A placed light keeps its preset's name, so a Light cantrip lights only Light, not Torch too.
+    // The one last tapped lights alone, a Light cantrip only Light, not Torch too.
     assert.equal(presetOf(twenty, PLACED_LIGHTS, "Light")?.name, "Light");
     assert.equal(presetOf(twenty, PLACED_LIGHTS, "Torch")?.name, "Torch");
-    // A name the DM gave it, or none (a token's light), falls back to the first with those radii.
+    // A name no preset has, or none, falls back to the first with those radii.
     assert.equal(presetOf(twenty, PLACED_LIGHTS, "Brazier")?.name, "Torch");
     assert.equal(presetOf(twenty, CARRIED_LIGHTS, null)?.name, "Torch");
     // A name whose preset has other radii does not win: the radii were changed since.
