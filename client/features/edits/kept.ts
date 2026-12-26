@@ -113,7 +113,7 @@ export type Place = { prefix: string; storage: DeviceStorage; post(message: Wind
 export type WindowMessage = { t: "who" | "here"; by: string };
 
 export type KeptEdits = {
-  /** This window's own edits and those of closed ones, and which of them the device does not have as they are. */
+  /** This window's own edits and those of closed ones, and which of them the device does not have as they are, or lacks what they need to be read there again as they are. */
   readonly store: StoreApi<{ edits: readonly KeptEdit[]; loose: ReadonlySet<string>; open: boolean }>;
   readonly me: string;
   readonly own: Map<string, Own>;
@@ -175,23 +175,30 @@ function parsed(text: string | null): KeptEdit | null {
   }
 }
 
-/** Kept as long as what it is of. */
-function markLanded({ place }: KeptEdits, theirs: Stored): void {
+/** Kept as long as what it is of. Whether the device has it. */
+function markLanded({ place }: KeptEdits, theirs: Stored): boolean {
   try {
-    if (!place || place.storage.getItem(landedOf(place, theirs)) !== null) return;
+    if (!place || place.storage.getItem(landedOf(place, theirs)) !== null) return true;
     const { id, at } = theirs.edit;
     place.storage.setItem(landedOf(place, theirs), JSON.stringify({ at }));
     // Settled by another window in that moment, nothing would take it away.
     if (place.storage.getItem(nameOf(place, id, theirs.rev)) === null) place.storage.removeItem(landedOf(place, theirs));
+    return true;
   } catch {
     // Storage is blocked or full, and the next note goes there again.
+    return false;
   }
 }
 
-/** Has the device know what this page found out about what is kept there, and drops what is not needed. With every write and look, so what a full device did not take goes there once it can. */
-function note(kept: KeptEdits, host: EditHost): void {
-  for (const e of kept.others) if (e.landed && !isEmpty(e.edit.parts)) markLanded(kept, e);
-  noteIds(kept, host.room.getState().renamedIds);
+/**
+ * Has the device know what this page found out about what is kept there, and
+ * drops what is not needed. With every write and look, so what a full device
+ * did not take goes there once it can. Until then only this page has the
+ * edits it gives as they are.
+ */
+function note(kept: KeptEdits, host: EditHost): ReadonlySet<string> {
+  const unmarked = kept.others.filter((e) => e.landed && !isEmpty(e.edit.parts) && !markLanded(kept, e));
+  return new Set([...unmarked, ...noteIds(kept, host.room.getState().renamedIds)].map((e) => e.edit.id));
 }
 
 function store(kept: KeptEdits, own: Own): void {
@@ -248,7 +255,7 @@ function publish(kept: KeptEdits, host: EditHost): void {
     if (o.stored?.edit !== o.edit) store(kept, o);
     if (o.stored?.edit === o.edit) for (const edit of o.instead.splice(0)) remove(kept, edit);
   }
-  note(kept, host);
+  const unnoted = note(kept, host);
   const left = [...kept.own.values()];
   const replaced = new Set(left.flatMap((o) => o.instead.map((e) => e.id)));
   const room = host.room.getState().confirmed;
@@ -256,7 +263,8 @@ function publish(kept: KeptEdits, host: EditHost): void {
   const theirs = kept.others.filter((e) => kept.closed.has(e.edit.by) && !waits(e)).map(({ edit: e }) => (e.sent ? { ...e, sent: null, why: CLOSED } : e));
   const edits = [...left.map((o) => o.edit), ...theirs].filter((e) => !replaced.has(e.id));
   const asked = unsavedOf(kept.store.getState().edits);
-  kept.store.setState({ edits, loose: new Set(left.filter((o) => o.stored?.edit !== o.edit).map((o) => o.edit.id)) });
+  const loose = [...left.filter((o) => o.stored?.edit !== o.edit).map((o) => o.edit.id), ...theirs.filter((e) => unnoted.has(e.id)).map((e) => e.id)];
+  kept.store.setState({ edits, loose: new Set(loose) });
   for (const edit of asked) if (!edits.some((e) => e.id === edit.id && e.sent === null)) hush(kept, host, edit);
 }
 
@@ -475,6 +483,16 @@ function ask(kept: KeptEdits, host: EditHost, own: Own, why?: string, refusal?: 
   else if (kept.place) tell(kept, host, [own.edit]);
 }
 
+/** Whether a write went through. A full device throws. */
+function takes(write: () => void): boolean {
+  try {
+    write();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const NO_IDS: ReadonlyMap<string, string> = new Map();
 const idNotes = (place: Place): string => `${place.prefix}id.`;
 
@@ -482,20 +500,24 @@ const idNotes = (place: Place): string => `${place.prefix}id.`;
  * Notes on the device the new id of each thing that something kept there
  * names by its old one, and drops the notes that nothing needs any more. A
  * window writes its own edits alone, so those of the others go on naming the
- * old id, and a page loaded since knows of none it was given (idsBy).
+ * old id, and a page loaded since knows of none it was given (idsBy). Gives
+ * the others' edits that name one the device could not take.
  */
-function noteIds({ place }: KeptEdits, given = NO_IDS): void {
-  if (!place) return;
+function noteIds({ place, others }: KeptEdits, given = NO_IDS): Stored[] {
+  if (!place) return [];
   const { storage } = place;
   const notes = idNotes(place);
   const named = (old: string) => entriesOf(storage, place.prefix).some((name) => name !== notes + old && storage.getItem(name)?.includes(old));
   try {
     // Another page's note stays, or the two would answer each other for ever. The id it gives has one of its own where that changed too.
-    for (const [old, now] of given) if (storage.getItem(notes + old) === null && named(old)) storage.setItem(notes + old, JSON.stringify({ at: Date.now(), now }));
+    const missing = [...given].filter(([old]) => storage.getItem(notes + old) === null && named(old));
+    const full = missing.filter(([old, now]) => !takes(() => storage.setItem(notes + old, JSON.stringify({ at: Date.now(), now }))));
     // One may be there for another's sake alone, so each that goes may be the last to need the next.
     for (let idle; (idle = entriesOf(storage, notes).find((name) => !named(name.slice(notes.length)))); ) storage.removeItem(idle);
+    return others.filter((e) => full.some(([old]) => storage.getItem(nameOf(place, e.edit.id, e.rev))?.includes(old)));
   } catch {
-    // Storage is blocked or full, and the next note goes there again.
+    // Storage that is blocked keeps nothing.
+    return [];
   }
 }
 

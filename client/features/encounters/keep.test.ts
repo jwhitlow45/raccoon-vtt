@@ -124,6 +124,8 @@ for (const reloads of ["", ", with a reload between the two", ", with a reload a
       next.server.refusesIds = false;
       next.device.full = reloads.endsWith("came");
       next.hear();
+      const { edits, loose } = next.kept.store.getState();
+      if (next.device.full && names.length > 0) assert.ok(edits.filter((e) => e.parts.monsters).every((e) => loose.has(e.id)), "only this page knows the monster's fresh id");
       next.device.full = false;
       next.answerAll();
       assert.deepEqual(named(), names, "what still asks names it too");

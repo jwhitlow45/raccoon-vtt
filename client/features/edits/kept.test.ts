@@ -834,9 +834,14 @@ describe("two windows of one person", () => {
       a.lands();
       device.full = later.includes("device");
       b.hear();
+      const loose = () => b.kept.store.getState().loose.size;
+      assert.equal(loose(), device.full ? 1 : 0, "a full device lacks the mark, and the page says that it is only there");
       device.full = false;
       assert.deepEqual(mineOf(b.unsaved()), [START]);
-      if (later.endsWith("room again")) b.look();
+      if (later.endsWith("room again")) {
+        b.look();
+        assert.equal(loose(), 0);
+      }
       server.write("one\nTWO");
       b.hear();
       const now = later.startsWith("reloads") ? b.reload() : b;
