@@ -138,8 +138,8 @@ export function Field(
   const hintId = `${id}-hint`;
   const disabled = useHeld(props.disabled);
   return (
-    // The column may be narrower than the input's own width (about 20 characters), so a field in a narrow pane shrinks rather than running past its edge.
-    <div data-search={search} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1) }}>
+    // The column may be narrower than the input's own width (about 20 characters), so a field in a narrow pane shrinks rather than running past its edge. Beside a taller field, as one with an error under it, the input keeps to its label and so to the other's line.
+    <div data-search={search} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", alignContent: "start", gap: theme.space(1) }}>
       <label htmlFor={id} style={{ fontSize: theme.font.body14, fontWeight: theme.weight.strong }}>
         {label}
       </label>

@@ -37,13 +37,13 @@ export function TypeAlone({ tight, ...props }: Omit<ComponentProps<typeof Input>
   return <Input {...lookless(props)} {...look} style={{ ...look.style, ...(tight ? { padding: `0 ${theme.space(1.5)}px` } : null), ...(props.number ? null : { width: "100%" }) }} />;
 }
 
-/** A label over a control that has none of its own, 4 px apart, so they read as one thing. */
+/** A label over a control that has none of its own, 4 px apart, so they read as one thing. Beside a taller field, as one with an error under it, the control keeps to its label and so to the other field's line. */
 function Labeled(props: { label: string; hint?: ReactNode; error?: string | null; search?: string; children(ids: { id: string; "aria-describedby"?: string }): ReactNode }) {
   const id = useId();
   const hintId = `${id}-hint`;
   const line = props.error || props.hint;
   return (
-    <div data-search={props.search} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: GAPS.label }}>
+    <div data-search={props.search} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", alignContent: "start", gap: GAPS.label }}>
       <label htmlFor={id} style={{ fontSize: theme.font.body14, fontWeight: theme.weight.strong }}>
         {props.label}
       </label>

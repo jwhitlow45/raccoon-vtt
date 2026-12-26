@@ -506,6 +506,7 @@ describe("what a control says of its state", () => {
       const words = /aria-describedby="([^"]+)"/.exec(field)![1]!;
       assert.ok(markup.includes(`id="${words}"`) && markup.includes("Between 1 and 30."));
       assert.ok(!field.includes("data-taps"), "a wrong field keeps its red edge under a mouse");
+      assert.match(markup, /^<div style="display:grid;[^"]*align-content:start/, "beside a taller field, the control keeps to its label");
     }
   });
 });
