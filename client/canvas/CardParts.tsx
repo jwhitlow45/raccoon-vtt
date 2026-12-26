@@ -116,9 +116,12 @@ export function CardMore(props: { folds: boolean; holds: string; children: React
   if (!props.folds) return body;
   return (
     <>
-      <OpenLine level={2} open={open} controls={bodyId} value={props.holds} onClick={() => slot.tap("card.more", !open, !preview)}>
-        More
-      </OpenLine>
+      {/* The line over it parts what is used all the time from what is not. */}
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", borderTop: `${theme.line.border}px solid ${theme.color.border}` }}>
+        <OpenLine level={2} open={open} controls={bodyId} value={props.holds} onClick={() => slot.tap("card.more", !open, !preview)}>
+          More
+        </OpenLine>
+      </div>
       {body}
     </>
   );

@@ -18,15 +18,17 @@ import { Faces, type Keys } from "./Press.tsx";
  * the new one as it changes. Such a scale moves by one name at a time.
  *
  * `by` is the step where it is not one, and the buttons then say it, as in
- * -5 and +5. `unit` stands after the frame. At its limit a button is off and
- * keeps the focus, or a held key would lose its place on the last step.
+ * -5 and +5. `unit` stands after the number inside the frame. At its limit a
+ * button is off and keeps the focus, or a held key would lose its place on
+ * the last step. `fill` gives the value the room its place has over, so steps
+ * under each other are equally wide.
  * `keys` are the shortcuts that do the same as the two buttons.
  *
  * `onPending` and `enterStays` are the field's own (features/tokens/ui.tsx
  * NumberField): what is typed and not yet committed, for a form that saves by
  * its own button, and a focus that stays after Enter.
  */
-export function Step(props: { label: string; value: number; onChange(value: number): void; min: number; max: number; unit?: string; keys?: { down: Keys; up: Keys }; disabled?: boolean; describedBy?: string; search?: string } & (({ by?: number; words?: undefined } & Pick<ComponentProps<typeof DraftNumber>, "onPending" | "enterStays">) | { by?: undefined; words(value: number): string; onPending?: undefined; enterStays?: undefined })) {
+export function Step(props: { label: string; value: number; onChange(value: number): void; min: number; max: number; unit?: string; fill?: boolean; keys?: { down: Keys; up: Keys }; disabled?: boolean; describedBy?: string; search?: string } & (({ by?: number; words?: undefined } & Pick<ComponentProps<typeof DraftNumber>, "onPending" | "enterStays">) | { by?: undefined; words(value: number): string; onPending?: undefined; enterStays?: undefined })) {
   const { label, value, min, max, by = 1, words } = props;
   const unitId = useId();
   const off = useHeld(props.disabled);
@@ -55,41 +57,46 @@ export function Step(props: { label: string; value: number; onChange(value: numb
   };
   const line = <span aria-hidden style={{ flex: "none", width: theme.line.border, backgroundColor: (off ? PARTS.frameOff : PARTS.frame).borderColor }} />;
   const describedBy = [props.unit ? unitId : null, props.describedBy].filter(Boolean).join(" ") || undefined;
+  const field = (joined: CSSProperties, align: "center" | "right") => (
+    <DraftNumber
+      label={label}
+      value={value}
+      min={min}
+      max={max}
+      disabled={props.disabled}
+      describedBy={describedBy}
+      onCommit={(n) => {
+        if (n !== null) props.onChange(n);
+      }}
+      onPending={props.onPending}
+      enterStays={props.enterStays}
+      search={props.search}
+      align={align}
+      joined={joined}
+    />
+  );
   return (
-    <div role="group" aria-label={label} {...(words ? { "aria-describedby": describedBy, "data-search": props.search } : null)} style={{ display: "inline-flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2), maxWidth: "100%" }}>
-      <div {...KEY_REPEATS} data-kind-frame="" style={{ ...framed(off === true), display: "inline-flex", alignItems: "stretch" }}>
+    <div role="group" aria-label={label} {...(words ? { "aria-describedby": describedBy, "data-search": props.search } : null)} style={{ display: props.fill ? "flex" : "inline-flex", maxWidth: "100%" }}>
+      <div {...KEY_REPEATS} data-kind-frame="" style={{ ...framed(off === true), display: "inline-flex", alignItems: "stretch", ...(props.fill ? { flex: 1, minWidth: 0 } : null) }}>
         {button(-1)}
         {line}
         {words ? (
-          <span role="status" style={{ ...NAMED, color: off ? theme.color.textDisabled : undefined }}>
+          <span role="status" style={{ ...NAMED, ...(props.fill ? GROWS : null), color: off ? theme.color.textDisabled : undefined }}>
             <Faces face={{ words: words(value) }} others={scale(min, max).map((v) => ({ words: words(v) }))} />
           </span>
+        ) : props.unit ? (
+          <label style={{ ...WITH_UNIT, ...(props.fill ? GROWS : null) }}>
+            {field(BEFORE_UNIT, "right")}
+            <span id={unitId} style={{ color: off ? theme.color.textDisabled : undefined, fontWeight: theme.weight.bold }}>
+              {props.unit}
+            </span>
+          </label>
         ) : (
-          <DraftNumber
-            label={label}
-            value={value}
-            min={min}
-            max={max}
-            disabled={props.disabled}
-            describedBy={describedBy}
-            onCommit={(n) => {
-              if (n !== null) props.onChange(n);
-            }}
-            onPending={props.onPending}
-            enterStays={props.enterStays}
-            search={props.search}
-            align="center"
-            joined={VALUE}
-          />
+          field({ ...VALUE, ...(props.fill ? GROWS : null) }, "center")
         )}
         {line}
         {button(1)}
       </div>
-      {props.unit ? (
-        <span id={unitId} style={{ color: off ? theme.color.textDisabled : theme.color.textMuted, fontSize: theme.font.small }}>
-          {props.unit}
-        </span>
-      ) : null}
     </div>
   );
 }
@@ -109,3 +116,8 @@ const NAMED: CSSProperties = { flex: "0 1 auto", minWidth: 36, display: "grid", 
 const PART: CSSProperties = { backgroundClip: "padding-box", flex: "0 1 auto", width: theme.touch, minWidth: 0, display: "inline-flex", alignItems: "center", justifyContent: "center", fontVariantNumeric: "tabular-nums" };
 /** The value draws no box of its own, since the frame is around all three, and its ring lies inside the frame. It keeps room for three digits. */
 const VALUE: CSSProperties = { flex: "0 1 auto", width: 56, minWidth: 36, padding: 0, border: "none", borderRadius: 0, background: "transparent", fontWeight: theme.weight.bold, ["--rvtt-ring-offset" as string]: "-4px" };
+/** The number and its unit as one value. A press on the unit is a press on the field. The room at the end makes up for the digits a short number leaves free, so "0 ft" and "100 ft" both look centered. */
+const WITH_UNIT: CSSProperties = { flex: "0 1 auto", minWidth: 0, display: "flex", alignItems: "center", justifyContent: "center", gap: theme.space(1), paddingInlineEnd: theme.space(5) };
+/** Its digits end at the unit, which so stays where it is as they are typed. */
+const BEFORE_UNIT: CSSProperties = { ...VALUE, width: 36 };
+const GROWS: CSSProperties = { flexGrow: 1 };

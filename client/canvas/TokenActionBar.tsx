@@ -136,8 +136,9 @@ export function useStandsOver(stands: boolean, coming: FrameControls["comingRows
 
 /** How long after a step of the elevation a row that comes is one it brought: a slow room's answer, and no longer. */
 const STEP_BRINGS_MS = 3_000;
-/** A row that no step brought has the pointer on no stepper. */
+/** A row that no step brought has the pointer on no stepper: the buttons stand over More, and the switch of the last move under the steppers in it. */
 const BY_A_MOVE: FrameControls["comingRows"] = { over: true, measured: true };
+const LEG_BY_A_MOVE: FrameControls["comingRows"] = { over: false, measured: true };
 /** The narrowest the switch of the last move stands beside Undo move, its name on one line. A narrower card gives it the next line whole. */
 const LEG_MIN = 232;
 /** The narrowest phone card that holds Stat block, Roll and Details on one line. In a narrower one, as at a large interface size, Details stands behind the header's dots rather than alone on a line. */
@@ -358,7 +359,7 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
   const groundOver = useStandsOver(below !== null, coming);
   const buttonsOver = useStandsOver(rows.passing.some((id) => id !== "countLeg" && (id !== "door" || door !== null)), coming);
   // Apart from the buttons, which may stand there already as a step brings it.
-  const legOver = useStandsOver(rows.passing.includes("countLeg"), coming);
+  const legOver = useStandsOver(rows.passing.includes("countLeg"), stepped ? frame.comingRows : LEG_BY_A_MOVE) && elevates;
   const underStepper = elevates && (!moreFolds || folds["card.more"]);
   const lead = access.hp !== "none" && !noHp;
   // The strip's quick row: the HP entry's lead and its own candidates, then these (docs/design/design-v1-bar-compact.md 3.3).
@@ -578,9 +579,9 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
   const switches = rows.switches.filter((id) => !inStrip(id));
 
   const groundNotice = <GroundNotice token={token} />;
-  /** The passing row over the stepper, or what of it a step brought and stands under it. */
+  /** The passing row over More, or what of it stands under the steppers: the switch of the last move, and the buttons a step brought. */
   const passingRow = (under: boolean) => {
-    const here = passing.filter((id) => (underStepper && !(id === "countLeg" ? legOver : buttonsOver)) === under);
+    const here = passing.filter((id) => (id === "countLeg" ? under && !legOver : (underStepper && !buttonsOver) === under));
     if (here.length === 0) return null;
     const buttons = here.filter((id) => id !== "countLeg");
     const leg = here.length > buttons.length ? <div style={{ flex: `1 1 ${LEG_MIN}px`, minWidth: 0 }}>{button("countLeg")}</div> : null;
@@ -606,6 +607,7 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
         // Two lines of the name at most: the frame's name holds all of it, and the token's plate shows it on the map.
         title={displayName(token, labels)}
         status={resting ? status.node : undefined}
+        hidden={hiding ? HIDDEN_WORDS : null}
         sentence={resting ? status.status.sentence : null}
         kept={headIds.map(headButton)}
         actions={badgeInHeader ? badgeText : null}
@@ -658,13 +660,13 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
             />
           ) : null}
 
-          {goes.length > 0 || play.length > 0 || effects.length > 0 || hiding || drawer === "conditions" || drawer === "uses" ? (
+          {goes.length > 0 || play.length > 0 || effects.length > 0 || drawer === "conditions" || drawer === "uses" ? (
             <Together dense>
-              <PlayRow goes={goes} acts={play.filter((id) => !leaves(id)).map(button)} opened={drawer === "conditions" || drawer === "uses"} />
+              <PlayRow goes={goes} acts={play.filter((id) => !leaves(id) && id !== "hidden").map(button)} end={play.includes("hidden") ? button("hidden") : null} opened={drawer === "conditions" || drawer === "uses"} />
               {drawer === "conditions" ? <QuickConditions lit={(key) => (effects.some((e) => e.key === key) ? "all" : "none")} loses={access.dm ? undefined : (key) => conditionLoss(effects.filter((e) => e.key === key))} onToggle={toggleEffect} {...drawers.grid} /> : null}
               {drawer === "uses" && rows.play.includes("uses") ? <UsesDrawer target={target} name={displayName(token, labels)} onClose={drawers.close} folded={frame.rest !== null} /> : null}
               {/* Under the row and what it opened: a condition put on or taken off there moves no button and no tile. */}
-              <OnIt effects={effects} hidden={hiding ? "Hidden from players" : null} />
+              <OnIt effects={effects} />
             </Together>
           ) : null}
 
@@ -680,6 +682,7 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
 
           {/* The DM's and an owner's list is long. On another's token it is two or three things, which stand open. */}
           <CardMore folds={moreFolds} holds={moreHolds(rows, elevates)}>
+            {legOver && passing.includes("countLeg") ? <div data-bar-row="passing">{button("countLeg")}</div> : null}
             {elevates || access.dm || access.owner ? (
               <Together dense>
                 {elevates ? (
@@ -689,6 +692,7 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
                       value={token.elevation ?? 0}
                       by={5}
                       unit="ft"
+                      fill
                       min={-MAX_FEET}
                       max={MAX_FEET}
                       keys={keyed.step("elevation", "Down 5 feet", "Up 5 feet")}
@@ -809,15 +813,17 @@ const leaves = (id: BarButtonId) => id === "roll";
 /**
  * What a turn needs, on two lines: what goes to a page, words with an arrow,
  * over what opens or acts here, in boxes. On one line the gaps can't be
- * equal, since the words carry their tap area where a box draws its edge. A
- * card too narrow for all the boxes keeps those after the first together, so
- * none is left alone on a second line.
+ * equal, since the words carry their tap area where a box draws its edge.
+ * `end` stands at the right end, apart from what opens a list. A card too
+ * narrow for all the boxes keeps those after the first together, so none is
+ * left alone on a second line.
  *
  * While one of the boxes has its list open under the row (`opened`), the row
  * stays in view as the list scrolls, so what closes the list is always there.
  */
-function PlayRow(props: { goes: ReactNode[]; acts: ReactNode[]; opened: boolean }) {
+function PlayRow(props: { goes: ReactNode[]; acts: ReactNode[]; end: ReactNode; opened: boolean }) {
   const [first, ...others] = props.acts;
+  const end = props.end ? <div style={{ marginInlineStart: "auto" }}>{props.end}</div> : null;
   const { openerRow } = useContext(FrameContext);
   const row = useRef<HTMLDivElement>(null);
   const wasOpened = useRef(props.opened);
@@ -835,11 +841,20 @@ function PlayRow(props: { goes: ReactNode[]; acts: ReactNode[]; opened: boolean 
           <Line dense>{props.goes}</Line>
         </div>
       ) : null}
-      {props.acts.length > 0 ? (
+      {props.acts.length > 0 || end ? (
         <div ref={row} data-bar-row="play" {...(props.opened ? { [OPENER_ROW_ATTR]: "" } : null)} style={style}>
           <Line dense>
             {first}
-            {others.length > 0 ? <Line dense>{others}</Line> : null}
+            {others.length > 0 ? (
+              <div style={{ flex: "1 1 auto", minWidth: 0 }}>
+                <Line dense>
+                  {others}
+                  {end}
+                </Line>
+              </div>
+            ) : (
+              end
+            )}
           </Line>
         </div>
       ) : null}
@@ -876,25 +891,13 @@ function DeedsRow(props: { ids: readonly BarButtonId[]; button(id: BarButtonId):
   );
 }
 
-/** What a token has on it, each by its full name, and that players do not see it. */
-function OnIt(props: { effects: readonly Effect[]; hidden: string | null }) {
-  if (props.effects.length === 0 && props.hidden === null) return null;
-  const tag: CSSProperties = {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: theme.space(1.5),
-    minHeight: 24,
-    padding: `0 ${theme.space(2)}px`,
-    borderRadius: theme.radius.pill,
-    background: theme.color.surfaceRaised,
-    fontSize: theme.font.small,
-    fontVariantNumeric: "tabular-nums",
-  };
+/** What a token has on it, each by its icon and its full name. */
+function OnIt(props: { effects: readonly Effect[] }) {
+  if (props.effects.length === 0) return null;
   return (
-    <ul aria-label="On it" style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexWrap: "wrap", gap: theme.space(1) }}>
-      {props.hidden !== null ? <li style={tag}>{props.hidden}</li> : null}
+    <ul aria-label="On it" style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexWrap: "wrap", gap: `${theme.space(1)}px ${theme.space(3)}px` }}>
       {props.effects.map((effect) => (
-        <li key={effect.id} style={{ ...tag, paddingInlineStart: theme.space(0.5) }}>
+        <li key={effect.id} style={{ display: "inline-flex", alignItems: "center", gap: theme.space(1.5), minHeight: 24, fontSize: theme.font.small, fontVariantNumeric: "tabular-nums" }}>
           <EffectIcon effect={effect} size={20} />
           {effectChip(effect).label}
           {effect.hiddenFromPlayers ? <span style={{ color: theme.color.textMuted }}>(hidden)</span> : null}
@@ -1073,7 +1076,7 @@ function GroupBarBody(props: { tokens: readonly ViewToken[]; movable: number; on
 
   return (
     <div style={{ display: "contents" }} {...guard}>
-      <BarHeader title={`${tokens.length} selected`} status={resting ? status.node : undefined} sentence={resting ? status.status.sentence : null} kept={headIds.map((id) => (id === "crit" ? head.critPlace : id === "undoMove" ? <UndoMoveButton key={id} tokenIds={ids} arrow="bare" /> : id === "conditions" ? <RestConditions key={id} icon ref={drawers.ref("rest", id)} open={drawer === "conditions"} onClick={() => drawers.fromRest("conditions")} /> : rollButton))} menu={menuInHeader ? menu : null} onClose={props.onClose} closeLabel="Deselect all" />
+      <BarHeader title={`${tokens.length} selected`} status={resting ? status.node : undefined} hidden={hidden === "none" ? null : allHidden ? HIDDEN_WORDS : `${count((t) => t.visibility === "dm")} of ${tokens.length} hidden from players`} sentence={resting ? status.status.sentence : null} kept={headIds.map((id) => (id === "crit" ? head.critPlace : id === "undoMove" ? <UndoMoveButton key={id} tokenIds={ids} arrow="bare" /> : id === "conditions" ? <RestConditions key={id} icon ref={drawers.ref("rest", id)} open={drawer === "conditions"} onClick={() => drawers.fromRest("conditions")} /> : rollButton))} menu={menuInHeader ? menu : null} onClose={props.onClose} closeLabel="Deselect all" />
       {resting ? status.probe : null}
       <CardTop resting={resting}>
         {/* The names stand in the strip's status line while it rests, so they are hidden there, and the entry after them keeps its place. */}
@@ -1120,13 +1123,12 @@ function GroupBarBody(props: { tokens: readonly ViewToken[]; movable: number; on
                         </Open>,
                       ]
                     : []),
-                  ...(offers.dm && !inStrip("hidden") ? [hiddenButton] : []),
                 ]}
+                end={offers.dm && !inStrip("hidden") ? hiddenButton : null}
               />
               {drawer === "conditions" && offers.conditions ? (
                 <QuickConditions lit={(key) => conditionLit(creatures, key)} loses={offers.dm ? undefined : (key) => conditionLoss(creatures.flatMap((c) => c.effects.filter((e) => e.key === key)))} onToggle={(key) => send(conditionOps(creatures, key, actions.newId))} {...drawers.grid} />
               ) : null}
-              <OnIt effects={[]} hidden={hidden === "none" ? null : allHidden ? "Hidden from players" : `${count((t) => t.visibility === "dm")} of ${tokens.length} hidden from players`} />
             </Together>
           ) : null}
           {offers.dm && (groupSave.confirm !== null || outOfFight > 0) ? (
@@ -1468,7 +1470,7 @@ type RestSentence = { text: string; error: boolean; place: "title" | "note" };
  * (3.5), and else what the quick row had no room for (`kept`,
  * barButtons.ts restHeadButtons).
  */
-function BarHeader(props: { title: string; status?: ReactNode; sentence?: RestSentence | null; kept?: ReactNode; actions?: ReactNode; menu?: ReactElement | null; onClose(): void; closeLabel?: string }) {
+function BarHeader(props: { title: string; status?: ReactNode; hidden?: string | null; sentence?: RestSentence | null; kept?: ReactNode; actions?: ReactNode; menu?: ReactElement | null; onClose(): void; closeLabel?: string }) {
   const frame = useContext(FrameContext);
   const { place, rest, strip } = frame;
   const resting = rest?.resting === true;
@@ -1566,6 +1568,12 @@ function BarHeader(props: { title: string; status?: ReactNode; sentence?: RestSe
         </span>
         <span style={{ ...RESTING_LINE, color: theme.color.textMuted, fontSize: theme.font.small, fontWeight: theme.weight.regular }}>{status}</span>
       </>
+    ) : props.hidden && !resting ? (
+      // The name keeps to one line over it, so hiding a creature moves nothing under the head.
+      <>
+        <span style={RESTING_LINE}>{props.title}</span>
+        <span style={{ ...RESTING_LINE, color: theme.color.textMuted, fontSize: theme.font.small, fontWeight: theme.weight.regular }}>{props.hidden}</span>
+      </>
     ) : (
       props.title
     );
@@ -1591,7 +1599,10 @@ function BarHeader(props: { title: string; status?: ReactNode; sentence?: RestSe
   );
 }
 
-/** A line of the resting header's title, cut with an ellipsis. */
+/** Under the name in the card's head while players don't see the creature. */
+const HIDDEN_WORDS = "Hidden from players";
+
+/** A line of the header's title where a second one stands under it, cut with an ellipsis. */
 const RESTING_LINE: CSSProperties = { display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
 
 /** A sentence over the title's two lines, or the note's: never more than two, on the status line's 18 px lines. */
@@ -2717,6 +2728,7 @@ export function SizeRow(props: { token: ViewToken; owner: boolean; canResize: bo
         min={0}
         max={SIX_SIZES.length - 1}
         words={(at) => tokenSizeLabel(SIX_SIZES[at] ?? "medium", gridShape)}
+        fill
         onChange={(at) => {
           const size = SIX_SIZES[at];
           if (size !== undefined) resize(token, { size });
@@ -2725,6 +2737,9 @@ export function SizeRow(props: { token: ViewToken; owner: boolean; canResize: bo
     </StepperRow>
   );
 }
+
+/** Room for the longest size's name, so Elevation's frame and Size's under it end and start alike. */
+const STEP_WIDTH = 188;
 
 /**
  * A label and its step on one line, or the step under the label,
@@ -2738,7 +2753,7 @@ function StepperRow(props: { label: string; term?: TermId; children: ReactNode }
   return (
     <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(1) }}>
       <span style={{ flex: "1 1 auto", color: theme.color.textMuted, ...(props.term ? { display: "flex", alignItems: "center", minHeight: theme.touch } : null) }}>{props.term ? <Term term={props.term} word={props.label} /> : props.label}</span>
-      <div style={{ flex: "none", maxWidth: "100%", marginInlineStart: "auto" }}>{props.children}</div>
+      <div style={{ flex: "none", minWidth: STEP_WIDTH, maxWidth: "100%", marginInlineStart: "auto" }}>{props.children}</div>
     </div>
   );
 }

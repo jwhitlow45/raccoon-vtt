@@ -938,10 +938,11 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     const undoMove = await rectOf(patThorn.getByRole("button", { name: "Undo move", exact: true }));
     assert.ok(undoMove.top >= steady[0]! + 44 - 0.5, "the passing line is not under the steady line");
     assert.ok(Math.abs(steady[0]! - (await barRect(player)).top - before) < 1, "the passing line moved the steady line");
-    // The move's switch stands in view beside it, over More, so a shove is one tap whether More is open or shut.
+    // The move's switch stands under More, which this window has open, so what passes over More stays one row.
     const lastMove = patThorn.locator('[data-bar-row="passing"]').getByRole("switch", { name: "Last move uses no Speed" });
     const more = await rectOf(patThorn.getByRole("button", { name: "More", exact: true }));
-    assert.ok((await rectOf(lastMove)).bottom <= more.top + 0.5, "the last move's switch is not over More");
+    assert.ok(undoMove.bottom <= more.top + 0.5, "Undo move is not over More");
+    assert.ok((await rectOf(lastMove)).top >= more.bottom - 0.5, "the last move's switch is not under More");
     await shots.take(player, "token-window-rows-passing-line");
     await lastMove.click();
     await waitFor("the move counts no more", () => (playerSocket.state?.tokens[run.thorn.id]?.path?.stops.at(-1)?.uncounted === true ? true : null));
