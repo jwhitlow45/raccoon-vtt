@@ -225,8 +225,8 @@ export function RequestSheet(props: { from: AskFrom; onClose(): void }) {
         <div style={{ flex: "1 1 100%", minWidth: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2), paddingInline: theme.space(1) }}>
           {dcInFoot ? dcRow : null}
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "end", gap: theme.space(2), minWidth: 0 }}>
-            {/* As high as the buttons beside it, so a line that wraps moves neither them nor the DC over it. */}
-            <div style={{ flex: "999 1 130px", minWidth: 0, minHeight: theme.touch, display: "grid", alignItems: "center", fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.textMuted }}>
+            {/* As high as the buttons beside it, so a line that wraps moves neither them nor the DC over it. Under 180 px a skill's line with its DC runs to three, so there it stands over the buttons instead. */}
+            <div style={{ flex: "999 1 180px", minWidth: 0, minHeight: theme.touch, display: "grid", alignItems: "center", fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.textMuted }}>
               {error ? (
                 <span role="alert" style={{ color: theme.color.dangerText }}>
                   {error}
@@ -235,7 +235,7 @@ export function RequestSheet(props: { from: AskFrom; onClose(): void }) {
                 <span>{status}</span>
               )}
             </div>
-            <div style={{ flex: "1 1 200px", minWidth: 0 }}>
+            <div style={{ flex: "1 1 150px", minWidth: 0 }}>
               <ActionRow
                 leave={<Leave onClick={close}>{sending ? "Close" : "Cancel"}</Leave>}
                 main={
