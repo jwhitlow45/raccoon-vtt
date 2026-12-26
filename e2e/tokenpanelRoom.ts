@@ -438,17 +438,21 @@ export async function reactionSays(panel: Locator, when: string): Promise<void> 
   assert.equal(await used.getAttribute("aria-description"), when);
 }
 
-/** The HP entry's parts in the page's order, which Tab and a screen reader follow: the number, then what it does. */
+/** The HP entry's parts in the page's order, which Tab and a screen reader follow: what a number does, the number, then Apply. */
 export function entryOrder(b: Locator): Promise<string[]> {
   return b.evaluate((el) => {
-    type N = { tagName: string; textContent: string | null; getAttribute(n: string): string | null; querySelector(s: string): N | null };
+    type N = { textContent: string | null; getAttribute(n: string): string | null; querySelector(s: string): N | null; labels?: ArrayLike<N> | null };
     const rows = (el as unknown as { querySelector(s: string): { querySelectorAll(s: string): ArrayLike<N> } | null }).querySelector("[data-hp-rows]");
-    return Array.from(rows?.querySelectorAll('input[aria-label="HP change"], button') ?? []).map((n) => n.getAttribute("aria-label") ?? (n.querySelector("[data-words]") ?? n).textContent ?? "");
+    return Array.from(rows?.querySelectorAll("input, button") ?? []).map((n) => {
+      // A radio holds no words of its own: they stand in its label.
+      const words = n.labels?.[0] ?? n;
+      return n.getAttribute("aria-label") ?? (words.querySelector("[data-words]") ?? words).textContent ?? "";
+    });
   });
 }
 
 /** What whoever may change every part of a creature's HP reads there. */
-export const ENTRY = ["HP change", "Damage", "Heal", "Temp HP", "Set HP"];
+export const ENTRY = ["Damage", "Heal", "Temp HP", "Set HP", "HP change", "Apply"];
 
 /** The HP entry's two rows show whole inside the bar's box with the bar at its top, so an HP change needs no scroll. */
 export async function entryInView(b: Locator, label: string): Promise<void> {

@@ -6,7 +6,7 @@ import { test } from "node:test";
 import type { Locator, Page } from "playwright-core";
 import { INTER_FAMILY } from "../client/lib/interFont.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { barControl, expandBar, multiSelect, openSideTab, pagePoint, waitFor, wholeInReach } from "./harness.ts";
+import { applyHp, barControl, expandBar, hpApply, hpWay, multiSelect, openSideTab, pagePoint, waitFor, wholeInReach } from "./harness.ts";
 import { openGroup, previewAs, foldLine, sectionIn } from "./helpers/groups.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { assetRow, chooseStarterWork, starterCounts, starterWork } from "./starterPick.ts";
@@ -57,7 +57,7 @@ panelFile(null, () => {
     await saves.waitFor();
     assert.equal((await saves.innerText()).replace(/\s+/g, " ").trim(), "Saves STR −1 DEX +2 CON +0 INT +0 WIS −1 CHA −1");
     const entry = goblin.getByRole("textbox", { name: "HP change" });
-    assert.deepEqual(await entryOrder(goblin), ENTRY, "the number, then what it does, in Tab order as drawn");
+    assert.deepEqual(await entryOrder(goblin), ENTRY, "what a number does, the number, then Apply, in Tab order as drawn");
     const play = goblin.locator('[data-bar-row="play"]');
     const more = goblin.getByRole("button", { name: /^More/ }).and(goblin.locator("[aria-expanded]")).last();
     const tops = await Promise.all([vitals, entry, play, saves, more].map(async (l) => (await rectOf(l)).top));
@@ -102,8 +102,7 @@ panelFile(null, () => {
     assert.equal(badges.filter((b) => inside(b.rect, chestBox)).length, 0, "an object shows no shield");
 
     // Damage that kills the goblin takes its shield off the vitals line and the map.
-    await entry.fill("10");
-    await goblin.getByRole("button", { name: "Damage", exact: true }).click();
+    await applyHp(goblin, "Damage", "10");
     await waitFor("the goblin dead", () => (dmSocket.state?.tokens[run.goblin.id]?.actor as { inline?: { life?: string } }).inline?.life === "dead");
     await goblin.getByRole("img", { name: "Armor Class 15" }).waitFor({ state: "detached" });
     await waitFor("no shield on the dead goblin", async () => (await mapBadges(dm)).every((b) => !inside(b.rect, goblinBox)));
@@ -240,7 +239,7 @@ panelFile(null, () => {
     await field.fill("3");
     // A shorter window leaves the docked bar under 300 px: the short layout.
     await resize(dm, dmCdp, { width: DESK.width, height: 430 });
-    assert.ok((await rectOf(field)).bottom <= (await rectOf(goblin.getByRole("button", { name: "Heal", exact: true }))).top, "the short layout does not draw the field first");
+    assert.ok((await rectOf(hpWay(goblin, "Heal"))).bottom <= (await rectOf(field)).top, "the short layout does not draw what a number does over the field");
     assert.equal(await field.evaluate((el) => (el as unknown as { ownerDocument: { activeElement: unknown } }).ownerDocument.activeElement === el), true, "the flip dropped the field's focus");
     assert.equal(await field.inputValue(), "3");
     assert.deepEqual(await entryOrder(goblin), ENTRY);
@@ -687,7 +686,7 @@ panelFile(null, () => {
     }
   });
 
-  test("7. a phone held sideways and a large one in the wide layout: a short bar with the HP field and Damage in view, More stats, Stat block beside the sheet, and the image row with Max and Temp HP side by side", async () => {
+  test("7. a phone held sideways and a large one in the wide layout: a short bar with the HP field and Apply in view, More stats, Stat block beside the sheet, and the image row with Max and Temp HP side by side", async () => {
     const sizes: (View & { label: string })[] = [
       { width: 844, height: 390, scale: 1, insets: { side: 47, bottom: 21 }, label: "844 x 390" },
       { width: 844, height: 390, scale: 1.3, insets: { side: 47, bottom: 21 }, label: "844 x 390 at 130%" },
@@ -702,9 +701,9 @@ panelFile(null, () => {
       await goblin.waitFor();
       const frame = await rectOf(goblin);
       const rows = await rectOf(goblin.locator("[data-hp-rows]"));
-      const damage = await rectOf(goblin.getByRole("button", { name: "Damage", exact: true }));
-      assert.ok(damage.bottom <= frame.bottom + 1 && rows.top >= frame.top, `${size.label}: the HP field and Damage are out of the bar's box`);
-      // A line "Hit Points" would push Damage out of view, so the line with the HP names the entry and Mark dead ends it.
+      const apply = await rectOf(hpApply(goblin));
+      assert.ok(apply.bottom <= frame.bottom + 1 && rows.top >= frame.top, `${size.label}: the HP field and Apply are out of the bar's box`);
+      // A line "Hit Points" would push Apply out of view, so the line with the HP names the entry and Mark dead ends it.
       const dead = await rectOf(goblin.getByRole("button", { name: "Mark dead", exact: true }));
       assert.equal(await goblin.getByRole("heading", { name: "Hit Points", exact: true }).count(), 0, `${size.label}: the short window has a line "Hit Points"`);
       assert.ok(dead.bottom <= rows.top, `${size.label}: Mark dead stands at ${dead.top} and the HP rows at ${rows.top}`);
@@ -904,7 +903,7 @@ panelFile(null, () => {
     assert.equal(await foldLine(goblin, "Stat block").count(), 0);
     await ops.send({ t: "room.update", settings: { playersApplyDamage: true } });
     await goblin.getByRole("textbox", { name: "HP change" }).waitFor();
-    assert.deepEqual(await entryOrder(goblin), ["HP change", "Damage", "Heal"]);
+    assert.deepEqual(await entryOrder(goblin), ["Damage", "Heal", "HP change", "Apply"]);
     await shots.take(player, "tokenpanel-pat-goblin-bar");
     await ops.send({ t: "room.update", settings: { playersApplyDamage: false } });
     await player.keyboard.press("Escape");

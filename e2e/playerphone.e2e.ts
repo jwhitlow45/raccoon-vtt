@@ -9,7 +9,7 @@ import { loadMonsters, monsterActor } from "#shared/srd/monsters.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { RISEN_MS } from "../client/lib/pressAgain.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
-import { namedId, barControl, ConsoleWatch, expandBar, OpSocket, pagePoint, readCamera, reopenRoom, Shots, SocketWatch, startServer, tapCell, Touches, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { applyHp, hpApply, namedId, barControl, ConsoleWatch, expandBar, OpSocket, pagePoint, readCamera, reopenRoom, Shots, SocketWatch, startServer, tapCell, Touches, waitFor, wholeInReach, type Server } from "./harness.ts";
 
 /**
  * A player on a phone after the visual design pass, from the live play
@@ -822,8 +822,8 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
     assert.equal(await bar.getByRole("textbox", { name: "HP change" }).inputValue(), "5", "the typed HP came back");
     await expandBar(bar);
     await shots.take(player, "playerphone-bar-after-blackout");
-    await bar.getByRole("button", { name: "Heal", exact: true }).tap();
-    await waitFor("no HP typed after Heal", async () => ((await bar.getByRole("textbox", { name: "HP change" }).inputValue()) === "" ? true : null));
+    await applyHp(bar, "Heal");
+    await waitFor("no HP typed after the heal", async () => ((await bar.getByRole("textbox", { name: "HP change" }).inputValue()) === "" ? true : null));
 
     // A bar closed and opened again outside a blackout starts empty, as it always has.
     await bar.getByRole("textbox", { name: "HP change" }).fill("3");
@@ -918,9 +918,9 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
     await card(player).waitFor();
     await player.waitForTimeout(200);
     assert.ok(!intersects(await rectOf(card(player)), await rectOf(bar)), "upright after Show, the roll card meets the bar");
-    // The resting strip, its 114 px over the card (docs/design/design-v1-bar-compact.md 3.2).
+    // The resting strip, its 162 px over the card: the header, the frame of ways and the field's row.
     assert.equal(await bar.getAttribute("data-bar-state"), "rest", "upright after Show, the bar is not the resting strip");
-    assert.ok(Math.abs((await rectOf(bar)).bottom - (await rectOf(bar)).top - 114) <= 0.5, "upright after Show, the strip is not 114 px");
+    assert.ok(Math.abs((await rectOf(bar)).bottom - (await rectOf(bar)).top - 162) <= 0.5, "upright after Show, the strip is not 162 px");
     await shots.take(player, "playerphone-card-and-bar-portrait");
     await card(player).getByRole("button", { name: "Later" }).tap();
     await ops.send({ t: "roll.close", rollIds: [id] });
@@ -1508,7 +1508,7 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
         const before = await barFacts(bar);
         assert.equal(before.mode, "span", `${label}: the bar does not span`);
         assert.equal(await bar.getAttribute("data-bar-state"), "rest", `${label}: the bar opened expanded`);
-        assert.equal(Math.round(before.height), 114, `${label}: the strip is ${before.height} px tall`);
+        assert.equal(Math.round(before.height), 162, `${label}: the strip is ${before.height} px tall`);
 
         // Its button keeps the 44 px target and stands just left of Close, in its row.
         const grow = bar.getByRole("button", { name: "Expand", exact: true });
@@ -2109,7 +2109,7 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
         await shots.take(player, `lp32-1-pat-bar-filled-${view.width}-${Math.round(view.scale * 100)}`);
         const pat = await overBar(card, bar);
         if (pat > 0.5) off.push(`${at}: the open card stands ${pat} px over the bar`);
-        if (!(await wholeInReach(bar.getByRole("button", { name: "Damage", exact: true })))) off.push(`${at}: the bar's Damage is under the card`);
+        if (!(await wholeInReach(hpApply(bar)))) off.push(`${at}: the bar's Apply is under the card`);
         const end = bar.getByRole("button", { name: /End turn$/ });
         if ((await end.count()) > 0 && !(await wholeInReach(end))) off.push(`${at}: the bar's End turn is under the card`);
         off.push(...alignmentLines(await measureAlignment(card), `Pat's open turn card over the bar at ${at}`));
@@ -2270,7 +2270,7 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
     }
   });
 
-  test("once-2. on Pat's phone his Longsword damage fills Goblin 1's token bar and its Token sheet: the sheet's Damage lands it, then the bar's says it is already applied and sends nothing until Damage again (docs/design/design-v1-roll-clarity.md C8)", async () => {
+  test("once-2. on Pat's phone his Longsword damage fills Goblin 1's token bar and its Token sheet: the sheet's Apply lands it, then the bar's says it is already applied and sends nothing until Apply again (docs/design/design-v1-roll-clarity.md C8)", async () => {
     await ops.send({ t: "room.update", settings: { playersApplyDamage: true } });
     const patContext = player.context();
     const patOps = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: (await patContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ") });
@@ -2299,17 +2299,17 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
       const sheet = player.getByRole("region", { name: "Token", exact: true });
       await sheet.getByRole("button", { name: use }).first().tap();
       const before = sent();
-      await sheet.getByRole("button", { name: "Damage", exact: true }).first().tap();
+      await applyHp(sheet, "Damage");
       await waitFor("the goblin hurt once", () => (goblin() === healed - total ? true : null));
       await player.getByRole("button", { name: "Close Token" }).tap();
       await bar.waitFor();
-      const damage = await barControl(bar, "Damage");
-      await damage.tap();
-      await bar.getByText("Already applied to Goblin 1. Press Damage again to send it anyway.").first().waitFor();
+      const apply = hpApply(bar);
+      await apply.tap();
+      await bar.getByText("Already applied to Goblin 1. Press Apply again to send it anyway.").first().waitFor();
       assert.equal(sent(), before + 1, "the bar sent a roll the sheet had applied");
       await shots.take(player, "once-2-already-applied");
       await pressSettled();
-      await damage.tap();
+      await apply.tap();
       await waitFor("the goblin hurt twice", () => (goblin() === healed - total * 2 ? true : null));
       assert.equal(sent(), before + 2);
     } finally {

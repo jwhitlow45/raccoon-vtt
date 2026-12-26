@@ -9,7 +9,7 @@ import { uuidv7 } from "#shared/ids.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { openGroup } from "./helpers/groups.ts";
 import { chipsReady } from "./helpers/pressAgain.ts";
-import { ConsoleWatch, expandBar, openSideTab, OpSocket, reopenRoom, Shots, showCells, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { applyHp, ConsoleWatch, expandBar, openSideTab, OpSocket, reopenRoom, Shots, showCells, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 
 /**
  * Where an HP change came from (docs/design/design-v1-damage-source.md, steps
@@ -315,7 +315,7 @@ describe("raccoon-vtt where an HP change came from", { timeout: 360_000 }, () =>
     await use.first().tap();
     const before = morganHp();
     const seen = hpEntries(rileySocket.state?.log).length;
-    await bar.getByRole("button", { name: "Heal", exact: true }).tap();
+    await applyHp(bar, "Heal");
     const line = await nextHp(rileySocket, seen, "Morgan's heal on Riley's socket");
     assert.deepEqual(line.data.source, { by: run.rileyId, rolled: true, creatures: [{ tokenId: run.thistle.id }] });
     const now = Math.min(HP, before + cure.total);
@@ -327,10 +327,8 @@ describe("raccoon-vtt where an HP change came from", { timeout: 360_000 }, () =>
     await expandBar(bar);
     const again = await roll(ops, "all", [{ formula: "1d8+3", label: "Cure Wounds healing", creature: { tokenId: run.thistle.id } }]);
     await bar.getByRole("button", { name: new RegExp(`^Use ${again.total} \\(.*Cure Wounds`) }).first().tap();
-    const field = bar.getByLabel("HP change");
-    await field.fill("3");
     const typed = hpEntries(rileySocket.state?.log).length;
-    await bar.getByRole("button", { name: "Heal", exact: true }).tap();
+    await applyHp(bar, "Heal", "3");
     const edited = await nextHp(rileySocket, typed, "the typed heal on Riley's socket");
     assert.deepEqual(edited.data.source, { by: run.rileyId });
     await row(await rileyLog(), new RegExp(`^Riley healed Morgan for 3 HP, 13/${HP} now\\.$`), "Riley's Log");

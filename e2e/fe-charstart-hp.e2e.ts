@@ -5,7 +5,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { uuidv7 } from "#shared/ids.ts";
-import { assertCanvasAt, barControl, ConsoleWatch, OpSocket, openSideTab, pagePoint, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { assertCanvasAt, barControl, ConsoleWatch, hpApply, OpSocket, openSideTab, pagePoint, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { foldLine, openGroup, openHpFields } from "./helpers/groups.ts";
 import { undoSetup } from "./helpers/undoScope.ts";
 
@@ -356,10 +356,10 @@ describe("fe-charstart-hp: a raised Max HP asks, fields follow, and a name is re
     await change.click();
     await dm.keyboard.type("3");
     await dm.keyboard.press("Tab");
-    await focused(panel.getByRole("button", { name: "Damage", exact: true }), "Damage after Tab");
+    await focused(hpApply(panel), "Apply after Tab");
     await dm.keyboard.press("Enter");
     await tokenAt(run.goblin.id, 17, 20, "the goblin, hit");
-    await focused(change, "HP change after Damage by keys");
+    await focused(change, "HP change after Apply by keys");
     await dm.keyboard.press("Enter");
     await dm.keyboard.press("Escape");
     await tokenAt(run.goblin.id, 17, 20, "the goblin after an empty Enter");

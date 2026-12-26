@@ -8,7 +8,7 @@ import { chromium, type Browser, type BrowserContext, type CDPSession, type Loca
 import type { LogEvent } from "#shared/model.ts";
 import { loadMonsters, monsterActor } from "#shared/srd/monsters.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { busyButton, assertCanvasAt, namedId, barControl, ConsoleWatch, openPage, openSideTab, OpSocket, pagePoint, Shots, sideTabName, SocketWatch, startServer, tapCell, trackerFold, TURN_BOX, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { applyHp, busyButton, assertCanvasAt, hpApply, hpWay, namedId, barControl, ConsoleWatch, openPage, openSideTab, OpSocket, pagePoint, Shots, sideTabName, SocketWatch, startServer, tapCell, trackerFold, TURN_BOX, waitFor, wholeInReach, type Server } from "./harness.ts";
 import { foldLine, foldValue, openGroup, previewAs } from "./helpers/groups.ts";
 import { outlinerRow } from "./helpers/outliner.ts";
 import { chipsReady, pressSettled } from "./helpers/pressAgain.ts";
@@ -1271,8 +1271,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await (await rowButton(dm, "Goblin 12")).click();
     const b = bar(dm, "Goblin 12");
     await b.waitFor();
-    await b.getByRole("textbox", { name: "HP change" }).fill("7");
-    await b.getByRole("button", { name: "Damage", exact: true }).click();
+    await applyHp(b, "Damage", "7");
     await waitFor("the goblin dead", () => (goblinState(11)?.life === "dead" ? true : null));
     await b.getByText("Revive brings it back with 1 HP.").waitFor();
     await shots.take(dm, "combat-dead-bar");
@@ -1306,7 +1305,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await shots.take(dm, "combat-chest-panel");
   });
 
-  test("8. healing brings back the dead at the healed HP, a typed +5 counts as a heal with Damage off, and with the setting off the entry says so before sending", async () => {
+  test("8. healing brings back the dead at the healed HP, a typed +5 picks Heal, and with the setting off the entry says so before sending", async () => {
     await setUp(dm, dmCdp, { ...DESK, scale: 1 });
     await openTracker(dm);
     await ops.send({ t: "actor.life", target: { tokenId: run.goblins[11]! }, life: "dead" });
@@ -1316,24 +1315,26 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await b.waitFor();
     await b.getByRole("textbox", { name: "HP change" }).fill("+5");
     await b.getByText("Brings back 1 dead creature.").waitFor();
-    assert.ok(await b.getByRole("button", { name: "Damage", exact: true }).isDisabled(), "Damage takes a +5");
+    assert.ok(await hpWay(b, "Heal").isChecked(), "a +5 picks Heal");
     await shots.take(dm, "combat-heal-count");
-    await b.getByRole("button", { name: "Heal", exact: true }).click();
+    await hpApply(b).click();
     await waitFor("the goblin back at 5", () => (goblinState(11)?.life === "alive" && goblinState(11)?.hp.cur === 5 ? true : null));
     await waitFor("the log says it is back", () => dmSocket.state?.log.some((e) => e.data?.type === "life" && e.data.life === "alive" && e.data.tokenId === run.goblins[11]) || null);
     // Off: kill it again, and the lines say healing does nothing.
     await ops.send({ t: "room.update", settings: { healRevives: false } });
     await ops.send({ t: "actor.life", target: { tokenId: run.goblins[11]! }, life: "dead" });
     await waitFor("dead again", () => (goblinState(11)?.life === "dead" ? true : null));
+    await hpWay(b, "Heal").click();
     await b.getByRole("textbox", { name: "HP change" }).fill("5");
-    await b.getByText("Healing does nothing while Goblin 12 is dead, and Set HP leaves Goblin 12 dead at the new HP. Revive Goblin 12 first.").waitFor();
-    await b.getByRole("button", { name: "Heal", exact: true }).click();
+    await b.getByText("Healing does nothing while Goblin 12 is dead. Revive Goblin 12 first.").waitFor();
+    await hpApply(b).click();
     await dm.waitForTimeout(400);
     assert.equal(goblinState(11)?.life, "dead", "a heal leaves it dead");
     await b.getByRole("textbox", { name: "HP change" }).fill("=4");
     await b.getByText("Goblin 12 stays dead at the new HP. Only Revive brings Goblin 12 back.").waitFor();
     await shots.take(dm, "combat-heal-off");
-    await b.getByRole("button", { name: "Set HP", exact: true }).click();
+    assert.ok(await hpWay(b, "Set").isChecked(), "an =4 picks Set");
+    await hpApply(b).click();
     await waitFor("dead at 4", () => (goblinState(11)?.life === "dead" && goblinState(11)?.hp.cur === 4 ? true : null));
     await ops.send({ t: "room.update", settings: { healRevives: true } });
     await ops.send({ t: "actor.life", target: { tokenId: run.goblins[11]! }, life: "alive" });
@@ -1351,12 +1352,12 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await b.getByText("You can only deal damage to or heal this creature.").waitFor();
     assert.equal(await b.getByText("Set HP to 12").count(), 0, "the summary promises no set");
     assert.equal(await b.getByText("Brings back 1 dead creature.").count(), 0, "no line promises what a set would do");
-    for (const name of ["Damage", "Heal"]) assert.ok(await b.getByRole("button", { name, exact: true }).isDisabled(), `${name} waits for something Ana may send`);
-    assert.equal(await b.getByRole("button", { name: "Set HP", exact: true }).count(), 0, "Set HP is not offered to Ana");
+    assert.ok(await hpApply(b).isDisabled(), "Apply waits for something Ana may send");
+    for (const way of ["Temp HP", "Set"] as const) assert.equal(await hpWay(b, way).count(), 0, `${way} is not offered to Ana`);
     await shots.take(ana, "combat-relative-set-refused");
     await field.fill("+5");
     await b.getByText("You can only deal damage to or heal this creature.").waitFor({ state: "detached" });
-    assert.ok(await b.getByRole("button", { name: "Heal", exact: true }).isEnabled(), "Heal takes a +5");
+    assert.deepEqual([await hpWay(b, "Heal").isChecked(), await hpApply(b).isEnabled()], [true, true], "a +5 lights Heal, and Apply takes it");
     assert.deepEqual([await b.getByText("Healing brings Goblin 12 back.", { exact: true }).count(), await b.getByText(/brings? back/i).count()], [1, 0], "what healing does stands there once");
     await field.fill("");
     await ops.send({ t: "room.update", settings: { playersApplyDamage: false } });
@@ -2620,7 +2621,6 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       return total;
     };
     const use = (place: Locator, total: number) => place.getByRole("button", { name: new RegExp(`^Use ${total} \\(`) }).first();
-    const apply = (place: Locator) => place.getByRole("button", { name: "Damage", exact: true }).first();
     const value = (place: Locator) => place.getByRole("textbox", { name: "HP change" }).first().inputValue();
     const down = (by: number) => waitFor(`Bree down by ${by}`, () => (breeHp() === Math.max(0, max - by) ? true : null));
 
@@ -2638,10 +2638,10 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     let sent = sentOps(wire, "actor.hp");
     wire.hold = /"t":"actor\.hp"/;
     try {
-      await apply(win).click();
+      await hpApply(win).click();
       await waitFor("the first Apply on the wire", () => (wire.held.length === 1 ? true : null));
-      await apply(panel).dblclick();
-      await panel.getByText("Already applying to Bree. Press Damage again to send it anyway.").first().waitFor();
+      await hpApply(panel).dblclick();
+      await panel.getByText("Already applying to Bree. Press Apply again to send it anyway.").first().waitFor();
       assert.equal(sentOps(wire, "actor.hp"), sent + 1, "a second entry sent the roll while the first waits");
       await shots.take(page, "once-1-already-applying");
     } finally {
@@ -2651,7 +2651,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     assert.equal(await value(panel), String(first), "the second entry lost its amount");
     // The go-ahead: the same amount once more, still named by its roll in the DM's log.
     await pressSettled();
-    await apply(panel).click();
+    await hpApply(panel).click();
     await down(first * 2);
     assert.equal(sentOps(wire, "actor.hp"), sent + 2, "Apply again sent other than once");
     const line = (dmSocket.state?.log ?? []).findLast((e) => e.data?.type === "hp")?.data;
@@ -2670,7 +2670,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     // A key held down is not paced (helpers/pace.ts), and the chip was pressed just before.
     await pressSettled();
     await page.keyboard.down("Enter");
-    await win.getByText("Already applied to Bree. Press Damage again to send it anyway.").first().waitFor();
+    await win.getByText("Already applied to Bree. Press Apply again to send it anyway.").first().waitFor();
     for (let i = 0; i < 3; i++) {
       await page.waitForTimeout(250);
       await page.keyboard.down("Enter");

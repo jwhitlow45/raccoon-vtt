@@ -6,7 +6,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type CDPSession, type Locator, type Page } from "playwright-core";
-import { barControl, dragCells, openSideTab, pagePoint, touchSwipe, waitFor } from "./harness.ts";
+import { barControl, dragCells, hpApply, hpWay, openSideTab, pagePoint, touchSwipe, waitFor } from "./harness.ts";
 import {
   actor,
   assertNoConsoleErrors,
@@ -1107,17 +1107,17 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     await shots.take(dm, "token-window-resized-400x300-scrolled");
     await scroller(dm).evaluate((el) => ((el as unknown as { scrollTop: number }).scrollTop = 0));
 
-    // 400 x 250: the short layout, the HP field and Damage in the scroller's view at its top.
+    // 400 x 250: the short layout, the HP field and Apply in the scroller's view at its top.
     await dragBy(dm, middle(await rectOf(resizeHandle(dm))), 0, 50);
     r = await barRect(dm);
     assert.ok(Math.abs(r.bottom - r.top - 250) <= 1, `not 250 tall: ${JSON.stringify(r)}`);
     assert.equal(await storedSize(dm), '{"w":400,"h":250}');
     const view = await rectOf(scroller(dm));
     const field = await rectOf(barFrame(dm).getByRole("textbox", { name: "HP change" }));
-    const damage = await rectOf(barFrame(dm).getByRole("button", { name: "Damage", exact: true }));
+    const apply = await rectOf(hpApply(barFrame(dm)));
     assert.equal(await scroller(dm).evaluate((el) => (el as unknown as { scrollTop: number }).scrollTop), 0);
-    assert.ok(damage.bottom <= view.bottom && field.top >= view.top, `Damage or the field is out of view: ${JSON.stringify({ view, field, damage })}`);
-    assert.ok(field.bottom <= (await rectOf(barFrame(dm).getByRole("button", { name: "Heal", exact: true }))).top, "the short layout does not put the field first");
+    assert.ok(apply.bottom <= view.bottom && field.top >= view.top, `Apply or the field is out of view: ${JSON.stringify({ view, field, apply })}`);
+    assert.ok((await rectOf(hpWay(barFrame(dm), "Heal"))).bottom <= field.top, "the short layout does not stand what a number does over the field");
     await shots.take(dm, "token-window-resized-400x250-short");
     // The Conditions drawer opens under its row, and scrolls itself into the shrunk window's view (docs/design/design-v1-token-window.md 5.7).
     await barFrame(dm).getByRole("button", { name: "Conditions", exact: true }).click();

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
-import { ConsoleWatch, OpSocket, forgetChecks, pagePoint, Shots, SocketWatch, startServer, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { ConsoleWatch, hpApply, OpSocket, forgetChecks, pagePoint, Shots, SocketWatch, startServer, waitFor, wholeInReach, type Server } from "./harness.ts";
 import { DEFAULT_SNAPSHOT_BUDGET } from "../server/rooms/budgets.ts";
 
 /**
@@ -319,7 +319,7 @@ export function computerSweepTest(SWEEP: readonly { width: number; height: numbe
       }
       if (!(await wholeInReach(target))) misses.push(`${label}: ${what} is cut off or takes no tap`);
     };
-    /** Each control of the open window, whole and on top, the window in its room, nothing sideways, and Damage in view in the smallest. */
+    /** Each control of the open window, whole and on top, the window in its room, nothing sideways, and Apply in view in the smallest. */
     const sweepWindow = async (page: Page, name: string, label: string, smallest: boolean, resizable: boolean, sheetLeft?: number) => {
       const frame = page.getByRole("dialog", { name: `${name} actions` });
       if ((await frame.getAttribute("data-bar-mode")) !== "dock") return;
@@ -339,8 +339,8 @@ export function computerSweepTest(SWEEP: readonly { width: number; height: numbe
         const view = await rectOf(scroller);
         const top = await scroller.evaluate((el) => (el as unknown as { scrollTop: number }).scrollTop);
         const field = await rectOf(frame.getByRole("textbox", { name: "HP change" }));
-        const damage = await rectOf(frame.getByRole("button", { name: "Damage", exact: true }));
-        if (top !== 0 || field.top < view.top - 0.5 || damage.bottom > view.bottom + 0.5) misses.push(`${label}: the smallest window has the HP field or Damage out of view`);
+        const apply = await rectOf(hpApply(frame));
+        if (top !== 0 || field.top < view.top - 0.5 || apply.bottom > view.bottom + 0.5) misses.push(`${label}: the smallest window has the HP field or Apply out of view`);
       }
       for (const button of ["Size minus", "Size plus"]) {
         const b = frame.getByRole("group", { name: "Size", exact: true }).getByRole("button", { name: button });

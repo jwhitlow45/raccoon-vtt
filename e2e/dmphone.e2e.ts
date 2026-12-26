@@ -9,7 +9,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { openGroup } from "./helpers/groups.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
-import { barControl, ConsoleWatch, forgetChecks, OpSocket, openSceneGroup, pagePoint, pickOption, pickTool, reopenRoom, Shots, showCells, SocketWatch, startServer, tapCell, Touches, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { applyHp, barControl, ConsoleWatch, forgetChecks, hpApply, OpSocket, openSceneGroup, pagePoint, pickOption, pickTool, reopenRoom, Shots, showCells, SocketWatch, startServer, tapCell, Touches, waitFor, wholeInReach, type Server } from "./harness.ts";
 import { outlinerRow } from "./helpers/outliner.ts";
 import { boardLabel, numberScope, ownLabel, previewNumbers } from "../shared/numbering.ts";
 
@@ -1575,9 +1575,9 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
       await dm.getByRole("group", { name: "Needle Plate went off" }).first().waitFor({ state: "attached" });
       await dm.waitForTimeout(900);
       const t = await rectOf(toast);
-      // The map fits with the brute's label clear of where the strip opens (its top at 662 here), so two fingers first pan the brute's middle 30 px under that, as the DM would, and drag no token.
+      // The map fits with the brute's label clear of where the strip opens (its top at 614 here), so two fingers first pan the brute's middle 30 px under that, as the DM would, and drag no token.
       const fitted = await pagePoint(dm, bounds, { x: cell.x + 0.5, y: cell.y + 0.5 });
-      const dy = 692 - fitted.y;
+      const dy = 644 - fitted.y;
       if (dy > 0) {
         const fingers = new Touches(dmCdp);
         await fingers.start([
@@ -1594,7 +1594,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
       }
       const before = await pagePoint(dm, bounds, { x: cell.x + 0.5, y: cell.y + 0.5 });
       const below = await pagePoint(dm, bounds, { x: cell.x + 0.5, y: cell.y + 1 });
-      assert.ok(below.y + 34 > 662, `the brute's label is clear of the strip before the tap: its foot at ${below.y}`);
+      assert.ok(below.y + 34 > 614, `the brute's label is clear of the strip before the tap: its foot at ${below.y}`);
       assert.equal(await hit(dm, before), "CANVAS", "the brute is under something");
       await dm.touchscreen.tap(before.x, before.y);
       await bar.waitFor();
@@ -1811,17 +1811,17 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
       const sheet = await openPanel(dm, "Token");
       await sheet.getByRole("button", { name: use }).first().tap();
       const before = sent();
-      await sheet.getByRole("button", { name: "Damage", exact: true }).first().tap();
+      await applyHp(sheet, "Damage");
       await waitFor("the creature hurt once", () => (hp() === 7 - total ? true : null));
       await dm.getByRole("button", { name: "Close Token" }).tap();
       await bar.waitFor();
-      const damage = await barControl(bar, "Damage");
-      await damage.tap();
-      await bar.getByText("Already applied to Husk. Press Damage again to send it anyway.").first().waitFor();
+      const apply = hpApply(bar);
+      await apply.tap();
+      await bar.getByText("Already applied to Husk. Press Apply again to send it anyway.").first().waitFor();
       assert.equal(sent(), before + 1, "the bar sent a roll the sheet had applied");
       await shots.take(dm, "once-3-already-applied");
       await dm.waitForTimeout(450);
-      await damage.tap();
+      await apply.tap();
       await waitFor("the creature hurt twice", () => (hp() === 7 - total * 2 ? true : null));
       assert.equal(sent(), before + 2);
     } finally {

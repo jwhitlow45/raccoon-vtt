@@ -196,9 +196,9 @@ async function reads(page: Page, text: string): Promise<void> {
 }
 
 /**
- * Each of `root`'s buttons that shows words: its words, how many lines they
- * lay out on, and its box. A label broken inside its button is a fault
- * measureAlignment cannot see (docs/design/design-v1-polish-pass.md 3.5).
+ * Each of `root`'s buttons and joined choices that shows words: its words, how
+ * many lines they lay out on, and its box. A label broken inside its button is
+ * a fault measureAlignment cannot see (docs/design/design-v1-polish-pass.md 3.5).
  * Words with no box of their own to draw in, a screen reader's alone, are
  * left out.
  */
@@ -209,7 +209,7 @@ async function buttonLines(root: Locator): Promise<{ words: string; lines: numbe
     type Doc = { createRange(): { selectNodeContents(n: unknown): void; getClientRects(): ArrayLike<Rect> }; createTreeWalker(root: unknown, what: number): { nextNode(): El | null } };
     const doc = (globalThis as unknown as { document: Doc }).document;
     const out: { words: string; lines: number; l: number; r: number; t: number }[] = [];
-    for (const button of Array.from((el as unknown as { querySelectorAll(s: string): ArrayLike<El> }).querySelectorAll("button"))) {
+    for (const button of Array.from((el as unknown as { querySelectorAll(s: string): ArrayLike<El> }).querySelectorAll("button, .rvtt-choice"))) {
       const box = button.getBoundingClientRect();
       if (box.width < 2 || box.height < 2) continue;
       const tops: number[] = [];
@@ -495,7 +495,7 @@ describe("raccoon-vtt snap off", { timeout: 600_000 }, () => {
     await deselect(dm);
   });
 
-  test("pe1-2. the DM's bar on the smallest phone at 130%: Place freely once and Snap to grid are there, and every button's label but Temp HP's and Set HP's stays on one line", async () => {
+  test("pe1-2. the DM's bar on the smallest phone at 130%: Place freely once and Snap to grid are there, and the label of every button and of every way in the HP frame stays on one line", async () => {
     // The DM's own session in a phone's touch context, at the interface size it keeps per device.
     const context = await browser.newContext({ viewport: { width: 320, height: 568 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, storageState: await dmContext.storageState() });
     const watch = new ConsoleWatch("dm-phone");
@@ -517,8 +517,7 @@ describe("raccoon-vtt snap off", { timeout: 600_000 }, () => {
       await shots.take(page, "pe1-2-bar-320-130");
       assert.ok((await snap.boundingBox())!.y > (await place.boundingBox())!.y, "Snap to grid stands over Place freely once");
       assert.ok(all.length >= 4, `the bar's worded buttons were read: ${JSON.stringify(all.map((b) => b.words))}`);
-      // Heal, Temp HP and Set HP share one row at every size, so the last two take two lines here.
-      assert.deepEqual(all.filter((b) => b.lines !== 1 && !/^(Temp|Set) HP/.test(b.words)).map((b) => `${b.words}: ${b.lines} lines`), [], "every label on one line");
+      assert.deepEqual(all.filter((b) => b.lines !== 1).map((b) => `${b.words}: ${b.lines} lines`), [], "every label on one line");
       assert.deepEqual(watch.errors, [], "the phone page logged no errors");
     } finally {
       await context.close();
