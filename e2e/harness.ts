@@ -736,6 +736,33 @@ export async function barControl(bar: Locator, name: string | RegExp, role: "but
   return control;
 }
 
+/** What the HP entry can do with a number, by the words in its frame (client/features/tokens/HpSection.tsx HpEntry). */
+export type HpWay = "Damage" | "Heal" | "Temp HP" | "Set";
+
+/** One way in the entry's frame, to read its box or whether it is picked (`isChecked`). */
+export function hpWay(scope: Page | Locator, way: HpWay): Locator {
+  // "Set" alone does not say of what, so its name does.
+  return scope.locator("[data-hp-rows]").getByRole("radio", { name: way === "Set" ? "Set HP" : way, exact: true });
+}
+
+/** The entry's own Apply, since a card and a panel may hold others. */
+export function hpApply(scope: Page | Locator): Locator {
+  return scope.locator("[data-hp-rows]").getByRole("button", { name: "Apply", exact: true });
+}
+
+/**
+ * Sends one change through the HP entry in `scope`, which holds one entry:
+ * types `amount`, picks `way` where it is not picked already, and presses
+ * Apply. Without `amount` it sends what stands in the field, such as a
+ * rolled amount.
+ */
+export async function applyHp(scope: Page | Locator, way: HpWay, amount?: number | string): Promise<void> {
+  if (amount !== undefined) await scope.locator("[data-hp-rows] [data-rest-field]").fill(String(amount));
+  const choice = hpWay(scope, way);
+  if (!(await choice.isChecked())) await choice.click();
+  await hpApply(scope).click();
+}
+
 /** The button with these words whose work is under way. Its words stay, and the turning circle shows the wait. */
 export function busyButton(scope: Page | Locator, words: string): Locator {
   return scope.locator('button[aria-busy="true"]').filter({ hasText: words });
