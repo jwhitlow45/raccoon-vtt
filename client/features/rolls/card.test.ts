@@ -2,12 +2,22 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { DiceResult, LogEntry, RollTarget } from "#shared/model.ts";
 import { reminderPreset } from "#shared/rules/rollReminders.ts";
-import { askedText, askItems, askKept, askRowText, bestChoice, BONUS_WORDS, cardRoll, dmRoll, choiceLabel, CLEAR_TOTAL, knownOrTyped, NO_INPUTS, parseBonus, rolledDice, rolledNews, rolledText, returnedRollMode, normalResult, informativeRollMode, fitResultWords, watchResultWords, syncResultLine, RollResultLine, TYPE_BONUS, verdictText } from "./card.ts";
+import { askedText, askItems, askKept, askRowText, bestChoice, BONUS_WORDS, cardRoll, dmRoll, choiceLabel, CLEAR_TOTAL, knownOrTyped, NO_INPUTS, parseBonus, rolledDice, rolledNews, rolledText, returnedRollMode, normalResult, informativeRollMode, fitResultWords, watchResultWords, syncResultLine, RollResultLine, TYPE_BONUS, verdictText, waitLine } from "./card.ts";
 
 const DEX = { kind: "save", ability: "dex" } as const;
 const restrained = [{ key: "restrained" as const }];
 
 describe("the card's Roll (docs/design/design-v1-roll-request.md 5.2, 5.3)", () => {
+  test("over a typed total stands only the way back to Roll, and over a bonus to type how the roll will go as well", () => {
+    const line = { text: "Rolls 1d20+1 with Disadvantage (Restrained).", quiet: false };
+    assert.deepEqual(waitLine(line, null, { bonus: false, total: true }), { said: null, room: CLEAR_TOTAL });
+    assert.deepEqual(waitLine(line, CLEAR_TOTAL, { bonus: false, total: true }), { said: CLEAR_TOTAL, room: CLEAR_TOTAL });
+    assert.deepEqual(waitLine(line, TYPE_BONUS, { bonus: true, total: true }), { said: `${TYPE_BONUS} ${line.text}`, room: `${TYPE_BONUS} ${line.text}` });
+    assert.equal(waitLine(line, CLEAR_TOTAL, { bonus: true, total: true }).said, CLEAR_TOTAL);
+    assert.deepEqual(waitLine({ text: "Rolls 1d20+1.", quiet: true }, TYPE_BONUS, { bonus: true, total: true }), { said: TYPE_BONUS, room: null });
+    assert.deepEqual(waitLine(line, null, { bonus: false, total: false }), { said: null, room: null });
+  });
+
   test("with a known bonus it reads Roll +3, and with none it waits for a typed one", () => {
     assert.equal(cardRoll({ bonus: 3, preset: null, inputs: NO_INPUTS, text: "" }).label, "Roll +3");
     // A draft total hidden by typed totals off never holds Roll back, nor says to clear it (B7B-ASTRA-03).

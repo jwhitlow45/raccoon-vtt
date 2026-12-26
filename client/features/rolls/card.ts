@@ -185,6 +185,19 @@ export function cardLine(roll: Pick<CardRoll, "reading" | "plain">, preset: Pick
   return { text: [roll.reading ?? roll.plain, ...notes].join(" "), quiet: roll.reading === null && notes.length === 0 };
 }
 
+/**
+ * What stands on that line while Roll waits, and the words whose room it
+ * keeps from the start, so typing moves no button. A bonus still to come
+ * leaves the roll itself to read, since a player who throws their own dice
+ * needs its Disadvantage. A typed total has been rolled, so then only the way
+ * back to Roll is said.
+ */
+export function waitLine(line: { text: string; quiet: boolean }, waitsFor: string | null, fields: { bonus: boolean; total: boolean }): { said: string | null; room: string | null } {
+  const whole = (why: string) => (line.quiet || why === CLEAR_TOTAL ? why : `${why} ${line.text}`);
+  const longest = fields.bonus ? TYPE_BONUS : fields.total ? CLEAR_TOTAL : null;
+  return { said: waitsFor === null ? null : whole(waitsFor), room: longest === null || line.quiet ? null : whole(longest) };
+}
+
 /** The checks the server makes first, in its words (5.2): the extra reads, and the roll keeps within -50 to 100. */
 function rollFields(base: string, extra: string, own: string, mode: { mode?: AdvantageMode; cancelled?: true }, bonus: number | undefined): CardRoll["fields"] {
   if (own !== "") {

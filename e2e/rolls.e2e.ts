@@ -658,8 +658,8 @@ describe("raccoon-vtt roll requests on phones", { timeout: 300_000 }, () => {
     await shots.take(player, "rolls-card-restrained-adv");
     await c.getByLabel("Total Thorn rolled").fill("9");
     assert.equal(await roll.isDisabled(), true, "Clear the total to roll instead");
-    // What bears on the roll stays in view beside it, for a player who throws their own dice.
-    await c.getByText("Clear the total to roll instead. Rolls 1d20+5: Advantage and Restrained cancel.", { exact: true }).filter({ visible: true }).waitFor();
+    // How Roll would go gives its place to the way back to it.
+    await c.getByText("Clear the total to roll instead.", { exact: true }).filter({ visible: true }).first().waitFor();
     await c.getByLabel("Total Thorn rolled").fill("");
 
     // Stunned fails a Dexterity save whatever the roll: its Fail comes first.

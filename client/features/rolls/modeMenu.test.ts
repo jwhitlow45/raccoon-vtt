@@ -431,7 +431,7 @@ function overControls(html: string): { shown: string[]; held: string[] } {
   return { shown: words(false), held: words(true) };
 }
 
-test("a card says what bears on the roll after why Roll waits, so a player who throws their own dice reads it", () => {
+test("a card says what bears on the roll after the bonus it waits for, and over a typed total only the way back to Roll", () => {
   const read = (more: { effects?: boolean; stats?: boolean; total?: string } = {}) => {
     const state = fixture();
     if (more.stats !== true) state.characters.hero!.stats = undefined;
@@ -448,8 +448,8 @@ test("a card says what bears on the roll after why Roll waits, so a player who t
   assert.deepEqual(read({ effects: false }).shown, ["Type your bonus first, such as +5 or 0."], "nothing more to say");
 
   const bears = "Rolls 1d20+4 with Disadvantage (Restrained).";
-  const waits = `Clear the total to roll instead. ${bears}`;
-  assert.deepEqual(read({ stats: true }), { shown: [bears], held: [waits] }, "the longer line has its room before the first digit");
+  const waits = "Clear the total to roll instead.";
+  assert.deepEqual(read({ stats: true }), { shown: [bears], held: [waits] }, "both have their room before the first digit");
   assert.deepEqual(read({ stats: true, total: "14" }), { shown: [waits], held: [bears, waits] });
   assert.deepEqual(read({ stats: true, effects: false, total: "14" }).shown, ["Clear the total to roll instead."]);
 });

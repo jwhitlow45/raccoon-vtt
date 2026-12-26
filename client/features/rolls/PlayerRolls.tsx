@@ -56,7 +56,7 @@ import { useAskCardStands } from "./askCard.ts";
 import { useHeldPlace } from "./heldPlace.ts";
 import { answerFocus, focusFree, rollArrival } from "./rollFocus.ts";
 import { useFailFold } from "./cardFolds.ts";
-import { askedText, askItems, askKept, bestChoice, cardLine, cardRoll, choiceLabel, CLEAR_TOTAL, KEPT, naturalText, normalResult, requestRollSource, rolledText, RollResultLine, TYPE_BONUS, parseBonus, rolledDice, verdictText, type AskItem, type RollInputs } from "./card.ts";
+import { askedText, askItems, askKept, bestChoice, cardLine, cardRoll, choiceLabel, KEPT, naturalText, normalResult, requestRollSource, rolledText, RollResultLine, parseBonus, rolledDice, verdictText, waitLine, type AskItem, type RollInputs } from "./card.ts";
 import {
   answerFields,
   answersTyped,
@@ -1012,8 +1012,7 @@ function CreatureAnswer(props: {
   const failId = useId();
   const waitsFor = !connected ? NEEDS_CONNECTION : roll.blocked;
   const line = cardLine(roll, preset, reminders);
-  // The longest reason this card can come to give, whose room is kept from the start.
-  const longest = fields.bonus ? TYPE_BONUS : fields.total ? CLEAR_TOTAL : null;
+  const waitsOn = waitLine(line, waitsFor, fields);
   const failFold = useFailFold(key);
   const canFail = request.test.kind === "save" && !failsFirst;
   // The one solid button: the answer the player has begun, else the one the rules give.
@@ -1219,19 +1218,19 @@ function CreatureAnswer(props: {
               <>
                 {/*
                  * Why Roll waits stands before what bears on the roll, such as
-                 * Disadvantage, since a player who throws their own dice needs
-                 * that as they type a total. Both have their room from the
-                 * start, so typing moves no button. A line that says only what
-                 * Roll does gives its place to the reason, and where a short
-                 * screen or a held strip has no room for such a line it keeps
-                 * to screen readers (globals.css, rvtt-roll-why, and quietWhy).
+                 * Disadvantage, or in its place (card.ts waitLine), in room kept
+                 * from the start, so typing moves no button. A line that says
+                 * only what Roll does gives its place to the reason, and where a
+                 * short screen or a held strip has no room for such a line it
+                 * keeps to screen readers (globals.css, rvtt-roll-why, and
+                 * quietWhy).
                  */}
                 <div className={line.quiet ? "rvtt-roll-why" : undefined} {...(line.quiet && props.quietWhy === true ? { [WHY_QUIET_ATTR]: "", style: { ...VISUALLY_HIDDEN, display: "grid" } } : { style: { ...READING, display: "grid" } })}>
-                  <span id={readingId} style={{ gridArea: "1 / 1", visibility: waitsFor ? "hidden" : undefined }}>
+                  <span id={readingId} style={{ gridArea: "1 / 1", visibility: waitsOn.said ? "hidden" : undefined }}>
                     {line.text}
                   </span>
-                  {longest && !line.quiet ? <span style={{ gridArea: "1 / 1", visibility: "hidden" }}>{`${longest} ${line.text}`}</span> : null}
-                  {waitsFor ? <span style={{ gridArea: "1 / 1" }}>{line.quiet ? waitsFor : `${waitsFor} ${line.text}`}</span> : null}
+                  {waitsOn.room ? <span style={{ gridArea: "1 / 1", visibility: "hidden" }}>{waitsOn.room}</span> : null}
+                  {waitsOn.said ? <span style={{ gridArea: "1 / 1" }}>{waitsOn.said}</span> : null}
                 </div>
                 {/*
                  * What the player adds, then Roll. A column too narrow for all
