@@ -16,8 +16,9 @@ import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { lightCaption, lightSlot } from "../builder/lightTap.ts";
 import { paneEscape, panePlacement, sheetPanAnchor, SHEET_BELOW_PX } from "../builder/labelEdit.ts";
 import { useReturnOnClose } from "../../lib/opener.ts";
-import { heightAsSheet, labelPaneFrame, PANE_HEIGHT_UNMEASURED } from "../builder/labelPaneFrame.ts";
-import { ActionRow, ChooseOne, Leave, Remove, TurnOn, TypeAlone } from "../../components/kinds/index.ts";
+import { heightAsSheet, PANE_HEIGHT_UNMEASURED } from "../builder/labelPaneFrame.ts";
+import { scrollingPaneFrame } from "../builder/PaneFrames.tsx";
+import { ActionRow, ChooseOne, Foot, Leave, Line, Remove, TurnOnInBar, TypeAlone } from "../../components/kinds/index.ts";
 import { requestPan } from "../encounter/pan.ts";
 import { NumberInput } from "../scenes/controls.tsx";
 import { PLACED_LIGHTS, presetChoice, presetOf } from "../vision/presets.ts";
@@ -26,6 +27,9 @@ import { cleanLabel, patched } from "./rules.ts";
 
 /** The SRD's lights. The one whose reach the light has holds, and none for a reach typed by hand. */
 const SOURCES = PLACED_LIGHTS.map(presetChoice);
+
+/** Room for three digits. */
+const RADIUS_WIDTH = 52;
 
 /**
  * A light's pane in the builder's Light mode (docs/design/design-v1-maps-vision.md
@@ -99,7 +103,7 @@ export default function LightPane(props: { light: Light; camera: Camera; viewpor
 
   return (
     <>
-      <div ref={paneRef} role="dialog" aria-label="Edit light" data-map-pane="" style={{ ...labelPaneFrame(place), overflowY: "auto", overscrollBehavior: "contain", color: theme.color.text }}>
+      <div ref={paneRef} role="dialog" aria-label="Edit light" data-map-pane="" data-pane-body="" style={scrollingPaneFrame(place)}>
         {/* Keyed by light, so a half-typed name or a Delete that asks never carries over to the next light tapped. */}
         <LightEditor key={light.id} light={light} onClose={props.onClose} sheet={sheet} controls={swipe.controls} />
       </div>
@@ -139,26 +143,23 @@ export function LightEditor(props: { light: Light; onClose(): void; sheet: boole
       <PaneHeader title={light.label || "Light"} onClose={props.onClose} grab={props.sheet} controls={props.controls} />
       <Help>{lightCaption({ ...light, label: undefined }, feetPerCell)}</Help>
       <ChooseOne label="Light sources" value={presetOf(light, PLACED_LIGHTS, presetNamed ? light.label : picked)?.name ?? null} choices={SOURCES} onChange={pick} />
+      {/* The words and the two fields fill one line of the card's 270 px. */}
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2) }}>
         <span style={{ color: theme.color.textMuted }}>Bright</span>
-        <NumberInput label="Bright Light, feet" value={light.bright} min={0} max={MAX_LIGHT_FT} onChange={(bright) => put({ bright })} />
-        <span style={{ color: theme.color.textMuted }}>ft, dim for</span>
-        <NumberInput label="Dim Light beyond it, feet" value={light.dim} min={0} max={MAX_LIGHT_FT} onChange={(dim) => put({ dim })} />
-        <span style={{ color: theme.color.textMuted }}>ft beyond</span>
+        <NumberInput label="Bright Light, feet" value={light.bright} min={0} max={MAX_LIGHT_FT} width={RADIUS_WIDTH} onChange={(bright) => put({ bright })} />
+        <span style={{ color: theme.color.textMuted }}>ft, then dim</span>
+        <NumberInput label="Dim Light beyond it, feet" value={light.dim} min={0} max={MAX_LIGHT_FT} width={RADIUS_WIDTH} onChange={(dim) => put({ dim })} />
+        <span style={{ color: theme.color.textMuted }}>ft</span>
       </div>
-      {/* On one line where both fit, so on a phone the map above the sheet still shows the light. */}
-      <div style={{ display: "flex", flexWrap: "wrap", gap: `${theme.space(2)}px ${theme.space(6)}px` }}>
-        <div style={{ flex: "0 0 auto" }}>
-          <TurnOn on={light.on} onChange={(on) => put({ on })}>
-            Lit
-          </TurnOn>
-        </div>
-        <div style={{ flex: "1 0 auto", maxWidth: "100%" }}>
-          <TurnOn hint="Walls block this light. Off, it shines through them." on={light.walls} onChange={(walls) => put({ walls })}>
-            Walls cast shadows
-          </TurnOn>
-        </div>
-      </div>
+      {/* On one line, so the card is no taller than it must be, and on a phone the map above the sheet still shows the light. */}
+      <Line>
+        <TurnOnInBar on={light.on} onChange={(on) => put({ on })}>
+          Lit
+        </TurnOnInBar>
+        <TurnOnInBar title="Walls block this light. Off, it shines through them." on={light.walls} onChange={(walls) => put({ walls })}>
+          Walls cast shadows
+        </TurnOnInBar>
+      </Line>
       <div onBlur={saveName}>
         <TypeAlone
           type="text"
@@ -173,22 +174,24 @@ export function LightEditor(props: { light: Light; onClose(): void; sheet: boole
           }}
         />
       </div>
-      <ActionRow
-        act={<Leave onClick={props.onClose}>Done</Leave>}
-        away={
-          <Remove
-            about={light.id}
-            title="Delete this light"
-            onRemove={() => {
-              actions.dispatch({ t: "build.lights", sceneId: light.sceneId, remove: [light.id] });
-              scope.get(lightSlot).setState({ lightId: null, dragTo: null });
-              props.onClose();
-            }}
-          >
-            Delete
-          </Remove>
-        }
-      />
+      <Foot card>
+        <ActionRow
+          act={<Leave onClick={props.onClose}>Done</Leave>}
+          away={
+            <Remove
+              about={light.id}
+              title="Delete this light"
+              onRemove={() => {
+                actions.dispatch({ t: "build.lights", sceneId: light.sceneId, remove: [light.id] });
+                scope.get(lightSlot).setState({ lightId: null, dragTo: null });
+                props.onClose();
+              }}
+            >
+              Delete
+            </Remove>
+          }
+        />
+      </Foot>
     </div>
   );
 }

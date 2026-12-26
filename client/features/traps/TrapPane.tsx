@@ -15,7 +15,7 @@ import { useBackClose } from "../../lib/backClose.ts";
 import type { Camera, Insets, Size } from "../../lib/camera.ts";
 import { isComposing } from "../../lib/composing.ts";
 import { displayName } from "../../lib/scene.ts";
-import { Act, ActionRow, Acts, Add, ChooseLong, ChooseOne, Fold, Leave, Line, Main, PickAny, Pill, Remove, TickBox, Together, TurnOn, TypeAlone, TypeLong } from "../../components/kinds/index.ts";
+import { Act, ActionRow, Acts, Add, ChooseLong, ChooseOne, Fold, Foot, Leave, Line, Main, PickAny, Pill, Remove, TickBox, Together, TurnOn, TypeAlone, TypeLong } from "../../components/kinds/index.ts";
 import { SAVED_VALUE_ATTR, useSheetSwipe, type SheetControls } from "../../lib/sheetSwipe.ts";
 import { GAPS } from "../../lib/kindLooks.ts";
 import { boardTheme, theme } from "../../lib/theme.ts";
@@ -27,7 +27,8 @@ import { aimTrapArea } from "../areas/AreaTool.tsx";
 import { draftFromTemplate, newDraft, type AreaDraft, type AreaTokens } from "../areas/placement.ts";
 import { paneEscape, panePlacement, sheetPanAnchor, SHEET_BELOW_PX } from "../builder/labelEdit.ts";
 import { useReturnOnClose } from "../../lib/opener.ts";
-import { heightAsSheet, labelPaneFrame, PANE_HEIGHT_UNMEASURED } from "../builder/labelPaneFrame.ts";
+import { heightAsSheet, PANE_HEIGHT_UNMEASURED } from "../builder/labelPaneFrame.ts";
+import { scrollingPaneFrame } from "../builder/PaneFrames.tsx";
 import { findDoor } from "../doors/doors.ts";
 import { playTrapSound } from "../encounter/alerts.ts";
 import { requestPan } from "../encounter/pan.ts";
@@ -159,8 +160,9 @@ export default function TrapPane(props: { trap: Trap; hidden: boolean; camera: C
         role="dialog"
         aria-label="Edit trap"
         data-map-pane=""
+        data-pane-body=""
         hidden={hidden}
-        style={{ ...labelPaneFrame(place), overflowY: "auto", overscrollBehavior: "contain", color: theme.color.text, ...(hidden ? { display: "none" } : null) }}
+        style={{ ...scrollingPaneFrame(place), ...(hidden ? { display: "none" } : null) }}
       >
         {/* Keyed by trap, so a half-typed field or a Delete that asks never carries over to the next trap tapped. */}
         <TrapEditor key={trap.id} trap={trap} sheet={sheet} onClose={props.onClose} controls={swipe.controls} />
@@ -439,21 +441,23 @@ function TrapEditor(props: { trap: Trap; sheet: boolean; onClose(): void; contro
         </Acts>
         <Help id={setOffId}>With Set it off, {selected.length > 0 ? "the selected creatures" : "the creatures on it now"} set it off.</Help>
       </div>
-      <ActionRow
-        act={<Leave onClick={props.onClose}>Done</Leave>}
-        away={
-          <Remove
-            about={trap.id}
-            title="Delete this trap"
-            onRemove={() => {
-              actions.dispatch({ t: "trap.delete", trapId: trap.id });
-              props.onClose();
-            }}
-          >
-            Delete
-          </Remove>
-        }
-      />
+      <Foot card>
+        <ActionRow
+          act={<Leave onClick={props.onClose}>Done</Leave>}
+          away={
+            <Remove
+              about={trap.id}
+              title="Delete this trap"
+              onRemove={() => {
+                actions.dispatch({ t: "trap.delete", trapId: trap.id });
+                props.onClose();
+              }}
+            >
+              Delete
+            </Remove>
+          }
+        />
+      </Foot>
     </div>
   );
 }

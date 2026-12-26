@@ -386,8 +386,8 @@ function BackUnder(props: { picture: PagePicture | null; children: ReactNode }) 
  * `data-pane-body` too, which the header looks for to measure the room it
  * has.
  */
-export function paneBodyPadding(top: number, x: number, bottom: number): CSSProperties {
-  return { ["--pane-pad-top" as string]: `${top}px`, ["--pane-pad-x" as string]: `${x}px`, ["--pane-pad-bottom" as string]: `${bottom}px` };
+export function paneBodyPadding(top: number, x: number | string, bottom: number): CSSProperties {
+  return { ["--pane-pad-top" as string]: `${top}px`, ["--pane-pad-x" as string]: typeof x === "string" ? x : `${x}px`, ["--pane-pad-bottom" as string]: `${bottom}px` };
 }
 
 /**

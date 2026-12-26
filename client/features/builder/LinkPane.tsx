@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FloorLink } from "#shared/model.ts";
 import { linkDir } from "#shared/rules/floorLinks.ts";
-import { aboutOf, Act, ActionRow, ChooseOne, Go, Line, Remove, TurnOn } from "../../components/kinds/index.ts";
+import { aboutOf, Act, ActionRow, ChooseOne, Foot, Go, Line, Remove, TurnOn } from "../../components/kinds/index.ts";
 import { Help } from "../../components/Panel.tsx";
 import { PaneHeader } from "../../components/SheetHeader.tsx";
 import { useBackClose } from "../../lib/backClose.ts";
@@ -23,7 +23,8 @@ import { trapScreenBox } from "../traps/paneBox.ts";
 import { boxCenter, zoneBox } from "../traps/rules.ts";
 import { paneEscape, panePlacement, sheetPanAnchor, SHEET_BELOW_PX } from "./labelEdit.ts";
 import { useReturnOnClose } from "../../lib/opener.ts";
-import { heightAsSheet, labelPaneFrame, PANE_HEIGHT_UNMEASURED } from "./labelPaneFrame.ts";
+import { heightAsSheet, PANE_HEIGHT_UNMEASURED } from "./labelPaneFrame.ts";
+import { scrollingPaneFrame } from "./PaneFrames.tsx";
 import { HANDLE_PX, judgeChange, lineUpWords, otherSquaresLine, sameRect } from "./linkTap.ts";
 import { linkPaneSlot } from "./store.ts";
 
@@ -118,8 +119,9 @@ export default function LinkPane(props: { link: FloorLink; camera: Camera; viewp
         role="dialog"
         aria-label={paneName(link.kind)}
         data-map-pane=""
+        data-pane-body=""
         {...{ [LINK_PANE_ATTR]: link.id }}
-        style={{ ...labelPaneFrame(place), overflowY: "auto", overscrollBehavior: "contain", color: theme.color.text }}
+        style={scrollingPaneFrame(place)}
       >
         {/* Keyed by end, so a Remove that asks never carries over to the next end tapped. */}
         <LinkEditor key={link.id} link={link} sheet={sheet} onClose={props.onClose} controls={swipe.controls} />
@@ -170,6 +172,11 @@ function LinkEditor(props: { link: FloorLink; sheet: boolean; onClose(): void; c
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
       {/* Two lines, so a long title such as "Opening down to Ground floor" reads whole in the card's width. */}
       <PaneHeader title={<span role="heading" aria-level={2}>{paneTitle(dir, link.kind, farName)}</span>} lines={2} closeLabel="Close" onClose={props.onClose} grab={props.sheet} controls={props.controls} />
+      <Line>
+        <Go ref={goRef} onClick={goTo}>
+          {goToFloor(farName)}
+        </Go>
+      </Line>
       {opening ? null : (
         <>
           <div ref={kindRef} style={{ display: "flex", alignItems: "center", gap: theme.space(2) }}>
@@ -196,18 +203,15 @@ function LinkEditor(props: { link: FloorLink; sheet: boolean; onClose(): void; c
         </div>
       ) : null}
       {at === "not" ? <Help>{notReachedLine(farName, dir, link.kind)}</Help> : null}
-      <ActionRow
-        act={
-          <Go ref={goRef} onClick={goTo}>
-            {goToFloor(farName)}
-          </Go>
-        }
-        away={
-          <Remove about={aboutOf(link.id, link.pair)} onRemove={remove}>
-            {REMOVE_BOTH}
-          </Remove>
-        }
-      />
+      <Foot card>
+        <ActionRow
+          away={
+            <Remove about={aboutOf(link.id, link.pair)} onRemove={remove}>
+              {REMOVE_BOTH}
+            </Remove>
+          }
+        />
+      </Foot>
     </div>
   );
 }

@@ -81,7 +81,9 @@ export function Acts(props: { children: ReactNode; label?: string }) {
  * - `away` stands alone at the far end: a Reset, a Preview. In a row with no
  *   main and no way out that is the right end, over the page and in it, and
  *   there a Remove that starts something may stand. Never beside a main: it
- *   then goes into the three dots of the header, so it has one place.
+ *   then goes into the three dots of the header, so it has one place. A card
+ *   over the map has no dots, and one place for both: its Done, solid where
+ *   it saves, stands at the left as `act`, and its Delete at the right end.
  *
  * In a row up to 480 px wide, as on a phone and in the side panel, the main
  * takes what the others leave. In a wider one it is as wide as its words.
@@ -140,9 +142,15 @@ export function ActionRow(props: ({ main?: ReactElement; turn?: undefined } | { 
   );
 }
 
-/** What must be left above a foot for it to stay in view. Less, and it would cover the form it belongs to. */
-const LEFT_ABOVE = 200;
-const FOOT_PAD = theme.space(3);
+/**
+ * What must be `left` above a foot for it to stay in view, since with less it
+ * would cover the form it belongs to, and the air `over` and `under` its
+ * buttons. A card over the map is as low as the room beside what it is about,
+ * so there the foot is closer and stays with less: the card's header and one
+ * row.
+ */
+const IN_PAGE = { left: 200, over: theme.space(3), under: theme.space(3) };
+const IN_CARD = { left: 88, over: theme.space(2), under: 0 };
 
 /** What a Foot inside counts for nothing in, such as a part that folds while it is shut: the same as in globals.css. */
 const COUNTS_FOR_NOTHING = "[hidden], [popover]";
@@ -161,13 +169,18 @@ const underIt = (el: HTMLElement) => Number.parseFloat(getComputedStyle(el).padd
  * by itself takes from the panel counts as the page's own, so none of them
  * sends the row to the page's end.
  *
+ * `card` is for a card over the map, such as a light's: its Done and its
+ * Delete stand in view while the rest scrolls, where its header and one row
+ * have room above them.
+ *
  * While it stays, what takes the focus under it is scrolled clear of it, by
  * the page's own scroll padding.
  *
  * Inside something hidden it counts for nothing, and the page stands as it
  * would without it.
  */
-export function Foot(props: { line?: ReactNode; children: ReactElement }) {
+export function Foot(props: { line?: ReactNode; card?: boolean; children: ReactElement }) {
+  const { left, over, under } = props.card ? IN_CARD : IN_PAGE;
   const foot = useRef<HTMLDivElement>(null);
   const before = useRef<HTMLDivElement>(null);
   const setBefore = useContext(BeforeFootContext);
@@ -188,8 +201,8 @@ export function Foot(props: { line?: ReactNode; children: ReactElement }) {
       if (el.closest(COUNTS_FOR_NOTHING)) return leave();
       setBefore?.(here);
       if (!page) return;
-      const height = el.offsetHeight - underIt(el) + FOOT_PAD + underIt(page);
-      const room = page.clientHeight + briefNoticesPx(page) - height >= LEFT_ABOVE;
+      const height = el.offsetHeight - underIt(el) + under + underIt(page);
+      const room = page.clientHeight + briefNoticesPx(page) - height >= left;
       setStays(room);
       clearOf.set(page, el);
       page.style.scrollPaddingBottom = room ? `${height}px` : "";
@@ -204,12 +217,12 @@ export function Foot(props: { line?: ReactNode; children: ReactElement }) {
       observer.disconnect();
       leave();
     };
-  }, [setBefore]);
+  }, [setBefore, left, under]);
   const line = `${theme.line.border}px solid ${theme.color.border}`;
   return (
     <>
       <div ref={before} style={{ display: "contents", ["--rvtt-end-gap" as string]: "0px" }} />
-      <div ref={foot} data-foot="" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: GAPS.group, paddingTop: FOOT_PAD, borderTop: line, ...(stays ? { ...stickyPaneFoot(FOOT_PAD, theme.color.surface), zIndex: 1 } : null) }}>
+      <div ref={foot} data-foot="" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: GAPS.group, paddingTop: over, borderTop: line, ...(stays ? { ...stickyPaneFoot(under, theme.color.surface), zIndex: 1 } : null) }}>
         {props.line ? <div style={{ fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.textMuted, overflowWrap: "break-word" }}>{props.line}</div> : null}
         {props.children}
       </div>

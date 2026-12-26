@@ -6,7 +6,7 @@ const { createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { Foot } = await import("./ActionRow.tsx");
 
-/** The sheet's body with and without the notice, and the foot, in px: the body is just high enough for the foot while no notice shows. */
+/** The sheet's body with and without the notice, and the foot, in px: the body is just high enough for the foot while no notice shows. A body that names a height has that. */
 const PAGE = 300;
 const NOTICE = 44;
 const GAP = 8;
@@ -14,7 +14,7 @@ const FOOT = 85;
 
 let connection = 0;
 const height = (el: PageElement): number => {
-  if (el.hasAttribute("data-pane-body")) return PAGE - (connection > 0 ? connection + GAP : 0);
+  if (el.hasAttribute("data-pane-body")) return (Number(el.getAttribute("data-pane-body")) || PAGE) - (connection > 0 ? connection + GAP : 0);
   if (el.hasAttribute("data-foot")) return FOOT;
   return el.getAttribute("data-rvtt-modal-slot") === "connection" ? connection : 0;
 };
@@ -51,4 +51,21 @@ test('a foot that stands in view on its sheet stands there under "Reconnectingâ€
   assert.equal(position(), "sticky");
   root.unmount();
   at.remove();
+});
+
+test("the foot of a card over the map stays in view with 88 px above it, its header and one row, where a page's goes to the end", async () => {
+  connection = 0;
+  const position = async (body: number, card: boolean) => {
+    const at = place();
+    const root = createRoot(at.root as never);
+    root.render(createElement("div", { "data-pane-body": String(body) }, createElement(Foot, { card, children: createElement("button", null, "Done") })));
+    await settled();
+    const stands = (at.root.querySelector("[data-foot]")!.style as unknown as { position?: string }).position ?? "";
+    root.unmount();
+    at.remove();
+    return stands;
+  };
+  assert.equal(await position(FOOT + 88, true), "sticky");
+  assert.equal(await position(FOOT + 87, true), "", "with less room it would cover what it belongs to");
+  assert.equal(await position(FOOT + 88, false), "");
 });
