@@ -1521,7 +1521,9 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
       assert.deepEqual([show!.words, alert!.words], [{ text: name, whole: true }, { text: "Concentration save", whole: true }], `${where}: a name is cut`);
       for (const b of now.buttons) {
         assert.ok(b.right - b.left >= 43.9 && b.bottom - b.top >= 43.9, `${where}: ${b.name} is ${b.right - b.left} x ${b.bottom - b.top} px`);
-        assert.ok(b.left >= 3.9 && b.right <= now.width - 3.9, `${where}: ${b.name} runs to the header's edge`);
+        // Back's arrow and Close's cross stand on the edges of the text under them, so their 44 px end on the sheet's own edge (client/components/SheetHeader.tsx onTheEdge).
+        const [start, end] = [b === back ? 0 : 4, b === close ? 0 : 4];
+        assert.ok(b.left >= start - 0.1 && b.right <= now.width - end + 0.1, `${where}: ${b.name} runs ${start && end ? "to" : "past"} the header's edge`);
         for (const o of now.buttons) if (o !== b) assert.ok(o.left >= b.right + 3.9 || b.left >= o.right + 3.9 || o.top >= b.bottom + 3.9 || b.top >= o.bottom + 3.9, `${where}: ${b.name} and ${o.name} stand under 4 px apart`);
       }
       for (const b of [expand!, close!]) assert.ok(Math.abs(b.top - back!.top) <= 0.5, `${where}: ${b.name} left Back's row`);

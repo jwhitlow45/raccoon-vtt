@@ -130,10 +130,10 @@ describe("fe-prep: the panels a DM prepares from", { timeout: 900_000 }, () => {
         lines.push(...(await sweep(box, scale, `${at} ${what}`)).filter((line) => !ownHeights(line) && !sharedOut(line)));
         await shots.take(dm, `fe11prep-journal-${what}-${at}`);
       };
-      await button(panel, "New page").waitFor();
+      await button(panel, "New page…").waitFor();
       const folder = panel.getByRole("button", { name: /^Lore/ });
       if ((await folder.getAttribute("aria-expanded")) === "false") await folder.click();
-      const list = button(panel, "New page").locator("xpath=ancestor::*[@data-column][last()]");
+      const list = button(panel, "New page…").locator("xpath=ancestor::*[@data-column][last()]");
       await see("list", list);
       await panel.getByRole("button", { name: /^Rumors/ }).click();
       const page = panel.getByRole("article");
