@@ -9,8 +9,8 @@ export function nextRoll(scope: Locator | Page): { group: Locator; adv: Locator;
   const group = scope.getByRole("group", { name: "For the next roll" }).filter({ visible: true });
   return {
     group,
-    adv: group.getByRole("radio", { name: "Advantage", exact: true }),
-    dis: group.getByRole("radio", { name: "Disadvantage", exact: true }),
+    adv: group.getByRole("radio", { name: "Adv, Advantage", exact: true }),
+    dis: group.getByRole("radio", { name: "Dis, Disadvantage", exact: true }),
     secret: group.getByRole("switch", { name: /^Secret, (Hide from players|Only the DM sees it)$/ }),
   };
 }

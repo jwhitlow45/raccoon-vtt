@@ -65,7 +65,7 @@ describe("the open card's Next roll (docs/design/design-v1-roll-clarity.md A2)",
       }),
     );
   }
-  const pressed = (html: string) => [...html.matchAll(/<input[^>]*aria-label="(Adv|Dis)[a-z]*"[^>]*>/g)].map((m) => `${m[1]} ${m[0].includes('checked=""')}`);
+  const pressed = (html: string) => [...html.matchAll(/<input[^>]*aria-label="(Adv|Dis), [A-Z][a-z]+"[^>]*>/g)].map((m) => `${m[1]} ${m[0].includes('checked=""')}`);
 
   test("stands under the title in the card's group, Adv and Dis as the Dice panel draws them, with no Secret", () => {
     const html = card(2);

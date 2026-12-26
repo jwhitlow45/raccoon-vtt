@@ -64,13 +64,13 @@ describe("the roll modes: Next roll, Adv and Dis as two boxes, Secret apart (4)"
 
   test("three controls by their names, in reading order Adv, Dis, Secret, none on", () => {
     const named = controls(modes({ dm: true }));
-    assert.deepEqual([...named.keys()], ["Advantage", "Disadvantage", "Secret, Hide from players"]);
-    for (const name of ["Advantage", "Disadvantage"]) {
+    assert.deepEqual([...named.keys()], ["Adv, Advantage", "Dis, Disadvantage", "Secret, Hide from players"]);
+    for (const name of ["Adv, Advantage", "Dis, Disadvantage"]) {
       assert.match(named.get(name)!, /type="radio"/);
       assert.doesNotMatch(named.get(name)!, /checked/);
     }
     assert.match(named.get("Secret, Hide from players")!, /role="switch" aria-checked="false"/);
-    assert.deepEqual([...controls(modes({ dm: false })).keys()], ["Advantage", "Disadvantage", "Secret, Only the DM sees it"]);
+    assert.deepEqual([...controls(modes({ dm: false })).keys()], ["Adv, Advantage", "Dis, Disadvantage", "Secret, Only the DM sees it"]);
   });
 
   test("Adv and Dis are two boxes 4 px apart, in one group of their own that Secret is not in", () => {
@@ -82,7 +82,7 @@ describe("the roll modes: Next roll, Adv and Dis as two boxes, Secret apart (4)"
   });
 
   test("the one that is on is marked, the other not", () => {
-    for (const [on, off, props] of [["Advantage", "Disadvantage", { adv: true }], ["Disadvantage", "Advantage", { dis: true }]] as const) {
+    for (const [on, off, props] of [["Adv, Advantage", "Dis, Disadvantage", { adv: true }], ["Dis, Disadvantage", "Adv, Advantage", { dis: true }]] as const) {
       const named = controls(modes(props));
       assert.match(named.get(on)!, /checked=""/);
       assert.doesNotMatch(named.get(off)!, /checked=""/);

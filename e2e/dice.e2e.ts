@@ -1012,14 +1012,14 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       const secret = `${modes} button[aria-label="Secret, Only the DM sees it"]`;
       const sheetView = await player.locator('dialog[data-rvtt-sheet][aria-label="Dice"] [data-pane-body]').boundingBox();
       assert.ok(sheetView, "the Dice sheet's body");
-      for (const selector of ["[data-dice-last]", 'input[aria-label="Dice formula"]', 'button:has-text("Roll")', '[aria-label="Quick dice"]', 'button[aria-label="Add a d20"]', `${modes} input[aria-label="Advantage"]`, `${modes} input[aria-label="Disadvantage"]`, secret]) {
+      for (const selector of ["[data-dice-last]", 'input[aria-label="Dice formula"]', 'button:has-text("Roll")', '[aria-label="Quick dice"]', 'button[aria-label="Add a d20"]', `${modes} input[aria-label="Adv, Advantage"]`, `${modes} input[aria-label="Dis, Disadvantage"]`, secret]) {
         assert.ok(await inView(player, selector), `${selector} in view at ${Math.round(scale * 100)}%`);
         // Inside the sheet's first screen too, where nothing covers it. At 130% the row has no room for Secret beside the pair, so it wraps under them, one short scroll down (docs/design/design-v1-dice-pass.md 4).
         if (scale !== 1 && selector === secret) continue;
         const box = (await player.locator(selector).first().boundingBox())!;
         assert.ok(box.y >= sheetView.y - 1 && box.y + box.height <= sheetView.y + sheetView.height + 1, `${selector} inside the sheet's view at ${Math.round(scale * 100)}%: ${box.y}-${box.y + box.height} in ${sheetView.y}-${sheetView.y + sheetView.height}`);
       }
-      const pair = (await player.locator(`${modes} input[aria-label="Advantage"]`).boundingBox())!;
+      const pair = (await player.locator(`${modes} input[aria-label="Adv, Advantage"]`).boundingBox())!;
       const own = (await player.locator(secret).boundingBox())!;
       const row = (await player.locator(modes).boundingBox())!;
       if (scale === 1) assert.ok(Math.abs(own.y - pair.y) <= 1, "at 100% Secret shares the pair's line");
@@ -1033,7 +1033,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
 
   test("fe15-dice. with a result showing in the resting Dice sheet, the d20 row is whole at 320 x 568 at 130%, and Adv and Dis with it at 390 x 844 at 200% and 320 x 568 at 100%", async () => {
     const modes = '[role="group"][aria-label="For the next roll"]';
-    const pair = [`${modes} input[aria-label="Advantage"]`, `${modes} input[aria-label="Disadvantage"]`];
+    const pair = [`${modes} input[aria-label="Adv, Advantage"]`, `${modes} input[aria-label="Dis, Disadvantage"]`];
     try {
       for (const { width, height, scale, whole } of [
         { width: 320, height: 568, scale: 1.3, whole: [] },
