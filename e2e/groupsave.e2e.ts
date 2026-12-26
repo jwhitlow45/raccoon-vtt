@@ -1136,7 +1136,7 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     await recent.waitFor();
     const chip = recent.getByRole("button", { name: `DC ${DC}`, exact: true });
     await chip.tap();
-    await waitFor("the chip pressed with the DC filled", async () => ((await chip.getAttribute("aria-pressed")) === "true" ? true : null));
+    await waitFor("the DC filled", async () => ((await sheet.getByRole("textbox", { name: "DC", exact: true }).inputValue()) === String(DC) ? true : null));
     await shots.take(dm, "qe-1-group-save-recent-dc");
 
     const outcome = sheet.getByRole("group", { name: "Outcome" });
