@@ -48,7 +48,7 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  * - 15: a change of light moves none of its choices, and Custom's fields
  *   come into view.
  * - 16: Conditions and Uses open on the first line of their list, under the
- *   row with their button.
+ *   row with their button, whose name does not stand under it again.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus one hundred and four, one
  * file after another. The other environment variables are the smoke run's
@@ -1027,12 +1027,17 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
         await shots.take(page, `fe10token-first-line-${at}-${how}`);
       };
       await open(conditions, tile, "Conditions");
-      const recent = card.getByRole("group", { name: "Recent", exact: true });
+      const [recent, says] = [card.getByRole("group", { name: "Recent", exact: true }), async (words: string) => card.getByText(words, { exact: true }).count()];
+      // The line "Conditions" stands only under a Recent one, never right under its button. A screen reader has the group's name either way.
+      assert.equal(await says("Conditions"), 1 + (await recent.count()), `${at}: the button's name again under it`);
+      assert.equal(await card.getByRole("group", { name: "Conditions", exact: true }).count(), 1);
       // Used once, it stands in a row of its own over the others from the next opening on. For 2 s a press where the button was tapped still means the button.
       await page.waitForTimeout(2_100);
       await tile().tap();
       await page.waitForTimeout(PAST);
       await open(uses, use, "Uses over Conditions");
+      assert.equal(await says("Uses"), 1, `${at}: the button's name again under it`);
+      assert.ok((await card.getByRole("group", { name: "Thorn's uses", exact: true }).count()) === 1);
       await open(conditions, tile, "Conditions over Uses");
       assert.equal(await recent.count(), 1);
       await page.context().close();

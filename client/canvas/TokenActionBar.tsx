@@ -2579,9 +2579,10 @@ export function QuickConditions(props: { lit(key: Effect["key"]): Lit; loses?(ke
   }, [focusFirst, onFocused]);
   // What a condition adds stands under the tiles, so they keep still. In a card that hangs from a bottom corner it moves them all up.
   const guard = usePressInPlace();
-  const group = (title: string, row: "recent" | "all", keys: readonly Effect["key"][]) => (
+  // The first group needs no line of its own where the button right over it says the same.
+  const group = (title: string, row: "recent" | "all", keys: readonly Effect["key"][], underItsButton = false) => (
     <div role="group" aria-label={title} style={{ display: "grid", gap: theme.space(1) }}>
-      <div style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>{title}</div>
+      {underItsButton ? null : <div style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>{title}</div>}
       {/* Three across leaves room for the longest names ("Incapacitated") on one line at the bar's 304 px. Two-word names such as "Heroic Inspiration" can still take two lines, so every row is as tall as the tallest (QE2-OLD). */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(84px, 1fr))", gridAutoRows: "1fr", gap: theme.space(1) }}>
         {keys.map((key) => {
@@ -2654,7 +2655,7 @@ export function QuickConditions(props: { lit(key: Effect["key"]): Lit; loses?(ke
       style={{ display: "grid", gap: theme.space(2) }}
     >
       {recent.length > 0 ? group("Recent", "recent", recent) : null}
-      {group("Conditions", "all", CONDITION_KEYS)}
+      {group("Conditions", "all", CONDITION_KEYS, recent.length === 0)}
       {group("Other statuses", "all", STATUS_KEYS)}
       <span role="status" style={VISUALLY_HIDDEN}>
         {asking.asks === null ? "" : asked(TAKE_OFF)}

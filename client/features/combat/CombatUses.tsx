@@ -184,9 +184,7 @@ export function UsesDrawer(props: { target: ActorTarget; name: string; onClose()
         e.stopPropagation();
         props.onClose();
       }}
-      style={{ display: "grid", gap: theme.space(1) }}
     >
-      <div style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>Uses</div>
       <CreatureUses target={props.target} name={props.name} folded={props.folded} />
     </div>
   );
