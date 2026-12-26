@@ -9,8 +9,10 @@ import { constants } from "node:os";
  * It runs the step's script as `shell: bash` does (bash --noprofile --norc
  * -eo pipefail), in a process group of its own. If the script still runs
  * at UNIT_DEADLINE, in unix seconds, it prints each test file process still
- * running, with its pid, how long it has run and its path, then kills the
- * group and fails. Node's --test-timeout and --test-force-exit cannot end a
+ * running, with its pid, how long it has run, the processor time it took and
+ * its path, then kills the group and fails. A file that took next to no
+ * processor time waits on something, and one that took nearly all of it
+ * loops. Node's --test-timeout and --test-force-exit cannot end a
  * file stuck in a synchronous loop, and the runner reports files in order,
  * so a stalled shard would otherwise run to the job's limit and be
  * cancelled naming no file.
@@ -19,15 +21,15 @@ import { constants } from "node:os";
 const USAGE = "Usage: UNIT_DEADLINE=<unix seconds> node scripts/unit-watch.ts <script>";
 const ACTIONS = process.env.GITHUB_ACTIONS === "true";
 
-type Proc = { pid: number; ppid: number; elapsed: string; args: string };
+type Proc = { pid: number; ppid: number; elapsed: string; cpu: string; args: string };
 
 /** Every process, in columns that read the same from Linux's ps and macOS's, each command line whole however long. */
 function processes(): Proc[] {
-  return execFileSync("ps", ["-ww", "-A", "-o", "pid=,ppid=,etime=,args="], { encoding: "utf8" })
+  return execFileSync("ps", ["-ww", "-A", "-o", "pid=,ppid=,etime=,time=,args="], { encoding: "utf8" })
     .split("\n")
     .flatMap((line) => {
-      const m = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/.exec(line);
-      return m ? [{ pid: Number(m[1]), ppid: Number(m[2]), elapsed: m[3]!, args: m[4]!.trim() }] : [];
+      const m = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(\S+)\s+(.*)$/.exec(line);
+      return m ? [{ pid: Number(m[1]), ppid: Number(m[2]), elapsed: m[3]!, cpu: m[4]!, args: m[5]!.trim() }] : [];
     });
 }
 
@@ -53,8 +55,8 @@ function report(step: number): { lines: string[]; tree: Proc[] } {
   // Each of the runner's children runs one test file, which its command line names last.
   const runners = new Set(tree.filter((p) => /^(\S*\/)?node --test(\s|$)/.test(p.args)).map((p) => p.pid));
   const files = tree.filter((p) => runners.has(p.ppid));
-  if (files.length > 0) return { lines: ["The step is still running at its deadline. Test files still running:", ...files.map((p) => `  pid ${p.pid}, running ${p.elapsed}, ${p.args.split(/\s+/).at(-1)}`)], tree };
-  return { lines: ["The step is still running at its deadline. No test file is running. The step's processes:", ...tree.map((p) => `  pid ${p.pid}, running ${p.elapsed}, ${p.args}`)], tree };
+  if (files.length > 0) return { lines: ["The step is still running at its deadline. Test files still running:", ...files.map((p) => `  pid ${p.pid}, running ${p.elapsed}, processor time ${p.cpu}, ${p.args.split(/\s+/).at(-1)}`)], tree };
+  return { lines: ["The step is still running at its deadline. No test file is running. The step's processes:", ...tree.map((p) => `  pid ${p.pid}, running ${p.elapsed}, processor time ${p.cpu}, ${p.args}`)], tree };
 }
 
 /** Sends a signal to a process, or to a group by its negative id, and ignores one already gone. */

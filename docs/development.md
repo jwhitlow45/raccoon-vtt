@@ -246,7 +246,8 @@ These jobs run on Ubuntu:
 - **unit**, 5 shards at once: `pnpm test --test-shard=<i>/5`, Node's own split of the
   files `pnpm test` runs, so each file runs in one shard. It needs no database.
   The step runs under `scripts/unit-watch.ts`, which fails a shard still running
-  3 minutes before the job's limit and names each test file it was still running.
+  3 minutes before the job's limit and names each test file it was still running,
+  with its processor time, which tells a file that waits from one that loops.
 - **e2e**, 14 shards at once: each shard installs, downloads the build,
   gets a postgres service container of its own and runs its share of
   `e2e/*.e2e.ts`, one file at a time, in Google Chrome.
