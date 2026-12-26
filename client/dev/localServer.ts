@@ -30,6 +30,8 @@ export class LocalServer {
   seq = 0;
   /** The scene the DM viewer holds. Players always hold the player scene. */
   dmSceneId: string | null;
+  /** Set by a test: it refuses every op with these words. */
+  refuses: string | null = null;
   private held = new Map<EntityKey, string>();
   private committed = 0;
   private snapshotScene: string | null = null;
@@ -93,8 +95,8 @@ export class LocalServer {
       }
       this.committed = n;
       const parsed = clientOpSchema.safeParse(op);
-      if (!parsed.success) {
-        rejects.push({ n, code: "invalid", message: "that op is not valid" });
+      if (!parsed.success || this.refuses !== null) {
+        rejects.push({ n, code: "invalid", message: this.refuses ?? "that op is not valid" });
         continue;
       }
       let next: Op = parsed.data;
@@ -157,6 +159,15 @@ export class LocalServer {
     this.state = result.state;
     const changes = this.fanOut(before, result.touched, result.global);
     return changes.length > 0 ? { t: "ev", seq: this.seq, changes } : null;
+  }
+
+  /** The room as it is by now, for a test whose clients each have one of these over one room. Returns this client's `ev`, or null when it sees no change. */
+  follow(state: RoomState): Extract<ServerMessage, { t: "ev" }> | null {
+    const before = this.state;
+    if (before === state) return null;
+    this.state = state;
+    const changes = this.fanOut(before, [], true);
+    return changes.length > 0 ? { t: "ev", seq: ++this.seq, changes } : null;
   }
 
   private fanOut(before: RoomState, touched: EntityKey[], global: boolean): Change[] {

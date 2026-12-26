@@ -1,20 +1,21 @@
-import { createStore } from "zustand/vanilla";
 import type { EditTarget } from "#shared/edits.ts";
-import { uuidv7 } from "#shared/ids.ts";
 import type { RoomState, Viewer } from "#shared/model.ts";
-import { canApply } from "#shared/permissions.ts";
-import { clientOpSchema, type ClientOp } from "#shared/protocol.ts";
+import { MAX_OP_AGE_MS } from "#shared/pendingOps.ts";
+import type { ClientMessage, ClientOp, ServerMessage } from "#shared/protocol.ts";
 import { emptyStatBlock } from "#shared/statBlock.ts";
 import { DM, actor, apply, character, companionBlock, room, token, trap } from "#shared/testutil.ts";
+import { LocalServer } from "../../dev/localServer.ts";
+import { createRoomActions } from "../../state/actions.ts";
 import { RoomScope } from "../../state/scope.ts";
-import { refusalText } from "../../state/store.ts";
-import type { OnAnswer, Toast, ToastAction } from "../../state/types.ts";
-import { keyOfEdits } from "./device.ts";
-import { keptEditsSlot, openKept, saveEdit, unsavedOf, type EditHost, type KeptEdits, type SaveEnd } from "./kept.ts";
+import { createRoomStore, type RoomStore } from "../../state/store.ts";
+import { FakeClock } from "../../state/testing.ts";
+import { FORMAT, placeOfEdits } from "./device.ts";
+import { askWho, hear, judge, keptEditsSlot, look, openKept, saveEdit, silence, unsavedOf, type EditHost, type KeptEdit, type KeptEdits, type SaveEnd, type SaveHow, type WindowMessage } from "./kept.ts";
 
 /**
- * Test doubles for what a person writes: windows over one room, whose ops
- * wait until the test lets them through. Nothing here runs in the app.
+ * Test doubles for what a person writes: windows over one room, each with
+ * the page's own store, whose ops wait until the test lets them through.
+ * Nothing here runs in the app.
  */
 
 export const NOTES: EditTarget = { t: "character.update", characterId: "bree" };
@@ -23,19 +24,17 @@ export const MONSTER: EditTarget = { t: "monster.update", monsterId: "m1" };
 export const PAGE: EditTarget = { t: "journal.update", pageId: "crypt" };
 export const START = "one\ntwo\nthree";
 
-/** Where the DM's windows keep what they wrote. */
-export const KEY = keyOfEdits("r1", DM.memberId);
-
-/** What a browser keeps for all its windows. */
+/** What a browser keeps for all its windows, and the windows themselves. */
 export class Device {
+  readonly items = new Map<string, string>();
+  readonly windows = new Set<Window>();
+  full = false;
   get length(): number {
     return this.items.size;
   }
   key(i: number): string | null {
     return [...this.items.keys()][i] ?? null;
   }
-  readonly items = new Map<string, string>();
-  full = false;
   getItem(key: string): string | null {
     return this.items.get(key) ?? null;
   }
@@ -45,6 +44,11 @@ export class Device {
   }
   removeItem(key: string): void {
     this.items.delete(key);
+  }
+  /** What a member wrote here, as the device has it. */
+  edits(memberId = DM.memberId): KeptEdit[] {
+    const prefix = placeOfEdits("r1", memberId) + FORMAT;
+    return [...this.items].flatMap(([key, text]) => (key.startsWith(prefix) ? [JSON.parse(text) as KeptEdit] : []));
   }
 }
 
@@ -73,87 +77,161 @@ export class Server {
   }
 }
 
-type Shown = { roomId: string; you: Viewer; sceneId: string; connection: "open"; snapshots: number; local: { selectedIds: string[]; multi: false }; confirmed: RoomState; view: RoomState; toasts: Toast[] };
-
-const CAN = { canUseAsset: () => true };
-
 export class Window implements EditHost {
   readonly scope = new RoomScope();
   readonly kept: KeptEdits = this.scope.get(keptEditsSlot);
   readonly ends: SaveEnd[] = [];
+  readonly clock = new FakeClock();
+  readonly store: RoomStore;
+  readonly room: RoomStore["store"] & EditHost["room"];
+  readonly actions;
+  readonly ui;
+  /** The ops on the wire, oldest first. */
+  waiting: { n: number; op: ClientOp }[] = [];
+  /** What the room said and this page has not heard yet, oldest first. */
+  #inbox: ServerMessage[] = [];
+  /** Every op that went out, once. */
+  readonly sent: ClientOp[] = [];
+  /** Suspended by its device: it hears nothing, neither from the room nor from its other windows. */
+  frozen = false;
+  online = false;
   readonly server: Server;
   readonly device: Device;
   readonly who: Viewer;
-  waiting: { op: ClientOp; onAnswer: OnAnswer | undefined }[] = [];
-  /** Whether the view shows an op ahead of its answer. */
-  predicts = true;
-  /** Every op that went out. */
-  readonly sent: ClientOp[] = [];
-  readonly room;
-  #n = 0;
+  readonly #room: LocalServer;
+  #last = 0;
+  /** The page's question which of its new things the room has, as the server answers it. */
+  #asked: Extract<ClientMessage, { t: "ids" }> | null = null;
 
   constructor(server: Server, device = new Device(), who: Viewer = DM) {
     [this.server, this.device, this.who] = [server, device, who];
-    const { state } = server;
-    this.room = createStore<Shown>(() => ({ roomId: "r1", you: who, sceneId: "s1", connection: "open", snapshots: 1, local: { selectedIds: [], multi: false }, confirmed: state, view: state, toasts: [] }));
+    this.store = createRoomStore({ roomId: "r1", you: who, clock: this.clock });
+    this.room = this.store.store as unknown as Window["room"];
+    this.actions = createRoomActions(this.store, { sendEph: () => {}, switchScene: () => {} } as never);
+    this.ui = this.store.ui;
+    this.#room = new LocalServer(server.state, who, "s1");
+    this.store.setOutbox({
+      send: (message: ClientMessage) => {
+        if (message.t === "ids") this.#asked = message;
+        if (message.t !== "op") return true;
+        this.waiting.push(message as { n: number; op: ClientOp });
+        if (message.n > this.#last) this.sent.push(message.op as ClientOp);
+        this.#last = Math.max(this.#last, message.n);
+        return true;
+      },
+    } as never);
+    device.windows.add(this);
+    this.connect();
+  }
+
+  // ------------------------------------------------------------ the page (Unsaved.tsx UnsavedHost)
+
+  /** The connection comes, and with it the room as it is by now. */
+  connect(): void {
+    this.online = true;
+    this.waiting = [];
+    this.#room.follow(this.server.state);
+    const { resumeFrom } = this.store.prepareHello();
+    this.store.setConnection("open");
+    this.store.applySnapshot(this.#room.hello({ resumeFrom, sceneId: "s1" }));
+    if (this.#asked) {
+      const { k, ids } = this.#asked;
+      const has = (id: string) => (["monsters", "journal", "companionBlocks", "playlists", "savedEncounters"] as const).some((things) => id in (this.server.state[things] ?? {}));
+      this.#asked = null;
+      this.store.receiveIds({ t: "ids", k, held: ids.filter(has), notHeld: ids.filter((id) => !has(id)), pending: [] });
+    }
     this.open();
   }
   open(): void {
-    openKept(this.kept, this, { key: keyOfEdits("r1", this.who.memberId), storage: this.device });
+    openKept(this.kept, this, { prefix: placeOfEdits("r1", this.who.memberId), storage: this.device as never, post: (message) => this.#post(message) });
   }
-  #show(confirmed = this.room.getState().confirmed): void {
-    this.room.setState({ confirmed, view: this.predicts ? this.waiting.reduce((at, { op }) => apply(at, op, this.who), confirmed) : confirmed });
+  #post(message: WindowMessage): void {
+    for (const w of this.device.windows) if (w !== this && !w.frozen && w.who.memberId === this.who.memberId) hear(w.kept, w, message);
+  }
+  /** The two seconds in which the other windows may answer are over. */
+  waited(): void {
+    clearTimeout(this.kept.timer);
+    silence(this.kept, this);
+  }
+  look(): void {
+    look(this.kept, this);
+  }
+  /** The person comes back to the page. */
+  shows(): void {
+    this.look();
+    askWho(this.kept, this);
+  }
+  /** The page goes, by a reload or for good. */
+  close(): void {
+    this.device.windows.delete(this);
+    clearTimeout(this.kept.timer);
+    this.store.dispose();
+  }
+  /** The page is loaded again, on a room it finds as it is by now. */
+  reload(): Window {
+    this.close();
+    const w = new Window(this.server, this.device, this.who);
+    w.waited();
+    return w;
   }
 
-  readonly actions = {
-    newId: () => uuidv7(),
-    dispatch: (op: unknown, opts?: { onAnswer?: OnAnswer }) => {
-      const parsed = clientOpSchema.safeParse(op);
-      if (!parsed.success) return null;
-      this.waiting.push({ op: parsed.data, onAnswer: opts?.onAnswer });
-      this.sent.push(parsed.data);
-      this.#show();
-      return ++this.#n;
-    },
-  } as EditHost["actions"];
-  readonly ui = {
-    notify: (text: string, tone: Toast["tone"] = "info", _die?: unknown, action?: ToastAction) => this.room.setState((s) => ({ toasts: [...s.toasts, { id: ++this.#n, text, tone, ...(action ? { action } : {}) }] })),
-    dismissToast: (id: number) => this.room.setState((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
-    holdReload: () => {},
-  } as EditHost["ui"];
+  // ------------------------------------------------------------ what the person does
 
-  save(mine: string, base = this.shown(), target = NOTES, part = "actor.notes"): void {
-    saveEdit(this.kept, this, { name: "Card notes of Bree", target, parts: { [part]: { base, mine } } }, (end) => void this.ends.push(end));
+  save(mine: string, base = this.shown(), how: SaveHow = {}): void {
+    this.saves({ "actor.notes": { base, mine } }, how);
+  }
+  saves(parts: KeptEdit["parts"], how: SaveHow = {}, target = NOTES, name = "Card notes of Bree"): void {
+    saveEdit(this.kept, this, { name, target, parts }, { onEnd: (end) => void this.ends.push(end), ...how });
   }
   shown(): string {
-    return this.room.getState().view.characters.bree!.actor.notes ?? "";
+    return this.room.getState().view!.characters.bree!.actor.notes ?? "";
   }
+
+  // ------------------------------------------------------------ the wire
+
   /** What the others did reaches this window. */
   hear(): void {
-    this.#show(this.server.state);
+    const ev = this.#room.follow(this.server.state);
+    if (ev && this.online) this.#inbox.push(ev);
+    for (const message of this.#inbox.splice(0)) if (message.t === "ev") this.store.applyEv(message);
+    judge(this.kept, this);
+  }
+  /** The oldest op reaches the room. Its answer is still on its way. */
+  lands(): void {
+    const ev = this.#room.follow(this.server.state);
+    this.#room.refuses = this.server.refuses;
+    this.#inbox.push(...(ev ? [ev] : []), ...this.#room.batch([this.waiting.shift()!]));
+    this.server.state = this.#room.state;
   }
   /** The oldest op reaches the room, and its answer this window. */
   answer(): void {
-    const { op, onAnswer } = this.waiting.shift()!;
-    const { server } = this;
-    let may = server.refuses === null ? canApply(op, this.who, server.state, CAN) : { ok: false as const, code: "invalid" as const, message: server.refuses };
-    if (may.ok && op.t === "character.update" && !server.state.characters[op.characterId]) may = { ok: false, code: "gone", message: "character is not here" };
-    if (may.ok) server.state = apply(server.state, op, this.who);
+    this.lands();
     this.hear();
-    if (may.ok) onAnswer?.("taken");
-    else onAnswer?.("refused", { code: may.code, message: may.message, text: refusalText(may.code, may.message) });
   }
   answerAll(): void {
     while (this.waiting.length > 0) this.answer();
   }
-  /** The connection goes after the op reached the room and before its answer did. */
-  loseAnswer(): void {
-    const { op, onAnswer } = this.waiting.shift()!;
-    if (canApply(op, this.who, this.server.state, CAN).ok) this.server.state = apply(this.server.state, op, this.who);
-    this.hear();
-    onAnswer?.("unknown", undefined, "snapshot");
+  /** The connection goes, with all that is on its way in either direction. */
+  drop(): void {
+    this.online = false;
+    this.waiting = [];
+    this.#inbox = [];
+    this.store.suspend();
+    this.store.setConnection("reconnecting");
   }
-  unsaved() {
+  /** The connection goes after the op reached the room and before its answer did, and comes back. */
+  loseAnswer(): void {
+    this.lands();
+    this.drop();
+    this.connect();
+  }
+  /** The page has no connection for longer than an op may wait. */
+  expire(): void {
+    this.drop();
+    this.clock.advance(MAX_OP_AGE_MS + 1);
+  }
+
+  unsaved(): KeptEdit[] {
     return unsavedOf(this.kept.store.getState().edits);
   }
   says(): string[] {

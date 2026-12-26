@@ -16,7 +16,7 @@ const START = "one\ntwo\nthree";
 const NAME = "Card notes of Bree";
 
 /** client/features/edits/pageTesting.ts, as far as this test uses it. The server's type check reads no browser code. */
-type Device = { items: Map<string, string>; getItem(key: string): string | null };
+type Device = { items: Map<string, string> };
 type Page = {
   characterId: string;
   newId(): string;
@@ -142,9 +142,9 @@ describe("two windows that write one note, against the server", () => {
     first.save("one\ntwo\nthree, from a");
     first.close();
     pages = pages.filter((p) => p !== first);
-    // Old enough that no other window can still be sending it.
-    device.items.set("edits", JSON.stringify(JSON.parse(device.getItem("edits")!).map((e: { at: number }) => ({ ...e, at: e.at - 60_000 }))));
     const again = await open(device);
+    assert.deepEqual(again.unsaved(), [], "a window that may live still is asked first");
+    await until("no window answers for it", () => again.unsaved().length === 1);
     assert.deepEqual(again.says(), [`Not saved: ${NAME}. Your version is still here.`]);
     assert.equal(b.notes(), START);
     again.settle("mine");

@@ -1,7 +1,9 @@
 import type { ClientOp } from "#shared/protocol.ts";
 import { createRoomSocket, type RoomSocket, type SocketLike } from "../../state/socket.ts";
 import { createRoomStore, SETUP_SAVED, type RoomStore } from "../../state/store.ts";
-import { createKeptEdits, openKept, saveEdit, settleEdit, unsavedOf, type Choice, type EditHost, type KeptEdit, type KeptEdits } from "./kept.ts";
+import { placeOfEdits } from "./device.ts";
+import { createKeptEdits, hear, judge, openKept, saveEdit, settleEdit, unsavedOf, type Choice, type EditHost, type KeptEdit, type KeptEdits, type WindowMessage } from "./kept.ts";
+import { Device } from "./testing.ts";
 
 /**
  * One window with the page's own store, socket and kept edits, for a test
@@ -10,13 +12,7 @@ import { createKeptEdits, openKept, saveEdit, settleEdit, unsavedOf, type Choice
  * server's own type check has no browser. Nothing here runs in the app.
  */
 
-/** What a browser keeps for a person's windows. */
-export class Device {
-  readonly items = new Map<string, string>();
-  getItem = (key: string): string | null => this.items.get(key) ?? null;
-  setItem = (key: string, value: string): void => void this.items.set(key, value);
-  removeItem = (key: string): void => void this.items.delete(key);
-}
+export { Device };
 
 export async function until(what: string, holds: () => boolean, timeoutMs = 10_000): Promise<void> {
   const end = Date.now() + timeoutMs;
@@ -40,6 +36,9 @@ export class Page {
   /** The ops kept from going out, and whether they are. */
   #held: (() => void)[] | null = null;
   #ws: LiveSocket | null = null;
+  /** The pages open now, of which those on one device reach each other. */
+  static readonly #live = new Set<Page>();
+  #device: Device | null = null;
 
   constructor(of: { url: string; roomId: string; connect(url: string): LiveSocket }) {
     this.room = createRoomStore({ roomId: of.roomId, you: null });
@@ -67,8 +66,22 @@ export class Page {
   }
   async open(device: Device): Promise<this> {
     await until("the room is in", () => (this.room.store.getState().snapshots ?? 0) > 0 && this.room.store.getState().connection === "open");
-    openKept(this.kept, this.host, { key: "edits", storage: device });
+    this.#device = device;
+    Page.#live.add(this);
+    this.#takesUp();
+    // As the page itself does (Unsaved.tsx UnsavedHost).
+    this.room.store.subscribe((now, was) => {
+      if (now.snapshots !== was.snapshots) this.#takesUp();
+      else if (now.confirmed !== was.confirmed) judge(this.kept, this.host);
+    });
     return this;
+  }
+  #takesUp(): void {
+    const { roomId, you } = this.room.store.getState();
+    const post = (message: WindowMessage) => {
+      for (const page of Page.#live) if (page !== this && page.#device === this.#device) hear(page.kept, page.host, message);
+    };
+    openKept(this.kept, this.host, { prefix: placeOfEdits(roomId, you!.memberId), storage: this.#device!, post });
   }
   hold(): void {
     this.#held = [];
@@ -110,7 +123,7 @@ export class Page {
     this.room.activateHistory("undo", { scope: "setup" });
   }
   async settled(): Promise<void> {
-    await until("every op is answered", () => this.room.store.getState().pending.length === 0 && this.kept.flights.size === 0);
+    await until("every op is answered", () => this.room.store.getState().pending.length === 0 && [...this.kept.own.values()].every((o) => o.edit.sent === null));
   }
   unsaved(): KeptEdit[] {
     return unsavedOf(this.kept.store.getState().edits);
@@ -120,6 +133,7 @@ export class Page {
     return this.room.store.getState().toasts.flatMap((t) => (t.text === SETUP_SAVED ? [] : [t.text]));
   }
   close(): void {
+    Page.#live.delete(this);
     clearTimeout(this.kept.timer);
     this.#socket.dispose();
     this.room.dispose();

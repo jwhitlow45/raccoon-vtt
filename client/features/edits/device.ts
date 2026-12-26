@@ -3,25 +3,31 @@
  * (kept.ts), apart from the rest of it so Home can clear it without the
  * room's code.
  *
- * One entry in local storage for each member of a room: whoever joins on the
+ * Each text has an entry of its own in local storage, under the room, the
+ * member who wrote it and the format it is written in: whoever joins on the
  * same device as someone else is another member, and is never shown it. It
  * ends with the seat it was written from: signed out, taken out of the room,
  * the room deleted, or Forget on Home. What nobody settles ends after
  * KEPT_DAYS. Leave room keeps it, since the device stays signed in.
+ *
+ * An entry of another format, from a page older or newer than this one, is
+ * left alone: it is not shown, it counts toward MOST_KEPT, and it ends as
+ * all others do. Every format holds its `at`.
  */
 const PREFIX = "rvtt.edits.";
+/** Counted up as an entry is no longer what a page before it reads. */
+export const FORMAT = "v1.";
 
-export const keyOfEdits = (roomId: string, memberId: string): string => `${PREFIX}${roomId}.${memberId}`;
+/** What the names of a member's entries begin with. */
+export const placeOfEdits = (roomId: string, memberId: string): string => `${PREFIX}${roomId}.${memberId}.`;
 
 export const KEPT_DAYS = 30;
-/** The most one member's entry takes of the device's storage, in characters. Past it the page alone holds the rest, as with a full storage. */
+/** The most one member's entries take of the device's storage, in characters. Past it the page alone holds the rest, as with a full storage. */
 export const MOST_KEPT = 1_000_000;
 
-export const isOver = (edit: { at: number }, now: number): boolean => now - edit.at > KEPT_DAYS * 86_400_000;
+export type DeviceStorage = Pick<globalThis.Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
 
-type Storage = Pick<globalThis.Storage, "getItem"> & Partial<Pick<globalThis.Storage, "setItem" | "removeItem" | "key" | "length">>;
-
-function browserStorage(): Storage | null {
+function browserStorage(): DeviceStorage | null {
   try {
     return typeof localStorage === "undefined" ? null : localStorage;
   } catch {
@@ -29,39 +35,35 @@ function browserStorage(): Storage | null {
   }
 }
 
-function keysOf(storage: Storage): string[] {
-  return Array.from({ length: storage.length ?? 0 }, (_, i) => storage.key?.(i) ?? "").filter((key) => key.startsWith(PREFIX));
+/** The names of the entries that begin so. */
+export function entriesOf(storage: DeviceStorage, prefix: string): string[] {
+  return Array.from({ length: storage.length }, (_, i) => storage.key(i) ?? "").filter((key) => key.startsWith(prefix));
+}
+
+/** Drops the entries whose names begin so, or of them those that `drops` picks by what they hold. */
+export function dropEntries(storage: DeviceStorage | null, prefix: string, drops: (text: string) => boolean = () => true): void {
+  try {
+    if (storage) for (const key of entriesOf(storage, prefix)) if (drops(storage.getItem(key) ?? "")) storage.removeItem(key);
+  } catch {
+    // Storage that is blocked keeps nothing.
+  }
 }
 
 /** Drops what every member of the room wrote on this device. */
-export function forgetKeptEdits(roomId: string, storage: Storage | null = browserStorage()): void {
-  try {
-    if (storage) for (const key of keysOf(storage)) if (key.startsWith(`${PREFIX}${roomId}.`)) storage.removeItem?.(key);
-  } catch {
-    // Storage that is blocked keeps nothing.
-  }
+export function forgetKeptEdits(roomId: string, storage: DeviceStorage | null = browserStorage()): void {
+  dropEntries(storage, `${PREFIX}${roomId}.`);
 }
 
 /** Drops what is past its days in every room, also in ones this device never opens again. */
-export function sweepKeptEdits(now: number = Date.now(), storage: Storage | null = browserStorage()): void {
-  try {
-    if (!storage) return;
-    for (const key of keysOf(storage)) {
-      const edits = parsed(storage.getItem(key));
-      const left = edits.filter((edit) => !isOver(edit, now));
-      if (left.length === 0) storage.removeItem?.(key);
-      else if (left.length < edits.length) storage.setItem?.(key, JSON.stringify(left));
-    }
-  } catch {
-    // Storage that is blocked keeps nothing.
-  }
+export function sweepKeptEdits(now: number = Date.now(), storage: DeviceStorage | null = browserStorage()): void {
+  dropEntries(storage, PREFIX, (text) => !(now - writtenAt(text) <= KEPT_DAYS * 86_400_000));
 }
 
-function parsed(raw: string | null): { at: number }[] {
+function writtenAt(text: string): number {
   try {
-    const list: unknown = JSON.parse(raw ?? "[]");
-    return Array.isArray(list) ? list.filter((edit) => typeof (edit as { at?: unknown } | null)?.at === "number") : [];
+    const at = (JSON.parse(text) as { at?: unknown } | null)?.at;
+    return typeof at === "number" ? at : Number.NaN;
   } catch {
-    return [];
+    return Number.NaN;
   }
 }

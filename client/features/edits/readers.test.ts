@@ -16,11 +16,11 @@ const reveal = (w: Window) => w.server.change({ t: "journal.reveal", pageId: "cr
 
 /** Saves the page as an editor opened on it now would. */
 function save(w: Window, parts: KeptParts) {
-  saveEdit(w.kept, w, { name: "Journal page The crypt", target: PAGE, parts, seen: pageSeen(w.room.getState().view.journal.crypt!) }, (end) => void w.ends.push(end));
+  saveEdit(w.kept, w, { name: "Journal page The crypt", target: PAGE, parts, seen: pageSeen(w.room.getState().view!.journal.crypt!) }, { onEnd: (end) => void w.ends.push(end) });
 }
 const blocks = (mine: readonly object[]) => ({ blocks: { base: [start, secret], mine } });
 const written = blocks([{ ...start, text: `${START}\nmine` }, secret]);
-const why = (w: Window) => exposed(w.room.getState().view, w.unsaved()[0]!);
+const why = (w: Window) => exposed(w.room.getState().view!, w.unsaved()[0]!);
 
 describe("a page's save that crosses a change of who reads it", () => {
   test("waits for its writer where the page was shared, and goes out once they say so", () => {
@@ -78,13 +78,23 @@ describe("a page's save that crosses a change of who reads it", () => {
     save(w, { access: { base: "dm", mine: "all" } });
     other(w, { blocks: [{ ...start, text: `${START}\ntheirs, for DMs` }, secret] });
     w.answerAll();
-    assert.deepEqual([crypt(w).access, why(w)], ["dm", "The text of this page has changed. Saving shows it to everyone."]);
+    assert.deepEqual([crypt(w).access, why(w)], ["dm", "This page has changed. Saving shows it to everyone as it is now."]);
     settleEdit(w.kept, w, w.unsaved()[0]!, "mine");
     w.answerAll();
     assert.deepEqual([crypt(w).access, w.unsaved().length], ["all", 0]);
   });
 
-  test("is joined by itself where fewer people read the page now, or the other only named and filed it", () => {
+  test("waits as well where someone else named or filed the page they share, which readers see", () => {
+    for (const patch of [{ title: "The traitor's crypt" }, { folder: "Traitors" }]) {
+      const w = new Window(new Server());
+      save(w, { access: { base: "dm", mine: "all" } });
+      other(w, patch);
+      w.answerAll();
+      assert.deepEqual([crypt(w).access, why(w)], ["dm", "This page has changed. Saving shows it to everyone as it is now."]);
+    }
+  });
+
+  test("is joined by itself where fewer people read the page now, or the other changed only a secret that stays hidden", () => {
     const w = new Window(new Server());
     other(w, { access: "all" });
     w.hear();
@@ -95,26 +105,23 @@ describe("a page's save that crosses a change of who reads it", () => {
 
     const shares = new Window(new Server());
     save(shares, { access: { base: "dm", mine: "all" } });
-    other(shares, { title: "The old crypt", folder: "Act 1" });
+    other(shares, { blocks: [start, { ...secret, text: "Under the altar." }] });
     shares.answerAll();
-    assert.deepEqual([crypt(shares).access, shares.sent.length], ["all", 1]);
+    assert.deepEqual([crypt(shares).access, shares.sent.length, shares.unsaved().length], ["all", 1, 0]);
   });
 });
 
 test("a page's save right after a save goes through, whatever the first one did to its readers and secrets", () => {
-  for (const predicts of [true, false]) {
-    const w = new Window(new Server());
-    w.predicts = predicts;
-    other(w, { access: "all" });
-    reveal(w);
-    w.hear();
-    const open = { id: secret.id, text: secret.text };
-    const fresh = { id: "block3block3", text: "New.", secret: true as const };
-    save(w, { ...blocks([start, open, fresh]), access: { base: "all", mine: "dm" } });
-    save(w, { blocks: { base: [start, open, fresh], mine: [start, open, { ...fresh, text: "Newer." }] } });
-    save(w, { access: { base: "dm", mine: "all" } });
-    w.answerAll();
-    assert.deepEqual([w.sent.length, w.says(), w.unsaved().length], [3, [], 0], `predicts ${predicts}`);
-    assert.deepEqual([crypt(w).access, crypt(w).blocks[2]], ["all", { id: "block3block3", text: "Newer.", secret: { revealed: false } }]);
-  }
+  const w = new Window(new Server());
+  other(w, { access: "all" });
+  reveal(w);
+  w.hear();
+  const open = { id: secret.id, text: secret.text };
+  const fresh = { id: "block3block3", text: "New.", secret: true as const };
+  save(w, { ...blocks([start, open, fresh]), access: { base: "all", mine: "dm" } });
+  save(w, { blocks: { base: [start, open, fresh], mine: [start, open, { ...fresh, text: "Newer." }] } });
+  save(w, { access: { base: "dm", mine: "all" } });
+  w.answerAll();
+  assert.deepEqual([w.says(), w.unsaved().length], [[], 0]);
+  assert.deepEqual([crypt(w).access, crypt(w).blocks[2]], ["all", { id: "block3block3", text: "Newer.", secret: { revealed: false } }]);
 });

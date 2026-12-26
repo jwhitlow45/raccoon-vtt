@@ -42,8 +42,11 @@ const LISTED: Record<string, Uses> = {
   // The client id, and a page's ids while it holds no key (store.ts newId, ids.ts freshIds).
   "client/state/store.ts": { uuidv7: 3 },
   "client/state/ids.ts": { uuidv7: 2 },
-  // The ids of a test's room (testing.ts), made as store.ts newId makes them without a key.
-  "client/features/edits/testing.ts": { uuidv7: 2 },
+  // The ids of a window, of the writing it keeps and of an open editor's draft, which stay on the device.
+  "client/features/edits/kept.ts": { uuidv7: 4 },
+  "client/features/edits/useEditorSave.ts": { uuidv7: 2 },
+  "client/features/encounters/keep.ts": { uuidv7: 2 },
+  "client/features/sound/music/open.ts": { uuidv7: 2 },
   // A fog gesture's op ids take either version (GESTURE_OP).
   "client/features/fog/shapes.ts": { digit: 1 },
   // Member ids and a new room's first scene (M10), and an import's members (M9).

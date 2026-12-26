@@ -1,5 +1,5 @@
 import { EDIT_PARTS, type EditOpName, type EditPart } from "#shared/editParts.ts";
-import { editHash, editValue, type EditRoom, type EditTarget } from "#shared/edits.ts";
+import { editExpect, editHash, editValue, type EditRoom, type EditTarget } from "#shared/edits.ts";
 import type { AbilityKey, ClassLevel, JournalPage, PartyGroup, RoomState, SavedEncounterMonster, StatBlock, StatBlockEntry } from "#shared/model.ts";
 import { expectHash } from "#shared/permissions.ts";
 import { stableStringify } from "#shared/project.ts";
@@ -58,21 +58,26 @@ function shortNow(room: EditRoom, target: EditTarget, part: ShortPart): unknown 
   return page && (page[part as "title" | "folder" | "access"] ?? null);
 }
 
-/** The hash of what the part holds, `value`, as the save's `expect` names it. Undefined for one that says nothing of it. */
-export function partHash(room: EditRoom, target: EditTarget, part: SavedPart, value: unknown): string | undefined {
-  if (part === "defaultImage" || inTable(SHORT_PARTS, target.t, part)) return undefined;
-  if (target.t === "character.update" && (part === "classes" || part === "resources")) {
+/** The parts a save changes, each with what it was and what it becomes. */
+type Parts = Readonly<Partial<Record<SavedPart, { readonly base: unknown; readonly mine: unknown }>>>;
+
+/** What a save says it was made from: each long part as this room holds it, who reads a page, and with `shares` what they read there. */
+export function expectOf(room: EditRoom, target: EditTarget, parts: Parts, shares: boolean): Expect {
+  const expect: Expect = target.t === "journal.update" ? editExpect(room, target, shares ? ["readers", "shown"] : ["readers"]) : {};
+  for (const [part, { base }] of Object.entries(parts) as [SavedPart, { base: unknown }][]) {
+    if (part === "defaultImage" || inTable(SHORT_PARTS, target.t, part)) continue;
     // Hashed with the counts spent, which are no part of the value.
-    const character = ownEntry(room.characters, target.characterId);
-    return character && expectHash(character, part);
+    const character = target.t === "character.update" && (part === "classes" || part === "resources") ? ownEntry(room.characters, target.characterId) : undefined;
+    expect[part] = character ? expectHash(character, part as "classes" | "resources") : editHash(base);
   }
-  return editHash(value);
+  return expect;
 }
+type Expect = Partial<Record<SavedPart | "readers" | "shown", string>>;
 
 export const samePart = (a: unknown, b: unknown): boolean => stableStringify(a ?? null) === stableStringify(b ?? null);
 
 /** The op that saves these parts, with what each was made from. */
-export function saveOp(room: EditRoom, target: EditTarget, parts: Partial<Record<SavedPart, unknown>>, expect: Partial<Record<SavedPart | "readers", string>>): ClientOp {
+export function saveOp(room: EditRoom, target: EditTarget, parts: Partial<Record<SavedPart, unknown>>, expect: Expect): ClientOp {
   const patch: Record<string, unknown> = {};
   for (const [part, value] of Object.entries(parts)) {
     const [outer, inner] = part.split(".") as [string, string | undefined];
@@ -86,10 +91,40 @@ export function saveOp(room: EditRoom, target: EditTarget, parts: Partial<Record
   return { ...target, ...(target.t === "playlist.update" ? patch : { patch }), ...(Object.keys(expect).length > 0 ? { expect } : {}) } as ClientOp;
 }
 
-/** Whether the room can store these values, by the rules of the op that sends them. A person's text may be too long together with someone else's. */
-export function partsFit(room: EditRoom, target: EditTarget, values: Partial<Record<SavedPart, unknown>>): boolean {
-  return clientOpSchema.safeParse(saveOp(room, target, values, {})).success;
+/** The ops that make a thing: where each holds it, and the op that edits it later. */
+const MAKES = {
+  "journal.create": { in: "page", edits: "journal.update", id: "pageId" },
+  "monster.create": { in: "monster", edits: "monster.update", id: "monsterId" },
+  "companionBlock.create": { in: "block", edits: "companionBlock.update", id: "blockId" },
+  "savedEncounter.create": { in: "encounter", edits: "savedEncounter.update", id: "encounterId" },
+  "playlist.create": { in: null, edits: "playlist.update", id: "id" },
+} as const;
+export type MakeOp = Extract<ClientOp, { t: keyof typeof MAKES }>;
+const madeIn = (make: MakeOp): Readonly<Record<string, unknown>> => {
+  const { in: key } = MAKES[make.t];
+  return (key === null ? make : (make as unknown as Record<string, unknown>)[key]) as Readonly<Record<string, unknown>>;
+};
+
+/** The id of the thing a save of it names, which nothing else in the target is. */
+export const idOf = ({ t: _t, ...id }: EditTarget): string => Object.values(id)[0]!;
+
+/** A new thing as an edit of nothing. */
+export function madeParts(make: MakeOp): { target: EditTarget; parts: Parts } {
+  const { edits, id } = MAKES[make.t];
+  const thing = madeIn(make);
+  return { target: { t: edits, [id]: thing.id } as unknown as EditTarget, parts: Object.fromEntries(Object.entries(thing).flatMap(([part, mine]) => (knownPart(edits, part) ? [[part, { base: null, mine }]] : []))) };
 }
+
+/** The op that makes the thing with what its writer changed of it since. */
+export function makeOp(make: MakeOp, parts: Partial<Record<SavedPart, unknown>>): ClientOp {
+  const { in: key } = MAKES[make.t];
+  // Cleared or off is left out of a new thing.
+  const thing = Object.fromEntries(Object.entries({ ...madeIn(make), ...parts }).filter(([, value]) => value !== null && value !== false));
+  return (key === null ? thing : { t: make.t, [key]: thing }) as ClientOp;
+}
+
+/** Whether the room can store what an op sets. A person's text may be too long together with someone else's. */
+export const fits = (op: ClientOp): boolean => clientOpSchema.safeParse(op).success;
 
 /** The lines of a stat block a draft of it changed, with what each was made from. */
 export function blockParts(base: StatBlock, draft: StatBlock): Partial<Record<SavedPart, { base: unknown; mine: unknown }>> {
@@ -157,6 +192,8 @@ export function joinPart(part: SavedPart, base: unknown, theirs: unknown, mine: 
 }
 
 function join(part: SavedPart, base: unknown, theirs: unknown, mine: unknown, prefer: Prefer | undefined): Joined {
+  // Nothing of it was there, so the two made it apart.
+  if (base === null) return null;
   const all = (is: (value: unknown) => boolean): boolean => is(base) && is(theirs) && is(mine);
   if (all((value) => isText(part, value))) return asValue(joinText(base as string, theirs as string, mine as string, prefer));
   if (part === "classes") {
@@ -179,13 +216,15 @@ function join(part: SavedPart, base: unknown, theirs: unknown, mine: unknown, pr
   });
 }
 
-/** A journal page's blocks. A block both changed is secret where either has it secret, so a text written as secret is never in the open. */
+/** A journal page's blocks. A text one of them wrote as secret is in the open only where the other, who opened it, saw that text and chose so. */
 const BLOCKS = (prefer: Prefer | undefined): ListRule<JournalBlockInput> => ({
   key: (b) => b.id,
   same: samePart,
   join: (b, t, m) => {
     const text = joinText(b.text, t.text, m.text, prefer);
-    return text === null ? null : { id: t.id, text, ...(t.secret || m.secret ? { secret: true } : {}) };
+    const opens = b.secret && t.secret !== m.secret && (t.secret ? t : m).text !== b.text;
+    if (text === null || (opens && prefer === undefined)) return null;
+    return { id: t.id, text, ...((prefer === "mine" ? m.secret : t.secret || m.secret) ? { secret: true } : {}) };
   },
 });
 
@@ -261,7 +300,7 @@ export type MarkedLine = { line: string; changed: boolean };
 /** A part's value in words with the lines the change wrote marked, a page's block by block. `marked` is false where it is too long to compare. */
 export function markedPart(part: SavedPart, base: unknown, value: unknown, room?: Named | null): { lines: MarkedLine[]; marked: boolean } {
   const blocks = part === "blocks" ? (value as JournalBlockInput[]) : null;
-  const was = new Map(blocks ? (base as JournalBlockInput[]).map((b) => [b.id, b]) : []);
+  const was = new Map(blocks ? ((base ?? []) as JournalBlockInput[]).map((b) => [b.id, b]) : []);
   const pairs = blocks ? blocks.map((b) => [was.has(b.id) ? partWords(part, [was.get(b.id)]) : "", partWords(part, [b])] as const) : [[partWords(part, base, room), partWords(part, value, room)] as const];
   const compared = pairs.map(([from, to]) => markedLines(from, to));
   const marked = compared.every((lines) => lines !== null);

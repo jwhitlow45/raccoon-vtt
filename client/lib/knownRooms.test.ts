@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ApiError, type Me } from "./api.ts";
-import { keyOfEdits } from "../features/edits/device.ts";
+import { placeOfEdits } from "../features/edits/device.ts";
 import {
   checkStanding,
   forgetRoom,
@@ -16,15 +16,14 @@ import {
 import { readLifeAcks, writeLifeAcks } from "../features/announce/lifeAcks.ts";
 import { DISMISSED_KEY, readDismissals, readShown, SHOWN_KEY } from "../features/combat/dismissals.ts";
 
-function memoryStorage(initial: string | null = null) {
-  let value = initial;
+function memoryStorage(data = new Map<string, string>()) {
   return {
-    getItem: () => value,
-    setItem: (_key: string, next: string) => {
-      value = next;
-    },
-    get value() {
-      return value;
+    getItem: (key: string) => data.get(key) ?? null,
+    setItem: (key: string, value: string) => void data.set(key, value),
+    removeItem: (key: string) => void data.delete(key),
+    key: (i: number) => [...data.keys()][i] ?? null,
+    get length() {
+      return data.size;
     },
   };
 }
@@ -75,7 +74,7 @@ describe("the rooms this device remembers", () => {
 
   test("Forget clears the room's dismissed cards and shown Opportunity Attacks rows on this device too, and keeps other rooms' (D-261222-089)", () => {
     const data = new Map<string, string>();
-    const storage = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) };
+    const storage = memoryStorage(data);
     rememberRoom({ roomId: "ABCD2345", name: "One-shot", me: me("player", "Pip") }, 1, storage);
     data.set(DISMISSED_KEY, JSON.stringify({ v: 1, rooms: [{ room: "ABCD2345", member: "m1", at: 1, keys: ["turn|e1|1#turn"] }, { room: "K7QH2MXA", member: "m1", at: 0, keys: ["turn|e2|1#turn"] }] }));
     data.set(SHOWN_KEY, JSON.stringify({ v: 1, entries: [{ key: "ABCD2345|player|m1", turn: 3, ids: ["a|b"] }, { key: "K7QH2MXA|dm|m1", turn: 3, ids: ["c|d"] }] }));
@@ -88,7 +87,7 @@ describe("the rooms this device remembers", () => {
 
   test("Forget clears the life notices acknowledged in the room, for every member, and keeps other rooms'", () => {
     const data = new Map<string, string>();
-    const storage = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) };
+    const storage = memoryStorage(data);
     for (const [room, member] of [["ABCD2345", "m1"], ["ABCD2345", "m2"], ["K7QH2MXA", "m1"]] as const) writeLifeAcks(room, member, ["life|c1|0#state"], storage);
     forgetRoom("ABCD2345", storage);
     assert.deepEqual(readLifeAcks("ABCD2345", "m1", storage), []);
@@ -98,10 +97,10 @@ describe("the rooms this device remembers", () => {
 
   test("Forget clears what was written in the room and never saved, for every member, and keeps other rooms'", () => {
     const data = new Map<string, string>();
-    const storage = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k), key: (i: number) => [...data.keys()][i] ?? null, get length() { return data.size; } };
-    for (const key of [keyOfEdits("ABCD2345", "m1"), keyOfEdits("ABCD2345", "m2"), keyOfEdits("K7QH2MXA", "m1")]) data.set(key, "[]");
+    const storage = memoryStorage(data);
+    for (const place of [placeOfEdits("ABCD2345", "m1"), placeOfEdits("ABCD2345", "m2"), placeOfEdits("K7QH2MXA", "m1")]) data.set(`${place}v1.e1`, "{}");
     forgetRoom("ABCD2345", storage);
-    assert.deepEqual([...data.keys()].filter((key) => key.startsWith("rvtt.edits.")), [keyOfEdits("K7QH2MXA", "m1")]);
+    assert.deepEqual([...data.keys()].filter((key) => key.startsWith("rvtt.edits.")), [`${placeOfEdits("K7QH2MXA", "m1")}v1.e1`]);
   });
 
   test("a stored name is cut to 80 units without splitting an emoji", () => {

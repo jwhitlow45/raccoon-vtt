@@ -29,7 +29,7 @@ describe("forgetting a saved room from Home", () => {
     test(`asks before changing storage when the room is ${standing?.kind ?? "being checked"}`, () => {
       let value = JSON.stringify([room, other]);
       let writes = 0;
-      const storage = { getItem: () => value, setItem: (_key: string, next: string) => { value = next; writes++; } };
+      const storage = { getItem: () => value, setItem: (_key: string, next: string) => { value = next; writes++; }, removeItem() {}, key: () => null, length: 0 };
       // The row starts with its question closed, so a tap on the row or the page alone can never forget.
       const closed = renderToStaticMarkup(createElement(KnownRoomRow, { room, standing, onForget: () => forgetRoom(room.roomId, storage) }));
       assert.doesNotMatch(closed, /only leaves this device/);

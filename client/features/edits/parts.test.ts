@@ -83,7 +83,10 @@ describe("a journal page's blocks", () => {
     assert.deepEqual(join(more, hidden), [said("a", "The cellar is dark.\nIt smells.", true), page[1]]);
     assert.deepEqual(join(hidden, more), [said("a", "The cellar is dark.\nIt smells.", true), page[1]]);
     const secret = [said("a", "The cellar is dark.", true)];
-    assert.deepEqual(joinPart("blocks", secret, [said("a", "The cellar is dark.")], [said("a", "The cellar is dark.\nThe key is here.", true)])?.value, [said("a", "The cellar is dark.\nThe key is here.", true)], "written while it was secret");
+    const [opened, written] = [[said("a", "The cellar is dark.")], [said("a", "The cellar is dark.\nThe key is here.", true)]];
+    for (const [theirs, mine] of [[opened, written], [written, opened]] as const) assert.equal(joinPart("blocks", secret, theirs, mine), null, "opened by one as the other wrote in it");
+    assert.deepEqual(joinPart("blocks", secret, opened, written, "theirs")?.value, written, "no choice opens it for whoever wrote it as secret");
+    assert.deepEqual(joinPart("blocks", secret, written, opened, "mine")?.value, [said("a", "The cellar is dark.\nThe key is here.")], "and whoever opened it has seen the text by then");
   });
 });
 
