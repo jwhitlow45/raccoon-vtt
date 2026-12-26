@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { Main, Together, TypeAlone } from "../../components/kinds/index.ts";
 import { Popover, usePopover, type PopoverHandle } from "../../components/Popover.tsx";
 import { isComposing } from "../../lib/composing.ts";
+import { quietPlace } from "../../lib/doubleTap.ts";
 import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
 import { theme } from "../../lib/theme.ts";
 import { BONUS_WORDS, d20Text, parseBonus, TYPE_BONUS } from "../rolls/card.ts";
@@ -27,7 +28,8 @@ export type BonusAsk = {
    * the other half of the double tap that opened it leaves it open and a
    * later tap closes it, so no roll goes without what the popover says of
    * it, such as Secret. The other half of the tap that closed it, or that
-   * rolled, does nothing.
+   * rolled, does nothing, and neither does a press already on its way to
+   * the popover as it closed by itself (`drop`).
    */
   tapped(): boolean;
   /** Closes it for a roll. False where it had closed already, so one opening sends one roll. */
@@ -53,11 +55,14 @@ export function useBonusAsk(row: string, means: string, onDrop?: (override: Roll
     kind: "dialog",
     onClose(reason) {
       openedAt.current = null;
-      if (reason === "anchor" || reason === "pick") closedAt.current = performance.now();
+      if (reason === "anchor" || reason === "pick" || reason === "state") closedAt.current = performance.now();
     },
   });
   const drop = () => {
     if (openedAt.current === null) return;
+    // A press on its way to it would land on its button, which rolls at once and in the open with the bonus typed, or on what stood under it.
+    const box = handle.box.current!;
+    quietPlace(box.getBoundingClientRect(), performance.now(), box.contains(document.activeElement));
     handle.close("state");
     onDrop?.(override);
   };

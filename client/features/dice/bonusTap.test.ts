@@ -5,6 +5,7 @@ import { createStore } from "zustand/vanilla";
 import type { LogEntry, RollRequest, RoomState } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { character, entry, P1, room, token } from "#shared/testutil.ts";
+import { refuseDoubleTaps } from "../../lib/doubleTap.ts";
 import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
 import { DICE_FOLD_KEYS, diceFoldsSlot } from "./diceFolds.ts";
 import { creatureRolls, type DiceView } from "./creature.ts";
@@ -26,6 +27,11 @@ const { OptionsList } = await import("./RollOptions.tsx");
 Object.assign(globalThis, { HTMLInputElement: PageInput, HTMLTextAreaElement: class {}, HTMLSelectElement: class {}, ResizeObserver: class { observe() {} unobserve() {} disconnect() {} }, CustomEvent: PageEvent });
 Object.assign(PageInput.prototype, { select() {} });
 PageElement.prototype.getBoundingClientRect = () => ({ left: 10, top: 10, right: 110, bottom: 54, width: 100, height: 44 });
+/** Inside the one place everything here stands at. */
+const SPOT = { clientX: 60, clientY: 32 };
+refuseDoubleTaps(window, () => null);
+/** One clock for the whole file, since the page's guard remembers from one test to the next. */
+let now = 10_000;
 
 /** Two of another player's characters whose numbers go to that player and the DM, each with a token lent to P1. */
 function table(rolls: RoomState["rolls"] = {}, encounter?: RoomState["encounter"]): RoomState {
@@ -37,7 +43,7 @@ function table(rolls: RoomState["rolls"] = {}, encounter?: RoomState["encounter"
 }
 
 async function mount(t: TestContext, first: RoomState) {
-  let now = 10_000;
+  now += 10_000;
   t.mock.method(performance, "now", () => now);
   const sent: ClientOp[] = [];
   const said: string[] = [];
@@ -93,11 +99,28 @@ async function mount(t: TestContext, first: RoomState) {
       el.dispatchEvent(new PageEvent("click", { cancelable: true, detail: 1 }));
       await settled();
     },
+    /** A finger's tap or Enter, as the page's own guard (lib/doubleTap.ts) hears it. */
+    async press(el: PageElement, by: "tap" | "Enter") {
+      const at = { timeStamp: now, cancelable: true };
+      if (by === "tap") for (const type of ["pointerdown", "pointerup", "click"]) el.dispatchEvent(new PageEvent(type, { button: 0, isPrimary: true, pointerType: "touch", detail: 1, ...SPOT, ...at }));
+      else {
+        if (el.dispatchEvent(new PageEvent("keydown", { key: "Enter", repeat: false, isComposing: false, ...at }))) el.dispatchEvent(new PageEvent("click", { detail: 0, button: 0, ...at }));
+        el.dispatchEvent(new PageEvent("keyup", { key: "Enter", ...at }));
+      }
+      await settled();
+    },
     /** Holds the button and picks Roll secretly. */
     async secret(starts: string) {
       button(starts).dispatchEvent(new PageEvent("contextmenu", { cancelable: true, detail: 0 }));
       await settled();
       await this.tap(page.body.querySelectorAll("[role]").find((item) => item.getAttribute("role")!.startsWith("menuitem") && item.textContent.startsWith("Roll secretly"))!);
+    },
+    /** Opens the question, for a secret roll or not, and types 5. */
+    async asked(words: string, hidden: boolean) {
+      if (hidden) await this.secret(words);
+      else await this.tap(button(words));
+      field()!.typed("5");
+      await settled();
     },
     async submit() {
       page.body.querySelector("form")!.dispatchEvent(new PageEvent("submit", { cancelable: true }));
@@ -194,6 +217,51 @@ test("a question closes with nothing sent once its Roll would do something else,
   }
 });
 
+const fight = (value: number | null) => table({}, { rev: 1, round: 1, activeEntryId: null, entries: [entry("e1", { tokenId: "gob", value })] } as unknown as RoomState["encounter"]);
+/** What changes the roll a question asks for, and whether that roll can be secret before it does. */
+const CHANGES: { what: string; words: string; before: () => RoomState; after: () => RoomState; secret: boolean }[] = [
+  { what: "a request arrives", words: "DEX d20", before: () => table(), after: () => table(asks("r1")), secret: true },
+  { what: "it is withdrawn", words: "DEX d20", before: () => table(asks("r1")), after: () => table(), secret: false },
+  { what: "another takes its place", words: "DEX d20", before: () => table(asks("r1")), after: () => table(asks("r2")), secret: false },
+  { what: "its row in the fight has a value", words: "Initiative d20", before: () => fight(null), after: () => fight(15), secret: true },
+];
+for (const { what, words, before, after, secret } of CHANGES) {
+  for (const hidden of secret ? [false, true] : [false]) {
+    test(`a press on its way as the ${hidden ? "secret " : ""}question closes by itself rolls nothing: ${what}`, async (t) => {
+      for (const late of [20, 100, PRESS_AGAIN_MS - 1]) {
+        for (const by of ["tap", "Enter"] as const) {
+          const p = await mount(t, before());
+          await p.asked(words, hidden);
+          p.pass(PRESS_AGAIN_MS);
+          await p.shows(after());
+          p.pass(late);
+          await p.press(p.button("STR d20"), by);
+          assert.equal(p.open(), false, `what stood under it, ${by} ${late} ms after`);
+          await p.press(p.button(words), by);
+          // A screen reader presses with no finger and no key, so the page's guard hears nothing of it.
+          await p.tap(p.button(words));
+          assert.deepEqual([p.open(), p.sent], [false, []], `its own button, ${by} ${late} ms after`);
+          p.pass(PRESS_AGAIN_MS - late);
+          await p.press(p.button(words), by);
+          assert.equal(p.sent.length, 1, "a press half a second after is a new one");
+          await p.unmount();
+        }
+      }
+    });
+  }
+}
+
+test("a digit still on its way as the question closes leaves its button deaf to the Enter after it", async (t) => {
+  const p = await mount(t, table());
+  await p.asked("DEX d20", true);
+  await p.shows(table(asks("r1")));
+  p.pass(20);
+  p.button("DEX d20").dispatchEvent(new PageEvent("keydown", { key: "2", repeat: false, isComposing: false, timeStamp: performance.now() }));
+  p.pass(80);
+  await p.press(p.button("DEX d20"), "Enter");
+  assert.deepEqual(p.sent, []);
+});
+
 test("it stays open while another creature answers the same request, and Roll then answers it", async (t) => {
   const p = await mount(t, table(asks("r1")));
   await p.tap(p.button("DEX d20"));
@@ -226,7 +294,6 @@ test("a secret roll's question that a request closes says why it cannot be secre
 });
 
 test("an initiative question closes as its row in the fight changes", async (t) => {
-  const fight = (value: number | null) => table({}, { rev: 1, round: 1, activeEntryId: null, entries: [entry("e1", { tokenId: "gob", value })] } as unknown as RoomState["encounter"]);
   const p = await mount(t, fight(null));
   await p.tap(p.button("Initiative d20"));
   p.field()!.typed("5");
