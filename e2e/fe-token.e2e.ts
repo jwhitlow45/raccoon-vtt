@@ -36,6 +36,8 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  *   dock's button, which shortens the creature's name.
  * - 11: on the smallest phone at 130% a question shows its first line as it
  *   opens, not its buttons alone.
+ * - 12: on a phone held sideways the line "Hit Points" stands over the HP
+ *   rows it names, with Damage in view.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus one hundred and four, one
  * file after another. The other environment variables are the smoke run's
@@ -698,6 +700,39 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
       }
     } finally {
       for (const { id } of goblins) await ops.send({ t: "token.delete", tokenId: id } as never);
+    }
+  });
+
+  test("fe10token-12. on a phone held sideways Hit Points stands over the field it names with Damage in view, and nothing names the field from under it", async () => {
+    await clearConditions();
+    for (const [size, scale, over] of [[{ width: 844, height: 390 }, 1, true], [{ width: 667, height: 375 }, 1, true], [{ width: 844, height: 390 }, 1.3, false], [{ width: 480, height: 320 }, 1.3, false]] as const) {
+      const at = `${size.width}x${size.height}@${scale * 100}`;
+      const page = await onPhone(size, scale);
+      const card = await tapCard(page, BOSS);
+      await page.waitForTimeout(400);
+      const heading = card.getByRole("heading", { name: "Hit Points", exact: true });
+      const field = card.locator("[data-rest-field]");
+      const damage = button(card, "Damage");
+      assert.equal(await heading.count(), over ? 1 : 0, `${at}: headings`);
+      if (over) {
+        const [line, rows, dead] = [(await heading.boundingBox())!, (await field.boundingBox())!, (await button(card, "Mark dead").boundingBox())!];
+        assert.ok(line.y + line.height <= rows.y && dead.y + dead.height <= rows.y, `${at}: the line ends at ${line.y + line.height} and the field starts at ${rows.y}`);
+      }
+      for (const [what, control] of [["the field", field], ["Damage", damage]] as const) {
+        const shown = await control.evaluate((node) => {
+          type El = { contains(e: unknown): boolean; getBoundingClientRect(): { left: number; right: number; top: number; bottom: number }; ownerDocument: { elementFromPoint(x: number, y: number): unknown } };
+          const el = node as unknown as El;
+          const r = el.getBoundingClientRect();
+          return [r.top + 3, r.bottom - 3].every((y) => el.contains(el.ownerDocument.elementFromPoint((r.left + r.right) / 2, y)));
+        });
+        assert.equal(shown, true, `${at}: ${what} is out of view`);
+      }
+      assert.deepEqual(alignmentLines(await measureAlignment(card), at), []);
+      await shots.take(page, `fe10token-sideways-${at}`);
+      // Under the rows it is one scroll away, and still marks.
+      await button(card, "Mark dead").scrollIntoViewIfNeeded();
+      await button(card, "Mark dead").click({ trial: true });
+      await page.context().close();
     }
   });
 

@@ -704,7 +704,9 @@ panelFile(null, () => {
       const rows = await rectOf(goblin.locator("[data-hp-rows]"));
       const damage = await rectOf(goblin.getByRole("button", { name: "Damage", exact: true }));
       assert.ok(damage.bottom <= frame.bottom + 1 && rows.top >= frame.top, `${size.label}: the HP field and Damage are out of the bar's box`);
-      assert.ok((await rectOf(goblin.getByRole("button", { name: "Mark dead", exact: true }))).top >= rows.bottom, `${size.label}: Mark dead pushes the HP entry down`);
+      // Over the entry with the line "Hit Points", which names it. At 130% that line would push Damage out of view, so Mark dead stands under the rows.
+      const dead = await rectOf(goblin.getByRole("button", { name: "Mark dead", exact: true }));
+      assert.ok(size.scale === 1 ? dead.bottom <= rows.top : dead.top >= rows.bottom, `${size.label}: Mark dead stands at ${dead.top} and the HP rows at ${rows.top}`);
       assert.equal(await goblin.locator("[data-bar-scroll]").evaluate((el) => (el as unknown as El).scrollTop), 0);
       const more = goblin.getByRole("button", { name: "More stats", exact: true });
       assert.equal(await more.getAttribute("aria-expanded"), "false", `${size.label}: More stats starts open`);

@@ -111,7 +111,7 @@ import { allOfKindText, sameKind } from "../state/selection.ts";
 import { sheetOpen } from "../state/types.ts";
 import { anchoredSpot, arrowStep, barDockSlot, barChrome, clampMove, clearShift, DEFAULT_SPOT, expandedRoom, expandOffered, freeArea, handleCorner, hangBox, hasSize, headerLayout, heldOrOpenMode, heldPlace, isDefaultSpot, keySize, keySpot, laneLeft, limitMet, NO_SIZE, placeBar, releaseSize, releaseSpot, RESET_WORDS, RESIZE_BAND, resizeBox, resizeLimits, REST_HEIGHT, REST_TIGHT, rowsGoOver, sizeWords, toastFootSlot, spotWords, stripSqueezed, writeSize, writeSpot, type BarFacts, type BarMode, type BarSize, type Box, type Corner, type HeaderLayout, type HeaderSummary, type ResizeLimits, type ResizePart, type RestState, type Spot, topStays, NOTE_INSET, REST_UNDER_TOP } from "./barDock.ts";
 import { OPENER_ROW_ATTR, SecondPress, showListWithOpener } from "./openerRow.ts";
-import { barButtons, barShort, CLIMB_ICON, END_TURN_STACKED, isCompanion, type BarButtonId, groupRestButtons, restButtons, headHoldsCrit, restHeadButtons, restStatus, type EntryStatus, type RestFit, type RestStatus } from "./barButtons.ts";
+import { barButtons, barHeadOver, barShort, CLIMB_ICON, END_TURN_STACKED, isCompanion, type BarButtonId, groupRestButtons, restButtons, headHoldsCrit, restHeadButtons, restStatus, type EntryStatus, type RestFit, type RestStatus } from "./barButtons.ts";
 import { CARD_GAP, CardMenu, CardMore, CardWays, HIDE_OR_SHOW } from "./CardParts.tsx";
 import { RestRow, type RestItem } from "./RestRow.tsx";
 import type { HpRest } from "../features/tokens/HpSection.tsx";
@@ -170,9 +170,10 @@ const DUPLICATE_FOCUS_IN_BAR: DuplicateFocus = { scope: "body", to: [BAR_FRAME] 
  * (useStandsOver).
  *
  * On a short card (barButtons.ts barShort) the vitals keep to AC and HP,
- * and "More stats" holds the rest, and the line with Mark dead stands under
- * the HP rows, so the field and Damage show without a scroll on a phone held
- * sideways.
+ * and "More stats" holds the rest. Where even so the line "Hit Points" over
+ * the HP rows would push the field and Damage out of view (barHeadOver), as
+ * on a phone held sideways at 130%, Mark dead stands under them and the
+ * words stay away, since they would name what lies over them.
  *
  * It lists every effect with its full name, since the chips on the token
  * itself overflow into "+N".
@@ -538,9 +539,9 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
   // A card too narrow for the badge in its header's one row shows it under the name instead (docs/design/design-v1-token-window.md 7.1). The strip has no such line.
   const badgeInHeader = resting || frame.header.badge;
   const menu = !resting && frame.header.menu;
-  const hpHead = noHp ? null : <HpCardHead access={access} token={token} actor={actor} target={target} describedBy={deadLine ? deadLineId : undefined} />;
+  const headUnder = resting ? scrolls : !frame.headOver;
+  const hpHead = noHp ? null : <HpCardHead access={access} token={token} actor={actor} target={target} describedBy={deadLine ? deadLineId : undefined} under={headUnder} />;
   const deadNote = deadLine ? <Help id={deadLineId}>{deadLine}</Help> : null;
-  const headUnder = resting ? scrolls : short;
   const passing = rows.passing.filter((id) => !inStrip(id) && (id !== "door" || door !== null));
   const play = rows.play.filter((id) => !inStrip(id));
   const goes = [
@@ -1317,6 +1318,8 @@ type FrameControls = {
   openerRow: { top: number; height: number } | null;
   /** The bar has under 300 px where it stands (barButtons.ts barShort), whatever its content. */
   short: boolean;
+  /** It has the room for the line "Hit Points" over the HP rows (barButtons.ts barHeadOver). */
+  headOver: boolean;
   /** Stands the bar over the notices while a popover of its own is open (docs/design/design-v1-tool-options.md 7.6). */
   raiseAttach(on: boolean): void;
   raiseViewAs(on: boolean): void;
@@ -1343,7 +1346,7 @@ const WHOLE_HEADER: HeaderLayout = { grip: "button", menu: true, badge: true };
 
 const NO_RAISE = () => {};
 
-const FrameContext = createContext<FrameControls>({ handle: null, sticky: false, place: null, rest: null, header: WHOLE_HEADER, pinTop: null, openerRow: null, short: false, raiseAttach: NO_RAISE, raiseViewAs: NO_RAISE, strip: null, folded: false, comingRows: { over: false, measured: false } });
+const FrameContext = createContext<FrameControls>({ handle: null, sticky: false, place: null, rest: null, header: WHOLE_HEADER, pinTop: null, openerRow: null, short: false, headOver: true, raiseAttach: NO_RAISE, raiseViewAs: NO_RAISE, strip: null, folded: false, comingRows: { over: false, measured: false } });
 
 /**
  * The strip's width, in layout px, from which Expand and Collapse show
@@ -2094,7 +2097,8 @@ function BarFrame(props: {
         }
       : null;
   // Read from where the bar stands at rest, never from its content or a drag under way, so the short layout, an opened "More stats" and a resize never flip it mid-gesture.
-  const short = barShort({ layout, viewport: props.viewport, chrome, foot, restFoot, anchor: props.anchor, spot, column, width, size, resizable: finePointer, heldMode, cardAt });
+  const room = { layout, viewport: props.viewport, chrome, foot, restFoot, anchor: props.anchor, spot, column, width, size, resizable: finePointer, heldMode, cardAt };
+  const short = barShort(room);
   const header = headerLayout(placed.hang.width, finePointer);
   const scrollsWhole = mode === "compact" || scrolls;
   const pinTop = scrollsWhole || placed.hang.room < PIN_ROOM || !stays ? null : pad.header;
@@ -2120,7 +2124,7 @@ function BarFrame(props: {
           width: placed.hang.width,
         }
       : null;
-  const controls: FrameControls = { handle, sticky: mode === "dock" || (mode === "span" && !scrolls), place, rest, header, pinTop, openerRow: pad.row > 0 ? { top: pad.top, height: pad.row } : null, short, raiseAttach: setAttachRaised, raiseViewAs: setViewAsRaised, strip, folded, comingRows: { over: rowsGoOver(placed.hang, mode, barHeight), measured: contentMeasured } };
+  const controls: FrameControls = { handle, sticky: mode === "dock" || (mode === "span" && !scrolls), place, rest, header, pinTop, openerRow: pad.row > 0 ? { top: pad.top, height: pad.row } : null, short, headOver: barHeadOver(room), raiseAttach: setAttachRaised, raiseViewAs: setViewAsRaised, strip, folded, comingRows: { over: rowsGoOver(placed.hang, mode, barHeight), measured: contentMeasured } };
 
   const { hang } = placed;
   // Placed on the page as it is while someone types, which a browser may have made shorter than the room it keeps (barDock.ts Typing).

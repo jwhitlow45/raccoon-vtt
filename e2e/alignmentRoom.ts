@@ -5542,9 +5542,9 @@ export function helperTest(): void {
         }
         // Hidden marked structures have no layout gap. Visible structures with hidden names still fail.
         await passes("#fu41-c-hidden-structures");
-        // "Hit Points" beside its numbers, or under its entry in a short card, heads nothing below. Over its entry it is a label like any other.
+        // "Hit Points" beside its numbers heads nothing below. Over its entry it is a label like any other, and under it, it names nothing.
         await passes("#hp-line");
-        await passes("#hp-under");
+        await fails("#hp-under", /skipped .*: no shown content follows$/);
         await fails("#hp-over", /section label "Hit Points.*" sits 4 px/);
         await fails("#fu41-c-heading-link", /h4 "Linked heading" sits 12 px/);
         await fails("#fu41-c-heading-column", /h4 "Displaced heading" sits 12 px/);

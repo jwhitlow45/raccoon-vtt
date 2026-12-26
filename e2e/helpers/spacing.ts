@@ -146,16 +146,8 @@ function spacingInPage(roots: DomElement[], opts: PageOptions): SpacingFinding[]
     for (let n = el.nextElementSibling; n; n = n.nextElementSibling) if (shown(n)) return n;
     return null;
   };
-  /**
-   * "Hit Points" may head nothing under it. In the quick band the numbers it names share its line, which the
-   * band's own test measures (fe-sheet-band.e2e.ts). In a card too short for a line over the entry it stands under it.
-   */
-  const namesNoneUnder = (label: DomElement) => {
-    if (label.closest("[data-hp-line]")) return true;
-    if (!label.querySelector("[data-dead-or-back]")) return false;
-    const entry = label.closest("[data-bar-scroll]")?.querySelector("[data-hp-rows]");
-    return entry != null && entry.getBoundingClientRect().bottom <= label.getBoundingClientRect().top;
-  };
+  /** "Hit Points" may head nothing under it: in the quick band the numbers it names share its line, which the band's own test measures (fe-sheet-band.e2e.ts). */
+  const namesNoneUnder = (label: DomElement) => label.closest("[data-hp-line]") !== null;
   const sectionContent = (label: DomElement) => {
     const next = nextShown(label);
     if (next) return next;

@@ -195,6 +195,16 @@ export function barShort(room: BarRoom): boolean {
 }
 
 /**
+ * Whether the line "Hit Points" fits over the HP rows it names with Damage
+ * still in view and no scroll. A phone held sideways has the room at 100%.
+ * At 130% it has not, and a line over the rows would push the field out.
+ */
+export function barHeadOver(room: BarRoom): boolean {
+  const capacity = barCapacity(room);
+  return capacity === null || capacity >= SPAN_SHORT_BAR_PX;
+}
+
+/**
  * The mode the bar draws in, by the rule placeBar uses (barDock.ts
  * heldOrOpenMode): the strip held since it showed, or else the opening
  * rule, which counts a roll card standing at the foot as map
