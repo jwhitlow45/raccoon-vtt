@@ -1,4 +1,5 @@
 import type { EditTarget } from "#shared/edits.ts";
+import { ID_TIME_REFUSED } from "#shared/ids.ts";
 import type { RoomState, Viewer } from "#shared/model.ts";
 import { MAX_OP_AGE_MS } from "#shared/pendingOps.ts";
 import type { ClientMessage, ClientOp, ServerMessage } from "#shared/protocol.ts";
@@ -29,6 +30,9 @@ export class Device {
   readonly items = new Map<string, string>();
   readonly windows = new Set<Window>();
   full = false;
+  /** Run once, as another window's work falls between two of this one's: right after an entry is written, or right before one is taken away. */
+  written: (() => void) | null = null;
+  removes: (() => void) | null = null;
   get length(): number {
     return this.items.size;
   }
@@ -41,14 +45,22 @@ export class Device {
   setItem(key: string, value: string): void {
     if (this.full) throw new Error("QuotaExceededError");
     this.items.set(key, value);
+    const then = this.written;
+    this.written = null;
+    then?.();
   }
   removeItem(key: string): void {
+    const first = this.removes;
+    this.removes = null;
+    first?.();
     this.items.delete(key);
   }
-  /** What a member wrote here, as the device has it. */
+  /** What a member wrote here, as the device has it: of an edit in several versions the newest. */
   edits(memberId = DM.memberId): KeptEdit[] {
     const prefix = placeOfEdits("r1", memberId) + FORMAT;
-    return [...this.items].flatMap(([key, text]) => (key.startsWith(prefix) ? [JSON.parse(text) as KeptEdit] : []));
+    const revision = ([key]: readonly [string, string]) => Number(key.split(".").at(-1)) || 0;
+    const all = [...this.items].filter(([key]) => key.startsWith(prefix)).sort((a, b) => revision(a) - revision(b));
+    return [...new Map(all.map(([, text]) => JSON.parse(text) as KeptEdit).map((e) => [e.id, e])).values()];
   }
 }
 
@@ -65,6 +77,8 @@ export class Server {
   });
   /** Set, it refuses every op with these words. */
   refuses: string | null = null;
+  /** Set, it takes no new thing's id, as one made too long ago. */
+  refusesIds = false;
   notes(): string | undefined {
     return this.state.characters.bree?.actor.notes;
   }
@@ -102,6 +116,9 @@ export class Window implements EditHost {
   #last = 0;
   /** The page's question which of its new things the room has, as the server answers it. */
   #asked: Extract<ClientMessage, { t: "ids" }> | null = null;
+  #asksTime = false;
+  /** Its hello is out, and what the room answers has not come: it shows what it had, and sends nothing. */
+  greeted = false;
 
   constructor(server: Server, device = new Device(), who: Viewer = DM) {
     [this.server, this.device, this.who] = [server, device, who];
@@ -113,6 +130,7 @@ export class Window implements EditHost {
     this.store.setOutbox({
       send: (message: ClientMessage) => {
         if (message.t === "ids") this.#asked = message;
+        if (message.t === "time") this.#asksTime = true;
         if (message.t !== "op") return true;
         this.waiting.push(message as { n: number; op: ClientOp });
         if (message.n > this.#last) this.sent.push(message.op as ClientOp);
@@ -128,10 +146,20 @@ export class Window implements EditHost {
 
   /** The connection comes, and with it the room as it is by now. */
   connect(): void {
+    if (!this.greeted) this.greets();
+    this.#greeting();
+  }
+  greets(): void {
+    const { resumeFrom } = this.store.prepareHello();
+    this.greeted = true;
+    this.#greeting = () => this.#welcomed(resumeFrom);
+  }
+  #greeting = (): void => {};
+  #welcomed(resumeFrom: number): void {
+    this.greeted = false;
     this.online = true;
     this.waiting = [];
     this.#room.follow(this.server.state);
-    const { resumeFrom } = this.store.prepareHello();
     this.store.setConnection("open");
     this.store.applySnapshot(this.#room.hello({ resumeFrom, sceneId: "s1" }));
     if (this.#asked) {
@@ -194,12 +222,14 @@ export class Window implements EditHost {
     const ev = this.#room.follow(this.server.state);
     if (ev && this.online) this.#inbox.push(ev);
     for (const message of this.#inbox.splice(0)) if (message.t === "ev") this.store.applyEv(message);
+    if (this.#asksTime && this.online) this.store.receiveTime(Date.now());
+    this.#asksTime = false;
     judge(this.kept, this);
   }
   /** The oldest op reaches the room. Its answer is still on its way. */
   lands(): void {
     const ev = this.#room.follow(this.server.state);
-    this.#room.refuses = this.server.refuses;
+    this.#room.refuses = this.server.refuses ?? (this.server.refusesIds && this.waiting[0]!.op.t.endsWith(".create") ? ID_TIME_REFUSED : null);
     this.#inbox.push(...(ev ? [ev] : []), ...this.#room.batch([this.waiting.shift()!]));
     this.server.state = this.#room.state;
   }
@@ -214,6 +244,7 @@ export class Window implements EditHost {
   /** The connection goes, with all that is on its way in either direction. */
   drop(): void {
     this.online = false;
+    this.greeted = false;
     this.waiting = [];
     this.#inbox = [];
     this.store.suspend();
@@ -227,8 +258,12 @@ export class Window implements EditHost {
   }
   /** The page has no connection for longer than an op may wait. */
   expire(): void {
+    this.away(MAX_OP_AGE_MS + 1);
+  }
+  /** The page has no connection for this long. */
+  away(ms: number): void {
     this.drop();
-    this.clock.advance(MAX_OP_AGE_MS + 1);
+    this.clock.advance(ms);
   }
 
   unsaved(): KeptEdit[] {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { EditTarget } from "#shared/edits.ts";
+import type { EditRoom, EditTarget } from "#shared/edits.ts";
 import { uuidv7 } from "#shared/ids.ts";
 import type { OnRemint, OpRefusal } from "../../state/types.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
@@ -96,8 +96,9 @@ export function useEditorSave(of: {
     create(make: MakeOp) {
       send((how) => save({ name: of.name, ...madeParts(make), make }, how));
     },
-    settle(choice: Choice) {
-      if (clash && choice !== "discard") return send((how) => settleEdit(kept, host, clash, choice, how));
+    /** `drawn` is the room as the choice was drawn. */
+    settle(choice: Choice, drawn: EditRoom) {
+      if (clash && choice !== "discard") return send((how) => settleEdit(kept, host, clash, choice, how, drawn));
       discard();
       of.onDiscard();
     },

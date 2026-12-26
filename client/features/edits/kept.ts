@@ -2,7 +2,7 @@ import { createStore, type StoreApi } from "zustand/vanilla";
 import type { EditRoom, EditTarget } from "#shared/edits.ts";
 import { uuidv7 } from "#shared/ids.ts";
 import { CHARACTER_CHANGED, EDIT_CHANGED } from "#shared/limits.ts";
-import type { RoomState, Viewer } from "#shared/model.ts";
+import type { JournalPage, RoomState, Viewer } from "#shared/model.ts";
 import { canApply } from "#shared/permissions.ts";
 import type { ClientOp, Op } from "#shared/protocol.ts";
 import { ownEntry } from "#shared/records.ts";
@@ -14,7 +14,7 @@ import type { OnRemint, OpAnswer, OpRefusal, RoomActions, RoomView, UnknownCause
 import { dropEntries, entriesOf, FORMAT, MOST_KEPT, type DeviceStorage } from "./device.ts";
 import type { Prefer } from "./join.ts";
 import { expectOf, fits, joinPart, knownPart, makeOp, partNow, samePart, saveOp, type MakeOp, type SavedPart } from "./parts.ts";
-import { exposed, pageSeen, wider, type PageSeen } from "./readers.ts";
+import { exposed, pageLeft, pageSeen, wider, type Exposure, type PageSeen } from "./readers.ts";
 
 /**
  * What a person wrote and saved, kept on this device from the moment it is
@@ -46,7 +46,7 @@ export type KeptEdit = {
   readonly parts: KeptParts;
   /** What the op on its way sets, and null once none is and its writer is asked. */
   readonly sent: Values | null;
-  /** A journal page as its writer saw it each time they typed something that is in it (readers.ts), and empty for anything else. */
+  /** A journal page as its writer left it with each save that is in this (readers.ts), and empty for anything else. */
   readonly seen: readonly PageSeen[];
   /** The op that makes the thing, for one that is new. `parts` holds all of it. */
   readonly make?: MakeOp;
@@ -268,13 +268,14 @@ const sameThing = (a: Pick<KeptEdit, "target" | "parts">, b: Pick<KeptEdit, "tar
  */
 export function saveEdit(kept: KeptEdits, host: EditHost, written: Written, how: SaveHow = {}, instead: readonly string[] = []): void {
   // As the store sends it and the room holds it, or the two would never compare equal.
-  const { seen, ...edit } = wellFormedDeep(written);
+  const { seen: saw, ...edit } = wellFormedDeep(written);
+  const seen = pageLeft(saw ? [saw] : [], edit.parts);
   const room = host.room.getState().view;
   const mine = [...kept.own.values()];
   // An edit that asks in this very editor was there to be read as the person typed on.
   const typedOver = mine.filter((o) => how.draft !== undefined && o.edit.sent === null && samePart([...o.drafts], [how.draft]));
   const fresh: Own = {
-    edit: { ...edit, id: uuidv7(), by: kept.me, at: Date.now(), sent: null, seen: seen ? [seen] : [] },
+    edit: { ...edit, id: uuidv7(), by: kept.me, at: Date.now(), sent: null, seen },
     stored: null,
     n: null,
     tries: 0,
@@ -287,9 +288,9 @@ export function saveEdit(kept: KeptEdits, host: EditHost, written: Written, how:
   const out = mine.find((o) => o.edit.sent !== null && sameThing(o.edit, edit));
   if (!out) return go(kept, host, fresh, room);
   const joined = room && joinedWith(room, edit);
-  if (!room || !joined || exposed(room, fresh.edit)) return ask(kept, host, fresh);
+  if (!room || !joined || exposed(room, fresh.edit, joined).length > 0) return ask(kept, host, fresh);
   const parts: KeptParts = { ...out.edit.parts, ...partsFrom(partsOf(joined).map(([part, { base, mine }]) => [part, { base: out.edit.parts[part]?.base ?? base, mine }])) };
-  const typed: KeptEdit = { ...out.edit, at: fresh.edit.at, name: edit.name, parts, seen: [...out.edit.seen, ...fresh.edit.seen] };
+  const typed: KeptEdit = { ...out.edit, at: fresh.edit.at, name: edit.name, parts, seen: [...pageLeft(out.edit.seen, edit.parts), ...seen] };
   const top = onTop(typed);
   const moved = differs(room, edit);
   if (!isEmpty(top) && !fits(opOf(room, { target: edit.target }, top))) return ask(kept, host, fresh, moved ? TOO_LONG_TOGETHER : NOT_SENT);
@@ -319,7 +320,7 @@ function go(kept: KeptEdits, host: EditHost, own: Own, room: EditRoom | null): v
   // The page may show it by an op on its way that no edit answers for any more (settled). The room has it once it says so.
   const { confirmed } = host.room.getState();
   if (confirmed && parts && isEmpty(parts)) parts = joinedWith((room = confirmed), edit);
-  if (!room || !parts || exposed(room, edit)) return ask(kept, host, own);
+  if (!room || !parts || exposed(room, edit, parts).length > 0) return ask(kept, host, own);
   if (isEmpty(parts)) return saved(kept, host, own);
   own.joined ||= !edit.make && differs(room, edit);
   const op = opOf(room, edit, parts);
@@ -570,15 +571,24 @@ export function isGone(room: EditRoom, edit: Pick<KeptEdit, "target" | "parts" |
   return !edit.make && partsOf(edit.parts).some(([part]) => partNow(room, edit.target, part) === undefined);
 }
 
-/** Whether the room and the edit changed the same thing, so that only its writer can say what stands there. */
-export const meets = (room: EditRoom, edit: Pick<KeptEdit, "target" | "parts" | "make">): boolean => !isGone(room, edit) && joinedWith(room, edit) === null;
+type Named = EditRoom & Pick<RoomState, "members">;
+const inWords = (shown: readonly Exposure[], saving = "Saving"): string[] => shown.map(({ now, shows }) => `${now} ${saving} ${shows}`);
 
-/** Why the room does not have an edit that asks, for its writer. Null where they meet: the two versions say it (Versions.tsx). */
-export function whyUnsaved(room: EditRoom & Pick<RoomState, "members">, edit: KeptEdit): string | null {
+/** Why the room does not have an edit that asks, for its writer, and what saving it would show to players. Null where they meet: the two versions say it (Versions.tsx). */
+export function whyUnsaved(room: Named, edit: KeptEdit): string | null {
   if (isGone(room, edit)) return GONE;
-  if (meets(room, edit)) return null;
-  const shows = exposed(room, edit);
-  return [edit.why ?? (shows ? null : CROSSED), shows].filter((words) => words !== null).join(" ");
+  const parts = joinedWith(room, edit);
+  if (parts === null) return null;
+  const shows = inWords(exposed(room, edit, parts));
+  return [edit.why ?? (shows.length > 0 ? "" : CROSSED), ...shows].filter((words) => words !== "").join(" ");
+}
+
+/** What saving a page would show to players that nobody meant for them, for its editor to say before Save. Null where its writer has to choose first, and is told then. */
+export function pageWouldShow(page: JournalPage, members: RoomState["members"], parts: KeptParts, seen: PageSeen): string | null {
+  const room = { journal: { [page.id]: page }, members } as unknown as Named;
+  const edit = { target: { t: "journal.update", pageId: page.id } as const, parts, seen: pageLeft([seen], parts) };
+  const joined = joinedWith(room, edit);
+  return joined && inWords(exposed(room, edit, joined)).join(" ");
 }
 
 /**
@@ -588,6 +598,8 @@ export function whyUnsaved(room: EditRoom & Pick<RoomState, "members">, edit: Ke
  * alone lets their version go whole.
  */
 export type Choice = Prefer | "discard";
+/** The buttons that choose, as they are drawn. */
+export const CHOICES = { both: "Keep both", mine: "Use yours", theirs: "Use the room's" } as const satisfies Record<Prefer, string>;
 
 /** What a choice makes of the room, or null where the thing is gone, or the two cannot both stand or are too long together. */
 export function chosen(room: EditRoom, edit: Pick<KeptEdit, "target" | "parts" | "make">, prefer: Prefer): KeptParts | null {
@@ -595,10 +607,36 @@ export function chosen(room: EditRoom, edit: Pick<KeptEdit, "target" | "parts" |
   return parts && (isEmpty(parts) || fits(opOf(room, edit, parts))) ? parts : null;
 }
 
-/** Settles an edit that asks. A choice is saved as anything typed is, and the question goes once its answer is safe. */
-export function settleEdit(kept: KeptEdits, host: EditHost, edit: KeptEdit, choice: Choice, how: SaveHow = {}): void {
+/** What its writer can choose where both changed the same thing, each with what it makes of the room. One that would leave the room as it is is none: that is a discard. */
+export const choicesOf = (room: EditRoom, edit: Pick<KeptEdit, "target" | "parts" | "make">): [Prefer, KeptParts][] =>
+  (Object.keys(CHOICES) as Prefer[]).flatMap((prefer) => {
+    const parts = chosen(room, edit, prefer);
+    return parts && !(prefer === "theirs" && isEmpty(parts)) ? [[prefer, parts]] : [];
+  });
+
+/** What each choice would show to players that nobody meant for them, and which of the buttons do. */
+export function choicesShow(room: Named, edit: KeptEdit): string {
+  const ways = choicesOf(room, edit);
+  const said = new Map<string, { shown: Exposure; on: string[] }>();
+  for (const [prefer, parts] of ways) {
+    for (const shown of exposed(room, edit, parts)) {
+      const [key] = inWords([shown]) as [string];
+      said.set(key, { shown, on: [...(said.get(key)?.on ?? []), CHOICES[prefer]] });
+    }
+  }
+  return [...said.values()].flatMap(({ shown, on }) => inWords([shown], on.length === ways.length ? "Saving" : `Saving with ${on.join(" or ")}`)).join(" ");
+}
+
+/**
+ * Settles an edit that asks. A choice is made of what stood on the screen:
+ * `drawn` is the room as the two versions and the words beside them showed
+ * it. It is saved as anything typed is, so what the room says since is joined
+ * or asked about again, and the question goes once its answer is safe.
+ */
+export function settleEdit(kept: KeptEdits, host: EditHost, edit: KeptEdit, choice: Choice, how: SaveHow = {}, drawn?: EditRoom): void {
   if (choice === "discard") return drop(kept, host, edit);
-  const { view: room, confirmed } = host.room.getState();
+  const { view, confirmed } = host.room.getState();
+  const room = drawn ?? view;
   const shown = room && chosen(room, edit, choice);
   if (!shown) return;
   // As in `go`: what this page shows may still be on its way.
@@ -607,7 +645,6 @@ export function settleEdit(kept: KeptEdits, host: EditHost, edit: KeptEdit, choi
     drop(kept, host, edit);
     return void how.onEnd?.({ kind: "saved", joined: false, edit });
   }
-  // The words beside the choice say who would read it (Versions.tsx), so it is made for the page as it is.
   const page = edit.target.t === "journal.update" ? ownEntry(room.journal, edit.target.pageId) : undefined;
   saveEdit(kept, host, { name: edit.name, target: edit.target, parts, ...(edit.make ? { make: edit.make } : {}), ...(page ? { seen: pageSeen(page) } : {}) }, how, [edit.id]);
 }

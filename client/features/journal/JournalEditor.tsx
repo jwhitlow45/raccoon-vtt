@@ -18,9 +18,10 @@ import { besideBox, KIND_SIZES } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import { partMark } from "../modules/gate.ts";
 import { useModule } from "../modules/Gate.tsx";
+import { pageWouldShow } from "../edits/kept.ts";
 import { editNews } from "../edits/news.ts";
 import { pageNow, pageParts, samePart } from "../edits/parts.ts";
-import { exposed, pageSeen } from "../edits/readers.ts";
+import { pageSeen } from "../edits/readers.ts";
 import { useEditorSave } from "../edits/useEditorSave.ts";
 import { VersionsPage } from "../edits/Versions.tsx";
 import { useReloadHold } from "../../state/reloadHold.ts";
@@ -141,7 +142,7 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
     const target: PageTarget = { t: "journal.update", pageId: from?.id ?? "" };
     if (result.kind === "unchanged") edit.save(target, {});
     else if (result.op.t === "journal.create") edit.create(result.op);
-    else edit.save(target, pageParts(basis!, result.op.patch), pageSeen(live && read.answers(performance.now()) ? live : from!));
+    else edit.save(target, pageParts(basis!, result.op.patch), pageSeen(live && shows !== null && read.answers(performance.now()) ? live : from!));
   };
 
   const choose = (access: JournalAccess) => {
@@ -175,13 +176,14 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
       )}
     </div>
   );
-  const news = useMemo(() => {
-    if (!from || !live || saving || clash) return null;
+  const [news, shows] = useMemo((): [string | null, string | null] => {
+    if (!from || !live || saving || clash) return [null, null];
     const target: PageTarget = { t: "journal.update", pageId: from.id };
     // One who has not chosen who can read it changed nothing there, whatever the field says by now.
     const parts = chosenOver === null ? pageNow(from, live, { ...draftFields(draft), access: from.access }) : pageNow(basis!, live, draftFields(draft));
     const mine = Object.fromEntries(parts.filter((p) => !samePart(p.mine, p.base)).map((p) => [p.part, p]));
-    return [editNews("This page has", target, parts), exposed({ journal: { [from.id]: live }, members }, { target, parts: mine, seen: [pageSeen(from)] })].filter((words) => words !== null).join(" ") || null;
+    const shows = pageWouldShow(live, members, mine, pageSeen(from));
+    return [[editNews("This page has", target, parts), shows].filter((words) => !!words).join(" ") || null, shows];
   }, [from, basis, chosenOver, live, saving, clash, draft, members]);
   // The same words can come of another change of the page.
   const read = useNewsOnceRead(news && live ? stableStringify([news, pageSeen(live)]) : "");

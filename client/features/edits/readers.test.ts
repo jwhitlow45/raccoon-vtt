@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { DM } from "#shared/testutil.ts";
 import type { ClientOp } from "#shared/protocol.ts";
-import { saveEdit, settleEdit, type KeptParts } from "./kept.ts";
-import { exposed, pageSeen } from "./readers.ts";
+import { choicesShow, saveEdit, settleEdit, whyUnsaved, type Choice, type KeptParts } from "./kept.ts";
+import { pageSeen } from "./readers.ts";
 import { PAGE, Server, START, Window } from "./testing.ts";
 
 /** What a DM wrote on a page for DMs alone is never shown to players by a save that nobody was asked about (readers.ts). */
@@ -20,7 +20,18 @@ function save(w: Window, parts: KeptParts) {
 }
 const blocks = (mine: readonly object[]) => ({ blocks: { base: [start, secret], mine } });
 const written = blocks([{ ...start, text: `${START}\nmine` }, secret]);
-const why = (w: Window) => exposed(w.room.getState().view!, w.unsaved()[0]!);
+const why = (w: Window) => whyUnsaved(w.room.getState().view!, w.unsaved()[0]!);
+/** What stands beside the choice where both changed the same thing. */
+const beside = (w: Window) => choicesShow(w.room.getState().view!, w.unsaved()[0]!);
+const choose = (w: Window, choice: Choice, drawn = w.room.getState().view!) => settleEdit(w.kept, w, w.unsaved()[0]!, choice, {}, drawn);
+const shared = (access: unknown = "all") => {
+  const w = new Window(new Server());
+  other(w, { access });
+  w.hear();
+  return w;
+};
+/** What a player reads of the page. */
+const reads = (w: Window) => (crypt(w).access === "dm" ? [] : [crypt(w).title, ...crypt(w).blocks.filter((b) => b.secret?.revealed !== false).map((b) => b.text)]);
 
 describe("a page's save that crosses a change of who reads it", () => {
   test("waits for its writer where the page was shared, and goes out once they say so", () => {
@@ -108,6 +119,112 @@ describe("a page's save that crosses a change of who reads it", () => {
     other(shares, { blocks: [start, { ...secret, text: "Under the altar." }] });
     shares.answerAll();
     assert.deepEqual([crypt(shares).access, shares.sent.length, shares.unsaved().length], ["all", 1, 0]);
+  });
+});
+
+describe("who may read a text is part of what its writer saved", () => {
+  const PRIVATE = "Dana is the traitor";
+
+  test("however often it is sent again, and though the room agreed for a moment", () => {
+    const w = shared();
+    save(w, { title: { base: "The crypt", mine: PRIVATE }, access: { base: "all", mine: "dm" } });
+    other(w, { access: "dm" });
+    w.answer();
+    assert.equal(w.waiting.length, 1, "the room is as they want it, and the title goes out alone");
+    other(w, { access: "all" });
+    w.answerAll();
+    assert.deepEqual([reads(w).includes(PRIVATE), why(w)], [false, "Everyone can read this page now. Saving shows them what you wrote."]);
+  });
+
+  test("and what a later save says of it goes for what was saved before", () => {
+    const w = shared();
+    save(w, { title: { base: "The crypt", mine: PRIVATE } });
+    save(w, { access: { base: "all", mine: "dm" } });
+    other(w, { access: { member: "p1" } });
+    other(w, { access: "dm" });
+    w.answer();
+    other(w, { access: "all" });
+    w.answerAll();
+    assert.deepEqual([reads(w).includes(PRIVATE), w.unsaved().length], [false, 1]);
+    // And where they share it themselves, nobody has to ask them.
+    const open = new Window(new Server());
+    save(open, written);
+    save(open, { access: { base: "dm", mine: "all" } });
+    other(open, { access: "all" });
+    open.answerAll();
+    assert.deepEqual([crypt(open).blocks[0]!.text, open.unsaved().length], [`${START}\nmine`, 0]);
+  });
+
+  test("whichever version of something else they choose, and the words name the button that would show it", () => {
+    for (const [choice, rest] of [["mine", {}], ["theirs", {}], ["theirs", { access: { base: "dm", mine: "dm" } }]] as const) {
+      const w = new Window(new Server());
+      save(w, { ...written, title: { base: "The crypt", mine: PRIVATE }, ...rest });
+      other(w, { access: "all", title: "The cellar" });
+      w.answerAll();
+      assert.deepEqual([why(w), beside(w)], [null, "Everyone can read this page now. Saving shows them what you wrote."]);
+      choose(w, choice);
+      w.answerAll();
+      assert.deepEqual([crypt(w).title, crypt(w).blocks[0]!.text, w.unsaved().length], [choice === "mine" ? PRIVATE : "The cellar", `${START}\nmine`, 0]);
+    }
+    const w = shared();
+    save(w, { ...written, access: { base: "all", mine: "dm" } });
+    other(w, { access: { member: DM.memberId } });
+    w.answerAll();
+    const name = w.server.state.members[DM.memberId]?.name ?? "One player";
+    assert.equal(beside(w), `${name} can read this page now. Saving with Use the room's shows them what you wrote.`);
+  });
+
+  test("and a choice of something else opens no secret that another DM made of it", () => {
+    for (const choice of ["mine", "theirs"] as const) {
+      const w = shared();
+      save(w, { blocks: { base: [start, secret], mine: [{ ...start, text: "ONE\ntwo\nthree" }, secret] }, title: { base: "The crypt", mine: "Mine" } });
+      other(w, { title: "Theirs", blocks: [{ ...start, text: `one\ntwo\n${PRIVATE}`, secret: true }, secret] });
+      w.answerAll();
+      choose(w, choice);
+      w.answerAll();
+      assert.deepEqual([crypt(w).blocks[0], reads(w)], [{ id: start.id, text: `ONE\ntwo\n${PRIVATE}`, secret: { revealed: false } }, [choice === "mine" ? "Mine" : "Theirs"]]);
+    }
+  });
+
+  test("nor does opening a secret show what another DM wrote in it since, unless the words by that button say so", () => {
+    const w = shared();
+    save(w, blocks([start, { id: secret.id, text: secret.text }]));
+    other(w, { blocks: [start, { ...secret, text: `${secret.text}\n${PRIVATE}` }] });
+    w.answerAll();
+    assert.deepEqual([why(w), beside(w)], [null, "A secret you opened has changed. Saving with Use yours shows it to everyone as it is now."]);
+    const drawn = w.room.getState().view!;
+    // It changes again on the way to the room, and once more as they press.
+    choose(w, "mine");
+    other(w, { blocks: [start, { ...secret, text: `${secret.text}\n${PRIVATE}\nand Bree` }] });
+    w.answerAll();
+    assert.deepEqual([reads(w), w.unsaved().length], [["The crypt", START], 1]);
+    choose(w, "mine", drawn);
+    w.answerAll();
+    assert.deepEqual([reads(w).join().includes("Bree"), w.unsaved().length], [false, 1]);
+    choose(w, "mine");
+    w.answerAll();
+    assert.deepEqual([reads(w).at(-1), w.unsaved().length], [`${secret.text}\n${PRIVATE}\nand Bree`, 0]);
+  });
+
+  test("and a press agrees to what was on the screen, not to what the room says since", () => {
+    for (const [after, patch] of [
+      ["shared", { access: "all" }],
+      ["changed there", { blocks: [{ ...start, text: "one\nnewer\nthree" }, secret] }],
+    ] as const) {
+      const w = new Window(new Server());
+      save(w, blocks([{ ...start, text: "one\nmine\nthree" }, secret]));
+      other(w, { blocks: [{ ...start, text: "one\ntheirs\nthree" }, secret] });
+      w.answerAll();
+      const drawn = w.room.getState().view!;
+      other(w, patch);
+      w.hear();
+      choose(w, "mine", drawn);
+      w.answerAll();
+      assert.deepEqual([crypt(w).blocks[0]!.text.includes("mine"), w.unsaved().length], [false, 1], after);
+      choose(w, "mine");
+      w.answerAll();
+      assert.deepEqual([crypt(w).blocks[0]!.text, w.unsaved().length], ["one\nmine\nthree", 0], after);
+    }
   });
 });
 

@@ -244,10 +244,14 @@ describe("a journal page's editor", () => {
     const e = await editing(w);
     await write(field("Title"), "Mine");
     await change(w, { title: "Theirs", access: "all" });
-    assert.deepEqual(words(), ["This page has changed where you changed it: Title. Save shows both versions to choose from. Everyone can read this page now. Saving shows them what you wrote."]);
+    assert.deepEqual(words(), ["This page has changed where you changed it: Title. Save shows both versions to choose from."]);
     await pointer(button("Save")!);
     assert.deepEqual([w.sent.length, figures()], [0, ["In the roomTheirs", "YoursMine"]]);
-    await pointer(button("Use yours")!);
+    assert.ok(page.querySelectorAll("p").some((p) => p.textContent.endsWith("Everyone can read this page now. Saving shows them what you wrote.")));
+    const now0 = performance.now();
+    await pointer(button("Use yours")!, { at: now0 });
+    assert.equal(w.sent.length, 0, "nobody has read that yet");
+    await pointer(button("Use yours")!, { at: now0 + 600 });
     w.answerAll();
     await settled();
     assert.deepEqual([now(w).title, now(w).access, e.closed()], ["Mine", "all", "saved"]);

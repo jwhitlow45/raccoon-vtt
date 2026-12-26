@@ -1,12 +1,18 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { useStore } from "zustand";
+import type { EditRoom } from "#shared/edits.ts";
+import type { RoomState } from "#shared/model.ts";
 import { Act, Acts, aboutOf, Remove } from "../../components/kinds/index.ts";
+import { useAnswersOnceRead } from "../../components/useAnswers.ts";
 import { copyText, SELECTED_NOTE, type CopyResult } from "../../lib/clipboard.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomView } from "../../state/view.ts";
-import { chosen, GONE, mayStillSave, NOT_SENT, settleEdit, TOO_LONG_TOGETHER, whyUnsaved, type Choice, type KeptEdit } from "./kept.ts";
+import { CHOICES, choicesOf, choicesShow, GONE, isGone, mayStillSave, NOT_SENT, settleEdit, TOO_LONG_TOGETHER, whyUnsaved, type Choice, type KeptEdit } from "./kept.ts";
 import { joinPart, markedPart, partName, partNow, partWords, samePart, type SavedPart } from "./parts.ts";
 import { useEdits } from "./useEdits.ts";
+
+/** What `settle` hears of a press: `drawn` is the room as the versions and the words beside them showed it. */
+type OnSettle = (choice: Choice, drawn: EditRoom) => void;
 
 /**
  * One text or list its writer saved and the room does not hold: why, their
@@ -15,41 +21,55 @@ import { useEdits } from "./useEdits.ts";
  * Unsaved writing (Unsaved.tsx), and in an editor whose Save it met, which
  * sees to the choice itself (`onSettle`).
  */
-export function Versions(props: { edit: KeptEdit; onSettle?(choice: Choice): void }) {
+export function Versions(props: { edit: KeptEdit; onSettle?: OnSettle }) {
   const { edit } = props;
   const { kept, host } = useEdits();
   const room = useRoomView((s) => s.view);
   const you = useRoomView((s) => s.you);
   const loose = useStore(kept.store, (s) => s.loose.has(edit.id));
-  const copy = useCopy(edit);
   if (!room) return null;
-  const settle = props.onSettle ?? ((choice: Choice) => settleEdit(kept, host, edit, choice));
+  const settle = props.onSettle ?? ((choice: Choice, drawn: EditRoom) => settleEdit(kept, host, edit, choice, {}, drawn));
   const discard = (
-    <Remove about={aboutOf(edit.id)} onRemove={() => settle("discard")}>
+    <Remove about={aboutOf(edit.id)} onRemove={() => settle("discard", room)}>
       Discard yours
     </Remove>
   );
-  const parts = (Object.entries(edit.parts) as [SavedPart, { base: unknown; mine: unknown }][]).map(([part, { base, mine }]) => {
-    const now = partNow(room, edit.target, part);
-    return { part, base, mine, now, clashes: now !== undefined && joinPart(part, base, now, mine) === null, whole: now !== undefined && joinPart(part, base, now, mine, "mine")?.whole === true };
-  });
-  const gone = parts.some((p) => p.now === undefined);
-  const clashes = parts.some((p) => p.clashes);
-  // Only where they meet is there something to choose, and what else was written goes with any choice.
-  const shown = clashes ? parts.filter((p) => p.clashes) : parts.filter((p) => !samePart(p.now, p.mine));
-  const [mine, rest] = [chosen(room, edit, "mine"), chosen(room, edit, "theirs")];
-  const said = (why: string) => (loose ? `${why} ${LOOSE}` : why);
-  const mayNot = !gone && !mayStillSave(room, you, edit);
-  if (gone || mayNot)
+  const gone = isGone(room, edit);
+  if (gone || !mayStillSave(room, you, edit)) {
+    const why = gone ? GONE : NOT_YOURS;
     return (
-      <Yours edit={edit} why={said(gone ? GONE : NOT_YOURS)}>
+      <Yours edit={edit} why={loose ? `${why} ${LOOSE}` : why}>
         {discard}
       </Yours>
     );
-  const why = mine === null && edit.why !== NOT_SENT ? TOO_LONG_TOGETHER : (whyUnsaved(room, edit) ?? (parts.some((p) => p.whole) ? CHANGED_WHOLE : CHANGED));
+  }
+  return (
+    <Ways edit={edit} room={room} loose={loose} settle={settle}>
+      {discard}
+    </Ways>
+  );
+}
+
+function Ways({ edit, room, loose, settle, children }: { edit: KeptEdit; room: RoomState; loose: boolean; settle: OnSettle; children: ReactNode }) {
+  const copy = useCopy(edit);
+  const parts = (Object.entries(edit.parts) as [SavedPart, { base: unknown; mine: unknown }][]).map(([part, { base, mine }]) => {
+    const now = partNow(room, edit.target, part);
+    return { part, base, mine, now, clashes: joinPart(part, base, now, mine) === null, whole: joinPart(part, base, now, mine, "mine")?.whole === true };
+  });
+  const clashes = parts.some((p) => p.clashes);
+  // Only where they meet is there something to choose, and what else was written goes with any choice.
+  const shown = clashes ? parts.filter((p) => p.clashes) : parts.filter((p) => !samePart(p.now, p.mine));
+  const ways = choicesOf(room, edit);
+  const may = ways.some(([prefer]) => prefer === "mine");
+  const why = !may && edit.why !== NOT_SENT ? TOO_LONG_TOGETHER : (whyUnsaved(room, edit) ?? `${parts.some((p) => p.whole) ? CHANGED_WHOLE : CHANGED} ${choicesShow(room, edit)}`.trim());
+  // A choice is one of what stood here, once it could be read.
+  const read = useAnswersOnceRead(aboutOf([why, shown.map((p) => [p.now, p.mine])]));
+  const press = (choice: Choice) => (e: MouseEvent) => {
+    if (read(e.timeStamp)) settle(choice, room);
+  };
   return (
     <div ref={copy.box} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
-      <p style={{ margin: 0, fontSize: theme.font.body14, lineHeight: theme.leading.body }}>{said(why)}</p>
+      <p style={{ margin: 0, fontSize: theme.font.body14, lineHeight: theme.leading.body }}>{loose ? `${why} ${LOOSE}` : why}</p>
       {shown.map((p) => (
         <div key={p.part} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
           {partName(edit.target, p.part) ? <h4 style={{ margin: 0, fontSize: theme.font.body14 }}>{partName(edit.target, p.part)}</h4> : null}
@@ -59,16 +79,16 @@ export function Versions(props: { edit: KeptEdit; onSettle?(choice: Choice): voi
       ))}
       <Acts label={edit.name}>
         {clashes ? (
-          <>
-            {chosen(room, edit, "both") ? <Act onClick={() => settle("both")}>Keep both</Act> : null}
-            {mine ? <Act onClick={() => settle("mine")}>Use yours</Act> : null}
-            {rest && Object.keys(rest).length > 0 ? <Act onClick={() => settle("theirs")}>Use the room's</Act> : null}
-          </>
-        ) : mine ? (
-          <Act onClick={() => settle("mine")}>Save yours</Act>
+          ways.map(([prefer]) => (
+            <Act key={prefer} onClick={press(prefer)}>
+              {CHOICES[prefer]}
+            </Act>
+          ))
+        ) : may ? (
+          <Act onClick={press("mine")}>Save yours</Act>
         ) : null}
         {loose ? copy.act : null}
-        {discard}
+        {children}
       </Acts>
       {loose ? copy.said : null}
     </div>
@@ -76,7 +96,7 @@ export function Versions(props: { edit: KeptEdit; onSettle?(choice: Choice): voi
 }
 
 /** The page of an editor whose Save met someone else's change of the same thing. It takes the focus, since the Save that brought it up is gone. */
-export function VersionsPage(props: { edit: KeptEdit; onSettle(choice: Choice): void }) {
+export function VersionsPage(props: { edit: KeptEdit; onSettle: OnSettle }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => box.current?.focus({ preventScroll: true }), []);
   return (
