@@ -7,6 +7,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { dismissNextStep } from "./helpers/nextStep.ts";
 import { ConsoleWatch, openSideTab, OpSocket, pagePoint, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 
 /**
  * Sticky footers sit flush on the foot of the box that scrolls them
@@ -379,7 +380,10 @@ describe("raccoon-vtt: sticky footers sit on their pane's foot", { timeout: 600_
     // The open save asks first: it holds no rolls, so it may go.
     const replace = areas.getByRole("button", { name: /^Discard/ });
     await waitFor("the area's save or its question", async () => ((await replace.count()) + (await areas.getByRole("radiogroup", { name: "What they roll" }).count()) > 0 ? true : null));
-    if ((await areas.getByRole("radiogroup", { name: "What they roll" }).count()) === 0) await replace.first().click();
+    if ((await areas.getByRole("radiogroup", { name: "What they roll" }).count()) === 0) {
+      await pressSettled();
+      await replace.first().click();
+    }
     await areas.getByRole("radiogroup", { name: "What they roll" }).getByRole("radio", { name: "No save" }).check({ force: true });
     const damage = areas.getByLabel("Damage", { exact: true });
     await damage.fill("10");

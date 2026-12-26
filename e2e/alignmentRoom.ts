@@ -13192,11 +13192,12 @@ async function qolGroupSave(sweep: Sweep, page: Page, group: Locator): Promise<v
   }
   if (!(await visible(group))) return sweep.missing(page, "qe-group-replace", "the group bar left with the Dice sheet");
   await group.getByRole("button", { name: "Save", exact: true }).click();
-  const replace = group.getByRole("alert").filter({ hasText: "Discard the Dexterity save for 2?" });
+  const replace = group.getByRole("group", { name: "Discard the Dexterity save for 2?" });
   if (await shows(replace)) {
     const before = sweep.lines.length;
     await sweep.measure(page, "qe-group-replace", group);
     leaveKnown(sweep, before);
+    await pressSettled();
     await replace.getByRole("button", { name: "Discard", exact: true }).click();
   } else await sweep.missing(page, "qe-group-replace", "Save over a rolled page did not ask");
   // The fresh page goes as the trap sweep's does, by its Discard.
