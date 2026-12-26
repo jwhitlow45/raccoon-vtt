@@ -744,13 +744,14 @@ export async function checkState(page: Page, role: Role, size: Size, scale: numb
       width: (globalThis as unknown as { innerWidth: number }).innerWidth,
       arrangement: root.getAttribute("data-rvtt-arrangement"),
       cutHints: (row ? [...row.querySelectorAll("input[placeholder]")] : []).flatMap((e) => {
-        const input = e as unknown as { placeholder: string; clientWidth: number };
+        const input = e as unknown as { placeholder: string; offsetWidth: number };
         type Ruler = { getContext(kind: "2d"): { font: string; measureText(text: string): { width: number } } };
-        type Look = { font: string; paddingLeft: string; paddingRight: string };
+        type Look = { font: string; paddingLeft: string; paddingRight: string; borderLeftWidth: string; borderRightWidth: string };
         const look = (globalThis as unknown as { getComputedStyle(e: unknown): Look }).getComputedStyle(input);
         const pen = (doc as unknown as { createElement(tag: string): Ruler }).createElement("canvas").getContext("2d");
         pen.font = look.font;
-        const room = input.clientWidth - parseFloat(look.paddingLeft) - parseFloat(look.paddingRight);
+        // From its whole width: Chrome leaves a text field's padding out of its clientWidth, so that would count it twice.
+        const room = input.offsetWidth - [look.borderLeftWidth, look.paddingLeft, look.paddingRight, look.borderRightWidth].reduce((sum, side) => sum + parseFloat(side), 0);
         return pen.measureText(input.placeholder).width > room ? [`"${input.placeholder}" in ${Math.round(room)} px`] : [];
       }),
     };
@@ -869,7 +870,7 @@ const IN_LINE: Record<Role, Record<string, readonly [upright: string, sideways: 
     "Area placing, from a goblin": ["from shape cancel place", "from shape size spell cancel place"],
     "Area picked": ["size copy done", "size hidden damage copy delete done"],
     "Draw": ["mode color stroke undo", "mode color stroke fill undo redo dmOnly clearMine"],
-    "Draw, text entry": ["text textCancel add", "text mode color stroke fill undo redo textCancel add"],
+    "Draw, text entry": ["text mode textCancel add", "text mode color stroke fill undo redo textCancel add"],
     "Draw, polygon": ["undoCorner shapeCancel finish", "mode color stroke undo redo undoCorner shapeCancel finish"],
     "Ping": ["lookHere sound", "lookHere sound"],
     "Fog off": ["fogOn", "fogOn"],
@@ -904,9 +905,9 @@ const IN_LINE: Record<Role, Record<string, readonly [upright: string, sideways: 
     "Area idle, two creatures": ["from shape spell", "from shape spell"],
     "Area idle, no creature": ["from shape spell", "from shape spell"],
     "Area placing": ["from shape cancel place", "from shape cancel place"],
-    "Area picked": ["size copy done", "copy delete done"],
+    "Area picked": ["size copy done", "size copy done"],
     "Draw": ["mode color stroke undo", "mode color stroke"],
-    "Draw, text entry": ["text textCancel add", "text textCancel add"],
+    "Draw, text entry": ["text mode textCancel add", "text undo textCancel add"],
     "Draw, polygon": ["undoCorner shapeCancel finish", "shapeCancel finish"],
     "Ping": ["sound", "sound"],
     "Multi-select": ["words actions done", "words actions done"],
