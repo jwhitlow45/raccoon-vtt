@@ -141,7 +141,8 @@ export default function MenuPanel(props: PanelProps) {
         </Part>
         <Part title="This room">
           <Lines>
-            <div style={{ paddingBottom: theme.space(1) }}>
+            {/* The link stands beside the ID it opens, and under it only where the two don't fit on a line. */}
+            <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", columnGap: theme.space(3), paddingBottom: theme.space(1) }}>
               <div style={{ display: "grid", color: theme.color.textMuted, fontSize: theme.font.body14 }}>
                 <span>
                   Room ID <strong style={{ fontFamily: theme.font.mono, color: theme.color.text }}>{formatRoomId(roomId)}</strong>
@@ -313,7 +314,7 @@ function ViewRow() {
             keys={key ? { title: withKey("View", key), aria: key.aria } : undefined}
             detail={
               <>
-                Showing <ViewName kind={choice.shown.kind} /> on this device. Follow the scene, <ViewName kind="topDown" /> or Isometric, and turning the map.
+                <ViewName kind={choice.shown.kind} /> on this device
               </>
             }
             onClick={() => setOpen(true)}
