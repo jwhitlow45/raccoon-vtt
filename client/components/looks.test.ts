@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { theme } from "../lib/theme.ts";
-import { ACCENT_EDGE, ACCENT_FILL, buttonLook, choiceLook, EDGE_SHADOW, FOCUS_ON_ACCENT, PRESSED } from "./looks.ts";
+import { ACCENT_EDGE, ACCENT_FILL, choiceLook, dangerLook, EDGE_SHADOW, FOCUS_ON_ACCENT, PRESSED } from "./looks.ts";
 
 /*
  * The focus ring of a control with an accent fill or an accent edge is the
@@ -21,13 +21,8 @@ describe("the ring on an accent fill or edge", () => {
     assert.equal(ring(ACCENT_EDGE), FOCUS_ON_ACCENT);
   });
 
-  test("a primary button, whose fill is the accent, takes it", () => {
-    assert.equal(ring(buttonLook("primary")), FOCUS_ON_ACCENT);
-    assert.equal(edge(buttonLook("primary")), undefined, "its fill hides an edge, and its border is the fill's own");
-  });
-
   test("every chosen look takes it, with the second pixel of edge", () => {
-    for (const look of [PRESSED, choiceLook(true), buttonLook("secondary", { pressed: true }), buttonLook("quiet", { pressed: true })]) {
+    for (const look of [PRESSED, choiceLook(true)]) {
       assert.equal(ring(look), FOCUS_ON_ACCENT);
       assert.equal(edge(look), theme.color.accent);
       assert.equal(look.boxShadow, EDGE_SHADOW);
@@ -36,20 +31,20 @@ describe("the ring on an accent fill or edge", () => {
   });
 
   test("an unchosen, disabled or danger control keeps the accent ring", () => {
-    for (const look of [
-      buttonLook("secondary"),
-      buttonLook("quiet"),
-      buttonLook("danger"),
-      buttonLook("danger", { armed: true }),
-      buttonLook("primary", { disabled: true }),
-      buttonLook("secondary", { disabled: true, pressed: true }),
-      choiceLook(false),
-      choiceLook(true, true),
-    ]) {
+    for (const look of [dangerLook(), dangerLook(true), choiceLook(false), choiceLook(false, true), choiceLook(true, true)]) {
       assert.equal(ring(look), undefined);
       assert.equal(edge(look), undefined);
       assert.equal(look.boxShadow, undefined);
     }
+  });
+
+  test("a choice swaps its colors where it is disabled and never fades, and a danger is tinted only once armed", () => {
+    for (const chosen of [true, false]) {
+      for (const disabled of [true, false]) assert.equal(choiceLook(chosen, disabled).opacity, undefined);
+      assert.equal(choiceLook(chosen, true).color, theme.color.textDisabled);
+    }
+    assert.equal(choiceLook(true, true).background, "transparent");
+    assert.deepEqual([dangerLook().background, dangerLook(true).background], [undefined, theme.color.dangerTint]);
   });
 });
 

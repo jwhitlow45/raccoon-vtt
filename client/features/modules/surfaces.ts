@@ -282,7 +282,6 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/weather/store.ts", sites: 0, kind: "runtime", test: "weather/store.test.ts: hidden Weather draws Off", covers: ["weather"] },
   { file: "client/features/builder/WingPaneHost.tsx", sites: 2, kind: "runtime", test: "ft-3: Wing with a ghost as Dungeon generator hides, the pane and ghost gone", covers: ["dungeon"] },
   // Shared controls
-  { file: "client/components/Button.tsx", sites: 1, ...LIBRARY },
   { file: "client/components/Checkbox.tsx", sites: 1, ...LIBRARY },
   { file: "client/components/ConnectionStatus.tsx", sites: 2, ...LIBRARY },
   { file: "client/components/Dialog.tsx", sites: 4, ...LIBRARY },
@@ -571,7 +570,6 @@ export const PRIMITIVES: readonly string[] = [
   "client/canvas/TokenActionBar.tsx#TokenActionBar",
   "client/canvas/TokenActionBar.tsx#TokenBarBody",
   "client/canvas/TokenActionBar.tsx#UndoMoveButton",
-  "client/components/Button.tsx#Button",
   "client/components/Checkbox.tsx#Checkbox",
   "client/components/ConnectionStatus.tsx#ReconnectBanner",
   "client/components/ConnectionStatus.tsx#ReconnectNotice",

@@ -1,19 +1,16 @@
 import type { CSSProperties } from "react";
 import { theme } from "../lib/theme.ts";
 
-/**
- * The colors of a control in each state, shared by Button
- * and the tabs (docs/design/design-v1-visual.md 2.2 and 2.3), so
- * "chosen" and "cannot act yet" look the same wherever they appear.
+/*
+ * The accent's ring and edge for what draws its own chosen look, such as a
+ * card, a row or a tile, and the colors of the table display's buttons. Every
+ * other control is a kind, whose look is kinds/look.ts
+ * (docs/design/design-v1-visual.md 2.2 and 2.3).
  *
  * Disabled swaps colors and keeps the shape. It never fades by opacity:
  * at half opacity a yellow fill turned olive and a green one murky, which
  * read as a broken color rather than "not yet".
  */
-
-export type ButtonVariant = "primary" | "secondary" | "quiet" | "danger";
-
-export type ControlState = { pressed?: boolean; disabled?: boolean; armed?: boolean };
 
 /*
  * The focus ring of a control whose own fill or edge is the accent. The
@@ -56,8 +53,6 @@ const RAISED: CSSProperties = {
   color: theme.color.text,
 };
 
-const QUIET: CSSProperties = { background: "transparent", border: `${theme.line.border}px solid transparent`, color: theme.color.text };
-
 /**
  * How every destructive button looks (decided 2026-10-13): delete, remove,
  * kick, sign out, clear, end the fight, forget. At rest it is an ordinary
@@ -77,29 +72,9 @@ const CHOSEN_DISABLED: CSSProperties = {
   color: theme.color.textDisabled,
 };
 
-/** Background, border and label color of a button in a state (design 2.2 and the disabled table of 2.3). */
-export function buttonLook(variant: ButtonVariant, state: ControlState = {}): CSSProperties {
-  const quiet = variant === "quiet";
-  if (state.disabled) {
-    if (state.pressed && variant !== "primary") return CHOSEN_DISABLED;
-    return quiet ? { ...QUIET, color: theme.color.textDisabled } : { ...RAISED, color: theme.color.textDisabled };
-  }
-  switch (variant) {
-    case "primary":
-      return { background: theme.color.accent, border: `${theme.line.border}px solid ${theme.color.accent}`, color: theme.color.onAccent, ...ACCENT_FILL };
-    case "danger":
-      return { ...RAISED, ...dangerLook(state.armed) };
-    case "quiet":
-      return state.pressed ? PRESSED : QUIET;
-    case "secondary":
-      return state.pressed ? PRESSED : RAISED;
-  }
-}
-
 /**
- * A choice among others (a tab): raised at
- * rest, the pressed look when chosen, and when disabled a dim label, or a
- * dim outline for the chosen one.
+ * A choice among others: raised at rest, the pressed look when chosen, and
+ * when disabled a dim label, or a dim outline for the chosen one.
  */
 export function choiceLook(chosen: boolean, disabled = false): CSSProperties {
   if (disabled) return chosen ? CHOSEN_DISABLED : { ...RAISED, color: theme.color.textDisabled };

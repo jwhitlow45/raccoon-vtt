@@ -8,7 +8,6 @@ import { tokenPattern } from "./testing/tokenPattern.ts";
 const { createElement: h } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { Held, HeldScope } = await import("./Held.tsx");
-const { Button } = await import("./Button.tsx");
 const { Field, Input, Select, TextArea } = await import("./Field.tsx");
 const { Act, ChooseOne, Pill, TurnOn } = await import("./kinds/index.ts");
 const { Checkbox } = await import("./Checkbox.tsx");
@@ -24,7 +23,7 @@ const { TextField, NumberField } = await import("../features/tokens/ui.tsx");
  */
 const nothing = () => {};
 const controls = {
-  Button: () => h(Button, { onClick: nothing }, "Roll"),
+  Act: () => h(Act, { onClick: nothing, children: "Roll" }),
   "an icon alone": () => h(Act, { icon: "undo", alone: "bare", onClick: nothing, children: "Undo" }),
   Input: () => h(Input, { "aria-label": "DC", value: "14", onChange: nothing }),
   Select: () => h(Select, { "aria-label": "It lasts", value: "a", onChange: nothing }, h("option", { value: "a" }, "Until removed")),
@@ -60,18 +59,18 @@ describe("a held group gives every shared control the disabled look (LOCKED-LOOK
   }
 
   test("an inner group that is not held stays held inside a held one", () => {
-    const markup = renderToStaticMarkup(held(true, held(false, controls.Button())));
+    const markup = renderToStaticMarkup(held(true, held(false, controls.Act())));
     assert.match(markup, dim);
   });
 
   test("a group that is not held changes nothing", () => {
-    const markup = renderToStaticMarkup(held(false, controls.Button()));
+    const markup = renderToStaticMarkup(held(false, controls.Act()));
     assert.doesNotMatch(markup, dim);
     assert.match(markup, bright);
   });
 
   test("HeldScope ends it, as Dialog's portal does", () => {
-    const markup = renderToStaticMarkup(held(true, h(HeldScope, { children: controls.Button() })));
+    const markup = renderToStaticMarkup(held(true, h(HeldScope, { children: controls.Act() })));
     assert.doesNotMatch(markup, dim);
   });
 

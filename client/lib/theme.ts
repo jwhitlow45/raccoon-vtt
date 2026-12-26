@@ -63,7 +63,7 @@ export type Palette = {
   /** Outlines, stripes and fills. Never text, which takes `dangerText`. */
   danger: string;
   /**
-   * The text of a destructive button (components/Button.tsx) and any red
+   * The text of a destructive button (components/kinds) and any red
    * words. `danger` reads at only about 3.6:1 on a dark raised surface,
    * short of the 4.5:1 that 16 px text needs, so words take this red.
    */

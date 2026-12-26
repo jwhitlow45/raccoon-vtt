@@ -104,7 +104,7 @@ describe("a question beside the button that asks it", () => {
 /** How a file asks in place, by what holds the answer back, and the files that do. One that asks no more may leave its list. */
 const WAYS: { what: string; asks: RegExp; files: readonly string[] }[] = [
   { what: "a control's armed", asks: /<(?!SheetDialog\b)[A-Z]\w*\b(?:[^<>]|=>|<[^<>]*>)*?\sarmed(?=[\s=>/])/, files: ["client/components/kinds/Remove.tsx", "client/features/display/DisplayRoom.tsx"] },
-  { what: "useAnswers, in a control of its own", asks: /\buseAnswers\(/, files: ["client/components/Button.tsx", "client/components/SheetHeader.tsx", "client/components/useAnswers.ts", "client/features/display/DisplayRoom.tsx", "client/features/scenes/ArrivalNotice.tsx"] },
+  { what: "useAnswers, in a control of its own", asks: /\buseAnswers\(/, files: ["client/components/SheetHeader.tsx", "client/components/useAnswers.ts", "client/features/display/DisplayRoom.tsx", "client/features/scenes/ArrivalNotice.tsx"] },
   { what: "useAnswersAbout, in a deed done from several places", asks: /\buseAnswersAbout\(/, files: ["client/components/Dialog.tsx", "client/components/useAnswers.ts", "client/features/search/SearchSheet.tsx", "client/pages/ChipMenus.tsx"] },
   { what: "the page's guard, where the question or its header is marked", asks: /\.\.\.\(?[^)}]*\bASKS\b/, files: ["client/components/Dialog.tsx", "client/components/SheetHeader.tsx", "client/features/search/SearchSheet.tsx", "client/pages/ChipMenus.tsx"] },
   { what: "the header's Back", asks: /\barmed: [^,;]*\?/, files: ["client/features/encounters/EncountersPanel.tsx", "client/features/panels.ts", "client/features/tokens/CharactersPanel.tsx", "client/features/tokens/CompanionsSection.tsx"] },
@@ -143,7 +143,7 @@ describe("every question asked in place", () => {
   test("with a control of its own around the hook", () => {
     // Press is what a Remove draws itself with, and keeps its own time.
     const around = new Set(files.flatMap((f) => [...f.text.matchAll(/<([A-Z]\w*)\b(?:[^<>]|=>|<[^<>]*>)*?\sarmed(?=[\s=>/])/g)].map((m) => m[1]!)));
-    for (const name of ["Button", "Press", "SheetDialog"]) around.delete(name);
+    for (const name of ["Press", "SheetDialog"]) around.delete(name);
     assert.deepEqual([...around].sort(), ["MenuButton"]);
     for (const name of around) {
       const own = files.map((f) => f.text.split(new RegExp(`\\nfunction ${name}\\(|\\nexport function ${name}\\(`))[1]?.split("\n}\n")[0]).find((body) => body !== undefined);

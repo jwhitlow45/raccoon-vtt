@@ -7882,7 +7882,7 @@ async function openedGroup(panel: Locator, name: string): Promise<Locator> {
   return foldPart(panel, name);
 }
 
-/** fu32-a's screens at one size: each short label beside its Stepper or choices, and the part around it. */
+/** fu32-a's screens at one size: each short label beside its Step or choices, and the part around it. */
 async function stepperRowScreens(sweep: Sweep, page: Page, fireball: string): Promise<void> {
   // The Monsters panel's place card: How many.
   await closeSheets(page);
@@ -8908,7 +8908,7 @@ export function panelGroupTests(): void {
 
 /** Follow-up batch 32's roots, which the sizes' sweep never reaches. */
 export function fu32Tests(): void {
-  test(`fu32-a. a short label stands beside its Stepper or choices wherever both fit: the Monsters place card's How many, an area's group save's Slot level, and a companion's It is in Add a companion and its token's Companion group, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px (FU31-STEPPER-ROWS)`, async () => {
+  test(`fu32-a. a short label stands beside its Step or choices wherever both fit: the Monsters place card's How many, an area's group save's Slot level, and a companion's It is in Add a companion and its token's Companion group, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px (FU31-STEPPER-ROWS)`, async () => {
     await ops.endFight();
     const hound = uuidv7();
     const fireball = uuidv7();
