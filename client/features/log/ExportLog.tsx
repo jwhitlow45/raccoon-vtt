@@ -2,8 +2,9 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Dialog } from "../../components/Dialog.tsx";
 import { ErrorText } from "../../components/Field.tsx";
 import { Loading } from "../../components/Loading.tsx";
-import { Act, Acts, Line, Main } from "../../components/kinds/index.ts";
+import { Act, ActionRow, Leave, Main } from "../../components/kinds/index.ts";
 import { Help } from "../../components/Panel.tsx";
+import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { api, FileTooLargeError, logExportUrl, type LogRange } from "../../lib/api.ts";
 import { startDownload } from "../../lib/download.ts";
 import { theme } from "../../lib/theme.ts";
@@ -56,7 +57,7 @@ export function ExportLog(props: { onClose(): void }) {
   const urlRef = useRef<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const openRef = useRef(true);
-  const largeRef = useRef<HTMLDivElement>(null);
+  const readyRef = useRef<HTMLDivElement>(null);
   const tz = deviceTimeZone();
   const ids = useId();
 
@@ -92,9 +93,9 @@ export function ExportLog(props: { onClose(): void }) {
     [],
   );
 
-  // The note and its Download can open below the sheet's fold on a phone, so they scroll into view.
+  // What a row adds for its file can open below the sheet's fold on a phone, so it scrolls into view.
   useEffect(() => {
-    if (job.kind === "large") largeRef.current?.scrollIntoView({ block: "nearest" });
+    if (job.kind === "large" || job.kind === "made") readyRef.current?.scrollIntoView({ block: "nearest" });
   }, [job]);
 
   const run = async (key: string, range: LogRange) => {
@@ -133,6 +134,17 @@ export function ExportLog(props: { onClose(): void }) {
     }
   };
 
+  /** Back to the plain list, without the file. The focus goes to the Export that asked for it, since Cancel goes with its row. */
+  const cancel = (exportId: string) => {
+    if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+    urlRef.current = null;
+    setShareFailed(false);
+    setJob({ kind: "idle" });
+    document.getElementById(exportId)?.focus();
+  };
+  // What a file's row adds goes again with Cancel, and another evening's Export comes up under the finger.
+  const guard = usePressGuard([job.kind === "made" || job.kind === "large" ? job.key : ""]);
+
   const busy = job.kind === "busy";
   const row = (key: string, index: number, label: string, range: LogRange) => {
     const mine = job.kind !== "idle" && job.key === key;
@@ -151,20 +163,25 @@ export function ExportLog(props: { onClose(): void }) {
         </div>
         {mine && job.kind === "error" ? <ErrorText>{job.message}</ErrorText> : null}
         {mine && job.kind === "large" ? (
-          <div ref={largeRef}>
-            <LargeFile href={job.href} />
+          <div ref={readyRef}>
+            <LargeFile href={job.href} onCancel={() => cancel(buttonId)} />
           </div>
         ) : null}
         {mine && job.kind === "made" ? (
-          <div style={{ display: "grid", gap: theme.space(1) }}>
-            <Acts>
-              {job.made.share ? (
-                <Main busy={sharing} busyWords="Sharing" onClick={() => void share(job.made.file)}>
-                  Save or share
-                </Main>
-              ) : null}
-              <Act onClick={() => startDownload(job.made.url, job.made.file.name)}>Download</Act>
-            </Acts>
+          <div ref={readyRef} style={{ display: "grid", gap: theme.space(1) }}>
+            <ActionRow
+              act={<Act onClick={() => startDownload(job.made.url, job.made.file.name)}>Download</Act>}
+              {...(job.made.share
+                ? {
+                    leave: <Leave onClick={() => cancel(buttonId)}>Cancel</Leave>,
+                    main: (
+                      <Main busy={sharing} busyWords="Sharing" onClick={() => void share(job.made.file)}>
+                        Save or share
+                      </Main>
+                    ),
+                  }
+                : null)}
+            />
             <Help>{job.made.share ? `Ready: ${job.made.file.name}.` : `Saved ${job.made.file.name} to your downloads.`}</Help>
             {shareFailed ? <ErrorText>Sharing did not work here. Use Download instead.</ErrorText> : null}
           </div>
@@ -182,7 +199,7 @@ export function ExportLog(props: { onClose(): void }) {
         {list.kind === "error" ? <ErrorText>{list.message}</ErrorText> : null}
         {list.kind === "ready" && list.lines === 0 ? <Help>The log is empty, so there is nothing to export yet.</Help> : null}
         {list.kind === "ready" && list.lines > 0 ? (
-          <ul aria-label="Sessions" style={{ listStyle: "none", margin: 0, padding: 0 }}>
+          <ul {...guard} aria-label="Sessions" style={{ listStyle: "none", margin: 0, padding: 0 }}>
             {list.sessions.map((s, i) => row(sessionKey(s), i, sessionLabel(s), sessionRange(s)))}
             {list.next !== null ? (
               <li style={{ display: "grid", gap: theme.space(1), justifyItems: "start", padding: `${theme.space(2)}px 0`, borderTop: `${theme.line.border}px solid ${theme.color.border}` }}>
@@ -202,13 +219,11 @@ export function ExportLog(props: { onClose(): void }) {
 }
 
 /** A log too large to hold in the page: the browser's own download streams it to disk, and the server names it. */
-function LargeFile(props: { href: string }) {
+function LargeFile(props: { href: string; onCancel(): void }) {
   return (
     <div style={{ display: "grid", gap: theme.space(1) }}>
       <Help>{LARGE_FILE_NOTE}</Help>
-      <Line>
-        <Main onClick={() => startDownload(props.href)}>Download</Main>
-      </Line>
+      <ActionRow leave={<Leave onClick={props.onCancel}>Cancel</Leave>} main={<Main onClick={() => startDownload(props.href)}>Download</Main>} />
     </div>
   );
 }

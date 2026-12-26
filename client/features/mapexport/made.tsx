@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Act, Line, Main, Part, Together, type Choice } from "../../components/kinds/index.ts";
+import { Act, ActionRow, Main, Part, Together, type Choice } from "../../components/kinds/index.ts";
 import { Help, Note, Section } from "../../components/Panel.tsx";
 import type { ExportView } from "./content.ts";
 import type { FloorsChoice } from "./everyFloor.ts";
@@ -67,11 +67,11 @@ export function MadeFile(props: { made: Made; cell: string }) {
       {made.notes.map((n) => (
         <Help key={n}>{n}</Help>
       ))}
-      <Line>
-        {/* Where the device has no share sheet, Download is the one way to save. */}
-        <Main {...(made.share ? { disabled: sharing, onClick: () => void share() } : file)}>{made.share ? "Save or share" : "Download"}</Main>
-        {made.share ? <Act {...file}>Download</Act> : null}
-      </Line>
+      {/* Where the device has no share sheet, Download is the one way to save. */}
+      <ActionRow
+        act={made.share ? <Act {...file}>Download</Act> : undefined}
+        main={<Main {...(made.share ? { disabled: sharing, onClick: () => void share() } : file)}>{made.share ? "Save or share" : "Download"}</Main>}
+      />
       {shareFailed ? <Note>Sharing did not work here. Use Download instead.</Note> : null}
     </>
   );

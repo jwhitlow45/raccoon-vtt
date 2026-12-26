@@ -486,7 +486,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/handouts/HandoutViewer.tsx", sites: 9, ...LOG },
   { file: "client/features/handouts/HandoutsSection.tsx", sites: 18, ...LOG },
   { file: "client/features/handouts/pdf/JobBlock.tsx", sites: 19, ...LOG },
-  { file: "client/features/log/ExportLog.tsx", sites: 7, ...LOG },
+  { file: "client/features/log/ExportLog.tsx", sites: 9, ...LOG },
   // Joining and members
   { file: "client/features/dm/Access.tsx", sites: 32, ...MEMBERS },
   { file: "client/features/dm/JoinRequests.tsx", sites: 8, ...MEMBERS },
