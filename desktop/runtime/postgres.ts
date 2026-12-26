@@ -629,12 +629,12 @@ export class Cluster {
    * started or saw the file name (known), whether the file is now gone,
    * unreadable or names another: a postmaster whose postmaster.pid is gone
    * or names another ends itself within a minute (RecheckDataDirLockFile).
-   * Nor is one killed beside the running postmaster the file names: that
-   * is a child it has just forked, which carries its command line until it
-   * renames itself, or on Windows the cmd.exe it runs under, which ends
-   * with it. Only an exact one that is none of these, while the file can be
-   * read and names none that runs, is killed, since it has launched no
-   * children yet. Every pid signalled is one the listing has just shown to
+   * Nor is one killed beside a running postmaster the file names or this
+   * process knows: that is a child it has just forked, which carries its
+   * command line until it renames itself, or on Windows the cmd.exe it runs
+   * under, which ends with it. Only an exact one that is none of these,
+   * while the file can be read and names none that runs, is killed, since it
+   * has launched no children yet. Every pid signalled is one the listing has just shown to
    * be exactly this folder's postmaster, never one on the file's word
    * alone. A process that only may be one is never signalled, and the end
    * can't be confirmed while it runs.
@@ -657,7 +657,8 @@ export class Cluster {
     const found = await this.postmasters();
     const named = await this.pidFileNames();
     const namedRow = found.find((p) => p.exact && p.pid === named);
-    const namedRuns = namedRow !== undefined;
+    // A remembered one still running has children as the named one has, though its postmaster.pid is gone or names another.
+    const parentRuns = namedRow !== undefined || found.some((p) => p.exact && this.spares(p));
     if (named === "unknown" && found.some((p) => p.exact)) this.cantConfirm("postmaster.pid can't be read, so no PostgreSQL process is signalled");
     let signalled: number | null = null;
     type Stop = { pid: number; mode: "fast" | "immediate"; again: boolean; exact: boolean; stamp: number | null };
@@ -686,7 +687,7 @@ export class Cluster {
         stop = due(row);
         continue;
       }
-      if (named === "unknown" || this.spares(row) || namedRuns) continue;
+      if (named === "unknown" || parentRuns) continue;
       try {
         process.kill(pid, "SIGKILL");
       } catch (err) {

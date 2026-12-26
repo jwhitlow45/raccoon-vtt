@@ -930,6 +930,7 @@ describe("a start", { skip: posixOnly }, () => {
       const seen = listings;
       await until("two passes without the file", () => listings >= seen + 2 || stopped);
       assert.equal(isAlive(child), true, "a postmaster the file once named is never killed");
+      assert.equal(forked.signalCode, null, "nor is the child it forked, while it runs with its file gone");
       assert.equal(stopped, false);
     } finally {
       // It ends as a postmaster in immediate mode does once its children have, and a failed check above leaves nothing running for the tests after.
