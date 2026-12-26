@@ -12,6 +12,7 @@ import { busyButton, assertCanvasAt, namedId, barControl, ConsoleWatch, openPage
 import { foldLine, foldValue, openGroup, previewAs } from "./helpers/groups.ts";
 import { outlinerRow } from "./helpers/outliner.ts";
 import { chipsReady, pressSettled } from "./helpers/pressAgain.ts";
+import { openTracker } from "./helpers/tracker.ts";
 
 /**
  * The combat flow (docs/design/design-v1-combat-flow.md section 8) on the real
@@ -102,15 +103,6 @@ async function setUp(page: Page, cdp: CDPSession, view: { width: number; height:
   await openPage(page, `${server.origin}/r/${run.roomId}`);
   await page.getByRole("status", { name: "Connected" }).first().waitFor();
   await page.locator(".konvajs-content").first().waitFor();
-}
-
-/** Opens the tracker: the side panel's tab from 900 layout px up, else the turn strip's button that opens its sheet. */
-async function openTracker(page: Page): Promise<Locator> {
-  const tab = page.getByRole("tab", { name: "Initiative" });
-  if ((await tab.count()) > 0 && (await tab.first().isVisible())) await tab.first().click();
-  else await page.getByRole("button", { name: /^Initiative, round/ }).first().click();
-  await turnBox(page).waitFor();
-  return page.locator("[data-round-section]").first();
 }
 
 /** What holds the round and the turn buttons: the panel's foot in a phone's sheet tall enough for it, else the round header. */

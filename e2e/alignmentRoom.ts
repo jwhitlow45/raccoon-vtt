@@ -35,6 +35,7 @@ import { pressScene, pressSettled, removeTwice } from "./helpers/pressAgain.ts";
 import { dismissToasts } from "./helpers/toasts.ts";
 import { bonusPopover } from "./helpers/typedBonus.ts";
 import { SCENE_GROUP_NAMES } from "./helpers/sceneGroups.ts";
+import { openTracker } from "./helpers/tracker.ts";
 import { floorRoot, LINK_PANE_ATTR } from "../client/features/floors/ids.ts";
 import { framesFor, silentFrames } from "../shared/audio/mp3Testutil.ts";
 
@@ -2712,15 +2713,6 @@ async function alertCard(page: Page, name: string | RegExp, opts: { optional?: b
   await summary.click();
   // A summary can restore the column or open Alerts. The named group is reachable in either place.
   return (await appears(inColumn)) ? inColumn : null;
-}
-
-/** The tracker: the side panel's tab from 900 layout px up, else the sheet the turn strip's button opens. */
-async function openTracker(page: Page): Promise<Locator> {
-  const tab = page.getByRole("tab", { name: "Initiative" });
-  if (await visible(tab)) await tab.first().click();
-  else await page.getByRole("button", { name: /^Initiative, round/ }).first().click();
-  await page.locator(TURN_BOX).first().waitFor();
-  return page.locator("[data-round-section]").first();
 }
 
 /** A creature's Uses group in its tracker row's options, opened. */

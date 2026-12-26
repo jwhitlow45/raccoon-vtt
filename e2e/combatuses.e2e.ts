@@ -13,6 +13,7 @@ import { loadMonsters, monsterActor, type SrdMonster } from "#shared/srd/monster
 import { blockOf, customMonster } from "#shared/testutil.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { dismissToasts } from "./helpers/toasts.ts";
+import { openTracker } from "./helpers/tracker.ts";
 import { wrappedButtons } from "./helpers/wraps.ts";
 import { alignmentLines, measureAlignment, toastsUnderCards } from "./helpers/alignment.ts";
 import { namedId, barControl, ConsoleWatch, expandBar, OpSocket, openPage, openSideTab, pressFit, Shots, sideTabName, SocketWatch, startServer, tapCell, untilReady, waitFor, TURN_BOX, trackerFold, type Server } from "./harness.ts";
@@ -172,15 +173,6 @@ async function turnTo(entryId: string): Promise<void> {
   await waitFor("the phone sees the turn", () => (phoneSocket.state?.encounter?.activeEntryId === entryId ? true : null));
   // This turn's cards stand where the last turn's did.
   await pressSettled();
-}
-
-/** Opens the tracker: the side panel's tab from 900 layout px up, else the turn strip's button that opens its sheet. */
-async function openTracker(page: Page): Promise<Locator> {
-  const tab = page.getByRole("tab", { name: "Initiative" });
-  if ((await tab.count()) > 0 && (await tab.first().isVisible())) await tab.first().click();
-  else await page.getByRole("button", { name: /^Initiative, round/ }).first().click();
-  await page.locator(TURN_BOX).first().waitFor();
-  return page.locator("[data-round-section]").first();
 }
 
 /** Puts away a phone's open sheets, which would take a tap meant for the map. */
