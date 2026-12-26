@@ -7,7 +7,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { uuidv7 } from "#shared/ids.ts";
 import type { RoomState } from "#shared/model.ts";
 import { theme } from "../client/lib/theme.ts";
-import { ConsoleWatch, openPage, OpSocket, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, openPage, openSideTab, OpSocket, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { foldLine, openGroup } from "./helpers/groups.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 
@@ -137,13 +137,17 @@ async function inView(control: Locator): Promise<boolean> {
 async function join(name: string): Promise<BrowserContext> {
   const context = await browser.newContext(PHONE);
   others.push(context);
+  await joinAs(context, name);
+  return context;
+}
+
+async function joinAs(context: BrowserContext, name: string): Promise<void> {
   const headers = { Origin: server.origin, "content-type": "application/json" };
   const joined = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
   assert.ok(joined.ok(), `joining answered ${joined.status()}`);
   const { ticket } = (await joined.json()) as { ticket: string };
   const done = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name, color: "#30a46c" } });
   assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-  return context;
 }
 
 type Targets = { small: string[]; close: string[]; cut: string[]; seen: number };
@@ -490,6 +494,61 @@ describe("the room's screens in the new controls", { timeout: 900_000 }, () => {
     }
     if (listed.length > 0) console.log(`at 130%:\n${listed.join("\n")}`);
     assert.deepEqual(wrong, []);
+  });
+
+  test("cr-6. a DM's page without a connection, whose device joined as a player meanwhile, loads anew and shows and sends nothing the DM wrote", async () => {
+    const headers = { Origin: server.origin, "content-type": "application/json" };
+    const dmPath = `${server.origin}/api/rooms/${run.roomId}/dm`;
+    const { token } = (await (await dmContext.request.post(`${dmPath}/invite`, { headers, data: {} })).json()) as { token: string };
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    others.push(context);
+    assert.ok((await context.request.post(`${dmPath}/redeem`, { headers, data: { token, name: "Cora" } })).ok(), "Cora is a DM");
+    const page = await context.newPage();
+    // One page of the browser loses the room, and the others keep it.
+    await page.addInitScript(() => {
+      const g = globalThis as unknown as { WebSocket: new (url: string, protocols?: string[]) => { close(): void }; cut?: boolean; open: { close(): void }[] };
+      const Real = g.WebSocket;
+      g.open = [];
+      g.WebSocket = new Proxy(Real, {
+        construct: (_target, [url, protocols]: [string, string[] | undefined]) => {
+          const socket = new Real(g.cut ? "ws://127.0.0.1:9" : url, protocols);
+          g.open.push(socket);
+          return socket;
+        },
+      });
+    });
+    await openPage(page, `${server.origin}/r/${run.roomId}`);
+    await page.getByRole("status", { name: "Connected" }).first().waitFor();
+    await page.evaluate(() => {
+      const g = globalThis as unknown as { cut: boolean; open: { close(): void }[]; coras: boolean };
+      g.coras = g.cut = true;
+      for (const socket of g.open) socket.close();
+    });
+    await page.getByRole("status", { name: /^Reconnecting/ }).first().waitFor();
+    await openSideTab(page, "Chat");
+    const words = "the duke is in the cellar";
+    const box = page.getByRole("textbox", { name: "Message" });
+    await box.fill(words);
+    await box.press("Enter");
+    await page.getByText(words).first().waitFor();
+
+    const { devices } = (await (await dmContext.request.get(`${dmPath}/devices`)).json()) as { devices: { sessionId: string; memberId: string }[] };
+    const cora = devices.find((d) => state().members[d.memberId]?.name === "Cora");
+    assert.ok(cora, `Cora's device among ${JSON.stringify(devices)}`);
+    const signedOut = await dmContext.request.delete(`${dmPath}/devices/${encodeURIComponent(cora.sessionId)}`, { headers: { Origin: server.origin } });
+    assert.ok(signedOut.ok(), `signing Cora's device out answered ${signedOut.status()}`);
+    await joinAs(context, "Cole");
+    await page.evaluate(() => {
+      (globalThis as unknown as { cut: boolean }).cut = false;
+    });
+    await waitFor("the page loaded anew", () => page.evaluate(() => ((globalThis as unknown as { coras?: boolean }).coras ? null : true)).catch(() => null), 60_000);
+    await page.getByRole("status", { name: "Connected" }).first().waitFor();
+    await openSideTab(page, "Chat");
+    await page.getByRole("textbox", { name: "Message" }).waitFor();
+    await pressSettled();
+    assert.equal(await page.getByText(words).count(), 0, "Cole's page shows what Cora wrote");
+    assert.ok(!JSON.stringify(state().log ?? "").includes(words), "the room got what Cora wrote");
+    assert.equal(await page.getByRole("tab", { name: /^DM/ }).count(), 0, "Cole has no DM panel");
   });
 
   test("cr-5. the DM's page logged no error", () => {

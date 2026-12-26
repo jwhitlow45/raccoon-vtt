@@ -35,8 +35,8 @@ type Live = { room: RoomStore; actions: RoomActions };
  * (design section 14.1). `me` is the caller's member and role from GET
  * /api/rooms/:id/me, which RoomRoute already asked before choosing this
  * page over the join page. It shapes the UI until the snapshot's own `you`
- * arrives. `onOtherMember` asks who the device is again, once the
- * room answers it as someone else, which makes both anew.
+ * arrives. `onOtherMember` loads the page anew, once the room answers
+ * this device as someone else.
  *
  * Both are made in an effect, not during render, so React's development
  * double mount tears down the first pair cleanly instead of leaving a

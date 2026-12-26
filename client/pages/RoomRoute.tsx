@@ -26,8 +26,19 @@ type State =
   | { kind: "join"; roomName: string; joinMode: JoinMode }
   /** `roomName` is known from GET /me, or from the join page that came before. */
   | { kind: "room"; me: Me; roomName: string }
+  /** The open room was answered as another member: the page is about to load anew. */
+  | { kind: "other" }
   | { kind: "missing" }
   | { kind: "error"; message: string };
+
+/** What this tab keeps under the room alone, such as a spell's question on its way, was the first member's. */
+function dropTabDrafts(roomId: string): void {
+  try {
+    for (const key of Object.keys(sessionStorage)) if (key.startsWith("rvtt.") && key.endsWith(`.${roomId}`)) sessionStorage.removeItem(key);
+  } catch {
+    // Storage is blocked, so nothing was kept.
+  }
+}
 
 /**
  * `/r/:roomId`. A device that already holds a grant goes straight in, since
@@ -83,10 +94,18 @@ export function RoomRoute(props: { roomId: string; link: LinkPassword | null }) 
     };
   }, [roomId, attempt]);
 
-  const askAgain = useCallback(() => {
-    setState({ kind: "checking" });
-    setAttempt((n) => n + 1);
-  }, []);
+  /*
+   * The whole page loads anew, not only the room: lists of images, a player
+   * link and more live in the page's memory and are the first member's. It
+   * waits until the room is gone from the page, whose upload would ask
+   * whether to leave.
+   */
+  const otherMember = useCallback(() => setState({ kind: "other" }), []);
+  useEffect(() => {
+    if (state.kind !== "other") return;
+    dropTabDrafts(roomId);
+    location.assign(roomPath(roomId));
+  }, [state.kind, roomId]);
 
   // A refusal that shows the DM changed how new players join: read it again and show that mode's cards.
   function refreshMode() {
@@ -104,6 +123,7 @@ export function RoomRoute(props: { roomId: string; link: LinkPassword | null }) 
 
   switch (state.kind) {
     case "checking":
+    case "other":
       return <Page><p style={{ color: theme.color.textMuted }}>Opening room {formatRoomId(roomId)}…</p></Page>;
     case "join":
       return (
@@ -142,7 +162,7 @@ export function RoomRoute(props: { roomId: string; link: LinkPassword | null }) 
               </div>
             }
           >
-            <LiveRoom roomId={roomId} me={state.me} onOtherMember={askAgain} />
+            <LiveRoom roomId={roomId} me={state.me} onOtherMember={otherMember} />
           </Suspense>
         </LoadBoundary>
       );
@@ -169,7 +189,10 @@ export function RoomRoute(props: { roomId: string; link: LinkPassword | null }) 
             <Button
               variant="primary"
               block
-              onClick={askAgain}
+              onClick={() => {
+                setState({ kind: "checking" });
+                setAttempt((n) => n + 1);
+              }}
             >
               Try again
             </Button>
