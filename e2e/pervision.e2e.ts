@@ -1821,7 +1821,7 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
         try {
           await page.goto(`${server.origin}/r/${run.roomId}`);
           await page.getByRole("status", { name: "Connected" }).first().waitFor();
-          let field = page.getByLabel("Total Rowan rolled", { exact: true });
+          let field = page.getByLabel("Own dice: total Rowan rolled", { exact: true });
           if (who === "dm") {
             await openSideTab(page, "Characters");
             const characters = page.getByRole("tabpanel", { name: sideTabName("Characters") });

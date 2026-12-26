@@ -1321,7 +1321,7 @@ function CreatureAnswer(props: {
                   <TypeAlone
                     id={totalId}
                     ref={field}
-                    aria-label={`Total ${name} rolled`}
+                    aria-label={`Own dice: total ${name} rolled`}
                     value={text}
                     inputMode="numeric"
                     enterKeyHint="send"

@@ -753,7 +753,7 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
       if (!portaled && !(await card(player).isVisible())) {
         // With its roll row the card no longer fits the column on its side, so it folds behind the Roll asked row, mounted with
         // what was typed (docs/design/design-v1-roll-request.md 5.7). The row's tap brings it up, and the field takes focus again.
-        assert.equal(await markup.locator('input[aria-label="Total Thorn rolled"]').inputValue(), "16", `${label}: the folded card lost the total`);
+        assert.equal(await markup.locator('input[aria-label="Own dice: total Thorn rolled"]').inputValue(), "16", `${label}: the folded card lost the total`);
         await player.getByRole("button", { name: /^Roll asked/ }).tap();
         await card(player).waitFor();
         await card(player).getByLabel("Total Thorn rolled").focus();
@@ -761,7 +761,7 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
       assert.equal(await card(player).getByLabel("Total Thorn rolled").inputValue(), "16", `${label}: the typed total is gone`);
       assert.ok(await card(player).getByRole("radio", { name: "Strength" }).isChecked(), `${label}: the chosen roll is gone`);
       const focus = await player.evaluate(() => (globalThis as unknown as { document: { activeElement: El | null } }).document.activeElement?.getAttribute("aria-label") ?? null);
-      assert.equal(focus, "Total Thorn rolled", `${label}: focus left the Total field`);
+      assert.equal(focus, "Own dice: total Thorn rolled", `${label}: focus left the Total field`);
     }
     await shots.take(player, "playerphone-card-after-turning");
     await card(player).getByRole("button", { name: /^Send / }).tap();

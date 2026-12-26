@@ -804,7 +804,7 @@ describe("raccoon-vtt roll requests on phones", { timeout: 300_000 }, () => {
     await thorn.focus();
     await roll(first, bob);
     await player.getByLabel("Total Bob rolled").waitFor({ state: "detached" });
-    assert.equal(await activeLabel(), "Total Thorn rolled", "a sibling's result left focus on the unchanged row");
+    assert.equal(await activeLabel(), "Own dice: total Thorn rolled", "a sibling's result left focus on the unchanged row");
     await closeAll();
 
     const second = await ask2();
