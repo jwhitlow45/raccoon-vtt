@@ -221,6 +221,7 @@ class Page {
       first: () => ({ fit: this.#first(this.#sight(true), true), bars: this.bars }),
     });
     this.#spot.at = sent?.spot ?? null;
+    if (own.unmoved && sent) this.#own.sends(sent.spot);
     return sent;
   }
 
@@ -712,7 +713,7 @@ test("the turn's switch of floor takes neither the players' maps nor the table d
 });
 
 test("after a turn's pan a zoom by hand sends one place and one zoom wherever the creature stands, and a drag, a fit, Bring everyone here or a saved place shares the DM's map again", () => {
-  const seen = { zooms: 0, slips: 0, unmoved: 0, shares: 0, floors: 0 };
+  const seen = { zooms: 0, slips: 0, unmoved: 0, shares: 0, floors: 0, places: 0 };
   for (let seed = 1; seed <= 1500; seed++) {
     const r = rng(seed);
     const base = table(r, true);
@@ -730,7 +731,11 @@ test("after a turn's pan a zoom by hand sends one place and one zoom wherever th
       for (const out of others) assert.deepEqual(out, plain, `seed ${seed}: ${what}`);
       return plain;
     };
-    same("before the turn");
+    /** The place the others are sent, or null for none. */
+    const placeOf = (out: Outgoing | null | undefined) => (out && !out.whole ? focusFromStage(out.live, out.clear) : null);
+    const place = placeOf(same("before the turn"));
+    const { bounds } = state.scenes.ground!;
+    const onMap = ({ x, y }: Point) => x >= 0 && y >= 0 && x <= bounds.w && y <= bounds.h;
     const stood = pages.map((dm) => dm.camera);
     for (const dm of pages) dm.turn("lurker");
     // Where the creature was in sight already there was no pan.
@@ -763,7 +768,12 @@ test("after a turn's pan a zoom by hand sends one place and one zoom wherever th
         dm.commit();
       }
       const what = trail.join();
-      same(what);
+      const now = placeOf(same(what));
+      // Off the scene the place gives way, since a zoom in would leave the others nothing of it to see.
+      if (place && now && onMap(place)) {
+        assert.ok(Math.hypot(now.x - place.x, now.y - place.y) < 1e-6, `seed ${seed}: ${what}: from ${place.x}, ${place.y} to ${now.x}, ${now.y}`);
+        seen.places++;
+      }
       if (how === "slip") {
         assert.deepEqual(pages[0]!.theirs, before, `seed ${seed}: ${what}`);
         seen.slips++;
@@ -788,7 +798,7 @@ test("after a turn's pan a zoom by hand sends one place and one zoom wherever th
       seen.shares++;
     }
   }
-  for (const [what, least] of Object.entries({ zooms: 2000, slips: 500, unmoved: 500, shares: 1500, floors: 500 })) assert.ok(seen[what as keyof typeof seen] > least, `${what}: ${JSON.stringify(seen)}`);
+  for (const [what, least] of Object.entries({ zooms: 2000, slips: 500, unmoved: 500, shares: 1500, floors: 500, places: 3000 })) assert.ok(seen[what as keyof typeof seen] > least, `${what}: ${JSON.stringify(seen)}`);
 });
 
 describe("what goes out of a DM's map", () => {
@@ -1440,7 +1450,11 @@ test("whatever the DM and this app do in turn, a hand's move takes the others to
       trail.push(how);
       const what = `seed ${seed}: ${trail.join()}`;
       if (how === "hand") {
-        const had = pages.map((page) => page.place(page.others));
+        // A map nobody has moved went out with its spot in the middle, which the first view can stop short of.
+        const had = pages.map((page) => {
+          const out = page.stand.moved ? null : page.out();
+          return out && !out.whole ? focusFromStage(out.live, out.clear) : page.place(page.others);
+        });
         const zooms = pages.map((page) => page.others.scale);
         const moved = gesture(r, pages, aim(r, pages));
         pages.forEach((page, j) => {

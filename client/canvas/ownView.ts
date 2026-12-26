@@ -1,4 +1,4 @@
-import { cameraAt, cameraForView, clampScale, heldCamera, sameCamera, screenToView, type Camera, type Insets } from "../lib/camera.ts";
+import { cameraAt, cameraForView, clampScale, heldCamera, sameCamera, screenToView, type Camera, type Insets, type Point } from "../lib/camera.ts";
 import type { Grip } from "../lib/gestures.ts";
 import { toView, type Live, type View } from "../lib/view.ts";
 import { focusFromStage } from "../features/dm/camera.ts";
@@ -66,6 +66,8 @@ export class OwnView {
   #out: Camera | null = null;
   /** Whether a hand has moved the map since the scene opened. Only a hand's move says so, so a way to move it that forgets this class shows the others the party, never what the DM's screen came to. */
   #byHand = false;
+  /** The middle that went out of a map nobody has moved, which its first view stops short of near the map's edge and goes on from as the party walks. */
+  #spot: Point | null = null;
   /** Whether what the DM last did was to fit the whole map. Each of the others then fits it to its own screen, since a phone at the zoom of a DM's screen shows a part of it. */
   #whole = false;
 
@@ -81,8 +83,14 @@ export class OwnView {
     this.#turned = false;
     this.#out = to && by !== "opens" && !sameCamera(to.cam, to.out) ? to.out : null;
     if (by === "fits") return;
+    this.#spot = null;
     this.#byHand = by === "hand";
     this.#whole = this.#byHand && to?.whole === true;
+  }
+
+  /** A map nobody has moved has gone out with `spot` in its middle, or as all of the floor. */
+  sends(spot: Point | null): void {
+    this.#spot = spot;
   }
 
   /** What the others have while this map stands at `camera`. `first` is a first view by what every player knows, since this screen's can stand by more until a hand moves it: a creature the DM hid, its window, raised ground. */
@@ -115,7 +123,8 @@ export class OwnView {
       if (this.#left.floor !== floor || scale === was.scale) return !still;
       const within = clear(false);
       const middle = clearMiddle(live.viewport, within);
-      this.#left = { ...this.#left, camera: keep(cameraAt(middle, screenToView(was, middle), scale), was, within) };
+      const stand = this.#byHand || !this.#spot ? screenToView(was, middle) : toView(live.view, this.#spot);
+      this.#left = { ...this.#left, camera: keep(cameraAt(middle, stand, scale), was, within) };
       [this.#byHand, this.#whole] = [true, false];
       return true;
     }

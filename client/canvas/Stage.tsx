@@ -1255,7 +1255,9 @@ export function MapStage(props: {
   goesOutRef.current = (now, players) => {
     const { floor, live, clear, unmoved, whole } = ownView.read(placeRef.current(now));
     if (floor !== scene.id) return null;
-    return goesOut({ ...players, live, clear: clear(), unmoved, whole, first: () => ({ fit: firstSentRef.current(live.viewport), bars: insetsRef.current }) });
+    const out = goesOut({ ...players, live, clear: clear(), unmoved, whole, first: () => ({ fit: firstSentRef.current(live.viewport), bars: insetsRef.current }) });
+    if (unmoved && out) ownView.sends(out.spot);
+    return out;
   };
   // Before the camera layer's own effects, which send (features/dm/CameraLayer.tsx).
   useLayoutEffect(() => {
