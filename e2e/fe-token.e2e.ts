@@ -7,8 +7,9 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { uuidv7 } from "#shared/ids.ts";
 import type { Actor } from "#shared/model.ts";
 import { EMPTY_PC_STATS } from "#shared/rules/pcStats.ts";
-import { barControl, ConsoleWatch, expandBar, hpApply, hpWay, multiSelect, openPage, openSideTab, OpSocket, pagePoint, pressFit, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { barControl, ConsoleWatch, expandBar, hpApply, hpWay, hpWayBox, multiSelect, openPage, openSideTab, OpSocket, pagePoint, pressFit, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { openGroup } from "./helpers/groups.ts";
 
 /**
  * One creature's screens, its token's card, the Token panel and a
@@ -38,8 +39,8 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  * - 11: on the smallest phone at 130% a question shows its first line as it
  *   opens, not its buttons alone.
  * - 12: on a phone held sideways, in a fight and out of one, Mark dead ends
- *   the line with the HP, the field and Damage show whole at rest, and with
- *   a number typed every button that takes it does.
+ *   the line with the HP, and the field, Apply and what shows the ways are
+ *   whole at rest and with a number typed.
  * - 13: once a question closes by itself, a press on its way to it lands on
  *   nothing, one elsewhere counts, and so with the keyboard.
  * - 14: on a phone held sideways, numbers too long to share their line with
@@ -460,8 +461,12 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
           if (size !== WIDE) continue;
           assert.equal(await block(at).getAttribute("aria-expanded"), "false");
           assert.match(await block(at).innerText(), who === BOSS ? /CR 1, \d attacks?/ : /Level \d+/);
-          const reaction = await at.getByRole("switch", { name: "Reaction used", exact: true }).boundingBox();
-          if (reaction !== null) assert.ok(reaction.y + reaction.height <= size.height, `${who.name}'s Reaction ends at ${reaction.y + reaction.height}, ${where}`);
+          // Only a fight brings the switch.
+          const reaction = at.getByRole("switch", { name: "Reaction used", exact: true });
+          if ((await reaction.count()) > 0) {
+            const box = (await reaction.boundingBox())!;
+            assert.ok(box.y + box.height <= size.height, `${who.name}'s Reaction ends at ${box.y + box.height}, ${where}`);
+          }
         }
         await reopenAt(size);
         const y = await top(await openCharacter());
@@ -525,6 +530,8 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
     await dm.waitForTimeout(PAST);
     await pencil.click();
     const lineColor = () => panel.locator("[data-quick-band]").evaluate((el) => (globalThis as unknown as { getComputedStyle(e: unknown): { borderBottomColor: string } }).getComputedStyle(el).borderBottomColor);
+    // Shut, the panel is hardly taller than its room.
+    await openGroup(panel, "Stat block");
     assert.match(await lineColor(), /, 0\)$/, "at rest");
     await dm.mouse.move(1260, 700);
     await dm.mouse.wheel(0, 300);
@@ -742,7 +749,7 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
     }
   });
 
-  test("fe10token-12. on a phone held sideways the line with the HP names the field and ends with Mark dead, the field and Apply show whole at rest, and so does the frame once a number is typed", async () => {
+  test("fe10token-12. on a phone held sideways the line with the HP names the field and ends with Mark dead, the field and Apply show whole at rest, and so do its ways once a number is typed", async () => {
     await clearConditions();
     const failed: string[] = [];
     const insets = { top: 0, left: 47, right: 47, bottom: 21 };
@@ -783,6 +790,8 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
             if (!short && view.width < 932) failed.push(`${at}: the card is not short`);
             if ((await card.getByRole("heading", { name: "Hit Points", exact: true }).count()) !== (short ? 0 : 1)) failed.push(`${at}: the line "Hit Points" ${short ? "takes room" : "is gone"}`);
             if (short && (await card.getByRole("group", { name: /HP \d+\/21/ }).locator("[data-rest-field]").count()) !== 1) failed.push(`${at}: the line with the HP does not name the field`);
+            // A short card's height goes to the field and Apply, so one box before them holds the ways (canvas/barButtons.ts cardWaysForm).
+            const ways: [string, Locator][] = short ? [["the box of the ways", hpWayBox(card)]] : [["Damage", hpWay(card, "Damage")], ["Set", hpWay(card, "Set")]];
             // In a fight on the smallest one the card is shorter than its header, that line and the field together.
             if (!(fight && view.width === 480)) await need("at rest", [["the field", field], ["Apply", hpApply(card)]]);
             const [words, mark, rows] = [(await line.locator("[data-vitals-part]").last().boundingBox())!, (await dead.boundingBox())!, (await field.boundingBox())!];
@@ -794,7 +803,7 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
             await field.tap();
             await page.keyboard.type("3");
             await page.waitForTimeout(400);
-            await need(`with a number, scrolled ${await scrolled()} px`, [["the field", field], ["Damage", hpWay(card, "Damage")], ["Set", hpWay(card, "Set")], ["Apply", hpApply(card)]]);
+            await need(`with a number, scrolled ${await scrolled()} px`, [["the field", field], ...ways, ["Apply", hpApply(card)]]);
             await shots.take(page, `fe10token-sideways-${at}-typed`);
             await page.context().close();
           }
@@ -875,7 +884,7 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
       await field.evaluate((el) => (el as unknown as { setAttribute(n: string, v: string): void }).setAttribute("data-same", ""));
       for (const [temp, where, order] of [
         [1_234, "under", ["Apply", "Mark dead"]],
-        [0, "beside", ["Mark dead", "Damage", "HP change", "Apply"]],
+        [0, "beside", ["Mark dead", "What the number does: Damage", "HP change", "Apply"]],
       ] as const) {
         await hp(12_345, temp);
         await stands(where);

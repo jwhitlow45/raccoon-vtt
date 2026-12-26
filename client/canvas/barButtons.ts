@@ -227,7 +227,7 @@ export const REST_FIELD_MIN = 56;
 export const REST_FIELD_ROOM = 120;
 
 /**
- * How the strip shows which way a number goes: every way in the entry's
+ * How the bar shows which way a number goes: every way in the entry's
  * frame, on a row of its own over the field, or one box before the field
  * that shows the way and opens the others, with its word or with its sign
  * alone (components/kinds/ChooseFolded.tsx).
@@ -249,6 +249,18 @@ export function waysForm(input: { layout: Size; free: Box; access: "all" | "rela
   const line = oneLineWidth(waysOf(input.access).map((w) => w.label), measure("0", theme.font.body14, theme.weight.strong));
   if (row >= line && expandOffered({ ...input, ways: true })) return "frame";
   return row >= WORD_ROW ? "word" : "sign";
+}
+
+/**
+ * The form an open card takes, by its width in layout px. A short card
+ * (barShort) has no height for a row over the field: the frame there put
+ * the field and Apply under its foot. The frame beside them takes more than
+ * a phone's card is wide, so the box stands in their row, with its word
+ * down to the field's least width, since nothing follows Apply there.
+ */
+export function cardWaysForm(card: { short: boolean; width: number }): WaysForm {
+  if (!card.short) return "frame";
+  return card.width - FRAME_SIDES >= WORD_ROW - REST_FIELD_ROOM + REST_FIELD_MIN ? "word" : "sign";
 }
 
 /** The passing actions, newest first, which take Roll's place in the strip while one applies (docs/design/design-v1-bar-compact.md 3.3). */

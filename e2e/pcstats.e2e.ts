@@ -416,6 +416,8 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
 
   test("2. the DM's device shows the totals, and Cy's has none of the block", async () => {
     const panel = await showBree(dm);
+    // The block starts shut on every device (features/tokens/panelFolds.ts).
+    await openGroup(panel, "Stat block");
     await panel.locator("[data-pc-stats]").getByText("Stealth +9").filter({ visible: true }).waitFor();
     assert.match(await savesLine(dm), /DEX \+6/);
     await shots.take(dm, "pcstats-dm-panel");

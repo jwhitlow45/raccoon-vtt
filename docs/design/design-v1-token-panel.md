@@ -732,3 +732,7 @@ The stat block section lists no proficiencies in text. Its ability grid outlines
 ## As built: the stat block on one line (D-261226-629)
 
 The stat block starts shut at every size, on one line with what counts of it: "Level 5, PB +3" for a character, "CR 3, 3 attacks" for a monster. Conditions and Reaction stand right under it, in the first view at 1440 x 900 and 1280 x 720. The device remembers it open or shut twice: once for characters and once for monsters (`statBlock` and `monster.statBlock` in `panelFolds.ts`), whoever views it. "Stat block" on the card opens it for that creature and leaves what is remembered alone, as in 3.4. Uses and rest starts shut too, on the character's level and its Hit Point Dice left. This replaces the default by the layout's size in 3.5 and the relation keys of `design-v1-token-panel-groups.md`.
+
+## As built: the HP entry on a short bar
+
+The entry is one row: a box that shows the way the number goes and opens the other three, then the field and Apply (`cardWaysForm`, barButtons.ts). In place of 3.3, where the mode buttons stood under the field. The frame of the four ways over the field put the field and Apply up to 54 px under the foot of the window at 844 x 390 at 130%. Beside them it would need a window wider than the 304 px it has.

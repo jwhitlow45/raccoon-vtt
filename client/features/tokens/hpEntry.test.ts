@@ -29,11 +29,11 @@ const { applySlot } = await import("../dice/apply.ts");
 const { tagKey } = await import("../dice/targets.ts");
 const { live } = await import("../../components/testing/live.ts");
 
-function render(access: "all" | "relative", vitals = { name: "Thorn", dead: false, max: 20 as number | undefined }, settings: { healRevives?: boolean } = {}, role: "dm" | "player" = "dm", rest?: HpRest): string {
+function render(access: "all" | "relative", vitals = { name: "Thorn", dead: false, max: 20 as number | undefined }, settings: { healRevives?: boolean } = {}, role: "dm" | "player" = "dm", rest?: HpRest, ways?: "frame" | "word" | "sign"): string {
   const target = oneTarget({ tokenId: "t1" }, access, false, vitals, token("t1"));
   // HpEntry reads the room's actions only when a change is applied. The store gives the room's healing setting and the role, for the lines on the dead. The page's scope holds what a blackout keeps (hpDraft.ts).
   const store = createStore(() => ({ view: { meta: { settings } }, you: { role } }));
-  const entry = createElement(HpEntry, { targets: [target], access, place: "bar", rest });
+  const entry = createElement(HpEntry, { targets: [target], access, place: "bar", rest, ways });
   return renderToStaticMarkup(
     createElement(RoomProvider, { store: store as never, actions: {} as never, ui: {} as never, children: createElement(RoomScopeProvider, { scope: new RoomScope(), children: entry }) }),
   );
@@ -112,6 +112,13 @@ describe("the HP entry's frame, field and Apply", () => {
       assert.equal(button === null ? null : button[1]!.replace(/<[^>]*>/g, ""), box, ways);
       assert.ok(markup.indexOf('aria-label="HP change"') < markup.indexOf(">Apply<"), ways);
     }
+  });
+
+  test("a short card that doesn't rest has the same box before the field", () => {
+    const markup = render("all", undefined, {}, "dm", undefined, "word");
+    assert.doesNotMatch(markup, /role="radiogroup"/);
+    const box = markup.indexOf('aria-label="What the number does: Damage"');
+    assert.ok(box >= 0 && box < markup.indexOf('aria-label="HP change"'));
   });
 });
 

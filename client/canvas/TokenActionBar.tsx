@@ -112,7 +112,7 @@ import { allOfKindText, sameKind } from "../state/selection.ts";
 import { sheetOpen } from "../state/types.ts";
 import { anchoredSpot, arrowStep, barDockSlot, barChrome, clampMove, clearShift, DEFAULT_SPOT, expandedRoom, expandOffered, freeArea, handleCorner, hangBox, hasSize, headerLayout, heldOrOpenMode, heldPlace, isDefaultSpot, keySize, keySpot, laneLeft, limitMet, NO_SIZE, placeBar, releaseSize, releaseSpot, fadeCovers, RESET_WORDS, RESIZE_BAND, resizeBox, resizeLimits, REST_HEIGHT, REST_TIGHT, WAYS_ROW, rowsGoOver, sizeWords, toastFootSlot, spotWords, stripSqueezed, writeSize, writeSpot, type BarFacts, type BarMode, type BarSize, type Box, type Corner, type HeaderLayout, type HeaderSummary, type ResizeLimits, type ResizePart, type RestState, type Spot, topStays, NOTE_INSET, REST_UNDER_TOP } from "./barDock.ts";
 import { OPENER_ROW_ATTR, SecondPress, showListWithOpener } from "./openerRow.ts";
-import { barButtons, barShort, CLIMB_ICON, END_TURN_STACKED, isCompanion, moreHolds, type BarButtonId, groupRestButtons, restButtons, headHoldsConditionsAlone, headHoldsCrit, restHeadButtons, restStatus, waysForm, type WaysForm, type EntryStatus, type RestFit, type RestStatus } from "./barButtons.ts";
+import { barButtons, barShort, CLIMB_ICON, END_TURN_STACKED, isCompanion, moreHolds, type BarButtonId, groupRestButtons, restButtons, headHoldsConditionsAlone, headHoldsCrit, restHeadButtons, restStatus, waysForm, cardWaysForm, type WaysForm, type EntryStatus, type RestFit, type RestStatus } from "./barButtons.ts";
 import { CARD_GAP, CardMenu, CardMore, CardWays, HIDE_OR_SHOW } from "./CardParts.tsx";
 import { RestRow, type RestItem } from "./RestRow.tsx";
 import type { HpRest } from "../features/tokens/HpSection.tsx";
@@ -174,7 +174,8 @@ const DUPLICATE_FOCUS_IN_BAR: DuplicateFocus = { scope: "body", to: [BAR_FRAME] 
  * On a short card (barButtons.ts barShort) the vitals keep to AC and HP,
  * and "More stats" holds the rest. There the line "Hit Points" would push
  * the HP rows out of view, so the line with the HP names them and Mark dead
- * ends it (useBesideHp).
+ * ends it (useBesideHp). The frame of the ways would do the same, so one box
+ * before the field holds them (barButtons.ts cardWaysForm).
  *
  * It lists every effect with its full name, since the chips on the token
  * itself overflow into "+N".
@@ -628,6 +629,7 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
                 access={hpAccess}
                 place="bar"
                 onHolds={frame.onHpHolds}
+                ways={frame.ways}
                 healingSaid={healingSaid && !resting}
                 describedBy={healingSaid && !resting ? deadLineId : undefined}
                 rest={rest ? { resting, scrolls, items: restItems, shown: drawn, onFit: setDrawn, onStatus: setEntry, ...head.rest } : undefined}
@@ -1267,8 +1269,8 @@ function useGroupSaveStart(tokenIds: readonly string[]): { start(): void; confir
 
 /** The group's HP entry, and the strip's lead on an upright phone. */
 function GroupBarHp(props: { tokens: readonly ViewToken[]; rest?: HpRest }) {
-  const { onHpHolds } = useContext(FrameContext);
-  return <GroupHpEntry tokens={props.tokens} place="bar" rest={props.rest} onHolds={onHpHolds} />;
+  const { onHpHolds, ways } = useContext(FrameContext);
+  return <GroupHpEntry tokens={props.tokens} place="bar" rest={props.rest} ways={ways} onHolds={onHpHolds} />;
 }
 
 /**
@@ -1401,6 +1403,8 @@ type FrameControls = {
   openerRow: { top: number; height: number } | null;
   /** The bar has under 300 px where it stands (barButtons.ts barShort), whatever its content. */
   short: boolean;
+  /** How the open card's HP entry shows its ways (barButtons.ts cardWaysForm). */
+  ways: WaysForm;
   /** Hears whether the HP field holds something (HpEntry's onHolds). */
   onHpHolds(holds: boolean): void;
   /** Stands the bar over the notices while a popover of its own is open (docs/design/design-v1-tool-options.md 7.6). */
@@ -1430,7 +1434,7 @@ const WHOLE_HEADER: HeaderLayout = { grip: "button", menu: true, badge: true };
 
 const NO_RAISE = () => {};
 
-const FrameContext = createContext<FrameControls>({ handle: null, sticky: false, place: null, rest: null, header: WHOLE_HEADER, pinTop: null, openerRow: null, short: false, onHpHolds: () => {}, raiseAttach: NO_RAISE, raiseViewAs: NO_RAISE, strip: null, folded: false, comingRows: { over: false, measured: false } });
+const FrameContext = createContext<FrameControls>({ handle: null, sticky: false, place: null, rest: null, header: WHOLE_HEADER, pinTop: null, openerRow: null, short: false, ways: "frame", onHpHolds: () => {}, raiseAttach: NO_RAISE, raiseViewAs: NO_RAISE, strip: null, folded: false, comingRows: { over: false, measured: false } });
 
 /**
  * The strip's width, in layout px, from which Expand and Collapse show
@@ -2254,7 +2258,7 @@ function BarFrame(props: {
           ways: waysAs ?? "frame",
         }
       : null;
-  const controls: FrameControls = { handle, sticky: mode === "dock" || (mode === "span" && !scrolls), place, rest, header, pinTop, openerRow: pad.row > 0 ? { top: pad.top, height: pad.row } : null, short, onHpHolds: setTyped, raiseAttach: setAttachRaised, raiseViewAs: setViewAsRaised, strip, folded, comingRows: { over: rowsGoOver(placed.hang, mode, barHeight), measured: contentMeasured } };
+  const controls: FrameControls = { handle, sticky: mode === "dock" || (mode === "span" && !scrolls), place, rest, header, pinTop, openerRow: pad.row > 0 ? { top: pad.top, height: pad.row } : null, short, ways: cardWaysForm({ short, width: placed.hang.width }), onHpHolds: setTyped, raiseAttach: setAttachRaised, raiseViewAs: setViewAsRaised, strip, folded, comingRows: { over: rowsGoOver(placed.hang, mode, barHeight), measured: contentMeasured } };
 
   const { hang } = placed;
   // Placed on the page as it is while someone types, which a browser may have made shorter than the room it keeps (barDock.ts Typing).

@@ -755,6 +755,14 @@ export function hpWay(scope: Page | Locator, way: HpWay): Locator {
   return scope.locator("[data-hp-rows]").getByRole("radio", { name: way === "Set" ? "Set HP" : way, exact: true });
 }
 
+/**
+ * The one box that stands for the frame where the entry has no row for it,
+ * as on a phone held sideways. Its name ends with the way that is picked.
+ */
+export function hpWayBox(scope: Page | Locator): Locator {
+  return scope.locator("[data-hp-rows]").getByRole("button", { name: /^What the number does/ });
+}
+
 /** The entry's own Apply, since a card and a panel may hold others. */
 export function hpApply(scope: Page | Locator): Locator {
   return scope.locator("[data-hp-rows]").getByRole("button", { name: "Apply", exact: true });
@@ -768,8 +776,17 @@ export function hpApply(scope: Page | Locator): Locator {
  */
 export async function applyHp(scope: Page | Locator, way: HpWay, amount?: number | string): Promise<void> {
   if (amount !== undefined) await scope.locator("[data-hp-rows] [data-rest-field]").fill(String(amount));
-  const choice = hpWay(scope, way);
-  if (!(await choice.isChecked())) await choice.click();
+  const box = hpWayBox(scope);
+  if ((await box.count()) > 0) {
+    const name = way === "Set" ? "Set HP" : way;
+    if (!(await box.getAttribute("aria-label"))!.endsWith(`: ${name}`)) {
+      await box.click();
+      await box.page().getByRole("menuitemradio", { name, exact: true }).click();
+    }
+  } else {
+    const choice = hpWay(scope, way);
+    if (!(await choice.isChecked())) await choice.click();
+  }
   await hpApply(scope).click();
 }
 

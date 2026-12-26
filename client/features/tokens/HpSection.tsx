@@ -129,6 +129,8 @@ export function HpEntry(props: {
   place: HpPlace;
   onApplied?(): void;
   rest?: HpRest;
+  /** How the entry shows the ways while it doesn't rest: a short card folds them into the field's row (canvas/barButtons.ts cardWaysForm). The frame where it isn't said. */
+  ways?: WaysForm;
   /** A group's standing note, which the status line shows while the field is empty. */
   standing?: string | null;
   /** More of the field's description, such as a group's notes while the strip rests. */
@@ -267,14 +269,15 @@ export function HpEntry(props: {
     choices,
     onChange: (mode: HpMode) => setEntry((now) => pickWay(now, mode)),
   };
-  // The strip's one box, where the frame has no room for a row of its own.
-  const folds = resting && rest!.ways !== "frame";
+  // The bar's one box, where the frame has no room for a row of its own.
+  const form = (resting ? rest!.ways : props.ways) ?? "frame";
+  const folds = form !== "frame";
   // The strip's own sentences show in its header, so the field is described by the entry's whole ones (3.3).
   const describedBy = [resting ? descriptionId : null, props.describedBy ?? null].filter((id) => id !== null).join(" ") || undefined;
   const leadParts = (
     <>
       {/* Its place stays while it is empty, so the field after it is never mounted afresh. */}
-      {folds ? <ChooseFolded<HpMode> {...ways} short={rest!.ways === "sign"} /> : null}
+      {folds ? <ChooseFolded<HpMode> {...ways} short={form === "sign"} /> : null}
       <div style={{ flex: "1 1 0", minWidth: resting ? REST_FIELD_MIN : 0, display: "flex" }}>
         <TypeAlone
           ref={field}

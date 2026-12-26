@@ -1228,7 +1228,7 @@ The fight's alert cards and the app's toasts stay above the strip and leave a ba
 
 The whole bar, as the window on a wider screen or the expanded bar on a phone, holds, from top to bottom:
 
-- The token's AC, HP, Speed (after the footprints) and **PP** (Passive Perception), as the Token panel shows them, then its **HP entry** under **Hit Points**, with **Mark dead** at the right of that line. On a short bar, as on a phone held sideways, the entry stands right under AC and HP, **Mark dead** ends their line, and **More stats** holds the rest of the numbers.
+- The token's AC, HP, Speed (after the footprints) and **PP** (Passive Perception), as the Token panel shows them, then its **HP entry** under **Hit Points**, with **Mark dead** at the right of that line. On a short bar, as on a phone held sideways, the entry stands right under AC and HP as one row, where a tap on **Damage** opens the other three ways, **Mark dead** ends their line, and **More stats** holds the rest of the numbers.
 - **Stat block**, which opens the creature's full stat block in the Token panel, and **Roll**, which opens its roll options in the Dice panel.
 - **Conditions** and **Uses**, which open their lists right under the buttons, and a second tap closes them. **Uses** appears only for a creature with something to spend, such as Legendary Actions, a breath weapon that recharges or a character's Rage (see [Uses and Legendary Actions](#uses-and-legendary-actions)). Beside them stands **Hide from players** (`H`, an eye struck through). Once a token is hidden, the same button reads **Show to players**.
 - The conditions the creature has, by name, and "Hidden from players" while it is hidden.

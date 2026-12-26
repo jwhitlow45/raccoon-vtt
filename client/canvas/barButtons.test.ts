@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { barButtons, barCapacity, barShort, CLIMB_ICON, critSent, groupRestButtons, isCompanion, moreHolds, restButtons, headHoldsConditionsAlone, headHoldsCrit, restFit, restHeadButtons, REST_FIELD_ROOM, restStatus, waysForm, SPAN_SHORT_BAR_PX, type BarButtonInput, type BarRoom, type EntryStatus, type RestFit, type RestStatusInput } from "./barButtons.ts";
+import { barButtons, barCapacity, barShort, CLIMB_ICON, critSent, groupRestButtons, isCompanion, moreHolds, restButtons, headHoldsConditionsAlone, headHoldsCrit, restFit, restHeadButtons, REST_FIELD_ROOM, restStatus, waysForm, cardWaysForm, SPAN_SHORT_BAR_PX, type BarButtonInput, type BarRoom, type EntryStatus, type RestFit, type RestStatusInput } from "./barButtons.ts";
 import { deadCase, type HpTarget } from "../features/tokens/groupHp.ts";
 import { parseHpInput } from "../features/tokens/hpInput.ts";
 import { DEFAULT_SPOT, freeArea, placeBar, spanRoomAtWorst, type Chrome } from "./barDock.ts";
@@ -447,6 +447,18 @@ describe("how the strip shows which way a number goes (waysForm)", () => {
     assert.equal(strip(390, 844, 1, 240), "frame");
     assert.equal(strip(390, 844, 1, 420), "word");
     assert.equal(strip(320, 740, 1, 330), "sign");
+  });
+});
+
+describe("how an open card shows which way a number goes (cardWaysForm)", () => {
+  test("the frame stands in every card with the height for its row, and a short card folds it into the field's row", () => {
+    assert.equal(cardWaysForm({ short: false, width: 304 }), "frame");
+    assert.equal(cardWaysForm({ short: true, width: 304 }), "word", "a phone held sideways");
+  });
+
+  test("a short card too narrow for the word and the field's least width keeps the sign", () => {
+    // A 320 px phone at 130% leaves its bar 230 px.
+    assert.equal(cardWaysForm({ short: true, width: 230 }), "sign");
   });
 });
 
