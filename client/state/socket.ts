@@ -530,6 +530,8 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
   let noReloadFor: AppBuild | null = null;
   /** The server build this page will reload for, asked once in the same way. At most one of the two is set. */
   let reloadFor: AppBuild | null = null;
+  /** This page has asked for its reload. It runs on until the new page answers, which can take a while, and a second ask would spend another of the build's tries. */
+  let reloading = false;
   let unsubscribeStore: (() => void) | null = null;
   /** Wakes the outbox once the op it could not send fits the socket's budget. */
   const paceTimer = new Timer(clock);
@@ -996,7 +998,7 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
    */
   function considerBuildReload(): void {
     const reload = options.buildReload;
-    if (!reload || previewOf !== undefined || serverBuild === null || sameBuild(serverBuild, noReloadFor) || phase !== "open") return;
+    if (!reload || reloading || previewOf !== undefined || serverBuild === null || sameBuild(serverBuild, noReloadFor) || phase !== "open") return;
     // The connection has just dropped: what detach tells the store asks this function while the phase still says open.
     if (ws === null) return;
     const server = serverBuild;
@@ -1015,6 +1017,7 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
     buildReloadTimer.set(BUILD_RELOAD_NOTE_MS, () => {
       if (!sameBuild(server, serverBuild) || phase !== "open" || reloadWaits()) return;
       if (!reload.remember(server)) return noReload(server);
+      reloading = true;
       reload.reload();
     });
     room.ui.notify("RaccoonVTT was updated. Reloading…");

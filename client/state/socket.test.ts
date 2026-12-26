@@ -1794,6 +1794,20 @@ describe("a page of another build than the client the server serves (page frame)
     }
   });
 
+  test("the page asks for its reload once, however long the new page takes and whatever changes on this one meanwhile", () => {
+    const storage = memoryStorage();
+    const p = pageIn(storage, { op: 10, page: A });
+    openOn(p, { op: 10, page: B });
+    p.clock.advance(BUILD_RELOAD_NOTE_MS);
+    for (let i = 0; i < 5; i++) {
+      p.room.ui.notify(`the game goes on ${i}`);
+      p.clock.advance(BUILD_RELOAD_NOTE_MS);
+    }
+    reconnectTo(p, { op: 10, page: C });
+    p.clock.advance(BUILD_RELOAD_NOTE_MS);
+    assert.deepEqual([p.notes(), p.reloads(), storage.kept.get("raccoon.pageReloadsFor")], [1, 1, B]);
+  });
+
   test("a server from before `page`, one with no built client and a page that cannot name its build all go by the op version alone", () => {
     const p = pageIn(memoryStorage(), { op: 10, page: A });
     openOn(p, { op: 10, page: null });
