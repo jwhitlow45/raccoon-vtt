@@ -481,7 +481,7 @@ function NewCharacter(props: { formId: string; since: number; onDone(id: string 
   useUnsavedSince(typed);
   useKeepDraft(props.formId, typed, start);
   const leave = useLeaveForm(props.formId, typed, JSON.stringify(typed) !== start, (to) => props.onDone(null, to), props.opened, props.since);
-  usePanelHeader({ title: "New character", parent: "Characters", id: "new-character", onBack: leave.press, armed: leave.asking ? DISCARD : null, backTo: ["new-character"] });
+  usePanelHeader({ title: "New character", parent: "Characters", id: "new-character", onBack: () => leave.press("back"), armed: leave.asking === "back" ? DISCARD : null, backTo: ["new-character"] });
 
   /** `place` is the click that asked to place the character too, or null for Create alone. */
   const create = (place: MouseEvent | null) => {

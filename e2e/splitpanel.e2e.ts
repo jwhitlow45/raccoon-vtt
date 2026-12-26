@@ -1225,17 +1225,17 @@ describe("raccoon-vtt: two panels in the side panel", { timeout: 1_200_000 }, ()
     await link.click();
     await thornsPage.waitFor();
 
-    // Typed into, the form asks first, and its Discard goes on to Thorn's page.
+    // Typed into, the form asks first in the header, and the answer goes on to Thorn's page.
     await newCharacter();
     await characters.getByRole("textbox", { name: "Name", exact: true }).fill("Zed");
     await link.click();
     await asks.first().waitFor();
     const discard = characters.getByRole("button", { name: "Discard", exact: true });
-    assert.deepEqual([await asks.count(), await discard.count()], [1, 1], "Back asks, and so does the form's own row");
+    assert.deepEqual([await asks.count(), await discard.count()], [1, 0], "Back asks, and the form's own row asks nothing beside it");
     await shots.take(dm, "splitpanel-lp1-link-asks");
     await pressSettled();
-    await discard.click();
-    await lands("Discard went on to Thorn's page");
+    await asks.click();
+    await lands("the answer went on to Thorn's page");
     // A second press of the link answers its own question.
     await newCharacter();
     await characters.getByRole("textbox", { name: "Name", exact: true }).fill("Zed");

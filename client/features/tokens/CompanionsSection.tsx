@@ -233,8 +233,8 @@ export function CompanionForm(props: {
     title: `Add a companion for ${character.name}`,
     parent: character.name,
     id: `companion:${character.id}`,
-    onBack: leave.press,
-    armed: leave.asking ? DISCARD : null,
+    onBack: () => leave.press("back"),
+    armed: leave.asking === "back" ? DISCARD : null,
     backTo: [`companion:${character.id}`],
   });
   /*

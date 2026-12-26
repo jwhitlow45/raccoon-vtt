@@ -589,13 +589,14 @@ describe("raccoon-vtt: deleting characters", { timeout: 600_000 }, () => {
     await back.dispatchEvent("click");
     await asks.waitFor();
     const discard = panel.getByRole("button", { name: "Discard", exact: true });
-    assert.deepEqual([await asks.count(), await discard.count()], [1, 1], "Back asks, and so does the form's own row");
+    assert.deepEqual([await asks.count(), await discard.count()], [1, 0], "Back asks, and the form's own row asks nothing beside it");
     await focusStartsWith(dm, "input [] Max HP", "the field kept focus");
     await hp.fill("30");
     await back.waitFor();
     assert.deepEqual([await asks.count(), await discard.count()], [0, 0], "a number changed after the question takes it back");
     await panel.getByRole("button", { name: "Cancel", exact: true }).dispatchEvent("click");
-    await asks.waitFor();
+    await discard.waitFor();
+    assert.equal(await asks.count(), 0, "Cancel asks in its own row, and Back asks nothing beside it");
     await dm.waitForTimeout(APART_MS);
     await discard.dispatchEvent("click");
     await panel.locator('[data-opener="new-character"]').waitFor();

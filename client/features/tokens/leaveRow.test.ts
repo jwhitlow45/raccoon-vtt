@@ -18,11 +18,14 @@ Object.assign(globalThis, { getComputedStyle: () => ({ overflowY: "visible" }) }
 let leave = () => {};
 afterEach(() => leave());
 
+/** The header's Back, and whether it asks. */
 let back = () => {};
+let headerAsks = false;
 
-function Form(props: { typed: string; left: string[]; two?: boolean }) {
-  const leaves = useLeaveForm("form", { name: props.typed }, props.typed !== "", (to) => void props.left.push(to), 0, 0);
-  back = leaves.press;
+function Form(props: { typed: string; left: string[]; two?: boolean; opened?: number }) {
+  const leaves = useLeaveForm("form", { name: props.typed }, props.typed !== "", (to) => void props.left.push(to), props.opened ?? 0, 0);
+  back = () => leaves.press("back");
+  headerAsks = leaves.asking === "back";
   const button = (children: string) => createElement(Main, { key: children, children, onClick: () => {} });
   return createElement(LeaveRow, { leave: leaves, main: props.two ? [button("Create"), button("Create and place")] : button("Add and place") });
 }
@@ -33,8 +36,8 @@ async function drawn(typed: string, two = false) {
   const left: string[] = [];
   const store = createStore(() => ({ view: { meta: { settings: {} } }, you: DM }));
   const scope = new RoomScope();
-  const draw = async (now: string) => {
-    root.render(createElement(RoomProvider, { store: store as never, actions: {} as never, ui: {} as never, children: createElement(RoomScopeProvider, { scope, children: createElement(Form, { typed: now, left, two }) }) }));
+  const draw = async (now: string, opened = 0) => {
+    root.render(createElement(RoomProvider, { store: store as never, actions: {} as never, ui: {} as never, children: createElement(RoomScopeProvider, { scope, children: createElement(Form, { typed: now, left, two, opened }) }) }));
     await settled();
   };
   await draw(typed);
@@ -87,19 +90,46 @@ describe("the last row of a form in a panel", () => {
     assert.deepEqual(r.left, ["back"]);
   });
 
-  test("Back in the header brings the same question and takes no focus, and a change takes it back", async () => {
+  test("Back in the header asks there alone, and a change takes the question back", async () => {
     const r = await drawn("Wolf");
     const was = page.activeElement;
     back();
     await settled();
-    assert.deepEqual(r.names(), ["Keep editing", "Discard"]);
+    assert.equal(headerAsks, true);
+    assert.deepEqual([...r.names()].sort(), ["Add and place", "Cancel"], "one press brings up one question");
     assert.ok(page.activeElement === was);
     await r.draw("Wolfie");
-    assert.deepEqual([...r.names()].sort(), ["Add and place", "Cancel"]);
+    assert.equal(headerAsks, false);
     await r.draw("Wolf");
-    assert.deepEqual([...r.names()].sort(), ["Add and place", "Cancel"], "for good, though the words are the old ones again");
+    assert.equal(headerAsks, false, "for good, though the words are the old ones again");
     back();
     await settled();
     assert.deepEqual(r.left, [], "so Back asks anew");
+    back();
+    await settled();
+    assert.deepEqual(r.left, ["back"]);
+  });
+
+  test("Cancel asks in the row alone, and the other one pressed meanwhile takes the question over and throws nothing away", async () => {
+    const r = await drawn("Wolf");
+    await pointer(r.named("Cancel"));
+    assert.deepEqual([headerAsks, r.names()], [false, ["Keep editing", "Discard"]]);
+    back();
+    await settled();
+    assert.deepEqual([r.left, headerAsks, [...r.names()].sort()], [[], true, ["Add and place", "Cancel"]]);
+    await new Promise((done) => setTimeout(done, 600));
+    await pointer(r.named("Cancel"));
+    assert.deepEqual([r.left, headerAsks, r.names()], [[], false, ["Keep editing", "Discard"]]);
+  });
+
+  test("a page opened from outside the panel asks in the header, and Cancel's question then leads to that page too", async () => {
+    const r = await drawn("Wolf");
+    await r.draw("Wolf", 1);
+    assert.deepEqual([r.left, headerAsks, [...r.names()].sort()], [[], true, ["Add and place", "Cancel"]]);
+    await pointer(r.named("Cancel"));
+    assert.deepEqual([r.left, headerAsks], [[], false]);
+    await new Promise((done) => setTimeout(done, 600));
+    await pointer(r.named("Discard"));
+    assert.deepEqual(r.left, ["page"]);
   });
 });

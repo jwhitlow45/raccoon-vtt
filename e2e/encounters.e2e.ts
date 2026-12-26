@@ -668,7 +668,7 @@ describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 6
     assert.equal(await name.inputValue(), "Wren");
     await characters.getByRole("button", { name: "Cancel", exact: true }).click();
     await pressSettled();
-    await characters.getByRole("button", { name: "Discard changes?", exact: true }).first().click();
+    await characters.getByRole("button", { name: "Discard", exact: true }).click();
     await name.waitFor({ state: "detached" });
     await characters.getByRole("button", { name: "Close Characters", exact: true }).click();
     await characters.waitFor({ state: "detached" });

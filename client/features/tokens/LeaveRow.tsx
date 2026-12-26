@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from "react";
+import { useLayoutEffect, useRef, type ReactElement } from "react";
 import { DiscardQuestion } from "../../components/Dialog.tsx";
 import { ActionRow, AskRow, Leave } from "../../components/kinds/index.ts";
 import { useQuestionUnder } from "../../components/questionUnder.ts";
@@ -15,15 +15,14 @@ import type { useLeaveForm } from "./characterPage.ts";
  * "Discard" never stands in Cancel's own place, where its longer words would
  * wrap the row away from under the finger on a phone at 130%.
  *
- * Back in the panel's header may have asked instead. The row shows the
- * question then too, and leaves the focus and the scrolling alone, since the
- * press was somewhere else.
+ * Back in the panel's header asks in its own place, and the row stays as it
+ * is then.
  */
 export function LeaveRow(props: { leave: ReturnType<typeof useLeaveForm>; main: ReactElement | readonly [ReactElement, ReactElement] }) {
-  const { asking, about, press, stay } = props.leave;
-  const [here, setHere] = useState(false);
+  const { about, press, stay } = props.leave;
+  const asking = props.leave.asking === "row";
   const row = useRef<HTMLDivElement>(null);
-  const under = useQuestionUnder(asking && here ? "asks" : null);
+  const under = useQuestionUnder(asking ? "asks" : null);
   const guard = useSwapGuard(asking ? "question" : "row");
   // The button that was pressed goes with its row, and the focus would fall to the page.
   const goesTo = useRef(false);
@@ -31,9 +30,6 @@ export function LeaveRow(props: { leave: ReturnType<typeof useLeaveForm>; main: 
     if (!goesTo.current) return;
     goesTo.current = false;
     row.current?.querySelector<HTMLElement>('[data-kind="leave"]')?.focus({ preventScroll: true });
-  }, [asking]);
-  useEffect(() => {
-    if (!asking) setHere(false);
   }, [asking]);
   return (
     <div
@@ -53,7 +49,7 @@ export function LeaveRow(props: { leave: ReturnType<typeof useLeaveForm>; main: 
               goesTo.current = true;
               stay();
             }}
-            onRemove={press}
+            onRemove={() => press("row")}
           >
             Discard
           </AskRow>
@@ -65,8 +61,7 @@ export function LeaveRow(props: { leave: ReturnType<typeof useLeaveForm>; main: 
             <Leave
               onClick={() => {
                 goesTo.current = true;
-                setHere(true);
-                press();
+                press("row");
               }}
             >
               Cancel

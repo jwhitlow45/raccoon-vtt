@@ -226,7 +226,7 @@ export function pageBackTo(characterId: string, mine: readonly Pick<Character, "
   return [characterId, ...neighbors.map((c) => c.id)].map((id) => `character:${id}`).concat("new-character", "characters-empty");
 }
 
-/** What Back and Cancel ask on a form with typed changes, as the encounter editor's Back does. */
+/** What Back asks on a form with typed changes, as the encounter editor's Back does. Cancel asks in its own row (LeaveRow.tsx). */
 export const DISCARD = "Discard changes?";
 
 /**
@@ -236,15 +236,24 @@ export const DISCARD = "Discard changes?";
  */
 export type LeaveFor = "back" | "page";
 
+/** Where a form asks before it leaves: in the header's Back, or in its own last row (LeaveRow.tsx). */
+export type AsksIn = "back" | "row";
+
 /**
  * Leaving a form of the Characters panel (docs/design/design-v1-look-pass.md 3.1):
- * with typed changes the first press of Back or Cancel asks DISCARD and the
+ * with typed changes the first press of Back or Cancel asks and the
  * second leaves. A change in between takes the question back, since it was
  * asked of the draft as it stood, and so does `stay`. `draft` is what the form holds, compared
  * as JSON, with what its number fields would commit (usePendingNumbers).
  *
+ * One press brings up one question, where it was pressed: `asking` is
+ * `back` for the header's Back and `row` for the row at the form's end. The
+ * other one pressed meanwhile answers nothing, since it does not ask, and
+ * the question moves to it.
+ *
  * A page opened from outside (`opened`, the slot's count) asks the same
- * question, or leaves at once with nothing typed. A Back or Cancel that
+ * question in the header, which is always in sight, or leaves at once with
+ * nothing typed. A Back or Cancel that
  * answers it goes on to that page, as the press that asked would have. The
  * outside press itself never asks twice: with the question standing, it
  * leaves for its page. `since` is the count when the form opened
@@ -254,27 +263,29 @@ export type LeaveFor = "back" | "page";
  * remount, such as a turn across 900 px, never meets it again: a form kept
  * after its question asks only when Back or Cancel is pressed.
  */
-export function useLeaveForm(formId: string, draft: unknown, changed: boolean, leave: (to: LeaveFor) => void, opened: number, since: number): { asking: boolean; about: string; press(): void; stay(): void } {
+export function useLeaveForm(formId: string, draft: unknown, changed: boolean, leave: (to: LeaveFor) => void, opened: number, since: number): { asking: AsksIn | null; about: string; press(at: AsksIn): void; stay(): void } {
   const store = useScoped(characterPageSlot);
   const now = JSON.stringify(draft);
-  const [asked, setAsked] = useState<{ at: string; to: LeaveFor } | null>(null);
-  const asking = changed && asked?.at === now;
+  const [asked, setAsked] = useState<{ of: string; to: LeaveFor; at: AsksIn } | null>(null);
+  const standing = changed && asked?.of === now ? asked : null;
   // Ended, not only hidden, or a letter typed and taken back would bring it up again with nobody asking.
   useEffect(() => {
-    if (asked !== null && !asking) setAsked(null);
-  }, [asked, asking]);
-  const press = (to: LeaveFor, answers: boolean) => {
-    if (changed && !asking) setAsked({ at: now, to });
-    else leave(asking && answers && asked ? asked.to : to);
+    if (asked !== null && standing === null) setAsked(null);
+  }, [asked, standing]);
+  const press = (at: AsksIn) => {
+    const to = standing?.to ?? "back";
+    if (changed && standing?.at !== at) setAsked({ of: now, to, at });
+    else leave(to);
   };
   const seen = useRef(since);
   useEffect(() => {
     if (seen.current === opened) return;
     seen.current = opened;
     patchForm(store, formId, (form) => ({ ...form, opened }));
-    press("page", false);
+    if (changed && standing === null) setAsked({ of: now, to: "page", at: "back" });
+    else leave("page");
   });
-  return { asking, about: now, press: () => press("back", true), stay: () => setAsked(null) };
+  return { asking: standing?.at ?? null, about: now, press, stay: () => setAsked(null) };
 }
 
 /**

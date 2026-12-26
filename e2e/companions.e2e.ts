@@ -804,13 +804,14 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
     await back.dispatchEvent("click");
     await asks.first().waitFor();
     const discard = ana.getByRole("button", { name: "Discard", exact: true });
-    assert.deepEqual([await asks.count(), await discard.count()], [1, 1], "Back asks, and so does the form's own row");
+    assert.deepEqual([await asks.count(), await discard.count()], [1, 0], "Back asks, and the form's own row asks nothing beside it");
     assert.equal(await focusedLabel(), "HP", "the field kept focus");
     await hp.fill("8");
     await back.waitFor();
     assert.deepEqual([await asks.count(), await discard.count()], [0, 0], "a number changed after the question takes it back");
     await ana.getByRole("button", { name: "Cancel", exact: true }).dispatchEvent("click");
-    await asks.first().waitFor();
+    await discard.waitFor();
+    assert.equal(await asks.count(), 0, "Cancel asks in its own row, and Back asks nothing beside it");
     await ana.waitForTimeout(APART_MS);
     await discard.dispatchEvent("click");
     await add.waitFor();
@@ -846,8 +847,8 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
       await viaToken();
       // The form held typing, so it asks first, its draft still there.
       await ana.getByRole("button", { name: "Discard changes?" }).first().waitFor();
-      // The armed Back stands in the header in the title's place, and the form's own row asks too.
-      await ana.getByRole("button", { name: "Keep editing" }).waitFor();
+      // The armed Back stands in the header in the title's place, and asks there alone.
+      assert.equal(await ana.getByRole("button", { name: "Keep editing" }).count(), 0, "the form's own row asked too");
       assert.equal(await ana.getByRole("textbox", { name: "Name", exact: true }).inputValue(), "Moss");
       await shots.take(ana, "companions-lp10-outside-open-asks");
       await pressSettled();
