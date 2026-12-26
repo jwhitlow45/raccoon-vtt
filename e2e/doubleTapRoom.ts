@@ -10,8 +10,9 @@ import { ConsoleWatch, openPage, OpSocket, pagePoint, Shots, SocketWatch, startS
 
 /**
  * The room of the steps that tap twice, a DM and Ana on phones, and the taps
- * themselves. double-tap-over.e2e.ts and double-tap-asks.e2e.ts each open one
- * of their own, so neither runs past the time a file has in CI.
+ * themselves. double-tap-over.e2e.ts, double-tap-asks.e2e.ts and
+ * double-tap-map.e2e.ts each open one of their own, so none runs past the time
+ * a file has in CI.
  */
 
 const PORT = Number(process.env.E2E_PORT ?? 3100) + 93;
