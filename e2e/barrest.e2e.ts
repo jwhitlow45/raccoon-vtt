@@ -1968,7 +1968,7 @@ restFile(null, () => {
           assert.deepEqual(await alignmentOf(w.page, bar, `the scrolling strip at ${w.label}, top`), []);
           // "Scroll for more" moves one window less 44, so the row at its foot comes to its top.
           const before = (await scrollerTop(bar))!;
-          // Chrome sends no click for a tap that comes so soon after the one that opened the bar, and nobody is that quick.
+          // Right after a swipe on the map, Chrome sends no click for a tap, nor for the next one a tenth of a second later. From 130 ms on it does.
           await pressSettled();
           await more.tap();
           await waitFor(`${w.label}: scrolled one window less 44`, async () => Math.abs((await scrollerTop(bar))!.top - (before.top + before.window - 44)) <= 1);
