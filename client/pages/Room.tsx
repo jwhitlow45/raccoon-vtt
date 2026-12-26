@@ -2022,12 +2022,12 @@ function TopBar(props: {
             fontWeight: theme.weight.bold,
             // A few letters and the ellipsis always show, so the bar still names the room (the owner's decision).
             minWidth: 40,
-            // On a phone the room name gives way to the player's chip (features section 13): it shrinks
+            // The room name gives way to the player's chip (features section 13): it shrinks
             // first, down to those few letters, and the chip only after it, so a long room name never cuts
             // the player's own name to a letter. Flex shares the shortfall by these factors, so the room
             // name's is large enough that the chip's share stays under a layout unit: a thousand left the
             // chip a fraction of a pixel short, which cut a name that fit with an ellipsis.
-            flex: props.compact ? "0 100000 auto" : "0 1 auto",
+            flex: "0 100000 auto",
             overflow: "hidden",
             textOverflow: "ellipsis",
             whiteSpace: "nowrap",

@@ -654,9 +654,11 @@ describe("The top bar's give-way and Next", { concurrency: false }, () => {
     assert.ok(wide.overflow <= 1, `at 100% the row overflows by ${wide.overflow} px`);
     assert.equal(await topBar(pat).locator('[data-chip="you"] [data-chip-name]').textContent(), "Pat");
     await shots.take(pat, "lp33fix-3-pat-chip-name-390-100");
-    // A computer's bar shares what it lacks between the two names, and hers is the short one.
+    // So does a computer's bar, where the room's name gives way first too.
     await openAt(pat, DESK, 1.3);
-    await partsHold(pat, ["chip:you:dot"], [], "Pat's chip as its dot on a computer at 130%");
+    await partsHold(pat, ["chip:you"], ["chip:you:dot"], "Pat's chip with her name on a computer at 130%");
+    const name = await topBar(pat).locator('[data-chip="you"] [data-chip-name]').evaluate((el) => (el as unknown as DomNode).scrollWidth - (el as unknown as DomNode).clientWidth);
+    assert.ok(name <= 0, `her name is cut by ${name} px`);
     const outside = await chip.evaluate((el) => {
       const right = (node: unknown) => (node as { getBoundingClientRect(): { right: number } }).getBoundingClientRect().right;
       return right((el as unknown as DomNode).querySelector("svg")) - right(el);

@@ -381,7 +381,7 @@ function giveWay(r: FitRecord, m: FitMeasure, steps: readonly BarStep[], names: 
 }
 
 /**
- * On a phone the room name gives way to the player's chip, down to a few
+ * The room name gives way to the player's chip, down to a few
  * letters, and the chip only after it (Room.tsx). So the row never
  * overflows while the chip can shrink, and the player's own name was cut
  * to a letter where a step would have made room: the speaker's 50 px cut

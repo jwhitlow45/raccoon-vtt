@@ -86,9 +86,8 @@ function drawn(bar: Bar, shape: BarShape): { parts: { w: number; min: number }[]
 /**
  * What the row overflows its width by, after its shrinking parts have
  * shrunk as far as they go, and what it cuts off the room's name, and off
- * the player's chip. A phone's chip shrinks only once the room name is down
- * to its few letters. From 900 px up the two share what the row lacks, by
- * their widths. As TopBar does, it measures the room's name on a roomy bar
+ * the player's chip. The chip shrinks only once the room name is down to its
+ * few letters. As TopBar does, it measures the room's name on a roomy bar
  * and from 900 px up, not on any other phone's.
  */
 function measure(bar: Bar, shape: BarShape, width: number): FitMeasure {
@@ -100,22 +99,13 @@ function measure(bar: Bar, shape: BarShape, width: number): FitMeasure {
   const [, room, chip] = parts;
   const lacks = Math.max(0, natural - width);
   const player = bar.content.role === "player" && chip !== undefined;
-  const { room: roomCut, chip: chipCut } = bar.content.phone
-    ? { room: Math.min(room!.w - room!.min, lacks), chip: player ? Math.max(0, Math.min(chip.w - chip.min, lacks - (room!.w - room!.min))) : 0 }
-    : shared(room!, player ? chip : { w: 0, min: 0 }, lacks);
+  const roomCut = Math.min(room!.w - room!.min, lacks);
+  const chipCut = player ? Math.max(0, Math.min(chip.w - chip.min, lacks - roomCut)) : 0;
   // The chip's name is what its drawn width leaves after its dot, gaps and caret.
   const chipRoom = chip ? chip.w - chipCut - CHIP_CHROME : 0;
   const chipSliver = chipCut > 0 && chipRoom < LETTER_AND_ELLIPSIS;
   const nameCut = bar.content.roomy || !bar.content.phone ? roomCut : 0;
   return { width, overflow: natural <= width ? 0 : Math.max(0, least - width), name, chipCut, chipSliver, nameCut };
-}
-
-/** What a wide row's room name and player's chip each lose of `lacks`: by their widths, and what one cannot give the other does. */
-function shared(room: { w: number; min: number }, chip: { w: number; min: number }, lacks: number): { room: number; chip: number } {
-  const [roomMost, chipMost] = [room.w - room.min, chip.w - chip.min];
-  const share = Math.min(chipMost, (lacks * chip.w) / (room.w + chip.w));
-  const first = Math.min(roomMost, lacks - share);
-  return { room: first, chip: Math.min(chipMost, lacks - first) };
 }
 
 /** Measures and steps until the record stops changing, as TopBar's layout effects do, and how many renders that took. */
