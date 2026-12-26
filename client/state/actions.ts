@@ -45,6 +45,7 @@ export function createRoomActions(room: RoomStore, socket: Pick<RoomSocket, "sen
     dispatch: (op, opts) => room.dispatch(op, opts),
     dispatchMany: (entries) => room.dispatchMany(entries),
     takeBack: (n) => room.takeBack(n),
+    showOver: (n, op) => room.showOver(n, op),
     sendEph(e, opts) {
       if (!validEph(e)) {
         if (!reported.has(e.k)) {

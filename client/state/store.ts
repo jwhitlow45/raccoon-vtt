@@ -284,6 +284,12 @@ export type DispatchOptions = UndoGroupOptions & {
    * save, moves to the new one.
    */
   onRemint?: OnRemint;
+  /**
+   * Asked as the op goes out: false takes it back, as `takeBack` does. For
+   * a sender that may learn too late that the op is wanted no more, such as
+   * a page that wakes with its connection (features/edits/kept.ts).
+   */
+  stands?: () => boolean;
 };
 
 export type RoomStoreState = RoomView & {
@@ -466,6 +472,8 @@ export type RoomStore = {
   dispatchMany(entries: readonly { op: ClientOp; opts?: DispatchOptions }[]): (number | null)[];
   /** Takes back an op that waits for the connection (types.ts RoomActions). */
   takeBack(n: number): void;
+  /** Shows an op on top of an unanswered one (types.ts RoomActions). */
+  showOver(n: number, op: ClientOp | null): void;
   activateHistory(direction: HistoryDirection, options?: HistoryActivation): boolean;
   applyHistory(message: HistoryMessage, connection?: number): void;
   historyConnection(): number;
@@ -822,7 +830,7 @@ export function replayPending(input: {
   let state = input.confirmed as unknown as RoomState;
   const waiting: string[] = [];
   const viewer = input.viewer;
-  input.pending.forEach((p, i) => {
+  input.pending.flatMap((p) => (p.over ? [p, { ...p, op: p.over }] : [p])).forEach((p, i) => {
     let predicted = false;
     if (viewer) {
       try {
@@ -1123,10 +1131,10 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
     armSweep();
   }
 
-  /** Puts TAKEN_BACK in the place of each op taken back that is not out on this socket. */
+  /** Puts TAKEN_BACK in the place of each op that is not out on this socket and was taken back, or whose sender no longer stands by it. */
   function emptyTakenBack(): void {
     const { pending } = get();
-    const unsent = (p: PendingOp) => p.takenBack === true && p.op !== TAKEN_BACK && !sentAt.has(p.n);
+    const unsent = (p: PendingOp) => p.op !== TAKEN_BACK && !sentAt.has(p.n) && (p.takenBack === true || p.stands?.() === false);
     if (pending.some(unsent)) commit({ pending: pending.map((p) => (unsent(p) ? { n: p.n, op: TAKEN_BACK, at: p.at, quiet: true, takenBack: true } : p)) });
   }
 
@@ -1547,6 +1555,7 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
     if (opts?.quiet === true) pendingOp.quiet = true;
     if (opts?.holds !== undefined) pendingOp.holds = opts.holds;
     if (opts?.onRemint !== undefined) pendingOp.onRemint = opts.onRemint;
+    if (opts?.stands !== undefined) pendingOp.stands = opts.stands;
     return pendingOp;
   }
 
@@ -1854,6 +1863,20 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
       emptyTakenBack();
       // It may have held up the ones after it (PendingOp `waitClock`).
       flush();
+    },
+
+    showOver(n, op) {
+      const { pending } = get();
+      if (!pending.some((p) => p.n === n && !p.takenBack && (p.over ?? null) !== op)) return;
+      commit({
+        pending: pending.map((p) => {
+          if (p.n !== n) return p;
+          const { over: _was, ...rest } = p;
+          const next: PendingOp = op === null ? rest : { ...rest, over: op };
+          if (wrote.has(p)) wrote.add(next);
+          return next;
+        }),
+      });
     },
 
     setOutbox(next) {

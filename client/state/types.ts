@@ -241,6 +241,10 @@ export type PendingOp = {
   onRemint?: OnRemint;
   /** Sent again under fresh ids once, after the room refused its ids' time (client/state/ids.ts idTimeRefused). A second such refusal is told. */
   retried?: true;
+  /** Whether its sender still stands by it (DispatchOptions). */
+  stands?: () => boolean;
+  /** What its sender adds once this one is answered (RoomActions `showOver`). */
+  over?: ClientOp;
   /** Its sender took it back (RoomActions `takeBack`): nothing is left to save, and only its number still has to settle. */
   takenBack?: true;
   /** Waits, unsent, for a reading of the server's time, then takes fresh ids and goes. Nothing after it goes first. */
@@ -801,7 +805,7 @@ export type RoomActions = {
    * undo takes the whole gesture back (design 7.7). `onAnswer` hears once
    * what became of it (OpAnswer).
    */
-  dispatch(op: ClientOp | HistoryCommand, opts?: UndoGroupOptions & { onAnswer?: OnAnswer; quiet?: boolean; holds?: () => readonly ClientOp[]; onRemint?: OnRemint }): number | null;
+  dispatch(op: ClientOp | HistoryCommand, opts?: UndoGroupOptions & { onAnswer?: OnAnswer; quiet?: boolean; holds?: () => readonly ClientOp[]; onRemint?: OnRemint; stands?: () => boolean }): number | null;
   /**
    * Queues several ops in order as `dispatch` queues each, with one view
    * rebuild for all, for a sender of many at once such as a generated
@@ -817,6 +821,12 @@ export type RoomActions = {
    * Absent where nothing waits, as on a preview.
    */
   takeBack?(n: number): void;
+  /**
+   * Shows `op` in this page's view on top of the unanswered op `n`, as what
+   * its sender sends once that one is answered. Null shows nothing on top.
+   * Absent where nothing waits, as on a preview.
+   */
+  showOver?(n: number, op: ClientOp | null): void;
   /**
    * Sends an ephemeral event on the current scene, coalesced to one per
    * animation frame (design 7.6), and shows it locally as this member's own.

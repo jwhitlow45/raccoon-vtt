@@ -751,6 +751,39 @@ describe("reconnect", () => {
     assert.deepEqual(heard, []);
   });
 
+  test("an op whose sender no longer stands by it as the connection comes back never goes out, and what it changed leaves the view", () => {
+    const s = setup(room({ tokens: { g1: token("g1"), g2: token("g2") } }));
+    s.connect();
+    s.room.suspend();
+    s.room.setConnection("reconnecting");
+    const heard: unknown[] = [];
+    let wanted = true;
+    const n = s.room.dispatch(move("g1", 5, 5), { onAnswer: (answer) => heard.push(answer), stands: () => wanted })!;
+    s.room.dispatch(move("g2", 6, 6), { stands: () => true });
+    wanted = false;
+    s.connect();
+    assert.deepEqual(s.outbox.sent.splice(0).flatMap((m) => (m.t === "op" ? [[m.n, (m.op as { t: string }).t]] : [])), [[n, "none"], [n + 1, "token.move"]]);
+    assert.deepEqual([s.state().view?.tokens.g1?.x, s.state().view?.tokens.g2?.x, heard], [s.state().confirmed?.tokens.g1?.x, 6, []]);
+  });
+
+  test("what a sender adds to an unanswered op shows on top of it, goes nowhere, and leaves with the answer", () => {
+    const s = setup(room({ tokens: { g1: token("g1") } }));
+    s.connect();
+    const n = s.room.dispatch(move("g1", 5, 5))!;
+    s.room.showOver(n, move("g1", 9, 9));
+    s.room.suspend();
+    s.outbox.sent = [];
+    s.connect();
+    assert.deepEqual([s.state().view?.tokens.g1?.x, s.outbox.sent.length], [9, 1], "also through a reconnect");
+    s.room.showOver(n, move("g1", 7, 7));
+    assert.equal(s.state().view?.tokens.g1?.x, 7);
+    s.room.showOver(n, null);
+    assert.equal(s.state().view?.tokens.g1?.x, 5);
+    s.room.showOver(n, move("g1", 8, 8));
+    s.deliver();
+    assert.deepEqual([s.state().view?.tokens.g1?.x, s.state().pending], [5, []]);
+  });
+
   test("an op taken back and then too old goes without a notice, and one beside it is counted alone", () => {
     for (const others of [0, 1]) {
       const s = setup(room({ tokens: { g1: token("g1"), g2: token("g2") } }));
