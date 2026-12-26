@@ -557,12 +557,13 @@ describe("an export whose reader stops reading", () => {
     const dmId = (await dm.me(roomId)).memberId!;
     const pip = t.client();
     await pip.join(roomId, "Pip");
-    // About 10 MB of Markdown, far more than the socket and stream buffers hold.
+    // About 10 MB of Markdown, far more than the socket and stream buffers hold. In few and long lines, since the pass before the headers
+    // reads every line, and 20,000 of them alone could take a busy machine past the deadline.
     await t.pool.query(
       `insert into room_log (room_id, id, at, entry)
        select $1, '0:' || g, '2025-09-01T19:00:00Z',
-         jsonb_build_object('id', '0:' || g, 'at', '2025-09-01T19:00:00.000Z', 'kind', 'chat', 'from', $2::text, 'text', repeat('a', 500) || g)
-       from generate_series(1, 20000) g`,
+         jsonb_build_object('id', '0:' || g, 'at', '2025-09-01T19:00:00.000Z', 'kind', 'chat', 'from', $2::text, 'text', repeat('a', 20000) || g)
+       from generate_series(1, 500) g`,
       [roomId, dmId],
     );
     const res = await fetch(`${t.url.replace(/^ws/, "http")}/api/rooms/${roomId}/log/export?tz=UTC`, {
