@@ -64,6 +64,16 @@ test("fl7: a waiting chip keeps its line and marks each choice with the creature
   assert.equal(name, chipName(ask, ["DEX (Stealth), expertise or WIS (Perception), proficient check: waiting for your roll."]));
 });
 
+test("a chip that opens its card ends in an arrow, and one with nothing to open has none", () => {
+  const open = render(createElement(RollChip, { request: request(), onOpen() {} }));
+  assert.match(open, /<\/span><\/span><span data-chip-arrow="" aria-hidden="true"[^>]*>/, "after the words");
+  const final = request([{ characterId: "hero", choice: 1, total: 17, result: "pass" }]);
+  Object.assign(final, { dcHidden: true, resultShown: true });
+  const chip = render(createElement(RollChip, { request: final, onOpen() {} }));
+  assert.match(chip, /role="status"/);
+  assert.doesNotMatch(chip, /data-chip-arrow/);
+});
+
 test("fl7: a chip for several creatures marks each creature's line with its own level", () => {
   const ask = request([{ characterId: "hero", choice: 1, total: 17 }, { characterId: "other" }]);
   ask.test = { kind: "save", choices: [{ ability: "dex" }] };

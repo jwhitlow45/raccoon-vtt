@@ -7,6 +7,8 @@ import { rollReminders } from "#shared/rules/rollReminders.ts";
 import { choiceText } from "#shared/rules/skills.ts";
 import { CONDITIONS } from "#shared/srd/conditions.ts";
 import { Act, ActionRow, Acts, ChooseOne, Go, Leave, Line, Main, Open, OpenLine, TypeAlone } from "../../components/kinds/index.ts";
+import { atTheEnd, SIGNS } from "../../components/kinds/signs.ts";
+import { Icon } from "../../components/Icon.tsx";
 import { Loading } from "../../components/Loading.tsx";
 import { Menu } from "../../components/Menu.tsx";
 import { Popover, usePopover } from "../../components/Popover.tsx";
@@ -1545,8 +1547,9 @@ function RolledResult(props: { target: RollTarget }) {
 
 /**
  * A folded request: "DEX save: sent 17. Pass." per creature. A tap opens
- * the card to change the answer while the request is open, except when
- * every answer on it is final, which the chip then says in plain text.
+ * the card to change the answer while the request is open, and an arrow
+ * says so where the words leave it room, except when every answer on it is
+ * final, which the chip then says in plain text.
  */
 export function RollChip(props: { buttonRef?: RefObject<HTMLButtonElement | null>; request: RollRequest; onOpen(): void }) {
   const { request } = props;
@@ -1564,24 +1567,27 @@ export function RollChip(props: { buttonRef?: RefObject<HTMLButtonElement | null
     textAlign: "left",
     fontSize: theme.font.body14,
     fontFamily: theme.font.body,
-    display: "grid",
-    gap: theme.space(0.5),
   } as const;
   const text = lines.map((line, i) => (
     <span key={i}>
       <MarkedText text={line} marks={marks[i]!} />
     </span>
   ));
+  const stacked = { display: "grid", gap: theme.space(0.5) } as const;
   if (!changeable) {
     return (
-      <div role="status" style={style}>
+      <div role="status" style={{ ...style, ...stacked }}>
         {text}
       </div>
     );
   }
   return (
-    <button ref={props.buttonRef} type="button" onClick={props.onOpen} aria-label={chipName(request, lines.map((line, i) => spokenText(line, marks[i]!)))} style={{ ...style, cursor: "pointer" }}>
-      {text}
+    <button ref={props.buttonRef} type="button" onClick={props.onOpen} aria-label={chipName(request, lines.map((line, i) => spokenText(line, marks[i]!)))} style={{ ...style, cursor: "pointer", display: "flex", flexWrap: "wrap", alignItems: "center", alignContent: "center", columnGap: theme.space(2) }}>
+      <span style={{ ...stacked, flex: "1 1 auto", minWidth: 0, maxWidth: "100%" }}>{text}</span>
+      {/* As high as the words beside it. Where they need the whole width it wraps under them, and there it has no height and no line of its own. */}
+      <span data-chip-arrow="" aria-hidden style={{ ...atTheEnd(SIGNS.opens), position: "relative", alignSelf: "stretch", width: theme.icon.sm, overflow: "hidden" }}>
+        <Icon name={SIGNS.opens} size="sm" style={{ position: "absolute", top: `calc(50% - ${theme.icon.sm / 2}px)`, left: 0, color: theme.color.textMuted }} />
+      </span>
     </button>
   );
 }
