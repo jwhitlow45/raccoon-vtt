@@ -180,7 +180,8 @@ async function makeAndSave(page: Page, section: Locator): Promise<{ name: string
     const note = () => {
       for (const b of Array.from(w.document.querySelectorAll('[role="status"]'))) {
         const text = b.textContent?.trim() ?? "";
-        if (text.startsWith("Making") && !w.__steps.includes(text)) w.__steps.push(text);
+        // The button's own words for a screen reader, "Making the file", are said too where the work lasts, so only a line that counts is a step.
+        if (/^Making .+ \(\d+ of \d+\)…$/.test(text) && !w.__steps.includes(text)) w.__steps.push(text);
       }
     };
     const watch = new w.MutationObserver(note);
