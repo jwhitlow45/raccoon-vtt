@@ -18,7 +18,7 @@ import { SnapshotBudget } from "./budgets.ts";
 import { Connection } from "./connection.ts";
 import type { RoomGateway } from "./gateway.ts";
 import type { Pool } from "./persistence.ts";
-import { STANDING_CLOCK } from "./undoScopeTesting.ts";
+import { STANDING_CLOCK, within } from "./undoScopeTesting.ts";
 
 /**
  * The re-sync's race at the room actor (docs/design/design-v1-resync.md 4 and 5):
@@ -81,14 +81,6 @@ const quiet = { info: () => undefined, warn: () => undefined, error: () => undef
 
 function member(name: string, kind: Member["kind"]): Member {
   return { id: uuidv7(), rev: 0, name, color: "#336699", kind, createdAt: new Date().toISOString() };
-}
-
-function within<T>(ms: number, work: Promise<T>): Promise<T | "stuck"> {
-  let timer: NodeJS.Timeout | undefined;
-  const late = new Promise<"stuck">((resolve) => {
-    timer = setTimeout(() => resolve("stuck"), ms);
-  });
-  return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
 
 type Ev = Extract<ServerMessage, { t: "ev" }>;

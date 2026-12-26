@@ -52,7 +52,7 @@ import type { RoomGateway } from "./gateway.ts";
 import { checkWholeScenes, discoveryReserve, farRoomBytes, growthBound, heldBytes, measuredStateBytes, memoryReserves, memoryShare, memoryStateReserve, numberingAdjust, ownHeldBytes, roomLevelBytes, SHARE_MARGIN, SizeGuard, touchedScenes } from "./sizeGuard.ts";
 import { loadRoom, type Pool } from "./persistence.ts";
 import { SQUARES } from "../../shared/rules/grid.ts";
-import { STANDING_CLOCK } from "./undoScopeTesting.ts";
+import { STANDING_CLOCK, within } from "./undoScopeTesting.ts";
 
 /**
  * The actor's commit and replay failure paths (design 7.2 and 16.2), against
@@ -206,14 +206,6 @@ function roomWithGoblin(dm: Member): { state: RoomState; tokenId: string } {
 /** An op row that cannot replay, as a bug or a hand edit would leave one. */
 function brokenRow(dm: Member): unknown {
   return { seq: "1", at: new Date(), actor_member_id: dm.id, actor_role: "dm", op: { t: "token.delete", tokenId: "missing" }, op_version: 1 };
-}
-
-function within<T>(ms: number, work: Promise<T>): Promise<T | "stuck"> {
-  let timer: NodeJS.Timeout | undefined;
-  const late = new Promise<"stuck">((resolve) => {
-    timer = setTimeout(() => resolve("stuck"), ms);
-  });
-  return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
 
 type HistoryRequest = { t: "undo" | "redo"; scope?: HistoryScope; of?: number; forget?: number };
@@ -4592,7 +4584,7 @@ describe("map discovery on the actor (docs/design/design-v1-map-discovery.md 5.3
       await sendWithHistory(actor, phone.conn, 3, { t: "redo" });
       const closed = await answerTo(table.sent, 2);
       const refused = await answerTo(phone.sent, 3);
-      assert.ok(closed !== "stuck" && closed.acks?.includes(2));
+      assert.ok(closed !== "stuck" && closed.acks?.includes(2), `the door edit is taken: ${JSON.stringify(closed)}`);
       assert.ok(refused !== "stuck");
       assert.equal(closed.seq, refused.seq, "the door edit and redo settled in one batch");
       assert.equal(commits - beforeCommits, 1, "both terminal answers used one commit");

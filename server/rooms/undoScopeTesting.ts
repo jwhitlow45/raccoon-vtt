@@ -304,6 +304,23 @@ export async function until<T>(get: () => T | undefined, what: string): Promise<
 }
 
 /**
+ * What `work` answers, or "stuck" once `ms` have passed in turns of the event
+ * loop, each 5 ms or more. The turns are counted, not read off the clock: the
+ * clock runs on while a loaded machine gives this process no time and while
+ * one step holds the loop, and an answer still on its way then read as stuck.
+ */
+export function within<T>(ms: number, work: Promise<T>): Promise<T | "stuck"> {
+  let over = false;
+  const turns = async (): Promise<"stuck"> => {
+    for (let left = Math.ceil(ms / 5); left > 0 && !over; left--) await delay(5);
+    return "stuck";
+  };
+  return Promise.race([work, turns()]).finally(() => {
+    over = true;
+  });
+}
+
+/**
  * Turns of the event loop until `done`, within a deadline of real time. What
  * a test waits on may be a real timer, as a hello's snapshot waits on its
  * batch's tick, and how many turns pass in its 20 ms differs tenfold between
