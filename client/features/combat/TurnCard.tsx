@@ -155,8 +155,8 @@ export function TurnCard(props: { model: TurnCardModel; folded: boolean; foldabl
 /** A creature's name over its block, and the heading over a group in it. */
 const LABEL = sectionLabelLook();
 
-/** What stands after a fold's name, in the look of an OpenLine's value. */
-const COUNT: CSSProperties = { fontSize: theme.font.body14, fontWeight: theme.weight.regular, color: theme.color.textMuted };
+/** What stands after a fold's name, as quiet as an OpenLine's value. It shares the name's line of text, so it keeps that line's size: smaller letters on the same baseline stand below the arrow's middle. */
+const COUNT: CSSProperties = { fontWeight: theme.weight.regular, color: theme.color.textMuted };
 
 function TurnBody(props: { model: TurnCardModel }) {
   const { model } = props;
