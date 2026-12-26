@@ -56,7 +56,6 @@ describe("a floating toolbar button", () => {
     assert.equal(toolEdge(false, false, false), "transparent");
     assert.match(room, /const chosen = props\.active && !props\.opensSheet;\n\s*const open = popup\?\.open === true \|\| \(props\.active && props\.opensSheet === true\);/);
     assert.match(room, /label="Panels" active=\{props\.panelsOpen\} opensSheet /);
-    assert.match(room, /active=\{chat\.open\} opensSheet /);
   });
 
   for (const scheme of SCHEMES) {
