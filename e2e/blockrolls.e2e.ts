@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page, type Route, type WebSocketRoute } from "playwright-core";
-import { barControl, ConsoleWatch, diceFoldsOpen, OpSocket, openSideTab, reopenRoom, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, Touches, waitFor, type Server, type TouchAt } from "./harness.ts";
+import { barControl, ConsoleWatch, diceFoldsOpen, OpSocket, openSideTab, pauseClock, reopenRoom, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, Touches, waitFor, type Server, type TouchAt } from "./harness.ts";
 import { previewAs, foldLine, openGroup, openStatBlock } from "./helpers/groups.ts";
 import { nextRollOf, pressNextRoll } from "./helpers/nextRoll.ts";
 import { containmentLines } from "./helpers/alignment.ts";
@@ -704,7 +704,7 @@ describe("raccoon-vtt rolling from a stat block", { timeout: 900_000 }, () => {
       await list.waitFor();
       let from = sent.ops.length;
       let at = await middle(save);
-      await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 50);
+      await pauseClock(page);
       const touches = new Touches(cdp);
       await touches.start([at]);
       await page.clock.runFor(499);
@@ -718,7 +718,7 @@ describe("raccoon-vtt rolling from a stat block", { timeout: 900_000 }, () => {
       await list.waitFor();
       from = sent.ops.length;
       at = await middle(save);
-      await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 50);
+      await pauseClock(page);
       await touches.start([at]);
       await page.clock.runFor(500);
       const options = optionsOf(page, /^Roll options for Dexterity save/);

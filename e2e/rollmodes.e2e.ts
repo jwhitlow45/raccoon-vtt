@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
-import { barControl, ConsoleWatch, diceFoldsOpen, OpSocket, openSideTab, pickTool, reopenRoom, resultLine, resultLines, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, Touches, waitFor, TURN_BOX, trackerFold, type ResultLine, type Server, type TouchAt } from "./harness.ts";
+import { barControl, ConsoleWatch, diceFoldsOpen, OpSocket, openSideTab, pauseClock, pickTool, reopenRoom, resultLine, resultLines, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, Touches, waitFor, TURN_BOX, trackerFold, type ResultLine, type Server, type TouchAt } from "./harness.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { nextRoll, nextRollOf, pressNextRoll } from "./helpers/nextRoll.ts";
 
@@ -298,16 +298,6 @@ async function middle(control: Locator): Promise<TouchAt> {
   const box = await control.boundingBox();
   assert.ok(box, "the control has a box");
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-}
-
-/**
- * Stops the page's own clock a second ahead. The clock may not go back, and
- * between reading it and stopping it a busy machine takes longer than the
- * 50 ms this once left. A stop that fails leaves every page of the context on
- * a clock that stands still, so each later hold would open nothing.
- */
-async function pauseClock(page: Page): Promise<void> {
-  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
 }
 
 /** One finger held on `control` past the hold, then lifted where it is. */

@@ -245,6 +245,16 @@ export class Touches {
 }
 
 /**
+ * Stops the page's own clock a second ahead. The clock may not go back, and
+ * between reading it and stopping it a busy machine takes longer than the
+ * 50 ms this once left. A stop that fails leaves every page of the context on
+ * a clock that stands still, so each later hold would open nothing.
+ */
+export async function pauseClock(page: Page): Promise<void> {
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
+}
+
+/**
  * After a flick, Chrome's touch emulation keeps a fling of its own going
  * for a second or more, even over content that cannot scroll, and the
  * first tap in that time only stops it: no click. A slower machine reaches
