@@ -2,7 +2,6 @@ import type { Character, Handout, HandoutDoc, Member, RoomState, Scene } from "#
 import type { OpRefusal, RoomActions, Toast } from "../state/types.ts";
 import { aboutOf } from "../components/kinds/asking.ts";
 import type { ModuleId } from "../features/modules/registry.ts";
-import { focusEvent, type Focus } from "../features/dm/camera.ts";
 import { sendFollow, type FollowAt } from "../features/dm/followReceipt.ts";
 import { showHandoutOp } from "../features/handouts/handouts.ts";
 import { offerable, reshowInput, type RecentHandout, type RecentRoom, type RecentShow } from "../features/handouts/recent.ts";
@@ -57,14 +56,14 @@ export type ChipOpen =
 
 /** The room as a run reaches it. The menu builds one over its Room, and the search over its own. */
 export type ChipEnv = {
-  actions: Pick<RoomActions, "dispatch" | "newId" | "sendEph" | "redo">;
+  actions: Pick<RoomActions, "dispatch" | "newId" | "redo">;
   notify(text: string, tone: Toast["tone"]): void;
   /** What a move reads of the room (scenes/movePlayers.ts). */
   moveRoom: MoveRoom;
   /** Opens a dialog, a sheet, a panel's page or the preview, which hands focus back to whatever opened it. */
   open(what: ChipOpen): void;
-  /** Where Bring everyone here takes the other screens from a scene, or null while the map shows another (dm/camera.ts). */
-  bring(sceneId: string): Focus | null;
+  /** Brings everyone to what the map shows of a scene, or says false while it shows another (dm/camera.ts bringEveryone). */
+  bring(sceneId: string): boolean;
   /** The confirmed room and the scene in view, for the words after Follow me (dm/followReceipt.ts). */
   followAt(): FollowAt | null;
   /** A re-show the server took joins this device's recent handouts (recent.ts rememberShow). */
@@ -432,13 +431,10 @@ function followRun(follow: boolean): ChipRun {
   };
 }
 
-/** Bring everyone here sends the camera as it is, once, and says so (ViewControls.tsx), only while it stands on that scene. */
+/** Bring everyone here sends the map as it is, once, and says so (ViewControls.tsx), only while it stands on that scene. */
 function bringRun(sceneId: string): ChipRun {
   return (env) => {
-    const f = env.bring(sceneId);
-    if (!f) return DONE;
-    env.actions.sendEph(focusEvent(f));
-    env.notify(CHIP_WORDS.bringEveryoneDone, "info");
+    if (env.bring(sceneId)) env.notify(CHIP_WORDS.bringEveryoneDone, "info");
     return DONE;
   };
 }

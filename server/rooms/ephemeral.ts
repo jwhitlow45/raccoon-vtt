@@ -289,8 +289,9 @@ function allowed(state: RoomState, receiver: Connection, e: EphEvent, withheld: 
         e.points.every((p) => p.tokenId === undefined || tokenVisibleTo(state, receiver, p.tokenId)) &&
         (e.prior === undefined || (e.prior.anchors.every((id) => tokenVisibleTo(state, receiver, id)) && e.prior.ends.every((id) => endHeldBy(state, receiver, id))))
       );
+    // A display takes a DM's focus as a player does, unless the sending device shows it its own view (shared/protocol.ts focusIn).
     case "focus":
-      return receiver.role === "player";
+      return receiver.role === "player" && !(e.players && receiver.display);
     // A DM device's camera, for table displays only (docs/design/design-v1-dm-tools.md 3.1). Like every event it goes only to
     // receivers holding its floor, and a display holds only floors players have reached, so the TV never moves to a scene
     // or floor players cannot see.

@@ -4,7 +4,7 @@ import { describe, test } from "node:test";
 import fc from "fast-check";
 import type { ReactElement } from "react";
 import type { Handout, HandoutDoc, Member, Scene } from "#shared/model.ts";
-import type { ClientOp, EphEvent } from "#shared/protocol.ts";
+import type { ClientOp } from "#shared/protocol.ts";
 import type { Playlist, Sound } from "#shared/sound.ts";
 import { scene as sceneOf } from "#shared/testutil.ts";
 import type { OnAnswer, OpAnswer, OpRefusal } from "../state/types.ts";
@@ -91,7 +91,7 @@ const followAt = (follow: boolean): FollowAt => ({ follow, blackout: false, play
 function fakeEnv(focusScene: string | null = "hall", confirmed: MoveRoom["confirmed"] = moveRoom.confirmed) {
   const at: { follow: FollowAt | null } = { follow: null };
   const sent: Sent[] = [];
-  const eph: EphEvent[] = [];
+  const brought: string[] = [];
   const toasts: string[] = [];
   const opened: ChipOpen[] = [];
   const remembered: RecentShow[] = [];
@@ -104,17 +104,16 @@ function fakeEnv(focusScene: string | null = "hall", confirmed: MoveRoom["confir
         sent.push({ op: op as ClientOp, ...opts });
         return sent.length;
       },
-      sendEph: (e) => void eph.push(e),
       redo: (from) => void redone.push(from?.control ?? ""),
     },
     notify: (text, tone) => void toasts.push(`${tone}: ${text}`),
     moveRoom: { ...moveRoom, confirmed },
     open: (what) => void opened.push(what),
-    bring: (sceneId) => (focusScene === sceneId ? { sceneId, x: 3, y: 4, zoom: 2 } : null),
+    bring: (sceneId) => focusScene === sceneId && brought.push(sceneId) > 0,
     followAt: () => at.follow,
     remember: (show) => void remembered.push(show),
   };
-  return { env, sent, eph, toasts, opened, remembered, redone, at };
+  return { env, sent, brought, toasts, opened, remembered, redone, at };
 }
 
 const titles = (sections: readonly ChipSection[]) => sections.map((s) => [s.heading ?? `(${s.key})`, s.items.map((i) => i.title)]);
@@ -161,7 +160,7 @@ describe("the DM menu (design-v1-qol.md 4, C1)", () => {
     assert.equal(item(sections, "follow").checked, true);
     for (const id of ["blackout", "follow", "bringEveryone"]) assert.deepEqual(item(sections, id).run(room.env), { t: "done" });
     assert.deepEqual(room.sent.map((s) => s.op), [{ t: "view.blackout", blackout: true }, { t: "view.follow", follow: false }]);
-    assert.deepEqual(room.eph, [{ k: "focus", x: 3, y: 4, zoom: 2 }]);
+    assert.deepEqual(room.brought, ["hall"]);
     assert.deepEqual(room.toasts, [`info: ${CHIP_WORDS.bringEveryoneDone}`]);
   });
 
@@ -210,7 +209,7 @@ describe("the DM menu (design-v1-qol.md 4, C1)", () => {
     assert.equal(item(sections, "bringEveryone").disabled, true);
     const room = fakeEnv("crypt");
     item(sections, "bringEveryone").run(room.env);
-    assert.deepEqual([room.eph, room.toasts], [[], []]);
+    assert.deepEqual([room.brought, room.toasts], [[], []]);
   });
 
   test("Preview views as each player by name, and the DM is none", () => {
@@ -678,7 +677,7 @@ describe("the DM menu on a floor (design-v1-floors.md 18.6, 7.3)", () => {
     const view = viewOf({ viewing: upper, playerScene: players, playersHoldHere: true, playersSceneHere: true });
     const room = fakeEnv("upper");
     item(dmMenuSections(view), "bringEveryone").run(room.env);
-    assert.equal(room.eph.length, 1);
+    assert.equal(room.brought.length, 1);
     const move = item(dmMenuSections(view), "movePlayers").run(room.env);
     assert.equal(move.t === "wait" || move.t === "ask", true);
   });

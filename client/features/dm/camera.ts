@@ -5,7 +5,7 @@ import { scopeSlot, type RoomScope } from "../../state/scope.ts";
 import { sameCamera, type Camera, type Insets } from "../../lib/camera.ts";
 import { groundAtMiddle, type Live, type View } from "../../lib/view.ts";
 import { fitSlot } from "../../canvas/fitSlot.ts";
-import type { RoomView } from "../../state/types.ts";
+import type { RoomActions, RoomView } from "../../state/types.ts";
 
 /**
  * Where the DM is looking, for "Follow me" and "Bring everyone here"
@@ -23,7 +23,7 @@ import type { RoomView } from "../../state/types.ts";
 
 export type Focus = { sceneId: string; x: number; y: number; zoom: number };
 
-const focusSlot = scopeSlot(() => ({ current: null as Shown | null, last: null as string | null, still: null as Still | null, listeners: new Set<() => void>() }));
+const focusSlot = scopeSlot(() => ({ current: null as Shown | null, last: null as string | null, still: null as Still | null, shows: null as (() => void) | null, listeners: new Set<() => void>() }));
 
 /** What the canvas shows: its camera, size and view, on a scene or floor. */
 export type Shown = { sceneId: string; live: Live };
@@ -35,16 +35,23 @@ export function publishFocus(scope: RoomScope, next: Shown | null): void {
   for (const listener of f.listeners) listener();
 }
 
+/** How this device shows the table displays its own view once more, or null while it does not (features/dm/CameraLayer.tsx). */
+export function publishShows(scope: RoomScope, shows: (() => void) | null): void {
+  scope.get(focusSlot).shows = shows;
+}
+
 /**
- * Where Bring everyone here takes the other screens from a scene or floor,
- * or null while the canvas shows another. The map shown is the DM's own view
- * for them from then on (canvas/ownView.ts brings).
+ * Bring everyone here, pressed on a scene or floor. False, and nothing sent,
+ * while the canvas shows another. The map shown is the DM's own view for the
+ * others from then on (canvas/ownView.ts brings).
  */
-export function bringFocus(scope: RoomScope, sceneId: string): Focus | null {
-  const { current } = scope.get(focusSlot);
-  if (current?.sceneId !== sceneId) return null;
+export function bringEveryone(scope: RoomScope, sceneId: string, { sendEph }: Pick<RoomActions, "sendEph">): boolean {
+  const { current, shows } = scope.get(focusSlot);
+  if (current?.sceneId !== sceneId) return false;
   const { brings, clear } = scope.get(fitSlot);
-  return { sceneId, ...focusFromStage(brings?.() ?? current.live, clear?.()) };
+  sendEph(focusEvent(focusFromStage(brings?.() ?? current.live, clear?.()), shows !== null));
+  shows?.();
+  return true;
 }
 
 /** The scene or floor the canvas shows, or null without one: what a button that sends the view reads to know whether it can. */
@@ -170,8 +177,9 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 /**
  * The event, inside the protocol's bounds (shared/protocol.ts): a camera can
  * zoom to 400 px per cell, but a focus event carries at most 100, and the
- * server drops a message that breaks its schema.
+ * server drops a message that breaks its schema. `players` keeps it from the
+ * table displays, for a device that shows them its own view.
  */
-export function focusEvent(f: Pick<Focus, "x" | "y" | "zoom">): Extract<EphEvent, { k: "focus" }> {
-  return { k: "focus", x: clamp(f.x, -1_000, 1_000), y: clamp(f.y, -1_000, 1_000), zoom: clamp(f.zoom, 0.01, 100) };
+export function focusEvent(f: Pick<Focus, "x" | "y" | "zoom">, players = false): Extract<EphEvent, { k: "focus" }> {
+  return { k: "focus", x: clamp(f.x, -1_000, 1_000), y: clamp(f.y, -1_000, 1_000), zoom: clamp(f.zoom, 0.01, 100), ...(players ? { players } : {}) };
 }

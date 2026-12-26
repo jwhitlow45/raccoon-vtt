@@ -13,7 +13,7 @@ import { useAnswersAbout } from "../components/useAnswers.ts";
 import { ClockSteps } from "../features/clock/StepButtons.tsx";
 import { chipName, chipText } from "../features/clock/words.ts";
 import { uiScale } from "../features/device/settings.ts";
-import { bringFocus, focusScene as sceneInFocus, subscribeFocus } from "../features/dm/camera.ts";
+import { bringEveryone, focusScene as sceneInFocus, subscribeFocus } from "../features/dm/camera.ts";
 import { followAtOf } from "../features/dm/followReceipt.ts";
 import { usePreview } from "../features/dm/previewContext.ts";
 import { viewAsSlot } from "../features/dm/viewAs.tsx";
@@ -194,7 +194,7 @@ export function useChipEnv(returnFocus: () => HTMLElement | null): ChipEnv {
         } else if (what.t === "newCharacter") openNewCharacter(scope, ui, store.getState().view?.characters);
         else dialogs.setState({ open: { what, returnFocus: back } });
       },
-      bring: (sceneId) => bringFocus(scope, sceneId),
+      bring: (sceneId) => bringEveryone(scope, sceneId, actions),
       followAt: () => followAtOf(store.getState()),
       remember(show) {
         loadRecent(recent, roomId);

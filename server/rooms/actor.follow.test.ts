@@ -290,6 +290,37 @@ describe("what an arrival is never told", () => {
   });
 });
 
+describe("a focus for the players' screens alone, from a DM's device that shows the displays its own view", () => {
+  const marked = (x: number): EphEvent => ({ ...focusAt(x), players: true });
+  const ephs = (s: Seat) => s.sent.flatMap((m) => (m.t === "eph" ? [m.e] : []));
+
+  test("reaches every player, live and as they arrive, without the mark, and no display, which gets that device's view", async (t) => {
+    const r = await table(t);
+    const [dm, ana, wall] = [await r.arrive(r.dm), await r.arrive(r.ana), await r.arrive(member(uuidv7()), { as: "display" })];
+    const view: EphEvent = { k: "view", x: 7, y: 2, w: 20, h: 10 };
+    for (const e of [marked(7), view]) r.actor.ephemeral(dm.conn, { sceneId: r.id("ground"), e });
+    assert.deepEqual(ephs(ana), [focusAt(7)]);
+    assert.deepEqual(ephs(wall), [view]);
+    assert.deepEqual(ephs(await r.arrive(r.bree)), [focusAt(7)]);
+  });
+
+  test("a page from before the mark, or a device without a view for the displays, still moves both", async (t) => {
+    const r = await table(t);
+    const [dm, ana, wall] = [await r.arrive(r.dm), await r.arrive(r.ana), await r.arrive(member(uuidv7()), { as: "display" })];
+    r.look(dm, "ground", 5);
+    assert.deepEqual([xs(ana), xs(wall)], [[5], [5]]);
+  });
+
+  test("a player's page that sends the mark moves nobody, live or later, and keeps nothing from a display", async (t) => {
+    const r = await table(t);
+    const [dm, ana, bree, wall] = [await r.arrive(r.dm), await r.arrive(r.ana), await r.arrive(r.bree), await r.arrive(member(uuidv7()), { as: "display" })];
+    r.actor.ephemeral(ana.conn, { sceneId: r.id("ground"), e: marked(99) });
+    assert.deepEqual([dm, ana, bree, wall].map(ephs), [[], [], [], []]);
+    r.look(dm, "ground", 5);
+    assert.deepEqual([xs(bree), xs(wall)], [[5], [5]]);
+  });
+});
+
 describe("whose focus it is", () => {
   test("the newest of two DM devices' stands, and once its page is gone the other stands behind it, until it sends one of its own", async (t) => {
     const r = await table(t);

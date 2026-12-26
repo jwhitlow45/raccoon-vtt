@@ -6,7 +6,7 @@ import { WHOLE_FLOOR, type Point } from "../../lib/camera.ts";
 import type { ControllerProps } from "../layers.ts";
 import { useRoomScope, useScoped } from "../../state/scope.ts";
 import { useRoomActions, useRoomStore, useRoomView } from "../../state/view.ts";
-import { focusEvent, focusFromStage, focusScene, followReach, followSends, publishFocus, sentAfterLayout, sentAsOpened, takeStill, turnedOnHere, type Sent } from "./camera.ts";
+import { focusEvent, focusFromStage, focusScene, followReach, followSends, publishFocus, publishShows, sentAfterLayout, sentAsOpened, takeStill, turnedOnHere, type Sent } from "./camera.ts";
 import { sendsView, useShowView, viewEvent } from "./tableDisplay.ts";
 import { playersSee } from "#shared/rules/floors.ts";
 
@@ -35,7 +35,9 @@ const FOLLOW_MS = 120;
  * Follow me does, once more when another display connects, and never at
  * rest. Only while this device shows a floor players see, so a TV never
  * moves to a scene or a floor they cannot see. Each event goes out on the
- * floor shown, which the server sends only to displays that hold it.
+ * floor shown, which the server sends only to displays that hold it. What
+ * the players' maps get of the same move then goes to no display, which
+ * would take whichever came last (camera.ts focusEvent `players`).
  *
  * The DM's own view says when either sends: this screen's camera, or where
  * the DM left it while the app has the map elsewhere by itself
@@ -114,7 +116,7 @@ export function CameraController(props: ControllerProps) {
     if (focusScene(scope) !== sceneId || !due()) return;
     lastSentRef.current = performance.now();
     const out = goesOut();
-    if (out) actions.sendEph(focusEvent({ ...focusFromStage(out.live, out.clear), ...(out.whole ? { zoom: WHOLE_FLOOR } : {}) }));
+    if (out) actions.sendEph(focusEvent({ ...focusFromStage(out.live, out.clear), ...(out.whole ? { zoom: WHOLE_FLOOR } : {}) }, toDisplays));
     // With nothing to show yet it stays owed. A floor players do not see owes them nothing (turnedOnHere).
     if (out || !seen) lastFocusRef.current = shot();
   };
@@ -175,6 +177,13 @@ export function CameraController(props: ControllerProps) {
     }
     // `sendView` reads the camera when it runs, so it is not a dependency.
   }, [toDisplays, displays]);
+  const showRef = useRef(sendView);
+  showRef.current = sendView;
+  useLayoutEffect(() => {
+    if (!toDisplays) return;
+    publishShows(scope, () => showRef.current(true));
+    return () => publishShows(scope, null);
+  }, [scope, toDisplays]);
 
   useEffect(
     () => () => {

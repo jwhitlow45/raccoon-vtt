@@ -101,6 +101,15 @@ describe("a carried ruler's frame in and out (4.2, D-261110-182)", () => {
     assert.equal(outboundEph(drag), drag);
   });
 
+  test("a focus says whom it is for on its way in alone", () => {
+    const focus: EphEvent = { k: "focus", x: 3, y: 4, zoom: 40 };
+    assert.equal(outboundEph(focus), focus, "a page loaded before the mark sends none");
+    const marked = ephEventSchema.parse({ ...focus, players: true });
+    assert.deepEqual(outboundEph(marked), focus);
+    bad(ephEventOutSchema, marked);
+    bad(ephEventSchema, { ...focus, players: false });
+  });
+
   test("a carried ruler walks on from a free stop", () => {
     const { walk: _walk, ...straight } = carried;
     bad(ephEventSchema, straight);

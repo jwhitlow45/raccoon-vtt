@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { ephEventSchema } from "#shared/protocol.ts";
+import { ephEventSchema, type EphEvent } from "#shared/protocol.ts";
 import { scene } from "#shared/testutil.ts";
 import { cameraForView } from "../../lib/camera.ts";
 import { isometric, TOP_DOWN, toView } from "../../lib/view.ts";
 import { fitSlot } from "../../canvas/fitSlot.ts";
 import { RoomScope } from "../../state/scope.ts";
-import { bringFocus, focusEvent, focusFromStage, focusScene, followReach, followSends, leaveFollowersBe, publishFocus, sentAfterLayout, sentAsOpened, takeStill, turnedOnHere, type Sent } from "./camera.ts";
+import { bringEveryone, focusEvent, focusFromStage, focusScene, followReach, followSends, leaveFollowersBe, publishFocus, publishShows, sentAfterLayout, sentAsOpened, takeStill, turnedOnHere, type Sent } from "./camera.ts";
 
 describe("follow the DM's camera", () => {
   test("a player's canvas of the same size lands exactly on the DM's camera", () => {
@@ -30,20 +30,25 @@ describe("follow the DM's camera", () => {
   });
 });
 
-describe("what the DM sends is the middle of their clear map", () => {
+describe("Bring everyone here sends the middle of the DM's clear map", () => {
   const live = { camera: { x: 0, y: 0, scale: 40 }, viewport: { width: 1200, height: 800 }, view: TOP_DOWN, unmoved: false };
+  /** A press on a scene: what went out for it, null where it was refused. */
+  const press = (scope: RoomScope, sceneId = "s1") => {
+    const sent: EphEvent[] = [];
+    return bringEveryone(scope, sceneId, { sendEph: (e) => void sent.push(e) }) ? sent : (assert.deepEqual(sent, []), null);
+  };
 
   test("the point is worked out as it is read, so a sheet opened since the map last moved counts", () => {
     const scope = new RoomScope();
     let clear = { top: 0, right: 0, bottom: 0, left: 0 };
     scope.get(fitSlot).clear = () => clear;
     publishFocus(scope, { sceneId: "s1", live });
-    assert.deepEqual(bringFocus(scope, "s1"), { sceneId: "s1", x: 15, y: 10, zoom: 40 });
+    assert.deepEqual(press(scope), [{ k: "focus", x: 15, y: 10, zoom: 40 }]);
     clear = { ...clear, right: 400, top: 80 };
-    assert.deepEqual(bringFocus(scope, "s1"), { sceneId: "s1", x: 10, y: 11, zoom: 40 });
+    assert.deepEqual(press(scope), [{ k: "focus", x: 10, y: 11, zoom: 40 }]);
   });
 
-  test("Bring everyone here goes out as the canvas says the others are to have the map, and from no other scene", () => {
+  test("the canvas says what of its map goes out for it, and a press on another scene sends nothing and changes nothing", () => {
     const scope = new RoomScope();
     let pressed = 0;
     scope.get(fitSlot).brings = () => {
@@ -51,9 +56,21 @@ describe("what the DM sends is the middle of their clear map", () => {
       return { ...live, camera: { x: 300, y: 200, scale: 20 } };
     };
     publishFocus(scope, { sceneId: "s1", live });
-    assert.equal(bringFocus(scope, "s2"), null);
-    assert.equal(pressed, 0, "a press that sends nothing changes nothing");
-    assert.deepEqual(bringFocus(scope, "s1"), { sceneId: "s1", x: 15, y: 10, zoom: 20 });
+    assert.equal(press(scope, "s2"), null);
+    assert.equal(pressed, 0);
+    assert.deepEqual(press(scope), [{ k: "focus", x: 15, y: 10, zoom: 20 }]);
+  });
+
+  test("a device that shows the table displays its own view shows it once more, and the players' event is for no display", () => {
+    const scope = new RoomScope();
+    let shown = 0;
+    publishShows(scope, () => void shown++);
+    publishFocus(scope, { sceneId: "s1", live });
+    assert.deepEqual(press(scope), [{ k: "focus", x: 15, y: 10, zoom: 40, players: true }]);
+    assert.equal(press(scope, "s2"), null);
+    assert.equal(shown, 1);
+    publishShows(scope, null);
+    assert.deepEqual(press(scope), [{ k: "focus", x: 15, y: 10, zoom: 40 }]);
   });
 
   test("the scene alone tells a button it can send, and leaving the canvas clears it", () => {
@@ -62,7 +79,7 @@ describe("what the DM sends is the middle of their clear map", () => {
     publishFocus(scope, { sceneId: "s1", live });
     assert.equal(focusScene(scope), "s1");
     publishFocus(scope, null);
-    assert.equal(bringFocus(scope, "s1"), null);
+    assert.equal(press(scope), null);
   });
 });
 

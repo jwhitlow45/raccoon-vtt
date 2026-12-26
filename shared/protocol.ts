@@ -3647,13 +3647,22 @@ const CARRIED_WALK = { message: "a ruler carried over stairs walks on from a fre
 const rulerIn = z.strictObject({ ...rulerFields, prior: rulerPriorIn.optional() }).refine(carriedWalk, CARRIED_WALK);
 const rulerOut = z.strictObject({ ...rulerFields, prior: rulerPriorOut.optional() }).refine(carriedWalk, CARRIED_WALK);
 
+const focusOut = z.strictObject({ k: z.literal("focus"), x: coord, y: coord, zoom: z.number().min(0.01).max(100) });
 /**
- * The ephemeral events, with the ruler as one direction takes it
- * (D-261110-182): a client sends `ephEventSchema`, whose carried ruler
- * names its tokens and ends, and the server sends `ephEventOutSchema`,
- * whose carried ruler names neither.
+ * `players` is for the server alone: this one goes to the players' screens
+ * and to no table display. A DM device that shows its own view on the
+ * displays sends them a `view` for the same move, and a display that got
+ * both would go to one and then to the other.
  */
-function ephUnion<R extends typeof rulerIn | typeof rulerOut>(ruler: R) {
+const focusIn = focusOut.extend({ players: z.literal(true).optional() });
+
+/**
+ * The ephemeral events, with the ruler and the focus as one direction takes
+ * them (D-261110-182): a client sends `ephEventSchema`, whose carried ruler
+ * names its tokens and ends and whose focus says whom it is for, and the
+ * server sends `ephEventOutSchema`, which has none of that.
+ */
+function ephUnion<R extends typeof rulerIn | typeof rulerOut, F extends typeof focusIn | typeof focusOut>(ruler: R, focus: F) {
   return z.discriminatedUnion("k", [
     z.strictObject({ k: z.literal("dragStart"), tokenId: id, x: coord, y: coord }),
     // `squeeze` is the dragging client's own preview, for drawing only: the server judges a frame's footprint itself (section 4.1).
@@ -3689,7 +3698,7 @@ function ephUnion<R extends typeof rulerIn | typeof rulerOut>(ruler: R) {
     z.strictObject({ k: z.literal("aoeEnd"), id }),
     z.strictObject({ k: z.literal("ping"), x: coord, y: coord }),
     z.strictObject({ k: z.literal("laser"), x: coord, y: coord, on: z.boolean() }),
-    z.strictObject({ k: z.literal("focus"), x: coord, y: coord, zoom: z.number().min(0.01).max(100) }),
+    focus,
     /**
      * A DM device's camera for table displays (wave 5, docs/design/design-v1-dm-tools.md
      * 3.1): the center, width and height of its visible map area, in cells.
@@ -3712,8 +3721,8 @@ function ephUnion<R extends typeof rulerIn | typeof rulerOut>(ruler: R) {
   ]);
 }
 
-export const ephEventSchema = ephUnion(rulerIn);
-export const ephEventOutSchema = ephUnion(rulerOut);
+export const ephEventSchema = ephUnion(rulerIn, focusIn);
+export const ephEventOutSchema = ephUnion(rulerOut, focusOut);
 export type EphEvent = z.infer<typeof ephEventSchema>;
 export type EphEventOut = z.infer<typeof ephEventOutSchema>;
 /** A carried ruler's `prior` as receivers get it. */
@@ -3724,9 +3733,14 @@ export type RulerPriorIn = z.infer<typeof rulerPriorIn>;
 /**
  * An event as the server forwards it (docs/design/design-v1-floors.md
  * phase 3, 4.2): a carried ruler without the tokens and ends it named for
- * the server. The sending device records its own frame the same way.
+ * the server, and a focus without whom it is for. The sending device records
+ * its own frame the same way.
  */
 export function outboundEph(e: EphEvent): EphEventOut {
+  if (e.k === "focus" && e.players !== undefined) {
+    const { players: _players, ...focus } = e;
+    return focus;
+  }
   if (e.k !== "ruler" || e.prior === undefined) return e;
   const { anchors: _anchors, ends: _ends, ...prior } = e.prior;
   return { ...e, prior };

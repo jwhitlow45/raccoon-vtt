@@ -12,7 +12,7 @@ import { MIN_SCALE, NO_INSETS, WHOLE_FLOOR } from "../../lib/camera.ts";
 import { isometric, TOP_DOWN, type Live } from "../../lib/view.ts";
 import { RoomScope } from "../../state/scope.ts";
 import type { RoomView } from "../../state/types.ts";
-import { leaveFollowersBe } from "./camera.ts";
+import { bringEveryone, leaveFollowersBe } from "./camera.ts";
 import { setShowView } from "./tableDisplay.ts";
 
 const { hookPage } = await import("../../components/testing/hooks.ts");
@@ -41,12 +41,12 @@ const WAIT_MS = 200;
 const CAMERA = { x: 40, y: 30, scale: 20 };
 
 /** A DM's page on the ground floor of a keep whose upper floor is open too. `sent` is what went out since the last look, with the floor it went out on. */
-function page(to: "display" | "players", more: Partial<RoomState> = {}) {
+function page(to: "display" | "players" | "both", more: Partial<RoomState> = {}) {
   const floor = (id: string, level: number) => scene(id, { floor: { of: "ground", level, name: id } });
   const base = room({ members: { dm: member("dm", "dm"), pat: member("pat") }, scenes: { ground: floor("ground", 0), upper: floor("upper", 1) }, openFloors: { upper: { sceneId: "upper", rev: 0 } }, ...more });
-  const state = { ...base, meta: { ...base.meta, playerSceneId: "ground", view: { follow: to === "players", blackout: false } } };
+  const state = { ...base, meta: { ...base.meta, playerSceneId: "ground", view: { follow: to !== "display", blackout: false } } };
   const roomId = `room-${++clock}`;
-  setShowView(roomId, to === "display");
+  setShowView(roomId, to !== "players");
   const scope = new RoomScope();
   const store = createStore<object>(() => ({ view: state, confirmed: state, connection: "open", roomId, displays: 1, online: ["dm", "pat"], you: { memberId: "dm", role: "dm" } }) satisfies Partial<Record<keyof RoomView, unknown>>);
   let shown = "ground";
@@ -57,10 +57,10 @@ function page(to: "display" | "players", more: Partial<RoomState> = {}) {
   let spots = 0;
   let left: Pick<Standing, "floor" | "live"> | null = null;
   let unmoved = false;
-  const sent: { floor: string; k: string; turn: number | undefined; zoom: number | undefined }[] = [];
+  const sent: { floor: string; k: string; turn: number | undefined; zoom: number | undefined; players: boolean }[] = [];
   scope.get(fitSlot).goesOut = (at, players) => (asked.push(players), nothing || (left && left.floor !== shown) ? null : { live: at, clear: NO_INSETS, spot: players.spot ?? { x: ++spots, y: 0 }, whole });
   scope.get(fitSlot).own = (at) => ({ clear: () => NO_INSETS, unmoved, ...(left ?? { floor: shown, live: at }) });
-  const actions = { sendEph: (e: EphEvent) => void sent.push({ floor: shown, k: e.k, turn: e.k === "view" ? e.iso?.turn : undefined, zoom: e.k === "focus" ? e.zoom : undefined }) };
+  const actions = { sendEph: (e: EphEvent) => void sent.push({ floor: shown, k: e.k, turn: e.k === "view" ? e.iso?.turn : undefined, zoom: e.k === "focus" ? e.zoom : undefined, players: e.k === "focus" && e.players === true }) };
   const hooks = hookPage(RoomProvider({ store: store as never, actions: actions as never, ui: {} as never, children: null }) as ReactElement, RoomScopeProvider({ scope, children: null }) as ReactElement);
   let again = () => {};
   hooks.mount(() => {
@@ -99,6 +99,7 @@ function page(to: "display" | "players", more: Partial<RoomState> = {}) {
       unmoved = next.unmoved ?? unmoved;
       draw();
     },
+    bring: () => (bringEveryone(scope, shown, actions), draw()),
     showView: (on: boolean) => (setShowView(roomId, on), draw()),
     blackout: (blackout: boolean) => (store.setState({ view: { ...state, meta: { ...state.meta, view: { ...state.meta.view, blackout } } } }), draw()),
     sent: () => sent.splice(0),
@@ -224,4 +225,26 @@ test("the DM's own pan that was still to go out as the app went to a floor the p
   assert.deepEqual(dm.sent(), []);
   dm.leaves({ floor: "ground" });
   assert.deepEqual(dm.sent().map((e) => [e.k, e.floor]), [["focus", "ground"]]);
+});
+
+test("a device that shows the display its own view sends the players' maps theirs for no display, and without the switch for the display too", () => {
+  const dm = page("both");
+  const kinds = () => dm.sent().map((e) => [e.k, e.players]);
+  dm.sent();
+  let x = 100;
+  const pan = () => dm.show({ live: { camera: { ...CAMERA, x: ++x } } });
+  pan();
+  assert.deepEqual(kinds(), [["view", false], ["focus", true]]);
+  dm.bring();
+  assert.deepEqual(kinds(), [["focus", true], ["view", false]], "a press on a map that has not moved since");
+  dm.showView(false);
+  dm.sent();
+  pan();
+  dm.bring();
+  assert.deepEqual(kinds(), [["focus", false], ["focus", false]]);
+  dm.showView(true);
+  dm.sent();
+  dm.blackout(true);
+  dm.bring();
+  assert.deepEqual(kinds(), [["focus", false]], "behind a blackout this device shows the display nothing");
 });

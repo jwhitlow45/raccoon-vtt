@@ -220,7 +220,7 @@ describe("the DM menu's items (design-v1-qol.md 5, Acting and 6)", () => {
         [dmMenuSections(view), dmMenuSections(view)].forEach((sections, i) => {
           const item = itemsOf(sections).find((it) => it.id === id);
           assert.ok(item, id);
-          const env = { actions: { dispatch: (op: ClientOp) => (sent[i]!.push(op), 1), newId: () => "n", sendEph: () => {} }, notify: () => {}, moveRoom: { viewingId: "crypt", sight: undefined, serverSound: "off", playlists: {}, sounds: {} }, open: () => {}, bring: () => ({ sceneId: "crypt", x: 0, y: 0, zoom: 1 }), remember: () => {} } as unknown as ChipEnv;
+          const env = { actions: { dispatch: (op: ClientOp) => (sent[i]!.push(op), 1), newId: () => "n" }, notify: () => {}, moveRoom: { viewingId: "crypt", sight: undefined, serverSound: "off", playlists: {}, sounds: {} }, open: () => {}, bring: () => true, remember: () => {} } as unknown as ChipEnv;
           item.run(env, { confirmed: true });
         });
         assert.deepEqual(sent[0], sent[1], id);
