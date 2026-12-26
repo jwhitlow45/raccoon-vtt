@@ -999,8 +999,8 @@ function useLifePress(target: ActorTarget): { place: RefObject<HTMLSpanElement |
   const actions = useRoomActions();
   const place = useRef<HTMLSpanElement>(null);
   const press = (life: LifeState) => {
-    // The token card has no sections, and its place stays as the button in it changes.
-    const from = place.current?.closest("section") ?? place.current;
+    // Read before the change, which on a short token card may draw the button's whole place anew (canvas/TokenActionBar.tsx useBesideHp). The card has no sections.
+    const from = place.current?.closest('section, [role="dialog"][data-bar-mode]') ?? place.current;
     actions.dispatch({ t: "actor.life", target, life });
     if (from) handFocusTo(() => hpFocusSpot(from));
   };

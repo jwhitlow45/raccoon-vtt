@@ -41,6 +41,10 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  *   a number typed every button that takes it does.
  * - 13: once a question closes by itself, a press on its way to it lands on
  *   nothing, one elsewhere counts, and so with the keyboard.
+ * - 14: on a phone held sideways, numbers too long to share their line with
+ *   Mark dead leave it under the HP rows, for Tab as well as for the eye,
+ *   and while they grow or shrink the HP field keeps its focus and what was
+ *   typed.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus one hundred and four, one
  * file after another. The other environment variables are the smoke run's
@@ -723,7 +727,6 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
         return own.bottom - own.top - Math.max(0, bottom - top);
       });
     const failed: string[] = [];
-    const ancient: Who = { id: uuidv7(), at: { x: 1, y: 6 }, name: "Ancient Wyrm" };
     const insets = { top: 0, left: 47, right: 47, bottom: 21 };
     const views = [
       { width: 844, height: 390 },
@@ -779,30 +782,8 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
           }
         }
       }
-      if (fighting) await ops.send({ t: "encounter.end" } as never);
-      fighting = false;
-
-      // Numbers too long to share their line with it leave Mark dead under the rows, and the field where it stands for any creature.
-      await ops.send({ t: "token.create", token: { id: ancient.id, sceneId: run.sceneId, size: "medium", visibility: "all", ...ancient.at, disposition: "hostile", kind: "monster", name: ancient.name, actor: { inline: actor({ ac: 22, hp: { cur: 12_345, max: 12_345, temp: 1_234 } }) } } } as never);
-      const page = await onPhone(views[0]!, 1);
-      const standsAt: number[] = [];
-      for (const who of [BOSS, ancient]) {
-        const card = await tapCard(page, who);
-        await page.waitForTimeout(400);
-        standsAt.push((await card.locator("[data-rest-field]").boundingBox())!.y);
-        if (who === ancient) {
-          await shots.take(page, "fe10token-sideways-long-numbers");
-          const [dead, set] = [(await button(card, "Mark dead").boundingBox())!, (await button(card, "Set HP").boundingBox())!];
-          if (dead.y < set.y + set.height) failed.push(`Mark dead stands at ${dead.y} beside numbers that leave it no room, over Set HP's foot at ${set.y + set.height}`);
-        }
-        await button(card, "Close").click();
-        await card.waitFor({ state: "detached" });
-      }
-      if (Math.abs(standsAt[0]! - standsAt[1]!) > 0.5) failed.push(`the field stands at ${standsAt.join(" and ")}`);
-      await page.context().close();
     } finally {
       if (fighting) await ops.send({ t: "encounter.end" } as never);
-      if (dmSocket.state!.tokens[ancient.id]) await ops.send({ t: "token.delete", tokenId: ancient.id } as never);
     }
     assert.deepEqual(failed, []);
   });
@@ -842,6 +823,83 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
       } finally {
         for (const { id } of goblins) if (dmSocket.state!.tokens[id]) await ops.send({ t: "token.delete", tokenId: id } as never);
       }
+    }
+  });
+
+  test("fe10token-14. on a phone held sideways Mark dead stands beside the numbers or, where they are too long, under the HP rows, Tab reaches it where it stands, and as it changes places the field keeps its focus and what was typed", async () => {
+    await clearConditions();
+    const wyrm: Who = { id: uuidv7(), at: { x: 1, y: 6 }, name: "Ancient Wyrm" };
+    const hp = (cur: number, temp: number) => ops.send({ t: "actor.hp", target: { tokenId: wyrm.id }, change: { kind: "set", cur, max: cur, temp } } as never);
+    await ops.send({ t: "token.create", token: { id: wyrm.id, sceneId: run.sceneId, size: "medium", visibility: "all", ...wyrm.at, disposition: "hostile", kind: "monster", name: wyrm.name, actor: { inline: actor({ ac: 22, hp: { cur: 12_345, max: 12_345, temp: 0 } }) } } } as never);
+    try {
+      const page = await onPhone({ width: 844, height: 390 }, 1);
+      const bossField = (await (await tapCard(page, BOSS)).locator("[data-rest-field]").boundingBox())!;
+      await button(page.getByRole("dialog", { name: "Goblin Boss actions" }), "Close").click();
+      const card = await tapCard(page, wyrm);
+      const field = card.locator("[data-rest-field]");
+      const place = async (): Promise<"beside" | "under"> => {
+        const [head, first, last] = [await card.locator("[data-dead-or-back]").boundingBox(), await field.boundingBox(), await button(card, "Set HP").boundingBox()];
+        assert.ok(head!.y + head!.height <= first!.y || head!.y >= last!.y + last!.height, `it stands over the HP rows or under them: ${JSON.stringify([head, first, last])}`);
+        return head!.y < first!.y ? "beside" : "under";
+      };
+      const stands = (where: "beside" | "under") => waitFor(`the button ${where} the numbers`, async () => ((await place()) === where ? true : null));
+      const focused = (): Promise<string> =>
+        page.evaluate(() => {
+          type El = { matches(s: string): boolean; getAttribute(n: string): string | null; textContent: string | null };
+          const el = (globalThis as unknown as { document: { activeElement: El } }).document.activeElement;
+          return el.matches("[data-bar-mode]") ? "the card" : el.matches("body") ? "the page" : (el.getAttribute("aria-label") ?? el.textContent ?? "").trim();
+        });
+
+      await stands("beside");
+      await field.tap();
+      await page.keyboard.type("7");
+      // The very element is marked, so one drawn anew in its place does not pass for it.
+      await field.evaluate((el) => (el as unknown as { setAttribute(n: string, v: string): void }).setAttribute("data-same", ""));
+      for (const [temp, where, order] of [
+        [1_234, "under", ["Damage", "Heal", "Temp HP", "Set HP", "Mark dead"]],
+        [0, "beside", ["Mark dead", "HP change", "Damage", "Heal", "Temp HP", "Set HP"]],
+      ] as const) {
+        await hp(12_345, temp);
+        await stands(where);
+        assert.equal(await focused(), "HP change", `${where}: the field lost its focus as the numbers changed`);
+        assert.equal(await field.getAttribute("data-same"), "", `${where}: the field was drawn anew`);
+        await page.keyboard.type("5");
+        assert.equal(await field.inputValue(), where === "under" ? "75" : "755", `${where}: what was typed`);
+        assert.ok(Math.abs((await field.boundingBox())!.y - bossField.y) <= 0.5, `${where}: the field stands lower than on a creature with short numbers`);
+        await shots.take(page, `fe10token-long-numbers-${where}`);
+
+        if (where === "beside") await page.keyboard.press("Shift+Tab");
+        const reached = where === "beside" ? [await focused()] : [];
+        while (reached.length < order.length) {
+          await page.keyboard.press("Tab");
+          reached.push(await focused());
+        }
+        assert.deepEqual(reached, order, `${where}: Tab's order`);
+        await field.focus();
+      }
+
+      // Focus on Mark dead goes along with it.
+      await button(card, "Mark dead").focus();
+      for (const [temp, where] of [[1_234, "under"], [0, "beside"]] as const) {
+        await hp(12_345, temp);
+        await stands(where);
+        assert.equal(await focused(), "Mark dead", `${where}: focus left Mark dead as it changed places`);
+      }
+
+      // Dead has no HP left to show, so here the press itself brings the button up to the line. Focus goes to the card, as with any press there.
+      await hp(12_345, 1_234);
+      await stands("under");
+      await button(card, "Mark dead").focus();
+      await page.waitForTimeout(PAST);
+      await page.keyboard.press("Enter");
+      await button(card, "Revive").waitFor();
+      await stands("beside");
+      await page.waitForTimeout(300);
+      assert.equal(await focused(), "the card", "after Mark dead, which changed places by its own press");
+      await shots.take(page, "fe10token-long-numbers-dead");
+      await page.context().close();
+    } finally {
+      await ops.send({ t: "token.delete", tokenId: wyrm.id } as never);
     }
   });
 

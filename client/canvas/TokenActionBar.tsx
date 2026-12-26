@@ -543,9 +543,10 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
   const hpAccess = noHp || access.hp === "none" ? null : access.hp;
   const topRef = useRef<HTMLDivElement>(null);
   const beside = useBesideHp(topRef, joined);
+  const headAfter = joined && !beside;
   const hpLineId = useId();
   const hpNamed = joined && hpAccess !== null && split.line.some((item) => item.key === "hp");
-  const hpHead = noHp ? null : <HpCardHead access={access} token={token} actor={actor} target={target} describedBy={deadLine ? deadLineId : undefined} alone={joined || headUnder} style={joined ? (beside ? besideHp() : UNDER_HP_ROWS) : undefined} />;
+  const hpHead = noHp ? null : <HpCardHead access={access} token={token} actor={actor} target={target} describedBy={deadLine ? deadLineId : undefined} alone={joined || headUnder} style={headAfter ? ON_ITS_OWN_ROW : joined ? besideHp() : undefined} />;
   const deadNote = deadLine ? <Help id={deadLineId}>{deadLine}</Help> : null;
   const passing = rows.passing.filter((id) => !inStrip(id) && (id !== "door" || door !== null));
   const play = rows.play.filter((id) => !inStrip(id));
@@ -597,9 +598,10 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
       {resting ? status.probe : null}
       <CardTop ref={topRef} resting={resting} joined={joined}>
         {/* The strip's status line holds the vitals while it rests. The entry after them keeps its place either way, so its field carries over (5.3). */}
-        {resting ? null : <VitalsLine id={hpLineId} items={short ? split.line : items} end={badgeInHeader ? undefined : badgeText} style={joined && !beside ? { gridColumn: WHOLE_ROW } : undefined} />}
+        {resting ? null : <VitalsLine id={hpLineId} items={short ? split.line : items} end={badgeInHeader ? undefined : badgeText} style={headAfter ? ON_ITS_OWN_ROW : undefined} />}
         <CardGroup resting={resting} joined={joined}>
-          {resting ? null : hpHead}
+          {/* Mark dead has two fixed places, before the rows and after them, so Tab reaches it where it stands and the rows are never the ones that move: a field moved in the page loses its focus, and a phone its keyboard. */}
+          {resting || headAfter ? null : hpHead}
           <div role={hpNamed ? "group" : undefined} aria-labelledby={hpNamed ? hpLineId : undefined} style={resting || !hpAccess ? { display: "contents" } : { minWidth: 0, gridColumn: joined ? WHOLE_ROW : undefined }}>
             {hpAccess ? (
               <HpEntry
@@ -613,8 +615,9 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
               <RestRow items={restItems} onFit={setDrawn} />
             ) : null}
           </div>
+          {resting || !headAfter ? null : hpHead}
           {/* Under the rows, so a creature that dies moves none of them. */}
-          {resting || !deadNote ? null : joined ? <div style={UNDER_HP_ROWS}>{deadNote}</div> : deadNote}
+          {resting || !deadNote ? null : joined ? <div style={ON_ITS_OWN_ROW}>{deadNote}</div> : deadNote}
         </CardGroup>
       </CardTop>
 
@@ -732,16 +735,19 @@ function CardTop(props: { ref?: Ref<HTMLDivElement>; resting: boolean; joined?: 
 const WHOLE_ROW = "1 / -1";
 /** Mark dead at the end of the numbers' line: its tap area reaches into the gaps over and under the line, which stays as low as its words. */
 const besideHp = (): CSSProperties => ({ marginBlock: -(theme.touch - SHIELD_LINE) / 2 });
-const UNDER_HP_ROWS: CSSProperties = { gridColumn: WHOLE_ROW, order: 1 };
+const ON_ITS_OWN_ROW: CSSProperties = { gridColumn: WHOLE_ROW };
 
 /**
  * Whether a short card's line with the HP has the room for Mark dead at its
  * end. Without it Mark dead stands under the HP rows, since a second line
  * over them would push them down. The line is read at the width its words
  * take in one line, so where Mark dead stands never changes the answer.
+ *
+ * Mark dead is drawn anew as it changes places, so focus on it goes along.
  */
 function useBesideHp(top: RefObject<HTMLDivElement | null>, joined: boolean): boolean {
   const [beside, setBeside] = useState(true);
+  const focused = useRef(false);
   const read = () => {
     const box = top.current;
     const line = box?.querySelector<HTMLElement>("[data-vitals]");
@@ -752,8 +758,13 @@ function useBesideHp(top: RefObject<HTMLDivElement | null>, joined: boolean): bo
     line.style.width = "max-content";
     const words = line.offsetWidth;
     line.style.width = "";
+    focused.current = dead.contains(document.activeElement);
     setBeside(words + theme.space(2) + dead.offsetWidth <= box.offsetWidth);
   };
+  // Before the next reading, which finds the new button without focus. Whoever has gone on to another control meanwhile keeps it.
+  useLayoutEffect(() => {
+    if (focused.current && document.activeElement === document.body) top.current?.querySelector<HTMLElement>("[data-dead-or-back] button")?.focus();
+  }, [top, beside]);
   useLayoutEffect(read);
   useEffect(() => {
     const box = top.current;
