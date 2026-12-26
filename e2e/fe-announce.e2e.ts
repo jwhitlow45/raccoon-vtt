@@ -720,7 +720,7 @@ describe("fe-announce: the room's spoken updates", { concurrency: false }, () =>
     const cut = async () => {
       const c = (await request.boundingBox())!;
       const out: string[] = [];
-      for (const [name, part] of [["Total", request.getByLabel(/^Total /).first()], ["Send", request.getByRole("button", { name: /^Send / }).first()]] as const) {
+      for (const [name, part] of [["Total", request.getByLabel(/^Own dice: total /).first()], ["Send", request.getByRole("button", { name: /^Send / }).first()]] as const) {
         const r = (await part.boundingBox())!;
         if (r.y < c.y - 1 || r.y + r.height > c.y + c.height + 1) out.push(`${name} at ${Math.round(r.y)} to ${Math.round(r.y + r.height)}, the card ${Math.round(c.y)} to ${Math.round(c.y + c.height)}`);
       }

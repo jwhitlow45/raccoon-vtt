@@ -320,7 +320,7 @@ async function cardInReach(label: string, shot: string): Promise<void> {
     ["what to roll", title],
     ["Later", card(player).getByRole("button", { name: "Later" })],
     ...((await roll.count()) > 0 ? [["Roll", roll] as const] : []),
-    ["the total", card(player).getByLabel(/^Total /).first()],
+    ["the total", card(player).getByLabel(/^Own dice: total /).first()],
     ["Send", card(player).getByRole("button", { name: /^Send / }).first()],
   ];
   const t = await rectOf(title);
