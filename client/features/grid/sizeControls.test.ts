@@ -48,6 +48,11 @@ describe("FU39-B: token size controls name the hex footprint", () => {
     assert.equal(drawn(render("bar", undefined))[0], "Large");
   });
 
+  test("the card's step keeps the widest size's room only where the card has it, so a narrower card never scrolls sideways", () => {
+    const slot = /<div style="[^"]*margin-inline-start:auto[^"]*">/.exec(render("bar", undefined))![0];
+    assert.match(slot, /min-width:min\(\d+px, 100%\)/, "a least width goes before a most one");
+  });
+
   test("a locked token still names its hex footprint in both places", () => {
     for (const shape of ["hexRows", "hexColumns"] as const) {
       for (const kind of ["panel", "bar"] as const) assert.match(render(kind, shape, "large", true).replace(/\s+/g, " "), /Large \(3 hexes\)/);

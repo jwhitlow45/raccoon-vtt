@@ -120,6 +120,21 @@ describe("the HP entry's frame, field and Apply", () => {
     const box = markup.indexOf('aria-label="What the number does: Damage"');
     assert.ok(box >= 0 && box < markup.indexOf('aria-label="HP change"'));
   });
+
+  // Beside a sheet at 667 x 375 and 130% the card's row is 162 px: the box 44, Apply 65 and the two gaps leave the field 45.
+  test("in the narrowest card the box and the field give up their sides, so the field still shows three digits", () => {
+    const sides = (ways: "word" | "sign") => {
+      const markup = render("all", undefined, {}, "dm", undefined, ways);
+      const field = /<input[^>]*aria-label="HP change"[^>]*>/.exec(markup)![0];
+      const box = /<button[^>]*aria-label="What the number does: Damage"[^>]*>/.exec(markup)![0];
+      return [Number(/padding:0 (\d+)px/.exec(field)![1]), /padding-inline:([^;"]+)/.exec(box)![1], /min-width:([^;"]+)/.exec(box)![1]];
+    };
+    assert.deepEqual(sides("word"), [12, "12px", "44px"]);
+    const [side, ...box] = sides("sign");
+    assert.deepEqual(box, ["0", "44px"]);
+    // Three digits at 16 px are 30 px wide at most, and the field has an edge of 1 px on each side.
+    assert.ok(162 - 44 - 65 - 2 * 4 - 2 * (Number(side) + 1) >= 30);
+  });
 });
 
 describe("the HP entry's lines on the dead (docs/design/design-v1-combat-flow.md 3.5)", () => {

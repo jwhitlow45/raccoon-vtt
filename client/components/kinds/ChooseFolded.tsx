@@ -14,10 +14,11 @@ import { SIGNS } from "./signs.ts";
  * map: one box shows the pick, and a tap opens the choices over the page.
  * The pick costs two taps this way, so it stands only where the frame can't.
  *
- * `sign` stands in the box for the word where even that is too long. The
- * list has the words, and the name says them. With nothing picked the box
- * says that, never one of the choices. The pick that stands already closes
- * the list and is no change, as in a ChooseOne.
+ * `sign` stands in the box for the word where even that is too long, and the
+ * box is then no wider than a finger needs. The list has the words, and the
+ * name says them. With nothing picked the box says that, never one of the
+ * choices. The pick that stands already closes the list and is no change, as
+ * in a ChooseOne.
  */
 export function ChooseFolded<V extends string>(props: { label: string; value: V | null; choices: readonly (Choice<V> & { sign: string })[]; short?: boolean; onChange(value: NoInfer<V>): void }) {
   const { choices, value } = props;
@@ -27,7 +28,7 @@ export function ChooseFolded<V extends string>(props: { label: string; value: V 
   const { style, ...marks } = wear("choose", picked ? "chosen" : "rest", picked?.effect && EFFECT_LOOKS[picked.effect]);
   return (
     <>
-      <button type="button" {...list.anchorProps} {...marks} aria-label={picked ? `${props.label}: ${name(picked)}` : props.label} title={picked ? name(picked) : undefined} style={{ ...style, flex: "none", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: theme.space(1), ...(props.short ? { fontSize: theme.font.input } : null) }}>
+      <button type="button" {...list.anchorProps} {...marks} aria-label={picked ? `${props.label}: ${name(picked)}` : props.label} title={picked ? name(picked) : undefined} style={{ ...style, flex: "none", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: theme.space(1), ...(props.short ? { fontSize: theme.font.input, paddingInline: 0 } : null) }}>
         <Words>{props.short ? (picked?.sign ?? "?") : (picked?.label ?? "Choose")}</Words>
         <Icon name={list.open ? SIGNS.opened : SIGNS.opens} size="sm" />
       </button>

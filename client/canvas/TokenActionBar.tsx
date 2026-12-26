@@ -2743,8 +2743,8 @@ export function SizeRow(props: { token: ViewToken; owner: boolean; canResize: bo
   );
 }
 
-/** Room for the longest size's name, so Elevation's frame and Size's under it end and start alike. */
-const STEP_WIDTH = 188;
+/** Room for the longest size's name, so Elevation's frame and Size's under it end and start alike. The narrowest card gives all it has, since a least width goes before a most one and the card would scroll sideways. */
+const STEP_WIDTH = "min(188px, 100%)";
 
 /**
  * A label and its step on one line, or the step under the label,

@@ -283,6 +283,8 @@ export function HpEntry(props: {
       <div style={{ flex: "1 1 0", minWidth: resting ? REST_FIELD_MIN : 0, display: "flex" }}>
         <TypeAlone
           ref={field}
+          // Beside a sheet on a phone held sideways the card leaves it 46 px, which so still show three digits.
+          tight={form === "sign"}
           aria-label="HP change"
           aria-describedby={describedBy}
           data-rest-field=""

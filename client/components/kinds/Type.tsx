@@ -26,11 +26,15 @@ export function Type(props: Omit<ComponentProps<typeof Field>, "style" | "classN
   return <Field {...lookless(props)} {...marks(useHeld(props.disabled), !!props.error)} />;
 }
 
-/** A field named by something else on its line, or by `aria-label`: a number in a row, a search. */
-export function TypeAlone(props: Omit<ComponentProps<typeof Input>, "style" | "className"> & ({ "aria-label": string } | { "aria-labelledby": string } | { id: string })) {
+/**
+ * A field named by something else on its line, or by `aria-label`: a number
+ * in a row, a search. `tight` is for one that gets a few digits' room at
+ * most: its sides then take half of what they do elsewhere.
+ */
+export function TypeAlone({ tight, ...props }: Omit<ComponentProps<typeof Input>, "style" | "className"> & { tight?: boolean } & ({ "aria-label": string } | { "aria-labelledby": string } | { id: string })) {
   const look = marks(useHeld(props.disabled), props.error === true);
   // A number field keeps its own width and a word field takes the line's.
-  return <Input {...lookless(props)} {...look} style={{ ...look.style, ...(props.number ? null : { width: "100%" }) }} />;
+  return <Input {...lookless(props)} {...look} style={{ ...look.style, ...(tight ? { padding: `0 ${theme.space(1.5)}px` } : null), ...(props.number ? null : { width: "100%" }) }} />;
 }
 
 /** A label over a control that has none of its own, 4 px apart, so they read as one thing. */
