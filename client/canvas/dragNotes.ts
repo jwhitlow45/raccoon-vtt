@@ -28,7 +28,7 @@ export function refusedDragText(input: {
   const mayMove = input.role === "dm" || input.owns || input.moveAny;
   if (!mayMove) return "You can only move your own tokens.";
   if (!input.locked) return null;
-  return input.role === "dm" ? `${input.name} is locked. Turn off Locked in its action bar to move it.` : `${input.name} is locked in place.`;
+  return input.role === "dm" ? `${input.name} is locked. To move it, open its action bar in full and turn off Locked.` : `${input.name} is locked in place.`;
 }
 
 /** A token a drop moved, where it lands, and whether this viewer owns it. */

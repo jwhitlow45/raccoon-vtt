@@ -16,7 +16,7 @@ describe("a drag that cannot move a token says why", () => {
     assert.equal(refusedDragText({ name: "Goblin 2", role: "player", owns: false, locked: false, moveAny: false }), "You can only move your own tokens.");
     assert.equal(refusedDragText({ name: "Goblin 2", role: "player", owns: false, locked: true, moveAny: false }), "You can only move your own tokens.");
     assert.equal(refusedDragText({ name: "Thorn", role: "player", owns: true, locked: true, moveAny: false }), "Thorn is locked in place.");
-    assert.equal(refusedDragText({ name: "Door", role: "dm", owns: false, locked: true, moveAny: false }), "Door is locked. Turn off Locked in its action bar to move it.");
+    assert.equal(refusedDragText({ name: "Door", role: "dm", owns: false, locked: true, moveAny: false }), "Door is locked. To move it, open its action bar in full and turn off Locked.");
   });
 
   test("nothing to say when the drag is allowed", () => {
