@@ -15,7 +15,7 @@ import { useBackClose } from "../../lib/backClose.ts";
 import type { Camera, Insets, Size } from "../../lib/camera.ts";
 import { isComposing } from "../../lib/composing.ts";
 import { displayName } from "../../lib/scene.ts";
-import { Act, ActionRow, Add, ChooseLong, ChooseOne, Fold, Leave, Line, Main, PickAny, Pill, Remove, TickBox, Together, TurnOn, TypeAlone, TypeLong } from "../../components/kinds/index.ts";
+import { Act, ActionRow, Acts, Add, ChooseLong, ChooseOne, Fold, Leave, Line, Main, PickAny, Pill, Remove, TickBox, Together, TurnOn, TypeAlone, TypeLong } from "../../components/kinds/index.ts";
 import { SAVED_VALUE_ATTR, useSheetSwipe, type SheetControls } from "../../lib/sheetSwipe.ts";
 import { GAPS } from "../../lib/kindLooks.ts";
 import { boardTheme, theme } from "../../lib/theme.ts";
@@ -430,13 +430,13 @@ function TrapEditor(props: { trap: Trap; sheet: boolean; onClose(): void; contro
         <TurnOn help="Players see a found trap's name and where it lies." on={trap.found} onChange={(found) => update({ found })}>
           Found
         </TurnOn>
-        <Line>
+        <Acts>
           {search ? <Act onClick={() => ask(search)}>Ask to search</Act> : null}
           {disarm ? <Act onClick={() => ask(disarm)}>Ask to disarm</Act> : null}
           <Act aria-describedby={setOffId} onClick={setOff}>
             Set it off
           </Act>
-        </Line>
+        </Acts>
         <Help id={setOffId}>With Set it off, {selected.length > 0 ? "the selected creatures" : "the creatures on it now"} set it off.</Help>
       </div>
       <ActionRow
