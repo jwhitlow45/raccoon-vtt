@@ -780,7 +780,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   const goal = () => {
     if (page.phase === "setup" && page.test.kind !== "none")
       return (
-        <GroupRollButton main source={JSON.stringify([rollContext, rows.map((r) => [r, stateOf(shown, r)]), serverRolls(rows), panel.adv, panel.dis, panel.secret, withDamage])} name={setupWords} capability={{ d20: hasServerRoll, visibility: hasServerRoll ? "selectable" : "request", batch: true, manual: { mode: presses.mode } }} valid={() => pageRef.current.phase === "setup" && !offScene} busy={loading} busyWords="Loading the stat blocks" disabled={blocked !== null || offScene || rows.length === 0 || tooMany || bound !== null} onRoll={(override) => {
+        <GroupRollButton main source={JSON.stringify([rollContext, rows.map((r) => [r, stateOf(shown, r)]), serverRolls(rows), panel.adv, panel.dis, panel.secret, withDamage])} name={setupWords} capability={{ d20: hasServerRoll, visibility: hasServerRoll ? "selectable" : "request", batch: true, manual: { mode: presses.mode } }} valid={() => pageRef.current.phase === "setup" && !offScene} busy={loading} busyWords="Loading the stat blocks" disabled={frozen || offScene || rows.length === 0 || tooMany || bound !== null} onRoll={(override) => {
           // The damage goes only once the saves did, so a refused roll leaves both for the DM's next press.
           if (startRoll(undefined, override) && withDamage) rollDamage(override);
         }}>
