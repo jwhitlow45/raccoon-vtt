@@ -118,7 +118,8 @@ function RoomRow(props: { room: AdminRoom; now: number; onChanged(): void; onSig
           </Remove>
         }
       >
-        <Act busy={busy === "pin"} busyWords={room.pinned ? "Unpinning" : "Pinning"} disabled={busy === "delete"} faces={PIN_FACES} onClick={() => void act("pin", () => adminApi.pin(room.id, !room.pinned))}>
+        {/* Off while the question stands: a pin under way would leave its red button on and deaf. */}
+        <Act busy={busy === "pin"} busyWords={room.pinned ? "Unpinning" : "Pinning"} disabled={busy === "delete" || confirming} faces={PIN_FACES} onClick={() => void act("pin", () => adminApi.pin(room.id, !room.pinned))}>
           {room.pinned ? "Unpin" : "Pin"}
         </Act>
       </EndRow>
