@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, type RefObject } from "react";
 import { Icon } from "../../../components/Icon.tsx";
+import { wear } from "../../../components/kinds/look.ts";
 import { Popover, usePopover, type Rect } from "../../../components/Popover.tsx";
 import { addsWords, useTooltip } from "../../../components/Tooltip.tsx";
 import { theme } from "../../../lib/theme.ts";
@@ -71,6 +72,7 @@ export function Speaker(props: { popover: boolean; dialogOpen: boolean; onOpen?(
     if (!props.popover && popOpen) popClose("state");
   }, [props.popover, popOpen, popClose]);
   const icon = volumeIcon(volume);
+  const { style, ...marks } = wear("openIcon", (props.popover ? pop.open : props.dialogOpen) ? "chosen" : "rest");
   const opens = props.popover ? pop.anchorProps : { "aria-haspopup": "dialog" as const, "aria-expanded": props.dialogOpen, onClick: (e: { currentTarget: HTMLElement }) => props.openDialog(e.currentTarget) };
   return (
     <span style={{ flex: "none", display: "flex" }}>
@@ -81,19 +83,8 @@ export function Speaker(props: { popover: boolean; dialogOpen: boolean; onOpen?(
         aria-label={name}
         {...tip.anchor()}
         {...opens}
-        style={{
-          flex: "none",
-          display: "grid",
-          placeItems: "center",
-          width: theme.touch,
-          height: theme.touch,
-          padding: 0,
-          border: `${theme.line.border}px solid transparent`,
-          borderRadius: theme.radius.md,
-          background: "transparent",
-          color: volume.muted ? theme.color.textMuted : theme.color.text,
-          cursor: "pointer",
-        }}
+        {...marks}
+        style={{ ...style, flex: "none", display: "grid", placeItems: "center", ...(volume.muted ? { color: theme.color.textMuted } : null) }}
       >
         <Icon name={icon} />
       </button>
