@@ -93,7 +93,7 @@ restFile(null, () => {
       await pat.touchscreen.tap(goblin.x, goblin.y);
       await bar(pat, "Goblin 1").waitFor();
       // Pat may not change Goblin 1's HP, so its strip has no row of ways, 48 px, and stands on the same foot.
-      assert.deepEqual(await stopProbe(pat), [{ ...strip, top: strip.top + WAYS_ROW }], "another token's strip stands where Thorn's did");
+      assert.deepEqual(await stopProbe(pat), [strip, { ...strip, top: strip.top + WAYS_ROW }], "another token's strip stands where Thorn's did, at once");
     });
 
     test("br-f-3. a whisper keeps above the strip, a stack placed low under the column's card takes its place anew above it as the strip opens, and the column stacks over the strip only where its cards leave the band whole, nothing drawn over the band", async () => {
@@ -1578,7 +1578,7 @@ restFile(null, () => {
     test("fe10token-8. a narrow phone's strip keeps Conditions as its icon beside Expand, before Roll and never moved by Undo move, one tap from its list and back, down to 360 px at 130%", async () => {
       const views = [
         { view: { width: 360, height: 740, scale: 1 }, row: ["mode", "roll"] },
-        { view: { width: 320, height: 568, scale: 1 }, row: ["mode"] },
+        { view: { width: 320, height: 568, scale: 1 }, row: ["mode", "roll"] },
         { view: { width: 390, height: 844, scale: 1.3 }, row: ["mode"] },
         { view: { width: 360, height: 740, scale: 1.3 }, row: ["mode"] },
       ];
