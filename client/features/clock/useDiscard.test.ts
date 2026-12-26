@@ -85,7 +85,7 @@ describe("the question Cancel asks takes the main button's place", () => {
     let left = 0;
     const page = hookPage();
     const draft = { base: null, playlistId: "p", name: "Harbor", sounds: [], shuffle: false, repeat: "all", fade: 0, tab: "tracks" };
-    const maker = page.mount(() => useMakerControl({ draft: draft as never, stored: undefined, sounds: {}, playingIt: false, actions: { newId: () => "p", dispatch: () => null }, room: () => ({ playlists: {}, sounds: {} }), update: { saving: false, failure: null, back: null, save() {} }, setDraft() {}, onSaved: () => (left += 1) }));
+    const maker = page.mount(() => useMakerControl({ draft: draft as never, stored: undefined, sounds: {}, playingIt: false, actions: { newId: () => "p", dispatch: () => null }, room: () => ({ playlists: {}, sounds: {} }), edit: { saving: false, clash: null, problem: null, back() {}, newId: () => "p", save() {}, create() {}, discard() {} }, pressed: "save", press() {}, setDraft() {}, close: () => (left += 1) }));
     const foot = (type: unknown) => elementsIn(maker.now.footer).find((e) => e.type === type);
     const leave = () => {
       maker.now.leave();
@@ -122,7 +122,7 @@ test("every editor that asks closes by Discard alone: Escape, the cross and Back
     assert.match(text, /useAskedClose\(|= useDiscard\(/, file);
     assert.doesNotMatch(text, /onClose=\{leave\}/, file);
     // Its words name no change, so an edit under it ends the question: here, or in the AskRow that says it is about the draft (kinds/Remove.tsx useEndsUnseen).
-    assert.match(text, /= useDiscard\(|<AskRow about=\{aboutOf\((state\.)?draft\b/, `${file}: an edit ends the question`);
+    assert.match(text, /= useDiscard\(|<AskRow about=\{aboutOf\(((state\.)?draft|typed)\b/, `${file}: an edit ends the question`);
   }
 });
 

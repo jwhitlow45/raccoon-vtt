@@ -16,13 +16,15 @@ import type { Scene } from "#shared/model.ts";
 import { MAX_NAME } from "#shared/protocol.ts";
 import { SOUND_LIMITS } from "#shared/limits.ts";
 import { FADES, REPEATS, type Fade, type Playlist, type Repeat, type SoundId } from "#shared/sound.ts";
+import { playlistParts } from "../../edits/parts.ts";
+import type { useEditorSave } from "../../edits/useEditorSave.ts";
 import { send } from "../panel/ops.ts";
 import { nameOf, orderFor, scenesNamingPlaylist, soundsByUse, totalMs, type Playlists, type Sounds } from "../panel/state.ts";
 import { NO_MUSIC, PLAYING_CHANGES, playlistDetail, playlistLeavesScenes, REPEAT_CHOICES } from "../panel/words.ts";
 import { keyMovedInList, movedInList } from "./dragOrder.ts";
 import { matches } from "./Library.tsx";
 import { changedFields, draftDirty, savedFields, savedTracks } from "./makerDraft.ts";
-import { draftOf, type MakerDraft, type MakerFields, type MakerTab } from "./open.ts";
+import { draftOf, type MakerDraft, type MakerFields, type MakerState, type MakerTab } from "./open.ts";
 import { dragRowStyle, Handle, HandleHelp, MoveStatus, useRowDrag } from "./parts.tsx";
 import { HANDLE_KEYS, OrderedList, OrderRow, TrackLine } from "./UpNext.tsx";
 import {
@@ -72,9 +74,6 @@ export function makerStatus(input: { draft: MakerDraft; stored: Playlist | undef
   return null;
 }
 
-/** A save the server took: the id it saved under. */
-export type Saved = { playlistId: string };
-
 /**
  * The playlist as it stands once a save is answered (5): the stored one,
  * read from the room store as the answer comes. The store takes the
@@ -91,56 +90,8 @@ export function savedPlaylist(draft: MakerDraft, playlistId: string, stored: Pla
   return { id: playlistId, rev: 0, name: fields.name, sounds: [...fields.sounds], repeat: fields.repeat, fade: fields.fade, ...(fields.shuffle ? { shuffle: true } : null) };
 }
 
-/**
- * Sends the draft as one Setup op: `playlist.create` for a new playlist,
- * or for one deleted elsewhere under a fresh id, so an undo of that delete
- * never meets it, else `update` with only the changed fields.
- * `onDone` hears the answer, with what was saved once the server took it.
- * A saved playlist with nothing changed sends nothing and is done at once.
- */
-export function saveDraft(
-  actions: Pick<RoomActions, "dispatch" | "newId">,
-  draft: MakerDraft,
-  stored: Playlist | undefined,
-  sounds: Sounds,
-  update: MakerUpdate["save"],
-  onDone: (saved: Saved | null) => void,
-  onRemint?: (playlistId: string) => void,
-): void {
-  const fields = savedFields(draft, sounds);
-  if (draft.base === null || stored === undefined) {
-    // A new playlist's id is made as its first save goes (useMakerControl). The store may give it a fresh one on the
-    // way (OnRemint), and the answer names the one it was saved under.
-    let playlistId = draft.base === null && draft.playlistId !== "" ? draft.playlistId : actions.newId();
-    actions.dispatch(
-      { t: "playlist.create", id: playlistId, name: fields.name, sounds: fields.sounds, repeat: fields.repeat, fade: fields.fade, ...(fields.shuffle ? { shuffle: true as const } : null) },
-      {
-        onAnswer: (answer) => onDone(answer === "taken" ? { playlistId } : null),
-        onRemint: (ids) => {
-          playlistId = ids.get(playlistId) ?? playlistId;
-          onRemint?.(playlistId);
-        },
-      },
-    );
-    return;
-  }
-  const changed = changedFields(draft, sounds);
-  if (Object.keys(changed).length === 0) {
-    onDone({ playlistId: draft.playlistId });
-    return;
-  }
-  update(changed, () => onDone({ playlistId: draft.playlistId }));
-}
-
-/** How a saved playlist's changes go out beside another DM's (MakerDialog.tsx, edits/useEditorSave.ts). */
-export type MakerUpdate = {
-  saving: boolean;
-  /** Why the last one did not go through. */
-  failure: string | null;
-  /** The dialog shows both DMs' versions to choose from, and this takes it back to the maker. */
-  back: (() => void) | null;
-  save(changed: Partial<MakerFields>, saved: () => void): void;
-};
+/** What the maker needs of its draft's saves (edits/useEditorSave.ts). */
+export type MakerEdit = Pick<ReturnType<typeof useEditorSave>, "saving" | "clash" | "problem" | "back" | "newId" | "save" | "create" | "discard">;
 
 /** The maker's footer and status for its Dialog, and what leaving does. */
 export type MakerControl = {
@@ -155,6 +106,8 @@ export type MakerControl = {
   /** Takes the question about its changes back, as another one opens. */
   stay(): void;
   play(): void;
+  /** The room has the playlist, saved under this id: what was pressed goes on, and the maker closes or its playlist plays. */
+  saved(playlistId: string, pressed: MakerState["pressed"]): void;
 };
 
 /**
@@ -173,62 +126,55 @@ export function useMakerControl(input: {
   actions: Pick<RoomActions, "dispatch" | "newId">;
   /** The room store's playlists and sounds now, which an answer reads before React renders the batch it came with. */
   room(): { playlists: Playlists; sounds: Sounds };
-  update: MakerUpdate;
+  edit: MakerEdit;
+  pressed: MakerState["pressed"];
+  press(what: MakerState["pressed"]): void;
   setDraft(draft: MakerDraft): void;
-  onSaved(): void;
+  close(): void;
 }): MakerControl {
-  const { draft, sounds, actions, update } = input;
-  // What was pressed for the save on its way: of a new playlist, whose answer ends it here, or of a saved one's changes.
-  const [creating, setCreating] = useState(false);
-  const [pressed, setPressed] = useState<"save" | "play">("save");
-  const busy = creating || update.saving ? pressed : null;
+  const { draft, sounds, actions, edit } = input;
+  const busy = edit.saving ? input.pressed : null;
   const [asking, setAsking] = useState(false);
   // Any edit after the question takes it back, as every editor's discard does (features/clock/useDiscard.ts).
   useEffect(() => setAsking(false), [draft]);
   const dirty = draft !== null && draftDirty(draft, sounds);
-  const latest = useRef(input);
-  latest.current = input;
+  // One deleted elsewhere is made again under a fresh id, so an undo of that delete never meets it.
+  const creates = draft !== null && (draft.base === null || input.stored === undefined);
 
-  const save = (kind: "save" | "play", then: (saved: Saved) => void) => {
+  /** Sends the draft as one Setup op: a new playlist whole, a saved one's changed fields. */
+  const save = (what: MakerState["pressed"]) => {
     setAsking(false);
     if (draft === null || busy !== null) return;
-    setPressed(kind);
-    const creates = draft.base === null || input.stored === undefined;
-    if (creates) setCreating(true);
-    // A new playlist takes its id as its first save goes, never as the maker opens (docs/design/design-v1-player-limits.md
-    // 3.4), and keeps it in the draft, so a save sent again after a lost answer makes one playlist.
-    const sending = draft.base === null && draft.playlistId === "" ? { ...draft, playlistId: actions.newId() } : draft;
-    if (sending !== draft) input.setDraft(sending);
-    const follow = (playlistId: string) => {
-      const now = latest.current.draft;
-      if (now && now.base === null) latest.current.setDraft({ ...now, playlistId });
-    };
-    saveDraft(actions, sending, input.stored, sounds, update.save, (saved) => {
-      setCreating(false);
-      if (saved) then(saved);
-    }, follow);
+    input.press(what);
+    const { shuffle, ...fields } = savedFields(draft, sounds);
+    if (creates) edit.create({ t: "playlist.create", id: edit.newId(), ...fields, ...(shuffle ? { shuffle } : null) });
+    else edit.save({ t: "playlist.update", id: draft.playlistId }, playlistParts(draft.base!, changedFields(draft, sounds)));
+  };
+  const start = (playlistId: string) => {
+    if (draft === null) return;
+    // The store, not the last render's props: the answer comes before React renders the batch that holds the save (MB-ASTRA-02).
+    const room = input.room();
+    const playlist = savedPlaylist(draft, playlistId, room.playlists[playlistId], room.sounds);
+    input.setDraft({ ...draftOf(playlist), tab: draft.tab });
+    const order = orderFor({ playlistId: playlist.id, ...(playlist.shuffle ? { shuffle: true } : null) }, { [playlist.id]: playlist }, room.sounds);
+    if (order.length === 0) return;
+    send(actions, { t: "music.play", run: actions.newId(), playlistId: playlist.id, order, index: 0, repeat: playlist.repeat, fade: playlist.fade, ...(playlist.shuffle ? { shuffle: true as const } : null) });
   };
   const play = () => {
-    if (draft === null || busy !== null) return;
-    const start = (saved: Saved) => {
-      const now = latest.current;
-      // The store, not the last render's props: the answer comes before React renders the batch that holds the save (MB-ASTRA-02).
-      const room = now.room();
-      const playlist = savedPlaylist(draft, saved.playlistId, room.playlists[saved.playlistId], room.sounds);
-      now.setDraft({ ...draftOf(playlist), tab: draft.tab });
-      const order = orderFor({ playlistId: playlist.id, ...(playlist.shuffle ? { shuffle: true } : null) }, { [playlist.id]: playlist }, room.sounds);
-      if (order.length === 0) return;
-      send(actions, { t: "music.play", run: actions.newId(), playlistId: playlist.id, order, index: 0, repeat: playlist.repeat, fade: playlist.fade, ...(playlist.shuffle ? { shuffle: true as const } : null) });
-    };
-    if (!dirty && draft.base !== null && input.stored !== undefined) start({ playlistId: draft.playlistId });
-    else save("play", start);
+    if (busy !== null || draft === null) return;
+    if (dirty || creates) save("play");
+    else start(draft.playlistId);
+  };
+  const close = () => {
+    edit.discard();
+    input.close();
   };
   const stay = () => setAsking(false);
-  const leave = useAskedClose({ dirty, asking, ask: () => setAsking(true), stay, close: input.onSaved });
+  const leave = useAskedClose({ dirty, asking, ask: () => setAsking(true), stay, close });
+  const saved: MakerControl["saved"] = (playlistId, pressed) => (pressed === "play" ? start(playlistId) : input.close());
 
-  if (draft === null) return { footer: null, status: null, asking: false, dirty: false, busy: null, leave, stay, play };
-  const creates = draft.base === null || input.stored === undefined;
-  const line = update.back ? null : update.failure !== null ? <span role="alert" style={{ color: theme.color.dangerText }}>{update.failure}</span> : makerStatus({ draft, stored: input.stored, playingIt: input.playingIt });
+  if (draft === null) return { footer: null, status: null, asking: false, dirty: false, busy: null, leave, stay, play, saved };
+  const line = edit.clash ? null : edit.problem !== null ? <span role="alert" style={{ color: theme.color.dangerText }}>{edit.problem}</span> : makerStatus({ draft, stored: input.stored, playingIt: input.playingIt });
   return {
     asking,
     dirty,
@@ -236,21 +182,22 @@ export function useMakerControl(input: {
     leave,
     stay,
     play,
+    saved,
     status: asking ? <DiscardQuestion /> : line,
     footer: (
       // Cancel asks, and Keep editing puts Save back, so the second tap of a double tap does nothing in either.
       <div data-shows={asking ? "asking" : "editing"} style={{ flex: "1 1 100%", minWidth: 0 }}>
         {asking ? (
-          <AskRow about={aboutOf(draft)} leave="Keep editing" onLeave={stay} onRemove={input.onSaved}>
+          <AskRow about={aboutOf(draft)} leave="Keep editing" onLeave={stay} onRemove={close}>
             Discard
           </AskRow>
-        ) : update.back ? (
-          <ActionRow leave={<Leave onClick={update.back}>Back to editing</Leave>} />
+        ) : edit.clash ? (
+          <ActionRow leave={<Leave onClick={edit.back}>Back to editing</Leave>} />
         ) : (
           <ActionRow
             leave={<Leave onClick={leave}>{CANCEL}</Leave>}
             main={
-              <Main busy={busy === "save"} busyWords="Saving" onClick={() => save("save", () => latest.current.onSaved())}>
+              <Main busy={busy === "save"} busyWords="Saving" onClick={() => save("save")}>
                 {creates ? CREATE_PLAYLIST : SAVE}
               </Main>
             }

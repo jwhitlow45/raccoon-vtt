@@ -1,6 +1,7 @@
 import { useCallback, type RefCallback } from "react";
 import { useStore } from "zustand";
 import { createStore, type StoreApi } from "zustand/vanilla";
+import { uuidv7 } from "#shared/ids.ts";
 import type { Fade, Playlist, PlaylistId, Repeat, SoundId } from "#shared/sound.ts";
 import { scopeSlot, useScoped, type RoomScope } from "../../../state/scope.ts";
 import type { RoomUi } from "../../../state/store.ts";
@@ -113,8 +114,7 @@ export type MakerFields = { name: string; sounds: SoundId[]; shuffle: boolean; r
  * The maker's draft, saved once (music-player 5). `base` is the playlist
  * as the draft began, its `rev` too, so Save sends only the fields the
  * draft changed and the maker can tell another DM's change of tracks.
- * Null for a new playlist, whose `playlistId` is chosen as the draft
- * begins, so a Create sent twice makes one playlist.
+ * Null for a new playlist, which has no `playlistId` yet.
  */
 export type MakerDraft = MakerFields & {
   playlistId: PlaylistId;
@@ -139,8 +139,7 @@ export function draftOf(playlist: Playlist): MakerDraft {
 
 /**
  * A new playlist's draft, with a first track when it starts from one (New
- * playlist with this track). `playlistId` is "" until the maker's first
- * save makes one and keeps it, so a Create sent twice makes one.
+ * playlist with this track). `playlistId` is "" until the room has it.
  */
 export function newDraft(playlistId: string, seed?: SoundId): MakerDraft {
   return { name: "", sounds: seed ? [seed] : [], shuffle: false, repeat: "all", fade: 5, playlistId, base: null, tab: "tracks" };
@@ -150,11 +149,12 @@ export function newDraft(playlistId: string, seed?: SoundId): MakerDraft {
  * The playlist maker's pop-up (4.5): its draft while it is open, else
  * null, and the mark of the control that opened it (MAKER_OPENER), so
  * focus goes back there on close though a turn across 900 px remounted
- * that control.
+ * that control. `key` names the draft for what became of its saves
+ * (edits/useEditorSave.ts), and `pressed` is what the last one was for.
  */
-export type MakerState = { readonly draft: MakerDraft | null; readonly opener: string | null };
+export type MakerState = { readonly draft: MakerDraft | null; readonly opener: string | null; readonly key: string; readonly pressed: "save" | "play" };
 
-export const MAKER_CLOSED: MakerState = Object.freeze({ draft: null, opener: null });
+export const MAKER_CLOSED: MakerState = Object.freeze({ draft: null, opener: null, key: "", pressed: "save" });
 
 export const makerSlot = scopeSlot(() => createStore<MakerState>(() => MAKER_CLOSED));
 
@@ -163,7 +163,7 @@ export const MAKER_OPENER = "data-maker-opener";
 
 /** Opens the maker on `draft`, from the control marked `opener`. */
 export function openMaker(store: StoreApi<MakerState>, draft: MakerDraft, opener: string | null): void {
-  store.setState({ draft, opener });
+  store.setState({ draft, opener, key: uuidv7(), pressed: "save" });
 }
 
 /** The draft changed. An answer that comes after the maker closed changes nothing. */

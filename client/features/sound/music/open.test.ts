@@ -82,16 +82,19 @@ describe("the maker's pop-up", () => {
   test("opens on a draft from a marked control, takes the draft's changes, and closes letting both go", () => {
     const store = new RoomScope().get(makerSlot);
     assert.equal(store.getState(), MAKER_CLOSED);
-    assert.deepEqual(MAKER_CLOSED, { draft: null, opener: null });
+    assert.deepEqual(MAKER_CLOSED, { draft: null, opener: null, key: "", pressed: "save" });
     openMaker(store, draft("p1"), "new-playlist");
-    assert.deepEqual(store.getState(), { draft: draft("p1"), opener: "new-playlist" });
+    const { key } = store.getState();
+    assert.deepEqual(store.getState(), { draft: draft("p1"), opener: "new-playlist", key, pressed: "save" });
     setMakerDraft(store, { ...draft("p1"), name: "Harbor" });
     assert.equal(store.getState().draft?.name, "Harbor");
     assert.equal(store.getState().opener, "new-playlist", "the opener stays");
     closeMaker(store);
-    assert.deepEqual(store.getState(), { draft: null, opener: null });
+    assert.deepEqual(store.getState(), MAKER_CLOSED);
     setMakerDraft(store, draft("p1"));
     assert.equal(store.getState().draft, null, "an answer after the close opens nothing");
+    openMaker(store, draft("p1"), "new-playlist");
+    assert.notEqual(store.getState().key, key, "each opening has saves of its own");
   });
 
   test("focus goes back to the control with the opener's mark, found as the maker closes", () => {

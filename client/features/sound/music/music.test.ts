@@ -170,7 +170,8 @@ describe("the maker's draft", () => {
     // The store before the batch, as the last render saw it, then after.
     let room: { playlists: Record<string, Playlist>; sounds: typeof sounds } = { playlists: { pl: saved }, sounds };
     const drafts: MakerDraft[] = [];
-    const saves: { changed: object; saved(): void }[] = [];
+    const saves: object[] = [];
+    let pressed = "save";
     const input = {
       draft: { ...draftOf(saved), sounds: ["b", "a"] },
       stored: saved,
@@ -178,15 +179,16 @@ describe("the maker's draft", () => {
       playingIt: false,
       actions: { dispatch: (op: unknown) => void sent.push({ op: op as Record<string, unknown> }), newId: () => `id${++ids}` },
       room: () => room,
-      update: { saving: false, failure: null, back: null, save: (changed: object, saved: () => void) => void saves.push({ changed, saved }) },
+      edit: { saving: false, clash: null, problem: null, save: (target: object, parts: object) => void saves.push({ target, parts }) },
+      press: (what: string) => void (pressed = what),
       setDraft: (d: MakerDraft) => void drafts.push(d),
-      onSaved() {},
+      close() {},
     };
-    const control = drawn((p: typeof input) => useMakerControl(p as never) as never, input) as unknown as { play(): void };
+    const control = drawn((p: typeof input) => useMakerControl(p as never) as never, input) as unknown as { play(): void; saved(id: string, pressed: string): void };
     control.play();
-    assert.deepEqual([saves.map((s) => s.changed), sent], [[{ sounds: ["b", "a"] }], []], "Play saves first");
+    assert.deepEqual([saves, sent, pressed], [[{ target: { t: "playlist.update", id: "pl" }, parts: { sounds: { base: ["a", "b"], mine: ["b", "a"] } } }], [], "play"], "Play saves first");
     room = { playlists: { pl: { ...saved, rev: 6, sounds: ["b", "a", "c"] } }, sounds };
-    saves[0]!.saved();
+    control.saved("pl", pressed);
     const played = sent.map((s) => s.op);
     assert.equal(played.length, 1);
     assert.equal(played[0]!.t, "music.play");
