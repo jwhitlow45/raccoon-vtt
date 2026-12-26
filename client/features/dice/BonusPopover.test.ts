@@ -10,8 +10,8 @@ const { BonusForm } = await import("./BonusPopover.tsx");
 
 type FormProps = Parameters<typeof BonusForm>[0];
 
-function form(text: string, more: { blocked?: string; override?: FormProps["ask"]["override"]; finish?: () => boolean; onRoll?: FormProps["onRoll"] } = {}): FormProps {
-  return { ask: { text, typed: parseBonus(text), setText() {}, override: more.override, finish: more.finish ?? (() => true) }, name: "Dexterity save", blocked: more.blocked ?? null, onRoll: more.onRoll ?? (() => {}) };
+function form(text: string, more: { blocked?: string; override?: FormProps["ask"]["override"]; finish?: () => boolean; drop?: () => void; still?: () => boolean; onRoll?: FormProps["onRoll"] } = {}): FormProps {
+  return { ask: { text, typed: parseBonus(text), setText() {}, override: more.override, finish: more.finish ?? (() => true), drop: more.drop ?? (() => {}) }, name: "Dexterity save", blocked: more.blocked ?? null, still: more.still ?? (() => true), onRoll: more.onRoll ?? (() => {}) };
 }
 const draw = (props: FormProps) => renderToStaticMarkup(createElement(BonusForm, props));
 const button = (html: string) => /<button[^>]*>.*?<\/button>/.exec(html)?.[0] ?? "";

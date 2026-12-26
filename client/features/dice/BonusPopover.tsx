@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { Main, Together, TypeAlone } from "../../components/kinds/index.ts";
 import { Popover, usePopover, type PopoverHandle } from "../../components/Popover.tsx";
@@ -20,19 +20,56 @@ export type BonusAsk = {
   setText(text: string): void;
   /** A one-roll choice made before there was a bonus, which this popover's Roll keeps. */
   override: RollModeOverride | undefined;
-  /** Opens it on its field. The other half of the double tap that opened it leaves it open, and a later tap on its button closes it. */
+  /** Opens it on its field. */
   open(override?: RollModeOverride): void;
+  /**
+   * A tap on its button, and whether the popover took it. While it is open
+   * the other half of the double tap that opened it leaves it open and a
+   * later tap closes it, so no roll goes without what the popover says of
+   * it, such as Secret. The other half of the tap that closed it, or that
+   * rolled, does nothing.
+   */
+  tapped(): boolean;
   /** Closes it for a roll. False where it had closed already, so one opening sends one roll. */
   finish(): boolean;
+  /** Closes it with nothing sent, as its Roll no longer does what it did when it opened. */
+  drop(): void;
 };
 
-/** A roll's bonus by its row (optionState.ts `bonus`). */
-export function useBonusAsk(row: string): BonusAsk {
+/**
+ * A roll's bonus by its row (optionState.ts `bonus`). `means` names what its
+ * Roll does. Where that changes while the popover is open, as with a request
+ * of the DM's that comes or goes, it closes with nothing sent, since its
+ * words don't show the change. `onDrop` hears of that, with the one-roll
+ * choice that went with it.
+ */
+export function useBonusAsk(row: string, means: string, onDrop?: (override: RollModeOverride | undefined) => void): BonusAsk {
   const store = useOptionStore();
   const text = useOption((s) => s.bonus[row] ?? "");
   const [override, setOverride] = useState<RollModeOverride | undefined>(undefined);
   const openedAt = useRef<number | null>(null);
-  const handle = usePopover({ kind: "dialog", onClose: () => void (openedAt.current = null) });
+  const closedAt = useRef(-Infinity);
+  const handle = usePopover({
+    kind: "dialog",
+    onClose(reason) {
+      openedAt.current = null;
+      if (reason === "anchor" || reason === "pick") closedAt.current = performance.now();
+    },
+  });
+  const drop = () => {
+    if (openedAt.current === null) return;
+    handle.close("state");
+    onDrop?.(override);
+  };
+  const latest = useRef(drop);
+  latest.current = drop;
+  const now = `${row}|${means}`;
+  const drawn = useRef(now);
+  useLayoutEffect(() => {
+    if (drawn.current === now) return;
+    drawn.current = now;
+    latest.current();
+  }, [now]);
   return {
     handle,
     text,
@@ -40,10 +77,7 @@ export function useBonusAsk(row: string): BonusAsk {
     setText: (next) => store.setState((s) => withBonus(s, row, next)),
     override,
     open(mode) {
-      if (openedAt.current !== null) {
-        if (performance.now() - openedAt.current >= PRESS_AGAIN_MS) handle.close("anchor");
-        return;
-      }
+      if (openedAt.current !== null) return;
       // Drawn within the tap, so the field takes the focus there: a phone shows its keyboard for nothing later.
       flushSync(() => {
         setOverride(mode);
@@ -51,11 +85,18 @@ export function useBonusAsk(row: string): BonusAsk {
       });
       openedAt.current = performance.now();
     },
+    tapped() {
+      const at = performance.now();
+      if (openedAt.current === null) return at - closedAt.current < PRESS_AGAIN_MS;
+      if (at - openedAt.current >= PRESS_AGAIN_MS) handle.close("anchor");
+      return true;
+    },
     finish() {
       if (openedAt.current === null) return false;
       handle.close("pick");
       return true;
     },
+    drop,
   };
 }
 
@@ -71,7 +112,7 @@ const MODE_TITLES: Record<RollModeOverride, string> = { adv: ", Advantage", dis:
  * says what it rolls once the bonus reads. Closed with nothing sent it
  * keeps what was typed, for this page alone.
  */
-export function BonusPopover(props: { ask: BonusAsk; name: string; blocked: string | null; onRoll(bonus: number, override: RollModeOverride | undefined): void }) {
+export function BonusPopover(props: { ask: BonusAsk; name: string; blocked: string | null; still(): boolean; onRoll(bonus: number, override: RollModeOverride | undefined): void }) {
   const { ask, name } = props;
   return (
     <Popover handle={ask.handle} side="below" flip bound={rollModeBound} minHeight={LEAST} title={`${name}${ask.override ? MODE_TITLES[ask.override] : ""}`}>
@@ -80,8 +121,8 @@ export function BonusPopover(props: { ask: BonusAsk; name: string; blocked: stri
   );
 }
 
-/** The popover's content, mounted for one opening. Exported for its render test. */
-export function BonusForm(props: { ask: Pick<BonusAsk, "text" | "typed" | "setText" | "override" | "finish">; name: string; blocked: string | null; onRoll(bonus: number, override: RollModeOverride | undefined): void }) {
+/** The popover's content, mounted for one opening. `still` says whether Roll does what it did as this was drawn. Exported for its render test. */
+export function BonusForm(props: { ask: Pick<BonusAsk, "text" | "typed" | "setText" | "override" | "finish" | "drop">; name: string; blocked: string | null; still(): boolean; onRoll(bonus: number, override: RollModeOverride | undefined): void }) {
   const { ask, blocked } = props;
   const wordsId = useId();
   const wrong = ask.typed?.ok === false ? ask.typed.error : null;
@@ -89,6 +130,7 @@ export function BonusForm(props: { ask: Pick<BonusAsk, "text" | "typed" | "setTe
   const roll = () => {
     if (blocked !== null || !ask.typed?.ok) return;
     const { bonus } = ask.typed;
+    if (!props.still()) return ask.drop();
     if (!ask.finish()) return;
     props.onRoll(bonus, ask.override);
   };
