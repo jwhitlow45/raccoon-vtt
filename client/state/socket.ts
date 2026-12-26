@@ -246,7 +246,9 @@ export type OutgoingDrag = {
    * drag, and then the drag's next message says so.
    */
   move(step: DragMove, from: { readonly x: number; readonly y: number }, members: readonly DragMember[]): void;
-  /** The drop: each token's landing, the pressed token's first and then the members' in order. */
+  /** The tokens are let go, and the drop may still wait for its route: `end` as it lands, or `cancel`. A cancel needs none before it. */
+  drop(): void;
+  /** The drop landed: each token's landing, the pressed token's first and then the members' in order. */
   end(at: readonly DragLanding[]): void;
   /** The drag ended without a move. */
   cancel(): void;
@@ -361,6 +363,7 @@ export function loneDrag(tokenId: string, from: { readonly x: number; readonly y
       roster = groupRoster(at, now);
       out({ ...step, k: "dragMove", tokenId, g: 0 });
     },
+    drop() {},
     end(at) {
       if (done) return;
       done = true;
@@ -532,8 +535,8 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
   let reloadFor: AppBuild | null = null;
   /** This page has asked for its reload. It runs on until the new page answers, which can take a while, and a second ask would spend another of the build's tries. */
   let reloading = false;
-  /** Drags not over yet: from their start until the drop's moves are queued, which a route search can hold up, or they are cancelled (startDrag). */
-  let dragsOn = 0;
+  /** Drops on their way: let go, and their moves not queued yet, which a route search can hold up (startDrag). A drag not let go yet is a press. */
+  let dropsOn = 0;
   let unsubscribeStore: (() => void) | null = null;
   let unwatchPresses: (() => void) | null = null;
   /** Wakes the outbox once the op it could not send fits the socket's budget. */
@@ -1045,19 +1048,14 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
    * What a reload waits for: this page's work, queued edits not answered yet and creates still waiting on the room's
    * answer about their ids, since a reload drops both, then a form with something in it and an upload under way
    * (reloadHold.ts), and View as a player, since a reload closes it and shows the DM's own map on a screen the players
-   * may be watching. Last, whatever the person has in hand: anything pressed on the page, and a drag until its moves are
+   * may be watching. Last, whatever the person has in hand: anything pressed on the page, and a drop until its moves are
    * queued. No edit stands for either before, and both are over in a moment. client/lib/chunkLoad.ts reloadGate is the
    * same for a Reload button, whose press is the person's own choice, so no form holds it. While a form or an upload
    * holds this one, a notice says so (pages/UpdateNotice.tsx).
    */
   function reloadWaits(): boolean {
     const s = room.store.getState();
-    return unsavedChanges(s) > 0 || (s.reloadHeld ?? null) !== null || s.viewingAs === true || dragsOn > 0 || options.buildReload?.presses.down() === true;
-  }
-
-  function dragOver(): void {
-    dragsOn--;
-    considerBuildReload();
+    return unsavedChanges(s) > 0 || (s.reloadHeld ?? null) !== null || s.viewingAs === true || dropsOn > 0 || options.buildReload?.presses.down() === true;
   }
 
   function onSnapshot(msg: Extract<ServerMessage, { t: "snapshot" }>): void {
@@ -1637,8 +1635,13 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
         sentOn: null,
       };
       gestures.set(g, gesture);
-      dragsOn++;
       let done = false;
+      let dropped = false;
+      const over = (): void => {
+        if (!dropped) return;
+        dropsOn--;
+        considerBuildReload();
+      };
       stepGesture(gesture, { k: "dragStart", tokenId, g, x: from.x, y: from.y });
       return {
         move(step, at, now) {
@@ -1647,17 +1650,22 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
           if (!sameRoster(gesture.roster, at, now)) gesture.roster = rosterVersion(gesture.roster.n + 1, at, now);
           stepGesture(gesture, { ...step, k: "dragMove", tokenId, g });
         },
+        drop() {
+          if (done || dropped) return;
+          dropped = true;
+          dropsOn++;
+        },
         end(at) {
           if (done) return;
           done = true;
           stepGesture(gesture, { k: "groupEnd", tokenId, g, at: [...at] });
-          dragOver();
+          over();
         },
         cancel() {
           if (done) return;
           done = true;
           stepGesture(gesture, { k: "dragCancel", tokenId, g });
-          dragOver();
+          over();
         },
       };
     },

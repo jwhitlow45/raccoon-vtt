@@ -1915,7 +1915,7 @@ describe("a page of another build than the client the server serves (page frame)
     }
   });
 
-  test("a drag holds it from its start until the drop's move is queued, however long the route search takes, and the move until its answer", () => {
+  test("a press holds it, then the drop until its move is queued, however long the route search takes and whatever window has the focus, and the move until its answer", () => {
     const p = pageIn(memoryStorage(), { op: 10, page: A });
     openOn(p, { op: 10, page: A });
     p.presses.press();
@@ -1923,6 +1923,9 @@ describe("a page of another build than the client the server serves (page frame)
     p.last().drop(1006);
     p.clock.advance(10_000);
     openOn(p, { op: 10, page: B });
+    p.clock.advance(3 * BUILD_RELOAD_NOTE_MS);
+    assert.deepEqual([p.notes(), p.reloads()], [0, 0], "the token is in hand");
+    drag.drop();
     p.presses.lift();
     p.clock.advance(3 * BUILD_RELOAD_NOTE_MS);
     assert.deepEqual([p.notes(), p.reloads()], [0, 0], "the route is still searched");
@@ -1936,14 +1939,34 @@ describe("a page of another build than the client the server serves (page frame)
     assert.deepEqual([p.notes(), p.reloads()], [1, 1]);
   });
 
-  test("two drags hold it until both are over, one put back as well as one that ends with no move", () => {
+  test("a drag whose lift the page never heard holds nothing once the press has ended, and its end later counts for nothing", () => {
+    const p = pageIn(memoryStorage(), { op: 10, page: A });
+    openOn(p, { op: 10, page: A });
+    p.presses.press();
+    const [lost, other] = [p.socket.startDrag("g1", { x: 0, y: 0 }, []), p.socket.startDrag("g1", { x: 0, y: 0 }, [])];
+    // The mouse is let go over another app, and the person comes back by keyboard.
+    p.presses.lift();
+    reconnectTo(p, { op: 10, page: B });
+    assert.equal(p.notes(), 1);
+    other.drop();
+    lost.cancel();
+    lost.drop();
+    p.clock.advance(3 * BUILD_RELOAD_NOTE_MS);
+    assert.equal(p.reloads(), 0, "a drop on its way still holds it");
+    other.end([null]);
+    p.clock.advance(BUILD_RELOAD_NOTE_MS);
+    assert.equal(p.reloads(), 1);
+  });
+
+  test("two drops hold it until both are over, one put back as well as one that ends with no move", () => {
     const p = pageIn(memoryStorage(), { op: 10, page: A });
     openOn(p, { op: 10, page: B });
     const [first, second] = [p.socket.startDrag("g1", { x: 0, y: 0 }, []), p.socket.startDrag("g1", { x: 0, y: 0 }, [])];
+    for (const drag of [first, first, second]) drag.drop();
     first.cancel();
     first.cancel();
     p.clock.advance(3 * BUILD_RELOAD_NOTE_MS);
-    assert.deepEqual([p.notes(), p.reloads()], [1, 0], "the note was up before the drag, and nothing new is said during it");
+    assert.deepEqual([p.notes(), p.reloads()], [1, 0], "the note was up before the drops, and nothing new is said during them");
     second.end([null]);
     p.clock.advance(BUILD_RELOAD_NOTE_MS - 1);
     assert.equal(p.reloads(), 0, "the note gets its whole time again");

@@ -2371,7 +2371,10 @@ export function MapStage(props: {
         const inPlace = linksRef.current.role === "dm" || (ownsTokenRef.current(lead) && !lead.locked);
         endPlacing();
         // A drop made while its route is searched waits at the ghost and lands once it is found (docs/design/design-v1-movement.md 3.1).
-        if (drag.outgoing) droppingRef.current.add(drag.outgoing);
+        if (drag.outgoing) {
+          droppingRef.current.add(drag.outgoing);
+          drag.outgoing.drop();
+        }
         dragStopsRef.current.drop(leadNode, lead, drag.named, (plan, placed) => landDrop(node, token, followers, drag, drag.outgoing, plan, placed), { free, inPlace });
       },
     };
