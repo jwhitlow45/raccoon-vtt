@@ -818,8 +818,8 @@ export function suggesting(ops: readonly ClientOp[], sceneId: string, view: Scen
 /** The two sides of a Custom dungeon, one over the other: beside each other they part on a phone. */
 const SIDES = { display: "grid", gridTemplateColumns: "max-content max-content", alignItems: "center", gap: theme.space(2) } as const;
 
-/** The dungeon's counts stand beside its buttons where both fit, and the preview gets the height. Wider than the row that stretches its main button (globals.css rvtt-actions). */
-const BESIDE_STATUS = { flex: "1 1 490px", minWidth: 0 } as const;
+/** The dungeon's counts stand beside its buttons where both fit, and the preview gets the height. As wide as the buttons (fitRows.ts), so the counts leave the line only where there is no room beside them. */
+const BESIDE_STATUS = { flex: "1 1 auto", minWidth: 0 } as const;
 
 /** A ground for Edit rooms, which lets what lies under it show while it is off, and that is the picture. */
 const UNDER_EDIT = { display: "flex", borderRadius: theme.radius.md, background: theme.color.surface } as const;
