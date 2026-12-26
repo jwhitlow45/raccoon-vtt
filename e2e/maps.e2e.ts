@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
-import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
+import { chromium, type Browser, type BrowserContext, type Page, type Response } from "playwright-core";
 import sharp from "sharp";
 import type { BuildChunk, RoomState, Scene, Stamp } from "#shared/model.ts";
 import { drawMap } from "../client/features/grid/synthetic.ts";
@@ -265,6 +265,10 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     await playersSee.getByRole("radio", { name: "Reveal by hand", exact: true }).check();
     await shots.take(dm, "maps-uvtt-summary");
 
+    // Kept here, since the browser's own list of what a page loaded ends at 250 entries, fewer than this page has by now.
+    const images: string[] = [];
+    const keep = (r: Response) => void (r.ok() && r.url().includes("/api/assets/") && images.push(new URL(r.url()).pathname));
+    dm.on("response", keep);
     const sceneIds = new Set(Object.keys(dmSocket.state?.scenes ?? {}));
     await dialog.getByRole("button", { name: "Create scene" }).click();
     await dialog.waitFor({ state: "detached", timeout: 60_000 });
@@ -300,9 +304,9 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     assert.deepEqual({ x: lights[0]!.x, y: lights[0]!.y, bright: lights[0]!.bright, dim: lights[0]!.dim }, { x: 5.5, y: 4.5, bright: 10, dim: 10 });
 
     // The image draws on the DM's map. Its row in the panel shows the map's own thumbnail meanwhile.
-    await waitFor("the map image on the DM's page", () =>
-      dm.evaluate((id) => performance.getEntriesByType("resource").some((e) => new RegExp(`/api/assets/${id}/(full|mobile)$`).test(e.name)), run.dayAssetId),
-    );
+    const image = new RegExp(`^/api/assets/${run.dayAssetId}/(full|mobile)$`);
+    await waitFor("the map image on the DM's page", () => images.some((url) => image.test(url)) || null);
+    dm.off("response", keep);
     await shots.take(dm, "maps-uvtt-imported");
   });
 
