@@ -3807,15 +3807,16 @@ describe("map discovery on the actor (docs/design/design-v1-map-discovery.md 5.3
     return { conn, sent, sessionId };
   }
 
-  /** A pool over the fake database whose COMMIT waits from `hold` until `open`, as a slow database's would. */
-  function commitGate(db: FakeDb): { pool: Pool; hold: () => void; open: () => void } {
+  /** A pool over the fake database whose COMMIT waits from `hold` until `open`, as a slow database's would. `waiting` says one does. */
+  function commitGate(db: FakeDb): { pool: Pool; hold: () => void; open: () => void; waiting: () => boolean } {
     let gate: Promise<void> | null = null;
+    let waits = false;
     let release: () => void = () => undefined;
     const inner = db.pool();
     const held =
       (query: (sql: string, params?: unknown[]) => Promise<unknown>) =>
       (sql: string, params?: unknown[]): Promise<unknown> =>
-        sql.trim() === "commit" && gate ? gate.then(() => query(sql, params)) : query(sql, params);
+        sql.trim() === "commit" && gate ? ((waits = true), gate.then(() => query(sql, params))) : query(sql, params);
     const pool = {
       query: held((sql, params) => inner.query(sql, params as never[])),
       connect: async () => {
@@ -3825,6 +3826,7 @@ describe("map discovery on the actor (docs/design/design-v1-map-discovery.md 5.3
     } as unknown as Pool;
     return {
       pool,
+      waiting: () => waits,
       hold: () => {
         gate = new Promise((resolve) => (release = resolve));
       },
@@ -3963,7 +3965,7 @@ describe("map discovery on the actor (docs/design/design-v1-map-discovery.md 5.3
     const { state, sceneId, pcId } = discovery(dm, player);
     state.scenes[sceneId] = { ...state.scenes[sceneId]!, bounds: { w: 200, h: 200 } };
     const db = new FakeDb({ state, dmGrants: [dm.id] });
-    const { pool, hold, open } = commitGate(db);
+    const { pool, hold, open, waiting } = commitGate(db);
     const actor = await RoomActor.load({ ...deps(db), pool });
     assert.ok(actor);
     try {
@@ -3972,7 +3974,8 @@ describe("map discovery on the actor (docs/design/design-v1-map-discovery.md 5.3
       hold();
       // Ayla's step, which changes what the party sees, whose batch commits a millisecond on and waits at its COMMIT, then an ask read in turns meanwhile.
       await actor.op(table.conn, 1, { t: "token.move", tokenId: pcId, x: 89, y: 50 }, "g1");
-      await new Promise((r) => setTimeout(r, 10));
+      for (let i = 0; i < 400 && !waiting(); i++) await new Promise((r) => setTimeout(r, 5));
+      assert.equal(waiting(), true, "the step's batch waits at its COMMIT");
       const bands: OpOf<"build.rect">[] = Array.from({ length: 16 }, (_, k) => ({ t: "build.rect", sceneId, terrain: "wood", x: 0, y: 60 + k * 8, w: 200, h: 8 }));
       await actor.op(table.conn, 2, { t: "build.ask", sceneId, ops: bands, part: 0 }, "g2");
       for (let i = 0; i < 100 && actor.askState.reading; i++) await new Promise((r) => setTimeout(r, 10));

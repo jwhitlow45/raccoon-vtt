@@ -115,12 +115,19 @@ async function programs(dir: string): Promise<{ bin: string; calls: () => Promis
 
 /**
  * What the system says about the pid: by default this computer's own
- * postgres, run as this user, started when postmaster.pid says, in the boot
+ * postgres, run as this user, started just as it is asked, in the boot
  * "boot-now", with the start reading this computer gives, the one its
- * listing carries too. `offsetMs` moves its start, as a clock step since
- * does. `boot` is this boot's id, "" for none, or an error for a refused read.
+ * listing carries too. With `dir` it started when the postmaster.pid in that
+ * test folder says, however long after that a loaded machine asks. `offsetMs`
+ * moves its start, as a clock step since does. `boot` is this boot's id, ""
+ * for none, or an error for a refused read.
  */
-type Look = { exe?: string | null; cwd?: string | null; uid?: number | null; offsetMs?: number; boot?: string | Error; stamp?: () => Promise<number | null>; facts?: ProcessLookup["facts"] };
+type Look = { dir?: string; exe?: string | null; cwd?: string | null; uid?: number | null; offsetMs?: number; boot?: string | Error; stamp?: () => Promise<number | null>; facts?: ProcessLookup["facts"] };
+/** When the postmaster.pid in the test folder `dir` says its process started, in ms. */
+function filedStart(dir: string): number {
+  return Number(readFileSync(join(dir, "postgres", "postmaster.pid"), "utf8").split("\n")[2]) * 1000;
+}
+
 function lookup(o: Look = {}): ProcessLookup {
   return {
     list: asStarted,
@@ -131,7 +138,7 @@ function lookup(o: Look = {}): ProcessLookup {
         exe: o.exe === undefined ? "/opt/raccoonvtt/postgres/bin/postgres" : o.exe,
         cwd: o.cwd ?? null,
         uid: o.uid === undefined ? 501 : o.uid,
-        start: Date.now() + (o.offsetMs ?? 0),
+        start: (o.dir === undefined ? Date.now() : filedStart(o.dir)) + (o.offsetMs ?? 0),
         // The start reading from the same read, as processFacts gives it.
         stamp: await (o.stamp ? o.stamp() : processStamp(pid)),
       })),
@@ -391,9 +398,8 @@ describe("a start", { skip: posixOnly }, () => {
   });
 
   /** Runs one start with the stand-in's variables set. The processes named in its pid files are left for the test to check. */
-  async function startWith(dir: string, c: Cluster, vars: Record<string, string>, signal?: AbortSignal): Promise<{ ms: number; error: unknown; pid: (file: string) => Promise<number> }> {
+  async function startWith(dir: string, c: Cluster, vars: Record<string, string>, signal?: AbortSignal): Promise<{ error: unknown; pid: (file: string) => Promise<number> }> {
     Object.assign(process.env, { RVTT_FAKE_PID: String(process.pid), ...vars });
-    const began = Date.now();
     let error: unknown = null;
     try {
       await c.start(signal);
@@ -402,12 +408,35 @@ describe("a start", { skip: posixOnly }, () => {
     } finally {
       for (const key of ["RVTT_FAKE_PID", ...Object.keys(vars)]) delete process.env[key];
     }
-    const ms = Date.now() - began;
     for (const file of Object.values(vars).filter((v) => v.startsWith(dir) && launched(v))) strays.push(Number((await readFile(file, "utf8")).trim()));
-    return { ms, error, pid: async (file) => {
+    return { error, pid: async (file) => {
       await until(`${file} to be written`, () => launched(file), 10_000);
       return Number((await readFile(file, "utf8")).trim());
     } };
+  }
+
+  /**
+   * startWith for a start that something holds. `letGo` ends that something once `ready` answers true, which is what the
+   * app has done by then, and it has taken two listings more, so what it would do later is seen too. After a fixed time
+   * a busy machine would have the app still on its way there. `held` says that the start had not answered at that moment.
+   */
+  async function heldStart(dir: string, c: Cluster, vars: Record<string, string>, listings: () => number, hold: { until: string; ready: () => boolean | Promise<boolean>; letGo: () => void | Promise<void> }, signal?: AbortSignal): Promise<Awaited<ReturnType<typeof startWith>> & { held: boolean }> {
+    let answered = false;
+    let held = false;
+    const starting = startWith(dir, c, vars, signal).finally(() => (answered = true));
+    const watching = (async () => {
+      try {
+        await until(hold.until, async () => answered || (await hold.ready()));
+        const seen = listings();
+        await until(`two listings after ${hold.until}`, () => answered || listings() >= seen + 2);
+        held = !answered;
+      } finally {
+        await hold.letGo();
+      }
+    })();
+    const start = await besides(starting, watching);
+    await watching;
+    return { ...start, held };
   }
 
   /** Whether a process has ended, given a moment for the system to reap it. */
@@ -523,25 +552,38 @@ describe("a start", { skip: posixOnly }, () => {
     assert.deepEqual(await calls(), ["pg_ctl start"], "it was never stopped");
   });
 
-  test("a postmaster.pid that says ready for another process never makes the start succeed, which waits for its own postmaster to end", { timeout: 15_000 }, async () => {
+  test("a postmaster.pid that says ready for another process never makes the start succeed, which waits for its own postmaster to end", { timeout: 60_000 }, async () => {
     const dir = await folder();
     const { bin, calls } = await programs(dir);
     await mkdir(join(dir, "postgres"));
     const postmaster = join(dir, "postmaster.child");
-    const c = cluster(dir, bin, lookup(), { platform: "darwin" });
-    const { ms, error, pid } = await startWith(dir, c, { RVTT_FAKE_CHILD: postmaster, RVTT_FAKE_PGCTL: "fail", RVTT_FAKE_READYAFTER: "0.5", RVTT_FAKE_TAKENBY: DEAD, RVTT_FAKE_LIFE: "2" });
+    const listing = counted();
+    const c = cluster(dir, bin, { ...lookup(), list: listing.list }, { platform: "darwin" });
+    const file = join(dir, "postgres", "postmaster.pid");
+    const { held, error, pid } = await heldStart(dir, c, { RVTT_FAKE_CHILD: postmaster, RVTT_FAKE_PGCTL: "fail", RVTT_FAKE_READYAFTER: "0.5", RVTT_FAKE_TAKENBY: DEAD }, listing.count, {
+      until: "a postmaster.pid that says ready for another process",
+      ready: () => existsSync(file) && readFileSync(file, "utf8").split("\n")[7]?.trim() === "ready",
+      letGo: async () => end(Number((await readFile(postmaster, "utf8")).trim())),
+    });
     assert.ok(error instanceof DatabaseFailed && error.logLine === "pg_ctl: server did not start in time", String(error));
-    assert.ok(ms >= 1_500, `answered after ${ms} ms, before its own postmaster ended`);
+    assert.equal(held, true, "not answered before its own postmaster ended");
     assert.equal(await ended(await pid(postmaster)), true);
     assert.deepEqual(await calls(), ["pg_ctl start"], "the file names no postmaster of this folder, so pg_ctl stop is never asked");
   });
 
-  test("a postmaster that dies while it is waited for fails the start with pg_ctl's words", { timeout: 15_000 }, async () => {
+  test("a postmaster that dies while it is waited for fails the start with pg_ctl's words", { timeout: 60_000 }, async () => {
     const dir = await folder();
     const { bin } = await programs(dir);
     await mkdir(join(dir, "postgres"));
-    const c = cluster(dir, bin, lookup(), { platform: "darwin" });
-    const { error } = await startWith(dir, c, { RVTT_FAKE_CHILD: join(dir, "postmaster.child"), RVTT_FAKE_PGCTL: "fail", RVTT_FAKE_LIFE: "1" });
+    const listing = counted();
+    const c = cluster(dir, bin, { ...lookup(), list: listing.list }, { platform: "darwin" });
+    const postmaster = join(dir, "postmaster.child");
+    const { held, error } = await heldStart(dir, c, { RVTT_FAKE_CHILD: postmaster, RVTT_FAKE_PGCTL: "fail" }, listing.count, {
+      until: "the start waiting for it",
+      ready: () => listing.count() > 0,
+      letGo: async () => end(Number((await readFile(postmaster, "utf8")).trim())),
+    });
+    assert.equal(held, true, "it was waited for");
     assert.ok(error instanceof DatabaseFailed && error.logLine === "pg_ctl: server did not start in time", String(error));
   });
 
@@ -550,16 +592,18 @@ describe("a start", { skip: posixOnly }, () => {
   // folder's postgres.
   const STOPPED = ["pg_ctl start", "pg_ctl stop"];
   const KILLED = ["pg_ctl start"];
+  /** The seconds before a postmaster writes postmaster.pid where a cancel is to kill it first, so long that no slow machine has it written before the kill. */
+  const NEVER_WRITTEN = "30";
   for (const [when, vars, abortMs, expected] of [
     ["while pg_ctl waits", { RVTT_FAKE_PGCTL: "wait" }, "pidfile", STOPPED],
-    ["before the postmaster has written postmaster.pid", { RVTT_FAKE_PGCTL: "wait", RVTT_FAKE_PIDAFTER: "0.8" }, 100, KILLED],
+    ["before the postmaster has written postmaster.pid", { RVTT_FAKE_PGCTL: "wait", RVTT_FAKE_PIDAFTER: NEVER_WRITTEN }, 100, KILLED],
     ["after pg_ctl failed and once the postmaster wrote postmaster.pid", { RVTT_FAKE_PGCTL: "fail", RVTT_FAKE_PIDAFTER: "0.5" }, "pidfile", STOPPED],
     // The postmaster holds pg_ctl's stderr, so pg_ctl's failure is heard a second after its exit, still before the file.
-    ["when pg_ctl then fails before the postmaster has written postmaster.pid", { RVTT_FAKE_PGCTL: "failsoon", RVTT_FAKE_PIDAFTER: "2" }, 100, KILLED],
-    // The reviewers' probe: the controller fails, and its postmaster would publish its pid only 8 s later.
-    ["after pg_ctl failed, while the postmaster would write postmaster.pid only 8 s later", { RVTT_FAKE_PGCTL: "fail", RVTT_FAKE_PIDAFTER: "8" }, 1_500, KILLED],
+    ["when pg_ctl then fails before the postmaster has written postmaster.pid", { RVTT_FAKE_PGCTL: "failsoon", RVTT_FAKE_PIDAFTER: NEVER_WRITTEN }, 100, KILLED],
+    // The reviewers' probe: the controller fails, and its postmaster would publish its pid only long after.
+    ["after pg_ctl failed, while the postmaster would write postmaster.pid only long after", { RVTT_FAKE_PGCTL: "fail", RVTT_FAKE_PIDAFTER: NEVER_WRITTEN }, 1_500, KILLED],
   ] as const) {
-    test(`a start cancelled ${when} stops the postmaster it launched and answers only once it has ended`, { timeout: 15_000 }, async () => {
+    test(`a start cancelled ${when} stops the postmaster it launched and answers only once it has ended`, { timeout: 60_000 }, async () => {
       const dir = await folder();
       const { bin, calls } = await programs(dir);
       await mkdir(join(dir, "postgres"));
@@ -570,10 +614,9 @@ describe("a start", { skip: posixOnly }, () => {
       // A number is ms after the launch, "pidfile" the moment the postmaster has written postmaster.pid.
       if (abortMs === "pidfile") abortWhen(abort, "the postmaster's postmaster.pid", () => launched(join(dir, "postgres", "postmaster.pid")));
       else abortWhen(abort, "the postmaster's launch", () => launched(postmaster), abortMs);
-      const { ms, error, pid } = await startWith(dir, c, { RVTT_FAKE_CHILD: postmaster, ...vars }, abort.signal);
+      const { error, pid } = await startWith(dir, c, { RVTT_FAKE_CHILD: postmaster, ...vars }, abort.signal);
       assert.deepEqual(unconfirmed, [], "the pg_ctl start the cancel waits on is no doubt about the end");
       assert.ok(error instanceof DatabaseFailed && error.logLine === "pg_ctl start was cancelled", String(error));
-      assert.ok(ms < 8_000, `the start answered after ${ms} ms`);
       // Checked here, before anything of the test's own ends them.
       assert.equal(await ended(await pid(postmaster)), true, "the postmaster it launched was stopped");
       assert.deepEqual(await calls(), expected);
@@ -582,7 +625,7 @@ describe("a start", { skip: posixOnly }, () => {
     });
   }
 
-  test("a postmaster is known by its program's real path, though the cluster was given the programs through a link", { timeout: 15_000 }, async () => {
+  test("a postmaster is known by its program's real path, though the cluster was given the programs through a link", { timeout: 60_000 }, async () => {
     const dir = await folder();
     const { bin, calls } = await programs(dir);
     await mkdir(join(dir, "postgres"));
@@ -594,59 +637,64 @@ describe("a start", { skip: posixOnly }, () => {
     const c = cluster(dir, link, lookup(), { platform: "darwin" });
     const abort = new AbortController();
     abortWhen(abort, "the postmaster's launch", () => launched(postmaster), 100);
-    const { ms, error, pid } = await startWith(dir, c, { RVTT_FAKE_CHILD: postmaster, RVTT_FAKE_PGCTL: "wait", RVTT_FAKE_PIDAFTER: "0.8" }, abort.signal);
+    const { error, pid } = await startWith(dir, c, { RVTT_FAKE_CHILD: postmaster, RVTT_FAKE_PGCTL: "wait", RVTT_FAKE_PIDAFTER: NEVER_WRITTEN }, abort.signal);
     assert.ok(error instanceof DatabaseFailed && error.logLine === "pg_ctl start was cancelled", String(error));
-    assert.ok(ms < 8_000, `the start answered after ${ms} ms`);
     assert.equal(await ended(await pid(postmaster)), true, "the postmaster it launched was killed as exactly this folder's");
     assert.deepEqual(await calls(), KILLED);
+    assert.equal(existsSync(join(dir, "postgres", "postmaster.pid")), false, "killed before it wrote the file");
   });
 
-  test("a start whose process listing fails holds on, says it can't confirm PostgreSQL ended, and answers once a listing proves it", { timeout: 20_000 }, async () => {
+  test("a start whose process listing fails holds on, says it can't confirm PostgreSQL ended, and answers once a listing proves it", { timeout: 60_000 }, async () => {
     const dir = await folder();
     const { bin, calls } = await programs(dir);
     await mkdir(join(dir, "postgres"));
     const postmaster = join(dir, "postmaster.child");
     let failing = true;
     const unconfirmed: boolean[] = [];
+    const listing = counted();
     const proc: ProcessLookup = {
       ...lookup(),
       list: async () => {
+        const rows = await listing.list();
         if (failing) throw new Error("Get-CimInstance failed");
-        return asStarted();
+        return rows;
       },
     };
     const c = new Cluster({ ...cluster(dir, bin, proc, { platform: "darwin" }).opts, listRetryMs: 100, unconfirmed: (on) => unconfirmed.push(on) });
-    setTimeout(() => (failing = false), 3_000);
-    const { ms, error, pid } = await startWith(dir, c, { RVTT_FAKE_CHILD: postmaster, RVTT_FAKE_PGCTL: "fail" });
+    const { held, error, pid } = await heldStart(dir, c, { RVTT_FAKE_CHILD: postmaster, RVTT_FAKE_PGCTL: "fail" }, listing.count, {
+      until: "the end unconfirmed",
+      ready: () => unconfirmed.length > 0,
+      letGo: () => void (failing = false),
+    });
     assert.ok(error instanceof DatabaseFailed && error.logLine === "pg_ctl: server did not start in time", String(error));
-    assert.ok(ms >= 3_000, `answered after ${ms} ms, while no listing had worked`);
+    assert.equal(held, true, "not answered while no listing had worked");
     assert.deepEqual(unconfirmed, [true, false]);
     assert.equal(await ended(await pid(postmaster)), true);
     assert.deepEqual(await calls(), STOPPED);
   });
 
-  test("a postmaster the listing still shows after its kill holds the start, which says so after a while and answers only once the listing shows none", { timeout: 20_000 }, async () => {
+  test("a postmaster the listing still shows after its kill holds the start, which says so after a while and answers only once the listing shows none", { timeout: 60_000 }, async () => {
     const dir = await folder();
     const { bin } = await programs(dir);
     await mkdir(join(dir, "postgres"));
     // Exactly this folder's postmaster, which no kill reaches: the listing names it, and nothing runs as its pid.
     let ghost = true;
     const unconfirmed: boolean[] = [];
+    const listing = counted();
     const proc: ProcessLookup = {
       ...lookup(),
-      list: async () => [...(await asStarted()), ...(ghost ? [{ pid: Number(DEAD), commandLine: `${join(bin, "postgres")} -D ${join(dir, "postgres")} -p 5` }] : [])],
+      list: async () => [...(await listing.list()), ...(ghost ? [{ pid: Number(DEAD), commandLine: `${join(bin, "postgres")} -D ${join(dir, "postgres")} -p 5` }] : [])],
     };
     const c = new Cluster({ ...cluster(dir, bin, proc, { platform: "darwin" }).opts, unsureAfterMs: 500, unconfirmed: (on) => unconfirmed.push(on) });
     const abort = new AbortController();
-    setTimeout(() => abort.abort(), 100);
-    setTimeout(() => (ghost = false), 2_500);
-    const { ms, error } = await startWith(dir, c, { RVTT_FAKE_FAIL: "1" }, abort.signal);
+    abortWhen(abort, "pg_ctl's postmaster.pid", () => launched(join(dir, "postgres", "postmaster.pid")));
+    const { held, error } = await heldStart(dir, c, { RVTT_FAKE_FAIL: "1" }, listing.count, { until: "the cancel, and the end unconfirmed", ready: () => abort.signal.aborted && unconfirmed.length > 0, letGo: () => void (ghost = false) }, abort.signal);
     assert.ok(error instanceof DatabaseFailed && error.logLine === "pg_ctl start was cancelled", String(error));
-    assert.ok(ms >= 2_500, `answered after ${ms} ms, while the listing still showed a postmaster`);
+    assert.equal(held, true, "not answered while the listing still showed a postmaster");
     assert.deepEqual(unconfirmed, [true, false]);
   });
 
-  test("a process that names this folder as a postmaster would, but is not exactly what pg_ctl starts, is never signalled, and holds the start until it ends", { timeout: 20_000 }, async () => {
+  test("a process that names this folder as a postmaster would, but is not exactly what pg_ctl starts, is never signalled, and holds the start until it ends", { timeout: 60_000 }, async () => {
     const dir = await folder();
     const { bin, calls } = await programs(dir);
     const pg = join(dir, "postgres");
@@ -666,73 +714,94 @@ describe("a start", { skip: posixOnly }, () => {
     const said: string[] = [];
     const unconfirmed: boolean[] = [];
     // postmaster.pid names one of them, which leftover() knows is no postgres.
-    const c = new Cluster({ ...cluster(dir, bin, lookup({ exe: process.execPath }), { platform: "darwin" }).opts, log: (m) => said.push(m), unconfirmed: (on) => unconfirmed.push(on) });
+    const listing = counted();
+    const c = new Cluster({ ...cluster(dir, bin, { ...lookup({ exe: process.execPath }), list: listing.list }, { platform: "darwin" }).opts, log: (m) => said.push(m), unconfirmed: (on) => unconfirmed.push(on) });
     const alive: boolean[] = [];
     const abort = new AbortController();
-    setTimeout(() => abort.abort(), 300);
-    setTimeout(() => {
-      for (const child of loose) {
-        alive.push(isAlive(child.pid as number));
-        child.kill("SIGKILL");
-      }
-    }, 2_500);
-    const { ms, error } = await startWith(dir, c, { RVTT_FAKE_PID: String(loose[1]?.pid), RVTT_FAKE_FAIL: "1" }, abort.signal);
+    abortWhen(abort, "pg_ctl's postmaster.pid", () => launched(join(dir, "postgres", "postmaster.pid")));
+    const { held, error } = await heldStart(
+      dir,
+      c,
+      { RVTT_FAKE_PID: String(loose[1]?.pid), RVTT_FAKE_FAIL: "1" },
+      listing.count,
+      {
+        until: "the cancel, and each of them named in the log",
+        ready: () => abort.signal.aborted && loose.every((child) => said.some((m) => m.includes(`process ${child.pid} names this data folder`))),
+        letGo: () => {
+          for (const child of loose) {
+            alive.push(isAlive(child.pid as number));
+            child.kill("SIGKILL");
+          }
+        },
+      },
+      abort.signal,
+    );
     assert.ok(error instanceof DatabaseFailed && error.logLine === "pg_ctl start was cancelled", String(error));
     assert.deepEqual(alive, [true, true, true], "none of them was signalled");
-    assert.ok(ms >= 2_500, `answered after ${ms} ms, while they ran`);
+    assert.equal(held, true, "not answered while they ran");
     assert.deepEqual(unconfirmed, [true, false]);
     assert.deepEqual(await calls(), ["pg_ctl start"], "nor asked to stop, though the file names one");
     for (const child of loose) assert.match(said.join("\n"), new RegExp(`process ${child.pid} names this data folder .*: \\S.* -D ${pg}`), "the log names each, with its command line");
   });
 
-  test("a postmaster only loosely listed, which postmaster.pid names and leftover() confirms, is stopped through pg_ctl and never killed", { timeout: 30_000 }, async () => {
+  test("a postmaster only loosely listed, which postmaster.pid names and leftover() confirms, is stopped through pg_ctl and never killed", { timeout: 60_000 }, async () => {
     const dir = await folder();
     const { bin, calls } = await programs(dir);
     await mkdir(join(dir, "postgres"));
     const postmaster = join(dir, "postmaster.child");
     // The listing as it is, so the stand-in reads `/bin/sh <bin>/postgres ...`, as a postmaster the exact form misses would.
-    const c = cluster(dir, bin, { ...lookup(), list: () => listProcesses() }, { platform: "darwin" });
+    const c = cluster(dir, bin, { ...lookup({ dir }), list: () => listProcesses() }, { platform: "darwin" });
     const abort = new AbortController();
     abortWhen(abort, "the postmaster's postmaster.pid", () => launched(join(dir, "postgres", "postmaster.pid")));
-    const { ms, error, pid } = await startWith(dir, c, { RVTT_FAKE_CHILD: postmaster, RVTT_FAKE_PGCTL: "wait", RVTT_FAKE_LIFE: "15" }, abort.signal);
+    // It would live long past the test's own limit, so a start that answers has had it stopped.
+    const { error, pid } = await startWith(dir, c, { RVTT_FAKE_CHILD: postmaster, RVTT_FAKE_PGCTL: "wait", RVTT_FAKE_LIFE: "300" }, abort.signal);
     assert.ok(error instanceof DatabaseFailed && error.logLine === "pg_ctl start was cancelled", String(error));
-    assert.ok(ms < 10_000, `the start answered after ${ms} ms, not when the postmaster ended on its own`);
     assert.equal(await ended(await pid(postmaster)), true);
     assert.deepEqual(await calls(), STOPPED);
   });
 
-  test("a loosely listed postmaster the file names is never stopped when leftover() reads another start than the listing did", { timeout: 30_000 }, async () => {
+  /** A cancelled start whose listing shows its postmaster as it is, loosely, and which `proc` gives no leave to stop it. The postmaster is let go once the start says it can't confirm its end. */
+  async function heldLoosely(dir: string, bin: string, proc: ProcessLookup, signal: AbortSignal): ReturnType<typeof heldStart> {
+    const postmaster = join(dir, "postmaster.child");
+    let listings = 0;
+    const unconfirmed: boolean[] = [];
+    const list = (): Promise<ListedProcess[]> => {
+      listings++;
+      return listProcesses();
+    };
+    const c = new Cluster({ ...cluster(dir, bin, { ...proc, list }, { platform: "darwin" }).opts, unconfirmed: (on) => unconfirmed.push(on) });
+    const hold = { until: "the end unconfirmed", ready: () => unconfirmed.length > 0, letGo: async () => end(Number((await readFile(postmaster, "utf8")).trim())) };
+    return heldStart(dir, c, { RVTT_FAKE_CHILD: postmaster, RVTT_FAKE_PGCTL: "wait" }, () => listings, hold, signal);
+  }
+
+  test("a loosely listed postmaster the file names is never stopped when leftover() reads another start than the listing did", { timeout: 60_000 }, async () => {
     const dir = await folder();
     const { bin, calls } = await programs(dir);
     await mkdir(join(dir, "postgres"));
-    const postmaster = join(dir, "postmaster.child");
+    const abort = new AbortController();
+    abortWhen(abort, "the postmaster's postmaster.pid", () => launched(join(dir, "postgres", "postmaster.pid")));
     // leftover() reads a start the listing's row does not have, as for a pid reused between the two.
-    const c = cluster(dir, bin, { ...lookup({ stamp: async () => 1 }), list: () => listProcesses() }, { platform: "darwin" });
-    const abort = new AbortController();
-    abortWhen(abort, "the postmaster's postmaster.pid", () => launched(join(dir, "postgres", "postmaster.pid")));
-    const { error, pid } = await startWith(dir, c, { RVTT_FAKE_CHILD: postmaster, RVTT_FAKE_PGCTL: "wait", RVTT_FAKE_LIFE: "3" }, abort.signal);
+    const { error, held } = await heldLoosely(dir, bin, lookup({ dir, stamp: async () => 1 }), abort.signal);
     assert.ok(error instanceof DatabaseFailed && error.logLine === "pg_ctl start was cancelled", String(error));
-    assert.equal(await ended(await pid(postmaster)), true, "it ended on its own");
+    assert.equal(held, true, "the start held while it ran");
     assert.deepEqual(await calls(), ["pg_ctl start"], "no pg_ctl stop went out");
   });
 
-  test("a loosely listed postmaster the file names is never stopped when what leftover() confirms is a later process on that pid", { timeout: 30_000 }, async () => {
+  test("a loosely listed postmaster the file names is never stopped when what leftover() confirms is a later process on that pid", { timeout: 60_000 }, async () => {
     const dir = await folder();
     const { bin, calls } = await programs(dir);
     await mkdir(join(dir, "postgres"));
-    const postmaster = join(dir, "postmaster.child");
     // The pid is reused just before leftover() reads it: another cluster's postgres, started a second later, close enough to the file's time to pass for it.
-    const replaced: ProcessLookup["facts"] = async (pid) => ({ exe: "/opt/other/postgres/bin/postgres", cwd: null, uid: 501, start: Date.now() + 1_000, stamp: ((await processStamp(pid)) ?? 0) + 1_000 });
-    const c = cluster(dir, bin, { ...lookup({ facts: replaced }), list: () => listProcesses() }, { platform: "darwin" });
+    const replaced: ProcessLookup["facts"] = async (pid) => ({ exe: "/opt/other/postgres/bin/postgres", cwd: null, uid: 501, start: filedStart(dir) + 1_000, stamp: ((await processStamp(pid)) ?? 0) + 1_000 });
     const abort = new AbortController();
     abortWhen(abort, "the postmaster's postmaster.pid", () => launched(join(dir, "postgres", "postmaster.pid")));
-    const { error, pid } = await startWith(dir, c, { RVTT_FAKE_CHILD: postmaster, RVTT_FAKE_PGCTL: "wait", RVTT_FAKE_LIFE: "3" }, abort.signal);
+    const { error, held } = await heldLoosely(dir, bin, lookup({ facts: replaced }), abort.signal);
     assert.ok(error instanceof DatabaseFailed && error.logLine === "pg_ctl start was cancelled", String(error));
-    assert.equal(await ended(await pid(postmaster)), true, "it ended on its own");
+    assert.equal(held, true, "the start held while it ran");
     assert.deepEqual(await calls(), ["pg_ctl start"], "no pg_ctl stop went out");
   });
 
-  test("the shell pg_ctl execs the postmaster from is ended only on pg_ctl's exact command, and holds the start while it runs", { timeout: 20_000 }, async () => {
+  test("the shell pg_ctl execs the postmaster from is ended only on pg_ctl's exact command, and holds the start while it runs", { timeout: 60_000 }, async () => {
     const dir = await folder();
     const { bin } = await programs(dir);
     const pg = join(dir, "postgres");
@@ -741,15 +810,13 @@ describe("a start", { skip: posixOnly }, () => {
     const exact = idle();
     const loose = idle();
     for (const child of [exact, loose]) strays.push(child.pid as number);
-    let exactEnded: number | null = null;
-    const began = Date.now();
-    exact.once("exit", () => (exactEnded = Date.now() - began));
     // Each stands in for the shell, listed as pg_ctl's command: one for the bundled postgres, one for another.
     const shell = (program: string) => `/bin/sh -c exec "${program}" -D "${pg}" -p 5 < "/dev/null" >> "${join(dir, "postgres.log")}" 2>&1`;
+    const listing = counted();
     const proc: ProcessLookup = {
       ...lookup(),
       list: async () => [
-        ...(await asStarted()),
+        ...(await listing.list()),
         ...(exact.exitCode === null && exact.signalCode === null ? [{ pid: exact.pid as number, commandLine: shell(join(bin, "postgres")) }] : []),
         ...(loose.exitCode === null && loose.signalCode === null ? [{ pid: loose.pid as number, commandLine: shell(join(dir, "other", "postgres")) }] : []),
       ],
@@ -758,31 +825,41 @@ describe("a start", { skip: posixOnly }, () => {
     const c = new Cluster({ ...cluster(dir, bin, proc, { platform: "darwin" }).opts, unconfirmed: (on) => unconfirmed.push(on) });
     let looseAlive = false;
     const abort = new AbortController();
-    setTimeout(() => abort.abort(), 100);
-    setTimeout(() => {
-      looseAlive = loose.exitCode === null && loose.signalCode === null;
-      loose.kill("SIGKILL");
-    }, 2_000);
-    const { ms, error } = await startWith(dir, c, { RVTT_FAKE_PID: DEAD, RVTT_FAKE_FAIL: "1" }, abort.signal);
+    abortWhen(abort, "pg_ctl's postmaster.pid", () => launched(join(dir, "postgres", "postmaster.pid")));
+    const { held, error } = await heldStart(
+      dir,
+      c,
+      { RVTT_FAKE_PID: DEAD, RVTT_FAKE_FAIL: "1" },
+      listing.count,
+      {
+        until: "the cancel, the exact one's end, and the other's unconfirmed",
+        ready: () => abort.signal.aborted && exact.signalCode !== null && unconfirmed.length > 0,
+        letGo: () => {
+          looseAlive = loose.exitCode === null && loose.signalCode === null;
+          loose.kill("SIGKILL");
+        },
+      },
+      abort.signal,
+    );
     assert.ok(error instanceof DatabaseFailed && error.logLine === "pg_ctl start was cancelled", String(error));
-    assert.equal(exact.signalCode, "SIGKILL", "the exact one was killed");
-    assert.ok(exactEnded !== null && exactEnded < 2_000, `it ended ${exactEnded} ms in`);
+    assert.equal(exact.signalCode, "SIGKILL", "the exact one was killed, while the other ran");
     assert.equal(looseAlive, true, "the other was never signalled");
-    assert.ok(ms >= 2_000, `answered after ${ms} ms, while the other ran`);
+    assert.equal(held, true, "not answered while the other ran");
     assert.deepEqual(unconfirmed, [true, false]);
   });
 
-  test("a pg_ctl start left running after pg_ctl answered, as its fork before the shell, holds the start and is never signalled", { timeout: 20_000 }, async () => {
+  test("a pg_ctl start left running after pg_ctl answered, as its fork before the shell, holds the start and is never signalled", { timeout: 60_000 }, async () => {
     const dir = await folder();
     const { bin } = await programs(dir);
     const pg = join(dir, "postgres");
     await mkdir(pg);
     const stage = spawn(process.execPath, ["-e", "setInterval(() => undefined, 1000)"], { stdio: "ignore" });
     strays.push(stage.pid as number);
+    const listing = counted();
     const proc: ProcessLookup = {
       ...lookup(),
       list: async () => [
-        ...(await asStarted()),
+        ...(await listing.list()),
         ...(stage.exitCode === null && stage.signalCode === null ? [{ pid: stage.pid as number, commandLine: `${join(bin, "pg_ctl")} start -D ${pg} -l ${join(dir, "postgres.log")} -w -t 1800 -o -p 5` }] : []),
       ],
     };
@@ -791,15 +868,25 @@ describe("a start", { skip: posixOnly }, () => {
     const c = new Cluster({ ...cluster(dir, bin, proc, { platform: "darwin" }).opts, log: (m) => said.push(m), unconfirmed: (on) => unconfirmed.push(on) });
     let alive: boolean | null = null;
     const abort = new AbortController();
-    setTimeout(() => abort.abort(), 100);
-    setTimeout(() => {
-      alive = stage.exitCode === null && stage.signalCode === null;
-      stage.kill("SIGKILL");
-    }, 2_000);
-    const { ms, error } = await startWith(dir, c, { RVTT_FAKE_PID: DEAD, RVTT_FAKE_FAIL: "1" }, abort.signal);
+    abortWhen(abort, "pg_ctl's postmaster.pid", () => launched(join(dir, "postgres", "postmaster.pid")));
+    const { held, error } = await heldStart(
+      dir,
+      c,
+      { RVTT_FAKE_PID: DEAD, RVTT_FAKE_FAIL: "1" },
+      listing.count,
+      {
+        until: "the cancel, and the end unconfirmed",
+        ready: () => abort.signal.aborted && unconfirmed.length > 0,
+        letGo: () => {
+          alive = stage.exitCode === null && stage.signalCode === null;
+          stage.kill("SIGKILL");
+        },
+      },
+      abort.signal,
+    );
     assert.ok(error instanceof DatabaseFailed && error.logLine === "pg_ctl start was cancelled", String(error));
     assert.equal(alive, true, "never signalled");
-    assert.ok(ms >= 2_000, `answered after ${ms} ms, while it ran`);
+    assert.equal(held, true, "not answered while it ran");
     assert.deepEqual(unconfirmed, [true, false]);
     assert.match(said.join("\n"), new RegExp(`pg_ctl start \\(pid ${stage.pid}\\) for this data folder still runs and may yet start PostgreSQL`));
   });
@@ -833,12 +920,12 @@ describe("a start", { skip: posixOnly }, () => {
     }
   }
 
-  test("a stop of a postmaster it can't count as its own proves the end by identity, though pg_ctl stop said it ended", { timeout: 20_000 }, async () => {
+  test("a stop of a postmaster it can't count as its own proves the end by identity, though pg_ctl stop said it ended", { timeout: 60_000 }, async () => {
     const dir = await folder();
     const { bin, calls } = await programs(dir);
     await mkdir(join(dir, "postgres"));
     const postmaster = join(dir, "postmaster.child");
-    const c = cluster(dir, bin, lookup({ stamp: neverMine() }), { platform: "darwin" });
+    const c = cluster(dir, bin, lookup({ dir, stamp: neverMine() }), { platform: "darwin" });
     const { error, pid } = await startWith(dir, c, { RVTT_FAKE_CHILD: postmaster, RVTT_FAKE_PGCTL: "wait", RVTT_FAKE_READYAFTER: "0.3" });
     assert.equal(error, null);
     // With RVTT_FAKE_CHILD gone, the stand-in pg_ctl stop removes postmaster.pid and ends nothing.
@@ -1361,7 +1448,7 @@ describe("a start", { skip: posixOnly }, () => {
     assert.deepEqual(await calls(), ["pg_ctl start"]);
   });
 
-  test("a postmaster.pid that can't be read never lets a cancel kill the postmaster it can't rule out", { timeout: 20_000 }, async () => {
+  test("a postmaster.pid that can't be read never lets a cancel kill the postmaster it can't rule out", { timeout: 60_000 }, async () => {
     const dir = await folder();
     const { bin, calls } = await programs(dir);
     await mkdir(join(dir, "postgres"));
@@ -1373,22 +1460,19 @@ describe("a start", { skip: posixOnly }, () => {
     const abort = new AbortController();
     abortWhen(abort, "the postmaster's launch", () => launched(postmaster), 100);
     let alive: boolean | null = null;
-    let releasedAt = 0;
     // The file is let go once the postmaster has launched and the cancel has said it can't confirm the end, both events of the run.
     const released = (async () => {
       await until("the postmaster's launch", () => launched(postmaster), 10_000);
       await until("the cancel to be unsure of the end", () => unconfirmed.length > 0, 10_000);
       alive = isAlive(Number((await readFile(postmaster, "utf8")).trim()));
-      releasedAt = Date.now();
       await rmdir(file);
     })();
-    const { error, pid } = await besides(startWith(dir, c, { RVTT_FAKE_CHILD: postmaster, RVTT_FAKE_PGCTL: "wait", RVTT_FAKE_PIDAFTER: "10" }, abort.signal), released);
+    const { error, pid } = await besides(startWith(dir, c, { RVTT_FAKE_CHILD: postmaster, RVTT_FAKE_PGCTL: "wait", RVTT_FAKE_PIDAFTER: NEVER_WRITTEN }, abort.signal), released);
     await released;
     assert.ok(error instanceof DatabaseFailed && error.logLine === "pg_ctl start was cancelled", String(error));
     assert.equal(alive, true, "not killed while postmaster.pid could not be read");
-    const ms = Date.now() - releasedAt;
-    assert.ok(ms < 8_000, `answered ${ms} ms after the file was let go, not when the postmaster would write it`);
     assert.equal(await ended(await pid(postmaster)), true, "killed once the file was surely absent");
+    assert.equal(existsSync(file), false, "and not once it would have written it");
     assert.deepEqual(await calls(), KILLED);
     assert.deepEqual(unconfirmed, [true, false]);
   });

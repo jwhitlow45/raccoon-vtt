@@ -125,7 +125,7 @@ test("the readings that need no special rights parse: /proc's Uid line and Windo
 });
 
 test("the process listing shows a process's whole command line, a folder named in any script included", { skip: platform === "win32" && "Windows lists postgres.exe alone" }, async () => {
-  const child = spawn(process.execPath, ["-e", "setTimeout(() => undefined, 5000)", "--", "-D", "/data/Tést Жук/postgres"], { stdio: "ignore" });
+  const child = spawn(process.execPath, ["-e", "setInterval(() => undefined, 1000)", "--", "-D", "/data/Tést Жук/postgres"], { stdio: "ignore" });
   try {
     await new Promise((resolve) => setTimeout(resolve, 200));
     const listed = (await listProcesses(platform)).find((p) => p.pid === child.pid);
