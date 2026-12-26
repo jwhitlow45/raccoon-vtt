@@ -810,28 +810,9 @@ export async function checkState(page: Page, role: Role, size: Size, scale: numb
   return seen;
 }
 
-/** For a text taller than the popover it scrolls in: whether its first line and its last each show from the left edge to the right once scrolled to, so what stands between them scrolls by. Null for one that fits. */
-function endsInReach(text: Locator): Promise<boolean | null> {
-  return text.evaluate((e) => {
-    type Rect = { left: number; right: number; top: number; bottom: number; height: number };
-    type El = { parentElement: El | null; contains(other: El | null): boolean; getBoundingClientRect(): Rect; scrollIntoView(o: { block: string }): void };
-    const el = e as unknown as El;
-    const g = globalThis as unknown as { document: { elementFromPoint(x: number, y: number): El | null }; getComputedStyle(n: El): { overflowY: string } };
-    let box = el.parentElement;
-    while (box && !/auto|scroll/.test(g.getComputedStyle(box).overflowY)) box = box.parentElement;
-    if (!box || el.getBoundingClientRect().height <= box.getBoundingClientRect().height) return null;
-    return ["start", "end"].every((block) => {
-      el.scrollIntoView({ block });
-      const [r, seen] = [el.getBoundingClientRect(), box.getBoundingClientRect()];
-      const y = block === "start" ? r.top + 4 : r.bottom - 4;
-      return y > seen.top && y < seen.bottom && [r.left + 4, r.right - 4].every((x) => el.contains(g.document.elementFromPoint(x, y)));
-    });
-  });
-}
-
-/** Each control of a slot in a popover whole in reach once the popover scrolls to it: a slot taller than the popover is reached a control at a time, and What these do, which holds none, a name and a meaning at a time. */
+/** Each control of a slot in a popover whole in reach once the popover scrolls to it: a slot taller than the popover is reached a control at a time. */
 export async function controlsInReach(frame: Locator): Promise<boolean> {
-  const controls = frame.locator('button, input:not([type="radio"]), label.rvtt-choice, [data-meaning] > *');
+  const controls = frame.locator('button, input:not([type="radio"]), label.rvtt-choice');
   const count = await controls.count();
   if (count === 0) {
     await frame.evaluate((e) => e.scrollIntoView({ block: "nearest" }));
@@ -839,9 +820,6 @@ export async function controlsInReach(frame: Locator): Promise<boolean> {
   }
   for (let i = 0; i < count; i++) {
     const control = controls.nth(i);
-    const ends = await control.evaluate((e) => (e as unknown as { matches(s: string): boolean }).matches("dt, dd")) ? await endsInReach(control) : null;
-    if (ends === false) return false;
-    if (ends) continue;
     await control.evaluate((e) => e.scrollIntoView({ block: "nearest" }));
     if (!(await wholeInReach(control))) return false;
   }
@@ -857,7 +835,7 @@ export async function controlsInReach(frame: Locator): Promise<boolean> {
  */
 const IN_LINE: Record<Role, Record<string, readonly [upright: string, sideways: string]>> = {
   dm: {
-    "Ruler, ten kept rulers": ["shared measure keep clear kept", "shared measure keep clear kept help"],
+    "Ruler, ten kept rulers": ["shared measure keep clear kept", "shared measure keep clear kept"],
     "Area idle": ["shape spell", "shape spell"],
     "Area placing": ["shape place cancel", "shape size place shared cancel spell"],
     "Area placing, from a goblin": ["from shape place", "from shape size place shared cancel"],

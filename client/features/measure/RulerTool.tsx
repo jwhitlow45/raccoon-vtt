@@ -13,8 +13,6 @@ import { CARRIED_WALKS, rulerStairsName, rulerStairsWords, SHARE_BEFORE_STAIRS }
 import { useHeldFloors } from "../floors/useFloors.ts";
 import { actorOfToken, priorOut, shareLocked, stairsPlan, stillCarried, type Carry, type Stairs } from "./carry.ts";
 import type { ToolContext, ToolDef, ToolPointer } from "../tools.ts";
-import type { TermId } from "../help/terms.ts";
-import { WhatTheseDoChip } from "../help/WhatTheseDo.tsx";
 import { OptionsStrip, StripWait } from "./controls.tsx";
 import { KeptRulersChip, useKeptRulers } from "./KeptRulers.tsx";
 import { CLEAR_GIVES, OptAct, OptChoose, OptRemove, OptTurnOn, SHOWS } from "./optionKinds.tsx";
@@ -163,14 +161,13 @@ function useStairs(input: { role: "dm" | "player"; share: boolean; ruler: RulerS
 
 /**
  * The Ruler's row (docs/design/design-v1-tool-options.md 9.2): Shared for the DM,
- * the stairs where the walk ends on them, Measure, Keep and Clear, the
- * kept rulers behind a chip, and what Measure and Keep do. Its line is the
- * hint, or the reading with the diagonal rule: a walking ruler's walk and
- * what terrain added (docs/design/design-v1-movement.md 3.3), and on a ruler
- * carried over stairs the feet before this floor. While a walk is searching
- * the line keeps the last walk, and past the shared loading delay it says
- * "Finding the way…" in the small loading line (StripWait, walkRuler.ts
- * walkShown).
+ * the stairs where the walk ends on them, Measure, Keep and Clear, and the
+ * kept rulers behind a chip. Its line is the hint, or the reading with the
+ * diagonal rule: a walking ruler's walk and what terrain added
+ * (docs/design/design-v1-movement.md 3.3), and on a ruler carried over stairs the
+ * feet before this floor. While a walk is searching the line keeps the last
+ * walk, and past the shared loading delay it says "Finding the way…" in the
+ * small loading line (StripWait, walkRuler.ts walkShown).
  */
 function RulerOptions(props: { role: "dm" | "player" }) {
   const scope = useRoomScope();
@@ -326,15 +323,10 @@ function RulerOptions(props: { role: "dm" | "player" }) {
           ),
         },
         kept.length > 0 && { id: "kept", priority: 3, compact: true, control: <KeptRulersChip kept={kept} /> },
-        // Behind ⋯ first. Where even ⋯ would cost the row a control or its words, as a DM's on a 360 px phone, in the kept rulers' chip, or with none kept in Measure's.
-        { id: "help", priority: 5, spare: true, home: "kept", compactHome: "measure", control: <WhatTheseDoChip terms={EXPLAINED} /> },
       ]}
     />
   );
 }
-
-/** The words on the row that need explaining, in its order. Clear and Shared say what they do. */
-const EXPLAINED: readonly TermId[] = ["straight", "walking", "keep"];
 
 /** Measure while a ruler is carried over stairs: Straight is off, since a ruler over stairs walks (4.2). */
 const CARRIED_MEASURES = MEASURES.map((o) => (o.value === "straight" ? { ...o, disabled: true, title: CARRIED_WALKS } : o));

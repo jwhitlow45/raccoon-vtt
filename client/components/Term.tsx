@@ -105,14 +105,14 @@ export function TermPopover(props: { handle: PopoverHandle; term: TermId; full: 
     <Popover handle={props.handle} {...TERM_PLACE} bound={screenBound} label={props.full} describedBy={meaningId}>
       <div style={{ ...POPOVER_TEXT, display: "grid", gap: theme.space(1), maxWidth: MEANING_WIDTH }}>
         <strong style={{ fontSize: theme.font.input, lineHeight: theme.leading.tight }}>{props.full}</strong>
-        <span id={meaningId}>{termMeaning(props.term, null)}</span>
+        <span id={meaningId}>{termMeaning(props.term)}</span>
       </div>
     </Popover>
   );
 }
 
 /** A popover stands in its word's own place in the page, so its text starts from the body's look rather than a heading's capitals or a number's unbroken line. */
-export const POPOVER_TEXT: CSSProperties = {
+const POPOVER_TEXT: CSSProperties = {
   fontSize: theme.font.body14,
   fontWeight: "normal",
   lineHeight: theme.leading.body,

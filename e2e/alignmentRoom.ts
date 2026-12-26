@@ -3562,8 +3562,6 @@ async function patScreens(sweep: Sweep, page: Page, size: Size): Promise<void> {
   await bar.waitFor();
   await pickOption(page, "Ruler", "Measure", "Walking");
   await sweep.measure(page, "ruler-options", bar);
-  // Where the row has no room for What these do, it waits in a popover that ruler-kept-list holds.
-  if (await visible(bar.getByRole("button", { name: "What these do" }))) await openedFrom(sweep, page, "ruler-help", bar.getByRole("button", { name: "What these do" }), "What these do");
   const a = await pagePoint(page, BOUNDS, { x: 5.5, y: 5.5 });
   const b = await pagePoint(page, BOUNDS, { x: 15.5, y: 9.5 });
   await page.mouse.move(a.x, a.y);
@@ -7776,7 +7774,7 @@ async function openedFrom(sweep: Sweep, page: Page, screen: string, opener: Loca
 /**
  * A token window's summary lines in fu30-b: its vitals and its saves,
  * expanded, and with More stats open where the bar is short, then what a
- * word there and What these do open.
+ * word there opens.
  */
 async function summaryScreen(sweep: Sweep, page: Page, c: { name: string; tap: { x: number; y: number }; saves: boolean }, shot: boolean): Promise<void> {
   const screen = `window-summary-${c.name.toLowerCase().replace(/ /g, "-")}`;
@@ -7793,9 +7791,8 @@ async function summaryScreen(sweep: Sweep, page: Page, c: { name: string; tap: {
   await sweep.measure(page, screen, bar.locator("[data-vitals], [data-saves]"));
   await sweep.add(page, screen, await speedEndLines(bar, `${sweep.at} ${screen}`));
   if (shot) await shots.take(page, `alignment-fu30-${sweep.at}-${screen}`);
-  // What a word means, and What these do under the card's More (components/Term.tsx, features/help/WhatTheseDo.tsx).
+  // What a word means (components/Term.tsx).
   await openedFrom(sweep, page, `${screen}-term`, bar.getByRole("button", { name: /^PP \d/ }), /^Passive Perception \d/);
-  await openedFrom(sweep, page, `${screen}-help`, await barControl(bar, /^What these do/), "What these do");
   await bar.getByRole("button", { name: "Close", exact: true }).first().click();
   await bar.waitFor({ state: "detached" });
 }

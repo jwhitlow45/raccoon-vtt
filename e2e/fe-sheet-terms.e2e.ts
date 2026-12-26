@@ -9,16 +9,16 @@ import { barControl, ConsoleWatch, expandBar, OpSocket, openSideTab, pagePoint, 
 import { openGroup } from "./helpers/groups.ts";
 
 /**
- * What a word on the token window or the sheet means, and what the buttons
- * there and on the Ruler do, on the real server serving the production
- * build. Dana the DM uses a mouse at a desk and Pat taps on a phone. Pat
- * owns Morgan, whose token stands on the map beside a goblin's.
+ * What a word on the token window or the sheet means, on the real server
+ * serving the production build. Dana the DM uses a mouse at a desk and Pat
+ * taps on a phone. Pat owns Morgan, whose token stands on the map beside a
+ * goblin's.
  * - st-1: at the desk PP opens its full name, number and meaning beside it, on the screen, and a second press, Escape and a key work as on any popover.
  * - st-2: on the phone PP opens the same, and its press is as tall as a fingertip on a line no taller for it.
  * - st-2b: at 130% on a small phone upright and sideways PP's popover stays on the screen, off PP and its number, and scrolls where it is short of room.
- * - st-3: the window's What these do lists the buttons that show, for Pat and for the DM, and the resting strip has none, nor has a goblin's window on Pat's phone, whose Multi-select could change nothing.
+ * - st-3: under the window's More, Elevation says what it is, for Pat and for the DM, and a goblin's window on Pat's phone has none.
  * - st-4: the sheet's Init and Range rings say what they are.
- * - st-5: the Ruler's What these do tells only the DM what their own ruler does with no way around.
+ * - st-5: the Ruler's row holds every control it has, for the DM at the desk and for Pat on the phone, with nothing behind ⋯.
  * - st-6: an opened stat block says what a shape gives.
  * - st-7: no page logged an error.
  *
@@ -39,7 +39,7 @@ const PHONE = { width: 390, height: 844 };
 const BOUNDS = { w: 12, h: 10 };
 
 const PP_MEANS = "What the DM checks a hidden creature or trap against when this creature is not searching. Usually 10 plus its Wisdom (Perception) bonus.";
-const OWN_RULER = "Where there is no way around, your own ruler goes through the wall until you share it.";
+const ELEVATION_MEANS = "Height in feet. Raised and lowered ground count, so a creature standing on a 10 ft ledge is at 10. Distances count it.";
 
 let server: Server;
 let browser: Browser;
@@ -116,11 +116,6 @@ async function windowOf(page: Page, name: string, at: { x: number; y: number }):
   return bar;
 }
 
-/** The names What these do lists, in its order. */
-function listed(pop: Locator): Promise<string[]> {
-  return pop.locator("dt").allTextContents();
-}
-
 async function gone(pop: Locator, how: string): Promise<void> {
   await waitFor(`the popover closed by ${how}`, async () => ((await pop.count()) === 0 ? true : null), 5_000);
 }
@@ -165,7 +160,7 @@ async function join(): Promise<void> {
   await pat.locator(".konvajs-content").first().waitFor();
 }
 
-describe("fe-sheet-terms: what the words mean and what the buttons do", { concurrency: false }, () => {
+describe("fe-sheet-terms: what the words mean", { concurrency: false }, () => {
   before(async () => {
     server = await startServer({ port: PORT, assetDir, databaseUrl: DATABASE_URL });
     browser = await chromium.launch({ channel: "chrome", headless: process.env.E2E_HEADED !== "1" });
@@ -257,45 +252,29 @@ describe("fe-sheet-terms: what the words mean and what the buttons do", { concur
     await phoneAt(PHONE, 1);
   });
 
-  test("st-3. What these do lists the buttons that show and no others, and the resting strip has none", async () => {
+  test("st-3. under the window's More, Elevation says what it is, and a window whose Elevation Pat can't change has none", async () => {
     for (const [page, name, at] of [
       [pat, "Morgan", run.morganToken],
       [dm, "Goblin", run.goblin],
     ] as const) {
       const bar = await windowOf(page, name, at);
-      await expandBar(bar);
-      const open = await barControl(bar, "What these do, token buttons");
-      await open.scrollIntoViewIfNeeded();
-      await open.click();
-      const pop = page.getByRole("dialog", { name: "What these do", exact: true });
+      const word = await barControl(bar, "Elevation");
+      await word.scrollIntoViewIfNeeded();
+      await word.click();
+      const pop = page.getByRole("dialog", { name: "Elevation", exact: true });
       await pop.waitFor();
-      const shown: string[] = [];
-      // Elevation stands over the buttons as a word and its stepper.
-      if ((await bar.getByRole("button", { name: /^Elevation plus/ }).count()) > 0) shown.push("Elevation");
-      for (const button of ["Multi-select", "Attach", "Place freely"]) {
-        const name = new RegExp(`^${button}`);
-        if ((await bar.getByRole("button", { name }).or(bar.getByRole("switch", { name })).count()) > 0) shown.push(button);
-      }
-      assert.ok(shown.includes("Multi-select"), `${name}'s window shows no Multi-select`);
-      assert.deepEqual([...(await listed(pop))].sort(), [...shown].sort(), `${name}'s list`);
-      assert.equal(await pop.getByText(`${page === pat ? "Tap more of your own tokens" : "Click more tokens"}, then move or change them together. Locked tokens stay where they are, and objects take no conditions.`, { exact: true }).count(), 1, "the pointer's word");
-      await onScreen(page, pop, "What these do");
-      await shots.take(page, `st-3-what-these-do-${name.toLowerCase()}`);
+      assert.ok((await pop.innerText()).includes(ELEVATION_MEANS), `${name}'s Elevation`);
+      await clearOfWords(word, await onScreen(page, pop, `the popover of ${name}'s Elevation`), "Elevation");
+      await shots.take(page, `st-3-elevation-${name.toLowerCase()}`);
       await page.keyboard.press("Escape");
       await gone(pop, "Escape");
     }
-    const bar = await windowOf(pat, "Morgan", run.morganToken);
-    if ((await bar.getAttribute("data-bar-state")) === "expanded") {
-      await bar.getByRole("button", { name: "Collapse", exact: true }).tap();
-      await waitFor("Morgan's strip at rest", async () => ((await bar.getAttribute("data-bar-state")) === "rest" ? true : null), 5_000);
-      assert.equal(await bar.getByRole("button", { name: /^What these do/ }).count(), 0, "the resting strip offers What these do");
-    }
-    await bar.getByRole("button", { name: "Close", exact: true }).first().tap();
+    await (await windowOf(pat, "Morgan", run.morganToken)).getByRole("button", { name: "Close", exact: true }).first().tap();
 
     const goblin = await windowOf(pat, "Goblin", run.goblin);
     await expandBar(goblin);
     await goblin.getByRole("switch", { name: /^Multi-select/ }).waitFor();
-    assert.equal(await goblin.getByRole("button", { name: /^What these do/ }).count(), 0, "the goblin's window promises Pat a change");
+    assert.equal(await goblin.getByRole("button", { name: /^Elevation/ }).count(), 0, "the goblin's window offers Pat its Elevation");
     await goblin.getByRole("button", { name: "Close", exact: true }).first().tap();
   });
 
@@ -336,27 +315,19 @@ describe("fe-sheet-terms: what the words mean and what the buttons do", { concur
     await gone(pop, "Escape");
   });
 
-  test("st-5. the Ruler's What these do says what Straight, Walking and Keep do, and tells only the DM what their own ruler does with no way around", async () => {
+  test("st-5. the Ruler's row holds every control it has, for the DM and for Pat, with nothing behind ⋯", async () => {
     for (const page of [dm, pat]) {
       const who = page === dm ? "the DM" : "Pat";
       if (page === dm) {
         await page.keyboard.press("Escape");
         await page.keyboard.press("r");
       } else await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Ruler/ }).tap();
-      const row = page.getByRole("toolbar", { name: "Ruler options" });
-      await row.waitFor();
-      const chip = row.getByRole("button", { name: "What these do", exact: true });
-      // A phone's row has no room for it, so it waits behind ⋯, where its meanings stand open.
-      if (await chip.isVisible()) await chip.click();
-      else await row.getByRole("button", { name: "More options", exact: true }).click();
-      const pop = page.getByRole("dialog").filter({ has: page.locator('[data-meaning="walking"]') });
-      await pop.waitFor();
-      assert.deepEqual(await listed(pop), ["Straight", "Walking", "Keep"], who);
-      assert.equal((await pop.innerText()).includes(OWN_RULER), page === dm, `${who} and the sentence on their own ruler`);
-      await onScreen(page, pop, `the Ruler's What these do for ${who}`);
+      const row = page.getByRole("toolbar", { name: "Ruler options" }).locator("[data-options-row]");
+      await row.getByRole("button", { name: "Clear", exact: true }).waitFor();
+      await waitFor(`${who}'s row with nothing behind ⋯`, async () => ((await row.getByRole("button", { name: "More options", exact: true }).count()) === 0 ? true : null), 5_000);
+      const slots = await row.locator("[data-rvtt-slot]").evaluateAll((els) => (els as unknown as { getAttribute(name: string): string }[]).map((el) => el.getAttribute("data-rvtt-slot")));
+      assert.deepEqual(slots, page === dm ? ["shared", "measure", "keep", "clear"] : ["measure", "keep", "clear"], who);
       await shots.take(page, `st-5-ruler-${page === dm ? "dm" : "pat"}`);
-      await page.keyboard.press("Escape");
-      await gone(pop, "Escape");
     }
     await dm.keyboard.press("v");
   });

@@ -1366,7 +1366,6 @@
     "button[role=switch] \"Locked\"": "core",
     "button \"Attach\"": "core",
     "button \"Duplicate\"": "core",
-    "button \"What these do, token buttons\"": "core",
     "button \"Delete…\"": "core"
   },
   "Action bar Uses / Bree's token bar / player": {
@@ -1392,8 +1391,7 @@
     "button \"Size minus\"": "core",
     "button \"Size plus\"": "core",
     "button[role=switch] \"Multi-select\"": "core",
-    "button \"Attach\"": "core",
-    "button \"What these do, token buttons\"": "core"
+    "button \"Attach\"": "core"
   },
   "Dialogs and sheets / ResourceSheet, Add / dm": {
     "button \"Close Add a class resource\"": "classResources",

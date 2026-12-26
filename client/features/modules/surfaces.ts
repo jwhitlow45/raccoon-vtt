@@ -161,7 +161,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/images/ImageField.tsx", sites: 10, ...TOKEN_PANEL },
   // Action bar Uses
   { file: "client/canvas/CardParts.tsx", sites: 5, ...ACTION_BAR_USES },
-  { file: "client/canvas/TokenActionBar.tsx", sites: 105, ...ACTION_BAR_USES },
+  { file: "client/canvas/TokenActionBar.tsx", sites: 104, ...ACTION_BAR_USES },
   { file: "client/features/combat/CombatUses.tsx", sites: 8, ...ACTION_BAR_USES },
   { file: "client/features/resources/ResourceRows.tsx", sites: 10, ...ACTION_BAR_USES },
   { file: "client/features/slots/SlotRows.tsx", sites: 10, ...ACTION_BAR_USES },
@@ -221,7 +221,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/sound/upload/AddSounds.tsx", sites: 4, ...SOUND_INSIDE },
   // ft-2: the Ruler tool, its options and the Kept rulers chip
   { file: "client/features/measure/KeptRulers.tsx", sites: 3, ...RULER },
-  { file: "client/features/measure/RulerTool.tsx", sites: 8, ...RULER },
+  { file: "client/features/measure/RulerTool.tsx", sites: 7, ...RULER },
   // ft-2: the Area tool, its options and the Areas panel
   { file: "client/features/areas/AreaOptions.tsx", sites: 66, ...AREAS },
   { file: "client/features/areas/AreaSaveStart.tsx", sites: 1, ...AREAS },
@@ -383,7 +383,6 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/attach/AttachButton.tsx", sites: 10, ...TOKENS },
   { file: "client/features/attach/BarParts.tsx", sites: 4, ...TOKENS },
   { file: "client/features/attach/SteerControl.tsx", sites: 1, ...TOKENS },
-  { file: "client/features/help/WhatTheseDo.tsx", sites: 2, ...TOKENS },
   { file: "client/features/measure/RangeRingsSection.tsx", sites: 5, ...TOKENS },
   { file: "client/features/movement/GroundNotice.tsx", sites: 1, ...TOKENS },
   { file: "client/features/movement/SceneSetting.tsx", sites: 1, ...TOKENS },
@@ -978,8 +977,6 @@ export const PRIMITIVES: readonly string[] = [
   "client/features/handouts/HandoutsSection.tsx#ShowHandoutForm",
   "client/features/handouts/pdf/JobBlock.tsx#Body",
   "client/features/handouts/pdf/JobBlock.tsx#JobBlock",
-  "client/features/help/WhatTheseDo.tsx#WhatTheseDo",
-  "client/features/help/WhatTheseDo.tsx#WhatTheseDoChip",
   "client/features/images/CreditLine.tsx#CreditLine",
   "client/features/images/CropEditor.tsx#CropEditor",
   "client/features/images/IconsTab.tsx#IconGrid",

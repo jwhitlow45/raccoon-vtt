@@ -54,8 +54,7 @@ import { AttachButton } from "../features/attach/AttachButton.tsx";
 import { DetachButton, DetachNote, GroupLine, useAttachSlots, useDetach } from "../features/attach/BarParts.tsx";
 import { offersRequest } from "../features/rolls/logic.ts";
 import { openAsk } from "../features/rolls/open.ts";
-import { barTerms, type TermId } from "../features/help/terms.ts";
-import { WhatTheseDo } from "../features/help/WhatTheseDo.tsx";
+import type { TermId } from "../features/help/terms.ts";
 import { EffectIcon } from "../features/tokens/EffectIcon.tsx";
 import { DefenseLines, MoreStats, SavesLine, useLinkedBlock, VitalsLine } from "../features/tokens/StatSummary.tsx";
 import { openStatBlock } from "../features/tokens/statBlockOpen.ts";
@@ -685,8 +684,6 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
                 {drawer === "floor" ? <MoveToFloorList tokens={[token]} onMoved={() => setDrawer(null)} reveal /> : null}
               </Together>
             ) : null}
-            {/* Not in the scrolling strip, which holds what play needs and no reading. */}
-            {resting ? null : <WhatTheseDo terms={barTerms([...rows.switches, ...rows.deeds], { elevation: elevates, edits: access.full })} />}
             {rows.away ? button(rows.away) : null}
           </CardMore>
         </>
