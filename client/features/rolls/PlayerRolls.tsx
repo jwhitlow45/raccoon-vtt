@@ -52,7 +52,7 @@ import { chromeZoom, screenHeight, smallUi, useLayoutSize } from "../device/layo
 import { uiScale, useUiScale } from "../device/settings.ts";
 import { useAskCardStands } from "./askCard.ts";
 import { useHeldPlace } from "./heldPlace.ts";
-import { answerFocus, rollArrival } from "./rollFocus.ts";
+import { answerFocus, focusFree, rollArrival } from "./rollFocus.ts";
 import { useFailFold } from "./cardFolds.ts";
 import { askedText, askItems, askKept, bestChoice, cardLine, cardRoll, choiceLabel, CLEAR_TOTAL, KEPT, naturalText, normalResult, requestRollSource, rolledText, RollResultLine, TYPE_BONUS, parseBonus, rolledDice, verdictText, type AskItem, type RollInputs } from "./card.ts";
 import {
@@ -424,10 +424,15 @@ export function PlayerRolls() {
 
   // Focus inside the card when it folds moves to the summary that stands for it (3.3.1): this stack's own, or the dock's that Room publishes.
   const focusInCard = useRef(false);
+  const focusWithin = useCallback((inside: boolean) => {
+    focusInCard.current = inside;
+  }, []);
   const sheetFocus = useScoped(sheetFocusSlot);
   useLayoutEffect(() => {
     if (!cardHidden || !focusInCard.current) return;
     focusInCard.current = false;
+    // A control that went while it had focus sent no blur, so by now the player may be typing somewhere else.
+    if (!focusFree(document.activeElement, document.body, cardRef.current)) return;
     revealAndFocus(focusable(summaryRef.current) ? summaryRef.current : dockSummaryButton(sheetFocus));
   }, [cardHidden, sheetFocus]);
 
@@ -470,9 +475,7 @@ export function PlayerRolls() {
       onMeasure={measured}
       onFold={() => fold(shown.id)}
       onEngage={() => setOpened(shown.id)}
-      onFocusWithin={(inside) => {
-        focusInCard.current = inside;
-      }}
+      onFocusWithin={focusWithin}
     />
   ) : null;
   return (
@@ -599,6 +602,9 @@ export function RollCard(props: {
   askedNow.current = props.asked;
   // Before the alerts column looks for cards of its own that came up (InitiativeStrip.tsx), which knows of none that was asked for.
   useLayoutEffect(() => rises(props.cardRef.current, () => askedNow.current?.() === true), [props.cardRef]);
+  const { onFocusWithin } = props;
+  // A card that goes with the focus inside sends no blur, and the next card must not count as holding it.
+  useLayoutEffect(() => () => onFocusWithin(false), [onFocusWithin]);
   const levelOf = useProficiency();
   const zoom = useUiScale();
   // The toolbar and the active tool's options as Room measured them (canvas/barDock.ts Chrome), in the card's own pixels, lifted onto the on-screen keyboard while someone types (placedChrome).
@@ -966,7 +972,7 @@ function CreatureAnswer(props: {
   const answerRoot = useRef<HTMLDivElement>(null);
   // A card mounted afresh by turning the phone gives focus back to the field being typed in.
   useLayoutEffect(() => {
-    if (!start.focused || !revealAndFocus(field.current)) return;
+    if (!start.focused || !focusFree(document.activeElement, document.body) || !revealAndFocus(field.current)) return;
     // The total is still being typed, so the next digit joins it. Focus alone selects a number whole (lib/numberEntry.ts).
     const end = field.current?.value.length ?? 0;
     field.current?.setSelectionRange(end, end);

@@ -11,6 +11,11 @@ export function answerFocus<T extends FocusNode & { closest(selector: string): u
   return key ? { key, node: target } : null;
 }
 
+/** Whether focus may be moved: it is on the page itself, or inside `from`, which is going. Anything else keeps it, such as a field being typed in. */
+export function focusFree<T>(active: T | null, body: T, from: { contains(node: T): boolean } | null = null): boolean {
+  return active === null || active === body || from?.contains(active) === true;
+}
+
 export type RollFocus = {
   card: FocusNode | null;
   active: FocusNode | null;
