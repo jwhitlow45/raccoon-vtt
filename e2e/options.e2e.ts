@@ -991,6 +991,9 @@ describe("raccoon-vtt tool options in one row", { timeout: 3_600_000 }, () => {
 
       const typing = STATES.find((s) => s.name === "Draw, text entry")!;
       await view(player, playerCdp, DESK);
+      // Fit the map shows a player what they see, here Thorn in the dark, and the text goes on a cell beyond that.
+      const bounds = playerSocket.state!.scenes[run.sceneId]!.bounds;
+      await showCells(player, bounds, [{ x: 0, y: 0 }, { x: bounds.w - 1, y: bounds.h - 1 }]);
       await typing.enter(player);
       await view(player, playerCdp, { width: 844, height: 390, insets: { side: 47, bottom: 21 } });
       assert.deepEqual(await slotsOf(row), ["text", "add", "textCancel", "undo"]);
