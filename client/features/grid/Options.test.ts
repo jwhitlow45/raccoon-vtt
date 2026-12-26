@@ -314,7 +314,7 @@ describe("Line up grid's nudges at the image's edge", () => {
   function press(sent: unknown[]) {
     const { room_, scope } = last;
     const tree = rendered(GridOptions, {}, (child: ReactElement) =>
-      createElement(RoomProvider, { store: room_ as never, actions: { dispatch: (op: unknown) => sent.push(op) } as never, ui: {} as never, children: createElement(RoomScopeProvider, { scope, children: child }) }),
+      createElement(RoomProvider, { store: room_ as never, actions: { dispatch: (op: unknown) => sent.push(op), newId: () => "press" } as never, ui: {} as never, children: createElement(RoomScopeProvider, { scope, children: child }) }),
     ) as unknown as { props: { children: { props: { slots: { id: string; control: { props: { children: { props: { onClick(): void } } } } }[] } }[] } };
     tree.props.children[0]!.props.slots.find((x) => x && x.id === "apply")!.control.props.children.props.onClick();
   }

@@ -63,6 +63,25 @@ describe("what a search does to the scene", () => {
     assert.deepEqual(found, { sceneId: "s1", outcome: "applied", cellPx: 70, box, cal: FOUND, fallback: { cellPx: 47, originPx: { x: 0, y: 0 }, bounds: { w: 29, h: 21 } } });
   });
 
+  test("Apply sends the box's grid and the size that fits it as one undo step, and only what changes", () => {
+    const { sent, actions, store } = room();
+    const bounds = { w: 19, h: 13 };
+    const grid = { t: "scene.setGrid", sceneId: "s1", ...FOUND };
+    const size = { t: "scene.update", sceneId: "s1", patch: { bounds } };
+    const apply = (cal: typeof FOUND | null, to: typeof bounds | null) => {
+      sent.length = 0;
+      applyGrid({ actions, store, sceneId: "s1", cal, bounds: to });
+      return sent.map((s) => s.op);
+    };
+    assert.deepEqual(apply(FOUND, bounds), [grid, size]);
+    assert.ok(sent[0]!.group && sent.every((s) => s.group === sent[0]!.group), "both ops in one undo group");
+    const first = sent[0]!.group;
+    assert.deepEqual(apply(FOUND, null), [grid]);
+    assert.notEqual(sent[0]!.group, first, "the next press is its own step");
+    assert.deepEqual(apply(null, bounds), [size]);
+    assert.deepEqual(apply(null, null), []);
+  });
+
   test("Use default puts back the grid and the size the scene had before the find, as one undo step", () => {
     // A 60 by 40 battle mat takes its first image, and a grid is found on it.
     const live = liveRoom();

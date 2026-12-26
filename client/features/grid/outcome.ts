@@ -25,8 +25,8 @@ type Gesture = Pick<RoomActions, "dispatch" | "newId">;
 
 /**
  * The ops that put a calibration on a scene, and when `fit`, the scene's
- * size to the squares the map covers: the ops Apply sends, but as one
- * undo step, so one undo takes back the whole of a found grid.
+ * size to the squares the map covers: the ops Apply sends, and as one
+ * undo step too, so one undo takes back the whole of a found grid.
  */
 export function gridOps(scene: GridScene, cal: Calibration, fit: boolean): ClientOp[] {
   const ops: ClientOp[] = [];
@@ -38,12 +38,11 @@ export function gridOps(scene: GridScene, cal: Calibration, fit: boolean): Clien
 
 /**
  * Apply: the box's grid and, when the scene should match the map, its
- * size, each its own op as the DM sends them by hand. A Find the grid
- * still running for the scene ends first, so its answer cannot overwrite
- * them.
+ * size, as one undo step, since one press sent them. A Find the grid still
+ * running for the scene ends first, so its answer cannot overwrite them.
  */
 export function applyGrid(input: {
-  actions: Pick<RoomActions, "dispatch">;
+  actions: Gesture;
   store: StoreApi<GridToolState>;
   sceneId: string;
   /** Null when the grid is already this. */
@@ -53,8 +52,10 @@ export function applyGrid(input: {
 }): void {
   const { actions, sceneId, cal, bounds } = input;
   endFinding(input.store, sceneId);
-  if (cal) actions.dispatch({ t: "scene.setGrid", sceneId, cellPx: cal.cellPx, originPx: cal.originPx });
-  if (bounds) actions.dispatch({ t: "scene.update", sceneId, patch: { bounds } });
+  const ops: ClientOp[] = [];
+  if (cal) ops.push({ t: "scene.setGrid", sceneId, cellPx: cal.cellPx, originPx: cal.originPx });
+  if (bounds) ops.push({ t: "scene.update", sceneId, patch: { bounds } });
+  dispatchGesture(actions, ops, { groupScope: "setup" });
 }
 
 /**
