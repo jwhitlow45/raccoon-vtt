@@ -709,14 +709,19 @@ type CheckSize = keyof typeof HEIGHTS;
 
 /** One widget stands, of `size` and at its own size whatever the page's, inside its card. Gives its id. */
 async function standing(card: Locator, size: CheckSize, what: string, not?: string): Promise<string> {
-  const seen = await waitFor(`${what}: a ${size} check${not ? " drawn afresh" : ""}`, async () => {
+  const drawn = async () => {
     const now = await seeCheck(card);
     const [first] = now.widgets;
     return now.widgets.length === 1 && first!.size === size && first!.id !== not ? now : null;
+  };
+  await waitFor(`${what}: a ${size} check${not ? " drawn afresh" : ""}`, drawn);
+  // The widget is drawn one frame before the box takes its height, so a look between the two finds the other size's.
+  const seen = await waitFor(`${what}: the check's box to be ${HEIGHTS[size]} px tall`, async () => {
+    const now = await drawn();
+    return now && Math.abs(now.height - HEIGHTS[size]) <= 1 ? now : null;
   });
   const frame = await boxOf(card, `${what}: the card`);
   assert.ok(Math.abs(seen.zoom - 1) < 0.001, `${what}: the check draws at ${seen.zoom} times its size`);
-  assert.ok(Math.abs(seen.height - HEIGHTS[size]) <= 1, `${what}: the check's box is ${seen.height} px tall`);
   assert.ok(seen.left >= frame.x && seen.right <= frame.x + frame.width, `${what}: the check runs past its card`);
   assert.equal(seen.overflow, 0, `${what}: the page scrolls sideways`);
   return seen.widgets[0]!.id;
