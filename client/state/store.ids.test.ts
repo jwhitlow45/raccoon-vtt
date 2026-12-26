@@ -115,6 +115,49 @@ describe("ids are made by the room's clock, as they are sent (docs/design/design
     assert.deepEqual(heard.heard, [{ answer: "taken" }]);
   });
 
+  test("the ids things have by now are in the state before their ops leave, through each new one, and what stands on top names them", () => {
+    const s = setup(room());
+    s.connect();
+    s.room.suspend();
+    const old = s.actions.newId();
+    s.room.dispatch(made(old));
+    s.room.showOver(s.room.dispatch({ t: "token.move", tokenId: old, x: 5, y: 5 })!, { t: "token.move", tokenId: old, x: 7, y: 7 });
+    const left: number[] = [];
+    s.room.store.subscribe((now, was) => void (now.renamedIds !== was.renamedIds && left.push(s.sentOps().length)));
+    const again = () => {
+      s.outbox.sent = [];
+      s.clock.advance(40 * MINUTE);
+      s.connect();
+      const { id } = (s.sentOps()[0]!.op as Extract<ClientOp, { t: "token.create" }>).token;
+      assert.equal(s.state().view?.tokens[id]?.x, 7);
+      return id;
+    };
+    const first = again();
+    assert.deepEqual([...s.state().renamedIds], [[old, first]]);
+    s.room.suspend();
+    const second = again();
+    assert.deepEqual([[...s.state().renamedIds], left], [[[old, second], [first, second]], [0, 0]]);
+  });
+
+  test("a create whose thing the room has by now, made by another window, is settled and not made twice", () => {
+    for (const went of [true, false]) {
+      const s = setup(room());
+      s.connect();
+      const id = s.actions.newId();
+      if (!went) s.room.suspend();
+      const heard = answers();
+      s.room.dispatch(made(id), heard.opts);
+      if (went) s.room.suspend();
+      s.outbox.sent = [];
+      s.server.follow({ ...s.server.state, tokens: { ...s.server.state.tokens, [id]: token(id, { sceneId: "s1" }) } });
+      s.clock.advance(40 * MINUTE);
+      s.connect();
+      assert.deepEqual([heard.heard, heard.remints], [[{ answer: "unknown", unknown: "snapshot" }], []]);
+      s.deliver();
+      assert.deepEqual([Object.keys(s.server.state.tokens), s.state().pending], [[id], []]);
+    }
+  });
+
   test("a create made a minute before a short drop keeps its id", () => {
     const s = setup(room());
     s.connect();

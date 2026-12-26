@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { EditRoom, EditTarget } from "#shared/edits.ts";
 import { uuidv7 } from "#shared/ids.ts";
-import type { OnRemint, OpRefusal } from "../../state/types.ts";
+import type { OpRefusal } from "../../state/types.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { draftsEdits, GONE, inSight, settleEdit, whyUnsaved, type Choice, type KeptEdit, type SaveHow, type Written } from "./kept.ts";
 import { idOf, madeParts, type MakeOp } from "./parts.ts";
@@ -29,7 +29,6 @@ export function useEditorSave(of: {
   /** With the edit as the room took it, and null where the editor closes before that. */
   onSaved(edit: KeptEdit | null): void;
   onRefused?(refusal: OpRefusal): void;
-  onRemint?: OnRemint;
   onDiscard(): void;
 }) {
   const { kept, host, save } = useEdits();
@@ -57,7 +56,6 @@ export function useEditorSave(of: {
     let over = false;
     go({
       draft,
-      onRemint: (ids) => latest.current.of.onRemint?.(ids),
       onEnd: (end) => {
         over = true;
         if (!open()) return false;

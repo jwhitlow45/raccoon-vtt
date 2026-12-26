@@ -7,11 +7,12 @@ import { emptyStatBlock } from "#shared/statBlock.ts";
 import { DM, actor, apply, character, companionBlock, room, token, trap } from "#shared/testutil.ts";
 import { LocalServer } from "../../dev/localServer.ts";
 import { createRoomActions } from "../../state/actions.ts";
+import { mintedOf } from "../../state/ids.ts";
 import { RoomScope } from "../../state/scope.ts";
 import { createRoomStore, type RoomStore } from "../../state/store.ts";
 import { FakeClock } from "../../state/testing.ts";
 import { FORMAT, placeOfEdits } from "./device.ts";
-import { askWho, hear, judge, keptEditsSlot, look, openKept, saveEdit, silence, unsavedOf, type EditHost, type KeptEdit, type KeptEdits, type SaveEnd, type SaveHow, type WindowMessage } from "./kept.ts";
+import { askWho, hear, heardRoom, keptEditsSlot, look, openKept, saveEdit, silence, unsavedOf, type EditHost, type KeptEdit, type KeptEdits, type SaveEnd, type SaveHow, type WindowMessage } from "./kept.ts";
 
 /**
  * Test doubles for what a person writes: windows over one room, each with
@@ -77,8 +78,15 @@ export class Server {
   });
   /** Set, it refuses every op with these words. */
   refuses: string | null = null;
-  /** Set, it takes no new thing's id, as one made too long ago. */
+  /** Set, it takes no new thing's id, as one made too long ago. One it refused stays refused. */
   refusesIds = false;
+  readonly refusedIds = new Set<string>();
+  /** Whether it takes the ids an op brings. */
+  takesIds(op: ClientOp): boolean {
+    const ids = op.t.endsWith(".create") ? mintedOf(op) : [];
+    if (this.refusesIds) for (const id of ids) this.refusedIds.add(id);
+    return !ids.some((id) => this.refusedIds.has(id));
+  }
   notes(): string | undefined {
     return this.state.characters.bree?.actor.notes;
   }
@@ -139,6 +147,7 @@ export class Window implements EditHost {
       },
     } as never);
     device.windows.add(this);
+    this.store.store.subscribe((now, was) => heardRoom(this.kept, this, now as never, was as never));
     this.connect();
   }
 
@@ -224,12 +233,11 @@ export class Window implements EditHost {
     for (const message of this.#inbox.splice(0)) if (message.t === "ev") this.store.applyEv(message);
     if (this.#asksTime && this.online) this.store.receiveTime(Date.now());
     this.#asksTime = false;
-    judge(this.kept, this);
   }
   /** The oldest op reaches the room. Its answer is still on its way. */
   lands(): void {
     const ev = this.#room.follow(this.server.state);
-    this.#room.refuses = this.server.refuses ?? (this.server.refusesIds && this.waiting[0]!.op.t.endsWith(".create") ? ID_TIME_REFUSED : null);
+    this.#room.refuses = this.server.refuses ?? (this.server.takesIds(this.waiting[0]!.op) ? null : ID_TIME_REFUSED);
     this.#inbox.push(...(ev ? [ev] : []), ...this.#room.batch([this.waiting.shift()!]));
     this.server.state = this.#room.state;
   }

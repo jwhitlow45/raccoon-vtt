@@ -64,7 +64,7 @@ import {
 import { editDraft, elsewhereWords, hasChanges, savedAs, saveLabel, savePressed } from "./editing.ts";
 import { encounterFoldsSlot } from "./folds.ts";
 import { holdInPane } from "./holdInPane.ts";
-import { changeKept, choosePlacing, openKept, renameKept, savedKept } from "./keep.ts";
+import { changeKept, choosePlacing, openKept, savedKept } from "./keep.ts";
 import { keptEncounterSlot, leaveKept, type OpenEncounter, type PlaceChoices } from "./kept.ts";
 import { useSrdMonsters, type SrdList } from "./useSrd.ts";
 import { SrdLoadFailed } from "../monsters/SrdLoadFailed.tsx";
@@ -227,7 +227,6 @@ export function Builder(props: { open: OpenEncounter; srd: SrdList; close: Panel
     const how: SaveHow = {
       draft: key,
       shows: here,
-      onRemint: (ids) => renameKept(kept, room, ids),
       onEnd: (end) => {
         if (end.kind !== "unsaved" || !here()) return false;
         // Its own words say what someone else changed, and that it was deleted.

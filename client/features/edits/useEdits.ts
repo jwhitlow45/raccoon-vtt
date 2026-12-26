@@ -15,8 +15,8 @@ export function useEdits(): { kept: KeptEdits; host: EditHost; save(written: Wri
     const host: EditHost = {
       room: {
         getState: () => {
-          const { view, toasts, confirmed } = store.getState();
-          return { view, toasts, confirmed: (confirmed as unknown as EditRoom | null | undefined) ?? view };
+          const { view, toasts, renamedIds, confirmed } = store.getState();
+          return { view, toasts, renamedIds, confirmed: (confirmed as unknown as EditRoom | null | undefined) ?? view };
         },
       },
       actions,

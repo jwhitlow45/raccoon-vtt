@@ -304,6 +304,7 @@ export type RoomStoreState = RoomView & {
    * reload would lose them, so a page that reloads for new code waits on this as it waits on `pending`.
    */
   idsSettling: number;
+  renamedIds: ReadonlyMap<string, string>;
   sceneLoad: SceneLoad;
   /** Every held floor's ephemeral events (ephemeral.ts FloorEphemeral). `ephemeral` is the floor shown's. */
   ephemeralFloors: FloorEphemeral;
@@ -900,6 +901,7 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
     seq: 0,
     pending: [],
     idsSettling: 0,
+    renamedIds: new Map(),
     viewingAs: false,
     reloadHeld: null,
     updateWaiting: false,
@@ -1135,8 +1137,9 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
   function emptyTakenBack(): void {
     const { pending } = get();
     const unsent = (p: PendingOp) => p.op !== TAKEN_BACK && !sentAt.has(p.n) && (p.takenBack === true || p.stands?.() === false);
-    if (pending.some(unsent)) commit({ pending: pending.map((p) => (unsent(p) ? { n: p.n, op: TAKEN_BACK, at: p.at, quiet: true, takenBack: true } : p)) });
+    if (pending.some(unsent)) commit({ pending: pending.map((p) => (unsent(p) ? emptied(p) : p)) });
   }
+  const emptied = ({ n, at }: PendingOp): PendingOp => ({ n, op: TAKEN_BACK, at, quiet: true, takenBack: true });
 
   /** One store update with a fresh view. */
   /**
@@ -1327,14 +1330,14 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
 
   /**
    * Fresh ids for what `pick` names of each op in `list`, renamed in every
-   * op of it, with `told` telling each such op's sender and moving the
-   * selection, to call after the commit. An op whose own ids change is a
+   * op of it, for `commit` to take as it is, with `told` telling each such
+   * op's sender and moving the selection, to call after it. An op whose own ids change is a
    * new send: the copy that went out under the old ones, if any, can never
    * be taken (ids.ts sentIdDead), so it is no longer one this page wrote.
    * An op that only names them, as a move of a token made offline, keeps
    * what it was.
    */
-  function reminted(list: readonly PendingOp[], pick: (p: PendingOp) => readonly string[]): { list: readonly PendingOp[]; told: () => void } {
+  function reminted(list: readonly PendingOp[], pick: (p: PendingOp) => readonly string[]): { list: readonly PendingOp[]; ids: Pick<RoomStoreState, "renamedIds">; told: () => void } {
     const now = serverNow();
     const renames = new Map<string, string>();
     const owners: { onRemint: OnRemint; ids: ReadonlyMap<string, string> }[] = [];
@@ -1347,11 +1350,12 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
       own.add(p);
       if (p.onRemint) owners.push({ onRemint: p.onRemint, ids: fresh });
     }
-    if (renames.size === 0) return { list, told: () => {} };
+    if (renames.size === 0) return { list, ids: withRenames(renames), told: () => {} };
     const out = list.map((p) => {
       const op = renamedOp(p.op, renames);
-      if (op === p.op) return p;
-      const next: PendingOp = { ...p, op };
+      const over = p.over && renamedOp(p.over, renames);
+      if (op === p.op && over === p.over) return p;
+      const next: PendingOp = { ...p, op, ...(over ? { over } : {}) };
       if (wrote.has(p) && !own.has(p)) wrote.add(next);
       return next;
     });
@@ -1363,7 +1367,13 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
       outbox?.reminted?.(renames);
       for (const o of owners) o.onRemint(o.ids);
     };
-    return { list: out, told };
+    return { list: out, ids: withRenames(renames), told };
+  }
+
+  /** The ids this page's things have by now (RoomView `renamedIds`), with `renames` in it. */
+  function withRenames(renames: ReadonlyMap<string, string>): Pick<RoomStoreState, "renamedIds"> {
+    const { renamedIds } = get();
+    return { renamedIds: renames.size === 0 ? renamedIds : new Map([...[...renamedIds].map(([from, to]) => [from, renames.get(to) ?? to] as const), ...renames]) };
   }
 
   /** `p` as it goes again at the end of the queue. Its sender still knows it by its first number (takeBack, showOver). */
@@ -1450,8 +1460,8 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
     clockTimer.clear();
     const s = get();
     if (!s.pending.some((p) => p.waitClock)) return;
-    const { list, told } = reminted(s.pending, (p) => (p.waitClock ? retryRemints(p) : []));
-    commit({ pending: list.map(unwaited) });
+    const { list, ids, told } = reminted(s.pending, (p) => (p.waitClock ? retryRemints(p) : []));
+    commit({ pending: list.map(unwaited), ...ids });
     told();
     flush();
   }
@@ -1511,7 +1521,7 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
    * queued after its token's create names the create's new id, and each
    * takes in the ids this op makes again.
    */
-  function queued(op: ClientOp | HistoryCommand, opts: DispatchOptions | undefined, tells: (() => void)[], renames: Map<string, string> = new Map()): PendingOp | null {
+  function queued(op: ClientOp | HistoryCommand, opts: DispatchOptions | undefined, tells: (() => void)[], renames: Map<string, string>): PendingOp | null {
     // Nothing that could land before a builder gesture waiting on its asks goes, whoever sends it (D-261027-07).
     if (held.length > 0 && overtakes(op)) return null;
     if (opts?.groupScope && (!opts.group || get().you?.role !== "dm")) {
@@ -1775,9 +1785,10 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
 
     dispatch(op, opts) {
       const tells: (() => void)[] = [];
-      const pendingOp = queued(op, opts, tells);
+      const renames = new Map<string, string>();
+      const pendingOp = queued(op, opts, tells, renames);
       if (!pendingOp) return null;
-      commit({ pending: [...get().pending, pendingOp] });
+      commit({ pending: [...get().pending, pendingOp], ...withRenames(renames) });
       for (const tell of tells) tell();
       flush();
       return pendingOp.n;
@@ -1795,7 +1806,7 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
         return pendingOp?.n ?? null;
       });
       if (added.length === 0) return ns;
-      commit({ pending: [...get().pending, ...added] });
+      commit({ pending: [...get().pending, ...added], ...withRenames(renames) });
       for (const tell of tells) tell();
       flush();
       return ns;
@@ -1953,7 +1964,11 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
       const settled = s.pending.filter((p) => p.n <= msg.watermark && !kept.has(p.n));
       // A create whose answer was lost may have been refused, so the room's record of ids says whether it landed (askIds).
       const uncertain = settled.filter((p) => mintedOf(p.op).length > 0);
-      const lost = settled.filter((p) => !uncertain.includes(p));
+      // What another window of this person made meanwhile from the same edit (features/edits/kept.ts) is there under the
+      // id this one would make it with. A fresh id would make it twice, so the snapshot is this one's answer.
+      const things = Object.values(msg.state as object).filter((x): x is object => typeof x === "object" && x !== null);
+      const there = s.pending.filter((p) => p.n > msg.watermark && mintedOf(p.op).some((id) => things.some((of) => Object.hasOwn(of, id))));
+      const lost = [...settled.filter((p) => !uncertain.includes(p)), ...there];
       settling = [...settling, ...uncertain.map((p) => ({ p, since: clock.now() }))];
       publishSettling();
       idsAsked.clear();
@@ -1963,7 +1978,7 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
       // The key is this snapshot's alone: one made under a changed ROOM_SECRET_KEY reads nothing under it, so those ids go again too.
       idKey = msg.you.idKey === undefined ? null : idKeyFromText(msg.you.idKey);
       const now = serverNow();
-      const fresh = reminted([...s.pending.filter((p) => p.n > msg.watermark), ...retries], (p) =>
+      const fresh = reminted([...s.pending.filter((p) => p.n > msg.watermark).map((p) => (there.includes(p) ? emptied(p) : p)), ...retries], (p) =>
         p.waitClock ? retryRemints(p) : wrote.has(p) ? mintedOf(p.op).filter((id) => sentIdDead(id, now, idKey)) : unsentRemints(p.op, now, false, msg.state as unknown as RoomState),
       );
       const pending = fresh.list.map(unwaited);
@@ -1999,6 +2014,7 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
         confirmedReady: true,
         seq: msg.seq,
         pending,
+        ...fresh.ids,
         you,
         sceneId,
         projectedSceneId,
@@ -2244,7 +2260,7 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
         // Never recorded, so never taken: it goes again under fresh ids, at the end of the queue, with the work it holds.
         const queued = again.map(renumbered);
         const fresh = reminted([...get().pending, ...queued], (p) => (queued.includes(p) ? mintedOf(p.op) : []));
-        commit({ pending: fresh.list });
+        commit({ pending: fresh.list, ...fresh.ids });
         fresh.told();
       }
       // Only once a create sent again is in `pending`, so a page that waits on both to reload never sees it in neither.

@@ -11,7 +11,7 @@ import { wellFormedDeep } from "#shared/storable.ts";
 import { renamed } from "../../state/ids.ts";
 import { scopeSlot } from "../../state/scope.ts";
 import type { RoomUi } from "../../state/store.ts";
-import type { OnRemint, OpAnswer, OpRefusal, RoomActions, RoomView, UnknownCause } from "../../state/types.ts";
+import type { OpAnswer, OpRefusal, RoomActions, RoomView, UnknownCause } from "../../state/types.ts";
 import { dropEntries, entriesOf, FORMAT, MOST_KEPT, type DeviceStorage } from "./device.ts";
 import type { Prefer } from "./join.ts";
 import { expectOf, fits, joinPart, knownPart, makeOp, partNow, samePart, saveOp, type MakeOp, type SavedPart } from "./parts.ts";
@@ -70,12 +70,11 @@ export type SaveHow = {
   draft?: string;
   /** Whether the editor itself shows a change that crossed the save, which is asked about then instead of joined. */
   shows?(): boolean;
-  onRemint?: OnRemint;
 };
 
 export type EditHost = {
   /** `confirmed` is the room as the server last said it, without this page's unanswered ops. */
-  room: { getState(): Pick<RoomView, "view" | "toasts"> & { confirmed: EditRoom | null } };
+  room: { getState(): Pick<RoomView, "view" | "toasts" | "renamedIds"> & { confirmed: EditRoom | null } };
   actions: Pick<RoomActions, "dispatch" | "takeBack" | "showOver">;
   ui: Pick<RoomUi, "notify" | "dismissToast">;
 };
@@ -303,7 +302,7 @@ const sameThing = (a: Pick<KeptEdit, "target" | "parts">, b: Pick<KeptEdit, "tar
  */
 export function saveEdit(kept: KeptEdits, host: EditHost, written: Written, how: SaveHow = {}, instead: readonly string[] = []): void {
   // As the store sends it and the room holds it, or the two would never compare equal.
-  const { seen: saw, ...edit } = wellFormedDeep(written);
+  const { seen: saw, ...edit } = wellFormedDeep(idsNow(host, written));
   const seen = pageLeft(saw ? [saw] : [], edit.parts);
   const room = host.room.getState().view;
   const mine = [...kept.own.values()];
@@ -376,7 +375,6 @@ function go(kept: KeptEdits, host: EditHost, own: Own, room: EditRoom | null): v
   const n = host.actions.dispatch(op, {
     quiet: true,
     onAnswer: (answer, refusal, unknown) => answered(kept, host, own, answer, refusal, unknown),
-    onRemint: (ids) => reminted(kept, host, own, ids),
     // A page that wakes hears of its connection before it hears what became of its edits meanwhile.
     stands: () => !settledElsewhere(kept, own),
   });
@@ -448,13 +446,43 @@ function ask(kept: KeptEdits, host: EditHost, own: Own, why?: string, refusal?: 
   else if (kept.place) tell(kept, host, [own.edit]);
 }
 
-/** The store gave a new thing a fresh id (types.ts OnRemint). */
-function reminted(kept: KeptEdits, host: EditHost, own: Own, ids: ReadonlyMap<string, string>): void {
-  const { target, make } = own.edit;
-  own.edit = { ...own.edit, target: renamed(target, ids), ...(make ? { make: renamed(make, ids) } : {}) };
-  publish(kept, host);
-  showTop(host, own);
-  for (const save of own.saves) save.onRemint?.(ids);
+/**
+ * An edit under the id each new thing has by now (RoomView `renamedIds`): a
+ * new monster is named by its own edit and by those of encounters. What the
+ * room held and what was sent stay as they were, so a fresh id that the room
+ * does not have yet is a change like any other.
+ */
+function idsNow<E extends { parts: KeptParts; sent?: Values | null }>(host: EditHost, edit: E): E {
+  const now = renamed(edit, host.room.getState().renamedIds ?? NO_IDS);
+  if (now === edit) return edit;
+  const parts = partsFrom(partsOf(now.parts).map(([part, { mine }]) => [part, { base: edit.parts[part]!.base, mine }]));
+  return { ...now, parts, ...(edit.sent === undefined ? {} : { sent: edit.sent }) };
+}
+const NO_IDS: ReadonlyMap<string, string> = new Map();
+
+/** With each change of the room: its new ids go onto the device before any op goes out under them, and what asks may be there by now. */
+export function heardRoom(kept: KeptEdits, host: EditHost, now: Pick<RoomView, "confirmed" | "renamedIds">, was: Pick<RoomView, "confirmed" | "renamedIds">): void {
+  if (now.renamedIds !== was.renamedIds) {
+    for (const own of kept.own.values()) own.edit = idsNow(host, own.edit);
+    kept.others = kept.others.map((e) => ({ ...e, edit: idsNow(host, e.edit) }));
+    publish(kept, host);
+  }
+  if (now.confirmed !== was.confirmed) judge(kept, host);
+  if (now.renamedIds?.size && (now.renamedIds !== was.renamedIds || now.confirmed?.savedEncounters !== was.confirmed?.savedEncounters)) nameAnew(kept, host);
+}
+
+/** An encounter the room took ahead of its new monster's fresh id names one that is not there, and this page alone knows which it is. */
+function nameAnew(kept: KeptEdits, host: EditHost): void {
+  const { view, confirmed, renamedIds } = host.room.getState();
+  if (!kept.place || !renamedIds) return;
+  for (const { id, name, monsters } of Object.values(confirmed?.savedEncounters ?? {})) {
+    const mine = renamed(monsters, renamedIds);
+    const target = { t: "savedEncounter.update", encounterId: id } as const;
+    // A save on its way may name it already.
+    const shown = view?.savedEncounters[id];
+    const asks = [...kept.own.values()].some((o) => o.edit.sent === null && samePart(o.edit.target, target));
+    if (mine !== monsters && shown && !asks && !samePart(shown.monsters, mine)) saveEdit(kept, host, { name: `Encounter ${name}`, target, parts: { monsters: { base: monsters, mine } } });
+  }
 }
 
 // ------------------------------------------------------------ what its writer hears
@@ -500,7 +528,7 @@ export function look(kept: KeptEdits, host: EditHost): void {
     const newest = new Map<string, Stored>();
     for (const name of entriesOf(place.storage, place.prefix + FORMAT)) {
       const [edit, rev] = [parsed(place.storage.getItem(name)), revOf(name)];
-      if (edit && edit.by !== kept.me && rev > (newest.get(edit.id)?.rev ?? 0)) newest.set(edit.id, { edit, rev });
+      if (edit && edit.by !== kept.me && rev > (newest.get(edit.id)?.rev ?? 0)) newest.set(edit.id, { edit: idsNow(host, edit), rev });
     }
     kept.others = [...newest.values()];
   } catch {
@@ -511,7 +539,7 @@ export function look(kept: KeptEdits, host: EditHost): void {
 }
 
 /** Lets go of each edit that asks and that the room holds by now, and tells of those that another window left. */
-export function judge(kept: KeptEdits, host: EditHost): void {
+function judge(kept: KeptEdits, host: EditHost): void {
   const room = host.room.getState().confirmed;
   if (!room) return;
   if (kept.others.length > 0) {

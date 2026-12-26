@@ -760,6 +760,14 @@ export type RoomView = {
   /** How many creates wait on the room's answer about their ids after a reconnect (state/store.ts). A player preview leaves it out. */
   idsSettling?: number;
   /**
+   * The new things of this page that went out again under a fresh id
+   * (OnRemint), each old id to the one it has now. It changes in the same
+   * update as `pending`, before any op leaves under the new id, so whatever
+   * holds an old one, such as an open editor, reads the new one here. A
+   * player preview leaves it out.
+   */
+  renamedIds?: ReadonlyMap<string, string>;
+  /**
    * The `n`s of this page's latest ops the server refused, oldest first, at
    * most MAX_REFUSED. An offer to follow up on an op, such as the token
    * bar's "Undo move", reads it to stop offering. A player preview, which

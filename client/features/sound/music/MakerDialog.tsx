@@ -5,7 +5,7 @@ import { Dialog } from "../../../components/Dialog.tsx";
 import { Held } from "../../../components/Held.tsx";
 import { useBackClose } from "../../../lib/backClose.ts";
 import { useScoped } from "../../../state/scope.ts";
-import { useRoomActions, useRoomStore, useRoomView } from "../../../state/view.ts";
+import { useIdsNow, useRoomActions, useRoomStore, useRoomView } from "../../../state/view.ts";
 import { useLayoutSize } from "../../device/layout.ts";
 import { editNews } from "../../edits/news.ts";
 import { idOf, playlistNow } from "../../edits/parts.ts";
@@ -44,7 +44,8 @@ export default function MakerDialog() {
   const actions = useRoomActions();
   const store = useRoomStore();
   const slot = useScoped(makerSlot);
-  const { draft, opener, key, pressed } = useStore(slot);
+  const { draft: held, opener, key, pressed } = useStore(slot);
+  const draft = useIdsNow(held);
   const sounds = useRoomView((s) => soundsOf(s.view));
   const playlists = useRoomView((s) => playlistsOf(s.view));
   const scenes = useRoomView((s) => s.view?.scenes ?? NO_SCENES);

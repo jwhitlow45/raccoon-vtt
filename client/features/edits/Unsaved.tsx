@@ -9,7 +9,7 @@ import { useScoped } from "../../state/scope.ts";
 import { useRoomStore, useRoomView } from "../../state/view.ts";
 import { usePreview } from "../dm/previewContext.ts";
 import { KEPT_DAYS, placeOfEdits, sweepKeptEdits, type DeviceStorage } from "./device.ts";
-import { askWho, endKept, hear, judge, keptEditsSlot, look, openKept, unsavedOf, type KeptEdit, type WindowMessage } from "./kept.ts";
+import { askWho, endKept, hear, heardRoom, keptEditsSlot, look, openKept, unsavedOf, type KeptEdit, type WindowMessage } from "./kept.ts";
 import { useEdits } from "./useEdits.ts";
 import { Versions, Yours } from "./Versions.tsx";
 
@@ -83,7 +83,7 @@ export function UnsavedHost() {
   useEffect(() => {
     if (snapshots > 0 || prefix === null) openKept(kept, host, prefix === null ? null : { prefix, storage: deviceStorage, post: (message) => windows.current?.postMessage(message) });
   }, [kept, host, prefix, snapshots]);
-  useEffect(() => store.subscribe((now, was) => void (now.confirmed !== was.confirmed && judge(kept, host))), [kept, host, store]);
+  useEffect(() => store.subscribe((now, was) => heardRoom(kept, host, now, was)), [kept, host, store]);
   const { edits } = useUnsaved();
   const { open, loose } = useStore(kept.store);
   useReloadHold(loose.size > 0, "typed", UNTIL);

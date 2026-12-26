@@ -25,7 +25,7 @@ import { pageSeen } from "../edits/readers.ts";
 import { useEditorSave } from "../edits/useEditorSave.ts";
 import { VersionsPage } from "../edits/Versions.tsx";
 import { useReloadHold } from "../../state/reloadHold.ts";
-import { useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
+import { useIdsNow, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { dateHeading } from "../clock/ties.ts";
 import { cleanTitle, draftDirty, draftFields, draftOf, emptyDraft, moveBlock, newBlockId, saveDraft, sizeNote, type PageDraft } from "./draft.ts";
 import { pendingCloseText } from "./pendingSave.ts";
@@ -70,7 +70,7 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
   const [problems, setProblems] = useState<string[]>([]);
   const [leaving, setLeaving] = useState(false);
   // The page as it stands now, after other edits since this one opened.
-  const from = props.page;
+  const from = useIdsNow(props.page);
   const live = useRoomView((s) => (from ? s.view?.journal[from.id] : undefined));
   /** What the field said when the person chose who can read the page, null until they do. Up to then it follows the room, or it would call a page shared meanwhile hidden, and a press on DM only would change nothing. */
   const [chosenOver, setChosenOver] = useState<JournalAccess | null>(null);

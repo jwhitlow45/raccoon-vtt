@@ -13,7 +13,7 @@ import { theme } from "../../lib/theme.ts";
 import { partMark } from "../modules/gate.ts";
 import { useModule } from "../modules/Gate.tsx";
 import { useRoomScope, useScoped } from "../../state/scope.ts";
-import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
+import { useIdsNow, useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
 import { usePanelHeader, type PanelClose, type PanelProps } from "../panels.ts";
 import { pinSlot } from "../pins/store.ts";
 import { howStarted } from "../placing/start.ts";
@@ -43,7 +43,7 @@ export default function JournalPanel(props: PanelProps) {
   const role = useRoomView((s) => s.you?.role ?? "player");
   const pages = useRoomView((s) => s.view?.journal ?? EMPTY_PAGES);
   const open = useScoped(journalSlot);
-  const pageId = useStore(open, (s) => s.pageId);
+  const pageId = useIdsNow(useStore(open, (s) => s.pageId));
   const [editing, setEditing] = useState<{ page: JournalPage | null } | null>(null);
   const page = pageId !== null ? pages[pageId] : undefined;
   const folders = useMemo(() => [...new Set(Object.values(pages).flatMap((p) => (p.folder === undefined ? [] : [p.folder])))].sort(), [pages]);

@@ -1,7 +1,8 @@
-import { createContext, createElement, useCallback, useContext, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, createElement, useCallback, useContext, useMemo, useSyncExternalStore, type ReactNode } from "react";
 import { useStore } from "zustand";
 import type { StoreApi } from "zustand/vanilla";
 import { assetUrl, type AssetVariant } from "../lib/api.ts";
+import { renamed } from "./ids.ts";
 import type { RoomUi } from "./store.ts";
 import type { RoomActions, RoomView } from "./types.ts";
 
@@ -69,6 +70,12 @@ function useRoomContext(): RoomContextValue {
  */
 export function useRoomView<T>(selector: (s: RoomView) => T): T {
   return useStore(useRoomContext().store, selector);
+}
+
+/** `value`, which something open here has held for a while, with the ids its new things have by now (RoomView `renamedIds`). */
+export function useIdsNow<T>(value: T): T {
+  const ids = useRoomView((s) => s.renamedIds);
+  return useMemo(() => (ids ? renamed(value, ids) : value), [value, ids]);
 }
 
 /**

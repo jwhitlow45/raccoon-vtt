@@ -2,7 +2,7 @@ import type { ClientOp } from "#shared/protocol.ts";
 import { createRoomSocket, type RoomSocket, type SocketLike } from "../../state/socket.ts";
 import { createRoomStore, SETUP_SAVED, type RoomStore } from "../../state/store.ts";
 import { placeOfEdits } from "./device.ts";
-import { createKeptEdits, hear, judge, openKept, saveEdit, settleEdit, unsavedOf, type Choice, type EditHost, type KeptEdit, type KeptEdits, type WindowMessage } from "./kept.ts";
+import { createKeptEdits, hear, heardRoom, openKept, saveEdit, settleEdit, unsavedOf, type Choice, type EditHost, type KeptEdit, type KeptEdits, type WindowMessage } from "./kept.ts";
 import { Device } from "./testing.ts";
 
 /**
@@ -71,8 +71,8 @@ export class Page {
     this.#takesUp();
     // As the page itself does (Unsaved.tsx UnsavedHost).
     this.room.store.subscribe((now, was) => {
+      heardRoom(this.kept, this.host, now as never, was as never);
       if (now.snapshots !== was.snapshots) this.#takesUp();
-      else if (now.confirmed !== was.confirmed) judge(this.kept, this.host);
     });
     return this;
   }

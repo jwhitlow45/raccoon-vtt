@@ -30,7 +30,7 @@ import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { useAskedClose } from "../../components/useAskedClose.ts";
 import { theme } from "../../lib/theme.ts";
 import { useReloadHold } from "../../state/reloadHold.ts";
-import { useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
+import { useIdsNow, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { editNews } from "../edits/news.ts";
 import { blockNow, blockParts, idOf, type MakeOp } from "../edits/parts.ts";
 import { useEditorSave } from "../edits/useEditorSave.ts";
@@ -119,7 +119,8 @@ export function MonsterEditor(props: {
    * caller passing the live block, or a link that moves to another block
    * meanwhile, never retargets the save or moves the baseline.
    */
-  const [opened] = useState(() => ({ monster: props.monster, block: props.block, initial: props.initial }));
+  const [first] = useState(() => ({ monster: props.monster, block: props.block, initial: props.initial }));
+  const opened = useIdsNow(first);
   const target = opened.block;
   const [draft, setDraft] = useState<StatBlock>(opened.initial);
   const [pasteOpen, setPasteOpen] = useState(props.paste ?? false);
