@@ -13,7 +13,7 @@ import { hpLine, signed, SIZE_WORDS } from "#shared/statBlock.ts";
 import { monsterPatch, placeOf } from "../monsters/draft.ts";
 import { FADE_WORDS } from "../sound/music/words.ts";
 import { REPEAT_CHOICES } from "../sound/panel/words.ts";
-import { joinList, joinText, type ListRule, type Prefer } from "./join.ts";
+import { joinList, joinText, markedLines, type ListRule, type Prefer } from "./join.ts";
 
 /**
  * What a page can save as an edit made from an older copy: each long part
@@ -133,55 +133,47 @@ export function playlistNow(base: PlaylistFields, now: PlaylistFields, changed: 
   return PLAYLIST_PARTS.map((part) => ({ part, base: playlistPart(base, part), now: playlistPart(now, part), mine: changed[part] ?? playlistPart(base, part) }));
 }
 
-/** Items named by what they are, the second of a name by its place among them. */
-function numbered<T>(list: readonly T[], name: (item: T) => string): Map<T, string> {
-  const seen = new Map<string, number>();
-  const out = new Map<T, string>();
-  for (const item of list) {
-    const n = seen.get(name(item)) ?? 0;
-    seen.set(name(item), n + 1);
-    out.set(item, `${name(item)}#${n}`);
-  }
-  return out;
+/** Two changes of a list whose items have names. A name that stands in it twice names neither, so such a list is never joined by guess. */
+function joinNamed<T>(base: unknown, theirs: unknown, mine: unknown, name: (item: T) => string, prefer: Prefer | undefined, join?: ListRule<T>["join"]): Joined {
+  return asValue(joinList<T>(base as T[], theirs as T[], mine as T[], { key: name, same: samePart, ...(join ? { join } : {}) }, prefer));
 }
 
-function joinNamed<T>(base: readonly T[], theirs: readonly T[], mine: readonly T[], name: (item: T) => string, prefer: Prefer | undefined, join?: ListRule<T>["join"]): T[] | null {
-  const keys = new Map([...numbered(base, name), ...numbered(theirs, name), ...numbered(mine, name)]);
-  return joinList<T>(base, theirs, mine, { key: (item) => keys.get(item)!, same: samePart, ...(join ? { join } : {}) }, prefer);
-}
+/** Tagged, since a chosen value may be null itself: a cleared line, no folder, the room's own party. `whole`: two lists that could not be joined, so the one chosen stands with none of the other's changes. */
+type Joined = { value: unknown; whole?: true } | null;
+const asValue = (value: unknown): Joined => (value === null ? null : { value });
 
 /**
  * Someone else's change and this page's, joined, or null where both changed
  * the same paragraph, entry, class or line. `prefer` then says what stands
  * there, and it is null still where no two values can stand at once.
  */
-export function joinPart(part: SavedPart, base: unknown, theirs: unknown, mine: unknown, prefer?: Prefer): { value: unknown } | null {
+export function joinPart(part: SavedPart, base: unknown, theirs: unknown, mine: unknown, prefer?: Prefer): Joined {
   if (samePart(mine, base) || samePart(mine, theirs)) return { value: theirs };
   if (samePart(theirs, base) || part === "defaultImage") return { value: mine };
-  const joined = join(part, base, theirs, mine, prefer) ?? (prefer === "mine" ? mine : prefer === "theirs" ? theirs : null);
-  return joined === null ? null : { value: joined };
+  const joined = join(part, base, theirs, mine, prefer);
+  if (joined !== null || prefer === undefined || prefer === "both") return joined;
+  const value = prefer === "mine" ? mine : theirs;
+  return [base, theirs, mine].every(Array.isArray) ? { value, whole: true } : { value };
 }
 
-function join(part: SavedPart, base: unknown, theirs: unknown, mine: unknown, prefer: Prefer | undefined): unknown {
-  const all = <T>(is: (value: unknown) => value is T): [T, T, T] | null => (is(base) && is(theirs) && is(mine) ? [base, theirs, mine] : null);
-  const texts = all((value): value is string => isText(part, value));
-  if (texts) return joinText(...texts, prefer);
+function join(part: SavedPart, base: unknown, theirs: unknown, mine: unknown, prefer: Prefer | undefined): Joined {
+  const all = (is: (value: unknown) => boolean): boolean => is(base) && is(theirs) && is(mine);
+  if (all((value) => isText(part, value))) return asValue(joinText(base as string, theirs as string, mine as string, prefer));
   if (part === "classes") {
-    const joined = joinNamed(base as ClassLevel[], theirs as ClassLevel[], mine as ClassLevel[], (c) => c.id, prefer);
-    return joined && levelOf(joined) <= MAX_LEVEL ? joined : null;
+    const joined = joinNamed<ClassLevel>(base, theirs, mine, (c) => c.id, prefer);
+    return joined && levelOf(joined.value as ClassLevel[]) <= MAX_LEVEL ? joined : null;
   }
-  if (part === "resources") return joinNamed(base as ResourceInput[], theirs as ResourceInput[], mine as ResourceInput[], (r) => r.id, prefer);
+  if (part === "resources") return joinNamed<ResourceInput>(base, theirs, mine, (r) => r.id, prefer);
   if (part === "abilities") {
-    const rows = (value: unknown) => Object.entries(value as StatBlock["abilities"]);
-    const joined = joinNamed(rows(base), rows(theirs), rows(mine), ([key]) => key, prefer);
-    return joined && Object.fromEntries(joined);
+    const rows = (value: unknown) => Object.entries(value as StatBlock["abilities"]).sort(([a], [b]) => (a < b ? -1 : 1));
+    const joined = joinNamed<[string, unknown]>(rows(base), rows(theirs), rows(mine), ([key]) => key, prefer);
+    return joined && { value: Object.fromEntries(joined.value as [string, unknown][]) };
   }
-  if (part === "sounds") return joinNamed(base as string[], theirs as string[], mine as string[], (id) => id, prefer);
-  if (part === "monsters") return joinNamed(base as SavedEncounterMonster[], theirs as SavedEncounterMonster[], mine as SavedEncounterMonster[], (m) => ("srdId" in m ? `srd:${m.srdId}` : `room:${m.monsterId}`), prefer);
-  if (part === "blocks") return joinList(base as JournalBlockInput[], theirs as JournalBlockInput[], mine as JournalBlockInput[], BLOCKS(prefer), prefer);
-  const entries = all(isEntries);
-  if (!entries) return null;
-  return joinNamed<StatBlockEntry>(...entries, (e) => e.name, prefer, (b, t, m) => {
+  if (part === "sounds") return joinNamed<string>(base, theirs, mine, (id) => id, prefer);
+  if (part === "monsters") return joinNamed<SavedEncounterMonster>(base, theirs, mine, (m) => ("srdId" in m ? `srd:${m.srdId}` : `room:${m.monsterId}`), prefer);
+  if (part === "blocks") return asValue(joinList(base as JournalBlockInput[], theirs as JournalBlockInput[], mine as JournalBlockInput[], BLOCKS(prefer), prefer));
+  if (!all(isEntries)) return null;
+  return joinNamed<StatBlockEntry>(base, theirs, mine, (e) => e.name, prefer, (b, t, m) => {
     const text = joinText(b.text, t.text, m.text, prefer);
     return text === null ? null : { ...t, text };
   });
@@ -261,4 +253,17 @@ export function partWords(part: SavedPart, value: unknown, room?: Named | null):
   if (part === "blocks") return (value as JournalBlockInput[]).map((b) => (b.secret ? `Secret: ${b.text}` : b.text)).join("\n");
   if (isEntries(value)) return value.map((e) => (e.text ? `${e.name}. ${e.text}` : e.name)).join("\n");
   return "";
+}
+
+/** A line of a part as words, and whether the change wrote it. */
+export type MarkedLine = { line: string; changed: boolean };
+
+/** A part's value in words with the lines the change wrote marked, a page's block by block. `marked` is false where it is too long to compare. */
+export function markedPart(part: SavedPart, base: unknown, value: unknown, room?: Named | null): { lines: MarkedLine[]; marked: boolean } {
+  const blocks = part === "blocks" ? (value as JournalBlockInput[]) : null;
+  const was = new Map(blocks ? (base as JournalBlockInput[]).map((b) => [b.id, b]) : []);
+  const pairs = blocks ? blocks.map((b) => [was.has(b.id) ? partWords(part, [was.get(b.id)]) : "", partWords(part, [b])] as const) : [[partWords(part, base, room), partWords(part, value, room)] as const];
+  const compared = pairs.map(([from, to]) => markedLines(from, to));
+  const marked = compared.every((lines) => lines !== null);
+  return { marked, lines: marked ? compared.flat() : pairs.flatMap(([, to]) => to.split("\n").map((line) => ({ line, changed: false }))) };
 }

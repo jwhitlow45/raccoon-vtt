@@ -1,11 +1,10 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Act, Acts, aboutOf, Remove } from "../../components/kinds/index.ts";
 import { copyText, SELECTED_NOTE, type CopyResult } from "../../lib/clipboard.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomView } from "../../state/view.ts";
-import { markedLines } from "./join.ts";
 import { chosen, GONE, mayStillSave, settleEdit, TOO_LONG_TOGETHER, type Choice, type KeptEdit } from "./kept.ts";
-import { joinPart, partName, partNow, partWords, samePart, type SavedPart } from "./parts.ts";
+import { joinPart, markedPart, partName, partNow, partWords, samePart, type SavedPart } from "./parts.ts";
 import { exposed } from "./readers.ts";
 import { useEdits } from "./useEdits.ts";
 
@@ -30,7 +29,7 @@ export function Versions(props: { edit: KeptEdit; onSettle?(choice: Choice): voi
   );
   const parts = (Object.entries(edit.parts) as [SavedPart, { base: unknown; mine: unknown }][]).map(([part, { base, mine }]) => {
     const now = partNow(room, edit.target, part);
-    return { part, base, mine, now, clashes: now !== undefined && joinPart(part, base, now, mine) === null };
+    return { part, base, mine, now, clashes: now !== undefined && joinPart(part, base, now, mine) === null, whole: now !== undefined && joinPart(part, base, now, mine, "mine")?.whole === true };
   });
   const gone = parts.some((p) => p.now === undefined);
   const clashes = parts.some((p) => p.clashes);
@@ -47,7 +46,7 @@ export function Versions(props: { edit: KeptEdit; onSettle?(choice: Choice): voi
     );
   return (
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
-      <p style={{ margin: 0, fontSize: theme.font.body14, lineHeight: theme.leading.body }}>{mine === null ? TOO_LONG_TOGETHER : [edit.why ?? (clashes ? CHANGED : shows ? null : NEVER), shows].filter((words) => words !== null).join(" ")}</p>
+      <p style={{ margin: 0, fontSize: theme.font.body14, lineHeight: theme.leading.body }}>{mine === null ? TOO_LONG_TOGETHER : [edit.why ?? (clashes ? (parts.some((p) => p.whole) ? CHANGED_WHOLE : CHANGED) : shows ? null : NEVER), shows].filter((words) => words !== null).join(" ")}</p>
       {shown.map((p) => (
         <div key={p.part} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
           {partName(edit.target, p.part) ? <h4 style={{ margin: 0, fontSize: theme.font.body14 }}>{partName(edit.target, p.part)}</h4> : null}
@@ -112,15 +111,24 @@ export function Yours(props: { edit: KeptEdit; why?: string; children?: ReactNod
 const COPY_FACES = [{ icon: "copy", words: "Copied" }] as const;
 const NOT_YOURS = "You can no longer change this, so it cannot be saved.";
 const CHANGED = "The room's version changed too, in the same place. Changes in other places are kept whichever you use.";
+/** A name twice in the list, so nothing says which entry a change is of. */
+const CHANGED_WHOLE = "The room's version changed too, and the two could not be compared entry by entry. The one you use replaces the other.";
+const UNMARKED = "Too long to mark what changed.";
 const NEVER = "This did not reach the room.";
 
 function Version(props: { title: string; part: SavedPart; base: unknown; value: unknown }): ReactNode {
   const { title, part } = props;
   const room = useRoomView((s) => s.view);
-  const lines = markedLines(partWords(part, props.base, room), partWords(part, props.value, room));
+  const { base, value } = props;
+  // The room is a new one with every change in it, and only these three give a part its words.
+  const [members, monsters, sounds] = [room?.members, room?.monsters, room?.sounds];
+  const { lines, marked } = useMemo(() => markedPart(part, base, value, members && monsters && sounds ? { members, monsters, sounds } : null), [part, base, value, members, monsters, sounds]);
   return (
     <figure style={{ margin: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1) }}>
-      <figcaption style={{ fontSize: theme.font.small, fontWeight: theme.weight.strong }}>{title}</figcaption>
+      <figcaption style={{ fontSize: theme.font.small }}>
+        <strong style={{ fontWeight: theme.weight.strong }}>{title}</strong>
+        {marked ? null : <span style={{ color: theme.color.textMuted }}>{` ${UNMARKED}`}</span>}
+      </figcaption>
       {/* Focusable, since a long one scrolls and holds nothing that takes the focus. */}
       <div tabIndex={0} role="group" aria-label={title} style={BOX}>
         {lines.every(({ line }) => line === "") ? (

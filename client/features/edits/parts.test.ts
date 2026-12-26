@@ -4,7 +4,7 @@ import { EDIT_PARTS } from "#shared/editParts.ts";
 import type { StatBlock } from "#shared/model.ts";
 import type { JournalBlockInput } from "#shared/protocol.ts";
 import { emptyStatBlock } from "#shared/statBlock.ts";
-import { blockParts, joinPart, partWords, type SavedPart } from "./parts.ts";
+import { blockParts, joinPart, markedPart, partWords, type SavedPart } from "./parts.ts";
 
 const wolf = (over: Partial<StatBlock> = {}): StatBlock => ({
   ...emptyStatBlock(),
@@ -38,6 +38,22 @@ describe("a stat block's lines, saved together", () => {
     assert.equal(joinPart("actions", actions, bite("Changed."), [{ name: "Big Bite", text: "" }, actions[1]]), null, "one side renamed what the other changed");
   });
 
+  test("two entries of one name are never joined by guess", () => {
+    const [fire, ice] = [{ name: "Bite", text: "Fire: 1d6." }, { name: "Bite", text: "Ice: 1d6." }];
+    const mine = [{ name: "Bite", text: "Fire: 2d6." }, ice];
+    assert.equal(joinPart("actions", [fire, ice], [ice], mine), null, "one DM removed the fire, the other changed it");
+    assert.deepEqual([joinPart("actions", [fire, ice], [ice], mine, "mine"), joinPart("actions", [fire, ice], [ice], mine, "theirs"), joinPart("actions", [fire, ice], [ice], mine, "both")], [{ value: mine, whole: true }, { value: [ice], whole: true }, null]);
+    assert.equal(joinPart("actions", [fire], [fire, ice], [{ ...fire, text: "Fire: 3d6." }]), null, "the second came meanwhile");
+  });
+
+  test("an empty value is a choice like any other", () => {
+    assert.deepEqual([joinPart("folder", "Crypt", "Vault", null, "mine"), joinPart("folder", "Crypt", null, "Vault", "theirs")], [{ value: null }, { value: null }]);
+    assert.deepEqual(joinPart("gear", "Rope", "Rope, torch", null, "mine"), { value: null });
+    assert.deepEqual(joinPart("traits", [{ name: "Keen Smell", text: "Yes." }], [{ name: "Keen Smell", text: "No." }], null, "mine"), { value: null });
+    assert.deepEqual(joinPart("party", [{ level: 3, count: 4 }], [{ level: 4, count: 4 }], null, "mine"), { value: null });
+    assert.equal(joinPart("folder", "Crypt", "Vault", null), null);
+  });
+
   test("of one value have to be chosen from, but for the picture, whose newest one wins", () => {
     assert.equal(joinPart("ac", 14, 15, 16), null);
     assert.equal(joinPart("ac", 14, 15, 16, "both"), null);
@@ -69,6 +85,21 @@ describe("a journal page's blocks", () => {
     const secret = [said("a", "The cellar is dark.", true)];
     assert.deepEqual(joinPart("blocks", secret, [said("a", "The cellar is dark.")], [said("a", "The cellar is dark.\nThe key is here.", true)])?.value, [said("a", "The cellar is dark.\nThe key is here.", true)], "written while it was secret");
   });
+});
+
+test("the versions mark what was written, a page block by block, and stand without marks where they are too long to compare", () => {
+  const long = Array.from({ length: 15_204 }, (_, i) => String(i % 10)).join("\n");
+  assert.deepEqual(markedPart("blocks", [said("a", "One."), said("b", "Two.", true)], [said("b", "Two.\nMore.", true), said("a", "One."), said("c", "Two.")]), {
+    marked: true,
+    lines: [
+      { line: "Secret: Two.", changed: false },
+      { line: "More.", changed: true },
+      { line: "One.", changed: false },
+      { line: "Two.", changed: true },
+    ],
+  });
+  const page = markedPart("blocks", [said("a", long), said("b", "Two.")], [said("a", `x${long}y`), said("b", "Two!")]);
+  assert.deepEqual([page.marked, page.lines.length, page.lines.some((l) => l.changed)], [false, 15_205, false]);
 });
 
 test("every part has words, and none of them is a value's raw form", () => {
