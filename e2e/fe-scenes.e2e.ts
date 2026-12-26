@@ -369,7 +369,10 @@ describe("fe-scenes: the list of scenes and its pages", { timeout: 900_000 }, ()
       const ask = button(panel, "Delete scene…");
       await dm.waitForTimeout(PAST);
       const step = panel.getByRole("group", { name: /^Delete Mill\?/ });
-      assert.deepEqual(await asksClear(ask, step, at), []);
+      const over = await asksClear(ask, step, at);
+      // A small phone at 130% shows too little for the question and free room under it, so the question starts at the top of what shows, and its button may stand where the finger was (components/questionUnder.ts). The two taps below press nothing there either.
+      if (scale === 1) assert.deepEqual(over, []);
+      assert.deepEqual(await outOfSight(step, at), []);
       await button(step, "Cancel").click();
       await step.waitFor({ state: "detached" });
       await dm.waitForTimeout(PAST);
