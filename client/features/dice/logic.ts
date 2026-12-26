@@ -345,23 +345,30 @@ type ReadText = { text: string; write?: string; apart?: ReturnType<typeof modesS
 /** A number with a sign. "+5th level" holds none. */
 const SIGNED_NUMBER = new RegExp(`(\\+|${DASH})\\s*(\\d+)(?![\\p{L}\\d])`, "gu");
 const ANY_DICE = /(?<!\p{L})d\s*[\d%]/iu;
-/** Words that tell the reader to add, "plus 4 from bless", so what they are about is not in the sum yet. */
-const SAYS_TO_ADD = new RegExp(`(?<!\\p{L})${SUM_WORD}(?!\\p{L})`, "iu");
-/** Dice with what is added to them, right at the end of a text but for their damage type. */
-const SUM_LAST = new RegExp(`(?<![\\p{L}\\p{N}.])\\d*d(?:\\d+|%)(?:[kd][hl]\\d*)?(?:\\s*[+\\-\\u2212]\\s*\\d+)+(?=(?:\\s+(?:${TYPES}))?\\s*$)`, "iu");
+/** Words that tell the reader to add, "plus 4 from bless" or "+4 extra", so what they are about is not in the sum yet. */
+const SAYS_TO_ADD = new RegExp(`(?<!\\p{L})(?:${SUM_WORD}|extra|additional(?:ly)?)(?!\\p{L})`, "iu");
+/**
+ * Dice and numbers added up with no word between, right at the end of a text
+ * but for their damage type. A number before the first of the dice is one of
+ * them at the start of the text or behind a comma. The 5 of "vs DC 5
+ * +1d4+2" is not, nor the 3 of "2d6 fire + 3 + 1d6 cold", which goes with
+ * the fire.
+ */
+const SUM_LAST = new RegExp(`(?:(?<=(?:^|,)\\s*)(?:\\d+\\s*[+\\-\\u2212]\\s*)+|(?<![\\p{L}\\p{N}.]))\\d*d(?:\\d+|%)(?:[kd][hl]\\d*)?(?:\\s*[+\\-\\u2212]\\s*${TERM})*(?=(?:\\s+(?:${TYPES}))?\\s*$)`, "iu");
 
 /**
  * Whether what stands in brackets only says where the number right before
  * them comes from: "1d20+5 [+5 Arcana]", "2d6+3 slashing (+3 STR) + 1d6".
- * That holds right behind a sum the roll takes as it stands, dice and what
- * is added to them, with nothing but their damage type between. The number
- * with a sign in the brackets is the last of that sum, or all of them
- * together are what it adds, "1d20+5 [+3 DEX, +2 prof]". Any other is read
- * as a part, "1d20+5 [+ 2 Archery]", and so is every number in brackets
- * behind a sign, behind a word, "1d20+4 DEX [+4 bless]", or behind a number
- * that is no part of the sum, "vs DC 5 [+5 bless]", and in those with a
- * damage type, with a word that says to add it, or with none to say what it
- * is. Dice and a mode count wherever they stand.
+ * That holds right behind a sum the roll takes as it stands, dice and
+ * numbers with no word between, but for their damage type at the end. The
+ * number with a sign in the brackets is the one that ends that sum, or all
+ * of them together are what the whole sum adds to its dice, "1d20+5 [+3 DEX,
+ * +2 prof]" and "1d20+4+1d4+2 [+6 attack]". Any other is read as a part,
+ * "1d20+5 [+ 2 Archery]", and so is every number in brackets behind a sign,
+ * behind a word, "1d20+4 DEX [+4 bless]", or behind a number that is no part
+ * of the sum, "vs DC 5 [+5 bless]", and in those with a damage type, with a
+ * word that says to add it, or with none to say what it is. Dice and a mode
+ * count wherever they stand.
  */
 function explains(before: string, noted: string): boolean {
   const signed = [...noted.matchAll(SIGNED_NUMBER)].map(([, sign, digits]) => (sign === "+" ? 1 : -1) * Number(digits));
@@ -370,13 +377,15 @@ function explains(before: string, noted: string): boolean {
   if ((noted.match(/\p{L}+/gu) ?? []).some((word) => typeWord(word) !== undefined)) return false;
   const last = parseFormula(SUM_LAST.exec(before)?.[0] ?? "");
   if (!last.ok) return false;
+  const own = last.formula.flatMap((term) => (term.kind === "number" ? [term.sign * term.value] : []));
+  if (own.length === 0) return false;
   // "1d8+3 Longsword or 1d10+3" does not roll its last sum.
   const read = rollsFrom(readText(before), (words) => words);
   const sum = formatFormula(last.formula);
   if (!read.ok || !read.rolls.some(({ formula }) => formula === sum || formula.endsWith(`+${sum}`) || formula.endsWith(`-${sum}`))) return false;
-  const own = last.formula.flatMap((term) => (term.kind === "number" ? [term.sign * term.value] : []));
   const total = (numbers: readonly number[]) => numbers.reduce((all, n) => all + n, 0);
-  return (signed.length === 1 && signed[0] === own.at(-1)) || total(signed) === total(own);
+  const ends = last.formula.at(-1)!.kind === "number" ? own.at(-1) : undefined;
+  return (signed.length === 1 && signed[0] === ends) || total(signed) === total(own);
 }
 
 /**

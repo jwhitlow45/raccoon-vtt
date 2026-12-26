@@ -322,6 +322,13 @@ describe("the field", () => {
       ["1d20+5", "[+7 DEX, -2 cover]"],
       ["1d20+3+2", "[+2 prof]"],
       ["1d20+3+2", "[+5 Arcana]"],
+      // The whole sum, whatever dice stand between its numbers.
+      ["1d20+4+1d4+2", "[+6 attack modifier]"],
+      ["1d20+4+1d4+2", "[+4 DEX, +2 bless]"],
+      ["1d20+4+1d4+2", "[+2 bless]"],
+      ["1d20+5+1d4", "[+5 Arcana]"],
+      ["3+1d20+2", "[+5 Arcana]"],
+      ["1d20+3-1d4+2", "[+5 Arcana]"],
     ];
     for (const [dice, remark] of remarks) {
       const [plain, noted] = [sentFor(dice)!, sentFor(`${dice} ${remark}`)];
@@ -353,18 +360,28 @@ describe("the field", () => {
       ["1d20+5 [+5 Arcana] [+5 bless]", "1d20+5+5"],
       ["1d20 plus 5 [+5 Arcana]", "1d20+5+5"],
       ["1d20+4 [plus 4 from Bardic Inspiration]", "1d20+4+4"],
+      ["1d20+4 [+4 extra from Bardic Inspiration]", "1d20+4+4"],
+      ["1d20+4 [an additional +4 from bless]", "1d20+4+4"],
+      ["1d20+4+1d4+2 [+4 bless]", "1d20+4+1d4+2+4"],
+      ["1d20+4+1d4 [+7 bless]", "1d20+4+1d4+7"],
+      ["1d20+5 vs DC 5 +1d4+2 [+7 bless]", "1d20+5+1d4+2+7"],
+      ["1d20+4 DEX +1d4+2 [+6 bless]", "1d20+4+1d4+2+6"],
       // A number that is no part of the sum is not the one repeated.
       ["1d20 [+5 Bardic Inspiration] vs DC 5 [+5 Flash of Genius]", "1d20+5+5"],
       // A magic item's bonus is part of its name, in brackets or not.
       ["1d20+5 [+2 longsword]", "1d20+5"],
     ];
     for (const [text, formula] of added) assert.equal(sentFor(text)?.formula, formula, text);
-    for (const [text, error] of [["1d8+3 slashing [+5 fire]", "Needs dice: 5 Fire"], ["1d20+5 [+5]", "Not understood: +5]"], ["1d20+5 [-5 cover]", "Not understood: -5 cover]"], ["1d20+4 [Bardic Inspiration, add 4]", "Not understood: add 4]"]] as const) assert.deepEqual(typedRolls(text), { ok: false, error }, text);
+    for (const [text, error] of [["1d8+3 slashing [+5 fire]", "Needs dice: 5 Fire"], ["1d20+5 [+5]", "Not understood: +5]"], ["1d20+5 [-5 cover]", "Not understood: -5 cover]"], ["1d20+4 [Bardic Inspiration, add 4]", "Not understood: add 4]"], ["1d20+1d4 [+4 bless, -4 bane]", "Not understood: -4 bane]"]] as const) assert.deepEqual(typedRolls(text), { ok: false, error }, text);
     // The brackets are about the part they follow.
     const parts: [string, string[]][] = [
       ["1d8+3 slashing + 1d6 [+2 fire]", ["1d8+3 slashing", "1d6 fire"]],
       ["1d8+4 slashing + 1d6 fire [+4 CHA]", ["1d8+4 slashing", "1d6+4 fire"]],
       ["1d8+4 slashing + 1d6+2 fire [+6 CHA]", ["1d8+4 slashing", "1d6+2+6 fire"]],
+      ["1d8+4 slashing + 1d6+4+1d4+2 fire [+6 CHA]", ["1d8+4 slashing", "1d6+4+1d4+2 fire"]],
+      ["2d6 fire, 3 + 1d6+2 cold [+5 CHA]", ["2d6 fire", "3+1d6+2 cold"]],
+      ["2d6 fire + 3 + 1d6+4 cold [+7 CHA]", ["2d6+3 fire", "1d6+4+7 cold"]],
+      ["2d6 fire + 3 + 1d6+4 cold [+4 CHA]", ["2d6+3 fire", "1d6+4 cold"]],
       ["1d8+4 slashing + 1d6+2 fire [ +2 CHA ]", ["1d8+4 slashing", "1d6+2 fire"]],
       ["1d8+2 slashing + 1d6 fire longsword +2 [+ 2 bonus]", ["1d8+2 slashing", "1d6+2 fire"]],
     ];
