@@ -57,13 +57,14 @@ export function StartClock(props: { onStart(id: string): void }) {
         <ChooseCards legend="Calendar" value={calendar.kind} options={KIND_OPTIONS} onChange={pickKind} />
         {calendar.kind === "months" ? (
           <EndRow
+            value
             end={
               <Act ref={changeButton} onClick={() => setDialog(calendar)}>
                 Change
               </Act>
             }
           >
-            <span style={{ fontSize: theme.font.body14 }}>{calendarSummary(calendar)}</span>
+            <div style={{ fontSize: theme.font.body14 }}>{calendarSummary(calendar)}</div>
           </EndRow>
         ) : null}
       </Together>

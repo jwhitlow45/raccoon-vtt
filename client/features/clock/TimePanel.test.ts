@@ -87,6 +87,11 @@ describe("the DM's Time", () => {
     assert.match(early, /data-clock-time=""[^>]*>5:40 AM, Dawn</);
   });
 
+  test("the calendar and the two times wrap in the room beside their button, which never goes under them", () => {
+    const html = draw("dm", CLOCK);
+    for (const words of ["data-clock-calendar", "data-clock-daylight"]) assert.match(html, new RegExp(`<div style="flex:1 1 0;min-width:min-content"><div ${words}=""`), words);
+  });
+
   test("the five step buttons are one size in one grid, two by two in a side panel at its usual width, Other amount across its own row (D-261106-095)", () => {
     const html = draw("dm", CLOCK);
     const buttons = steps(html);

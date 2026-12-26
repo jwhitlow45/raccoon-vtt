@@ -130,15 +130,16 @@ function RunningClock(props: { clock: RoomClock; now: number; fight: boolean }) 
         </TurnOn>
       </Part>
       <EndRow
+        value
         end={
           <Act ref={calendarButton} search="time.calendar" onClick={() => setDialog("calendar")}>
             Calendar…
           </Act>
         }
       >
-        <span data-clock-calendar="" style={{ fontSize: theme.font.body14, color: theme.color.textMuted }}>
+        <div data-clock-calendar="" style={{ fontSize: theme.font.body14, color: theme.color.textMuted }}>
           {calendarSummary(clock.calendar)}
-        </span>
+        </div>
       </EndRow>
       <DaylightRow clock={clock} />
       <div style={{ paddingTop: theme.space(4), borderTop: `${theme.line.border}px solid ${theme.color.border}` }}>

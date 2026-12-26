@@ -55,15 +55,16 @@ export function DaylightRow(props: { clock: RoomClock }) {
     <Part title="Dawn and dusk" about={DAYLIGHT_HELP} search="time.daylight">
       {draft === null ? (
         <EndRow
+          value
           end={
             <Act ref={change} onClick={() => setDraft(daylightDraft(clock))}>
               Change
             </Act>
           }
         >
-          <span data-clock-daylight="" style={{ fontSize: theme.font.body14, color: theme.color.textMuted }}>
+          <div data-clock-daylight="" style={{ fontSize: theme.font.body14, color: theme.color.textMuted }}>
             {daylightText(clock)}
-          </span>
+          </div>
         </EndRow>
       ) : (
         <form
