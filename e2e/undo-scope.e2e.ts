@@ -335,6 +335,7 @@ describe("undo-scope batch A", { timeout: 300_000 }, () => {
     await shots.take(dm().page, "undo-scope-discard-confirmation");
     await dmWire.apply({ t: "room.update", settings: { playersApplyDamage: true } });
     const replacement = await settle();
+    await pressSettled();
     await confirm.getByRole("button", { name: "Discard step", exact: true }).click();
     await pastVoice(sheet.getByText("Setup history changed. Check the next change.", { exact: true })).waitFor();
     assert.equal(historyOf(dm().watch)?.setup?.undo.head?.id, replacement.setup?.undo.head?.id);
@@ -357,7 +358,10 @@ describe("undo-scope batch A", { timeout: 300_000 }, () => {
     const count = historyOf(dm().watch)!.setup!.undo.depth;
     await sheet.getByRole("button", { name: "Review step", exact: true }).click();
     await sheet.getByRole("button", { name: "Discard this step…", exact: true }).click();
-    await dm().page.getByRole("dialog", { name: "Discard this step?", exact: true }).getByRole("button", { name: "Discard step", exact: true }).click();
+    const answer = dm().page.getByRole("dialog", { name: "Discard this step?", exact: true }).getByRole("button", { name: "Discard step", exact: true });
+    await answer.waitFor();
+    await pressSettled();
+    await answer.click();
     await pastVoice(sheet.getByText("Discarded this step. The game stays as it is.", { exact: true })).waitFor();
     assert.equal(historyOf(dm().watch)!.setup!.undo.depth, count - 1);
     assert.deepEqual(dm().watch.state, state, "confirmed discard changes no game state or log");

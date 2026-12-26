@@ -4,6 +4,7 @@ import type { HistoryDirection, HistoryHead, HistoryScope } from "#shared/undoCo
 import { Dialog } from "../components/Dialog.tsx";
 import { aboutOf, Act, ActionRow, Leave, Line, Main, Open, Part, Parts, Remove, RemoveDialog, Together } from "../components/kinds/index.ts";
 import { Loading } from "../components/Loading.tsx";
+import { BUILD_ASKING } from "../features/builder/ask.ts";
 import { EndRow } from "../features/dm/EndRow.tsx";
 import { usePreview } from "../features/dm/previewContext.ts";
 import { blockerText, EMPTY_HISTORY, HISTORY_LOADING } from "../state/history.ts";
@@ -15,6 +16,8 @@ export function HistoryDialogs() {
   const ui = useRoomUi();
   return selected ? <SetupHistory scope={selected.scope} direction={selected.direction} onClose={() => ui.openHistory?.(null)} /> : null;
 }
+
+const CONNECT = "Connect to use history.";
 
 /** The same retained-step controls apply to either scope, including a Play refusal. */
 export function SetupHistory(props: { scope?: HistoryScope; direction?: HistoryDirection; onClose(): void }) {
@@ -37,6 +40,8 @@ export function SetupHistory(props: { scope?: HistoryScope; direction?: HistoryD
   // A command on its way shows busy and refuses taps, but keeps its focus, so the sheet's keys stay with Setup history.
   const busy = history.pending > 0;
   const disabled = blocked || busy;
+  // Why the discard question can't be answered with yes for now. It stands meanwhile, or it would go with nothing done and nothing said.
+  const cannot = !connected ? CONNECT : held ? BUILD_ASKING : undefined;
   const title = scope === "setup" ? "Setup history" : "Play history";
 
   useEffect(() => {
@@ -65,7 +70,11 @@ export function SetupHistory(props: { scope?: HistoryScope; direction?: HistoryD
     (body.current?.querySelector<HTMLElement>("button:not(:disabled)") ?? body.current)?.focus();
   });
 
-  if (!dm || preview) return null;
+  if (!dm || preview) {
+    // The question goes with the window, or both would come back unasked.
+    if (discard) setDiscard(null);
+    return null;
+  }
   return (
     <Dialog title={title} phone="sheet" width="sm" onClose={props.onClose}>
       <div
@@ -78,7 +87,7 @@ export function SetupHistory(props: { scope?: HistoryScope; direction?: HistoryD
         <Parts>
           <p style={{ margin: 0 }}>{scope === "setup" ? "Your saved definitions and configuration have their own history. Play and board changes stay in Undo." : "Your play and board changes have their own history. Saved definitions and configuration stay in Setup history."}</p>
           {/* A command on its way shows in the buttons: a line here would push them away under the finger. */}
-          {!connected ? <p role="status" style={{ margin: 0 }}>Connect to use history.</p> : history.ready ? null : <Loading text={HISTORY_LOADING} />}
+          {!connected ? <p role="status" style={{ margin: 0 }}>{CONNECT}</p> : history.ready ? null : <Loading text={HISTORY_LOADING} />}
           {(["undo", "redo"] as const).map((direction) => {
             const head = history.summary?.[scope]?.[direction].head;
             const verb = direction === "undo" ? "Undo" : "Redo";
@@ -151,6 +160,7 @@ export function SetupHistory(props: { scope?: HistoryScope; direction?: HistoryD
               <p style={{ margin: 0 }}>The game stays as it is.</p>
             </div>
           }
+          why={cannot}
           onLeave={() => setDiscard(null)}
           onRemove={() => {
             actions[discard.direction]({ scope, expected: discard.head.id, discard: true, control: `discard-${scope}-${discard.direction}` });
