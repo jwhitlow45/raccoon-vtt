@@ -154,8 +154,8 @@ const IN_CARD = { left: theme.touch, over: theme.space(2), under: theme.space(2)
 
 /** What must be left above a card's foot for "Scroll for more" over it: the card's header and one row, clear of the cue's fade. */
 const CUE_LEFT = 2 * theme.touch + theme.space(2) + SCROLL_FOR_MORE_PX;
-/** No more than this out of view is the air over the foot, and nothing to scroll for. */
-const AIR = theme.space(2);
+/** With no more than half a row out of view, the last row shows and stands cut, and the cue would cover more of it than waits below. */
+const CUE_FROM = theme.touch / 2;
 
 /** What a Foot inside counts for nothing in, such as a part that folds while it is shut: the same as in globals.css. */
 const COUNTS_FOR_NOTHING = "[hidden], [popover]";
@@ -214,7 +214,7 @@ export function Foot(props: { line?: ReactNode; card?: boolean; children: ReactE
       const room = above >= left;
       const cued = card && above >= CUE_LEFT;
       setStays(room);
-      setCue(cued && page.scrollTop + page.clientHeight < page.scrollHeight - AIR);
+      setCue(cued && page.scrollTop + page.clientHeight < page.scrollHeight - CUE_FROM);
       clearOf.set(page, el);
       const clear = room ? height + (cued ? SCROLL_FOR_MORE_PX : 0) : 0;
       page.style.scrollPaddingBottom = clear > 0 ? `${clear}px` : "";

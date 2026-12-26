@@ -101,11 +101,13 @@ test('a card says "Scroll for more" over its foot while rows wait below, until t
   assert.equal(foot.cue(), false, "at its end");
   await foot.scrollTo(0);
   assert.equal(foot.cue(), true);
+  await foot.scrollTo(177);
+  assert.equal(foot.cue(), true, "more than half a row waits");
   foot.leave();
 
   for (const [why, body, card, long] of [
     ["all in view", 300, true, 300],
-    ["only the air over the foot is out of view", 300, true, 308],
+    ["the last row shows, all but its lower half", 300, true, 322],
     ["no room for a row over the cue", CARD_FOOT + 143, true, 500],
     ["a page, whose rows are cut or not", 300, false, 500],
   ] as const) {
