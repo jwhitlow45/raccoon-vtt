@@ -2793,10 +2793,11 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       const boxes: { x: number; y: number; width: number; height: number }[] = [];
       for (const chip of await row.getByRole("group", { name: "Apply to" }).getByRole("button").all()) if (await wholeInReach(chip)) boxes.push((await chip.boundingBox())!);
       const from = (await damage.boundingBox())!;
-      // A spot on the first chip that Damage can be scrolled under.
-      const [left, right] = [Math.max(from.x, boxes[0]?.x ?? Infinity) + 8, Math.min(from.x + from.width, (boxes[0]?.x ?? 0) + (boxes[0]?.width ?? 0)) - 8];
-      assert.ok(left < right, `the case under test: the first chip stands over Damage's column: ${JSON.stringify([from, boxes])}`);
-      const [x, y] = [(left + right) / 2, boxes[0]!.y + boxes[0]!.height / 2];
+      // A spot on a chip that Damage can be scrolled under.
+      const shared = (b: { x: number; width: number }) => [Math.max(from.x, b.x) + 8, Math.min(from.x + from.width, b.x + b.width) - 8] as const;
+      const chip = boxes.find((b) => shared(b)[0] < shared(b)[1]);
+      assert.ok(chip, `the case under test: a chip stands over Damage's column: ${JSON.stringify([from, boxes])}`);
+      const [x, y] = [(shared(chip)[0] + shared(chip)[1]) / 2, chip.y + chip.height / 2];
       await damage.evaluate((el, to) => {
         const { top, height } = el.getBoundingClientRect() as unknown as { top: number; height: number };
         (el.closest("[data-pane-body]") as unknown as { scrollTop: number }).scrollTop += top + height / 2 - to;
