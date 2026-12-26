@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "zustand";
-import { fieldStyle } from "../../components/Field.tsx";
-import { useHeld } from "../../components/Held.tsx";
+import { TypeLong } from "../../components/kinds/index.ts";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { SAVED_VALUE_ATTR } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
@@ -57,7 +56,6 @@ export function NoteField(props: { of: NoteOf; label: string; value: string; row
   const [draft, setDraft, focus, leave, box] = useDraft(value);
   // What the note held where the typing began, null while nobody types.
   const [base, setBase] = useState<string | null>(null);
-  const disabled = useHeld(false);
   const typing = useRef(false);
   const stop = () => {
     typing.current = false;
@@ -81,7 +79,7 @@ export function NoteField(props: { of: NoteOf; label: string; value: string; row
   const changed = base !== null && base !== value && draft !== value;
   return (
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)" }}>
-      <textarea
+      <TypeLong
         ref={box}
         aria-label={label}
         value={draft}
@@ -89,7 +87,6 @@ export function NoteField(props: { of: NoteOf; label: string; value: string; row
         rows={props.rows ?? 3}
         maxLength={props.maxLength}
         placeholder={props.placeholder}
-        disabled={disabled}
         onFocus={focus.onFocus}
         onChange={(e) => {
           if (base === null) setBase(value);
@@ -104,7 +101,6 @@ export function NoteField(props: { of: NoteOf; label: string; value: string; row
         onKeyDown={(e) => {
           if (focus.onKeyDown(e)) stop();
         }}
-        style={{ ...fieldStyle({ disabled }), width: "100%", padding: theme.space(3), resize: "vertical", lineHeight: theme.leading.body }}
       />
       {/* On the page before it has words, or a screen reader would miss them. */}
       <div role="status" style={{ position: "relative", fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.textMuted, marginTop: changed ? theme.space(1) : 0 }}>
