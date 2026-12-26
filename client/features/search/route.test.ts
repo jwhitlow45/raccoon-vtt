@@ -485,6 +485,12 @@ describe("the landing: focus, ring and press (design-v1-qol.md 5, The route)", (
     assert.deepEqual([button.focused, button.clicked], [2, 1]);
   });
 
+  test("an HP entry takes focus in its field, not on the way that is chosen in the frame before it", () => {
+    const [field, chosen] = [fake({ self: true }), fake({ self: true })];
+    assert.equal(landOn(fake({ inside: { "input[data-rest-field]": field, "input:checked": chosen } }), false), field);
+    assert.equal(landOn(fake({ inside: { "input:checked": chosen } }), false), chosen, "any other group keeps to its chosen option");
+  });
+
   test("an action whose control is off is not pressed, and one marked off takes focus", () => {
     for (const off of [fake({ self: true, disabled: true }), fake({ self: true, ariaDisabled: true })]) {
       assert.equal(pressable(off), false);

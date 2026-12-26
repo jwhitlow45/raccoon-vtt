@@ -360,10 +360,13 @@ const OWN_FOCUS = "button, a[href], input, select, textarea, [tabindex]";
 /** What inside a group takes its focus: the first control, never a heading kept out of the tab order. */
 const INNER_FOCUS = 'button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
-/** The element an anchor's focus goes to: the anchor itself, a group's chosen option, or its first control. */
+/** An HP entry's field (features/tokens/HpSection.tsx), where the digits typed after a landing belong. The frame of the ways stands before it with one of them chosen. */
+const HP_FIELD = "input[data-rest-field]";
+
+/** The element an anchor's focus goes to: the anchor itself, an HP entry's field, a group's chosen option, or its first control. */
 export function focusTarget(el: HTMLElement): HTMLElement {
   if (el.matches(OWN_FOCUS)) return el;
-  return el.querySelector<HTMLElement>("input:checked") ?? el.querySelector<HTMLElement>(INNER_FOCUS) ?? el;
+  return el.querySelector<HTMLElement>(HP_FIELD) ?? el.querySelector<HTMLElement>("input:checked") ?? el.querySelector<HTMLElement>(INNER_FOCUS) ?? el;
 }
 
 /** Whether a press would act: an action whose control is off is focused, not pressed, and its own help says why (design-v1-qol.md 5, Acting). */
