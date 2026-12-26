@@ -130,15 +130,15 @@ export function MemberActions(props: { memberId: string; name: string; kind: "dm
       {props.open ? (
         <div id={props.id} role="group" aria-label={`Manage ${name}`} {...question.around}>
           <Together>
-            {/* The one that takes the member away stands at the right end, as every such one does. */}
+            {/* All of them take something away, so they stand together at the right end, as every such one does. */}
             <ActionRow
-              act={
-                <>
+              away={
+                <Acts>
                   {opener("kick")}
                   {props.kind === "dm" ? opener("dm") : null}
-                </>
+                  {opener("remove")}
+                </Acts>
               }
-              away={opener("remove")}
             />
             {asked ? (
               <div ref={question.step} key={asking}>
@@ -173,11 +173,11 @@ export function MemberActions(props: { memberId: string; name: string; kind: "dm
  * the link that lets anyone in is not on a screen the table can see unless
  * the DM means to show it.
  *
- * On the Members page it is what the page is for, so its button is the
- * Main. In the DM panel it acts on the side of play. With `fold` it is the
- * DM panel's Player link, which folds (docs/design/design-v1-panel-groups.md
- * 6.2) and stays mounted while folded, so a link on screen is hidden with it,
- * not fetched again.
+ * Its button is plain on the Members page and in the DM panel alike, since
+ * neither is there for the link alone. With `fold` it is the DM panel's
+ * Player link, which folds (docs/design/design-v1-panel-groups.md 6.2) and
+ * stays mounted while folded, so a link on screen is hidden with it, not
+ * fetched again.
  */
 export function PlayerLinkSection(props: { fold?: { open: boolean; onToggle(): void } }) {
   const roomId = useRoomView((s) => s.roomId);
@@ -212,20 +212,12 @@ export function PlayerLinkSection(props: { fold?: { open: boolean; onToggle(): v
           This room's password was set before the server kept a copy it can show, or the server's key changed since.
           Change the player password once (Menu, then Members), and the player link can be shown here from then on.
         </Notice>
-      ) : props.fold ? (
+      ) : (
         <Line>
-          <Act search="dm.link.show" busy={state.kind === "loading"} busyWords="Loading" onClick={() => void loader.show()}>
+          <Act search={props.fold ? "dm.link.show" : undefined} busy={state.kind === "loading"} busyWords="Loading" onClick={() => void loader.show()}>
             Show the player link
           </Act>
         </Line>
-      ) : (
-        <ActionRow
-          main={
-            <Main busy={state.kind === "loading"} busyWords="Loading" onClick={() => void loader.show()}>
-              Show the player link
-            </Main>
-          }
-        />
       )}
       {askOnly ? <Help>{ASK_ONLY_LINK_NOTE}</Help> : null}
       {state.kind === "error" ? <ErrorText>{state.message}</ErrorText> : null}
