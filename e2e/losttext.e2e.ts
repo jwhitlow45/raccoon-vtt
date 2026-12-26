@@ -207,6 +207,7 @@ describe("raccoon-vtt: two windows that write one text", { timeout: 300_000 }, (
     // The versions say it themselves once they are in sight.
     await toast(dm, "Not saved: Card notes of Thorn.").waitFor({ state: "detached" });
     await shots.take(dm, "lt-note-versions-desk");
+    await pressSettled();
     await panel.getByRole("button", { name: "Keep both" }).click();
     await reads(`${NOTES.replace("spiders", "deep water")}\nAfraid of the dark.`);
     await panel.getByRole("group", { name: "Yours" }).waitFor({ state: "detached" });
@@ -240,6 +241,7 @@ describe("raccoon-vtt: two windows that write one text", { timeout: 300_000 }, (
     const dialog = pat.getByRole("dialog", { name: "Unsaved writing", exact: true });
     await dialog.getByRole("group", { name: "Yours" }).waitFor();
     await shots.take(pat, "lt-unsaved-dialog-phone");
+    await pressSettled();
     await dialog.getByRole("button", { name: "Use yours" }).tap();
     await reads(NOTES.replace("spiders", "the dark"));
     await dialog.waitFor({ state: "detached" });
@@ -280,6 +282,7 @@ describe("raccoon-vtt: two windows that write one text", { timeout: 300_000 }, (
     const dialog = pat.getByRole("dialog", { name: "Unsaved writing", exact: true });
     await dialog.getByText("The page was closed before the room answered. The room does not hold this now.").waitFor();
     await shots.take(pat, "lt-closed-window-phone");
+    await pressSettled();
     await dialog.getByRole("button", { name: "Save yours" }).tap();
     await reads(`${NOTES}\nSnores.`);
     await dialog.waitFor({ state: "detached" });
@@ -300,6 +303,47 @@ describe("raccoon-vtt: two windows that write one text", { timeout: 300_000 }, (
     await reads(`${NOTES}\nSings badly.`);
     assert.equal(await pat.locator("[data-toast]").count(), 0);
     await waitFor("the device to keep nothing", async () => ((await kept(pat)).length === 0 ? true : null));
+  });
+
+  test("lt-5b. written with no connection and no room on the device: Unsaved writing has it meanwhile, and closing the page asks first", async () => {
+    const { field } = await notesOf(pat);
+    await offline(patContext, pat, patConsole);
+    // Every write fails as on a full device, until `full` is false.
+    const device = (full: boolean) =>
+      pat.evaluate((full) => {
+        const { prototype } = (globalThis as unknown as { Storage: { prototype: { setItem(...entry: string[]): void; was?(...entry: string[]): void } } }).Storage;
+        prototype.was ??= prototype.setItem;
+        prototype.setItem = full
+          ? () => {
+              throw new Error("full");
+            }
+          : prototype.was;
+      }, full);
+    await device(true);
+    await field.fill(`${NOTES}\nHums.`);
+    await field.blur();
+    const menu = pat.locator('dialog[data-rvtt-sheet][aria-label="Menu"]');
+    await panels(pat, "Menu", menu);
+    const row = menu.getByRole("button", { name: /^Unsaved writing/ });
+    await row.tap();
+    const dialog = pat.getByRole("dialog", { name: "Unsaved writing", exact: true });
+    await dialog.getByText("The room has not answered yet. This device could not store it. It is only on this page.").waitFor();
+    await dialog.getByRole("button", { name: "Copy yours" }).waitFor();
+    assert.equal(await dialog.getByRole("button", { name: "Discard yours" }).count(), 0, "it is on its way");
+    await shots.take(pat, "lt-loose-phone");
+    const asks = pat.waitForEvent("dialog");
+    await pat.close({ runBeforeUnload: true });
+    const question = await asks;
+    assert.equal(question.type(), "beforeunload");
+    await question.dismiss();
+    await device(false);
+    await patContext.setOffline(false);
+    await connected(pat);
+    patConsole.expectSocketFailures = false;
+    await reads(`${NOTES}\nHums.`);
+    await dialog.waitFor({ state: "detached" });
+    await row.waitFor({ state: "detached" });
+    await closeSheets(pat);
   });
 
   test("lt-6. two open Classes sheets: the second Save keeps the first one's class", async () => {
@@ -380,6 +424,7 @@ describe("raccoon-vtt: two windows that write one text", { timeout: 300_000 }, (
     await again.getByRole("button", { name: "Back to editing" }).click();
     assert.equal(await again.getByRole("textbox", { name: "Text 1" }).inputValue(), "The crypt is below the inn.\n\nNobody goes there after dark.");
     await again.getByRole("button", { name: "Save", exact: true }).click();
+    await pressSettled();
     await again.getByRole("button", { name: "Use yours" }).click();
     await again.waitFor({ state: "detached" });
     await waitFor("the version chosen", () => (texts()?.[0]?.includes("the inn") ? true : null));
@@ -422,6 +467,7 @@ describe("raccoon-vtt: two windows that write one text", { timeout: 300_000 }, (
     await editor.getByRole("button", { name: "Save", exact: true }).tap();
     await editor.getByRole("heading", { name: "AC" }).waitFor();
     await shots.take(pat, "lt-block-versions-phone");
+    await pressSettled();
     await editor.getByRole("button", { name: "Use yours" }).tap();
     await editor.waitFor({ state: "detached" });
     const block = () => dmSocket.state?.companionBlocks?.[owl];
