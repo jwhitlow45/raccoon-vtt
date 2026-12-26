@@ -4,7 +4,7 @@ import { describe, test } from "node:test";
 import { createStore } from "zustand/vanilla";
 import type { NamedRoll } from "#shared/dice/bonus.ts";
 import type { LogEntry, RoomState } from "#shared/model.ts";
-import { actor, character, customMonster, DM, entry, room, token } from "#shared/testutil.ts";
+import { actor, character, customMonster, DM, effect, entry, room, token } from "#shared/testutil.ts";
 import { turnParticipants } from "./logic.ts";
 
 // alerts.ts reads the parts gate, a .tsx module, so it loads after the register hooks.
@@ -216,6 +216,16 @@ describe("AttackRows", () => {
     assert.match(html, /aria-label="Attack, Bite"[^>]*><span[^>]*>Attack</, "Attack, named as in the panel");
     assert.match(html, /aria-label="Damage, Bite"/);
     assert.doesNotMatch(html, /data-card-result/, "nothing rolled this turn");
+  });
+
+  test("a condition that bears on every attack is said once over them in plain sight, as the Dice panel's group says it (LP103-DIS-HINT)", () => {
+    const view = table();
+    view.tokens.m1 = { ...view.tokens.m1!, actor: { inline: actor({ monsterId: "lurker", effects: [effect("fx1", { key: "poisoned" })] }) } };
+    const html = render(null, { view });
+    const seen = html.replace(/<[^>]*>/g, "|");
+    assert.match(seen, /\|Attacks Dis: Poisoned\|/);
+    assert.ok(html.indexOf("Attacks Dis: Poisoned") < html.indexOf(">Bite<"), "over the rows");
+    assert.doesNotMatch(render(null), /Attacks Dis|Attacks Adv/, "with nothing to say there is no line");
   });
 
   test("this turn's hit shows under the row, 17 to hit and 7 Piercing damage, with Apply to naming Thorn", () => {

@@ -1372,8 +1372,12 @@ function CardAttacks(props: Shown) {
   const { ctx } = useCtx(props);
   const rows = cardAttacks(ctx.rolls.named);
   if (rows.length === 0) return null;
+  // The buttons leave out what bears on every attack, as in the Dice panel, so the card says it over them as the panel's group does.
+  const presetOf = (test: D20Test) => presetFor(ctx.dice, ctx.creature, test, { rolls: ctx.rolls });
+  const note = attacksLine(presetOf({ kind: "attack" }), rows.map((r) => ({ name: r.name, preset: presetOf(attackTest(r)) })));
   return (
     <div role="group" aria-label={`${props.name}'s attacks`} data-card-attacks="" style={ROWS}>
+      {note ? <Help>{note}</Help> : null}
       {rows.map((r) => (
         <NamedRow key={r.key} ctx={ctx} named={r} />
       ))}
