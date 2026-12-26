@@ -14,6 +14,7 @@ import type { CorrectionLogEvent, HistoryMessage } from "#shared/undoContract.ts
 import { ConsoleWatch, Shots, SocketWatch, openSideTab, pickTool, startServer, untilReady, waitFor, type Server } from "./harness.ts";
 import { UndoWire, historyOf, openMenu, playControl, setupHistory } from "./helpers/undoScope.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
+import { dismissToasts } from "./helpers/toasts.ts";
 import { pastVoice } from "./helpers/voice.ts";
 
 const PORT = Number(process.env.E2E_PORT ?? 3100) + 4;
@@ -248,6 +249,8 @@ describe("undo-scope batch A", { timeout: 300_000 }, () => {
     await clickPlay("undo");
     sheet = await clickSetup("undo");
     await closeSheet();
+    // An older toast that goes moves those under it, and a toast that has just moved takes no press, so the refusal comes alone.
+    await dismissToasts(dm().page);
     await clickPlay("redo");
     const kept = historyOf(dm().watch)!.play.redo.head!;
     assert.equal(kept.retained?.scope, "setup");
