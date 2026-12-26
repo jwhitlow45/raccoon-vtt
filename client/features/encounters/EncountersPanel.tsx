@@ -311,7 +311,6 @@ export function Builder(props: { open: OpenEncounter; srd: SrdList; close: Panel
                     line={m}
                     view={resolve(m)?.view ?? null}
                     loading={"srdId" in m && !props.srd.list}
-                    room={"monsterId" in m}
                     maxCount={m.count + roomLeft(draft)}
                     onCount={(n) => lines.change(line, (monsters, at) => setCount({ ...draft, monsters }, at, n).monsters)}
                     onLair={(on) => lines.change(line, (monsters, at) => setLair({ ...draft, monsters }, at, on).monsters)}
@@ -501,7 +500,6 @@ export function MonsterLine(props: {
   line: SavedEncounterMonster;
   view: StatBlockMonster | null;
   loading: boolean;
-  room: boolean;
   maxCount: number;
   onCount(n: number): void;
   onLair(on: boolean): void;
@@ -510,7 +508,7 @@ export function MonsterLine(props: {
   const { line, view } = props;
   const name = view ? view.name : props.loading ? "Loading…" : "A monster deleted from this room";
   const lair = view ? lairHelp(view) : null;
-  const detail = [view ? `CR ${view.cr} · ${xpText(lineXp(line, view))} each` : null, props.room ? "This room" : null].filter(Boolean).join(" · ");
+  const detail = view ? `CR ${view.cr} · ${xpText(lineXp(line, view))}` : "";
   return (
     <div>
       {/* The number and the bin go under the name together where the name has no room beside them (ENC-LINE-320). */}

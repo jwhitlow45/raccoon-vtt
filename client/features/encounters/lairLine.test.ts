@@ -24,7 +24,7 @@ const lurker = monsterView(customMonster("lurker", { name: "Cave Lurker", traits
 
 function line(view: ReturnType<typeof monsterView>, inLair = false): string {
   const saved: SavedEncounterMonster = { monsterId: "m1", count: 1, ...(inLair ? { inLair } : {}) };
-  return renderToStaticMarkup(createElement(MonsterLine, { id: "row", line: saved, view, loading: false, room: true, maxCount: 20, onCount: () => {}, onLair: () => {}, onRemove: () => {} }));
+  return renderToStaticMarkup(createElement(MonsterLine, { id: "row", line: saved, view, loading: false, maxCount: 20, onCount: () => {}, onLair: () => {}, onRemove: () => {} }));
 }
 
 describe("an encounter's line offers In its lair where its block has a lair, as the place card does (FU33-O1, LAIR-TICK-CARRY)", () => {
@@ -45,9 +45,9 @@ describe("an encounter's line offers In its lair where its block has a lair, as 
     assert.ok(html.includes("Uses the lair&#x27;s legendary uses and XP."));
   });
 
-  test("the XP says it is each creature's, whatever their number", () => {
-    assert.match(line(tyrant), /CR [^<]* XP each · /);
-    assert.match(line(tyrant, true), / · 10,000 XP each · /);
+  test("its second line is the CR and the XP alone, the lair's in its lair", () => {
+    assert.match(line(tyrant), />CR 2 · 450 XP</);
+    assert.match(line(tyrant, true), />CR 2 · 10,000 XP</);
   });
 
   test("a block with no lair offers none, and a line ticked before it lost its lair keeps the box that takes it out", () => {

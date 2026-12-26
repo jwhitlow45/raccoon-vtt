@@ -14,8 +14,8 @@ import { ConsoleWatch, OpSocket, openPage, openSideTab, sideTabName, Shots, Sock
 
 /**
  * The Encounters panel's saved encounter editor at every size: a room
- * monster's line, its "This room" tag and its "CR 2 · 450 XP each", and
- * a room monster with a long name, stay inside the panel at 1440 x 900,
+ * monster's line, with its "CR 2 · 450 XP", and a room monster with a
+ * long name, stay inside the panel at 1440 x 900,
  * 390 x 844 and 320 x 568, at 100% and 130%, and line up, and so does
  * each monster it offers to add. Nothing in the panel runs sideways past
  * its edge (ENC-LINE-320: at 320 x 568 at 130% the line ran past the
@@ -278,7 +278,7 @@ describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 6
     await waitFor("the saved encounters", () => (dmSocket.state?.savedEncounters[run.encounter] && dmSocket.state.savedEncounters[run.horde]) || null);
   });
 
-  test("enc46-2. each line, its tag and its CR and XP stay inside the panel and line up, at 1440 x 900, 390 x 844 and 320 x 568, at 100% and 130%", async () => {
+  test("enc46-2. each line with its CR and XP stays inside the panel and lines up, at 1440 x 900, 390 x 844 and 320 x 568, at 100% and 130%", async () => {
     const lines: string[] = [];
     for (const size of SIZES) {
       for (const scale of SCALES) {

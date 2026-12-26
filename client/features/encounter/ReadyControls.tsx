@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Effect } from "#shared/model.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
-import { aboutOf, Act, Line, Remove, Together, TurnOn, TypeAlone } from "../../components/kinds/index.ts";
+import { aboutOf, Act, ActionRow, Line, Main, Remove, Together, TurnOn, TypeAlone } from "../../components/kinds/index.ts";
 import { Help } from "../../components/Panel.tsx";
 import { useUnsavedInput } from "../../lib/sheetSwipe.ts";
 import { useRoomActions } from "../../state/view.ts";
@@ -43,15 +43,19 @@ export function ReadyControls(props: { answer: ReactionTarget; target: ActorTarg
             Show the trigger to players
           </TurnOn>
         ) : null}
-        <Line>
-          <Act busy={fire.waiting} busyWords="Marking its Reaction used" onClick={() => fire.send(fireOps({ target, effectId: readied.id, answer }))}>
-            It fired: Reaction used
-          </Act>
-          {/* It asks again: a player cannot undo it, and the marker is gone for good. */}
-          <Remove about={aboutOf(target, readied.id)} busy={drop.waiting} busyWords="Dropping it" onRemove={() => drop.send({ t: "actor.effect.remove", target, effectId: readied.id })}>
-            Drop it
-          </Remove>
-        </Line>
+        <ActionRow
+          leave={
+            // The way out here, and still a Remove, which asks again: a player cannot undo it, and the marker is gone for good.
+            <Remove quiet about={aboutOf(target, readied.id)} busy={drop.waiting} busyWords="Dropping it" onRemove={() => drop.send({ t: "actor.effect.remove", target, effectId: readied.id })}>
+              Drop it
+            </Remove>
+          }
+          main={
+            <Main busy={fire.waiting} busyWords="Marking its Reaction used" onClick={() => fire.send(fireOps({ target, effectId: readied.id, answer }))}>
+              It fired: Reaction used
+            </Main>
+          }
+        />
       </Together>
     );
   }
