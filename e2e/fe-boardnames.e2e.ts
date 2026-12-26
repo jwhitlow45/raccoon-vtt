@@ -8,7 +8,7 @@ import { flatHeights, isometric, pickWalk, toView, toWorld } from "../client/lib
 import { mapCanvasBox, openSideTab, pickTool, readCamera, restingCamera, waitFor } from "./harness.ts";
 import { outlinerRow } from "./helpers/outliner.ts";
 import { actor, assertNoConsoleErrors, browser, chrome, closeAll, createRoom, dm, dmContext, dmSocket, openBrowsers, ops, player, playerCdp, playerSocket, run, server, setUp, shots, sidePanelChoice, type Rect } from "./bardockRoom.ts";
-import { openView } from "./helpers/viewMenu.ts";
+import { openView, shownFloor } from "./helpers/viewMenu.ts";
 
 /**
  * The view a scene opens on and the names on it (client/canvas/firstView.ts,
@@ -134,7 +134,7 @@ async function shownCamera(page: Page): Promise<{ x: number; y: number; scale: n
 async function lookIn(page: Page, view: "Top-down" | "Isometric"): Promise<void> {
   await openView(page);
   const menu = page.getByRole("dialog", { name: "View", exact: true });
-  await menu.getByRole("radio", { name: view }).check();
+  await menu.getByRole("radio", { name: view, exact: true }).check();
   await page.keyboard.press("Escape");
   await menu.waitFor({ state: "detached" });
   await shownCamera(page);
@@ -194,8 +194,8 @@ async function pairFollowing(tv: Page): Promise<void> {
   await tv.getByRole("menu").waitFor({ state: "detached" });
 }
 
-/** The floor a page shows, by its Floor button. */
-const showsFloor = (page: Page, floor: string) => page.locator(`[data-floors="button"][aria-label^="Floor: ${floor}."]`).first().waitFor();
+/** Waits until a page shows the floor. */
+const showsFloor = (page: Page, floor: string) => waitFor(`${floor} shown`, async () => ((await shownFloor(page)) === floor ? true : null));
 
 /** "Camera follows the turn", as the DM's page reads it when it next loads. */
 const followTurn = (on: boolean) => dm.evaluate((v) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.followTurn", v), on ? "on" : "off");
@@ -549,13 +549,12 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
       await open(dm, scenes.keep, PHONE);
       await viewChoice(dm, "isometric");
       const opened = await shownCamera(dm);
-      const floor = (name: string) => waitFor(`${name} shown`, async () => (((await dm.locator('[data-floors="button"]').first().getAttribute("aria-label")) ?? "").startsWith(`Floor: ${name}.`) ? true : null));
-      await floor("Ground floor");
+      await showsFloor(dm, "Ground floor");
       await dm.keyboard.press("]");
-      await floor("Loft");
+      await showsFloor(dm, "Loft");
       assert.deepEqual(await shownCamera(dm), opened);
       await dm.keyboard.press("[");
-      await floor("Ground floor");
+      await showsFloor(dm, "Ground floor");
       assert.deepEqual(await shownCamera(dm), opened);
     } finally {
       await viewChoice(dm, null);

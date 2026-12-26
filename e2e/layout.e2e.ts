@@ -2390,7 +2390,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     await showsAt(desk, 2, `on ${width} x ${height}`);
   }
 
-  test("sh-a. at 200% on a laptop's window every DM tool stays on the toolbar, with the options in a row above it where the map can spare one: 1440 x 790, 1440 x 720 and 1536 x 730 stack, 1920 x 1080 floats, and 1366 x 657 and 1280 x 610 keep the pair. Tab reaches each tool, then Setup tools, Chat and Panels, and Enter on Setup tools shows its five tiles", async () => {
+  test("sh-a. at 200% on a laptop's window every DM tool stays on the toolbar, with the options in a row above it where the map can spare one: 1440 x 790, 1440 x 720 and 1536 x 730 stack, 1920 x 1080 floats, and 1366 x 657 and 1280 x 610 keep the pair. Tab reaches each tool, then Setup tools and Panels, and Enter on Setup tools shows its five tiles", async () => {
     try {
       for (const { width, height, map, arrangement } of [
         { width: 1440, height: 790, map: 229, arrangement: "stacked" },

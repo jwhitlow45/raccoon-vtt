@@ -259,38 +259,51 @@ describe("chat: messages one tap away, and answers to one person", { concurrency
   test("chat-1a. every member's top bar ends in a button for messages, down to a phone 320 px wide at 130%, whose count moves nothing and stands nowhere else", async () => {
     const { page } = pat;
     await chatButton(page).waitFor();
-    for (const [size, at] of [[UPRIGHT, "390 x 844"], [SIDEWAYS, "844 x 390"], [SMALL, "320 x 568"]] as const) {
-      await page.setViewportSize(size);
-      await waitFor(`the bar laid out at ${at}`, async () => ((await chatButton(page).boundingBox())!.x > size.width - 60 ? true : null));
-      await standsLast(page, `Pat at ${at}`);
-      assert.deepEqual(alignmentLines(await measureAlignment(bar(page)), `the top bar at ${at}`), []);
+    try {
+      // Within the new width at both ends: the wider layout before it has the button past the first alone.
+      const laidOut = (size: { width: number }) =>
+        waitFor(`the bar laid out ${size.width} px wide`, async () => {
+          const { x } = (await chatButton(page).boundingBox())!;
+          return x > size.width - 60 && x < size.width ? true : null;
+        });
+      for (const [size, at] of [[UPRIGHT, "390 x 844"], [SIDEWAYS, "844 x 390"], [SMALL, "320 x 568"]] as const) {
+        await page.setViewportSize(size);
+        await laidOut(size);
+        await standsLast(page, `Pat at ${at}`);
+        assert.deepEqual(alignmentLines(await measureAlignment(bar(page)), `the top bar at ${at}`), []);
+      }
+      await page.setViewportSize(UPRIGHT);
+      await laidOut(UPRIGHT);
+      const before = await barBoxes(page);
+      await ops.send({ t: "log.chat", text: "Welcome, all." });
+      await counted(page, 1);
+      assert.deepEqual(await barBoxes(page), before, "the count moved something in the bar");
+      assert.doesNotMatch((await panelsButton(page).textContent()) ?? "", /unread|\d/, "Panels counts the message too");
+      assert.deepEqual(alignmentLines(await measureAlignment(bar(page)), "the top bar with a count"), []);
+      await shots.take(page, "chat-1-button-upright");
+      assert.deepEqual(await lastPanels(page), [CHAT, "Menu"], "its tile stands beside Menu, with no count of its own");
+      await chatButton(page).tap();
+      await sheetOf(page).waitFor();
+      await waitFor("the button pressed", async () => ((await chatButton(page).getAttribute("aria-pressed")) === "true" ? true : null));
+      await counted(page, 0);
+      await newest(page, "Welcome, all.");
+      await shots.take(page, "chat-1-open-upright");
+      await chatButton(page).tap();
+      await sheetOf(page).waitFor({ state: "detached" });
+      assert.equal(await chatButton(page).getAttribute("aria-pressed"), "false");
+      // By a key its sheet takes focus on its title, so Tab goes on into it.
+      await chatButton(page).focus();
+      await page.keyboard.press("Enter");
+      await sheetOf(page).waitFor();
+      await waitFor("focus on the sheet's title", async () => ((await focused(sheetOf(page).getByRole("heading", { name: CHAT, exact: true }))) ? true : null));
+      await sheetOf(page).getByRole("button", { name: `Close ${CHAT}` }).tap();
+      await sheetOf(page).waitFor({ state: "detached" });
+    } finally {
+      // The steps after it start from the upright phone with nothing open, whatever became of this one.
+      await page.setViewportSize(UPRIGHT);
+      if (await sheetOf(page).isVisible()) await sheetOf(page).getByRole("button", { name: `Close ${CHAT}` }).tap();
+      await sheetOf(page).waitFor({ state: "detached" });
     }
-    await page.setViewportSize(UPRIGHT);
-    await waitFor("the bar upright again", async () => ((await chatButton(page).boundingBox())!.x > UPRIGHT.width - 60 && (await chatButton(page).boundingBox())!.x < UPRIGHT.width ? true : null));
-    const before = await barBoxes(page);
-    await ops.send({ t: "log.chat", text: "Welcome, all." });
-    await counted(page, 1);
-    assert.deepEqual(await barBoxes(page), before, "the count moved something in the bar");
-    assert.doesNotMatch((await panelsButton(page).textContent()) ?? "", /unread|\d/, "Panels counts the message too");
-    assert.deepEqual(alignmentLines(await measureAlignment(bar(page)), "the top bar with a count"), []);
-    await shots.take(page, "chat-1-button-upright");
-    assert.deepEqual(await lastPanels(page), [CHAT, "Menu"], "its tile stands beside Menu, with no count of its own");
-    await chatButton(page).tap();
-    await sheetOf(page).waitFor();
-    await waitFor("the button pressed", async () => ((await chatButton(page).getAttribute("aria-pressed")) === "true" ? true : null));
-    await counted(page, 0);
-    await newest(page, "Welcome, all.");
-    await shots.take(page, "chat-1-open-upright");
-    await chatButton(page).tap();
-    await sheetOf(page).waitFor({ state: "detached" });
-    assert.equal(await chatButton(page).getAttribute("aria-pressed"), "false");
-    // By a key its sheet takes focus on its title, so Tab goes on into it.
-    await chatButton(page).focus();
-    await page.keyboard.press("Enter");
-    await sheetOf(page).waitFor();
-    await waitFor("focus on the sheet's title", async () => ((await focused(sheetOf(page).getByRole("heading", { name: CHAT, exact: true }))) ? true : null));
-    await sheetOf(page).getByRole("button", { name: `Close ${CHAT}` }).tap();
-    await sheetOf(page).waitFor({ state: "detached" });
   });
 
   test("chat-1b. a DM's phone has it at 320 px and 130% too, and on a computer neither the tabs nor More counts messages", async () => {

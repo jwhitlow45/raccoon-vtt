@@ -10,6 +10,7 @@ import { mapCanvasBox, ConsoleWatch, openSideTab, OpSocket, pagePoint, pickOptio
 import { previewAs } from "./helpers/groups.ts";
 import { alignmentLines, LIMIT_PX, measureAlignment } from "./helpers/alignment.ts";
 import { pressScene, pressSettled } from "./helpers/pressAgain.ts";
+import { openView, shownView } from "./helpers/viewMenu.ts";
 import { isometric, toView, toWorld, type Turn, type ViewPoint } from "../client/lib/view.ts";
 import type { Op } from "../shared/protocol.ts";
 import { placedOnHex } from "../shared/rules/footprint.ts";
@@ -130,15 +131,6 @@ async function stored(page: Page, key: string): Promise<unknown> {
   return raw === null ? null : JSON.parse(raw);
 }
 
-/** The board's view as the View button names it, and the turn its icon shows: the flip of the diamond (pages/RoomChrome.tsx ISO_FLIP). */
-async function shownView(page: Page): Promise<string> {
-  const button = viewButton(page);
-  const name = (await button.getAttribute("aria-label")) ?? "";
-  const flip = await button.locator("svg").first().evaluate((el) => (el as unknown as { style: { transform: string } }).style.transform);
-  const turn = { "": 0, "scaleY(-1)": 1, "scale(-1, -1)": 2, "scaleX(-1)": 3 }[flip];
-  return name === "View: Isometric" ? `isometric ${turn}` : name === "View: Top-down" ? `top-down${flip ? ` ${flip}` : ""}` : name;
-}
-
 async function untilShown(page: Page, want: string): Promise<void> {
   let seen = "";
   try {
@@ -204,8 +196,7 @@ async function said(page: Page, words: string): Promise<void> {
 }
 
 async function openMenu(page: Page, touch: boolean): Promise<Locator> {
-  if (touch) await viewButton(page).tap();
-  else await viewButton(page).click();
+  await openView(page, touch ? (at) => at.tap() : undefined);
   const menu = viewMenu(page);
   await menu.waitFor();
   await onCheckedRadio(page, menu);

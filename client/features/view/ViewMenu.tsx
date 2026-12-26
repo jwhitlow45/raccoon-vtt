@@ -147,13 +147,14 @@ export function useViewVoice(choice: ViewChoiceState): void {
  * The status's region. One stands beside the View button, and while the
  * menu is open one stands inside it instead, since a phone's sheet is
  * modal and leaves the room's regions out of reach. Each starts empty, so
- * moving it says nothing again.
+ * moving it says nothing again. `shown` marks the view the board shows where
+ * no button is on the bar to name it, for the browser tests.
  */
-export function ViewVoice() {
+export function ViewVoice(props: { shown?: View }) {
   const said = useStore(useScoped(viewVoiceSlot));
   const [from] = useState(said.key);
   return (
-    <div role="status" data-rvtt-view-status="" style={VISUALLY_HIDDEN}>
+    <div role="status" data-rvtt-view-status="" data-view-shown={props.shown && (props.shown.kind === "isometric" ? `isometric ${props.shown.turn}` : "top-down")} style={VISUALLY_HIDDEN}>
       {said.key === from ? null : <span key={said.key}>{said.text}</span>}
     </div>
   );

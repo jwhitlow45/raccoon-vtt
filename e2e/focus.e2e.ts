@@ -481,7 +481,7 @@ describe("raccoon-vtt: where focus goes as layers open and close", { timeout: 60
     await more.focus();
     await dm.keyboard.press("Enter");
     // Two panels stands above the panels as a choice of its own, so the first panel is where the menu starts.
-    await focusIs(dm, "focus on the menu's first panel", (f) => f.menu === "More panels" && f.name === "Journal");
+    await focusIs(dm, "focus on the menu's first panel", (f) => f.menu === "More panels" && f.name === "Areas");
     await dm.keyboard.press("Escape");
     await focusIs(dm, "Escape: back on More", (f) => f.tab && f.menu === null);
     await more.click();

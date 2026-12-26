@@ -426,7 +426,7 @@ export function ViewButton(props: { onOpen?(open: boolean): void; folded?: boole
   useViewVoice(choice);
   useWeatherVoice();
   const wide = useLayoutSize().width >= theme.layout.wideMinWidth;
-  if (props.folded) return <ViewVoice />;
+  if (props.folded) return <ViewVoice shown={choice.shown} />;
   // No tuck into the bar's padding, as the last button has: Fit always follows it, and a phone's 6 px gap would leave the two overlapping.
   return (
     <span style={{ flex: "none", display: "flex" }}>

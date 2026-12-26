@@ -8,6 +8,7 @@ import { chromium, type Browser, type BrowserContext, type Page } from "playwrig
 import { uuidv7 } from "#shared/ids.ts";
 import { ConsoleWatch, OpSocket, Shots, SocketWatch, sleep, startServer, waitFor, type Server } from "./harness.ts";
 import { depth, K, type Turn } from "../client/lib/view.ts";
+import { shownView } from "./helpers/viewMenu.ts";
 
 /**
  * The floors below in Isometric (docs/design/design-v1-floors.md phase 4,
@@ -132,7 +133,7 @@ async function isoOn(page: Page, turn: Turn): Promise<void> {
     hook.pick("isometric");
     hook.turn(t);
   }, turn);
-  await waitFor(`isometric ${turn}`, async () => ((await page.getByRole("button", { name: "View: Isometric" }).count()) > 0 ? true : null));
+  await waitFor(`isometric ${turn}`, async () => ((await shownView(page)) === `isometric ${turn}` ? true : null));
 }
 
 /** The floor a page shows, by its Floor button's name, pressing the floor keys until it is the one asked for. */

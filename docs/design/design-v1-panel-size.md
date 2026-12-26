@@ -214,7 +214,7 @@ A throwaway prototype on `e58995ac` (a patch kept outside the repository, nothin
 
 Built in three lanes as section 10 plans: PS-A the width, PS-B the sheet, PS-C the alignment sweep and the docs. Where the build went its own way:
 
-- **pw-6** (D-261102-988): at 1440 a 640 panel leaves an 800 px bar, where the clock's chip and the DM chip's name give way but Full screen and the Phase menu keep their room. The test checks those two at 1440, and Full screen and the Phase menu at 1280, where they go too. Every step comes back after Reset width, a double-click and S.
+- **pw-6** (D-261102-988): at 1440 a 640 panel leaves an 800 px bar, where the clock's chip and the DM chip's name give way but Full screen and the Phase menu keep their room. The test checks those two at 1440, and Full screen and the Phase menu at 1340, where they go too. Every step comes back after Reset width, a double-click and S.
 - **The stored form** (D-261102-985): the default is written as an empty string, which the parse reads as `null`, since the shared `setting` always writes its format. The parse floors before it compares, so "360.5" reads as the default too.
 - **Focus** (D-261102-986): a press on the edge focuses it, so its keys work right after a drag. The accent look on focus follows `lib/inputModality.ts`, and any edge key counts as the keyboard.
 - **View as a player** (D-261102-989): the preview's edge resizes and stores the device's width, as the room's does.

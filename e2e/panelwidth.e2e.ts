@@ -754,15 +754,15 @@ describe("raccoon-vtt: a side panel that resizes, and a sheet with a mouse", { t
     });
 
     test("pa-6. a crowded DM bar gives way as the panel widens and comes back after Reset width, a double-click and S, and a player's chip keys on the bar's width (pw-6)", async () => {
-      // The speaker's 56 px already took a part at 360, as the give-way orders it (docs/design/design-v1-volume.md 10b): the clock's chip at 1440, the DM chip's name and Full screen at 1280.
-      // At 1440 the DM chip's name gives way at 640, and at 1280 the Phase menu.
-      for (const view of [DESK, { width: 1280, height: 900 }]) {
+      // The speaker's 56 px already took a part at 360, as the give-way orders it (docs/design/design-v1-volume.md 10b): the clock's chip at 1440, the DM chip's name and Full screen at 1340.
+      // At 1440 the DM chip's name gives way at 640, and at 1340 the Phase menu, which beside Chat's button has no room at 1280.
+      for (const view of [DESK, { width: 1340, height: 900 }]) {
         const speakerTook = view.width === 1440 ? "clock" : "fullscreen";
         await size(wideDm, view);
         await reloadAt(wideDm, { width: null });
         const wide = await barParts(wideDm);
         if (view.width === 1440) assert.deepEqual(wide, ["dm-name", "fullscreen", "phase"], "the whole bar at 1440 and 360");
-        else assert.deepEqual(wide, ["phase"], "1280 at 360 keeps the Phase menu");
+        else assert.deepEqual(wide, ["phase"], "1340 at 360 keeps the Phase menu");
         await shots.take(wideDm, `pa-6-crowded-${view.width}-360`);
         await dragEdge(wideDm, -400, 12);
         assert.equal(await drawn(wideDm), 640);
@@ -772,7 +772,7 @@ describe("raccoon-vtt: a side panel that resizes, and a sheet with a mouse", { t
         console.log(`pa-6: at ${view.width} the bar holds ${narrow.join(", ") || "none of them"} at 640`);
         assert.ok(!narrow.includes("clock") && !narrow.includes("dm-name"), `${view.width}: the chip and the DM's name give way: ${narrow.join(", ")}`);
         assert.ok(narrow.length < wide.length);
-        if (view.width === 1280) assert.ok(!narrow.includes("fullscreen") && !narrow.includes("phase"), `1280: Full screen and the Phase menu give way: ${narrow.join(", ")}`);
+        if (view.width === 1340) assert.ok(!narrow.includes("fullscreen") && !narrow.includes("phase"), `1340: Full screen and the Phase menu give way: ${narrow.join(", ")}`);
         await resetWidth(wideDm).click();
         await waitFor("each part back after Reset width", async () => ((await barParts(wideDm)).join(",") === wide.join(",") ? true : null), 5_000);
         // S hides the panel and the bar takes the window: each part shows. Shown again at 640, they give way again, and a double-click brings them back.
@@ -795,10 +795,11 @@ describe("raccoon-vtt: a side panel that resizes, and a sheet with a mouse", { t
       }
       await size(wideDm, DESK);
 
-      // Pat's chip: names at 1440 with 640 drawn (a 1160 px rule), the dot at 1300 (1020), and with the panel hidden at 1000 the dot as today.
+      // Pat's chip: names at 1520 with 640 drawn, where the bar holds them beside Chat's button, the dot at 1300, and with the panel hidden at 1000 the dot as today.
+      await size(widePat, { width: 1520, height: 900 });
       await reloadAt(widePat, { width: "640" });
       assert.equal(await drawn(widePat), 640);
-      assert.equal(await chipIsDot(widePat), false, "names at 1440 with 640 drawn");
+      assert.equal(await chipIsDot(widePat), false, "names at 1520 with 640 drawn");
       await size(widePat, { width: 1300, height: 900 });
       assert.equal(await drawn(widePat), 640);
       assert.equal(await chipIsDot(widePat), true, "the dot at 1300 with 640 drawn");
