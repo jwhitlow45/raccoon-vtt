@@ -97,7 +97,7 @@ test("an encounter the room took ahead of its new monster's fresh id is correcte
   }
 });
 
-for (const reloads of ["", ", with a reload between the two", ", with a reload after each of two fresh ids", ", with a reload and no room on the device as the fresh id came"]) {
+for (const reloads of ["", ", with a reload between the two", ", with a reload after each of two fresh ids", ", with a reload and no room on the device as the fresh id came", ", with a reload after each of two fresh ids and no room on the device as the second came"]) {
   test(`a new monster and an encounter with it, both left by a closed window, are saved one after the other and belong together${reloads}`, () => {
     const w = new Window(new Server());
     w.drop();
@@ -113,7 +113,7 @@ for (const reloads of ["", ", with a reload between the two", ", with a reload a
     const named = () => next.unsaved().flatMap((e) => ((e.parts.monsters?.mine ?? []) as { monsterId: string }[]).map((m) => w.server.state.monsters[m.monsterId]?.name));
     assert.deepEqual([Object.keys(state.monsters).length, named()], [1, [undefined]]);
     const theirs = () => settleEdit(next.kept, next, next.unsaved().find((e) => e.target.t === "monster.update") ?? next.unsaved()[0]!, "mine");
-    if (reloads.endsWith("ids")) {
+    if (reloads.includes("two fresh ids")) {
       theirs();
       next.answer();
       next = next.reload();

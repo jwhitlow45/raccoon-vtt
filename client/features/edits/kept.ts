@@ -514,10 +514,11 @@ function noteIds({ place, others }: KeptEdits, given = NO_IDS): Stored[] {
     const full = missing.filter(([old, now]) => !takes(() => storage.setItem(notes + old, JSON.stringify({ at: Date.now(), now }))));
     // One may be there for another's sake alone, so each that goes may be the last to need the next.
     for (let idle; (idle = entriesOf(storage, notes).find((name) => !named(name.slice(notes.length)))); ) storage.removeItem(idle);
-    return others.filter((e) => full.some(([old]) => storage.getItem(nameOf(place, e.edit.id, e.rev))?.includes(old)));
+    // By the ids they have here, since what the device has may name one further back.
+    return full.length === 0 ? [] : others.filter(({ edit }) => full.some(([, now]) => JSON.stringify(edit).includes(now)));
   } catch {
     // Storage that is blocked keeps nothing.
-    return [];
+    return [...others];
   }
 }
 
