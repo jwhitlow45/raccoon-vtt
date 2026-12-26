@@ -45,7 +45,7 @@ import { addToSelection, bringToken, doneSelecting, keepSelected, selectToken, s
 import { canonicalPanelId, panelById } from "../features/panels.ts";
 import { claimShown, toolShown } from "../features/modules/gate.ts";
 import { changesIn } from "../lib/chunkLoad.ts";
-import { crossWide, EMPTY_EPHEMERAL, INITIAL_LOCAL, MAX_REFUSED, withoutBelow, withoutPanel, withoutSheets, withPanel, withPanelList, withSheetExpanded, withSheetHidden, withSidePanelHidden, withSplit, withSplitFits, withSwap, type Ended, type LocalUi, type OnAnswer, type OnRemint, type OpAnswer, type OpRefusal, type PanelHow, type PendingOp, type ReloadHeld, type ReloadHold, type RoomView, type Toast, type ToastAction, type ToastDie, type ToastSends, type UnknownCause, type You, hasButtons, holdsPlace } from "./types.ts";
+import { crossWide, EMPTY_EPHEMERAL, INITIAL_LOCAL, MAX_REFUSED, withoutBelow, withoutPanel, withoutSheets, withPanel, withPanelList, withSheetExpanded, withSheetHidden, withSide, withSidePanelHidden, withSplit, withSplitFits, withSwap, type Ended, type LocalUi, type OnAnswer, type OnRemint, type OpAnswer, type OpRefusal, type PanelHow, type PendingOp, type ReloadHeld, type ReloadHold, type RoomView, type SideStand, type Toast, type ToastAction, type ToastDie, type ToastSends, type UnknownCause, type You, hasButtons, holdsPlace } from "./types.ts";
 
 export type { PendingOp } from "./types.ts";
 
@@ -393,6 +393,8 @@ export type RoomUi = {
   expandSheet(on: boolean): void;
   /** Hides or shows the side panel from 900 px up. Storing the choice is the page's (pages/sidePanel.ts). */
   hideSidePanel(hidden: boolean): void;
+  /** Puts the side panel back as it stood (state/types.ts withSide), as Chat's button does. */
+  placeSide(stand: SideStand): void;
   /** The layout crossed 900 px, wider or narrower (state/types.ts crossWide). */
   crossWide(wide: boolean): void;
   /** View as a player opened over this room, or closed (RoomView.viewingAs). */
@@ -1633,6 +1635,9 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
     },
     hideSidePanel(hidden) {
       setLocal(withSidePanelHidden(get().local, hidden));
+    },
+    placeSide(stand) {
+      setLocal(withSide(get().local, stand));
     },
     crossWide(wide) {
       setLocal(crossWide(get().local, wide));

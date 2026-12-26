@@ -4,7 +4,7 @@ import type { SceneId } from "#shared/model.ts";
 import { realClock, type Clock } from "../../state/timing.ts";
 import { drawnToasts, heldToasts, rewordedToasts, type RoomStore, type RoomUi } from "../../state/store.ts";
 import { addToSelection, bringToken, doneSelecting, keepSelected, selectToken, setMultiSelect, showActions, tapToken } from "../../state/selection.ts";
-import { crossWide, INITIAL_LOCAL, withoutBelow, withoutPanel, withoutSheets, withPanel, withPanelList, withSheetExpanded, withSheetHidden, withSidePanelHidden, withSplit, withSplitFits, withSwap, type RoomActions, type RoomView } from "../../state/types.ts";
+import { crossWide, INITIAL_LOCAL, withoutBelow, withoutPanel, withoutSheets, withPanel, withPanelList, withSheetExpanded, withSheetHidden, withSide, withSidePanelHidden, withSplit, withSplitFits, withSwap, type RoomActions, type RoomView } from "../../state/types.ts";
 import { canonicalPanelId, panelById } from "../panels.ts";
 
 /**
@@ -210,6 +210,7 @@ export function createPreview(source: PreviewSource, memberId: string, options: 
     hideSheet: (hidden) => store.setState({ local: withSheetHidden(store.getState().local, hidden) }),
     expandSheet: (on) => store.setState({ local: withSheetExpanded(store.getState().local, on) }),
     hideSidePanel: (hidden) => store.setState({ local: withSidePanelHidden(store.getState().local, hidden) }),
+    placeSide: (stand) => store.setState({ local: withSide(store.getState().local, stand) }),
     crossWide: (wide) => store.setState({ local: crossWide(store.getState().local, wide) }),
     // A preview opens no preview of its own.
     setViewingAs: () => undefined,

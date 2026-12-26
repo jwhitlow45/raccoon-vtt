@@ -156,7 +156,7 @@ import { SideTabs } from "./SideTabs.tsx";
 import { SplitBar } from "./SplitBar.tsx";
 import { readSplit, roomForTwo, sameSplit, ScrollKeep, shareOf, splitPanes, swapFocus, writeSplit, type SplitEntry } from "./splitPanes.ts";
 import { clockLinesShown, playerWaits } from "./timeSound.ts";
-import { leaveChat, type BeforeChat } from "./chatButton.ts";
+import { keepSide, leaveChat, openChat, type ChatMemory, type ChatSide } from "./chatButton.ts";
 import { inModal, ModalSlots, useModalSlot } from "./modalSlot.tsx";
 import { NOTICE_URGENT, noticesIn, noticesRoom, settleNotices } from "./noticesFit.ts";
 import { useLasting } from "./lasting.ts";
@@ -725,15 +725,16 @@ function RoomPage() {
       setPicker(true);
     }
   };
-  // The side panel as it stood before Chat came to it, by whichever way it came.
-  const beforeChat = useRef<BeforeChat | null>(null);
+  // What Chat's button goes back to (pages/chatButton.ts).
+  const chatMemory = useRef<ChatMemory>({ before: null, left: null });
   useLayoutEffect(() => {
-    if (wide && !chatShown) beforeChat.current = { tab: tabId, below: belowId, hidden: sidePanelHidden };
-  }, [wide, chatShown, tabId, belowId, sidePanelHidden]);
+    if (wide) keepSide(chatMemory.current, localNow, chatShown);
+  }, [wide, chatShown, localNow]);
   /*
    * Chat from its button in the top bar. A press opens it, on a phone also
    * where it is the hidden sheet, and a second one takes it away again: a
    * phone's sheet closes, and the side panel goes back to what it showed.
+   * Two presses in a row leave everything as it was, wherever they start.
    * A key's press moves focus on to what it opened, so Tab goes into it. A
    * pointer's leaves focus on the button, so the arrow keys still move the
    * selected token. In place of another sheet it is what opened this one,
@@ -741,11 +742,13 @@ function RoomPage() {
    */
   const toggleChat = (e: ReactMouseEvent<HTMLButtonElement>) => {
     if (chatShown && !wide) return closeSheets();
-    if (chatShown) return leaveChat(ui, () => store.getState().local, CHAT_PANEL, beforeChat.current, (id) => panels.some((p) => p.id === id), INITIAL_LOCAL.tab);
+    const side: ChatSide = { ui, local: () => store.getState().local, chat: CHAT_PANEL, offered: (id) => panels.some((p) => p.id === id), first: INITIAL_LOCAL.tab };
+    if (chatShown) return leaveChat(side, chatMemory.current);
     if (mounted?.id === CHAT_PANEL || (e.detail === 0 && e.currentTarget === document.activeElement)) focusNext.current = { kind: "panel", id: CHAT_PANEL };
     if (sheetOpen) sheetOpener.current = openerNow();
     setChatFromList(false);
-    ui.openPanel(CHAT_PANEL, { pane: "top" });
+    if (wide) openChat(side, chatMemory.current);
+    else ui.openPanel(CHAT_PANEL, { pane: "top" });
   };
   // Android's Back closes the sheet before it leaves the room (lib/backClose.ts).
   const sheetOpen = sheet !== undefined || pickerOpen;

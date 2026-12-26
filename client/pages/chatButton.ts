@@ -1,40 +1,71 @@
 import type { RoomUi } from "../state/store.ts";
-import { twoShow, type LocalUi } from "../state/types.ts";
+import { sideStand, type LocalUi, type SideStand } from "../state/types.ts";
 
-/** The side panel as it last stood without Chat on screen: its top panel, the one under it, and whether it was hidden. */
-export type BeforeChat = Readonly<{ tab: string; below: string | null; hidden: boolean }>;
-
-/** What a second press asks of the side panel, one after another. */
-export type ChatBack = { t: "open"; id: string; pane: "top" | "below" } | { t: "closeBelow" } | { t: "hide" };
-
-/**
- * The next thing that takes Chat off the side panel and puts back what
- * stood there (docs/design/design-v1-qol.md 4, Chat), or null once it is
- * back. Asked again after each step, since a panel that is opened where
- * another stands may move that one to the other pane (state/types.ts
- * `placed`). `offered` says whether the room still has a panel: one that
- * has gone, or no memory at all, as on a page that opened on Chat, gives
- * `first`, the side panel's default tab.
- */
-export function chatBack(local: Pick<LocalUi, "tab" | "below" | "splitFits" | "sidePanelHidden">, chat: string, before: BeforeChat | null, offered: (id: string) => boolean, first: string): ChatBack | null {
-  const usable = (id: string | null | undefined): id is string => id !== null && id !== undefined && id !== chat && offered(id);
-  if (local.tab === chat) return { t: "open", id: usable(before?.tab) ? before.tab : first, pane: "top" };
-  if (twoShow(local) && local.below === chat) {
-    return usable(before?.below) && before.below !== local.tab ? { t: "open", id: before.below, pane: "below" } : { t: "closeBelow" };
-  }
-  return before?.hidden === true && !local.sidePanelHidden ? { t: "hide" } : null;
+/** What this page remembers for Chat's button. */
+export interface ChatMemory {
+  /** The side panel as it last stood without Chat on screen, by whichever way Chat came to it. */
+  before: SideStand | null;
+  /** What a press took Chat off, and what it left there, while nothing has changed since. */
+  left: Readonly<{ from: SideStand; to: SideStand }> | null;
 }
 
-/** Every step of chatBack, one after another. */
-export function leaveChat(ui: Pick<RoomUi, "openPanel" | "splitPanels" | "hideSidePanel">, local: () => LocalUi, chat: string, before: BeforeChat | null, offered: (id: string) => boolean, first: string): void {
-  // Two panels and a hidden side panel take three steps at most. A request that waits on the room's measure changes nothing yet, so the count ends it too.
-  for (let left = 3; left > 0; left--) {
-    const step = chatBack(local(), chat, before, offered, first);
-    if (!step) return;
-    if (step.t === "open") ui.openPanel(step.id, { pane: step.pane });
-    else if (step.t === "closeBelow") ui.splitPanels(false);
-    else ui.hideSidePanel(true);
+/** What a press reads and changes: the room's own side panel, Chat's panel, whether the room still has a panel, and the side panel's default tab. */
+export type ChatSide = Readonly<{ ui: Pick<RoomUi, "openPanel" | "placeSide">; local(): LocalUi; chat: string; offered(id: string): boolean; first: string }>;
+
+const sameSide = (a: SideStand, b: SideStand): boolean => a.tab === b.tab && a.below === b.below && a.sidePanelHidden === b.sidePanelHidden;
+
+/**
+ * Keeps the memory true to the side panel as it was last drawn, with
+ * `shown` for Chat on screen. A hidden side panel first shows without the
+ * panel it was asked for, which waits on its measure (state/types.ts
+ * `pendingOpen`), all before paint: nothing the viewer had.
+ */
+export function keepSide(memory: ChatMemory, local: LocalUi, shown: boolean): void {
+  if (local.pendingOpen !== null) return;
+  if (!shown) memory.before = sideStand(local);
+  if (memory.left && !sameSide(memory.left.to, local)) memory.left = null;
+}
+
+/**
+ * The side panel once Chat has left it (docs/design/design-v1-qol.md 4,
+ * Chat). One that was hidden before Chat came is hidden again with the
+ * panels it held, Chat too where it held Chat, since this device stores
+ * the two (pages/splitPanes.ts). One that was shown gets back what Chat
+ * stands on, and keeps what was opened beside Chat meanwhile. With no
+ * memory, as on a page that opened on Chat, or with a panel that has gone,
+ * the default tab takes Chat's place.
+ */
+export function sideWithoutChat(local: LocalUi, before: SideStand | null, { chat, offered, first }: Pick<ChatSide, "chat" | "offered" | "first">): SideStand {
+  if (before?.sidePanelHidden && offered(before.tab)) return before;
+  const usable = (id: string | null | undefined): id is string => id !== null && id !== undefined && id !== chat && offered(id);
+  let { tab, below } = local;
+  if (tab === chat) {
+    tab = usable(before?.tab) ? before.tab : first;
+    if (below === tab) below = chat;
   }
+  // Kept under a side panel too short for two, Chat is not on screen, and stays.
+  if (below === chat && local.splitFits === true) below = usable(before?.below) && before.below !== tab ? before.below : null;
+  const same = before !== null && before.tab === tab && before.below === below;
+  return { tab, below, panel: same ? before.panel : tab, sidePanelHidden: before?.sidePanelHidden === true };
+}
+
+/** Takes Chat off the side panel. */
+export function leaveChat(side: ChatSide, memory: ChatMemory): void {
+  const from = sideStand(side.local());
+  const to = sideWithoutChat(side.local(), memory.before, side);
+  side.ui.placeSide(to);
+  memory.left = { from, to };
+}
+
+/** Opens Chat on top in the side panel, or, right after the press that took it away, where it was with what stood beside it. */
+export function openChat(side: ChatSide, memory: ChatMemory): void {
+  const { ui, local, chat, offered } = side;
+  const from = memory.left && sameSide(memory.left.to, local()) ? memory.left.from : null;
+  memory.left = null;
+  if (from === null || !offered(from.tab) || (from.below !== null && !offered(from.below))) return ui.openPanel(chat, { pane: "top" });
+  ui.placeSide(from);
+  // Whether two panels still fit is unknown until a hidden side panel shows. Where they do not, one asked for below is the one that shows.
+  if (from.tab !== chat && local().splitFits !== true) ui.openPanel(chat, { pane: "below" });
 }
 
 /** The button's name, which says its count to a screen reader. */

@@ -533,6 +533,18 @@ export function withSidePanelHidden(local: LocalUi, hidden: boolean): LocalUi {
   return local.sidePanelHidden === hidden ? local : { ...local, sidePanelHidden: hidden };
 }
 
+/** The side panel at rest: its two panels, whether it is hidden, and the panel that a turn below 900 px would open as a sheet. */
+export type SideStand = Readonly<Pick<LocalUi, "tab" | "below" | "panel" | "sidePanelHidden">>;
+
+export function sideStand(local: LocalUi): SideStand {
+  return { tab: local.tab, below: local.below, panel: local.panel, sidePanelHidden: local.sidePanelHidden };
+}
+
+/** Puts the side panel back as it stood, in one change, so what this device stores of it (pages/splitPanes.ts) never sees a step between. */
+export function withSide(local: LocalUi, stand: SideStand): LocalUi {
+  return patched(local, { ...stand, pendingOpen: null, sheetExpanded: local.panel === stand.panel && local.sheetExpanded });
+}
+
 /**
  * The layout crossed 900 px. A phone's hidden sheet means nothing beside a
  * side panel, which shows that panel's tab, shown or hidden by its own

@@ -361,6 +361,31 @@ describe("chat: messages one tap away, and answers to one person", { concurrency
     await panel(CHAT).waitFor({ state: "hidden" });
     await desk.getByRole("button", { name: "Panels", exact: true }).click();
     await panel("Journal").waitFor();
+    // Two panels keep both, Chat below among them, and so does what this device stores of them.
+    type Storage = { localStorage: { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void } };
+    const split = () => desk.evaluate(() => JSON.parse((globalThis as unknown as Storage).localStorage.getItem("rvtt.sidePanelSplit") ?? "{}").dm as unknown);
+    await desk.evaluate(() => (globalThis as unknown as Storage).localStorage.setItem("rvtt.sidePanelSplit", JSON.stringify({ dm: { top: "journal", below: "log" } })));
+    await reload(dana);
+    const both = async () => {
+      await panel("Journal").waitFor();
+      await field(desk).waitFor();
+    };
+    await both();
+    await chatButton(desk).click();
+    await field(desk).waitFor({ state: "detached" });
+    await chatButton(desk).click();
+    await both();
+    await desk.getByRole("button", { name: "Hide panels", exact: true }).click();
+    await panel("Journal").waitFor({ state: "hidden" });
+    await chatButton(desk).click();
+    await field(desk).waitFor();
+    await chatButton(desk).click();
+    await desk.getByRole("button", { name: "Panels", exact: true }).waitFor();
+    assert.deepEqual(await split(), { top: "journal", below: "log" }, "two presses changed the pair this device keeps");
+    await desk.getByRole("button", { name: "Panels", exact: true }).click();
+    await both();
+    await desk.evaluate(() => (globalThis as unknown as Storage).localStorage.removeItem("rvtt.sidePanelSplit"));
+    await reload(dana);
 
     const { page } = pat;
     const pressed = async () => [await chatButton(page).getAttribute("aria-pressed"), await panelsButton(page).getAttribute("aria-pressed")];
