@@ -431,11 +431,9 @@ export function reactionIn(panel: Locator): Locator {
   return panel.getByRole("switch", { name: "Reaction used", exact: true });
 }
 
-/** That the line reads: when it clears is its description, with no words under it. */
+/** That the line reads: when it clears stands under its name, and is its description. */
 export async function reactionSays(panel: Locator, when: string): Promise<void> {
-  const used = reactionIn(panel);
-  assert.equal(await used.getAttribute("title"), when);
-  assert.equal(await used.getAttribute("aria-description"), when);
+  await panel.getByRole("switch", { name: "Reaction used", exact: true, description: when }).getByText(when, { exact: true }).waitFor();
 }
 
 /** The HP entry's parts in the page's order, which Tab and a screen reader follow: what a number does, the number, then Apply. */

@@ -96,12 +96,11 @@ function render(state: RoomState, viewer: Viewer, self: { tokenId: string } | { 
 
 describe("the Reaction section as it draws", () => {
   const state = fight();
-  /** When it clears: the tooltip and the description, and no line under the switch, which would push the stat block down. */
-  const hintOf = (markup: string) => {
-    const [title, described] = [/ title="([^"]*)"/, / aria-description="([^"]*)"/].map((at) => at.exec(switchOf(markup))?.[1]);
-    assert.equal(title, described);
-    assert.ok(title && !markup.includes(`>${title}<`), markup);
-    return title;
+  /** When it clears, in the line under the switch's name, which a finger's reader sees too. */
+  const helpOf = (markup: string) => {
+    const id = / aria-describedby="([^"]*)"/.exec(switchOf(markup))?.[1];
+    assert.ok(id, markup);
+    return new RegExp(`id="${id}"[^>]*>(?:<[^>]*>)*([^<]*)`).exec(markup)?.[1];
   };
   const switchOf = (markup: string) => /<button[^>]*role="switch"[^>]*>/.exec(markup)?.[0] ?? "";
 
@@ -109,22 +108,22 @@ describe("the Reaction section as it draws", () => {
     const markup = render(state, DM, { tokenId: "goblin" });
     assert.doesNotMatch(markup, /<h\d/, "one line, with no title over it");
     assert.match(markup, />Reaction used</);
-    assert.equal(hintOf(markup), "Clears at the start of its turn");
+    assert.equal(helpOf(markup), "Clears at the start of its turn");
     assert.match(markup, /role="group" aria-label="It&#x27;s reaction"/);
     assert.match(switchOf(markup), /aria-checked="false"/);
   });
 
   test("a player's own row: in their words, and spent where the row says so", () => {
-    assert.equal(hintOf(render(state, P1, { tokenId: "thornT" })), "Clears at the start of your turn");
+    assert.equal(helpOf(render(state, P1, { tokenId: "thornT" })), "Clears at the start of your turn");
     const lent = render(state, P2, { tokenId: "caraT" });
-    assert.equal(hintOf(lent), "Clears at the start of your turn");
+    assert.equal(helpOf(lent), "Clears at the start of your turn");
     assert.match(switchOf(lent), /aria-checked="true"/);
   });
 
   test("a shared companion's own, for the DM and its owner", () => {
     for (const viewer of [DM, P1]) {
       const markup = render(state, viewer, { tokenId: "skitter" });
-      assert.equal(hintOf(markup), "Its own, which clears when its character&#x27;s turn starts");
+      assert.equal(helpOf(markup), "Its own, which clears when its character&#x27;s turn starts");
       assert.match(switchOf(markup), /aria-checked="true"/);
     }
   });
