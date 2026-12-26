@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { RoomState } from "#shared/model.ts";
+import { MAX_OP_AGE_MS } from "#shared/pendingOps.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { emptyStatBlock } from "#shared/statBlock.ts";
 import { DM, P1 } from "#shared/testutil.ts";
@@ -714,6 +715,55 @@ describe("two windows of one person", () => {
     assert.deepEqual([then, mineOf(device.edits()), device.items.size], [["second"], [], 0]);
     b.look();
     assert.deepEqual(b.unsaved(), []);
+  });
+
+  test("one that sleeps on a correction of what it sent keeps the correction, which the other shows only once that has landed", (t) => {
+    for (const later of ["it lands", "it is too old to come"] as const) {
+      const server = new Server();
+      const device = new Device();
+      const [a, b] = [new Window(server, device), new Window(server, device)];
+      a.save("one\ntwo\nthree\nDana is the traitor");
+      a.save(START);
+      a.frozen = true;
+      b.shows();
+      b.waited();
+      assert.deepEqual([b.unsaved(), b.says(), mineOf(device.edits())], [[], [], [START]], "the room is as they want it");
+      if (later === "it lands") {
+        a.lands();
+        b.hear();
+        assert.deepEqual([server.notes(), mineOf(b.unsaved()), b.says()], ["one\ntwo\nthree\nDana is the traitor", [START], [NOT_SAVED]]);
+        settle(b, "mine");
+        b.answerAll();
+      } else {
+        t.mock.timers.enable({ apis: ["Date"], now: Date.now() + MAX_OP_AGE_MS + 1 });
+        b.look();
+        t.mock.timers.reset();
+      }
+      assert.deepEqual([server.notes(), b.unsaved(), device.items.size], [START, [], 0], later);
+    }
+  });
+
+  test("and keeps it too where a choice of something else leaves it as the room has it", () => {
+    const server = new Server();
+    const device = new Device();
+    const [a, b] = [new Window(server, device), new Window(server, device)];
+    const wolf = (parts: KeptEdit["parts"]) => a.saves(parts, {}, MONSTER, "Stat block Dire Wolf");
+    wolf({ ac: { base: 14, mine: 18 } });
+    wolf({ ac: { base: 18, mine: 14 }, name: { base: "Dire Wolf", mine: "Mine" } });
+    a.frozen = true;
+    server.change({ t: "monster.update", monsterId: "m1", patch: { name: "Theirs" } } as ClientOp);
+    b.hear();
+    b.shows();
+    b.waited();
+    settle(b, "mine");
+    b.answerAll();
+    assert.deepEqual([server.state.monsters.m1!.name, server.state.monsters.m1!.ac, b.unsaved()], ["Mine", 14, []]);
+    a.lands();
+    b.hear();
+    assert.deepEqual([server.state.monsters.m1!.ac, mineOf(b.unsaved(), "ac")], [18, [14]]);
+    settle(b, "mine");
+    b.answerAll();
+    assert.deepEqual([server.state.monsters.m1!.name, server.state.monsters.m1!.ac, device.items.size], ["Mine", 14, 0]);
   });
 
   test("a device that takes nothing leaves it on the page, which says so of each, and takes it once it can", () => {

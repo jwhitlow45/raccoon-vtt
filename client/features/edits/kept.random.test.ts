@@ -64,7 +64,7 @@ const HOUR = 60 * 60_000;
 
 mock.timers.enable({ apis: ["Date"], now: START });
 
-const met = { joined: 0, chose: 0, exposed: 0, undone: 0, woke: 0, lost: 0, expired: 0, topped: 0, gone: 0, made: 0, vanished: 0, loose: 0, fresh: 0, renamed: 0, late: 0, midst: 0 };
+const met = { joined: 0, chose: 0, exposed: 0, undone: 0, woke: 0, lost: 0, expired: 0, topped: 0, gone: 0, made: 0, vanished: 0, loose: 0, fresh: 0, renamed: 0, late: 0, midst: 0, corrected: 0 };
 
 class World {
   readonly server = new Server();
@@ -96,6 +96,8 @@ class World {
   readonly doubled = new Map<string, Asked>();
   /** The tracks a person moved, while that change is on its way. */
   moves: (Asked & { tracks: readonly string[] })[] = [];
+  /** The edits a person let go, or settled by a press that changed all that was on its way. */
+  readonly decided = new Set<string>();
   /** What Unsaved writing drew for a person who presses only later. */
   readonly drawn = new Map<Window, { edit: KeptEdit; room: RoomState }>();
   wasFull = false;
@@ -225,6 +227,16 @@ class World {
     if (ed) this.#type(ed, step, w);
   }
 
+  /** Puts back what stood there before the last save. */
+  regrets(w: Window, step: Step): void {
+    const last = w.kept.store.getState().edits.findLast((e) => e.by === w.kept.me);
+    this.open(w, step);
+    const ed = this.editors.get(w);
+    if (!ed || ed.make || !last || !samePart(last.target, ed.target)) return;
+    for (const [part, p] of Object.entries(last.parts)) if (part in ed.value && p.base !== null) ed.value[part] = structuredClone(p.base);
+    this.save(w);
+  }
+
   save(w: Window): void {
     const ed = this.editors.get(w);
     // Save waits while one is on its way.
@@ -338,6 +350,7 @@ class World {
     this.note(`  ${choice} of ${JSON.stringify(edit.parts)}`);
     met.chose++;
     if (choice === "discard" || isGone(room, edit)) {
+      this.decided.add(edit.id);
       settleEdit(w.kept, w, edit, "discard");
       // Another edit may hold it too. One that sleeps in its window and is settled by now does not count.
       const left = new Set(this.windows.flatMap((x) => {
@@ -355,6 +368,9 @@ class World {
     // A new thing whose own window has it on its way too may come from both, under an id each once the first is too old.
     if (edit.make) for (const word of mine) this.doubled.set(word, { over: false });
     if (parts.sounds) this.moves.push(Object.assign(asked, { tracks: [parts.sounds.base, edit.parts.sounds?.base].flat() as string[] }));
+    const was = w.kept.others.find((e) => e.edit.id === edit.id)?.edit;
+    const corrected = Object.entries(was?.sent ?? {}).filter(([part, sent]) => !samePart(sent, was!.parts[part as SavedPart]!.mine));
+    if (corrected.every(([part]) => part in parts)) this.decided.add(edit.id);
     const becomes = Object.values(parts).map((p) => p.mine);
     this.#consents(room, edit, parts, choice);
     for (const word of without(mine, becomes, written(room as RoomState))) this.#letGo(word);
@@ -410,8 +426,16 @@ class World {
     if (w.waiting.length === 0) return;
     this.#roomIs();
     const before = this.server.state;
+    const { n } = w.waiting[0]!;
+    const own = [...w.kept.own.values()].find((o) => o.n === n);
     w.lands();
     const after = this.server.state;
+    if (before !== after && own?.edit.sent) {
+      const { id, sent, parts } = own.edit;
+      const typedOn = Object.entries(parts).some(([part, { mine }]) => !(part in sent && samePart(sent[part as SavedPart], mine)));
+      if (typedOn) met.corrected++;
+      if (typedOn && own.stored && !this.decided.has(id)) assert.ok(w.device.edits(w.who.memberId).some((e) => e.id === id), "what was typed on top of an op is there as the op lands");
+    }
     for (const at of PLACES) if (entityIn(before, at) !== entityIn(after, at)) this.past.push({ by: w.who.memberId, at, before: entityIn(before, at), after: entityIn(after, at), undone: false });
     this.#roomIs();
   }
@@ -448,6 +472,7 @@ class World {
     if (kind < 42) {
       // The whole of it at once, as people do.
       if (awake) this.open(w, step), this.type(w, step), this.save(w);
+      if (awake && b % 5 === 4) this.regrets(w, step);
       return "writes";
     }
     if (kind < 50) {
@@ -671,12 +696,15 @@ class World {
           w.hear();
         }
       });
+      all((w) => w.hear());
       if (round === 0) for (const save of this.saves) assert.equal(save.ends, 1, `a save of ${save.words} ends`);
       this.editors.clear();
       all((w) => this.settle(w, [0, 0, round, round % 4]));
       if (round > 3 && this.windows.every((w) => w.kept.own.size === 0 && w.unsaved().length === 0)) break;
     }
-    all((w) => w.hear());
+    // What a closed window sent under a correction may land for so long.
+    this.#passes(MAX_OP_AGE_MS + 1);
+    all((w) => w.connect());
     all((w) => w.look());
     this.check();
     assert.deepEqual([[...this.here.items], [...this.there.items]], [[], []], "nothing is left on the devices");

@@ -3,6 +3,7 @@ import type { EditRoom, EditTarget } from "#shared/edits.ts";
 import { uuidv7 } from "#shared/ids.ts";
 import { CHARACTER_CHANGED, EDIT_CHANGED } from "#shared/limits.ts";
 import type { JournalPage, RoomState, Viewer } from "#shared/model.ts";
+import { MAX_OP_AGE_MS } from "#shared/pendingOps.ts";
 import { canApply } from "#shared/permissions.ts";
 import type { ClientOp, Op } from "#shared/protocol.ts";
 import { ownEntry } from "#shared/records.ts";
@@ -38,7 +39,7 @@ export type KeptEdit = {
   readonly id: string;
   /** The window that made it. */
   readonly by: string;
-  /** When it was last typed on, in ms since 1970. */
+  /** When it was last typed on or sent, in ms since 1970. */
   readonly at: number;
   /** What it is, for its writer: "Card notes of Bree". */
   readonly name: string;
@@ -120,6 +121,8 @@ export type KeptEdits = {
   /** The device's edits of other windows, and the windows that gave no answer. */
   others: readonly Stored[];
   readonly closed: Set<string>;
+  /** Those of closed windows whose writer has chosen, but whose op may still undo what they chose (mayLand). */
+  readonly chosen: Set<string>;
   readonly awaited: Set<string>;
   readonly told: Set<string>;
   /** The edits that ask where they were typed, of which no message told. */
@@ -130,7 +133,7 @@ export type KeptEdits = {
 };
 
 export function createKeptEdits(): KeptEdits {
-  return { store: createStore(() => ({ edits: [], loose: new Set<string>(), open: false })), me: uuidv7(), own: new Map(), others: [], closed: new Set(), awaited: new Set(), told: new Set(), untold: new Set(), place: null, timer: undefined };
+  return { store: createStore(() => ({ edits: [], loose: new Set<string>(), open: false })), me: uuidv7(), own: new Map(), others: [], closed: new Set(), chosen: new Set(), awaited: new Set(), told: new Set(), untold: new Set(), place: null, timer: undefined };
 }
 
 export const keptEditsSlot = scopeSlot<KeptEdits>(createKeptEdits, (kept) => clearTimeout(kept.timer));
@@ -223,7 +226,9 @@ function publish(kept: KeptEdits, host: EditHost): void {
   }
   const left = [...kept.own.values()];
   const replaced = new Set(left.flatMap((o) => o.instead.map((e) => e.id)));
-  const theirs = kept.others.flatMap(({ edit: e }) => (!kept.closed.has(e.by) ? [] : e.sent ? { ...e, sent: null, why: CLOSED } : e));
+  const room = host.room.getState().confirmed;
+  const waits = (e: KeptEdit) => room !== null && mayLand(room, e) && (kept.chosen.has(e.id) || holds(room, e));
+  const theirs = kept.others.flatMap(({ edit: e }) => (!kept.closed.has(e.by) || waits(e) ? [] : e.sent ? { ...e, sent: null, why: CLOSED } : e));
   const edits = [...left.map((o) => o.edit), ...theirs].filter((e) => !replaced.has(e.id));
   const asked = unsavedOf(kept.store.getState().edits);
   kept.store.setState({ edits, loose: new Set(left.filter((o) => o.stored?.edit !== o.edit).map((o) => o.edit.id)) });
@@ -263,6 +268,14 @@ function arrived(room: EditRoom, edit: KeptEdit): boolean {
   const { parts, sent } = edit;
   return sent !== null && holds(room, { ...edit, parts: partsFrom(partsOf(parts).flatMap(([part, { base }]) => (part in sent ? [[part, { base, mine: sent[part] }]] : []))) });
 }
+
+/**
+ * Whether what a closed window sent may reach the room yet: that window may
+ * only sleep, and its op goes for so long. An op under what was typed since
+ * would put back what its writer corrected, so the correction is kept until
+ * it is there, also while the room looks as they want it.
+ */
+const mayLand = (room: EditRoom, edit: KeptEdit): boolean => edit.sent !== null && Date.now() - edit.at <= MAX_OP_AGE_MS && !arrived(room, edit);
 
 const opOf = (room: EditRoom, edit: Pick<KeptEdit, "target" | "make">, parts: KeptParts): ClientOp =>
   edit.make ? makeOp(edit.make, valuesOf(parts)) : saveOp(room, edit.target, valuesOf(parts), expectOf(room, edit.target, parts, !!parts.access && wider(parts.access.base as never, parts.access.mine as never)));
@@ -347,7 +360,7 @@ function go(kept: KeptEdits, host: EditHost, own: Own, room: EditRoom | null): v
   own.joined ||= !edit.make && differs(room, edit);
   const op = opOf(room, edit, parts);
   if (!fits(op)) return ask(kept, host, own, own.joined ? TOO_LONG_TOGETHER : NOT_SENT);
-  own.edit = { ...edit, parts, sent: valuesOf(parts) };
+  own.edit = { ...edit, at: Date.now(), parts, sent: valuesOf(parts) };
   own.saves = own.saves.map((save) => ({ ...save, out: true }));
   own.seenOut = edit.seen.length;
   // On the device before it goes.
@@ -487,21 +500,25 @@ export function look(kept: KeptEdits, host: EditHost): void {
   }
   publish(kept, host);
   judge(kept, host);
-  const found = kept.store.getState().edits.filter((e) => e.by !== kept.me && !kept.told.has(e.id));
-  for (const { id } of found) kept.told.add(id);
-  if (found.length > 0) tell(kept, host, found);
 }
 
-/** Lets go of each edit that asks and that the room holds by now. */
+/** Lets go of each edit that asks and that the room holds by now, and tells of those that another window left. */
 export function judge(kept: KeptEdits, host: EditHost): void {
   const room = host.room.getState().confirmed;
   if (!room) return;
-  const landed = ({ edit }: Stored) => kept.closed.has(edit.by) && arrived(room, edit);
-  if (kept.others.some(landed)) {
-    kept.others = kept.others.map((e) => (landed(e) ? { ...e, edit: { ...restOf(e.edit), why: CLOSED } } : e));
+  if (kept.others.length > 0) {
+    kept.others = kept.others.map((e) => {
+      if (!kept.closed.has(e.edit.by) || !arrived(room, e.edit)) return e;
+      kept.chosen.delete(e.edit.id);
+      return { ...e, edit: { ...restOf(e.edit), why: CLOSED } };
+    });
     publish(kept, host);
   }
+  for (const { edit } of kept.others) if (kept.chosen.has(edit.id) && !mayLand(room, edit)) drop(kept, host, edit);
   for (const edit of unsavedOf(kept.store.getState().edits)) if (holds(room, edit)) drop(kept, host, edit);
+  const found = kept.store.getState().edits.filter((e) => e.by !== kept.me && !kept.told.has(e.id));
+  for (const { id } of found) kept.told.add(id);
+  if (found.length > 0) tell(kept, host, found);
 }
 
 function drop(kept: KeptEdits, host: EditHost, edit: KeptEdit): void {
@@ -664,10 +681,15 @@ export function settleEdit(kept: KeptEdits, host: EditHost, edit: KeptEdit, choi
   if (!shown) return;
   // As in `go`: what this page shows may still be on its way.
   const parts = isEmpty(shown) && confirmed ? (chosen(confirmed, edit, choice) ?? edit.parts) : shown;
+  // A correction that this leaves as the room has it waits for the op it corrects.
+  const theirs = kept.others.find((e) => e.edit.id === edit.id)?.edit;
+  const waits = !!theirs && !!confirmed && mayLand(confirmed, theirs) && Object.keys(onTop(theirs)).some((part) => part in theirs.sent! && !(part in parts));
+  if (waits) kept.chosen.add(edit.id);
   if (isEmpty(parts)) {
-    drop(kept, host, edit);
+    if (waits) publish(kept, host);
+    else drop(kept, host, edit);
     return void how.onEnd?.({ kind: "saved", joined: false, edit });
   }
   const page = edit.target.t === "journal.update" ? ownEntry(room.journal, edit.target.pageId) : undefined;
-  saveEdit(kept, host, { name: edit.name, target: edit.target, parts, ...(edit.make ? { make: edit.make } : {}), ...(page ? { seen: pageSeen(page) } : {}) }, how, [edit.id]);
+  saveEdit(kept, host, { name: edit.name, target: edit.target, parts, ...(edit.make ? { make: edit.make } : {}), ...(page ? { seen: pageSeen(page) } : {}) }, how, waits ? [] : [edit.id]);
 }
