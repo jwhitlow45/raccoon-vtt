@@ -282,14 +282,15 @@ function characterOf(state: RoomState, token: Token): Character | undefined {
   return "ref" in token.actor ? ownEntry(state.characters, token.actor.ref) : undefined;
 }
 
+/** A missing list of owners counts as empty here and in ownsCharacter, as in playerOwned below: a player's page asks too, of what is no longer theirs. */
 export function ownsToken(state: RoomState, viewer: Viewer, token: Token): boolean {
-  if (token.ownerIds.includes(viewer.memberId)) return true;
+  if (token.ownerIds?.includes(viewer.memberId)) return true;
   const character = characterOf(state, token);
-  return character !== undefined && character.ownerIds.includes(viewer.memberId);
+  return character !== undefined && ownsCharacter(viewer, character);
 }
 
 export function ownsCharacter(viewer: Viewer, character: Character): boolean {
-  return character.ownerIds.includes(viewer.memberId);
+  return character.ownerIds?.includes(viewer.memberId) ?? false;
 }
 
 /**
