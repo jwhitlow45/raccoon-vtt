@@ -13,7 +13,7 @@ import { distance } from "../search/match.ts";
 import { keepWords, NUMBER_WORD } from "./keepWords.ts";
 import { DAMAGE_WORD } from "./options.ts";
 import { modesAhead, modesApart, modesSaid, signsRead, splitTyped } from "./modePlaces.ts";
-import { AGAINST, AMOUNT, DICE_AMONG, holdsThreat, spacedDice, TABLE_AHEAD } from "./spacedDice.ts";
+import { AGAINST, DICE_AMONG, holdsThreat, spacedDice, TABLE_AHEAD } from "./spacedDice.ts";
 import type { PanelRoll } from "./useDicePanel.ts";
 
 /**
@@ -329,25 +329,51 @@ export const TYPED_CHARS = 200;
 /** Words in quotes. A single one opens after a space and closes before one, since "d'oh" and "O'Brien" hold apostrophes. */
 const QUOTED = /"[^"]+"|\u201c[^\u201d]+\u201d|(?<![\p{L}\p{N}])\u2018(?:[^\u2019]|(?<=\p{L})\u2019(?=\p{L}))+\u2019(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])'(?:[^']|(?<=\p{L})'(?=\p{L}))+'(?![\p{L}\p{N}])/gu;
 /**
- * What stands in a closed pair of brackets, starts with a signed number and
- * holds a letter: "[+5 Arcana]", "<+5 Arcana>". "<" and ">" are signs for
+ * A closed pair of brackets and what stands in it. "<" and ">" are signs for
  * Disadvantage and Advantage too, so there a space stands before the pair and
- * no number after it, as one does in "<+5 if HP> 10". Parentheses hold a
- * remark whatever is in them (noRemarks).
+ * no number after it, as one does in "<+5 if HP> 10". Parentheses at the
+ * end hold a remark whatever is in them (noRemarks).
  */
-const SIGNED = "[+\\-\\u2212]\\s*\\d+";
-const NOTED = `(?<=\\[)\\s*${SIGNED}[^\\]]*(?=\\])|(?<=\\{)\\s*${SIGNED}[^}]*(?=\\})|(?<=\\s<)${SIGNED}[^<>]*(?=>(?!\\s*\\d))`;
-const NAMES = new RegExp(`${QUOTED.source}|(?<noted>${NOTED})`, "gu");
-/** The first of a run of letters nobody types here, each standing for one name (typedText). */
+const BRACKETS = /\[[^[\]]*\]|\{[^{}]*\}|(?<=\s)<(?!\s)[^<>]+>(?!\s*\d)/g;
+/** The first of a run of letters nobody types here, each standing for one name in quotes, or for one remark in brackets (typedText). */
 const NAME_LETTER = 0xa000;
 const NAME_LETTERS = /([\ua000-\ua0ff])\1*/g;
+const REMARK_LETTER = 0xa100;
+const REMARK_LETTERS = /([\ua100-\ua1ff])\1*/g;
 
 type ReadText = { text: string; write?: string; apart?: ReturnType<typeof modesSaid> };
 
-/** Whether a number in brackets only explains the one the dice before it have: it holds words, and neither dice nor a mode, which count wherever they stand. */
+/** A number with a sign or a word for one, which the first group holds where it adds. "+5th level" holds none. */
+const SIGNED_NUMBER = new RegExp(`(?:(\\+|\\b(?:plus|add(?:s|ing)?)\\b)|${DASH}|\\b${SUM_WORD}\\b)\\s*(\\d+(?![\\p{L}\\d])|${NUMBER_WORD}\\b)`, "giu");
+const ANY_DICE = /(?<!\p{L})d\s*[\d%]/iu;
+
+/**
+ * Whether what stands in brackets only says where the number the roll has
+ * comes from: "1d20+5 [+5 Arcana]", "1d20+5 [+3 DEX, +2 prof]". Each
+ * number with a sign in them is one the roll has before them, or together
+ * they are all it has. Any other adds, "1d20+5 [+ 2 Archery]", and so may
+ * one with a damage type, behind a sign, "1d20+5 plus [+5 bless]", or with
+ * no words, which say what it is. Dice and a mode count wherever they stand.
+ */
 function explains(before: string, noted: string): boolean {
-  const dice = /(?<!\p{L})d\s*[\d%]/iu;
-  return /\p{L}/u.test(noted) && !dice.test(noted) && modesSaid(noted).sources.length === 0 && dice.test(before) && before.search(AMOUNT) >= 0;
+  const signed = [...noted.matchAll(SIGNED_NUMBER)].map(([, plus, digits]) => (plus === undefined ? -Number(digits) : Number(digits)));
+  if (signed.length === 0 || !/\p{L}/u.test(noted) || OPERATOR_BEFORE.test(before)) return false;
+  if (ANY_DICE.test(noted) || NEAR_DICE.test(noted) || modesSaid(noted).sources.length > 0) return false;
+  if ((noted.match(/\p{L}+/gu) ?? []).some((word) => typeWord(word) !== undefined)) return false;
+  // What other brackets there add is no number of the roll's own yet.
+  const own = flatNumbers(before.replace(BRACKETS, (words, at: number) => (OPERATOR_BEFORE.test(before.slice(0, at)) ? words : " ")));
+  const sum = (numbers: readonly number[]) => numbers.reduce((total, n) => total + n, 0);
+  return own.length > 0 && (signed.every((n) => own.includes(n)) || sum(signed) === sum(own));
+}
+
+/** The numbers without dice that a roll typed so far adds, its quoted names masked. */
+function flatNumbers(typed: string): number[] {
+  const read = rollsFrom(readText(typed), (words) => words);
+  if (!read.ok) return [];
+  return read.rolls.flatMap((roll) => {
+    const parsed = parseFormula(roll.formula);
+    return parsed.ok ? parsed.formula.flatMap((term) => (term.kind === "number" ? [term.sign * term.value] : [])) : [];
+  });
 }
 
 /**
@@ -358,8 +384,8 @@ function explains(before: string, noted: string): boolean {
  * name, whatever words it holds, so letters stand in for it until `shown`
  * puts it back. A damage type alone in quotes stays one. A number in
  * brackets that says where the roll's own one comes from is part of a name
- * too, "1d20+5 [+5 Arcana]". With none before it, "1d20 [+4 bow]", it is
- * the one to add. Whoever splits a typed text reads this. `apart` holds the modes in front of the dice and
+ * too, "1d20+5 [+5 Arcana]" (`explains`). Whoever splits a typed text reads
+ * this. `apart` holds the modes in front of the dice and
  * the sign at the end, which are no part of `text`: beside a mode behind the
  * dice one would take the other's words, as in "no adv 1d20+5 dis". One
  * alone is said of 1d20.
@@ -368,12 +394,17 @@ function explains(before: string, noted: string): boolean {
  */
 export function typedText(typed: string): ReadText & { either?: ReadText & { ask: string }; shown(words: string): string } {
   const names: string[] = [];
-  const masked = typed.replace(NAMES, (name: string, ...more) => {
-    const { noted } = more.at(-1) as { noted?: string };
-    if (noted === undefined ? typeWord(name.slice(1, -1).trim()) !== undefined : !explains(typed.slice(0, more.at(-3) as number), noted)) return name;
-    if (names.length > 0xff || typed.search(NAME_LETTERS) >= 0) return name;
-    return String.fromCharCode(NAME_LETTER + names.push(name) - 1).repeat(name.length);
-  });
+  const remarks: string[] = [];
+  const taken = typed.search(/[\ua000-\ua1ff]/) >= 0;
+  const mask = (of: string[], letter: number, words: string) => (taken || of.length > 0xff ? words : String.fromCharCode(letter + of.push(words) - 1).repeat(words.length));
+  const quoted = typed.replace(QUOTED, (quote) => (typeWord(quote.slice(1, -1).trim()) !== undefined ? quote : mask(names, NAME_LETTER, quote)));
+  const masked = quoted.replace(BRACKETS, (words, at: number) => (explains(quoted.slice(0, at), words.slice(1, -1)) ? words[0] + mask(remarks, REMARK_LETTER, words.slice(1, -1)) + words.at(-1) : words));
+  const unmask = (of: string[], first: number, letters: RegExp, words: string) => (of.length === 0 ? words : words.replace(letters, (run, letter: string) => of[letter.charCodeAt(0) - first]?.slice(0, run.length) ?? run));
+  return { ...readText(masked), shown: (words) => unmask(names, NAME_LETTER, NAME_LETTERS, unmask(remarks, REMARK_LETTER, REMARK_LETTERS, words)) };
+}
+
+/** The same without its names and remarks, which are masked by now. */
+function readText(masked: string): ReadText & { either?: ReadText & { ask: string } } {
   const front = modesAhead(masked);
   const ahead = front ? modesSaid(front.said) : { sources: [], words: "" };
   const { text, either } = spacedDice(signedText(front?.rest ?? masked));
@@ -382,7 +413,7 @@ export function typedText(typed: string): ReadText & { either?: ReadText & { ask
     const kept = keepWords(text);
     return { ...kept, text: signedText(kept.text), ...(front || last ? { apart: { ...ahead, sources: [...ahead.sources, ...(last ? [last] : [])] } } : {}) };
   };
-  return { ...read(text), ...(either ? { either: { ...read(either.text), ask: either.write } } : {}), shown: (words) => (names.length === 0 ? words : words.replace(NAME_LETTERS, (run, letter: string) => names[letter.charCodeAt(0) - NAME_LETTER]?.slice(0, run.length) ?? run)) };
+  return { ...read(text), ...(either ? { either: { ...read(either.text), ask: either.write } } : {}) };
 }
 
 /** The same for the words after a formula. A number after the dice a save is rolled against is part of what they say: "save vs 4d6 poison minus 3". */
@@ -393,9 +424,12 @@ function signedWords(words: string): string {
 /** Parentheses that hold a part and no remark, right after an operator: "plus (1d4 cold)", "+ (3 bonus)". */
 const PART_IN_REMARK = new RegExp(`^\\(+\\s*(?:(?:[+\\-\\u2212]|${SUM_WORD}\\b)\\s*)?(?:(?:an?|the|my|another)\\s+)?(?:\\d*d(?:\\d|%)|\\d+(?![\\p{L}\\d]))`, "iu");
 const OPERATOR_BEFORE = new RegExp(`(?:\\+|${DASH}|\\b${SUM_WORD})\\s*$`, "i");
-/** Words with their remarks in parentheses blanked, so every place in them stays. */
+/** One remark that typedText masked, with its brackets. */
+const MASKED_REMARK = /[[{<][\ua100-\ua1ff]+[\]}>]/g;
+/** Words with what stands in parentheses, and the remarks in other brackets, blanked, so every place in them stays. */
 function noRemarks(words: string): string {
-  return words.replace(/\([^)]*\)/g, (remark, at: number) => (OPERATOR_BEFORE.test(words.slice(0, at)) && PART_IN_REMARK.test(remark) ? remark.replace(/[()]/g, " ") : " ".repeat(remark.length)));
+  const said = words.replace(MASKED_REMARK, (remark) => " ".repeat(remark.length));
+  return said.replace(/\([^)]*\)/g, (remark, at: number) => (OPERATOR_BEFORE.test(said.slice(0, at)) && PART_IN_REMARK.test(remark) ? remark.replace(/[()]/g, " ") : " ".repeat(remark.length)));
 }
 
 /**
@@ -453,7 +487,8 @@ function holdsMore(words: string, rolled: Formula): boolean {
  * what the roll is for, and all that follows the dice a save is against.
  * Where the name is `alone`, with no part added to the roll, it also keeps
  * one dash inside a word or between two ("ra-1", "Stealth - 2 goblins"),
- * but none before parentheses: "Stealth - (2 cover)" is an amount.
+ * but none before parentheses: "Stealth - (2 cover)" is an amount. So is
+ * one right behind a remark on the roll's number, "[+5 Arcana] - 2 cover".
  */
 function signLeft(words: string, end: number, alone: boolean): number {
   const said = noRemarks(words);
@@ -467,7 +502,7 @@ function signLeft(words: string, end: number, alone: boolean): number {
   const left = [...said.matchAll(SIGN_LEFT)].map((sign) => sign.index).filter((at) => at < Math.min(end, against) && !kept.has(at));
   const [at] = left;
   if (at === undefined) return -1;
-  const joins = /\p{L}-\d$/u.test(said.slice(0, at + 2)) || (/\p{L}/u.test(said.slice(0, at)) && COUNTED.test(said.slice(at)) && !/^(?:[a-z]+|\S)\s*\(/i.test(words.slice(at)));
+  const joins = /\p{L}-\d$/u.test(said.slice(0, at + 2)) || (/\p{L}/u.test(said.slice(0, at)) && COUNTED.test(said.slice(at)) && !/^(?:[a-z]+|\S)\s*\(/i.test(words.slice(at)) && !/[\ua100-\ua1ff][\]}>]\s*$/.test(words.slice(0, at)));
   return alone && left.length === 1 && joins ? -1 : at;
 }
 
@@ -779,9 +814,11 @@ function rollsIn(text: string, shown: (words: string) => string): TypedRolls {
   roll.label = label;
   // "1d20+5 save vs fire" is no damage, nor is one "vs 8d6 fire damage", and a roll with a type takes no Advantage when it is repeated (modeRepeat).
   const test = isTest(read.formula);
-  const type = test && (label.search(DICE_AMONG) >= 0 || !DAMAGE_WORD.test(label)) ? undefined : wordsType(label);
+  // "slashing [+4 STR]" is a slashing roll, with a remark on its number.
+  const named = shown(read.words.replace(MASKED_REMARK, " "));
+  const type = test && (label.search(DICE_AMONG) >= 0 || !DAMAGE_WORD.test(label)) ? undefined : wordsType(named);
   if (type) roll.type = type;
-  const near = type || (test && !DAMAGE_WORD.test(label)) ? undefined : askedType(label);
+  const near = type || (test && !DAMAGE_WORD.test(label)) ? undefined : askedType(named);
   return { ok: true, rolls: [roll], ...(near ? { asks: meant(near) } : {}) };
 }
 

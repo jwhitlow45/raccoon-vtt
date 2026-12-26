@@ -310,14 +310,50 @@ describe("the field", () => {
     }
   });
 
-  test("a signed number with a word in square, curly or angle brackets only explains the number the roll has", () => {
-    for (const remark of ["[+5 Arcana]", "{+5 Arcana}", "<+5 Arcana>", "[-5 cover]", "[ +5 INT +2 PB ]"]) {
-      assert.deepEqual(sentFor(`1d20+5 ${remark}`), { formula: "1d20+5", label: remark, sources: [] });
-      assert.deepEqual(sentFor(`1d20 plus 5 ${remark}`), { formula: "1d20+5", label: remark, sources: [] });
-      assert.deepEqual(sentFor(`1d20+5 Arcana ${remark}`), { formula: "1d20+5", label: `Arcana ${remark}`, sources: [] });
-      assert.equal(sentFor(`1d20+5 ${remark} + 1d4`)?.formula, "1d20+5+1d4", "dice after it count");
-      assert.deepEqual(sentFor(`1d20+5 ${remark} adv`), { formula: "1d20+5", label: remark, sources: sentFor("1d20 adv")!.sources });
+  test("a remark in square, curly or angle brackets that repeats the number the roll has adds nothing", () => {
+    const remarks: [string, string][] = [
+      ["1d20+5", "[+5 Arcana]"],
+      ["1d20+5", "{+5 Arcana}"],
+      ["1d20+5", "<+5 Arcana>"],
+      ["1d20 plus 5", "[Arcana +5]"],
+      ["1d20+5", "[ + 5 INT, DC 15 ]"],
+      ["1d20-5", "[-5 cover]"],
+      ["1d20+5", "[+3 DEX, +2 prof]"],
+      ["1d20+5", "[+7 DEX minus 2 cover]"],
+      ["1d20+3+2", "[+2 prof]"],
+      ["1d20+3+2", "[+5 Arcana]"],
+    ];
+    for (const [dice, remark] of remarks) {
+      const [plain, noted] = [sentFor(dice)!, sentFor(`${dice} ${remark}`)];
+      assert.deepEqual([noted?.formula, noted?.label, noted?.sources], [plain.formula, [plain.label, remark].filter(Boolean).join(" "), []], `${dice} ${remark}`);
+      assert.equal(sentFor(`${dice} ${remark} + 1d4`)?.formula, `${plain.formula}+1d4`, "dice after it count");
+      assert.equal(sentFor(`${dice} ${remark} +4 bless`)?.formula, `${plain.formula}+4`, "a number after it counts");
+      for (const cover of ["- 2 cover", "minus 2 cover", "+2"]) assert.deepEqual(typedRolls(`${dice} ${remark} ${cover}`), { ok: false, error: `Not understood: ${cover}` }, "what cannot be read after it is said, as after parentheses");
+      assert.deepEqual(sentFor(`${dice} ${remark} adv`)?.sources, sentFor("1d20 adv")!.sources);
     }
+    assert.deepEqual(sentFor("1d20+5 Arcana [+5 INT]"), { formula: "1d20+5", label: "Arcana [+5 INT]", sources: [] });
+    assert.equal(typedRolls("1d20+5 Arcana [+5 INT] - 2 cover").ok, false);
+    for (const text of ["2d6+4 slashing [+4 STR]", "2d6+4 [+4 STR] slashing", "2d6+4 slashing damage {+4 STR}"]) assert.deepEqual(typedRolls(text), { ok: true, rolls: [{ formula: "2d6+4", label: text.slice(6), type: "slashing", sources: [] }] });
+    const parts = typedRolls("1d8+4 slashing [+4 STR] + 1d6 fire");
+    assert.deepEqual(parts.ok && parts.rolls.map((roll) => [roll.formula, roll.type]), [["1d8+4", "slashing"], ["1d6", "fire"]]);
+  });
+
+  test("any other number in such brackets is read as if they were not there", () => {
+    const added: [string, string][] = [
+      ["1d20+5 [+ 2 Archery]", "1d20+5+2"],
+      ["1d20+3 [+4 Bardic Inspiration]", "1d20+3+4"],
+      ["1d20+5 {+4 bless}", "1d20+5+4"],
+      ["1d20+5 plus [+4 bless]", "1d20+5+4"],
+      ["1d20+5 plus [+5 bless]", "1d20+5+5"],
+      ["1d20+5 [+4 bless] [+4 bane]", "1d20+5+4+4"],
+      ["1d20+5 [+4 bless] [+5 Arcana]", "1d20+5+4"],
+      // A magic item's bonus is part of its name, in brackets or not.
+      ["1d20+5 [+2 longsword]", "1d20+5"],
+    ];
+    for (const [text, formula] of added) assert.equal(sentFor(text)?.formula, formula, text);
+    for (const [text, error] of [["1d8+3 slashing [+5 fire]", "Needs dice: 5 Fire"], ["1d20+5 [+5]", "Not understood: +5]"], ["1d20+5 [-5 cover]", "Not understood: -5 cover]"]] as const) assert.deepEqual(typedRolls(text), { ok: false, error }, text);
+    const types = typedRolls("1d8+3 slashing + 1d6 [+2 fire]");
+    assert.deepEqual(types.ok && types.rolls.map((roll) => [roll.formula, roll.type]), [["1d8+3", "slashing"], ["1d6", "fire"]]);
   });
 
   test("in such brackets a number counts where the roll has none yet, and so do dice, a mode and signs that are no brackets", () => {
@@ -329,7 +365,6 @@ describe("the field", () => {
       assert.deepEqual([sent?.formula, sent?.label, sent?.sources?.map((source) => source.kind)], [formula, label, ["dis"]], text);
     }
     for (const text of ["1d20 > goblin AC", "1d20 >.<"]) assert.deepEqual(sentFor(text), { formula: "1d20", label: text.slice(5), sources: [] });
-    assert.equal(typedRolls("1d20+5 [+5]").ok, false, "a number alone says nothing of the one before");
   });
 
   test("a d20 and damage in one text are told to be two rolls, and rolls in a list to go one at a time", () => {

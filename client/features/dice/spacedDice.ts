@@ -15,7 +15,7 @@ const STARTS = /^\d+(?:\s+d|d\s)/i;
 const STARTS_D20 = /^\d*\s*d\s*20(?!\d)/i;
 const ANY_D20 = /d\s*20(?!\d)/i;
 /** An amount: a number at the start or after a sign that counts no dice. */
-export const AMOUNT = /(?:^|[+\-\u2212]\s*|(?<![\p{L}\p{N}])(?:plus|minus)\s+)\d+(?![\p{L}\p{N}]|\s*d\s*(?:\d|%))/giu;
+const AMOUNT = /(?:^|[+\-\u2212]\s*|(?<![\p{L}\p{N}])(?:plus|minus)\s+)\d+(?![\p{L}\p{N}]|\s*d\s*(?:\d|%))/giu;
 /** A number that belongs to a name, "AC 15", at the end. */
 const NAMED_NUMBER = /(?<!\p{L})\p{L}{2,}\s+\d+\s*$/iu;
 /** Right after a die that names a table: "d100 wild magic table". */
