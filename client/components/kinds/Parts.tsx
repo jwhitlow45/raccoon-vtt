@@ -54,8 +54,9 @@ export function Part(props: { title?: string; about?: ReactNode; level?: 2 | 3 |
 /**
  * A section that folds: a line over it, its title with the arrow at the end
  * (OpenLine), and its groups while it is open. `value` says what it holds
- * while it is shut. Several stand in one plain box: they have no gap, since
- * the line between two of them parts them.
+ * while it is shut, and `cut` holds that to one line (OpenLine). Several
+ * stand in one plain box: they have no gap, since the line between two of
+ * them parts them.
  *
  * `keep` leaves what is inside mounted while it is shut, only hidden, for
  * what must not start again: a countdown, a list that is fetched, words half
@@ -63,7 +64,7 @@ export function Part(props: { title?: string; about?: ReactNode; level?: 2 | 3 |
  *
  * A press that opens it at a page's foot scrolls what it opened into view.
  */
-export function Fold(props: { title: string; open: boolean; onToggle(): void; value?: string; icon?: OwnIcon; level?: 2 | 3 | 4; keep?: boolean; disabled?: boolean; search?: string; children: ReactNode }) {
+export function Fold(props: { title: string; open: boolean; onToggle(): void; value?: string; cut?: boolean; icon?: OwnIcon; level?: 2 | 3 | 4; keep?: boolean; disabled?: boolean; search?: string; children: ReactNode }) {
   const { open, keep } = props;
   const body = useId();
   const { whole, pressing } = useOpenedInView<HTMLDivElement>(open);
@@ -73,7 +74,7 @@ export function Fold(props: { title: string; open: boolean; onToggle(): void; va
   };
   return (
     <div ref={whole} style={{ borderTop: `${theme.line.border}px solid ${theme.color.border}`, minWidth: 0 }}>
-      <OpenLine open={open} onClick={toggle} controls={body} value={props.value} icon={props.icon} level={props.level} disabled={props.disabled} search={props.search}>
+      <OpenLine open={open} onClick={toggle} controls={body} value={props.value} cut={props.cut} icon={props.icon} level={props.level} disabled={props.disabled} search={props.search}>
         {props.title}
       </OpenLine>
       {open || keep ? (

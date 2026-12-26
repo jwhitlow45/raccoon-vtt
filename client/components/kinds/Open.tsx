@@ -55,8 +55,12 @@ export function Open(props: OwnProps & { children: string; open: boolean; menu?:
  * `value` says what is in the part while it is shut ("Pass or fail
  * shown"). Its room is kept while open, so the line never changes height.
  * What else the part offers goes inside it, as its first thing.
+ *
+ * `cut` holds the value to one line, which ends in "…" where it is full, for
+ * one that only repeats what stands first in the part. Any other wraps, since
+ * its last words are nowhere else.
  */
-export function OpenLine(props: { children: string; open: boolean; onClick(): void; controls?: string; icon?: OwnIcon; value?: string; disabled?: boolean; level?: 2 | 3 | 4; search?: string }) {
+export function OpenLine(props: { children: string; open: boolean; onClick(): void; controls?: string; icon?: OwnIcon; value?: string; cut?: boolean; disabled?: boolean; level?: 2 | 3 | 4; search?: string }) {
   const { open, value, level = 3 } = props;
   const disabled = useHeld(props.disabled);
   // Open or shut, only its arrow differs, so a mouse finds it the same.
@@ -64,7 +68,7 @@ export function OpenLine(props: { children: string; open: boolean; onClick(): vo
   const Heading = `h${level}` as const;
   const quiet = disabled ? theme.color.textDisabled : theme.color.textMuted;
   const name = <Words style={{ overflowWrap: "break-word", lineHeight: theme.leading.tight }}>{props.children}</Words>;
-  const said = value ? <Words style={{ fontSize: theme.font.body14, fontWeight: theme.weight.regular, lineHeight: VALUE_LEADING, color: quiet, overflowWrap: "break-word" }}>{value}</Words> : null;
+  const said = value ? <Words style={{ fontSize: theme.font.body14, fontWeight: theme.weight.regular, lineHeight: VALUE_LEADING, color: quiet, ...(props.cut ? ONE_LINE : { overflowWrap: "break-word" }) }}>{value}</Words> : null;
   const fold = (e: MouseEvent<HTMLButtonElement>) => {
     // A field in the part saves what is typed as it loses the focus. Safari on an iPhone gives a tapped button none, and a field that goes with the part tells nobody.
     e.currentTarget.focus({ preventScroll: true });
@@ -94,6 +98,7 @@ export function OpenLine(props: { children: string; open: boolean; onClick(): vo
 
 /** Leaves as much under the value's letters as the name has over its larger ones, so the two as one stand in the middle, beside each other and under. */
 const VALUE_LEADING = 1.27;
+const ONE_LINE: CSSProperties = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
 /** The name with the value at the line's end, or under it where both don't fit. */
 const BOTH: CSSProperties = { gridArea: "1 / 1", minWidth: 0, display: "flex", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", columnGap: theme.space(3) };
 const HEADER: CSSProperties = { display: "flex", alignItems: "center", gap: theme.space(2), width: "100%", textAlign: "start" };

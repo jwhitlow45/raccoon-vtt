@@ -1685,7 +1685,7 @@ Every roll happens on the server, with a secure random source, so everyone sees 
   - Again rolls it as it went, so a creature's save rolled again is that save again and a condition that fails it, such as Stunned on a Dexterity save, still records the fail.
   - A row of one line is one touch target tall, its words level with Again.
   - Older rolls are in Chat.
-  - Recent rolls folds like the panel's other groups, open at first, and stays folded or open on this device whoever you roll for. Folded, its row shows the newest roll, such as "Thorn 20 Longsword".
+  - Recent rolls folds like the panel's other groups, open at first, and stays folded or open on this device whoever you roll for. Folded, its row shows the newest roll on one line, such as "Thorn 20 Longsword", which ends in "…" where it is longer.
   - A tap on the newest roll at the top opens it for the page without changing what is kept, and brings the roll into view.
   - Again's one-roll options, on the newest roll and in Recent rolls, repeat a d20 roll's recorded formula with the mode picked, rebuild none of the creature's effects, and keep its visibility, a public repeat labelled "Repeated roll". A roll with no d20 has none.
 - Others' rolls show as toasts while your Dice panel is not on screen, one for each roll ("Bree rolled 19 for Stealth.", or a damage of two types as its sum, "Bree rolled 14 for Flame Tongue damage."), and a roll of your own whose panel closed before it landed shows as one too.

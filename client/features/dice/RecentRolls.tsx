@@ -49,7 +49,9 @@ const FIRST_LINE_TOP = (theme.touch - LINE_PX) / 2;
  * What the folded group says (6.5): its newest row as one line, "Thorn 20
  * Longsword". A roll for a creature goes by the creature's name, which says
  * whose it was better than the roller's, and one with no label by its
- * formula. Null with no rolls yet, so a folded group says nothing.
+ * formula. Null with no rolls yet, so a folded group says nothing. The line
+ * ends in "…" where a phone's larger text leaves it no room, since the part
+ * opens on that very row.
  */
 export function recentSummary(rows: readonly RecentRow[], names: LogNames, dm: boolean): string | null {
   const row = rows[0];
@@ -315,7 +317,7 @@ export function RecentRolls(props: { names: LogNames; me: string; open: string |
   return (
     // A group is no landmark (components/Panel.tsx), so the mark sits on a plain box around it.
     <div data-dice-recent="" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)" }}>
-      <OptionFold name="recent" title="Recent rolls" search="dice.recent" fold={fold("recent")} value={recentSummary(rows, props.names, dm) ?? undefined}>
+      <OptionFold name="recent" title="Recent rolls" search="dice.recent" fold={fold("recent")} value={recentSummary(rows, props.names, dm) ?? undefined} cut>
         {rows.length === 0 ? (
           <Empty>{pointerWords("No rolls yet. Type a formula or tap a die.")}</Empty>
         ) : (

@@ -245,6 +245,13 @@ describe("what a control says of its state", () => {
     assert.equal(heard(html(h(OpenLine, { open: true, onClick: go, value: "Pass or fail shown", children: "Players see" }))), "Players see");
   });
 
+  test("a shut part's value wraps, and one that only repeats what is in the part is cut on its one line, still whole for a screen reader", () => {
+    const line = (cut?: boolean) => html(h(OpenLine, { open: false, onClick: go, value: "Thorn 20 Longsword and 2 more", cut, children: "Recent rolls" }));
+    assert.ok(!line().includes("text-overflow"));
+    assert.ok(/text-overflow:ellipsis;white-space:nowrap[^>]*>Thorn 20 Longsword and 2 more</.test(line(true)), line(true));
+    assert.equal(heard(line(true)), heard(line()));
+  });
+
   test("Open keeps what a popover's anchorProps say of it", () => {
     const anchorProps = (open: boolean) => ({ ref: go, "aria-haspopup": "menu", "aria-expanded": open, "aria-controls": open ? "m" : undefined, onClick: go, onKeyDown: go }) as const;
     for (const sign of [undefined, "dots"] as const) {
