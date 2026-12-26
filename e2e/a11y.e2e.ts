@@ -10,6 +10,7 @@ import { openGroup, previewAs, SHUT } from "./helpers/groups.ts";
 import { controls, nameClashes } from "./helpers/names.ts";
 import { barControl, ConsoleWatch, openSideTab, OpSocket, pagePoint, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
+import { openView } from "./helpers/viewMenu.ts";
 
 /*
  * The accessibility sweep: axe-core over the app's main surfaces, as the DM
@@ -476,8 +477,8 @@ async function turnCard(page: Page, name: string, phone: boolean): Promise<void>
   await card.getByRole("group", { name: "Opportunity Attacks" }).waitFor({ timeout: 10_000 });
 }
 
-const DM_PANELS = ["Token", "Initiative", "Dice", "Chat", "Journal", "Areas", "DM", "Scenes", "Sound", "Time", "Monsters", "Encounters", "Characters", "Outliner", "Library", "Menu"];
-const PLAYER_PANELS = ["Token", "Initiative", "Dice", "Chat", "Characters", "Journal", "Areas", "Outliner", "Library", "Menu"];
+const DM_PANELS = ["Token", "Initiative", "Dice", "Journal", "Areas", "DM", "Scenes", "Sound", "Time", "Monsters", "Encounters", "Characters", "Outliner", "Library", "Chat", "Menu"];
+const PLAYER_PANELS = ["Token", "Initiative", "Dice", "Characters", "Journal", "Areas", "Outliner", "Library", "Chat", "Menu"];
 
 /** The Menu's own list, back from any of its pages, which the side panel keeps open across a switch. */
 async function menuList(page: Page, phone: boolean): Promise<Locator> {
@@ -688,7 +689,7 @@ async function sweepRoom(page: Page, role: "dm" | "player", size: Size): Promise
     await page.getByRole("menu").filter({ visible: true }).first().waitFor();
   }, reset);
   await surface(page, at("View menu"), async () => {
-    await press(page.getByRole("button", { name: /^View: / }).first(), phone);
+    await openView(page, (at) => press(at, phone));
     await page.getByRole("dialog", { name: "View" }).or(page.getByRole("menu")).filter({ visible: true }).first().waitFor();
   }, reset);
   if (role === "dm") {
@@ -880,15 +881,17 @@ describe("the accessibility sweep", { timeout: 1_400_000 }, () => {
       assert.ok(leftFrom("drawn: modeless taken for modal").includes("no modal dialog"), "a dialog walk with no modal open is a fault");
       assert.ok(leftFrom("drawn: same names").includes('button "Next"'), "the walk filed the Next behind the dialog, though one inside shares its name");
 
-      // Names: an unmarked pair is one clash. A marked pair, two links to one address and two choices in different groups are none.
+      // Names: an unmarked pair is one clash. A marked pair, two links to one address, two choices in different groups and a pill in a named group beside a button are none. Two pills of one group are.
       await page.setContent(`<!doctype html><html lang="en"><head><title>Drawn</title></head><body><main>
         <button>Same</button><button>Same</button>
         <button data-rvtt-action="turn">Next turn</button><button data-rvtt-action="turn">Next turn</button>
         <a href="/docs">Guide</a><a href="/docs">Guide</a>
         <fieldset><legend>Who sees it</legend><label><input type="radio" name="who">Every player</label></fieldset>
         <fieldset><legend>Who moves</legend><label><input type="radio" name="moves">Every player</label></fieldset>
+        <button>Chat</button><div role="group" aria-label="Panels that may be tabs"><button data-kind="pick" aria-pressed="true">Chat</button></div>
+        <div role="group" aria-label="On a fail"><button data-kind="pick" aria-pressed="true">Prone</button><button data-kind="pick" aria-pressed="false">Prone</button></div>
       </main></body></html>`);
-      assert.deepEqual((await nameClashes(page)).map((c) => [c.role, c.name, c.kind]), [["button", "Same", "shared"]], "the planted pair alone clashes");
+      assert.deepEqual((await nameClashes(page)).map((c) => [c.role, c.name, c.kind]), [["button", "Same", "shared"], ["button", "Prone", "shared"]], "the planted pairs alone clash");
       await page.setContent(`<!doctype html><html lang="en"><head><title>Drawn</title></head><body><main>
         <button data-rvtt-action="turn">Next</button><button data-rvtt-action="turn">Next turn</button>
       </main></body></html>`);

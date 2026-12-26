@@ -8,6 +8,7 @@ import { flatHeights, isometric, pickWalk, toView, toWorld } from "../client/lib
 import { mapCanvasBox, openSideTab, pickTool, readCamera, restingCamera, waitFor } from "./harness.ts";
 import { outlinerRow } from "./helpers/outliner.ts";
 import { actor, assertNoConsoleErrors, browser, chrome, closeAll, createRoom, dm, dmContext, dmSocket, openBrowsers, ops, player, playerCdp, playerSocket, run, server, setUp, shots, sidePanelChoice, type Rect } from "./bardockRoom.ts";
+import { openView } from "./helpers/viewMenu.ts";
 
 /**
  * The view a scene opens on and the names on it (client/canvas/firstView.ts,
@@ -131,10 +132,11 @@ async function shownCamera(page: Page): Promise<{ x: number; y: number; scale: n
 
 /** Turns the map to the other view in the View menu, as the DM does. */
 async function lookIn(page: Page, view: "Top-down" | "Isometric"): Promise<void> {
-  await page.getByRole("button", { name: /^View: / }).first().click();
-  await page.getByRole("radio", { name: view }).first().check();
+  await openView(page);
+  const menu = page.getByRole("dialog", { name: "View", exact: true });
+  await menu.getByRole("radio", { name: view }).check();
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: `View: ${view}` }).first().waitFor();
+  await menu.waitFor({ state: "detached" });
   await shownCamera(page);
 }
 

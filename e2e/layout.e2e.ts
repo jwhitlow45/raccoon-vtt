@@ -1346,14 +1346,18 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     assert.equal(await topBar(desk).getByRole("button", { name: "Full screen", exact: true }).count(), 0, "Full screen left the bar");
     // Once Isometric is offered the gaps narrow next. The turn chip's Next and Search's icon now share the row, so View folds into the Menu too, before the turn chip's name gives way (docs/design/design-v1-qol.md 4, The give-way, steps 10 and 11).
     assert.equal(await topBar(desk).getByRole("button", { name: /^View: / }).count(), 0, "the View button folded into the Menu");
-    assert.equal(await topBar(desk).locator("[data-rvtt-strip-name]").isVisible(), true, "the turn chip keeps its name");
-    // Fit tucks into the bar's padding, so both stay inside the top bar's own box, short of the side panel.
+    // Beside Chat's button the turn chip's name gives way last of all, with its face, round and Next still there, and 60 px more bring it back.
+    const turnName = topBar(desk).locator("[data-rvtt-strip-name]");
+    assert.equal(await turnName.isVisible(), false, "the turn chip's name gave way");
+    // Chat's button tucks into the bar's padding, so all three stay inside the top bar's own box, short of the side panel.
     const bar = await box(topBar(desk));
-    for (const target of [topBar(desk).getByRole("button", { name: "Fit the map to the screen" }), topBar(desk).getByRole("button", { name: /^Initiative, round/ })]) {
+    for (const target of [topBar(desk).getByRole("button", { name: /^Chat/ }), topBar(desk).getByRole("button", { name: "Fit the map to the screen" }), topBar(desk).getByRole("button", { name: /^Initiative, round/ })]) {
       const b = await box(target);
       assert.ok(b.x >= bar.x - 1 && b.x + b.width <= bar.x + bar.width + 1, `${await target.getAttribute("aria-label")} is inside the top bar`);
     }
     await shots.take(desk, "layout-desk-900-top-bar");
+    await view(desk, deskCdp, { width: 960, height: 800 });
+    await waitFor("the turn chip's name back at 960 px", async () => ((await turnName.isVisible()) ? true : null), 5_000);
     await endFight();
     await view(desk, deskCdp, { width: 1280, height: 800 });
   });
@@ -1597,7 +1601,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
       }
       await shots.take(page, "layout-fd-12-words");
 
-      await rename("Crypt of the Ash Abbot one-shot");
+      await rename("Crypt of the Ash Abbot");
       await settled("Find my token's words gone for the long name", ["View", "Fit the map"]);
       assert.equal(await nameCut(), 0, "the long name stands whole");
       assert.equal(await searchForm(), "field", "Search keeps its field");
@@ -1770,9 +1774,9 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
       await region.getByRole("button", { name: "Close Panels" }).tap();
       return items;
     };
-    // The panel of messages leads a phone's list (features/panels.ts `phoneOrder`), and Dice comes before the Journal (docs/design/design-v1-dice.md 8.1).
-    assert.deepEqual(await list(phone), ["# In play", "Chat", "Token", "Initiative", "Party", "Dice", "Journal", "Areas", "# Run the table", "DM", "Scenes", "Sound", "Time", "# Prepare", "Monsters", "Encounters", "Characters", "Outliner", "Library", "---", "Menu"]);
-    assert.deepEqual(await list(player), ["Chat", "Token", "Initiative", "Dice", "Characters", "Journal", "Areas", "Outliner", "Library", "Menu"]);
+    // Chat has its button in the top bar, so its entry stands beside Menu, and Dice comes before the Journal (docs/design/design-v1-dice.md 8.1).
+    assert.deepEqual(await list(phone), ["# In play", "Token", "Initiative", "Party", "Dice", "Journal", "Areas", "# Run the table", "DM", "Scenes", "Sound", "Time", "# Prepare", "Monsters", "Encounters", "Characters", "Outliner", "Library", "---", "Chat", "Menu"]);
+    assert.deepEqual(await list(player), ["Token", "Initiative", "Dice", "Characters", "Journal", "Areas", "Outliner", "Library", "Chat", "Menu"]);
   });
 
   // ------------------------------------------------ the bar dock review's follow-ups in the notices and modal layers
@@ -1850,7 +1854,6 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
   test("5. at a computer, Hide panels and Panels hide and show the side panel, and focus follows", async () => {
     const side = sidePanel(desk);
     const map = desk.locator(".konvajs-content").first();
-    // The Dice tab took the Log's place in the row, so the Log may stand behind More (docs/design/design-v1-dice.md 8.1).
     await openSideTab(desk, "Chat");
     await desk.getByLabel("Message", { exact: true }).fill("Half a thought");
     const before = (await box(map)).width;
@@ -1864,7 +1867,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     assert.equal(await desk.evaluate(() => localStorage.getItem("rvtt.sidePanel")), "hidden");
     await shots.take(desk, "layout-desk-side-panel-hidden");
 
-    // A chat message from Pat while the Log is hidden marks Panels.
+    // A chat message from Pat while the Log is hidden counts on its own button, not on Panels.
     const playerCookie = (await playerContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
     const pat = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: playerCookie });
     try {
@@ -1872,7 +1875,8 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     } finally {
       pat.close();
     }
-    await panels.getByText("1 unread").waitFor();
+    await desk.getByRole("banner").getByRole("button", { name: "Chat, 1 unread", exact: true }).waitFor();
+    assert.equal(await panels.getByText("unread").count(), 0, "Panels counts it too");
 
     // Escape is not a way to hide or show it: it is no sheet.
     await desk.keyboard.press("Escape");
@@ -1883,7 +1887,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     assert.deepEqual(await focused(desk), { tag: "button", role: "tab", name: "Chat" }, "focus goes to the chosen tab, since Panels is gone");
     assert.equal(await desk.getByLabel("Message", { exact: true }).inputValue(), "Half a thought", "the half-typed message survived");
     assert.equal(await desk.evaluate(() => localStorage.getItem("rvtt.sidePanel")), "shown");
-    assert.equal(await desk.getByRole("tab", { name: /^Chat/ }).getByText("unread").count(), 0, "the Log on screen is read");
+    await desk.getByRole("banner").getByRole("button", { name: "Chat", exact: true, pressed: true }).waitFor();
   });
 
   test("5. S hides from a focused tab and shows from Panels, and a reload keeps the choice", async () => {
@@ -2417,7 +2421,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
 
       await deskAt200(1440, 790);
       await toolButton(desk, "Select").focus();
-      for (const name of ["Ruler", "Area", "Fog", "Draw", "Ping", "Setup tools", "Chat", "Panels"]) {
+      for (const name of ["Ruler", "Area", "Fog", "Draw", "Ping", "Setup tools", "Panels"]) {
         await desk.keyboard.press("Tab");
         assert.match((await focused(desk)).name, new RegExp(`^${name}`), "Tab goes along the toolbar");
         assert.equal(await wholeInReach(toolButton(desk, name)), true, `${name} shows whole as it takes focus`);
@@ -2474,8 +2478,8 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     }
   });
 
-  test("sh-c. on 1440 x 790 at 200% a fight takes the band under the top bar, whose row keeps the DM chip's word, Search, the room's name whole and Full screen at its end", async () => {
-    /** The top bar's row as it stands: whether the turn strip is in the band under it, the DM chip's form, whether Search shows, whether the name is whole, and the last button's name. */
+  test("sh-c. on 1440 x 790 at 200% a fight takes the band under the top bar, whose row keeps the DM chip's word, Search, the room's name whole, and Full screen and Chat at its end", async () => {
+    /** The top bar's row as it stands: whether the turn strip is in the band under it, the DM chip's form, whether Search shows, whether the name is whole, and the last two buttons' names. */
     const read = () =>
       topBar(desk).evaluate((el) => {
         const header = el as unknown as DomEl;
@@ -2492,7 +2496,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
           chip: chip === null ? "none" : (chip.getAttribute("data-chip-form") ?? "word"),
           search: header.querySelector('[data-search-open="bar"]') !== null,
           nameWhole: name.scrollWidth <= name.clientWidth,
-          last: buttons.at(-1)?.name ?? "",
+          last: buttons.slice(-2).map((b) => b.name),
         };
       });
     const holds = async (want: Awaited<ReturnType<typeof read>>, when: string): Promise<void> => {
@@ -2500,7 +2504,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
       await waitFor(`the bar ${when}`, async () => (JSON.stringify((last = await read())) === JSON.stringify(want) ? true : null), 5_000).catch(() => undefined);
       assert.deepEqual(last, want, `the bar ${when}`);
     };
-    const whole = { chip: "word", search: true, nameWhole: true, last: "Full screen" };
+    const whole = { chip: "word", search: true, nameWhole: true, last: ["Full screen", "Chat"] };
     try {
       await ops.send({ t: "room.update", name: "The Sunken Citadel" });
       await deskAt200(1440, 790);

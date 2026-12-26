@@ -213,16 +213,16 @@ describe("raccoon-vtt older features on a wave 4 build", { timeout: 180_000 }, (
     await shots.take(dm, "regress-visible-to-players");
   });
 
-  test("3. on a phone the Log's button, and Panels where there is no room for that one, keeps its name while it counts unread messages (LP4-REGRESS-4)", async () => {
-    // The Dice tab took the Log's place in the row, so the Log may stand behind More (docs/design/design-v1-dice.md 8.1).
+  test("3. on a phone Chat's button keeps its name while it counts unread messages, down to 320 px, and Panels counts none (LP4-REGRESS-4)", async () => {
     await openSideTab(dm, "Chat");
     await dm.getByLabel("Message", { exact: true }).fill("Roll initiative");
     await dm.getByRole("button", { name: "Send" }).click();
-    await player.getByRole("button", { name: "Chat 1 unread", exact: true }).waitFor();
-    assert.equal(await player.getByRole("button", { name: "Panels", exact: true }).count(), 1, "Panels counts nothing its neighbor does");
+    await player.getByRole("button", { name: "Chat, 1 unread", exact: true }).waitFor();
+    assert.equal(await player.getByRole("button", { name: "Panels", exact: true }).count(), 1, "Panels counts it too");
     await player.setViewportSize({ width: 320, height: 568 });
-    await player.getByRole("button", { name: "Panels 1 unread", exact: true }).waitFor();
-    await shots.take(player, "regress-panels-unread");
+    await player.getByRole("button", { name: "Panels", exact: true }).waitFor();
+    await player.getByRole("button", { name: "Chat, 1 unread", exact: true }).waitFor();
+    await shots.take(player, "regress-chat-unread");
     await player.setViewportSize({ width: 390, height: 844 });
   });
 
@@ -268,10 +268,10 @@ describe("raccoon-vtt older features on a wave 4 build", { timeout: 180_000 }, (
     assert.equal(await cut("Pat"), false, "the player's name is cut short");
     assert.match((await chipName("Pat").textContent()) ?? "", /Pat$/);
 
-    // A longer name the bar still fits whole once the room name gave way. Beside Search, Find, View and Fit, and the
-    // chip's own caret (QOL chips C7), the chip's name has 64 px of a 390 px phone, where it had 128 before them, and
-    // this one takes about 55.
-    const longer = "Bo Stone";
+    // A longer name the bar still fits whole once the room name gave way. Beside Find, View and Fit, and the
+    // chip's own caret (QOL chips C7), the chip's name has 46 px of a 390 px phone beside Chat's button, where it had 64
+    // before it and 128 before any of them, and this one takes about 43.
+    const longer = "Bo Ash";
     const cookie = (await playerContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
     const own = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     try {

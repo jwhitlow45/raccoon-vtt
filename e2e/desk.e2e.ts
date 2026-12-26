@@ -281,16 +281,16 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
       assert.equal(await dm.getByRole("menu").count(), 0, "and opens nothing");
     };
 
-    // At 1280 x 800 the row holds Token, Initiative, Dice and Log, each its icon over its name.
+    // At 1280 x 800 the row holds Token, Initiative, Dice and Journal, each its icon over its name.
     await list.getByRole("tab", { name: sideTabName("Dice") }).focus();
     await dm.keyboard.press("ArrowLeft");
     await on("Initiative");
     await dm.keyboard.press("ArrowRight");
     await on("Dice");
     await dm.keyboard.press("ArrowRight");
-    await on("Chat");
+    await on("Journal");
     await dm.keyboard.press("ArrowRight");
-    await onMore("Chat");
+    await onMore("Journal");
     await dm.keyboard.press("ArrowRight");
     await on("Token");
     await dm.keyboard.press("ArrowLeft");
@@ -335,6 +335,17 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
 
   test("4. picking from More by keyboard a panel that shows a journal page keeps focus on More, and the selected token stays put", async () => {
     await ops.send({ t: "journal.create", page: { id: uuidv7(), title: "Lore", access: "all", blocks: [{ id: randomUUID().replace(/-/g, "").slice(0, 12), text: "The citadel fell." }] } });
+    // A device that leaves the Journal out of its Tab row, so it stands in More.
+    const tabRow = async (row: string | null) => {
+      await dm.evaluate((v) => {
+        const { localStorage: s } = globalThis as unknown as { localStorage: { setItem(k: string, v: string): void; removeItem(k: string): void } };
+        if (v === null) s.removeItem("rvtt.tabRow");
+        else s.setItem("rvtt.tabRow", v);
+      }, row);
+      await dm.reload();
+      await dm.getByRole("status", { name: "Connected" }).first().waitFor();
+    };
+    await tabRow(JSON.stringify({ dm: ["journal"], player: [] }));
     await openSideTab(dm, "Journal");
     await dm.getByRole("tabpanel", { name: sideTabName("Journal") }).getByRole("button", { name: /^Lore/ }).click();
     await dm.getByRole("heading", { name: "Lore" }).waitFor();
@@ -348,8 +359,8 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
     const list = dm.getByRole("tablist", { name: "Panels" });
     const more = list.locator('[role="tab"][aria-haspopup="menu"]');
     const isFocused = (target: Locator) => target.evaluate((el) => el === el.ownerDocument.activeElement);
-    // The row's last tab before More: Log, the fourth of its tabs.
-    const last = list.getByRole("tab", { name: sideTabName("Chat") });
+    // The row's last tab before More: Areas, the fourth of its tabs.
+    const last = list.getByRole("tab", { name: sideTabName("Areas") });
     await last.click();
     await dm.keyboard.press("ArrowRight");
     assert.ok(await isFocused(more), "Right from the row's last tab reaches More");
@@ -378,6 +389,7 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
     await openSideTab(dm, "Journal");
     await dm.getByRole("button", { name: "Back to Journal" }).click();
     await dm.getByRole("tabpanel", { name: sideTabName("Journal") }).getByRole("button", { name: "New page" }).waitFor();
+    await tabRow(null);
   });
 
   test("5. closing the map import dialog gives focus back to its file picker", async () => {

@@ -1248,8 +1248,8 @@ describe("raccoon-vtt vision run", { timeout: 300_000 }, () => {
       await previewAs(dmPanel, "Pat");
       const preview = page.locator('dialog[aria-label="Viewing as Pat"]');
       await preview.waitFor();
-      // Its tab row settles first: until it is measured, More holds every tab, and the Log it lists then is gone once it is.
-      await preview.getByRole("tab", { name: sideTabName("Chat") }).waitFor();
+      // Its tab row settles first: until it is measured, More holds every tab, and the Dice panel it lists then is gone once it is.
+      await preview.getByRole("tab", { name: "Dice", exact: true }).waitFor();
       await openSideTab(preview, "Chat");
       const log = preview.getByRole("tabpanel", { name: sideTabName("Chat") });
       await log.getByText("Before the archive").waitFor();

@@ -59,14 +59,15 @@ const run = {
 };
 
 // A DM always has Sound and Time. A player gets them only once the room plays sound or keeps time, which this room never does.
-const DM_PANELS = ["Token", "Initiative", "Dice", "Chat", "Journal", "Areas", "DM", "Scenes", "Sound", "Time", "Monsters", "Encounters", "Characters", "Outliner", "Library", "Menu"];
-const PLAYER_PANELS = ["Token", "Initiative", "Dice", "Chat", "Characters", "Journal", "Areas", "Outliner", "Library", "Menu"];
+const DM_PANELS = ["Token", "Initiative", "Dice", "Journal", "Areas", "DM", "Scenes", "Sound", "Time", "Monsters", "Encounters", "Characters", "Outliner", "Library", "Chat", "Menu"];
+const PLAYER_PANELS = ["Token", "Initiative", "Dice", "Characters", "Journal", "Areas", "Outliner", "Library", "Chat", "Menu"];
 // "Two panels" heads each menu, a checkbox this shape does not list, then the line under it (docs/design/design-v1-split-panel.md 6).
-// The Log is in the row, since a tab that draws its icon over its name is narrower than one that draws them side by side.
-const DM_MENU = ["---", "#In play", "Journal", "Areas", "#Run the table", "DM", "Scenes", "Sound", "Time", "#Prepare", "Monsters", "Encounters", "Characters", "Outliner", "Library", "---", "Menu"];
-const PLAYER_MENU = ["---", "Characters", "Journal", "Areas", "Outliner", "Library", "Menu"];
+// A DM's row holds four tabs, since a tab that draws its icon over its name is narrower than one that draws them side by side. A player's fourth would be Characters, whose name is too wide for the row.
+const DM_MENU = ["---", "#In play", "Areas", "#Run the table", "DM", "Scenes", "Sound", "Time", "#Prepare", "Monsters", "Encounters", "Characters", "Outliner", "Library", "---", "Chat", "Menu"];
+const PLAYER_MENU = ["---", "Characters", "Journal", "Areas", "Outliner", "Library", "Chat", "Menu"];
 /** The row's tabs in the side panel's default width, each icon over its name. */
-const ROW = ["Token", "Initiative", "Dice", "Chat"];
+const ROW = ["Token", "Initiative", "Dice", "Journal"];
+const PLAYER_ROW = ["Token", "Initiative", "Dice"];
 
 type Box = { x: number; y: number; width: number; height: number };
 type Insets = { side?: number; bottom?: number };
@@ -389,7 +390,7 @@ describe("raccoon-vtt: the side panel's tabs in one row with a grouped More menu
           const row = await rowTitles(page);
           const rowBox = await box(tablist(page).locator(".."));
           assert.ok(rowBox.height <= (44 + 16 + 1) * scale + 1, `${at}: the row is one tab tall with its padding, ${rowBox.height} px`);
-          if (size.width === 1280) assert.deepEqual(row, ROW, `${at}: the row`);
+          if (size.width === 1280) assert.deepEqual(row, page === dm ? ROW : PLAYER_ROW, `${at}: the row`);
           await more(page).click();
           await menu(page).waitFor();
           const items = (await menuShape(page)).filter((s) => !s.startsWith("#") && s !== "---");
@@ -407,7 +408,7 @@ describe("raccoon-vtt: the side panel's tabs in one row with a grouped More menu
     }
   });
 
-  test("2. a panel opened from More names More and moves nothing, and the Log's badge on its tab names it and moves no tab", async () => {
+  test("2. a panel opened from More names More and moves nothing, and a badge on a tab names it and moves no tab", async () => {
     await openSideTab(dm, "Initiative");
     const before = await rowBoxes(dm);
     for (const title of DM_PANELS.slice(ROW.length)) {
@@ -427,22 +428,27 @@ describe("raccoon-vtt: the side panel's tabs in one row with a grouped More menu
     await tablist(dm).getByRole("tab", { name: "Initiative", exact: true }).click();
     assert.ok(await tablist(dm).getByRole("tab", { name: "More panels" }).isVisible(), "More is More panels again");
 
-    // The Log is in the row, so its badge sits on its tab's corner and its count stays in the tab's name (docs/design/design-v1-icons-2.md 3.1).
-    const rowBefore = await rowBoxes(dm);
-    const patCookie = (await patContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
-    const patOps = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: patCookie });
-    try {
-      await patOps.send({ t: "log.chat", text: "Are we there yet?" });
-    } finally {
-      patOps.close();
-    }
-    await tablist(dm).getByRole("tab", { name: "Chat 1 unread", exact: true }).waitFor();
+    // In a wider side panel a player's Journal is in the row, so its badge sits on its tab's corner and its count stays in the tab's name (docs/design/design-v1-icons-2.md 3.1).
+    await pat.evaluate(() => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.sidePanelWidth", "480"));
+    await reloadAt(pat, 1);
+    await openSideTab(pat, "Journal");
+    await pat.getByRole("tabpanel", { name: sideTabName("Journal") }).getByRole("button", { name: /^Lore/ }).click();
+    await pat.getByRole("heading", { name: "Lore" }).waitFor();
+    await pat.getByRole("button", { name: "Back to Journal" }).click();
+    await openSideTab(pat, "Initiative");
+    await tablist(pat).getByRole("tab", { name: "Journal", exact: true }).waitFor();
+    const rowBefore = await rowBoxes(pat);
+    const bell = uuidv7();
+    await ops.send({ t: "journal.create", page: { id: bell, title: "Bell tower", access: "all", blocks: [] } });
+    await tablist(pat).getByRole("tab", { name: "Journal 1 unread", exact: true }).waitFor();
     assert.ok(
-      (await rowBoxes(dm)).every((b, i) => sameBox(b, rowBefore[i]!)),
-      "the badge sits on the Log's corner and moves no tab",
+      (await rowBoxes(pat)).every((b, i) => sameBox(b, rowBefore[i]!)),
+      "the badge sits on the Journal's corner and moves no tab",
     );
-    await shots.take(dm, "paneltabs-dm-log-badge");
-    await openSideTab(dm, "Chat");
+    await shots.take(pat, "paneltabs-player-journal-badge");
+    await ops.send({ t: "journal.delete", pageId: bell });
+    await pat.evaluate(() => (globalThis as unknown as { localStorage: { removeItem(k: string): void } }).localStorage.removeItem("rvtt.sidePanelWidth"));
+    await reloadAt(pat, 1);
   });
 
   test("3. More's keys and its menu's, with a goblin selected and the Select tool", async () => {
@@ -461,18 +467,18 @@ describe("raccoon-vtt: the side panel's tabs in one row with a grouped More menu
     await openSideTab(dm, "Dice");
     await dice.focus();
     await dm.keyboard.press("ArrowRight");
-    const log = tablist(dm).getByRole("tab", { name: sideTabName("Chat") });
-    assert.ok(await isFocused(log), "Right from Dice goes to the Log");
-    assert.equal(await log.getAttribute("aria-selected"), "true", "and chooses it, as a tab does");
+    const journal = tablist(dm).getByRole("tab", { name: sideTabName("Journal") });
+    assert.ok(await isFocused(journal), "Right from Dice goes to the Journal");
+    assert.equal(await journal.getAttribute("aria-selected"), "true", "and chooses it, as a tab does");
     await dm.keyboard.press("ArrowRight");
-    assert.ok(await isFocused(more(dm)), "Right from the Log goes to More");
-    assert.equal(await log.getAttribute("aria-selected"), "true", "and the Log stays chosen");
+    assert.ok(await isFocused(more(dm)), "Right from the Journal goes to More");
+    assert.equal(await journal.getAttribute("aria-selected"), "true", "and the Journal stays chosen");
     await dm.keyboard.press("Enter");
-    await on("Journal", "Enter opens the menu at its first item");
+    await on("Areas", "Enter opens the menu at its first item");
     await dm.keyboard.press("ArrowDown");
-    await on("Areas", "Down");
+    await on("DM", "Down");
     await dm.keyboard.press("ArrowUp");
-    await on("Journal", "Up");
+    await on("Areas", "Up");
     await dm.keyboard.press("End");
     await on("Menu", "End");
     await dm.keyboard.press("Home");
@@ -530,18 +536,21 @@ describe("raccoon-vtt: the side panel's tabs in one row with a grouped More menu
     assert.equal(await more(dm).getAttribute("aria-selected"), "false", "More chooses nothing");
     assert.equal(await menu(dm).count(), 0, "and opens nothing");
 
-    // With the Journal showing a page, picking the Journal by keyboard leaves focus on More, not on the page's title.
-    await openSideTab(dm, "Journal");
-    await dm.getByRole("tabpanel", { name: sideTabName("Journal") }).getByRole("button", { name: /^Lore/ }).click();
-    await dm.getByRole("heading", { name: "Lore" }).waitFor();
-    await tablist(dm).getByRole("tab", { name: "Token", exact: true }).click();
-    await dm.keyboard.press("ArrowLeft");
-    await dm.keyboard.press("Enter");
-    await on("Journal", "Enter on More, at the Journal");
-    await dm.keyboard.press("Enter");
-    await dm.getByRole("heading", { name: "Lore" }).waitFor();
-    assert.ok(await isFocused(more(dm)), "focus stays on More");
-    await dm.getByRole("button", { name: "Back to Journal" }).click();
+    // With the Journal showing a page, picking the Journal by keyboard leaves focus on More, not on the page's title. A player's More opens at Characters, one above it.
+    await openSideTab(pat, "Journal");
+    await pat.getByRole("tabpanel", { name: sideTabName("Journal") }).getByRole("button", { name: /^Lore/ }).click();
+    await pat.getByRole("heading", { name: "Lore" }).waitFor();
+    await tablist(pat).getByRole("tab", { name: "Token", exact: true }).click();
+    await pat.keyboard.press("ArrowLeft");
+    await pat.keyboard.press("Enter");
+    await waitFor("Enter on More, at its first item", async () => ((await isFocused(menu(pat).getByRole("menuitemradio", { name: "Characters", exact: true }))) ? true : null), 2_000);
+    await pat.keyboard.press("ArrowDown");
+    await waitFor("Down to the Journal", async () => ((await isFocused(menu(pat).getByRole("menuitemradio", { name: sideTabName("Journal") }))) ? true : null), 2_000);
+    await pat.keyboard.press("Enter");
+    await pat.getByRole("heading", { name: "Lore" }).waitFor();
+    assert.ok(await isFocused(more(pat)), "focus stays on More");
+    await pat.getByRole("button", { name: "Back to Journal" }).click();
+    await openSideTab(pat, "Initiative");
 
     await dm.waitForTimeout(500);
     assert.deepEqual(goblinAt(), at, "the goblin stayed where it was");
@@ -639,7 +648,7 @@ describe("raccoon-vtt: the side panel's tabs in one row with a grouped More menu
     await openSideTab(dm, "Chat");
     await tablist(dm).getByRole("tab", { name: sideTabName("Chat") }).focus();
     await view(dm, dmCdp, { width: 932, height: 430 }, { side: 59, bottom: 21 });
-    await waitFor("the Log in More, and focus on More", async () => ((await isFocused(more(dm))) ? true : null), 3_000);
+    await waitFor("Chat in More, and focus on More", async () => ((await isFocused(more(dm))) ? true : null), 3_000);
     assert.ok(await tablist(dm).getByRole("tab", { name: sideTabName("Chat"), selected: true }).isVisible(), "More names the Log");
     await view(dm, dmCdp, { width: 1280, height: 800 });
     await openSideTab(dm, "Initiative");
@@ -726,7 +735,7 @@ describe("raccoon-vtt: the side panel's tabs in one row with a grouped More menu
     assert.deepEqual(misses, []);
   });
 
-  test("8. a font as wide as DejaVu Sans keeps Token, Initiative and Dice at the default width and the Log once the side panel is wider, and More draws every name with no bare icon", async () => {
+  test("8. a font as wide as DejaVu Sans keeps Token, Initiative and Dice at the default width and the Journal once the side panel is wider, and More draws every name with no bare icon", async () => {
     // Verdana, which macOS has, draws these titles within a few px of DejaVu Sans (3.2). The room's CSP refuses a page's own style element, so this DM's second window lets the test add one.
     const wide = await browser.newContext({ viewport: { width: 1280, height: 800 }, bypassCSP: true, storageState: await dmContext.storageState() });
     try {
@@ -754,11 +763,11 @@ describe("raccoon-vtt: the side panel's tabs in one row with a grouped More menu
       assert.equal(await sidePanel(page).locator("h2:not([data-pane-title])").filter({ hasText: /^Journal$/ }).count(), 0, "a whole name gets no header");
       assert.ok((await rowBoxes(page)).every((b, i) => sameBox(b, before[i]!)), "Journal moved a tab");
       await openSideTab(page, "Initiative");
-      await page.evaluate(() => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.sidePanelWidth", "424"));
+      await page.evaluate(() => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.sidePanelWidth", "440"));
       await page.reload();
       await tablist(page).getByRole("tab").first().waitFor();
       await page.addStyleTag({ content: 'aside, aside * { font-family: Verdana, "DejaVu Sans", sans-serif !important; }' });
-      await waitFor("the Log in a wider row, which Reset width shares", async () => ((await rowTitles(page)).join() === ROW.join() ? true : null));
+      await waitFor("the Journal in a wider row, which Reset width shares", async () => ((await rowTitles(page)).join() === ROW.join() ? true : null));
       assert.deepEqual(watch.errors, [], "the page logged errors");
     } finally {
       await wide.close();
@@ -864,7 +873,7 @@ describe("raccoon-vtt: the side panel's tabs in one row with a grouped More menu
       assert.ok(Math.abs((await box(dm.getByRole("tabpanel", { name: "Encounters", exact: true }))).y - top) <= 0.5, `${at}: the panel keeps its top, so its height`);
       if (scale === 1) {
         await shots.take(dm, "paneltabs-fd-10-1280x800-encounters");
-        // By the keys: Shift+Tab from Hide panels to More, its menu, then Left to the Log. A name on show needs no tooltip, by the pointer or the keys.
+        // By the keys: Shift+Tab from Hide panels to More, its menu, then Left to the Journal. A name on show needs no tooltip, by the pointer or the keys.
         await initiative.hover();
         await dm.waitForTimeout(900);
         assert.equal(await dm.locator('[role="tooltip"]:popover-open').count(), 0, "a tooltip repeated a tab's name");
@@ -879,7 +888,7 @@ describe("raccoon-vtt: the side panel's tabs in one row with a grouped More menu
         await dm.keyboard.press("Escape");
         await menu(dm).waitFor({ state: "detached" });
         await dm.keyboard.press("ArrowLeft");
-        assert.ok(await isFocused(tablist(dm).getByRole("tab", { name: sideTabName("Chat") })), "Left goes to the Log");
+        assert.ok(await isFocused(tablist(dm).getByRole("tab", { name: sideTabName("Journal") })), "Left goes to the Journal");
       }
       await openSideTab(dm, "Areas");
       assert.equal(await moreDraws(dm), "beside", `${at}: More draws the whole name Areas beside its icon`);
@@ -888,7 +897,7 @@ describe("raccoon-vtt: the side panel's tabs in one row with a grouped More menu
     await reloadAt(dm, 1);
   });
 
-  test("fd-10b. at every width the side panel can be dragged to, the row and More hold the DM's panels in order inside the list, every name whole, a player's Characters stands after the Log as close as any tab, and More stands at the widest too, with Two panels", async () => {
+  test("fd-10b. at every width the side panel can be dragged to, the row and More hold the DM's panels in order inside the list, every name whole, a player's Characters stands after Dice as close as any tab, and More stands at the widest too, with Two panels", async () => {
     const store = (width: string | null) => {
       const kept = (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void; removeItem(k: string): void } }).localStorage;
       if (width === null) kept.removeItem("rvtt.sidePanelWidth");
@@ -974,7 +983,7 @@ describe("raccoon-vtt: the side panel's tabs in one row with a grouped More menu
     }
   });
 
-  test("qe-1. This device's Tab row starts with every panel ticked and the row as before, Log, Journal and Areas unticked make DM the fourth tab with them in More, a use moves no tab, and ticking them back gives the row back", async () => {
+  test("qe-1. This device's Tab row starts with every panel ticked but Chat, Journal and Areas unticked make DM the fourth tab with them in More, a use moves no tab, ticking them back gives the row back, and Chat ticked stands after Dice", async () => {
     await view(dm, dmCdp, { width: 1280, height: 800 });
     await reloadAt(dm, 1);
     assert.equal(await dm.evaluate(() => (globalThis as unknown as { localStorage: { getItem(k: string): string | null } }).localStorage.getItem("rvtt.tabRow")), null, "the Tab row stored before any tick");
@@ -983,16 +992,16 @@ describe("raccoon-vtt: the side panel's tabs in one row with a grouped More menu
     const ticks = await tabRowTicks(dm);
     const names = await tickNames(ticks);
     assert.deepEqual(names, DM_PANELS, "one tick for each of the DM's panels, in the registry's order");
-    assert.equal(await ticks.getByRole("button", { pressed: false }).count(), 0, "every panel starts chosen");
+    assert.deepEqual(await ticks.getByRole("button", { pressed: false }).allTextContents(), ["Chat"], "every panel starts chosen but Chat, whose button is in the top bar");
     await shots.take(dm, "qe-1-tab-row");
 
-    for (const title of ["Chat", "Journal", "Areas"]) await ticks.getByRole("button", { name: title, exact: true }).click();
+    for (const title of ["Journal", "Areas"]) await ticks.getByRole("button", { name: title, exact: true }).click();
     await waitFor("DM in the row", async () => {
       const row = await rowTitles(dm);
       return row.join() === ["Token", "Initiative", "Dice", "DM"].join() ? row : null;
     });
     const left = JSON.parse((await dm.evaluate(() => (globalThis as unknown as { localStorage: { getItem(k: string): string | null } }).localStorage.getItem("rvtt.tabRow"))) ?? "null") as { dm: string[] };
-    assert.deepEqual([...left.dm].sort(), ["areas", "journal", "log"], "the stored row keeps the panels left out");
+    assert.deepEqual([...left.dm].sort(), ["areas", "journal"], "the stored row keeps the panels left out");
     await more(dm).click();
     await menu(dm).waitFor();
     const items = (await menuShape(dm)).filter((s) => !s.startsWith("#") && s !== "---");
@@ -1013,27 +1022,33 @@ describe("raccoon-vtt: the side panel's tabs in one row with a grouped More menu
     assert.deepEqual(await rowTitles(dm), ["Token", "Initiative", "Dice", "DM"], "a reload lost the Tab row");
 
     const again = await tabRowTicks(dm);
-    for (const title of ["Chat", "Journal", "Areas"]) await again.getByRole("button", { name: title, exact: true }).click();
+    for (const title of ["Journal", "Areas"]) await again.getByRole("button", { name: title, exact: true }).click();
     await waitFor("the row as before", async () => ((await rowTitles(dm)).join() === ROW.join() ? true : null));
+    const chat = again.getByRole("button", { name: "Chat", exact: true });
+    await chat.click();
+    await waitFor("Chat in the row after Dice", async () => ((await rowTitles(dm)).join() === ["Token", "Initiative", "Dice", "Chat"].join() ? true : null));
+    await shots.take(dm, "qe-1-tab-row-chat");
+    await chat.click();
+    await waitFor("the row without it", async () => ((await rowTitles(dm)).join() === ROW.join() ? true : null));
 
     // A player's Tab row ticks the panels a player may have, Sound and Time among them though this room has neither yet, and none of the DM's.
     const pats = await tabRowTicks(pat);
     const patNames = await tickNames(pats);
-    assert.deepEqual(patNames, ["Token", "Initiative", "Dice", "Chat", "Characters", "Journal", "Areas", "Sound", "Time", "Outliner", "Library", "Menu"], "Pat's ticks are a player's panels");
+    assert.deepEqual(patNames, ["Token", "Initiative", "Dice", "Characters", "Journal", "Areas", "Sound", "Time", "Outliner", "Library", "Chat", "Menu"], "Pat's ticks are a player's panels");
     await openSideTab(dm, "Initiative");
     await openSideTab(pat, "Initiative");
   });
 
   test("fu7-1. More's menu stays open across a refit of the row, a wider side panel and a badge landing, and the item pressed after it still picks its panel", async () => {
-    await view(dm, dmCdp, { width: 1280, height: 800 });
-    await reloadAt(dm, 1);
-    await openSideTab(dm, "Initiative");
-    await more(dm).click();
-    await menu(dm).waitFor();
-    const room = async () => (await box(tablist(dm))).width;
+    await view(pat, patCdp, { width: 1280, height: 800 });
+    await reloadAt(pat, 1);
+    await openSideTab(pat, "Initiative");
+    await more(pat).click();
+    await menu(pat).waitFor();
+    const room = async () => (await box(tablist(pat))).width;
     const before = await room();
     // Another window of the app widens the side panel, which this page takes from the `storage` event with its menu open: the row fits again under a viewer who has not touched the page.
-    const sibling = await dm.context().newPage();
+    const sibling = await pat.context().newPage();
     try {
       await sibling.goto(`${server.origin}/`);
       await sibling.evaluate(() => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.sidePanelWidth", "460"));
@@ -1042,24 +1057,18 @@ describe("raccoon-vtt: the side panel's tabs in one row with a grouped More menu
       await sibling.evaluate(() => (globalThis as unknown as { localStorage: { removeItem(k: string): void } }).localStorage.removeItem("rvtt.sidePanelWidth")).catch(() => undefined);
       await sibling.close();
     }
-    assert.equal(await menu(dm).count(), 1, "the menu is still open after the row fit again");
-    // The Log's badge lands while the menu is open, as Pat's chat line reaches the DM.
-    const patCookie = (await patContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
-    const patOps = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: patCookie });
-    try {
-      await patOps.send({ t: "log.chat", text: "Is the door barred?" });
-    } finally {
-      patOps.close();
-    }
-    await tablist(dm).getByRole("tab", { name: "Chat 1 unread", exact: true }).waitFor();
-    assert.equal(await menu(dm).count(), 1, "the menu is still open after a badge landed");
-    const item = menu(dm).getByRole("menuitemradio").first();
+    assert.equal(await menu(pat).count(), 1, "the menu is still open after the row fit again");
+    // The Journal's badge lands on More and on its item while the menu is open, as the DM changes a page.
+    await ops.send({ t: "journal.update", pageId: run.lore, patch: { blocks: [{ id: randomUUID().replace(/-/g, "").slice(0, 12), text: "The citadel fell at dusk." }] } });
+    await waitFor("More's description says 1 unread", async () => ((await moreDescription(pat)) === "1 unread" ? true : null));
+    assert.equal(await menu(pat).count(), 1, "the menu is still open after a badge landed");
+    const item = menu(pat).getByRole("menuitemradio").first();
     const title = (await item.innerText()).split("\n")[0]!.trim();
     await item.click();
-    await menu(dm).waitFor({ state: "detached" });
-    await dm.getByRole("tabpanel", { name: sideTabName(title) }).waitFor();
-    await openSideTab(dm, "Chat");
-    await view(dm, dmCdp, { width: 1280, height: 800 });
+    await menu(pat).waitFor({ state: "detached" });
+    await pat.getByRole("tabpanel", { name: sideTabName(title) }).waitFor();
+    await openSideTab(pat, "Initiative");
+    await view(pat, patCdp, { width: 1280, height: 800 });
   });
 
   test("10. no page logged an error or a warning", () => {

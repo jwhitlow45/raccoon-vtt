@@ -894,7 +894,8 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
               await compact.waitFor();
               await waitFor("the View button folded into the menu", async () => ((await viewButton(plain).count()) === 0 ? true : null));
             }
-            for (const name of ["Undo", "Redo", "Fit the map to the screen"]) {
+            // Redo goes into the DM menu as the bar's last step (D-261225-565).
+            for (const name of ["Undo", ...(size.width === 320 && scale === 1.3 ? [] : ["Redo"]), "Fit the map to the screen"]) {
               const button = bar.getByRole("button", { name, exact: true });
               await waitFor(`FU39-B: ${name} in reach at ${size.width}/${scale}`, async () => (await wholeInReach(button)) || null);
             }
@@ -1233,7 +1234,7 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
     assert.deepEqual(lines, [], "the display's View rows");
   });
 
-  test("ISO-9. on the narrowest phone the room's menu holds View, and a widening that gives the bar its View button back closes the sheet for good", async () => {
+  test("ISO-9. on a narrow phone the room's menu holds View, and a widening that gives the bar its View button back closes the sheet for good", async () => {
     // As alignment-settings.e2e.ts's iso5-a finds it: the DM at 320 x 568 and 130% folds the View button into the menu (D-261026-12).
     const phoneContext = await browser.newContext({ viewport: { width: 320, height: 568 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, storageState: await dmContext.storageState() });
     try {
@@ -1257,8 +1258,8 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
       await onCheckedRadio(phone, sheet);
       await shots.take(phone, "iso-dm-320-130-view-sheet-from-menu");
 
-      // A 440 px phone: at 390 and 130% the speaker leaves the DM's View folded, since View folds before it (D-261108-362).
-      await phone.setViewportSize({ width: 440, height: 956 });
+      // A folding phone held open: on a narrower one the DM's View makes way for the room's name beside Chat's button (D-261225-564).
+      await phone.setViewportSize({ width: 600, height: 956 });
       await viewButton(phone).waitFor();
       await sheet.waitFor({ state: "detached" });
       // Focus, which was in the sheet, goes to the menu's title, never to the page under the menu (ISO5-FOCUS-UNFOLD).

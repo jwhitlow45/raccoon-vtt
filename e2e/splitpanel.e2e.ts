@@ -507,8 +507,8 @@ describe("raccoon-vtt: two panels in the side panel", { timeout: 1_200_000 }, ()
     await belowMenu(dm).getByRole("menuitemradio", { name: sideTabName("Dice") }).click();
     await bottomPane(dm, "Dice").waitFor();
     await moreOpen(dm);
-    await moreMenu(dm).getByRole("menuitemradio", { name: sideTabName("Journal") }).click();
-    await topPane(dm, "Journal").waitFor();
+    await moreMenu(dm).getByRole("menuitemradio", { name: sideTabName("Areas") }).click();
+    await topPane(dm, "Areas").waitFor();
     await bottomPane(dm, "Dice").waitFor();
     await tab(dm, "Token").click();
     await bottomPane(dm, "Dice").waitFor();
@@ -633,7 +633,7 @@ describe("raccoon-vtt: two panels in the side panel", { timeout: 1_200_000 }, ()
     await list.waitFor();
     // Each item's title, after its panel's icon, which a screen reader does not hear (docs/design/design-v1-icons-2.md 3.1).
     const items = await list.getByRole("menuitemradio").evaluateAll((els) => els.map((el) => ((el as unknown as { querySelector(s: string): DomEl | null }).querySelector(":scope > :not([aria-hidden])")?.textContent ?? "").trim()));
-    assert.deepEqual(items, ["Token", "Initiative", "Dice", "Chat", "Journal", "Areas", "DM", "Scenes", "Sound", "Time", "Monsters", "Encounters", "Characters", "Outliner", "Library", "Menu"]);
+    assert.deepEqual(items, ["Token", "Initiative", "Dice", "Journal", "Areas", "DM", "Scenes", "Sound", "Time", "Monsters", "Encounters", "Characters", "Outliner", "Library", "Chat", "Menu"]);
     assert.equal(await list.getByRole("menuitemradio", { name: sideTabName("Chat") }).getAttribute("aria-checked"), "true");
     assert.equal(await described(list.getByRole("menuitemradio", { name: "Initiative" })), "Shown on top");
     assert.ok(((await list.getByRole("menuitemradio", { name: "Initiative" }).textContent()) ?? "").includes("on top"));

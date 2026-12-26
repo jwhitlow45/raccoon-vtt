@@ -870,7 +870,8 @@ describe("The top bar's chips and their menus", { concurrency: false }, () => {
     await eye.click();
     const menu = menuOf(dm, "dm");
     await menu.waitFor();
-    assert.deepEqual((await shape(menu)).slice(0, 4), ["endBlackout", "---", "# Handouts", "showHandout"]);
+    // View, which left the bar for the room's name, stands between them (docs/design/design-v1-qol.md 4).
+    assert.deepEqual((await shape(menu)).slice(0, 6), ["endBlackout", "---", "# This device", "view", "# Handouts", "showHandout"]);
     await shots.take(dm, "qc-5-eye-menu-390");
     await item(menu, "endBlackout").click();
     await playersOn(run.citadel, false);

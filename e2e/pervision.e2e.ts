@@ -835,7 +835,6 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
         await turnStrip(preview)
           .and(preview.getByRole("button", { name: sees ? /Goblin's turn/ : /Another creature's turn/ }))
           .waitFor();
-        await preview.getByRole("tab", { name: sideTabName("Chat") }).waitFor();
         await openSideTab(preview, "Chat");
         const log = preview.getByRole("tabpanel", { name: sideTabName("Chat") });
         await log.getByText("Roll for initiative").waitFor();

@@ -1240,7 +1240,7 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
             await dm.getByRole("list", { name: "Panels" }).getByRole("button", { name: /^Menu/ }).click();
           }
         };
-        // The View menu in Isometric, where the turns show on every layout. On the narrowest phones the View button folds into the room's menu (D-261026-12).
+        // The View menu in Isometric, where the turns show on every layout. On a DM's phone the View button folds into the chip's menu and the room's (D-261026-12, D-261225-564).
         const folded = (await dm.getByRole("button", { name: /^View: / }).count()) === 0;
         if (folded) {
           foldedAt.push(at);

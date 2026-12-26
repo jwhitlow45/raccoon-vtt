@@ -18,23 +18,23 @@ import { addSound } from "./soundRoom.ts";
  * Outcast, Twig Blight Druid, Thorn and five goblins.
  * - qcb-0: the room, Pat, the fight's tokens, a music track and two map
  *   pictures.
- * - qc-11: at 1440 the turn chip shows five next faces and Next, which
+ * - qc-11: at 1500 the turn chip shows five next faces and Next, which
  *   sends one encounter.next a press and stays busy until the answer, and
  *   the same on the band at 390 x 844.
- * - qc-14: a fight in a blackout on a scene with phases at 1440 takes the
+ * - qc-14: a fight in a blackout on a scene with phases at 1500 takes the
  *   faces to three and the clock off the bar, and both ending gives every
  *   part back.
- * - qc-15: 1440 to 900 and back gives every part back.
+ * - qc-15: 1500 to 900 and back gives every part back.
  * - qc-16: the worst case at 900 x 900 and at 1170 x 900 at 130%, for the
  *   DM (the name gone with its tooltip, the short overrun timer, Search's
- *   icon, Now playing and the speaker in the DM menu) and for Pat on his turn ("Your turn"
+ *   icon, Now playing, the speaker and Redo in the DM menu) and for Pat on his turn ("Your turn"
  *   dropped while End turn shows, the notice still announced).
  * - qc-16b: Pat's short landscape phone at 740 x 360 at 130% gives the
  *   band back to the bar as his turn ends.
  * - vol-c1 to vol-c3: this device's speaker (docs/design/design-v1-volume.md
- *   3 and 10): right of Now playing at 1440 with the bar's own gaps and its
+ *   3 and 10): right of Now playing at 1500 with the bar's own gaps and its
  *   icon on the row's middle, still on the bar at 1024, gone into the DM
- *   menu's first row at 320 x 568 and 130%, and on the bar in a fight at
+ *   menu, under Redo, at 320 x 568 and 130%, and on the bar in a fight at
  *   1024 and 1280 for the DM and Pat.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus fifty-eight, one file
@@ -50,7 +50,8 @@ const work = mkdtempSync(path.join(tmpdir(), "raccoon-e2e-chips-bar-"));
 const assetDir = path.join(work, "assets");
 const shots = new Shots(SHOT_DIR === "0" ? null : SHOT_DIR);
 
-const DESK = { width: 1440, height: 900 };
+/** As wide as the DM's bar needs for every part these tests start from: Search's field, the clock, the phases, or five next faces, beside Chat's button. */
+const DESK = { width: 1500, height: 900 };
 const PHONE = { width: 390, height: 844 };
 /** The worst case's two sizes (design-v1-qol.md 4, The give-way): each gives a 540 layout px bar beside the side panel. */
 const WORST = [
@@ -374,16 +375,16 @@ describe("The top bar's give-way and Next", { concurrency: false }, () => {
     patConsole.allow = [];
   });
 
-  test("qc-11. Next on the DM's turn chip at 1440, beside five next faces, and on the band at 390: one encounter.next a press, busy until the server answers", async (t) => {
+  test("qc-11. Next on the DM's turn chip at 1500, beside five next faces, and on the band at 390: one encounter.next a press, busy until the server answers", async (t) => {
     t.after(async () => {
       release();
       await dm.setViewportSize(DESK);
     });
     await startFight();
-    const fit = await partsHold(dm, ["faces:5", "turn-name"], [], "five faces at 1440");
+    const fit = await partsHold(dm, ["faces:5", "turn-name"], [], "five faces at 1500");
     assert.ok(fit.overflow <= 1, `the row overflows by ${fit.overflow} px`);
-    await shots.take(dm, "qc-11-turn-chip-1440");
-    for (const at of ["1440", "390"] as const) {
+    await shots.take(dm, "qc-11-turn-chip-1500");
+    for (const at of ["1500", "390"] as const) {
       if (at === "390") {
         await dm.setViewportSize(PHONE);
         // Below 900 px the turn strip is the band under the bar.
@@ -412,21 +413,21 @@ describe("The top bar's give-way and Next", { concurrency: false }, () => {
     await endFight();
   });
 
-  test("qc-14. a fight in a blackout on a scene with phases at 1440 takes three faces and the clock off the bar, and as both end every part comes back", async (t) => {
+  test("qc-14. a fight in a blackout on a scene with phases at 1500 takes three faces and the clock off the bar, and as both end every part comes back", async (t) => {
     t.after(async () => {
       await endFight();
       await blackout(false);
     });
     await phases(true);
     await ops.send({ t: "clock.start", id: uuidv7(), at: 4 * 86_400 + 20 * 3_600, shown: true, calendar: { kind: "days" } });
-    const rest = await partsHold(dm, ["chip:dm", "chip:clock", "search:field", "phase", "fullscreen"], [], "the bar at rest at 1440");
+    const rest = await partsHold(dm, ["chip:dm", "chip:clock", "search:field", "phase", "fullscreen"], [], "the bar at rest at 1500");
     assert.ok(rest.overflow <= 1, `the row overflows at rest by ${rest.overflow} px`);
     await startFight();
     await blackout(true);
     // Past step 2 too with this room's long name: the blackout folds into the DM chip's place as the crossed eye.
     const busy = await partsHold(dm, ["faces:3", "search:icon", "chip:dm:eye"], ["chip:clock", "faces:5", "chip:blackout"], "the steps in a fight in a blackout");
     assert.ok(busy.overflow <= 1, `the row overflows in the fight by ${busy.overflow} px`);
-    await shots.take(dm, "qc-14-fight-blackout-1440");
+    await shots.take(dm, "qc-14-fight-blackout-1500");
     // The clock that left the bar is in the DM menu.
     await topBar(dm).locator('[data-chip="dm"]').click();
     await dm.locator('[data-chip-menu="dm"] [data-chip-item="time"]').waitFor();
@@ -437,18 +438,18 @@ describe("The top bar's give-way and Next", { concurrency: false }, () => {
     assert.deepEqual(back.parts, rest.parts);
   });
 
-  test("qc-15. from 1440 to 900 x 900 the bar gives way, and back at 1440 every part comes back", async () => {
+  test("qc-15. from 1500 to 900 x 900 the bar gives way, and back at 1500 every part comes back", async () => {
     const rest = await settledParts(dm);
     assert.ok(rest.parts.includes("chip:clock") && rest.parts.includes("search:field"), `at rest: ${rest.parts.join(", ")}`);
     await dm.setViewportSize({ width: 900, height: 900 });
     const narrow = await partsHold(dm, ["search:icon"], ["chip:clock"], "the bar at 900");
     assert.ok(narrow.overflow <= 1, `the row overflows at 900 by ${narrow.overflow} px`);
     await dm.setViewportSize(DESK);
-    const back = await partsHold(dm, rest.parts, [], "every part back at 1440");
+    const back = await partsHold(dm, rest.parts, [], "every part back at 1500");
     assert.deepEqual(back.parts, rest.parts);
   });
 
-  test("qc-16. the DM's worst case at 900 x 900 and 1170 x 900 at 130%: Belak's name leaves with its tooltip kept, the overrun timer is short, Search is its icon, Now playing and the speaker are in the DM menu, and nothing overflows", async (t) => {
+  test("qc-16. the DM's worst case at 900 x 900 and 1170 x 900 at 130%: Belak's name leaves with its tooltip kept, the overrun timer is short, Search is its icon, Now playing, the speaker and Redo are in the DM menu, and nothing overflows", async (t) => {
     t.after(async () => {
       await openAt(dm, DESK, 1);
       await ops.send({ t: "room.update", settings: { turnTimerSec: 0 } });
@@ -478,6 +479,7 @@ describe("The top bar's give-way and Next", { concurrency: false }, () => {
       await menu.locator('[data-chip-item="time"]').waitFor();
       await menu.locator('[data-chip-item="endBlackout"]').waitFor();
       await menu.locator('[data-chip-item="volume"]').waitFor();
+      await menu.locator('[data-chip-item="redo"]').waitFor();
       await dm.keyboard.press("Escape");
       await menu.waitFor({ state: "detached" });
     }
@@ -536,14 +538,14 @@ describe("The top bar's give-way and Next", { concurrency: false }, () => {
     await shots.take(pat, "qc-16b-bar-after-his-turn-740x360-130");
   });
 
-  test("vol-c1. the speaker stands right of Now playing at 1440 at the bar's 12 px gaps, its icon on the row's middle, and stays on the bar at 1024 with the side panel", async (t) => {
+  test("vol-c1. the speaker stands right of Now playing at 1500 at the bar's 12 px gaps, its icon on the row's middle, and stays on the bar at 1024 with the side panel", async (t) => {
     t.after(async () => {
       await ops.send({ t: "music.stop" }).catch(() => undefined);
       await openAt(dm, DESK, 1);
     });
     await ops.send({ t: "music.play", run: uuidv7(), playlistId: run.playlist, order: [run.track], index: 0, repeat: "all", fade: 5 });
     await openAt(dm, DESK, 1);
-    const wide = await partsHold(dm, ["volume", "chip:nowPlaying:full"], [], "the speaker beside Now playing at 1440");
+    const wide = await partsHold(dm, ["volume", "chip:nowPlaying:full"], [], "the speaker beside Now playing at 1500");
     assert.ok(wide.overflow <= 1, `the row overflows by ${wide.overflow} px (${wide.parts.join(", ")})`);
     const fit = await speakerFit(dm);
     assert.ok(fit, "the speaker is drawn");
@@ -553,7 +555,7 @@ describe("The top bar's give-way and Next", { concurrency: false }, () => {
     assert.ok(fit.iconOff <= 1, `its icon sits ${fit.iconOff} px off the row's middle`);
     const speaker = topBar(dm).locator("[data-volume-button]");
     assert.equal(await speaker.getAttribute("aria-label"), "Volume on this device: 100%");
-    await shots.take(dm, "vol-c1-speaker-1440");
+    await shots.take(dm, "vol-c1-speaker-1500");
     await openAt(dm, { width: 1024, height: 768 }, 1);
     const narrow = await partsHold(dm, ["volume"], [], "the speaker on the bar at 1024");
     assert.ok(narrow.overflow <= 1, `at 1024 the row overflows by ${narrow.overflow} px (${narrow.parts.join(", ")})`);
@@ -562,7 +564,7 @@ describe("The top bar's give-way and Next", { concurrency: false }, () => {
     await shots.take(dm, "vol-c1-speaker-1024");
   });
 
-  test("vol-c2. on the DM's 320 x 568 phone at 130% the speaker leaves the bar, and the DM menu leads with This device's Volume, after a blackout's items, opening the sheet", async (t) => {
+  test("vol-c2. on the DM's 320 x 568 phone at 130% the speaker leaves the bar, and the DM menu leads with Redo, which left it too, and This device's Volume, after a blackout's items, opening the sheet", async (t) => {
     t.after(async () => {
       await blackout(false);
       await openAt(dm, DESK, 1);
@@ -573,13 +575,14 @@ describe("The top bar's give-way and Next", { concurrency: false }, () => {
     const chip = topBar(dm).locator('[data-chip="dm"]');
     await chip.click();
     const menu = dm.locator('[data-chip-menu="dm"]');
-    const first = menu.locator("[data-chip-item]").first();
-    await first.waitFor();
-    assert.equal(await first.getAttribute("data-chip-item"), "volume", "Volume leads the menu");
-    assert.match((await first.textContent()) ?? "", /^Volume\s*100%$/);
+    const led = async () => menu.locator("[data-chip-item]").evaluateAll((els) => els.map((el) => (el as unknown as DomNode).getAttribute("data-chip-item")));
+    const row = menu.locator('[data-chip-item="volume"]');
+    await row.waitFor();
+    assert.deepEqual((await led()).slice(0, 3), ["redo", "volume", "view"], "what left the bar leads the menu");
+    assert.match((await row.textContent()) ?? "", /^Volume\s*100%$/);
     await menu.getByText("This device", { exact: true }).waitFor();
     await shots.take(dm, "vol-c2-dm-menu-320x568-130");
-    await first.click();
+    await row.click();
     const sheet = dm.getByRole("dialog", { name: "Volume", exact: true });
     await sheet.getByRole("slider", { name: "Volume", exact: true }).waitFor();
     await shots.take(dm, "vol-c2-dm-sheet-320x568-130");
@@ -590,8 +593,8 @@ describe("The top bar's give-way and Next", { concurrency: false }, () => {
     const eye = await partsHold(dm, ["chip:dm:eye"], ["volume"], "the crossed eye on the smallest bar");
     assert.ok(eye.overflow <= 1, `in the blackout the row overflows by ${eye.overflow} px`);
     await topBar(dm).locator('[data-chip="dm"]').click();
-    const items = await menu.locator("[data-chip-item]").evaluateAll((els) => els.map((el) => (el as unknown as DomNode).getAttribute("data-chip-item")));
-    assert.deepEqual(items.slice(0, 2), ["endBlackout", "volume"], "the blackout's items, then Volume");
+    await row.waitFor();
+    assert.deepEqual((await led()).slice(0, 3), ["endBlackout", "redo", "volume"], "the blackout's items, then what left the bar");
     await dm.keyboard.press("Escape");
     await menu.waitFor({ state: "detached" });
   });
@@ -631,7 +634,7 @@ describe("The top bar's give-way and Next", { concurrency: false }, () => {
    * an 80 character room name drew her name as a 3 px stroke. Its dot form
    * takes over where less than a letter and its ellipsis would show.
    */
-  test("lp33fix-3. Pat on a 390 x 844 phone at 130% with an 80 character room name: her chip is its dot alone, never a sliver of her name, and the bar keeps View and the speaker and does not overflow", async (t) => {
+  test("lp33fix-3. Pat on a 390 x 844 phone at 130% with an 80 character room name: her chip is its dot alone, never a sliver of her name, View is in her own menu, and the bar keeps the speaker and does not overflow", async (t) => {
     const long = "The Sunken Halls of the Long-Forgotten Raccoon King and His Seven Hungry Cousins";
     assert.equal(long.length, 80);
     t.after(async () => {
@@ -640,7 +643,7 @@ describe("The top bar's give-way and Next", { concurrency: false }, () => {
     });
     await ops.send({ t: "room.update", name: long });
     await openAt(pat, PHONE, 1.3);
-    const fit = await partsHold(pat, ["chip:you:dot", "volume", "view"], [], "Pat's chip as its dot with View and the speaker kept");
+    const fit = await partsHold(pat, ["chip:you:dot", "volume"], ["view"], "Pat's chip as its dot with the speaker kept");
     assert.ok(fit.overflow <= 1, `the row overflows by ${fit.overflow} px (${fit.parts.join(", ")})`);
     // No name span is left to show a stroke of her name, and the chip's own width is the dot form's.
     const chip = topBar(pat).locator('[data-chip="you"]');
@@ -655,7 +658,7 @@ describe("The top bar's give-way and Next", { concurrency: false }, () => {
     assert.equal(await topBar(pat).locator('[data-chip="you"] [data-chip-name]').textContent(), "Pat");
     await shots.take(pat, "lp33fix-3-pat-chip-name-390-100");
     // So does a computer's bar, where the room's name gives way first too.
-    await openAt(pat, DESK, 1.3);
+    await openAt(pat, { width: 1440, height: 900 }, 1.3);
     await partsHold(pat, ["chip:you"], ["chip:you:dot"], "Pat's chip with her name on a computer at 130%");
     const name = await topBar(pat).locator('[data-chip="you"] [data-chip-name]').evaluate((el) => (el as unknown as DomNode).scrollWidth - (el as unknown as DomNode).clientWidth);
     assert.ok(name <= 0, `her name is cut by ${name} px`);

@@ -14,6 +14,8 @@ import type { CDPSession, Page } from "playwright-core";
 const ROLES: ReadonlySet<string> = new Set(["button", "tab", "link", "menuitem", "menuitemradio", "menuitemcheckbox", "radio", "checkbox", "switch", "textbox", "combobox", "spinbutton", "slider", "option"]);
 /** A screen reader says a choice's group first ("Who sees it: Every player"), so choices are told apart by it too. */
 const CHOICES: ReadonlySet<string> = new Set(["radio", "option", "menuitemradio", "menuitemcheckbox"]);
+/** A pill, one of several that may be picked (client/components/kinds PickAny), is such a choice too, though its role is a button's: Tab row's "Chat" is heard as "Panels that may be tabs, Chat". */
+const PILL = "pick";
 const GROUPS: ReadonlySet<string> = new Set(["group", "radiogroup", "listbox", "menu", "combobox"]);
 
 export type Control = {
@@ -46,14 +48,14 @@ type AxNode = {
   backendDOMNodeId?: number;
 };
 
-async function described(cdp: CDPSession, backendNodeId: number): Promise<{ action: string | null; url: string | null; html: string }> {
+async function described(cdp: CDPSession, backendNodeId: number): Promise<{ action: string | null; url: string | null; kind: string | null; html: string }> {
   const { node } = await cdp.send("DOM.describeNode", { backendNodeId });
   const attrs = node.attributes ?? [];
   const pairs: [string, string][] = [];
   for (let i = 0; i < attrs.length; i += 2) pairs.push([attrs[i]!, attrs[i + 1] ?? ""]);
   const html = `<${node.localName}${pairs.map(([k, v]) => ` ${k}="${v}"`).join("")}>`;
   const attr = (name: string) => pairs.find(([k]) => k === name)?.[1] ?? null;
-  return { action: attr("data-rvtt-action"), url: attr("href"), html: html.slice(0, 200) };
+  return { action: attr("data-rvtt-action"), url: attr("href"), kind: attr("data-kind"), html: html.slice(0, 200) };
 }
 
 export async function controls(page: Page): Promise<Control[]> {
@@ -77,7 +79,7 @@ export async function controls(page: Page): Promise<Control[]> {
       if (node.ignored || !ROLES.has(role) || name === "") continue;
       // A node gone since the tree was read has nothing to say about itself.
       const dom = node.backendDOMNodeId === undefined ? null : await described(cdp, node.backendDOMNodeId).catch(() => null);
-      out.push({ role, name, group: CHOICES.has(role) ? groupOf(node) : "", url: role === "link" ? (dom?.url?.replace(/^https?:/, "") ?? null) : null, action: dom?.action ?? null, html: dom?.html ?? "" });
+      out.push({ role, name, group: CHOICES.has(role) || dom?.kind === PILL ? groupOf(node) : "", url: role === "link" ? (dom?.url?.replace(/^https?:/, "") ?? null) : null, action: dom?.action ?? null, html: dom?.html ?? "" });
     }
     return out;
   } finally {

@@ -80,8 +80,8 @@ const run = {
 const DESK = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
 const SMALL = { width: 320, height: 568 };
-/** A large phone, whose bar keeps the compact chip beside this device's speaker: at 390 px the speaker takes its room (docs/design/design-v1-volume.md 3). */
-const LARGE_PHONE = { width: 430, height: 932 };
+/** A folding phone held open, whose bar keeps the compact chip beside this device's speaker and Chat's button, and whose dialogs are still sheets, as under 600 px: on narrower phones those two take the chip's room (docs/design/design-v1-volume.md 3). */
+const FOLDING_PHONE = { width: 540, height: 932 };
 /** Between 600 and 899 px, where the chip opens its player as a centered card (5.3). */
 const CARD = { width: 700, height: 900 };
 /** Under 900 px, so the side panel's Sound becomes the phone's sheet. */
@@ -418,7 +418,7 @@ describe("Time and Sound as panels", { concurrency: false }, () => {
     assert.equal(list.includes("Ambiance"), false);
   });
 
-  test("sl-1b. the side panel's row: at 360 px Token to Log with Sound then Time in More, at 640 px Scenes the last tab and Sound then Time first in More", async (t) => {
+  test("sl-1b. the side panel's row: at 360 px Token to Journal with Sound then Time in More, at 640 px Sound the last tab and Time first in More", async (t) => {
     t.after(async () => {
       await dm.evaluate(() => localStorage.removeItem("rvtt.sidePanelWidth"));
       await reload(dm);
@@ -436,7 +436,7 @@ describe("Time and Sound as panels", { concurrency: false }, () => {
       return items;
     };
     await list.getByRole("tab").first().waitFor();
-    assert.deepEqual(await row(), ["token", "tracker", "dice", "log"]);
+    assert.deepEqual(await row(), ["token", "tracker", "dice", "journal"]);
     const more = await inMore();
     assert.deepEqual(more.slice(more.indexOf("Scenes"), more.indexOf("Scenes") + 3), ["Scenes", "Sound", "Time"]);
     assert.equal(more.includes("Ambiance"), false);
@@ -444,8 +444,8 @@ describe("Time and Sound as panels", { concurrency: false }, () => {
     await dm.evaluate(() => localStorage.setItem("rvtt.sidePanelWidth", "640"));
     await reload(dm);
     await list.getByRole("tab").first().waitFor();
-    assert.deepEqual((await row()).slice(-3), ["areas", "dm", "scenes"], "Scenes takes the eighth tab, Sound and Time wait in More");
-    assert.deepEqual((await inMore()).slice(0, 2), ["Sound", "Time"]);
+    assert.deepEqual((await row()).slice(-3), ["dm", "scenes", "sound"], "Sound takes the eighth tab, and Time waits in More");
+    assert.deepEqual((await inMore()).slice(0, 2), ["Time", "Monsters"]);
     await shots.take(dm, "sl-1b-row-640");
   });
 
@@ -1047,14 +1047,14 @@ describe("Time and Sound as panels", { concurrency: false }, () => {
     await shots.take(dm, "sl-7b-open-sound-sheet");
   });
 
-  test("sl-7c. on a phone the compact chip opens its player as a sheet over the open Log, Close returns to the chip with the Log still open, and playback ending while it is open hides the chip as the sheet closes, focus on the map", async (t) => {
+  test("sl-7c. on a folding phone the compact chip opens its player as a sheet over the open Log, Close returns to the chip with the Log still open, and playback ending while it is open hides the chip as the sheet closes, focus on the map", async (t) => {
     t.after(async () => {
       await closeSheets();
       await dm.setViewportSize(DESK);
       await reload(dm);
     });
     await playTavern();
-    await dm.setViewportSize(LARGE_PHONE);
+    await dm.setViewportSize(FOLDING_PHONE);
     await reload(dm);
     await closeSheets();
     const log = await sheet(dm, "Chat");
@@ -1062,9 +1062,9 @@ describe("Time and Sound as panels", { concurrency: false }, () => {
     await waitFor("the compact chip", async () => ((await chip.getAttribute("data-chip-form").catch(() => null)) === "compact" ? true : null), 5_000);
     let player = await openNowPlayer();
     const box = await player.locator(":scope > section").boundingBox();
-    assert.ok(box && Math.abs(box.y + box.height - LARGE_PHONE.height) <= 1, `a sheet from the screen's foot (${JSON.stringify(box)})`);
+    assert.ok(box && Math.abs(box.y + box.height - FOLDING_PHONE.height) <= 1, `a sheet from the screen's foot (${JSON.stringify(box)})`);
     assert.equal(await log.count(), 1, "the Log's sheet stays behind it");
-    assert.deepEqual(alignmentLines(await measureAlignment(player.locator(":scope > section")), "the chip's sheet, 430x932"), []);
+    assert.deepEqual(alignmentLines(await measureAlignment(player.locator(":scope > section")), "the chip's sheet, 540x932"), []);
     await shots.take(dm, "sl-7c-sheet");
     await player.getByRole("button", { name: /^Close/ }).first().click();
     await player.waitFor({ state: "detached" });

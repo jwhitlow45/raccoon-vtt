@@ -81,7 +81,7 @@ async function openPanel(page: Page, name: string): Promise<void> {
     if ((await close.count()) > 0) await close.first().tap();
     await page.getByRole("button", { name: "Panels", exact: true }).tap();
   }
-  await page.getByRole("button", { name, exact: true }).tap();
+  await page.getByRole("list", { name: "Panels" }).getByRole("button", { name, exact: true }).tap();
 }
 
 function escapeRegExp(text: string): string {

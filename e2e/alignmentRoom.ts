@@ -10034,13 +10034,16 @@ async function openDmPanel(page: Page, title: string): Promise<Locator> {
 async function isoTopBar(sweep: Sweep, page: Page, screen: string): Promise<void> {
   const view = page.getByRole("button", { name: /^View: / });
   const fit = page.getByRole("button", { name: "Fit the map to the screen" });
-  // Where the bar folded the View button into the room's menu, its other buttons stay whole, Undo and Redo always (D-261026-12).
+  // Where the bar folded the View button into the menus, its other buttons stay whole, Undo and Chat always (D-261026-12, D-261225-565). Redo folds last, into the DM menu.
   const folded = (await view.count()) === 0;
   const dm = (await page.getByRole("button", { name: "Undo", exact: true }).count()) > 0;
+  const redo = page.getByRole("button", { name: "Redo", exact: true });
   const whole: [string, Locator][] = [
     ["Fit", fit],
     ...(folded ? [] : [["View", view] as [string, Locator]]),
-    ...(dm ? (["Undo", "Redo"] as const).map((name): [string, Locator] => [name, page.getByRole("button", { name, exact: true })]) : []),
+    ...(dm ? [["Undo", page.getByRole("button", { name: "Undo", exact: true })] as [string, Locator]] : []),
+    ...((await redo.count()) > 0 ? [["Redo", redo] as [string, Locator]] : []),
+    ["Chat", page.getByRole("banner").getByRole("button", { name: /^Chat/ })],
   ];
   for (const [what, button] of whole) {
     if (!(await wholeInReach(button))) sweep.lines.push(`${sweep.at} ${screen}: ${what} is not whole on the screen, or another control covers part of it`);
@@ -10077,7 +10080,7 @@ export function isoChoiceTests(): void {
       await openAt(page, at.size, at.scale);
       await waitFor("the DM's snapshot", () => dmSocket.state);
       const menu = page.getByRole("dialog", { name: "View" });
-      // On the narrowest phones the View button folds into the room's menu as its View row (D-261026-12).
+      // On a DM's phone the View button folds into the room's menu as its View row too (D-261026-12, D-261225-564).
       const folded = (await page.getByRole("button", { name: /^View: / }).count()) === 0;
       const open = async (shown: string) => {
         if (folded) {
@@ -12212,8 +12215,8 @@ export function musicPlayerAlignmentTests(): void {
    * vol-b1's screens at one size (docs/design/design-v1-volume.md 11 and
    * 12): Volume as the speaker opens it there, as it stands and with its
    * mute toggle turned, which holds the pressed fill while muted. Where
-   * the speaker left the bar, the DM menu with This device's Volume first,
-   * and the sheet that row opens.
+   * the speaker left the bar, the DM menu with Volume first under This
+   * device, and the sheet that row opens.
    */
   async function volumeScreens(sweep: Sweep, page: Page, who: "dm" | "pat"): Promise<void> {
     const speaker = page.locator("header[data-rvtt-topbar] [data-volume-button]");
@@ -12223,7 +12226,7 @@ export function musicPlayerAlignmentTests(): void {
     else if (who === "dm") {
       const menu = await openChipMenu(page, "dm", "dm");
       if (!menu) return sweep.missing(page, "vol-dm-menu", "the speaker left the bar and the DM chip opened no menu");
-      if ((await menu.locator("[data-chip-item]").first().getAttribute("data-chip-item")) !== "volume") sweep.lines.push(`${sweep.at} vol-dm-menu: Volume is not the menu's first row`);
+      if ((await menu.locator('[data-chip-item]:not([data-chip-item="redo"])').first().getAttribute("data-chip-item")) !== "volume") sweep.lines.push(`${sweep.at} vol-dm-menu: Volume is not the first row under This device`);
       await both(sweep, page, "vol-dm-menu", menu);
       await chipItem(menu, "volume").click();
     } else return sweep.missing(page, `${prefix}-popover`, "Pat's bar has no speaker");
