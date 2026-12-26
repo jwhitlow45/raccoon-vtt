@@ -77,12 +77,15 @@ const holds = (b: Box, p: { x: number; y: number }) => p.x >= b.x && p.x <= b.x 
 /** Whether two controls share no spot of the screen. */
 const apart = (a: Box, b: Box) => a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
 
-/** Taps the middle of a control, and that place on the screen again a moment later, whatever stands there then. Gives the place, and the control's box as it was tapped. */
-async function tapTwice(page: Page, control: Locator): Promise<{ x: number; y: number; was: Box }> {
+/** The middle of what two controls that are not apart share. */
+const shared = (a: Box, b: Box) => ({ x: (Math.max(a.x, b.x) + Math.min(a.x + a.width, b.x + b.width)) / 2, y: (Math.max(a.y, b.y) + Math.min(a.y + a.height, b.y + b.height)) / 2 });
+
+/** Taps the middle of a control, or `spot` on it, and that place on the screen again a moment later, whatever stands there then. Gives the place, and the control's box as it was tapped. */
+async function tapTwice(page: Page, control: Locator, spot?: { x: number; y: number }): Promise<{ x: number; y: number; was: Box }> {
   await control.scrollIntoViewIfNeeded();
   await page.waitForTimeout(300);
   const was = await boxOf(control, "the control");
-  const at = middle(was);
+  const at = spot ?? middle(was);
   const first = Date.now();
   await page.touchscreen.tap(at.x, at.y);
   await page.waitForTimeout(Math.max(0, TAPS_APART_MS - (Date.now() - first)));
@@ -337,7 +340,7 @@ describe("the room's screens in the new controls", { timeout: 900_000 }, () => {
       assert.ok(Math.abs(copied - line) <= 2 * scale, `Copied begins at ${copied} px, This device at ${line} px`);
     });
 
-  test("cr-2. a double tap on Remove, Sign out or Delete room takes nothing, and the red button lies away from the finger, at the right end", async () => {
+  test("cr-2. a double tap on Remove, Sign out or Delete room takes nothing, also where the red button comes up under the finger, and it lies away from the finger where the window has room for that", async () => {
     await atSize(1.3);
     const sheet = await openMembers();
     const end = async () => {
@@ -363,22 +366,53 @@ describe("the room's screens in the new controls", { timeout: 900_000 }, () => {
     assert.equal((await dmContext.request.get(`${server.origin}/api/rooms/${run.roomId}/me`)).status(), 200, "a double tap signed this device out");
     await devices.first().getByRole("button", { name: "Cancel", exact: true }).tap();
 
+    const roomStands = async (where: string) => {
+      assert.equal((await dmContext.request.get(`${server.origin}/api/rooms/${run.roomId}/me`)).status(), 200, `a double tap deleted the room ${where}`);
+    };
     const name = sheet.getByLabel(/^Type the room name/);
-    await name.fill(run.roomName);
     const opener = sheet.getByRole("button", { name: "Delete room…", exact: true });
+    const red = sheet.getByRole("button", { name: "Delete room", exact: true });
+    await name.fill(run.roomName);
     await opener.scrollIntoViewIfNeeded();
     const box = await boxOf(opener, "Delete room");
     assert.ok(Math.abs(box.x + box.width - (await end())) < 2, `Delete room ends at ${box.x + box.width}, its page at ${await end()}`);
-    const at = await tapTwice(dm, opener);
-    const red = sheet.getByRole("button", { name: "Delete room", exact: true });
+    // Where the sheet is too short for the question and for its red button clear of the finger, the question starts in view and the red button may come up under the finger (client/components/questionUnder.ts). A second tap at once on the place both share then takes nothing.
+    const cancel = sheet.getByRole("button", { name: "Cancel", exact: true });
+    const { was } = await tapTwice(dm, opener);
+    await roomStands("in a short window");
     await red.waitFor();
-    assert.ok(apart(await boxOf(red, "Delete room"), at.was), "the red button lies where the opener was tapped");
-    // Its first line may be a scroll away, since the sheet is too short for the question and for the red button clear of the finger.
-    assert.ok(await inView(red), "Delete room's own question opened out of view");
+    assert.ok(await startsInView(red), "Delete room's question opened with its first line out of view");
+    assert.ok(await inView(red), "Delete room's red button opened out of view");
     await shots.take(dm, "controls-room-delete-room");
-    assert.equal((await dmContext.request.get(`${server.origin}/api/rooms/${run.roomId}/me`)).status(), 200, "a double tap deleted the room");
-    await sheet.getByRole("button", { name: "Cancel", exact: true }).tap();
+    const came = await boxOf(red, "Delete room");
+    if (!apart(came, was)) {
+      await cancel.tap();
+      await red.waitFor({ state: "detached" });
+      const at = await tapTwice(dm, opener, shared(came, was));
+      await roomStands("with its red button under the finger");
+      const under = await boxOf(red, "Delete room");
+      assert.ok(holds(under, at), `the red button came up at ${JSON.stringify(under)}, clear of the tap at ${JSON.stringify(at)}, so the second tap tried nothing`);
+    }
+    await cancel.tap();
     await name.fill("");
+
+    // With room for both it lies away from the finger.
+    await dm.setViewportSize({ width: 390, height: 844 });
+    await atSize(1);
+    try {
+      await openMembers();
+      await name.fill(run.roomName);
+      const finger = await tapTwice(dm, opener);
+      await roomStands("in a tall window");
+      await red.waitFor();
+      assert.ok(apart(await boxOf(red, "Delete room"), finger.was), "the red button lies where the opener was tapped");
+      assert.ok(await startsInView(red), "the question before Delete room opened out of view");
+      await shots.take(dm, "controls-room-delete-room-tall");
+      await cancel.tap();
+      await name.fill("");
+    } finally {
+      await dm.setViewportSize(PHONE.viewport);
+    }
   });
 
   test("cr-2b. on Home a double tap on Forget only asks, naming the room", async () => {
