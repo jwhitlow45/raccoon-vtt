@@ -97,8 +97,10 @@ export function useDebounced<T>(value: T, send: (v: T) => void, ms = 250): [T, (
   return [local, set];
 }
 
-export function ColorInput(props: { label: string; value: string; onChange(value: string): void }) {
-  const [local, set] = useDebounced(props.value, props.onChange);
+/** `atOnce` is for a color in a form with a Save of its own, which sends nothing yet: a Save right after the pick takes it. */
+export function ColorInput(props: { label: string; value: string; atOnce?: boolean; onChange(value: string): void }) {
+  const [held, hold] = useDebounced(props.value, props.onChange);
+  const [local, set] = props.atOnce ? [props.value, props.onChange] : [held, hold];
   const disabled = useHeld();
   const look = marks(disabled, false);
   return (

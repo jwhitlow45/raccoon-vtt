@@ -9,9 +9,11 @@ import { fieldStyle, Input } from "../../components/Field.tsx";
 import { Act, ActionRow, Add, Leave, Line, Main, Open, Remove, Step, TickBox } from "../../components/kinds/index.ts";
 import { buttonLook } from "../../components/looks.ts";
 import { Markdown } from "../../components/Markdown.tsx";
+import { Swatches, type SwatchOption } from "../../components/Swatches.tsx";
 import { useSwapGuard } from "../../components/swapGuard.ts";
 import { dispatchGesture } from "../../state/actions.ts";
 import { fireOps, MAX_TRIGGER, reactionTarget } from "../encounter/ready.ts";
+import { ColorInput } from "../scenes/controls.tsx";
 import { pressedControl } from "../../lib/handFocus.ts";
 import { effectChip, effectCount } from "../../lib/tokenView.ts";
 import { useSelectAgain } from "../../lib/selectAgain.ts";
@@ -75,7 +77,19 @@ function infoOf(key: EffectKey): Info {
 
 const SAVE_FIELDS = ["on", "ability", "dc", "spell"] as const;
 
-const CUSTOM_COLORS = ["#0f766e", "#1d4ed8", "#7e22ce", "#be123c", "#b45309", "#4d7c0f", "#374151", "#0e7490"];
+const CUSTOM_COLORS = [
+  { color: "#0f766e", name: "Teal" },
+  { color: "#1d4ed8", name: "Blue" },
+  { color: "#7e22ce", name: "Purple" },
+  { color: "#be123c", name: "Red" },
+  { color: "#b45309", name: "Orange" },
+  { color: "#4d7c0f", name: "Green" },
+  { color: "#374151", name: "Gray" },
+  { color: "#0e7490", name: "Cyan" },
+] as const satisfies readonly SwatchOption[];
+
+/** Four and four, the disks' edge on the column's edge, as each stands in the middle of its 44 px. */
+const COLORS_AT_END = { maxWidth: 4 * theme.touch + 3 * theme.space(0.5), marginInlineEnd: -(theme.touch - 28) / 2 };
 
 /** `tile` marks the picker's tile the form was opened from, where Back returns keyboard focus: a recent condition has a second tile in Recent. */
 type Detail = { mode: "add"; key: EffectKey; tile: string } | { mode: "edit"; effectId: string };
@@ -321,7 +335,7 @@ function EffectDetail(props: {
   const [spell, setSpellRaw] = useState(existing?.spell ?? "");
   const [label, setLabelRaw] = useState(existing?.label ?? "");
   const [glyph, setGlyphRaw] = useState(existing?.glyph ?? "");
-  const [color, setColorRaw] = useState(existing?.color ?? CUSTOM_COLORS[0]!);
+  const [color, setColorRaw] = useState<string>(existing?.color ?? CUSTOM_COLORS[0].color);
   const [hidden, setHiddenRaw] = useState(existing?.hiddenFromPlayers ?? false);
   const [triggerShown, setTriggerShownRaw] = useState(existing?.triggerShown ?? false);
   const [saveForm, setSaveFormRaw] = useState(() => saveEndsForm(existing?.save));
@@ -364,7 +378,7 @@ function EffectDetail(props: {
     if (!own.has("spell")) setSpellRaw(existing.spell ?? "");
     if (!own.has("label")) setLabelRaw(existing.label ?? "");
     if (!own.has("glyph")) setGlyphRaw(existing.glyph ?? "");
-    if (!own.has("color")) setColorRaw(existing.color ?? CUSTOM_COLORS[0]!);
+    if (!own.has("color")) setColorRaw(existing.color ?? CUSTOM_COLORS[0].color);
     if (!own.has("hidden")) setHiddenRaw(existing.hiddenFromPlayers ?? false);
     if (!own.has("triggerShown")) setTriggerShownRaw(existing.triggerShown ?? false);
     const live = saveEndsForm(existing.save);
@@ -381,7 +395,7 @@ function EffectDetail(props: {
   const start = useRef(values);
   const startForm = useRef(form);
   const base: typeof values = existing
-    ? { level: existing.level ?? 1, counter: key === "exhaustion" ? null : (existing.level ?? null), spell: existing.spell ?? "", label: existing.label ?? "", glyph: existing.glyph ?? "", color: existing.color ?? CUSTOM_COLORS[0]!, hidden: existing.hiddenFromPlayers ?? false, triggerShown: existing.triggerShown ?? false }
+    ? { level: existing.level ?? 1, counter: key === "exhaustion" ? null : (existing.level ?? null), spell: existing.spell ?? "", label: existing.label ?? "", glyph: existing.glyph ?? "", color: existing.color ?? CUSTOM_COLORS[0].color, hidden: existing.hiddenFromPlayers ?? false, triggerShown: existing.triggerShown ?? false }
     : start.current;
   const baseSave = existing ? saveEndsForm(existing.save) : saveEndsForm(undefined);
   const baseForm = existing ? openingForm(existing, view, options) : startForm.current;
@@ -547,32 +561,10 @@ function EffectDetail(props: {
                 <Input ref={glyphBox} aria-label="Emoji or letters" value={glyph} maxLength={8} placeholder="MV" onChange={(e) => setGlyph(e.target.value)} style={{ width: 100, textAlign: "center" }} />
               </FieldRow>
               <FieldRow label="Color">
-                <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(1), justifyContent: "flex-end" }}>
-                  {CUSTOM_COLORS.map((c) => (
-                    <button
-                      key={c}
-                      type="button"
-                      aria-label={`Color ${c}`}
-                      aria-pressed={color === c}
-                      onClick={() => setColor(c)}
-                      style={{
-                        width: theme.touch,
-                        height: theme.touch,
-                        borderRadius: theme.radius.sm,
-                        border: `${theme.line.strong}px solid ${color === c ? theme.color.text : "transparent"}`,
-                        background: c,
-                        cursor: "pointer",
-                      }}
-                    />
-                  ))}
-                  <input
-                    type="color"
-                    aria-label="Any color"
-                    value={color.slice(0, 7)}
-                    onChange={(e) => setColor(e.target.value)}
-                    style={{ width: theme.touch, height: theme.touch, padding: 0, border: "none", background: "transparent" }}
-                  />
-                </div>
+                <Swatches label="Color" value={color} options={CUSTOM_COLORS} onChange={setColor} style={COLORS_AT_END} />
+              </FieldRow>
+              <FieldRow label="Any color">
+                <ColorInput atOnce label="Any color" value={color.slice(0, 7)} onChange={setColor} />
               </FieldRow>
             </>
           ) : null}
