@@ -665,6 +665,19 @@ select:disabled {
   }
 }
 
+/* "temp" after the Temporary HP goes where Mark dead stands on the same line
+   and three digits beside them would put the numbers on a second one. */
+@container (300px <= width < 384px) {
+  [data-hp-line]:has(> [data-dead-or-back]) [data-temp-word="roomy"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
 /* The zoomed layer over the map (canvas/Stage.tsx) lets a tap through to
    the map, and what it holds, the action bar and the panes, takes it. */
 [data-rvtt-pass] > * {

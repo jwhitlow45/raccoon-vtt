@@ -102,13 +102,14 @@ export function PcStatBlock(props: {
       </>
     );
   }
+  const forms = knownFormsWords(character.knownForms?.length ?? 0);
   return (
     <>
       <PanelFold title="Stat block" icon="statBlock" search={props.search} fold={fold} value={summary}>
         {take ? (
           <Together>
             <Line>{take}</Line>
-            <Help>{[TAKE_SHAPE_HELP, knownFormsWords(character.knownForms?.length ?? 0)].filter(Boolean).join(" ")}</Help>
+            {forms ? <Help>{forms}</Help> : null}
           </Together>
         ) : null}
         {shaped ? <ShapeBody character={character} edits={edits} roll={roll} /> : <PcStatsView character={character} roll={roll} />}
@@ -137,8 +138,6 @@ export function PcStatBlock(props: {
 
 /** The key of the buttons' row with a block and without one, so Add a stat block stays the same button as its Save turns it into Edit, and the editor finds it to give focus back to. */
 const BUTTONS = "buttons";
-
-const TAKE_SHAPE_HELP = "A shape gives the character a creature's AC, Speed and attacks, for Wild Shape or Polymorph. HP stay the character's own.";
 
 /**
  * Focus for a dialog the section opens whose work can take its opener

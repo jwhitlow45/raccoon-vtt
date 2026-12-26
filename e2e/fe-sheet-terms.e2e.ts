@@ -19,7 +19,7 @@ import { openGroup } from "./helpers/groups.ts";
  * - st-3: under the window's More, Elevation says what it is, for Pat and for the DM, and a goblin's window on Pat's phone has none.
  * - st-4: the sheet's Init and Range rings say what they are.
  * - st-5: the Ruler's row holds every control it has, for the DM at the desk and for Pat on the phone, with nothing behind ⋯.
- * - st-6: an opened stat block says what a shape gives.
+ * - st-6: an opened stat block offers Take a shape with no text that explains it.
  * - st-7: no page logged an error.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus ninety-eight, one file
@@ -332,7 +332,7 @@ describe("fe-sheet-terms: what the words mean", { concurrency: false }, () => {
     await dm.keyboard.press("v");
   });
 
-  test("st-6. an opened stat block says what a shape gives", async () => {
+  test("st-6. an opened stat block offers Take a shape with no text that explains it", async () => {
     await openSideTab(dm, "Characters");
     const panel = dm.getByRole("tabpanel", { name: sideTabName("Characters") });
     const opener = panel.locator(`[data-opener="character:${run.morgan}"]`);
@@ -340,7 +340,8 @@ describe("fe-sheet-terms: what the words mean", { concurrency: false }, () => {
     await heading.or(opener).first().waitFor();
     if ((await heading.count()) === 0) await opener.click();
     await openGroup(panel, "Stat block");
-    await panel.getByText("A shape gives the character a creature's AC, Speed and attacks, for Wild Shape or Polymorph. HP stay the character's own.", { exact: true }).waitFor();
+    await panel.getByRole("button", { name: "Take a shape…", exact: true }).waitFor();
+    assert.equal(await panel.getByText(/^A shape gives/).count(), 0, "what a shape gives is the guide's to say");
   });
 
   test("st-7. no page logged an error", () => {

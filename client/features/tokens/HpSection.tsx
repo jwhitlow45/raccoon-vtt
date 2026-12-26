@@ -570,9 +570,11 @@ function EditHp(props: { target: ActorTarget }) {
  * Focusable from script alone: where focus goes once a life button takes
  * itself away (hpFocusSpot.ts). `brief` is the quick band's, whose one line
  * holds the heading and Mark dead too: the header shows the state there
- * (LifeTag), so this only says it.
+ * (LifeTag), so this only says it. There "temp" is left out where Mark dead
+ * needs its room (globals.css), except for a player, whose own page always
+ * says what the number is.
  */
-function Vitals(props: { hp: { cur: number; max: number; temp: number }; life: LifeState; size: number; brief?: boolean; edit?: ReactNode }) {
+function Vitals(props: { hp: { cur: number; max: number; temp: number }; life: LifeState; size: number; brief?: "roomy" | "always"; edit?: ReactNode }) {
   const { hp, life } = props;
   return (
     <div data-hp-vitals="" tabIndex={-1} style={{ display: "flex", alignItems: "center", gap: theme.space(2), flexWrap: "wrap", fontVariantNumeric: "tabular-nums" }}>
@@ -584,7 +586,7 @@ function Vitals(props: { hp: { cur: number; max: number; temp: number }; life: L
           {hp.temp > 0 ? (
             <span style={{ color: theme.color.ally, fontWeight: theme.weight.strong }}>
               +{hp.temp}
-              <span style={props.brief ? VISUALLY_HIDDEN : undefined}> temp</span>
+              <span data-temp-word={props.brief}> temp</span>
             </span>
           ) : null}
         </span>
@@ -621,6 +623,7 @@ export function HpBand(props: HpSectionProps & { slots: ReactNode; sticks: boole
   const hp = props.actor?.hp;
   const entry = entryTarget(props);
   const spokenId = useId();
+  const dm = useRoomView((s) => s.you?.role === "dm");
   if (!hp || !entry) return null;
   const life = props.actor?.life ?? "alive";
   return (
@@ -635,7 +638,7 @@ export function HpBand(props: HpSectionProps & { slots: ReactNode; sticks: boole
             <span id={spokenId} data-hp-said="" hidden>
               {vitalsWords(hp, life)}
             </span>
-            <Vitals hp={hp} life={life} size={theme.font.heading} brief edit={props.access.hp === "all" ? <EditHp target={props.target} /> : null} />
+            <Vitals hp={hp} life={life} size={theme.font.heading} brief={dm ? "roomy" : "always"} edit={props.access.hp === "all" ? <EditHp target={props.target} /> : null} />
           </div>
           {changesLife(props) ? <DeadOrBack {...props} /> : null}
           {props.slots ? <div data-band-slots="" style={{ gridColumn: "1 / -1", display: "flex", minWidth: 0 }}>{props.slots}</div> : null}
