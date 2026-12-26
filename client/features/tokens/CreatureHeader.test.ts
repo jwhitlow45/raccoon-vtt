@@ -34,3 +34,21 @@ describe("a creature header's actions row", () => {
     for (const markup of [header(), header([])]) assert.equal(markup.includes("data-header-actions"), false);
   });
 });
+
+describe("a name of one word longer than the header", () => {
+  test("breaks inside the button that renames it and the link to a companion's character, which are no wider than their line", () => {
+    const markup = renderToStaticMarkup(
+      createElement(CreatureHeader, {
+        picture: { image: undefined, shape: "circle", aspect: 1, ring: theme.color.ally, initials: "Q" },
+        name: "Q".repeat(80),
+        line: { kind: `Companion of ${"Q".repeat(80)}`, companionOf: "Q".repeat(80), size: "Small (5 ft)" },
+        tags: [],
+        rename: { value: "Q".repeat(80), label: "Token name", onRename() {} },
+        onCompanionOf() {},
+      }),
+    );
+    const buttons = markup.match(/<button[^>]*>/g) ?? [];
+    assert.equal(buttons.length, 2);
+    for (const button of buttons) assert.match(button, /max-width:100%;overflow-wrap:break-word/);
+  });
+});

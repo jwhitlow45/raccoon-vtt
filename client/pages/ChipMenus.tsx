@@ -541,7 +541,7 @@ export function menuItemOf(item: ChipItem): MenuItem {
     // A busy item says it waits in its name. Otherwise the line is the item's description, and its name stays its title.
     ...(item.under.tone !== "busy" ? { label: item.title } : {}),
     content: (
-      <span style={{ flex: "1 1 auto", minWidth: 0, display: "grid", gap: theme.space(0.5), padding: `${theme.space(1.5)}px 0`, whiteSpace: "normal", overflowWrap: "break-word", wordBreak: "normal" }}>
+      <span style={{ flex: "1 1 auto", minWidth: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(0.5), padding: `${theme.space(1.5)}px 0`, whiteSpace: "normal", overflowWrap: "break-word", wordBreak: "normal" }}>
         <span>{item.title}</span>
         {underLine(item)}
       </span>

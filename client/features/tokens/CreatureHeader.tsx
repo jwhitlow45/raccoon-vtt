@@ -277,6 +277,8 @@ function RenamableName(props: { name: string; spoken: string; rename: HeaderRena
         font: "inherit",
         textAlign: "left",
         whiteSpace: "normal",
+        // A button is a box of its own, as wide as its longest word: without this a name of one long word would run out of the line and never break.
+        maxWidth: "100%",
         overflowWrap: "break-word",
         cursor: "pointer",
       }}
@@ -392,6 +394,8 @@ function CompanionOfLink(props: { onClick(): void; children: ReactNode }) {
         textAlign: "left",
         textDecoration: "underline",
         textUnderlineOffset: 2,
+        // As the name's button above.
+        maxWidth: "100%",
         overflowWrap: "break-word",
         cursor: "pointer",
       }}

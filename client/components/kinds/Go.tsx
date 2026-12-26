@@ -50,7 +50,7 @@ export function Go(props: OwnProps & { children: string; icon?: OwnIcon; href?: 
  */
 export function GoLink(props: { children: ReactNode; href?: string; out?: boolean; onClick?: MouseEventHandler<HTMLElement> }) {
   const { style, ...marks } = wear("goLink");
-  const look: CSSProperties = { ...style, display: "inline", font: "inherit", lineHeight: "inherit", textAlign: "inherit", overflowWrap: "break-word" };
+  const look: CSSProperties = { ...style, display: "inline", font: "inherit", lineHeight: "inherit", textAlign: "inherit", maxWidth: "100%", overflowWrap: "break-word" };
   const words = (
     <Words>
       {props.children}

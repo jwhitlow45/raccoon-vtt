@@ -74,7 +74,7 @@ export function FloorsMenuBody(props: { onDone(): void }) {
           return (
             <label key={floor.id} className="rvtt-choice" data-floor-row={floor.id} {...optionLook(chosen, off, ROW)}>
               <input type="radio" name={name} value={floor.id} checked={chosen} disabled={off} aria-label={[own, ...marks].join(", ")} onChange={() => actions.showFloor(floor.id)} onClick={props.onDone} style={RADIO_COVER} />
-              <span aria-hidden style={{ flex: 1, minWidth: 0, display: "grid", gap: theme.space(0.5) }}>
+              <span aria-hidden style={{ flex: 1, minWidth: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(0.5) }}>
                 <span>{own}</span>
                 {marks.length > 0 ? <span style={MARKS}>{marks.join(" · ")}</span> : null}
               </span>
