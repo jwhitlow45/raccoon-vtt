@@ -462,6 +462,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/rolls/RecentDcs.tsx", sites: 1, ...DICE_CORE },
   { file: "client/features/rolls/RequestSheet.tsx", sites: 21, ...DICE_CORE },
   { file: "client/features/rolls/RollAlerts.tsx", sites: 2, ...DICE_CORE },
+  { file: "client/features/rolls/parts.tsx", sites: 1, ...DICE_CORE },
   // Initiative and turns
   { file: "client/features/combat/DeathSaveCard.tsx", sites: 1, ...INITIATIVE },
   { file: "client/features/combat/RegenerationCard.tsx", sites: 1, ...INITIATIVE },
@@ -1194,6 +1195,7 @@ export const PRIMITIVES: readonly string[] = [
   "client/features/rolls/RequestSheet.tsx#RequestSheet",
   "client/features/rolls/RollAlerts.tsx#DmDesk",
   "client/features/rolls/RollAlerts.tsx#RollAlerts",
+  "client/features/rolls/parts.tsx#CardFold",
   "client/features/scenes/ArrivalNotice.tsx#ArrivalBox",
   "client/features/scenes/ArrivalNotice.tsx#ArrivalNotice",
   "client/features/scenes/FloorPage.tsx#FloorName",

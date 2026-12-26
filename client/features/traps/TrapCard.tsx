@@ -2,12 +2,10 @@ import { useLayoutEffect, useRef, useState } from "react";
 import type { LogEntry, Trap, TrapDue } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import type { ProjectedTrap } from "#shared/project.ts";
-import { Icon } from "../../components/Icon.tsx";
 import { Act, ActionRow, Line, Main } from "../../components/kinds/index.ts";
-import { atTheEnd, SIGNS } from "../../components/kinds/signs.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
-import { cardStyle } from "../rolls/parts.tsx";
+import { CardFold, cardStyle, CARD_TITLE } from "../rolls/parts.tsx";
 import { Note as Caution } from "../../components/Panel.tsx";
 import { Note } from "../tokens/ui.tsx";
 import { didLines, hiddenLine, KNOWN, lineOf, whoLines } from "./desk.ts";
@@ -79,32 +77,12 @@ export function TrapCard(props: { trap: Trap & Pick<ProjectedTrap, "away">; due:
 
   return (
     <section role="group" aria-label={title} style={{ ...cardStyle, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1) }}>
-      <button
-        ref={(el) => {
+      <CardFold buttonRef={(el) => {
           toggle.current = el;
           props.toggleRef(el);
-        }}
-        type="button"
-        onClick={props.onToggle}
-        aria-expanded={props.open}
-        style={{
-          minWidth: 0,
-          minHeight: theme.touch,
-          display: "flex",
-          alignItems: "center",
-          gap: theme.space(2),
-          padding: 0,
-          background: "transparent",
-          border: "none",
-          color: theme.color.text,
-          fontFamily: theme.font.body,
-          textAlign: "left",
-          cursor: "pointer",
-        }}
-      >
-        <span style={{ flex: 1, minWidth: 0, fontWeight: theme.weight.bold, fontSize: theme.font.body14 }}>{title}</span>
-        <Icon name={props.open ? SIGNS.opened : SIGNS.opens} size="sm" style={{ color: theme.color.textMuted, ...atTheEnd(SIGNS.opens) }} />
-      </button>
+        }} open={props.open} onToggle={props.onToggle} last>
+        <span style={CARD_TITLE}>{title}</span>
+      </CardFold>
       {props.open ? (
         <>
           {/* Out of the players' sight it is still armed for them, which the DM must weigh: a warning, not muted help. */}

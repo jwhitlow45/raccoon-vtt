@@ -3,8 +3,6 @@ import type { ClientOp } from "#shared/protocol.ts";
 import { reachWords } from "#shared/rules/opportunity.ts";
 import { Icon } from "../../components/Icon.tsx";
 import { Act, Leave } from "../../components/kinds/index.ts";
-import { wear } from "../../components/kinds/look.ts";
-import { atTheEnd, SIGNS } from "../../components/kinds/signs.ts";
 import { Loading } from "../../components/Loading.tsx";
 import { sectionLabelLook } from "../../components/Panel.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
@@ -16,6 +14,7 @@ import { alertCard } from "../encounter/alertCard.ts";
 import { useSend } from "../encounter/hooks.ts";
 import type { ReactionTarget } from "../encounter/ready.ts";
 import { Module } from "../modules/Gate.tsx";
+import { CardFold } from "../rolls/parts.tsx";
 import { focusFree } from "../rolls/rollFocus.ts";
 import { blockLoad, type BlockReach, type ReachRowModel, type TurnCardModel } from "./alerts.ts";
 import { CombatUses } from "./CombatUses.tsx";
@@ -78,10 +77,7 @@ export function reactionUsedOp(mark: ReactionTarget): ClientOp {
   return mark.kind === "companion" ? { t: "token.update", tokenId: mark.tokenId, patch: { companionReaction: true } } : { t: "encounter.update", entryId: mark.entryId, patch: { reactionUsed: true } };
 }
 
-/** A fold's line in the look of an OpenLine (components/kinds/Open.tsx), at a target's height and one line tall while it is folded, with a name of its own. */
-const FOLD_LINE = wear("openLine");
-const FOLD: CSSProperties = { ...FOLD_LINE.style, flex: 1, minWidth: 0, minHeight: theme.touch, paddingBlock: 0, display: "flex", alignItems: "center", gap: theme.space(2), textAlign: "start" };
-/** Tight, as an OpenLine's name, and with no padding over it (FOLD), so a title of two lines fits the 44 px of Dismiss beside it and the two share a middle. */
+/** Tight, as an OpenLine's name, and with no padding over it (rolls/parts.tsx CardFold), so a title of two lines fits the 44 px of Dismiss beside it and the two share a middle. */
 const TITLE: CSSProperties = { flex: 1, minWidth: 0, overflowWrap: "anywhere", lineHeight: theme.leading.tight };
 
 /**
@@ -127,7 +123,7 @@ export function TurnCard(props: { model: TurnCardModel; folded: boolean; foldabl
       <div style={{ display: "flex", alignItems: "center", minHeight: theme.touch, ...(folded ? null : { margin: `-${theme.space(1)}px -${theme.space(1)}px 0 0` }) }}>
         {folded || props.foldable ? (
           // One button either way, so it keeps the focus. Its name says Show or Collapse, which its words do not, and the count that the name would hide is its description.
-          <button ref={fold} type="button" {...FOLD_LINE} aria-expanded={!folded} aria-label={`${folded ? "Show" : "Collapse"} ${title}`} aria-describedby={folded ? usesId : undefined} onClick={() => props.onShow(folded)} style={FOLD}>
+          <CardFold buttonRef={fold} open={!folded} onToggle={() => props.onShow(folded)} name={`${folded ? "Show" : "Collapse"} ${title}`} describedBy={folded ? usesId : undefined} last={folded}>
             {folded ? (
               <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {title}: <span id={usesId} style={COUNT}>{turnUsesText(model)}</span>
@@ -135,8 +131,7 @@ export function TurnCard(props: { model: TurnCardModel; folded: boolean; foldabl
             ) : (
               <span style={TITLE}>{title}</span>
             )}
-            <Icon name={folded ? SIGNS.opens : SIGNS.opened} size="sm" style={{ flex: "none", color: theme.color.textMuted, ...(folded ? atTheEnd(SIGNS.opens) : null) }} />
-          </button>
+          </CardFold>
         ) : (
           <span style={{ ...TITLE, fontWeight: theme.weight.bold }}>{title}</span>
         )}

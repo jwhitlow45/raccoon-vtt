@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Fall } from "#shared/model.ts";
 import { sameScene } from "#shared/rules/floors.ts";
-import { Icon } from "../../components/Icon.tsx";
 import { Act, ActionRow, Main } from "../../components/kinds/index.ts";
-import { atTheEnd, SIGNS } from "../../components/kinds/signs.ts";
 import { useDelayed } from "../../components/Loading.tsx";
 import { theme } from "../../lib/theme.ts";
 import { focusMap, mapFocusSlot } from "../../pages/mapFocus.ts";
@@ -14,7 +12,7 @@ import { fallFill } from "../dice/groupSave/fills.ts";
 import { ReplaceConfirm } from "../dice/groupSave/ReplaceConfirm.tsx";
 import { useStartGroupSave, type StartInput } from "../dice/groupSave/start.ts";
 import { FALL_CARD_ATTR } from "../floors/ids.ts";
-import { cardStyle } from "../rolls/parts.tsx";
+import { CardFold, cardStyle, CARD_TITLE } from "../rolls/parts.tsx";
 import { Note } from "../tokens/ui.tsx";
 import { fallen, fallRead, KNOWN } from "./desk.ts";
 
@@ -104,29 +102,9 @@ export function FallCard(props: { card: Fall; open: boolean; onToggle(): void; t
 
   return (
     <section role="region" aria-label={read.region} {...{ [FALL_CARD_ATTR]: card.id }} style={{ ...cardStyle, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1) }}>
-      <button
-        ref={props.toggleRef}
-        type="button"
-        onClick={props.onToggle}
-        aria-expanded={props.open}
-        style={{
-          minWidth: 0,
-          minHeight: theme.touch,
-          display: "flex",
-          alignItems: "center",
-          gap: theme.space(2),
-          padding: 0,
-          background: "transparent",
-          border: "none",
-          color: theme.color.text,
-          fontFamily: theme.font.body,
-          textAlign: "left",
-          cursor: "pointer",
-        }}
-      >
-        <span style={{ flex: 1, minWidth: 0, fontWeight: theme.weight.bold, fontSize: theme.font.body14 }}>{FALL_TITLE}</span>
-        <Icon name={props.open ? SIGNS.opened : SIGNS.opens} size="sm" style={{ color: theme.color.textMuted, ...atTheEnd(SIGNS.opens) }} />
-      </button>
+      <CardFold buttonRef={props.toggleRef} open={props.open} onToggle={props.onToggle} last>
+        <span style={CARD_TITLE}>{FALL_TITLE}</span>
+      </CardFold>
       {props.open ? (
         <>
           <span style={{ fontSize: theme.font.small }}>{read.line}</span>

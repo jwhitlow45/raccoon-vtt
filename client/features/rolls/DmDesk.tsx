@@ -4,7 +4,6 @@ import { ANSWERED_MEANWHILE } from "#shared/permissions.ts";
 import { ABILITY_ABBR } from "#shared/rules/skills.ts";
 import { useStore } from "zustand";
 import type { RollRequest, RollTarget } from "#shared/model.ts";
-import { Icon } from "../../components/Icon.tsx";
 import { Act, ChooseOne, Line, Open, TypeAlone } from "../../components/kinds/index.ts";
 import { MarkedText, ProficiencyLabel } from "../../components/ProficiencyMark.tsx";
 import { useAlertsSummary } from "../../components/sheetFocus.ts";
@@ -58,7 +57,7 @@ import { RequestSheet } from "./RequestSheet.tsx";
 import { deskFalls, deskTraps, fallRead, foldedWithFalls, foldedWithTraps } from "../traps/desk.ts";
 import { FallCard } from "../traps/FallCard.tsx";
 import { TrapCard } from "../traps/TrapCard.tsx";
-import { cardStyle, ResultBadge } from "./parts.tsx";
+import { CardFold, cardStyle, ResultBadge } from "./parts.tsx";
 import { labelsOf, useLabels } from "../../state/labels.ts";
 
 const NO_ROLLS = {};
@@ -379,40 +378,18 @@ export function DmCard(props: { toggleRef(el: HTMLButtonElement | null): void; o
   return (
     <section role="group" aria-label={`Roll request: ${title}`} style={{ ...cardStyle, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1) }}>
       <div style={{ display: "flex", alignItems: "center", gap: theme.space(2) }}>
-        <button
-          ref={props.toggleRef}
-          type="button"
-          onClick={props.onToggle}
-          aria-expanded={props.open}
-          style={{
-            flex: 1,
-            minWidth: 0,
-            minHeight: theme.touch,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: theme.space(2),
-            padding: 0,
-            background: "transparent",
-            border: "none",
-            color: theme.color.text,
-            fontFamily: theme.font.body,
-            textAlign: "left",
-            cursor: "pointer",
-          }}
-        >
-          <span style={{ display: "grid", minWidth: 0 }}>
+        <CardFold buttonRef={props.toggleRef} open={props.open} onToggle={props.onToggle}>
+          <span style={{ flex: 1, display: "grid", minWidth: 0 }}>
             <span style={{ fontWeight: theme.weight.bold, fontSize: theme.font.body14 }}>
               <MarkedText text={title} marks={titleMarks} />
             </span>
-            <span style={{ fontSize: theme.font.small, color: theme.color.textMuted, fontVariantNumeric: "tabular-nums" }}>
+            <span style={{ fontSize: theme.font.small, fontWeight: theme.weight.regular, color: theme.color.textMuted, fontVariantNumeric: "tabular-nums" }}>
               {tally.answered}
               {hidden}
             </span>
-            {asks ? <span style={{ fontSize: theme.font.small, color: theme.color.text }}>{asks}</span> : null}
+            {asks ? <span style={{ fontSize: theme.font.small, fontWeight: theme.weight.regular, color: theme.color.text }}>{asks}</span> : null}
           </span>
-          <Icon name={props.open ? "chevronUp" : "chevronDown"} size="sm" />
-        </button>
+        </CardFold>
         <Act aria-label={`Close the ${testShortText(request.test)} request`} title={`Close the ${testShortText(request.test)} request`} onClick={props.onClose}>
           Close
         </Act>

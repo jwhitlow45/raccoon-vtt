@@ -1,13 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import type { CastAsk } from "#shared/model.ts";
-import { Icon } from "../../../components/Icon.tsx";
 import { Act, ActionRow, Main } from "../../../components/kinds/index.ts";
-import { atTheEnd, SIGNS } from "../../../components/kinds/signs.ts";
 import { Loading } from "../../../components/Loading.tsx";
 import { theme } from "../../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../../state/view.ts";
 import { useAreaThrough } from "../../areas/through.ts";
-import { cardStyle } from "../../rolls/parts.tsx";
+import { CardFold, cardStyle, CARD_TITLE } from "../../rolls/parts.tsx";
 import { Note } from "../../tokens/ui.tsx";
 import { ReplaceConfirm } from "../groupSave/ReplaceConfirm.tsx";
 import { useStartGroupSave, type StartInput } from "../groupSave/start.ts";
@@ -72,29 +70,9 @@ export function CastCard(props: { ask: CastAsk; open: boolean; onToggle(): void;
 
   return (
     <section role="group" aria-label={text.short} style={{ ...cardStyle, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1) }}>
-      <button
-        ref={props.toggleRef}
-        type="button"
-        onClick={props.onToggle}
-        aria-expanded={props.open}
-        style={{
-          minWidth: 0,
-          minHeight: theme.touch,
-          display: "flex",
-          alignItems: "center",
-          gap: theme.space(2),
-          padding: 0,
-          background: "transparent",
-          border: "none",
-          color: theme.color.text,
-          fontFamily: theme.font.body,
-          textAlign: "left",
-          cursor: "pointer",
-        }}
-      >
-        <span style={{ flex: 1, minWidth: 0, fontWeight: theme.weight.bold, fontSize: theme.font.body14 }}>{props.open ? text.title : text.short}</span>
-        <Icon name={props.open ? SIGNS.opened : SIGNS.opens} size="sm" style={{ color: theme.color.textMuted, ...atTheEnd(SIGNS.opens) }} />
-      </button>
+      <CardFold buttonRef={props.toggleRef} open={props.open} onToggle={props.onToggle} last>
+        <span style={CARD_TITLE}>{props.open ? text.title : text.short}</span>
+      </CardFold>
       {props.open ? (
         <>
           <span style={{ fontSize: theme.font.small, fontVariantNumeric: "tabular-nums" }}>{text.rolled}</span>
