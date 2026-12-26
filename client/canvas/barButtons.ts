@@ -611,7 +611,7 @@ function deadWords(dead: DeadCase, name: string): string {
     case "setMany":
       return `${dead.count} dead ${dead.count === 1 ? "stays" : "stay"} dead. Only Revive brings them back.`;
     case "back":
-      return dead.count === 1 ? "Brings back 1 dead creature." : `Brings back ${dead.count} dead creatures.`;
+      return dead.words;
   }
 }
 

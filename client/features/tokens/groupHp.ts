@@ -186,15 +186,17 @@ export function entryOperation(access: "all" | "relative", way: HpMode, preview:
  * With healing bringing back the dead (`revives`), a heal, or a set of a
  * current HP above 0, counts the dead it will bring back: those whose
  * maximum is above 0, or unknown to this viewer, since a maximum of 0
- * leaves them at 0. Off, a heal or a set says the dead stay dead before
- * anything is sent. Damage and temporary HP add nothing (null).
+ * leaves them at 0. The strip says it in the same words, and there they
+ * take the place of "Set HP to 7", so they say the HP that a set gives.
+ * Off, a heal or a set says the dead stay dead before anything is sent.
+ * Damage and temporary HP add nothing (null).
  */
 export type DeadCase =
   | { kind: "heal"; name: string; dm: boolean }
   | { kind: "set"; name: string }
   | { kind: "healMany"; count: number }
   | { kind: "setMany"; count: number }
-  | { kind: "back"; count: number };
+  | { kind: "back"; words: string };
 
 export function deadCase(targets: readonly HpTarget[], operation: EntryOperation, ctx: { revives: boolean; dm: boolean }): DeadCase | null {
   const reached = hpReach(targets);
@@ -204,12 +206,20 @@ export function deadCase(targets: readonly HpTarget[], operation: EntryOperation
   if (ctx.revives) {
     const healing = operation.kind === "heal" || (operation.kind === "set" && operation.cur !== undefined && operation.cur > 0);
     if (!healing) return null;
-    const back = dead.filter((t) => t.max === undefined || t.max > 0).length;
-    return back === 0 ? null : { kind: "back", count: back };
+    const back = dead.filter((t) => t.max === undefined || t.max > 0);
+    return back.length === 0 ? null : { kind: "back", words: `Brings back ${back.length === 1 ? "1 dead creature" : `${back.length} dead creatures`}${hpAfterSet(back, operation.cur)}.` };
   }
   if (operation.kind === "heal") return one ? { kind: "heal", name: one.name, dm: ctx.dm } : { kind: "healMany", count: dead.length };
   if (operation.kind === "set") return one ? { kind: "set", name: one.name } : { kind: "setMany", count: dead.length };
   return null;
+}
+
+/** The HP that a set to `cur` gives these creatures, each no more than its maximum. */
+function hpAfterSet(targets: readonly HpTarget[], cur: number | undefined): string {
+  if (cur === undefined) return "";
+  const after = targets.map((t) => Math.min(cur, t.max ?? cur));
+  const most = Math.max(...after);
+  return ` with ${after.every((hp) => hp === most) ? "" : "up to "}${most} HP${targets.length > 1 ? " each" : ""}`;
 }
 
 /**
@@ -223,7 +233,7 @@ export function deadLines(targets: readonly HpTarget[], operation: EntryOperatio
   if (ctx.healingSaid) return dead.kind === "set" ? [`${dead.name} stays dead at the new HP.`] : [];
   switch (dead.kind) {
     case "back":
-      return [dead.count === 1 ? "Brings back 1 dead creature." : `Brings back ${dead.count} dead creatures.`];
+      return [dead.words];
     case "heal":
       return [`Healing does nothing while ${dead.name} is dead.${dead.dm ? ` Revive ${dead.name} first.` : ""}`];
     case "healMany":

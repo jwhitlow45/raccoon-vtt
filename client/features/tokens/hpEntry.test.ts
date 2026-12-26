@@ -678,7 +678,7 @@ describe("an amount a roll filled in lands on a creature once", () => {
     t.entry().pick("Heal");
     assert.match(t.entry().shown(), /Brings back 1 dead creature\./);
     t.entry().pick("Set");
-    assert.match(t.entry().shown(), /Brings back 1 dead creature\./);
+    assert.match(t.entry().shown(), /Brings back 1 dead creature with 5 HP\./);
     t.entry().pick("Damage");
     t.entry().type("+5");
     assert.match(t.entry().shown(), /Brings back 1 dead creature\./);

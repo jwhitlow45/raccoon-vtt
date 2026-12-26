@@ -716,7 +716,7 @@ describe("the strip's status line (docs/design/design-v1-bar-compact.md 3.3)", (
     // With healing bringing back the dead, a heal or a set above 0 counts those it brings back, and a maximum of 0 brings none.
     const revives = { revives: true, dm: true };
     assert.equal(said({ dead: deadCase(two, { kind: "heal" }, revives) }), "Brings back 2 dead creatures.");
-    assert.equal(said({ dead: deadCase(thorn, { kind: "set", cur: 5 }, revives) }), "Brings back 1 dead creature.");
+    assert.equal(said({ dead: deadCase(thorn, { kind: "set", cur: 5 }, revives) }), "Brings back 1 dead creature with 5 HP.");
     assert.equal(deadCase(thorn, { kind: "set", cur: 0 }, revives), null);
     assert.equal(deadCase([hpTarget("Thorn", { dead: true, max: 0 })], { kind: "heal" }, revives), null);
     // Two tokens of one character count once, and a creature left out is not among the dead.

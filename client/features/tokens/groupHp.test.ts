@@ -187,8 +187,12 @@ describe("the HP entry's lines on the dead (docs/design/design-v1-combat-flow.md
   test("with healing on, a heal counts the dead it brings back, and so does a set of a current HP above 0", () => {
     assert.deepEqual(deadLines([thorn], op("5", "heal"), on), ["Brings back 1 dead creature."]);
     assert.deepEqual(deadLines([thorn, target("b", { dead: true }), target("c")], op("5", "heal"), on), ["Brings back 2 dead creatures."]);
-    assert.deepEqual(deadLines([thorn], op("=4"), on), ["Brings back 1 dead creature."]);
+    assert.deepEqual(deadLines([thorn], op("=4"), on), ["Brings back 1 dead creature with 4 HP."]);
     assert.deepEqual(deadLines([thorn], op("=0"), on), [], "a set of 0 brings nobody back");
+    const small = (id: string, max: number) => target(id, { dead: true, max });
+    assert.deepEqual(deadLines([small("a", 7)], op("=12"), on), ["Brings back 1 dead creature with 7 HP."], "never more than its maximum");
+    assert.deepEqual(deadLines([small("a", 7), small("b", 20)], op("=5"), on), ["Brings back 2 dead creatures with 5 HP each."]);
+    assert.deepEqual(deadLines([small("a", 7), small("b", 20), target("c")], op("=12"), on), ["Brings back 2 dead creatures with up to 12 HP each."]);
     assert.deepEqual(deadLines([thorn], op("="), on), [], "a set says nothing until its HP is typed");
   });
 
@@ -203,7 +207,7 @@ describe("the HP entry's lines on the dead (docs/design/design-v1-combat-flow.md
     assert.deepEqual(deadLines([thorn], op("5", "temp"), off), []);
     assert.deepEqual(deadLines([thorn], op("", "heal"), on), ["Brings back 1 dead creature."], "a pick of Heal says it before the number");
     assert.deepEqual(deadLines([thorn], op("", "heal"), off), ["Healing does nothing while Thorn is dead. Revive Thorn first."]);
-    assert.deepEqual(deadLines([thorn], op("5", "set"), on), ["Brings back 1 dead creature."]);
+    assert.deepEqual(deadLines([thorn], op("5", "set"), on), ["Brings back 1 dead creature with 5 HP."]);
     assert.deepEqual(deadLines([thorn], op("0", "set"), on), [], "a set of 0 brings nobody back");
     assert.deepEqual(deadLines([target("z", { dead: true, max: 0 })], op("5", "heal"), on), []);
   });
@@ -211,7 +215,7 @@ describe("the HP entry's lines on the dead (docs/design/design-v1-combat-flow.md
   test("the count leaves out a maximum of 0 and counts an unknown maximum", () => {
     assert.deepEqual(deadLines([target("z", { dead: true, max: 0 })], op("5", "heal"), on), []);
     assert.deepEqual(deadLines([target("u", { dead: true, max: undefined })], op("5", "heal"), on), ["Brings back 1 dead creature."]);
-    assert.deepEqual(deadLines([target("z", { dead: true, max: 0 }), target("u", { dead: true, max: undefined })], op("=3"), on), ["Brings back 1 dead creature."]);
+    assert.deepEqual(deadLines([target("z", { dead: true, max: 0 }), target("u", { dead: true, max: undefined })], op("=3"), on), ["Brings back 1 dead creature with 3 HP."]);
   });
 
   test("with healing off, a heal and a set say the dead stay dead, for one target and a group, and only the DM is told to Revive first", () => {
@@ -246,7 +250,7 @@ describe("the HP entry's lines on the dead (docs/design/design-v1-combat-flow.md
     assert.equal(entryRefusal("all", set.change, 1), null, "the DM sets HP");
     assert.deepEqual(deadLines([thorn], op("=12", "damage", "relative"), on), [], "it promises nothing to the dead");
     assert.deepEqual(deadLines([thorn], op("=12", "damage", "relative"), off), [], "no line about a set it cannot send");
-    assert.deepEqual(deadLines([thorn], op("=12"), on), ["Brings back 1 dead creature."], "the DM's set does");
+    assert.deepEqual(deadLines([thorn], op("=12"), on), ["Brings back 1 dead creature with 12 HP."], "the DM's set does");
   });
 
   test("under a line that says what healing does for the one creature, the entry says only what a set does", () => {
