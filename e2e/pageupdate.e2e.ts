@@ -12,8 +12,8 @@ import { buildApp } from "../server/app.ts";
 import { loadConfig } from "../server/config.ts";
 import { applySchema, watchPoolErrors } from "../server/db.ts";
 import { builtPage } from "../server/http/static.ts";
-import { closeServer } from "../server/shutdown.ts";
-import { ConsoleWatch, OpSocket, openSideTab, refuseTakenPort, restingCamera, Shots, sideTabName, SocketWatch, waitFor } from "./harness.ts";
+import { closeServer, ShutdownFailed } from "../server/shutdown.ts";
+import { assertCanvasAt, ConsoleWatch, OpSocket, openSideTab, pagePoint, refuseTakenPort, restingCamera, Shots, showCells, sideTabName, SocketWatch, waitFor } from "./harness.ts";
 
 /**
  * What an open page does as the server comes back with another build of the
@@ -95,8 +95,14 @@ async function stop(): Promise<void> {
   const running = app;
   app = null;
   if (!running) return;
-  // A snapshot late on a loaded machine fails the stop, but every op is stored already, so the next server has the whole room.
-  await closeServer(running, endPool).catch((err: unknown) => console.error("The stop reported", JSON.stringify((err as { failures?: unknown }).failures ?? String(err))));
+  try {
+    await closeServer(running, endPool);
+  } catch (err) {
+    // A room's last snapshot can fail to be written on a loaded machine. Its changes are all stored by then, so the next server has the whole room. Any other loss is this file's to find.
+    const late = err instanceof ShutdownFailed && err.failures.every((f) => f.step === "rooms" && f.rooms !== undefined && f.rooms.every((r) => r.why === "snapshot behind"));
+    if (!late) throw err;
+    console.error("The stop left a room's last snapshot behind");
+  }
 }
 
 /** One open page: how often it loaded, whether it said it reloads, and what its console said. */
@@ -158,15 +164,19 @@ async function ops(...list: Parameters<OpSocket["send"]>[0][]): Promise<void> {
   }
 }
 
-/** Every page connected to the server that runs now, told which client that one serves. */
-async function connected(seats: readonly Seat[], sockets: ReadonlyMap<Seat, number>): Promise<void> {
-  for (const s of seats) await waitFor(`${s.console.label} connected again`, () => (s.socket.sockets > sockets.get(s)! && s.socket.received.findLast((f) => f.startsWith('{"t":"build"') || f.startsWith('{"t":"snapshot"'))?.startsWith('{"t":"snapshot"')) || null, 30_000);
-}
-
+/** Starts the server on `dist` and waits until every page has a connection to it: one that was told which client it serves, then got the room. */
 async function restart(dist: string, seats: readonly Seat[]): Promise<void> {
-  const sockets = new Map(seats.map((s) => [s, s.socket.sockets]));
+  const before = new Map(seats.map((s) => [s, s.socket.received.length]));
   await serve(dist);
-  await connected(seats, sockets);
+  // A server says its page once, as a connection opens, so one said since the stop began is the new server's.
+  const page = `{"t":"page","script":"${builtPage(dist)}"`;
+  for (const s of seats) {
+    await waitFor(`${s.console.label} connected again`, () => {
+      const since = s.socket.received.slice(before.get(s)!);
+      const told = since.findIndex((f) => f.startsWith(page));
+      return (told >= 0 && since.slice(told).some((f) => f.startsWith('{"t":"snapshot"'))) || null;
+    }, 30_000);
+  }
 }
 
 /** What a reload must not cost Dana: the scene, the turn, the open panel and the map's place. */
@@ -251,9 +261,7 @@ describe("raccoon-vtt a page of another build than the server's", { timeout: 300
     const next = anotherBuild("2b");
     const seats = [dana, pat, tv];
     const loads = seats.map((s) => s.loads);
-    const noted = dana.page.locator("[data-toast]").filter({ hasText: NOTE }).waitFor();
-    await serve(next.dist);
-    await noted;
+    await Promise.all([dana.page.locator("[data-toast]").filter({ hasText: NOTE }).waitFor({ timeout: 30_000 }), serve(next.dist)]);
     await shots.take(dana.page, "pu-2-note");
     for (const [i, s] of seats.entries()) await waitFor(`${s.console.label} to reload`, () => s.loads === loads[i]! + 1 || null, 30_000);
     for (const s of seats) {
@@ -296,7 +304,7 @@ describe("raccoon-vtt a page of another build than the server's", { timeout: 300
     for (const s of [dana, tv]) await waitFor(`${s.console.label} on the new build, held by nothing`, async () => (await s.script().catch(() => null)) === next.script || null, 30_000);
   });
 
-  test("pu-4. a server set back to the build before reloads each page into it once, and one put forward again reloads none, so no page goes back and forth", async () => {
+  test("pu-4. a server set back to the build before reloads each page into it once, and one updated again reloads each once more, but none out of a drag", async () => {
     const seats = [dana, pat, tv];
     for (const s of seats) await s.ready();
     const loads = seats.map((s) => s.loads);
@@ -306,9 +314,31 @@ describe("raccoon-vtt a page of another build than the server's", { timeout: 300
       await s.ready();
       assert.equal(await s.script(), FIRST);
     }
-    await restart(path.join(work, "3c"), seats);
+
+    // Dana has the Goblin in hand as the update comes back.
+    const bounds = { w: 30, h: 20 };
+    await showCells(dana.page, bounds, [{ x: 8, y: 5 }, { x: 8, y: 8 }]);
+    const [from, to] = [await pagePoint(dana.page, bounds, { x: 8.5, y: 5.5 }), await pagePoint(dana.page, bounds, { x: 8.5, y: 8.5 })];
+    await assertCanvasAt(dana.page, from);
+    await dana.page.mouse.move(from.x, from.y);
+    await dana.page.mouse.down();
+    await dana.page.mouse.move(to.x, to.y, { steps: 12 });
+    const again = path.join(work, "3c");
+    const next = builtPage(again);
+    await restart(again, [dana]);
+    for (const [i, s] of seats.entries()) if (s !== dana) await waitFor(`${s.console.label} to reload again`, () => s.loads === loads[i]! + 2 || null, 30_000);
     await dana.page.waitForTimeout(PAST_THE_NOTE_MS);
-    assert.deepEqual(seats.map((s) => s.loads), loads.map((n) => n + 1));
+    assert.deepEqual([dana.loads, await dana.noted()], [loads[0]! + 1, 0], "the page reloaded, or said so, with a token in hand");
+    await shots.take(dana.page, "pu-4-drag");
+    await dana.page.mouse.up();
+    await waitFor("Dana's page to reload once the Goblin is down", () => dana.loads === loads[0]! + 2 || null);
+    for (const s of seats) {
+      await s.ready();
+      assert.equal(await s.script(), next);
+    }
+    await waitFor("the Goblin where Dana put it", () => (dana.socket.state?.tokens[run.goblin]?.y === 8 && dana.socket.state.tokens[run.goblin]?.x === 8) || null);
+    await dana.page.waitForTimeout(PAST_THE_NOTE_MS);
+    assert.deepEqual(seats.map((s) => s.loads), loads.map((n) => n + 2));
     for (const s of seats) assert.equal(await s.noted(), 0);
   });
 
