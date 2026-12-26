@@ -1021,7 +1021,8 @@ select:disabled {
    Where the card is under 320 px inside, as on a 320 px phone, 60 px of
    field, room for "+1d4", keeps them on as few lines as a wider card has.
    Under 270 px, as on a phone at 130%, short labels stand for the bonuses'
-   whole ones too. */
+   whole ones too, and under 320 px where the screen is low (data-low), as on
+   a phone held sideways. */
 .rvtt-answer {
   container: rvtt-answer / inline-size;
   min-width: 0;
@@ -1048,6 +1049,14 @@ select:disabled {
     display: none;
   }
   .rvtt-label-short {
+    display: inline;
+  }
+}
+@container rvtt-answer (width < 320px) {
+  .rvtt-answer[data-low] .rvtt-label-long {
+    display: none;
+  }
+  .rvtt-answer[data-low] .rvtt-label-short {
     display: inline;
   }
 }

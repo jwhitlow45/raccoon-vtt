@@ -468,6 +468,7 @@ export function PlayerRolls() {
       drafts={drafts.current}
       onDraft={readTyped}
       sheet={width < CARD_MIN_WIDTH}
+      tall={size.height >= TALL}
       hidden={cardHidden || yieldsToBar}
       stand={stand}
       raisedTop={raisedTop}
@@ -572,6 +573,8 @@ export function RollCard(props: {
   /** Told as a draft changes. */
   onDraft(): void;
   sheet: boolean;
+  /** The screen's height has room in the column for a card with a line for each field (TALL). */
+  tall?: boolean;
   /** Folded under a sheet: still mounted, so a typed total and a chosen roll survive, but out of sight, the focus order and the accessibility tree. */
   hidden: boolean;
   /**
@@ -813,6 +816,7 @@ export function RollCard(props: {
           several={request.targets.length > 1}
           quietWhy={props.quietWhy}
           atFoot={props.sheet}
+          tall={props.tall}
           onEngage={props.onEngage}
           onSent={() => sent(targetKey(target))}
         />
@@ -944,6 +948,7 @@ function CreatureAnswer(props: {
   quietWhy?: boolean;
   /** On a phone's foot, where the card grows upward. */
   atFoot: boolean;
+  tall?: boolean;
   onEngage(): void;
   onSent(): void;
 }) {
@@ -1013,6 +1018,7 @@ function CreatureAnswer(props: {
   const waitsFor = !connected ? NEEDS_CONNECTION : roll.blocked;
   const line = cardLine(roll, preset, reminders);
   const waitsOn = waitLine(line, waitsFor, fields);
+  const tall = props.tall === true && !props.atFoot;
   const failFold = useFailFold(key);
   const canFail = request.test.kind === "save" && !failsFirst;
   // The one solid button: the answer the player has begun, else the one the rules give.
@@ -1204,7 +1210,7 @@ function CreatureAnswer(props: {
           ) : null}
           {!waiting && reminders.length > 0 ? <div style={READING}>{reminders.map((r) => r.text).join(" ")}</div> : null}
           {/* The answer block (5.7), which a card at a phone's foot measures so all of it shows and takes a tap at once where it fits. */}
-          <div data-answer="" className="rvtt-answer" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
+          <div data-answer="" data-low={props.atFoot || tall ? undefined : ""} className="rvtt-answer" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
             {failsFirst ? (
               <ActionRow
                 main={
@@ -1243,7 +1249,7 @@ function CreatureAnswer(props: {
                 <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2) }}>
                   {fields.bonus ? null : modes}
                   {fields.bonus ? (
-                    <Labeled id={bonusId} label="Your bonus" short="Bonus" width={NUMBER_WIDTH} aligned={!props.atFoot}>
+                    <Labeled id={bonusId} label="Your bonus" short="Bonus" width={NUMBER_WIDTH} aligned={tall}>
                       <TypeAlone
                         id={bonusId}
                         form={formId}
@@ -1260,7 +1266,7 @@ function CreatureAnswer(props: {
                       />
                     </Labeled>
                   ) : null}
-                  <Labeled id={extraId} label="Extra bonus" short="Extra" width={NUMBER_WIDTH} aligned={!props.atFoot} alone={!props.atFoot}>
+                  <Labeled id={extraId} label="Extra bonus" short="Extra" width={NUMBER_WIDTH} aligned={tall} alone={tall}>
                     <TypeAlone
                       id={extraId}
                       form={formId}
@@ -1324,7 +1330,7 @@ function CreatureAnswer(props: {
                 }}
                 style={{ display: "flex", gap: theme.space(2) }}
               >
-                <Labeled id={totalId} label="Own dice" width={NUMBER_WIDTH} aligned={!props.atFoot}>
+                <Labeled id={totalId} label="Own dice" width={NUMBER_WIDTH} aligned={tall}>
                   <TypeAlone
                     id={totalId}
                     ref={field}
@@ -1420,6 +1426,8 @@ const QUESTION_DROP = (theme.touch - theme.font.input * theme.leading.tight) / 2
 
 /** The least a field takes, as wide as "+1d4" in the 16 px field. It grows with its line. */
 const NUMBER_WIDTH = 72;
+/** The least height of a screen whose column holds the card with a line for each field: 450 px, under the top bar and over the toolbar. */
+const TALL = 600;
 /** As wide as "Extra bonus", the longest label of a field. */
 const LABEL_WIDTH = "5.75em";
 /** What Roll takes at least where it shares a line, and the narrowest column in which it does. */
@@ -1434,9 +1442,10 @@ const READING: CSSProperties = { fontSize: theme.font.small, lineHeight: theme.l
  * neither ever wraps without the other. In the narrowest card a label's
  * `short` words stand for it (globals.css, rvtt-answer), so two fields, or
  * one beside Adv and Dis, still share a line. A row more would fold the card
- * away on a small phone at 130% (FootNeed `whole`). A card over the map has
- * the height, so there `alone` gives it a line to itself, and `aligned`
- * starts every field at one edge.
+ * away on a small phone at 130% (FootNeed `whole`), or behind the summary row
+ * on one held sideways. A card over the map of a taller screen has the
+ * height, so there `alone` gives it a line to itself, and `aligned` starts
+ * every field at one edge.
  */
 function Labeled(props: { id: string; label: string; short?: string; width: number; alone?: boolean; aligned?: boolean; children: ReactNode }) {
   return (

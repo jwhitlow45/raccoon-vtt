@@ -49,11 +49,18 @@ function marks(html: string): { level: string; words: string }[] {
 
 const text = (html: string) => html.replace(/<[^>]*>/g, "").replaceAll("&#x27;", "'");
 
-const card = (ask: RollRequest) =>
+const card = (ask: RollRequest, screen: { sheet?: boolean; tall?: boolean } = {}) =>
   render(createElement(RollCard, {
     request: ask, cardRef: createRef<HTMLElement>(), drafts: new Map(), onDraft() {}, sheet: false, hidden: false,
-    stand: "toolbar", raisedTop: 0, stickyHeader: false, whole: 0, onMeasure() {}, onFold() {}, onEngage() {}, onFocusWithin() {},
+    stand: "toolbar", raisedTop: 0, stickyHeader: false, whole: 0, onMeasure() {}, onFold() {}, onEngage() {}, onFocusWithin() {}, ...screen,
   }));
+
+test("the asked card gives Extra bonus a line of its own on a tall screen, and on a low one keeps it beside Adv and Dis in few words", () => {
+  const extra = (html: string) => /<span class="rvtt-labeled" style="flex:([^;"]+)[^>]*>(?:(?!<\/label>).)*Extra bonus/.exec(html)?.[1];
+  const [tall, low, foot] = [card(request(), { tall: true }), card(request()), card(request(), { sheet: true, tall: true })];
+  assert.deepEqual([tall, low, foot].map(extra), ["1 1 100%", "1 1 auto", "1 1 auto"]);
+  assert.deepEqual([tall, low, foot].map((html) => html.includes("data-low")), [false, true, false]);
+});
 
 test("fl7: a waiting chip keeps its line and marks each choice with the creature's own level, and its name says so", () => {
   const ask = request();
