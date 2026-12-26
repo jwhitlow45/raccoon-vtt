@@ -38,9 +38,9 @@ export function labelScreenBox(label: Pick<Label, "x" | "y" | "text" | "size">, 
 }
 
 /**
- * The label pane's box over the canvas for its placement: a bottom sheet,
- * over the top bars where they leave it too little room, or a card by its
- * label. The pin, light and trap panes take it too, and the panes' loading
+ * The label pane's box over the canvas for its placement: a bottom sheet or
+ * a card by its label, over the top bars where they leave it too little
+ * room. The pin, light and trap panes take it too, and the panes' loading
  * notices take the same box, so each shows where its pane will appear
  * while the pane's code downloads.
  *
@@ -52,7 +52,7 @@ export function labelScreenBox(label: Pick<Label, "x" | "y" | "text" | "size">, 
 export function labelPaneFrame(place: PanePlacement, under = theme.space(3)): CSSProperties {
   const common: CSSProperties = {
     position: "absolute",
-    zIndex: place.kind === "sheet" && place.overBars ? theme.z.paneOverBars : theme.z.pane,
+    zIndex: place.overBars ? theme.z.paneOverBars : theme.z.pane,
     maxHeight: place.maxHeight,
     background: theme.color.surface,
     border: `${theme.line.border}px solid ${theme.color.border}`,

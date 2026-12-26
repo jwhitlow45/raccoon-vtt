@@ -140,15 +140,14 @@ export const PANE_MIN_HEIGHT = 120;
 const ROOM_ENOUGH = 360;
 
 /**
- * `overBars`: a bottom sheet that stands over the top bars, where they
- * leave it less than its least height (labelPaneFrame draws it over
- * them). `lane`: a card's place against the alerts column while it shows
+ * `overBars`: a pane that stands over the top bars, where they leave it
+ * less than its least height (labelPaneFrame draws it over them). `lane`: a card's place against the alerts column while it shows
  * a card (canvas/barDock.ts paneLane), which the pane publishes so the
  * column shows its summary row for "summary".
  */
 export type PanePlacement =
   | { kind: "sheet"; bottom: number; maxHeight: number; overBars?: true }
-  | { kind: "card"; left: number; top: number; width: number; maxHeight: number; lane?: PaneLane };
+  | { kind: "card"; left: number; top: number; width: number; maxHeight: number; lane?: PaneLane; overBars?: true };
 
 /** The height between the bars (`insets`) that a bottom sheet pane may take, less its margins. Where that is under PANE_MIN_HEIGHT, the pane keeps PANE_MIN_HEIGHT all the same, over the top bars. */
 export function sheetPaneRoom(input: { viewport: Size; insets: Insets }): number {
@@ -175,7 +174,9 @@ export function sheetPaneRoom(input: { viewport: Size; insets: Insets }): number
  * A card with less than its least height under the label rises over the
  * label, its foot on the bottom bars' edge, rather than reach under them,
  * as at 844 x 390 at 130% in a fight, where the turn band takes the room
- * and the toolbar would take a tap on its Done.
+ * and the toolbar would take a tap on its Done. Where the tool's hint line
+ * takes the room between the bars under its least height too, the card
+ * stands over the top bars as a sheet does.
  *
  * A card keeps out of the fight's alerts while their column shows a card
  * (`lane`, canvas/barDock.ts paneLaneBox), whose cards would otherwise
@@ -206,6 +207,12 @@ export function panePlacement(input: { viewport: Size; insets: Insets; box: Labe
   const aboveBottom = Math.min(bottomLimit, box.y0 - GAP);
   const spaceAbove = aboveBottom - topLimit;
   const placed = side === null ? null : { lane: side };
+  const cardAt = (cardLeft: number, top: number, maxHeight: number): PanePlacement => {
+    const highest = bottomLimit - PANE_MIN_HEIGHT;
+    if (highest >= topAt(cardLeft)) return { kind: "card", left: cardLeft, top: Math.min(top, highest), width, maxHeight: Math.max(PANE_MIN_HEIGHT, maxHeight), ...placed };
+    const over = Math.max(MARGIN, highest);
+    return { kind: "card", left: cardLeft, top: over, width, maxHeight: Math.min(PANE_MIN_HEIGHT, bottomLimit - over), overBars: true, ...placed };
+  };
   const room = Math.max(spaceBelow, spaceAbove);
   if (room < Math.min(height, ROOM_ENOUGH)) {
     const right = Math.max(insets.left + MARGIN, box.x1 + GAP);
@@ -215,13 +222,12 @@ export function panePlacement(input: { viewport: Size; insets: Insets; box: Labe
     if (beside !== null && bottomLimit - highest > room) {
       const tall = Math.min(height, bottomLimit - highest);
       const top = Math.max(highest, Math.min((box.y0 + box.y1 - tall) / 2, bottomLimit - tall));
-      return { kind: "card", left: beside, top, width, maxHeight: Math.max(PANE_MIN_HEIGHT, bottomLimit - top), ...placed };
+      return cardAt(beside, top, bottomLimit - top);
     }
   }
   if (height <= spaceBelow || spaceBelow >= spaceAbove) {
-    // Below its least height under the label, it rises over the label rather than run under the bottom bars, whose toolbar would take a tap on its Done.
-    const top = Math.max(topLimit, Math.min(belowTop, bottomLimit - PANE_MIN_HEIGHT));
-    return { kind: "card", left, top, width, maxHeight: Math.max(PANE_MIN_HEIGHT, bottomLimit - top), ...placed };
+    // Below its least height under the label, cardAt lifts it over the label rather than run it under the bottom bars, whose toolbar would take a tap on its Done.
+    return cardAt(left, belowTop, spaceBelow);
   }
-  return { kind: "card", left, top: Math.max(topLimit, aboveBottom - height), width, maxHeight: Math.max(PANE_MIN_HEIGHT, spaceAbove), ...placed };
+  return cardAt(left, Math.max(topLimit, aboveBottom - height), spaceAbove);
 }

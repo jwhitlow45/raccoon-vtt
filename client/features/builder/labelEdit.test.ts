@@ -209,9 +209,13 @@ describe("panePlacement", () => {
     assert.equal(p.kind, "card");
     if (p.kind !== "card") return;
     assert.deepEqual([p.top, p.maxHeight], [300 - 60 - 8 - PANE_MIN_HEIGHT, PANE_MIN_HEIGHT]);
-    // With no room for its least height between the bars, it keeps under the top bars.
-    const tight = panePlacement({ viewport: { width: 649, height: 220 }, insets: fight, box: { x0: 300, y0: 100, x1: 340, y1: 145 }, height: 400, lane: null });
-    assert.equal(tight.kind === "card" ? tight.top : null, 108);
+    // The Trap tool's hint line takes 34 px more, so the bars leave it 90: it stands over the top ones, and Close, Done and Delete all show.
+    const hint = { ...fight, bottom: 94 };
+    const tight = panePlacement({ viewport: { width: 649, height: 300 }, insets: hint, box: { x0: 300, y0: 100, x1: 340, y1: 145 }, height: 400, lane: null });
+    assert.deepEqual(tight, { kind: "card", left: 172, top: 300 - 94 - 8 - PANE_MIN_HEIGHT, width: PANE_WIDTH, maxHeight: PANE_MIN_HEIGHT, overBars: true });
+    // A shorter screen still: never past its top.
+    const shorter = panePlacement({ viewport: { width: 649, height: 220 }, insets: hint, box: { x0: 300, y0: 100, x1: 340, y1: 145 }, height: 400, lane: null });
+    assert.deepEqual(shorter, { kind: "card", left: 172, top: 8, width: PANE_WIDTH, maxHeight: 220 - 94 - 8 - 8, overBars: true });
   });
 
   test("a pane taller than either side takes the roomier one and scrolls", () => {
