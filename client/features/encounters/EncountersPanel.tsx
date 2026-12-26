@@ -26,8 +26,8 @@ import { useRoomScope, useScoped } from "../../state/scope.ts";
 import { fightAhead } from "../../state/store.ts";
 import type { RoomView } from "../../state/types.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
-import { isGone, movedOn, unsavedText } from "../edits/kept.ts";
-import { encounterParts } from "../edits/parts.ts";
+import { draftsEdits, isGone, settleEdit, type SaveHow } from "../edits/kept.ts";
+import { encounterParts, idOf, madeParts, type MakeOp } from "../edits/parts.ts";
 import { useEdits } from "../edits/useEdits.ts";
 import { useFightAhead } from "../encounter/hooks.ts";
 import { wholeWords } from "../encounter/rowBuild.ts";
@@ -186,7 +186,7 @@ export function Builder(props: { open: OpenEncounter; srd: SrdList; close: Panel
   const edits = useEdits();
   const kept = useScoped(keptEncounterSlot);
   const room = useRoomStore();
-  const { id, editing } = props.open;
+  const { id, editing, draft: key } = props.open;
   const { draft } = editing;
   const saved = savedAs(editing);
   const monsters = useRoomMonsters();
@@ -222,35 +222,39 @@ export function Builder(props: { open: OpenEncounter; srd: SrdList; close: Panel
     if (!named) return;
     // Saving answers the back button's question, so it stops asking until the next tap on it.
     setLeaving(false);
+    // The page keeps the encounter with its panel shut, so what is shown there is asked of the page.
+    const here = () => kept.store.getState().open?.draft === key;
+    const how: SaveHow = {
+      draft: key,
+      shows: here,
+      onRemint: (ids) => renameKept(kept, room, ids),
+      onEnd: (end) => {
+        if (end.kind !== "unsaved" || !here()) return false;
+        // Its own words say what someone else changed, and that it was deleted.
+        const now = edits.host.room.getState().confirmed;
+        if (end.edit.why && !(now && isGone(now, end.edit))) ui.notify(end.edit.why, "error");
+        return true;
+      },
+    };
     if (saved && id !== null) {
       const patch = encounterPatch(saved, draft);
       if (!patch) return;
       changeKept(kept, savePressed);
-      // The page keeps the encounter with its panel shut, so what is shown there is asked of the page.
-      const here = () => kept.store.getState().open?.id === id;
-      edits.save({ name: `Encounter ${saved.name}`, target: { t: "savedEncounter.update", encounterId: id }, parts: encounterParts(saved, patch) }, (end) => {
-        if (end.kind === "saved" || !here()) return false;
-        // Its own words say what someone else changed, and that it was deleted.
-        const now = edits.host.room.getState().confirmed;
-        if (!now || !(end.edit.why ? isGone : movedOn)(now, end.edit)) ui.notify(end.edit.why ?? unsavedText([end.edit]), "error");
-        return true;
-      }, here);
+      edits.save({ name: `Encounter ${saved.name}`, target: { t: "savedEncounter.update", encounterId: id }, parts: encounterParts(saved, patch) }, how);
       return;
     }
     // A new one, or one deleted while it was open here, which saving makes again.
-    const input = encounterInput(actions.newId(), draft);
+    const { asks } = draftsEdits(edits.kept, key);
+    const input = encounterInput(asks?.make ? idOf(asks.target) : actions.newId(), draft);
     const checked = savedEncounterInputSchema.safeParse(input);
     if (!checked.success) {
       setError(`This encounter could not be saved: ${checked.error.issues[0]?.message ?? "it is not valid"}.`);
       return;
     }
-    let made = input.id;
-    const onRemint = (ids: ReadonlyMap<string, string>) => {
-      made = ids.get(made) ?? made;
-      renameKept(kept, room, ids);
-    };
-    if (actions.dispatch({ t: "savedEncounter.create", encounter: input }, { onRemint }) !== null) savedKept(kept, room, made);
-    else setError("This encounter could not be saved.");
+    const make: MakeOp = { t: "savedEncounter.create", encounter: input };
+    edits.save({ name: `Encounter ${input.name}`, ...madeParts(make), make }, how);
+    const { out } = draftsEdits(edits.kept, key);
+    if (out) savedKept(kept, room, idOf(out.target));
   };
 
   // The header's back button. With unsaved changes the first tap stays and asks "Discard changes?", the second leaves, and any edit in between disarms it.
@@ -259,6 +263,8 @@ export function Builder(props: { open: OpenEncounter; srd: SrdList; close: Panel
       setLeaving(true);
       return;
     }
+    const { asks } = draftsEdits(edits.kept, key);
+    if (asks) settleEdit(edits.kept, edits.host, asks, "discard");
     leaveKept(kept);
   };
 

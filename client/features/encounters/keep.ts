@@ -1,3 +1,4 @@
+import { uuidv7 } from "#shared/ids.ts";
 import type { RoomViewStore } from "../../state/view.ts";
 import { encounterPatch } from "./draft.ts";
 import { followRoom, hasChanges, openEncounter, sentSaves, type Editing } from "./editing.ts";
@@ -20,24 +21,24 @@ function put(kept: KeptEncounter, open: OpenEncounter): void {
   kept.store.setState({ open, unsaved: losesWork(open) });
 }
 
-function start(kept: KeptEncounter, room: RoomViewStore, id: string | null, choices: PlaceChoices): void {
+function start(kept: KeptEncounter, room: RoomViewStore, id: string | null, choices: PlaceChoices, draft: string): void {
   kept.stop();
   const s = room.getState();
   // The confirmed copy, since the view holds this device's own saves before the server takes them (editing.ts).
   const copy = id === null ? undefined : (s.confirmed ?? s.view)?.savedEncounters[id];
-  put(kept, { id, key: (kept.store.getState().open?.key ?? 0) + 1, editing: openEncounter(copy, sentSaves(s.pending, id)), choices });
+  put(kept, { id, key: (kept.store.getState().open?.key ?? 0) + 1, draft, editing: openEncounter(copy, sentSaves(s.pending, id)), choices });
   kept.stop = room.subscribe(() => follow(kept, room));
 }
 
 /** Opens a saved encounter, or a new one for null. */
 export function openKept(kept: KeptEncounter, room: RoomViewStore, id: string | null): void {
-  start(kept, room, id, { hidden: false, addToFight: true });
+  start(kept, room, id, { hidden: false, addToFight: true }, uuidv7());
 }
 
 /** A new encounter's save went out under `id`, so the editor goes on as that saved one. */
 export function savedKept(kept: KeptEncounter, room: RoomViewStore, id: string): void {
   const { open } = kept.store.getState();
-  if (open) start(kept, room, id, open.choices);
+  if (open) start(kept, room, id, open.choices, open.draft);
 }
 
 export function changeKept(kept: KeptEncounter, change: (editing: Editing) => Editing): void {

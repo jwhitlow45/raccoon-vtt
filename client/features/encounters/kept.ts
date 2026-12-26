@@ -22,6 +22,8 @@ export type OpenEncounter = {
   readonly id: string | null;
   /** New for each opening and for a new encounter's save, so the editor's search and focus start over. */
   readonly key: number;
+  /** Names what is built here for what became of its saves (edits/kept.ts), from the opening until Back. */
+  readonly draft: string;
   readonly editing: Editing;
   /**
    * Placement's checkboxes. Kept too, or monsters ticked Hidden from players

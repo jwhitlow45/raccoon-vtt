@@ -75,9 +75,9 @@ function mostOf(a: readonly SavedEncounterMonster[], b: readonly SavedEncounterM
 }
 
 /** The saves of one encounter this device still waits on, as the fields each sent. */
-export function sentSaves(pending: readonly Pick<PendingOp, "op">[] | undefined, id: string | null): Partial<Draft>[] {
+export function sentSaves(pending: readonly Pick<PendingOp, "op" | "over">[] | undefined, id: string | null): Partial<Draft>[] {
   const out: Partial<Draft>[] = [];
-  for (const { op } of pending ?? []) {
+  for (const op of (pending ?? []).flatMap((p) => (p.over ? [p.op, p.over] : [p.op]))) {
     if (op.t === "savedEncounter.create" && op.encounter.id === id) out.push(draftOf({ ...op.encounter, rev: 0 }));
     if (op.t === "savedEncounter.update" && op.encounterId === id) out.push(op.patch);
   }

@@ -305,16 +305,20 @@ describe("Save while the room's copy stands still", () => {
     assert.deepEqual(e.sent().map((s) => (s.op as { patch?: unknown }).patch), [{ name: "Gate", monsters: [goblins(2), wolf] }]);
   });
 
-  test("a second save sends only what the first, still out, did not", () => {
+  test("a second save waits for the first and sends only what that one did not", () => {
     const e = editor();
     e.edit({ name: "Gate" });
     e.save();
     e.edit({ monsters: [goblins(2), wolf] });
     e.save();
-    const ops = e.sent();
-    assert.deepEqual(ops.map((s) => (s.op as { patch?: unknown }).patch), [{ name: "Gate" }, { monsters: [goblins(2), wolf] }]);
-    e.answer(ops);
-    assert.deepEqual([e.label(), e.words(), e.room()?.name], ["Saved (off)", [], "Gate"]);
+    const patches = (ops: { op: unknown }[]) => ops.map((s) => (s.op as { patch?: unknown }).patch);
+    const first = e.sent();
+    assert.deepEqual([patches(first), e.label()], [[{ name: "Gate" }], "Saved (off)"]);
+    e.answer(first);
+    const second = e.sent();
+    assert.deepEqual([patches(second), e.label()], [[{ monsters: [goblins(2), wolf] }], "Saved (off)"]);
+    e.answer(second);
+    assert.deepEqual([e.label(), e.words(), e.room()?.name, e.room()?.monsters], ["Saved (off)", [], "Gate", [goblins(2), wolf]]);
   });
 
   test("a name with half a character in it is saved whole, and reads Saved", () => {
@@ -762,8 +766,8 @@ describe("an encounter left open while its panel is shut", () => {
       e.server.batch(landed ? ops : ops.map(({ n }) => ({ n, op: { t: "nothing" } })));
       e.reconnect();
       assert.equal(e.unsaved(), false);
+      e.recordOf(landed);
       if (!landed) {
-        e.recordOf(false);
         assert.notEqual(e.id(), id);
         assert.equal(e.unsaved(), false);
         e.answer();
