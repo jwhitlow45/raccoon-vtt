@@ -604,7 +604,7 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
     }
   });
 
-  test("4i. the turn takes the DM's map to a creature in the fog, on a map nobody has moved and on one the DM has, and the players' maps and the table display stay until the DM moves the map", async () => {
+  test("4i. the turn takes the DM's map to a creature in the fog, on a map nobody has moved and on one the DM has, and the players' maps and the table display stay, through the DM's zoom too, until the DM moves the map", async () => {
     const [mine, goblin] = [uuidv7(), uuidv7()];
     const tvContext = await browser.newContext({ viewport: { width: 1280, height: 720 } });
     await thornOn(scenes.night, mine, { x: 10, y: 12 });
@@ -627,13 +627,35 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
         assert.deepEqual(sentSince(from), []);
         assert.deepEqual(await others(), stood);
       };
+      /** The spot in the middle of what a page shows. */
+      const middleOf = async (page: Page) => {
+        const [{ left, top, right, bottom }, cam, box] = [await clearOf(page), await restingCamera(page), await mapCanvasBox(page, { visible: true })];
+        return { x: ((left + right) / 2 - box.x - cam.x) / cam.scale, y: ((top + bottom) / 2 - box.y - cam.y) / cam.scale };
+      };
+      /** A zoom of the DM's, over a spot well beside the middle. The others zoom in where they are, or leave their own first view for the party's spot where the DM's map has sent nothing yet. */
+      const zoom = async (party?: Cell) => {
+        const pages = [player, tv];
+        const [stood, from] = [await Promise.all(pages.map(async (page) => ({ at: await middleOf(page), scale: (await restingCamera(page)).scale }))), dmSocket.sent.length];
+        await dm.mouse.move(60, 300);
+        await dm.mouse.wheel(0, -120);
+        await waitFor("the zoom goes out", () => (new Set(sentSince(from).map((e) => e.k)).size === 2 ? true : null));
+        await dm.waitForTimeout(400);
+        for (const [i, page] of pages.entries()) {
+          const [at, { scale }, was] = [await middleOf(page), await restingCamera(page), stood[i]!];
+          if (!party) assert.ok(scale > was.scale * 1.05, `${scale} after ${was.scale}`);
+          // The display centers the DM's whole screen, the bars at its top and foot too.
+          for (const k of ["x", "y"] as const) near(at[k], (party ?? was.at)[k], party && i ? 0.6 : 0.2, `${k} in the middle of ${i ? "the display" : "the phone"}`);
+        }
+      };
       await turn({ x: 50, y: 10 });
       assert.equal(playerSocket.state?.tokens[goblin], undefined, "the players know nothing of the goblin");
+      await zoom({ x: 10.5, y: 12.5 });
       const from = dmSocket.sent.length;
       await pan(dm, -30, 40, { x: 60, y: 300 });
       await waitFor("the DM's own pan goes out", () => (new Set(sentSince(from).map((e) => e.k)).size === 2 ? true : null));
       await turn({ x: 10, y: 12 });
       await turn({ x: 50, y: 10 });
+      await zoom();
     } finally {
       await followTurn(false);
       await showView(false);
@@ -767,7 +789,7 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
     }
   });
 
-  test("4l. ground the DM raises under the fog changes nothing that goes out of a saved view, Fit the map or a turn of the view, though the DM's own map stands by it", async () => {
+  test("4l. ground the DM raises under the fog changes nothing that goes out of a saved view, Fit the map or a turn of the view, nor a DM's own map with room for it", async () => {
     const mine = uuidv7();
     const tvContext = await browser.newContext({ viewport: { width: 1280, height: 720 } });
     const hill = Array.from({ length: 25 }, (_, i) => `${9 + (i % 5)},${2 + Math.floor(i / 5)}`);
@@ -807,7 +829,7 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
       const flat = await goes(0);
       const raised = await goes(40);
       assert.deepEqual(raised.map((s) => [s.what, s.sent]), flat.map((s) => [s.what, s.sent]));
-      for (const i of [0, 1, 3]) assert.ok(Math.abs(raised[i]!.own.y - flat[i]!.own.y) > 4, `${flat[i]!.what}: the DM's own map stands by the ground they raised`);
+      assert.deepEqual(raised.map((s) => [s.what, s.own]), flat.map((s) => [s.what, s.own]));
     } finally {
       await viewChoice(dm, null);
       await showView(false);
@@ -842,7 +864,7 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
         const heights = { ...flatHeights({ w: 16, h: 12 }), high: cells, at: (x: number, y: number) => (hill.includes(`${x},${y}`) ? cells : 0) };
         const steps: { what: string; own: number; sent: Sent }[] = [];
         let onTop = 0;
-        const step = async (what: string, act: () => Promise<void>, middle = true) => {
+        const step = async (what: string, act: () => Promise<void>) => {
           const from = dmSocket.sent.length;
           await act();
           await waitFor(`${what}: the DM's map goes out`, () => (sentSince(from).length > 0 ? true : null));
@@ -850,7 +872,6 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
           await dm.waitForTimeout(400);
           const sent = sentSince(from).filter((e) => e.k === "focus").at(-1)!;
           steps.push({ what, own: camera.scale, sent });
-          if (!middle) return;
           const [mid, box] = [await middleOf(), await mapCanvasBox(dm, { visible: true })];
           const at = { x: mid.x - box.x, y: mid.y - box.y };
           if (pickWalk({ camera, view: isometric(0), grid: SQUARES, heights }, at).z > 0) onTop++;
@@ -874,7 +895,10 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
           await dm.mouse.move(mid.x, mid.y, { steps: 6 });
           await dm.mouse.up({ button: "middle" });
         };
-        await step("Fit the map", () => dm.getByRole("button", { name: "Fit the map to the screen", exact: true }).click(), false);
+        await step("Fit the map", () => dm.getByRole("button", { name: "Fit the map to the screen", exact: true }).click());
+        const [cam, box, clear] = [await shownCamera(dm), await mapCanvasBox(dm, { visible: true }), await clearOf(dm)];
+        const peak = box.y + cam.y + toView(isometric(0), { x: 10, y: 6 }, cells).y * cam.scale;
+        assert.ok(peak > clear.top + 8 && box.y + cam.y + toView(isometric(0), { x: 16, y: 12 }, 0).y * cam.scale < clear.bottom - 8, `the back of the hill's top at ${peak} and the map's front stand clear of the bars`);
         for (let look = 1; look <= 3; look++) {
           await step(`look ${look}, in on the hill`, () => wheel(top, cells, -80, -80));
           await step(`look ${look}, the hill to the middle`, () => toMiddle(top, cells));
@@ -898,6 +922,53 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
       await ops.send({ t: "view.follow", follow: false });
       await ops.send({ t: "build.height", sceneId: scenes.pit, cells: hill, height: 0 });
       await ops.send({ t: "token.delete", tokenId: mine });
+    }
+  });
+
+  test("4q. with Follow me and the display's view both on, the display takes the display's alone, and Fit the map in Isometric fills a Top-down display and shows the phone the whole scene", async () => {
+    const mine = uuidv7();
+    const tvContext = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    await thornOn(scenes.pit, mine, { x: 4, y: 2 });
+    await ops.send({ t: "view.follow", follow: true });
+    await showView(true);
+    try {
+      await open(player, scenes.pit, PHONE);
+      await setUp(dm, LAPTOP);
+      const tv = await tvContext.newPage();
+      const got: string[] = [];
+      tv.on("websocket", (ws) =>
+        ws.on("framereceived", ({ payload }) => {
+          const m = JSON.parse(String(payload)) as { t: string; e?: { k: string } };
+          if (m.t === "eph") got.push(m.e!.k);
+        }),
+      );
+      await pairFollowing(tv);
+      await lookIn(dm, "Isometric");
+      await dm.getByRole("button", { name: "Fit the map to the screen", exact: true }).click();
+      await dm.waitForTimeout(600);
+      const whole = async () => {
+        near((await restingCamera(tv)).scale, 60, 0.5, "the display's 720 px for 12 squares");
+        const [first, last, clear] = [await cellRect(player, { x: 0, y: 0 }), await cellRect(player, { x: 15, y: 11 }), await clearOf(player)];
+        assert.ok(first.left >= clear.left - 1 && first.top >= clear.top - 1 && last.right <= clear.right + 1 && last.bottom <= clear.bottom + 1, `the phone shows ${JSON.stringify([first, last, clear])}`);
+      };
+      await whole();
+      got.length = 0;
+      const phone = await restingCamera(player);
+      await dm.mouse.move(640, 400);
+      await dm.mouse.down({ button: "middle" });
+      await dm.mouse.move(560, 360, { steps: 12 });
+      await dm.mouse.up({ button: "middle" });
+      await waitFor("the phone at the DM's zoom", async () => ((await restingCamera(player)).scale !== phone.scale ? true : null));
+      await dm.getByRole("button", { name: "Fit the map to the screen", exact: true }).click();
+      await dm.waitForTimeout(600);
+      await whole();
+      assert.deepEqual([...new Set(got)], ["view"], "what reached the display");
+    } finally {
+      await viewChoice(dm, null);
+      await showView(false);
+      await ops.send({ t: "view.follow", follow: false });
+      await ops.send({ t: "token.delete", tokenId: mine });
+      await closeDisplay(tvContext);
     }
   });
 
