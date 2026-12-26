@@ -5,7 +5,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { uuidv7 } from "#shared/ids.ts";
-import { ConsoleWatch, OpSocket, openSideTab, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server, TURN_BOX, trackerFold } from "./harness.ts";
+import { ConsoleWatch, OpSocket, openPage, openSideTab, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server, TURN_BOX, trackerFold } from "./harness.ts";
 import { previewAs, openGroup } from "./helpers/groups.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 
@@ -283,7 +283,8 @@ describe("fe-turns: End the fight, New fight and a turn that is over", { concurr
     } finally {
       await ops.send({ t: "room.update", settings: { playersSeeOrder: "all" } } as never);
       await dm.setViewportSize(DESK);
-      await dm.reload();
+      // The new size closes the phone's sheet, whose step back can abort a reload.
+      await openPage(dm, dm.url());
       await dm.getByRole("status", { name: "Connected" }).first().waitFor();
       await openSideTab(dm, "Initiative");
     }
