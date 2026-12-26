@@ -3,8 +3,8 @@ import { describe, test } from "node:test";
 import type { RoomState } from "#shared/model.ts";
 import { entry, reveal, rng, room, scene, token } from "#shared/testutil.ts";
 import { projectState } from "#shared/project.ts";
-import { screenToView } from "../../lib/camera.ts";
-import { isometric, TOP_DOWN, toView, toWorld, type Turn } from "../../lib/view.ts";
+import { fitRect, screenToView, type Rect } from "../../lib/camera.ts";
+import { isometric, TOP_DOWN, toView, toWorld, viewBox, type Turn } from "../../lib/view.ts";
 import { viewEvent } from "../dm/tableDisplay.ts";
 import { raised, world } from "../movement/testing.ts";
 import { pageName } from "../handouts/handouts.ts";
@@ -276,6 +276,54 @@ describe("following an Isometric DM (docs/design/design-v1-isometric-view.md 4.2
     const cam = followCamera({ width: 1920, height: 1080 }, e, TOP_DOWN, heightsOf(state, true));
     const br = toWorld(TOP_DOWN, screenToView(cam, { x: 1920, y: 1080 }));
     assert.ok(br.x >= below.x + 1 - 1e-9 && br.y >= below.y + 1 - 1e-9, "the Top-down display shows the platform");
+  });
+
+  test("the DM's whole map is the whole map on a display in another view, as large as its screen has room for", () => {
+    const [bounds, tv] = [{ w: 40, h: 30 }, { width: 1920, height: 1080 }];
+    const whole = { x: 0, y: 0, width: bounds.w, height: bounds.h } as Rect;
+    for (const [dm, shown] of [[isometric(0), TOP_DOWN], [isometric(1), isometric(2)], [TOP_DOWN, isometric(0)]] as const) {
+      for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+        const e = viewEvent({ camera: fitRect(viewport, viewBox(dm, whole), 24), viewport, view: dm });
+        assert.deepEqual(followCamera(tv, e, shown, null, bounds), fitRect(tv, viewBox(shown, whole), 0));
+      }
+    }
+  });
+
+  test("whatever the DM pans to, a display in another view shows all of the scene that they see, at a zoom that goes by theirs alone, and in the same view it frames theirs as before", () => {
+    const random = rng(9);
+    const [bounds, tv] = [{ w: 40, h: 30 }, { width: 1920, height: 1080 }];
+    const views = [TOP_DOWN, isometric(0), isometric(1), isometric(3)];
+    let edges = 0;
+    for (let round = 0; round < 400; round++) {
+      const [dm, shown] = [views[Math.floor(random() * 4)]!, views[Math.floor(random() * 4)]!];
+      const [viewport, scale] = [random() < 0.5 ? { width: 1440, height: 900 } : { width: 390, height: 844 }, 15 + random() * 120];
+      const pans = [0, 1, 2].map(() => {
+        const middle = toView(dm, { x: random() * bounds.w, y: random() * bounds.h });
+        return { x: viewport.width / 2 - middle.x * scale, y: viewport.height / 2 - middle.y * scale, scale };
+      });
+      const cams = pans.map((camera) => {
+        const e = viewEvent({ camera, viewport, view: dm });
+        const cam = followCamera(tv, e, shown, null, bounds);
+        const flat = dm.kind === "topDown" && shown.kind === "topDown";
+        if (flat || (dm.kind === "isometric" && shown.kind === "isometric" && dm.turn === shown.turn)) {
+          assert.deepEqual(cam, followCamera(tv, e, shown));
+          return cam;
+        }
+        for (let i = 0; i < 40; i++) {
+          const at = toWorld(dm, screenToView(camera, { x: random() * viewport.width, y: random() * viewport.height }));
+          if (at.x < 0 || at.y < 0 || at.x > bounds.w || at.y > bounds.h) {
+            edges++;
+            continue;
+          }
+          const p = toView(shown, at);
+          const [x, y] = [cam.x + p.x * cam.scale, cam.y + p.y * cam.scale];
+          assert.ok(x > -1e-6 && y > -1e-6 && x < tv.width + 1e-6 && y < tv.height + 1e-6, `round ${round}: ${at.x}, ${at.y} at ${x}, ${y}`);
+        }
+        return cam;
+      });
+      for (const cam of cams) assert.ok(Math.abs(cam.scale / cams[0]!.scale - 1) < 1e-9, `round ${round}: a pan zooms the display`);
+    }
+    assert.ok(edges > 5000, `${edges} spots past the scene's edge`);
   });
 
   test("security: one DM camera and shared fog over different hidden heights give the same event and fit", () => {

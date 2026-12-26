@@ -419,11 +419,11 @@ function useDisplayCamera(gate: ReturnType<typeof sceneGate>, mode: DisplayMode,
   return useMemo(() => {
     if (mode === "follow" && dmView) {
       const v = { x: dmView.x, y: dmView.y, w: dmView.w, h: dmView.h, ...(dmView.iso ? { iso: dmView.iso } : {}) };
-      return (viewport: Size) => followCamera(viewport, v, shown, seen);
+      return (viewport: Size) => followCamera(viewport, v, shown, seen, bounds);
     }
     if (!fitRectNow) return null;
     return (viewport: Size) => fitRect(viewport, viewBox(shown, fitRectNow, seen ? liftIn(seen, fitRectNow) : 0), 24);
-  }, [mode, dmView, fitRectNow, shown, seen]);
+  }, [mode, dmView, fitRectNow, shown, seen, bounds]);
 }
 
 /** The menu a tap or a key shows for 5 s, and its timer. */

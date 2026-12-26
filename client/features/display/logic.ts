@@ -69,14 +69,18 @@ export type ViewRect = { x: number; y: number; w: number; h: number; iso?: { tur
  * In the display's own view (`shown`, ISO-D16). A display in Isometric at
  * an Isometric DM's turn frames the DM's view rectangle exactly. Any other
  * fits the world box followGround gives through its own projection, its
- * top raised by the highest ground it has seen inside (`seen`, 4.2).
+ * top raised by the highest ground it has seen inside (`seen`, 4.2). That
+ * box holds far more than the DM sees, since a screen in one view is a
+ * diamond in another, so it is held on the scene (`bounds`): the DM's whole
+ * map is then the whole map here.
  */
-export function followCamera(viewport: Size, view: ViewRect, shown: View = TOP_DOWN, seen: DrawnHeights | null = null): Camera {
+export function followCamera(viewport: Size, view: ViewRect, shown: View = TOP_DOWN, seen: DrawnHeights | null = null, bounds: { w: number; h: number } | null = null): Camera {
   if (view.iso && shown.kind === "isometric" && shown.turn === view.iso.turn) {
     const mid = toView(shown, { x: view.x, y: view.y });
     return fitRect(viewport, { x: mid.x - view.iso.vw / 2, y: mid.y - view.iso.vh / 2, width: view.iso.vw, height: view.iso.vh } as ViewBox, 0);
   }
-  const ground = followGround(view, seen);
+  const box = followGround(view, seen);
+  const ground = bounds && (view.iso || shown.kind === "isometric") ? heldOn(box, bounds) : box;
   return fitRect(viewport, viewBox(shown, ground, shown.kind === "isometric" && seen ? highestIn(seen, ground) : 0), 0);
 }
 
@@ -125,6 +129,17 @@ export function followGround(view: ViewRect, seen: DrawnHeights | null): Rect {
     for (const p of poly) box = { x0: Math.min(box.x0, p.x), y0: Math.min(box.y0, p.y), x1: Math.max(box.x1, p.x), y1: Math.max(box.y1, p.y) };
   }
   return rect(box);
+}
+
+/**
+ * A box shifted onto the scene, and cut only where it is larger, so nothing
+ * of the scene in it is lost. Its size goes by the DM's zoom alone, or the
+ * display would zoom as the DM pans along the scene's edge.
+ */
+function heldOn(box: Rect, bounds: { w: number; h: number }): Rect {
+  const held = (from: number, size: number, end: number) => (size >= end ? [0, end] : [Math.min(Math.max(from, 0), end - size), size]) as [number, number];
+  const [[x, width], [y, height]] = [held(box.x, box.width, bounds.w), held(box.y, box.height, bounds.h)];
+  return { x, y, width, height };
 }
 
 const at = (x: number, y: number) => ({ x, y }) as ViewPoint;
