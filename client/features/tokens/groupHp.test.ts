@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { clientOpSchema } from "#shared/protocol.ts";
 import { applyOp } from "#shared/reducer.ts";
-import { actor, customMonster, DM, room, token } from "#shared/testutil.ts";
+import { actor, customMonster, DM, P1, room, token } from "#shared/testutil.ts";
 import type { ClientOp } from "#shared/protocol.ts";
-import { deadHealLine, deadLines, entryOperation, entryRefusal, groupAccess, hpOps, hpTargets, sendHpEntry, type EntryOperation, type HpTarget } from "./groupHp.ts";
+import { deadHealLine, deadLines, entryOperation, entryRefusal, groupAccess, hpOps, hpReach, hpTargets, sendHpEntry, type EntryOperation, type HpTarget } from "./groupHp.ts";
 import { parseHpInput, typedMode, type HpMode } from "./hpInput.ts";
 
 const target = (id: string, over: Partial<HpTarget> = {}): HpTarget => ({
@@ -56,6 +56,35 @@ describe("one HP entry for several creatures", () => {
       [{ tokenId: "own" }, { tokenId: "goblin" }],
     );
     assert.equal(hpOps(mixed, { kind: "set", cur: 1 }, false).length, 1, "a set reaches only the creature that allows it");
+  });
+
+  test("a creature with no HP gets no change and decides nothing for the others", () => {
+    const hex = target("hex", { hpLess: true });
+    for (const change of [{ kind: "damage", amount: 8 }, { kind: "heal", amount: 8 }, { kind: "temp", amount: 8 }, { kind: "set", cur: 8 }] as const) {
+      assert.deepEqual(hpOps([target("a"), hex], change, false).map((o) => (o.t === "actor.hp" ? o.target : null)), [{ tokenId: "a" }], change.kind);
+      assert.deepEqual(hpOps([hex], change, false), [], `${change.kind}, alone`);
+    }
+    assert.equal(groupAccess([hex]), "none");
+    assert.equal(groupAccess([target("a", { access: "none" }), hex]), "none");
+    assert.equal(groupAccess([target("a", { access: "relative" }), hex]), "relative");
+    assert.equal(groupAccess([target("a"), { ...hex, access: "relative" }]), "all");
+    // One token of a character may be an effect while another one is the character itself.
+    assert.deepEqual(hpReach([target("hex", { hpLess: true, holder: "character:c" }), target("pc", { holder: "character:c" })]).map((t) => t.name), ["pc"]);
+  });
+
+  test("an effect's own HP and life underneath, and a maximum of 0, count for nothing", () => {
+    const effect = { kind: "object" as const, companion: { of: "a", turn: "shared" as const }, ownerIds: [P1.memberId] };
+    const tokens = [
+      token("dying", { ...effect, actor: { inline: actor({ hp: { cur: 0, max: 20, temp: 0 }, life: "dying" }) } }),
+      token("dead", { ...effect, actor: { inline: actor({ hp: { cur: 0, max: 20, temp: 0 }, life: "dead" }) } }),
+      token("nil", { ownerIds: [P1.memberId], actor: { inline: actor({ hp: { cur: 0, max: 0, temp: 0 }, life: "dead" }) } }),
+    ];
+    for (const who of [DM, P1]) {
+      const targets = hpTargets(tokens, { role: who.role, memberId: who.memberId, characters: {}, playersApplyDamage: true, labels: new Map() });
+      assert.deepEqual(targets.map((t) => [t.hpLess, t.atZero, t.dead]), [[true, false, false], [true, false, false], [true, false, false]], who.role);
+      assert.equal(groupAccess(targets), "none", who.role);
+      assert.deepEqual(hpOps(targets, { kind: "damage", amount: 5 }, true), [], who.role);
+    }
   });
 
   test("a critical hit counts only on creatures at 0 HP", () => {

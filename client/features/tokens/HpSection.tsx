@@ -41,7 +41,7 @@ import { useRollBlocked, useRollOption, useRowResult } from "../dice/useRollOpti
 import { useTurnWait } from "../combat/turnWait.ts";
 import { actorOf, openRecord } from "../combat/logic.ts";
 import { useDeathSaveWaits, WAITS_FOR_REGENERATION } from "../combat/state.ts";
-import { damagePreview, deadCase, deadLines, entryOperation, entryRefusal, type HpTarget } from "./groupHp.ts";
+import { damagePreview, deadCase, deadLines, entryOperation, entryRefusal, hpReach, leftOut, type HpTarget } from "./groupHp.ts";
 import { applyEntry, editEntry, entryFor, entryWay, fillByChip, fillByUse, hpDraftKey, keptDraft, linkedChip, pickWay, settlePick, startEntry, useHpFill, useKeepHpDraft, useKeptHpDraft, useStandingPick, type HpEntryState, type HpPlace } from "./hpDraft.ts";
 import { FIELD_HINT, SHORT_HINT, wholeHintFits } from "./entryWords.ts";
 import { whose } from "./companionBlocks.ts";
@@ -169,17 +169,18 @@ export function HpEntry(props: {
   const way = entryWay(entry, props.access);
   const preview = text.trim() ? parseHpInput(text, way, linkedChip(entry, way) ?? null) : null;
   const typedDamage = preview?.ok && preview.change.kind === "damage" && preview.change.parts !== undefined;
-  const { dice } = useDiceView(typedDamage ? props.targets.filter((target) => target.access !== "none").map((target) => target.target) : []);
+  const reached = hpReach(props.targets);
+  const { dice } = useDiceView(typedDamage ? reached.map((target) => target.target) : []);
   const damage = preview?.ok ? damagePreview(props.targets, preview.change, dice) : null;
   // At 0 HP and dying or stable, damage can be a critical hit: two failed death saves.
   const atZero = props.targets.some((t) => t.atZero);
   const showCrit = atZero && way === "damage";
   const sendsCrit = critSent({ crit, atZero, mode: way, preview });
-  const reach = new Set(props.targets.filter((t) => t.access !== "none").map((t) => t.holder)).size;
+  const reach = reached.length;
   const suffix = reach > 1 ? `, to each of ${reach}` : "";
 
   // Typed math such as =12 may ask for what this viewer cannot send, and so may a way picked while they had it. It shows at once in the summary's place.
-  const refusal = preview ? entryRefusal(props.access, { kind: way }, props.targets.length) : null;
+  const refusal = preview ? entryRefusal(props.access, { kind: way }, reach) : null;
   const revives = useRoomView((s) => healRevivesDead(s.view?.meta.settings ?? {}));
   const dm = useRoomView((s) => s.you?.role === "dm");
   const operation = entryOperation(props.access, way, preview);
@@ -232,7 +233,7 @@ export function HpEntry(props: {
    * draws a frame behind the field. The primitives key it, since a new
    * object each render would hand it up on every render.
    */
-  const left = props.targets.filter((t) => t.access === "none").map((t) => t.name);
+  const left = props.targets.filter(leftOut).map((t) => t.name);
   const said = {
     error: why,
     dead: deadCase(props.targets, operation, { revives, dm }),

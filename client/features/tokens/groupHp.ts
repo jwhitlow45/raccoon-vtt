@@ -1,6 +1,6 @@
 import type { Character, MemberId, Token } from "#shared/model.ts";
 import type { ActorTarget, ClientOp, HpChange } from "#shared/protocol.ts";
-import { hpLess } from "#shared/rules/hp.ts";
+import { hpLess, shownLife } from "#shared/rules/hp.ts";
 import { rowDamage } from "#shared/rules/typedDamage.ts";
 import { displayName } from "../../lib/scene.ts";
 import { dispatchGesture } from "../../state/actions.ts";
@@ -26,7 +26,7 @@ export type HpTarget = {
   target: ActorTarget;
   name: string;
   access: "all" | "relative" | "none";
-  /** It has no HP to change, whatever the viewer may do, as a spell's effect (shared/rules/hp.ts hpLess). A bar for it alone has no entry. */
+  /** It has no HP to change, whatever the viewer may do, as a spell's effect (shared/rules/hp.ts hpLess). A bar for it alone has no entry, and an entry for a group leaves it out (hpReach). */
   hpLess?: boolean;
   /** At 0 HP and dying or stable: damage here can be a critical hit (design 9.6). */
   atZero: boolean;
@@ -58,7 +58,9 @@ export function hpTargets(
       token,
     });
     const actor = "inline" in token.actor ? token.actor.inline : character?.actor;
-    const atZero = actor?.hp?.cur === 0 && (actor.life === "dying" || actor.life === "stable");
+    // An effect keeps the life it had as a creature, which counts for nothing here.
+    const life = shownLife(actor, token);
+    const atZero = actor?.hp?.cur === 0 && (life === "dying" || life === "stable");
     return {
       holder: holderOf(token),
       target: { tokenId: token.id },
@@ -66,36 +68,45 @@ export function hpTargets(
       access: access.hp,
       hpLess: hpLess(actor, token),
       atZero: !!atZero,
-      dead: actor?.life === "dead",
+      dead: life === "dead",
       max: actor?.hp?.max,
     };
   });
 }
 
 /**
- * What one entry may do to all of them: everything only when every creature
- * allows it, damage and healing when some allow only that. Creatures this
- * viewer cannot touch at all are left out, and the entry says so.
+ * The creatures that an entry's change goes to, each holder once: those with
+ * HP that this viewer may change in some way. The others don't count for
+ * anything the entry does or offers, and it names them (leftOut).
  */
+export function hpReach(targets: readonly HpTarget[]): HpTarget[] {
+  const seen = new Set<string>();
+  return targets.filter((t) => !leftOut(t) && !seen.has(t.holder) && seen.add(t.holder));
+}
+
+/** Whether an entry leaves this one out. */
+export function leftOut(target: Pick<HpTarget, "access" | "hpLess">): boolean {
+  return target.access === "none" || target.hpLess === true;
+}
+
+/** What one entry may do to all it reaches: everything only when every creature allows it, damage and healing when some allow only that. */
 export function groupAccess(targets: readonly HpTarget[]): "all" | "relative" | "none" {
-  const open = targets.filter((t) => t.access !== "none");
+  const open = hpReach(targets);
   if (open.length === 0) return "none";
   return open.every((t) => t.access === "all") ? "all" : "relative";
 }
 
 /**
- * One `actor.hp` per creature this viewer may change, each holder once. A critical hit counts only where it means something: at 0 HP.
+ * One `actor.hp` per creature the entry reaches (hpReach). A critical hit counts only where it means something: at 0 HP.
  * Typed parts remain incoming damage. Each creature's defenses are applied by the server.
  * `roll` is the first line of the roll whose total this applies, for the HP line's source
  * (docs/design/design-v1-damage-source.md 3.5). Temporary HP and Set cite nothing.
  */
 export function hpOps(targets: readonly HpTarget[], change: HpChange, crit: boolean, roll?: string): ClientOp[] {
   const relative = change.kind === "damage" || change.kind === "heal";
-  const seen = new Set<string>();
   const ops: ClientOp[] = [];
-  for (const t of targets) {
-    if (t.access === "none" || (t.access === "relative" && !relative) || seen.has(t.holder)) continue;
-    seen.add(t.holder);
+  for (const t of hpReach(targets)) {
+    if (t.access === "relative" && !relative) continue;
     ops.push({ t: "actor.hp", target: t.target, change: withCrit(change, crit && t.atZero), ...(roll !== undefined && relative ? { roll } : {}) });
   }
   return ops;
@@ -126,11 +137,8 @@ export function sendHpEntry(
 export function damagePreview(targets: readonly HpTarget[], change: HpChange, dice: DiceView | null): DamageSummaryLines | null {
   if (change.kind !== "damage") return null;
   const parts = change.parts ?? [{ amount: change.amount }];
-  const seen = new Set<string>();
   const previews: (DamageSummaryContext & { name: string })[] = [];
-  for (const target of targets) {
-    if (target.access === "none" || seen.has(target.holder)) continue;
-    seen.add(target.holder);
+  for (const target of hpReach(targets)) {
     const rolls = dice && change.parts ? creatureRolls(dice, target.target) : null;
     previews.push({
       name: target.name,
@@ -189,13 +197,7 @@ export type DeadCase =
   | { kind: "back"; count: number };
 
 export function deadCase(targets: readonly HpTarget[], operation: EntryOperation, ctx: { revives: boolean; dm: boolean }): DeadCase | null {
-  const seen = new Set<string>();
-  const reached: HpTarget[] = [];
-  for (const t of targets) {
-    if (t.access === "none" || seen.has(t.holder)) continue;
-    seen.add(t.holder);
-    reached.push(t);
-  }
+  const reached = hpReach(targets);
   const dead = reached.filter((t) => t.dead);
   if (dead.length === 0) return null;
   const one = reached.length === 1 ? dead[0] : undefined;

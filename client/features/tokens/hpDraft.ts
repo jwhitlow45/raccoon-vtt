@@ -9,7 +9,7 @@ import { useRoomStore, useRoomView } from "../../state/view.ts";
 import { critSent } from "../../canvas/barButtons.ts";
 import { sendFilledEntry, type ApplyEnv, type Told } from "../dice/apply.ts";
 import type { HpChip } from "../dice/options.ts";
-import { entryRefusal, groupAccess, hpTargets, sendHpEntry, type HpTarget } from "./groupHp.ts";
+import { entryRefusal, groupAccess, hpReach, hpTargets, leftOut, sendHpEntry, type HpTarget } from "./groupHp.ts";
 import { bareNumber, parseHpInput, typedMode, type HpMode } from "./hpInput.ts";
 
 /**
@@ -66,7 +66,7 @@ export function entryFor(entry: HpEntryState, key: string): HpEntryState {
  */
 export function pickTargets(targets: readonly Pick<HpTarget, "holder" | "access" | "hpLess">[], way: HpMode): string[] {
   const takes = (access: HpTarget["access"]) => access === "all" || (access === "relative" && (way === "damage" || way === "heal"));
-  return targets.filter((t) => t.hpLess !== true && takes(t.access)).map((t) => t.holder);
+  return targets.filter((t) => !leftOut(t) && takes(t.access)).map((t) => t.holder);
 }
 
 /** Those of the pick's creatures that it still holds for, the same list where that is all of them. One that comes back later doesn't count again. */
@@ -164,7 +164,7 @@ export function applyEntry(now: HpEntryState, by: EntryApply): { state: HpEntryS
   const way = entryWay(entry, by.access);
   const chip = linkedChip(entry, way);
   const parsed = parseHpInput(entry.text, way, chip ?? null);
-  const refused = entryRefusal(by.access, { kind: way }, by.targets.length) ?? (parsed.ok ? null : parsed.error);
+  const refused = entryRefusal(by.access, { kind: way }, hpReach(by.targets).length) ?? (parsed.ok ? null : parsed.error);
   if (!parsed.ok || refused !== null) return { state: { ...entry, error: refused, told: null }, applied: false };
   const crit = critSent({ crit: entry.crit, atZero: by.targets.some((t) => t.atZero), mode: way, preview: parsed });
   const clear: HpEntryState = { mode: "damage", pickedFor: [], text: "", crit: false, error: null, told: null };

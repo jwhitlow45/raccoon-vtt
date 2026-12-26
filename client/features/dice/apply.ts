@@ -10,7 +10,7 @@ import { sheetOpen, type LocalUi, type OpAnswer, type RoomActions, type ToastSen
 import type { RoomUi } from "../../state/store.ts";
 import { useRoomActions, useRoomStore } from "../../state/view.ts";
 import { reasonText } from "../resources/logic.ts";
-import { hpOps, hpTargets, sendHpEntry, type HpTarget } from "../tokens/groupHp.ts";
+import { hpOps, hpReach, hpTargets, sendHpEntry, type HpTarget } from "../tokens/groupHp.ts";
 import type { HpFill } from "../tokens/hpDraft.ts";
 import { parseHpInput } from "../tokens/hpInput.ts";
 import { useMarkChipApplied } from "./hpChips.ts";
@@ -309,7 +309,7 @@ export type FilledSend = { sent: string[]; kept: Told; words: string | null };
  */
 export function sendFilledEntry(env: Pick<ApplyEnv, "actions" | "applies" | "markApplied">, targets: readonly HpTarget[], change: HpChange, crit: boolean, chip: HpChip, told?: Told): FilledSend {
   const key = chipKey(chip);
-  // The holders hpOps sends to, in its order: it skips access "none" and a second token of one holder.
+  // The holders hpOps sends to, in its order: it skips what an entry leaves out and a second token of one holder.
   const all: Landed[] = [];
   for (const t of targets) {
     if (all.some((s) => s.holder === t.holder) || hpOps([t], change, crit).length === 0) continue;
@@ -468,7 +468,7 @@ export function applyNow(env: ApplyEnv, chip: HpChip, to: ApplyTarget, at: numbe
  * this device has in view.
  */
 export function offeredChips(chips: readonly HpChip[], rolls: Applies["rolls"], targets: readonly HpTarget[]): HpChip[] {
-  const reach = targets.filter((t) => t.access !== "none");
+  const reach = hpReach(targets);
   return chips.filter((chip) => {
     const roll = rolls[chipKey(chip)];
     if (!roll) return true;

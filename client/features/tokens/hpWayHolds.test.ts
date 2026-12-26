@@ -128,6 +128,8 @@ async function table(start: { ids: string[]; form?: Form; draft?: HpDraft; appli
   const t = {
     sent, sentTo, field, lit,
     text: () => field().value,
+    /** How many ways the frame offers. */
+    ways: () => radios().length,
     off: () => applyButton().getAttribute("aria-disabled") === "true",
     says: () => words(at.root),
     /** Picks a way as a person does: its radio, or the box and then its line in the list. */
@@ -579,6 +581,55 @@ describe("a creature the viewer may not change holds no way", () => {
   }
 });
 
+/* Hex is a spell's effect and Nil has a maximum of 0. */
+describe("a creature with no HP", () => {
+  const says = (names: string) => `Leaves out ${names}: no HP.`;
+
+  test("is left out of what a group gets, and the entry says so", async () => {
+    for (const at of ["bar", "panel"] as const) for (const way of WAYS) {
+      const t = await table({ ids: ["Hex", "Ana", "Nil", "Bo"], at });
+      assert.ok(t.says().includes(says("Hex, Nil")), t.says());
+      await t.pick(way);
+      await t.type("8");
+      assert.ok(t.says().includes("to each of 2"), t.says());
+      assert.deepEqual(await t.apply(), [changeOf(way, 8), changeOf(way, 8)], labelOf(way));
+      assert.deepEqual(t.sentTo(), ["Ana", "Bo"]);
+    }
+  });
+
+  test("doesn't say what the others take: theirs beside an effect that is the player's own takes damage and healing alone", async () => {
+    const t = await table({ ids: ["Cy", "Hex"] });
+    await t.pick("heal");
+    assert.equal(t.ways(), 2);
+    assert.ok(!t.says().includes("some of them are not yours"), t.says());
+    await t.type("8");
+    assert.ok(!t.says().includes("to each of"), t.says());
+    assert.deepEqual([await t.apply(), t.sentTo()], [[changeOf("heal", 8)], ["Cy"]]);
+  });
+
+  test("gets nothing once the other one is another player's after a pause", async () => {
+    for (const at of ["bar", "panel"] as const) for (const way of WAYS) for (const applies of [false, true]) {
+      const t = await table({ ids: ["Ana", "Hex"], applies, at });
+      await t.pick(way);
+      await t.type("8");
+      const resume = await paused(t);
+      await resume(owned("Ana", P2.memberId));
+      const where = `${labelOf(way)}, ${at}, ${applies ? "players apply damage" : "each their own"}`;
+      if (!applies) assert.deepEqual([t.field() === undefined, t.says()], [true, "You cannot change the HP of any of them."], where);
+      else {
+        const goes = way === "damage" || way === "heal";
+        assert.deepEqual(await t.apply(), goes ? [changeOf(way, 8)] : [], where);
+        assert.deepEqual(t.sentTo(), goes ? ["Ana"] : [], where);
+      }
+    }
+  });
+
+  test("alone in a group has no entry, and the words say why", async () => {
+    const t = await table({ ids: ["Hex", "Nil"] });
+    assert.deepEqual([t.field() === undefined, t.says()], [true, "None of them has HP."]);
+  });
+});
+
 /* The bar's pick stands outside its entry (hpPickSlot). A panel has its draft alone. */
 describe("a way picked in a panel's entry, over a pause", () => {
   for (const text of ["8", ""]) {
@@ -602,13 +653,13 @@ describe("a way picked in a panel's entry, over a pause", () => {
     });
 
     test(`${what} it is Damage once the creature it was picked for is another player's after it`, async () => {
-      for (const way of WAYS) {
-        const t = await table({ ids: ["Ana", "Hex"], applies: false, at: "panel" });
+      for (const way of ["temp", "set"] as const) {
+        const t = await table({ ids: ["Ana"], at: "panel" });
         await t.pick(way);
         await t.type(text);
         const resume = await paused(t);
         await resume(owned("Ana", P2.memberId));
-        assert.deepEqual([t.lit(), t.text()], [text === "" ? "damage" : way, text], "a number that waits keeps its way");
+        assert.deepEqual([t.lit(), t.text(), t.off()], text === "" ? ["damage", "", true] : [null, text, true], "a number that waits keeps its way, and goes nowhere");
         await t.type("");
         assert.equal(t.lit(), "damage", labelOf(way));
         await t.set(owned("Ana", P1.memberId));
@@ -660,12 +711,11 @@ describe("no order of taps and changes gives a creature a way that was picked fo
     const access = (id: string) => (!world.theirs.has(id) ? "all" : world.applies ? "relative" : "none");
     const takes = (id: string, way: HpMode) => !NO_HP.has(id) && (access(id) === "all" || (access(id) === "relative" && (way === "damage" || way === "heal")));
     const takers = (way: HpMode) => new Set(world.selected.filter((id) => takes(id, way)).map(creature));
-    const reached = () => world.selected.filter((id) => access(id) !== "none");
+    const reached = () => world.selected.filter((id) => access(id) !== "none" && !NO_HP.has(id));
     const open = (way: HpMode) => way === "damage" || way === "heal" || reached().every((id) => access(id) === "all");
     const barNow = (): string | null => {
       if (world.away || world.tool !== "select" || reached().length === 0) return null;
-      if (world.selected.length > 1) return "group";
-      return NO_HP.has(world.selected[0]!) ? null : world.selected[0]!;
+      return world.selected.length > 1 ? "group" : world.selected[0]!;
     };
 
     const look = (paused = false) => {
