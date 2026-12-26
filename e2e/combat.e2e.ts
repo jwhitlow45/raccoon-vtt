@@ -1351,8 +1351,9 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     assert.equal(await b.getByRole("button", { name: "Set HP", exact: true }).count(), 0, "Set HP is not offered to Ana");
     await shots.take(ana, "combat-relative-set-refused");
     await field.fill("+5");
-    await b.getByText("Brings back 1 dead creature.").waitFor();
-    assert.equal(await b.getByText("You can only deal damage to or heal this creature.").count(), 0);
+    await b.getByText("You can only deal damage to or heal this creature.").waitFor({ state: "detached" });
+    assert.ok(await b.getByRole("button", { name: "Heal", exact: true }).isEnabled(), "Heal takes a +5");
+    assert.deepEqual([await b.getByText("Healing brings Goblin 12 back.", { exact: true }).count(), await b.getByText(/brings? back/i).count()], [1, 0], "what healing does stands there once");
     await field.fill("");
     await ops.send({ t: "room.update", settings: { playersApplyDamage: false } });
     await ops.send({ t: "actor.life", target: { tokenId: run.goblins[11]! }, life: "alive" });

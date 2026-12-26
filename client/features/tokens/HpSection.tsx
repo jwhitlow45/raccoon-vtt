@@ -133,6 +133,8 @@ export function HpEntry(props: {
   standing?: string | null;
   /** More of the field's description, such as a group's notes while the strip rests. */
   describedBy?: string;
+  /** The card says what healing does for its one dead creature (groupHp.ts deadHealLine), so the entry doesn't say it again. */
+  healingSaid?: boolean;
   /**
    * In the quick band (QuickBand.tsx): the rolled amounts and Crit in one
    * line of short buttons under the rows, an amount's types left to the
@@ -180,7 +182,7 @@ export function HpEntry(props: {
   const revives = useRoomView((s) => healRevivesDead(s.view?.meta.settings ?? {}));
   const dm = useRoomView((s) => s.you?.role === "dm");
   const operation = entryOperation(props.access, typedMode(text), preview, { heals: enter === "heal", sets: props.rest?.resting !== true });
-  const lines = deadLines(props.targets, operation, { revives, dm });
+  const lines = deadLines(props.targets, operation, { revives, dm, healingSaid: props.healingSaid });
   // The newest rolled damage and the newest rolled healing, this viewer's own and another's (docs/design/design-v1-roll-options.md 4.3).
   const rolledDamage = useHpChips("damage");
   const rolledHealing = useHpChips("heal");

@@ -216,10 +216,18 @@ export function deadCase(targets: readonly HpTarget[], operation: EntryOperation
   return null;
 }
 
-/** The lines an HP entry adds about the dead among its targets, worded in full from deadCase. */
-export function deadLines(targets: readonly HpTarget[], operation: EntryOperation, ctx: { revives: boolean; dm: boolean }): string[] {
+/**
+ * The lines an HP entry adds about the dead among its targets, worded in
+ * full from deadCase. `healingSaid` leaves out what deadHealLine says on the
+ * same card already.
+ */
+export function deadLines(targets: readonly HpTarget[], operation: EntryOperation, ctx: { revives: boolean; dm: boolean; healingSaid?: boolean }): string[] {
   const dead = deadCase(targets, operation, ctx);
   if (!dead) return [];
+  if (ctx.healingSaid) {
+    if (dead.kind === "set") return [`${dead.name} stays dead at the new HP.`];
+    return dead.kind === "heal" && dead.sets ? [`Set HP leaves ${dead.name} dead at the new HP.`] : [];
+  }
   switch (dead.kind) {
     case "back":
       return [dead.count === 1 ? "Brings back 1 dead creature." : `Brings back ${dead.count} dead creatures.`];

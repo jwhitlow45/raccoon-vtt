@@ -285,7 +285,8 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
   const revives = useRoomView((s) => healRevivesDead(s.floorView?.meta.settings ?? {}));
   const deadLineId = useId();
   const revive = access.life && !noHp && offersRevive(life, token.kind);
-  const deadLine = revive ? REVIVE_NOTE : life === "dead" && !noHp && !access.dm && access.hp !== "none" ? deadHealLine(displayName(token, labels), revives) : null;
+  const healingSaid = !revive && life === "dead" && !noHp && !access.dm && access.hp !== "none";
+  const deadLine = revive ? REVIVE_NOTE : healingSaid ? deadHealLine(displayName(token, labels), revives) : null;
 
   const toggleEffect = (key: Effect["key"]) => {
     const existing = effects.find((e) => e.key === key);
@@ -610,6 +611,8 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
                 access={hpAccess}
                 place="bar"
                 onHolds={frame.onHpHolds}
+                healingSaid={healingSaid && !resting}
+                describedBy={healingSaid && !resting ? deadLineId : undefined}
                 rest={rest ? { resting, scrolls, items: restItems, shown: drawn, onFit: setDrawn, onStatus: setEntry, ...head.rest } : undefined}
               />
             ) : resting ? (

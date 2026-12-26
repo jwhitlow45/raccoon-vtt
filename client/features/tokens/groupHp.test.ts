@@ -229,6 +229,15 @@ describe("the HP entry's lines on the dead (docs/design/design-v1-combat-flow.md
     assert.deepEqual(deadLines([thorn], op("=12"), on), ["Brings back 1 dead creature."], "the DM's set does");
   });
 
+  test("under a line that says what healing does for the one creature, the entry says only what Set HP does", () => {
+    const [said, saidOff] = [true, false].map((revives) => ({ revives, dm: false, healingSaid: true }));
+    for (const typed of [op("5", null, "all", true), op("5", null, "relative"), op("+5"), op("=4")]) assert.deepEqual(deadLines([thorn], typed, said!), []);
+    assert.deepEqual(deadLines([thorn], op("5", null, "relative"), saidOff!), []);
+    assert.deepEqual(deadLines([thorn], op("+5"), saidOff!), []);
+    assert.deepEqual(deadLines([thorn], op("5", null, "all", true), saidOff!), ["Set HP leaves Thorn dead at the new HP."]);
+    assert.deepEqual(deadLines([thorn], op("=9"), saidOff!), ["Thorn stays dead at the new HP."]);
+  });
+
   test("a dead creature's bar tells a player who may heal it what healing will do", () => {
     assert.equal(deadHealLine("Bree", true), "Healing brings Bree back.");
     assert.equal(deadHealLine("Bree", false), "Healing does nothing while Bree is dead. Only the DM's Revive brings Bree back.");
