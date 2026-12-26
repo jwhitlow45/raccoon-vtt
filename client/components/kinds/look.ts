@@ -106,6 +106,24 @@ export function optionLook(chosen: boolean, off: boolean, layout: CSSProperties,
   return { ...marks, style: { ...style, backgroundClip: "padding-box", ...layout } };
 }
 
+/**
+ * A view of a SwitchView that a screen draws itself, since it has a picture.
+ * No fill comes up behind it, which would hug the letters.
+ */
+export function viewLook(shown: boolean, layout: CSSProperties) {
+  const { style, ...marks } = wear("view", shown ? "chosen" : "rest");
+  return { ...marks, style: { ...style, ...VIEW_HOVER, ...layout } };
+}
+
+const VIEW_HOVER: CSSProperties & Record<`--${string}`, string> = {
+  "--kind-hover-fill": "transparent",
+  "--kind-hover-edge": "transparent",
+  "--kind-hover-words": theme.color.text,
+  "--kind-press-fill": "transparent",
+  "--kind-press-edge": "transparent",
+  "--kind-press-words": theme.color.text,
+};
+
 /** The radio lies unseen over the whole of its choice, so a tap anywhere on it hits the radio. */
 export const RADIO_COVER: CSSProperties = { position: "absolute", inset: 0, width: "100%", height: "100%", margin: 0, opacity: 0, cursor: "inherit" };
 

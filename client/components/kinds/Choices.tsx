@@ -7,25 +7,19 @@ import { Icon } from "../Icon.tsx";
 import { useMeasuring } from "../measuring.ts";
 import { addsWords, useTooltip } from "../Tooltip.tsx";
 import { CHOICE_SIDES, widthOf } from "./choiceLine.ts";
-import { EFFECT_LOOKS, framed, lookless, LOOKS, PARTS, wear } from "./look.ts";
+import { EFFECT_LOOKS, framed, lookless, LOOKS, PARTS, viewLook, wear } from "./look.ts";
 import { Words, type OwnProps, type Why } from "./Press.tsx";
 import { signHang, SIGNS, type OwnIcon } from "./signs.ts";
 
 const CENTERED: CSSProperties = { display: "inline-flex", alignItems: "center", justifyContent: "center", gap: theme.space(2), textAlign: "center", lineHeight: theme.leading.tight, overflowWrap: "break-word", minWidth: 0 };
 
-/** One of a SwitchView's views, as wide as its words, so the line under it is too. A name too short for a finger, such as Log, stands in the middle of 44 px, and the first view's still starts on the edge. No fill comes up behind it, which would hug the letters, and the ring goes around them. */
+/** One of a SwitchView's views, as wide as its words, so the line under it is too. A name too short for a finger, such as Log, stands in the middle of 44 px, and the first view's still starts on the edge. The ring goes around the letters. */
 const VIEW: CSSProperties & Record<`--${string}`, string> = {
   minWidth: theme.touch,
   maxWidth: "100%",
   paddingInline: 0,
   borderInlineWidth: 0,
   "--rvtt-ring-offset": "2px",
-  "--kind-hover-fill": "transparent",
-  "--kind-hover-edge": "transparent",
-  "--kind-hover-words": theme.color.text,
-  "--kind-press-fill": "transparent",
-  "--kind-press-edge": "transparent",
-  "--kind-press-words": theme.color.text,
 };
 
 /** A choice of one letter or digit is as wide as a finger too. */
@@ -63,10 +57,9 @@ export function SwitchView<V extends string>(props: { label: string; views: read
   const line: CSSProperties = { display: "flex", flexWrap: "wrap", gap: `${GAPS.label}px ${many ? `var(--rvtt-view-gap, ${theme.space(6)}px)` : `${theme.space(6)}px`}`, minWidth: 0 };
   const tabs = views.map((v, i) => {
     const shown = v.value === value;
-    const { style, ...marks } = wear("view", shown ? "chosen" : "rest");
     const place = i === 0 ? { justifyContent: "flex-start" } : many ? { justifyContent: "var(--rvtt-view-place, center)" } : null;
     return (
-      <button key={v.value} type="button" role="tab" {...marks} aria-label={v.short === undefined ? undefined : v.label} aria-selected={shown} aria-controls={shown ? partId?.(v.value) : undefined} tabIndex={shown ? 0 : -1} data-search={v.search} onClick={() => onChange(v.value)} style={{ ...style, ...CENTERED, ...VIEW, ...place }}>
+      <button key={v.value} type="button" role="tab" {...viewLook(shown, { ...CENTERED, ...VIEW, ...place })} aria-label={v.short === undefined ? undefined : v.label} aria-selected={shown} aria-controls={shown ? partId?.(v.value) : undefined} tabIndex={shown ? 0 : -1} data-search={v.search} onClick={() => onChange(v.value)}>
         {v.icon ? <Icon name={v.icon} size="sm" /> : null}
         <Words>
           {v.short === undefined ? (

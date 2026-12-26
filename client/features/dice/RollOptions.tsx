@@ -13,7 +13,7 @@ import type { Proficiency } from "#shared/rules/proficiency.ts";
 import { SKILLS } from "#shared/rules/skills.ts";
 import { ABILITY_ABBR as ABILITY_SHORT } from "#shared/rules/skills.ts";
 import { Act, Line, PickAny, Pill, Step, TurnOn, TurnOnInBar } from "../../components/kinds/index.ts";
-import { LOOKS, wear } from "../../components/kinds/look.ts";
+import { LOOKS, viewLook, wear } from "../../components/kinds/look.ts";
 import { Words } from "../../components/kinds/Press.tsx";
 import { Loading } from "../../components/Loading.tsx";
 import { Help, sectionLabelLook } from "../../components/Panel.tsx";
@@ -346,25 +346,7 @@ function CreatureTabs(props: { view: RoomState; options: readonly Pickable[]; cu
             data-tab-key={o.key}
             data-active={chosen ? "true" : undefined}
             onClick={() => props.onPick(o.key)}
-            style={{
-              flex: "none",
-              display: "flex",
-              alignItems: "center",
-              gap: theme.space(2),
-              minHeight: theme.touch,
-              padding: 0,
-              background: "transparent",
-              border: "none",
-              outlineOffset: -theme.line.strong,
-              // The line under the picked tab, and a clear one under the rest, so every tab is one height.
-              borderBottom: `${theme.line.strong}px solid ${chosen ? theme.color.accent : "transparent"}`,
-              color: chosen ? theme.color.text : theme.color.textMuted,
-              fontFamily: theme.font.body,
-              fontSize: theme.font.input,
-              fontWeight: theme.weight.strong,
-              whiteSpace: "nowrap",
-              cursor: "pointer",
-            }}
+            {...viewLook(chosen, CREATURE_TAB)}
           >
             {look ? (
               <span aria-hidden style={{ display: "flex" }}>
@@ -378,6 +360,9 @@ function CreatureTabs(props: { view: RoomState; options: readonly Pickable[]; cu
     </ScrollStrip>
   );
 }
+
+/** A creature's picture and its name, in the letters of a name. */
+const CREATURE_TAB: CSSProperties = { flex: "none", display: "flex", alignItems: "center", gap: theme.space(2), paddingInline: 0, borderWidth: 0, fontSize: theme.font.input, whiteSpace: "nowrap" };
 
 type Loaded = { dice: DiceView | null; rolls: CreatureRolls | null; failed: boolean };
 
