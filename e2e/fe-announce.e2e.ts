@@ -358,12 +358,14 @@ describe("fe-announce: the room's spoken updates", { concurrency: false }, () =>
     await sleep(400);
     await sample(dm);
     const closed = await sheet.evaluate(async (node) => {
-      type El = { textContent: string | null; click(): void };
+      type El = { textContent: string | null; click(): void; querySelector(s: string): El | null };
       const buttons = () => [...(node as unknown as { querySelectorAll(s: string): Iterable<El> }).querySelectorAll("button")];
-      buttons().find((b) => b.textContent === "Send")!.click();
+      // By the words it shows: beside them it keeps an unseen copy that holds the width for its spinner.
+      const showing = (words: string) => buttons().find((b) => b.querySelector(":not([aria-hidden]) > [data-words]")?.textContent === words);
+      showing("Send")!.click();
       // One task, for the sheet to draw itself sending: the server's answer takes longer.
       await new Promise((r) => setTimeout(r, 0));
-      const close = buttons().find((b) => b.textContent === "Close");
+      const close = showing("Close");
       close?.click();
       return close !== undefined;
     });
