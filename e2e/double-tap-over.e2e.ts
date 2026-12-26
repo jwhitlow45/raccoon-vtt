@@ -509,7 +509,8 @@ doubleTapFile("double tap: nothing that came up under the first tap is pressed b
   });
 
   test("do-31. two taps on a creature near a phone's lower edge keep it picked, though the map slides up for its card, and a second press that drags still moves the map", async () => {
-    const bounds = { w: 11, h: 20 };
+    // Room under Low for as far as the map slides for a card with an HP entry.
+    const bounds = { w: 11, h: 22 };
     const [sceneId, low, other] = [uuidv7(), uuidv7(), uuidv7()];
     await ops.send({ t: "scene.create", scene: { id: sceneId, name: "Cellar", bounds, fogEnabled: false } });
     const shown = { sceneId, kind: "monster", disposition: "hostile", visibility: "all" } as const;
@@ -540,7 +541,7 @@ doubleTapFile("double tap: nothing that came up under the first tap is pressed b
     assert.ok(under > 18.2 && under < bounds.h, `the map slid so far that the finger is off the creature, on the map still: at ${under}`);
 
     for (const what of ["open ground", "another creature"]) {
-      if (what === "another creature") await ops.send({ t: "token.create", token: { id: other, name: "Other", size: "large", actor: { inline: { ...actor(7), effects: [] } }, x: 5, y: 18, ...shown } });
+      if (what === "another creature") await ops.send({ t: "token.create", token: { id: other, name: "Other", size: "huge", actor: { inline: { ...actor(7), effects: [] } }, x: 5, y: 18, ...shown } });
       const at = await letGo();
       await tapSpotTwice(dm, at, / @ the map$/);
       assert.equal(await card("Low").count(), 1, `on ${what}, Low is still picked`);

@@ -892,7 +892,10 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
         assert.equal(await field.getAttribute("data-same"), "", `${where}: the field was drawn anew`);
         await page.keyboard.type("5");
         assert.equal(await field.inputValue(), where === "under" ? "75" : "755", `${where}: what was typed`);
-        assert.ok(Math.abs((await field.boundingBox())!.y - bossField.y) <= 0.5, `${where}: the field stands lower than on a creature with short numbers`);
+        // Tab to the button under the rows scrolls the card a little, which moves the field with it.
+        const scrolled = await card.locator("[data-bar-scroll]").evaluate((el) => (el as unknown as { scrollTop: number }).scrollTop);
+        const y = (await field.boundingBox())!.y + scrolled;
+        assert.ok(Math.abs(y - bossField.y) <= 0.5, `${where}: the field stands at ${y}, and at ${bossField.y} on a creature with short numbers`);
         await shots.take(page, `fe10token-long-numbers-${where}`);
 
         if (where === "beside") await page.keyboard.press("Shift+Tab");

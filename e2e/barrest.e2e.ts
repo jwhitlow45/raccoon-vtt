@@ -330,27 +330,33 @@ restFile(null, () => {
       const strip = await openOn(pat, run.thorn);
       const free = await freeTop(pat, 1);
 
-      // Goblin 2's foot 10 px above the strip: its label meets it, so the tap moves the map up once.
-      await panTo(pat, patCdp, { x: run.goblin2.x + 0.5, y: run.goblin2.y + 1 }, { x: 195, y: strip.top - 10 });
-      await startCams(pat);
-      const g = await middle(pat, run.goblin2);
-      await pat.touchscreen.tap(g.x, g.y);
-      await bar(pat, "Goblin 2").waitFor();
-      const moved = await stopCams(pat);
-      assert.ok(oneMoveUp(moved), `not one move up: ${JSON.stringify(moved)}`);
-      const cleared = await tokenRect(pat, run.goblin2);
-      assert.ok(cleared.bottom + 30 <= strip.top + 0.5, `Goblin 2's label still meets the strip: ${JSON.stringify({ cleared, strip })}`);
-      assert.deepEqual(await rectOf(frame(pat)), strip, "the clearing move moved the strip");
+      // With no HP entry of theirs, Pat's strip for a monster is a row lower than Thorn's, and nothing under his would meet it.
+      await ops.send({ t: "room.update", settings: { playersApplyDamage: true } });
+      try {
+        // Goblin 2's foot 10 px above the strip: its label meets it, so the tap moves the map up once.
+        await panTo(pat, patCdp, { x: run.goblin2.x + 0.5, y: run.goblin2.y + 1 }, { x: 195, y: strip.top - 10 });
+        await startCams(pat);
+        const g = await middle(pat, run.goblin2);
+        await pat.touchscreen.tap(g.x, g.y);
+        await bar(pat, "Goblin 2").waitFor();
+        const moved = await stopCams(pat);
+        assert.ok(oneMoveUp(moved), `not one move up: ${JSON.stringify(moved)}`);
+        const cleared = await tokenRect(pat, run.goblin2);
+        assert.ok(cleared.bottom + 30 <= strip.top + 0.5, `Goblin 2's label still meets the strip: ${JSON.stringify({ cleared, strip })}`);
+        assert.deepEqual(await rectOf(frame(pat)), strip, "the clearing move moved the strip");
 
-      // The Gargantuan low on the screen clears as far as its top stays in the free area.
-      await panTo(pat, patCdp, { x: run.ancient.x + 2, y: run.ancient.y + 2 }, { x: 195, y: strip.top - 20 });
-      const a = await middle(pat, run.ancient);
-      await pat.touchscreen.tap(a.x, Math.min(a.y, strip.top - 10));
-      await bar(pat, "Ancient Black Dragon").waitFor();
-      await sleep(800);
-      const ancient = await tokenRect(pat, run.ancient);
-      assert.ok(ancient.top >= free - 1, `the clearing move took the Gargantuan's top out of the free area: ${JSON.stringify({ ancient, free })}`);
-      assert.ok(ancient.bottom + 30 <= strip.top + 0.5 || ancient.top <= free + 1, `the Gargantuan neither clears nor stops at its top: ${JSON.stringify(ancient)}`);
+        // The Gargantuan low on the screen clears as far as its top stays in the free area.
+        await panTo(pat, patCdp, { x: run.ancient.x + 2, y: run.ancient.y + 2 }, { x: 195, y: strip.top - 20 });
+        const a = await middle(pat, run.ancient);
+        await pat.touchscreen.tap(a.x, Math.min(a.y, strip.top - 10));
+        await bar(pat, "Ancient Black Dragon").waitFor();
+        await sleep(800);
+        const ancient = await tokenRect(pat, run.ancient);
+        assert.ok(ancient.top >= free - 1, `the clearing move took the Gargantuan's top out of the free area: ${JSON.stringify({ ancient, free })}`);
+        assert.ok(ancient.bottom + 30 <= strip.top + 0.5 || ancient.top <= free + 1, `the Gargantuan neither clears nor stops at its top: ${JSON.stringify(ancient)}`);
+      } finally {
+        await ops.send({ t: "room.update", settings: { playersApplyDamage: false } });
+      }
 
       // Ruler, then Select, with the bar open: it comes back with no map move.
       await homeTokens();
