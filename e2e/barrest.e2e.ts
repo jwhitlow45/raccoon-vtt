@@ -1733,10 +1733,10 @@ restFile(null, () => {
       await shots.take(dm, "br-c-2-error");
       await field().fill("");
 
-      // Crit on a dying creature: in the row or the header, beside the whole line under the name, and Conditions too, with its word where the row has room.
+      // Crit on a dying creature: in the row or the header, beside the whole line under the name, and Conditions with its word in the row.
       await thornAt(0);
       const crit = thorn.getByRole("button", { name: "Critical Hit (two failed Death Saves)" });
-      for (const [view, wordy] of [[{ width: 360, height: 740, scale: 1 }, false], [PHONES[1], true], [PHONES[2], true], [PHONES[0], true]] as const) {
+      for (const view of [{ width: 360, height: 740, scale: 1 }, PHONES[1], PHONES[2], PHONES[0]] as const) {
         const at = `the DM on a dying Thorn at ${view.width} x ${view.height}`;
         await setUp(dm, view);
         thorn = await openBar(dm, run.thorn);
@@ -1744,7 +1744,7 @@ restFile(null, () => {
         assert.ok(dying.ids.includes("crit"), `${at}: Crit is a candidate at 0 HP`);
         await crit.waitFor();
         assert.equal(await crit.count(), 1, `${at}: one Crit in view`);
-        assert.equal(dying.shown.includes("conditions"), wordy, `${at}: Conditions in the row: ${dying.shown.join(", ")}`);
+        assert.equal(dying.shown.includes("conditions"), true, `${at}: Conditions in the row: ${dying.shown.join(", ")}`);
         assert.equal(await thorn.getByRole("button", { name: "Conditions", exact: true }).isVisible(), true, `${at}: Conditions is in view`);
         assert.equal(await said(thorn), "AC 14 · HP 0/24 Dying", at);
         assert.deepEqual(await alignmentOf(dm, thorn, at), []);
@@ -1860,7 +1860,7 @@ restFile(null, () => {
       await closeBars(dm);
     });
 
-    test("br-c-3. the scrolling strip at F of 210 and 148 and at 375 x 667 with a roll card: every control whole and on top when scrolled to, Scroll for more, and the DM's alerts back up at its header", async () => {
+    test("br-c-3. the scrolling strip at F of 210 and 148 and at 375 x 640 with a roll card: every control whole and on top when scrolled to, Scroll for more, and the DM's alerts back up at its header", async () => {
       /** Every control below the header, each scrolled into view: whole in the scroller, and the top thing at its middle and 2 px in from each corner. */
       const sweep = (bar: Locator) =>
         bar.evaluate((el) => {
@@ -1915,7 +1915,7 @@ restFile(null, () => {
       const windows = [
         { view: { width: 320, height: 440, scale: 1.3 }, page: dm, label: "320 x 440 at 130%, F = 210" },
         { view: { width: 320, height: 360, scale: 1.3 }, page: dm, label: "320 x 360 at 130%, F = 148" },
-        { view: PHONES[1], page: pat, label: "375 x 667 with a roll card, F = 237" },
+        { view: { width: 375, height: 640, scale: 1 }, page: pat, label: "375 x 640 with a roll card, F = 210" },
       ];
       const card = uuidv7();
       try {
@@ -2050,7 +2050,7 @@ restFile(null, () => {
         await field.evaluate((el) => (el as unknown as PageEl).blur());
         await until("the note gone", () => drawnSentence(bar), (d) => d === null);
         await ops.send({ t: "room.update", settings: { healRevives: true } });
-        await until("healing brings Thorn back", () => said(bar), (t) => t === "Healing brings back 1 dead creature.");
+        await until("healing brings Thorn back", () => said(bar), (t) => t === "Brings back 1 dead creature.");
         await ops.send({ t: "room.update", settings: { healRevives: false } });
         await until("the dead line again", () => said(bar), (t) => t === DEAD_LINE);
         assert.equal((await drawnSentence(bar))?.place, "note", "a sentence that changes while focus is away shows");

@@ -278,9 +278,13 @@ const REST_FIT_CRIT_LAST: readonly string[] = ["mode", "endTurn", "conditions", 
  * shows: it is the strip's
  * reason to be, and its field gives up room before it goes. A candidate
  * whose width is 0 draws nothing and is left out. `critInHead` says that
- * the header has room for Crit where the row has none left.
+ * the header has room for Crit where the row has none left, and
+ * `conditionsInHead` that it has room for Conditions as its icon and none
+ * for Roll: where the row can't hold both, Conditions then leaves Roll's
+ * place free, so a phone 360 px wide has both in view as a narrower one has.
+ * With Crit offered it keeps its word, since Roll gives way to Crit anyway.
  */
-export function restFit(widths: Readonly<Record<string, number>>, room: number, gap: number, fieldRoom: number, critInHead = false): string[] {
+export function restFit(widths: Readonly<Record<string, number>>, room: number, gap: number, fieldRoom: number, critInHead = false, conditionsInHead = false): string[] {
   // A candidate drawn 0 px wide draws nothing, such as a door button with no door in reach, and must not take Roll's place.
   const ids = Object.keys(widths).filter((id) => id === "mode" || (widths[id] ?? 0) > 0);
   const shown: string[] = [];
@@ -311,6 +315,8 @@ export function restFit(widths: Readonly<Record<string, number>>, room: number, 
       else if (ids.includes("roll") && fits(width("roll"))) take("roll", width("roll"));
       continue;
     }
+    // Roll's own width decides, whatever stands in its place now, so what passes never moves Conditions.
+    if (slot === "conditions" && conditionsInHead && !ids.includes("crit") && ids.includes("roll") && fits(width("roll")) && !fits(width(slot) + gap + width("roll"))) continue;
     if (ids.includes(slot) && fits(width(slot))) take(slot, width(slot));
   }
   return restOrder(shown);
@@ -348,6 +354,11 @@ const HEAD_ROLL = 60 + 4;
 /** Whether the header of a strip this wide holds Crit beside the whole line of a dying creature. */
 export function headHoldsCrit(width: number): boolean {
   return width >= HEAD_AT_ZERO + HEAD_CRIT;
+}
+
+/** Whether the header of a strip this wide holds Conditions as its icon and has no room for Roll's word. */
+export function headHoldsConditionsAlone(width: number): boolean {
+  return width >= HEAD_CONDITIONS_MIN && width < HEAD_ROLL_MIN;
 }
 
 /**

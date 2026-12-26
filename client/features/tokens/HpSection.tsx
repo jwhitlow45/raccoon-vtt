@@ -92,6 +92,8 @@ export type HpRest = {
   shown: readonly string[] | null;
   /** The header has room for Crit where the row has none left (canvas/barButtons.ts headHoldsCrit). */
   critInHead: boolean;
+  /** It has room for Conditions as its icon, and none for Roll (headHoldsConditionsAlone). */
+  conditionsInHead?: boolean;
   /** Where the header holds Crit, while it does. The toggle keeps the entry's own state there. */
   critPlace: HTMLElement | null;
   /** Hears the ids the strip's quick row draws, whenever they change. The row of an expanded bar holds the entry alone and isn't told, so as the bar rests the header offers only what the strip's row leaves out. */
@@ -321,7 +323,7 @@ export function HpEntry(props: {
       ]
     : [{ id: "mode", node: lead }];
   // The same wrapper in both states of an upright bar, so the field under it is never mounted afresh.
-  const fieldRow = rest ? <RestRow items={restItems} critInHead={rest.critInHead} onFit={rest.resting ? rest.onFit : undefined} /> : lead;
+  const fieldRow = rest ? <RestRow items={restItems} critInHead={rest.critInHead} conditionsInHead={rest.conditionsInHead} onFit={rest.resting ? rest.onFit : undefined} /> : lead;
   const brief = props.brief;
   // The scrolling strip holds under its quick row what the row leaves out (5.4).
   const offered = brief || (resting && !rest!.scrolls) ? [] : offers.filter((offer) => !(resting && offer === newest && shown("useRoll")));

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { barButtons, barCapacity, barShort, CLIMB_ICON, critSent, groupRestButtons, isCompanion, moreHolds, restButtons, headHoldsCrit, restFit, restHeadButtons, REST_FIELD_ROOM, restStatus, waysForm, SPAN_SHORT_BAR_PX, type BarButtonInput, type BarRoom, type EntryStatus, type RestFit, type RestStatusInput } from "./barButtons.ts";
+import { barButtons, barCapacity, barShort, CLIMB_ICON, critSent, groupRestButtons, isCompanion, moreHolds, restButtons, headHoldsConditionsAlone, headHoldsCrit, restFit, restHeadButtons, REST_FIELD_ROOM, restStatus, waysForm, SPAN_SHORT_BAR_PX, type BarButtonInput, type BarRoom, type EntryStatus, type RestFit, type RestStatusInput } from "./barButtons.ts";
 import { deadCase, type HpTarget } from "../features/tokens/groupHp.ts";
 import { parseHpInput } from "../features/tokens/hpInput.ts";
 import { DEFAULT_SPOT, freeArea, placeBar, spanRoomAtWorst, type Chrome } from "./barDock.ts";
@@ -310,13 +310,15 @@ describe("the resting strip's quick row (docs/design/design-v1-bar-compact.md 3.
     const ids = Object.keys(now);
     const strip = (phone: number, scale = 1) => {
       const width = phone / scale - 16;
-      const row = restFit(now, width - 26, GAP, FIELD);
+      const row = restFit(now, width - 26, GAP, FIELD, false, headHoldsConditionsAlone(width));
       return { row, head: restHeadButtons(ids, row, width) };
     };
     assert.deepEqual(strip(390), { row: ["mode", "conditions"], head: ["roll"] });
     assert.deepEqual(strip(375), { row: ["mode", "conditions"], head: ["roll"] });
-    assert.deepEqual(strip(360), { row: ["mode", "conditions"], head: [] }, "Roll gives way first");
-    assert.deepEqual(strip(320), { row: ["mode", "roll"], head: ["conditions"] });
+    // Their headers have no room for Roll's word, so it stands in the row, and no phone loses either.
+    for (const phone of [371, 360, 344, 320]) assert.deepEqual(strip(phone), { row: ["mode", "roll"], head: ["conditions"] }, `${phone}`);
+    // What stands in Roll's place meanwhile leaves Conditions where it is.
+    assert.deepEqual(restFit(pick("mode", "conditions", "undoMove", "roll"), INNER.p360, GAP, FIELD, false, true), ["mode", "undoMove"]);
     assert.deepEqual(strip(390, 1.3), { row: ["mode"], head: ["conditions"] });
     assert.deepEqual(strip(360, 1.3), { row: ["mode"], head: ["conditions"] });
     // A 246 px phone's header would leave the name 66 px.
@@ -335,7 +337,7 @@ describe("the resting strip's quick row (docs/design/design-v1-bar-compact.md 3.
     const strip = (phone: number, more: Record<string, number> = {}, scale = 1) => {
       const width = phone / scale - 16;
       const widths = { ...now, ...more };
-      const row = restFit(widths, width - 26, GAP, FIELD, headHoldsCrit(width));
+      const row = restFit(widths, width - 26, GAP, FIELD, headHoldsCrit(width), headHoldsConditionsAlone(width));
       const head = restHeadButtons(Object.keys(widths), row, width);
       const title = width - 26 - 2 * 48 - head.reduce((sum, id) => sum + px[id]! + 4, 0);
       return { row, head, title };
