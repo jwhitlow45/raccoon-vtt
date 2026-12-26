@@ -986,7 +986,9 @@ select:disabled {
 
 /* A row of Request a roll's picker (features/rolls/RequestSheet.tsx): its
    label stands at the row's start while six 44 px options fit beside a
-   48 px label (332 px), else above them. The picker is the container. */
+   48 px label (332 px), else above them. The skills' label stands above its
+   table on every phone, whose thirds need its room for the longest names.
+   The picker is the container. */
 .rvtt-pick-row {
   display: grid;
   grid-template-columns: 48px minmax(0, 1fr);
@@ -1003,6 +1005,14 @@ select:disabled {
     grid-template-columns: minmax(0, 1fr);
   }
   .rvtt-pick-row > .rvtt-pick-label {
+    line-height: normal;
+  }
+}
+@container (width < 480px) {
+  .rvtt-pick-table {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rvtt-pick-table > .rvtt-pick-label {
     line-height: normal;
   }
 }

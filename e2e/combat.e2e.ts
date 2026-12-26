@@ -1245,7 +1245,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await ops.send({ t: "encounter.setValues", values: [{ entryId: namedId("e-bree"), value: 25 }] });
   });
 
-  test("6. AC shields: the DM's on every living row, a player's on their own creatures only, and each row's description reads its AC and HP", async () => {
+  test("6. AC shields: the DM's on every living row, a player's on their own creatures only, each row's description reads its AC and HP, and a player's numbers stand in one column", async () => {
     await setUp(dm, dmCdp, { ...DESK, scale: 1 });
     await openTracker(dm);
     const dmShields = await dm.locator("[data-round-section] [role=img][aria-label^='Armor Class']").count();
@@ -1258,6 +1258,10 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     assert.equal(await ana.locator("[data-round-section] [role=img][aria-label='Armor Class 15']").count(), 0, "and no goblin's");
     const bree = await descriptions(anaCdp, /^Bree[.,]/);
     assert.ok(bree.some((d) => d.startsWith("Armor Class 16, HP 31/31")), `Bree's description: ${JSON.stringify(bree)}`);
+    // Her own row ends in its three dots and the others in nothing, and all their numbers stand in one column.
+    const ends = await ana.locator("[data-round-section] [data-entry-row] [data-row-button] + div > [data-line] > :first-child").evaluateAll((values) => values.map((v) => Math.round((v as unknown as { getBoundingClientRect(): { right: number } }).getBoundingClientRect().right)));
+    assert.ok(ends.length > 2, `the numbers were read: ${ends.length}`);
+    assert.equal(new Set(ends).size, 1, `the numbers end at ${[...new Set(ends)].join(", ")} px`);
     await shots.take(ana, "combat-ac-player");
   });
 

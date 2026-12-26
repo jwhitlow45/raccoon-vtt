@@ -68,6 +68,13 @@ export type DialogProps = {
    * its content there too.
    */
   phone?: "fill" | "sheet" | "tall";
+  /**
+   * For a `tall` one that would stand half empty, on a computer too: no
+   * taller than what it holds as it opens, and it keeps that height while
+   * parts of it fold and its words change. The number is the room, in px, it
+   * leaves for what a first press adds to its foot.
+   */
+  fits?: number;
   /** The backdrop. `theme.color.scrim` by default. The handout keeps a deeper one, since a dim map helps read it. */
   scrim?: string;
   /** False leaves out the title row, for the X-card, whose card is its own message. The title still names the dialog. */
@@ -229,7 +236,7 @@ export function Dialog(props: DialogProps) {
   const { onClose, header = true } = props;
   // On the server's render, with no window, the computer's card.
   const layoutPx = typeof window === "undefined" ? DIALOG_PHONE_MAX : layoutWidth();
-  const { card: cardStyle, bottom } = dialogCard(layoutPx, props);
+  const { card: shape, bottom } = dialogCard(layoutPx, props);
   const dialog = useRef<HTMLDialogElement>(null);
   const detailId = useId();
   const bodyId = useId();
@@ -244,6 +251,8 @@ export function Dialog(props: DialogProps) {
   useLayoutEffect(() => (rises === undefined ? undefined : risesAnew(dialog.current)), [rises]);
   const card = useRef<HTMLElement>(null);
   const body = useRef<HTMLDivElement>(null);
+  const fitted = useFittedHeight(card, props.fits);
+  const cardStyle = fitted === null ? shape : { ...shape, height: `min(${fitted}px, ${shape.height})` };
   const drafts = useDraftRegistry();
   const deviceScale = useUiScale();
   const scale = props.zoom === false ? 1 : deviceScale;
@@ -399,4 +408,31 @@ function useStepFocus(dialog: RefObject<HTMLDialogElement | null>, title: string
     const active = document.activeElement;
     if (el?.open && (active === null || active === document.body)) el.focus({ preventScroll: true });
   }, [dialog, title]);
+}
+
+/** The height of all a card holds as it opens, with `spare` px more, and anew where its width changes, as in a phone that turns. Null while it need not fit. */
+function useFittedHeight(card: RefObject<HTMLElement | null>, spare: number | undefined): number | null {
+  const [height, setHeight] = useState<number | null>(null);
+  const fits = spare !== undefined;
+  const room = useRef(0);
+  room.current = spare ?? 0;
+  useLayoutEffect(() => {
+    const el = card.current;
+    if (!el || !fits) return;
+    let width = 0;
+    const fit = () => {
+      if (el.offsetWidth === width) return;
+      width = el.offsetWidth;
+      const was = el.style.height;
+      el.style.height = "auto";
+      const all = el.offsetHeight;
+      el.style.height = was;
+      setHeight(all + room.current);
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [card, fits]);
+  return height;
 }

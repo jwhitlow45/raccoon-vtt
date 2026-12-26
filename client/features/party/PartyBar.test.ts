@@ -85,7 +85,7 @@ describe("the folded party bar", () => {
     const markup = renderToStaticMarkup(createElement(FoldedParty, { entries: partyEntries(state, "s1"), onFrame: () => {} }));
     assert.match(markup, new RegExp(`title="${name}"`));
     assert.match(markup, new RegExp(`aria-label="${name}, HP`));
-    assert.match(markup, /<strong style="max-width:96px;overflow:hidden;text-overflow:ellipsis/);
+    assert.match(markup, /<strong style="max-width:84px;overflow:hidden;text-overflow:ellipsis/);
   });
 });
 

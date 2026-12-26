@@ -35,6 +35,9 @@ const LABEL_TEXT: Record<PartyEntry["label"], string> = { ...LABEL_COLOR, Dying:
 
 const FOLD_KEY = "rvtt.partyFolded";
 
+/** Its name. The button also wears three dots, since it opens a form, and they are not said. */
+const ASK = "Ask the party";
+
 /**
  * The fold this device stored. With none, a short layout's side panel
  * starts folded (docs/design/design-v1-layout-hierarchy.md 4.1), where the whole
@@ -126,7 +129,7 @@ export function PartyBar(props: { dock?: boolean; short?: boolean; onLeave?(): v
     </button>
   ) : null;
 
-  // Folded, one line: the names scroll sideways between Party and Ask, which is "Ask" there for the room, its name still whole.
+  // Folded, one line: the names scroll sideways between Party and Ask, which is "Ask…" there for the room, its name still whole.
   if (props.dock && folded) {
     return (
       <section aria-label="Party" style={{ display: "flex", alignItems: "center", gap: theme.space(1), minHeight: theme.touch }}>
@@ -134,8 +137,8 @@ export function PartyBar(props: { dock?: boolean; short?: boolean; onLeave?(): v
         <ScrollStrip edge={4} style={{ flex: 1 }}>
           <FoldedParty entries={entries} onFrame={frame} />
         </ScrollStrip>
-        <PillButton aria-label="Ask the party" title="Ask the party" onClick={ask}>
-          Ask
+        <PillButton aria-label={ASK} title={ASK} onClick={ask}>
+          Ask…
         </PillButton>
       </section>
     );
@@ -147,7 +150,15 @@ export function PartyBar(props: { dock?: boolean; short?: boolean; onLeave?(): v
     <Frame aria-label={props.dock ? "Party" : undefined} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1) }}>
       <div style={{ display: "flex", alignItems: "center", gap: theme.space(1), minHeight: theme.touch }}>
         {heading ?? <span style={{ flex: 1 }} />}
-        {props.dock ? <PillButton onClick={ask}>Ask the party</PillButton> : <Act onClick={ask}>Ask the party</Act>}
+        {props.dock ? (
+          <PillButton aria-label={ASK} onClick={ask}>
+            {`${ASK}…`}
+          </PillButton>
+        ) : (
+          <Act aria-label={ASK} onClick={ask}>
+            {`${ASK}…`}
+          </Act>
+        )}
       </div>
       {/* One column no wider than the bar, so a long name ends in an ellipsis rather than pushing every row's HP past the edge. */}
       <ul style={{ listStyle: "none", margin: 0, padding: props.dock ? `0 0 ${theme.space(2)}px` : 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(0.5), maxHeight: props.dock ? screenHeight(40) : undefined, overflowY: props.dock ? "auto" : undefined }}>
@@ -198,8 +209,8 @@ export function FoldedParty(props: { entries: readonly PartyEntry[]; onFrame(ent
   );
 }
 
-/** A chip's name past this many px ends in an ellipsis: "Seraphina Nig…", room for two or three chips in the line. */
-const CHIP_NAME_MAX = 96;
+/** A chip's name past this many px ends in an ellipsis: "Seraphina N…", so the longest chip still stands clear of the line's fades at both ends. */
+const CHIP_NAME_MAX = 84;
 
 /** Whether a tap has a token to frame: on the floor in view, or on another floor of its scene, which the tap shows first. */
 function onMap(entry: PartyEntry): boolean {

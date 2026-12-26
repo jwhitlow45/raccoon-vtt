@@ -407,7 +407,7 @@ describe("raccoon-vtt: the side panel's compact headers", { timeout: 900_000 }, 
     }
     await dm.keyboard.press("Tab");
     assert.ok(await isFocused(ask(dm)), "Ask follows the last chip");
-    assert.equal(await ask(dm).textContent(), "Ask", "Ask, its name whole");
+    assert.equal(await ask(dm).textContent(), "Ask…", "Ask…, its words whole");
     assert.equal(await ask(dm).getAttribute("title"), "Ask the party");
 
     // A character off the scene: focusable, says so, and a press does nothing.

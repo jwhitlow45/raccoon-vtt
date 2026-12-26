@@ -188,6 +188,31 @@ async function tabReachesCard(page: Page): Promise<boolean> {
   return false;
 }
 
+/** Where Request a roll's parts stand, in the page's px, and the least room between a skill's words and its cell's side. */
+async function requestBoxes(sheet: Locator): Promise<{ labelBottom: number; skillsTop: number; leastSide: number; lastFoldBottom: number; footTop: number }> {
+  return sheet.evaluate((el) => {
+    type Box = { left: number; right: number; top: number; bottom: number };
+    type El = { textContent: string | null; getBoundingClientRect(): Box; querySelector(s: string): El | null; querySelectorAll(s: string): Iterable<El> };
+    const page = el as unknown as El;
+    const doc = (globalThis as unknown as { document: { createRange(): { selectNodeContents(n: unknown): void; getBoundingClientRect(): Box } } }).document;
+    const skills = page.querySelector(".rvtt-pick-skills")!;
+    const sides = [...skills.querySelectorAll("label")].map((cell) => {
+      const words = doc.createRange();
+      words.selectNodeContents(cell.querySelector("[data-words]") ?? cell);
+      const [box, text] = [cell.getBoundingClientRect(), words.getBoundingClientRect()];
+      return Math.min(text.left - box.left, box.right - text.right);
+    });
+    const label = [...page.querySelectorAll(".rvtt-pick-label")].find((l) => l.textContent === "Skill")!;
+    return {
+      labelBottom: label.getBoundingClientRect().bottom,
+      skillsTop: skills.getBoundingClientRect().top,
+      leastSide: Math.min(...sides),
+      lastFoldBottom: [...page.querySelectorAll("button[aria-expanded]")].at(-1)!.getBoundingClientRect().bottom,
+      footTop: page.querySelector("footer")!.getBoundingClientRect().top,
+    };
+  });
+}
+
 describe("raccoon-vtt roll requests on phones", { timeout: 300_000 }, () => {
   before(async () => {
     server = await startServer({ port: PORT, assetDir, databaseUrl: DATABASE_URL });
@@ -510,9 +535,16 @@ describe("raccoon-vtt roll requests on phones", { timeout: 300_000 }, () => {
     assert.equal(await sheet.getByRole("radiogroup", { name: "Skill check" }).getByRole("radio").count(), 18, "every skill is in view, with no list to open");
     await shots.take(dm, "rolls-sheet-nothing-picked");
 
+    const opened = await requestBoxes(sheet);
     await sheet.getByRole("radiogroup", { name: "Ability check" }).getByRole("radio", { name: "Dexterity" }).tap();
     await sheet.getByRole("radiogroup", { name: "Skill check" }).getByRole("radio", { name: "Perception" }).tap();
     await sheet.getByText(/^Wisdom \(Perception\) check, no DC\. 1 asked\.$/).waitFor();
+    // On a phone the skills' label stands over their table, every name has room at both sides, and the typical DCs that come fill the sheet's end and move no skill.
+    const picked = await requestBoxes(sheet);
+    assert.ok(picked.labelBottom <= picked.skillsTop, `the label stands beside the skills: ${JSON.stringify(picked)}`);
+    assert.ok(picked.leastSide >= 12, `${picked.leastSide} px beside the longest skill`);
+    assert.equal(picked.skillsTop, opened.skillsTop, "the first pick moved the skills");
+    assert.ok(Math.abs(picked.footTop - picked.lastFoldBottom) <= 1, `room stands empty over the foot: ${JSON.stringify(picked)}`);
     assert.equal(await sheet.getByRole("radiogroup", { name: "Ability check" }).getByRole("radio", { checked: true }).count(), 0, "the Check row shows nothing while a skill is picked");
     assert.equal(await sheet.getByRole("combobox", { name: "Ability for Perception" }).inputValue(), "wis");
     await sheet.getByRole("radiogroup", { name: "Ability check" }).getByRole("radio", { name: "Strength" }).tap();

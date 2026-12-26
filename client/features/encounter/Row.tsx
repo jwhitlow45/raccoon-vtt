@@ -11,9 +11,11 @@ import type { ActorTarget } from "#shared/protocol.ts";
 import { AcBadge } from "../../components/AcBadge.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { Act, ActionRow, ChooseOne, FillIn, Go, Line, Open, Remove, Together, TurnOn } from "../../components/kinds/index.ts";
+import { LOOKS } from "../../components/kinds/look.ts";
+import { SIGNS, signHang } from "../../components/kinds/signs.ts";
 import { useDelayed } from "../../components/Loading.tsx";
 import { otherFloorName } from "../floors/words.ts";
-import { KIND_SIZES } from "../../lib/kindLooks.ts";
+import { GAPS, KIND_SIZES } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import { useTypedText } from "../../state/reloadHold.ts";
 import { useRoomScope } from "../../state/scope.ts";
@@ -288,8 +290,8 @@ export function EntryRow(props: {
 /** A row's own padding over and under its line, so two rows' buttons stand 4 px apart. */
 export const ROW_AIR_PX = theme.space(0.5);
 
-/** The room the options' dots take from a row's line: their paint ends on its edge and their tap area reaches 12 px past it (globals.css [data-hang]). */
-const DOTS_PX = theme.touch - KIND_SIZES.hang;
+/** The room the options' dots take from a row's line: their paint ends on its edge with their tap area past it, and starts that area 4 px after the value (globals.css [data-hang]). */
+const DOTS_PX = theme.touch - LOOKS.openIcon.hang - signHang(SIGNS.dots, "end", theme.icon.md) - (GAPS.group - KIND_SIZES.between);
 
 /** How far a companion stands in under its character's row. */
 const COMPANION_INDENT = theme.space(6);

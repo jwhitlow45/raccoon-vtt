@@ -3,7 +3,7 @@ import { ABILITY_KEYS, SKILL_KEYS, type AbilityKey, type SkillKey } from "#share
 import { LIMITS } from "#shared/limits.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
 import { ABILITY_ABBR, ABILITY_NAMES, SKILLS } from "#shared/rules/skills.ts";
-import { Dialog } from "../../components/Dialog.tsx";
+import { BODY_PAD, Dialog } from "../../components/Dialog.tsx";
 import { NUMBER_FIELD_WIDTH, Select } from "../../components/Field.tsx";
 import { Held } from "../../components/Held.tsx";
 import { aboutOf, ActionRow, Add, FillIn, Fold, Leave, Line, Main, PickAny, Pill, Remove, TickBox, Together, Type, TypeAlone } from "../../components/kinds/index.ts";
@@ -59,9 +59,9 @@ import { useLabels } from "../../state/labels.ts";
  * what Send sends. Send asks every ticked creature's player and opens the
  * live card.
  *
- * A phone's sheet holds one height, so a DC's row that takes a second line
- * with the first pick covers the end of the page and moves no cell of the
- * grid under a finger.
+ * The sheet is as tall as what it holds as it opens, with room for the line
+ * the typical DCs take on a phone with the first pick. It keeps that height,
+ * so no cell of the grid moves under a finger.
  */
 export function RequestSheet(props: { from: AskFrom; onClose(): void }) {
   const labels = useLabels();
@@ -130,6 +130,7 @@ export function RequestSheet(props: { from: AskFrom; onClose(): void }) {
   const typical = typicalDcs(draft);
   const saveDcs = recentSaveDcs(draft, recentDcs);
   const saves = allSaves(draft);
+  const spare = dcInFoot && typical === null && saveDcs === null && size.width < DCS_BESIDE ? theme.touch + theme.space(2) : 0;
 
   const send = () => {
     if (sending) return;
@@ -223,8 +224,10 @@ export function RequestSheet(props: { from: AskFrom; onClose(): void }) {
       onClose={close}
       width={theme.layout.dialog.md}
       phone="tall"
+      fits={spare}
       backClose
-      bodyStyle={{ fontSize: theme.font.body14 }}
+      // It ends in a fold's line, which closes it itself.
+      bodyStyle={{ fontSize: theme.font.body14, padding: `${BODY_PAD}px ${BODY_PAD}px 0` }}
       footer={
         // The page's own edge, 4 px further in than a foot of buttons stands, since the DC goes on the column of labels over it.
         <div style={{ flex: "1 1 100%", minWidth: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2), paddingInline: theme.space(1) }}>
@@ -368,6 +371,9 @@ export function RequestSheet(props: { from: AskFrom; onClose(): void }) {
  */
 const FOOT_HOLDS_DC = { wide: 460, narrow: 570 };
 
+/** The narrowest sheet with the six typical DCs beside their field: 34 px of its own edges, the label's 48, the field's 88 and, after 8 px, six of 44 px 4 px apart. */
+const DCS_BESIDE = 462;
+
 /** Keeps where the DC stands while someone types in it, since moving it would start the field anew and drop its focus. */
 function useHeldWhileTyping(now: boolean): boolean {
   const [held, setHeld] = useState(now);
@@ -428,7 +434,7 @@ function ChoicePicker(props: { draft: AskDraft; index: number; narrow: boolean; 
       <PickRow label="Check">
         <PickGrid label="Ability check" columns="abilities" value={view.check.value} choices={abilities(view.check.disabled)} onChange={(ability) => props.onStep((d, i) => pickerSteps.check(d, i, ability))} />
       </PickRow>
-      <PickRow label="Skill">
+      <PickRow label="Skill" table>
         <PickGrid
           label="Skill check"
           columns="skills"
@@ -468,10 +474,10 @@ function ChoicePicker(props: { draft: AskDraft; index: number; narrow: boolean; 
   );
 }
 
-/** One row of a picker: its label at the start while six options fit beside it, else above them (globals.css). */
-function PickRow(props: { label: string; children: ReactNode }) {
+/** One row of a picker: its label at the start while six options fit beside it, else above them, and above a `table` on every phone (globals.css). */
+function PickRow(props: { label: string; table?: boolean; children: ReactNode }) {
   return (
-    <div className="rvtt-pick-row">
+    <div className={props.table ? "rvtt-pick-row rvtt-pick-table" : "rvtt-pick-row"}>
       <span aria-hidden="true" className="rvtt-pick-label" style={{ fontSize: theme.font.small, fontWeight: theme.weight.strong, color: theme.color.textMuted }}>
         {props.label}
       </span>
