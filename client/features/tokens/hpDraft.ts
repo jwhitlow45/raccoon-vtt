@@ -32,7 +32,7 @@ export type HpDraft = { mode: HpMode; text: string; crit: boolean; typed?: strin
  */
 export type HpEntryState = HpDraft & { pickedFor: readonly string[]; error: string | null; told: { words: string; at: number; key: string; covers: Told | null } | null };
 
-/** What an entry starts from. A draft that doesn't say whom its way was picked for keeps it for its number alone. */
+/** What an entry starts from, and what it leaves behind a blackout. A draft that doesn't say whom its way was picked for keeps it for its number alone. */
 export type HpStart = HpDraft & { pickedFor?: readonly string[] };
 
 /*
@@ -49,9 +49,9 @@ export function startEntry(kept?: HpStart): HpEntryState {
   return { mode: "damage", text: "", crit: false, pickedFor: [], ...kept, error: null, told: null };
 }
 
-/** What the entry leaves behind a blackout: what was typed, and the roll it came from. */
-export function keptDraft(entry: HpEntryState): HpDraft {
-  return { mode: entry.mode, text: entry.text, crit: entry.crit, ...(entry.typed !== undefined ? { typed: entry.typed } : {}), ...(entry.chip ? { chip: entry.chip, ...(entry.chipMode ? { chipMode: entry.chipMode } : {}) } : {}) };
+/** What the entry leaves behind a blackout: what was typed, whom its way was picked for, and the roll it came from. */
+export function keptDraft(entry: HpEntryState): HpStart {
+  return { mode: entry.mode, pickedFor: entry.pickedFor, text: entry.text, crit: entry.crit, ...(entry.typed !== undefined ? { typed: entry.typed } : {}), ...(entry.chip ? { chip: entry.chip, ...(entry.chipMode ? { chipMode: entry.chipMode } : {}) } : {}) };
 }
 
 /** The entry for these creatures now: words about other ones go for good, and the go-ahead with them. */
@@ -190,7 +190,7 @@ export function applyEntry(now: HpEntryState, by: EntryApply): { state: HpEntryS
  * Per Room page (state/scope.ts), which outlives the pause screen: Room
  * draws that screen in place of the room rather than leaving the page.
  */
-export const hpDraftSlot = scopeSlot(() => new Map<string, HpDraft>());
+export const hpDraftSlot = scopeSlot(() => new Map<string, HpStart>());
 
 /**
  * Where an HP entry stands: the token bar over the map, or a panel (the
@@ -226,12 +226,12 @@ export type HpPick = { mode: HpMode; pickedFor: readonly string[] };
 export const hpPickSlot = scopeSlot((): { now: HpPick | null } => ({ now: null }));
 
 /** What an entry leaves as it unmounts: its draft for `key`, only behind a blackout (useKeepHpDraft). */
-export function leaveHpDraft(drafts: Map<string, HpDraft>, key: string, draft: HpDraft, paused: boolean): void {
+export function leaveHpDraft(drafts: Map<string, HpStart>, key: string, draft: HpStart, paused: boolean): void {
   if (paused) drafts.set(key, draft);
 }
 
 /** The draft an entry for `key` starts from, if one was left, which it then takes off the shelf (useKeptHpDraft). */
-export function takeHpDraft(drafts: Map<string, HpDraft>, key: string): HpDraft | undefined {
+export function takeHpDraft(drafts: Map<string, HpStart>, key: string): HpStart | undefined {
   const draft = drafts.get(key);
   drafts.delete(key);
   return draft;
@@ -245,9 +245,11 @@ export function behindBlackout(s: Pick<RoomView, "view" | "sceneId" | "you">): b
 /**
  * What an entry for `key` starts from: the draft it left behind the pause
  * screen, which it takes off the shelf once mounted, or else the pick alone
- * that stood in the bar (hpPickSlot). The pick says whom a draft's way is
- * for too, since a creature can go and come back while the draft lies there.
- * What the entry then stands for settles it (settlePick).
+ * that stood in the bar (hpPickSlot). In the bar the pick says whom a
+ * draft's way is for too, since a creature can go and come back while the
+ * draft lies there, and the pick alone hears of it. A panel has no pick
+ * outside its entry, so its draft says it by itself. What the entry then
+ * stands for settles either one (settlePick).
  */
 export function useKeptHpDraft(key: string): HpStart | undefined {
   const drafts = useScoped(hpDraftSlot);
@@ -255,7 +257,8 @@ export function useKeptHpDraft(key: string): HpStart | undefined {
   // Read in render and taken once mounted, since the development double render calls the initializer twice.
   const [kept] = useState((): HpStart | undefined => {
     const draft = drafts.get(key);
-    const stood = key.startsWith("bar:") ? pick.now : null;
+    if (!key.startsWith("bar:")) return draft;
+    const stood = pick.now;
     if (draft === undefined) return stood === null ? undefined : { ...stood, text: "", crit: false };
     return { ...draft, pickedFor: stood?.mode === draft.mode ? stood.pickedFor : [] };
   });
@@ -270,7 +273,7 @@ export function useKeptHpDraft(key: string): HpStart | undefined {
  * blackout. The blackout is already in the state by then: it is what made
  * Room draw the pause screen in the room's place.
  */
-export function useKeepHpDraft(key: string, draft: HpDraft): void {
+export function useKeepHpDraft(key: string, draft: HpStart): void {
   const store = useRoomStore();
   const drafts = useScoped(hpDraftSlot);
   const latest = useRef(draft);

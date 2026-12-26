@@ -6,7 +6,7 @@ import type { RoomState, Token } from "#shared/model.ts";
 import type { ClientOp, HpChange } from "#shared/protocol.ts";
 import { P1, P2, actor, character, entry, pick as oneOf, rng, room, token } from "#shared/testutil.ts";
 import type { WaysForm } from "../../canvas/barButtons.ts";
-import type { HpDraft } from "./hpDraft.ts";
+import type { HpDraft, HpPlace } from "./hpDraft.ts";
 import type { HpMode } from "./hpInput.ts";
 import type { HpRest } from "./HpSection.tsx";
 
@@ -46,7 +46,7 @@ const theirs = (id: string) => mine(id, { ownerIds: [P2.memberId] });
 let leave = async () => {};
 afterEach(() => leave());
 
-async function table(start: { ids: string[]; form?: Form; draft?: HpDraft; applies?: boolean }) {
+async function table(start: { ids: string[]; form?: Form; draft?: HpDraft; applies?: boolean; at?: HpPlace }) {
   await leave();
   const kim = { ownerIds: [], actor: { ref: "kim" } };
   const base = room({
@@ -67,7 +67,7 @@ async function table(start: { ids: string[]; form?: Form; draft?: HpDraft; appli
   if (start.draft) scope.get(hpDraftSlot).set(hpDraftKey("bar", start.ids.map((id) => ({ holder: `token:${id}` }))), start.draft);
   let form: Form = start.form ?? "frame";
 
-  /** The bar over the map as it mounts them: one entry for a group, and one of its own for each creature alone. A blackout takes both away, and so do a drag and another tool. */
+  /** The bar over the map as it mounts them, or a panel (`at`): one entry for a group, and one of its own for each creature alone. A blackout takes both away, and so do a drag and another tool. */
   function Bar(props: { form: Form }) {
     useDropHpDraftsOnSelect();
     const tokens = useRoomView((s) => s.view!.tokens);
@@ -82,9 +82,10 @@ async function table(start: { ids: string[]; form?: Form; draft?: HpDraft; appli
     // In both layouts the bar gives the entry its rest, so a bar that expands keeps its field.
     const rest = { ...strip, resting: props.form === "strip" };
     if (away || picked.length === 0) return null;
-    if (picked.length >= 2) return h(GroupHpEntry, { tokens: picked, place: "bar", rest, ways });
+    const stands = start.at === "panel" ? { place: "panel" as const } : { place: "bar" as const, rest, ways };
+    if (picked.length >= 2) return h(GroupHpEntry, { tokens: picked, ...stands });
     const [target] = hpTargets(picked, { role: you.role, memberId: you.memberId, characters, playersApplyDamage, labels: new Map() });
-    return target!.access === "none" || target!.hpLess ? null : h(HpEntry, { key: picked[0]!.id, targets: [target!], access: target!.access, place: "bar", rest, ways });
+    return target!.access === "none" || target!.hpLess ? null : h(HpEntry, { key: picked[0]!.id, targets: [target!], access: target!.access, ...stands });
   }
 
   const at = place();
@@ -578,6 +579,45 @@ describe("a creature the viewer may not change holds no way", () => {
   }
 });
 
+/* The bar's pick stands outside its entry (hpPickSlot). A panel has its draft alone. */
+describe("a way picked in a panel's entry, over a pause", () => {
+  for (const text of ["8", ""]) {
+    const what = text === "" ? "with nothing typed" : "under a number";
+    test(`${what} it stays for the same creatures, and for the next number too`, async () => {
+      for (const ids of [["Ana"], ["Ana", "Bo"]]) for (const way of WAYS) {
+        const t = await table({ ids, at: "panel" });
+        await t.pick(way);
+        await t.type(text);
+        const resume = await paused(t);
+        assert.equal(t.field(), undefined, "the pause takes the panel away");
+        await resume();
+        const where = `${labelOf(way)}, ${ids.length}`;
+        assert.deepEqual([t.lit(), t.text()], [way, text], where);
+        await t.type("");
+        await t.type("9");
+        assert.equal(t.lit(), way, where);
+        assert.deepEqual(new Set((await t.apply()).map((c) => JSON.stringify(c))), new Set([JSON.stringify(changeOf(way, 9))]), where);
+        assert.deepEqual(t.sentTo(), ids, where);
+      }
+    });
+
+    test(`${what} it is Damage once the creature it was picked for is another player's after it`, async () => {
+      for (const way of WAYS) {
+        const t = await table({ ids: ["Ana", "Hex"], applies: false, at: "panel" });
+        await t.pick(way);
+        await t.type(text);
+        const resume = await paused(t);
+        await resume(owned("Ana", P2.memberId));
+        assert.deepEqual([t.lit(), t.text()], [text === "" ? "damage" : way, text], "a number that waits keeps its way");
+        await t.type("");
+        assert.equal(t.lit(), "damage", labelOf(way));
+        await t.set(owned("Ana", P1.memberId));
+        assert.equal(t.lit(), "damage", `${labelOf(way)}, and it stays so`);
+      }
+    });
+  }
+});
+
 /*
  * Everything at once, in any order, with a judge that knows nothing of how
  * the entry does it. An entry with an empty field stands on another way than
@@ -637,7 +677,9 @@ describe("no order of taps and changes gives a creature a way that was picked fo
       }
       const next = barNow();
       if (paused) {
-        if (next === null) [shelf, number] = [number, null];
+        // An entry that stood leaves its number, and one that was not up leaves alone what lies there.
+        if (next === null && number) [shelf, number] = [number, null];
+        else if (next !== null && bar === null) [number, shelf] = [shelf, null];
       } else if (next !== bar) {
         number = null;
         if (next !== null) [number, shelf] = [shelf, null];
@@ -738,7 +780,7 @@ describe("no order of taps and changes gives a creature a way that was picked fo
         assert.equal(sent.length > 0, goes, where);
         if (!number || !goes) return;
         for (const one of sent) assert.deepEqual(one, number.is.change(number.way), where);
-        for (const id of t.sentTo().slice(from)) assert.ok(reached().includes(id!), `${where}: ${id}`);
+        assert.deepEqual(t.sentTo().slice(from).map((id) => creature(id!)).sort(), [...new Set(reached().map(creature))].sort(), `${where}: each of them, once`);
         met.sent++;
         [number, tapped] = [null, null];
       }],
