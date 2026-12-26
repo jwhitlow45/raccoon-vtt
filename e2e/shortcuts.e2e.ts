@@ -750,7 +750,7 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
     await chipShows(dm, "Area", "Shape", "Cone");
     await clickCell(dm, { x: 10, y: 8 });
     await optionsOf(dm, "Area").getByRole("button", { name: "Place", exact: true }).waitFor();
-    await pressOption(dm, "Area", "Shared");
+    await pressOption(dm, "Area", "Preview shared");
     const cone = await waitFor("the shared cone", () => (lastAoe()?.shape === "cone" ? lastAoe() : null));
     await keyOn(dm, "a");
     const sphere = await waitFor("the shared sphere", () => (lastAoe()?.shape === "sphere" ? lastAoe() : null));

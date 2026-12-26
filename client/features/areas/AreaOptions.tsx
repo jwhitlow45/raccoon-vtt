@@ -29,7 +29,7 @@ import {
   type Slot,
   type StripLine,
 } from "../measure/controls.tsx";
-import { HIDES, OptAct, OptChoose, OptLeave, OptMain, OptRemove, OptTurnOn, SHOWS, Stepper } from "../measure/optionKinds.tsx";
+import { HIDES, OptAct, OptChoose, OptLeave, OptMain, OptRemove, OptTurnOn, Stepper } from "../measure/optionKinds.tsx";
 import { POPOVER_MIN } from "../../pages/optionsLayout.ts";
 import { castFrom, choiceOf, draftCaster, fromOffers, idleHint, withoutDeparted, type AreaCreature } from "./caster.ts";
 import { caughtTokens, contextFrom, inAreaEntries, inAreaText } from "./coverage.ts";
@@ -521,9 +521,9 @@ function DraftOptions(props: { env: AreaEnv; st: AreaToolState; draft: AreaDraft
           id: "shared",
           priority: 4,
           control: (
-            // A fixed name that says what pressed means (docs/design/design-v1-visual.md 3.7).
-            <OptTurnOn icons={SHOWS} on={st.shared} disabled={!t} title="Everyone sees this preview" onChange={(shared) => setShared(env, shared)}>
-              Shared
+            // A fixed name that says what pressed means (docs/design/design-v1-visual.md 3.7). It has no eye: crossed out beside Place, that would say the placed area stays unseen.
+            <OptTurnOn on={st.shared} disabled={!t} title="Everyone sees the area while you aim it" onChange={(shared) => setShared(env, shared)}>
+              Preview shared
             </OptTurnOn>
           ),
         },
