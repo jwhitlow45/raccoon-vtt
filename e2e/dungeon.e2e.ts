@@ -195,7 +195,7 @@ async function openDialog(page: Page): Promise<Locator> {
 
 /** A named mark under one of the dialog's sliders. */
 function mark(dialog: Locator, slider: string, name: string): Locator {
-  return dialog.getByRole("group", { name: `${slider} marks`, exact: true }).getByRole("button", { name, exact: true });
+  return dialog.getByRole("radiogroup", { name: `${slider} marks`, exact: true }).getByRole("radio", { name, exact: true });
 }
 
 async function seedField(dialog: Locator): Promise<Locator> {
@@ -538,11 +538,11 @@ describe("dungeon generator", { concurrency: false }, () => {
     assert.equal(await heights.getAttribute("aria-valuetext"), "About 3 rooms of 6 off flat ground");
     await mark(dialog, "Traps", "Many").click();
     assert.equal(await traps.inputValue(), "6");
-    assert.equal(await mark(dialog, "Traps", "Many").getAttribute("aria-pressed"), "true");
+    assert.equal(await mark(dialog, "Traps", "Many").isChecked(), true);
     assert.equal(await traps.getAttribute("aria-valuetext"), "About 3 traps");
     await traps.press("ArrowLeft");
     assert.equal(await traps.getAttribute("aria-valuetext"), "About 2 traps");
-    assert.equal(await mark(dialog, "Traps", "Many").getAttribute("aria-pressed"), "false", "between marks");
+    assert.equal(await mark(dialog, "Traps", "Many").isChecked(), false, "between marks");
     await traps.press("End");
     await shots.take(dm, "DGOPTS-sliders");
     await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -576,7 +576,7 @@ describe("dungeon generator", { concurrency: false }, () => {
     const deadEnds = dialog.getByRole("switch", { name: "Dead ends", exact: true });
     assert.equal(await deadEnds.getAttribute("aria-checked"), "true", "Dead ends start on");
     assert.equal(await dialog.getByRole("switch", { name: "DM key", exact: true }).getAttribute("aria-checked"), "true", "DM key starts on");
-    assert.equal(await dialog.getByRole("radio", { name: "Some", exact: true }).first().isVisible(), true, "Dressing");
+    assert.equal(await dialog.getByRole("radiogroup", { name: "Dressing", exact: true }).getByRole("radio", { name: "Some", exact: true }).isVisible(), true, "Dressing");
 
     // Secret doors: a mark sets it, Cave holds it at None with its line, and the DM's pick comes back with the next theme.
     const secrets = dialog.getByRole("slider", { name: "Secret doors", exact: true });
@@ -907,7 +907,7 @@ describe("dungeon generator", { concurrency: false }, () => {
     }
   });
 
-  test("DGOPTS-1. the Heights and Traps sliders whole within 1 px at 1440 x 900, 390 x 844 and 320 x 568 at 130%, dark and light: the marks on one row where they fit, else two shared evenly, no word cut", async () => {
+  test("DGOPTS-1. the Heights and Traps sliders whole within 1 px at 1440 x 900, 390 x 844 and 320 x 568 at 130%, dark and light: the marks on one row at every size, no word cut", async () => {
     const page = await dmContext.newPage();
     const lines: string[] = [];
     try {
@@ -930,21 +930,20 @@ describe("dungeon generator", { concurrency: false }, () => {
             const read = await box.evaluate((el) => {
               type E = { getBoundingClientRect(): { top: number; left: number; right: number }; scrollWidth: number; clientWidth: number; textContent: string | null };
               const root = el as unknown as E & { querySelectorAll(s: string): ArrayLike<E> };
-              const marks = Array.from(root.querySelectorAll("button"));
+              const marks = Array.from(root.querySelectorAll(".rvtt-choice"));
               const words = Array.from(root.querySelectorAll("span, label, p"));
               const edge = root.getBoundingClientRect();
               const tops = marks.map((m) => Math.round(m.getBoundingClientRect().top));
               return {
                 count: marks.length,
                 tops: [...new Set(tops)],
-                firstRow: tops.filter((t) => t === tops[0]).length,
                 narrowest: Math.min(...marks.map((m) => Math.round((m.getBoundingClientRect() as unknown as { width: number }).width))),
                 cut: [...marks, ...words].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent),
                 outside: [...marks, ...words].filter((e) => e.getBoundingClientRect().right > edge.right + 1 || e.getBoundingClientRect().left < edge.left - 1).map((e) => e.textContent),
               };
             });
-            // Every mark keeps its 44 px: one row where they fit, else two shared evenly, and only on the smallest phone.
-            if (read.tops.length !== (label === "smallest" && read.count > 4 ? 2 : 1) || read.firstRow < read.count / 2) lines.push(`DGOPTS-1 ${name}, ${at}: the marks stand on ${read.tops.length} rows, ${read.firstRow} on the first`);
+            // One row, on which every mark keeps its 44 px.
+            if (read.count < 4 || read.tops.length !== 1) lines.push(`DGOPTS-1 ${name}, ${at}: ${read.count} marks stand on ${read.tops.length} rows`);
             if (read.narrowest < 44) lines.push(`DGOPTS-1 ${name}, ${at}: a mark ${read.narrowest} px wide`);
             if (read.cut.length > 0) lines.push(`DGOPTS-1 ${name}, ${at}: cut ${JSON.stringify(read.cut)}`);
             if (read.outside.length > 0) lines.push(`DGOPTS-1 ${name}, ${at}: past the edge ${JSON.stringify(read.outside)}`);

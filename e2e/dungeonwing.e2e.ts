@@ -458,7 +458,7 @@ describe("raccoon-vtt Add a wing: the DM's mode, pane and ghost", { timeout: 900
       await pane().waitFor();
       // The room has no characters, so Monsters is held at None until the party has a level.
       await pane().getByRole("button", { name: "Edit the party", exact: true }).click();
-      await pane().getByRole("group", { name: "Monsters marks", exact: true }).getByRole("button", { name: "Half", exact: true }).click();
+      await pane().getByRole("radiogroup", { name: "Monsters marks", exact: true }).getByRole("radio", { name: "Half", exact: true }).click();
       await waitFor("the stocked plan's counts", async () => (/\d+ monsters? in \d+ rooms?\.$/.test(await planLine().innerText()) ? true : null), PLAN_MS);
       await shots.take(dm, "dstock-w-stocked-ghost");
       const lines = alignmentLines(await measureAlignment(pane()), "the stocked wing pane at 1440 x 900");

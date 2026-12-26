@@ -110,10 +110,14 @@ function joinedAt(index: number, count: number): CSSProperties {
  * over two, then two, two and one. Two or three stand one under the other
  * then, never two over one. Narrower still, so do all.
  *
+ * `fill="line"` keeps up to five words of four letters or so on one line at
+ * every width, as a slider's marks stand: each has the same room at its two
+ * sides, from 4 px on a small phone at a large interface size.
+ *
  * Native radios lie unseen over their choices, so the browser gives the
  * group its one Tab stop, its arrow keys and its words for a screen reader.
  */
-export function ChooseOne<V extends string | number>(props: { label?: string; labelledBy?: string; describedBy?: string; value: V | null; choices: readonly Choice<V>[]; onChange(value: NoInfer<V>): void; disabled?: boolean; search?: string } & ({ onClear?: undefined; fill?: boolean } | { onClear(): void; fill?: undefined })) {
+export function ChooseOne<V extends string | number>(props: { label?: string; labelledBy?: string; describedBy?: string; value: V | null; choices: readonly Choice<V>[]; onChange(value: NoInfer<V>): void; disabled?: boolean; search?: string } & ({ onClear?: undefined; fill?: boolean | "line" } | { onClear(): void; fill?: undefined })) {
   const { choices, value, fill, onClear } = props;
   const name = useId();
   const held = useHeld(props.disabled);
@@ -131,13 +135,13 @@ export function ChooseOne<V extends string | number>(props: { label?: string; la
       style={{
         ...(onClear ? { minWidth: 0, maxWidth: "100%" } : framed(held)),
         display: fill ? "flex" : "inline-flex",
-        flexWrap: onClear ? "nowrap" : "wrap",
+        flexWrap: onClear || fill === "line" ? "nowrap" : "wrap",
       }}
     >
       {choices.map((c, i) => (
         <Fragment key={String(c.value)}>
           {onClear && i > 0 ? <span aria-hidden data-divider="" style={DIVIDER} /> : null}
-          <Option choice={c} group={name} picked={c.value === value} held={held} measuring={measuring} style={fill ? shareOf(choices, c) : onClear ? joinedAt(i, choices.length) : { flex: "1 1 auto" }} onPick={() => props.onChange(c.value)} onClear={onClear} />
+          <Option choice={c} group={name} picked={c.value === value} held={held} measuring={measuring} style={fill === "line" ? ON_A_LINE : fill ? shareOf(choices, c) : onClear ? joinedAt(i, choices.length) : { flex: "1 1 auto" }} onPick={() => props.onChange(c.value)} onClear={onClear} />
         </Fragment>
       ))}
     </div>
@@ -191,6 +195,9 @@ function Option<V extends string | number>(props: { choice: Choice<V>; group: st
     </label>
   );
 }
+
+/** An equal part of the room that is left beside its own words. */
+const ON_A_LINE: CSSProperties = { flex: "1 1 auto", minWidth: 0, paddingInline: theme.space(1) };
 
 /** How many share a line when not all can, from the most to the fewest. */
 const PER_LINE: Readonly<Record<number, readonly number[]>> = { 4: [2, 1], 6: [3, 2, 1] };
