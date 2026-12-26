@@ -87,7 +87,7 @@ doubleTapFile("double tap: nothing that came up under the first tap is pressed b
 
   test("do-2. two taps on Duplicate make one copy of the goblin's size, on the ground as it is", async () => {
     // Low enough for the bar to scroll by a row: the copy's comes up at its top, under a finger that was at its foot.
-    await at(dm, { width: 390, height: 800 }, 1);
+    await at(dm, { width: 390, height: 770 }, 1);
     const sheet = await openSheet(dm, "Outliner");
     await tap(sheet.getByRole("treeitem", { name: /^Goblin/ }).first());
     const bar = dm.locator('[role="dialog"][data-bar-mode]').filter({ visible: true });
@@ -100,10 +100,10 @@ doubleTapFile("double tap: nothing that came up under the first tap is pressed b
     });
     assert.ok(scrolled > 30, `the bar scrolls by a row: ${scrolled} px`);
     const goblins = () => Object.values(state().tokens).filter((t) => t.name.startsWith("Goblin"));
-    // The copy's Elevation comes up under the button's lower right corner.
+    // The copy's Size comes up under the button's lower right part.
     await duplicate.scrollIntoViewIfNeeded();
     const box = (await duplicate.boundingBox())!;
-    await tapSpotTwice(dm, { x: box.x + box.width - 12, y: box.y + box.height - 6 }, /^Elevation minus/);
+    await tapSpotTwice(dm, { x: box.x + box.width - 28, y: box.y + box.height - 6 }, /^Size minus/);
     assert.equal(goblins().length, 2, "one copy");
     assert.deepEqual(goblins().map((t) => [t.size, t.elevation ?? 0]), [["medium", 0], ["medium", 0]], "and none changed its size or its height");
     for (const t of goblins()) if (t.id !== run.goblin) await ops.send({ t: "token.delete", tokenId: t.id });
