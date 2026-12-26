@@ -10,13 +10,11 @@ import { reshapeLeg } from "#shared/rules/path.ts";
 import { SIX_SIZES } from "#shared/rules/resize.ts";
 import { isHex, sceneGrid } from "#shared/rules/grid.ts";
 import type { ClientOp } from "#shared/protocol.ts";
-import { Button } from "../components/Button.tsx";
 import { RETURN_RANK, useSheetReturnFocus } from "../components/sheetFocus.ts";
 import { Icon } from "../components/Icon.tsx";
-import { IconButton } from "../components/IconButton.tsx";
 import { asked, asQuestion } from "../components/kinds/asking.ts";
 import { aboutOf, Act, Go, Line, Open, Step, Together, TurnOn, TurnOnInBar } from "../components/kinds/index.ts";
-import { LOOKS } from "../components/kinds/look.ts";
+import { LOOKS, wear } from "../components/kinds/look.ts";
 import { useAsking } from "../components/kinds/useAsking.ts";
 import { ACCENT_FILL } from "../components/looks.ts";
 import { Help } from "../components/Panel.tsx";
@@ -1525,24 +1523,27 @@ function BarHeader(props: { title: string; status?: ReactNode; hidden?: string |
       : nameWidth <= room - (textWidth(words) + (theme.icon.sm + theme.space(2) + 2 * theme.space(3) + 2 * theme.line.border) * zoom - button.getBoundingClientRect().width) - zoom;
     if (nameFit === null || nameFit.title !== props.title || nameFit.fits !== fits) setNameFit({ title: props.title, fits });
   });
+  const { style: sizeLook, ...sizeMarks } = wear(restWords ? "actQuiet" : "actIcon");
   const sizeButton = !rest ? null : rest.scrolls ? (
-    <IconButton icon="scrollMore" label="Scroll for more" onClick={() => strip?.scrollMore()} />
+    <Act alone="bare" icon="scrollMore" onClick={() => strip?.scrollMore()}>
+      Scroll for more
+    </Act>
   ) : (
     // One button in both looks, its words hidden from sight but kept as its name while the chevron stands alone, so focus stays on it as they come and go (D-261024-46).
     <>
-      <Button
-        size="sm"
-        variant="quiet"
+      <button
+        type="button"
         data-bar-size=""
+        {...sizeMarks}
         {...(restWords ? null : sizeTip.anchor())}
         onClick={rest.resting ? rest.expand : rest.collapse}
-        style={restWords ? { flex: "none", position: "relative" } : { flex: "none", position: "relative", padding: 0, color: theme.color.textMuted }}
+        style={{ ...sizeLook, ...SIZE_BUTTON, padding: restWords ? `0 ${theme.space(3)}px` : 0 }}
       >
         <Icon name={rest.resting ? "chevronUp" : "chevronDown"} size={restWords ? "sm" : "md"} />
         <span ref={wordsRef} style={restWords ? undefined : VISUALLY_HIDDEN}>
           {sizeName}
         </span>
-      </Button>
+      </button>
       {restWords ? null : sizeTip.tip}
     </>
   );
@@ -1551,7 +1552,9 @@ function BarHeader(props: { title: string; status?: ReactNode; hidden?: string |
     <>
       {props.menu}
       {place?.moved ? (
-        <IconButton icon="windowHome" label={RESET_LABEL} onClick={place.reset} onFocus={() => place.onResetFocus(true)} onBlur={() => place.onResetFocus(false)} />
+        <Act alone="bare" icon="windowHome" onClick={place.reset} onFocus={() => place.onResetFocus(true)} onBlur={() => place.onResetFocus(false)}>
+          {RESET_LABEL}
+        </Act>
       ) : (
         <>
           {summary ?? (resting ? props.kept : null)}
@@ -1603,6 +1606,8 @@ function BarHeader(props: { title: string; status?: ReactNode; hidden?: string |
     </>
   );
 }
+
+const SIZE_BUTTON: CSSProperties = { flex: "none", position: "relative", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: theme.space(2) };
 
 /** Under the name in the card's head while players don't see the creature. */
 const HIDDEN_WORDS = "Hidden from players";
