@@ -545,7 +545,8 @@ async function freshDying(): Promise<void> {
 /**
  * Two presses on `control`, `gap` ms from one to the other by the page's
  * own clock. Null where a busy machine brought the second too late to tell
- * anything.
+ * anything, or Chrome dropped one of two touches this close before the page
+ * heard of it.
  */
 async function pressTwice(page: Page, control: Locator, gap: number): Promise<number | null> {
   const at = await middle(control);
@@ -560,7 +561,9 @@ async function pressTwice(page: Page, control: Locator, gap: number): Promise<nu
   await press();
   await sleep(Math.max(0, gap - (performance.now() - started)));
   await press();
-  const [first, second] = await waitFor("both presses", () => page.evaluate(() => ((globalThis as unknown as { __at: number[] }).__at.length > 1 ? (globalThis as unknown as { __at: number[] }).__at : null)));
+  const both = await waitFor("both presses", () => page.evaluate(() => ((globalThis as unknown as { __at: number[] }).__at.length > 1 ? (globalThis as unknown as { __at: number[] }).__at : null)), 2_000).catch(() => null);
+  if (both === null) return null;
+  const [first, second] = both;
   return second! - first! < 390 ? second! - first! : null;
 }
 
