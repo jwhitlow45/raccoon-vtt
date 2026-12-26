@@ -442,7 +442,7 @@ describe("dm-characters: a character the DM keeps out of the party", { timeout: 
       const bar = dm.getByRole("toolbar", { name: "Add token options" });
       await bar.getByText(`${SPY}, hidden.`).first().waitFor();
       await measure(dm, bar, "placing-hidden", at);
-      const hidden = bar.getByRole("button", { name: /^Hidden/ });
+      const hidden = bar.getByRole("switch", { name: /^Hidden/ });
       if ((await hidden.count()) === 0) lines.push(`placing, ${at}: Hidden from players waits in the bar's More`);
       else {
         await hidden.click();
