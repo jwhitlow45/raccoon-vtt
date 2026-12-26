@@ -160,13 +160,15 @@ async function openCharacter(): Promise<Locator> {
 /**
  * The gaps on each line of a row that differ by more than 1 px, measured
  * between what is seen: a box from its edge, words without one from their
- * letters and their sign. Also tap areas less than 4 px apart.
+ * letters and their sign. Also tap areas less than 4 px apart. What a row
+ * sets at its right end, as Hide is, ends where the row does and stands no
+ * closer than the others.
  */
 async function unevenGaps(row: Locator): Promise<string[]> {
   const seen = await row.locator("button").evaluateAll((els) =>
     els.map((el) => {
       type Box = { left: number; right: number; top: number };
-      type Node = { textContent: string | null; hasAttribute(name: string): boolean; getBoundingClientRect(): Box; querySelectorAll(what: string): Iterable<Node> };
+      type Node = { textContent: string | null; style: { marginInlineStart: string }; parentElement: Node; hasAttribute(name: string): boolean; getBoundingClientRect(): Box; querySelectorAll(what: string): Iterable<Node>; closest(what: string): Node };
       const node = el as unknown as Node;
       const tap = node.getBoundingClientRect();
       const inside = [...node.querySelectorAll("[data-words], svg")].map((n) => n.getBoundingClientRect());
@@ -175,6 +177,8 @@ async function unevenGaps(row: Locator): Promise<string[]> {
         name: (node.textContent ?? "").trim(),
         top: tap.top,
         tap: [tap.left, tap.right] as const,
+        // How far short of the row's end one set there stops.
+        short: node.parentElement.style.marginInlineStart === "auto" ? node.closest("[data-bar-row]").getBoundingClientRect().right - tap.right : null,
         eye: bare ? ([Math.min(...inside.map((b) => b.left)), Math.max(...inside.map((b) => b.right))] as const) : ([tap.left, tap.right] as const),
       };
     }),
@@ -186,7 +190,8 @@ async function unevenGaps(row: Locator): Promise<string[]> {
     if (!before || Math.abs(before.top - next.top) > 1) continue;
     const gap = next.eye[0] - before.eye[1];
     first ??= gap;
-    if (Math.abs(gap - first) > 1) lines.push(`${gap.toFixed(1)} px between ${before.name} and ${next.name}, ${first.toFixed(1)} px between the first two`);
+    if (next.short !== null && Math.abs(next.short) > 1) lines.push(`${next.name} stops ${next.short.toFixed(1)} px short of the row's end`);
+    if (next.short === null ? Math.abs(gap - first) > 1 : gap < first - 1) lines.push(`${gap.toFixed(1)} px between ${before.name} and ${next.name}, ${first.toFixed(1)} px between the first two`);
     if (next.tap[0] - before.tap[1] < 3.9) lines.push(`${before.name} and ${next.name} are ${(next.tap[0] - before.tap[1]).toFixed(1)} px apart to a finger`);
   }
   return lines;
