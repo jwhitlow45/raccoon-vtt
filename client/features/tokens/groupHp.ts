@@ -139,13 +139,8 @@ export function damagePreview(targets: readonly HpTarget[], change: HpChange, di
   return damageSummary(parts, previews.length === 1 ? previews[0] : { targets: previews });
 }
 
-/**
- * What an entry will send, as its lines judge it: a heal, damage, a set
- * (with the current HP it names) or temporary HP. `any` is a bare number,
- * which each of the entry's buttons may still send as its own, and one that
- * Enter heals with is a `heal`. `sets` says Set HP is one of those buttons.
- */
-export type EntryOperation = { kind: HpChange["kind"] | "any"; cur?: number; sets?: boolean };
+/** What an entry will send, as its lines judge it: a heal, damage, a set (with the current HP it names, once typed) or temporary HP. */
+export type EntryOperation = { kind: HpChange["kind"]; cur?: number };
 
 /**
  * Why an entry under `relative` access (players who may only deal damage
@@ -158,16 +153,15 @@ export function entryRefusal(access: "all" | "relative", change: Pick<HpChange, 
 }
 
 /**
- * The operation an entry's lines judge. `said` is what the typed text says it
- * does, null for a bare number, typed or rolled. For one of those, `heals`
- * says that Enter heals with it, and `sets` that a Set HP button stands
- * under it. Nothing typed, nothing that parses and nothing the viewer may
- * send add no line, so a refused `=12` never promises to bring back the dead.
+ * The operation an entry's lines judge: the typed change once it parses, and
+ * `way`, what Apply would do, until then, so a pick of Heal says at once what
+ * healing does to the dead. What the viewer may not send adds no line, so a
+ * refused `=12` never promises to bring back the dead.
  */
-export function entryOperation(access: "all" | "relative", said: HpMode | null, preview: HpParse | null, bare: { heals?: boolean; sets?: boolean } = {}): EntryOperation {
-  if (!preview?.ok || entryRefusal(access, preview.change, 1) !== null) return { kind: "damage" };
-  if (said === null) return { kind: bare.heals ? "heal" : "any", ...(bare.sets && access === "all" ? { sets: true } : {}) };
+export function entryOperation(access: "all" | "relative", way: HpMode, preview: HpParse | null): EntryOperation {
+  if (!preview?.ok) return { kind: access === "relative" && way !== "heal" ? "damage" : way };
   const { change } = preview;
+  if (entryRefusal(access, change, 1) !== null) return { kind: "damage" };
   return { kind: change.kind, ...(change.kind === "set" && change.cur !== undefined ? { cur: change.cur } : {}) };
 }
 
@@ -175,9 +169,8 @@ export function entryOperation(access: "all" | "relative", said: HpMode | null, 
  * What an HP entry has to say about the dead among its targets
  * (docs/design/design-v1-combat-flow.md 3.5), for one creature or a group alike,
  * worded in full by deadLines and briefly by the bar's resting strip. It
- * follows what will be sent, so `+5` counts as a heal. A bare number goes
- * out by whichever button is pressed, so it says what healing would do, and
- * Set HP where that button stands (`sets`).
+ * follows what will be sent, so `+5` typed while Damage is picked counts as
+ * a heal.
  * With healing bringing back the dead (`revives`), a heal, or a set of a
  * current HP above 0, counts the dead it will bring back: those whose
  * maximum is above 0, or unknown to this viewer, since a maximum of 0
@@ -185,12 +178,11 @@ export function entryOperation(access: "all" | "relative", said: HpMode | null, 
  * anything is sent. Damage and temporary HP add nothing (null).
  */
 export type DeadCase =
-  | { kind: "heal"; name: string; dm: boolean; sets?: boolean }
+  | { kind: "heal"; name: string; dm: boolean }
   | { kind: "set"; name: string }
-  | { kind: "healMany"; count: number; sets?: boolean }
+  | { kind: "healMany"; count: number }
   | { kind: "setMany"; count: number }
-  | { kind: "back"; count: number }
-  | { kind: "wouldBack"; count: number; sets?: boolean };
+  | { kind: "back"; count: number };
 
 export function deadCase(targets: readonly HpTarget[], operation: EntryOperation, ctx: { revives: boolean; dm: boolean }): DeadCase | null {
   const seen = new Set<string>();
@@ -203,15 +195,13 @@ export function deadCase(targets: readonly HpTarget[], operation: EntryOperation
   const dead = reached.filter((t) => t.dead);
   if (dead.length === 0) return null;
   const one = reached.length === 1 ? dead[0] : undefined;
-  const sets = operation.sets ? { sets: true } : {};
   if (ctx.revives) {
-    const healing = operation.kind === "heal" || operation.kind === "any" || (operation.kind === "set" && operation.cur !== undefined && operation.cur > 0);
+    const healing = operation.kind === "heal" || (operation.kind === "set" && operation.cur !== undefined && operation.cur > 0);
     if (!healing) return null;
     const back = dead.filter((t) => t.max === undefined || t.max > 0).length;
-    if (back === 0) return null;
-    return operation.kind === "any" || operation.sets ? { kind: "wouldBack", count: back, ...sets } : { kind: "back", count: back };
+    return back === 0 ? null : { kind: "back", count: back };
   }
-  if (operation.kind === "heal" || operation.kind === "any") return one ? { kind: "heal", name: one.name, dm: ctx.dm, ...sets } : { kind: "healMany", count: dead.length, ...sets };
+  if (operation.kind === "heal") return one ? { kind: "heal", name: one.name, dm: ctx.dm } : { kind: "healMany", count: dead.length };
   if (operation.kind === "set") return one ? { kind: "set", name: one.name } : { kind: "setMany", count: dead.length };
   return null;
 }
@@ -224,19 +214,14 @@ export function deadCase(targets: readonly HpTarget[], operation: EntryOperation
 export function deadLines(targets: readonly HpTarget[], operation: EntryOperation, ctx: { revives: boolean; dm: boolean; healingSaid?: boolean }): string[] {
   const dead = deadCase(targets, operation, ctx);
   if (!dead) return [];
-  if (ctx.healingSaid) {
-    if (dead.kind === "set") return [`${dead.name} stays dead at the new HP.`];
-    return dead.kind === "heal" && dead.sets ? [`Set HP leaves ${dead.name} dead at the new HP.`] : [];
-  }
+  if (ctx.healingSaid) return dead.kind === "set" ? [`${dead.name} stays dead at the new HP.`] : [];
   switch (dead.kind) {
     case "back":
       return [dead.count === 1 ? "Brings back 1 dead creature." : `Brings back ${dead.count} dead creatures.`];
-    case "wouldBack":
-      return [`${dead.sets ? "Heal or Set HP" : "Healing"} brings back ${dead.count === 1 ? "1 dead creature" : `${dead.count} dead creatures`}.`];
     case "heal":
-      return [`Healing does nothing while ${dead.name} is dead${dead.sets ? `, and Set HP leaves ${dead.name} dead at the new HP` : ""}.${dead.dm ? ` Revive ${dead.name} first.` : ""}`];
+      return [`Healing does nothing while ${dead.name} is dead.${dead.dm ? ` Revive ${dead.name} first.` : ""}`];
     case "healMany":
-      return [`Healing does nothing to the ${dead.count} dead among them${dead.sets ? ", and Set HP leaves them dead at the new HP" : ""}.`];
+      return [`Healing does nothing to the ${dead.count} dead among them.`];
     case "set":
       return [`${dead.name} stays dead at the new HP. Only Revive brings ${dead.name} back.`];
     case "setMany":

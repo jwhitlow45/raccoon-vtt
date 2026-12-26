@@ -132,9 +132,9 @@ describe("a save's Apply asks about its damage roll first", () => {
     const save = u.save("s");
     const late = u.entry("Goblin 1");
     assert.equal(save.apply(["Goblin 1", "Goblin 2"]), null);
-    assert.equal(late.apply(), "Already applying to Goblin 1. Press Damage again to send it anyway.");
+    assert.equal(late.apply(), "Already applying to Goblin 1. Press Apply again to send it anyway.");
     save.taken();
-    assert.equal(u.entry("Goblin 1").apply(), "Already applied to Goblin 1. Press Damage again to send it anyway.");
+    assert.equal(u.entry("Goblin 1").apply(), "Already applied to Goblin 1. Press Apply again to send it anyway.");
     assert.equal(u.sent.length, 0);
     assert.ok(u.landed("Goblin 1") && u.landed("Goblin 2"), "both chips are checked");
   });
@@ -197,7 +197,7 @@ describe("a save's Apply asks about its damage roll first", () => {
         const hp = t.entry("Goblin 1");
         const other = t.save("other");
         const apply = () => (by === "an HP entry" ? hp.apply() : other.apply(["Goblin 1"]));
-        const again = by === "an HP entry" ? "Press Damage again" : "Press Apply again";
+        const again = "Press Apply again";
         const first = t.save("s");
         first.apply(["Goblin 1"]);
         first.taken();
@@ -368,7 +368,7 @@ describe("an Undo takes back what its own outcome landed, and nothing else", () 
       save.record("applied");
       save.record("undone");
       assert.deepEqual([t.landed("Goblin 1"), t.landed("Goblin 2"), t.line()], [true, false, "Applied to Goblin 1."]);
-      assert.equal(t.entry("Goblin 1").apply(), "Already applied to Goblin 1. Press Damage again to send it anyway.");
+      assert.equal(t.entry("Goblin 1").apply(), "Already applied to Goblin 1. Press Apply again to send it anyway.");
       assert.equal(save.apply(both), asked("Already applied to Goblin 1."));
     });
   }
@@ -394,7 +394,7 @@ describe("an Undo takes back what its own outcome landed, and nothing else", () 
       save.apply(["Goblin 1", "Goblin 2"]);
       await save.lost();
       const entry = t.entry("Goblin 1");
-      const lost = "This may have happened to Goblin 1. Check Chat. Press Damage again to send it anyway.";
+      const lost = "This may have happened to Goblin 1. Check Chat. Press Apply again to send it anyway.";
       assert.deepEqual([entry.apply(), entry.apply(), t.sent.length], [lost, null, 1]);
       t.answer(0, "unknown");
       save.again();

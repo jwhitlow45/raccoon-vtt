@@ -23,7 +23,7 @@ import { clientFiles, stripComments, type SourceFile } from "../../../scripts/st
  */
 
 /** What index.ts exports that is a control. */
-const CONTROLS = ["Main", "Act", "ActFile", "Remove", "RemoveStep", "RemoveDialog", "Leave", "Add", "Open", "OpenLine", "Fold", "Go", "GoRow", "GoLink", "SwitchView", "ChooseOne", "ChooseLong", "ChooseCards", "PickAny", "Pill", "TurnOn", "TurnOnInBar", "TurnOnMark", "TickBox", "Type", "TypeAlone", "TypeLong", "FillIn", "Step"];
+const CONTROLS = ["Main", "Act", "ActFile", "Remove", "RemoveStep", "RemoveDialog", "Leave", "Add", "Open", "OpenLine", "Fold", "Go", "GoRow", "GoLink", "SwitchView", "ChooseOne", "ChooseFolded", "ChooseLong", "ChooseCards", "PickAny", "Pill", "TurnOn", "TurnOnInBar", "TurnOnMark", "TickBox", "Type", "TypeAlone", "TypeLong", "FillIn", "Step"];
 const TAGS = new RegExp(`<(${CONTROLS.join("|")})(?=[\\s>/])`, "g");
 
 function usesKinds(file: SourceFile): boolean {

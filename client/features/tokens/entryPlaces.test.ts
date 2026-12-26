@@ -4,9 +4,9 @@ import { clientFiles, stripComments } from "../../../scripts/style-drift.ts";
 
 /*
  * Every place that changes a creature's HP by hand draws one and the same
- * entry (HpSection.tsx HpEntry), so the number, Damage, Heal, Temp HP and
- * Set HP stand in the same order wherever someone looks for them. A new
- * place draws that entry and goes on this list. Anything else that says
+ * entry (HpSection.tsx HpEntry), so Damage, Heal, Temp HP and Set, the field
+ * and Apply stand in the same order wherever someone looks for them. A new
+ * place draws that entry and goes on this list. Anything else that picks
  * which way a number goes would be a second way to do the same thing.
  */
 
@@ -26,8 +26,14 @@ describe("where HP is changed by hand", () => {
     assert.deepEqual(draws("QuickBand"), ["client/features/tokens/CharacterCard.tsx", "client/panels/TokenPanel.tsx"]);
   });
 
-  test("no other file names the ways a number can go", () => {
-    const naming = files.filter((f) => /["'>]Set HP["'<]/.test(f.text)).map((f) => f.path);
-    assert.deepEqual(naming, ["client/features/tokens/HpSection.tsx"]);
+  test("the ways a number can go are named once, and the entry alone picks among them", () => {
+    const naming = files.filter((f) => /\b(?:label|name|title): "(?:Damage|Heal|Temp HP|Set HP)"|>\s*(?:Heal|Temp HP|Set HP)\s*</.test(f.text)).map((f) => f.path);
+    assert.deepEqual(naming, ["client/features/tokens/hpInput.ts"]);
+    const reading = files.filter((f) => /\b(?:HP_WAYS|waysOf)\b/.test(f.text)).map((f) => f.path);
+    // The strip asks only whether they fit on one line.
+    assert.deepEqual(reading, ["client/canvas/barButtons.ts", "client/features/tokens/HpSection.tsx", "client/features/tokens/hpInput.ts"]);
+    const entry = files.find((f) => f.path === "client/features/tokens/HpSection.tsx")!.text;
+    assert.equal([...entry.matchAll(/<Choose\w+<HpMode>/g)].length, 2, "the frame, and the strip's one box for it");
+    assert.equal(files.filter((f) => /<Choose\w+<HpMode>/.test(f.text)).length, 1);
   });
 });

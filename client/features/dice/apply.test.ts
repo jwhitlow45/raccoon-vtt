@@ -336,7 +336,7 @@ describe("once per creature", () => {
     const all = t.entry("g3", "g2", "g1");
     assert.equal(all.apply(2_000), false);
     assert.equal(t.sent.length, 3);
-    assert.equal(all.words(), "Already applied to Goblin Warrior 1. Already applying to Goblin Warrior 2. This may have happened to Bree. Check Chat. Press Damage again to send it anyway.");
+    assert.equal(all.words(), "Already applied to Goblin Warrior 1. Already applying to Goblin Warrior 2. This may have happened to Bree. Check Chat. Press Apply again to send it anyway.");
     assert.equal(all.apply(2_000 + PRESS_AGAIN_MS - 1), false, "a double tap is one press");
     assert.equal(all.apply(2_000 + PRESS_AGAIN_MS), true);
     assert.deepEqual(t.sent.slice(3).map((s) => (s.op as { target: { tokenId: string } }).target.tokenId), ["g3", "g2", "g1"]);

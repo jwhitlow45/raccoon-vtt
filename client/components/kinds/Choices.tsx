@@ -1,12 +1,13 @@
 import { Fragment, useId, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { spokenWords, tabKeyIndex } from "../../lib/a11y.ts";
-import { CHECK, CHECK_ROOM, GAPS } from "../../lib/kindLooks.ts";
+import { CHECK, CHECK_ROOM, GAPS, type EffectName } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import { useHeld } from "../Held.tsx";
 import { Icon } from "../Icon.tsx";
 import { useMeasuring } from "../measuring.ts";
 import { addsWords, useTooltip } from "../Tooltip.tsx";
-import { framed, lookless, LOOKS, PARTS, wear } from "./look.ts";
+import { CHOICE_SIDES, widthOf } from "./choiceLine.ts";
+import { EFFECT_LOOKS, framed, lookless, LOOKS, PARTS, wear } from "./look.ts";
 import { Words, type OwnProps, type Why } from "./Press.tsx";
 import { signHang, SIGNS, type OwnIcon } from "./signs.ts";
 
@@ -77,6 +78,8 @@ export type Choice<V extends string | number> = {
   alone?: boolean;
   /** What it does in more words, as a tooltip and in the name. */
   title?: string;
+  /** The pick hurts somebody or heals them, so its ring and its tint take that color (lib/kindLooks.ts effectLooks). */
+  effect?: EffectName;
   disabled?: boolean;
   search?: string;
 };
@@ -102,10 +105,10 @@ function joinedAt(index: number, count: number): CSSProperties {
  * would break. Leave it out where one must.
  *
  * `fill` spreads the choices over the column in equal parts. Too narrow for
- * their words, four go two by two and six three by three. Two, three or five
- * take the widths of their own words then, and only where that line is too
- * narrow as well they stand one under the other, never two over one.
- * Narrower still, so do four and six.
+ * their words, each takes the width of its own words. Only where that line is
+ * too narrow as well four go two by two and six three by three, and two, three
+ * or five stand one under the other, never two over one. Narrower still, so
+ * do four and six.
  *
  * Native radios lie unseen over their choices, so the browser gives the
  * group its one Tab stop, its arrow keys and its words for a screen reader.
@@ -153,7 +156,7 @@ function Option<V extends string | number>(props: { choice: Choice<V>; group: st
   const { choice, picked, onClear } = props;
   const off = props.held || choice.disabled === true;
   const alone = choice.alone === true && choice.icon !== undefined;
-  const { style, ...marks } = wear(onClear ? "chooseApart" : "choose", off ? (picked ? "offChosen" : "off") : picked ? "chosen" : "rest");
+  const { style, ...marks } = wear(onClear ? "chooseApart" : "choose", off ? (picked ? "offChosen" : "off") : picked ? "chosen" : "rest", choice.effect && EFFECT_LOOKS[choice.effect]);
   const name = alone ? (choice.title ?? choice.label) : optionName(choice);
   const tooltip = useTooltip(choice.title ?? choice.label, { describes: addsWords(choice.title, name) });
   return (
@@ -193,48 +196,24 @@ function Option<V extends string | number>(props: { choice: Choice<V>; group: st
 const PER_LINE: Readonly<Record<number, readonly number[]>> = { 4: [2, 1], 6: [3, 2, 1] };
 
 /**
- * The widths of Inter's letters in `ch`, the width of its zero, in the
- * weight of a control's words. An "i" is a third of an "m", so one width for
- * all letters put short choices on two lines that had room on one.
- */
-const LETTERS: readonly (readonly [letters: string, width: number])[] = [
-  [" ijlI", 0.42],
-  ["frt.,:;!'|()[]/", 0.61],
-  ["abcdeghknopqsuvxyz", 0.96],
-  ["0123456789BEFJLPRSTZ&+-?", 1.02],
-  ["ACDGHKNOQUVXY", 1.18],
-  ["mw", 1.37],
-];
-/** Of any other letter: a wide one's. */
-const WIDEST = 1.6;
-
-/** A label's width in `ch`, 2 to 10% more than its letters take. Known without a look at the page, so the choices never stand one way first and another way then. An accent adds nothing to its letter. */
-function widthOf(label: string): number {
-  return [...label.normalize("NFD").replace(/\p{M}/gu, "")].reduce((sum, letter) => sum + (LETTERS.find(([letters]) => letters.includes(letter))?.[1] ?? WIDEST), 0);
-}
-
-/**
  * An equal share of the row, or of a shorter one when the row can't hold
  * every choice in one line. Below the width all need together, the basis
  * turns from nothing into more than the row, so the choices wrap all at
  * once, and `maxWidth` says how many share a line. It lets go of each count
  * in the same way below the width that count needs.
  *
- * Two, three or five have no such shorter line, so before they stand one
- * under the other each takes the width of its own words, and one long name
- * among short ones ("Hex columns") costs no lines.
+ * Before that each takes the width of its own words, so one long name among
+ * short ones ("Hex columns", or "Temp HP" beside "Set") costs no lines.
  */
 function shareOf<V extends string | number>(choices: readonly Choice<V>[], own: Choice<V>): CSSProperties {
   const count = choices.length;
-  const sides = 2 * theme.space(3) + 2 + (choices.some((c) => c.icon) ? theme.icon.sm + theme.space(2) : 0);
+  const sides = CHOICE_SIDES + (choices.some((c) => c.icon) ? theme.icon.sm + theme.space(2) : 0);
   const room = (letters: number) => `max(${theme.touch}px, ${letters}ch + ${sides}px)`;
   const wide = (c: Choice<V>) => (c.alone ? 0 : widthOf(c.label));
   const each = room(Math.max(...choices.map(wide)));
-  const perLine = PER_LINE[count];
   // Each count but the last holds until its own line is too narrow for it.
-  const shares = (perLine ?? [1]).map((n, i, all) => (i === 0 ? `${100 / n}%` : `min(${100 / n}%, (${all[i - 1]} * ${each} - 100%) * 999)`));
-  const equal = `(${count} * ${each} - 100%) * 999`;
-  const basis = perLine ? equal : `min(${room(wide(own))}, ${equal}), (${choices.map((c) => room(wide(c))).join(" + ")} - 100%) * 999`;
+  const shares = (PER_LINE[count] ?? [1]).map((n, i, all) => (i === 0 ? `${100 / n}%` : `min(${100 / n}%, (${all[i - 1]} * ${each} - 100%) * 999)`));
+  const basis = `min(${room(wide(own))}, (${count} * ${each} - 100%) * 999), (${choices.map((c) => room(wide(c))).join(" + ")} - 100%) * 999`;
   return { flex: `1 1 max(0px, ${basis})`, minWidth: 0, maxWidth: `max(${shares.join(", ")})` };
 }
 

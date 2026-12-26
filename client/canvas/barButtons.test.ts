@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { barButtons, barCapacity, barShort, CLIMB_ICON, critSent, groupRestButtons, isCompanion, moreHolds, restButtons, headHoldsCrit, restFit, restHeadButtons, restStatus, SPAN_SHORT_BAR_PX, type BarButtonInput, type BarRoom, type EntryStatus, type RestFit, type RestStatusInput } from "./barButtons.ts";
+import { barButtons, barCapacity, barShort, CLIMB_ICON, critSent, groupRestButtons, isCompanion, moreHolds, restButtons, headHoldsCrit, restFit, restHeadButtons, REST_FIELD_ROOM, restStatus, waysForm, SPAN_SHORT_BAR_PX, type BarButtonInput, type BarRoom, type EntryStatus, type RestFit, type RestStatusInput } from "./barButtons.ts";
 import { deadCase, type HpTarget } from "../features/tokens/groupHp.ts";
 import { parseHpInput } from "../features/tokens/hpInput.ts";
 import { DEFAULT_SPOT, freeArea, placeBar, spanRoomAtWorst, type Chrome } from "./barDock.ts";
@@ -170,7 +170,7 @@ describe("a short bar", () => {
     assert.equal(barShort(desk(800, null)), false);
   });
 
-  test("a spanning bar is short or not by the screen alone, wherever its token stands, from the room a token mid-screen leaves, so Damage keeps one place in view", () => {
+  test("a spanning bar is short or not by the screen alone, wherever its token stands, from the room a token mid-screen leaves, so the HP entry's ways keep one place in view", () => {
     // Phones held upright, with a notch and a home bar, out of a fight and with the 48 px turn band.
     const cases = [
       { width: 390, height: 844, band: 0, short: false, label: "390 x 844" },
@@ -193,8 +193,8 @@ describe("a short bar", () => {
         assert.deepEqual(placeBar({ ...room(y), height: Number.POSITIVE_INFINITY }), mid, `${c.label}: a token at ${y} moved the strip`);
       }
       assert.equal(capacity, c.height - (52 + 47 + c.band) - 94 - 16 - 128, `${c.label}: the expanded reach`);
-      // Where it is full, that least room still shows the full layout's Apply.
-      if (!c.short) assert.ok(capacity >= SPAN_SHORT_BAR_PX, `${c.label}: ${capacity} px leaves Apply out of view`);
+      // Where it is full, that least room still shows the full layout's four ways.
+      if (!c.short) assert.ok(capacity >= SPAN_SHORT_BAR_PX, `${c.label}: ${capacity} px leaves the ways out of view`);
     }
   });
 
@@ -210,76 +210,86 @@ describe("a short bar", () => {
 });
 
 /*
- * The strip's drawn widths in layout px at 100% (docs/design/design-v1-bar-compact.md
- * Appendix B.2). The lead is the toggle, Apply and their two 4 px gaps, its
- * field counted apart at its 56 px least: 174 in all.
+ * The strip's drawn widths in layout px at 100%. The lead is Apply and its
+ * gap, with the ways in a row of their own over it, and its field is counted
+ * apart at the 120 px the row leaves it: 190 in all.
  */
-const DRAWN = { mode: 118, crit: 51, roll: 51, useRoll: 65, uses: 60, details: 72, hidden: 98, conditions: 99, multiSelect: 108, door: 121, undoMove: 44 } as const;
+const DRAWN = { mode: 70, crit: 51, roll: 73, useRoll: 65, uses: 60, details: 72, hidden: 98, conditions: 123, multiSelect: 108, door: 121, undoMove: 44 } as const;
 const GAP = 4;
-const FIELD_MIN = 56;
-/** The quick row's inner width at each phone (B.2). */
-const INNER = { p390: 348, p375: 333, p440: 398, p320at130: 205, p390at130: 258, p320: 278 } as const;
+const FIELD = REST_FIELD_ROOM;
+/** The quick row's inner width at each phone. */
+const INNER = { p390: 348, p375: 333, p360: 318, p440: 398, p320at130: 205, p390at130: 258, p320: 278 } as const;
 const pick = (...ids: (keyof typeof DRAWN)[]) => Object.fromEntries(ids.map((id) => [id, DRAWN[id]]));
 
 describe("the resting strip's quick row (docs/design/design-v1-bar-compact.md 3.3)", () => {
-  test("the measured fits of B.2 for the DM or an owner on a creature with HP, at the six phone sizes", () => {
+  test("beside the field and Apply, Conditions stands with its word down to a 360 px phone, and Roll from 440", () => {
     const owner = pick("mode", "conditions", "roll", "multiSelect");
-    assert.deepEqual(restFit(owner, INNER.p390, GAP, FIELD_MIN), ["mode", "conditions", "roll"]);
-    assert.deepEqual(restFit(owner, INNER.p375, GAP, FIELD_MIN), ["mode", "conditions", "roll"]);
-    assert.deepEqual(restFit({ ...owner, uses: DRAWN.uses }, INNER.p440, GAP, FIELD_MIN), ["mode", "conditions", "roll", "uses"]);
-    assert.deepEqual(restFit(owner, INNER.p320at130, GAP, FIELD_MIN), ["mode"]);
-    // Conditions (99) is skipped, and Roll after it still fits.
-    assert.deepEqual(restFit(owner, INNER.p390at130, GAP, FIELD_MIN), ["mode", "roll"]);
-    assert.deepEqual(restFit(owner, INNER.p320, GAP, FIELD_MIN), ["mode", "conditions"]);
+    for (const room of [INNER.p390, INNER.p375, INNER.p360]) assert.deepEqual(restFit(owner, room, GAP, FIELD), ["mode", "conditions"], `${room}`);
+    assert.deepEqual(restFit({ ...owner, uses: DRAWN.uses }, INNER.p440, GAP, FIELD), ["mode", "conditions", "roll"]);
+    assert.deepEqual(restFit(owner, INNER.p320at130, GAP, FIELD), ["mode"]);
+    assert.deepEqual(restFit(owner, INNER.p390at130, GAP, FIELD), ["mode"]);
+    // Conditions (123) is skipped, and Roll after it still fits.
+    assert.deepEqual(restFit(owner, INNER.p320, GAP, FIELD), ["mode", "roll"]);
+    // One row for everything: the box that picks the way stands in the lead, with its word at 390 and its sign at 320.
+    assert.deepEqual(restFit({ ...owner, mode: 70 + 104 }, INNER.p390, GAP, FIELD), ["mode"]);
+    assert.deepEqual(restFit({ ...owner, mode: 70 + 61 }, INNER.p320at130, GAP, FIELD), ["mode"]);
+  });
+
+  test("the field has room for damage with its type wherever anything stands after Apply", () => {
+    for (const room of Object.values(INNER)) {
+      const shown = restFit(pick("mode", "crit", "useRoll", "conditions", "undoMove", "roll", "uses", "multiSelect", "hidden"), room, GAP, FIELD);
+      const others = shown.filter((id) => id !== "mode").reduce((sum, id) => sum + DRAWN[id as keyof typeof DRAWN] + GAP, 0);
+      const field = room - DRAWN.mode - others;
+      assert.ok(shown.length === 1 || field >= 120, `${room}: ${field} px beside ${shown.join(", ")}`);
+    }
   });
 
   test("fitting goes by its own order, apart from the order shown: Crit and Conditions before Roll's place, then Use 9, Multi-select, Uses, Hidden and Details", () => {
     const all = pick("mode", "crit", "useRoll", "conditions", "roll", "multiSelect", "uses", "hidden", "details");
-    // At 0 HP: Crit comes before Conditions, and Roll no longer fits at 390.
-    assert.deepEqual(restFit(pick("mode", "crit", "conditions", "roll"), INNER.p390, GAP, FIELD_MIN), ["mode", "crit", "conditions"]);
-    assert.deepEqual(restFit(pick("mode", "crit", "conditions", "roll"), INNER.p440, GAP, FIELD_MIN), ["mode", "crit", "conditions", "roll"]);
+    // At 0 HP Crit comes before Conditions, and Roll fits after neither.
+    assert.deepEqual(restFit(pick("mode", "crit", "conditions", "roll"), INNER.p390, GAP, FIELD), ["mode", "crit", "roll"]);
+    assert.deepEqual(restFit(pick("mode", "crit", "conditions", "roll"), INNER.p440, GAP, FIELD), ["mode", "crit", "conditions"]);
     // Use 9 shows before Conditions but fits after Roll: a room that takes only one of them keeps Conditions and Roll.
-    assert.deepEqual(restFit(pick("mode", "useRoll", "conditions", "roll"), 340, GAP, FIELD_MIN), ["mode", "conditions", "roll"]);
-    assert.deepEqual(restFit(pick("mode", "useRoll", "conditions", "roll"), 401, GAP, FIELD_MIN), ["mode", "useRoll", "conditions", "roll"]);
+    assert.deepEqual(restFit(pick("mode", "useRoll", "conditions", "roll"), 394, GAP, FIELD), ["mode", "conditions", "roll"]);
+    assert.deepEqual(restFit(pick("mode", "useRoll", "conditions", "roll"), 463, GAP, FIELD), ["mode", "useRoll", "conditions", "roll"]);
     // With room for all, every candidate shows, in the order shown.
-    assert.deepEqual(restFit(all, 2000, GAP, FIELD_MIN), ["mode", "crit", "useRoll", "conditions", "roll", "multiSelect", "uses", "hidden", "details"]);
+    assert.deepEqual(restFit(all, 2000, GAP, FIELD), ["mode", "crit", "useRoll", "conditions", "roll", "multiSelect", "uses", "hidden", "details"]);
   });
 
   test("a passing action takes Roll's place where it fits whole there, and never puts Conditions out", () => {
-    // Undo move as its 44 px arrow, at 390 and 375 (D-261024-12).
+    // Undo move as its 44 px arrow (D-261024-12).
     const undo = pick("mode", "conditions", "undoMove", "roll", "multiSelect");
-    assert.deepEqual(restFit(undo, INNER.p390, GAP, FIELD_MIN), ["mode", "conditions", "undoMove"]);
-    assert.deepEqual(restFit(undo, INNER.p375, GAP, FIELD_MIN), ["mode", "conditions", "undoMove"]);
-    // Doesn't count (121) does not fit Roll's place at 390, so Roll stays.
-    assert.deepEqual(restFit(pick("mode", "conditions", "door", "roll"), INNER.p390, GAP, FIELD_MIN), ["mode", "conditions", "roll"]);
+    assert.deepEqual(restFit(undo, INNER.p440, GAP, FIELD), ["mode", "conditions", "undoMove"]);
+    assert.deepEqual(restFit(undo, INNER.p390, GAP, FIELD), ["mode", "conditions"], "then it stands in the header");
+    // Doesn't count (121) does not fit Roll's place at 440, so Roll stays.
+    assert.deepEqual(restFit(pick("mode", "conditions", "door", "roll"), INNER.p440, GAP, FIELD), ["mode", "conditions", "roll"]);
     // Nothing fits after the lead at 320 x 568 at 130%: Undo move waits behind Expand.
-    assert.deepEqual(restFit(undo, INNER.p320at130, GAP, FIELD_MIN), ["mode"]);
+    assert.deepEqual(restFit(undo, INNER.p320at130, GAP, FIELD), ["mode"]);
     // Only the first passing action is offered the place: the door never stands in for an Undo move that does not fit.
-    assert.deepEqual(restFit({ ...pick("mode", "conditions", "roll"), undoMove: 103, door: 40 }, INNER.p375, GAP, FIELD_MIN), ["mode", "conditions", "roll"]);
+    assert.deepEqual(restFit({ ...pick("mode", "conditions", "roll"), undoMove: 103, door: 40 }, INNER.p440, GAP, FIELD), ["mode", "conditions", "roll"]);
     // With no Roll, as for a player on another's creature, the passing action still takes the place.
-    assert.deepEqual(restFit(pick("undoMove", "multiSelect", "details"), INNER.p390, GAP, FIELD_MIN), ["undoMove", "multiSelect", "details"]);
+    assert.deepEqual(restFit(pick("undoMove", "multiSelect", "details"), INNER.p390, GAP, FIELD), ["undoMove", "multiSelect", "details"]);
     // Whatever passes, Conditions shows wherever it does without one.
     for (const room of Object.values(INNER)) {
       for (const passing of ["undoMove", "door"] as const) {
-        const without = restFit(pick("mode", "crit", "conditions", "roll"), room, GAP, FIELD_MIN).includes("conditions");
-        assert.equal(restFit(pick("mode", "crit", "conditions", passing, "roll"), room, GAP, FIELD_MIN).includes("conditions"), without, `${passing} at ${room}`);
+        const without = restFit(pick("mode", "crit", "conditions", "roll"), room, GAP, FIELD).includes("conditions");
+        assert.equal(restFit(pick("mode", "crit", "conditions", passing, "roll"), room, GAP, FIELD).includes("conditions"), without, `${passing} at ${room}`);
       }
     }
   });
 
   test("a passing action the quick row has no room for stands in the header as its icon, and Roll as its word, so each stays one tap away", () => {
-    // The lead with Heal and Damage in words (146), Conditions with its chevron (123) and Roll with its own (73), as drawn.
-    const drawn = { mode: 146, conditions: 123, undoMove: 44, roll: 73 };
+    const drawn = pick("mode", "conditions", "undoMove", "roll");
     const ids = Object.keys(drawn);
     // The strips of a 390 and a 375 px phone, whose header has room for Roll's word.
     for (const [room, width] of [[INNER.p390, 374], [INNER.p375, 359]] as const) {
-      const shown = restFit(drawn, room, GAP, FIELD_MIN);
+      const shown = restFit(drawn, room, GAP, FIELD);
       assert.deepEqual(shown, ["mode", "conditions"], `${room}`);
       assert.deepEqual(restHeadButtons(ids, shown, width), ["undoMove"], `${room}`);
-      const still = restFit({ mode: 146, conditions: 123, roll: 73 }, room, GAP, FIELD_MIN);
+      const still = restFit(pick("mode", "conditions", "roll"), room, GAP, FIELD);
       assert.deepEqual(restHeadButtons(["mode", "conditions", "roll"], still, width), ["roll"], `${room}`);
     }
-    const wide = restFit(drawn, INNER.p440, GAP, FIELD_MIN);
+    const wide = restFit(drawn, INNER.p440, GAP, FIELD);
     assert.deepEqual(wide, ["mode", "conditions", "undoMove"]);
     // The row holds Undo move then, and Roll, whose place it took, stands in the header.
     assert.deepEqual(restHeadButtons(ids, wide, 424), ["roll"]);
@@ -296,15 +306,17 @@ describe("the resting strip's quick row (docs/design/design-v1-bar-compact.md 3.
   });
 
   test("on a narrow phone Conditions comes before Roll: its icon stands in the header down to a 360 px phone at 130%, always next to Expand", () => {
-    const now = { mode: 146, conditions: 123, roll: 73 };
+    const now = pick("mode", "conditions", "roll");
     const ids = Object.keys(now);
     const strip = (phone: number, scale = 1) => {
       const width = phone / scale - 16;
-      const row = restFit(now, width - 26, GAP, FIELD_MIN);
+      const row = restFit(now, width - 26, GAP, FIELD);
       return { row, head: restHeadButtons(ids, row, width) };
     };
-    assert.deepEqual(strip(360), { row: ["mode", "roll"], head: ["conditions"] });
-    assert.deepEqual(strip(320), { row: ["mode"], head: ["conditions"] });
+    assert.deepEqual(strip(390), { row: ["mode", "conditions"], head: ["roll"] });
+    assert.deepEqual(strip(375), { row: ["mode", "conditions"], head: ["roll"] });
+    assert.deepEqual(strip(360), { row: ["mode", "conditions"], head: [] }, "Roll gives way first");
+    assert.deepEqual(strip(320), { row: ["mode", "roll"], head: ["conditions"] });
     assert.deepEqual(strip(390, 1.3), { row: ["mode"], head: ["conditions"] });
     assert.deepEqual(strip(360, 1.3), { row: ["mode"], head: ["conditions"] });
     // A 246 px phone's header would leave the name 66 px.
@@ -318,12 +330,12 @@ describe("the resting strip's quick row (docs/design/design-v1-bar-compact.md 3.
 
   test("at 0 HP a phone keeps the AC under the name and Conditions with its word: Crit stands in the header where the row can't hold both, and Roll gives way", () => {
     // As drawn: Crit 51 px in the row, and in the header 44 an icon and 60 for Roll, each with its gap of 4.
-    const now = { mode: 146, conditions: 123, roll: 73, crit: 51 };
+    const now = pick("mode", "conditions", "roll", "crit");
     const px: Record<string, number> = { crit: 51, conditions: 44, undoMove: 44, roll: 60 };
     const strip = (phone: number, more: Record<string, number> = {}, scale = 1) => {
       const width = phone / scale - 16;
       const widths = { ...now, ...more };
-      const row = restFit(widths, width - 26, GAP, FIELD_MIN, headHoldsCrit(width));
+      const row = restFit(widths, width - 26, GAP, FIELD, headHoldsCrit(width));
       const head = restHeadButtons(Object.keys(widths), row, width);
       const title = width - 26 - 2 * 48 - head.reduce((sum, id) => sum + px[id]! + 4, 0);
       return { row, head, title };
@@ -332,7 +344,8 @@ describe("the resting strip's quick row (docs/design/design-v1-bar-compact.md 3.
     assert.deepEqual(strip(412).head, ["roll", "crit"]);
     assert.deepEqual(strip(440).row, ["mode", "crit", "conditions"], "the row holds both");
     assert.deepEqual(strip(375), { row: ["mode", "conditions"], head: ["crit"], title: 182 });
-    assert.deepEqual([strip(360).row, strip(360).head], [["mode", "crit"], ["conditions"]], "its icon where the row has no room for its word");
+    assert.deepEqual([strip(360).row, strip(360).head], [["mode", "conditions"], ["crit"]]);
+    assert.deepEqual([strip(340).row, strip(340).head], [["mode", "crit"], ["conditions"]], "its icon where the row has no room for its word");
     assert.deepEqual(strip(390, { undoMove: 44 }).head, ["undoMove", "crit"]);
     for (const phone of [360, 375, 390, 402, 412, 430, 440]) {
       for (const more of [{}, { undoMove: 44 }]) {
@@ -349,44 +362,45 @@ describe("the resting strip's quick row (docs/design/design-v1-bar-compact.md 3.
   test("Go up takes Roll's place with its words where they fit, else as its icon alone, and at 320 x 568 at 130% waits behind Expand (docs/design/design-v1-floors.md phase 2, 6.2, Appendix)", () => {
     // Its words with the stairwell drawn 90 px wide, its icon 44 px, as measured on the prototype.
     const climb = { ...pick("mode", "conditions", "roll", "multiSelect"), climb: 90, [CLIMB_ICON]: 44 };
-    assert.deepEqual(restFit(climb, INNER.p390, GAP, FIELD_MIN), ["mode", "conditions", CLIMB_ICON]);
-    assert.deepEqual(restFit(climb, INNER.p440, GAP, FIELD_MIN), ["mode", "conditions", "climb"]);
-    assert.deepEqual(restFit(climb, INNER.p320at130, GAP, FIELD_MIN), ["mode"]);
+    assert.deepEqual(restFit(climb, 411, GAP, FIELD), ["mode", "conditions", "climb"]);
+    assert.deepEqual(restFit(climb, INNER.p440, GAP, FIELD), ["mode", "conditions", CLIMB_ICON]);
+    assert.deepEqual(restFit(climb, INNER.p390, GAP, FIELD), ["mode", "conditions"], "then the header has it");
+    assert.deepEqual(restFit(climb, INNER.p320at130, GAP, FIELD), ["mode"]);
     // Before Undo move: only the first passing action is offered the place, in either form.
-    assert.deepEqual(restFit({ ...climb, undoMove: 44 }, INNER.p390, GAP, FIELD_MIN), ["mode", "conditions", CLIMB_ICON]);
+    assert.deepEqual(restFit({ ...climb, undoMove: 44 }, INNER.p440, GAP, FIELD), ["mode", "conditions", CLIMB_ICON]);
     // Neither form fits: Roll keeps its place.
-    assert.deepEqual(restFit({ ...climb, [CLIMB_ICON]: 70 }, INNER.p390, GAP, FIELD_MIN), ["mode", "conditions", "roll"]);
+    assert.deepEqual(restFit({ ...climb, [CLIMB_ICON]: 80 }, INNER.p440, GAP, FIELD), ["mode", "conditions", "roll"]);
     assert.deepEqual(restButtons({ ...OWNER, lead: true, climb: true }), ["mode", "conditions", "climb", CLIMB_ICON, "roll", "multiSelect"]);
   });
 
   test("one that does not fit is skipped, and a narrower one after it may still fit", () => {
-    // At 440, Multi-select (108) does not fit the 66 px Roll leaves, and Uses (60) does.
-    assert.deepEqual(restFit(pick("mode", "conditions", "roll", "multiSelect", "uses"), INNER.p440, GAP, FIELD_MIN), ["mode", "conditions", "roll", "uses"]);
-    // The DM on the barrel at 375: Conditions, Doesn't count in Roll's place, then Hidden in the room Multi-select leaves.
-    assert.deepEqual(restFit({ ...pick("conditions", "roll", "multiSelect", "hidden", "details"), door: 121 }, INNER.p375, GAP, FIELD_MIN), ["conditions", "door", "hidden"]);
+    // Multi-select (108) does not fit the 66 px Roll leaves, and Uses (60) does.
+    assert.deepEqual(restFit(pick("mode", "conditions", "roll", "multiSelect", "uses"), 460, GAP, FIELD), ["mode", "conditions", "roll", "uses"]);
+    // The DM on a barrel, with no lead: Conditions, Doesn't count in Roll's place, then Hidden in the room Multi-select leaves.
+    assert.deepEqual(restFit(pick("conditions", "roll", "multiSelect", "hidden", "details", "door"), 352, GAP, FIELD), ["conditions", "door", "hidden"]);
   });
 
-  test("the field counts at its 56 px least: at 72, Roll no longer fits at 375 (R14)", () => {
+  test("a field with less room would let Roll in again, and hold a number alone", () => {
     const owner = pick("mode", "conditions", "roll");
-    assert.deepEqual(restFit(owner, INNER.p375, GAP, FIELD_MIN), ["mode", "conditions", "roll"]);
-    assert.deepEqual(restFit(owner, INNER.p375, GAP, 72), ["mode", "conditions"]);
+    assert.deepEqual(restFit(owner, INNER.p390, GAP, FIELD), ["mode", "conditions"]);
+    assert.deepEqual(restFit(owner, INNER.p390, GAP, 74), ["mode", "conditions", "roll"]);
   });
 
   test("a candidate fits whole or not at all, gaps counted between candidates only", () => {
-    // 174 + 4 + 99 + 4 + 51 = 332.
+    // 190 + 4 + 123 + 4 + 73 = 394.
     const owner = pick("mode", "conditions", "roll");
-    assert.deepEqual(restFit(owner, 332, GAP, FIELD_MIN), ["mode", "conditions", "roll"]);
-    assert.deepEqual(restFit(owner, 331.9, GAP, FIELD_MIN), ["mode", "conditions"]);
+    assert.deepEqual(restFit(owner, 394, GAP, FIELD), ["mode", "conditions", "roll"]);
+    assert.deepEqual(restFit(owner, 393.9, GAP, FIELD), ["mode", "conditions"]);
     // With no lead, the first candidate takes no gap before it.
-    assert.deepEqual(restFit(pick("multiSelect"), 108, GAP, FIELD_MIN), ["multiSelect"]);
-    assert.deepEqual(restFit(pick("multiSelect"), 107.9, GAP, FIELD_MIN), []);
+    assert.deepEqual(restFit(pick("multiSelect"), 108, GAP, FIELD), ["multiSelect"]);
+    assert.deepEqual(restFit(pick("multiSelect"), 107.9, GAP, FIELD), []);
   });
 
   test("no room: the lead alone shows, its field giving up room, and with no lead nothing does", () => {
-    assert.deepEqual(restFit(pick("mode", "conditions", "roll"), 100, GAP, FIELD_MIN), ["mode"]);
-    assert.deepEqual(restFit(pick("mode", "conditions", "roll"), 0, GAP, FIELD_MIN), ["mode"]);
-    assert.deepEqual(restFit(pick("conditions", "roll", "multiSelect"), 0, GAP, FIELD_MIN), []);
-    assert.deepEqual(restFit({}, INNER.p390, GAP, FIELD_MIN), []);
+    assert.deepEqual(restFit(pick("mode", "conditions", "roll"), 100, GAP, FIELD), ["mode"]);
+    assert.deepEqual(restFit(pick("mode", "conditions", "roll"), 0, GAP, FIELD), ["mode"]);
+    assert.deepEqual(restFit(pick("conditions", "roll", "multiSelect"), 0, GAP, FIELD), []);
+    assert.deepEqual(restFit({}, INNER.p390, GAP, FIELD), []);
   });
 
   test("End turn fits right after the lead, before Crit and Conditions, and shows at the row's end (docs/design/design-v1-qol.md 3, Q6)", () => {
@@ -402,20 +416,46 @@ describe("the resting strip's quick row (docs/design/design-v1-bar-compact.md 3.
   });
 
   test("an id the strip does not know fits after the known ones, in the order given", () => {
-    assert.deepEqual(restFit({ mode: 118, extra: 40, conditions: 99, other: 30 }, 360, GAP, FIELD_MIN), ["mode", "conditions", "extra", "other"]);
+    assert.deepEqual(restFit({ mode: 118, extra: 40, conditions: 99, other: 30 }, 424, GAP, FIELD), ["mode", "conditions", "extra", "other"]);
     // It never takes room from a known one: here only Conditions fits after the lead.
-    assert.deepEqual(restFit({ extra: 60, mode: 118, conditions: 99 }, 280, GAP, FIELD_MIN), ["mode", "conditions"]);
+    assert.deepEqual(restFit({ extra: 60, mode: 118, conditions: 99 }, 344, GAP, FIELD), ["mode", "conditions"]);
+  });
+});
+
+describe("how the strip shows which way a number goes (waysForm)", () => {
+  /** A zero of a control's words, as Inter draws it. */
+  const ZERO = () => 9.24;
+  const strip = (width: number, height: number, scale = 1, foot = 0, access: "all" | "relative" = "all") => {
+    const layout = { width: width / scale, height: height / scale };
+    return waysForm({ layout, free: { left: 8, top: 60, width: layout.width - 16, height: layout.height - 128 - foot }, access }, ZERO);
+  };
+
+  test("the four stand in their frame on every usual phone, and one box opens them only where they don't fit on one line", () => {
+    for (const [width, height] of [[320, 568], [360, 740], [375, 667], [390, 844], [440, 956]] as const) assert.equal(strip(width, height), "frame", `${width} x ${height}`);
+    assert.equal(strip(390, 844, 1.15), "frame");
+    assert.equal(strip(360, 740, 1.3), "sign");
+    assert.equal(strip(320, 568, 1.3), "sign");
+  });
+
+  test("two ways need less room", () => {
+    assert.equal(strip(320, 740, 1.3, 0, "relative"), "frame");
+  });
+
+  test("where the taller strip would leave nothing for Expand, as over a tall roll card, the box takes its place", () => {
+    assert.equal(strip(390, 844, 1, 240), "frame");
+    assert.equal(strip(390, 844, 1, 420), "word");
+    assert.equal(strip(320, 740, 1, 330), "sign");
   });
 });
 
 describe("a quick row candidate that draws nothing", () => {
   test("is left out, so an empty passing action never takes Roll's place", () => {
     // A door button with no door in reach, or Doesn't count on a resize's leg, draws nothing.
-    assert.deepEqual(restFit({ ...pick("mode", "conditions", "roll"), door: 0 }, INNER.p375, GAP, FIELD_MIN), ["mode", "conditions", "roll"]);
-    assert.deepEqual(restFit({ ...pick("mode", "conditions", "roll"), undoMove: 0, door: 60 }, INNER.p390, GAP, FIELD_MIN), ["mode", "conditions", "door"]);
-    assert.deepEqual(restFit({ multiSelect: 0, details: 72 }, INNER.p390, GAP, FIELD_MIN), ["details"]);
+    assert.deepEqual(restFit({ ...pick("mode", "conditions", "roll"), door: 0 }, INNER.p440, GAP, FIELD), ["mode", "conditions", "roll"]);
+    assert.deepEqual(restFit({ ...pick("mode", "conditions", "roll"), undoMove: 0, door: 60 }, INNER.p440, GAP, FIELD), ["mode", "conditions", "door"]);
+    assert.deepEqual(restFit({ multiSelect: 0, details: 72 }, INNER.p390, GAP, FIELD), ["details"]);
     // The lead shows whatever its measure.
-    assert.deepEqual(restFit({ mode: 0 }, INNER.p390, GAP, FIELD_MIN), ["mode"]);
+    assert.deepEqual(restFit({ mode: 0 }, INNER.p390, GAP, FIELD), ["mode"]);
   });
 });
 
@@ -601,13 +641,6 @@ describe("the strip's status line (docs/design/design-v1-bar-compact.md 3.3)", (
       const crit = critSent({ crit: true, atZero: true, mode: "heal", preview });
       assert.equal(said({ preview: preview?.ok ? preview.summary : null, typed: preview !== null, crit }).includes("Critical Hit"), false);
     }
-  });
-
-  test("beside a rolled heal, a kept crit that Damage would send is named while the Crit toggle is not in the row", () => {
-    const heal = { preview: "Heal 7", typed: true, critBeside: true };
-    assert.equal(said(heal), "Heal 7. Damage is a Critical Hit");
-    assert.equal(said({ ...heal, critInRow: true }), "Heal 7");
-    assert.equal(said({ ...heal, preview: null, dead: { kind: "healMany", count: 1 }, left: ["Goblin 2"] }), "Healing does nothing to the 1 dead. Leaves out Goblin 2. Damage is a Critical Hit.");
   });
 
   test("a group's preview names whom it leaves out, after the crit, and its standing note shows with the field empty", () => {

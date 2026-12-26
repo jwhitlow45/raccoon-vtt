@@ -583,7 +583,7 @@ export function MapStage(props: {
       const zoomed = sizeInZoomed(viewport, z);
       // A roll card that folds for a held strip leaves the strip on the toolbar (barDock.ts stripSqueezed).
       const restFoot = stripSqueezed({ viewport: zoomed, chrome, foot: dock.foot, held: dock.heldMode === "span" }) ? 0 : dock.foot;
-      return restingBar({ layout, viewport: zoomed, chrome, spot: dock.spot, height: dock.lastHeight, foot: dock.foot, column: dock.column, width: dock.defaultWidth, size: dock.size, resizable: dock.finePointer, heldMode: dock.heldMode, cardAt: dock.cardAt, restFoot, state: dock.expanded ? "expanded" : "rest", expandedHeight: dock.expandedHeight });
+      return restingBar({ layout, viewport: zoomed, chrome, spot: dock.spot, height: dock.lastHeight, foot: dock.foot, column: dock.column, width: dock.defaultWidth, size: dock.size, resizable: dock.finePointer, heldMode: dock.heldMode, cardAt: dock.cardAt, restFoot, ways: dock.stripWays, state: dock.expanded ? "expanded" : "rest", expandedHeight: dock.expandedHeight });
     };
     const bar = source === "fresh" ? resting() : dock.bar ? dock.bar : source === "opening" ? resting() : null;
     if (!bar) return null;

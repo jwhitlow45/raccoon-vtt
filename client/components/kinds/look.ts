@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { kindLooks, kindParts, type KindColors, type KindLook, type KindName, type KindState, type StateLook } from "../../lib/kindLooks.ts";
+import { effectLooks, kindLooks, kindParts, type KindColors, type KindLook, type KindName, type KindState, type StateLook } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import { EDGE_SHADOW, FOCUS_ON_ACCENT } from "../looks.ts";
 
@@ -8,7 +8,7 @@ import { EDGE_SHADOW, FOCUS_ON_ACCENT } from "../looks.ts";
  * them on an element. The colors are CSS variables, so a change of theme or
  * of a member's color restyles every control with no render.
  */
-export const KIND_COLORS: KindColors = {
+export const KIND_COLORS = {
   ground: theme.color.bg,
   fill: theme.color.surfaceRaised,
   patch: theme.color.softFill,
@@ -19,10 +19,13 @@ export const KIND_COLORS: KindColors = {
   off: { words: theme.color.textDisabled, edge: theme.color.border },
   accent: { fill: theme.color.accent, words: theme.color.onAccent, tint: theme.color.accentTint },
   danger: { words: theme.color.dangerText, edge: theme.color.danger, tint: theme.color.dangerTint },
-};
+  effects: { harm: { edge: theme.color.danger, tint: theme.color.dangerTint }, heal: { edge: theme.color.success, tint: theme.color.successTint } },
+} satisfies KindColors;
 
 export const LOOKS = kindLooks(KIND_COLORS);
 export const PARTS = kindParts(KIND_COLORS);
+/** A choice whose pick hurts or heals. */
+export const EFFECT_LOOKS = effectLooks(KIND_COLORS);
 
 /** How far a bin stands from what is tapped often: another control on its line, or a row that goes somewhere. */
 export const BIN_CLEAR = 16;

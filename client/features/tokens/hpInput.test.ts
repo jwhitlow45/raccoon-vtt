@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { clientOpSchema } from "#shared/protocol.ts";
 import { parseParts } from "#shared/rules/typedDamage.ts";
-import { parseHpInput, typedMode, verbOff, withCrit, type HpMode } from "./hpInput.ts";
+import { bareNumber, HP_WAYS, parseHpInput, typedMode, waysOf, withCrit, type HpMode } from "./hpInput.ts";
 
 function change(text: string, mode: HpMode = "damage") {
   const r = parseHpInput(text, mode);
@@ -23,7 +23,7 @@ describe("HP math input", () => {
     assert.deepEqual(change("=20"), { kind: "set", cur: 20 });
   });
 
-  test("a bare number does what the button pressed says, so a phone's number pad is enough", () => {
+  test("a bare number goes the way that is picked, so a phone's number pad is enough", () => {
     assert.deepEqual(change("7", "damage"), { kind: "damage", amount: 7 });
     assert.deepEqual(change("7", "heal"), { kind: "heal", amount: 7 });
     assert.deepEqual(change("7", "set"), { kind: "set", cur: 7 });
@@ -31,7 +31,7 @@ describe("HP math input", () => {
     assert.deepEqual(change("0", "set"), { kind: "set", cur: 0 });
   });
 
-  test("an operator wins over the button", () => {
+  test("an operator wins over the pick", () => {
     assert.deepEqual(change("+5", "damage"), { kind: "heal", amount: 5 });
     assert.deepEqual(change("-5", "heal"), { kind: "damage", amount: 5 });
     assert.deepEqual(change("=5", "temp"), { kind: "set", cur: 5 });
@@ -93,23 +93,31 @@ describe("what the typed text says it does", () => {
     for (const [text, mode] of says) assert.equal(typedMode(text), mode, JSON.stringify(text));
   });
 
-  test("wherever the text parses, what it says is what it does whichever button sends it, so no button can do another's work", () => {
+  test("wherever the text parses, what it does is what it says, or else the pick, so the frame never shows another way than is sent", () => {
     for (const text of ["7", "7+3", "+5", "-3+10", "-7", "10 fire", "-10 fire + 4 cold", "=20", "=20+5", "t5", "temp 12"]) {
-      for (const mode of ["damage", "heal", "set", "temp"] as const) {
-        const parsed = parseHpInput(text, mode);
-        if (verbOff(text, mode) === null) assert.equal(parsed.ok && parsed.change.kind, mode, `${text} by ${mode}`);
-        else if (parsed.ok) assert.equal(parsed.change.kind, typedMode(text), `${text} by ${mode}`);
+      for (const { mode } of HP_WAYS) {
+        const way = typedMode(text) ?? mode;
+        const parsed = parseHpInput(text, way);
+        assert.equal(parsed.ok && parsed.change.kind, way, `${text} with ${mode} picked`);
       }
     }
   });
 
-  test("a button that cannot send what is typed says why", () => {
-    assert.equal(verbOff("  ", "damage"), "Type a number first.");
-    assert.equal(verbOff("+5", "damage"), "What is typed heals.");
-    assert.equal(verbOff("10 fire", "heal"), "What is typed deals damage.");
-    assert.equal(verbOff("=20", "temp"), "What is typed sets HP.");
-    assert.equal(verbOff("t5", "set"), "What is typed gives Temporary HP.");
-    assert.equal(verbOff("abc", "heal"), null, "a press then says what to type");
+  test("without its sign the number stays, so a tap on another way sends the same amount", () => {
+    const bare: [string, string][] = [["7", "7"], [" 7 ", " 7 "], ["7+3", "7+3"], ["", ""], ["abc", "abc"], ["-7", "7"], ["\u22127", "7"], ["+5", "5"], ["-7-3", "10"], ["-3+10", "7"], ["=20", "20"], ["=20+5", "25"], ["t5", "5"], ["T 8", "8"], ["temp 12", "12"], ["t=4", "4"], ["10 fire", "10"], ["10 fire + 4 cold", "14"], ["-10 fire + 4 cold", "14"], ["-", ""], ["=", ""], ["t", ""], ["+abc", "abc"], ["10 lava", "10"], ["10 lava + 5 cold", "10 + 5"], ["2d6 fire", "2d6"]];
+    for (const [text, number] of bare) {
+      assert.equal(bareNumber(text), number, JSON.stringify(text));
+      assert.equal(typedMode(bareNumber(text)), null, `${JSON.stringify(text)} says no way after it`);
+    }
+  });
+});
+
+describe("the ways a number can go", () => {
+  test("their words and their order are the same everywhere, and players who may only deal damage and heal have the first two", () => {
+    assert.deepEqual(HP_WAYS.map((w) => [w.label, w.name ?? w.label]), [["Damage", "Damage"], ["Heal", "Heal"], ["Temp HP", "Temp HP"], ["Set", "Set HP"]]);
+    assert.deepEqual(waysOf("all"), HP_WAYS);
+    assert.deepEqual(waysOf("relative").map((w) => w.mode), ["damage", "heal"]);
+    assert.equal(new Set(HP_WAYS.map((w) => w.sign)).size, HP_WAYS.length);
   });
 });
 

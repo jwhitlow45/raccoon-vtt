@@ -7,12 +7,12 @@ import { hpLess } from "#shared/rules/hp.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
 import { createStore } from "zustand/vanilla";
 import { NUMBER_FIELD_WIDTH } from "../../components/Field.tsx";
-import { Act, Acts, FillIn, Line, Main, Pill, Remove, TickBox, TypeAlone } from "../../components/kinds/index.ts";
+import { Act, Acts, ChooseFolded, ChooseOne, FillIn, Line, Main, Pill, Remove, TickBox, TypeAlone } from "../../components/kinds/index.ts";
 import { Section as PanelSection, SectionLabel } from "../../components/Panel.tsx";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { Tag } from "../../components/Tag.tsx";
 import { refitOn } from "../../components/WholeParts.tsx";
-import { critSent, REST_FIELD_MIN, type EntryStatus } from "../../canvas/barButtons.ts";
+import { critSent, REST_FIELD_MIN, type EntryStatus, type WaysForm } from "../../canvas/barButtons.ts";
 import { measureLabel } from "../../canvas/measureText.ts";
 import { RestRow, type RestItem } from "../../canvas/RestRow.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
@@ -42,11 +42,11 @@ import { useTurnWait } from "../combat/turnWait.ts";
 import { actorOf, openRecord } from "../combat/logic.ts";
 import { useDeathSaveWaits, WAITS_FOR_REGENERATION } from "../combat/state.ts";
 import { damagePreview, deadCase, deadLines, entryOperation, entryRefusal, type HpTarget } from "./groupHp.ts";
-import { applyEntry, editEntry, enterMode, entryFor, fillByChip, fillByUse, hpDraftKey, keptDraft, startEntry, useHpFill, useKeepHpDraft, useKeptHpDraft, type HpDraft, type HpPlace } from "./hpDraft.ts";
+import { applyEntry, editEntry, entryFor, entryWay, fillByChip, fillByUse, hpDraftKey, keptDraft, linkedChip, moveEntry, pickWay, startEntry, useHpFill, useKeepHpDraft, useKeptHpDraft, type HpPlace } from "./hpDraft.ts";
 import { FIELD_HINT, SHORT_HINT, wholeHintFits } from "./entryWords.ts";
 import { whose } from "./companionBlocks.ts";
 import { hpFocusSpot } from "./hpFocusSpot.ts";
-import { critCounts, MAX_HP_AMOUNT, parseHpInput, typedMode, verbOff, type HpMode } from "./hpInput.ts";
+import { MAX_HP_AMOUNT, parseHpInput, typedMode, waysOf, type HpMode } from "./hpInput.ts";
 import { useMaxHpChoice } from "./MaxHpChoice.tsx";
 import { FieldRow, Note, NumberField, Section } from "./ui.tsx";
 
@@ -80,8 +80,10 @@ export function oneTarget(target: ActorTarget, access: HpAccessLevel, atZero: bo
  * carries over as the bar expands and rests.
  */
 export type HpRest = {
-  /** The strip shows: Heal, the field and Damage in one row, with Crit and the newest rolled amount after them, and the feedback in the status line. False while expanded. */
+  /** The strip shows: the field and Apply in one row, with Crit and the newest rolled amount after them, and the feedback in the status line. False while expanded. */
   resting: boolean;
+  /** How it shows the ways then (canvas/barButtons.ts waysForm). */
+  ways: WaysForm;
   /** The strip scrolls (5.4), holding under its quick row whatever the row leaves out. */
   scrolls: boolean;
   /** The bar's own candidates, after the entry's in the quick row. */
@@ -99,27 +101,23 @@ export type HpRest = {
 };
 
 /** A rolled amount the entry offers, and what it does there. */
-type Offer = { chip: HpChip; mode: HpDraft["mode"] };
+type Offer = { chip: HpChip; mode: "damage" | "heal" };
 
-/** What each of the entry's buttons says. The field takes the number before any of them, so a tap on one ends the change. */
-const VERB: Record<HpMode, string> = { damage: "Damage", heal: "Heal", set: "Set HP", temp: "Temp HP" };
-/** The buttons under the field. Damage stands beside it, since it is what most numbers do. */
-const UNDER: readonly HpMode[] = ["heal", "temp", "set"];
-/** What a screen reader hears once Enter no longer deals damage. The solid button says it to the eye. */
+/** What a screen reader hears as typed math or a rolled heal picks another way than damage. The frame shows it to the eye. */
 const ENTER_SAYS: Record<HpMode, string> = { damage: "", heal: "Enter heals.", set: "Enter sets HP.", temp: "Enter gives Temporary HP." };
 
 /**
- * The quick entry: a number, then the button that says what it does, or
- * math typed straight in (`-7`, `+5`, `=20`, `t5`). Enter does what the
- * solid button says: Damage, or Heal while a rolled heal fills the field,
- * or what the typed math says. `relative` access is the room's "players
- * can apply damage" setting, which allows damage and healing only. With
- * several creatures selected, one entry applies to each of them
- * (groupHp.ts).
+ * The quick entry: a frame that says which way the number goes, the field
+ * and Apply, or math typed straight in (`-7`, `+5`, `=20`, `t5`), which
+ * lights its own way in the frame while it stands in the field. So the
+ * frame always says what Apply and Enter will do. `relative` access is the
+ * room's "players can apply damage" setting, which allows damage and
+ * healing only. With several creatures selected, one entry applies to each
+ * of them (groupHp.ts).
  *
- * The field and the buttons are the entry's first two rows, and all that
- * comes and goes with what is typed or rolled stands under them, so no
- * button moves between the number and the tap.
+ * The frame and the field are the entry's first two rows, and all that
+ * comes and goes with what is typed or rolled stands under them, so neither
+ * a way nor Apply moves between the number and the tap.
  */
 export function HpEntry(props: {
   /** One creature, or each of a multi-selection. */
@@ -153,35 +151,35 @@ export function HpEntry(props: {
   const key = hpDraftKey(props.place, props.targets);
   const kept = useKeptHpDraft(key);
   const [held, setEntry] = useState(() => startEntry(kept));
-  // The words of the last press go for good once the entry stands for other creatures, so picking the first ones again asks afresh.
-  useEffect(() => setEntry((now) => entryFor(now, key)), [key]);
+  // The words of the last press go for good once the entry stands for other creatures, so picking the first ones again asks afresh, and so does a way nobody typed a number for.
+  const stoodFor = useRef(key);
+  useLayoutEffect(() => {
+    if (stoodFor.current === key) return;
+    stoodFor.current = key;
+    setEntry((now) => moveEntry(now, key));
+  }, [key]);
   const entry = entryFor(held, key);
   const { text, crit } = entry;
   useTypedText(text, "");
-  const filled = entry.chip ?? null;
   const setCrit = (next: boolean) => setEntry((now) => ({ ...now, crit: next }));
   useKeepHpDraft(key, keptDraft(entry));
-  const enter = enterMode(entry);
-  // Relative access offers no Set HP and no Temp HP, so there Damage keeps the solid look while what was typed is refused.
-  const verbs: readonly HpMode[] = props.access === "all" ? UNDER : ["heal"];
-  const solid = enter === "damage" || verbs.includes(enter) ? enter : "damage";
-  const preview = text.trim() ? parseHpInput(text, enter, filled) : null;
+  const way = entryWay(entry, props.access);
+  const preview = text.trim() ? parseHpInput(text, way, linkedChip(entry, way) ?? null) : null;
   const typedDamage = preview?.ok && preview.change.kind === "damage" && preview.change.parts !== undefined;
   const { dice } = useDiceView(typedDamage ? props.targets.filter((target) => target.access !== "none").map((target) => target.target) : []);
   const damage = preview?.ok ? damagePreview(props.targets, preview.change, dice) : null;
   // At 0 HP and dying or stable, damage can be a critical hit: two failed death saves.
   const atZero = props.targets.some((t) => t.atZero);
-  const showCrit = critCounts(text, atZero);
-  const sendsCrit = critSent({ crit, atZero, mode: enter, preview });
+  const showCrit = atZero && way === "damage";
+  const sendsCrit = critSent({ crit, atZero, mode: way, preview });
   const reach = new Set(props.targets.filter((t) => t.access !== "none").map((t) => t.holder)).size;
   const suffix = reach > 1 ? `, to each of ${reach}` : "";
 
   // Typed math such as =12 may ask for what this viewer cannot send, which shows at once in the summary's place.
   const refusal = preview?.ok ? entryRefusal(props.access, preview.change, props.targets.length) : null;
-  // What will be sent decides the lines on the dead. A bare number goes by any button in view, and the strip has no Set HP.
   const revives = useRoomView((s) => healRevivesDead(s.view?.meta.settings ?? {}));
   const dm = useRoomView((s) => s.you?.role === "dm");
-  const operation = entryOperation(props.access, typedMode(text), preview, { heals: enter === "heal", sets: props.rest?.resting !== true });
+  const operation = entryOperation(props.access, way, preview);
   const lines = deadLines(props.targets, operation, { revives, dm, healingSaid: props.healingSaid });
   // The newest rolled damage and the newest rolled healing, this viewer's own and another's (docs/design/design-v1-roll-options.md 4.3).
   const rolledDamage = useHpChips("damage");
@@ -210,15 +208,15 @@ export function HpEntry(props: {
   }, [fill, take, props.targets]);
 
   const fillFrom = (offer: Offer) => setEntry((now) => fillByUse(now, offer.chip, props.targets, offer.mode));
-  const send = (as: HpMode, at: number, pressed?: HTMLElement) => {
+  const apply = (at: number, pressed?: HTMLElement) => {
     const used = (lineIds: readonly string[]) => {
       markApplied(lineIds);
       props.brief?.onUsed();
     };
-    const next = applyEntry(entry, { env: { actions, applies, markApplied: used }, targets: props.targets, access: props.access, key, at, as });
+    const next = applyEntry(entry, { env: { actions, applies, markApplied: used }, targets: props.targets, access: props.access, key, at });
     setEntry(next.state);
     if (!next.applied) return;
-    // The button pressed goes quiet with the field empty again. The field is where the next amount goes, as after Enter in it.
+    // Apply goes quiet with the field empty again. The field is where the next amount goes, as after Enter in it.
     if (pressed && keyboardFocus(pressed)) field.current?.focus();
     props.onApplied?.();
   };
@@ -234,13 +232,11 @@ export function HpEntry(props: {
   const left = props.targets.filter((t) => t.access === "none").map((t) => t.name);
   const said = {
     error: why,
-    // The strip has one line, so what healing would do to some of a group does not take the place of what Enter does to all of it.
-    dead: operation.kind === "any" && props.targets.some((t) => t.access !== "none" && !t.dead) ? null : deadCase(props.targets, operation, { revives, dm }),
+    dead: deadCase(props.targets, operation, { revives, dm }),
     preview: refusal === null && preview?.ok ? damage ? damage.parts.map((part) => `${part.original !== undefined ? `${part.original} to ` : ""}${part.amount} ${part.label}`).join(" + ") : preview.summary : null,
     defenseWords: damage ? [...damage.defenses.map(defenseSummaryText), ...damage.targets.map((target) => `${target.name}: ${target.amount} damage (${target.defenses.map(defenseSummaryText).join(". ")})`)] : [],
     typed: text.trim() !== "",
     crit: sendsCrit,
-    critBeside: crit && showCrit && !sendsCrit,
     critOffered: showCrit,
     reach,
     left,
@@ -261,17 +257,22 @@ export function HpEntry(props: {
   const wholeHint = useWholeHint(field);
   const onDrawn = props.brief?.onDrawn;
   useLayoutEffect(() => onDrawn?.());
-  const verb = (mode: HpMode) => (
-    <Main key={mode} solid={solid === mode} why={verbOff(text, mode) ?? undefined} onClick={(e) => send(mode, e.timeStamp, e.currentTarget)}>
-      {VERB[mode]}
-    </Main>
-  );
+  const choices = waysOf(props.access).map((w) => ({ value: w.mode, label: w.label, title: w.name, sign: w.sign, effect: w.mode === "damage" ? ("harm" as const) : w.mode === "heal" ? ("heal" as const) : undefined }));
+  const ways = {
+    label: "What the number does",
+    // Typed math this viewer cannot send is no way of the frame, so nothing in it is lit then, and Apply is off.
+    value: choices.some((c) => c.value === way) ? way : null,
+    choices,
+    onChange: (mode: HpMode) => setEntry((now) => pickWay(now, mode)),
+  };
+  // The strip's one box, where the frame has no room for a row of its own.
+  const folds = resting && rest!.ways !== "frame";
   // The strip's own sentences show in its header, so the field is described by the entry's whole ones (3.3).
   const describedBy = [resting ? descriptionId : null, props.describedBy ?? null].filter((id) => id !== null).join(" ") || undefined;
-  // Heal's slot stays in place while it is empty, so the field after it is never mounted afresh.
   const leadParts = (
     <>
-      {resting ? verb("heal") : null}
+      {/* Its place stays while it is empty, so the field after it is never mounted afresh. */}
+      {folds ? <ChooseFolded<HpMode> {...ways} short={rest!.ways === "sign"} /> : null}
       <div style={{ flex: "1 1 0", minWidth: resting ? REST_FIELD_MIN : 0, display: "flex" }}>
         <TypeAlone
           ref={field}
@@ -284,14 +285,16 @@ export function HpEntry(props: {
           inputMode="text"
           enterKeyHint="done"
           autoComplete="off"
-          placeholder={wholeHint ? FIELD_HINT : SHORT_HINT}
+          placeholder={wholeHint && way === "damage" ? FIELD_HINT : SHORT_HINT}
           onChange={(e) => {
             const typed = e.target.value;
             setEntry((now) => editEntry(now, typed));
           }}
         />
       </div>
-      {verb("damage")}
+      <Main why={text.trim() === "" ? "Type a number first." : refusal !== null ? "What is typed can't be sent." : undefined} onClick={(e) => apply(e.timeStamp, e.currentTarget)}>
+        Apply
+      </Main>
     </>
   );
   const lead = <div style={{ display: "flex", gap: theme.space(1), flex: "1 1 auto", minWidth: 0 }}>{leadParts}</div>;
@@ -335,13 +338,13 @@ export function HpEntry(props: {
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (text.trim() && refusal === null) send(enter, e.timeStamp);
+        if (text.trim() && refusal === null) apply(e.timeStamp);
       }}
       style={{ position: "relative", display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1) }}
     >
       <div data-hp-rows="" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1) }}>
+        {folds ? null : <ChooseOne<HpMode> {...ways} fill />}
         {fieldRow}
-        {resting ? null : <div style={{ display: "grid", gridTemplateColumns: `repeat(${verbs.length}, auto)`, gap: theme.space(1) }}>{verbs.map(verb)}</div>}
       </div>
       {brief ? <BriefAmounts offers={offers} onUse={fillFrom} crit={showCrit ? { on: crit, set: setCrit } : null} oneLine={brief.oneLine} /> : null}
       {offered.length > 0 ? (
@@ -380,7 +383,7 @@ export function HpEntry(props: {
         {(resting ? why : entry.told?.words) ?? ""}
       </span>
       <span role="status" data-enter-says="" style={VISUALLY_HIDDEN}>
-        {ENTER_SAYS[solid]}
+        {typedMode(text) !== null || entry.chip ? ENTER_SAYS[way] : ""}
       </span>
     </form>
   );
@@ -436,9 +439,11 @@ function useNewestOfEach(offers: readonly Offer[]): Offer[] {
 /**
  * The rolled amounts and Crit in one line of short buttons, 44 px tall, in
  * the quick band: with more than two, the newest damage and the newest
- * healing. Another member's amount is named, "Use Jake's 42", where the
- * whole line still fits, since two bare numbers do not say whose is whose.
- * Every button's name and tooltip say the roll whole.
+ * healing. One amount alone says what it is, "Use 9 (Longsword damage)".
+ * Beside another, or where that does not fit, another member's is named,
+ * "Use Jake's 42", since two bare numbers do not say whose is whose, and
+ * where the names do not fit either the numbers stand bare. Every button's
+ * name and tooltip say the roll whole.
  */
 function BriefAmounts(props: { offers: readonly Offer[]; onUse(offer: Offer): void; crit: { on: boolean; set(on: boolean): void } | null; oneLine: boolean }) {
   const { crit } = props;
@@ -446,22 +451,25 @@ function BriefAmounts(props: { offers: readonly Offer[]; onUse(offer: Offer): vo
   const offers = props.offers.length > 2 ? each : props.offers;
   const owners = useChipOwners(offers.map((o) => o.chip));
   const line = useRef<HTMLDivElement>(null);
-  const [named, setNamed] = useState(false);
-  const wordsOf = (offer: Offer, whole: boolean) => amountWords(offer, whole ? owners.get(offer.chip.lineId) : null);
-  // The two forms differ by their letters alone, so what the line would need with the names is what it needs now and the letters' difference.
-  const wider = offers.reduce((sum, o) => sum + Math.ceil(measureLabel(wordsOf(o, true), KIND_SIZES.letters) - measureLabel(wordsOf(o, named), KIND_SIZES.letters)), 0);
-  const words = offers.map((o) => wordsOf(o, named)).join("\n");
+  // How much the words say: 0 the bare amounts, 1 with their owners' names, 2 the whole roll.
+  const [says, setSays] = useState(0);
+  const wordsOf = (offer: Offer, much: number) => (much === 2 ? offer.chip.text : amountWords(offer, much === 1 ? owners.get(offer.chip.lineId) : null));
+  const most = offers.length === 1 ? 2 : 1;
+  const now = Math.min(says, most);
+  // The forms differ by their letters alone, so what the line would need with another one is what it needs now and the letters' difference.
+  const wider = Array.from({ length: most + 1 }, (_, much) => offers.reduce((sum, o) => sum + Math.ceil(measureLabel(wordsOf(o, much), KIND_SIZES.letters) - measureLabel(wordsOf(o, now), KIND_SIZES.letters)), 0));
+  const words = offers.map((o) => wordsOf(o, now)).join("\n");
   useLayoutEffect(() => {
     const el = line.current;
     if (!el || typeof ResizeObserver === "undefined") return;
     const fit = () => {
       const boxes = [...el.children] as HTMLElement[];
-      const needs = boxes.reduce((sum, b) => sum + b.offsetWidth, 0) + theme.space(1) * Math.max(0, boxes.length - 1) + wider;
-      if (el.clientWidth > 0) setNamed(needs <= el.clientWidth);
+      const needs = boxes.reduce((sum, b) => sum + b.offsetWidth, 0) + theme.space(1) * Math.max(0, boxes.length - 1);
+      if (el.clientWidth > 0) setSays(Math.max(0, wider.findLastIndex((more) => needs + more <= el.clientWidth)));
     };
     fit();
     return refitOn(el, fit);
-  }, [words, wider, crit === null]);
+  }, [words, wider.join(" "), crit === null]); // eslint-disable-line react-hooks/exhaustive-deps
   if (offers.length === 0 && !crit) return null;
   // Each box is as wide as its words on one line, so none grows a second line where the band must not grow.
   const box: CSSProperties = { display: "flex", flex: "none", maxWidth: props.oneLine ? undefined : "100%" };
@@ -470,8 +478,8 @@ function BriefAmounts(props: { offers: readonly Offer[]; onUse(offer: Offer): vo
       {offers.map((offer) => (
         <div key={offer.chip.lineId} style={box}>
           {/* The whole roll's words after the ones shown, so speech input finds it by either form. */}
-          <FillIn aria-label={offer.chip.text.replace(shortAmount(offer), () => wordsOf(offer, named))} title={offer.chip.text} onClick={() => props.onUse(offer)}>
-            {wordsOf(offer, named)}
+          <FillIn aria-label={now === 2 ? offer.chip.text : offer.chip.text.replace(shortAmount(offer), () => wordsOf(offer, now))} title={offer.chip.text} onClick={() => props.onUse(offer)}>
+            {wordsOf(offer, now)}
           </FillIn>
         </div>
       ))}

@@ -428,7 +428,7 @@ describe("the band sticks", () => {
   });
 
   for (const [what, next] of [["a sheet brought back", { room: 444 }], ["a slots button gone to a line of its own", { room: 523, hpLine: 69 }]] as const)
-    test(`the tap on Damage is not lost to ${what} while an amount was typed: the band lets go after its click`, async () => {
+    test(`the tap on Apply is not lost to ${what} while an amount was typed: the band lets go after its click`, async () => {
       layout = { ...START, room: 523, touch: true };
       const p = await panel({ token: "t1" });
       const field = p.field("HP change", p.band())!;
@@ -437,14 +437,14 @@ describe("the band sticks", () => {
       p.sheet.setAttribute("data-rvtt-sheet", what);
       await p.resize(next);
       assert.ok(p.sticks(), "under the field");
-      const damage = p.button("Damage", p.band())!;
+      const apply = p.button("Apply", p.band())!;
       // As a tap goes: the press, then focus as the finger lifts, then the click.
       page.pointed = true;
-      damage.dispatchEvent(new PageEvent("pointerdown"));
-      damage.focus();
+      apply.dispatchEvent(new PageEvent("pointerdown"));
+      apply.focus();
       await settled();
       assert.ok(p.sticks(), "between the press and its click");
-      damage.dispatchEvent(new PageEvent("click"));
+      apply.dispatchEvent(new PageEvent("click"));
       await settled();
       assert.ok(!p.sticks(), "once the press has ended");
     });
@@ -457,12 +457,12 @@ describe("the band sticks", () => {
     await type("7");
     p.sheet.setAttribute("data-rvtt-sheet", "filled");
     await p.resize({ room: 444 });
-    const damage = p.button("Damage", p.band())!;
-    damage.dispatchEvent(new PageEvent("pointerdown"));
+    const apply = p.button("Apply", p.band())!;
+    apply.dispatchEvent(new PageEvent("pointerdown"));
     field.blur();
     await settled();
     assert.ok(p.sticks(), "between the press and its click");
-    damage.dispatchEvent(new PageEvent("pointercancel"));
+    apply.dispatchEvent(new PageEvent("pointercancel"));
     await settled();
     assert.ok(!p.sticks(), "a press the browser takes for a scroll ends too");
   });
@@ -482,14 +482,14 @@ describe("the band sticks", () => {
     assert.ok(!p.sticks());
   });
 
-  test("Tab from the field to Damage and back holds the band, and Tab out of it lets go", async () => {
+  test("Tab from the field to Apply and back holds the band, and Tab out of it lets go", async () => {
     layout = { ...START, room: 700, touch: true };
     const p = await panel({ token: "t1" });
     const field = p.field("HP change", p.band())!;
     field.focus();
     p.sheet.setAttribute("data-rvtt-sheet", "filled");
     await p.resize({ room: 444 });
-    p.button("Damage", p.band())!.focus();
+    p.button("Apply", p.band())!.focus();
     await settled();
     assert.ok(p.sticks());
     field.focus();
@@ -601,10 +601,10 @@ describe("what shows below the band stays where it is as the band's height chang
         p.scroll(from);
         await p.draws(AMOUNTS);
         const stood = bandTop();
-        await p.presses("Heal", 0);
-        assert.equal(bandTop(), stood, `Heal, from ${from} in ${room}`);
-        await p.presses("Damage", AMOUNTS);
-        assert.equal(bandTop(), stood, `Damage, from ${from} in ${room}`);
+        await p.presses("Apply", 0);
+        assert.equal(bandTop(), stood, `the line gone, from ${from} in ${room}`);
+        await p.presses("Apply", AMOUNTS);
+        assert.equal(bandTop(), stood, `the line back, from ${from} in ${room}`);
         await leave();
       }
   });
@@ -614,17 +614,17 @@ describe("what shows below the band stays where it is as the band's height chang
     layout.under = AMOUNTS;
     const p = await panel({ token: "t1" });
     p.scroll(60);
-    const heal = p.button("Heal", p.band())!;
-    heal.dispatchEvent(new PageEvent("pointerdown"));
+    const apply = p.button("Apply", p.band())!;
+    apply.dispatchEvent(new PageEvent("pointerdown"));
     t.mock.timers.tick(3000);
     await p.frame(0, async () => {
-      heal.dispatchEvent(new PageEvent("click"));
+      apply.dispatchEvent(new PageEvent("click"));
       await settled();
     });
     assert.equal(p.pane.scrollTop, 60);
   });
 
-  test("a used amount takes no focus in Safari, and neither its preview, Damage nor the server's answer to it moves the band", async (t) => {
+  test("a used amount takes no focus in Safari, and neither its preview, Apply nor the server's answer to it moves the band", async (t) => {
     t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
     const p = await panel({ token: "t1" }, DM, { log: [damage(1, "dm", 42, "Fire Bolt damage")] } as never);
     await p.draws(AMOUNTS);
@@ -635,14 +635,14 @@ describe("what shows below the band stays where it is as the band's height chang
     assert.equal(bandTop(), stood, "the preview");
     t.mock.timers.tick(5000);
     await p.draws(AMOUNTS + 48 + 90);
-    assert.equal(bandTop(), stood, "an amount rolled while this one waits for Damage");
+    assert.equal(bandTop(), stood, "an amount rolled while this one waits for Apply");
     assert.ok(p.button(/^Use 42/, p.band()), "it stands while it is in the field");
     await p.frame(AMOUNTS, async () => {
-      p.button("Damage", p.band())!.dispatchEvent(new PageEvent("pointerdown"));
+      p.button("Apply", p.band())!.dispatchEvent(new PageEvent("pointerdown"));
       await p.apply();
     });
     assert.equal(p.button(/^Use 42/, p.band()), null, "its roll is on its way, so it is offered no more");
-    assert.equal(bandTop(), stood, "Damage, with the used amount going");
+    assert.equal(bandTop(), stood, "Apply, with the used amount going");
     t.mock.timers.tick(1500);
     await p.frame(AMOUNTS, () => p.deliver());
     assert.equal(p.button(/^Use 42/, p.band()), null);
@@ -653,7 +653,7 @@ describe("what shows below the band stays where it is as the band's height chang
     assert.equal(below(), content, "and a later change is someone else's again");
   });
 
-  test("an answer to Damage that finds the person below the band moves nothing there", async (t) => {
+  test("an answer to Apply that finds the person below the band moves nothing there", async (t) => {
     t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
     layout.under = AMOUNTS;
     const p = await panel({ token: "t1" }, DM, { log: [damage(1, "dm", 42, "Fire Bolt damage")] } as never);
@@ -661,7 +661,7 @@ describe("what shows below the band stays where it is as the band's height chang
     p.scroll(60);
     await p.presses(/^Use /, AMOUNTS + 90);
     await p.frame(AMOUNTS, async () => {
-      p.button("Damage", p.band())!.dispatchEvent(new PageEvent("pointerdown"));
+      p.button("Apply", p.band())!.dispatchEvent(new PageEvent("pointerdown"));
       await p.apply();
     });
     p.field("Max HP")!.focus();
@@ -687,7 +687,7 @@ describe("what shows below the band stays where it is as the band's height chang
         await p.draws(90 + 48);
         assert.equal(below(), content, `${what}, from ${from}`);
         const stood = bandTop();
-        await p.presses("Heal", 90);
+        await p.presses("Apply", 90);
         assert.equal(bandTop(), stood, `${what} and a press in the band, from ${from}`);
         await p.draws(90 + 48);
         assert.equal(bandTop(), stood, "the amount waits under the person's hand again");
@@ -848,7 +848,7 @@ describe("where focus is after the button that sends an amount", () => {
   test("by keys it goes to the empty field, where a second Enter has nothing to send", async () => {
     const p = await typed("9");
     await press("Tab");
-    assertFocus(p.button("Damage")!);
+    assertFocus(p.button("Apply")!);
     await press("Enter");
     assert.equal(p.sent.length, 1);
     assertFocus(p.field("HP change")!);
@@ -862,7 +862,7 @@ describe("where focus is after the button that sends an amount", () => {
     await press("Tab");
     await press("Enter");
     assert.deepEqual(p.sent, []);
-    assertFocus(p.button("Damage")!);
+    assertFocus(p.button("Apply")!);
   });
 
   test("one that queues nothing, as under View as a player, leaves it on the button and the amount in the field", async () => {
@@ -871,13 +871,13 @@ describe("where focus is after the button that sends an amount", () => {
     p.queuesNothing();
     await press("Enter");
     assert.deepEqual(p.sent, []);
-    assertFocus(p.button("Damage")!);
+    assertFocus(p.button("Apply")!);
     assert.equal(p.field("HP change")!.value, "9");
   });
 
   test("a click or a tap opens no field, and so no on-screen keyboard", async () => {
     const p = await typed("9");
-    await pointer(p.button("Damage")!);
+    await pointer(p.button("Apply")!);
     assert.equal(p.sent.length, 1);
     assert.ok(page.activeElement !== p.field("HP change"));
   });
@@ -1033,6 +1033,17 @@ describe("the rolled amounts in the band", () => {
     assert.equal(theirs.textContent, "Use 42");
     await p.resize({ line: 240 });
     assert.equal(theirs.textContent, "Use p2's 42", "once they do");
+  });
+
+  test("one alone says what it is where that fits on the line, and is short beside a second one", async () => {
+    // 97 px as "Use 44" stands, and 193 more for the rest of its words, which take 0.58 of 14 px a letter here.
+    layout.line = 250;
+    const p = await panel({ token: "t1" }, DM, { log: [log[1]!] });
+    const mine = p.button(/^Use 44/, p.band())!;
+    assert.equal(mine.textContent, "Use 44");
+    await p.resize({ line: 327 });
+    assert.equal(mine.textContent, "Use 44 (Longsword damage)");
+    assert.equal(mine.getAttribute("aria-label"), "Use 44 (Longsword damage)");
   });
 
   test("may wrap where the band scrolls away", async () => {

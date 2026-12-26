@@ -40,11 +40,16 @@ export type KindColors = {
   danger: { words: string; edge: string; tint: string };
   /** For an app that colors who can see a thing: only you, the whole party, or players you chose. */
   audiences?: Readonly<Record<AudienceName, AudienceColors>>;
+  /** For an app that hurts and heals: the edge and the tint of a pick that does (`effectLooks`). */
+  effects?: Readonly<Record<EffectName, EffectColors>>;
 };
 
 export type AudienceName = "private" | "party" | "chosen";
 /** A dashed `line` says that not everybody sees the thing, beside the color and the sign. No other control wears one. Solid when left out. */
 export type AudienceColors = { edge: string; words: string; line?: "solid" | "dashed" };
+
+export type EffectName = "harm" | "heal";
+export type EffectColors = { edge: string; tint: string };
 
 /** The sizes a look is drawn at, in px. */
 export type KindSizes = {
@@ -452,6 +457,19 @@ function opens(c: KindColors, sizes: KindSizes, audience?: AudienceColors): Kind
 export function audienceLooks(c: KindColors & Required<Pick<KindColors, "audiences">>, own: Partial<KindSizes> = {}): Readonly<Record<AudienceName, KindLook>> {
   const of = (name: AudienceName) => opens(c, { ...KIND_SIZES, ...own }, c.audiences[name]);
   return { private: of("private"), party: of("party"), chosen: of("chosen") };
+}
+
+/**
+ * A part of a Choose one that says what the pick does to somebody: Damage in
+ * the color of harm and Heal in that of healing, where the accent would tell
+ * the two apart by their place alone. Only the ring and the tint change, and
+ * only while picked, so a color never stands on what nobody chose. The words
+ * stay the usual ones, since they lie on a tint of another color.
+ */
+export function effectLooks(c: KindColors & Required<Pick<KindColors, "effects">>, own: Partial<KindSizes> = {}): Readonly<Record<EffectName, KindLook>> {
+  const { choose } = kindLooks(c, own);
+  const of = ({ edge, tint }: EffectColors): KindLook => ({ ...choose, chosen: { ...choose.rest, backgroundColor: tint, borderColor: edge, boxShadow: secondPixel(edge) } });
+  return { harm: of(c.effects.harm), heal: of(c.effects.heal) };
 }
 
 /** The words that say why something is off or what is missing, near it. */

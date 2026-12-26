@@ -10,14 +10,15 @@ import { critSent } from "../../canvas/barButtons.ts";
 import { sendFilledEntry, type ApplyEnv, type Told } from "../dice/apply.ts";
 import type { HpChip } from "../dice/options.ts";
 import { entryRefusal, sendHpEntry, type HpTarget } from "./groupHp.ts";
-import { parseHpInput, typedMode, type HpMode } from "./hpInput.ts";
+import { bareNumber, parseHpInput, typedMode, type HpMode } from "./hpInput.ts";
 
 /**
- * What was typed into an HP entry and not applied: the number or math, and
- * the critical hit box. `mode` is what a bare number in the field does on
- * Enter: damage, and heal only while a rolled heal fills the field.
+ * What was typed into an HP entry and not applied: the number or math, the
+ * way that is picked for a bare number (`mode`), and the critical hit box.
+ * `chip` is the roll that filled the field and `chipMode` the way that roll
+ * goes, damage where it is left out.
  */
-export type HpDraft = { mode: "damage" | "heal"; text: string; crit: boolean; chip?: HpChip };
+export type HpDraft = { mode: HpMode; text: string; crit: boolean; chip?: HpChip; chipMode?: "damage" | "heal" };
 
 /**
  * An HP entry as it is being filled in. `told` is what its last press said
@@ -33,9 +34,9 @@ export type HpEntryState = HpDraft & { error: string | null; told: { words: stri
  * The entry's steps, plain functions of its state, so the entry
  * (HpSection.tsx) and the random test (dice/apply.random.test.ts) run the
  * same code. An amount a roll filled in stays linked to that roll until it
- * is edited, or a button for something else sends it, and only a linked
- * amount is checked against what the roll already did. The words of the
- * last press go at every step but a tick of Crit.
+ * is edited, and only a linked amount that goes the roll's own way is
+ * checked against what the roll already did. The words of the last press go
+ * at every step but a tick of Crit.
  */
 
 /** A new entry, or one with what was typed before a blackout. Its words do not come back, so the next press checks again. */
@@ -45,7 +46,7 @@ export function startEntry(kept?: HpDraft): HpEntryState {
 
 /** What the entry leaves behind a blackout: what was typed, and the roll it came from. */
 export function keptDraft(entry: HpEntryState): HpDraft {
-  return { mode: entry.mode, text: entry.text, crit: entry.crit, ...(entry.chip ? { chip: entry.chip } : {}) };
+  return { mode: entry.mode, text: entry.text, crit: entry.crit, ...(entry.chip ? { chip: entry.chip, ...(entry.chipMode ? { chipMode: entry.chipMode } : {}) } : {}) };
 }
 
 /** The entry for these creatures now: words about other ones go for good, and the go-ahead with them. */
@@ -53,51 +54,75 @@ export function entryFor(entry: HpEntryState, key: string): HpEntryState {
   return entry.told !== null && entry.told.key !== key ? { ...entry, told: null } : entry;
 }
 
+/** The entry as it comes to stand for other creatures: a way picked for the last ones is no way for these, unless a number waits for it. */
+export function moveEntry(entry: HpEntryState, key: string): HpEntryState {
+  const now = entryFor(entry, key);
+  return now.text.trim() === "" ? { ...now, mode: "damage" } : now;
+}
+
+/** Typing changes no pick. A sign shows its way while it stands in the field (entryWay), and the pick holds again once it is gone. */
 export function editEntry(entry: HpEntryState, text: string): HpEntryState {
-  return { ...entry, mode: "damage", text, chip: undefined, error: null, told: null };
+  return { ...entry, text, chip: undefined, chipMode: undefined, error: null, told: null };
 }
 
-/** What Enter does with the entry as it stands, and so which of its buttons is solid: what the typed text says, else what the rolled amount in the field does, else damage. */
-export function enterMode(entry: Pick<HpDraft, "mode" | "text">): HpMode {
-  return typedMode(entry.text) ?? entry.mode;
+/** A tap on one of the ways. It wins over a sign in the field, which goes, and the number stays. */
+export function pickWay(entry: HpEntryState, mode: HpMode): HpEntryState {
+  return { ...entry, mode, text: bareNumber(entry.text), error: null, told: null };
 }
 
-/** A press on one of the entry's own rolled amounts, damage or healing by its roll. */
-export function fillByUse(entry: HpEntryState, chip: HpChip, targets: readonly HpTarget[], mode: HpDraft["mode"] = "damage"): HpEntryState {
+/** The way that is picked, among those this viewer has: with `relative` access damage and healing alone. */
+export function pickedWay(entry: Pick<HpDraft, "mode">, access: "all" | "relative"): HpMode {
+  return access === "relative" && entry.mode !== "heal" ? "damage" : entry.mode;
+}
+
+/** What Apply and Enter do with the entry as it stands: what the typed text says, else the way that is picked. */
+export function entryWay(entry: Pick<HpDraft, "mode" | "text">, access: "all" | "relative"): HpMode {
+  return typedMode(entry.text) ?? pickedWay(entry, access);
+}
+
+/** The roll whose amount the entry sends as that roll's own damage or healing. Sent another way it is a number like any other, and the link holds for a pick that comes back. */
+export function linkedChip(entry: Pick<HpDraft, "chip" | "chipMode">, way: HpMode): HpChip | undefined {
+  return way === (entry.chipMode ?? "damage") ? entry.chip : undefined;
+}
+
+/** A press on one of the entry's own rolled amounts, which also picks its way: damage or healing by its roll. */
+export function fillByUse(entry: HpEntryState, chip: HpChip, targets: readonly HpTarget[], mode: "damage" | "heal" = "damage"): HpEntryState {
   // A critical hit counts for damage alone, so this is when the critical box shows for it.
   const critical = chip.critical && targets.some((t) => t.atZero) && mode === "damage";
   // The previous chip's tick goes with it, so picking another chip never carries its critical hit over.
-  return { ...entry, mode, text: String(chip.amount), chip, crit: critical || (entry.crit && !entry.chip?.critical), error: null, told: null };
+  return { ...entry, mode, text: String(chip.amount), chip, chipMode: mode, crit: critical || (entry.crit && !entry.chip?.critical), error: null, told: null };
 }
 
 /** A player's Apply to chip filling the entry (HpFill): always damage. */
 export function fillByChip(entry: HpEntryState, chip: HpChip, targets: readonly HpTarget[]): HpEntryState {
-  return { ...entry, mode: "damage", text: String(chip.amount), chip, crit: chip.critical && targets.some((t) => t.atZero), error: null, told: null };
+  return { ...entry, mode: "damage", text: String(chip.amount), chip, chipMode: "damage", crit: chip.critical && targets.some((t) => t.atZero), error: null, told: null };
 }
 
-/** What a press on one of the entry's buttons needs. `as` is what the button does, or Enter's own without it, `key` names the entry's creatures (hpDraftKey), and `at` is the press's time on the page's clock (Event.timeStamp). */
-export type EntryApply = { env: Pick<ApplyEnv, "actions" | "applies" | "markApplied">; targets: readonly HpTarget[]; access: "all" | "relative"; key: string; at: number; as?: HpMode };
+/** What an Apply needs. `key` names the entry's creatures (hpDraftKey), and `at` is the press's time on the page's clock (Event.timeStamp). */
+export type EntryApply = { env: Pick<ApplyEnv, "actions" | "applies" | "markApplied">; targets: readonly HpTarget[]; access: "all" | "relative"; key: string; at: number };
 
 /**
- * A press on Damage, Heal, Set HP or Temp HP. It sends a typed amount as it
+ * A press on Apply, or Enter in the field. It sends a typed amount as it
  * stands. One a roll filled in goes only to creatures that roll is free to
  * land on, and where there are none the entry keeps everything and says so,
  * and the next press is a go-ahead for exactly the creatures it named that
  * still stand as it said. A press just after such words is the press that
  * asked for them. A rolled amount sent as something else, such as rolled
  * damage healed, is a number like any other. `applied` says the entry is
- * done with what was typed. A press that queued nothing, as under "view as
- * a player", is not: the entry keeps everything, any go-ahead included.
+ * done with what was typed, and the pick is back on damage, healing too: a
+ * way left standing would turn the next hit into healing. A press that
+ * queued nothing, as under "view as a player", is not done: the entry keeps
+ * everything, any go-ahead included.
  */
 export function applyEntry(now: HpEntryState, by: EntryApply): { state: HpEntryState; applied: boolean } {
   const entry = entryFor(now, by.key);
   if (entry.told !== null && by.at - entry.told.at < PRESS_AGAIN_MS) return { state: entry, applied: false };
-  const as = by.as ?? enterMode(entry);
-  const chip = as === entry.mode ? entry.chip : undefined;
-  const parsed = parseHpInput(entry.text, as, chip ?? null);
+  const way = entryWay(entry, by.access);
+  const chip = linkedChip(entry, way);
+  const parsed = parseHpInput(entry.text, way, chip ?? null);
   const refused = parsed.ok ? entryRefusal(by.access, parsed.change, by.targets.length) : parsed.error;
   if (!parsed.ok || refused !== null) return { state: { ...entry, error: refused, told: null }, applied: false };
-  const crit = critSent({ crit: entry.crit, atZero: by.targets.some((t) => t.atZero), mode: as, preview: parsed });
+  const crit = critSent({ crit: entry.crit, atZero: by.targets.some((t) => t.atZero), mode: way, preview: parsed });
   const clear: HpEntryState = { mode: "damage", text: "", crit: false, error: null, told: null };
   const unsent = { state: { ...entry, error: null }, applied: false };
   if (!chip) return sendHpEntry(by.env.actions, by.targets, parsed.change, crit).length > 0 ? { state: clear, applied: true } : unsent;
@@ -195,7 +220,7 @@ export function useKeepHpDraft(key: string, draft: HpDraft): void {
  * A player's Apply to chip asking a token's bar to fill its HP entry
  * (QOL audit Q2, D-261106-117): the roll's amount as damage with its
  * parts, as the entry's Use fills it, so its preview shows and nothing is
- * sent until Damage, since a player has no Undo (D-261106-174). The chip
+ * sent until Apply, since a player has no Undo (D-261106-174). The chip
  * selects the token, which opens its bar, and the bar's entry for that
  * token alone takes the fill, now or as it mounts. `focus` puts the caret
  * in the field, on a computer: a phone keeps its keyboard down.

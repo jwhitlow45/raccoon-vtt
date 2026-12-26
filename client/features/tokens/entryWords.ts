@@ -1,9 +1,9 @@
 import { measureLabel } from "../../canvas/measureText.ts";
 import { theme } from "../../lib/theme.ts";
 
-/** What the empty field asks for: a number, or damage with its type. */
+/** What the empty field asks for while Damage is picked: a number, or damage with its type. */
 export const FIELD_HINT = "7 or 10 fire";
-/** The same where the whole one would be cut. */
+/** The same where the whole one would be cut, and for every other way, which takes a number alone. */
 export const SHORT_HINT = "7";
 
 type Measure = (words: string, px: number) => number;

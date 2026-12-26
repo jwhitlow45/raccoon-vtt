@@ -578,7 +578,7 @@ export function NewScene(props: { sceneCount: number; close: PanelClose; shown: 
         <ChooseOne<Way>
           label="Kind of scene"
           value={way}
-          // Four stand two by two. Five would stand one under the other, so they take the lines their words need.
+          // Four stand on one line or two by two. Five would stand one under the other, so they take the lines their words need.
           fill={!(builderShown && dungeonShown)}
           onChange={pick}
           choices={[

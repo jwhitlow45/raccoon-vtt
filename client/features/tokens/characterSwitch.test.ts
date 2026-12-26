@@ -164,7 +164,7 @@ const HALF_DONE: { name: string; start(p: Page): Promise<void>; stands(p: Page):
       await type("7");
     },
     stands: (p) => p.field("HP change")!.value === "7",
-    finish: (p) => p.press("Heal"),
+    finish: (p) => p.press("Apply"),
   },
 ];
 

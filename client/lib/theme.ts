@@ -73,6 +73,8 @@ export type Palette = {
   /** The fill of a danger notice, such as "You are offline". */
   dangerFill: string;
   success: string;
+  /** Behind a picked way to heal, as `dangerTint` is behind one that hurts. */
+  successTint: string;
   warning: string;
   /** The fill of a warning notice, such as "Reconnecting...". */
   warningFill: string;
@@ -113,6 +115,7 @@ export const PALETTES: Readonly<Record<Scheme, Readonly<Palette>>> = {
     dangerTint: "rgba(229, 72, 77, 0.12)",
     dangerFill: "#3b1214",
     success: "#30a46c",
+    successTint: "rgba(48, 164, 108, 0.12)",
     warning: "#f5a524",
     warningFill: "#3a2a07",
     ally: "#3e8ef7",
@@ -139,6 +142,7 @@ export const PALETTES: Readonly<Record<Scheme, Readonly<Palette>>> = {
     dangerTint: "rgba(209, 52, 58, 0.1)",
     dangerFill: "#fbe4e3",
     success: "#157246",
+    successTint: "rgba(21, 114, 70, 0.1)",
     warning: "#945400",
     warningFill: "#fbecd2",
     ally: "#1d61c0",

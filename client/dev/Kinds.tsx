@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
-import { Act, ActFile, ActionRow, Acts, Add, ChooseCards, ChooseLong, ChooseOne, EndsWith, FillIn, Fold, Foot, Go, GoLink, GoRow, Leave, Line, Main, Open, OpenLine, Part, Parts, PickAny, Pill, Remove, RemoveDialog, RemoveStep, Step, SwitchView, TickBox, Together, TurnOn, TurnOnInBar, TurnOnMark, Type, TypeAlone, TypeLong } from "../components/kinds/index.ts";
+import { Act, ActFile, ActionRow, Acts, Add, ChooseCards, ChooseFolded, ChooseLong, ChooseOne, EndsWith, FillIn, Fold, Foot, Go, GoLink, GoRow, Leave, Line, Main, Open, OpenLine, Part, Parts, PickAny, Pill, Remove, RemoveDialog, RemoveStep, Step, SwitchView, TickBox, Together, TurnOn, TurnOnInBar, TurnOnMark, Type, TypeAlone, TypeLong } from "../components/kinds/index.ts";
 import { asQuestion } from "../components/kinds/asking.ts";
 import { menuLine, type MenuDeed } from "../components/kinds/menuLine.tsx";
 import { Press, Sign } from "../components/kinds/Press.tsx";
@@ -277,6 +277,20 @@ function LiveChoice(props: { empty?: boolean; fill?: boolean; disabled?: boolean
 function LiveNextRoll() {
   const [value, setValue] = useState<"adv" | "dis" | null>(null);
   return <ChooseOne label="Next roll" choices={ADV} value={value} onChange={setValue} onClear={() => setValue(null)} />;
+}
+
+/** What a pick does to somebody has its own color, and what it does to nobody has the usual one. */
+const EFFECTS = [
+  { value: "hurt", label: "Damage", sign: "\u2212", effect: "harm" },
+  { value: "heal", label: "Heal", sign: "+", effect: "heal" },
+  { value: "temp", label: "Temp HP", sign: "T" },
+  { value: "set", label: "Set", title: "Set HP", sign: "=" },
+] as const;
+
+function LiveEffects(props: { folded?: "word" | "sign"; start?: (typeof EFFECTS)[number]["value"] | null }) {
+  const [value, setValue] = useState<(typeof EFFECTS)[number]["value"] | null>(props.start === undefined ? "hurt" : props.start);
+  const own = { label: "What the number does", choices: EFFECTS, value, onChange: setValue };
+  return props.folded ? <ChooseFolded {...own} short={props.folded === "sign"} /> : <ChooseOne {...own} fill />;
 }
 
 const LONG_NAME = "Bartholomew Featherstonehaugh of the Silver Marches";
@@ -919,6 +933,17 @@ const KINDS: readonly Parameters<typeof Kind>[0][] = [
     ],
   },
   {
+    name: "Choose one, folded",
+    does: "moves the pick where the frame has no room",
+    live: <LiveEffects folded="word" />,
+    states: [
+      ["Its sign alone", <LiveEffects folded="sign" />],
+      ["One that heals", <LiveEffects folded="word" start="heal" />],
+      ["A usual one", <LiveEffects folded="word" start="temp" />],
+      ["None picked", <LiveEffects folded="word" start={null} />],
+    ],
+  },
+  {
     name: "Choose one, a column",
     does: "fills its column",
     wide: true,
@@ -953,6 +978,8 @@ const KINDS: readonly Parameters<typeof Kind>[0][] = [
           ]}
         />,
       ],
+      ["Four, of their own widths, one that hurts", <LiveEffects />],
+      ["One that heals", <LiveEffects start="heal" />],
       ["Six", <ChooseOne label="Ability" fill value="STR" onChange={nothing} choices={["STR", "DEX", "CON", "INT", "WIS", "CHA"].map((a) => ({ value: a, label: a }))} />],
       ["Each explained", <LiveCards />],
       [

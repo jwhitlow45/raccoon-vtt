@@ -878,8 +878,8 @@ select:disabled {
   display: none;
 }
 
-/* Options that share a row evenly (components/Segmented.tsx `even`), such
-   as the HP entry's four modes, go two by two where the row is too narrow
+/* Four options that share a row evenly (components/Segmented.tsx `even`)
+   go two by two where the row is too narrow
    for four labels side by side, as in a token window beside a phone's
    sideways sheet, so none runs out of its row. */
 @container (width < 210px) {

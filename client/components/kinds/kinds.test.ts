@@ -7,11 +7,12 @@ import type { LossSign, RemoveSign } from "./signs.ts";
 
 const { createElement: h } = await import("react");
 const { renderToStaticMarkup: html } = await import("react-dom/server");
-const { Act, ActFile, ActionRow, Add, ChooseLong, ChooseOne, FillIn, Go, GoLink, GoRow, Leave, Main, Open, OpenLine, Part, Pill, Remove, RemoveStep, Step, SwitchView, TurnOn, TurnOnInBar, TurnOnMark, Type, TypeAlone, TypeLong } = await import("./index.ts");
+const { Act, ActFile, ActionRow, Add, ChooseFolded, ChooseLong, ChooseOne, FillIn, Go, GoLink, GoRow, Leave, Main, Open, OpenLine, Part, Pill, Remove, RemoveStep, Step, SwitchView, TurnOn, TurnOnInBar, TurnOnMark, Type, TypeAlone, TypeLong } = await import("./index.ts");
 const { OptAct } = await import("../../features/measure/optionKinds.tsx");
 const { StandContext } = await import("./stand.ts");
 const { Held } = await import("../Held.tsx");
 const { Icon } = await import("../Icon.tsx");
+const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 
 /*
  * What each kind says to a screen reader and keeps from a caller, in its
@@ -345,6 +346,24 @@ describe("what a control says of its state", () => {
     assert.ok(!html(h(ChooseOne<string>, { label: "Theme", value: null, choices, onChange: go, onClear: go })).includes("checked"));
     assert.equal(html(h(ChooseOne<string>, { label: "Theme", value: "b", choices, onChange: go })).match(/checked/g)?.length, 1);
     assert.ok(tagOf(html(h(Pill, { out: true, children: "Goblin" }))).includes('aria-label="Take out Goblin"'));
+  });
+
+  test("a pick that hurts or heals wears its own color, in the frame and in the one box that stands for it", () => {
+    const { effects } = KIND_COLORS;
+    const choices = [{ value: "hurt", label: "Damage", sign: "-", effect: "harm" as const }, { value: "heal", label: "Heal", sign: "+", effect: "heal" as const }, { value: "set", label: "Set", title: "Set HP", sign: "=" }];
+    const edge = (tag: string) => /border-color:([^;"]+)/.exec(tag)![1];
+    const box = (value: string | null, short = false) => html(h(RoomScopeProvider, { scope: new RoomScope(), children: h(ChooseFolded<string>, { label: "Way", value, choices, onChange: go, short }) }));
+    for (const [value, color] of [["hurt", effects.harm.edge], ["heal", effects.heal.edge], ["set", KIND_COLORS.accent.fill]] as const) {
+      const frame = html(h(ChooseOne<string>, { label: "Way", value, choices, onChange: go }));
+      const picked = [...frame.matchAll(/<label[^>]*>/g)].map(([tag]) => tag).filter((tag) => tag.includes("data-chosen"));
+      assert.deepEqual(picked.map(edge), [color], value);
+      assert.equal(edge(/<button[^>]*>/.exec(box(value))![0]), color, value);
+    }
+    assert.deepEqual([heard(box("heal")), heard(box("heal", true))], ["Heal", "+"], "its sign alone where the word has no room");
+    assert.match(box("heal", true), /aria-label="Way: Heal"/);
+    assert.match(box("set"), /aria-label="Way: Set HP"/);
+    assert.match(box("heal"), /aria-haspopup="menu"/);
+    assert.ok(!box(null).includes("data-chosen"), "nothing picked, nothing lit");
   });
 
   test("a choice is named by its label and what its title adds, and by the title alone where that says the label too", () => {

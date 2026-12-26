@@ -110,9 +110,9 @@ import { fightAhead, placeFreelySlot } from "../state/store.ts";
 import { barKeysSlot } from "../state/shortcuts.ts";
 import { allOfKindText, sameKind } from "../state/selection.ts";
 import { sheetOpen } from "../state/types.ts";
-import { anchoredSpot, arrowStep, barDockSlot, barChrome, clampMove, clearShift, DEFAULT_SPOT, expandedRoom, expandOffered, freeArea, handleCorner, hangBox, hasSize, headerLayout, heldOrOpenMode, heldPlace, isDefaultSpot, keySize, keySpot, laneLeft, limitMet, NO_SIZE, placeBar, releaseSize, releaseSpot, fadeCovers, RESET_WORDS, RESIZE_BAND, resizeBox, resizeLimits, REST_HEIGHT, REST_TIGHT, rowsGoOver, sizeWords, toastFootSlot, spotWords, stripSqueezed, writeSize, writeSpot, type BarFacts, type BarMode, type BarSize, type Box, type Corner, type HeaderLayout, type HeaderSummary, type ResizeLimits, type ResizePart, type RestState, type Spot, topStays, NOTE_INSET, REST_UNDER_TOP } from "./barDock.ts";
+import { anchoredSpot, arrowStep, barDockSlot, barChrome, clampMove, clearShift, DEFAULT_SPOT, expandedRoom, expandOffered, freeArea, handleCorner, hangBox, hasSize, headerLayout, heldOrOpenMode, heldPlace, isDefaultSpot, keySize, keySpot, laneLeft, limitMet, NO_SIZE, placeBar, releaseSize, releaseSpot, fadeCovers, RESET_WORDS, RESIZE_BAND, resizeBox, resizeLimits, REST_HEIGHT, REST_TIGHT, WAYS_ROW, rowsGoOver, sizeWords, toastFootSlot, spotWords, stripSqueezed, writeSize, writeSpot, type BarFacts, type BarMode, type BarSize, type Box, type Corner, type HeaderLayout, type HeaderSummary, type ResizeLimits, type ResizePart, type RestState, type Spot, topStays, NOTE_INSET, REST_UNDER_TOP } from "./barDock.ts";
 import { OPENER_ROW_ATTR, SecondPress, showListWithOpener } from "./openerRow.ts";
-import { barButtons, barShort, CLIMB_ICON, END_TURN_STACKED, isCompanion, moreHolds, type BarButtonId, groupRestButtons, restButtons, headHoldsCrit, restHeadButtons, restStatus, type EntryStatus, type RestFit, type RestStatus } from "./barButtons.ts";
+import { barButtons, barShort, CLIMB_ICON, END_TURN_STACKED, isCompanion, moreHolds, type BarButtonId, groupRestButtons, restButtons, headHoldsCrit, restHeadButtons, restStatus, waysForm, type WaysForm, type EntryStatus, type RestFit, type RestStatus } from "./barButtons.ts";
 import { CARD_GAP, CardMenu, CardMore, CardWays, HIDE_OR_SHOW } from "./CardParts.tsx";
 import { RestRow, type RestItem } from "./RestRow.tsx";
 import type { HpRest } from "../features/tokens/HpSection.tsx";
@@ -163,7 +163,7 @@ const DUPLICATE_FOCUS_IN_BAR: DuplicateFocus = { scope: "body", to: [BAR_FRAME] 
  *
  * The vitals and the HP rows never move while the card stands: whatever
  * opens does so under them, and they stay at the top while the rest scrolls
- * (CardTop). Damage for two hits in a row is two taps on one spot.
+ * (CardTop). Two hits in a row are typed and applied on one spot.
  *
  * What a step of the elevation brings, such as Undo move and "Last move uses
  * no Speed", stands under the steppers where the card grows downward and over
@@ -202,8 +202,10 @@ export function TokenActionBar(props: {
 }) {
   const labels = useLabels();
   const { token } = props;
+  const { access, character } = useTokenAccess(token);
   return (
     <BarFrame
+      hpAccess={entryAccess("inline" in token.actor ? token.actor.inline : character?.actor, token, access)}
       anchor={props.anchor}
       viewport={props.viewport}
       tokenHeight={props.tokenHeight}
@@ -218,6 +220,29 @@ export function TokenActionBar(props: {
   );
 }
 
+/** What this viewer may do to the token, and the character it stands for. */
+function useTokenAccess(token: ViewToken) {
+  const you = useRoomView((s) => s.you);
+  const character = useRoomView((s) => ("ref" in token.actor ? s.floorView?.characters[token.actor.ref] : undefined));
+  const playersApplyDamage = useRoomView((s) => s.floorView?.meta.settings.playersApplyDamage ?? false);
+  const access = useMemo(
+    () =>
+      tokenAccess({
+        role: you?.role ?? "player",
+        memberId: you?.memberId,
+        view: { characters: character ? { [character.id]: character } : {}, meta: { settings: { playersApplyDamage } } },
+        token,
+      }),
+    [you, character, playersApplyDamage, token],
+  );
+  return { access, character };
+}
+
+/** The ways that the token's HP entry has, or null where it has no entry. What an HP-less token stores underneath takes no change (docs/design/design-v1-combat-flow.md 3.6.6). */
+function entryAccess(actor: Partial<Actor> | undefined, token: ViewToken, access: { hp: "all" | "relative" | "none" }): "all" | "relative" | null {
+  return hpLess(actor, token) || access.hp === "none" ? null : access.hp;
+}
+
 /** The single token's bar inside its frame, which tells it whether it is short and whether it docks. */
 function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boolean; onDetails(): void; onClose(): void }) {
   const labels = useLabels();
@@ -227,8 +252,6 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
   const room = useRoomStore();
   const ui = useRoomUi();
   const you = useRoomView((s) => s.you);
-  const character = useRoomView((s) => ("ref" in token.actor ? s.floorView?.characters[token.actor.ref] : undefined));
-  const playersApplyDamage = useRoomView((s) => s.floorView?.meta.settings.playersApplyDamage ?? false);
   const scene = useRoomView((s) => s.floorView?.scenes[token.sceneId]);
   const tokens = useRoomView((s) => s.floorView?.tokens);
   const multi = useRoomView((s) => s.local.multi);
@@ -255,16 +278,7 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
   const dockStore = useScoped(barDockSlot);
   const { folds } = usePanelFolds();
 
-  const access = useMemo(
-    () =>
-      tokenAccess({
-        role: you?.role ?? "player",
-        memberId: you?.memberId,
-        view: { characters: character ? { [character.id]: character } : {}, meta: { settings: { playersApplyDamage } } },
-        token,
-      }),
-    [you, character, playersApplyDamage, token],
-  );
+  const { access, character } = useTokenAccess(token);
   const actor: Partial<Actor> | undefined = "inline" in token.actor ? token.actor.inline : character?.actor;
   const effects = actor?.effects ?? [];
   const badge = elevationBadge(token.elevation);
@@ -543,7 +557,7 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
   const menu = !resting && frame.header.menu;
   const headUnder = resting && scrolls;
   const joined = short && !resting;
-  const hpAccess = noHp || access.hp === "none" ? null : access.hp;
+  const hpAccess = entryAccess(actor, token, access);
   const topRef = useRef<HTMLDivElement>(null);
   const beside = useBesideHp(topRef, joined);
   const headAfter = joined && !beside;
@@ -924,8 +938,10 @@ export function GroupActionBar(props: {
   onClearWindow?(tokenId: string): void;
 }) {
   const { tokens } = props;
+  const { access } = useGroupHp(tokens);
   return (
     <BarFrame
+      hpAccess={access === "none" ? null : access}
       anchor={props.anchor}
       viewport={props.viewport}
       tokenHeight={props.tokenHeight}
@@ -1268,7 +1284,7 @@ function useRestHead(restIds: readonly string[], drawn: readonly string[] | null
   return {
     ids,
     holdsCrit: critInHead && ids.includes("crit"),
-    rest: { critInHead, critPlace: place },
+    rest: { critInHead, critPlace: place, ways: strip?.ways ?? "frame" },
     critPlace: <span key="crit" ref={setPlace} style={{ flex: "none", display: "flex" }} />,
   };
 }
@@ -1401,9 +1417,10 @@ type FrameControls = {
  * scrolling strip, and the alerts' summary row while it stands in the
  * header for want of a spot over the band. `width` is the strip's, in layout
  * px, which says how much of the quick row's rest the header takes
- * (barButtons.ts restHeadButtons).
+ * (barButtons.ts restHeadButtons). `ways` is how the HP entry shows its ways
+ * at rest (barButtons.ts waysForm).
  */
-type StripControls = { scrollMore(): void; toTop(): void; summary: HeaderSummary | null; width: number };
+type StripControls = { scrollMore(): void; toTop(): void; summary: HeaderSummary | null; width: number; ways: WaysForm };
 
 /** The header outside a frame. */
 const WHOLE_HEADER: HeaderLayout = { grip: "button", menu: true, badge: true };
@@ -1654,7 +1671,8 @@ type Drag = { kind: "move" | ResizePart; pointerId: number; el: HTMLElement; x: 
  * the spot (`rvtt.tokenBarSpot`, barDock.ts). Reset in its header brings
  * it home (docs/design/design-v1-token-window.md 4). A
  * phone held upright rests it as a strip at the foot of the map's free
- * area, 114 px tall, which never follows its token, and Expand grows it up
+ * area, 114 px tall, or 162 with a row for the HP entry's ways, which never
+ * follows its token, and Expand grows it up
  * from the same foot (docs/design/design-v1-bar-compact.md). Where Expand would
  * add less than a header, the strip scrolls to the rest of the bar instead.
  * A screen too short for either opens it compact: a taller overlay over
@@ -1688,6 +1706,8 @@ type Drag = { kind: "move" | ResizePart; pointerId: number; el: HTMLElement; x: 
  * after a roll card the sheet was hiding (components/sheetFocus.ts).
  */
 function BarFrame(props: {
+  /** The ways that the bar's HP entry has, or null where it has no entry. */
+  hpAccess: "all" | "relative" | null;
   anchor: Point;
   viewport: Size;
   /** How far the token's top stands above `anchor` as drawn (barDock.ts clearShift's `tokenHeight`). */
@@ -1740,6 +1760,8 @@ function BarFrame(props: {
   const restFoot = spans && stripSqueezed({ viewport: props.viewport, chrome, foot, held: true }) ? 0 : foot;
   const stripFree = freeArea(props.viewport, chrome, restFoot);
   const offered = spans && expandOffered({ layout, free: stripFree });
+  const waysAs = props.hpAccess === null ? null : waysForm({ layout, free: stripFree, access: props.hpAccess });
+  const ways = waysAs === "frame";
   const restState: RestState = spans && expanded && offered ? "expanded" : "rest";
   const scrolls = spans && !offered;
   const barRef = useRef<HTMLDivElement>(null);
@@ -1816,7 +1838,7 @@ function BarFrame(props: {
     const height = content.offsetHeight + 2;
     setBarHeight(height);
     setContentMeasured(true);
-    if (dockStore.getState().lastHeight !== height) dockStore.setState({ lastHeight: height });
+    if (dockStore.getState().lastHeight !== height || dockStore.getState().stripWays !== ways) dockStore.setState({ lastHeight: height, stripWays: ways });
     const cut = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop > 4;
     setClipped(cut);
     const header = content.querySelector<HTMLElement>(`[${STICKY_HEADER_ATTR}]`);
@@ -1861,7 +1883,7 @@ function BarFrame(props: {
    * closes: never as focus moves on to Spend, which a tap would miss.
    */
   const [overBars, setOverBars] = useState(false);
-  const placed = placeBar({ layout, viewport: props.viewport, chrome, foot, spot, height: barHeight, column, width, size, resizable: finePointer, heldMode, cardAt, state: restState, expandedHeight, restFoot, typing, keepMode: typingHere ? lastMode.current : null, overBars: overBars && typing !== null })!;
+  const placed = placeBar({ layout, viewport: props.viewport, chrome, foot, spot, height: barHeight, column, width, size, resizable: finePointer, heldMode, cardAt, state: restState, expandedHeight, restFoot, ways, typing, keepMode: typingHere ? lastMode.current : null, overBars: overBars && typing !== null })!;
   lastMode.current = placed.mode;
   const { free, mode, resizable } = placed;
   // Over the keyboard the room is the field's: no "Scroll for more" lies over it or what goes with it.
@@ -1953,12 +1975,12 @@ function BarFrame(props: {
   const collapse = () => dockStore.setState({ expanded: false, expandedHeight: null, expandedFor: null });
   const shiftOnExpand = useRef(false);
   // The column's content counts, since a card that comes after the first changes the room it leaves (barDock.ts firstFoot).
-  const frozenKey = JSON.stringify([props.opening, layout.width, layout.height, props.viewport.width, props.viewport.height, chrome, restFoot, column ? [column.top, column.first, column.content] : null]);
+  const frozenKey = JSON.stringify([props.opening, layout.width, layout.height, props.viewport.width, props.viewport.height, chrome, restFoot, ways, column ? [column.top, column.first, column.content] : null]);
   useLayoutEffect(() => {
     if (restState !== "expanded") return;
     const content = contentRef.current;
     if (dockStore.getState().expandedFor === frozenKey || !content || content.offsetHeight === 0) return;
-    const height = expandedRoom({ layout, free: stripFree, column, content: content.offsetHeight + 2 * theme.line.border });
+    const height = expandedRoom({ layout, free: stripFree, column, content: content.offsetHeight + 2 * theme.line.border, ways });
     dockStore.setState({ expandedHeight: height, expandedFor: frozenKey });
   });
 
@@ -2217,6 +2239,7 @@ function BarFrame(props: {
           toTop,
           summary: headerSummary,
           width: placed.hang.width,
+          ways: waysAs ?? "frame",
         }
       : null;
   const controls: FrameControls = { handle, sticky: mode === "dock" || (mode === "span" && !scrolls), place, rest, header, pinTop, openerRow: pad.row > 0 ? { top: pad.top, height: pad.row } : null, short, onHpHolds: setTyped, raiseAttach: setAttachRaised, raiseViewAs: setViewAsRaised, strip, folded, comingRows: { over: rowsGoOver(placed.hang, mode, barHeight), measured: contentMeasured } };
@@ -2231,8 +2254,8 @@ function BarFrame(props: {
       : hang.anchor === "top"
         ? { left: hang.left, top: hang.at, width: hang.width, maxHeight: hang.room }
         : { left: hang.left, bottom: pageHeight - hang.at, width: hang.width, maxHeight: hang.room };
-  // The resting strip's paddings and gap, which give way in that order where the free area makes it shorter than 114 (3.1).
-  const pads = mode === "span" && restState === "rest" ? stripPads(hang.room) : null;
+  // The resting strip's paddings and gap, which give way in that order where the free area makes it shorter than it is with all its room (3.1).
+  const pads = mode === "span" && restState === "rest" ? stripPads(hang.room, ways) : null;
   // The handle stands at the corner opposite the spot's, and its bands along the two edges that meet there (5.3).
   const handleAt = handleCorner(spot.corner);
   const resizeHandlers = (kind: ResizePart) => ({
@@ -2436,10 +2459,10 @@ function startHpEntry(field: HTMLInputElement, digit: string): void {
  * The resting strip's top padding, the gap between its header and quick
  * row, and its bottom padding (3.1): 4, 8 and 8 at its 114 px, given up in
  * that order as the strip shortens, so its header and quick row stay whole
- * down to 94.
+ * down to 94. With a row of `ways` over the quick row both are 48 more.
  */
-function stripPads(height: number): { top: number; gap: number; bottom: number } {
-  let short = Math.max(0, Math.min(REST_HEIGHT - REST_TIGHT, REST_HEIGHT - height));
+function stripPads(height: number, ways: boolean): { top: number; gap: number; bottom: number } {
+  let short = Math.max(0, Math.min(REST_HEIGHT - REST_TIGHT, REST_HEIGHT + (ways ? WAYS_ROW : 0) - height));
   const give = (pad: number) => {
     const given = Math.min(pad, short);
     short -= given;

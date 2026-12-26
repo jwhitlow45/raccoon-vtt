@@ -15,7 +15,8 @@
  * - Go, GoRow and GoLink take you to something else, and change nothing.
  * - SwitchView shows another part in the same place, and sets nothing.
  * - ChooseOne moves the pick of exactly one. ChooseCards explains each,
- *   ChooseLong is for more than six.
+ *   ChooseLong is for more than six, and ChooseFolded is for a phone's one
+ *   row where the frame has no room.
  * - PickAny holds Pills, any number of which are in. A long list is TickBoxes.
  * - TurnOn turns one thing on or off, at once. TickBox waits for a button.
  * - Type takes words or a number.
@@ -31,6 +32,8 @@
 export { ActFile } from "./ActFile.tsx";
 export { ActionRow, Acts, EndsWith, Foot, Line } from "./ActionRow.tsx";
 export { Act, Add, FillIn, Leave, Main } from "./Actions.tsx";
+export { ChooseFolded } from "./ChooseFolded.tsx";
+export { oneLineWidth } from "./choiceLine.ts";
 export { ChooseOne, PickAny, Pill, SwitchView, type Choice } from "./Choices.tsx";
 export { Go, GoLink, GoRow } from "./Go.tsx";
 export { Open, OpenLine } from "./Open.tsx";

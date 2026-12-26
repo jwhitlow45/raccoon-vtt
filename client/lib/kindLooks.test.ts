@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { ALL_KIND_STATES, audienceLooks, besideBox, CHECK, CHECK_ROOM, GAPS, KIND_SIZES, KIND_STATES, kindLooks, kindParts, reasonLook, type KindColors, type KindLook, type KindName, type KindState, type StateLook } from "./kindLooks.ts";
+import { ALL_KIND_STATES, audienceLooks, besideBox, CHECK, CHECK_ROOM, effectLooks, GAPS, KIND_SIZES, KIND_STATES, kindLooks, kindParts, reasonLook, type KindColors, type KindLook, type KindName, type KindState, type StateLook } from "./kindLooks.ts";
 
 /*
  * Two palettes of the test's own, a dark and a light one, each with the
@@ -291,6 +291,22 @@ describe("who can see a thing", () => {
         assert.ok(contrast(look.rest.borderColor, ground) >= 3, `${name}'s edge on ${ground}: ${contrast(look.rest.borderColor, ground).toFixed(2)}`);
         assert.ok(contrast(look.rest.color, look.rest.backgroundColor) >= 4.5, name);
       }
+    }
+  });
+});
+
+describe("a pick that hurts or heals", () => {
+  const { colors } = PALETTES.dark!;
+  const effects = { harm: { edge: "#e5484d", tint: "rgba(229, 72, 77, 0.12)" }, heal: { edge: "#30a46c", tint: "rgba(48, 164, 108, 0.12)" } };
+  const looks = effectLooks({ ...colors, effects });
+
+  test("differs from a Choose one in the ring and the tint of the pick, and in nothing else", () => {
+    const { choose } = kindLooks(colors);
+    for (const name of ["harm", "heal"] as const) {
+      const { chosen, ...rest } = looks[name];
+      const { chosen: usual, ...before } = choose;
+      assert.deepEqual(rest, before, `${name}: at rest and off it is any choice, so a color never stands on what nobody picked`);
+      assert.deepEqual(chosen, { ...chosen, color: colors.words, borderColor: effects[name].edge, backgroundColor: effects[name].tint, boxShadow: usual.boxShadow!.replace(usual.borderColor, effects[name].edge) }, name);
     }
   });
 });

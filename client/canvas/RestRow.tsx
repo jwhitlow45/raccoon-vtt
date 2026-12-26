@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { theme } from "../lib/theme.ts";
 import { restOrder } from "./barDock.ts";
-import { REST_FIELD_MIN, restFit } from "./barButtons.ts";
+import { REST_FIELD_ROOM, restFit } from "./barButtons.ts";
 
 /** One candidate of the quick row: its id in the strip's order (barDock.ts restOrder) and what it draws. */
 export type RestItem = { id: string; node: ReactNode };
@@ -38,7 +38,8 @@ const SKIPPED: CSSProperties = { position: "absolute", right: 0, top: 0, visibil
  * candidates show is the fit rule's (barButtons.ts restFit), read from
  * each one's drawn width, so the font, the interface size and the
  * browser's least font size count. "mode", the HP entry's lead, takes the
- * room the actions after it leave, its field never under 56 px. The lead's
+ * room the actions after it leave, its field 120 px at least where one of
+ * them stands and never under 56. The lead's
  * field is the element marked `data-rest-field`, or else its input. The
  * ids are the bar's buttons (barButtons.ts BarButtonId), "details",
  * "crit", "useRoll" and "mode", a token's or a group's.
@@ -66,7 +67,7 @@ export function RestRow(props: { items: readonly RestItem[]; critInHead?: boolea
   useLayoutEffect(() => {
     const row = rowRef.current;
     if (!row) return;
-    // Every width as drawn, in screen px, so the chrome's zoom scales the room, the gap and the field's least alike.
+    // Every width as drawn, in screen px, so the chrome's zoom scales the room, the gap and the field's own room alike.
     const rowWidth = row.getBoundingClientRect().width;
     const scale = row.offsetWidth > 0 ? rowWidth / row.offsetWidth : 1;
     const widths: Record<string, number> = {};
@@ -77,7 +78,7 @@ export function RestRow(props: { items: readonly RestItem[]; critInHead?: boolea
         widths[id] = el.getBoundingClientRect().width;
         continue;
       }
-      // The lead counts without its field, which the fit gives its least. It is measured as wide as it asks to be: drawn
+      // The lead counts without its field, whose room the fit adds. It is measured as wide as it asks to be: drawn
       // squeezed, as on the first render where every candidate is drawn, its buttons break their words and give way, and
       // the fit would read that as room for more.
       const field = el.querySelector<HTMLElement>("[data-rest-field]") ?? el.querySelector<HTMLElement>("input");
@@ -88,7 +89,7 @@ export function RestRow(props: { items: readonly RestItem[]; critInHead?: boolea
       el.style.flex = flex;
       el.style.width = width;
     }
-    const fit = restFit(widths, rowWidth, theme.space(1) * scale, REST_FIELD_MIN * scale, critInHead);
+    const fit = restFit(widths, rowWidth, theme.space(1) * scale, REST_FIELD_ROOM * scale, critInHead);
     setShown((prev) => (prev !== null && prev.length === fit.length && prev.every((id, i) => id === fit[i]) ? prev : fit));
   }, [orderKey, measures, critInHead]);
   // A width that changes after, as a font arriving, a chip's words or the row's own width, fits the row again.

@@ -2,7 +2,7 @@ import "../testing/register.ts";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { accentFor, contrast } from "../../lib/accent.ts";
-import { ALL_KIND_STATES, KIND_STATES, kindLooks, kindParts, type KindColors, type KindName, type KindState } from "../../lib/kindLooks.ts";
+import { ALL_KIND_STATES, effectLooks, KIND_STATES, kindLooks, kindParts, type KindColors, type KindName, type KindState } from "../../lib/kindLooks.ts";
 import { PALETTES, SCHEMES, type Scheme } from "../../lib/theme.ts";
 import { tokenValue } from "../testing/tokenPattern.ts";
 import { KIND_COLORS, LOOKS, wear } from "./look.ts";
@@ -88,6 +88,23 @@ describe("the kinds in this app's colors", () => {
       assert.ok(read.value >= 4.47, `${read.where}: ${read.value.toFixed(2)}`);
       const seen = least(member, box);
       assert.ok(seen.value >= 3, `${seen.where}: ${seen.value.toFixed(2)}`);
+    }
+  });
+
+  test("a pick that hurts and one that heals read at 4.5:1 on their tint, show their ring at 3:1 in the frame and in the one box, and differ from each other and from any other pick", () => {
+    for (const scheme of SCHEMES) {
+      const c = colorsIn(scheme, null);
+      const { harm, heal } = effectLooks({ ...c, effects: c.effects! });
+      for (const [place, ground] of Object.entries({ bg: PALETTES[scheme].bg, surface: PALETTES[scheme].surface, surfaceRaised: PALETTES[scheme].surfaceRaised })) {
+        for (const [name, look] of Object.entries({ harm, heal })) {
+          const { color, backgroundColor, borderColor } = look.chosen;
+          const said = `${scheme}, ${name} on ${place}`;
+          assert.ok(contrast(color, over(backgroundColor, ground)) >= 4.5, `${said}: ${contrast(color, over(backgroundColor, ground)).toFixed(2)}`);
+          assert.ok(contrast(borderColor, ground) >= 3, `${said}, its ring: ${contrast(borderColor, ground).toFixed(2)}`);
+          assert.ok(contrast(borderColor, over(backgroundColor, ground)) >= 3, `${said}, its ring on the tint: ${contrast(borderColor, over(backgroundColor, ground)).toFixed(2)}`);
+        }
+      }
+      assert.equal(new Set([harm, heal, kindLooks(c).choose].map((look) => look.chosen.borderColor)).size, 3);
     }
   });
 

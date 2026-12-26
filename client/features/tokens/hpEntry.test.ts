@@ -6,11 +6,12 @@ import type { DiceRoll, LogEntry, RoomState } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import type { Live, LiveNode } from "../../components/testing/live.ts";
 import type { OnAnswer } from "../../state/types.ts";
+import type { HpRest } from "./HpSection.tsx";
 
 /*
- * The HP entry is a number first and then the button that says what it does:
- * Damage beside the field, Heal, Set HP and Temp HP under it. Exactly one of
- * them is solid, and Enter does what that one says.
+ * The HP entry is one frame that says which way the number goes, Damage,
+ * Heal, Temp HP or Set, then the field and Apply. Apply and Enter do what
+ * the frame shows.
  */
 
 const { createElement } = await import("react");
@@ -28,24 +29,25 @@ const { applySlot } = await import("../dice/apply.ts");
 const { tagKey } = await import("../dice/targets.ts");
 const { live } = await import("../../components/testing/live.ts");
 
-function render(access: "all" | "relative", vitals = { name: "Thorn", dead: false, max: 20 as number | undefined }, settings: { healRevives?: boolean } = {}, role: "dm" | "player" = "dm"): string {
+function render(access: "all" | "relative", vitals = { name: "Thorn", dead: false, max: 20 as number | undefined }, settings: { healRevives?: boolean } = {}, role: "dm" | "player" = "dm", rest?: HpRest): string {
   const target = oneTarget({ tokenId: "t1" }, access, false, vitals, token("t1"));
   // HpEntry reads the room's actions only when a change is applied. The store gives the room's healing setting and the role, for the lines on the dead. The page's scope holds what a blackout keeps (hpDraft.ts).
   const store = createStore(() => ({ view: { meta: { settings } }, you: { role } }));
-  const entry = createElement(HpEntry, { targets: [target], access, place: "bar" });
+  const entry = createElement(HpEntry, { targets: [target], access, place: "bar", rest });
   return renderToStaticMarkup(
     createElement(RoomProvider, { store: store as never, actions: {} as never, ui: {} as never, children: createElement(RoomScopeProvider, { scope: new RoomScope(), children: entry }) }),
   );
 }
 
-/** The entry's own buttons in the order they stand, each with its state: solid, a plain box, or off. */
-function verbs(markup: string): string[] {
-  return [...markup.matchAll(/<button([^>]*)>(.*?)<\/button>/g)]
-    .filter(([, tag]) => /data-kind="(?:main|act)"/.test(tag!))
-    .map(([, tag, inside]) => [inside!.replace(/<span[^>]*hidden=""[^>]*>[^<]*<\/span>/g, "").replace(/<[^>]*>/g, ""), ...(tag!.includes('data-kind="main"') ? ["solid"] : []), ...(tag!.includes('data-off=""') ? ["off"] : [])].join(", "));
+/** The ways in the frame as they stand, the picked one marked, and Apply after them. */
+function entryRows(markup: string): string[] {
+  const words = (inside: string) => inside.replace(/<span[^>]*hidden=""[^>]*>[^<]*<\/span>/g, "").replace(/<[^>]*>/g, "");
+  const ways = [...markup.matchAll(/<label([^>]*data-kind="choose"[^>]*)>(.*?)<\/label>/g)].map(([, tag, inside]) => `${words(inside!)}${tag!.includes('data-chosen=""') ? ", picked" : ""}`);
+  const mains = [...markup.matchAll(/<button([^>]*data-kind="main"[^>]*)>(.*?)<\/button>/g)].map(([, tag, inside]) => `${words(inside!)}${tag!.includes('data-off=""') ? ", off" : ""}`);
+  return [...ways, ...mains];
 }
 
-describe("the HP entry's field and its buttons", () => {
+describe("the HP entry's frame, field and Apply", () => {
   test("FL-3: a rolled chip restored after blackout keeps its damage breakdown and resistance preview", () => {
     const state = room({
       monsters: { frost: customMonster("frost", { resistances: "Cold" }) },
@@ -86,17 +88,30 @@ describe("the HP entry's field and its buttons", () => {
     }
   });
 
-  test("the field stands first with Damage after it, then Heal, Temp HP and Set HP, all off until a number is typed", () => {
+  test("the four ways stand in one frame with Damage picked, then the field, then Apply, off until a number is typed", () => {
     const markup = render("all");
-    assert.deepEqual(verbs(markup), ["Damage, solid, off", "Heal, off", "Temp HP, off", "Set HP, off"]);
-    assert.ok(markup.indexOf('aria-label="HP change"') < markup.indexOf(">Damage<"), "the number comes before what it does");
-    assert.doesNotMatch(markup, /role="radio/, "nothing has to be picked before the number");
-    assert.doesNotMatch(markup, / disabled=""/, "off with a reason, so a press leaves the focus on the button");
-    assert.equal([...markup.matchAll(/hidden="">Type a number first\.</g)].length, 4);
+    assert.deepEqual(entryRows(markup), ["Damage, picked", "Heal", "Temp HP", "Set", "Apply, off"]);
+    assert.match(markup, /role="radiogroup" aria-label="What the number does"/);
+    assert.equal([...markup.matchAll(/type="radio"/g)].length, 4, "one Tab stop, and the arrows move along them");
+    assert.match(markup, /title="Set HP"[^>]*>(?:<[^>]*>)*<input[^>]*aria-label="Set HP"/, "Set says of what");
+    assert.ok(markup.indexOf('role="radiogroup"') < markup.indexOf('aria-label="HP change"') && markup.indexOf('aria-label="HP change"') < markup.indexOf(">Apply<"), "Tab goes from the frame to the field and to Apply");
+    assert.doesNotMatch(markup, / disabled=""/, "off with a reason, so a press leaves the focus on Apply");
+    assert.equal([...markup.matchAll(/hidden="">Type a number first\.</g)].length, 1);
   });
 
   test("a player who may only damage or heal has those two", () => {
-    assert.deepEqual(verbs(render("relative")), ["Damage, solid, off", "Heal, off"]);
+    assert.deepEqual(entryRows(render("relative")), ["Damage, picked", "Heal", "Apply, off"]);
+  });
+
+  test("a phone's strip with no room for the frame has one box in the row, with the word or the sign, and the same field and Apply", () => {
+    const rest = (ways: "frame" | "word" | "sign") => ({ resting: true, ways, scrolls: false, items: [], shown: null, critInHead: false, critPlace: null, onStatus() {} });
+    for (const [ways, box, frame] of [["frame", null, true], ["word", "Damage", false], ["sign", "\u2212", false]] as const) {
+      const markup = render("all", undefined, {}, "dm", rest(ways));
+      assert.equal(/role="radiogroup"/.test(markup), frame, ways);
+      const button = /<button[^>]*aria-label="What the number does: Damage"[^>]*>(.*?)<\/button>/.exec(markup);
+      assert.equal(button === null ? null : button[1]!.replace(/<[^>]*>/g, ""), box, ways);
+      assert.ok(markup.indexOf('aria-label="HP change"') < markup.indexOf(">Apply<"), ways);
+    }
   });
 });
 
@@ -295,17 +310,21 @@ describe("an amount a roll filled in lands on a creature once", () => {
       // Without the unseen reason of one that is off.
       const label = (n: LiveNode) => n.all().find((c) => c.props["data-words"] !== undefined)?.words ?? n.words;
       const button = (words: string | RegExp) => form.all().find((n) => n.type === "button" && (typeof words === "string" ? label(n) === words : words.test(label(n))));
+      const ways = () => form.all().filter((n) => n.type === "input" && n.props.type === "radio");
+      const wayOf = (n: LiveNode) => label(n.parent!);
       const wait = (after: number) => (clock += after);
       return {
         form, field,
         value: () => field.props.value,
         use: () => button(/^Use /),
         fill: () => page.click(button(/^Use /)!, wait(1_000)),
-        /** Damage, or another of the entry's buttons. */
-        apply: (after = 1_000, verb = "Damage") => page.click(button(verb)!, wait(after)),
-        button: (verb = "Damage") => button(verb)!,
-        /** The one solid button, whose words Enter follows. */
-        solid: () => form.all().filter((n) => n.type === "button" && n.props["data-kind"] === "main").map(label),
+        apply: (after = 1_000) => page.click(button("Apply")!, wait(after)),
+        button: () => button("Apply")!,
+        /** Moves the pick by its word in the frame. */
+        pick: (way: string) => page.fire(Object.assign(ways().find((n) => wayOf(n) === way)!, { checked: true }), "onChange"),
+        /** The way that Apply and Enter take, or null where the frame shows none. */
+        picked: () => ways().filter((n) => n.props.checked === true).map(wayOf)[0] ?? null,
+        off: () => button("Apply")!.props["aria-disabled"] === true,
         enterSays: () => form.children.find((n) => n.props["data-enter-says"] !== undefined)!.words,
         type: (value: string) => page.type(field, value),
         said: () => form.children.find((n) => n.props.role === "status")!.words,
@@ -334,7 +353,7 @@ describe("an amount a roll filled in lands on a creature once", () => {
   const T2: Place = { ids: ["Thistle"], place: "panel" };
   const PAT: You = { memberId: "p1", role: "player" };
 
-  test("two entries filled from one roll, for the DM and a player: the second says the first is on its way, then that it landed, and Damage again sends once more", () => {
+  test("two entries filled from one roll, for the DM and a player: the second says the first is on its way, then that it landed, and Apply again sends once more", () => {
     for (const you of [undefined, PAT]) {
       const t = mount([T, T2], { you });
       t.entry(0).fill();
@@ -342,7 +361,7 @@ describe("an amount a roll filled in lands on a creature once", () => {
       t.entry(0).apply();
       assert.ok(t.busy("Thistle"));
       t.entry(1).apply();
-      assert.equal(t.entry(1).said(), "Already applying to Thistle. Press Damage again to send it anyway.");
+      assert.equal(t.entry(1).said(), "Already applying to Thistle. Press Apply again to send it anyway.");
       assert.deepEqual([t.sent.length, t.entry(1).value()], [1, "7"], "nothing went, and the number stays");
       t.answer(0, "taken");
       assert.ok(t.checked("Thistle"));
@@ -355,14 +374,14 @@ describe("an amount a roll filled in lands on a creature once", () => {
     }
   });
 
-  test("after the answer the words say it landed, and the Damage again double-tapped sends one", () => {
+  test("after the answer the words say it landed, and the Apply again double-tapped sends one", () => {
     const t = mount([T, T2]);
     t.entry(0).fill();
     t.entry(1).fill();
     t.entry(0).apply();
     t.answer(0, "taken");
     t.entry(1).apply();
-    assert.equal(t.entry(1).said(), "Already applied to Thistle. Press Damage again to send it anyway.");
+    assert.equal(t.entry(1).said(), "Already applied to Thistle. Press Apply again to send it anyway.");
     t.entry(1).apply(PRESS_AGAIN_MS - 1);
     assert.equal(t.sent.length, 1, "the press that asked, tapped twice");
     t.entry(1).apply(1);
@@ -377,12 +396,12 @@ describe("an amount a roll filled in lands on a creature once", () => {
       t.press("Thistle");
       if (taken) t.answer(0, "taken");
       t.entry().apply();
-      assert.equal(t.entry().said(), `Already ${taken ? "applied" : "applying"} to Thistle. Press Damage again to send it anyway.`);
+      assert.equal(t.entry().said(), `Already ${taken ? "applied" : "applying"} to Thistle. Press Apply again to send it anyway.`);
       assert.equal(t.sent.length, 1);
     }
   });
 
-  test("a player's panel entry filled, then their chip fills the bar and its Damage sends: the panel's Damage says so", () => {
+  test("a player's panel entry filled, then their chip fills the bar and its Apply sends: the panel's Apply says so", () => {
     for (const taken of [false, true]) {
       const t = mount([T, T2], { you: PAT });
       t.entry(1).fill();
@@ -396,7 +415,7 @@ describe("an amount a roll filled in lands on a creature once", () => {
     }
   });
 
-  test("Enter held in the field and on Damage says the words once and sends nothing, and a new press sends", () => {
+  test("Enter held in the field and on Apply says the words once and sends nothing, and a new press sends", () => {
     for (const where of ["field", "button"] as const) {
       const t = mount([T, T2]);
       t.entry(1).fill();
@@ -414,7 +433,7 @@ describe("an amount a roll filled in lands on a creature once", () => {
     }
   });
 
-  test("a group entry was told about two, then a third is picked: the words go, and Damage sends to the third alone", () => {
+  test("a group entry was told about two, then a third is picked: the words go, and Apply sends to the third alone", () => {
     for (const place of ["bar", "panel"] as const) {
       const two: Place = { ids: ["Thistle", "Morgan"], place };
       const t = mount([two]);
@@ -424,7 +443,7 @@ describe("an amount a roll filled in lands on a creature once", () => {
       t.press("Morgan");
       t.answer(1, "taken");
       t.entry().apply();
-      assert.equal(t.entry().said(), "Already applied to Thistle and Morgan. Press Damage again to send it anyway.");
+      assert.equal(t.entry().said(), "Already applied to Thistle and Morgan. Press Apply again to send it anyway.");
       t.show([{ ids: ["Thistle", "Morgan", "Bree"], place }]);
       assert.deepEqual([t.entry().said(), t.entry().value()], ["", "7"]);
       t.entry().apply();
@@ -436,7 +455,7 @@ describe("an amount a roll filled in lands on a creature once", () => {
     }
   });
 
-  test("the picks change and change back: the go-ahead is gone, so Damage asks again", () => {
+  test("the picks change and change back: the go-ahead is gone, so Apply asks again", () => {
     const two: Place = { ids: ["Thistle", "Morgan"], place: "bar" };
     const t = mount([two]);
     t.entry().fill();
@@ -447,10 +466,10 @@ describe("an amount a roll filled in lands on a creature once", () => {
     t.show([two]);
     assert.equal(t.entry().said(), "", "the old words do not come back");
     t.entry().apply();
-    assert.match(t.entry().said(), /^Already applied to Thistle and Morgan\. Press Damage again/);
+    assert.match(t.entry().said(), /^Already applied to Thistle and Morgan\. Press Apply again/);
     t.show([T]);
     t.entry().apply();
-    assert.match(t.entry().said(), /^Already applied to Thistle\. Press Damage again/);
+    assert.match(t.entry().said(), /^Already applied to Thistle\. Press Apply again/);
     assert.equal(t.sent.length, 2);
   });
 
@@ -491,7 +510,7 @@ describe("an amount a roll filled in lands on a creature once", () => {
     t.entry(0).apply();
     t.answer(0, "unknown");
     t.entry(1).apply();
-    assert.equal(t.entry(1).said(), "This may have happened to Thistle. Check Chat. Press Damage again to send it anyway.");
+    assert.equal(t.entry(1).said(), "This may have happened to Thistle. Check Chat. Press Apply again to send it anyway.");
     assert.equal(t.sent.length, 1);
     t.entry(1).apply();
     assert.equal(t.sent.length, 2);
@@ -504,7 +523,8 @@ describe("an amount a roll filled in lands on a creature once", () => {
       t.press("Thistle");
       t.answer(0, "taken");
       if (how !== "healed") t.entry().type(how === "typed" ? "7" : "8");
-      t.entry().apply(1_000, how === "healed" ? "Heal" : "Damage");
+      if (how === "healed") t.entry().pick("Heal");
+      t.entry().apply();
       assert.deepEqual([t.sent.length, "roll" in t.sent[1]!.op, t.entry().said()], [2, false, ""], how);
     }
   });
@@ -512,37 +532,37 @@ describe("an amount a roll filled in lands on a creature once", () => {
   test("a healing roll in two entries lands once", () => {
     const t = mount([T, T2], { log: [diceLine("9:0", "tag", [{ formula: "1d8+3", faces: [6], total: 9, label: "Cure Wounds healing" }], { by: "dm1", batch: "b1" })] });
     for (const i of [0, 1]) t.entry(i).fill();
-    t.entry(0).apply(1_000, "Heal");
+    t.entry(0).apply();
     t.answer(0, "taken");
-    t.entry(1).apply(1_000, "Heal");
+    t.entry(1).apply();
     assert.equal(t.sent.length, 1);
-    assert.equal(t.entry(1).said(), "Already applied to Thistle. Press Heal again to send it anyway.");
+    assert.equal(t.entry(1).said(), "Already applied to Thistle. Press Apply again to send it anyway.");
   });
 
-  test("Damage is solid until a rolled heal fills the field, and Heal then, until the next number: Enter does what the solid one says", () => {
+  test("a rolled heal picks Heal as it fills the field, and once applied the entry is back on Damage", () => {
     const heals = diceLine("9:1", "tag2", [{ formula: "1d8+3", faces: [6], total: 9, label: "Cure Wounds healing" }], { by: "dm1", batch: "b2" });
     const t = mount([T], { log: [roll("dm1"), heals] });
     const e = t.entry();
-    assert.deepEqual([e.solid(), e.enterSays()], [["Damage"], ""]);
-    t.page.click(e.form.all().find((n) => n.type === "button" && /^Use 9/.test(n.words))!, t.tick(1_000));
-    assert.deepEqual([e.value(), e.solid(), e.enterSays()], ["9", ["Heal"], "Enter heals."]);
+    const use = (amount: number) => t.page.click(e.form.all().find((n) => n.type === "button" && n.words.startsWith(`Use ${amount}`))!, t.tick(1_000));
+    assert.deepEqual([e.picked(), e.off(), e.enterSays()], ["Damage", true, ""]);
+    use(9);
+    assert.deepEqual([e.value(), e.picked(), e.off(), e.enterSays()], ["9", "Heal", false, "Enter heals."]);
+    use(7);
+    assert.deepEqual([e.value(), e.picked(), e.enterSays()], ["7", "Damage", ""], "both rolls are offered at once, and each picks its own way");
+    use(9);
     t.page.key(e.field, "Enter", t.tick(1_000));
     assert.deepEqual((t.sent[0]!.op as { change: object }).change, { kind: "heal", amount: 9 });
-    assert.deepEqual([e.value(), e.solid(), e.enterSays()], ["", ["Damage"], ""]);
-    t.page.click(e.form.all().find((n) => n.type === "button" && /^Use 7/.test(n.words))!, t.tick(1_000));
-    assert.deepEqual([e.value(), e.solid()], ["7", ["Damage"]], "both rolls are offered at once");
-    e.type("4");
-    assert.deepEqual(e.solid(), ["Damage"]);
+    assert.deepEqual([e.value(), e.picked(), e.off(), e.enterSays()], ["", "Damage", true, ""], "a Heal left standing would heal the next hit");
   });
 
-  test("whatever fills the field, Damage never sends a Critical Hit that is not in view, ticked", () => {
+  test("whatever fills the field, Apply never sends a Critical Hit that is not in view, ticked", () => {
     const line = (id: string, over: Partial<DiceRoll>, by = "dm1") => diceLine(id, `tag${id}`, [{ formula: "1d8", faces: [6], total: 6, label: DAMAGE, type: "slashing", ...over }], { by, batch: `b${id}` });
     const dying = (name: string) => token(name, { name, ownerIds: ["p1"], actor: { inline: actor({ hp: { cur: 0, max: 7, temp: 0 }, life: "dying" }) } });
     const view = { tokens: { Thistle: dying("Thistle"), Morgan: token("Morgan", { name: "Morgan", ownerIds: ["p1"] }) } };
     const log = [line("9:0", { total: 7 }), line("9:1", { total: 9, label: "Cure Wounds healing", type: undefined }), line("9:2", { total: 14, label: "Longsword critical damage, Slashing" }, "p2")];
     let ticked = 0;
     for (const ids of [["Thistle"], ["Thistle", "Morgan"]]) {
-      for (const tick of [true, false]) {
+      for (const [tick, back] of [[true, true], [true, false], [false, true]] as const) {
         for (const fill of [["7"], ["Use 7"], ["Use 9"], ["Use 14"], ["Use 14", "Use 9"], ["Use 14", "8", "Use 9"], ["+5", "5"], ["Use 9", "Use 7"]]) {
           const t = mount([{ ids, place: "bar" }], { view, log });
           const e = t.entry();
@@ -552,10 +572,12 @@ describe("an amount a roll filled in lands on a creature once", () => {
             if (step.startsWith("Use ")) t.page.click(e.form.all().find((n) => n.type === "button" && n.words.startsWith(step))!, t.tick(1_000));
             else e.type(step);
           }
+          // A rolled heal picked Heal, which takes no Critical Hit, and Damage may be picked again after it.
+          if (back) e.pick("Damage");
           const seen = box()?.props.checked === true;
           e.apply(1_000);
           const crits = t.sent.map((x) => (x.op as { change: { crit?: boolean } }).change.crit === true);
-          const how = `${ids.join(" and ")}, ${tick ? "ticked, " : ""}${fill.join(", then ")}`;
+          const how = `${ids.join(" and ")}, ${tick ? "ticked, " : ""}${fill.join(", then ")}${back ? ", then Damage" : ""}`;
           assert.equal(crits.length, ids.length, how);
           assert.deepEqual(crits, ids.map((id) => id === "Thistle" && seen), how);
           if (seen) ticked++;
@@ -565,42 +587,77 @@ describe("an amount a roll filled in lands on a creature once", () => {
     assert.ok(ticked >= 16, `Crit was on in ${ticked} of the cases`);
   });
 
-  test("math says what it does: its own button is solid and Enter's, and the others are off with the reason", () => {
-    for (const [text, verb, says, kind] of [["+5", "Heal", "Enter heals.", "heal"], ["=20", "Set HP", "Enter sets HP.", "set"], ["t5", "Temp HP", "Enter gives Temporary HP.", "temp"], ["-7", "Damage", "", "damage"]] as const) {
+  test("typed math lights its own way, Apply and Enter do that, and the pick from before holds once the sign is gone", () => {
+    for (const [text, way, says, kind] of [["+5", "Heal", "Enter heals.", "heal"], ["=20", "Set", "Enter sets HP.", "set"], ["t5", "Temp HP", "Enter gives Temporary HP.", "temp"], ["-7", "Damage", "", "damage"], ["10 fire", "Damage", "", "damage"]] as const) {
+      for (const by of ["Apply", "Enter"] as const) {
+        const t = mount([T]);
+        const e = t.entry();
+        const before = way === "Temp HP" ? "Set" : "Temp HP";
+        e.pick(before);
+        assert.equal(e.enterSays(), "", "a pick says itself");
+        e.type(text);
+        assert.deepEqual([e.picked(), e.enterSays()], [way, says], text);
+        e.type("7");
+        assert.deepEqual([e.picked(), e.enterSays()], [before, ""], text);
+        e.type(text);
+        if (by === "Apply") e.apply();
+        else t.page.key(e.field, "Enter", t.tick(1_000));
+        assert.equal((t.sent[0]!.op as { change: { kind: string } }).change.kind, kind);
+        assert.deepEqual([e.value(), e.picked()], ["", "Damage"]);
+      }
+    }
+  });
+
+  test("a tap on another way takes the sign out of the field and keeps the number", () => {
+    for (const [text, way, kind] of [["-7", "Heal", "heal"], ["+7", "Damage", "damage"], ["=7", "Temp HP", "temp"], ["t7", "Set", "set"], ["7 fire", "Heal", "heal"]] as const) {
       const t = mount([T]);
       const e = t.entry();
       e.type(text);
-      assert.deepEqual([e.solid(), e.enterSays()], [[verb], says], text);
-      for (const other of ["Damage", "Heal", "Set HP", "Temp HP"].filter((v) => v !== verb)) {
-        assert.equal(e.button(other).props["aria-disabled"], true, `${text}: ${other} would not do what it says`);
-        e.apply(1_000, other);
-      }
-      assert.equal(t.sent.length, 0);
-      t.page.key(e.field, "Enter", t.tick(1_000));
+      e.pick(way);
+      assert.deepEqual([e.value(), e.picked()], ["7", way], text);
+      e.apply();
       assert.equal((t.sent[0]!.op as { change: { kind: string } }).change.kind, kind);
     }
   });
 
-  test("a double tap on each button sends one change, and Enter in the empty field none", () => {
-    for (const [verb, kind] of [["Damage", "damage"], ["Heal", "heal"], ["Set HP", "set"], ["Temp HP", "temp"]] as const) {
+  test("each way sends its own change once through a double tap, and Enter in the empty field none", () => {
+    for (const [way, kind] of [["Damage", "damage"], ["Heal", "heal"], ["Temp HP", "temp"], ["Set", "set"]] as const) {
       const t = mount([T]);
       const e = t.entry();
+      e.pick(way);
       e.type("6");
-      e.apply(1_000, verb);
-      e.apply(80, verb);
+      assert.equal(e.picked(), way, "a bare number changes no pick");
+      e.apply();
+      e.apply(80);
       t.page.key(e.field, "Enter", t.tick(1_000));
       assert.deepEqual(t.sent.map((x) => (x.op as { change: { kind: string } }).change.kind), [kind]);
-      assert.equal(t.page.page.activeElement, e.button(verb), "the focus stays on the button");
+      assert.equal(e.picked(), "Damage", "a way left standing would send the next hit as this one");
+      assert.equal(t.page.page.activeElement, e.button(), "the focus stays on the button");
     }
   });
 
-  test("a number over the dead says what healing and Set HP would do, since each is one press away", () => {
+  test("another creature's entry starts on Damage, and a way picked for a waiting number stays with it", () => {
+    const M: Place = { ids: ["Morgan"], place: "bar" };
+    const t = mount([T]);
+    t.entry().pick("Heal");
+    t.show([M]);
+    assert.equal(t.entry().picked(), "Damage");
+    t.entry().pick("Heal");
+    t.entry().type("5");
+    t.show([T]);
+    assert.deepEqual([t.entry().picked(), t.entry().value()], ["Heal", "5"]);
+  });
+
+  test("with Heal or Set picked over the dead, the entry says at once what it would do", () => {
     const dead = { Thistle: token("Thistle", { name: "Thistle", ownerIds: ["p1"], actor: { inline: actor({ hp: { cur: 0, max: 7, temp: 0 }, life: "dead" }) } }) };
     const t = mount([T], { view: { tokens: dead } });
     t.entry().type("5");
-    assert.match(t.entry().shown(), /Heal or Set HP brings back 1 dead creature\./);
-    t.entry().type("-5");
-    assert.doesNotMatch(t.entry().shown(), /dead/);
+    assert.doesNotMatch(t.entry().shown(), /dead/, "damage does nothing for them");
+    t.entry().pick("Heal");
+    assert.match(t.entry().shown(), /Brings back 1 dead creature\./);
+    t.entry().pick("Set");
+    assert.match(t.entry().shown(), /Brings back 1 dead creature\./);
+    t.entry().pick("Damage");
     t.entry().type("+5");
     assert.match(t.entry().shown(), /Brings back 1 dead creature\./);
   });
@@ -630,7 +687,7 @@ describe("an amount a roll filled in lands on a creature once", () => {
     assert.equal(t.entry(1).use(), undefined);
   });
 
-  test("a player's Damage waits and one line of its roll is hidden from them: the roll is still that roll, and shown again it still is", () => {
+  test("a player's Apply waits and one line of its roll is hidden from them: the roll is still that roll, and shown again it still is", () => {
     const lines = [roll("p1", "9:0"), roll("p1", "9:1", { total: 3 })];
     const t = mount([T, T2], { you: PAT, log: lines });
     t.entry(0).fill();
@@ -659,7 +716,7 @@ describe("an amount a roll filled in lands on a creature once", () => {
     t.setView({ log: [] });
     for (const i of [0, 1]) {
       t.entry(i).apply();
-      assert.match(t.entry(i).said(), /^Already applied to Thistle\. Press Damage again/);
+      assert.match(t.entry(i).said(), /^Already applied to Thistle\. Press Apply again/);
     }
     t.press("Thistle");
     assert.ok(t.checked("Thistle"));
@@ -669,7 +726,7 @@ describe("an amount a roll filled in lands on a creature once", () => {
     assert.deepEqual(Object.keys(t.scope.get(applySlot).getState().rolls), [tagKey("dm1", "tag")], "the go-ahead still counts as the same roll");
   });
 
-  test("a linked entry behind a blackout while the roll is applied: the number comes back linked, without old words, and Damage says so", () => {
+  test("a linked entry behind a blackout while the roll is applied: the number comes back linked, without old words, and Apply says so", () => {
     const t = mount([T], { you: PAT });
     t.entry().fill();
     const blackout = (on: boolean) => t.store.setState((s) => ({ view: { ...s.view, meta: { ...s.view.meta, view: { ...s.view.meta.view, blackout: on } } } }));
@@ -685,13 +742,13 @@ describe("an amount a roll filled in lands on a creature once", () => {
     assert.equal(t.sent.length, 0);
   });
 
-  test("the words stand in the entry, and a press that only asked leaves focus on Damage", () => {
+  test("the words stand in the entry, and a press that only asked leaves focus on Apply", () => {
     const t = mount([T]);
     t.entry().fill();
     t.press("Thistle");
     t.answer(0, "taken");
     t.entry().apply();
-    assert.ok(t.entry().shown().includes("Already applied to Thistle. Press Damage again to send it anyway."));
+    assert.ok(t.entry().shown().includes("Already applied to Thistle. Press Apply again to send it anyway."));
     assert.equal(t.page.page.activeElement, t.entry().button());
     assert.notEqual(t.entry().button().props["aria-disabled"], true);
   });

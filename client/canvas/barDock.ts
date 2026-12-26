@@ -25,7 +25,7 @@ import { scopeSlot, type RoomScope } from "../state/scope.ts";
  */
 export const BAR_WIDTH = 304;
 /** The frame's 12 px side padding and 1 px borders, each side. */
-const FRAME_SIDES = 26;
+export const FRAME_SIDES = 26;
 /** The gap between buttons in a row. */
 const ROW_GAP = 4;
 
@@ -425,7 +425,7 @@ export const RESET_WORDS = "Window back at top right";
  * A docked window narrower than the default width happens only beside a
  * phone's open sideways sheet, and its header follows the width it gets
  * (docs/design/design-v1-token-window.md 7.1). A header in two rows there left a
- * short window little more than its header, with Damage out of view (the
+ * short window little more than its header, with the HP entry out of view (the
  * build review's W5B-P-3), so the header keeps one row at every width the
  * window shows at. What gives way first is what the window keeps elsewhere:
  * an elevation badge moves to the end of the vitals line, under the name,
@@ -952,6 +952,8 @@ export function placeBar(input: {
   expandedHeight?: number | null;
   /** The foot the strip places by: `foot`, or 0 while a roll card at the foot yields to it (stripSqueezed). */
   restFoot?: number;
+  /** The strip has the row that picks a number's way (WAYS_ROW). */
+  ways?: boolean;
   /** The room while someone types (Typing), which places the bar over the keyboard and decides nothing. */
   typing?: Typing | null;
   /** The mode the bar keeps while someone types in it, whatever the free area does (TokenActionBar.tsx). */
@@ -970,8 +972,8 @@ export function placeBar(input: {
   if (mode === "span") {
     const strip = input.restFoot === undefined ? free : freeArea(page, chrome, input.restFoot);
     const state = input.state ?? "rest";
-    const hang = restHang(strip, state, input.expandedHeight ?? null);
-    const lane = state === "expanded" && input.expandedHeight != null ? expandedLane(input.column, strip) : restLane(input.column, hang.at - hang.room);
+    const hang = restHang(strip, state, input.expandedHeight ?? null, input.ways);
+    const lane = state === "expanded" && input.expandedHeight != null ? expandedLane(input.column, strip, input.ways) : restLane(input.column, hang.at - hang.room);
     return { mode, free: strip, hang, lane, resizable: false, room: strip };
   }
   /*
@@ -1028,6 +1030,8 @@ export function restingBar(input: {
   cardAt?: CardAt;
   /** The strip's foot: `foot`, or 0 while a roll card yields to it (stripSqueezed). */
   restFoot?: number;
+  /** The strip last had the row that picks a number's way (the dock store's `stripWays`). */
+  ways?: boolean;
   state?: RestState;
   expandedHeight?: number | null;
 }): Pick<BarFacts, "box" | "laneLeft" | "freeRight" | "mode" | "resizes"> | null {
@@ -1035,7 +1039,7 @@ export function restingBar(input: {
   const mode = heldOrOpenMode({ layout: input.layout, free: freeArea(input.viewport, input.chrome, foot), foot, cardAt: input.cardAt ?? null, heldMode: input.heldMode ?? null });
   if (mode === "span") {
     const free = freeArea(input.viewport, input.chrome, input.restFoot ?? foot);
-    const hang = restHang(free, input.state ?? "rest", input.expandedHeight ?? null);
+    const hang = restHang(free, input.state ?? "rest", input.expandedHeight ?? null, input.ways);
     return { box: hangBox(hang, hang.room), laneLeft: laneLeft(free), freeRight: free.left + free.width, mode };
   }
   const placed = placeBar({ ...input, foot, anchor: null });
@@ -1057,6 +1061,8 @@ export function restingBar(input: {
 export const REST_HEIGHT = 114;
 /** The least the strip gives up to, its header and quick row still whole, on the shortest free areas (3.1). */
 export const REST_TIGHT = 94;
+/** What the strip grows by where the frame that picks a number's way stands on a row of its own over the quick row (barButtons.ts waysForm): 44 px and the 4 px to the field. */
+export const WAYS_ROW = 48;
 /** The map the strip keeps above it where it can: a touch target's height, which takes any token's middle for a tap. */
 export const BAND_MIN = 44;
 /** What Expand must add to the strip to be offered: a header's height (5.1). */
@@ -1067,10 +1073,17 @@ export const NOTE_INSET = 12;
 /**
  * The strip's height for a free area `free` px tall: 114, or less where
  * that would leave under 44 px of map and the 8 px gap above it, never
- * under 94 (3.1).
+ * under 94 (3.1). With `ways`, the row over the quick row, each is that
+ * row more.
  */
-export function restHeight(free: number): number {
-  return clamp(free - BAND_MIN - EDGE, REST_TIGHT, REST_HEIGHT);
+export function restHeight(free: number, ways = false): number {
+  const whole = wholeStrip(ways);
+  return clamp(free - BAND_MIN - EDGE, whole - (REST_HEIGHT - REST_TIGHT), whole);
+}
+
+/** The strip with all its room. */
+function wholeStrip(ways: boolean | undefined): number {
+  return REST_HEIGHT + (ways ? WAYS_ROW : 0);
 }
 
 /**
@@ -1115,7 +1128,8 @@ export function heldOrOpenMode(input: { layout: Size; free: Box; foot: number; c
 
 /*
  * The quick row's order on screen (3.3). "mode" is the HP entry's lead,
- * a token's or a group's: Heal, the field and Damage. Roll's
+ * a token's or a group's: the field and Apply, and before them the box
+ * that picks the way where its frame has no row of its own. Roll's
  * place holds a passing action or Roll, so they share one spot, and only
  * one of them is drawn (restFit).
  */
@@ -1151,9 +1165,9 @@ export type RestState = "rest" | "expanded";
  * `free` is the free area the strip stands in, a roll card that yields to
  * it left out (restFoot).
  */
-export function restHang(free: Box, state: RestState, expandedHeight: number | null): Hang {
+export function restHang(free: Box, state: RestState, expandedHeight: number | null, ways = false): Hang {
   const bottom = free.top + free.height;
-  const room = state === "expanded" && expandedHeight !== null ? expandedHeight : restHeight(free.height);
+  const room = state === "expanded" && expandedHeight !== null ? expandedHeight : restHeight(free.height, ways);
   return { left: free.left, width: Math.max(0, free.width), anchor: "bottom", at: bottom, room: Math.max(0, room) };
 }
 
@@ -1178,9 +1192,9 @@ export function restLane(column: ColumnFacts | null, restTop: number): Lane {
  * strip, else the column shows its summary row, so the column never caps
  * an expanded bar under that. "none" with no card.
  */
-export function expandedLane(column: ColumnFacts | null, free: Box): Lane {
+export function expandedLane(column: ColumnFacts | null, free: Box, ways = false): Lane {
   if (!column || column.first <= 0) return "none";
-  return underCard(column, free) >= REST_HEIGHT + EXPAND_GAIN ? "stacked" : "summary";
+  return underCard(column, free) >= wholeStrip(ways) + EXPAND_GAIN ? "stacked" : "summary";
 }
 
 /** The free area left under the column's first card, its 8 px gap and the fade's room (firstFoot). */
@@ -1198,22 +1212,22 @@ export function expandReach(input: { layout: Size; free: Box }): number {
   return Math.max(0, Math.min(Math.round(input.layout.height * EXPAND_SHARE), input.free.height - EXPAND_LEAVES - EDGE));
 }
 
-/** Whether Expand is offered: it must add at least a header's height to the strip (5.1, review BC-OPUS-22). */
-export function expandOffered(input: { layout: Size; free: Box }): boolean {
-  return expandReach(input) >= REST_HEIGHT + EXPAND_GAIN;
+/** Whether Expand is offered: it must add at least a header's height to the strip (5.1, review BC-OPUS-22). The strip takes its row of ways only where that still holds with it (barButtons.ts waysForm). */
+export function expandOffered(input: { layout: Size; free: Box; ways?: boolean }): boolean {
+  return expandReach(input) >= wholeStrip(input.ways) + EXPAND_GAIN;
 }
 
 /**
  * An expanded bar's height (5.1): as tall as its content, up to its reach
  * and the room under a first card that stacks above it, and never under
- * the strip's 114 px. The frame works it out at Expand, for each new
+ * the strip's own height. The frame works it out at Expand, for each new
  * token and on a change of the map's frame only, so a stat block that
  * loads late or a pinch never changes it.
  */
-export function expandedRoom(input: { layout: Size; free: Box; column: ColumnFacts | null; content: number }): number {
-  const { column, free } = input;
-  const cap = column && expandedLane(column, free) === "stacked" ? underCard(column, free) : Number.POSITIVE_INFINITY;
-  return Math.max(REST_HEIGHT, Math.min(input.content, expandReach(input), cap));
+export function expandedRoom(input: { layout: Size; free: Box; column: ColumnFacts | null; content: number; ways?: boolean }): number {
+  const { column, free, ways } = input;
+  const cap = column && expandedLane(column, free, ways) === "stacked" ? underCard(column, free) : Number.POSITIVE_INFINITY;
+  return Math.max(wholeStrip(ways), Math.min(input.content, expandReach(input), cap));
 }
 
 /**
@@ -1789,6 +1803,8 @@ type BarDockState = {
   finePointer: boolean;
   /** The content height the bar last had, for where it will rest before it opens. */
   lastHeight: number;
+  /** The strip last had the row that picks a number's way (WAYS_ROW), for the same. */
+  stripWays: boolean;
   /** Set by Actions: the next bar to show takes focus on its frame. */
   focusFrame: boolean;
   /**
@@ -1866,7 +1882,7 @@ type BarDockState = {
 export const barDockSlot = scopeSlot(() =>
   createStore<BarDockState>(() => {
     forgetLarger();
-    return { chrome: null, typing: null, bar: null, column: null, notices: null, noticesSpanning: true, mapToasts: null, lasting: null, popoverFoot: null, columnRollAsked: false, spot: readSpot(), defaultWidth: BAR_WIDTH, size: readSize(), finePointer: isFinePointer(), lastHeight: 200, focusFrame: false, expanded: false, expandedHeight: null, expandedFor: null, clearRequest: null, foot: 0, footTop: null, footYields: false, columnCramped: false, columnWaits: false, columnPaneRow: false, alertsOverlay: false, alertsClose: 0, alertsClosePanel: null, toolPopover: false, heldMode: null, cardAt: null, headerSummary: null, barOpen: false, toastRow: null };
+    return { chrome: null, typing: null, bar: null, column: null, notices: null, noticesSpanning: true, mapToasts: null, lasting: null, popoverFoot: null, columnRollAsked: false, spot: readSpot(), defaultWidth: BAR_WIDTH, size: readSize(), finePointer: isFinePointer(), lastHeight: 200, stripWays: false, focusFrame: false, expanded: false, expandedHeight: null, expandedFor: null, clearRequest: null, foot: 0, footTop: null, footYields: false, columnCramped: false, columnWaits: false, columnPaneRow: false, alertsOverlay: false, alertsClose: 0, alertsClosePanel: null, toolPopover: false, heldMode: null, cardAt: null, headerSummary: null, barOpen: false, toastRow: null };
   }),
 );
 

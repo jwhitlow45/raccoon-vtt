@@ -89,7 +89,7 @@ export type BandHold = {
  * The band's choice as the panel measures `read`. The area is held as the
  * room's own size is (features/device/layout.ts steadySize): on a touch
  * device one that only grew shorter while a field in the panel has focus
- * counts at its old height, and goes on counting so after a tap on Damage,
+ * counts at its old height, and goes on counting so after a tap on Apply,
  * until it grows back or changes width. A sheet expanded or brought back
  * and a moved split change the area for good, so they are read as they
  * are, once no field has focus. Either way a band that sticks never comes

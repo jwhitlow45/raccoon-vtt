@@ -96,6 +96,8 @@ import {
   openMode,
   REST_HEIGHT,
   REST_TIGHT,
+  WAYS_ROW,
+  EXPAND_GAIN,
   restHeight,
   restOrder,
   restLane,
@@ -1670,6 +1672,27 @@ describe("an upright phone's resting strip (docs/design/design-v1-bar-compact.md
       [715, 114],
     ];
     for (const [free, height] of cases) assert.equal(restHeight(free), height, `a free area of ${free}`);
+  });
+
+  test("with a row for the ways of the HP entry the strip is that row taller, at rest, for a pan that opens it and as the least of an expanded bar", () => {
+    assert.equal(WAYS_ROW, 48);
+    assert.equal(restHeight(716, true), REST_HEIGHT + WAYS_ROW);
+    assert.equal(restHeight(100, true), REST_TIGHT + WAYS_ROW, "a keyboard under it");
+    const layout = { width: 390, height: 844 };
+    const at = { layout, viewport: layout, chrome: DEFAULT_CHROME, spot: DEFAULT_SPOT, height: 250, foot: 0, column: null };
+    for (const ways of [false, true]) {
+      const height = REST_HEIGHT + (ways ? WAYS_ROW : 0);
+      assert.equal(placeBar({ ...at, ways })?.hang.room, height);
+      assert.equal(restingBar({ ...at, ways })?.box.height, height);
+      const free = freeArea(layout, DEFAULT_CHROME);
+      assert.equal(expandedRoom({ layout, free, column: null, content: 80, ways }), height);
+      // Expand still adds a header's height to it.
+      const least = height + EXPAND_GAIN;
+      assert.equal(expandOffered({ layout, free: { ...free, height: least + 128 }, ways }), true);
+      assert.equal(expandOffered({ layout, free: { ...free, height: least + 127 }, ways }), false);
+      assert.equal(expandedLane({ top: 60, content: 1, first: free.top + free.height - 60 - EDGE - least }, free, ways), "stacked");
+      assert.equal(expandedLane({ top: 60, content: 1, first: free.top + free.height - 60 - EDGE - least + 1 }, free, ways), "summary");
+    }
   });
 
   test("the opening rule reads the free area without a roll card standing at the foot, but with one summoned onto the toolbar or the screen (BC-OPUS-25, BAR-ASTRA-10)", () => {

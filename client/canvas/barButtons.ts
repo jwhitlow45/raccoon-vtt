@@ -1,6 +1,10 @@
-import { compactHang, freeArea, heldOrOpenMode, placeBar, restOrder, spanRoomAtWorst, type BarMode, type Box } from "./barDock.ts";
+import type { Size } from "../lib/camera.ts";
+import { theme } from "../lib/theme.ts";
+import { oneLineWidth } from "../components/kinds/choiceLine.ts";
 import type { DeadCase } from "../features/tokens/groupHp.ts";
-import type { HpMode, HpParse } from "../features/tokens/hpInput.ts";
+import { waysOf, type HpMode, type HpParse } from "../features/tokens/hpInput.ts";
+import { compactHang, expandOffered, FRAME_SIDES, freeArea, heldOrOpenMode, placeBar, restOrder, spanRoomAtWorst, type BarMode, type Box } from "./barDock.ts";
+import { measureWords } from "./measureText.ts";
 
 /*
  * The single-token bar's buttons and its short layout
@@ -147,10 +151,10 @@ export const SHORT_BAR_PX = 300;
 
 /**
  * Below this capacity a spanning bar is short: the room its full layout
- * takes to show Damage with no scroll. That is the frame's 61 px above its
+ * takes to show the HP entry's four ways with no scroll. That is the frame's 61 px above its
  * content, the vitals on two lines as a narrow phone wraps them (21 px
  * each, 4 apart) with the 12 px gap after them, and the Hit Points line and
- * the row of the number and Damage, 44 px each and 4 apart.
+ * the frame of the ways, 44 px each and 4 apart.
  */
 export const SPAN_SHORT_BAR_PX = 211;
 
@@ -168,8 +172,8 @@ export type BarRoom = Omit<Parameters<typeof placeBar>[0], "height">;
  * On an upright phone the bar rests as a strip and expands up from it
  * (docs/design/design-v1-bar-compact.md 5.1), so its capacity is the expanded
  * bar's room on that screen (barDock.ts spanRoomAtWorst), the screen's
- * alone: a phone keeps one layout, and Damage one place in view, whichever
- * token is tapped. That room leaves the full layout's Damage out of view
+ * alone: a phone keeps one layout, and the ways one place in view, whichever
+ * token is tapped. That room leaves the full layout's ways out of view
  * only on the smallest phones at a larger interface size, such as
  * 320 x 568 at 130%. The mode is the one the frame draws in (roomMode),
  * so a held strip keeps its layout as its free area shrinks, and the
@@ -190,7 +194,7 @@ export function barCapacity(room: BarRoom): number | null {
  * phone held sideways in the wide layout, every screen too short to dock or
  * span, a docked bar under tall alert cards while they stand there, and an
  * upright phone's bar where the expanded bar's room would leave its full
- * layout's Damage out of view, which now holds only on the smallest phones
+ * layout's four ways out of view, which now holds only on the smallest phones
  * at a larger interface size (docs/design/design-v1-bar-compact.md 9.1). It keeps
  * AC, HP and the HP entry at the top, and "More stats" holds the rest.
  */
@@ -213,8 +217,39 @@ function roomMode(room: BarRoom, free: Box): BarMode {
 
 // ------------------------------------------------------------ an upright phone's resting strip
 
-/** The HP field's least width in the strip, where three digits and a sign still show (R14). The fit counts the lead's field at this. */
+/** The HP field's least width in the strip, where three digits and a sign still show (R14). */
 export const REST_FIELD_MIN = 56;
+/**
+ * What the quick row leaves the field before anything after Apply takes a
+ * place there: enough to read "10 fire + 5 cold". A 360 px phone has
+ * Conditions beside it.
+ */
+export const REST_FIELD_ROOM = 120;
+
+/**
+ * How the strip shows which way a number goes: every way in the entry's
+ * frame, on a row of its own over the field, or one box before the field
+ * that shows the way and opens the others, with its word or with its sign
+ * alone (components/kinds/ChooseFolded.tsx).
+ */
+export type WaysForm = "frame" | "word" | "sign";
+
+/** The quick row's least width, in layout px, for the box's word: the longest one, the field's room, Apply and the gaps between them. */
+const WORD_ROW = 300;
+
+/**
+ * The form the strip takes. The frame has every way one tap away, so it
+ * stands wherever they all fit on one line, which leaves out a 320 px phone
+ * with larger text, and wherever Expand is still offered with the taller
+ * strip, which leaves out what a tall roll card at the foot takes. `free` is
+ * the free area the strip stands in.
+ */
+export function waysForm(input: { layout: Size; free: Box; access: "all" | "relative" }, measure = measureWords): WaysForm {
+  const row = input.free.width - FRAME_SIDES;
+  const line = oneLineWidth(waysOf(input.access).map((w) => w.label), measure("0", theme.font.body14, theme.weight.strong));
+  if (row >= line && expandOffered({ ...input, ways: true })) return "frame";
+  return row >= WORD_ROW ? "word" : "sign";
+}
 
 /** The passing actions, newest first, which take Roll's place in the strip while one applies (docs/design/design-v1-bar-compact.md 3.3). */
 const PASSING: readonly string[] = ["climb", "undoMove", "door"];
@@ -233,7 +268,7 @@ const REST_FIT_CRIT_LAST: readonly string[] = ["mode", "endTurn", "conditions", 
  * Which of the quick row's candidates show, in the order they show
  * (3.3). `widths` holds each candidate's drawn width, so the font, the
  * interface size and the browser's least font size count. "mode", the
- * HP entry's lead, is given without its field, which counts `fieldMin`
+ * HP entry's lead, is given without its field, which counts `fieldRoom`
  * and takes what the others leave. Each other candidate shows where it
  * fits whole in the `room` left after those before it in the fitting
  * order, `gap` apart. One that does not fit is skipped, and a narrower
@@ -245,7 +280,7 @@ const REST_FIT_CRIT_LAST: readonly string[] = ["mode", "endTurn", "conditions", 
  * whose width is 0 draws nothing and is left out. `critInHead` says that
  * the header has room for Crit where the row has none left.
  */
-export function restFit(widths: Readonly<Record<string, number>>, room: number, gap: number, fieldMin: number, critInHead = false): string[] {
+export function restFit(widths: Readonly<Record<string, number>>, room: number, gap: number, fieldRoom: number, critInHead = false): string[] {
   // A candidate drawn 0 px wide draws nothing, such as a door button with no door in reach, and must not take Roll's place.
   const ids = Object.keys(widths).filter((id) => id === "mode" || (widths[id] ?? 0) > 0);
   const shown: string[] = [];
@@ -259,7 +294,7 @@ export function restFit(widths: Readonly<Record<string, number>>, room: number, 
   const unknown = ids.filter((id) => !REST_FIT.includes(id) && !PASSING.includes(id) && id !== "roll" && id !== END_TURN_STACKED && id !== CLIMB_ICON);
   for (const slot of [...(critInHead ? REST_FIT_CRIT_LAST : REST_FIT), ...unknown]) {
     if (slot === "mode") {
-      if (ids.includes("mode")) take("mode", width("mode") + fieldMin);
+      if (ids.includes("mode")) take("mode", width("mode") + fieldRoom);
       continue;
     }
     if (slot === "endTurn") {
@@ -399,11 +434,10 @@ export function groupRestButtons(input: { dm: boolean; lead: boolean; conditions
 // ------------------------------------------------------------ the strip's status line
 
 /**
- * Whether a press on the button for `mode` sends a Critical Hit (design
- * section 9.6): the kept tick, on a creature at 0 HP, for what will be sent
- * as damage, the typed text once it parses and what the button does
- * otherwise. So a tick kept as a heal goes out, or past the creature's rise
- * above 0 HP, sends none.
+ * Whether Apply sends a Critical Hit (design section 9.6): the kept tick, on
+ * a creature at 0 HP, for what will be sent as damage, the typed text once it
+ * parses and the way that is picked otherwise. So a tick kept as a heal goes
+ * out, or past the creature's rise above 0 HP, sends none.
  */
 export function critSent(input: { crit: boolean; atZero: boolean; mode: HpMode; preview: HpParse | null }): boolean {
   return input.crit && input.atZero && (input.preview?.ok ? input.preview.change.kind === "damage" : input.mode === "damage");
@@ -420,10 +454,8 @@ export type EntryStatus = {
   defenseWords?: readonly string[];
   /** The field holds text. */
   typed: boolean;
-  /** A Critical Hit that Enter sends (critSent). */
+  /** A Critical Hit that Apply sends (critSent). */
   crit: boolean;
-  /** The kept tick is one that Damage would send and Enter would not, as beside a rolled heal. */
-  critBeside?: boolean;
   /** The entry offers Crit, on a creature at 0 HP. */
   critOffered?: boolean;
   /** How many creatures the entry reaches, and the names of those it leaves out. */
@@ -513,12 +545,11 @@ function sentenceOf(input: RestStatusInput): Sentence | null {
     if (by.count) return String(input.left.length);
     return named === null && input.left.length === 1 ? cut(input.left[0]!, by) : input.left.join(", ");
   };
-  const beside = input.critBeside && !input.critInRow ? ["Damage is a Critical Hit"] : [];
   if (dead !== null) {
     return {
       error: false,
       name,
-      words: (by) => [deadWords(dead, named === null ? "" : cut(named, by)), ...(input.left.length > 0 ? [`Leaves out ${leftOut(by)}.`] : []), ...beside.map((words) => `${words}.`)].join(" "),
+      words: (by) => [deadWords(dead, named === null ? "" : cut(named, by)), ...(input.left.length > 0 ? [`Leaves out ${leftOut(by)}.`] : [])].join(" "),
     };
   }
   if (input.preview !== null) {
@@ -528,7 +559,7 @@ function sentenceOf(input: RestStatusInput): Sentence | null {
     return {
       error: false,
       name,
-      words: (cut) => [`${preview}${crit}${each}${input.left.length > 0 ? `, not ${leftOut(cut)}${cut.count ? " of them" : ""}` : ""}`, ...(input.defenseWords ?? []), ...beside].join(". "),
+      words: (cut) => [`${preview}${crit}${each}${input.left.length > 0 ? `, not ${leftOut(cut)}${cut.count ? " of them" : ""}` : ""}`, ...(input.defenseWords ?? [])].join(". "),
     };
   }
   return null;
@@ -553,8 +584,6 @@ function deadWords(dead: DeadCase, name: string): string {
       return `${dead.count} dead ${dead.count === 1 ? "stays" : "stay"} dead. Only Revive brings them back.`;
     case "back":
       return dead.count === 1 ? "Brings back 1 dead creature." : `Brings back ${dead.count} dead creatures.`;
-    case "wouldBack":
-      return dead.count === 1 ? "Healing brings back 1 dead creature." : `Healing brings back ${dead.count} dead creatures.`;
   }
 }
 

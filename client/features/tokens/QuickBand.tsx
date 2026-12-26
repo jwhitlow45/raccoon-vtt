@@ -245,7 +245,7 @@ function useBandPlace(): { box: { current: HTMLDivElement | null }; rest: { curr
     if (!el || !scroller || typeof ResizeObserver === "undefined") return;
     const typesIn = (focused: Element | null) => focused !== null && scroller.contains(focused) && opensKeyboard(focused as unknown as FocusTarget);
     /*
-     * A tap on Damage takes focus from the field between its press and its
+     * A tap on Apply takes focus from the field between its press and its
      * click. A band let go there would jump off the screen from under the
      * finger, and the click would miss. So the typing lasts while focus
      * stays in the band, or while a press that began in it goes on, and

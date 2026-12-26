@@ -5,14 +5,32 @@ import { parseParts, partAmounts, partsText, type PartAmount } from "#shared/rul
 /**
  * The HP quick entry (features section 5): `-7` deals 7 damage, `+5` heals
  * 5, `=20` sets current HP to 20, and `t5` gives 5 temporary HP. A number
- * with no sign does what the button pressed after it says, because a phone's
- * number pad has no minus key.
+ * with no sign goes the way picked over the field, because a phone's number
+ * pad has no minus key.
  *
  * Several terms add up, so `-7-3` is 10 damage and `+5+3` heals 8. A signed
  * expression is a change to current HP: `-3+10` comes out as healing 7.
  * Typographic minus signs (as in the SRD's text) count as minus.
  */
 export type HpMode = "damage" | "heal" | "set" | "temp";
+
+/**
+ * The ways a number can go, in the order the entry shows them (HpSection.tsx
+ * HpEntry). `name` is what a tooltip and a screen reader say where the word
+ * alone does not say of what. `sign` stands for the word where a small phone
+ * has no room for it.
+ */
+export const HP_WAYS: readonly { mode: HpMode; label: string; name?: string; sign: string }[] = [
+  { mode: "damage", label: "Damage", sign: "\u2212" },
+  { mode: "heal", label: "Heal", sign: "+" },
+  { mode: "temp", label: "Temp HP", sign: "T" },
+  { mode: "set", label: "Set", name: "Set HP", sign: "=" },
+];
+
+/** Those this viewer has: where players may only deal damage and heal, the first two. */
+export function waysOf(access: "all" | "relative"): typeof HP_WAYS {
+  return access === "all" ? HP_WAYS : HP_WAYS.filter((w) => w.mode === "damage" || w.mode === "heal");
+}
 
 /** The protocol's cap on any HP amount. */
 export const MAX_HP_AMOUNT = 100_000;
@@ -45,7 +63,7 @@ const NAMES_A_TYPE = /\d\s*[a-z]{3,}/;
 /**
  * What the typed text does by its own words: `+5` heals, `=20` sets HP, `t5`
  * gives Temporary HP, and `-7` and `10 fire` deal damage. Null for a bare
- * number, which does what the button pressed after it says.
+ * number, which goes the way that is picked.
  */
 export function typedMode(raw: string): HpMode | null {
   const text = plain(raw);
@@ -57,28 +75,24 @@ export function typedMode(raw: string): HpMode | null {
   return text.startsWith("+") ? "heal" : text.startsWith("-") ? "damage" : null;
 }
 
-const TYPED_SAYS: Record<HpMode, string> = {
-  damage: "What is typed deals damage.",
-  heal: "What is typed heals.",
-  set: "What is typed sets HP.",
-  temp: "What is typed gives Temporary HP.",
-};
-
-/** Why the button for `mode` can do nothing with what is typed, or null where it can: nothing is typed, or it says something else, as `+5` does beside Damage. */
-export function verbOff(raw: string, mode: HpMode): string | null {
-  if (raw.trim() === "") return "Type a number first.";
-  const said = typedMode(raw);
-  return said === null || said === mode ? null : TYPED_SAYS[said];
-}
-
 /**
- * Whether a Critical Hit can count in an entry on a creature at 0 HP
- * (design section 9.6): Damage can take what is in the field, whatever put
- * it there and whatever Enter does with it. Crit stands in view, with its
- * state, exactly then, so no press sends one unseen.
+ * What was typed without what says its way: `+5` is 5, `=20` is 20, `t5` is
+ * 5, `-7-3` is 10 and `10 fire + 4 cold` is 14. So a tap on another way
+ * keeps the number and takes only the sign out of the field. What doesn't
+ * read as a number yet loses its sign alone, or its words where they name a
+ * type.
  */
-export function critCounts(raw: string, atZero: boolean): boolean {
-  return atZero && (raw.trim() === "" || verbOff(raw, "damage") === null);
+export function bareNumber(raw: string): string {
+  const text = plain(raw);
+  if (typedMode(text) === null) return raw;
+  const rest = text.replace(/^(?:t(?:emp)?\s*[:=+]?|=)\s*/, "");
+  const s = sum(rest);
+  if (s) return String(Math.abs(s.value));
+  const unsigned = rest.replace(/^[+-]\s*/, "");
+  if (!NAMES_A_TYPE.test(unsigned)) return unsigned;
+  const parts = parseParts(unsigned);
+  const amounts = parts.ok ? partAmounts(parts.parts, []) : null;
+  return amounts ? String(amounts.reduce((total, part) => total + part.amount, 0)) : unsigned.replace(/[a-z]{3,}/g, "").replace(/\s+/g, " ").trim();
 }
 
 function tooLarge(n: number): boolean {

@@ -8,7 +8,7 @@ import { diceLine, room, token } from "#shared/testutil.ts";
 import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
 import type { OnAnswer, OpAnswer } from "../../state/types.ts";
 import { hpTargets, type HpTarget } from "../tokens/groupHp.ts";
-import { applyEntry, editEntry, entryFor, fillByChip, hpDraftKey, keptDraft, startEntry, fillByUse, type HpEntryState, type HpPlace } from "../tokens/hpDraft.ts";
+import { applyEntry, editEntry, entryFor, fillByChip, hpDraftKey, keptDraft, pickWay, startEntry, fillByUse, type HpEntryState, type HpPlace } from "../tokens/hpDraft.ts";
 import { APPLY_BUSY, applyNow, offeredChips, pressChip, rollApplied, type Applies, type ApplyEnv } from "./apply.ts";
 import { askOutcome, followOutcomes, type SaveAsk } from "./groupSave/landings.ts";
 import { keyedChips } from "./hpChips.ts";
@@ -339,9 +339,13 @@ function play(asPlayer: boolean, steps: readonly Step[]): void {
       last = e;
       const targets = targetsOf(e.picks);
       const holders = e.picks.map(holderOf);
-      // Heal sends the damage a roll filled in as a number like any other.
-      const as = step.b % 7 === 3 ? "heal" : "damage";
-      const linked = as === "heal" ? null : e.from;
+      // With Heal picked, the damage a roll filled in is a number like any other.
+      const heals = step.b % 7 === 3;
+      if (heals !== (e.state.mode === "heal")) {
+        e.state = pickWay(e.state, heals ? "heal" : "damage");
+        e.told = e.quiet = null;
+      }
+      const linked = heals ? null : e.from;
       const before = e.state;
       const quiet = e.quiet !== null && now - e.quiet < PRESS_AGAIN_MS;
       const told = e.told;
@@ -349,7 +353,7 @@ function play(asPlayer: boolean, steps: readonly Step[]): void {
       const confirmed = linked === null ? [] : expected.filter((h) => !free(linked, h));
       refuseQueue = step.b % 13 === 0;
       const went = pressed(linked, () => {
-        const next = applyEntry(e.state, { env, targets, access: "relative", key: keyOf(e), at: now, as });
+        const next = applyEntry(e.state, { env, targets, access: "relative", key: keyOf(e), at: now });
         e.state = next.state;
       });
       const queue = refuseQueue;
@@ -383,7 +387,7 @@ function play(asPlayer: boolean, steps: readonly Step[]): void {
       if (!/of these creatures/.test(words)) for (const name of CREATURES) assert.equal(words.includes(name), names.includes(name), `${words} names exactly whom it did not send to`);
       e.quiet = now;
       if (expected.length === 0) {
-        assert.match(words, /Press Damage again to send it anyway\.$/);
+        assert.match(words, /Press Apply again to send it anyway\.$/);
         assert.deepEqual([e.state.text, e.state.chip], [before.text, before.chip], "the amount and its link stay for the next press");
         e.told = say(linked!, kept);
       } else {

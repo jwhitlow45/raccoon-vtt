@@ -68,7 +68,7 @@ export function Segmented<T extends string | number>(props: {
    * `wrap`, such as Kind of scene, go two by two sooner, under 306 px.
    */
   even?: boolean;
-  /** Even options go two by two at any width, for a caller that measured a label too wide for its share of one row, such as the HP entry's modes (features/tokens/entryWords.ts). */
+  /** Even options go two by two at any width, for a caller that measured a label too wide for its share of one row. */
   pairs?: boolean;
   /** Labels wrap inside their option, for a choice that names something of any length, such as a creature. */
   wrap?: boolean;
