@@ -651,7 +651,7 @@ export function Roller() {
         ))}
       </ScrollStrip>
       <RollModes adv={panel.adv} dis={panel.dis} secret={panel.secret} dm={dm} onPress={panel.press} />
-      <p data-roll-mode-help="" style={{ margin: 0, fontSize: theme.font.small, color: theme.color.textMuted }}>Hold or right-click a roll button for one-roll options. Keyboard: Shift+F10.</p>
+      <p data-roll-mode-help="" style={{ margin: 0, fontSize: theme.font.small, color: theme.color.textMuted }}>Touch and hold or right-click a roll button for one-roll options. Keyboard: Shift+F10.</p>
     </div>
   );
 }

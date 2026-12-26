@@ -233,11 +233,11 @@ const PLAIN: Item[] = [{ title: "Roll secretly", disabled: false }];
 const withNormal = (items: Item[]): Item[] => [...items, { title: "Roll normally", disabled: false }];
 
 const HINT = {
-  d20: "Hold, right-click or Shift+F10 for Advantage, Disadvantage or Secret.",
-  fixed: "Hold, right-click or Shift+F10 for Advantage or Disadvantage.",
-  plain: "Hold, right-click or Shift+F10 for Secret.",
-  d20Normal: "Hold, right-click or Shift+F10 for Advantage, Disadvantage, Secret or Normal.",
-  fixedNormal: "Hold, right-click or Shift+F10 for Advantage, Disadvantage or Normal.",
+  d20: "Touch and hold, right-click or Shift+F10 for Advantage, Disadvantage or Secret.",
+  fixed: "Touch and hold, right-click or Shift+F10 for Advantage or Disadvantage.",
+  plain: "Touch and hold, right-click or Shift+F10 for Secret.",
+  d20Normal: "Touch and hold, right-click or Shift+F10 for Advantage, Disadvantage, Secret or Normal.",
+  fixedNormal: "Touch and hold, right-click or Shift+F10 for Advantage, Disadvantage or Normal.",
 } as const;
 
 const NORMAL_HELP = "Roll normally: ignores Adv, Dis and Secret pressed for this roll. Conditions and usual visibility still apply.";

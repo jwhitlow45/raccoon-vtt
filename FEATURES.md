@@ -2533,10 +2533,10 @@ On any device. A token that carries others, such as a rider's mount or a holder 
 | Drag any other carried token | Move it alone, from nearer its holder's edge than its middle. Dropped on its holder, or within 5 ft of the creature dragging it, it stays attached, and anywhere else it comes loose | everyone, with the Select tool |
 | Place freely, then drag the token | The same, for one drag | everyone, from the token's bar, on a square scene |
 | Tap a standee again | Pick the one behind it, in isometric | everyone |
-| Hold a roll button | Open its one-roll options after half a second, without rolling. Tap a choice to roll once that way | everyone |
+| Touch and hold a roll button | Open its one-roll options after half a second, without rolling. Tap a choice to roll once that way | everyone |
 | Double-tap and hold a roll button with a screen reader | Open its one-roll options. A plain double-tap still rolls | everyone |
 | Tap, hold or right-click an ability box in a stat block | Open its rolls: the check, the save, its skills, and Initiative under Dexterity. Tap one to roll it | everyone, where you may roll for the creature |
-| Hold or right-click a roll in an ability's rolls | Show its one-roll options in their place, without rolling | everyone, in an ability's rolls |
+| Touch and hold or right-click a roll in an ability's rolls | Show its one-roll options in their place, without rolling | everyone, in an ability's rolls |
 | Tap a room in the preview or the wing's ghost | Open its edits | DM, in Generate a dungeon, or in Add a wing with Edit rooms on |
 | Drag in Add a wing | Set the wing's area | DM, in the Map builder |
 | Tap a wall in Add a wing | Set where the wing joins | DM, in the Map builder |

@@ -1186,7 +1186,7 @@ export const BEHAVIORS: readonly Behavior[] = [
   },
   // The side panel's edge (docs/design/design-v1-panel-size.md 4.1): pages/PanelEdge.tsx and pages/panelWidth.ts resetWrite.
   { id: "panelEdgeDouble", input: "Double-click the side panel's edge", does: "Put it back to its default width", roles: EVERYONE, device: "mouse" },
-  { id: "rollOptionsHold", input: "Hold a roll button", does: "Open its one-roll options after half a second, without rolling. Tap a choice to roll once that way", roles: EVERYONE, device: "pointer" },
+  { id: "rollOptionsHold", input: "Touch and hold a roll button", does: "Open its one-roll options after half a second, without rolling. Tap a choice to roll once that way", roles: EVERYONE, device: "pointer" },
   { id: "rollOptionsReader", input: "Double-tap and hold a roll button with a screen reader", does: "Open its one-roll options. A plain double-tap still rolls", roles: EVERYONE, device: "pointer", touch: true },
   // A stat block's ability boxes and the rolls they open (docs/design/design-v1-stat-block-rolls.md 3.3 and 5.1): features/dice/useAbilityMenu.tsx. Their keys are under Token and character fields.
   {
@@ -1199,7 +1199,7 @@ export const BEHAVIORS: readonly Behavior[] = [
   },
   {
     id: "abilityRollHold",
-    input: "Hold or right-click a roll in an ability's rolls",
+    input: "Touch and hold or right-click a roll in an ability's rolls",
     does: "Show its one-roll options in their place, without rolling",
     roles: EVERYONE,
     when: "in an ability's rolls",

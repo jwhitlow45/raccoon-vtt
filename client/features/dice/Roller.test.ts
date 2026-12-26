@@ -154,7 +154,7 @@ describe("the roller's frame (7.4, 7.7, 7.9)", () => {
 
 test("the discoverability help sits outside the unchanged modes and quick-dice rows", () => {
   const html = inRoom(P1, [createElement(Roller)]);
-  assert.match(html, /Hold or right-click a roll button for one-roll options\. Keyboard: Shift\+F10\./);
+  assert.match(html, /Touch and hold or right-click a roll button for one-roll options\. Keyboard: Shift\+F10\./);
   assert.ok(html.indexOf("data-roll-mode-help") > html.indexOf("data-dice-modes"));
   for (const button of buttons(html).values()) if (button.includes("Add a d")) assert.doesNotMatch(button, /aria-haspopup|aria-keyshortcuts/);
 });

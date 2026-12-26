@@ -25,10 +25,10 @@ test("Roll normally is offered only where a tap would roll otherwise: a repeat, 
   assert.equal(offersNormal({ d20: true, visibility: "repeat", repeat: true }), true, "Again repeats its recorded mode");
   assert.deepEqual(rollModeItems({ d20: true, visibility: "request" }, false).map((i) => i.id), ["adv", "dis", "secret"]);
   assert.deepEqual(rollModeItems({ d20: true, visibility: "request", manual: { mode: true } }, false).map((i) => i.id), ["adv", "dis", "secret", "normal"]);
-  assert.equal(rollModeHint({ d20: true, visibility: "selectable" }), "Hold, right-click or Shift+F10 for Advantage, Disadvantage or Secret.");
-  assert.equal(rollModeHint({ d20: true, visibility: "selectable", manual: { mode: true } }), "Hold, right-click or Shift+F10 for Advantage, Disadvantage, Secret or Normal.");
-  assert.equal(rollModeHint({ d20: false, visibility: "selectable" }), "Hold, right-click or Shift+F10 for Secret.");
-  assert.equal(rollModeHint({ d20: true, visibility: "creature" }), "Hold, right-click or Shift+F10 for Advantage or Disadvantage.");
+  assert.equal(rollModeHint({ d20: true, visibility: "selectable" }), "Touch and hold, right-click or Shift+F10 for Advantage, Disadvantage or Secret.");
+  assert.equal(rollModeHint({ d20: true, visibility: "selectable", manual: { mode: true } }), "Touch and hold, right-click or Shift+F10 for Advantage, Disadvantage, Secret or Normal.");
+  assert.equal(rollModeHint({ d20: false, visibility: "selectable" }), "Touch and hold, right-click or Shift+F10 for Secret.");
+  assert.equal(rollModeHint({ d20: true, visibility: "creature" }), "Touch and hold, right-click or Shift+F10 for Advantage or Disadvantage.");
 });
 test("the menu's title is the source's own words, or the roll's name where they are only a verb and a modifier (D-261031-079)", () => {
   assert.equal(rollModeTitle("Perception\n+4", "Perception check"), "Perception +4");
@@ -56,7 +56,7 @@ test("capabilities exclude meaningless fixed rolls and damage modes", () => {
   assert.equal(items[2]?.disabled, true);
   assert.equal(items[2]?.description, "Roll secretly: request answers keep the request's visibility.");
   assert.equal(rollModeItems({ d20: false, visibility: "selectable" }, false)[0]?.description, "Roll secretly: you and the DM see the result.");
-  assert.equal(rollModeHint({ d20: true, visibility: "creature", manual: { mode: true } }), "Hold, right-click or Shift+F10 for Advantage, Disadvantage or Normal.");
+  assert.equal(rollModeHint({ d20: true, visibility: "creature", manual: { mode: true } }), "Touch and hold, right-click or Shift+F10 for Advantage, Disadvantage or Normal.");
 });
 test("returned fields describe the effective result", () => {
   assert.equal(effectiveRollMode({ formula: "1d20", cancelled: true }, true), "Normal: Advantage and Disadvantage cancelled, Secret");
@@ -68,7 +68,7 @@ test("returned fields describe the effective result", () => {
 test("where a tap is secret already, the menu and its shortcut words leave Secret out, and every other capability keeps FL-17's items (D-261031-131)", () => {
   const ids = (capability: Parameters<typeof rollModeItems>[0]) => rollModeItems(capability, true).map((i) => i.id);
   assert.deepEqual(ids({ d20: true, visibility: "selectable", secretByDefault: true }), ["adv", "dis"], "a DM's free roll for a monster: Advantage and Disadvantage only");
-  assert.equal(rollModeHint({ d20: true, visibility: "selectable", secretByDefault: true }), "Hold, right-click or Shift+F10 for Advantage or Disadvantage.");
+  assert.equal(rollModeHint({ d20: true, visibility: "selectable", secretByDefault: true }), "Touch and hold, right-click or Shift+F10 for Advantage or Disadvantage.");
   assert.equal(hasRollModeMenu({ d20: false, visibility: "selectable", secretByDefault: true }), false, "a roll with no d20 has nothing left to offer");
   assert.deepEqual(ids({ d20: false, visibility: "selectable", secretByDefault: true }), []);
   assert.equal(rollModeHint({ d20: false, visibility: "selectable", secretByDefault: true }), undefined);
@@ -85,5 +85,5 @@ test("where a tap is secret already, the menu and its shortcut words leave Secre
 test("a roll by a typed bonus has the way to change it last in its menu", () => {
   const capability = { d20: true, visibility: "selectable", bonus: true } as const;
   assert.deepEqual(rollModeItems(capability, false).map((i) => i.title), ["Roll with Advantage", "Roll with Disadvantage", "Roll secretly", "Change the bonus…"]);
-  assert.equal(rollModeHint(capability), "Hold, right-click or Shift+F10 for Advantage, Disadvantage, Secret or a new bonus.");
+  assert.equal(rollModeHint(capability), "Touch and hold, right-click or Shift+F10 for Advantage, Disadvantage, Secret or a new bonus.");
 });

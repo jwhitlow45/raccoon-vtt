@@ -441,8 +441,8 @@ describe("the list as it draws (4.2 and 4.6)", async () => {
     assert.match(html, /<span>Save<\/span><span[^>]*>Asked Dis<\/span>/);
     assert.match(html, />\+7<\/span>/);
     assert.equal((html.match(/aria-keyshortcuts="ContextMenu Shift\+F10"/g) ?? []).length, 3, "the ask has no options");
-    assert.match(html, /Hold, right-click or Shift\+F10 for Advantage or Disadvantage\./, "an answer's options have no free Secret");
-    assert.match(html, /Hold, right-click or Shift\+F10 for Advantage, Disadvantage or Secret\./);
+    assert.match(html, /Touch and hold, right-click or Shift\+F10 for Advantage or Disadvantage\./, "an answer's options have no free Secret");
+    assert.match(html, /Touch and hold, right-click or Shift\+F10 for Advantage, Disadvantage or Secret\./);
     assert.doesNotMatch(html, /data-ability-blocked|Hold a roll/, "no foot line, no blocked line");
   });
 
@@ -458,7 +458,7 @@ describe("the list as it draws (4.2 and 4.6)", async () => {
     assert.match(html, /data-roll-mode-title[^>]*>Dexterity<\/div><div data-ability-blocked=""[^>]*>Rolls are not sent from a preview\.<\/div>/);
     assert.equal((html.match(/aria-disabled="true"/g) ?? []).length, 4);
     assert.equal((html.match(/<span id="[^"]+" hidden="">Rolls are not sent from a preview\.<\/span>/g) ?? []).length, 4);
-    assert.doesNotMatch(html, /aria-keyshortcuts|Hold, right-click/);
+    assert.doesNotMatch(html, /aria-keyshortcuts|Touch and hold, right-click/);
   });
 
   test("a busy row waits with its mark after the bonus, disabled", () => {

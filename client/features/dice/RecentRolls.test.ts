@@ -231,10 +231,10 @@ test("only own homogeneous d20 repeats get a menu, and fixed repeats omit Secret
   const own = render([entry({ type: "dice", by: "p1", to: "all", rolls: [LONGSWORD] })]);
   const again = (html: string) => /<button[^>]*aria-label="Roll again:[^>]*>/.exec(html)?.[0] ?? "";
   assert.match(again(own), /aria-haspopup="menu"/);
-  assert.match(own, /Hold, right-click or Shift\+F10 for Advantage, Disadvantage or Normal/);
+  assert.match(own, /Touch and hold, right-click or Shift\+F10 for Advantage, Disadvantage or Normal/);
   for (const rolls of [[FREE], [LONGSWORD, FREE], [{ ...LONGSWORD, type: "fire" as const }]]) {
     const html = render([entry({ type: "dice", by: "p1", to: "all", rolls })]);
-    assert.doesNotMatch(html, /aria-haspopup|aria-keyshortcuts|Hold, right-click/);
+    assert.doesNotMatch(html, /aria-haspopup|aria-keyshortcuts|Touch and hold, right-click/);
     assert.match(html, /aria-label="Roll again:/);
   }
   const other = render([entry({ type: "dice", by: "p2", to: "all", rolls: [LONGSWORD] })]);

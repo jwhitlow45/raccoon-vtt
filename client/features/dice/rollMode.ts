@@ -96,7 +96,7 @@ export function rollModeHint(capability: RollModeCapability): string | undefined
   if (!hasRollModeMenu(capability)) return undefined;
   const choices = [...(capability.d20 && !capability.damage ? ["Advantage", "Disadvantage"] : []), ...(capability.visibility === "selectable" && offersSecret(capability) ? ["Secret"] : []), ...(offersNormal(capability) ? ["Normal"] : []), ...(capability.bonus ? ["a new bonus"] : [])];
   const last = choices.pop();
-  return `Hold, right-click or Shift+F10 for ${choices.length > 0 ? `${choices.join(", ")} or ${last}` : last}.`;
+  return `Touch and hold, right-click or Shift+F10 for ${choices.length > 0 ? `${choices.join(", ")} or ${last}` : last}.`;
 }
 
 /**

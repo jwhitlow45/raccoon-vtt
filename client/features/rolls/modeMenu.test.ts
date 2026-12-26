@@ -156,7 +156,7 @@ test("final player/DM answers and disabled rolls offer no menu or hint", () => {
   state.rolls.ask = request;
   for (const child of [player(request), desk(request), concentration(), hp()]) {
     const f = provide(state, child, "closed");
-    assert.doesNotMatch(f.html, /aria-keyshortcuts="ContextMenu Shift\+F10"|Hold, right-click/);
+    assert.doesNotMatch(f.html, /aria-keyshortcuts="ContextMenu Shift\+F10"|Touch and hold, right-click/);
   }
 });
 
@@ -169,7 +169,7 @@ test("recharge card and Uses list retain their plain roll, without any menu or h
   for (const child of [createElement(RechargeCard, { card, onDismiss() {} }), createElement(CombatUses, { target: { characterId: "hero" }, form: "list", uses: [use], loading: false, failed: false, ownTurn: true, name: "Hero" })]) {
     const f = provide(state, child);
     assert.match(f.html, /Roll/);
-    assert.doesNotMatch(f.html, /aria-haspopup="menu"|aria-keyshortcuts|Hold, right-click/);
+    assert.doesNotMatch(f.html, /aria-haspopup="menu"|aria-keyshortcuts|Touch and hold, right-click/);
   }
 });
 
@@ -179,7 +179,7 @@ test("unknown bonuses disclose first and carry no menu or shortcut hint", () => 
   for (const child of [concentration(), createElement(SaveEndsCard, { pending: pendingSaves(state)[0]!, onResult() {} })]) {
     const f = provide(state, child);
     assert.match(f.html, /Roll/);
-    assert.doesNotMatch(f.html, /aria-keyshortcuts|Hold, right-click/);
+    assert.doesNotMatch(f.html, /aria-keyshortcuts|Touch and hold, right-click/);
     assert.ok(f.menus.every((m) => !m.capability.d20));
   }
 });
@@ -188,7 +188,7 @@ test("a tracker Roll d20 opener has no menu when this player cannot read the cha
   const state = fixture(); state.characters.hero!.ownerIds = ["p2"];
   const f = provide(state, tracker(state), "open", P1);
   assert.match(f.html, /Roll d20/);
-  assert.doesNotMatch(f.html, /aria-keyshortcuts|Hold, right-click/);
+  assert.doesNotMatch(f.html, /aria-keyshortcuts|Touch and hold, right-click/);
 });
 
 test("a request menu keeps its chosen ability, typed bonus, extras and manual chip", () => {
@@ -235,7 +235,7 @@ test("fixed cards reject vanished routes and death-save regeneration blocks the 
   }
   const child = death(fixture());
   const f = provide(fixture(), createElement(DeathSaveCard, { ...child.props, waits: true }));
-  assert.doesNotMatch(f.html, /aria-keyshortcuts|Hold, right-click/);
+  assert.doesNotMatch(f.html, /aria-keyshortcuts|Touch and hold, right-click/);
 });
 
 test("tracker Secret keeps the same initiative metadata without taking choices", () => {
@@ -307,7 +307,7 @@ test("player and DM results retain informative modes and omit plain Normal", () 
     else assert.ok(text.includes(words), `${mode} remains readable`);
     assert.doesNotMatch(f.html, /role="note"/);
     if (surface === desk) assert.match(f.html, /aria-label="Proficient"/, "the result keeps its proficiency mark readable");
-    assert.doesNotMatch(f.html, /aria-keyshortcuts|Hold, right-click/);
+    assert.doesNotMatch(f.html, /aria-keyshortcuts|Touch and hold, right-click/);
   }
 });
 
