@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { focusFromStage, focusSent, followSends, sentAfterLayout, type Sent } from "../features/dm/camera.ts";
 import { viewEvent } from "../features/dm/tableDisplay.ts";
-import { screenToView, viewToScreen, zoomAt, type Camera, type Insets, type Point } from "../lib/camera.ts";
-import { isometric, TOP_DOWN, toView, type View } from "../lib/view.ts";
+import { cameraAt, screenToView, viewToScreen, zoomAt, type Camera, type Insets, type Point } from "../lib/camera.ts";
+import { isometric, TOP_DOWN, toView, toWorld, type View } from "../lib/view.ts";
 import type { FloorAim } from "../state/types.ts";
 import { forAll, OwnView, type Place } from "./ownView.ts";
 
@@ -205,6 +205,87 @@ test("a turn of the view that works the fit out again keeps a view of the DM's o
   own.turns(at(-100, "upper"), isometric(1), true);
   own.moves("fits", "upper", cam(-100), { cam: cam(-20), out: cam(-20) });
   close(middle(own, at(-20, "upper", isometric(1))), focusFromStage(at(-100).live, bars), "the ground floor's");
+});
+
+/** The page of a DM whose switch of the view took the middle of their map 10 squares from where it was, and the others', and a drag of a finger that comes down for it, unless it is still `on`. */
+const switched = () => {
+  const own = moved();
+  own.turns(at(-100), TOP_DOWN, false, cam(-430));
+  own.moves(undefined, "ground", cam(-100), cam(-430));
+  return own;
+};
+const drags = (own: OwnView, from: number, to: number, on = own.goes(cam(from))): Camera => {
+  own.grips(at(from), cam(to), { others: on, factor: 1, drags: true }, 5, free);
+  return on;
+};
+const is = (own: OwnView, screen: number, x: number, what: string) => assert.ok(Math.abs(own.goes(cam(screen)).x - x) < 1e-6, `${what}: ${own.goes(cam(screen)).x}, not ${x}`);
+
+test("after a switch of the view the first drag moves the others by the hand's own squares, each later one by as many again until they are at the DM's middle, and a zoom or a slip brings them no closer", () => {
+  const own = switched();
+  is(own, -430, -100, "the switch");
+  const first = drags(own, -430, -463);
+  is(own, -463, -133, "a square by hand");
+  drags(own, -463, -496, first);
+  is(own, -496, -166, "and on with the same finger");
+  drags(own, -496, -529);
+  is(own, -529, -232, "one more square by the next drag, and one closer");
+  own.grips(at(-529), cam(-562), { others: own.goes(cam(-529)), factor: 1, drags: false }, 5, free);
+  is(own, -562, -265, "a slip");
+  drags(own, -562, -892);
+  is(own, -892, -892, "nine squares and more");
+  drags(own, -892, -925);
+  is(own, -925, -925, "and from then on");
+});
+
+test("beside a token's window the first drag after a switch of the view goes on from the middle that was sent too", () => {
+  const own = moved();
+  const sent = screenToView(cam(-100), clearSpot);
+  own.sends({ at: sent, whole: false });
+  // The map turns around the middle of what the bars leave.
+  const [view, turned] = [isometric(1), cameraAt(barsSpot, toView(isometric(1), middleOf(cam(-100))), 33)];
+  own.turns(at(-100), view, false, turned);
+  own.moves(undefined, "ground", cam(-100), turned);
+  const on = (camera: Camera): Place => ({ ...at(0), live: { camera, viewport, view } });
+  const dragged = { ...turned, x: turned.x + 12, y: turned.y - 7 };
+  own.grips(on(turned), dragged, { others: own.goes(turned), factor: 1, drags: true }, 5, free);
+  const [was, now] = [turned, dragged].map((camera) => toWorld(view, screenToView(camera, clearSpot))) as [Point, Point];
+  near(own.read(on(dragged)).middle(), { x: sent.x + now.x - was.x, y: sent.y + now.y - was.y }, "the hand's own squares");
+});
+
+test("the way a switch of the view keeps the others from the DM's middle ends with a fit, a press they come along to, Bring everyone here and a switch back, and with what the app shows the DM until that is over", () => {
+  const drag = (own: OwnView, from: number) => (drags(own, from, from - 33), own.goes(cam(from - 33)).x);
+  const fit = switched();
+  fit.moves("hand", "ground", cam(-430), { cam: cam(-430), out: cam(-430), whole: true });
+  assert.equal(drag(fit, -430), -463, "a fit or a press");
+  const brought = switched();
+  assert.equal(brought.brings(at(-430), () => cam(-100)).camera.x, -430);
+  assert.equal(drag(brought, -430), -463, "Bring everyone here");
+  const back = switched();
+  back.turns(at(-430), TOP_DOWN, false, cam(-100));
+  back.moves(undefined, "ground", cam(-430), cam(-100));
+  assert.equal(drag(back, -100), -133, "a switch back");
+  const shown = () => {
+    const own = switched();
+    drags(own, -430, -463);
+    own.moves("shows", "ground", cam(-463), cam(-1200));
+    is(own, -1200, -133, "what the app shows the DM alone");
+    return own;
+  };
+  assert.equal(drag(shown(), -1200), -1233, "the DM drags on from there");
+  const over = shown();
+  over.moves(undefined, "ground", cam(-1200), cam(-463));
+  drags(over, -463, -496);
+  is(over, -496, -199, "back where the DM left it");
+  const again = shown();
+  again.turns(at(-1200), TOP_DOWN, false, cam(-1266));
+  again.moves(undefined, "ground", cam(-1200), cam(-1266));
+  drags(again, -1266, -1299);
+  is(again, -1299, -1233, "a switch of the view there");
+  const clear = switched();
+  clear.moves(undefined, "ground", cam(-430), cam(-496));
+  is(clear, -496, -100, "clear of a window");
+  drags(clear, -496, -529);
+  is(clear, -529, -199, "a drag beside the window takes the others along by as much as the app moved the map");
 });
 
 test("the others come along to a scene or a floor itself, and to creatures that every player sees, not to nothing and not where one of them is hidden", () => {

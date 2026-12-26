@@ -31,9 +31,10 @@ export type Worked = { cam: Camera; out: Camera; whole?: boolean };
 
 /**
  * What moves the map for the screens that follow a DM as well. Every other
- * move says nothing and stays on this screen: this app shows the viewer
- * something, keeps it clear of what opens over it, or turns the view around
- * what stands there, and any of those can tell of what only the DM knows.
+ * move stays on this screen: this app shows the viewer something, or, with
+ * nothing said of it, keeps the map clear of what opens over it or turns the
+ * view around what stands there. Any of those can tell of what only the DM
+ * knows.
  *
  * - "opens": another scene, on a view this app works out for it.
  * - "hand": the viewer's own pan or zoom, a press on what every player sees,
@@ -41,8 +42,10 @@ export type Worked = { cam: Camera; out: Camera; whole?: boolean };
  * - "fits": nobody. The fit the map stands on is worked out again, for a new
  *   size, other bars or another view.
  * - "layout": nobody. The map keeps its middle in a new size.
+ * - "shows": nobody. This app shows the viewer something elsewhere, where a
+ *   move that says nothing keeps what they had in view.
  */
-export type MovedBy = "opens" | "hand" | "fits" | "layout";
+export type MovedBy = "opens" | "hand" | "fits" | "layout" | "shows";
 
 /** A switch of floor as the store tells of it. */
 export type FloorSwitch = Omit<NonNullable<RoomView["floorShift"]>, "n">;
@@ -61,14 +64,23 @@ export function inView(live: Live, clear: Insets, view: View): Live {
 /** A camera on a floor, in the view shown. */
 type Spot = { floor: string; camera: Camera };
 
-/** The DM's own view, and what this screen's camera was as the app took the map from it, null once the view has turned since and for a map that has stood where it opened. The view is on no floor while the DM's own is still in the scene they came from. */
-type Left = Omit<Spot, "floor"> & { floor: string | null; screen: Camera | null };
+/** The DM's own view, and what this screen's camera was as the app took the map from it, null once the view has turned since and for a map that has stood where it opened. The view is on no floor while the DM's own is still in the scene they came from. `shown` says that the app has since shown the DM something elsewhere. */
+type Left = Omit<Spot, "floor"> & { floor: string | null; screen: Camera | null; shown: boolean };
+
+/**
+ * How far switches of the view have taken the middle of this map, `by` in
+ * squares of flat ground, which the others' has not gone along with. `first`
+ * is what the first drag since took hold of (lib/gestures.ts Grip `others`),
+ * or null before one.
+ */
+type Apart = { by: Point; first: Camera | null };
 
 /**
  * Where the DM last put their map, kept while it stands somewhere this app
  * took it by itself. Such a move is for the DM's screen alone, and the
  * players' maps and the table display stay with what the DM last did. Their
- * next own pan or press goes out from where the map stands then, and a zoom
+ * next own pan or press goes out from where the map stands then, or takes
+ * the others there by and by after a switch of the view (turns), and a zoom
  * before that is no word on where to look (grips).
  */
 export class OwnView {
@@ -85,6 +97,8 @@ export class OwnView {
   #zoom: number | null = null;
   /** The spot and the zoom Look here sent the others to, until anything of this map goes out. */
   #told: { floor: string; at: Point; zoom: number } | null = null;
+  /** How far the others are from the DM's own middle since the view was switched (turns), or null where nothing keeps them from it. */
+  #apart: Apart | null = null;
   #again = 0;
 
   /**
@@ -95,11 +109,13 @@ export class OwnView {
    * stay in no part of it until the DM moves the map or picks a floor.
    */
   moves(by: Exclude<MovedBy, "layout"> | undefined, floor: string, from: Camera | null, to: Worked | Camera, alone = false): void {
-    if (by === undefined) {
+    if (by === undefined || by === "shows") {
       if (from) this.#leaves({ floor, camera: from });
+      if (by && this.#left) this.#left = { ...this.#left, shown: true };
       this.#returns(floor, "cam" in to ? to.cam : to);
       return;
     }
+    this.#apart = null;
     // The fit a map has on the floor the app took it to is not the DM's own view.
     if (by === "fits" && (!this.#byHand || (this.#left && this.#left.floor !== floor))) return;
     this.#left = this.#zoom = null;
@@ -109,7 +125,7 @@ export class OwnView {
     this.#spot = this.#told = null;
     this.#byHand = by === "hand";
     this.#whole = this.#byHand && "cam" in to && to.whole === true;
-    if (alone) this.#left = { floor: null, camera: this.goes("cam" in to ? to.cam : to), screen: null };
+    if (alone) this.#left = { floor: null, camera: this.goes("cam" in to ? to.cam : to), screen: null, shown: false };
   }
 
   /** Every screen that follows this map has been sent a place, or all of the floor. */
@@ -155,13 +171,16 @@ export class OwnView {
    * reload, there is no place to zoom at. The DM's own map then zooms alone,
    * and the next place they get goes out at the zoom that comes to. The spot
    * of Look here is a place like any other, on whichever floor it was.
+   *
+   * After a switch of the view the others come to the DM's middle by and by
+   * (turns).
    */
   grips(now: Place, cam: Camera, { others, factor, drags }: Grip, least: number, keep: (c: Camera, was: Camera, clear: Insets) => Camera): boolean {
     const { floor, live, clear } = now;
     const was = this.theirs(now, () => others);
     const scale = clampScale(others.scale * factor, Math.min(least, others.scale));
     const still = heldCamera(cam, live.camera);
-    const left = this.#left ?? (this.#byHand ? null : { floor, camera: live.camera, screen: null });
+    const left = this.#left ?? (this.#byHand ? null : { floor, camera: live.camera, screen: null, shown: false });
     if (left && !drags) {
       const told = this.#told?.floor === floor ? this.#told : null;
       // On another floor nothing goes out before the map is back on theirs.
@@ -187,10 +206,15 @@ export class OwnView {
     if (still && scale === was.scale && !drags) return false;
     const within = clear(true);
     const middle = clearMiddle(live.viewport, within);
-    const out = keep(scale === cam.scale ? cam : cameraAt(middle, screenToView(cam, middle), scale), was, within);
+    const apart = this.#closer(now, cam, others, drags);
+    const at = screenToView(cam, middle);
+    const own = toWorld(live.view, at);
+    const stand = apart ? toView(live.view, { x: own.x - apart.by.x, y: own.y - apart.by.y }) : at;
+    const out = keep(!apart && scale === cam.scale ? cam : cameraAt(middle, stand, scale), was, within);
     // Where the others stand there already, they still come along again from here on, and where Look here has had them since, they come back.
     if (still && heldCamera(out, was) && !(drags && this.#left) && !this.#told) return false;
     this.moves("hand", floor, live.camera, { cam, out });
+    this.#apart = apart;
     return true;
   }
 
@@ -219,14 +243,30 @@ export class OwnView {
    * worked out at each read, it would go somewhere else with every panel
    * that opens over the map. A turn that works the map's fit out again
    * (`refit`) takes only a view kept from before along.
+   *
+   * `to` is the camera that keeps on this screen what the DM had there, or
+   * left out for a fit worked out anew. That turns around ground or a token
+   * as they are drawn, so its middle is on other squares of flat ground than
+   * before by as much as those stand out of it. Taken to it at once, the
+   * others would jump by a height that only the DM may know. So the first
+   * drag moves them by the squares the hand itself went, and every later one
+   * by at most as many again, until they are at the DM's middle. Any other
+   * move that they come along to takes them there.
    */
-  turns(was: Place, view: View, refit: boolean): void {
+  turns(was: Place, view: View, refit: boolean, to?: Camera): void {
+    if (to) {
+      const had = this.#left?.shown ? null : this.#apart;
+      const clear = was.clear(true);
+      const [from, now] = [groundAtMiddle(was.live, clear), groundAtMiddle({ ...was.live, view, camera: to }, clear)];
+      const by = { x: now.x - from.x + (had?.by.x ?? 0), y: now.y - from.y + (had?.by.y ?? 0) };
+      this.#apart = Math.hypot(by.x, by.y) < 1e-6 ? null : { by, first: null };
+    }
     if (!refit) this.#leaves({ floor: was.floor, camera: was.live.camera });
     if (!this.#left) return;
     const live = { ...was.live, camera: this.#left.camera };
     const { at, stand } = this.#stand(live, was.clear(false));
     const camera = cameraAt(at, toView(view, toWorld(live.view, stand)), live.camera.scale);
-    this.#left = { ...this.#left, camera, screen: null };
+    this.#left = { ...this.#left, camera, screen: null, shown: false };
   }
 
   /** The layout is about to shift the map, and the DM's own view keeps its middle in the new size too. */
@@ -295,8 +335,18 @@ export class OwnView {
     return { at: this.#byHand ? viewToScreen(live.camera, stand) : middle, stand };
   }
 
+  /** What still keeps the others from the DM's middle once a hand has taken this map to `cam`: less by as many squares as a drag went, and nothing where the DM drags on from what the app showed them. */
+  #closer({ live, clear }: Place, cam: Camera, others: Camera, drags: boolean): Apart | null {
+    const apart = this.#left?.shown ? null : this.#apart;
+    if (!apart || !drags) return apart;
+    if (!apart.first || apart.first === others) return { ...apart, first: others };
+    const [from, to] = [live.camera, cam].map((camera) => groundAtMiddle({ ...live, camera }, clear(true))) as [Point, Point];
+    const left = 1 - Math.hypot(to.x - from.x, to.y - from.y) / Math.hypot(apart.by.x, apart.by.y);
+    return left > 1e-6 ? { ...apart, by: { x: apart.by.x * left, y: apart.by.y * left } } : null;
+  }
+
   #leaves(from: Spot): void {
-    this.#left ??= { ...from, camera: this.goes(from.camera), screen: from.camera };
+    this.#left ??= { ...from, camera: this.goes(from.camera), screen: from.camera, shown: false };
   }
 
   /** Back where the DM left it, as after a window that shut or a turn upstairs whose creature was in sight there, the map is theirs again. */

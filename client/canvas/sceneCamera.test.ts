@@ -505,6 +505,7 @@ test("a view switch says what the map was, whatever it turns around, and nothing
   const size = { width: 390, height: 844 };
   const start = { x: -200, y: -100, scale: 33 };
   const heights = new DrawnHeightsMemo();
+  const helds: Camera[] = [];
   const go = (x: number | null, refit: Worked | null = null, pending: Camera | null = null) => {
     const goblin = token("goblin", { sceneId: current.id, x: x ?? 0, y: 14 });
     const state = room({ scenes: { hall: current }, tokens: { goblin } });
@@ -515,7 +516,11 @@ test("a view switch says what the map was, whatever it turns around, and nothing
       selected: () => (x === null ? undefined : goblin),
       stands: () => true,
       refit: () => refit,
-      turns: (was, to) => told.push(["cam" in to, was]),
+      turns: (was, to, held) => {
+        told.push(["cam" in to, was]);
+        helds.push(held);
+        if (!("cam" in to)) assert.equal(to, held);
+      },
     });
     return told;
   };
@@ -524,6 +529,7 @@ test("a view switch says what the map was, whatever it turns around, and nothing
   assert.deepEqual(go(8, null, panned), [[false, { camera: panned, view: TOP_DOWN }]], "a pan still to be drawn counts");
   assert.deepEqual(go(null), [[false, { camera: start, view: TOP_DOWN }]], "nothing is selected, and the ground in the middle can be raised where players do not know it");
   assert.deepEqual(go(8, plainly(start)), [[true, { camera: start, view: TOP_DOWN }]], "the map is fitted anew");
+  assert.deepEqual(helds.at(-1), helds[0], "and hears of the camera that would have kept what it showed");
 });
 
 test("a first view's tokens stand in Isometric where they draw, a creature in the air at its own height", () => {

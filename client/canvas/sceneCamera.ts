@@ -102,8 +102,8 @@ export function holdViewStill<T extends NonNullable<Selected>, F extends Worked>
    * Isometric, whether the selected token showed and the view before.
    */
   refit?(before: Camera, held: Camera, leaving: boolean, now: { turn: boolean; selected: boolean; from: View }): F | null;
-  /** The map as it was before the switch, and the fit that takes it, or else the camera that turns it around what stands there, a token or the ground. */
-  turns(was: { camera: Camera; view: View }, to: F | Camera): void;
+  /** The map as it was before the switch, and the fit that takes it, or else `held`, the camera that turns it around what stands there, a token or the ground. A fit can keep that camera too (`acrossFirst`). */
+  turns(was: { camera: Camera; view: View }, to: F | Camera, held: Camera): void;
 }): void {
   const before = a.viewSeen.current;
   a.viewSeen.current = a.shown;
@@ -119,7 +119,7 @@ export function holdViewStill<T extends NonNullable<Selected>, F extends Worked>
   const refit = a.refit?.(c, still, before.kind === "isometric" && a.shown.kind === "topDown", { turn: before.kind === a.shown.kind, selected: !!selected && ringShows(was, selected, s, a.insets, a.stands(was, selected)), from: before }) ?? null;
   a.pendingCam.current = null;
   a.fitted.current = refit;
-  a.turns({ camera: c, view: before }, refit ?? still);
+  a.turns({ camera: c, view: before }, refit ?? still, still);
 }
 
 /** A fit the layout moved the map away from for a while, to `cam`. */

@@ -6,7 +6,7 @@ import { projectState } from "#shared/project.ts";
 import { playersSee } from "#shared/rules/floors.ts";
 import { encodeHeights } from "#shared/rules/heights.ts";
 import { chance, character, DM, entry, int, member, pick, reveal, rng, room, scene, token } from "#shared/testutil.ts";
-import { cameraAt, cameraForView, heldCamera, keepInView, sceneMinScale, screenToView, viewToScreen, type Camera, type Insets, type Point, type Rect, type Size } from "../lib/camera.ts";
+import { cameraAt, cameraForView, heldCamera, keepInView, sameCamera, sceneMinScale, screenToView, viewToScreen, type Camera, type Insets, type Point, type Rect, type Size } from "../lib/camera.ts";
 import { CameraGesture, TAP_SLOP_PX, type Grip } from "../lib/gestures.ts";
 import type { ViewToken } from "../lib/scene.ts";
 import { groundAtMiddle, isometric, pickWalk, surfaceAt, TOP_DOWN, toView, toWorld, viewBox, type View } from "../lib/view.ts";
@@ -103,6 +103,9 @@ function hill(sceneId: string, at: { x: number; y: number }, feet: number): Buil
 
 const FLOORS = ["ground", "upper"] as const;
 
+const minus = (a: Point, b: Point): Point => ({ x: a.x - b.x, y: a.y - b.y });
+const long = ({ x, y }: Point) => Math.hypot(x, y);
+
 /** A page's canvas, a DM's unless told otherwise, with the opening, the refit, the switch of view, the opening anew, the app's own pans and what goes out run as Stage's effects run them. */
 class Page {
   state: RoomState;
@@ -121,6 +124,14 @@ class Page {
   window = false;
   /** Whether this app has taken this map from the others' since the DM last dragged it, fitted it or put it somewhere, and has not brought it back. A zoom on the view a scene opened on counts too. */
   held = false;
+  /** How many squares the others can still be from the middle of this screen, since switches of the view took it from where it was: as many as those did, less those the DM has dragged after the first drag since. */
+  apart = 0;
+  /** What each move of a dragging finger did, in squares of flat ground: to this map, with what the slip before it had, and to the others'. */
+  readonly drags: { hand: Point; theirs: Point }[] = [];
+  #slip: Point = { x: 0, y: 0 };
+  /** Which of the fingers' holds is the first drag since a switch of the view. */
+  #firstDrag: number | null = null;
+  #holds = 0;
   /** Where the DM left this map then, null once the others have changed since. */
   #leftAt: { floor: string; camera: Camera } | null = null;
   /** What the end of the DM's own zoom was last worked out for. */
@@ -214,8 +225,9 @@ class Page {
     const from = this.#cam.current;
     this.#own.moves(by, this.floor, from, to, alone);
     this.#cam.current = "cam" in to ? to.cam : to;
+    if (by !== undefined && by !== "shows") this.apart = 0;
     if (alone) [this.held, this.#leftAt] = [true, null];
-    else if (by === undefined) this.#taken(from);
+    else if (by === undefined || by === "shows") this.#taken(from);
     else if (by !== "fits" || (this.stand.moved && (!this.held || this.#leftAt?.floor === this.floor))) this.#shares();
   }
 
@@ -322,6 +334,7 @@ class Page {
   bring(): Camera {
     const goes = this.#own.brings(this.#place(), () => this.others).camera;
     if (this.#fitted.current?.first) this.#fitted.current = null;
+    this.apart = 0;
     this.#shares();
     return goes;
   }
@@ -333,14 +346,14 @@ class Page {
     const next = frameCamera(this.size, this.bars, tokenTarget(this.#pick(false), t, this.#scene.bounds), this.camera, "showIfHidden");
     if (next === this.camera) return;
     this.#fitted.current = null;
-    this.#put(next);
+    this.#put(next, "shows");
   }
 
   /** A pane that stands as a sheet opens on what it edits, and takes the map to it. */
   pane(at: Point) {
     const { scale } = this.camera;
     this.#fitted.current = null;
-    this.#put(cameraAt({ x: this.size.width / 2, y: this.size.height * 0.4 }, toView(this.view, at, drawnAt(this.#pick(false), at)), scale));
+    this.#put(cameraAt({ x: this.size.width / 2, y: this.size.height * 0.4 }, toView(this.view, at, drawnAt(this.#pick(false), at)), scale), "shows");
   }
 
   /** The window of a token opens over the map, which keeps the token clear of it, a fitted map for as long as the window stands. */
@@ -385,7 +398,7 @@ class Page {
     const cam = next ? next.cam : camera(false, this.camera);
     if (heldCamera(cam, this.camera)) return false;
     this.#fitted.current = null;
-    if (!next || next.stays) this.#put(cam);
+    if (!next || next.stays) this.#put(cam, "shows");
     else this.#put(next, "hand");
     return true;
   }
@@ -398,12 +411,20 @@ class Page {
     const cam = keep(move.cam, from);
     const was = this.others;
     const opened = !this.stand.moved;
+    const [stood, went] = [this.middle(was), minus(this.middle(cam), this.middle(from))];
     if (!this.#own.grips(this.#place(), cam, move.grip, this.#end(true), keep)) return false;
     this.#was = was;
     this.#fitted.current = null;
     this.#leftAt = null;
     if (opened) this.held = !move.grip.drags;
     if (!heldCamera(cam, from)) this.#cam.current = cam;
+    this.#slip = { x: this.#slip.x + went.x, y: this.#slip.y + went.y };
+    if (move.grip.drags) {
+      this.#firstDrag ??= this.#holds;
+      if (this.#firstDrag !== this.#holds) this.apart = Math.max(0, this.apart - long(went));
+      this.drags.push({ hand: this.#slip, theirs: minus(this.middle(this.theirs), stood) });
+      this.#slip = { x: 0, y: 0 };
+    }
     return true;
   }
 
@@ -456,6 +477,8 @@ class Page {
   /** One finger or two, down at the first of these places and then moved through the others: for each move, whether it moved this screen or the others'. */
   fingers(...path: [Point, Point?][]): boolean[] {
     const fingers = path[0]!.length;
+    this.#holds++;
+    this.#slip = { x: 0, y: 0 };
     if (fingers === 1 && path.some(([at]) => Math.hypot(at.x - path[0]![0].x, at.y - path[0]![0].y) > TAP_SLOP_PX)) this.#shares();
     for (let id = 0; id < fingers; id++) this.#gesture.down(id, path[0]![id]!, this.camera, true);
     const moved: boolean[] = [];
@@ -541,10 +564,14 @@ class Page {
         const t = now.selected ? selected() : undefined;
         return fit?.first ? acrossFirst({ ...fit, first: fit.first }, this.#board(), t ? focusOnToken(t) : null, now.turn && !lent ? held : null) : null;
       },
-      turns: (was, to) => {
-        this.#own.turns({ ...this.#place(), live: { ...was, viewport: this.size } }, this.view, "cam" in to);
-        if ("cam" in to) this.#put(to, "fits");
-        else {
+      turns: (was, to, held) => {
+        const refit = "cam" in to;
+        const middle = clearMiddle(this.size, this.#place().clear(true));
+        const [before, after] = [toWorld(was.view, screenToView(was.camera, middle)), toWorld(this.view, screenToView(held, middle))];
+        if (refit) this.#put(to, "fits");
+        if (sameCamera(refit ? to.cam : to, held)) [this.apart, this.#firstDrag] = [this.apart + Math.hypot(after.x - before.x, after.y - before.y), null];
+        this.#own.turns({ ...this.#place(), live: { ...was, viewport: this.size } }, this.view, refit, sameCamera(refit ? to.cam : to, held) ? held : undefined);
+        if (!refit) {
           this.#put(to);
           [this.held, this.#leftAt] = [true, null];
         }
@@ -945,10 +972,10 @@ test("after the app has moved the DM's map by itself a zoom by hand sends one pl
       if (share === "place") dm.stands({ x: 10, y: 20, scale: 50 });
       // Seen from above only the map's edge is held on the screen, by each one's own zoom.
       if (dm.view.kind === "topDown") continue;
-      if (dm.onScene) assert.ok(dm.astray < 1e-6, `seed ${seed}: ${share} ${j}`);
+      if (dm.onScene) assert.ok(dm.astray < dm.apart + 1e-6, `seed ${seed}: ${share} ${j}`);
       dm.wheel(1.2, { x: 210, y: 180 });
-      if (dm.onScene) assert.ok(dm.astray < 1e-6, `seed ${seed}: a zoom after ${share} ${j}`);
-      seen.shares++;
+      if (dm.onScene) assert.ok(dm.astray < dm.apart + 1e-6, `seed ${seed}: a zoom after ${share} ${j}`);
+      if (dm.apart === 0) seen.shares++;
     }
   }
   for (const [what, least] of Object.entries({ zooms: 2000, slips: 300, unmoved: 500, shares: 1500, floors: 500, places: 3000, back: 10, whole: 500, nothing: 200, turn: 100, find: 100, row: 100, pane: 100, opens: 100 })) assert.ok(seen[what as keyof typeof seen] > least, `${what}: ${JSON.stringify(seen)}`);
@@ -1370,7 +1397,8 @@ test("a hand's move goes out as the DM's own map where every player knows the gr
       const what = `seed ${seed}, move ${i}: ${JSON.stringify([out, own])}`;
       assert.equal(out.scale, own.scale, what);
       // A turn of the view over raised ground can leave the DM's own map past the scene's bound, where the others' is held.
-      if (dm.onScene) assert.ok(Math.hypot(out.x - own.x, out.y - own.y) < 1e-9, what);
+      if (dm.apart > 0 && dm.view.kind === "isometric") assert.ok(dm.astray < dm.apart + 1e-6, what);
+      else if (dm.onScene) assert.ok(Math.hypot(out.x - own.x, out.y - own.y) < dm.apart * own.scale + 1e-9, what);
       else if (dm.view.kind === "isometric") assert.ok(dm.astray < 1e-9, what);
       const how = pick(r, ["turn", "turn", "view", "size", "bars", "share", "power", "", "", "", "", ""] as const);
       if (how === "") continue;
@@ -1488,6 +1516,23 @@ describe("a hand on a map over a hill that only the DM knows of", () => {
     }
   });
 
+  test("a turn around a hidden creature shows nothing in the first drag after it on a map nobody has moved either", () => {
+    const lurker = token("lurker", { sceneId: "ground", x: 16, y: 11, visibility: "dm" });
+    const at = [null, "lurker"].map((selected) => {
+      const dm = new Page({ ...table(rng(1), true), encounter: null, tokens: { thorn: token("thorn", { sceneId: "ground", x: 14, y: 9, kind: "pc", actor: { ref: "thorn" } }), lurker } }, true, PHONE, isometric(1));
+      dm.selected = selected;
+      const stood = dm.middle();
+      dm.now += 60_000;
+      dm.view = isometric(0);
+      dm.commit();
+      assert.ok(!dm.stand.moved && dm.stand.fitted);
+      if (selected) assert.ok(long(minus(dm.middle(), stood)) > 1, "this screen turns around it");
+      dm.fingers([{ x: 200, y: 300 }], [{ x: 230, y: 310 }]);
+      return dm.out()!.at;
+    });
+    assert.ok(long(minus(at[0]!, at[1]!)) < 1e-6, JSON.stringify(at));
+  });
+
   test("zooming in over the hill and out beside it never shifts the others' map against the DM's, look after look, whether they know the hill or not", () => {
     const [top, low, back] = [{ x: 14.4, y: 10.3 }, { x: 18.4, y: 14.3 }, { x: 14.4, y: 10.3 }];
     for (const size of [PHONE, { width: 1440, height: 800 }]) for (const fogEnabled of [true, false]) for (const feet of [10, 20, 40]) for (const notches of [3, 5]) {
@@ -1543,11 +1588,10 @@ describe("a hand on a map over a hill that only the DM knows of", () => {
     for (const size of [DESK, { width: 1440, height: 800 }]) {
       const base = table(rng(1), true);
       const ground = { ...base.scenes.ground!, bounds: { w: 12, h: 8 } };
-      const dm = new Page({ ...base, scenes: { ground }, encounter: null, tokens: {}, buildChunks: { "ground:0,0": hill("ground", { x: 0, y: 0 }, 40) } }, true, size, TOP_DOWN);
-      // A turn of the view keeps the top of the hill where it was on the screen.
-      dm.stands(cameraForView(size, toView(TOP_DOWN, { x: 2.4, y: 1.3 }), 50, dm.bars));
-      dm.view = isometric(0);
-      dm.commit();
+      const dm = new Page({ ...base, scenes: { ground }, encounter: null, tokens: {}, buildChunks: { "ground:0,0": hill("ground", { x: 0, y: 0 }, 40) } }, true, size, isometric(0));
+      // A pane that opens on what stands on top of the hill brings that to the middle of the screen.
+      dm.stands(cameraForView(size, toView(isometric(0), { x: 6, y: 4 }), 50, dm.bars));
+      dm.pane({ x: 2.4, y: 1.3 });
       const pan = () => dm.fingers([{ x: 400, y: 400 }], [{ x: 400, y: 409 }], [{ x: 400, y: 396 }]);
       pan();
       const own = dm.middle();
@@ -1679,13 +1723,13 @@ test("whatever the DM and this app do in turn, a hand's move takes the others to
             if (page.held && ![a, b][j]!.moved && page.stand.moved) seen.opened++;
             return;
           }
-          assert.ok(page.astray < 0.01, `${what}: ${page.astray} squares from the DM's middle`);
-          seen.middles++;
+          assert.ok(page.astray < page.apart + 0.01, `${what}: ${page.astray} squares from the DM's middle, and ${page.apart} at the most since the view was switched`);
+          if (page.apart === 0) seen.middles++;
           if (!page.onScene) seen.past++;
           if (page.ground(page.looksAt) > 0) seen.raised++;
         });
         // One camera on the DM's own screen, its middle on the scene, is one view for the others, whatever lies under that middle. A window takes some of the map from that middle.
-        if (moved[0] && moved[1] && !plain.held && !dm.held && !plain.stand.whole && !dm.stand.whole && !dm.window && dm.onScene && JSON.stringify(plain.camera) === JSON.stringify(dm.camera)) {
+        if (moved[0] && moved[1] && !plain.held && !dm.held && !plain.stand.whole && !dm.stand.whole && !dm.window && dm.onScene && plain.apart + dm.apart === 0 && JSON.stringify(plain.camera) === JSON.stringify(dm.camera)) {
           const [at, there] = pages.map((page) => page.out()!.at);
           assert.ok(Math.hypot(at!.x - there!.x, at!.y - there!.y) < 1e-6, `${what}: ${at!.x}, ${at!.y} and ${there!.x}, ${there!.y}`);
           if (dm.ground(dm.looksAt) !== plain.ground(plain.looksAt)) seen.alike++;
@@ -1746,6 +1790,85 @@ test("whatever the DM and this app do in turn, a hand's move takes the others to
   for (const [what, least] of Object.entries({ zooms: 30_000, middles: 20_000, past: 1000, alike: 100, raised: 500, looks: 800, further: 1500, unshared: 15_000, first: 1500, opened: 1000, held: 300, whole: 800, nothing: 800, slips: 5, brought: 1000 })) assert.ok(seen[what as keyof typeof seen] > least, `${what}: ${JSON.stringify(seen)}`);
 });
 
+test("after a switch of the view a drag moves the others by its own squares from where they stand, over ground or a token that only the DM knows of as without, each later one by twice its own at the most, and both maps are at one middle again once the DM has dragged as far as the switch took them apart", () => {
+  const seen = { apart: 0, far: 0, alike: 0, moves: 0, later: 0, ended: 0, zooms: 0 };
+  for (let seed = 1; seed <= 2000; seed++) {
+    const r = rng(seed);
+    const [canvas, from, spots] = [pick(r, SIZES), pick(r, [TOP_DOWN, TOP_DOWN, isometric(0), isometric(2)]), { x: int(r, 10, 20), y: int(r, 7, 13) }];
+    const base = { ...table(r, true), encounter: null, buildChunks: {} };
+    const lurks = { ...base, tokens: { ...base.tokens, lurker: token("lurker", { sceneId: "ground", x: spots.x + int(r, -3, 3), y: spots.y + int(r, -3, 3), elevation: pick(r, [0, 30]), visibility: "dm" }) } };
+    const raised = { ...lurks, buildChunks: { "ground:0,0": hill("ground", { x: spots.x - 2, y: spots.y - 2 }, pick(r, [10, 20, 40])) } };
+    const pages = [base, pick(r, [lurks, raised, raised])].map((state) => new Page(state, true, canvas, from));
+    const [plain, dm] = pages as [Page, Page];
+    if (chance(r, 0.4)) dm.selected = "lurker";
+    const start = cameraForView(canvas, toView(from, spots), pick(r, [40, 60, 90]), dm.bars);
+    for (const page of pages) page.stands(start);
+    const place = (page: Page) => page.out()!.at;
+    const inside = ({ x, y }: Point) => x > 1e-6 && y > 1e-6 && x < 30 - 1e-6 && y < 20 - 1e-6;
+    const what = () => `seed ${seed}: ${trail.join()}`;
+    const trail: string[] = [];
+    const near = (a: Point, b: Point, why: string) => assert.ok(long(minus(a, b)) < 1e-6, `${what()}: ${why}: ${a.x}, ${a.y} and ${b.x}, ${b.y}`);
+    const switches = int(r, 1, 2);
+    for (let i = 0; i < switches; i++) {
+      const view = pick(r, [TOP_DOWN, isometric(0), isometric(1), isometric(2)]);
+      for (const page of pages) {
+        [page.view, page.now] = [view, page.now + 60_000];
+        page.commit();
+      }
+      trail.push(view.kind);
+    }
+    const before = place(plain);
+    near(place(dm), before, "the switch moves nobody");
+    if (dm.apart > 1e-6) seen.apart++;
+    if (dm.apart > 5) seen.far++;
+    // Past a tap's slop first, and then on in steps. A map that stands at the scene's edge has less room than the hand.
+    const drag = (page: Page, ...by: Point[]) => {
+      let at = { x: 200, y: 300 };
+      page.drags.length = 0;
+      page.fingers([at], ...by.map((step): [Point] => [(at = { x: at.x + step.x, y: at.y + step.y })]));
+      return page.drags;
+    };
+    const steps = Array.from({ length: int(r, 1, 3) }, () => ({ x: int(r, -9, 9), y: int(r, -9, 9) }));
+    const first = pages.map((page) => [...drag(page, { x: pick(r, [-10, 10]), y: 0 }, ...steps)]);
+    trail.push("drag");
+    for (const { hand, theirs } of first.flat()) near(theirs, hand, "the hand's own squares");
+    seen.moves += first.flat().length;
+    // The scene's edge can stop the DM's own map before the hand.
+    const [free, held] = first.map((drags) => drags.reduce((all, { hand }) => ({ x: all.x + hand.x, y: all.y + hand.y }), { x: 0, y: 0 })) as [Point, Point];
+    if (long(minus(free, held)) < 1e-6) {
+      near(place(dm), place(plain), "whatever only the DM knows of");
+      if (dm.apart > 1e-6) seen.alike++;
+    }
+    for (let i = 0; i < 300 && dm.apart > 0; i++) {
+      if (chance(r, 0.2)) {
+        // A zoom shares the map as it stands, and brings nobody closer.
+        const stood = dm.middle(dm.theirs);
+        const off = minus(dm.middle(), stood);
+        dm.wheel(pick(r, [0.9, 1.1]), { x: int(r, 40, canvas.width - 40), y: int(r, 100, canvas.height - 100) });
+        trail.push("zoom");
+        // Unless the scene's edge has held them.
+        if (!inside(stood) || !inside(dm.middle(dm.theirs))) continue;
+        near(minus(dm.middle(), dm.middle(dm.theirs)), off, "a zoom");
+        seen.zooms++;
+      }
+      for (const { hand, theirs } of drag(dm, { x: 0, y: pick(r, [-10, 10]) }, { x: int(r, -30, 30), y: int(r, -30, 30) })) {
+        assert.ok(long(theirs) < 2 * long(hand) + 1e-6, `${what()}: a hand's ${long(hand)} squares took the others ${long(theirs)}`);
+        seen.later++;
+      }
+      trail.push("drag");
+      const how = i === 3 && chance(r, 0.3) ? pick(r, ["fit", "bring"] as const) : null;
+      if (!how) continue;
+      if (how === "fit") dm.fitWhole();
+      else dm.bring();
+      trail.push(how);
+      seen.ended++;
+    }
+    assert.equal(dm.apart, 0, what());
+    if (dm.onScene) near(dm.middle(dm.theirs), dm.middle(), "one middle again");
+  }
+  for (const [name, least] of Object.entries({ apart: 800, far: 500, alike: 300, moves: 8000, later: 10_000, ended: 150, zooms: 1000 })) assert.ok(seen[name as keyof typeof seen] > least, `${name}: ${JSON.stringify(seen)}`);
+});
+
 type Has = { x: number; y: number; zoom: number } | "whole" | null;
 
 test("the players who follow stand where a zoom finds them, on a spot of Look here too, and with all of the floor, or nothing of this page's, a zoom moves nobody until the DM shares the map", () => {
@@ -1797,8 +1920,8 @@ test("the players who follow stand where a zoom finds them, on a spot of Look he
       }
       if (how === "drag" && dm.sent.whole === false) {
         assert.ok(now && now !== "whole", what);
-        if (had && had !== "whole" && !dm.held && dm.onScene) assert.ok(Math.hypot(now.x - dm.middle().x, now.y - dm.middle().y) < 1e-6, `${what}: the DM's own map again`);
-        seen.drag++;
+        if (had && had !== "whole" && !dm.held && dm.onScene) assert.ok(Math.hypot(now.x - dm.middle().x, now.y - dm.middle().y) < dm.apart + 1e-6, `${what}: the DM's own map again`);
+        if (dm.apart === 0) seen.drag++;
       }
       if (how === "turn" || how === "pane") assert.deepEqual(now, had, what);
       if ((how === "wheel" || how === "key") && dm.camera.scale !== zoomed) {

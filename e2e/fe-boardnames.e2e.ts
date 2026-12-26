@@ -1156,6 +1156,64 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
     }
   });
 
+  test("4s. a drag after a turn of the view over ground raised under the fog moves the players' maps by the hand's own squares from where they stand, and later drags bring them to the DM's middle", async () => {
+    const hill = Array.from({ length: 25 }, (_, i) => `${7 + (i % 5)},${4 + Math.floor(i / 5)}`);
+    const mine = uuidv7();
+    await thornOn(scenes.pit, mine, { x: 2, y: 2 });
+    await ops.send({ t: "build.height", sceneId: scenes.pit, cells: hill, height: 20 });
+    await ops.send({ t: "view.follow", follow: true });
+    try {
+      await viewChoice(dm, null);
+      await open(player, scenes.pit, PHONE);
+      await sidePanelChoice(dm, "hidden");
+      await setUp(dm, LAPTOP);
+      const clear = await clearOf(dm);
+      const mid = { x: (clear.left + clear.right) / 2, y: (clear.top + clear.bottom) / 2 };
+      /** Drags the map from here, and says where the players' maps are sent and where the DM's own stands. */
+      const drag = async (start: Cell, ...path: Cell[]) => {
+        const from = dmSocket.sent.length;
+        await dm.mouse.move(start.x, start.y);
+        await dm.mouse.down({ button: "middle" });
+        for (const to of path) await dm.mouse.move(to.x, to.y, { steps: 4 });
+        await dm.mouse.up({ button: "middle" });
+        await waitFor("the drag goes out", () => (sentSince(from).length > 0 ? true : null));
+        const camera = await shownCamera(dm);
+        await dm.waitForTimeout(300);
+        return { camera, sent: sentSince(from).filter((e) => e.k === "focus").at(-1)! };
+      };
+      const top = await cellRect(dm, { x: 9, y: 6 });
+      const start = await drag({ x: (top.left + top.right) / 2, y: (top.top + top.bottom) / 2 }, mid);
+      near(start.sent.x, 9.5, 0.1, "the hill in the middle, across");
+      near(start.sent.y, 6.5, 0.1, "the hill in the middle, down");
+      await lookIn(dm, "Isometric");
+      const box = await mapCanvasBox(dm, { visible: true });
+      /** The square of flat ground under the middle of the DM's map. */
+      const under = (camera: { x: number; y: number; scale: number }, by = 0) => toWorld(isometric(0), screenToView(camera, { x: mid.x - box.x - by, y: mid.y - box.y }));
+      const far = (a: Cell, b: Cell) => Math.hypot(a.x - b.x, a.y - b.y);
+      const turned = under(await shownCamera(dm));
+      assert.ok(far(turned, start.sent) > 3, `the DM's own middle is at ${turned.x}, ${turned.y}`);
+      const first = await drag(mid, { x: mid.x + 12, y: mid.y });
+      const own = far(under(first.camera), turned);
+      near(far(first.sent, start.sent), own, 0.05, "the first drag");
+      let last = first;
+      let drags = 0;
+      while (far(last.sent, under(last.camera)) > 0.05) {
+        assert.ok(drags++ < 12, `the players' maps are still at ${last.sent.x}, ${last.sent.y}, and the DM's at ${under(last.camera).x}, ${under(last.camera).y}`);
+        const next = await drag(mid, { x: mid.x + 40, y: mid.y }, mid);
+        const went = 2 * far(under(last.camera), under(last.camera, 40));
+        assert.ok(far(next.sent, last.sent) <= 2 * went + 0.05, `a drag over ${went} squares took them ${far(next.sent, last.sent)}`);
+        last = next;
+      }
+      assert.ok(drags > 1, "by and by");
+    } finally {
+      await sidePanelChoice(dm, null);
+      await viewChoice(dm, null);
+      await ops.send({ t: "view.follow", follow: false });
+      await ops.send({ t: "build.height", sceneId: scenes.pit, cells: hill, height: 0 });
+      await ops.send({ t: "token.delete", tokenId: mine });
+    }
+  });
+
   test("4r. Show on a trap that went off takes the DM's map alone to its floor, and to its scene from another one, until the DM moves the map", async () => {
     const [mine, lurker, trapId] = [uuidv7(), uuidv7(), uuidv7()];
     await ops.send({ t: "floor.open", sceneId: scenes.loft, open: true });

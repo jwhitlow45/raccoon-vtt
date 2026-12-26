@@ -40,9 +40,10 @@ export type GestureMode = "idle" | "pan" | "tool" | "pinch" | "ignored";
 /**
  * What a hand asks of the screens that follow this map (canvas/ownView.ts):
  * `factor` times the zoom of `others`, the camera that went out to them as
- * it took hold, before any limit. `drags` says that it is one pointer
- * dragging the map, and no longer the slip of a tap or of a pinch's first
- * finger.
+ * it took hold, before any limit. That is one object until it lets go or a
+ * finger comes or goes, by which one drag is told from the next. `drags`
+ * says that it is one pointer dragging the map, and no longer the slip of a
+ * tap or of a pinch's first finger.
  */
 export type Grip = { others: Camera; factor: number; drags: boolean };
 

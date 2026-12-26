@@ -204,7 +204,7 @@ type Lift = Board["lift"];
 const NO_LIFT: Lift = () => 0;
 
 /** A camera this app works out takes what goes out for it along, so that no way to set one can leave the ground only the DM knows in there. The app's own moves and the layout's shifts go nowhere. */
-type SetCam = { (to: Worked | Camera): void; (to: Worked, by: "opens" | "hand", alone: boolean): void; (to: Worked, by: "hand" | "fits"): void; (to: Camera, by: "layout"): void };
+type SetCam = { (to: Worked | Camera): void; (to: Worked, by: "opens" | "hand", alone: boolean): void; (to: Worked, by: "hand" | "fits"): void; (to: Camera, by: "layout" | "shows" | undefined): void };
 
 /** A fit's target, null where it is the whole scene, whose size the fit then follows. */
 const wholeToNull = (target: Rect, { bounds }: Pick<Scene, "bounds">) => (target.width === bounds.w && target.height === bounds.h ? null : target);
@@ -547,11 +547,13 @@ export function MapStage(props: {
           fit: () => fitScene(boardRef.current(s!), f!.target, f!.covers),
         });
       },
-      turns: (was, to) => {
+      turns: (was, to, held) => {
         const viewport = sizeRef.current;
-        if (viewport) ownView.turns(placeRef.current({ ...was, viewport }), shown, "cam" in to);
-        if ("cam" in to) setCam(to, "fits");
-        else setCam(to);
+        const refit = "cam" in to;
+        // A fit first, since one worked out anew ends what kept the others from the DM's middle, and a turn that keeps the camera starts it.
+        if (refit) setCam(to, "fits");
+        if (viewport) ownView.turns(placeRef.current({ ...was, viewport }), shown, refit, sameCamera(refit ? to.cam : to, held) ? held : undefined);
+        if (!refit) setCam(to);
       },
     });
   }, [shown]);
@@ -775,11 +777,11 @@ export function MapStage(props: {
     },
     [owed, settleOwed],
   );
-  /** Shows a camera no fit asked for, so the bars changing never move it back. On this screen alone unless it was worked out for the others too. */
-  const moveTo = useCallback((next: Worked | Camera) => {
+  /** Shows a camera no fit asked for, so the bars changing never move it back. On this screen alone unless it was worked out for the others too, and there `clears` says that it keeps what the viewer had in view, clear of what opened over it. */
+  const moveTo = useCallback((next: Worked | Camera, clears = false) => {
     fittedRef.current = null;
     if ("cam" in next) setCam(next, "hand");
-    else setCam(next);
+    else setCam(next, clears ? undefined : "shows");
   }, []);
   /**
    * A press's move by what a token or a part of the map shows as: worked out
@@ -943,7 +945,7 @@ export function MapStage(props: {
         const shifted = fit && multiRef.current ? from : frameCamera(viewport, clear, target, from, "shift");
         const next = shifted === from ? from : keepInView(shifted, viewport, bounds, clear, 64, from, groundMapOf(shownRef.current));
         if (fit) lend(fit, next);
-        else if (next !== from) moveTo(next);
+        else if (next !== from) moveTo(next, true);
       }, true);
     },
     [owed, owe, moveTo, lend],
