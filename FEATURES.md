@@ -1070,7 +1070,7 @@ A picture can carry a 3D model, which its creature stands as in Isometric.
 - The 15 conditions of the 2024 rules, each with its rules text from SRD 5.2.1 behind "Rules text" in the Token panel.
 - Exhaustion levels 1 to 6, with a level badge.
 - Common statuses: Concentrating (with the spell), Hidden, Flying, Dodging, Raging, Blessed, Baned, Hasted, Hunter's Mark, Hexed, Marked, Surprised, Heroic Inspiration and Readied action. Bloodied shows on its own from HP, Dying (with Death Save pips) and Dead come from HP and Mark dead, and Reaction used is a switch on the Initiative row and under the conditions in the creature's Token panel and on a character's page, for the DM and the row's owner while the creature is in the fight. A companion that shares its character's turn has a Reaction of its own there.
-- Custom statuses take an emoji or a letter, a color and a label.
+- Custom statuses take an emoji or a letter, a color and a label. The color is one of eight, or any other under "Any color".
 - A token's action bar has a quick Conditions grid, each condition named under its icon. One tap adds or removes one. For a player, removing one that has a length of time, a save, a number or words of its own asks once more, there and in its form, since a player has no Undo for it.
   - Layout: Each grid's rows are as tall as its tallest tile, so a name on two lines, such as Heroic Inspiration, leaves its row even.
 - **C opens the Conditions** of the selected tokens, with the first condition focused. Escape closes the grid and puts focus back on the Conditions button, with the bar still open.
@@ -1776,11 +1776,11 @@ Every roll happens on the server, with a secure random source, so everyone sees 
 
 The DM asks players for a saving throw or an ability check, and each player rolls it in the app or types the total they rolled.
 
-- "Request a roll" is in the action bar of several selected creatures that players play. For one creature, the bar's Roll opens its options, whose "Ask Bree to roll" switch asks its player. "Ask the party" is in the party bar, shortened to "Ask" while the bar is folded.
+- "Request a roll" is in the action bar of several selected creatures that players play. For one creature, the bar's Roll opens its options, whose "Ask Bree to roll" switch asks its player. "Ask the party…" is in the party bar, shortened to "Ask…" while the bar is folded.
 - **Recent DCs** (DM): for a save, the DCs this device sent or rolled last stand beside the DC field under **Recent**, as "DC 15", and a tap fills the field. They are kept for each room, lowest first, and never offered for a check, which keeps the typical DCs. The group save offers the same ones, on a line of their own under its DC field, and each new page offers the DC the last one rolled.
 - One tap picks the roll: a save or a check by ability, or one of the 18 skills, which all stand in view. A skill starts at its usual ability and can go with another. Nothing is picked until the DM picks it, and a later tap replaces the whole roll. "Or a second choice" lets the creature pick between two, such as "Strength (Athletics) or Dexterity (Acrobatics)". Either can be removed, with a second tap to confirm.
 - The DC, or none, on one row with the typical DCs for a check as chips from 5 (Very easy) to 30 (Nearly impossible).
-- Creatures, as chips. "Ask the party" starts with the characters on the players' scene picked, or every character when the DM is looking at another scene.
+- Creatures, as chips. "Ask the party…" starts with the characters on the players' scene picked, or every character when the DM is looking at another scene.
 - Player view (the DC, and pass or fail), "Against a spell" for a save, and a note such as "against the poison" fold into one line that says what they are. Both switches start as the DM's last request from that device had them, else on. With the DC hidden and pass or fail shown, a typed answer is final once it passes or fails, so changing the total cannot find the DC. The DM can reopen it.
 - The last three requests from that device are one tap each, with their DC, switches and note. Enter in the DC field or the note sends. If the server refuses the request, the sheet stays open with everything set and the reason. Closing the sheet while the request is sending does not stop it, and a refusal that comes after shows as a message.
 - The player's device shows a card, with a vibration on Android or the turn chime. It asks the question with its DC or "DC hidden", and shows reminders from the creature's conditions and statuses, such as Restrained's Disadvantage on Dexterity saves or an Exhaustion penalty. With two choices each names its bonus where the app knows it, and the higher one starts picked.
@@ -2072,13 +2072,13 @@ The DM asks players for a saving throw or an ability check, and each player roll
   - A companion whose character stands on another floor of the same scene no longer reads "Away from Bree".
     - Layout: an Other floors row is 56 px tall.
 - **Party bar**: each player character's portrait, HP with Temporary HP and a bar, AC on the same shield as the tokens', hidden while dead as theirs is, Passive Perception as "PP 13", and up to three conditions. Dying, Stable or Dead replace the HP bar.
-  - Characters in the party that no player plays yet come after the ones players play, by name. "Ask the party" asks only the ones players play.
+  - Characters in the party that no player plays yet come after the ones players play, by name. "Ask the party…" asks only the ones players play.
   - On a phone it is the Party panel.
   - A long name ends in "…" and its HP stays in view.
   - A tap jumps to that character's token and opens its action bar, and a character with no token on the scene in view draws off, its HP and AC still shown. Under it stand "Not on this scene" and **Place here**, which picks Add token with that character for the next tap on the map.
   - On a scene of several floors, a character on another floor of it reads "On Upper floor" instead, and a tap shows that floor.
   - On a wide screen it sits above the side panel's tabs, hides with the panel, and draws with the panel once the room has loaded, so the panel never moves down under it.
-  - It folds to one line: the names and HP, which scroll sideways when they don't all fit (with a mouse the wheel scrolls them, and Tab reaches each one), and Ask, short for Ask the party.
+  - It folds to one line: the names and HP, which scroll sideways when they don't all fit (with a mouse the wheel scrolls them, and Tab reaches each one), and "Ask…", short for "Ask the party…".
 
 ## Date and time ([design](docs/design/design-v1-calendar.md))
 

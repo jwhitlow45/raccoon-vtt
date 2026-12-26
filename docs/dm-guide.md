@@ -1588,7 +1588,7 @@ The one-roll menu works on these rolls too. On a save, a check or a shared attac
 
 There are three ways to open it:
 
-- **Ask the party**, in the party bar. On a computer, the bar sits above the side panel's tabs, where the button reads **Ask** while the bar is folded. On a phone, the bar is the **Party** panel.
+- **Ask the party…**, in the party bar. On a computer, the bar sits above the side panel's tabs, where the button reads **Ask…** while the bar is folded. On a phone, the bar is the **Party** panel.
 - **Request a roll**, in the action bar of several selected creatures.
 - A save or check in one creature's roll options, while **Ask Thorn to roll** is on.
 
@@ -1596,7 +1596,7 @@ Then set up the request:
 
 1. Under **Roll**, pick what to roll: a **Save** or **Check** by ability, or a **Skill**. A skill starts at its usual ability, and **with** changes it. **Or a second choice** lets the creature pick between two, such as Athletics or Acrobatics to escape a grapple.
 2. Type the **DC**, or pick a typical one for a check (from 5, Very easy, to 30, Nearly impossible), or leave it empty. For a save, the DCs you sent last stand under **Recent** beside the field, such as **DC 15**, since a save's DC comes from the effect and a session asks for the same few again and again.
-3. Check **Creatures**. **Ask the party** starts with the characters on the players' scene.
+3. Check **Creatures**. **Ask the party…** starts with the characters on the players' scene.
 4. Under **Player view**, choose whether **Players see the DC** and **Players see pass or fail**, turn on **Against a spell** (for Magic Resistance) if it applies, and add a note if you like ("against the poison").
 5. Press **Send**. **Recent** keeps your last three requests, so you can send one again with one tap.
 
@@ -2366,7 +2366,7 @@ You can change your mind in three places while no player plays the character:
 
 Read the line beside the switch before you turn it on, because some of what it does stays done. Ground the character shows the players stays on their map, even after you take the character out of the party. If its token stands on a floor the players haven't reached, that floor opens to them, and the switch warns you: "Players haven't reached Attic. Thorn stands there, so this opens it to them." **Hide from players** closes a floor you opened by mistake, once nobody in the party stands on it.
 
-The character is still yours to run. Putting it in the party tells everyone its real name and picture, whatever its token is called. Players see it as they see each other's characters, so its sheet, notes and secret rolls stay with you, and **Ask the party** leaves it out, since there is no player to ask. When a player takes the character over, tick their name under **Players** and the switch goes away, because a character someone plays is always in the party.
+The character is still yours to run. Putting it in the party tells everyone its real name and picture, whatever its token is called. Players see it as they see each other's characters, so its sheet, notes and secret rolls stay with you, and **Ask the party…** leaves it out, since there is no player to ask. When a player takes the character over, tick their name under **Players** and the switch goes away, because a character someone plays is always in the party.
 
 Companions don't join with their character. A prepared wizard's owl is still one of your creatures: players see it only where they can see, its turn stays secret until it comes, a trap set to **Others** goes off for it, and the TV doesn't keep it in view. If the party should see through the owl's eyes, turn on **Shares sight with the party** in its own token's panel. That shows them the owl and what it sees, and leaves the rest as it was.
 
