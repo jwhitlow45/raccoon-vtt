@@ -482,8 +482,9 @@ function useRechargeRoll(holder: string, key: string, turn: string | null, onSta
     roll(target: ActorTarget, use: { key: string; name: string; min: number }, record: number | "pending" | undefined) {
       if (card.waiting || blocked || record === "pending") return;
       const tag = uuidv7();
-      if (card.send(rechargeRollOp(tag, target, use, record)) === null) onStatus({ text: "That roll could not be sent. Try again.", refused: true });
-      else {
+      const sent = card.send(rechargeRollOp(tag, target, use, record));
+      if (sent === null) onStatus({ text: "That roll could not be sent. Try again.", refused: true });
+      else if (sent === tag) {
         lists.remember(row, { tag, turn });
         onStatus(null);
       }

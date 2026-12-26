@@ -59,7 +59,7 @@ describe("the rows' rolls that settle an open prompt", () => {
   test("a death save carries the record it settles, and none outside an open prompt", () => {
     const { api, sent } = probe();
     api.deathSave({ tokenId: "drag" }, NONE, "deathSave:drag", 12);
-    api.deathSave({ tokenId: "drag" }, NONE, "deathSave:drag");
+    api.deathSave({ tokenId: "bt" }, NONE, "deathSave:bt");
     const [settles, manual] = sent;
     assert.equal(settles?.t === "actor.deathRoll" && settles.record, 12);
     assert.equal(manual?.t, "actor.deathRoll");
@@ -77,7 +77,7 @@ describe("the rows' rolls that settle an open prompt", () => {
     assert.equal(scope.get(optionSlot).getState().tags[row], tag, "the row and the combat uses' Roll recharge both read it");
     assert.deepEqual(choices.getState().last, { tag, once: true, label: "Fire Breath recharge" }, "the header line names it");
     assert.equal(choices.getState().adv, true, "no d20, so the panel's choices stay for the next roll");
-    api.recharge({ tokenId: "drag" }, { key: "actions:fire-breath", name: "Fire Breath", min: 5 }, row);
+    api.recharge({ tokenId: "drag" }, { key: "actions:frost-breath", name: "Frost Breath", min: 5 }, "t:drag|actions:frost-breath|recharge");
     assert.ok(sent[1] && !("record" in sent[1]), "outside an open prompt the roll stays manual");
   });
 });
@@ -124,7 +124,7 @@ test("one-off death saves preserve panel presses, resolve opposing sources once 
   assert.equal(sent[0]?.t === "actor.deathRoll" && sent[0].cancelled, true);
   assert.equal(sent[0]?.t === "actor.deathRoll" && sent[0].mode, undefined);
   assert.equal(choices.getState().adv, true); assert.equal(choices.getState().version, 9);
-  api.deathSave({ tokenId: "drag" }, NONE, "deathSave:drag", 12, "secret");
+  api.deathSave({ tokenId: "bt" }, NONE, "deathSave:bt", 12, "secret");
   assert.equal(sent.length, 1, "fixed death-save route refuses a secret override");
 });
 test("request answers retain route, typed bonus, unanswered guard and extra dice without consuming choices", () => {
@@ -180,6 +180,8 @@ describe("a stat block's d20, which takes no panel choices (docs/design/design-v
     assert.ok(api.d20(input));
     assert.equal(sent[0]?.t === "roll.dice" && sent[0].mode, "dis", "Restrained alone: the Adv pressed in the panel never reaches it");
     assert.equal(sent[0]?.t === "roll.dice" && sent[0].cancelled, undefined);
+    delete view.rolls.q1;
+    view.rolls.q2 = { ...request, id: "q2" };
     assert.ok(api.d20({ ...input, override: "adv" }));
     assert.equal(sent[1]?.t === "roll.dice" && sent[1].cancelled, true, "the pick meets Restrained");
     assert.deepEqual([choices.getState().adv, choices.getState().secret, choices.getState().version], [true, true, 31]);

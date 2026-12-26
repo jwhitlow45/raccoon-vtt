@@ -37,7 +37,7 @@ import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../stat
 import { creatureProficiency, creatureRolls, type CreatureRolls } from "../dice/creature.ts";
 import { presetFor } from "../dice/presets.ts";
 import { findMarks, marksTest } from "../dice/proficiencyPresentation.ts";
-import { NEEDS_CONNECTION, sendRoll, useRollSender } from "../dice/send.ts";
+import { NEEDS_CONNECTION, sendRoll, underWay, useRollSender } from "../dice/send.ts";
 import { useRollModeMenu } from "../dice/useRollModeMenu.tsx";
 import type { RollModeOverride } from "../dice/rollMode.ts";
 import { useRollBlocked } from "../dice/useRollOption.ts";
@@ -1036,6 +1036,7 @@ function CreatureAnswer(props: {
   };
   const tapRoll = (override?: RollModeOverride) => {
     if (override && (rollBlocked || !liveRoll())) return;
+    if (underWay(sender, { t: "roll.dice", rollId: request.id, target: ref })) return;
     const now = cardRoll({ bonus, preset: dice ? presetFor(dice, ref, test, { rolls }) : null, inputs, text, typeTotals, override });
     if (override && now.blocked) return;
     if (!now.fields.ok) {

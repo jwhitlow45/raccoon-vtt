@@ -21,7 +21,7 @@ import { creatureRolls } from "../dice/creature.ts";
 import { useRestoreGroupSave } from "../dice/groupSave/start.ts";
 import { useGroupSave } from "../dice/groupSave/store.ts";
 import { presetFor } from "../dice/presets.ts";
-import { NEEDS_CONNECTION, sendRoll, useRollSender } from "../dice/send.ts";
+import { NEEDS_CONNECTION, sendRoll, underWay, useRollSender } from "../dice/send.ts";
 import { useDiceView } from "../dice/useDiceView.ts";
 import { useProficiency } from "../dice/useProficiency.ts";
 import { refusalWords } from "../dice/useReceipt.ts";
@@ -534,7 +534,7 @@ function DmRollButton(props: { request: RollRequest; target: RollTarget; name: s
     return state.connection === "open" && live?.rev === request.rev && !!answer && !answered(answer) && answer.dice === undefined;
   };
   const tap = (override?: RollModeOverride) => {
-    if (busy || bonus === null || !dice || !rolls) return;
+    if (busy || bonus === null || !dice || !rolls || underWay(sender, { t: "roll.dice", rollId: request.id, target: ref })) return;
     if (override && (blocked || !valid())) return;
     // Read again at the tap, so the effects and Magic Resistance then decide (doc 3 3.2).
     const now = dmRoll({ bonus, typed: known === null, preset: presetFor(dice, ref, test, { rolls }), override });

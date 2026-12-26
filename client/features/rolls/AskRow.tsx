@@ -6,7 +6,7 @@ import { rises } from "../../components/rowsInPlace.ts";
 import { theme } from "../../lib/theme.ts";
 import type { OpAnswer, OpRefusal } from "../../state/types.ts";
 import { useRoomActions, useRoomStore, useRoomUi } from "../../state/view.ts";
-import { NEEDS_CONNECTION, sendRoll, useRollSender } from "../dice/send.ts";
+import { NEEDS_CONNECTION, sendRoll, underWay, useRollSender } from "../dice/send.ts";
 import { askRowText } from "./card.ts";
 import { targetRef } from "./logic.ts";
 
@@ -44,6 +44,7 @@ export function AskRow(props: {
       if (actions.dispatch({ t: "roll.reopen", rollId: request.id, target: ref, change: change.id }, { quiet: true, onAnswer: done }) !== null) setBusy("allow");
       return;
     }
+    if (underWay(sender, { t: "roll.dice", rollId: request.id, target: ref, change: change.id })) return;
     const tag = actions.newId();
     const n = sendRoll(sender, { t: "roll.dice", tag, rollId: request.id, target: ref, change: change.id }, {
       onAnswer: (answer, refusal) => {

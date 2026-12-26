@@ -7,7 +7,7 @@ import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomStore } from "../../state/view.ts";
 import { logSeq, remembered, useOptionStore } from "../dice/optionState.ts";
 import { effectiveZoom } from "../device/layout.ts";
-import { sendRoll, useRollSender, type TaggedOp } from "../dice/send.ts";
+import { sendRoll, underWay, useRollSender, type TaggedOp } from "../dice/send.ts";
 import { useDicePanel, type PanelRoll } from "../dice/useDicePanel.ts";
 import type { ReceiptState } from "../dice/useReceipt.ts";
 import { useRowResult } from "../dice/useRollOption.ts";
@@ -49,8 +49,8 @@ export function useCardRoll(row: string, after?: number) {
     /** The last tap sent nothing, such as a roll the splitter refused. */
     unsent,
     roll: (rolls: PanelRoll[], opts: { to: "all" | "dm"; dc?: number; override?: RollModeOverride }) => remember(panel.roll(rolls, opts)),
-    /** A request's answer rolled on the server (`roll.dice`), tracked the same way. */
-    send: (op: TaggedOp) => remember(sendRoll(sender, op) === null ? null : op.tag),
+    /** A request's answer rolled on the server (`roll.dice`), tracked the same way. "under way" where the same roll went already (dice/send.ts underWay), which stays the card's. */
+    send: (op: TaggedOp): string | "under way" | null => (underWay(sender, op) ? "under way" : remember(sendRoll(sender, op) === null ? null : op.tag)),
   };
 }
 

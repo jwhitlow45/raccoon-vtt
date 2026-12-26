@@ -209,10 +209,9 @@ function DieLine(props: {
     props.guard.run((done) => {
       props.onStatus(null);
       const tag = uuidv7();
-      if (card.send(hitDieRollOp(tag, character.id, row.die, props.sendCon)) === null) {
-        props.onStatus({ text: "That roll could not be sent. Try again.", refused: true });
-        return false;
-      }
+      const sent = card.send(hitDieRollOp(tag, character.id, row.die, props.sendCon));
+      if (sent === null) props.onStatus({ text: "That roll could not be sent. Try again.", refused: true });
+      if (sent !== tag) return false;
       const settled = () => {
         rolling.current = null;
         done();

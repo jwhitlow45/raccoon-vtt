@@ -15,7 +15,7 @@ import { asInitiative, asSave, d20Roll, initiativeOp, routedTest, routeOf, targe
 import { logSeq, remembered, rowTag, useOption, useOptionStore, type OptionState } from "./optionState.ts";
 import { usePanelShown } from "../panels.ts";
 import { useReceipt, useReceipts, type ReceiptState, type ReceiptTracker } from "./useReceipt.ts";
-import { NEEDS_CONNECTION, sendRoll, useRollSender } from "./send.ts";
+import { NEEDS_CONNECTION, sendRoll, underWay, useRollSender } from "./send.ts";
 import { diceChoicesSlot, useDicePanel, type PanelChoices, type PanelRoll } from "./useDicePanel.ts";
 import { resolveRollMode, type RollModeOverride } from "./rollMode.ts";
 import { rechargeRollOp } from "../combat/logic.ts";
@@ -111,7 +111,8 @@ export function useRollOption(surface?: "dice") {
         }
         if (input.bonus === null) return null;
         if (route.kind === "answer") {
-          if (input.override === "secret") return null;
+          const target = targetRef(route.target);
+          if (input.override === "secret" || underWay(sender, { t: "roll.dice", rollId: route.request.id, target })) return null;
           const preset = input.presetOf ? input.presetOf(routedTest(route, input.test)) : input.preset;
           // The taken choices belong to this tap, as a panel roll's do, and come back if nothing went. A stat block's takes none.
           const taken = input.choices === "none" ? { sources: [], secret: false, restore() {} } : input.override ? panel.peek() : panel.take();
@@ -123,7 +124,7 @@ export function useRollOption(surface?: "dice") {
               t: "roll.dice",
               tag,
               rollId: route.request.id,
-              target: targetRef(route.target),
+              target,
               ...(route.request.test.choices.length > 1 ? { choice: route.choice === 1 ? (1 as const) : (0 as const) } : {}),
               ...resolveRollMode(preset.sources, taken.sources, input.override),
               ...(extra ? { extra } : {}),
@@ -150,7 +151,7 @@ export function useRollOption(surface?: "dice") {
        * record the surface read.
        */
       deathSave(creature: ActorTarget, preset: RollPreset, row: string, record?: number | "pending", override?: RollModeOverride): string | null {
-        if (override === "secret" || record === "pending" || turnPending(room.getState())) return null;
+        if (override === "secret" || record === "pending" || turnPending(room.getState()) || underWay(sender, { t: "actor.deathRoll", target: creature })) return null;
         const taken = override ? panel.peek() : panel.take();
         const tag = uuidv7();
         const extra = preset.extra.join("").replace(/^\+/, "");
@@ -182,7 +183,7 @@ export function useRollOption(surface?: "dice") {
        * nor taken, as no d20 is rolled.
        */
       recharge(creature: ActorTarget, use: { key: string; name: string; min: number }, row: string, record?: number | "pending"): string | null {
-        if (record === "pending" || turnPending(room.getState())) return null;
+        if (record === "pending" || turnPending(room.getState()) || underWay(sender, { t: "actor.rechargeRoll", target: creature, key: use.key })) return null;
         const tag = uuidv7();
         if (sendRoll(sender, rechargeRollOp(tag, creature, use, record)) === null) return null;
         panel.noted(tag, `${use.name} recharge`, origin());

@@ -240,9 +240,9 @@ export class RollPressRegistry {
     return this.#clock ?? { set: (run, ms) => setTimeout(run, ms), clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>) };
   }
 
-  /** A control's own click: false where the press machine swallows it, or a press on it closed its open menu. */
-  click(key: string, detail: number): boolean {
-    return this.#slot(key).press.click(detail);
+  /** A control's own click: false where the press machine swallows it, or a press on it closed its open menu, or with `at`, when it was pressed, where it is a double tap's second half. */
+  click(key: string, detail: number, at?: number): boolean {
+    return this.#slot(key).press.click(detail, true, at);
   }
 
   /** Ends a control's press, as a change of its roll does. */
@@ -478,7 +478,7 @@ export function useRollModeMenu(options: UseRollModeMenuOptions): RollModeMenuBi
       }
       handle.anchorProps.ref(node);
     },
-    onClick: (e) => { if (!latest.current.disabled && presses.click(BUTTON, e.detail)) latest.current.onTap(); },
+    onClick: (e) => { if (!latest.current.disabled && presses.click(BUTTON, e.detail, e.isTrusted ? e.timeStamp : undefined)) latest.current.onTap(); },
   };
   if (enabled) Object.assign(buttonProps, {
     "aria-haspopup": "menu", "aria-expanded": handle.open, "aria-controls": handle.open ? handle.contentId : undefined,

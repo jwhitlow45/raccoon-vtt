@@ -527,6 +527,43 @@ async function setDying(on: boolean): Promise<void> {
   await waitFor(`Thorn ${on ? "dying" : "up again"}`, () => ((dmSocket.state?.characters[run.thornChar]?.actor.life === "dying") === on ? true : null));
 }
 
+/** Thorn up and whole, whatever the last roll left: back from the dead too, which a heal is not. */
+async function thornWhole(): Promise<void> {
+  const target = { characterId: run.thornChar };
+  const actor = () => dmSocket.state?.characters[run.thornChar]?.actor;
+  if (actor()?.life !== "alive") await ops.send({ t: "actor.life", target, life: "alive" });
+  await ops.send({ t: "actor.hp", target, change: { kind: "set", cur: 30 } });
+  await waitFor("Thorn whole", () => (actor()?.life === "alive" && actor()?.hp.cur === 30 ? true : null));
+}
+
+/** Thorn dying with no saves yet. */
+async function freshDying(): Promise<void> {
+  await thornWhole();
+  await setDying(true);
+}
+
+/**
+ * Two presses on `control`, `gap` ms from one to the other by the page's
+ * own clock. Null where a busy machine brought the second too late to tell
+ * anything.
+ */
+async function pressTwice(page: Page, control: Locator, gap: number): Promise<number | null> {
+  const at = await middle(control);
+  await page.evaluate(() => {
+    const w = globalThis as unknown as { __at: number[]; addEventListener(type: string, on: (e: { timeStamp: number }) => void, o: object): void };
+    if (!w.__at) w.addEventListener("click", (e) => void w.__at.push(e.timeStamp), { capture: true });
+    w.__at = [];
+  });
+  const phone = page === pat;
+  const press = () => (phone ? page.touchscreen.tap(at.x, at.y) : page.mouse.click(at.x, at.y));
+  const started = performance.now();
+  await press();
+  await sleep(Math.max(0, gap - (performance.now() - started)));
+  await press();
+  const [first, second] = await waitFor("both presses", () => page.evaluate(() => ((globalThis as unknown as { __at: number[] }).__at.length > 1 ? (globalThis as unknown as { __at: number[] }).__at : null)));
+  return second! - first! < 390 ? second! - first! : null;
+}
+
 type Box = { left: number; top: number; right: number; bottom: number };
 
 /**
@@ -1115,6 +1152,56 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
     }
   });
 
+  test("lp3-d9. two presses 170 to 280 ms apart are one roll: Pat's and the DM's Death Save for Thorn, his attack and its Again, and a second attack after that is another", async () => {
+    const twice = async (page: Page, sent: OpsSent, what: string, button: () => Promise<Locator>, before?: () => Promise<void>) => {
+      const gaps: number[] = [];
+      for (const gap of [170, 250, 280]) {
+        for (let tries = 0; tries < 4; tries++) {
+          await before?.();
+          const control = await button();
+          const from = sent.ops.length;
+          const apart = await pressTwice(page, control, gap);
+          if (apart === null) {
+            await sleep(QUIET_MS);
+            continue;
+          }
+          await oneRoll(sent, from, `${what}, pressed twice ${Math.round(apart)} ms apart,`);
+          gaps.push(apart);
+          break;
+        }
+      }
+      assert.ok(gaps.length >= 2, `${what}: two of three gaps came in time, ${gaps.join(", ")}`);
+    };
+    try {
+      await twice(pat, patSent, "Pat's Death Save", async () => {
+        const button = DEATH_SAVE.button(await patDice());
+        await button.waitFor();
+        return button;
+      }, freshDying);
+      const bar = dm.getByRole("dialog", { name: "Thorn actions" });
+      await twice(dm, dmSent, "the DM's Death Save", async () => {
+        await dm.keyboard.press("Escape");
+        await tapCell(dm, BOUNDS, run.thorn);
+        await bar.waitFor();
+        return barControl(bar, "Roll a Death Save");
+      }, freshDying);
+      await thornWhole();
+      const panel = await dmDiceFor(run.thorn, "Thorn");
+      const attack = panel.getByRole("button", { name: /^Attack, Longsword$/ });
+      await twice(dm, dmSent, "the attack", async () => attack);
+      const again = panel.locator("[data-dice-last]").getByRole("button", { name: "Again", exact: true });
+      await twice(dm, dmSent, "Again", async () => again);
+      const from = dmSent.ops.length;
+      await attack.click();
+      await sleep(450);
+      await attack.click();
+      await waitFor("the second attack", () => dmSent.rolls(from).length === 2 || null);
+    } finally {
+      await dm.keyboard.press("Escape");
+      await thornWhole();
+    }
+  });
+
   test("dpf1-9. a request's answer keeps the request's visibility: Secret shows off with its reason, and Advantage answers once", async () => {
     const id = uuidv7();
     await ops.send({ t: "roll.ask", request: { id, test: { kind: "save", choices: [{ ability: "dex" }] }, dcShown: false, resultShown: true, targets: [{ characterId: run.thornChar }] } });
@@ -1456,14 +1543,6 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
       await dm.keyboard.press("Escape");
       // A natural 20 brings Thorn back with 1 HP: he goes down again, so Pat's bar has its Roll too.
       const actor = () => dmSocket.state?.characters[run.thornChar]?.actor;
-      /** Thorn dying with no saves yet, whatever the last roll left: back from the dead too, which a heal is not. */
-      const freshDying = async () => {
-        const target = { characterId: run.thornChar };
-        if (actor()?.life !== "alive") await ops.send({ t: "actor.life", target, life: "alive" });
-        await ops.send({ t: "actor.hp", target, change: { kind: "set", cur: 30 } });
-        await waitFor("Thorn whole", () => (actor()?.life === "alive" && actor()?.hp.cur === 30 ? true : null));
-        await setDying(true);
-      };
       await waitFor("the DM's death save landed", () => (actor()?.life !== "dying" || (actor()?.deathSaves?.ok ?? 0) + (actor()?.deathSaves?.fail ?? 0) > 0 ? true : null));
       if (actor()?.life !== "dying") await freshDying();
 

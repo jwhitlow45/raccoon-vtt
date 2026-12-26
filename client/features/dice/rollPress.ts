@@ -1,6 +1,8 @@
 import { LongPress, TAP_SLOP_PX } from "../../lib/gestures.ts";
 
 export const HOLD_HINT_MS = 200;
+/** A second press on a roll's button this soon after the last one that counted is the other half of a double tap. A deliberate second attack comes later. */
+export const SAME_PRESS_MS = 400;
 export type RollPressClock = { set(run: () => void, ms: number): unknown; clear(handle: unknown): void };
 const CLOCK: RollPressClock = { set: (run, ms) => setTimeout(run, ms), clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>) };
 export type RollPressPoint = { id: number; x: number; y: number };
@@ -15,6 +17,7 @@ export class RollPress {
   private blockedClick = false;
   private touch = false;
   private disposed = false;
+  private pressedAt = Number.NEGATIVE_INFINITY;
   consumed = false;
   hint = false;
   private readonly env: { open(): boolean; show(by: "pointer" | "key"): void; close(): void; hint(on: boolean): void; releaseTouch?(): void; clock?: RollPressClock };
@@ -94,12 +97,16 @@ export class RollPress {
   /** Clear only the previous press. A new press elsewhere may scroll or select a menu item. */
   fresh(): void { this.cancel(); this.blockedClick = false; this.touch = false; }
   key(): void { this.fresh(); }
-  /** False consumes this click before either the source or a menu row can act. */
-  click(detail: number, source = true): boolean {
+  /** False consumes this click before either the source or a menu row can act. `at` is when a person pressed a button that rolls at once, on the page's clock. */
+  click(detail: number, source = true, at?: number): boolean {
     if (this.disposed) return false;
     if (detail === 0) this.key();
     if (detail !== 0 && this.blockedClick) { this.blockedClick = false; return false; }
     if (source && this.env.open()) { this.env.close(); return false; }
+    if (at !== undefined) {
+      if (at - this.pressedAt < SAME_PRESS_MS) return false;
+      this.pressedAt = at;
+    }
     return true;
   }
   dispose(): void { this.cancel(); this.disposed = true; }
