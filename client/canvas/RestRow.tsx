@@ -57,8 +57,9 @@ export function RestRow(props: { items: readonly RestItem[]; critInHead?: boolea
   const order = restOrder([...byId.keys()]);
   const orderKey = order.join(" ");
   const rowRef = useRef<HTMLDivElement>(null);
-  // Null until the first measure, which runs before the browser paints.
-  const [shown, setShown] = useState<readonly string[] | null>(null);
+  // Null until the first measure, which runs before the browser paints. `of` is the candidates it was fitted for.
+  const [fitted, setFitted] = useState<{ of: string; ids: readonly string[] } | null>(null);
+  const shown = fitted === null ? null : fitted.ids;
   const [measures, setMeasures] = useState(0);
   const onFit = useRef(props.onFit);
   onFit.current = props.onFit;
@@ -90,7 +91,7 @@ export function RestRow(props: { items: readonly RestItem[]; critInHead?: boolea
       el.style.width = width;
     }
     const fit = restFit(widths, rowWidth, theme.space(1) * scale, REST_FIELD_ROOM * scale, critInHead, conditionsInHead, REST_FIELD_MIN * scale);
-    setShown((prev) => (prev !== null && prev.length === fit.length && prev.every((id, i) => id === fit[i]) ? prev : fit));
+    setFitted((prev) => (prev !== null && prev.of === orderKey && prev.ids.join(" ") === fit.join(" ") ? prev : { of: orderKey, ids: fit }));
   }, [orderKey, measures, critInHead, conditionsInHead]);
   // A width that changes after, as a font arriving, a chip's words or the row's own width, fits the row again.
   useLayoutEffect(() => {
@@ -102,15 +103,16 @@ export function RestRow(props: { items: readonly RestItem[]; critInHead?: boolea
     return () => observer.disconnect();
   }, [orderKey]);
   // An open bar listens to nothing (HpRest.onFit), and what it was told last is from before it opened. So a strip that comes back
-  // with the lead alone tells it, or the scrolling strip would leave out below what the row no longer holds.
+  // with the lead alone tells it, or the scrolling strip would leave out below what the row no longer holds. The open bar's own fit
+  // is never told: for one render it would have the header draw what the row is about to, and the focus on its way there would go with it.
   const heard = props.onFit !== undefined;
   useLayoutEffect(() => {
-    if (shown === null || !heard) return;
-    const key = shown.join(" ");
+    if (fitted === null || !heard || fitted.of !== orderKey) return;
+    const key = fitted.ids.join(" ");
     if (told.current === key) return;
     told.current = key;
-    onFit.current?.(shown);
-  }, [shown, heard]);
+    onFit.current?.(fitted.ids);
+  }, [fitted, heard, orderKey]);
 
   const showing = new Set(shown ?? order);
   const hangs = shown !== null && shown[0] !== undefined && BARE.has(shown[0]);

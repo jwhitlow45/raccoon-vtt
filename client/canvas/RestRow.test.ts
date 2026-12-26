@@ -42,4 +42,14 @@ describe("what the bar hears of its quick row (RestRow's onFit)", () => {
     page.show(resting());
     assert.equal(heard.at(-1), "mode");
   });
+
+  test("a strip that comes back as it was says nothing, so the header never offers Conditions again for a moment and takes the focus with it", () => {
+    const heard: string[] = [];
+    const resting = () => createElement(RestRow, { items: [item("mode"), item("conditions")], onFit: (shown) => heard.push(shown.join(" ")) });
+    row = 420;
+    const page = live(resting());
+    page.show(createElement(RestRow, { items: [item("mode")] }));
+    page.show(resting());
+    assert.deepEqual(heard, ["mode conditions"]);
+  });
 });
