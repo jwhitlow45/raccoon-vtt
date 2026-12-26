@@ -463,9 +463,9 @@ describe("raccoon-vtt stairs and ladders: the DM's building side", { timeout: 90
     await waitFor("the end back", () => (state().floorLinks?.[stairs]?.rect.x === 3 ? true : null));
     await pane().getByText("On Upper floor at other squares.", { exact: true }).waitFor({ state: "detached" });
 
-    // Move it again, then Line up with Upper floor moves it back onto Upper floor's squares.
-    await dragCells(dm, BOUNDS, { x: 3, y: 3 }, { x: 12, y: 4 });
-    await waitFor("moved again", () => (state().floorLinks?.[stairs]?.rect.x === 12 ? true : null));
+    // Move it again, past its own pane, which stands open beside it now, then Line up with Upper floor moves it back onto Upper floor's squares.
+    await dragCells(dm, BOUNDS, { x: 3, y: 3 }, { x: 15, y: 4 });
+    await waitFor("moved again", () => (state().floorLinks?.[stairs]?.rect.x === 15 ? true : null));
     await pane().getByRole("button", { name: "Line up with Upper floor" }).click();
     await waitFor("lined up", () => (state().floorLinks?.[stairs]?.rect.x === 3 ? true : null));
     assert.deepEqual(state().floorLinks?.[stairs]?.rect, state().floorLinks?.[upperEnd]?.rect);
