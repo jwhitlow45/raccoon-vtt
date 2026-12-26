@@ -522,7 +522,7 @@ describe("weather over the map", { concurrency: false }, () => {
     await shown(dm, "rain heavy strong");
   });
 
-  test("fu49perfc-1. the step-down at costs the test sets, on any machine: ticks that cost nothing keep moving past the windows that would hold them still, ticks that busy their frames 6 ms halve the rain, then hold it still, and This device says why, and ticks under 2 ms by the median that add 70 ms a second step down too", async () => {
+  test("fu49perfc-1. the step-down at costs the test sets, on any machine: ticks that cost nothing keep moving past the windows that would hold them still, ticks that busy their frames 6 ms halve the rain, then hold it still, and This device says why, and ticks under 2 ms by the median that add 75 ms a second step down too", async () => {
     /** A DM page of its own whose ticks cost what `cost` says (WeatherLayer.tsx WEATHER_TEST_COST), from its first tick, so no step before carries over. */
     const open = async (cost: { skip?: boolean; ms?: number | number[] }) => {
       const page = await dmContext.newPage();
@@ -576,13 +576,15 @@ describe("weather over the map", { concurrency: false }, () => {
       await slow.page.close();
     }
 
-    // Two ticks in three busy 1.5 ms and the third 4: a median of 1.5, under the 2 ms line, and about 70 ms a second with the loop's own work, over 6.1's 60 (mode.ts BUSY_MS_PER_S).
-    const busy = await open({ skip: true, ms: [1.5, 1.5, 4] });
+    // Three ticks in five busy 1.7 ms and two 5: a median of 1.7, under the 2 ms line. The 5 count as 3 (mode.ts BUSY_CLIP_MS), so 30 ticks a second
+    // add 67 ms and the loop's own work 9, about 75 in all, over 6.1's 60 (BUSY_MS_PER_S). A runner reads each tick 0.3 to 0.6 ms short, since the
+    // frames beside it cost something too, which leaves 65 to 70.
+    const busy = await open({ skip: true, ms: [1.7, 1.7, 5, 1.7, 5] });
     try {
       const levels = await levelsOver(busy, 30_000, "still");
       const p = await probe(busy.page);
-      run.measured.push(`fu49perfc-1: ticks busying 1.5, 1.5 and 4 ms in turn: ${levels.map((l) => `${l.level} at ${(l.at / 1000).toFixed(1)} s`).join(", ")}, a tick's frame cost ${p?.frameCost.toFixed(2)} ms by the median`);
-      assert.deepEqual(levels.map((l) => l.level), ["full", "half", "still"], "70 ms a second steps down though the median is under the line");
+      run.measured.push(`fu49perfc-1: ticks busying 1.7 and 5 ms in turn: ${levels.map((l) => `${l.level} at ${(l.at / 1000).toFixed(1)} s`).join(", ")}, a tick's frame cost ${p?.frameCost.toFixed(2)} ms by the median`);
+      assert.deepEqual(levels.map((l) => l.level), ["full", "half", "still"], "75 ms a second steps down though the median is under the line");
     } finally {
       await busy.page.close();
     }
