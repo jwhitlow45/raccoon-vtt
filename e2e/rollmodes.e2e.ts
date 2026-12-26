@@ -1037,7 +1037,11 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
       const button = family.button(sheet);
       await sourceAria(button, family);
       // Normal clears a manual press for this roll only, and shows only while a press would apply.
-      if (family.press) await pressNextRoll(sheet, family.press);
+      if (family.press) {
+        await pressNextRoll(sheet, family.press);
+        // Each is scrolled to the panel's middle for its press, so the hold lands where the switch was, as a second tap would.
+        await pressSettled();
+      }
       const before = await nextRollOf(sheet);
       const from = patSent.ops.length;
       await hold(patCdp, button);
