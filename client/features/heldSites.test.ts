@@ -114,6 +114,20 @@ describe("the sites that hold a group of controls draw it off through Held (LOCK
     options: ["Saving throw", "Ability check", "Skill check"],
   });
 
+  test("the roll request sheet's DC in its foot, on a phone held upright", () => {
+    const { innerWidth, innerHeight } = window;
+    Object.assign(window, { innerWidth: 390, innerHeight: 844 });
+    try {
+      const sheet = drawn(RequestSheet as never, { from: { kind: "free" }, onClose() {} } as never, inRoom) as ReactElement<{ children: ReactNode; footer: ReactNode }>;
+      const { free, held } = groupOf(sheet.props.footer);
+      assertOff(held, "DC");
+      assert.doesNotMatch(tagOf(free, "DC"), dim);
+      assert.doesNotMatch(groupOf(sheet.props.children).free, /aria-label="DC"/, "it stands there once");
+    } finally {
+      Object.assign(window, { innerWidth, innerHeight });
+    }
+  });
+
   checkSite(
     "the class resource sheet",
     () => drawn(ResourceSheet as never, { character: character("bree", { name: "Bree", level: 5 }), mode: { kind: "add" }, opener: { current: null }, onClose() {} } as never, inRoom),
