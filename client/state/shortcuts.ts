@@ -206,6 +206,8 @@ export type Shortcut = {
   when?(env: ShortcutEnv): boolean;
   /** Arrow or Page keys, which a focused choice group or slider keeps for itself (ownsNavigationKeys). */
   navigation?: true;
+  /** More words the room search finds the row by, such as what its tool's buttons say. The sheet writes none of them. */
+  searchWords?: readonly string[];
   /**
    * The press keeps its default, so the character it types lands where
    * `run` moved focus: the HP field, for a digit (docs/design/design-v1-qol.md 3, Q3).
@@ -619,7 +621,8 @@ export const SHORTCUTS: readonly Shortcut[] = [
   toolShortcut(PLACE_TOOL_ID, "t", "Add token", ["dm"]),
   toolShortcut(PIN_TOOL_ID, "m", "Pin", ["dm"]),
   toolShortcut("trap", "x", "Trap", ["dm"]),
-  toolShortcut("fog", "f", "Fog", ["dm"]),
+  // "Clear fog" and "Reveal all" are what Remove fog and Remove all fog were called, and still find the tool.
+  { ...toolShortcut("fog", "f", "Fog", ["dm"]), searchWords: ["remove fog", "add fog", "fog all", "remove all fog", "clear fog", "reveal all"] },
   toolShortcut("build", "b", "Builder", ["dm"]),
   toolShortcut("grid", "g", "Grid", ["dm"]),
   {

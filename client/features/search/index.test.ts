@@ -56,6 +56,15 @@ describe("the panels and keys (design-v1-qol.md 5, What keeps it current)", () =
     assert.equal(fog.keys, "F");
     assert.deepEqual(fog.act, { t: "key", shortcut: "tool:fog" });
   });
+
+  test("the words on Fog's buttons, and the ones they had before, find the Fog tool for a DM alone", () => {
+    const dm = indexOf(DM_VIEW());
+    const pat = indexOf(PAT_VIEW());
+    for (const words of ["remove fog", "add fog", "fog all", "remove all fog", "clear fog", "reveal all"]) {
+      assert.equal(rowsOf(dm, words)[0]?.id, "key:tool:fog", words);
+      assert.ok(!rowsOf(pat, words).some((e) => e.id === "key:tool:fog"), words);
+    }
+  });
 });
 
 describe("the room's things (design-v1-qol.md 5, What it finds)", () => {

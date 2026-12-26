@@ -31,14 +31,14 @@ function inRoom(element: ReturnType<typeof createElement>): string {
 describe("a measuring copy", () => {
   test("draws a choice's options with no radio, so it never joins the real group's name", () => {
     const options = [
-      { value: "a", label: "Clear fog" },
+      { value: "a", label: "Remove fog" },
       { value: "b", label: "Add fog" },
     ];
-    const real = html(createElement(Segmented, { label: "Clear or add fog", value: "a", options, onChange: () => {} }));
-    const copy = html(createElement(MeasuringContext.Provider, { value: true }, createElement(Segmented, { label: "Clear or add fog", value: "a", options, onChange: () => {} })));
+    const real = html(createElement(Segmented, { label: "Add or remove fog", value: "a", options, onChange: () => {} }));
+    const copy = html(createElement(MeasuringContext.Provider, { value: true }, createElement(Segmented, { label: "Add or remove fog", value: "a", options, onChange: () => {} })));
     assert.match(real, /type="radio"/);
     assert.doesNotMatch(copy, /<input/);
-    assert.match(copy, /Clear fog/);
+    assert.match(copy, /Remove fog/);
     const swatches = html(createElement(MeasuringContext.Provider, { value: true }, createElement(Swatches, { label: "Color", value: "#f7df00", options: ["#f7df00", "#30a46c"], onChange: () => {} })));
     assert.doesNotMatch(swatches, /<input/);
   });
@@ -57,7 +57,7 @@ describe("a compact choice's name (FU20B-OP-1)", () => {
   test("holds the short words it shows, before the option's own where they are not part of them", () => {
     assert.equal(shortName({ label: "Straight", short: "Line" }), "Line (Straight)");
     assert.equal(shortName({ label: "Walking", short: "Walk" }), "Walking", "Walk is part of Walking");
-    assert.equal(shortName({ label: "Clear fog" }), "Clear fog", "no short words, the option's own");
+    assert.equal(shortName({ label: "Remove fog" }), "Remove fog", "no short words, the option's own");
     assert.equal(shortName({ label: "↑", title: "Up to the north" }), "Up to the north", "an arrow says nothing by itself");
     assert.equal(shortName(undefined), undefined);
   });

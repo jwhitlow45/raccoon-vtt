@@ -56,23 +56,23 @@ describe("the Fog line's words", () => {
     ["Live, seen", {}, `Players see each edit now. ${DRAG}`],
     ["Live, Add fog without party vision", { mode: "hide" }, `Players see each edit now. ${DRAG}`],
     ["Live, Add fog with party vision", { mode: "hide", vision: true }, `Players keep what's in sight. ${DRAG} ${EXPLORED_UNDO_HINT}`],
-    ["Live, Clear fog with party vision", { vision: true }, `Players see each edit now. ${DRAG} ${EXPLORED_UNDO_HINT}`],
+    ["Live, Remove fog with party vision", { vision: true }, `Players see each edit now. ${DRAG} ${EXPLORED_UNDO_HINT}`],
     ["Live, another scene", { reach: "scene" }, `Players aren't on this map. ${DRAG}`],
     ["Live, a floor not reached", { reach: "floor" }, `Players can't see this floor yet. ${DRAG}`],
     ["Live, a floor some player holds", { reach: "some" }, `Players on this floor see it. ${DRAG}`],
     ["Live, a blackout", { reach: "blackout", mode: "hide", vision: true }, `Players see black for now. ${DRAG} ${EXPLORED_UNDO_HINT}`],
-    ["Reveal all", { said: CLEARED }, "Players see the whole map."],
-    ["Reveal all, in Draft", { said: CLEARED, live: false, drafted: 3 }, "Players see the whole map."],
+    ["Remove all fog", { said: CLEARED }, "Players see the whole map."],
+    ["Remove all fog, in Draft", { said: CLEARED, live: false, drafted: 3 }, "Players see the whole map."],
     ["Fog all", { said: FOGGED }, "Players see none of this map."],
     ["Fog all with party vision", { said: FOGGED, vision: true }, `Players keep what's in sight. ${EXPLORED_UNDO_HINT}`],
     ["publish", { said: SENT, live: false }, "Players have your changes."],
     ["publish with party vision", { said: SENT, live: false, vision: true }, `Players have your changes. ${EXPLORED_UNDO_HINT}`],
     ["publish a draft that adds fog", { said: SENT_HIDING, live: false }, "Players have your changes."],
     ["publish a draft that adds fog, with party vision", { said: SENT_HIDING, live: false, vision: true }, `Draft applied. Players keep what's in sight. ${EXPLORED_UNDO_HINT}`],
-    ["Reveal all on a private scene", { said: CLEARED, reach: "scene" }, "Map cleared. Players aren't on this map."],
+    ["Remove all fog on a private scene", { said: CLEARED, reach: "scene" }, "Map cleared. Players aren't on this map."],
     ["Fog all on a floor not reached", { said: FOGGED, reach: "floor", vision: true }, `Map fogged. Players can't see this floor yet. ${EXPLORED_UNDO_HINT}`],
     ["publish in a blackout", { said: SENT, reach: "blackout" }, "Draft applied. Players see black for now."],
-    ["Reveal all on a floor some player holds", { said: CLEARED, reach: "some" }, "Map cleared. Players on this floor see it."],
+    ["Remove all fog on a floor some player holds", { said: CLEARED, reach: "some" }, "Map cleared. Players on this floor see it."],
     ["Live, no connection", { online: false }, `No connection. Edits go out once you're back online. ${DRAG}`],
     ["Live, Add fog with party vision, no connection", { online: false, mode: "hide", vision: true }, `No connection. Edits go out once you're back online. ${DRAG} ${EXPLORED_UNDO_HINT}`],
     ["Live, a floor some player holds, no connection", { online: false, reach: "some" }, `No connection. Edits go out once you're back online. ${DRAG}`],
@@ -235,7 +235,7 @@ describe("a receipt", () => {
       const held = { ...store, getInitialState: store.getState };
       return createElement(RoomProvider, { store: held as never, actions: live as never, ui: {} as never, children: createElement(RoomScopeProvider, { scope, children: child }) });
     };
-    /** Reveal all, Fog all or the draft's Reveal, by the button's own handler. */
+    /** Remove all fog, Fog all or the draft's Reveal, by the button's own handler. */
     const press = (op: FogPress) => {
       const strip = drawn(FogOptions, {}, around) as ReactElement<{ slots: ({ id: string; control: ReactElement<{ onRemove?: () => void; onClick?: () => void }> } | false)[] }>;
       const slot = strip.props.slots.find((x) => x && x.id === { reveal: "revealAll", hide: "fogAll", publish: "publish" }[op]);

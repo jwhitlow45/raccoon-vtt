@@ -17,8 +17,8 @@ import { barControl, expandBar, openPage, openSceneMenu, openSideTab, movePlayer
  *   whose Discard comes up clear of the finger, and never presses Set.
  * - DO17: Finish in the party's Long Rest rests once and leaves its card shut,
  *   and Enter twice on what opens the card rests nobody.
- * - DO22 to DO25: a question asked in place, such as "Tap again: reveal all",
- *   takes no answer from the second half of a double tap: on Reveal all and
+ * - DO22 to DO25: a question asked in place, such as "Tap again: remove all fog",
+ *   takes no answer from the second half of a double tap: on Remove all fog and
  *   End the fight, on a move that warns, and by Enter in the search. Nor does
  *   the question that Delete opens under itself, on a token's bar and a
  *   character's page, or over the page, on a scene's menu.
@@ -113,13 +113,13 @@ doubleTapFile("double tap: a question asked in place waits for a tap that is mea
     await ops.send({ t: "scene.delete", sceneId: vault });
   });
 
-  test("do-23. two taps on Reveal all show the players nothing, and two on End the fight go on fighting", async () => {
+  test("do-23. two taps on Remove all fog show the players nothing, and two on End the fight go on fighting", async () => {
     await ops.send({ t: "scene.update", sceneId: run.scene, patch: { fogEnabled: true } });
     await at(dm, TALL, 1);
     await tap(dm.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Fog/ }));
     await tap(dm.getByRole("toolbar", { name: "Fog options" }).getByRole("button", { name: "More options" }));
     const covered = JSON.stringify(state().fogTiles);
-    await asksTwice(dm, dm.getByRole("dialog", { name: "More Fog options" }).getByRole("button", { name: "Reveal all", exact: true }), /^Reveal all\? @ More Fog options/);
+    await asksTwice(dm, dm.getByRole("dialog", { name: "More Fog options" }).getByRole("button", { name: "Remove all fog", exact: true }), /^Remove all fog\? @ More Fog options/);
     assert.equal(JSON.stringify(state().fogTiles), covered, "the fog lies as it did");
     await ops.send({ t: "scene.update", sceneId: run.scene, patch: { fogEnabled: false } });
 

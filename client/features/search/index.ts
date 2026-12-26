@@ -249,7 +249,7 @@ export function buildIndex(input: IndexInput): SearchIndex {
     // The arrows and Page keys need a direction and a selection the search cannot give.
     if (s.navigation || !input.keys.applies(s)) continue;
     const title = keyTitle(s, role);
-    const names = [s.name, s.does].filter((n): n is string => n !== undefined && n !== title);
+    const names = [s.name, s.does, ...(s.searchWords ?? [])].filter((n): n is string => n !== undefined && n !== title);
     b.entry(
       {
         id: `key:${s.id}`,

@@ -214,11 +214,11 @@ describe("each tool's main choice", () => {
     assert.equal(drawCycle.now(room({ role: "player", playersDraw: "all" }).env)?.value, "free");
   });
 
-  test("Fog: Clear or add fog while fog is on, and a polygon's corners stay through a pick", () => {
+  test("Fog: Add or remove fog while fog is on, and a polygon's corners stay through a pick", () => {
     assert.equal(fogCycle.now(room({ fog: false }).env), null);
     const { env, scope } = room();
     const fog = scope.get(fogSlot).store;
-    assert.deepEqual(fogCycle.now(env)!.options.map((o) => o.label), ["Clear fog", "Add fog"]);
+    assert.deepEqual(fogCycle.now(env)!.options.map((o) => o.label), ["Remove fog", "Add fog"]);
     assert.equal(fogCycle.now(env)!.value, "reveal");
     fog.setState({ shape: "poly", poly: [{ x: 1, y: 1 }, { x: 3, y: 1 }] });
     fogCycle.pick(env, "hide");

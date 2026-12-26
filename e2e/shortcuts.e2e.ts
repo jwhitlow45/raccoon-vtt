@@ -875,11 +875,11 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
     await keyOn(dm, "v");
   });
 
-  test("tc-c. on a computer, F moves Fog's Clear or add fog and keeps a polygon's corners and the line, R moves the Ruler's Measure and a reload keeps it, T moves Add token's blank kind and leaves three goblins waiting, and V, P, M and G only show their options", async () => {
+  test("tc-c. on a computer, F moves Fog's Add or remove fog and keeps a polygon's corners and the line, R moves the Ruler's Measure and a reload keeps it, T moves Add token's blank kind and leaves three goblins waiting, and V, P, M and G only show their options", async () => {
     await cycle.ops!.send({ t: "scene.update", sceneId: cycle.sceneId, patch: { fogEnabled: true } });
     await waitFor("fog on", () => (dmSocket.state?.scenes[cycle.sceneId]?.fogEnabled ? true : null));
     await keyOn(dm, "f");
-    await checked(dm, "Fog", "Clear fog");
+    await checked(dm, "Fog", "Remove fog");
     await pickOption(dm, "Fog", "Shape", "Polygon");
     await clickCell(dm, { x: 3, y: 3 });
     await clickCell(dm, { x: 6, y: 3 });
@@ -890,7 +890,7 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
     await saidNow(dm, "Fog: Add fog");
     assert.equal(await line(), lineBefore, "the line as it was");
     await keyOn(dm, "f");
-    await checked(dm, "Fog", "Clear fog");
+    await checked(dm, "Fog", "Remove fog");
     assert.equal(await optionsOf(dm, "Fog").getByRole("button", { name: "Undo corner", exact: true }).isEnabled(), true, "the corners kept");
     await optionsOf(dm, "Fog").getByRole("button", { name: "Undo corner", exact: true }).click();
     await optionsOf(dm, "Fog").getByRole("button", { name: "Undo corner", exact: true }).click();
@@ -1021,7 +1021,7 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
     await dm.route("**/assets/Options-*.js", async (route) => {
       const response = await route.fetch();
       const body = await response.text();
-      if (body.includes("Clear or add fog")) await held;
+      if (body.includes("Add or remove fog")) await held;
       await route.fulfill({ response, body });
     });
     try {
@@ -1035,7 +1035,7 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
       release();
       await checked(dm, "Fog", "Add fog");
       await keyOn(dm, "f");
-      await checked(dm, "Fog", "Clear fog");
+      await checked(dm, "Fog", "Remove fog");
     } finally {
       release();
       await dm.unroute("**/assets/Options-*.js");

@@ -113,7 +113,7 @@ export function brushTitle(w: number, g: Grid): string {
  * The fog tool's options (docs/design/design-v1-tool-options.md 9.6): what
  * players get and what a drag does now on the line, then reveal or hide,
  * the shape, draft or live, and the draft's Reveal, Undo and Discard by
- * priority. Fog all and Reveal all are always in ⋯, a second tap away,
+ * priority. Fog all and Remove all fog are always in ⋯, a second tap away,
  * because they change what players see at once.
  */
 export default function FogOptions() {
@@ -174,7 +174,7 @@ export default function FogOptions() {
           id: "mode",
           priority: 1 + drop,
           compact: true,
-          control: <OptChoose<FogMode> label="Clear or add fog" value={s.mode} onChange={(mode) => pickFogMode(scope, mode)} choices={FOG_MODES} />,
+          control: <OptChoose<FogMode> label="Add or remove fog" value={s.mode} onChange={(mode) => pickFogMode(scope, mode)} choices={FOG_MODES} />,
         },
         {
           id: "shape",
@@ -295,8 +295,8 @@ export default function FogOptions() {
           priority: 9,
           always: true,
           control: (
-            <OptRemove about={sceneId} sign="seen" title="Clear the whole scene for the players now" ends onRemove={() => actions.dispatch({ t: "fog.reset", sceneId, to: "revealed" }, answered("reveal"))}>
-              Reveal all
+            <OptRemove about={sceneId} sign="seen" title="Uncover the whole scene for the players now" ends onRemove={() => actions.dispatch({ t: "fog.reset", sceneId, to: "revealed" }, answered("reveal"))}>
+              Remove all fog
             </OptRemove>
           ),
         },

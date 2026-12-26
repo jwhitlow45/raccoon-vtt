@@ -10347,13 +10347,13 @@ async function armedConfirmLines(page: Page, sweep: Sweep, tool: string, label: 
   return out;
 }
 
-/** LP49-CONFIRM-1: Clear all, Fog all, Reveal all, Clear build and a stamp's Delete armed, in the row or behind ⋯, whole on a phone, a mouse in a narrow window and a wide one. */
+/** LP49-CONFIRM-1: Clear all, Fog all, Remove all fog, Clear build and a stamp's Delete armed, in the row or behind ⋯, whole on a phone, a mouse in a narrow window and a wide one. */
 export function confirmMoreTests(): void {
   test(`fu11-a. an armed confirm in a tool's ⋯ pop-up reads whole on a phone, a mouse in a narrow window and a wide one, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, within ${LIMIT_PX} px`, async () => {
     await newDmSession();
     await ops.endFight();
     const lines: string[] = [];
-    // Fog all and Reveal all are offered only where the scene has fog.
+    // Fog all and Remove all fog are offered only where the scene has fog.
     const fogged = uuidv7();
     let page: Page | null = null;
     try {
@@ -10372,7 +10372,7 @@ export function confirmMoreTests(): void {
         await dmOnScene(page, fogged);
         lines.push(...(await armedConfirmLines(page, sweep, "Draw", "Clear all")));
         lines.push(...(await armedConfirmLines(page, sweep, "Fog", "Fog all")));
-        lines.push(...(await armedConfirmLines(page, sweep, "Fog", "Reveal all")));
+        lines.push(...(await armedConfirmLines(page, sweep, "Fog", "Remove all fog")));
         lines.push(...(await armedConfirmLines(page, sweep, "Map builder", "Clear build")));
         // A stamp's Delete stands in the row or behind ⋯ by the room it has, and asks the same way.
         await pickOption(page, "Map builder", "Builder mode", "Stamp");

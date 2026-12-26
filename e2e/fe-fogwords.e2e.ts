@@ -234,8 +234,8 @@ function cutBy(page: Page, words: string, whole: number): Promise<number> {
   );
 }
 
-/** Presses Fog all or Reveal all, in the row or behind ⋯, and once more where it asks. */
-async function confirm(label: "Fog all" | "Reveal all"): Promise<void> {
+/** Presses Fog all or Remove all fog, in the row or behind ⋯, and once more where it asks. */
+async function confirm(label: "Fog all" | "Remove all fog"): Promise<void> {
   const bar = dm.getByRole("toolbar", { name: "Fog options" });
   let scope: Locator = bar.locator("[data-options-row]");
   const own = scope.getByRole("button", { name: label, exact: true });
@@ -514,14 +514,14 @@ describe("raccoon-vtt: the DM's fog, striped and in words", { timeout: 420_000 }
     }
   });
 
-  test("ffw-8. Fog all, Reveal all and the draft's Reveal say what players have now, or why they don't see it, until the next press on the map", async () => {
+  test("ffw-8. Fog all, Remove all fog and the draft's Reveal say what players have now, or why they don't see it, until the next press on the map", async () => {
     await goTo(run.black);
     await pickTool(dm, "Fog");
     const draft = `Edits stay in your draft. ${GESTURE}`;
     await says(dm, draft);
     await confirm("Fog all");
     await says(dm, "Players see none of this map.");
-    await confirm("Reveal all");
+    await confirm("Remove all fog");
     await says(dm, "Players see the whole map.");
     await shots.take(dm, "ffw-8-reveal-all");
     await ops.send({ t: "view.blackout", blackout: true });

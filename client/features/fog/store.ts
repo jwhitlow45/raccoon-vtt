@@ -15,7 +15,7 @@ import type { FogMode, Point } from "./shapes.ts";
  */
 export type FogShapeKind = "rect" | "poly" | "brush" | "room";
 
-/** What changes the players' fog at once, whatever the tool is set to: Reveal all, Fog all, and the draft sent to the players. */
+/** What changes the players' fog at once, whatever the tool is set to: Remove all fog, Fog all, and the draft sent to the players. */
 export type FogPress = "reveal" | "hide" | "publish";
 
 /** What a receipt's words depend on, read off the room as this page holds it. */
@@ -116,7 +116,7 @@ export function saidOn(said: FogSaid | null, now: FogGround | null): FogSaid | n
   return same && (!said.hid || sameSight(was, now)) ? said : null;
 }
 
-/** The edits a press makes. Reveal all and Fog all are one edit over the whole scene. */
+/** The edits a press makes. Remove all fog and Fog all are one edit over the whole scene. */
 export function pressOps(op: FogPress, draft: readonly FogOp[] = []): FogOp[] {
   return op === "publish" ? [...draft] : [{ id: "all", mode: op, shape: { kind: "all" } }];
 }
@@ -163,13 +163,14 @@ export function fogReceipt(
   };
 }
 
-/** Clear or add fog, in the row's order, which the tool's key steps through too. Named for the fog itself, so they never read like the publish button. */
-export const FOG_MODES: readonly { value: FogMode; label: string }[] = [
-  { value: "reveal", label: "Clear fog" },
+/** Add or remove fog, in the row's order, which the tool's key steps through too. Named for the fog itself, so they never read like the publish button. */
+export const FOG_MODES: readonly { value: FogMode; label: string; short?: string }[] = [
+  // The short word is for the narrow row's chip, where the whole of it would push the draft's button into ⋯.
+  { value: "reveal", label: "Remove fog", short: "Remove" },
   { value: "hide", label: "Add fog" },
 ];
 
-/** Whether the next shape clears fog or adds it. A polygon keeps its corners and a draft keeps waiting. */
+/** Whether the next shape removes fog or adds it. A polygon keeps its corners and a draft keeps waiting. */
 export function pickFogMode(scope: RoomScope, mode: FogMode): void {
   scope.get(fogSlot).store.setState({ mode });
 }

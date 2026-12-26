@@ -127,7 +127,7 @@ export const drawCycle: ToolCycle = {
   },
 };
 
-/** Fog's Clear or add fog, while fog is on for the scene. A polygon's corners and a waiting draft survive a move, so it never holds. */
+/** Fog's Add or remove fog, while fog is on for the scene. A polygon's corners and a waiting draft survive a move, so it never holds. */
 export const fogCycle: ToolCycle = {
   now(env) {
     if (!shownScene(env.getState())?.fogEnabled) return null;
