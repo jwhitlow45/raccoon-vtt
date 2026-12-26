@@ -216,7 +216,7 @@ function join(part: SavedPart, base: unknown, theirs: unknown, mine: unknown, pr
   });
 }
 
-/** A journal page's blocks. A text one of them wrote as secret is in the open only where the other, who opened it, saw that text and chose so. */
+/** A journal page's blocks. A text one of them wrote as secret is in the open only where the other, who opened it, saw that text and chose so. A choice of another place opens none. */
 const BLOCKS = (prefer: Prefer | undefined): ListRule<JournalBlockInput> => ({
   key: (b) => b.id,
   same: samePart,
@@ -224,7 +224,7 @@ const BLOCKS = (prefer: Prefer | undefined): ListRule<JournalBlockInput> => ({
     const text = joinText(b.text, t.text, m.text, prefer);
     const opens = b.secret && t.secret !== m.secret && (t.secret ? t : m).text !== b.text;
     if (text === null || (opens && prefer === undefined)) return null;
-    return { id: t.id, text, ...((prefer === "mine" ? m.secret : t.secret || m.secret) ? { secret: true } : {}) };
+    return { id: t.id, text, ...((prefer === "mine" && m.secret !== b.secret ? m.secret : t.secret || m.secret) ? { secret: true } : {}) };
   },
 });
 
