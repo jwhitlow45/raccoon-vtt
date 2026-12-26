@@ -999,8 +999,8 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
         await page.waitForTimeout(PAST);
         for (const [name, control] of [["Bright, ft", group.getByLabel("Bright, ft")], ["Dim beyond, ft", group.getByLabel("Dim beyond, ft")], ["Set", button(group, "Set")]] as const) {
           const hidden = await hides(control);
-          // The smallest card has room for the two fields, and shows only the top of Set.
-          if (hidden > (name === "Set" && view.width === 320 ? 50 : 0.5)) failed.push(`${at}: Custom leaves ${hidden.toFixed(1)} px of ${name} covered`);
+          // The smallest card has room for the two fields, and shows only the top of Set over the words "Scroll for more": 57 px tall at 130%, with 5 px of it clear at least.
+          if (hidden > (name === "Set" && view.width === 320 ? 52 : 0.5)) failed.push(`${at}: Custom leaves ${hidden.toFixed(1)} px of ${name} covered`);
         }
         if (light() !== 0) failed.push(`${at}: the second tap on Custom lit a light that reaches ${light()} ft`);
         await shots.take(page, `fe10token-light-custom-${at}`);
