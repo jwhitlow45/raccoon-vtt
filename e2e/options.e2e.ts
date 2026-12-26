@@ -996,7 +996,7 @@ describe("raccoon-vtt tool options in one row", { timeout: 3_600_000 }, () => {
       await showCells(player, bounds, [{ x: 0, y: 0 }, { x: bounds.w - 1, y: bounds.h - 1 }]);
       await typing.enter(player);
       await view(player, playerCdp, { width: 844, height: 390, insets: { side: 47, bottom: 21 } });
-      assert.deepEqual(await slotsOf(row), ["text", "add", "textCancel", "undo"]);
+      assert.deepEqual(await slotsOf(row), ["text", "undo", "textCancel", "add"]);
       await view(player, playerCdp, DESK);
       await typing.leave!(player);
     } finally {

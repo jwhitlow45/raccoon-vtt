@@ -5,6 +5,7 @@ import { HIDDEN_TOOLS_BUTTON, SETUP_BUTTON, TOOL_ORDER, toolbarButtons } from ".
 import { theme } from "../lib/theme.ts";
 import { MAP_MIN } from "./panelWidth.ts";
 import {
+  CANCEL,
   fitRow,
   FIRST_LAST_TOOL,
   FLOAT_ROW,
@@ -433,20 +434,39 @@ describe("the fit (6.3)", () => {
     const slots = [
       slot("shape", 1, 111.4, { compact: 60, glyph: 135.4, hosts: { id: "size", words: 166, glyph: 190 } }),
       slot("size", 3, 149.9, { home: "shape" }),
-      slot("place", 1, 63.2),
-      slot("shared", 4, 98),
-      slot("cancel", 2, 73),
       slot("spell", 5, 96, { home: "shape", max: 170 }),
+      slot("shared", 4, 161.7),
+      slot("cancel", CANCEL, 71),
+      slot("place", 1, 63.2),
     ];
     const roomy = fitRow({ room: 622, slots, alwaysMore: true, pins: [] });
-    assert.equal(ids(roomy), "shape:glyph size place shared cancel …", "a computer's row, the spell in the shape popover");
+    assert.equal(ids(roomy), "shape size shared cancel place …", "a computer's row, the spell in the shape popover");
     assert.deepEqual(roomy.homes, { shape: ["spell"] });
     const stacked = fitRow({ room: 374, slots, alwaysMore: true, pins: [] });
-    assert.equal(ids(stacked), "shape:hosts place cancel …", "Sphere 20 ft, where the glyph does not fit too");
+    assert.equal(ids(stacked), "shape:hosts cancel place …", "Sphere 20 ft, where the glyph does not fit too");
     assert.deepEqual(stacked.homes, { shape: ["size", "spell"] });
     assert.deepEqual(stacked.more, ["shared"]);
     const pair = fitRow({ room: 343, slots, alwaysMore: true, pins: [] });
-    assert.equal(ids(pair), "shape:glyph place cancel …", "the value only where it fits, and the glyph from what is left");
+    assert.equal(ids(pair), "shape:glyph cancel place …", "the value only where it fits, and the glyph from what is left");
+  });
+
+  test("a task's Cancel has others give up their words before it waits, and gives way itself before a priority-1 slot does", () => {
+    const slots = [slot("shape", 1, 110, { compact: 60 }), slot("undo", 2, 44), slot("cancel", CANCEL, 70), slot("place", 1, 60)];
+    const at = (room: number) => ids(fitRow({ room: room + MORE_ROOM, slots, alwaysMore: true, pins: [] }));
+    assert.equal(at(296), "shape undo cancel place …");
+    assert.equal(at(295), "shape cancel place …");
+    assert.equal(at(247), "shape:compact undo cancel place …");
+    assert.equal(at(198), "shape:compact cancel place …");
+    // It waits all the same here, so the shape keeps its words.
+    assert.equal(at(197), "shape place …");
+    // An ordinary priority 2 shortens nothing.
+    assert.equal(ids(fitRow({ room: 247 + MORE_ROOM, slots: slots.map((s) => (s.id === "cancel" ? { ...s, priority: 2 } : s)), alwaysMore: true, pins: [] })), "shape undo place …");
+  });
+
+  test("a slot that gave up its words gets them back where another's leave room for them", () => {
+    // c gives up its words first and b after it, whose 10 px leave room for c's.
+    const slots = [slot("a", 1, 60, { compact: 40 }), slot("b", 1, 90, { compact: 80 }), slot("c", 1, 50, { compact: 45 })];
+    assert.equal(ids(fitRow({ room: 200 + MORE_ROOM, slots, alwaysMore: true, pins: [] })), "a b:compact c …");
   });
 
   test("a flexible field fits at its least and grows into the rest, up to its own width", () => {
@@ -563,11 +583,11 @@ describe("the fit (6.3)", () => {
  */
 describe("Area with the From control (Appendix A)", () => {
   const FROM = {
-    toggle: 104.4,
-    capped: 131.8,
+    toggle: 136.4,
+    capped: 163.8,
     chip: 118.4,
     chipCapped: 145.8,
-    you: 88.9,
+    you: 120.9,
   } as const;
   type Form = keyof typeof FROM;
   const shape = (hosts: boolean) => slot("shape", 1, 111.4, { compact: 60, glyph: 135.4, ...(hosts ? { hosts: { id: "size", words: 166, glyph: 190 } } : {}) });
@@ -576,10 +596,10 @@ describe("Area with the From control (Appendix A)", () => {
     from(form),
     shape(true),
     slot("size", 3, 149.9, { home: "shape" }),
-    slot("place", 1, 63.2),
-    slot("shared", 4, 98),
-    slot("cancel", 2, 73),
     slot("spell", 5, 96, { home: "shape", max: 170 }),
+    slot("shared", 4, 161.7),
+    slot("cancel", CANCEL, 71),
+    slot("place", 1, 63.2),
   ];
   const idle = (form: Form) => [from(form), shape(false), slot("spell", 3, 96, { home: "shape", max: 170 })];
   const rows = (state: "placing" | "idle", form: Form, bands: readonly (readonly [readonly number[], string])[]) => {
@@ -592,114 +612,128 @@ describe("Area with the From control (Appendix A)", () => {
     }
   };
 
-  test("placing, the toggle with a short name: Cancel and Shared wait behind ⋯ where the row is tight", () => {
+  test("placing, the toggle with a short name: Cancel stands before Place from a 320 px phone up, and Preview shared waits behind ⋯ where the row is tight", () => {
     rows("placing", "toggle", [
-      [[230, 259, 275], "from:compact shape:compact place …"],
-      [[284, 301, 304], "from shape:compact place …"],
-      [[343, 356, 358], "from shape place …"],
-      [[366, 370, 374, 387], "from shape:glyph place …"],
-      [[422], "from shape place cancel …"],
-      [[455], "from shape:glyph place cancel …"],
-      [[538], "from shape:glyph place shared cancel …"],
-      [[591, 602, 615, 622], "from shape:glyph size place cancel …"],
-      [[715], "from shape:glyph size place shared cancel …"],
-      [[804, 960], "from shape:glyph size place shared cancel spell …"],
+      [[230, 259], "from:compact shape:compact place …"],
+      [[275, 284], "from:compact shape place …"],
+      [[301, 304, 343], "from:compact shape:compact cancel place …"],
+      [[356, 358, 366, 370], "from:compact shape cancel place …"],
+      [[374, 387], "from:compact shape:glyph cancel place …"],
+      [[422], "from shape:compact cancel place …"],
+      [[455], "from shape cancel place …"],
+      [[538], "from shape:hostsGlyph cancel place …"],
+      [[591], "from shape:glyph spell cancel place …"],
+      [[602, 615], "from shape size cancel place …"],
+      [[622], "from shape:glyph size cancel place …"],
+      [[715], "from shape size spell cancel place …"],
+      [[804], "from shape:glyph size shared cancel place …"],
+      [[960], "from shape:glyph size spell shared cancel place …"],
     ]);
   });
 
   test("placing, a name at the cap, as the toggle and as the chip", () => {
     rows("placing", "capped", [
-      [[230, 259, 275, 284], "from:compact shape:compact place …"],
-      [[301, 304], "from:compact shape:compact place cancel …"],
-      [[343, 356, 358], "from shape:compact place …"],
-      [[366, 370, 374], "from shape place …"],
-      [[387], "from shape:glyph place …"],
-      [[422], "from shape:hosts place …"],
-      [[455], "from shape place cancel …"],
-      [[538], "from shape:hostsGlyph place cancel …"],
-      [[591], "from shape:glyph place shared cancel …"],
-      [[602, 615], "from shape size place cancel …"],
-      [[622], "from shape:glyph size place cancel …"],
-      [[715], "from shape size place shared cancel …"],
-      [[804], "from shape size place shared cancel spell …"],
-      [[960], "from shape:glyph size place shared cancel spell …"],
+      [[230, 259], "from:compact shape:compact place …"],
+      [[275, 284], "from:compact shape place …"],
+      [[301, 304, 343], "from:compact shape:compact cancel place …"],
+      [[356, 358, 366, 370], "from:compact shape cancel place …"],
+      [[374, 387], "from:compact shape:glyph cancel place …"],
+      [[422, 455], "from shape:compact cancel place …"],
+      [[538], "from shape:hosts cancel place …"],
+      [[591], "from shape spell cancel place …"],
+      [[602, 615, 622], "from shape:glyph spell cancel place …"],
+      [[715], "from shape:glyph size cancel place …"],
+      [[804], "from shape size shared cancel place …"],
+      [[960], "from shape:glyph size spell shared cancel place …"],
     ]);
     rows("placing", "chipCapped", [
-      [[230, 259, 275, 284], "from:compact shape:compact place …"],
-      [[301, 304], "from:compact shape:compact place cancel …"],
-      [[343, 356, 358, 366, 370, 374], "from shape:compact place …"],
-      [[387], "from shape place …"],
-      [[422], "from shape:glyph place …"],
-      [[455], "from shape place cancel …"],
-      [[538], "from shape:hostsGlyph place cancel …"],
-      [[591, 602], "from shape:glyph place shared cancel …"],
-      [[615, 622], "from shape size place cancel …"],
-      [[715], "from shape size place shared cancel …"],
-      [[804], "from shape:glyph size place shared cancel …"],
-      [[960], "from shape:glyph size place shared cancel spell …"],
+      [[230, 259], "from:compact shape:compact place …"],
+      [[275, 284], "from:compact shape place …"],
+      [[301, 304, 343], "from:compact shape:compact cancel place …"],
+      [[356, 358, 366, 370], "from:compact shape cancel place …"],
+      [[374, 387], "from:compact shape:glyph cancel place …"],
+      [[422], "from shape:compact cancel place …"],
+      [[455], "from shape cancel place …"],
+      [[538], "from shape:hostsGlyph cancel place …"],
+      [[591, 602], "from shape:glyph spell cancel place …"],
+      [[615, 622], "from shape size cancel place …"],
+      [[715], "from shape size spell cancel place …"],
+      [[804], "from shape:glyph size shared cancel place …"],
+      [[960], "from shape:glyph size spell shared cancel place …"],
     ]);
   });
 
   test("placing, the chip with a short name, and the disabled From you", () => {
     rows("placing", "chip", [
-      [[230, 259, 275, 284], "from:compact shape:compact place …"],
-      [[301, 304, 343], "from shape:compact place …"],
-      [[356, 358, 366, 370], "from shape place …"],
-      [[374, 387], "from shape:glyph place …"],
-      [[422], "from shape:hosts place …"],
-      [[455], "from shape:glyph place cancel …"],
-      [[538], "from shape place shared cancel …"],
-      [[591, 602], "from shape size place cancel …"],
-      [[615, 622], "from shape:glyph size place cancel …"],
-      [[715], "from shape:glyph size place shared cancel …"],
-      [[804], "from shape size place shared cancel spell …"],
-      [[960], "from shape:glyph size place shared cancel spell …"],
+      [[230, 259], "from:compact shape:compact place …"],
+      [[275, 284], "from:compact shape place …"],
+      [[301, 304, 343], "from:compact shape:compact cancel place …"],
+      [[356, 358, 366, 370], "from:compact shape cancel place …"],
+      [[374, 387, 422], "from shape:compact cancel place …"],
+      [[455], "from shape:glyph cancel place …"],
+      [[538], "from shape spell cancel place …"],
+      [[591], "from shape size cancel place …"],
+      [[602, 615, 622], "from shape:glyph size cancel place …"],
+      [[715], "from shape:glyph size spell cancel place …"],
+      [[804], "from shape:glyph size shared cancel place …"],
+      [[960], "from shape:glyph size spell shared cancel place …"],
     ]);
     rows("placing", "you", [
       [[230, 259], "from:compact shape:compact place …"],
-      [[275, 284, 301, 304], "from shape:compact place …"],
-      [[343], "from shape place …"],
-      [[356, 358, 366, 370, 374], "from shape:glyph place …"],
-      [[387], "from shape:hosts place …"],
-      [[422], "from shape:glyph place cancel …"],
-      [[455], "from shape:hosts place cancel …"],
-      [[538], "from shape:glyph place shared cancel …"],
-      [[591, 602, 615, 622], "from shape:glyph size place cancel …"],
-      [[715], "from shape:glyph size place shared cancel …"],
-      [[804, 960], "from shape:glyph size place shared cancel spell …"],
+      [[275, 284], "from:compact shape place …"],
+      [[301, 304, 343], "from:compact shape:compact cancel place …"],
+      [[356, 358, 366, 370], "from:compact shape cancel place …"],
+      [[374], "from:compact shape:glyph cancel place …"],
+      [[387, 422], "from shape:compact cancel place …"],
+      [[455], "from shape:glyph cancel place …"],
+      [[538], "from shape spell cancel place …"],
+      [[591, 602], "from shape size cancel place …"],
+      [[615, 622], "from shape:glyph size cancel place …"],
+      [[715], "from shape:glyph size spell cancel place …"],
+      [[804], "from shape:glyph size shared cancel place …"],
+      [[960], "from shape:glyph size spell shared cancel place …"],
     ]);
   });
 
   test("idle, with no ⋯: the square, the shape and the spell field, which grows into what is left", () => {
-    const rest = [366, 370, 374, 387, 422, 455, 538, 591, 602, 615, 622, 715, 804, 960];
     rows("idle", "toggle", [
       [[230, 259], "from:compact shape:compact spell"],
-      [[275, 284, 301, 304], "from shape:compact spell"],
-      [[343], "from shape spell"],
-      [[356, 358, ...rest], "from shape:glyph spell"],
+      [[275], "from:compact shape spell"],
+      [[284], "from:compact shape:glyph spell"],
+      [[301, 304, 343], "from shape:compact spell"],
+      [[356, 358, 366, 370, 374], "from shape spell"],
+      [[387, 422, 455, 538, 591, 602, 615, 622, 715, 804, 960], "from shape:glyph spell"],
     ]);
     rows("idle", "capped", [
-      [[230, 259, 275, 284], "from:compact shape:compact spell"],
-      [[301, 304, 343], "from shape:compact spell"],
-      [[356, 358, 366, 370], "from shape spell"],
-      [[374, 387, 422, 455, 538, 591, 602, 615, 622, 715, 804, 960], "from shape:glyph spell"],
+      [[230, 259], "from:compact shape:compact spell"],
+      [[275], "from:compact shape spell"],
+      [[284, 301, 304], "from:compact shape:glyph spell"],
+      [[343, 356, 358, 366, 370, 374], "from shape:compact spell"],
+      [[387], "from shape spell"],
+      [[422, 455, 538, 591, 602, 615, 622, 715, 804, 960], "from shape:glyph spell"],
     ]);
     rows("idle", "chip", [
-      [[230, 259, 275], "from:compact shape:compact spell"],
+      [[230, 259], "from:compact shape:compact spell"],
+      [[275], "from:compact shape spell"],
       [[284, 301, 304], "from shape:compact spell"],
       [[343, 356], "from shape spell"],
-      [[358, ...rest], "from shape:glyph spell"],
+      [[358, 366, 370, 374, 387, 422, 455, 538, 591, 602, 615, 622, 715, 804, 960], "from shape:glyph spell"],
     ]);
     rows("idle", "chipCapped", [
-      [[230, 259, 275, 284, 301, 304], "from:compact shape:compact spell"],
+      [[230, 259], "from:compact shape:compact spell"],
+      [[275], "from:compact shape spell"],
+      [[284, 301, 304], "from:compact shape:glyph spell"],
       [[343, 356, 358], "from shape:compact spell"],
       [[366, 370, 374], "from shape spell"],
       [[387, 422, 455, 538, 591, 602, 615, 622, 715, 804, 960], "from shape:glyph spell"],
     ]);
     rows("idle", "you", [
-      [[230], "from:compact shape:compact spell"],
-      [[259, 275, 284, 301, 304], "from shape:compact spell"],
-      [[343, 356, 358, ...rest], "from shape:glyph spell"],
+      [[230, 259], "from:compact shape:compact spell"],
+      [[275], "from:compact shape spell"],
+      [[284], "from:compact shape:glyph spell"],
+      [[301, 304], "from shape:compact spell"],
+      [[343, 356, 358], "from shape spell"],
+      [[366, 370, 374, 387, 422, 455, 538, 591, 602, 615, 622, 715, 804, 960], "from shape:glyph spell"],
     ]);
   });
 

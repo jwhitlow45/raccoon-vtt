@@ -158,7 +158,6 @@ function PlaceOptions() {
               </OptTurnOn>
             ),
           },
-          placeHere(2, warns, hidden),
           {
             id: "cancel",
             priority: 1,
@@ -168,6 +167,7 @@ function PlaceOptions() {
               </OptLeave>
             ),
           },
+          placeHere(2, warns, hidden),
         ]}
       />
     );

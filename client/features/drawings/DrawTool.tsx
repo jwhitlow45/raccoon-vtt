@@ -16,6 +16,7 @@ import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
 import type { ToolContext, ToolDef, ToolPointer } from "../tools.ts";
 import { ChoiceTiles, Labelled, OptInput, OptionsStrip, PickCloses, PopoverSwatches, ValueChip, type Slot } from "../measure/controls.tsx";
 import { FILLS, HIDES, OptAct, OptLeave, OptMain, OptRemove, OptTurnOn } from "../measure/optionKinds.tsx";
+import { CANCEL } from "../../pages/optionsLayout.ts";
 import { DRAWING_TURNED_OFF } from "./gate.ts";
 import { eraseTarget, estimateEm, fillable, fillFor, simplifyStroke } from "./geometry.ts";
 import { accessOf, DRAW_MODES, drawSlot, pickDrawMode, type DrawMode, type DrawToolState } from "./store.ts";
@@ -352,13 +353,23 @@ function DrawOptions(props: { role: "dm" | "player" }) {
   const look = typing ? 3 + drop : 1 + drop;
   const widthName = WIDTHS.find((w) => w.value === String(st.width))?.label ?? "Mid";
   const opacityName = OPACITIES.find((o) => o.value === String(st.opacity))?.label ?? "Solid";
+  // The text field leads the row. What ends a task, Cancel and then its solid button, stands at the row's end, in every tool.
+  const textField: Slot | false = typing && {
+    id: "text",
+    priority: 1,
+    flex: theme.layout.options.field,
+    control: <OptInput label="Text" placeholder="Text on the map" value={st.text} autoFocus width={200} onChange={(text) => drawStore.setState({ text })} onEnter={() => withTool(addText)} />,
+  };
   const taskSlots: Slot[] = typing
     ? [
         {
-          id: "text",
-          priority: 1,
-          flex: theme.layout.options.field,
-          control: <OptInput label="Text" placeholder="Text on the map" value={st.text} autoFocus width={200} onChange={(text) => drawStore.setState({ text })} onEnter={() => withTool(addText)} />,
+          id: "textCancel",
+          priority: CANCEL,
+          control: (
+            <OptLeave ends onClick={() => drawStore.setState({ textAt: null, text: "" })}>
+              Cancel
+            </OptLeave>
+          ),
         },
         {
           id: "add",
@@ -369,30 +380,12 @@ function DrawOptions(props: { role: "dm" | "player" }) {
             </OptMain>
           ),
         },
-        {
-          id: "textCancel",
-          priority: 2,
-          control: (
-            <OptLeave ends onClick={() => drawStore.setState({ textAt: null, text: "" })}>
-              Cancel
-            </OptLeave>
-          ),
-        },
       ]
     : polygonVertices > 0
       ? [
           {
-            id: "finish",
-            priority: 1,
-            control: (
-              <OptMain disabled={polygonVertices < 3} ends onClick={() => withTool(finishPolygon)}>
-                Finish
-              </OptMain>
-            ),
-          },
-          {
             id: "undoCorner",
-            priority: 1,
+            priority: 2,
             // Its words stay beside the arrow: Undo's arrow alone stands in the same row (docs/design/design-v1-icons.md 4).
             control: (
               <OptAct icon="undo" onClick={() => drawStore.setState({ draft: { kind: "polygon", points: st.draft!.points.slice(0, -2) } })}>
@@ -402,11 +395,20 @@ function DrawOptions(props: { role: "dm" | "player" }) {
           },
           {
             id: "shapeCancel",
-            priority: 2,
+            priority: CANCEL,
             control: (
               <OptLeave ends onClick={() => drawStore.setState({ draft: null })}>
                 Cancel
               </OptLeave>
+            ),
+          },
+          {
+            id: "finish",
+            priority: 1,
+            control: (
+              <OptMain disabled={polygonVertices < 3} ends onClick={() => withTool(finishPolygon)}>
+                Finish
+              </OptMain>
             ),
           },
         ]
@@ -418,7 +420,7 @@ function DrawOptions(props: { role: "dm" | "player" }) {
       task={task}
       line={{ tone: "hint", content: drawHint(st.mode, props.role, isCoarsePointer()) }}
       slots={[
-        ...taskSlots,
+        textField,
         {
           id: "mode",
           priority: 1 + drop,
@@ -490,6 +492,7 @@ function DrawOptions(props: { role: "dm" | "player" }) {
           ),
         },
         { id: "clearMine", priority: 6 + drop, compact: true, control: clearMine },
+        ...taskSlots,
         props.role === "dm" && {
           id: "clearAll",
           priority: 9,

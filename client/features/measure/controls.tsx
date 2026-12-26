@@ -181,7 +181,7 @@ export function useOpenInSlot(open: boolean): void {
 export type Slot = {
   /** Unique in the tool. The slot's place in the list is its display order. */
   id: string;
-  /** 1, the highest, to 9. */
+  /** 1, the highest, to 9, or CANCEL (pages/optionsLayout.ts). */
   priority: number;
   /** A kit control, which draws by where it stands (SlotPlace). */
   control: ReactNode;

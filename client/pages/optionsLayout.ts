@@ -255,13 +255,21 @@ export const MORE_ROOM = theme.touch + SLOT_GAP;
 /** A 1 px line and its gap before the first inline control of another part, such as a selected stamp's (9.9). */
 export const PART_DIVIDER = theme.line.border + SLOT_GAP;
 
+/**
+ * The priority of a task's Cancel, which stands beside the task's solid
+ * button at the row's end: after every priority-1 slot and before the
+ * rest. Like those, it has others take their compact forms before it waits
+ * in ⋯, so on a phone the way out is as near as the way on.
+ */
+export const CANCEL = 1.5;
+
 /** How a slot draws in the row: its full form, its compact form, a chip's glyph with its words, or its words with the value of a slot it hosts, with or without its glyph. */
 export type SlotForm = "full" | "compact" | "glyph" | "hosts" | "hostsGlyph";
 
 /** A slot as the fit reads it: its widths as measured, in layout px, and its rules (6.1). */
 export type FitSlot = {
   id: string;
-  /** 1, the highest, to 9. */
+  /** 1, the highest, to 9, or CANCEL. */
   priority: number;
   /** Its full form, or a flexible slot's least width. */
   full: number;
@@ -370,12 +378,14 @@ function allInline(slots: readonly FitSlot[], limit: number): Map<string, SlotFo
  *    with compact forms taken one at a time until they all fit: no ⋯.
  * 2. Otherwise, 48 px kept for ⋯: pins first, then the others by priority
  *    and display order, each inline if it fits what is left.
- * 3. While a priority-1 slot waits, compact forms are taken one at a time
- *    and step 2 runs again.
+ * 3. While a priority-1 slot or a CANCEL one waits, compact forms are taken
+ *    one at a time and step 2 runs again. Where CANCEL waits even so, they
+ *    are taken for the priority-1 slots alone, since the others would lose
+ *    their words for nothing.
  * 4. Whatever still waits goes to its home: ⋯, or a chip's popover.
  * 5. From the room left: a chip shows a waiting slot's value, a waiting
- *    slot comes back in its compact form, chips gain their glyphs, and a
- *    flexible slot grows.
+ *    slot comes back in its compact form, a compact one gets its words back,
+ *    chips gain their glyphs, and a flexible slot grows.
  */
 export function fitRow(input: FitInput): RowFit {
   const { room, slots } = input;
@@ -388,8 +398,9 @@ export function fitRow(input: FitInput): RowFit {
   // 2 and 3. With ⋯.
   const placed = new Map<string, SlotForm>();
   const limit = room - MORE_ROOM;
-  const forms = new Map<string, SlotForm>(slots.map((s) => [s.id, "full"]));
-  const queue = compactionOrder(slots);
+  let forms = new Map<string, SlotForm>();
+  let queue = compactionOrder(slots);
+  let shortensFor = CANCEL;
   const pins = input.pins.filter((id) => ids.has(id));
   for (;;) {
     placed.clear();
@@ -404,10 +415,18 @@ export function fitRow(input: FitInput): RowFit {
       waiting.push(slot);
       if (pins.includes(slot.id)) broken.push(slot.id);
     }
-    const next = waiting.some((s) => s.priority === 1) ? queue.shift() : undefined;
-    if (next) {
-      forms.set(next.id, "compact");
-      continue;
+    if (waiting.some((s) => s.priority <= shortensFor)) {
+      const next = queue.shift();
+      if (next) {
+        forms.set(next.id, "compact");
+        continue;
+      }
+      if (shortensFor === CANCEL) {
+        forms = new Map();
+        queue = compactionOrder(slots);
+        shortensFor = 1;
+        continue;
+      }
     }
     return finish({ input, placed, waiting, limit, broken });
   }
@@ -435,6 +454,10 @@ function finish(state: { input: FitInput; placed: Map<string, SlotForm>; waiting
   // A waiting slot whose compact form fits comes back in it, so a chip shows its glyph rather than wait behind ⋯.
   for (const slot of byPriority(state.waiting)) {
     if (slot.compact !== undefined && tryForm(slot, "compact")) waiting.delete(slot.id);
+  }
+  // A slot that gave up its words and has room for them after all, once another gave up its own, gets them back.
+  for (const slot of byPriority(slots)) {
+    if (placed.get(slot.id) === "compact") tryForm(slot, "full");
   }
   // Chips in their words form gain their glyph, while it fits.
   for (const slot of byPriority(slots)) {

@@ -30,7 +30,7 @@ import {
   type StripLine,
 } from "../measure/controls.tsx";
 import { HIDES, OptAct, OptChoose, OptLeave, OptMain, OptRemove, OptTurnOn, Stepper } from "../measure/optionKinds.tsx";
-import { POPOVER_MIN } from "../../pages/optionsLayout.ts";
+import { CANCEL, POPOVER_MIN } from "../../pages/optionsLayout.ts";
 import { castFrom, choiceOf, draftCaster, fromOffers, idleHint, withoutDeparted, type AreaCreature } from "./caster.ts";
 import { caughtTokens, contextFrom, inAreaEntries, inAreaText } from "./coverage.ts";
 import { useLiveGround } from "./liveGround.ts";
@@ -509,15 +509,7 @@ function DraftOptions(props: { env: AreaEnv; st: AreaToolState; draft: AreaDraft
         control.form !== "none" && { id: "from", priority: 1, compact: true, control: <FromControl control={control} onPick={(offer) => pickFrom(env, d, offer)} /> },
         { id: "shape", priority: 1, compact: true, glyph: true, hosts: "size", control: <ShapeChip value={d.shape} size={d.size} onChange={(shape) => pickAreaShape(env, shape)} /> },
         { id: "size", priority: 3, home: "shape", control: <Stepper label="Size" unit="ft" value={d.size} step={5} min={AREA_MIN_FT} max={AREA_MAX_FT} onChange={(size) => set({ size })} /> },
-        {
-          id: "place",
-          priority: 1,
-          control: (
-            <OptMain disabled={!t} ends onClick={() => placeDraft(env)}>
-              Place
-            </OptMain>
-          ),
-        },
+        { id: "spell", priority: 5, flex: theme.layout.options.field, home: "shape", control: <SpellField env={env} st={st} base={() => d} /> },
         {
           id: "shared",
           priority: 4,
@@ -530,14 +522,22 @@ function DraftOptions(props: { env: AreaEnv; st: AreaToolState; draft: AreaDraft
         },
         {
           id: "cancel",
-          priority: 2,
+          priority: CANCEL,
           control: (
             <OptLeave ends onClick={() => cancelDraft(env)}>
               Cancel
             </OptLeave>
           ),
         },
-        { id: "spell", priority: 5, flex: theme.layout.options.field, home: "shape", control: <SpellField env={env} st={st} base={() => d} /> },
+        {
+          id: "place",
+          priority: 1,
+          control: (
+            <OptMain disabled={!t} ends onClick={() => placeDraft(env)}>
+              Place
+            </OptMain>
+          ),
+        },
         more("snap", <OptChoose label="Rotation snap" value={st.snap} choices={snapsFor(env)} onChange={(snap) => env.area.store.setState({ snap })} />),
         canPitch(d.shape) && more("aim", <AimControl pitch={clampPitch(d.pitch)} onChange={(pitch) => set({ pitch })} />),
         d.shape === "line" && more("width", <Stepper label="Width" unit="ft" value={d.width} step={5} min={AREA_MIN_FT} max={AREA_MAX_FT} onChange={(width) => set({ width })} />),
@@ -653,21 +653,21 @@ function TrapAreaOptions(props: { env: AreaEnv; st: AreaToolState; draft: AreaDr
         { id: "shape", priority: 1, compact: true, glyph: true, hosts: "size", control: <ShapeChip value={d.shape} size={d.size} onChange={(shape) => pickAreaShape(env, shape)} /> },
         { id: "size", priority: 3, home: "shape", control: <Stepper label="Size" unit="ft" value={d.size} step={5} min={AREA_MIN_FT} max={AREA_MAX_FT} onChange={(size) => set({ size })} /> },
         {
+          id: "cancel",
+          priority: CANCEL,
+          control: (
+            <OptLeave ends onClick={back}>
+              Cancel
+            </OptLeave>
+          ),
+        },
+        {
           id: "save",
           priority: 1,
           control: (
             <OptMain disabled={!t} ends onClick={save}>
               Save to trap
             </OptMain>
-          ),
-        },
-        {
-          id: "cancel",
-          priority: 2,
-          control: (
-            <OptLeave ends onClick={back}>
-              Cancel
-            </OptLeave>
           ),
         },
         more("snap", <OptChoose label="Rotation snap" value={st.snap} choices={snapsFor(env)} onChange={(snap) => env.area.store.setState({ snap })} />),

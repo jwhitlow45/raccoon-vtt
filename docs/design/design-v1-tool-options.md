@@ -202,9 +202,9 @@ The row draws its inline slots in display order with 4 px between them, then ⋯
 
 1. **Without ⋯ first**, for a tool with no content always in ⋯. If every slot fits the room in its full form with its gaps, every slot is inline and there is no ⋯. If not, the slots with a compact form take it one at a time, the lowest priority first and, among equal priorities, the last in display order, until they all fit. If they all fit, the row has no ⋯. So a DM's Ruler at 374 px shows its kept rulers' chip in its short words rather than a ⋯ holding it. (This was first worked at 343 px. With Inter and the icons the visual pass gave Shared and Clear, the row there measures 351 px even in its short words, so the chip waits behind ⋯ at 343, by step 2.)
 2. **With ⋯.** Otherwise, from the full forms again, 48 px are kept for ⋯ and its gap. Pinned slots go inline first. Then the others, highest priority first and in display order among equal priorities: each goes inline if its full form fits what is left, else it waits. A smaller slot later in the order may still fit after a larger one waited.
-3. If a priority-1 slot waits, the slots with a compact form take it one at a time, in the order of step 1, and step 2 runs again, until every priority-1 slot is inline or no compact form is left. A waiting slot of priority 2 to 9 never makes another slot compact.
+3. If a priority-1 slot waits, the slots with a compact form take it one at a time, in the order of step 1, and step 2 runs again, until every priority-1 slot is inline or no compact form is left. A waiting slot of priority 2 to 9 never makes another slot compact. A task's Cancel stands between the two (`CANCEL`, 1.5): it goes inline after the priority-1 slots, and others take their compact forms for it as well, unless it waits even so.
 4. Every slot still waiting goes to its home, priority 1 included. This is the outcome where even the priority-1 controls do not fit: they lead the ⋯ popover, the primary first. Section 13.1 lists where it happens, and none is a player's tool on a sideways phone.
-5. Then, from what is left, in this order: a value chip that hosts a waiting slot's value takes its wider form if it fits (Area's shape chip reads "Sphere 20 ft" while Size is in its popover, 9.3). A waiting slot whose compact form fits what is left comes back into the row in that form, highest priority first, so a chip shows its glyph alone rather than wait behind ⋯ where the row holds the glyph. Chips in their words form gain their glyph, one at a time, highest priority first and in display order among equals, while it fits. A flexible field grows into the rest. Adding a glyph never moves a control into ⋯, and a chip's width with its glyph is as stable as without it (its widest words and the glyph), so a pick in its popover never changes whether the glyph shows.
+5. Then, from what is left, in this order: a value chip that hosts a waiting slot's value takes its wider form if it fits (Area's shape chip reads "Sphere 20 ft" while Size is in its popover, 9.3). A waiting slot whose compact form fits what is left comes back into the row in that form, highest priority first, so a chip shows its glyph alone rather than wait behind ⋯ where the row holds the glyph. A slot in its compact form whose full one fits after all takes it, highest priority first. Chips in their words form gain their glyph, one at a time, highest priority first and in display order among equals, while it fits. A flexible field grows into the rest. Adding a glyph never moves a control into ⋯, and a chip's width with its glyph is as stable as without it (its widest words and the glyph), so a pick in its popover never changes whether the glyph shows.
 
 ⋯ shows when any slot is in ⋯ or the tool has content always in ⋯. Same inputs give the same output, so a refit that changes nothing draws nothing.
 
@@ -332,7 +332,7 @@ Amended by the wrapped line (`client/features/measure/controls.tsx` `OptionsLine
 
 Code wins over the handoff's list throughout. Priorities run 1 to 9. "⋯" in the priority column means always in ⋯. "Compact" gives the compact form. A slot's home is ⋯ unless the table names a chip. A control's name, role, tooltip, condition and default are today's, cited, unless the table says otherwise. Every button and toggle keeps its fixed name, and every key and Tab stop stays: the toolbar keeps its keys, and every control stays a Tab stop in the row or in its popover.
 
-**The task rule.** While a tool has a task in progress (Draw's text or polygon, Fog's polygon corners, a builder room's corners, a stamp selected, Pin or Add token holding something to place), the task's controls take priority 1 or 2, and the tool's standing settings (its modes, shapes, terrains, colors, Undo and Redo) drop by 3. Draw's text and polygon controls also come first in the display order, where their rows stood above the settings row today. It is how today's bars put a task first, in one row.
+**The task rule.** While a tool has a task in progress (Draw's text or polygon, Fog's polygon corners, a builder room's corners, a stamp selected, Pin or Add token holding something to place), the task's controls take priority 1 or 2, and the tool's standing settings (its modes, shapes, terrains, colors, Undo and Redo) drop by 3. Draw's text field also comes first in the display order. What ends a task stands last in every tool, before ⋯: Cancel, then the primary.
 
 ### 9.1 Multi-select (`select/SelectOptions.tsx`)
 
@@ -380,10 +380,10 @@ The More toggle and its store flag (`areas/store.ts:34`) go: its row is the tool
 |---|---|---|---|
 | Shape | Chip, compact: glyph. Reads "Sphere 20 ft" while Size waits and the row holds it | 1 | ⋯ |
 | Size | Stepper, 5 to 1,000 ft | 3 | the shape popover |
-| Place | Primary | 1 | ⋯ |
-| Shared | Pressed toggle | 4 | ⋯ |
-| Cancel | Button | 2 | ⋯ |
 | Spell | Field, flexible | 5 | the shape popover |
+| Preview shared | Words with a small switch | 4 | ⋯ |
+| Cancel | Button | 1.5 | ⋯ |
+| Place | Primary | 1 | ⋯ |
 | More area options: Rotation snap, Aim up or down, Width, Height, Point on, Cube reaches, Elevation, Includes caster (or "Includes Goblin"), Moves with token, Caster (pick toggle), No caster, Reminders (Enters, Starts turn, Ends turn, Once a turn), Color, DM only | Today's controls, in today's order and conditions (`AreaOptions.tsx:292-352`) | ⋯ | |
 
 **A placed area picked.** Line: today's reading.
@@ -416,9 +416,9 @@ Line: today's hint by drawing tool, muted.
 | Clear mine | Danger | 6 | |
 | Clear all (DM) | Two-tap danger, armed 3 s, as today (`:419-436`) | ⋯ | |
 
-**Text entry** (a tap in Text mode, task): Text field (flexible, focused as today) 1, Add (primary) 1, Cancel 2, then the full row's slots 3 lower.
+**Text entry** (a tap in Text mode, task): Text field (flexible, focused as today) 1, the full row's slots 3 lower, then Cancel 1.5 and Add (primary) 1.
 
-**Polygon in progress** (task): Finish (primary) 1, Undo corner 1, Cancel 2, then the full row's slots 3 lower.
+**Polygon in progress** (task): the full row's slots 3 lower, then Undo corner 2, Cancel 1.5 and Finish (primary) 1.
 
 **Eraser only** (a player not allowed to draw, `:341-355`): Undo 1, Clear mine 1. Line: today's hint.
 
@@ -441,8 +441,8 @@ The More and Less toggle goes: Fog all and Reveal all are always in ⋯. Line: t
 | Clear or add fog: Clear fog, Add fog | Segmented | 1 | chip "Clear fog" |
 | Shape: Rectangle | Chip (Rectangle, Polygon, Brush, Builder room), glyph and words where the row has room (6.2) | 2 | the glyph |
 | Brush width (Brush) | Segmented, "5 ft", "10 ft", "20 ft" | 3 | chip "10 ft" |
-| Close shape (Polygon, a task while it has corners) | Primary, or secondary while a draft waits (one primary), disabled under 3 corners as today | 1 | |
 | Undo corner (Polygon) | Button | 2 | |
+| Close shape (Polygon, a task while it has corners) | Primary, or secondary while a draft waits (one primary), disabled under 3 corners as today | 1 | |
 | Undo (a draft, "Take back the last draft edit") | Button, keeps its word | 3 | |
 | Reveal to players (4), Fog for players (4), Show players the changes (4) (a draft) | Primary | 1 | "Reveal (4)", "Fog (4)", "Show (4)" |
 | When players see edits: Draft, Live | Segmented | 4 | chip "Draft" |
@@ -484,9 +484,9 @@ Line: each mode's hint and the builder's notes in the warning tone, as today. Al
 | Brush: Brush size, 1 to 10 squares | Stepper (D-261026-4) | 3 | |
 | Rectangle room: Terrain | Chip | 1 | the swatch |
 | Shape room: Terrain | Chip | 1 | the swatch |
-| Shape room: Close room (a task while it has corners) | Primary, disabled under 3 corners as today | 1 while it has corners, else 2 | |
 | Shape room: Undo corner | Button | 2 | |
-| Shape room: Cancel (with corners) | Button | 2 | |
+| Shape room: Cancel (with corners) | Button | 1.5 | |
+| Shape room: Close room (a task while it has corners) | Primary, disabled under 3 corners as today | 1 while it has corners, else 2 | |
 | Erase: Brush size | Stepper, as the Brush's | 2 | |
 | Walls/doors: Edge: Wall | Chip, six rows (Wall, Door, Secret door, Window, No wall, Remove) | 1 | |
 | Walls/doors: Secret door: Hidden, Found (Secret door) | Segmented | 2 | chip |
@@ -756,10 +756,10 @@ What the row shows at four rooms, from today's widths: stacked at 390 (374), a p
 | Tool and state | 374 | 358 | 343 | 622 |
 |---|---|---|---|---|
 | Ruler, DM, two kept | Shared, Keep, Clear, Kept (2) | (player) Keep, Clear, Kept rulers (2) | Shared, Keep, Clear, … | everything |
-| Area placing | Sphere 20 ft, Place, Cancel, … | Sphere, Place, Cancel, … | Sphere, Place, Cancel, … | Sphere, Size, Place, Shared, Cancel, … (Spell in the shape popover) |
+| Area placing | Sphere 20 ft, Cancel, Place, … | Sphere, Cancel, Place, … | Sphere, Cancel, Place, … | Sphere, Size, Preview shared, Cancel, Place, … (Spell in the shape popover) |
 | Area, a placed area picked (DM) | Size, Copy, Done, … | (player) Size, Copy, Done, …, or for someone else's area Copy, Done | Size, Copy, Done, … | Size, Hidden, Damage, Copy, Delete, Done, … |
 | Draw | Pen, color, Mid, Undo, … | Pen, color, Mid, Undo, … | Pen, color, Mid, … | Pen, color, Mid, Fill, Undo, Redo, DM only, … |
-| Draw, text entry | Text, Add, Cancel, Pen, … | Text, Add, Cancel, color, … | Text, Add, Cancel, color, … | Text, Add, Cancel, Pen, color, Mid, Undo, … |
+| Draw, text entry | Text, Cancel, Add, … | Text, Cancel, Add, … | Text, Cancel, Add, … | Text, Pen, color, Fill, Undo, Cancel, Add, … |
 | Ping | Look here, Ping sound | Ping sound | Look here, Ping sound | the same |
 | Fog with a draft | Clear fog \| Add fog, Reveal (4), … | | Clear fog \| Add fog, Reveal (4), … | Clear fog \| Add fog, Rectangle, Undo, Reveal to players (4), … |
 | Builder, Brush | Brush, Undo, Stone, … | | Brush, Undo, Stone, … | Brush, Undo, Redo, Stone, 1 2 3, … |

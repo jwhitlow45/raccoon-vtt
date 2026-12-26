@@ -208,6 +208,15 @@ export default function FogOptions() {
           ),
         },
         s.shape === "poly" && {
+          id: "undoCorner",
+          priority: 2,
+          control: (
+            <OptAct icon="undo" disabled={s.poly.length === 0} onClick={() => set({ poly: s.poly.slice(0, -1) })}>
+              Undo corner
+            </OptAct>
+          ),
+        },
+        s.shape === "poly" && {
           id: "closeShape",
           priority: 1,
           control: (
@@ -215,15 +224,6 @@ export default function FogOptions() {
             <OptMain solid={drafted === 0} disabled={s.poly.length < 3} ends onClick={() => closeFogPolygon({ scene, actions, getState: store.getState, scope })}>
               Close shape
             </OptMain>
-          ),
-        },
-        s.shape === "poly" && {
-          id: "undoCorner",
-          priority: 2,
-          control: (
-            <OptAct icon="undo" disabled={s.poly.length === 0} onClick={() => set({ poly: s.poly.slice(0, -1) })}>
-              Undo corner
-            </OptAct>
           ),
         },
         drafted > 0 && {

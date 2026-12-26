@@ -511,6 +511,22 @@ export const STATES: State[] = [
     }),
   ),
   {
+    name: "Builder, Shape room with corners",
+    roles: DM_ONLY,
+    tool: "Map builder",
+    async enter(p) {
+      await selectTool(p, "b");
+      await options(p).locator('[data-rvtt-slot="mode"]').first().waitFor({ state: "attached" });
+      await pick(p, "Map builder", "Builder mode", "Shape room");
+      for (const cell of [{ x: 14, y: 14 }, { x: 18, y: 14 }, { x: 18, y: 17 }]) await tapCellAt(p, cell);
+      await options(p).locator('[data-rvtt-slot="roomCancel"]').first().waitFor({ state: "attached" });
+    },
+    async leave(p) {
+      await pressSlot(p, "roomCancel");
+      await pick(p, "Map builder", "Builder mode", "Brush");
+    },
+  },
+  {
     name: "Builder, a stamp selected",
     roles: DM_ONLY,
     tool: "Map builder",
@@ -849,21 +865,22 @@ const IN_LINE: Record<Role, Record<string, readonly [upright: string, sideways: 
   dm: {
     "Ruler, ten kept rulers": ["shared measure keep clear kept", "shared measure keep clear kept"],
     "Area idle": ["shape spell", "shape spell"],
-    "Area placing": ["shape place cancel", "shape size place shared cancel spell"],
-    "Area placing, from a goblin": ["from shape place", "from shape size place shared cancel"],
+    "Area placing": ["shape cancel place", "shape size spell shared cancel place"],
+    "Area placing, from a goblin": ["from shape cancel place", "from shape size spell cancel place"],
     "Area picked": ["size copy done", "size hidden damage copy delete done"],
     "Draw": ["mode color stroke undo", "mode color stroke fill undo redo dmOnly clearMine"],
-    "Draw, text entry": ["text add textCancel mode", "text add textCancel mode color stroke fill undo redo"],
-    "Draw, polygon": ["finish undoCorner shapeCancel", "finish undoCorner shapeCancel mode color stroke undo redo"],
+    "Draw, text entry": ["text textCancel add", "text mode color stroke fill undo redo textCancel add"],
+    "Draw, polygon": ["undoCorner shapeCancel finish", "mode color stroke undo redo undoCorner shapeCancel finish"],
     "Ping": ["lookHere sound", "lookHere sound"],
     "Fog off": ["fogOn", "fogOn"],
     "Fog, rectangle": ["mode shape", "mode shape live"],
-    "Fog, polygon with corners": ["shape closeShape undoCorner", "mode shape closeShape undoCorner live"],
+    "Fog, polygon with corners": ["shape undoCorner closeShape", "mode shape undoCorner closeShape live"],
     "Fog, brush": ["mode shape", "mode shape brushWidth live"],
     "Fog with a draft": ["mode publish", "mode shape undo publish live"],
     "Builder, Brush": ["mode undo terrain", "mode undo redo terrain brush"],
     "Builder, Rectangle room": ["mode undo terrain", "mode undo redo terrain"],
-    "Builder, Shape room": ["mode undo terrain", "mode undo redo terrain closeRoom undoCorner"],
+    "Builder, Shape room": ["mode undo terrain", "mode undo redo terrain undoCorner closeRoom"],
+    "Builder, Shape room with corners": ["undoCorner roomCancel closeRoom", "mode undo redo terrain undoCorner roomCancel closeRoom"],
     "Builder, Erase": ["mode undo redo", "mode undo redo brush"],
     "Builder, Erase area": ["mode undo redo", "mode undo redo"],
     "Builder, Walls and doors": ["mode undo edge", "mode undo redo edge"],
@@ -876,9 +893,9 @@ const IN_LINE: Record<Role, Record<string, readonly [upright: string, sideways: 
     "Line up grid, no box": ["apply find nudge", "apply find nudge scale"],
     "Line up grid, a box": ["apply find nudge", "apply find nudge scale"],
     "Add token": ["kind monster", "kind monster character here"],
-    "Add token, a character chosen": ["here cancel", "here cancel"],
+    "Add token, a character chosen": ["cancel here", "cancel here"],
     "Pin": ["color dmOnly here", "color dmOnly here"],
-    "Pin, pinning a journal page": ["here cancel", "here cancel"],
+    "Pin, pinning a journal page": ["cancel here", "cancel here"],
     "Multi-select": ["words actions done", "words actions done"],
   },
   player: {
@@ -886,11 +903,11 @@ const IN_LINE: Record<Role, Record<string, readonly [upright: string, sideways: 
     "Area idle": ["from shape spell", "from shape spell"],
     "Area idle, two creatures": ["from shape spell", "from shape spell"],
     "Area idle, no creature": ["from shape spell", "from shape spell"],
-    "Area placing": ["from shape place", "from shape place"],
+    "Area placing": ["from shape cancel place", "from shape cancel place"],
     "Area picked": ["size copy done", "copy delete done"],
     "Draw": ["mode color stroke undo", "mode color stroke"],
-    "Draw, text entry": ["text add textCancel mode", "text add textCancel"],
-    "Draw, polygon": ["finish undoCorner shapeCancel", "finish undoCorner"],
+    "Draw, text entry": ["text textCancel add", "text textCancel add"],
+    "Draw, polygon": ["undoCorner shapeCancel finish", "shapeCancel finish"],
     "Ping": ["sound", "sound"],
     "Multi-select": ["words actions done", "words actions done"],
   },

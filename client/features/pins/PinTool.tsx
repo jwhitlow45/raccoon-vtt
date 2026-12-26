@@ -171,7 +171,6 @@ function PinOptions() {
         task
         line={placeLine(marked, placedWhat(title), placingHint(title))}
         slots={[
-          placeHere(2),
           {
             id: "cancel",
             priority: 1,
@@ -181,6 +180,7 @@ function PinOptions() {
               </OptLeave>
             ),
           },
+          placeHere(2),
         ]}
       />
     );

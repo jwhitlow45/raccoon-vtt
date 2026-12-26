@@ -9,6 +9,7 @@ import { useRoomScope, useScoped } from "../../state/scope.ts";
 import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
 import { ChoiceRows, ChoiceTiles, OptInput, OptionsStrip, PickCloses, StripWait, ValueChip, type Slot, type StripLine } from "../measure/controls.tsx";
 import { OptAct, OptChoose, OptLeave, OptMain, OptRemove, OptTurnOn, Stepper } from "../measure/optionKinds.tsx";
+import { CANCEL } from "../../pages/optionsLayout.ts";
 import { Icon } from "../../components/Icon.tsx";
 import { aboutOf } from "../../components/kinds/asking.ts";
 import { useDelayed } from "../../components/Loading.tsx";
@@ -308,16 +309,6 @@ export default function BuilderOptions() {
     slots.push(
       terrain(1),
       {
-        id: "closeRoom",
-        // The room's own control while it has corners. Before the first corner it does nothing yet, so it waits behind the mode and the terrain.
-        priority: corners ? 1 : 2,
-        control: (
-          <OptMain disabled={s.poly.length < 3 || s.asking} ends onClick={() => closePolygon({ scene, actions, ui, scope })}>
-            Close room
-          </OptMain>
-        ),
-      },
-      {
         id: "undoCorner",
         priority: 2,
         control: (
@@ -328,11 +319,21 @@ export default function BuilderOptions() {
       },
       corners && {
         id: "roomCancel",
-        priority: 2,
+        priority: CANCEL,
         control: (
           <OptLeave ends onClick={() => set({ poly: [] })}>
             Cancel
           </OptLeave>
+        ),
+      },
+      {
+        id: "closeRoom",
+        // The room's own control while it has corners. Before the first corner it does nothing yet, so it waits behind the mode and the terrain.
+        priority: corners ? 1 : 2,
+        control: (
+          <OptMain disabled={s.poly.length < 3 || s.asking} ends onClick={() => closePolygon({ scene, actions, ui, scope })}>
+            Close room
+          </OptMain>
         ),
       },
     );
@@ -362,33 +363,6 @@ export default function BuilderOptions() {
           </OptTurnOn>
         ),
       },
-      lining && {
-        id: "lineDone",
-        priority: 1,
-        control: (
-          <OptMain disabled={s.line.length < 2 || s.asking} ends onClick={() => finishWallLine({ scene, actions, ui, scope })}>
-            Done
-          </OptMain>
-        ),
-      },
-      lining && {
-        id: "undoPoint",
-        priority: 2,
-        control: (
-          <OptAct icon="undo" onClick={() => set(s.line.length > 1 ? { line: s.line.slice(0, -1) } : { line: [], lineScene: null, lineAt: null })}>
-            Undo point
-          </OptAct>
-        ),
-      },
-      lining && {
-        id: "lineCancel",
-        priority: 2,
-        control: (
-          <OptLeave ends onClick={() => set({ line: [], lineScene: null, lineAt: null })}>
-            Cancel
-          </OptLeave>
-        ),
-      },
       s.edge === "secret" && {
         id: "secret",
         priority: 2,
@@ -403,6 +377,33 @@ export default function BuilderOptions() {
               { value: "found", label: "Found", title: "Players see a door" },
             ]}
           />
+        ),
+      },
+      lining && {
+        id: "undoPoint",
+        priority: 2,
+        control: (
+          <OptAct icon="undo" onClick={() => set(s.line.length > 1 ? { line: s.line.slice(0, -1) } : { line: [], lineScene: null, lineAt: null })}>
+            Undo point
+          </OptAct>
+        ),
+      },
+      lining && {
+        id: "lineCancel",
+        priority: CANCEL,
+        control: (
+          <OptLeave ends onClick={() => set({ line: [], lineScene: null, lineAt: null })}>
+            Cancel
+          </OptLeave>
+        ),
+      },
+      lining && {
+        id: "lineDone",
+        priority: 1,
+        control: (
+          <OptMain disabled={s.line.length < 2 || s.asking} ends onClick={() => finishWallLine({ scene, actions, ui, scope })}>
+            Done
+          </OptMain>
         ),
       },
     );
