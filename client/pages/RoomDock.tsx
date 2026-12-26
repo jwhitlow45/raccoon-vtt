@@ -262,8 +262,9 @@ export function PaneDockRow(props: { ref?: Ref<HTMLDivElement>; pane: RefObject<
  * above the sheet (3.2.1): the token's group is one small button with its
  * name, whose tap shows the bar as "Show Thorn actions" does, with no
  * close of its own, so the header holds one close, the sheet's. Then the
- * alerts summary. The sheet's title shrinks first, down to a few letters,
- * then the button's name and the summary's text. Each starts with a small
+ * alerts summary. A short sheet title stays whole and the button's name and
+ * the summary's text shorten, down to the token's name whole. A longer title
+ * shrinks first, down to a few letters (SheetHeader.tsx titleRoom). Each starts with a small
  * arrow up, since its tap brings a card back over the map. Where that would
  * cut the names in a sheet that fills the screen, they take a row of their
  * own (SheetHeader.tsx actionsSqueezed). Each is marked as the
