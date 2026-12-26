@@ -608,7 +608,8 @@ export function Roller() {
             />
           ) : null}
         </div>
-        <Main busy={busy} busyWords="Rolling" disabled={blocked !== null || text.trim() === ""} {...menu.kindProps}>
+        {/* The spinner in the word's place, or the smallest phone's field is too narrow for a hint that names its roll. */}
+        <Main busy={busy} busyIn="words" busyWords="Rolling" disabled={blocked !== null || text.trim() === ""} {...menu.kindProps}>
           Roll
         </Main>
       </div>
