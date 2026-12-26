@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, type MouseEvent, type RefObject } from "react";
 import { effectiveZoom } from "../features/device/layout.ts";
-import { nearInScrollBox, scrollBox } from "../lib/reveal.ts";
+import { nearInScrollBox } from "../lib/reveal.ts";
 import { theme } from "../lib/theme.ts";
 
 /** How far the red button stands from the place that was pressed, in screen px. */
@@ -23,8 +23,10 @@ export function overSpot(pressed: Edges, red: Edges): number {
  * nothing under it to open into: the page scrolls, and the red button would
  * come up right where the finger still is. The question then gets room under
  * it, and the red button stands over that place instead. In a sheet too
- * short for the question and that room, the question's first line goes out
- * of sight before the red button lies there.
+ * short for the question and that room, the question starts at the top of
+ * what shows, since a red button with no question in view says nothing.
+ * There the button may lie where the finger is, and takes no press for its
+ * first half second (kinds/Remove.tsx Answers).
  *
  * `question` is a box of the question's own, whose foot padding is set here
  * and by nothing else. `pressed` is where its button stood as it was
@@ -38,12 +40,8 @@ export function showQuestion(question: HTMLElement, pressed: Edges | null): void
   if (!red || !pressed) return;
   const room = overSpot(pressed, red.getBoundingClientRect());
   if (room === 0) return;
-  const zoom = effectiveZoom(question);
-  question.style.paddingBottom = `${room / zoom}px`;
+  question.style.paddingBottom = `${room / effectiveZoom(question)}px`;
   nearInScrollBox(question);
-  const left = overSpot(pressed, red.getBoundingClientRect());
-  const pane = left > 0 ? scrollBox(question) : null;
-  if (pane) pane.scrollTop += left / zoom;
 }
 
 /**

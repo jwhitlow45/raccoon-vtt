@@ -92,11 +92,14 @@ describe("a question that opens at the end of its page", () => {
     }
   });
 
-  test("a page too short for the question and the room under it still keeps the red button off the finger, in view", () => {
-    const p = page({ view: 261, question: 158, zoom: 1.3, scrolled: 1044 + 16 - 261 / 1.3 });
-    showQuestion(p.question, p.pressed);
-    assert.equal(overSpot(p.pressed, p.red()), 0, "the red button lies where the finger is");
-    assert.ok(p.red().top >= p.view.top && p.red().bottom <= p.view.bottom, "the red button is out of view");
+  test("a page too short for the question and the room under it shows the question from its first line", () => {
+    // The second holds not even the question itself.
+    for (const view of [261, 180]) {
+      const p = page({ view, question: 158, zoom: 1.3, scrolled: 1044 + 16 - view / 1.3 });
+      showQuestion(p.question, p.pressed);
+      assert.ok(Math.abs(p.box().top - p.view.top) < 0.01, `in ${view} px the question starts ${p.box().top - p.view.top} px from the top of what shows`);
+      assert.ok(p.red().top < p.view.bottom, `in ${view} px none of the red button is in view`);
+    }
   });
 
   test("a press by keys leaves nothing to stay clear of", () => {

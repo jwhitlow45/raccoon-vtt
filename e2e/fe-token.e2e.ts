@@ -34,6 +34,8 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  *   at 100%.
  * - 10: on a full-height phone the panel's title stays whole beside the
  *   dock's button, which shortens the creature's name.
+ * - 11: on the smallest phone at 130% a question shows its first line as it
+ *   opens, not its buttons alone.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus one hundred and four, one
  * file after another. The other environment variables are the smoke run's
@@ -260,6 +262,38 @@ function nameAndState(header: Locator): Promise<{ broken: string[]; state: "besi
     const state = [...root.querySelectorAll("span")].find((el) => el.childElementCount === 0 && el.textContent === "Healthy")!.getBoundingClientRect();
     return { broken, state: state.top >= name.getBoundingClientRect().bottom - 1 ? "under" : "beside", tall: root.getBoundingClientRect().height };
   });
+}
+
+/** The room gives a name it has had before a number of its own, so no two goblins share one. */
+let goblinsMade = 0;
+
+/** Three goblins side by side, which a tap can tell apart on the smallest phone. */
+async function threeGoblins(): Promise<Who[]> {
+  const goblins = [4, 7, 10].map((x) => ({ id: uuidv7(), at: { x, y: 2 }, name: `Goblin ${++goblinsMade}` }));
+  for (const { id, at, name } of goblins) await ops.send({ t: "token.create", token: { id, sceneId: run.sceneId, size: "medium", visibility: "all", ...at, disposition: "hostile", kind: "monster", name, actor: { inline: actor({}) } } } as never);
+  return goblins;
+}
+
+/** Picks the three on a phone and opens "Delete 3 tokens?" in their card, once the double tap's wait is over. */
+async function askThree(page: Page, goblins: readonly Who[]): Promise<Locator> {
+  await (await barControl(await tapCard(page, goblins[0]!), "Multi-select")).tap();
+  await page.waitForTimeout(PAST);
+  for (const goblin of goblins.slice(1)) {
+    const p = await pagePoint(page, BOUNDS, { x: goblin.at.x + 0.5, y: goblin.at.y + 0.5 });
+    await page.touchscreen.tap(p.x, p.y);
+    await page.waitForTimeout(PAST);
+  }
+  const group = page.locator('[role="dialog"][data-bar-mode]');
+  await group.getByText("3 selected").first().waitFor();
+  const opener = await barControl(group, /^Delete/);
+  await opener.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(300);
+  const at = (await opener.boundingBox())!;
+  await page.touchscreen.tap(at.x + at.width / 2, at.y + at.height / 2);
+  const question = group.getByRole("group", { name: /^Delete 3 tokens\?/ });
+  await question.waitFor();
+  await page.waitForTimeout(PAST);
+  return question;
 }
 
 describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, () => {
@@ -640,6 +674,30 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
       }
     } finally {
       await ops.send({ t: "token.delete", tokenId: hero.id } as never);
+    }
+  });
+
+  test("fe10token-11. a question in the group's card shows its first line as it opens, on the smallest phone at 130% too", async () => {
+    const goblins = await threeGoblins();
+    try {
+      for (const [size, scale] of [[{ width: 320, height: 568 }, 1.3], [{ width: 320, height: 568 }, 1], [PHONE, 1.3]] as const) {
+        const at = `${size.width}@${scale * 100}`;
+        const page = await onPhone(size, scale);
+        const question = await askThree(page, goblins);
+        const seen = await question.evaluate((node) => {
+          type El = { textContent: string; firstElementChild: El; contains(e: unknown): boolean; getBoundingClientRect(): { left: number; top: number; bottom: number }; ownerDocument: { elementFromPoint(x: number, y: number): unknown } };
+          const words = (node as unknown as El).firstElementChild;
+          const r = words.getBoundingClientRect();
+          return { words: words.textContent, shown: [r.top + 4, r.bottom - 4].every((y) => words.contains(words.ownerDocument.elementFromPoint(r.left + 6, y))) };
+        });
+        assert.match(seen.words, /^Delete 3 tokens\?/);
+        assert.equal(seen.shown, true, `${at}: the question is out of view`);
+        await button(question, /^Delete/).click({ trial: true });
+        await shots.take(page, `fe10token-question-${at}`);
+        await page.context().close();
+      }
+    } finally {
+      for (const { id } of goblins) await ops.send({ t: "token.delete", tokenId: id } as never);
     }
   });
 
