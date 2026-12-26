@@ -143,6 +143,7 @@ export function useModalDialog(
     if (!el.open) el.showModal();
     (first ?? el).focus({ preventScroll: true });
     const onCancel = (e: Event) => {
+      if (!isOwnCancel(e, el)) return;
       e.preventDefault();
       latest.current.onClose();
     };
@@ -221,6 +222,11 @@ export function useModalDialog(
     el.style.setProperty("--rvtt-ui", scale === 1 ? "" : String(scale));
     el.toggleAttribute("data-rvtt-small-ui", scale < 1);
   }, [dialog, scale]);
+}
+
+/** Whether the browser asks this dialog to close. A file field in it sends a `cancel` too, which bubbles, when the device's picker is put away with nothing picked. */
+function isOwnCancel(e: Event, el: HTMLDialogElement): boolean {
+  return e.target === el;
 }
 
 /**
@@ -490,6 +496,7 @@ export function useSheetDialog(
     const el = dialog.current;
     if (!el) return;
     const onCancel = (e: Event) => {
+      if (!isOwnCancel(e, el)) return;
       e.preventDefault();
       latest.current.onCancel();
     };
