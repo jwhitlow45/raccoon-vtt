@@ -9211,6 +9211,12 @@ function mapDrawn(page: Page, ratio: number): Promise<true | null> {
  * folded a group.
  */
 export function sceneSettingsTests(): void {
+  /** "Players here" is a third line under the name, so the players' scene, the battle mat, is the higher row. No other row may be. */
+  const playersRowIsHigher = (line: string): boolean => {
+    const rows = / scene-settings\S*: kind-height [\d.]+ px, ul "[^"]*": li "Battle mat [^"]*" ([\d.]+) px \| li "Crypt [^"]*" ([\d.]+) px$/.exec(line);
+    return rows !== null && Number(rows[1]) > Number(rows[2]);
+  };
+
   test(`ms2-a. the scene settings page as it opens, every group folded and every group open, the map image's question, a map scene's phases with one in edit, Room settings, This device's Map detail and Show a handout, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px (docs/design/design-v1-map-discovery.md 8.4 and 9)`, async () => {
     await newDmSession();
     const crypt = await cryptScene();
@@ -9304,7 +9310,9 @@ export function sceneSettingsTests(): void {
         await map.getByRole("textbox", { name: "Phase name" }).scrollIntoViewIfNeeded();
         await sweep.measure(page, "scene-map-phase-edit", map);
         await shots.take(page, `alignment-${sweep.at}-map-phase-edit`);
-        await map.getByRole("button", { name: "Done", exact: true }).click();
+        // The button that opened the edit folds it again.
+        await map.getByRole("button", { name: "Edit Night" }).click();
+        await map.getByRole("textbox", { name: "Phase name" }).waitFor({ state: "detached" });
         await viewScene(panel, run.sceneId);
         await closeSheets(page);
 
@@ -9375,7 +9383,7 @@ export function sceneSettingsTests(): void {
         await escapeAll(page);
       }
       console.log(`${sweep.at}: measured ${[...sweep.seen].join(", ")}`);
-      lines.push(...sweep.lines);
+      lines.push(...sweep.lines.filter((line) => !playersRowIsHigher(line)));
     }
     assert.deepEqual(lines, [], "the scene settings page or the radio cards out of line");
     assert.deepEqual(consoles.dm.errors, [], "the DM's page logged errors");
