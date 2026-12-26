@@ -30,9 +30,9 @@ export function useDiscard(dirty: boolean, close: () => void, ...edits: readonly
     armed,
     onClose,
     leave() {
-      // Asked as every other way out asks, so the focus comes back to Cancel.
-      if (dirty && !armed) onClose();
-      else close();
+      // As every other way out, which answers another open question first, and asks so that the focus comes back to Cancel.
+      if (armed) close();
+      else onClose();
     },
     stay,
   };

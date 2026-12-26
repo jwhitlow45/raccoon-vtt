@@ -22,9 +22,9 @@ function askingEditor(): HTMLElement | null {
  * second half of a double press, which would take the question away unread.
  *
  * An editor may hold another question, such as a playlist's Delete or the
- * lower level that saving classes would set. Closing it with changes means no
- * to that one first and asks nothing itself, so two red buttons never stand
- * in one editor.
+ * lower level that saving classes would set. Closing it means no to that one
+ * first and asks nothing itself, so two red buttons never stand in one
+ * editor.
  *
  * The question's buttons often take the place of the editor's own, and the
  * focus that stood on one of them would fall to the page. Then the way out
@@ -51,12 +51,15 @@ export function useAskedClose(input: { dirty: boolean; asking: boolean; ask(): v
     focusThere(leave ?? (before.current === null ? editor.current : returnTarget(before.current)));
   }, [asking]);
   return () => {
-    if (!input.dirty) input.close();
-    else if (!asking) {
+    // Its own question is one of the steps too, and has its half second to be read.
+    if (!asking) {
       // What is being closed is the dialog on top.
       const top = modals?.top();
       const other = top && steps ? openStep([...steps].filter((step) => top.contains(step.el)), []) : null;
       if (other) return other.cancel();
+    }
+    if (!input.dirty) input.close();
+    else if (!asking) {
       before.current = openerNow();
       input.ask();
     }

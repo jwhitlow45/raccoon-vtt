@@ -194,6 +194,19 @@ describe("the ways out of the Classes sheet", () => {
     });
   }
 
+  for (const [way, go] of Object.entries(WAYS)) {
+    test(`with nothing changed ${way} means no to a lower level too, and the next one closes the sheet`, async () => {
+      // The level stands above what the classes add up to, so Save would lower it as the sheet is.
+      const s = await sheet({ level: 8, classes: [{ id: "wizard", level: 5 }] });
+      await s.pressSave();
+      assert.ok(s.asks());
+      await go(s);
+      assert.deepEqual([s.asks(), s.closed()], [null, 0], "one way out answers one question");
+      await go(s);
+      assert.deepEqual([s.discards(), s.closed(), s.sent], [false, 1, []]);
+    });
+  }
+
   test("Keep editing gives the focus back to the Cancel that asked, by key and by a tap that focuses nothing", async () => {
     for (const ask of [
       async (cancel: PageElement) => {
