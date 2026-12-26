@@ -385,6 +385,71 @@ describe("what a control says of its state", () => {
     assert.ok(!box(null).includes("data-chosen"), "nothing picked, nothing lit");
   });
 
+  test("five choices stand in one line, else three over two, else two, two and one, else each alone", () => {
+    const labels = ["Battle mat", "Map image", "Builder", "Dungeon", "VTT file"];
+    const markup = html(h(ChooseOne<string>, { label: "Kind of scene", value: "Battle mat", fill: true, choices: labels.map((l) => ({ value: l, label: l })), onChange: go }));
+    const sizes = markup.split("<label").slice(1).map((label) => [/flex:1 1 ([^;"]*)/.exec(label)![1]!, /max-width:(max\([^;"]*)/.exec(label)![1]!] as const);
+    assert.equal(sizes.length, 5);
+    // The browser's own arithmetic, with a zero 9 px wide.
+    const px = (css: string, width: number): number => {
+      const words = css.match(/max|min|[\d.]+|px|ch|%|[()+*,-]/g)!;
+      const one = (): number => {
+        const word = words.shift()!;
+        if (word === "max" || word === "min") return Math[word](...list());
+        if (word === "(") return [sum(), words.shift()][0] as number;
+        const unit = { px: 1, ch: 9, "%": width / 100 }[words[0]!];
+        if (unit !== undefined) words.shift();
+        return Number(word) * (unit ?? 1);
+      };
+      const list = (): number[] => {
+        const all: number[] = [];
+        do {
+          words.shift();
+          all.push(sum());
+        } while (words[0] === ",");
+        words.shift();
+        return all;
+      };
+      const product = (): number => {
+        let now = one();
+        while (words[0] === "*") now *= [words.shift(), one()][1] as number;
+        return now;
+      };
+      const sum = (): number => {
+        let now = product();
+        while (words[0] === "+" || words[0] === "-") now += (words.shift() === "+" ? 1 : -1) * product();
+        return now;
+      };
+      return sum();
+    };
+    const lines = (width: number) => {
+      const counts = [0];
+      let left = width;
+      for (const [basis, most] of sizes) {
+        const own = Math.min(px(basis, width), px(most, width));
+        if (own > left + 0.01) {
+          counts.push(0);
+          left = width;
+        }
+        counts[counts.length - 1]! += 1;
+        left -= own;
+      }
+      return counts;
+    };
+    assert.deepEqual([700, 520, 350, 240, 130].map(lines), [[5], [5], [3, 2], [2, 2, 1], [1, 1, 1, 1, 1]]);
+  });
+
+  test("the spinner of an index row with a picture turns on the picture, so the row's words keep their width", () => {
+    const row = (own: object) => html(h(GoRow, { index: true, onClick: go, children: "Road", ...own }));
+    const picture = h("img", { alt: "" });
+    const idle = row({ leading: picture, busy: false });
+    const busy = row({ leading: picture, busy: true, busyWords: "Loading" });
+    const [onPicture, atEnd] = busy.split("Road") as [string, string];
+    assert.ok(onPicture.length > idle.split("Road")[0]!.length + 100, "on the picture");
+    assert.ok(atEnd.includes("data-row-spinner"), "and at the end for a row too narrow for its picture");
+    assert.doesNotMatch(idle.split("Road")[1]!, /flex:none;width/, "no room is kept for it");
+  });
+
   test("a choice is named by its label and what its title adds, and by the title alone where that says the label too", () => {
     const named = (label: string, title?: string) => /<input[^>]*?(?:aria-label="([^"]*)"|\/>)/.exec(html(h(ChooseOne<string>, { label: "Theme", value: "a", choices: [{ value: "a", label, title }], onChange: go })))![1];
     assert.equal(named("Live"), undefined);

@@ -1,7 +1,6 @@
 import { viewMapsOf } from "#shared/keys.ts";
 import type { LightLevel, RoomState, Scene, ScenePreset } from "#shared/model.ts";
 import { PLAYERS_SEE_WORDS, playersSeeOf, type PlayersSee } from "#shared/playersSee.ts";
-import { newScenePreset, stepsDown, type NewSceneKind } from "../scenes/create.ts";
 import { followsClock, LIGHT_LEVELS, lightOf, SIGHT_CHOICES, sightOf, TIME_OF_DAY_LABEL, visionPatch } from "./settings.ts";
 
 /**
@@ -19,9 +18,9 @@ export const PLAYERS_SEE: readonly PresetChoice[] = [
   {
     value: "explore",
     label: PLAYERS_SEE_WORDS.explore,
-    help: "Players see what their characters see. Ground they have not seen stays dark, walls and all, and what they explored stays as they last saw it.",
+    help: "Players see what their characters see. Unseen ground stays dark, walls and all, and what they explored stays as they last saw it.",
   },
-  { value: "reveal", label: PLAYERS_SEE_WORDS.reveal, help: "Players see what you reveal with the fog tool." },
+  { value: "reveal", label: PLAYERS_SEE_WORDS.reveal, help: "Players see what you reveal with Fog." },
   { value: "all", label: PLAYERS_SEE_WORDS.all, help: "Players see the whole scene." },
 ];
 
@@ -29,8 +28,11 @@ export const PLAYERS_SEE_NAME = "Players see";
 
 export const CUSTOM_TEXT = `${PLAYERS_SEE_WORDS.custom}: party vision is on and fog is off, so players see the whole map, dimmed outside what their characters see.`;
 
-/** Under Explore on a scene whose map image has no wall that blocks sight (8.1), and in the help of the cards that would give a new one Explore. */
+/** Under Explore on a scene whose map image has no wall that blocks sight (8.1). */
 export const WALLLESS_TEXT = "This map has no walls yet, so party vision shows players all of it at once. Add walls first, or choose Reveal by hand.";
+
+/** The same in the new scene form, in the help of the cards that would give the scene Explore, where Reveal by hand stands right beside. */
+export const WALLLESS_NEW = "No walls yet, so players see the whole map.";
 
 /** Move players to another scene, whose build the DM's device does not hold (8.1, MD-O-28). */
 export const WALLLESS_ELSEWHERE = "If its map has no walls yet, party vision shows players all of it at once.";
@@ -41,24 +43,23 @@ export const LEAVE_EXPLORE_TEXT = "Players will see the build as it is now on ev
 /** Per player to Whole party, where players hold maps of their own (8.1). */
 export const JOIN_MAPS_TEXT = "Each player's own map joins the party's. Undo setup in Setup history does not split them again.";
 
-/** The room default's help, and the new scene form's note on the card a map image steps down to (8.2). */
+/** The room default's help (8.2). */
 export const IMAGE_STEPS_DOWN = "Under Explore a map image with no walls starts on Reveal by hand, since party vision would show players all of it.";
 
 export type PlayersSeeNote = { text: string; warning: boolean };
 export type PlayersSeeNotes = Partial<Record<ScenePreset | "like", PlayersSeeNote>>;
 
 /**
- * What the new scene form adds to a card's help, by the card. The notes
- * depend on the kind of scene, the room and the map, never on the card
- * chosen, since one that came and went with the choice moved the next
- * control under the finger.
+ * What the new scene form adds to a card's help, by the card: on a map with
+ * no walls, that Explore shows all of it. The notes depend on the map and on
+ * what Like copies, never on the card chosen, since one that came and went
+ * with the choice moved the next control under the finger.
  */
-export function newSceneNotes(kind: NewSceneKind, setting: ScenePreset | undefined, like: Pick<Scene, "fogEnabled" | "vision"> | undefined, wallless: boolean): PlayersSeeNotes {
+export function newSceneNotes(like: Pick<Scene, "fogEnabled" | "vision"> | undefined, wallless: boolean): PlayersSeeNotes {
   const notes: PlayersSeeNotes = {};
-  if (stepsDown(setting, kind)) notes[newScenePreset(setting, kind)] = { text: IMAGE_STEPS_DOWN, warning: false };
   if (wallless) {
-    notes.explore = { text: WALLLESS_TEXT, warning: true };
-    if (like && playersSeeOf(like) === "explore") notes.like = { text: WALLLESS_TEXT, warning: true };
+    notes.explore = { text: WALLLESS_NEW, warning: true };
+    if (like && playersSeeOf(like) === "explore") notes.like = { text: WALLLESS_NEW, warning: true };
   }
   return notes;
 }

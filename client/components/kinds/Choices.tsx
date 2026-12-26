@@ -105,10 +105,10 @@ function joinedAt(index: number, count: number): CSSProperties {
  * would break. Leave it out where one must.
  *
  * `fill` spreads the choices over the column in equal parts. Too narrow for
- * their words, each takes the width of its own words. Only where that line is
- * too narrow as well four go two by two and six three by three, and two, three
- * or five stand one under the other, never two over one. Narrower still, so
- * do four and six.
+ * their words, each takes the width of its own words. Where that line is too
+ * narrow as well, four go two by two, six three by three, and five three
+ * over two, then two, two and one. Two or three stand one under the other
+ * then, never two over one. Narrower still, so do all.
  *
  * Native radios lie unseen over their choices, so the browser gives the
  * group its one Tab stop, its arrow keys and its words for a screen reader.
@@ -195,6 +195,13 @@ function Option<V extends string | number>(props: { choice: Choice<V>; group: st
 /** How many share a line when not all can, from the most to the fewest. */
 const PER_LINE: Readonly<Record<number, readonly number[]>> = { 4: [2, 1], 6: [3, 2, 1] };
 
+/** The same for five, by how many share the line of each. */
+const FIVE: readonly (readonly number[])[] = [
+  [3, 3, 3, 2, 2],
+  [2, 2, 2, 2, 1],
+  [1, 1, 1, 1, 1],
+];
+
 /**
  * An equal share of the row, or of a shorter one when the row can't hold
  * every choice in one line. Below the width all need together, the basis
@@ -203,7 +210,9 @@ const PER_LINE: Readonly<Record<number, readonly number[]>> = { 4: [2, 1], 6: [3
  * in the same way below the width that count needs.
  *
  * Before that each takes the width of its own words, so one long name among
- * short ones ("Hex columns", or "Temp HP" beside "Set") costs no lines.
+ * short ones ("Hex columns", or "Temp HP" beside "Set") costs no lines. Five
+ * share more than one line unevenly (`FIVE`), so the last never stands alone
+ * under four.
  */
 function shareOf<V extends string | number>(choices: readonly Choice<V>[], own: Choice<V>): CSSProperties {
   const count = choices.length;
@@ -213,7 +222,16 @@ function shareOf<V extends string | number>(choices: readonly Choice<V>[], own: 
   const each = room(Math.max(...choices.map(wide)));
   // Each count but the last holds until its own line is too narrow for it.
   const shares = (PER_LINE[count] ?? [1]).map((n, i, all) => (i === 0 ? `${100 / n}%` : `min(${100 / n}%, (${all[i - 1]} * ${each} - 100%) * 999)`));
-  const basis = `min(${room(wide(own))}, (${count} * ${each} - 100%) * 999), (${choices.map((c) => room(wide(c))).join(" + ")} - 100%) * 999`;
+  const ownWords = choices.map((c) => room(wide(c))).join(" + ");
+  const basis = `min(${room(wide(own))}, (${count} * ${each} - 100%) * 999), (${ownWords} - 100%) * 999`;
+  if (count === 5) {
+    const five = FIVE.map((lines, i) => {
+      const share = `${100 / lines[choices.indexOf(own)]!}%`;
+      // The first holds from where all five leave their one line.
+      return i === 0 ? share : `min(${share}, (${FIVE[i - 1]![0]} * ${each} - 100%) * 999)`;
+    });
+    return { flex: `1 1 max(0px, ${basis})`, minWidth: 0, maxWidth: `max((100% - (${ownWords})) * 999, ${five.join(", ")})` };
+  }
   return { flex: `1 1 max(0px, ${basis})`, minWidth: 0, maxWidth: `max(${shares.join(", ")})` };
 }
 

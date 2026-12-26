@@ -8,7 +8,6 @@ import type { RadioCardOption } from "../../components/RadioCards.tsx";
 import { isComposing } from "../../lib/composing.ts";
 import { GAPS } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
-import type { NewSceneKind } from "../scenes/create.ts";
 import { likeSummary, newSceneNotes, PLAYERS_SEE, PLAYERS_SEE_NAME, type PlayersSeeNotes } from "./playersSeeRules.ts";
 
 export type PlayersSeeValue = ScenePreset | "like";
@@ -72,13 +71,11 @@ export function PlayersSeeChoice(props: {
  * Players see where a scene is made (8.1, 8.2): the new scene form under
  * Kind of scene, and the Universal VTT dialog in place of its fog choice.
  * It starts on the room's default for the kind and offers Like the scene
- * on the DM's screen. That a map image steps down from Explore, and that
- * Explore shows all of a map with no walls, stand in the help of the cards
- * they are about, whatever is chosen, so a choice moves nothing.
+ * on the DM's screen. That Explore shows all of a map with no walls stands
+ * in the help of the cards it is about, whatever is chosen, so a choice
+ * moves nothing.
  */
 export function NewScenePlayersSee(props: {
-  kind: NewSceneKind;
-  setting: ScenePreset | undefined;
   value: PlayersSeeValue;
   /** The scene on the DM's screen, which Like copies. */
   like: Scene | undefined;
@@ -87,12 +84,12 @@ export function NewScenePlayersSee(props: {
   disabled?: boolean;
   onChange(value: PlayersSeeValue): void;
 }) {
-  const { kind, setting, like, wallless } = props;
+  const { like, wallless } = props;
   return (
     <PlayersSeeChoice
       value={props.value}
       like={like ? { name: like.name, summary: likeSummary(like) } : null}
-      notes={newSceneNotes(kind, setting, like, wallless)}
+      notes={newSceneNotes(like, wallless)}
       disabled={props.disabled}
       onChange={props.onChange}
     />

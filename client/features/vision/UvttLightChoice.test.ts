@@ -26,7 +26,6 @@ describe("the names of the import's choices", () => {
         onObjects: () => {},
         portals: "window",
         onPortals: () => {},
-        setting: undefined,
         seen: "reveal",
         like: undefined,
         onSeen: () => {},

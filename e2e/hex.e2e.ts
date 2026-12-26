@@ -1073,7 +1073,7 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
     await panel.getByRole("radio", { name: "Battle mat", exact: true }).click();
     assert.equal(await grid.getByRole("radio", { name: "Hex rows" }).isChecked(), true, "a battle mat starts on the room's hex rows");
     await panel.getByText("Size in 5 ft steps", { exact: true }).first().waitFor();
-    await panel.getByText("Holds 30 hexes across and 22 rows down.", { exact: true }).first().waitFor();
+    await panel.getByText("30 × 22 hexes", { exact: true }).filter({ visible: true }).first().waitFor();
     await shots.take(dm, "hx4-new-scene-hex");
     await panel.getByRole("textbox", { name: "Scene name" }).fill("Hex camp");
     await panel.getByRole("button", { name: "Create", exact: true }).click();

@@ -55,7 +55,7 @@ export function sceneSoundSummary(names: readonly string[] | null): string {
  * the size row's help does (grid/words.ts `sizeWords`), and that it holds
  * none where it is too small for one.
  */
-function sizeText(scene: Scene): string {
+export function sizeText(scene: Pick<Scene, "bounds" | "gridShape">): string {
   const g = sceneGrid(scene);
   if (!isHex(g)) return `${scene.bounds.w} × ${scene.bounds.h} squares`;
   const span = sceneHexSpan(g, scene.bounds);

@@ -20,7 +20,7 @@ import { showOutcome } from "../grid/outcome.ts";
 import { endFinding, useGridStore } from "../grid/store.ts";
 import { useLandLater } from "../grid/useFindGrid.ts";
 import { ShapeRow } from "../grid/ShapeRow.tsx";
-import { cellWord, HEX_LIMITS, SHAPE_CHOICES, shapeChoice, sizeWords, storedShape, type ShapeChoice } from "../grid/words.ts";
+import { HEX_LIMITS, SHAPE_CHOICES, shapeChoice, sizeWords, storedShape, type ShapeChoice } from "../grid/words.ts";
 import { isVideoFile } from "../animmap/firstFrame.ts";
 import { ProbeHost, StillPick, useVideoUpload } from "../animmap/MapVideoRow.tsx";
 import { useServerAnimatedMaps } from "../animmap/status.ts";
@@ -43,6 +43,7 @@ import { ColorInput, NUMBER_WIDTH, NumberInput } from "./controls.tsx";
 import { builderScene, mapScene, matScene, nameCellPx, nameFromFile, newSceneIntent, newScenePreset, newSceneShape, pickNow, withPlayersSee, type MapAsset, type NewSceneIntent, type SceneInput } from "./create.ts";
 import { SCENES_FULL } from "./floorSource.ts";
 import { MAT_SIZE, newSceneSlot, type NewSceneDraft, type Way } from "./newSceneDraft.ts";
+import { sizeText } from "./sceneSummary.ts";
 import { uploadErrorText, uploadMap } from "./upload.ts";
 import type { PanelClose } from "../panels.ts";
 
@@ -213,12 +214,16 @@ export function NewScene(props: { sceneCount: number; close: PanelClose; shown: 
   // A paste lands here while the Map image form is open, as a chosen file does: picked, and searched for its grid (docs/design/design-v1-paste.md 1.2).
   const formRef = useRef<HTMLDivElement>(null);
   const limitId = useId();
+  const hexesId = useId();
   const pauseAnchoring = useAnchoringPause();
-  /** What a VTT file's few lines keep of the last way's room, up to what the panel shows, so the foot stays where it is as the way changes. */
+  /** What a VTT file's few lines keep of the last way's room, up to what the panel shows, so the foot stays where it is as the way changes, with the Guide link in view over it. */
   const heldRoom = useRef(0);
   useLayoutEffect(() => {
     const el = formRef.current;
-    if (el) heldRoom.current = Math.min(el.offsetHeight, el.closest<HTMLElement>("[data-pane-body]")?.clientHeight ?? Number.POSITIVE_INFINITY);
+    if (!el) return;
+    const pane = el.closest<HTMLElement>("[data-pane-body]");
+    const past = pane ? pane.scrollHeight - pane.clientHeight : 0;
+    heldRoom.current = Math.max(0, el.offsetHeight - past);
   });
   const paste = usePasteTarget(formRef, { accepts: "image", takes: takesPaste ? "open" : "none", disabled: status.busy || !takesPaste, closed: !takesPaste, onFile: (f) => pickFile(f, true) });
 
@@ -420,14 +425,25 @@ export function NewScene(props: { sceneCount: number; close: PanelClose; shown: 
 
   const shape = kind ? shapeFor(kind) : "squares";
   const sizeOn = (on: ShapeChoice) => sizeWords(gridOfShape(storedShape(on)), { w, h }, feetPerCell);
+  /** How many whole hexes a size in steps holds, which the fields don't say. */
+  const hexesOn = (on: ShapeChoice) => (on === "squares" ? null : sizeText({ bounds: { w, h }, gridShape: storedShape(on) }));
+  const saysHexes = (way === "mat" || way === "builder") && shape !== "squares";
 
-  /** The size and the line on what it holds. `fields` draws the fields, and without them only their room is taken. */
+  /** The size. `fields` draws the fields, and without them only their room is taken. */
   const sizeRow = (on: ShapeChoice, color: boolean, fields: boolean) => {
     const size = sizeOn(on);
+    const hexes = hexesOn(on);
     return (
       <Together>
-        {/* Over the fields, as a hex grid's longer name would push the color to another line. */}
-        <span style={{ fontSize: theme.font.body14, fontWeight: theme.weight.strong }}>{size.name}</span>
+        {/* Over the fields, as a hex grid's longer name would push the color to another line. The hexes stand in the name's own line and make it no higher, so a pick under Grid moves nothing. */}
+        <div style={{ fontSize: theme.font.body14 }}>
+          <span style={{ fontWeight: theme.weight.strong }}>{size.name}</span>{" "}
+          {hexes ? (
+            <span id={fields ? hexesId : undefined} style={{ marginInlineStart: theme.space(1), whiteSpace: "nowrap", fontSize: theme.font.small, lineHeight: 1, color: theme.color.textMuted }}>
+              {hexes}
+            </span>
+          ) : null}
+        </div>
         <Line>
           {/* The two sizes keep their line together, so a narrow form puts the color under them and never leaves Down alone. */}
           <span style={BESIDE}>
@@ -442,7 +458,6 @@ export function NewScene(props: { sceneCount: number; close: PanelClose; shown: 
             </span>
           ) : null}
         </Line>
-        <Help>{size.holds ?? `Holds ${w} ${cellWord(gridOfShape(undefined), w !== 1)} across and ${h} down.`}</Help>
       </Together>
     );
   };
@@ -458,7 +473,8 @@ export function NewScene(props: { sceneCount: number; close: PanelClose; shown: 
         ) : (
           <Act>{CHOOSE_MAP}</Act>
         )}
-        <Act disabled={paste.disabled && !paste.reading} busy={paste.reading} busyWords="Pasting" onClick={paste.press}>
+        {/* The spinner in the words' own place, since with room kept for it the two would not stand side by side in the side panel. */}
+        <Act disabled={paste.disabled && !paste.reading} busy={paste.reading} busyWords="Pasting" busyIn="words" onClick={paste.press}>
           Paste an image
         </Act>
       </Acts>
@@ -555,7 +571,7 @@ export function NewScene(props: { sceneCount: number; close: PanelClose; shown: 
       <ShapeRow
         name="Grid"
         // What hexes leave out stands under Players see, where a way may say more, and still describes the choice.
-        describedBy={way === "mat" ? undefined : limitId}
+        describedBy={[way === "mat" ? null : limitId, saysHexes ? hexesId : null].filter(Boolean).join(" ") || undefined}
         value={shape}
         disabled={status.busy}
         onChange={(next) => {
@@ -565,7 +581,7 @@ export function NewScene(props: { sceneCount: number; close: PanelClose; shown: 
         }}
       />
       {/* A new map image has no walls yet, so Explore there is warned. */}
-      <NewScenePlayersSee kind={startsAs(k)} setting={setting} value={seen ?? newScenePreset(setting, startsAs(k))} like={current} wallless={k === "map"} disabled={status.busy} onChange={(next) => fill({ seen: next })} />
+      <NewScenePlayersSee value={seen ?? newScenePreset(setting, startsAs(k))} like={current} wallless={k === "map"} disabled={status.busy} onChange={(next) => fill({ seen: next })} />
       {more()}
     </Part>
   );
@@ -578,8 +594,7 @@ export function NewScene(props: { sceneCount: number; close: PanelClose; shown: 
         <ChooseOne<Way>
           label="Kind of scene"
           value={way}
-          // Four stand on one line or two by two. Five would stand one under the other, so they take the lines their words need.
-          fill={!(builderShown && dungeonShown)}
+          fill
           onChange={pick}
           choices={[
             { value: "mat", label: "Battle mat", search: "scenes.new.mat" },

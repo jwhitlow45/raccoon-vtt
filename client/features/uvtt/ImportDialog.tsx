@@ -44,7 +44,7 @@ import {
   type ImportTarget,
 } from "./rules.ts";
 import { foundLine, imageNote, notes, shapeNote, sizeText, summaryLight } from "./summary.ts";
-import type { LightLevel, Scene, ScenePreset } from "#shared/model.ts";
+import type { LightLevel, Scene } from "#shared/model.ts";
 import { NewScenePlayersSee, type PlayersSeeValue } from "../vision/PlayersSee.tsx";
 import { walllessFile } from "../vision/playersSeeRules.ts";
 import { lightOf } from "../vision/settings.ts";
@@ -437,7 +437,6 @@ export function ImportDialog(props: {
                   onObjects={setObjects}
                   portals={portals}
                   onPortals={setPortals}
-                  setting={setting}
                   seen={picked.seen}
                   like={current}
                   onSeen={(v) => {
@@ -613,7 +612,6 @@ export function Options(props: {
   onObjects(v: boolean): void;
   portals: ImportOptions["portals"];
   onPortals(v: ImportOptions["portals"]): void;
-  setting: ScenePreset | undefined;
   seen: PlayersSeeValue;
   like: Scene | undefined;
   onSeen(v: PlayersSeeValue): void;
@@ -646,8 +644,6 @@ export function Options(props: {
         </div>
       ) : null}
       <NewScenePlayersSee
-        kind="uvtt"
-        setting={props.setting}
         value={props.seen}
         like={props.like}
         wallless={props.read.plan ? walllessFile([...props.read.plan.edges.map((e) => e.feature), ...props.read.plan.walls.map((w) => w.f)]) : false}

@@ -206,12 +206,17 @@ describe("a pick on New scene's page moves nothing under it", () => {
     for (const attributes of unseen) assert.match(attributes, /aria-hidden="true" inert=""[^>]*visibility:hidden/);
   });
 
-  test("the size says what it holds on the grid picked, and a size of one square says so", () => {
-    const shown = { squares: "Holds 30 squares across and 20 down.", hexRows: "Holds 30 hexes across and 22 rows down.", hexColumns: "Holds 34 columns across and 20 hexes down." };
-    const seen = (html: string) => html.slice(0, html.indexOf('aria-hidden="true" inert'));
-    for (const shape of SHAPES) assert.ok(seen(newScene([pick("mat"), grid(shape)]).html()).includes(shown[shape]), shape);
-    const one: Step = (form) => (form.get("Squares across", (p) => p.label === "Squares across").onChange as (n: number) => void)(1);
-    assert.match(newScene([pick("mat"), one]).html(), />Holds 1 square across and 20 down\.</);
+  test("on hexes the size says how many it holds beside its name, and on squares, where the two fields say it, it does not", () => {
+    const shown = { hexRows: "30 × 22 hexes", hexColumns: "34 × 20 hexes" };
+    for (const shape of ["hexRows", "hexColumns"] as const) {
+      const html = newScene([pick("mat"), grid(shape)]).html();
+      const line = html.match(new RegExp(`>Size in 5 ft steps</span> <span id="([^"]+)"[^>]*>${shown[shape]}<`));
+      assert.ok(line, shape);
+      assert.match(html, new RegExp(`role="radiogroup"[^>]*aria-describedby="[^"]*${line[1]}`), "the choice under Grid is described by it");
+    }
+    assert.doesNotMatch(newScene([pick("mat")]).html(), />Size in squares<\/span> <span/);
+    const unseen = [...newScene([pick("mat")]).html().matchAll(/<span id="[^"]*"[^>]*>\d+ × \d+ hexes</g)];
+    assert.equal(unseen.length, 0, "only their room is taken");
   });
 
   test("what only one way has to say stands under Players see", () => {
@@ -295,7 +300,7 @@ describe("the Dungeon way", () => {
       const { form } = newScene([pick(kind)], view);
       assert.equal(form.get("Grid", (p) => p.name === "Grid").value, "squares", kind);
       const see = form.get("Players see", (p) => p.wallless === false);
-      assert.deepEqual([see.kind, see.value], ["builder", "explore"], kind);
+      assert.equal(see.value, "explore", kind);
     }
   });
 

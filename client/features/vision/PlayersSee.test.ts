@@ -21,11 +21,10 @@ const { CopySettingsButton } = await import("./CopySettings.tsx");
 const crypt: Scene = scene("s1", { name: "Crypt", fogEnabled: true, vision: { on: true, light: "dark", perPlayer: true }, blockMovement: true });
 
 function form(props: Partial<Parameters<typeof NewScenePlayersSee>[0]>): string {
-  return renderToStaticMarkup(createElement(NewScenePlayersSee, { kind: "map", setting: "explore", value: "reveal", like: crypt, wallless: true, onChange: () => {}, ...props }));
+  return renderToStaticMarkup(createElement(NewScenePlayersSee, { value: "reveal", like: crypt, wallless: true, onChange: () => {}, ...props }));
 }
 
-const STEPS = "Under Explore a map image with no walls starts on Reveal by hand, since party vision would show players all of it.";
-const WARNING = "This map has no walls yet, so party vision shows players all of it at once. Add walls first, or choose Reveal by hand.";
+const WARNING = "No walls yet, so players see the whole map.";
 
 const plain = (html: string) => html.replaceAll("&#x27;", "'");
 
@@ -38,15 +37,14 @@ function helpOf(html: string, value: string): string {
 }
 
 describe("Players see in the new scene form", () => {
-  test("on a map image under an Explore room, Reveal by hand says why it is the start, and Explore warns in the warning color", () => {
+  test("on a map with no walls Explore alone warns, in the warning color", () => {
     const html = form({});
     assert.match(html, /<input type="radio"[^>]*checked=""[^>]*value="reveal"/);
-    assert.equal(helpOf(html, "reveal"), `Players see what you reveal with the fog tool. ${STEPS}`);
+    assert.equal(helpOf(html, "reveal"), "Players see what you reveal with Fog.");
     assert.ok(helpOf(html, "explore").endsWith(`stays as they last saw it. ${WARNING}`));
     assert.equal(helpOf(html, "all"), "Players see the whole scene.");
     const warned = (h: string) => plain(h).includes(`<span style="color:${theme.color.warning}">${WARNING}</span>`);
     assert.ok(warned(html));
-    assert.ok(plain(html).includes(`<span>${STEPS}</span>`), "the reason for a start is no warning");
     assert.ok(!warned(form({ disabled: true })), "a card that is off dims whole");
   });
 
@@ -60,13 +58,9 @@ describe("Players see in the new scene form", () => {
   });
 
   test("the words are the same whichever card is chosen, so a choice moves nothing under it", () => {
-    for (const kind of ["mat", "map", "builder", "uvtt"] as const) {
-      for (const setting of [undefined, "explore", "reveal", "all"] as const) {
-        for (const wallless of [false, true]) {
-          const words = (["explore", "reveal", "all", "like"] as const).map((value) => plain(form({ kind, setting, wallless, value })).replaceAll(/<[^>]*>/g, "|"));
-          assert.equal(new Set(words).size, 1, `${kind}, ${setting}, ${wallless ? "no walls" : "walls"}`);
-        }
-      }
+    for (const wallless of [false, true]) {
+      const words = (["explore", "reveal", "all", "like"] as const).map((value) => plain(form({ wallless, value })).replaceAll(/<[^>]*>/g, "|"));
+      assert.equal(new Set(words).size, 1, wallless ? "no walls" : "walls");
     }
   });
 });

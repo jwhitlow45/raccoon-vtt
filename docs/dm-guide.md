@@ -244,7 +244,7 @@ Moving the players moves their view, not their tokens. Once they arrive, the not
 
 Press **New scene…** under the list of scenes, then pick the kind of scene you want:
 
-- **Battle mat**: a blank grid with a background color. On squares, set **Squares across** and **Squares down** (30 × 20 by default, up to 200 each). On hexes, the same numbers are **Across** and **Down** under **Size in 5 ft steps**, with the distance taken from your room's setting. They measure the scene's width and height, and the line below tells you how many whole hexes fit inside.
+- **Battle mat**: a blank grid with a background color. On squares, set **Squares across** and **Squares down** (30 × 20 by default, up to 200 each). On hexes, the same numbers are **Across** and **Down** under **Size in 5 ft steps**, with the distance taken from your room's setting. They measure the scene's width and height, and the words beside its name tell you how many whole hexes fit inside, such as "30 × 22 hexes".
 - **Map image**: pick an image (JPEG, PNG, WebP, GIF or AVIF, up to 32 MB) and press **Upload and create**. Your browser converts an AVIF to WebP before it uploads it. If you leave the name blank, the scene takes its name from the file. The scene is sized to the whole squares the image covers. To reuse an image already in the room, choose it under **Or use a map already in this room** instead, or press **From starter packs** to start from one of the maps that come with the app (see [Starter art](#starter-art)). On a phone, **New map image** behind **Setup** in the toolbar opens this form with Map image picked.
 - **Builder**: an empty 40 × 30 scene that opens the map builder straight away.
 - **Dungeon**: a Builder scene that the app draws for you. Name it, choose what players see and its grid, then press **Generate a dungeon** (see [Generating a dungeon](#generating-a-dungeon)).
@@ -260,7 +260,7 @@ Every kind but the VTT file has a **Grid** row: **Squares**, **Hex rows** or **H
 
 A new scene starts under fog for the party to explore, under fog for you to reveal by hand, or in plain view, and your room makes that choice so you don't have to set up each scene. In the Menu, open **Room settings** and find **New scenes** at the end. **Players see on new scenes** is **Explore**, **Reveal by hand** or **Everything** (see [Light and party vision](#light-and-party-vision) for what each one means), and a new room starts on Explore. A room made before this setting existed shows **As before** until you pick one, which keeps the old starts: maps and builder scenes under fog, battle mats without. Once you pick, As before goes away.
 
-Two kinds of scene start otherwise. A map image or a starter map starts on Reveal by hand even when the room says Explore, because a fresh image has no walls yet, and party vision would show the players the whole picture at once. The line under **Reveal by hand** tells you why, and the one under **Explore** warns you before you pick it. And the battle mat a new room comes with starts on Everything, so players who join see the mat rather than darkness.
+Two kinds of scene start otherwise. A map image or a starter map starts on Reveal by hand even when the room says Explore, because a fresh image has no walls yet, and party vision would show the players the whole picture at once. The line under **Explore** warns you of it before you pick it. And the battle mat a new room comes with starts on Everything, so players who join see the mat rather than darkness.
 
 For one scene, the new scene page has its own **Players see** row under the grid. It starts on the room's choice, and you can pick any of the three. The fourth option, **Like** followed by the name of the scene on your screen, copies that scene's setup instead: its fog, its party vision with the light and Sight, and whether walls stop players' moves. The line under it says what it will copy, such as "Explore, Dark, Per player, players' moves blocked". So when the party goes down a stair to the next level of the same dark dungeon, make the new level with the first one on your screen, pick **Like**, and it starts exactly as dark.
 
@@ -793,8 +793,8 @@ Whenever one of these makes a walk cost more, the label on the drag says what it
 
 Each scene decides what your players see of it with one choice, **Players see**, at the top of the scene's **Fog and vision** settings:
 
-- **Explore**: players see what their characters see. Ground they have not seen stays dark, walls and all, and what they explored stays on their map as they last saw it (see [What players' maps hold](#what-players-maps-hold)). This is **party vision**: the app works out what the party can see from each creature's senses, the walls and the light.
-- **Reveal by hand**: players see what you reveal with the fog tool, and nothing else. See [Fog](#fog).
+- **Explore**: players see what their characters see. Unseen ground stays dark, walls and all, and what they explored stays on their map as they last saw it (see [What players' maps hold](#what-players-maps-hold)). This is **party vision**: the app works out what the party can see from each creature's senses, the walls and the light.
+- **Reveal by hand**: players see what you reveal with **Fog**, and nothing else. See [Fog](#fog).
 - **Everything**: players see the whole scene, with no fog at all.
 
 A new scene starts on your room's choice, or on the one you pick as you make it (see [What players see on new scenes](#what-players-see-on-new-scenes)).
