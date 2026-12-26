@@ -1244,7 +1244,7 @@ function CreatureAnswer(props: {
                 <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2) }}>
                   {fields.bonus ? null : modes}
                   {fields.bonus ? (
-                    <Labeled id={bonusId} label="Your bonus" short="Bonus" width={NUMBER_WIDTH}>
+                    <Labeled id={bonusId} label="Your bonus" short="Bonus" width={NUMBER_WIDTH} aligned={!props.atFoot}>
                       <TypeAlone
                         id={bonusId}
                         form={formId}
@@ -1261,7 +1261,7 @@ function CreatureAnswer(props: {
                       />
                     </Labeled>
                   ) : null}
-                  <Labeled id={extraId} label="Extra bonus" short="Extra" width={NUMBER_WIDTH}>
+                  <Labeled id={extraId} label="Extra bonus" short="Extra" width={NUMBER_WIDTH} aligned={!props.atFoot} alone={!props.atFoot}>
                     <TypeAlone
                       id={extraId}
                       form={formId}
@@ -1325,7 +1325,7 @@ function CreatureAnswer(props: {
                 }}
                 style={{ display: "flex", gap: theme.space(2) }}
               >
-                <Labeled id={totalId} label="Own dice" short="Dice" width={NUMBER_WIDTH}>
+                <Labeled id={totalId} label="Own dice" width={NUMBER_WIDTH} aligned={!props.atFoot}>
                   <TypeAlone
                     id={totalId}
                     ref={field}
@@ -1421,6 +1421,8 @@ const QUESTION_DROP = (theme.touch - theme.font.input * theme.leading.tight) / 2
 
 /** The least a field takes, as wide as "+1d4" in the 16 px field. It grows with its line. */
 const NUMBER_WIDTH = 72;
+/** As wide as "Extra bonus", the longest label of a field. */
+const LABEL_WIDTH = "5.75em";
 /** What Roll takes at least where it shares a line, and the narrowest column in which it does. */
 const ROLL_WIDTH = 160;
 const ONE_LINE = 520;
@@ -1430,15 +1432,17 @@ const READING: CSSProperties = { fontSize: theme.font.small, lineHeight: theme.l
 
 /**
  * A field with its label before it on one line, which the two share as one:
- * neither ever wraps without the other. In a narrow card a label's `short`
- * words stand for it (globals.css, rvtt-answer), so two fields, or one
- * beside Adv and Dis, still share a line. A row more would fold the card
- * away on the smallest phone at 130% (FootNeed `whole`).
+ * neither ever wraps without the other. In the narrowest card a label's
+ * `short` words stand for it (globals.css, rvtt-answer), so two fields, or
+ * one beside Adv and Dis, still share a line. A row more would fold the card
+ * away on a small phone at 130% (FootNeed `whole`). A card over the map has
+ * the height, so there `alone` gives it a line to itself, and `aligned`
+ * starts every field at one edge.
  */
-function Labeled(props: { id: string; label: string; short?: string; width: number; children: ReactNode }) {
+function Labeled(props: { id: string; label: string; short?: string; width: number; alone?: boolean; aligned?: boolean; children: ReactNode }) {
   return (
-    <span className="rvtt-labeled" style={{ flex: "1 1 auto", minWidth: 0, display: "flex", alignItems: "center" }}>
-      <label htmlFor={props.id} style={{ flex: "none", fontSize: theme.font.small, color: theme.color.textMuted }}>
+    <span className="rvtt-labeled" style={{ flex: props.alone ? "1 1 100%" : "1 1 auto", minWidth: 0, display: "flex", alignItems: "center" }}>
+      <label htmlFor={props.id} style={{ flex: "none", minWidth: props.aligned ? LABEL_WIDTH : undefined, fontSize: theme.font.small, color: theme.color.textMuted }}>
         {props.short ? (
           <>
             <span className="rvtt-label-long">{props.label}</span>

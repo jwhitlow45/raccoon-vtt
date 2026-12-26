@@ -1001,9 +1001,10 @@ select:disabled {
 }
 
 /* The fields of a player's answer (features/rolls/PlayerRolls.tsx Labeled).
-   Where the card is under 320 px inside, as on a 320 px phone, their short
-   labels and 60 px of field, room for "+1d4", keep them on as few lines as
-   a wider card has. */
+   Where the card is under 320 px inside, as on a 320 px phone, 60 px of
+   field, room for "+1d4", keeps them on as few lines as a wider card has.
+   Under 270 px, as on a phone at 130%, short labels stand for the bonuses'
+   whole ones too. */
 .rvtt-answer {
   container: rvtt-answer / inline-size;
   min-width: 0;
@@ -1024,6 +1025,8 @@ select:disabled {
   .rvtt-labeled-field {
     width: 60px;
   }
+}
+@container rvtt-answer (width < 270px) {
   .rvtt-label-long {
     display: none;
   }
