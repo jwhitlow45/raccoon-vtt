@@ -294,9 +294,7 @@ describe("the picker, at random", () => {
       case 1:
         return { name: `check ${ability} on ${i}`, i, apply: (x) => pickerSteps.check(x, i, ability), forbidden: (x) => pickerView(x, i).check.disabled.includes(ability), touches: "pick" };
       case 2:
-        return chance(r, 0.15)
-          ? { name: `no skill on ${i}`, i, apply: (x) => pickerSteps.skill(x, i, null), forbidden: () => false, touches: "pick" }
-          : { name: `skill ${skill} on ${i}`, i, apply: (x) => pickerSteps.skill(x, i, skill), forbidden: (x) => pickerView(x, i).skill.disabled.includes(skill), touches: "pick" };
+        return { name: `skill ${skill} on ${i}`, i, apply: (x) => pickerSteps.skill(x, i, skill), forbidden: (x) => pickerView(x, i).skill.disabled.includes(skill), touches: "pick" };
       case 3:
         return { name: `with ${ability} on ${i}`, i, apply: (x) => pickerSteps.with(x, i, ability), forbidden: (x) => pickerView(x, i).with?.disabled.includes(ability) ?? false, touches: "with" };
       case 4:
@@ -361,7 +359,7 @@ describe("the picker, at random", () => {
           const skill = p?.kind === "check" ? p.skill : undefined;
           assert.equal(view.save.value, p?.kind === "save" ? p.ability : null, `the Save row shows its pick, ${where}`);
           assert.equal(view.check.value, p?.kind === "check" && skill === undefined ? p.ability : null, `the Check row shows its pick, ${where}`);
-          assert.equal(view.skill.value, skill ?? null, `the Skill dropdown shows its pick, ${where}`);
+          assert.equal(view.skill.value, skill ?? null, `the skills show their pick, ${where}`);
           assert.deepEqual(view.with ? [view.with.skill, view.with.value] : null, skill !== undefined ? [skill, p!.ability] : null, `with shows the skill's ability, ${where}`);
           if (skill !== undefined) {
             skillsSeen++;
@@ -422,7 +420,7 @@ describe("the DM's sheet", () => {
     draft = choose(draft, 0, { kind: "check", ability: "str" });
     const view = pickerView(draft, 0);
     assert.equal(view.check.value, "str");
-    assert.equal(view.skill.value, null, "Perception's dropdown goes back to Choose a skill");
+    assert.equal(view.skill.value, null, "Perception is no longer picked");
     assert.equal(view.with, null);
     assert.equal(askStatus(draft), "Strength check, no DC. 1 asked.");
     const check = draftOp(draft, "r1", 0);

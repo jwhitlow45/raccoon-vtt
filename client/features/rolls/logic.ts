@@ -250,19 +250,15 @@ export function choose(draft: AskDraft, i: number, pick: RollPick | null): AskDr
 /**
  * What each control of choice `i`'s picker does (4.2), as the sheet wires
  * them and the picker's randomized test drives them: a tap in the Save or
- * Check row, a pick in the Skill dropdown, which starts at the skill's
+ * Check row, a tap on one of the 18 skills, which starts at the skill's
  * usual ability (SRD 5.2.1 page 9), and "with", which changes a picked
- * skill's ability. "Choose a skill" clears only a skill: the dropdown
- * shows it for every other pick, so it never fires then.
+ * skill's ability. Each replaces the choice's whole pick, and none takes
+ * it back to nothing.
  */
 export const pickerSteps = {
   save: (draft: AskDraft, i: number, ability: AbilityKey): AskDraft => choose(draft, i, { kind: "save", ability }),
   check: (draft: AskDraft, i: number, ability: AbilityKey): AskDraft => choose(draft, i, { kind: "check", ability }),
-  skill: (draft: AskDraft, i: number, skill: SkillKey | null): AskDraft => {
-    if (skill !== null) return choose(draft, i, { kind: "check", ability: SKILLS[skill].ability, skill });
-    const pick = draft.choices[i];
-    return pick?.kind === "check" && pick.skill !== undefined ? choose(draft, i, null) : draft;
-  },
+  skill: (draft: AskDraft, i: number, skill: SkillKey): AskDraft => choose(draft, i, { kind: "check", ability: SKILLS[skill].ability, skill }),
   with: (draft: AskDraft, i: number, ability: AbilityKey): AskDraft => {
     const pick = draft.choices[i];
     return pick?.kind === "check" && pick.skill !== undefined ? choose(draft, i, { kind: "check", ability, skill: pick.skill }) : draft;
@@ -297,9 +293,9 @@ export function allChecks(draft: Pick<AskDraft, "choices">): boolean {
 /**
  * What choice `i`'s picker shows (4.2), worked out from its one pick, so no
  * control holds a value of its own: the Save row its ability only for a
- * save, the Check row only for a check with no skill, the Skill dropdown
+ * save, the Check row only for a check with no skill, the 18 skills one
  * only for a skill, with "with" showing that skill's ability. At most one
- * row shows a value. Each list names what is disabled now, by
+ * of the three shows a value. Each list names what is disabled now, by
  * `pickRefusal`, and `why` says so under the picker.
  */
 export type PickerView = {
