@@ -302,7 +302,13 @@ class World {
       this.#shownTo([...readable(as), ...readable(page)], reads(as.access));
     }
     for (const word of without(mine, becomes, written(room as RoomState))) this.#letGo(word);
-    for (const word of wordsOf(becomes)) if (this.saved.has(word)) this.#takenUp(word);
+    // What the page shows already is no answer of theirs: it may be on its way, and thrown away in the other window.
+    const added = new Set(without(wordsOf(becomes), Object.values(parts).map((p) => p.base)));
+    for (const word of wordsOf(becomes)) {
+      if (!this.saved.has(word)) continue;
+      if (added.has(word)) this.#takenUp(word);
+      else this.#brings(word);
+    }
     for (const [part, p] of Object.entries(parts)) for (const out of without(wordsOf(partNow(room, edit.target, part as SavedPart)), p.mine)) this.removed.add(out), this.#letGo(out, true);
     settleEdit(w.kept, w, edit, choice);
   }

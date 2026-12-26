@@ -4,7 +4,7 @@ import type { RoomState } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { emptyStatBlock } from "#shared/statBlock.ts";
 import { DM, P1 } from "#shared/testutil.ts";
-import { chosen, draftsEdits, endKept, LOST, mayStillSave, NOT_SENT, onDevice, saveEdit, settleEdit, TOO_LONG_TOGETHER, type KeptEdit } from "./kept.ts";
+import { chosen, CLOSED, draftsEdits, EARLIER, endKept, LOST, mayStillSave, NOT_SENT, onDevice, saveEdit, settleEdit, TOO_LONG_TOGETHER, whyUnsaved, type KeptEdit } from "./kept.ts";
 import { madeParts, type MakeOp } from "./parts.ts";
 import { Device, MONSTER, NOTES, Server, START, TOKEN, Window } from "./testing.ts";
 import { forgetKeptEdits, KEPT_DAYS, MOST_KEPT, placeOfEdits, sweepKeptEdits } from "./device.ts";
@@ -526,6 +526,7 @@ describe("a page loaded again", () => {
     server.write("one\ntwo\nthree\nfour");
     const w = first.reload();
     assert.deepEqual(w.unsaved().map((e) => e.parts["actor.notes"]), [{ base: "one\ntwo\nthree\nfour", mine: "one\ntwo\nthree\nfour\nfive" }]);
+    assert.equal(whyUnsaved(w.room.getState().view!, w.unsaved()[0]!), CLOSED);
   });
 
   test("reads nothing it does not know, and leaves it alone", () => {
@@ -626,9 +627,29 @@ describe("two windows of one person", () => {
     a.connect();
     a.answerAll();
     assert.deepEqual([server.notes(), a.unsaved().map((e) => e.parts["actor.notes"])], ["one\ntwo\nthree\nfour", [{ base: "one\ntwo\nthree\nfour", mine: "one\ntwo\nthree\nfour\nfive" }]]);
+    assert.equal(whyUnsaved(a.room.getState().view!, a.unsaved()[0]!), EARLIER);
     settle(a, "mine");
     a.answerAll();
     assert.deepEqual([server.notes(), device.items.size], ["one\ntwo\nthree\nfour\nfive", 0]);
+  });
+
+  test("one that shows the text by an op whose edit was settled elsewhere keeps a copy until the room has it", () => {
+    const server = new Server();
+    const device = new Device();
+    const [a, b] = [new Window(server, device), new Window(server, device)];
+    a.save("one\ntwo\nthree\nfour");
+    a.frozen = true;
+    b.shows();
+    b.waited();
+    settle(b, "mine");
+    [a.frozen, b.frozen] = [false, true];
+    a.shows();
+    a.waited();
+    assert.deepEqual([a.shown(), mineOf(a.unsaved())], ["one\ntwo\nthree\nfour", ["one\ntwo\nthree\nfour"]]);
+    settle(a, "mine");
+    assert.deepEqual(mineOf(device.edits()), ["one\ntwo\nthree\nfour"]);
+    a.answerAll();
+    assert.deepEqual([server.notes(), device.items.size], ["one\ntwo\nthree\nfour", 0]);
   });
 
   test("and what it typed on before it heard of the choice made in the other stays", () => {

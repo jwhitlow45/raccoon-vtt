@@ -2,7 +2,7 @@ import type { EditTarget } from "#shared/edits.ts";
 import { joinPart, partName, samePart, type SavedPart } from "./parts.ts";
 
 /** A part as the editor opened it, as the room holds it now, and as the editor would save it. */
-export type PartNow = { part: SavedPart; base: unknown; now: unknown; mine: unknown };
+type PartNow = { part: SavedPart; base: unknown; now: unknown; mine: unknown };
 
 /**
  * What an open editor says once someone changed the thing it edits, or null

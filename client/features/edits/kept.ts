@@ -136,7 +136,8 @@ const ANSWER_MS = 2_000;
 export const TOO_LONG_TOGETHER = "Together with what was changed meanwhile it is too long. Once the room's version is shorter it can be saved.";
 export const NOT_SENT = "That could not be sent. Check it and try again.";
 export const LOST = "The connection dropped before the room answered. The room does not hold this now.";
-const CLOSED = "The page was closed before the room answered. The room does not hold this now.";
+export const CLOSED = "The page was closed before the room answered. The room does not hold this now.";
+export const EARLIER = "In another window you chose what becomes of an earlier version of this. This is what you typed after it.";
 
 const partsOf = (parts: KeptParts) => Object.entries(parts) as [SavedPart, { base: unknown; mine: unknown }][];
 const partsFrom = (list: readonly (readonly [SavedPart, { base: unknown; mine: unknown }])[]): KeptParts => Object.fromEntries(list);
@@ -217,7 +218,7 @@ const isThere = (room: EditRoom, edit: Pick<KeptEdit, "target" | "parts">): bool
  * already. Null where only its writer can say, since both changed the same
  * thing or the thing is gone. `prefer` is what its writer said.
  */
-export function joinedWith(room: EditRoom, edit: Pick<KeptEdit, "target" | "parts" | "make">, prefer?: Prefer): KeptParts | null {
+function joinedWith(room: EditRoom, edit: Pick<KeptEdit, "target" | "parts" | "make">, prefer?: Prefer): KeptParts | null {
   const out: [SavedPart, { base: unknown; mine: unknown }][] = [];
   if (edit.make && !isThere(room, edit)) return edit.parts;
   for (const [part, { base, mine }] of partsOf(edit.parts)) {
@@ -314,7 +315,10 @@ const differs = (room: EditRoom, edit: Pick<KeptEdit, "target" | "parts">): bool
 function go(kept: KeptEdits, host: EditHost, own: Own, room: EditRoom | null): void {
   const { edit } = own;
   kept.own.set(edit.id, own);
-  const parts = room && joinedWith(room, edit);
+  let parts = room && joinedWith(room, edit);
+  // The page may show it by an op on its way that no edit answers for any more (settled). The room has it once it says so.
+  const { confirmed } = host.room.getState();
+  if (confirmed && parts && isEmpty(parts)) parts = joinedWith((room = confirmed), edit);
   if (!room || !parts || exposed(room, edit)) return ask(kept, host, own);
   if (isEmpty(parts)) return saved(kept, host, own);
   own.joined ||= !edit.make && differs(room, edit);
@@ -411,7 +415,7 @@ function reminted(kept: KeptEdits, host: EditHost, own: Own, ids: ReadonlyMap<st
 
 // ------------------------------------------------------------ what its writer hears
 
-export const joinedText = (name: string): string => `${name} had changed meanwhile. Both changes are saved.`;
+const joinedText = (name: string): string => `${name} had changed meanwhile. Both changes are saved.`;
 export const unsavedText = (edits: readonly KeptEdit[]): string => (edits.length === 1 ? `Not saved: ${edits[0]!.name}. Your version is still here.` : `${edits.length} things you wrote are not saved. They are still here.`);
 
 const MARK = "unsaved-writing";
@@ -470,7 +474,7 @@ export function judge(kept: KeptEdits, host: EditHost): void {
   if (!room) return;
   const landed = ({ edit }: KeptEdits["others"][number]) => kept.closed.has(edit.by) && arrived(room, edit);
   if (kept.others.some(landed)) {
-    kept.others = kept.others.map((e) => (landed(e) ? { ...e, edit: restOf(e.edit) } : e));
+    kept.others = kept.others.map((e) => (landed(e) ? { ...e, edit: { ...restOf(e.edit), why: CLOSED } } : e));
     publish(kept, host);
   }
   for (const edit of unsavedOf(kept.store.getState().edits)) if (holds(room, edit)) drop(kept, host, edit);
@@ -491,7 +495,7 @@ function settled(kept: KeptEdits, host: EditHost, own: Own): void {
   }
   const newer = partsOf(edit.parts).filter(([part, { mine }]) => !samePart(stored!.parts[part]?.mine, mine));
   if (newer.length === 0) for (const save of saves) save.onEnd?.({ kind: "elsewhere" });
-  else ask(kept, host, { ...own, edit: { ...edit, id: uuidv7(), parts: partsFrom(newer.map(([part, { base, mine }]) => [part, { base: stored!.parts[part]?.mine ?? base, mine }])) }, stored: null, n: null, instead: [] });
+  else ask(kept, host, { ...own, edit: { ...edit, id: uuidv7(), parts: partsFrom(newer.map(([part, { base, mine }]) => [part, { base: stored!.parts[part]?.mine ?? base, mine }])) }, stored: null, n: null, instead: [] }, EARLIER);
 }
 
 /**
@@ -594,9 +598,11 @@ export function chosen(room: EditRoom, edit: Pick<KeptEdit, "target" | "parts" |
 /** Settles an edit that asks. A choice is saved as anything typed is, and the question goes once its answer is safe. */
 export function settleEdit(kept: KeptEdits, host: EditHost, edit: KeptEdit, choice: Choice, how: SaveHow = {}): void {
   if (choice === "discard") return drop(kept, host, edit);
-  const room = host.room.getState().view;
-  const parts = room && chosen(room, edit, choice);
-  if (!parts) return;
+  const { view: room, confirmed } = host.room.getState();
+  const shown = room && chosen(room, edit, choice);
+  if (!shown) return;
+  // As in `go`: what this page shows may still be on its way.
+  const parts = isEmpty(shown) && confirmed ? (chosen(confirmed, edit, choice) ?? edit.parts) : shown;
   if (isEmpty(parts)) {
     drop(kept, host, edit);
     return void how.onEnd?.({ kind: "saved", joined: false, edit });
