@@ -408,12 +408,12 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
         return <AttachButton key={id} token={token} onOpen={frame.raiseAttach} />;
       case "detach":
         return <DetachButton key={id} token={token} detach={detach} />;
-      // For the next drag of this token alone, then it turns itself off (canvas/Stage.tsx).
+      // For the next drag of this token alone, then it lets go by itself (canvas/Stage.tsx).
       case "placeFreely":
         return (
-          <TurnOn key={id} on={placingThis} onChange={(on) => placing.setState({ tokenId: on ? token.id : null })}>
-            Place freely
-          </TurnOn>
+          <TurnOnInBar key={id} lit once on={placingThis} onChange={(on) => placing.setState({ tokenId: on ? token.id : null })}>
+            Place freely once
+          </TurnOnInBar>
         );
       // Not a move: nothing walks or pays, so it is a token update, which Undo move takes back.
       case "snapToGrid":

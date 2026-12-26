@@ -175,7 +175,7 @@ The app's Docs page (/docs) lists every written doc. To learn the tools as a DM,
   - Go up or Go down (see Several floors), Undo move (for players), the door and, once the creature has moved on its turn, the switch "Last move uses no Speed" stand together in a row of their own while they apply, over More. What a step of the elevation brings, such as "Last move uses no Speed" or the note that a creature is inside the ground, comes under the Elevation and Size rows where the card grows downward and over them where it grows upward, so quick presses on + or − all land there.
   - Uses shows for the DM and a creature's owners when it has something to spend: Legendary Actions, Legendary Resistance, a recharge or X/Day ability, Regeneration, class resources or spell slots. One tap on Conditions or Uses opens it and the next closes it.
   - A monster whose stat block is still loading holds the button's place, so nothing jumps as it comes.
-  - More holds Elevation and Size with their steps, the token's other images, then Multi-select, Place freely and Locked as switches that say whether they are on, then Light, Attach, Move to floor and Duplicate, and on lines of their own under them All 4 Goblin Warriors and Snap to grid while they apply. Folded, its line names what it holds, and Light first where the token has it.
+  - More holds Elevation and Size with their steps, the token's other images, then Multi-select and Locked as switches that say whether they are on, then Light, Attach, Place freely once, Move to floor and Duplicate, and on lines of their own under them All 4 Goblin Warriors and Snap to grid while they apply. Folded, its line names what it holds, and Light first where the token has it.
   - Delete for the DM, or Dismiss for a companion's player, stands last, at the right. Its first tap asks and says what is lost, and the button that deletes never stands where that tap was.
 - A tap on empty map closes the action bar. Panning, pinching and holding a finger down to ping leave it open.
 - The fight's alerts and a docked action bar share the right of the map without covering each other.
@@ -1152,13 +1152,13 @@ A picture can carry a 3D model, which its creature stands as in Isometric.
   - The server refuses a player's move, seat or Get off that ends past the edge ("a move ends inside the map"), as it refuses a teleport, so a changed page cannot place a token there either.
   - The DM's drops are not held to it, so the DM can still park a token off the map, and the server takes the DM's moves as they are sent.
   - A token that already stands past the edge, because the DM left it there or the scene was made smaller, can still change its height or facing and can be dragged back in, but a player can't move it to another spot past the edge.
-- Hold Alt (Option on a Mac) while you drag a token, or turn on Place freely under More in its bar first, to drop it between squares.
+- Hold Alt (Option on a Mac) while you drag a token, or press Place freely once under More in its bar first, to drop it between squares. The button stays lit until that drag, or until you press it again.
   - It is drawn within 3/8 of a square of its square (1/8 for a token that snaps to half squares, such as a Tiny one), and every rule still counts it in that square, which a dashed outline shows while it is selected, dragged, measured or in an area being aimed.
   - Snap to grid under More, or an ordinary drag to another square, puts it back on the grid.
   - The DM can do this for any token, and a player for any token they may drag, on square scenes only: hex scenes keep creatures on a hex.
   - A placed token stays where it was let go through a reload, an arrow key step, a group drag and Undo, and a screen reader hears "Placed between squares." and a bar named "Bree actions, placed between squares".
   - Players see a token placed this way where it was let go. Nothing about a hidden token reaches their devices.
-  - Layout: Place freely is a switch on its own line, and Snap to grid stands on a line under the token's other buttons, so it moves none of them as it comes and goes.
+  - Layout: Place freely once stands with the token's other buttons, and Snap to grid on a line under them, so it moves none of them as it comes and goes.
 - Distance between two tokens counts from edge to edge, right for their sizes, and includes height. On a hex scene it is the fewest hex steps between any hex of one and any hex of the other.
 - Diagonals follow the room's rule: every square 5 ft (the 2024 rule, and the default), alternating 5 ft and 10 ft, or true distance. Feet per square can change too.
   - On a hex scene every hex is one step, so the rule counts only height there (5-10-5 alternates the vertical feet, true distance reads true height), and the ruler's line says "every hex 5 ft".
@@ -2542,7 +2542,7 @@ On any device. A token that carries others, such as a rider's mount or a holder 
 | Drag a token that carries others | Move it with what it carries, and what those carry. A press in its middle takes it, even on a small token it carries or one that token carries | everyone, with the Select tool |
 | Drag the rider of a controlled mount | Move the mount, the rider riding. So does a drag of a rider that covers its whole mount | everyone, with the Select tool |
 | Drag any other carried token | Move it alone, from nearer its holder's edge than its middle. Dropped on its holder, or within 5 ft of the creature dragging it, it stays attached, and anywhere else it comes loose | everyone, with the Select tool |
-| Place freely, then drag the token | The same, for one drag | everyone, from the token's bar, on a square scene |
+| Place freely once, then drag the token | The same, for one drag | everyone, from the token's bar, on a square scene |
 | Tap a standee again | Pick the one behind it, in isometric | everyone |
 | Touch and hold a roll button | Open its one-roll options after half a second, without rolling. Tap a choice to roll once that way | everyone |
 | Double-tap and hold a roll button with a screen reader | Open its one-roll options. A plain double-tap still rolls | everyone |

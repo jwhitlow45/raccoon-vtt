@@ -161,7 +161,7 @@ export type FreeInput = {
   plan: DropPlan;
   /** Where the lead's node was let go: its drawn top-left, in cells. */
   release: Point;
-  /** Alt held at the drop, or the token bar's Place freely on. A group drag is never free. */
+  /** Alt held at the drop, or the token bar's Place freely once pressed. A group drag is never free. */
   free: boolean;
   /** The viewer may change where the lead is drawn in place: the DM, or an owner who may move it (5.4). */
   inPlace: boolean;

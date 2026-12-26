@@ -296,6 +296,14 @@ describe("what a control says of its state", () => {
     }
   });
 
+  test("a TurnOnInBar for one deed is pressed and no switch, with the look of a lit one", () => {
+    for (const on of [false, true]) {
+      const [once, lit] = [{ once: true } as const, {}].map((own) => html(h(TurnOnInBar, { lit: true, ...own, on, onChange: go, children: "Place freely once" }))) as [string, string];
+      assert.ok(tagOf(once).includes(`aria-pressed="${on}"`) && !tagOf(once).includes("role="), tagOf(once));
+      assert.equal(once.replace(`aria-pressed="${on}"`, `role="switch" aria-checked="${on}"`), lit);
+    }
+  });
+
   test("a quiet Act and a quiet Remove have no box, and a sign before their words", () => {
     for (const [kind, control] of [["actQuiet", h(Act, { quiet: true, icon: "copy", children: "Copy" })], ["removeQuiet", h(Remove, { quiet: true, sign: "dead", asks: "undo", children: "Mark dead", onRemove: go })]] as const) {
       const markup = html(control);

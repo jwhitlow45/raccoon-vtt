@@ -843,11 +843,11 @@ describe("the sheet's rows beside the keys", () => {
       // A roll button's hold, which opens its one-roll options where a tap rolls (docs/design/design-v1-roll-mode-menu.md 7).
       // An ability box's tap and a roll's hold in its list, which open rolls and options a tap on a roll would not (docs/design/design-v1-stat-block-rolls.md 3.3 and 5.1).
       // The swipe back in a panel, a gesture with no mark of its own on screen (lib/backSwipe.ts).
-      // The token bar's Place freely, the touch twin of Alt+drag, which drops one drag between squares (docs/design/design-v1-snap-off.md 4).
+      // The token bar's Place freely once, the touch twin of Alt+drag, which drops one drag between squares (docs/design/design-v1-snap-off.md 4).
       // A room's tap in a dungeon's preview or a wing's ghost, and Add a wing's drag and tap, which a map tap never does elsewhere (dungeon generator phase 3, 7).
       // Between floors' drag of an end and of its corner handle, which a map drag never does elsewhere (docs/design/design-v1-floors.md phase 4, 16).
       // The tap in a number box, which selects the number where a browser places the caret (lib/numberEntry.ts).
-      if (b.device === "pointer") assert.match(b.input, /^(Drag .*(carries|carried|mount)|Drag an end of stairs, a ladder or an opening$|Drag the handle at an open end's corner$|Place freely, then drag the token$|Tap a standee again$|Double-tap Undo or Redo$|Touch and hold a roll button$|Double-tap and hold a roll button with a screen reader$|Tap, hold or right-click an ability box in a stat block$|Touch and hold or right-click a roll in an ability's rolls$|Swipe right in a panel$|Tap a room in the preview or the wing's ghost$|Drag in Add a wing$|Tap a wall in Add a wing$|Tap a number box$)/, b.id);
+      if (b.device === "pointer") assert.match(b.input, /^(Drag .*(carries|carried|mount)|Drag an end of stairs, a ladder or an opening$|Drag the handle at an open end's corner$|Place freely once, then drag the token$|Tap a standee again$|Double-tap Undo or Redo$|Touch and hold a roll button$|Double-tap and hold a roll button with a screen reader$|Tap, hold or right-click an ability box in a stat block$|Touch and hold or right-click a roll in an ability's rolls$|Swipe right in a panel$|Tap a room in the preview or the wing's ghost$|Drag in Add a wing$|Tap a wall in Add a wing$|Tap a number box$)/, b.id);
       if (b.device !== "mouse") continue;
       // A mouse row names a key, or a button other than the left one, or the trackpad's pinch, which arrives as Ctrl and the wheel.
       // And the side panel edge's double-click, which nothing on screen marks, as nothing marks the swipe back (docs/design/design-v1-panel-size.md 6).
@@ -878,7 +878,7 @@ describe("the sheet's rows beside the keys", () => {
       "Drag a token that carries others",
       "Drag the rider of a controlled mount",
       "Drag any other carried token",
-      "Place freely, then drag the token",
+      "Place freely once, then drag the token",
       "Click a standee again",
       "Touch and hold a roll button",
       "Double-tap and hold a roll button with a screen reader",

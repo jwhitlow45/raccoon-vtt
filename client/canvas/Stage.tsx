@@ -1011,7 +1011,7 @@ export function MapStage(props: {
   }, [allTokens, scene.id]);
   const tokensById = useMemo(() => new Map(tokens.map((t) => [t.id, t])), [tokens]);
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
-  // Place freely is for the next drag of its token: a tool change, a selection change or a scene change ends it (docs/design/design-v1-snap-off.md 4).
+  // Place freely once is for the next drag of its token: a tool change, a selection change or a scene change ends it (docs/design/design-v1-snap-off.md 4).
   const selectionKey = selectedIds.join(" ");
   useEffect(
     () => () => {
@@ -2062,7 +2062,7 @@ export function MapStage(props: {
     const dragLine = scope.get(dragLineSlot);
     /**
      * Whether the drag drops between squares now (docs/design/design-v1-snap-off.md 4):
-     * Alt held, or Place freely on for the pressed token, on a lone drag of
+     * Alt held, or Place freely once on for the pressed token, on a lone drag of
      * the token itself on a square scene. A group, and a mount a rider's
      * drag moves, keep to the grid. The drag label's line says which.
      */
@@ -2076,7 +2076,7 @@ export function MapStage(props: {
       if (dragLine.getState().line !== line) dragLine.setState({ line });
       return free;
     };
-    /** Place freely is for one drag: any drag ends it, and so does a cancel. */
+    /** Place freely once is for one drag: any drag ends it, and so does a cancel. */
     const endPlacing = () => {
       if (placing.getState().tokenId !== null) placing.setState({ tokenId: null });
       if (dragLine.getState().line !== null) dragLine.setState({ line: null });
@@ -2267,7 +2267,7 @@ export function MapStage(props: {
           if (member && n) followers.push({ token: member, node: n });
         }
         dragRef.current = { node, tokenId: token.id, pressed: token, cancelled: false, refused: false, outgoing: null, followers, homes: [], ...parts };
-        // Place freely waits for its own token's drag: a drag of another token ends it.
+        // Place freely once waits for its own token's drag: a drag of another token ends it.
         if (placing.getState().tokenId !== null && placing.getState().tokenId !== token.id) endPlacing();
         if (parts.refusal) {
           uiRef.current.notify(parts.refusal);
@@ -2365,7 +2365,7 @@ export function MapStage(props: {
           return;
         }
         const leadNode = drag.lead.id === token.id ? node : offsetNode(node, drag.pressed, drag.lead);
-        // Alt read at the drop, then Place freely spent on it.
+        // Alt read at the drop, then Place freely once spent on it.
         const free = freeNow(drag);
         const lead = drag.lead;
         const inPlace = linksRef.current.role === "dm" || (ownsTokenRef.current(lead) && !lead.locked);

@@ -43,7 +43,7 @@ type DragNode = { x(): number; y(): number; position(p: Point): void };
 
 /**
  * How a drop is let go (docs/design/design-v1-snap-off.md 6.4): `free` while
- * Alt is held or the token bar's Place freely is on, and `inPlace` where the
+ * Alt is held or the token bar's Place freely once is pressed, and `inPlace` where the
  * viewer may change where the lead is drawn without a move, the DM or an
  * owner who may move it.
  */

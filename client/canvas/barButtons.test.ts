@@ -17,8 +17,8 @@ describe("the card's rows", () => {
     assert.deepEqual(barButtons({ ...DM, uses: "yes", undoMove: true, movedThisTurn: true, light: true, floors: true, allOfKind: true, attach: ["attach"], placeFreely: true, snapToGrid: true }), {
       passing: ["undoMove", "countLeg"],
       play: ["conditions", "uses", "roll", "hidden"],
-      switches: ["multiSelect", "placeFreely", "locked"],
-      deeds: ["light", "attach", "moveToFloor", "duplicate", "allOfKind", "snapToGrid"],
+      switches: ["multiSelect", "locked"],
+      deeds: ["light", "attach", "placeFreely", "moveToFloor", "duplicate", "allOfKind", "snapToGrid"],
       away: "delete",
     });
   });
@@ -45,7 +45,7 @@ describe("the card's rows", () => {
     assert.deepEqual(barButtons(NOTHING), { passing: [], play: [], switches: ["multiSelect"], deeds: [], away: null });
     assert.deepEqual(barButtons({ ...NOTHING, undoMove: true, movedThisTurn: true, door: true, light: true, companion: true, uses: "yes" }), { passing: ["undoMove"], play: [], switches: ["multiSelect"], deeds: [], away: null });
     // A player who may move another's token may place it, attach it, or let it go, without owning it.
-    assert.deepEqual(barButtons({ ...NOTHING, placeFreely: true, attach: ["attach"] }), { passing: [], play: [], switches: ["multiSelect", "placeFreely"], deeds: ["attach"], away: null });
+    assert.deepEqual(barButtons({ ...NOTHING, placeFreely: true, attach: ["attach"] }), { passing: [], play: [], switches: ["multiSelect"], deeds: ["attach", "placeFreely"], away: null });
   });
 
   test("whatever comes and goes stands after the row a turn needs, so Conditions and Hide never move for it, nor Roll over them", () => {

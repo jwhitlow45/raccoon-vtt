@@ -1173,7 +1173,7 @@ export const BEHAVIORS: readonly Behavior[] = [
     device: "pointer",
   },
   // The token bar's one-drag toggle (docs/design/design-v1-snap-off.md 4): canvas/TokenActionBar.tsx and the placeFreelySlot in state/store.ts.
-  { id: "placeFreely", input: "Place freely, then drag the token", does: "The same, for one drag", roles: EVERYONE, when: "from the token's bar, on a square scene", device: "pointer" },
+  { id: "placeFreely", input: "Place freely once, then drag the token", does: "The same, for one drag", roles: EVERYONE, when: "from the token's bar, on a square scene", device: "pointer" },
   ...(isoOffered ? VIEW_BEHAVIORS : []),
 
   // A roll button's one-roll options (docs/design/design-v1-roll-mode-menu.md 3): features/dice/useRollModeMenu.tsx and rollPress.ts. The keys are each surface's own, below.

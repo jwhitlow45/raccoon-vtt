@@ -50,7 +50,7 @@ import { crossWide, EMPTY_EPHEMERAL, INITIAL_LOCAL, MAX_REFUSED, withoutBelow, w
 export type { PendingOp } from "./types.ts";
 
 /**
- * The token bar's Place freely (docs/design/design-v1-snap-off.md 4): the
+ * The token bar's Place freely once (docs/design/design-v1-snap-off.md 4): the
  * token whose next drag drops between squares, or null. Per device and never
  * stored, so it lives beside the room's local state in the Room's scope, and
  * the canvas (canvas/Stage.tsx) turns it off after that drag, a drag of

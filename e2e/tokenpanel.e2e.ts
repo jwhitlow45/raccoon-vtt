@@ -71,8 +71,9 @@ panelFile(null, () => {
     assert.equal(await goblin.locator('[data-bar-row="deeds"]').count(), 0, "More starts open");
     await steadyAboveSize(goblin, "a docked window");
     // Attach opens its list of what it can ride, carry or drag (docs/design/design-v1-attach.md 4.1). Snap to grid is there only while a token stands between squares, which this one does not (docs/design/design-v1-snap-off.md 4).
-    assert.deepEqual(await names("deeds"), ["Attach", "Duplicate"]);
-    for (const name of ["Multi-select", "Place freely", "Locked"]) assert.equal(await goblin.getByRole("switch", { name, exact: true }).getAttribute("aria-checked"), "false", `${name} is a switch, off`);
+    assert.deepEqual(await names("deeds"), ["Attach", "Place freely once", "Duplicate"]);
+    assert.equal(await goblin.getByRole("button", { name: "Place freely once", exact: true }).getAttribute("aria-pressed"), "false", "it holds for one drag, so it is no switch");
+    for (const name of ["Multi-select", "Locked"]) assert.equal(await goblin.getByRole("switch", { name, exact: true }).getAttribute("aria-checked"), "false", `${name} is a switch, off`);
     const [duplicate, away] = [await rectOf(goblin.getByRole("button", { name: "Duplicate", exact: true })), await rectOf(goblin.getByRole("button", { name: /^Delete/ }))];
     assert.ok(away.top >= duplicate.bottom && away.left > duplicate.left, "Delete stands last, at the right");
     await shots.take(dm, "tokenpanel-dm-goblin-bar");

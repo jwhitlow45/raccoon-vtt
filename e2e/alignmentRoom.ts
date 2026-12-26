@@ -1425,7 +1425,7 @@ async function dmScreens(sweep: Sweep, page: Page, size: Size, scale: number): P
     await escapeAll(page);
   } else await sweep.missing(page, "window-goblin", "a tap on the goblin opened no window");
 
-  // Snap off (docs/design/design-v1-snap-off.md 9): a placed token's bar gains Snap to grid, and Place freely is a switch that is on. Both are under More. The mule carries nothing that would take the tap, and the outline is canvas, which no DOM check reads.
+  // Snap off (docs/design/design-v1-snap-off.md 9): a placed token's bar gains Snap to grid, and Place freely once is pressed. Both are under More. The mule carries nothing that would take the tap, and the outline is canvas, which no DOM check reads.
   await ops.send({ t: "token.update", tokenId: run.ids.mule, patch: { drawnAt: { x: 8.25, y: 7.75 } } });
   await waitFor("the mule drawn off its square", () => (dmSocket.state?.tokens[run.ids.mule]?.nudge ? true : null));
   try {
@@ -1435,13 +1435,13 @@ async function dmScreens(sweep: Sweep, page: Page, size: Size, scale: number): P
     await escapeAll(page);
     const placed = await selectToken(page, "Pack mule", { x: 8, y: 8 });
     if (placed) {
-      const place = await barControl(placed, "Place freely");
+      const place = await barControl(placed, "Place freely once");
       const snap = placed.getByRole("button", { name: "Snap to grid", exact: true });
-      if ((await place.count()) === 0 || (await snap.count()) === 0) await sweep.missing(page, "snapoff-snap-row", "the bar of a placed mule has no Place freely or no Snap to grid");
+      if ((await place.count()) === 0 || (await snap.count()) === 0) await sweep.missing(page, "snapoff-snap-row", "the bar of a placed mule has no Place freely once or no Snap to grid");
       else {
         await sweep.measure(page, "snapoff-snap-row", placed);
         await place.click();
-        await waitFor("Place freely on", async () => ((await place.getAttribute("aria-checked")) === "true" ? true : null), SHOWS_MS);
+        await waitFor("Place freely once pressed", async () => ((await place.getAttribute("aria-pressed")) === "true" ? true : null), SHOWS_MS);
         await sweep.measure(page, "snapoff-pressed-row", placed);
         await pressSettled();
         await place.click();

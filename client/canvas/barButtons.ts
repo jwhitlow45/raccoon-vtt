@@ -116,11 +116,12 @@ export function barButtons(input: BarButtonInput): BarRows {
   // At the right end, where the thumb just acted, and after everything else, since it comes and goes with the turn (docs/design/design-v1-qol.md 3, Q6).
   if (!dm && owner && input.endTurn) play.push("endTurn");
   const switches: BarButtonId[] = ["multiSelect"];
-  if (input.placeFreely) switches.push("placeFreely");
   if (dm) switches.push("locked");
   const deeds: BarButtonId[] = [];
   if (plays && input.light) deeds.push("light");
   deeds.push(...input.attach);
+  // For one drag, so it is pressed like a deed and no switch.
+  if (input.placeFreely) deeds.push("placeFreely");
   if (dm && input.floors) deeds.push("moveToFloor");
   if (dm) deeds.push("duplicate");
   // The group it selects then has its own Conditions, Roll and Save (docs/design/design-v1-qol.md 3, Q7).
