@@ -847,6 +847,25 @@ describe("two windows of one person", () => {
     }
   });
 
+  test("and also where the room changes again before the page knows that the window closed", () => {
+    const server = new Server();
+    const a = new Window(server);
+    a.save("one\ntwo");
+    a.save(START);
+    a.lands();
+    a.close();
+    const b = new Window(server, a.device);
+    server.write("one\nTWO");
+    b.hear();
+    b.look();
+    assert.deepEqual(b.unsaved(), [], "that window may only sleep");
+    b.waited();
+    assert.deepEqual(mineOf(b.unsaved()), [START]);
+    settle(b, "mine");
+    b.answerAll();
+    assert.deepEqual([server.notes(), b.unsaved(), b.device.items.size], ["one\nTWO\nthree", [], 0]);
+  });
+
   test("and keeps it too where a choice of something else leaves it as the room has it", () => {
     const server = new Server();
     const device = new Device();

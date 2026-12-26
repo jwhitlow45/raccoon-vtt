@@ -614,10 +614,12 @@ function judge(kept: KeptEdits, host: EditHost): void {
   if (!room) return;
   if (kept.others.length > 0) {
     kept.others = kept.others.map((e) => {
-      if (!kept.closed.has(e.edit.by) || !arrived(room, e.edit)) return e;
+      if (!arrived(room, e.edit)) return e;
+      // Also of a window that may only sleep: the room may have changed again by the time it is known to be closed, and only then is any of this shown.
       kept.chosen.delete(e.edit.id);
-      markLanded(kept, e);
-      return leftOf(e);
+      const left = leftOf(e);
+      if (!isEmpty(left.edit.parts)) markLanded(kept, e);
+      return left;
     });
     publish(kept, host);
   }
