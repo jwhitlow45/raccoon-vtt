@@ -119,6 +119,17 @@ async function applyAtFoot(footer: Locator, where: string): Promise<void> {
   assert.ok(at.room > 20, `${where}: the rows fill the pane, ${at.room} px short of Apply, so this step tests nothing`);
 }
 
+/** A foot with too little of its page over it to stay: out of view at the page's top, and whole in view at its end. */
+async function atPageEnd(apply: Locator, where: string): Promise<void> {
+  const pane = apply.locator("xpath=ancestor::*[@data-pane-body][1]");
+  await waitFor(`${where}: the foot lets go`, async () => (await apply.locator("xpath=ancestor::div[@data-foot][1]").evaluate((el) => (globalThis as unknown as Win).getComputedStyle(el as unknown as El).position)) !== "sticky" || null, 5_000);
+  await pane.evaluate((el) => void ((el as unknown as El).scrollTop = 0));
+  const [at, box] = [(await apply.boundingBox())!, (await pane.boundingBox())!];
+  assert.ok(at.y + at.height > box.y + box.height, `${where}: the page is short enough to show Apply, so this step tests nothing`);
+  await pane.evaluate((el) => void ((el as unknown as El).scrollTop = (el as unknown as El).scrollHeight));
+  await wholeIn(pane, { Apply: apply }, where);
+}
+
 async function flushWhenShort(footer: Locator, where: string): Promise<void> {
   const at = await restsAt(footer);
   assert.ok(at.short, `${where}: the content fills the pane, ${at.over}, so this step tests nothing`);
@@ -312,10 +323,13 @@ describe("raccoon-vtt: sticky footers sit on their pane's foot", { timeout: 600_
     const damage = dice.getByLabel("Damage", { exact: true });
     await damage.fill("10");
     await damage.blur();
-    await dm.setViewportSize({ width: 1280, height: 600 });
     try {
       const apply = dice.getByRole("button", { name: /^Apply/ }).first();
       await apply.waitFor();
+      // Half of a low window's side panel is no room for a foot over 200 px of rows (components/kinds/ActionRow.tsx Foot).
+      await dm.setViewportSize({ width: 1280, height: 600 });
+      await atPageEnd(apply, "the group save in half of a low side panel");
+      await dm.setViewportSize({ width: 1280, height: 1000 });
       const foot = apply.locator("xpath=ancestor::div[@data-foot][1]");
       await footAt(foot);
       await shots.take(dm, "stickyfoot-group-save");
@@ -325,7 +339,7 @@ describe("raccoon-vtt: sticky footers sit on their pane's foot", { timeout: 600_
     }
   });
 
-  test("fe15-foot-2. a group save with few creatures has Apply at the foot of a tall pane, opened from Dice and from Areas, and in view at the foot of a resting phone sheet", async () => {
+  test("fe15-foot-2. a group save with few creatures has Apply at the foot of a tall pane, opened from Dice and from Areas, and on a resting phone sheet in view at its foot where 200 px of the page stay over it, else at the page's end", async () => {
     const applyFoot = (root: Locator) => root.getByRole("button", { name: /^Apply/ }).first().locator("xpath=ancestor::div[@data-foot][1]");
     // Step 3's save, still open in Dice.
     await dm.setViewportSize({ width: 1280, height: 2000 });
@@ -333,7 +347,7 @@ describe("raccoon-vtt: sticky footers sit on their pane's foot", { timeout: 600_
     await applyFoot(dice).waitFor();
     await shots.take(dm, "fe15-foot-2-dice");
     await applyAtFoot(applyFoot(dice), "the group save in Dice");
-    // The same save on a phone's sheets, at rest.
+    // The same save on a phone's sheets, at rest. The two lower ones leave under 200 px of the page over the foot, so it stands at the page's end there.
     for (const view of [{ width: 390, height: 844 }, { width: 375, height: 667 }, { width: 320, height: 568 }]) {
       await dm.setViewportSize(view);
       const sheet = dm.locator('dialog[data-rvtt-sheet][aria-label="Dice"]');
@@ -346,9 +360,12 @@ describe("raccoon-vtt: sticky footers sit on their pane's foot", { timeout: 600_
         return null;
       });
       await applyFoot(sheet).waitFor();
-      await flush(applyFoot(sheet), `the group save in Dice at ${view.width} x ${view.height}`);
-      const [apply, box] = [(await sheet.getByRole("button", { name: /^Apply/ }).first().boundingBox())!, (await sheet.boundingBox())!];
-      assert.ok(apply.y >= box.y && apply.y + apply.height <= box.y + box.height, `Apply is out of view at ${view.width} x ${view.height}`);
+      const apply = sheet.getByRole("button", { name: /^Apply/ }).first();
+      if (view.height < 800) await atPageEnd(apply, `the group save in Dice at ${view.width} x ${view.height}`);
+      else {
+        await flush(applyFoot(sheet), `the group save in Dice at ${view.width} x ${view.height}`);
+        await wholeIn(sheet, { Apply: apply }, `the group save in Dice at ${view.width} x ${view.height}`);
+      }
       await shots.take(dm, `fe15-foot-2-dice-${view.width}`);
       await sheet.getByRole("button", { name: "Close Dice" }).click();
     }
