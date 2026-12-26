@@ -818,6 +818,8 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     await pickTool(dm, "Select");
 
     // A select-only draft: Make a companion's Belongs to, on a goblin's Token panel.
+    // The label's sheet has moved the map up, and the goblin may lie under the top bar.
+    await pressFit(dm);
     await touchTap(dmCdp, dm, await cellPoint(dm, { x: 6, y: 3 }));
     await dm.getByRole("dialog", { name: "Goblin 1 actions" }).waitFor();
     sheet = await openPanel(dm, "Token");
