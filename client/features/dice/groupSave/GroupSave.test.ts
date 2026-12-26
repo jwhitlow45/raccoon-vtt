@@ -491,6 +491,20 @@ test("a page that can no longer be checked drops a refused request's note, which
   assert.ok(!drawPage(page, [], "open", { check: "unavailable", notice: OUTCOME_UNAVAILABLE }).includes(says));
 });
 
+test("with nobody on the page the roll button, All fail and All pass are off, and the reason stands in the foot beside that button", () => {
+  const says = "Select the creatures it hits, or place an area from it.";
+  const empty: Page = { ...damagePage("1d6 fire"), test: { kind: "save", ability: "dex" }, dc: 13, rows: [], source: { kind: "selection", tokenIds: [] } };
+  const markup = drawPage(empty);
+  for (const name of ["All fail", "All pass", "Freeze the rows and roll damage"]) {
+    const tag = buttonTag(markup, name);
+    assert.match(tag, /aria-disabled="true"/, name);
+    assert.doesNotMatch(tag, / disabled=""/, `${name} keeps the focus, so its reason is heard`);
+  }
+  const foot = markup.slice(markup.indexOf("data-foot"));
+  assert.ok(foot.includes(`>${says}<`) && foot.indexOf(says) < foot.indexOf("Freeze the rows and roll damage"), "in the foot's line, over the button");
+  assert.ok(!drawPage({ ...empty, ...damagePage("1d6 fire") }).includes(says));
+});
+
 test("a page that can no longer be checked draws All fail, All pass, the damage, its Roll again, On a pass and Add a condition locked, as an applied page does", () => {
   // A damage-only page reopens in setup, so its outcome is open without a tap on Edit.
   const page: Page = { ...damagePage("1d6 fire"), damage: { tag: "damage", state: "committed", amounts: [4] } };

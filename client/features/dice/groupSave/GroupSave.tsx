@@ -719,18 +719,18 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   // Dice in the Damage field roll with the saves, in one press (docs/design/design-v1-qol.md 3, Q8). A damage line already rolled, or brought by a player's ask, stays.
   const withDamage = page.phase === "setup" && page.damage === null && groupDamageInvocation(page, view).rolls.length > 0;
   const setupWords = withDamage ? withDamageWords(rollWords(shown)) : rollWords(shown);
+  const nobody = rows.length === 0 ? "Select the creatures it hits, or place an area from it." : undefined;
   const rowList = (
     <div role="group" aria-label="Creatures" style={{ display: "grid", gap: theme.space(1) }}>
       {/* The count takes the line's spare room. Where the two boxes do not fit beside it they go under it as a pair, so neither stands alone under the other. */}
       <div style={{ display: "flex", alignItems: "center", gap: theme.space(2), flexWrap: "wrap" }}>
         <span style={{ fontWeight: theme.weight.strong, flex: "999 1 0%", fontVariantNumeric: "tabular-nums" }}>{page.phase === "setup" && page.test.kind !== "none" ? creatureCount(rows.length) : count}</span>
         <Line>
-          <Act onClick={() => update(rows.reduce((p, r) => (stateOf(p, r).mark === "skip" && r.skip ? p : mark(p, r.holder, "fail")), { ...pageRef.current, rows } as Page))}>All fail</Act>
-          <Act onClick={() => update(rows.reduce((p, r) => (stateOf(p, r).mark === "skip" && r.skip ? p : mark(p, r.holder, "pass")), { ...pageRef.current, rows } as Page))}>All pass</Act>
+          <Act why={nobody} onClick={() => update(rows.reduce((p, r) => (stateOf(p, r).mark === "skip" && r.skip ? p : mark(p, r.holder, "fail")), { ...pageRef.current, rows } as Page))}>All fail</Act>
+          <Act why={nobody} onClick={() => update(rows.reduce((p, r) => (stateOf(p, r).mark === "skip" && r.skip ? p : mark(p, r.holder, "pass")), { ...pageRef.current, rows } as Page))}>All pass</Act>
         </Line>
       </div>
       {tooMany ? <Note tone="error">At most 100 creatures in one group save.</Note> : null}
-      {rows.length === 0 ? <Note>Select the creatures it hits, or place an area from it.</Note> : null}
       {rows.map((row) => (
         <GroupRow
           key={row.holder}
@@ -782,7 +782,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   const goal = () => {
     if (page.phase === "setup" && page.test.kind !== "none")
       return (
-        <GroupRollButton main source={JSON.stringify([rollContext, rows.map((r) => [r, stateOf(shown, r)]), serverRolls(rows), panel.adv, panel.dis, panel.secret, withDamage])} name={setupWords} capability={{ d20: hasServerRoll, visibility: hasServerRoll ? "selectable" : "request", batch: true, manual: { mode: presses.mode } }} valid={() => pageRef.current.phase === "setup" && !offScene} busy={loading} busyWords="Loading the stat blocks" disabled={frozen || offScene || rows.length === 0 || tooMany || bound !== null} onRoll={(override) => {
+        <GroupRollButton main source={JSON.stringify([rollContext, rows.map((r) => [r, stateOf(shown, r)]), serverRolls(rows), panel.adv, panel.dis, panel.secret, withDamage])} name={setupWords} capability={{ d20: hasServerRoll, visibility: hasServerRoll ? "selectable" : "request", batch: true, manual: { mode: presses.mode } }} valid={() => pageRef.current.phase === "setup" && !offScene} busy={loading} busyWords="Loading the stat blocks" disabled={frozen || offScene || tooMany || bound !== null} why={nobody} onRoll={(override) => {
           // The damage goes only once the saves did, so a refused roll leaves both for the DM's next press.
           if (startRoll(undefined, override) && withDamage) rollDamage(override);
         }}>
@@ -814,7 +814,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
     <span role="alert" style={{ color: theme.color.dangerText }}>
       {ask.words}
     </span>
-  ) : null;
+  ) : (nobody ?? null);
   const discards = (page.phase !== "applying" && page.phase !== "applied") || stranded;
 
   return (
@@ -1364,12 +1364,12 @@ function groupSeen(dcShown: boolean, hasDc: boolean, resultShown: boolean): stri
 }
 
 /** A roll of this page with its menu of one-roll choices: an Act, or `main` for what the page is for. */
-function GroupRollButton(props: { main?: boolean; source: string; name: string; capability: RollModeCapability; valid(): boolean; onRoll(override?: RollModeOverride): void; disabled?: boolean; busy?: boolean; busyWords?: string; title?: string; children: string }) {
+function GroupRollButton(props: { main?: boolean; source: string; name: string; capability: RollModeCapability; valid(): boolean; onRoll(override?: RollModeOverride): void; disabled?: boolean; why?: string; busy?: boolean; busyWords?: string; title?: string; children: string }) {
   const { main, source, name, capability, valid, onRoll, busy = false, busyWords = "Rolling", ...button } = props;
   const room = useRoomStore();
   const viewing = useRoomView((s) => s.sceneId);
   const liveView = useRoomView((s) => s.view);
-  const binding = useRollModeMenu({ source: `${viewing}|${source}`, name, capability, dm: true, disabled: button.disabled || busy, valid: () => room.getState().connection === "open" && room.getState().sceneId === viewing && room.getState().view === liveView && valid(), onTap: () => onRoll(), onRoll });
+  const binding = useRollModeMenu({ source: `${viewing}|${source}`, name, capability, dm: true, disabled: button.disabled || busy || button.why !== undefined, valid: () => room.getState().connection === "open" && room.getState().sceneId === viewing && room.getState().view === liveView && valid(), onTap: () => onRoll(), onRoll });
   const own = { ...button, ...binding.kindProps, busy, busyWords, "aria-describedby": binding.describe() };
   return (
     <>

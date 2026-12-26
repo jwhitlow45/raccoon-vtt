@@ -649,7 +649,8 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     const groupSave = sheet.locator("[data-roll-options]").getByRole("button", { name: "Group save, DC 13 DEX" });
     await groupSave.scrollIntoViewIfNeeded();
     await groupSave.tap();
-    await sheet.getByText("Select the creatures it hits, or place an area from it.").waitFor();
+    // Off, a button repeats the reason for a screen reader, so the words a finger reads are the foot's.
+    await sheet.locator("[data-foot]").getByText("Select the creatures it hits, or place an area from it.").filter({ visible: true }).waitFor();
     await sheet.getByText("From Fire Breath: Dexterity save, DC 13", { exact: false }).waitFor();
     await sheet.getByRole("button", { name: "Close Dice" }).tap();
     await sheet.waitFor({ state: "hidden" });
