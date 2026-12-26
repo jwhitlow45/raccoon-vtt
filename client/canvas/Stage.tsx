@@ -7,6 +7,7 @@ import { flushSync } from "react-dom";
 import { Layer, Stage } from "react-konva";
 import { DEFAULT_SETTINGS, type RoomState, type Scene, type Token } from "#shared/model.ts";
 import { holderOf as linkedHolder, linkHolds } from "#shared/rules/attach.ts";
+import { playersSee } from "#shared/rules/floors.ts";
 import { labelBox } from "#shared/rules/labels.ts";
 import { isHex, sceneGrid } from "#shared/rules/grid.ts";
 import { drawnSpot } from "#shared/rules/nudge.ts";
@@ -102,7 +103,7 @@ import type { DragMember, OutgoingDrag } from "../state/socket.ts";
 import { settleFollowers } from "./dropSettle.ts";
 import { barChrome, barDockSlot, clearAnchor, DOCK_MIN_WIDTH, keepsOpening, restingBar, stripSqueezed, windowCover, type BarSubject } from "./barDock.ts";
 import { clearBeforeFloor, clearMap, clearMiddle, drawnSize, frameCamera, readableCell, type Cover } from "./clearMap.ts";
-import { firstBoard, firstSight, goesOut, openlyPartys, openlySeen, opensOn, type FirstSight, type Opens, type Outgoing } from "./firstSight.ts";
+import { firstBoard, firstSight, goesOut, openlyPartys, openlySeen, opensOn, partyElsewhere, type FirstSight, type Opens, type Outgoing } from "./firstSight.ts";
 import { focusOnToken } from "./firstView.ts";
 import { footAnchor, headAnchor } from "./anchors.ts";
 import { acrossFirst, fitClear, fitScene, fitUnder, holdViewStill, openFirst, refitAcrossView, refitted, screenHeld, SETTLE_MS, settleNow, type Board, type Fit, type Lent, type Settle } from "./sceneCamera.ts";
@@ -721,7 +722,13 @@ export function MapStage(props: {
   gripsRef.current = (from, to, grip, viewport, keep) => {
     // Raised ground only ever lets a map go further out, so the players' is read once the zoom is past the end it has without any.
     const least = grip.factor === 1 || grip.others.scale * grip.factor >= farthestOver(viewport, 0) ? MIN_SCALE : farthest(viewport, true);
-    return ownView.grips(placeRef.current({ camera: from, viewport, view: shownRef.current }), to, grip, least, keep);
+    const live = { camera: from, viewport, view: shownRef.current };
+    // Nothing goes out of a map nobody has moved on a floor the players see only for want of anyone of the party in the scene. The whole room is read for it, since they can stand on another floor.
+    const nobody = () => {
+      const { view } = store.getState();
+      return shared && view !== null && playersSee(view, scene.id) && goesOutRef.current(live, { seen: true, elsewhere: partyElsewhere(view, scene.id), spot: null, all: false }) === null;
+    };
+    return ownView.grips(placeRef.current(live), to, grip, least, keep, nobody);
   };
   useEffect(() => {
     // Without a creature of the party's the others see the whole map until a hand moves this one, and from there on what lies in its middle at a readable zoom, as here.

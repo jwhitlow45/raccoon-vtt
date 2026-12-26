@@ -58,9 +58,9 @@ const run = {
   otherRoomName: `E2E display other ${new Date().toISOString().slice(0, 19)}`,
 };
 
-/** The display's camera, from Konva's own stage. */
-async function tvCamera(): Promise<{ x: number; y: number; scale: number; width: number; height: number } | null> {
-  return tv.evaluate(() => {
+/** The camera of a page's map, the display's unless told otherwise, from Konva's own stage. */
+async function mapCamera(page = tv): Promise<{ x: number; y: number; scale: number; width: number; height: number } | null> {
+  return page.evaluate(() => {
     const konva = (globalThis as unknown as { Konva?: { stages: { x(): number; y(): number; scaleX(): number; width(): number; height(): number }[] } }).Konva;
     const stage = konva?.stages[0];
     return stage ? { x: stage.x(), y: stage.y(), scale: stage.scaleX(), width: stage.width(), height: stage.height() } : null;
@@ -84,7 +84,7 @@ async function waitForTvOn(view: () => View | null, what: string): Promise<void>
   try {
     await waitFor(what, async () => {
       const v = view();
-      const cam = await tvCamera();
+      const cam = await mapCamera();
       if (!v || !cam) return (seen = `view ${JSON.stringify(v)}, camera ${JSON.stringify(cam)}`) && null;
       const cx = (cam.width / 2 - cam.x) / cam.scale;
       const cy = (cam.height / 2 - cam.y) / cam.scale;
@@ -96,6 +96,14 @@ async function waitForTvOn(view: () => View | null, what: string): Promise<void>
   } catch (err) {
     throw new Error(`${(err as Error).message}: ${seen}`);
   }
+}
+
+/** That the display's view is the DM's own map: the ground in the middle of the DM's screen, and as much around it. */
+async function assertDmsOwn(view: View): Promise<void> {
+  const own = await mapCamera(dm);
+  assert.ok(own);
+  const at = { x: (own.width / 2 - own.x) / own.scale, y: (own.height / 2 - own.y) / own.scale, w: own.width / own.scale, h: own.height / own.scale };
+  for (const side of ["x", "y", "w", "h"] as const) assert.ok(Math.abs(view[side] - at[side]) < 0.05, `the display got ${JSON.stringify(view)} of a map at ${JSON.stringify(at)}`);
 }
 
 /** A picture in one color, wider than tall as most handouts are. */
@@ -251,8 +259,10 @@ describe("raccoon-vtt table display run", { timeout: 180_000 }, () => {
       await dm.mouse.wheel(0, -240);
       await dm.waitForTimeout(150);
     }
+    // With nobody of the party in the scene the DM's zoom alone takes the display along.
     await waitForTvOn(lastView, "the display on the DM's view");
     const before = lastView()!;
+    await assertDmsOwn(before);
 
     const frames = tvSocket.received.length;
     await tv.reload();
@@ -277,6 +287,7 @@ describe("raccoon-vtt table display run", { timeout: 180_000 }, () => {
       const after = tvSocket.received.slice(frames).some((f) => f.includes('"k":"view"'));
       return after ? lastView() : null;
     }, "the display on the DM's view after the pause");
+    await assertDmsOwn(lastView()!);
     await shots.take(tv, "display-follows-after-pause");
   });
 

@@ -25,9 +25,10 @@ export type Standing = { floor: string | null; live: Live; stood: Camera; middle
  * `cam` on the ground as this screen draws it, and `out` on the ground every
  * player knows, for what goes out of a DM's map. In Isometric the ground's
  * height moves a camera, and the DM's holds what lies under the fog.
- * `whole` says that it shows all of the floor.
+ * `whole` says that it shows all of the floor, and `first` is a scene's first
+ * view, with the tokens it centers where it does (canvas/firstView.ts).
  */
-export type Worked = { cam: Camera; out: Camera; whole?: boolean };
+export type Worked = { cam: Camera; out: Camera; whole?: boolean; first?: { bodies?: readonly unknown[] } };
 
 /**
  * What moves the map for the screens that follow a DM as well. Every other
@@ -60,6 +61,9 @@ export function inView(live: Live, clear: Insets, view: View): Live {
   const at = focusFromStage(live, clear);
   return { view, viewport: live.viewport, camera: cameraForView(live.viewport, toView(view, at), at.zoom, clear) };
 }
+
+/** Whether a camera is a scene's first view that centers no token, so that its middle tells of none. */
+const centersNobody = (to: Worked | Camera) => "cam" in to && to.first !== undefined && !to.first.bodies;
 
 /** A camera on a floor, in the view shown. */
 type Spot = { floor: string; camera: Camera };
@@ -99,6 +103,8 @@ export class OwnView {
   #told: { floor: string; at: Point; zoom: number } | null = null;
   /** How far the others are from the DM's own middle since the view was switched (turns), or null where nothing keeps them from it. */
   #apart: Apart | null = null;
+  /** Whether this map still stands as its scene opened, centered on no token, with nothing gone out of it since. Its middle then tells of nothing. */
+  #untold = false;
   #again = 0;
 
   /**
@@ -109,6 +115,7 @@ export class OwnView {
    * stay in no part of it until the DM moves the map or picks a floor.
    */
   moves(by: Exclude<MovedBy, "layout"> | undefined, floor: string, from: Camera | null, to: Worked | Camera, alone = false): void {
+    this.#untold = (by === "opens" || (by === "fits" && this.#untold)) && centersNobody(to);
     if (by === undefined || by === "shows") {
       if (from) this.#leaves({ floor, camera: from });
       if (by && this.#left) this.#left = { ...this.#left, shown: true };
@@ -132,6 +139,7 @@ export class OwnView {
   sends({ at, whole }: { at: Point; whole: boolean }): void {
     this.#spot = whole ? null : at;
     this.#told = null;
+    this.#untold = false;
   }
 
   /** The others have nothing of this page's: some have just come to follow it, or none do any more. */
@@ -142,6 +150,7 @@ export class OwnView {
   /** Look here has sent every screen that follows this map to a spot of the floor shown. This map stays as it is, and is theirs again as the DM next shares it. */
   looks(floor: string, at: Point, zoom: number): void {
     this.#told = { floor, at, zoom };
+    this.#untold = false;
   }
 
   /** What the others have of this map as it stands, at the zoom they are to have, or the spot of Look here where a zoom is to leave them there (grips). `first` is a first view by what every player knows, since this screen's can stand by more until a hand moves it: a creature the DM hid, its window, raised ground. */
@@ -172,15 +181,21 @@ export class OwnView {
    * and the next place they get goes out at the zoom that comes to. The spot
    * of Look here is a place like any other, on whichever floor it was.
    *
+   * With nobody of the party in the scene (`nobody`) nothing goes out as it
+   * opens, and a DM who zooms in on an empty map would leave the others on
+   * the whole of it for good. So a zoom there is the DM's own move like a
+   * drag, while the map stands where the scene opened centered on no token
+   * (`#untold`), whose middle nobody can read anything from.
+   *
    * After a switch of the view the others come to the DM's middle by and by
    * (turns).
    */
-  grips(now: Place, cam: Camera, { others, factor, drags }: Grip, least: number, keep: (c: Camera, was: Camera, clear: Insets) => Camera): boolean {
+  grips(now: Place, cam: Camera, { others, factor, drags }: Grip, least: number, keep: (c: Camera, was: Camera, clear: Insets) => Camera, nobody: () => boolean = () => false): boolean {
     const { floor, live, clear } = now;
     const was = this.theirs(now, () => others);
     const scale = clampScale(others.scale * factor, Math.min(least, others.scale));
     const still = heldCamera(cam, live.camera);
-    const left = this.#left ?? (this.#byHand ? null : { floor, camera: live.camera, screen: null, shown: false });
+    const left = this.#left ?? (this.#byHand || (this.#untold && scale !== was.scale && nobody()) ? null : { floor, camera: live.camera, screen: null, shown: false });
     if (left && !drags) {
       const told = this.#told?.floor === floor ? this.#told : null;
       // On another floor nothing goes out before the map is back on theirs.
@@ -260,6 +275,7 @@ export class OwnView {
       const [from, now] = [groundAtMiddle(was.live, clear), groundAtMiddle({ ...was.live, view, camera: to }, clear)];
       const by = { x: now.x - from.x + (had?.by.x ?? 0), y: now.y - from.y + (had?.by.y ?? 0) };
       this.#apart = Math.hypot(by.x, by.y) < 1e-6 ? null : { by, first: null };
+      if (this.#apart) this.#untold = false;
     }
     if (!refit) this.#leaves({ floor: was.floor, camera: was.live.camera });
     if (!this.#left) return;
@@ -346,6 +362,7 @@ export class OwnView {
   }
 
   #leaves(from: Spot): void {
+    this.#untold = false;
     this.#left ??= { ...from, camera: this.goes(from.camera), screen: from.camera, shown: false };
   }
 
