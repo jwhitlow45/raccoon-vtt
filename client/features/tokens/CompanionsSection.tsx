@@ -252,10 +252,8 @@ export function CompanionForm(props: {
       mounted.current = false;
     };
   }, []);
-  const set = (patch: Parameters<typeof draftWith>[1]) => {
-    setDraft((d) => draftWith(d, patch));
-    setError(null);
-  };
+  // The line over the buttons stays until the next press on Add, as in New character: a number is saved as its field is left, and a line that went by then would move Add from under that very press.
+  const set = (patch: Parameters<typeof draftWith>[1]) => setDraft((d) => draftWith(d, patch));
   /*
    * A chosen block of the character's that leaves the view, deleted by a
    * co-owner or the DM, is chosen no more, and the numbers it filled stay
@@ -336,6 +334,7 @@ export function CompanionForm(props: {
     const join = view ? joinFightOp({ tokens: view.tokens, encounter: fightAhead(room.getState()) }, op.token, actions.newId()) : null;
     const together = join ? { group: actions.newId() } : null;
     if (actions.dispatch(op, { onAnswer, quiet: true, ...together }) !== null) {
+      setError(null);
       setWaiting(true);
       if (join) actions.dispatch(join, { quiet: true, ...together });
     }
