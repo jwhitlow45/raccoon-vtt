@@ -193,10 +193,22 @@ export type ListRule<T> = {
   join?(base: T, theirs: T, mine: T): T | null;
 };
 
+/** The items that both added, each with other items ahead of it. `one` and `other` are the two orders of what is in both. */
+function placedApart(was: ReadonlyMap<string, unknown>, one: readonly string[], other: readonly string[]): Set<string> {
+  if (sameLines(one, other)) return new Set();
+  return new Set(
+    one.filter((key, at) => {
+      if (was.has(key)) return false;
+      const ahead = new Set(other.slice(0, other.indexOf(key)));
+      return ahead.size !== at || !one.slice(0, at).every((k) => ahead.has(k));
+    }),
+  );
+}
+
 /**
  * Two changes of one list, joined by item. An item one side removed and the
- * other changed cannot be joined, nor can two orders. The order is the one
- * of the side that moved items, and what the other side added stands after
+ * other changed cannot be joined, nor can two orders, nor one item that both
+ * added in two places. The order is the one of the side that moved items, and what the other side added stands after
  * the item it was added after. `prefer` says what stands where the two
  * cannot be joined, the order apart from the items, and both of a removed
  * item and a changed one is the changed one. Two changes of one item cannot
@@ -232,9 +244,12 @@ export function joinList<T>(base: readonly T[], theirs: readonly T[], mine: read
   const [before, one, other] = [order(was), order(t), order(m)];
   const moved = !sameLines(other, before);
   const clash = moved && !sameLines(one, before) && !sameLines(one, other);
-  if (clash && (prefer === undefined || prefer === "both")) return null;
+  const placed = placedApart(was, [...t.keys()].filter((key) => m.has(key)), [...m.keys()].filter((key) => t.has(key)));
+  if ((clash || placed.size > 0) && (prefer === undefined || prefer === "both")) return null;
   const [first, second] = moved && !(clash && prefer === "theirs") ? [m, t] : [t, m];
-  const keys = [...first.keys()].filter((key) => kept.has(key));
+  // Those of the other side go in again where it has them.
+  const elsewhere = first !== (prefer === "mine" ? m : t);
+  const keys = [...first.keys()].filter((key) => kept.has(key) && !(elsewhere && placed.has(key)));
   let after: string | undefined;
   for (const key of second.keys()) {
     if (!kept.has(key)) continue;

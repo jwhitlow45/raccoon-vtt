@@ -194,6 +194,18 @@ describe("two changes of one list", () => {
     assert.equal(join("a b c d", "b a c d1", "b a2 c d"), "b a2 c d1", "to the same order");
   });
 
+  test("that both added one item in two places are for a person to choose its place from, and all else of both stays", () => {
+    assert.equal(join("a b", "x a b", "a b x"), null);
+    assert.equal(join("a b", "x a b", "a b x", "both"), null, "it has one place");
+    assert.equal(join("a b", "x a b y", "z a b x", "mine"), "z a b y x");
+    assert.equal(join("a b", "x a b y", "z a b x", "theirs"), "z x a b y");
+    assert.equal(join("a b", "b x a", "x a b", "mine"), "x b a", "with their move of the others");
+    assert.equal(join("a b", "x a b y", "a z x b", "mine"), "a z x b y");
+    assert.equal(join("a b", "a b x y", "a b y x"), null, "two such in two orders");
+    assert.equal(join("a b", "b a x", "a b x"), "b a x", "after the same ones");
+    assert.equal(join("a b", "a y x b", "a x b z"), "a y x b z", "after the same ones of those both have");
+  });
+
   test("a list that names one item twice is never joined by guess", () => {
     assert.equal(join("a a", "a a b", "a"), null);
   });
