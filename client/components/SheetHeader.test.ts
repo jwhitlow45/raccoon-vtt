@@ -61,7 +61,7 @@ describe("Expand sheet", () => {
   });
 
   test("while Back asks its question it and Close stay together at the right: the room goes before the first of the two", () => {
-    const asking = { ...back, armed: "Discard changes?" };
+    const asking = { ...back, armed: "Discard changes?", onStay() {} };
     /** The buttons' names, and "room" where the free room goes. */
     const order = (more: Record<string, unknown> = {}) => [...header(more).matchAll(/<span style="flex:1"><\/span>|<button[^>]*aria-label="([^"]*)"/g)].map((m) => m[1] ?? "room");
     assert.deepEqual(order({ back: asking }), ["Discard changes?", "room", "Expand sheet", "Close Log"]);
@@ -94,7 +94,7 @@ describe("Back and Close on the edges of the text under them", () => {
   });
 
   test("the question has a box, which stays clear of the sheet's edge", () => {
-    assert.equal(start(header({ back: { ...back, armed: "Discard changes?" } })), 4);
+    assert.equal(start(header({ back: { ...back, armed: "Discard changes?", onStay() {} } })), 4);
   });
 
   test("in the side panel, whose edge takes a drag, Back stays inside the padding", () => {
@@ -132,7 +132,7 @@ describe("a sheet header's actions", () => {
   });
 
   test("step aside in the title's row while Back asks its question, and stay on their own", () => {
-    const back = { label: "All panels", armed: "Discard changes?", onBack() {} };
+    const back = { label: "All panels", armed: "Discard changes?", onBack() {}, onStay() {} };
     assert.deepEqual(names(header({ back })), ["Discard changes?", "Expand sheet", "Close Log"]);
     assert.deepEqual(names(header({ back, actionsBelow: true })), ["Discard changes?", ...order.slice(1)]);
   });

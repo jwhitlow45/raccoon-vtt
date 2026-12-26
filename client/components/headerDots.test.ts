@@ -15,7 +15,7 @@ const { SheetHeader } = await import("./SheetHeader.tsx");
 
 const REMOVE: HeaderMenuItem = { id: "delete", kind: "remove", title: "Delete encounter", about: "e1" };
 const COPY: HeaderMenuItem = { id: "copy", kind: "act", title: "Duplicate", icon: "copy" };
-const page = (over: Partial<PanelHeader> = {}): PanelHeader => ({ title: "Goblin ambush", parent: "Encounters", id: "e1", onBack() {}, menu: { label: "More for this encounter", items: [REMOVE], onPick() {} }, ...over });
+const page = (over: Partial<Omit<PanelHeader, "armed" | "onStay">> = {}): PanelHeader => ({ title: "Goblin ambush", parent: "Encounters", id: "e1", onBack() {}, menu: { label: "More for this encounter", items: [REMOVE], onPick() {} }, ...over });
 
 /** What the host hears of a page that is drawn anew with each `draw`. */
 function hosted(first: PanelHeader) {
@@ -83,7 +83,7 @@ describe("a page's menu in its header", () => {
       renderToStaticMarkup(
         createElement(RoomScopeProvider, {
           scope: new RoomScope(),
-          children: createElement(SheetHeader, { title: "Goblin ambush", back: { label: "Back to Encounters", onBack() {}, armed }, actions: createElement("button", { "aria-label": "Alerts" }), dots: pageDots(page()), onClose() {} }),
+          children: createElement(SheetHeader, { title: "Goblin ambush", back: { label: "Back to Encounters", onBack() {}, onStay() {}, armed }, actions: createElement("button", { "aria-label": "Alerts" }), dots: pageDots(page()), onClose() {} }),
         }),
       );
     const names = (html: string) => [...html.matchAll(/<button[^>]*aria-label="([^"]+)"/g)].map((m) => m[1]);

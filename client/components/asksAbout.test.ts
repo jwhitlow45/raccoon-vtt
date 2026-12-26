@@ -9,10 +9,11 @@ import type { MapPhase, PartyGroup, RoomState } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { DM, member, room, scene, token } from "#shared/testutil.ts";
 import { clientFiles } from "../../scripts/style-drift.ts";
+import type { PanelHeader } from "../features/panels.ts";
 import { PRESS_AGAIN_MS } from "../lib/pressAgain.ts";
 import { openingTag } from "./testing/jsx.ts";
 
-const { createElement } = await import("react");
+const { createElement, useState } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const Kinds = await import("./kinds/index.ts");
 const { useAsking } = await import("./kinds/useAsking.ts");
@@ -32,6 +33,9 @@ const { GroupMoreSheet } = await import("../features/tokens/GroupMoreSheet.tsx")
 const { ArrivalNotice } = await import("../features/scenes/ArrivalNotice.tsx");
 const { sceneMade } = await import("../features/scenes/arrival.ts");
 const { escapeStepsSlot } = await import("../lib/escape.ts");
+const { PanelHeaderHost, subpageBack, usePanelHeader } = await import("../features/panels.ts");
+const { useLeaveForm } = await import("../features/tokens/characterPage.ts");
+const { SheetHeader } = await import("./SheetHeader.tsx");
 const { dmMenuSections, itemsOf } = await import("../pages/chipMenus.ts");
 const Chips = await import("../pages/ChipMenus.tsx");
 const { SearchSheetHost } = await import("../features/search/SearchSheet.tsx");
@@ -266,6 +270,36 @@ describe("Escape with the focus on the button that asked", () => {
     [...steps][0]!.cancel();
     await settled();
     assert.deepEqual([r.root.textContent.includes("Move anyway"), steps.size, r.sent.length], [false, 0, 0]);
+  });
+
+  test("does so where only the header asks, as for a form left by Back with something typed: the form stays with it, and the focus stays on Back", async () => {
+    let left = 0;
+    // As CharactersPanel's New character and CompanionsSection's form are wired. The type of a header asks every other one for its `onStay`.
+    function Form() {
+      const asks = useLeaveForm("new", { name: "Mara" }, true, () => (left += 1), 0, 0);
+      usePanelHeader({ title: "New character", parent: "Characters", onBack: () => asks.press("back"), armed: asks.asking === "back" ? "Discard changes?" : null, onStay: asks.stay });
+      return null;
+    }
+    function Sheet() {
+      const [page, setPage] = useState<PanelHeader | null>(null);
+      return createElement("div", null, page ? createElement(SheetHeader, { title: page.title, back: subpageBack(page) }) : null, createElement(PanelHeaderHost, { onHeader: setPage }, createElement(Form)));
+    }
+    const r = await drawn(createElement(Sheet));
+    const steps = r.scope.get(escapeStepsSlot);
+    const back = r.button(/^Back to Characters$/);
+    for (let round = 0; round < 2; round++) {
+      assert.equal(steps.size, 0);
+      await press(back);
+      assert.equal(back.getAttribute("aria-label"), "Discard changes?");
+      const [step] = steps;
+      assert.ok(step?.el === (back as never), "the button that asks is on the room's list, the same one the focus is on");
+      step!.cancel();
+      await settled();
+      assert.deepEqual([back.getAttribute("aria-label"), steps.size, left], ["Back to Characters", 0, 0]);
+    }
+    await press(back);
+    await press(back, 2 * LATER);
+    assert.equal(left, 1, "asked again, a second press still leaves");
   });
 
   test("leaves one whose deed is under way", async () => {

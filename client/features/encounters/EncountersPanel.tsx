@@ -269,6 +269,7 @@ export function Builder(props: { open: OpenEncounter; srd: SrdList; close: Panel
     backTo: id === null ? ["encounter-new"] : [`encounter-${id}`, "encounter-new"],
     onBack: back,
     armed: leaving ? "Discard changes?" : null,
+    onStay: () => setLeaving(false),
     menu:
       saved && id !== null
         ? { label: "More for this encounter", items: [{ id: "delete", kind: "remove", title: "Delete encounter", about: id }], onPick: () => void (actions.dispatch({ t: "savedEncounter.delete", encounterId: id }) !== null && leaveKept(kept)) }

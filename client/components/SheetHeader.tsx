@@ -1,4 +1,4 @@
-import { useId, type ButtonHTMLAttributes, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from "react";
+import { useCallback, useId, useRef, type ButtonHTMLAttributes, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from "react";
 import { measureWords } from "../canvas/measureText.ts";
 import { VISUALLY_HIDDEN } from "../lib/a11y.ts";
 import { ASKS } from "../lib/doubleTap.ts";
@@ -10,6 +10,7 @@ import { wear } from "./kinds/look.ts";
 import { SheetGrabber, useGrabberRoom, useSheetArrows } from "./SheetGrabber.tsx";
 import { useTooltip } from "./Tooltip.tsx";
 import { useAnswers } from "./useAnswers.ts";
+import { useEscapeStep } from "./useEscapeStep.ts";
 
 /**
  * Where a header's back button leads. `label` is its accessible name,
@@ -21,7 +22,10 @@ import { useAnswers } from "./useAnswers.ts";
  * it beside the icon in the armed danger look, and it becomes the name, so
  * what a screen reader hears is what the tap will confirm.
  */
-export type HeaderBack = { label: string; onBack(): void; armed?: string | null };
+export type HeaderBack = { label: string; onBack(): void } & HeaderAsks;
+
+/** A header that can ask says how its question goes away unanswered (`onStay`), which is what Escape does to it. */
+export type HeaderAsks = { armed?: null; onStay?: undefined } | { armed: string | null; onStay(): void };
 
 /** Hide, for the side panel and a sideways sheet alike (docs/design/design-v1-layout-hierarchy.md 4.1, 4.2): one icon wherever a panel goes away and stays mounted. */
 export function HideButton(props: { label: string; onClick(): void }) {
@@ -343,15 +347,29 @@ const SHEET_SIDE = theme.space(4);
  * `reach` is how far its 44 px go over the header's side padding, up to the
  * sheet's edge: its arrow then stands within 2 px of the edge of the text
  * under it. The question has a box, which keeps half of that from the edge.
+ *
+ * Escape takes the question back and nothing else, as any question's, and
+ * the focus stays here.
  */
 function BackButton(props: { back: HeaderBack; reach: number; ref?: Ref<HTMLButtonElement> }) {
-  const { back, reach } = props;
+  const { back, reach, ref } = props;
   const armed = back.armed ? back.armed : null;
+  const own = useRef<HTMLButtonElement>(null);
+  const refs = useCallback(
+    (el: HTMLButtonElement | null) => {
+      own.current = el;
+      if (typeof ref === "function") return ref(el);
+      if (ref) ref.current = el;
+      return undefined;
+    },
+    [ref],
+  );
+  useEscapeStep(own, armed, () => back.onStay?.());
   const answers = useAnswers(armed !== null);
   const { style, ...marks } = armed ? wear("remove", "armed") : wear("leaveIcon");
   return (
     <button
-      ref={props.ref}
+      ref={refs}
       type="button"
       {...marks}
       {...(armed ? ASKS : null)}

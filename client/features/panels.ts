@@ -13,7 +13,7 @@ import {
 } from "react";
 import type { IconName } from "../components/Icon.tsx";
 import type { HeaderMenu } from "../components/HeaderDots.tsx";
-import type { HeaderBack } from "../components/SheetHeader.tsx";
+import type { HeaderAsks, HeaderBack } from "../components/SheetHeader.tsx";
 import { findOpener, markedControl, openerOf, type Opener } from "../lib/opener.ts";
 import { retryableLazy } from "../lib/retryableLazy.ts";
 import { claimShown } from "./modules/gate.ts";
@@ -313,8 +313,8 @@ export function canonicalPanelId(id: string): string {
  * (docs/design/design-v1-visual.md 2.3): Members inside Menu, a journal page, the
  * encounter editor. `title` is the subpage's name and `parent` the panel's,
  * for the back button's name, "Back to Menu". `armed` is a question the
- * back button asks first, such as "Discard changes?" (SheetHeader.tsx
- * HeaderBack).
+ * back button asks first, such as "Discard changes?", and `onStay` takes it
+ * back (SheetHeader.tsx HeaderBack).
  *
  * `id` names the subpage for good, for a subpage whose title can change
  * while it is open: the encounter editor, named by the draft's name as it
@@ -337,11 +337,10 @@ export type PanelHeader = {
   title: string;
   parent: string;
   onBack(): void;
-  armed?: string | null;
   id?: string;
   backTo?: readonly string[];
   menu?: HeaderMenu | null;
-};
+} & HeaderAsks;
 
 /**
  * Which subpage shows, not what it is called: a title typed or renamed in
@@ -402,7 +401,7 @@ export function PanelHere(props: { id: string; shown?: boolean; children?: React
  * room, or before the room wires it) the hook does nothing at all, so a
  * panel can adopt it on its own.
  *
- * `onBack` and the menu's `onPick` may be new functions on every render:
+ * `onBack`, `onStay` and the menu's `onPick` may be new functions on every render:
  * the host always calls the latest one. A change of title, parent, armed
  * label or of what the menu shows publishes again, in a layout effect, so
  * the header never paints a frame behind.
@@ -411,6 +410,8 @@ export function usePanelHeader(header: PanelHeader | null): void {
   const publish = useContext(PanelHeaderContext);
   const onBack = useRef(header?.onBack);
   onBack.current = header?.onBack;
+  const onStay = useRef(header?.onStay);
+  onStay.current = header?.onStay;
   const onPick = useRef(header?.menu?.onPick);
   onPick.current = header?.menu?.onPick;
   const title = header?.title ?? null;
@@ -427,6 +428,7 @@ export function usePanelHeader(header: PanelHeader | null): void {
       parent,
       armed,
       onBack: () => onBack.current?.(),
+      onStay: () => onStay.current?.(),
       ...(id === undefined ? null : { id }),
       ...(backTo === undefined ? null : { backTo: backTo.split("\n") }),
       ...(menu === null ? null : { menu: menuFrom(menu, (...pick) => onPick.current?.(...pick)) }),
@@ -476,7 +478,7 @@ export function PanelHeaderHost(props: { onHeader(header: PanelHeader | null): v
 
 /** A subpage's back button for SheetHeader: named "Back to" and the panel's name, asking the armed question first. */
 export function subpageBack(header: PanelHeader): HeaderBack {
-  return { label: `Back to ${header.parent}`, onBack: header.onBack, armed: header.armed ?? null };
+  return { label: `Back to ${header.parent}`, onBack: header.onBack, armed: header.armed ?? null, onStay: () => header.onStay?.() };
 }
 
 /**

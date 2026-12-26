@@ -235,6 +235,7 @@ export function CompanionForm(props: {
     id: `companion:${character.id}`,
     onBack: () => leave.press("back"),
     armed: leave.asking === "back" ? DISCARD : null,
+    onStay: leave.stay,
     backTo: [`companion:${character.id}`],
   });
   /*

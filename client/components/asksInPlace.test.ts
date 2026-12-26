@@ -223,7 +223,7 @@ describe("a question beside the button that asks it", () => {
 
   test("of a header's Back takes none", () => {
     let presses = 0;
-    const header = (armed: string | null) => createElement(SheetHeader, { title: "New encounter", back: { label: "Back to Encounters", armed, onBack: () => (presses += 1) } });
+    const header = (armed: string | null) => createElement(SheetHeader, { title: "New encounter", back: { label: "Back to Encounters", armed, onBack: () => (presses += 1), onStay() {} } });
     const page = live(header(null));
     const press = (at: number) => page.click(page.page.body.all().find((n) => n.type === "button")!, at);
     press(performance.now());

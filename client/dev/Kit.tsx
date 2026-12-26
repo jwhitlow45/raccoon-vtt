@@ -245,7 +245,7 @@ function IconsAndHeaders() {
       <div style={{ minWidth: 0, border: `${theme.line.border}px solid ${theme.color.border}`, borderRadius: theme.radius.md }}>
         <SheetHeader
           title="Goblin ambush"
-          back={{ label: "Back to Encounters", armed, onBack: () => setArmed((a) => (a ? null : "Discard changes?")) }}
+          back={{ label: "Back to Encounters", armed, onBack: () => setArmed((a) => (a ? null : "Discard changes?")), onStay: () => setArmed(null) }}
           onClose={() => {}}
           closeLabel="Close Encounters"
         />
@@ -679,6 +679,7 @@ function KitMenu(props: { remote: Remote }) {
             title: encounter.name || "Untitled encounter",
             parent: "Encounters",
             armed: asking ? "Discard changes?" : null,
+            onStay: () => setAsking(false),
             // With unsaved changes the first tap asks, and the second leaves (3.3).
             onBack: () => (dirty && !asking ? setAsking(true) : leave.current()),
             menu: {
