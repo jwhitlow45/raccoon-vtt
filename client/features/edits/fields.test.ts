@@ -443,7 +443,7 @@ describe("the Classes sheet over a character someone else changes", () => {
   });
 });
 
-describe("the two versions of a journal page", () => {
+describe("the two versions", () => {
   const at = { id: "block1block1", text: START };
   const secret = { id: "block2block2", text: "Behind the altar.", secret: true as const };
   const shares = (w: Window, patch: object) => (w.server.change({ t: "journal.update", pageId: "crypt", patch } as never), w.hear());
@@ -484,6 +484,29 @@ describe("the two versions of a journal page", () => {
     await pointer(button("Save yours")!, { at: performance.now() + 600 });
     w.answerAll();
     assert.equal(w.server.state.journal.crypt!.access, "all");
+  });
+
+  test("ask anew before they are discarded, once other words of the same person stand there", async () => {
+    const server = new Server();
+    const device = new Device();
+    const [a, b] = [new Window(server, device), new Window(server, device)];
+    a.drop();
+    a.save("one\ntwo\nfirst");
+    a.frozen = true;
+    b.shows();
+    b.waited();
+    await draw(b, () => {
+      const edit = useStore(b.kept.store, (s) => s.edits[0]);
+      return edit ? createElement(Versions, { edit }) : null;
+    });
+    await pointer(button("Discard yours")!);
+    a.save("one\ntwo\nfirst and more");
+    b.look();
+    await settled();
+    await pointer(button("Discard yours")!, { at: performance.now() + 2_000 });
+    assert.equal(b.unsaved().length, 1, "the question was about the first words");
+    await pointer(button("Discard yours")!, { at: performance.now() + 4_000 });
+    assert.deepEqual([b.unsaved().length, device.edits().length], [0, 0]);
   });
 });
 

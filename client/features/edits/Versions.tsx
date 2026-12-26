@@ -34,7 +34,7 @@ export function Versions(props: { edit: KeptEdit; onSettle?: OnSettle }) {
   if (edit.sent !== null) return <Yours edit={edit} why={`${ON_ITS_WAY} ${LOOSE}`} />;
   const settle = props.onSettle ?? ((choice: Choice, drawn: EditRoom) => settleEdit(kept, host, edit, choice, {}, drawn));
   const discard = (
-    <Remove about={aboutOf(edit.id)} onRemove={() => settle("discard", room)}>
+    <Remove about={aboutOf(edit.id, edit.parts)} onRemove={() => settle("discard", room)}>
       Discard yours
     </Remove>
   );
@@ -66,9 +66,9 @@ function Ways({ edit, room, loose, settle, children }: { edit: KeptEdit; room: R
   const ways = choicesOf(room, edit);
   const may = ways.some(([prefer]) => prefer === "mine");
   const why = askWords(room, edit);
-  // A choice is one of what stood here, once it could be read. Of a journal page the words are about all that is on it.
+  // A choice is one of what stood here, once it could be read, and of all that goes with it. Of a journal page the words are about all that is on it.
   const page = edit.target.t === "journal.update" ? ownEntry(room.journal, edit.target.pageId) : undefined;
-  const read = useAnswersOnceRead(aboutOf([why, shown.map((p) => [p.now, p.mine]), page && pageSeen(page)]));
+  const read = useAnswersOnceRead(aboutOf(why, edit.parts, shown.map((p) => p.now), page && pageSeen(page)));
   const press = (choice: Choice) => (e: MouseEvent) => {
     if (read(e.timeStamp)) settle(choice, room);
   };

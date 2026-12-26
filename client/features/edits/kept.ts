@@ -726,6 +726,9 @@ export function settleEdit(kept: KeptEdits, host: EditHost, edit: KeptEdit, choi
   const theirs = kept.others.find((e) => e.edit.id === edit.id);
   // The press was made in the moment another window settled it or wrote on.
   if (settledElsewhere(kept, { stored: theirs ?? kept.own.get(edit.id)?.stored ?? null })) return look(kept, host);
+  // Or this page read what it wrote on, and the press was for the words that stood there before.
+  const now = theirs?.edit ?? kept.own.get(edit.id)?.edit;
+  if (!now || !samePart(now.parts, edit.parts)) return;
   if (choice === "discard") return drop(kept, host, edit);
   const { view, confirmed } = host.room.getState();
   const room = drawn ?? view;

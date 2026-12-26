@@ -665,6 +665,26 @@ describe("two windows of one person", () => {
     assert.deepEqual([server.notes(), a.sent.map((op) => (op as { t: string }).t), a.shown(), a.unsaved(), a.ends], [START, ["none"], START, [], [{ kind: "elsewhere" }]]);
   });
 
+  test("a choice made of an earlier version leaves the one that came after it", () => {
+    for (const choice of ["discard", "mine", "theirs"] as const) {
+      const server = new Server();
+      const device = new Device();
+      const [a, b] = [new Window(server, device), new Window(server, device)];
+      a.drop();
+      a.save("one\ntwo\nfirst");
+      a.frozen = true;
+      b.shows();
+      b.waited();
+      server.write("one\ntwo\ntheirs");
+      b.hear();
+      const drawn = b.unsaved()[0]!;
+      a.save("one\ntwo\nfirst and more");
+      b.look();
+      settleEdit(b.kept, b, drawn, choice);
+      assert.deepEqual([mineOf(b.unsaved()), mineOf(device.edits()), b.sent.length], [["one\ntwo\nfirst and more"], ["one\ntwo\nfirst and more"], 0], choice);
+    }
+  });
+
   test("one that wakes keeps the newer words that the device never took", () => {
     const server = new Server();
     const device = new Device();
