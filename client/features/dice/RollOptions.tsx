@@ -1091,6 +1091,8 @@ function useRowUse() {
         setStatus(null);
       }
     },
+    /** Says in the row why a press of Use did nothing. */
+    why: setStatus,
     /** A roll's mark of a recharge it went with (markOnRoll): never a refusal to show, so nothing waits on it. */
     mark(op: ClientOp) {
       actions.dispatch(op, { quiet: true });
@@ -1187,7 +1189,7 @@ function NamedRow(props: { ctx: Ctx; named: NamedRoll }) {
           </TurnOnInBar>
         ) : null}
         {dayUse && day ? (
-          <Act busy={rowUse.busy === "day"} busyWords="Using" why={day.left === 0 ? NO_USES_LEFT : undefined} onClick={() => rowUse.send("day", abilityOp(ctx.creature, dayUse))} aria-label={`Use ${dayUse.name}, ${day.left} of ${dayUse.max} left`}>
+          <Act busy={rowUse.busy === "day"} busyWords="Using" why={day.left === 0 ? NO_USES_LEFT : undefined} onWhy={() => rowUse.why(NO_USES_LEFT)} onClick={() => rowUse.send("day", abilityOp(ctx.creature, dayUse))} aria-label={`Use ${dayUse.name}, ${day.left} of ${dayUse.max} left`}>
             Use
           </Act>
         ) : null}
