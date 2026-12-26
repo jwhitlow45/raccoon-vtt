@@ -330,6 +330,13 @@ describe("what a control says of its state", () => {
     }
   });
 
+  test("a view switch starts on the edge of what is under it, with a gray line under all of its views", () => {
+    const markup = html(h(SwitchView, { label: "Images", value: "icons", onChange: go, views: [{ value: "icons", label: "Icons" }, { value: "link", label: "Link" }] }));
+    assert.match(/^<div[^>]*>/.exec(markup)![0], /role="tablist"[^>]*box-shadow:inset 0 -1px 0 /);
+    assert.equal(markup.match(/<button/g)?.length, 2);
+    for (const [view] of markup.matchAll(/<button[^>]*>/g)) assert.match(view, /padding-inline:0;.*;border-inline-width:0[;"]/);
+  });
+
   test("a pill's check or cross takes the room its sides give up, and leaves both ends alike by what is painted", () => {
     const sides = (props: { picked?: boolean; out?: boolean }) => {
       const [start, end = start] = /padding-inline:([^;"]+)/.exec(tagOf(html(h(Pill, { ...props, children: "Mara" }))))![1]!.split(" ").map((v) => Number.parseFloat(v));
