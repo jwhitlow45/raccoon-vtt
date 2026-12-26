@@ -116,13 +116,71 @@ describe("the drag's stops", () => {
     assert.equal(b.work.waiting, false, "no work left behind");
   });
 
-  test("random drags, drops, presses, spent frames and ends: each drop lands once, each press sends at most once, and nothing goes after the end", () => {
+  test("a drag refused before it starts leaves an earlier drop's route alone: its move still goes, and it is neither lost nor put back", () => {
+    const [hero, other] = [thorn({ x: 2, y: 2 }), token("goblin", { x: 10, y: 10 })];
+    // The first waits for its route behind a wall, the second for its landing's frame.
+    for (const answered of [false, true]) {
+      const b = board(world({ tokens: [hero, other], edges: line("w", 6, 0, 10) }));
+      b.frames.frame();
+      b.stops.start(hero.id);
+      const at = node(hero, answered ? 1 : 6);
+      if (!answered) b.spend();
+      b.stops.frame(at, hero);
+      if (answered) b.spend();
+      const heard: string[] = [];
+      b.stops.drop(at, hero, [hero], (plan) => heard.push(`lands ${plan.moves.length}`), undefined, () => heard.push("lost"));
+      assert.equal(b.scope.get(routeSlot).getState().route?.waiting, true);
+      // Stage.tsx: a pinch, a popover or a refusal stops the second drag before it calls `start`.
+      b.stops.cancel();
+      assert.deepEqual(heard, []);
+      assert.equal(b.scope.get(routeSlot).getState().route?.tokenId, hero.id, "its line stays on the map");
+      for (let k = 0; k < 400 && b.work.waiting; k++) b.frames.frame();
+      assert.deepEqual(heard, ["lands 1"], `${answered ? "answered" : "searching"}`);
+    }
+  });
+
+  test("a drag cancelled on its way takes its line and its search with it", () => {
+    const hero = thorn({ x: 2, y: 2 });
+    const b = board(world({ tokens: [hero], edges: line("w", 6, 0, 10) }));
+    b.frames.frame();
+    b.stops.start(hero.id);
+    b.spend();
+    b.stops.frame(node(hero, 6), hero);
+    assert.deepEqual([b.scope.get(routeSlot).getState().route?.tokenId, b.work.waiting], [hero.id, true]);
+    b.stops.cancel();
+    assert.equal(b.scope.get(routeSlot).getState().route, null);
+    for (let k = 0; k < 3; k++) b.frames.frame();
+    assert.equal(b.work.waiting, false, "no work left behind");
+    assert.equal(b.scope.get(routeSlot).getState().route, null);
+  });
+
+  test("whoever throws a waiting drop's route away tells it: the stops ending while the map stays, as a DM made a player", () => {
+    const hero = thorn({ x: 2, y: 2 });
+    for (const answered of [false, true]) {
+      const b = board(world({ tokens: [hero], edges: line("w", 6, 0, 10) }));
+      b.frames.frame();
+      b.stops.start(hero.id);
+      const at = node(hero, answered ? 1 : 6);
+      if (!answered) b.spend();
+      b.stops.frame(at, hero);
+      if (answered) b.spend();
+      const heard: string[] = [];
+      b.stops.drop(at, hero, [hero], () => heard.push("lands"), undefined, () => heard.push("lost"));
+      b.stops.end();
+      b.stops.end();
+      for (let k = 0; k < 400 && b.work.waiting; k++) b.frames.frame();
+      assert.deepEqual(heard, ["lost"]);
+    }
+  });
+
+  test("random drags, drops, presses, refused and cancelled drags, spent frames and ends: each drop lands once or hears once that it is lost, each press sends at most once, and nothing goes after the end", () => {
     for (let seed = 1; seed <= 150; seed++) {
       const rand = mulberry32(seed);
       const hero = thorn({ x: 5, y: 5 });
       const view = world({ tokens: [hero], edges: { ...line("w", 8, 0, 6 + Math.floor(rand() * 20)), ...line("n", 9, 0, 4) } });
       const b = board(view);
       const lands: number[] = [];
+      const losses: number[] = [];
       let presses = 0;
       let dragging = false;
       let ended = false;
@@ -137,7 +195,8 @@ describe("the drag's stops", () => {
           b.stops.frame(spot(), hero);
         } else if (r < 0.72 && dragging) {
           const k = lands.push(0) - 1;
-          b.stops.drop(spot(), hero, [hero], () => lands[k]!++);
+          losses.push(0);
+          b.stops.drop(spot(), hero, [hero], () => lands[k]!++, undefined, () => losses[k]!++);
           dragging = false;
         } else if (r < 0.9) {
           presses++;
@@ -145,13 +204,17 @@ describe("the drag's stops", () => {
         } else if (r < 0.95) {
           ended = true;
           b.stops.end();
+        } else {
+          // A drag cancelled, or with none on the way one refused before it started.
+          b.stops.cancel();
+          dragging = false;
         }
       }
       const sentAtEnd = b.sent.length;
       const landsAtEnd = [...lands];
       for (let k = 0; k < 2_000 && b.work.waiting; k++) b.frames.frame();
       assert.equal(b.work.waiting, false, `seed ${seed}: work left behind`);
-      assert.ok(lands.every((n) => n <= 1), `seed ${seed}: a drop landed twice`);
+      assert.ok(lands.every((n, k) => n + losses[k]! === 1), `seed ${seed}: a drop that landed ${lands.join(" ")} times and was lost ${losses.join(" ")} times`);
       if (ended) {
         assert.equal(b.sent.length, sentAtEnd, `seed ${seed}: sent after the end`);
         assert.deepEqual(lands, landsAtEnd, `seed ${seed}: landed after the end`);

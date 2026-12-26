@@ -92,15 +92,20 @@ export type DragStops = {
   /**
    * The drop: `land` hears its plan once its route is known, at once when
    * it is, else when the search settles, the token waiting at the ghost.
+   * `lost` hears it instead if the route goes first, whoever ends it, so
+   * the tokens can go back and the others hear that the drag is over. One
+   * of the two is heard, once.
    */
-  drop(node: DragNode, token: DropToken, group: readonly DropToken[], land: (plan: DropPlan, free: Omit<FreeDrop, "plan">) => void, release?: Release): void;
+  drop(node: DragNode, token: DropToken, group: readonly DropToken[], land: (plan: DropPlan, free: Omit<FreeDrop, "plan">) => void, release?: Release, lost?: () => void): void;
   /**
    * Sends the plan's moves, and says what stopped any of them (send.ts).
    * `onAnswer` hears what became of each op sent (OpAnswer). Returns the
    * `n` of each op sent.
    */
   send(plan: DropPlan, onAnswer?: (op: ClientOp, answer: OpAnswer) => void): number[];
-  /** The drag ended without a drop, or the board went away: a drop still waiting never lands. */
+  /** The drag ended without a drop. An earlier drop still waiting for its route, which a drag refused before its `start` finds, waits on. */
+  cancel(): void;
+  /** The board went away, or this member's role changed: a drop still waiting never lands. */
   end(): void;
 };
 
@@ -264,12 +269,6 @@ export function dragStops(deps: DragDeps): DragStops {
     drags.setState({ spots: { ...spots, [tokenId]: { x: to.x, y: to.y, squeeze } } });
   };
   /**
-   * Clears the drag's search and preview. A new drag or a key press first
-   * lands a drop still waiting for its route (`land`), so it is never thrown
-   * away with no move and no word to the others. The board going away
-   * cancels it.
-   */
-  /**
    * Drops and presses waiting for the frame's budget to land, in the order
    * they came. A new drag or a press lands them first. The board ending
    * drops them: one cancelled never sends or lands, even from a turn
@@ -295,6 +294,22 @@ export function dragStops(deps: DragDeps): DragStops {
     landings.push(waiting);
     work.run(waiting.job);
   };
+  /** What the drop that waits for its route hears if it never lands (`drop`). Null with none waiting. */
+  let lost: (() => void) | null = null;
+  /** Ends the walk's search. A drop that waited for it hears so. */
+  const leaveWalk = () => {
+    const tell = lost;
+    lost = null;
+    walk?.drag.cancel();
+    walk = null;
+    tell?.();
+  };
+  /**
+   * Clears the drag's search and preview. A new drag or a key press first
+   * lands a drop still waiting for its route (`land`), so it is never thrown
+   * away with no move and no word to the others. The board going away
+   * cancels it.
+   */
   const reset = (land = false) => {
     if (land && walk?.waiting) walk.drag.flush();
     // A drop or a press still waiting for its frame lands first too, the flush's one exception to the budget, or with no landing wanted it goes.
@@ -303,17 +318,19 @@ export function dragStops(deps: DragDeps): DragStops {
       if (land) waiting.job.run(WorkBudget.all());
       waiting.live = false;
     }
+    clear();
+  };
+  const clear = () => {
     raw = null;
     rawFrom = null;
     pressedOn = null;
     memo = null;
     walkMemo = null;
     if (walk) goStraight(walk, null);
-    walk?.drag.cancel();
-    walk = null;
     setHold(null);
     setRoute(null);
     if (reaches.getState().reach !== null) reaches.setState({ reach: null });
+    leaveWalk();
   };
 
   /** The last answer `shown` read, kept while the room and the token are the same, since the picture reads it every frame. */
@@ -446,7 +463,7 @@ export function dragStops(deps: DragDeps): DragStops {
     if (!token) return null;
     const basis = basisOf(view, token.sceneId);
     if (!walk || walk.tokenId !== token.id) {
-      walk?.drag.cancel();
+      leaveWalk();
       const w: Walk = { tokenId: token.id, drag: null as unknown as RouteDrag, world: null, basis, token, target: null, held: null, walkers: null, waiting: false, node: null, drawn: null, straight: null };
       w.drag = new RouteDrag(
         () => {
@@ -568,7 +585,7 @@ export function dragStops(deps: DragDeps): DragStops {
         send(plan);
       });
     },
-    drop(node, token, group, land, release = { free: false, inPlace: false }) {
+    drop(node, token, group, land, release = { free: false, inPlace: false }, onLost) {
       // A drop's work, its time counted against the frame's budget, and its landing queued as route work when the budget is spent.
       work.within(() => {
         const free = release.free && group.length <= 1;
@@ -613,9 +630,11 @@ export function dragStops(deps: DragDeps): DragStops {
         raw = null;
         memo = null;
         setHold(null);
+        lost = onLost ?? null;
         w.drag.drop(target, (answer) => {
           // The landing is route work too: a straight drop counts what its straight leg walks over (drop.ts planWalk).
           later((budget) => {
+            lost = null;
             const now = seenView(store.getState().floorView) ?? view;
             goStraight(w, null);
             if (walk === w) walk = null;
@@ -668,6 +687,10 @@ export function dragStops(deps: DragDeps): DragStops {
       });
     },
     send,
+    cancel() {
+      // `start` lands every drop that waits, so one that waits now is older than this drag, which never started.
+      if (!walk?.waiting) clear();
+    },
     end: () => reset(),
   };
 }

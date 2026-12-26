@@ -2127,8 +2127,10 @@ export function MapStage(props: {
         f.node.position(drawnSpot(sceneGrid(sceneRef.current), now(f.token)));
         f.node.getLayer()?.batchDraw();
       }
-      if (outgoing) droppingRef.current.delete(outgoing);
-      outgoing?.cancel();
+      // A drag refused before it started drew nothing, so the spots are those of an earlier drop still on its way.
+      if (!outgoing) return;
+      droppingRef.current.delete(outgoing);
+      outgoing.cancel();
       clearSpots();
     };
     /** Puts the dropped tokens where the plan lands them, each carried one by its named holder's offset, and sends the moves and the drag's end. */
@@ -2360,7 +2362,7 @@ export function MapStage(props: {
         const followers = drag?.followers ?? [];
         if (!drag || drag.cancelled) {
           endPlacing();
-          dragStopsRef.current.end();
+          dragStopsRef.current.cancel();
           putBack(node, token, followers, drag && !drag.refused ? drag.outgoing : null);
           return;
         }
@@ -2375,7 +2377,7 @@ export function MapStage(props: {
           droppingRef.current.add(drag.outgoing);
           drag.outgoing.drop();
         }
-        dragStopsRef.current.drop(leadNode, lead, drag.named, (plan, placed) => landDrop(node, token, followers, drag, drag.outgoing, plan, placed), { free, inPlace });
+        dragStopsRef.current.drop(leadNode, lead, drag.named, (plan, placed) => landDrop(node, token, followers, drag, drag.outgoing, plan, placed), { free, inPlace }, () => putBack(node, token, followers, drag.outgoing));
       },
     };
   }, [actions, stopTokenDrag, setSpot, clearSpots, popovers, tappedAgain, store, scope, altUps, secondTap, liveCam]);
