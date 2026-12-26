@@ -35,7 +35,7 @@ import { passWords, pointerWords } from "../../lib/pointerWords.ts";
 import { theme } from "../../lib/theme.ts";
 import { linesIn } from "../../pages/lineReserve.ts";
 import { fitRow, heldFit, pinHolds, POPOVER_MIN, SLOT_GAP, type Arrangement, type FitInput, type FitSlot, type RowFit, type SlotForm } from "../../pages/optionsLayout.ts";
-import { uiScale } from "../device/settings.ts";
+import { uiScale, useUiScale } from "../device/settings.ts";
 
 /**
  * The map tools' options (docs/design/design-v1-tool-options.md 6 to 8): one row
@@ -1324,9 +1324,14 @@ function OptionsDivider() {
 
 // ------------------------------------------------------------ fields
 
-/** The hint a field `width` px wide shows: the whole one, or the short one where the whole one would be cut. Measured as the HP field's is (tokens/entryWords.ts). */
-export function hintIn(width: number, hint: { whole: string; short: string }, measure: (words: string, px: number) => number = measureLabel): string {
-  return measure(hint.whole, theme.font.input) <= width - 2 * (theme.space(3) + theme.line.border) ? hint.whole : hint.short;
+/**
+ * The hint a field `width` px wide shows: the whole one, or the short one
+ * where the whole one would be cut. Measured as the HP field's is
+ * (tokens/entryWords.ts), at the size it draws in: under 100% a field's
+ * words keep a drawn 16 px (globals.css), so they take more of its width.
+ */
+export function hintIn(width: number, hint: { whole: string; short: string }, scale: number, measure: (words: string, px: number) => number = measureLabel): string {
+  return measure(hint.whole, theme.font.input / Math.min(1, scale)) <= width - 2 * (theme.space(3) + theme.line.border) ? hint.whole : hint.short;
 }
 
 /**
@@ -1354,6 +1359,7 @@ export function OptInput(props: {
   onReopen?(): void;
 }) {
   const place = useSlotPlace();
+  const scale = useUiScale();
   const width = props.width ?? 180;
   if (place?.at === "measure") return <span style={{ display: "block", flex: "none", width, height: theme.touch }} />;
   const inRow = place?.at === "row" && place.width !== undefined ? place.width : width;
@@ -1364,7 +1370,7 @@ export function OptInput(props: {
       type="text"
       aria-label={props.label}
       value={props.value}
-      placeholder={placeholder !== undefined && short !== undefined && !inPopover(place) ? hintIn(inRow, { whole: placeholder, short }) : placeholder}
+      placeholder={placeholder !== undefined && short !== undefined && !inPopover(place) ? hintIn(inRow, { whole: placeholder, short }, scale) : placeholder}
       maxLength={props.maxLength}
       autoFocus={props.autoFocus}
       onChange={(e) => props.onChange(e.target.value)}

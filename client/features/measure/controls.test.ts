@@ -128,10 +128,15 @@ describe("a text field's hint (6.1)", () => {
   const hint = { whole: "Text on the map", short: "Text" };
 
   test("shows whole or in its short form, never cut", () => {
-    const measure = (words: string) => words.length * 8;
+    const measure = (words: string, px: number) => (words.length * px) / 2;
     const sides = 2 * (theme.space(3) + theme.line.border);
-    assert.equal(hintIn(15 * 8 + sides, hint, measure), "Text on the map");
-    assert.equal(hintIn(15 * 8 + sides - 1, hint, measure), "Text");
+    for (const scale of [1, 1.3]) {
+      assert.equal(hintIn(15 * 8 + sides, hint, scale, measure), "Text on the map");
+      assert.equal(hintIn(15 * 8 + sides - 1, hint, scale, measure), "Text");
+    }
+    // At 80% its words are 20 px of the field's own.
+    assert.equal(hintIn(15 * 10 + sides, hint, 0.8, measure), "Text on the map");
+    assert.equal(hintIn(15 * 10 + sides - 1, hint, 0.8, measure), "Text");
   });
 
   test("leaves the field its whole name at every width", () => {
