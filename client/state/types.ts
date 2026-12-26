@@ -671,10 +671,10 @@ export type RoomView = {
   /**
    * The op version of the server that sent the last snapshot, as its
    * `build` frame said. The Log reads its loaded pages again once another
-   * version answers (panels/historyWindow.ts historyKey). Absent until a
-   * server says its own.
+   * version answers (panels/historyWindow.ts historyKey). Absent before the
+   * first snapshot, and while that server says none.
    */
-  serverVersion?: number;
+  serverVersion?: number | undefined;
   /** DM views only: how many table displays have a socket open (docs/design/design-v1-dm-tools.md 3.1). Absent reads as none. */
   displays?: number;
   /**

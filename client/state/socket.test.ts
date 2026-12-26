@@ -1744,18 +1744,18 @@ describe("a page of another build than the client the server serves (page frame)
     return { ...s, notes, reads: () => reads, reloads: () => reloads };
   }
 
-  /** The server's answer to a hello as it orders its frames, and as one from before `page` does with no build of the client named. */
-  function answer(s: ReturnType<typeof setup>, server: AppBuild): void {
+  /** The server's answer to a hello as it orders its frames. One from before `page` names no build of the client, and one from before `build` nothing at all. */
+  function answer(s: ReturnType<typeof setup>, server: AppBuild | null): void {
     s.last().take("hello");
-    s.last().emit({ t: "build", opVersion: server.op });
-    if (server.page !== null) s.last().emit({ t: "page", script: server.page });
+    if (server) s.last().emit({ t: "build", opVersion: server.op });
+    if (server && server.page !== null) s.last().emit({ t: "page", script: server.page });
     s.last().emit(s.snapshot());
   }
-  function openOn(s: ReturnType<typeof setup>, server: AppBuild): void {
+  function openOn(s: ReturnType<typeof setup>, server: AppBuild | null): void {
     s.last().open();
     answer(s, server);
   }
-  function reconnectTo(s: ReturnType<typeof setup>, server: AppBuild): void {
+  function reconnectTo(s: ReturnType<typeof setup>, server: AppBuild | null): void {
     s.last().drop(1006);
     s.clock.advance(10_000);
     openOn(s, server);
@@ -1806,6 +1806,27 @@ describe("a page of another build than the client the server serves (page frame)
     reconnectTo(p, { op: 10, page: C });
     p.clock.advance(BUILD_RELOAD_NOTE_MS);
     assert.deepEqual([p.notes(), p.reloads(), storage.kept.get("raccoon.pageReloadsFor")], [1, 1, B]);
+  });
+
+  test("a server that says nothing about its build is never taken for the one before it", () => {
+    const p = pageIn(memoryStorage(), { op: 10, page: A });
+    const form = Symbol("a form");
+    p.room.ui.holdReload(form, "typed");
+    openOn(p, { op: 11, page: B });
+    const told = () => [p.room.store.getState().updateWaiting, p.room.store.getState().serverVersion];
+    assert.deepEqual(told(), [true, 11]);
+    p.last().drop(1006);
+    assert.deepEqual(told(), [true, 11], "the wait stands until another server answers");
+    p.clock.advance(10_000);
+    openOn(p, null);
+    assert.deepEqual(told(), [false, undefined]);
+    p.room.ui.holdReload(form, null);
+    p.clock.advance(20_000);
+    assert.deepEqual([p.notes(), p.reloads()], [0, 0]);
+    reconnectTo(p, { op: 11, page: B });
+    assert.deepEqual(told(), [true, 11]);
+    p.clock.advance(BUILD_RELOAD_NOTE_MS);
+    assert.equal(p.reloads(), 1);
   });
 
   test("a server from before `page`, one with no built client and a page that cannot name its build all go by the op version alone", () => {
@@ -2355,7 +2376,7 @@ describe("a page on older code than the server (build frame)", () => {
       let server = 10;
       let newest = 10;
       /** The version the page was last told, which its reload is for. */
-      let told = 10;
+      let told: number | null = 10;
       let s = setup();
       let b = fakeBuild(10, kept);
       let viewing = false;
@@ -2385,10 +2406,8 @@ describe("a page on older code than the server (build frame)", () => {
             s.clock.advance(10_000);
             s.last().open();
             s.last().take("hello");
-            if (r() < 0.9) {
-              told = server;
-              s.last().emit({ t: "build", opVersion: server });
-            }
+            told = r() < 0.9 ? server : null;
+            if (told !== null) s.last().emit({ t: "build", opVersion: told });
             s.last().emit(s.snapshot());
           } else {
             s.last().drop(1006);
@@ -2404,8 +2423,8 @@ describe("a page on older code than the server (build frame)", () => {
         }
         s.clock.advance(Math.floor(r() * 3_000));
         if (b.reloads.length > 0) {
-          const count = (seen.get(told) ?? 0) + 1;
-          seen.set(told, count);
+          const count = (seen.get(told!) ?? 0) + 1;
+          seen.set(told!, count);
           // The tab comes back with the same old code.
           fresh();
         }

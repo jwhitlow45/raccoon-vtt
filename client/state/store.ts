@@ -1956,7 +1956,7 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
         accessVersion,
         joinRequestsVersion,
         snapshots: (s.snapshots ?? 0) + 1,
-        ...(serverVersion === undefined ? {} : { serverVersion }),
+        serverVersion,
         ...settledAsk,
         ...answered,
       });

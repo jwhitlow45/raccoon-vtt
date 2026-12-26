@@ -737,6 +737,8 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
   function detach(): void {
     const socket = ws;
     ws = null;
+    // Each server says its own, and one from before `build` says nothing.
+    serverBuild = null;
     if (socket) {
       socket.onopen = null;
       socket.onmessage = null;
@@ -998,10 +1000,16 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
    */
   function considerBuildReload(): void {
     const reload = options.buildReload;
-    if (!reload || reloading || previewOf !== undefined || serverBuild === null || sameBuild(serverBuild, noReloadFor) || phase !== "open") return;
+    if (!reload || reloading || previewOf !== undefined || phase !== "open") return;
     // The connection has just dropped: what detach tells the store asks this function while the phase still says open.
     if (ws === null) return;
     const server = serverBuild;
+    if (server === null) {
+      // This server names no build, so nothing is left to wait for.
+      if (reloadFor !== null) noReload(null);
+      return;
+    }
+    if (sameBuild(server, noReloadFor)) return;
     if (!sameBuild(server, reloadFor)) {
       // A reload counted down is for the build before.
       buildReloadTimer.clear();
@@ -1023,7 +1031,7 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
     room.ui.notify("RaccoonVTT was updated. Reloading…");
   }
 
-  function noReload(server: AppBuild): void {
+  function noReload(server: AppBuild | null): void {
     noReloadFor = server;
     reloadFor = null;
     room.setUpdateWaiting(false);
