@@ -60,11 +60,11 @@ Each design ran a throwaway prototype on main, never committed, with a seeded ro
 
 **Chat's button** (D-261225-560) ends the bar on every layout, for every member and in View as a player, as a speech bubble with the unread count on its corner. It is the only place that counts messages. A press opens Chat where the layout shows panels, and a second one goes back: a phone's sheet closes, and the side panel shows what it showed, hidden if it was hidden. Two presses in a row leave the side panel as it was, wherever they start: a hidden one keeps both its panels, also where one of them is Chat, and Chat taken away comes back where it stood, unless something else changed in between. No step takes the button. Chat's entry stands beside Menu at the end of More and of a phone's list, and in no tab row unless Tab row asks for it (D-261225-561). On a phone only this button looks pressed while Chat is open, and Chat has a way back to the list only when it was opened there (D-261225-562).
 
-**The give-way from 900 px up**, each step putting what left the bar into the DM menu (Search's home off the bar is the Panels field):
+**The give-way from 900 px up**, each step putting what left the bar into the DM menu (Search's home off the bar is the Panels field). The words beside icons leave first, then the arrows of the turn chip and of the floor's name: an arrow is only a sign, and the button's name still says that it opens something, as the turn chip's tooltip does once its arrow is gone. Then:
 
 0. Search goes to its 44 px icon and never leaves.
 1. In a fight, the next faces go from 5 to 3.
-2. The clock chip leaves.
+2. The gaps tighten, from 12 px to 6, then the clock chip leaves.
 3. Now playing goes from full to compact.
 4. Players see black folds into the crossed eye.
 5. The DM chip keeps its dot and caret.
@@ -72,9 +72,11 @@ Each design ran a throwaway prototype on main, never committed, with a seeded ro
 7. Full screen leaves.
 8. The Phase menu leaves.
 9. The next faces go from 3 to none.
-10. The gaps tighten, then View and Floor fold into the DM menu, a player's You menu and the Menu.
+10. View and Floor fold into the DM menu, a player's You menu and the Menu.
 11. The turn chip's name gives way by what the row lacks, down to 40 px, then leaves, with the whole name as a tooltip.
 12. An overrun timer shows only "+1:25", and last of all Redo goes to the top of the DM menu (D-261225-565).
+
+The gaps came last before View until Chat's button joined the bar. With it, a resting DM's bar at 1440 x 900 at 130% was 7 px too long and lost its clock, which about 60 px of gaps now hold. In a fight the turn chip's arrow gives 22 px: without them a player's worst case was 3 px too long with every step taken, and the DM's bar at 1280 at 130% lost the speaker for 7 px. On a scene with map phases the resting bar at 1440 at 130% is 138 px too long, more than the gaps give, so the clock leaves for the DM menu there.
 
 A player's strip takes steps 11 and 12 too, and if it is still short, "Your turn" drops while End turn stays. Its notice stays announced from a visually hidden live region that stays mounted. Below 900 px the turn chip's arrow leaves a phone held sideways in a fight, the blackout folds, the DM chip keeps its dot, Search folds into the Panels field, Now playing compact leaves, the gaps tighten, and on a phone held sideways in a fight the strip then goes to the band. View folds next, and then the speaker. A layout with height to spare takes the band first. Chat's button alone, 50 px with its gap, sent the strip to the band at 844 x 390 at 130%, where the 48 px it takes left a field of the token bar under the keyboard, so Now playing and the gaps now come before the band (D-261225-567). The arrow's 22 px did the same to a DM's bar there, so the arrow, which is only a sign, goes before anything else. On a DM's phone a room name cut under 90 px takes these steps up to View's too, but never the band's (D-261225-564). Last, on a DM's phone 360 px wide or less at 130%, Redo goes to the top of the DM menu (D-261225-565). Undo, Search's icon, the turn chip's round, face and timer, Next, Fit and Chat never leave.
 

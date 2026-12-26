@@ -76,14 +76,21 @@ export type FloorForm = "name" | "icon" | "menu";
  */
 export const WORD_STEPS = ["wordsFind", "wordsFit", "wordsView"] as const;
 
-/** The arrow beside the floor's name leaves next: it is a sign that the name opens a menu, and every part that does something is worth more. */
-export const SIGN_STEPS = ["floorArrow"] as const;
+/**
+ * The arrows of the turn chip and of the floor's name leave next: each is a
+ * sign that a press opens something, which the button's own name still
+ * says, and every part that does something is worth more.
+ */
+export const SIGN_STEPS = ["turnArrow", "floorArrow"] as const;
 
 /**
  * The steps from 900 px up, in the order the bar takes them, after the
- * words beside icons (WORD_STEPS) and the floor's arrow (SIGN_STEPS)
- * (design-v1-qol.md 4, The give-way, 0 to 12, with step 10's two halves apart). Each but
- * Search's puts what left the bar into the DM menu. Floor's name leaves
+ * words beside icons (WORD_STEPS) and the two arrows (SIGN_STEPS)
+ * (design-v1-qol.md 4, The give-way, 0 to 12, with step 2's two halves apart). The gaps tighten
+ * (`tightGaps`) before the clock, the first part to leave: beside Chat's
+ * button a resting DM's bar at 1440 x 900 at 130% was 7 px too long for its
+ * clock, and the gaps give about 60. Each step that takes a part off the
+ * bar, Search never being one, puts it into the DM menu. Floor's name leaves
  * right after the Phase menu (`floorIcon`, docs/design/design-v1-floors.md
  * 18.6), its icon staying, and Floor folds with View. After step 12 a player's
  * inline "Your turn" drops while End turn shows, its live region kept, unseen
@@ -101,6 +108,7 @@ export type WideStep =
   | (typeof SIGN_STEPS)[number]
   | "searchIcon"
   | "facesThree"
+  | "tightGaps"
   | "clockOff"
   | "nowPlayingCompact"
   | "blackoutFold"
@@ -110,7 +118,6 @@ export type WideStep =
   | "phaseOff"
   | "floorIcon"
   | "facesNone"
-  | "tightGaps"
   | "viewFold"
   | "volumeFold"
   | "turnName"
@@ -124,6 +131,7 @@ export const WIDE_STEPS: readonly WideStep[] = [
   ...SIGN_STEPS,
   "searchIcon",
   "facesThree",
+  "tightGaps",
   "clockOff",
   "nowPlayingCompact",
   "blackoutFold",
@@ -133,7 +141,6 @@ export const WIDE_STEPS: readonly WideStep[] = [
   "phaseOff",
   "floorIcon",
   "facesNone",
-  "tightGaps",
   "viewFold",
   "volumeFold",
   "turnName",
@@ -153,7 +160,7 @@ export const WIDE_STEPS: readonly WideStep[] = [
  * the band takes 48 px of a screen about 300 px tall (F22), and the
  * speaker's 50 px, then the 50 px of Chat's button, then the arrow's 22 px,
  * alone sent the strip there at 844 x 390. The arrow goes first, a sign as
- * the floor's is (SIGN_STEPS). The speaker folds right after View, as from
+ * from 900 px up (SIGN_STEPS). The speaker folds right after View, as from
  * 900 px up. The crossed eye slims next: it gives up a sign
  * and no button. Redo comes last, into the DM menu, and only a DM's phone
  * of 360 px or less at 130% takes that step, beside Chat's button, which
@@ -295,9 +302,11 @@ export function stepsFor(c: BarContent): BarStep[] {
     wordsFind: c.find,
     wordsFit: c.fit,
     wordsView: c.view,
+    turnArrow: strip,
     floorArrow: c.floor,
     searchIcon: c.search,
     facesThree: strip && c.faces > STRIP_FACES_FEW,
+    tightGaps: true,
     clockOff: c.clock,
     nowPlayingCompact: dm && c.nowPlaying,
     blackoutFold: dm && c.blackout,
@@ -307,7 +316,6 @@ export function stepsFor(c: BarContent): BarStep[] {
     phaseOff: dm && c.phase,
     floorIcon: c.floor,
     facesNone: strip && c.faces > 0,
-    tightGaps: true,
     viewFold: c.view || c.floor,
     volumeFold: c.volume,
     turnName: strip,

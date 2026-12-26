@@ -156,7 +156,7 @@ export function InitiativeStrip(props: { placement: TurnPlacement; notice: boole
 /**
  * What the top bar's give-way leaves the turn chip
  * (docs/design/design-v1-qol.md 4, The give-way): how many next faces (steps
- * 1 and 9), its arrow, which a phone's bar gives up first, its name's cap, 0 once the name has left (step 11), an overrun
+ * 1 and 9), its arrow, a sign that leaves before any part that does something, its name's cap, 0 once the name has left (step 11), an overrun
  * timer's short form (step 12), and a
  * player's inline "Your turn", which drops last (design-v1-qol.md 4, The give-way, QD-OPUS-30).
  */
@@ -249,9 +249,9 @@ function Strip(props: { notice: boolean; stripRef?: Ref<HTMLDivElement>; fit: St
   const onFloor = useTurnFloor(current);
   const timed = timer && current ? timer : null;
   useReportTurn(props.onTurn, { dm, round, current: current?.id ?? null, name, yours, endTurn: !dm && (yours || waiting), notice: props.notice, timer: timed, next });
-  // Where the bar's give-way cut the name or took it, the whole name shows on hover and keyboard focus (design-v1-qol.md 4, The give-way, step 11). The tracker button's own name keeps it for a reader.
+  // Once the give-way has taken the arrow, hover and keyboard focus say what it said, after the whole name where the name is cut or gone too (design-v1-qol.md 4, The give-way, step 11). The tracker button's own name keeps both for a reader.
   const cut = props.fit.nameCap !== null;
-  const tip = useTooltip(name);
+  const tip = useTooltip(cut ? `${name}. Open the tracker` : "Open the tracker");
   if (round === null) return null;
 
   const faces = next.slice(0, props.fit.faces);
@@ -259,7 +259,7 @@ function Strip(props: { notice: boolean; stripRef?: Ref<HTMLDivElement>; fit: St
     // The room name beside it gives way instead, so the strip never cuts a picture in half.
     <div ref={props.stripRef} style={{ flex: "none", display: "flex", alignItems: "center", gap: theme.space(2) }}>
       <div {...chip(yours)}>
-        <TrackerTarget {...trackerWords({ round, line, onFloor, dm, started })} reach={(theme.touch - TURN_PILL_PX) / 2} tip={cut ? tip : undefined} />
+        <TrackerTarget {...trackerWords({ round, line, onFloor, dm, started })} reach={(theme.touch - TURN_PILL_PX) / 2} tip={props.fit.arrow ? undefined : tip} />
         <span aria-hidden style={roundStyle}>
           R{round}
         </span>

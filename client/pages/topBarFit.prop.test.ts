@@ -83,13 +83,14 @@ const wideContents: fc.Arbitrary<BarContent> = fc
   .tuple(contents, fc.boolean(), fc.boolean(), fc.integer({ min: 0, max: 5 }))
   .map(([c, clock, phase, faces]) => ({ ...c, phone: false, clock, phase, faces, strip: c.strip === "none" ? "none" : "bar" }));
 
-/** The steps from 900 px up before words stood beside its icons, in order. */
-function wideBefore(c: BarContent): BarStep[] {
+/** The steps from 900 px up after the words beside icons and the two arrows, in order. */
+function wideRest(c: BarContent): BarStep[] {
   const dm = c.role === "dm";
   const strip = c.strip !== "none";
   const list: [BarStep, boolean][] = [
     ["searchIcon", c.search],
     ["facesThree", strip && c.faces > 3],
+    ["tightGaps", true],
     ["clockOff", c.clock],
     ["nowPlayingCompact", dm && c.nowPlaying],
     ["blackoutFold", dm && c.blackout],
@@ -99,7 +100,6 @@ function wideBefore(c: BarContent): BarStep[] {
     ["phaseOff", dm && c.phase],
     ["floorIcon", c.floor],
     ["facesNone", strip && c.faces > 0],
-    ["tightGaps", true],
     ["viewFold", c.view || c.floor],
     ["volumeFold", c.volume],
     ["turnName", strip],
@@ -112,11 +112,11 @@ function wideBefore(c: BarContent): BarStep[] {
 }
 
 describe("a bar from 900 px up", () => {
-  test("has its words' steps first, then the arrow beside the floor's name, then the steps it had, in their order", () => {
+  test("has its words' steps first, then the arrows of the turn chip and the floor's name, then the rest, in their order", () => {
     holds(
       fc.property(wideContents, (c) => {
         const words = WORD_STEPS.filter((step) => ({ wordsFind: c.find, wordsFit: c.fit, wordsView: c.view })[step]);
-        assert.deepEqual(stepsFor(c), [...words, ...(c.floor ? SIGN_STEPS : []), ...wideBefore(c)]);
+        assert.deepEqual(stepsFor(c), [...words, ...SIGN_STEPS.filter((step) => ({ turnArrow: c.strip !== "none", floorArrow: c.floor })[step]), ...wideRest(c)]);
         assert.deepEqual(nameSteps(c), WORD_STEPS);
       }),
       500,
