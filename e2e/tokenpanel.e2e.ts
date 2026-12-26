@@ -1489,6 +1489,8 @@ panelFile(null, () => {
     await waitFor("the players on the battle mat", () => (dmSocket.state?.meta.playerSceneId === run.sceneId ? true : null));
     await setUp(dm, dmCdp, DESK, null);
     let panel = await panelOf(dm, run.goblin.at, "Goblin 4");
+    // A part that is shut draws nothing, so it is open before anything is said to be missing in it.
+    await openGroup(panel, "Uses and rest");
     // Uses waits for the goblin's block, which lists no use, so it goes.
     await waitFor("no Uses for the goblin", async () => ((await sectionIn(panel, "Uses").count()) === 0 ? true : null), 10_000);
     const parts = await partNames(panel);
