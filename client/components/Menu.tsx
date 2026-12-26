@@ -409,7 +409,8 @@ export function Menu(props: {
             {line?.words ?? it.content ?? <span style={{ flex: "1 1 auto", minWidth: 0, whiteSpace: "normal", overflowWrap: "break-word", wordBreak: "normal" }}>{it.title}</span>}
             {it.note ? (
               // An item that is off draws every word dim, its note too, which says why it is off (docs/design/design-v1-look-pass-1.md 1).
-              <span aria-hidden style={{ flex: "none", color: disabled ? theme.color.textDisabled : theme.color.textMuted, fontSize: theme.font.small, fontWeight: theme.weight.regular }}>
+              // In a menu too narrow for both, the note wraps down to its longest word before the title gives anything: beside a switch, "Follow me" was cut inside its words.
+              <span aria-hidden style={{ flex: "0 100000 auto", whiteSpace: "normal", textAlign: "end", color: disabled ? theme.color.textDisabled : theme.color.textMuted, fontSize: theme.font.small, fontWeight: theme.weight.regular }}>
                 {it.note}
               </span>
             ) : null}
