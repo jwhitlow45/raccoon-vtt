@@ -1771,26 +1771,26 @@ The DM asks players for a saving throw or an ability check, and each player roll
 
 - "Request a roll" is in the action bar of several selected creatures that players play. For one creature, the bar's Roll opens its options, whose "Ask Bree to roll" switch asks its player. "Ask the party" is in the party bar, shortened to "Ask" while the bar is folded.
 - **Recent DCs** (DM): for a save, the DCs this device sent or rolled last stand beside the DC field under **Recent**, as "DC 15", and a tap fills the field. They are kept for each room, lowest first, and never offered for a check, which keeps the typical DCs. The group save offers the same ones, on a line of their own under its DC field, and each new page offers the DC the last one rolled.
-- One tap picks the roll: a save or a check by ability, or a skill from a list, which starts at its usual ability and can go with another. Nothing is picked until the DM picks it, and a later tap replaces the whole roll. "Or a second choice" lets the creature pick between two, such as "Strength (Athletics) or Dexterity (Acrobatics)". Either can be removed, with a second tap to confirm.
+- One tap picks the roll: a save or a check by ability, or one of the 18 skills, which all stand in view. A skill starts at its usual ability and can go with another. Nothing is picked until the DM picks it, and a later tap replaces the whole roll. "Or a second choice" lets the creature pick between two, such as "Strength (Athletics) or Dexterity (Acrobatics)". Either can be removed, with a second tap to confirm.
 - The DC, or none, on one row with the typical DCs for a check as chips from 5 (Very easy) to 30 (Nearly impossible).
 - Creatures, as chips. "Ask the party" starts with the characters on the players' scene picked, or every character when the DM is looking at another scene.
 - Player view (the DC, and pass or fail), "Against a spell" for a save, and a note such as "against the poison" fold into one line that says what they are. Both switches start as the DM's last request from that device had them, else on. With the DC hidden and pass or fail shown, a typed answer is final once it passes or fails, so changing the total cannot find the DC. The DM can reopen it.
 - The last three requests from that device are one tap each, with their DC, switches and note. Enter in the DC field or the note sends. If the server refuses the request, the sheet stays open with everything set and the reason. Closing the sheet while the request is sending does not stop it, and a refusal that comes after shows as a message.
 - The player's device shows a card, with a vibration on Android or the turn chime. It asks the question with its DC or "DC hidden", and shows reminders from the creature's conditions and statuses, such as Restrained's Disadvantage on Dexterity saves or an Exhaustion penalty. With two choices each names its bonus where the app knows it, and the higher one starts picked.
 - While the creature waits, Roll rolls on the server with its bonus ("Roll +3"), or with a bonus the player types when the app knows none ("Roll d20", then "Roll d20+5"), with "Add a stat block" for a character that has none, shown only to the DM and the character's own players.
-  - Conditions such as Restrained, Bless or Magic Resistance against a spell apply as in the Dice panel, the player can add Advantage, Disadvantage or extra dice such as +1d4, and a line under Roll says how it will roll, or that they cancel.
+  - Conditions such as Restrained, Bless or Magic Resistance against a spell apply as in the Dice panel, the player can add Advantage, Disadvantage or extra dice such as +1d4, and a line over the controls says how it will roll, or that they cancel.
   - A condition that fails the save, such as Stunned on a Dexterity save, offers "Fail (Stunned)" first, and a roll made anyway records Fail with its total.
   - Rolling needs a connection.
   - Its one-roll options roll with Advantage or Disadvantage, with the choice, the bonus typed and the extra dice, and keep the request's visibility. They never offer Roll normally, even with the card's own Advantage or Disadvantage pressed, since that chip is the way back.
-  - While Roll waits, a line under it says why, such as "Type your bonus first, such as +5 or 0." before a bonus is typed.
-  - Layout: The line under a waiting Roll shows on screens 600 px tall or more. A shorter screen keeps it for screen readers only, and so does a phone's card where the line would leave a creature's held action strip too little room, since a line more would fold the card.
+  - While Roll waits, the same line first says why, such as "Type your bonus first, such as +5 or 0." before a bonus is typed. What the conditions do to the roll stays beside it, also while a total is typed.
+  - Layout: With nothing that bears on the roll, the line over the controls shows on screens 600 px tall or more. A shorter screen keeps it for screen readers only, and so does a phone's card where the line would leave a creature's held action strip too little room, since a line more would fold the card.
 - A rolled result shows in the card, with its dice, a dropped die struck through, and a natural 20 or 1, until Done, then in the chip: "DEX save: rolled 17 (1d20+5: 12). Pass. Final."
   - A bonus the player typed reads after the die, "(1d20+1: 19, with your bonus)" to the player and "(1d20+1: 19, with their bonus)" to the DM, in the card, the chip, the toast and the screen reader's text.
   - A rolled answer is final. The player can ask the DM, from the card or its chip, to reroll one die (Heroic Inspiration, the d20 or any other die such as Bless's d4, or Halfling Luck on a 1), to add Advantage (Lucky) or to add a Bardic Inspiration die, and can withdraw the ask.
   - A typed total that is final, with the DC hidden, can be fixed the same way with "Fix my total", whose Allow lets the player type it again but not roll.
 - Or the player types the total and taps Send, and once a total is sent, Roll is gone. A screen reader hears Send with the roll and the creature, such as "Send Dexterity saving throw for Bree".
-  - A save also offers "Fail without rolling".
-  - With "Players may type their roll totals" off in Room settings, under Players (on by default, rooms from before it included), every card a player answers offers Roll alone, with "Fail without rolling" on a save, no Total and no "Fix my total", and the server refuses a typed answer. Their Initiative is rolled too, never typed. A typed answer already in stands, and the DM's own rolls and totals are unaffected.
+  - A save also offers "Fail without rolling", behind "Fail instead".
+  - With "Players may type their roll totals" off in Room settings, under Players (on by default, rooms from before it included), every card a player answers offers Roll alone, with "Fail instead" on a save, no Total and no "Fix my total", and the server refuses a typed answer. Their Initiative is rolled too, never typed. A typed answer already in stands, and the DM's own rolls and totals are unaffected.
   - A refusal, such as rolling too fast, shows under the card's rows in the server's words.
   - A typed total folds the card into a chip, such as "DEX save: sent 17. Pass." (with two choices it names the one rolled: "STR or DEX save: sent DEX 15. Pass."), which opens again to change the answer while the request is open. A card can also fold away to answer later.
   - On a phone the chips fold into one button while a sheet covers the map, and otherwise only the newest two show, with a "Rolls" button that counts the answers (such as "Rolls 1/3"), shows the rest and folds them again.
@@ -2700,8 +2700,8 @@ Where the action bar opens as a window: on a screen 600 px or wider, or a phone 
 | Key | Does | Who |
 | --- | --- | --- |
 | Enter | Send the request | DM, in Request a roll's DC or note field |
-| Enter | Send the total you typed | players, in a roll card's Total field |
-| Enter | Roll, with the bonus and extra dice you typed | players, in a roll card's Bonus or Extra dice field |
+| Enter | Send the total you typed | players, in a roll card's Own dice field |
+| Enter | Roll, with the bonus and extra dice you typed | players, in a roll card's Your bonus or Extra bonus field |
 | ContextMenu, Shift+F10 | Open the roll's one-roll options, the first choice focused. Enter and Space still roll as before | everyone, on a request's focused Roll |
 | Up, Down, Home, End | Move through the choices. Enter or Space rolls once that way, Escape closes them back on the roll button, and Tab closes them and moves on | everyone, in roll options |
 

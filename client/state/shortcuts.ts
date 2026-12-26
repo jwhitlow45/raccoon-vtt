@@ -1467,9 +1467,9 @@ export const BEHAVIORS: readonly Behavior[] = [
 
   // Request a roll's fields: features/rolls/RequestSheet.tsx, one form whose submit is Send (docs/design/design-v1-roll-request.md 8).
   { id: "rollAskEnter", input: "Enter", does: "Send the request", roles: DM, when: "in Request a roll's DC or note field", device: "keys", surface: "Roll requests" },
-  // The player's roll card: features/rolls/PlayerRolls.tsx. Send always took Enter in the Total field, and the sheet now lists it.
-  { id: "rollCardSend", input: "Enter", does: "Send the total you typed", roles: PLAYER, when: "in a roll card's Total field", device: "keys", surface: "Roll requests" },
-  { id: "rollCardRoll", input: "Enter", does: "Roll, with the bonus and extra dice you typed", roles: PLAYER, when: "in a roll card's Bonus or Extra dice field", device: "keys", surface: "Roll requests" },
+  // The player's roll card: features/rolls/PlayerRolls.tsx. Send always took Enter in the field for the player's own dice, and the sheet now lists it.
+  { id: "rollCardSend", input: "Enter", does: "Send the total you typed", roles: PLAYER, when: "in a roll card's Own dice field", device: "keys", surface: "Roll requests" },
+  { id: "rollCardRoll", input: "Enter", does: "Roll, with the bonus and extra dice you typed", roles: PLAYER, when: "in a roll card's Your bonus or Extra bonus field", device: "keys", surface: "Roll requests" },
   // A request's Roll, the player's card and the DM's waiting row: features/rolls/PlayerRolls.tsx and DmDesk.tsx.
   {
     id: "rollCardRollOptions",

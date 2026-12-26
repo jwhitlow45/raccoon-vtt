@@ -259,7 +259,7 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
     assert.deepEqual(titles.slice(0, 3), ["Keys", "Mouse and touch", "Android"], titles.join(", "));
     assert.ok(!titles.includes("Mouse with keys"), titles.join(", "));
     assert.ok(!titles.includes("Label, pin and light panes"), "the panes are the DM's");
-    // A player's roll card: Enter sends a typed total, or rolls from the Bonus or Extra dice field (docs/design/design-v1-roll-request.md 8).
+    // A player's roll card: Enter sends a typed total, or rolls from the Your bonus or Extra bonus field (docs/design/design-v1-roll-request.md 8).
     assert.deepEqual(await inputs(sheet, "Roll requests"), ["Enter", "Enter", "ContextMenu, Shift+F10", "Up, Down, Home, End"]);
 
     const keys = await inputs(sheet, "Keys");
