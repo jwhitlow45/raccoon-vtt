@@ -2678,7 +2678,7 @@ The app ships no calendar, since the calendars of published settings are not ope
 
 ![The Calendar dialog scrolled down to its end: Day names, After the year, the length of a year, and Today in this calendar with a Thursday read under its date.](dm-guide/time-calendar.webp)
 
-**Save** sends the new calendar. Renaming months or days writes no line, and old lines keep the names they were written with. The clock only moves when you changed **Today in this calendar** or the kind, and then one line says so. **Cancel**, **Escape** or a swipe asks "Throw away your changes?" when you have changed something. **Discard** throws them away, and **Keep editing** or `Escape` keeps them.
+**Save** sends the new calendar. Renaming months or days writes no line, and old lines keep the names they were written with. The clock only moves when you changed **Today in this calendar** or the kind, and then one line says so. Once you have changed something, **Cancel**, the close button, `Escape` and your phone's Back ask "Throw away your changes?" first. **Discard** throws them away, and **Keep editing** or `Escape` keeps them.
 
 Before the clock starts, **Change** beside your Months calendar opens the same dialog. Saving it keeps the date you picked on the form, and says so under the field if a shorter month no longer has that day. Choosing **Day count** there keeps your Months calendar, so picking **Months** again brings it back.
 
