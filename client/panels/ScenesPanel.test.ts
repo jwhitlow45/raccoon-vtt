@@ -82,7 +82,7 @@ describe("a scene with floors in the Scenes panel", () => {
   test("the settings under the list set the floor on screen: Upper's weather changes and Ground's stays", () => {
     const onRoof = draw(world("g"), "r");
     const onGround = draw(world("g"), "g");
-    const chosen = (html: string) => /<option value="(\w+)" selected="">/.exec(html.slice(html.indexOf('aria-label="Weather"')))?.[1];
+    const chosen = (html: string) => /<option value="(\w+)" selected="">/.exec(html.slice(html.indexOf(">Weather</label>")))?.[1];
     assert.equal(chosen(onRoof), "snow", "Roof's snow in its Light and weather group");
     assert.equal(chosen(onGround), "rain");
     assert.equal(chosen(draw(world("g"), "u")), "clear", "Upper keeps no weather of its own");
