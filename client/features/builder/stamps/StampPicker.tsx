@@ -1,12 +1,12 @@
 import { pointerWords } from "../../../lib/pointerWords.ts";
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { Dialog } from "../../../components/Dialog.tsx";
 import { Empty } from "../../../components/Empty.tsx";
 import { ErrorText } from "../../../components/Field.tsx";
 import { SwitchView, TypeAlone } from "../../../components/kinds/index.ts";
+import { pictureTile } from "../../../components/kinds/look.ts";
 import { LoadFailed } from "../../../components/LoadFailed.tsx";
 import { Loading } from "../../../components/Loading.tsx";
-import { choiceLook } from "../../../components/looks.ts";
 import { SectionLabel } from "../../../components/Panel.tsx";
 import { theme } from "../../../lib/theme.ts";
 import { useAssets, useRoomView } from "../../../state/view.ts";
@@ -176,6 +176,8 @@ const gridStyle = {
   gap: theme.space(2),
 } as const;
 
+const TILE: CSSProperties = { width: "100%", fontWeight: theme.weight.regular };
+
 /** A stamp to pick: raised at rest, the chosen look once it is what the next tap places. */
 function Tile(props: { name: string; src: string; chosen: boolean; onPick(): void }) {
   return (
@@ -184,19 +186,7 @@ function Tile(props: { name: string; src: string; chosen: boolean; onPick(): voi
       onClick={props.onPick}
       aria-pressed={props.chosen}
       title={props.name}
-      style={{
-        width: "100%",
-        minHeight: theme.touch,
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        gap: theme.space(1),
-        padding: theme.space(1),
-        borderRadius: theme.radius.md,
-        fontFamily: theme.font.body,
-        cursor: "pointer",
-        ...choiceLook(props.chosen),
-      }}
+      {...pictureTile(props.chosen, false, TILE)}
     >
       <img
         src={props.src}

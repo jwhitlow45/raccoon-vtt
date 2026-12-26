@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { fightStarted } from "#shared/calendar.ts";
 import { CONDITION_KEYS, STATUS_KEYS, type ConditionKey, type Effect, type StatusKey } from "#shared/model.ts";
 import { MAX_EFFECT_LEVEL, type ActorTarget, type ClientOp, type EffectInput } from "#shared/protocol.ts";
@@ -6,7 +6,7 @@ import { CONDITIONS, EXHAUSTION_MAX_LEVEL } from "#shared/srd/conditions.ts";
 import type { RulesTextEntry } from "#shared/srd/rules-text.ts";
 import { STATUSES } from "#shared/srd/statuses.ts";
 import { Act, ActionRow, Add, Leave, Line, Main, Open, Remove, Step, TickBox, TypeAlone } from "../../components/kinds/index.ts";
-import { buttonLook } from "../../components/looks.ts";
+import { pictureTile } from "../../components/kinds/look.ts";
 import { Markdown } from "../../components/Markdown.tsx";
 import { Swatches, type SwatchOption } from "../../components/Swatches.tsx";
 import { useSwapGuard } from "../../components/swapGuard.ts";
@@ -235,6 +235,8 @@ function Count(props: { effect: Effect; target: ActorTarget }) {
   );
 }
 
+const TILE: CSSProperties = { justifyContent: "center", minHeight: 64, fontSize: theme.font.tiny, fontWeight: theme.weight.regular, overflow: "hidden" };
+
 /** Every condition and status as an icon tile. A tap opens its rules text and the form to add it. */
 export function EffectPicker(props: { present: Effect[]; onPick(key: EffectKey, tile: string): void }) {
   const has = new Set(props.present.map((e) => e.key));
@@ -254,21 +256,7 @@ export function EffectPicker(props: { present: Effect[]; onPick(key: EffectKey, 
         disabled={off}
         aria-pressed={on}
         title={info.summary}
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          justifyContent: "center",
-          gap: theme.space(1),
-          minHeight: 64,
-          padding: theme.space(1),
-          borderRadius: theme.radius.md,
-          ...buttonLook("secondary", { pressed: on, disabled: off }),
-          fontSize: theme.font.tiny,
-          fontFamily: theme.font.body,
-          cursor: off ? "default" : "pointer",
-          overflow: "hidden",
-        }}
+        {...pictureTile(on, off, TILE)}
       >
         {/* With no color of its own, the custom tile takes the custom status's default from the effect palette (lib/tokenView.ts). */}
         <EffectIcon effect={{ key, ...(key === "custom" ? { glyph: "+", label: "Custom" } : {}) }} size={26} />

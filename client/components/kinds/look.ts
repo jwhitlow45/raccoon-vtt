@@ -124,6 +124,18 @@ const VIEW_HOVER: CSSProperties & Record<`--${string}`, string> = {
   "--kind-press-words": theme.color.text,
 };
 
+/**
+ * A tile with a picture over its name, which a screen draws itself: an Act's
+ * box at rest, and lit as a Pill that is in while it is the one in hand or
+ * already there.
+ */
+export function pictureTile(lit: boolean, off: boolean, layout: CSSProperties) {
+  const { style, ...marks } = wear("pick", off ? (lit ? "offChosen" : "off") : lit ? "chosen" : "rest", TILE);
+  return { ...marks, style: { ...style, display: "flex", flexDirection: "column" as const, alignItems: "center", gap: theme.space(1), paddingBlock: theme.space(1), paddingInline: theme.space(1), ...layout } };
+}
+
+const TILE: KindLook = { ...LOOKS.act, chosen: LOOKS.pick.chosen, offChosen: LOOKS.pick.offChosen };
+
 /** The radio lies unseen over the whole of its choice, so a tap anywhere on it hits the radio. */
 export const RADIO_COVER: CSSProperties = { position: "absolute", inset: 0, width: "100%", height: "100%", margin: 0, opacity: 0, cursor: "inherit" };
 

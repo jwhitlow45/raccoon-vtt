@@ -5,7 +5,7 @@ import { accentFor, contrast } from "../../lib/accent.ts";
 import { ALL_KIND_STATES, effectLooks, KIND_STATES, kindLooks, kindParts, type KindColors, type KindName, type KindState } from "../../lib/kindLooks.ts";
 import { PALETTES, SCHEMES, type Scheme } from "../../lib/theme.ts";
 import { tokenValue } from "../testing/tokenPattern.ts";
-import { KIND_COLORS, LOOKS, wear } from "./look.ts";
+import { KIND_COLORS, LOOKS, pictureTile, viewLook, wear } from "./look.ts";
 
 const { fieldStyle } = await import("../Field.tsx");
 
@@ -143,6 +143,26 @@ describe("wear", () => {
       assert.equal(styleOf("pick", state)["--kind-hover-edge"], undefined, state);
     }
     for (const state of ["off", "offChosen", "busy"] as const) assert.equal(styleOf("pick", state).cursor, "default", state);
+  });
+
+  test("a tile a screen draws itself is an Act's box at rest, and lit as a pill that is in", () => {
+    const style = (lit: boolean, off: boolean) => pictureTile(lit, off, {}).style as Record<string, unknown>;
+    assert.equal(style(false, false).backgroundColor, LOOKS.act.rest.backgroundColor);
+    assert.equal(style(false, false).borderRadius, LOOKS.act.box.borderRadius);
+    assert.equal(style(false, false)["--kind-hover-edge"], LOOKS.act.hover.borderColor);
+    assert.equal(style(true, false).borderColor, LOOKS.pick.chosen.borderColor);
+    assert.equal(style(false, true).color, LOOKS.act.off.color);
+    assert.equal(style(true, true).borderColor, LOOKS.pick.offChosen.borderColor);
+    assert.notEqual(style(true, true).borderColor, style(true, false).borderColor);
+  });
+
+  test("a view a screen draws itself has the line under the one shown, and no fill under a mouse", () => {
+    const shown = viewLook(true, {}).style as Record<string, unknown>;
+    assert.equal(shown.boxShadow, LOOKS.view.chosen.boxShadow);
+    const other = viewLook(false, {}).style as Record<string, unknown>;
+    assert.equal(other.boxShadow, undefined);
+    assert.equal(other["--kind-hover-fill"], "transparent");
+    assert.equal(other["--kind-hover-words"], KIND_COLORS.words);
   });
 
   test("rings in the words' color on the accent, and inside a frame", () => {
