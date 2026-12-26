@@ -1688,8 +1688,13 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
           const pair = (it: Item) => isEl(it.node) && it.node.matches("[data-line]") && it.node.querySelectorAll("button").length >= 2;
           // A name stacked above controls that leave its words no room beside them is a heading over them, as a FieldRow stacks its label over a field that does not fit (docs/design/design-v1-polish.md R2). It is alone only where its words would fit in the room the controls leave on their line.
           const gap = num(cs, "column-gap") * zoomOf(el);
+          // An empty part with a least width holds it for what comes there later, such as an amount still to be worked out, so that what comes moves nothing. Its room is taken although nothing shows in it.
+          const kept = Array.from(el.children)
+            .filter((ch) => style(ch).display !== "none" && !placedApart(ch) && !paints(ch) && (ch.textContent ?? "").trim() === "" && atomsOf(ch).length === 0)
+            .map((ch) => num(style(ch), "min-width") * zoomOf(ch))
+            .filter((px) => px > 0);
           const roomBeside = (named: Item[], controls: Item[]) => {
-            const need = named.reduce((n, it) => n + (it.v.r - it.v.l), 0) + gap * named.length;
+            const need = named.reduce((n, it) => n + (it.v.r - it.v.l), 0) + gap * named.length + kept.reduce((n, px) => n + px + gap, 0);
             const held = union(controls.map((it) => it.v));
             return need <= content.r - content.l - (held.r - held.l) + LIMIT;
           };

@@ -4723,6 +4723,20 @@ const CASES = `
     <input style="flex: none; width: 140px">
   </div>
 </div>
+<div data-case="label-held" style="width: 250px">
+  <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 44px">
+    <label style="flex: 1 1 60px; min-width: 60px">Thorn</label>
+    <span style="min-width: 50px"></span>
+    <input style="flex: none; width: 160px">
+  </div>
+</div>
+<div data-case="label-not-held" style="width: 250px">
+  <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 44px">
+    <label style="flex: 1 1 110px; min-width: 60px">Thorn</label>
+    <span></span>
+    <input style="flex: none; width: 160px">
+  </div>
+</div>
 <div data-case="remove-alone" style="width: 300px">
   <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
     <input style="width: 120px" value="2d10"><select style="width: 150px"><option>Poison</option></select><button aria-label="Remove this damage">x</button>
@@ -5190,6 +5204,9 @@ export function helperTest(): void {
       // A sentence alone in a box of its own heads what follows as one that stands there itself does.
       await passes("sentence-stacked");
       await caught("label-room", "wrap-label");
+      // The empty part between them holds its room for a number to come, so the field has none on that line. One that holds none leaves the name alone.
+      await passes("label-held");
+      await caught("label-not-held", "wrap-label");
       await caught("remove-alone", "wrap-orphan");
       await passes("remove-held");
       // A picture is neither a name nor a control (FU40AC-OPUS-4): one wrapped alone under words is an orphan, and an icon beside a name keeps the name's label check over two buttons.
