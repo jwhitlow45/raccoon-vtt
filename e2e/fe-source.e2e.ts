@@ -311,7 +311,7 @@ describe("raccoon-vtt where an HP change came from", { timeout: 360_000 }, () =>
     await bar.waitFor();
     await expandBar(bar);
     // The resting strip shows an amount only where it fits its row, so the bar is expanded first.
-    const use = bar.getByRole("button", { name: new RegExp(`^Use ${cure.total} \\(`) });
+    const use = bar.getByRole("button", { name: new RegExp(`^Use ${cure.total} \\(.*Cure Wounds`) });
     await use.first().tap();
     const before = morganHp();
     const seen = hpEntries(rileySocket.state?.log).length;
@@ -326,7 +326,7 @@ describe("raccoon-vtt where an HP change came from", { timeout: 360_000 }, () =>
     await ops.send({ t: "actor.hp", target: { tokenId: run.morgan.id }, change: { kind: "set", cur: 10 } });
     await expandBar(bar);
     const again = await roll(ops, "all", [{ formula: "1d8+3", label: "Cure Wounds healing", creature: { tokenId: run.thistle.id } }]);
-    await bar.getByRole("button", { name: new RegExp(`^Use ${again.total} \\(`) }).first().tap();
+    await bar.getByRole("button", { name: new RegExp(`^Use ${again.total} \\(.*Cure Wounds`) }).first().tap();
     const field = bar.getByLabel("HP change");
     await field.fill("3");
     const typed = hpEntries(rileySocket.state?.log).length;

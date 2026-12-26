@@ -2650,7 +2650,8 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     const total = await patDamage();
     const toast = page.locator("[data-toast]").filter({ hasText: new RegExp(`^Pat rolled ${total} for (Thorn, )?Longsword damage`) });
     await toast.getByRole("group", { name: "Apply to" }).waitFor();
-    await win.getByRole("button", { name: new RegExp(`^Use ${total} \\(`) }).first().click();
+    // By its roller: the DM's own last damage has a Use too, which can be for the same amount.
+    await win.getByRole("button", { name: new RegExp(`^Use ${total} \\(Pat's `) }).click();
     await win.getByRole("button", { name: "Damage", exact: true }).first().click();
     await waitFor("Goblin A hurt by the entry", () => (hpOf(qe.goblinA) === a - total ? true : null));
     const applies = sentOps(wire.sent, "actor.hp");
