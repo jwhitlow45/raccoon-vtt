@@ -96,7 +96,7 @@ function RoomRow(props: { room: AdminRoom; now: number; onChanged(): void; onSig
 
   const status = room.loaded ? `Loaded, ${plural(room.sockets, "socket")} open` : "Not loaded";
   return (
-    <div {...question.around} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2), padding: `${theme.space(2)}px 0 ${theme.space(3)}px` }}>
+    <div {...question.around} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2), padding: `${theme.space(3)}px 0` }}>
       <div style={{ overflowWrap: "anywhere" }}>
         <div style={{ fontWeight: theme.weight.strong }}>{room.name}</div>
         <div style={{ color: theme.color.textMuted, fontSize: theme.font.small }}>{`${formatRoomId(room.id)} · ${formatBytes(room.bytes)}, ${plural(room.images, "image")}`}</div>
