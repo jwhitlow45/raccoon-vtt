@@ -221,6 +221,37 @@ describe("panePlacement", () => {
     assert.equal(p.top, 180);
     assert.equal(p.maxHeight, 500 - 120 - 8 - 180);
   });
+
+  // 1280 x 720 at 130%: 984 x 553 layout px, of which the bars leave 60 to 425.
+  const low = { width: 984, height: 553 };
+
+  test("with little room over and under its thing, a card stands beside it, level with it, at the right first", () => {
+    const p = panePlacement({ viewport: low, insets, box: { x0: 400, y0: 200, x1: 440, y1: 240 }, height: 300, lane: null });
+    assert.deepEqual(p, { kind: "card", left: 450, top: 220 - 150, width: PANE_WIDTH, maxHeight: 425 - 70 });
+    // By a thing near the top, it stops under the top bar and keeps all of its height.
+    const top = panePlacement({ viewport: low, insets, box: { x0: 400, y0: 90, x1: 440, y1: 130 }, height: 330, lane: null });
+    assert.deepEqual(top, { kind: "card", left: 450, top: 60, width: PANE_WIDTH, maxHeight: 365 });
+    // By one near the bottom, its foot stands on the bottom bars' edge.
+    const foot = panePlacement({ viewport: low, insets, box: { x0: 400, y0: 340, x1: 440, y1: 380 }, height: 330, lane: null });
+    assert.deepEqual(foot, { kind: "card", left: 450, top: 425 - 330, width: PANE_WIDTH, maxHeight: 330 });
+  });
+
+  test("a card taller than the room between the bars takes all of it beside its thing", () => {
+    const p = panePlacement({ viewport: low, insets, box: { x0: 400, y0: 200, x1: 440, y1: 240 }, height: 700, lane: null });
+    assert.deepEqual(p, { kind: "card", left: 450, top: 60, width: PANE_WIDTH, maxHeight: 365 });
+  });
+
+  test("near the right edge it stands at the thing's left", () => {
+    const p = panePlacement({ viewport: low, insets, box: { x0: 800, y0: 200, x1: 840, y1: 240 }, height: 300, lane: null });
+    assert.equal(p.kind === "card" ? p.left : null, 790 - PANE_WIDTH);
+  });
+
+  test("a card that fits under or over its thing stays there, and so does a taller one with 360 px of room", () => {
+    const fits = panePlacement({ viewport: low, insets, box: { x0: 400, y0: 90, x1: 440, y1: 130 }, height: 285, lane: null });
+    assert.deepEqual(fits, { kind: "card", left: 420 - PANE_WIDTH / 2, top: 140, width: PANE_WIDTH, maxHeight: 285 });
+    const tall = panePlacement({ viewport: { width: 1280, height: 800 }, insets, box: { x0: 500, y0: 262, x1: 600, y1: 302 }, height: 700, lane: null });
+    assert.deepEqual(tall, { kind: "card", left: 550 - PANE_WIDTH / 2, top: 312, width: PANE_WIDTH, maxHeight: 360 });
+  });
 });
 
 describe("panePlacement beside the alerts lane (docs/design/design-v1-look-pass-2.md 2.8)", () => {
@@ -264,6 +295,17 @@ describe("panePlacement beside the alerts lane (docs/design/design-v1-look-pass-
     const box = { x0: 300, y0: 100, x1: 360, y1: 160 };
     const p = panePlacement({ viewport, insets, box, height: 200, lane });
     assert.deepEqual(p, { kind: "card", left: 330 - PANE_WIDTH / 2, top: 170, width: PANE_WIDTH, maxHeight: 900 - 60 - 8 - 170, lane: "beside" });
+  });
+
+  test("a card beside its thing keeps out of the lane too, at the thing's left where the lane takes the right", () => {
+    const viewport = { width: 984, height: 553 };
+    const lane = laneOf(viewport);
+    assert.ok(lane);
+    const box = { x0: 500, y0: 200, x1: 540, y1: 240 };
+    const p = panePlacement({ viewport, insets, box, height: 500, lane });
+    assert.deepEqual(p, { kind: "card", left: 490 - PANE_WIDTH, top: 60, width: PANE_WIDTH, maxHeight: 553 - 60 - 8 - 60, lane: "beside" });
+    const without = panePlacement({ viewport, insets, box, height: 500, lane: null });
+    assert.equal(without.kind === "card" ? without.left : null, 550);
   });
 
   test("at 600 px at 130% (a 780 x 1040 tablet) the lane leaves no room beside it, so the card keeps under the column's summary row", () => {

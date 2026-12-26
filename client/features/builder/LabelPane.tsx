@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useStore } from "zustand";
 import type { Label } from "#shared/model.ts";
 import { MAX_NAME } from "#shared/protocol.ts";
@@ -21,6 +21,7 @@ import { useReturnOnClose } from "../../lib/opener.ts";
 import { heightAsSheet, labelScreenBox, PANE_HEIGHT_UNMEASURED, type LabelLook } from "./labelPaneFrame.ts";
 import { scrollingPaneFrame } from "./PaneFrames.tsx";
 import { useBuilderStore } from "./store.ts";
+import { usePaneHeight } from "./usePaneHeight.ts";
 
 /**
  * A map label's edit pane (features section 3), for the DM: its text, its
@@ -63,14 +64,7 @@ export default function LabelPane(props: { label: Label; camera: Camera; look?: 
   }, []);
 
   /** The pane's height once laid out, which placing it and panning to its label wait for. */
-  const [height, setHeight] = useState<number | null>(null);
-  useLayoutEffect(() => {
-    const el = paneRef.current;
-    if (!el) return;
-    const observer = new ResizeObserver(() => setHeight(el.scrollHeight));
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
+  const height = usePaneHeight(paneRef);
 
   // A label being dragged in the builder takes its pane along.
   const moving = useStore(useBuilderStore(), (b) => b.labelMove);

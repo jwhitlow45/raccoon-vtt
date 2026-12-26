@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { JournalPage, Member, Pin } from "#shared/model.ts";
 import { MAX_NAME } from "#shared/protocol.ts";
 import { Held } from "../../components/Held.tsx";
@@ -23,6 +23,7 @@ import { paneEscape, panePlacement, sheetPanAnchor, SHEET_BELOW_PX } from "../bu
 import { useReturnOnClose } from "../../lib/opener.ts";
 import { heightAsSheet, PANE_HEIGHT_UNMEASURED } from "../builder/labelPaneFrame.ts";
 import { scrollingPaneFrame } from "../builder/PaneFrames.tsx";
+import { usePaneHeight } from "../builder/usePaneHeight.ts";
 import { accessText, groupPages } from "../journal/draft.ts";
 import { journalSlot } from "../journal/store.ts";
 import { closedAnswerText, editDraft, pendingCloseText, saveAnswered, saveNotSent, saveSent, saveState } from "../journal/pendingSave.ts";
@@ -70,14 +71,7 @@ export default function PinPane(props: { pin: Pin; camera: Camera; viewport: Siz
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const [height, setHeight] = useState<number | null>(null);
-  useLayoutEffect(() => {
-    const el = paneRef.current;
-    if (!el) return;
-    const observer = new ResizeObserver(() => setHeight(el.scrollHeight));
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
+  const height = usePaneHeight(paneRef);
 
   const box = pinScreenBox(pin, props.camera, props.shown);
   // As a bottom sheet it folds the alerts column, so its header and Close stay in reach, and their summary row docks on its top edge in room kept free under the top bars, and a toast that shows meanwhile starts under its header (pages/RoomDock.tsx usePaneDock).

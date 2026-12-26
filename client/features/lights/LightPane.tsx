@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Light } from "#shared/model.ts";
 import { MAX_LIGHT_FT } from "#shared/model.ts";
 import { MAX_NAME, type LightInput } from "#shared/protocol.ts";
@@ -18,6 +18,7 @@ import { paneEscape, panePlacement, sheetPanAnchor, SHEET_BELOW_PX } from "../bu
 import { useReturnOnClose } from "../../lib/opener.ts";
 import { heightAsSheet, PANE_HEIGHT_UNMEASURED } from "../builder/labelPaneFrame.ts";
 import { scrollingPaneFrame } from "../builder/PaneFrames.tsx";
+import { usePaneHeight } from "../builder/usePaneHeight.ts";
 import { ActionRow, ChooseOne, Foot, Leave, Line, Remove, TurnOnInBar, TypeAlone } from "../../components/kinds/index.ts";
 import { requestPan } from "../encounter/pan.ts";
 import { NumberInput } from "../scenes/controls.tsx";
@@ -69,14 +70,7 @@ export default function LightPane(props: { light: Light; camera: Camera; viewpor
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const [height, setHeight] = useState<number | null>(null);
-  useLayoutEffect(() => {
-    const el = paneRef.current;
-    if (!el) return;
-    const observer = new ResizeObserver(() => setHeight(el.scrollHeight));
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
+  const height = usePaneHeight(paneRef);
 
   const box = lightScreenBox(light, camera);
   // As a bottom sheet it folds the alerts column, so its header and Close stay in reach, and their summary row docks on its top edge in room kept free under the top bars, and a toast that shows meanwhile starts under its header (pages/RoomDock.tsx usePaneDock).

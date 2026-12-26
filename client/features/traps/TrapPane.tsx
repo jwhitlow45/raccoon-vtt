@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { LIMITS } from "#shared/limits.ts";
 import { cellWord, isHex, sceneGrid, type Grid } from "#shared/rules/grid.ts";
 import { ABILITY_KEYS, CONDITION_KEYS, MIN_HEIGHT_FT, type AbilityKey, type BuildChunk, type ConditionKey, type SkillKey, type Trap, type TrapAction, type TrapArea, type TrapCheck, type TrapRig, type TrapSound } from "#shared/model.ts";
@@ -29,6 +29,7 @@ import { paneEscape, panePlacement, sheetPanAnchor, SHEET_BELOW_PX } from "../bu
 import { useReturnOnClose } from "../../lib/opener.ts";
 import { heightAsSheet, PANE_HEIGHT_UNMEASURED } from "../builder/labelPaneFrame.ts";
 import { scrollingPaneFrame } from "../builder/PaneFrames.tsx";
+import { usePaneHeight } from "../builder/usePaneHeight.ts";
 import { findDoor } from "../doors/doors.ts";
 import { playTrapSound } from "../encounter/alerts.ts";
 import { requestPan } from "../encounter/pan.ts";
@@ -119,14 +120,7 @@ export default function TrapPane(props: { trap: Trap; hidden: boolean; camera: C
     return () => window.removeEventListener("keydown", onKey);
   }, [hidden]);
 
-  const [height, setHeight] = useState<number | null>(null);
-  useLayoutEffect(() => {
-    const el = paneRef.current;
-    if (!el) return;
-    const observer = new ResizeObserver(() => setHeight(el.scrollHeight));
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
+  const height = usePaneHeight(paneRef);
 
   const box = trapScreenBox(grid, trap, chunks, camera);
   // As a bottom sheet it folds the alerts column, so its header and Close stay in reach, and their summary row docks on its top edge in room kept free under the top bars, and a toast that shows meanwhile starts under its header (pages/RoomDock.tsx usePaneDock).

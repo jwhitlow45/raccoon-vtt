@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import type { FloorLink } from "#shared/model.ts";
 import { linkDir } from "#shared/rules/floorLinks.ts";
 import { aboutOf, Act, ActionRow, ChooseOne, Foot, Go, Line, Remove, TurnOn } from "../../components/kinds/index.ts";
@@ -27,6 +27,7 @@ import { heightAsSheet, PANE_HEIGHT_UNMEASURED } from "./labelPaneFrame.ts";
 import { scrollingPaneFrame } from "./PaneFrames.tsx";
 import { HANDLE_PX, judgeChange, lineUpWords, otherSquaresLine, sameRect } from "./linkTap.ts";
 import { linkPaneSlot } from "./store.ts";
+import { usePaneHeight } from "./usePaneHeight.ts";
 
 const KINDS = PANE_KINDS.map((value) => ({ value, label: KIND_NAMES[value] }));
 
@@ -78,14 +79,7 @@ export default function LinkPane(props: { link: FloorLink; camera: Camera; viewp
   }, []);
 
   /** The pane's height once laid out, which placing it and panning to its squares wait for. */
-  const [height, setHeight] = useState<number | null>(null);
-  useLayoutEffect(() => {
-    const el = paneRef.current;
-    if (!el) return;
-    const observer = new ResizeObserver(() => setHeight(el.scrollHeight));
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
+  const height = usePaneHeight(paneRef);
 
   const grid = sceneGrid({ gridShape: scene?.gridShape });
   const trapLike = { zone: { cells: [link.rect] }, sceneId: link.sceneId };
