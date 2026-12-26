@@ -29,16 +29,21 @@ async function sheet(over: Partial<Character>) {
   const scope = new RoomScope();
   const at = place();
   const root = createRoot(at.root as never);
-  root.render(
-    createElement(RoomProvider, {
-      store: store as never,
-      actions: { dispatch: (op: ClientOp) => sent.push(op), newId: () => "id" } as never,
-      ui: { notify() {}, holdReload: () => () => {} } as never,
-      assets: { url: () => "" } as never,
-      children: createElement(RoomScopeProvider, { scope, children: createElement(ClassesSheet, { character: mine, opener: { current: null }, onClose() {} }) }),
-    }),
-  );
-  await settled();
+  let closed = 0;
+  /** `gone` is the character taken from the viewer. */
+  const show = async (gone: boolean) => {
+    root.render(
+      createElement(RoomProvider, {
+        store: store as never,
+        actions: { dispatch: (op: ClientOp) => sent.push(op), newId: () => "id" } as never,
+        ui: { notify() {}, holdReload: () => () => {} } as never,
+        assets: { url: () => "" } as never,
+        children: createElement(RoomScopeProvider, { scope, children: createElement(ClassesSheet, { character: mine, gone, opener: { current: null }, onClose: () => void (closed += 1) }) }),
+      }),
+    );
+    await settled();
+  };
+  await show(false);
   leave = async () => {
     root.unmount();
     await settled();
@@ -48,6 +53,10 @@ async function sheet(over: Partial<Character>) {
   };
   return {
     sent,
+    show,
+    closed: () => closed,
+    discards: () => page.querySelector("[data-asks]") !== null,
+    button: (name: string) => page.querySelectorAll("button").findLast((b) => (b.getAttribute("aria-label") ?? b.textContent) === name) as PageElement,
     level: (of: string) => page.querySelector(`input[aria-label="${of} level"]`) as PageInput,
     /** What Saving would lower, or "" where it lowers nothing. */
     warning: () => page.querySelector("[data-class-row]")!.parentElement!.querySelectorAll('[role="status"]')[0]!.textContent,
@@ -157,5 +166,65 @@ describe("the Classes sheet while a level is typed", () => {
     s.level("Fighter").focus();
     await type("3");
     assert.notEqual(s.tick()!.getAttribute("aria-disabled"), "true");
+  });
+});
+
+describe("the ways out of the Classes sheet", () => {
+  const WAYS: Record<string, (s: Awaited<ReturnType<typeof sheet>>) => Promise<void>> = {
+    Cancel: (s) => pointer(s.button("Cancel")),
+    "the cross": () => pointer(page.querySelectorAll("button").find((b) => b.getAttribute("aria-label")?.startsWith("Close"))!),
+    "a tap beside it": () => pointer(page.querySelector("dialog")!, { focuses: false }),
+    Escape: async (s) => {
+      s.save().focus();
+      await press("Escape");
+    },
+  };
+  for (const [way, go] of Object.entries(WAYS)) {
+    test(`${way} means no to a lower level first, and only the next one asks about the changes`, async () => {
+      const s = await sheet({ level: 8, classes: [{ id: "wizard", level: 8 }] });
+      s.level("Wizard").focus();
+      await type("5");
+      await s.pressSave();
+      assert.deepEqual([s.asks() !== null, s.discards()], [true, false]);
+      await go(s);
+      assert.deepEqual([s.asks(), s.discards(), s.closed()], [null, false, 0], "one question at a time");
+      await go(s);
+      assert.deepEqual([s.asks(), s.discards(), s.closed()], [null, true, 0]);
+      assert.deepEqual([s.level("Wizard").value, s.sent], ["5", []]);
+    });
+  }
+
+  test("Keep editing gives the focus back to the Cancel that asked, by key and by a tap that focuses nothing", async () => {
+    for (const ask of [
+      async (cancel: PageElement) => {
+        cancel.focus();
+        await press("Enter");
+      },
+      (cancel: PageElement) => pointer(cancel, { focuses: false }),
+    ]) {
+      const s = await sheet({ level: 8, classes: [{ id: "wizard", level: 8 }] });
+      s.level("Wizard").focus();
+      await type("9");
+      await ask(s.button("Cancel"));
+      assertFocus(s.button("Keep editing"));
+      await press("Enter");
+      assert.equal(s.discards(), false);
+      assertFocus(s.button("Cancel"));
+      await leave();
+    }
+  });
+
+  test("a lower level that was asked for is not asked again by itself once the character is the player's again", async () => {
+    const s = await sheet({ level: 8, classes: [{ id: "wizard", level: 8 }] });
+    s.level("Wizard").focus();
+    await type("5");
+    await s.pressSave();
+    assert.ok(s.asks());
+    await s.show(true);
+    assert.equal(s.asks(), null);
+    await s.show(false);
+    assert.deepEqual([s.asks(), s.level("Wizard").value], [null, "5"], "the draft stays and the question does not");
+    await s.pressSave();
+    assert.ok(s.asks(), "the next Save asks");
   });
 });

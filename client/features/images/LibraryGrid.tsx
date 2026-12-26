@@ -874,10 +874,12 @@ function ViewerDelete(props: { about: string; title: string; lost: string; deed:
 }
 
 /** Deletes every image nothing uses. The question opens under the button and what is lost, so the button stays under the finger. */
-function CleanupDelete(props: { ids: readonly string[]; size: string | null; busy: boolean; onDelete(ids: string[]): void }) {
+export function CleanupDelete(props: { ids: readonly string[]; size: string | null; busy: boolean; onDelete(ids: string[]): void }) {
   const { ids, busy } = props;
   const [asked, setAsking] = useState(false);
   const asking = asked && !busy;
+  // Another delete under way ends the question, or it would come back unasked once that is over.
+  if (asked && !asking) setAsking(false);
   const { around, step, again } = useQuestionUnder(asking ? "delete" : null);
   const images = ids.length === 1 ? "image" : "images";
   return (

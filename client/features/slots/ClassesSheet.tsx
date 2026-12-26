@@ -79,8 +79,8 @@ export function ClassesSheet(props: { character: Character; gone?: boolean; open
   const now = rows.map((r) => ({ ...r, level: levels.typed[r.key] ?? r.level }));
   const shown = preview(now, character.level);
   const lower = lowering(character.name, character.level, now);
-  // A change takes the question back, and the next Save asks again. So does one of the character's level from elsewhere, which the words name.
-  const lowers = aboutOf(character.id, typed, lower);
+  // A change takes the question back, and the next Save asks again. So does one of the character's level from elsewhere, which the words name, and the character going to somebody else, or the question would come up by itself once it is back.
+  const lowers = aboutOf(character.id, typed, lower, props.gone === true);
   const [lowerAsked, setLowerAsked] = useArmed(lowers);
   const asksLower = lowerAsked && lower !== null && !sending;
   // The question opens in the form, with the lines on what the rows give between it and the foot, so its red button never comes up where Save was pressed.

@@ -91,7 +91,6 @@ export function usePasteTarget(ref: RefObject<HTMLElement | null>, spec: PasteSp
   return { ...view, press: () => control.press(), closeBox: () => control.closeBox(), disabled: spec.disabled || closed || view.reading, control };
 }
 
-
 /**
  * "Paste an image", beside the entry's file control (2.2). Busy while the
  * browser answers, which may include its permission prompt or iOS's own
