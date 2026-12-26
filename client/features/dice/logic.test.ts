@@ -310,6 +310,28 @@ describe("the field", () => {
     }
   });
 
+  test("a signed number with a word in square, curly or angle brackets only explains the number the roll has", () => {
+    for (const remark of ["[+5 Arcana]", "{+5 Arcana}", "<+5 Arcana>", "[-5 cover]", "[ +5 INT +2 PB ]"]) {
+      assert.deepEqual(sentFor(`1d20+5 ${remark}`), { formula: "1d20+5", label: remark, sources: [] });
+      assert.deepEqual(sentFor(`1d20 plus 5 ${remark}`), { formula: "1d20+5", label: remark, sources: [] });
+      assert.deepEqual(sentFor(`1d20+5 Arcana ${remark}`), { formula: "1d20+5", label: `Arcana ${remark}`, sources: [] });
+      assert.equal(sentFor(`1d20+5 ${remark} + 1d4`)?.formula, "1d20+5+1d4", "dice after it count");
+      assert.deepEqual(sentFor(`1d20+5 ${remark} adv`), { formula: "1d20+5", label: remark, sources: sentFor("1d20 adv")!.sources });
+    }
+  });
+
+  test("in such brackets a number counts where the roll has none yet, and so do dice, a mode and signs that are no brackets", () => {
+    for (const [text, formula] of [["1d20 <+4 bow>", "1d20+4"], ["1d20 [+4 bow]", "1d20+4"], ["1d20+5 <+1d4 bless>", "1d20+5+1d4"], ["1d20+5 [+1d4 bless]", "1d20+5+1d4"], ["1d20+5 [+5 Arcana", "1d20+5+5"]] as const) {
+      assert.equal(sentFor(text)?.formula, formula, text);
+    }
+    for (const [text, formula, label] of [["1d20<+5", "1d20+5", undefined], ["1d20 < +5", "1d20+5", undefined], ["1d20<+5 Arcana", "1d20+5", "Arcana"], ["1d20 <+5 if HP> 10", "1d20+5", "if HP> 10"], ["1d20+5 <+5 if HP> 10", "1d20+5+5", "if HP> 10"]] as const) {
+      const sent = sentFor(text);
+      assert.deepEqual([sent?.formula, sent?.label, sent?.sources?.map((source) => source.kind)], [formula, label, ["dis"]], text);
+    }
+    for (const text of ["1d20 > goblin AC", "1d20 >.<"]) assert.deepEqual(sentFor(text), { formula: "1d20", label: text.slice(5), sources: [] });
+    assert.equal(typedRolls("1d20+5 [+5]").ok, false, "a number alone says nothing of the one before");
+  });
+
   test("a d20 and damage in one text are told to be two rolls, and rolls in a list to go one at a time", () => {
     for (const text of [
       "1d20+5 to hit, 2d6+3 slashing",

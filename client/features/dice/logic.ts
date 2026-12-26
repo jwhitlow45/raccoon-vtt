@@ -13,7 +13,7 @@ import { distance } from "../search/match.ts";
 import { keepWords, NUMBER_WORD } from "./keepWords.ts";
 import { DAMAGE_WORD } from "./options.ts";
 import { modesAhead, modesApart, modesSaid, signsRead, splitTyped } from "./modePlaces.ts";
-import { AGAINST, DICE_AMONG, holdsThreat, spacedDice, TABLE_AHEAD } from "./spacedDice.ts";
+import { AGAINST, AMOUNT, DICE_AMONG, holdsThreat, spacedDice, TABLE_AHEAD } from "./spacedDice.ts";
 import type { PanelRoll } from "./useDicePanel.ts";
 
 /**
@@ -328,11 +328,27 @@ export const TYPED_CHARS = 200;
 
 /** Words in quotes. A single one opens after a space and closes before one, since "d'oh" and "O'Brien" hold apostrophes. */
 const QUOTED = /"[^"]+"|\u201c[^\u201d]+\u201d|(?<![\p{L}\p{N}])\u2018(?:[^\u2019]|(?<=\p{L})\u2019(?=\p{L}))+\u2019(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])'(?:[^']|(?<=\p{L})'(?=\p{L}))+'(?![\p{L}\p{N}])/gu;
-/** The first of a run of letters nobody types here, each standing for one quoted name (typedText). */
-const QUOTE_LETTER = 0xa000;
-const QUOTE_LETTERS = /([\ua000-\ua0ff])\1*/g;
+/**
+ * What stands in a closed pair of brackets, starts with a signed number and
+ * holds a letter: "[+5 Arcana]", "<+5 Arcana>". "<" and ">" are signs for
+ * Disadvantage and Advantage too, so there a space stands before the pair and
+ * no number after it, as one does in "<+5 if HP> 10". Parentheses hold a
+ * remark whatever is in them (noRemarks).
+ */
+const SIGNED = "[+\\-\\u2212]\\s*\\d+";
+const NOTED = `(?<=\\[)\\s*${SIGNED}[^\\]]*(?=\\])|(?<=\\{)\\s*${SIGNED}[^}]*(?=\\})|(?<=\\s<)${SIGNED}[^<>]*(?=>(?!\\s*\\d))`;
+const NAMES = new RegExp(`${QUOTED.source}|(?<noted>${NOTED})`, "gu");
+/** The first of a run of letters nobody types here, each standing for one name (typedText). */
+const NAME_LETTER = 0xa000;
+const NAME_LETTERS = /([\ua000-\ua0ff])\1*/g;
 
 type ReadText = { text: string; write?: string; apart?: ReturnType<typeof modesSaid> };
+
+/** Whether a number in brackets only explains the one the dice before it have: it holds words, and neither dice nor a mode, which count wherever they stand. */
+function explains(before: string, noted: string): boolean {
+  const dice = /(?<!\p{L})d\s*[\d%]/iu;
+  return /\p{L}/u.test(noted) && !dice.test(noted) && modesSaid(noted).sources.length === 0 && dice.test(before) && before.search(AMOUNT) >= 0;
+}
 
 /**
  * A typed text as the reader takes it: "plus" and "minus" as signs, and the
@@ -340,8 +356,10 @@ type ReadText = { text: string; write?: string; apart?: ReturnType<typeof modesS
  * "4d6 drop lowest" is 4d6dl1. `write` is the refusal where such words do
  * not say for certain which dice they mean. What stands in quotes is a
  * name, whatever words it holds, so letters stand in for it until `shown`
- * puts it back. A damage type alone in quotes stays one. Whoever splits a
- * typed text reads this. `apart` holds the modes in front of the dice and
+ * puts it back. A damage type alone in quotes stays one. A number in
+ * brackets that says where the roll's own one comes from is part of a name
+ * too, "1d20+5 [+5 Arcana]". With none before it, "1d20 [+4 bow]", it is
+ * the one to add. Whoever splits a typed text reads this. `apart` holds the modes in front of the dice and
  * the sign at the end, which are no part of `text`: beside a mode behind the
  * dice one would take the other's words, as in "no adv 1d20+5 dis". One
  * alone is said of 1d20.
@@ -349,10 +367,12 @@ type ReadText = { text: string; write?: string; apart?: ReturnType<typeof modesS
  * (spacedDice.ts), and `ask` the words that ask which is meant.
  */
 export function typedText(typed: string): ReadText & { either?: ReadText & { ask: string }; shown(words: string): string } {
-  const quotes: string[] = [];
-  const masked = typed.replace(QUOTED, (quote) => {
-    if (typeWord(quote.slice(1, -1).trim()) !== undefined || quotes.length > 0xff || typed.search(QUOTE_LETTERS) >= 0) return quote;
-    return String.fromCharCode(QUOTE_LETTER + quotes.push(quote) - 1).repeat(quote.length);
+  const names: string[] = [];
+  const masked = typed.replace(NAMES, (name: string, ...more) => {
+    const { noted } = more.at(-1) as { noted?: string };
+    if (noted === undefined ? typeWord(name.slice(1, -1).trim()) !== undefined : !explains(typed.slice(0, more.at(-3) as number), noted)) return name;
+    if (names.length > 0xff || typed.search(NAME_LETTERS) >= 0) return name;
+    return String.fromCharCode(NAME_LETTER + names.push(name) - 1).repeat(name.length);
   });
   const front = modesAhead(masked);
   const ahead = front ? modesSaid(front.said) : { sources: [], words: "" };
@@ -362,7 +382,7 @@ export function typedText(typed: string): ReadText & { either?: ReadText & { ask
     const kept = keepWords(text);
     return { ...kept, text: signedText(kept.text), ...(front || last ? { apart: { ...ahead, sources: [...ahead.sources, ...(last ? [last] : [])] } } : {}) };
   };
-  return { ...read(text), ...(either ? { either: { ...read(either.text), ask: either.write } } : {}), shown: (words) => (quotes.length === 0 ? words : words.replace(QUOTE_LETTERS, (run, letter: string) => quotes[letter.charCodeAt(0) - QUOTE_LETTER]?.slice(0, run.length) ?? run)) };
+  return { ...read(text), ...(either ? { either: { ...read(either.text), ask: either.write } } : {}), shown: (words) => (names.length === 0 ? words : words.replace(NAME_LETTERS, (run, letter: string) => names[letter.charCodeAt(0) - NAME_LETTER]?.slice(0, run.length) ?? run)) };
 }
 
 /** The same for the words after a formula. A number after the dice a save is rolled against is part of what they say: "save vs 4d6 poison minus 3". */

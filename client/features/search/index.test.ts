@@ -305,6 +305,20 @@ describe("a typed dice formula", () => {
     }
   });
 
+  test("a number in brackets that explains the roll's own is not rolled from its row either", () => {
+    for (const remark of ["(+5 Arcana)", "[+5 Arcana]", "{+5 Arcana}", "<+5 Arcana>"]) {
+      const row = diceRow(`1d20+5 ${remark}`);
+      assert.equal(row?.title, `Roll 1d20+5 ${remark}`);
+      assert.ok(row?.act.t === "roll");
+      assert.deepEqual(typedRolls(row.act.text), { ok: true, rolls: [{ formula: "1d20+5", label: remark, sources: [] }] });
+    }
+    for (const text of ["1d20 <+4 bow>", "1d20+5 <+1d4 bless>", "1d20 <+5 if HP> 10"]) {
+      const row = diceRow(text);
+      assert.ok(row?.act.t === "roll");
+      assert.deepEqual(typedRolls(row.act.text), typedRolls(text), text);
+    }
+  });
+
   test("a mode or its sign in front of the dice, stuck to them or behind a mark has its row, and one alone has none, as names begin with it", () => {
     for (const [text, title] of [["adv 1d20+5", "Roll 1d20+5 adv"], ["dis: 1d20+3 Stealth", "Roll 1d20+3 dis Stealth"], ["1d20adv+5", "Roll 1d20+5 adv"], ["adv 1d20+5 adv", "Roll 1d20+5 adv"], ["1d20 adv +3 Stealth", "Roll 1d20+3 adv Stealth"], ["1d20+5adv+2 to hit", "Roll 1d20+5+2 adv to hit"], ["1d20+5, dis", "Roll 1d20+5 dis"], ["no adv 1d20+5 dis from fog", "Roll 1d20+5 dis no adv from fog"], ["adv 1d20 dis canceled", "Roll 1d20 adv dis canceled"], ["1d20+5 >", "Roll 1d20+5 adv"], ["< 1d20 Stealth", "Roll 1d20 dis Stealth"]] as const) {
       const row = diceRow(text);
