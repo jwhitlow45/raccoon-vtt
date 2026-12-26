@@ -164,15 +164,16 @@ async function ops(...list: Parameters<OpSocket["send"]>[0][]): Promise<void> {
   }
 }
 
-/** Starts the server on `dist` and waits until every page has a connection to it: one that was told which client it serves, then got the room. */
+/** Starts the server on `dist` and waits until every page has a connection to it: a new socket that was told which client the server serves, then got the room. */
 async function restart(dist: string, seats: readonly Seat[]): Promise<void> {
-  const before = new Map(seats.map((s) => [s, s.socket.received.length]));
+  await stop();
+  // The server before has closed every socket by now, so a socket opened from here on is the next one's.
+  const before = new Map(seats.map((s) => [s, s.socket.sockets]));
   await serve(dist);
-  // A server says its page once, as a connection opens, so one said since the stop began is the new server's.
   const page = `{"t":"page","script":"${builtPage(dist)}"`;
   for (const s of seats) {
     await waitFor(`${s.console.label} connected again`, () => {
-      const since = s.socket.received.slice(before.get(s)!);
+      const since = s.socket.received.slice(s.socket.openedAt[before.get(s)!] ?? Infinity);
       const told = since.findIndex((f) => f.startsWith(page));
       return (told >= 0 && since.slice(told).some((f) => f.startsWith('{"t":"snapshot"'))) || null;
     }, 30_000);

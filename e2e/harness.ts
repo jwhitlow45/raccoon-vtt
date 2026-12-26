@@ -459,6 +459,8 @@ export class SocketWatch {
   /** Response headers of each room socket's handshake, lowercased. */
   readonly handshakes: Record<string, string>[] = [];
   sockets = 0;
+  /** How many frames had come as each room socket opened, so what came on it can be told from what came before. */
+  readonly openedAt: number[] = [];
   closes = 0;
   readonly label: string;
 
@@ -471,6 +473,7 @@ export class SocketWatch {
       // A DM's "View as a player" opens a socket of its own (`as=`, docs/design/design-v1-per-player-vision.md 7.4), which holds that player's view, not this page's.
       if (!ws.url().includes("/ws?room=") || /[?&]as=(?!display)/.test(ws.url())) return;
       this.sockets++;
+      this.openedAt.push(this.received.length);
       ws.on("framereceived", ({ payload }) => this.receive(typeof payload === "string" ? payload : payload.toString("utf8")));
       ws.on("framesent", ({ payload }) => this.sent.push(typeof payload === "string" ? payload : payload.toString("utf8")));
       ws.on("close", () => this.closes++);
