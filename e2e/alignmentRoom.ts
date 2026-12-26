@@ -13607,8 +13607,9 @@ export function modelSheetTests(): void {
         await sheet.locator("[data-model-options]").waitFor({ timeout: 30_000 });
         await sweep.measure(page, "md-sheet-preview", sheet);
         await shots.take(page, `alignment-${sweep.at}-md-sheet-preview`);
-        // Cancel asks once a file was read, then closes.
+        // Cancel asks once a file was read, and Discard closes the sheet once the question could be read.
         await sheet.getByRole("button", { name: "Cancel", exact: true }).click();
+        await pressSettled();
         await sheet.getByRole("button", { name: "Discard", exact: true }).click();
         await sheet.waitFor({ state: "detached" });
         await ops.send({ t: "character.update", characterId: run.ids.thornChar, patch: { defaultImage: stored } });
@@ -13640,6 +13641,9 @@ export function modelSheetTests(): void {
         await sheet.getByRole("button", { name: "Remove model?", exact: true }).waitFor();
         await sweep.measure(page, "md-sheet-remove-armed", sheet);
         await shots.take(page, `alignment-${sweep.at}-md-sheet-remove-armed`);
+        // The first Escape takes the question back and leaves the sheet open.
+        await page.keyboard.press("Escape");
+        await sheet.getByRole("button", { name: "Remove model", exact: true }).waitFor();
         await page.keyboard.press("Escape");
         await sheet.waitFor({ state: "detached" });
         await closeSheets(page);
