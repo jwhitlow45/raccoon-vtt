@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { ChildProcess, spawn } from "node:child_process";
+import { once } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, rmdir, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
+import type { Readable } from "node:stream";
 import { after, describe, test } from "node:test";
 import { Platform } from "../contract.ts";
 import { BOOT_RECORD, Cluster, DatabaseFailed, Ended, pgEnv, postmasterKind, runToExit, uncertainWords, type ProcessLookup, type Programs } from "./postgres.ts";
@@ -1081,6 +1083,132 @@ describe("a start", { skip: posixOnly }, () => {
       assert.deepEqual(unconfirmed, []);
     } finally {
       end(child);
+    }
+  });
+
+  type Hidden = { file?: boolean; stamp?: () => Promise<number | null>; exe?: string };
+
+  /**
+   * A kept postmaster no listing shows, and beside it a process a listing shows as an exact postmaster, as the child it
+   * has just forked is, while `shown` answers true. The kept one is a program that ends on neither of pg_ctl's stops, so
+   * a stop comes to the proof with postmaster.pid still there too (`file`).
+   */
+  async function besideHidden(o: Hidden, shown: () => boolean = () => true): Promise<{ c: Cluster; dir: string; parent: ChildProcess; child: ChildProcess; listings: () => number }> {
+    const dir = await folder();
+    const { bin } = await programs(dir);
+    await mkdir(join(dir, "postgres"));
+    const parent = spawn("/bin/sh", ["-c", "trap '' TERM USR1; echo up; exec sleep 60"], { stdio: ["ignore", "pipe", "ignore"] });
+    const child = spawn(process.execPath, ["-e", "setInterval(() => undefined, 1000)"], { stdio: "ignore" });
+    strays.push(parent.pid as number, child.pid as number);
+    await once(parent.stdout as Readable, "data");
+    const listing = counted();
+    const looked = lookup({ ...(o.stamp ? { stamp: o.stamp } : {}), ...(o.exe ? { exe: o.exe } : {}) });
+    const proc: ProcessLookup = {
+      ...looked,
+      list: async () => {
+        const rows = await listing.list();
+        return child.exitCode === null && child.signalCode === null && shown() ? [...rows, { pid: child.pid as number, commandLine: `${join(bin, "postgres")} -D ${join(dir, "postgres")} -p 41659` }] : rows;
+      },
+    };
+    const c = cluster(dir, bin, proc, { platform: "darwin" });
+    const { error } = await startWith(dir, c, { RVTT_FAKE_PID: String(parent.pid) });
+    assert.equal(error, null);
+    if (!o.file) await rm(join(dir, "postgres", "postmaster.pid"));
+    return { c, dir, parent, child, listings: listing.count };
+  }
+
+  /** Whether `work` ends within 10 s, so one that waits for ever fails on the check that says so and not on the test's timeout. */
+  async function endsSoon(work: Promise<unknown>): Promise<boolean> {
+    let bound: NodeJS.Timeout | undefined;
+    try {
+      return await Promise.race([work.then(() => true), new Promise<boolean>((resolve) => (bound = setTimeout(() => resolve(false), 10_000)))]);
+    } finally {
+      clearTimeout(bound);
+    }
+  }
+
+  for (const [what, o] of [
+    ["with postmaster.pid gone", {}],
+    ["with postmaster.pid still naming it", { file: true }],
+    ["with no start reading kept, and its name in parentheses as macOS ps prints it", { stamp: async () => null, exe: "(postgres)" }],
+  ] satisfies [string, Hidden][])
+    test(`a child is never killed beside its remembered postmaster the listing misses, ${what}, and is once that has ended`, { timeout: 40_000 }, async () => {
+      const { c, parent, child, listings } = await besideHidden(o);
+      let stopped = false;
+      const before = listings();
+      // RVTT_FAKE_CHILD has pg_ctl stop signal the pid the file names, and fail while it runs.
+      const stopping = withVars({ RVTT_FAKE_CHILD: "signal the named one" }, () => c.stop()).then(() => (stopped = true));
+      try {
+        await besides(until("three passes", () => listings() >= before + 3 || stopped), stopping);
+        assert.equal(child.signalCode, null, "never killed while its postmaster runs");
+        assert.equal(stopped, false, "the stop holds meanwhile");
+        end(parent.pid as number);
+        assert.equal(await endsSoon(stopping), true, "the stop ends once the postmaster has");
+        assert.equal(await ended(child.pid as number), true, "what it left is killed then");
+      } finally {
+        end(parent.pid as number);
+        end(child.pid as number);
+        await stopping;
+      }
+    });
+
+  for (const [what, o] of [
+    ["another start reading", (reads = 0) => ({ stamp: async () => (++reads === 1 ? 1 : 2) })],
+    ["no start reading to compare and another program", () => ({ stamp: async () => null, exe: "/usr/bin/node" })],
+  ] satisfies [string, () => Hidden][])
+    test(`a remembered pid the listing misses, alive with ${what}, spares a postmaster left over for one pass and never holds the stop`, { timeout: 40_000 }, async () => {
+      const { c, parent, child } = await besideHidden(o());
+      const stopping = c.stop();
+      try {
+        assert.equal(await endsSoon(stopping), true, "the stop ends while that program still runs");
+        assert.equal(await ended(child.pid as number), true, "the postmaster left over is killed");
+        assert.equal(isAlive(parent.pid as number), true, "and the program that has the pid is never signalled");
+      } finally {
+        end(parent.pid as number);
+        end(child.pid as number);
+        await stopping;
+      }
+    });
+
+  test("whose pid a remembered postmaster's is by now is read only after a pass's kills, so none reaches a program that took a listed pid meanwhile", { timeout: 40_000 }, async () => {
+    let stopping = false;
+    let read = false;
+    let reads = 0;
+    // Any read after the stop's first listing is long enough for the listed postmaster to end and another program to take its pid, which no later listing shows as a postmaster.
+    const stamp = async (): Promise<number> => {
+      if (stopping) read = true;
+      return ++reads === 1 ? 1 : 2;
+    };
+    const { c, parent, child } = await besideHidden({ stamp }, () => !read);
+    stopping = true;
+    const stop = c.stop();
+    try {
+      assert.equal(await endsSoon(stop), true, "the stop ends");
+      assert.equal(read, true, "the remembered pid was read");
+      assert.equal(child.signalCode, null, "the program that has the listed pid by now is never signalled");
+    } finally {
+      end(parent.pid as number);
+      end(child.pid as number);
+      await stop;
+    }
+  });
+
+  test("the proof after a cancel kills the postmaster a reused remembered pid spared during it", { timeout: 40_000 }, async () => {
+    let reads = 0;
+    // The first start's postmaster has ended unseen, and another program has its pid.
+    const { c, dir, parent } = await besideHidden({ stamp: async () => (++reads === 1 ? 1 : 2) }, () => false);
+    const postmaster = join(dir, "postmaster.child");
+    const abort = new AbortController();
+    abortWhen(abort, "the postmaster", () => launched(postmaster));
+    try {
+      const starting = startWith(dir, c, { RVTT_FAKE_CHILD: postmaster, RVTT_FAKE_PGCTL: "failsoon", RVTT_FAKE_PIDAFTER: "20" }, abort.signal);
+      assert.equal(await endsSoon(starting), true, "the cancelled start answers");
+      const { error, pid } = await starting;
+      assert.ok(error instanceof DatabaseFailed && error.logLine === "pg_ctl start was cancelled", String(error));
+      assert.equal(await ended(await pid(postmaster)), true, "the postmaster it launched is killed");
+      assert.equal(isAlive(parent.pid as number), true);
+    } finally {
+      end(parent.pid as number);
     }
   });
 

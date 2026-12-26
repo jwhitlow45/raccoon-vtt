@@ -168,7 +168,8 @@ export class Cluster {
   /**
    * Every postmaster this process started, or saw postmaster.pid name while
    * it ran, by pid and start reading (null where that could not be read),
-   * kept until a stop or a proof shows no PostgreSQL of this folder runs.
+   * kept until a stop or a proof shows no PostgreSQL of this folder runs,
+   * or a later program is seen to have the pid (unlistedKnown).
    * None is ever killed, file or no file, since it may have children
    * (LA-27).
    */
@@ -439,19 +440,41 @@ export class Cluster {
    * alive with the reading it had holds the proof, and so does one whose
    * reading can't be read now or wasn't then, as uncertain, since the lock
    * goes only on positive evidence. A pid with another reading is a later
-   * process and holds nothing. Each one held is named in the log.
+   * process, and so is one with no reading to compare whose program is known
+   * and is not postgres. It holds nothing and is forgotten, or it would
+   * spare what a pass is to kill for as long as it runs (unlistedRuns). Each
+   * one held is named in the log.
    */
   private async unlistedKnown(listed: Postmaster[]): Promise<number> {
     let held = 0;
     for (const [pid, was] of this.known) {
       if (listed.some((p) => p.pid === pid) || !isAlive(pid)) continue;
       const now = await this.proc.stamp(pid).catch(() => null);
-      if (was !== null && now !== null && now !== was) continue;
+      if (was !== null && now !== null ? now !== was : await this.runsOther(pid)) {
+        this.known.delete(pid);
+        continue;
+      }
       held++;
       const how = was !== null && now === was ? "with the start it had" : "and its start can't be read, so it may be";
       this.cantConfirm(`PostgreSQL (pid ${pid}), which this process started or saw named, still runs ${how}, though the listing does not show it`, pid);
     }
     return held;
+  }
+
+  /** Whether the program a pid runs is known and is not postgres. macOS ps puts the name in parentheses where it can't read the arguments. */
+  private async runsOther(pid: number): Promise<boolean> {
+    const exe = await this.proc.facts(pid).then((facts) => facts.exe, () => null);
+    return exe !== null && !/^\(?postgres(\.exe)?\)?$/i.test(basename(exe.replaceAll("\\", "/")));
+  }
+
+  /**
+   * Whether a remembered postmaster the listing missed may still run. Only a
+   * signal 0 is asked, since the kills that follow the listing wait on
+   * nothing (ASTRA-22), so a pid a later program has by now counts too,
+   * until unlistedKnown reads whose it is.
+   */
+  private unlistedRuns(listed: Postmaster[]): boolean {
+    return [...this.known.keys()].some((pid) => !listed.some((p) => p.pid === pid) && isAlive(pid));
   }
 
   /**
@@ -630,9 +653,10 @@ export class Cluster {
    * unreadable or names another: a postmaster whose postmaster.pid is gone
    * or names another ends itself within a minute (RecheckDataDirLockFile).
    * Nor is one killed beside a running postmaster the file names or this
-   * process knows: that is a child it has just forked, which carries its
-   * command line until it renames itself, or on Windows the cmd.exe it runs
-   * under, which ends with it. Only an exact one that is none of these,
+   * process knows, one the listing missed included (unlistedRuns): that is a
+   * child it has just forked, which carries its command line until it
+   * renames itself, or on Windows the cmd.exe it runs under, which ends with
+   * it. Only an exact one that is none of these,
    * while the file can be read and names none that runs, is killed, since it
    * has launched no children yet. Every pid signalled is one the listing has just shown to
    * be exactly this folder's postmaster, never one on the file's word
@@ -650,15 +674,17 @@ export class Cluster {
    * pass. A loose one the file names is stopped only once leftover()
    * confirms it as it reads the file again, with the same start reading,
    * and then at once. During a proof, remembered postmasters the listing
-   * missed are looked for last (unlistedKnown). Answers how many it found
-   * and when it first signalled one, and throws when the listing fails.
+   * missed are looked for last (unlistedKnown), which forgets a pid a later
+   * program has, so the next pass kills what that pid spared in this one. A
+   * cancel leaves that to the proof after it. Answers how many it found and
+   * when it first signalled one, and throws when the listing fails.
    */
   private async endPass(asked: Asked, during: "cancel" | "proof"): Promise<{ found: number; exact: number; signalled: number | null }> {
     const found = await this.postmasters();
     const named = await this.pidFileNames();
     const namedRow = found.find((p) => p.exact && p.pid === named);
     // A remembered one still running has children as the named one has, though its postmaster.pid is gone or names another.
-    const parentRuns = namedRow !== undefined || found.some((p) => p.exact && this.spares(p));
+    const parentRuns = namedRow !== undefined || found.some((p) => p.exact && this.spares(p)) || this.unlistedRuns(found);
     if (named === "unknown" && found.some((p) => p.exact)) this.cantConfirm("postmaster.pid can't be read, so no PostgreSQL process is signalled");
     let signalled: number | null = null;
     type Stop = { pid: number; mode: "fast" | "immediate"; again: boolean; exact: boolean; stamp: number | null };
