@@ -666,7 +666,7 @@ describe("raccoon-vtt roll requests on phones", { timeout: 300_000 }, () => {
     await ops.send({ t: "actor.effect.remove", target: { characterId: run.thornCharId }, effectId: namedId("fx-restrained") });
     await ops.send({ t: "actor.effect.add", target: { characterId: run.thornCharId }, effect: { id: namedId("fx-stunned"), key: "stunned" } });
     await c.getByRole("button", { name: "Fail (Stunned)" }).waitFor();
-    await c.getByText(/^Stunned: this save fails whatever the roll\./).waitFor();
+    await c.getByText(/Stunned: this save fails whatever the roll\./).filter({ visible: true }).waitFor();
     await shots.take(player, "rolls-card-fail-stunned");
 
     // The DM rolls the waiting creature from the live card: its Fail is recorded with the total.
