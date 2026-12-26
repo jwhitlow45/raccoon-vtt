@@ -5,7 +5,7 @@ import { theme } from "../../lib/theme.ts";
 import { useHeld } from "../Held.tsx";
 import { Icon } from "../Icon.tsx";
 import { Spinner } from "../Loading.tsx";
-import { atWork, BIN_CLEAR, wear } from "./look.ts";
+import { atWork, BIN_CLEAR, LOOKS, wear } from "./look.ts";
 import { Press, Sign, Words, type Busy, type Keys, type OwnProps } from "./Press.tsx";
 import { Said } from "./Said.tsx";
 import { atTheEnd, SIGNS, type OwnIcon } from "./signs.ts";
@@ -84,10 +84,11 @@ export function GoLink(props: { children: ReactNode; href?: string; out?: boolea
  *
  * `index` leaves out the arrow, for a list in which every row goes
  * somewhere. `line` is the form without a box, for a list that is a menu of
- * the page. `out` is for what opens in a new tab, as on a Go. `why` says why
- * a row is off, in place of its detail. It is the row's description, not part
- * of its name, so a `label` never hides it. `keys` is the shortcut that does
- * the same (state/shortcuts.ts useKeyHint).
+ * the page. `shown` marks the part of the app that is open, in an index of
+ * them all, by a tab's line under it. `out` is for what opens in a new tab,
+ * as on a Go. `why` says why a row is off, in place of its detail. It is the
+ * row's description, not part of its name, so a `label` never hides it.
+ * `keys` is the shortcut that does the same (state/shortcuts.ts useKeyHint).
  */
 export function GoRow(props: Busy & {
   children: string;
@@ -99,6 +100,7 @@ export function GoRow(props: Busy & {
   beside?: ReactElement | readonly [ReactElement, ReactElement];
   level?: boolean;
   here?: boolean;
+  shown?: boolean;
   index?: boolean;
   line?: boolean;
   out?: boolean;
@@ -107,6 +109,8 @@ export function GoRow(props: Busy & {
   keys?: Keys;
   opener?: string;
   search?: string;
+  /** Marks on its button by which other parts of the app find it. */
+  data?: Record<`data-${string}`, string>;
   onClick(): void;
 }) {
   const held = useHeld();
@@ -114,9 +118,9 @@ export function GoRow(props: Busy & {
   // Off by its own `why`, it keeps the focus, so a keyboard reaches the words that say why.
   const inert = !held && props.why !== undefined;
   const off = held || inert;
-  const { busy, here, level, line, out } = props;
+  const { busy, here, level, line, out, shown } = props;
   const arrow = out ? SIGNS.out : SIGNS.goes;
-  const { style, ...marks } = wear(line ? "goLine" : "goRow", off ? "off" : busy ? atWork(here === true) : here ? "chosen" : "rest");
+  const { style, ...marks } = shown && !off ? wear("goRow", busy ? "chosenBusy" : "chosen", SHOWN) : wear(line ? "goLine" : "goRow", off ? "off" : busy ? atWork(here === true) : here ? "chosen" : "rest");
   const detail = props.why ?? props.detail;
   const quiet = off ? theme.color.textDisabled : theme.color.textMuted;
   const fill = (
@@ -127,12 +131,13 @@ export function GoRow(props: Busy & {
       aria-disabled={inert ? true : undefined}
       aria-label={named(props.label, out)}
       aria-describedby={props.why !== undefined ? whyId : undefined}
-      aria-current={here ? "true" : undefined}
+      aria-current={here || shown ? "true" : undefined}
       aria-busy={busy ? true : undefined}
       aria-keyshortcuts={props.keys?.aria}
       title={props.keys?.title}
       data-opener={props.opener}
       data-search={props.search}
+      {...props.data}
       onClick={() => {
         if (!busy && !inert) props.onClick();
       }}
@@ -177,6 +182,8 @@ export function GoRow(props: Busy & {
   );
 }
 
+/** A row at rest with the line of the view that is shown (lib/kindLooks.ts `view`). */
+const SHOWN = { ...LOOKS.goRow, chosen: { ...LOOKS.goRow.rest, boxShadow: LOOKS.view.chosen.boxShadow } };
 /** What a row keeps for the name itself, past its picture, its sides and its arrow. The controls beside it go onto a line of their own before they take it, as on a phone at 200%. */
 const NAME_ROOM = 120;
 /** With `level`, globals.css takes the picture out of a row too narrow for both it and a name. */

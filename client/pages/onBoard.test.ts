@@ -5,7 +5,7 @@ import { ACCENT_EDGE_STYLE } from "../components/looks.ts";
 import { accentFor, contrast, mix } from "../lib/accent.ts";
 import { MARK_RING } from "../lib/memberColor.ts";
 import { BOARD_SCOPE, boardTheme, MEMBER_COLORS, ON_BOARD, ON_BOARD_STYLE, PALETTES, SCHEMES, theme } from "../lib/theme.ts";
-import { MAP_FOCUS_ATTRS, MAP_FOCUS_STYLE, MAP_GROUND, memberDotStyle, SCENE_GATE_STYLE, toolGround, toolOnBoard } from "./onBoard.ts";
+import { MAP_FOCUS_ATTRS, MAP_FOCUS_STYLE, MAP_GROUND, memberDotStyle, SCENE_GATE_STYLE, toolEdge, toolGround, toolOnBoard } from "./onBoard.ts";
 
 /*
  * The Room page where it meets the board (docs/design/design-v1-light-theme.md
@@ -42,7 +42,21 @@ describe("a floating toolbar button", () => {
     assert.equal(toolGround(false, true), theme.color.overlay);
     assert.equal(toolGround(true, false), theme.color.accentTint, "a band's chosen tool keeps the tint alone, the band is its ground");
     assert.equal(toolGround(false, false), "transparent");
-    assert.match(room, /background: toolGround\(chosen, props\.floating === true\)/);
+    assert.match(room, /background: toolGround\(chosen, props\.floating === true, open\)/);
+  });
+
+  test("is yellow only for the tool in use: one whose menu or sheet is open has a raised fill and an edge in the words' color", () => {
+    for (const floating of [true, false]) {
+      assert.equal(toolGround(false, floating, true), theme.color.surfaceRaised);
+      assert.equal(toolEdge(false, floating, true), theme.color.text);
+      assert.equal(toolGround(true, floating, true), toolGround(true, floating), "the tool in use stays yellow with its menu open");
+      assert.equal(toolEdge(true, floating, true), theme.color.accent);
+    }
+    assert.equal(toolEdge(false, true, false), theme.color.border);
+    assert.equal(toolEdge(false, false, false), "transparent");
+    assert.match(room, /const chosen = props\.active && !props\.opensSheet;\n\s*const open = popup\?\.open === true \|\| \(props\.active && props\.opensSheet === true\);/);
+    assert.match(room, /label="Panels" active=\{props\.panelsOpen\} opensSheet /);
+    assert.match(room, /active=\{chat\.open\} opensSheet /);
   });
 
   for (const scheme of SCHEMES) {

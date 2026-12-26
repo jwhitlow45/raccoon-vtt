@@ -2,13 +2,14 @@ import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, ty
 import { headerRow, Pill, PILL_FOCUS, PILL_HOST } from "../components/HeaderRow.tsx";
 import { Icon } from "../components/Icon.tsx";
 import { Act, Leave } from "../components/kinds/index.ts";
+import { LOOKS, wear } from "../components/kinds/look.ts";
 import { Menu, type MenuSection } from "../components/Menu.tsx";
 import { Popover, usePopover, type PopoverSide } from "../components/Popover.tsx";
 import { panelSections, type PanelDef } from "../features/panels.ts";
 import { VISUALLY_HIDDEN } from "../lib/a11y.ts";
 import { theme } from "../lib/theme.ts";
 import { Badge } from "./RoomChrome.tsx";
-import { innerBox, tabLook } from "./SideTabs.tsx";
+import { innerBox } from "./SideTabs.tsx";
 import { BAR_PX, dragTop, gripStep, separatorValue, type PaneSizes } from "./splitPanes.ts";
 
 /**
@@ -17,9 +18,10 @@ import { BAR_PX, dragTop, gripStep, separatorValue, type PaneSizes } from "./spl
  * header and the divider. Left to right, the grip, the bottom panel's
  * name, which opens "Panel below", then Swap and Close. It takes the tab
  * row's look (docs/design/design-v1-side-headers.md): the same band, padding and
- * icons, and the name with the open tab's line under it, as More wears it
- * for a panel it holds, so the panel below reads as the same kind of thing
- * as the one on top.
+ * icons, and the name in an open tab's color and type, so the panel below
+ * reads as the same kind of thing as the one on top. The name has no line
+ * under it, since it opens a menu and is no tab: its arrow says so, and
+ * while the menu is open its pill has the look of any open menu's button.
  *
  * The grip is the keyboard's way to move the bar, a focusable separator
  * whose Up and Down move it 8 px, or 64 with Shift, each press stored at
@@ -229,7 +231,7 @@ export function SplitBar(props: {
           <span style={VISUALLY_HIDDEN}> below</span>
         </span>
         <Icon name="chevronDown" size="sm" style={menu.open ? { transform: "rotate(180deg)" } : undefined} />
-        <Pill />
+        <Pill look={menu.open ? OPEN_PILL : null} />
       </button>
       <Popover handle={menu} side={side} bound={() => innerBox(props.nameRef.current?.closest("aside") ?? document.body, latest.current.zoom)}>
         <Menu label="Panel below" sections={sections} onPick={props.onPick} data={{ "data-tabs-menu": "" }} />
@@ -260,11 +262,13 @@ const GRIP: CSSProperties = {
   cursor: "row-resize",
 };
 
-const { style: OPEN_TAB, ...NAME_MARKS } = tabLook(true);
+const { style: OPENS, ...NAME_MARKS } = wear("openIcon");
+/** The name's pill while its menu is open. */
+const OPEN_PILL: CSSProperties = { background: LOOKS.openIcon.chosen.backgroundColor, border: `${theme.line.border}px solid ${LOOKS.openIcon.chosen.borderColor}` };
 
 /** The bottom panel's name: a tab's box and type, as wide as its words, as More is when it names a panel. */
 const NAME: CSSProperties = {
-  ...OPEN_TAB,
+  ...OPENS,
   ...PILL_HOST,
   flex: "0 1 auto",
   minWidth: theme.touch,

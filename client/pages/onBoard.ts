@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { LOOKS } from "../components/kinds/look.ts";
 import { ACCENT_EDGE_STYLE } from "../components/looks.ts";
 import { MARK_RING } from "../lib/memberColor.ts";
 import { BOARD_SCOPE, boardTheme, ON_BOARD, ON_BOARD_STYLE, theme } from "../lib/theme.ts";
@@ -17,13 +18,23 @@ export const MAP_GROUND = boardTheme.color.bg;
 
 /**
  * A toolbar button's ground. From 900 px up the toolbar has no band, so a
- * floating button stands on the board. Its chosen tint lies over the same
+ * floating button stands on the board. While the menu or the sheet it opens
+ * is open, it has the raised fill of any open menu's button and no tint,
+ * since open is not on. Its chosen tint lies over the same
  * overlay its neighbors wear, so on a light page the accent reads on a
  * light square rather than on whatever map art shows through the tint.
  */
-export function toolGround(chosen: boolean, floating: boolean): string {
+export function toolGround(chosen: boolean, floating: boolean, open = false): string {
+  if (!chosen && open) return LOOKS.open.chosen.backgroundColor;
   if (!chosen) return floating ? theme.color.overlay : "transparent";
   return floating ? `linear-gradient(${theme.color.accentTint}, ${theme.color.accentTint}), ${theme.color.overlay}` : theme.color.accentTint;
+}
+
+/** A toolbar button's edge: the accent for the chosen tool alone, and the words' own color around one whose menu or sheet is open. */
+export function toolEdge(chosen: boolean, floating: boolean, open: boolean): string {
+  if (chosen) return theme.color.accent;
+  if (open) return LOOKS.open.chosen.borderColor;
+  return floating ? theme.color.border : "transparent";
 }
 
 /**

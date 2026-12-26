@@ -219,6 +219,16 @@ describe("what opens in a new tab", () => {
     assert.equal(heard(html(h(Go, { href: "/guide", children: "Rules" }))), "Rules");
   });
 
+  test("the row of the part that is open has a tab's line under it, says so, and nothing around it changes", () => {
+    const tag = (own: object) => tagOf(html(h(GoRow, { index: true, onClick: go, children: "Dice", ...own })));
+    const edge = (t: string) => t.match(/(?:background-color|border-color|[^-]color):[^;"]+/g);
+    const shown = tag({ shown: true, data: { "data-rvtt-action": "dice" } });
+    assert.ok(shown.includes(`box-shadow:${LOOKS.view.chosen.boxShadow}`) && shown.includes('aria-current="true"') && shown.includes('data-chosen=""'));
+    assert.ok(shown.includes('data-rvtt-action="dice"'), "what other parts of the app find it by is on the button");
+    assert.deepEqual(edge(shown), edge(tag({})), "the box and the words keep their colors");
+    assert.ok(!/box-shadow|aria-current/.test(tag({ shown: false })));
+  });
+
   test("a row names the key that does the same, and one without says none", () => {
     const tag = tagOf(html(h(GoRow, { keys: { title: "View (I)", aria: "I" }, onClick: go, children: "View" })));
     assert.ok(tag.includes('aria-keyshortcuts="I"') && tag.includes('title="View (I)"'));

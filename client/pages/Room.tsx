@@ -25,13 +25,12 @@ import {
 import { BarWidthProbe } from "../canvas/BarWidthProbe.tsx";
 import { SceneLoadingOverlay } from "../canvas/SceneLoading.tsx";
 import { MapStage } from "../canvas/Stage.tsx";
-import { ActionRow, Go, Leave, Line, Main } from "../components/kinds/index.ts";
+import { ActionRow, Go, GoRow, Leave, Line, Main } from "../components/kinds/index.ts";
 import { ConnectionDot, ReconnectNotice, useReconnectDue } from "../components/ConnectionStatus.tsx";
 import { Card, Page } from "../components/Field.tsx";
 import { pageDots } from "../components/HeaderDots.tsx";
 import { LoadBoundary } from "../components/LoadBoundary.tsx";
 import { SectionLabel } from "../components/Panel.tsx";
-import { Row } from "../components/Row.tsx";
 import { refusesPress } from "../components/rowsInPlace.ts";
 import { returnFocusAfterSheet, sheetFocusSlot, useAlertsSummaryEntry, useDockSummaryButton } from "../components/sheetFocus.ts";
 import { SheetHeader } from "../components/SheetHeader.tsx";
@@ -185,7 +184,7 @@ import { OptionsFrameContext, type OptionsFrame } from "../features/measure/cont
 import type { Rect } from "../components/popoverPlace.ts";
 import { Badge, ChatButton, type ChatButtonState, FindButton, FitButton, FullscreenButton, HistoryLoading, panelAction, PauseScreen, Stacked, UndoButtons, useAccentVars, useEscape, useNoPageZoom, usePreloadAndReopen, useRoomTitle, ViewButton } from "./RoomChrome.tsx";
 import { DockHeaderActions, DockRow, FoldStatus, SAFE_PROBE_STYLE, useDockSummary, useLayoutHeight, useSafeAreas, type DockActions } from "./RoomDock.tsx";
-import { MAP_FOCUS_ATTRS, MAP_FOCUS_STYLE, MAP_GROUND, SCENE_GATE_STYLE, toolGround, toolOnBoard } from "./onBoard.ts";
+import { MAP_FOCUS_ATTRS, MAP_FOCUS_STYLE, MAP_GROUND, SCENE_GATE_STYLE, toolEdge, toolGround, toolOnBoard } from "./onBoard.ts";
 
 const { topBar: TOP_BAR, toolbar: TOOLBAR } = theme.layout;
 /** "Viewing as Pat" at its widest, in window pixels (features/dm/PlayerPreview.tsx). */
@@ -3133,7 +3132,7 @@ function Toolbar(props: {
         ) : null
       ) : (
         <div style={{ flex: "none", display: "flex", alignItems: "center", height: "100%", paddingLeft: theme.space(1), borderLeft: `${theme.line.border}px solid ${theme.color.border}`, pointerEvents: "auto" }}>
-          <ToolButton ref={props.panelsRef} label="Panels" active={props.panelsOpen} onClick={props.onPanels} describedBy={props.hiddenSheet ? `${ids}-sheet` : undefined} size={inRow ? size : "panels"}>
+          <ToolButton ref={props.panelsRef} label="Panels" active={props.panelsOpen} opensSheet onClick={props.onPanels} describedBy={props.hiddenSheet ? `${ids}-sheet` : undefined} size={inRow ? size : "panels"}>
             <Stacked icon={panelsIcon} text="Panels" />
             <Badge count={props.unread} corner label={props.unreadLabel} />
           </ToolButton>
@@ -3260,7 +3259,7 @@ function noOpen(): void {}
 
 /**
  * Every panel the role has, as large buttons, for the phone's Panels sheet:
- * card rows (components/Row.tsx), the open panel in the pressed look.
+ * card rows (GoRow), the open panel with a tab's line under it.
  * `grouped` labels a DM's groups, "In play", "Run the table" and "Prepare", with Chat and Menu after
  * a plain divider, so a DM finds a panel for preparing without reading the
  * ones for play. The labels are items that span the grid, so it stays one
@@ -3275,7 +3274,8 @@ function PanelPicker(props: { panels: PanelDef[]; current: string; badges: Recor
         margin: 0,
         padding: 0,
         display: "grid",
-        gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))",
+        // Two in a row only where the longest name, Encounters, keeps to its line beside its icon.
+        gridTemplateColumns: "repeat(auto-fill, minmax(148px, 1fr))",
         gap: theme.space(2),
       }}
     >
@@ -3294,17 +3294,18 @@ function PanelPicker(props: { panels: PanelDef[]; current: string; badges: Recor
             const count = props.badges[p.id] ?? 0;
             return (
               <li key={p.id}>
-                <Row
+                <GoRow
+                  index
+                  shown={current}
                   opener={panelTile(p.id)}
                   // The part a panel is, for a Show's focus and the parts' e2e probes (features/modules/ShowFocus.tsx).
                   data={{ ...(p.id === CHAT_PANEL ? { "data-rvtt-action": panelAction(p.id) } : null), ...(MODULE_PANELS.has(p.id) ? partMark(MODULE_PANELS.get(p.id)!) : null) }}
-                  leading={<Icon name={p.icon} size="md" style={{ color: current ? theme.color.accent : theme.color.textMuted }} />}
-                  title={p.title}
-                  trailing={count > 0 ? <Badge count={count} label={props.badgeLabels[p.id]} /> : undefined}
-                  chosen={current}
+                  leading={<Icon name={p.icon} size="md" style={{ color: current ? theme.color.text : theme.color.textMuted }} />}
+                  value={count > 0 ? <Badge count={count} label={props.badgeLabels[p.id]} /> : undefined}
                   onClick={() => props.onPick(p.id)}
-                  style={{ minHeight: 52, ...(current ? { color: theme.color.accent } : null) }}
-                />
+                >
+                  {p.title}
+                </GoRow>
               </li>
             );
           })}
@@ -3365,6 +3366,8 @@ function ToolButton(props: {
    */
   tip?: "shared" | "native" | "none";
   active: boolean;
+  /** It opens a sheet in place of picking a tool, so while `active` it looks open and never like the tool in use. */
+  opensSheet?: boolean;
   onClick(e: ReactMouseEvent<HTMLButtonElement>): void;
   floating?: boolean;
   iconOnly?: boolean;
@@ -3382,7 +3385,7 @@ function ToolButton(props: {
   keysMenu?: PopoverHandle;
   id?: string;
   size?: ButtonSize;
-  /** In its top right corner: a caret for a menu it opens, an up chevron while the options are tucked (5.1, 5.4). */
+  /** In its top right corner: a caret for a menu it opens, turned up while the menu is open, an up chevron while the options are tucked (5.1, 5.4). */
   mark?: "caret" | "tucked" | null;
   /** The tool it picks, as `data-tool`, by which a Show in a menu finds it again. */
   tool?: string;
@@ -3408,7 +3411,8 @@ function ToolButton(props: {
   const name = withKey(props.label, props.keys ?? null);
   const tip = props.tip ?? "native";
   const tooltip = useTooltip(name, { describes: addsWords(name, props.label) });
-  const chosen = props.active || popup?.open === true;
+  const chosen = props.active && !props.opensSheet;
+  const open = popup?.open === true || (props.active && props.opensSheet === true);
   const onBoard = toolOnBoard(props.floating === true, chosen);
   return (
     <>
@@ -3434,8 +3438,8 @@ function ToolButton(props: {
         style={{
           ...TOOL_BOX,
           borderRadius: theme.radius.md,
-          border: `${theme.line.border}px solid ${chosen ? theme.color.accent : props.floating ? theme.color.border : "transparent"}`,
-          background: toolGround(chosen, props.floating === true),
+          border: `${theme.line.border}px solid ${toolEdge(chosen, props.floating === true, open)}`,
+          background: toolGround(chosen, props.floating === true, open),
           color: chosen ? theme.color.accent : theme.color.text,
           cursor: "pointer",
           pointerEvents: "auto",
@@ -3446,7 +3450,7 @@ function ToolButton(props: {
         {props.children}
         {props.mark ? (
           <span aria-hidden style={{ position: "absolute", top: theme.space(0.5), right: theme.space(0.5), display: "grid" }}>
-            <Icon name={props.mark === "tucked" ? "chevronUp" : "caret"} size={theme.icon.sm - 4} />
+            <Icon name={props.mark === "tucked" ? "chevronUp" : "caret"} size={theme.icon.sm - 4} style={props.mark === "caret" && popup?.open ? { transform: "rotate(180deg)" } : undefined} />
           </span>
         ) : null}
       </button>

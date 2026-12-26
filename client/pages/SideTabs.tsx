@@ -55,8 +55,7 @@ const TAB_BOX: CSSProperties = {
 /**
  * What a tab wears: the look of a SwitchView's views (lib/kindLooks.ts
  * `view`), so the open panel has the text's own color and the accent line
- * under it, at the row's lower edge, and choosing never changes a width. The
- * bar's name wears it for the panel below (docs/design/design-v1-side-headers.md).
+ * under it, at the row's lower edge, and choosing never changes a width.
  * Spread it before a box of its own.
  */
 export function tabLook(chosen: boolean): ReturnType<typeof wear> {

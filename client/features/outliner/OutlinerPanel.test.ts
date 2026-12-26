@@ -14,6 +14,7 @@ import type { ListItem, OutlineRow } from "./rows.ts";
 
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
+const { Icon } = await import("../../components/Icon.tsx");
 const { WindowedList, drawnLines, heirOf, treePlaces, treeTarget } = await import("./OutlinerPanel.tsx");
 
 function row(id: string, name: string): OutlineRow {
@@ -39,6 +40,13 @@ describe("the outliner's tree", () => {
     assert.doesNotMatch(markup, /<button/);
     assert.deepEqual(lines.map((a) => /[";]height:([^;"]+)/.exec(a)?.[1]), lines.map(() => "56px"), "each line is one slot tall, never the list's height");
     assert.match(markup, /title="Show Goblin Boss on the map"/);
+  });
+
+  test("a group's arrow points down while it is folded and up while it is open, never to the side, which means elsewhere", () => {
+    const arrow = (folded: boolean) => /<svg[\s\S]*?<\/svg>/.exec(renderToStaticMarkup(createElement(WindowedList, { items: [header("tokens", 2, folded)], onPick: () => {}, onToggle: () => {} })))?.[0];
+    const drawn = (name: "chevronDown" | "chevronUp") => renderToStaticMarkup(createElement(Icon, { name }));
+    assert.equal(arrow(true), drawn("chevronDown"));
+    assert.equal(arrow(false), drawn("chevronUp"));
   });
 
   test("a player's tree has its own name", () => {

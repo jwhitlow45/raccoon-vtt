@@ -441,7 +441,7 @@ export function WindowedList(props: { items: ListItem[]; onPick(row: OutlineRow,
               style={{ ...LINE, ...slot(i * ROW_PX), justifyContent: "flex-start", gap: theme.space(2), borderBottom: `${theme.line.border}px solid ${theme.color.border}`, color: theme.color.text }}
             >
               <span aria-hidden style={{ flex: "none", color: theme.color.textMuted, display: "inline-flex" }}>
-                <Icon name={item.folded ? "chevronRight" : "chevronDown"} />
+                <Icon name={item.folded ? "chevronDown" : "chevronUp"} />
               </span>
               <span style={{ fontSize: theme.font.input, fontWeight: theme.weight.bold }}>{item.title}</span>
               <span style={{ fontSize: theme.font.body14, color: theme.color.textMuted }}>{item.count}</span>
