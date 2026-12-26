@@ -143,6 +143,8 @@ export function HpEntry(props: {
    * once the server has taken it.
    */
   brief?: { oneLine: boolean; onDrawn(): void; onUsed(): void };
+  /** Hears whether the field holds something, before paint, and that it no longer does as the entry goes. */
+  onHolds?(holds: boolean): void;
 }) {
   const actions = useRoomActions();
   // What was typed before a blackout unmounted the entry comes back with it (hpDraft.ts).
@@ -247,6 +249,12 @@ export function HpEntry(props: {
   useLayoutEffect(() => {
     if (onStatus) onStatus(JSON.parse(saidKey) as EntryStatus);
   }, [onStatus, saidKey]);
+
+  const { onHolds } = props;
+  useLayoutEffect(() => {
+    onHolds?.(said.typed);
+    return () => onHolds?.(false);
+  }, [onHolds, said.typed]);
 
   const wholeHint = useWholeHint(field);
   const onDrawn = props.brief?.onDrawn;
@@ -787,12 +795,12 @@ const changesLife = (props: Pick<HpSectionProps, "access" | "token">) => props.a
  * The line over the HP rows of a token's card, for whoever may mark the
  * creature dead. For anyone else the numbers over the rows say what they are.
  * The card stands on the page itself and its name is no heading, so this one
- * comes right after the room's. `under` the rows, where the card has no room
- * for a line over them, it is Mark dead or Revive alone.
+ * comes right after the room's. `alone` it is Mark dead or Revive without
+ * the words, where the numbers name the rows or the rows stand over it.
  */
-export function HpCardHead(props: Pick<HpSectionProps, "access" | "token" | "actor" | "target"> & { describedBy?: string; under: boolean }) {
+export function HpCardHead(props: Pick<HpSectionProps, "access" | "token" | "actor" | "target"> & { describedBy?: string; alone: boolean; style?: CSSProperties }) {
   if (!props.actor?.hp || !changesLife(props)) return null;
-  if (props.under) return <DeadOrBack {...props} />;
+  if (props.alone) return <DeadOrBack {...props} />;
   return <SectionLabel level={2} action={<DeadOrBack {...props} />}>Hit Points</SectionLabel>;
 }
 
@@ -1001,16 +1009,17 @@ function useLifePress(target: ActorTarget): { place: RefObject<HTMLSpanElement |
 
 /**
  * Mark dead, or Revive once the creature is dead, at the end of the line
- * that says "Hit Points". It stands there in every state, so it is always
- * found in one place and never moves with what a roll offers under the HP.
+ * that says "Hit Points", or with the numbers on a short card. It stands
+ * there in every state, so it is always found in one place and never moves
+ * with what a roll offers under the HP.
  */
-function DeadOrBack(props: Pick<HpSectionProps, "actor" | "target"> & { describedBy?: string }) {
+function DeadOrBack(props: Pick<HpSectionProps, "actor" | "target"> & { describedBy?: string; style?: CSSProperties }) {
   const { place, press } = useLifePress(props.target);
   const dead = props.actor?.life === "dead";
   // One takes the other's place, so the second tap of a double tap would take the first one back.
   const guard = usePressGuard([dead ? "Revive" : "Mark dead"]);
   return (
-    <span ref={place} data-dead-or-back="" data-line="" {...guard} style={{ display: "flex", marginInlineStart: "auto" }}>
+    <span ref={place} data-dead-or-back="" data-line="" {...guard} style={{ display: "flex", marginInlineStart: "auto", ...props.style }}>
       {dead ? (
         <Act icon="revive" aria-describedby={props.describedBy} onClick={() => press("alive")}>
           Revive

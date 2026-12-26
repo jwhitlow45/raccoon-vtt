@@ -26,7 +26,7 @@ import { useSwapGuard } from "../components/swapGuard.ts";
 import { Term } from "../components/Term.tsx";
 import { useTooltip } from "../components/Tooltip.tsx";
 import { GRIP_ATTR, PaneHeader, STICKY_HEADER_ATTR, type PaneHandle } from "../components/SheetHeader.tsx";
-import { useLayoutSize } from "../features/device/layout.ts";
+import { effectiveZoom, useLayoutSize } from "../features/device/layout.ts";
 import { useUiScale } from "../features/device/settings.ts";
 import { useOptionStore } from "../features/dice/optionState.ts";
 import { UsesDrawer, useUsesPresence } from "../features/combat/CombatUses.tsx";
@@ -57,6 +57,7 @@ import { openAsk } from "../features/rolls/open.ts";
 import type { TermId } from "../features/help/terms.ts";
 import { EffectIcon } from "../features/tokens/EffectIcon.tsx";
 import { DefenseLines, MoreStats, SavesLine, useLinkedBlock, VitalsLine } from "../features/tokens/StatSummary.tsx";
+import { SHIELD_LINE } from "../features/tokens/QuickNumbers.tsx";
 import { openStatBlock } from "../features/tokens/statBlockOpen.ts";
 import { MOVE_TO_FLOOR, MoveToFloorList, useOffersMoveToFloor } from "../features/tokens/MoveToFloor.tsx";
 import { shortSplit, vitals, unitText, type VitalItem } from "../features/tokens/statSummary.ts";
@@ -108,9 +109,9 @@ import { fightAhead, placeFreelySlot } from "../state/store.ts";
 import { barKeysSlot } from "../state/shortcuts.ts";
 import { allOfKindText, sameKind } from "../state/selection.ts";
 import { sheetOpen } from "../state/types.ts";
-import { anchoredSpot, arrowStep, barDockSlot, barChrome, clampMove, clearShift, DEFAULT_SPOT, expandedRoom, expandOffered, freeArea, handleCorner, hangBox, hasSize, headerLayout, heldOrOpenMode, heldPlace, isDefaultSpot, keySize, keySpot, laneLeft, limitMet, NO_SIZE, placeBar, releaseSize, releaseSpot, RESET_WORDS, RESIZE_BAND, resizeBox, resizeLimits, REST_HEIGHT, REST_TIGHT, rowsGoOver, sizeWords, toastFootSlot, spotWords, stripSqueezed, writeSize, writeSpot, type BarFacts, type BarMode, type BarSize, type Box, type Corner, type HeaderLayout, type HeaderSummary, type ResizeLimits, type ResizePart, type RestState, type Spot, topStays, NOTE_INSET, REST_UNDER_TOP } from "./barDock.ts";
+import { anchoredSpot, arrowStep, barDockSlot, barChrome, clampMove, clearShift, DEFAULT_SPOT, expandedRoom, expandOffered, freeArea, handleCorner, hangBox, hasSize, headerLayout, heldOrOpenMode, heldPlace, isDefaultSpot, keySize, keySpot, laneLeft, limitMet, NO_SIZE, placeBar, releaseSize, releaseSpot, fadeCovers, RESET_WORDS, RESIZE_BAND, resizeBox, resizeLimits, REST_HEIGHT, REST_TIGHT, rowsGoOver, sizeWords, toastFootSlot, spotWords, stripSqueezed, writeSize, writeSpot, type BarFacts, type BarMode, type BarSize, type Box, type Corner, type HeaderLayout, type HeaderSummary, type ResizeLimits, type ResizePart, type RestState, type Spot, topStays, NOTE_INSET, REST_UNDER_TOP } from "./barDock.ts";
 import { OPENER_ROW_ATTR, SecondPress, showListWithOpener } from "./openerRow.ts";
-import { barButtons, barHeadOver, barShort, CLIMB_ICON, END_TURN_STACKED, isCompanion, moreHolds, type BarButtonId, groupRestButtons, restButtons, headHoldsCrit, restHeadButtons, restStatus, type EntryStatus, type RestFit, type RestStatus } from "./barButtons.ts";
+import { barButtons, barShort, CLIMB_ICON, END_TURN_STACKED, isCompanion, moreHolds, type BarButtonId, groupRestButtons, restButtons, headHoldsCrit, restHeadButtons, restStatus, type EntryStatus, type RestFit, type RestStatus } from "./barButtons.ts";
 import { CARD_GAP, CardMenu, CardMore, CardWays, HIDE_OR_SHOW } from "./CardParts.tsx";
 import { RestRow, type RestItem } from "./RestRow.tsx";
 import type { HpRest } from "../features/tokens/HpSection.tsx";
@@ -169,10 +170,9 @@ const DUPLICATE_FOCUS_IN_BAR: DuplicateFocus = { scope: "body", to: [BAR_FRAME] 
  * (useStandsOver).
  *
  * On a short card (barButtons.ts barShort) the vitals keep to AC and HP,
- * and "More stats" holds the rest. Where even so the line "Hit Points" over
- * the HP rows would push the field and Damage out of view (barHeadOver), as
- * on a phone held sideways at 130%, Mark dead stands under them and the
- * words stay away, since they would name what lies over them.
+ * and "More stats" holds the rest. There the line "Hit Points" would push
+ * the HP rows out of view, so the line with the HP names them and Mark dead
+ * ends it (useBesideHp).
  *
  * It lists every effect with its full name, since the chips on the token
  * itself overflow into "+N".
@@ -538,8 +538,14 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
   // A card too narrow for the badge in its header's one row shows it under the name instead (docs/design/design-v1-token-window.md 7.1). The strip has no such line.
   const badgeInHeader = resting || frame.header.badge;
   const menu = !resting && frame.header.menu;
-  const headUnder = resting ? scrolls : !frame.headOver;
-  const hpHead = noHp ? null : <HpCardHead access={access} token={token} actor={actor} target={target} describedBy={deadLine ? deadLineId : undefined} under={headUnder} />;
+  const headUnder = resting && scrolls;
+  const joined = short && !resting;
+  const hpAccess = noHp || access.hp === "none" ? null : access.hp;
+  const topRef = useRef<HTMLDivElement>(null);
+  const beside = useBesideHp(topRef, joined);
+  const hpLineId = useId();
+  const hpNamed = joined && hpAccess !== null && split.line.some((item) => item.key === "hp");
+  const hpHead = noHp ? null : <HpCardHead access={access} token={token} actor={actor} target={target} describedBy={deadLine ? deadLineId : undefined} alone={joined || headUnder} style={joined ? (beside ? besideHp() : UNDER_HP_ROWS) : undefined} />;
   const deadNote = deadLine ? <Help id={deadLineId}>{deadLine}</Help> : null;
   const passing = rows.passing.filter((id) => !inStrip(id) && (id !== "door" || door !== null));
   const play = rows.play.filter((id) => !inStrip(id));
@@ -589,23 +595,26 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
         onClose={props.onClose}
       />
       {resting ? status.probe : null}
-      <CardTop resting={resting}>
+      <CardTop ref={topRef} resting={resting} joined={joined}>
         {/* The strip's status line holds the vitals while it rests. The entry after them keeps its place either way, so its field carries over (5.3). */}
-        {resting ? null : <VitalsLine items={short ? split.line : items} end={badgeInHeader ? undefined : badgeText} />}
-        <CardGroup resting={resting}>
-          {resting || headUnder ? null : hpHead}
-          {access.hp !== "none" && !noHp ? (
-            <HpEntry
-              targets={[oneTarget(target, access.hp, atZero, { name: displayName(token, labels), dead: life === "dead", max: actor?.hp?.max }, token)]}
-              access={access.hp}
-              place="bar"
-              rest={rest ? { resting, scrolls, items: restItems, shown: drawn, onFit: setDrawn, onStatus: setEntry, ...head.rest } : undefined}
-            />
-          ) : resting ? (
-            <RestRow items={restItems} onFit={setDrawn} />
-          ) : null}
+        {resting ? null : <VitalsLine id={hpLineId} items={short ? split.line : items} end={badgeInHeader ? undefined : badgeText} style={joined && !beside ? { gridColumn: WHOLE_ROW } : undefined} />}
+        <CardGroup resting={resting} joined={joined}>
+          {resting ? null : hpHead}
+          <div role={hpNamed ? "group" : undefined} aria-labelledby={hpNamed ? hpLineId : undefined} style={resting || !hpAccess ? { display: "contents" } : { minWidth: 0, gridColumn: joined ? WHOLE_ROW : undefined }}>
+            {hpAccess ? (
+              <HpEntry
+                targets={[oneTarget(target, hpAccess, atZero, { name: displayName(token, labels), dead: life === "dead", max: actor?.hp?.max }, token)]}
+                access={hpAccess}
+                place="bar"
+                onHolds={frame.onHpHolds}
+                rest={rest ? { resting, scrolls, items: restItems, shown: drawn, onFit: setDrawn, onStatus: setEntry, ...head.rest } : undefined}
+              />
+            ) : resting ? (
+              <RestRow items={restItems} onFit={setDrawn} />
+            ) : null}
+          </div>
           {/* Under the rows, so a creature that dies moves none of them. */}
-          {resting || headUnder ? null : deadNote}
+          {resting || !deadNote ? null : joined ? <div style={UNDER_HP_ROWS}>{deadNote}</div> : deadNote}
         </CardGroup>
       </CardTop>
 
@@ -702,25 +711,66 @@ const MAX_FEET = 100_000;
  * Several rolled amounts under the field leave the rest too little room, and
  * then all of it scrolls (barDock.ts topStays). At
  * rest the box is not there for the layout, and the HP field inside it keeps
- * what was typed through Expand and Collapse.
+ * what was typed through Expand and Collapse. `joined`, on a short card, its
+ * first line has a second column for Mark dead.
  */
-function CardTop(props: { resting: boolean; children: ReactNode }) {
+function CardTop(props: { ref?: Ref<HTMLDivElement>; resting: boolean; joined?: boolean; children: ReactNode }) {
   const { pinTop } = useContext(FrameContext);
-  if (props.resting) return <div style={{ display: "contents" }}>{props.children}</div>;
+  if (props.resting) return <div ref={props.ref} style={{ display: "contents" }}>{props.children}</div>;
   const pinned: CSSProperties | null = pinTop === null ? null : { position: "sticky", top: pinTop, zIndex: 1, background: theme.color.surface, paddingBottom: theme.space(2), marginBottom: -theme.space(2) };
   return (
-    <div {...{ [CARD_TOP_ATTR]: pinned ? "stays" : "" }} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2), ...pinned }}>
+    <div
+      ref={props.ref}
+      {...{ [CARD_TOP_ATTR]: pinned ? "stays" : "" }}
+      style={{ display: "grid", gridTemplateColumns: props.joined ? "minmax(0, 1fr) auto" : "minmax(0, 1fr)", columnGap: theme.space(2), rowGap: props.joined ? CARD_GAP : theme.space(2), ...pinned }}
+    >
       {props.children}
     </div>
   );
 }
 
+const WHOLE_ROW = "1 / -1";
+/** Mark dead at the end of the numbers' line: its tap area reaches into the gaps over and under the line, which stays as low as its words. */
+const besideHp = (): CSSProperties => ({ marginBlock: -(theme.touch - SHIELD_LINE) / 2 });
+const UNDER_HP_ROWS: CSSProperties = { gridColumn: WHOLE_ROW, order: 1 };
+
+/**
+ * Whether a short card's line with the HP has the room for Mark dead at its
+ * end. Without it Mark dead stands under the HP rows, since a second line
+ * over them would push them down. The line is read at the width its words
+ * take in one line, so where Mark dead stands never changes the answer.
+ */
+function useBesideHp(top: RefObject<HTMLDivElement | null>, joined: boolean): boolean {
+  const [beside, setBeside] = useState(true);
+  const read = () => {
+    const box = top.current;
+    const line = box?.querySelector<HTMLElement>("[data-vitals]");
+    const dead = box?.querySelector<HTMLElement>("[data-dead-or-back]");
+    if (!joined || !box || box.offsetWidth === 0) return;
+    // A viewer who has no such button has the whole row for the numbers.
+    if (!line || !dead) return setBeside(false);
+    line.style.width = "max-content";
+    const words = line.offsetWidth;
+    line.style.width = "";
+    setBeside(words + theme.space(2) + dead.offsetWidth <= box.offsetWidth);
+  };
+  useLayoutEffect(read);
+  useEffect(() => {
+    const box = top.current;
+    if (!joined || !box) return;
+    const observer = new ResizeObserver(read);
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [top, joined]);
+  return beside;
+}
+
 /** Marks the card's top, "stays" while it does, so what scrolls into view keeps clear of it (BarFrame's measure). */
 const CARD_TOP_ATTR = "data-card-top";
 
-/** The line "Hit Points" over the rows that change them, as far apart as any section label and its content, and no box at all while the strip rests. */
-function CardGroup(props: { resting: boolean; children: ReactNode }) {
-  return <div style={props.resting ? { display: "contents" } : { display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>{props.children}</div>;
+/** The line "Hit Points" over the rows that change them, as far apart as any section label and its content. It is no box at all while the strip rests, nor on a short card, where the rows stand under the line with the HP. */
+function CardGroup(props: { resting: boolean; joined: boolean; children: ReactNode }) {
+  return <div style={props.resting || props.joined ? { display: "contents" } : { display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>{props.children}</div>;
 }
 
 /** What takes the panel to another page, and does nothing here. */
@@ -1183,7 +1233,8 @@ function useGroupSaveStart(tokenIds: readonly string[]): { start(): void; confir
 
 /** The group's HP entry, and the strip's lead on an upright phone. */
 function GroupBarHp(props: { tokens: readonly ViewToken[]; rest?: HpRest }) {
-  return <GroupHpEntry tokens={props.tokens} place="bar" rest={props.rest} />;
+  const { onHpHolds } = useContext(FrameContext);
+  return <GroupHpEntry tokens={props.tokens} place="bar" rest={props.rest} onHolds={onHpHolds} />;
 }
 
 /**
@@ -1315,8 +1366,8 @@ type FrameControls = {
   openerRow: { top: number; height: number } | null;
   /** The bar has under 300 px where it stands (barButtons.ts barShort), whatever its content. */
   short: boolean;
-  /** It has the room for the line "Hit Points" over the HP rows (barButtons.ts barHeadOver). */
-  headOver: boolean;
+  /** Hears whether the HP field holds something (HpEntry's onHolds). */
+  onHpHolds(holds: boolean): void;
   /** Stands the bar over the notices while a popover of its own is open (docs/design/design-v1-tool-options.md 7.6). */
   raiseAttach(on: boolean): void;
   raiseViewAs(on: boolean): void;
@@ -1343,7 +1394,7 @@ const WHOLE_HEADER: HeaderLayout = { grip: "button", menu: true, badge: true };
 
 const NO_RAISE = () => {};
 
-const FrameContext = createContext<FrameControls>({ handle: null, sticky: false, place: null, rest: null, header: WHOLE_HEADER, pinTop: null, openerRow: null, short: false, headOver: true, raiseAttach: NO_RAISE, raiseViewAs: NO_RAISE, strip: null, folded: false, comingRows: { over: false, measured: false } });
+const FrameContext = createContext<FrameControls>({ handle: null, sticky: false, place: null, rest: null, header: WHOLE_HEADER, pinTop: null, openerRow: null, short: false, onHpHolds: () => {}, raiseAttach: NO_RAISE, raiseViewAs: NO_RAISE, strip: null, folded: false, comingRows: { over: false, measured: false } });
 
 /**
  * The strip's width, in layout px, from which Expand and Collapse show
@@ -1599,7 +1650,9 @@ type Drag = { kind: "move" | ResizePart; pointerId: number; el: HTMLElement; x: 
  *
  * It scrolls inside when its content outgrows its room, with a "Scroll
  * for more" fade at the bottom while anything is hidden, so Duplicate or
- * Delete never sit out of view without a hint. While it docks or is
+ * Delete never sit out of view without a hint. The fade gives way to the HP
+ * rows (barDock.ts fadeCovers), and once a number is typed the card shows
+ * every button that takes it. While it docks or is
  * expanded its header sticks to the top, so the handle and Close never
  * scroll away. The resting strip draws no fade, and its scrolling form's
  * header scrolls with it, Scroll for more in Expand's place.
@@ -1683,6 +1736,12 @@ function BarFrame(props: {
   const [clipped, setClipped] = useState(false);
   const [pad, setPad] = useState({ header: 0, top: 0, row: 0, bottom: 0 });
   const [stays, setStays] = useState(true);
+  /** The HP field holds something, so the buttons under it take a press. */
+  const [typed, setTyped] = useState(false);
+  const typedNow = useRef(typed);
+  typedNow.current = typed;
+  /** The fade would lie over an HP row that takes a press. */
+  const [overRows, setOverRows] = useState(false);
   const [status, setStatus] = useState("");
   const statusSeq = useRef(0);
   const handleDescription = useId();
@@ -1758,6 +1817,13 @@ function BarFrame(props: {
     const opener = content.querySelector<HTMLElement>(`[${OPENER_ROW_ATTR}]`)?.offsetHeight ?? 0;
     const next = { header: headerHeight, top: above, row: scroller.clientHeight - above - opener >= REST_UNDER_TOP ? opener : 0, bottom: fade?.offsetHeight ?? 0 };
     setPad((prev) => (prev.header === next.header && prev.top === next.top && prev.row === next.row && prev.bottom === next.bottom ? prev : next));
+    // The buttons under the field take nothing until it holds something, so till then the fade keeps off the field's own row alone.
+    const rows = content.querySelector<HTMLElement>("[data-hp-rows]");
+    const pressed = typedNow.current ? rows : rows?.firstElementChild;
+    if (!pressed) return setOverRows(false);
+    const [box, own] = [scroller.getBoundingClientRect(), pressed.getBoundingClientRect()];
+    const by = effectiveZoom(scroller, box.width);
+    setOverRows(fadeCovers({ top: (own.top - box.top) / by, bottom: (own.bottom - box.top) / by }, { room: scroller.clientHeight, fade: SCROLL_FOR_MORE_PX }));
   };
   // One wrapper holds every section, so a section that opens after the bar does (the conditions drawer, death saves) resizes it too.
   useLayoutEffect(() => {
@@ -1783,14 +1849,30 @@ function BarFrame(props: {
   lastMode.current = placed.mode;
   const { free, mode, resizable } = placed;
   // Over the keyboard the room is the field's: no "Scroll for more" lies over it or what goes with it.
-  const fades = clipped && !(mode === "span" && restState === "rest") && !(typingHere && typing !== null);
-  // The fade's height, once it shows or goes, and what the top covers, once it stays or scrolls.
-  useLayoutEffect(measure, [fades, stays]);
+  const fades = clipped && !overRows && !(mode === "span" && restState === "rest") && !(typingHere && typing !== null);
+  // The fade's height, once it shows or goes, what the top covers, once it stays or scrolls, and the HP rows the fade keeps off.
+  useLayoutEffect(measure, [fades, stays, typed]);
   useLayoutEffect(() => {
     if (typing === null) setOverBars(false);
     // Once the scroll padding has dropped the fade that went, as bodyHoldsField reads it.
     else if (!overBars && !(pad.bottom > 0 && !fades) && scrollRef.current && bodyHoldsField(scrollRef.current, theme.space(2)) === false) setOverBars(true);
   });
+  /*
+   * A number just typed, with no keyboard over the page, brings the buttons
+   * under the field up where the card's foot cuts them, and so does a change
+   * of the card's room. Over a keyboard the field's own scroll does
+   * (lib/keyboardInset.ts).
+   */
+  const bare = typed && typing === null && !(mode === "span" && restState === "rest");
+  useLayoutEffect(() => {
+    const scroller = scrollRef.current;
+    const rows = scroller?.querySelector("[data-hp-rows]");
+    if (!bare || !scroller || !rows) return;
+    const [box, own] = [scroller.getBoundingClientRect(), rows.getBoundingClientRect()];
+    const by = effectiveZoom(scroller, box.width);
+    const cut = (own.bottom - box.top) / by + theme.space(1) - scroller.clientHeight;
+    if (cut > 0) scroller.scrollTop += Math.min(cut, Math.max(0, (own.top - box.top) / by - pad.header));
+  }, [bare, placed.hang.room]);
   // The strip and the expanded bar draw exactly their room, never their content's height (3.1).
   const drawnHeight = mode === "span" ? placed.hang.room : barHeight;
 
@@ -2121,7 +2203,7 @@ function BarFrame(props: {
           width: placed.hang.width,
         }
       : null;
-  const controls: FrameControls = { handle, sticky: mode === "dock" || (mode === "span" && !scrolls), place, rest, header, pinTop, openerRow: pad.row > 0 ? { top: pad.top, height: pad.row } : null, short, headOver: barHeadOver(room), raiseAttach: setAttachRaised, raiseViewAs: setViewAsRaised, strip, folded, comingRows: { over: rowsGoOver(placed.hang, mode, barHeight), measured: contentMeasured } };
+  const controls: FrameControls = { handle, sticky: mode === "dock" || (mode === "span" && !scrolls), place, rest, header, pinTop, openerRow: pad.row > 0 ? { top: pad.top, height: pad.row } : null, short, onHpHolds: setTyped, raiseAttach: setAttachRaised, raiseViewAs: setViewAsRaised, strip, folded, comingRows: { over: rowsGoOver(placed.hang, mode, barHeight), measured: contentMeasured } };
 
   const { hang } = placed;
   // Placed on the page as it is while someone types, which a browser may have made shorter than the room it keeps (barDock.ts Typing).

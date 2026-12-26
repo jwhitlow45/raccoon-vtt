@@ -35,7 +35,7 @@ export function useGroupHp(tokens: readonly Token[]): { targets: HpTarget[]; acc
  * first of them while the field is empty, and stay the field's
  * description (docs/design/design-v1-bar-compact.md 3.3).
  */
-export function GroupHpEntry(props: { tokens: readonly Token[]; place: HpPlace; rest?: HpRest }) {
+export function GroupHpEntry(props: { tokens: readonly Token[]; place: HpPlace; rest?: HpRest; onHolds?(holds: boolean): void }) {
   const { targets, access } = useGroupHp(props.tokens);
   const left = targets.filter((t) => t.access === "none").map((t) => t.name);
   const notes = [
@@ -58,6 +58,7 @@ export function GroupHpEntry(props: { tokens: readonly Token[]; place: HpPlace; 
         access={access}
         place={props.place}
         rest={props.rest}
+        onHolds={props.onHolds}
         standing={notes[0] ?? null}
         describedBy={resting && notes.length > 0 ? notesId : undefined}
       />

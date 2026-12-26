@@ -58,6 +58,7 @@ import {
   headerRowMin,
   REST_UNDER_TOP,
   topStays,
+  fadeCovers,
   keySpot,
   spotWords,
   WINDOW_FOLD_BELOW,
@@ -1925,6 +1926,24 @@ describe("the bar while someone types with the keyboard up (docs/design/design.m
   test("a window whose field has no room under the bars is placed from the visible area's top", () => {
     assert.equal(placeBar({ ...room, typing })!.free.top, 52 + EDGE);
     assert.equal(placeBar({ ...room, typing, overBars: true })!.free.top, EDGE);
+  });
+});
+
+describe("Scroll for more and the HP rows", () => {
+  /** The field with Damage, and both rows, on a short card: under its 61 px, the line with the HP and a gap. */
+  const field = { top: 97, bottom: 141 };
+  const both = { top: 97, bottom: 189 };
+
+  test("844 x 390 in a fight, a card of 213 px: it stands clear of the field, and gives way to both rows once a number is typed", () => {
+    assert.equal(fadeCovers(field, { room: 211, fade: 48 }), false);
+    assert.equal(fadeCovers(both, { room: 211, fade: 48 }), true);
+  });
+
+  test("it gives way to the field on a card too short for both, and comes back once the rows are clear of it or scrolled away", () => {
+    assert.equal(fadeCovers(field, { room: 188, fade: 48 }), true);
+    assert.equal(fadeCovers(field, { room: 189, fade: 48 }), false);
+    assert.equal(fadeCovers({ top: 200, bottom: 244 }, { room: 200, fade: 48 }), false, "rows under the card's foot are not in view");
+    assert.equal(fadeCovers({ top: -60, bottom: 32 }, { room: 211, fade: 48 }), false);
   });
 });
 

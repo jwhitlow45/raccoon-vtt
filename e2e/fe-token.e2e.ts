@@ -36,8 +36,9 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  *   dock's button, which shortens the creature's name.
  * - 11: on the smallest phone at 130% a question shows its first line as it
  *   opens, not its buttons alone.
- * - 12: on a phone held sideways the line "Hit Points" stands over the HP
- *   rows it names, with Damage in view.
+ * - 12: on a phone held sideways, in a fight and out of one, Mark dead ends
+ *   the line with the HP, the field and Damage show whole at rest, and with
+ *   a number typed every button that takes it does.
  * - 13: once a question closes by itself, a press on its way to it lands on
  *   nothing, one elsewhere counts, and so with the keyboard.
  *
@@ -705,37 +706,105 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
     }
   });
 
-  test("fe10token-12. on a phone held sideways Hit Points stands over the field it names with Damage in view, and nothing names the field from under it", async () => {
+  test("fe10token-12. on a phone held sideways the line with the HP names the field and ends with Mark dead, the field and Damage show whole at rest, and so does every button once a number is typed", async () => {
     await clearConditions();
-    for (const [size, scale, over] of [[{ width: 844, height: 390 }, 1, true], [{ width: 667, height: 375 }, 1, true], [{ width: 844, height: 390 }, 1.3, false], [{ width: 480, height: 320 }, 1.3, false]] as const) {
-      const at = `${size.width}x${size.height}@${scale * 100}`;
-      const page = await onPhone(size, scale);
-      const card = await tapCard(page, BOSS);
-      await page.waitForTimeout(400);
-      const heading = card.getByRole("heading", { name: "Hit Points", exact: true });
-      const field = card.locator("[data-rest-field]");
-      const damage = button(card, "Damage");
-      assert.equal(await heading.count(), over ? 1 : 0, `${at}: headings`);
-      if (over) {
-        const [line, rows, dead] = [(await heading.boundingBox())!, (await field.boundingBox())!, (await button(card, "Mark dead").boundingBox())!];
-        assert.ok(line.y + line.height <= rows.y && dead.y + dead.height <= rows.y, `${at}: the line ends at ${line.y + line.height} and the field starts at ${rows.y}`);
+    /** What of a control the card's edges, its header and "Scroll for more" leave to read, as the px they take of its height. */
+    const hides = (control: Locator): Promise<number> =>
+      control.evaluate((node) => {
+        type Box = { top: number; bottom: number };
+        type El = { closest(s: string): El; querySelector(s: string): El | null; getBoundingClientRect(): Box };
+        const el = node as unknown as El;
+        const card = el.closest("[data-bar-scroll]");
+        const [own, seen] = [el.getBoundingClientRect(), card.getBoundingClientRect()];
+        const head = card.querySelector("[data-sticky-header]")?.getBoundingClientRect();
+        const fade = card.querySelector("[data-scroll-fade] > *")?.getBoundingClientRect();
+        const top = Math.max(own.top, seen.top, head?.bottom ?? 0);
+        const bottom = Math.min(own.bottom, seen.bottom, fade?.top ?? Infinity);
+        return own.bottom - own.top - Math.max(0, bottom - top);
+      });
+    const failed: string[] = [];
+    const ancient: Who = { id: uuidv7(), at: { x: 1, y: 6 }, name: "Ancient Wyrm" };
+    const insets = { top: 0, left: 47, right: 47, bottom: 21 };
+    const views = [
+      { width: 844, height: 390 },
+      { width: 667, height: 375 },
+      { width: 932, height: 430 },
+      { width: 844, height: 390, insets },
+      { width: 667, height: 375, insets },
+    ];
+    let fighting = false;
+    try {
+      for (const scale of [1, 1.3]) {
+        for (const fight of [false, true]) {
+          if (fight && !fighting) await ops.send({ t: "encounter.start", entries: [{ id: uuidv7(), tokenId: BOSS.id, value: 20 }, { id: uuidv7(), tokenId: THORN.id, value: 10 }] } as never);
+          if (!fight && fighting) await ops.send({ t: "encounter.end" } as never);
+          fighting = fight;
+          for (const view of scale === 1.3 ? [...views, { width: 480, height: 320 }] : views) {
+            const at = `${view.width}x${view.height}@${scale * 100}${"insets" in view ? "-insets" : ""}${fight ? "-fight" : ""}`;
+            // Opened in the fight rather than before it, the page gives the turn order a row of its own, which leaves the card the least room.
+            const page = await onPhone({ width: view.width, height: view.height }, scale);
+            if ("insets" in view) {
+              await (await page.context().newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets });
+              await page.waitForTimeout(400);
+            }
+            const card = await tapCard(page, BOSS);
+            await page.waitForTimeout(400);
+            const [field, dead, line] = [card.locator("[data-rest-field]"), button(card, "Mark dead"), card.locator("[data-vitals]")];
+            const scrolled = () => card.locator("[data-bar-scroll]").evaluate((el) => (el as unknown as { scrollTop: number }).scrollTop);
+            const need = async (what: string, controls: readonly (readonly [string, Locator])[]) => {
+              for (const [name, control] of controls) {
+                const hidden = await hides(control);
+                if (hidden > 0.5) failed.push(`${at} ${what}: ${hidden.toFixed(1)} px of ${name} are covered`);
+              }
+            };
+            // Only the largest phone leaves a card of 300 px, which has the room for the line (canvas/barButtons.ts barShort).
+            const short = (await card.boundingBox())!.height / scale < 300;
+            if (!short && view.width < 932) failed.push(`${at}: the card is not short`);
+            if ((await card.getByRole("heading", { name: "Hit Points", exact: true }).count()) !== (short ? 0 : 1)) failed.push(`${at}: the line "Hit Points" ${short ? "takes room" : "is gone"}`);
+            if (short && (await card.getByRole("group", { name: /HP \d+\/21/ }).locator("[data-rest-field]").count()) !== 1) failed.push(`${at}: the line with the HP does not name the field`);
+            // In a fight on the smallest one the card is shorter than its header, that line and the field together.
+            if (!(fight && view.width === 480)) await need("at rest", [["the field", field], ["Damage", button(card, "Damage")]]);
+            const [words, mark, rows] = [(await line.locator("[data-vitals-part]").last().boundingBox())!, (await dead.boundingBox())!, (await field.boundingBox())!];
+            const off = Math.abs(mark.y + mark.height / 2 - (words.y + words.height / 2));
+            if (short && (off > 1 || mark.y + mark.height > rows.y || mark.x < words.x + words.width)) failed.push(`${at}: Mark dead at ${JSON.stringify(mark)} does not end the line at ${JSON.stringify(words)} over the field at ${rows.y}`);
+            failed.push(...alignmentLines(await measureAlignment(card), at));
+            await shots.take(page, `fe10token-sideways-${at}-rest`);
+
+            await field.tap();
+            await page.keyboard.type("3");
+            await page.waitForTimeout(400);
+            await need(`with a number, scrolled ${await scrolled()} px`, [["the field", field], ...["Damage", "Heal", "Temp HP", "Set HP"].map((name) => [name, button(card, name)] as const)]);
+            await shots.take(page, `fe10token-sideways-${at}-typed`);
+            await page.context().close();
+          }
+        }
       }
-      for (const [what, control] of [["the field", field], ["Damage", damage]] as const) {
-        const shown = await control.evaluate((node) => {
-          type El = { contains(e: unknown): boolean; getBoundingClientRect(): { left: number; right: number; top: number; bottom: number }; ownerDocument: { elementFromPoint(x: number, y: number): unknown } };
-          const el = node as unknown as El;
-          const r = el.getBoundingClientRect();
-          return [r.top + 3, r.bottom - 3].every((y) => el.contains(el.ownerDocument.elementFromPoint((r.left + r.right) / 2, y)));
-        });
-        assert.equal(shown, true, `${at}: ${what} is out of view`);
+      if (fighting) await ops.send({ t: "encounter.end" } as never);
+      fighting = false;
+
+      // Numbers too long to share their line with it leave Mark dead under the rows, and the field where it stands for any creature.
+      await ops.send({ t: "token.create", token: { id: ancient.id, sceneId: run.sceneId, size: "medium", visibility: "all", ...ancient.at, disposition: "hostile", kind: "monster", name: ancient.name, actor: { inline: actor({ ac: 22, hp: { cur: 12_345, max: 12_345, temp: 1_234 } }) } } } as never);
+      const page = await onPhone(views[0]!, 1);
+      const standsAt: number[] = [];
+      for (const who of [BOSS, ancient]) {
+        const card = await tapCard(page, who);
+        await page.waitForTimeout(400);
+        standsAt.push((await card.locator("[data-rest-field]").boundingBox())!.y);
+        if (who === ancient) {
+          await shots.take(page, "fe10token-sideways-long-numbers");
+          const [dead, set] = [(await button(card, "Mark dead").boundingBox())!, (await button(card, "Set HP").boundingBox())!];
+          if (dead.y < set.y + set.height) failed.push(`Mark dead stands at ${dead.y} beside numbers that leave it no room, over Set HP's foot at ${set.y + set.height}`);
+        }
+        await button(card, "Close").click();
+        await card.waitFor({ state: "detached" });
       }
-      assert.deepEqual(alignmentLines(await measureAlignment(card), at), []);
-      await shots.take(page, `fe10token-sideways-${at}`);
-      // Under the rows it is one scroll away, and still marks.
-      await button(card, "Mark dead").scrollIntoViewIfNeeded();
-      await button(card, "Mark dead").click({ trial: true });
+      if (Math.abs(standsAt[0]! - standsAt[1]!) > 0.5) failed.push(`the field stands at ${standsAt.join(" and ")}`);
       await page.context().close();
+    } finally {
+      if (fighting) await ops.send({ t: "encounter.end" } as never);
+      if (dmSocket.state!.tokens[ancient.id]) await ops.send({ t: "token.delete", tokenId: ancient.id } as never);
     }
+    assert.deepEqual(failed, []);
   });
 
   test("fe10token-13. another DM deletes one of the three a question names: a press on its way to the question does nothing, one elsewhere counts at once, and Enter waits as long", async () => {

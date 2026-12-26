@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { barButtons, barCapacity, barHeadOver, barShort, CLIMB_ICON, critSent, groupRestButtons, isCompanion, moreHolds, restButtons, headHoldsCrit, restFit, restHeadButtons, restStatus, SPAN_SHORT_BAR_PX, type BarButtonInput, type BarRoom, type EntryStatus, type RestFit, type RestStatusInput } from "./barButtons.ts";
+import { barButtons, barCapacity, barShort, CLIMB_ICON, critSent, groupRestButtons, isCompanion, moreHolds, restButtons, headHoldsCrit, restFit, restHeadButtons, restStatus, SPAN_SHORT_BAR_PX, type BarButtonInput, type BarRoom, type EntryStatus, type RestFit, type RestStatusInput } from "./barButtons.ts";
 import { deadCase, type HpTarget } from "../features/tokens/groupHp.ts";
 import { parseHpInput } from "../features/tokens/hpInput.ts";
 import { DEFAULT_SPOT, freeArea, placeBar, spanRoomAtWorst, type Chrome } from "./barDock.ts";
@@ -135,7 +135,6 @@ describe("a short bar", () => {
     const phone: BarRoom = { ...desk(390), layout: { width: 844, height: 390 }, viewport: { width: 844, height: 390 }, chrome: chrome({ side: 47, bottom: 21 }) };
     assert.equal(barCapacity(phone), 241);
     assert.equal(barShort(phone), true);
-    assert.equal(barHeadOver(phone), true, "Hit Points stands over the field it names");
     // The wide layout: the side panel takes 360 of 932, and its own 59 px inset with it.
     const large: BarRoom = { ...desk(430), layout: { width: 932, height: 430 }, viewport: { width: 572, height: 430 }, chrome: { ...chrome({ side: 59, bottom: 21 }), safe: { top: 0, right: 0, bottom: 21, left: 59 } } };
     assert.equal(barCapacity(large), 281);
@@ -145,7 +144,6 @@ describe("a short bar", () => {
   test("at 130%: 844 x 390 docks at 151, and 480 x 320 opens compact and is short", () => {
     const at130: BarRoom = { ...desk(300), layout: { width: 649, height: 300 }, viewport: { width: 649, height: 300 }, chrome: chrome({ side: 47, bottom: 21 }) };
     assert.equal(barCapacity(at130), 151);
-    assert.equal(barHeadOver(at130), false, "over it, the line would push the field out of view");
     const small: BarRoom = { ...desk(246), layout: { width: 369, height: 246 }, viewport: { width: 369, height: 246 }, chrome: chrome({ side: 47, bottom: 21 }) };
     assert.equal(placeBar({ ...small, height: 200 })?.mode, "compact");
     assert.equal(barShort(small), true);

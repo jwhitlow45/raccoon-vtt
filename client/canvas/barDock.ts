@@ -455,6 +455,16 @@ export function topStays(was: boolean, card: { scrolled: number; top: number; ro
   return card.scrolled > 1 ? was : card.room - card.top >= REST_UNDER_TOP;
 }
 
+/**
+ * Whether the fade of "Scroll for more" would lie over HP rows someone is
+ * about to press, all in the card's own px from its top. It stays away
+ * then, since a button under it can't be read. A short card has no more
+ * room than that, and the row its foot cuts says as well that more follows.
+ */
+export function fadeCovers(rows: { top: number; bottom: number }, card: { room: number; fade: number }): boolean {
+  return rows.top < card.room && rows.bottom > card.room - card.fade;
+}
+
 /** The header's menu, and its gap. */
 const MENU = 44 + 4;
 /** A badge up to "↑120 ft", about 51 px, and its gap. */

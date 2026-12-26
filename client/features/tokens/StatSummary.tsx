@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ABILITY_KEYS, type AbilityKey, type Actor, type Character, type Token } from "#shared/model.ts";
 import { pcRollNumbers, type RollNumbers } from "#shared/dice/bonus.ts";
 import type { SrdMonster } from "#shared/srd/monsters.ts";
@@ -114,7 +114,8 @@ function Unit(props: { unit: VitalUnit }) {
  * than the units inside them. Speed and Passive Perception are the token
  * panel's quick numbers (QuickNumbers.tsx), the footprints with "30 ft"
  * and "PP 9", so a creature's numbers read alike in both places. HP keeps
- * its words, since it leads the HP entry under it. `afterTag` follows the
+ * its words, since it leads the HP entry under it, whose name `id` gives it
+ * where no line "Hit Points" does. `afterTag` follows the
  * life tag, where the DM's Revive goes, and `end` the last item, where a
  * narrow token window's elevation badge goes.
  *
@@ -128,7 +129,7 @@ function Unit(props: { unit: VitalUnit }) {
  * where it alone is wider than the box. The second part takes every item
  * that is not AC or HP, so an item of a new kind still shows.
  */
-export function VitalsLine(props: { items: readonly VitalItem[]; afterTag?: ReactNode; end?: ReactNode }) {
+export function VitalsLine(props: { items: readonly VitalItem[]; id?: string; afterTag?: ReactNode; end?: ReactNode; style?: CSSProperties }) {
   if (props.items.length === 0 && props.end == null) return null;
   const indexed = props.items.map((item, i) => ({ item, i }));
   const numbers = indexed.filter(({ item }) => item.key === "ac" || item.key === "hp");
@@ -184,7 +185,7 @@ export function VitalsLine(props: { items: readonly VitalItem[]; afterTag?: Reac
       </span>
     ) : null;
   return (
-    <div data-vitals="" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", rowGap: theme.space(1), columnGap: theme.space(1.5), fontSize: theme.font.body14, minWidth: 0, fontVariantNumeric: "tabular-nums" }}>
+    <div id={props.id} data-vitals="" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", rowGap: theme.space(1), columnGap: theme.space(1.5), fontSize: theme.font.body14, minWidth: 0, fontVariantNumeric: "tabular-nums", ...props.style }}>
       {part("numbers", numbers.flatMap(({ item, i }) => drawn(item, i)))}
       {part("quick", quick)}
     </div>
