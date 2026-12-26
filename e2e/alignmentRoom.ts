@@ -4443,6 +4443,8 @@ const CASES = `
     <div style="position: sticky; bottom: calc(-1 * var(--pane-pad-bottom)); margin-bottom: calc(-1 * var(--pane-pad-bottom)); padding-top: 8px; padding-bottom: max(8px, calc(var(--pane-pad-bottom) - 4px)); background: #444; display: grid"><button>Apply</button></div>
   </div>
 </div>
+<div data-case="kin-gap-lines" style="display: flex; flex-wrap: wrap; gap: 8px 24px; width: 200px"><button style="width: 80px">Party</button><button style="width: 80px">Traps</button><button style="width: 80px">Notes</button><button style="width: 80px">Log</button></div>
+<div data-case="kin-gap-lines-uneven" style="display: flex; flex-wrap: wrap; gap: 8px 24px; width: 200px"><button style="width: 80px">Party</button><button style="width: 80px">Traps</button><button style="width: 80px">Notes</button><button style="width: 80px">Log</button><button style="width: 80px; margin-top: 12px">Dice</button><button style="width: 80px; margin-top: 12px">Rules</button></div>
 <div data-case="foot-high" style="height: 220px; overflow-y: auto; padding: 4px 12px 16px; --pane-pad-bottom: 16px">
   <div style="display: grid; gap: 12px">
     <div class="card">First row</div>
@@ -5267,6 +5269,9 @@ export function helperTest(): void {
       // An empty box that grows, as the top bar's gap before its right-hand controls (docs/design/design-v1-qol.md 4, The top bar's order), parts the controls either side of it. One of a fixed width does not.
       await passes("kin-gap-spacer");
       await caught("kin-gap-fixed", "kind-gap");
+      // A row that wraps with its lines closer than its parts holds each to its own kind.
+      await passes("kin-gap-lines");
+      await caught("kin-gap-lines-uneven", "kind-gap");
       // A group's wider gap, marked by data-group-start as the side panel's tabs are, is held only to the other groups' gaps (docs/design/design-v1-panel-size.md 9). Unmarked, it is caught.
       await passes("kin-group-gap");
       await caught("kin-group-gap-uneven", "kind-gap");
