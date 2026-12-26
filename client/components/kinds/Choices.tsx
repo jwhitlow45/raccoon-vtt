@@ -285,7 +285,9 @@ export function Pill(props: Omit<OwnProps, "ref"> & Why & { children: string; pi
 function signSides(cross: boolean, padding: number): CSSProperties {
   const side = padding - CHECK_ROOM;
   const air = (cross ? signHang(SIGNS.close, "end", CHECK.size) : signHang(SIGNS.check, "start", CHECK.size)) / 2;
-  return cross ? { paddingInline: `${side + air}px ${side - air}px` } : { paddingInline: `${side - air}px ${side + air}px` };
+  // The browser cuts each side to 1/64 px by itself, so any other amount would take that much off the pill's width as it is picked, and the next pill would move.
+  const shift = Math.round(air * 64) / 64;
+  return cross ? { paddingInline: `${side + shift}px ${side - shift}px` } : { paddingInline: `${side - shift}px ${side + shift}px` };
 }
 
 /** What cuts a long name at its end cuts over and under it too, where a tight line is a pixel short of an accent or a tail. */

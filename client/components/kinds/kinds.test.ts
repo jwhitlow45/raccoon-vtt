@@ -347,10 +347,11 @@ describe("what a control says of its state", () => {
     const rest = sides({ picked: false });
     for (const [props, air] of [[{ picked: true }, { start: 4, end: 0 }], [{ out: true }, { start: 0, end: 5 }]] as const) {
       const on = sides(props);
-      assert.ok(Math.abs(rest.start + rest.end - on.start - on.end - CHECK.size - CHECK.gap) < 0.01, "as wide as at rest");
+      assert.equal(on.start + on.end + CHECK.size + CHECK.gap, rest.start + rest.end, "as wide as at rest");
+      assert.deepEqual([on.start * 64, on.end * 64].map((v) => v % 1), [0, 0], "each side is whole 1/64 px, since the browser cuts off the rest");
       // The check leaves 4 of its 24 units empty before its paint, and the cross 5 after.
       const paint = { start: on.start + (air.start * CHECK.size) / 24, end: on.end + (air.end * CHECK.size) / 24 };
-      assert.ok(Math.abs(paint.start - paint.end) < 0.01, JSON.stringify(paint));
+      assert.ok(Math.abs(paint.start - paint.end) <= 1 / 64, JSON.stringify(paint));
     }
   });
 
