@@ -30,7 +30,7 @@ export function Type(props: Omit<ComponentProps<typeof Field>, "style" | "classN
 export function TypeAlone(props: Omit<ComponentProps<typeof Input>, "style" | "className"> & ({ "aria-label": string } | { "aria-labelledby": string } | { id: string })) {
   const look = marks(useHeld(props.disabled), props.error === true);
   // A number field keeps its own width and a word field takes the line's.
-  return <Input {...lookless(props)} {...look} style={{ ...look.style, ...(props.type === "number" ? null : { width: "100%" }) }} />;
+  return <Input {...lookless(props)} {...look} style={{ ...look.style, ...(props.number ? null : { width: "100%" }) }} />;
 }
 
 /** A label over a control that has none of its own, 4 px apart, so they read as one thing. */

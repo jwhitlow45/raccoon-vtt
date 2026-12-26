@@ -382,6 +382,15 @@ describe("a look of a caller's own", () => {
   });
 });
 
+describe("a field with no label over it", () => {
+  test("takes the line's width for words, and a number field keeps its own", () => {
+    assert.match(html(h(TypeAlone, { "aria-label": "Find" })), /width:100%/);
+    const number = html(h(TypeAlone, { "aria-label": "Bright, ft", number: true }));
+    assert.match(number, /[;"]width:88px/);
+    assert.doesNotMatch(number, /width:100%/);
+  });
+});
+
 describe("a control that a long press opens a menu on", () => {
   const CALM = /-webkit-touch-callout:none;-webkit-user-select:none;user-select:none/;
   test("keeps a finger that holds it from selecting its words, on every kind and in any state", () => {
