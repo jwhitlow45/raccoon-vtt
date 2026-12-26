@@ -2,8 +2,10 @@ import { page, PageEvent, PageInput, pointer, press, settled, type, type PageEle
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import type { ClassLevel } from "#shared/model.ts";
-import { P1 } from "#shared/testutil.ts";
-import { endKept, type KeptEdit } from "./kept.ts";
+import { emptyStatBlock } from "#shared/statBlock.ts";
+import { companionBlock, P1 } from "#shared/testutil.ts";
+import { endKept, saveEdit, type KeptEdit } from "./kept.ts";
+import { madeParts, type MakeOp } from "./parts.ts";
 import { Device, NOTES, Server, START, Window } from "./testing.ts";
 
 /** The fields and sheets that save through the edits this device keeps, on a page over a room other people change (testing.ts). */
@@ -247,6 +249,34 @@ describe("Unsaved writing", () => {
     assert.deepEqual(page.querySelectorAll("figure").map((f) => f.textContent), ["Yoursonetwothree!"]);
     assert.ok(button("Copy yours"));
   });
+});
+
+describe("Unsaved writing, for each new thing the room refused,", () => {
+  const { rev: _rev, ...block } = companionBlock("fox", "bree", { name: "New" });
+  const NEW = {
+    monsters: { t: "monster.create", monster: { ...emptyStatBlock(), id: "fox", name: "New" } },
+    companionBlocks: { t: "companionBlock.create", block },
+    journal: { t: "journal.create", page: { id: "fox", title: "New", access: "dm", blocks: [{ id: "block3block3", text: "A fox." }] } },
+    savedEncounters: { t: "savedEncounter.create", encounter: { id: "fox", name: "New", monsters: [{ srdId: "wolf", count: 2 }] } },
+    playlists: { t: "playlist.create", id: "fox", name: "New", sounds: ["harbor"], repeat: "all", fade: 5 },
+  } as Record<string, MakeOp>;
+
+  for (const [kind, make] of Object.entries(NEW)) {
+    test(`such as one of the ${kind}, has the button that makes it once there is room`, async () => {
+      const w = new Window(new Server());
+      const made = () => (w.server.state as unknown as Record<string, Record<string, { name?: string; title?: string }>>)[kind]!.fox;
+      w.server.refuses = "this room is full";
+      saveEdit(w.kept, w, { name: "New", ...madeParts(make), make });
+      w.answerAll();
+      w.server.refuses = null;
+      const [edit] = w.unsaved();
+      await draw(w, () => createElement(Versions, { edit: edit! }));
+      assert.equal(page.querySelector("p")!.textContent, "Not saved. This room is full.");
+      await pointer(button("Save yours")!, { at: performance.now() + 2_000 });
+      w.answerAll();
+      assert.deepEqual([made()?.name ?? made()?.title, w.unsaved(), w.device.items.size], ["New", [], 0]);
+    });
+  }
 });
 
 const rage = { id: "rage", name: "Rage", max: 3, reset: "long" as const };
