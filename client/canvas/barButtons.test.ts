@@ -417,6 +417,15 @@ describe("the resting strip's quick row (docs/design/design-v1-bar-compact.md 3.
     assert.deepEqual(restFit(both, 56 + 100 + 4 + 49, 4, 56), ["mode"], "neither fits");
   });
 
+  test("the field gives End turn its room down to the least it can do with, and nothing else, so a 390 px phone at 130% keeps End turn on its player's own turn", () => {
+    // The row there is 258 px. The lead has the box with the sign.
+    const widths = { mode: 129, conditions: 95, roll: 50, endTurn: 90, endTurnStacked: 49 };
+    assert.deepEqual(restFit(widths, 258, GAP, FIELD, false, false, 56), ["mode", "endTurnStacked"]);
+    const { endTurn: _line, endTurnStacked: _two, ...others } = widths;
+    assert.deepEqual(restFit(others, 258, GAP, FIELD, false, false, 56), ["mode"], "off the turn the field has all of it");
+    assert.deepEqual(restFit(widths, 235, GAP, FIELD, false, false, 56), ["mode"], "a 360 px phone at 130% has 3 px too few, so it is in the open bar there");
+  });
+
   test("an id the strip does not know fits after the known ones, in the order given", () => {
     assert.deepEqual(restFit({ mode: 118, extra: 40, conditions: 99, other: 30 }, 424, GAP, FIELD), ["mode", "conditions", "extra", "other"]);
     // It never takes room from a known one: here only Conditions fits after the lead.

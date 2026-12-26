@@ -286,9 +286,9 @@ const REST_FIT_CRIT_LAST: readonly string[] = ["mode", "endTurn", "conditions", 
  * order, `gap` apart. One that does not fit is skipped, and a narrower
  * one after it may still fit. End turn, on a player's own turn, fits
  * right after the lead, since the strip is where their thumb is
- * (docs/design/design-v1-qol.md 3, Q6), and shows at the row's end. The lead always
- * shows: it is the strip's
- * reason to be, and its field gives up room before it goes. A candidate
+ * (docs/design/design-v1-qol.md 3, Q6), and shows at the row's end. For it
+ * alone the field gives way down to `fieldLeast`. The lead always shows: it
+ * is the strip's reason to be, and its field gives up room before it goes. A candidate
  * whose width is 0 draws nothing and is left out. `critInHead` says that
  * the header has room for Crit where the row has none left, and
  * `conditionsInHead` that it has room for Conditions as its icon and none
@@ -296,7 +296,7 @@ const REST_FIT_CRIT_LAST: readonly string[] = ["mode", "endTurn", "conditions", 
  * place free, so a phone 360 px wide has both in view as a narrower one has.
  * With Crit offered it keeps its word, since Roll gives way to Crit anyway.
  */
-export function restFit(widths: Readonly<Record<string, number>>, room: number, gap: number, fieldRoom: number, critInHead = false, conditionsInHead = false): string[] {
+export function restFit(widths: Readonly<Record<string, number>>, room: number, gap: number, fieldRoom: number, critInHead = false, conditionsInHead = false, fieldLeast = fieldRoom): string[] {
   // A candidate drawn 0 px wide draws nothing, such as a door button with no door in reach, and must not take Roll's place.
   const ids = Object.keys(widths).filter((id) => id === "mode" || (widths[id] ?? 0) > 0);
   const shown: string[] = [];
@@ -317,6 +317,11 @@ export function restFit(widths: Readonly<Record<string, number>>, room: number, 
       // Its words on one line where they fit, else on two, as the phone band's narrow End turn has them, else not at all.
       const form = ["endTurn", END_TURN_STACKED].find((id) => ids.includes(id) && fits(width(id)));
       if (form !== undefined) take(form, width(form));
+      // Before it goes, the field gives it all but its least. Then nothing else has room.
+      else if (ids.includes(END_TURN_STACKED) && fits(width(END_TURN_STACKED) - fieldRoom + fieldLeast)) {
+        shown.push(END_TURN_STACKED);
+        used = room;
+      }
       continue;
     }
     if (slot === "place") {
