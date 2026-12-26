@@ -103,7 +103,8 @@ export function Row(props: {
     display: "flex",
     alignItems: "center",
     gap: theme.space(3),
-    ...(first ? { flexWrap: "wrap", rowGap: theme.space(1) } : null),
+    // The longest word it asks for counts inside the row alone (`contain`): a name of one long word would else widen the panel instead of breaking.
+    ...(first ? { flexWrap: "wrap", rowGap: theme.space(1), contain: "inline-size" } : null),
     width: "100%",
     minHeight: props.detail ? 56 : theme.touch,
     padding: `${theme.space(2)}px ${theme.space(3)}px`,

@@ -58,10 +58,14 @@ describe("a row whose words come first", () => {
     assert.match(out, /margin-inline-start:auto[^>]*><button>Color/);
   });
 
+  test("a name of one word longer than the row asks its panel for no more width, so it breaks in the row", () => {
+    assert.match(html(true), /^<div style="[^"]*contain:inline-size/);
+  });
+
   test("any other row keeps its end beside a title cut with dots", () => {
     const out = html(false);
     assert.equal(out.match(/text-overflow:ellipsis/g)?.length, 2);
-    assert.doesNotMatch(out, /flex-wrap|min-content|margin-inline-start/);
+    assert.doesNotMatch(out, /flex-wrap|min-content|margin-inline-start|contain:/);
   });
 });
 
