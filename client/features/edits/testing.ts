@@ -61,7 +61,8 @@ export class Device {
     const prefix = placeOfEdits("r1", memberId) + FORMAT;
     const revision = ([key]: readonly [string, string]) => Number(key.split(".").at(-1)) || 0;
     const all = [...this.items].filter(([key]) => key.startsWith(prefix)).sort((a, b) => revision(a) - revision(b));
-    return [...new Map(all.map(([, text]) => JSON.parse(text) as KeptEdit).map((e) => [e.id, e])).values()];
+    // The mark beside a version whose op the room took is no edit.
+    return [...new Map(all.map(([, text]) => JSON.parse(text) as KeptEdit).filter((e) => e.id).map((e) => [e.id, e])).values()];
   }
 }
 

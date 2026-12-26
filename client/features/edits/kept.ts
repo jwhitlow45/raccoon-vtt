@@ -156,6 +156,12 @@ const isEmpty = (parts: object): boolean => Object.keys(parts).length === 0;
 // ------------------------------------------------------------ the device
 
 const nameOf = (place: Place, id: string, rev: number | "" = ""): string => `${place.prefix}${FORMAT}${id}.${rev}`;
+/**
+ * The mark beside a version of another window's edit that the room took what
+ * it sent. What was typed on top is all that is left of it then, and a room
+ * that changed again shows that no more. It goes with the versions.
+ */
+const landedOf = (place: Place, { edit, rev }: Stored): string => nameOf(place, `${edit.id}.landed`, rev);
 const revOf = (name: string): number => Number(name.slice(name.lastIndexOf(".") + 1));
 
 function parsed(text: string | null): KeptEdit | null {
@@ -166,6 +172,19 @@ function parsed(text: string | null): KeptEdit | null {
     return known && Object.keys(e.parts!).every((part) => knownPart(t!, part)) ? (e as KeptEdit) : null;
   } catch {
     return null;
+  }
+}
+
+/** Kept as long as what it is of. A device that takes no more leaves it to this page alone. */
+function markLanded({ place }: KeptEdits, theirs: Stored): void {
+  if (!place) return;
+  try {
+    const { id, at } = theirs.edit;
+    place.storage.setItem(landedOf(place, theirs), JSON.stringify({ at }));
+    // Settled by another window in that moment, nothing would take it away.
+    if (place.storage.getItem(nameOf(place, id, theirs.rev)) === null) place.storage.removeItem(landedOf(place, theirs));
+  } catch {
+    // Storage is blocked or full.
   }
 }
 
@@ -287,6 +306,9 @@ function onTop({ parts, sent }: KeptEdit): KeptParts {
 
 /** An edit without what the room took of it, which made the thing if it was new. */
 const restOf = ({ make: _made, ...edit }: KeptEdit, seenOut = 0): KeptEdit => ({ ...edit, parts: onTop(edit), sent: null, seen: edit.seen.slice(seenOut) });
+
+/** Another window's edit once the room took what that window sent, which asks for the rest. */
+const leftOf = ({ edit, rev }: Stored): Stored => ({ edit: { ...restOf(edit), why: CLOSED }, rev });
 
 /** The things an editor saves whole are one thing each. The texts and lists of a character, a token or a trap are typed and saved apart, so each is a thing of its own. */
 const APART: ReadonlySet<string> = new Set(["character.update", "token.update", "trap.update"]);
@@ -530,7 +552,9 @@ export function look(kept: KeptEdits, host: EditHost): void {
       const [edit, rev] = [parsed(place.storage.getItem(name)), revOf(name)];
       if (edit && edit.by !== kept.me && rev > (newest.get(edit.id)?.rev ?? 0)) newest.set(edit.id, { edit: idsNow(host, edit), rev });
     }
-    kept.others = [...newest.values()];
+    // What this page saw land stays so too where the device could not take the mark.
+    const landed = (e: Stored) => e.edit.sent !== null && (place.storage.getItem(landedOf(place, e)) !== null || kept.others.some((was) => was.edit.id === e.edit.id && was.rev === e.rev && was.edit.sent === null));
+    kept.others = [...newest.values()].map((e) => (landed(e) ? leftOf(e) : e));
   } catch {
     // Storage that is blocked keeps nothing.
   }
@@ -546,7 +570,8 @@ function judge(kept: KeptEdits, host: EditHost): void {
     kept.others = kept.others.map((e) => {
       if (!kept.closed.has(e.edit.by) || !arrived(room, e.edit)) return e;
       kept.chosen.delete(e.edit.id);
-      return { ...e, edit: { ...restOf(e.edit), why: CLOSED } };
+      markLanded(kept, e);
+      return leftOf(e);
     });
     publish(kept, host);
   }
