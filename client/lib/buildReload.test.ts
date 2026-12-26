@@ -8,7 +8,9 @@ const A = "index-AAAAAAAA.js";
 const B = "index-BBBBBBBB.js";
 const C = "index-CCCCCCCC.js";
 const at = (op: number, page: string | null = null): AppBuild => ({ op, page });
-const tried = (op: number | null, ...pages: string[]): Tried => ({ op, pages });
+const tried = (op: number | null, ...pages: string[]): Tried => ({ op, pages, agreed: false });
+/** The same, and a server has named the page's own build since. */
+const agreed = (op: number | null, ...pages: string[]): Tried => ({ op, pages, agreed: true });
 
 beforeEach(() => useScripts(`/assets/${A}`));
 afterEach(leaveTab);
@@ -32,6 +34,15 @@ describe("the tab's record of the server builds it reloaded for", () => {
     assert.deepEqual(reload.tried(), tried(71, B, C));
   });
 
+  test("a server naming the page's own build is kept until the next reload", () => {
+    useStorage(memory());
+    browserBuildReload().remember(at(70, B));
+    browserBuildReload().agree();
+    assert.deepEqual(browserBuildReload().tried(), agreed(70, B));
+    browserBuildReload().remember(at(70, C));
+    assert.deepEqual(browserBuildReload().tried(), tried(70, B, C));
+  });
+
   test("the op version stays under its own key as one number, which a page from before `page` reads, and its record reads here", () => {
     const storage = memory();
     useStorage(storage);
@@ -46,14 +57,18 @@ describe("the tab's record of the server builds it reloaded for", () => {
     const reload = browserBuildReload();
     assert.deepEqual(reload.tried(), tried(null));
     assert.equal(reload.remember(at(70, B)), false);
+    reload.agree();
+    assert.deepEqual(reload.tried(), tried(null));
   });
 
-  test("storage that takes a write and keeps nothing is not a record either, for either half", () => {
+  test("storage that takes a write and keeps nothing is not a record either, for any part of it", () => {
     useStorage(memory({ setItem: () => undefined }));
     assert.equal(browserBuildReload().remember(at(70)), false);
-    const half = memory();
-    useStorage({ getItem: half.getItem, setItem: (key, value) => (value.includes(B) ? undefined : half.setItem(key, value)) });
-    assert.equal(browserBuildReload().remember(at(70, B)), false);
+    for (const lost of [B, "no"]) {
+      const some = memory();
+      useStorage({ getItem: some.getItem, setItem: (key, value) => (value === lost ? undefined : some.setItem(key, value)) });
+      assert.equal(browserBuildReload().remember(at(70, B)), false, lost);
+    }
   });
 
   test("storage that cannot be read says unknown, and so does a value that is no version", () => {
@@ -97,8 +112,16 @@ describe("whether a page reloads for the server's build", () => {
     ["another build at the same op version", true, at(10, B), at(10, A), tried(null)],
     ["another build when a third was tried", true, at(10, B), at(10, A), tried(10, C)],
     ["another build already tried", false, at(10, B), at(10, A), tried(10, B, C)],
+    ["another build tried last", false, at(10, B), at(10, A), tried(10, C, B)],
+    ["another build already tried, and the page's own named since", true, at(10, B), at(10, A), agreed(10, B, C)],
+    ["another build tried twice, and the page's own named since", true, at(10, B), at(10, A), agreed(10, B, A, B)],
+    ["another build tried three times", false, at(10, B), at(10, A), agreed(10, B, A, B, A, B)],
+    ["another build when a third was tried three times", true, at(10, B), at(10, A), agreed(10, C, A, C, A, C)],
     ["a server set back to an older build", true, at(9, B), at(10, A), tried(null)],
     ["a server set back, already tried", false, at(9, B), at(10, A), tried(9, B)],
+    ["the higher op version again after a server set back", true, at(11, B), at(10, A), agreed(11, B, A)],
+    ["a higher op version of a build tried three times", false, at(11, B), at(10, A), tried(10, B, B, B)],
+    ["a higher op version already tried, of a server that names no build", false, at(11), at(10, A), agreed(11, B)],
     ["a server that names no build", false, at(10, null), at(10, A), tried(null)],
     ["an older server that names no build", false, at(9, null), at(10, A), tried(null)],
     ["a page that cannot name its own build", false, at(10, B), at(10, null), tried(null)],
@@ -111,47 +134,90 @@ describe("whether a page reloads for the server's build", () => {
 });
 
 describe("no loop, whatever the reload brings back", () => {
-  /** How often a tab reloads over a run of servers it meets, each reload bringing the build `lands` says. */
-  function reloads(start: AppBuild, servers: readonly AppBuild[], lands: (server: AppBuild, own: AppBuild, i: number) => AppBuild): number {
+  type Lands = (server: AppBuild, own: AppBuild, i: number) => AppBuild;
+  const onServer: Lands = (server) => server;
+  const onCache: Lands = (_server, own) => own;
+
+  /** A tab on `start` that meets the servers one by one: the builds it reloads for, in order, and the build it ends on. */
+  function run(start: AppBuild, servers: readonly AppBuild[], lands: Lands): { reloads: AppBuild[]; own: AppBuild } {
     useStorage(memory());
     const tab = browserBuildReload();
     let own = start;
-    let count = 0;
+    const reloads: AppBuild[] = [];
     servers.forEach((server, i) => {
       // The page a reload brings connects again at once, to the same server.
-      for (let again = 0; again < 10 && shouldReloadForBuild(server, own, tab.tried()); again++) {
+      for (let again = 0; again < 10; again++) {
+        if (server.page !== null && server.page === own.page) tab.agree();
+        if (!shouldReloadForBuild(server, own, tab.tried())) break;
         assert.equal(tab.remember(server), true);
+        reloads.push(server);
         own = lands(server, own, i);
-        count++;
       }
     });
-    return count;
+    return { reloads, own };
   }
   const times = <T,>(n: number, of: (i: number) => T): T[] => Array.from({ length: n }, (_, i) => of(i));
 
-  test("a new page after one reload", () => assert.equal(reloads(at(10, A), times(20, () => at(10, B)), (server) => server), 1));
+  test("a new page after one reload", () => assert.equal(run(at(10, A), times(20, () => at(10, B)), onServer).reloads.length, 1));
 
-  test("a cached page, or a proxy that serves an old one: one reload per build", () => {
-    assert.equal(reloads(at(10, A), times(20, () => at(10, B)), (_server, own) => own), 1);
-    assert.equal(reloads(at(10, A), [...times(5, () => at(10, B)), ...times(5, () => at(10, C))], (_server, own) => own), 2);
+  test("a cached page, or a proxy that serves an old one: one reload per build, in a row or by turns", () => {
+    assert.equal(run(at(10, A), times(20, () => at(10, B)), onCache).reloads.length, 1);
+    assert.equal(run(at(10, A), [...times(5, () => at(10, B)), ...times(5, () => at(10, C))], onCache).reloads.length, 2);
+    assert.equal(run(at(10, A), times(50, (i) => at(10, i % 2 ? B : C)), onCache).reloads.length, 2);
   });
 
   test("a cached page behind a higher op version and another build at once: one reload, not one for each", () => {
-    assert.equal(reloads(at(10, A), times(20, () => at(11, B)), (_server, own) => own), 1);
+    assert.equal(run(at(10, A), times(20, () => at(11, B)), onCache).reloads.length, 1);
   });
 
-  test("two servers behind one address: at most one reload for each of their builds", () => {
+  test("two servers behind one address: at most three reloads for each of their builds", () => {
     const pair = (a: AppBuild, b: AppBuild) => times(50, (i) => (i % 2 ? a : b));
     for (const [a, b] of [[at(10, A), at(10, B)], [at(10, A), at(11, B)], [at(11, A), at(10, B)]] as const) {
       // Each reload lands on the server it was for, on the other one, or on either in turn.
-      for (const lands of [(s: AppBuild) => s, (s: AppBuild) => (s === a ? b : a), (_s: AppBuild, _o: AppBuild, i: number) => (i % 3 ? a : b)]) {
-        const count = reloads(a, pair(a, b), lands);
-        assert.ok(count >= 1 && count <= 2, `${count} reloads`);
+      for (const lands of [onServer, (s: AppBuild) => (s === a ? b : a), (_s: AppBuild, _o: AppBuild, i: number) => (i % 3 ? a : b)]) {
+        const { reloads } = run(a, pair(a, b), lands);
+        assert.ok(reloads.length >= 1);
+        for (const s of [a, b]) assert.ok(reloads.filter((r) => r === s).length <= 3, `${reloads.map((r) => r.page).join(" ")}`);
       }
     }
   });
 
-  test("a server set back to the build before, and forward again: one reload each way, then no more for either", () => {
-    assert.equal(reloads(at(10, A), [at(10, B), at(10, A), at(10, B), at(10, A)], (server) => server), 2);
+  test("a server set back to the build before, and forward again: the page follows it each time, three times to each build", () => {
+    // The second pair as a raised change format goes: the server set back is below the page, and forward again it has the version already tried.
+    for (const [a, b] of [[at(10, A), at(10, B)], [at(10, A), at(11, B)]] as const) {
+      for (let n = 1; n <= 6; n++) {
+        const servers = times(n, (i) => (i % 2 ? a : b));
+        assert.deepEqual(run(a, servers, onServer), { reloads: servers, own: servers.at(-1) });
+      }
+      assert.equal(run(a, times(20, (i) => (i % 2 ? a : b)), onServer).reloads.length, 6);
+    }
+  });
+
+  test("told of a build by a server that then went back, the page still follows once only the new build is left", () => {
+    const [a, b] = [at(10, A), at(11, B)];
+    // The first reload is answered by the server set back meanwhile, and so brings the old page.
+    assert.deepEqual(run(a, [b, a, ...times(5, () => b)], (server, own, i) => (i === 0 ? own : server)), { reloads: [b, b], own: b });
+  });
+
+  test("a reload by hand back to the old build, which the tab keeps no record of, does not keep it there", () => {
+    const [a, b] = [at(10, A), at(11, B)];
+    useStorage(memory());
+    const tab = browserBuildReload();
+    assert.ok(shouldReloadForBuild(b, a, tab.tried()));
+    tab.remember(b);
+    tab.agree();
+    // The server goes back while a form holds the page, whose person presses Reload now, and the old page finds its own build.
+    tab.agree();
+    assert.ok(shouldReloadForBuild(b, a, tab.tried()), "the new build comes back");
+  });
+
+  test("whatever servers a tab meets and whatever each reload brings, no build gets more than three", () => {
+    let seed = 11;
+    const pick = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    const builds = [at(10, A), at(11, B), at(11, C), at(10, null), at(12, null)];
+    for (let round = 0; round < 300; round++) {
+      const { reloads } = run(builds[pick(3)]!, times(60, () => builds[pick(5)]!), () => builds[pick(3)]!);
+      for (const s of builds) assert.ok(reloads.filter((r) => r === s).length <= (s.page === null ? 1 : 3), `round ${round}`);
+    }
   });
 });

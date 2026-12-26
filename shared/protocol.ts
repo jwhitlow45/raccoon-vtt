@@ -4149,9 +4149,9 @@ export const serverMessageSchema = z.discriminatedUnion("t", [
   z.strictObject({ t: z.literal("build"), opVersion: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER) }),
   /**
    * Sent right after `build`, to a hello that carried `opVersion`: the build of the client this server serves, by its
-   * entry script's name (shared/pageScript.ts). A page of another build reloads once for it. A frame of its own, never a
-   * field of `build`: a page on an older build drops this one, and would drop a `build` that carried a new field with
-   * the op version in it. A server with no built client, as in development, sends none.
+   * entry script's name (shared/pageScript.ts). A page of another build reloads for it (client/lib/buildReload.ts). A
+   * frame of its own, never a field of `build`: a page on an older build drops this one, and would drop a `build` that
+   * carried a new field with the op version in it. A server with no built client, as in development, sends none.
    */
   z.strictObject({ t: z.literal("page"), script: z.string().regex(PAGE_SCRIPT) }),
   /**

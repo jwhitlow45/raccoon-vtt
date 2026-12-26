@@ -101,8 +101,9 @@ function fakeBuild(own: number, kept: { tried: number | null | "unknown" } = { t
     own: { op: own, page: null },
     tried: () => {
       reads.tried++;
-      return kept.tried === "unknown" ? "unknown" : { op: kept.tried, pages: [] };
+      return kept.tried === "unknown" ? "unknown" : { op: kept.tried, pages: [], agreed: false };
     },
+    agree: () => {},
     remember: (server) => {
       if (!keeps || kept.tried === "unknown") return false;
       kept.tried = server.op;
@@ -1794,6 +1795,20 @@ describe("a page of another build than the client the server serves (page frame)
     }
   });
 
+  test("a server set back and later updated again is followed both ways, though the tab tried that build and its version before", () => {
+    const storage = memoryStorage();
+    const [old, update] = [{ op: 10, page: A }, { op: 11, page: B }];
+    let own: AppBuild = old;
+    for (const server of [update, old, update, old]) {
+      const p = pageIn(storage, own);
+      openOn(p, own);
+      reconnectTo(p, server);
+      p.clock.advance(BUILD_RELOAD_NOTE_MS);
+      assert.equal(p.reloads(), 1, `from ${own.page} to ${server.page}`);
+      own = server;
+    }
+  });
+
   test("the page asks for its reload once, however long the new page takes and whatever changes on this one meanwhile", () => {
     const storage = memoryStorage();
     const p = pageIn(storage, { op: 10, page: A });
@@ -1926,25 +1941,26 @@ describe("a page of another build than the client the server serves (page frame)
     assert.equal(p.reloads(), 1);
   });
 
-  test("random runs of deploys, two servers at once, drops, holds and pages out of a cache never reload twice for one build, nor over a hold", () => {
+  test("random runs of deploys, two servers at once, drops, holds and pages out of a cache reload at most three times for one build, never for one no server runs, nor over a hold", () => {
     const builds: AppBuild[] = [{ op: 10, page: A }, { op: 10, page: B }, { op: 11, page: C }, { op: 9, page: "index-DDDDDDDD.js" }, { op: 10, page: null }];
     const key = (b: AppBuild) => `${b.op} ${b.page}`;
     let total = 0;
+    let most = 0;
     for (let seed = 1; seed <= 60; seed++) {
       const r = rng(seed);
       const pick = () => builds[Math.floor(r() * builds.length)]!;
       const storage = memoryStorage();
       const seen = new Map<string, number>();
       let own = builds[0]!;
-      let told = own;
+      let told: AppBuild | null = own;
       let p = pageIn(storage, own);
       const form = Symbol("a form");
       let held = false;
-      for (let step = 0; step < 60; step++) {
+      for (let step = 0; step < 120; step++) {
         const reloadsBefore = p.reloads();
         if (p.last().readyState !== 1) {
           p.clock.advance(10_000);
-          told = pick();
+          told = r() < 0.1 ? null : pick();
           openOn(p, told);
         } else if (r() < 0.4) {
           p.last().drop(1006);
@@ -1957,10 +1973,12 @@ describe("a page of another build than the client the server serves (page frame)
         p.clock.advance(Math.floor(r() * 3_000));
         if (p.reloads() === reloadsBefore) continue;
         assert.equal(p.reloads(), reloadsBefore + 1, `seed ${seed}`);
-        assert.equal(free, true, `seed ${seed}: reloaded over a form with something in it`);
+        assert.equal(free, true, `seed ${seed}: reloaded over a hold`);
+        assert.ok(told, `seed ${seed}: reloaded for a build no server runs`);
         const count = (seen.get(key(told)) ?? 0) + 1;
         seen.set(key(told), count);
-        assert.equal(count, 1, `seed ${seed}: ${count} reloads for ${key(told)}`);
+        assert.ok(count <= (told.page === null ? 1 : 3), `seed ${seed}: ${count} reloads for ${key(told)}`);
+        most = Math.max(most, count);
         total++;
         // The same old page out of a cache, the build it was for, or another server's.
         const roll = r();
@@ -1969,7 +1987,7 @@ describe("a page of another build than the client the server serves (page frame)
         p = pageIn(storage, own);
       }
     }
-    assert.ok(total > 100, `${total} reloads in all: the runs met too few`);
+    assert.ok(total > 100 && most === 3, `${total} reloads in all, ${most} at most for one build: the runs met too few`);
   });
 });
 

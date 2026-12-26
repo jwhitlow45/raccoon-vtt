@@ -1013,6 +1013,7 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
     if (!sameBuild(server, reloadFor)) {
       // A reload counted down is for the build before.
       buildReloadTimer.clear();
+      if (server.page !== null && server.page === reload.own.page) reload.agree();
       // Either answer is settled for this build, so the store's later changes read no storage for it.
       if (!shouldReloadForBuild(server, reload.own, reload.tried())) return noReload(server);
       noReloadFor = null;

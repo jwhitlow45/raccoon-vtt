@@ -99,7 +99,7 @@ describe("view as a player's socket (7.4)", () => {
   test("never reloads the page for the server's newer code or another build of the client, which the DM's own socket behind it does", () => {
     let asked = 0;
     const never = () => (asked++, assert.fail("a preview reloads nothing"));
-    const s = setup("p1", { own: { op: 1, page: "index-AAAAAAAA.js" }, tried: never, remember: never, reload: never });
+    const s = setup("p1", { own: { op: 1, page: "index-AAAAAAAA.js" }, tried: never, agree: never, remember: never, reload: never });
     s.socket.start();
     s.last().open();
     s.last().emit({ t: "build", opVersion: 2 });
