@@ -754,8 +754,8 @@ describe("raccoon-vtt: a side panel that resizes, and a sheet with a mouse", { t
     });
 
     test("pa-6. a crowded DM bar gives way as the panel widens and comes back after Reset width, a double-click and S, and a player's chip keys on the bar's width (pw-6)", async () => {
-      // At 360 the bar holds each part but the clock's chip, at 1340 too since its gaps tighten first (docs/design/design-v1-volume.md 10b).
-      // At 1440 the DM chip's name gives way at 640, and at 1340 Full screen and the Phase menu as well, which beside Chat's button have no room at 1280.
+      // At 360 the bar holds each part but the clock's chip, at 1340 too since its gaps tighten first (docs/design/design-v1-qol.md 4, The give-way).
+      // At 1440 the DM chip's name gives way at 640, and at 1340 Full screen and the Phase menu as well.
       for (const view of [DESK, { width: 1340, height: 900 }]) {
         await size(wideDm, view);
         await reloadAt(wideDm, { width: null });

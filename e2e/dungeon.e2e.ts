@@ -73,8 +73,8 @@ const REFERENCE_QUIET_MS = 25;
 
 /**
  * Room for one draw on a shared machine. The reference is the least of five
- * runs, but Make runs once: on the CI runners one and the same build took
- * 3.1 to 5.4 times the reference, on both sides of a limit of 4 times.
+ * runs, but Make runs once: on the CI runners it took 3.1 to 5.4 times the
+ * reference, on both sides of a limit of 4 times.
  */
 const ONE_DRAW = 1.5;
 
@@ -649,7 +649,7 @@ describe("dungeon generator", { concurrency: false }, () => {
     assert.equal(await dialog.count(), 1, "the dialog stays");
   });
 
-  test("DG-4. Make sends every op in one Setup group, its dispatch task under 100 ms at the 4x slowdown, and the scene opens framed on its entrance with no starting view", async () => {
+  test("DG-4. Make sends every op in one Setup group, its dispatch task within its limit at the 4x slowdown, and the scene opens framed on its entrance with no starting view", async () => {
     const dialog = dialogOf(dm);
     await (await seedField(dialog)).fill(SEED);
     await statusText(dialog);
@@ -815,7 +815,7 @@ describe("dungeon generator", { concurrency: false }, () => {
     assert.ok(frames.length >= 2 && new Set(frames.map((f) => f.g)).size === 1, "one group, sent on reconnect");
   });
 
-  test("DG-8b. the largest choices: Make's one dispatch task stays under 100 ms at 4x, and its main-thread time is measured", async () => {
+  test("DG-8b. the largest choices: Make's one dispatch task stays within its limit at 4x, and its main-thread time is measured", async () => {
     const form = await newSceneForm(await scenesPanel(dm));
     await form.getByRole("radio", { name: "Dungeon", exact: true }).check();
     await form.getByLabel("Scene name").fill("Largest dungeon");
@@ -838,7 +838,7 @@ describe("dungeon generator", { concurrency: false }, () => {
       return now !== was ? now : null;
     }, 60_000);
     const { makeMs, dispatchMs, tasks, limitMs, referenceMs } = await makeMeasured(dialog);
-    run.measured.push(`Make at 4x, the largest choices (${status}): the dispatch task ${dispatchMs} ms (limit ${limitMs} ms, the reference task ${referenceMs} ms), ${makeMs} ms of main-thread tasks from the press to the dialog closing (the answers and the new scene's first drawing included), long tasks ${JSON.stringify(tasks)} (the dispatch task is held to the design's ${TASK_LIMIT_MS} ms, scaled by the reference task on a slower machine. The span to the dialog closing also holds the new scene's first drawing, so it is reported, not held to the 300 ms of Make's own work)`);
+    run.measured.push(`Make at 4x, the largest choices (${status}): the dispatch task ${dispatchMs} ms (limit ${limitMs} ms, the reference task ${referenceMs} ms), ${makeMs} ms of main-thread tasks from the press to the dialog closing (the answers and the new scene's first drawing included), long tasks ${JSON.stringify(tasks)} (the dispatch task is held to the design's ${TASK_LIMIT_MS} ms, scaled by the reference task on a slower machine, with room for one draw there. The span to the dialog closing also holds the new scene's first drawing, so it is reported, not held to the 300 ms of Make's own work)`);
     assert.ok(dispatchMs <= limitMs, `Make's dispatch task took ${dispatchMs} ms at 4x, over ${limitMs} ms here (the reference task ${referenceMs} ms)`);
     await shots.take(dm, "DG-8b-largest");
   });
