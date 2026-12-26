@@ -4,7 +4,7 @@ import { SCROLL_FOR_MORE_PX, ScrollForMore } from "../ScrollForMore.tsx";
 import { GAPS, KIND_SIZES } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import { briefNoticesPx } from "../briefNotices.ts";
-import { stickyPaneFoot } from "../Sheet.tsx";
+import { paneFootRoom, stickyPaneFoot } from "../Sheet.tsx";
 import { refitOn } from "../WholeParts.tsx";
 import { fitGroup, fitRow, inColumn } from "./fitRows.ts";
 import { BIN_CLEAR } from "./look.ts";
@@ -204,12 +204,12 @@ export function Foot(props: { line?: ReactNode; card?: boolean; children: ReactE
       clearOf.delete(page);
       page.style.scrollPaddingBottom = "";
     };
-    // Always as high as while it stays, when it holds the page's own padding under itself (Sheet.tsx stickyPaneFoot). By the height it has now, each answer would call for the other one near the limit.
+    // Always as high as while it stays, when it holds the room to the panel's edge under itself (Sheet.tsx stickyPaneFoot). By the height it has now, each answer would call for the other one near the limit.
     const measure = () => {
       if (el.closest(COUNTS_FOR_NOTHING)) return leave();
       setBefore?.(here);
       if (!page) return;
-      const height = el.offsetHeight - underIt(el) + under + underIt(page);
+      const height = el.offsetHeight - underIt(el) + paneFootRoom(under, underIt(page));
       const above = page.clientHeight + briefNoticesPx(page) - height;
       const room = above >= left;
       const cued = card && above >= CUE_LEFT;

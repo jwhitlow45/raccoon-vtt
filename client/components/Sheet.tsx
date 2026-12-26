@@ -395,9 +395,11 @@ export function paneBodyPadding(top: number, x: number | string, bottom: number)
  * composer, drawn in `fill`. At `bottom: 0` it would rest on the body's
  * bottom padding, a strip above the pane's edge where what scrolls shows
  * under it. So it sticks that padding lower, takes the padding back with a
- * negative margin so nothing is left to scroll below it, and gives it back
- * as its own padding under `pad`, so its fill reaches the edge. Outside a
- * pane the padding reads as 0 and it sticks at the foot as before.
+ * negative margin so nothing is left to scroll below it, and its fill
+ * reaches the edge. Its own controls keep `pad` from there, or the page's
+ * padding less NEARER, whichever is more, so a page whose padding grows by a
+ * safe area gives that to its foot too. Outside a pane the padding reads as
+ * 0 and it sticks at the foot as before.
  *
  * In a flex column at least as tall as its pane (the Log's and a group
  * save's root) its top margin takes the room short content leaves, so it
@@ -410,5 +412,13 @@ export function paneBodyPadding(top: number, x: number | string, bottom: number)
  */
 export function stickyPaneFoot(pad: number, fill: string): CSSProperties {
   const bottom = "var(--pane-pad-bottom, 0px)";
-  return { position: "sticky", bottom: `calc(-1 * ${bottom})`, marginTop: "auto", marginBottom: `calc(-1 * ${bottom})`, paddingBottom: `calc(${pad}px + ${bottom})`, background: fill, boxShadow: theme.shadow.paneSides(fill) };
+  return { position: "sticky", bottom: `calc(-1 * ${bottom})`, marginTop: "auto", marginBottom: `calc(-1 * ${bottom})`, paddingBottom: `max(${pad}px, calc(${bottom} - ${NEARER}px))`, background: fill, boxShadow: theme.shadow.paneSides(fill) };
+}
+
+/** How much nearer to the pane's edge a foot's buttons stand than the last line of a page without one: 12 px in place of 16, which a foot has over them too. */
+const NEARER = theme.space(1);
+
+/** The room under such a foot's controls in a pane with `bottom` px of padding, for a foot that measures itself before it sticks (kinds/ActionRow.tsx). */
+export function paneFootRoom(pad: number, bottom: number): number {
+  return Math.max(pad, bottom - NEARER);
 }
