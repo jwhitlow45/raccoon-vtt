@@ -4,6 +4,7 @@ import type { ActorTarget, ClientOp } from "#shared/protocol.ts";
 import { CountPips, countWords, NameLine } from "../../components/CountPips.tsx";
 import { Act, Leave, Line, Main, TypeAlone } from "../../components/kinds/index.ts";
 import { isComposing } from "../../lib/composing.ts";
+import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
 import { theme } from "../../lib/theme.ts";
 import type { OnAnswer } from "../../state/types.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
@@ -284,9 +285,15 @@ export function RowButtons(props: { edit?: ReactNode; children: ReactNode }) {
  * `waits` is for a button that something else holds back for a moment, such
  * as a turn change on its way: it is busy to a screen reader at once and
  * deaf to a tap, and shows no spinner until `busy`.
+ *
+ * The server often answers within a double tap, and its second half would
+ * then spend another use. So a press less than half a second after this
+ * button's last one that counted does nothing, one by keys too, since the
+ * button keeps the focus. A key held down counts once.
  */
 export function RowButton(props: { ref?: Ref<HTMLButtonElement>; label?: string; off?: string | null; onStatus(status: RowStatus): void; busy?: boolean; busyWords?: string; waits?: boolean; expanded?: boolean; controls?: string; onClick(): void; children: string }) {
   const { off = null, busy = false, waits = false } = props;
+  const counted = useRef(-Infinity);
   return (
     <Act
       ref={props.ref}
@@ -298,11 +305,22 @@ export function RowButton(props: { ref?: Ref<HTMLButtonElement>; label?: string;
       busyWords={props.busyWords ?? "Saving"}
       busyIn="words"
       why={off ?? undefined}
+      onKeyDown={(e) => {
+        if (e.repeat && e.key === "Enter") e.preventDefault();
+      }}
+      // Before the button hears of it, or the second half would say that none is left once the first has spent the last.
+      onClickCapture={(e) => {
+        if (e.timeStamp - counted.current >= PRESS_AGAIN_MS) return;
+        e.preventDefault();
+        e.stopPropagation();
+      }}
       onWhy={() => {
         if (off !== null && !waits) props.onStatus({ text: off, refused: false });
       }}
-      onClick={() => {
-        if (!waits) props.onClick();
+      onClick={(e) => {
+        if (waits) return;
+        counted.current = e.timeStamp;
+        props.onClick();
       }}
     >
       {props.children}
