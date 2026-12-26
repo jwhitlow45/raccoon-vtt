@@ -204,6 +204,8 @@ export function Press(
     "aria-describedby": describedBy,
     title: alone ? undefined : title,
     ...(alone ? tooltip.anchor({ ...handlers, "aria-describedby": describedBy }) : handlers),
+    // A finger's hold opens its menu, so it does not show its name as well. A mouse and the keyboard still do.
+    ...(alone && rest.onContextMenu ? { onPointerDown, onPointerUp, onPointerCancel, onClickCapture } : null),
     style: look,
   };
   const inside = (

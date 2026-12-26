@@ -8,6 +8,7 @@ import type { LossSign, RemoveSign } from "./signs.ts";
 const { createElement: h } = await import("react");
 const { renderToStaticMarkup: html } = await import("react-dom/server");
 const { Act, ActFile, ActionRow, Add, ChooseFolded, ChooseLong, ChooseOne, FillIn, Go, GoLink, GoRow, Leave, Main, Open, OpenLine, Part, PickAny, Pill, Remove, RemoveStep, Step, SwitchView, TurnOn, TurnOnInBar, TurnOnMark, Type, TypeAlone, TypeLong } = await import("./index.ts");
+const { Press } = await import("./Press.tsx");
 const { OptAct } = await import("../../features/measure/optionKinds.tsx");
 const { StandContext } = await import("./stand.ts");
 const { Held } = await import("../Held.tsx");
@@ -269,6 +270,20 @@ describe("what a control says of its state", () => {
       for (const has of ['aria-label="Conditions"', 'aria-haspopup="dialog"', `aria-expanded="${open}"`]) assert.ok(tag.includes(has), `${has} on ${tag}`);
       assert.ok(markup.includes(html(h(Icon, { name: "conditions", size: "md" }))) && markup.match(/<svg/g)?.length === 1, "its own icon and nothing beside it");
     }
+  });
+
+  test("an icon alone shows its words on hover and focus, and never in a native title, which a keyboard does not show (docs/design/design-v1-icons.md 3)", () => {
+    for (const alone of ["bare", "boxed"] as const) {
+      const repeats = html(h(Act, { icon: "undo", alone, onClick: go, children: "Undo" }));
+      assert.ok(tagOf(repeats).includes('aria-label="Undo"') && !/ title=/.test(repeats), tagOf(repeats));
+      assert.match(repeats, /<div[^>]*role="tooltip"[^>]*>Undo<\/div>/);
+      assert.doesNotMatch(repeats, /aria-describedby/, "a tip that only repeats the name is not read twice");
+      const more = html(h(Act, { icon: "undo", alone, title: "Undo your last change", "aria-describedby": "own-note", onClick: go, children: "Undo" }));
+      assert.match(more, /aria-describedby="own-note [^"]+"[\s\S]*role="tooltip"[^>]*>Undo your last change</, "one that says more is a description, beside the caller's own");
+    }
+    const worded = html(h(Act, { icon: "copy", title: "Copies the link", onClick: go, children: "Copy" }));
+    assert.match(tagOf(worded), / title="Copies the link"/, "words beside an icon keep the native title");
+    assert.doesNotMatch(worded, /role="tooltip"/);
   });
 
   test("open, the sign alone has a box over what covers the page and none over a part of its own row", () => {
@@ -670,6 +685,27 @@ describe("a control that a long press opens a menu on", () => {
       assert.match(tagOf(html(h(Kind, { onContextMenu: go, busy: true, busyWords: "Rolling", children: "Roll" }))), CALM);
     }
     assert.doesNotMatch(html(h(Act, { onClick: go, children: "Roll" })), /user-select/, "any other leaves it to the page");
+  });
+
+  test("leaves the hold to the menu where an icon stands alone, and still shows its name on hover and focus", () => {
+    const own = { onPointerDown: go, onPointerUp: () => {}, onPointerCancel: () => {}, onClickCapture: () => {} };
+    const handlersOf = (props: object) => {
+      let found: Record<string, unknown> = {};
+      function Probe() {
+        const drawn = Press({ kind: "act", face: {}, alone: { icon: "again", name: "Roll again" }, ...own, ...props });
+        found = (drawn.props.children as { props: Record<string, unknown> }[])[0]!.props;
+        return drawn;
+      }
+      html(h(Probe));
+      return found;
+    };
+    const menu = handlersOf({ onContextMenu: go });
+    const none = handlersOf({});
+    for (const name of Object.keys(own) as (keyof typeof own)[]) {
+      assert.equal(menu[name], own[name], name);
+      assert.notEqual(none[name], own[name], `${name}, with no menu`);
+    }
+    for (const name of ["onPointerEnter", "onFocus"]) assert.equal(typeof menu[name], "function", name);
   });
 });
 
