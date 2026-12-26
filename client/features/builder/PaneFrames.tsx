@@ -31,11 +31,11 @@ export function PaneFailedFrame(props: { place: PanePlacement; close(): void; ch
  * The same box for a pane that scrolls as a whole. Mark it `data-pane-body`,
  * and its Foot (components/kinds/ActionRow.tsx, `card`) stays in view at its
  * lower edge, so what ends the pane is never out of sight under it. The Foot
- * brings the air under its buttons, but for 4 px.
+ * brings all the air under its buttons, as much as over them, whether it
+ * stays in view or stands at the card's end. So the pane has none of its own.
  */
 export function scrollingPaneFrame(place: PanePlacement): CSSProperties {
   // Beside a phone's cutout the wider side counts for both. What the foot's fill covers past the pane is cut off there.
   const x = place.kind === "sheet" ? `calc(max(${theme.safe.left}, ${theme.safe.right}) + ${theme.space(4)}px)` : theme.space(3);
-  const under = theme.space(1);
-  return { ...labelPaneFrame(place, under), ...paneBodyPadding(theme.space(1), x, under), overflowY: "auto", overscrollBehavior: "contain", color: theme.color.text };
+  return { ...labelPaneFrame(place, 0), ...paneBodyPadding(theme.space(1), x, 0), overflowY: "auto", overscrollBehavior: "contain", color: theme.color.text };
 }
