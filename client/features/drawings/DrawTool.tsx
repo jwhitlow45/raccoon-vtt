@@ -358,6 +358,8 @@ function DrawOptions(props: { role: "dm" | "player" }) {
     id: "text",
     priority: 1,
     flex: theme.layout.options.field,
+    // Its placeholder whole.
+    basis: 160,
     control: <OptInput label="Text" placeholder="Text on the map" value={st.text} autoFocus width={200} onChange={(text) => drawStore.setState({ text })} onEnter={() => withTool(addText)} />,
   };
   const taskSlots: Slot[] = typing

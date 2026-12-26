@@ -416,7 +416,7 @@ Line: today's hint by drawing tool, muted.
 | Clear mine | Danger | 6 | |
 | Clear all (DM) | Two-tap danger, armed 3 s, as today (`:419-436`) | ⋯ | |
 
-**Text entry** (a tap in Text mode, task): Text field (flexible, focused as today) 1, the full row's slots 3 lower, then Cancel 1.5 and Add (primary) 1.
+**Text entry** (a tap in Text mode, task): Text field (flexible, focused as today, 160 px wide before any lower slot comes in) 1, the full row's slots 3 lower, then Cancel 1.5 and Add (primary) 1.
 
 **Polygon in progress** (task): the full row's slots 3 lower, then Undo corner 2, Cancel 1.5 and Finish (primary) 1.
 

@@ -195,6 +195,8 @@ export type Slot = {
   home?: string;
   /** Flexible: it fits at this width and grows into what the row leaves, up to its own width. */
   flex?: number;
+  /** The width a flexible slot asks for before any lower slot comes in, such as the field a task is about. It gives it up, down to `flex`, before a priority-1 slot waits. */
+  basis?: number;
   /** How much of its full form is room it gives up before another control leaves the row, such as part of what keeps a bin clear of its neighbor. */
   gives?: number;
   /** Always in ⋯: the tool's fixed ⋯ content, such as Clear all. */
@@ -480,9 +482,9 @@ function fitSlotOf(slot: Slot, widths: Readonly<Record<string, number>>): FitSlo
   return {
     id: slot.id,
     priority: slot.priority,
-    full: slot.flex !== undefined ? Math.min(slot.flex, full) : full - (slot.gives ?? 0),
+    full: slot.flex !== undefined ? Math.min(slot.basis ?? slot.flex, full) : full - (slot.gives ?? 0),
     ...(isFlexible(slot) ? { max: full } : {}),
-    ...(slot.compact ? { compact: w("compact") ?? full } : {}),
+    ...(slot.flex !== undefined && slot.basis !== undefined ? { compact: Math.min(slot.flex, full), narrows: true as const } : slot.compact ? { compact: w("compact") ?? full } : {}),
     ...(slot.glyph ? { glyph: w("glyph") ?? full } : {}),
     ...(slot.hosts ? { hosts: { id: slot.hosts, words: w("hosts") ?? full, ...(slot.glyph ? { glyph: w("hostsGlyph") ?? full } : {}) } } : {}),
     ...(slot.home !== undefined ? { home: slot.home } : {}),
