@@ -1,10 +1,11 @@
 import { useMemo, useState, type CSSProperties, type MouseEvent } from "react";
 import { AcBadge } from "../../components/AcBadge.tsx";
+import { CHIP_CLASS, CHIP_TARGET } from "../../components/barChip.ts";
 import { Act } from "../../components/kinds/index.ts";
 import { wear } from "../../components/kinds/look.ts";
 import { SIGNS } from "../../components/kinds/signs.ts";
 import { Empty } from "../../components/Empty.tsx";
-import { Pill, PILL_FOCUS, PILL_HOST, PillButton } from "../../components/HeaderRow.tsx";
+import { Pill, PILL_FOCUS, PILL_HEIGHT, PILL_HOST } from "../../components/HeaderRow.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { ScrollStrip } from "../../components/ScrollStrip.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
@@ -137,9 +138,7 @@ export function PartyBar(props: { dock?: boolean; short?: boolean; onLeave?(): v
         <ScrollStrip edge={4} style={{ flex: 1 }}>
           <FoldedParty entries={entries} onFrame={frame} />
         </ScrollStrip>
-        <PillButton aria-label={ASK} title={ASK} onClick={ask}>
-          Ask…
-        </PillButton>
+        <AskPill words="Ask…" title={ASK} onClick={ask} />
       </section>
     );
   }
@@ -151,9 +150,7 @@ export function PartyBar(props: { dock?: boolean; short?: boolean; onLeave?(): v
       <div style={{ display: "flex", alignItems: "center", gap: theme.space(1), minHeight: theme.touch }}>
         {heading ?? <span style={{ flex: 1 }} />}
         {props.dock ? (
-          <PillButton aria-label={ASK} onClick={ask}>
-            {`${ASK}…`}
-          </PillButton>
+          <AskPill words={`${ASK}…`} onClick={ask} />
         ) : (
           <Act aria-label={ASK} onClick={ask}>
             {`${ASK}…`}
@@ -169,6 +166,18 @@ export function PartyBar(props: { dock?: boolean; short?: boolean; onLeave?(): v
         ))}
       </ul>
     </Frame>
+  );
+}
+
+/** Ask on the party line: an Act as low as the party's own pills beside it, in a target of full height. */
+function AskPill(props: { words: string; title?: string; onClick(): void }) {
+  const { style, ...marks } = wear("act");
+  return (
+    <button type="button" aria-label={ASK} title={props.title} onClick={props.onClick} className={CHIP_CLASS} {...PILL_FOCUS} style={{ ...CHIP_TARGET, minWidth: theme.touch }}>
+      <span data-pill="" {...marks} style={{ ...style, ...ASK_BOX }}>
+        {props.words}
+      </span>
+    </button>
   );
 }
 
@@ -337,6 +346,8 @@ const PORTRAIT = 36;
 
 /** The "Party" heading as an OpenLine drawn by hand: as high as the header's other targets, and its arrow beside the word, since at the line's end it would stand by Ask and seem to be Ask's. */
 const HEADING: CSSProperties = { minHeight: theme.touch, display: "flex", alignItems: "center", gap: theme.space(1), textAlign: "start" };
+
+const ASK_BOX: CSSProperties = { flex: 1, display: "flex", alignItems: "center", justifyContent: "center", boxSizing: "border-box", height: PILL_HEIGHT, minHeight: 0, paddingBlock: 0, paddingInline: theme.space(3) - theme.line.border, whiteSpace: "nowrap" };
 
 /** A party chip: a 44 px target with its shape on a pill (components/HeaderRow.tsx). */
 const pill: CSSProperties = {

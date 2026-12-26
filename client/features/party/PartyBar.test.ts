@@ -264,6 +264,15 @@ describe("the party bar's region", () => {
   });
 });
 
+describe("Ask on the party line", () => {
+  test("is a 32 px Act in a 44 px target, which shows a mouse anywhere on it and keeps the ring on the box", () => {
+    const [target] = /<button[^>]*aria-label="Ask the party".*?<\/button>/.exec(drawn(tower(), {}, createElement(PartyBar, { dock: true })))!;
+    assert.match(target, /class="rvtt-chip" data-pill-focus=""/);
+    assert.match(target, /^<button[^>]*height:44px[^>]*min-width:44px/);
+    assert.match(target, /<span data-pill="" data-kind="act" data-taps=""[^>]*height:32px[^>]*>Ask the party…<\/span>/);
+  });
+});
+
 // One tap from the Party bar to a token on the scene in view (D-261222-388), for the characters whose row can show nothing on the map.
 describe("Place here", () => {
   /** Bree, whom Ana plays, and Thorn, whom the DM put in the party. */

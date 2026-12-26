@@ -13,7 +13,7 @@ import { describe, test } from "node:test";
 
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { headerRow, PillButton, PILL_HEIGHT, PILL_INSET } = await import("./HeaderRow.tsx");
+const { headerRow, Pill, PILL_FOCUS, PILL_HEIGHT, PILL_HOST, PILL_INSET } = await import("./HeaderRow.tsx");
 const { theme } = await import("../lib/theme.ts");
 
 describe("a header row", () => {
@@ -40,12 +40,9 @@ describe("a pill", () => {
     assert.equal(PILL_INSET, 6);
   });
 
-  test("comes after the words, behind them, and carries the focus ring", () => {
-    const markup = renderToStaticMarkup(createElement(PillButton, { "aria-label": "Ask the party", title: "Ask the party", onClick() {} }, "Ask"));
-    assert.match(markup, /^<button type="button" data-pill-focus=""/);
-    assert.match(markup, /isolation:isolate/, "the button is the pill's stacking context");
-    assert.match(markup, /min-height:44px/);
-    assert.match(markup, />Ask<span data-pill=""/, "the pill follows the words");
-    assert.match(markup, /<span data-pill="" style="position:absolute;z-index:-1;left:0;right:0;top:6px;bottom:6px/);
+  test("comes after the words, behind them", () => {
+    const markup = renderToStaticMarkup(createElement("button", { ...PILL_FOCUS, style: PILL_HOST }, "Thorn", createElement(Pill)));
+    assert.match(markup, /^<button data-pill-focus="" style="position:relative;isolation:isolate"/, "the button is the pill's stacking context");
+    assert.match(markup, />Thorn<span data-pill="" style="position:absolute;z-index:-1;left:0;right:0;top:6px;bottom:6px/, "the pill follows the words");
   });
 });

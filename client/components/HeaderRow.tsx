@@ -1,6 +1,5 @@
-import type { ButtonHTMLAttributes, CSSProperties, ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { theme } from "../lib/theme.ts";
-import { LOOKS } from "./kinds/look.ts";
 
 /**
  * The side panel's header rows (docs/design/design-v1-side-headers.md): the party
@@ -75,40 +74,5 @@ export function Pill(props: { look?: CSSProperties | null; children?: ReactNode 
     >
       {props.children}
     </span>
-  );
-}
-
-/**
- * An Act in a header row, such as Ask on the party line: its fill and
- * outline on the pill, its 44 px target around it.
- */
-export function PillButton(props: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "style"> & { style?: CSSProperties }) {
-  const { children, style, ...rest } = props;
-  const { backgroundColor, borderColor, color } = LOOKS.act.rest;
-  return (
-    <button
-      type="button"
-      {...PILL_FOCUS}
-      {...rest}
-      style={{
-        ...PILL_HOST,
-        flex: "none",
-        minWidth: theme.touch,
-        minHeight: theme.touch,
-        padding: `0 ${theme.space(3)}px`,
-        border: "none",
-        background: "transparent",
-        color,
-        fontFamily: theme.font.body,
-        fontSize: theme.font.body14,
-        fontWeight: theme.weight.strong,
-        whiteSpace: "nowrap",
-        cursor: "pointer",
-        ...style,
-      }}
-    >
-      {children}
-      <Pill look={{ background: backgroundColor, border: `${theme.line.border}px solid ${borderColor}` }} />
-    </button>
   );
 }
