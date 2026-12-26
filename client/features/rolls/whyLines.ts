@@ -2,7 +2,7 @@ import { stripSqueezed, type Chrome } from "../../canvas/barDock.ts";
 import type { Size } from "../../lib/camera.ts";
 
 /*
- * Why a player's Roll waits, under the roll row (PlayerRolls.tsx
+ * Why a player's Roll waits, over the card's controls (PlayerRolls.tsx
  * CreatureAnswer), keeps to screen readers where its line would leave a
  * held strip too little room (canvas/barDock.ts stripSqueezed): the card
  * would fold for the strip, and the dock's Roll asked would bring nothing.

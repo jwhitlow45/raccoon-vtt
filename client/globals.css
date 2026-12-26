@@ -1056,8 +1056,9 @@ select:disabled {
   padding-inline: 8px !important;
 }
 
-/* Why a player's Roll waits (features/rolls/PlayerRolls.tsx) is a line under the row. A short screen, a sideways phone or a 568 px
-   one at 130%, where the card is already tight, keeps it for screen readers only: a line more would fold the card. */
+/* Why a player's Roll waits (features/rolls/PlayerRolls.tsx) is a line over the controls. Where nothing else bears on the roll, a
+   short screen, a sideways phone or a 568 px one at 130%, where the card is already tight, keeps it for screen readers only: a line
+   more would fold the card. */
 @media (max-height: 600px) {
   .rvtt-roll-why {
     position: absolute;

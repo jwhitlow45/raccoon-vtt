@@ -770,7 +770,7 @@ function FightAlerts() {
    *
    * It folds too while a card asks this player for a roll, so the answer is
    * the one thing to do in the column. Shown meanwhile, it stays open for as
-   * long as that card stands, and after it the card is as it was before.
+   * long as a card asks, and after it the card is as it was before.
    */
   const turnRef = useRef<HTMLElement | null>(null);
   const turnOpenHeight = useRef(0);
