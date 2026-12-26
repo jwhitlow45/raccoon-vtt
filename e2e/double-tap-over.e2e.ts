@@ -131,7 +131,7 @@ doubleTapFile("double tap: nothing that came up under the first tap is pressed b
     await at(ana, TALL, 1);
     const sheet = await openThorn();
     await openGroup(sheet, "Uses and rest");
-    await tap(sheet.getByRole("radio", { name: "Long Rest", exact: true }));
+    await tap(sheet.getByRole("button", { name: "Long Rest…", exact: true }));
     await tapTwice(ana, sheet.getByRole("button", { name: "Finish the Long Rest", exact: true }), /^Notes/);
     assert.equal(await foldLine(sheet, "Notes").getAttribute("aria-expanded"), "false", "the part that came up under the finger stays shut");
   });

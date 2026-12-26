@@ -568,7 +568,7 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
       if ((await uses.getAttribute("aria-expanded")) === "false") await uses.click();
       await dm.waitForTimeout(PAST);
       const hp = structuredClone(actorOf(run.thorn.id).hp);
-      await twice(panel.getByText("Long Rest", { exact: true }).first());
+      await twice(panel.getByRole("button", { name: "Long Rest…", exact: true }));
       assert.deepEqual(actorOf(run.thorn.id).hp, hp, `${at}: a double tap on Long Rest finished it`);
     }
   });

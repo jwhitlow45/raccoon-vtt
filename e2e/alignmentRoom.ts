@@ -3312,7 +3312,7 @@ async function slotScreens(sweep: Sweep, page: Page): Promise<void> {
     await sweep.measure(page, "fe-rest-blocked", rest);
     await ops.endFight();
   } else await sweep.missing(page, "fe-rest-blocked", "no fight ran on Thorn's page");
-  await rest.getByRole("radio", { name: "Short Rest" }).check();
+  await rest.getByRole("button", { name: "Short Rest…", exact: true }).click();
   const d10 = rest.locator('[data-hit-die="10"]');
   await d10.waitFor();
   await sweep.measure(page, "slots-short-rest", rest);

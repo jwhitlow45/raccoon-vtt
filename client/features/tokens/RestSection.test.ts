@@ -39,7 +39,7 @@ describe("the Rest section's drawing", () => {
     // A row of actions takes its buttons as props of their own.
     return test(props) ? props : find([props.children, props.main, props.leave], test);
   };
-  const chooses = (kind: "short" | "long") => (tree: unknown) => (find(tree, (p) => p.label === "Rest")!.onChange as (kind: string) => void)(kind);
+  const chooses = (kind: "short" | "long") => (tree: unknown) => (find(tree, (p) => p["data-rest-open"] === kind)!.onClick as () => void)();
   const typesHp = (how: "onPending" | "onCommit", hp: number) => (tree: unknown) => (find(tree, (p) => p.label === "HP regained from Hit Point Dice")![how] as (hp: number) => void)(hp);
   type Spot = { closest(selector: string): unknown };
   /** A place focus can stand, by the marked box around it, in the Rest section or another. */
@@ -69,15 +69,15 @@ describe("the Rest section's drawing", () => {
     const html = renderToStaticMarkup(createElement(RoomProvider, { store: store as never, actions: { dispatch } as never, ui: { notify() {} } as never, children: createElement(RoomScopeProvider, { scope: new RoomScope(), children: createElement(Section) }) })).replaceAll("&#x27;", "'");
     /** The controls that take a press or a key, by name. */
     const on = [...html.matchAll(/<(?:input|button)\b[^>]*>(?:<(?!input|button)[^>]*>)*([^<]*)/g)].filter((m) => !/\sdisabled=""|\saria-disabled="true"/.test(m[0])).map((m) => /aria-label="([^"]*)"/.exec(m[0])?.[1] ?? m[1]!);
-    const radios = [...html.matchAll(/<input type="radio"[^>]*>/g)].map((m) => m[0]);
-    return { html, on, off: radios.map((r) => /\sdisabled=""/.test(r)), described: /role="radiogroup"[^>]*aria-describedby="([^"]*)"/.exec(html)?.[1] };
+    const openers = [...html.matchAll(/<button\b[^>]*data-rest-open="[^>]*>/g)].map((m) => m[0]);
+    return { html, on, off: openers.map((r) => /\sdisabled=""/.test(r)), described: /aria-describedby="([^"]*)"/.exec(openers[0] ?? "")?.[1] };
   }
 
   test("a player in a fight reads why over a choice that is off, and the line describes the choice and can take focus", () => {
     for (const started of [fight(), { ...fight(), activeEntryId: null }]) {
       const { html, off, described } = draw(table({ encounter: started }), P1);
       assert.deepEqual(off, [true, true]);
-      assert.ok(html.indexOf(WAITS) > 0 && html.indexOf(WAITS) < html.indexOf('role="radiogroup"'), "the line stands over the choice");
+      assert.ok(html.indexOf(WAITS) > 0 && html.indexOf(WAITS) < html.indexOf("data-rest-choice"), "the line stands over the choice");
       assert.ok(described);
       const line = new RegExp(`<div id="${described}"[^>]*>`).exec(html)![0];
       assert.match(line, /tabindex="-1"/i);
@@ -134,7 +134,7 @@ describe("the Rest section's drawing", () => {
     const ops: Op[] = [];
     const typed = [chooses("short"), typesHp("onCommit", 3)];
     const send = (op: Op) => ops.push(op);
-    assert.deepEqual(draw(table(), P1, typed, send).on, ["Short Rest", "Long Rest", HP, "Cancel", FINISH]);
+    assert.deepEqual(draw(table(), P1, typed, send).on, ["Short Rest…", "Long Rest…", HP, "Cancel", FINISH]);
     const waits = draw(table(), P1, [...typed, finishes], send);
     assert.deepEqual(ops, [{ t: "actor.rest", target: { characterId: "c1" }, kind: "short", heal: 3 }]);
     assert.deepEqual(waits.on, [FINISH], "the button that waits keeps its focus, and nothing else takes one");
@@ -154,7 +154,7 @@ describe("the Rest section's drawing", () => {
 
   test("they come back with a press that sent nothing, and with a refusal, whose words stand under the buttons", () => {
     const typed = [chooses("short"), typesHp("onCommit", 3), finishes];
-    const all = ["Short Rest", "Long Rest", HP, "Cancel", FINISH];
+    const all = ["Short Rest…", "Long Rest…", HP, "Cancel", FINISH];
     assert.deepEqual(draw(table(), P1, typed, () => null).on, all);
     const refused = draw(table(), P1, typed, (_op, opts) => {
       opts!.onAnswer!("refused", { code: "quota", message: "the room is full", text: "Not saved. The room is full." });
@@ -180,7 +180,7 @@ describe("the Rest section's drawing", () => {
   });
 
   test("Finish takes focus from what its wait turns off, before it is sent, and sends the HP that focus leaving the field commits", () => {
-    for (const box of ["[data-rest-card]", '[role="radiogroup"]']) {
+    for (const box of ["[data-rest-card]", "[data-rest-choice]"]) {
       const order: unknown[] = [];
       const { html } = draw(
         table(),
@@ -203,13 +203,13 @@ describe("the Rest section's drawing", () => {
       assert.match(html, /\svalue="7"/, "the field shows what was sent");
       // The marks it goes by, around the field and the buttons, and on the choice.
       const card = html.slice(html.indexOf('data-rest-card=""'));
-      assert.ok(card.includes(HP) && card.includes(FINISH) && !card.includes('role="radiogroup"'));
-      assert.ok(html.includes('role="radiogroup"'));
+      assert.ok(card.includes(HP) && card.includes(FINISH) && !card.includes("data-rest-choice"));
+      assert.ok(html.includes("data-rest-choice"));
     }
   });
 
   test("focus anywhere else stays where it is: another section's rest, this section's foot, or nowhere", () => {
-    for (const at of [spot("[data-rest-card]", {}), spot('[role="radiogroup"]', {}), spot(null, HERE), null]) {
+    for (const at of [spot("[data-rest-card]", {}), spot("[data-rest-choice]", {}), spot(null, HERE), null]) {
       const ops: Op[] = [];
       draw(table(), P1, [chooses("short"), finishesFrom(at, () => assert.fail("Finish took it"))], (op) => ops.push(op));
       assert.equal(ops.length, 1);

@@ -156,7 +156,7 @@ const HALF_DONE: { name: string; start(p: Page): Promise<void>; stands(p: Page):
   { name: "the shape picker", start: (p) => p.press("Take a shape…"), stands: (p) => p.dialog() === "Take a shape" },
   { name: "the image picker", start: (p) => p.press("Change image…"), stands: (p) => p.dialog() === "Choose an image" },
   { name: "the condition picker", start: (p) => p.press("Add a condition"), stands: (p) => p.button("Poisoned") !== null },
-  { name: "a rest chosen", start: (p) => p.choose("Long Rest"), stands: (p) => p.button("Finish the Long Rest") !== null },
+  { name: "a rest chosen", start: (p) => p.press("Long Rest…"), stands: (p) => p.button("Finish the Long Rest") !== null },
   {
     name: "an HP change typed",
     start: async (p) => {

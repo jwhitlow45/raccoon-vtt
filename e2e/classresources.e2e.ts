@@ -479,7 +479,7 @@ describe("raccoon-vtt: class resources", { timeout: 900_000 }, () => {
     await countReads(panel, "Rage", "1 of 3");
     await ops.send({ t: "encounter.end" });
     await waitFor("the fight over", () => (dmSocket.state && !dmSocket.state.encounter ? true : null));
-    await panel.getByRole("radio", { name: "Short Rest" }).check();
+    await panel.getByRole("button", { name: "Short Rest…", exact: true }).click();
     await panel.getByText("A Short Rest also restores one Rage and all Superiority Dice.", { exact: true }).waitFor();
     await shots.take(pat, "cr-c-short-rest-says");
     await panel.getByRole("button", { name: "Finish the Short Rest" }).tap();
@@ -490,7 +490,7 @@ describe("raccoon-vtt: class resources", { timeout: 900_000 }, () => {
 
   test("cr-c-7. a Long Rest says what it restores and restores all", async () => {
     const panel = tokenPanel(pat);
-    await panel.getByRole("radio", { name: "Long Rest" }).check();
+    await panel.getByRole("button", { name: "Long Rest…", exact: true }).click();
     await panel.getByText("A Long Rest also restores Rage and Lay on Hands.", { exact: true }).waitFor();
     await panel.getByRole("button", { name: "Finish the Long Rest" }).tap();
     await countReads(panel, "Rage", "3 of 3");

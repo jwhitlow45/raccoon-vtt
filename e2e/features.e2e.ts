@@ -239,7 +239,7 @@ async function hurtThorn(): Promise<void> {
 /** Step f's script: a Short Rest, one d10 rolled with Constitution 2, then Finish. The ops it sent. */
 async function shortRest(): Promise<unknown[]> {
   const rest = section(await thornsPage(), "Rest");
-  await rest.getByRole("radio", { name: "Short Rest" }).check();
+  await rest.getByRole("button", { name: "Short Rest…", exact: true }).click();
   await rest.getByRole("textbox", { name: "Constitution modifier" }).fill("2");
   const from = playerSocket.sent.length;
   await rest.getByRole("button", { name: "Roll a d10 Hit Point Die plus 2, 3 of 3 left" }).tap();

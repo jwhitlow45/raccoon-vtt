@@ -133,7 +133,7 @@ async function pageHoldingRests() {
   return { page, watch, release };
 }
 
-const kindOf = (rest: Locator, kind: "Short Rest" | "Long Rest") => rest.getByRole("radio", { name: kind });
+const kindOf = (rest: Locator, kind: "Short Rest" | "Long Rest") => rest.getByRole("button", { name: `${kind}…`, exact: true });
 const finishOf = (rest: Locator, kind: "Short Rest" | "Long Rest") => rest.getByRole("button", { name: `Finish the ${kind}` });
 const toast = (page: Page, words: string) => page.locator("[data-toast]").filter({ hasText: words }).first();
 
@@ -229,7 +229,7 @@ describe("fe-rest: rests around a fight, and what a rest came to", { concurrency
     await openSideTab(dm, "Characters");
     const rest = await restIn(dm.getByRole("tabpanel", { name: sideTabName("Characters") }));
     assert.equal(await rest.getByText(DM_LINE, { exact: true }).count(), 0, "the line shows before a rest is chosen");
-    await kindOf(rest, "Long Rest").check();
+    await kindOf(rest, "Long Rest").click();
     await rest.getByText(DM_LINE, { exact: true }).waitFor();
     await shots.take(dm, "fr-2-dm-rests-in-a-fight");
     await finishOf(rest, "Long Rest").click();
@@ -244,7 +244,7 @@ describe("fe-rest: rests around a fight, and what a rest came to", { concurrency
     await hurt(9);
     await morganAt(15);
     const rest = await patsRest();
-    await kindOf(rest, "Short Rest").check();
+    await kindOf(rest, "Short Rest").click();
     assert.equal(await rest.getByText(WAITS, { exact: true }).count(), 0, "the line stayed after the fight");
     const d6 = rest.locator('[data-hit-die="6"]');
     await d6.getByRole("button", { name: "Type a roll for a d6 Hit Point Die" }).tap();
@@ -256,14 +256,14 @@ describe("fe-rest: rests around a fight, and what a rest came to", { concurrency
     await shots.take(pat, "fr-3-result");
     await finishOf(rest, "Short Rest").waitFor({ state: "detached" });
     assert.ok(await hasFocus(kindOf(rest, "Short Rest")), "focus left the rest whose card closed");
-    assert.equal(await kindOf(rest, "Short Rest").isChecked(), false);
+    assert.equal(await kindOf(rest, "Short Rest").getAttribute("aria-expanded"), "false");
   });
 
   test("fr-4. Finish pressed with no connection is busy, and its toast comes after the sheet closed and the server answered", async () => {
     await hurt(3);
     await morganAt(15);
     const rest = await patsRest();
-    await kindOf(rest, "Long Rest").check();
+    await kindOf(rest, "Long Rest").click();
     patConsole.expectSocketFailures = true;
     await patContext.setOffline(true);
     try {
@@ -287,7 +287,7 @@ describe("fe-rest: rests around a fight, and what a rest came to", { concurrency
 
   test("fr-5. a fight that starts closes Pat's open card, with focus on the line that says why", async () => {
     const rest = await patsRest();
-    await kindOf(rest, "Short Rest").check();
+    await kindOf(rest, "Short Rest").click();
     await finishOf(rest, "Short Rest").focus();
     await startFight();
     await assertWaits(rest);
@@ -306,18 +306,18 @@ describe("fe-rest: rests around a fight, and what a rest came to", { concurrency
     await preview.locator(".konvajs-content").first().waitFor();
     await openSideTab(preview, "Characters");
     const rest = await restIn(preview.getByRole("tabpanel", { name: sideTabName("Characters") }));
-    await kindOf(rest, "Long Rest").check();
+    await kindOf(rest, "Long Rest").click();
     const finish = finishOf(rest, "Long Rest");
     await finish.click();
     await preview.getByText("Read-only: nothing you do here is saved.").waitFor();
     assert.ok(await finish.isVisible(), "the card closed though nothing was sent");
     assert.equal(await finish.getAttribute("aria-busy"), null, "Finish waits for an answer that cannot come");
-    assert.ok(await kindOf(rest, "Long Rest").isChecked());
+    assert.equal(await kindOf(rest, "Long Rest").getAttribute("aria-expanded"), "true");
     await rest.getByRole("button", { name: "Cancel", exact: true }).click();
     await finish.waitFor({ state: "detached" });
     assert.equal(await preview.locator("[data-toast]").filter({ hasText: "Long Rest" }).count(), 0, "a toast told a rest that was never sent");
 
-    await kindOf(rest, "Short Rest").check();
+    await kindOf(rest, "Short Rest").click();
     await startFight();
     await assertWaits(rest);
     await endFight();
@@ -335,7 +335,7 @@ describe("fe-rest: rests around a fight, and what a rest came to", { concurrency
       await page.goto(`${server.origin}/r/${run.roomId}`);
       await page.getByRole("status", { name: "Connected" }).first().waitFor();
       const rest = await patsRest(page);
-      await kindOf(rest, "Short Rest").check();
+      await kindOf(rest, "Short Rest").click();
       const field = rest.getByRole("textbox", { name: "HP regained from Hit Point Dice" });
       const finish = finishOf(rest, "Short Rest");
       /** Presses Finish as Safari does, with focus still in the field, and reads where it stands while the rest waits. */

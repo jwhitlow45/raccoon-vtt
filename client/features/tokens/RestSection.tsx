@@ -5,7 +5,7 @@ import { REST_IN_FIGHT } from "#shared/permissions.ts";
 import { hasSlots } from "#shared/rules/spellSlots.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
 import { Held } from "../../components/Held.tsx";
-import { ActionRow, ChooseOne, Leave, Main } from "../../components/kinds/index.ts";
+import { Act, ActionRow, Acts, Leave, Main } from "../../components/kinds/index.ts";
 import { showOpened } from "../../lib/reveal.ts";
 import { useUnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
@@ -21,8 +21,8 @@ import { canRest as mayRest, fightStopsRest, NO_REST, RestController, type RestK
 import { FieldRow, Note, NumberField, Section } from "./ui.tsx";
 
 const KINDS: { value: RestKind; label: string }[] = [
-  { value: "short", label: "Short Rest" },
-  { value: "long", label: "Long Rest" },
+  { value: "short", label: "Short Rest…" },
+  { value: "long", label: "Long Rest…" },
 ];
 
 /**
@@ -65,14 +65,14 @@ function RestCardBox(props: { kind: RestKind; children: ReactNode }) {
       queueMicrotask(() => {
         // Still there: React's development double mount, not a close.
         if (el.isConnected || (document.activeElement !== null && document.activeElement !== document.body)) return;
-        section?.querySelector<HTMLElement>(`[data-focus-home], input[value="${kind.current}"]:enabled`)?.focus();
+        section?.querySelector<HTMLElement>(`[data-focus-home], [data-rest-open="${kind.current}"]:enabled`)?.focus();
       });
     };
   }, []);
   useLayoutEffect(() => {
     // The choice alone would read as a rest already taken, at the foot of a phone's sheet with the card and its Finish under the edge.
     const card = root.current;
-    const choice = card?.closest("section")?.querySelector<HTMLElement>('[role="radiogroup"]');
+    const choice = card?.closest("section")?.querySelector<HTMLElement>("[data-rest-choice]");
     if (!card || !choice || showOpened(choice, card)) return;
     // Without room for both, the card says which rest it is as well. By keys the focus is still on the choice, which stays in sight.
     if (!choice.querySelector(":focus-visible")) showOpened(card);
@@ -94,7 +94,7 @@ function RestCardBox(props: { kind: RestKind; children: ReactNode }) {
  */
 function takeFocus(finish: HTMLElement): void {
   const at = finish.ownerDocument.activeElement;
-  const held = at === finish ? null : at?.closest('[data-rest-card], [role="radiogroup"]');
+  const held = at === finish ? null : at?.closest("[data-rest-card], [data-rest-choice]");
   if (held && held.closest("section") === finish.closest("section")) finish.focus({ preventScroll: true });
 }
 
@@ -208,8 +208,16 @@ export function RestSection(props: {
     <Section title="Rest">
       {!canRest ? <RestLine id={`${lineId}-hp`}>A rest needs at least 1 Hit Point.</RestLine> : null}
       {blocked ? <RestLine id={`${lineId}-fight`}>{REST_WAITS}</RestLine> : null}
-      {/* A tap on the chosen rest keeps it, as with any radio. Cancel below puts the choice away. */}
-      <ChooseOne<RestKind> label="Rest" value={kind} choices={props.search ? KINDS.map((k) => ({ ...k, search: props.search?.[k.value] })) : KINDS} disabled={closed || waiting} describedBy={blocked ? `${lineId}-fight` : undefined} onChange={choose} fill />
+      {/* Each opens its card under both. A second tap keeps the card, so a double tap never closes it, and Cancel in it does. */}
+      <div data-rest-choice="">
+        <Acts label="Rest">
+          {KINDS.map((k) => (
+            <Act key={k.value} data-rest-open={k.value} search={props.search?.[k.value]} aria-expanded={kind === k.value} disabled={closed || waiting} aria-describedby={blocked ? `${lineId}-fight` : undefined} onClick={() => choose(k.value)}>
+              {k.label}
+            </Act>
+          ))}
+        </Acts>
+      </div>
       {character && dice && diceShown ? <HitDiceCount character={character} search={props.search?.hitDice} /> : null}
       {kind ? (
         <RestCardBox kind={kind}>

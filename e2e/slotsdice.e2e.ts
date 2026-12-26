@@ -392,9 +392,9 @@ describe("raccoon-vtt: spell slots and Hit Point Dice", { timeout: 900_000 }, ()
     const rest = section(page, "Rest");
     await rest.getByText("Hit Point Dice: 1 of 1 d8, 3 of 3 d6", { exact: true }).waitFor();
     // At the sheet's foot, where all the card would open under the edge.
-    const short = rest.getByRole("radio", { name: "Short Rest" });
+    const short = rest.getByRole("button", { name: "Short Rest…", exact: true });
     await short.evaluate((el) => (el as unknown as { scrollIntoView(o: object): void }).scrollIntoView({ block: "end" }));
-    await short.check();
+    await short.click();
     await rest.getByText("Spend Hit Point Dice one at a time. Each one heals at once.", { exact: true }).waitFor();
     assert.deepEqual([await shownShare(rest.locator("[data-rest-card]")), await shownShare(rest.getByRole("button", { name: "Finish the Short Rest" }))], [1, 1], "the whole card is in sight, down to its Finish");
     // Bree has no stat block, so the modifier is typed, and this device keeps it.
@@ -430,7 +430,7 @@ describe("raccoon-vtt: spell slots and Hit Point Dice", { timeout: 900_000 }, ()
     const rest = section(page, "Rest");
     await rest.getByText("Hit Point Dice: 0 of 1 d8, 1 of 3 d6", { exact: true }).waitFor();
     await ops.send({ t: "actor.hp", target: { characterId: run.bree }, change: { kind: "damage", amount: 3 } });
-    await rest.getByRole("radio", { name: "Short Rest" }).check();
+    await rest.getByRole("button", { name: "Short Rest…", exact: true }).click();
     const con = rest.getByRole("textbox", { name: "Constitution modifier" });
     assert.equal(await con.inputValue(), "1", "this device kept the modifier");
     // A modifier out of range holds Roll and says the range on its own line, the field keeping its place in the row.
@@ -449,7 +449,7 @@ describe("raccoon-vtt: spell slots and Hit Point Dice", { timeout: 900_000 }, ()
     assert.ok(words && label && field && words.y >= field.y + field.height - 1 && Math.abs(words.x - label.x) <= 1, `the error is not its own line under the row: ${JSON.stringify({ words, label, field })}`);
     await con.fill("1");
     await rest.getByRole("button", { name: "Cancel", exact: true }).tap();
-    await rest.getByRole("radio", { name: "Long Rest" }).check();
+    await rest.getByRole("button", { name: "Long Rest…", exact: true }).click();
     await rest.getByText("All HP back, every spent Hit Point Die back, every spell slot back, Temporary HP gone, one less Exhaustion level, and Legendary Resistance reset.", { exact: true }).waitFor();
     await rest.getByText("A Long Rest also restores 3 Hit Point Dice.", { exact: true }).waitFor();
     await rest.getByRole("button", { name: "Finish the Long Rest" }).tap();
@@ -505,7 +505,7 @@ describe("raccoon-vtt: spell slots and Hit Point Dice", { timeout: 900_000 }, ()
     const rest = section(panel, "Rest");
     await foldLine(panel, "Uses and rest").waitFor();
     await openGroup(panel, "Uses and rest");
-    await rest.getByRole("radio", { name: "Short Rest" }).check();
+    await rest.getByRole("button", { name: "Short Rest…", exact: true }).click();
     await rest.getByText(/^Roll each Hit Point Die you spend/).waitFor();
     assert.equal(await rest.getByText(/add your classes/).count(), 0, "the lent player's note offers the Classes control he lacks");
     await ops.send({ t: "token.update", tokenId: run.breeToken, patch: { ownerIds: [] } });
