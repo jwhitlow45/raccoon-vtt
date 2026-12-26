@@ -101,10 +101,10 @@ doubleTapFile("double tap: nothing that came up under the first tap is pressed b
     });
     assert.ok(scrolled > 30, `the bar scrolls by a row: ${scrolled} px`);
     const goblins = () => Object.values(state().tokens).filter((t) => t.name.startsWith("Goblin"));
-    // The copy's Size comes up under the button's lower right part.
+    // The copy's Size comes up under the button, its minus under the lower left part.
     await duplicate.scrollIntoViewIfNeeded();
     const box = (await duplicate.boundingBox())!;
-    await tapSpotTwice(dm, { x: box.x + box.width - 28, y: box.y + box.height - 6 }, /^Size minus/);
+    await tapSpotTwice(dm, { x: box.x + 35, y: box.y + box.height - 6 }, /^Size minus/);
     assert.equal(goblins().length, 2, "one copy");
     assert.deepEqual(goblins().map((t) => [t.size, t.elevation ?? 0]), [["medium", 0], ["medium", 0]], "and none changed its size or its height");
     for (const t of goblins()) if (t.id !== run.goblin) await ops.send({ t: "token.delete", tokenId: t.id });
@@ -510,11 +510,11 @@ doubleTapFile("double tap: nothing that came up under the first tap is pressed b
 
   test("do-31. two taps on a creature near a phone's lower edge keep it picked, though the map slides up for its card, and a second press that drags still moves the map", async () => {
     // Room under Low for as far as the map slides for a card with an HP entry.
-    const bounds = { w: 11, h: 22 };
+    const bounds = { w: 11, h: 21 };
     const [sceneId, low, other] = [uuidv7(), uuidv7(), uuidv7()];
     await ops.send({ t: "scene.create", scene: { id: sceneId, name: "Cellar", bounds, fogEnabled: false } });
     const shown = { sceneId, kind: "monster", disposition: "hostile", visibility: "all" } as const;
-    await ops.send({ t: "token.create", token: { id: low, name: "Low", size: "medium", actor: { inline: { ...actor(7), effects: [] } }, x: 5, y: 17, ...shown } });
+    await ops.send({ t: "token.create", token: { id: low, name: "Low", size: "medium", actor: { inline: { ...actor(7), effects: [] } }, x: 5, y: 16, ...shown } });
     await ops.send({ t: "room.setPlayerScene", sceneId });
     await at(dm, TALL, 1);
     const card = (name: string) => dm.getByRole("dialog", { name: `${name} actions` }).filter({ visible: true });
@@ -523,7 +523,7 @@ doubleTapFile("double tap: nothing that came up under the first tap is pressed b
       await dm.keyboard.press("Escape");
       await waitFor("nothing picked", async () => ((await card("Low").count()) === 0 ? true : null));
       await dm.waitForTimeout(SETTLED_MS);
-      return pagePoint(dm, bounds, { x: 5.5, y: 17.5 });
+      return pagePoint(dm, bounds, { x: 5.5, y: 16.5 });
     };
     /** Where the map stands once it has slid up from `before` for Low's card. */
     const slidFrom = async (before: { y: number }) => {
@@ -537,11 +537,11 @@ doubleTapFile("double tap: nothing that came up under the first tap is pressed b
     const fitted = (await readCamera(dm))!;
     await touch(dm, spot, Date.now() / 1000);
     const lent = await slidFrom(fitted);
-    const under = 17.5 + (fitted.y - lent.y) / lent.scale;
-    assert.ok(under > 18.2 && under < bounds.h, `the map slid so far that the finger is off the creature, on the map still: at ${under}`);
+    const under = 16.5 + (fitted.y - lent.y) / lent.scale;
+    assert.ok(under > 17.2 && under < bounds.h, `the map slid so far that the finger is off the creature, on the map still: at ${under}`);
 
     for (const what of ["open ground", "another creature"]) {
-      if (what === "another creature") await ops.send({ t: "token.create", token: { id: other, name: "Other", size: "huge", actor: { inline: { ...actor(7), effects: [] } }, x: 5, y: 18, ...shown } });
+      if (what === "another creature") await ops.send({ t: "token.create", token: { id: other, name: "Other", size: "large", actor: { inline: { ...actor(7), effects: [] } }, x: 5, y: 17, ...shown } });
       const at = await letGo();
       await tapSpotTwice(dm, at, / @ the map$/);
       assert.equal(await card("Low").count(), 1, `on ${what}, Low is still picked`);
