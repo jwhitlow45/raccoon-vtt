@@ -421,30 +421,33 @@ describe("a start", { skip: posixOnly }, () => {
     return false;
   }
 
-  test("answers when pg_ctl exits, though the postmaster it started still holds pg_ctl's pipes, as on Windows", { timeout: 15_000 }, async () => {
+  // The stand-in that holds the pipes lives 30 s. That it still runs at the answer says the start did not wait for it,
+  // however long a loaded machine took over the start itself. These two tests may last longer than it lives, so a start
+  // that does wait for it fails on that check and not on the test's limit.
+  test("answers when pg_ctl exits, though the postmaster it started still holds pg_ctl's pipes, as on Windows", { timeout: 60_000 }, async () => {
     const dir = await folder();
     const { bin } = await programs(dir);
     await mkdir(join(dir, "postgres"));
     const holder = join(dir, "holder.pid");
     const c = cluster(dir, bin, lookup(), { platform: "darwin" });
-    const { ms, error, pid } = await startWith(dir, c, { RVTT_FAKE_HOLD: holder });
+    const { error, pid } = await startWith(dir, c, { RVTT_FAKE_HOLD: holder });
     assert.equal(error, null);
     assert.equal(c.port, 41659);
-    assert.ok(ms < 5_000, `the start answered after ${ms} ms, not at pg_ctl's exit`);
-    assert.equal(await ended(await pid(holder)), false, "the process holding the pipes still runs");
+    assert.equal(isAlive(await pid(holder)), true, "answered at pg_ctl's exit, while the process holding the pipes still runs");
   });
 
   /** No live process, so a postmaster.pid naming it is stale. */
   const DEAD = String(2 ** 30);
 
-  test("a pg_ctl start that fails while the postmaster holds its pipes fails at once with pg_ctl's words", { timeout: 15_000 }, async () => {
+  test("a pg_ctl start that fails while the postmaster holds its pipes fails at once with pg_ctl's words", { timeout: 60_000 }, async () => {
     const dir = await folder();
     const { bin } = await programs(dir);
     await mkdir(join(dir, "postgres"));
     const c = cluster(dir, bin, lookup(), { platform: "darwin" });
-    const { ms, error } = await startWith(dir, c, { RVTT_FAKE_PID: DEAD, RVTT_FAKE_HOLD: join(dir, "holder.pid"), RVTT_FAKE_FAIL: "1" });
+    const holder = join(dir, "holder.pid");
+    const { error, pid } = await startWith(dir, c, { RVTT_FAKE_PID: DEAD, RVTT_FAKE_HOLD: holder, RVTT_FAKE_FAIL: "1" });
     assert.ok(error instanceof DatabaseFailed && error.logLine === "pg_ctl: could not start server", String(error));
-    assert.ok(ms < 5_000, `the failure came after ${ms} ms`);
+    assert.equal(isAlive(await pid(holder)), true, "failed at pg_ctl's exit, while the process holding the pipes still runs");
   });
 
   test("a failed start stops only a postmaster leftover() confirms, never a program that reused the pid", { timeout: 15_000 }, async () => {
