@@ -17,7 +17,7 @@ const { ClassesSheet } = await import("../slots/ClassesSheet.tsx");
 const { ResourceSheet } = await import("../resources/ResourceSheet.tsx");
 const { ASKS, KEEPS, NoteField } = await import("./NoteField.tsx");
 const { default: TrapPane } = await import("../traps/TrapPane.tsx");
-const { LastWords } = await import("./Unsaved.tsx");
+const { LastWords, UnsavedHost } = await import("./Unsaved.tsx");
 const { Versions } = await import("./Versions.tsx");
 
 afterEach(clear);
@@ -277,6 +277,29 @@ describe("Unsaved writing, for each new thing the room refused,", () => {
       assert.deepEqual([made()?.name ?? made()?.title, w.unsaved(), w.device.items.size], ["New", [], 0]);
     });
   }
+});
+
+test("what this page alone holds is there to copy while it is on its way, and closing the page asks first", async () => {
+  const w = new Window(new Server());
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: w.device });
+  await draw(w, UnsavedHost);
+  const state = async () => {
+    w.kept.store.setState({ open: true });
+    await settled();
+    const closing = new PageEvent("beforeunload");
+    page.dispatchEvent(closing);
+    return { asks: closing.defaultPrevented, texts: page.querySelectorAll("figure").map((f) => f.textContent) };
+  };
+  w.save(`${START}!`);
+  assert.deepEqual(await state(), { asks: false, texts: [] });
+  w.device.full = true;
+  w.save(`${START}!?`);
+  assert.deepEqual(await state(), { asks: true, texts: ["Yoursonetwothree!?"] });
+  assert.ok(page.querySelectorAll("p").some((p) => p.textContent === "The room has not answered yet. This device could not store it. It is only on this page."));
+  assert.deepEqual([button("Copy yours") !== undefined, button("Discard yours"), w.says()], [true, undefined, []]);
+  w.answerAll();
+  assert.deepEqual(await state(), { asks: false, texts: [] });
+  assert.equal(w.server.notes(), `${START}!?`);
 });
 
 const rage = { id: "rage", name: "Rage", max: 3, reset: "long" as const };

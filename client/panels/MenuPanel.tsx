@@ -301,7 +301,7 @@ function UnsavedRow() {
   return (
     <div ref={place} style={{ display: "contents" }}>
       {any ? (
-        <GoRow line leading={lineIcon("notes")} detail={edits.length === 1 ? edits[0]!.name : `${edits.length} texts kept on this device`} opener="menu-unsaved" onClick={show}>
+        <GoRow line leading={lineIcon("notes")} detail={edits.length === 1 ? edits[0]!.name : `${edits.length} texts`} opener="menu-unsaved" onClick={show}>
           Unsaved writing
         </GoRow>
       ) : null}

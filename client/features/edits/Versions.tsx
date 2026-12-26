@@ -17,7 +17,8 @@ type OnSettle = (choice: Choice, drawn: EditRoom) => void;
 /**
  * One text or list its writer saved and the room does not hold: why, their
  * version, and beside it the room's where both changed the same thing, with
- * the ways to settle it. In the field it was typed in, in the dialog
+ * the ways to settle it. One still on its way, with no copy on the device,
+ * is there to be copied. In the field it was typed in, in the dialog
  * Unsaved writing (Unsaved.tsx), and in an editor whose Save it met, which
  * sees to the choice itself (`onSettle`).
  */
@@ -28,6 +29,7 @@ export function Versions(props: { edit: KeptEdit; onSettle?: OnSettle }) {
   const you = useRoomView((s) => s.you);
   const loose = useStore(kept.store, (s) => s.loose.has(edit.id));
   if (!room) return null;
+  if (edit.sent !== null) return <Yours edit={edit} why={`${ON_ITS_WAY} ${LOOSE}`} />;
   const settle = props.onSettle ?? ((choice: Choice, drawn: EditRoom) => settleEdit(kept, host, edit, choice, {}, drawn));
   const discard = (
     <Remove about={aboutOf(edit.id)} onRemove={() => settle("discard", room)}>
@@ -147,6 +149,7 @@ function useCopy(edit: KeptEdit) {
 }
 
 const COPY_FACES = [{ icon: "copy", words: "Copied" }] as const;
+const ON_ITS_WAY = "The room has not answered yet.";
 const NOT_YOURS = "You can no longer change this, so it cannot be saved.";
 const CHANGED = "The room's version changed too, in the same place. Changes in other places are kept whichever you use.";
 /** A name twice in the list, so nothing says which entry a change is of. */

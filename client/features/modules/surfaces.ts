@@ -922,6 +922,7 @@ export const PRIMITIVES: readonly string[] = [
   "client/features/edits/Versions.tsx#Version",
   "client/features/edits/Versions.tsx#Versions",
   "client/features/edits/Versions.tsx#VersionsPage",
+  "client/features/edits/Versions.tsx#Ways",
   "client/features/edits/Versions.tsx#Yours",
   "client/features/encounter/AutoInitiative.tsx#AutoInitiativeControls",
   "client/features/encounter/AutoInitiative.tsx#AutoInitiativeResult",

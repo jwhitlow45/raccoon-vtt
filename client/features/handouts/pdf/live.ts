@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useStore } from "zustand";
 import { api } from "../../../lib/api.ts";
+import { useCloseAsks } from "../../../lib/useCloseAsks.ts";
 import { useReloadHold } from "../../../state/reloadHold.ts";
 import { useRoomScope, useScoped } from "../../../state/scope.ts";
 import type { RoomActions, RoomUi, RoomViewStore } from "../../../state/view.ts";
@@ -134,16 +135,8 @@ export function usePdfJobRoom(): void {
     return slot.store.subscribe((s) => mirror(s.job));
   }, [slot, uploading]);
 
-  useEffect(() => {
-    if (!active) return;
-    // A reload or a closed tab asks first where the browser lets it. iPhone Safari often does not, and the ledger covers it.
-    const warn = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = "";
-    };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [active]);
+  // Where the browser does not ask, the ledger covers it.
+  useCloseAsks(active);
 
   useEffect(() => {
     if (!memberId || !loaded || slot.store.getState().job) return;

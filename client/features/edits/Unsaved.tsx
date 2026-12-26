@@ -4,20 +4,21 @@ import { Dialog } from "../../components/Dialog.tsx";
 import { Card } from "../../components/Field.tsx";
 import { Part, Parts } from "../../components/kinds/index.ts";
 import { Help } from "../../components/Panel.tsx";
+import { useCloseAsks } from "../../lib/useCloseAsks.ts";
 import { useReloadHold } from "../../state/reloadHold.ts";
 import { useScoped } from "../../state/scope.ts";
 import { useRoomStore, useRoomView } from "../../state/view.ts";
 import { usePreview } from "../dm/previewContext.ts";
 import { KEPT_DAYS, placeOfEdits, sweepKeptEdits, type DeviceStorage } from "./device.ts";
-import { askWho, endKept, hear, heardRoom, keptEditsSlot, look, openKept, unsavedOf, type KeptEdit, type WindowMessage } from "./kept.ts";
+import { askWho, endKept, hear, heardRoom, keptEditsSlot, look, openKept, type KeptEdit, type WindowMessage } from "./kept.ts";
 import { useEdits } from "./useEdits.ts";
 import { Versions, Yours } from "./Versions.tsx";
 
-/** Everything written on this device that the room does not hold, wherever it was typed. */
+/** Everything written here that waits for its writer, wherever it was typed, and what is on its way with no copy on the device. */
 export function useUnsaved(): { edits: KeptEdit[]; show(): void } {
   const kept = useScoped(keptEditsSlot);
-  const edits = useStore(kept.store, (s) => s.edits);
-  return useMemo(() => ({ edits: unsavedOf(edits), show: () => kept.store.setState({ open: true }) }), [kept, edits]);
+  const { edits, loose } = useStore(kept.store);
+  return useMemo(() => ({ edits: edits.filter((e) => e.sent === null || loose.has(e.id)), show: () => kept.store.setState({ open: true }) }), [kept, edits, loose]);
 }
 
 /** Storage that is blocked throws where it is named, not where it is read. */
@@ -86,7 +87,9 @@ export function UnsavedHost() {
   useEffect(() => store.subscribe((now, was) => heardRoom(kept, host, now, was)), [kept, host, store]);
   const { edits } = useUnsaved();
   const { open, loose } = useStore(kept.store);
-  useReloadHold(loose.size > 0, "typed", UNTIL);
+  // One on its way holds it as every unanswered change does (state/socket.ts reloadWaits), and nobody can settle it yet.
+  useReloadHold(edits.some((e) => e.sent === null && loose.has(e.id)), "typed", UNTIL);
+  useCloseAsks(loose.size > 0);
   const shown = open && edits.length > 0 && !ended;
   // The last one settled closes it, and one that comes later does not open it by itself.
   useEffect(() => {
