@@ -447,12 +447,13 @@ describe("the two versions of a journal page", () => {
   const at = { id: "block1block1", text: START };
   const secret = { id: "block2block2", text: "Behind the altar.", secret: true as const };
   const shares = (w: Window, patch: object) => (w.server.change({ t: "journal.update", pageId: "crypt", patch } as never), w.hear());
-  /** A DM's title and first line, on a page that is for DMs alone, and the two versions as they are drawn once `theirs` is in the room. */
-  async function versions(theirs: object) {
+  const TEXTS: KeptEdit["parts"] = { title: { base: "The crypt", mine: "Dana is the traitor" }, blocks: { base: [at, secret], mine: [{ ...at, text: `${"m".repeat(60)}\ntwo\nthree` }, secret] } };
+  /** What a DM wrote on a page that is for DMs alone, and the two versions as they are drawn once `theirs` is in the room. */
+  async function versions(theirs: object, parts = TEXTS) {
     const w = new Window(new Server());
     const seen = pageSeen(w.server.state.journal.crypt!);
     shares(w, theirs);
-    saveEdit(w.kept, w, { name: "Journal page The crypt", target: PAGE, seen, parts: { title: { base: "The crypt", mine: "Dana is the traitor" }, blocks: { base: [at, secret], mine: [{ ...at, text: `${"m".repeat(60)}\ntwo\nthree` }, secret] } } });
+    saveEdit(w.kept, w, { name: "Journal page The crypt", target: PAGE, seen, parts });
     await draw(w, () => {
       const edit = useStore(w.kept.store, (s) => s.edits[0]);
       return edit ? createElement(Versions, { edit }) : null;
@@ -468,6 +469,21 @@ describe("the two versions of a journal page", () => {
     await pointer(button("Use the room's")!, { at: performance.now() + 600 });
     w.answerAll();
     assert.equal(w.server.state.journal.crypt!.title, "Dana is the traitor");
+  });
+
+  test("take no press for half a second after the page they would share has changed, though the words are the same", async () => {
+    const w = await versions({ title: "Dana" }, { access: { base: "dm", mine: "all" } });
+    const words = "This page has changed. Saving shows it to everyone as it is now.";
+    assert.equal(said(), words);
+    await readIt();
+    shares(w, { title: "Dana is the traitor" });
+    await settled();
+    assert.equal(said(), words);
+    await pointer(button("Save yours")!, { at: performance.now() });
+    assert.deepEqual([w.sent.length, w.unsaved().length], [0, 1]);
+    await pointer(button("Save yours")!, { at: performance.now() + 600 });
+    w.answerAll();
+    assert.equal(w.server.state.journal.crypt!.access, "all");
   });
 });
 

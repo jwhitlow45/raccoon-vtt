@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEve
 import { useStore } from "zustand";
 import type { EditRoom } from "#shared/edits.ts";
 import type { RoomState } from "#shared/model.ts";
+import { ownEntry } from "#shared/records.ts";
 import { Act, Acts, aboutOf, Remove } from "../../components/kinds/index.ts";
 import { useAnswersOnceRead } from "../../components/useAnswers.ts";
 import { copyText, SELECTED_NOTE, type CopyResult } from "../../lib/clipboard.ts";
@@ -9,6 +10,7 @@ import { theme } from "../../lib/theme.ts";
 import { useRoomView } from "../../state/view.ts";
 import { askWords, CHOICES, choicesOf, GONE, isGone, mayStillSave, settleEdit, type Choice, type KeptEdit } from "./kept.ts";
 import { joinPart, markedPart, partName, partNow, partWords, samePart, type SavedPart } from "./parts.ts";
+import { pageSeen } from "./readers.ts";
 import { useEdits } from "./useEdits.ts";
 
 /** What `settle` hears of a press: `drawn` is the room as the versions and the words beside them showed it. */
@@ -64,8 +66,9 @@ function Ways({ edit, room, loose, settle, children }: { edit: KeptEdit; room: R
   const ways = choicesOf(room, edit);
   const may = ways.some(([prefer]) => prefer === "mine");
   const why = askWords(room, edit);
-  // A choice is one of what stood here, once it could be read.
-  const read = useAnswersOnceRead(aboutOf([why, shown.map((p) => [p.now, p.mine])]));
+  // A choice is one of what stood here, once it could be read. Of a journal page the words are about all that is on it.
+  const page = edit.target.t === "journal.update" ? ownEntry(room.journal, edit.target.pageId) : undefined;
+  const read = useAnswersOnceRead(aboutOf([why, shown.map((p) => [p.now, p.mine]), page && pageSeen(page)]));
   const press = (choice: Choice) => (e: MouseEvent) => {
     if (read(e.timeStamp)) settle(choice, room);
   };
