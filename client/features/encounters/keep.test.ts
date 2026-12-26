@@ -161,3 +161,19 @@ test("a window that slept as another saved its new monster under a fresh id name
   assert.deepEqual(Object.values(savedEncounters).map((e) => e.monsters.map((m) => "monsterId" in m && monsters[m.monsterId]?.name)), [["Moss Owl"]]);
   assert.deepEqual([w.unsaved(), w.device.items.size], [[], 0]);
 });
+
+test("an encounter that waits with its new monster's fresh id is written once, however often the device is read again", () => {
+  const w = new Window(new Server());
+  const monsterId = w.store.newId();
+  makes(w, { t: "monster.create", monster: { ...emptyStatBlock(), id: monsterId, name: "Moss Owl" } } as MakeOp);
+  makes(w, { t: "savedEncounter.create", encounter: { id: w.store.newId(), name: "Ford", monsters: [{ monsterId, count: 2 }] } });
+  w.server.refusesIds = true;
+  w.lands();
+  w.hear();
+  w.look();
+  const kept = [...w.device.items];
+  assert.equal(kept.some(([, text]) => text.includes(monsterId)), true);
+  w.look();
+  w.look();
+  assert.deepEqual([...w.device.items], kept);
+});

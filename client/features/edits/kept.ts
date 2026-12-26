@@ -526,7 +526,9 @@ function idsNow<E extends { parts: KeptParts; sent?: Values | null }>(ids: Reado
   const now = renamed(edit, ids);
   if (now === edit) return edit;
   const parts = partsFrom(partsOf(now.parts).map(([part, { mine }]) => [part, { base: edit.parts[part]!.base, mine }]));
-  return { ...now, parts, ...(edit.sent === undefined ? {} : { sent: edit.sent }) };
+  const out = { ...now, parts, ...(edit.sent === undefined ? {} : { sent: edit.sent }) };
+  // The same one where only those name an old id, or each look would write it again, and two windows would answer each other for ever.
+  return samePart(out, edit) ? edit : out;
 }
 /** All that this page holds, under the ids things have by now. */
 function renameAll(kept: KeptEdits, ids: ReadonlyMap<string, string>): void {
