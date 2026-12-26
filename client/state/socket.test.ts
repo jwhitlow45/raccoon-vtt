@@ -428,6 +428,20 @@ describe("close codes", () => {
     assert.equal(asked, 2);
   });
 
+  test("a socket closed before it opened with a code from the server asks nothing, however often it is tried", async () => {
+    let asked = 0;
+    const s = setup({ viewer: P1, recheck: async () => (asked++, null) });
+    s.socket.start();
+    s.connect();
+    s.last().drop(1012);
+    for (let tries = 0; tries < 20; tries++) {
+      s.clock.advance(0);
+      s.last().drop(1012);
+      await Promise.resolve();
+    }
+    assert.deepEqual([asked, s.sockets.length, s.room.store.getState().ended], [0, 21, null]);
+  });
+
   test("1012 reconnects at once", () => {
     const s = setup();
     s.socket.start();

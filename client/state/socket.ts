@@ -111,6 +111,8 @@ export const CLOSE_DELETED = 4009;
 export const CLOSE_UNLOADED = 4010;
 export const CLOSE_TOO_BUSY = 4011;
 export const CLOSE_RESTARTING = 1012;
+/** What a browser makes up for a socket that closed with no code from the server, as one that never opened. */
+const CLOSE_NO_REASON = 1006;
 /** Our own close for a socket we stopped trusting. Application codes start at 4000. */
 const CLOSE_CLIENT_GAVE_UP = 4000;
 
@@ -735,7 +737,7 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
     socket.onclose = (ev) => {
       if (ws !== socket) return;
       closed(ev.code);
-      if (!opened) neverOpened();
+      if (!opened && ev.code === CLOSE_NO_REASON) neverOpened();
     };
     socket.onerror = () => {
       // A close event always follows.
@@ -859,7 +861,9 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
    * A browser never says why a socket did not open: the server may be out
    * of reach, or it may have refused this device, whose member was taken out
    * while the page was away. Only the second ends the room. The wait for the
-   * next try goes on meanwhile.
+   * next try goes on meanwhile. A close with a code from the server is an
+   * answer already, and a restart's is tried again with no wait, so asking
+   * then would spend the session's requests in seconds.
    */
   function neverOpened(): void {
     if (!options.recheck || !everOpen || (env && !env.isOnline())) return;
