@@ -1273,12 +1273,18 @@ export function MapStage(props: {
       sayAgain();
       return { live: { ...live, camera: goes }, whole };
     };
+    const zoom = () => {
+      const camera = pendingCamRef.current ?? camRef.current;
+      return camera ? gestureRef.current.others(camera).scale : 0;
+    };
     slot.goesOut = out;
     slot.own = own;
+    slot.zoom = zoom;
     slot.brings = brings;
     return () => {
       if (slot.goesOut === out) slot.goesOut = null;
       if (slot.own === own) slot.own = null;
+      if (slot.zoom === zoom) slot.zoom = null;
       if (slot.brings === brings) slot.brings = null;
     };
   }, [scope]);

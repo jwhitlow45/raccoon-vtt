@@ -1,5 +1,7 @@
 import type { EphEvent } from "#shared/protocol.ts";
+import { fitSlot } from "../../canvas/fitSlot.ts";
 import { focusEvent } from "../dm/camera.ts";
+import type { ToolContext } from "../tools.ts";
 
 /**
  * The least zoom a "look here" asks for, so a DM zoomed far out still shows
@@ -8,7 +10,8 @@ import { focusEvent } from "../dm/camera.ts";
  */
 const FOCUS_MIN = 24;
 
-/** The focus event a DM's "look here" tap sends: the tapped point at the DM's own zoom, within those bounds. */
-export function lookHereEvent(world: { x: number; y: number }, scale: number): Extract<EphEvent, { k: "focus" }> {
-  return focusEvent({ x: world.x, y: world.y, zoom: Math.max(FOCUS_MIN, scale) });
+/** The focus event a DM's "look here" tap sends: the tapped point at the zoom the others have of the DM's map (canvas/fitSlot.ts `zoom`), within those bounds. */
+export function lookHereEvent(world: { x: number; y: number }, { scope, camera }: Pick<ToolContext, "scope" | "camera">): Extract<EphEvent, { k: "focus" }> {
+  const zoom = scope.get(fitSlot).zoom?.() ?? camera().scale;
+  return focusEvent({ x: world.x, y: world.y, zoom: Math.max(FOCUS_MIN, zoom) });
 }

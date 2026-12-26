@@ -52,7 +52,7 @@ function onUp(p: ToolPointer, ctx: ToolContext): void {
   }
   ctx.actions.sendEph({ k: "ping", x: p.world.x, y: p.world.y });
   if (ctx.role === "dm" && tool.store.getState().lookHere) {
-    ctx.actions.sendEph(lookHereEvent(p.world, ctx.camera().scale));
+    ctx.actions.sendEph(lookHereEvent(p.world, ctx));
   }
 }
 
