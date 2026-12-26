@@ -86,11 +86,25 @@ describe("Custom, chosen for a creature's light", () => {
     }
   });
 
-  test("shows no Cancel while the creature carries such a light, as Custom is what holds, and keeps its room", async () => {
+  test("with such a light on, Cancel shows only while a typed distance is not the light's, puts both back and leaves Custom chosen", async () => {
     const c = await drawn({ bright: 7, dim: 3 });
-    assert.equal(c.radio("Custom").checked, true);
-    assert.equal(c.button("Cancel")!.parentElement!.style.visibility, "hidden");
-    c.fields()[0]!.focus();
+    const shown = () => c.button("Cancel")!.parentElement!.style.visibility !== "hidden";
+    assert.deepEqual([c.radio("Custom").checked, shown()], [true, false]);
+    const [bright, dim] = c.fields();
+    for (const [field, text] of [[bright!, "45"], [dim!, "9"]] as const) {
+      field.focus();
+      field.setSelectionRange(0, 9);
+      await type(text);
+      assert.equal(shown(), true, `${text} typed`);
+      await pointer(c.button("Cancel")!);
+      assert.deepEqual([bright!.value, dim!.value, shown(), c.radio("Custom").checked], ["7", "3", false, true]);
+      assertFocus(c.radio("Custom"));
+    }
+    bright!.focus();
+    bright!.setSelectionRange(1, 1);
+    await type(".");
+    assert.deepEqual([bright!.value, shown()], ["7.", false], "the same distance, typed another way");
+    assert.deepEqual(c.sent, []);
     await press("Enter");
     assert.deepEqual(c.sent, [{ bright: 7, dim: 3 }]);
   });

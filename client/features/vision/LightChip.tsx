@@ -73,6 +73,7 @@ export function LightChoices(props: { light: TokenLight | undefined; onChoose(li
   // A token's light stores only its radii, so which of two presets with the same radii was tapped lives here.
   const [picked, setPicked] = useState<string | null>(null);
   const own = isCustom(light, CARRIED_LIGHTS);
+  const typed = Number(bright) !== (light?.bright ?? 20) || Number(dim) !== (light?.dim ?? 20);
   const chosen = custom ? null : presetOf(light, CARRIED_LIGHTS, picked);
   const follow = () => {
     setCustom(own);
@@ -83,7 +84,7 @@ export function LightChoices(props: { light: TokenLight | undefined; onChoose(li
   // radii alone, since `light` is a new object on every edit of the token.
   const radii = light ? `${light.bright}/${light.dim}` : "";
   useEffect(follow, [radii]);
-  // Cancel goes with the fields it stands beside, and the focus to the light that holds again.
+  // Cancel goes once pressed, and the focus to the light that holds again.
   const back = useRef(false);
   useLayoutEffect(() => {
     if (!back.current) return;
@@ -113,8 +114,8 @@ export function LightChoices(props: { light: TokenLight | undefined; onChoose(li
           <FeetField label="Dim beyond, ft" value={dim} over={String(light?.dim ?? 20)} onChange={setDim} onEnter={apply} />
           <div style={{ display: "flex", gap: theme.space(2) }}>
             <Act onClick={apply}>Set</Act>
-            {/* Custom sends nothing by itself, so there is a way back. With such a light on, Custom is what holds. Its room stays, or the two would fit beside the fields again and Set would leave the finger that pressed it. */}
-            <div style={{ display: "flex", visibility: own ? "hidden" : undefined }}>
+            {/* Neither Custom nor what is typed is sent before Set, so there is a way back from both. Its room stays once it has nothing to put back, or the two would fit beside the fields again and Set would leave the finger that pressed it. */}
+            <div style={{ display: "flex", visibility: own && !typed ? "hidden" : undefined }}>
               <Leave
                 onClick={() => {
                   back.current = true;
