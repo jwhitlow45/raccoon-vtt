@@ -7,11 +7,8 @@ export const OPTION_FOLD = "[data-option-fold]";
 /** One of them by its fold's name. */
 export const optionFold = (name: string) => `[data-option-fold="${name}"]`;
 
-const FOLD_LINE = '[data-kind="openLine"]';
-
-/** The line that folds one, where focus goes: any of them, or the one named. */
-export const OPTION_FOLD_LINE = `${OPTION_FOLD} ${FOLD_LINE}`;
-export const optionFoldLine = (name: string) => `${optionFold(name)} ${FOLD_LINE}`;
+/** The line that folds the one named, where focus goes. */
+export const optionFoldLine = (name: string) => `${optionFold(name)} [data-kind="openLine"]`;
 
 /**
  * A folded part of the Dice panel, one under the other with a line between
