@@ -6,7 +6,7 @@ import { bonusFor, testOf } from "#shared/dice/bonus.ts";
 import { rollReminders } from "#shared/rules/rollReminders.ts";
 import { choiceText } from "#shared/rules/skills.ts";
 import { CONDITIONS } from "#shared/srd/conditions.ts";
-import { Act, ActionRow, Acts, ChooseOne, Go, Leave, Line, Main, Open, OpenLine, TypeAlone } from "../../components/kinds/index.ts";
+import { Act, ActionRow, Acts, ChooseOne, Go, Leave, Line, Main, Open, OpenLine, TypeAlone, type Choice } from "../../components/kinds/index.ts";
 import { atTheEnd, SIGNS } from "../../components/kinds/signs.ts";
 import { Icon } from "../../components/Icon.tsx";
 import { Loading } from "../../components/Loading.tsx";
@@ -17,7 +17,6 @@ import { rises } from "../../components/rowsInPlace.ts";
 import { MarkedText, ProficiencyLabel, spokenProficiency, spokenText } from "../../components/ProficiencyMark.tsx";
 import type { Rect } from "../../components/popoverPlace.ts";
 import { popoverSlot } from "../../components/popoverRules.ts";
-import { Segmented } from "../../components/Segmented.tsx";
 import { SheetGrabber, useGrabberRoom } from "../../components/SheetGrabber.tsx";
 import { dockSummaryButton, RETURN_RANK, sheetFocusSlot, useAlertsSummary, useSheetReturnFocus } from "../../components/sheetFocus.ts";
 import { useBackClose } from "../../lib/backClose.ts";
@@ -1207,11 +1206,11 @@ function CreatureAnswer(props: {
       ) : (
         <>
           {two ? (
-            <Segmented
+            <ChooseOne
               label="Which one you rolled"
               value={choice}
-              grow
-              options={request.test.choices.map((c, i) => choiceOption(i as 0 | 1, choiceText(c), bonuses[i] ?? null, marksTest(testOf(request, i)) ? levelOf(ref, testOf(request, i)) : null))}
+              fill
+              choices={request.test.choices.map((c, i) => choiceOption(i as 0 | 1, choiceText(c), bonuses[i] ?? null, marksTest(testOf(request, i)) ? levelOf(ref, testOf(request, i)) : null))}
               onChange={(i) => {
                 setChoice(i);
                 keep({ choice: i });
@@ -1425,11 +1424,10 @@ function RowName(props: { name: string; request: RollRequest; target: RollTarget
 }
 
 /** One of two choices, "Wisdom (Perception) +5", its words marked where the choice takes a mark, and its name saying so (FL7-R1-08). */
-function choiceOption(value: 0 | 1, words: string, bonus: number | null, level: Proficiency | null): { value: 0 | 1; label: ReactNode; title?: string } {
-  const text = choiceLabel(words, bonus);
-  if (level === null || level === "none") return { value, label: text };
-  // One span, so the option's flex box keeps the space before the bonus, as it does in the plain words.
-  return { value, label: <span><MarkedText text={text} marks={findMarks(text, [{ label: words, level }])} /></span>, title: `${text}${spokenProficiency(level)}` };
+function choiceOption(value: 0 | 1, words: string, bonus: number | null, level: Proficiency | null): Choice<0 | 1> {
+  const label = choiceLabel(words, bonus);
+  if (level === null || level === "none") return { value, label };
+  return { value, label, drawn: <MarkedText text={label} marks={findMarks(label, [{ label: words, level }])} />, title: `${label}${spokenProficiency(level)}` };
 }
 
 /** How far the question stands under Later's top: its first line, 16 px at tight leading, centered on Later's 44 px. */

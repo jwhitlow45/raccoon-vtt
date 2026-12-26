@@ -99,6 +99,8 @@ export function SwitchView<V extends string>(props: { label: string; views: read
 export type Choice<V extends string | number> = {
   value: V;
   label: string;
+  /** The label as it is drawn, where a mark stands on some of its letters. The label itself is still its name, and what its room is counted from. */
+  drawn?: ReactNode;
   icon?: OwnIcon;
   /** The icon with no words, for a meaning everyone knows. `label` is then its name and its tooltip. */
   alone?: boolean;
@@ -219,7 +221,7 @@ function Option<V extends string | number>(props: { choice: Choice<V>; group: st
         />
       )}
       {choice.icon ? <Icon name={choice.icon} size={alone ? "md" : "sm"} /> : null}
-      {alone ? tooltip.tip : <Words>{choice.label}</Words>}
+      {alone ? tooltip.tip : <Words>{choice.drawn ?? choice.label}</Words>}
     </label>
   );
 }

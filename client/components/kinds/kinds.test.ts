@@ -378,6 +378,14 @@ describe("what a control says of its state", () => {
     }
   });
 
+  test("a choice may draw its words with marks on them, and is named by the plain words", () => {
+    const drawn = h("mark", {}, "Wisdom");
+    const marked = html(h(ChooseOne<string>, { label: "Which one", value: "a", choices: [{ value: "a", label: "Wisdom", drawn, title: "Wisdom, proficient" }, { value: "b", label: "Dexterity" }], onChange: go }));
+    assert.match(marked, /<span data-words=""[^>]*><mark>Wisdom<\/mark><\/span>/);
+    assert.match(marked, /aria-label="Wisdom, proficient"/);
+    assert.match(marked, />Dexterity<\/span>/);
+  });
+
   test("ChooseOne may hold nothing, as one shape with no frame, and a pill that only goes out says so", () => {
     const choices = [{ value: "a", label: "Dark" }, { value: "b", label: "Light" }];
     const three = html(h(ChooseOne<string>, { label: "Theme", value: null, choices: [...choices, { value: "c", label: "Auto" }], onChange: go, onClear: go }));
