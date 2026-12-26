@@ -138,6 +138,9 @@ class Seat {
   }
 }
 
+/** The page's animation frames while pu-5 holds them back. */
+type HeldFrames = { rvttRouteUnitsPerFrame?: number; requestAnimationFrame(run: (at: number) => void): number; cancelAnimationFrame(handle: number): void; letFramesRun(): void };
+
 let browser: Browser;
 let dana: Seat;
 let pat: Seat;
@@ -343,7 +346,53 @@ describe("raccoon-vtt a page of another build than the server's", { timeout: 300
     for (const s of seats) assert.equal(await s.noted(), 0);
   });
 
-  test("pu-5. no page logged an error", () => {
+  test("pu-5. a drop still waiting for its route lands though the next drag is refused, and the page then reloads for the next update", async () => {
+    const seats = [dana, pat, tv];
+    const loads = seats.map((s) => s.loads);
+    const bounds = { w: 30, h: 20 };
+    await showCells(dana.page, bounds, [{ x: 8, y: 8 }, { x: 8, y: 5 }, { x: 6, y: 5 }]);
+    const [from, to, thorn] = [await pagePoint(dana.page, bounds, { x: 8.5, y: 8.5 }), await pagePoint(dana.page, bounds, { x: 8.5, y: 5.5 }), await pagePoint(dana.page, bounds, { x: 6.5, y: 5.5 })];
+    const moves = () => dana.socket.sent.filter((f) => f.includes('"t":"token.move')).length;
+    const before = moves();
+    // A walk's search stops at one step a frame (features/movement/boardWork.ts), and no frame comes until this step lets them.
+    await dana.page.evaluate(() => {
+      const g = globalThis as unknown as HeldFrames;
+      const held = new Map<number, (at: number) => void>();
+      const real = [g.requestAnimationFrame, g.cancelAnimationFrame] as const;
+      let last = 0;
+      g.rvttRouteUnitsPerFrame = 1;
+      g.requestAnimationFrame = (run) => (held.set(--last, run), last);
+      g.cancelAnimationFrame = (handle) => void (held.delete(handle) || real[1].call(globalThis, handle));
+      g.letFramesRun = () => {
+        delete g.rvttRouteUnitsPerFrame;
+        [g.requestAnimationFrame, g.cancelAnimationFrame] = real;
+        for (const run of held.values()) real[0].call(globalThis, run);
+      };
+    });
+    await dana.page.mouse.move(from.x, from.y);
+    await dana.page.mouse.down();
+    await dana.page.mouse.move(to.x, to.y, { steps: 12 });
+    await dana.page.mouse.up();
+    await dana.page.waitForTimeout(300);
+    assert.equal(moves(), before, "the drop did not wait for its route, so nothing here is tested");
+    // Space and a drag move the map, so the drag of the token under the press is refused before it starts.
+    await dana.page.keyboard.down("Space");
+    await dana.page.mouse.move(thorn.x, thorn.y);
+    await dana.page.mouse.down();
+    await dana.page.mouse.move(thorn.x + 40, thorn.y + 60, { steps: 6 });
+    await dana.page.mouse.up();
+    await dana.page.keyboard.up("Space");
+    assert.equal(moves(), before);
+    await dana.page.evaluate(() => (globalThis as unknown as HeldFrames).letFramesRun());
+    await waitFor("the Goblin where Dana put it", () => (dana.socket.state?.tokens[run.goblin]?.y === 5 && dana.socket.state.tokens[run.goblin]?.x === 8) || null);
+    assert.equal(moves(), before + 1);
+    assert.deepEqual([dana.socket.state?.tokens[run.thorn]?.x, dana.socket.state?.tokens[run.thorn]?.y], [6, 5], "Thorn was dragged, so the second drag was not refused");
+    await serve(DIST);
+    for (const [i, s] of seats.entries()) await waitFor(`${s.console.label} to reload`, () => s.loads === loads[i]! + 1 || null, 30_000);
+    for (const s of seats) await s.ready();
+  });
+
+  test("pu-6. no page logged an error", () => {
     for (const s of [dana, pat, tv]) assert.deepEqual(s.console.errors, [], s.console.label);
   });
 });
