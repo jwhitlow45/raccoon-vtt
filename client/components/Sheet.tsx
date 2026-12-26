@@ -10,7 +10,7 @@ import { statusBand, theme } from "../lib/theme.ts";
 import { pageDots } from "./HeaderDots.tsx";
 import { askFitsExpand, headerStacks, SHEET_MAX_WIDTH, sheetFoot, sheetKeyboard, sheetRestHeight, sheetTop } from "./sheetCap.ts";
 import { useSheetArrows } from "./SheetGrabber.tsx";
-import { actionsSqueezed, SheetHeader, type HeaderBack } from "./SheetHeader.tsx";
+import { actionsSqueezed, SheetHeader, titleRoom, type HeaderBack } from "./SheetHeader.tsx";
 
 /** Where a sheet stands (docs/design/design-v1-layout-hierarchy.md 4.2): at a phone's foot, on the right of one held sideways, or over the whole screen where that is too short. */
 export type SheetMode = "bottom" | "side" | "full";
@@ -198,7 +198,8 @@ export function Sheet(props: {
   // Filled, the sheet has the height for a second row of buttons. With the keyboard up it has not.
   const actionsBelow = filled && view === null && actionsSqueezed(props.headerWidth, actionCount);
   const inRow = actionsBelow ? 0 : actionCount;
-  const stacked = headerStacks({ width: props.headerWidth, buttons: (back ? 1 : 0) + (subpage?.menu ? 1 : 0) + (onHide ? 1 : 0) + (canExpand ? 1 : 0) + 1 + inRow, actions: inRow > 0 });
+  const others = (back ? 1 : 0) + (subpage?.menu ? 1 : 0) + (onHide ? 1 : 0) + (canExpand ? 1 : 0) + 1;
+  const stacked = headerStacks({ width: props.headerWidth, buttons: others + inRow, actions: inRow > 0 });
   const expandShown = canExpand && (!back?.armed || askFitsExpand(props.headerWidth));
   const insetTop = sheetTop(inset.top, keyboard);
   const insetBottom = sheetFoot(inset.bottom, keyboard);
@@ -296,6 +297,7 @@ export function Sheet(props: {
           actions={props.actions}
           dots={pageDots(subpage)}
           actionsBelow={actionsBelow}
+          titleRoom={inRow > 0 ? titleRoom(props.headerWidth, others, inRow) : undefined}
           onClose={props.onClose}
           closeLabel={`Close ${props.title}`}
           onHide={onHide}

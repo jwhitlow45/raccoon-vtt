@@ -32,6 +32,8 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  * - 9: a creature's state goes under its name before a word of the name
  *   breaks, for the DM and for a player, and the header is no taller for it
  *   at 100%.
+ * - 10: on a full-height phone the panel's title stays whole beside the
+ *   dock's button, which shortens the creature's name.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus one hundred and four, one
  * file after another. The other environment variables are the smoke run's
@@ -604,6 +606,40 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
     } finally {
       for (const { character } of heroes) await ops.send({ t: "character.delete", characterId: character } as never);
       await pat.close();
+    }
+  });
+
+  test("fe10token-10. on a full-height phone the title Token stays whole beside the dock's button, which shortens the name it shows and still says all of it", async () => {
+    const name = "Bramble Thistledown";
+    const hero = { name, at: { x: 2, y: 2 }, id: uuidv7() };
+    await ops.send({ t: "token.create", token: { id: hero.id, sceneId: run.sceneId, size: "medium", visibility: "all", ...hero.at, disposition: "ally", kind: "npc", name, actor: { inline: actor({}) } } } as never);
+    try {
+      for (const size of [PHONE, { width: 320, height: 568 }]) {
+        const page = await onPhone(size, 1);
+        await tapCard(page, hero);
+        await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).tap();
+        await page.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Token/ }).tap();
+        const sheet = page.locator("dialog[data-rvtt-sheet]");
+        await sheet.locator("[data-creature-header]").waitFor();
+        await page.waitForTimeout(PAST);
+        await button(sheet, "Expand sheet").tap();
+        const chip = button(sheet, `Show ${name} actions`);
+        await chip.waitFor();
+        await page.waitForTimeout(400);
+        const title = await sheet.getByRole("heading", { name: "Token", exact: true }).evaluate((el) => {
+          const { scrollWidth, clientWidth } = el as unknown as { scrollWidth: number; clientWidth: number };
+          return { needs: scrollWidth, has: clientWidth };
+        });
+        assert.ok(title.needs <= title.has, `${size.width} px: Token needs ${title.needs} px and has ${title.has}`);
+        const [box, close] = [(await chip.boundingBox())!, (await button(sheet, "Close Token").boundingBox())!];
+        assert.ok(box.width >= 109, `${size.width} px: the dock's button is ${box.width} px wide`);
+        assert.ok(close.x + close.width <= size.width, `${size.width} px: Close ends at ${close.x + close.width}`);
+        assert.deepEqual(alignmentLines(await measureAlignment(sheet.locator("header").first()), `${size.width} px`), []);
+        await shots.take(page, `fe10token-title-${size.width}`);
+        await page.context().close();
+      }
+    } finally {
+      await ops.send({ t: "token.delete", tokenId: hero.id } as never);
     }
   });
 

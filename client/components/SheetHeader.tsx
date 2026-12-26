@@ -1,4 +1,5 @@
 import { useId, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from "react";
+import { measureWords } from "../canvas/measureText.ts";
 import { VISUALLY_HIDDEN } from "../lib/a11y.ts";
 import { ASKS } from "../lib/doubleTap.ts";
 import { GRAB_ATTR, GRAB_STYLE, type SheetControls } from "../lib/sheetSwipe.ts";
@@ -51,7 +52,8 @@ const WRAPPED_TITLE = { overflow: "visible", whiteSpace: "normal", overflowWrap:
  *
  * `actions` sit between the title and the close button, such as the
  * folded token bar and the alerts summary when the dock has no room
- * (3.2.1). The title then shrinks first, and the row's side padding halves,
+ * (3.2.1). A short title then stays whole while those can spare the room
+ * (`titleRoom`), and else it shrinks first. The row's side padding halves,
  * so Back, the title's few letters, both actions and the close fit a
  * 320 px phone at 130%: 240 layout px, where the sheet has 244. With
  * Expand sheet there too, a sheet that fills the screen gives them a row
@@ -85,6 +87,8 @@ export function SheetHeader(props: {
    * room from them there, so the body never jumps.
    */
   actionsBelow?: boolean;
+  /** The px a title in words may take before the actions beside it shrink no further (titleRoom). Without it the title shrinks first. */
+  titleRoom?: number;
   /** `pressedAt` is the press's own time, for a dialog that asks before it closes. */
   onClose?(pressedAt: number): void;
   /** The close button's name. "Close" and the title by default, so every close a test or a screen reader meets starts with "Close". */
@@ -174,6 +178,7 @@ export function SheetHeader(props: {
       hidden={asking}
       style={{
         ...TITLE_STYLE,
+        ...(stacked || props.titleRoom === undefined || typeof props.title !== "string" ? null : { minWidth: titleLeast(props.title, props.titleRoom, back ? 0 : theme.space(2)) }),
         paddingLeft: back && !stacked ? 0 : theme.space(2),
         fontSize: props.compact ? theme.font.input : theme.font.heading,
         fontWeight: theme.weight.bold,
@@ -268,6 +273,28 @@ export function actionsSqueezed(width: number, count: number): boolean {
   if (count === 0) return false;
   const others = 3 * theme.touch + TITLE_STYLE.minWidth + (3 + count) * theme.space(1) + 2 * theme.space(1);
   return width - others < (count === 1 ? ACTION_READS : BOTH_READ);
+}
+
+/** The dock's button beside a title that keeps its words: the arrow and "Goblin 1" whole. Both buttons share as much. */
+const ACTION_LEAST = 110;
+
+/**
+ * The px a header's one row `width` px across can give the title's words:
+ * what is left beside its `others`, the 44 px buttons, once `count` of the
+ * dock's buttons keep ACTION_LEAST. The button names the creature in full to
+ * a screen reader and the map shows it, while "To..." names no panel.
+ */
+export function titleRoom(width: number, others: number, count: number): number {
+  return width - 2 * theme.space(1) - others * theme.touch - (others + count) * theme.space(1) - ACTION_LEAST;
+}
+
+/** What a panel's name takes at most, "Compendium". A creature's longer one gives way to the actions past this. */
+const TITLE_WHOLE = 120;
+
+/** The least width of a title beside the actions, with the `pad` before its words. */
+function titleLeast(words: string, room: number, pad: number): number {
+  const whole = Math.ceil(measureWords(words, theme.font.heading, theme.weight.bold)) + 1;
+  return Math.max(TITLE_STYLE.minWidth, Math.min(pad + Math.min(whole, TITLE_WHOLE), room));
 }
 
 /** A pane's frame pads its top by this much above its header (builder/labelPaneFrame.ts), and a pane's 48 px header row centers its 44 px buttons under that. */

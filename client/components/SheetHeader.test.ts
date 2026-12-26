@@ -11,7 +11,7 @@ import { describe, test } from "node:test";
 
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { actionsSqueezed, HideButton, PaneHeader, SheetHeader } = await import("./SheetHeader.tsx");
+const { actionsSqueezed, HideButton, PaneHeader, SheetHeader, titleRoom } = await import("./SheetHeader.tsx");
 const { Icon } = await import("./Icon.tsx");
 
 const svg = (markup: string) => /<svg[\s\S]*?<\/svg>/.exec(markup)?.[0] ?? "";
@@ -103,6 +103,19 @@ describe("a sheet header's actions", () => {
     assert.equal(actionsSqueezed(200, 0), false);
     assert.deepEqual([actionsSqueezed(480, 2), actionsSqueezed(479, 2)], [false, true]);
     assert.deepEqual([actionsSqueezed(314, 1), actionsSqueezed(313, 1)], [false, true]);
+  });
+
+  test("leave a panel's title whole while the dock's button keeps 110 px, and a creature's long name shares the row with it", () => {
+    const least = (title: string, room?: number, more: Record<string, unknown> = {}) => Number(/<h2[^>]*min-width:(\d+)px/.exec(header({ title, titleRoom: room, ...more }))?.[1]);
+    // Back, Expand sheet and Close beside one button, on phones 390 and 320 px wide.
+    assert.deepEqual([titleRoom(390, 3, 1), titleRoom(320, 3, 1)], [124, 54]);
+    // With no page to measure on, a letter counts as 0.58 of its height.
+    assert.equal(least("Token", 124), 54);
+    assert.equal(least("Token", 124, { back: null }), 62, "with its indent");
+    assert.equal(least("Token", 30), 40, "a few letters at least");
+    assert.equal(least("Bramble Thistledown", 124), 120);
+    assert.equal(least("Bramble Thistledown", 300), 120);
+    assert.equal(least("Token"), 40, "without the dock's buttons in its row");
   });
 });
 
