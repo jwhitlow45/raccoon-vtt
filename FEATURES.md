@@ -1594,7 +1594,7 @@ A scene can have weather over its map: rain, snow, fog, falling leaves, ash or s
   - An encounter deleted while its editor is open stays in the editor, and saving makes it again.
   - A screen reader hears each of these messages as it appears.
 - The editor stays open until the DM presses its back button. Another panel's tab, or closing the sheet on a phone, keeps the encounter as it was left, saved or not, with Placement's checkboxes.
-  - With unsaved changes, the back button asks "Discard changes?" first, and a second tap leaves.
+  - With unsaved changes, the back button asks "Discard changes?" first, and a second tap leaves. Escape takes the question back and stays.
   - Leave room asks first too: "Your encounter has changes you haven't saved. Leave anyway? You lose the changes." Pressing the row again only keeps the question. Reloading the page also loses them.
   - Hidden in Features, Encounters keeps it for when it shows again, and then neither Leave room nor an update's reload waits for it. A DM made a player loses it.
 
@@ -1900,7 +1900,7 @@ The DM asks players for a saving throw or an ability check, and each player roll
     - Once a player plays the character the switch goes and the mark stays, so the character is still in the party if that player leaves.
     - What the character showed players stays shown after the DM takes it out of the party. A mark that would open a floor says so beside the control: "Players haven't reached Attic. Thorn stands there, so this opens it to them." While the DM looks at another scene, it reads "Players are on Tower. If Thorn stands on a floor there they haven't reached, this opens it to them."
   - A player who plays one character opens straight onto its page, until they go back to the list, which then stays until they leave the room or reload the page.
-  - New character, Add a companion and a character's stat blocks open as pages too, with Back in the header. The two forms have Cancel at their foot, and a form with something typed in asks before Back or Cancel throws it away. Back asks "Discard changes?" in its own place, and Cancel asks "Throw away your changes?" in the row at the foot, with Keep editing and Discard. One press brings up one question.
+  - New character, Add a companion and a character's stat blocks open as pages too, with Back in the header. The two forms have Cancel at their foot, and a form with something typed in asks before Back or Cancel throws it away. Escape takes the question back and closes nothing. Back asks "Discard changes?" in its own place, and Cancel asks "Throw away your changes?" in the row at the foot, with Keep editing and Discard. One press brings up one question.
   - The DM and a player can edit one character's stat block at the same time. A Save writes only what its own editor added, changed or removed, and keeps the rest as it is by then: each ability score, proficient save, skill, typed bonus, defense, weapon, spell and other roll by itself. When both changed the same one, the later Save's version stays. When both added the same roll, as two people who read in one D&D Beyond character do, it is there once.
   - The editor opened again while your last Save of that stat block is on its way says "Saving…", then shows its fields. With no connection it opens without that Save, and says so. The Save goes in once the connection is back.
   - New character takes a level, which sets the Proficiency Bonus and can be left empty. Saving classes later sets the level to their sum.
