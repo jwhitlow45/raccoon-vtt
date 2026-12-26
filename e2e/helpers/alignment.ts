@@ -1211,10 +1211,10 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
     return by(el) + (around && around.children.length === 1 && !paints(around) ? by(around) : 0);
   }
 
-  /** An element's box, without what an unpainted control's negative margins lay over the lines above and below its own (client/panels/LogPanel.tsx ROW_ACT). */
+  /** An element's box, without what an unpainted control's negative margins lay over the lines above and below its own (client/panels/LogPanel.tsx ROW_ACT), whether it has them itself or the box around it does (client/pages/Home.tsx HomeHeader). */
   function boxInLine(el: DomElement): Box {
     const r = rectOf(el);
-    if (!el.matches(INTERACTIVE) || paints(el)) return r;
+    if (!el.matches(INTERACTIVE) && !el.matches("[data-page-end]") || paints(el)) return r;
     return { ...r, t: r.t + hung(el, "margin-top"), b: r.b - hung(el, "margin-bottom") };
   }
 
