@@ -122,7 +122,7 @@ test("every editor that asks closes by Discard alone: Escape, the cross and Back
     assert.match(text, /useAskedClose\(|= useDiscard\(/, file);
     assert.doesNotMatch(text, /onClose=\{leave\}/, file);
     // Its words name no change, so an edit under it ends the question: here, or in the AskRow that says it is about the draft (kinds/Remove.tsx useEndsUnseen).
-    assert.match(text, /= useDiscard\(|<AskRow about=\{aboutOf\(draft\b/, `${file}: an edit ends the question`);
+    assert.match(text, /= useDiscard\(|<AskRow about=\{aboutOf\((state\.)?draft\b/, `${file}: an edit ends the question`);
   }
 });
 
