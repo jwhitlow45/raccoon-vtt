@@ -874,7 +874,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
           ) : null}
         </>
       ) : null}
-      {/* The end of the page stays in view while it scrolls, so the count, the first row and Apply share a 130% phone's sheet (5.8, Appendix D). */}
+      {/* The end of the page stays in view while it scrolls, so the count, the first row and Apply share a phone's sheet (5.8, Appendix D), at 130% on a small one once it is expanded. */}
       <Foot line={confirmDiscard && discards ? undefined : says}>
         {confirmDiscard && discards ? (
           <RemoveStep about={discardAbout(shown)} lost={discardQuestion(shown, view?.tokens)} leave="Keep it" onLeave={() => setConfirmDiscard(false)} onRemove={close}>

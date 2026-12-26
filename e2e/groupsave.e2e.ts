@@ -452,7 +452,7 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     assert.equal(await sheet.getByRole("radiogroup", { name: "Bree: fail, pass or skip" }).getByRole("radio", { checked: true }).count(), 0, "no mark of the DM's");
   });
 
-  test("4. 5d6 fire + 5d6 radiant rolls in one line, the rolled page shows Apply in view at 130%, and Apply hurts each by its save in one step that the players see", async () => {
+  test("4. 5d6 fire + 5d6 radiant rolls in one line, the rolled page shows Apply in view at 130% in an expanded sheet, and Apply hurts each by its save in one step that the players see", async () => {
     const sheet = diceSheet(dm);
     const outcome = sheet.getByRole("group", { name: "Outcome" });
     if ((await outcome.count()) === 0) await sheet.getByRole("button", { name: "Edit", exact: true }).tap();
@@ -471,7 +471,11 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     const apply = sheet.getByRole("button", { name: /^Apply: / });
     await apply.waitFor();
     await damage.blur();
-    // With the sheet at its top, the rows' count, the first row's name and Apply in the foot show with no scroll (5.8).
+    // At its resting height the sheet is too short here for a foot with 200 px of rows over it, so Apply stands at the page's end. Expanded, with the sheet at its top, the rows' count, the first row's name and Apply in the foot show with no scroll (5.8).
+    assert.equal(await wholeInReach(apply), false, "the foot covers rows of a sheet at its resting height");
+    const resting = await sheetView(dm);
+    await sheet.getByRole("button", { name: "Expand sheet", exact: true }).tap();
+    await waitFor("the sheet to fill the screen", async () => ((await sheetView(dm)).top < resting.top - 50 ? true : null));
     const creatures = sheet.getByRole("group", { name: "Creatures" });
     await creatures.evaluate((el) => (el as unknown as { scrollIntoView(o: { block: string }): void }).scrollIntoView({ block: "start" }));
     const shown = await sheetView(dm);
@@ -484,6 +488,7 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     }
     assert.ok(await wholeInReach(apply), "Apply is not in view on the rolled page");
     await shots.take(dm, "groupsave-rolled-130");
+    await sheet.getByRole("button", { name: "Expand sheet", exact: true }).tap();
 
     const hpBefore = hpLines(playerSocket.state?.log).length;
     await apply.tap();
