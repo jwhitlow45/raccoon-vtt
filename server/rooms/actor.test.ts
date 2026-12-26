@@ -239,10 +239,10 @@ async function sendWithHistory(actor: RoomActor, conn: Connection, n: number, ra
 }
 
 /** A socket stand-in that keeps what the actor sends. */
-function connect(actor: RoomActor, who: Member, role: "dm" | "player" = "dm"): { conn: Connection; sent: ServerMessage[] } {
+function connect(actor: RoomActor, who: Member, role: "dm" | "player" = "dm", now?: () => number): { conn: Connection; sent: ServerMessage[] } {
   const sent: ServerMessage[] = [];
   const socket = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => sent.push(JSON.parse(text) as ServerMessage), close: () => undefined, terminate: () => undefined };
-  const conn = new Connection(socket as never, { sessionId: uuidv7(), roomId: ROOM, memberId: who.id, role }, "203.0.113.9");
+  const conn = new Connection(socket as never, { sessionId: uuidv7(), roomId: ROOM, memberId: who.id, role }, "203.0.113.9", { now });
   actor.attach(conn);
   delivered.set(conn, sent);
   return { conn, sent };
@@ -2236,12 +2236,15 @@ describe("a walk on the scene where traps go off runs the steps of the batch sta
       const commits: number[] = [];
       db.hooks.commit = () => commits.push(db.storedOps.length);
       const base = deps(db);
+      // The rates' clock stands still, so what is spent stays spent however slow the machine.
+      const at = Date.now();
+      const now = () => at;
       // A slow batch, so a commit before its timer is the walk's. The room's rate, one a second with a burst of two, is spent by two ops.
-      const actor = await RoomActor.load({ ...base, options: { ...base.options, batchMs: 400, ...(rate === "room's" ? { roomOpsPerSec: 1 } : {}) } });
+      const actor = await RoomActor.load({ ...base, options: { ...base.options, now, batchMs: 400, ...(rate === "room's" ? { roomOpsPerSec: 1 } : {}) } });
       assert.ok(actor);
       try {
-        const table = connect(actor, dm);
-        const laptop = connect(actor, dm);
+        const table = connect(actor, dm, "dm", now);
+        const laptop = connect(actor, dm, "dm", now);
         await hello(actor, table.conn, { clientId: "c1", resumeFrom: 1 });
         await hello(actor, laptop.conn, { clientId: "c2", resumeFrom: 1 });
         // The batch timer is the only mocked one, from here on, so it fires only when the test moves it.
