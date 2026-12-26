@@ -85,7 +85,7 @@ describe("Bring everyone here sends the middle of the DM's clear map", () => {
 });
 
 describe("Follow me sends as this screen moves, and at nothing else", () => {
-  const now: Sent = { sceneId: "s1", camera: { x: 10, y: 20, scale: 40 }, view: TOP_DOWN, unmoved: false, whole: false };
+  const now: Sent = { sceneId: "s1", camera: { x: 10, y: 20, scale: 40 }, view: TOP_DOWN, unmoved: false, whole: false, again: 0 };
   const same = (): Sent => ({ ...now, camera: { ...now.camera } });
   const sends = (over: Partial<Parameters<typeof followSends>[0]> = {}) => followSends({ on: true, open: true, now, sent: same(), ...over });
 
@@ -139,7 +139,7 @@ describe("Follow me sends as this screen moves, and at nothing else", () => {
 });
 
 describe("a page owes the players its view only for what its own DM did", () => {
-  const now: Sent = { sceneId: "s1", camera: { x: 10, y: 20, scale: 40 }, view: TOP_DOWN, unmoved: false, whole: false };
+  const now: Sent = { sceneId: "s1", camera: { x: 10, y: 20, scale: 40 }, view: TOP_DOWN, unmoved: false, whole: false, again: 0 };
   const live = { camera: now.camera, viewport: { width: 1200, height: 800 }, view: TOP_DOWN, unmoved: false };
 
   test("a page that opens or reloads owes nothing, nor does a map that comes back on its scene, and one that opens another scene does", () => {

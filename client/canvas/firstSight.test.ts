@@ -10,7 +10,7 @@ import { cameraAt, cameraForView, heldCamera, keepInView, sceneMinScale, screenT
 import { CameraGesture, TAP_SLOP_PX, type Grip } from "../lib/gestures.ts";
 import type { ViewToken } from "../lib/scene.ts";
 import { groundAtMiddle, isometric, pickWalk, surfaceAt, TOP_DOWN, toView, toWorld, viewBox, type View } from "../lib/view.ts";
-import { focusFromStage, focusSent } from "../features/dm/camera.ts";
+import { focusSent, followSends, type Sent } from "../features/dm/camera.ts";
 import { viewEvent } from "../features/dm/tableDisplay.ts";
 import { followCamera } from "../features/display/logic.ts";
 import { findTokenCamera, tokenTarget } from "../features/find/findToken.ts";
@@ -284,8 +284,21 @@ class Page {
       first: () => ({ fit: this.#first(this.#sight(true), true), bars: this.bars }),
     });
     this.#spot.at = sent?.spot ?? null;
-    this.#own.sends(sent);
+    if (sent) this.#own.sends(sent);
     return sent;
+  }
+
+  /** Look here at a spot of this floor, and the zoom it goes out at (features/pings/lookHere.ts). */
+  looks(at: Point): number {
+    const zoom = Math.max(24, this.others.scale);
+    this.#own.looks(this.floor, at, zoom);
+    return zoom;
+  }
+
+  /** What Follow me goes by to send (features/dm/CameraLayer.tsx). */
+  get sent(): Sent {
+    const { floor, live, stood, unmoved, whole, again } = this.#own.read(this.#place());
+    return { sceneId: floor, camera: stood, view: live.view, unmoved, whole, again };
   }
 
   /** Has the next view that goes out worked out anew. */
@@ -554,7 +567,7 @@ class Page {
       this.#fitted.current = this.#open();
       this.#put(this.#fitted.current, "fits");
     }
-    if (!this.shared && this.#wasShared) this.#own.sends(null);
+    if (!this.shared && this.#wasShared) this.#own.forgets();
     this.#wasShared = this.shared;
   }
 }
@@ -1730,6 +1743,79 @@ test("whatever the DM and this app do in turn, a hand's move takes the others to
     }
   }
   for (const [what, least] of Object.entries({ zooms: 30_000, middles: 20_000, past: 1000, alike: 100, raised: 500, looks: 800, further: 1500, unshared: 15_000, first: 1500, opened: 1000, held: 300, whole: 800, nothing: 800, slips: 5, brought: 1000 })) assert.ok(seen[what as keyof typeof seen] > least, `${what}: ${JSON.stringify(seen)}`);
+});
+
+type Has = { x: number; y: number; zoom: number } | "whole" | null;
+
+test("the players who follow stand where a zoom finds them, on a spot of Look here too, and with all of the floor, or nothing of this page's, a zoom moves nobody until the DM shares the map", () => {
+  const seen = { place: 0, look: 0, whole: 0, nothing: 0, own: 0, again: 0, drag: 0 };
+  for (let seed = 1; seed <= 3000; seed++) {
+    const r = rng(seed);
+    const state = { ...table(r, chance(r, 0.5)), openFloors: { upper: { sceneId: "upper", rev: 0 } } };
+    const dm = new Page({ ...state, tokens: { ...state.tokens, lurker: token("lurker", { ...spot(r), sceneId: "ground", visibility: "dm" }) } }, true, pick(r, SIZES), pick(r, [TOP_DOWN, isometric(0), isometric(2)]));
+    /** What the players have: a place, all of the floor, or nothing of this page's. A page that has just loaded counts what it opens on as sent. */
+    let has: Has = null;
+    let sent: Sent | null = chance(r, 0.5) ? dm.sent : null;
+    const follow = () => {
+      if (dm.sent.sceneId !== dm.floor || !followSends({ on: true, open: true, now: dm.sent, sent })) return;
+      const out = dm.out();
+      if (!out) return;
+      [has, sent] = [out.whole ? "whole" : focusSent(out), dm.sent];
+    };
+    follow();
+    const trail: string[] = [];
+    let looked = false;
+    for (let i = 0; i < 12; i++) {
+      const how = pick(r, ["wheel", "wheel", "wheel", "wheel", "key", "look", "look", "turn", "turn", "pane", "fit", "fit", "drag", "view", "floor"] as const);
+      trail.push(how);
+      const what = `seed ${seed}: ${trail.join()}`;
+      const [factor, at, next] = [pick(r, [0.8, 1.25, 1.5]), { x: int(r, 40, dm.size.width - 40), y: int(r, 100, dm.size.height - 100) }, spot(r)];
+      const had = has as Has;
+      const [zoomed, mine] = [dm.camera.scale, dm.held || !dm.stand.moved];
+      if (how === "wheel") dm.wheel(factor, at);
+      if (how === "key") dm.key(factor);
+      if (how === "look") {
+        has = { ...next, zoom: dm.looks(next) };
+        looked = true;
+        follow();
+        assert.deepEqual(has, { ...next, zoom: (has as { zoom: number }).zoom }, `${what}: Look here moves them, and this map sends nothing`);
+        continue;
+      }
+      if (how === "turn") dm.turn("lurker");
+      if (how === "pane") dm.pane(next);
+      if (how === "fit") dm.fitWhole();
+      if (how === "drag") dm.fingers([{ x: 200, y: 300 }], [{ x: 230, y: 310 }]);
+      if (how === "view") dm.view = pick(r, [TOP_DOWN, isometric(0), isometric(1)]);
+      if (how === "floor") for (const floor of ["upper", "ground"] as const) [dm.floor, dm.floorBy, dm.now] = [floor, "app", dm.now + 60_000], dm.commit();
+      dm.commit();
+      follow();
+      const now = has as Has;
+      if (how === "fit") {
+        assert.equal(now, "whole", what);
+        if (looked) seen.again++;
+      }
+      if (how === "drag" && dm.sent.whole === false) {
+        assert.ok(now && now !== "whole", what);
+        if (had && had !== "whole" && !dm.held && dm.onScene) assert.ok(Math.hypot(now.x - dm.middle().x, now.y - dm.middle().y) < 1e-6, `${what}: the DM's own map again`);
+        seen.drag++;
+      }
+      if (how === "turn" || how === "pane") assert.deepEqual(now, had, what);
+      if ((how === "wheel" || how === "key") && dm.camera.scale !== zoomed) {
+        if (!mine) seen.own++;
+        else if (had === null || had === "whole") {
+          assert.equal(now, had, what);
+          seen[had ?? "nothing"]++;
+        } else {
+          assert.ok(now && now !== "whole" && Math.hypot(now.x - had.x, now.y - had.y) < 1e-6, `${what}: from ${JSON.stringify(had)} to ${JSON.stringify(now)}`);
+          // Up to the end of a zoom.
+          if (factor > 1 && had.zoom * factor < 100) assert.ok(Math.abs(now.zoom / had.zoom / factor - 1) < 1e-6, `${what}: from ${had.zoom} to ${now.zoom} px`);
+          seen[looked ? "look" : "place"]++;
+        }
+      }
+      if (now !== had) looked = false;
+    }
+  }
+  for (const [what, least] of Object.entries({ place: 500, look: 500, whole: 300, nothing: 300, own: 300, again: 300, drag: 500 })) assert.ok(seen[what as keyof typeof seen] > least, `${what}: ${JSON.stringify(seen)}`);
 });
 
 test("Fit the map or a scene's saved view, and every hand after it, send one place and one zoom, or all of the floor, whether a hill that only the DM knows of stands at the back, in the middle or nowhere", () => {

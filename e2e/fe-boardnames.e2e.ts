@@ -5,7 +5,7 @@ import { after, before, describe, test } from "node:test";
 import type { BrowserContext, Page } from "playwright-core";
 import { screenToView } from "../client/lib/camera.ts";
 import { flatHeights, isometric, pickWalk, toView, toWorld } from "../client/lib/view.ts";
-import { mapCanvasBox, openSideTab, pickTool, readCamera, restingCamera, waitFor } from "./harness.ts";
+import { mapCanvasBox, openSideTab, pickTool, pressOption, readCamera, restingCamera, waitFor } from "./harness.ts";
 import { outlinerRow } from "./helpers/outliner.ts";
 import { actor, assertNoConsoleErrors, browser, chrome, closeAll, createRoom, dm, dmContext, dmSocket, openBrowsers, ops, player, playerCdp, playerSocket, run, server, setUp, shots, sidePanelChoice, type Rect } from "./bardockRoom.ts";
 import { openView, shownFloor } from "./helpers/viewMenu.ts";
@@ -1051,6 +1051,22 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
       near(zoomed.x, taken.x, 0.05, "the players' place after the zoom, across");
       near(zoomed.y, taken.y, 0.05, "the players' place after the zoom, down");
       assert.ok(zoomed.zoom! > taken.zoom!, "and their zoom");
+      // Look here takes them to a spot, where the next zoom finds them.
+      await pickTool(dm, "Ping");
+      await pressOption(dm, "Ping", "Look here");
+      await dm.waitForTimeout(400);
+      from = dmSocket.sent.length;
+      await dm.mouse.click(480, 420);
+      const looks = await waitFor("Look here", () => sentSince(from).at(-1) ?? null);
+      assert.ok(Math.hypot(looks.x - taken.x, looks.y - taken.y) > 3, "another spot");
+      from = dmSocket.sent.length;
+      await dm.mouse.wheel(0, -60);
+      const there = await waitFor("the zoom after it", () => sentSince(from).at(-1) ?? null);
+      near(there.x, looks.x, 0.05, "the spot after the zoom, across");
+      near(there.y, looks.y, 0.05, "the spot after the zoom, down");
+      assert.ok(there.zoom! > looks.zoom!, "and closer");
+      await pressOption(dm, "Ping", "Look here");
+      await pickTool(dm, "Select");
     } finally {
       await sidePanelChoice(dm, null);
       await followTurn(false);

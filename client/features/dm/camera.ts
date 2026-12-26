@@ -82,8 +82,8 @@ export function focusSent({ live, at, whole }: { live: Live; at: Point; whole: b
   return { x: at.x, y: at.y, zoom: whole ? WHOLE_FLOOR : live.camera.scale };
 }
 
-/** The camera and view a focus event last went out for, on which floor (null for none of the scene shown), whether a hand had moved the map by then, and whether it was all of the floor (canvas/ownView.ts). */
-export type Sent = { sceneId: string | null; camera: Camera; view: View; unmoved: boolean; whole: boolean };
+/** The camera and view a focus event last went out for, on which floor (null for none of the scene shown), whether a hand had moved the map by then, whether it was all of the floor, and how often the map had been shared again after Look here (canvas/ownView.ts). */
+export type Sent = { sceneId: string | null; camera: Camera; view: View; unmoved: boolean; whole: boolean; again: number };
 
 /**
  * Whether Follow me sends now. Every event moves each player's map, even
@@ -103,7 +103,7 @@ export type Sent = { sceneId: string | null; camera: Camera; view: View; unmoved
 export function followSends(a: { on: boolean; open: boolean; now: Sent; sent: Sent | null }): boolean {
   if (!a.on || !a.open) return false;
   const { now, sent } = a;
-  if (sent === null || sent.sceneId !== now.sceneId || sent.unmoved !== now.unmoved || sent.whole !== now.whole || !sameView(sent.view, now.view)) return true;
+  if (sent === null || sent.sceneId !== now.sceneId || sent.unmoved !== now.unmoved || sent.whole !== now.whole || sent.again !== now.again || !sameView(sent.view, now.view)) return true;
   return !sameCamera(sent.camera, now.camera);
 }
 

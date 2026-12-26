@@ -1267,8 +1267,13 @@ export function MapStage(props: {
     const own = ownView.read(placeRef.current(now));
     if (own.floor !== scene.id) return null;
     const out = goesOut({ ...players, ...own, first: () => ({ fit: firstSentRef.current(own.live.viewport), bars: insetsRef.current }) });
-    if (players.all) ownView.sends(out);
+    if (out && players.all) ownView.sends(out);
     return out;
+  };
+  /** Look here moves the players' maps with nobody following this one too, and then they are not this map's to zoom. */
+  const looksRef = useRef<(to: { x: number; y: number; zoom: number }) => void>(null!);
+  looksRef.current = ({ x, y, zoom }) => {
+    if (shared) ownView.looks(scene.id, { x, y }, zoom);
   };
   // Before the camera layer's own effects, which send (features/dm/CameraLayer.tsx).
   useLayoutEffect(() => {
@@ -1290,14 +1295,17 @@ export function MapStage(props: {
       const camera = pendingCamRef.current ?? camRef.current;
       return camera ? gestureRef.current.others(camera).scale : 0;
     };
+    const looks = (to: { x: number; y: number; zoom: number }) => looksRef.current(to);
     slot.goesOut = out;
     slot.own = own;
     slot.zoom = zoom;
+    slot.looks = looks;
     slot.brings = brings;
     return () => {
       if (slot.goesOut === out) slot.goesOut = null;
       if (slot.own === own) slot.own = null;
       if (slot.zoom === zoom) slot.zoom = null;
+      if (slot.looks === looks) slot.looks = null;
       if (slot.brings === brings) slot.brings = null;
     };
   }, [scope]);
@@ -1321,7 +1329,7 @@ export function MapStage(props: {
   }, [shared]);
   // Players who come to follow have nothing of this map's yet, whatever it sent before, and one that nobody follows is nobody's.
   useLayoutEffect(() => {
-    if (followedByPlayers || !shared) ownView.sends(null);
+    if (followedByPlayers || !shared) ownView.forgets();
   }, [ownView, followedByPlayers, shared]);
   const arrivedRef = useRef<(fit: Fit) => boolean>(null!);
   arrivedRef.current = (fit) => fit.first?.opened.waits === true && !opensOn(firstSightRef.current(), opensRef.current()).waits;

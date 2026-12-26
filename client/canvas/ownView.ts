@@ -13,9 +13,12 @@ export type Place = { floor: string; live: Live; clear(window: boolean): Insets 
  * on flat ground in the middle of it, whether no hand has moved it since the
  * scene opened, and whether it is all of the floor. `zoom` is one that a hand
  * has asked for and that no place has gone out at yet, or null. `live` has it
- * and `stood`, by which a sender tells a move, does not (grips).
+ * and `stood`, by which a sender tells a move, does not (grips). `again`
+ * counts the hands and presses that shared the map after Look here had sent
+ * the others elsewhere, since one can leave all of the rest as it was, as a
+ * second Fit the map does.
  */
-export type Standing = { floor: string | null; live: Live; stood: Camera; middle(): Point; unmoved: boolean; whole: boolean; zoom: number | null };
+export type Standing = { floor: string | null; live: Live; stood: Camera; middle(): Point; unmoved: boolean; whole: boolean; zoom: number | null; again: number };
 
 /**
  * A camera this app works out, for a fit, a saved view or a token to show:
@@ -80,6 +83,9 @@ export class OwnView {
   #whole = false;
   /** The zoom that a hand has come to for the others while they had no place to zoom at. The next one goes out at it. */
   #zoom: number | null = null;
+  /** The spot and the zoom Look here sent the others to, until anything of this map goes out. */
+  #told: { floor: string; at: Point; zoom: number } | null = null;
+  #again = 0;
 
   /**
    * The camera is about to be set to `to`, by something that moves the
@@ -99,19 +105,33 @@ export class OwnView {
     this.#left = this.#zoom = null;
     this.#out = "cam" in to && by !== "opens" && !sameCamera(to.cam, to.out) ? to.out : null;
     if (by === "fits") return;
-    this.#spot = null;
+    if (this.#told) this.#again++;
+    this.#spot = this.#told = null;
     this.#byHand = by === "hand";
     this.#whole = this.#byHand && "cam" in to && to.whole === true;
     if (alone) this.#left = { floor: null, camera: this.goes("cam" in to ? to.cam : to), screen: null };
   }
 
-  /** What every screen that follows this map has now: a place, all of the floor, or nothing of this page's (null). */
-  sends(out: { at: Point; whole: boolean } | null): void {
-    this.#spot = out && !out.whole ? out.at : null;
+  /** Every screen that follows this map has been sent a place, or all of the floor. */
+  sends({ at, whole }: { at: Point; whole: boolean }): void {
+    this.#spot = whole ? null : at;
+    this.#told = null;
   }
 
-  /** What the others have of this map as it stands, at the zoom they are to have. `first` is a first view by what every player knows, since this screen's can stand by more until a hand moves it: a creature the DM hid, its window, raised ground. */
-  theirs({ live, clear }: Pick<Place, "live" | "clear">, first: () => Camera): Camera {
+  /** The others have nothing of this page's: some have just come to follow it, or none do any more. */
+  forgets(): void {
+    this.#spot = this.#told = null;
+  }
+
+  /** Look here has sent every screen that follows this map to a spot of the floor shown. This map stays as it is, and is theirs again as the DM next shares it. */
+  looks(floor: string, at: Point, zoom: number): void {
+    this.#told = { floor, at, zoom };
+  }
+
+  /** What the others have of this map as it stands, at the zoom they are to have, or the spot of Look here where a zoom is to leave them there (grips). `first` is a first view by what every player knows, since this screen's can stand by more until a hand moves it: a creature the DM hid, its window, raised ground. */
+  theirs({ floor, live, clear }: Place, first: () => Camera): Camera {
+    const told = this.#told;
+    if (told?.floor === floor && (this.#left || !this.#byHand)) return cameraAt(clearMiddle(live.viewport, clear(false)), toView(live.view, told.at), told.zoom);
     return this.#zoomed({ ...live, camera: this.#byHand ? this.goes(live.camera) : first() }, clear);
   }
 
@@ -133,7 +153,8 @@ export class OwnView {
    * scene opens on is such a place too: the others are sent one of their own.
    * Where they have all of the floor, or nothing of this page's, as after a
    * reload, there is no place to zoom at. The DM's own map then zooms alone,
-   * and the next place they get goes out at the zoom that comes to.
+   * and the next place they get goes out at the zoom that comes to. The spot
+   * of Look here is a place like any other, on whichever floor it was.
    */
   grips(now: Place, cam: Camera, { others, factor, drags }: Grip, least: number, keep: (c: Camera, was: Camera, clear: Insets) => Camera): boolean {
     const { floor, live, clear } = now;
@@ -142,16 +163,19 @@ export class OwnView {
     const still = heldCamera(cam, live.camera);
     const left = this.#left ?? (this.#byHand ? null : { floor, camera: live.camera, screen: null });
     if (left && !drags) {
+      const told = this.#told?.floor === floor ? this.#told : null;
       // On another floor nothing goes out before the map is back on theirs.
-      if (left.floor !== floor || scale === was.scale) return !still;
+      if ((left.floor !== floor && !told) || scale === was.scale) return !still;
+      if (told) this.#spot = told.at;
       if (!this.#spot) {
         [this.#left, this.#zoom] = [left, scale];
         return !still;
       }
       const within = clear(false);
       const { at, stand } = this.#stand({ ...live, camera: was }, within);
-      this.#left = { ...left, camera: keep(cameraAt(at, stand, scale), was, within) };
-      [this.#byHand, this.#whole, this.#zoom] = [true, false, null];
+      this.#left = { ...left, floor, camera: keep(cameraAt(at, stand, scale), was, within) };
+      [this.#byHand, this.#whole] = [true, false];
+      this.#zoom = this.#told = null;
       return true;
     }
     // The slip of a tap is no word to leave the whole map, nor a zoom out past the end of the others' own.
@@ -164,8 +188,8 @@ export class OwnView {
     const within = clear(true);
     const middle = clearMiddle(live.viewport, within);
     const out = keep(scale === cam.scale ? cam : cameraAt(middle, screenToView(cam, middle), scale), was, within);
-    // Where the others stand there already, they still come along again from here on.
-    if (still && heldCamera(out, was) && !(drags && this.#left)) return false;
+    // Where the others stand there already, they still come along again from here on, and where Look here has had them since, they come back.
+    if (still && heldCamera(out, was) && !(drags && this.#left) && !this.#told) return false;
     this.moves("hand", floor, live.camera, { cam, out });
     return true;
   }
@@ -246,6 +270,7 @@ export class OwnView {
       unmoved: !this.#byHand,
       whole: this.#whole,
       zoom: this.#zoom,
+      again: this.#again,
     };
   }
 

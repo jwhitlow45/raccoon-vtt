@@ -1,5 +1,6 @@
 import type { EphEvent } from "#shared/protocol.ts";
 import { fitSlot } from "../../canvas/fitSlot.ts";
+import type { RoomActions } from "../../state/types.ts";
 import { focusEvent } from "../dm/camera.ts";
 import type { ToolContext } from "../tools.ts";
 
@@ -14,4 +15,11 @@ const FOCUS_MIN = 24;
 export function lookHereEvent(world: { x: number; y: number }, { scope, camera }: Pick<ToolContext, "scope" | "camera">): Extract<EphEvent, { k: "focus" }> {
   const zoom = scope.get(fitSlot).zoom?.() ?? camera().scale;
   return focusEvent({ x: world.x, y: world.y, zoom: Math.max(FOCUS_MIN, zoom) });
+}
+
+/** Sends every player's view to a spot the DM tapped, and tells this page's map that they are there. */
+export function sendLookHere(world: { x: number; y: number }, ctx: Pick<ToolContext, "scope" | "camera"> & { actions: Pick<RoomActions, "sendEph"> }): void {
+  const event = lookHereEvent(world, ctx);
+  ctx.actions.sendEph(event);
+  ctx.scope.get(fitSlot).looks?.({ x: event.x, y: event.y, zoom: event.zoom! });
 }

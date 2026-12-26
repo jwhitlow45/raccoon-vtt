@@ -7,7 +7,7 @@ import type { ToolContext, ToolDef, ToolPointer } from "../tools.ts";
 import { OptionsStrip } from "../measure/controls.tsx";
 import { OptTurnOn, SOUNDS } from "../measure/optionKinds.tsx";
 import { setSoundEnabled, usePingSound } from "./feedback.ts";
-import { lookHereEvent } from "./lookHere.ts";
+import { sendLookHere } from "./lookHere.ts";
 import { TOOL_ORDER } from "../toolbarOrder.ts";
 
 /**
@@ -51,9 +51,7 @@ function onUp(p: ToolPointer, ctx: ToolContext): void {
     return;
   }
   ctx.actions.sendEph({ k: "ping", x: p.world.x, y: p.world.y });
-  if (ctx.role === "dm" && tool.store.getState().lookHere) {
-    ctx.actions.sendEph(lookHereEvent(p.world, ctx));
-  }
+  if (ctx.role === "dm" && tool.store.getState().lookHere) sendLookHere(p.world, ctx);
 }
 
 function onCancel(ctx: ToolContext): void {

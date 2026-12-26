@@ -48,6 +48,8 @@ export type MapNow = { viewport: Size; bars: Insets; clear: Insets; clearFor(sho
  *   the one they left when this app moved the map by itself (ownView.ts).
  * - `zoom` is the one the other screens have of the DM's map, which its own
  *   can differ from by what only the DM knows of (ownView.ts theirs).
+ * - `looks` tells that Look here has sent the other screens to a spot, for
+ *   the DM's next zoom to go on from there (ownView.ts looks).
  * - `brings` makes the map shown what the other screens are to have, for
  *   Bring everyone here, and returns it as it goes out (ownView.ts),
  *   `whole` where that is all of the floor.
@@ -64,6 +66,7 @@ export const fitSlot = scopeSlot(() => ({
   goesOut: null as GoesOut | null,
   own: null as ((live: Live) => Standing) | null,
   zoom: null as (() => number) | null,
+  looks: null as ((to: { x: number; y: number; zoom: number }) => void) | null,
   brings: null as (() => { live: Live; whole: boolean } | null) | null,
   frameOnOpen: null as FrameRequest | null,
 }));

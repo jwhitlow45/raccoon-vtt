@@ -91,12 +91,12 @@ export function CameraController(props: ControllerProps) {
   /** Whether the players' maps follow this page's now, as the room holds it. */
   const on = dm && follow && heard > 0;
   /** The DM's own view, which a move the app made by itself leaves as it was. */
-  const own = () => scope.get(fitSlot).own?.(liveRef.current) ?? { floor: sceneId, live: liveRef.current, stood: liveRef.current.camera, unmoved: true, whole: false };
+  const own = () => scope.get(fitSlot).own?.(liveRef.current) ?? { floor: sceneId, live: liveRef.current, stood: liveRef.current.camera, unmoved: true, whole: false, again: 0 };
 
   const sendView = (again = false) => {
-    const { floor, live, stood, unmoved, whole } = own();
-    // The floor too: a switch keeps the map's squares, and a display changes floors only by an event sent on the new one. A press can make a map the DM's own, or all of the floor, that stays where it was.
-    const now = JSON.stringify([floor, unmoved, whole, viewEvent({ ...live, camera: stood })]);
+    const { floor, live, stood, unmoved, whole, again: shared } = own();
+    // The floor too: a switch keeps the map's squares, and a display changes floors only by an event sent on the new one. A press can make a map the DM's own, or all of the floor, that stays where it was, and one after Look here brings the display back to it.
+    const now = JSON.stringify([floor, unmoved, whole, shared, viewEvent({ ...live, camera: stood })]);
     if (!again && now === lastViewRef.current) return;
     lastViewRef.current = now;
     viewSentRef.current = performance.now();
@@ -110,8 +110,8 @@ export function CameraController(props: ControllerProps) {
   /** The camera and view this screen had as the players were last sent to or left be, null while the next send is owed, and undefined until this canvas first publishes. */
   const lastFocusRef = useRef<Sent | null | undefined>(undefined);
   const shot = (): Sent => {
-    const { floor, live, stood, unmoved, whole } = own();
-    return { sceneId: floor, camera: stood, view: live.view, unmoved, whole };
+    const { floor, live, stood, unmoved, whole, again } = own();
+    return { sceneId: floor, camera: stood, view: live.view, unmoved, whole, again };
   };
   // An event goes out on the floor shown, so none does while the app shows another than the DM's own.
   const due = () => own().floor === sceneId && followSends({ on, open, now: shot(), sent: lastFocusRef.current ?? null });
