@@ -1391,7 +1391,10 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
     }
     const atoms = atomsOf(node);
     if (!atoms.length) return null;
-    return { v: union(atoms), first: laidFirstLine(node) ?? firstLineOf(atoms) };
+    // A block around one ring of choices, such as a container its columns measure, starts with the ring's first row.
+    const lone = atoms.length === 1 ? atoms[0]!.element : undefined;
+    const ring = lone?.matches('[role="radiogroup"]') ? laidFirstLine(lone) : null;
+    return { v: union(atoms), first: laidFirstLine(node) ?? ring ?? firstLineOf(atoms) };
   }
 
   /**

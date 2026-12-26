@@ -4634,6 +4634,14 @@ const CASES = `
   <span style="line-height: 20px">Skill</span>
   <div role="radiogroup" aria-label="Skill" class="box" style="display: grid; grid-template-columns: 90px 90px; grid-auto-rows: 44px"><label style="display: flex; align-items: center; justify-content: center">Arcana</label><label style="display: flex; align-items: center; justify-content: center">Insight</label><label style="display: flex; align-items: center; justify-content: center">Stealth</label><label style="display: flex; align-items: center; justify-content: center">Survival</label></div>
 </div>
+<div data-case="choices-in-block" style="display: flex; align-items: flex-start; gap: 8px">
+  <span style="line-height: 44px">Skill</span>
+  <div style="container-type: inline-size; width: 184px"><div role="radiogroup" aria-label="Skill" class="box" style="display: grid; grid-template-columns: 90px 90px; grid-auto-rows: 44px"><label style="display: flex; align-items: center; justify-content: center">Arcana</label><label style="display: flex; align-items: center; justify-content: center">Insight</label><label style="display: flex; align-items: center; justify-content: center">Stealth</label><label style="display: flex; align-items: center; justify-content: center">Survival</label></div></div>
+</div>
+<div data-case="choices-in-block-off" style="display: flex; align-items: flex-start; gap: 8px">
+  <span style="line-height: 20px">Skill</span>
+  <div style="container-type: inline-size; width: 184px"><div role="radiogroup" aria-label="Skill" class="box" style="display: grid; grid-template-columns: 90px 90px; grid-auto-rows: 44px"><label style="display: flex; align-items: center; justify-content: center">Arcana</label><label style="display: flex; align-items: center; justify-content: center">Insight</label><label style="display: flex; align-items: center; justify-content: center">Stealth</label><label style="display: flex; align-items: center; justify-content: center">Survival</label></div></div>
+</div>
 <div data-case="tick-wrapped-middle" style="width: 250px">
   <label style="display: flex; align-items: flex-start; gap: 12px; padding: 4px 0">
     <span style="display: flex; align-items: center; height: max(22px, 2lh); font-size: 14px; line-height: 1.4; flex: none"><input type="checkbox" style="width: 22px; height: 22px; margin: 0"></span>
@@ -5142,6 +5150,8 @@ export function helperTest(): void {
       // A name beside a ring of choices on two rows and more stands by the first of them.
       await passes("choices-first-row");
       await caught("choices-first-row-off", "row");
+      await passes("choices-in-block");
+      await caught("choices-in-block-off", "row");
       // A name on two lines that a press renames is read as its words: a picture meets its first line, and one between the two is caught.
       await passes("name-control-wrapped");
       await caught("name-control-middle", "row");
