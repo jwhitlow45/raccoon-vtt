@@ -223,6 +223,7 @@ function remove(kept: KeptEdits, { id, upTo }: Settled): void {
   kept.others = kept.others.filter((e) => e.edit.id !== id);
   // A window that wakes may have typed on since. What it wrote then was not settled here.
   if (kept.place) dropVersions(kept.place.storage, nameOf(kept.place, id), upTo);
+  noteIds(kept);
 }
 
 /** The oldest first, so that what another window meets of it at any moment is its newest version. */
@@ -324,7 +325,7 @@ const sameThing = (a: Pick<KeptEdit, "target" | "parts">, b: Pick<KeptEdit, "tar
  */
 export function saveEdit(kept: KeptEdits, host: EditHost, written: Written, how: SaveHow = {}, instead: readonly string[] = []): void {
   // As the store sends it and the room holds it, or the two would never compare equal.
-  const { seen: saw, ...edit } = wellFormedDeep(idsNow(host, written));
+  const { seen: saw, ...edit } = wellFormedDeep(idsNow(idsBy(kept, host), written));
   const seen = pageLeft(saw ? [saw] : [], edit.parts);
   const room = host.room.getState().view;
   const mine = [...kept.own.values()];
@@ -468,26 +469,70 @@ function ask(kept: KeptEdits, host: EditHost, own: Own, why?: string, refusal?: 
   else if (kept.place) tell(kept, host, [own.edit]);
 }
 
+const NO_IDS: ReadonlyMap<string, string> = new Map();
+const idNotes = (place: Place): string => `${place.prefix}id.`;
+
 /**
- * An edit under the id each new thing has by now (RoomView `renamedIds`): a
- * new monster is named by its own edit and by those of encounters. What the
- * room held and what was sent stay as they were, so a fresh id that the room
- * does not have yet is a change like any other.
+ * Notes on the device the new id of each thing that something kept there
+ * names by its old one, and drops the notes that nothing needs any more. A
+ * window writes its own edits alone, so those of the others go on naming the
+ * old id, and a page loaded since knows of none it was given (idsBy).
  */
-function idsNow<E extends { parts: KeptParts; sent?: Values | null }>(host: EditHost, edit: E): E {
-  const now = renamed(edit, host.room.getState().renamedIds ?? NO_IDS);
+function noteIds({ place }: KeptEdits, given = NO_IDS): void {
+  if (!place) return;
+  const { storage } = place;
+  const notes = idNotes(place);
+  const named = (old: string) => entriesOf(storage, place.prefix).some((name) => name !== notes + old && storage.getItem(name)?.includes(old));
+  try {
+    for (const [old, now] of given) if (named(old)) storage.setItem(notes + old, JSON.stringify({ at: Date.now(), now }));
+    // One may be there for another's sake alone, so each that goes may be the last to need the next.
+    for (let idle; (idle = entriesOf(storage, notes).find((name) => !named(name.slice(notes.length)))); ) storage.removeItem(idle);
+  } catch {
+    // Storage is blocked or full.
+  }
+}
+
+/** The id each new thing has by now, by those it had: as this page was given it (RoomView `renamedIds`) and as the device has it noted. */
+function idsBy({ place }: KeptEdits, host: EditHost): ReadonlyMap<string, string> {
+  const ids = new Map<string, string>();
+  try {
+    for (const name of place ? entriesOf(place.storage, idNotes(place)) : []) {
+      const { now } = JSON.parse(place!.storage.getItem(name)!) as { now?: unknown };
+      if (typeof now === "string") ids.set(name.slice(idNotes(place!).length), now);
+    }
+  } catch {
+    // Storage that is blocked keeps nothing.
+  }
+  for (const [old, now] of host.room.getState().renamedIds ?? []) ids.set(old, now);
+  // Two pages may each have given it one.
+  const last = (id: string, left = ids.size): string => (ids.has(id) && left > 0 ? last(ids.get(id)!, left - 1) : id);
+  return new Map([...ids.keys()].map((old) => [old, last(old)]));
+}
+
+/**
+ * An edit under the ids things have by now: a new monster is named by its
+ * own edit and by those of encounters. What the room held and what was sent
+ * stay as they were, so a fresh id that the room does not have yet is a
+ * change like any other.
+ */
+function idsNow<E extends { parts: KeptParts; sent?: Values | null }>(ids: ReadonlyMap<string, string>, edit: E): E {
+  const now = renamed(edit, ids);
   if (now === edit) return edit;
   const parts = partsFrom(partsOf(now.parts).map(([part, { mine }]) => [part, { base: edit.parts[part]!.base, mine }]));
   return { ...now, parts, ...(edit.sent === undefined ? {} : { sent: edit.sent }) };
 }
-const NO_IDS: ReadonlyMap<string, string> = new Map();
+/** All that this page holds, under the ids things have by now. */
+function renameAll(kept: KeptEdits, ids: ReadonlyMap<string, string>): void {
+  for (const own of kept.own.values()) own.edit = idsNow(ids, own.edit);
+  kept.others = kept.others.map((e) => ({ ...e, edit: idsNow(ids, e.edit) }));
+}
 
 /** With each change of the room: its new ids go onto the device before any op goes out under them, and what asks may be there by now. */
 export function heardRoom(kept: KeptEdits, host: EditHost, now: Pick<RoomView, "confirmed" | "renamedIds">, was: Pick<RoomView, "confirmed" | "renamedIds">): void {
   if (now.renamedIds !== was.renamedIds) {
-    for (const own of kept.own.values()) own.edit = idsNow(host, own.edit);
-    kept.others = kept.others.map((e) => ({ ...e, edit: idsNow(host, e.edit) }));
+    renameAll(kept, idsBy(kept, host));
     publish(kept, host);
+    noteIds(kept, now.renamedIds);
   }
   if (now.confirmed !== was.confirmed) judge(kept, host);
   if (now.renamedIds?.size && (now.renamedIds !== was.renamedIds || now.confirmed?.savedEncounters !== was.confirmed?.savedEncounters)) nameAnew(kept, host);
@@ -550,11 +595,12 @@ export function look(kept: KeptEdits, host: EditHost): void {
     const newest = new Map<string, Stored>();
     for (const name of entriesOf(place.storage, place.prefix + FORMAT)) {
       const [edit, rev] = [parsed(place.storage.getItem(name)), revOf(name)];
-      if (edit && edit.by !== kept.me && rev > (newest.get(edit.id)?.rev ?? 0)) newest.set(edit.id, { edit: idsNow(host, edit), rev });
+      if (edit && edit.by !== kept.me && rev > (newest.get(edit.id)?.rev ?? 0)) newest.set(edit.id, { edit, rev });
     }
     // What this page saw land stays so too where the device could not take the mark.
     const landed = (e: Stored) => e.edit.sent !== null && (place.storage.getItem(landedOf(place, e)) !== null || kept.others.some((was) => was.edit.id === e.edit.id && was.rev === e.rev && was.edit.sent === null));
     kept.others = [...newest.values()].map((e) => (landed(e) ? leftOf(e) : e));
+    renameAll(kept, idsBy(kept, host));
   } catch {
     // Storage that is blocked keeps nothing.
   }

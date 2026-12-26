@@ -10,6 +10,10 @@
  * the room deleted, or Forget on Home. What nobody settles ends after
  * KEPT_DAYS. Leave room keeps it, since the device stays signed in.
  *
+ * Beside the texts lie short notes of what became of them: that the room took
+ * what was sent of one (kept.ts markLanded), and the new id of a thing that
+ * one names by its old id (noteIds). They hold none of what was written.
+ *
  * An entry of another format, from a page older or newer than this one, is
  * left alone: it is not shown, it counts toward MOST_KEPT, and it ends as
  * all others do. Every format holds its `at`.

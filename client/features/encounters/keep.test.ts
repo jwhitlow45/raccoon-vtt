@@ -97,31 +97,65 @@ test("an encounter the room took ahead of its new monster's fresh id is correcte
   }
 });
 
-test("a new monster and an encounter with it, both left by a closed window, are saved one after the other and belong together", () => {
+for (const reloads of ["", ", with a reload between the two", ", with a reload after each of two fresh ids"]) {
+  test(`a new monster and an encounter with it, both left by a closed window, are saved one after the other and belong together${reloads}`, () => {
+    const w = new Window(new Server());
+    w.drop();
+    const monsterId = w.store.newId();
+    makes(w, { t: "monster.create", monster: { ...emptyStatBlock(), id: monsterId, name: "Moss Owl" } } as MakeOp);
+    makes(w, { t: "savedEncounter.create", encounter: { id: w.store.newId(), name: "Ford", monsters: [{ monsterId, count: 2 }] } });
+    w.close();
+    // The room takes their ids no more.
+    w.server.refusesIds = true;
+    let next = new Window(w.server, w.device);
+    next.waited();
+    const { state } = w.server;
+    const named = () => next.unsaved().flatMap((e) => ((e.parts.monsters?.mine ?? []) as { monsterId: string }[]).map((m) => w.server.state.monsters[m.monsterId]?.name));
+    assert.deepEqual([Object.keys(state.monsters).length, named()], [1, [undefined]]);
+    const theirs = () => settleEdit(next.kept, next, next.unsaved().find((e) => e.target.t === "monster.update") ?? next.unsaved()[0]!, "mine");
+    if (reloads.endsWith("ids")) {
+      theirs();
+      next.answer();
+      next = next.reload();
+    }
+    for (const names of [["Moss Owl"], []]) {
+      theirs();
+      next.lands();
+      next.server.refusesIds = false;
+      next.hear();
+      next.answerAll();
+      assert.deepEqual(named(), names, "what still asks names it too");
+      next.look();
+      assert.deepEqual(named(), names);
+      if (reloads) next = next.reload();
+      assert.deepEqual(named(), names);
+    }
+    const { monsters, savedEncounters } = w.server.state;
+    assert.deepEqual(Object.values(savedEncounters).map((e) => e.monsters.map((m) => "monsterId" in m && monsters[m.monsterId]?.name)), [["Moss Owl"]]);
+    assert.deepEqual([next.unsaved(), w.device.items.size], [[], 0]);
+  });
+}
+
+test("a window that slept as another saved its new monster under a fresh id names that one in its encounter", () => {
   const w = new Window(new Server());
   w.drop();
   const monsterId = w.store.newId();
   makes(w, { t: "monster.create", monster: { ...emptyStatBlock(), id: monsterId, name: "Moss Owl" } } as MakeOp);
   makes(w, { t: "savedEncounter.create", encounter: { id: w.store.newId(), name: "Ford", monsters: [{ monsterId, count: 2 }] } });
-  w.close();
-  // The room takes their ids no more.
+  w.frozen = true;
+  const other = new Window(w.server, w.device);
+  other.waited();
+  settleEdit(other.kept, other, other.unsaved().find((e) => e.target.t === "monster.update")!, "mine");
   w.server.refusesIds = true;
-  const next = new Window(w.server, w.device);
-  next.waited();
-  const { state } = w.server;
-  const named = () => next.unsaved().flatMap((e) => ((e.parts.monsters?.mine ?? []) as { monsterId: string }[]).map((m) => w.server.state.monsters[m.monsterId]?.name));
-  assert.deepEqual([Object.keys(state.monsters).length, named()], [1, [undefined]]);
-  for (const names of [["Moss Owl"], []]) {
-    settleEdit(next.kept, next, next.unsaved()[0]!, "mine");
-    next.lands();
-    next.server.refusesIds = false;
-    next.hear();
-    next.answerAll();
-    assert.deepEqual(named(), names, "what still asks names it too");
-    next.look();
-    assert.deepEqual(named(), names);
-  }
+  other.lands();
+  w.server.refusesIds = false;
+  other.hear();
+  other.answerAll();
+  w.frozen = false;
+  w.shows();
+  w.connect();
+  w.answerAll();
   const { monsters, savedEncounters } = w.server.state;
   assert.deepEqual(Object.values(savedEncounters).map((e) => e.monsters.map((m) => "monsterId" in m && monsters[m.monsterId]?.name)), [["Moss Owl"]]);
-  assert.deepEqual([next.unsaved(), w.device.items.size], [[], 0]);
+  assert.deepEqual([w.unsaved(), w.device.items.size], [[], 0]);
 });
