@@ -165,6 +165,32 @@ describe("a mode counts wherever it stands", () => {
     }
   });
 
+  test("a comma, semicolon or colon stuck to that bonus ends it, and minus in words is one too", () => {
+    same([
+      ["1d20 / dis +1, Stealth", "1d20+1 with Disadvantage, Stealth"],
+      ["1d20 adv +2+1d4: Stealth", "1d20+2+1d4 with Advantage, Stealth"],
+      ["1d20 adv +2 + 1d4, Stealth", "1d20+2+1d4 with Advantage, Stealth"],
+      ["1d20 adv +5: Stealth", "1d20+5 with Advantage, Stealth"],
+      ["1d20 adv +5; Stealth", "1d20+5 with Advantage, Stealth"],
+      ["1d20+5adv+2: Stealth", "1d20+5+2 with Advantage, Stealth"],
+      ["1d20 adv+1:&", "1d20+1 with Advantage, &"],
+      ["1d20 adv minus 1 Stealth", "1d20-1 with Advantage, Stealth"],
+      ["1d20 dis minus 2 to hit", "1d20-2 with Disadvantage, to hit"],
+      ["1d20 adv minus 1 (cover)", "1d20-1 with Advantage, cover"],
+      ["1d20 adv minus 1", "1d20-1 with Advantage"],
+      ["1d20+7 adv minus 1 longsword", "Not understood: minus 1 longswo\u2026"],
+    ]);
+  });
+
+  test("a refused mode behind a mark is part of the name, as it is behind a space", () => {
+    same([
+      ["adv 1d20+5, no dis", "1d20+5 with Advantage, no dis"],
+      ["1d20+5, no adv", "1d20+5, no adv"],
+      ["1d20+5; without dis Stealth", "1d20+5, without dis Stealth"],
+      ["1d20+5 no dis", "1d20+5, no dis"],
+    ]);
+  });
+
   test("alone, or with a number to add, it is said of 1d20", () => {
     same([
       ["adv", "1d20 with Advantage"],
@@ -300,9 +326,29 @@ describe("> is Advantage and < Disadvantage in three places", () => {
       ["> 1d20+5 > goblin AC", "1d20+5 with Advantage, > goblin AC"],
       ["<1d20+5 > goblin AC", "1d20+5 with Disadvantage, > goblin AC"],
       ["1d20+5 > goblin AC <", "1d20+5 with Disadvantage, > goblin AC"],
+      // Behind a comma of its own it is no sign of the roll, whatever "HP < 10" compares.
+      ["1d20+5 if HP < 10, >", "1d20+5, if HP < 10, >"],
+      ["1d20+5 HP > 10 <", "1d20+5 with Disadvantage, HP > 10"],
+      ["1d20 vs AC <15 <", "1d20 with Disadvantage, vs AC <15"],
     ]);
     for (const text of ["> 15", ">15", ">= 1d20", ">> 1d20", "<> 1d20", ">= dis 1d20", "> < adv 1d20", "> - > dis", "<-1", "<1d20>", "1d20+5>15", "1d20+5> Stealth", "1d20>+1d4", "> Stealth"]) assert.equal(read(text), OTHER, text);
     for (const text of ["-> 1d20", "1d20+5 -> Stealth", "1d20+5 ->", "1d20 -> +3"]) assert.equal(read(text), "End with dice or a number.", text);
+  });
+
+  test("in a face it is part of the name", () => {
+    for (const face of [">.<", ">w<", ">,<", ">_<", "> <", ">//<"]) for (const words of [face, `Stealth ${face}`]) assert.equal(read(`1d20+5 ${words}`), `1d20+5, ${words}`, words);
+    same([["adv 1d20+5 >.<", "1d20+5 with Advantage, >.<"]]);
+  });
+
+  test("a name in angle brackets keeps its number and its brackets", () => {
+    same([
+      ["1d20+5 <+1 longsword>", "1d20+5, <+1 longsword>"],
+      ["1d20 <+1 longsword>", "1d20, <+1 longsword>"],
+      ["1d20+5 <+1 longsword> dis", "1d20+5 with Disadvantage, <+1 longsword>"],
+      ["1d20 <+5 if HP > 10", "1d20+5 with Disadvantage, if HP > 10"],
+      ["1d20 <+5 if HP>10", "1d20+5 with Disadvantage, if HP>10"],
+      ["1d20 <+5 if HP> 10", "1d20+5 with Disadvantage, if HP> 10"],
+    ]);
   });
 
   test("behind dice that take no mode it is part of the name, and stuck to them it says so", () => {
@@ -333,4 +379,21 @@ test("a quick die leaves a mode in front and loses none stuck to the dice", () =
     ["1d20+5 d4 guidance", 4, "1d20+5+1d4 d4 guidance"],
     ["", 20, "1d20"],
   ] as const) assert.equal(addTypedDie(text, sides), next, text);
+});
+
+test("a quick die beside dice that are dropped or kept in words leaves the words with their own dice", () => {
+  for (const [text, sides, next] of [
+    ["4 d 6 drop lowest", 4, "4d6kh3+1d4"],
+    ["4d6 drop lowest", 4, "4d6kh3+1d4"],
+    ["2d20 keep highest", 4, "2d20kh1+1d4"],
+    ["4d6 drop lowest Strength", 4, "4d6kh3+1d4 Strength"],
+    ["4d6 drop lowest + 2", 4, "4d6kh3+2+1d4"],
+    // One more of the same dice leaves the words as clear as they were.
+    ["4d6 drop lowest", 6, "5d6 drop lowest"],
+    ["2d6 fire", 4, "2d6+1d4 fire"],
+  ] as const) {
+    const added = addTypedDie(text, sides);
+    assert.equal(added, next, text);
+    assert.ok(typedRolls(added).ok, added);
+  }
 });

@@ -1,4 +1,5 @@
 import { addDie, formatFormula, MODES, MODES_JOINED, parseFormula, scan, splitRollText, type AdvantageSource } from "#shared/dice/formula.ts";
+import { keepWords } from "./keepWords.ts";
 import { acceptsRollMode } from "./rollMode.ts";
 import { spacedDice } from "./spacedDice.ts";
 
@@ -36,14 +37,17 @@ const ADDED = "[+\\-\\u2212]\\s*\\d+(?![\\p{L}\\p{N}]|\\s*d\\s*\\d)";
 const SIGN_AHEAD = new RegExp(`^\\s*(?!${NAMED})([<>])(?!${DASH})(?=\\s*(?:$|[\\p{L}\\p{N}+]|${DASH}\\s*\\d))`, "iu");
 /** In "<- 15" it is half an arrow. */
 const SIGN_ADDED = `([<>])(?!${DASH}\\s)(?=\\s*${ADDED})`;
-const SIGN_NEXT = new RegExp(`^\\s*${SIGN_ADDED}`, "iu");
-/** None in a longer mark, "->", ":>" or "> <", nor as the end of a name in angle brackets. */
-const SIGN_LAST = /(?<=^|[\s\p{L}\p{N}%)\]},.!?'"\u2019\u201d])(?<![<>]\s*)(<|(?<!<[^<>]*)>)\s*$/u;
-/** Right behind the formula: "1d20adv", "1d20+5(dis)", "1d20>", or a word with a mark between, "1d20+5, dis". */
-const NEXT = new RegExp(`^(?:(?:[,;:/|&]\\s*)?(?=${held(MODES_JOINED.source)})|([<>])(?=\\s*$)|${SIGN_ADDED})`, "iu");
+/** Apart from the dice, "<+1 longsword>" is a name in angle brackets. "<+5 if HP> 10" is not one. */
+const SIGN_NEXT = new RegExp(`^(?!\\s+<\\S[^<>]*\\p{L}[^<>]*(?<![\\s\\-])>(?![\\p{L}\\p{N}\\-]|\\s*\\d))\\s*${SIGN_ADDED}`, "iu");
+/** None in a longer mark, "->", ":>" or "> <", nor in a face, ">.<" or ">w<", nor as the end of a name in angle brackets. */
+const SIGN_LAST = /(?<=^|[\s\p{L}\p{N}%)\]},.!?'"\u2019\u201d])(?<![<>](?:\s*|[^\s\d<>]{1,2}))(<|(?<!<[^<>]*)>)\s*$/u;
+/** Right behind the formula: "1d20adv", "1d20+5(dis)", "1d20>", or a word with a mark between, "1d20+5, dis" or "1d20+5, no dis". */
+const NEXT = new RegExp(`^(?:(?:[,;:/|&]\\s*)?(?=${held(MODES_JOINED.source)})|[,;:/|&]\\s*(?=${SAID}(?!\\S))|([<>])(?=\\s*$)|${SIGN_ADDED})`, "iu");
 const listed = (mode: string) => `${mode}(?:\\s*[,;]\\s*${mode})*`;
-/** A number right behind such a mode or a list of them, "1d20 adv +3 Stealth". */
-const BONUS_NEXT = new RegExp(`^\\s*(?:[,;:/|&]\\s*)?${listed(`(?:[([{]\\s*${listed(MODES_JOINED.source)}\\s*[)\\]}]|${MODES_JOINED.source})`)}(?<space>\\s*)${ADDED}`, "iu");
+/** A number right behind such a mode or a list of them, "1d20 adv +3 Stealth" or "1d20 adv minus 1 Stealth". */
+const BONUS_NEXT = new RegExp(`^\\s*(?:[,;:/|&]\\s*)?${listed(`(?:[([{]\\s*${listed(MODES_JOINED.source)}\\s*[)\\]}]|${MODES_JOINED.source})`)}(?<space>\\s*)(?:${ADDED}|minus\\s+\\d+(?=\\s+\\p{L}))`, "iu");
+/** What is added at the start of the words, up to a mark glued to it: "+2+1d4: Stealth". */
+const GLUED = /^((?:[+\-\u2212]\s*\d+(?:d\d+)?\s*)*[+\-\u2212]\s*\d+(?:d\d+)?)([,;:])/i;
 /** With no space behind it, so that a number glued to the sign is glued to the word. */
 const wordOf = (_: string, sign: string) => ` ${SIGNS[sign as keyof typeof SIGNS]}`;
 
@@ -96,8 +100,8 @@ export function splitTyped(text: string): ReturnType<typeof splitRollText> {
   const next = BONUS_NEXT.exec(typed.rest);
   if (!read.ok || !next || (next.groups?.space && typed.terms.some((term) => term.kind === "number"))) return read;
   const dice = formatFormula(read.formula);
-  // The mark of "1d20 , adv +3" is not part of the name, and the scan takes a comma glued to the number for a typo.
-  const words = read.words.replace(/^[,;:/|&]/, "").replace(/^([+\-\u2212]\s*\d+)(?=[,;:])/, "$1 ");
+  // The mark of "1d20 , adv +3" is not part of the name, nor is the colon of "adv +5: Stealth", and the scan takes a mark glued to a number for a typo.
+  const words = read.words.replace(/^[,;:/|&]\s*/, "").replace(/^minus\s+/i, "-").replace(GLUED, (_, sum: string, mark: string) => (mark === ":" ? `${sum} ` : `${sum} ${mark}`));
   const { terms, rest, error } = scan(`${dice} ${words}`);
   if (error) return read;
   const whole = parseFormula(formatFormula(terms));
@@ -110,10 +114,19 @@ export function modesSaid(said: string): { sources: AdvantageSource[]; words: st
   return read.ok ? read : { sources: [], words: said };
 }
 
-/** addDie for a text with modes in any of these places, or with spaces in its dice. The d20 that "adv" alone means is there already, so its button writes it. */
+/**
+ * addDie for a text with modes in any of these places, or with spaces in
+ * its dice. The d20 that "adv" alone means is there already, so its button
+ * writes it. Words that drop or keep dice cannot say which they mean once
+ * another die stands beside theirs, so "4d6 drop lowest" is 4d6kh3 before a
+ * d4 joins it.
+ */
 export function addTypedDie(text: string, sides: number): string {
   const ahead = modesAhead(text);
   const dice = modesApart(spacedDice(ahead?.rest ?? text).text);
-  if (!ahead) return addDie(dice, sides);
-  return `${ahead.said} ${ahead.meant && sides === 20 ? ahead.rest : addDie(dice, sides)}`;
+  const kept = keepWords(dice);
+  const beside = addDie(dice, sides);
+  const added = kept.write === undefined && keepWords(beside).write !== undefined ? addDie(kept.text, sides) : beside;
+  if (!ahead) return added;
+  return `${ahead.said} ${ahead.meant && sides === 20 ? ahead.rest : added}`;
 }
