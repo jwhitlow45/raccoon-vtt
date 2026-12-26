@@ -89,6 +89,7 @@ export function Swatches(props: {
       aria-label={props.labelledBy ? undefined : props.label}
       aria-labelledby={props.labelledBy}
       aria-disabled={disabled ? true : undefined}
+      data-spread={props.spread ? "" : undefined}
       style={{ ...(props.spread ? spreadOut(props.options.length) : { display: "flex", flexWrap: "wrap", gap: theme.space(0.5) }), minWidth: 0, ...(props.flush ? { marginInlineStart: OUTSET } : null), ...props.style }}
     >
       {props.options.map((raw) => {

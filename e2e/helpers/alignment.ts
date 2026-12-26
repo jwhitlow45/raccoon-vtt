@@ -1806,6 +1806,8 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
             // A row that wraps may set its lines closer than the parts along them, as a view switch does (components/kinds/Choices.tsx SwitchView). Its lines' gaps are then held only to each other.
             const lineGaps: number[] = [];
             const linesApart = cs.getPropertyValue("flex-wrap") === "wrap" && Math.abs(num(cs, "row-gap") - num(cs, "column-gap")) > 0.5;
+            // Spread over their column's width (client/components/Swatches.tsx), what stands between two on a line hangs on that width, and what stands between two lines does not. Each is compared with its own kind.
+            const alongLine: number[] = el.matches("[data-spread]") ? [] : gaps;
             for (let i = 1; i < sorted.length; i++) {
               if (order(sorted[i]!.c) !== order(sorted[i - 1]!.c) + 1) continue;
               // The eye measures from a box to letters, and this would measure from a box to their tap area. kinds.e2e.ts holds those gaps.
@@ -1814,9 +1816,9 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
               const c = sorted[i]!.b.border;
               const into = sorted[i]!.c.getAttribute("data-group-start") !== null ? groupGaps : gaps;
               if (c.t >= p.b - 1) (linesApart ? lineGaps : into).push(round(c.t - p.b));
-              else if (c.l >= p.r - 1) into.push(round(c.l - p.r));
+              else if (c.l >= p.r - 1) (into === gaps ? alongLine : into).push(round(c.l - p.r));
             }
-            for (const [list, detail] of [[gaps, ""], [groupGaps, "between groups"], [lineGaps, "between lines"]] as const) {
+            for (const [list, detail] of [[gaps, ""], [groupGaps, "between groups"], [lineGaps, "between lines"], ...(alongLine === gaps ? [] : [[alongLine, "along a line"] as const])] as const) {
               if (list.length >= 2 && round(spread(list)) > LIMIT) push({ check: "kind-gap", role: roleOf(el), name: nameOf(el), offset: round(spread(list)), box, what: `gaps ${list.join(", ")}`, detail });
             }
           }
