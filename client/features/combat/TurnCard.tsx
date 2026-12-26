@@ -79,8 +79,8 @@ export function reactionUsedOp(mark: ReactionTarget): ClientOp {
 
 /** A fold's line in the look of an OpenLine (components/kinds/Open.tsx), at a target's height and one line tall while it is folded, with a name of its own. */
 const FOLD_LINE = wear("openLine");
-const FOLD: CSSProperties = { ...FOLD_LINE.style, flex: 1, minWidth: 0, minHeight: theme.touch, display: "flex", alignItems: "center", gap: theme.space(2), textAlign: "start" };
-/** Tight, as an OpenLine's name, so a title of two lines fits the 44 px of Dismiss beside it and the two share a middle. */
+const FOLD: CSSProperties = { ...FOLD_LINE.style, flex: 1, minWidth: 0, minHeight: theme.touch, paddingBlock: 0, display: "flex", alignItems: "center", gap: theme.space(2), textAlign: "start" };
+/** Tight, as an OpenLine's name, and with no padding over it (FOLD), so a title of two lines fits the 44 px of Dismiss beside it and the two share a middle. */
 const TITLE: CSSProperties = { flex: 1, minWidth: 0, overflowWrap: "anywhere", lineHeight: theme.leading.tight };
 
 /**
