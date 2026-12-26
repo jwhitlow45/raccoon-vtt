@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../../client/components/Button.tsx";
+import { TurnOn } from "../../client/components/kinds/index.ts";
 import { QrCode } from "../../client/components/QrCode.tsx";
-import { Switch } from "../../client/components/Switch.tsx";
 import { theme } from "../../client/lib/theme.ts";
 import { WORDS, type Platform, type RaccoonLocal, type SupervisorStatus } from "../contract.ts";
 import { Card, Help, useAction } from "./ui.tsx";
@@ -44,14 +44,9 @@ export function PlayersSection(props: { sup: SupervisorStatus; platform: Platfor
           <QrCode value={view.address} size={144} label={WORDS.players.qrAlt(view.address)} />
         </div>
       ) : null}
-      <Switch
-        label={WORDS.players.switch}
-        help={view.note ?? undefined}
-        checked={sup.settings.networkPlay}
-        busy={busy}
-        disabled={restoring(sup) || (!canReconfigure(sup) && !busy)}
-        onChange={(on) => void toggle.start(on)}
-      />
+      <TurnOn help={view.note ?? undefined} on={sup.settings.networkPlay} busy={busy} busyWords={RESTARTING} disabled={restoring(sup) || (!canReconfigure(sup) && !busy)} onChange={(on) => void toggle.start(on)}>
+        {WORDS.players.switch}
+      </TurnOn>
       {toggle.error ? <Help role="alert" tone="danger">{toggle.error}</Help> : null}
       <Help>{view.devices}</Help>
       {view.awake ? <Help>{WORDS.players.awake}</Help> : null}
@@ -74,3 +69,6 @@ export function PlayersSection(props: { sup: SupervisorStatus; platform: Platfor
     </Card>
   );
 }
+
+/** Heard from the switch itself. The status line says what the restart is for, so these words stay fewer than its own. */
+const RESTARTING = "Restarting";

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Button } from "../../client/components/Button.tsx";
 import { Input } from "../../client/components/Field.tsx";
-import { Switch } from "../../client/components/Switch.tsx";
+import { TurnOn } from "../../client/components/kinds/index.ts";
 import { theme } from "../../client/lib/theme.ts";
 import { WORDS, type RaccoonLocal, type SettingsPatch, type SupervisorStatus } from "../contract.ts";
 import { ButtonRow, Card, Confirm, Help, useAction } from "./ui.tsx";
@@ -54,8 +54,12 @@ export function SettingsSection(props: { sup: SupervisorStatus | null; bridge: R
         {text !== null && !check.ok ? <Help tone="danger" role="alert"><span id="port-help">{WORDS.settings.portRange}</span></Help> : null}
         {changePort.error ? <Help role="alert" tone="danger">{changePort.error}</Help> : null}
       </div>
-      <Switch label={WORDS.settings.checkUpdates} checked={sup?.settings.checkUpdates ?? true} disabled={!sup || restoring(sup)} onChange={(on) => void setting.start({ checkUpdates: on })} />
-      <Switch label={WORDS.settings.openBrowser} checked={sup?.settings.openBrowser ?? true} disabled={!sup || restoring(sup)} onChange={(on) => void setting.start({ openBrowser: on })} />
+      <TurnOn on={sup?.settings.checkUpdates ?? true} disabled={!sup || restoring(sup)} onChange={(on) => void setting.start({ checkUpdates: on })}>
+        {WORDS.settings.checkUpdates}
+      </TurnOn>
+      <TurnOn on={sup?.settings.openBrowser ?? true} disabled={!sup || restoring(sup)} onChange={(on) => void setting.start({ openBrowser: on })}>
+        {WORDS.settings.openBrowser}
+      </TurnOn>
       {setting.error ? <Help role="alert" tone="danger">{setting.error}</Help> : null}
       <ButtonRow>
         <Button size="sm" onClick={() => void bridge.openFolder("data")}>{WORDS.settings.showData}</Button>
