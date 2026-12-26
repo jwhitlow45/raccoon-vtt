@@ -695,11 +695,12 @@ it did not save, and exits with code 1. The restart clears every DM's and
 player's undo history, which is never stored, so nothing that was undoable
 before an update can be undone after it.
 
-After any update, reload every page left open across it, table displays
-included. A page opened on this release or later reloads itself when the
-update raises the change format (op version), once its edits are saved. A page opened before
-this release, and any update that changes only the page's code, make no
-version check, so until it is reloaded, a page works by the old rules.
+A page left open across an update, a table display included, reloads itself
+once its edits are saved, when the update raises the change format (op
+version) or changes the page's code. An update that changes only the server's
+code reloads no page. A page opened on v0.6.7 or an earlier release knows of
+the change format at most, so until it is reloaded by hand after an update that
+keeps that format, it works by the old rules.
 
 Images are pinned by digest: the Node base in `Dockerfile`, and postgres and
 squid in `docker-compose.server.yml`. They do not update on their own. To
