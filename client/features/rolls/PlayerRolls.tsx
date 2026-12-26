@@ -1258,6 +1258,8 @@ function CreatureAnswer(props: {
                       id={extraId}
                       form={formId}
                       aria-label={`Extra bonus for ${name}`}
+                      // It takes dice as well, "1d4+2", so a tap back into it places the caret and typing adds to it.
+                      data-entry=""
                       value={inputs.extra}
                       placeholder="+2"
                       enterKeyHint="go"
