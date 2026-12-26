@@ -90,7 +90,7 @@ describe("the roll modes: Next roll, Adv and Dis as two boxes, Secret apart (4)"
   });
 
   test("Secret's eye is open while everyone will see the roll, and crossed and lit while only the DM will", () => {
-    const secret = (on: boolean) => /<span data-dice-secret=""[^>]*>([\s\S]*?)<\/span><\/div>$/.exec(modes({ secret: on }))![1]!;
+    const secret = (on: boolean) => /<span data-dice-secret=""[^>]*>([\s\S]*?)<\/span><\/div><\/div>$/.exec(modes({ secret: on }))![1]!;
     const eye = (markup: string) => /<svg[\s\S]*?<\/svg>/.exec(markup)![0];
     assert.match(eye(secret(false)), /<circle/, "an open eye");
     assert.doesNotMatch(eye(secret(true)), /<circle/, "a crossed one");

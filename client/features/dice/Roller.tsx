@@ -706,12 +706,15 @@ export function RollModes(props: { adv: boolean; dis: boolean; secret: boolean; 
   return (
     <div role="group" aria-label={NEXT_ROLL_GROUP} data-dice-modes="" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2) }}>
       <NextRollLabel />
-      <ModePair adv={props.adv} dis={props.dis} anchored onPress={props.onPress} />
-      <span data-dice-secret="" style={{ display: "flex" }}>
-        <TurnOnInBar icons={SECRET_EYE} on={props.secret} search="dice.next.secret" aria-label={nameShowing("Secret", props.dm ? "Hide from players" : "Only the DM sees it")} onChange={() => props.onPress("secret")}>
-          Secret
-        </TurnOnInBar>
-      </span>
+      {/* One part of the line, so on a small phone with larger text the two go under the words together, and Secret never alone. */}
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2), minWidth: 0 }}>
+        <ModePair adv={props.adv} dis={props.dis} anchored onPress={props.onPress} />
+        <span data-dice-secret="" style={{ display: "flex" }}>
+          <TurnOnInBar icons={SECRET_EYE} on={props.secret} search="dice.next.secret" aria-label={nameShowing("Secret", props.dm ? "Hide from players" : "Only the DM sees it")} onChange={() => props.onPress("secret")}>
+            Secret
+          </TurnOnInBar>
+        </span>
+      </div>
     </div>
   );
 }
