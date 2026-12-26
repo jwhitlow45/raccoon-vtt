@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { EDIT_GONE } from "#shared/chatEdits.ts";
-import { CHAT_EDIT_OP_VERSION } from "#shared/migrate.ts";
+import { OP_VERSION } from "#shared/migrate.ts";
 import type { LogEntry } from "#shared/model.ts";
 import type { ServerMessage } from "#shared/protocol.ts";
 import { loadRoom } from "../rooms/persistence.ts";
@@ -172,7 +172,7 @@ describe("an edited chat message", () => {
 
     // The room as a crash leaves it: its last snapshot and the ops since, played again.
     const { rows } = await t.pool.query<{ op_version: number }>("select op_version from room_ops where room_id = $1 and op->>'t' = 'log.revise'", [roomId]);
-    assert.deepEqual(rows, [{ op_version: CHAT_EDIT_OP_VERSION }]);
+    assert.deepEqual(rows, [{ op_version: OP_VERSION }]);
     const replayed = await loadRoom(t.pool, roomId);
     assert.ok(replayed && !replayed.replayFailed);
     assert.deepEqual(replayed.state.log.find((e) => e.id === edit.id), edit);
