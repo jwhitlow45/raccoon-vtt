@@ -301,7 +301,7 @@ describe("raccoon-vtt: the ways into placing by keys", { timeout: 900_000 }, () 
 
   test("fe3n-2. Create and place by keys puts a new character's token at the marker, with focus on the map and its line said", async () => {
     const panel = await openPanel(dm, "Characters");
-    await panel.getByRole("button", { name: "New character" }).click();
+    await panel.getByRole("button", { name: "New character…" }).click();
     await panel.getByLabel("Name", { exact: true }).fill("Mira");
     await pressByKeys(panel.getByRole("button", { name: "Create and place", exact: true }));
     const m = await markerWithFocus(dm, "Mira");

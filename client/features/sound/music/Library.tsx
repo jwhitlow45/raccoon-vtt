@@ -278,7 +278,6 @@ export function Library(props: { onOpenTrack(soundId: SoundId): void }) {
                 return (
                   <li key={p.id} data-music-row="" style={{ minWidth: 0 }}>
                     <GoRow
-                      index
                       level
                       leading={tiles ? <Tile name={p.name} size={TILE.row} icon="queue" /> : undefined}
                       detail={playlistDetail(inIt.length, totalMs(inIt))}

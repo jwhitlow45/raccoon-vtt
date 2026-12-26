@@ -208,7 +208,7 @@ describe("raccoon-vtt table basics", { timeout: 120_000 }, () => {
     const unused = await upload([120, 120, 130]);
 
     await openPanel(dm, "Characters");
-    await dm.getByRole("button", { name: "New character" }).tap();
+    await dm.getByRole("button", { name: "New character…" }).tap();
     await dm.getByRole("button", { name: "Add image" }).tap();
     await dm.getByRole("tab", { name: "Library" }).tap();
     await dm.locator(`button[aria-label="Use this image"]:has(img[src*="${shown}"])`).tap();

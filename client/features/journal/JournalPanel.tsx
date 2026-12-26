@@ -4,7 +4,7 @@ import type { JournalBlock, JournalPage, Member } from "#shared/model.ts";
 import { LIMITS } from "#shared/limits.ts";
 import { DeletePart } from "../../components/DeletePart.tsx";
 import { Empty } from "../../components/Empty.tsx";
-import { Act, ActionRow, Acts, Fold, GoRow, Main, Parts, Together } from "../../components/kinds/index.ts";
+import { Act, Acts, Fold, GoRow, Parts, Together } from "../../components/kinds/index.ts";
 import { Markdown } from "../../components/Markdown.tsx";
 import { Help } from "../../components/Panel.tsx";
 import { Tag } from "../../components/Tag.tsx";
@@ -106,13 +106,11 @@ function PageList(props: { pages: Record<string, JournalPage>; dm: boolean; onOp
       {dm ? (
         <Together dense>
           {/* Saving a new page opens it, so Back from there finds this button by its id (features/panels.ts useSubpageFocus). */}
-          <ActionRow
-            main={
-              <Main disabled={full} onClick={props.onNew} data-opener="journal-new">
-                New page
-              </Main>
-            }
-          />
+          <Acts>
+            <Act disabled={full} onClick={props.onNew} data-opener="journal-new">
+              New page…
+            </Act>
+          </Acts>
           {list.length >= LIMITS.journalPagesPerRoom * 0.9 ? (
             <Help>
               {list.length} of {LIMITS.journalPagesPerRoom} pages
@@ -164,7 +162,7 @@ export function folderHolds(pages: number, fresh: number): string {
  */
 export function PageRow(props: { id: string; title: string; detail: string | null; mark: "New" | "Updated" | null; onOpen(): void }) {
   return (
-    <GoRow index detail={props.detail ?? undefined} value={props.mark ? <Tag tone="turn">{props.mark}</Tag> : undefined} opener={`journal-${props.id}`} onClick={props.onOpen}>
+    <GoRow detail={props.detail ?? undefined} value={props.mark ? <Tag tone="turn">{props.mark}</Tag> : undefined} opener={`journal-${props.id}`} onClick={props.onOpen}>
       {props.title}
     </GoRow>
   );

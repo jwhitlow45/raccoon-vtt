@@ -5,7 +5,7 @@ export default async (c: any) => {
   await dm.waitForTimeout(2000);
   await c.harness.openSideTab(dm, "Encounters");
   await dm.waitForTimeout(500);
-  await dm.getByRole("button", { name: "New encounter" }).click();
+  await dm.getByRole("button", { name: "New encounter…" }).click();
   await dm.getByLabel("Encounter name").fill("Road ambush");
   const add = async (q: string, name: string, n: number) => {
     const s = dm.getByLabel("Search monsters to add");

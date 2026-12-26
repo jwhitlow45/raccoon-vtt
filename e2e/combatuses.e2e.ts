@@ -1564,7 +1564,7 @@ describe("raccoon-vtt: combat uses", { timeout: 900_000 }, () => {
 
     // A new encounter's line offers it too: ticked, saved and placed with no fight on.
     const encounters = await panelOf(desk, "Encounters");
-    await encounters.getByRole("button", { name: "New encounter", exact: true }).click();
+    await encounters.getByRole("button", { name: "New encounter…", exact: true }).click();
     await encounters.getByRole("textbox", { name: "Encounter name" }).fill("Crypt");
     await encounters.getByRole("button", { name: "Add one Crypt Keeper" }).click();
     const tick = encounters.getByRole("checkbox", { name: "In its lair", exact: true });

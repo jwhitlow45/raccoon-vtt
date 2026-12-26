@@ -151,7 +151,7 @@ async function characterList(): Promise<Locator> {
   const panel = await openPanel("Characters");
   const back = dm.getByRole("button", { name: "Back to Characters" });
   if (await back.isVisible()) await back.click();
-  await panel.getByRole("button", { name: "New character" }).waitFor();
+  await panel.getByRole("button", { name: "New character…" }).waitFor();
   return panel;
 }
 
@@ -283,7 +283,7 @@ describe("fe-party: a character in the party before a player plays it", { timeou
 
   test("fe-party-1. New character starts in the party: the party bar lists Thorn, and Ask the party still says nobody plays", async () => {
     const panel = await characterList();
-    await panel.getByRole("button", { name: "New character" }).click();
+    await panel.getByRole("button", { name: "New character…" }).click();
     await panel.getByLabel("Name", { exact: true }).fill("Thorn");
     const box = panel.getByRole("checkbox", { name: /^In the party/ });
     assert.equal(await box.isChecked(), true, "ticked to start");
@@ -374,7 +374,7 @@ describe("fe-party: a character in the party before a player plays it", { timeou
       await measure(row, `Thorn's row, ${at}`);
       if (await row.evaluate((el) => [...(el as unknown as { querySelectorAll(s: string): Iterable<{ scrollWidth: number; clientWidth: number }> }).querySelectorAll("span")].some((e) => e.clientWidth > 0 && e.scrollWidth > e.clientWidth))) lines.push(`Thorn's row, ${at}: its words are cut off`);
       await shots.take(dm, `fe-party-list-${size.width}-${Math.round(scale * 100)}`);
-      await panel.getByRole("button", { name: "New character" }).click();
+      await panel.getByRole("button", { name: "New character…" }).click();
       const box = panel.getByRole("checkbox", { name: /^In the party/ });
       await box.scrollIntoViewIfNeeded();
       await measure(box.locator("xpath=ancestor::section[1]"), `New character, ${at}`);

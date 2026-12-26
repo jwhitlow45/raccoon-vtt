@@ -1866,7 +1866,7 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
 
       // The image picker's Library tab, where Try again is the only control.
       await openSideTab(page, "Characters");
-      await page.getByRole("button", { name: "New character" }).click();
+      await page.getByRole("button", { name: "New character…" }).click();
       await page.getByRole("button", { name: "Add image" }).first().click();
       const picker = page.getByRole("dialog", { name: "Choose an image" });
       await picker.getByRole("tab", { name: "Library" }).click();

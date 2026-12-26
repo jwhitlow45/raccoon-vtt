@@ -82,7 +82,7 @@ export function MonsterRow(props: { item: ListedRow; onPick(key: string): void; 
     return <Row onClick={() => props.onPick(m.key)} label={m.label} pressed={m.pressed} disabled={m.disabled} title={m.view.name} detail={sizeAndType(m.view)} trailing={end} />;
   }
   return (
-    <GoRow index onClick={() => props.onPick(m.key)} label={m.label} opener={props.subpages ? `monster-${m.key}` : undefined} detail={sizeAndType(m.view)} value={end}>
+    <GoRow index={!props.subpages} onClick={() => props.onPick(m.key)} label={m.label} opener={props.subpages ? `monster-${m.key}` : undefined} detail={sizeAndType(m.view)} value={end}>
       {m.view.name}
     </GoRow>
   );

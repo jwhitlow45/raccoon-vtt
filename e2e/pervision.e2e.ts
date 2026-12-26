@@ -1666,7 +1666,7 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
         await page.getByRole("status", { name: "Connected" }).first().waitFor();
         await openSideTab(page, "Encounters");
         const panel = page.getByRole("tabpanel", { name: sideTabName("Encounters") });
-        await panel.getByRole("button", { name: "New encounter", exact: true }).click();
+        await panel.getByRole("button", { name: "New encounter…", exact: true }).click();
         await panel.getByLabel("Encounter name").fill("Ford");
         await openSideTab(page, "Dice");
         await panel.waitFor({ state: "detached" });

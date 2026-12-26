@@ -311,14 +311,14 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
   test("3. a dialog keeps its own field focused and gives focus back to its opener on close", async () => {
     await openSideTab(dm, "Journal");
     // The side panel's tab panel is named by its chosen tab.
-    const newPage = dm.getByRole("tabpanel", { name: "Journal" }).getByRole("button", { name: "New page" });
+    const newPage = dm.getByRole("tabpanel", { name: "Journal" }).getByRole("button", { name: "New page…" });
     await newPage.focus();
     await dm.keyboard.press("Enter");
     await dm.getByRole("dialog", { name: "New page" }).waitFor();
     await waitFor("the title field focused", async () => (await focused(dm)).name === "Title");
     await dm.keyboard.press("Escape");
     await dm.getByRole("dialog", { name: "New page" }).waitFor({ state: "detached" });
-    assert.deepEqual(await focused(dm), { tag: "button", role: null, name: "New page" }, "Escape gives focus back to New page");
+    assert.deepEqual(await focused(dm), { tag: "button", role: null, name: "New page…" }, "Escape gives focus back to New page");
 
     await openSideTab(dm, "Monsters");
     const paste = dm.getByRole("tabpanel").getByRole("button", { name: "Paste a stat block" });
@@ -388,7 +388,7 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
     await dm.keyboard.press("Escape");
     await openSideTab(dm, "Journal");
     await dm.getByRole("button", { name: "Back to Journal" }).click();
-    await dm.getByRole("tabpanel", { name: sideTabName("Journal") }).getByRole("button", { name: "New page" }).waitFor();
+    await dm.getByRole("tabpanel", { name: sideTabName("Journal") }).getByRole("button", { name: "New page…" }).waitFor();
     await tabRow(null);
   });
 

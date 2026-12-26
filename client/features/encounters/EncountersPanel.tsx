@@ -125,13 +125,11 @@ function EncounterList(props: { srd: SrdList; onOpen(id: string | null): void })
     <Part>
       <Together>
         {/* The editor's openers carry ids, so Back finds the one pressed even after a save renames its row and moves it in the list (features/panels.ts useSubpageFocus). */}
-        <ActionRow
-          main={
-            <Main onClick={() => props.onOpen(null)} disabled={full} data-opener="encounter-new">
-              New encounter
-            </Main>
-          }
-        />
+        <Acts>
+          <Act onClick={() => props.onOpen(null)} disabled={full} data-opener="encounter-new">
+            New encounter…
+          </Act>
+        </Acts>
         {full ? <Help>This room holds at most {LIMITS.savedEncountersPerRoom} encounters. Delete one to build another.</Help> : null}
       </Together>
       {list.length === 0 ? (
@@ -144,7 +142,7 @@ function EncounterList(props: { srd: SrdList; onOpen(id: string | null): void })
         <ul style={ROWS}>
           {list.map((e) => (
             <li key={e.id}>
-              <GoRow index onClick={() => props.onOpen(e.id)} detail={summary(e, props.srd, monsters, party.groups)} opener={`encounter-${e.id}`}>
+              <GoRow onClick={() => props.onOpen(e.id)} detail={summary(e, props.srd, monsters, party.groups)} opener={`encounter-${e.id}`}>
                 {e.name}
               </GoRow>
             </li>

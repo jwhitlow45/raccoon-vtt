@@ -3567,7 +3567,7 @@ describe("raccoon-vtt: the moves in the DM panel, Scenes, Members, Characters an
         const b = await box(row);
         assert.ok(b.y + b.height <= restTop, `${name}'s row ends at ${b.y + b.height}, under Long Rest at ${restTop}`);
       }
-      assert.ok((await box(panel.getByRole("button", { name: "New character" }))).y < restTop, "New character still leads");
+      assert.ok((await box(panel.getByRole("button", { name: "New character…" }))).y < restTop, "New character still leads");
       await shot(panel, "characters-long-rest-below");
     });
 

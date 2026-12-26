@@ -8965,7 +8965,7 @@ export function panelGroupTests(): void {
         await pickTool(page, "Select");
 
         const characters = await openCharacters(page);
-        await characters.getByRole("button", { name: "New character", exact: true }).click();
+        await characters.getByRole("button", { name: "New character…", exact: true }).click();
         await characters.getByRole("button", { name: "Add image…", exact: true }).first().click();
         const picker = page.getByRole("dialog", { name: "Choose an image" });
         await picker.getByRole("radiogroup", { name: "Disk color" }).waitFor();
@@ -10499,7 +10499,7 @@ export function partyAlignmentTests(): void {
           const list = async () => {
             const panel = await openCharacters(page);
             const back = page.getByRole("button", { name: "Back to Characters", exact: true });
-            const make = panel.getByRole("button", { name: "New character", exact: true });
+            const make = panel.getByRole("button", { name: "New character…", exact: true });
             await back.or(make).first().waitFor();
             if (await visible(back)) await back.click();
             await make.waitFor();
@@ -10514,7 +10514,7 @@ export function partyAlignmentTests(): void {
           await sweep.measure(page, "pp-page-players", control.locator("xpath=ancestor::*[@data-panel-group][1]"));
 
           panel = await list();
-          await panel.getByRole("button", { name: "New character", exact: true }).click();
+          await panel.getByRole("button", { name: "New character…", exact: true }).click();
           const box = panel.getByRole("checkbox", { name: /^In the party/ });
           await box.scrollIntoViewIfNeeded();
           await sweep.measure(page, "pp-new-players", box.locator("xpath=ancestor::section[1]"));

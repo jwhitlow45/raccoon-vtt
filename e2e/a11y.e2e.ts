@@ -634,7 +634,7 @@ async function sweepRoom(page: Page, role: "dm" | "player", size: Size): Promise
   if (role === "dm") {
     await surface(page, at("New page"), async () => {
       const panel = await openPanel(page, "Journal", phone);
-      await press(panel.getByRole("button", { name: "New page" }).first(), phone);
+      await press(panel.getByRole("button", { name: "New page…" }).first(), phone);
       await page.getByRole("dialog", { name: "New page" }).waitFor();
     }, reset, "dialog");
     await surface(page, at("Request a roll"), async () => {
@@ -651,7 +651,7 @@ async function sweepRoom(page: Page, role: "dm" | "player", size: Size): Promise
       const panel = await openPanel(page, "Characters", phone);
       const back = page.getByRole("button", { name: "Back to Characters" }).filter({ visible: true });
       if (await visible(back)) await press(back.first(), phone);
-      await press(panel.getByRole("button", { name: "New character" }).first(), phone);
+      await press(panel.getByRole("button", { name: "New character…" }).first(), phone);
       await press(page.getByRole("button", { name: "Add image" }).first(), phone);
       await page.getByRole("dialog", { name: "Choose an image" }).waitFor();
     }, async () => {

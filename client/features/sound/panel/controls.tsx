@@ -64,7 +64,7 @@ export function SoundRows(props: { label: string; sounds: readonly Sound[]; onOp
   return (
     <Together label={props.label}>
       {props.sounds.map((s) => (
-        <GoRow key={s.id} index detail={lengthText(s.ms)} opener={`sound-${s.id}`} onClick={() => props.onOpen(s)}>
+        <GoRow key={s.id} detail={lengthText(s.ms)} opener={`sound-${s.id}`} onClick={() => props.onOpen(s)}>
           {nameOf(s)}
         </GoRow>
       ))}

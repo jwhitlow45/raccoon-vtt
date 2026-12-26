@@ -6,7 +6,7 @@ import type { Character, CreatureSize, Member } from "#shared/model.ts";
 import { usePanelHeader, type PanelClose, type PanelProps } from "../panels.ts";
 import { Empty } from "../../components/Empty.tsx";
 import { ErrorText, FieldRow } from "../../components/Field.tsx";
-import { aboutOf, ActionRow, GoRow, Leave, Line, Main, Open, TickBox, TypeAlone } from "../../components/kinds/index.ts";
+import { aboutOf, Act, ActionRow, Acts, GoRow, Leave, Line, Main, Open, TickBox, TypeAlone } from "../../components/kinds/index.ts";
 import { Help, Note, Section } from "../../components/Panel.tsx";
 import { Row, RowList } from "../../components/Row.tsx";
 import { useAnswersOnceRead } from "../../components/useAnswers.ts";
@@ -165,13 +165,11 @@ export default function CharactersPanel(props: PanelProps) {
   return (
     <div ref={root} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2), fontSize: theme.font.body14 }}>
       {dm || own?.allowed ? (
-        <ActionRow
-          main={
-            <Main onClick={() => openForm(pageStore, { kind: "new" })} data-opener="new-character">
-              New character
-            </Main>
-          }
-        />
+        <Acts>
+          <Act onClick={() => openForm(pageStore, { kind: "new" })} data-opener="new-character">
+            New character…
+          </Act>
+        </Acts>
       ) : null}
       {own && !own.allowed && own.reason === "full" ? <Help>You have as many characters as a player can make. Ask the DM for another.</Help> : null}
       {mine.length === 0 ? (
@@ -179,7 +177,7 @@ export default function CharactersPanel(props: PanelProps) {
         <div data-opener="characters-empty" tabIndex={-1}>
           <Empty>
             {dm
-              ? "The party's characters go here. Make one with New character, and pick who plays it."
+              ? "The party's characters go here. Make one with New character…, and pick who plays it."
               : own?.allowed
                 ? "Make your character, or wait for the DM to give you one."
                 : "Ask the DM for a character."}

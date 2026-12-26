@@ -165,7 +165,7 @@ function addRow(panel: Locator, name: string): Locator {
 /** A new encounter with `query` in its search, once its row for `name` shows. */
 async function newEncounter(page: Page, query: string, name: string): Promise<Locator> {
   const panel = await openEncounters(page);
-  await panel.getByRole("button", { name: "New encounter", exact: true }).click();
+  await panel.getByRole("button", { name: "New encounter…", exact: true }).click();
   await panel.getByRole("searchbox", { name: "Search monsters to add" }).fill(query);
   await addRow(panel, name).waitFor();
   return panel;
@@ -647,7 +647,7 @@ describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 6
     // The step before leaves the Encounters sheet up.
     await dm.locator('dialog[data-rvtt-sheet][aria-label="Encounters"]').getByRole("button", { name: "Close Encounters", exact: true }).click();
     const characters = await openSheet(dm, "Characters");
-    await characters.getByRole("button", { name: "New character", exact: true }).click();
+    await characters.getByRole("button", { name: "New character…", exact: true }).click();
     const name = characters.getByRole("textbox", { name: "Name", exact: true }).first();
     await name.fill("Wren");
     await characters.getByRole("button", { name: "Close Characters", exact: true }).click();
@@ -691,7 +691,7 @@ describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 6
           await openEncounters(dm);
         }
         await panel.waitFor();
-        await panel.getByRole("button", { name: "New encounter", exact: true }).click();
+        await panel.getByRole("button", { name: "New encounter…", exact: true }).click();
         const place = panel.getByRole("button", { name: "Place on the map", exact: true });
         const save = panel.getByRole("button", { name: /^Saved?$/ });
         /** Where the two stand and which is solid, the page scrolled to its end, where they are whole on every size. */
@@ -779,7 +779,7 @@ describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 6
       await openPage(page, `${server.origin}/r/${run.roomId}`);
       await page.getByRole("status", { name: "Connected" }).first().waitFor();
       const panel = await openEncounters(page);
-      await panel.getByRole("button", { name: "New encounter", exact: true }).click();
+      await panel.getByRole("button", { name: "New encounter…", exact: true }).click();
       const field = panel.getByLabel("Encounter name");
       const heads = panel.locator("button[aria-expanded]").filter({ hasText: /^(Placement|Party|XP budget)/ });
       const open = () => heads.evaluateAll((els) => els.map((el) => (el as unknown as { getAttribute(n: string): string }).getAttribute("aria-expanded")).join());
@@ -801,7 +801,7 @@ describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 6
       await openPage(page, `${server.origin}/r/${run.roomId}`);
       await page.getByRole("status", { name: "Connected" }).first().waitFor();
       await openEncounters(page);
-      await panel.getByRole("button", { name: "New encounter", exact: true }).click();
+      await panel.getByRole("button", { name: "New encounter…", exact: true }).click();
       assert.equal(await open(), "true,false,true", "as this device left them");
     } finally {
       await bars.close();
@@ -812,7 +812,7 @@ describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 6
     await openRoom(dm, { width: 1440, height: 900 }, 1);
     const panel = await openEncounters(dm);
     const dots = dm.getByRole("button", { name: "More for this encounter", exact: true });
-    await panel.getByRole("button", { name: "New encounter", exact: true }).click();
+    await panel.getByRole("button", { name: "New encounter…", exact: true }).click();
     await panel.getByLabel("Encounter name").waitFor();
     assert.equal(await dots.count(), 0, "nothing to delete yet");
     await dm.getByRole("button", { name: "Back to Encounters", exact: true }).click();
@@ -825,7 +825,7 @@ describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 6
     await pressSettled();
     await dm.getByRole("menuitem", { name: /^Delete encounter\?/ }).click();
     await waitFor("the encounter deleted", () => !held() || null);
-    await waitFor("focus on New encounter", async () => ((await focusNow(dm)).words === "New encounter" ? true : null));
+    await waitFor("focus on New encounter", async () => ((await focusNow(dm)).words === "New encounter…" ? true : null));
   });
 
   test("enc46-3. no console errors", () => {

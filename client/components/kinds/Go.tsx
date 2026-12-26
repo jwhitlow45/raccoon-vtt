@@ -82,8 +82,9 @@ export function GoLink(props: { children: ReactNode; href?: string; out?: boolea
  * instead: for icons without words, of which nobody could tell whether they
  * belong to the row over them or to the one under them.
  *
- * `index` leaves out the arrow, for a list in which every row goes
- * somewhere. The spinner of one with a picture turns on the picture then, so
+ * The arrow at the end says that the row opens a page. `index` leaves it
+ * out, for a row that does something else: it changes the scene, picks a
+ * monster or opens a window. The spinner of one with a picture turns on the picture then, so
  * its words keep the whole width and stay as they are while it turns. `line` is the form without a box, for a list that is a menu of
  * the page. `shown` marks the part of the app that is open, in an index of
  * them all, by a tab's line under it. `out` is for what opens in a new tab,

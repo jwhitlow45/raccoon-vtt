@@ -717,7 +717,7 @@ describe("raccoon-vtt: what floats over a phone's map folds under a sheet", { ti
     await panelsButton(dm).press("Enter");
     await sheet.getByRole("button", { name: /^Encounters/ }).click();
     const encounters = dm.getByRole("region", { name: "Encounters" });
-    await encounters.getByRole("button", { name: "New encounter" }).click();
+    await encounters.getByRole("button", { name: "New encounter…" }).click();
     await encounters.getByLabel("Encounter name").fill("Ambush at the ford");
     await encounters.getByRole("button", { name: "Back to Encounters" }).click();
     const ask = encounters.getByRole("button", { name: "Discard changes?" });
@@ -727,7 +727,7 @@ describe("raccoon-vtt: what floats over a phone's map folds under a sheet", { ti
     await shots.take(dm, "fold-header-forced-asking");
     await pressSettled();
     await ask.click();
-    await encounters.getByRole("button", { name: "New encounter" }).waitFor();
+    await encounters.getByRole("button", { name: "New encounter…" }).waitFor();
     await encounters.locator("header").first().getByRole("button", { name: /^Concentration save/ }).waitFor();
     await encounters.getByRole("button", { name: "Close Encounters" }).click();
     await dm.keyboard.press("Escape");

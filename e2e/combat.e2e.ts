@@ -1778,10 +1778,10 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     // The DM's New character, the same way.
     await setUp(dm, dmCdp, { ...DESK, scale: 1 });
     await openSideTab(dm, "Characters");
-    await press(dm, dm.getByRole("button", { name: "New character" }));
+    await press(dm, dm.getByRole("button", { name: "New character…" }));
     await lands(dm, /^h2 New character/, "New character opened");
     await press(dm, dm.getByRole("button", { name: "Cancel" }));
-    await lands(dm, /^button New character$/, "New character cancelled");
+    await lands(dm, /^button New character…$/, "New character cancelled");
 
     // Make a companion on the chest: the first field, the opener again on Cancel, and done its section's label.
     await openSideTab(dm, "Outliner");

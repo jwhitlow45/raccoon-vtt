@@ -177,7 +177,7 @@ These steps run a first session with one map, a few monsters and one fight, and 
 2. The app now shows your DM link. This browser stays signed in as the DM without it, but save it somewhere safe, because it is your way back into the room as the DM from a new device. If you lose it, a device still signed in as the DM can make a new one in the **Menu**, under **Members**. Tick **I saved my DM link** and press **Continue to the room**.
 3. Open **Scenes** to add your map. Under **New scene**, pick **Map image**, then **Choose a map image**, then **Upload and create**. A file name that includes the map's size, such as `crypt_30x20.jpg`, sets its scale. Without that size, the app opens the **Line up grid** tool (`G`) so you can match its grid to the one on the map (see [Lining up the grid](#lining-up-the-grid)). No map of your own yet? Press **From starter packs** instead and pick one of the maps that come with the app (see [Starter art](#starter-art)).
 4. Open **Monsters** and search for a monster, such as `goblin`. Tap it, set **How many**, and tick **Hidden from players** if the monsters are lying in wait. Press **Place on the map**, then tap the map where they go, or [place them by keyboard](#monsters).
-5. Send your players the link: open the **Menu** and choose **Copy player link**. The link carries the password, so players join without typing it. Players can make their own characters in the **Characters** panel (new rooms allow this), or you can make them yourself with **New character** there. If your server sends turn alerts, each player can also turn them on for their own phone (see [Turn alerts](#turn-alerts)).
+5. Send your players the link: open the **Menu** and choose **Copy player link**. The link carries the password, so players join without typing it. Players can make their own characters in the **Characters** panel (new rooms allow this), or you can make them yourself with **New character…** there. If your server sends turn alerts, each player can also turn them on for their own phone (see [Turn alerts](#turn-alerts)).
 
 ### At the table
 
@@ -1191,7 +1191,7 @@ The **Encounters** panel (DM only) lets you prepare fights ahead of time: which 
 
 ![The encounter editor: Placement, then the XP budget for the party, with Low outlined for this encounter.](dm-guide/encounters.webp)
 
-1. Press **New encounter** and give it a name ("Ambush at the ford").
+1. Press **New encounter…** and give it a name ("Ambush at the ford").
 2. Search under **Add** (`goblin`, `cr 1-3`) and tap a monster once for each copy you want. It stays under your finger while you tap, and shows how many the encounter holds so far, such as "×2". Each line above has a count you can change, and a trash can, which asks before it takes the line out. A monster with a lair also gets **In its lair** on its line (see [In its lair](#in-its-lair)).
 3. Read the **XP budget**. It shows the **Low**, **Moderate** and **High** budgets for your party, outlines the one your encounter falls into, and sums it up: "This encounter: 1,250 XP · Moderate, 250 XP left". The party is the room's characters at their levels. To budget for a different group, such as a party with a guest, press **Edit the party** and set rows of "Characters" at "Their level".
 4. Press **Save** at the foot of the panel. It reads **Saved** until you change something. **Delete encounter** is in the **⋯** at the top of the panel.
@@ -2324,7 +2324,7 @@ Each player has limits of their own on what they add, so that one player can't f
 
 The **Characters** panel lists every character in the room, the party's and the ones you [keep to yourself](#a-character-you-keep-to-yourself). Your players' panels list only the party. A character belongs to the room rather than to one map, so its HP and conditions follow its tokens to every scene. A monster token is different: each one is its own copy.
 
-- **New character** takes a name, size, level (which you can leave empty), max HP, AC, Speed, Initiative bonus, Passive Perception, and who plays it (**Players**). While "Players can create their own characters" is on, each player can also make up to 3 of their own.
+- **New character…** takes a name, size, level (which you can leave empty), max HP, AC, Speed, Initiative bonus, Passive Perception, and who plays it (**Players**). While "Players can create their own characters" is on, each player can also make up to 3 of their own.
 - A new character's page has **First steps** right under its HP: its classes, its stat block, its attacks and its class resources, in the order where each one helps the next. The classes set the level that the stat block starts from, and a weapon takes its attack bonus from the scores in the stat block, so **Attacks** waits until those are in. Each button opens the sheet where you fill that step in, and you can skip any your table does not use. Once the classes, the stat block and one attack are there, the list leaves the page. If the character's numbers live on a sheet elsewhere, give it the link under **Stats** and only its classes are left to add.
 - To put a character on the scene you are viewing, open it, press **Place a token**, and tap the map, or press Enter once the [marker](#monsters) stands where you want them. If the character is one of the party and the players haven't reached the floor on your screen, the tool's options warn you before you place it: "Players haven't reached Attic. Placing Thorn here opens it to them."
 - A character is one of the party when a player plays it, or when you turn on **In the party** (see [A character nobody plays yet](#a-character-nobody-plays-yet)), which leaves the character yours to run. Any other is one you keep, such as a spy or a villain with a page of its own, and your players meet only the tokens you place of it (see [A character you keep to yourself](#a-character-you-keep-to-yourself)).
@@ -2356,7 +2356,7 @@ With a **Druid level** picked, the app counts the forms against what that level 
 
 You often build the characters before the players have joined, and sometimes you run one for the group yourself. **In the party** tells the app to treat such a character as one of the group. Players and the table display always see its token, they share its sight and the light it carries, and its turn shows in their Initiative order from the start of the fight. That also makes it a good way to check a dark scene on your own: put Thorn on the map with a torch, and the TV shows the room as the party will find it.
 
-A character you make with **New character** starts in the party. Untick **In the party** there for one you'd rather [keep to yourself](#a-character-you-keep-to-yourself), such as a villain you built as a character. A character from a room you made before the app had this switch starts out of the party, so turn it on for the ones you want in.
+A character you make with **New character…** starts in the party. Untick **In the party** there for one you'd rather [keep to yourself](#a-character-you-keep-to-yourself), such as a villain you built as a character. A character from a room you made before the app had this switch starts out of the party, so turn it on for the ones you want in.
 
 You can change your mind in three places while no player plays the character:
 
@@ -2847,7 +2847,7 @@ Goblins and wolves wait in the trees beside a road, and the party is about to wa
 **Building it**
 
 1. In **Scenes**, under **New scene**, pick **Map image**, choose the forest road image, and press **Upload and create**. If its file name has no size in it, **Line up grid** opens: fit the box over 3 by 3 squares and press **Apply**.
-2. In **Encounters**, press **New encounter** and name it "Road ambush". Add Goblin Warrior ×4, Goblin Boss ×1 and Wolf ×2. The XP budget shows how hard the fight is for the party. Press **Save**.
+2. In **Encounters**, press **New encounter…** and name it "Road ambush". Add Goblin Warrior ×4, Goblin Boss ×1 and Wolf ×2. The XP budget shows how hard the fight is for the party. Press **Save**.
 3. In **Placement**, tick **Hidden from players**, press **Place on the map**, and tap the trees north of the road. Then drag the wolves to the south side. Hidden tokens look translucent to you, and they never reach the players.
 4. In **Characters**, use **Place a token** to put each character at the west end of the road.
 5. Pick the **Fog** tool with **Clear fog** and **Rectangle**, drag over the road, the party and the trees where the goblins wait, and press **Reveal to players**. Clearing the fog doesn't reveal the goblins, because hidden tokens stay hidden even on open ground. You clear their ground now because a token that is revealed later still can't be seen while it stands under fog.

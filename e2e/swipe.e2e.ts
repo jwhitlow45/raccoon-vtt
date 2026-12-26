@@ -740,7 +740,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
 
     // A changed encounter: springs back, and its Back still asks.
     sheet = await openPanel(dm, "Encounters");
-    await sheet.getByRole("button", { name: "New encounter" }).click();
+    await sheet.getByRole("button", { name: "New encounter…" }).click();
     const name = sheet.getByLabel("Encounter name");
     await name.fill("Ambush");
     await name.blur();
@@ -751,7 +751,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     await sheet.getByRole("button", { name: /^Back to Encounters/ }).click();
     await pressSettled();
     await sheet.getByRole("button", { name: "Discard changes?" }).click();
-    await sheet.getByRole("button", { name: "New encounter" }).click();
+    await sheet.getByRole("button", { name: "New encounter…" }).click();
     await name.waitFor();
     await swipe(dmCdp, await headerPoint(sheet), far(await steadyRect(sheet)));
     assert.equal(await settled(sheet), "gone", "an untouched new encounter kept the sheet open");
@@ -859,7 +859,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     const sheet = await openPanel(dm, "Characters");
     const asks = sheet.getByRole("button", { name: "Discard changes?" });
     // New character: Max HP typed, never blurred, so only the field holds it.
-    await sheet.getByRole("button", { name: "New character", exact: true }).click();
+    await sheet.getByRole("button", { name: "New character…", exact: true }).click();
     const maxHp = sheet.getByLabel("Max HP", { exact: true });
     await maxHp.fill("20");
     await swipe(dmCdp, await headerPoint(sheet), far(await steadyRect(sheet)));
@@ -1596,7 +1596,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
       const sheet = await openPanel(dm, "Characters");
       const back = sheet.getByRole("button", { name: "Back to Characters" });
       if (await back.count()) await back.click();
-      await sheet.getByRole("button", { name: "New character", exact: true }).click();
+      await sheet.getByRole("button", { name: "New character…", exact: true }).click();
       const close = sheet.getByRole("button", { name: "Close Characters" });
       const atRest = (await rectOf(close)).left;
       await expandBesideClose(sheet, `${where}, before the question`);
@@ -1616,7 +1616,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
       }
       await pressSettled();
       await ask.first().click();
-      await sheet.getByRole("button", { name: "New character", exact: true }).waitFor();
+      await sheet.getByRole("button", { name: "New character…", exact: true }).waitFor();
       await expandBesideClose(sheet, `${where}, after the answer`);
       await sheet.getByRole("button", { name: "Close Characters" }).click();
     }
@@ -2602,7 +2602,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     await steadyRect(sheet);
     const back = sheet.getByRole("button", { name: "Back to Characters" });
     if (await back.count()) await back.click();
-    await sheet.getByRole("button", { name: "New character", exact: true }).waitFor();
+    await sheet.getByRole("button", { name: "New character…", exact: true }).waitFor();
     await sheet.getByRole("button", { name: /Thorn/ }).first().click();
     await openGroup(sheet, "Companions");
     const add = sheet.getByRole("button", { name: /^Add a companion/ }).first();
@@ -2623,7 +2623,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     await shots.take(dm, "fu43c-a-nested-return");
     await f.drag(0, { dx: 50 });
     await f.up();
-    await sheet.getByRole("button", { name: "New character", exact: true }).waitFor();
+    await sheet.getByRole("button", { name: "New character…", exact: true }).waitFor();
     await sheet.getByRole("button", { name: "Close Characters" }).click();
   });
 

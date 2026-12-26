@@ -466,7 +466,7 @@ describe("raccoon-vtt dialogs at the larger interface sizes", { timeout: 600_000
 
         // Modal: a journal page.
         await openPanel("Journal", phone);
-        await page.getByRole("button", { name: "New page" }).click();
+        await page.getByRole("button", { name: "New page…" }).click();
         const pageEditor = page.getByRole("dialog", { name: "New page" });
         await checkDialog(pageEditor, `${label}, New page`, { name: "Save", in: "footer" });
         await shoot("journal-page");
@@ -497,7 +497,7 @@ describe("raccoon-vtt dialogs at the larger interface sizes", { timeout: 600_000
 
         // Modal: the image picker, then the crop editor it leads to.
         await openPanel("Characters", phone);
-        await page.getByRole("button", { name: "New character" }).click();
+        await page.getByRole("button", { name: "New character…" }).click();
         await page.getByRole("button", { name: "Add image" }).first().click();
         const picker = page.getByRole("dialog", { name: "Choose an image" });
         await checkDialog(picker, `${label}, Choose an image`, null);
@@ -526,7 +526,7 @@ describe("raccoon-vtt dialogs at the larger interface sizes", { timeout: 600_000
         // The panel keeps an open form across a switch to another panel, so New character is left by its Back, and Characters opens on its list again below.
         await page.getByRole("button", { name: "Back to Characters" }).click();
         const discard = page.getByRole("button", { name: "Discard changes?" }).first();
-        const list = page.getByRole("button", { name: "New character" });
+        const list = page.getByRole("button", { name: "New character…" });
         await discard.or(list).first().waitFor();
         if (await discard.isVisible()) {
           await pressSettled();
@@ -774,7 +774,7 @@ describe("raccoon-vtt dialogs at the larger interface sizes", { timeout: 600_000
       await page.getByRole("status", { name: "Connected" }).first().waitFor();
 
       await openPanel("Characters", phone);
-      await page.getByRole("button", { name: "New character" }).click();
+      await page.getByRole("button", { name: "New character…" }).click();
       await page.getByRole("button", { name: "Add image" }).first().click();
       const picker = page.getByRole("dialog", { name: "Choose an image" });
       await picker.getByRole("list", { name: "Icons" }).getByRole("button").first().click();

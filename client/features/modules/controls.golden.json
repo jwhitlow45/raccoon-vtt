@@ -757,7 +757,7 @@
     "button \"Delete…\"": "core"
   },
   "Characters / the Characters panel's list / dm": {
-    "button \"New character\"": "core",
+    "button \"New character…\"": "core",
     "button \"Br Bree HP 24/24 · played by Pat\"": "core",
     "button \"Ke Kel HP 9/18 · played by Sam\"": "core",
     "button \"Long Rest for the party\" @characters.party-long-rest": "core"

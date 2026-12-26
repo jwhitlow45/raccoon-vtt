@@ -228,7 +228,7 @@ describe("raccoon-vtt smoke run", { timeout: 300_000 }, () => {
   test("4. the DM places a monster and the player's character, and the player moves it", async () => {
     // The player's character, owned by Pat, placed at cell (2, 3).
     await openSideTab(dm, "Characters");
-    await dm.getByRole("button", { name: "New character" }).click();
+    await dm.getByRole("button", { name: "New character…" }).click();
     await dm.getByLabel("Name", { exact: true }).fill("Thorn");
     await dm.getByLabel("Pat").check();
     await dm.getByRole("button", { name: "Create and place" }).click();

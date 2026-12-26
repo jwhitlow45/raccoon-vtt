@@ -349,7 +349,7 @@ describe("dm-characters: a character the DM keeps out of the party", { timeout: 
   test("dm-characters-1. New character with In the party unticked, placed past the door: an NPC with HP in words, which the DM calls the Harbor master", async () => {
     const { page: dm } = seats.dm;
     const panel = await characterList(dm);
-    await panel.getByRole("button", { name: "New character" }).click();
+    await panel.getByRole("button", { name: "New character…" }).click();
     await panel.getByLabel("Name", { exact: true }).fill(SPY);
     const box = panel.getByRole("checkbox", { name: /^In the party/ });
     await box.uncheck();
@@ -454,7 +454,7 @@ describe("dm-characters: a character the DM keeps out of the party", { timeout: 
       await sources.getByRole("button", { name: `Add to the party, ${SPY}` }).scrollIntoViewIfNeeded();
       await measure(dm, sources, "sources", at);
       const list = await characterList(dm);
-      await list.getByRole("button", { name: "New character" }).click();
+      await list.getByRole("button", { name: "New character…" }).click();
       const box = list.getByRole("checkbox", { name: /^In the party/ });
       await box.scrollIntoViewIfNeeded();
       await measure(dm, box.locator("xpath=ancestor::section[1]"), "new-character", at);
