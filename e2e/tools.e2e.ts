@@ -10,6 +10,7 @@ import sharp from "sharp";
 import type { RoomState } from "#shared/model.ts";
 import { mapCanvasBox, ConsoleWatch, deletePage, dragCells, openSideTab, OpSocket, pagePoint, Shots, showCells, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { openGroup, foldLine } from "./helpers/groups.ts";
+import { APART_MS } from "./helpers/pace.ts";
 
 /**
  * The v1 wave 5 run (docs/design/design-v1-dm-tools.md section 4, 5I): the real
@@ -739,6 +740,8 @@ describe("raccoon-vtt DM tools run", { timeout: 300_000 }, () => {
     }, 3_000);
     await dm.unroute(file);
     await shots.take(dm, "logc-export-large");
+    // The list takes no press for a moment after the file's row grew in it, as the rows under it moved (components/rowsInPlace.ts usePressGuard). A person reads the note first.
+    await dm.waitForTimeout(APART_MS);
     const saving = dm.waitForEvent("download");
     await download.click();
     const saved = await saving;
