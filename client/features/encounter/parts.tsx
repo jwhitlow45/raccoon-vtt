@@ -431,20 +431,20 @@ export function EndTurnPill(props: { waiting: boolean; stack?: boolean; onClick(
 /**
  * The DM's Next on the turn chip and the phone's band
  * (docs/design/design-v1-qol.md 4, C3): "Next", or "Start" before the first
- * turn. It is an Act, where a player's End turn is solid, so a glance tells
- * the two apart. It sends what N and the tracker's Next
- * send, never predicted. `busy` from the moment a turn change waits for
+ * turn. It is an Act where the tracker's own Next, the solid one, can stand
+ * beside it, and `solid` where nothing else on the screen moves the turn. It
+ * sends what N and the tracker's Next send, never predicted. `busy` from the moment a turn change waits for
  * its answer: `aria-busy`, and a tap does nothing, while the pill keeps its
  * focus and its look, as the house busy button does. `spinner` once the
  * wait shows, after the shared delay for a change sent elsewhere. As in
  * EndTurnPill the spinner stands in the words' place and the words stay,
  * unseen, so the pill keeps its width.
  */
-export function NextPill(props: { busy: boolean; spinner: boolean; start: boolean; disabled?: boolean; onClick(press: MouseEvent): void }) {
+export function NextPill(props: { busy: boolean; spinner: boolean; start: boolean; solid?: boolean; disabled?: boolean; onClick(press: MouseEvent): void }) {
   const keys = useKeyHint("turn");
   const word = props.start ? "Start" : "Next";
   const off = props.disabled === true && !props.busy;
-  const box = turnBox("act", off && !props.spinner ? "off" : props.spinner ? "busy" : "rest", theme.space(3.5));
+  const box = turnBox(props.solid ? "main" : "act", off && !props.spinner ? "off" : props.spinner ? "busy" : "rest", theme.space(3.5));
   return (
     <button
       type="button"

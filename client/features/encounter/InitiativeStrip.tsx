@@ -34,7 +34,7 @@ import { SummaryButton, useDockSummary } from "../../pages/RoomDock.tsx";
 import { SheetHeader } from "../../components/SheetHeader.tsx";
 import { scopeSlot, useRoomScope, useScoped } from "../../state/scope.ts";
 import { useUiScale } from "../device/settings.ts";
-import { sheetOpen } from "../../state/types.ts";
+import { panelView, sheetOpen } from "../../state/types.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { announceTurn, unlockAudioOnTap } from "./alerts.ts";
 import { AutoRollWatch } from "./autoState.ts";
@@ -330,6 +330,10 @@ function Band(props: { notice: boolean; onTurn?(turn: TurnFacts): void }) {
   const timer = useTurnTimer();
   const { waiting } = useEndTurn();
   const { width } = useViewport();
+  const trackerShown = useRoomView((s) => {
+    const { panel, shown } = panelView(s.local, false);
+    return shown && panel === "tracker";
+  });
   const dm = you.role === "dm";
   // As many as the top bar's chip has, for the facts it hears: the band shows fewer.
   const { current, next } = useMemo(() => stripRows({ dm, entries, activeEntryId, count: STRIP_FACES, skip: facts.skip }), [entries, activeEntryId, dm, facts.skip]);
@@ -417,7 +421,7 @@ function Band(props: { notice: boolean; onTurn?(turn: TurnFacts): void }) {
           ))}
         </span>
       ) : null}
-      {dm ? <NextButton start={activeEntryId === null} empty={entries.length === 0} /> : <EndTurnButton stack={fit.stackEnd} />}
+      {dm ? <NextButton solid={!trackerShown} start={activeEntryId === null} empty={entries.length === 0} /> : <EndTurnButton stack={fit.stackEnd} />}
     </div>
   );
 }
@@ -1817,12 +1821,16 @@ function EndTurnButton(props: { stack?: boolean }) {
  * (logic.ts turnOp), so the server moves the turn once. Any turn change on
  * its way makes it busy too (useTurnWait). Start stands in before the
  * first turn, as in the tracker, and an empty fight has nothing to start.
+ *
+ * `solid` on a phone's band while the Initiative sheet, whose Next is the
+ * solid one, is shut. The chip on a wide screen stands beside that panel
+ * most of the time, so its Next stays an Act.
  */
-function NextButton(props: { start: boolean; empty: boolean }) {
+function NextButton(props: { start: boolean; empty: boolean; solid?: boolean }) {
   const { end, waiting } = useEndTurn();
   // A turn change sent from the tracker or a key makes it busy at once, its spinner after the shared delay.
   const turnWait = useTurnWait();
-  return <NextPill busy={waiting || turnWait.waits} spinner={waiting || turnWait.shown} start={props.start} disabled={props.empty} onClick={end} />;
+  return <NextPill busy={waiting || turnWait.waits} spinner={waiting || turnWait.shown} start={props.start} solid={props.solid} disabled={props.empty} onClick={end} />;
 }
 
 /**

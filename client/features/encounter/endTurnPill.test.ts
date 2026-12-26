@@ -154,6 +154,14 @@ test("End turn is solid, and outlined at the same size while the card that asks 
   }
 });
 
+test("the DM's Next is a Main's box of the same size where the tracker's own is not on the screen", () => {
+  const drawn = (solid: boolean) => renderToStaticMarkup(createElement(NextPill, { busy: false, spinner: false, start: false, solid, onClick() {} }));
+  assert.match(drawn(true), /<span data-pill="" data-kind="main" data-taps=""/);
+  const size = (markup: string) => markup.slice(markup.indexOf("data-pill=")).match(/[;"](?:(?:min-)?(?:height|width)|padding-(?:block|inline)|border-width|font-size):[^;"]*/g);
+  assert.ok(size(drawn(true))!.length >= 6);
+  assert.deepEqual(size(drawn(true)), size(drawn(false)));
+});
+
 test("the DM's Next is an Act's box, off where there is nothing to start", () => {
   assert.match(nextPill({ busy: false, spinner: false }).markup, /<span data-pill="" data-kind="act" data-taps=""/);
   const off = nextPill({ busy: false, spinner: false, disabled: true }).markup;
