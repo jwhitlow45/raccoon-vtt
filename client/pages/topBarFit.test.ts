@@ -74,7 +74,8 @@ function drawn(bar: Bar, shape: BarShape): { parts: { w: number; min: number }[]
     const timer = c.timerOver ? (shape.timerShort ? 40 : 104) : words.timer;
     const faces = shape.faces > 0 ? shape.faces * 22 + (shape.faces - 1) * 6 : 0;
     const inside = [20, 26, name ?? 0, yours && shape.yourTurn ? 70 : 0, timer, faces].filter((w) => w > 0);
-    const chip = 24 + inside.reduce((a, b) => a + b, 0) + 6 * (inside.length - 1);
+    // From 900 px up the estimates of the other parts leave more than the arrow's 22 px, so a phone's bar alone counts it, which gives it up first.
+    const chip = 24 + inside.reduce((a, b) => a + b, 0) + 6 * (inside.length - 1) + (c.phone && shape.turnArrow ? 6 + 16 : 0);
     parts.push(fixed(chip + 8 + (dm ? 72 : yours ? 91 : 0)));
   }
   if (c.find) parts.push(fixed(shape.findWords ? WORDS_PX.find : 44));
@@ -351,6 +352,23 @@ describe("the top bar's give-way (topBarFit)", () => {
     const words = { room: 324, youName: 24, clock: 0, phase: 0, turnName: 60, nowPlaying: 0, timer: 0 };
     const { shape } = settle({ content: at, words, fight: true }, 633, null);
     assert.deepEqual([shape.band, shape.viewFold], [false, false]);
+  });
+
+  test("nor does the turn chip's arrow: a short landscape phone's row that lacks only its 22 px gives it up and nothing else, and the strip never goes to the band with it", () => {
+    fc.assert(
+      fc.property(
+        bars.filter((b) => b.content.strip === "movable" && !b.content.roomy),
+        fc.integer({ min: 240, max: 877 }),
+        (bar, width) => {
+          const { shape } = settle(bar, width, null);
+          assert.ok(!(shape.band && shape.turnArrow), "the arrow leaves before the strip does");
+          const roomier = settle(bar, width + 22, null);
+          fc.pre((roomier.record?.taken ?? 0) === 0);
+          assert.deepEqual({ ...shape, turnArrow: true }, roomier.shape);
+        },
+      ),
+      { numRuns: 3000 },
+    );
   });
 
   test("on a phone the player's own name is cut only once Search's move to the Panels field and the tight gaps are taken, and View, Floor and the speaker never fold for it (LP4-REGRESS-5, D-261108-443)", () => {
@@ -641,9 +659,11 @@ describe("the top bar's give-way (topBarFit)", () => {
       "redoFold",
     ]);
     const phone: BarContent = { phone: true, roomy: false, role: "dm", search: true, nowPlaying: true, clock: false, blackout: true, fullscreen: false, phase: false, find: false, view: true, fit: true, volume: true, floor: false, strip: "movable", faces: 4, timerOver: false, yourTurn: false, words: [] };
-    assert.deepEqual(stepsFor(phone), ["blackoutFold", "searchPanels", "nowPlayingOff", "tightGaps", "band", "viewFold", "volumeFold", "eyeSlim", "redoFold"]);
-    assert.deepEqual(stepsFor({ ...phone, blackout: false }), ["dmDot", "searchPanels", "nowPlayingOff", "tightGaps", "band", "viewFold", "volumeFold", "redoFold"], "the dot is already its width");
+    assert.deepEqual(stepsFor(phone), ["turnArrow", "blackoutFold", "searchPanels", "nowPlayingOff", "tightGaps", "band", "viewFold", "volumeFold", "eyeSlim", "redoFold"]);
+    assert.deepEqual(stepsFor({ ...phone, blackout: false }), ["turnArrow", "dmDot", "searchPanels", "nowPlayingOff", "tightGaps", "band", "viewFold", "volumeFold", "redoFold"], "the dot is already its width");
     assert.ok(!stepsFor({ ...phone, role: "player", blackout: false }).includes("eyeSlim"), "a player has no eye");
+    assert.ok(!stepsFor({ ...phone, strip: "none" }).includes("turnArrow"), "no fight, no arrow to give");
+    assert.ok(!stepsFor({ ...phone, roomy: true }).includes("turnArrow"), "a roomy bar's strip goes to the band with its arrow");
     const shape = shapeOf(phone, fitKey(phone), null);
     assert.equal(shape.search, "icon", "a phone's Search starts as its icon");
     assert.equal(shape.nowPlaying, "compact", "and Now playing as its compact form");
@@ -713,7 +733,7 @@ describe("the top bar's give-way (topBarFit)", () => {
     assert.deepEqual(stepsFor(roomyDm), ["band", "fullscreenOff", "dmDot", "searchPanels", "tightGaps", "viewFold", "volumeFold", "redoFold"]);
     assert.deepEqual(stepsFor({ ...roomyDm, blackout: true, nowPlaying: true }), ["band", "fullscreenOff", "blackoutFold", "searchPanels", "nowPlayingOff", "tightGaps", "viewFold", "volumeFold", "eyeSlim", "redoFold"]);
     assert.deepEqual(stepsFor({ ...roomyDm, strip: "none", fullscreen: false }), ["dmDot", "searchPanels", "tightGaps", "viewFold", "volumeFold", "redoFold"], "with no fight and no Full screen, a phone's own");
-    assert.deepEqual(stepsFor({ ...roomyDm, roomy: false, fullscreen: false }), ["dmDot", "searchPanels", "tightGaps", "band", "viewFold", "volumeFold", "redoFold"], "elsewhere the band waits for the dot, Search and the gaps");
+    assert.deepEqual(stepsFor({ ...roomyDm, roomy: false, fullscreen: false }), ["turnArrow", "dmDot", "searchPanels", "tightGaps", "band", "viewFold", "volumeFold", "redoFold"], "elsewhere the band waits for the arrow, the dot, Search and the gaps");
     const key = fitKey(roomyDm);
     assert.equal(shapeOf(roomyDm, key, null).fullscreen, true, "Full screen stands on it at first");
     assert.equal(shapeOf(roomyDm, key, { key, width: 0, taken: 2, nameCap: null }).fullscreen, false);
@@ -769,7 +789,7 @@ describe("the top bar's give-way (topBarFit)", () => {
     assert.deepEqual(takenWith(roomyPlayer, { chipCut: 5 }).slice(0, 2), ["band", "fullscreenOff"]);
     assert.deepEqual(takenWith(roomyPlayer, { chipCut: 5 }), ["band", "fullscreenOff", "searchPanels", "tightGaps"], "then the name's own steps, and no fold");
     const phone: BarContent = { ...roomyPlayer, roomy: false, fullscreen: false };
-    assert.deepEqual(takenWith(phone, { chipCut: 5 }), ["searchPanels", "tightGaps"], "the band is pending, and a name never takes it here");
+    assert.deepEqual(takenWith(phone, { chipCut: 5 }), ["turnArrow", "searchPanels", "tightGaps"], "the band is pending, and a name never takes it here");
     assert.deepEqual(takenWith({ ...phone, strip: "none" }, { chipCut: 5 }), ["searchPanels", "tightGaps"], "as outside a fight");
     assert.deepEqual(takenWith(phone, { nameCut: 40 }), [], "the room's name takes nothing here");
   });
@@ -784,7 +804,7 @@ describe("the top bar's give-way (topBarFit)", () => {
     const phone: BarContent = { ...roomyDm, roomy: false, fullscreen: false, nowPlaying: true };
     assert.deepEqual(takenWith({ ...phone, strip: "none" }, { nameShort: true }), ["dmDot", "searchPanels", "nowPlayingOff", "tightGaps", "viewFold"]);
     assert.deepEqual(takenWith({ ...phone, strip: "none", blackout: true }, { nameShort: true }), ["blackoutFold", "searchPanels", "nowPlayingOff", "tightGaps", "viewFold"]);
-    assert.deepEqual(takenWith(phone, { nameShort: true }), ["dmDot", "searchPanels", "nowPlayingOff", "tightGaps"], "with the turn strip in the row it stops at the band");
+    assert.deepEqual(takenWith(phone, { nameShort: true }), ["turnArrow", "dmDot", "searchPanels", "nowPlayingOff", "tightGaps"], "with the turn strip in the row it stops at the band");
     assert.deepEqual(takenWith(roomyDm, { nameShort: true }), ["band", "fullscreenOff", "dmDot", "searchPanels", "tightGaps", "viewFold"], "a roomy bar gives its own two first");
   });
 

@@ -146,13 +146,15 @@ export const WIDE_STEPS: readonly WideStep[] = [
 /**
  * The steps below 900 px, in order (design-v1-qol.md 4, The give-way). A
  * phone's bar has no clock chip and no Phase menu. On a short landscape
- * phone in a fight the turn strip keeps the row while the DM chip can
- * take its dot or the crossed eye, Search can go to the Panels field, Now
- * playing can leave and the gaps can tighten, and only then goes to the
- * band under the bar (D-261108-442, D-261225-567): the band takes 48 px of
- * a screen about 300 px tall (F22), and the speaker's 50 px, then the 50 px
- * of Chat's button, alone sent the strip there at 844 x 390. The speaker folds right after
- * View, as from 900 px up. The crossed eye slims next: it gives up a sign
+ * phone in a fight the turn strip keeps the row while its chip's arrow can
+ * leave, the DM chip can take its dot or the crossed eye, Search can go to
+ * the Panels field, Now playing can leave and the gaps can tighten, and
+ * only then goes to the band under the bar (D-261108-442, D-261225-567):
+ * the band takes 48 px of a screen about 300 px tall (F22), and the
+ * speaker's 50 px, then the 50 px of Chat's button, then the arrow's 22 px,
+ * alone sent the strip there at 844 x 390. The arrow goes first, a sign as
+ * the floor's is (SIGN_STEPS). The speaker folds right after View, as from
+ * 900 px up. The crossed eye slims next: it gives up a sign
  * and no button. Redo comes last, into the DM menu, and only a DM's phone
  * of 360 px or less at 130% takes that step, beside Chat's button, which
  * never leaves.
@@ -164,9 +166,9 @@ export const WIDE_STEPS: readonly WideStep[] = [
  * first, since a step taken never comes back while the row stays as wide:
  * Full screen first would leave a fight's bar for good.
  */
-export type NarrowStep = "blackoutFold" | "dmDot" | "searchPanels" | "nowPlayingOff" | "tightGaps" | "band" | "viewFold" | "volumeFold" | "eyeSlim" | "redoFold";
+export type NarrowStep = "turnArrow" | "blackoutFold" | "dmDot" | "searchPanels" | "nowPlayingOff" | "tightGaps" | "band" | "viewFold" | "volumeFold" | "eyeSlim" | "redoFold";
 
-export const NARROW_STEPS: readonly NarrowStep[] = ["blackoutFold", "dmDot", "searchPanels", "nowPlayingOff", "tightGaps", "band", "viewFold", "volumeFold", "eyeSlim", "redoFold"];
+export const NARROW_STEPS: readonly NarrowStep[] = ["turnArrow", "blackoutFold", "dmDot", "searchPanels", "nowPlayingOff", "tightGaps", "band", "viewFold", "volumeFold", "eyeSlim", "redoFold"];
 
 /** The steps a roomy bar takes before the rest of NARROW_STEPS. */
 export const ROOMY_STEPS = ["band", "fullscreenOff"] as const;
@@ -269,6 +271,8 @@ export function stepsFor(c: BarContent): BarStep[] {
   const dm = c.role === "dm";
   if (c.phone) {
     const narrow: Record<NarrowStep, boolean> = {
+      // A roomy bar's strip leaves for the band first, arrow and all.
+      turnArrow: c.strip === "movable" && !c.roomy,
       band: c.strip === "movable",
       blackoutFold: dm && c.blackout,
       // The crossed eye already stands in the chip's place.
@@ -402,7 +406,7 @@ function giveWay(r: FitRecord, m: FitMeasure, steps: readonly BarStep[], names: 
  * keeps View and Floor on the bar, and at 320 px and 130% the chip keeps
  * its dot (docs/design/design-v1-volume.md 10).
  */
-const NAME_STEPS: readonly BarStep[] = ["searchPanels", "tightGaps"];
+const NAME_STEPS: readonly BarStep[] = ["turnArrow", "searchPanels", "tightGaps"];
 
 /** The least a DM's phone shows of a room name it has to cut, in px, while a step can still make the room: about ten letters. */
 export const ROOM_NAME_PX = 90;
@@ -413,7 +417,7 @@ export const ROOM_NAME_PX = 90;
  * down to "The …" with View still there. The speaker, Undo, Redo and Fit
  * the map are worth more in play than the rest of the name.
  */
-const SHORT_NAME_STEPS: readonly BarStep[] = ["blackoutFold", "dmDot", "searchPanels", "nowPlayingOff", "tightGaps", "viewFold"];
+const SHORT_NAME_STEPS: readonly BarStep[] = ["turnArrow", "blackoutFold", "dmDot", "searchPanels", "nowPlayingOff", "tightGaps", "viewFold"];
 
 /**
  * The steps a cut name takes. A roomy bar's ROOMY_STEPS fold nothing
@@ -463,6 +467,8 @@ export type BarShape = {
   phase: boolean;
   /** The next faces the turn chip shows. */
   faces: number;
+  /** The arrow at the end of the turn chip. */
+  turnArrow: boolean;
   tight: boolean;
   /** View, and Floor with it, folded into the Menu panel's rows. */
   viewFold: boolean;
@@ -518,6 +524,7 @@ export function shapeOf(c: BarContent, key: string, record: FitRecord | null): B
     fullscreen: c.fullscreen && !has("fullscreenOff"),
     phase: c.phase && !has("phaseOff"),
     faces,
+    turnArrow: !has("turnArrow"),
     tight: has("tightGaps"),
     viewFold: has("viewFold"),
     findWords: !c.phone && c.find && !has("wordsFind"),

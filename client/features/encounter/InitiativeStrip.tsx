@@ -156,13 +156,13 @@ export function InitiativeStrip(props: { placement: TurnPlacement; notice: boole
 /**
  * What the top bar's give-way leaves the turn chip
  * (docs/design/design-v1-qol.md 4, The give-way): how many next faces (steps
- * 1 and 9), its name's cap, 0 once the name has left (step 11), an overrun
+ * 1 and 9), its arrow, which a phone's bar gives up first, its name's cap, 0 once the name has left (step 11), an overrun
  * timer's short form (step 12), and a
  * player's inline "Your turn", which drops last (design-v1-qol.md 4, The give-way, QD-OPUS-30).
  */
-export type StripFit = { faces: number; nameCap: number | null; timerShort: boolean; yourTurn: boolean };
+export type StripFit = { faces: number; arrow: boolean; nameCap: number | null; timerShort: boolean; yourTurn: boolean };
 
-const WHOLE_STRIP: StripFit = { faces: STRIP_FACES, nameCap: null, timerShort: false, yourTurn: true };
+const WHOLE_STRIP: StripFit = { faces: STRIP_FACES, arrow: true, nameCap: null, timerShort: false, yourTurn: true };
 
 /**
  * What the turn chip holds, for the top bar's give-way: `key` changes
@@ -305,7 +305,7 @@ function Strip(props: { notice: boolean; stripRef?: Ref<HTMLDivElement>; fit: St
             ))}
           </span>
         ) : null}
-        <Icon name={SIGNS.goes} size="sm" style={{ color: theme.color.textMuted, ...atTheEnd(SIGNS.goes) }} />
+        {props.fit.arrow ? <Icon name={SIGNS.goes} size="sm" style={{ color: theme.color.textMuted, ...atTheEnd(SIGNS.goes) }} /> : null}
       </div>
       {you.role === "player" ? <EndTurnButton /> : <NextButton start={activeEntryId === null} empty={entries.length === 0} />}
     </div>

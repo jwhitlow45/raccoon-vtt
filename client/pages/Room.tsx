@@ -1966,8 +1966,8 @@ function TopBar(props: {
   const [record, setRecord] = useState<FitRecord | null>(null);
   const shape = shapeOf(content, key, record);
   const stripFit = useMemo<StripFit>(
-    () => ({ faces: shape.faces, nameCap: shape.nameCap, timerShort: shape.timerShort, yourTurn: shape.yourTurn }),
-    [shape.faces, shape.nameCap, shape.timerShort, shape.yourTurn],
+    () => ({ faces: shape.faces, arrow: shape.turnArrow, nameCap: shape.nameCap, timerShort: shape.timerShort, yourTurn: shape.yourTurn }),
+    [shape.faces, shape.turnArrow, shape.nameCap, shape.timerShort, shape.yourTurn],
   );
   const gaveWay: GaveWay = { volume: content.volume && !shape.volume, view: content.view && shape.viewFold, floor: shape.floor === "menu", redo: !shape.redo };
   const gaps = barGaps({ phone: props.compact, tight: shape.tight });

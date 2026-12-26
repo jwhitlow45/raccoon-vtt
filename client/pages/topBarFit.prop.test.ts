@@ -13,10 +13,11 @@ import { fitKey, fitStep, nameSteps, sameRecord, shapeOf, SIGN_STEPS, stepsFor, 
  * anything else, and past them the steps it took before it had any.
  */
 
-/** A phone's steps before roomy bars, in order. */
+/** A phone's steps before roomy bars, in order, after the turn chip's arrow. */
 function before(c: BarContent): BarStep[] {
   const dm = c.role === "dm";
   const list: [BarStep, boolean][] = [
+    ["turnArrow", c.strip === "movable" && !c.roomy],
     ["blackoutFold", dm && c.blackout],
     ["dmDot", dm && !c.blackout],
     ["searchPanels", c.search],
@@ -34,12 +35,12 @@ function before(c: BarContent): BarStep[] {
 /** The steps past which a DM's short room name takes nothing, and the band, which no name takes. */
 const NOT_FOR_A_NAME: readonly BarStep[] = ["band", "volumeFold", "eyeSlim", "redoFold"];
 
-/** The steps taken before roomy bars: the next one while the row overflows, and Search's move and the tight gaps for a player's cut name. A DM's bar cuts no chip's name, and its short room name takes every step but NOT_FOR_A_NAME. */
+/** The steps taken before roomy bars: the next one while the row overflows, and the turn chip's arrow, Search's move and the tight gaps for a player's cut name. A DM's bar cuts no chip's name, and its short room name takes every step but NOT_FOR_A_NAME. */
 function takenBefore(c: BarContent, steps: readonly BarStep[], taken: number, m: FitMeasure): number {
   const step = steps[taken];
   if (step === undefined) return taken;
   if (m.overflow > 0) return taken + 1;
-  const forName = c.role === "dm" ? m.nameShort === true && !NOT_FOR_A_NAME.includes(step) : (m.chipCut ?? 0) > 0 && (step === "searchPanels" || step === "tightGaps");
+  const forName = c.role === "dm" ? m.nameShort === true && !NOT_FOR_A_NAME.includes(step) : (m.chipCut ?? 0) > 0 && (step === "turnArrow" || step === "searchPanels" || step === "tightGaps");
   return forName ? taken + 1 : taken;
 }
 
@@ -154,7 +155,7 @@ describe("a bar that is not roomy", () => {
     holds(
       fc.property(contents, (c) => {
         assert.deepEqual(stepsFor(c), before(c));
-        assert.deepEqual(nameSteps(c), c.role === "dm" ? ["blackoutFold", "dmDot", "searchPanels", "nowPlayingOff", "tightGaps", "viewFold"] : ["searchPanels", "tightGaps"]);
+        assert.deepEqual(nameSteps(c), c.role === "dm" ? ["turnArrow", "blackoutFold", "dmDot", "searchPanels", "nowPlayingOff", "tightGaps", "viewFold"] : ["turnArrow", "searchPanels", "tightGaps"]);
       }),
       500,
     );
