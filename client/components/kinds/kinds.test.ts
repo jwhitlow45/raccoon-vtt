@@ -578,6 +578,38 @@ describe("a field with no label over it", () => {
     assert.match(number, /[;"]width:88px/);
     assert.doesNotMatch(number, /width:100%/);
   });
+
+  test("stands its value in the middle or at the end where asked", () => {
+    const styleOf = (markup: string) => /<input[^>]*style="([^"]*)"/.exec(markup)![1]!;
+    assert.match(styleOf(html(h(TypeAlone, { "aria-label": "Letters", valueAt: "middle" }))), /text-align:center/);
+    assert.match(styleOf(html(h(TypeAlone, { "aria-label": "Length", valueAt: "end" }))), /text-align:right/);
+    assert.doesNotMatch(styleOf(html(h(TypeAlone, { "aria-label": "Find" }))), /text-align/);
+  });
+
+  test("has its cross while it holds something, with room for it, and none while empty", () => {
+    const field = (value: string, disabled = false) => html(h(TypeAlone, { "aria-label": "Formula", value, disabled, onChange: go, clear: { name: "Clear the formula", onClear: go } }));
+    assert.match(field("2d6"), /<input[^>]*padding-right:44px[^>]*>.*<button[^>]*aria-label="Clear the formula"/);
+    assert.match(field("2d6", true), /<button[^>]*disabled=""[^>]*aria-label="Clear the formula"|<button[^>]*aria-label="Clear the formula"[^>]*disabled=""/, "off with its field");
+    assert.doesNotMatch(field(""), /<button|padding-right/);
+  });
+
+  test("says that it is wrong by its red edge and to a screen reader, with no words of its own", () => {
+    for (const markup of [html(h(ChooseLong, { "aria-label": "Send to", error: true })), html(h(TypeLong, { "aria-label": "Text", error: true }))]) {
+      assert.match(markup, /aria-invalid="true"/);
+      assert.ok(markup.includes(KIND_COLORS.danger.edge), markup);
+      assert.doesNotMatch(markup, /role="alert"/);
+    }
+  });
+});
+
+test("a pasted text stands in letters of one width, and any other long text does not", () => {
+  assert.match(html(h(TypeLong, { copied: true, id: "json" })), /font-family:ui-monospace/);
+  assert.doesNotMatch(html(h(TypeLong, { id: "notes" })), /monospace/);
+});
+
+test("a long choice in the top bar has a chip's narrow sides", () => {
+  assert.match(html(h(ChooseLong, { tight: true, "aria-label": "Map phase" })), /padding:0 8px/);
+  assert.match(html(h(ChooseLong, { "aria-label": "Map phase" })), /padding:0 12px/);
 });
 
 describe("a control that a long press opens a menu on", () => {
