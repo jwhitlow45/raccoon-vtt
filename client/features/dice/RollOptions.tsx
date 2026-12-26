@@ -1208,7 +1208,7 @@ function NamedRow(props: { ctx: Ctx; named: NamedRoll }) {
   const ownLine = riding || slot !== null;
   const critPill =
     hasDamage && canCrit ? (
-      <Pill picked={crit} onClick={() => pressCrit(!crit)} aria-label={`Critical Hit for ${named.name}'s next damage`} title={CRIT_WORDS[critRule]}>
+      <Pill fill picked={crit} onClick={() => pressCrit(!crit)} aria-label={`Critical Hit for ${named.name}'s next damage`} title={CRIT_WORDS[critRule]}>
         Critical
       </Pill>
     ) : null;
@@ -1308,11 +1308,11 @@ function NamedRow(props: { ctx: Ctx; named: NamedRoll }) {
       {ownLine ? (
         <div style={BUTTONS}>
           {critPill || riding ? (
-            <PickAny label={`What changes the next damage of ${named.name}`}>
+            <PickAny fill label={`What changes the next damage of ${named.name}`}>
               {critPill}
               {named.damage.map((part, i) =>
                 part.optional ? (
-                  <Pill key={i} picked={on.has(i)} onClick={() => toggleRider(i)} aria-label={riderToggleName(part)}>
+                  <Pill key={i} fill picked={on.has(i)} onClick={() => toggleRider(i)} aria-label={riderToggleName(part)}>
                     {cutLabel(riderText(part))}
                   </Pill>
                 ) : null,

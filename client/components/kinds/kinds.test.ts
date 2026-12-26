@@ -1,13 +1,13 @@
 import "../testing/register.ts";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { CHECK } from "../../lib/kindLooks.ts";
+import { CHECK, CHECK_ROOM } from "../../lib/kindLooks.ts";
 import { KIND_COLORS, LOOKS } from "./look.ts";
 import type { LossSign, RemoveSign } from "./signs.ts";
 
 const { createElement: h } = await import("react");
 const { renderToStaticMarkup: html } = await import("react-dom/server");
-const { Act, ActFile, ActionRow, Add, ChooseFolded, ChooseLong, ChooseOne, FillIn, Go, GoLink, GoRow, Leave, Main, Open, OpenLine, Part, Pill, Remove, RemoveStep, Step, SwitchView, TurnOn, TurnOnInBar, TurnOnMark, Type, TypeAlone, TypeLong } = await import("./index.ts");
+const { Act, ActFile, ActionRow, Add, ChooseFolded, ChooseLong, ChooseOne, FillIn, Go, GoLink, GoRow, Leave, Main, Open, OpenLine, Part, PickAny, Pill, Remove, RemoveStep, Step, SwitchView, TurnOn, TurnOnInBar, TurnOnMark, Type, TypeAlone, TypeLong } = await import("./index.ts");
 const { OptAct } = await import("../../features/measure/optionKinds.tsx");
 const { StandContext } = await import("./stand.ts");
 const { Held } = await import("../Held.tsx");
@@ -584,4 +584,11 @@ describe("an Act that takes a file", () => {
     const held = html(h(Held, { held: true, children: h(ActFile, { onFiles: go, children: "Import" }) }));
     assert.match(/<input[^>]*>/.exec(held)![0], / disabled/);
   });
+});
+
+test("pills that fill share the free room of their line, and one picked is no wider than one that is not", () => {
+  const drawn = html(h(PickAny, { label: "Extras", fill: true, children: [h(Pill, { key: 0, fill: true, children: "Smite" }), h(Pill, { key: 1, fill: true, picked: true, children: "Mark" })] }));
+  assert.equal(drawn.match(/flex:1 1 auto/g)?.length, 3, "the group and both pills");
+  const [off, on] = [...drawn.matchAll(/padding-inline:([\d.]+)px(?: ([\d.]+)px)?/g)].map((m) => Number(m[1]) + Number(m[2] ?? m[1]));
+  assert.equal(off! - on!, 2 * CHECK_ROOM, "the check stands in the room of the sides");
 });

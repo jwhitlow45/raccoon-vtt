@@ -229,16 +229,20 @@ function shareOf<V extends string | number>(choices: readonly Choice<V>[], own: 
  * A name longer than its line ends in dots, and the check keeps its size.
  *
  * `why` says why no more can be picked, and the pill keeps the focus then.
+ *
+ * `fill` shares out the free room of its line, as in a PickAny that fills,
+ * so it asks for less of its own.
  */
-export function Pill(props: Omit<OwnProps, "ref"> & Why & { children: string; picked?: boolean; out?: boolean; leading?: ReactNode }) {
-  const { children, picked, out, leading, disabled: ownDisabled, search, why, onClick, ...rest } = lookless(props);
+export function Pill(props: Omit<OwnProps, "ref"> & Why & { children: string; picked?: boolean; out?: boolean; leading?: ReactNode; fill?: boolean }) {
+  const { children, picked, out, leading, fill, disabled: ownDisabled, search, why, onClick, ...rest } = lookless(props);
   const whyId = useId();
   const disabled = useHeld(ownDisabled);
   const inert = !disabled && why !== undefined;
   const on = out === true || picked === true;
   const { style, ...marks } = wear("pick", disabled || inert ? (on ? "offChosen" : "off") : on ? "chosen" : "rest");
+  const padding = LOOKS.pick.box.paddingInline - (fill ? theme.space(1) : 0);
   return (
-    <button type="button" aria-pressed={out ? undefined : on} aria-label={out ? `Take out ${children}` : undefined} aria-disabled={inert ? true : undefined} aria-describedby={inert ? whyId : undefined} data-search={search} {...rest} {...marks} onClick={inert ? undefined : onClick} disabled={disabled} style={{ ...style, ...CENTERED, gap: CHECK.gap, ...(on ? signSides(out === true) : null), maxWidth: "100%" }}>
+    <button type="button" aria-pressed={out ? undefined : on} aria-label={out ? `Take out ${children}` : undefined} aria-disabled={inert ? true : undefined} aria-describedby={inert ? whyId : undefined} data-search={search} {...rest} {...marks} onClick={inert ? undefined : onClick} disabled={disabled} style={{ ...style, ...CENTERED, gap: CHECK.gap, ...(on ? signSides(out === true, padding) : fill ? { paddingInline: padding } : null), ...(fill ? { flex: "1 1 auto" } : null), maxWidth: "100%" }}>
       {on && !out ? <Icon name={SIGNS.check} size={CHECK.size} /> : null}
       {leading}
       <Words style={ONE_LINE}>{children}</Words>
@@ -253,8 +257,8 @@ export function Pill(props: Omit<OwnProps, "ref"> & Why & { children: string; pi
 }
 
 /** The sides of a pill with a check or a cross in it. The sign has empty room of its own at the pill's end, so half of that goes to the other end, and both look the same with the pill as wide as it was. */
-function signSides(cross: boolean): CSSProperties {
-  const side = LOOKS.pick.box.paddingInline - CHECK_ROOM;
+function signSides(cross: boolean, padding: number): CSSProperties {
+  const side = padding - CHECK_ROOM;
   const air = (cross ? signHang(SIGNS.close, "end", CHECK.size) : signHang(SIGNS.check, "start", CHECK.size)) / 2;
   return cross ? { paddingInline: `${side + air}px ${side - air}px` } : { paddingInline: `${side - air}px ${side + air}px` };
 }
@@ -262,10 +266,10 @@ function signSides(cross: boolean): CSSProperties {
 /** What cuts a long name at its end cuts over and under it too, where a tight line is a pixel short of an accent or a tail. */
 const ONE_LINE: CSSProperties = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", lineHeight: theme.leading.body };
 
-/** A group of pills, named by what they pick from. */
-export function PickAny(props: { label?: string; labelledBy?: string; describedBy?: string; children: ReactNode }) {
+/** A group of pills, named by what they pick from. `fill` is for pills that fill their lines, as wide as the buttons over them and as close. */
+export function PickAny(props: { label?: string; labelledBy?: string; describedBy?: string; fill?: boolean; children: ReactNode }) {
   return (
-    <div role="group" aria-label={props.labelledBy ? undefined : props.label} aria-labelledby={props.labelledBy} aria-describedby={props.describedBy} style={{ display: "flex", flexWrap: "wrap", gap: GAPS.group, minWidth: 0 }}>
+    <div role="group" aria-label={props.labelledBy ? undefined : props.label} aria-labelledby={props.labelledBy} aria-describedby={props.describedBy} style={{ display: "flex", flexWrap: "wrap", gap: props.fill ? GAPS.dense : GAPS.group, minWidth: 0, ...(props.fill ? { flex: "1 1 auto" } : null) }}>
       {props.children}
     </div>
   );
