@@ -508,7 +508,7 @@ export type RoomStore = {
   setPresence(online: string[], displays?: number): void;
   /** The server's `access` signal: what DM views show about getting in changed. */
   accessChanged(): void;
-  /** The server runs newer code this page would reload for, or no longer does (RoomView.updateWaiting). */
+  /** The server has a build this page would reload for, or no longer does (RoomView.updateWaiting). */
   setUpdateWaiting(on: boolean): void;
   /** The server's `joinRequests` signal: a join request was made, answered or ended (design 5.3). */
   joinRequestsChanged(): void;

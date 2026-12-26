@@ -637,7 +637,7 @@ export type RoomView = {
    * (state/reloadHold.ts). Null while nothing would be lost.
    */
   reloadHeld?: ReloadHeld | null;
-  /** The server runs newer code this page would reload for, once nothing holds it (state/socket.ts). */
+  /** The server runs newer code or serves another build of the client, and this page would reload for it once nothing holds it (state/socket.ts). */
   updateWaiting?: boolean;
   /** Members with at least one open socket. */
   online: MemberId[];

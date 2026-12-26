@@ -4,7 +4,8 @@ import type { Viewer } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
 import type { ClientMessage, ServerMessage } from "#shared/protocol.ts";
 import { DM, P1, P2, rng, room, token } from "#shared/testutil.ts";
-import { CLOSE_DENIED, createRoomSocket, OPEN_TIMEOUT_MS, PING_INTERVAL_MS, PONG_TIMEOUT_MS, previewSocketUrl, SNAPSHOT_DEADLINE_MS, type SocketLike } from "./socket.ts";
+import type { BuildReload } from "../lib/buildReload.ts";
+import { BUILD_RELOAD_NOTE_MS, CLOSE_DENIED, createRoomSocket, OPEN_TIMEOUT_MS, PING_INTERVAL_MS, PONG_TIMEOUT_MS, previewSocketUrl, SNAPSHOT_DEADLINE_MS, type SocketLike } from "./socket.ts";
 import { createRoomStore } from "./store.ts";
 import { FakeClock } from "./testing.ts";
 
@@ -47,7 +48,7 @@ class FakeSocket implements SocketLike {
 
 const STATE = room({ tokens: { g1: token("g1") } });
 
-function setup(previewOf = "p1") {
+function setup(previewOf = "p1", buildReload?: BuildReload) {
   const clock = new FakeClock();
   const sockets: FakeSocket[] = [];
   const urls: string[] = [];
@@ -58,6 +59,7 @@ function setup(previewOf = "p1") {
     clock,
     random: () => 0.5,
     previewOf,
+    ...(buildReload ? { buildReload } : {}),
     createSocket: (url) => {
       urls.push(url);
       const s = new FakeSocket();
@@ -92,6 +94,19 @@ describe("view as a player's socket (7.4)", () => {
     s.socket.switchScene("s2");
     s.clock.advance(PING_INTERVAL_MS);
     assert.deepEqual(s.last().sent.map((m) => m.t), ["hello", "ping"]);
+  });
+
+  test("never reloads the page for the server's newer code or another build of the client, which the DM's own socket behind it does", () => {
+    let asked = 0;
+    const never = () => (asked++, assert.fail("a preview reloads nothing"));
+    const s = setup("p1", { own: { op: 1, page: "index-AAAAAAAA.js" }, tried: never, remember: never, reload: never });
+    s.socket.start();
+    s.last().open();
+    s.last().emit({ t: "build", opVersion: 2 });
+    s.last().emit({ t: "page", script: "index-BBBBBBBB.js" });
+    s.last().emit(s.snapshot(P1));
+    s.clock.advance(BUILD_RELOAD_NOTE_MS * 2);
+    assert.deepEqual([s.state().connection, s.state().toasts.length, asked], ["open", 0, 0]);
   });
 
   test("refuses a snapshot for anyone but the player, unread, and ends: a server that ignores `as` never shows the DM's view as theirs", () => {

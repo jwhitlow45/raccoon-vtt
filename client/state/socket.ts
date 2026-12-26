@@ -2,7 +2,7 @@ import { historyMessageSchema } from "#shared/undoContract.ts";
 import { OP_VERSION } from "#shared/migrate.ts";
 import { expandGroup, loneEphSchema, serverMessageSchema, type ClientMessage, type EphEvent, type GroupFrame, type GroupRoster, type PreviewPace, type ServerMessage } from "#shared/protocol.ts";
 import { mainFloorId, sameScene } from "#shared/rules/floors.ts";
-import { shouldReloadForBuild, type BuildReload } from "../lib/buildReload.ts";
+import { sameBuild, shouldReloadForBuild, type AppBuild, type BuildReload } from "../lib/buildReload.ts";
 import { mintedBy, mintedOf } from "./ids.ts";
 import type { OutgoingMessage, RoomStore } from "./store.ts";
 import { backoffDelay, BACKOFF_CAP_MS, realClock, Timer, type Clock } from "./timing.ts";
@@ -212,9 +212,10 @@ export type RoomSocketOptions = {
    */
   previewOf?: string;
   /**
-   * What a page does when the server says it runs newer code: notes the
-   * update, then reloads once nothing on the page holds it back. Without it the
-   * page never reloads itself (a preview, a development room).
+   * What a page does when the server says it runs newer code or serves
+   * another build of the client: notes the update, then reloads once nothing
+   * on the page holds it back. Without it the page never reloads itself (a
+   * preview, a development room).
    */
   buildReload?: BuildReload;
 };
@@ -523,12 +524,12 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
   const staleTimer = new Timer(clock);
   const sceneRetryTimer = new Timer(clock);
   const buildReloadTimer = new Timer(clock);
-  /** The server's op version, once a `build` frame said it. */
-  let newerBuild: number | null = null;
-  /** The server version this page already answered no to, so it asks the tab's storage once for it. */
-  let noReloadFor: number | null = null;
-  /** The server version this page will reload for, asked once in the same way. */
-  let reloadFor: number | null = null;
+  /** The server's build, once a `build` frame said its op version and, right behind it, a `page` frame the client it serves. */
+  let serverBuild: AppBuild | null = null;
+  /** The server build this page already answered no to, so it asks the tab's storage once for it. */
+  let noReloadFor: AppBuild | null = null;
+  /** The server build this page will reload for, asked once in the same way. At most one of the two is set. */
+  let reloadFor: AppBuild | null = null;
   let unsubscribeStore: (() => void) | null = null;
   /** Wakes the outbox once the op it could not send fits the socket's budget. */
   const paceTimer = new Timer(clock);
@@ -990,34 +991,37 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
   }
 
   /**
-   * Reloads for newer server code once the socket is open and nothing on this page holds it back (reloadWaits). Asked
-   * again as each of those changes.
+   * Reloads for newer server code or another build of the client once the socket is open and nothing on this page holds
+   * it back (reloadWaits). Asked again as each of those changes.
    */
   function considerBuildReload(): void {
     const reload = options.buildReload;
-    if (!reload || previewOf !== undefined || newerBuild === null || newerBuild === noReloadFor || phase !== "open") return;
+    if (!reload || previewOf !== undefined || serverBuild === null || sameBuild(serverBuild, noReloadFor) || phase !== "open") return;
     // The connection has just dropped: what detach tells the store asks this function while the phase still says open.
     if (ws === null) return;
-    const serverOp = newerBuild;
-    if (reloadFor !== serverOp) {
-      // Either answer is settled for this version, so the store's later changes read no storage for it.
-      if (!shouldReloadForBuild(serverOp, reload.ownOp, reload.tried())) return noReload(serverOp);
-      reloadFor = serverOp;
+    const server = serverBuild;
+    if (!sameBuild(server, reloadFor)) {
+      // A reload counted down is for the build before.
+      buildReloadTimer.clear();
+      // Either answer is settled for this build, so the store's later changes read no storage for it.
+      if (!shouldReloadForBuild(server, reload.own, reload.tried())) return noReload(server);
+      noReloadFor = null;
+      reloadFor = server;
       room.setUpdateWaiting(true);
     }
     // After the line above, whose store change asks this function again and may have started the note.
     if (buildReloadTimer.pending || reloadWaits()) return;
     // Pending before the note, which publishes a store change that asks this function again.
     buildReloadTimer.set(BUILD_RELOAD_NOTE_MS, () => {
-      if (newerBuild !== serverOp || phase !== "open" || reloadWaits()) return;
-      if (!reload.remember(serverOp)) return noReload(serverOp);
+      if (!sameBuild(server, serverBuild) || phase !== "open" || reloadWaits()) return;
+      if (!reload.remember(server)) return noReload(server);
       reload.reload();
     });
     room.ui.notify("RaccoonVTT was updated. Reloading…");
   }
 
-  function noReload(serverOp: number): void {
-    noReloadFor = serverOp;
+  function noReload(server: AppBuild): void {
+    noReloadFor = server;
     reloadFor = null;
     room.setUpdateWaiting(false);
   }
@@ -1057,7 +1061,7 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
     capMs = BACKOFF_CAP_MS;
     sceneInFlight = false;
     setConnection("open");
-    room.applySnapshot(msg, newerBuild ?? undefined);
+    room.applySnapshot(msg, serverBuild?.op);
     if (msg.you.role !== "dm") {
       wantedScene = null;
     } else if (wantedScene !== null && wantedScene !== requestedScene && wantedScene !== msg.you.sceneId) {
@@ -1173,12 +1177,11 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
         }
         return;
       case "build":
-        // The answers kept, and a reload counted down, are for the version before.
-        if (newerBuild !== msg.opVersion) {
-          noReloadFor = reloadFor = null;
-          buildReloadTimer.clear();
-        }
-        newerBuild = msg.opVersion;
+        // A server from before `page` sends no more than this, and the one before it may have.
+        serverBuild = { op: msg.opVersion, page: null };
+        return;
+      case "page":
+        if (serverBuild) serverBuild = { op: serverBuild.op, page: msg.script };
         return;
       case "takes":
         takes = { pace: msg.pace };

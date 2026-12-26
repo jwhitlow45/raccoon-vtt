@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { after, describe, test } from "node:test";
 import { FrameBudget } from "#server/rooms/budgets.ts";
 import { uuidv7 } from "#shared/ids.ts";
 import type { RoomState, Viewer } from "#shared/model.ts";
@@ -29,7 +29,8 @@ import {
   type SocketLike,
 } from "./socket.ts";
 import { LocalServer } from "../dev/localServer.ts";
-import { shouldReloadForBuild, type BuildReload } from "../lib/buildReload.ts";
+import { browserBuildReload, type AppBuild, type BuildReload } from "../lib/buildReload.ts";
+import { leaveTab, memoryStorage, useScripts, useStorage } from "../lib/buildReload.testutil.ts";
 import { sceneGate } from "../lib/scene.ts";
 import { createRoomActions } from "./actions.ts";
 import { randomTag } from "./ids.ts";
@@ -97,14 +98,14 @@ function fakeBuild(own: number, kept: { tried: number | null | "unknown" } = { t
   const reloads: number[] = [];
   const reads = { tried: 0 };
   const build: BuildReload = {
-    ownOp: own,
+    own: { op: own, page: null },
     tried: () => {
       reads.tried++;
-      return kept.tried;
+      return kept.tried === "unknown" ? "unknown" : { op: kept.tried, pages: [] };
     },
-    remember: (serverOp) => {
+    remember: (server) => {
       if (!keeps || kept.tried === "unknown") return false;
-      kept.tried = serverOp;
+      kept.tried = server.op;
       return true;
     },
     reload: () => reloads.push(1),
@@ -1720,6 +1721,223 @@ describe("ids through the socket (docs/design/design-v1-player-limits.md 3.4)", 
   });
 });
 
+describe("a page of another build than the client the server serves (page frame)", () => {
+  const A = "index-AAAAAAAA.js";
+  const B = "index-BBBBBBBB.js";
+  const C = "index-CCCCCCCC.js";
+  const NOTE = "RaccoonVTT was updated. Reloading…";
+  after(leaveTab);
+
+  /** A page of the build `own` in a tab that kept `storage`, with the tab's real record (lib/buildReload.ts). */
+  function pageIn(storage: ReturnType<typeof memoryStorage>, own: AppBuild, viewer?: Viewer) {
+    useStorage(storage);
+    useScripts(own.page === null ? "/main.tsx" : `/assets/${own.page}`);
+    const build = browserBuildReload();
+    let reads = 0;
+    let reloads = 0;
+    const s = setup({
+      ...(viewer ? { viewer } : {}),
+      buildReload: { ...build, own: { op: own.op, page: build.own.page }, tried: () => (reads++, build.tried()), reload: () => void reloads++ },
+    });
+    s.socket.start();
+    const notes = () => s.room.store.getState().toasts.filter((t) => t.text === NOTE).length;
+    return { ...s, notes, reads: () => reads, reloads: () => reloads };
+  }
+
+  /** The server's answer to a hello as it orders its frames, and as one from before `page` does with no build of the client named. */
+  function answer(s: ReturnType<typeof setup>, server: AppBuild): void {
+    s.last().take("hello");
+    s.last().emit({ t: "build", opVersion: server.op });
+    if (server.page !== null) s.last().emit({ t: "page", script: server.page });
+    s.last().emit(s.snapshot());
+  }
+  function openOn(s: ReturnType<typeof setup>, server: AppBuild): void {
+    s.last().open();
+    answer(s, server);
+  }
+  function reconnectTo(s: ReturnType<typeof setup>, server: AppBuild): void {
+    s.last().drop(1006);
+    s.clock.advance(10_000);
+    openOn(s, server);
+  }
+
+  test("a deploy at the same op version notes the update and reloads once, and the page it brings stays", () => {
+    const storage = memoryStorage();
+    const p = pageIn(storage, { op: 10, page: A });
+    openOn(p, { op: 10, page: A });
+    // Short of the heartbeat that would end a socket no server answers.
+    p.clock.advance(20_000);
+    assert.deepEqual([p.notes(), p.reloads()], [0, 0], "its own build");
+    reconnectTo(p, { op: 10, page: B });
+    assert.deepEqual([p.notes(), p.reloads()], [1, 0], "the reload waits for the note");
+    p.clock.advance(BUILD_RELOAD_NOTE_MS);
+    assert.equal(p.reloads(), 1);
+    const next = pageIn(storage, { op: 10, page: B });
+    openOn(next, { op: 10, page: B });
+    next.clock.advance(20_000);
+    assert.deepEqual([next.notes(), next.reloads()], [0, 0]);
+  });
+
+  test("a reload that brings the same old page back says nothing more and starts no other, for a higher op version too", () => {
+    for (const server of [{ op: 10, page: B }, { op: 11, page: B }]) {
+      const storage = memoryStorage();
+      const p = pageIn(storage, { op: 10, page: A });
+      openOn(p, server);
+      p.clock.advance(BUILD_RELOAD_NOTE_MS);
+      assert.equal(p.reloads(), 1);
+      const cached = pageIn(storage, { op: 10, page: A });
+      openOn(cached, server);
+      cached.clock.advance(20_000);
+      reconnectTo(cached, server);
+      cached.clock.advance(20_000);
+      assert.deepEqual([cached.notes(), cached.reloads()], [0, 0]);
+    }
+  });
+
+  test("a server from before `page`, one with no built client and a page that cannot name its build all go by the op version alone", () => {
+    const p = pageIn(memoryStorage(), { op: 10, page: A });
+    openOn(p, { op: 10, page: null });
+    p.clock.advance(20_000);
+    assert.equal(p.reloads(), 0);
+    reconnectTo(p, { op: 11, page: null });
+    p.clock.advance(BUILD_RELOAD_NOTE_MS);
+    assert.equal(p.reloads(), 1);
+    const dev = pageIn(memoryStorage(), { op: 10, page: null });
+    openOn(dev, { op: 10, page: B });
+    dev.clock.advance(20_000);
+    assert.equal(dev.reloads(), 0);
+  });
+
+  test("a server set back to one that names no build ends the wait for the one before", () => {
+    const p = pageIn(memoryStorage(), { op: 10, page: A });
+    const form = Symbol("a form");
+    p.room.ui.holdReload(form, "typed");
+    openOn(p, { op: 10, page: B });
+    assert.equal(p.room.store.getState().updateWaiting, true);
+    reconnectTo(p, { op: 10, page: null });
+    assert.equal(p.room.store.getState().updateWaiting, false);
+    p.room.ui.holdReload(form, null);
+    p.clock.advance(20_000);
+    assert.equal(p.reloads(), 0);
+    // Waited for, answered no in between, and wanted again.
+    reconnectTo(p, { op: 10, page: B });
+    p.clock.advance(BUILD_RELOAD_NOTE_MS);
+    assert.equal(p.reloads(), 1);
+  });
+
+  test("a wait ends as the server goes back to the page's own build, though the page had said no to it before", () => {
+    const p = pageIn(memoryStorage(), { op: 10, page: A });
+    const form = Symbol("a form");
+    openOn(p, { op: 10, page: A });
+    p.room.ui.holdReload(form, "typed");
+    reconnectTo(p, { op: 10, page: B });
+    assert.equal(p.room.store.getState().updateWaiting, true);
+    reconnectTo(p, { op: 10, page: A });
+    assert.equal(p.room.store.getState().updateWaiting, false);
+    p.room.ui.holdReload(form, null);
+    p.clock.advance(20_000);
+    assert.equal(p.reloads(), 0);
+  });
+
+  test("something typed, an unanswered change and View as a player each hold it, as they hold one for a higher op version", () => {
+    const form = Symbol("a form");
+    const holds: [string, (p: ReturnType<typeof pageIn>) => void, (p: ReturnType<typeof pageIn>) => void][] = [
+      ["a form", (p) => p.room.ui.holdReload(form, "typed"), (p) => p.room.ui.holdReload(form, null)],
+      ["View as a player", (p) => p.room.ui.setViewingAs(true), (p) => p.room.ui.setViewingAs(false)],
+      ["a change", (p) => void p.room.dispatch({ t: "token.move", tokenId: "g1", x: 5, y: 5 }), (p) => p.last().emit({ t: "ev", seq: 1, changes: [], acks: [1] })],
+    ];
+    for (const [name, hold, free] of holds) {
+      const p = pageIn(memoryStorage(), { op: 10, page: A });
+      openOn(p, { op: 10, page: A });
+      hold(p);
+      p.last().drop(1006);
+      p.clock.advance(10_000);
+      openOn(p, { op: 10, page: B });
+      p.clock.advance(3 * BUILD_RELOAD_NOTE_MS);
+      assert.deepEqual([p.notes(), p.reloads()], [0, 0], name);
+      free(p);
+      assert.equal(p.notes(), 1, name);
+      p.clock.advance(BUILD_RELOAD_NOTE_MS);
+      assert.equal(p.reloads(), 1, name);
+    }
+  });
+
+  test("a resync while the note shows asks the storage nothing more and reloads for that build all the same", () => {
+    const p = pageIn(memoryStorage(), { op: 10, page: A });
+    openOn(p, { op: 10, page: B });
+    p.last().emit({ t: "resync", reason: "a scene switch" });
+    answer(p, { op: 10, page: B });
+    assert.deepEqual([p.notes(), p.reads()], [1, 1]);
+    p.clock.advance(BUILD_RELOAD_NOTE_MS);
+    assert.equal(p.reloads(), 1);
+  });
+
+  test("a build told while the note for another shows ends that reload, with nothing else changing on the page", () => {
+    const storage = memoryStorage();
+    const p = pageIn(storage, { op: 10, page: A });
+    openOn(p, { op: 10, page: B });
+    p.last().emit({ t: "page", script: C });
+    p.clock.advance(BUILD_RELOAD_NOTE_MS);
+    assert.deepEqual([p.reloads(), storage.kept.size], [0, 0]);
+    p.room.ui.notify("the room goes on");
+    p.clock.advance(BUILD_RELOAD_NOTE_MS);
+    assert.deepEqual([p.reloads(), storage.kept.get("raccoon.pageReloadsFor")], [1, C]);
+  });
+
+  test("a table display reloads for another build as every page does", () => {
+    const p = pageIn(memoryStorage(), { op: 10, page: A }, { memberId: "display1", role: "player" });
+    openOn(p, { op: 10, page: B });
+    p.clock.advance(BUILD_RELOAD_NOTE_MS);
+    assert.equal(p.reloads(), 1);
+  });
+
+  test("random runs of deploys, two servers at once, drops, holds and pages out of a cache never reload twice for one build, nor over a hold", () => {
+    const builds: AppBuild[] = [{ op: 10, page: A }, { op: 10, page: B }, { op: 11, page: C }, { op: 9, page: "index-DDDDDDDD.js" }, { op: 10, page: null }];
+    const key = (b: AppBuild) => `${b.op} ${b.page}`;
+    let total = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      const r = rng(seed);
+      const pick = () => builds[Math.floor(r() * builds.length)]!;
+      const storage = memoryStorage();
+      const seen = new Map<string, number>();
+      let own = builds[0]!;
+      let told = own;
+      let p = pageIn(storage, own);
+      const form = Symbol("a form");
+      let held = false;
+      for (let step = 0; step < 60; step++) {
+        const reloadsBefore = p.reloads();
+        if (p.last().readyState !== 1) {
+          p.clock.advance(10_000);
+          told = pick();
+          openOn(p, told);
+        } else if (r() < 0.4) {
+          p.last().drop(1006);
+        }
+        if (r() < 0.3) {
+          held = !held;
+          p.room.ui.holdReload(form, held ? "typed" : null);
+        }
+        const free: boolean = !held;
+        p.clock.advance(Math.floor(r() * 3_000));
+        if (p.reloads() === reloadsBefore) continue;
+        assert.equal(p.reloads(), reloadsBefore + 1, `seed ${seed}`);
+        assert.equal(free, true, `seed ${seed}: reloaded over a form with something in it`);
+        const count = (seen.get(key(told)) ?? 0) + 1;
+        seen.set(key(told), count);
+        assert.equal(count, 1, `seed ${seed}: ${count} reloads for ${key(told)}`);
+        total++;
+        // The same old page out of a cache, the build it was for, or another server's.
+        const roll = r();
+        own = roll < 0.4 ? own : roll < 0.8 ? told : pick();
+        held = false;
+        p = pageIn(storage, own);
+      }
+    }
+    assert.ok(total > 100, `${total} reloads in all: the runs met too few`);
+  });
+});
+
 describe("a page on older code than the server (build frame)", () => {
   /** Opens the socket, takes the hello, sends the server's build, then the snapshot, as the server orders them. */
   function openWith(s: ReturnType<typeof setup>, serverOp: number): void {
@@ -2113,15 +2331,6 @@ describe("a page on older code than the server (build frame)", () => {
     assert.equal(noted(s), 1);
     s.clock.advance(BUILD_RELOAD_NOTE_MS);
     assert.equal(b.reloads.length, 1);
-  });
-
-  test("shouldReloadForBuild: only a higher server version not already tried", () => {
-    assert.equal(shouldReloadForBuild(11, 10, null), true);
-    assert.equal(shouldReloadForBuild(11, 10, 10), true);
-    assert.equal(shouldReloadForBuild(11, 10, 11), false);
-    assert.equal(shouldReloadForBuild(11, 10, 12), false);
-    assert.equal(shouldReloadForBuild(10, 10, null), false);
-    assert.equal(shouldReloadForBuild(11, 10, "unknown"), false);
   });
 
   test("random runs of builds, drops, views as a player, forms and reloads back on old code never reload twice for one server version, nor over an open view or a form with something in it", () => {
