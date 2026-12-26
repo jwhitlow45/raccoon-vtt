@@ -327,7 +327,7 @@ describe("a journal page's editor", () => {
     await pointer(button("Save")!);
     w.answerAll();
     await settled();
-    assert.deepEqual([e.closed(), alerts(), field("Text 1").value], [null, ["Not saved. What this belongs to is no longer in the room, so it cannot be saved."], "one\nmine\nthree"]);
+    assert.deepEqual([e.closed(), alerts(), field("Text 1").value], [null, ["Not saved. What this belongs to is no longer in the room or no longer yours, so it cannot be saved."], "one\nmine\nthree"]);
   });
 
   test("closed before the refusal leaves the page's text with its writer", async () => {

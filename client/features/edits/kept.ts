@@ -718,10 +718,10 @@ export function mayStillSave(room: EditRoom, you: Viewer | null, edit: Pick<Kept
   return you !== null && canApply(op as Op, you, room as RoomState, { canUseAsset: () => true }).ok;
 }
 
-export const GONE = "What this belongs to is no longer in the room, so it cannot be saved.";
+export const GONE = "What this belongs to is no longer in the room or no longer yours, so it cannot be saved.";
 const CROSSED = "The room's version changed as yours was being saved.";
 
-/** Whether the thing an edit changes has left the room. */
+/** Whether the thing an edit changes has left the room as this page has it: deleted, or gone to somebody else with all that is for its owner alone. */
 export function isGone(room: EditRoom, edit: Pick<KeptEdit, "target" | "parts" | "make">): boolean {
   return !edit.make && partsOf(edit.parts).some(([part]) => partNow(room, edit.target, part) === undefined);
 }
