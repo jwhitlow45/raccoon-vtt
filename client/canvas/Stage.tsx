@@ -1253,25 +1253,25 @@ export function MapStage(props: {
   const firstSentRef = useRef<(at: Size) => Fit>(null!);
   firstSentRef.current = (at) => firstFitRef.current(at, firstSightRef.current(true), coversRef.current(at, "fresh", false), true);
   goesOutRef.current = (now, players) => {
-    const { floor, live, clear, unmoved } = ownView.read(placeRef.current(now));
+    const { floor, live, clear, unmoved, whole } = ownView.read(placeRef.current(now));
     if (floor !== scene.id) return null;
-    return goesOut({ ...players, live, clear: clear(), unmoved, first: () => ({ fit: firstSentRef.current(live.viewport), bars: insetsRef.current }) });
+    return goesOut({ ...players, live, clear: clear(), unmoved, whole, first: () => ({ fit: firstSentRef.current(live.viewport), bars: insetsRef.current }) });
   };
   // Before the camera layer's own effects, which send (features/dm/CameraLayer.tsx).
   useLayoutEffect(() => {
     const slot = scope.get(fitSlot);
     const out: GoesOut = (live, players) => goesOutRef.current(live, players);
     const own = (live: Live) => ownView.read(placeRef.current(live));
-    const brings = (): Live | null => {
+    const brings = () => {
       const camera = pendingCamRef.current ?? camRef.current;
       const viewport = sizeRef.current;
       if (!camera || !viewport) return null;
       const live = { camera, viewport, view: shownRef.current };
-      const goes = ownView.brings(placeRef.current(live), () => gestureRef.current.others(camera));
+      const { camera: goes, whole } = ownView.brings(placeRef.current(live), () => gestureRef.current.others(camera));
       // A first view is worked out by what this screen alone may show, so it ends here as a hand would end it.
       if (fittedRef.current?.first) fittedRef.current = null;
       sayAgain();
-      return { ...live, camera: goes };
+      return { live: { ...live, camera: goes }, whole };
     };
     slot.goesOut = out;
     slot.own = own;

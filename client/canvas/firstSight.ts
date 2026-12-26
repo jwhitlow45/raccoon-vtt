@@ -116,9 +116,10 @@ export type Outgoing = { live: Live; clear: Insets; spot: Point | null; whole: b
 
 /**
  * What goes out of a DM's map. A map a hand has moved, by a pan, a saved
- * view or a button, is the DM's own view and goes as it stands. Where this
- * app has moved it by itself since, that view still goes (ownView.ts). One nobody
- * has moved (`unmoved`) goes by what `first` works out, however this screen
+ * view or a button, is the DM's own view and goes as it stands, or as all
+ * of the floor (`whole`) where the DM fitted that. Where this app has moved
+ * it by itself since, that view still goes (ownView.ts). One nobody has
+ * moved (`unmoved`) goes by what `first` works out, however this screen
  * came to stand where it does: at its zoom, with the middle of whom it
  * centers in the middle of the clear map, though near the map's edge the
  * DM's own screen stops short of that. A phone shows so much less that the
@@ -133,8 +134,8 @@ export type Outgoing = { live: Live; clear: Insets; spot: Point | null; whole: b
  * whole, since only what goes out takes the other screens to the DM's
  * floor.
  */
-export function goesOut(a: { live: Live; clear: Insets; spot: Point | null; unmoved: boolean; seen: boolean; elsewhere: boolean; first(): { fit: Fit; bars: Insets } }): Outgoing | null {
-  if (!a.unmoved) return { live: a.live, clear: a.clear, spot: null, whole: false };
+export function goesOut(a: { live: Live; clear: Insets; spot: Point | null; unmoved: boolean; whole: boolean; seen: boolean; elsewhere: boolean; first(): { fit: Fit; bars: Insets } }): Outgoing | null {
+  if (!a.unmoved) return { live: a.live, clear: a.clear, spot: null, whole: a.whole };
   if (!a.seen) return null;
   const { fit, bars } = a.first();
   const { first } = fit;

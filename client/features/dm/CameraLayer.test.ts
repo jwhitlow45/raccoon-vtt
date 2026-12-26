@@ -59,7 +59,7 @@ function page(to: "display" | "players" | "both", more: Partial<RoomState> = {})
   let unmoved = false;
   const sent: { floor: string; k: string; turn: number | undefined; zoom: number | undefined; players: boolean }[] = [];
   scope.get(fitSlot).goesOut = (at, players) => (asked.push(players), nothing || (left && left.floor !== shown) ? null : { live: at, clear: NO_INSETS, spot: players.spot ?? { x: ++spots, y: 0 }, whole });
-  scope.get(fitSlot).own = (at) => ({ clear: () => NO_INSETS, unmoved, ...(left ?? { floor: shown, live: at }) });
+  scope.get(fitSlot).own = (at) => ({ clear: () => NO_INSETS, unmoved, whole, ...(left ?? { floor: shown, live: at }) });
   const actions = { sendEph: (e: EphEvent) => void sent.push({ floor: shown, k: e.k, turn: e.k === "view" ? e.iso?.turn : undefined, zoom: e.k === "focus" ? e.zoom : undefined, players: e.k === "focus" && e.players === true }) };
   const hooks = hookPage(RoomProvider({ store: store as never, actions: actions as never, ui: {} as never, children: null }) as ReactElement, RoomScopeProvider({ scope, children: null }) as ReactElement);
   let again = () => {};

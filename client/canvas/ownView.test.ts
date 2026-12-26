@@ -147,8 +147,8 @@ test("after a turn of the view a panel over the map and a new size of it send th
   own.turns(at(-100), isometric(1), false);
   const page = (x: number, clear: Insets = bars): Place => ({ ...at(x, "ground", isometric(1)), clear: () => clear });
   const shot = (now: Place): Sent => {
-    const { floor, live, unmoved } = own.read(now);
-    return { sceneId: floor, camera: live.camera, view: live.view, unmoved };
+    const { floor, live, unmoved, whole } = own.read(now);
+    return { sceneId: floor, camera: live.camera, view: live.view, unmoved, whole };
   };
   const sent = shot(page(-900));
   const sends = (now: Place, was: Sent | null) => followSends({ on: true, open: true, now: shot(now), sent: was });
@@ -276,7 +276,7 @@ test("Bring everyone here takes the others to the middle of the DM's map at the 
     own.moves(by, "ground", cam(-100), null);
     const mine = { ...cam(-900), scale: 47 };
     const place = { ...at(0), live: { ...at(0).live, camera: mine } };
-    const brought = own.brings(place, none);
+    const { camera: brought } = own.brings(place, none);
     assert.equal(brought.scale, 54, "never the DM's own zoom, which can go by what only they know");
     near(screenToView(brought, clearSpot), screenToView(mine, clearSpot), by);
     assert.equal(own.goes(mine), brought);
@@ -286,8 +286,49 @@ test("Bring everyone here takes the others to the middle of the DM's map at the 
   }
   const opened = new OwnView();
   const first = { x: 3, y: 4, scale: 21 };
-  assert.equal(opened.brings(at(-300), () => first).scale, 21);
+  assert.equal(opened.brings(at(-300), () => first).camera.scale, 21);
   assert.equal(opened.read(at(-300)).unmoved, false);
+});
+
+test("a map fitted whole is all of the floor for the others, through whatever this app does, until a hand moves it", () => {
+  const fitted = () => {
+    const own = new OwnView();
+    own.moves("hand", "ground", null, { cam: cam(-100), out: cam(-100), whole: true });
+    return own;
+  };
+  const whole = (own: OwnView, x = -100) => own.read(at(x)).whole;
+  const own = fitted();
+  own.moves("fits", "ground", cam(-100), { cam: cam(-120), out: cam(-120) });
+  own.turns(at(-120), isometric(1), true);
+  own.shifts(5, 0);
+  assert.ok(whole(own), "worked out again");
+  assert.deepEqual([own.brings(at(-120), none).whole, whole(own)], [true, true], "Bring everyone here");
+  // A tap's slip moves the DM's own screen alone.
+  const slip = { ...cam(-120), x: -115 };
+  assert.ok(own.grips(at(-120), slip, { others: cam(-120), factor: 1, drags: false }, 5, free));
+  assert.deepEqual([whole(own), own.goes(slip)], [true, cam(-120)]);
+  const far = fitted();
+  assert.ok(far.grips(at(-100), { ...cam(-80), scale: 20 }, { others: cam(-100), factor: 0.5, drags: false }, 33, free));
+  assert.deepEqual([whole(far), far.goes({ ...cam(-80), scale: 20 })], [true, cam(-100)], "a zoom out on the DM's screen alone, past the end of theirs");
+  own.moves("app", "ground", slip, null);
+  assert.ok(whole(own), "a pan by the app");
+  assert.equal(own.brings(at(-900), none).whole, false, "the DM's map is not on all of it now");
+  assert.equal(whole(own), false);
+  const hands: [string, (own: OwnView) => void][] = [
+    ["a drag", (o) => o.grips(at(-100), cam(-60), { others: cam(-100), factor: 1, drags: true }, 5, free)],
+    ["a zoom", (o) => o.grips(at(-100), { ...cam(-100), scale: 40 }, { others: cam(-100), factor: 40 / 33, drags: false }, 5, free)],
+    ["a press", (o) => o.moves("hand", "ground", cam(-100), { cam: cam(0), out: cam(0) })],
+    ["another scene", (o) => o.moves("opens", "ground", null, { cam: cam(0), out: cam(0), whole: true })],
+    ["a zoom after a turn", (o) => {
+      o.moves("turn", "ground", cam(-100), null);
+      o.grips(at(-900), { ...cam(-900), scale: 40 }, { others: cam(-100), factor: 40 / 33, drags: false }, 5, free);
+    }],
+  ];
+  for (const [what, move] of hands) {
+    const o = fitted();
+    move(o);
+    assert.equal(whole(o), false, what);
+  }
 });
 
 test("a drag further into the edge the DM's own map stands at brings the others there, whatever kept them elsewhere", () => {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ephEventSchema, type EphEvent } from "#shared/protocol.ts";
 import { scene } from "#shared/testutil.ts";
-import { cameraForView } from "../../lib/camera.ts";
+import { cameraForView, WHOLE_FLOOR } from "../../lib/camera.ts";
 import { isometric, TOP_DOWN, toView } from "../../lib/view.ts";
 import { fitSlot } from "../../canvas/fitSlot.ts";
 import { RoomScope } from "../../state/scope.ts";
@@ -53,12 +53,13 @@ describe("Bring everyone here sends the middle of the DM's clear map", () => {
     let pressed = 0;
     scope.get(fitSlot).brings = () => {
       pressed++;
-      return { ...live, camera: { x: 300, y: 200, scale: 20 } };
+      return { live: { ...live, camera: { x: 300, y: 200, scale: 20 } }, whole: pressed > 1 };
     };
     publishFocus(scope, { sceneId: "s1", live });
     assert.equal(press(scope, "s2"), null);
     assert.equal(pressed, 0);
     assert.deepEqual(press(scope), [{ k: "focus", x: 15, y: 10, zoom: 20 }]);
+    assert.deepEqual(press(scope), [{ k: "focus", x: 15, y: 10, zoom: WHOLE_FLOOR }], "a map fitted whole");
   });
 
   test("a device that shows the table displays its own view shows it once more, and the players' event is for no display", () => {
@@ -84,7 +85,7 @@ describe("Bring everyone here sends the middle of the DM's clear map", () => {
 });
 
 describe("Follow me sends as this screen moves, and at nothing else", () => {
-  const now: Sent = { sceneId: "s1", camera: { x: 10, y: 20, scale: 40 }, view: TOP_DOWN, unmoved: false };
+  const now: Sent = { sceneId: "s1", camera: { x: 10, y: 20, scale: 40 }, view: TOP_DOWN, unmoved: false, whole: false };
   const same = (): Sent => ({ ...now, camera: { ...now.camera } });
   const sends = (over: Partial<Parameters<typeof followSends>[0]> = {}) => followSends({ on: true, open: true, now, sent: same(), ...over });
 
@@ -99,6 +100,7 @@ describe("Follow me sends as this screen moves, and at nothing else", () => {
     assert.equal(sends({ now: { ...now, view: isometric(1) }, sent: { ...now, view: isometric(1) } }), false);
     assert.equal(sends({ now: { ...now, sceneId: "upper" } }), true);
     assert.equal(sends({ sent: { ...now, unmoved: true } }), true, "a press that leaves the map where it opened");
+    assert.equal(sends({ now: { ...now, whole: true } }), true, "Fit the map on a map that stands there already");
     assert.equal(sends({ sent: null }), true);
   });
 
@@ -137,7 +139,7 @@ describe("Follow me sends as this screen moves, and at nothing else", () => {
 });
 
 describe("a page owes the players its view only for what its own DM did", () => {
-  const now: Sent = { sceneId: "s1", camera: { x: 10, y: 20, scale: 40 }, view: TOP_DOWN, unmoved: false };
+  const now: Sent = { sceneId: "s1", camera: { x: 10, y: 20, scale: 40 }, view: TOP_DOWN, unmoved: false, whole: false };
   const live = { camera: now.camera, viewport: { width: 1200, height: 800 }, view: TOP_DOWN, unmoved: false };
 
   test("a page that opens or reloads owes nothing, nor does a map that comes back on its scene, and one that opens another scene does", () => {

@@ -2,11 +2,11 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import { liveCameraSlot, onCameraMove } from "../../state/liveCamera.ts";
 import { partyElsewhere } from "../../canvas/firstSight.ts";
 import { fitSlot } from "../../canvas/fitSlot.ts";
-import { WHOLE_FLOOR, type Point } from "../../lib/camera.ts";
+import type { Point } from "../../lib/camera.ts";
 import type { ControllerProps } from "../layers.ts";
 import { useRoomScope, useScoped } from "../../state/scope.ts";
 import { useRoomActions, useRoomStore, useRoomView } from "../../state/view.ts";
-import { focusEvent, focusFromStage, focusScene, followReach, followSends, publishFocus, publishShows, sentAfterLayout, sentAsOpened, takeStill, turnedOnHere, type Sent } from "./camera.ts";
+import { focusEvent, focusScene, focusSent, followReach, followSends, publishFocus, publishShows, sentAfterLayout, sentAsOpened, takeStill, turnedOnHere, type Sent } from "./camera.ts";
 import { sendsView, useShowView, viewEvent } from "./tableDisplay.ts";
 import { playersSee } from "#shared/rules/floors.ts";
 
@@ -88,7 +88,7 @@ export function CameraController(props: ControllerProps) {
   };
 
   /** The DM's own view, which a move the app made by itself leaves as it was. */
-  const own = () => scope.get(fitSlot).own?.(liveRef.current) ?? { floor: sceneId, live: liveRef.current, unmoved: true };
+  const own = () => scope.get(fitSlot).own?.(liveRef.current) ?? { floor: sceneId, live: liveRef.current, unmoved: true, whole: false };
 
   const sendView = (again = false) => {
     const { floor, live, unmoved } = own();
@@ -106,8 +106,8 @@ export function CameraController(props: ControllerProps) {
   /** The camera and view this screen had as the players were last sent to or left be, null while the next send is owed, and undefined until this canvas first publishes. */
   const lastFocusRef = useRef<Sent | null | undefined>(undefined);
   const shot = (): Sent => {
-    const { floor, live, unmoved } = own();
-    return { sceneId: floor, camera: live.camera, view: live.view, unmoved };
+    const { floor, live, unmoved, whole } = own();
+    return { sceneId: floor, camera: live.camera, view: live.view, unmoved, whole };
   };
   const on = dm && follow && heard > 0;
   // An event goes out on the floor shown, so none does while the app shows another than the DM's own.
@@ -116,7 +116,7 @@ export function CameraController(props: ControllerProps) {
     if (focusScene(scope) !== sceneId || !due()) return;
     lastSentRef.current = performance.now();
     const out = goesOut();
-    if (out) actions.sendEph(focusEvent({ ...focusFromStage(out.live, out.clear), ...(out.whole ? { zoom: WHOLE_FLOOR } : {}) }, toDisplays));
+    if (out) actions.sendEph(focusEvent(focusSent(out.live, out.clear, out.whole), toDisplays));
     // With nothing to show yet it stays owed. A floor players do not see owes them nothing (turnedOnHere).
     if (out || !seen) lastFocusRef.current = shot();
   };

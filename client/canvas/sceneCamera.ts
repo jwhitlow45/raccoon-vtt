@@ -261,7 +261,7 @@ export function fitScene(board: Board, target: Rect | null = null, covers: reado
   const middle = screenToView(out, at);
   const { scale } = on((rect, zoom) => evenAround(own(rect, zoom), middle.y));
   const cam = scale === out.scale || sameCamera(on(own), out) ? out : cameraAt(at, middle, scale);
-  return { cam, out, size: board.size, bounds: board.bounds, target, covers, zoom: board.ui };
+  return { cam, out, whole: target === null, size: board.size, bounds: board.bounds, target, covers, zoom: board.ui };
 }
 
 /** A box grown up or down until `y` is halfway. */
