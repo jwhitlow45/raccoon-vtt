@@ -3,7 +3,7 @@ import { uuidv7 } from "#shared/ids.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { after, before, describe, test } from "node:test";
+import { after, afterEach, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { loadMonsters, monsterActor } from "#shared/srd/monsters.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
@@ -441,6 +441,9 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
     rmSync(work, { recursive: true, force: true });
   });
 
+  // A step that failed in the middle of its fight leaves none running, or every later step that starts one is refused.
+  afterEach(() => ops?.endFight());
+
   test("1. a DM's room with Pat's Thorn and a goblin, Pat on a phone", async () => {
     await dm.goto(`${server.origin}/`);
     await dm.getByLabel("Room name").fill(run.roomName);
@@ -635,7 +638,13 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
     });
   }
 
-  test("3. time is up on the player's turn: End turn stays on screen at 130% and the name keeps a few letters (LPD-PLAYER-4, LPD-DMPHONE-2)", async () => {
+  test("3. time is up on the player's turn: End turn stays on screen at 130% and the name keeps a few letters (LPD-PLAYER-4, LPD-DMPHONE-2)", async (t) => {
+    // Whatever stops the step, Pat's phone is online again and the timer off for the ones after it.
+    t.after(async () => {
+      await playerContext.setOffline(false);
+      playerConsole.expectSocketFailures = false;
+      await ops.send({ t: "room.update", settings: { turnTimerSec: 0 } });
+    });
     await ops.send({ t: "room.update", settings: { turnTimerSec: 4 } });
     await ops.send({
       t: "encounter.start",
@@ -699,10 +708,10 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
       await playerContext.setOffline(false);
       await endTurn.waitFor({ state: "detached", timeout: 45_000 });
       await player.getByRole("status", { name: "Connected" }).first().waitFor({ timeout: 30_000 });
+      // Pat's page has its answer. The DM's copy, which the next size asks whose turn it is, can have it later.
+      await waitFor("Thorn's turn over on the DM's page", () => dmSocket.state?.encounter?.activeEntryId !== run.thorn.entryId || null);
       playerConsole.expectSocketFailures = false;
     }
-    await ops.send({ t: "room.update", settings: { turnTimerSec: 0 } });
-    await ops.send({ t: "encounter.end" });
   });
 
   test("4. a total typed into the roll card, the choice picked and focus in the field survive turning the phone (LPD-PLAYER-1)", async () => {
