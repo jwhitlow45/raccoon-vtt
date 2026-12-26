@@ -1052,7 +1052,10 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
       assert.deepEqual(sentMode(op), { cancelled: false, ...family.sends }, `${family.what}: ${family.pick}`);
       await menu.waitFor({ state: "detached" });
       assert.deepEqual(await nextRollOf(sheet), before, `${family.what}'s pick changed no mode`);
-      if (family.press) await pressNextRoll(sheet, family.press);
+      if (family.press) {
+        await pressNextRoll(sheet, family.press);
+        await pressSettled();
+      }
     }
   });
 
