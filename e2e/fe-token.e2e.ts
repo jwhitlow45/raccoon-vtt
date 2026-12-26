@@ -38,6 +38,8 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  *   opens, not its buttons alone.
  * - 12: on a phone held sideways the line "Hit Points" stands over the HP
  *   rows it names, with Damage in view.
+ * - 13: once a question closes by itself, a press on its way to it lands on
+ *   nothing, one elsewhere counts, and so with the keyboard.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus one hundred and four, one
  * file after another. The other environment variables are the smoke run's
@@ -733,6 +735,44 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
       await button(card, "Mark dead").scrollIntoViewIfNeeded();
       await button(card, "Mark dead").click({ trial: true });
       await page.context().close();
+    }
+  });
+
+  test("fe10token-13. another DM deletes one of the three a question names: a press on its way to the question does nothing, one elsewhere counts at once, and Enter waits as long", async () => {
+    // The last one picked holds the card's place, so without it the card is drawn anew. Without the first the same card stays, and the focus goes back to its Delete.
+    for (const [way, gone] of [["its place", 2], ["its place", 0], ["elsewhere", 0], ["Enter", 0]] as const) {
+      const goblins = await threeGoblins();
+      try {
+        const page = await onPhone(PHONE, 1);
+        const question = await askThree(page, goblins);
+        const group = page.locator('[role="dialog"][data-bar-mode]');
+        const [red, close] = [(await button(question, /^Delete/).boundingBox())!, (await button(group, "Deselect all").boundingBox())!];
+        await page.evaluate(() => {
+          const { document } = globalThis as unknown as { document: { addEventListener(type: string, on: (e: { target: { closest(s: string): { textContent: string } | null } }) => void): void } };
+          const heard: string[] = [];
+          document.addEventListener("click", (e) => heard.push(e.target.closest("button, label")?.textContent ?? "the page"));
+          Object.assign(globalThis, { heard });
+        });
+        const heard = () => page.evaluate(() => (globalThis as unknown as { heard: string[] }).heard);
+        await ops.send({ t: "token.delete", tokenId: goblins[gone]!.id } as never);
+        await question.waitFor({ state: "detached" });
+        if (way === "Enter") {
+          await page.keyboard.press("Enter");
+          assert.deepEqual(await heard(), [], "Enter where the focus went back to");
+          await page.waitForTimeout(PAST);
+          await page.keyboard.press("Enter");
+          await group.getByRole("group", { name: /^Delete 2 tokens\?/ }).waitFor();
+        } else {
+          const at = way === "elsewhere" ? close : red;
+          await page.touchscreen.tap(at.x + at.width / 2, at.y + at.height / 2);
+          await page.waitForTimeout(300);
+          assert.equal((await heard()).length, way === "elsewhere" ? 1 : 0, `${way}: ${await heard()}`);
+          assert.equal(await group.getByText("2 selected").count(), way === "elsewhere" ? 0 : 1, way);
+        }
+        await page.context().close();
+      } finally {
+        for (const { id } of goblins) if (dmSocket.state!.tokens[id]) await ops.send({ t: "token.delete", tokenId: id } as never);
+      }
     }
   });
 

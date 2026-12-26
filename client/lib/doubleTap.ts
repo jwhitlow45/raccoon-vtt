@@ -19,7 +19,8 @@ import { NEAR_PX, PRESS_AGAIN_MS, secondTapReach, STAYING_KEYS } from "./pressAg
  * It knows only what this finger or key pressed. A list that another device
  * changes, or whose rows change places under the keyboard's focus, has a
  * guard of its own besides (components/rowsInPlace.ts), and so has a control
- * that the same press turns on and off again.
+ * that the same press turns on and off again. A question that closes by
+ * itself tells it where (`quietPlace`).
  */
 
 /** Names what a place shows, for one that shows something else without going away: a dialog's step or a panel's page. */
@@ -49,6 +50,32 @@ export function isEcho(pointerdown: Event): boolean {
 /** Marks a press on the map so, for the second tap on a creature (canvas/secondTap.ts). */
 export function markEcho(pointerdown: Event): void {
   echoes.add(pointerdown);
+}
+
+/** A place on the screen that something left at `since`, and whether it had the focus. */
+type Quiet = { box: Box; since: number; keys: boolean };
+let quiets: Quiet[] = [];
+
+/** Something the person has pressed or a key, or the way back, for the length of its own task. */
+let press: object | null = null;
+
+/** Whether the page is at work on the person's own press now, so that what goes, goes by their hand. */
+export function byOwnPress(): boolean {
+  return press !== null;
+}
+
+/**
+ * For what left the screen by itself, such as a question whose answer would
+ * mean something else by now. A press already on its way to it would land on
+ * what comes up in its place, so for half a second from `since` a press in
+ * `box` counts for nothing, and one that began there before counts for
+ * nothing when it is let go. A press anywhere else counts at once.
+ *
+ * `keys` is whether it had the focus, which has gone elsewhere by itself too.
+ * Enter and Space then wait as long, or until another key steers them.
+ */
+export function quietPlace(box: Box, since: number, keys: boolean): void {
+  quiets = [...quiets.filter((q) => since - q.since < PRESS_AGAIN_MS), { box, since, keys }];
 }
 
 const PLACE = `dialog, [popover], [${SHOWS_ATTR}], [data-press-ground]`;
@@ -216,6 +243,8 @@ export function refuseDoubleTaps(host: EventTarget = window, elementAt: ElementA
   let echoing = false;
   let refusedClickAt = Number.NEGATIVE_INFINITY;
   let refusedKey: string | null = null;
+  quiets = [];
+  const quietAt = (at: number) => quiets.filter((q) => at - q.since < PRESS_AGAIN_MS);
 
   const pointed = (target: PressEl | null, spot: Spot, near: number, at: number): Press => {
     const control = controlOf(target);
@@ -243,6 +272,17 @@ export function refuseDoubleTaps(host: EventTarget = window, elementAt: ElementA
     if (e.cancelable) e.preventDefault();
   };
 
+  // Before the rest, which may refuse the press.
+  for (const type of ["pointerdown", "pointerup", "click", "keydown", "keyup", "popstate"]) {
+    on(type, () => {
+      const own = {};
+      press = own;
+      setTimeout(() => {
+        if (press === own) press = null;
+      }, 0);
+    });
+  }
+
   on("pointerdown", (event) => {
     const e = event as PointerLike;
     if (!e.isPrimary || e.button !== 0) return;
@@ -250,7 +290,8 @@ export function refuseDoubleTaps(host: EventTarget = window, elementAt: ElementA
     const { clientX: x, clientY: y } = e;
     const control = controlOf(target);
     const near = reach(e);
-    const refused = !isAlwaysPressed(target) && soon(e.timeStamp) && last!.spot !== null && apart({ x, y }, last!.spot) <= reachOn(control, near, e.timeStamp - last!.at) && !meant(last!, target, { x, y }, elementAt);
+    const second = () => soon(e.timeStamp) && last!.spot !== null && apart({ x, y }, last!.spot) <= reachOn(control, near, e.timeStamp - last!.at) && !meant(last!, target, { x, y }, elementAt);
+    const refused = !isAlwaysPressed(target) && (quietAt(e.timeStamp).some((q) => holds(q.box, { x, y })) || second());
     // A bar of buttons may stand in the map's own element.
     echoing = refused && control === null && under(target).place?.matches("[data-press-ground]") === true;
     refusing = refused && !echoing;
@@ -269,7 +310,11 @@ export function refuseDoubleTaps(host: EventTarget = window, elementAt: ElementA
     if (spot === null) return;
     // A drag is no tap.
     if (apart({ x: e.clientX, y: e.clientY }, spot) > NEAR_PX) last = null;
-    else if (!echoing) letGo(e.timeStamp, () => pointed(elementAt(spot.x, spot.y), spot, reach(e), e.timeStamp));
+    // What it was on left while it was down, and its click would go to what came up there.
+    else if (quiets.some((q) => q.since >= last!.at && holds(q.box, spot))) {
+      refusing = true;
+      refuse(e);
+    } else if (!echoing) letGo(e.timeStamp, () => pointed(elementAt(spot.x, spot.y), spot, reach(e), e.timeStamp));
   });
   on("pointercancel", (event) => {
     if (!(event as PointerLike).isPrimary) return;
@@ -303,7 +348,10 @@ export function refuseDoubleTaps(host: EventTarget = window, elementAt: ElementA
   on("keydown", (event) => {
     const e = event as KeyLike;
     // Nobody reaches for another key in a double tap, so what comes after Tab, a digit or Escape is meant. One held since before, as an arrow that pans the map, was not reached for.
-    if (!STAYING_KEYS.has(e.key) && !e.repeat) last = null;
+    if (!STAYING_KEYS.has(e.key) && !e.repeat) {
+      last = null;
+      quiets = quiets.map((q) => ({ ...q, keys: false }));
+    }
     // A held Enter's repeats are kept from pressing in lib/heldKey.ts.
     if ((e.key !== "Enter" && e.key !== " ") || e.repeat || e.isComposing) return;
     const target = e.target as PressEl | null;
@@ -312,7 +360,7 @@ export function refuseDoubleTaps(host: EventTarget = window, elementAt: ElementA
     const here = underKeys(under(target));
     const control = controlOf(target);
     const stays = (was: Press) => (control === was.control ? placeStays : samePlace)(underKeys(was), here);
-    if (control !== null && !isAlwaysPressed(target) && soon(e.timeStamp) && !stays(last!)) {
+    if (!isAlwaysPressed(target) && (quietAt(e.timeStamp).some((q) => q.keys) || (control !== null && soon(e.timeStamp) && !stays(last!)))) {
       refusedKey = e.key;
       return refuse(e);
     }

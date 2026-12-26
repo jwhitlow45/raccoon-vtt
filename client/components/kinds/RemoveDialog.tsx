@@ -35,7 +35,7 @@ export function RemoveDialog(props: Asks & { title: string; lost: ReactNode; ope
       onClose={() => {
         if (!busy) onLeave();
       }}
-      footer={<Answers {...props} about={aboutOf(about, title, wordsOf(lost))} />}
+      footer={<Answers {...props} overPage about={aboutOf(about, title, wordsOf(lost))} />}
     >
       {/* A sheet swiped down springs back while it can't close. */}
       <UnsavedInput unsaved={busy} />

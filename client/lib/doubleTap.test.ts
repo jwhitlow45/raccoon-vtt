@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { isEcho, refuseDoubleTaps, type PressEl } from "./doubleTap.ts";
+import { byOwnPress, isEcho, quietPlace, refuseDoubleTaps, type PressEl } from "./doubleTap.ts";
 import { PRESS_AGAIN_MS, UNSEEN_MS } from "./pressAgain.ts";
 
 /** Where every first tap lands. */
@@ -776,5 +776,91 @@ describe("a second press by keys", () => {
     assert.equal(p.key(1000, "Enter"), true);
     p.now.focus = new Box(new Box(p.body, "dialog"), "input [contenteditable='true']");
     assert.equal(p.key(1200, " "), true);
+  });
+});
+
+describe("a place that something left by itself", () => {
+  /** Round the spot, 40 px each way. */
+  const LEFT = { left: SPOT.x - 40, top: SPOT.y - 40, right: SPOT.x + 40, bottom: SPOT.y + 40 };
+  const AFTER = 1000 + PRESS_AGAIN_MS;
+
+  test("takes no press for half a second, on a control or on open ground, and all of it counts elsewhere", () => {
+    for (const marks of ["button", "div"]) {
+      const p = page();
+      p.now.under = new Box(p.body, marks);
+      quietPlace(LEFT, 1000, false);
+      assert.equal(p.tap(1050, { x: 41 }), true, `${marks}: beside it`);
+      assert.equal(p.tap(1050, { x: 39 }), false, `${marks}: in it`);
+      assert.equal(p.tap(AFTER - 10), false, `${marks}: half a second is not over`);
+      assert.equal(p.tap(AFTER), true, `${marks}: once it is`);
+    }
+  });
+
+  test("a press made just before it left, which a busy page hears after, counts for nothing too", () => {
+    const p = page();
+    p.now.under = new Box(p.body, "button");
+    quietPlace(LEFT, 1000, false);
+    assert.equal(p.tap(990), false);
+  });
+
+  test("a press under way as it left presses nothing when it is let go, however long it was held, and one beside it counts", () => {
+    for (const [x, counts] of [[0, false], [60, true]] as const) {
+      const p = page();
+      p.now.under = new Box(p.body, "button");
+      const at = { clientX: SPOT.x + x, pointerType: "touch" };
+      assert.equal(p.send("pointerdown", 900, p.now.under, at), true);
+      quietPlace(LEFT, 1000, false);
+      for (const type of ["pointerup", "touchend", "mousedown", "mouseup", "click"]) assert.equal(p.send(type, AFTER + 200, p.now.under, at), counts, `${type} ${x} px off`);
+      assert.equal(p.tap(AFTER + 900), true, "the next one counts");
+    }
+  });
+
+  test("on the map a press there may still drag it, and its tap means nothing", () => {
+    const p = page();
+    p.now.under = new Box(p.body, "[data-press-ground]");
+    quietPlace(LEFT, 1000, false);
+    assert.equal(p.tap(1100), true);
+    assert.equal(p.echoed(), true);
+    assert.equal(p.tap(1100, { x: 60 }), true);
+    assert.equal(p.echoed(), false);
+  });
+
+  test("never keeps a press from what always takes one", () => {
+    const p = page();
+    p.now.under = new Box(p.body, "button [data-press-always]");
+    p.now.focus = p.now.under;
+    quietPlace(LEFT, 1000, true);
+    assert.equal(p.tap(1100), true);
+    assert.equal(p.key(1200, "Enter"), true);
+  });
+
+  test("holds Enter and Space as long where it had the focus, until another key steers them, and a space typed in a field is typed", () => {
+    for (const had of [true, false]) {
+      const p = page();
+      p.now.focus = new Box(p.body, "button");
+      quietPlace(LEFT, 1000, had);
+      assert.equal(p.key(1050, "Enter"), !had);
+      assert.equal(p.key(1100, " "), !had);
+      assert.equal(p.key(AFTER, "Enter"), true);
+      quietPlace(LEFT, 3000, had);
+      assert.equal(p.key(3050, "Tab"), true);
+      assert.equal(p.key(3100, "Enter"), true);
+      quietPlace(LEFT, 5000, had);
+      p.now.focus = new Box(p.body, "input [contenteditable='true']");
+      assert.equal(p.key(5050, " "), true);
+    }
+  });
+
+  test("a person's own press is under way for its own task alone", async () => {
+    const p = page();
+    const over = () => new Promise((later) => setTimeout(later, 5));
+    // Those of the tests before.
+    await over();
+    for (const type of ["pointerdown", "pointerup", "click", "keydown", "keyup", "popstate"]) {
+      p.send(type, 1000, p.now.under, { key: "Tab" });
+      assert.equal(byOwnPress(), true, type);
+      await over();
+      assert.equal(byOwnPress(), false, type);
+    }
   });
 });

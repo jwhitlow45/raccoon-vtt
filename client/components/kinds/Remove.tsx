@@ -1,6 +1,8 @@
-import { useId, useImperativeHandle, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useImperativeHandle, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { ESCAPE_FIRST } from "../../lib/escapeFirst.ts";
-import { useReturnOnClose } from "../../lib/opener.ts";
+import { byOwnPress, quietPlace } from "../../lib/doubleTap.ts";
+import { focusLost, useReturnOnClose } from "../../lib/opener.ts";
+import { scrollBox } from "../../lib/reveal.ts";
 import { theme } from "../../lib/theme.ts";
 import { useAnswersOnceRead } from "../useAnswers.ts";
 import { useEscapeStep } from "../useEscapeStep.ts";
@@ -123,6 +125,7 @@ export function RemoveStep(props: Asks & { lost: ReactNode }) {
   return (
     <div
       ref={step}
+      {...{ [QUESTION]: "" }}
       role="group"
       aria-labelledby={lostId}
       tabIndex={-1}
@@ -178,16 +181,72 @@ export function AskRow(props: Asks) {
   return <Answers {...props} />;
 }
 
+/** Marks a question's own box, words and answers. */
+const QUESTION = "data-question";
+
+/** The box of what shows of `el` on the screen: its own, less what its scroll box cuts off. */
+function shownBox(el: HTMLElement): { left: number; top: number; right: number; bottom: number } {
+  const own = el.getBoundingClientRect();
+  const pane = scrollBox(el)?.getBoundingClientRect();
+  return { left: own.left, right: own.right, top: Math.max(own.top, pane?.top ?? own.top), bottom: Math.min(own.bottom, pane?.bottom ?? own.bottom) };
+}
+
+const WHOLE_SCREEN = { left: Number.NEGATIVE_INFINITY, top: Number.NEGATIVE_INFINITY, right: Number.POSITIVE_INFINITY, bottom: Number.POSITIVE_INFINITY };
+
+/**
+ * A question goes by itself when what it is about has changed, by another
+ * person's hand: one of the three it would delete is gone, or the scene is.
+ * What stood under it comes up at that moment, maybe under a finger that was
+ * on its way to Cancel or to the deed. So its place takes no press for half
+ * a second, and Enter does nothing where the focus went back to
+ * (doubleTap.ts quietPlace). One that a person answered, or closed with
+ * anything else they pressed, leaves no such wait. A deed the server refused
+ * (`busy` ends and the question still stands) is no answer any more.
+ *
+ * Over the page its place is the whole screen: a tap beside it was its
+ * Cancel, and nothing behind it took any.
+ *
+ * It gives back the way to say that a person has answered.
+ */
+function useQuietAfter(deed: RefObject<HTMLElement | null>, overPage: boolean, busy: boolean | undefined): () => void {
+  const answered = useRef(false);
+  useLayoutEffect(() => {
+    if (busy === false) answered.current = false;
+  }, [busy]);
+  useLayoutEffect(() => {
+    const place = deed.current!.closest<HTMLElement>(overPage ? "dialog" : `[${QUESTION}]`) ?? deed.current!.closest<HTMLElement>("[data-actions]")!;
+    return () => {
+      if (answered.current || byOwnPress()) return;
+      const box = overPage ? WHOLE_SCREEN : shownBox(place);
+      const since = performance.now();
+      // A dialog has the focus as long as it stands, and has handed it back by now.
+      const keys = overPage || place.contains(document.activeElement) || focusLost();
+      // Still on the page: React's development double mount, not a close.
+      queueMicrotask(() => (place.isConnected ? undefined : quietPlace(box, since, keys)));
+    };
+  }, [deed, overPage]);
+  return () => {
+    answered.current = true;
+  };
+}
+
 /** Cancel, then the deed, in red and as wide as its words. The deed takes no tap for the first half second, in case the question opened under a finger that taps twice, nor for half a second after what it is about has changed, as nobody has read the new question yet. It stays as it is through that, with the focus and what was typed around it. */
-export function Answers(props: Asks) {
+export function Answers(props: Asks & { overPage?: boolean }) {
   const { about, beside, children, sign = "bin", leave = "Cancel", onLeave, onRemove, busy, busyWords } = props;
   const answers = useAnswersOnceRead(aboutOf(about, beside, children));
   const deed = useRef<HTMLButtonElement>(null);
   useEscapeStep(deed, busy ? null : "asks", onLeave);
+  const answered = useQuietAfter(deed, props.overPage === true, busy);
   return (
     <ActionRow
       leave={
-        <Leave onClick={onLeave} disabled={busy}>
+        <Leave
+          onClick={() => {
+            answered();
+            onLeave();
+          }}
+          disabled={busy}
+        >
           {leave}
         </Leave>
       }
@@ -199,7 +258,9 @@ export function Answers(props: Asks) {
           busy={busy}
           busyWords={busyWords}
           onClick={(e) => {
-            if (answers(e.timeStamp)) onRemove();
+            if (!answers(e.timeStamp)) return;
+            answered();
+            onRemove();
           }}
         />
       }
