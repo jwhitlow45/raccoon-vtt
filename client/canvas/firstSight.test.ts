@@ -430,9 +430,9 @@ class Page {
     return this.#schedule(zoomWhileIdle(false, this.camera, over, factor, this.#gesture));
   }
 
-  /** A zoom key, which zooms around the middle of the screen. */
+  /** A zoom key, which zooms around the middle of what is clear of this screen's map. */
   key(factor: number): boolean {
-    return this.wheel(factor, { x: this.size.width / 2, y: this.size.height / 2 });
+    return this.wheel(factor, clearMiddle(this.size, this.#place().clear(true)));
   }
 
   /** Where a spot inside a square of the ground shows on the DM's screen, or null behind higher ground. */
@@ -1532,6 +1532,7 @@ describe("a hand on a map over a hill that only the DM knows of", () => {
         // The DM's own map can be the smaller one, and the same pan is more squares on it.
         const px = pages[0].camera.scale / pages[1].camera.scale;
         assert.ok(b! <= a! * px + 1e-6 && b! < 0.7, `${what}: a ${how} takes the others ${b} squares, over flat ground ${a}`);
+        if (how === "key") assert.ok(a! < 1e-6 && b! < 1e-6, `${what}: a key zooms around the middle that goes out, and takes the others ${b} squares, over flat ground ${a}`);
         if (px > 1.05) smaller++;
       }
     }
@@ -1845,7 +1846,7 @@ test("Fit the map or a scene's saved view, and every hand after it, send one pla
     };
     for (let i = 0; i < 12; i++) {
       const had = JSON.stringify(pages[0]!.others);
-      const how = i === 0 ? (saved.defaultView ? "saved" : "fit") : pick(r, ["fit", "pan", "pan", "wheel", "wheel", "wheel", "pinch"] as const);
+      const how = i === 0 ? (saved.defaultView ? "saved" : "fit") : pick(r, ["fit", "pan", "pan", "wheel", "wheel", "wheel", "pinch", "key"] as const);
       trail.push(how);
       const [by, spot, factor] = [{ x: int(r, -4, 4), y: int(r, -4, 4) }, { x: int(r, -6, 6), y: int(r, -6, 6) }, pick(r, [0.5, 0.8, 0.9, 1.2, 2])];
       for (const dm of pages) {
@@ -1858,6 +1859,8 @@ test("Fit the map or a scene's saved view, and every hand after it, send one pla
         // Past a tap's slop first, which a step of the same squares can stay within on a smaller map alone.
         if (how === "pan") dm.fingers([middle], [{ x: middle.x + 20, y: middle.y }], [{ x: middle.x + by.x * scale, y: middle.y + by.y * scale }]);
         if (how === "wheel") [dm.wheel(factor, at), zoomed()];
+        // About the middle that goes out, so not even a map at the end of its zoom comes apart from the others.
+        if (how === "key") dm.key(factor);
         if (how === "pinch") [dm.fingers([{ x: at.x - 50, y: at.y }, { x: at.x + 50, y: at.y }], [{ x: at.x - 50 * factor, y: at.y }, { x: at.x + 50 * factor, y: at.y }]), zoomed()];
       }
       if (how === "fit") ended = false;

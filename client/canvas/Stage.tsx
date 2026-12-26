@@ -1622,7 +1622,8 @@ export function MapStage(props: {
   useEffect(() => () => cancelAnimationFrame(frameRef.current), []);
 
   // The keyboard's part of the map (state/shortcuts.ts): + and - zoom about
-  // the middle, and an arrow moves the selection a square. An arrow press is
+  // the middle of the clear map, which goes out of a DM's, so that a key
+  // moves nobody else sideways, and an arrow moves the selection a square. An arrow press is
   // a drop, the drag's own: on a creature's turn it adds a leg to its path,
   // and walls and ledges stop it as they stop a drag (features/movement).
   useEffect(() => {
@@ -1630,7 +1631,10 @@ export function MapStage(props: {
     const zoomBy = (factor: number) => {
       const s = sizeRef.current;
       if (!s) return;
-      const next = zoomWhileIdle(dragRef.current !== null, pendingCamRef.current ?? camRef.current, { x: s.width / 2, y: s.height / 2 }, factor, gestureRef.current);
+      const c = pendingCamRef.current ?? camRef.current;
+      if (!c) return;
+      const about = clearMiddle(s, placeRef.current({ camera: c, viewport: s, view: shownRef.current }).clear(true));
+      const next = zoomWhileIdle(dragRef.current !== null, c, about, factor, gestureRef.current);
       if (next) scheduleCam(next.cam, next.grip);
     };
     const nudge = (dx: number, dy: number) => {

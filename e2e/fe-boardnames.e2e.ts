@@ -916,6 +916,8 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
         await step("the wheel out as far as it goes", () => wheel(low, 0, ...Array.from({ length: 12 }, () => 200)));
         await step("the wheel in again", () => wheel(low, 0, -200, -200));
         await step("a zoom key", () => dm.keyboard.press("+"));
+        const [before, after] = steps.slice(-2).map((s) => s.sent);
+        for (const k of ["x", "y"] as const) near(after![k], before![k], 0.002, `the zoom key, over ${height} ft: ${k}, about the middle that goes out`);
         if (cells > 0) assert.ok(onTop >= 3, `the hill was in the middle after ${onTop} steps`);
         return steps;
       };

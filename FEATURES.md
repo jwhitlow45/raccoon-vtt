@@ -215,6 +215,7 @@ The app's Docs page (/docs) lists every written doc. To learn the tools as a DM,
 - Seen from straight above, no token's name lies under the bars, at any interface size, and a trap's, hole's or stairs name at a bar moves to its point's other side. In the isometric view a name keeps its place, and a bar can cover it.
 - What you ask the map to show lands where you can see it.
   - "Find my token" and an Outliner row put it in the middle of the part of the map no panel, card or token window covers, down to the strip a small phone's open sheet leaves.
+  - The + and - keys zoom around the middle of that same part, so what stands there stays there.
   - A tap on a creature's tracker row, on the party bar or on a companion's row, and "Camera follows the turn", move the map only while the token is covered or off the screen, and keep the zoom.
   - A tap on a token that opens its window beside the map moves the map just enough to keep the token and a square round it in view. Dropping a token never moves the map.
   - Closing a panel, or a card that goes, moves nothing, with one exception. A map you have not moved since it was fitted only lends its room to a token's window or bar. Once that closes, or Multi-select starts beside a token's window, the whole fitted map is back. Your own pan or zoom ends that, and the map stays where you put it.
