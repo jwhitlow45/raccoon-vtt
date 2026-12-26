@@ -4,12 +4,13 @@ import type { OpAnswer, OpRefusal, UnknownCause } from "../../state/types.ts";
 import { blockSaveOutcome } from "./draft.ts";
 
 /**
- * The first save of a new companion stat block
- * (docs/design/design-v1-companion-stat-blocks.md 6.2), kept free of React so a
- * test can run it through many orders of answers, lost answers, snapshots
- * and edits from elsewhere (blockSave.test.ts). Every later save, and every
- * one of a block that was there already, is an edit made from `base`, which
- * edits/kept.ts sees to the end.
+ * The first save of a new stat block, a character's for its companions
+ * (docs/design/design-v1-companion-stat-blocks.md 6.2) or a monster of the
+ * room's own, kept free of React so a test can run it through many orders
+ * of answers, lost answers, snapshots and edits from elsewhere
+ * (blockSave.test.ts). Every later save, and every one of a block that was
+ * there already, is an edit made from `base`, which edits/kept.ts sees to
+ * the end.
  *
  * The editor saves one block, chosen as it opens. It closes only when the
  * draft it holds is known to be stored: an answer for an older draft
@@ -79,14 +80,14 @@ export function answerSave(
   answer: { answer: OpAnswer; refusal?: Pick<OpRefusal, "message">; cause?: UnknownCause },
   draft: StatBlock,
   live: BlockLive,
-  characterName: string,
+  list: string,
 ): { save: BlockSave; result: SaveResult } {
   const sent = save.pending;
   if (!sent) return { save, result: { kind: "kept" } };
   const idle = { ...save, pending: null };
   if (answer.answer === "taken") return stored(idle, sent, draft);
   if (answer.answer === "refused") {
-    const outcome = blockSaveOutcome("refused", answer.refusal, characterName);
+    const outcome = blockSaveOutcome("refused", answer.refusal, list);
     return { save: idle, result: outcome.kind === "saved" ? { kind: "kept" } : outcome };
   }
   // Too old to send and dropped before any new snapshot: the view may still lack a create that committed.

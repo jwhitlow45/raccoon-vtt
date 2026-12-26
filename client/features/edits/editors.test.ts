@@ -2,6 +2,7 @@ import { page, PageElement, PageInput, pointer, settled } from "../../components
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import type { ClientOp } from "#shared/protocol.ts";
+import { emptyStatBlock } from "#shared/statBlock.ts";
 import { blockLines } from "../monsters/draft.ts";
 import { unsavedText } from "./kept.ts";
 import { Server, START, Window } from "./testing.ts";
@@ -130,6 +131,58 @@ describe("a stat block's editor", () => {
       assert.equal(w.says().at(-1), unsavedText(w.unsaved()));
     }
   });
+});
+
+describe("a new stat block's editor", () => {
+  /** An editor for a new monster of the room or a new block of Bree's, with its name and AC typed in and Save pressed. */
+  async function saving(w: Window, which: "monster" | "block") {
+    let closed: string | null = null;
+    const keeper = which === "block" ? { block: { character: { id: "bree", name: "Bree" }, existing: null } } : {};
+    const go = await draw(w, () => createElement(MonsterEditor, { monster: null, initial: emptyStatBlock(), ...keeper, onClose: () => void (closed = "cancel"), onSaved: (id) => void (closed = id) }));
+    await write(field("Name"), "Moss Owl");
+    await write(field("AC"), "17");
+    field("AC").blur();
+    await pointer(button("Save")!);
+    assert.deepEqual([w.waiting.length, closed], [1, null], "it waits for the answer");
+    return { closed: () => closed, go };
+  }
+  const made = (w: Window, which: "monster" | "block") => Object.values((which === "monster" ? w.server.state.monsters : w.server.state.companionBlocks) ?? {}).filter((m) => m.name === "Moss Owl");
+
+  for (const which of ["monster", "block"] as const) {
+    test(`of a ${which} keeps all that was typed as the room refuses it, says why, and saves it once there is room`, async () => {
+      const w = new Window(new Server());
+      const e = await saving(w, which);
+      w.server.refuses = "this room is full";
+      w.answerAll();
+      await settled();
+      assert.deepEqual([e.closed(), alerts(), field("Name").value, field("AC").value], [null, ["Not saved.This room is full."], "Moss Owl", "17"]);
+      w.server.refuses = null;
+      await pointer(button("Save")!);
+      w.answerAll();
+      await settled();
+      assert.deepEqual([made(w, which).map((m) => [m.id, m.ac]), w.says()], [[[e.closed(), 17]], []]);
+    });
+
+    test(`of a ${which} closed before the answer says that it is still saving, and later that it was not`, async () => {
+      const w = new Window(new Server());
+      const e = await saving(w, which);
+      await pointer(button("Cancel")!);
+      assert.deepEqual([e.closed(), w.says().splice(0)], ["cancel", ["The stat block is still saving."]]);
+      await e.go();
+      w.server.refuses = "this room is full";
+      w.answerAll();
+      assert.equal(w.says().at(-1), "Moss Owl was not saved. This room is full.");
+    });
+
+    test(`of a ${which} whose answer was lost closes where the room has it, and makes no second one`, async () => {
+      const w = new Window(new Server());
+      const e = await saving(w, which);
+      w.loseAnswer();
+      await settled();
+      assert.deepEqual([made(w, which).length, w.sent.length], [1, 1]);
+      assert.equal(e.closed(), made(w, which)[0]!.id);
+    });
+  }
 });
 
 describe("a journal page's editor", () => {

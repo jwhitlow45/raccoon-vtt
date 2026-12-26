@@ -1,4 +1,4 @@
-import type { AbilityKey, CompanionBlock, ImageRef, StatBlock, StatBlockEntry } from "#shared/model.ts";
+import type { AbilityKey, CompanionBlock, CustomMonster, ImageRef, StatBlock, StatBlockEntry } from "#shared/model.ts";
 import { BLOCK_SAVES_TOO_FAST, LIMITS } from "#shared/limits.ts";
 import { ABILITY_ABBR } from "#shared/rules/skills.ts";
 import type { MonsterPatch } from "#shared/protocol.ts";
@@ -81,9 +81,9 @@ export function isDirty(opened: StatBlock, draft: StatBlock, pasted: string): bo
   return pasted.trim() !== "" || stableStringify(tidy(draft)) !== stableStringify(tidy(opened));
 }
 
-/** A companion's stored block as the editor's draft holds it: its lines, without what only the room keeps about it. */
-export function blockLines(block: CompanionBlock): StatBlock {
-  const { id: _id, rev: _rev, characterId: _of, fromSrd: _from, ...lines } = block;
+/** A companion's stored block, or the room's own monster, as the editor's draft holds it: its lines, without what only the room keeps about it. */
+export function blockLines(block: CompanionBlock | CustomMonster): StatBlock {
+  const { id: _id, rev: _rev, characterId: _of, fromSrd: _from, ...lines }: Partial<Pick<CompanionBlock, "characterId" | "fromSrd">> & CustomMonster = block;
   return lines;
 }
 
@@ -184,7 +184,7 @@ export function viewOf(m: StatBlock): StatBlockMonster {
   return view;
 }
 
-/** What a companion block's answered save comes to while its editor is open (docs/design/design-v1-companion-stat-blocks.md 6.2). */
+/** What a stat block's answered save comes to while its editor is open (docs/design/design-v1-companion-stat-blocks.md 6.2). */
 export type BlockSaveOutcome =
   | { kind: "saved" }
   /** The draft stays, with the problem above the fields. `retryInMs` keeps Save off that long, past the saves budget. */
@@ -195,19 +195,20 @@ export type BlockSaveOutcome =
  * otherwise keeps the draft with the server's words, which for a guard's
  * refusal are already the blocks' own (server/rooms/actor.ts). Past the
  * player's save budget, Save waits out one refill before it is offered again.
+ * `list` is where what was saved shows: "Bree's stat blocks".
  */
-export function blockSaveOutcome(answer: OpAnswer, refusal: Pick<OpRefusal, "message"> | undefined, characterName: string): BlockSaveOutcome {
+export function blockSaveOutcome(answer: OpAnswer, refusal: Pick<OpRefusal, "message"> | undefined, list: string): BlockSaveOutcome {
   if (answer === "taken") return { kind: "saved" };
-  if (answer === "unknown") return { kind: "problem", text: `The connection dropped before the server answered. Check ${characterName}'s stat blocks before saving again.` };
+  if (answer === "unknown") return { kind: "problem", text: `The connection dropped before the server answered. Check ${list} before saving again.` };
   const message = refusal?.message.trim() ?? "";
   if (message === BLOCK_SAVES_TOO_FAST) return { kind: "problem", text: message, retryInMs: LIMITS.companionBlockWriteRefillMs };
   return { kind: "problem", text: message ? sentence(message) : "The server refused it." };
 }
 
 /** The toast for a save answered after its editor closed: nothing once saved, since the block shows in the list. */
-export function lateBlockSaveText(name: string, characterName: string, answer: OpAnswer, refusal?: Pick<OpRefusal, "message">): string | null {
+export function lateBlockSaveText(name: string, list: string, answer: OpAnswer, refusal?: Pick<OpRefusal, "message">): string | null {
   if (answer === "taken") return null;
-  if (answer === "unknown") return `The connection dropped before the server answered, so ${name} may not have been saved. Check ${characterName}'s stat blocks.`;
+  if (answer === "unknown") return `The connection dropped before the server answered, so ${name} may not have been saved. Check ${list}.`;
   const why = refusal?.message.trim().replace(/\.$/, "");
   return why ? `${name} was not saved. ${why[0]!.toUpperCase()}${why.slice(1)}.` : `${name} was not saved.`;
 }

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode,
 import { ABILITY_KEYS, CR_VALUES, type Actor, type Character, type CompanionBlock, type CustomMonster, type MonsterSize, type StatBlock, type StatBlockEntry } from "#shared/model.ts";
 import { LIMITS, serializedBytes } from "#shared/limits.ts";
 import type { EditTarget } from "#shared/edits.ts";
-import { companionBlockInputSchema, MAX_LEGENDARY_USES, MAX_NAME, monsterInputSchema } from "#shared/protocol.ts";
+import { companionBlockInputSchema, MAX_LEGENDARY_USES, MAX_NAME, monsterInputSchema, type ClientOp } from "#shared/protocol.ts";
 import { tokenUses } from "#shared/srd/monsters.ts";
 import { ABILITY_ABBR } from "#shared/rules/skills.ts";
 import {
@@ -75,8 +75,9 @@ import {
  *
  * The whole block is one draft in this dialog and one op on Save, so an
  * edit is one undo step and one change for any other DM's device. A new
- * monster is a `monster.create`. An edit sends only the lines it changed,
- * diffed against the block as the editor opened it, so a line someone
+ * monster is a `monster.create`, whose editor stays until the server's
+ * answer, so a refusal (a full room) shows here with the draft intact
+ * (blockSave.ts). An edit sends only the lines it changed, diffed against the block as the editor opened it, so a line someone
  * else changed meanwhile is kept. Where both changed one line in a way that
  * can't be put together, Save shows both versions to choose from
  * (edits/kept.ts).
@@ -146,43 +147,43 @@ export function MonsterEditor(props: {
   const problems = useRef<HTMLDivElement>(null);
   // Past the saves budget, Save stays off until this moment (docs/design/design-v1-companion-stat-blocks.md 3.5).
   const [retryAt, setRetryAt] = useState<number | null>(null);
-  // A new block's id, made as its first save is sent and kept, so a save sent again after a lost answer finds the
-  // first one rather than making two. Never made as the editor opens: the room takes a new id only within minutes
-  // of its making (docs/design/design-v1-player-limits.md 3.4), and an editor can stay open far longer. Answers
-  // arrive between renders, so they read the ref, and the render reads the state.
-  const [newBlockId, setNewBlockId] = useState<string | null>(null);
-  const blockIdRef = useRef<string | null>(target?.existing?.id ?? null);
-  const blockId = target?.existing?.id ?? newBlockId ?? "";
-  const keepBlockId = (id: string) => {
-    blockIdRef.current = id;
-    setNewBlockId(id);
+  // Null for a new one until its first save is sent. Its id is made then and kept, so a save sent again after a lost
+  // answer finds the first one rather than making two. Never made as the editor opens: the room takes a new id only
+  // within minutes of its making (docs/design/design-v1-player-limits.md 3.4), and an editor can stay open far longer.
+  // Answers arrive between renders, so they read the ref, and the render reads the state.
+  const [id, setId] = useState<string | null>(opened.monster?.id ?? target?.existing?.id ?? null);
+  const idRef = useRef(id);
+  const keepId = (made: string) => {
+    idRef.current = made;
+    setId(made);
   };
-  // A block's save waits for its answer (blockSave.ts). The machine's state is read by answers that arrive between renders, so it lives in a ref.
-  const machine = useRef<BlockSave>(openSave(target?.existing ? blockLines(target.existing) : null));
+  // A create waits for its answer (blockSave.ts). The machine's state is read by answers that arrive between renders, so it lives in a ref.
+  const machine = useRef<BlockSave>(openSave(opened.monster ? opened.initial : target?.existing ? blockLines(target.existing) : null));
   const [creating, setCreating] = useState(false);
   const [checking, setChecking] = useState(false);
-  const stored = useRoomView((s) => (target ? s.view?.companionBlocks?.[blockId] : undefined));
+  const stored = useRoomView((s) => (target ? s.view?.companionBlocks : s.view?.monsters)?.[id ?? ""]);
   const keeper = useRoomView((s) => (target ? s.view?.characters?.[target.character.id] : undefined));
-  const monsterNow = useRoomView((s) => (opened.monster ? s.view?.monsters?.[opened.monster.id] : undefined));
   const snapshots = useRoomView((s) => s.snapshots ?? 0);
   const you = useRoomView((s) => s.you);
   const characterYours = keeper !== undefined && (you?.role === "dm" || ownsCharacter(you?.memberId, keeper));
-  const gone = target ? saveGone(machine.current, { stored: stored ? blockLines(stored) : undefined, snapshots }, characterYours) : opened.monster !== null && monsterNow === undefined;
+  const gone = saveGone(machine.current, { stored: stored ? blockLines(stored) : undefined, snapshots }, target === undefined || characterYours);
   /*
    * An answer that comes after Cancel may only say what became of the save:
    * the editor that would have shown it is gone.
    */
   const open = useRef(true);
   /** What an edit saves to: the room's monster, or the character's block. */
-  const editOf: EditTarget = opened.monster ? { t: "monster.update", monsterId: opened.monster.id } : { t: "companionBlock.update", blockId };
-  const base = opened.monster ? opened.initial : machine.current.base;
-  // A block's editor stays until the answer, where its player can act on a refusal, and a monster's closes at once.
+  const editOf: EditTarget = target ? { t: "companionBlock.update", blockId: id ?? "" } : { t: "monster.update", monsterId: id ?? "" };
+  const { base } = machine.current;
+  /** Where a DM or a player finds what was saved, for the words of a lost answer. */
+  const list = target ? `${target.character.name}'s stat blocks` : "the room's monsters";
+  // The editor of a new one and of a character's block stays until the answer, where its writer can act on a refusal, and that of a monster the room has closes at once.
   const edit = useEditorSave({
     name: `Stat block of ${base?.name}`,
     target: editOf,
     atOnce: opened.monster !== null,
-    onSaved: () => (opened.monster ? props.onSaved(opened.monster.id) : saved()),
-    onProblem: (why, refusal) => show(target && refusal ? blockSaveOutcome("refused", refusal, target.character.name) : { kind: "problem", text: why ?? "The connection dropped before these changes were saved. Save them again." }),
+    onSaved: () => saved(),
+    onProblem: (why, refusal) => show(refusal ? blockSaveOutcome("refused", refusal, list) : { kind: "problem", text: why ?? "The connection dropped before these changes were saved. Save them again." }),
     onDiscard: props.onClose,
   });
   const { clash, saving: updating } = edit;
@@ -273,7 +274,7 @@ export function MonsterEditor(props: {
   /** What the view holds of this block now, read from the store, since answers arrive between renders. */
   const live = (): BlockLive => {
     const s = store.getState();
-    const now = blockIdRef.current === null ? undefined : s.view?.companionBlocks?.[blockIdRef.current];
+    const now = (target ? s.view?.companionBlocks : s.view?.monsters)?.[idRef.current ?? ""];
     return { stored: now ? blockLines(now) : undefined, snapshots: s.snapshots ?? 0 };
   };
   const commit = (next: BlockSave) => {
@@ -282,8 +283,9 @@ export function MonsterEditor(props: {
     setChecking(next.unsure !== null);
   };
   const saved = () => {
-    const id = blockIdRef.current ?? "";
-    props.onSaved(id, store.getState().view?.companionBlocks?.[id]);
+    const at = idRef.current ?? "";
+    if (target) props.onSaved(at, store.getState().view?.companionBlocks?.[at]);
+    else props.onSaved(at);
   };
   const show = (result: SaveResult) => {
     if (result.kind === "saved") {
@@ -298,7 +300,7 @@ export function MonsterEditor(props: {
 
   // A snapshot settles an op whose answer was lost while the view could not yet say what it did.
   useEffect(() => {
-    if (!target || machine.current.unsure === null) return;
+    if (machine.current.unsure === null) return;
     const settled = settleSave(machine.current, latest.current, live());
     if (!settled.result) return;
     commit(settled.save);
@@ -317,7 +319,7 @@ export function MonsterEditor(props: {
     close: props.onClose,
   });
   const close = () => {
-    if (!updating) return askedClose();
+    if (!updating && machine.current.pending === null) return askedClose();
     // It was sent as it is and still lands, so closing discards nothing.
     ui.notify(pendingCloseText("stat block", store.getState().connection === "open"));
     props.onClose();
@@ -334,26 +336,6 @@ export function MonsterEditor(props: {
     setErrors([]);
   };
 
-  const save = () => {
-    // A file being read would replace the fields this would send.
-    if (saveWaits(reads.current)) return;
-    if (target) {
-      saveBlock(target);
-      return;
-    }
-    if (gone) return;
-    const id = opened.monster?.id ?? actions.newId();
-    const checked = monsterInputSchema.safeParse({ id, ...tidied });
-    if (!checked.success) {
-      setErrors(issueText(checked.error.issues));
-      setPreview(false);
-      return;
-    }
-    if (opened.monster) return update(opened.initial);
-    if (actions.dispatch({ t: "monster.create", monster: checked.data }) === null) return;
-    props.onSaved(id);
-  };
-
   const update = (from: StatBlock) => {
     setErrors([]);
     setRefused(false);
@@ -364,18 +346,29 @@ export function MonsterEditor(props: {
     edit.settle(choice);
   };
 
+  /** The draft as the op that makes it, or what the protocol has against it. */
+  const madeAs = (made: string): { op: ClientOp } | { issues: string[] } => {
+    if (target) {
+      const block = companionBlockInputSchema.safeParse({ id: made, characterId: target.character.id, ...(target.fromSrd ? { fromSrd: target.fromSrd } : {}), ...tidied });
+      return block.success ? { op: { t: "companionBlock.create", block: block.data } } : { issues: issueText(block.error.issues) };
+    }
+    const monster = monsterInputSchema.safeParse({ id: made, ...tidied });
+    return monster.success ? { op: { t: "monster.create", monster: monster.data } } : { issues: issueText(monster.error.issues) };
+  };
+
   /**
-   * A companion block's save, which waits for the server: a refusal keeps
-   * the draft here, where its player can act on it, and the editor closes
-   * only once the draft it holds is stored (blockSave.ts).
+   * A new one's save waits for the server: a refusal keeps the draft here,
+   * where its writer can act on it, and the editor closes only once the
+   * draft it holds is stored (blockSave.ts).
    */
-  const saveBlock = (block: NonNullable<typeof target>) => {
-    if (held || gone || retryAt !== null) return;
-    const id = blockIdRef.current ?? actions.newId();
-    const checked = companionBlockInputSchema.safeParse({ id, characterId: block.character.id, ...(block.fromSrd ? { fromSrd: block.fromSrd } : {}), ...tidied });
-    if (!checked.success) {
+  const save = () => {
+    // A file being read would replace the fields this would send.
+    if (saveWaits(reads.current) || held || gone || retryAt !== null) return;
+    const made = idRef.current ?? actions.newId();
+    const create = madeAs(made);
+    if ("issues" in create) {
       setRefused(false);
-      setErrors(issueText(checked.error.issues));
+      setErrors(create.issues);
       setPreview(false);
       return;
     }
@@ -390,30 +383,29 @@ export function MonsterEditor(props: {
     const name = tidied.name;
     const onAnswer = (answer: OpAnswer, refusal?: OpRefusal, cause?: UnknownCause) => {
       if (!open.current) {
-        const text = lateBlockSaveText(name, block.character.name, answer, refusal);
+        const text = lateBlockSaveText(name, list, answer, refusal);
         if (text) ui.notify(text, "error");
         return;
       }
-      const answered = answerSave(machine.current, { answer, ...(refusal ? { refusal } : {}), ...(cause ? { cause } : {}) }, latest.current, live(), block.character.name);
+      const answered = answerSave(machine.current, { answer, ...(refusal ? { refusal } : {}), ...(cause ? { cause } : {}) }, latest.current, live(), list);
       commit(answered.save);
       show(answered.result);
     };
     setErrors([]);
     setRefused(false);
     // In "view as a player" nothing is sent: the preview says so, and the draft stays.
-    // The store gives the block a fresh id where the room would refuse this one (OnRemint), and the editor follows it.
+    // The store gives it a fresh id where the room would refuse this one (OnRemint), and the editor follows it.
     const onRemint = (ids: ReadonlyMap<string, string>) => {
-      const next = blockIdRef.current === null ? undefined : ids.get(blockIdRef.current);
-      if (next) keepBlockId(next);
+      const next = idRef.current === null ? undefined : ids.get(idRef.current);
+      if (next) keepId(next);
     };
-    if (actions.dispatch({ t: "companionBlock.create", block: checked.data }, { onAnswer, quiet: true, onRemint }) === null) return;
-    if (blockIdRef.current === null) keepBlockId(id);
+    if (actions.dispatch(create.op, { onAnswer, quiet: true, onRemint }) === null) return;
+    if (idRef.current === null) keepId(made);
     commit(markSent(planned.save, tidied));
   };
 
   // The lines it edits, as the room holds them now, and what became of them since the editor took them.
-  const inRoom = monsterNow ?? stored;
-  const news = useMemo(() => (inRoom && base && !gone && !held && !clash ? editNews(target ? "This stat block has" : "This monster has", editOf, blockNow(base, inRoom, tidied)) : null), [inRoom, base, gone, held, clash, tidied]);
+  const news = useMemo(() => (stored && base && !gone && !held && !clash ? editNews(target ? "This stat block has" : "This monster has", editOf, blockNow(base, stored, tidied)) : null), [stored, base, gone, held, clash, tidied]);
 
   const title = target ? (target.existing ? `Edit ${target.existing.name}` : `New stat block for ${target.character.name}`) : opened.monster ? `Edit ${opened.monster.name}` : "New monster";
   // Close asks, and Keep editing puts Save back, so the second tap of a double tap does nothing in either.
@@ -491,7 +483,7 @@ export function MonsterEditor(props: {
                 onText={setPasted}
                 onRead={read}
                 readBack={readBack}
-                replacing={(target ? target.existing : opened.monster) !== null}
+                replacing={(opened.monster ?? target?.existing ?? null) !== null}
                 focus={props.paste ?? false}
                 file={{ accept, reading, locked: leaving || gone, dragging, notice: fileNotice, onFile: pick }}
               />

@@ -23,7 +23,7 @@ describe("a new companion stat block's first save (docs/design/design-v1-compani
     const sent = send(openSave(null), draft, live(undefined));
     assert.ok(saveHeld(sent));
     assert.deepEqual(planSave(sent, live(undefined)).intent, { kind: "busy" }, "a second Save sends nothing while one waits");
-    const answered = answerSave(sent, { answer: "taken" }, draft, live(draft), "Bree");
+    const answered = answerSave(sent, { answer: "taken" }, draft, live(draft), "Bree's stat blocks");
     assert.deepEqual(answered.result, { kind: "saved" });
     assert.deepEqual(answered.save.base, draft);
   });
@@ -36,13 +36,13 @@ describe("a new companion stat block's first save (docs/design/design-v1-compani
   test("a lost create the reconnect's snapshot shows was stored: saved", () => {
     const draft = block();
     const sent = send(openSave(null), draft, live(undefined));
-    assert.deepEqual(answerSave(sent, { answer: "unknown", cause: "snapshot" }, draft, live(draft, 2), "Bree").result, { kind: "saved" });
+    assert.deepEqual(answerSave(sent, { answer: "unknown", cause: "snapshot" }, draft, live(draft, 2), "Bree's stat blocks").result, { kind: "saved" });
   });
 
   test("a lost create the snapshot does not show was not stored: the draft stays and Save sends the create again", () => {
     const draft = block();
     const sent = send(openSave(null), draft, live(undefined));
-    const lost = answerSave(sent, { answer: "unknown", cause: "snapshot" }, draft, live(undefined, 2), "Bree");
+    const lost = answerSave(sent, { answer: "unknown", cause: "snapshot" }, draft, live(undefined, 2), "Bree's stat blocks");
     assert.deepEqual(lost.result, { kind: "problem", text: "The connection dropped before this stat block was saved. Save it again." });
     assert.equal(planSave(lost.save, live(undefined, 2)).intent.kind, "create");
   });
@@ -50,7 +50,7 @@ describe("a new companion stat block's first save (docs/design/design-v1-compani
   test("a create dropped as too old waits for the next snapshot, sending nothing, and then reads it", () => {
     const draft = block();
     const sent = send(openSave(null), draft, live(undefined, 3));
-    const lost = answerSave(sent, { answer: "unknown", cause: "expired" }, draft, live(undefined, 3), "Bree");
+    const lost = answerSave(sent, { answer: "unknown", cause: "expired" }, draft, live(undefined, 3), "Bree's stat blocks");
     assert.deepEqual(lost.result, { kind: "checking" });
     assert.deepEqual(planSave(lost.save, live(undefined, 3)).intent, { kind: "busy" }, "no second create while the first may still land");
     assert.equal(settleSave(lost.save, draft, live(undefined, 3)).result, null, "the same snapshot says nothing new");
@@ -61,7 +61,7 @@ describe("a new companion stat block's first save (docs/design/design-v1-compani
   test("a create that landed after a lost answer saves a later change as an edit of what it created", () => {
     const first = block({ ac: 12 });
     const sent = send(openSave(null), first, live(undefined));
-    const lost = answerSave(sent, { answer: "unknown", cause: "snapshot" }, first, live(undefined, 2), "Bree");
+    const lost = answerSave(sent, { answer: "unknown", cause: "snapshot" }, first, live(undefined, 2), "Bree's stat blocks");
     const again = planSave(lost.save, live(block({ ac: 12, languages: "Sylvan" }), 3));
     assert.deepEqual(again.intent, { kind: "update", base: first });
     assert.deepEqual(again.save.base, first);
@@ -70,7 +70,7 @@ describe("a new companion stat block's first save (docs/design/design-v1-compani
   test("an answer for an older draft advances the base and keeps the editor open", () => {
     const sentDraft = block({ ac: 13 });
     const sent = send(openSave(null), sentDraft, live(undefined));
-    const answered = answerSave(sent, { answer: "taken" }, block({ ac: 15 }), live(sentDraft), "Bree");
+    const answered = answerSave(sent, { answer: "taken" }, block({ ac: 15 }), live(sentDraft), "Bree's stat blocks");
     assert.deepEqual(answered.result, { kind: "kept" });
     assert.deepEqual(planSave(answered.save, live(sentDraft)).intent, { kind: "update", base: sentDraft }, "the rest goes as an edit of what was stored");
   });
@@ -78,9 +78,9 @@ describe("a new companion stat block's first save (docs/design/design-v1-compani
   test("a refusal keeps the draft with the server's words, and the saves budget keeps Save off for a refill", () => {
     const draft = block();
     const sent = send(openSave(null), draft, live(undefined));
-    const capped = answerSave(sent, { answer: "refused", refusal: { message: "Bree keeps at most 100 stat blocks" } }, draft, live(undefined), "Bree");
+    const capped = answerSave(sent, { answer: "refused", refusal: { message: "Bree keeps at most 100 stat blocks" } }, draft, live(undefined), "Bree's stat blocks");
     assert.deepEqual(capped.result, { kind: "problem", text: "Bree keeps at most 100 stat blocks." });
-    const fast = answerSave(sent, { answer: "refused", refusal: { message: BLOCK_SAVES_TOO_FAST } }, draft, live(undefined), "Bree");
+    const fast = answerSave(sent, { answer: "refused", refusal: { message: BLOCK_SAVES_TOO_FAST } }, draft, live(undefined), "Bree's stat blocks");
     assert.equal(fast.result.kind === "problem" && typeof fast.result.retryInMs, "number");
     assert.ok(!saveHeld(capped.save));
   });
@@ -160,7 +160,7 @@ describe("a new stat block's first save, through random sequences (process rule:
       open = false;
     };
     const onAnswer = (answer: OpAnswer, cause?: UnknownCause) => {
-      if (open) handle(answerSave(save, { answer, ...(answer === "refused" ? { refusal: { message: "refused" } } : {}), ...(cause ? { cause } : {}) }, draft, view(), "Bree"));
+      if (open) handle(answerSave(save, { answer, ...(answer === "refused" ? { refusal: { message: "refused" } } : {}), ...(cause ? { cause } : {}) }, draft, view(), "Bree's stat blocks"));
     };
     const apply = (q: Queued) => {
       if (server.stored) server.inUse += 1;

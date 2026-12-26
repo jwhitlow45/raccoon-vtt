@@ -115,24 +115,24 @@ describe("a companion block's save (docs/design/design-v1-companion-stat-blocks.
   });
 
   test("taken closes, and a refusal keeps the draft with the server's words, a guard's in the blocks' own", () => {
-    assert.deepEqual(blockSaveOutcome("taken", undefined, "Bree"), { kind: "saved" });
-    assert.deepEqual(blockSaveOutcome("refused", { message: BLOCKS_ROOM_TOO_FULL }, "Bree"), { kind: "problem", text: BLOCKS_ROOM_TOO_FULL });
-    assert.deepEqual(blockSaveOutcome("refused", { message: "Bree can keep at most 100 stat blocks. Delete one first." }, "Bree"), {
+    assert.deepEqual(blockSaveOutcome("taken", undefined, "Bree\'s stat blocks"), { kind: "saved" });
+    assert.deepEqual(blockSaveOutcome("refused", { message: BLOCKS_ROOM_TOO_FULL }, "Bree\'s stat blocks"), { kind: "problem", text: BLOCKS_ROOM_TOO_FULL });
+    assert.deepEqual(blockSaveOutcome("refused", { message: "Bree can keep at most 100 stat blocks. Delete one first." }, "Bree\'s stat blocks"), {
       kind: "problem",
       text: "Bree can keep at most 100 stat blocks. Delete one first.",
     });
-    assert.deepEqual(blockSaveOutcome("refused", { message: "that is not here" }, "Bree"), { kind: "problem", text: "That is not here." });
-    assert.deepEqual(blockSaveOutcome("unknown", undefined, "Bree"), { kind: "problem", text: "The connection dropped before the server answered. Check Bree's stat blocks before saving again." });
+    assert.deepEqual(blockSaveOutcome("refused", { message: "that is not here" }, "Bree\'s stat blocks"), { kind: "problem", text: "That is not here." });
+    assert.deepEqual(blockSaveOutcome("unknown", undefined, "Bree\'s stat blocks"), { kind: "problem", text: "The connection dropped before the server answered. Check Bree's stat blocks before saving again." });
   });
 
   test("past the saves budget the draft stays and Save waits out one refill before it is offered again", () => {
-    assert.deepEqual(blockSaveOutcome("refused", { message: BLOCK_SAVES_TOO_FAST }, "Bree"), { kind: "problem", text: BLOCK_SAVES_TOO_FAST, retryInMs: LIMITS.companionBlockWriteRefillMs });
+    assert.deepEqual(blockSaveOutcome("refused", { message: BLOCK_SAVES_TOO_FAST }, "Bree\'s stat blocks"), { kind: "problem", text: BLOCK_SAVES_TOO_FAST, retryInMs: LIMITS.companionBlockWriteRefillMs });
   });
 
   test("an answer after Cancel adds the block and says nothing, and a refusal or a lost answer is a toast", () => {
-    assert.equal(lateBlockSaveText("Owl", "Bree", "taken"), null);
-    assert.equal(lateBlockSaveText("Owl", "Bree", "refused", { message: "Bree can keep at most 100 stat blocks. Delete one first." }), "Owl was not saved. Bree can keep at most 100 stat blocks. Delete one first.");
-    assert.equal(lateBlockSaveText("Owl", "Bree", "unknown"), "The connection dropped before the server answered, so Owl may not have been saved. Check Bree's stat blocks.");
+    assert.equal(lateBlockSaveText("Owl", "Bree's stat blocks", "taken"), null);
+    assert.equal(lateBlockSaveText("Owl", "Bree's stat blocks", "refused", { message: "Bree can keep at most 100 stat blocks. Delete one first." }), "Owl was not saved. Bree can keep at most 100 stat blocks. Delete one first.");
+    assert.equal(lateBlockSaveText("Owl", "Bree's stat blocks", "unknown"), "The connection dropped before the server answered, so Owl may not have been saved. Check Bree's stat blocks.");
   });
 });
 
