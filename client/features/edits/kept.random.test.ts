@@ -662,11 +662,11 @@ class World {
       assert.ok(!this.saved.has(word) || this.brought.get(word)! > 0, `${word} came back to the room with no press`);
       this.#brings(word, -1);
     }
-    const records = this.windows.flatMap((w) => [...w.device.edits(w.who.memberId), ...[...w.kept.own.values()].map((o) => o.edit)].map((e) => wordsOf(Object.values(e.parts).map((p) => p.mine))));
+    const records = this.windows.flatMap((w) => [...w.device.edits(w.who.memberId), ...[...w.kept.own.values()].map((o) => o.edit)]).map((e) => ({ asks: e.sent === null, words: wordsOf(Object.values(e.parts).map((p) => p.mine)) }));
     for (const save of this.saves) {
       const came = save.words.filter((w) => fresh.includes(w));
-      // Or it came by an earlier save, and stands with the rest of this one in an edit that asks.
-      const whole = (word: string) => now.has(word) || this.landed.has(word) || this.gone.has(word) || records.some((words) => words.includes(word) && words.includes(came[0]!));
+      // Or it came by an earlier save, and stands with the rest of this one in an edit on its way. Or its writer is asked about it, in this edit or in another.
+      const whole = (word: string) => now.has(word) || this.landed.has(word) || this.gone.has(word) || records.some(({ asks, words }) => words.includes(word) && (asks || words.includes(came[0]!)));
       if (came.length > 0) for (const word of save.words) assert.ok(whole(word), `${word} was saved with ${save.words} and did not come with it`);
     }
     for (const word of words) this.landed.add(word);
