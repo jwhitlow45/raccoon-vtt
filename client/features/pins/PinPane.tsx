@@ -1,9 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { JournalPage, Member, Pin } from "#shared/model.ts";
 import { MAX_NAME } from "#shared/protocol.ts";
-import { HeaderDots } from "../../components/HeaderDots.tsx";
 import { Held } from "../../components/Held.tsx";
-import { ActionRow, ChooseLong, Go, Main, TickBox, TypeAlone } from "../../components/kinds/index.ts";
+import { ActionRow, ChooseLong, Foot, Go, Main, Remove, TickBox, TypeAlone } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
 import { Help, Note } from "../../components/Panel.tsx";
 import { PaneHeader } from "../../components/SheetHeader.tsx";
@@ -22,7 +21,8 @@ import { requestPan } from "../encounter/pan.ts";
 import { placementSlot } from "../tokens/placement.ts";
 import { paneEscape, panePlacement, sheetPanAnchor, SHEET_BELOW_PX } from "../builder/labelEdit.ts";
 import { useReturnOnClose } from "../../lib/opener.ts";
-import { heightAsSheet, labelPaneFrame, PANE_HEIGHT_UNMEASURED } from "../builder/labelPaneFrame.ts";
+import { heightAsSheet, PANE_HEIGHT_UNMEASURED } from "../builder/labelPaneFrame.ts";
+import { scrollingPaneFrame } from "../builder/PaneFrames.tsx";
 import { accessText, groupPages } from "../journal/draft.ts";
 import { journalSlot } from "../journal/store.ts";
 import { closedAnswerText, editDraft, pendingCloseText, saveAnswered, saveNotSent, saveSent, saveState } from "../journal/pendingSave.ts";
@@ -105,7 +105,7 @@ export default function PinPane(props: { pin: Pin; camera: Camera; viewport: Siz
 
   return (
     <>
-      <div ref={paneRef} role="dialog" aria-label="Edit pin" data-map-pane="" style={{ ...labelPaneFrame(place), overflowY: "auto", overscrollBehavior: "contain", color: theme.color.text }}>
+      <div ref={paneRef} role="dialog" aria-label="Edit pin" data-map-pane="" data-pane-body="" style={scrollingPaneFrame(place)}>
         {/* Keyed by pin, so a draft or a Delete that asks never carries over to the next pin tapped. */}
         <DraftScope value={drafts}>
           <PinEditor key={pin.id} pin={pin} onClose={props.onClose} dismissRef={dismissRef} sheet={sheet} controls={swipe.controls} />
@@ -216,7 +216,6 @@ export function PinEditor(props: { pin: Pin; onClose(): void; dismissRef: { curr
         title="Pin"
         closeLabel={saving ? "Close" : "Close without saving"}
         onClose={close}
-        actions={<HeaderDots menu={{ label: "More for this pin", items: [{ id: "delete", kind: "remove", title: "Delete pin", about: pin.id, disabled: saving }], onPick: remove }} />}
         grab={props.sheet}
         controls={props.controls}
       />
@@ -283,13 +282,20 @@ export function PinEditor(props: { pin: Pin; onClose(): void; dismissRef: { curr
         </p>
       ) : null}
       {saving ? <Loading text={connected ? "Saving the pin…" : "Waiting for the connection to save…"} /> : null}
-      <ActionRow
-        main={
-          <Main busy={saving} busyWords="Saving the pin" disabled={commit.kind === "tooLong"} onClick={done}>
-            Done
-          </Main>
-        }
-      />
+      <Foot card>
+        <ActionRow
+          act={
+            <Main busy={saving} busyWords="Saving the pin" disabled={commit.kind === "tooLong"} onClick={done}>
+              Done
+            </Main>
+          }
+          away={
+            <Remove about={pin.id} title="Delete this pin" disabled={saving} onRemove={remove}>
+              Delete
+            </Remove>
+          }
+        />
+      </Foot>
     </div>
   );
 }

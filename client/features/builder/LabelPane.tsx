@@ -2,8 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useStore } from "zustand";
 import type { Label } from "#shared/model.ts";
 import { MAX_NAME } from "#shared/protocol.ts";
-import { HeaderDots } from "../../components/HeaderDots.tsx";
-import { ActionRow, ChooseOne, Main, TypeAlone } from "../../components/kinds/index.ts";
+import { ActionRow, ChooseOne, Foot, Main, Remove, TypeAlone } from "../../components/kinds/index.ts";
 import { Note } from "../../components/Panel.tsx";
 import { PaneHeader } from "../../components/SheetHeader.tsx";
 import { useBackClose } from "../../lib/backClose.ts";
@@ -19,7 +18,8 @@ import { useRoomActions } from "../../state/view.ts";
 import { requestPan } from "../encounter/pan.ts";
 import { commitDraft, paneEscape, panePlacement, paneSizes, SHEET_BELOW_PX, sheetPanAnchor, type LabelDraft } from "./labelEdit.ts";
 import { useReturnOnClose } from "../../lib/opener.ts";
-import { heightAsSheet, labelPaneFrame, labelScreenBox, PANE_HEIGHT_UNMEASURED, type LabelLook } from "./labelPaneFrame.ts";
+import { heightAsSheet, labelScreenBox, PANE_HEIGHT_UNMEASURED, type LabelLook } from "./labelPaneFrame.ts";
+import { scrollingPaneFrame } from "./PaneFrames.tsx";
 import { useBuilderStore } from "./store.ts";
 
 /**
@@ -106,7 +106,8 @@ export default function LabelPane(props: { label: Label; camera: Camera; look?: 
         role="dialog"
         aria-label="Edit label"
         data-map-pane=""
-        style={{ ...labelPaneFrame(place), overflowY: "auto", overscrollBehavior: "contain", color: theme.color.text }}
+        data-pane-body=""
+        style={scrollingPaneFrame(place)}
       >
         {/* Keyed by label, so a draft or a Delete that asks never carries over to the next label tapped. */}
         <DraftScope value={drafts}>
@@ -152,7 +153,6 @@ function LabelEditor(props: { label: Label; onClose(): void; sheet: boolean; con
         title="Label"
         closeLabel="Close without saving"
         onClose={props.onClose}
-        actions={<HeaderDots menu={{ label: "More for this label", items: [{ id: "delete", kind: "remove", title: "Delete label", about: label.id }], onPick: remove }} />}
         grab={props.sheet}
         controls={props.controls}
       />
@@ -178,14 +178,21 @@ function LabelEditor(props: { label: Label; onClose(): void; sheet: boolean; con
           onChange={(size) => setDraft({ ...draft, size })}
         />
       </div>
-      {commit.kind === "empty" ? <Note>A label needs text. Delete label, under the three dots, removes it.</Note> : null}
-      <ActionRow
-        main={
-          <Main disabled={commit.kind === "empty" || commit.kind === "tooLong"} onClick={done}>
-            Done
-          </Main>
-        }
-      />
+      {commit.kind === "empty" ? <Note>A label needs text. Delete removes it.</Note> : null}
+      <Foot card>
+        <ActionRow
+          act={
+            <Main disabled={commit.kind === "empty" || commit.kind === "tooLong"} onClick={done}>
+              Done
+            </Main>
+          }
+          away={
+            <Remove about={label.id} title="Delete this label" onRemove={remove}>
+              Delete
+            </Remove>
+          }
+        />
+      </Foot>
     </div>
   );
 }
