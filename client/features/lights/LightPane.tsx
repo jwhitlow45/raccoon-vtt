@@ -18,7 +18,7 @@ import { lightCaption, lightSlot } from "../builder/lightTap.ts";
 import { paneEscape, panePlacement, sheetPanAnchor, SHEET_BELOW_PX } from "../builder/labelEdit.ts";
 import { useReturnOnClose } from "../../lib/opener.ts";
 import { heightAsSheet, labelPaneFrame, PANE_HEIGHT_UNMEASURED } from "../builder/labelPaneFrame.ts";
-import { ActionRow, FillIn, Leave, Remove, TurnOn, TypeAlone } from "../../components/kinds/index.ts";
+import { Act, ActionRow, Leave, Remove, TurnOn, TypeAlone } from "../../components/kinds/index.ts";
 import { requestPan } from "../encounter/pan.ts";
 import { NumberInput } from "../scenes/controls.tsx";
 import { PLACED_LIGHTS } from "../vision/presets.ts";
@@ -130,9 +130,9 @@ function LightEditor(props: { light: Light; onClose(): void; sheet: boolean; con
       <Help>{lightCaption({ ...light, label: undefined }, feetPerCell)}</Help>
       <div role="group" aria-label="Light sources" style={{ display: "flex", flexWrap: "wrap", gap: GAPS.dense }}>
         {PLACED_LIGHTS.map((p) => (
-          <FillIn key={p.name} title={`${p.bright} ft bright, dim for ${p.dim} ft beyond`} onClick={() => put({ bright: p.bright, dim: p.dim, ...(presetNamed ? { label: p.name } : {}) })}>
+          <Act key={p.name} title={`${p.bright} ft bright, dim for ${p.dim} ft beyond`} onClick={() => put({ bright: p.bright, dim: p.dim, ...(presetNamed ? { label: p.name } : {}) })}>
             {p.name}
-          </FillIn>
+          </Act>
         ))}
       </div>
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2) }}>

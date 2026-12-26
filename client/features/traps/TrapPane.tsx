@@ -776,7 +776,7 @@ function SaveFields(props: { rig: TrapRig; setRig(patch: RigPatch): void }) {
       ))}
       {damage.length < LIMITS.trapDamageParts ? (
         <Line>
-          <Add onClick={() => setDamage([...damage, { formula: "1d6", type: "bludgeoning" }])}>Add damage</Add>
+          <Act onClick={() => setDamage([...damage, { formula: "1d6", type: "bludgeoning" }])}>Add damage</Act>
         </Line>
       ) : null}
       {conditions.length > 0 ? (
@@ -1033,7 +1033,7 @@ function FindFields(props: { rig: TrapRig; setRig(patch: RigPatch): void }) {
       ))}
       {rig.find.length < LIMITS.trapFindChecks ? (
         <Line>
-          <Add onClick={() => setFind([...rig.find, { ability: "wis", skill: "perception", dc: 15 }])}>Add a check to find it</Add>
+          <Act onClick={() => setFind([...rig.find, { ability: "wis", skill: "perception", dc: 15 }])}>Add a check to find it</Act>
         </Line>
       ) : null}
       <TurnOn why={perception ? undefined : "Needs a Wisdom (Perception) check."} on={rig.notice && perception} onChange={(notice) => setRig({ notice })}>
