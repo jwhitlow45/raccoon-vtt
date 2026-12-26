@@ -3,10 +3,11 @@ import type { Character } from "#shared/model.ts";
 import { CLASS_IDS, CLASS_NAMES, type ClassId, type CountAbility, type LevelUp, type ResourceInput } from "#shared/rules/classResources.ts";
 import { ABILITY_NAMES } from "#shared/rules/skills.ts";
 import { LIMITS } from "#shared/limits.ts";
+import { LossRow } from "../../components/DeletePart.tsx";
 import { DiscardQuestion } from "../../components/Dialog.tsx";
 import { FieldRow, NUMBER_FIELD_WIDTH } from "../../components/Field.tsx";
 import { Held } from "../../components/Held.tsx";
-import { aboutOf, ActionRow, ChooseLong, ChooseOne, Leave, Line, Main, Remove, TickBox, TypeAlone } from "../../components/kinds/index.ts";
+import { aboutOf, ActionRow, ChooseLong, ChooseOne, Leave, Main, Remove, TickBox, TypeAlone } from "../../components/kinds/index.ts";
 import { Notice } from "../../components/Notice.tsx";
 import { Help, Section } from "../../components/Panel.tsx";
 import { UnsavedInput } from "../../lib/sheetSwipe.ts";
@@ -244,11 +245,11 @@ export function ResourceSheet(props: { character: Character; gone?: boolean; mod
               )}
               {mode.kind === "edit" && editing && !gone ? (
                 <Section label="Remove" divider={false}>
-                  <Line>
+                  <LossRow lost="Removing it takes its count and what is spent of it.">
                     <Remove about={aboutOf(character.id, editing.id)} onRemove={() => sendOutcome(removeOutcome(resources, editing.id))}>
                       {`Remove ${editing.name}`}
                     </Remove>
-                  </Line>
+                  </LossRow>
                 </Section>
               ) : null}
             </div>
