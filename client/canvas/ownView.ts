@@ -2,14 +2,14 @@ import { cameraAt, cameraForView, clampScale, heldCamera, sameCamera, screenToVi
 import type { Grip } from "../lib/gestures.ts";
 import { groundAtMiddle, toView, toWorld, type Live, type View, type ViewPoint } from "../lib/view.ts";
 import { focusFromStage } from "../features/dm/camera.ts";
-import type { RoomView } from "../state/types.ts";
+import type { FloorAim, RoomView } from "../state/types.ts";
 import { clearMiddle } from "./clearMap.ts";
 
 /** This screen's map on a floor. `clear` is what the bars and everything over it leave of it, a token's window counted or not. */
 export type Place = { floor: string; live: Live; clear(window: boolean): Insets };
 
-/** The DM's own view of a floor, the point on flat ground in the middle of it, whether no hand has moved it since the scene opened, and whether it is all of the floor. */
-export type Standing = { floor: string; live: Live; middle(): Point; unmoved: boolean; whole: boolean };
+/** The DM's own view of a floor, or of none of this scene's (null), the point on flat ground in the middle of it, whether no hand has moved it since the scene opened, and whether it is all of the floor. */
+export type Standing = { floor: string | null; live: Live; middle(): Point; unmoved: boolean; whole: boolean };
 
 /**
  * A camera this app works out, for a fit, a saved view or a token to show:
@@ -38,6 +38,11 @@ export type MovedBy = "opens" | "hand" | "fits" | "layout";
 /** A switch of floor as the store tells of it. */
 export type FloorSwitch = Omit<NonNullable<RoomView["floorShift"]>, "n">;
 
+/** Whether the screens that follow a DM come along to what a press shows (state/types.ts FloorAim): to a scene or a floor itself, and to creatures every player sees (`seen`), all of them. */
+export function forAll(to: FloorAim | undefined, seen: (tokenId: string) => boolean): boolean {
+  return to === "floor" || (to !== undefined && to.length > 0 && to.every(seen));
+}
+
 /** What a camera shows, by its middle on flat ground, in another view. */
 export function inView(live: Live, clear: Insets, view: View): Live {
   const at = focusFromStage(live, clear);
@@ -47,8 +52,8 @@ export function inView(live: Live, clear: Insets, view: View): Live {
 /** A camera on a floor, in the view shown. */
 type Spot = { floor: string; camera: Camera };
 
-/** The DM's own view, and what this screen's camera was as the app took the map from it, null once the view has turned since and for a map that has stood where it opened. */
-type Left = Spot & { screen: Camera | null };
+/** The DM's own view, and what this screen's camera was as the app took the map from it, null once the view has turned since and for a map that has stood where it opened. The view is on no floor while the DM's own is still in the scene they came from. */
+type Left = Omit<Spot, "floor"> & { floor: string | null; screen: Camera | null };
 
 /**
  * Where the DM last put their map, kept while it stands somewhere this app
@@ -68,8 +73,14 @@ export class OwnView {
   /** Whether what the DM last did was to fit the whole map. Each of the others then does its own Fit the map, since a phone at the zoom of a DM's screen shows a part of it. */
   #whole = false;
 
-  /** The camera is about to be set to `to`, by something that moves the others too or, where `by` is left out, on this screen alone. `from` is the map before, or null while it has no camera. */
-  moves(by: Exclude<MovedBy, "layout"> | undefined, floor: string, from: Camera | null, to: Worked | Camera): void {
+  /**
+   * The camera is about to be set to `to`, by something that moves the
+   * others too or, where `by` is left out, on this screen alone. `from` is
+   * the map before, or null while it has no camera. `alone` is another scene
+   * opened for the DM only, as for a trap that went off there: the others
+   * stay in no part of it until the DM moves the map or picks a floor.
+   */
+  moves(by: Exclude<MovedBy, "layout"> | undefined, floor: string, from: Camera | null, to: Worked | Camera, alone = false): void {
     if (by === undefined) {
       if (from) this.#leaves({ floor, camera: from });
       this.#returns(floor, "cam" in to ? to.cam : to);
@@ -83,6 +94,7 @@ export class OwnView {
     this.#spot = null;
     this.#byHand = by === "hand";
     this.#whole = this.#byHand && "cam" in to && to.whole === true;
+    if (alone) this.#left = { floor: null, camera: this.goes("cam" in to ? to.cam : to), screen: null };
   }
 
   /** What goes out has `spot` in its middle. */
@@ -194,7 +206,7 @@ export class OwnView {
    */
   toFloor(floor: string, from: Spot, by: FloorSwitch | null, { openly, seen }: { openly(tokenId: string): boolean; seen(tokenId: string): boolean }): void {
     const left = this.#left;
-    const along = !by ? left?.floor === from.floor : by.byItself ? by.tokenId !== null && openly(by.tokenId) : by.to === "floor" || (by.to?.every(seen) ?? false);
+    const along = !by ? left?.floor === from.floor : by.byItself ? by.tokenId !== null && openly(by.tokenId) : forAll(by.to, seen);
     if (!along && by) this.#leaves(from);
     if (along && left) this.#left = { ...left, floor };
     this.#returns(floor, from.camera);
@@ -208,7 +220,7 @@ export class OwnView {
   /** What stands for the DM's own view while the map shows `now`: `now` itself where nothing but the DM has moved it. */
   read(now: Place): Standing {
     return {
-      floor: this.#left?.floor ?? now.floor,
+      floor: this.#left ? this.#left.floor : now.floor,
       live: { ...now.live, camera: this.goes(now.live.camera) },
       middle: () => (this.#left && this.#spot) || groundAtMiddle({ ...now.live, camera: this.goes(now.live.camera) }, now.clear(!this.#left)),
       unmoved: !this.#byHand,

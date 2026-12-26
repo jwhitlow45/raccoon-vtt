@@ -115,7 +115,7 @@ import { canDragToken, movesOthers } from "./dragRights.ts";
 import { fitSlot, openFramed, type GoesOut, type MapNow } from "./fitSlot.ts";
 import { coversOver, coversSlot, middleInView } from "./covers.ts";
 import { OwedMove, ZOOM_REST_MS } from "./owedMove.ts";
-import { inView, OwnView, type MovedBy, type Place, type Worked } from "./ownView.ts";
+import { forAll, inView, OwnView, type MovedBy, type Place, type Worked } from "./ownView.ts";
 import { tokenRect, tokenTarget } from "../features/find/findToken.ts";
 import { FogShape } from "./FogShape.tsx";
 import { FogStripes } from "./FogStripes.tsx";
@@ -204,7 +204,7 @@ type Lift = Board["lift"];
 const NO_LIFT: Lift = () => 0;
 
 /** A camera this app works out takes what goes out for it along, so that no way to set one can leave the ground only the DM knows in there. The app's own moves and the layout's shifts go nowhere. */
-type SetCam = { (to: Worked | Camera): void; (to: Worked, by: "opens" | "hand" | "fits"): void; (to: Camera, by: "layout"): void };
+type SetCam = { (to: Worked | Camera): void; (to: Worked, by: "opens" | "hand", alone: boolean): void; (to: Worked, by: "hand" | "fits"): void; (to: Camera, by: "layout"): void };
 
 /** A fit's target, null where it is the whole scene, whose size the fit then follows. */
 const wholeToNull = (target: Rect, { bounds }: Pick<Scene, "bounds">) => (target.width === bounds.w && target.height === bounds.h ? null : target);
@@ -348,12 +348,12 @@ export function MapStage(props: {
   // The board's clear part once the camera rests, for the holes' pills to judge their slide from without laying out on every pan frame (boardView.ts restViewSlot). A camera set here is no gesture's frame (those go through scheduleCam), so it settles at once.
   const settleRestView = useWriteRestView(size, insets, scene.id);
   const [, sayAgain] = useReducer((n: number) => n + 1, 0);
-  /** Shows a camera, a worked-out one with what goes out for it. It stays on this screen unless `by` says who else it is for. */
+  /** Shows a camera, a worked-out one with what goes out for it. It stays on this screen unless `by` says who else it is for, and so does a scene opened for this screen `alone`. */
   const setCam = useCallback(
-    (to: Worked | Camera, by?: MovedBy) => {
+    (to: Worked | Camera, by?: MovedBy, alone?: boolean) => {
       const from = liveCam.camera;
       const c = "cam" in to ? to.cam : to;
-      if (by !== "layout") movesRef.current(by, from, to);
+      if (by !== "layout") movesRef.current(by, from, to, alone);
       else if (from) {
         const went = ownView.goes(from);
         ownView.shifts(c.x - from.x, c.y - from.y);
@@ -473,10 +473,10 @@ export function MapStage(props: {
   const placeRef = useRef<(live: Live) => Place>(null!);
   placeRef.current = (live) => ({ floor: scene.id, live, clear: (window) => fitClear(live.viewport, insetsRef.current, coversRef.current(live.viewport, "drawn", window ? undefined : false), uiScale()) });
   /** Tells it that the camera is about to be set from `from`, by whom, and to what. */
-  const movesRef = useRef<(by: Exclude<MovedBy, "layout"> | undefined, from: Camera | null, to: Worked | Camera) => void>(null!);
-  movesRef.current = (by, from, to) => {
+  const movesRef = useRef<(by: Exclude<MovedBy, "layout"> | undefined, from: Camera | null, to: Worked | Camera, alone?: boolean) => void>(null!);
+  movesRef.current = (by, from, to, alone) => {
     const went = from && ownView.goes(from);
-    ownView.moves(by, sceneRef.current.id, from, to);
+    ownView.moves(by, sceneRef.current.id, from, to, alone);
     if (by === "fits" && went && "cam" in to) leaveFollowersBe(scope, went, ownView.goes(to.cam));
   };
   const floorSeenRef = useRef({ floor: scene.id, shift: store.getState().floorShift?.n });
@@ -494,12 +494,15 @@ export function MapStage(props: {
     ownView.toFloor(scene.id, { floor: seen.floor, camera }, shift && shift.n !== seen.shift ? shift : null, { openly, seen: (id) => openlySeen(floorView, id) });
   }, [scene.id]);
   useLayoutEffect(() => {
+    const { opened, floorView } = store.getState();
+    // A scene that a press here opened for something the players may not know of takes no other screen along, on whatever view it opens.
+    const alone = opened?.sceneId === scene.id && !forAll(opened.to, (id) => openlySeen(floorView, id));
     // A dialog's one-shot frame (fitSlot.ts) is taken on every new scene, so a scene with a saved view also drops one meant for another.
     openFramed(scope.get(fitSlot), {
       size, scene, shown: shownRef, viewSeen: viewSeenRef, cameraScene: cameraSceneRef, pendingCam: pendingCamRef, fitted: fittedRef, cam: camRef, settle: settleRef,
       groundKnown: (at, zoom) => groundUnderRef.current(at, zoom, true),
       fit: (frame) => (frame || display ? fitScene(boardRef.current(size!), frame) : openFirstRef.current(size!)),
-      setCam: (c, chosen) => setCam(c, chosen ? "hand" : "opens"),
+      setCam: (c, chosen) => setCam(c, chosen ? "hand" : "opens", alone),
     });
   }, [size, scene]);
 

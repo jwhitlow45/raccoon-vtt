@@ -5,7 +5,8 @@ import { focusFromStage, focusSent, followSends, sentAfterLayout, type Sent } fr
 import { viewEvent } from "../features/dm/tableDisplay.ts";
 import { screenToView, viewToScreen, zoomAt, type Camera, type Insets, type Point } from "../lib/camera.ts";
 import { isometric, TOP_DOWN, toView, type View } from "../lib/view.ts";
-import { OwnView, type Place } from "./ownView.ts";
+import type { FloorAim } from "../state/types.ts";
+import { forAll, OwnView, type Place } from "./ownView.ts";
 
 const viewport = { width: 390, height: 844 };
 const bars: Insets = { top: 52, right: 0, bottom: 60, left: 0 };
@@ -199,6 +200,11 @@ test("a turn of the view that works the fit out again keeps a view of the DM's o
   own.turns(at(-100, "upper"), isometric(1), true);
   own.moves("fits", "upper", cam(-100), { cam: cam(-20), out: cam(-20) });
   close(middle(own, at(-20, "upper", isometric(1))), focusFromStage(at(-100).live, bars), "the ground floor's");
+});
+
+test("the others come along to a scene or a floor itself, and to creatures that every player sees, not to nothing and not where one of them is hidden", () => {
+  const seen = (id: string) => id !== "lurker";
+  assert.deepEqual([undefined, "floor", [], ["thorn"], ["thorn", "lurker"]].map((to) => forAll(to as FloorAim | undefined, seen)), [false, true, false, true, false]);
 });
 
 const free = (c: Camera) => c;

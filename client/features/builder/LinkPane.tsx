@@ -1,10 +1,11 @@
 import { useEffect, useRef } from "react";
-import type { FloorLink } from "#shared/model.ts";
+import type { FloorLink, RoomState } from "#shared/model.ts";
 import { linkDir } from "#shared/rules/floorLinks.ts";
 import { aboutOf, Act, ActionRow, ChooseOne, Foot, Go, Line, Remove, TurnOn } from "../../components/kinds/index.ts";
 import { Help } from "../../components/Panel.tsx";
 import { PaneHeader } from "../../components/SheetHeader.tsx";
 import type { Camera, Insets, Size } from "../../lib/camera.ts";
+import { openlyLinked } from "../../canvas/firstSight.ts";
 import { isComposing } from "../../lib/composing.ts";
 import { isCoarsePointer } from "../../lib/device.ts";
 import { sceneGrid } from "#shared/rules/grid.ts";
@@ -13,6 +14,7 @@ import { paneDockFits, useAlertsLane, usePublishPaneLane } from "../../pages/fol
 import { PaneDockRow, usePaneDock } from "../../pages/RoomDock.tsx";
 import { useSheetSwipe } from "../../lib/sheetSwipe.ts";
 import { useRoomScope } from "../../state/scope.ts";
+import type { RoomActions } from "../../state/types.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { requestPan } from "../encounter/pan.ts";
 import { LINK_PANE_ATTR } from "../floors/ids.ts";
@@ -125,6 +127,11 @@ export default function LinkPane(props: { link: FloorLink; camera: Camera; viewp
   );
 }
 
+/** Go to, pressed: shows the DM the floor at the other end, and the screens that follow them where every player has this one. */
+export function goThrough(link: Pick<FloorLink, "id" | "to">, view: RoomState | null, actions: Pick<RoomActions, "showFloor">): void {
+  actions.showFloor(link.to, openlyLinked(view, link.id) ? "floor" : undefined);
+}
+
 function LinkEditor(props: { link: FloorLink; sheet: boolean; onClose(): void; controls: Parameters<typeof PaneHeader>[0]["controls"] }) {
   const { link } = props;
   const actions = useRoomActions();
@@ -148,7 +155,7 @@ function LinkEditor(props: { link: FloorLink; sheet: boolean; onClose(): void; c
   const update = (patch: { kind?: FloorLink["kind"]; locked?: boolean; hidden?: boolean }) => actions.dispatch({ t: "floorLink.update", linkId: link.id, patch });
   const opening = link.kind === "opening";
   const goTo = () => {
-    actions.showFloor(link.to, "floor");
+    goThrough(link, view, actions);
     // The other end, on the floor now shown, is the one whose pane stays open.
     scope.get(linkPaneSlot).setState({ linkId: link.pair });
   };

@@ -349,7 +349,7 @@ export async function sendDungeon(
   let same: boolean | null = null;
   if (!keyHeld && created !== "refused" && answers.refused === 0 && answers.unknown > 0 && exists() && mayOpen()) {
     room.opening?.();
-    actions.switchScene(sceneId);
+    actions.switchScene(sceneId, "floor");
     if (await sceneShown(store, sceneId, checkMs)) {
       const view = store.getState().view;
       const scratchScene = Object.keys(made.room.scenes)[0] ?? "";
@@ -361,7 +361,7 @@ export async function sendDungeon(
   if (outcome.k === "complete" && mayOpen()) {
     if (!outcome.checked) {
       room.opening?.();
-      actions.switchScene(sceneId);
+      actions.switchScene(sceneId, "floor");
     }
     if (!room.shown()) room.made?.(sceneId);
   }

@@ -144,9 +144,12 @@ class Page {
   #spot: { of: string; at: Point | null } = { of: "", at: null };
   readonly #viewSeen = { current: TOP_DOWN as View };
   readonly #heights = { own: new DrawnHeightsMemo(), shared: new DrawnHeightsMemo() };
+  /** The scene was opened out of another one for this screen alone. */
+  readonly #alone: boolean;
 
-  constructor(state: RoomState, shared: boolean, size: Size, view: View, role: "dm" | "player" = "dm") {
+  constructor(state: RoomState, shared: boolean, size: Size, view: View, role: "dm" | "player" = "dm", alone = false) {
     this.role = role;
+    this.#alone = alone;
     this.state = state;
     this.shared = shared;
     this.size = size;
@@ -207,11 +210,12 @@ class Page {
   }
 
   /** Stage's setCam. */
-  #put(to: Worked | Camera, by?: Exclude<MovedBy, "layout">) {
+  #put(to: Worked | Camera, by?: Exclude<MovedBy, "layout">, alone?: boolean) {
     const from = this.#cam.current;
-    this.#own.moves(by, this.floor, from, to);
+    this.#own.moves(by, this.floor, from, to, alone);
     this.#cam.current = "cam" in to ? to.cam : to;
-    if (by === undefined) this.#taken(from);
+    if (alone) [this.held, this.#leftAt] = [true, null];
+    else if (by === undefined) this.#taken(from);
     else if (by !== "fits" || (this.stand.moved && (!this.held || this.#leftAt?.floor === this.floor))) this.#shares();
   }
 
@@ -499,7 +503,7 @@ class Page {
     openSceneCamera({
       size: this.size, scene: this.#scene, shown, viewSeen: this.#viewSeen, cameraScene: this.#cameraScene, pendingCam: { current: null }, fitted: this.#fitted, cam: this.#cam, settle: this.#settle,
       groundKnown: (p, scale) => drawnAt(this.#pick(true, { x: 0, y: 0, scale }), p), fit: () => this.#open(),
-      setCam: (c, chosen) => this.#put(c, chosen ? "hand" : "opens"),
+      setCam: (c, chosen) => this.#put(c, chosen ? "hand" : "opens", this.#alone),
     });
     const sight = this.#sight(false);
     const selected = () => sight.tokens.get(this.selected ?? "");
@@ -1097,6 +1101,38 @@ describe("what goes out of a DM's map", () => {
     assert.deepEqual(dm.out(covered), dm.out());
     dm.pan(5);
     assert.deepEqual(dm.out(covered)!.at, groundAtMiddle({ camera: dm.camera, viewport: PHONE, view: TOP_DOWN }, covered));
+  });
+
+  test("a scene opened for the DM alone takes nobody there, on a saved view or its own, until the DM moves the map or fits it, brings everyone, presses what every player sees or picks a floor", () => {
+    const shares: [string, (dm: Page) => void][] = [
+      ["a drag", (dm) => void dm.fingers([{ x: 200, y: 300 }], [{ x: 240, y: 300 }])],
+      ["Fit", (dm) => dm.fitWhole()],
+      ["Bring everyone here", (dm) => void dm.bring()],
+      ["a creature every player sees", (dm) => void dm.find("thorn")],
+      ["a pick of a floor", (dm) => change(dm, { floor: "upper" })],
+    ];
+    for (const defaultView of [undefined, { x: 20, y: 12, zoom: 40 }]) {
+      for (const [what, does] of shares) {
+        const state = flat({ encounter: lurks });
+        const saved: RoomState = { ...state, scenes: { ...state.scenes, ground: { ...state.scenes.ground!, ...(defaultView ? { defaultView } : {}) } } };
+        const dm = new Page(saved, true, PHONE, TOP_DOWN, "dm", true);
+        assert.deepEqual(dm.camera, new Page(saved, true, PHONE, TOP_DOWN).camera, "the DM's own map opens as ever");
+        const stays = (after: string) => assert.equal(dm.out(), null, after);
+        stays("opened");
+        change(dm, { size: DESK });
+        change(dm, { view: isometric(0) });
+        change(dm, { view: TOP_DOWN, size: PHONE });
+        stays("a new size and a turn of the view");
+        dm.turn("lurker");
+        dm.row("lurker");
+        dm.wheel(1.3, { x: 200, y: 300 });
+        dm.key(0.8);
+        dm.fingers([{ x: 200, y: 300 }], [{ x: 203, y: 302 }]);
+        stays("the app's own moves, zooms and the slip of a tap");
+        does(dm);
+        assert.ok(dm.out(), what);
+      }
+    }
   });
 
   test("a map the DM has moved, or fitted, goes as it stands, from any floor", () => {

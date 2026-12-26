@@ -240,13 +240,18 @@ function landedOn(view: Pick<RoomState, "scenes">, card: Fall): string {
 /** The most names a fall's words list before "and 2 more". */
 const FALL_NAMES_SHOWN = 3;
 
+/** Every creature a card names, whether the copy holds it or not: the one that fell, then the riders that fell with it. */
+export function fallen(card: Fall): string[] {
+  return [card.tokenId, ...(card.riders ?? [])];
+}
+
 /**
  * The creatures a card names that the copy holds (D-261120-007): the one
  * that fell, then the riders that fell with it, so a rider whose mount has
  * gone since still takes the fall.
  */
 export function fallers(view: Pick<RoomState, "tokens">, card: Fall): string[] {
-  return [card.tokenId, ...(card.riders ?? [])].filter((id) => ownEntry(view.tokens, id) !== undefined);
+  return fallen(card).filter((id) => ownEntry(view.tokens, id) !== undefined);
 }
 
 /** Whose creature a token is: its character's, shared by every token of it, else its own. A token away is its character's by the card's `away`. */

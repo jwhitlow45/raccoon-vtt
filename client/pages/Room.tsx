@@ -475,7 +475,7 @@ function RoomPage() {
   const actions = useRoomActions();
   const toOpen = useRoomView((s) => sceneToOpen(s.view, role, s.projectedSceneId));
   useEffect(() => {
-    if (toOpen !== null) actions.switchScene(toOpen);
+    if (toOpen !== null) actions.switchScene(toOpen, "floor");
   }, [toOpen, actions]);
   const { selectedId, panel, tab, tool: toolId, actionBar, sidePanelHidden, sheetHidden, sheetExpanded, below, splitFits } = useRoomView(useShallow((s) => s.local));
   // The state this render draws, so a focus request waits for the render that draws the latest (placeFocus).

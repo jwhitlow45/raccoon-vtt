@@ -1,5 +1,7 @@
-import type { RoomState, Scene, Token } from "#shared/model.ts";
+import { keys } from "#shared/keys.ts";
+import type { RoomState, Scene, Token, Viewer } from "#shared/model.ts";
 import { coveredToken, partysToken } from "#shared/players.ts";
+import { projectEntity } from "#shared/project.ts";
 import { floorsOf, playersSee } from "#shared/rules/floors.ts";
 import { playersChunks, publicToken } from "#shared/rules/walkWorld.ts";
 import { turnToken } from "../features/encounter/followTurn.ts";
@@ -42,6 +44,15 @@ export function openlyPartys(state: Pick<RoomState, "members" | "characters">, t
 export function openlySeen(state: RoomState | null, tokenId: string): boolean {
   const token = state?.tokens[tokenId];
   return !!state && !!token && playersSee(state, token.sceneId) && publicToken(state, token, { role: "dm" });
+}
+
+/** A player who owns nothing: what anyone at the table may see. */
+const ANYONE: Viewer = { memberId: "anyone", role: "player" };
+
+/** Whether every player has an end of stairs, a ladder or an opening, so that a press may take the screens that follow the DM through it. An end the DM hid or one under the fog is on no player's map. */
+export function openlyLinked(state: RoomState | null, linkId: string): boolean {
+  const link = state?.floorLinks?.[linkId];
+  return !!state && !!link && playersSee(state, link.sceneId) && projectEntity(keys.floorLink(linkId), state, ANYONE, { sceneId: null }) !== null;
 }
 
 /** Whether one of the party, as every player knows them, stands on another floor of the scene than this one. One parked off that floor's map stands on none, as for a first view (firstView.ts firstFocus). */

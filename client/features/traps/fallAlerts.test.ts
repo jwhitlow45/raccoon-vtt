@@ -45,13 +45,13 @@ describe("the DM's toast for a new fall card", () => {
   test("a fall on another scene names the creature by the card's away name, as the DM's fall card does (DEDGE-TOAST)", () => {
     const away = { imp7: { name: "Imp", number: 2 } };
     const fell = { ...card({ tokenId: "imp7", sceneId: "crypt" }), away };
-    assert.deepEqual(fallAlerts([fell], view(), "upper", NO_LABELS), [{ text: "Imp 2 fell 10 ft to Vault on Crypt.", show: { sceneId: "crypt" } }]);
+    assert.deepEqual(fallAlerts([fell], view(), "upper", NO_LABELS), [{ text: "Imp 2 fell 10 ft to Vault on Crypt.", show: { sceneId: "crypt", tokenIds: ["imp7"] } }]);
   });
 
   test("Show where the floor it names is not the one shown, and for another scene", () => {
-    assert.deepEqual(fallAlerts([card()], view(), "upper", NO_LABELS), [{ text: "Thorn fell 10 ft to Ground floor.", show: { sceneId: "ground" } }]);
+    assert.deepEqual(fallAlerts([card()], view(), "upper", NO_LABELS), [{ text: "Thorn fell 10 ft to Ground floor.", show: { sceneId: "ground", tokenIds: ["thorn"] } }]);
     assert.deepEqual(fallAlerts([card()], view(), "ground", NO_LABELS), [{ text: "Thorn fell 10 ft to Ground floor." }], "the floor is shown already");
-    assert.deepEqual(fallAlerts([card({ tokenId: "imp", sceneId: "crypt" })], view(), "upper", NO_LABELS), [{ text: "A creature fell 10 ft to Vault on Crypt.", show: { sceneId: "crypt" } }]);
+    assert.deepEqual(fallAlerts([card({ tokenId: "imp", sceneId: "crypt" })], view(), "upper", NO_LABELS), [{ text: "A creature fell 10 ft to Vault on Crypt.", show: { sceneId: "crypt", tokenIds: ["imp"] } }]);
     assert.deepEqual(fallAlerts([card({ tokenId: "wolf" })], view(), "upper", NO_LABELS), [{ text: "A creature no longer on the map fell 10 ft to Ground floor." }]);
   });
 
@@ -72,7 +72,7 @@ describe("one toast for a crowd that fell in one op (LP46A polish)", () => {
     some[0] = { ...some[0]!, riders: ["r1", "r2"] };
     assert.deepEqual(fallAlerts(some, view(), "ground", NO_LABELS), [{ text: "8 creatures fell to Ground floor." }]);
     assert.deepEqual(fallAlerts(crowd(LIMITS.fallsPerRoom - 1), view(), "ground", NO_LABELS), [{ text: "9 creatures fell to Ground floor." }]);
-    assert.deepEqual(fallAlerts(crowd(4), view(), "upper", NO_LABELS), [{ text: "4 creatures fell to Ground floor.", show: { sceneId: "ground" } }]);
+    assert.deepEqual(fallAlerts(crowd(4), view(), "upper", NO_LABELS), [{ text: "4 creatures fell to Ground floor.", show: { sceneId: "ground", tokenIds: ["c0", "c1", "c2", "c3"] } }]);
   });
 
   test("a character shown by two tokens counts once in a crowd (LP47B-FALL-1)", () => {
@@ -98,7 +98,7 @@ describe("one toast for a crowd that fell in one op (LP46A polish)", () => {
   });
 
   test("another scene's floor is named with its scene, and an unknown one as another floor (PUB46-O-7)", () => {
-    assert.deepEqual(fallAlerts(crowd(4, 130, { sceneId: "crypt" }), view(), "ground", NO_LABELS), [{ text: "4 creatures fell to Vault on Crypt.", show: { sceneId: "crypt" } }]);
+    assert.deepEqual(fallAlerts(crowd(4, 130, { sceneId: "crypt" }), view(), "ground", NO_LABELS), [{ text: "4 creatures fell to Vault on Crypt.", show: { sceneId: "crypt", tokenIds: ["c0", "c1", "c2", "c3"] } }]);
     assert.deepEqual(fallAlerts(crowd(4, 130, { sceneId: "gone" }), view(), "ground", NO_LABELS), [{ text: "4 creatures fell to another floor." }]);
   });
 

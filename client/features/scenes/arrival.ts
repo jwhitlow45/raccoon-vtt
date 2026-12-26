@@ -241,7 +241,7 @@ export function companionsNow(scope: RoomScope): Left | null {
 
 /** Opens a scene this device just made, and records it: every path that makes a new scene and shows it goes through here. `left` is given where the scene may be open already, as after a check of lost answers. */
 export function openMadeScene(scope: RoomScope, actions: Pick<RoomActions, "switchScene">, sceneId: string, left: Left | null = companionsNow(scope)): void {
-  actions.switchScene(sceneId);
+  actions.switchScene(sceneId, "floor");
   sceneMade(scope, sceneId, left);
 }
 

@@ -442,6 +442,12 @@ export type RoomUi = {
   answerForget(yes: boolean): void;
 };
 
+/** What a press asked for a scene or floor for: `to` as in RoomActions.showFloor and switchScene. */
+type Press = { to?: FloorAim };
+
+/** A DM's switch to another scene (RoomStore.wantFloor). */
+export type Wanted = Press & { floor: SceneId | null };
+
 export type RoomStore = {
   readonly store: StoreApi<RoomStoreState>;
   /** Fresh for every page load and kept only in memory, so a reload never reuses an `n` (design 7.4). */
@@ -482,11 +488,12 @@ export type RoomStore = {
    */
   showFloor(sceneId: SceneId | null, to?: FloorAim): void;
   /**
-   * A DM's switch to a floor of another scene, which the socket asks for by
-   * its main floor (the `scene` message names a main floor): the floor to
-   * show once that scene's snapshot lands. Null forgets it.
+   * A DM's switch to another scene, kept until that scene's snapshot lands:
+   * the floor to show then, which the socket asks for by its main floor (the
+   * `scene` message names a main floor), or null for the main floor itself,
+   * and what the switch is for (RoomActions.switchScene). Null forgets it.
    */
-  wantFloor(sceneId: SceneId | null): void;
+  wantFloor(want: Wanted | null): void;
   /** A table display in Follow the DM: it shows the floor of the DM's latest view while it holds that floor (features/floors/displayFloor.ts). */
   followDm(on: boolean): void;
   pushToast(text: string, tone?: Toast["tone"]): void;
@@ -1051,17 +1058,18 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
   /** A display in Follow the DM (followDm), and the floor of the DM's latest view. */
   let followingDm = false;
   let dmViewFloor: SceneId | null = null;
-  /** A DM's switch to a floor of another scene, shown once that scene's snapshot lands (wantFloor). */
-  let wanted: SceneId | null = null;
+  /** A DM's switch to another scene, whose floor shows once that scene's snapshot lands (wantFloor). */
+  let wanted: Wanted | null = null;
 
   /**
    * The floor shown after a change and everything that reads it
    * (docs/design/design-v1-floors.md 7.3): the floor by the role's rule
    * (features/floors/follow.ts), the board's cut of the view, the floor's
    * own ephemeral events, and the switch for the polite status. `shown` is
-   * the floor shown before, or the one the change asks for.
+   * the floor shown before, or the one the change asks for. `press` is there
+   * where a press of this device's asked for it, with what it was for.
    */
-  function floorState(next: { view: RoomStoreState["view"]; before: RoomStoreState["view"]; you: You | null; anchor: SceneId | null; shown: SceneId | null; to?: FloorAim; selected: readonly string[]; floors: FloorEphemeral }): Pick<RoomStoreState, "sceneId" | "floorView" | "floorFollow" | "floorShift" | "ephemeral" | "ephemeralFloors"> {
+  function floorState(next: { view: RoomStoreState["view"]; before: RoomStoreState["view"]; you: You | null; anchor: SceneId | null; shown: SceneId | null; press?: Press; selected: readonly string[]; floors: FloorEphemeral }): Pick<RoomStoreState, "sceneId" | "floorView" | "floorFollow" | "floorShift" | "opened" | "ephemeral" | "ephemeralFloors"> {
     const s = get();
     const out = nextFloor({
       role: next.you?.role ?? "player",
@@ -1081,20 +1089,23 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
     // Nothing of a floor this device no longer holds stays to draw.
     const floors = keepFloors(next.floors, (id) => held.has(id));
     const within = s.sceneId !== null && out.sceneId !== null && s.sceneId !== out.sceneId && held.has(s.sceneId);
-    const shift = within ? { n: (s.floorShift?.n ?? 0) + 1, tokenId: out.movedBy, byItself: out.sceneId !== next.shown, ...(next.to ? { to: next.to } : {}) } : s.floorShift;
+    const aim = next.press?.to ? { to: next.press.to } : {};
+    const shift = within ? { n: (s.floorShift?.n ?? 0) + 1, tokenId: out.movedBy, byItself: out.sceneId !== next.shown, ...aim } : s.floorShift;
+    const opened = within || s.sceneId === out.sceneId ? s.opened : next.press && out.sceneId !== null ? { sceneId: out.sceneId, ...aim } : null;
     const follow = out.follow === null ? null : s.floorFollow && s.floorFollow.sceneId === out.follow.sceneId && s.floorFollow.tokenId === out.follow.tokenId ? s.floorFollow : out.follow;
     return {
       sceneId: out.sceneId,
       floorView: floorViewOf(next.view, out.sceneId, s.floorView),
       floorFollow: follow,
       floorShift: shift,
+      opened,
       ephemeral: floorEph(floors, out.sceneId),
       ephemeralFloors: floors,
     };
   }
 
   /** The floor state again over the view as it stands, after a pick, the selection, or an event that names a floor. */
-  function refloor(over: { shown?: SceneId | null; to?: FloorAim; floors?: FloorEphemeral; extra?: Partial<RoomStoreState> } = {}): void {
+  function refloor(over: { shown?: SceneId | null; press?: Press; floors?: FloorEphemeral; extra?: Partial<RoomStoreState> } = {}): void {
     const s = get();
     const local = over.extra?.local ?? s.local;
     const next = floorState({
@@ -1103,7 +1114,7 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
       you: s.you,
       anchor: s.projectedSceneId,
       shown: over.shown !== undefined ? over.shown : s.sceneId,
-      to: over.to,
+      press: over.press,
       selected: local.selectedIds,
       floors: over.floors ?? s.ephemeralFloors,
     });
@@ -1210,9 +1221,9 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
    * One store update with a fresh view, and the floor shown after it. A
    * patch's `sceneId` is the floor it asks to show, which the role's rule
    * may overrule (follow.ts), and its `ephemeralFloors` replace every
-   * floor's events.
+   * floor's events. `press` is what a press asked for that floor for.
    */
-  function commit(patch: Partial<RoomStoreState>): void {
+  function commit(patch: Partial<RoomStoreState>, press?: Press): void {
     const s = get();
     const next = {
       confirmed: patch.confirmed !== undefined ? patch.confirmed : s.confirmed,
@@ -1228,6 +1239,7 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
       you: next.you,
       anchor: next.projectedSceneId,
       shown: patch.sceneId !== undefined ? patch.sceneId : s.sceneId,
+      press,
       selected: (patch.local ?? s.local).selectedIds,
       floors: patch.ephemeralFloors ?? s.ephemeralFloors,
     });
@@ -1809,15 +1821,15 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
       if (!s.view || !s.you || display) return;
       const held = heldHere(s.view, s.projectedSceneId);
       if (s.you.role === "dm") {
-        if (sceneId !== null && held.some((f) => f.id === sceneId)) refloor({ shown: sceneId, to });
+        if (sceneId !== null && held.some((f) => f.id === sceneId)) refloor({ shown: sceneId, press: { to } });
         return;
       }
       pick = pickOf(sceneId, s.floorFollow ?? null, held);
       refloor({ shown: pick?.sceneId ?? s.floorFollow?.sceneId ?? s.sceneId });
     },
 
-    wantFloor(sceneId) {
-      wanted = sceneId;
+    wantFloor(want) {
+      wanted = want;
     },
 
     followDm(on) {
@@ -1884,9 +1896,10 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
       const projectedSceneId = msg.you.sceneId;
       // A DM keeps the floor shown while the new snapshot holds it, or shows the floor a switch asked for once it lands.
       const view = msg.state as unknown as RoomState;
-      const asked = wanted !== null && projectedSceneId !== null && mainFloorId(view, wanted) === projectedSceneId ? wanted : null;
-      // Kept only while the DM's switch to its scene is still on its way behind this snapshot.
-      if (asked !== null || s.sceneLoad.requested === null || s.sceneLoad.requested === projectedSceneId) wanted = null;
+      const asked = wanted?.floor && projectedSceneId !== null && mainFloorId(view, wanted.floor) === projectedSceneId ? wanted.floor : null;
+      // The switch lands with this snapshot, or is kept while it is still on its way behind it.
+      const press = asked !== null || s.sceneLoad.requested === projectedSceneId ? (wanted ?? undefined) : undefined;
+      if (press || s.sceneLoad.requested === null) wanted = null;
       const sceneId = asked ?? s.sceneId;
       // Everything up to the watermark is already in the snapshot. A higher
       // watermark than anything sent would mean a reused clientId: never
@@ -1966,7 +1979,7 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
         serverVersion,
         ...settledAsk,
         ...answered,
-      });
+      }, press);
       // Told after the commit, so a sender that looks at the view finds this snapshot in it, and the refused first,
       // as an answer that came settles its op before the snapshot settles the rest with none.
       tell(refusedNow, () => "refused", (p) => {

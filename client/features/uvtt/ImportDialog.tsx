@@ -273,7 +273,7 @@ export function ImportDialog(props: {
       opened = true;
       // Read before the switch, which takes the old scene's tokens away.
       left = companionsNow(scope);
-      actions.switchScene(id);
+      actions.switchScene(id, "floor");
     };
     let contents: Contents | null = null;
     if (mustCount(answers, exists()) && mayOpen()) {

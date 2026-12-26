@@ -179,7 +179,7 @@ export function SceneList(props: {
             leading={<SceneThumb scene={scene} />}
             detail={<RowDetail about={sceneRowDetail(scene, floorCounts.get(scene.id))} viewing={viewing} players={awaited ? "coming" : playersHere ? "here" : null} />}
             beside={arranging ? arrows(name, i > 0 ? () => reorder(moveScene(groups, scene.id, -1)) : null, i < group.scenes.length - 1 ? () => reorder(moveScene(groups, scene.id, 1)) : null) : <SceneMenuButton scene={scene} viewing={viewing} scenes={scenes} folders={folders} onMovePlayers={awaited || playersHere ? null : () => movePlayers(scene)} />}
-            onClick={() => actions.switchScene(scene.id)}
+            onClick={() => actions.switchScene(scene.id, "floor")}
           >
             {name}
           </GoRow>

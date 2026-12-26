@@ -47,7 +47,7 @@ export function CastCard(props: { ask: CastAsk; open: boolean; onToggle(): void;
   const open = () => {
     setError(null);
     // The page needs its scene's tokens (doc 3 5.10), so an ask on another scene goes there first.
-    if (viewing !== ask.sceneId) actions.switchScene(ask.sceneId);
+    if (viewing !== ask.sceneId) actions.switchScene(ask.sceneId, [ask.caster]);
     setOpening(true);
   };
   const dismiss = () => {

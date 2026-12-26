@@ -16,7 +16,7 @@ import { useStartGroupSave, type StartInput } from "../dice/groupSave/start.ts";
 import { FALL_CARD_ATTR } from "../floors/ids.ts";
 import { cardStyle } from "../rolls/parts.tsx";
 import { Note } from "../tokens/ui.tsx";
-import { fallRead, KNOWN } from "./desk.ts";
+import { fallen, fallRead, KNOWN } from "./desk.ts";
 
 /**
  * The group save a fall card's Apply starts (docs/design/design-v1-floors.md
@@ -99,7 +99,7 @@ export function FallCard(props: { card: Fall; open: boolean; onToggle(): void; t
     setError(null);
     from.current = shown;
     setBusy("show");
-    actions.switchScene(card.sceneId);
+    actions.switchScene(card.sceneId, fallen(card));
   };
 
   return (

@@ -15,7 +15,7 @@ import type { DragMember, OutgoingDrag } from "./socket.ts";
 /** Who this device is in the room, from its grant. Authority is the server's: this only shapes the UI. */
 export type You = { memberId: MemberId; role: "dm" | "player" };
 
-/** What a press shows another floor for: the floor itself, or creatures by id that it asks to see there. */
+/** What a press shows another scene or floor for: the place itself, or creatures by id that it asks to see there. */
 export type FloorAim = "floor" | readonly string[];
 
 /** What a player's device follows on a scene with floors (RoomView.floorFollow): their creature and its floor, or the start floor alone. */
@@ -636,6 +636,13 @@ export type RoomView = {
    * first.
    */
   floorShift?: { n: number; tokenId: string | null; byItself: boolean; to?: FloorAim };
+  /**
+   * What a press of this DM's opened the scene shown for, out of another
+   * one: `to` as in RoomActions.switchScene, on the floor it opened on.
+   * Absent or null where no press here opened it, as for the scene a page
+   * comes up on.
+   */
+  opened?: { sceneId: SceneId; to?: FloorAim } | null;
   /** `open` only once the snapshot has arrived (section 7.5). */
   connection: ConnectionState;
   /** The scene this device asked for and is waiting on (sceneLoad.ts). A read-only player preview leaves it out. */
@@ -822,8 +829,14 @@ export type RoomActions = {
    * moves them. Konva draws this device's own drag, so nothing shows here.
    */
   startDrag(tokenId: string, from: { readonly x: number; readonly y: number }, members: readonly DragMember[]): OutgoingDrag;
-  /** DM only: view another scene. The latest pick wins. */
-  switchScene(sceneId: SceneId): void;
+  /**
+   * DM only: view another scene, or a floor of one. The latest pick wins.
+   * `to` says what the press is for, as for `showFloor`: the scene itself,
+   * creatures there, or nothing where it shows the DM something the players
+   * may not know of, such as a trap. The screens that follow the DM then
+   * stay where they are.
+   */
+  switchScene(sceneId: SceneId, to?: FloorAim): void;
   /**
    * Shows another floor this device holds of the projected scene
    * (docs/design/design-v1-floors.md 7.2, 7.3): a pick in Floors, `[` or

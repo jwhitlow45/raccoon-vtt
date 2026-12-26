@@ -9,7 +9,7 @@ import { ownEntry } from "#shared/records.ts";
 import { sameScene } from "#shared/rules/floors.ts";
 import { byFallAge } from "#shared/rules/fallCards.ts";
 import type { ProjectedFall } from "#shared/project.ts";
-import { fallers, fallNamed, fallNames, fallRead, holderIdOf, KNOWN } from "./desk.ts";
+import { fallen, fallers, fallNamed, fallNames, fallRead, holderIdOf, KNOWN } from "./desk.ts";
 import { placeName } from "../floors/words.ts";
 
 /*
@@ -90,8 +90,8 @@ export function fallsAfter(falls: Readonly<Record<string, Fall | undefined>> | u
     .sort(byFallAge);
 }
 
-/** A fall's toast for the DM: its words, and Show where the floor it names is not the one shown. */
-export type FallAlert = { text: string; show?: { sceneId: string } };
+/** A fall's toast for the DM: its words, and Show where the floor it names is not the one shown, with the creatures that fell there. */
+export type FallAlert = { text: string; show?: { sceneId: string; tokenIds: string[] } };
 
 /**
  * The DM's toasts for new fall cards (4.4): "Thorn fell 10 ft to Ground
@@ -116,7 +116,8 @@ export const FALL_TOASTS_MOST = 3;
 
 function crowdAlert(cards: readonly Fall[], state: Pick<RoomState, "scenes" | "tokens">, viewing: string | null): FallAlert {
   // A character shown by two tokens is one creature, as a card names it (fallNamed), and a token the copy no longer holds counts for itself.
-  const creatures = new Set(cards.flatMap((card) => [card.tokenId, ...(card.riders ?? [])]).map((id) => holderIdOf(state, id))).size;
+  const tokenIds = cards.flatMap(fallen);
+  const creatures = new Set(tokenIds.map((id) => holderIdOf(state, id))).size;
   // A new card past the room's cap drops the oldest in the same op (writeCard), so an op whose cards fill the room may have made more.
   const count = cards.length >= LIMITS.fallsPerRoom ? `${creatures} or more creatures` : `${creatures} ${creatures === 1 ? "creature" : "creatures"}`;
   const sceneId = cards[0]!.sceneId;
@@ -125,7 +126,7 @@ function crowdAlert(cards: readonly Fall[], state: Pick<RoomState, "scenes" | "t
   if (!scene) return { text: `${count} fell to another floor.` };
   // Another scene's floor is named with its scene, as each creature's toast names it.
   const away = scene.floor !== undefined && scene.name.trim() !== "" && (viewing === null || !sameScene(state, sceneId, viewing)) ? ` on ${scene.name.trim()}` : "";
-  return { text: `${count} fell to ${scene.floor?.name ?? scene.name}${away}.`, ...(sceneId !== viewing ? { show: { sceneId } } : {}) };
+  return { text: `${count} fell to ${scene.floor?.name ?? scene.name}${away}.`, ...(sceneId !== viewing ? { show: { sceneId, tokenIds } } : {}) };
 }
 
 function eachAlert(cards: readonly ProjectedFall[], state: Pick<RoomState, "scenes" | "tokens">, viewing: string | null, labels: Labels): FallAlert[] {
@@ -133,7 +134,7 @@ function eachAlert(cards: readonly ProjectedFall[], state: Pick<RoomState, "scen
     const scene = ownEntry(state.scenes, card.sceneId);
     const floor = scene?.floor?.name ?? scene?.name ?? "another floor";
     const ids = fallers(state, card);
-    const show = scene && card.sceneId !== viewing ? { show: { sceneId: card.sceneId } } : {};
+    const show = scene && card.sceneId !== viewing ? { show: { sceneId: card.sceneId, tokenIds: fallen(card) } } : {};
     if (ids.length > 0) return { text: `${fallNames(state, fallNamed(state, ids), labels)} fell ${card.ft} ft to ${floor}.`, ...show };
     // The copy holds every floor of the scene shown, so a creature missing from it is no longer on the map there.
     if (viewing !== null && sameScene(state, card.sceneId, viewing)) return { text: `A creature no longer on the map fell ${card.ft} ft to ${floor}.` };

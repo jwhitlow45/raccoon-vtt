@@ -127,7 +127,7 @@ export function FloorsImportDialog(props: { files: readonly File[]; device: Devi
       opened = true;
       // Read before the switch, which takes the old scene's tokens away.
       left = companionsNow(scope);
-      actions.switchScene(id);
+      actions.switchScene(id, "floor");
     };
     let contents: Contents | null = null;
     if (mustCount(answers, exists()) && mounted.current) {

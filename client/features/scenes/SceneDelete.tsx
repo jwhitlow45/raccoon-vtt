@@ -54,7 +54,7 @@ export function useSceneDelete(scene: Scene, scenes: readonly Scene[], viewing: 
       const theyLose = leavesPlayers(scene.id, now.meta.playerSceneId, floorsOf(now, scene.id).map((f) => f.id));
       if (theyLose && !named) return false;
       actions.dispatch(theyLose ? { t: "scene.delete", sceneId: scene.id, leavePlayers: true } : { t: "scene.delete", sceneId: scene.id });
-      if (viewing) actions.switchScene(next.id);
+      if (viewing) actions.switchScene(next.id, "floor");
       return true;
     },
   };

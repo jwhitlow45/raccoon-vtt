@@ -1,5 +1,6 @@
 import { createStore } from "zustand/vanilla";
 import type { SceneId } from "#shared/model.ts";
+import { openlyLinked } from "../../canvas/firstSight.ts";
 import { scopeSlot, type RoomScope } from "../../state/scope.ts";
 import { CARRIED_NO_KEEP, CARRIED_STAIRS_GONE, CARRIED_TOO_LONG, CARRIED_WALKS } from "../floors/linkWords.ts";
 import type { RoomView } from "../../state/types.ts";
@@ -190,7 +191,8 @@ export function takeStairs(ctx: PublishCtx & Pick<ToolContext, "getState">, plan
     ctx.ui?.notify(CARRIED_TOO_LONG);
     return false;
   }
-  ctx.actions.showFloor(plan.carry.floor, "floor");
+  // A DM's private ruler counts ends the players do not have.
+  ctx.actions.showFloor(plan.carry.floor, openlyLinked(ctx.getState().floorView, plan.carry.prior.ends.at(-1)!) ? "floor" : undefined);
   if (ctx.getState().sceneId !== plan.carry.floor) return false;
   tool.crossing = plan.carry.floor;
   tool.gesture = null;

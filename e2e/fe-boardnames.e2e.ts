@@ -1127,6 +1127,49 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
     }
   });
 
+  test("4r. Show on a trap that went off takes the DM's map alone to its floor, and to its scene from another one, until the DM moves the map", async () => {
+    const [mine, lurker, trapId] = [uuidv7(), uuidv7(), uuidv7()];
+    await ops.send({ t: "floor.open", sceneId: scenes.loft, open: true });
+    await thornOn(scenes.keep, mine, { x: 14, y: 20 });
+    await token(scenes.loft, lurker, "Lurker", { x: 48, y: 10 }, { visibility: "dm" });
+    const rig = { on: ["enter"], who: "any", floor: true, resets: "never", stops: false, foundOnSpring: false, hits: "trigger", save: { ability: "dex", dc: 12, onPass: "half" }, damage: [{ formula: "1d4", type: "piercing" }], actions: [], find: [], notice: false };
+    await ops.send({ t: "trap.create", trap: { id: trapId, sceneId: scenes.loft, name: "Hidden Pit", zone: { cells: [{ x: 50, y: 10, w: 1, h: 1 }] }, rig } });
+    await ops.send({ t: "view.follow", follow: true });
+    try {
+      await openedOn(scenes.keep);
+      const stood = await restingCamera(player);
+      /** The trap goes off and the DM presses Show, which takes nobody along. */
+      const shown = async () => {
+        await ops.send({ t: "token.move", tokenId: lurker, x: 48, y: 10 });
+        await ops.send({ t: "trap.update", trapId, patch: { state: "armed" } });
+        const from = dmSocket.sent.length;
+        // Not the DM's own Set it off, which toasts nothing.
+        await ops.send({ t: "token.move", tokenId: lurker, x: 50, y: 10 });
+        await dm.locator("[data-toast]").filter({ hasText: "Hidden Pit went off" }).getByRole("button", { name: "Show" }).click();
+        await showsFloor(dm, "Loft");
+        await restingCamera(dm);
+        await dm.waitForTimeout(400);
+        assert.deepEqual(sentSince(from), []);
+        await showsFloor(player, "Ground floor");
+        assert.deepEqual(await restingCamera(player), stood);
+      };
+      await shown();
+      // The DM on the empty hall while the players are on the keep.
+      await ops.send({ t: "room.setPlayerScene", sceneId: scenes.hall });
+      await setUp(dm, PHONE);
+      await open(player, scenes.keep, PHONE);
+      assert.deepEqual(await restingCamera(player), stood);
+      await shown();
+      await pan(dm, -30, 40, { x: 60, y: 300 });
+      await showsFloor(player, "Loft");
+    } finally {
+      await ops.send({ t: "view.follow", follow: false });
+      await ops.send({ t: "trap.delete", trapId });
+      for (const tokenId of [mine, lurker]) await ops.send({ t: "token.delete", tokenId });
+      await ops.send({ t: "floor.open", sceneId: scenes.loft, open: false });
+    }
+  });
+
   test("5. a phone turned just after opening keeps its token on the map at a readable zoom", async () => {
     const hold = (width: number, height: number, type: "portraitPrimary" | "landscapePrimary") =>
       playerCdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false, screenWidth: width, screenHeight: height, screenOrientation: { type, angle: type === "portraitPrimary" ? 0 : 90 } });

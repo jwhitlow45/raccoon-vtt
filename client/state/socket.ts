@@ -6,7 +6,7 @@ import { sameBuild, shouldReloadForBuild, type AppBuild, type BuildReload } from
 import { mintedBy, mintedOf } from "./ids.ts";
 import type { OutgoingMessage, RoomStore } from "./store.ts";
 import { backoffDelay, BACKOFF_CAP_MS, realClock, Timer, type Clock } from "./timing.ts";
-import type { You } from "./types.ts";
+import type { FloorAim, You } from "./types.ts";
 import { unsavedChanges } from "../lib/chunkLoad.ts";
 
 /**
@@ -257,8 +257,8 @@ export type OutgoingDrag = {
 export type RoomSocket = {
   start(): void;
   dispose(): void;
-  /** DM only: view another scene. At most one switch is in flight, and the latest pick wins. */
-  switchScene(sceneId: string): void;
+  /** DM only: view another scene. At most one switch is in flight, and the latest pick wins. `to` as in RoomActions, kept until the scene shows. */
+  switchScene(sceneId: string, to?: FloorAim): void;
   /** Sends an ephemeral event on the next animation frame, coalesced with others of the same preview. Drags go by `startDrag`. */
   sendEph(e: EphEvent): void;
   /**
@@ -1572,7 +1572,7 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
       }
     },
 
-    switchScene(id) {
+    switchScene(id, to) {
       if (role() !== "dm") return;
       const asked = idNow(id);
       const state = room.store.getState();
@@ -1580,12 +1580,12 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
       // Another floor of the scene projected is in the view already: shown at once, with nothing sent (docs/design/design-v1-floors.md 10).
       const settled = wantedScene === null && !sceneInFlight && !sceneRetryTimer.pending;
       if (state.view && projected !== null && settled && sameScene(state.view, asked, projected)) {
-        room.showFloor(asked, "floor");
+        room.showFloor(asked, to);
         return;
       }
       // The `scene` message names a main floor, and the floor asked shows once its snapshot lands.
       const sceneId = state.view ? mainFloorId(state.view, asked) : asked;
-      room.wantFloor(asked === sceneId ? null : asked);
+      room.wantFloor({ floor: asked === sceneId ? null : asked, to });
       wantedScene = sceneId;
       // A hello in flight, a scene in flight or a refused scene waiting out
       // its window all end in a snapshot or a timer that sends the latest pick.
@@ -1597,7 +1597,7 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
         wantedScene = null;
         room.wantFloor(null);
         room.trackScene({ t: "cancel" });
-        room.showFloor(asked, "floor");
+        room.showFloor(asked, to);
         return;
       }
       room.trackScene({ t: "request", sceneId });

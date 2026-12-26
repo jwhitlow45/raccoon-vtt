@@ -10,6 +10,7 @@ import { standsOn } from "#shared/rules/floorLinks.ts";
 import { actor, character, DM, env, P1, reveal } from "#shared/testutil.ts";
 import { applyOp } from "#shared/reducer.ts";
 import { RoomScope } from "../../state/scope.ts";
+import type { FloorAim } from "../../state/types.ts";
 import type { ToolContext } from "../tools.ts";
 import { CARRIED_NO_KEEP, CARRIED_STAIRS_GONE, CARRIED_TOO_LONG, CARRIED_WALKS } from "../floors/linkWords.ts";
 import { climbFeet, frameFits, priorOut, rulerAnchors, rulerFrame, shareLocked, stairsOffer, stairsPlan, stillCarried, type Carry, type Stairs } from "./carry.ts";
@@ -258,6 +259,7 @@ function fakeCtx(view: RoomState, role: "dm" | "player" = "dm") {
   const scope = new RoomScope();
   const sent: Sent[] = [];
   const said: string[] = [];
+  const aims: (FloorAim | undefined)[] = [];
   const state = { sceneId: GROUND as SceneId, floorView: view, view };
   const ctx = {
     scope,
@@ -269,13 +271,14 @@ function fakeCtx(view: RoomState, role: "dm" | "player" = "dm") {
     ui: { notify: (words: string) => void said.push(words) },
     actions: {
       sendEph: (e: EphEvent, opts?: { localOnly?: boolean }) => void sent.push({ e, localOnly: opts?.localOnly === true }),
-      showFloor: (id: SceneId | null) => {
+      showFloor: (id: SceneId | null, to?: FloorAim) => {
+        aims.push(to);
         if (id) state.sceneId = id;
       },
       newId: () => "r1",
     },
   } as unknown as ToolContext;
-  return { ctx, scope, sent, said, state };
+  return { ctx, scope, sent, said, aims, state };
 }
 
 /** Thorn's ruler to the stairs, then a press, as the row and the board would make them. */
@@ -304,6 +307,20 @@ describe("a press, the switch and the edges (4.2, D-261110-078)", () => {
     assert.deepEqual(tool.store.getState().ruler?.stops, [stairs.plan.stop]);
     assert.equal(tool.store.getState().share, true, "still shared");
     assert.equal(tool.store.getState().carry, stairs.plan.carry);
+  });
+
+  test("the press is for everyone at the table only on stairs that every player has", () => {
+    const aims = (change: (s: RoomState) => void, who = DM_OWN) => {
+      const s = stairsRoom();
+      change(s);
+      return carryUp(s, who).aims;
+    };
+    const fogged = (s: RoomState) => void (s.scenes[GROUND] = { ...s.scenes[GROUND]!, fogEnabled: true });
+    assert.deepEqual(aims(() => {}), ["floor"]);
+    assert.deepEqual(aims(() => {}, DM_SHARED), ["floor"]);
+    assert.deepEqual(aims((s) => void (s.floorLinks!.l1 = { ...s.floorLinks!.l1!, hidden: true })), [undefined]);
+    assert.deepEqual(aims(fogged), [undefined]);
+    assert.deepEqual(aims((s) => (fogged(s), reveal(s, GROUND, { x: 0, y: 0, w: 20, h: 20 }))), ["floor"]);
   });
 
   test("Keep and a double tap leave a carried ruler as it is, with the hint", () => {

@@ -75,6 +75,7 @@ export function useTrapAlerts(): void {
       run: () => {
         if (store.getState().sceneId === to.sceneId) return shown(to);
         showing = to;
+        // For the DM alone: the players may not know the trap, or that anything stepped on it.
         actions.switchScene(to.sceneId);
       },
     });
@@ -120,8 +121,8 @@ export function useTrapAlerts(): void {
         const fell = fallsAfter(held.falls, seenMade);
         seenMade = Math.max(seenMade, newestMade(held.falls));
         for (const a of fallAlerts(fell, view, now.sceneId, labelsOf(now))) {
-          const to = a.show?.sceneId;
-          ui.notify(a.text, "info", undefined, to ? { label: "Show", run: () => actions.switchScene(to) } : undefined);
+          const to = a.show;
+          ui.notify(a.text, "info", undefined, to ? { label: "Show", run: () => actions.switchScene(to.sceneId, to.tokenIds) } : undefined);
         }
       }
       if (you.role === "player") moves(now);

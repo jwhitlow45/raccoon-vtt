@@ -71,7 +71,7 @@ describe("a DM's floors", () => {
     const keep = tower();
     const s = storeOf(DM, dmCopy(keep), CAVE);
     assert.equal(s.state().sceneId, CAVE);
-    s.room.wantFloor(UPPER);
+    s.room.wantFloor({ floor: UPPER });
     s.room.trackScene({ t: "request", sceneId: TOWER });
     s.room.applySnapshot({ t: "snapshot", seq: 5, state: dmCopy(keep), you: { memberId: "dm1", role: "dm", sceneId: TOWER }, watermark: 0 });
     assert.deepEqual([s.state().sceneId, s.state().projectedSceneId], [UPPER, TOWER]);

@@ -82,8 +82,8 @@ export function focusSent({ live, at, whole }: { live: Live; at: Point; whole: b
   return { x: at.x, y: at.y, zoom: whole ? WHOLE_FLOOR : live.camera.scale };
 }
 
-/** The camera and view a focus event last went out for, whether a hand had moved the map by then, and whether it was all of the floor (canvas/ownView.ts). */
-export type Sent = { sceneId: string; camera: Camera; view: View; unmoved: boolean; whole: boolean };
+/** The camera and view a focus event last went out for, on which floor (null for none of the scene shown), whether a hand had moved the map by then, and whether it was all of the floor (canvas/ownView.ts). */
+export type Sent = { sceneId: string | null; camera: Camera; view: View; unmoved: boolean; whole: boolean };
 
 /**
  * Whether Follow me sends now. Every event moves each player's map, even

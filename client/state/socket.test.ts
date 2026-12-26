@@ -1567,6 +1567,40 @@ describe("floors on the socket (docs/design/design-v1-floors.md 8.2, 10)", () =>
     assert.deepEqual([s.room.store.getState().sceneId, s.room.store.getState().projectedSceneId], ["keepTop", "keep"]);
   });
 
+  test("a DM's switch says what it is for once the scene or floor shows, whichever way it takes, and one for the DM alone is no pick of a floor", () => {
+    for (const to of [undefined, "floor", ["g1"]] as const) {
+      const s = setup({ state: floors() });
+      s.socket.start();
+      s.connect(TOWER);
+      const now = () => s.room.store.getState();
+      const aim = to === undefined ? {} : { to };
+      s.socket.switchScene(UPPER, to);
+      assert.deepEqual(now().floorShift, { n: 1, tokenId: null, byItself: false, ...aim }, "another floor held already");
+      // Two presses while one scene is on its way: the latest is the one that opens.
+      s.socket.switchScene("s2", to === undefined ? "floor" : undefined);
+      s.socket.switchScene("keepTop", to);
+      s.last().emit(s.snapshot("s2"));
+      assert.equal(now().sceneId, "s2");
+      s.last().emit(s.snapshot("keep"));
+      assert.deepEqual([now().sceneId, now().opened], ["keepTop", { sceneId: "keepTop", ...aim }], "a floor of another scene");
+      s.socket.switchScene("keepTop", to === undefined ? "floor" : undefined);
+      assert.deepEqual(now().opened, { sceneId: "keepTop", ...aim }, "one already shown opens nothing");
+      s.socket.switchScene(TOWER, to);
+      s.last().emit(s.snapshot(TOWER));
+      assert.deepEqual([now().sceneId, now().opened], [TOWER, { sceneId: TOWER, ...aim }], "a scene's main floor");
+      // A press with no connection waits for the next one.
+      s.last().drop(1006);
+      s.socket.switchScene(UPPER, to);
+      s.clock.advance(10_000);
+      s.last().open();
+      s.last().emit(s.snapshot(TOWER));
+      assert.deepEqual([now().sceneId, now().floorShift], [UPPER, { n: 2, tokenId: null, byItself: false, ...aim }], "offline");
+      // The server opens another scene by itself, as where this one is gone.
+      s.last().emit(s.snapshot("s2"));
+      assert.deepEqual([now().sceneId, now().opened], ["s2", null], "no press");
+    }
+  });
+
   test("a ruler carried over stairs goes out naming its creatures and ends, and shows here and comes back without them (docs/design/design-v1-floors.md phase 3, 4.2)", () => {
     const s = setup({ state: floors() });
     s.socket.start();
