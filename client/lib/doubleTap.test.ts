@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { byOwnPress, isEcho, quietPlace, refuseDoubleTaps, type PressEl } from "./doubleTap.ts";
+import { asOwnPress, byOwnPress, isEcho, quietPlace, refuseDoubleTaps, type PressEl } from "./doubleTap.ts";
 import { PRESS_AGAIN_MS, UNSEEN_MS } from "./pressAgain.ts";
 
 /** Where every first tap lands. */
@@ -883,11 +883,18 @@ describe("a place that something left by itself", () => {
     const over = () => new Promise((later) => setTimeout(later, 5));
     // Those of the tests before.
     await over();
-    for (const type of ["pointerdown", "pointerup", "click", "keydown", "keyup", "input", "popstate"]) {
+    for (const type of ["pointerdown", "pointerup", "click", "keydown", "keyup", "input", "popstate", "cancel"]) {
       p.send(type, 1000, p.now.under, { key: "Tab" });
       assert.equal(byOwnPress(), true, type);
       await over();
       assert.equal(byOwnPress(), false, type);
     }
+    // What a press began and a timer finishes, with what the page draws of it a microtask later.
+    let drawn = false;
+    asOwnPress(() => queueMicrotask(() => (drawn = byOwnPress())));
+    await Promise.resolve();
+    assert.equal(drawn, true);
+    await over();
+    assert.equal(byOwnPress(), false, "a timer's");
   });
 });

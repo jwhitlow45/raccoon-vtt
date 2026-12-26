@@ -22,6 +22,7 @@ import { Answers, useEndsUnseen, wordsOf, type Asks } from "./Remove.tsx";
 export function RemoveDialog(props: Asks & { title: string; lost: ReactNode; opener?: RefObject<HTMLElement | null> }) {
   const { about, title, lost, opener, onLeave, busy = false } = props;
   const said = useRef<HTMLDivElement>(null);
+  const answered = useRef(false);
   useEndsUnseen(props, () => `${title}\n${said.current?.textContent ?? ""}`);
   return (
     <Dialog
@@ -33,9 +34,12 @@ export function RemoveDialog(props: Asks & { title: string; lost: ReactNode; ope
       opener={opener}
       {...(busy ? { keepOpen: said } : null)}
       onClose={() => {
-        if (!busy) onLeave();
+        if (busy) return;
+        // By a swipe or by Android's Back, which close it with no press the page hears of in that moment (Remove.tsx useQuietAfter).
+        answered.current = true;
+        onLeave();
       }}
-      footer={<Answers {...props} overPage about={aboutOf(about, title, wordsOf(lost))} />}
+      footer={<Answers {...props} overPage={answered} about={aboutOf(about, title, wordsOf(lost))} />}
     >
       {/* A sheet swiped down springs back while it can't close. */}
       <UnsavedInput unsaved={busy} />

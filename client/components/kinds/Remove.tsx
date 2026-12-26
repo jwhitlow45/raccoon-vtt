@@ -206,13 +206,12 @@ const WHOLE_SCREEN = { left: Number.NEGATIVE_INFINITY, top: Number.NEGATIVE_INFI
  * Over the page its place is the whole screen: a tap beside it was its
  * Cancel, and nothing behind it took any.
  *
- * It gives back the way to say that a person has answered.
+ * `answered` says that a person has answered.
  */
-function useQuietAfter(deed: RefObject<HTMLElement | null>, overPage: boolean, busy: boolean | undefined): () => void {
-  const answered = useRef(false);
+function useQuietAfter(deed: RefObject<HTMLElement | null>, overPage: boolean, busy: boolean | undefined, answered: RefObject<boolean>): void {
   useLayoutEffect(() => {
     if (busy === false) answered.current = false;
-  }, [busy]);
+  }, [busy, answered]);
   useLayoutEffect(() => {
     const place = deed.current!.closest<HTMLElement>(overPage ? "dialog" : `[${QUESTION}]`) ?? deed.current!.closest<HTMLElement>("[data-actions]")!;
     return () => {
@@ -224,25 +223,24 @@ function useQuietAfter(deed: RefObject<HTMLElement | null>, overPage: boolean, b
       // Still on the page: React's development double mount, not a close.
       queueMicrotask(() => (place.isConnected ? undefined : quietPlace(box, since, keys)));
     };
-  }, [deed, overPage]);
-  return () => {
-    answered.current = true;
-  };
+  }, [deed, overPage, answered]);
 }
 
-/** Cancel, then the deed, in red and as wide as its words. The deed takes no tap for the first half second, in case the question opened under a finger that taps twice, nor for half a second after what it is about has changed, as nobody has read the new question yet. It stays as it is through that, with the focus and what was typed around it. */
-export function Answers(props: Asks & { overPage?: boolean }) {
+/** Cancel, then the deed, in red and as wide as its words. The deed takes no tap for the first half second, in case the question opened under a finger that taps twice, nor for half a second after what it is about has changed, as nobody has read the new question yet. It stays as it is through that, with the focus and what was typed around it. Over the page, `overPage` is set once the dialog's own way out has answered it. */
+export function Answers(props: Asks & { overPage?: RefObject<boolean> }) {
   const { about, beside, children, sign = "bin", leave = "Cancel", onLeave, onRemove, busy, busyWords } = props;
   const answers = useAnswersOnceRead(aboutOf(about, beside, children));
   const deed = useRef<HTMLButtonElement>(null);
   useEscapeStep(deed, busy ? null : "asks", onLeave);
-  const answered = useQuietAfter(deed, props.overPage === true, busy);
+  const here = useRef(false);
+  const answered = props.overPage ?? here;
+  useQuietAfter(deed, props.overPage !== undefined, busy, answered);
   return (
     <ActionRow
       leave={
         <Leave
           onClick={() => {
-            answered();
+            answered.current = true;
             onLeave();
           }}
           disabled={busy}
@@ -259,7 +257,7 @@ export function Answers(props: Asks & { overPage?: boolean }) {
           busyWords={busyWords}
           onClick={(e) => {
             if (!answers(e.timeStamp)) return;
-            answered();
+            answered.current = true;
             onRemove();
           }}
         />

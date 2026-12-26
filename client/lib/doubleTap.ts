@@ -56,8 +56,23 @@ export function markEcho(pointerdown: Event): void {
 type Quiet = { box: Box; since: number; keys: boolean };
 let quiets: Quiet[] = [];
 
-/** Something the person has pressed or a key, what they set in a field, which a phone's own picker does with no press the page hears of, or the way back, for the length of its own task. */
+/** Something the person has pressed or a key, what they set in a field, which a phone's own picker does with no press the page hears of, or the way back, which on Android may reach a dialog as its `cancel` alone, for the length of its own task. */
 let press: object | null = null;
+
+/** Counts all the page does until this task is over as the person's own doing. */
+function ownTask(): void {
+  const own = {};
+  press = own;
+  setTimeout(() => {
+    if (press === own) press = null;
+  }, 0);
+}
+
+/** Does what a press began and a timer finishes, such as closing the sheet that a swipe has slid out, as the person's own doing. */
+export function asOwnPress(act: () => void): void {
+  ownTask();
+  act();
+}
 
 /** Whether the page is at work on what the person did just now, a press or a change to a field, so that what goes, goes by their hand. */
 export function byOwnPress(): boolean {
@@ -275,15 +290,7 @@ export function refuseDoubleTaps(host: EventTarget = window, elementAt: ElementA
   };
 
   // Before the rest, which may refuse the press.
-  for (const type of ["pointerdown", "pointerup", "click", "keydown", "keyup", "input", "popstate"]) {
-    on(type, () => {
-      const own = {};
-      press = own;
-      setTimeout(() => {
-        if (press === own) press = null;
-      }, 0);
-    });
-  }
+  for (const type of ["pointerdown", "pointerup", "click", "keydown", "keyup", "input", "popstate", "cancel"]) on(type, ownTask);
 
   on("pointerdown", (event) => {
     const e = event as PointerLike;

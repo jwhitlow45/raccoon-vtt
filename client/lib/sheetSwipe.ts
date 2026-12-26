@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { flushSync } from "react-dom";
 import { useUiScale } from "../features/device/settings.ts";
 import { useReloadHold } from "../state/reloadHold.ts";
+import { asOwnPress } from "./doubleTap.ts";
 import { TAP_SLOP_PX } from "./gestures.ts";
 import { REPEAT_DELAY_MS } from "./holdRepeat.ts";
 import { theme } from "./theme.ts";
@@ -1160,8 +1161,8 @@ export function useSheetSwipe(surface: RefObject<HTMLElement | null>, options: S
       close() {
         // Rendered at once, so whether the owner kept the surface open shows as soon as the close returns.
         const { onClose } = latest.current.options;
-        if (inEffect.current) onClose();
-        else flushSync(onClose);
+        // The finger has long let go, and a question in the sheet goes by its hand all the same.
+        asOwnPress(() => (inEffect.current ? onClose() : flushSync(onClose)));
       },
       stand(full) {
         const f = latest.current.options.full;

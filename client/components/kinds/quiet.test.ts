@@ -5,9 +5,10 @@ import type { ReactNode } from "react";
 import { refuseDoubleTaps } from "../../lib/doubleTap.ts";
 import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
 
-const { createElement } = await import("react");
+const { createElement, useRef } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { AskRow, RemoveDialog, RemoveStep } = await import("./index.ts");
+const { SLIDE_MS, useSheetSwipe } = await import("../../lib/sheetSwipe.ts");
 
 /*
  * A question that goes by itself, because another person changed what it is
@@ -20,7 +21,7 @@ const PLACE = { left: 0, top: 100, right: 300, bottom: 200, width: 300, height: 
 const IN = { x: 150, y: 150 };
 const ELSEWHERE = { x: 150, y: 400 };
 
-Object.assign(globalThis, { getComputedStyle: () => ({ overflowY: "visible", width: "0px" }) });
+Object.assign(globalThis, { getComputedStyle: () => ({ overflowY: "visible", width: "0px" }), Event: PageEvent });
 Object.assign(PageElement.prototype, {
   scrollIntoView() {},
   getBoundingClientRect(this: PageElement) {
@@ -38,6 +39,16 @@ const QUESTIONS: Record<string, (way: Way) => ReactNode> = {
   "an AskRow": (way) => createElement(AskRow, way),
   "a RemoveDialog": (way) => createElement(RemoveDialog, { ...way, title: "Delete them?", lost: "3 tokens go." }),
 };
+
+/** Slides the sheet of InSheet out, as a swipe down lets it go. */
+let slideOut = () => {};
+/** A question in a sheet that swipes down, as a side panel's on a phone. */
+function InSheet({ way }: { way: Way }) {
+  const sheet = useRef<HTMLElement>(null);
+  const { controls } = useSheetSwipe(sheet, { enabled: true, onClose: way.onLeave, item: "sheet", clip: "screen" });
+  slideOut = () => controls!.step("closed");
+  return createElement("section", { ref: sheet }, QUESTIONS["a RemoveStep"]!(way));
+}
 
 /** A page with a button that opens the question, one that stands under it, and what each did. */
 async function drawn(question: (way: Way) => ReactNode) {
@@ -172,6 +183,24 @@ describe("a question that closes by itself", () => {
       await p.goes();
       await tap(p.button("Multi-select"), IN);
       assert.deepEqual(p.did, did, refused ? "refused" : "done");
+      leave();
+    }
+  });
+
+  test("leaves no wait where a person's own way out closes it a moment after their press: a dialog that the browser closes, and a sheet that a swipe slides out", async () => {
+    const ways: { name: string; question: (way: Way) => ReactNode; close(way: Way): void; did: string[] }[] = [
+      { name: "a dialog", question: QUESTIONS["a RemoveDialog"]!, close: () => (document.querySelector("dialog") as HTMLDialogElement).close(), did: ["multi"] },
+      { name: "a sheet", question: (way) => createElement(InSheet, { way }), close: () => slideOut(), did: ["multi"] },
+      { name: "the same sheet, closed by the page alone", question: (way) => createElement(InSheet, { way }), close: (way) => way.onLeave(), did: [] },
+    ];
+    for (const { name, question, close, did } of ways) {
+      let way: Way | undefined;
+      const p = await drawn((now) => question((way = now)));
+      close(way!);
+      await new Promise((later) => setTimeout(later, SLIDE_MS + 50));
+      assert.equal(p.button("Delete them"), undefined, `${name} is gone`);
+      await tap(p.button("Multi-select"), IN);
+      assert.deepEqual(p.did, did, name);
       leave();
     }
   });

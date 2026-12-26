@@ -8,8 +8,9 @@ import { chromium, type Browser, type BrowserContext, type CDPSession, type Loca
 import { DEFAULT_SNAPSHOT_BUDGET } from "../server/rooms/budgets.ts";
 import { LIMITS } from "../shared/limits.ts";
 import { GRABBER_DESIGNS, grabberRoom, heldShare, STRETCH_X, STRETCH_Y, type GrabberId } from "../client/components/grabberDesigns.ts";
+import { PRESS_AGAIN_MS } from "../client/lib/pressAgain.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
-import { barControl, ConsoleWatch, forgetChecks, OpSocket, openSceneGroup, pagePoint, pickOption, pickTool, pressFit, readCamera, Shots, SocketWatch, startServer, waitFor, trackerFold, type Server } from "./harness.ts";
+import { askSceneDelete, barControl, ConsoleWatch, forgetChecks, OpSocket, openSceneGroup, pagePoint, pickOption, pickTool, pressFit, readCamera, Shots, SocketWatch, startServer, waitFor, trackerFold, type Server } from "./harness.ts";
 import { openGroup } from "./helpers/groups.ts";
 
 /**
@@ -958,6 +959,26 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     assert.equal(await settled(middle), "rest");
     assert.deepEqual(await rectOf(middle), m, "a card in the middle moved");
     await middle.getByRole("button", { name: /^Close/ }).click();
+  });
+
+  test("7b. a question over the page that is swiped away leaves the list under it ready for the next tap at once", async () => {
+    await setUp(dm, { width: 375, height: 667, scale: 1 });
+    const cellar = uuidv7();
+    await ops.send({ t: "scene.create", scene: { id: cellar, name: "Cellar", bounds: { w: 10, h: 10 } } });
+    const sheet = await openPanel(dm, "Scenes");
+    const more = sheet.getByRole("button", { name: "More for Cellar", exact: true });
+    await more.waitFor();
+    const at = await middleOf(more);
+    const ask = (await askSceneDelete(dm, "Cellar")).locator("section").first();
+    await swipe(dmCdp, await headerPoint(ask), closePast((await steadyRect(ask)).height));
+    assert.equal(await settled(ask), "gone");
+    const gone = Date.now();
+    await touchTap(dmCdp, dm, at);
+    assert.ok(Date.now() - gone < PRESS_AGAIN_MS, "the tap came within the half second, else this step shows nothing");
+    await dm.getByRole("menu", { name: "More for Cellar", exact: true }).waitFor({ timeout: 3_000 });
+    await dm.keyboard.press("Escape");
+    await sheet.getByRole("button", { name: "Close Scenes" }).click();
+    await ops.send({ t: "scene.delete", sceneId: cellar });
   });
 
   test("8. sideways at 844 x 390 and in the very short mode at 480 x 320 a header drag does nothing", async () => {
