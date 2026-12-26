@@ -9,7 +9,7 @@ import { runSettings } from "#shared/propertyTestutil.ts";
 import { emptyStatBlock } from "#shared/statBlock.ts";
 import { DM, P1, member } from "#shared/testutil.ts";
 import { askWords, CHOICES, choicesOf, draftsEdits, isGone, saveEdit, settleEdit, whyUnsaved, type KeptEdit, type KeptParts } from "./kept.ts";
-import { madeParts, makeOp, partNow, samePart, type MakeOp, type SavedPart } from "./parts.ts";
+import { joinPart, madeParts, makeOp, partNow, samePart, type MakeOp, type SavedPart } from "./parts.ts";
 import { pageSeen, type PageSeen } from "./readers.ts";
 import { Device, MONSTER, NOTES, PAGE, Server, Window } from "./testing.ts";
 
@@ -70,7 +70,7 @@ const HOUR = 60 * 60_000;
 
 mock.timers.enable({ apis: ["Date"], now: START });
 
-const met = { joined: 0, chose: 0, exposed: 0, undone: 0, woke: 0, lost: 0, expired: 0, topped: 0, gone: 0, made: 0, vanished: 0, loose: 0, fresh: 0, greeted: 0, renamed: 0, late: 0, midst: 0, corrected: 0, crossed: 0 };
+const met = { joined: 0, chose: 0, exposed: 0, undone: 0, woke: 0, lost: 0, expired: 0, topped: 0, gone: 0, made: 0, vanished: 0, loose: 0, fresh: 0, greeted: 0, renamed: 0, late: 0, midst: 0, corrected: 0, crossed: 0, restored: 0, recovered: 0 };
 
 class World {
   readonly server = new Server();
@@ -106,7 +106,7 @@ class World {
   readonly decided = new Set<string>();
   /** What Unsaved writing drew for a person who presses only later. */
   readonly drawn = new Map<Window, { edit: KeptEdit; room: RoomState }>();
-  /** Set once a person let a new monster go, which an encounter may still name. */
+  /** Set once a person let a new monster go, or lost one that only the page had, which an encounter may still name. */
   unmade = false;
   wasFull = false;
   readonly past: { by: string; at: Entity; before: unknown; after: unknown; undone: boolean }[] = [];
@@ -348,8 +348,9 @@ class World {
     }
   }
 
-  settle(w: Window, [, , a, b]: Step): void {
-    const all = w.unsaved();
+  /** Chooses for one that asks, `of` them all or of those that are this. */
+  settle(w: Window, [, , a, b]: Step, of: (edit: KeptEdit) => boolean = () => true): void {
+    const all = w.unsaved().filter(of);
     const before = this.drawn.get(w);
     this.drawn.delete(w);
     // Drawn for an earlier step, and pressed as it stood then: what the room said since came in the same moment.
@@ -387,8 +388,8 @@ class World {
     if (!parts) return;
     const asked: Asked = { window: w, over: false };
     if (choice === "both") for (const [part, p] of Object.entries(edit.parts)) for (const word of wordsOf(p.mine)) if (wordsOf(partNow(room, edit.target, part as SavedPart)).includes(word)) this.doubled.set(word, asked);
-    // A full device tells the window that slept of no choice. Where the room refuses the id both made it with, each makes it under one of its own.
-    if (edit.make && edit.by !== w.kept.me && w.device.full) for (const word of mine) this.doubled.set(word, asked);
+    // Where the room refuses the id both made it with, each makes it under one of its own: the window that slept hears of the choice only after it typed on, and on a full device not at all.
+    if (edit.make && edit.by !== w.kept.me && (w.device.full || this.server.refusesIds)) for (const word of mine) this.doubled.set(word, asked);
     if (parts.sounds) this.moves.push(Object.assign(asked, { tracks: [parts.sounds.base, edit.parts.sounds?.base].flat() as string[] }));
     const was = w.kept.others.find((e) => e.edit.id === edit.id)?.edit;
     const corrected = Object.entries(was?.sent ?? {}).filter(([part, sent]) => !samePart(sent, was!.parts[part as SavedPart]!.mine));
@@ -619,14 +620,105 @@ class World {
       this.server.state = { ...this.server.state, monsters };
       return "someone deletes the monster";
     }
+    if (kind === 100) {
+      if (awake) this.#restores(w, step);
+      return "puts back what it sent and closes, and another writes there";
+    }
+    if (kind === 101) {
+      if (awake && !this.pageOnly) this.#recovers(w, step);
+      return "leaves a new monster and its encounter to another window";
+    }
     // Some of what is on the wire arrives still.
     for (let i = a % 3; i > 0; i--) this.lands(w);
+    this.#reloads(w);
+    return "reloads";
+  }
+  #reloads(w: Window): Window {
     this.#lose(w);
     this.editors.delete(w);
     const fresh = w.reload();
     met.fresh++;
+    this.behind.delete(w);
     this.windows = this.windows.map((x) => (x === w ? fresh : x));
-    return "reloads";
+    return fresh;
+  }
+  /** The same person's other window, where it is awake and in the room. */
+  #other(w: Window): Window | undefined {
+    return this.windows.find((x) => x !== w && x.who === w.who && !x.frozen && x.online && !x.greeted);
+  }
+  #landsAll(w: Window): void {
+    for (let i = 0; w.waiting.length > 0 && i < 50; i++) this.lands(w), !w.frozen && w.hear();
+  }
+  #looksAgain(w: Window): void {
+    w.shows();
+    w.waited();
+    this.behind.delete(w);
+  }
+
+  /**
+   * A window closes as it has put back what the op on its way takes out. The
+   * other one sees that op land and offers what was put back. From then on it
+   * does so whatever others write there, read again and after a reload, until
+   * the room holds it.
+   */
+  #restores(w: Window, step: Step): void {
+    const [, who, a, b] = step;
+    let other = this.#other(w);
+    const dm2 = this.windows[3]!;
+    if (!other || !w.online || w.greeted || dm2.frozen || !dm2.online || dm2.greeted) return;
+    this.#landsAll(w);
+    // A line less, and it stands there again.
+    const takesOut: Step = [0, who, a, 1];
+    this.open(w, takesOut), this.type(w, takesOut), this.save(w);
+    this.regrets(w, takesOut);
+    w.frozen = true;
+    this.#looksAgain(other);
+    this.#landsAll(w);
+    other.hear();
+    const left = other.unsaved().filter((e) => e.by === w.kept.me);
+    const there: Step = [0, 3, a, 5 * (1 + (b % 2))];
+    this.#landsAll(dm2);
+    this.open(dm2, there), this.type(dm2, there), this.save(dm2);
+    this.#landsAll(dm2);
+    other.hear();
+    if (b % 3 === 0) other = this.#reloads(other);
+    this.#looksAgain(other);
+    for (const edit of left) {
+      const taken = Object.entries(edit.parts).every(([part, p]) => {
+        const now = partNow(this.server.state, edit.target, part as SavedPart);
+        return now !== undefined && samePart(joinPart(part as SavedPart, p.base, now, p.mine)?.value, now);
+      });
+      if (!taken) met.restored++;
+      assert.ok(taken || other.unsaved().some((e) => e.id === edit.id), "what was put back is offered until the room holds it");
+    }
+  }
+
+  /** A window closes with a new monster and an encounter that names it, neither in the room, which takes their ids no more. The other one saves both, with a reload between the two. */
+  #recovers(w: Window, step: Step): void {
+    const [, who, a, b] = step;
+    let other = this.#other(w);
+    if (!other) return;
+    if (w.online) w.drop();
+    const monster: Step = [0, who, 6, b];
+    this.open(w, monster), this.type(w, [0, who, 0, b]), this.save(w);
+    const encounter: Step = [0, who, 5, 1 + (b % 3)];
+    this.open(w, encounter), this.type(w, encounter), this.save(w);
+    const names = JSON.stringify(w.device.edits().filter((e) => e.by === w.kept.me && e.target.t === "savedEncounter.update").map((e) => e.parts.monsters?.mine));
+    w.frozen = true;
+    this.#looksAgain(other);
+    for (const t of ["monster.update", "savedEncounter.update"] as const) {
+      const was = this.server.refusesIds;
+      this.server.refusesIds = a % 3 > 0;
+      this.settle(other, [0, who, 0, 0], (e) => e.by === w.kept.me && e.target.t === t && (!("monsterId" in e.target) || (e.make !== undefined && names.includes(e.target.monsterId))));
+      this.lands(other);
+      this.server.refusesIds = was;
+      other.hear();
+      this.#landsAll(other);
+      if (t === "monster.update" && !names.includes("monsterId")) return;
+      met.recovered++;
+      if (b % 2) other = this.#reloads(other);
+      this.#looksAgain(other);
+    }
   }
   /** Nobody has a connection for so long. */
   #passes(ms: number): void {
@@ -635,8 +727,13 @@ class World {
   }
   /** What only the page had goes with it, and the page said so. */
   #lose(w: Window): void {
-    const there = new Set(wordsOf(w.device.edits(w.who.memberId).map((e) => Object.values(e.parts).map((p) => p!.mine))));
-    for (const { id, parts } of w.kept.store.getState().edits) if (w.kept.store.getState().loose.has(id)) for (const word of wordsOf(Object.values(parts).map((p) => p!.mine))) if (!there.has(word)) this.gone.add(word);
+    const kept = w.device.edits(w.who.memberId);
+    const there = new Set(wordsOf(kept.map((e) => Object.values(e.parts).map((p) => p!.mine))));
+    const { edits, loose } = w.kept.store.getState();
+    for (const { id, parts, make } of edits.filter((e) => loose.has(e.id))) {
+      if (make && !kept.some((e) => e.id === id)) this.unmade = true;
+      for (const word of wordsOf(Object.values(parts).map((p) => p!.mine))) if (!there.has(word)) this.gone.add(word);
+    }
     for (const save of this.saves) if (save.window === w) save.ends = 1;
     for (const asked of [...this.moves, ...this.doubled.values()]) if (asked.window === w) asked.over = true;
     this.drawn.delete(w);
@@ -719,12 +816,7 @@ class World {
       all((w) => w.waited());
       this.behind.clear();
       this.check();
-      all((w) => {
-        for (let i = 0; w.waiting.length > 0 && i < 50; i++) {
-          this.lands(w);
-          w.hear();
-        }
-      });
+      all((w) => this.#landsAll(w));
       all((w) => w.hear());
       if (round === 0) for (const save of this.saves) assert.equal(save.ends, 1, `a save of ${save.words} ends`);
       this.editors.clear();
@@ -734,6 +826,9 @@ class World {
     // What a closed window sent under a correction may land for so long.
     this.#passes(MAX_OP_AGE_MS + 1);
     all((w) => w.connect());
+    // A page puts a new monster's fresh id in an encounter by itself, also where the person let that go as a change of theirs.
+    all((w) => this.#landsAll(w));
+    all((w) => w.hear());
     all((w) => w.look());
     this.check();
     assert.deepEqual([[...this.here.items], [...this.there.items]], [[], []], "nothing is left on the devices");
@@ -761,7 +856,7 @@ function run(steps: readonly Step[], pageOnly = false): void {
 }
 
 const small = fc.nat(60);
-const STEPS = fc.array(fc.tuple(fc.nat(99), fc.nat(3), small, small), { minLength: 1, maxLength: 90, size: "max" });
+const STEPS = fc.array(fc.tuple(fc.nat(101), fc.nat(3), small, small), { minLength: 1, maxLength: 90, size: "max" });
 
 test("what a person saved is in the room or in their hands, in any order of events", () => {
   const { seed, runs } = runSettings(process.env);
