@@ -71,9 +71,17 @@ const TASK_LIMIT_MS = 100;
  */
 const REFERENCE_QUIET_MS = 25;
 
-/** The design's limit, scaled by how much slower this machine runs the reference task than the quiet one. */
+/**
+ * Room for one draw on a shared machine. The reference is the least of five
+ * runs, but Make runs once: on the CI runners one and the same build took
+ * 3.1 to 5.4 times the reference, on both sides of a limit of 4 times.
+ */
+const ONE_DRAW = 1.5;
+
+/** The design's limit, scaled by how much slower this machine runs the reference task than the quiet one. The room for one draw grows in with it, so the quiet computer keeps 100 ms. */
 function taskLimit(referenceMs: number): number {
-  return Math.round(TASK_LIMIT_MS * Math.max(1, referenceMs / REFERENCE_QUIET_MS));
+  const slower = Math.max(1, referenceMs / REFERENCE_QUIET_MS);
+  return Math.round(TASK_LIMIT_MS * slower * Math.min(ONE_DRAW, slower));
 }
 
 /**
