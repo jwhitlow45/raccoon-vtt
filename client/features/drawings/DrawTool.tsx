@@ -349,7 +349,7 @@ function DrawOptions(props: { role: "dm" | "player" }) {
   const task = typing || polygonVertices > 0;
   // While a task is under way its controls lead, and the tool's standing settings drop by 3 (9, "The task rule").
   const drop = task ? 3 : 0;
-  // While text is typed Undo comes before them, as the row has room for one or the other on a short phone at 130%.
+  // While text is typed Undo comes before them, for a row with room for one or the other.
   const look = typing ? 3 + drop : 1 + drop;
   const widthName = WIDTHS.find((w) => w.value === String(st.width))?.label ?? "Mid";
   const opacityName = OPACITIES.find((o) => o.value === String(st.opacity))?.label ?? "Solid";

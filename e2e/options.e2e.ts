@@ -980,7 +980,7 @@ describe("raccoon-vtt tool options in one row", { timeout: 3_600_000 }, () => {
     await key(player, "v");
   });
 
-  test("lp2-2e. at 130% a phone's row keeps the player's Measure, Keep, Clear and ten kept rulers, and Undo while text is typed", async () => {
+  test("lp2-2e. at 130% a phone's row keeps the player's Measure, Keep, Clear and ten kept rulers, and a text's whole hint with Cancel and Add while it is typed", async () => {
     const slotsOf = (row: Locator) => row.locator("> [data-rvtt-slot]").evaluateAll((els) => els.map((e) => e.getAttribute("data-rvtt-slot")!));
     try {
       await reloadAt(player, 1.3);
@@ -996,7 +996,8 @@ describe("raccoon-vtt tool options in one row", { timeout: 3_600_000 }, () => {
       await showCells(player, bounds, [{ x: 0, y: 0 }, { x: bounds.w - 1, y: bounds.h - 1 }]);
       await typing.enter(player);
       await view(player, playerCdp, { width: 844, height: 390, insets: { side: 47, bottom: 21 } });
-      assert.deepEqual(await slotsOf(row), ["text", "undo", "textCancel", "add"]);
+      // Undo waits in ⋯ here: beside it the field would cut its hint.
+      assert.deepEqual(await slotsOf(row), ["text", "textCancel", "add"]);
       await view(player, playerCdp, DESK);
       await typing.leave!(player);
     } finally {
