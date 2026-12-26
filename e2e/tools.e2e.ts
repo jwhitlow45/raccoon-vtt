@@ -663,7 +663,8 @@ describe("raccoon-vtt DM tools run", { timeout: 300_000 }, () => {
     for (let i = 0; i < 6 && (await newer.isVisible()); i++) {
       await newer.focus();
       await Promise.all([player.waitForResponse((res) => page.test(res.url()) && new URL(res.url()).searchParams.has("after")), player.keyboard.press("Enter")]);
-      await newer.or(latest).waitFor();
+      // Show newer keeps its name and its place while it loads, beside Back to latest.
+      await newer.and(player.locator('[aria-busy="true"]')).waitFor({ state: "detached" });
       await player.waitForTimeout(300);
     }
     await newer.waitFor({ state: "detached" });
