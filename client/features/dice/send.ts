@@ -48,21 +48,24 @@ export const NEEDS_CONNECTION = "Rolling needs a connection.";
 type Changes =
   | Pick<OpOf<"actor.deathRoll">, "t" | "target">
   | Pick<OpOf<"actor.rechargeRoll">, "t" | "target" | "key">
-  | Pick<OpOf<"actor.hitDieRoll">, "t" | "target">
+  | Pick<OpOf<"actor.hitDieRoll">, "t" | "target" | "die">
   | Pick<OpOf<"roll.dice">, "t" | "target" | "rollId" | "change">;
 
-/** Who such a roll is for and what it changes, or null for a roll that changes nobody, such as an attack's. */
+/** Who such a roll is for and what it changes, or null for a roll that changes nobody, such as an attack's. An answer belongs to its row of the request, and two tokens of one creature have a row each. */
 function changed(sender: RollSender, op: TaggedOp | Changes): string | null {
   const who = (target: ActorTarget) => sender.creature?.(target) ?? JSON.stringify(target);
   if (op.t === "actor.deathRoll") return `death ${who(op.target)}`;
   if (op.t === "actor.rechargeRoll") return `recharge ${who(op.target)} ${op.key}`;
   if (op.t === "actor.hitDieRoll") return `hit die ${who(op.target)}`;
-  if (op.t === "roll.dice") return `answer ${who(op.target)} ${op.rollId} ${op.change ?? ""}`;
+  if (op.t === "roll.dice") return `answer ${JSON.stringify(op.target)} ${op.rollId} ${op.change ?? ""}`;
   return null;
 }
 
 /** The newest of these rolls that went, by whom it is for and what it changes, for as long as the room's receipts live. */
-const newest = new WeakMap<ReceiptTracker, Map<string, { tag: string; at: number }>>();
+const newest = new WeakMap<ReceiptTracker, Map<string, { tag: string; at: number; button: string | undefined }>>();
+
+/** Which button such a roll came from, where one key has several: a character's hit dice wait for each other, and a second tap follows the first on the same die. */
+const buttonOf = (op: TaggedOp | Changes): string | undefined => (op.t === "actor.hitDieRoll" ? `d${op.die}` : undefined);
 
 /**
  * Whether a roll that changes a creature is on its way already, from any
@@ -76,7 +79,7 @@ export function underWay(sender: RollSender, op: TaggedOp | Changes): boolean {
   const last = key === null ? undefined : newest.get(sender.receipts)?.get(key);
   if (last === undefined) return false;
   const state = sender.receipts.state(last.tag)?.state;
-  return state === "sending" || state === "checking" || performance.now() - last.at < SAME_PRESS_MS;
+  return state === "sending" || state === "checking" || (last.button === buttonOf(op) && performance.now() - last.at < SAME_PRESS_MS);
 }
 
 /**
@@ -101,8 +104,8 @@ export function sendRoll(sender: RollSender, op: TaggedOp, opts: { onAnswer?: On
   }
   const key = changed(sender, op);
   if (key !== null) {
-    const sent = newest.get(sender.receipts) ?? new Map<string, { tag: string; at: number }>();
-    newest.set(sender.receipts, sent.set(key, { tag: op.tag, at: performance.now() }));
+    const sent = newest.get(sender.receipts) ?? new Map<string, { tag: string; at: number; button: string | undefined }>();
+    newest.set(sender.receipts, sent.set(key, { tag: op.tag, at: performance.now(), button: buttonOf(op) }));
   }
   return n;
 }

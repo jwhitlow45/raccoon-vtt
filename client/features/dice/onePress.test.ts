@@ -6,6 +6,7 @@ import type { LogEntry, RoomState } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { character, P1, room, token } from "#shared/testutil.ts";
 import type { OnAnswer } from "../../state/types.ts";
+import type { RollSender } from "./send.ts";
 
 /*
  * The second half of a double tap lands 170 to 280 ms after the first. By
@@ -25,7 +26,8 @@ const { RoomProvider } = await import("../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { useRollModeMenu } = await import("./useRollModeMenu.tsx");
 const { useRollOption } = await import("./useRollOption.ts");
-const { receiptsSlot } = await import("./useReceipt.ts");
+const { receiptsSlot, ReceiptTracker } = await import("./useReceipt.ts");
+const { sendRoll, underWay } = await import("./send.ts");
 const { LastResult } = await import("./Roller.tsx");
 
 const NONE = { sources: [], extra: [], notes: [] };
@@ -208,3 +210,42 @@ test("a roll that waits holds back no other: an attack, the save, or another abi
     for (const name of ["Recharge", "Death Save", "Attack", "DEX save", "Recharge of another"]) await tap(name);
     assert.deepEqual(sent.map((op) => op.t), ["actor.rechargeRoll", "actor.deathRoll", "dice.roll", "roll.dice", "actor.rechargeRoll"]);
   }, "when told"));
+
+/** A sender of its own, whose rolls the test answers, with two tokens of one NPC on the table. */
+function sender() {
+  const receipts = new ReceiptTracker();
+  receipts.env = { lookup: async () => ({ parts: [] }), log: () => [] };
+  const answers: (() => void)[] = [];
+  const own: RollSender = {
+    receipts,
+    connected: () => true,
+    creature: (target) => ("tokenId" in target && target.tokenId?.startsWith("guard") ? "c:guard" : JSON.stringify(target)),
+    dispatch: (_op, opts) => answers.push(() => opts?.onAnswer?.("refused")),
+  };
+  return { own, answer: () => answers.splice(0).forEach((one) => one()) };
+}
+
+test("one request's answers for two tokens of the same NPC wait each for itself, and their Death Saves for one another", (t) => {
+  t.mock.method(performance, "now", () => 10_000);
+  const { own } = sender();
+  const answerOf = (tokenId: string) => ({ t: "roll.dice", tag: tokenId, rollId: "ask", target: { tokenId } }) as const;
+  sendRoll(own, answerOf("guard1"));
+  assert.equal(underWay(own, answerOf("guard1")), true);
+  assert.equal(underWay(own, answerOf("guard2")), false);
+  sendRoll(own, { t: "actor.deathRoll", tag: "death", target: { tokenId: "guard1" } });
+  assert.equal(underWay(own, { t: "actor.deathRoll", target: { tokenId: "guard2" } }), true);
+});
+
+test("a character's hit dice wait for the one under way, and right after it only the same die does", (t) => {
+  let now = 10_000;
+  t.mock.method(performance, "now", () => now);
+  const { own, answer } = sender();
+  const die = (size: 6 | 10) => ({ t: "actor.hitDieRoll", tag: `d${size}`, target: { characterId: "bree" }, die: size }) as const;
+  sendRoll(own, die(6));
+  now += 200;
+  assert.deepEqual([underWay(own, die(6)), underWay(own, die(10))], [true, true], "no answer yet");
+  answer();
+  assert.deepEqual([underWay(own, die(6)), underWay(own, die(10))], [true, false], "answered");
+  now += 200;
+  assert.equal(underWay(own, die(6)), false);
+});
