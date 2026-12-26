@@ -112,7 +112,7 @@ function fakeBuild(own: number, kept: { tried: number | null | "unknown" } = { t
   return { build, reloads, kept, reads };
 }
 
-function setup(opts: { viewer?: Viewer; state?: RoomState; random?: number; recheck?: () => Promise<You | null>; ephPerSecond?: () => number; buildReload?: BuildReload } = {}) {
+function setup(opts: { viewer?: Viewer; state?: RoomState; random?: number; recheck?: () => Promise<You | null>; ephPerSecond?: () => number; buildReload?: BuildReload; onOtherMember?: () => void } = {}) {
   const viewer = opts.viewer ?? DM;
   const state = opts.state ?? room({ tokens: { g1: token("g1") } });
   const clock = new FakeClock();
@@ -135,6 +135,7 @@ function setup(opts: { viewer?: Viewer; state?: RoomState; random?: number; rech
     ...(opts.recheck ? { recheck: opts.recheck } : {}),
     ...(opts.ephPerSecond ? { ephPerSecond: opts.ephPerSecond } : {}),
     ...(opts.buildReload ? { buildReload: opts.buildReload } : {}),
+    ...(opts.onOtherMember ? { onOtherMember: opts.onOtherMember } : {}),
   });
   const last = () => sockets.at(-1)!;
   const snapshot = (sceneId = "s1", watermark = 0): ServerMessage => ({
@@ -335,6 +336,38 @@ describe("close codes", () => {
       assert.deepEqual(s.room.store.getState().ended, { kind, code });
       assert.equal(s.conn(), "offline");
     }
+  });
+
+  test("a device that is another member by now sends nothing of what the first one did, and never shows it in the other's room", async () => {
+    // Offline, the DM writes a note. Another tab signs out and joins as a player, and this one's connection comes back as that player's.
+    const written = (s: ReturnType<typeof setup>) => {
+      s.socket.start();
+      s.connect();
+      s.last().drop(1006);
+      const answers: string[] = [];
+      s.room.dispatch({ t: "token.update", tokenId: "g1", patch: { notes: "the duke is in the cellar" } }, { onAnswer: (answer) => answers.push(answer) });
+      return answers;
+    };
+    let others = 0;
+    const s = setup({ onOtherMember: () => others++ });
+    const answers = written(s);
+    s.clock.advance(1_000);
+    s.last().open();
+    s.last().take("hello");
+    s.last().emit({ ...s.snapshot(), you: { ...P1, sceneId: "s1" } } as ServerMessage);
+    const { you, connection } = s.room.store.getState();
+    assert.deepEqual([others, s.last().sent.filter((m) => m.t === "op"), you?.memberId, connection, answers], [1, [], DM.memberId, "reconnecting", []]);
+    s.clock.advance(60_000);
+    assert.equal(s.sockets.length, 2, "this page's room is over");
+
+    const closed = setup({ onOtherMember: () => others++, recheck: async () => ({ memberId: "p1", role: "player" }) });
+    written(closed);
+    closed.clock.advance(1_000);
+    closed.last().drop(4001);
+    await Promise.resolve();
+    await Promise.resolve();
+    closed.clock.advance(60_000);
+    assert.deepEqual([others, closed.sockets.length, closed.room.store.getState().you?.memberId], [2, 2, DM.memberId]);
   });
 
   test("4001 ends the room when GET /me finds no grant, and reconnects as the new role when it does", async () => {

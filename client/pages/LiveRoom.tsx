@@ -35,14 +35,15 @@ type Live = { room: RoomStore; actions: RoomActions };
  * (design section 14.1). `me` is the caller's member and role from GET
  * /api/rooms/:id/me, which RoomRoute already asked before choosing this
  * page over the join page. It shapes the UI until the snapshot's own `you`
- * arrives.
+ * arrives. `onOtherMember` asks who the device is again, once the
+ * room answers it as someone else, which makes both anew.
  *
  * Both are made in an effect, not during render, so React's development
  * double mount tears down the first pair cleanly instead of leaving a
  * second socket open.
  */
-export default function LiveRoom(props: { roomId: string; me: Me }) {
-  const { roomId } = props;
+export default function LiveRoom(props: { roomId: string; me: Me; onOtherMember(): void }) {
+  const { roomId, onOtherMember } = props;
   const memberId = props.me.member.id;
   const role = props.me.role;
   const [live, setLive] = useState<Live | null>(null);
@@ -54,6 +55,7 @@ export default function LiveRoom(props: { roomId: string; me: Me }) {
       room,
       env: browserEnv(),
       recheck: () => recheck(roomId),
+      onOtherMember,
       buildReload: browserBuildReload(),
       // Low power sends fewer drag and ruler frames (docs/design/design-v1-dm-tools.md 3.15).
       ephPerSecond: () => ephRate(lowPower()),
@@ -65,7 +67,7 @@ export default function LiveRoom(props: { roomId: string; me: Me }) {
       room.dispose();
       setLive(null);
     };
-  }, [roomId, memberId, role]);
+  }, [roomId, memberId, role, onOtherMember]);
 
   // The page color, as the room's own wait before it (RoomRoute.tsx), so the room opens without a black flash.
   if (!live) return <div style={{ position: "fixed", inset: 0, background: theme.color.bg }} />;

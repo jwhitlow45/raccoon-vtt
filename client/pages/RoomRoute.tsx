@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import { Button } from "../components/Button.tsx";
 import { Card, ErrorText, Page } from "../components/Field.tsx";
 import { LoadBoundary, LoadFailureNotice } from "../components/LoadBoundary.tsx";
@@ -83,6 +83,11 @@ export function RoomRoute(props: { roomId: string; link: LinkPassword | null }) 
     };
   }, [roomId, attempt]);
 
+  const askAgain = useCallback(() => {
+    setState({ kind: "checking" });
+    setAttempt((n) => n + 1);
+  }, []);
+
   // A refusal that shows the DM changed how new players join: read it again and show that mode's cards.
   function refreshMode() {
     api.getRoom(roomId).then(
@@ -137,7 +142,7 @@ export function RoomRoute(props: { roomId: string; link: LinkPassword | null }) 
               </div>
             }
           >
-            <LiveRoom roomId={roomId} me={state.me} />
+            <LiveRoom roomId={roomId} me={state.me} onOtherMember={askAgain} />
           </Suspense>
         </LoadBoundary>
       );
@@ -164,10 +169,7 @@ export function RoomRoute(props: { roomId: string; link: LinkPassword | null }) 
             <Button
               variant="primary"
               block
-              onClick={() => {
-                setState({ kind: "checking" });
-                setAttempt((n) => n + 1);
-              }}
+              onClick={askAgain}
             >
               Try again
             </Button>

@@ -192,6 +192,15 @@ export type RoomSocketOptions = {
    */
   recheck?: () => Promise<You | null>;
   /**
+   * This device is another member of the room by now: another tab signed out
+   * and joined anew while this one had no connection. What the first member
+   * did and what the page shows is theirs, so the socket stops with nothing
+   * sent and nothing of the other's room drawn, and the page opens the room
+   * again from the start. Without it the room is taken as it comes (a
+   * development room).
+   */
+  onOtherMember?: () => void;
+  /**
    * A DM's preview of this player (docs/design/design-v1-per-player-vision.md
    * 7.4, previewSocketUrl). It is read only: it sends only `hello` and
    * pings, never an op, an ephemeral event or a scene, which the server
@@ -814,6 +823,23 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
     }
   }
 
+  /** Whether the room answers this page as another member than the one it was opened as, which ends it here. */
+  function othersNow(memberId: string): boolean {
+    const mine = room.store.getState().you?.memberId;
+    if (!options.onOtherMember || mine === undefined || mine === memberId) return false;
+    const socket = ws;
+    detach();
+    phase = "ended";
+    reconnectTimer.clear();
+    try {
+      socket?.close(CLOSE_CLIENT_GAVE_UP, "another member");
+    } catch {
+      // Already closed.
+    }
+    options.onOtherMember();
+    return true;
+  }
+
   function revoked(): void {
     if (!options.recheck) {
       end("revoked", CLOSE_REVOKED);
@@ -830,6 +856,7 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
           end("revoked", CLOSE_REVOKED);
           return;
         }
+        if (othersNow(you.memberId)) return;
         room.setYou(you);
         scheduleReconnect(0);
       },
@@ -1008,6 +1035,7 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
   }
 
   function onSnapshot(msg: Extract<ServerMessage, { t: "snapshot" }>): void {
+    if (othersNow(msg.you.memberId)) return;
     if (previewOf !== undefined && (msg.you.memberId !== previewOf || msg.you.role !== "player")) {
       // Never applied: it is not this player's view.
       const socket = ws;
