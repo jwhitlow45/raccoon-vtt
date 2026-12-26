@@ -101,13 +101,16 @@ export function RestRow(props: { items: readonly RestItem[]; critInHead?: boolea
     for (const el of row.querySelectorAll(":scope > [data-rest-item]")) observer.observe(el);
     return () => observer.disconnect();
   }, [orderKey]);
+  // An open bar listens to nothing (HpRest.onFit), and what it was told last is from before it opened. So a strip that comes back
+  // with the lead alone tells it, or the scrolling strip would leave out below what the row no longer holds.
+  const heard = props.onFit !== undefined;
   useLayoutEffect(() => {
-    if (shown === null) return;
+    if (shown === null || !heard) return;
     const key = shown.join(" ");
     if (told.current === key) return;
     told.current = key;
     onFit.current?.(shown);
-  }, [shown]);
+  }, [shown, heard]);
 
   const showing = new Set(shown ?? order);
   const hangs = shown !== null && shown[0] !== undefined && BARE.has(shown[0]);
