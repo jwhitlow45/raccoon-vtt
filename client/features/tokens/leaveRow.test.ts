@@ -20,20 +20,21 @@ afterEach(() => leave());
 
 let back = () => {};
 
-function Form(props: { typed: string; left: string[] }) {
+function Form(props: { typed: string; left: string[]; two?: boolean }) {
   const leaves = useLeaveForm("form", { name: props.typed }, props.typed !== "", (to) => void props.left.push(to), 0, 0);
   back = leaves.press;
-  return createElement(LeaveRow, { leave: leaves, main: createElement(Main, { children: "Add and place", onClick: () => {} }) });
+  const button = (children: string) => createElement(Main, { key: children, children, onClick: () => {} });
+  return createElement(LeaveRow, { leave: leaves, main: props.two ? [button("Create"), button("Create and place")] : button("Add and place") });
 }
 
-async function drawn(typed: string) {
+async function drawn(typed: string, two = false) {
   const at = place();
   const root = createRoot(at.root as never);
   const left: string[] = [];
   const store = createStore(() => ({ view: { meta: { settings: {} } }, you: DM }));
   const scope = new RoomScope();
   const draw = async (now: string) => {
-    root.render(createElement(RoomProvider, { store: store as never, actions: {} as never, ui: {} as never, children: createElement(RoomScopeProvider, { scope, children: createElement(Form, { typed: now, left }) }) }));
+    root.render(createElement(RoomProvider, { store: store as never, actions: {} as never, ui: {} as never, children: createElement(RoomScopeProvider, { scope, children: createElement(Form, { typed: now, left, two }) }) }));
     await settled();
   };
   await draw(typed);
@@ -53,6 +54,12 @@ describe("the last row of a form in a panel", () => {
     const r = await drawn("");
     await pointer(r.named("Cancel"));
     assert.deepEqual(r.left, ["back"]);
+  });
+
+  test("two ways to finish stand together after Cancel, and the second is the solid one", async () => {
+    const r = await drawn("", true);
+    assert.deepEqual(r.names(), ["Cancel", "Create", "Create and place"], "Cancel never stands between two buttons that save");
+    assert.deepEqual(r.root.querySelectorAll("button").map((b) => b.getAttribute("data-kind")), ["leave", "act", "main"]);
   });
 
   test("with something typed Cancel asks, and Keep editing puts the row back with the focus on Cancel", async () => {

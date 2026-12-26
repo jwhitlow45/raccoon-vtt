@@ -6,7 +6,7 @@ import type { Character, CreatureSize, Member } from "#shared/model.ts";
 import { usePanelHeader, type PanelClose, type PanelProps } from "../panels.ts";
 import { Empty } from "../../components/Empty.tsx";
 import { ErrorText, FieldRow } from "../../components/Field.tsx";
-import { aboutOf, Act, ActionRow, GoRow, Leave, Line, Main, Open, TickBox, TypeAlone } from "../../components/kinds/index.ts";
+import { aboutOf, ActionRow, GoRow, Leave, Line, Main, Open, TickBox, TypeAlone } from "../../components/kinds/index.ts";
 import { Help, Note, Section } from "../../components/Panel.tsx";
 import { Row, RowList } from "../../components/Row.tsx";
 import { useAnswersOnceRead } from "../../components/useAnswers.ts";
@@ -564,7 +564,17 @@ function NewCharacter(props: { formId: string; since: number; onDone(id: string 
         </Section>
       )}
       <ErrorText>{error}</ErrorText>
-      <LeaveRow leave={leave} main={<Main onClick={create}>Create and place</Main>} act={<Act onClick={() => create(null)}>Create</Act>} />
+      <LeaveRow
+        leave={leave}
+        main={[
+          <Main key="create" onClick={() => create(null)}>
+            Create
+          </Main>,
+          <Main key="place" onClick={create}>
+            Create and place
+          </Main>,
+        ]}
+      />
     </div>
   );
 }
