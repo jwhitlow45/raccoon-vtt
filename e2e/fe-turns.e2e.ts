@@ -154,7 +154,7 @@ async function join(): Promise<void> {
 
 /** Morgan, the goblin, Zorvath and Thalia, on Morgan's turn. */
 async function fight(): Promise<void> {
-  if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+  await ops.endFight();
   await waitFor("no fight", () => (dmSocket.state && !dmSocket.state.encounter ? true : null));
   for (const who of Object.keys(run.rows) as Who[]) run.rows[who] = uuidv7();
   const value: Record<Who, number> = { morgan: 20, goblin: 15, zorvath: 10, thalia: 5 };

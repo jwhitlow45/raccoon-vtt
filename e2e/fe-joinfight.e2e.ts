@@ -211,7 +211,7 @@ describe("fe-joinfight: the line under a player's order, and the way into a figh
 
   test("fe-joinfight-1b. before the first turn Pat's round stands over the order and the line shows whole, with no foot over it, and the foot comes with the first turn (LPL-C2)", async () => {
     const fight = async () => {
-      if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+      await ops.endFight();
       await waitFor("no fight on Pat's phone", () => (patSocket.state?.encounter ? null : true));
       await ops.send({ t: "encounter.start", entries: [{ id: uuidv7(), tokenId: run.tokens.wren, value: 18 }] } as never);
       await waitFor("a fight with no turn yet on Pat's phone", () => (patSocket.state?.encounter?.activeEntryId === null ? true : null));
