@@ -1907,6 +1907,8 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
         if (++rolled > 80) await sleep(600);
         // This socket can hear a line before the page does, whose button takes no press until then.
         await waitFor(`${what} at rest`, async () => ((await press.getAttribute("aria-busy")) === null ? true : null));
+        // Nor does one pressed a moment ago (features/dice/rollPress.ts).
+        await pressSettled();
         const before = diceLines(dmSocket).length;
         await press.click();
         return waitFor(`the line of ${what}`, () => diceLines(dmSocket).slice(before).at(-1)?.data ?? null);
