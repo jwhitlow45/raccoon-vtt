@@ -6,7 +6,8 @@ const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { Field, fieldRoom, FieldRow, Input, Page, RowHintScope } = await import("./Field.tsx");
 const { setUiScale } = await import("../features/device/settings.ts");
-const { NumberField, Stepper, TextField } = await import("../features/tokens/ui.tsx");
+const { Step } = await import("./kinds/index.ts");
+const { NumberField, TextField } = await import("../features/tokens/ui.tsx");
 
 const html = renderToStaticMarkup;
 
@@ -53,11 +54,11 @@ describe("FieldRow", () => {
     assert.doesNotMatch(markup, /flex-basis/);
   });
 
-  test("the token panel's text, number and stepper fields read the hint, and a stepper's buttons do not", () => {
+  test("the token panel's text and number fields and a Step's read the hint, and a Step's buttons do not", () => {
     const controls = [
       ["TextField", createElement(TextField, { label: "Name players see", value: "", onCommit() {} })],
       ["NumberField", createElement(NumberField, { label: "Height", value: undefined, min: 0, max: 100, onCommit() {} })],
-      ["Stepper", createElement(Stepper, { label: "Elevation", value: 0, step: 5, min: -100, max: 100, onChange() {} })],
+      ["Step", createElement(Step, { label: "Elevation", value: 0, by: 5, min: -100, max: 100, onChange() {} })],
     ] as const;
     for (const [name, control] of controls) {
       const markup = html(createElement(FieldRow, { label: "Some row", hint: "A hint.", children: control }));
@@ -104,7 +105,7 @@ describe("FieldRow", () => {
   });
 
   /*
-   * A Stepper is wider than the 160 px cap, and "Elevation" narrower than
+   * A Step is wider than the 160 px cap, and "Elevation" narrower than
    * the label's 110 px or 40%, so both bases wrapped Position's rows at
    * 390 x 844 at 130% where the words and the stepper fit (S2-POS-1).
    */

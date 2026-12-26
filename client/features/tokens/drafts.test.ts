@@ -6,7 +6,8 @@ import type { CommitBy, NumberFieldHandle } from "./ui.tsx";
 
 const { createElement, createRef } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { draftMark, NumberField, Stepper, TextField } = await import("./ui.tsx");
+const { draftMark, NumberField, TextField } = await import("./ui.tsx");
+const { Step } = await import("../../components/kinds/index.ts");
 
 test("a draft is the person's from the first keystroke until the field is left, Escape or a reset, and only leaving it commits", () => {
   for (const typed of [false, true]) {
@@ -212,7 +213,7 @@ describe("a number field", () => {
 
   test("a stepper's number follows its buttons while it has focus", async () => {
     const steps: number[] = [];
-    const step = (value: number) => createElement(Stepper, { label: "Level", value, step: 1, min: 1, max: 9, onChange: (n) => steps.push(n) });
+    const step = (value: number) => createElement(Step, { label: "Level", value, min: 1, max: 9, onChange: (n) => steps.push(n) });
     await draw(step(3));
     await enter();
     await draw(step(4));

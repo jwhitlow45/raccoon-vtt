@@ -47,7 +47,7 @@ export const NUMBER_FIELD_WIDTH = 88;
 
 /**
  * The id of the hint under the FieldRow a control sits in. A row's control
- * far more often names itself (`aria-label`, as a Stepper does) than takes
+ * far more often names itself (`aria-label`, as a Step does) than takes
  * the row's label through `htmlFor`, so the hint cannot ride on the label:
  * each field control reads this and lists it in its `aria-describedby`.
  */
@@ -188,7 +188,7 @@ export function Field(
  * long one beside a number field stood five lines tall. It describes the
  * row's controls through `RowHint`, so the label stays the control's name
  * alone. Only the field controls read it (Input, Select, TextArea and the
- * token panel's text and number fields, Stepper's included). A row of
+ * token panel's text and number fields, a Step's included). A row of
  * buttons keeps its hint as text under them, unread as a description.
  *
  * `fill` is for a control that stretches to fill the row (`flex: 1` or
@@ -197,7 +197,7 @@ export function Field(
  * whatever its own width. Without it the controls ask for their own width.
  *
  * `fixed` is for a control of one width that neither stretches nor wraps,
- * such as a Stepper, which is wider than the 160 px a row's controls ask
+ * such as a Step, which is wider than the 160 px a row's controls ask
  * for. The label asks for no more than its words, and the control for its
  * whole width, so a short label stays beside it wherever both fit and the
  * row wraps wherever they do not (S2-POS-1).

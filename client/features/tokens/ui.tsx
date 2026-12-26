@@ -1,21 +1,13 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ComponentProps, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref, type RefObject } from "react";
 import { flushSync } from "react-dom";
-import { Button } from "../../components/Button.tsx";
-import type { IconName } from "../../components/Icon.tsx";
-import { buttonLook } from "../../components/looks.ts";
 import { FieldRow as PanelFieldRow, fieldStyle, NUMBER_FIELD_WIDTH, Select as FieldSelect, useRowHint } from "../../components/Field.tsx";
 import { useHeld } from "../../components/Held.tsx";
-import { aboutOf, wordsOf } from "../../components/kinds/index.ts";
 import { marks } from "../../components/kinds/Type.tsx";
 import { Help, Section as PanelSection } from "../../components/Panel.tsx";
-import { useArmed } from "../../components/useArmed.ts";
-import { AskingLine, useAskingPlace } from "../../components/useAskingPlace.tsx";
 import { isComposing } from "../../lib/composing.ts";
 import { hasKeyboard, isCoarsePointer } from "../../lib/device.ts";
 import { useEscapeDiscard } from "../../lib/escape.ts";
 import { handFocusNow } from "../../lib/handFocus.ts";
-import { KEY_REPEATS } from "../../lib/heldKey.ts";
-import { passWords } from "../../lib/pointerWords.ts";
 import { useSelectAgain } from "../../lib/selectAgain.ts";
 import { SAVED_VALUE_ATTR } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
@@ -307,9 +299,9 @@ export function NumberField(props: NumberFieldProps) {
 }
 
 /**
- * The number field itself. A Stepper centers its value between the buttons
- * that change it, and `joined` leaves out its own box, for a Step's value,
- * whose one frame is around all three (components/kinds/Step.tsx).
+ * The number field itself. A Step centers its value between the buttons
+ * that change it, and `joined` leaves out the field's own box there, since a
+ * Step has one frame around all three (components/kinds/Step.tsx).
  */
 export function DraftNumber(props: NumberFieldProps & { align: "right" | "center"; joined?: CSSProperties }) {
   const text = props.value === undefined ? "" : String(props.value);
@@ -425,184 +417,6 @@ export function Select<T extends string>(props: {
         </option>
       ))}
     </FieldSelect>
-  );
-}
-
-const BUTTON_VARIANT = { default: "secondary", primary: "primary", danger: "danger" } as const;
-
-export function SmallButton(props: {
-  ref?: Ref<HTMLButtonElement>;
-  /** Optional for a submit button, whose form handles the press. */
-  onClick?(): void;
-  /** None for an icon alone, whose `label` is its name and its tooltip. */
-  children?: ReactNode;
-  icon?: IconName;
-  label?: string;
-  /** A name with no tooltip, for a button whose visible words are short: it begins with them (WCAG 2.5.3). */
-  ariaLabel?: string;
-  /** Marks one action that stands in several places (`data-rvtt-action`), so a check of control names counts them as one. */
-  action?: string;
-  tone?: "default" | "primary" | "danger";
-  /** A `danger` button waiting for its second tap (components/Button.tsx). */
-  armed?: boolean;
-  pressed?: boolean;
-  disabled?: boolean;
-  /**
-   * Disabled to the eye and to a screen reader (`aria-disabled`), where a
-   * press does nothing, but still focusable: for a button that turns
-   * unavailable as it is pressed, such as the known form just taken, whose
-   * native `disabled` would drop the keyboard's focus to the page.
-   */
-  unavailable?: boolean;
-  grow?: boolean;
-  type?: "button" | "submit";
-  /** A long label that wraps inside the button, which grows taller, where a line is narrower than it. */
-  wrap?: boolean;
-}) {
-  const { onClick } = props;
-  const variant = BUTTON_VARIANT[props.tone ?? "default"];
-  return (
-    <Button
-      ref={props.ref}
-      size="sm"
-      variant={variant}
-      type={props.type ?? "button"}
-      onClick={onClick && !props.unavailable ? () => onClick() : undefined}
-      aria-label={props.ariaLabel ?? props.label}
-      data-rvtt-action={props.action}
-      title={props.label}
-      icon={props.icon}
-      iconOnly={props.icon && props.children === undefined ? "always" : undefined}
-      pressed={props.pressed}
-      armed={props.armed}
-      disabled={props.disabled}
-      aria-disabled={props.unavailable || undefined}
-      style={{
-        // A label that wraps has no least width of its own, so it grows from its whole width: from none, it would never take a line of its own.
-        flex: props.grow ? (props.wrap ? "1 1 auto" : 1) : "none",
-        ...(props.wrap ? { minWidth: 0, maxWidth: "100%", whiteSpace: "normal", textAlign: "center" } : { whiteSpace: "nowrap" }),
-        ...(props.unavailable ? { ...buttonLook(variant, { pressed: props.pressed, disabled: true }), cursor: "default" } : null),
-      }}
-    >
-      {props.children}
-    </Button>
-  );
-}
-
-/** − value + with the value itself editable, for elevation and counters. */
-export function Stepper(props: {
-  value: number;
-  onChange(value: number): void;
-  step: number;
-  min: number;
-  max: number;
-  label: string;
-  unit?: string;
-  disabled?: boolean;
-  /** What is typed and not yet committed, as NumberField tells it. */
-  onPending?(value: number | null | undefined): void;
-  /** As NumberField's. */
-  enterStays?: boolean;
-}) {
-  const set = (n: number) => {
-    const next = Math.min(props.max, Math.max(props.min, n));
-    if (next !== props.value) props.onChange(next);
-  };
-  return (
-    <div {...KEY_REPEATS} style={{ display: "flex", alignItems: "center", gap: theme.space(1) }}>
-      <SmallButton label={`${props.label} minus ${props.step}`} onClick={() => set(props.value - props.step)} disabled={props.disabled}>
-        −{props.step}
-      </SmallButton>
-      <DraftNumber
-        label={props.label}
-        value={props.value}
-        min={props.min}
-        max={props.max}
-        disabled={props.disabled}
-        onCommit={(n) => n !== null && set(n)}
-        onPending={props.onPending}
-        enterStays={props.enterStays}
-        width={76}
-        align="center"
-      />
-      {props.unit ? <span style={{ color: theme.color.textMuted, fontSize: theme.font.small }}>{props.unit}</span> : null}
-      <SmallButton label={`${props.label} plus ${props.step}`} onClick={() => set(props.value + props.step)} disabled={props.disabled}>
-        +{props.step}
-      </SmallButton>
-    </div>
-  );
-}
-
-/**
- * A button that asks once more before it acts, for deletes. `busy` is a
- * delete that waits for the server, which ignores further taps.
- * `describedBy` names what the delete takes with it, in both states, so a
- * screen reader hears it with "Tap again to delete" too. `wrap` lets a
- * long label, such as a character's name, wrap inside the button and
- * break inside a long word, where a line is narrower than it. A mouse
- * reads "Click" for the "Tap" in `confirm`, and `worded` says the caller
- * did that with pointerWords(template, names) because the words hold a name.
- */
-export function ConfirmButton(props: {
-  about: string;
-  onConfirm(): void;
-  children: ReactNode;
-  confirm: string;
-  worded?: true;
-  label?: string;
-  grow?: boolean;
-  busy?: boolean;
-  describedBy?: string;
-  wrap?: boolean;
-  icon?: IconName;
-  /** The icon alone until armed, then the icon and the confirm words (docs/design/design-v1-icons.md 3.1 rule 6). */
-  iconOnly?: boolean;
-}) {
-  const [armed, setArmed] = useArmed(aboutOf(props.about, wordsOf(props.children), props.label, props.confirm));
-  const place = useAskingPlace(armed);
-  useEffect(() => {
-    if (!armed) return;
-    const timer = setTimeout(() => setArmed(false), 4000);
-    return () => clearTimeout(timer);
-  }, [armed]);
-  const confirm = passWords(props.confirm, props.worded);
-  const label = armed ? place.name(confirm, !props.iconOnly && typeof props.children === "string" ? props.children : null) : props.label;
-  const button = (
-    <Button
-      ref={place.button}
-      size="sm"
-      variant="danger"
-      armed={armed}
-      busy={props.busy}
-      icon={props.icon}
-      iconOnly={props.iconOnly && !place.worded ? "always" : undefined}
-      aria-label={label}
-      aria-describedby={props.describedBy}
-      title={armed ? confirm : props.label}
-      onClick={() => {
-        if (armed) {
-          setArmed(false);
-          props.onConfirm();
-        } else {
-          // A row it fills has its place already.
-          if (!props.grow) place.note();
-          setArmed(true);
-        }
-      }}
-      style={{
-        flex: props.grow ? 1 : "none",
-        ...(props.wrap ? { minWidth: 0, maxWidth: "100%", whiteSpace: "normal", overflowWrap: "anywhere", textAlign: "center" } : { whiteSpace: "nowrap" }),
-        ...place.box,
-      }}
-    >
-      {place.says(confirm, props.children)}
-    </Button>
-  );
-  return (
-    <>
-      {button}
-      {place.line ? <AskingLine side={place.line}>{confirm}</AskingLine> : null}
-    </>
   );
 }
 

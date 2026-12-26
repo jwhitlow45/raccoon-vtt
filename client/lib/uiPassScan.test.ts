@@ -32,7 +32,7 @@ const GLYPHS = "←→↑↓↗×−+";
 
 function glyphButtons(files: readonly SourceFile[]): string[] {
   const out: string[] = [];
-  const re = new RegExp(`<(Button|SmallButton|Act|Main|Leave|OptAct|OptMain|OptLeave|BarButton|MenuButton|button)\\b[^>]*>\\s*[${GLYPHS}]\\s*</\\1>`, "g");
+  const re = new RegExp(`<(Act|Main|Leave|OptAct|OptMain|OptLeave|MenuButton|button)\\b[^>]*>\\s*[${GLYPHS}]\\s*</\\1>`, "g");
   for (const file of files) {
     for (const m of file.text.matchAll(re)) out.push(`${file.path}:${file.text.slice(0, m.index).split("\n").length} ${m[0].replace(/\s+/g, " ").slice(-40)}`);
   }
@@ -55,7 +55,7 @@ describe("the dice UI and icon passes' source rules", () => {
     assert.deepEqual(gapsOffScale([made("client/features/dice/X.tsx", '<div style={{ display: "grid", gap: 2, rowGap: theme.space(2) }} />\n<p style={{ gap: theme.space(5) }} />\n')]), ["client/features/dice/X.tsx:1 gap: 2", "client/features/dice/X.tsx:2 gap: theme.space(5)"]);
     assert.deepEqual(gapsOffScale([made("client/features/dice/X.tsx", '<div style={{ gap: GAPS.groups }} />\n<p style={{ gap: GAPS.sections }} />\n')]), ["client/features/dice/X.tsx:2 gap: GAPS.sections"]);
     assert.deepEqual(gapsOffScale([made("client/features/journal/X.tsx", '<div style={{ gap: 2 }} />\n')]), [], "only the pass's surfaces");
-    assert.equal(glyphButtons([made("client/x.tsx", '<Button size="sm" onClick={up}>\n  ↑\n</Button>\n<Button>Move ↑ up</Button>\n')]).length, 1, "a glyph inside words is text");
-    assert.equal(glyphButtons([made("client/x.tsx", '<SmallButton label="Lower" onClick={down}>\n  −\n</SmallButton>\n<SmallButton label="Up">+{step}</SmallButton>\n')]).length, 1, "a step's size beside its sign is words");
+    assert.equal(glyphButtons([made("client/x.tsx", '<Act onClick={up}>\n  ↑\n</Act>\n<Act>Move ↑ up</Act>\n')]).length, 1, "a glyph inside words is text");
+    assert.equal(glyphButtons([made("client/x.tsx", '<button aria-label="Lower" onClick={down}>\n  −\n</button>\n<button aria-label="Up">+{step}</button>\n')]).length, 1, "a step's size beside its sign is words");
   });
 });

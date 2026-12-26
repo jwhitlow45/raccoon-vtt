@@ -18,9 +18,7 @@ const { createRoot } = await import("react-dom/client");
 const Kinds = await import("./kinds/index.ts");
 const { useAsking } = await import("./kinds/useAsking.ts");
 const { ROSE_ATTR } = await import("./rowsInPlace.ts");
-const Scenes = await import("../features/scenes/controls.tsx");
 const Tools = await import("../features/measure/optionKinds.tsx");
-const Tokens = await import("../features/tokens/ui.tsx");
 const { DeletePart } = await import("./DeletePart.tsx");
 const { ConfirmAction } = await import("../features/dm/controls.tsx");
 const { AwayRow } = await import("../features/tokens/AwayRow.tsx");
@@ -131,11 +129,21 @@ describe("a question in a button's own place", () => {
     "a Remove": (about, onRemove, words = "Delete") => createElement(Kinds.Remove, { about, onRemove, children: words }),
     "a Remove that is a sign": (about, onRemove, words = "Delete") => createElement(Kinds.Remove, { about, alone: true, onRemove, children: words }),
     "a menu's line": (about, onPick, words = "Delete") => createElement(Line, { about: Kinds.aboutOf(about, words), onPick }),
-    "the scenes' ConfirmButton": (about, onConfirm, words = "Delete") => createElement(Scenes.ConfirmButton, { about, label: words, confirm: "Tap again", onConfirm }),
     "a tool's OptRemove": (about, onRemove, words = "Delete") => createElement(Tools.OptRemove, { about, onRemove, children: words }),
-    "the tokens' ConfirmButton": (about, onConfirm, words = "Delete") => createElement(Tokens.ConfirmButton, { about, confirm: "Tap again", onConfirm, children: words }),
   };
   for (const [name, asker] of Object.entries(ASKERS)) {
+    test(`of ${name} takes no answer from a double tap's second half, one a moment later, and asks again after its deed`, async () => {
+      let done = 0;
+      const one = (await drawn(asker("goblin", () => (done += 1)))).buttons()[0]!;
+      await press(one, 0);
+      for (const ms of [100, 300]) await press(one, ms);
+      assert.equal(done, 0, "nor from a third tap");
+      await press(one);
+      assert.equal(done, 1, "the question still stood after them");
+      await press(one, 0);
+      assert.equal(done, 1, "the next tap asks");
+    });
+
     test(`of ${name} is gone once it is about something else, so the next tap asks`, async () => {
       let done = 0;
       const draw = (about: string, words?: string) => asker(about, () => (done += 1), words);
@@ -163,6 +171,20 @@ describe("a question in a button's own place", () => {
       assert.equal(done, 2, "other words ask another question");
     });
   }
+});
+
+test("the question of a Remove that goes off is over, and once it is on again the next press asks anew", async () => {
+  let done = 0;
+  const draw = (disabled: boolean) => createElement(Kinds.Remove, { about: "hall", disabled, onRemove: () => (done += 1), children: "Fog all" });
+  const r = await drawn(draw(false));
+  const one = () => r.buttons()[0]!;
+  await press(one(), 0);
+  await r.show(draw(true));
+  await r.show(draw(false));
+  await press(one());
+  assert.equal(done, 0, "that press asks");
+  await press(one());
+  assert.equal(done, 1);
 });
 
 describe("a question that stands open", () => {
@@ -545,7 +567,7 @@ describe("the room changes under a question", () => {
 });
 
 /** What asks, by a tag. The two last say whose image their Remove would take. */
-const TAGS = /<(Remove|OptRemove|RemoveStep|RemoveDialog|AskRow|DeletePart|ConfirmAction|AwayRow|ConfirmButton|TwoTapDelete|RemoveModel|PhaseRow|ImageField|MonsterImageField)(?=[\s>/])/g;
+const TAGS = /<(Remove|OptRemove|RemoveStep|RemoveDialog|AskRow|DeletePart|ConfirmAction|AwayRow|RemoveModel|PhaseRow|ImageField|MonsterImageField)(?=[\s>/])/g;
 /** What asks, by a hook, with what it is about as its first argument. */
 const HOOKS = /(?<!function )\b(?:useArmed|useAsk|useAsked|useAnswersOnceRead)(?:<[^()]*>)?\(/g;
 

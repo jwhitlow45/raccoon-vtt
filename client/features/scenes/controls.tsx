@@ -1,14 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Button } from "../../components/Button.tsx";
 import { fieldStyle } from "../../components/Field.tsx";
 import { useHeld } from "../../components/Held.tsx";
-import { aboutOf } from "../../components/kinds/asking.ts";
 import { marks } from "../../components/kinds/Type.tsx";
-import { useArmed } from "../../components/useArmed.ts";
-import { AskingLine, useAskingPlace } from "../../components/useAskingPlace.tsx";
-import { accessibleName } from "../../lib/a11y.ts";
 import { useEscapeDiscard } from "../../lib/escape.ts";
-import { passWords } from "../../lib/pointerWords.ts";
 import { SAVED_VALUE_ATTR } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 
@@ -140,65 +134,5 @@ export function Slider(props: { label: string; value: number; min: number; max: 
         {props.format ? props.format(local) : String(local)}
       </span>
     </div>
-  );
-}
-
-/**
- * A button that asks for a second tap before it acts, for actions that wipe
- * something out (fog everything, clear the build). No dialog, so it works the
- * same with a thumb and a mouse. `wrap` lets armed words longer than the
- * line wrap inside the button, which grows taller, as the token panel's
- * ConfirmButton does (features/tokens/ui.tsx), rather than run past the
- * panel's edge or be cut, since they say what the second tap takes.
- *
- * A mouse reads "Click" for the "Tap" in `confirm`. `worded` says the caller
- * did that with pointerWords(template, names) because the words hold a name.
- */
-export function ConfirmButton(props: { about: string; label: string; confirm: string; worded?: true; title?: string; onConfirm(): void; disabled?: boolean; shrink?: boolean; wrap?: boolean }) {
-  const [armed, setArmed] = useArmed(aboutOf(props.about, props.label, props.confirm, props.title, props.disabled === true));
-  const place = useAskingPlace(armed);
-  useEffect(() => {
-    if (!armed) return;
-    const t = setTimeout(() => setArmed(false), 4000);
-    return () => clearTimeout(t);
-  }, [armed]);
-  const confirm = passWords(props.confirm, props.worded);
-  const words = place.says(confirm, props.label);
-  const button = (
-    <Button
-      ref={place.button}
-      size="sm"
-      variant="danger"
-      armed={armed}
-      title={props.title}
-      // With the question on a line of its own the button's words do not ask it, so its name must.
-      aria-label={place.line ? place.name(confirm, props.label) : accessibleName(armed ? confirm : props.label, props.title)}
-      disabled={props.disabled}
-      onClick={() => {
-        if (armed) {
-          setArmed(false);
-          props.onConfirm();
-        } else {
-          // One that gives way in its line has its place already.
-          if (!props.shrink) place.note();
-          setArmed(true);
-        }
-      }}
-      style={
-        props.shrink
-          ? { flex: "0 1 auto", minWidth: 0, maxWidth: "100%" }
-          : props.wrap
-            ? { flex: "none", minWidth: 0, maxWidth: "100%", whiteSpace: "normal", overflowWrap: "anywhere", textAlign: "center", ...place.box }
-            : { flex: "none", whiteSpace: "nowrap", ...place.box }
-      }
-    >
-      {props.shrink ? <span style={{ display: "block", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{words}</span> : words}
-    </Button>
-  );
-  return (
-    <>
-      {button}
-      {place.line ? <AskingLine side={place.line}>{confirm}</AskingLine> : null}
-    </>
   );
 }

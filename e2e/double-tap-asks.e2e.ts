@@ -8,10 +8,10 @@ import { barControl, expandBar, openPage, openSceneMenu, openSideTab, movePlayer
 
 /**
  * A question asked in place, such as "Tap again to delete", takes no answer
- * from the second half of a double tap (client/components/useAnswers.ts),
- * and one a moment later in the same spot (client/components/
- * useAskingPlace.tsx). The rest of the double tap's steps are in
- * double-tap-over.e2e.ts.
+ * from the second half of a double tap (client/components/kinds/asking.ts
+ * and useAnswers.ts), and one a moment later in the same spot, since a
+ * Remove keeps its question's room. The rest of the double tap's steps are
+ * in double-tap-over.e2e.ts.
  *
  * - DO6: Cancel in a changed Set the date and time stops at its question,
  *   whose Discard comes up clear of the finger, and never presses Set.
