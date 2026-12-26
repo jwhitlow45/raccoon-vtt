@@ -14,7 +14,7 @@ import { previewAs, openGroup } from "./helpers/groups.ts";
  * FE-45), on the real server serving the production build. Dana the DM at
  * a desk, Pat on a phone playing Morgan, a Wizard 3 at 15 of 24 HP. The
  * fights hold only a goblin, since any fight in Pat's copy stops the rest.
- * - fr-1: in a fight Pat's Rest is off, its line says why and describes the choice, and the Hit Point Dice count stays.
+ * - fr-1: in a fight Pat's Rest is off, its line says why and describes both rests, and the Hit Point Dice count stays.
  * - fr-2: Dana's rest of Morgan goes through in the same fight, under the line that says what players cannot do, and a toast tells her the result.
  * - fr-3: the fight over, Pat spends a die in a Short Rest and finishes it. The toast reads the HP now and before the die, and focus goes to the rest choice.
  * - fr-4: Finish with no connection is busy, the sheet closes, and the toast still comes once the server has answered.
@@ -213,15 +213,16 @@ describe("fe-rest: rests around a fight, and what a rest came to", { concurrency
     rmSync(work, { recursive: true, force: true });
   });
 
-  test("fr-1. in a fight Pat's Rest is off, its line says why and describes the choice, and the Hit Point Dice count stays", async () => {
+  test("fr-1. in a fight Pat's Rest is off, its line says why and describes both rests, and the Hit Point Dice count stays", async () => {
     await join();
     await startFight();
     const rest = await patsRest();
     await assertWaits(rest);
     await rest.getByText("Hit Point Dice: 3 of 3 d6", { exact: true }).waitFor();
-    const describedBy = await rest.getByRole("radiogroup", { name: "Rest" }).getAttribute("aria-describedby");
-    assert.ok(describedBy, "the choice has no description");
-    assert.equal((await pat.locator(`[id="${describedBy}"]`).textContent())?.trim(), WAITS);
+    // Each button carries the line itself, since a screen reader may come to either one first.
+    for (const kind of ["Short Rest", "Long Rest"] as const) {
+      await rest.getByRole("group", { name: "Rest", exact: true }).getByRole("button", { name: `${kind}…`, exact: true, description: WAITS, disabled: true }).waitFor();
+    }
     await shots.take(pat, "fr-1-rest-waits");
   });
 
