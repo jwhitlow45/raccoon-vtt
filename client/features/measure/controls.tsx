@@ -16,6 +16,7 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
+import { measureLabel } from "../../canvas/measureText.ts";
 import { Input } from "../../components/Field.tsx";
 import { useHeld } from "../../components/Held.tsx";
 import { Icon } from "../../components/Icon.tsx";
@@ -195,8 +196,6 @@ export type Slot = {
   home?: string;
   /** Flexible: it fits at this width and grows into what the row leaves, up to its own width. */
   flex?: number;
-  /** The width a flexible slot asks for before any lower slot comes in, such as the field a task is about. It gives it up, down to `flex`, before a priority-1 slot waits. */
-  basis?: number;
   /** How much of its full form is room it gives up before another control leaves the row, such as part of what keeps a bin clear of its neighbor. */
   gives?: number;
   /** Always in ⋯: the tool's fixed ⋯ content, such as Clear all. */
@@ -482,9 +481,9 @@ function fitSlotOf(slot: Slot, widths: Readonly<Record<string, number>>): FitSlo
   return {
     id: slot.id,
     priority: slot.priority,
-    full: slot.flex !== undefined ? Math.min(slot.basis ?? slot.flex, full) : full - (slot.gives ?? 0),
+    full: slot.flex !== undefined ? Math.min(slot.flex, full) : full - (slot.gives ?? 0),
     ...(isFlexible(slot) ? { max: full } : {}),
-    ...(slot.flex !== undefined && slot.basis !== undefined ? { compact: Math.min(slot.flex, full), narrows: true as const } : slot.compact ? { compact: w("compact") ?? full } : {}),
+    ...(slot.compact ? { compact: w("compact") ?? full } : {}),
     ...(slot.glyph ? { glyph: w("glyph") ?? full } : {}),
     ...(slot.hosts ? { hosts: { id: slot.hosts, words: w("hosts") ?? full, ...(slot.glyph ? { glyph: w("hostsGlyph") ?? full } : {}) } } : {}),
     ...(slot.home !== undefined ? { home: slot.home } : {}),
@@ -1325,6 +1324,11 @@ function OptionsDivider() {
 
 // ------------------------------------------------------------ fields
 
+/** The hint a field `width` px wide shows: the whole one, or the short one where the whole one would be cut. Measured as the HP field's is (tokens/entryWords.ts). */
+export function hintIn(width: number, hint: { whole: string; short: string }, measure: (words: string, px: number) => number = measureLabel): string {
+  return measure(hint.whole, theme.font.input) <= width - 2 * (theme.space(3) + theme.line.border) ? hint.whole : hint.short;
+}
+
 /**
  * A 16 px text input in the field look (iOS zooms the page on anything
  * smaller). In a flexible slot it takes the width the fit gives it (6.1),
@@ -1335,6 +1339,8 @@ export function OptInput(props: {
   label: string;
   value: string;
   placeholder?: string;
+  /** The placeholder in a row too narrow for the whole one. A screen reader hears `label` at every width. */
+  short?: string;
   maxLength?: number;
   onChange(v: string): void;
   onEnter?(): void;
@@ -1350,13 +1356,15 @@ export function OptInput(props: {
   const place = useSlotPlace();
   const width = props.width ?? 180;
   if (place?.at === "measure") return <span style={{ display: "block", flex: "none", width, height: theme.touch }} />;
+  const inRow = place?.at === "row" && place.width !== undefined ? place.width : width;
+  const { placeholder, short } = props;
   const field = (
     <Input
       ref={props.ref}
       type="text"
       aria-label={props.label}
       value={props.value}
-      placeholder={props.placeholder}
+      placeholder={placeholder !== undefined && short !== undefined && !inPopover(place) ? hintIn(inRow, { whole: placeholder, short }) : placeholder}
       maxLength={props.maxLength}
       autoFocus={props.autoFocus}
       onChange={(e) => props.onChange(e.target.value)}
@@ -1371,7 +1379,7 @@ export function OptInput(props: {
         if (e.key === "ArrowDown") props.onReopen?.();
       }}
       onPointerDown={props.onReopen}
-      style={{ flex: "none", boxSizing: "border-box", width: inPopover(place) ? "100%" : place?.at === "row" && place.width !== undefined ? place.width : width }}
+      style={{ flex: "none", boxSizing: "border-box", width: inPopover(place) ? "100%" : inRow }}
     />
   );
   return inPopover(place) ? <Labelled label={props.label}>{field}</Labelled> : field;

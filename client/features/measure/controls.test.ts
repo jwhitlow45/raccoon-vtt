@@ -9,7 +9,7 @@ const { MeasuringContext } = await import("../../components/measuring.ts");
 const { Segmented } = await import("../../components/Segmented.tsx");
 const { Swatches } = await import("../../components/Swatches.tsx");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
-const { ChoiceRows, ChoiceTiles, OptionsStrip, StableWords, ValueChip } = await import("./controls.tsx");
+const { ChoiceRows, ChoiceTiles, hintIn, OptInput, OptionsStrip, StableWords, ValueChip } = await import("./controls.tsx");
 const { shortName } = await import("./optionKinds.tsx");
 const { Held } = await import("../../components/Held.tsx");
 const { theme } = await import("../../lib/theme.ts");
@@ -124,6 +124,25 @@ describe("a value chip (11)", () => {
  * that height stood above its middle, 2 px at 130%. The line is a column
  * that centers its words in its height (docs/design/design-v1-polish.md R8).
  */
+describe("a text field's hint (6.1)", () => {
+  const hint = { whole: "Text on the map", short: "Text" };
+
+  test("shows whole or in its short form, never cut", () => {
+    const measure = (words: string) => words.length * 8;
+    const sides = 2 * (theme.space(3) + theme.line.border);
+    assert.equal(hintIn(15 * 8 + sides, hint, measure), "Text on the map");
+    assert.equal(hintIn(15 * 8 + sides - 1, hint, measure), "Text");
+  });
+
+  test("leaves the field its whole name at every width", () => {
+    for (const [width, shown] of [[400, hint.whole], [theme.layout.options.field, hint.short]] as const) {
+      const html = inRoom(createElement(OptInput, { label: hint.whole, placeholder: hint.whole, short: hint.short, value: "", width, onChange: () => {} }));
+      assert.match(html, new RegExp(`placeholder="${shown}"`));
+      assert.match(html, /aria-label="Text on the map"/);
+    }
+  });
+});
+
 describe("the options line (8)", () => {
   const line = (tone: "hint" | "reading" | "warning" | "status", content: string) => {
     const markup = inRoom(createElement(OptionsStrip, { tool: "Ruler", line: { tone, content }, slots: [] }));

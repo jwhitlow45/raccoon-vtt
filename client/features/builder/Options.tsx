@@ -412,7 +412,7 @@ export default function BuilderOptions() {
   if (s.mode === "rough") slots.push(...(hex ? hexRoughSlots : heightSlots));
   if (s.mode === "label") {
     slots.push(
-      { id: "labelText", priority: 1, flex: theme.layout.options.field, control: <OptInput label="Label text" placeholder="Label text" maxLength={80} width={160} value={s.labelText} onChange={(labelText) => set({ labelText })} /> },
+      { id: "labelText", priority: 1, flex: theme.layout.options.field, control: <OptInput label="Label text" placeholder="Label text" short="Label" maxLength={80} width={160} value={s.labelText} onChange={(labelText) => set({ labelText })} /> },
       {
         id: "labelSize",
         priority: 2,

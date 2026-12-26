@@ -469,18 +469,6 @@ describe("the fit (6.3)", () => {
     assert.equal(ids(fitRow({ room: 200 + MORE_ROOM, slots, alwaysMore: true, pins: [] })), "a b:compact c …");
   });
 
-  test("a field that asks for more than its least gets it before a lower slot comes in, and gives it up before a priority-1 slot waits", () => {
-    const slots = [slot("text", 1, 160, { compact: 96, narrows: true, max: 200 }), slot("mode", 4, 83), slot("cancel", CANCEL, 71), slot("add", 1, 53)];
-    const at = (room: number) => fitRow({ room: room + MORE_ROOM, slots, alwaysMore: true, pins: [] });
-    const text = (room: number) => at(room).row.find((p) => p.id === "text")!.width;
-    assert.equal(ids(at(326)), "text cancel add …", "the mode would leave it 107");
-    assert.equal(text(326), 326 - 71 - 53 - 2 * SLOT_GAP);
-    assert.equal(ids(at(379)), "text mode cancel add …");
-    assert.equal(text(379), 160);
-    assert.equal(ids(at(287)), "text:compact cancel add …");
-    assert.equal(text(287), 287 - 71 - 53 - 2 * SLOT_GAP, "and it grows from there");
-  });
-
   test("a flexible field fits at its least and grows into the rest, up to its own width", () => {
     const slots = [slot("a", 1, 100), slot("field", 1, 96, { max: 200 })];
     assert.equal(fitRow({ room: 250, slots, alwaysMore: false, pins: [] }).row[1]?.width, 250 - 100 - SLOT_GAP);

@@ -179,7 +179,7 @@ Each tool's `Options` becomes a list of **slots**, drawn by one kit component (`
 - whether it shows now (a condition on role and state, as each control has today).
 - a group name for ⋯ ("More area options", "Reminders").
 
-A text field is **flexible**: it fits at its minimum width (96 px, about nine characters at 16 px) and takes whatever room the row has left after the fit, up to its width today (170 px for the spell search, 200 for Draw's text, 160 for a label). Multi-select's words are flexible the same way (9.1).
+A text field is **flexible**: it fits at its minimum width (96 px, about nine characters at 16 px) and takes whatever room the row has left after the fit, up to its width today (170 px for the spell search, 200 for Draw's text, 160 for a label). A hint too long for the width it got gives way to a short one ("Text" for "Text on the map"), never to a cut one, and never keeps a control out of the row. Multi-select's words are flexible the same way (9.1).
 
 The row draws its inline slots in display order with 4 px between them, then ⋯ when anything waits for it. The groups that today name parts of a bar ("Drawing", "Text", "Shape") do not survive in the row, since the fit splits them: the row is the toolbar named "<tool> options", and every control keeps its own name. Segmented choices, swatches and steppers keep their own groups.
 
@@ -416,7 +416,7 @@ Line: today's hint by drawing tool, muted.
 | Clear mine | Danger | 6 | |
 | Clear all (DM) | Two-tap danger, armed 3 s, as today (`:419-436`) | ⋯ | |
 
-**Text entry** (a tap in Text mode, task): Text field (flexible, focused as today, 160 px wide before any lower slot comes in) 1, the full row's slots 3 lower, then Cancel 1.5 and Add (primary) 1.
+**Text entry** (a tap in Text mode, task): Text field (flexible, focused as today) 1, the full row's slots 3 lower, then Cancel 1.5 and Add (primary) 1.
 
 **Polygon in progress** (task): the full row's slots 3 lower, then Undo corner 2, Cancel 1.5 and Finish (primary) 1.
 

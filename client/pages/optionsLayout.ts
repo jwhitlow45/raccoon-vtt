@@ -283,8 +283,6 @@ export type FitSlot = {
   home?: string;
   /** A flexible field or text: it fits at `full` and grows into the room left, up to this. */
   max?: number;
-  /** A field whose compact form is the same field at a lesser width, from which it grows too. */
-  narrows?: true;
   /** A part of the row, such as a selected stamp's: a line stands before its first inline slot where another part's slot is inline before it. */
   part?: string;
 };
@@ -459,7 +457,7 @@ function finish(state: { input: FitInput; placed: Map<string, SlotForm>; waiting
   }
   // A slot that gave up its words and has room for them after all, once another gave up its own, gets them back.
   for (const slot of byPriority(slots)) {
-    if (placed.get(slot.id) === "compact" && !slot.narrows) tryForm(slot, "full");
+    if (placed.get(slot.id) === "compact") tryForm(slot, "full");
   }
   // Chips in their words form gain their glyph, while it fits.
   for (const slot of byPriority(slots)) {
@@ -470,11 +468,9 @@ function finish(state: { input: FitInput; placed: Map<string, SlotForm>; waiting
   // A flexible slot grows into the rest, in display order.
   const widths = new Map<string, number>();
   for (const slot of slots) {
-    const form = placed.get(slot.id);
-    if (slot.max === undefined || !(form === "full" || (form === "compact" && slot.narrows))) continue;
-    const least = formWidth(slot, form);
+    if (slot.max === undefined || placed.get(slot.id) !== "full") continue;
     const left = limit - rowWidth(slots, placed, widths);
-    widths.set(slot.id, Math.max(least, Math.min(slot.max, least + Math.max(0, left))));
+    widths.set(slot.id, Math.max(slot.full, Math.min(slot.max, slot.full + Math.max(0, left))));
   }
 
   const homes: Record<string, string[]> = {};
