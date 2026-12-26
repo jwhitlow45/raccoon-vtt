@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { Dialog } from "../../client/components/Dialog.tsx";
 import { ActionRow, Leave, Main } from "../../client/components/kinds/index.ts";
 import { Answers } from "../../client/components/kinds/Remove.tsx";
-import type { RemoveSign } from "../../client/components/kinds/signs.ts";
+import type { LossSign } from "../../client/components/kinds/signs.ts";
 import { Spinner, useDelayed } from "../../client/components/Loading.tsx";
 import { theme } from "../../client/lib/theme.ts";
 import { WORDS } from "../contract.ts";
@@ -114,10 +114,10 @@ export function Working(props: { active: boolean; children: ReactNode; style?: C
  * carries no heading of its own, so the dialog keeps the words as written.
  *
  * `loses` is for an answer that costs something: it is red then, with the
- * sign of what goes, and takes no tap for the first half second, as every
+ * sign of what it does, and takes no tap for the first half second, as every
  * red answer in the app.
  */
-export function Confirm(props: { name: string; question: string; confirm: string; cancel?: string; loses?: RemoveSign; onConfirm(): void; onCancel(): void }) {
+export function Confirm(props: { name: string; question: string; confirm: string; cancel?: string; loses?: LossSign; onConfirm(): void; onCancel(): void }) {
   const cancel = props.cancel ?? WORDS.actions.cancel;
   return (
     <Dialog

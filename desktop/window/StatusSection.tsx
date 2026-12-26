@@ -194,7 +194,7 @@ function StopBody(props: { error: AppError; state: WindowState; bridge: RaccoonL
           name={WORDS.actions.startWithoutBackup}
           question={WORDS.confirmStartWithoutBackup}
           confirm={WORDS.actions.startAnyway}
-          loses="bin"
+          loses="starts"
           onCancel={() => setConfirm(null)}
           onConfirm={() => {
             setConfirm(null);

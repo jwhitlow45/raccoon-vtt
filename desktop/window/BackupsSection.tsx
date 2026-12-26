@@ -90,7 +90,7 @@ export function BackupsSection(props: { sup: SupervisorStatus; bridge: RaccoonLo
           name={WORDS.backups.restore}
           question={WORDS.backups.confirm(formatDate(asking.started, props.now))}
           confirm={WORDS.backups.restore}
-          loses="bin"
+          loses="earlier"
           onCancel={() => setAsking(null)}
           onConfirm={() => {
             const backup = asking;

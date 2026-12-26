@@ -89,14 +89,19 @@ export type IconPair = { on: OwnIcon; off: OwnIcon } | { on: typeof SIGNS.seen; 
 export type RemoveSign = "bin" | "door" | "key" | "link" | "flag" | "dead" | "seen" | "unseen";
 
 /**
- * The same for the red answer to a question, which may be a loss that takes
- * nothing away: `lower` is for a level that goes down. Its arrow is no sign
- * of a kind's own, since the row that moves down a list wears it too.
+ * What else stands before the red answer to a question that costs something
+ * and deletes nothing by its name: `lower` for a level that goes down,
+ * `earlier` for what goes back to how it was, and `starts` for what starts
+ * without what would have kept it safe. None is a sign of a kind's own, so a
+ * control that is about the same thing may wear it too.
  */
-export type LossSign = RemoveSign | "lower";
+const LOSSES = { lower: "arrowDown", earlier: "undo", starts: "play" } as const satisfies Record<string, OwnIcon>;
+
+/** What the red answer to a question may wear. */
+export type LossSign = RemoveSign | keyof typeof LOSSES;
 
 export function lossSign(sign: LossSign): IconName {
-  return sign === "lower" ? "arrowDown" : SIGNS[sign];
+  return sign in LOSSES ? LOSSES[sign as keyof typeof LOSSES] : SIGNS[sign as RemoveSign];
 }
 
 /**
