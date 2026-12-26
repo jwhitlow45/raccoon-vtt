@@ -13,6 +13,7 @@ import { isCellFullyFogged, isSubcellFogged } from "#shared/rules/fog.ts";
 import { previewAs, foldLine, openGroup } from "./helpers/groups.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
+import { pickPhase } from "./helpers/viewMenu.ts";
 import { assertNoticeCover, watchNoticeCover } from "./fu38b.steps.ts";
 import { PRESS_AGAIN_MS } from "../client/lib/pressAgain.ts";
 import { assertCanvasAt, ConsoleWatch, dragCells, expandBar, openSideTab, OpSocket, pagePoint, pressFit, Shots, showCells, sideTabName, sleep, SocketWatch, startServer, tapCell, waitFor, openNewScene, type Server, barControl } from "./harness.ts";
@@ -1040,7 +1041,7 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
   });
 
   test("pv-5. a Night phase switch keeps the scene per player", async () => {
-    await dm.getByLabel("Map phase", { exact: true }).selectOption({ label: "Night" });
+    await pickPhase(dm, "Night");
     await waitFor("Night in the DM's copy", () => (sockets.dm.state?.scenes[run.sceneId]?.phaseId === run.phases.night ? true : null));
     await waitFor("Night's map on Ben's phone", () => (sockets.ben.state?.scenes[run.sceneId]?.map?.assetId === run.nightMap ? true : null));
     for (const [who, watch] of Object.entries(sockets)) assert.equal(has.perPlayer(watch.state), true, `${who}'s copy lost Per player`);

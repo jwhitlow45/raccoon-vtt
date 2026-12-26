@@ -53,3 +53,11 @@ export async function shownFloor(page: Page): Promise<string> {
   await menu.waitFor({ state: "detached" });
   return words.replace(/^Floor\s*/, "");
 }
+
+/** Switches the scene's map to the phase with this name as a DM does, in the DM menu, which lists the phases at every width. A bar with room for it has a Phase list as well. */
+export async function pickPhase(page: Page, name: string): Promise<void> {
+  await barOf(page).locator('[data-chip="dm"]').click();
+  const menu = page.locator("[data-chip-menu]");
+  await menu.locator('[data-chip-item^="phase:"]').filter({ hasText: new RegExp(`^${name}$`) }).click();
+  await menu.waitFor({ state: "detached" });
+}

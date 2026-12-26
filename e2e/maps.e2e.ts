@@ -17,6 +17,7 @@ import { ConsoleWatch, dragWorld, openSceneGroup, openSideTab, pickOption, pickT
 import { PRESS_AGAIN_MS } from "../client/lib/pressAgain.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { undoSetup } from "./helpers/undoScope.ts";
+import { pickPhase } from "./helpers/viewMenu.ts";
 import { assetRow, chooseStarterWork, starterWork } from "./starterPick.ts";
 
 /**
@@ -364,8 +365,8 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     await shots.take(dm, "maps-phase-switched");
     await shots.take(player, "maps-player-phase-switched");
 
-    // Back to day from the top bar's Phase menu.
-    await dm.getByLabel("Map phase", { exact: true }).selectOption({ label: "Day" });
+    // Back to day from the DM menu.
+    await pickPhase(dm, "Day");
     await waitFor("the player's map back to day", () => sceneOf(playerSocket.state, run.sceneId)?.map?.assetId === run.dayAssetId || null);
     assert.equal(playerSocket.everSaw(PHASE.name), false);
   });
