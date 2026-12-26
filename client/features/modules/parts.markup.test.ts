@@ -23,7 +23,8 @@ import { after, describe, test } from "node:test";
  * stand in before React loads. A store's server snapshot is its client one,
  * since several device stores have none. A portal draws in place, so a
  * dialog's controls read with the surface that opened it. The page has a
- * window, a document and storage that hold nothing.
+ * window, a document and storage that hold nothing. A canvas it is asked
+ * for measures no words (canvas/measureText.ts).
  */
 
 const require = createRequire(import.meta.url);
@@ -48,7 +49,7 @@ Object.assign(globalThis, {
   localStorage: { getItem: (key: string) => items.get(key) ?? null, setItem: (key: string, value: string) => void items.set(key, value), removeItem: (key: string) => void items.delete(key) },
   // A computer's window, where setup groups start open (lib/folds.ts), so a drawing holds the most controls.
   window: { innerWidth: 1440, innerHeight: 900, devicePixelRatio: 1, addEventListener: noop, removeEventListener: noop, matchMedia: () => media },
-  document: { body: {}, activeElement: null, visibilityState: "visible", addEventListener: noop, removeEventListener: noop, querySelector: () => null, querySelectorAll: () => [], getElementById: () => null },
+  document: { body: {}, activeElement: null, visibilityState: "visible", addEventListener: noop, removeEventListener: noop, querySelector: () => null, querySelectorAll: () => [], getElementById: () => null, createElement: () => ({ getContext: () => null }) },
   matchMedia: () => media,
   // Classes a control's handlers test against, never met in a render to markup.
   HTMLElement: class {},
