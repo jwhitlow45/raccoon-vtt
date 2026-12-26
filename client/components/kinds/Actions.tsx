@@ -38,7 +38,7 @@ function faceOf(lead: { words: string; icon?: OwnIcon; players?: Players }) {
  * apart, each has `solid`, one with the state and one with its opposite
  * (`solid={!heal}` and `solid={heal}`). The other has the box of an Act.
  */
-export function Main(props: OwnProps & Lead & Busy & Faces & Why & { children: string; solid?: boolean; submit?: boolean; href?: string; download?: string }) {
+export function Main(props: OwnProps & Lead & Busy & Faces & Why & OnWhy & { children: string; solid?: boolean; submit?: boolean; href?: string; download?: string }) {
   const { icon, players, faces, children, solid = true, ...rest } = props;
   const turn = useContext(TurnContext);
   return <Press {...rest} kind={(turn ?? solid) ? "main" : "act"} face={faceOf({ words: children, icon, players })} others={faces?.map(faceOf)} />;

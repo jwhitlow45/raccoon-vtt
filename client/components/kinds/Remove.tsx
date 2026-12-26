@@ -10,7 +10,7 @@ import { ActionRow } from "./ActionRow.tsx";
 import { Leave } from "./Actions.tsx";
 import { aboutOf, asked, asQuestion, opensStep } from "./asking.ts";
 import { Press, Sign, type Busy, type Face, type OwnProps, type Why } from "./Press.tsx";
-import { SIGNS, type RemoveSign } from "./signs.ts";
+import { lossSign, SIGNS, type LossSign, type RemoveSign } from "./signs.ts";
 import { useAsking } from "./useAsking.ts";
 
 /** How a Remove asks. One that asks in its own place says what it is about, and the others leave that to the question they open. */
@@ -158,7 +158,7 @@ export function wordsOf(said: ReactNode): string | null {
  * can't be done for now, as while the connection is down. The question then
  * stands with its red button off and shows the reason over the two buttons.
  */
-export type Asks = Busy & Why & { about: string; beside?: string; children: string; sign?: RemoveSign; leave?: string; onLeave(): void; onRemove(): void };
+export type Asks = Busy & Why & { about: string; beside?: string; children: string; sign?: LossSign; leave?: string; onLeave(): void; onRemove(): void };
 
 /**
  * Ends a question whose answer would take something else by now, where its
@@ -260,7 +260,7 @@ export function Answers(props: Asks & { overPage?: RefObject<boolean> }) {
           <Press
             ref={deed}
             kind="remove"
-            face={{ before: <Sign name={SIGNS[sign]} />, words: children }}
+            face={{ before: <Sign name={lossSign(sign)} />, words: children }}
             why={why}
             busy={busy}
             busyWords={busyWords}

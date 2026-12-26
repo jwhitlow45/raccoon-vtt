@@ -88,6 +88,17 @@ export type IconPair = { on: OwnIcon; off: OwnIcon } | { on: typeof SIGNS.seen; 
 export type RemoveSign = "bin" | "door" | "key" | "link" | "flag" | "dead" | "seen" | "unseen";
 
 /**
+ * The same for the red answer to a question, which may be a loss that takes
+ * nothing away: `lower` is for a level that goes down. Its arrow is no sign
+ * of a kind's own, since the row that moves down a list wears it too.
+ */
+export type LossSign = RemoveSign | "lower";
+
+export function lossSign(sign: LossSign): IconName {
+  return sign === "lower" ? "arrowDown" : SIGNS[sign];
+}
+
+/**
  * A control that shows something to players, or takes it back, wears the
  * eye or the crossed eye before its words. Nothing else does: seeing the
  * room as a player does shows a person.

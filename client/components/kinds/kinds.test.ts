@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { CHECK } from "../../lib/kindLooks.ts";
 import { KIND_COLORS, LOOKS } from "./look.ts";
-import type { RemoveSign } from "./signs.ts";
+import type { LossSign, RemoveSign } from "./signs.ts";
 
 const { createElement: h } = await import("react");
 const { renderToStaticMarkup: html } = await import("react-dom/server");
@@ -153,6 +153,13 @@ describe("Remove", () => {
   test("wears the sign of what it takes away", () => {
     const drawn = (sign?: RemoveSign) => /<svg.*?<\/svg>/.exec(html(h(Remove, { sign, asks: "undo", onRemove: go, children: "End" })))![0];
     const signs = [undefined, "door", "key", "link", "flag", "dead"] as const;
+    assert.equal(new Set(signs.map(drawn)).size, signs.length);
+    assert.equal(drawn(), drawn("bin"));
+  });
+
+  test("the red answer to a question that deletes nothing wears a sign of its own", () => {
+    const drawn = (sign?: LossSign) => /<svg.*?<\/svg>/.exec(html(h(RemoveStep, { about: "level", lost: "Lower Bree to level 3?", sign, onLeave: go, onRemove: go, children: "Lower to level 3 and save" })))![0];
+    const signs = [undefined, "door", "key", "link", "flag", "dead", "seen", "unseen", "lower"] as const;
     assert.equal(new Set(signs.map(drawn)).size, signs.length);
     assert.equal(drawn(), drawn("bin"));
   });
