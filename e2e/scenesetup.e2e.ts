@@ -654,7 +654,14 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
       await waitFor("the scene gone from the DM's device", () => (sceneOf(id) === undefined ? true : null));
     };
     const made = async (known: Set<string>, what: string) => waitFor(what, () => scenes(dmSocket.state).find((s) => !known.has(s.id)), 30_000);
-    const gone = (name: string, preset: string) => dm.getByText(`${name} was deleted before the new scene was made, so the new scene starts on ${preset}.`, { exact: true }).first().waitFor();
+    /** The scene, and the toast of its deleted Like read as it comes: a toast stands 5 s, and an import's goes before a busy machine has sent its walls. */
+    const andTold = async (making: Promise<Scene>, name: string, preset: string, shot?: string): Promise<Scene> => {
+      const told = async () => {
+        await dm.getByText(`${name} was deleted before the new scene was made, so the new scene starts on ${preset}.`, { exact: true }).first().waitFor({ timeout: 90_000 });
+        if (shot) await shots.take(dm, shot);
+      };
+      return (await Promise.all([making, told()]))[0];
+    };
 
     /** A map image from the new scene form, Like `name`, with `step` run while it uploads. */
     const upload = async (name: string, step: (id: string) => Promise<void>): Promise<Scene> => {
@@ -672,9 +679,7 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
     const changed = await upload("Vault", changeIt);
     assert.deepEqual(seeOf(changed.id), { fog: true, vision: true, light: "bright", perPlayer: true }, "an upload copies Vault as it is once done");
     assert.equal(changed.blockMovement, true);
-    const fallback = await upload("Tomb", deleteIt);
-    await gone("Tomb", "Reveal by hand");
-    await shots.take(dm, "ss-5-like-gone-toast");
+    const fallback = await andTold(upload("Tomb", deleteIt), "Tomb", "Reveal by hand", "ss-5-like-gone-toast");
     assert.deepEqual(seeOf(fallback.id), { fog: true, vision: false, light: "bright", perPlayer: false }, "a map image's start under the room's Explore");
 
     /** A starter map, Like `name`, with `step` run while it is copied into the room. */
@@ -697,8 +702,7 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
     const copied = await starter("Chapel", changeIt);
     assert.deepEqual(seeOf(copied.id), { fog: true, vision: true, light: "bright", perPlayer: true }, "a starter copy copies Chapel as it is once done");
     assert.equal(copied.blockMovement, true);
-    const plain = await starter("Shrine", deleteIt);
-    await gone("Shrine", "Reveal by hand");
+    const plain = await andTold(starter("Shrine", deleteIt), "Shrine", "Reveal by hand");
     assert.deepEqual(seeOf(plain.id), { fog: true, vision: false, light: "bright", perPlayer: false });
 
     /** A Universal VTT import, Like `name`, with `step` run while its image uploads. */
@@ -720,8 +724,7 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
     // The dialog's light row took Catacomb's Dark when Like was picked, and stands over the copy's.
     assert.deepEqual(seeOf(barrow.id), { fog: true, vision: true, light: "dark", perPlayer: true }, "an import copies Catacomb as it is once done");
     assert.equal(barrow.blockMovement, true);
-    const tunnel = await imported("Sewer", deleteIt);
-    await gone("Sewer", "Explore");
+    const tunnel = await andTold(imported("Sewer", deleteIt), "Sewer", "Explore");
     assert.deepEqual(seeOf(tunnel.id), { fog: true, vision: true, light: "dark", perPlayer: false }, "an import's start under the room's Explore");
     assert.deepEqual(consoles.flatMap((c) => c.errors), []);
   });
