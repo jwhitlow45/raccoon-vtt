@@ -6,7 +6,7 @@ import type { Actor, HpVisibility, LifeState, Token, TokenKind } from "#shared/m
 import { hpLess } from "#shared/rules/hp.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
 import { createStore } from "zustand/vanilla";
-import { NUMBER_FIELD_WIDTH } from "../../components/Field.tsx";
+import { fieldRoom, NUMBER_FIELD_WIDTH } from "../../components/Field.tsx";
 import { Act, Acts, ChooseFolded, ChooseOne, FillIn, Line, Main, Pill, Remove, TickBox, TypeAlone } from "../../components/kinds/index.ts";
 import { Section as PanelSection, SectionLabel } from "../../components/Panel.tsx";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
@@ -25,6 +25,7 @@ import { theme } from "../../lib/theme.ts";
 import { useTypedText } from "../../state/reloadHold.ts";
 import { scopeSlot, useScoped } from "../../state/scope.ts";
 import { useRoomActions, useRoomStore, useRoomView } from "../../state/view.ts";
+import { useUiScale } from "../device/settings.ts";
 import { applySlot, offeredChips } from "../dice/apply.ts";
 import { useChipOwners, useHpChips, useMarkChipApplied } from "../dice/hpChips.ts";
 import { defenseSummaryText } from "../dice/damageSummaryLines.ts";
@@ -408,21 +409,21 @@ function CritPill(props: { on: boolean; onChange(on: boolean): void }) {
   );
 }
 
-/** Whether the field's whole hint fits it (entryWords.ts), measured once laid out and again as the field changes width, as it does where a phone's strip expands, or the interface font loads. */
+/** Whether the field's whole hint fits it (entryWords.ts), measured once laid out and again as the field changes width, as it does where a phone's strip expands, or the interface font loads, and at another interface size. */
 function useWholeHint(field: RefObject<HTMLInputElement | null>): boolean {
   const [whole, setWhole] = useState(true);
+  const scale = useUiScale();
   useLayoutEffect(() => {
     const el = field.current;
     if (!el || typeof ResizeObserver === "undefined") return;
     const fit = () => {
       // Not on screen, as in a hidden pane: it is measured as it shows.
       if (el.clientWidth === 0) return;
-      const style = getComputedStyle(el);
-      setWhole(wholeHintFits(el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)));
+      setWhole(wholeHintFits(fieldRoom(el), scale));
     };
     fit();
     return refitOn(el, fit);
-  }, [field]);
+  }, [field, scale]);
   return whole;
 }
 

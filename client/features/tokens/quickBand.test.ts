@@ -41,7 +41,7 @@ const bandHeight = () => Math.min(wholeBand(), (parseFloat(String((page.querySel
 const sized = (name: string, get: (el: PageElement) => unknown) => Object.defineProperty(PageElement.prototype, name, { configurable: true, get(this: PageElement) { return get(this); } });
 sized("clientHeight", (el) => (el.matches("[data-pane-body]") ? layout.room : 0));
 sized("clientWidth", (el) => (el.matches("[data-hp-amounts]") ? layout.line : el.matches("[data-rest-field]") ? layout.entry : 0));
-sized("offsetWidth", (el) => (el.matches("[data-pane-body]") ? layout.width : el.parentElement?.matches("[data-hp-amounts]") ? layout.amount : 0));
+sized("offsetWidth", (el) => (el.matches("[data-pane-body]") ? layout.width : el.parentElement?.matches("[data-hp-amounts]") ? layout.amount : el.matches("[data-rest-field]") ? layout.entry + 26 : 0));
 sized("offsetHeight", (el) => (el.matches("[data-quick-band]") ? bandHeight() : el.matches("[data-hp-rows]") ? layout.rows : el.matches("[data-block-header]") ? layout.header : 0));
 sized("scrollHeight", (el) => (el.matches("[data-quick-band-body]") ? wholeBand() - 1 : el.matches("[data-pane-body]") ? layout.padTop + layout.name + bandHeight() + layout.below : 0));
 sized("currentCSSZoom", () => 1);
@@ -69,8 +69,8 @@ Object.assign(globalThis, {
   getComputedStyle: (el: PageElement) => ({
     paddingTop: `${layout.padTop}px`,
     scrollPaddingTop: layout.scrollPadding === 0 ? "auto" : `${layout.scrollPadding}px`,
-    paddingLeft: "0px",
-    paddingRight: "0px",
+    // The HP field's own sides, which `layout.entry` leaves out.
+    ...(el.matches("[data-rest-field]") ? { paddingLeft: "12px", paddingRight: "12px", borderLeftWidth: "1px", borderRightWidth: "1px" } : { paddingLeft: "0px", paddingRight: "0px" }),
     // globals.css hands what the band covers to what stands after it alone.
     getPropertyValue: (name: string) => (name === "--quick-band" && el.getAttribute("aria-label") === "Max HP" ? bandParent()?.["--quick-band-covers"] ?? "" : ""),
   }),
@@ -940,6 +940,23 @@ test("the field's hint shows whole as soon as it has the room, also where it alo
   assert.equal(field(), "7");
   await p.resize({ entry: 250 });
   assert.equal(field(), "7 or 10 fire");
+  // Its 12 letters are 112 px at 16, the room that is left between the field's own sides.
+  await p.resize({ entry: 110 });
+  assert.equal(field(), "7");
+  await p.resize({ entry: 113 });
+  assert.equal(field(), "7 or 10 fire");
+  // At 85% the field keeps 16 px on the screen, and so its words take 132 of its own.
+  const { setUiScale } = await import("../device/settings.ts");
+  try {
+    setUiScale(0.85);
+    await settled();
+    assert.equal(field(), "7");
+    await p.resize({ entry: 132 });
+    assert.equal(field(), "7 or 10 fire");
+  } finally {
+    setUiScale(1);
+    await settled();
+  }
 });
 
 describe("focus after a life button", () => {

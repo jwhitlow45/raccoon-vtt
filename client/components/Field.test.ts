@@ -4,7 +4,7 @@ import { describe, test } from "node:test";
 
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { Field, FieldRow, Input, Page, RowHintScope } = await import("./Field.tsx");
+const { Field, fieldRoom, FieldRow, Input, Page, RowHintScope } = await import("./Field.tsx");
 const { setUiScale } = await import("../features/device/settings.ts");
 const { NumberField, Stepper, TextField } = await import("../features/tokens/ui.tsx");
 
@@ -178,4 +178,14 @@ describe("Field", () => {
     assert.doesNotMatch(beside, /flex-wrap/);
     assert.match(beside, /<input[^>]*style="flex:1;/);
   });
+});
+
+test("a field's room is the same whether the browser has the padding in its clientWidth or not", () => {
+  const before = globalThis.getComputedStyle;
+  Object.assign(globalThis, { getComputedStyle: () => ({ paddingLeft: "12px", paddingRight: "12px", borderLeftWidth: "1px", borderRightWidth: "1px" }) });
+  try {
+    for (const clientWidth of [174, 198]) assert.equal(fieldRoom({ offsetWidth: 200, clientWidth } as HTMLInputElement), 174);
+  } finally {
+    Object.assign(globalThis, { getComputedStyle: before });
+  }
 });

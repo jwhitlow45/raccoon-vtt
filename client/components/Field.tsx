@@ -32,6 +32,16 @@ export function fieldStyle(state: { error?: boolean; disabled?: boolean } = {}):
   };
 }
 
+/**
+ * How wide the words of a field can be, in its own px, before the interface
+ * size's zoom. It counts from the field's outer width, since Chrome leaves
+ * the padding out of an input's clientWidth and Safari has it in.
+ */
+export function fieldRoom(field: HTMLInputElement): number {
+  const { paddingLeft, paddingRight, borderLeftWidth, borderRightWidth } = getComputedStyle(field);
+  return [paddingLeft, paddingRight, borderLeftWidth, borderRightWidth].reduce((room, side) => room - parseFloat(side), field.offsetWidth);
+}
+
 /** A number field's width in a FieldRow, right aligned so digits line up down a panel. */
 export const NUMBER_FIELD_WIDTH = 88;
 

@@ -399,13 +399,14 @@ describe("raccoon-vtt what an attack roll means", { timeout: 420_000, concurrenc
       const dice = await openDice(riley);
       const field = dice.getByLabel("Dice formula", { exact: true });
       const fit = await field.evaluate((el) => {
-        type Style = { font: string; paddingLeft: string; paddingRight: string };
+        type Style = { font: string; paddingLeft: string; paddingRight: string; borderLeftWidth: string; borderRightWidth: string };
         type Canvas = { getContext(kind: "2d"): { font: string; measureText(text: string): { width: number } } };
         const page = globalThis as unknown as { getComputedStyle(el: unknown): Style; document: { createElement(tag: "canvas"): Canvas } };
         const style = page.getComputedStyle(el);
         const pen = page.document.createElement("canvas").getContext("2d");
         pen.font = style.font;
-        const room = (el as unknown as { clientWidth: number }).clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        const sides = [style.paddingLeft, style.paddingRight, style.borderLeftWidth, style.borderRightWidth].reduce((sum, side) => sum + parseFloat(side), 0);
+        const room = (el as unknown as { offsetWidth: number }).offsetWidth - sides;
         const hints = ["1d20+5 Stealth or 2d6+3 fire", "1d20+5 Stealth", "1d20+5"];
         return { room, want: hints.find((hint) => pen.measureText(hint).width <= room) ?? "1d20+5" };
       });

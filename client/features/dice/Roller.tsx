@@ -4,7 +4,7 @@ import { formatFormula } from "#shared/dice/formula.ts";
 import { labelText } from "#shared/logText.ts";
 import type { DiceRoll, LogEntry } from "#shared/model.ts";
 import type { Proficiency } from "#shared/rules/proficiency.ts";
-import { Input } from "../../components/Field.tsx";
+import { fieldRoom, Input } from "../../components/Field.tsx";
 import { IconButton } from "../../components/IconButton.tsx";
 import { Act, ChooseOne, FillIn, Main, TurnOnInBar } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
@@ -103,10 +103,8 @@ function hintThatFits(field: HTMLInputElement): string {
   measurer ??= document.createElement("canvas").getContext("2d");
   const canvas = measurer;
   if (!canvas) return HINTS[0];
-  const style = getComputedStyle(field);
-  canvas.font = style.font;
-  const room = field.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-  return hintFor(room, (text) => canvas.measureText(text).width);
+  canvas.font = getComputedStyle(field).font;
+  return hintFor(fieldRoom(field), (text) => canvas.measureText(text).width);
 }
 
 /** The header line's verdict: an answer's pass or fail as its player reads it, else a dice line's against its DC or AC. */
