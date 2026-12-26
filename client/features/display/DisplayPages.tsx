@@ -1,5 +1,6 @@
 import { Suspense, useEffect, useRef, useState, type FormEvent } from "react";
 import { Card, ErrorText, Page } from "../../components/Field.tsx";
+import { Line } from "../../components/kinds/index.ts";
 import { LoadBoundary, LoadFailureNotice } from "../../components/LoadBoundary.tsx";
 import { Loading } from "../../components/Loading.tsx";
 import { api, ApiError, type DisplayMe } from "../../lib/api.ts";
@@ -147,12 +148,11 @@ function CodePage(props: { hash: string; badId: boolean }) {
           {busy ? <Loading text="Connecting this display to the room…" /> : null}
           <ErrorText>{error}</ErrorText>
         </form>
-        {/* It has no box, so its letters stand on the card's edge and not its tap area. */}
-        <div style={{ display: "flex", marginInlineStart: -theme.space(4) }}>
+        <Line>
           <TvButton kind="go" onClick={() => navigate("/")}>
             Home
           </TvButton>
-        </div>
+        </Line>
       </Card>
     </Page>
   );
