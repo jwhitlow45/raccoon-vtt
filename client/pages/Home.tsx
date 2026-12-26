@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { generatePassphrase } from "#shared/passphrase.ts";
 import { Dialog } from "../components/Dialog.tsx";
-import { Act, ActionRow, ChooseOne, FillIn, Fold, Go, GoRow, Leave, Line, Main, TickBox, Type } from "../components/kinds/index.ts";
+import { Act, ActionRow, ChooseOne, FillIn, Fold, Go, GoRow, Leave, Line, Main, Remove, RemoveDialog, TickBox, Type } from "../components/kinds/index.ts";
 import { Card, ErrorText, Page } from "../components/Field.tsx";
 import { Notice } from "../components/Notice.tsx";
 import { Help } from "../components/Panel.tsx";
@@ -298,36 +298,23 @@ export function knownRoomFacts(room: KnownRoom, standing: RoomStanding | null): 
 /**
  * The question before a saved room leaves this device's list. Cancel and
  * dismissing keep it, and Forget room closes the question and then forgets.
- * Nothing in it is red and it has no bin: the room and the sign-in stay, and
- * a DM who reads "delete" there would not dare to.
+ * It is red with a bin, as every question before something goes, and its
+ * words say that the room itself stays.
  */
-export function ForgetRoomDialog(props: { name: string; onClose(): void; onForget(): void }) {
+export function ForgetRoomDialog(props: { roomId: string; name: string; onClose(): void; onForget(): void }) {
   return (
-    <Dialog
-      question
+    <RemoveDialog
+      about={props.roomId}
       title={`Forget ${props.name}?`}
-      phone="sheet"
-      width="sm"
-      backClose
-      onClose={props.onClose}
-      footer={
-        <ActionRow
-          leave={<Leave onClick={props.onClose}>Cancel</Leave>}
-          main={
-            <Main
-              onClick={() => {
-                props.onClose();
-                props.onForget();
-              }}
-            >
-              Forget room
-            </Main>
-          }
-        />
-      }
+      lost="It only leaves this device's list. The room itself stays."
+      onLeave={props.onClose}
+      onRemove={() => {
+        props.onClose();
+        props.onForget();
+      }}
     >
-      <p style={{ margin: 0, fontSize: theme.font.body14, lineHeight: theme.leading.body }}>It only leaves this device's list. The room itself stays.</p>
-    </Dialog>
+      Forget room
+    </RemoveDialog>
   );
 }
 
@@ -345,15 +332,15 @@ export function KnownRoomRow(props: { room: KnownRoom; standing: RoomStanding | 
           </>
         }
         beside={
-          <Act aria-label={`Forget ${name}…`} aria-haspopup="dialog" onClick={() => setForgetting(true)}>
-            Forget…
-          </Act>
+          <Remove asks="step" aria-label={`Forget ${name}…`} aria-haspopup="dialog" onRemove={() => setForgetting(true)}>
+            Forget
+          </Remove>
         }
         onClick={() => navigate(roomPath(room.roomId))}
       >
         {name}
       </GoRow>
-      {forgetting ? <ForgetRoomDialog name={name} onClose={() => setForgetting(false)} onForget={props.onForget} /> : null}
+      {forgetting ? <ForgetRoomDialog roomId={room.roomId} name={name} onClose={() => setForgetting(false)} onForget={props.onForget} /> : null}
     </li>
   );
 }
