@@ -3683,6 +3683,20 @@ async function patScreens(sweep: Sweep, page: Page, size: Size): Promise<void> {
 }
 
 /**
+ * Gives a message's line the widest time a clock shows, so what its line has
+ * room for never hangs on when the sweep runs: 10:38 PM leaves less than
+ * 9:05 PM. The space in it is the narrow one Chrome writes. Only the text
+ * node changes, which React goes on using.
+ */
+async function widestTime(row: Locator): Promise<Locator> {
+  await row.locator("time").first().evaluate((el) => {
+    const words = (el as unknown as { firstChild: { nodeValue: string | null } }).firstChild;
+    words.nodeValue = "10:38\u202fPM";
+  });
+  return row;
+}
+
+/**
  * Chat as Pat writes in it: its head, his message with Edit at its end, the
  * edit of it, the message once edited with its earlier words open, and a
  * reply to the DM's whisper (pat-toast-whisper) over a message half written.
@@ -3699,7 +3713,7 @@ async function chatScreens(sweep: Sweep, page: Page): Promise<void> {
   await field.press("Enter");
   const edit = row(`I rolled a 51 at ${sweep.at}`).getByRole("button", { name: /^Edit your message/ });
   if (!(await shows(edit))) return sweep.missing(page, "pat-chat-row", "Pat's message offered no Edit");
-  await sweep.measure(page, "pat-chat-row", row(`I rolled a 51 at ${sweep.at}`));
+  await sweep.measure(page, "pat-chat-row", await widestTime(row(`I rolled a 51 at ${sweep.at}`)));
   // Longer than a press is ignored for as the second of a double tap.
   const pace = () => page.waitForTimeout(600);
   await pace();
@@ -3711,7 +3725,7 @@ async function chatScreens(sweep: Sweep, page: Page): Promise<void> {
   const edited = row(`I rolled a 15 at ${sweep.at}`).getByRole("button", { name: /^Edited at/ });
   if (await shows(edited)) {
     await edited.click();
-    await sweep.measure(page, "pat-chat-edited", row(`I rolled a 15 at ${sweep.at}`));
+    await sweep.measure(page, "pat-chat-edited", await widestTime(row(`I rolled a 15 at ${sweep.at}`)));
   } else await sweep.missing(page, "pat-chat-edited", "the saved edit marked no line as edited");
   await field.fill("Half a message");
   await pace();

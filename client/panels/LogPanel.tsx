@@ -771,6 +771,7 @@ function EntryRow(props: EntryRowProps) {
   // The server sends a whisper to nobody but its sender and those it is for, so one from someone else is to this member.
   const reply = props.canReply && whisper && from !== undefined && from.id !== me;
   const alone = mark?.alone ?? false;
+  const editedName = mark ? buttons?.edited : undefined;
   return (
     <li
       ref={rowRef}
@@ -791,30 +792,32 @@ function EntryRow(props: EntryRowProps) {
       ) : alone ? (
         <span style={{ fontSize: theme.font.small, color: theme.color.textMuted, fontStyle: "italic" }}>Edit of an earlier message</span>
       ) : null}
-      {/* At a large size of text the buttons go under the name. */}
-      <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end", gap: theme.space(2) }}>
-        <span style={{ flex: "1 1 auto", minWidth: 0, display: "flex", alignItems: "center", flexWrap: "wrap", columnGap: theme.space(2) }}>
-          <span style={{ minWidth: 0, display: "flex", alignItems: "baseline", gap: theme.space(2), overflowWrap: "anywhere" }}>
-            <strong style={{ color: memberInk(from?.color, scheme) }}>{personName(names.members, entry.from)}</strong>
-            <time dateTime={entry.at} style={{ flex: "none", color: theme.color.textMuted, fontSize: theme.font.small, fontVariantNumeric: "tabular-nums" }}>
-              {time(entry.at)}
-            </time>
-          </span>
-          {mark && buttons?.edited ? (
-            <button type="button" aria-label={buttons.edited} aria-expanded={earlier} aria-controls={earlier ? earlierId : undefined} data-edited="" onClick={() => setEarlier((on) => !on)} style={{ ...WORDS_ALONE, ...ROW_ACT, color: theme.color.textMuted, fontSize: theme.font.small }}>
-              Edited
-              <Icon name={earlier ? "chevronUp" : "chevronDown"} size="sm" />
-            </button>
-          ) : null}
+      {/* At a large size of text the buttons go under the name, all of them together: one alone would stand under Edited, and its reach would take presses meant for Edited. */}
+      <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: theme.space(2) }}>
+        <span style={{ minWidth: 0, display: "flex", alignItems: "baseline", gap: theme.space(2), overflowWrap: "anywhere" }}>
+          <strong style={{ color: memberInk(from?.color, scheme) }}>{personName(names.members, entry.from)}</strong>
+          <time dateTime={entry.at} style={{ flex: "none", color: theme.color.textMuted, fontSize: theme.font.small, fontVariantNumeric: "tabular-nums" }}>
+            {time(entry.at)}
+          </time>
         </span>
-        {reply ? <ReplyTo memberId={from.id} name={personName(names.members, from.id)} me={me} /> : null}
-        {buttons?.edit ? (
-          <div style={ROW_ACT}>
-            <Line>
-              <Act quiet icon="edit" aria-label={buttons.edit} data-edit="" onClick={props.onEdit}>
-                Edit
-              </Act>
-            </Line>
+        {editedName || reply || buttons?.edit ? (
+          <div style={{ flex: "1 0 auto", display: "flex", alignItems: "center", gap: theme.space(2) }}>
+            {editedName ? (
+              <button type="button" aria-label={editedName} aria-expanded={earlier} aria-controls={earlier ? earlierId : undefined} data-edited="" onClick={() => setEarlier((on) => !on)} style={{ ...WORDS_ALONE, ...ROW_ACT, color: theme.color.textMuted, fontSize: theme.font.small }}>
+                Edited
+                <Icon name={earlier ? "chevronUp" : "chevronDown"} size="sm" />
+              </button>
+            ) : null}
+            {reply ? <ReplyTo memberId={from.id} name={personName(names.members, from.id)} me={me} /> : null}
+            {buttons?.edit ? (
+              <div style={ROW_END}>
+                <Line>
+                  <Act quiet icon="edit" aria-label={buttons.edit} data-edit="" onClick={props.onEdit}>
+                    Edit
+                  </Act>
+                </Line>
+              </div>
+            ) : null}
           </div>
         ) : null}
       </div>
@@ -836,6 +839,8 @@ function EntryRow(props: EntryRowProps) {
 
 /** An act on a message's name line. Its 44 px reach over the lines above and below it, where there is nothing to press, so the line gets no taller. */
 const ROW_ACT: CSSProperties = { flex: "none", marginBlock: -theme.space(3) };
+/** One at the line's end: Reply or Edit, of which a message has one at most. */
+const ROW_END: CSSProperties = { ...ROW_ACT, marginInlineStart: "auto" };
 
 /**
  * Two controls here are drawn by hand. "Edited" stands in a line of small
@@ -853,7 +858,7 @@ function ReplyTo(props: { memberId: string; name: string; me: string }) {
   const { memberId, name, me } = props;
   const slot = useScoped(chatComposerSlot);
   return (
-    <div style={ROW_ACT}>
+    <div style={ROW_END}>
       <Line>
         <Act quiet icon="reply" aria-label={`Reply to ${name}`} data-rvtt-action={`reply:${memberId}`} data-reply="" onClick={() => compose(slot, me, (s) => replying(s, memberId, name), true)}>
           Reply
