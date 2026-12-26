@@ -38,11 +38,13 @@ export function midpoint(a: Point, b: Point): Point {
 export type GestureMode = "idle" | "pan" | "tool" | "pinch" | "ignored";
 
 /**
- * What a hand's zoom asks of the screens that follow this map
- * (canvas/ownView.ts): `factor` times the zoom of `others`, the camera that
- * went out to them as it took hold, before any limit.
+ * What a hand asks of the screens that follow this map (canvas/ownView.ts):
+ * `factor` times the zoom of `others`, the camera that went out to them as
+ * it took hold, before any limit. `drags` says that it is one pointer
+ * dragging the map, and no longer the slip of a tap or of a pinch's first
+ * finger.
  */
-export type Grip = { others: Camera; factor: number };
+export type Grip = { others: Camera; factor: number; drags: boolean };
 
 type Held = { cam: Camera; others: Camera };
 type Baseline =
@@ -60,6 +62,8 @@ export class CameraGesture {
   private base: Baseline = { kind: "none" };
   /** Whether the gesture so far can still be a tap: one pointer, never past the slop. */
   private tapCandidate = false;
+  /** Whether the one pointer down has gone past the slop since it alone took hold (Grip). */
+  private drags = false;
   /** Whether the press was held until the select tool's hold-to-ping fired (`hold`). */
   private held = false;
   private downAt: Point = { x: 0, y: 0 };
@@ -74,6 +78,7 @@ export class CameraGesture {
     if (this.pointers.size === 1) {
       this.mode = onEmpty ? "pan" : "tool";
       this.base = { kind: "pan", cam, others: this.others(cam), start: p };
+      this.drags = false;
       this.tapCandidate = true;
       this.held = false;
       this.downAt = p;
@@ -91,13 +96,14 @@ export class CameraGesture {
     if (this.tapCandidate && distance(p, this.downAt) > TAP_SLOP_PX) this.tapCandidate = false;
     if (this.mode === "pan" && this.base.kind === "pan") {
       const { cam, others, start } = this.base;
-      return { cam: panBy(cam, p.x - start.x, p.y - start.y), grip: { others, factor: 1 } };
+      this.drags ||= distance(p, start) > TAP_SLOP_PX;
+      return { cam: panBy(cam, p.x - start.x, p.y - start.y), grip: { others, factor: 1, drags: this.drags } };
     }
     if (this.mode === "pinch" && this.base.kind === "pinch") {
       const [a, b] = [...this.pointers.values()];
       const { others, dist } = this.base;
       const now = { mid: midpoint(a!, b!), dist: distance(a!, b!) };
-      return { cam: pinchCamera(this.base, now, this.minScale), grip: { others, factor: dist > 0 ? now.dist / dist : 1 } };
+      return { cam: pinchCamera(this.base, now, this.minScale), grip: { others, factor: dist > 0 ? now.dist / dist : 1, drags: false } };
     }
     return null;
   }
@@ -143,6 +149,7 @@ export class CameraGesture {
 
   private rebaseline(cam: Camera): void {
     const points = [...this.pointers.values()];
+    this.drags = false;
     if (points.length === 1) {
       this.mode = "pan";
       this.base = { kind: "pan", cam, others: this.others(cam), start: points[0]! };

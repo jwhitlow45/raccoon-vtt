@@ -204,7 +204,7 @@ type Lift = Board["lift"];
 const NO_LIFT: Lift = () => 0;
 
 /** A camera this app works out takes what goes out for it along, so that no way to set one can leave the ground only the DM knows in there. The app's own moves and the layout's shifts go nowhere. */
-type SetCam = { (to: Worked, by: "opens" | "hand" | "fits"): void; (to: Camera, by: "app" | "layout"): void };
+type SetCam = { (to: Worked, by: "opens" | "hand" | "fits"): void; (to: Camera, by: "app" | "turn" | "layout"): void };
 
 /** A fit's target, null where it is the whole scene, whose size the fit then follows. */
 const wholeToNull = (target: Rect, { bounds }: Pick<Scene, "bounds">) => (target.width === bounds.w && target.height === bounds.h ? null : target);
@@ -772,10 +772,10 @@ export function MapStage(props: {
     [owed, settleOwed],
   );
   /** Shows a camera no fit asked for, so the bars changing never move it back. */
-  const moveTo = useCallback((next: Worked | Camera) => {
+  const moveTo = useCallback((next: Worked | Camera, by: "app" | "turn" = "app") => {
     fittedRef.current = null;
     if ("cam" in next) setCam(next, "hand");
-    else setCam(next, "app");
+    else setCam(next, by);
   }, []);
   /**
    * A press's move by what a token or a part of the map shows as: worked out
@@ -950,9 +950,9 @@ export function MapStage(props: {
             const target = tokenTarget(at, t, sceneRef.current.bounds);
             return frameCamera(viewport, clearFor(drawnSize(target, at.camera.scale)), target, at.camera, "showIfHidden");
           };
-          if (p.by === "app") {
+          if (p.by === "turn") {
             const next = frame(now);
-            if (next !== c) moveTo(next);
+            if (next !== c) moveTo(next, "turn");
             return;
           }
           const next = workOut(now, frame)!;
@@ -999,7 +999,7 @@ export function MapStage(props: {
     followedRef.current = { entryId: activeEntryId, on: followTurn };
     if (!followTurn || (prev.on && prev.entryId === activeEntryId)) return;
     const acting = turnToken(store.getState().floorView?.encounter, store.getState().floorView?.tokens ?? {}, scene.id);
-    if (acting) requestPan(scope, { sceneId: scene.id, how: "showIfHidden", tokenId: acting, by: "app" });
+    if (acting) requestPan(scope, { sceneId: scene.id, how: "showIfHidden", tokenId: acting, by: "turn" });
   }, [activeEntryId, followTurn, scene.id, scope, store]);
 
   const tokens = useMemo(() => {

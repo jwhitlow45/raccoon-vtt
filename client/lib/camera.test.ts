@@ -242,7 +242,7 @@ describe("camera gesture", () => {
   test("one finger on empty map pans", () => {
     const g = new CameraGesture();
     assert.equal(g.down(1, { x: 10, y: 10 }, cam, true), "pan");
-    assert.deepEqual(g.move(1, { x: 30, y: 5 }), { cam: { x: 20, y: -5, scale: 50 }, grip: { others: cam, factor: 1 } });
+    assert.deepEqual(g.move(1, { x: 30, y: 5 }), { cam: { x: 20, y: -5, scale: 50 }, grip: { others: cam, factor: 1, drags: true } });
     assert.deepEqual(g.up(1, cam), { tapOnEmpty: false, held: false });
     assert.equal(g.mode, "idle");
   });
@@ -267,7 +267,7 @@ describe("camera gesture", () => {
     assert.equal(g.down(2, { x: 200, y: 100 }, cam, true), "pinch");
     const { cam: zoomed, grip } = g.move(2, { x: 300, y: 100 })!;
     close(zoomed.scale, 100);
-    assert.deepEqual(grip, { others: cam, factor: 2 });
+    assert.deepEqual(grip, { others: cam, factor: 2, drags: false });
     // The midpoint moved from 150 to 200 and the world point under it stayed.
     const pinned = toWorld(TOP_DOWN, screenToView(cam, { x: 150, y: 100 }));
     const under = toWorld(TOP_DOWN, screenToView(zoomed, { x: 200, y: 100 }));
@@ -300,9 +300,23 @@ describe("camera gesture", () => {
     theirs = since;
     const pinched = g.move(2, { x: 120, y: 100 })!;
     assert.equal(pinched.cam.scale, 40);
-    assert.deepEqual(pinched.grip, { others: landed, factor: 0.2 });
+    assert.deepEqual(pinched.grip, { others: landed, factor: 0.2, drags: false });
     g.up(2, pinched.cam);
-    assert.deepEqual(g.move(1, { x: 90, y: 100 })!.grip, { others: since, factor: 1 }, "one finger left begins again from what they have now");
+    assert.deepEqual(g.move(1, { x: 90, y: 100 })!.grip, { others: since, factor: 1, drags: true }, "one finger left begins again from what they have now");
+  });
+
+  test("one pointer drags the map once it is past a tap's slop, and a pinch's first or last finger only from there", () => {
+    const g = new CameraGesture();
+    const drags = (id: number, x: number) => g.move(id, { x, y: 100 })!.grip.drags;
+    g.down(1, { x: 100, y: 100 }, cam, true);
+    assert.deepEqual([drags(1, 106), drags(1, 109), drags(1, 101)], [false, true, true], "it stays one, wherever it goes on to");
+    g.down(2, { x: 200, y: 100 }, cam, true);
+    assert.deepEqual([drags(1, 60), drags(2, 260)], [false, false], "two fingers");
+    g.up(2, cam);
+    assert.deepEqual([drags(1, 64), drags(1, 80)], [false, true], "the finger left begins again");
+    g.up(1, cam);
+    g.down(3, { x: 100, y: 100 }, cam, true);
+    assert.equal(drags(3, 104), false, "the next press");
   });
 
   test("three or more fingers are ignored, and going back to two re-baselines", () => {

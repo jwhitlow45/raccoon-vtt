@@ -26,5 +26,5 @@ test("FU39-B: no camera yet means nothing to zoom", () => {
 test("FU39-B: the minimum scale still bounds a zoom out, and what goes out hears of the whole factor", () => {
   const out = zoomWhileIdle(false, { x: 0, y: 0, scale: 5 }, anchor, 0.1, limits(4))!;
   assert.equal(out.cam.scale, 4);
-  assert.deepEqual(out.grip, { others: theirs, factor: 0.1 });
+  assert.deepEqual(out.grip, { others: theirs, factor: 0.1, drags: false });
 });
