@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useCallback, useLayoutEffect, useRef } from "react";
 import { PRESS_AGAIN_MS } from "../lib/pressAgain.ts";
 
 /**
@@ -50,4 +50,27 @@ export function useAnswersOnceRead(about: string): (pressedAt: number) => boolea
     since.current = performance.now();
   }, [about]);
   return (pressedAt) => pressedAt - since.current >= PRESS_AGAIN_MS;
+}
+
+/**
+ * The same for what a dialog says over its content (Dialog.tsx `news`),
+ * which a press on its Save may answer. `about` holds what the words are
+ * of too, since the same words can come of another change. Over a phone's
+ * keyboard the dialog may have no room for them, and nobody has read them
+ * then: `brings` puts the keyboard away, for a press that then only shows
+ * them.
+ */
+export function useNewsOnceRead(about: string): { onNews(shown: boolean): void; brings(): boolean; answers(pressedAt: number): boolean } {
+  const read = useRef({ shown: true, since: 0 });
+  useLayoutEffect(() => {
+    read.current.since = performance.now();
+  }, [about]);
+  const onNews = useCallback((shown: boolean) => {
+    read.current = { shown, since: performance.now() };
+  }, []);
+  const brings = () => {
+    if (!read.current.shown) (document.activeElement as HTMLElement | null)?.blur();
+    return !read.current.shown;
+  };
+  return { onNews, brings, answers: (pressedAt) => read.current.shown && pressedAt - read.current.since >= PRESS_AGAIN_MS };
 }

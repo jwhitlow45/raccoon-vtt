@@ -47,6 +47,8 @@ export type DialogProps = {
    * its place is there for a screen reader to hear the first one.
    */
   news?: ReactNode;
+  /** Told as the line comes to stand on the screen, and as a phone's keyboard leaves no room for it (useAnswers.ts useNewsOnceRead). */
+  onNews?(shown: boolean): void;
   /** A short line at the footer's left: what the main button will do, or why it cannot yet. */
   status?: ReactNode;
   /**
@@ -275,6 +277,8 @@ export function Dialog(props: DialogProps) {
     else if (!cramped && body.current && bodyHoldsField(body.current, theme.space(2)) === false) setCramped(true);
   }, [view, cramped]);
   const tight = cramped && view !== null;
+  const { onNews } = props;
+  useLayoutEffect(() => onNews?.(!tight), [onNews, tight]);
   useFieldInView(body, useMemo(() => ({ view, tight }), [view, tight]), theme.space(2));
   // Its title names its step, as the scene menu's do, so a new step ends a drag.
   const swipe = useSheetSwipe(card, { enabled: bottom, onClose, scroller: body, item: props.title, clip: "screen", drafts });
