@@ -12,7 +12,7 @@ import { focusFromStage } from "../features/dm/camera.ts";
 import { viewEvent } from "../features/dm/tableDisplay.ts";
 import { followCamera } from "../features/display/logic.ts";
 import { findTokenCamera, tokenTarget } from "../features/find/findToken.ts";
-import { drawnAt, DrawnHeightsMemo, groundMapOf, liftIn, screenAt, standsFor } from "./boardPick.ts";
+import { drawnAt, DrawnHeightsMemo, groundMapOf, liftIn, riseIn, screenAt, standsFor } from "./boardPick.ts";
 import { clearMiddle, frameCamera, type Cover } from "./clearMap.ts";
 import { zoomWhileIdle } from "./dragZoom.ts";
 import { firstBoard, firstSight, goesOut, openlyPartys, opensOn, partyElsewhere, type FirstSight, type Opens, type Outgoing } from "./firstSight.ts";
@@ -177,7 +177,7 @@ class Page {
   }
 
   #board(sight = this.#sight()): Board {
-    return firstBoard(sight, { size: this.size, bounds: this.#scene.bounds, bars: this.bars, view: this.view, ui: 1, held: null, known: this.#known }, () => true);
+    return firstBoard(sight, { size: this.size, bounds: this.#scene.bounds, bars: this.bars, view: this.view, ui: 1, held: null, known: this.#known, rise: (rect, scale) => riseIn(sight.pick(this.view, { x: 0, y: 0, scale }, this.size.height).heights, this.view, rect) }, () => true);
   }
 
   /** The players' ground, for what goes out. */
@@ -1093,7 +1093,7 @@ describe("a hand on a map over a hill that only the DM knows of", () => {
       asFar(pages, `turn ${i}`);
       if (moved[1] && pages[1].camera === stood) ended++;
     }
-    assert.equal(ended, 2, "turns of the wheel that the DM's own map takes nothing of");
+    assert.equal(ended, 4, "turns of the wheel that the DM's own map takes nothing of");
     assert.ok(Math.abs(pages[1].theirs.scale - 28.284) < 0.001 && pages[1].camera.scale < 20, `${pages[1].theirs.scale} and ${pages[1].camera.scale}`);
   });
 
@@ -1182,12 +1182,46 @@ describe("a hand on a map over a hill that only the DM knows of", () => {
     }
   });
 
-  test("the first pan after Fit the map keeps the others on the scene where the DM's own map stands past its edge, and brings them along once it is back", () => {
+  test("Fit the map and the first hand after it send the same middle, so the others go no further than the hand does, over the hill as over flat ground", () => {
+    let smaller = 0;
+    for (const size of [PHONE, DESK, { width: 1440, height: 900 }]) for (const bounds of [{ w: 12, h: 8 }, { w: 30, h: 20 }]) for (const view of [isometric(0), isometric(1), TOP_DOWN]) for (const feet of [10, 40, 80]) for (const at of [{ x: 0, y: 0 }, { x: Math.round(bounds.w / 2) - 2, y: Math.round(bounds.h / 2) - 2 }]) {
+      const base = table(rng(1), true);
+      const over = (high: number) => new Page({ ...base, scenes: { ground: { ...base.scenes.ground!, bounds } }, encounter: null, tokens: {}, buildChunks: { "ground:0,0": hill("ground", at, high) } }, true, size, view);
+      const what = `${size.width} wide, ${bounds.w} squares, ${view.kind}, ${feet} ft`;
+      const hands: [string, (dm: Page) => unknown][] = [
+        ["pan", (dm) => dm.fingers([{ x: 200, y: 400 }], [{ x: 206, y: 400 }])],
+        ["key", (dm) => dm.key(1.2)],
+      ];
+      for (const [how, hand] of hands) {
+        const pages = [over(0), over(feet)] as const;
+        for (const dm of pages) dm.fitWhole();
+        const fitted = pages.map(middle);
+        assert.deepEqual(fitted[1], fitted[0], `${what}: Fit`);
+        for (const [x, y] of [[0, 0], [4, 0], [0, 4], [4, 4]] as const) {
+          const top = viewToScreen(pages[1].camera, toView(view, { x: at.x + x, y: at.y + y }, feet / 5));
+          assert.ok(top.y >= 52 && top.x >= 0 && top.x <= size.width, `${what}: the hill's top stands clear of the bars`);
+        }
+        for (const dm of pages) hand(dm);
+        const [flat, raised] = pages.map(middle);
+        const [a, b] = [flat!, raised!].map((to) => Math.hypot(to.x - fitted[0]!.x, to.y - fitted[0]!.y));
+        // The DM's own map can be the smaller one, and the same pan is more squares on it.
+        const px = pages[0].camera.scale / pages[1].camera.scale;
+        assert.ok(b! <= a! * px + 1e-6 && b! < 0.7, `${what}: a ${how} takes the others ${b} squares, over flat ground ${a}`);
+        if (px > 1.05) smaller++;
+      }
+    }
+    assert.ok(smaller > 20, `the DM's own fit stood by the hill ${smaller} times`);
+  });
+
+  test("a pan where the DM's own map stands past the scene's edge keeps the others on the scene, and brings them along once it is back", () => {
     for (const size of [DESK, { width: 1440, height: 800 }]) {
       const base = table(rng(1), true);
       const ground = { ...base.scenes.ground!, bounds: { w: 12, h: 8 } };
-      const dm = new Page({ ...base, scenes: { ground }, encounter: null, tokens: {}, buildChunks: { "ground:0,0": hill("ground", { x: 4, y: 2 }, 80) } }, true, size, isometric(0));
-      dm.fitWhole();
+      const dm = new Page({ ...base, scenes: { ground }, encounter: null, tokens: {}, buildChunks: { "ground:0,0": hill("ground", { x: 0, y: 0 }, 40) } }, true, size, TOP_DOWN);
+      // A turn of the view keeps the top of the hill where it was on the screen.
+      dm.stands(cameraForView(size, toView(TOP_DOWN, { x: 2.4, y: 1.3 }), 50, dm.bars));
+      dm.view = isometric(0);
+      dm.commit();
       const pan = () => dm.fingers([{ x: 400, y: 400 }], [{ x: 400, y: 396 }]);
       pan();
       const own = dm.middle();
@@ -1335,7 +1369,10 @@ test("whatever the DM and this app do in turn, a hand's move takes the others to
           if (how === "size") page.resize(next.size);
           if (how === "bars") page.bars = { ...page.bars, top: next.top };
           if (how === "power") page.lowPower = !page.lowPower;
-          if (how === "fit") [page.window] = [false, page.fitWhole()];
+          if (how === "fit") {
+            [page.window] = [false, page.fitWhole()];
+            assert.ok(page.astray < 1e-6, `${what}: ${page.astray} squares from the DM's middle`);
+          }
           if (how === "share") page.shared = !page.shared;
           if (how === "select") page.selected = page === dm ? next.secret : null;
           if (how === "place") page.stands(next.place);
@@ -1354,7 +1391,53 @@ test("whatever the DM and this app do in turn, a hand's move takes the others to
       if (!dm.shared) seen.unshared++;
     }
   }
-  for (const [what, least] of Object.entries({ zooms: 30_000, middles: 20_000, past: 1000, alike: 100, raised: 500, looks: 800, further: 2000, unshared: 15_000, first: 1500 })) assert.ok(seen[what as keyof typeof seen] > least, `${what}: ${JSON.stringify(seen)}`);
+  for (const [what, least] of Object.entries({ zooms: 30_000, middles: 20_000, past: 1000, alike: 100, raised: 500, looks: 800, further: 1500, unshared: 15_000, first: 1500 })) assert.ok(seen[what as keyof typeof seen] > least, `${what}: ${JSON.stringify(seen)}`);
+});
+
+test("Fit the map and every hand after it send one place and one zoom, whether a hill that only the DM knows of stands at the back, in the middle or nowhere", () => {
+  const seen = { fits: 0, hands: 0, smaller: 0, ended: 0 };
+  const sizes = [PHONE, DESK, { width: 1440, height: 900 }, { width: 844, height: 390 }, { width: 1920, height: 1080 }];
+  for (let seed = 1; seed <= 1500; seed++) {
+    const r = rng(seed);
+    const [size, view, bounds, feet] = [pick(r, sizes), pick(r, [isometric(0), isometric(1), isometric(2), isometric(3), TOP_DOWN]), pick(r, [{ w: 40, h: 30 }, { w: 30, h: 20 }, { w: 20, h: 16 }, { w: 12, h: 8 }]), pick(r, [10, 40, 80])];
+    const base = table(r, true);
+    const hills = [null, { x: 0, y: 0 }, { x: Math.min(12, bounds.w / 2 - 2), y: bounds.h / 2 - 2 }];
+    const scenes = { ground: { ...base.scenes.ground!, bounds }, upper: { ...base.scenes.upper!, bounds } };
+    const pages = hills.map((at) => new Page({ ...base, scenes, buildChunks: at ? { "ground:0,0": hill("ground", at, feet) } : {} }, chance(rng(seed), 0.5), size, view));
+    const trail: string[] = [];
+    /** Whether one of the DM's own maps has come to an end of its zoom, from where a zoom beside the middle takes them apart. */
+    let ended = false;
+    const same = () => {
+      const [plain, ...raised] = pages.map((dm) => focusFromStage(dm.out()!.live, dm.out()!.clear));
+      for (const at of raised) {
+        const what = `seed ${seed}: ${trail.join()}: ${JSON.stringify([plain, at])}`;
+        assert.ok(Math.abs(at.zoom / plain!.zoom - 1) < 1e-9, what);
+        if (!ended) assert.ok(Math.hypot(at.x - plain!.x, at.y - plain!.y) < 1e-6, what);
+      }
+    };
+    for (let i = 0; i < 12; i++) {
+      const how = i === 0 ? "fit" : pick(r, ["fit", "pan", "pan", "wheel", "wheel", "wheel", "pinch"] as const);
+      trail.push(how);
+      const [by, spot, factor] = [{ x: int(r, -4, 4), y: int(r, -4, 4) }, { x: int(r, -6, 6), y: int(r, -6, 6) }, pick(r, [0.5, 0.8, 0.9, 1.2, 2])];
+      for (const dm of pages) {
+        // The same squares under the hand on each, which a smaller map has nearer to its middle.
+        const { scale } = dm.camera;
+        const middle = clearMiddle(size, dm.bars);
+        const at = { x: middle.x + spot.x * scale, y: middle.y + spot.y * scale };
+        const zoomed = () => (Math.abs(dm.camera.scale / scale / factor - 1) > 1e-9 ? (ended = true) : null);
+        if (how === "fit") dm.fitWhole();
+        if (how === "pan") dm.fingers([middle], [{ x: middle.x + by.x * scale, y: middle.y + by.y * scale }]);
+        if (how === "wheel") [dm.wheel(factor, at), zoomed()];
+        if (how === "pinch") [dm.fingers([{ x: at.x - 50, y: at.y }, { x: at.x + 50, y: at.y }], [{ x: at.x - 50 * factor, y: at.y }, { x: at.x + 50 * factor, y: at.y }]), zoomed()];
+      }
+      if (how === "fit") ended = false;
+      same();
+      seen[how === "fit" ? "fits" : "hands"]++;
+      if (ended) seen.ended++;
+      if (pages.slice(1).some((dm) => dm.camera.scale < pages[0]!.camera.scale * 0.99)) seen.smaller++;
+    }
+  }
+  for (const [what, least] of Object.entries({ fits: 3000, hands: 12_000, smaller: 4000, ended: 1000 })) assert.ok(seen[what as keyof typeof seen] > least, `${what}: ${JSON.stringify(seen)}`);
 });
 
 test("Fit the map brings the DM's map and what goes out of it back to the fits, whatever a hand did before", () => {
@@ -1371,7 +1454,7 @@ test("Fit the map brings the DM's map and what goes out of it back to the fits, 
     assert.deepEqual(fits[1]![1], fits[0]![1], `seed ${seed}: what goes out knows no hill`);
     if (JSON.stringify(fits[1]![0]) !== JSON.stringify(fits[0]![0])) apart++;
   }
-  assert.ok(apart > 100, `the DM's own fit stood by the hill ${apart} times`);
+  assert.ok(apart > 30, `the DM's own fit stood by the hill ${apart} times`);
 });
 
 test("an Outliner row pressed for a hidden creature the turn has brought the DM's map to sends nothing, and pressed from elsewhere takes the others there", () => {

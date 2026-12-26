@@ -1,9 +1,9 @@
 import type { Scene } from "#shared/model.ts";
-import { cameraForView, holdStill, rectClear, sameCamera, type Camera, type Insets, type Rect, type Size } from "../lib/camera.ts";
+import { cameraAt, cameraForView, holdStill, rectClear, sameCamera, screenToView, type Camera, type Insets, type Rect, type Size } from "../lib/camera.ts";
 import { toView, viewBox, type View, type ViewBox } from "../lib/view.ts";
 import { grownBy, tokenRect } from "../features/find/findToken.ts";
 import { heldPoint, ringShows, tokenBase, type BoardPick } from "./boardPick.ts";
-import { clearMap, type Cover } from "./clearMap.ts";
+import { clearMap, clearMiddle, type Cover } from "./clearMap.ts";
 import type { Worked } from "./ownView.ts";
 import { around, firstCamera, fitCamera, focusBox, middleOf, type Body, type First, type FirstFocus } from "./firstView.ts";
 
@@ -183,6 +183,8 @@ export type Board = {
   lift(rect: Rect, scale: number): number;
   /** The same of the ground every player knows, for what goes out of a DM's map (ownView.ts Worked). */
   known(rect: Rect, scale: number): number;
+  /** How far the drawn ground in a rectangle reaches over the box it has at 0, in cells (boardPick.ts riseIn), or as `lift` where it is left out. */
+  rise?(rect: Rect, scale: number): number;
   /** The box tokens stand in at a zoom, for a first view's focus. Their ground's where it is left out. */
   seat?(bodies: readonly Body[], scale: number): ViewBox;
 };
@@ -229,14 +231,43 @@ export function fitClear(size: Size, bars: Insets, covers: readonly Cover[], ui:
 const wholeOf = ({ bounds }: Pick<Board, "bounds">): Rect => ({ x: 0, y: 0, width: bounds.w, height: bounds.h });
 
 /** The board as every player knows its ground. */
-const asKnown = (board: Board): Board => ({ ...board, lift: board.known });
+const asKnown = (board: Board): Board => ({ ...board, lift: board.known, rise: board.known });
+
+/** The board a fit frames for this screen: raised as every player's map is, and only as much further as ground they do not know needs to show whole. */
+const asFitted = (board: Board): Board => ({
+  ...board,
+  lift: (rect, scale) => {
+    const known = board.known(rect, scale);
+    const lift = board.lift(rect, scale);
+    return lift > known ? Math.max(known, board.rise?.(rect, scale) ?? lift) : known;
+  },
+});
 
 const boxOn = (board: Board) => (rect: Rect, scale: number) => viewBox(board.view, rect, board.lift(rect, scale));
 
+/**
+ * A fit. On a DM's map its middle is that of the box over the ground every
+ * player knows, and ground only the DM knows makes the map smaller around
+ * it. A hand takes the others to the middle of the DM's own map
+ * (canvas/ownView.ts), so one framed around such ground would move them by
+ * its height with the first pan.
+ */
 export function fitScene(board: Board, target: Rect | null = null, covers: readonly Cover[] = []): Fit {
   const clear = fitClear(board.size, board.bars, covers, board.ui);
-  const on = (ground: Board) => fitCamera(board.size, clear, (scale) => boxOn(ground)(target ?? wholeOf(board), scale));
-  return { cam: on(board), out: on(asKnown(board)), size: board.size, bounds: board.bounds, target, covers, zoom: board.ui };
+  const on = (box: (rect: Rect, scale: number) => ViewBox) => fitCamera(board.size, clear, (scale) => box(target ?? wholeOf(board), scale));
+  const own = boxOn(asFitted(board));
+  const out = on(boxOn(asKnown(board)));
+  const at = clearMiddle(board.size, clear);
+  const middle = screenToView(out, at);
+  const { scale } = on((rect, zoom) => evenAround(own(rect, zoom), middle.y));
+  const cam = scale === out.scale || sameCamera(on(own), out) ? out : cameraAt(at, middle, scale);
+  return { cam, out, size: board.size, bounds: board.bounds, target, covers, zoom: board.ui };
+}
+
+/** A box grown up or down until `y` is halfway. */
+function evenAround(box: ViewBox, y: number): ViewBox {
+  const half = Math.max(y - box.y, box.y + box.height - y);
+  return { ...box, y: y - half, height: 2 * half };
 }
 
 type Asked = { target: Rect | null; first: First; opened: FirstView["opened"]; held: Held };
@@ -312,7 +343,8 @@ export function refitted(fit: Fit, board: Board, settle: Settle | null, now: num
 /** Whether a camera shows what the fit holds clear: all of its target, or what a zoomed first view centered. */
 function fitShows(fit: Fit, cam: Camera, board: Board): boolean {
   const { first } = fit;
-  const box = first?.zoomed ? focusBox({ ...board, box: boxOn(board) }, first, first.at, cam.scale) : boxOn(board)(fit.target ?? wholeOf(board), cam.scale);
+  const boxAt = boxOn(first ? board : asFitted(board));
+  const box = first?.zoomed ? focusBox({ ...board, box: boxAt }, first, first.at, cam.scale) : boxAt(fit.target ?? wholeOf(board), cam.scale);
   return rectClear(cam, box, board.size, fitClear(board.size, board.bars, fit.covers, board.ui));
 }
 

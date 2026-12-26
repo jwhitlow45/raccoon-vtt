@@ -7,7 +7,7 @@ import { footprint, type ViewToken } from "../lib/scene.ts";
 import { cellsMeeting, footprintCells, ruleBoundPoint } from "../lib/groundCells.ts";
 import { sceneWalls } from "#shared/rules/walls.ts";
 import type { StairReader } from "../lib/stairRuns.ts";
-import { arrowStep, drawnFootprintGround, drawnHeights, flatHeights, heightsDetail, heightsStand, pickWalk, standScale, standSurface, surfaceAt, TOP_DOWN, toView, toWorld, type DrawnHeights, type DrawnSource, type PickHit, type PickSource, type View } from "../lib/view.ts";
+import { arrowStep, drawnFootprintGround, drawnHeights, flatHeights, heightsDetail, heightsStand, K, pickWalk, standScale, standSurface, surfaceAt, TOP_DOWN, toView, toWorld, viewBox, type DrawnHeights, type DrawnSource, type PickHit, type PickSource, type View } from "../lib/view.ts";
 import { scopeSlot, type RoomScope } from "../state/scope.ts";
 import { FogView } from "./relief/fogView.ts";
 import { creatureStands, seatedStandBase, type SeatedToken } from "./relief/stand.ts";
@@ -181,6 +181,23 @@ export function liftIn(heights: DrawnHeights, rect: { x: number; y: number; widt
   let top = 0;
   for (const c of heights.cellsIn({ x0: rect.x, y0: rect.y, x1: rect.x + rect.width, y1: rect.y + rect.height })) top = Math.max(top, heights.atCell(c));
   return top;
+}
+
+/**
+ * How far the drawn ground inside a world rectangle reaches over the top of
+ * the box the rectangle has at 0, in cells of height, at least 0. High
+ * ground away from that top reaches less far than it is high (`liftIn`).
+ */
+export function riseIn(heights: DrawnHeights, view: View, rect: { x: number; y: number; width: number; height: number }): number {
+  if (view.kind === "topDown" || heights.high <= 0) return 0;
+  const top = viewBox(view, rect).y;
+  let rise = 0;
+  for (const c of heights.cellsIn({ x0: rect.x, y0: rect.y, x1: rect.x + rect.width, y1: rect.y + rect.height })) {
+    const ground = heights.atCell(c);
+    if (ground <= rise) continue;
+    rise = Math.max(rise, ground - (Math.min(...heights.polygon(c).map((p) => toView(view, p).y)) - top) / K);
+  }
+  return rise;
 }
 
 /** How a view meets the ground at 0, for the camera's keep in view (lib/camera.ts keepInView): none in Top-down, whose rule reads the scene's box. */

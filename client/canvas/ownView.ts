@@ -85,8 +85,8 @@ export class OwnView {
    * every player knows lets a hand go (`least`). So no zoom of theirs tells
    * of what this screen alone was fitted to, and it goes on where the DM's
    * own is at its end. `keep` holds that middle on the scene (lib/camera.ts
-   * keepInView), since this map can stand past the edge, as after a fit to
-   * such a hill. Says whether either map moves.
+   * keepInView), since this map can stand past the edge, as after a turn of
+   * the view over such a hill. Says whether either map moves.
    */
   grips({ floor, live, clear }: Place, cam: Camera, { others, factor }: Grip, least: number, keep: (c: Camera, was: Camera, clear: Insets) => Camera): boolean {
     const was = this.theirs(live.camera, () => others);

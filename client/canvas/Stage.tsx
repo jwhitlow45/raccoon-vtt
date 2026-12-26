@@ -106,7 +106,7 @@ import { firstBoard, firstSight, goesOut, openlyPartys, opensOn, type FirstSight
 import { focusOnToken } from "./firstView.ts";
 import { footAnchor, headAnchor } from "./anchors.ts";
 import { acrossFirst, fitClear, fitScene, fitUnder, holdViewStill, openFirst, refitAcrossView, refitted, screenHeld, SETTLE_MS, settleNow, type Board, type Fit, type Lent, type Settle } from "./sceneCamera.ts";
-import { boardPickFor, boardPickSlot, drawnAt, DrawnHeightsMemo, drawnRing, groundMapOf, heldPoint, liftIn, nudgeStep, pressAt, ringCenter, standsFor, tokenBase, viewGround, type BoardPick } from "./boardPick.ts";
+import { boardPickFor, boardPickSlot, drawnAt, DrawnHeightsMemo, drawnRing, groundMapOf, heldPoint, liftIn, nudgeStep, pressAt, ringCenter, riseIn, standsFor, tokenBase, viewGround, type BoardPick } from "./boardPick.ts";
 import { DRAG_GROUND, liftToDragLayer, returnHome, type Home } from "./dragLayer.ts";
 import { dragLeftBoard } from "./dragLeft.ts";
 import { emptyTap, putAway } from "./emptyTap.ts";
@@ -1199,7 +1199,7 @@ export function MapStage(props: {
   groundUnderRef.current = (p, scale, known) => drawnAt(pickOfRef.current({ x: 0, y: 0, scale }, known), p);
   /** What a fit reads of this canvas now (canvas/sceneCamera.ts Board). */
   const boardRef = useRef<(size: Size) => Board>(null!);
-  boardRef.current = (at) => ({ size: at, bounds: sceneRef.current.bounds, bars: insetsRef.current, view: shownRef.current, ui: uiScale(), held: screenHeld(), lift: liftRef.current, known: (rect, scale) => liftRef.current(rect, scale, true) });
+  boardRef.current = (at) => ({ size: at, bounds: sceneRef.current.bounds, bars: insetsRef.current, view: shownRef.current, ui: uiScale(), held: screenHeld(), lift: liftRef.current, known: (rect, scale) => liftRef.current(rect, scale, true), rise: (rect, scale) => riseIn(pickOfRef.current({ x: 0, y: 0, scale }).heights, shownRef.current, rect) });
   /** Whether this map's view goes out to the players' screens or the table display, whichever floor it shows and whoever is connected now. */
   const shared = role === "dm" && (followedByPlayers || showsView);
   /** The heights the players know, for a first view that goes out to them. */
