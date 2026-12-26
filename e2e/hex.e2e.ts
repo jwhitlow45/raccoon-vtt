@@ -1251,7 +1251,7 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
     assert.deepEqual(off, [], "out of line by more than 1 px");
   });
 
-  test("dp-2a. Grid shape, the new scene form's Grid and Room settings' Grid on new scenes stand one per row at full width in a 320 px column and under it, which their words do not fit three times, and the five kinds of scene fill the rows their words need, with no option under 44 px, no sideways scroll, and within 1 px at each size (docs/design/design-v1-design-pass.md 4.2)", async () => {
+  test("dp-2a. Grid shape, the new scene form's Grid and Room settings' Grid on new scenes share one line, each as wide as its words need, and stand one per row at full width where that line is too narrow, on a 320 px phone and on a phone at 130%, and the five kinds of scene fill the rows their words need, with no option under 44 px, no sideways scroll, and within 1 px at each size (docs/design/design-v1-design-pass.md 4.2)", async () => {
     const wrong: string[] = [];
     const off: string[] = [];
     let phone: Awaited<ReturnType<typeof dmPhone>> | null = null;
@@ -1264,12 +1264,14 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
         }
         for (const scale of SCALES) {
           const at = `${size.name} at ${scale * 100}%`;
+          // The computer's side panel grows with the interface size, a phone's sheet does not.
+          const across = !size.touch || (size.width > 320 && scale === 1) ? 3 : 1;
           await openAt(page, size, scale);
 
           const menu = await openRoomSettings(page);
           const start = menu.getByRole("radiogroup", { name: "Grid on new scenes" });
           await start.scrollIntoViewIfNeeded();
-          wrong.push(...(await evenLines(start, 3, 1, `Grid on new scenes at ${at}`)), ...(await sideways(start, `Room settings at ${at}`)));
+          wrong.push(...(await evenLines(start, 3, across, `Grid on new scenes at ${at}`)), ...(await sideways(start, `Room settings at ${at}`)));
           off.push(...alignmentLines(await measureAlignment(start.locator("xpath=..")), `Grid on new scenes at ${at}`));
           await shots.take(page, `dp-2a-room-settings-${size.name}-${scale * 100}`);
           await page.keyboard.press("Escape");
@@ -1279,7 +1281,7 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
           await openSceneGroup(panel, "Map and grid");
           const shape = panel.getByRole("radiogroup", { name: "Grid shape", exact: true });
           await shape.scrollIntoViewIfNeeded();
-          wrong.push(...(await evenLines(shape, 3, 1, `Grid shape at ${at}`)), ...(await sideways(shape, `a scene's settings at ${at}`)));
+          wrong.push(...(await evenLines(shape, 3, across, `Grid shape at ${at}`)), ...(await sideways(shape, `a scene's settings at ${at}`)));
           off.push(...alignmentLines(await measureAlignment(shape.locator("xpath=..")), `Grid shape at ${at}`));
           await shots.take(page, `dp-2a-grid-shape-${size.name}-${scale * 100}`);
 
@@ -1291,7 +1293,7 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
           await kinds.getByRole("radio", { name: "Battle mat", exact: true }).click();
           const grid = panel.getByRole("radiogroup", { name: "Grid", exact: true });
           await grid.scrollIntoViewIfNeeded();
-          wrong.push(...(await evenLines(grid, 3, 1, `the new scene form's Grid at ${at}`)), ...(await sideways(grid, `the new scene form at ${at}`)));
+          wrong.push(...(await evenLines(grid, 3, across, `the new scene form's Grid at ${at}`)), ...(await sideways(grid, `the new scene form at ${at}`)));
           off.push(...alignmentLines(await measureAlignment(grid.locator("xpath=..")), `the new scene form's Grid at ${at}`));
           await shots.take(page, `dp-2a-new-scene-${size.name}-${scale * 100}`);
           await panel.getByRole("button", { name: "Cancel", exact: true }).first().click();

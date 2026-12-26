@@ -9,9 +9,10 @@ import { SHAPE_CHOICES, storedShape, type ShapeChoice } from "./words.ts";
 
 /**
  * A grid shape choice (docs/design/design-v1-hex-grids.md section 8): Squares,
- * Hex rows and Hex columns as one radio group sharing one row evenly, or
- * one per row where a third of the row cannot hold the longest name, as in a
- * phone's column (docs/design/design-v1-design-pass.md 4.2). A choice the
+ * Hex rows and Hex columns as one radio group sharing one row, evenly where
+ * a third holds the longest name and else by the names' own widths, or one
+ * per row where that is too wide, as on a narrow phone
+ * (docs/design/design-v1-design-pass.md 4.2). A choice the
  * scene cannot take is off, and the reason shows under the group and
  * describes it, so focus stays on the chosen radio and a screen reader
  * hears why. `refused` holds each choice's reason. A line about the choice
