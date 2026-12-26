@@ -231,6 +231,7 @@ export default function FogOptions() {
           priority: 3,
           control: (
             <OptAct
+              lineIcon="undo"
               title="Take back the last draft edit"
               // The top bar's Undo stands beside it and takes back something else.
               aria-label="Undo draft edit"

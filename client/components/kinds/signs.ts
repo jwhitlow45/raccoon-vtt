@@ -108,3 +108,10 @@ export type Players = "show" | "hide";
 export function playersSign(players: Players): IconName {
   return players === "show" ? SIGNS.seen : SIGNS.unseen;
 }
+
+/**
+ * What an act wears where it has no box and stands among settings or texts:
+ * a line of ⋯ or of a menu that holds a choice too. Words alone would read
+ * as one more of those, and not say that a tap does something.
+ */
+export type ActSign = { icon: OwnIcon; players?: undefined } | { icon?: undefined; players: Players };

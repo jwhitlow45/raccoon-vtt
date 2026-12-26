@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import type { Character } from "#shared/model.ts";
 import { Open } from "../../components/kinds/index.ts";
-import { Menu, type MenuItem } from "../../components/Menu.tsx";
+import { Menu, type MenuAct } from "../../components/Menu.tsx";
 import { Popover, usePopover } from "../../components/Popover.tsx";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions } from "../../state/view.ts";
@@ -30,7 +30,7 @@ export function SlotsMenu(props: { character: Character }) {
   const choices = slotChoices(props.character);
   if (!choices) return null;
   const items = choices.rows.map(
-    (row): MenuItem => ({
+    (row): MenuAct => ({
       id: row.id,
       title: row.text,
       kind: "action",

@@ -8,6 +8,7 @@ import type { LossSign, RemoveSign } from "./signs.ts";
 const { createElement: h } = await import("react");
 const { renderToStaticMarkup: html } = await import("react-dom/server");
 const { Act, ActFile, ActionRow, Add, ChooseLong, ChooseOne, FillIn, Go, GoLink, GoRow, Leave, Main, Open, OpenLine, Part, Pill, Remove, RemoveStep, Step, SwitchView, TurnOn, TurnOnInBar, TurnOnMark, Type, TypeAlone, TypeLong } = await import("./index.ts");
+const { OptAct } = await import("../../features/measure/optionKinds.tsx");
 const { StandContext } = await import("./stand.ts");
 const { Held } = await import("../Held.tsx");
 const { Icon } = await import("../Icon.tsx");
@@ -48,6 +49,26 @@ describe("a section", () => {
     assert.equal(found.split("data-search").length, 2, "on the title alone");
     const plain = html(h(Part, { title: "Player password", children: "Words" }));
     assert.ok(!plain.includes("data-search") && !plain.includes("tabindex"), "a title no search goes to takes no focus");
+  });
+});
+
+describe("a line of ⋯, which has no box", () => {
+  test("wears a sign before its words, so it reads as no setting and no text", () => {
+    const sign = (markup: string) => markup.indexOf("<svg") >= 0 && markup.indexOf("<svg") < markup.search(/data-words=""/);
+    assert.ok(sign(html(h(Act, { line: true, icon: "undo", children: "Undo" }))));
+    assert.ok(sign(html(h(Act, { line: true, players: "hide", children: "Fog all" }))));
+    assert.ok(sign(html(h(Leave, { line: true, children: "Cancel" }))));
+    assert.ok(sign(html(h(Remove, { line: true, asks: "undo", onRemove: go, children: "Clear" }))));
+    // @ts-expect-error: an act's line has no look of its own without one.
+    void h(Act, { line: true, children: "Undo" });
+    // Among nothing but such lines the words alone say it.
+    assert.ok(!html(h(Act, { line: "list", children: "Fireball" })).includes("<svg"));
+  });
+
+  test("is asked of every act a tool's options hold, since each may wait there", () => {
+    // @ts-expect-error: no icon and no lineIcon.
+    void h(OptAct, { children: "Bring to front" });
+    assert.ok(!html(h(OptAct, { lineIcon: "arrowUp", children: "Bring to front" })).includes("<svg"), "in the row its box says as much");
   });
 });
 

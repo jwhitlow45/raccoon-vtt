@@ -1,7 +1,7 @@
 import { useRef, useState, type CSSProperties } from "react";
 import { Act, GoRow, Parts, Together, TypeAlone } from "../../../components/kinds/index.ts";
 import { ListHead } from "../../../components/ListHead.tsx";
-import { Menu, type MenuItem, type MenuPickBy } from "../../../components/Menu.tsx";
+import { Menu, type MenuAct, type MenuPickBy } from "../../../components/Menu.tsx";
 import { Help } from "../../../components/Panel.tsx";
 import { Popover, usePopover } from "../../../components/Popover.tsx";
 import { Row, RowList } from "../../../components/Row.tsx";
@@ -140,8 +140,8 @@ export function queueNote(lists: QueueLists, soundId: SoundId): string | null {
 }
 
 /** Add to playlist's choices (4.4): the playlists by name, each one it cannot join disabled with why, then a new one with it. */
-export function playlistChoices(playlists: Playlists, soundId: SoundId): MenuItem[] {
-  const items: MenuItem[] = playlistsByName(playlists).map((p) => {
+export function playlistChoices(playlists: Playlists, soundId: SoundId): MenuAct[] {
+  const items: MenuAct[] = playlistsByName(playlists).map((p) => {
     const holds = p.sounds.includes(soundId);
     const full = p.sounds.length >= SOUND_LIMITS.playlistTracks;
     const note = holds ? ALREADY_IN_IT : full ? fullPlaylist(p.sounds.length) : undefined;
@@ -227,7 +227,7 @@ export function Library(props: { onOpenTrack(soundId: SoundId): void }) {
   // No id yet: the maker makes one as the first save goes.
   const newPlaylist = (mark: string, seed?: SoundId) => openMaker(maker, newDraft("", seed), mark);
 
-  const playlistItems = (p: Playlist): MenuItem[] => {
+  const playlistItems = (p: Playlist): MenuAct[] => {
     const ids = playlistTracks(p, sounds).map((s) => s.id);
     const empty = ids.length === 0;
     return [
@@ -235,7 +235,7 @@ export function Library(props: { onOpenTrack(soundId: SoundId): void }) {
       { id: "edit", title: EDIT_PLAYLIST, kind: "action" },
     ];
   };
-  const trackItems = (s: Sound): MenuItem[] => {
+  const trackItems = (s: Sound): MenuAct[] => {
     const playing = lists?.playing === s.id;
     const note = lists ? queueNote(lists, s.id) : null;
     return [
@@ -411,7 +411,7 @@ function queueOp(from: QueueLists, edit: { t: "next" | "add"; soundIds: SoundId[
  * playlists from the same button, the way it was opened, so a keyboard
  * lands on its first playlist.
  */
-function TrackMore(props: { sound: Sound; items: readonly MenuItem[]; playlists: Playlists; onPick(id: string): void; onAddTo(playlistId: PlaylistId | null): void }) {
+function TrackMore(props: { sound: Sound; items: readonly MenuAct[]; playlists: Playlists; onPick(id: string): void; onAddTo(playlistId: PlaylistId | null): void }) {
   const lists = usePopover({ kind: "menu" });
   const anchor = useRef<HTMLElement | null>(null);
   const name = nameOf(props.sound);

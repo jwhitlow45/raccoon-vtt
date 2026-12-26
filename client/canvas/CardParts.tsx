@@ -1,7 +1,8 @@
 import { useId, useLayoutEffect, useRef, type ReactElement, type ReactNode } from "react";
 import type { Token } from "#shared/model.ts";
 import { Act, Go, Line, Open, OpenLine } from "../components/kinds/index.ts";
-import { headerSections, type HeaderMenuItem } from "../components/HeaderDots.tsx";
+import type { OwnIcon } from "../components/kinds/signs.ts";
+import { headerSections } from "../components/HeaderDots.tsx";
 import { Menu } from "../components/Menu.tsx";
 import { Popover, usePopover, type Rect } from "../components/Popover.tsx";
 import { uiScale } from "../features/device/settings.ts";
@@ -26,7 +27,7 @@ export const HIDE_OR_SHOW = [
 ] as const;
 
 /** What a token's card can go to beside its stat block, which is always one tap (TokenActionBar.tsx PlayRow): its panel, and for the DM the room as a player of it sees it. */
-type Way = { id: string; title: string; icon?: HeaderMenuItem["icon"]; action?: string; go(from: HTMLElement | null): void };
+type Way = { id: string; title: string; icon: OwnIcon; action?: string; go(from: HTMLElement | null): void };
 
 function useWays(props: WaysProps): Way[] {
   const players = useTokenPlayers(props.token);

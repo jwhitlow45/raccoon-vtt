@@ -126,7 +126,7 @@ export function useStampSlots(input: { more(): HTMLElement | null }): { slots: S
         priority: 5,
         part,
         control: (
-          <OptAct disabled={onTop} onClick={() => put({ ...selected, z: topZ(others) })}>
+          <OptAct lineIcon="arrowUp" disabled={onTop} onClick={() => put({ ...selected, z: topZ(others) })}>
             Bring to front
           </OptAct>
         ),

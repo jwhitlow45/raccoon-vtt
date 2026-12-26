@@ -4,7 +4,7 @@ import { clockNow } from "#shared/calendar.ts";
 import { sightOf } from "#shared/keys.ts";
 import { CHIP_CLASS, CHIP_TARGET, chipBox } from "../components/barChip.ts";
 import { Go, Line, Part } from "../components/kinds/index.ts";
-import { Icon } from "../components/Icon.tsx";
+import { Icon, type IconName } from "../components/Icon.tsx";
 import { Loading, useDelayed } from "../components/Loading.tsx";
 import { Menu, type MenuItem, type MenuPickResult, type MenuSection } from "../components/Menu.tsx";
 import { Popover, usePopover, type PopoverHandle, type Rect } from "../components/Popover.tsx";
@@ -51,6 +51,7 @@ import {
   itemsOf,
   showSection,
   youMenuSections,
+  type ChipAct,
   type ChipAnswer,
   type ChipAsk,
   type ChipEnv,
@@ -522,13 +523,36 @@ function underLine(item: ChipItem): ReactNode {
   return <span {...(under.tone === "warning" ? ASKS : null)} style={{ fontSize: theme.font.small, fontWeight: theme.weight.regular, lineHeight: theme.leading.body, color }}>{under.text}</span>;
 }
 
+/**
+ * What each act wears before its words. The DM menu holds switches and a
+ * choice too, and words alone would not say which of its lines do something
+ * at a tap. The eye is for what shows players something, or takes it back.
+ */
+const ACT_SIGNS: Readonly<Record<ChipAct, IconName>> = {
+  hideHandout: "hidden",
+  showRecent: "shown",
+  showHandout: "shown",
+  endBlackout: "shown",
+  showPlayers: "shown",
+  movePlayers: "group",
+  bringEveryone: "focus",
+  viewAs: "person",
+  time: "time",
+  nowPlaying: "music",
+  volume: "volume",
+  newCharacter: "characters",
+  sheet: "characters",
+  xcard: "about",
+  cancel: "close",
+  show: "device",
+};
+
 /** The shared Menu's items for chipMenus.ts's: a line under the words goes in the item's content, named by its title, its words heard as its description. */
 export function menuItemOf(item: ChipItem): MenuItem {
   const base: MenuItem = {
     id: item.id,
     title: item.title,
-    kind: item.role,
-    ...(item.role !== "action" ? { checked: item.checked === true } : {}),
+    ...(item.role === "action" ? { kind: item.role, glyph: <Icon name={ACT_SIGNS[item.kind]} size="sm" /> } : { kind: item.role, checked: item.checked === true }),
     ...(item.note !== undefined ? { note: item.note } : {}),
     ...(item.description !== undefined ? { description: item.description } : {}),
     ...(item.disabled ? { disabled: true } : {}),

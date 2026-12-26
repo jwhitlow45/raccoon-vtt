@@ -585,8 +585,12 @@ describe("a chip menu's item in the shared Menu", () => {
     const item = menuItemOf({ ...base, note: "on Crypt" });
     assert.deepEqual([item.title, item.kind, item.note, item.description, item.label, item.content], ["Show players Crypt", "action", "on Crypt", base.description, undefined, undefined]);
     assert.equal(item.checked, undefined);
-    assert.equal(menuItemOf({ ...base, role: "checkbox", checked: false }).checked, false);
-    assert.equal(menuItemOf({ ...base, role: "radio", checked: true }).checked, true);
+    const follow = menuItemOf({ ...base, kind: "follow", role: "checkbox", checked: false });
+    assert.equal(follow.checked, false);
+    assert.equal(menuItemOf({ ...base, kind: "phase", role: "radio", checked: true }).checked, true);
+    // Beside a switch, words alone would not say that a tap on the line does something.
+    assert.ok(item.glyph);
+    assert.equal(follow.glyph, undefined);
   });
 
   test("a warning or a refusal under its words is its description, named by its title alone", () => {

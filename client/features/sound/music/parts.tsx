@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { Open } from "../../../components/kinds/index.ts";
-import { Menu, type MenuItem, type MenuPickBy } from "../../../components/Menu.tsx";
+import { Menu, type MenuAct, type MenuPickBy } from "../../../components/Menu.tsx";
 import { Popover, usePopover, type Rect } from "../../../components/Popover.tsx";
 import { VISUALLY_HIDDEN } from "../../../lib/a11y.ts";
 import { theme } from "../../../lib/theme.ts";
@@ -37,7 +37,7 @@ export function useWidth<T extends HTMLElement>(): [(el: T | null) => void, numb
 }
 
 /** A row's More: its items in the shared Menu. `onPick` hears how it was picked, so a step to another menu opens the same way. */
-export function MoreMenu(props: { name: string; items: readonly MenuItem[]; onPick(id: string, by: MenuPickBy): void; anchorRef?(el: HTMLElement | null): void }) {
+export function MoreMenu(props: { name: string; items: readonly MenuAct[]; onPick(id: string, by: MenuPickBy): void; anchorRef?(el: HTMLElement | null): void }) {
   const menu = usePopover({ kind: "menu" });
   const { ref, ...anchorProps } = menu.anchorProps;
   return (

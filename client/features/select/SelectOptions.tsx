@@ -45,6 +45,7 @@ export function SelectOptions() {
           priority: 1,
           control: (
             <OptAct
+              lineIcon="token"
               onClick={() => {
                 dock.setState({ focusFrame: true });
                 ui.showActions(true);

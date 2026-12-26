@@ -41,6 +41,7 @@ function PlaceHereButton(props: { warns: string | null; hidden: boolean }) {
   return (
     <>
       <OptAct
+        lineIcon="focus"
         ends
         aria-describedby={props.warns === null ? undefined : warnsId}
         onPress={() => void (saidHidden.current = props.hidden)}

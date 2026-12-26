@@ -2931,7 +2931,7 @@ function Toolbar(props: {
   const showItems = (parts: readonly HiddenPart[]): MenuItem[] =>
     parts.map((p) => {
       const def = TOOLS.find((t) => t.id === partTool(p.id));
-      return { id: `${SHOW_ITEM}${p.id}`, title: p.label, kind: "action", ...(def ? { glyph: <ToolIcon tool={def} /> } : null) };
+      return { id: `${SHOW_ITEM}${p.id}`, title: p.label, kind: "action", glyph: def ? <ToolIcon tool={def} /> : <Icon name="device" size={TOOL_ICON_PX} /> };
     });
   const showSection = (parts: readonly HiddenPart[]): MenuSection[] => (parts.length > 0 ? [{ key: "hidden", heading: HIDDEN_HEADING, separator: true, items: showItems(parts) }] : []);
   const newScene: MenuSection[] = props.onNewMap ? [{ key: "new", separator: true, items: [{ id: NEW_MAP, title: "New map image", kind: "action", glyph: <Icon name="image" size={TOOL_ICON_PX} /> }] }] : [];

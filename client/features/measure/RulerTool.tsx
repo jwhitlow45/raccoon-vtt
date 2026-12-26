@@ -304,7 +304,7 @@ function RulerOptions(props: { role: "dm" | "player" }) {
           id: "keep",
           priority: 2,
           control: (
-            <OptAct disabled={!ruler || ruler.stops.length < 2} title="Keep this ruler on the map" onClick={() => tool.activeCtx && keep(tool.activeCtx, rulerStore.getState().ruler)}>
+            <OptAct lineIcon="shapeLine" disabled={!ruler || ruler.stops.length < 2} title="Keep this ruler on the map" onClick={() => tool.activeCtx && keep(tool.activeCtx, rulerStore.getState().ruler)}>
               Keep
             </OptAct>
           ),

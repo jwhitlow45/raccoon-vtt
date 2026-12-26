@@ -85,13 +85,18 @@ export type ChipRun = (env: ChipEnv, opts?: { confirmed?: boolean }) => ChipRunR
 /** A line under an item's words: a warning a move asks about, why it was refused, that it waits, or why it is off where a note at the row's end has no room. */
 export type ChipUnder = { text: string; tone: "warning" | "danger" | "busy" | "note" };
 
-export type ChipItem = {
+/** The items that hold a state, a switch or one of a choice. */
+type ChipSetting = "blackout" | "follow" | "phase";
+
+/** The items that do something. "show" is a way back to a part hidden on this device (showSection), which the search reaches as its own result instead (features/modules/search.ts). */
+export type ChipAct = Exclude<DmItemKind, ChipSetting> | YouItemKind | "cancel" | "show";
+
+/** What an item is, and its role as Menu's item kinds: a plain action, a switch of its own, or one of a choice. */
+type ChipKind = { kind: ChipAct; role: "action" } | { kind: ChipSetting; role: "checkbox" | "radio" };
+
+export type ChipItem = ChipKind & {
   id: string;
-  /** "show" is a way back to a part hidden on this device (showSection), which the search reaches as its own result instead (features/modules/search.ts). */
-  kind: DmItemKind | YouItemKind | "cancel" | "show";
   title: string;
-  /** As Menu's item kinds: a plain action, a switch of its own, or one of a choice. */
-  role: "action" | "checkbox" | "radio";
   checked?: boolean;
   /** Muted words at its end, such as "Showing" or "to Pat". */
   note?: string;

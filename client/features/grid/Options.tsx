@@ -249,7 +249,7 @@ export default function GridOptions() {
           id: "useDefault",
           priority: 2,
           control: (
-            <OptAct title="Put back the grid the scene started with" onClick={() => restoreDefault(fallback)}>
+            <OptAct lineIcon="undo" title="Put back the grid the scene started with" onClick={() => restoreDefault(fallback)}>
               Use default
             </OptAct>
           ),
@@ -258,7 +258,7 @@ export default function GridOptions() {
           id: "find",
           priority: 3,
           control: (
-            <OptAct faces={["Find the grid", "Finding…"]} title="Look for a grid drawn on the map and line up with it" onClick={() => findGrid(sceneId)}>
+            <OptAct lineIcon="search" faces={["Find the grid", "Finding…"]} title="Look for a grid drawn on the map and line up with it" onClick={() => findGrid(sceneId)}>
               {searching ? "Finding…" : "Find the grid"}
             </OptAct>
           ),

@@ -259,7 +259,7 @@ function SpellResults(props: { query: string; onPick(name: string): void }) {
     <div role="group" aria-label="Spells" style={{ display: "grid", gap: theme.space(1) }}>
       {results.length === 0 ? <span style={{ color: theme.color.textMuted, fontSize: theme.font.body14 }}>No area spell by that name.</span> : null}
       {results.map((s) => (
-        <Act key={s.srdId} line onClick={() => props.onPick(s.name)}>
+        <Act key={s.srdId} line="list" onClick={() => props.onPick(s.name)}>
           {`${s.name}, ${s.size} ft ${shapeName(s.shape)}`}
         </Act>
       ))}
@@ -592,7 +592,7 @@ function DraftOptions(props: { env: AreaEnv; st: AreaToolState; draft: AreaDraft
           st.pickCaster ? (
             <OptLeave onClick={() => env.area.store.setState({ pickCaster: false })}>Cancel setting the caster</OptLeave>
           ) : (
-            <OptAct ends onClick={() => env.area.store.setState({ pickCaster: true })}>
+            <OptAct icon="person" ends onClick={() => env.area.store.setState({ pickCaster: true })}>
               {caster ? `Caster: ${displayName(caster, labels)}…` : "Set caster…"}
             </OptAct>
           ),
@@ -720,7 +720,7 @@ function SelectedOptions(props: { env: AreaEnv; st: AreaToolState; template: Are
           id: "damage",
           priority: 3,
           control: (
-            <OptAct ends onClick={() => openDamage(env.area, ui, template.id)}>
+            <OptAct lineIcon="dice" ends onClick={() => openDamage(env.area, ui, template.id)}>
               Save and damage
             </OptAct>
           ),
@@ -731,7 +731,7 @@ function SelectedOptions(props: { env: AreaEnv; st: AreaToolState; template: Are
             id: "damage",
             priority: 3,
             control: (
-              <OptAct ends title={ask.name} why={ask.disabled ?? undefined} onClick={ask.open}>
+              <OptAct lineIcon="dice" ends title={ask.name} why={ask.disabled ?? undefined} onClick={ask.open}>
                 {ask.words}
               </OptAct>
             ),

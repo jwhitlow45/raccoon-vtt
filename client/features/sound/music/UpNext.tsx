@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
-import type { MenuItem } from "../../../components/Menu.tsx";
+import type { MenuAct } from "../../../components/Menu.tsx";
 import { ListHead } from "../../../components/ListHead.tsx";
 import { Help } from "../../../components/Panel.tsx";
 import { theme } from "../../../lib/theme.ts";
@@ -80,7 +80,7 @@ export function UpNext() {
     const place = after ? placeOf(after, id) : null;
     if (place) setStatus(movedLine(nameOf(sounds[id]), place.place, place.of));
   };
-  const items = (id: SoundId): MenuItem[] => [
+  const items = (id: SoundId): MenuAct[] => [
     { id: "now", title: PLAY_NOW, kind: "action" },
     { id: "next", title: PLAY_NEXT, kind: "action", disabled: lists.ahead[0] === id },
     { id: "remove", title: REMOVE_FROM_QUEUE, kind: "action" },

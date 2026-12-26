@@ -1,7 +1,7 @@
 import type { AbilityKey } from "#shared/model.ts";
 import { ABILITY_NAMES } from "#shared/rules/skills.ts";
 import { Loading } from "../../components/Loading.tsx";
-import { Menu, type MenuItem, type MenuItemEvents, type MenuPickBy } from "../../components/Menu.tsx";
+import { Menu, type MenuAct, type MenuItemEvents, type MenuPickBy } from "../../components/Menu.tsx";
 import { markedBy, proficiencyBox } from "../../components/ProficiencyMark.tsx";
 import { theme } from "../../lib/theme.ts";
 import { SrdLoadFailed } from "../monsters/SrdLoadFailed.tsx";
@@ -54,7 +54,7 @@ export function AbilityMenu(props: AbilityMenuProps) {
   );
 }
 
-function rowItem(row: AbilityRow, props: AbilityMenuProps): MenuItem {
+function rowItem(row: AbilityRow, props: AbilityMenuProps): MenuAct {
   const busy = props.busy.has(row.rowKey);
   const options = row.capability !== null && hasRollModeMenu(row.capability);
   // While nothing may roll, a row's description is why, so a reader on it hears what the line under the title says, and no shortcut it would not take.

@@ -2,7 +2,7 @@ import "./testing/register.ts";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { ReactElement } from "react";
-import type { MenuItem } from "./Menu.tsx";
+import type { MenuAct, MenuItem } from "./Menu.tsx";
 import type { PopoverHandle } from "./Popover.tsx";
 
 /*
@@ -54,10 +54,26 @@ function draw(props: Props, closes: string[] = [], around: Around = {}): { html:
   return { html, root, items };
 }
 
-const plain: MenuItem[] = [
+const SIGN = createElement("svg");
+
+const plain: MenuAct[] = [
   { id: "a", title: "Alpha", kind: "action" },
   { id: "b", title: "Beta", kind: "action", description: "Its words." },
 ];
+
+describe("an act in a menu that holds a setting or a choice too", () => {
+  test("wears a sign, by its type, where words alone would read as one more setting", () => {
+    // @ts-expect-error: an action needs its glyph there.
+    void ({ id: "move", title: "Move players here", kind: "action" } satisfies MenuItem);
+    // @ts-expect-error: an act in its kind's look needs its icon or the eye.
+    void ({ id: "copy", title: "Duplicate", kind: "act" } satisfies MenuItem);
+    // @ts-expect-error: one switch beside it is enough.
+    const mixed: Parameters<typeof Menu>[0]["sections"] = [{ key: "s", items: [{ id: "follow", title: "Follow me", kind: "checkbox" }, { id: "move", title: "Move players here", kind: "action" }] }];
+    const acts: Parameters<typeof Menu>[0]["sections"] = [{ key: "s", items: plain }];
+    const signed: Parameters<typeof Menu>[0]["sections"] = [{ key: "s", items: [{ id: "follow", title: "Follow me", kind: "checkbox" }, { id: "move", title: "Move players here", kind: "action", glyph: SIGN }] }];
+    assert.deepEqual([mixed, acts, signed].map((s) => s.length), [1, 1, 1]);
+  });
+});
 
 describe("a menu item with its own parts", () => {
   test("content draws in place of the title, with the item's style over its look, its marks, name and busy state", () => {
@@ -118,7 +134,7 @@ describe("a menu item with its own parts", () => {
     Object.assign(globalThis, { document: doc, window: new EventTarget() });
     try {
       const picks: string[] = [];
-      const items: MenuItem[] = [
+      const items: MenuAct[] = [
         { id: "check", title: "Check", kind: "action", content: "Zzz +2" },
         { id: "stealth", title: "Stealth", kind: "action", content: "Aaa +6" },
       ];
@@ -150,7 +166,7 @@ describe("a pick that keeps the menu open (docs/design/design-v1-qol.md 4, C2's 
     const { items } = draw(
       {
         label: "DM",
-        sections: [{ key: "s", items: [{ id: "move", title: "Move players here", kind: "action" }, { id: "follow", title: "Follow me", kind: "checkbox" }] }],
+        sections: [{ key: "s", items: [{ id: "move", title: "Move players here", kind: "action", glyph: SIGN }, { id: "follow", title: "Follow me", kind: "checkbox" }] }],
         onPick: (id) => {
           picks.push(id);
           return id === "move" ? "stay" : undefined;
@@ -186,10 +202,10 @@ describe("a pick that keeps the menu open (docs/design/design-v1-qol.md 4, C2's 
 
 describe("where a key opening lands", () => {
   const items: MenuItem[] = [
-    { id: "show", title: "Show a handout…", kind: "action" },
+    { id: "show", title: "Show a handout…", kind: "action", glyph: SIGN },
     { id: "day", title: "Day", kind: "radio", checked: true },
     { id: "night", title: "Night", kind: "radio" },
-    { id: "pat", title: "View as Pat", kind: "action" },
+    { id: "pat", title: "View as Pat", kind: "action", glyph: SIGN },
   ];
 
   test("a menu of actions with a choice partway down opens at its first item, or its last for Up", () => {
@@ -266,7 +282,7 @@ function withFocus(body: (focusOn: (drawn: ReturnType<typeof draw>, ids: readonl
  * page's disabled fieldset never stops, so Menu holds them itself.
  */
 describe("a menu inside a held group", () => {
-  const rows: MenuItem[] = [
+  const rows: MenuAct[] = [
     { id: "check", title: "Check", kind: "action" },
     { id: "save", title: "Save", kind: "action" },
     { id: "stealth", title: "Stealth", kind: "action" },
@@ -338,7 +354,7 @@ describe("a menu inside a held group", () => {
  * is ignored (D-261101-313). The clock is a stand-in.
  */
 describe("a menu that covers its anchor", () => {
-  const rows: MenuItem[] = [{ id: "adv", title: "Roll with Advantage", kind: "action" }];
+  const rows: MenuAct[] = [{ id: "adv", title: "Roll with Advantage", kind: "action" }];
   const covering = { left: 0, top: 270, width: 300, height: 287, scrolls: false, rose: false, covers: true };
   const beside = { left: 0, top: 270, width: 300, height: 287, scrolls: false, rose: false };
 

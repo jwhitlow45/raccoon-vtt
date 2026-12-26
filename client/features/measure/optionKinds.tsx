@@ -6,7 +6,7 @@ import type { Lead } from "../../components/kinds/Actions.tsx";
 import type { Choice } from "../../components/kinds/Choices.tsx";
 import { BIN_CLEAR, framed, PARTS, wear } from "../../components/kinds/look.ts";
 import type { OwnProps } from "../../components/kinds/Press.tsx";
-import { SIGNS, type IconPair, type RemoveSign } from "../../components/kinds/signs.ts";
+import { SIGNS, type ActSign, type IconPair, type OwnIcon, type RemoveSign } from "../../components/kinds/signs.ts";
 import { accessibleName } from "../../lib/a11y.ts";
 import { isCoarsePointer } from "../../lib/device.ts";
 import { KEY_REPEATS } from "../../lib/heldKey.ts";
@@ -99,16 +99,26 @@ function isAlone(alone: Alone | undefined): boolean {
 }
 
 /**
+ * An act's sign. In ⋯ it has no box, and stands among settings and texts, so
+ * it always wears one there. `lineIcon` is for an act that has its words
+ * alone in the row, where its box says as much and room is short.
+ */
+type OptSign = (ActSign & { lineIcon?: undefined }) | { lineIcon: OwnIcon; icon?: undefined; players?: undefined };
+
+/**
  * Does something now. `alone` draws its icon without its words, and with
  * `compactAlone` only its compact form does. In ⋯ it always has its words.
  * `faces` are all the words it may say, for a width that holds them.
  */
-export function OptAct(props: Opt & Lead & { children: string; faces?: readonly string[]; why?: string; alone?: Alone; compactAlone?: boolean }) {
-  const { children, icon, players, faces, why, alone, compactAlone, ...rest } = props;
+export function OptAct(props: Opt & OptSign & { children: string; faces?: readonly string[]; why?: string; alone?: Alone; compactAlone?: boolean }) {
+  const { children, icon, players, lineIcon, faces, why, alone, compactAlone, ...rest } = props;
   const at = useOpt(children, rest);
+  if (at.line) {
+    const sign = (players ? { players } : { icon: icon ?? lineIcon }) as ActSign;
+    return <Act {...at.own} {...sign} faces={faces?.map((words) => ({ ...sign, words }))} why={why} line onClick={at.act}>{children}</Act>;
+  }
   const lead = (players ? { players } : { icon }) as Lead;
   const all = faces?.map((words) => ({ ...lead, words }));
-  if (at.line) return <Act {...at.own} {...lead} faces={all} why={why} line onClick={at.act}>{children}</Act>;
   return <Act {...at.own} {...lead} faces={all} why={why} alone={isAlone(alone) || (compactAlone && at.compact) ? "boxed" : undefined} onClick={at.act}>{children}</Act>;
 }
 

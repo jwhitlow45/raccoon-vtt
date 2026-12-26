@@ -1,4 +1,4 @@
-import { Fragment, useId, useLayoutEffect, useRef, useState, type CSSProperties, type DOMAttributes, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useId, useLayoutEffect, useRef, useState, type CSSProperties, type DOMAttributes, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { effectiveZoom } from "../features/device/layout.ts";
 import { ESCAPE_FIRST } from "../lib/escapeFirst.ts";
@@ -10,6 +10,7 @@ import { Icon } from "./Icon.tsx";
 import { aboutOf, asked, asQuestion } from "./kinds/asking.ts";
 import { menuLine, type MenuDeed } from "./kinds/menuLine.tsx";
 import { Said } from "./kinds/Said.tsx";
+import type { ActSign } from "./kinds/signs.ts";
 import { useAsking } from "./kinds/useAsking.ts";
 import { buttonLook } from "./looks.ts";
 import { menuAction, openingIndex, typeahead, type Typed } from "./menuKeys.ts";
@@ -56,7 +57,18 @@ import { focusInView, usePopoverContext } from "./Popover.tsx";
  */
 export type MenuAsks = { kind: "remove"; asks?: "again"; about: string } | { kind: "remove"; asks: "step" | "undo"; about?: undefined } | { kind?: "radio" | "checkbox" | "action" | "act"; asks?: undefined; about?: undefined };
 
-export type MenuItem = MenuFace & MenuAsks;
+type NoAsks = { asks?: undefined; about?: undefined };
+
+/** An act in a menu that holds a choice or a setting too. Its sign says that a tap does something, where words alone would read as one more of those. */
+type Signed = NoAsks & ({ kind: "action"; glyph: ReactElement } | ({ kind: "act" } & ActSign));
+
+/** An item of any menu. */
+export type MenuItem = MenuFace & (Exclude<MenuAsks, NoAsks> | (NoAsks & { kind?: "radio" | "checkbox" }) | Signed);
+
+/** An item of a menu that holds nothing but acts, where words alone say enough. */
+export type MenuAct = MenuFace & (Exclude<MenuAsks, NoAsks> | (NoAsks & { kind: "action" | "act" }));
+
+type AnyItem = MenuFace & MenuAsks;
 
 type MenuFace = {
   id: string;
@@ -99,13 +111,13 @@ type MenuFace = {
 /** The handlers an item's press binding adds. A click stays Menu's pick, which the binding's window capture listener gates. */
 export type MenuItemEvents = Partial<Pick<DOMAttributes<HTMLDivElement>, "onPointerDown" | "onTouchStart" | "onTouchEnd" | "onTouchCancel" | "onLostPointerCapture" | "onContextMenu" | "onKeyDown">>;
 
-export type MenuSection = {
+export type MenuSection<Item extends AnyItem = MenuItem> = {
   key: string;
   /** A label over the section's items, which names their group. */
   heading?: string;
   /** A plain line before the section, as before Menu in the side panel's More. */
   separator?: boolean;
-  items: readonly MenuItem[];
+  items: readonly Item[];
 };
 
 /** How an item was picked. */
@@ -134,7 +146,7 @@ export function focusMove(before: string | null, now: string | null): string | n
  * for a menu of actions that holds a choice partway down, such as the DM
  * menu's Map phase (docs/design/design-v1-qol.md 7).
  */
-export function openingAt(items: readonly MenuItem[], from: "first" | "last", opts: { atEdge?: boolean; skipDisabled?: boolean } = {}): number {
+export function openingAt(items: readonly AnyItem[], from: "first" | "last", opts: { atEdge?: boolean; skipDisabled?: boolean } = {}): number {
   if (!opts.atEdge) return openingIndex(items, from, opts.skipDisabled);
   return from === "last" ? items.length - 1 : items.length > 0 ? 0 : -1;
 }
@@ -145,7 +157,7 @@ export const COVER_GUARD_MS = 350;
 export function Menu(props: {
   /** The menu's name: "More panels", "Setup tools", "Tools". */
   label: string;
-  sections: readonly MenuSection[];
+  sections: readonly MenuSection[] | readonly MenuSection<MenuAct>[];
   /**
    * The pick. It runs before focus goes back to the anchor, so the anchor
    * names what was picked by then. `by` is "key" for Enter or Space, and for
@@ -173,14 +185,14 @@ export function Menu(props: {
   const held = useHeld();
   const tiles = props.tiles === true;
   const ids = useId();
-  const items = props.sections.flatMap((s) => s.items);
+  const items: readonly AnyItem[] = props.sections.flatMap((s): readonly AnyItem[] => s.items);
   const nodes = useRef(new Map<string, HTMLDivElement>());
   const root = useRef<HTMLDivElement | null>(null);
   const typed = useRef<Typed | null>(null);
   const [openedAt] = useState(() => performance.now());
   const guarded = useRef(false);
 
-  const canPick = (it: MenuItem | undefined) => !held && it?.disabled !== true && it?.busy !== true;
+  const canPick = (it: AnyItem | undefined) => !held && it?.disabled !== true && it?.busy !== true;
   const asking = useAsking<string>(
     (id) => {
       const it = items.find((item) => item.id === id);
@@ -338,7 +350,7 @@ export function Menu(props: {
     return covers && performance.now() - openedAt < COVER_GUARD_MS;
   };
 
-  const item = (it: MenuItem) => {
+  const item = (it: AnyItem) => {
     const checked = it.checked === true;
     const checkbox = it.kind === "checkbox";
     const disabled = held || it.disabled === true;
@@ -415,7 +427,7 @@ export function Menu(props: {
     );
   };
 
-  const group = (section: MenuSection) => {
+  const group = (section: MenuSection<AnyItem>) => {
     const content = tiles ? (
       // Capped by the popover's placing where the tiles do not fit one row (TILES_WIDTH).
       <div data-rvtt-tiles="" style={{ display: "flex", flexWrap: "wrap", gap: theme.space(1), maxWidth: `var(${TILES_WIDTH}, none)` }}>
@@ -459,12 +471,12 @@ export function Menu(props: {
   );
 }
 
-function isDeed(it: MenuItem): it is MenuItem & MenuDeed {
+function isDeed(it: AnyItem): it is AnyItem & MenuDeed {
   return it.kind === "act" || it.kind === "remove";
 }
 
 /** Whether a first pick turns the line into its question. */
-function asksAgain(it: MenuItem | undefined): boolean {
+function asksAgain(it: AnyItem | undefined): boolean {
   return it?.kind === "remove" && (it.asks ?? "again") === "again";
 }
 

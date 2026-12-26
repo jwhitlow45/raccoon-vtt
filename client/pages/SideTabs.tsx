@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { headerRow, Pill, PILL_FOCUS, PILL_HOST } from "../components/HeaderRow.tsx";
-import { Icon } from "../components/Icon.tsx";
+import { Icon, type IconName } from "../components/Icon.tsx";
 import { useTooltip } from "../components/Tooltip.tsx";
 import { PRESSED } from "../components/looks.ts";
 import { Menu, type MenuItem, type MenuSection } from "../components/Menu.tsx";
 import { Popover, usePopover, type Rect } from "../components/Popover.tsx";
 import { Act } from "../components/kinds/index.ts";
-import { panelSections, tabGroup, type PanelDef } from "../features/panels.ts";
+import { panelById, panelSections, tabGroup, type PanelDef } from "../features/panels.ts";
 import { tabKeyIndex, VISUALLY_HIDDEN } from "../lib/a11y.ts";
 import { isCoarsePointer } from "../lib/device.ts";
 import { theme } from "../lib/theme.ts";
@@ -16,6 +16,7 @@ import { Badge, Stacked } from "./RoomChrome.tsx";
 import { useTabRow } from "../features/device/settings.ts";
 import { useRoomView } from "../state/view.ts";
 import { useHiddenHere } from "../features/modules/Gate.tsx";
+import { moduleById, type ModuleId } from "../features/modules/registry.ts";
 import { useShowSaid } from "../features/modules/ShowFocus.tsx";
 import { fitTabs, GROUP_GAP, headerNamesOpen, keptOrder, moreLook, TAB_GAP, TAB_MIN, tabLook as pickLook, widthsFor, type TabFit, type TabLook, type TabWidths } from "./tabFit.ts";
 
@@ -90,6 +91,11 @@ const MORE = "\u0000more";
 
 /** A Show item's id in More's menu, before the part's id: no panel's id begins so. */
 const SHOW_ITEM = "show:";
+
+/** A hidden part's sign: its panel's icon, as its tab wears it once the part is back. */
+function partIcon(id: ModuleId): IconName {
+  return panelById(moduleById(id).claims.find((c) => c.kind === "panel")?.id ?? null)?.icon ?? "device";
+}
 
 /** "Two panels" in More's menu, an id no panel has. */
 const SPLIT_ITEM = "\u0000split";
@@ -363,7 +369,7 @@ export function SideTabs(props: {
       }),
     })),
     // The ways back last, under the line's own words, each turning its part on with what it needs.
-    ...(hiddenPanels.length > 0 ? [{ key: "hidden", heading: "Hidden on this device", separator: true, items: hiddenPanels.map((p): MenuItem => ({ id: `${SHOW_ITEM}${p.id}`, title: p.label, kind: "action" })) }] : []),
+    ...(hiddenPanels.length > 0 ? [{ key: "hidden", heading: "Hidden on this device", separator: true, items: hiddenPanels.map((p): MenuItem => ({ id: `${SHOW_ITEM}${p.id}`, title: p.label, kind: "action", glyph: <Icon name={partIcon(p.id)} size="sm" /> })) }] : []),
   ];
   const pick = (id: string) => {
     const part = hiddenPanels.find((p) => `${SHOW_ITEM}${p.id}` === id);

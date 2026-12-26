@@ -190,8 +190,8 @@ function PlaceOptions() {
             </ValueChip>
           ),
         },
-        { id: "monster", priority: 2, control: <OptAct onClick={() => ui.openPanel("monsters")}>Monster…</OptAct> },
-        { id: "character", priority: 3, control: <OptAct onClick={() => ui.openPanel("characters")}>Character…</OptAct> },
+        { id: "monster", priority: 2, control: <OptAct lineIcon="monsters" onClick={() => ui.openPanel("monsters")}>Monster…</OptAct> },
+        { id: "character", priority: 3, control: <OptAct lineIcon="characters" onClick={() => ui.openPanel("characters")}>Character…</OptAct> },
         // Last to stay in the row, so on a phone it waits in ⋯ and the row looks as it did.
         placeHere(4),
       ]}
