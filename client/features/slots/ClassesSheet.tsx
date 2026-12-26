@@ -145,7 +145,7 @@ export function ClassesSheet(props: { character: Character; gone?: boolean; open
         ) : null
       }
       footer={
-        <DiscardFoot asking={armed} about={aboutOf(typed)} onStay={stay} onDiscard={props.onClose}>
+        <DiscardFoot asking={armed} about={aboutOf(typed)} onStay={stay} onDiscard={leave}>
           <div {...around}>
             <ActionRow
               leave={<Leave onClick={leave}>Cancel</Leave>}

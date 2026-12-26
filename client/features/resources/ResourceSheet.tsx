@@ -173,7 +173,7 @@ export function ResourceSheet(props: { character: Character; gone?: boolean; mod
           ) : null
         }
         footer={
-          <DiscardFoot asking={armed} about={aboutOf(tab, pick, own, modText)} onStay={stay} onDiscard={props.onClose}>
+          <DiscardFoot asking={armed} about={aboutOf(tab, pick, own, modText)} onStay={stay} onDiscard={leave}>
             <ActionRow
               leave={<Leave onClick={leave}>Cancel</Leave>}
               main={

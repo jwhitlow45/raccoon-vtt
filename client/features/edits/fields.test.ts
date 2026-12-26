@@ -441,6 +441,29 @@ describe("the Classes sheet over a character someone else changes", () => {
   });
 });
 
+describe("a sheet whose save the room refused", () => {
+  for (const which of ["classes", "edit"] as const) {
+    test(`${which}: Cancel and then Discard let go of what the device kept`, async () => {
+      const s = await sheet(which);
+      if (which === "edit") await write(s.field("Name"), "Fury");
+      else {
+        s.field("Wizard level").focus();
+        await type("4");
+      }
+      await s.save();
+      s.server.refuses = "this room is full";
+      s.w.answerAll();
+      await settled();
+      assert.deepEqual([s.w.unsaved().length, s.closed()], [1, 0]);
+      await pointer(button("Cancel")!, { at: performance.now() });
+      await pointer(button("Discard")!, { at: performance.now() + 600 });
+      assert.equal(s.closed(), 1);
+      await s.go();
+      assert.deepEqual([s.w.unsaved(), s.w.says(), s.w.device.edits()], [[], [], []]);
+    });
+  }
+});
+
 describe("a class resource edited over a list someone else changes", () => {
   test("keeps what they did to another resource", async () => {
     const s = await sheet("edit");
