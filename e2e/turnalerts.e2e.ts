@@ -203,6 +203,23 @@ async function turnTo(entryId: string): Promise<void> {
 
 const turnSeens = () => patSocket.sent.filter((f) => f.includes('"t":"turnSeen"'));
 
+/** What the worker says of its permission, its icon, a notification of its own and those that stand, or that it said nothing in 5 s. */
+async function shownByHand(): Promise<string> {
+  const worker = patContext.serviceWorkers().find((w) => w.url() === `${server.origin}/sw.js`);
+  if (!worker) return "no worker runs";
+  const said = worker.evaluate(async () => {
+    const g = globalThis as unknown as { Notification: { permission: string }; registration: { showNotification(title: string, options: { tag: string }): Promise<void>; getNotifications(): Promise<{ tag: string }[]> } };
+    const timed = async (what: string, run: () => Promise<unknown>) => {
+      const from = performance.now();
+      const how = await run().then(() => "done", String);
+      return `${what} ${how} in ${Math.round(performance.now() - from)} ms`;
+    };
+    const said = [`permission ${g.Notification.permission}`, await timed("icon", () => fetch("/icons/app-192.png")), await timed("shown", () => g.registration.showNotification("By hand", { tag: "by-hand" }))];
+    return [...said, `standing [${(await g.registration.getNotifications()).map((n) => n.tag).join(", ")}]`].join(", ");
+  });
+  return Promise.race([said, new Promise<string>((resolve) => setTimeout(() => resolve("no answer from the worker in 5 s"), 5_000))]);
+}
+
 async function notifications(page: Page): Promise<{ title: string; body: string; tag: string; data: unknown }[]> {
   return page.evaluate(async (tag) => {
     const reg = await (globalThis as unknown as PageWin).navigator.serviceWorker.getRegistration("/");
@@ -403,13 +420,19 @@ describe("raccoon-vtt: turn alerts", { timeout: 600_000 }, () => {
     const cdp = await patContext.newCDPSession(pat);
     const regs: { registrationId: string; scopeURL: string; isDeleted: boolean }[] = [];
     cdp.on("ServiceWorker.workerRegistrationUpdated", (e: { registrations: typeof regs }) => regs.push(...e.registrations));
+    const states: string[] = [];
+    cdp.on("ServiceWorker.workerVersionUpdated", (e: { versions: { runningStatus: string; status: string }[] }) => states.push(...e.versions.map((v) => `${v.status} ${v.runningStatus}`)));
+    cdp.on("ServiceWorker.workerErrorReported", (e: { errorMessage: { errorMessage: string } }) => states.push(e.errorMessage.errorMessage));
     await cdp.send("ServiceWorker.enable");
     const reg = await waitFor("the worker's registration", () => regs.find((r) => r.scopeURL === `${server.origin}/` && !r.isDeleted));
     const deliver = () => cdp.send("ServiceWorker.deliverPushMessage", { origin: server.origin, registrationId: reg.registrationId, data: JSON.stringify({ v: 1, k: "turn", room: run.roomId, name: run.roomName }) });
     try {
       await setHidden(pat, true);
       await deliver();
-      const shown = await waitFor("the notification", async () => ((await notifications(pat)).length > 0 ? notifications(pat) : null));
+      // Red now and then on CI's machines alone, with nothing said of how far the push came, so its message says that.
+      const shown = await waitFor("the notification", async () => ((await notifications(pat)).length > 0 ? notifications(pat) : null)).catch(async (e: Error) => {
+        throw new Error(`${e.message}. Pushed to ${reg.registrationId} of ${regs.map((r) => `${r.registrationId}${r.isDeleted ? " (deleted)" : ""}`).join(", ")}. The worker: ${states.join(", ")}. One shown by hand: ${await shownByHand()}`);
+      });
       assert.deepEqual(shown, [{ title: "Your turn", body: run.roomName, tag: `turn:${run.roomId}`, data: { room: run.roomId } }]);
       await new Promise((resolve) => setTimeout(resolve, 1_000));
       assert.equal((await notifications(pat)).length, 1, "a hidden page leaves it");
