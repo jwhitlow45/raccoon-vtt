@@ -83,7 +83,7 @@ export type EditHost = {
 type Own = {
   edit: KeptEdit;
   /** The newest version the device took, null for none. */
-  stored: KeptEdit | null;
+  stored: Stored | null;
   /** Its op's number until the answer, null for none and for one too old to be sent. */
   n: number | null;
   tries: number;
@@ -98,8 +98,15 @@ type Own = {
   instead: Settled[];
 };
 
-/** An edit that was settled, and for another window's its entry as it stood then. */
-type Settled = { id: string; text: string | undefined };
+/**
+ * A version of an edit on the device. Each has an entry of its own, and the
+ * newest is the edit: a window writes the next before the last one goes, so
+ * another that settles the last one takes away nothing it never saw.
+ */
+type Stored = { readonly edit: KeptEdit; readonly rev: number };
+
+/** An edit that was settled, up to the version that was seen by then. */
+type Settled = { id: string; upTo: number };
 
 /** Where the device keeps a member's edits, and how the member's windows on it reach each other. */
 export type Place = { prefix: string; storage: DeviceStorage; post(message: WindowMessage): void };
@@ -110,8 +117,8 @@ export type KeptEdits = {
   readonly store: StoreApi<{ edits: readonly KeptEdit[]; loose: ReadonlySet<string>; open: boolean }>;
   readonly me: string;
   readonly own: Map<string, Own>;
-  /** The device's edits of other windows, each with the entry it was read from, and the windows that gave no answer. */
-  others: readonly { edit: KeptEdit; text: string }[];
+  /** The device's edits of other windows, and the windows that gave no answer. */
+  others: readonly Stored[];
   readonly closed: Set<string>;
   readonly awaited: Set<string>;
   readonly told: Set<string>;
@@ -146,7 +153,8 @@ const isEmpty = (parts: object): boolean => Object.keys(parts).length === 0;
 
 // ------------------------------------------------------------ the device
 
-const nameOf = (place: Place, id: string): string => `${place.prefix}${FORMAT}${id}`;
+const nameOf = (place: Place, id: string, rev: number | "" = ""): string => `${place.prefix}${FORMAT}${id}.${rev}`;
+const revOf = (name: string): number => Number(name.slice(name.lastIndexOf(".") + 1));
 
 function parsed(text: string | null): KeptEdit | null {
   try {
@@ -159,52 +167,66 @@ function parsed(text: string | null): KeptEdit | null {
   }
 }
 
-function store({ place }: KeptEdits, edit: KeptEdit): boolean {
-  if (!place) return false;
+function store(kept: KeptEdits, own: Own): void {
+  const { place } = kept;
+  const { edit, stored } = own;
+  if (!place) return;
   try {
-    const [name, text] = [nameOf(place, edit.id), JSON.stringify(edit)];
-    const rest = entriesOf(place.storage, place.prefix).reduce((n, key) => n + (key === name ? 0 : (place.storage.getItem(key) ?? "").length), 0);
-    if (rest + text.length > MOST_KEPT) return false;
-    place.storage.setItem(name, text);
-    return true;
+    const [versions, text] = [nameOf(place, edit.id), JSON.stringify(edit)];
+    const rest = entriesOf(place.storage, place.prefix).reduce((n, key) => n + (key.startsWith(versions) ? 0 : (place.storage.getItem(key) ?? "").length), 0);
+    if (rest + text.length > MOST_KEPT) return;
+    const next = { edit, rev: (stored?.rev ?? 0) + 1 };
+    place.storage.setItem(nameOf(place, edit.id, next.rev), text);
+    // One that another window settled by now is not put back, and this page hears of that in `look`.
+    if (settledElsewhere(kept, own)) return place.storage.removeItem(nameOf(place, edit.id, next.rev));
+    own.stored = next;
+    if (stored) place.storage.removeItem(nameOf(place, edit.id, stored.rev));
   } catch {
     // Storage is blocked or full: the page holds it all the same, and holds its own reload for it (Unsaved.tsx).
-    return false;
   }
 }
 
 /** Whether another window settled it, or the device forgot it, since it was stored. */
-function settledElsewhere({ place }: KeptEdits, own: Own): boolean {
+function settledElsewhere({ place }: KeptEdits, { stored }: Own): boolean {
   try {
-    return place !== null && own.stored !== null && place.storage.getItem(nameOf(place, own.stored.id)) === null;
+    return place !== null && stored !== null && place.storage.getItem(nameOf(place, stored.edit.id, stored.rev)) === null;
   } catch {
     return false;
   }
 }
 
-const settledNow = (kept: KeptEdits, id: string): Settled => ({ id, text: kept.others.find((e) => e.edit.id === id)?.text });
+const settledNow = (kept: KeptEdits, id: string): Settled => ({ id, upTo: kept.others.find((e) => e.edit.id === id)?.rev ?? Infinity });
 
-function remove(kept: KeptEdits, { id, text: then }: Settled): void {
+function remove(kept: KeptEdits, { id, upTo }: Settled): void {
   kept.own.delete(id);
   kept.others = kept.others.filter((e) => e.edit.id !== id);
   // A window that wakes may have typed on since. What it wrote then was not settled here.
-  if (kept.place) dropEntries(kept.place.storage, nameOf(kept.place, id), (text) => then === undefined || text === then);
+  if (kept.place) dropVersions(kept.place.storage, nameOf(kept.place, id), upTo);
+}
+
+/** The oldest first, so that what another window meets of it at any moment is its newest version. */
+function dropVersions(storage: DeviceStorage, versions: string, upTo: number): void {
+  try {
+    const gone = entriesOf(storage, versions).filter((name) => revOf(name) <= upTo);
+    for (const name of gone.sort((a, b) => revOf(a) - revOf(b))) storage.removeItem(name);
+  } catch {
+    // Storage that is blocked keeps nothing.
+  }
 }
 
 /** Stores what the device does not have yet, and shows it all as it is by now. The words that told of what asks no more go. */
 function publish(kept: KeptEdits, host: EditHost): void {
   // One that an earlier one stands for is gone by its turn.
   for (const o of kept.own.values()) {
-    // One that another window settled is not put back, and this page hears of that in `look`.
-    if (o.stored !== o.edit && !settledElsewhere(kept, o) && store(kept, o.edit)) o.stored = o.edit;
-    if (o.stored === o.edit) for (const edit of o.instead.splice(0)) remove(kept, edit);
+    if (o.stored?.edit !== o.edit) store(kept, o);
+    if (o.stored?.edit === o.edit) for (const edit of o.instead.splice(0)) remove(kept, edit);
   }
   const left = [...kept.own.values()];
   const replaced = new Set(left.flatMap((o) => o.instead.map((e) => e.id)));
   const theirs = kept.others.flatMap(({ edit: e }) => (!kept.closed.has(e.by) ? [] : e.sent ? { ...e, sent: null, why: CLOSED } : e));
   const edits = [...left.map((o) => o.edit), ...theirs].filter((e) => !replaced.has(e.id));
   const asked = unsavedOf(kept.store.getState().edits);
-  kept.store.setState({ edits, loose: new Set(left.filter((o) => o.stored !== o.edit).map((o) => o.edit.id)) });
+  kept.store.setState({ edits, loose: new Set(left.filter((o) => o.stored?.edit !== o.edit).map((o) => o.edit.id)) });
   for (const edit of asked) if (!edits.some((e) => e.id === edit.id && e.sent === null)) hush(kept, host, edit);
 }
 
@@ -454,11 +476,12 @@ export function look(kept: KeptEdits, host: EditHost): void {
   if (!place) return;
   for (const own of [...kept.own.values()]) if (settledElsewhere(kept, own)) settled(kept, host, own);
   try {
-    kept.others = entriesOf(place.storage, place.prefix + FORMAT).flatMap((key) => {
-      const text = place.storage.getItem(key);
-      const edit = parsed(text);
-      return edit && edit.by !== kept.me ? { edit, text: text! } : [];
-    });
+    const newest = new Map<string, Stored>();
+    for (const name of entriesOf(place.storage, place.prefix + FORMAT)) {
+      const [edit, rev] = [parsed(place.storage.getItem(name)), revOf(name)];
+      if (edit && edit.by !== kept.me && rev > (newest.get(edit.id)?.rev ?? 0)) newest.set(edit.id, { edit, rev });
+    }
+    kept.others = [...newest.values()];
   } catch {
     // Storage that is blocked keeps nothing.
   }
@@ -473,7 +496,7 @@ export function look(kept: KeptEdits, host: EditHost): void {
 export function judge(kept: KeptEdits, host: EditHost): void {
   const room = host.room.getState().confirmed;
   if (!room) return;
-  const landed = ({ edit }: KeptEdits["others"][number]) => kept.closed.has(edit.by) && arrived(room, edit);
+  const landed = ({ edit }: Stored) => kept.closed.has(edit.by) && arrived(room, edit);
   if (kept.others.some(landed)) {
     kept.others = kept.others.map((e) => (landed(e) ? { ...e, edit: { ...restOf(e.edit), why: CLOSED } } : e));
     publish(kept, host);
@@ -494,9 +517,9 @@ function settled(kept: KeptEdits, host: EditHost, own: Own): void {
     host.actions.showOver?.(n, null);
     host.actions.takeBack?.(n);
   }
-  const newer = partsOf(edit.parts).filter(([part, { mine }]) => !samePart(stored!.parts[part]?.mine, mine));
+  const newer = partsOf(edit.parts).filter(([part, { mine }]) => !samePart(stored!.edit.parts[part]?.mine, mine));
   if (newer.length === 0) for (const save of saves) save.onEnd?.({ kind: "elsewhere" });
-  else ask(kept, host, { ...own, edit: { ...edit, id: uuidv7(), parts: partsFrom(newer.map(([part, { base, mine }]) => [part, { base: stored!.parts[part]?.mine ?? base, mine }])) }, stored: null, n: null, instead: [] }, EARLIER);
+  else ask(kept, host, { ...own, edit: { ...edit, id: uuidv7(), parts: partsFrom(newer.map(([part, { base, mine }]) => [part, { base: stored!.edit.parts[part]?.mine ?? base, mine }])) }, stored: null, n: null, instead: [] }, EARLIER);
 }
 
 /**
@@ -555,7 +578,7 @@ export function endKept(kept: KeptEdits, host: Pick<EditHost, "room">): void {
 export const unsavedOf = (edits: readonly KeptEdit[]): KeptEdit[] => edits.filter((e) => e.sent === null);
 
 /** How many unanswered ops of this page the device keeps, so that leaving the room loses nothing of them. */
-export const onDevice = (kept: KeptEdits): number => [...kept.own.values()].filter((o) => o.n !== null && o.stored === o.edit).length;
+export const onDevice = (kept: KeptEdits): number => [...kept.own.values()].filter((o) => o.n !== null && o.stored?.edit === o.edit).length;
 
 /** Whether the person may still save it, as this page knows the room. One made a player, or whose character went to someone else, may only copy it. */
 export function mayStillSave(room: EditRoom, you: Viewer | null, edit: Pick<KeptEdit, "target" | "parts" | "make">): boolean {

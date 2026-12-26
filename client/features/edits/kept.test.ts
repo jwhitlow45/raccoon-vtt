@@ -671,6 +671,51 @@ describe("two windows of one person", () => {
     }
   });
 
+  test("and what it writes in the very moment of that choice stays, whichever comes first", () => {
+    const typed = "one\ntwo\nthree\nfour\nfive";
+    // The one that wakes writes as the other takes the settled version away, or has just written as the other settles.
+    for (const hook of ["removes", "written"] as const) {
+      const server = new Server();
+      const device = new Device();
+      const [a, b] = [new Window(server, device), new Window(server, device)];
+      a.drop();
+      a.save("one\ntwo\nthree\nfour");
+      a.frozen = true;
+      b.shows();
+      b.waited();
+      const [types, chooses] = [() => ((a.frozen = false), a.save(typed)), () => settle(b, "discard")];
+      device[hook] = hook === "removes" ? types : chooses;
+      if (hook === "removes") chooses();
+      else types();
+      a.look();
+      assert.deepEqual([mineOf(device.edits()), loose(a)], [[typed], 0], hook);
+      if (hook === "written") settle(a, "mine");
+      a.connect();
+      a.answerAll();
+      assert.deepEqual([server.notes(), device.items.size], [hook === "removes" ? typed : "one\ntwo\nthree\nfive", 0], hook);
+    }
+  });
+
+  test("one that ended with two versions on the device leaves the newer, and that is the last to go", () => {
+    const device = new Device();
+    const [a, b] = [new Window(new Server(), device), new Window(new Server(), device)];
+    a.drop();
+    a.save("first");
+    const first = [...device.items][0]!;
+    a.save("second");
+    device.items.set(...first);
+    a.close();
+    b.shows();
+    b.waited();
+    assert.deepEqual(mineOf(b.unsaved()), ["second"]);
+    let then: unknown;
+    device.removes = () => (then = mineOf(device.edits()));
+    settle(b, "discard");
+    assert.deepEqual([then, mineOf(device.edits()), device.items.size], [["second"], [], 0]);
+    b.look();
+    assert.deepEqual(b.unsaved(), []);
+  });
+
   test("a device that takes nothing leaves it on the page, which says so of each, and takes it once it can", () => {
     const server = new Server();
     const w = new Window(server);
@@ -759,6 +804,18 @@ describe("whose it is, and how long this device keeps it", () => {
       w.answerAll();
       assert.deepEqual([w.server.notes(), loose(w)], ["one\ntwo\nthree, mine", 0]);
     }
+  });
+
+  test("the version before counts for nothing beside the next, and stays where that finds no room", () => {
+    const w = new Window(new Server());
+    w.drop();
+    w.device.items.set(`${placeOfEdits("r1", DM.memberId)}v2.old`, "x".repeat(MOST_KEPT - 14_000));
+    w.save("a".repeat(MOST));
+    w.save("b".repeat(MOST));
+    assert.deepEqual([loose(w), mineOf(w.device.edits())], [0, ["b".repeat(MOST)]]);
+    w.device.full = true;
+    w.save("c");
+    assert.deepEqual([loose(w), mineOf(w.device.edits())], [1, ["b".repeat(MOST)]]);
   });
 
   test("who may no longer change it can copy it, and it is never sent again by itself", () => {

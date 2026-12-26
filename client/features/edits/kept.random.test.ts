@@ -64,7 +64,7 @@ const HOUR = 60 * 60_000;
 
 mock.timers.enable({ apis: ["Date"], now: START });
 
-const met = { joined: 0, chose: 0, exposed: 0, undone: 0, woke: 0, lost: 0, expired: 0, topped: 0, gone: 0, made: 0, vanished: 0, loose: 0, fresh: 0, renamed: 0, late: 0 };
+const met = { joined: 0, chose: 0, exposed: 0, undone: 0, woke: 0, lost: 0, expired: 0, topped: 0, gone: 0, made: 0, vanished: 0, loose: 0, fresh: 0, renamed: 0, late: 0, midst: 0 };
 
 class World {
   readonly server = new Server();
@@ -507,8 +507,15 @@ class World {
       }
       w.frozen = !w.frozen;
       const other = this.windows.find((x) => x !== w && x.who === w.who);
+      const more: Step = [0, step[1], a + 1, b + 2];
       if (!w.frozen) {
         met.woke++;
+        // It writes before it hears of anything, and as its words are on the device the other one settles what it knew.
+        if (a % 5 === 0 && other && !other.frozen) {
+          w.device.written = () => void (met.midst++, other.look(), this.settle(other, [0, 0, 0, a % 4]));
+          this.open(w, more), this.type(w, more), this.save(w);
+          w.device.written = null;
+        }
         if (b % 2) w.hear();
         w.shows();
         this.behind.delete(w);
@@ -516,9 +523,19 @@ class World {
       // The person takes up the other window, which finds this one silent.
       if (w.frozen && other && !other.frozen && b % 3 > 0) {
         other.shows();
+        // Or it wakes and is typed in just as the other one takes an entry away.
+        if (a % 3 === 0) {
+          w.device.removes = () => {
+            met.midst++;
+            w.frozen = false;
+            this.open(w, more), this.type(w, more), this.save(w);
+          };
+        }
         other.waited();
         this.behind.delete(other);
         if (b % 3 === 1) this.settle(other, step);
+        w.device.removes = null;
+        if (!w.frozen) w.shows(), this.behind.delete(w);
       }
       return w.frozen ? "sleeps" : "wakes";
     }
