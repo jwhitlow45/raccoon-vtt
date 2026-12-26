@@ -59,6 +59,10 @@ export type { NoticeTone } from "./tones.ts";
  * over the toolbar. Cut or opened, all of it is one box that scrolls in
  * NOTICE_ROOM, since a cap on the words alone cannot know how many rows
  * the buttons take. More stays where it was as it turns to Less.
+ *
+ * `moreIfCut` leaves More out there while the words are whole without it. A
+ * phone held sideways with a card open has two lines for "Players can't see
+ * any of Crypt yet: nothing is revealed." only in More's own room.
  */
 export function Notice(props: {
   tone?: NoticeTone;
@@ -69,6 +73,7 @@ export function Notice(props: {
   compact?: boolean;
   lead?: ReactNode;
   wraps?: boolean;
+  moreIfCut?: boolean;
   children: ReactNode;
   style?: CSSProperties;
 }) {
@@ -118,7 +123,7 @@ export function Notice(props: {
       {whole ? (
         <div style={{ ...WHOLE_LINE, alignItems: cut ? "center" : "flex-start" }}>
           <div style={cut ? WHOLE_CUT : WHOLE_WORDS}>{props.children}</div>
-          {toggle}
+          {props.moreIfCut ? <IfCut opened={opened}>{toggle}</IfCut> : toggle}
         </div>
       ) : cut && props.lead !== undefined ? (
         // Two lines at most: the rest wraps to a third, out of sight, where the lead fills both.
@@ -144,6 +149,31 @@ export function Notice(props: {
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** Holds More, and shows it while the words before it are cut without it. It stays while the words are opened and while it has the focus. */
+function IfCut(props: { opened: boolean; children: ReactNode }) {
+  const { opened } = props;
+  const box = useRef<HTMLSpanElement>(null);
+  // After every draw, since the words may be others, and as their room changes. Measured with More away, or the room it takes would keep it here.
+  useLayoutEffect(() => {
+    const el = box.current!;
+    const words = el.previousElementSibling!;
+    const measure = () => {
+      if (opened || el.contains(document.activeElement)) return;
+      el.style.display = "none";
+      if (words.scrollHeight > words.clientHeight + 1) el.style.display = "flex";
+    };
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(el.parentElement!);
+    return () => watch.disconnect();
+  });
+  return (
+    <span ref={box} style={{ flex: "none", display: "flex" }}>
+      {props.children}
+    </span>
   );
 }
 
@@ -189,8 +219,8 @@ const OPENED: CSSProperties = { flex: `1 1 ${OPENED_MIN}`, minWidth: 0, overflow
 export const NOTICE_LINE = theme.touch + 2 * theme.space(1) + 2 * theme.line.border;
 /** A whole notice's room, and at least its first line's. At the top, so the buttons stay where they are as More makes the words taller. */
 const WHOLE: CSSProperties = { alignItems: "flex-start", maxHeight: `max(${NOTICE_LINE}px, var(${NOTICE_ROOM}, 100vh))`, overflowY: "auto" };
-/** The words with More. 13em is More, the gap and 8em of words: "Only you see Crypt", or a like start, before the action goes under them. */
-const WHOLE_LINE: CSSProperties = { display: "flex", gap: theme.space(2), flex: "1 1 13em", minWidth: 0 };
+/** The words with More. 13em is More, the gap and 8em of words: "Only you see Crypt", or a like start, before the action goes under them. As high as the buttons without More too, so the words stand level with them. */
+const WHOLE_LINE: CSSProperties = { display: "flex", gap: theme.space(2), flex: "1 1 13em", minWidth: 0, minHeight: theme.touch };
 /** Fewer than three lines stand level with the buttons, in both forms. */
 const WHOLE_WORDS: CSSProperties = { flex: 1, minWidth: 0, minHeight: theme.touch, display: "flex", flexDirection: "column", justifyContent: "center", overflowWrap: "anywhere" };
 const WHOLE_CUT: CSSProperties = { flex: 1, minWidth: 0, display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 2, overflow: "hidden" };

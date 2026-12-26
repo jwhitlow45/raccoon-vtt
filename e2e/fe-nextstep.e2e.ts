@@ -1065,6 +1065,34 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
         await shots.take(dm, `fe-notices-black-dm-${at}`);
       }
       assert.deepEqual(off, []);
+
+      // Held sideways, the words stand whole in the room More would take. Where they do not, More reads them out.
+      await ops.send({ t: "scene.update", sceneId: vault, patch: { vision: { on: false, light: "dark" } } });
+      for (const [name, cut] of [["Mill yard by night", false], ["The Sunken Halls of the Forgotten Kings of Mill Hill", true]] as const) {
+        await ops.send({ t: "scene.update", sceneId: vault, patch: { name } });
+        await dmAt({ width: 844, height: 390 }, 1);
+        await dm.locator('[data-rvtt-black-map="reveal"]').filter({ visible: true }).waitFor();
+        await sleep(300);
+        const last = () =>
+          told.getByText("nothing is revealed.").evaluate((el) => {
+            const { clientHeight, scrollHeight } = el.parentElement!;
+            return scrollHeight <= clientHeight + 1;
+          });
+        assert.equal(await last(), !cut, `${name}: whether the last words show`);
+        assert.deepEqual((await names()).slice(0, -2), cut ? ["More"] : [], name);
+        const middle = async (of: Locator) => {
+          const box = (await of.boundingBox())!;
+          return box.y + box.height / 2;
+        };
+        const [words, button] = [await middle(told.getByText("nothing is revealed.").locator("..")), await middle(told.getByRole("button", { name: "Not now", exact: true }))];
+        assert.ok(Math.abs(words - button) <= 1, `${name}: the words' middle is at ${words} and the buttons' at ${button}`);
+        await shots.take(dm, `fe-notices-black-dm-sideways${cut ? "-cut" : ""}`);
+        if (!cut) continue;
+        await told.getByRole("button", { name: "More", exact: true }).click();
+        await told.getByRole("button", { name: "Less", exact: true }).waitFor();
+        assert.equal(await last(), true, "opened, they all show");
+      }
+      await ops.send({ t: "scene.update", sceneId: vault, patch: { name: "Vault", vision: { on: true, light: "dark" } } });
       await dmAt(DESK, 1);
       await told.getByRole("button", { name: "Open Fog and vision", exact: true }).click();
       await dm.locator('[data-search="scenes.players"]').first().waitFor();

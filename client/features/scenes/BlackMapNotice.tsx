@@ -151,7 +151,7 @@ export function BlackMapBox(props: { reason: BlackReason; words: ReturnType<type
   );
   return (
     <div ref={root} data-rvtt-black-map={reason} style={{ ...RING_INSIDE, pointerEvents: "auto", width: "100%", maxWidth: theme.layout.notice, minWidth: 0 }}>
-      <Notice float wraps compact={compact} action={compact ? [go, <span key="leave" style={ONE_LINE}>{leave}</span>] : undefined}>
+      <Notice float wraps moreIfCut compact={compact} action={compact ? [go, <span key="leave" style={ONE_LINE}>{leave}</span>] : undefined}>
         {compact ? (
           said
         ) : (
