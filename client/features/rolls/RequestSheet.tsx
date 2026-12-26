@@ -196,11 +196,16 @@ export function RequestSheet(props: { from: AskFrom; onClose(): void }) {
             </div>
             {/* A save's DC is the effect's (SRD 5.2.1 page 7), so only checks get the typical ones (page 6). A save has the ones this device sent last instead (docs/design/design-v1-qol.md 3, Q9). */}
             {typical ? (
+              // Six in one line, else three over three, so that none stands alone on a phone with larger text.
               <Line dense label="Typical DCs">
-                {typical.map((t) => (
-                  <FillIn key={t.dc} aria-label={`${t.dc}, ${t.name}`} title={t.name} onClick={() => set({ dc: String(t.dc) })}>
-                    {String(t.dc)}
-                  </FillIn>
+                {[typical.slice(0, 3), typical.slice(3)].map((half) => (
+                  <Line key={half[0]!.dc} dense>
+                    {half.map((t) => (
+                      <FillIn key={t.dc} aria-label={`${t.dc}, ${t.name}`} title={t.name} onClick={() => set({ dc: String(t.dc) })}>
+                        {String(t.dc)}
+                      </FillIn>
+                    ))}
+                  </Line>
                 ))}
               </Line>
             ) : saveDcs ? (
@@ -235,7 +240,8 @@ export function RequestSheet(props: { from: AskFrom; onClose(): void }) {
                 <span>{status}</span>
               )}
             </div>
-            <div style={{ flex: "1 1 150px", minWidth: 0 }}>
+            {/* In 160 px and less a row of actions stands as a column (globals.css, rvtt-actions). At 168 px Cancel and Send stay side by side, beside the status on a 390 px phone and under it on a smaller one. */}
+            <div style={{ flex: "1 1 168px", minWidth: "min(100%, 168px)" }}>
               <ActionRow
                 leave={<Leave onClick={close}>{sending ? "Close" : "Cancel"}</Leave>}
                 main={
