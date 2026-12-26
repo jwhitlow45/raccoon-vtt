@@ -48,7 +48,7 @@ const { RechargeCard } = await import("../encounter/RechargeCard.tsx");
 const { CombatUses } = await import("../combat/CombatUses.tsx");
 const { OptionsList } = await import("../dice/RollOptions.tsx");
 const { creatureRolls } = await import("../dice/creature.ts");
-const { requestRollSource } = await import("./card.ts");
+const { NO_INPUTS, requestRollSource } = await import("./card.ts");
 
 function fixture() {
   const state = room({ characters: { hero: character("hero", {
@@ -422,19 +422,34 @@ test("an ordinary tracker tap keeps its base roll path when menu validation is s
   assert.equal(f.sent[0]?.t, "dice.roll");
 });
 
-test("a card that needs the bonus typed says what bears on the roll after it, so a player who throws their own dice reads it", () => {
-  const read = (effects = true) => {
+/** The words over an asked card's controls, those that only hold their room apart. */
+function overControls(html: string): { shown: string[]; held: string[] } {
+  const at = html.indexOf("data-answer");
+  assert.ok(at > 0, "the card draws its answer");
+  const spans = [...html.slice(at).matchAll(/<span([^>]*)>([^<]*)<\/span>/g)].filter(([, attrs, words]) => words && /grid-area/.test(attrs!));
+  const words = (held: boolean) => spans.filter(([, attrs]) => /visibility:hidden/.test(attrs!) === held).map((m) => m[2]!);
+  return { shown: words(false), held: words(true) };
+}
+
+test("a card says what bears on the roll after why Roll waits, so a player who throws their own dice reads it", () => {
+  const read = (more: { effects?: boolean; stats?: boolean; total?: string } = {}) => {
     const state = fixture();
-    state.characters.hero!.stats = undefined;
-    if (!effects) state.characters.hero!.actor.effects = [];
+    if (more.stats !== true) state.characters.hero!.stats = undefined;
+    if (more.effects === false) state.characters.hero!.actor.effects = [];
     const request = ask();
     request.test = { kind: "save", choices: [{ ability: "dex" }] };
     state.rolls[request.id] = request;
-    const { html } = provide(state, player(request), "open", P1);
-    const at = html.indexOf("data-answer");
-    assert.ok(at > 0, "the card draws its answer");
-    return [...html.slice(at).matchAll(/<span([^>]*)>([^<]*)<\/span>/g)].filter(([, attrs, words]) => words && /grid-area/.test(attrs!) && !/visibility:hidden/.test(attrs!)).map((m) => m[2]);
+    const target = request.targets[0]!;
+    const drafts = new Map<string, AnswerDraft>();
+    if (more.total !== undefined) drafts.set(draftKey(request.id, target), { text: more.total, choice: 0, base: answerKey(target), inputs: NO_INPUTS });
+    return overControls(provide(state, player(request, drafts), "open", P1).html);
   };
-  assert.deepEqual(read(), ["Type your bonus first, such as +5 or 0. Rolls 1d20 with Disadvantage (Restrained)."]);
-  assert.deepEqual(read(false), ["Type your bonus first, such as +5 or 0."], "nothing more to say");
+  assert.deepEqual(read().shown, ["Type your bonus first, such as +5 or 0. Rolls 1d20 with Disadvantage (Restrained)."]);
+  assert.deepEqual(read({ effects: false }).shown, ["Type your bonus first, such as +5 or 0."], "nothing more to say");
+
+  const bears = "Rolls 1d20+4 with Disadvantage (Restrained).";
+  const waits = `Clear the total to roll instead. ${bears}`;
+  assert.deepEqual(read({ stats: true }), { shown: [bears], held: [waits] }, "the longer line has its room before the first digit");
+  assert.deepEqual(read({ stats: true, total: "14" }), { shown: [waits], held: [bears, waits] });
+  assert.deepEqual(read({ stats: true, effects: false, total: "14" }).shown, ["Clear the total to roll instead."]);
 });

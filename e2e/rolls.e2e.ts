@@ -654,18 +654,19 @@ describe("raccoon-vtt roll requests on phones", { timeout: 300_000 }, () => {
     await roll.waitFor();
     await c.getByText("Rolls 1d20+5 with Disadvantage (Restrained).", { exact: true }).waitFor();
     await c.getByRole("radio", { name: "Adv, Advantage", exact: true }).tap();
-    await c.getByText("Rolls 1d20+5: Advantage and Restrained cancel.").waitFor();
+    await c.getByText("Rolls 1d20+5: Advantage and Restrained cancel.", { exact: true }).waitFor();
     await shots.take(player, "rolls-card-restrained-adv");
     await c.getByLabel("Total Thorn rolled").fill("9");
     assert.equal(await roll.isDisabled(), true, "Clear the total to roll instead");
-    await c.getByText(/^Clear the total to roll instead\./).filter({ visible: true }).waitFor();
+    // What bears on the roll stays in view beside it, for a player who throws their own dice.
+    await c.getByText("Clear the total to roll instead. Rolls 1d20+5: Advantage and Restrained cancel.", { exact: true }).filter({ visible: true }).waitFor();
     await c.getByLabel("Total Thorn rolled").fill("");
 
     // Stunned fails a Dexterity save whatever the roll: its Fail comes first.
     await ops.send({ t: "actor.effect.remove", target: { characterId: run.thornCharId }, effectId: namedId("fx-restrained") });
     await ops.send({ t: "actor.effect.add", target: { characterId: run.thornCharId }, effect: { id: namedId("fx-stunned"), key: "stunned" } });
     await c.getByRole("button", { name: "Fail (Stunned)" }).waitFor();
-    await c.getByText(/Stunned: this save fails whatever the roll\./).waitFor();
+    await c.getByText(/^Stunned: this save fails whatever the roll\./).waitFor();
     await shots.take(player, "rolls-card-fail-stunned");
 
     // The DM rolls the waiting creature from the live card: its Fail is recorded with the total.
