@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { Button } from "../../client/components/Button.tsx";
-import { TurnOn } from "../../client/components/kinds/index.ts";
+import { Act, Open, TurnOn } from "../../client/components/kinds/index.ts";
 import { QrCode } from "../../client/components/QrCode.tsx";
 import { theme } from "../../client/lib/theme.ts";
 import { WORDS, type Platform, type RaccoonLocal, type SupervisorStatus } from "../contract.ts";
-import { Card, Help, useAction } from "./ui.tsx";
+import { Card, Help, useAction, WAITS } from "./ui.tsx";
 import { canReconfigure, failureText, notWorkingLines, playersView, restoring, switchBusy } from "./view.ts";
 
 /** Players join at (design 9, item 2): the address, Copy, the QR code, the switch, the device count and Not working?. */
@@ -36,15 +35,15 @@ export function PlayersSection(props: { sup: SupervisorStatus; platform: Platfor
               {view.address}
             </p>
             <div>
-              <Button size="sm" aria-live="polite" onClick={copy}>
+              <Act icon="copy" faces={COPY} aria-live="polite" onClick={copy}>
                 {copied ? WORDS.players.copied : WORDS.players.copy}
-              </Button>
+              </Act>
             </div>
           </div>
           <QrCode value={view.address} size={144} label={WORDS.players.qrAlt(view.address)} />
         </div>
       ) : null}
-      <TurnOn help={view.note ?? undefined} on={sup.settings.networkPlay} busy={busy} busyWords={RESTARTING} disabled={restoring(sup) || (!canReconfigure(sup) && !busy)} onChange={(on) => void toggle.start(on)}>
+      <TurnOn help={view.note ?? undefined} on={sup.settings.networkPlay} busy={busy} busyWords={WAITS} disabled={restoring(sup) || (!canReconfigure(sup) && !busy)} onChange={(on) => void toggle.start(on)}>
         {WORDS.players.switch}
       </TurnOn>
       {toggle.error ? <Help role="alert" tone="danger">{toggle.error}</Help> : null}
@@ -52,9 +51,9 @@ export function PlayersSection(props: { sup: SupervisorStatus; platform: Platfor
       {view.awake ? <Help>{WORDS.players.awake}</Help> : null}
       <div style={{ display: "grid", gap: theme.space(2) }}>
         <div>
-          <Button size="sm" expanded={fold} aria-controls="not-working" onClick={() => setFold((f) => !f)}>
+          <Open open={fold} controls="not-working" onClick={() => setFold((f) => !f)}>
             {WORDS.notWorking.heading}
-          </Button>
+          </Open>
         </div>
         {fold ? (
           <div id="not-working" style={{ display: "grid", gap: theme.space(2) }}>
@@ -70,5 +69,4 @@ export function PlayersSection(props: { sup: SupervisorStatus; platform: Platfor
   );
 }
 
-/** Heard from the switch itself. The status line says what the restart is for, so these words stay fewer than its own. */
-const RESTARTING = "Restarting";
+const COPY = [{ icon: "copy", words: WORDS.players.copy }, { icon: "copy", words: WORDS.players.copied }] as const;

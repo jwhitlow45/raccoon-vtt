@@ -7,6 +7,7 @@ import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
 import { alignmentLines, measureAlignment } from "../../e2e/helpers/alignment.ts";
+import { pressSettled } from "../../e2e/helpers/pressAgain.ts";
 import { ERRORS, SCENARIO_NAMES } from "../window/scenarios.ts";
 import { WORDS } from "../contract.ts";
 import { TEST_PORTS } from "../runtime/testing/testPorts.ts";
@@ -90,7 +91,13 @@ async function open(ctx: BrowserContext, query: string, at?: Date): Promise<Page
 }
 
 const calls = (page: Page): Promise<{ method: string; args: unknown[] }[]> => page.evaluate("window.fakeBridge.calls") as Promise<{ method: string; args: unknown[] }[]>;
-const active = (page: Page): Promise<string> => page.evaluate("document.activeElement?.textContent ?? ''") as Promise<string>;
+/** The words of what has the focus, without the unseen copies a control keeps for the room of what else it may say. */
+const active = (page: Page): Promise<string> =>
+  page.evaluate(`(() => {
+    const el = document.activeElement?.cloneNode(true);
+    for (const copy of el?.querySelectorAll("[data-kept]") ?? []) copy.remove();
+    return el?.textContent ?? "";
+  })()`) as Promise<string>;
 const text = async (page: Page): Promise<string> => (await page.locator("main").innerText()).replace(/\s+/g, " ");
 
 function shot(page: Page, name: string): Promise<unknown> {
@@ -317,6 +324,7 @@ describe("the desktop window page", { timeout: 900_000 }, () => {
     assert.equal((await calls(page)).filter((c) => c.method === "newDmLink").length, 0);
     await link.click();
     await page.evaluate("window.fakeBridge.hold('newDmLink')");
+    await pressSettled();
     await page.getByRole("button", { name: "Make link" }).click();
     await page.getByRole("button", { name: "New DM link, The Sunken Library" }).and(page.locator("[aria-busy=true]")).waitFor();
     await page.evaluate("window.fakeBridge.release('newDmLink')");
@@ -396,6 +404,7 @@ describe("the desktop window page", { timeout: 900_000 }, () => {
     await page.getByText("The backup failed: the disk is full.").waitFor();
     await page.evaluate("window.fakeBridge.fail('restore', { error: 'noSpace', bytes: 1400000000 })");
     await page.getByRole("button", { name: /^Restore, / }).first().click();
+    await pressSettled();
     await page.getByRole("button", { name: "Restore", exact: true }).click();
     await page.getByText("Not enough free disk space to restore safely. Free at least 1.4 GB and try again.").waitFor();
     await ctx.close();
@@ -408,6 +417,7 @@ describe("the desktop window page", { timeout: 900_000 }, () => {
     const dialog = page.getByRole("dialog", { name: "Restore" });
     assert.ok((await dialog.innerText()).includes("Players are disconnected while it restores."));
     assert.equal(await active(page), "Cancel");
+    await pressSettled();
     await dialog.getByRole("button", { name: "Restore" }).click();
     for (const step of ["stopping", "images", "database", "starting"] as const) await page.getByText(WORDS.backups.steps[step]).first().waitFor();
     const body = await text(page);
@@ -486,6 +496,7 @@ describe("the desktop window page", { timeout: 900_000 }, () => {
     await some.keyboard.press("Escape");
     assert.equal((await calls(some)).filter((c) => c.method === "quit").length, 0);
     await some.getByRole("button", { name: "Quit", exact: true }).click();
+    await pressSettled();
     await some.getByRole("dialog").getByRole("button", { name: "Quit" }).click();
     assert.equal((await calls(some)).filter((c) => c.method === "quit").length, 1);
     await ctx.close();
@@ -518,6 +529,7 @@ describe("the desktop window page", { timeout: 900_000 }, () => {
     await backup.keyboard.press("Escape");
     assert.equal((await calls(backup)).filter((c) => c.method === "startWithoutBackup").length, 0);
     await backup.getByRole("button", { name: "Start without a backup" }).click();
+    await pressSettled();
     await ask.getByRole("button", { name: "Start anyway" }).click();
     await backup.getByText("Running").first().waitFor();
     assert.equal((await calls(backup)).filter((c) => c.method === "startWithoutBackup").length, 1);
@@ -527,6 +539,7 @@ describe("the desktop window page", { timeout: 900_000 }, () => {
     assert.deepEqual((await calls(guard)).filter((c) => c.method === "copyText").map((c) => c.args), [["/run/user/1000/raccoonvtt-guard-3f9a"]]);
     await guard.getByRole("button", { name: "Delete it and start" }).click();
     assert.equal((await calls(guard)).filter((c) => c.method === "deleteGuard").length, 0);
+    await pressSettled();
     await guard.getByRole("dialog").getByRole("button", { name: "Delete it and start" }).click();
     await guard.getByRole("alert").waitFor({ state: "detached" });
     assert.equal((await calls(guard)).filter((c) => c.method === "deleteGuard").length, 1);
@@ -546,7 +559,7 @@ describe("the desktop window page", { timeout: 900_000 }, () => {
     const ctx = await context({ width: 440, height: 500 });
     const page = await open(ctx, "scenario=error-newerData");
     await page.getByRole("button", { name: "Restore a backup" }).click();
-    await page.waitForFunction(`document.activeElement?.textContent === "Restore"`);
+    await page.waitForFunction(`document.activeElement?.getAttribute("aria-label")?.startsWith("Restore, ")`);
     await ctx.close();
   });
 

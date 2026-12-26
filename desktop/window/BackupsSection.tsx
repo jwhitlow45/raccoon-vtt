@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { Button } from "../../client/components/Button.tsx";
+import { Act, Acts } from "../../client/components/kinds/index.ts";
 import { Loading } from "../../client/components/Loading.tsx";
 import { theme } from "../../client/lib/theme.ts";
 import { WORDS, type BackupSummary, type RaccoonLocal, type SupervisorStatus } from "../contract.ts";
 import { formatDate, formatWhen } from "./format.ts";
-import { ButtonRow, Card, Confirm, Help, useAction } from "./ui.tsx";
+import { Card, Confirm, Help, useAction } from "./ui.tsx";
 import { backupKindLabel, failureText, restorable, restoring } from "./view.ts";
 
 /** Backups (design 8.2, 8.3 and 9, item 5): the last one, Back up now, the list with Restore each, and the folder. */
@@ -47,11 +47,11 @@ export function BackupsSection(props: { sup: SupervisorStatus; bridge: RaccoonLo
   return (
     <Card id="backups" title={WORDS.backups.heading}>
       <Help>{sup.lastBackup ? WORDS.backups.last(formatWhen(sup.lastBackup, props.now)) : WORDS.backups.none}</Help>
-      <ButtonRow>
-        <Button disabled={blocked} busy={backingUp} onClick={() => void backUp.start()} aria-describedby={blocked ? "backups-blocked" : undefined}>
+      <Acts>
+        <Act disabled={blocked} busy={backingUp} busyWords={WORDS.backups.backingUp} faces={BACK_UP} onClick={() => void backUp.start()} aria-describedby={blocked ? "backups-blocked" : undefined}>
           {backingUp ? WORDS.backups.backingUp : WORDS.backups.backUpNow}
-        </Button>
-      </ButtonRow>
+        </Act>
+      </Acts>
       {blocked ? <Help>{<span id="backups-blocked">{WORDS.notDuringRestore}</span>}</Help> : null}
       {backUp.error ? <Help role="alert" tone="danger">{backUp.error}</Help> : null}
       {listFailure ? <Help role="alert" tone="danger">{listFailure}</Help> : null}
@@ -74,25 +74,23 @@ export function BackupsSection(props: { sup: SupervisorStatus; bridge: RaccoonLo
                 <span style={{ fontSize: theme.font.input, fontWeight: theme.weight.strong, lineHeight: theme.leading.tight, overflowWrap: "anywhere" }}>{formatWhen(b.started, props.now)}</span>
                 <span style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>{backupKindLabel(b)}</span>
               </div>
-              <Button size="sm" disabled={blocked} busy={restore.busy && restoringName === b.name} aria-label={`${WORDS.backups.restore}, ${formatWhen(b.started, props.now)}`} onClick={() => (restore.busy ? undefined : setAsking(b))}>
+              <Act disabled={blocked} busy={restore.busy && restoringName === b.name} busyWords="Restoring" aria-label={`${WORDS.backups.restore}, ${formatWhen(b.started, props.now)}`} onClick={() => (restore.busy ? undefined : setAsking(b))}>
                 {WORDS.backups.restore}
-              </Button>
+              </Act>
             </li>
           ))}
         </ul>
       ) : null}
       {restore.error ? <Help role="alert" tone="danger">{restore.error}</Help> : null}
-      <ButtonRow>
-        <Button size="sm" onClick={() => void bridge.openFolder("backups")}>
-          {WORDS.backups.showFolder}
-        </Button>
-      </ButtonRow>
+      <Acts>
+        <Act onClick={() => void bridge.openFolder("backups")}>{WORDS.backups.showFolder}</Act>
+      </Acts>
       {asking ? (
         <Confirm
           name={WORDS.backups.restore}
           question={WORDS.backups.confirm(formatDate(asking.started, props.now))}
           confirm={WORDS.backups.restore}
-          danger
+          loses="bin"
           onCancel={() => setAsking(null)}
           onConfirm={() => {
             const backup = asking;
@@ -105,3 +103,5 @@ export function BackupsSection(props: { sup: SupervisorStatus; bridge: RaccoonLo
     </Card>
   );
 }
+
+const BACK_UP = [{ words: WORDS.backups.backUpNow }, { words: WORDS.backups.backingUp }] as const;

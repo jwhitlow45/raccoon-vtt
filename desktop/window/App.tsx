@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Button } from "../../client/components/Button.tsx";
+import { Main } from "../../client/components/kinds/index.ts";
 import { theme } from "../../client/lib/theme.ts";
 import { WORDS, type RaccoonLocal, type WindowState } from "../contract.ts";
 import { ClockNotice, UpdateBanner } from "./Banners.tsx";
@@ -59,10 +59,10 @@ export function App(props: { bridge: RaccoonLocal }) {
         {players ? <PlayersSection sup={sup} platform={state.shell.platform} bridge={bridge} /> : null}
         {sup && !error ? (
           <>
-            <div style={BOX}>
-              <Button ref={open} variant="primary" block disabled={!up} onClick={() => void bridge.openApp()}>
+            <div style={{ ...BOX, display: "grid" }}>
+              <Main ref={open} disabled={!up} onClick={() => void bridge.openApp()}>
                 {WORDS.openApp}
-              </Button>
+              </Main>
             </div>
             <RoomsSection sup={sup} bridge={bridge} now={now} />
           </>
@@ -77,7 +77,7 @@ export function App(props: { bridge: RaccoonLocal }) {
           question={WORDS.quit.confirm(devices)}
           confirm={WORDS.quit.quit}
           cancel={WORDS.quit.keepRunning}
-          danger
+          loses="door"
           onCancel={() => setQuitAsk(false)}
           onConfirm={() => {
             setQuitAsk(false);

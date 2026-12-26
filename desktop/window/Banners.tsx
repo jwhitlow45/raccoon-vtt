@@ -1,4 +1,4 @@
-import { Button } from "../../client/components/Button.tsx";
+import { Main } from "../../client/components/kinds/index.ts";
 import { Notice } from "../../client/components/Notice.tsx";
 import { WORDS, type RaccoonLocal, type ShellState } from "../contract.ts";
 import { theme } from "../../client/lib/theme.ts";
@@ -42,13 +42,13 @@ export function UpdateBanner(props: { shell: ShellState; bridge: RaccoonLocal })
       style={{ ...PAD, flexWrap: "wrap" }}
       action={
         update.install ? (
-          <Button size="sm" variant="primary" busy={install.busy} onClick={() => void install.start()}>
+          <Main busy={install.busy} busyWords="Installing" onClick={() => void install.start()}>
             {WORDS.updates.install}
-          </Button>
+          </Main>
         ) : (
-          <Button size="sm" variant="primary" busy={download.busy} onClick={() => void download.start()}>
+          <Main busy={download.busy} busyWords="Opening" onClick={() => void download.start()}>
             {WORDS.updates.download}
-          </Button>
+          </Main>
         )
       }
     >

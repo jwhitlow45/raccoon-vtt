@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { Button } from "../../client/components/Button.tsx";
+import { Act, Acts, Leave, Main } from "../../client/components/kinds/index.ts";
 import { Notice as NoticeBox } from "../../client/components/Notice.tsx";
 import { Icon } from "../../client/components/Icon.tsx";
 import { Spinner } from "../../client/components/Loading.tsx";
 import { theme } from "../../client/lib/theme.ts";
 import { WORDS, type AppError, type Notice, type SupervisorStatus, type WindowState } from "../contract.ts";
 import { formatDate } from "./format.ts";
-import { Help, ButtonRow, Confirm, Working, useAction, DID_NOT_ANSWER } from "./ui.tsx";
+import { Help, Confirm, Working, useAction, DID_NOT_ANSWER, WAITS } from "./ui.tsx";
 import { errorActions, errorSentence, RESTORE_STEP_ORDER, statusView, failureText } from "./view.ts";
 import type { RaccoonLocal } from "../contract.ts";
 
@@ -99,7 +99,7 @@ export function RestoreNotice(props: { notice: Notice | null; now: Date }) {
   if (!notice || notice.seq <= seen) return null;
   const { text, tone } = noticeText(notice, props.now);
   return (
-    <NoticeBox tone={tone} role="status" style={{ padding: theme.space(4) }} action={<Button size="sm" variant="quiet" onClick={() => setSeen(notice.seq)}>{DISMISS}</Button>}>
+    <NoticeBox tone={tone} role="status" style={{ padding: theme.space(4) }} action={<Leave onClick={() => setSeen(notice.seq)}>{DISMISS}</Leave>}>
       {text}
     </NoticeBox>
   );
@@ -167,25 +167,34 @@ function StopBody(props: { error: AppError; state: WindowState; bridge: RaccoonL
   return (
     <div role="alert" style={{ ...BOX, display: "grid", gap: theme.space(3), borderColor: theme.color.danger, background: theme.color.dangerFill }}>
       <p style={{ margin: 0, fontSize: theme.font.input, lineHeight: theme.leading.body, overflowWrap: "anywhere", userSelect: "text" }}>{errorSentence(props.state, error)}</p>
-      <ButtonRow>
-        {errorActions(error).map(({ action, label }) => (
-          <Button
-            key={action}
-            variant={action === "tryAgain" || action === "usePort" || action === "downloadLatest" ? "primary" : "secondary"}
-            busy={busy && (action === "tryAgain" || action === "usePort" || action === "downloadLatest")}
-            onClick={() => press(action)}
-          >
-            {action === "copyPath" && copied ? WORDS.players.copied : label}
-          </Button>
-        ))}
-      </ButtonRow>
+      <Acts>
+        {errorActions(error).map(({ action, label }) => {
+          if (action === "tryAgain" || action === "usePort" || action === "downloadLatest")
+            return (
+              <Main key={action} busy={busy} busyWords={WAITS} onClick={() => press(action)}>
+                {label}
+              </Main>
+            );
+          if (action === "copyPath")
+            return (
+              <Act key={action} icon="copy" faces={[{ icon: "copy", words: label }, { icon: "copy", words: WORDS.players.copied }]} onClick={() => press(action)}>
+                {copied ? WORDS.players.copied : label}
+              </Act>
+            );
+          return (
+            <Act key={action} onClick={() => press(action)}>
+              {label}
+            </Act>
+          );
+        })}
+      </Acts>
       {command.error || download.error ? <Help role="alert" tone="danger">{command.error ?? download.error ?? DID_NOT_ANSWER}</Help> : null}
       {confirm === "startWithoutBackup" ? (
         <Confirm
           name={WORDS.actions.startWithoutBackup}
           question={WORDS.confirmStartWithoutBackup}
           confirm={WORDS.actions.startAnyway}
-          danger
+          loses="bin"
           onCancel={() => setConfirm(null)}
           onConfirm={() => {
             setConfirm(null);
@@ -198,7 +207,7 @@ function StopBody(props: { error: AppError; state: WindowState; bridge: RaccoonL
           name={WORDS.actions.deleteGuard}
           question={WORDS.confirmDeleteGuard}
           confirm={WORDS.actions.deleteGuard}
-          danger
+          loses="bin"
           onCancel={() => setConfirm(null)}
           onConfirm={() => {
             setConfirm(null);

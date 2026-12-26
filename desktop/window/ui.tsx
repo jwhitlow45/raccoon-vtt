@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Button } from "../../client/components/Button.tsx";
 import { Dialog } from "../../client/components/Dialog.tsx";
+import { ActionRow, Leave, Main } from "../../client/components/kinds/index.ts";
+import { Answers } from "../../client/components/kinds/Remove.tsx";
+import type { RemoveSign } from "../../client/components/kinds/signs.ts";
 import { Spinner, useDelayed } from "../../client/components/Loading.tsx";
 import { theme } from "../../client/lib/theme.ts";
 import { WORDS } from "../contract.ts";
@@ -49,10 +51,8 @@ export function Help(props: { children: ReactNode; role?: "alert" | "status"; to
   );
 }
 
-/** Buttons that wrap as a row, each at its own width. */
-export function ButtonRow(props: { children: ReactNode; style?: CSSProperties }) {
-  return <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2), ...props.style }}>{props.children}</div>;
-}
+/** What a control says of its own wait. The status line says what the work is, so these are never its words again. */
+export const WAITS = "One moment";
 
 /**
  * A slow action (design 9, UI checklist). While it runs, `busy` is true and a
@@ -112,8 +112,13 @@ export function Working(props: { active: boolean; children: ReactNode; style?: C
  * A question with two buttons. Focus starts on the safe one (Cancel, Keep
  * running) and Escape cancels, which the dialog does itself. The question
  * carries no heading of its own, so the dialog keeps the words as written.
+ *
+ * `loses` is for an answer that costs something: it is red then, with the
+ * sign of what goes, and takes no tap for the first half second, as every
+ * red answer in the app.
  */
-export function Confirm(props: { name: string; question: string; confirm: string; cancel?: string; danger?: boolean; busy?: boolean; onConfirm(): void; onCancel(): void }) {
+export function Confirm(props: { name: string; question: string; confirm: string; cancel?: string; loses?: RemoveSign; onConfirm(): void; onCancel(): void }) {
+  const cancel = props.cancel ?? WORDS.actions.cancel;
   return (
     <Dialog
       title={props.name}
@@ -122,14 +127,13 @@ export function Confirm(props: { name: string; question: string; confirm: string
       width="sm"
       phone="sheet"
       footer={
-        <>
-          <Button autoFocus onClick={props.onCancel}>
-            {props.cancel ?? WORDS.actions.cancel}
-          </Button>
-          <Button variant={props.danger ? "danger" : "primary"} busy={props.busy} onClick={props.onConfirm}>
+        props.loses ? (
+          <Answers leaveFirst about={props.question} sign={props.loses} leave={cancel} onLeave={props.onCancel} onRemove={props.onConfirm}>
             {props.confirm}
-          </Button>
-        </>
+          </Answers>
+        ) : (
+          <ActionRow leave={<Leave autoFocus onClick={props.onCancel}>{cancel}</Leave>} main={<Main onClick={props.onConfirm}>{props.confirm}</Main>} />
+        )
       }
     >
       <p style={{ margin: 0, fontSize: theme.font.input, lineHeight: theme.leading.body, color: theme.color.text, overflowWrap: "anywhere" }}>

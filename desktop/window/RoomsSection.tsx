@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Button } from "../../client/components/Button.tsx";
+import { Act } from "../../client/components/kinds/index.ts";
 import { Loading } from "../../client/components/Loading.tsx";
 import { theme } from "../../client/lib/theme.ts";
 import { WORDS, type RaccoonLocal, type RoomSummary, type SupervisorStatus } from "../contract.ts";
@@ -120,9 +120,9 @@ export function RoomsSection(props: { sup: SupervisorStatus; bridge: RaccoonLoca
                 <span style={{ fontSize: theme.font.input, fontWeight: theme.weight.strong, lineHeight: theme.leading.tight, overflowWrap: "anywhere" }}>{room.name}</span>
                 {room.lastActiveAt ? <span style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>{WORDS.rooms.lastPlayed(formatRelative(room.lastActiveAt, props.now))}</span> : null}
               </div>
-              <Button size="sm" aria-label={`${WORDS.rooms.newDmLink}, ${room.name}`} busy={link.busy && linking === room.id} onClick={() => (link.busy ? undefined : (setOpened(false), setAsking(room)))}>
+              <Act aria-label={`${WORDS.rooms.newDmLink}, ${room.name}`} busy={link.busy && linking === room.id} busyWords="Making the link" onClick={() => (link.busy ? undefined : (setOpened(false), setAsking(room)))}>
                 {WORDS.rooms.newDmLink}
-              </Button>
+              </Act>
             </li>
           ))}
         </ul>
@@ -134,7 +134,7 @@ export function RoomsSection(props: { sup: SupervisorStatus; bridge: RaccoonLoca
           name={WORDS.rooms.newDmLink}
           question={WORDS.rooms.confirm(asking.name)}
           confirm={WORDS.rooms.makeLink}
-          danger
+          loses="link"
           onCancel={() => setAsking(null)}
           onConfirm={() => {
             const room = asking;

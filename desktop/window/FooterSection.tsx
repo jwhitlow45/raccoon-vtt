@@ -1,4 +1,4 @@
-import { Button } from "../../client/components/Button.tsx";
+import { Act, Go, Line } from "../../client/components/kinds/index.ts";
 import { theme } from "../../client/lib/theme.ts";
 import { BOX } from "./StatusSection.tsx";
 import { WORDS, type RaccoonLocal } from "../contract.ts";
@@ -7,13 +7,13 @@ import { WORDS, type RaccoonLocal } from "../contract.ts";
 export function Footer(props: { version: string; bridge: RaccoonLocal; onQuit(): void }) {
   return (
     <footer style={{ ...BOX, display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: theme.space(2) }}>
-      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(1), color: theme.color.textMuted, fontSize: theme.font.small }}>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: `${theme.space(1)}px ${theme.space(3)}px`, color: theme.color.textMuted, fontSize: theme.font.small }}>
         <span>{WORDS.footer.version(props.version)}</span>
-        <Button size="sm" onClick={() => void props.bridge.openSource()}>
-          {WORDS.footer.sourceCode}
-        </Button>
+        <Line>
+          <Go onClick={() => void props.bridge.openSource()}>{WORDS.footer.sourceCode}</Go>
+        </Line>
       </div>
-      <Button onClick={props.onQuit}>{WORDS.footer.quit}</Button>
+      <Act onClick={props.onQuit}>{WORDS.footer.quit}</Act>
     </footer>
   );
 }
