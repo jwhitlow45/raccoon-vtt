@@ -1,5 +1,6 @@
 import { Fragment, useContext, useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { SCROLL_FOR_MORE_PX, ScrollForMore } from "../ScrollForMore.tsx";
 import { GAPS, KIND_SIZES } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import { briefNoticesPx } from "../briefNotices.ts";
@@ -146,11 +147,15 @@ export function ActionRow(props: ({ main?: ReactElement; turn?: undefined } | { 
  * What must be `left` above a foot for it to stay in view, since with less it
  * would cover the form it belongs to, and the air `over` and `under` its
  * buttons. A card over the map is as low as the room beside what it is about,
- * so there the foot is closer and stays with less: the card's header and one
- * row.
+ * so there the foot is closer and stays with less: one row.
  */
 const IN_PAGE = { left: 200, over: theme.space(3), under: theme.space(3) };
-const IN_CARD = { left: 88, over: theme.space(2), under: theme.space(2) };
+const IN_CARD = { left: theme.touch, over: theme.space(2), under: theme.space(2) };
+
+/** What must be left above a card's foot for "Scroll for more" over it: the card's header and one row, clear of the cue's fade. */
+const CUE_LEFT = 2 * theme.touch + theme.space(2) + SCROLL_FOR_MORE_PX;
+/** No more than this out of view is the air over the foot, and nothing to scroll for. */
+const AIR = theme.space(2);
 
 /** What a Foot inside counts for nothing in, such as a part that folds while it is shut: the same as in globals.css. */
 const COUNTS_FOR_NOTHING = "[hidden], [popover]";
@@ -170,8 +175,9 @@ const underIt = (el: HTMLElement) => Number.parseFloat(getComputedStyle(el).padd
  * sends the row to the page's end.
  *
  * `card` is for a card over the map, such as a light's: its Done and its
- * Delete stand in view while the rest scrolls, where its header and one row
- * have room above them.
+ * Delete stand in view while the rest scrolls, where one row has room above
+ * them. "Scroll for more" stands over them while rows wait below, since a
+ * card may end between two rows and look whole.
  *
  * While it stays, what takes the focus under it is scrolled clear of it, by
  * the page's own scroll padding.
@@ -185,6 +191,8 @@ export function Foot(props: { line?: ReactNode; card?: boolean; children: ReactE
   const before = useRef<HTMLDivElement>(null);
   const setBefore = useContext(BeforeFootContext);
   const [stays, setStays] = useState(true);
+  const [cue, setCue] = useState(false);
+  const card = props.card === true;
   useLayoutEffect(() => {
     const el = foot.current;
     const here = before.current;
@@ -202,27 +210,40 @@ export function Foot(props: { line?: ReactNode; card?: boolean; children: ReactE
       setBefore?.(here);
       if (!page) return;
       const height = el.offsetHeight - underIt(el) + under + underIt(page);
-      const room = page.clientHeight + briefNoticesPx(page) - height >= left;
+      const above = page.clientHeight + briefNoticesPx(page) - height;
+      const room = above >= left;
+      const cued = card && above >= CUE_LEFT;
       setStays(room);
+      setCue(cued && page.scrollTop + page.clientHeight < page.scrollHeight - AIR);
       clearOf.set(page, el);
-      page.style.scrollPaddingBottom = room ? `${height}px` : "";
-      el.style.setProperty("--rvtt-foot", room ? `${height}px` : "0px");
+      const clear = room ? height + (cued ? SCROLL_FOR_MORE_PX : 0) : 0;
+      page.style.scrollPaddingBottom = clear > 0 ? `${clear}px` : "";
+      el.style.setProperty("--rvtt-foot", `${clear}px`);
     };
     measure();
     const observer = new ResizeObserver(measure);
     if (page) observer.observe(page);
     // Its own size changes too as what holds it hides and shows.
     observer.observe(el);
+    // And as a card's rows unfold, the card itself may stay as high as it is.
+    if (card && el.parentElement) observer.observe(el.parentElement);
+    if (card) page?.addEventListener("scroll", measure, { passive: true });
     return () => {
       observer.disconnect();
+      page?.removeEventListener("scroll", measure);
       leave();
     };
-  }, [setBefore, left, under]);
+  }, [setBefore, left, under, card]);
   const line = `${theme.line.border}px solid ${theme.color.border}`;
   return (
     <>
       <div ref={before} style={{ display: "contents", ["--rvtt-end-gap" as string]: "0px" }} />
-      <div ref={foot} data-foot="" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: GAPS.group, paddingTop: over, borderTop: line, ...(stays ? { ...stickyPaneFoot(under, theme.color.surface), zIndex: 1 } : props.card ? { paddingBottom: under } : null) }}>
+      <div ref={foot} data-foot="" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: GAPS.group, paddingTop: over, borderTop: line, ...(stays ? { ...stickyPaneFoot(under, theme.color.surface), zIndex: 1 } : card ? { paddingBottom: under } : null) }}>
+        {stays && cue ? (
+          <div style={{ position: "absolute", bottom: "100%", insetInline: "calc(-1 * var(--pane-pad-x, 0px))" }}>
+            <ScrollForMore />
+          </div>
+        ) : null}
         {props.line ? <div style={{ fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.textMuted, overflowWrap: "break-word" }}>{props.line}</div> : null}
         {props.children}
       </div>

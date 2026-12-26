@@ -16,8 +16,9 @@ export const SCROLL_FADE_ATTR = "data-scroll-fade";
  * anything is hidden below. It has no height of its own, so it never adds
  * to what scrolls, and screen readers skip it: they reach every control by
  * moving through them. The alerts column shows it too wherever it cuts
- * its cards short (features/encounter/InitiativeStrip.tsx), and a popover
- * (Popover.tsx). Its fade ends in `surface`, the color of the
+ * its cards short (features/encounter/InitiativeStrip.tsx), and so do a
+ * popover (Popover.tsx) and a card over the map, over its last row
+ * (kinds/ActionRow.tsx Foot). Its fade ends in `surface`, the color of the
  * boxes it covers. As wide as its box, so in a row that wraps it takes a
  * line of its own. At `edge` "top", first in its box, it lies over the
  * box's top instead, for a stack of toasts that keeps its newest, at its
