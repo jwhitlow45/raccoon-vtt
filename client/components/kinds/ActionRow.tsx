@@ -150,7 +150,7 @@ export function ActionRow(props: ({ main?: ReactElement; turn?: undefined } | { 
  * row.
  */
 const IN_PAGE = { left: 200, over: theme.space(3), under: theme.space(3) };
-const IN_CARD = { left: 88, over: theme.space(2), under: 0 };
+const IN_CARD = { left: 88, over: theme.space(2), under: theme.space(2) };
 
 /** What a Foot inside counts for nothing in, such as a part that folds while it is shut: the same as in globals.css. */
 const COUNTS_FOR_NOTHING = "[hidden], [popover]";
@@ -222,7 +222,7 @@ export function Foot(props: { line?: ReactNode; card?: boolean; children: ReactE
   return (
     <>
       <div ref={before} style={{ display: "contents", ["--rvtt-end-gap" as string]: "0px" }} />
-      <div ref={foot} data-foot="" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: GAPS.group, paddingTop: over, borderTop: line, ...(stays ? { ...stickyPaneFoot(under, theme.color.surface), zIndex: 1 } : null) }}>
+      <div ref={foot} data-foot="" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: GAPS.group, paddingTop: over, borderTop: line, ...(stays ? { ...stickyPaneFoot(under, theme.color.surface), zIndex: 1 } : props.card ? { paddingBottom: under } : null) }}>
         {props.line ? <div style={{ fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.textMuted, overflowWrap: "break-word" }}>{props.line}</div> : null}
         {props.children}
       </div>

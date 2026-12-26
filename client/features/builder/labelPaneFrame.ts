@@ -47,8 +47,9 @@ export function labelScreenBox(label: Pick<Label, "x" | "y" | "text" | "size">, 
  * The top padding is slight because every pane opens with a PaneHeader
  * (components/SheetHeader.tsx), a 48 px row that centers its title and
  * close button, so the close sits near the corner with no negative margins.
+ * `under` is the bottom padding.
  */
-export function labelPaneFrame(place: PanePlacement): CSSProperties {
+export function labelPaneFrame(place: PanePlacement, under = theme.space(3)): CSSProperties {
   const common: CSSProperties = {
     position: "absolute",
     zIndex: place.kind === "sheet" && place.overBars ? theme.z.paneOverBars : theme.z.pane,
@@ -65,7 +66,7 @@ export function labelPaneFrame(place: PanePlacement): CSSProperties {
       bottom: place.bottom,
       borderRadius: `${theme.radius.lg}px ${theme.radius.lg}px 0 0`,
       borderWidth: `${theme.line.border}px 0 0`,
-      padding: `${theme.space(1)}px calc(${theme.safe.right} + ${theme.space(4)}px) ${theme.space(3)}px calc(${theme.safe.left} + ${theme.space(4)}px)`,
+      padding: `${theme.space(1)}px calc(${theme.safe.right} + ${theme.space(4)}px) ${under}px calc(${theme.safe.left} + ${theme.space(4)}px)`,
       boxShadow: theme.shadow.sheet,
     };
   }
@@ -75,7 +76,7 @@ export function labelPaneFrame(place: PanePlacement): CSSProperties {
     top: place.top,
     width: place.width,
     borderRadius: theme.radius.lg,
-    padding: `${theme.space(1)}px ${theme.space(3)}px ${theme.space(3)}px`,
+    padding: `${theme.space(1)}px ${theme.space(3)}px ${under}px`,
     boxShadow: theme.shadow.pane,
   };
 }

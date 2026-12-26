@@ -65,7 +65,9 @@ test("the foot of a card over the map stays in view with 88 px above it, its hea
     at.remove();
     return stands;
   };
-  assert.equal(await position(FOOT + 88, true), "sticky");
-  assert.equal(await position(FOOT + 87, true), "", "with less room it would cover what it belongs to");
-  assert.equal(await position(FOOT + 88, false), "");
+  // The buttons with the 8 px of air a card gives them below.
+  const row = FOOT + 8;
+  assert.equal(await position(row + 88, true), "sticky");
+  assert.equal(await position(row + 87, true), "", "with less room it would cover what it belongs to");
+  assert.equal(await position(row + 88, false), "");
 });

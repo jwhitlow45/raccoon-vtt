@@ -24,7 +24,7 @@ import { useBuilderStore } from "./store.ts";
 
 /**
  * A map label's edit pane (features section 3), for the DM: its text, its
- * size and Done, with Delete under the header's three dots. It hangs beside the label on a wide screen and is
+ * size, Done and Delete. It hangs beside the label on a wide screen and is
  * a bottom sheet on a phone (labelEdit.ts panePlacement).
  *
  * Edits apply on Done, as one `build.label` op and so one step to undo. A
