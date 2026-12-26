@@ -317,9 +317,13 @@ describe("what a control says of its state", () => {
     assert.equal(2 * (sides(false) - sides(true)), CHECK.size + CHECK.gap);
   });
 
-  test("ChooseOne may hold nothing, as boxes apart with no frame, and a pill that only goes out says so", () => {
+  test("ChooseOne may hold nothing, as one shape with no frame, and a pill that only goes out says so", () => {
     const choices = [{ value: "a", label: "Dark" }, { value: "b", label: "Light" }];
-    assert.ok(!html(h(ChooseOne<string>, { label: "Theme", value: null, choices, onChange: go, onClear: go })).includes("data-kind-frame"));
+    const three = html(h(ChooseOne<string>, { label: "Theme", value: null, choices: [...choices, { value: "c", label: "Auto" }], onChange: go, onClear: go }));
+    assert.ok(!three.includes("data-kind-frame"));
+    assert.deepEqual([...three.matchAll(/border-radius:([^;"]*)/g)].map((m) => m[1]), ["10px 0px 0px 10px", "0px 0px 0px 0px", "0px 10px 10px 0px"], "round only at the shape's ends");
+    assert.equal(three.match(/data-divider/g)?.length, 2, "a line between each two");
+    assert.ok(!html(h(ChooseOne<string>, { label: "Theme", value: "a", choices, onChange: go })).includes("data-divider"));
     assert.ok(html(h(ChooseOne<string>, { label: "Theme", value: "a", choices, onChange: go })).includes("data-kind-frame"));
     assert.ok(!html(h(ChooseOne<string>, { label: "Theme", value: null, choices, onChange: go, onClear: go })).includes("checked"));
     assert.equal(html(h(ChooseOne<string>, { label: "Theme", value: "b", choices, onChange: go })).match(/checked/g)?.length, 1);

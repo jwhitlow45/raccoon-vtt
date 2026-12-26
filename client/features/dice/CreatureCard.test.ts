@@ -26,11 +26,11 @@ function widths(markup: string): number[] {
 }
 
 describe("the creature card", () => {
-  test("is marked, and framed in the page's background inside one outline, 12 px in", () => {
+  test("is marked, and stands on the panel's own ground with no box around it", () => {
     assert.equal(DICE_CARD, "[data-dice-card]");
     const markup = card({ name: "Thorn" });
     assert.match(markup, /^<div data-dice-card=""/);
-    assert.match(markup, new RegExp(`padding:${theme.space(3)}px;background:${tokenPattern(theme.color.bg)};border:1px solid ${tokenPattern(theme.color.border)};border-radius:${theme.radius.md}px`));
+    assert.doesNotMatch(markup.slice(0, markup.indexOf(">")), /padding|background|border/);
   });
 
   test("one creature: its picture at 48 px, then its name as the h3 and the kind line, then the body", () => {
@@ -49,7 +49,7 @@ describe("the creature card", () => {
     assert.match(markup, /<span aria-hidden="true"/, "the picture is decoration");
   });
 
-  test("a companion: its character's portrait as a 20 px badge, ringed in the card's fill, and the character's name its own part of the line", () => {
+  test("a companion: its character's portrait as a 20 px badge, ringed in the panel's fill, and the character's name its own part of the line", () => {
     const markup = card({
       pictures: [picture("Wo", { ring: theme.color.ally })],
       // An uploaded portrait reads the Room's assets, so a shipped icon stands in for it.
@@ -57,8 +57,7 @@ describe("the creature card", () => {
       name: "Wolf",
       line: { kind: "Companion of Thorn", size: "Medium (5 ft)", companionOf: "Thorn" },
     });
-    assert.match(markup, new RegExp(`outline:${theme.line.strong}px solid ${tokenPattern(theme.color.bg)}`));
-    assert.doesNotMatch(markup, new RegExp(tokenPattern(theme.color.surface)), "never the panel's surface, which the card does not wear");
+    assert.match(markup, new RegExp(`outline:${theme.line.strong}px solid ${tokenPattern(theme.color.surface)}`));
     assert.match(markup, /<span>Companion of Thorn<\/span> · <span style="white-space:nowrap">Medium \(5 ft\)<\/span>/);
   });
 
@@ -72,7 +71,7 @@ describe("the creature card", () => {
     assert.equal(CARD_PICTURES, 3);
     assert.deepEqual(widths(markup), [32, 32, 32]);
     assert.equal([...markup.matchAll(/margin-left:-8px/g)].length, 2);
-    assert.equal([...markup.matchAll(new RegExp(`outline:${theme.line.strong}px solid ${tokenPattern(theme.color.bg)}`, "g"))].length, 2, "each overlapping picture parted from the one under it");
+    assert.equal([...markup.matchAll(new RegExp(`outline:${theme.line.strong}px solid ${tokenPattern(theme.color.surface)}`, "g"))].length, 2, "each overlapping picture parted from the one under it");
     assert.ok(!markup.includes(">X<"), "no badge among several");
     assert.match(markup, /<h3[^>]*>4 selected<\/h3>/);
     assert.match(markup, /<p data-kind-line=""[^>]*>Goblin 1, Goblin 2, Owlbear, Goblin 3<\/p>/);
@@ -97,7 +96,7 @@ describe("the creature card", () => {
     assert.ok(tabs >= 0 && tabs < line && line < body);
   });
 
-  test("nothing to roll for: the frame around its note alone", () => {
+  test("nothing to roll for: its note alone", () => {
     const markup = card({ children: createElement("p", null, "Select a token to roll for it.") });
     assert.match(markup, /^<div data-dice-card="" style="[^"]*"><p>Select a token to roll for it\.<\/p><\/div>$/);
   });

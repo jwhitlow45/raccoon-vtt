@@ -274,6 +274,11 @@ function LiveChoice(props: { empty?: boolean; fill?: boolean; disabled?: boolean
   return <ChooseOne label="Theme" choices={LIGHTS} value={value} onChange={setValue} fill={props.fill} disabled={props.disabled} />;
 }
 
+function LiveNextRoll() {
+  const [value, setValue] = useState<"adv" | "dis" | null>(null);
+  return <ChooseOne label="Next roll" choices={ADV} value={value} onChange={setValue} onClear={() => setValue(null)} />;
+}
+
 const LONG_NAME = "Bartholomew Featherstonehaugh of the Silver Marches";
 /** As long as a name can be, with no space to break it at. */
 const ONE_WORD = "Featherstonehaugh".repeat(5).slice(0, 80);
@@ -1076,6 +1081,21 @@ const KINDS: readonly Parameters<typeof Kind>[0][] = [
       [
         "Who sees it, only the DM",
         <TurnOnInBar icons={SECRET} on onChange={nothing}>
+          Secret
+        </TurnOnInBar>,
+      ],
+      [
+        "Beside a pick that may be empty",
+        <span style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+          <LiveNextRoll />
+          <TurnOnInBar icons={SECRET} patched on={false} onChange={nothing}>
+            Secret
+          </TurnOnInBar>
+        </span>,
+      ],
+      [
+        "The same, on",
+        <TurnOnInBar icons={SECRET} patched on onChange={nothing}>
           Secret
         </TurnOnInBar>,
       ],

@@ -209,6 +209,7 @@ export const KIND_STATES = {
   pick: ["chosen", "offChosen"],
   turnOn: ["chosen", "offChosen", "busy"],
   turnOnBar: ["chosen", "offChosen", "busy"],
+  turnOnPatch: ["chosen", "offChosen", "busy"],
   turnOnWords: ["chosen", "offChosen", "busy"],
   turnOnIcon: ["chosen", "offChosen"],
   type: [],
@@ -242,6 +243,15 @@ export function kindLooks(c: KindColors, own: Partial<KindSizes> = {}): Readonly
   };
   const line = (own: Partial<BoxLook> = {}) => box(sizes, { minHeight: sizes.line, paddingInline: 0, borderRadius: 0, borderWidth: 0, fontSize: sizes.name, ...own });
   const patch = (borderColor: string): StateLook => ({ ...flat(c).rest, backgroundColor: c.patch, borderColor });
+  /** A patch that lights when it is on. Off it lies on the raised fill, since words that are off fall under 3:1 on the patch, and what is joined stays one shape. */
+  const patched: OwnStates = {
+    rest: patch(CLEAR),
+    hover: patch(c.edge),
+    pressed: patch(c.words),
+    off: { ...flat(c).off, backgroundColor: c.fill },
+    chosen: picked,
+    offChosen: { ...pickedOff, backgroundColor: c.fill },
+  };
   const main: StateLook = { backgroundColor: accent.fill, borderColor: accent.fill, color: accent.words, outlineColor: c.words };
   return {
     /**
@@ -323,10 +333,12 @@ export function kindLooks(c: KindColors, own: Partial<KindSizes> = {}): Readonly
     choose: kind(box(sizes), { ...joined(c), chosen: picked, offChosen: pickedOff }, { ring: FOCUS_INSIDE }),
     /**
      * The same where none picked is a usual state and a second tap clears the
-     * pick, such as Adv and Dis. Sign: boxes 4 px apart (`GAPS.dense`), since
-     * a frame says that one always holds.
+     * pick, such as Adv and Dis. Sign: the flat patch of a ready value and no
+     * frame, since a frame says that one always holds. In a row they are one
+     * shape: a line parts them (`kindParts` divider), and only the ends of the
+     * shape are round.
      */
-    chooseApart: kind(box(sizes), lights),
+    chooseApart: kind(box(sizes), patched, { ring: FOCUS_INSIDE }),
     /**
      * Puts one of many in or out: a filter, a person. Sign: a pill, with a
      * check before the words when in. Each side keeps half of the check's
@@ -343,6 +355,8 @@ export function kindLooks(c: KindColors, own: Partial<KindSizes> = {}): Readonly
      * tint.
      */
     turnOnBar: kind(box(sizes), lights),
+    /** The same beside a pick that may be empty, on that pick's patch, so the two read as one group. */
+    turnOnPatch: kind(box(sizes), patched),
     /** The same in a bar where no icon has two such forms. Sign: a small switch after the words, and no box around the two, since a switch in a button reads as two controls. */
     turnOnWords: words(sizes, flat(c)),
     /** The same as an icon in a text's bar, such as bold. Sign: the lit icon. */
@@ -392,7 +406,8 @@ export type OnOff = "rest" | "chosen" | "off" | "offChosen";
  * The parts that belong to a kind and are no control of their own.
  *
  * `frame` is the one outline around a Choose one or a Step, and `frameOff`
- * the same while none of it can change. `wrong` is a Type whose value cannot
+ * the same while none of it can change. `divider` is the 1 px line between
+ * two parts of a pick that may be empty, which has no frame. `wrong` is a Type whose value cannot
  * be: words below say why. The switch's `knob` stands at its start while off
  * and at its end while on, in every state. `tick` is the box of a form that
  * waits for its button, with a check in it once ticked.
@@ -402,6 +417,7 @@ export function kindParts(c: KindColors) {
   return {
     frame: { backgroundColor: c.ground, borderColor: c.edge },
     frameOff: { backgroundColor: c.ground, borderColor: off.edge },
+    divider: { backgroundColor: c.edge, borderColor: c.edge },
     wrong: { ...typed(c), borderColor: c.danger.edge },
     track: {
       rest: { backgroundColor: c.fill, borderColor: c.edge, knob: c.wordsQuiet },
@@ -415,7 +431,7 @@ export function kindParts(c: KindColors) {
       off: { backgroundColor: c.fill, borderColor: off.edge, check: CLEAR },
       offChosen: { backgroundColor: c.fill, borderColor: off.edge, check: off.words },
     },
-  } as const satisfies { frame: PartLook; frameOff: PartLook; wrong: StateLook; track: Record<OnOff, PartLook & { knob: string }>; tick: Record<OnOff, PartLook & { check: string }> };
+  } as const satisfies { frame: PartLook; frameOff: PartLook; divider: PartLook; wrong: StateLook; track: Record<OnOff, PartLook & { knob: string }>; tick: Record<OnOff, PartLook & { check: string }> };
 }
 
 /** A box at rest, off, under a mouse and under a press. Off keeps its shape. */

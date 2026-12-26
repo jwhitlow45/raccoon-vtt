@@ -652,15 +652,14 @@ export function Roller() {
         ))}
       </ScrollStrip>
       <RollModes adv={panel.adv} dis={panel.dis} secret={panel.secret} dm={dm} onPress={panel.press} />
-      <p data-roll-mode-help="" style={{ margin: 0, fontSize: theme.font.small, color: theme.color.textMuted }}>Touch and hold or right-click a roll button for one-roll options. Keyboard: Shift+F10.</p>
     </div>
   );
 }
 
 /**
- * Advantage and Disadvantage as two boxes 4 px apart, since neither is the
- * usual state, and a frame around them would say that one always holds. A
- * second press clears one. `anchored` marks the Dice panel's own, which room
+ * Advantage and Disadvantage as one shape without a frame, since neither is
+ * the usual state, and a frame would say that one always holds. A second
+ * press clears one. `anchored` marks the Dice panel's own, which room
  * search lands on. The turn card draws the same pair (combat/TurnCard.tsx),
  * and one anchor names one place.
  */
@@ -731,7 +730,7 @@ export function RollModes(props: { adv: boolean; dis: boolean; secret: boolean; 
       <ModePair adv={props.adv} dis={props.dis} anchored onPress={props.onPress} />
       {/* A grid stretches the button to the span's width, so it fills the line once the span grows. */}
       <span ref={secret} data-dice-secret="" style={{ display: "grid", flex: wrapped ? "1 1 auto" : "none" }}>
-        <TurnOnInBar icons={SECRET_EYE} on={props.secret} search="dice.next.secret" aria-label={nameShowing("Secret", props.dm ? "Hide from players" : "Only the DM sees it")} onChange={() => props.onPress("secret")}>
+        <TurnOnInBar icons={SECRET_EYE} patched on={props.secret} search="dice.next.secret" aria-label={nameShowing("Secret", props.dm ? "Hide from players" : "Only the DM sees it")} onChange={() => props.onPress("secret")}>
           Secret
         </TurnOnInBar>
       </span>

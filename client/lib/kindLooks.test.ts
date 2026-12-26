@@ -76,7 +76,7 @@ function contrast(a: string, b: string): number {
 
 const NAMES = Object.keys(KIND_STATES) as KindName[];
 /** The kinds a box outlines. The rest are told by their words and a sign. */
-const BOXED: readonly KindName[] = ["main", "act", "remove", "open", "chooseApart", "pick", "turnOnBar", "type"];
+const BOXED: readonly KindName[] = ["main", "act", "remove", "open", "pick", "turnOnBar", "type"];
 /** The kinds that stay chosen while they cannot change. */
 const KEEPS: readonly KindName[] = NAMES.filter((name) => (KIND_STATES[name] as readonly KindState[]).includes("offChosen"));
 
@@ -238,11 +238,19 @@ describe("the forms of a kind", () => {
   });
 
   test("a box that lights is clear at rest, where one that acts is filled, and has the edge of a box", () => {
-    for (const name of ["chooseApart", "pick", "turnOnBar"] as const) {
+    for (const name of ["pick", "turnOnBar"] as const) {
       assert.equal(looks[name].rest.backgroundColor, "transparent", name);
       assert.equal(looks[name].rest.borderColor, looks.act.rest.borderColor, name);
     }
     assert.notEqual(looks.act.rest.backgroundColor, "transparent");
+  });
+
+  test("a pick that may be empty and the switch beside it lie on a ready value's patch, and have a fill while off as well, so what is joined stays one shape", () => {
+    for (const name of ["chooseApart", "turnOnPatch"] as const) {
+      assert.deepEqual(looks[name].rest, looks.fillIn.rest, name);
+      for (const state of ["off", "offChosen"] as const) assert.equal(looks[name][state].backgroundColor, looks.act.off.backgroundColor, `${name} ${state}`);
+      assert.deepEqual(looks[name].chosen, looks.choose.chosen, name);
+    }
   });
 
   test("an icon that turns on is as bright at rest as one that acts, so it stands well apart from off", () => {
@@ -257,9 +265,9 @@ describe("the forms of a kind", () => {
 describe("the parts of a kind", () => {
   test("a frame, a switch and a tick box have an edge of 3:1, and each its sign inside", () => {
     for (const [scheme, { grounds, colors }] of Object.entries(PALETTES)) {
-      const { frame, wrong, track, tick } = kindParts(colors);
+      const { frame, divider, wrong, track, tick } = kindParts(colors);
       for (const [place, ground] of Object.entries(grounds)) {
-        for (const [name, part] of Object.entries({ frame, wrong, "switch off": track.rest, "switch on": track.chosen, "tick box": tick.rest, "ticked box": tick.chosen })) {
+        for (const [name, part] of Object.entries({ frame, divider, wrong, "switch off": track.rest, "switch on": track.chosen, "tick box": tick.rest, "ticked box": tick.chosen })) {
           const ratio = contrast(part.borderColor, ground);
           assert.ok(ratio >= 3, `${scheme}, ${name} on the ${place}: ${ratio.toFixed(2)}`);
         }

@@ -85,7 +85,7 @@ All three stay one-roll choices, taken by the tap that rolls, as FEATURES.md say
 
 ## 5. The creature card
 
-The creature's block becomes a card that cannot be mistaken for a roll mode: the page background (`bg`) inside a 1 px `border` outline, radius `md`, 12 px padding, with the creature's picture. Marked `data-dice-card`. The card draws its header as `CreatureHeader` does (`features/tokens/CreatureHeader.tsx`), from a pure `creatureLook` that builds the picture, the badge and the kind line the way the token panel's private `NameBlock` does (TokenPanel.tsx:246-282). The badge's ring takes the card's fill, not `surface`, so it still parts the badge from the picture.
+The creature's block stands on the panel's own ground with the creature's picture, and no box around it (D-261226-639): the line over it and the picture say where the creature starts, and a box took 26 px from every row in it. Marked `data-dice-card`. The card draws its header as `CreatureHeader` does (`features/tokens/CreatureHeader.tsx`), from a pure `creatureLook` that builds the picture, the badge and the kind line the way the token panel's private `NameBlock` does (TokenPanel.tsx:246-282). The badge's ring takes `surface`, the ground under it, so it parts the badge from the picture.
 
 **Where it renders.** The card's frame, header and tabs render in `RollOptions` (the DM) and `PlayerOptions` (a player), above the keyed `<LoadedOptions key=…>`, with the loaded body as their children. So a tab keeps focus when its pick remounts the body, and the header shows while the options load. The region "Rolls for Thorn" moves up with the frame and wraps the card and the groups, keeping its name for the e2e suites that find it. It stays a region, not a `tabpanel`: the tabs sit inside it and a DM's card has none, so one landmark serves both. Each tab's `aria-controls` still names it.
 
@@ -114,9 +114,9 @@ A shared attack's state (its AC, the attackers sent, their receipts and the dama
 
 ### 5.4 Nothing to show yet
 
-- **No selection** (the DM): the card's frame with "Select a token to roll for it." in muted text.
+- **No selection** (the DM): "Select a token to roll for it." in muted text.
 - **Loading or failed**: the card's header shows at once, and the loading line or the failure sits in its body, so the name never waits on the SRD chunk.
-- **A player with no creature**: "Your character's rolls show here once you play one." in the card's frame, the asks above it as today.
+- **A player with no creature**: "Your character's rolls show here once you play one." in muted text, the asks above it as today.
 
 ## 6. Collapsible sections
 

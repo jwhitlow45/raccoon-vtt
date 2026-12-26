@@ -1,4 +1,4 @@
-import { useId, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useId, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { spokenWords, tabKeyIndex } from "../../lib/a11y.ts";
 import { CHECK, CHECK_ROOM, GAPS } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
@@ -6,7 +6,7 @@ import { useHeld } from "../Held.tsx";
 import { Icon } from "../Icon.tsx";
 import { useMeasuring } from "../measuring.ts";
 import { addsWords, useTooltip } from "../Tooltip.tsx";
-import { framed, lookless, LOOKS, wear } from "./look.ts";
+import { framed, lookless, LOOKS, PARTS, wear } from "./look.ts";
 import { Words, type OwnProps, type Why } from "./Press.tsx";
 import { SIGNS, type OwnIcon } from "./signs.ts";
 
@@ -63,6 +63,14 @@ export type Choice<V extends string | number> = {
   search?: string;
 };
 
+const DIVIDER: CSSProperties = { flex: "none", width: theme.line.border, backgroundColor: PARTS.divider.backgroundColor };
+
+/** A part of one joined shape: round only at the shape's own ends, and filled up to the line beside it. */
+function joinedAt(index: number, count: number): CSSProperties {
+  const [start, end] = [index === 0, index === count - 1].map((round) => (round ? LOOKS.chooseApart.box.borderRadius : 0));
+  return { flex: "0 1 auto", backgroundClip: "border-box", borderRadius: `${start}px ${end}px ${end}px ${start}px` };
+}
+
 /**
  * Moves the pick: exactly one of two to six holds, and it applies at once.
  * One frame lies around all, with a ring on the picked one and no check.
@@ -71,8 +79,9 @@ export type Choice<V extends string | number> = {
  *
  * `onClear` is for a choice that may be empty, such as Adv and Dis: it starts
  * with nothing picked (`value` null), and a second tap on the pick clears it.
- * Its choices are boxes 4 px apart, since a frame says that one always
- * holds. Leave it out where one must.
+ * Its choices are one shape with a line between them and no frame, since a
+ * frame says that one always holds. They stay on one line, or the shape
+ * would break. Leave it out where one must.
  *
  * `fill` spreads the choices over the column in equal parts. Too narrow for
  * their words, four go two by two and six three by three. Two, three or five
@@ -99,13 +108,16 @@ export function ChooseOne<V extends string | number>(props: { label?: string; la
       data-search={props.search}
       data-kind-frame={onClear ? undefined : ""}
       style={{
-        ...(onClear ? { gap: GAPS.dense, minWidth: 0, maxWidth: "100%" } : framed(held)),
+        ...(onClear ? { minWidth: 0, maxWidth: "100%" } : framed(held)),
         display: fill ? "flex" : "inline-flex",
-        flexWrap: "wrap",
+        flexWrap: onClear ? "nowrap" : "wrap",
       }}
     >
-      {choices.map((c) => (
-        <Option key={String(c.value)} choice={c} group={name} picked={c.value === value} held={held} measuring={measuring} style={fill ? shareOf(choices, c) : { flex: onClear ? "0 1 auto" : "1 1 auto" }} onPick={() => props.onChange(c.value)} onClear={onClear} />
+      {choices.map((c, i) => (
+        <Fragment key={String(c.value)}>
+          {onClear && i > 0 ? <span aria-hidden data-divider="" style={DIVIDER} /> : null}
+          <Option choice={c} group={name} picked={c.value === value} held={held} measuring={measuring} style={fill ? shareOf(choices, c) : onClear ? joinedAt(i, choices.length) : { flex: "1 1 auto" }} onPick={() => props.onChange(c.value)} onClear={onClear} />
+        </Fragment>
       ))}
     </div>
   );

@@ -16,11 +16,12 @@ const SEVERAL_PICTURE = 32;
 const OVERLAP = 8;
 
 /**
- * Who the Dice panel rolls for, as a card that cannot be mistaken for a
- * roll mode (docs/design/design-v1-dice-pass.md 5): the page's background inside
- * an outline, with the creature's picture, its name and its kind line, as
- * the token panel's header draws them (CreatureHeader.tsx). Everything
- * comes from props, so the header draws while the options load (5.4).
+ * Who the Dice panel rolls for (docs/design/design-v1-dice-pass.md 5): the
+ * creature's picture, its name and its kind line, as the token panel's
+ * header draws them (CreatureHeader.tsx), on the panel's own ground. A box
+ * around them took room from every row in it, and the section's line and
+ * the picture already say where the creature starts. Everything comes from
+ * props, so the header draws while the options load (5.4).
  *
  * - One creature: its picture at 48 px, a companion's with its badge,
  *   then its name as an h3 and the kind line.
@@ -64,10 +65,6 @@ export function CreatureCard(props: {
         display: "grid",
         gridTemplateColumns: "minmax(0, 1fr)",
         gap: theme.space(2),
-        padding: theme.space(3),
-        background: theme.color.bg,
-        border: `${theme.line.border}px solid ${theme.color.border}`,
-        borderRadius: theme.radius.md,
       }}
     >
       {props.tabs}
@@ -98,13 +95,13 @@ function CardLine(props: { line: KindLine | string }) {
 
 /**
  * One picture with its badge, or several overlapping. A ring of the
- * card's own fill parts a badge from the picture under it, and each
+ * panel's own fill parts a badge from the picture under it, and each
  * overlapping picture from the one before, as the token panel's surface
  * ring does there.
  */
 function Pictures(props: { pictures: readonly CreaturePicture[]; badge: CreatureBadge | null }) {
   const { pictures, badge } = props;
-  const parting = `${theme.line.strong}px solid ${theme.color.bg}`;
+  const parting = `${theme.line.strong}px solid ${theme.color.surface}`;
   if (pictures.length === 1) {
     const picture = pictures[0]!;
     return (

@@ -51,7 +51,7 @@ function inRoom(viewer: Viewer, children: unknown[], scope = new RoomScope(), co
   );
 }
 
-describe("the roll modes: Next roll, Adv and Dis as two boxes, Secret apart (4)", () => {
+describe("the roll modes: Next roll, Adv and Dis joined, Secret apart (4)", () => {
   test("one group named For the next roll, marked, with the visible words inside its name and heard once", () => {
     const markup = modes();
     assert.match(markup, /^<div role="group" aria-label="For the next roll" data-dice-modes=""/);
@@ -73,10 +73,12 @@ describe("the roll modes: Next roll, Adv and Dis as two boxes, Secret apart (4)"
     assert.deepEqual([...controls(modes({ dm: false })).keys()], ["Adv, Advantage", "Dis, Disadvantage", "Secret, Only the DM sees it"]);
   });
 
-  test("Adv and Dis are two boxes 4 px apart, in one group of their own that Secret is not in", () => {
+  test("Adv and Dis are one shape with a line between them and no frame, in one group of their own that Secret is not in", () => {
     const pair = /<div role="radiogroup" aria-label="Advantage or Disadvantage" style="([^"]*)">([\s\S]*?)<\/div>/.exec(modes());
     assert.ok(pair, "the pair's own group");
-    assert.match(pair[1]!, /^gap:4px/);
+    assert.doesNotMatch(pair[0], /data-kind-frame/);
+    assert.doesNotMatch(pair[1]!, /gap:|wrap:wrap/);
+    assert.equal([...pair[2]!.matchAll(/data-divider/g)].length, 1);
     assert.equal([...pair[2]!.matchAll(/data-kind="chooseApart"/g)].length, 2);
     assert.doesNotMatch(pair[2]!, /Secret/);
   });
@@ -152,10 +154,9 @@ describe("the roller's frame (7.4, 7.7, 7.9)", () => {
   });
 });
 
-test("the discoverability help sits outside the unchanged modes and quick-dice rows", () => {
+test("no line of help stands under the modes, and a quick die is no roll with options of its own", () => {
   const html = inRoom(P1, [createElement(Roller)]);
-  assert.match(html, /Touch and hold or right-click a roll button for one-roll options\. Keyboard: Shift\+F10\./);
-  assert.ok(html.indexOf("data-roll-mode-help") > html.indexOf("data-dice-modes"));
+  assert.doesNotMatch(html, /one-roll options/);
   for (const button of buttons(html).values()) if (button.includes("Add a d")) assert.doesNotMatch(button, /aria-haspopup|aria-keyshortcuts/);
 });
 test("the result announcement names returned effective modes and secrecy once", async () => {

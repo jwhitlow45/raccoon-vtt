@@ -968,7 +968,7 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
         await nudgeScroll(roll, -30);
       }],
       ["a second finger", async () => {
-        const other = await middle(sheet.locator("[data-roll-mode-help]"));
+        const other = await middle(sheet.locator("[data-dice-modes] > span").first());
         await touches.start([at]);
         await touches.start([at, { ...other, id: 2 }], 100);
         await sleep(HELD_MS);
