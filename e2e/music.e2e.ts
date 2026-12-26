@@ -7,6 +7,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { framesFor, silentFrames } from "#shared/audio/mp3Testutil.ts";
+import { editHash } from "#shared/edits.ts";
 import { seekBoundMs, type MusicRun } from "#shared/sound.ts";
 import { namedId, ConsoleWatch, openSideTab, OpSocket, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { soundView, viewShows } from "./soundRoom.ts";
@@ -827,7 +828,7 @@ describe("the music player in the Sound panel", { concurrency: false }, () => {
     await win.locator("footer").getByRole("button", { name: "Save", exact: true }).click();
     await win.waitFor({ state: "detached" });
     const updates = sentOps(saving, "playlist.update");
-    assert.deepEqual(updates, [{ t: "playlist.update", id, name: "Harbor at night" }], "Save sends the changed name alone");
+    assert.deepEqual(updates, [{ t: "playlist.update", id, name: "Harbor at night", expect: { name: editHash("Harbor nights") } }], "Save sends the changed name alone, and what it was");
 
     // Leaving with changes asks first, by Cancel, the close button, Escape and the browser's Back (Android's), and the last three pressed again mean no (D-261225-367). Only Discard throws them away.
     for (const leave of ["cancel", "close", "escape", "back"] as const) {
@@ -898,7 +899,7 @@ describe("the music player in the Sound panel", { concurrency: false }, () => {
     let from = dmSocket.sent.length;
     await win.locator("footer").getByRole("button", { name: "Save", exact: true }).click();
     await win.waitFor({ state: "detached" });
-    assert.deepEqual(sentOps(from, "playlist.update"), [{ t: "playlist.update", id, name: "Battle at sea" }], "the name alone");
+    assert.deepEqual(sentOps(from, "playlist.update"), [{ t: "playlist.update", id, name: "Battle at sea", expect: { name: editHash("Battle") } }], "the name alone");
     await waitFor("the rename", () => (stored()?.name === "Battle at sea" ? true : null));
     assert.deepEqual(stored()!.sounds, [...battle, added], "the track they added stays");
 
@@ -921,7 +922,7 @@ describe("the music player in the Sound panel", { concurrency: false }, () => {
     from = dmSocket.sent.length;
     await playButton().click();
     const second = await played(from);
-    assert.deepEqual(sentOps(from, "playlist.update"), [{ t: "playlist.update", id, name: "Battle at dawn" }], "the name alone");
+    assert.deepEqual(sentOps(from, "playlist.update"), [{ t: "playlist.update", id, name: "Battle at dawn", expect: { name: editHash("Battle at sea") } }], "the name alone");
     assert.deepEqual([second.order, second.repeat, second.fade], [battle, "off", 10]);
     assert.equal(await dm.getByText(/Try again\./).count(), 0, "no refusal");
 
