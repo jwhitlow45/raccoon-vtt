@@ -160,7 +160,8 @@ export function ClassesSheet(props: { character: Character; gone?: boolean; open
             <ActionRow
               leave={<Leave onClick={leave}>Cancel</Leave>}
               main={
-                <Main submit form={formId} busy={sending} busyWords="Saving" disabled={patch === null}>
+                // Off while the question stands, which is then the way to save. A press on it leads there, and so does Enter in a field.
+                <Main submit form={formId} busy={sending} busyWords="Saving" disabled={patch === null} why={asksLower && patch ? lower.ask : undefined} onWhy={again}>
                   Save
                 </Main>
               }
@@ -206,6 +207,7 @@ export function ClassesSheet(props: { character: Character; gone?: boolean; open
                   <RemoveStep
                     about={lowers}
                     beside={lower.line}
+                    sign="lower"
                     lost={lower.ask}
                     leave="Keep editing"
                     onLeave={() => setLowerAsked(false)}

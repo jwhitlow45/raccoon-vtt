@@ -399,7 +399,8 @@ function diceWords(classes: readonly ClassLevel[]): string {
  * The sheet's preview under the rows: what the classes give ("Spell slots:
  * 4, 3, 2. Pact Magic: 2 at level 3. Hit Point Dice: 5 d10 and 1 d8.",
  * each part only when there is one), the level, and the line when Save
- * would set a level that differs. Past 20 Save is off.
+ * would set a level that differs. A lower one has its own line (`lowering`),
+ * and is not told twice. Past 20 Save is off.
  */
 export function preview(rows: readonly ClassRow[], level: number | undefined): { gives: string | null; total: string | null; sets: string | null; over: string | null } {
   const classes = rowsClasses(rows);
@@ -412,7 +413,7 @@ export function preview(rows: readonly ClassRow[], level: number | undefined): {
   if (counts.length > 0) parts.push(`Spell slots: ${countsList(counts)}.`);
   if (pact) parts.push(`Pact Magic: ${pact.slots} at level ${pact.level}.`);
   parts.push(`Hit Point Dice: ${diceWords(classes)}.`);
-  return { gives: parts.join(" "), total: `Level ${sum} in all.`, sets: level !== sum ? `Saving sets the character's level to ${sum}.` : null, over: null };
+  return { gives: parts.join(" "), total: `Level ${sum} in all.`, sets: level === undefined || sum > level ? `Saving sets the character's level to ${sum}.` : null, over: null };
 }
 
 /** The line a Save that lowers the level shows (D-261127-267), "Saving lowers Bree's level from 8 to 3, and with it the Proficiency Bonus.", then the question Save asks and its answer. */

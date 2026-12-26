@@ -71,8 +71,9 @@ async function sheet(over: Partial<Character>) {
     answer: (name: string) => page.querySelector('[role="group"][aria-labelledby]')!.querySelectorAll("button").find((b) => b.textContent === name) as PageElement,
     /** A press on Save, which sends its form as a browser does. */
     async pressSave(options: Parameters<typeof pointer>[1] = {}) {
+      const off = this.save().getAttribute("aria-disabled") === "true";
       await pointer(this.save(), options);
-      if (this.save().disabled) return;
+      if (off || this.save().disabled) return;
       page.querySelector("form")!.dispatchEvent(new PageEvent("submit"));
       await settled();
     },
@@ -141,6 +142,41 @@ describe("the Classes sheet while a level is typed", () => {
     await pointer(s.answer("Lower to level 5 and save"), { at: performance.now() + 2 * PRESS_AGAIN_MS });
     assert.deepEqual(s.sent, [{ t: "character.update", characterId: "bree", patch: { classes: [{ id: "wizard", level: 5 }], level: 5 } }]);
     assert.equal(s.asks(), null);
+  });
+
+  test("Save is off while the question stands, with the question as its reason, and a press on it leads back there", async () => {
+    const s = await sheet({ level: 8, classes: [{ id: "wizard", level: 8 }] });
+    s.level("Wizard").focus();
+    await type("5");
+    assert.equal(s.save().getAttribute("aria-disabled"), null);
+    await s.pressSave();
+    assert.equal(s.save().getAttribute("aria-disabled"), "true", "a button that does nothing looks ready");
+    assert.equal(page.querySelector(`[id="${s.save().getAttribute("aria-describedby")}"]`)!.textContent, "Lower Bree to level 5?");
+    s.level("Wizard").focus();
+    await s.pressSave();
+    assertFocus(page.querySelector('[role="group"][aria-labelledby]'));
+    await pointer(s.answer("Keep editing"), { at: performance.now() + 2 * PRESS_AGAIN_MS });
+    assert.equal(s.save().getAttribute("aria-disabled"), null);
+    assert.deepEqual(s.sent, []);
+  });
+
+  test("a lower level is told once, over the question, and its answer wears no bin, since nothing is deleted", async () => {
+    const s = await sheet({ level: 8, classes: [{ id: "wizard", level: 8 }] });
+    s.level("Wizard").focus();
+    await type("5");
+    assert.equal(s.warning(), "Saving lowers Bree's level from 8 to 5, and with it the Proficiency Bonus.");
+    assert.deepEqual(s.lines(), ["Spell slots: 4, 3, 2. Hit Point Dice: 5 d6.", "Level 5 in all."]);
+    await s.pressSave();
+    const drawn = (at: PageElement) => at.querySelectorAll("path").map((line) => line.getAttribute("d")).join(" ");
+    const { Icon } = await import("../../components/Icon.tsx");
+    const at = place();
+    const root = createRoot(at.root as never);
+    root.render(createElement(Icon, { name: "arrowDown", size: "sm" }));
+    await settled();
+    const arrow = drawn(at.root);
+    root.unmount();
+    at.remove();
+    assert.ok(arrow !== "" && drawn(s.answer("Lower to level 5 and save")) === arrow);
   });
 
   test("Enter keeps the level and the place in its field, and never sends the sheet", async () => {
