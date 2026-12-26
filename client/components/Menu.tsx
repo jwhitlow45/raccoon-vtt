@@ -7,11 +7,11 @@ import { theme } from "../lib/theme.ts";
 import { letterOf } from "../state/shortcuts.ts";
 import { useHeld } from "./Held.tsx";
 import { aboutOf, asked, asQuestion } from "./kinds/asking.ts";
+import { LOOKS, wear } from "./kinds/look.ts";
 import { menuLine, type MenuDeed } from "./kinds/menuLine.tsx";
 import { Said } from "./kinds/Said.tsx";
 import type { ActSign } from "./kinds/signs.ts";
 import { useAsking } from "./kinds/useAsking.ts";
-import { buttonLook } from "./looks.ts";
 import { menuAction, openingIndex, typeahead, type Typed } from "./menuKeys.ts";
 import { laidGap, menuWidth, tileRows } from "./menuTiles.ts";
 import { sectionLabelLook } from "./Panel.tsx";
@@ -360,14 +360,15 @@ export function Menu(props: {
     const armed = asking.asks === it.id;
     const line = isDeed(it) ? menuLine(it, { off: disabled, armed }) : null;
     const plain = it.kind === "action" || line !== null;
-    const look = buttonLook("quiet", { pressed: checked && !checkbox, disabled });
+    const { style: look, ...marks } = wear(plain ? "actLine" : checkbox ? "turnOn" : "choose", checked && !checkbox ? (disabled ? "offChosen" : "chosen") : disabled ? "off" : "rest", LOOKS.choose);
     return (
       // A binding's handlers go first, so Menu's own click below stays the one pick (docs/design/design-v1-stat-block-rolls.md 4.7).
       <div
         key={it.id}
         {...it.data}
         {...events}
-        {...line?.marks}
+        // An item with an edge of its own, such as a proficiency's, keeps it under a mouse.
+        {...(line?.marks ?? (it.style ? null : marks))}
         {...{ [ESCAPE_FIRST]: armed ? "" : undefined }}
         onBlur={() => {
           if (armed) asking.letGo();
@@ -395,7 +396,7 @@ export function Menu(props: {
           guarded.current = false;
           if (!ignored) pick(it.id, by, e.timeStamp);
         }}
-        style={line ? line.style : tiles ? { ...TILE, ...look, ...it.style } : { ...ROW, ...look, ...(disabled || it.busy ? { cursor: "default" } : null), ...it.style }}
+        style={line ? line.style : { ...look, ...(tiles ? TILE : ROW), ...(it.busy ? { cursor: "default" } : null), ...it.style }}
       >
         {tiles && !line ? (
           <>
@@ -506,7 +507,6 @@ const ROW = {
   whiteSpace: "nowrap",
   fontSize: theme.font.body14,
   fontWeight: theme.weight.strong,
-  cursor: "pointer",
 } as const;
 
 /**
@@ -529,5 +529,4 @@ const TILE = {
   textAlign: "center",
   fontSize: theme.font.small,
   fontWeight: theme.weight.strong,
-  cursor: "pointer",
 } as const;

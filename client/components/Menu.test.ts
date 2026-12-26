@@ -91,6 +91,12 @@ describe("a menu item with its own parts", () => {
     assert.match(html, /style="[^"]*border-color:red/);
   });
 
+  test("an item with an edge of its own keeps it under a mouse, and any other shows the mouse as a kind does", () => {
+    const row = (style?: Record<string, string>) => draw({ label: "Rolls", sections: [{ key: "s", items: [{ id: "x", title: "Check", kind: "action", ...(style ? { style } : null) }] }], onPick() {} }).html;
+    assert.match(row(), /data-taps=""/);
+    assert.doesNotMatch(row({ borderColor: "currentColor" }), /data-taps/);
+  });
+
   test("items without them draw as before", () => {
     const { html } = draw({ label: "More", sections: [{ key: "s", items: plain }], onPick() {} });
     assert.doesNotMatch(html, /aria-label="(?!More)|aria-busy|data-proficiency/);
@@ -439,13 +445,13 @@ describe("a section's heading", () => {
     const { html } = draw({ label: "DM", sections: [{ key: "screens", heading: "Players' screens", items: plain }], onPick() {} });
     const heading = /<div id="[^"]+" aria-hidden="true" style="([^"]*)">Players&#x27; screens<\/div>/.exec(html)?.[1];
     assert.ok(heading, html);
-    const row = /<div role="menuitem"[^>]*style="([^"]*)"/.exec(html)?.[1];
+    const row = /<div[^>]*role="menuitem"[^>]*style="([^"]*)"/.exec(html)?.[1];
     assert.ok(row, html);
     const side = theme.space(3);
     const border = `${theme.line.border}px solid transparent`;
     assert.match(heading, new RegExp(`(^|;)padding:${theme.space(2)}px ${side}px ${theme.space(1)}px(;|$)`));
     assert.match(row, new RegExp(`(^|;)padding:0 ${side}px(;|$)`));
-    assert.match(row, new RegExp(`(^|;)border:${border}(;|$)`), "a quiet row draws a clear border");
+    assert.match(row, new RegExp(`(^|;)border-width:${theme.line.border}px;border-style:solid;.*border-color:transparent(;|$)`), "a row at rest draws a clear border");
     assert.match(heading, new RegExp(`(^|;)border-inline:${border}(;|$)`), "the heading's words stand a border's width short of its rows'");
   });
 });
