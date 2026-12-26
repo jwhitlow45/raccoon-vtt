@@ -350,22 +350,25 @@ const TERM_SIGN = "(?:[+\\-\\u2212]|\\b(?:plus|minus)\\b)";
 /** Dice and numbers at the end of a text, as one part of a roll adds them: the "1d6+2" of "1d8+4 slashing + 1d6+2". */
 const TERMS_LAST = new RegExp(`(?<![\\p{L}\\p{N}.])(?:${TERM_SIGN}\\s*)?${TERM}(?:\\s*${TERM_SIGN}\\s*${TERM})*$`, "iu");
 const ONE_TERM = new RegExp(`([\\-\\u2212]|minus)?\\s*(${TERM})`, "gi");
+/** What may stand between a number and the remark on it: the damage type of its dice. */
+const TYPE_LAST = new RegExp(`\\s(?:${TYPES})(?:\\s+(?:damage|dmg))?$`, "i");
 
 /**
- * Whether what stands in brackets only says where the last number before
+ * Whether what stands in brackets only says where the number right before
  * them comes from: "1d20+5 [+5 Arcana]", "2d6+3 slashing (+3 STR) + 1d6".
  * The number with a sign in them is that one, or all of them together are
  * what is added to the dice there, "1d20+5 [+3 DEX, +2 prof]". Any other is
- * read as a part, "1d20+5 [+ 2 Archery]", and so is one with a damage type,
- * behind a sign, "1d20+5 plus [+5 bless]", or with no words to say what it
- * is. Dice and a mode count wherever they stand.
+ * read as a part, "1d20+5 [+ 2 Archery]", and so is one behind a sign,
+ * "1d20+5 plus [+5 bless]", behind a word that names the number already,
+ * "1d20+4 DEX [+4 bless]", with a damage type, or with no words to say what
+ * it is. Dice and a mode count wherever they stand.
  */
 function explains(before: string, noted: string): boolean {
   const signed = [...noted.matchAll(SIGNED_NUMBER)].map(([, plus, digits]) => (plus === undefined ? -Number(digits) : Number(digits)));
-  if (signed.length === 0 || !/\p{L}/u.test(noted) || OPERATOR_BEFORE.test(before)) return false;
+  if (signed.length === 0 || !/\p{L}/u.test(noted)) return false;
   if (ANY_DICE.test(noted) || NEAR_DICE.test(noted) || modesSaid(noted).sources.length > 0) return false;
   if ((noted.match(/\p{L}+/gu) ?? []).some((word) => typeWord(word) !== undefined)) return false;
-  const said = before.replace(/[^\d%)\]}>]*$/, "");
+  const said = before.trimEnd().replace(TYPE_LAST, "").trimEnd();
   const terms = [...(TERMS_LAST.exec(said)?.[0] ?? "").matchAll(ONE_TERM)].map(([, minus, term]) => (/d/i.test(term!) ? null : minus === undefined ? Number(term) : -Number(term)));
   const last = terms.at(-1);
   if (last == null || !flatNumbers(before).includes(last)) return false;

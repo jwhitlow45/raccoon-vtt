@@ -347,6 +347,10 @@ describe("the field", () => {
       ["1d20+5 [+4 bless] [+4 bane]", "1d20+5+4+4"],
       ["1d20+5 [+5 bless, +5 bane]", "1d20+5+5+5"],
       ["1d20+5+2 [+5 bless]", "1d20+5+2+5"],
+      // The number has a name already, so an equal one with another is one more.
+      ["1d20+4 DEX [+4 Bardic Inspiration]", "1d20+4+4"],
+      ["1d20+4 Stealth {+4 bless}", "1d20+4+4"],
+      ["1d20+5 [+5 Arcana] [+5 bless]", "1d20+5+5"],
       // A magic item's bonus is part of its name, in brackets or not.
       ["1d20+5 [+2 longsword]", "1d20+5"],
     ];
@@ -372,6 +376,7 @@ describe("the field", () => {
       ["1d20+5 (+5 Arcana) + 2", "1d20+5+2"],
       ["1d20+5 (+5 Arcana) +4 bless", "1d20+5+4"],
       ["1d20+5 (+3 DEX, +2 prof) + 1d4", "1d20+5+1d4"],
+      ["1d20+4 DEX (+4 Bardic Inspiration) + 1d4 bless", "1d20+4+4+1d4"],
       // Any other number counts with more behind it, and is part of the name at the end.
       ["1d20+5 (+4 bless) + 1d4", "1d20+5+4+1d4"],
       ["1d20+5 (+ 2 Archery) + 1d4", "1d20+5+2+1d4"],
