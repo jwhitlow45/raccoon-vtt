@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
-import { mapCanvasBox, ConsoleWatch, forgetChecks, OpSocket, readCamera, reopenRoom, Shots, sleep, SocketWatch, startServer, Touches, touchSwipe, waitFor, type Server } from "./harness.ts";
+import { mapCanvasBox, ConsoleWatch, forgetChecks, hpWay, OpSocket, readCamera, reopenRoom, Shots, sleep, SocketWatch, startServer, Touches, touchSwipe, waitFor, type Server } from "./harness.ts";
 
 /**
  * The resting token bar's room (docs/design/design-v1-bar-compact.md section 1)
@@ -43,6 +43,9 @@ export const PHONES = [
   { width: 440, height: 956, scale: 1 },
   { width: 320, height: 568, scale: 1.3 },
 ] as const;
+
+/** What the row that picks a number's way adds to the strip's height (client/canvas/barDock.ts WAYS_ROW). */
+export const WAYS_ROW = 48;
 
 export let server: Server;
 export let browser: Browser;
@@ -562,6 +565,9 @@ export function edgeSweepTest(who: EdgePass): void {
         await page.locator('[data-alert="concentration"]').first().waitFor({ state: "attached" });
       }
       const strip = await openOn(page, run.thorn);
+      // Pat may not change these creatures' HP, so their strips lack the row of ways where Thorn's has one, and stand on the same foot.
+      const ways = who === "Pat" && (await hpWay(bar(page, "Thorn"), "Damage").count()) > 0;
+      const stands = { ...strip, top: strip.top + (ways ? WAYS_ROW * view.scale : 0) };
       // The middle of the band over the strip, where a token near the map's foot must come to be seen whole.
       const target = { x: (strip.left + strip.right) / 2, y: strip.top - 8 * view.scale - 22 * view.scale };
       for (const t of EDGE_TOKENS) {
@@ -590,7 +596,7 @@ export function edgeSweepTest(who: EdgePass): void {
           continue;
         }
         const now = await steady(page);
-        if (Math.abs(now.top - strip.top) > 0.5 || Math.abs(now.bottom - strip.bottom) > 0.5) missed.push(`${label}: ${t.name}'s strip stands at ${JSON.stringify(now)}, not ${JSON.stringify(strip)}`);
+        if (Math.abs(now.top - stands.top) > 0.5 || Math.abs(now.bottom - stands.bottom) > 0.5) missed.push(`${label}: ${t.name}'s strip stands at ${JSON.stringify(now)}, not ${JSON.stringify(stands)}`);
       }
       await shots.take(page, `br-f-5-${who === "Pat" ? "pat" : who === "DM" ? "dm" : "dm-card"}-${view.width}`);
     }

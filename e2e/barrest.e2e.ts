@@ -3,7 +3,7 @@ import { uuidv7 } from "#shared/ids.ts";
 import { describe, test } from "node:test";
 import type { Locator, Page } from "playwright-core";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { actor, bar, BOUNDS, browser, checks, columnOver, coveredIn, dm, dmCdp, dmSocket, EDGE_TOKENS, firstEmpty, frame, frameSteps, freeTop, hitAt, homeTokens, middle, oneMoveUp, openClear, openOn, openPanel, ops, panTo, panTwo, pat, patCdp, patContext, patOps, patSocket, PHONE, PHONES, type Placed, rectOf, restFile, run, server, setUp, shots, startCams, startProbe, steady, stopCams, stopProbe, tokenRect, view } from "./barrestRoom.ts";
+import { actor, bar, BOUNDS, browser, checks, columnOver, coveredIn, dm, dmCdp, dmSocket, EDGE_TOKENS, firstEmpty, frame, frameSteps, freeTop, hitAt, homeTokens, middle, oneMoveUp, openClear, openOn, openPanel, ops, panTo, panTwo, pat, patCdp, patContext, patOps, patSocket, PHONE, PHONES, type Placed, rectOf, restFile, run, server, setUp, shots, startCams, startProbe, steady, stopCams, stopProbe, tokenRect, view, WAYS_ROW } from "./barrestRoom.ts";
 import { barControl, expandBar, multiSelect, pickTool, readCamera, sleep, Touches, touchSwipe, waitFor, wholeInReach } from "./harness.ts";
 import { openGroup } from "./helpers/groups.ts";
 import { outlinerRow } from "./helpers/outliner.ts";
@@ -40,9 +40,6 @@ async function outOfSight(hidden: boolean): Promise<void> {
   await ops.send({ t: "token.update", tokenId: run.goblin2.id, patch: { visibility } });
   await waitFor(`Goblin 2 ${visibility}`, () => (dmSocket.state?.tokens[run.goblin2.id]?.visibility === visibility ? true : null));
 }
-
-/** What the row that picks a number's way adds to the strip's height (client/canvas/barDock.ts WAYS_ROW). */
-const WAYS_ROW = 48;
 
 restFile(null, () => {
   // ------------------------------------------------------------ br-f: the frame
