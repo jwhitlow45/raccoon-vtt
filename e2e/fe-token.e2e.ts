@@ -216,7 +216,8 @@ function small(at: Locator, scale: number): Promise<string[]> {
     (node, by) => {
       type El = { getBoundingClientRect(): { width: number; height: number }; textContent: string | null; getAttribute(n: string): string | null; matches(s: string): boolean; closest(s: string): El | null; querySelectorAll(s: string): Iterable<El> };
       return [...(node as unknown as El).querySelectorAll('button, input:not([type="radio"]):not([type="checkbox"]):not([type="file"]), [role="switch"], select')].flatMap((el) => {
-        const box = el.getBoundingClientRect();
+        // A field in its label, as a number with its unit beside it, is pressed anywhere on the label.
+        const box = (el.closest("label") ?? el).getBoundingClientRect();
         if (box.height === 0 || el.matches('[data-kind="goLink"], [data-resize-handle]') || /, (Passive Perception|Initiative)$/.test(el.getAttribute("aria-label") ?? "") || (box.width >= 44 * by - 0.5 && box.height >= 44 * by - 0.5)) return [];
         return [`${el.getAttribute("aria-label") ?? el.textContent} is ${box.width.toFixed(1)} x ${box.height.toFixed(1)}`];
       });
@@ -289,12 +290,14 @@ const hides = (control: Locator): Promise<number> =>
 /** A creature's name in its header: each word that stands on two lines, and where its state stands. */
 function nameAndState(header: Locator): Promise<{ broken: string[]; state: "beside" | "under"; tall: number }> {
   return header.evaluate((node) => {
-    type Box = { top: number; bottom: number; height: number };
+    type Box = { top: number; bottom: number; height: number; right: number; width: number };
     type Text = { data: string };
-    type El = { textContent: string; childElementCount: number; getBoundingClientRect(): Box; querySelector(s: string): El; querySelectorAll(s: string): Iterable<El> };
+    type El = { textContent: string; childElementCount: number; parentElement: El; getBoundingClientRect(): Box; querySelector(s: string): El; querySelectorAll(s: string): Iterable<El> };
     const { document } = globalThis as unknown as { document: { createTreeWalker(on: El, what: number): { nextNode(): Text | null }; createRange(): { setStart(n: Text, at: number): void; setEnd(n: Text, at: number): void; getClientRects(): Iterable<Box> } } };
     const root = node as unknown as El;
     const name = root.querySelector("h3");
+    // The line that the name and the state share.
+    const line = name.parentElement.parentElement.getBoundingClientRect();
     const texts = document.createTreeWalker(name, 4);
     const broken: string[] = [];
     for (let text = texts.nextNode(); text; text = texts.nextNode()) {
@@ -302,7 +305,11 @@ function nameAndState(header: Locator): Promise<{ broken: string[]; state: "besi
         const range = document.createRange();
         range.setStart(text, word.index);
         range.setEnd(text, word.index + word[0].length);
-        if (new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1) broken.push(word[0]);
+        const rects = [...range.getClientRects()];
+        // A word longer than the whole line, with the state under it, has to break, and stays inside the line.
+        const wide = rects.reduce((sum, r) => sum + r.width, 0);
+        if (new Set(rects.map((r) => Math.round(r.top))).size > 1 && wide <= line.width) broken.push(word[0]);
+        if (rects.some((r) => r.right > line.right + 0.5)) broken.push(`${word[0]} out of its line, not`);
       }
     }
     const state = [...root.querySelectorAll("span")].find((el) => el.childElementCount === 0 && el.textContent === "Healthy")!.getBoundingClientRect();
@@ -898,7 +905,8 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
         assert.ok(Math.abs(y - bossField.y) <= 0.5, `${where}: the field stands at ${y}, and at ${bossField.y} on a creature with short numbers`);
         await shots.take(page, `fe10token-long-numbers-${where}`);
 
-        if (where === "beside") await page.keyboard.press("Shift+Tab");
+        // Back to the first of them, from the field that has the focus.
+        if (where === "beside") for (const _ of order.slice(0, order.indexOf("HP change"))) await page.keyboard.press("Shift+Tab");
         const reached = where === "beside" ? [await focused()] : [];
         while (reached.length < order.length) {
           await page.keyboard.press("Tab");

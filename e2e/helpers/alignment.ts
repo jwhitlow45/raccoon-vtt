@@ -1571,7 +1571,9 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
       const height = b.border.b - b.border.t;
       const band = el.matches(opts.stickyHeader);
       // A pane's foot takes the pane's bottom padding back with a negative margin, so its fill meets the pane's edge, and keeps from there its own room or 4 px less than the pane's padding, whichever is more (components/Sheet.tsx stickyPaneFoot). So the room under it may be up to 4 px more than the room over it, and that much is judged as the pane's. One that scrolls with its rows, as Chat's in a pane too short to stick in, does so too. Another sticky part gives the padding it takes back as its own, and its room is judged without that. A part that gives nothing back, such as the quick band on its next section's line (features/tokens/QuickBand.tsx), keeps its box.
-      const paneFoot = num(cs, "margin-bottom") < 0 && Math.abs(num(cs, "margin-bottom") + num(cs, "--pane-pad-bottom")) < 0.5;
+      // What sticks to the top is no foot, as the strip over a panel's quick band, which takes its own height back the same way (features/tokens/QuickBand.tsx).
+      const atTop = cs.position === "sticky" && cs.getPropertyValue("top") !== "auto";
+      const paneFoot = !atTop && num(cs, "margin-bottom") < 0 && Math.abs(num(cs, "margin-bottom") + num(cs, "--pane-pad-bottom")) < 0.5;
       const inset = paneFoot
         ? Math.min(4 * zoomOf(el), Math.max(0, (num(cs, "--pane-pad-bottom") - 4) * zoomOf(el) - b.pad.t))
         : cs.position === "sticky"
