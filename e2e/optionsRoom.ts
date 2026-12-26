@@ -692,7 +692,8 @@ export type Seen = { ids: Set<string>; where: Map<string, string> };
 /**
  * Every check of the sweep (14, case 2) for the state as it stands now: its
  * arrangement, its one line of controls, every slot in reach inline or one
- * tap away, the priority-1 rule, the line and the map's height.
+ * tap away, a field's hint whole, the priority-1 rule, the line and the map's
+ * height.
  */
 export async function checkState(page: Page, role: Role, size: Size, scale: number, state: State, label: string): Promise<Seen | null> {
   const el = options(page);
@@ -726,9 +727,20 @@ export async function checkState(page: Page, role: Role, size: Size, scale: numb
       header: r(header),
       width: (globalThis as unknown as { innerWidth: number }).innerWidth,
       arrangement: root.getAttribute("data-rvtt-arrangement"),
+      cutHints: (row ? [...row.querySelectorAll("input[placeholder]")] : []).flatMap((e) => {
+        const input = e as unknown as { placeholder: string; clientWidth: number };
+        type Ruler = { getContext(kind: "2d"): { font: string; measureText(text: string): { width: number } } };
+        type Look = { font: string; paddingLeft: string; paddingRight: string };
+        const look = (globalThis as unknown as { getComputedStyle(e: unknown): Look }).getComputedStyle(input);
+        const pen = (doc as unknown as { createElement(tag: string): Ruler }).createElement("canvas").getContext("2d");
+        pen.font = look.font;
+        const room = input.clientWidth - parseFloat(look.paddingLeft) - parseFloat(look.paddingRight);
+        return pen.measureText(input.placeholder).width > room ? [`"${input.placeholder}" in ${Math.round(room)} px`] : [];
+      }),
     };
   });
   if (facts.overflow) await miss(`${label}: the row overflows`);
+  for (const hint of facts.cutHints) await miss(`${label}: a field's hint is cut, ${hint}`);
   const centers = facts.slots.map((s) => (s.box.top + s.box.bottom) / 2);
   if (centers.length > 0 && Math.max(...centers) - Math.min(...centers) > 1) await miss(`${label}: the row's controls stand on more than one line`);
   if (!state.noRow && facts.slots.length === 0 && !facts.more) await miss(`${label}: the row is empty`);

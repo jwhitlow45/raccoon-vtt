@@ -199,7 +199,8 @@ function SpellField(props: { env: AreaEnv; st: AreaToolState; base: () => AreaDr
     <OptInput
       ref={inRow ? results.anchorProps.ref : undefined}
       label="Spell"
-      placeholder="e.g. fireball"
+      // In the row the field has no name in sight, so it says that, in a word that fits its least width.
+      placeholder={inRow ? "Spell" : "e.g. fireball"}
       value={st.query}
       width={170}
       onChange={(query) => {
