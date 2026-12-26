@@ -340,6 +340,18 @@ test("a drag further into the edge the DM's own map stands at brings the others 
   }
 });
 
+test("once a token's window over the map has shut, a drag further into the edge brings the others to the middle that the DM's own map has now", () => {
+  const own = moved();
+  const mine = cam(-300);
+  own.grips(at(-300), mine, { others: cam(-100), factor: 1.5, drags: false }, 5, free);
+  const under = own.goes(mine);
+  near(screenToView(under, clearSpot), screenToView(mine, clearSpot), "beside the window");
+  const open = { ...at(-300), clear: () => bars };
+  assert.ok(own.grips(open, mine, { others: under, factor: 1, drags: true }, 5, free));
+  const clearNow = { x: 195, y: 52 + (844 - 112) / 2 };
+  near(screenToView(own.goes(mine), clearNow), screenToView(mine, clearNow), "with all of the map in sight");
+});
+
 test("on the floor a turn has gone to without the others a zoom sends nothing, and back where the DM left the map it is theirs", () => {
   const away = { tokenId: null, byItself: true };
   const own = moved();
