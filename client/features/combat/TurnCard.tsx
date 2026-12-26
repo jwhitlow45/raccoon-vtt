@@ -120,7 +120,7 @@ export function TurnCard(props: { model: TurnCardModel; folded: boolean; foldabl
       onBlur={(e) => (holdsFocus.current = e.currentTarget.contains(e.relatedTarget))}
       style={folded ? { ...alertCard, padding: `0 ${theme.space(3)}px` } : { ...alertCard, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}
     >
-      <div style={{ display: "flex", alignItems: "center", minHeight: theme.touch, ...(folded ? null : { margin: `-${theme.space(1)}px -${theme.space(1)}px 0 0` }) }}>
+      <div style={{ display: "flex", alignItems: !folded && props.foldable ? "flex-start" : "center", minHeight: theme.touch, ...(folded ? null : { margin: `-${theme.space(1)}px -${theme.space(1)}px 0 0` }) }}>
         {folded || props.foldable ? (
           // One button either way, so it keeps the focus. Its name says Show or Collapse, which its words do not, and the count that the name would hide is its description.
           <button ref={fold} type="button" {...FOLD_LINE} aria-expanded={!folded} aria-label={`${folded ? "Show" : "Collapse"} ${title}`} aria-describedby={folded ? usesId : undefined} onClick={() => props.onShow(folded)} style={FOLD}>
