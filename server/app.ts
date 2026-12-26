@@ -28,7 +28,7 @@ import { LogHistoryMigration, type MigrationOptions } from "./rooms/logHistoryMi
 import { registerMemberRoutes } from "./http/members.ts";
 import { registerRoomRoutes } from "./http/rooms.ts";
 import { registerSecurity, securityHeaders } from "./http/security.ts";
-import { registerStatic } from "./http/static.ts";
+import { builtPage, registerStatic } from "./http/static.ts";
 import { registerTurnAlertRoutes } from "./http/turnAlerts.ts";
 import { registerXCardRoutes } from "./http/xcard.ts";
 import { dropForeignPeer, originPolicy, type OriginPolicy } from "./local/guard.ts";
@@ -73,6 +73,8 @@ export type AppDeps = {
   network?: LocalNetwork;
   /** The turn alert sender's limits and the rows' caps, for tests (docs/design/design-v1-turn-alerts.md 4.6). */
   turnAlerts?: { limits?: Partial<SenderLimits>; caps?: TurnAlertCaps };
+  /** Tests only: a build of the client of their own to serve. Defaults to dist/. */
+  dist?: string;
   /** Tests only: where the server's log lines go, as production writes them (loggerOptions), even under NODE_ENV test. */
   logStream?: LogStream;
 };
@@ -146,7 +148,7 @@ function clientErrorCode(status: number): ApiErrorCode {
  * server/rooms/*). Add the registration here, one line per module, after
  * setupAuth: the rate limiter only covers routes registered after it.
  */
-export async function buildApp({ config, pool, gateway, hasher, access, rooms, ws, export: exportOptions, cleanup, ddb, assets, log, network: localNet = network, turnAlerts, logStream }: AppDeps): Promise<FastifyInstance> {
+export async function buildApp({ config, pool, gateway, hasher, access, rooms, ws, export: exportOptions, cleanup, ddb, assets, log, network: localNet = network, turnAlerts, logStream, dist = fileURLToPath(new URL("../dist/", import.meta.url)) }: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({
     logger: loggerOptions(config, logStream),
     // cloudflared keeps idle origin connections for 90 s. A shorter Node
@@ -289,7 +291,7 @@ export async function buildApp({ config, pool, gateway, hasher, access, rooms, w
   await registerDisplayRoutes(app, kit, { manager });
   await registerCleanup(app, cleanup);
   await registerAdminRoutes(app, kit);
-  await registerWebSocket(app, { manager, config, options: ws });
+  await registerWebSocket(app, { manager, config, page: builtPage(dist), options: ws });
   await registerExportRoutes(app, kit, { manager, options: exportOptions });
   const { migration: migrationOptions, receipts: receiptOptions, ...logOptions } = log ?? {};
   // One budget for the readers and the metadata worker's backfill, so its batches wait behind a room's readers.
@@ -328,7 +330,6 @@ export async function buildApp({ config, pool, gateway, hasher, access, rooms, w
   await registerDdbImportRoutes(app, { dispatcher: app.assets.egress.strict, ...ddb });
 
   // The built SPA, when there is one. In development Vite serves it instead.
-  const dist = fileURLToPath(new URL("../dist/", import.meta.url));
   if (existsSync(dist)) await registerStatic(app, dist);
 
   return app;

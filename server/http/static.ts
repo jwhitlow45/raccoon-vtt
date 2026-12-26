@@ -1,8 +1,9 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import fastifyStatic from "@fastify/static";
 import type { FastifyInstance } from "fastify";
 import type { ApiErrorCode } from "#shared/apiErrors.ts";
+import { pageScript } from "#shared/pageScript.ts";
 
 /**
  * The token icons' folder (docs/design/design-v1-dm-tools.md 3.12). Its name holds
@@ -83,4 +84,21 @@ export async function registerStatic(app: FastifyInstance, dist: string): Promis
     }
     return reply.code(404).send({ error: "not_found" satisfies ApiErrorCode });
   });
+}
+
+/**
+ * The build of the client in `dist` (shared/pageScript.ts), which the socket
+ * tells each page. Read once at start, as `registerStatic` finds the files it
+ * serves: a build put in place under a running server is not served whole
+ * before the next start. Null without a build, as in development.
+ */
+export function builtPage(dist: string): string | null {
+  let html: string;
+  try {
+    html = readFileSync(join(dist, "index.html"), "utf8");
+  } catch {
+    return null;
+  }
+  const src = /<script\b[^>]*\ssrc="([^"]+)"/.exec(html)?.[1];
+  return src === undefined ? null : pageScript(src);
 }

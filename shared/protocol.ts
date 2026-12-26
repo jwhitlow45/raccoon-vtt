@@ -23,6 +23,7 @@ import { ATTACH_KINDS } from "./rules/attach.ts";
 import { critBound } from "./dice/crit.ts";
 import { applyMode, diceCount, doubleDice, parseExtra, parseFormula, type Formula } from "./dice/formula.ts";
 import { sceneWeatherSchema } from "./weather.ts";
+import { PAGE_SCRIPT } from "./pageScript.ts";
 import { CLASS_IDS, type ClassId } from "./rules/classResources.ts";
 import { MAX_CLASSES, MAX_LEVEL, SLOT_LEVELS, THIRD_CLASSES } from "./rules/spellSlots.ts";
 import { DAMAGE_TYPES } from "./rules/damage.ts";
@@ -3987,7 +3988,7 @@ export const clientMessageSchema = z.discriminatedUnion("t", [
     sealIds: z.literal(true).optional(),
     /**
      * The op version of the page's own code (shared/migrate.ts OP_VERSION). A hello that carries it is answered with
-     * a `build` frame, which an older page never asks for and so never receives.
+     * a `build` frame, which an older page never asks for and so never receives, and with a `page` frame.
      */
     opVersion: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),
   }),
@@ -4147,7 +4148,14 @@ export const serverMessageSchema = z.discriminatedUnion("t", [
    */
   z.strictObject({ t: z.literal("build"), opVersion: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER) }),
   /**
-   * Sent right after `build`, to a hello that carried `opVersion`: this
+   * Sent right after `build`, to a hello that carried `opVersion`: the build of the client this server serves, by its
+   * entry script's name (shared/pageScript.ts). A page of another build reloads once for it. A frame of its own, never a
+   * field of `build`: a page on an older build drops this one, and would drop a `build` that carried a new field with
+   * the op version in it. A server with no built client, as in development, sends none.
+   */
+  z.strictObject({ t: z.literal("page"), script: z.string().regex(PAGE_SCRIPT) }),
+  /**
+   * Sent right after `build` and `page`, to a hello that carried `opVersion`: this
    * socket sends drag previews as group frames, at the pace the server gave
    * it. A socket at `off` sends no drag, ruler or area previews. A later
    * one, which only raises the pace, starts from the page's next frame.

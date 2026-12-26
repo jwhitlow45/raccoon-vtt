@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import pg from "pg";
 import { z } from "zod";
@@ -67,6 +70,43 @@ async function until(done: () => boolean | Promise<boolean>, what: string, ms = 
   }
 }
 
+describe("websocket: the build of the client the server serves", () => {
+  /** What a hello with its op version hears of the server ahead of its snapshot, from a server serving `dist`. */
+  async function toldBy(dist: string): Promise<ServerMessage[]> {
+    const t = await startEngine({ dist });
+    try {
+      const dm = t.client();
+      const { roomId } = await dm.createRoom("Page");
+      const s = await t.connect(roomId, dm);
+      s.send({ t: "hello", clientId: "c1", resumeFrom: 1, opVersion: OP_VERSION });
+      await s.next("snapshot");
+      // Frames of one socket arrive in order, so what is already here was sent ahead of the snapshot.
+      const told = s.received.filter((m) => m.t === "build" || m.t === "page" || m.t === "takes");
+      s.close();
+      return told;
+    } finally {
+      await t.close();
+    }
+  }
+
+  test("a frame of its own names it after `build`, which keeps the shape an older page reads, and ahead of the snapshot", async () => {
+    const dist = await mkdtemp(join(tmpdir(), "rvtt-page-"));
+    try {
+      for (const folder of ["assets", "game-icons"]) await mkdir(join(dist, folder));
+      await writeFile(join(dist, "index.html"), '<!doctype html><script type="module" crossorigin src="/assets/index-Bt3UaMHt.js"></script>');
+      const told = await toldBy(dist);
+      assert.deepEqual(told.map((m) => m.t), ["build", "page", "takes"]);
+      assert.deepEqual(told.slice(0, 2), [{ t: "build", opVersion: OP_VERSION }, { t: "page", script: "index-Bt3UaMHt.js" }]);
+    } finally {
+      await rm(dist, { recursive: true, force: true });
+    }
+  });
+
+  test("a server with no built client, as in development, names none", async () => {
+    assert.deepEqual((await toldBy(join(tmpdir(), "rvtt-no-such-build"))).map((m) => m.t), ["build", "takes"]);
+  });
+});
+
 describe("websocket: hello, ops and acks", () => {
   let t: Engine;
   before(async () => {
@@ -116,6 +156,7 @@ describe("websocket: hello, ops and acks", () => {
     const silent = await t.connect(roomId, dm);
     await silent.snapshot("c2");
     assert.equal(await silent.maybe("build"), null);
+    assert.equal(await silent.maybe("page"), null);
     silent.close();
   });
 

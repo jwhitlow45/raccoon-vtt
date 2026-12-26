@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import Fastify, { type FastifyInstance } from "fastify";
-import { IMMUTABLE, registerStatic } from "./static.ts";
+import { builtPage, IMMUTABLE, registerStatic } from "./static.ts";
 
 describe("the built SPA", () => {
   let dist: string;
@@ -127,5 +127,23 @@ describe("the built SPA", () => {
     const res = await app.inject({ method: "GET", url: "/r/K7QH-2MXA" });
     assert.equal(res.statusCode, 200);
     assert.match(res.body, /RaccoonVTT/);
+  });
+});
+
+describe("the build of the client a server says it serves", () => {
+  test("is its page's entry script, past what else the page loads, and none without a build or an entry script of one", async () => {
+    const dist = await mkdtemp(join(tmpdir(), "rvtt-built-"));
+    try {
+      assert.equal(builtPage(dist), null, "no index.html");
+      const page = (script: string) => writeFile(join(dist, "index.html"), `<!doctype html><link rel="modulepreload" crossorigin href="/assets/react-DlmbjZJV.js">${script}<link rel="stylesheet" href="/assets/index-DSdkOMYz.css">`);
+      await page('<script type="module" crossorigin src="/assets/index-C-sP_lAP.js"></script>');
+      assert.equal(builtPage(dist), "index-C-sP_lAP.js");
+      for (const script of ["", '<script type="module" src="./main.tsx"></script>', '<script type="module" src="https://elsewhere.example/assets/index-CsPplAPf.js"></script>']) {
+        await page(script);
+        assert.equal(builtPage(dist), null, script);
+      }
+    } finally {
+      await rm(dist, { recursive: true, force: true });
+    }
   });
 });

@@ -33,6 +33,8 @@ export type EngineOptions = {
   export?: AppDeps["export"];
   assets?: AppDeps["assets"];
   log?: AppDeps["log"];
+  /** A build of the client of its own to serve. None, and the engine serves dist/, where there is one. */
+  dist?: AppDeps["dist"];
   /** Where the server's log lines go, as production writes them (server/app.ts loggerOptions). None, and the engine logs nothing. */
   logStream?: AppDeps["logStream"];
   /** The join paths' bounds, as a test needs an admission to answer pending sooner. */
@@ -132,6 +134,7 @@ export async function startEngine(opts: EngineOptions = {}): Promise<Engine> {
       assets: opts.assets,
       log: opts.log,
       logStream: opts.logStream,
+      ...(opts.dist === undefined ? {} : { dist: opts.dist }),
       access: opts.access,
     });
     await app.listen({ port: 0, host: "127.0.0.1" });

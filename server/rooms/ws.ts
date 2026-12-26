@@ -96,8 +96,8 @@ declare module "fastify" {
   }
 }
 
-export async function registerWebSocket(app: FastifyInstance, deps: { manager: RoomManager; config: Config; options?: WsOptions }): Promise<void> {
-  const { manager, config } = deps;
+export async function registerWebSocket(app: FastifyInstance, deps: { manager: RoomManager; config: Config; page: string | null; options?: WsOptions }): Promise<void> {
+  const { manager, config, page } = deps;
   const opts = deps.options ?? {};
   const registry = new SocketRegistry(opts.caps);
   const sceneSocket = new SlidingWindow(opts.scenePerSocketMs ?? 2_000, 1);
@@ -291,7 +291,10 @@ export async function registerWebSocket(app: FastifyInstance, deps: { manager: R
             // A page that sends its op version reads `takes`, which the room sends after this, ahead of the snapshot.
             conn.takesFrames = msg.opVersion !== undefined;
             // Ahead of the snapshot, so a page on older code knows before it shows the room.
-            if (msg.opVersion !== undefined) conn.send({ t: "build", opVersion: OP_VERSION });
+            if (msg.opVersion !== undefined) {
+              conn.send({ t: "build", opVersion: OP_VERSION });
+              if (page !== null) conn.send({ t: "page", script: page });
+            }
             chain(() => room.hello(conn, msg));
             return;
           case "op":
