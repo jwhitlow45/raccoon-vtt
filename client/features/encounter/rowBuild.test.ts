@@ -51,7 +51,12 @@ describe("how a creature's row is built", () => {
     const at = (room: number) => rowBuild("Hobgoblin Warlord", parts({ linePx: room + 156, end: endPx(24, false) }), 16, (text) => text.length * 9);
     assert.equal(nameRoom(parts({ linePx: 85 + 156, end: endPx(24, false) })), 85);
     assert.equal(at(85), "over");
-    assert.equal(at(88), "beside");
+    assert.equal(at(89), "over");
+    assert.equal(at(90), "beside");
+    // A name of one line has a line less over those words, so it needs no more than its own width.
+    const alone = (room: number) => rowBuild("Hobgoblin", parts({ linePx: room + 156, end: endPx(24, false) }), 16, (text) => text.length * 9);
+    assert.equal(alone(82), "beside");
+    assert.equal(alone(81), "over");
   });
 
   test("a line not measured yet has its name beside", () => {

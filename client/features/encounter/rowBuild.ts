@@ -79,22 +79,27 @@ const MOST_LINES = 2;
 /** What a browser's own rounding may take of a line. */
 const ROUNDING = 1;
 
-/** Whether a name stands whole in this room, no word broken. Measured bold, as on its turn, so a row keeps its build as the turn comes to it. */
-export function nameFits(name: string, room: number, fontPx: number, widthOf: (text: string) => number = (text) => measureWords(text, fontPx, theme.weight.bold)): boolean {
+/** Bold, as on its turn, so a row keeps its build as the turn comes to it. */
+const inBold = (fontPx: number) => (text: string) => measureWords(text, fontPx, theme.weight.bold);
+
+/** Whether a name stands whole in this room, no word broken. */
+export function nameFits(name: string, room: number, fontPx: number, widthOf: (text: string) => number = inBold(fontPx)): boolean {
   return nameLines(name, room - ROUNDING, widthOf) <= MOST_LINES;
 }
 
 /**
- * What a name leaves free of its room beside the rest. The words of the
- * row's state wrap under it in that same room, and a room its longest word
- * all but fills gives them a line more than they take under a name that
- * stands over the rest.
+ * What a name of two lines leaves free of its room beside the rest. The
+ * words of the row's state wrap under it in that same room, and in one its
+ * longest word all but fills the row is higher than with the name over the
+ * rest.
  */
-const SPARE = 6;
+const SPARE = theme.space(2);
 
 /** The build of a row. One whose line is not measured yet (0) has its name beside. */
-export function rowBuild(name: string, parts: RowParts, fontPx: number, widthOf?: (text: string) => number): RowBuild {
-  return parts.linePx > 0 && !nameFits(name, nameRoom(parts) - SPARE, fontPx, widthOf) ? "over" : "beside";
+export function rowBuild(name: string, parts: RowParts, fontPx: number, widthOf: (text: string) => number = inBold(fontPx)): RowBuild {
+  if (parts.linePx <= 0) return "beside";
+  const room = nameRoom(parts);
+  return nameLines(name, room - ROUNDING, widthOf) === 1 || nameFits(name, room - SPARE, fontPx, widthOf) ? "beside" : "over";
 }
 
 /** A name cut to a room, with as many letters as fit before its dots and no space there, so what follows it stands right after them. */
