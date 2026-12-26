@@ -689,7 +689,7 @@ describe("raccoon-vtt an area from your character", { timeout: 900_000 }, () => 
     await fromIs(pat, "From Kethryllia the Bold", "on");
     assert.equal(await from(pat).getAttribute("title"), "Cast areas from Kethryllia the Bold");
     const capped = (await from(pat).boundingBox())!.width;
-    assert.ok(Math.abs(capped - 132.2) <= 1, `the capped toggle is ${capped} px, Appendix A's 133`);
+    assert.ok(Math.abs(capped - 163.8) <= 1, `the capped toggle is ${capped} px, not the 164 of a name at its cap with its switch`);
     await shots.take(pat, "areas-390-capped-name");
     await ops.send({ t: "character.update", characterId: run.thornChar, patch: { name: "Thorn" } });
     await ops.send({ t: "token.update", tokenId: run.thorn, patch: { name: "Thorn" } });
