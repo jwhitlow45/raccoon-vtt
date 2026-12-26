@@ -1875,6 +1875,8 @@ async function animatedMapScreens(sweep: Sweep, page: Page): Promise<void> {
     const cdp = await page.context().newCDPSession(page);
     await cdp.send("Network.enable");
     await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: 4 * 1024 });
+    // The server may answer busy to a video, and the app then sends it again by itself (client/lib/api.ts retryOn503). The browser logs each such answer.
+    consoles.dm.allow = [/status of 503 .*\/api\/rooms\/[0-9A-Z]{8}\/assets\?kind=video&name=lagoon\.webm\)$/];
     try {
       await row.locator('input[type="file"]').first().setInputFiles({ name: "lagoon.webm", mimeType: "video/webm", buffer: webm });
       await row.getByText(/^Uploading the video… \d+%$/).waitFor({ timeout: 30_000 });
@@ -1946,6 +1948,7 @@ async function animatedMapScreens(sweep: Sweep, page: Page): Promise<void> {
     await viewer.waitFor({ state: "detached" });
     await closeSheets(page);
   } finally {
+    consoles.dm.allow = [];
     await escapeAll(page);
   }
 }
