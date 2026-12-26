@@ -55,7 +55,7 @@ import { useAskCardStands } from "./askCard.ts";
 import { useHeldPlace } from "./heldPlace.ts";
 import { answerFocus, rollArrival } from "./rollFocus.ts";
 import { rollCardFoldsSlot } from "./cardFolds.ts";
-import { askedText, askItems, askKept, bestChoice, cardLine, cardRoll, choiceLabel, KEPT, naturalText, normalResult, requestRollSource, rolledText, RollResultLine, parseBonus, rolledDice, verdictText, type AskItem, type RollInputs } from "./card.ts";
+import { askedText, askItems, askKept, bestChoice, cardLine, cardRoll, choiceLabel, KEPT, naturalText, normalResult, requestRollSource, rolledText, RollResultLine, TYPE_BONUS, parseBonus, rolledDice, verdictText, type AskItem, type RollInputs } from "./card.ts";
 import {
   answerFields,
   answersTyped,
@@ -1005,6 +1005,7 @@ function CreatureAnswer(props: {
   const failId = useId();
   const waitsFor = !connected ? NEEDS_CONNECTION : roll.blocked;
   const line = cardLine(roll, preset, reminders);
+  const asksFirst = fields.bonus && !line.quiet;
   const failFold = useFolds(rollCardFoldsSlot)("fail");
   const canFail = request.test.kind === "save" && !failsFirst;
   // The one solid button: the answer the player has begun, else the one the rules give.
@@ -1212,13 +1213,17 @@ function CreatureAnswer(props: {
                  * same room, so typing a total moves no button. Where a short
                  * screen or a held strip has no room for a line that says only
                  * what Roll does, it keeps to screen readers (globals.css,
-                 * rvtt-roll-why, and quietWhy).
+                 * rvtt-roll-why, and quietWhy). Where a bonus must be typed
+                 * first, Disadvantage and what else bears on the roll follow
+                 * the reason, since a player who throws their own dice types
+                 * a total and never sees Roll ready.
                  */}
                 <div className={line.quiet ? "rvtt-roll-why" : undefined} {...(line.quiet && props.quietWhy === true ? { [WHY_QUIET_ATTR]: "", style: { ...VISUALLY_HIDDEN, display: "grid" } } : { style: { ...READING, display: "grid" } })}>
                   <span id={readingId} style={{ gridArea: "1 / 1", visibility: waitsFor ? "hidden" : undefined }}>
                     {line.text}
                   </span>
-                  {waitsFor ? <span style={{ gridArea: "1 / 1" }}>{waitsFor}</span> : null}
+                  {asksFirst ? <span style={{ gridArea: "1 / 1", visibility: "hidden" }}>{`${TYPE_BONUS} ${line.text}`}</span> : null}
+                  {waitsFor ? <span style={{ gridArea: "1 / 1" }}>{asksFirst ? `${waitsFor} ${line.text}` : waitsFor}</span> : null}
                 </div>
                 {/*
                  * What the player adds, then Roll. A column too narrow for all

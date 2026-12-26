@@ -421,3 +421,20 @@ test("an ordinary tracker tap keeps its base roll path when menu validation is s
   menu.onTap();
   assert.equal(f.sent[0]?.t, "dice.roll");
 });
+
+test("a card that needs the bonus typed says what bears on the roll after it, so a player who throws their own dice reads it", () => {
+  const read = (effects = true) => {
+    const state = fixture();
+    state.characters.hero!.stats = undefined;
+    if (!effects) state.characters.hero!.actor.effects = [];
+    const request = ask();
+    request.test = { kind: "save", choices: [{ ability: "dex" }] };
+    state.rolls[request.id] = request;
+    const { html } = provide(state, player(request), "open", P1);
+    const at = html.indexOf("data-answer");
+    assert.ok(at > 0, "the card draws its answer");
+    return [...html.slice(at).matchAll(/<span([^>]*)>([^<]*)<\/span>/g)].filter(([, attrs, words]) => words && /grid-area/.test(attrs!) && !/visibility:hidden/.test(attrs!)).map((m) => m[2]);
+  };
+  assert.deepEqual(read(), ["Type your bonus first, such as +5 or 0. Rolls 1d20 with Disadvantage (Restrained)."]);
+  assert.deepEqual(read(false), ["Type your bonus first, such as +5 or 0."], "nothing more to say");
+});
