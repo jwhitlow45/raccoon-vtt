@@ -70,7 +70,7 @@ function fixture(initial: SaveSession | null = session(), ledger: SaveOutcomeLed
   receipts.env = { lookup: async () => { lookups++; return { parts: [] }; }, log: () => [] };
   const writes: (SaveDraft | null)[] = [];
   const notices: string[] = [];
-  const options = { store, room: room.store, receipts, persist: (_roomId: string, draft: SaveDraft | null) => { writes.push(structuredClone(draft)); return true; }, notify: (text: string) => { notices.push(text); room.ui.notify(text, "info"); } };
+  const options = { store, room: room.store, memberId: DM.memberId, receipts, persist: (_roomId: string, _memberId: string, draft: SaveDraft | null) => { writes.push(structuredClone(draft)); return true; }, notify: (text: string) => { notices.push(text); room.ui.notify(text, "info"); } };
   return { room, game, store, receipts, snapshot, writes, notices, options, lookups: () => lookups };
 }
 
@@ -316,7 +316,7 @@ function restoredAsk(bobFirst?: number) {
   const store = createStore<GroupSaveState>(() => ({ page: applied.page, reopen: applied.reopen, shownIn: null, restored: true }));
   const receipts = new ReceiptTracker();
   receipts.env = { lookup: async () => ({ parts: [] }), log: () => [] };
-  const stop = bindSaveLifecycle({ store, room: room.store, receipts, persist: () => true });
+  const stop = bindSaveLifecycle({ store, room: room.store, memberId: DM.memberId, receipts, persist: () => true });
   return { room, store, request, snapshot, stop, bob: () => store.getState().page!.states["token:b"]?.answer?.total };
 }
 

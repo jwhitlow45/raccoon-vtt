@@ -174,8 +174,8 @@ test("picks of two tokens of one creature roll as the same token live, once the 
     const picked = ["bree2", "bree1"];
     for (const source of [{ kind: "selection", tokenIds: [], live: true }, { kind: "trap", trapId: "trap", due: "d", tokenIds: [], live: true }] satisfies Source[]) {
       const live = followSelection({ ...page(), source }, picked);
-      assert.ok(writeSaveDraft("room", { version: 2, page: live }));
-      const reloaded = readSaveDraft("room")!.page;
+      assert.ok(writeSaveDraft("room", "dm", { version: 2, page: live }));
+      const reloaded = readSaveDraft("room", "dm")!.page;
       const seen = [target(live, sourceIds(live.source, picked)), target(live, sourceIds(live.source, [])), target(reloaded, sourceIds(reloaded.source, []))];
       assert.deepEqual(seen, [["t:bree1"], ["t:bree1"], ["t:bree1"]], `${source.kind}: live, cleared, reloaded`);
     }

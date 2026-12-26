@@ -205,7 +205,7 @@ describe("areas through an opening", { concurrency: false, timeout: 600_000 }, (
       return text.includes("Goblin") && text.includes("Kobold") ? true : null;
     }, 15_000);
     const source = await waitFor("the page's draft", async () => {
-      const raw = await dm.evaluate((key) => sessionStorage.getItem(key), `rvtt.groupSave.${run.roomId}`);
+      const raw = await dm.evaluate((key) => sessionStorage.getItem(key), `rvtt.groupSave.${run.roomId}.${dmSocket.you!.memberId}`);
       return raw ? (JSON.parse(raw) as { page: { sceneId: string; source: unknown } }).page : null;
     });
     assert.equal(source.sceneId, run.upper);

@@ -29,10 +29,10 @@ import type { FeatureChoices } from "../../modules/store.ts";
  * (docs/design/design-v1-player-save-spell.md 3.3), and a start reads it first, so
  * a kept page with rolls is never replaced unasked.
  */
-function restoreDraft(store: ReturnType<typeof useGroupSaveStore>, roomId: string): void {
+function restoreDraft(store: ReturnType<typeof useGroupSaveStore>, roomId: string, memberId: string | undefined): void {
   const now = store.getState();
-  if (now.page || now.restored) return;
-  const draft = readSaveDraft(roomId);
+  if (now.page || now.restored || memberId === undefined) return;
+  const draft = readSaveDraft(roomId, memberId);
   const session = draft ? sessionOfDraft(draft) : null;
   store.setState({ restored: true, ...(session ? { ...session, page: restoredPage(session.page) } : {}) });
 }
@@ -42,15 +42,16 @@ export function useRestoreGroupSave(): void {
   const store = useGroupSaveStore();
   const roomId = useRoomView((s) => s.roomId);
   const dm = useRoomView((s) => s.you?.role === "dm");
+  const memberId = useRoomView((s) => s.you?.memberId);
   const room = useRoomStore();
   const receipts = useReceipts();
   const applies = useScoped(applySlot);
   const ui = useRoomUi();
   useEffect(() => {
-    if (!dm) return;
-    restoreDraft(store, roomId);
-    return bindSaveLifecycle({ store, room, receipts, notify: (text) => ui.notify(text, "info") });
-  }, [dm, roomId, store, room, receipts, ui]);
+    if (!dm || memberId === undefined) return;
+    restoreDraft(store, roomId, memberId);
+    return bindSaveLifecycle({ store, room, memberId, receipts, notify: (text) => ui.notify(text, "info") });
+  }, [dm, roomId, memberId, store, room, receipts, ui]);
   useEffect(() => (dm ? followOutcomes({ applies, room, receipts }) : undefined), [dm, applies, room, receipts]);
 }
 
@@ -155,7 +156,7 @@ export function useStartGroupSave(): (input: StartInput, opts?: { replace?: bool
   return useMemo(
     () => (asked: StartInput, opts: { replace?: boolean } = {}) => {
       const input: StartInput = asked.panel === "areas" ? { ...asked, panel: groupSavePanel(asked.source, room.getState().you?.role ?? null) } : asked;
-      restoreDraft(store, roomId);
+      restoreDraft(store, roomId, room.getState().you?.memberId);
       const old = store.getState().page;
       if (!opts.replace && holdsRolls(old)) return false;
       const out = replace(old);

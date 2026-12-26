@@ -722,14 +722,13 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
   });
 
   test("undo-scope-missing-checkpoint: a retained applied draft without its checkpoint stays locked after reload", async () => {
-    await dm.evaluate((roomId) => {
-      const key = `rvtt.groupSave.${roomId}`;
+    await dm.evaluate((key) => {
       const raw = sessionStorage.getItem(key);
       if (!raw) throw new Error("expected an applied draft");
       const draft = JSON.parse(raw) as { beforeApply?: unknown };
       delete draft.beforeApply;
       sessionStorage.setItem(key, JSON.stringify(draft));
-    }, run.roomId);
+    }, `rvtt.groupSave.${run.roomId}.${dmSocket.you!.memberId}`);
     await reopenRoom(dm);
     await dm.getByRole("status", { name: "Connected" }).first().waitFor();
     await pressFit(dm);

@@ -16,9 +16,11 @@ import type { GroupSaveState } from "./store.ts";
 export type SaveLifecycleOptions = {
   store: StoreApi<GroupSaveState>;
   room: RoomViewStore;
+  /** Whose draft it is, as the page is bound. */
+  memberId: string;
   receipts: ReceiptTracker;
   notify?(text: string): void;
-  persist?(roomId: string, draft: SaveDraft | null): boolean;
+  persist?(roomId: string, memberId: string, draft: SaveDraft | null): boolean;
 };
 
 /**
@@ -71,7 +73,7 @@ function sameReceipt(a: SaveReceipt | undefined, b: SaveReceipt): boolean {
 
 /** A retained draft follows confirmed state even while its panel is closed. */
 export function bindSaveLifecycle(options: SaveLifecycleOptions): () => void {
-  const { store, room, receipts } = options;
+  const { store, room, memberId, receipts } = options;
   let binding = bindings.get(store);
   if (!binding) {
     const notices = announcements.get(store) ?? new Set<string>();
@@ -109,7 +111,7 @@ export function bindSaveLifecycle(options: SaveLifecycleOptions): () => void {
           if (!held.page) {
             if (held.reopen) store.setState({ reopen: null });
             if ((held.restored || savedPage !== undefined) && (savedPage !== null || savedReopen !== null)) {
-              persist(view.roomId, null);
+              persist(view.roomId, memberId, null);
               savedPage = null;
               savedReopen = null;
             }
@@ -175,7 +177,7 @@ export function bindSaveLifecycle(options: SaveLifecycleOptions): () => void {
           if (fresh.length > 0 && current.reopen) current = { ...current, reopen: { ...current.reopen, announced: [...(current.reopen.announced ?? []), ...fresh.map(item => item.key)].slice(-SAVE_ANNOUNCED) } };
 
           if (current.page !== savedPage || current.reopen !== savedReopen) {
-            const saved = persist(view.roomId, draftOf(current));
+            const saved = persist(view.roomId, memberId, draftOf(current));
             if (!saved && !current.reopen?.memoryOnly) current = { ...current, reopen: { ...current.reopen, check: current.reopen?.check ?? null, memoryOnly: true } };
             else if (saved && current.reopen?.memoryOnly) current = { ...current, reopen: { ...current.reopen, memoryOnly: false } };
             savedPage = current.page;

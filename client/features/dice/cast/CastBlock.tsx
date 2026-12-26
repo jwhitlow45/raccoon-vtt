@@ -83,6 +83,7 @@ export function useCastEnv(): CastEnv {
   const panel = useDicePanel();
   const throws = useScoped(throwHooksSlot);
   const roomId = useRoomView((s) => s.roomId);
+  const memberId = useRoomView((s) => s.you?.memberId);
   const options = useOptionStore();
   return useMemo(
     () => ({
@@ -100,10 +101,12 @@ export function useCastEnv(): CastEnv {
       // Dated by the room's clock, as every new id (docs/design/design-v1-player-limits.md 3.4).
       newId: () => actions.newId(),
       view: () => room.getState().view,
-      save: (sends) => writeCastDraft(roomId, sends),
+      save: (sends) => {
+        if (memberId !== undefined) writeCastDraft(roomId, memberId, sends);
+      },
       notify: (text) => ui.notify(text, "info"),
     }),
-    [store, tracker, room, actions, ui, panel, throws, roomId, options],
+    [store, tracker, room, actions, ui, panel, throws, roomId, memberId, options],
   );
 }
 

@@ -401,13 +401,27 @@ describe("the send", () => {
     const store = new Map<string, string>();
     const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
     const send = { id: "ask-1", key: "c:thorn-c", spell: "Fireball", ask: { caster: "thorn", sceneId: "s1", spell: "Fireball", area: "a1" }, damage: { tag: "roll-1", parts: 1 } };
-    writeCastDraft("R1", [send], storage);
-    assert.deepEqual(readCastDraft("R1", storage), [send]);
-    writeCastDraft("R1", [], storage);
+    writeCastDraft("R1", "p1", [send], storage);
+    assert.deepEqual(readCastDraft("R1", "p1", storage), [send]);
+    writeCastDraft("R1", "p1", [], storage);
     assert.equal(store.size, 0);
-    store.set("rvtt.castAsk.R1", "{not json");
-    assert.deepEqual(readCastDraft("R1", storage), []);
-    assert.deepEqual(readCastDraft("R1", { getItem: () => { throw new Error("blocked"); } }), []);
+    store.set("rvtt.castAsk.R1.p1", "{not json");
+    assert.deepEqual(readCastDraft("R1", "p1", storage), []);
+    assert.deepEqual(readCastDraft("R1", "p1", { getItem: () => { throw new Error("blocked"); }, removeItem: () => undefined }), []);
+  });
+
+  test("the session draft comes back only to the member who asked, and one kept without a member is removed unread", () => {
+    const store = new Map<string, string>();
+    const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
+    const send = { id: "ask-1", key: "c:thorn-c", spell: "Fireball", ask: { caster: "thorn", sceneId: "s1", spell: "Fireball", area: "a1" } };
+    writeCastDraft("R1", "p1", [send], storage);
+    assert.deepEqual(readCastDraft("R1", "p2", storage), []);
+    writeCastDraft("R1", "p2", [], storage);
+    assert.deepEqual(readCastDraft("R1", "p1", storage), [send]);
+    store.clear();
+    store.set("rvtt.castAsk.R1", JSON.stringify([send]));
+    assert.deepEqual(readCastDraft("R1", "p1", storage), []);
+    assert.equal(store.size, 0);
   });
 });
 

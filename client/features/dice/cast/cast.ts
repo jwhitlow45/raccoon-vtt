@@ -518,12 +518,16 @@ export function restoreSends(env: CastEnv, sends: readonly CastSend[]): void {
 
 // ------------------------------------------------------------ the session draft
 
-const draftKey = (roomId: string) => `rvtt.castAsk.${roomId}`;
+/** By member as well as room: the tab may come back as another member, who must not read the first one's questions. */
+const draftKey = (roomId: string, memberId: string) => `rvtt.castAsk.${roomId}.${memberId}`;
+/** Where the sends were kept before the key named the member. Nothing in them says whose they are, so they are removed unread. */
+const unnamedKey = (roomId: string) => `rvtt.castAsk.${roomId}`;
 
 /** The unsettled sends a reload settles, kept in session storage as the group save keeps its draft. */
-export function readCastDraft(roomId: string, storage: Pick<Storage, "getItem"> | undefined = sessionStore()): CastSend[] {
+export function readCastDraft(roomId: string, memberId: string, storage: Pick<Storage, "getItem" | "removeItem"> | undefined = sessionStore()): CastSend[] {
   try {
-    const raw = storage?.getItem(draftKey(roomId));
+    storage?.removeItem(unnamedKey(roomId));
+    const raw = storage?.getItem(draftKey(roomId, memberId));
     const parsed: unknown = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed) ? parsed.filter((s): s is CastSend => typeof s === "object" && s !== null && typeof (s as CastSend).id === "string" && typeof (s as CastSend).key === "string" && typeof (s as CastSend).ask === "object") : [];
   } catch {
@@ -531,10 +535,10 @@ export function readCastDraft(roomId: string, storage: Pick<Storage, "getItem"> 
   }
 }
 
-export function writeCastDraft(roomId: string, sends: readonly CastSend[], storage: Pick<Storage, "setItem" | "removeItem"> | undefined = sessionStore()): void {
+export function writeCastDraft(roomId: string, memberId: string, sends: readonly CastSend[], storage: Pick<Storage, "setItem" | "removeItem"> | undefined = sessionStore()): void {
   try {
-    if (sends.length === 0) storage?.removeItem(draftKey(roomId));
-    else storage?.setItem(draftKey(roomId), JSON.stringify(sends));
+    if (sends.length === 0) storage?.removeItem(draftKey(roomId, memberId));
+    else storage?.setItem(draftKey(roomId, memberId), JSON.stringify(sends));
   } catch {
     // A full or blocked storage loses only the reload's settling, never the ask.
   }

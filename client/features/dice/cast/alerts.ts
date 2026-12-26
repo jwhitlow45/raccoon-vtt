@@ -35,6 +35,7 @@ export function useCastTracker() {
 export function useCastAlerts(): void {
   const player = useRoomView((s) => s.you?.role === "player");
   const roomId = useRoomView((s) => s.roomId);
+  const memberId = useRoomView((s) => s.you?.memberId);
   // The lines the server holds, never this device's own on their way: those borrow ids a closing line may come in under, which a reader past them would then skip.
   const log = useRoomView((s) => (s.confirmed ?? s.view)?.log);
   const loaded = useRoomView((s) => s.view !== null);
@@ -46,7 +47,7 @@ export function useCastAlerts(): void {
   const restored = useRef(false);
   const read = useRef<string | null | undefined>(undefined);
   useEffect(() => {
-    if (!player || !loaded || restored.current) return;
+    if (!player || memberId === undefined || !loaded || restored.current) return;
     restored.current = true;
     const env: CastEnv = {
       store,
@@ -56,11 +57,11 @@ export function useCastAlerts(): void {
       rollDamage: () => null,
       newId: actions.newId,
       view: () => room.getState().view,
-      save: (sends) => writeCastDraft(roomId, sends),
+      save: (sends) => writeCastDraft(roomId, memberId, sends),
       notify: (text) => ui.notify(text, "info"),
     };
-    restoreSends(env, readCastDraft(roomId));
-  }, [player, loaded, roomId, store, tracker, room, actions, ui]);
+    restoreSends(env, readCastDraft(roomId, memberId));
+  }, [player, loaded, roomId, memberId, store, tracker, room, actions, ui]);
   useEffect(() => {
     if (!player || !log) return;
     const latest = log.at(-1)?.id ?? null;
