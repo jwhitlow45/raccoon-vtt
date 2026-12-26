@@ -49,6 +49,8 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  *   come into view.
  * - 16: Conditions and Uses open on the first line of their list, under the
  *   row with their button, whose name does not stand under it again.
+ * - 17: a player's card of another's creature holds Details, and a dead
+ *   creature's says once what healing does.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus one hundred and four, one
  * file after another. The other environment variables are the smoke run's
@@ -1043,6 +1045,55 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
       await page.context().close();
     }
     assert.deepEqual(failed, []);
+  });
+
+  test("fe10token-17. a player's card of a creature that isn't theirs holds Details at every size, and the card of a dead one of theirs says once what healing does", async () => {
+    const { context: mara, id } = await joinAs("Mara", "#8e4ec6");
+    const vex: Who = { id: uuidv7(), at: { x: 1, y: 2 }, name: "Vex" };
+    const character = uuidv7();
+    try {
+      await ops.send({ t: "character.create", character: { id: character, name: vex.name, size: "medium", level: 3, ownerIds: [id], actor: actor({ hp: { cur: 0, max: 9, temp: 0 }, life: "dead" }) } } as never);
+      await ops.send({ t: "token.create", token: { id: vex.id, sceneId: run.sceneId, size: "medium", visibility: "all", ...vex.at, disposition: "ally", kind: "pc", name: vex.name, actor: { ref: character } } } as never);
+      for (const [view, scale] of [[WIDE, 1], [{ width: 844, height: 390 }, 1], [PHONE, 1]] as const) {
+        const at = `${view.width}x${view.height}`;
+        const page = await onPhone(view, scale, mara);
+        const boss = await tapCard(page, BOSS);
+        const details = button(boss, "Details");
+        await details.waitFor();
+        assert.equal(await button(boss, /^More for/).count(), 0, `${at}: nothing is left for the dots`);
+        assert.deepEqual(alignmentLines(await measureAlignment(boss), at), []);
+        await shots.take(page, `fe10token-details-of-anothers-${at}`);
+        await page.waitForTimeout(PAST);
+        await details.tap();
+        await page.locator("[data-creature-header]").first().waitFor();
+        await page.context().close();
+      }
+
+      const page = await onPhone(PHONE, 1, mara);
+      const card = await tapCard(page, vex);
+      await expandBar(card);
+      const field = card.locator("[data-rest-field]");
+      const healing = async () => (await card.getByText(/brings? .*back|dead at the new HP|does nothing/i).allTextContents()).map((words) => words.trim());
+      await field.tap();
+      for (const typed of ["5", "+5", "=5"]) {
+        await field.fill(typed);
+        assert.deepEqual(await healing(), ["Healing brings Vex back."], typed);
+      }
+      await field.fill("5");
+      await shots.take(page, "fe10token-dead-says-once");
+      await ops.send({ t: "room.update", settings: { healRevives: false } } as never);
+      const off = "Healing does nothing while Vex is dead. Only the DM's Revive brings Vex back.";
+      await waitFor("the room's other rule", async () => ((await healing()).includes(off) ? true : null));
+      for (const [typed, more] of [["5", ["Set HP leaves Vex dead at the new HP."]], ["+5", []], ["=5", ["Vex stays dead at the new HP."]]] as const) {
+        await field.fill(typed);
+        assert.deepEqual((await healing()).sort(), [off, ...more].sort(), typed);
+      }
+      await page.context().close();
+    } finally {
+      await ops.send({ t: "room.update", settings: { healRevives: true } } as never);
+      await ops.send({ t: "character.delete", characterId: character } as never);
+      await mara.close();
+    }
   });
 
   test("fe10token-6. no page errors along the way", () => {

@@ -556,8 +556,8 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
     ...(statBlock ? [<Go key="statBlock" onClick={() => openStatBlock(scope, ui, token.id)}>Stat block</Go>] : []),
     ...play.filter(leaves).map(button),
   ];
-  // On a phone it stands where the strip has it, last in its row, so growing the bar takes nothing off it.
-  const detailsHere = rest !== null && !inStrip("details") && (goes.length < 2 || (frame.strip?.width ?? 0) >= THREE_GOES_MIN);
+  // On a phone it stands where the strip has it, last in its row, so growing the bar takes nothing off it. The card of a creature that isn't the viewer's holds next to nothing else, so there it has the room at every size.
+  const detailsHere = (rest !== null || (!access.dm && !access.owner)) && !inStrip("details") && (goes.length < 2 || (frame.strip?.width ?? 0) >= THREE_GOES_MIN);
   if (detailsHere) goes.push(<Go key="details" onClick={props.onDetails}>Details</Go>);
   const ways = { token, name: displayName(token, labels), details: !detailsHere && !inStrip("details"), onDetails: props.onDetails };
   const switches = rows.switches.filter((id) => !inStrip(id));
