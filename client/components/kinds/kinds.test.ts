@@ -384,6 +384,7 @@ describe("what a control says of its state", () => {
     assert.match(box("set"), /aria-label="Way: Set HP"/);
     assert.match(box("heal"), /aria-haspopup="menu"/);
     assert.ok(!box(null).includes("data-chosen"), "nothing picked, nothing lit");
+    assert.deepEqual([heard(box(null)), heard(box(null, true))], ["Choose", "?"], "and no choice's word stands for one");
   });
 
   test("five choices stand in one line, else three over two, else two, two and one, else each alone", () => {

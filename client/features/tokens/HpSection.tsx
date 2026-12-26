@@ -42,7 +42,7 @@ import { useTurnWait } from "../combat/turnWait.ts";
 import { actorOf, openRecord } from "../combat/logic.ts";
 import { useDeathSaveWaits, WAITS_FOR_REGENERATION } from "../combat/state.ts";
 import { damagePreview, deadCase, deadLines, entryOperation, entryRefusal, type HpTarget } from "./groupHp.ts";
-import { applyEntry, editEntry, entryFor, entryWay, fillByChip, fillByUse, hpDraftKey, keptDraft, linkedChip, moveEntry, pickWay, startEntry, useHpFill, useKeepHpDraft, useKeptHpDraft, type HpPlace } from "./hpDraft.ts";
+import { applyEntry, editEntry, entryFor, entryWay, fillByChip, fillByUse, hpDraftKey, keptDraft, linkedChip, moveEntry, pickWay, startEntry, useHpFill, useKeepHpDraft, useKeptHpDraft, useStandingPick, type HpPlace } from "./hpDraft.ts";
 import { FIELD_HINT, SHORT_HINT, wholeHintFits } from "./entryWords.ts";
 import { whose } from "./companionBlocks.ts";
 import { hpFocusSpot } from "./hpFocusSpot.ts";
@@ -155,15 +155,17 @@ export function HpEntry(props: {
   const key = hpDraftKey(props.place, props.targets);
   const kept = useKeptHpDraft(key);
   const [held, setEntry] = useState(() => startEntry(kept));
-  // The words of the last press go for good once the entry stands for other creatures, so picking the first ones again asks afresh, and so does a way nobody typed a number for.
-  const stoodFor = useRef(key);
-  useLayoutEffect(() => {
-    if (stoodFor.current === key) return;
-    stoodFor.current = key;
-    setEntry((now) => moveEntry(now, key));
-  }, [key]);
   const entry = entryFor(held, key);
   const { text, crit } = entry;
+  // The words of the last press go for good once the entry stands for other creatures, so picking the first ones again asks afresh, and so does a way nobody typed a number for (hpDraft.ts moveEntry).
+  const stoodFor = useRef(key);
+  const empty = text.trim() === "";
+  useLayoutEffect(() => {
+    const from = stoodFor.current;
+    stoodFor.current = key;
+    setEntry((now) => moveEntry(now, { from, to: key, access: props.access }));
+  }, [key, props.access, empty]);
+  useStandingPick(key, props.targets, entry);
   useTypedText(text, "");
   const setCrit = (next: boolean) => setEntry((now) => ({ ...now, crit: next }));
   useKeepHpDraft(key, keptDraft(entry));
@@ -179,8 +181,8 @@ export function HpEntry(props: {
   const reach = new Set(props.targets.filter((t) => t.access !== "none").map((t) => t.holder)).size;
   const suffix = reach > 1 ? `, to each of ${reach}` : "";
 
-  // Typed math such as =12 may ask for what this viewer cannot send, which shows at once in the summary's place.
-  const refusal = preview?.ok ? entryRefusal(props.access, preview.change, props.targets.length) : null;
+  // Typed math such as =12 may ask for what this viewer cannot send, and so may a way picked while they had it. It shows at once in the summary's place.
+  const refusal = preview ? entryRefusal(props.access, { kind: way }, props.targets.length) : null;
   const revives = useRoomView((s) => healRevivesDead(s.view?.meta.settings ?? {}));
   const dm = useRoomView((s) => s.you?.role === "dm");
   const operation = entryOperation(props.access, way, preview);
@@ -264,7 +266,7 @@ export function HpEntry(props: {
   const choices = waysOf(props.access).map((w) => ({ value: w.mode, label: w.label, title: w.name, sign: w.sign, effect: w.mode === "damage" ? ("harm" as const) : w.mode === "heal" ? ("heal" as const) : undefined }));
   const ways = {
     label: "What the number does",
-    // Typed math this viewer cannot send is no way of the frame, so nothing in it is lit then, and Apply is off.
+    // What this viewer cannot send is no way of the frame, so nothing in it is lit then, and Apply is off.
     value: choices.some((c) => c.value === way) ? way : null,
     choices,
     onChange: (mode: HpMode) => setEntry((now) => pickWay(now, mode)),
@@ -388,7 +390,7 @@ export function HpEntry(props: {
         {(resting ? why : entry.told?.words) ?? ""}
       </span>
       <span role="status" data-enter-says="" style={VISUALLY_HIDDEN}>
-        {typedMode(text) !== null || entry.chip ? ENTER_SAYS[way] : ""}
+        {refusal === null && (typedMode(text) !== null || entry.chip) ? ENTER_SAYS[way] : ""}
       </span>
     </form>
   );

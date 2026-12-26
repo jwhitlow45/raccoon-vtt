@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { RoomState } from "#shared/model.ts";
 import type { HpTarget } from "./groupHp.ts";
-import { applyEntry, behindBlackout, editEntry, entryWay, fillByChip, fillByUse, fillWaits, hpDraftKey, keptDraft, leaveHpDraft, linkedChip, moveEntry, pickedWay, pickWay, startEntry, takeHpDraft, type HpDraft } from "./hpDraft.ts";
+import { applyEntry, behindBlackout, editEntry, entryWay, fillByChip, fillByUse, fillWaits, hpDraftKey, keptDraft, leaveHpDraft, linkedChip, moveEntry, pickBefore, pickedWay, pickWay, startEntry, takeHpDraft, type HpDraft } from "./hpDraft.ts";
 
 describe("HP drafts through a blackout (LPD-PLAYER-7)", () => {
   test("one draft per place and set of creatures, whatever order they were selected in", () => {
@@ -54,9 +54,26 @@ describe("which way an entry goes", () => {
     }
   });
 
-  test("a tap on another way wins over the sign, which goes, and the number stays", () => {
-    for (const text of ["-7", "+7", "=7", "t7", "7 fire", "7"]) {
-      for (const way of ["damage", "heal", "temp", "set"] as const) assert.deepEqual(ways(pickWay(editEntry(startEntry(), text), way)), [way, way, "7"], `${text} and a tap on ${way}`);
+  const TEXTS = [["-7", "damage"], ["+7", "heal"], ["=7", "set"], ["t7", "temp"], ["7 fire", "damage"], ["7", null]] as const;
+  const WAYS = ["damage", "heal", "temp", "set"] as const;
+
+  test("a tap on another way wins over the sign, which goes, and the number stays, and one on the way that stands changes nothing", () => {
+    for (const [text, own] of TEXTS) for (const from of WAYS) for (const way of WAYS) {
+      const entry = editEntry(pickWay(startEntry(), from), text);
+      const next = pickWay(entry, way);
+      if (way === (own ?? from)) assert.equal(next, entry, `${text} under ${from} and a tap on ${way}`);
+      else assert.deepEqual(ways(next), [way, way, "7"], `${text} under ${from} and a tap on ${way}`);
+    }
+  });
+
+  test("back on its own way, the text is as it was typed, also after a pause, until something else is typed or filled in", () => {
+    for (const [text, own] of TEXTS) for (const first of WAYS) for (const second of WAYS) {
+      if (own === null || first === own) continue;
+      const away = pickWay(pickWay(editEntry(startEntry(), text), first), second);
+      for (const entry of [away, startEntry(keptDraft(away))]) assert.deepEqual([entryWay(pickWay(entry, own), "all"), pickWay(entry, own).text], [own, text], `${text}, ${first}, ${second} and back`);
+      if (second === own) continue;
+      assert.equal(pickWay(editEntry(away, "9"), own).text, "9");
+      assert.equal(pickWay(fillByUse(away, chip, targets, second === "heal" ? "damage" : "heal"), own).text, "6");
     }
   });
 
@@ -86,9 +103,15 @@ describe("which way an entry goes", () => {
     assert.deepEqual(sent.map((op) => (op as { change: { kind: string } }).change.kind), ["damage", "heal", "temp", "set"]);
   });
 
-  test("other creatures start on Damage, unless a number waits to be sent", () => {
-    assert.equal(moveEntry(pickWay(startEntry(), "heal"), "bar:token:b").mode, "damage");
-    assert.deepEqual(ways(moveEntry(editEntry(pickWay(startEntry(), "heal"), "8"), "bar:token:b")), ["heal", "heal", "8"]);
+  test("other creatures start on Damage, unless a number waits to be sent, and the pick stays while one of its creatures does", () => {
+    const heal = pickWay(startEntry(), "heal");
+    const to = (key: string, access: "all" | "relative" = "all") => ({ from: "bar:token:a|token:c", to: key, access });
+    assert.equal(moveEntry(heal, to("bar:token:b")).mode, "damage");
+    assert.deepEqual(ways(moveEntry(editEntry(heal, "8"), to("bar:token:b"))), ["heal", "heal", "8"]);
+    for (const key of ["bar:token:a", "bar:token:a|token:b|token:c", "bar:token:a|token:c"]) {
+      assert.equal(moveEntry(heal, to(key)), heal, key);
+      assert.equal(moveEntry(pickWay(startEntry(), "set"), to(key, "relative")).mode, "damage", `${key}: Set is let go for good`);
+    }
   });
 
   test("a blackout brings back the text, the way and the roll", () => {
@@ -98,9 +121,27 @@ describe("which way an entry goes", () => {
     assert.deepEqual(ways(startEntry(keptDraft(pickWay(startEntry(), "set")))), ["set", "set", ""], "a way picked with nothing typed yet too");
   });
 
-  test("where players may only deal damage and heal, no other way is ever picked", () => {
-    for (const mode of ["damage", "heal", "temp", "set"] as const) assert.equal(pickedWay({ mode }, "relative"), mode === "heal" ? "heal" : "damage");
+  test("where players may only deal damage and heal, no other way is picked for an empty field, and none is sent", () => {
+    for (const mode of WAYS) {
+      assert.equal(pickedWay({ mode, text: "" }, "relative"), mode === "heal" ? "heal" : "damage");
+      assert.equal(pickedWay({ mode, text: "8" }, "relative"), mode, "under a number it is still what was picked, and refused");
+      const sent: unknown[] = [];
+      const env = { actions: { dispatch: (op: unknown) => sent.push(op), newId: () => "g" }, applies: null, markApplied() {} } as never;
+      const { state } = applyEntry(editEntry(pickWay(startEntry(), mode), "8"), { env, targets, access: "relative", key: "bar:token:t1", at: 0 });
+      const refused = mode === "temp" || mode === "set";
+      assert.deepEqual([sent.map((op) => (op as { change: { kind: string } }).change.kind), state.error], refused ? [[], "You can only deal damage to or heal this creature."] : [[mode], null]);
+    }
     assert.equal(entryWay({ mode: "heal", text: "=5" }, "relative"), "set", "math that asks for more is shown as what it asks, and refused");
+  });
+});
+
+describe("the bar's next entry starts from the pick that stood there", () => {
+  test("for one of the same creatures, in the bar alone", () => {
+    const pick = { key: "bar:token:a|token:b", mode: "heal" as const };
+    assert.deepEqual(pickBefore(pick, "bar:token:a"), { mode: "heal", text: "", crit: false });
+    assert.equal(pickBefore(pick, "bar:token:c"), undefined);
+    assert.equal(pickBefore(pick, "panel:token:a"), undefined);
+    assert.equal(pickBefore(null, "bar:token:a"), undefined);
   });
 });
 
