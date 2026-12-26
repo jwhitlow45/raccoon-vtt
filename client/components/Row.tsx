@@ -260,26 +260,3 @@ export function DotLabel(props: { color: string; children: ReactNode }) {
     </span>
   );
 }
-
-/** A row's 32 px leading disk: a picture, or initials on a color. */
-export function RowDisk(props: { color?: string; image?: string; children?: ReactNode }) {
-  return (
-    <span
-      aria-hidden
-      style={{
-        display: "grid",
-        placeItems: "center",
-        width: 32,
-        height: 32,
-        borderRadius: theme.radius.round,
-        overflow: "hidden",
-        background: props.color ?? theme.color.surfaceRaised,
-        color: theme.color.white,
-        fontSize: theme.font.small,
-        fontWeight: theme.weight.bold,
-      }}
-    >
-      {props.image ? <img src={props.image} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} /> : props.children}
-    </span>
-  );
-}

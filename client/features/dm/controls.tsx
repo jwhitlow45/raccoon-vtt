@@ -1,7 +1,5 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { useHeld } from "../../components/Held.tsx";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Act, Acts, Remove, RemoveStep, Together, type RemoveSign } from "../../components/kinds/index.ts";
-import { buttonLook } from "../../components/looks.ts";
 import { useQuestionUnder } from "../../components/questionUnder.ts";
 import { copyText, SELECTED_NOTE, type CopyResult } from "../../lib/clipboard.ts";
 import { theme } from "../../lib/theme.ts";
@@ -73,65 +71,6 @@ export function ConfirmAction(props: {
         ) : null}
       </Together>
     </div>
-  );
-}
-
-/**
- * A file picker that looks and sizes like a secondary Button. The
- * browser's own file input is a small, unstyled target on phones, so it
- * lies see-through over its label, the whole of the tap target, and stays
- * in the page for keyboard and screen reader use. Inside the label, it
- * lets the focus ring show on the label (`.rvtt-choice` in globals.css),
- * where a keyboard user can see it. It covers the label rather than
- * shrinking to a pixel, so focus never lands on something that does not
- * show, which the accessibility sweep counts as a fault.
- *
- * It reads a `Held` group around it as Button does, so a held form's
- * picker looks locked and refuses picks. `busy` marks work its pick
- * started without disabling it, which would drop its focus: the caller
- * ignores a second pick meanwhile.
- */
-export function FileButton(props: { label: string; accept: string; disabled?: boolean; busy?: boolean; size?: "md" | "sm"; style?: CSSProperties; onFile(file: File): void }) {
-  const sm = props.size === "sm";
-  const disabled = useHeld(props.disabled);
-  return (
-    <label
-      className="rvtt-choice"
-      aria-busy={props.busy ? true : undefined}
-      style={{
-        position: "relative",
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
-        justifySelf: "start",
-        minHeight: theme.touch,
-        minWidth: theme.touch,
-        padding: `0 ${theme.space(sm ? 3 : 4)}px`,
-        borderRadius: theme.radius.md,
-        fontSize: sm ? theme.font.body14 : theme.font.input,
-        fontWeight: theme.weight.strong,
-        fontFamily: theme.font.body,
-        cursor: disabled || props.busy ? "default" : "pointer",
-        ...buttonLook("secondary", { disabled }),
-        ...props.style,
-      }}
-    >
-      {props.label}
-      <input
-        type="file"
-        accept={props.accept}
-        // An empty title, or Chrome shows "No file chosen" on hover over the whole button.
-        title=""
-        disabled={disabled}
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          // Cleared, so picking the same file again still fires a change.
-          e.target.value = "";
-          if (file) props.onFile(file);
-        }}
-        style={{ position: "absolute", inset: 0, width: "100%", height: "100%", margin: 0, opacity: 0, cursor: "inherit" }}
-      />
-    </label>
   );
 }
 
