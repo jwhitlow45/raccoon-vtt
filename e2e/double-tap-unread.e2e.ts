@@ -110,7 +110,7 @@ doubleTapFile("a card that comes up by itself takes no press unread", () => {
     assert.equal(active(), entry);
   };
 
-  test("un-1. a tap on its way elsewhere opens no way to fail a save that has just been asked for, and Enter does not either", async () => {
+  test("un-1. a tap on its way elsewhere opens no way to fail a save that has just been asked for, and where the device keeps it open, neither a tap nor Enter fails the save", async () => {
     await at(ana, TALL, 1);
     const card = ana.getByRole("dialog", { name: "The DM asks for a roll" });
     const line = card.getByRole("button", { name: "Fail instead", exact: true });
@@ -129,17 +129,19 @@ doubleTapFile("a card that comes up by itself takes no press unread", () => {
       if (soon !== SOONS_MS.at(-1)) await take(last);
     }
     await pressRead(line);
+    // The device keeps the line open for the next save, whose Fail then stands where this one does.
+    const stands = await middleOf(fail);
     await pressRead(fail);
     await waitFor("the save sent as failed once the card was read", () => (sent(last).length === 1 ? true : null), 5_000);
     await take(last);
     await card.waitFor({ state: "detached" });
-
-    await pressAsItComes(ana, comes, 60, async () => (last = await ask()), async (seconds) => {
-      await line.focus();
-      await enter(ana, seconds);
-    });
-    assert.deepEqual([sent(last).length, await fail.isVisible()], [0, false], "Enter opened the way to fail it");
-    await take(last);
+    for (const press of [finger(ana, stands), async (seconds: number) => (await fail.focus(), await enter(ana, seconds))]) {
+      await pressAsItComes(ana, comes, 60, async () => (last = await ask()), press);
+      assert.ok(await fail.isVisible(), "setup: the way to fail it is open");
+      assert.deepEqual(sent(last), [], "a tap or Enter as the card came sent a failed save");
+      await take(last);
+      await card.waitFor({ state: "detached" });
+    }
   });
 
   test("un-2. a tap on its way elsewhere rolls no death save that has just come up", async () => {
