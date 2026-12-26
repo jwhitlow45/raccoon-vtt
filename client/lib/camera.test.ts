@@ -15,7 +15,7 @@ import {
   zoomAt,
   type Camera,
 } from "./camera.ts";
-import { cameraAt, cameraOfStage, holdStill, screenToView, viewToScreen } from "./camera.ts";
+import { cameraAt, cameraOfStage, holdStill, screenToView, viewToScreen, type Point } from "./camera.ts";
 import { CameraGesture, LongPress } from "./gestures.ts";
 import { isometric, TOP_DOWN, toView, toWorld, turned, viewBox, type Turn, type ViewPoint } from "./view.ts";
 
@@ -317,6 +317,41 @@ describe("camera gesture", () => {
     g.up(1, cam);
     g.down(3, { x: 100, y: 100 }, cam, true);
     assert.equal(drags(3, 104), false, "the next press");
+  });
+
+  test("two fingers that travel together drag the map from where both were down, zooming or not, and a pinch in place, with a finger resting or not, only zooms", () => {
+    const drags = (start: [Point, Point], end: [Point, Point], steps = 40) => {
+      const g = new CameraGesture();
+      // The first finger has moved along before the second lands, far from it.
+      g.down(1, { x: start[0].x - 5, y: start[0].y }, cam, true);
+      g.move(1, start[0]);
+      g.down(2, start[1], cam, true);
+      const said: boolean[] = [];
+      for (let i = 1; i <= steps; i++) {
+        for (const id of [0, 1] as const) said.push(g.move(id + 1, { x: start[id].x + ((end[id].x - start[id].x) * i) / steps, y: start[id].y + ((end[id].y - start[id].y) * i) / steps })!.grip.drags);
+      }
+      assert.deepEqual(said, said.slice().sort((a, b) => Number(a) - Number(b)), "it stays one");
+      return said.at(-1);
+    };
+    const [a, b] = [{ x: 100, y: 300 }, { x: 200, y: 300 }];
+    const by = (p: Point, x: number, y = 0) => ({ x: p.x + x, y: p.y + y });
+    const rows: [string, [Point, Point], boolean][] = [
+      ["a resting finger, out", [a, by(b, 150)], false],
+      ["a resting finger, in", [by(a, 60), b], false],
+      ["a pinch in place", [by(a, -60), by(b, 60)], false],
+      ["a pan less than a tap's slip", [by(a, 5, 5), by(b, 5, 5)], false],
+      ["a pan", [by(a, 0, 100), by(b, 0, 100)], true],
+      ["a slow short pan", [by(a, 9), by(b, 9)], true],
+      ["a pinch that travels along", [by(a, 35), by(b, 165)], true],
+    ];
+    for (const [what, end, want] of rows) for (const steps of [1, 400]) assert.equal(drags([a, b], end, steps), want, `${what}, in ${steps} steps`);
+    const back = new CameraGesture();
+    back.down(1, a, cam, true);
+    back.down(2, b, cam, true);
+    for (const y of [50, 0]) for (const [id, p] of [[1, a], [2, b]] as const) back.move(id, by(p, 0, y));
+    assert.equal(back.move(1, a)!.grip.drags, true, "a pan there and back is one still");
+    back.up(1, cam);
+    assert.equal(back.move(2, by(b, 3))!.grip.drags, false, "the finger that stays begins anew");
   });
 
   test("three or more fingers are ignored, and going back to two re-baselines", () => {

@@ -517,10 +517,14 @@ class Page {
     const fingers = path[0]!.length;
     this.#holds++;
     this.#slip = { x: 0, y: 0 };
-    if (fingers === 1 && path.some(([at]) => Math.hypot(at.x - path[0]![0].x, at.y - path[0]![0].y) > TAP_SLOP_PX)) this.#shares();
+    // How far the hand has the map along with it, whatever a pinch takes the fingers apart.
+    const [first, second = first] = path[0]!;
+    const along = (a: Point, b: Point) => long(minus({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 })) - Math.abs(long(minus(a, b)) - long(minus(first, second))) / 2;
+    const drags = path.some(([a, b = a], i) => along(a, b) > TAP_SLOP_PX || (fingers === 2 && i > 0 && along(a, path[i - 1]![1]!) > TAP_SLOP_PX));
     for (let id = 0; id < fingers; id++) this.#gesture.down(id, path[0]![id]!, this.camera, true);
     const moved: boolean[] = [];
     for (const at of path.slice(1)) for (let id = 0; id < fingers; id++) moved.push(this.#schedule(this.#gesture.move(id, at[id]!)));
+    if (drags) this.#shares();
     for (let id = 0; id < fingers; id++) this.#gesture.up(id, this.camera);
     return moved;
   }
@@ -1376,6 +1380,22 @@ describe("what goes out of a DM's map", () => {
         assert.deepEqual(anew.out(), plain.out(), `${feet} ft`);
         assert.ok(anew.stand.moved);
       }
+    }
+  });
+
+  test("two fingers that travel together take the others along from a map the app has moved, as one finger does, and a pinch with a finger resting leaves them where they are", () => {
+    for (const view of [TOP_DOWN, isometric(0)]) for (const moved of [false, true]) {
+      const dm = new Page(flat(), true, PHONE, view);
+      if (moved) dm.pan(-20);
+      const was = dm.out()!;
+      dm.pane({ x: 20, y: 13 });
+      const [a, b] = [{ x: 140, y: 400 }, { x: 240, y: 420 }];
+      dm.fingers([a, b], [a, { x: 290, y: 420 }], [a, { x: 340, y: 420 }]);
+      const pinched = dm.out()!;
+      assert.ok(long(minus(pinched.at, was.at)) < 1e-6 && pinched.live.camera.scale > was.live.camera.scale * 1.5, "in place");
+      dm.fingers([a, b], [{ x: 140, y: 380 }, { x: 240, y: 400 }], [{ x: 140, y: 360 }, { x: 240, y: 380 }]);
+      const along = dm.out()!;
+      assert.ok(long(minus(along.at, dm.middle())) < 1e-6 && Math.abs(along.live.camera.scale / pinched.live.camera.scale - 1) < 1e-9, "the DM's own middle, at the zoom they have");
     }
   });
 

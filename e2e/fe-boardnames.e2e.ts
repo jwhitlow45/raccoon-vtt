@@ -5,9 +5,9 @@ import { after, before, describe, test } from "node:test";
 import type { BrowserContext, Page } from "playwright-core";
 import { screenToView } from "../client/lib/camera.ts";
 import { flatHeights, isometric, pickWalk, toView, toWorld } from "../client/lib/view.ts";
-import { mapCanvasBox, openSideTab, pickTool, pressOption, readCamera, restingCamera, waitFor } from "./harness.ts";
+import { mapCanvasBox, openSideTab, pickTool, pressOption, readCamera, restingCamera, Touches, waitFor } from "./harness.ts";
 import { outlinerRow } from "./helpers/outliner.ts";
-import { actor, assertNoConsoleErrors, browser, chrome, closeAll, createRoom, dm, dmContext, dmSocket, openBrowsers, ops, player, playerCdp, playerSocket, run, server, setUp, shots, sidePanelChoice, type Rect } from "./bardockRoom.ts";
+import { actor, assertNoConsoleErrors, browser, chrome, closeAll, createRoom, dm, dmCdp, dmContext, dmSocket, openBrowsers, ops, player, playerCdp, playerSocket, run, server, setUp, shots, sidePanelChoice, type Rect } from "./bardockRoom.ts";
 import { openView, shownFloor } from "./helpers/viewMenu.ts";
 
 /**
@@ -1254,6 +1254,52 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
       await ops.send({ t: "trap.delete", trapId });
       for (const tokenId of [mine, lurker]) await ops.send({ t: "token.delete", tokenId });
       await ops.send({ t: "floor.open", sceneId: scenes.loft, open: false });
+    }
+  });
+
+  test("4t. two fingers that travel together take the players' maps along as one pointer does, with the Fog tool in hand, which paints with one, and a pinch with a finger resting before that moves nobody", async () => {
+    const mine = uuidv7();
+    await thornOn(scenes.night, mine, { x: 10, y: 12 });
+    await ops.send({ t: "view.follow", follow: true });
+    try {
+      await openedOn(scenes.night);
+      await pickTool(dm, "Fog");
+      const [opened, stood] = [await restingCamera(dm), await restingCamera(player)];
+      const touches = new Touches(dmCdp);
+      /** What goes out to the players' maps as the DM's hand does this, and the DM's camera after it. */
+      const after = async (hand: () => Promise<void>) => {
+        const from = dmSocket.sent.length;
+        await hand();
+        const cam = await restingCamera(dm);
+        await dm.waitForTimeout(600);
+        return { cam, sent: sentSince(from).filter((e) => e.k === "focus").at(-1) };
+      };
+      /** Two fingers go from one spot to another each, in many small steps. */
+      const fingers = async (a: [Cell, Cell], b: [Cell, Cell]) => {
+        const on = ([p, q]: [Cell, Cell], f: number, id: number) => ({ x: p.x + (q.x - p.x) * f, y: p.y + (q.y - p.y) * f, id });
+        await touches.start([on(a, 0, 1)]);
+        await touches.start([on(a, 0, 1), on(b, 0, 2)]);
+        for (let i = 1; i <= 20; i++) await touches.move([on(a, i / 20, 1), on(b, i / 20, 2)]);
+        await touches.end();
+      };
+      const rests = { x: 90, y: 300 };
+      const pinched = await after(() => fingers([rests, rests], [{ x: 190, y: 380 }, { x: 240, y: 420 }]));
+      assert.ok(pinched.cam.scale > opened.scale * 1.2, `the pinch zooms: ${pinched.cam.scale} after ${opened.scale}`);
+      assert.equal(pinched.sent, undefined);
+      assert.deepEqual(await restingCamera(player), stood);
+      const went = await after(() => fingers([{ x: 250, y: 320 }, { x: 150, y: 330 }], [{ x: 330, y: 400 }, { x: 230, y: 410 }]));
+      near(went.cam.scale, pinched.cam.scale, 0.01, "no zoom");
+      near(went.cam.x - pinched.cam.x, -100, 2, "the DM's map goes with the fingers");
+      assert.ok(went.sent, "the drag goes out");
+      await waitFor("the players' map with it", async () => (await restingCamera(player)).x !== stood.x || null);
+      const { sent } = await after(() => pan(dm, 40, 0, { x: 200, y: 300 }));
+      near(went.sent.x! - sent!.x!, 40 / went.cam.scale, 0.1, "the DM's own middle, as the next drag has it, across");
+      near(went.sent.y!, sent!.y!, 0.1, "and down");
+    } finally {
+      await ops.send({ t: "view.follow", follow: false });
+      await ops.send({ t: "token.delete", tokenId: mine });
+      // The tool a page has in hand is gone with the page.
+      await setUp(dm, PHONE);
     }
   });
 

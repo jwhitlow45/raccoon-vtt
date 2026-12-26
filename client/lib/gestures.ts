@@ -42,8 +42,8 @@ export type GestureMode = "idle" | "pan" | "tool" | "pinch" | "ignored";
  * `factor` times the zoom of `others`, the camera that went out to them as
  * it took hold, before any limit. That is one object until it lets go or a
  * finger comes or goes, by which one drag is told from the next. `drags`
- * says that it is one pointer dragging the map, and no longer the slip of a
- * tap or of a pinch's first finger.
+ * says that the hand drags the map: one pointer, once it is past the slip of
+ * a tap or of a pinch's first finger, or two that travel together.
  */
 export type Grip = { others: Camera; factor: number; drags: boolean };
 
@@ -63,7 +63,7 @@ export class CameraGesture {
   private base: Baseline = { kind: "none" };
   /** Whether the gesture so far can still be a tap: one pointer, never past the slop. */
   private tapCandidate = false;
-  /** Whether the one pointer down has gone past the slop since it alone took hold (Grip). */
+  /** Whether the pointers down have dragged the map past the slop since they took hold (Grip). */
   private drags = false;
   /** Whether the press was held until the select tool's hold-to-ping fired (`hold`). */
   private held = false;
@@ -102,9 +102,11 @@ export class CameraGesture {
     }
     if (this.mode === "pinch" && this.base.kind === "pinch") {
       const [a, b] = [...this.pointers.values()];
-      const { others, dist } = this.base;
+      const { others, dist, mid } = this.base;
       const now = { mid: midpoint(a!, b!), dist: distance(a!, b!) };
-      return { cam: pinchCamera(this.base, now, this.minScale), grip: { others, factor: dist > 0 ? now.dist / dist : 1, drags: false } };
+      // A finger that rests while the other pinches takes the middle along by half of what their distance changes, and drags nothing.
+      this.drags ||= distance(now.mid, mid) - Math.abs(now.dist - dist) / 2 > TAP_SLOP_PX;
+      return { cam: pinchCamera(this.base, now, this.minScale), grip: { others, factor: dist > 0 ? now.dist / dist : 1, drags: this.drags } };
     }
     return null;
   }
