@@ -16,24 +16,13 @@ import { REPEAT_CHOICES } from "../sound/panel/words.ts";
 import { joinList, joinText, markedLines, type ListRule, type Prefer } from "./join.ts";
 
 /**
- * What a page can save as an edit made from an older copy: each long part
- * (shared/editParts.ts), a character's classes and class resources, whose
- * `expect` is older, a stat block's picture, which goes with its lines and
- * whose newest one wins, and the short fields that go in one save with a
- * long part. The room takes the newest of those, so their writer is asked
- * only where this page knows of the other change. For each: how it is read,
- * sent, joined with someone else's change and said in words.
+ * What a page can save as an edit made from an older copy: each part the
+ * room compares (shared/editParts.ts), a character's classes and class
+ * resources, whose `expect` is older, and a stat block's picture, which goes
+ * with its lines and whose newest one wins. For each: how it is read, sent,
+ * joined with someone else's change and said in words.
  */
-export type SavedPart = Exclude<EditPart, "readers"> | ShortPart | "classes" | "resources" | "defaultImage";
-
-const SHORT_PARTS = {
-  "journal.update": ["title", "folder", "access"],
-  "savedEncounter.update": ["name"],
-  "playlist.update": ["name", "shuffle", "repeat", "fade"],
-} as const;
-type ShortPart = (typeof SHORT_PARTS)[keyof typeof SHORT_PARTS][number];
-
-const inTable = (table: Readonly<Record<string, readonly string[]>>, t: string, part: string): boolean => Object.hasOwn(table, t) && table[t]!.includes(part);
+export type SavedPart = Exclude<EditPart, "readers" | "shown"> | "classes" | "resources" | "defaultImage";
 
 const TEXTS: ReadonlySet<SavedPart> = new Set<SavedPart>(["notes", "actor.notes", "actor.dmNotes", "rig.note"]);
 const isText = (part: SavedPart, value: unknown): value is string => TEXTS.has(part) && typeof value === "string";
@@ -41,31 +30,20 @@ const isEntries = (value: unknown): value is StatBlockEntry[] => Array.isArray(v
 
 /** The part as the room given holds it, or undefined once the thing is gone. */
 export function partNow(room: EditRoom, target: EditTarget, part: SavedPart): unknown {
-  if (inTable(SHORT_PARTS, target.t, part)) return shortNow(room, target, part as ShortPart);
   if (target.t !== "character.update" || (part !== "classes" && part !== "resources")) return editValue(room, target, part as EditPart);
   const character = ownEntry(room.characters, target.characterId);
   if (!character) return undefined;
   return part === "classes" ? (character.classes ?? []) : asInputs(character.resources ?? []);
 }
 
-function shortNow(room: EditRoom, target: EditTarget, part: ShortPart): unknown {
-  if (target.t === "playlist.update") {
-    const playlist = ownEntry(room.playlists, target.id);
-    return playlist && (part === "shuffle" ? playlist.shuffle === true : playlist[part as "name" | "repeat" | "fade"]);
-  }
-  if (target.t === "savedEncounter.update") return ownEntry(room.savedEncounters, target.encounterId)?.name;
-  const page = target.t === "journal.update" ? ownEntry(room.journal, target.pageId) : undefined;
-  return page && (page[part as "title" | "folder" | "access"] ?? null);
-}
-
 /** The parts a save changes, each with what it was and what it becomes. */
 type Parts = Readonly<Partial<Record<SavedPart, { readonly base: unknown; readonly mine: unknown }>>>;
 
-/** What a save says it was made from: each long part as this room holds it, who reads a page, and with `shares` what they read there. */
+/** What a save says it was made from: each part as this room holds it, who reads a page, and with `shares` what they read there. */
 export function expectOf(room: EditRoom, target: EditTarget, parts: Parts, shares: boolean): Expect {
   const expect: Expect = target.t === "journal.update" ? editExpect(room, target, shares ? ["readers", "shown"] : ["readers"]) : {};
   for (const [part, { base }] of Object.entries(parts) as [SavedPart, { base: unknown }][]) {
-    if (part === "defaultImage" || inTable(SHORT_PARTS, target.t, part)) continue;
+    if (part === "defaultImage") continue;
     // Hashed with the counts spent, which are no part of the value.
     const character = target.t === "character.update" && (part === "classes" || part === "resources") ? ownEntry(room.characters, target.characterId) : undefined;
     expect[part] = character ? expectHash(character, part as "classes" | "resources") : editHash(base);
@@ -232,7 +210,7 @@ const BLOCKS = (prefer: Prefer | undefined): ListRule<JournalBlockInput> => ({
 export function knownPart(t: string, part: string): part is SavedPart {
   if (t === "character.update" && (part === "classes" || part === "resources")) return true;
   if ((t === "monster.update" || t === "companionBlock.update") && part === "defaultImage") return true;
-  return inTable(EDIT_PARTS, t, part) || inTable(SHORT_PARTS, t, part);
+  return Object.hasOwn(EDIT_PARTS, t) && (EDIT_PARTS[t as EditOpName] as readonly string[]).includes(part) && part !== "readers" && part !== "shown";
 }
 
 const BACK: Record<ResourceInput["reset"], string> = {
@@ -258,7 +236,7 @@ const NAMES: Partial<Record<SavedPart, string>> = {
 /** What a part is called beside others of the same save, as its editor names it, and nothing for a part saved alone. */
 export function partName(target: EditTarget, part: SavedPart): string | null {
   if (target.t === "monster.update" || target.t === "companionBlock.update") return placeOf([part]);
-  return Object.hasOwn(SHORT_PARTS, target.t) ? (NAMES[part] ?? null) : null;
+  return NAMES[part] ?? null;
 }
 
 /** What the room calls the things a part names by their ids. */

@@ -30,7 +30,7 @@ function table(): RoomState {
       bree: token("bree", { actor: { ref: "bree" }, ownerIds: ["p1"], sceneId: "s1" }),
       wolf: token("wolf", { actor: { inline: actor({ notes: "was", dmNotes: "was" }) }, notes: "was", ownerIds: ["p1"], sceneId: "s1" }),
     },
-    journal: { page: { id: "page", rev: 3, title: "The cellar", access: "all", blocks: [{ id: "a".repeat(12), text: "It is dark.", secret: { revealed: false } }, { id: "b".repeat(12), text: "It is cold." }] } },
+    journal: { page: { id: "page", rev: 3, title: "The cellar", folder: "House", access: "all", blocks: [{ id: "a".repeat(12), text: "It is dark.", secret: { revealed: false } }, { id: "b".repeat(12), text: "It is cold." }] } },
     monsters: { lurker: customMonster("lurker", { sizeAlt: "medium" }) },
     companionBlocks: { moth: companionBlock("moth", "bree", { sizeAlt: "medium" }) },
     savedEncounters: { ambush: { id: "ambush", rev: 1, name: "Ambush", monsters: [{ srdId: "wolf", count: 2 }], party: [{ count: 2, level: 2 }] } },
@@ -50,6 +50,9 @@ const lines = (target: EditTarget, who: Viewer[]): Case[] => [
 ];
 
 const CASES: Case[] = [
+  { target: { t: "journal.update", pageId: "page" }, part: "title", who: [DM], values: [TEXTS[2], "The attic", "The roof"] },
+  { target: { t: "journal.update", pageId: "page" }, part: "folder", who: [DM], values: ["Below", null, "Above"] },
+  { target: { t: "journal.update", pageId: "page" }, part: "access", who: [DM], values: ["dm", { member: "p1" }, { member: "p2" }] },
   { target: { t: "journal.update", pageId: "page" }, part: "blocks", who: [DM], values: [[block("a", TEXTS[0], true), block("b", TEXTS[1])], [block("b", TEXTS[2]), block("c", "")], []] },
   { target: { t: "token.update", tokenId: "wolf" }, part: "notes", who: [DM, P1], values: [TEXTS[0], null, TEXTS[2]] },
   { target: { t: "token.update", tokenId: "wolf" }, part: "actor.notes", who: [DM], values: [TEXTS[1], "", TEXTS[2]] },
@@ -59,8 +62,12 @@ const CASES: Case[] = [
   { target: { t: "character.update", characterId: "bree" }, part: "actor.dmNotes", who: [DM], values: [TEXTS[0], "", TEXTS[1]] },
   ...lines({ t: "monster.update", monsterId: "lurker" }, [DM]),
   ...lines({ t: "companionBlock.update", blockId: "moth" }, [DM, P1]),
+  { target: { t: "savedEncounter.update", encounterId: "ambush" }, part: "name", who: [DM], values: ["Ford", "Bridge", "Gate"] },
   { target: { t: "savedEncounter.update", encounterId: "ambush" }, part: "monsters", who: [DM], values: [[{ srdId: "wolf", count: 3 }], [], [{ srdId: "bat", count: 1 }]] },
   { target: { t: "savedEncounter.update", encounterId: "ambush" }, part: "party", who: [DM], values: [[{ count: 4, level: 5 }], null, [{ count: 1, level: 1 }]] },
+  { target: { t: "playlist.update", id: "road" }, part: "name", who: [DM], values: ["Rain", "Storm", "Wind"] },
+  { target: { t: "playlist.update", id: "road" }, part: "repeat", who: [DM], values: ["one", "off", "one"] },
+  { target: { t: "playlist.update", id: "road" }, part: "fade", who: [DM], values: [0, 5, 10] },
   { target: { t: "playlist.update", id: "road" }, part: "sounds", who: [DM], values: [["m2", "m1"], [], ["m3"]] },
   { target: { t: "trap.update", trapId: "pit" }, part: "rig.note", who: [DM], values: ["Two\nlines ", null, "Three"] },
 ];
@@ -92,8 +99,8 @@ describe("a save that says what it was made from", () => {
     const tried = new Set(CASES.map((c) => `${c.target.t} ${c.part}`));
     for (const [t, parts] of Object.entries(EDIT_PARTS)) {
       if (t === "monster.update" || t === "companionBlock.update") continue;
-      // Who reads a page and what they read are no parts a save sends, and have a test of their own.
-      for (const part of parts) if (part !== "readers" && part !== "shown") assert.ok(tried.has(`${t} ${part}`), `${t} ${part}`);
+      // Who reads a page and what they read are no parts a save sends, and have a test of their own. Two who turn a switch agree.
+      for (const part of parts) if (part !== "readers" && part !== "shown" && part !== "shuffle") assert.ok(tried.has(`${t} ${part}`), `${t} ${part}`);
     }
   });
 
@@ -160,7 +167,7 @@ describe("a save that says what it was made from", () => {
     const op = save(target, "blocks", [block("a", "It is very dark.", true)], editExpect(state, target, ["blocks"]));
     const after = apply(apply(state, { t: "journal.reveal", pageId: "page", blockId: "a".repeat(12), revealed: true }), { t: "journal.update", pageId: "page", patch: { title: "The vault" } });
     assert.equal(answer(after, op, DM), "ok");
-    assert.deepEqual(apply(after, op).journal.page, { id: "page", rev: 6, title: "The vault", access: "all", blocks: [{ id: "a".repeat(12), text: "It is very dark.", secret: { revealed: true } }] });
+    assert.deepEqual(apply(after, op).journal.page, { id: "page", rev: 6, title: "The vault", folder: "House", access: "all", blocks: [{ id: "a".repeat(12), text: "It is very dark.", secret: { revealed: true } }] });
   });
 
   test("a page's save that names its readers is refused once other people may read it, and one that shares it once its text is another", () => {

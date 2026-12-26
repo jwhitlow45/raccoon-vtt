@@ -5,7 +5,7 @@ import type { Op, OpOf } from "./protocol.ts";
 import { ownEntry } from "./records.ts";
 
 /**
- * What a long part of a stored thing holds (shared/editParts.ts), and its
+ * What a part of a stored thing holds (shared/editParts.ts), and its
  * hash as a save sends it in `expect`. The server reads the part from the
  * room, and a page from its own view, which holds its unanswered saves too.
  * Both read it here, as stored, so a save made right after another one from
@@ -32,7 +32,9 @@ export function editValue(room: EditRoom, target: EditTarget, part: EditPart): u
   switch (target.t) {
     case "journal.update": {
       const page = ownEntry(room.journal, target.pageId);
-      return page && (part === "readers" ? readersOf(page) : part === "shown" ? shownOf(page) : blocksAsSent(page.blocks));
+      if (part === "readers") return page && readersOf(page);
+      if (part === "shown") return page && shownOf(page);
+      return page && (part === "blocks" ? blocksAsSent(page.blocks) : (page[part as "title" | "folder" | "access"] ?? null));
     }
     case "token.update": {
       const token = ownEntry(room.tokens, target.tokenId);
@@ -47,10 +49,12 @@ export function editValue(room: EditRoom, target: EditTarget, part: EditPart): u
       return line(ownEntry(room.companionBlocks, target.blockId), part);
     case "savedEncounter.update": {
       const saved = ownEntry(room.savedEncounters, target.encounterId);
-      return saved && (part === "party" ? (saved.party ?? null) : saved.monsters);
+      return saved && (saved[part as "name" | "monsters" | "party"] ?? null);
     }
-    case "playlist.update":
-      return ownEntry(room.playlists, target.id)?.sounds;
+    case "playlist.update": {
+      const playlist = ownEntry(room.playlists, target.id);
+      return playlist && (part === "shuffle" ? playlist.shuffle === true : playlist[part as "name" | "sounds" | "repeat" | "fade"]);
+    }
     case "trap.update": {
       const trap = ownEntry(room.traps, target.trapId);
       return trap && (trap.rig?.note ?? "");
@@ -122,7 +126,7 @@ export function savesEdit(op: Op): op is OpOf<EditOpName> {
 }
 
 /**
- * Whether every long part the op says it was made from still holds that.
+ * Whether every part the op says it was made from still holds that.
  * A part that already holds what the op sends is no loss, whoever wrote it.
  * A thing that is gone is the reducer's to say.
  */

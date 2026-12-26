@@ -1,14 +1,14 @@
 /**
- * The long parts of the ops that save an edit: texts a person writes and
- * lists of many entries. A save replaces such a part whole, so one made
- * from an older copy would drop what someone else wrote since. For each part
- * it sends, a save may say in `expect` what the part held when the edit
- * began (shared/edits.ts), and the server refuses it once the part holds
- * something else.
+ * The parts of the ops that save an edit: texts a person writes, lists of
+ * many entries, and all that goes in one save with them, such as a page's
+ * title and who can read it. A save replaces a part whole, so one made from
+ * an older copy would drop what someone else wrote since. For each part it
+ * sends, a save may say in `expect` what the part held when the edit began
+ * (shared/edits.ts), and the server refuses it once the part holds something
+ * else.
  *
- * Switches, numbers and one-line names are left out: there the newest one
- * wins. A stat block is the exception, since one Save sends its lines
- * together. Its picture is left out.
+ * A switch, number or name that is saved by itself is left out: there the
+ * newest one wins. So is a stat block's picture.
  */
 const BLOCK_LINES = [
   "name",
@@ -49,13 +49,13 @@ const BLOCK_LINES = [
  * sender has not seen.
  */
 export const EDIT_PARTS = {
-  "journal.update": ["blocks", "readers", "shown"],
+  "journal.update": ["title", "folder", "access", "blocks", "readers", "shown"],
   "token.update": ["notes", "actor.notes", "actor.dmNotes"],
   "character.update": ["actor.notes", "actor.dmNotes"],
   "monster.update": BLOCK_LINES,
   "companionBlock.update": BLOCK_LINES,
-  "savedEncounter.update": ["monsters", "party"],
-  "playlist.update": ["sounds"],
+  "savedEncounter.update": ["name", "monsters", "party"],
+  "playlist.update": ["name", "sounds", "shuffle", "repeat", "fade"],
   "trap.update": ["rig.note"],
 } as const;
 
