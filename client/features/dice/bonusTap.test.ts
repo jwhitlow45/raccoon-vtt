@@ -1,13 +1,14 @@
-import { page, PageElement, PageEvent, PageInput, place, settled } from "../../components/testing/dom.ts";
+import { assertFocus, page, PageElement, PageEvent, PageInput, place, settled } from "../../components/testing/dom.ts";
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { createStore } from "zustand/vanilla";
 import type { LogEntry, RollRequest, RoomState } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
-import { character, entry, P1, room, token } from "#shared/testutil.ts";
+import { character, DM, entry, P1, room, token } from "#shared/testutil.ts";
 import { refuseDoubleTaps } from "../../lib/doubleTap.ts";
 import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
 import { DICE_FOLD_KEYS, diceFoldsSlot } from "./diceFolds.ts";
+import { askSlot } from "../rolls/open.ts";
 import { creatureRolls, type DiceView } from "./creature.ts";
 import { receiptsSlot } from "./useReceipt.ts";
 
@@ -42,18 +43,18 @@ function table(rolls: RoomState["rolls"] = {}, encounter?: RoomState["encounter"
   return state;
 }
 
-async function mount(t: TestContext, first: RoomState) {
+async function mount(t: TestContext, first: RoomState, you = P1) {
   now += 10_000;
   t.mock.method(performance, "now", () => now);
   const sent: ClientOp[] = [];
   const said: string[] = [];
-  const store = createStore<Record<string, unknown>>(() => ({ view: first, roomId: "r1", connection: "open", you: P1, sceneId: "s1", pending: [], local: { selectedIds: [], multi: false } }));
+  const store = createStore<Record<string, unknown>>(() => ({ view: first, roomId: "r1", connection: "open", you, sceneId: "s1", pending: [], local: { selectedIds: [], multi: false } }));
   const scope = new RoomScope();
   for (const key of DICE_FOLD_KEYS) scope.get(diceFoldsSlot).tap(key, true, false);
   const creature = { tokenId: "gob" } as const;
   function Panel() {
     const view = useSyncExternalStore(store.subscribe, () => store.getState().view as RoomState);
-    const dice: DiceView = { you: P1, view, sceneId: "s1", srd: { monsters: null, rolls: null } };
+    const dice: DiceView = { you, view, sceneId: "s1", srd: { monsters: null, rolls: null } };
     return createElement(OptionsList, { dice, rolls: creatureRolls(dice, creature)!, creature, tokenId: "gob", name: "Gob" });
   }
   const at = place();
@@ -92,6 +93,8 @@ async function mount(t: TestContext, first: RoomState) {
     said,
     button,
     field,
+    /** Whether the DM's sheet for a request is open. */
+    asking: () => scope.get(askSlot).getState().asking !== null,
     /** Whether the question stands open. An element itself is never compared: a failure would print the whole page. */
     open: () => field() !== undefined,
     pass: (ms: number) => (now += ms),
@@ -139,8 +142,8 @@ async function mount(t: TestContext, first: RoomState) {
 }
 
 /** A request of the DM's that asks Gob, and Hag beside it, for a Dexterity save. */
-function asks(id: string, hagRolled?: number): RoomState["rolls"] {
-  const request = { id, by: "dm1", at: "2026-10-17T20:00:00.000Z", rev: 1, test: { kind: "save", choices: [{ ability: "dex" }] }, targets: [{ tokenId: "gob" }, { tokenId: "hag", ...(hagRolled === undefined ? {} : { total: hagRolled }) }] };
+function asks(id: string, hagRolled?: number, gobRolled?: number): RoomState["rolls"] {
+  const request = { id, by: "dm1", at: "2026-10-17T20:00:00.000Z", rev: 1, test: { kind: "save", choices: [{ ability: "dex" }] }, targets: [{ tokenId: "gob", ...(gobRolled === undefined ? {} : { total: gobRolled }) }, { tokenId: "hag", ...(hagRolled === undefined ? {} : { total: hagRolled }) }] };
   return { [id]: request as unknown as RollRequest };
 }
 
@@ -249,6 +252,35 @@ for (const { what, words, before, after, secret } of CHANGES) {
       }
     });
   }
+}
+
+/** The same for the DM, and whether the button asks the creature's player from then on. */
+const DM_CHANGES: { what: string; after: () => RoomState; asked: boolean }[] = [
+  { what: "the player answers on their own card", after: () => table(asks("r1", undefined, 12)), asked: true },
+  { what: "the request is withdrawn", after: () => table(), asked: true },
+  { what: "another request takes its place", after: () => table(asks("r2")), asked: false },
+];
+for (const { what, after, asked } of DM_CHANGES) {
+  test(`the DM's question for a player's creature closes safely, and a press on its way to it does nothing: ${what}`, async (t) => {
+    for (const late of [20, 100, PRESS_AGAIN_MS - 1]) {
+      for (const by of ["tap", "Enter"] as const) {
+        const p = await mount(t, table(asks("r1")), DM);
+        await p.asked("DEX d20", false);
+        p.pass(PRESS_AGAIN_MS);
+        await p.shows(after());
+        assertFocus(p.button("DEX d20"), "the focus goes back to its button");
+        p.pass(late);
+        await p.press(p.button("STR d20"), by);
+        await p.press(p.button("DEX d20"), by);
+        await p.tap(p.button("DEX d20"));
+        assert.deepEqual([p.open(), p.asking(), p.sent], [false, false, []], `${by} ${late} ms after`);
+        p.pass(PRESS_AGAIN_MS - late);
+        await p.press(p.button("DEX d20"), by);
+        assert.deepEqual([p.asking(), p.sent.length], asked ? [true, 0] : [false, 1], "a press half a second after is a new one");
+        await p.unmount();
+      }
+    }
+  });
 }
 
 test("a digit still on its way as the question closes leaves its button deaf to the Enter after it", async (t) => {

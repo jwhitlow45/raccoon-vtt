@@ -61,8 +61,8 @@ export function useBonusAsk(row: string, means: string, onDrop?: (override: Roll
   const drop = () => {
     if (openedAt.current === null) return;
     // A press on its way to it would land on its button, which rolls at once and in the open with the bonus typed, or on what stood under it.
-    const box = handle.box.current!;
-    quietPlace(box.getBoundingClientRect(), performance.now(), box.contains(document.activeElement));
+    const box = handle.box.current;
+    if (box) quietPlace(box.getBoundingClientRect(), performance.now(), box.contains(document.activeElement));
     handle.close("state");
     onDrop?.(override);
   };

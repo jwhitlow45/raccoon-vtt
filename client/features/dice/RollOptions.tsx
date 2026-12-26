@@ -946,6 +946,12 @@ function D20Cell(props: { ctx: Ctx; test: D20Test; bonus: number; asks?: BonusAs
       ...(ctx.tokenId ? { tokenId: ctx.tokenId } : {}),
       ...(props.critOn ? { critOn: props.critOn } : {}),
     });
+  const onTap = (override?: RollModeOverride) => {
+    if (tap.waits !== null) return asks?.open(override);
+    // Asking the player needs no bonus, so the cell no longer knows of the question that closed as this route came.
+    if (route.kind === "ask" && asks?.tapped()) return;
+    void roll(tap.bonus, override);
+  };
   return (
     <OptionCell
       creature={ctx.creature}
@@ -960,8 +966,9 @@ function D20Cell(props: { ctx: Ctx; test: D20Test; bonus: number; asks?: BonusAs
       row={row}
       disabled={ctx.blocked}
       fill={props.fill}
-      onTap={(override) => (tap.waits !== null ? asks?.open(override) : void roll(tap.bonus, override))}
-      asks={asks && route.kind !== "ask" ? { popover: asks, name: label, still, onRoll: roll } : undefined}
+      onTap={onTap}
+      // Drawn until it has closed itself (useBonusAsk), which takes its place and hands the focus back.
+      asks={asks && (route.kind !== "ask" || asks.handle.open) ? { popover: asks, name: label, still, onRoll: roll } : undefined}
     />
   );
 }
