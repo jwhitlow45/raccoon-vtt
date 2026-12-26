@@ -1771,8 +1771,8 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
             if (round(spread(hs)) > LIMIT) {
               push({ check: "kind-height", role: roleOf(el), name: nameOf(el), offset: round(spread(hs)), box, what: bs.map((x) => `${say(x.c)} ${round(x.b.border.b - x.b.border.t)} px`).join(" | "), detail: "" });
             }
-            // Words with no box of their own have no side padding to see, only a tap area that reaches past them. A picked pill's check stands in the room its sides keep (client/lib/kindLooks.ts CHECK), so its padding is less by that.
-            const worded = bs.filter((x) => x.worded && !hangs(x.c) && !x.c.matches('[data-kind="pick"][data-chosen]'));
+            // Words with no box of their own have no side padding to see, only a tap area that reaches past them. A picked pill's check stands in the room its sides keep (client/lib/kindLooks.ts CHECK), so its padding is less by that. A notice's More has the look of an icon alone, with no box (client/components/Notice.tsx MoreOrLess).
+            const worded = bs.filter((x) => x.worded && !hangs(x.c) && !x.c.matches('[data-kind="pick"][data-chosen], [data-kind="openIcon"]'));
             if (worded.length >= 2 && round(spread(worded.map((x) => x.b.pad.l))) > LIMIT) {
               push({ check: "kind-padding", role: roleOf(el), name: nameOf(el), offset: round(spread(worded.map((x) => x.b.pad.l))), box, what: worded.map((x) => `${say(x.c)} ${round(x.b.pad.l)} px`).join(" | "), detail: "left padding" });
             }
