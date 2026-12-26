@@ -1,3 +1,5 @@
+import { GAPS } from "../lib/kindLooks.ts";
+
 /** Marks the row of a card whose button has its list open under it, which stays in view while the list scrolls (TokenActionBar.tsx PlayRow). */
 export const OPENER_ROW_ATTR = "data-opener-row";
 
@@ -10,11 +12,31 @@ const SHOWN_PX = 160;
  * 5.7). It goes no further than the first rows: a card that scrolled to the
  * list's end would put a condition where the button that opened it was, and
  * a second press there, meant to close the list, would put it on.
+ *
+ * In a card with no room for those rows its start wins, right under the row
+ * with its button, and in one with no room for that row either, the list's
+ * first line does.
  */
 export function showListWithOpener(list: HTMLElement): void {
-  list.parentElement?.querySelector(`[${OPENER_ROW_ATTR}]`)?.scrollIntoView({ block: "nearest" });
+  const opener = list.parentElement?.querySelector<HTMLElement>(`[${OPENER_ROW_ATTR}]`);
+  opener?.scrollIntoView({ block: "nearest" });
   const first = [...list.querySelectorAll<HTMLElement>("button")].filter((b) => b.offsetTop + b.offsetHeight - list.offsetTop <= SHOWN_PX);
   (list.offsetHeight > SHOWN_PX ? (first.at(-1) ?? list) : list).scrollIntoView({ block: "nearest" });
+  const start = startOf(list);
+  if (opener) {
+    // The row begins to stay over the list only once the card has measured it, and the card's scroll padding holds it from then on.
+    start.style.scrollMarginTop = `${(opener.style.position === "sticky" ? 0 : opener.offsetHeight) + GAPS.dense}px`;
+    start.scrollIntoView({ block: "nearest" });
+    start.style.scrollMarginTop = "";
+  }
+  start.scrollIntoView({ block: "nearest" });
+}
+
+/** The first thing in a list, down to one no taller than its first rows: a browser leaves what is taller than the card where it is. */
+function startOf(list: HTMLElement): HTMLElement {
+  let start = list;
+  for (let next: Element | null = list; next && start.offsetHeight > SHOWN_PX; next = start.firstElementChild) start = next as HTMLElement;
+  return start;
 }
 
 /** How far apart two presses land that mean one spot, in px: a thumb rolls a little, and a mouse that opened a list and waits has not moved. */

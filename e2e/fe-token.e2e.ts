@@ -47,6 +47,8 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  *   typed.
  * - 15: a change of light moves none of its choices, and Custom's fields
  *   come into view.
+ * - 16: Conditions and Uses open on the first line of their list, under the
+ *   row with their button.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus one hundred and four, one
  * file after another. The other environment variables are the smoke run's
@@ -241,6 +243,17 @@ async function onPhone(size: { width: number; height: number }, scale: number, f
   return page;
 }
 
+/** A player signed in to the room, whose pages open from `context`. */
+async function joinAs(name: string, color: string): Promise<{ context: BrowserContext; id: string }> {
+  const player = await browser.newContext({ viewport: WIDE, reducedMotion: "reduce" });
+  const headers = { Origin: server.origin, "content-type": "application/json" };
+  const joined = await player.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
+  const { ticket } = (await joined.json()) as { ticket: string };
+  assert.ok((await player.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name, color } })).ok());
+  const id = await waitFor(name, () => Object.entries(dmSocket.state!.members).find(([, m]) => m?.name === name)?.[0]);
+  return { context: player, id };
+}
+
 async function tapCard(page: Page, who: Who): Promise<Locator> {
   // A phone opens on a part of the map.
   await pressFit(page);
@@ -255,13 +268,14 @@ async function tapCard(page: Page, who: Who): Promise<Locator> {
 const hides = (control: Locator): Promise<number> =>
   control.evaluate((node) => {
     type Box = { top: number; bottom: number };
-    type El = { closest(s: string): El; querySelector(s: string): El | null; getBoundingClientRect(): Box };
+    type El = { closest(s: string): El | null; querySelector(s: string): El | null; getBoundingClientRect(): Box };
     const el = node as unknown as El;
-    const card = el.closest("[data-bar-scroll]");
+    const card = el.closest("[data-bar-scroll]")!;
     const [own, seen] = [el.getBoundingClientRect(), card.getBoundingClientRect()];
     const head = card.querySelector("[data-sticky-header]")?.getBoundingClientRect();
     const fade = card.querySelector("[data-scroll-fade] > *")?.getBoundingClientRect();
-    const top = Math.max(own.top, seen.top, head?.bottom ?? 0);
+    const opener = el.closest("[data-opener-row]") ? undefined : card.querySelector("[data-opener-row]")?.getBoundingClientRect();
+    const top = Math.max(own.top, seen.top, head?.bottom ?? 0, opener?.bottom ?? 0);
     const bottom = Math.min(own.bottom, seen.bottom, fade?.top ?? Infinity);
     return own.bottom - own.top - Math.max(0, bottom - top);
   });
@@ -616,12 +630,7 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
   });
 
   test("fe10token-9. a creature's state goes under its name before a word of the name breaks, and makes the header no taller at 100%", async () => {
-    const pat = await browser.newContext({ viewport: PHONE });
-    const headers = { Origin: server.origin, "content-type": "application/json" };
-    const joined = await pat.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-    const { ticket } = (await joined.json()) as { ticket: string };
-    assert.ok((await pat.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Pat", color: "#30a46c" } })).ok());
-    const patId = await waitFor("Pat", () => Object.entries(dmSocket.state!.members).find(([, m]) => m?.name === "Pat")?.[0]);
+    const { context: pat, id: patId } = await joinAs("Pat", "#30a46c");
     // How tall each header was at 100% while the state always stood beside the name.
     const heroes = [
       { name: "Bramble Thistledown", at: { x: 2, y: 2 }, tall: { dm: 149.8, pat: 93.8, wide: 171.4 } },
@@ -986,6 +995,47 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
       }
     } finally {
       await carries(null);
+    }
+    assert.deepEqual(failed, []);
+  });
+
+  test("fe10token-16. Conditions and Uses open with the first line of their list whole under their button, on every phone and with either already open", async () => {
+    const failed: string[] = [];
+    for (const [view, scale] of [[{ width: 844, height: 390 }, 1], [{ width: 667, height: 375 }, 1], [{ width: 844, height: 390 }, 1.3], [{ width: 480, height: 320 }, 1.3], [PHONE, 1], [{ width: 320, height: 568 }, 1.3]] as const) {
+      const at = `${view.width}x${view.height}@${scale * 100}`;
+      await clearConditions();
+      const page = await onPhone(view, scale);
+      const card = await tapCard(page, THORN);
+      const [conditions, uses] = [await barControl(card, "Conditions"), button(card, "Uses")];
+      const tile = () => card.locator('button[aria-pressed]').first();
+      const use = () => card.locator("[data-uses-drawer]").getByText("Rage", { exact: true });
+      const open = async (opener: Locator, first: () => Locator, how: string) => {
+        await page.waitForTimeout(PAST);
+        await opener.tap();
+        await first().waitFor();
+        await page.waitForTimeout(400);
+        const hidden = await hides(first());
+        // A line of text reaches 1 px over its row.
+        if (hidden > 1.5) failed.push(`${at}, ${how}: ${hidden.toFixed(1)} px of the first line are covered`);
+        // At 130% these cards have no room for the button's row and the first line both.
+        if (scale === 1) {
+          if ((await hides(opener)) > 0.5) failed.push(`${at}, ${how}: the button that closes the list is covered`);
+          const [row, list] = [(await card.locator("[data-opener-row]").boundingBox())!, (await card.locator("[data-opener-row] + *").boundingBox())!];
+          const gap = list.y - row.y - row.height;
+          if (Math.abs(gap - 4) > 0.6) failed.push(`${at}, ${how}: the list starts ${gap.toFixed(1)} px under its button`);
+        }
+        await shots.take(page, `fe10token-first-line-${at}-${how}`);
+      };
+      await open(conditions, tile, "Conditions");
+      const recent = card.getByRole("group", { name: "Recent", exact: true });
+      // Used once, it stands in a row of its own over the others from the next opening on. For 2 s a press where the button was tapped still means the button.
+      await page.waitForTimeout(2_100);
+      await tile().tap();
+      await page.waitForTimeout(PAST);
+      await open(uses, use, "Uses over Conditions");
+      await open(conditions, tile, "Conditions over Uses");
+      assert.equal(await recent.count(), 1);
+      await page.context().close();
     }
     assert.deepEqual(failed, []);
   });
