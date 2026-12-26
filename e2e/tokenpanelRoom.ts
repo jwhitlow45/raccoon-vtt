@@ -508,7 +508,7 @@ export async function steadyAboveSize(b: Locator, label: string): Promise<void> 
   assert.ok(steady.bottom <= size.top + 1, `${label}: Size stands above Conditions`);
 }
 
-/** Range rings in one block (docs/design/design-v1-token-panel.md 3.8): pill presets with their digits centered, and the field for another distance ending their row, or on a line of its own as wide as theirs. */
+/** Range rings in one block (docs/design/design-v1-token-panel.md 3.8): pill presets with their digits centered, together with the check of one that is on, and the field for another distance ending their row, or on a line of its own as wide as theirs. */
 export async function ringsCompact(panel: Locator, where: string): Promise<void> {
   await openGroup(panel, "Position");
   const group = panel.getByRole("group", { name: "Range rings in feet", exact: true });
@@ -517,15 +517,17 @@ export async function ringsCompact(panel: Locator, where: string): Promise<void>
       const box = (el as unknown as El).getBoundingClientRect();
       const doc = (el as unknown as { ownerDocument: { createRange(): { selectNodeContents(n: unknown): void; getBoundingClientRect(): Rect } } }).ownerDocument;
       const range = doc.createRange();
-      range.selectNodeContents(el);
-      const text = range.getBoundingClientRect();
-      return { box, text };
+      const parts = el as unknown as { querySelector(s: string): unknown; querySelectorAll(s: string): ArrayLike<El> };
+      range.selectNodeContents(parts.querySelector("[data-words]"));
+      // The check's lines, not its picture's box, which has empty room at the pill's end (client/components/kinds/Choices.tsx signSides).
+      const drawn = [range.getBoundingClientRect(), ...Array.from(parts.querySelectorAll("svg *"), (line) => line.getBoundingClientRect())];
+      return { box, left: Math.min(...drawn.map((r) => r.left)), right: Math.max(...drawn.map((r) => r.right)) };
     }),
   );
   assert.equal(chips.length, 8, `${where}: the eight presets`);
-  for (const { box, text } of chips) {
+  for (const { box, left, right } of chips) {
     assert.ok(box.width >= 44 && box.height >= 44, `${where}: a preset is a finger's size, ${box.width} x ${box.height}`);
-    assert.ok(Math.abs(text.left + text.width / 2 - (box.left + box.width / 2)) <= 1, `${where}: a preset's digits sit in its middle`);
+    assert.ok(Math.abs((left + right) / 2 - (box.left + box.width / 2)) <= 1, `${where}: what a preset shows sits in its middle, ${left} to ${right} in ${box.left} to ${box.right}`);
   }
   const last = chips[chips.length - 1]!.box;
   const fieldBox = group.getByRole("textbox", { name: "Custom ring distance in feet", exact: true });
