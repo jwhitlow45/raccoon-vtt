@@ -319,9 +319,19 @@ describe("what a control says of its state", () => {
     }
   });
 
-  test("a pill's check takes the room its sides give up", () => {
-    const sides = (picked: boolean) => Number(/padding-inline:(\d+)px/.exec(tagOf(html(h(Pill, { picked, children: "Mara" }))))![1]);
-    assert.equal(2 * (sides(false) - sides(true)), CHECK.size + CHECK.gap);
+  test("a pill's check or cross takes the room its sides give up, and leaves both ends alike by what is painted", () => {
+    const sides = (props: { picked?: boolean; out?: boolean }) => {
+      const [start, end = start] = /padding-inline:([^;"]+)/.exec(tagOf(html(h(Pill, { ...props, children: "Mara" }))))![1]!.split(" ").map((v) => Number.parseFloat(v));
+      return { start: start!, end: end! };
+    };
+    const rest = sides({ picked: false });
+    for (const [props, air] of [[{ picked: true }, { start: 4, end: 0 }], [{ out: true }, { start: 0, end: 5 }]] as const) {
+      const on = sides(props);
+      assert.ok(Math.abs(rest.start + rest.end - on.start - on.end - CHECK.size - CHECK.gap) < 0.01, "as wide as at rest");
+      // The check leaves 4 of its 24 units empty before its paint, and the cross 5 after.
+      const paint = { start: on.start + (air.start * CHECK.size) / 24, end: on.end + (air.end * CHECK.size) / 24 };
+      assert.ok(Math.abs(paint.start - paint.end) < 0.01, JSON.stringify(paint));
+    }
   });
 
   test("ChooseOne may hold nothing, as one shape with no frame, and a pill that only goes out says so", () => {

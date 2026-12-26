@@ -48,6 +48,7 @@ const AIR: Partial<Record<IconName, readonly [number, number]>> = {
   chevronRight: [8, 7],
   back: [7, 8],
   close: [5, 5],
+  check: [4, 4],
   external: [2, 2],
   more: [3, 3],
   panels: [3, 3],

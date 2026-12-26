@@ -8,9 +8,24 @@ import { useMeasuring } from "../measuring.ts";
 import { addsWords, useTooltip } from "../Tooltip.tsx";
 import { framed, lookless, LOOKS, PARTS, wear } from "./look.ts";
 import { Words, type OwnProps, type Why } from "./Press.tsx";
-import { SIGNS, type OwnIcon } from "./signs.ts";
+import { signHang, SIGNS, type OwnIcon } from "./signs.ts";
 
 const CENTERED: CSSProperties = { display: "inline-flex", alignItems: "center", justifyContent: "center", gap: theme.space(2), textAlign: "center", lineHeight: theme.leading.tight, overflowWrap: "break-word", minWidth: 0 };
+
+/** One of a SwitchView's views, as wide as its words, so the line under it is too. No fill comes up behind it, which would hug the letters, and the ring goes around them. */
+const VIEW: CSSProperties & Record<`--${string}`, string> = {
+  justifyContent: "flex-start",
+  maxWidth: "100%",
+  paddingInline: 0,
+  borderInlineWidth: 0,
+  "--rvtt-ring-offset": "2px",
+  "--kind-hover-fill": "transparent",
+  "--kind-hover-edge": "transparent",
+  "--kind-hover-words": theme.color.text,
+  "--kind-press-fill": "transparent",
+  "--kind-press-edge": "transparent",
+  "--kind-press-words": theme.color.text,
+};
 
 /** A choice of one letter or digit is as wide as a finger too. */
 const OPTION: CSSProperties = { ...CENTERED, minWidth: theme.touch, position: "relative", maxWidth: "100%", backgroundClip: "padding-box" };
@@ -23,6 +38,9 @@ const OPTION: CSSProperties = { ...CENTERED, minWidth: theme.touch, position: "r
  * One Tab stop, whose arrows move along it and show the part at once. Each
  * part's own box takes `partId(view)` as its id and `role="tabpanel"`. Views
  * that do not fit go onto a second line, so none hides past an edge.
+ *
+ * A gray line runs under them all, and the words of the first start where it
+ * starts, on the edge of the field or the list under them.
  */
 export function SwitchView<V extends string>(props: { label: string; views: readonly { value: V; label: string; icon?: OwnIcon; search?: string }[]; value: V; onChange(value: NoInfer<V>): void; partId?(value: V): string }) {
   const { views, value, onChange, partId } = props;
@@ -36,12 +54,12 @@ export function SwitchView<V extends string>(props: { label: string; views: read
     e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')[index]?.focus();
   };
   return (
-    <div role="tablist" aria-label={props.label} onKeyDown={onKeyDown} style={{ display: "flex", flexWrap: "wrap", gap: GAPS.label, minWidth: 0 }}>
+    <div role="tablist" aria-label={props.label} onKeyDown={onKeyDown} style={{ display: "flex", flexWrap: "wrap", gap: `${GAPS.label}px ${theme.space(6)}px`, minWidth: 0, boxShadow: `inset 0 -${theme.line.border}px 0 ${theme.color.border}` }}>
       {views.map((v) => {
         const shown = v.value === value;
         const { style, ...marks } = wear("view", shown ? "chosen" : "rest");
         return (
-          <button key={v.value} type="button" role="tab" {...marks} aria-selected={shown} aria-controls={shown ? partId?.(v.value) : undefined} tabIndex={shown ? 0 : -1} data-search={v.search} onClick={() => onChange(v.value)} style={{ ...style, ...CENTERED, maxWidth: "100%" }}>
+          <button key={v.value} type="button" role="tab" {...marks} aria-selected={shown} aria-controls={shown ? partId?.(v.value) : undefined} tabIndex={shown ? 0 : -1} data-search={v.search} onClick={() => onChange(v.value)} style={{ ...style, ...CENTERED, ...VIEW }}>
             {v.icon ? <Icon name={v.icon} size="sm" /> : null}
             <Words>{v.label}</Words>
           </button>
@@ -241,7 +259,7 @@ export function Pill(props: Omit<OwnProps, "ref"> & Why & { children: string; pi
   const on = out === true || picked === true;
   const { style, ...marks } = wear("pick", disabled || inert ? (on ? "offChosen" : "off") : on ? "chosen" : "rest");
   return (
-    <button type="button" aria-pressed={out ? undefined : on} aria-label={out ? `Take out ${children}` : undefined} aria-disabled={inert ? true : undefined} aria-describedby={inert ? whyId : undefined} data-search={search} {...rest} {...marks} onClick={inert ? undefined : onClick} disabled={disabled} style={{ ...style, ...CENTERED, gap: CHECK.gap, ...(on ? { paddingInline: LOOKS.pick.box.paddingInline - CHECK_ROOM } : null), maxWidth: "100%" }}>
+    <button type="button" aria-pressed={out ? undefined : on} aria-label={out ? `Take out ${children}` : undefined} aria-disabled={inert ? true : undefined} aria-describedby={inert ? whyId : undefined} data-search={search} {...rest} {...marks} onClick={inert ? undefined : onClick} disabled={disabled} style={{ ...style, ...CENTERED, gap: CHECK.gap, ...(on ? signSides(out === true) : null), maxWidth: "100%" }}>
       {on && !out ? <Icon name={SIGNS.check} size={CHECK.size} /> : null}
       {leading}
       <Words style={ONE_LINE}>{children}</Words>
@@ -253,6 +271,13 @@ export function Pill(props: Omit<OwnProps, "ref"> & Why & { children: string; pi
       ) : null}
     </button>
   );
+}
+
+/** The sides of a pill with a check or a cross in it. The sign has empty room of its own at the pill's end, so half of that goes to the other end, and both look the same with the pill as wide as it was. */
+function signSides(cross: boolean): CSSProperties {
+  const side = LOOKS.pick.box.paddingInline - CHECK_ROOM;
+  const air = (cross ? signHang(SIGNS.close, "end", CHECK.size) : signHang(SIGNS.check, "start", CHECK.size)) / 2;
+  return cross ? { paddingInline: `${side + air}px ${side - air}px` } : { paddingInline: `${side - air}px ${side + air}px` };
 }
 
 /** What cuts a long name at its end cuts over and under it too, where a tight line is a pixel short of an accent or a tail. */
