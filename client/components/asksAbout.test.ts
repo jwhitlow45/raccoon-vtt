@@ -1,7 +1,7 @@
-import { PageElement, place, pointer, settled, type } from "./testing/dom.ts";
+import { PageElement, PageInput, place, pointer, settled, type } from "./testing/dom.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { afterEach, describe, test } from "node:test";
+import { afterEach, describe, test, type TestContext } from "node:test";
 import type { ReactNode } from "react";
 import { createStore } from "zustand/vanilla";
 import { LEAVE_PLAYERS_ASK } from "#shared/limits.ts";
@@ -56,7 +56,17 @@ const { RoomScope, RoomScopeProvider } = await import("../state/scope.ts");
  */
 
 // The test page has no layout, so nothing scrolls.
-Object.assign(globalThis, { getComputedStyle: () => ({ overflowY: "visible", width: "0px" }) });
+Object.assign(globalThis, {
+  getComputedStyle: () => ({ overflowY: "visible", width: "0px", getPropertyValue: () => "" }),
+  HTMLInputElement: PageInput,
+  HTMLTextAreaElement: class {},
+  HTMLSelectElement: class {},
+  ResizeObserver: class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  },
+});
 Object.assign(PageElement.prototype, { scrollIntoView() {} });
 
 let leave = () => {};
@@ -257,12 +267,30 @@ describe("Escape with the focus on the button that asked", () => {
     assert.deepEqual([r.root.textContent.includes("Delete Goblin?"), done, steps.size], [false, 0, 0]);
   });
 
-  test("does so for a scene's Move players too, and for the next scene's once that asks instead", async () => {
+  /** The scene list with two scenes that players would see whole, and a way to press "Move players here" in the three dots of one. */
+  async function sceneList(t: TestContext) {
+    // A menu closes where its button has no box.
+    t.mock.method(PageElement.prototype, "getBoundingClientRect", () => ({ left: 10, top: 10, right: 110, bottom: 54, width: 100, height: 44 }));
     const scenes = { s1: scene("s1", { name: "Hall" }), vault: scene("vault", { name: "Vault", order: 1, fogEnabled: false }), crypt: scene("crypt", { name: "Crypt", order: 2, fogEnabled: false }) };
     const r = await drawn(createElement(SceneList, { scenes: Object.values(scenes), viewingId: "s1", playerSceneId: "s1" }), room({ members: { dm1: member("dm1", "dm") }, scenes }));
+    /** The first line of that scene's dots. */
+    const firstLine = async (name: string) => {
+      await press(r.button(new RegExp(`^More for ${name}$`)));
+      return r.root.querySelectorAll('[role="menuitem"]')[0]!;
+    };
+    const move = async (name: string) => {
+      const line = await firstLine(name);
+      assert.ok(line.textContent.startsWith("Move players here"), `the first line is ${line.textContent}`);
+      await press(line);
+    };
+    return { ...r, firstLine, move };
+  }
+
+  test("does so for a scene's Move players here too, and for the next scene's once that asks instead", async (t) => {
+    const r = await sceneList(t);
     const steps = r.scope.get(escapeStepsSlot);
     for (const name of ["Vault", "Crypt"]) {
-      await press(r.button(new RegExp(`^Move players to ${name}$`)));
+      await r.move(name);
       assert.equal(steps.size, 1);
       const [step] = steps;
       assert.ok(r.root.contains(step!.el as never) && step!.el.textContent!.includes("Move anyway"), `${name}'s own question is the one on the list`);
@@ -270,6 +298,15 @@ describe("Escape with the focus on the button that asked", () => {
     [...steps][0]!.cancel();
     await settled();
     assert.deepEqual([r.root.textContent.includes("Move anyway"), steps.size, r.sent.length], [false, 0, 0]);
+  });
+
+  test("a scene the players would see whole takes them by Move anyway alone: the same line picked again still asks, and the dots of the scene they are on have no such line", async (t) => {
+    const r = await sceneList(t);
+    for (const name of ["Vault", "Crypt", "Crypt"]) await r.move(name);
+    assert.deepEqual(r.sent, []);
+    await press(r.button("Move anyway"));
+    assert.deepEqual(r.sent, [{ t: "room.setPlayerScene", sceneId: "crypt" }]);
+    assert.ok((await r.firstLine("Hall")).textContent.startsWith("Duplicate\u2026"));
   });
 
   test("does so where only the header asks, as for a form left by Back with something typed: the form stays with it, and the focus stays on Back", async () => {

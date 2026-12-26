@@ -39,13 +39,15 @@ function list(scenes: Scene[], at: { viewing?: string; players?: string } = {}):
 const TWO = [scene("a", { name: "Crypt" }), scene("b", { name: "A very long name of a scene that runs over two lines" })];
 
 describe("the scene list", () => {
-  test("a row has Move players under it, and the players' own scene has the tag in the row itself", () => {
+  test("the players' own scene says so in the row itself, in plain words, and every row is itself and its three dots", () => {
     const html = list(TWO, { players: "a" });
     const [crypt, long] = html.split("<li").slice(1) as [string, string];
-    assert.match(crypt, /<button[^>]*>(?:(?!<\/button>).)*Players here/, "in the row, so it is clear whose it is");
-    assert.doesNotMatch(crypt, /Move players/);
-    assert.match(long, /aria-label="Move players to A very long name/);
+    assert.match(crypt, /<button[^>]*>(?:(?!<\/button>).)*>Players here</, "in the row, so it is clear whose it is");
     assert.doesNotMatch(long, /Players here/);
+    for (const [row, name] of [[crypt, "Crypt"], [long, "A very long name of a scene that runs over two lines"]] as const) {
+      const buttons = [...row.matchAll(/<button[^>]*>/g)].map(([tag]) => /aria-label="([^"]*)"/.exec(tag)?.[1]);
+      assert.deepEqual(buttons, [undefined, `More for ${name}`]);
+    }
   });
 
   test("the scene on screen is the chosen row, for the eye and for a screen reader", () => {

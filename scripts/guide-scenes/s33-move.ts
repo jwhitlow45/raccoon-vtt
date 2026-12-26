@@ -3,7 +3,7 @@ export default async (c: any) => {
   await dm.keyboard.press("Escape");
   await c.harness.openSideTab(dm, "Scenes");
   await dm.waitForTimeout(500);
-  await dm.getByRole("button", { name: "Move players to Forest road", exact: true }).click();
+  await (await c.harness.movePlayersLine(dm, "Forest road")).click();
   await dm.waitForTimeout(1500);
   const t = await dm.locator('[role="tabpanel"]').first().innerText();
   // A folder for the drafts.

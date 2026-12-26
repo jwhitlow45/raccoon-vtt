@@ -3,9 +3,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { ReactNode } from "react";
 import { createStore } from "zustand/vanilla";
-import type { ClientOp } from "#shared/protocol.ts";
 import type { RoomState } from "#shared/model.ts";
-import { member, room, scene } from "#shared/testutil.ts";
+import { room } from "#shared/testutil.ts";
 import { clientFiles } from "../../scripts/style-drift.ts";
 import { PRESS_AGAIN_MS } from "../lib/pressAgain.ts";
 import type { ChipItem } from "../pages/chipMenus.ts";
@@ -17,7 +16,6 @@ const { Button } = await import("./Button.tsx");
 const Scenes = await import("../features/scenes/controls.tsx");
 const Tokens = await import("../features/tokens/ui.tsx");
 const { ArrivalBox } = await import("../features/scenes/ArrivalNotice.tsx");
-const { SceneList } = await import("../features/scenes/SceneList.tsx");
 const { SheetHeader } = await import("./SheetHeader.tsx");
 const { useChipHost } = await import("../pages/ChipMenus.tsx");
 const { anywayId } = await import("../pages/chipMenus.ts");
@@ -142,48 +140,24 @@ describe("a question asked in place", () => {
   });
 });
 
-/** Something of the room's drawn for real, and the ops it sends. */
-function inRoom(view: RoomState, child: ReactNode): { page: Live; sent: ClientOp[]; button(name: string): LiveNode } {
-  const sent: ClientOp[] = [];
+/** Something of the room's drawn for real. */
+function inRoom(view: RoomState, child: ReactNode): Live {
   const store = createStore(() => ({ view, floorView: view, confirmed: view, you: { memberId: "dm1", role: "dm" }, roomId: "r1", sceneId: "s1", projectedSceneId: "s1", connection: "open", pending: [], local: { selectedIds: [], multi: false } }));
-  let ids = 0;
-  const page = live(
+  return live(
     createElement(RoomScopeProvider, {
       scope: new RoomScope(),
       children: createElement(RoomProvider, {
         store: store as never,
-        actions: { dispatch: (op: ClientOp) => sent.push(op), newId: () => `id${++ids}` } as never,
+        actions: {} as never,
         ui: { notify() {} } as never,
         assets: { url: () => "" } as never,
         children: child,
       }),
     }),
   );
-  return { page, sent, button: (name) => page.page.body.all().find((n) => n.type === "button" && (n.props["aria-label"] ?? n.words) === name)! };
 }
 
 describe("a question beside the button that asks it", () => {
-  const scenes = { s1: scene("s1", { name: "Hall" }), crypt: scene("crypt", { name: "Crypt", order: 1, fogEnabled: false }), vault: scene("vault", { name: "Vault", order: 2, fogEnabled: false }) };
-
-  test("of a scene the players would see whole is answered by Move anyway alone: another press on its button, soon or late, still asks", (t) => {
-    // What the list reads the focus by.
-    const was = { HTMLElement: globalThis.HTMLElement, document: globalThis.document };
-    t.after(() => Object.assign(globalThis, was));
-    Object.assign(globalThis, { HTMLElement: Node, document: { activeElement: null, body: null } });
-    const { page, sent, button } = inRoom(room({ members: { dm1: member("dm1", "dm") }, scenes }), createElement(SceneList, { scenes: Object.values(scenes), viewingId: "s1", playerSceneId: "s1" }));
-    const press = (name: string, at: number) => page.click(button(name), at);
-    press("Move players to Vault", performance.now());
-    press("Move players to Crypt", performance.now());
-    const asked = performance.now();
-    for (const after of [200, PRESS_AGAIN_MS + 100]) {
-      press("Move players to Crypt", asked + after);
-      assert.deepEqual([sent, button("Move anyway") !== undefined], [[], true], `still asks ${after} ms later`);
-    }
-    press("Move anyway", performance.now());
-    assert.deepEqual(sent.map((op) => ("sceneId" in op ? op.sceneId : op.t)), ["crypt"], "Move anyway has come up only to answer, so it does at once");
-    page.unmount();
-  });
-
   test("of a scene's button that goes off is over, and once it is on again the next press asks anew", () => {
     let done = 0;
     const draw = (disabled: boolean) => createElement(Scenes.ConfirmButton, { about: "hall", label: "Fog all", confirm: "Tap again", disabled, onConfirm: () => (done += 1) });
@@ -209,7 +183,7 @@ describe("a question beside the button that asks it", () => {
       host = useChipHost({ open: true, close() {} } as never);
       return null;
     }
-    const { page } = inRoom(room(), createElement(Menu));
+    const page = inRoom(room(), createElement(Menu));
     const pick = (id: string, at: number) => page.settled(() => host.pick({} as never, items, id, at));
     assert.equal(pick("here", performance.now()), "stay");
     assert.equal(pick("reveal", performance.now()), "stay");

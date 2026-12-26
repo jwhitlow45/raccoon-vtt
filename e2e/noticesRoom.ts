@@ -6,7 +6,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page, type WebSocketRoute } from "playwright-core";
 import { uuidv7 } from "#shared/ids.ts";
 import { theme } from "../client/lib/theme.ts";
-import { ConsoleWatch, multiSelect, openPage, openSceneGroup, OpSocket, pagePoint, pickTool, pressOption, Shots, showCells, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, multiSelect, openPage, openSceneGroup, OpSocket, pagePoint, pickTool, pressOption, Shots, showCells, sleep, SocketWatch, startServer, movePlayersLine, waitFor, type Server } from "./harness.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { addSound } from "./soundRoom.ts";
 
@@ -412,13 +412,13 @@ export function noticesAt(file: string, sizes: readonly Size[]): void {
         if (dmSocket.you?.sceneId !== run.road) await list.getByRole("button", { name: /^Road(?! \()/ }).first().tap();
         await waitFor("Dana on the Road", () => (dmSocket.you?.sceneId === run.road ? true : null));
         if ((await list.count()) === 0) await openPanel(dm, "Scenes");
-        for (const name of ["Move players to Road", "Move anyway"]) {
-          const button = dm.getByRole("button", { name, exact: true });
-          await button.waitFor();
-          // What has just come takes no press for a moment.
-          await pressSettled();
-          await button.tap();
-        }
+        await pressSettled();
+        await (await movePlayersLine(dm, "Road")).tap();
+        const anyway = dm.getByRole("button", { name: "Move anyway", exact: true });
+        await anyway.waitFor();
+        // What has just come takes no press for a moment.
+        await pressSettled();
+        await anyway.tap();
         await dm.locator("[data-rvtt-arrival]").first().waitFor({ state: "attached" });
         await closeSheets(dm);
         const missing = /^Players are on Road\. Thorn has no token here\./;

@@ -6,7 +6,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import type { Scene } from "#shared/model.ts";
 import { uuidv7 } from "#shared/ids.ts";
-import { ConsoleWatch, openPage, openSceneGroup, openSceneMenu, OpSocket, sceneGroup, sceneGroupFold, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, openPage, openSceneGroup, openSceneMenu, OpSocket, sceneGroup, sceneGroupFold, Shots, SocketWatch, startServer, movePlayersLine, waitFor, type Server } from "./harness.ts";
 import { asksClear, focusedName, outOfSight, panelIn, PAST, PHONE, sweep, SWEEP, twice, WIDE } from "./helpers/panelSweep.ts";
 import { SCENE_GROUP_NAMES } from "./helpers/sceneGroups.ts";
 
@@ -184,7 +184,9 @@ describe("fe-scenes: the list of scenes and its pages", { timeout: 900_000 }, ()
       const heights = async () => [(await row(run.keep).boundingBox())!.height, (await row(run.road).boundingBox())!.height];
       const was = await heights();
       const asks = panel.getByRole("group", { name: "Move players to Road?", exact: true });
-      lines.push(...(await asksClear(button(panel, "Move players to Road"), asks, `${at} move`)), ...(await outOfSight(asks, `${at} move`)));
+      await (await movePlayersLine(dm, "Road")).click();
+      await asks.waitFor();
+      lines.push(...(await outOfSight(asks, `${at} move`)));
       await see("question");
       await dm.waitForTimeout(PAST);
       await button(panel, "Move anyway").click();
@@ -220,7 +222,7 @@ describe("fe-scenes: the list of scenes and its pages", { timeout: 900_000 }, ()
       const panel = await reopenAt(size, 1);
       const shown = dmSocket.you?.sceneId;
 
-      await twice(button(panel, "Move players to Road"));
+      await twice(await movePlayersLine(dm, "Road"));
       await button(panel, "Move anyway").waitFor();
       await dm.waitForTimeout(300);
       assert.equal(playersAt(), run.keep, `${at}: two taps moved the players past the question`);
@@ -273,16 +275,18 @@ describe("fe-scenes: the list of scenes and its pages", { timeout: 900_000 }, ()
       await focusIs("More for Road", "after the dialog");
     }
     await ops.send({ t: "room.setPlayerScene", sceneId: run.keep });
-    await button(panel, "Move players to Road").focus();
     for (const answer of ["Cancel", "Move anyway"]) {
+      await button(panel, "More for Road").focus();
+      await dm.keyboard.press("Enter");
+      await dm.getByRole("menuitem", { name: "Move players here", exact: true }).focus();
       await dm.keyboard.press("Enter");
       await button(panel, answer).focus();
       await dm.waitForTimeout(PAST);
       await dm.keyboard.press("Enter");
-      if (answer === "Cancel") await focusIs("Move players to Road", "after Cancel");
+      await focusIs("More for Road", `after ${answer}`);
     }
     await waitFor("the players on the Road", () => playersAt() === run.road || null);
-    await focusIs(/^Road/, "on the row the players came to");
+    await focusIs("More for Road", "once the players are there");
     await dm.waitForTimeout(PAST);
     const rename = button(panel, "Rename folder Act two");
     await rename.focus();

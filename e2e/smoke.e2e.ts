@@ -9,7 +9,7 @@ import { chromium, type Browser, type BrowserContext, type Page } from "playwrig
 import sharp from "sharp";
 import type { RoomState, Scene, Token } from "#shared/model.ts";
 import { generatePassphrase } from "#shared/passphrase.ts";
-import { ConsoleWatch, dragCells, dragWorld, measureSnapshot, openSideTab, pickOption, showCells, Shots, SocketWatch, startServer, tapCell, waitFor, type Server, openNewScene } from "./harness.ts";
+import { ConsoleWatch, dragCells, dragWorld, measureSnapshot, openSideTab, pickOption, showCells, Shots, SocketWatch, startServer, tapCell, movePlayersLine, waitFor, type Server, openNewScene } from "./harness.ts";
 
 /**
  * The Stage 3 smoke run (design section 18): the real server serving the
@@ -218,7 +218,7 @@ describe("raccoon-vtt smoke run", { timeout: 300_000 }, () => {
     assert.equal(created.map?.cellPx, MAP.cellPx);
     assert.equal(created.fogEnabled, true, "a map scene starts fogged");
     await waitFor("the DM to be on the map scene", () => dmSocket.you?.sceneId === run.mapSceneId || null);
-    await dm.getByRole("button", { name: `Move players to ${created.name}` }).click();
+    await (await movePlayersLine(dm, created.name)).click();
     await waitFor("the player on the map scene", () => playerSocket.state?.meta.playerSceneId === run.mapSceneId || null);
     await waitFor("the scene in the player's state", () => scene(playerSocket.state, run.mapSceneId));
     await shots.take(dm, "dm-map-scene");

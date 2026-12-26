@@ -5373,7 +5373,7 @@ export function helperTest(): void {
       // D-261106-217: the scenes list's frame around the row of the scene on screen, drawn inside the row around the control marked aria-current, places nothing either, and the words in it still hold the edge.
       await passes("chosen-current");
       await caught("chosen-current-drift", "edge");
-      // The real frame holds the row's other controls too (its menu and Move players), and the same place in an unchosen row draws nothing, so it still places nothing. A painted bar whose first button is pressed keeps its own edge where its kin paint too, or hold no control: moved 3 px around words that line up, it is caught.
+      // A frame may hold the row's other controls too, and the same place in an unchosen row draws nothing, so it still places nothing. A painted bar whose first button is pressed keeps its own edge where its kin paint too, or hold no control: moved 3 px around words that line up, it is caught.
       await passes("chosen-current-controls");
       await caught("chosen-bar-drift", "edge");
       await caught("chosen-bar-alone", "edge");

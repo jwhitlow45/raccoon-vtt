@@ -7,7 +7,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page, t
 import { uuidv7 } from "#shared/ids.ts";
 import { fitScale, parseUiScale } from "../client/features/device/fit.ts";
 import { theme } from "../client/lib/theme.ts";
-import { ConsoleWatch, openPage, openSideTab, OpSocket, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, type Server, TURN_BOX } from "./harness.ts";
+import { ConsoleWatch, openPage, openSideTab, OpSocket, Shots, sideTabName, sleep, SocketWatch, startServer, movePlayersLine, waitFor, type Server, TURN_BOX } from "./harness.ts";
 import { previewAs } from "./helpers/groups.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { PRESS_SETTLED_MS, pressSettled } from "./helpers/pressAgain.ts";
@@ -1141,7 +1141,7 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
     const move = async (name: string, id: string) => {
       // The list takes no press for half a second after the players moved.
       await pressSettled();
-      await scenes().getByRole("button", { name: `Move players to ${name}`, exact: true }).click();
+      await (await movePlayersLine(dm, name)).click();
       const anyway = scenes().getByRole("button", { name: "Move anyway", exact: true });
       await waitFor(`Pat on the ${name}`, async () => {
         if (patSocket.state?.meta.playerSceneId === id) return true;

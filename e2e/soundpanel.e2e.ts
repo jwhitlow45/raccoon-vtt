@@ -8,7 +8,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { framesFor, silentFrames } from "#shared/audio/mp3Testutil.ts";
 import type { SoundUse } from "#shared/sound.ts";
-import { namedId, ConsoleWatch, openSceneGroup, openSideTab, OpSocket, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { namedId, ConsoleWatch, openSceneGroup, openSideTab, OpSocket, Shots, sideTabName, SocketWatch, startServer, movePlayersLine, waitFor, type Server } from "./harness.ts";
 import { PAST } from "./helpers/panelSweep.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { foldPart, openGroup } from "./helpers/groups.ts";
@@ -589,7 +589,7 @@ describe("the Sound panel", { concurrency: false }, () => {
 
     // Move players there: the scene's sound starts behind the move.
     await openSideTab(dm, "Scenes");
-    await scenes.getByRole("button", { name: "Move players to Forest road", exact: true }).click();
+    await (await movePlayersLine(dm, "Forest road")).click();
     // Forest road's fog is off, so the move asks first (features/scenes/SceneList.tsx).
     const anyway = scenes.getByRole("button", { name: "Move anyway", exact: true });
     if (await anyway.waitFor({ timeout: 2_000 }).then(() => true, () => false)) await anyway.click();

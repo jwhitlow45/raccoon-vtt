@@ -83,7 +83,8 @@ export function GoLink(props: { children: ReactNode; href?: string; out?: boolea
  * belong to the row over them or to the one under them.
  *
  * `index` leaves out the arrow, for a list in which every row goes
- * somewhere. `line` is the form without a box, for a list that is a menu of
+ * somewhere. The spinner of one with a picture turns on the picture then, so
+ * its words keep the whole width and stay as they are while it turns. `line` is the form without a box, for a list that is a menu of
  * the page. `shown` marks the part of the app that is open, in an index of
  * them all, by a tab's line under it. `out` is for what opens in a new tab,
  * as on a Go. `why` says why a row is off, in place of its detail. It is the
@@ -115,6 +116,7 @@ export function GoRow(props: Busy & {
 }) {
   const held = useHeld();
   const whyId = useId();
+  const onPicture = props.index === true && !props.out && props.leading !== undefined;
   // Off by its own `why`, it keeps the focus, so a keyboard reaches the words that say why.
   const inert = !held && props.why !== undefined;
   const off = held || inert;
@@ -143,7 +145,16 @@ export function GoRow(props: Busy & {
       }}
       style={{ ...style, ...FILL, ...(detail && !line ? { minHeight: WITH_DETAIL } : null) }}
     >
-      {props.leading ? <span data-row-picture="" style={{ flex: "none", display: "grid", placeItems: "center" }}>{props.leading}</span> : null}
+      {props.leading ? (
+        <span data-row-picture="" style={{ position: "relative", flex: "none", display: "grid", placeItems: "center" }}>
+          {props.leading}
+          {busy && onPicture ? (
+            <span style={ON_PICTURE}>
+              <Spinner size={theme.icon.sm} />
+            </span>
+          ) : null}
+        </span>
+      ) : null}
       <span data-lines="" style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: theme.space(0.5), lineHeight: theme.leading.tight }}>
         <Words style={{ overflowWrap: "break-word" }}>{props.children}</Words>
         {out ? <SaysNewTab /> : null}
@@ -156,8 +167,12 @@ export function GoRow(props: Busy & {
         {props.beside && !level ? <span aria-hidden style={{ width: NAME_ROOM, maxWidth: "100%", marginTop: -theme.space(0.5) }} /> : null}
       </span>
       {props.value !== undefined ? <span style={{ flex: "none", display: "flex", alignItems: "center", fontSize: theme.font.body14, fontWeight: theme.weight.regular, color: quiet }}>{props.value}</span> : null}
-      {/* The spinner takes the arrow's place, and an index keeps that place only where it can be busy. */}
-      {busy ? <Spinner size={theme.icon.sm} /> : props.index && !out ? busy === undefined ? null : <span aria-hidden style={{ flex: "none", width: theme.icon.sm }} /> : <Icon name={arrow} size="sm" style={{ color: quiet, ...(line ? atTheEnd(arrow) : { flex: "none" }) }} />}
+      {/* The spinner takes the arrow's place, and an index with no picture keeps that place only where it can be busy. A row too narrow for its picture has the spinner here (globals.css). */}
+      {busy && onPicture ? (
+        <span data-row-spinner="">
+          <Spinner size={theme.icon.sm} />
+        </span>
+      ) : busy ? <Spinner size={theme.icon.sm} /> : props.index && !out ? busy === undefined || onPicture ? null : <span aria-hidden style={{ flex: "none", width: theme.icon.sm }} /> : <Icon name={arrow} size="sm" style={{ color: quiet, ...(line ? atTheEnd(arrow) : { flex: "none" }) }} />}
     </button>
   );
   const said = <Said busy={busy} busyWords={props.busyWords} />;
@@ -188,6 +203,8 @@ const SHOWN = { ...LOOKS.goRow, chosen: { ...LOOKS.goRow.rest, boxShadow: LOOKS.
 const NAME_ROOM = 120;
 /** With `level`, globals.css takes the picture out of a row too narrow for both it and a name. */
 const LEVEL_FILL: CSSProperties = { flex: "1 1 0", containerType: "inline-size", containerName: "rvtt-row" };
+/** The spinner on a picture has a ground of its own, since a picture may have any color. */
+const ON_PICTURE: CSSProperties = { position: "absolute", inset: 0, margin: "auto", width: 28, height: 28, borderRadius: theme.radius.pill, display: "grid", placeItems: "center", background: theme.color.surface, color: theme.color.text };
 /** A row that says more under its name. */
 const WITH_DETAIL = 56;
 const FILL: CSSProperties = { display: "flex", alignItems: "center", gap: theme.space(3), flex: 1, width: "100%", minWidth: 0, textAlign: "start" };

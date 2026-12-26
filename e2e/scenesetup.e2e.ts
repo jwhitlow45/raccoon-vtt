@@ -7,7 +7,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page, type Route } from "playwright-core";
 import sharp from "sharp";
 import type { RoomState, Scene } from "#shared/model.ts";
-import { ConsoleWatch, OpSocket, openSceneGroup, openSideTab, pickOption, pickTool, reopenRoom, sceneGroup, sceneGroupFold, Shots, sideTabName, SocketWatch, startServer, waitFor, openNewScene, type Server, newSceneFromVtt } from "./harness.ts";
+import { ConsoleWatch, OpSocket, openSceneGroup, openSideTab, pickOption, pickTool, reopenRoom, sceneGroup, sceneGroupFold, Shots, sideTabName, SocketWatch, startServer, movePlayersLine, waitFor, openNewScene, type Server, newSceneFromVtt } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { foldLine } from "./helpers/groups.ts";
 import { pressScene } from "./helpers/pressAgain.ts";
@@ -1287,22 +1287,24 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
           const target = made.find((m) => m.id !== dmSocket.state?.meta.playerSceneId)!;
           const panel = await scenesPanel(page);
           held.frames = [];
-          await panel.getByRole("button", { name: `Move players to ${target.name}`, exact: true }).click();
+          await (await movePlayersLine(page, target.name)).click();
           // A scene the party may see nothing on asks first.
           const anyway = panel.getByRole("button", { name: "Move anyway", exact: true });
-          const moving = panel.getByRole("status").filter({ hasText: "Moving players…" });
+          const goal = rowOf(panel, target.name);
+          const moving = goal.getByText("Moving players…", { exact: true });
           await waitFor(`${screen}: the move waiting for the server`, async () => {
             if (await anyway.isVisible()) await anyway.click();
             return (await moving.isVisible()) || null;
           });
-          // The words stand in the middle of the line that Move players leaves, which keeps the button's height so that nothing under it moves.
-          const waitingLine = moving.locator("xpath=..");
-          assert.ok((await waitingLine.boundingBox())!.height >= 44, "the line keeps the button's height");
-          const movingFound = alignmentLines(await measureAlignment(waitingLine), `${screen} scene-row-moving`);
+          // The words stand where "Players here" comes, so the rows below stay as the server answers.
+          const waiting = (await goal.boundingBox())!.height;
+          const movingFound = alignmentLines(await measureAlignment(goal.locator("xpath=ancestor::li[1]")), `${screen} scene-row-moving`);
           if (movingFound.length > 0 || screens === 1) await shots.take(page, `fu35b-1-${screen}-row-moving`);
           lines.push(...movingFound);
           release();
           await waitFor(`${screen}: the players on ${target.name}`, () => dmSocket.state?.meta.playerSceneId === target.id || null);
+          await goal.getByText("Players here", { exact: true }).waitFor();
+          assert.ok(Math.abs((await goal.boundingBox())!.height - waiting) <= 0.5, `${screen}: the row changed its height as the players came`);
         } finally {
           await context.close();
         }

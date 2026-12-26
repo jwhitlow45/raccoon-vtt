@@ -618,10 +618,17 @@ select:disabled {
 
 /* A row whose controls stay beside it at any width (components/kinds/Go.tsx
    GoRow `level`). Under 208 px its picture, 64 px wide in the widest, would
-   leave the name less than 80 px, so the picture goes. */
+   leave the name less than 80 px, so the picture goes, and a spinner that
+   turned on it stands at the row's end. */
+[data-row-spinner] {
+  display: none;
+}
 @container rvtt-row (width < 208px) {
   [data-row-picture] {
     display: none !important;
+  }
+  [data-row-spinner] {
+    display: inline-flex;
   }
 }
 

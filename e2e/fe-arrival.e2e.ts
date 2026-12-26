@@ -9,7 +9,7 @@ import { uuidv7 } from "#shared/ids.ts";
 import type { RoomState, Token } from "#shared/model.ts";
 import { isCellFullyFogged } from "#shared/rules/fog.ts";
 import { DEFAULT_SNAPSHOT_BUDGET } from "../server/rooms/budgets.ts";
-import { ConsoleWatch, openPage, openSideTab, OpSocket, Shots, SocketWatch, startServer, tapCell, waitFor, openNewScene, openSceneMenu, type Server, newSceneFromVtt } from "./harness.ts";
+import { ConsoleWatch, openPage, openSideTab, OpSocket, Shots, SocketWatch, startServer, tapCell, movePlayersLine, waitFor, openNewScene, openSceneMenu, type Server, newSceneFromVtt } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 
 /**
@@ -529,7 +529,7 @@ describe("fe-arrival: from a new scene to the party on it", { timeout: 900_000 }
     await past(phone);
     await act(phone, "Move players anyway").click();
     await noticeSays(phone, /^Players are on Vault \(copy\)\. .* have no token here\. .* Players see black until you end the blackout\.$/);
-    assert.equal(state().meta.playerSceneId, copy);
+    await waitFor("the players on the copy", () => state().meta.playerSceneId === copy || null);
     assert.equal(state().meta.view?.blackout, true, "the move ended the blackout");
     await act(phone, "Not now").click();
     await noNotice(phone, "after Not now");
@@ -567,7 +567,7 @@ describe("fe-arrival: from a new scene to the party on it", { timeout: 900_000 }
     await noNotice(desk, "on a scene another device made");
     const copy = sceneNamed("Hall (copy)")!;
     const panel = await scenesOf(desk);
-    await panel.getByRole("button", { name: "Move players to Hall (copy)", exact: true }).click();
+    await (await movePlayersLine(desk, "Hall (copy)")).click();
     await noticeSays(desk, /^Players are on Hall \(copy\)\. (Thistle and Bree|Bree and Thistle) have no token here\./);
     await noNotice(phone, "on the device that moved nobody");
     await act(desk, "Place their tokens").focus();

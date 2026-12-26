@@ -13,7 +13,7 @@ import { LEAVE_PLAYERS_ASK } from "#shared/limits.ts";
 import { STARTER_STAMPS } from "#shared/starterStamps.ts";
 import { retainedGrid, starterMapScene } from "../client/features/starter/mapScene.ts";
 import { PALETTES } from "../client/lib/theme.ts";
-import { ConsoleWatch, dragWorld, openSceneGroup, openSideTab, pickOption, pickTool, pressFit, pressOption, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server, newSceneFromVtt, leaveNewScene, openNewScene, openSceneMenu, askSceneDelete, sceneGroup, sceneGroupFold } from "./harness.ts";
+import { ConsoleWatch, dragWorld, openSceneGroup, openSideTab, pickOption, pickTool, pressFit, pressOption, Shots, sideTabName, SocketWatch, startServer, tapCell, movePlayersLine, waitFor, type Server, newSceneFromVtt, leaveNewScene, openNewScene, openSceneMenu, askSceneDelete, sceneGroup, sceneGroupFold } from "./harness.ts";
 import { PRESS_AGAIN_MS } from "../client/lib/pressAgain.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { undoSetup } from "./helpers/undoScope.ts";
@@ -314,7 +314,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
 
   test("4. the player moves to the imported scene and gets its image, but none of its walls before a reveal, and never its light", async () => {
     const loaded = imageLoaded(player, run.dayAssetId);
-    await dm.getByRole("button", { name: `Move players to ${UVTT.name}` }).click();
+    await (await movePlayersLine(dm, UVTT.name)).click();
     await waitFor("the player on the imported scene", () => playerSocket.state?.meta.playerSceneId === run.sceneId || null);
     await loaded;
     // A player holds the build only on ground they have seen (map discovery, decision 1), and this scene reveals by hand.
@@ -984,7 +984,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     if (dmSocket.state?.meta.playerSceneId !== kept.id) {
       await openSideTab(dm, "Scenes");
       await leaveNewScene(dm);
-      await dm.getByRole("button", { name: `Move players to ${kept.name}`, exact: true }).click();
+      await (await movePlayersLine(dm, kept.name)).click();
       // A scene with fog or lighting off asks first.
       await waitFor("the players on the DM's scene", async () => {
         if (dmSocket.state?.meta.playerSceneId === kept.id) return true;

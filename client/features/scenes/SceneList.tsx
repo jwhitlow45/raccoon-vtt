@@ -1,18 +1,18 @@
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Scene } from "#shared/model.ts";
 import { mainFloorId } from "#shared/rules/floors.ts";
 import { LIMITS } from "#shared/limits.ts";
 import { useSceneLoading } from "../../canvas/SceneLoading.tsx";
 import { aboutOf, Act, ActionRow, Fold, GoRow, Leave, Line, Main, OpenLine, Together, Type } from "../../components/kinds/index.ts";
-import type { Busy } from "../../components/kinds/Press.tsx";
+import { Said } from "../../components/kinds/Said.tsx";
 import { ListHead } from "../../components/ListHead.tsx";
-import { Loading, useDelayed } from "../../components/Loading.tsx";
+import { useDelayed } from "../../components/Loading.tsx";
 import { useMovedFocus } from "../../components/movedFocus.ts";
 import { Note } from "../../components/Panel.tsx";
 import { useQuestionUnder } from "../../components/questionUnder.ts";
 import { useEscapeStep } from "../../components/useEscapeStep.ts";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
-import { Tag } from "../../components/Tag.tsx";
+import { TAG_TONES } from "../../components/tones.ts";
 import { useAnswersOnceRead } from "../../components/useAnswers.ts";
 import { useAsked } from "../../components/useArmed.ts";
 import { refitOn } from "../../components/WholeParts.tsx";
@@ -31,16 +31,16 @@ import { useMovePlayers } from "./useMovePlayers.ts";
 
 /**
  * The room's scenes in order. Tapping one shows it to the DM (players stay
- * where they are). "Move players" sends the party there, with a one-line
- * warning first when that scene's fog is off (design 13.2) or the party
- * may see nothing there (vision/moveWarning.ts).
+ * where they are). "Move players here", in the row's three dots, sends the
+ * party there, with a one-line warning under the row first when that
+ * scene's fog is off (design 13.2) or the party may see nothing there
+ * (vision/moveWarning.ts).
  *
  * Scenes in no folder come first, then each folder under a header that
  * folds with a tap and stays folded on this device (folders.ts). Reorder
  * moves a scene within its folder, and a folder past the folder next to it.
  * Each row shows the scene's thumbnail (thumbs.ts), the name and the
- * detail, with the "Players here" tag in the row they are on and "Move
- * players" under every other.
+ * detail, with "Players here" in the row they are on.
  *
  * A scene that is loading says so on its row as well as over the map,
  * because on a phone this list is a sheet that covers the map's middle.
@@ -121,7 +121,7 @@ export function SceneList(props: {
     if (!underWay) answered.current = null;
     if (document.activeElement !== null && document.activeElement !== document.body) return;
     const at = rows.current?.querySelector(`[data-search-page="${recordPage("scene", id)}"]`);
-    (at?.querySelector<HTMLElement>("[data-move]") ?? at?.querySelector<HTMLElement>("button"))?.focus({ preventScroll: true });
+    (at?.querySelector<HTMLElement>("[aria-haspopup]") ?? at?.querySelector<HTMLElement>("button"))?.focus({ preventScroll: true });
   }, [confirmMove, underWay, moving, playerSceneId]);
 
   const places = groups.flatMap((g) => [`folder:${g.folder}`, ...g.scenes.map((s) => s.id)]);
@@ -167,34 +167,23 @@ export function SceneList(props: {
     const name = scene.name || "Untitled";
     const awaited = moving === scene.id;
     const playersHere = scene.id === playerSceneId && !awaited;
-    // While arranging, two arrows stand beside the name, so the spinner's place is kept for it only once it turns.
-    const work: Busy = arranging && scene.id !== loadingId ? {} : { busy: scene.id === loadingId, busyWords: "Loading" };
     return (
-      <li key={scene.id} data-search-page={recordPage("scene", scene.id)} style={CARD}>
+      <li key={scene.id} data-search-page={recordPage("scene", scene.id)}>
         <Together dense>
           <GoRow
             index
             level
             here={viewing}
-            {...work}
+            busy={scene.id === loadingId}
+            busyWords="Loading"
             leading={<SceneThumb scene={scene} />}
-            detail={<RowDetail about={sceneRowDetail(scene, floorCounts.get(scene.id))} viewing={viewing} playersHere={playersHere} />}
-            beside={arranging ? arrows(name, i > 0 ? () => reorder(moveScene(groups, scene.id, -1)) : null, i < group.scenes.length - 1 ? () => reorder(moveScene(groups, scene.id, 1)) : null) : <SceneMenuButton scene={scene} viewing={viewing} scenes={scenes} folders={folders} />}
+            detail={<RowDetail about={sceneRowDetail(scene, floorCounts.get(scene.id))} viewing={viewing} players={awaited ? "coming" : playersHere ? "here" : null} />}
+            beside={arranging ? arrows(name, i > 0 ? () => reorder(moveScene(groups, scene.id, -1)) : null, i < group.scenes.length - 1 ? () => reorder(moveScene(groups, scene.id, 1)) : null) : <SceneMenuButton scene={scene} viewing={viewing} scenes={scenes} folders={folders} onMovePlayers={awaited || playersHere ? null : () => movePlayers(scene)} />}
             onClick={() => actions.switchScene(scene.id)}
           >
             {name}
           </GoRow>
-          {arranging || playersHere ? null : (
-            <div style={{ display: "flex", alignItems: "center", minHeight: theme.touch }}>
-              {awaited ? (
-                <Loading small delay={0} text={MOVING_PLAYERS} />
-              ) : (
-                <Act data-move="" aria-label={`Move players to ${name}`} onClick={() => movePlayers(scene)}>
-                  Move players
-                </Act>
-              )}
-            </div>
-          )}
+          <Said busy={awaited} busyWords={MOVING_PLAYERS} />
           {confirmMove === scene.id ? (
             <div ref={question.step}>
               <div role="group" aria-label={`Move players to ${name}?`} tabIndex={-1} style={{ outline: "none" }}>
@@ -241,7 +230,7 @@ export function SceneList(props: {
         </ListHead>
         <div ref={rows} {...moved} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)" }}>
           {groups.map((group) => {
-            const list = <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(4) }}>{group.scenes.map((scene, i) => row(group, scene, i))}</ul>;
+            const list = <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>{group.scenes.map((scene, i) => row(group, scene, i))}</ul>;
             const folder = group.folder;
             if (folder === null) {
               return (
@@ -314,25 +303,19 @@ export function SceneList(props: {
   );
 }
 
-/** What a scene's row says under its name. It is all in one flow of text, which the row centers by its capitals. */
-function RowDetail(props: { about: string; viewing: boolean; playersHere: boolean }) {
+/** What a scene's row says under its name. It is all in one flow of text, which the row centers by its capitals. The players' line says where they are, or while the server takes long that they are on their way. */
+function RowDetail(props: { about: string; viewing: boolean; players: "here" | "coming" | null }) {
   return (
     <>
       {props.about}
       {props.viewing ? <HereWords /> : null}
-      {props.playersHere ? (
-        <span style={{ display: "block", paddingTop: theme.space(1) }}>
-          <span style={{ display: "inline-flex", verticalAlign: TAG_HANGS }}>
-            <Tag tone="turn">Players here</Tag>
-          </span>
-        </span>
-      ) : null}
+      {props.players === null ? null : (
+        // Words alone in both, as a spinner beside the longer ones took a second line on a phone at 130%, and the row changed its height as the players came.
+        <span style={{ display: "block", ...(props.players === "here" ? { color: TAG_TONES.turn.text, fontWeight: theme.weight.strong } : null) }}>{props.players === "here" ? "Players here" : MOVING_PLAYERS}</span>
+      )}
     </>
   );
 }
-
-/** A row keeps the room that letters need under their last line (globals.css, data-lines). A tag's edge reaches this much further down, which set the words over it off the row's middle. */
-const TAG_HANGS = "1.25px";
 
 /**
  * An element's own style takes a size only with its unit. Without one the
@@ -428,8 +411,6 @@ function SceneThumb(props: { scene: Scene }) {
 
 /** The thumbnail's width. */
 const THUMB_WIDTH = 64;
-/** Around all that is a scene's: its row, its dots, its Move players and the question that one asks. */
-const CARD: CSSProperties = { padding: theme.space(2), borderRadius: theme.radius.lg, outline: `${theme.line.border}px solid ${theme.color.border}`, outlineOffset: -theme.line.border };
 
 /**
  * The new name of a folder, at the end of its scenes where Rename folder

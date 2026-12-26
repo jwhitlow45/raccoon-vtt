@@ -11,7 +11,7 @@ export default async (c: any) => {
       e = e.parentElement;
     }
   });
-  await dm.getByRole("button", { name: "Move players to Crypt", exact: true }).click();
+  await (await c.harness.movePlayersLine(dm, "Crypt")).click();
   await dm.waitForTimeout(800);
   const warn = await dm.locator('[role="tabpanel"]').first().innerText();
   await c.shot(dm, "look-move-warning");

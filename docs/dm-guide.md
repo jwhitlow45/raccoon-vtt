@@ -183,7 +183,7 @@ These steps run a first session with one map, a few monsters and one fight, and 
 
 1. Put the party on the map. In **Characters**, open a character, press **Place a token**, and tap the map. Players can also place their own tokens on the scene they are on, with **Place my token** on their character's page.
 2. A map image starts covered in fog, so at first your players see nothing. Pick the **Fog** tool and reveal what the party can see (see [Fog](#fog)).
-3. In **Scenes**, press **Move players** on your scene if the players aren't there already. The scene the players are on is marked **Players here**.
+3. If the players aren't on your scene already, open the three dots beside it in **Scenes** and press **Move players here**. The scene the players are on is marked **Players here**.
 4. When the fight begins, open **Initiative** and, under **New fight**, press **Everyone here**. The monsters roll their Initiative as the fight starts, and players set their own. Then press **Start**.
 5. Press **Next** (or the `N` key) at the end of each turn. When a creature takes damage, tap its token to open its action bar, type the damage in its HP entry, such as `7`, and press **Damage**. **Conditions**, in the same bar, adds Prone, Frightened and the rest.
 6. You can reveal a hidden monster yourself with **Show to players** in its action bar. Or you can leave it to the app: the room setting "Reveal hidden combatants on their turn", which is on by default, makes a hidden monster appear on its own when its turn comes.
@@ -230,13 +230,13 @@ This part covers everything you do to get a map ready before the players see it:
 
 A scene is one map, together with its image or build, its grid, its fog and the tokens on it. A room can hold up to 50 scenes, and each floor of a scene counts as one. The **Scenes** panel (DM only) lists them, makes new ones, and holds the settings of the scene you are viewing.
 
-![The Scenes panel: the scene list with thumbnails, Players here on the crypt, and Move players under the others.](dm-guide/scenes-panel.webp)
+![The Scenes panel: the scene list with thumbnails, Players here on the crypt, and three dots beside every scene.](dm-guide/scenes-panel.webp)
 
 Each row tells you whether the scene has a map image, its size and whether its fog is on, such as "Map, 30 × 20, fog on", or "Grid, 30 × 20, fog off" for a scene with no image. The size is in squares, or on a hex scene in the whole hexes it holds, such as "30 × 22 hexes", the same count its **Size and view** settings give.
 
-**Viewing a scene and moving the players.** Tapping a scene's row shows that scene to you alone. The players stay where they are, so you can prepare the next scene while they play this one. When you are ready to bring them along, press **Move players** on the scene's card. Every player is sent there, and that card is then marked **Players here**.
+**Viewing a scene and moving the players.** Tapping a scene's row shows that scene to you alone. The players stay where they are, so you can prepare the next scene while they play this one. When you are ready to bring them along, open the three dots beside the scene and press **Move players here**. Every player is sent there, and the scene's row is then marked **Players here**. If fog is off on that scene, or no one in the party there can see, a question under the row comes first, and **Move anyway** goes ahead.
 
-When you make a scene, copy one or import one, you see it and your players don't. A notice over the map tells you so, such as "Only you see Crypt level 1. Players are on Battle mat." With a co-DM in the room it says "Only DMs see" instead. Press **Move players here** to bring them at once, or **Not now** to go on preparing. The notice doesn't return after that, and **Move players** is still in the list when you are ready.
+When you make a scene, copy one or import one, you see it and your players don't. A notice over the map tells you so, such as "Only you see Crypt level 1. Players are on Battle mat." With a co-DM in the room it says "Only DMs see" instead. Press **Move players here** to bring them at once, or **Not now** to go on preparing. The notice doesn't return after that, and **Move players here** is still in the scene's three dots when you are ready.
 
 Moving the players moves their view, not their tokens. Once they arrive, the notice names the characters who have no token on the new scene. Press **Place their tokens** and tap the map, and the whole party stands there side by side, with no wall between any of them and your tap. When the space there is too small for everyone, those left over share the square you tapped. A character too large to fit there at all isn't placed, and a line says so, such as "No room here for Bree." One **Undo** takes them all back. You can also place them one at a time with **Place here** in the party bar, or let the players place their own, each of which lands in the middle of the map its player sees. The tokens on the old scene stay where they were, companions included, so you can go back to it as you left it. Before the move goes through, the app warns you if the players would see the whole map (because fog is off) or nothing at all (because party vision is on and no character there can see).
 
@@ -2851,7 +2851,7 @@ Goblins and wolves wait in the trees beside a road, and the party is about to wa
 3. In **Placement**, tick **Hidden from players**, press **Place on the map**, and tap the trees north of the road. Then drag the wolves to the south side. Hidden tokens look translucent to you, and they never reach the players.
 4. In **Characters**, use **Place a token** to put each character at the west end of the road.
 5. Pick the **Fog** tool with **Clear fog** and **Rectangle**, drag over the road, the party and the trees where the goblins wait, and press **Reveal to players**. Clearing the fog doesn't reveal the goblins, because hidden tokens stay hidden even on open ground. You clear their ground now because a token that is revealed later still can't be seen while it stands under fog.
-6. In **Scenes**, press **Move players** on the forest road.
+6. In **Scenes**, open the three dots beside the forest road and press **Move players here**.
 
 ![The ambush in round 1: the four goblin warriors and the boss selected, with Hidden in the group's bar, and the rows of those still hidden tagged Hidden in the tracker, just before the reveal.](dm-guide/ambush-reveal.webp)
 
@@ -2890,7 +2890,7 @@ The party explores a crypt by torchlight, and the players should see only what t
 
 **Running it**
 
-1. **Move players** to the crypt. To check what they see, tap Mara's token and press **View as** and her player's name to see the scene as that player sees it, or turn on **Party sight** in the DM panel: the hall by torchlight, and darkness everywhere else.
+1. Bring the players to the crypt with **Move players here**, in the three dots beside it in **Scenes**. To check what they see, tap Mara's token and press **View as** and her player's name to see the scene as that player sees it, or turn on **Party sight** in the DM panel: the hall by torchlight, and darkness everywhere else.
 2. The players move and see more as they go (see [Light and party vision](#light-and-party-vision)), and they can open the closed door themselves, by tapping it or with **Open door** in their token's action bar.
 3. The chamber door is locked. When Mara picks the lock, use **Select**, tap the door, and press **Unlock**, then **Open**.
 4. When a character lights a brazier, go to the builder's **Lights** mode, tap the brazier, and set it **Lit**. The chamber lights up for everyone who can see it.
@@ -2972,7 +2972,7 @@ A companion that acts on its character's turn, such as a summoned spirit or a st
 The fight on the road is over, and the party heads for the crypt. When the next place is another level of the same building, such as the tower's upper floor, make it a floor of the scene instead, and the party climbs to it by the stairs (see [Several floors](#several-floors)).
 
 1. **Prepare ahead.** In **Scenes**, tap the crypt's row. You see the crypt while the players stay on the road, so you can build it, place monsters and set the fog while they play. The Outliner on the crypt reads as the players will see it once they arrive.
-2. **Move the players.** Press **Move players** on the crypt, and every player's view switches to it, while their tokens stay on the road (see [Scenes](#scenes)). Place each character on the crypt with **Characters**, **Place a token**, or let the players place their own. Their HP and conditions come with them, since characters belong to the room. Delete the old tokens on the road when you're done there.
+2. **Move the players.** Open the three dots beside the crypt and press **Move players here**, and every player's view switches to it, while their tokens stay on the road (see [Scenes](#scenes)). Place each character on the crypt with **Characters**, **Place a token**, or let the players place their own. Their HP and conditions come with them, since characters belong to the room. Delete the old tokens on the road when you're done there.
 3. **Bring them to the start.** **Save current view**, in the **Size and view** group of the crypt's settings, sets where the scene opens. Or frame the map yourself and use **Bring everyone here** in the DM panel.
 4. **Companions left behind.** Ivo's owl stayed on the road. Open the road scene, press `/`, and type "companion". Once Ivo's token is gone from the road, the owl's row reads "Away from Ivo". Delete its token there, and Ivo's player adds it again on the crypt with **Add a companion** and the Owl.
 5. **Monsters left behind** are their own copies, and they stay where they were. If you want a clean copy of a scene to come back to, duplicate it (from its **⋯**, **Duplicate…**) before a fight changes it.
@@ -3004,7 +3004,7 @@ The crypt's builders left a pit just inside the chamber's door, and the party is
 
 **Running it**
 
-1. **Move players** to the crypt. When Mara ends a walk within 10 feet of the pit, her Passive Perception of 14 meets the DC, and a toast tells you she would notice "the seams in the floor". If you tell her, press **Mark found**. The players then see the pit's outline and name, and a drag across it warns them. If you'd rather keep quiet, let the toast go.
+1. Bring the players to the crypt with **Move players here**. When Mara ends a walk within 10 feet of the pit, her Passive Perception of 14 meets the DC, and a toast tells you she would notice "the seams in the floor". If you tell her, press **Mark found**. The players then see the pit's outline and name, and a drag across it warns them. If you'd rather keep quiet, let the toast go.
 2. If you kept quiet, Thorn's player drags him straight into the chamber. The pit stops him once he stands wholly over it, opens, and drops him 30 ft (see [Pits](#pits)). You get the trap's toast and its card among your alerts, and his player reads "The floor gives way!"
 3. On the card, press **Save and damage**. The Hidden Pit has no save, so the group save opens on "No save: everyone takes it" with 3d6 Bludgeoning for Thorn. Roll the damage and press **Apply**, which also settles the card.
 4. **Undo move** leaves Thorn's bar, since the pit has already happened, so a change of heart is your call (see [When a trap goes off](#when-a-trap-goes-off)).

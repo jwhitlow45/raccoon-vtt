@@ -6,7 +6,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page, type Route } from "playwright-core";
 import sharp from "sharp";
 import type { RoomState, Scene } from "#shared/model.ts";
-import { ConsoleWatch, openPage, openSideTab, Shots, sideTabName, SocketWatch, startServer, waitFor, openNewScene, openSceneGroup, type Server } from "./harness.ts";
+import { ConsoleWatch, openPage, openSideTab, Shots, sideTabName, SocketWatch, startServer, movePlayersLine, waitFor, openNewScene, openSceneGroup, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 
 /**
@@ -506,7 +506,7 @@ describe("fe-newscene: New scene's page", { timeout: 900_000 }, () => {
     try {
       await group.getByRole("button", { name: "Replace map image", exact: true }).setInputFiles(file);
       await waitFor("the upload under way", () => asked > 0 || null);
-      await panel.getByRole("button", { name: `Move players to ${name}`, exact: true }).click();
+      await (await movePlayersLine(dm, name)).click();
       const anyway = panel.getByRole("button", { name: "Move anyway", exact: true });
       await waitFor("the players on it", async () => {
         if (dmSocket.state?.meta.playerSceneId === sceneId) return true;

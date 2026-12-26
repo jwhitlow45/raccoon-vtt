@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
-import { ConsoleWatch, dragCells, openSideTab, OpSocket, Shots, showCells, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, dragCells, openSideTab, OpSocket, Shots, showCells, SocketWatch, startServer, tapCell, movePlayersLine, waitFor, type Server } from "./harness.ts";
 
 /**
  * Older features on a wave 4 build that the live play review after wave 4
@@ -199,7 +199,7 @@ describe("raccoon-vtt older features on a wave 4 build", { timeout: 180_000 }, (
     await openSideTab(dm, "Scenes");
     await dm.getByRole("button", { name: new RegExp(`^${SCENE_NAME}`) }).click();
     await waitFor("the DM on the vision scene", () => dmSocket.you?.sceneId === run.sceneId || null, 30_000);
-    await dm.getByRole("button", { name: `Move players to ${SCENE_NAME}` }).click();
+    await (await movePlayersLine(dm, SCENE_NAME)).click();
     await waitFor("the lit goblin in the player's state", () => playerSocket.state?.tokens[run.litId]);
     assert.equal(playerSocket.state?.tokens[run.darkId], undefined, "the goblin in the dark reached the player");
 

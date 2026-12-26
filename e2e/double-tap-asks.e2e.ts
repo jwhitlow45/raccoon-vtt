@@ -4,7 +4,7 @@ import type { Locator } from "playwright-core";
 import { uuidv7 } from "#shared/ids.ts";
 import { activateTwice, actor, ana, answersInPlace, asksTwice, at, browser, cancelAsks, deleteAsksUnder, deskWatch, dm, dmContext, doubleTapFile, enter, openSetTime, openSheet, openThorn, ops, reached, run, server, SETTLED_MS, shots, SMALL, state, TALL, tap, TAPS_APART_S, tapTwice, thorn } from "./doubleTapRoom.ts";
 import { openGroup } from "./helpers/groups.ts";
-import { barControl, expandBar, openPage, openSceneMenu, openSideTab, waitFor } from "./harness.ts";
+import { barControl, expandBar, openPage, openSceneMenu, openSideTab, movePlayersLine, waitFor } from "./harness.ts";
 
 /**
  * A question asked in place, such as "Tap again to delete", takes no answer
@@ -40,6 +40,9 @@ import { barControl, expandBar, openPage, openSceneMenu, openSideTab, waitFor } 
  * It runs with `pnpm test:e2e` on E2E_PORT plus 93. The other environment
  * variables are the smoke run's (smoke.e2e.ts).
  */
+
+/** What lies under the second tap on a menu's line: the panel behind the menu, which closed. */
+const UNDER_THE_LINE = /^(?!Move players here)/;
 
 doubleTapFile("double tap: a question asked in place waits for a tap that is meant, under the finger that asked", () => {
   test("do-6. two taps on Cancel in a changed Set the date and time stop at its question", async () => {
@@ -128,13 +131,13 @@ doubleTapFile("double tap: a question asked in place waits for a tap that is mea
     await ops.send({ t: "encounter.end" });
   });
 
-  test("do-24. two taps on Move players, onto a scene whose fog is off, ask and move nobody", async () => {
+  test("do-24. two taps on Move players here in a scene's menu, onto a scene whose fog is off, ask and move nobody", async () => {
     const vault = uuidv7();
     await ops.send({ t: "scene.create", scene: { id: vault, name: "Vault", bounds: { w: 20, h: 20 }, fogEnabled: false } });
     await at(dm, TALL, 1);
     const scenes = await openSheet(dm, "Scenes");
-    await asksTwice(dm, scenes.getByRole("button", { name: "Move players to Vault", exact: true }), /^Move players to Vault/);
-    await scenes.getByRole("button", { name: "Move anyway", exact: true }).waitFor();
+    await tapTwice(dm, await movePlayersLine(dm, "Vault"), UNDER_THE_LINE);
+    assert.ok(await scenes.getByRole("button", { name: "Move anyway", exact: true }).isVisible(), "it still waits for its answer");
     assert.equal(state().meta.playerSceneId, run.scene);
     await ops.send({ t: "scene.delete", sceneId: vault });
   });
@@ -148,7 +151,7 @@ doubleTapFile("double tap: a question asked in place waits for a tap that is mea
     await at(desk, { width: 1440, height: 900 }, 1);
     await openSideTab(desk, "Scenes");
     await desk.getByRole("button", { name: /^Vault/ }).first().click();
-    await desk.getByRole("button", { name: "Move players to Vault", exact: true }).waitFor();
+    await desk.getByRole("button", { name: "More for Vault", exact: true }).waitFor();
     await desk.keyboard.press("Control+k");
     const search = desk.locator("dialog[data-search-sheet]");
     await search.locator("[data-search-field]").fill("move players here");
@@ -215,19 +218,18 @@ doubleTapFile("double tap: a question asked in place waits for a tap that is mea
     await desk.context().close();
   });
 
-  test("do-26. two presses on Move players ask and move nobody, though another scene's question stood there, nor do a screen reader's, and its two on a changed dialog's cross throw nothing away", async () => {
+  test("do-26. two presses on Move players here ask and move nobody, though another scene's question stood there, nor do a screen reader's, and its two on a changed dialog's cross throw nothing away", async () => {
     const [vault, crypt] = [uuidv7(), uuidv7()];
     for (const [id, name] of [[vault, "Vault"], [crypt, "Crypt"]] as const) await ops.send({ t: "scene.create", scene: { id, name, bounds: { w: 20, h: 20 }, fogEnabled: false } });
     await at(dm, TALL, 1);
     const scenes = await openSheet(dm, "Scenes");
-    const move = (name: string) => scenes.getByRole("button", { name: `Move players to ${name}`, exact: true });
     const anyway = (scene: string) => scenes.locator(`[data-search-page="scene:${scene}"]`).getByRole("button", { name: "Move anyway", exact: true });
-    await tap(move("Crypt"));
+    await tap(await movePlayersLine(dm, "Crypt"));
     await anyway(crypt).waitFor();
-    await asksTwice(dm, move("Vault"), /^Move players to Vault/);
+    await tapTwice(dm, await movePlayersLine(dm, "Vault"), UNDER_THE_LINE);
     assert.ok(await anyway(vault).isVisible(), "it asks about Vault");
     assert.equal(state().meta.playerSceneId, run.scene, "and nobody moved");
-    await activateTwice(move("Crypt"));
+    await activateTwice(await movePlayersLine(dm, "Crypt"));
     assert.ok(await anyway(crypt).isVisible(), "it asks about Crypt");
     assert.equal(state().meta.playerSceneId, run.scene, "and nobody moved");
     for (const sceneId of [vault, crypt]) await ops.send({ t: "scene.delete", sceneId });

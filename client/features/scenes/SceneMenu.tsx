@@ -10,6 +10,7 @@ import { Help } from "../../components/Panel.tsx";
 import { Popover, usePopover } from "../../components/Popover.tsx";
 import { UnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
+import { CHIP_WORDS } from "../../pages/chipWords.ts";
 import { useRoomScope } from "../../state/scope.ts";
 import { useAssets, useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { viewportBound } from "../sound/music/parts.tsx";
@@ -27,8 +28,11 @@ type Step = "duplicate" | "folder" | "delete";
  * The three dots on a scene's row. What asks for more first opens in a
  * dialog of its own, and the rest is done in the menu. The scene's settings
  * end in the same Delete (SceneDelete.tsx), for the scene on screen.
+ *
+ * `onMovePlayers` is null on the scene where the players are. What the move
+ * asks opens under the row, in the list (SceneList.tsx).
  */
-export function SceneMenuButton(props: { scene: Scene; viewing: boolean; scenes: readonly Scene[]; folders: readonly string[] }) {
+export function SceneMenuButton(props: { scene: Scene; viewing: boolean; scenes: readonly Scene[]; folders: readonly string[]; onMovePlayers: (() => void) | null }) {
   const { scene, viewing } = props;
   const [step, setStep] = useState<Step | null>(null);
   const popover = usePopover({ kind: "menu" });
@@ -36,7 +40,9 @@ export function SceneMenuButton(props: { scene: Scene; viewing: boolean; scenes:
   const thumbnail = useThumbnail(scene, viewing, popover.open);
   const more = `More for ${scene.name || "Untitled"}`;
   const close = () => setStep(null);
+  const { onMovePlayers } = props;
   const items: HeaderMenuItem[] = [
+    ...(onMovePlayers ? [{ id: "move", kind: "act", title: CHIP_WORDS.movePlayers, players: "show" } as const] : []),
     { id: "duplicate", kind: "act", title: "Duplicate…", icon: "duplicate", description: "A copy next to this scene, with what you choose." },
     { id: "folder", kind: "act", title: "Move to folder…", icon: "library", description: scene.folder === undefined ? "In no folder now." : `In ${scene.folder} now.` },
     {
@@ -61,6 +67,7 @@ export function SceneMenuButton(props: { scene: Scene; viewing: boolean; scenes:
     },
   ];
   const pick = (id: string): MenuPickResult => {
+    if (id === "move") return onMovePlayers?.();
     if (id === "thumbnail") {
       void thumbnail.run();
       return "stay";

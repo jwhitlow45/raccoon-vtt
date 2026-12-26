@@ -1024,6 +1024,11 @@ export async function openSceneMenu(page: Page, name: string): Promise<Locator> 
   return menu;
 }
 
+/** The line that moves the players to a scene, in its row's menu, which is open then and takes a press. What the move asks first opens under the row. */
+export async function movePlayersLine(page: Page, name: string): Promise<Locator> {
+  return (await openSceneMenu(page, name)).getByRole("menuitem", { name: "Move players here", exact: true });
+}
+
 /** Asks to delete a scene from its row's menu, and returns the question, which takes an answer by now. */
 export async function askSceneDelete(page: Page, name: string): Promise<Locator> {
   await (await openSceneMenu(page, name)).getByRole("menuitem", { name: /^Delete scene…/ }).click();

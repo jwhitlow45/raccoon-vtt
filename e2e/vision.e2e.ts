@@ -15,7 +15,7 @@ import { decodeTile, getBit, isCellFullyFogged, TILE_CELLS } from "#shared/rules
 import { groundAt } from "#shared/rules/heights.ts";
 import { partyMember, partySight, type VisionWorld } from "#shared/rules/vision.ts";
 import { sceneWalls } from "#shared/rules/walls.ts";
-import { assertCanvasAt, ConsoleWatch, dragCells, openSideTab, OpSocket, pagePoint, pickOption, pressFit, Shots, showCells, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { assertCanvasAt, ConsoleWatch, dragCells, openSideTab, OpSocket, pagePoint, pickOption, pressFit, Shots, showCells, sideTabName, SocketWatch, startServer, tapCell, movePlayersLine, waitFor, type Server } from "./harness.ts";
 import { SQUARES } from "../shared/rules/grid.ts";
 
 /**
@@ -513,7 +513,7 @@ describe("raccoon-vtt vision run", { timeout: 300_000 }, () => {
     await waitFor("the DM on the vision scene", () => dmSocket.you?.sceneId === run.sceneId || null, 30_000);
     await waitFor("the party's sight in the DM's state", () => Object.keys(sightTilesOf(dmSocket.state)).length > 0 || null);
     // Thorn's torch lets the party see, so moving the players there asks nothing.
-    await dm.getByRole("button", { name: `Move players to ${SCENE_NAME}` }).click();
+    await (await movePlayersLine(dm, SCENE_NAME)).click();
     await waitFor("the player on the vision scene", () => playerSocket.state?.meta.playerSceneId === run.sceneId || null);
     await waitFor("Thorn in the player's state", () => tokenOf(playerSocket.state, run.thornId));
     await viewSettles("the player's view of the dark scene");

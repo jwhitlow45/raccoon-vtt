@@ -70,13 +70,11 @@ describe("a scene with floors in the Scenes panel", () => {
     assert.match(html, /3 floors · Grid, 40 × 30, fog off <span[^>]*>· you are here/);
   });
 
-  test("players here holds for the scene when they start on any of its floors, and Move players stays on the other scene", () => {
+  test("players here holds for the scene when they start on any of its floors", () => {
     const html = draw(world("r"), "g");
     // The scene's row, by its main floor, though they start on Roof. The Floors group below marks Roof apart.
     const list = html.slice(0, html.indexOf(">New scene…<"));
     assert.equal((list.match(/>Players here</g) ?? []).length, 1);
-    assert.equal((html.match(/aria-label="Move players to Cave"/g) ?? []).length, 1);
-    assert.doesNotMatch(html, /aria-label="Move players to Tower"/);
   });
 
   test("the settings under the list set the floor on screen: Upper's weather changes and Ground's stays", () => {
