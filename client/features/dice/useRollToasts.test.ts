@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { DiceRoll, LogEntry, LogEvent } from "#shared/model.ts";
 import { parseRollToasts } from "../device/settings.ts";
-import { BATCH_REMEMBERED_MS, othersRollLines, othersRolls, ownResultText, toastDie, unseenGroups } from "./useRollToasts.ts";
+import { BATCH_REMEMBERED_MS, othersRollLines, othersRolls, ownResultText, rollToasts, toastDie, unseenGroups } from "./useRollToasts.ts";
 
 /** Rolls as toasts (docs/design/design-v1-dice.md 8.5 and 8.7). */
 let seq = 0;
@@ -59,6 +59,11 @@ describe("others' rolls as toasts", () => {
     assert.equal(parseRollToasts("on"), true);
     assert.equal(parseRollToasts("off"), false);
   });
+});
+
+test("over the Dice panel only a roll with somebody to apply it to toasts, since the panel shows the rest and applies none (LP103-DICE-OPEN)", () => {
+  const chip = [{}];
+  assert.deepEqual([rollToasts(false, []), rollToasts(false, chip), rollToasts(true, []), rollToasts(true, chip)], [true, true, false, true]);
 });
 
 /** Others' D20 Tests lead their toast with the die (docs/design/design-v1-roll-animation.md 4). */

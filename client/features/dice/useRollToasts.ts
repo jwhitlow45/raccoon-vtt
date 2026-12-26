@@ -14,8 +14,8 @@ import { toastChips, useApplyEnv } from "./apply.ts";
 /**
  * Rolls as toasts (docs/design/design-v1-dice.md 8.5 and 8.7): someone else's
  * roll that arrives with its numbers after the page's first snapshot, one
- * toast per batch, while the Dice panel is not on screen and this device
- * shows others' rolls. A bare secret line shows none, nor does a request's
+ * toast per batch, while the Dice panel is not on screen or the roll has
+ * creatures to apply it to, and this device shows others' rolls. A bare secret line shows none, nor does a request's
  * answer, which the DM's live card shows. And this device's own roll whose
  * surface closed before its answer, which nobody would see otherwise.
  */
@@ -93,6 +93,11 @@ export function ownResultText(state: Exclude<ReceiptState, { state: "sending" | 
   return `Rolled ${first.total.toLocaleString("en-US")}${critSums([first])}${first.label ? `: ${labelText(first.label)}` : ""}.`;
 }
 
+/** Whether someone else's roll toasts. The Dice panel on screen shows it in Recent rolls, where nothing applies it, so a damage roll with its Apply to chips toasts over the panel too. */
+export function rollToasts(diceShown: boolean, chips: readonly unknown[]): boolean {
+  return !diceShown || chips.length > 0;
+}
+
 export function useRollToasts(diceShown: boolean): void {
   const on = useRollToastsOn();
   // The lines the server holds, never this device's own on their way: those borrow ids another's roll may come in under, which a reader past them would then skip. A view as a player has no other log than its own.
@@ -124,11 +129,12 @@ export function useRollToasts(diceShown: boolean): void {
     const entries = othersRollLines(fresh, me);
     const groups = entries.map(linesOf);
     const unseen = new Set(unseenGroups(groups, batches.current, Date.now()));
-    if (!on || diceShown) return;
+    if (!on) return;
     const at = room.getState();
     groups.forEach((lines, i) => {
       if (!unseen.has(lines)) return;
       const chips = toastChips(env, entries[i]!, { sceneId: at.sceneId, selected: at.local.selectedIds });
+      if (!rollToasts(diceShown, chips)) return;
       ui.notify(rollToastText(lines, names), "info", toastDie(lines) ?? undefined, chips.length > 0 ? { label: "Apply to", buttons: chips } : undefined, true);
     });
   }, [loaded, log, on, diceShown, me, names, ui, room, env]);

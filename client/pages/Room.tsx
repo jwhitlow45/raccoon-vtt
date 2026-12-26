@@ -654,7 +654,7 @@ function RoomPage() {
   // New messages and whispers mark Chat's button in the top bar while Chat is not on screen, and nothing else: one count, in one place.
   const chatShown = wide ? sideShows(CHAT_PANEL) : sheet?.id === CHAT_PANEL;
   const unread = useLogUnread(chatShown);
-  // Others' rolls as toasts while the Dice panel is not on screen (docs/design/design-v1-dice.md 8.5), first in every screen this page draws, so its memory of the log lasts through them.
+  // Others' rolls as toasts while the Dice panel is not on screen, and over it those with creatures to apply them to (docs/design/design-v1-dice.md 8.5), first in every screen this page draws, so its memory of the log lasts through them.
   const rollToasts = <RollToasts diceShown={wide ? sideShows("dice") : sheet?.id === "dice"} />;
   /** Whether a panel is on screen: in either pane of the side panel, or as the phone's sheet. */
   const onScreen = wide ? sideShows : (id: string) => sheet?.id === id;

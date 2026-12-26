@@ -275,7 +275,7 @@ function thornRolls(page: Page): Locator {
 
 /** A named roll's row, from one of its controls: the header line, then the controls line. */
 function namedRow(control: Locator): Locator {
-  return control.locator("xpath=../..");
+  return control.locator("xpath=ancestor::*[@data-named-roll][1]");
 }
 
 /** Whether a box lies whole inside the window. */
@@ -2652,9 +2652,13 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     const toast = page.locator("[data-toast]").filter({ hasText: new RegExp(`^Pat rolled ${total} for (Thorn, )?Longsword damage`) });
     await toast.getByRole("group", { name: "Apply to" }).waitFor();
     // By its roller: the DM's own last damage has a Use too, which can be for the same amount.
-    await win.getByRole("button", { name: new RegExp(`^Use ${total} \\(Pat's `) }).click();
+    const uses = win.getByRole("button", { name: new RegExp(`^Use ${total} \\(Pat's `) });
+    const offered = await uses.count();
+    await uses.first().click();
     await win.getByRole("button", { name: "Damage", exact: true }).first().click();
     await waitFor("Goblin A hurt by the entry", () => (hpOf(qe.goblinA) === a - total ? true : null));
+    // The entry offers an amount until the page has its own answer that it applied. The socket read above may hear of it first, and the toast's chip would then send.
+    await waitFor("the page knows the roll as applied", async () => ((await uses.count()) < offered ? true : null));
     const applies = sentOps(wire.sent, "actor.hp");
     await toast.getByRole("button", { name: `Apply ${total} Slashing damage to Goblin A`, exact: true }).click();
     await toast.getByText("Already applied to Goblin A. Type the amount in its HP entry to apply it again.").waitFor();
@@ -2666,6 +2670,28 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     await toast.waitFor({ state: "detached" });
     await waitFor("Goblin B hurt by the toast", () => (hpOf(qe.goblinB) === b - total ? true : null));
     assert.equal(hpOf(qe.goblinA), a - total, "Goblin A was hit twice");
+  });
+
+  test("qe-3c. with the Dice panel on screen Pat's damage still toasts with Apply to, beside the panel and over none of it, and his attack, which nothing applies, does not (LP103-DICE-OPEN)", async () => {
+    const { page } = qeDesk();
+    await openSideTab(page, "Dice");
+    const dice = page.locator("[data-dice-panel]");
+    await dice.waitFor();
+    const before = diceLines(playerSocket).length;
+    await openDicePhone(player);
+    await thornRolls(player).getByRole("button", { name: /^Attack, Longsword$/ }).tap();
+    await waitFor("Pat's attack", () => (diceLines(playerSocket).length > before ? true : null));
+    const total = await patDamage();
+    const toast = page.locator("[data-toast]").filter({ hasText: new RegExp(`^Pat rolled ${total} for (Thorn, )?Longsword damage`) });
+    await toast.getByRole("group", { name: "Apply to" }).waitFor();
+    assert.equal(await page.locator("[data-toast]").filter({ hasText: /^Pat rolled \d+ for (Thorn, )?Longsword(?! damage)/ }).count(), 0, "the attack toasted over the panel that shows it");
+    const [at, panel] = [(await toast.boundingBox())!, (await dice.boundingBox())!];
+    assert.ok(at.x + at.width <= panel.x || at.x >= panel.x + panel.width || at.y + at.height <= panel.y || at.y >= panel.y + panel.height, `the toast stands over the panel: ${JSON.stringify({ at, panel })}`);
+    await shots.take(page, "qe-3c-toast-beside-the-panel");
+    const was = hpOf(qe.goblinB);
+    await toast.getByRole("button", { name: `Apply ${total} Slashing damage to Goblin B`, exact: true }).click();
+    await toast.waitFor({ state: "detached" });
+    await waitFor("Goblin B hurt by the toast", () => (hpOf(qe.goblinB) === was - total ? true : null));
   });
 
   test("qe-4. at 480 x 320 at 130%, where an open sheet stands over the whole screen, Pat's damage toast stands in the sheet as one row with its chips hidden, and a tap shows it whole with them (QOL audit Q2)", async () => {
