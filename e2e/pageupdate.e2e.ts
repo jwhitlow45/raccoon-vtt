@@ -1,0 +1,318 @@
+import assert from "node:assert/strict";
+import { cpSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { after, before, describe, test } from "node:test";
+import { fileURLToPath } from "node:url";
+import type { FastifyInstance } from "fastify";
+import pg from "pg";
+import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
+import { uuidv7 } from "#shared/ids.ts";
+import { buildApp } from "../server/app.ts";
+import { loadConfig } from "../server/config.ts";
+import { applySchema, watchPoolErrors } from "../server/db.ts";
+import { builtPage } from "../server/http/static.ts";
+import { closeServer } from "../server/shutdown.ts";
+import { ConsoleWatch, OpSocket, openSideTab, refuseTakenPort, restingCamera, Shots, sideTabName, SocketWatch, waitFor } from "./harness.ts";
+
+/**
+ * What an open page does as the server comes back with another build of the
+ * client and the same op version (client/lib/buildReload.ts, steps `pu-`):
+ * Dana's desk, Pat's phone and a table display stand in one room in the
+ * middle of a fight, and the server restarts under them.
+ *
+ * The server runs in this process, not as harness.ts startServer's child,
+ * since only so can it be given a build of its own to serve. Another build is
+ * dist/ with every hashed file renamed, in the files that name it too. The
+ * entry script alone would not do: the browser keeps the chunks that import
+ * it for good, under names a real build would have changed with it.
+ *
+ * It runs with `pnpm test:e2e` on E2E_PORT plus one hundred and eight, one
+ * file after another. The other environment variables are the smoke run's
+ * (smoke.e2e.ts).
+ */
+
+const PORT = Number(process.env.E2E_PORT ?? 3100) + 108;
+const DATABASE_URL = process.env.DATABASE_URL ?? "postgres://raccoon:raccoon@localhost:5434/raccoon";
+const SHOT_DIR = process.env.E2E_SCREENSHOT_DIR ?? "test-results/e2e-screenshots";
+const DIST = fileURLToPath(new URL("../dist/", import.meta.url));
+const ORIGIN = `http://localhost:${PORT}`;
+const NOTE = "RaccoonVTT was updated. Reloading…";
+/** Longer than the note shows before a reload (client/state/socket.ts BUILD_RELOAD_NOTE_MS), so a reload nothing held would have run. */
+const PAST_THE_NOTE_MS = 2_500;
+
+const work = mkdtempSync(path.join(tmpdir(), "raccoon-e2e-pageupdate-"));
+const shots = new Shots(SHOT_DIR === "0" ? null : SHOT_DIR);
+/** The end of a hashed file's name, up to the mark a build of this file's own puts in place of the hash's first two characters. */
+const HASHED = /-[\w-]{2}([\w-]{6}\.\w+)$/;
+const FIRST = builtPage(DIST) ?? assert.fail("dist/ holds no build: run pnpm build first");
+
+/** dist/ again with every hashed file under a name of its own, as long as the one it had, and its entry script's name. */
+function anotherBuild(mark: string): { dist: string; script: string } {
+  const dist = path.join(work, mark);
+  const linked = ["game-icons", "starter"];
+  cpSync(DIST, dist, { recursive: true, filter: (from) => !from.endsWith(".map") && !linked.includes(path.relative(DIST, from)) });
+  for (const folder of linked) symlinkSync(path.join(DIST, folder), path.join(dist, folder));
+  const assets = path.join(dist, "assets");
+  const named = new Map(readdirSync(assets).filter((f) => HASHED.test(f)).map((f) => [f, f.replace(HASHED, `-${mark}$1`)]));
+  assert.equal(new Set(named.values()).size, named.size, "two files would share a name");
+  for (const file of [path.join(dist, "index.html"), ...[...named.keys()].filter((f) => /\.(js|css)$/.test(f)).map((f) => path.join(assets, f))]) {
+    const text = readFileSync(file, "utf8");
+    writeFileSync(file, text.replace(/[\w.-]+-[\w-]{8}\.\w+/g, (name) => named.get(name) ?? name));
+  }
+  for (const [from, to] of named) renameSync(path.join(assets, from), path.join(assets, to));
+  return { dist, script: named.get(FIRST)! };
+}
+
+let app: FastifyInstance | null = null;
+let endPool: () => Promise<void> = async () => undefined;
+
+/** Starts the server on `dist`, after a graceful stop of the one before, as a deploy does. */
+async function serve(dist: string): Promise<void> {
+  await stop();
+  await refuseTakenPort(PORT);
+  const config = loadConfig({
+    NODE_ENV: "test",
+    PORT: String(PORT),
+    HOST: "127.0.0.1",
+    PUBLIC_ORIGIN: ORIGIN,
+    DATABASE_URL,
+    ASSET_DIR: path.join(work, "asset-files"),
+    ROOMS_PER_IP_PER_DAY: "1000",
+    ROOMS_PER_DAY: "1000",
+  });
+  const pool = new pg.Pool({ connectionString: DATABASE_URL, max: 10 });
+  watchPoolErrors(pool, (err, where) => console.error(`database connection failed (${where}): ${err.message}`));
+  await applySchema(pool);
+  // The op sockets make version 7 ids, as a page from before version 8 ids does (harness.ts startServer).
+  await pool.query("insert into server_facts (one, ids_since, sealed_since) values (true, '2000-01-01T00:00:00Z', '9999-01-01T00:00:00Z') on conflict (one) do update set sealed_since = excluded.sealed_since");
+  app = await buildApp({ config, pool, dist });
+  endPool = () => pool.end();
+  await app.listen({ port: PORT, host: "127.0.0.1" });
+}
+
+async function stop(): Promise<void> {
+  const running = app;
+  app = null;
+  if (!running) return;
+  // A snapshot late on a loaded machine fails the stop, but every op is stored already, so the next server has the whole room.
+  await closeServer(running, endPool).catch((err: unknown) => console.error("The stop reported", JSON.stringify((err as { failures?: unknown }).failures ?? String(err))));
+}
+
+/** One open page: how often it loaded, whether it said it reloads, and what its console said. */
+class Seat {
+  loads = 0;
+  readonly console: ConsoleWatch;
+  readonly socket: SocketWatch;
+  readonly context: BrowserContext;
+  readonly page: Page;
+  constructor(label: string, context: BrowserContext, page: Page) {
+    this.context = context;
+    this.page = page;
+    this.console = new ConsoleWatch(label);
+    this.console.expectSocketFailures = true;
+    this.console.attach(page);
+    this.socket = new SocketWatch(label);
+    page.on("load", () => this.loads++);
+  }
+  /** The entry script the page was loaded with. */
+  script(): Promise<string> {
+    return this.page.evaluate(() => (globalThis as unknown as { document: { querySelector(s: string): { src: string } } }).document.querySelector('script[type="module"][src]').src.split("/").at(-1)!);
+  }
+  /** The toast itself, since the page's spoken line for a screen reader may hold the same words beside it. */
+  noted(): Promise<number> {
+    return this.page.locator("[data-toast]").filter({ hasText: NOTE }).count();
+  }
+  async open(url: string): Promise<void> {
+    await this.page.goto(url);
+    await this.ready();
+  }
+  async ready(): Promise<void> {
+    await this.page.locator(".konvajs-content").first().waitFor();
+  }
+}
+
+let browser: Browser;
+let dana: Seat;
+let pat: Seat;
+let tv: Seat;
+const run = { roomId: "", name: `E2E page update ${new Date().toISOString().slice(0, 19)}`, password: "owlbear-lantern", sceneId: "", goblin: uuidv7(), goblinEntry: uuidv7(), thornEntry: uuidv7(), thorn: uuidv7() };
+const headers = { Origin: ORIGIN, "content-type": "application/json" };
+
+async function seat(label: string, options: Parameters<Browser["newContext"]>[0]): Promise<Seat> {
+  const context = await browser.newContext(options);
+  context.setDefaultTimeout(15_000);
+  const page = await context.newPage();
+  const made = new Seat(label, context, page);
+  await made.socket.attach(context, page);
+  return made;
+}
+
+async function ops(...list: Parameters<OpSocket["send"]>[0][]): Promise<void> {
+  const cookie = (await dana.context.cookies(ORIGIN)).map((c) => `${c.name}=${c.value}`).join("; ");
+  const socket = await OpSocket.open({ origin: ORIGIN, roomId: run.roomId, cookie });
+  try {
+    for (const op of list) await socket.send(op);
+  } finally {
+    socket.close();
+  }
+}
+
+/** Every page connected to the server that runs now, told which client that one serves. */
+async function connected(seats: readonly Seat[], sockets: ReadonlyMap<Seat, number>): Promise<void> {
+  for (const s of seats) await waitFor(`${s.console.label} connected again`, () => (s.socket.sockets > sockets.get(s)! && s.socket.received.findLast((f) => f.startsWith('{"t":"build"') || f.startsWith('{"t":"snapshot"'))?.startsWith('{"t":"snapshot"')) || null, 30_000);
+}
+
+async function restart(dist: string, seats: readonly Seat[]): Promise<void> {
+  const sockets = new Map(seats.map((s) => [s, s.socket.sockets]));
+  await serve(dist);
+  await connected(seats, sockets);
+}
+
+/** What a reload must not cost Dana: the scene, the turn, the open panel and the map's place. */
+async function standing(s: Seat): Promise<{ sceneId: string | null; turn: string | null; panel: string; camera: Awaited<ReturnType<typeof restingCamera>> }> {
+  const camera = await restingCamera(s.page);
+  const panel = await s.page.getByRole("tablist", { name: "Panels" }).locator('[role="tab"][aria-selected="true"]').first().innerText();
+  return { sceneId: s.socket.you?.sceneId ?? null, turn: s.socket.state?.encounter?.activeEntryId ?? null, panel: panel.trim(), camera: { x: Math.round(camera.x), y: Math.round(camera.y), scale: Math.round(camera.scale * 100) / 100 } };
+}
+
+/** Dana reads a creature's place close up, with the DM panel open. */
+async function lookClose(): Promise<void> {
+  await openSideTab(dana.page, "DM");
+  await dana.page.getByRole("tabpanel", { name: sideTabName("DM") }).waitFor();
+  await dana.page.keyboard.press("Escape");
+  for (let i = 0; i < 3; i++) await dana.page.keyboard.press("+");
+  await restingCamera(dana.page);
+}
+
+describe("raccoon-vtt a page of another build than the server's", { timeout: 300_000, concurrency: false }, () => {
+  before(async () => {
+    await serve(DIST);
+    browser = await chromium.launch({ channel: "chrome", headless: process.env.E2E_HEADED !== "1" });
+    dana = await seat("dana", { viewport: { width: 1440, height: 900 } });
+    pat = await seat("pat", { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+    tv = await seat("tv", { viewport: { width: 1920, height: 1080 } });
+
+    const made = await dana.context.request.post(`${ORIGIN}/api/rooms`, { headers, data: { name: run.name, playerPassword: run.password, dmName: "Dana" } });
+    assert.equal(made.status(), 201, await made.text());
+    run.roomId = ((await made.json()) as { roomId: string }).roomId;
+    const joined = await pat.context.request.post(`${ORIGIN}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
+    const { ticket } = (await joined.json()) as { ticket: string };
+    const done = await pat.context.request.post(`${ORIGIN}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Pat", color: "#4ea1ff" } });
+    assert.ok(done.ok(), `completing the join answered ${done.status()}`);
+
+    for (const s of [dana, pat]) await s.open(`${ORIGIN}/r/${run.roomId}`);
+    await waitFor("Dana's snapshot", () => dana.socket.state);
+    run.sceneId = dana.socket.state!.meta.playerSceneId!;
+    const code = await dana.context.request.post(`${ORIGIN}/api/rooms/${run.roomId}/display/code`, { headers: { Origin: ORIGIN } });
+    await tv.page.goto(`${ORIGIN}/display`);
+    await tv.page.getByLabel("Code from the DM's screen").fill(((await code.json()) as { code: string }).code);
+    await tv.page.getByRole("button", { name: "Connect" }).click();
+    await tv.ready();
+
+    const actor = { hp: { cur: 7, max: 7, temp: 0 }, life: "alive", ac: 15, speeds: { walk: 30 }, initBonus: 2, passivePerception: 9, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
+    const token = (id: string, name: string, x: number, disposition: string) => ({ t: "token.create", token: { id, sceneId: run.sceneId, kind: disposition === "ally" ? "npc" : "monster", name, x, y: 5, size: "medium", disposition, visibility: "all", actor: { inline: actor } } });
+    await ops(
+      token(run.goblin, "Goblin", 8, "hostile"),
+      token(run.thorn, "Thorn", 6, "ally"),
+      { t: "encounter.start", entries: [{ id: run.goblinEntry, tokenId: run.goblin, value: 20 }, { id: run.thornEntry, tokenId: run.thorn, value: 10 }] },
+      // A fight starts on nobody's turn. The first Next begins the first one.
+      { t: "encounter.next" },
+    );
+    await waitFor("Goblin's turn", () => dana.socket.state?.encounter?.activeEntryId === run.goblinEntry || null);
+  });
+
+  after(async () => {
+    if (process.env.E2E_DEBUG === "1") for (const s of [dana, pat, tv]) console.error(`[${s?.console.label}] errors`, s?.console.errors, "warnings", s?.console.warnings);
+    if (run.roomId) await dana.context.request.delete(`${ORIGIN}/api/rooms/${run.roomId}`, { headers, data: { name: run.name } }).catch((err: unknown) => console.error(`Deleting room ${run.roomId} failed`, err));
+    await browser?.close();
+    await stop();
+    rmSync(work, { recursive: true, force: true });
+  });
+
+  test("pu-1. a restart on the same build, as after a change in the server alone, reloads no page", async () => {
+    const seats = [dana, pat, tv];
+    const loads = seats.map((s) => s.loads);
+    await restart(DIST, seats);
+    await dana.page.waitForTimeout(PAST_THE_NOTE_MS);
+    assert.deepEqual(seats.map((s) => s.loads), loads);
+    for (const s of seats) assert.equal(await s.noted(), 0, `${s.console.label} says it reloads`);
+  });
+
+  test("pu-2. a restart on another build at the same op version reloads every page once into the same room, and Dana's stands as a reload by hand leaves it", async () => {
+    await lookClose();
+    const before = await standing(dana);
+    await dana.page.reload();
+    await dana.ready();
+    await waitFor("Dana's turn order after a reload by hand", () => dana.socket.state?.encounter?.activeEntryId === run.goblinEntry || null);
+    const byHand = await standing(dana);
+    await lookClose();
+
+    const next = anotherBuild("2b");
+    const seats = [dana, pat, tv];
+    const loads = seats.map((s) => s.loads);
+    const noted = dana.page.locator("[data-toast]").filter({ hasText: NOTE }).waitFor();
+    await serve(next.dist);
+    await noted;
+    await shots.take(dana.page, "pu-2-note");
+    for (const [i, s] of seats.entries()) await waitFor(`${s.console.label} to reload`, () => s.loads === loads[i]! + 1 || null, 30_000);
+    for (const s of seats) {
+      await s.ready();
+      assert.equal(await s.script(), next.script);
+    }
+    const after = await standing(dana);
+    assert.deepEqual(after, byHand);
+    assert.deepEqual([after.sceneId, after.turn], [before.sceneId, before.turn]);
+    assert.deepEqual(new Set(seats.map((s) => new URL(s.page.url()).pathname.replaceAll("-", "").split("/").at(-1))), new Set([run.roomId]));
+
+    // The new page and the server agree now, over another restart too.
+    await restart(next.dist, seats);
+    await dana.page.waitForTimeout(PAST_THE_NOTE_MS);
+    assert.deepEqual(seats.map((s) => s.loads), loads.map((n) => n + 1));
+  });
+
+  test("pu-3. a message half typed on Pat's phone holds the reload and says so, and sending it lets the page go, once", async () => {
+    await pat.page.locator('[data-rvtt-action="panel:log"]').first().tap();
+    const field = pat.page.locator('form input[enterkeyhint="send"]').filter({ visible: true });
+    await field.fill("I duck behind the pill");
+    const next = anotherBuild("3c");
+    const loads = pat.loads;
+    await restart(next.dist, [pat]);
+    const waits = pat.page.getByText(/^RaccoonVTT was updated\. This page reloads once you .*\.$/).first();
+    await waits.waitFor();
+    await pat.page.waitForTimeout(PAST_THE_NOTE_MS);
+    assert.equal(pat.loads, loads, "the page reloaded over the message");
+    assert.equal(await field.inputValue(), "I duck behind the pill");
+    assert.equal(await pat.noted(), 0, "a note promised a reload that waits");
+    await shots.take(pat.page, "pu-3-waits");
+    await field.fill("I duck behind the pillar");
+    await field.press("Enter");
+    await waitFor("Pat's page to reload", () => pat.loads === loads + 1 || null);
+    await pat.ready();
+    assert.equal(await pat.script(), next.script);
+    await waitFor("Pat's message in the room", () => pat.socket.received.findLast((f) => f.startsWith('{"t":"snapshot"'))?.includes("I duck behind the pillar") || null);
+    await pat.page.waitForTimeout(PAST_THE_NOTE_MS);
+    assert.equal(pat.loads, loads + 1);
+    for (const s of [dana, tv]) await waitFor(`${s.console.label} on the new build, held by nothing`, async () => (await s.script().catch(() => null)) === next.script || null, 30_000);
+  });
+
+  test("pu-4. a server set back to the build before reloads each page into it once, and one put forward again reloads none, so no page goes back and forth", async () => {
+    const seats = [dana, pat, tv];
+    for (const s of seats) await s.ready();
+    const loads = seats.map((s) => s.loads);
+    await serve(DIST);
+    for (const [i, s] of seats.entries()) await waitFor(`${s.console.label} to reload`, () => s.loads === loads[i]! + 1 || null, 30_000);
+    for (const s of seats) {
+      await s.ready();
+      assert.equal(await s.script(), FIRST);
+    }
+    await restart(path.join(work, "3c"), seats);
+    await dana.page.waitForTimeout(PAST_THE_NOTE_MS);
+    assert.deepEqual(seats.map((s) => s.loads), loads.map((n) => n + 1));
+    for (const s of seats) assert.equal(await s.noted(), 0);
+  });
+
+  test("pu-5. no page logged an error", () => {
+    for (const s of [dana, pat, tv]) assert.deepEqual(s.console.errors, [], s.console.label);
+  });
+});

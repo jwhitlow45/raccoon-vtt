@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Browser, BrowserContext, CDPSession, Page } from "playwright-core";
@@ -42,7 +42,8 @@ function chunkOf(url: string): string | null {
 function record(scripts: readonly { url: string; functions: V8Function[] }[]): void {
   for (const script of scripts) {
     const chunk = chunkOf(script.url);
-    if (chunk === null) continue;
+    // A test that serves a build of its own (pageupdate.e2e.ts) runs an entry script no dist/ holds, which no source line can be read from.
+    if (chunk === null || !existsSync(path.join(ROOT, "dist", chunk))) continue;
     // The script's own top-level range spans all of it.
     let length = 0;
     for (const f of script.functions) for (const r of f.ranges) length = Math.max(length, r.endOffset);
