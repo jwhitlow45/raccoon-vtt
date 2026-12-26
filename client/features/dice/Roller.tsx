@@ -678,7 +678,8 @@ export function ModePair(props: { adv: boolean; dis: boolean; anchored?: boolean
   );
 }
 
-const ANCHORED = ADV_OR_DIS.map((choice) => ({ ...choice, search: `dice.next.${choice.value}` }));
+const NEXT_ANCHORS = { adv: { search: "dice.next.adv" }, dis: { search: "dice.next.dis" } };
+const ANCHORED = ADV_OR_DIS.map((choice) => ({ ...choice, ...NEXT_ANCHORS[choice.value] }));
 
 /** "Next roll" beside the choices for it, in the section label's look. Their group's name says the words, so a reader hears them once. */
 export function NextRollLabel() {
