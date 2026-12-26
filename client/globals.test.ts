@@ -111,6 +111,11 @@ describe("reduced motion", () => {
     assert.match(all, /animation-duration: 0\.01ms !important;/);
   });
 
+  test("a view switch too narrow for one line stands its views closer and shows a short name in place of the whole one", () => {
+    assert.match(rule(".rvtt-label-short"), /display: none;/);
+    assert.match(css, /@container rvtt-views \(width < 480px\) \{\s*\[role="tablist"\] \{\s*--rvtt-view-gap: 16px;\s*--rvtt-view-place: flex-start;\s*\}\s*\.rvtt-label-long \{\s*display: none;\s*\}\s*\.rvtt-label-short \{\s*display: inline;/);
+  });
+
   test("the spinner stands still as a circle of dots, and turns as an arc everywhere else", () => {
     assert.match(rule(".rvtt-spin-dots"), /display: none;/);
     const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce) {"));

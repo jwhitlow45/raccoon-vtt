@@ -38,12 +38,17 @@ const OPTION: CSSProperties = { ...CENTERED, minWidth: theme.touch, position: "r
  *
  * One Tab stop, whose arrows move along it and show the part at once. Each
  * part's own box takes `partId(view)` as its id and `role="tabpanel"`. Views
- * that do not fit go onto a second line, so none hides past an edge.
+ * that do not fit go onto a second line, so none hides past an edge. More
+ * than four wrap by halves, so none ends up alone there.
+ *
+ * On a narrow line (client/globals.css rvtt-views) more than four stand
+ * closer, and `short` stands for a long name. A screen reader hears the whole
+ * name at any width.
  *
  * A gray line runs under them all, and the words of the first start where it
  * starts, on the edge of the field or the list under them.
  */
-export function SwitchView<V extends string>(props: { label: string; views: readonly { value: V; label: string; icon?: OwnIcon; search?: string }[]; value: V; onChange(value: NoInfer<V>): void; partId?(value: V): string }) {
+export function SwitchView<V extends string>(props: { label: string; views: readonly { value: V; label: string; short?: string; icon?: OwnIcon; search?: string }[]; value: V; onChange(value: NoInfer<V>): void; partId?(value: V): string }) {
   const { views, value, onChange, partId } = props;
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
@@ -54,20 +59,41 @@ export function SwitchView<V extends string>(props: { label: string; views: read
     onChange(next.value);
     e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')[index]?.focus();
   };
-  return (
-    <div role="tablist" aria-label={props.label} onKeyDown={onKeyDown} style={{ display: "flex", flexWrap: "wrap", gap: `${GAPS.label}px ${theme.space(6)}px`, minWidth: 0, boxShadow: theme.shadow.footLine(theme.color.border) }}>
-      {views.map((v, i) => {
-        const shown = v.value === value;
-        const { style, ...marks } = wear("view", shown ? "chosen" : "rest");
-        return (
-          <button key={v.value} type="button" role="tab" {...marks} aria-selected={shown} aria-controls={shown ? partId?.(v.value) : undefined} tabIndex={shown ? 0 : -1} data-search={v.search} onClick={() => onChange(v.value)} style={{ ...style, ...CENTERED, ...VIEW, ...(i === 0 ? { justifyContent: "flex-start" } : null) }}>
-            {v.icon ? <Icon name={v.icon} size="sm" /> : null}
-            <Words>{v.label}</Words>
-          </button>
-        );
-      })}
+  const many = views.length > 4;
+  const line: CSSProperties = { display: "flex", flexWrap: "wrap", gap: `${GAPS.label}px ${many ? `var(--rvtt-view-gap, ${theme.space(6)}px)` : `${theme.space(6)}px`}`, minWidth: 0 };
+  const tabs = views.map((v, i) => {
+    const shown = v.value === value;
+    const { style, ...marks } = wear("view", shown ? "chosen" : "rest");
+    const place = i === 0 ? { justifyContent: "flex-start" } : many ? { justifyContent: "var(--rvtt-view-place, center)" } : null;
+    return (
+      <button key={v.value} type="button" role="tab" {...marks} aria-label={v.short === undefined ? undefined : v.label} aria-selected={shown} aria-controls={shown ? partId?.(v.value) : undefined} tabIndex={shown ? 0 : -1} data-search={v.search} onClick={() => onChange(v.value)} style={{ ...style, ...CENTERED, ...VIEW, ...place }}>
+        {v.icon ? <Icon name={v.icon} size="sm" /> : null}
+        <Words>
+          {v.short === undefined ? (
+            v.label
+          ) : (
+            <>
+              <span className="rvtt-label-long">{v.label}</span>
+              <span className="rvtt-label-short">{v.short}</span>
+            </>
+          )}
+        </Words>
+      </button>
+    );
+  });
+  const half = Math.ceil(views.length / 2);
+  const list = (
+    <div role="tablist" aria-label={props.label} onKeyDown={onKeyDown} style={{ ...line, boxShadow: theme.shadow.footLine(theme.color.border) }}>
+      {many
+        ? [tabs.slice(0, half), tabs.slice(half)].map((some, i) => (
+            <div key={i} role="presentation" style={line}>
+              {some}
+            </div>
+          ))
+        : tabs}
     </div>
   );
+  return many || views.some((v) => v.short !== undefined) ? <div style={{ containerType: "inline-size", containerName: "rvtt-views", minWidth: 0 }}>{list}</div> : list;
 }
 
 export type Choice<V extends string | number> = {

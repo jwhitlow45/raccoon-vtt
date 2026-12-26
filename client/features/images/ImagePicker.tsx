@@ -160,12 +160,12 @@ export function ImagePicker(props: {
   const body = useRef<HTMLDivElement>(null);
   const paste = usePasteTarget(body, { accepts: "image-or-link", takes: "open", disabled: busy !== null, onFile: upload, onLink: importUrl });
 
-  const tabs: { value: Tab; label: string }[] = [
+  const tabs: { value: Tab; label: string; short?: string }[] = [
     { value: "icons", label: "Icons" },
     { value: "starter", label: "Starter" },
     { value: "device", label: "Device" },
     { value: "link", label: "Link" },
-    ...(searchEnabled ? [{ value: "search" as const, label: "Search the web" }] : []),
+    ...(searchEnabled ? [{ value: "search" as const, label: "Search the web", short: "Web" }] : []),
     { value: "library", label: "Library" },
   ];
   const sourceId = useId();

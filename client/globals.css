@@ -1061,6 +1061,23 @@ select:disabled {
   }
 }
 
+/* A view switch (components/kinds/Choices.tsx) too narrow for its views in one
+   line, as the image picker's six on a phone, shows a view's short name. More
+   than four also stand closer, which keeps the six on one line at 390 px, and
+   in two lines each name starts on the edge or under the one above it. */
+@container rvtt-views (width < 480px) {
+  [role="tablist"] {
+    --rvtt-view-gap: 16px;
+    --rvtt-view-place: flex-start;
+  }
+  .rvtt-label-long {
+    display: none;
+  }
+  .rvtt-label-short {
+    display: inline;
+  }
+}
+
 /* The grids of Request a roll (features/rolls/PickGrid.tsx), which measure
    their own room. The six abilities stand in one line while each keeps its
    44 px, else three over three. The 18 skills stand in three columns, by

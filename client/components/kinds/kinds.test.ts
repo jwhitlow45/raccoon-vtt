@@ -339,6 +339,22 @@ describe("what a control says of its state", () => {
     assert.deepEqual(views.map((view) => /justify-content:([^;"]+)/.exec(view)?.[1]), ["flex-start", "center"]);
   });
 
+  test("more than four views wrap by halves, so none stands alone on a second line, and stand closer where the line is narrow", () => {
+    const of = (n: number) => html(h(SwitchView, { label: "Images", value: "v0", onChange: go, views: Array.from({ length: n }, (_, i) => ({ value: `v${i}`, label: `View ${i}` })) }));
+    const halves = (markup: string) => markup.split('role="presentation"').slice(1).map((part) => part.match(/<button/g)?.length);
+    assert.deepEqual([4, 5, 6].map((n) => halves(of(n))), [[], [3, 2], [3, 3]]);
+    const places = (n: number) => [...of(n).matchAll(/<button[^>]*justify-content:([^;"]+)/g)].map((m) => m[1]);
+    assert.deepEqual([places(4), places(5)], [["flex-start", "center", "center", "center"], ["flex-start", ...Array(4).fill("var(--rvtt-view-place, center)")]]);
+    for (const [n, narrow] of [[4, false], [5, true]] as const) assert.deepEqual([of(n).includes("var(--rvtt-view-gap, 24px)"), of(n).includes("container-name:rvtt-views")], [narrow, narrow]);
+  });
+
+  test("a view with a short name is heard by its whole name, and only a switch with one measures its own width", () => {
+    const of = (short?: string) => html(h(SwitchView, { label: "Images", value: "web", onChange: go, views: [{ value: "web", label: "Search the web", ...(short ? { short } : null) }, { value: "link", label: "Link" }] }));
+    const [web] = [...of("Web").matchAll(/<button[^>]*>.*?<\/button>/g)].map((m) => m[0]);
+    assert.ok(web!.includes('aria-label="Search the web"') && web!.includes('class="rvtt-label-long">Search the web<') && web!.includes('class="rvtt-label-short">Web<'), web);
+    assert.ok(of("Web").includes("container-name:rvtt-views") && !of().includes("container-name") && !of().includes('aria-label="Search the web"'));
+  });
+
   test("a pill's check or cross takes the room its sides give up, and leaves both ends alike by what is painted", () => {
     const sides = (props: { picked?: boolean; out?: boolean }) => {
       const [start, end = start] = /padding-inline:([^;"]+)/.exec(tagOf(html(h(Pill, { ...props, children: "Mara" }))))![1]!.split(" ").map((v) => Number.parseFloat(v));
