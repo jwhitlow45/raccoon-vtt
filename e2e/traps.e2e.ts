@@ -1155,9 +1155,10 @@ describe("raccoon-vtt traps", { timeout: 600_000 }, () => {
     const dice = pane(dm).getByRole("textbox", { name: "Damage dice" });
     const why = pane(dm).getByRole("alert").filter({ hasText: "Not a dice formula, such as 2d10 or 1d6+2." });
     const add = pane(dm).getByRole("button", { name: "Add damage", exact: true });
-    await add.scrollIntoViewIfNeeded();
     // A held press, as a finger's: the blur comes on the press down, and the click only if the button is still under it when it lifts.
     const press = async () => {
+      // Clear of the pane's last row too, which stays in view over what scrolls.
+      await add.evaluate((el) => (el as unknown as { scrollIntoView(o: { block: string }): void }).scrollIntoView({ block: "nearest" }));
       const box = await add.boundingBox();
       assert.ok(box);
       await dm.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
