@@ -171,9 +171,15 @@ async function newest(page: Page, words: string): Promise<void> {
   }
 }
 
+/** Scrolls to the log's start. A scroll in the very frame in which the pane changes its height counts as one from before (LogPanel.tsx onScroll), and the list stays at its end, so it is asked for until it holds. */
 async function scrollUp(page: Page): Promise<void> {
-  await page.locator("[data-pane-body]").filter({ has: field(page) }).last().evaluate((el) => ((el as unknown as { scrollTop: number }).scrollTop = 0));
-  await waitFor("the newest line out of view", async () => ((await page.locator("li[data-log-id]").filter({ visible: true }).last().boundingBox())!.y > (await form(page).boundingBox())!.y ? true : null));
+  const body = page.locator("[data-pane-body]").filter({ has: field(page) }).last();
+  await waitFor("the newest line out of view", async () => {
+    await body.evaluate((el) => ((el as unknown as { scrollTop: number }).scrollTop = 0));
+    await page.waitForTimeout(50);
+    const newest = page.locator("li[data-log-id]").filter({ visible: true }).last();
+    return (await newest.boundingBox())!.y > (await form(page).boundingBox())!.y ? true : null;
+  });
 }
 
 /** The style of its focus ring, "none" where it draws none. */
