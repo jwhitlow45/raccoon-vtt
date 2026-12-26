@@ -41,6 +41,9 @@ async function outOfSight(hidden: boolean): Promise<void> {
   await waitFor(`Goblin 2 ${visibility}`, () => (dmSocket.state?.tokens[run.goblin2.id]?.visibility === visibility ? true : null));
 }
 
+/** What the row that picks a number's way adds to the strip's height (client/canvas/barDock.ts WAYS_ROW). */
+const WAYS_ROW = 48;
+
 restFile(null, () => {
   // ------------------------------------------------------------ br-f: the frame
 
@@ -89,7 +92,8 @@ restFile(null, () => {
       await startProbe(pat);
       await pat.touchscreen.tap(goblin.x, goblin.y);
       await bar(pat, "Goblin 1").waitFor();
-      assert.deepEqual(await stopProbe(pat), [strip], "another token's strip stands where Thorn's did");
+      // Pat may not change Goblin 1's HP, so its strip has no row of ways, 48 px, and stands on the same foot.
+      assert.deepEqual(await stopProbe(pat), [{ ...strip, top: strip.top + WAYS_ROW }], "another token's strip stands where Thorn's did");
     });
 
     test("br-f-3. a whisper keeps above the strip, a stack placed low under the column's card takes its place anew above it as the strip opens, and the column stacks over the strip only where its cards leave the band whole, nothing drawn over the band", async () => {
@@ -462,14 +466,15 @@ restFile(null, () => {
       };
       const close = (id: string) => ops.send({ t: "roll.close", rollIds: [id] });
       try {
-        // 390 x 844: the strip rises by the card's height, keeps its height, and comes back down as it goes.
+        // 390 x 844: the strip rises by the card's height without its row of ways, and comes back down whole as it goes.
         await setUp(pat, { ...PHONE, scale: 1 });
         const strip = await openOn(pat, run.thorn);
         let id = await ask();
         await card.waitFor();
         const lifted = await steady(pat);
         const c = await rectOf(card);
-        assert.equal(Math.round(lifted.bottom - lifted.top), Math.round(strip.bottom - strip.top), "the strip's height over the card");
+        // What the card leaves is too low for the row of ways, so one box in the quick row holds them (barButtons.ts waysForm).
+        assert.equal(Math.round(lifted.bottom - lifted.top), Math.round(strip.bottom - strip.top) - WAYS_ROW, "the strip's height over the card");
         assert.ok(lifted.bottom <= c.top + 0.5, `the strip meets the card: ${JSON.stringify({ lifted, c })}`);
         assert.ok(Math.abs(strip.bottom - lifted.bottom - (c.bottom - c.top)) <= 2, `the strip rose ${strip.bottom - lifted.bottom}, the card is ${c.bottom - c.top} tall`);
         await shots.take(pat, "br-f-9-card-390");
@@ -1046,7 +1051,8 @@ restFile(null, () => {
         await state("expanded");
         await ask();
         await state("scrolls");
-        await fromRest.tap();
+        // The scrolling strip's quick row holds the box of ways too, and Conditions stands there or in the rows under it.
+        await thorn.getByRole("button", { name: "Conditions", exact: true }).first().tap();
         await drawer.waitFor({ state: "detached" });
         await answered();
         await sleep(600);
@@ -1205,7 +1211,8 @@ restFile(null, () => {
       const state = (s: string) => waitFor(`the bar's state ${s}`, async () => ((await thorn.getAttribute("data-bar-state")) === s ? true : null), 5_000);
       const id = uuidv7();
       try {
-        await setUp(pat, { width: 375, height: 667, scale: 1 });
+        // Tall enough that the card and the Select options bar together leave the strip its 148 px, so the card stays (barDock.ts stripSqueezed).
+        await setUp(pat, { width: 375, height: 740, scale: 1 });
         await openOn(pat, run.thorn);
         await expandBar(thorn);
         await ops.send({ t: "roll.ask", request: { id, test: { kind: "save", choices: [{ ability: "wis" }] }, dcShown: true, resultShown: true, targets: [{ characterId: run.thorn.characterId }] } });
@@ -1236,7 +1243,7 @@ restFile(null, () => {
     const harness = () => import("./harness.ts");
     // The fit rule itself, by a path the server's typecheck does not follow: it covers e2e and stops at the client's JSX.
     const STRIP: string = "../client/canvas/barButtons.ts";
-    const strip = async () => (await import(STRIP)) as { restFit(widths: Readonly<Record<string, number>>, room: number, gap: number, fieldRoom: number, critInHead: boolean): string[]; headHoldsCrit(width: number): boolean };
+    const strip = async () => (await import(STRIP)) as { restFit(widths: Readonly<Record<string, number>>, room: number, gap: number, fieldRoom: number, critInHead: boolean, conditionsInHead: boolean, fieldLeast: number): string[]; headHoldsCrit(width: number): boolean; headHoldsConditionsAlone(width: number): boolean };
     const alignment = () => import("./helpers/alignment.ts");
 
     /** The little of the page's DOM the in-page measures use, since e2e has no DOM types. */
@@ -1372,11 +1379,12 @@ restFile(null, () => {
 
     /** Asserts the row draws what restFit gives for its drawn widths (3.3), and returns it. */
     async function fitsByWidth(bar: Locator, label: string) {
-      const { restFit, headHoldsCrit } = await strip();
+      const { restFit, headHoldsCrit, headHoldsConditionsAlone } = await strip();
       const row = await quickRow(bar);
       // The row stands 13 px in from the strip's edges.
       // The fit leaves the field 120 px, whose least is 56 (barButtons.ts REST_FIELD_ROOM).
-      const want = restFit(row.widths, row.room, row.gap, (row.fieldMin * 120) / 56, headHoldsCrit(row.room / (row.gap / 4) + 26));
+      const width = row.room / (row.gap / 4) + 26;
+      const want = restFit(row.widths, row.room, row.gap, (row.fieldMin * 120) / 56, headHoldsCrit(width), headHoldsConditionsAlone(width), row.fieldMin);
       assert.deepEqual(row.shown, want, `${label}: the row draws ${row.shown.join(", ")}, the fit gives ${want.join(", ")} for ${JSON.stringify(row)}`);
       return row;
     }
@@ -1831,7 +1839,7 @@ restFile(null, () => {
           type El = { tagName: string; getAttribute(n: string): string | null };
           type Style = { userSelect: string; webkitUserSelect?: string };
           const style = (globalThis as unknown as { getComputedStyle(el: unknown): Style }).getComputedStyle;
-          const fields = [...(frame as unknown as { querySelectorAll(s: string): Iterable<El> }).querySelectorAll("input, textarea, [contenteditable]")];
+          const fields = [...(frame as unknown as { querySelectorAll(s: string): Iterable<El> }).querySelectorAll('input:not([type="radio"], [type="checkbox"]), textarea, [contenteditable]')];
           const of = (el: unknown) => `${style(el).userSelect}/${style(el).webkitUserSelect ?? ""}`;
           return { frame: of(frame), fields: fields.map((el) => `${el.getAttribute("aria-label") ?? el.tagName}: ${of(el)}`) };
         });
