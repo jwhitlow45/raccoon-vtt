@@ -84,9 +84,17 @@ export function nameFits(name: string, room: number, fontPx: number, widthOf: (t
   return nameLines(name, room - ROUNDING, widthOf) <= MOST_LINES;
 }
 
+/**
+ * What a name leaves free of its room beside the rest. The words of the
+ * row's state wrap under it in that same room, and a room its longest word
+ * all but fills gives them a line more than they take under a name that
+ * stands over the rest.
+ */
+const SPARE = 6;
+
 /** The build of a row. One whose line is not measured yet (0) has its name beside. */
 export function rowBuild(name: string, parts: RowParts, fontPx: number, widthOf?: (text: string) => number): RowBuild {
-  return parts.linePx > 0 && !nameFits(name, nameRoom(parts), fontPx, widthOf) ? "over" : "beside";
+  return parts.linePx > 0 && !nameFits(name, nameRoom(parts) - SPARE, fontPx, widthOf) ? "over" : "beside";
 }
 
 /** A name cut to a room, with as many letters as fit before its dots and no space there, so what follows it stands right after them. */

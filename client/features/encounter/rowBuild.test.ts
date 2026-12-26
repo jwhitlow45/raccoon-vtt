@@ -46,6 +46,14 @@ describe("how a creature's row is built", () => {
     assert.equal(at(286, false), "beside");
   });
 
+  test("a name whose longest word all but fills its room stands over the rest, so the words of its state keep their lines", () => {
+    // At 9 px a letter "Hobgoblin" is 81 px wide.
+    const at = (room: number) => rowBuild("Hobgoblin Warlord", parts({ linePx: room + 156, end: endPx(24, false) }), 16, (text) => text.length * 9);
+    assert.equal(nameRoom(parts({ linePx: 85 + 156, end: endPx(24, false) })), 85);
+    assert.equal(at(85), "over");
+    assert.equal(at(88), "beside");
+  });
+
   test("a line not measured yet has its name beside", () => {
     assert.equal(rowBuild("Doppelganger", parts({ linePx: 0 }), 16, tens), "beside");
   });
