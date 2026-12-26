@@ -296,9 +296,11 @@ dialog[data-rvtt-sheet]:not([open]) {
 }
 /* The same at the end of a line that ends at a page's own margin, 16 px at
    every interface size, where the 12 px beside the words would scroll the
-   page sideways from 150% up (pages/Home.tsx HomeHeader). */
+   page sideways from 150% up (pages/Home.tsx HomeHeader), and those with an
+   arrow's own empty side at any size (features/guide/DocsHeader.tsx). The
+   words, or the arrow after them, stay on the line's edge. */
 [data-page-end] > [data-line] > [data-hang]:nth-last-child(1 of :not([popover], [role="status"])) {
-  margin-inline-end: -8px;
+  margin-inline-end: calc(4px - var(--rvtt-hang-end));
   padding-inline-end: 7px !important;
 }
 /* Such words in a group of boxes (Acts), as a Done that ends a pane. The

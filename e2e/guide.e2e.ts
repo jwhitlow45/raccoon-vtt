@@ -465,6 +465,29 @@ describe("raccoon-vtt DM guide page", { timeout: 90_000 }, () => {
     }
   });
 
+  test("docs-b: on a phone the Docs page and the guide are as wide as the screen, and the arrow of the bar's last button ends where the line under the bar does", async () => {
+    // Not a touch screen's page: there the browser widens the window to what sticks out, which hides it.
+    for (const width of [390, 320]) {
+      const context = await browser.newContext({ viewport: { width, height: 844 } });
+      const page = await context.newPage();
+      try {
+        for (const path of ["/docs", "/docs/dm-guide"]) {
+          await page.goto(`${server.origin}${path}`);
+          const home = page.getByRole("button", { name: "Home", exact: true });
+          await home.waitFor();
+          const over = await page.evaluate(() => (globalThis as unknown as Win).document.documentElement.scrollWidth - (globalThis as unknown as Win).innerWidth);
+          assert.equal(over, 0, `${path} at ${width}: ${over} px wider than the screen`);
+          const [arrow, bar] = [(await home.locator("svg path").first().boundingBox())!, (await page.locator('img[src="/icon.svg"]').first().locator("xpath=..").boundingBox())!];
+          const off = arrow.x + arrow.width - (bar.x + bar.width);
+          assert.ok(Math.abs(off) <= 1.5, `${path} at ${width}: Home's arrow ends ${off.toFixed(1)} px off the bar's end`);
+        }
+        await shots.take(page, `docs-b-${width}`);
+      } finally {
+        await context.close();
+      }
+    }
+  });
+
   test("docs-a: Home links to the Docs page, which links the DM guide, and a reload of /docs stays", async () => {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     const page = await context.newPage();

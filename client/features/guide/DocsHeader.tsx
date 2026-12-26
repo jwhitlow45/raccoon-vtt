@@ -30,7 +30,7 @@ export function DocsTopBar(props: { actions: ReactNode }) {
        * right, where they stand beside the name on a wider screen, rather
        * than sit alone at its start (the alignment check's lone part).
        */}
-      <div style={{ display: "flex", flex: "1 0 auto", justifyContent: "flex-end" }}>
+      <div data-page-end="" style={{ display: "flex", flex: "1 0 auto", justifyContent: "flex-end" }}>
         <Line>{props.actions}</Line>
       </div>
     </div>
