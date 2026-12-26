@@ -116,7 +116,7 @@ async function turn(width: number, height: number): Promise<void> {
   await settled();
 }
 
-const ROLLED = { tag: "t1", total: 12, dice: { formula: "1d20", faces: [12], total: 12 } } as const;
+const ROLLED: Partial<RollRequest["targets"][number]> = { tag: "t1", total: 12, dice: { formula: "1d20", faces: [12], total: 12 } };
 
 /** How the first card goes with the focus inside it. */
 const GOES: Record<string, (at: Phone) => Promise<void>> = {
