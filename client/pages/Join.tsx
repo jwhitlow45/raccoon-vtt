@@ -384,6 +384,7 @@ export function ContinueAs(props: { player: JoinPlayer; tagStands: boolean; busy
   const tag = presenceTag(player.online);
   return (
     <GoRow
+      line
       leading={<RowDot color={player.color} size={14} />}
       // The tag's word follows the name after a comma, so a screen reader pauses between the two.
       label={`Continue as ${player.name}${tag && tagStands ? `, ${tag.word}` : ""}`}
@@ -520,13 +521,12 @@ function PickPlayer(props: {
   return (
     <>
       {players.length > 0 ? (
-        <Card title="Who are you?" titleRef={pickRef}>
-          <p style={{ margin: 0, color: theme.color.textMuted, fontSize: theme.font.body14 }}>
-            Joining from a new phone? Pick yourself to carry on as the same player.
-          </p>
-          <div {...guard} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
-            {players.map((p) => (
-              <ContinueAs key={p.id} player={p} tagStands={stand} busy={joining === p.id} onPick={() => void complete({ memberId: p.id }, p.name)} />
+        <Card title="Who are you?" titleRef={pickRef} about="Played here before? Pick your name.">
+          <div {...guard} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)" }}>
+            {players.map((p, i) => (
+              <div key={p.id} style={{ minWidth: 0, paddingBlock: theme.space(0.5), borderTop: i > 0 ? `${theme.line.border}px solid ${theme.color.border}` : undefined }}>
+                <ContinueAs player={p} tagStands={stand} busy={joining === p.id} onPick={() => void complete({ memberId: p.id }, p.name)} />
+              </div>
             ))}
           </div>
           {errorInList ? <ErrorText>{error}</ErrorText> : null}
@@ -540,7 +540,7 @@ function PickPlayer(props: {
               Your color
             </span>
             {/* A color in use keeps its full color and a badge, and stays pickable: two players may share one. */}
-            <Swatches flush labelledBy={colorLabel} value={color} options={swatches} onChange={setColor} />
+            <Swatches spread labelledBy={colorLabel} value={color} options={swatches} onChange={setColor} />
           </div>
           {errorInList ? null : <ErrorText>{error}</ErrorText>}
           <ActionRow

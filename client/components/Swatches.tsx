@@ -23,6 +23,25 @@ export function inkOn(color: string): string {
   return contrast(theme.color.ink, color) >= contrast(theme.color.white, color) ? theme.color.ink : theme.color.white;
 }
 
+/** What a disk stands in from its target's edge, taken back from a row in a column of rows. */
+const OUTSET = -(theme.touch - 28) / 2;
+
+/**
+ * As many columns as there are colors, or half as many where the targets of all would not fit. A grid can count its
+ * columns only by their gap, so on two lines the gap is what half of them leave, less a pixel for the browser's rounding.
+ */
+function spreadOut(colors: number): CSSProperties {
+  const half = Math.ceil(colors / 2);
+  const halfGap = `(100% - ${half * theme.touch + 1}px) / ${half - 1}`;
+  return {
+    display: "grid",
+    gridTemplateColumns: `repeat(auto-fit, ${theme.touch}px)`,
+    justifyContent: "space-between",
+    columnGap: `clamp(0px, (${colors * theme.touch}px - 100%) * 999, ${halfGap})`,
+    marginInline: OUTSET,
+  };
+}
+
 /**
  * One row of colors to pick from (docs/design/design-v1-visual.md 2.3): draw,
  * pins, areas, the icon disk and members. 44 px options with 28 px disks,
@@ -52,6 +71,11 @@ export function Swatches(props: {
    * their slots measure the 44 px targets.
    */
   flush?: boolean;
+  /**
+   * `flush` at both ends, for a form's column: the disks spread over its whole width, on one line where all their
+   * targets fit and else on two of the same number, so a phone never leaves one or three behind on a line of their own.
+   */
+  spread?: boolean;
   style?: CSSProperties;
 }) {
   const name = useId();
@@ -65,7 +89,7 @@ export function Swatches(props: {
       aria-label={props.labelledBy ? undefined : props.label}
       aria-labelledby={props.labelledBy}
       aria-disabled={disabled ? true : undefined}
-      style={{ display: "flex", flexWrap: "wrap", gap: theme.space(0.5), minWidth: 0, ...(props.flush ? { marginInlineStart: -(theme.touch - 28) / 2 } : null), ...props.style }}
+      style={{ ...(props.spread ? spreadOut(props.options.length) : { display: "flex", flexWrap: "wrap", gap: theme.space(0.5) }), minWidth: 0, ...(props.flush ? { marginInlineStart: OUTSET } : null), ...props.style }}
     >
       {props.options.map((raw) => {
         const option: SwatchOption = typeof raw === "string" ? { color: raw } : raw;

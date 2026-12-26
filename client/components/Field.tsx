@@ -251,7 +251,12 @@ const CONTROLS_BASIS = 160;
  * that moves focus to the card it just showed, such as the join's second
  * step.
  */
-export function Card(props: { title?: string; titleRef?: Ref<HTMLHeadingElement>; children: ReactNode }) {
+export function Card(props: { title?: string; titleRef?: Ref<HTMLHeadingElement>; about?: string; children: ReactNode }) {
+  const title = props.title ? (
+    <h2 ref={props.titleRef} tabIndex={props.titleRef ? -1 : undefined} style={{ margin: 0, fontSize: theme.font.heading, fontWeight: theme.weight.bold }}>
+      {props.title}
+    </h2>
+  ) : null;
   return (
     <section
       style={{
@@ -264,11 +269,14 @@ export function Card(props: { title?: string; titleRef?: Ref<HTMLHeadingElement>
         gap: theme.space(3),
       }}
     >
-      {props.title ? (
-        <h2 ref={props.titleRef} tabIndex={props.titleRef ? -1 : undefined} style={{ margin: 0, fontSize: theme.font.heading, fontWeight: theme.weight.bold }}>
-          {props.title}
-        </h2>
-      ) : null}
+      {props.about ? (
+        <div>
+          {title}
+          <p style={{ margin: 0, color: theme.color.textMuted, fontSize: theme.font.body14 }}>{props.about}</p>
+        </div>
+      ) : (
+        title
+      )}
       {props.children}
     </section>
   );

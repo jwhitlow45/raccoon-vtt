@@ -270,7 +270,7 @@ export function AskToJoin(props: {
               <span id={colorLabel} style={{ fontSize: theme.font.body14, fontWeight: theme.weight.strong }}>
                 Your color
               </span>
-              <Swatches flush labelledBy={colorLabel} value={color} options={swatches} onChange={setColor} />
+              <Swatches spread labelledBy={colorLabel} value={color} options={swatches} onChange={setColor} />
             </div>
             {challenged ? (
               <>
