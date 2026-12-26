@@ -698,8 +698,9 @@ before an update can be undone after it.
 A page left open across an update, a table display included, reloads itself
 once its edits are saved, when the update raises the change format (op
 version) or changes the page's code. An update that changes only the server's
-code reloads no page. A page opened on v0.6.7 or an earlier release knows of
-the change format at most, so until it is reloaded by hand after an update that
+code reloads no page. A table display in full screen leaves full screen at
+that reload. A page opened on v0.6.7 or an earlier release knows of the
+change format at most, so until it is reloaded by hand after an update that
 keeps that format, it works by the old rules.
 
 Images are pinned by digest: the Node base in `Dockerfile`, and postgres and
@@ -756,6 +757,12 @@ yours, then run `docker compose pull` and `docker compose up -d` in place of
 the rebuild. Every other command runs without
 `-f docker-compose.server.yml`, as `docker compose stop raccoon` does for
 the clean stop.
+
+**Open pages.** A server set back to a release after v0.6.7 reloads the pages
+left open on the newer build by itself, as an update does. v0.6.7 and earlier
+releases do not say which page they serve, so a page left open, a table
+display included, keeps the newer build's code until someone reloads it by
+hand.
 
 ### Update notes
 
