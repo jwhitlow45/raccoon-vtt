@@ -16,6 +16,11 @@ import { NEAR_PX, PRESS_AGAIN_MS, secondTapReach, STAYING_KEYS } from "./pressAg
  * The map hears every press, since a pan or a pinch may start with one.
  * It asks `isEcho` whether that press's tap is meant for it.
  *
+ * One tap may do it alone. The map acts as the finger lifts, and the browser
+ * sends the mouse's events and the click only after that, to what stands
+ * there by then: a button of the card that very tap has opened. Those count
+ * for nothing where their press began on the map and something else came up.
+ *
  * It knows only what this finger or key pressed. A list that another device
  * changes, or whose rows change places under the keyboard's focus, has a
  * guard of its own besides (components/rowsInPlace.ts), and so has a control
@@ -197,10 +202,14 @@ function nearestTo(spot: Spot, seen: readonly Seen[], box?: Box): Seen | null {
   return nearest;
 }
 
+function isIn(el: PressEl, box: Box): boolean {
+  const is = el.getBoundingClientRect();
+  return is.left === box.left && is.top === box.top && is.right === box.right && is.bottom === box.bottom;
+}
+
 /** Whether what stood in a box is still there and takes a press. What fades out keeps its box and takes none. */
 function stillStands(el: PressEl, box: Box, seen: readonly Seen[], elementAt: ElementAt): boolean {
-  const is = el.getBoundingClientRect();
-  if (is.left !== box.left || is.top !== box.top || is.right !== box.right || is.bottom !== box.bottom) return false;
+  if (!isIn(el, box)) return false;
   return seen.some((at) => el.contains(elementAt(at.x, at.y)));
 }
 
@@ -258,6 +267,8 @@ export function refuseDoubleTaps(host: EventTarget = window, elementAt: ElementA
   let echoing = false;
   /** Set while a press is down that ends as it began, whatever goes meanwhile: one the map has heard, which would go on believing in a finger, or one on what is never refused. */
   let endsHeard = false;
+  /** What a finger's or a pen's press that began on the map found there, until its click. A mouse's click goes to what was under both its ends, so it never lands on what came up between them. */
+  let fromMap: Press | null = null;
   let refusedClickAt = Number.NEGATIVE_INFINITY;
   let refusedKey: string | null = null;
   quiets = [];
@@ -289,6 +300,15 @@ export function refuseDoubleTaps(host: EventTarget = window, elementAt: ElementA
     if (e.cancelable) e.preventDefault();
   };
 
+  /** Whether what follows a tap on the map has landed on something that came up meanwhile. A browser hands a tap that nearly meets a button on to that, which stood beside it all along. */
+  const cameUp = (target: PressEl | null): boolean => {
+    if (fromMap === null || isAlwaysPressed(target)) return false;
+    const control = controlOf(target);
+    if (control === null) return under(target).place !== fromMap.place;
+    const stood = fromMap.beside.get(control);
+    return stood === undefined || !isIn(control, stood.box);
+  };
+
   // Before the rest, which may refuse the press.
   for (const type of ["pointerdown", "pointerup", "click", "keydown", "keyup", "input", "popstate", "cancel"]) on(type, ownTask);
 
@@ -307,10 +327,12 @@ export function refuseDoubleTaps(host: EventTarget = window, elementAt: ElementA
     endsHeard = onMap || always;
     echoing = refused && onMap;
     refusing = refused && !echoing;
+    fromMap = null;
     if (echoing) echoes.add(event);
-    if (refusing) refuse(e);
-    if (refused) return;
-    last = pointed(target, { x, y }, near, e.timeStamp);
+    if (refusing) return refuse(e);
+    const press = pointed(target, { x, y }, near, e.timeStamp);
+    if (onMap && e.pointerType !== "mouse") fromMap = press;
+    if (!echoing) last = press;
   });
   on("pointerup", (event) => {
     const e = event as PointerLike;
@@ -334,10 +356,11 @@ export function refuseDoubleTaps(host: EventTarget = window, elementAt: ElementA
     if (refusing) refuse(event);
     else if (last?.spot) last = null;
     refusing = false;
+    fromMap = null;
   });
   for (const type of ["mousedown", "mouseup"]) {
     on(type, (e) => {
-      if (refusing) refuse(e);
+      if (refusing || cameUp(e.target as PressEl | null)) refuse(e);
     });
   }
   // Not prevented: the finger may be starting to scroll.
@@ -348,9 +371,12 @@ export function refuseDoubleTaps(host: EventTarget = window, elementAt: ElementA
   }
   on("click", (e) => {
     // A click by a key, a screen reader or the page's own code comes with no finger.
-    if (!refusing || (e as UIEvent).detail === 0) return;
-    refuse(e);
+    if ((e as UIEvent).detail === 0) return;
+    const refused = refusing || cameUp(e.target as PressEl | null);
     refusing = false;
+    fromMap = null;
+    if (!refused) return;
+    refuse(e);
     refusedClickAt = e.timeStamp;
   });
   on("dblclick", (e) => {

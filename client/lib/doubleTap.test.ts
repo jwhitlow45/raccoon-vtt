@@ -581,6 +581,107 @@ describe("the second tap of a double tap", () => {
   });
 });
 
+describe("one tap on the map", () => {
+  /** A tap whose finger comes down on `from` and lifts with the page having changed `meanwhile`. The mouse's events and the click go to `to`, as a browser sends them. What of those was heard. */
+  const tapThrough = (p: ReturnType<typeof page>, at: number, from: Box, to: Box, { pointerType = "touch", held = 40, meanwhile = () => {} } = {}) => {
+    const more = { pointerType };
+    assert.deepEqual([p.send("pointerdown", at, from, more), p.send("pointerup", at + held, from, more)], [true, true], "the map hears the finger come down and lift");
+    meanwhile();
+    return [p.send("mousedown", at + held + 1, to, more), p.send("mouseup", at + held + 1, to, more), p.send("click", at + held + 1, to, more)];
+  };
+  /** The map with a card that a tap has yet to open: `button` under the finger, and `far` 60 px to its right. */
+  const mapAndCard = () => {
+    const p = page();
+    const map = new Box(p.body, "[data-press-ground]");
+    const card = new Box(p.body, "div");
+    const button = new Box(card, "button");
+    const far = new Box(card, "button");
+    far.at = { x: 60, y: 0 };
+    card.gone = true;
+    p.now.under = map;
+    const opens = (under: Box = button) => () => {
+      card.gone = false;
+      p.now.under = under;
+    };
+    return { p, map, card, button, far, opens };
+  };
+  const [HEARD, REFUSED] = [[true, true, true], [false, false, false]];
+
+  for (const pointerType of ["touch", "pen"]) {
+    test(`by ${pointerType} presses nothing of what it opened under itself, a button or plain words, however long it was held`, () => {
+      for (const held of [40, 140, PRESS_AGAIN_MS + 200]) {
+        const { p, map, card, button, opens } = mapAndCard();
+        assert.deepEqual(tapThrough(p, 1000, map, button, { pointerType, held, meanwhile: opens() }), REFUSED);
+        assert.deepEqual(tapThrough(p, 5000, map, card, { pointerType, held }), REFUSED, "a dialog's own backdrop would close it");
+      }
+    });
+  }
+
+  test("clicks the map where nothing came up, and once it has, the next on the map too", () => {
+    const { p, map, button, opens } = mapAndCard();
+    assert.deepEqual(tapThrough(p, 1000, map, map), HEARD);
+    assert.deepEqual(tapThrough(p, 3000, map, button, { meanwhile: opens() }), REFUSED);
+    p.now.under = map;
+    assert.deepEqual(tapThrough(p, 5000, map, map), HEARD);
+  });
+
+  test("leaves the next press on what it opened alone: at once a button's height away, and in its own spot once a double tap is over", () => {
+    const { p, map, button, far, opens } = mapAndCard();
+    tapThrough(p, 1000, map, button, { meanwhile: opens() });
+    p.now.under = far;
+    assert.equal(p.tap(1300, { x: 60 }), true, "aimed at another button");
+    p.now.under = button;
+    assert.equal(p.tap(1400 + PRESS_AGAIN_MS), true);
+    const again = mapAndCard();
+    tapThrough(again.p, 1000, again.map, again.button, { meanwhile: again.opens() });
+    assert.equal(again.p.tap(1300), false, "a double tap's second half");
+    assert.equal(again.p.tap(1041 + PRESS_AGAIN_MS), true);
+  });
+
+  test("presses a button that stood beside it all along, which a phone hands a near miss to, and not one that moved there", () => {
+    for (const [moves, heard] of [[false, HEARD], [true, REFUSED]] as const) {
+      const { p, map } = mapAndCard();
+      const beside = new Box(p.body, "button");
+      beside.at = { x: 36, y: 0 };
+      const meanwhile = () => void (moves && (beside.at = { x: 0, y: 0 }));
+      assert.deepEqual(tapThrough(p, 1000, map, beside, { meanwhile }), heard);
+    }
+  });
+
+  test("keeps nothing from a mouse, whose click goes to what holds both its ends, from keys, or from what always takes a press", () => {
+    const { p, map, button, opens } = mapAndCard();
+    assert.deepEqual(tapThrough(p, 1000, map, p.body, { pointerType: "mouse", meanwhile: opens() }), HEARD);
+    const keys = mapAndCard();
+    keys.p.send("pointerdown", 1000, keys.map, { pointerType: "touch" });
+    keys.p.send("pointerup", 1040, keys.map, { pointerType: "touch" });
+    keys.opens()();
+    assert.equal(keys.p.send("click", 1041, keys.button, { detail: 0 }), true, "Enter, a screen reader or the page itself");
+    assert.equal(keys.p.send("click", 1042, keys.button, {}), false, "the finger's own comes after it all the same");
+    const { p: q, map: ground } = mapAndCard();
+    const always = new Box(q.body, "button [data-press-always]");
+    always.gone = true;
+    assert.deepEqual(tapThrough(q, 1000, ground, always, { meanwhile: () => void (always.gone = false) }), HEARD);
+  });
+
+  test("is told by its first finger: a second one that comes down or lifts on the card changes nothing", () => {
+    const { p, map, button, far, opens } = mapAndCard();
+    const second = { pointerType: "touch", isPrimary: false };
+    p.send("pointerdown", 1000, map, { pointerType: "touch" });
+    p.send("pointerdown", 1010, far, second);
+    p.send("pointerup", 1040, map, { pointerType: "touch" });
+    opens()();
+    p.send("pointerup", 1050, far, second);
+    assert.equal(p.send("click", 1060, button, {}), false);
+  });
+
+  test("that the browser took to scroll sends no click, and the next is its own", () => {
+    const { p, map, button } = mapAndCard();
+    p.send("pointerdown", 1000, map, { pointerType: "touch" });
+    p.send("pointercancel", 1040, map, { pointerType: "touch" });
+    assert.equal(p.send("click", 1500, button, {}), true);
+  });
+});
+
 describe("the press after one held", () => {
   for (const pointerType of ["touch", "mouse"]) {
     test(`half a second by ${pointerType} counts at once in what the hold opened, and after a shorter one it does not`, () => {
