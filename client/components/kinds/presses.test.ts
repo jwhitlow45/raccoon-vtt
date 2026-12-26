@@ -3,11 +3,12 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import type { ReactNode } from "react";
 
-/* What a press on a control that is off tells its list, and what a Step's field tells the form around it. */
+/* What a press on a control that is off tells its list, what a question says whose deed is off, and what a Step's field tells the form around it. */
 
 const { createElement: h } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { Act, Step } = await import("./index.ts");
+const { Act, RemoveDialog, RemoveStep, Step } = await import("./index.ts");
+const { PRESS_AGAIN_MS } = await import("../../lib/pressAgain.ts");
 const { marks } = await import("./Type.tsx");
 const { LOOKS } = await import("./look.ts");
 
@@ -53,6 +54,59 @@ test("an Act that is on, busy or disabled has no reason to tell", async () => {
     const root = await drawn(h(Act, { ...own, onWhy: () => told.push("why"), onClick: () => told.push("done"), children: "Use" }));
     await pointer(root.querySelector("button")!);
     assert.deepEqual(told, expected, JSON.stringify(own));
+  }
+});
+
+test("a question whose deed is off shows the reason and stands, its red button keeps the focus and does nothing, and once the reason is gone that waits to be read again", async () => {
+  // The clock a press is judged by.
+  const now = performance.now.bind(performance);
+  let ahead = 0;
+  performance.now = () => now() + ahead;
+  ended.push(() => void (performance.now = now));
+  const later = () => void (ahead += PRESS_AGAIN_MS + 1);
+  const WHY = "Connect to use history.";
+  for (const [name, question] of [
+    ["step", (own: object) => h(RemoveStep, { about: "step 7", lost: "The game stays as it is.", onLeave() {}, onRemove() {}, children: "Discard step", ...own })],
+    ["dialog", (own: object) => h(RemoveDialog, { about: "step 7", title: "Discard this step?", lost: "The game stays as it is.", onLeave() {}, onRemove() {}, children: "Discard step", ...own })],
+  ] as const) {
+    const did: string[] = [];
+    const at = place();
+    const root = createRoot(at.root as never);
+    ended.push(() => {
+      root.unmount();
+      at.remove();
+    });
+    const draw = async (why?: string) => {
+      root.render(question({ why, onLeave: () => did.push("left"), onRemove: () => did.push("done") }));
+      await settled();
+    };
+    const button = (words: string) => page.querySelectorAll("button").findLast((b) => b.textContent.startsWith(words))!;
+    const shown = () => page.querySelectorAll("p").filter((p) => p.textContent === WHY).length;
+    const tap = () => pointer(button("Discard step"), { at: performance.now() });
+
+    await draw();
+    assert.equal(shown(), 0, name);
+    const red = button("Discard step");
+    later();
+    await draw(WHY);
+    assert.equal(shown(), 1, `${name}: the reason can be seen`);
+    assert.ok(button("Discard step") === red, `${name}: the same button, now off`);
+    assert.equal(red.getAttribute("aria-disabled"), "true", name);
+    later();
+    await tap();
+    assertFocus(red, name);
+    await press("Enter");
+    assert.deepEqual(did, [], `${name}: off, it does nothing and the question stands`);
+    await pointer(button("Cancel"), { at: performance.now() });
+    assert.deepEqual(did.splice(0), ["left"], `${name}: the way out stays`);
+
+    await draw();
+    assert.equal(shown(), 0, name);
+    await tap();
+    assert.deepEqual(did, [], `${name}: the button has moved as the reason went`);
+    later();
+    await tap();
+    assert.deepEqual(did, ["done"], name);
   }
 });
 

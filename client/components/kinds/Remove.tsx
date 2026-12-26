@@ -9,7 +9,7 @@ import { useEscapeStep } from "../useEscapeStep.ts";
 import { ActionRow } from "./ActionRow.tsx";
 import { Leave } from "./Actions.tsx";
 import { aboutOf, asked, asQuestion, opensStep } from "./asking.ts";
-import { Press, Sign, type Busy, type Face, type OwnProps } from "./Press.tsx";
+import { Press, Sign, type Busy, type Face, type OwnProps, type Why } from "./Press.tsx";
 import { SIGNS, type RemoveSign } from "./signs.ts";
 import { useAsking } from "./useAsking.ts";
 
@@ -151,8 +151,14 @@ export function wordsOf(said: ReactNode): string | null {
   return typeof said === "string" ? said : null;
 }
 
-/** What asks before a loss: what the question is about (aboutOf), its words that stand `beside` it, as what is lost does on the line over it, the deed in its own words ("Delete scene"), and the way out. */
-export type Asks = Busy & { about: string; beside?: string; children: string; sign?: RemoveSign; leave?: string; onLeave(): void; onRemove(): void };
+/**
+ * What asks before a loss: what the question is about (aboutOf), its words
+ * that stand `beside` it, as what is lost does on the line over it, the deed
+ * in its own words ("Delete scene"), and the way out. `why` is why the deed
+ * can't be done for now, as while the connection is down. The question then
+ * stands with its red button off and shows the reason over the two buttons.
+ */
+export type Asks = Busy & Why & { about: string; beside?: string; children: string; sign?: RemoveSign; leave?: string; onLeave(): void; onRemove(): void };
 
 /**
  * Ends a question whose answer would take something else by now, where its
@@ -175,8 +181,8 @@ export function useEndsUnseen(props: Asks, words: () => string): void {
   });
 }
 
-/** The two buttons of a question that stands in other words than its own, as an editor's "Throw away your changes?" does. It ends as every question does (useEndsUnseen). */
-export function AskRow(props: Asks) {
+/** The two buttons of a question that stands in other words than its own, as an editor's "Throw away your changes?" does. It ends as every question does (useEndsUnseen). It has no line for a `why`: it shares the editor's own foot. */
+export function AskRow(props: Asks & { why?: undefined }) {
   useEndsUnseen(props, () => "");
   return <Answers {...props} />;
 }
@@ -226,42 +232,46 @@ function useQuietAfter(deed: RefObject<HTMLElement | null>, overPage: boolean, b
   }, [deed, overPage, answered]);
 }
 
-/** Cancel, then the deed, in red and as wide as its words. The deed takes no tap for the first half second, in case the question opened under a finger that taps twice, nor for half a second after what it is about has changed, as nobody has read the new question yet. It stays as it is through that, with the focus and what was typed around it. Over the page, `overPage` is set once the dialog's own way out has answered it. */
+/** Cancel, then the deed, in red and as wide as its words. The deed takes no tap for the first half second, in case the question opened under a finger that taps twice, nor for half a second after what it is about has changed, as nobody has read the new question yet, or after a `why` has gone, which moves it. It stays as it is through that, with the focus and what was typed around it. Over the page, `overPage` is set once the dialog's own way out has answered it. */
 export function Answers(props: Asks & { overPage?: RefObject<boolean> }) {
-  const { about, beside, children, sign = "bin", leave = "Cancel", onLeave, onRemove, busy, busyWords } = props;
-  const answers = useAnswersOnceRead(aboutOf(about, beside, children));
+  const { about, beside, children, sign = "bin", leave = "Cancel", onLeave, onRemove, why, busy, busyWords } = props;
+  const answers = useAnswersOnceRead(aboutOf(about, beside, children, why));
   const deed = useRef<HTMLButtonElement>(null);
   useEscapeStep(deed, busy ? null : "asks", onLeave);
   const here = useRef(false);
   const answered = props.overPage ?? here;
   useQuietAfter(deed, props.overPage !== undefined, busy, answered);
   return (
-    <ActionRow
-      leave={
-        <Leave
-          onClick={() => {
-            answered.current = true;
-            onLeave();
-          }}
-          disabled={busy}
-        >
-          {leave}
-        </Leave>
-      }
-      deed={
-        <Press
-          ref={deed}
-          kind="remove"
-          face={{ before: <Sign name={SIGNS[sign]} />, words: children }}
-          busy={busy}
-          busyWords={busyWords}
-          onClick={(e) => {
-            if (!answers(e.timeStamp)) return;
-            answered.current = true;
-            onRemove();
-          }}
-        />
-      }
-    />
+    <>
+      {why === undefined ? null : <p style={{ flex: "1 0 100%", margin: 0, fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.textMuted, overflowWrap: "break-word" }}>{why}</p>}
+      <ActionRow
+        leave={
+          <Leave
+            onClick={() => {
+              answered.current = true;
+              onLeave();
+            }}
+            disabled={busy}
+          >
+            {leave}
+          </Leave>
+        }
+        deed={
+          <Press
+            ref={deed}
+            kind="remove"
+            face={{ before: <Sign name={SIGNS[sign]} />, words: children }}
+            why={why}
+            busy={busy}
+            busyWords={busyWords}
+            onClick={(e) => {
+              if (!answers(e.timeStamp)) return;
+              answered.current = true;
+              onRemove();
+            }}
+          />
+        }
+      />
+    </>
   );
 }
