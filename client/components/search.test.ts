@@ -4,12 +4,10 @@ import { describe, test } from "node:test";
 
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { Group, Section } = await import("./Panel.tsx");
-const { Switch } = await import("./Switch.tsx");
+const { Section } = await import("./Panel.tsx");
+const { Act, ChooseOne, Fold, TurnOn } = await import("./kinds/index.ts");
 const { Checkbox } = await import("./Checkbox.tsx");
-const { Segmented } = await import("./Segmented.tsx");
 const { RadioCards } = await import("./RadioCards.tsx");
-const { Button } = await import("./Button.tsx");
 const { Field, FieldRow, Input, Select, TextArea } = await import("./Field.tsx");
 const ui = await import("../features/tokens/ui.tsx");
 const { ConfirmAction } = await import("../features/dm/controls.tsx");
@@ -37,17 +35,12 @@ const draw = (el: Parameters<typeof renderToStaticMarkup>[0]) => renderToStaticM
 const noop = () => {};
 
 describe("the kit's anchors for the room search", () => {
-  test("a folding group: on its header's heading, which holds the fold, and takes no focus of its own", () => {
-    const markup = draw(createElement(Group, { label: "Sounds", open: false, onToggle: noop, search: ID }, "inside"));
+  test("a fold: on its line's heading, which holds the button, and takes no focus of its own", () => {
+    const markup = draw(createElement(Fold, { title: "Sounds", open: false, onToggle: noop, search: ID, children: "inside" }));
     const tag = anchored(markup);
     assert.match(tag, /^<h3/);
     assert.doesNotMatch(tag, /tabindex/);
     assert.match(markup, /data-search="[^"]*"[^>]*><button[^>]*aria-expanded="false"/, "the fold is the heading's control, which the search focuses");
-  });
-
-  test("a group that never folds: its heading takes focus from script", () => {
-    const tag = anchored(draw(createElement(Group, { label: "Join requests", search: ID }, "inside")));
-    assert.match(tag, /^<h3[^>]*tabindex="-1"/);
   });
 
   test("a section: on its label's heading, its fold's or one that takes focus from script", () => {
@@ -61,7 +54,7 @@ describe("the kit's anchors for the room search", () => {
   });
 
   test("a switch: on its own button", () => {
-    assert.match(anchored(draw(createElement(Switch, { label: "Turn sound", checked: false, onChange: noop, search: ID }))), /^<button[^>]*role="switch"/);
+    assert.match(anchored(draw(createElement(TurnOn, { on: false, onChange: noop, search: ID, children: "Turn sound" }))), /^<button[^>]*role="switch"/);
   });
 
   test("a checkbox: on its whole row, which holds the box", () => {
@@ -71,12 +64,11 @@ describe("the kit's anchors for the room search", () => {
   });
 
   test("a choice: on its radio group", () => {
-    const options = [
+    const choices = [
       { value: "a", label: "A" },
       { value: "b", label: "B" },
     ];
-    assert.match(anchored(draw(createElement(Segmented, { label: "Theme", value: "a", options, onChange: noop, search: ID }))), /^<div[^>]*role="radiogroup"/);
-    assert.match(anchored(draw(createElement(Segmented, { label: "Theme", value: "a", options, even: true, description: "why", onChange: noop, search: ID }))), /^<div[^>]*role="radiogroup"/);
+    assert.match(anchored(draw(createElement(ChooseOne<string>, { label: "Theme", value: "a", choices, onChange: noop, search: ID }))), /^<div[^>]*role="radiogroup"/);
   });
 
   test("cards: on their fieldset, or their radio group", () => {
@@ -89,8 +81,8 @@ describe("the kit's anchors for the room search", () => {
   });
 
   test("a button: on the button, an icon alone included", () => {
-    assert.match(anchored(draw(createElement(Button, { search: ID }, "Add a TV"))), /^<button/);
-    assert.match(anchored(draw(createElement(Button, { search: ID, icon: "more", iconOnly: "always", "aria-label": "More" }))), /^<button/);
+    assert.match(anchored(draw(createElement(Act, { search: ID, children: "Add a TV" }))), /^<button/);
+    assert.match(anchored(draw(createElement(Act, { search: ID, alone: "bare", icon: "retry", children: "Load again" }))), /^<button/);
   });
 
   test("fields: on the control, or a labeled field's and a row's whole box", () => {
@@ -120,12 +112,11 @@ describe("the kit's anchors for the room search", () => {
 
   test("without an id, none of them draws an anchor", () => {
     const markup = [
-      draw(createElement(Group, { label: "Sounds", open: true, onToggle: noop }, "inside")),
-      draw(createElement(Group, { label: "Join requests" }, "inside")),
+      draw(createElement(Fold, { title: "Sounds", open: true, onToggle: noop, children: "inside" })),
       draw(createElement(Section, { label: "Combat", children: "inside" })),
-      draw(createElement(Switch, { label: "Turn sound", checked: false, onChange: noop })),
+      draw(createElement(TurnOn, { on: false, onChange: noop, children: "Turn sound" })),
       draw(createElement(Checkbox, { label: "Include sounds", checked: true, onChange: noop })),
-      draw(createElement(Button, null, "Add a TV")),
+      draw(createElement(Act, { children: "Add a TV" })),
       draw(createElement(Field, { label: "Password" })),
       draw(createElement(ui.NumberField, { label: "AC", value: 15, min: 0, max: 99, onCommit: noop })),
     ].join("");

@@ -2,6 +2,7 @@ import { Children, isValidElement, useId, type CSSProperties, type ReactNode, ty
 import { MARK_RING } from "../lib/memberColor.ts";
 import { theme } from "../lib/theme.ts";
 import { Icon } from "./Icon.tsx";
+import { SIGNS } from "./kinds/signs.ts";
 import { ACCENT_EDGE } from "./looks.ts";
 
 /**
@@ -232,12 +233,11 @@ export function RowList(props: { label?: string; children: ReactNode }) {
 
 /**
  * The end of a row that unfolds what is under it: one chevron, muted, at
- * `md`, pointing down while open and right while folded, so every such row
- * draws the same one (docs/design/design-v1-look-pass-2.md 2.5). Decoration only:
- * the row's `aria-expanded` says the state.
+ * `md`, pointing down while folded and up while open, as an Open's does.
+ * Decoration only: the row's `aria-expanded` says the state.
  */
 export function RowChevron(props: { open: boolean }) {
-  return <Icon name={props.open ? "chevronDown" : "chevronRight"} size="md" style={{ color: theme.color.textMuted }} />;
+  return <Icon name={props.open ? SIGNS.opened : SIGNS.opens} size="md" style={{ color: theme.color.textMuted }} />;
 }
 
 /** A row's leading dot, in a member's color, with the ring every such mark wears (lib/memberColor.ts). */

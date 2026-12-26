@@ -204,7 +204,7 @@ function conditionsIn(scope: Locator): Locator {
 function focusedOn(page: Page): Promise<string> {
   return page.evaluate(() => {
     const a = (globalThis as unknown as { document: { activeElement: { tagName: string; textContent: string | null; hasAttribute(n: string): boolean; getAttribute(n: string): string | null } | null } }).document.activeElement;
-    const folds = a?.hasAttribute("data-group-fold") || a?.getAttribute("data-kind") === "openLine";
+    const folds = a?.getAttribute("data-kind") === "openLine";
     return !a || a.tagName === "BODY" ? "the page" : `${folds ? "fold " : ""}${(a.getAttribute("aria-label") ?? a.textContent ?? "").trim()}`;
   });
 }

@@ -126,7 +126,7 @@ describe("a row's options for lists of actions (docs/design/design-v1-look-pass-
     assert.doesNotMatch(idle, /aria-busy/);
   });
 
-  test("RowChevron is decoration, muted, and points down while open and right while folded", () => {
+  test("RowChevron is decoration, muted, and points down while folded and up while open", () => {
     const open = renderToStaticMarkup(createElement(RowChevron, { open: true }));
     const folded = renderToStaticMarkup(createElement(RowChevron, { open: false }));
     for (const out of [open, folded]) {
@@ -134,8 +134,8 @@ describe("a row's options for lists of actions (docs/design/design-v1-look-pass-
       assert.match(out, /width="20"/, "md, as every unfolding row draws it");
     }
     assert.notEqual(open, folded);
-    const chevron = (name: "chevronDown" | "chevronRight") => renderToStaticMarkup(createElement(Icon, { name, size: "md", style: { color: theme.color.textMuted } }));
-    assert.equal(open, chevron("chevronDown"));
-    assert.equal(folded, chevron("chevronRight"));
+    const chevron = (name: "chevronDown" | "chevronUp") => renderToStaticMarkup(createElement(Icon, { name, size: "md", style: { color: theme.color.textMuted } }));
+    assert.equal(open, chevron("chevronUp"));
+    assert.equal(folded, chevron("chevronDown"));
   });
 });

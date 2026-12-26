@@ -1,12 +1,12 @@
 import type { ReactNode } from "react";
-import { GROUP_FOLD, InGroup } from "../../components/Panel.tsx";
+import { InGroup } from "../../components/Panel.tsx";
 import { Fold } from "../../components/kinds/index.ts";
 import type { OwnIcon } from "../../components/kinds/signs.ts";
 import { GAPS } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 
 /** A fold's own line, in the box of its group (components/Panel.tsx GROUP_BOX): where focus goes once a press in the fold took its button away. */
-export const FOLD_LINE = `${GROUP_FOLD}, [data-kind="openLine"]`;
+export const FOLD_LINE = '[data-kind="openLine"]';
 
 /**
  * One of the folds of a creature's panel or page. Its sections part by space

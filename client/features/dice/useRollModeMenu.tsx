@@ -439,7 +439,7 @@ export function useRollModeMenu(options: UseRollModeMenuOptions): RollModeMenuBi
     if (latest.current.fallbackFocus) return latest.current.fallbackFocus();
     const group = sourceGroup.current;
     const parent = group?.isConnected ? group : sourceRoot.current;
-    return parent?.isConnected ? parent.querySelector<HTMLElement>("button[data-group-fold], button:not([disabled]), [tabindex='0']") : null;
+    return parent?.isConnected ? parent.querySelector<HTMLElement>("button:not([disabled]), [tabindex='0']") : null;
   } });
   const current = useRef(handle);
   current.current = handle;

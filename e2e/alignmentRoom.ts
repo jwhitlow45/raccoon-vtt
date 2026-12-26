@@ -3887,12 +3887,10 @@ async function groupOverflowLines(root: Locator, at: string, screen: string): Pr
 
 
 /**
- * The names of a panel's groups that sit in no other group at one left edge,
- * within 1 px, and their chevrons and icons likewise where drawn
+ * The names of a panel's folds (client/components/kinds/Parts.tsx Fold) at one
+ * left edge, within 1 px, and their arrows at another
  * (docs/design/design-v1-panel-groups.md 11). measureAlignment measures each
- * row apart, so a group that lost its lead's space (Join requests' name sat
- * 24 px left of its folding peers') passed it. Every group is found by its
- * name's mark, since a group with no fold has no button to find it by.
+ * row apart, so it passes one that stands in from its peers.
  */
 async function groupNameEdges(root: Locator, at: string, screen: string): Promise<string[]> {
   const found = await root.evaluate((rootEl) => {
@@ -3905,26 +3903,8 @@ async function groupNameEdges(root: Locator, at: string, screen: string): Promis
       getBoundingClientRect(): { left: number; width: number; height: number };
     };
     const top = rootEl as unknown as El;
-    const groups = Array.from(top.querySelectorAll("[data-panel-group]")).filter((g) => {
-      const outer = g.parentElement?.closest("[data-panel-group]") ?? null;
-      return outer === null || outer === top.closest("[data-panel-group]");
-    });
     const drawn = (el: El | null) => el !== null && el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0;
     const edges: { kind: string; label: string; left: number }[] = [];
-    for (const group of groups) {
-      const name = Array.from(group.querySelectorAll("[data-group-name]")).find((n) => n.closest("[data-panel-group]") === group) ?? null;
-      if (!name || !drawn(name)) continue;
-      const label = (name.textContent ?? "").trim();
-      edges.push({ kind: "name", label, left: name.getBoundingClientRect().left });
-      // The lead is the first column of the header's grid: a chevron, a reserved space or an icon.
-      const head = name.parentElement?.parentElement ?? null;
-      const lead = head && head.querySelector(":scope > span:first-child") !== name.parentElement ? head.querySelector(":scope > span:first-child") : null;
-      const first = lead?.querySelector(":scope > *") ?? null;
-      if (first && drawn(first)) edges.push({ kind: "lead", label, left: first.getBoundingClientRect().left });
-      const icon = Array.from(group.querySelectorAll("[data-group-icon]")).find((n) => n.closest("[data-panel-group]") === group) ?? null;
-      if (icon && drawn(icon)) edges.push({ kind: "icon", label, left: icon.getBoundingClientRect().left });
-    }
-    // The parts that fold in the new look (client/components/kinds/Parts.tsx Fold) have their name at the same edge, and their arrows at another.
     for (const fold of Array.from(top.querySelectorAll('button[data-kind="openLine"]'))) {
       const name = fold.querySelector("[data-words]");
       const arrow = fold.querySelector(":scope > svg:last-child");
@@ -8564,10 +8544,10 @@ async function forgetFolds(page: Page): Promise<void> {
 
 /** Taps every fold of a panel's groups until each is `open`, as the DM's own taps would. */
 async function setFolds(panel: Locator, open: boolean, skip: readonly string[] = []): Promise<void> {
-  const folds = panel.locator('[data-group-fold], button[data-kind="openLine"]');
+  const folds = panel.locator('button[data-kind="openLine"]');
   for (let i = 0; i < (await folds.count()); i++) {
     const fold = folds.nth(i);
-    const name = ((await fold.locator("[data-group-name], [data-words]").first().textContent()) ?? "").trim();
+    const name = ((await fold.locator("[data-words]").first().textContent()) ?? "").trim();
     if (skip.includes(name) || !(await fold.isVisible())) continue;
     if ((await fold.getAttribute("aria-expanded")) !== String(open)) await fold.click();
   }

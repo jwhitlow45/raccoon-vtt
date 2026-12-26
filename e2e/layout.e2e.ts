@@ -3295,7 +3295,7 @@ describe("raccoon-vtt: the moves in the DM panel, Scenes, Members, Characters an
           .filter((section) => partAround(section) === panelPart)
           .map((section) => {
             const heading = headingOf(section);
-            const name = heading?.querySelectorAll("[data-words], [data-group-fold] span[id], span[id]")[0];
+            const name = heading?.querySelectorAll("[data-words], span[id]")[0];
             return (name ?? heading)?.textContent?.trim() ?? "";
           })
           .filter((label) => label !== "");

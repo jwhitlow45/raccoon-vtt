@@ -28,11 +28,11 @@ export async function foldValue(fold: Locator): Promise<string> {
   return ((await fold.locator("[data-words]").allTextContents())[1] ?? "").trim();
 }
 
-/** Every part of a panel or a page that is shut, in either look. */
-export const SHUT = 'button[data-group-fold][aria-expanded="false"], button[data-kind="openLine"][aria-expanded="false"]';
+/** Every part of a panel or a page that is shut. */
+export const SHUT = 'button[data-kind="openLine"][aria-expanded="false"]';
 
 /**
- * Opens a panel's group (components/Panel.tsx Group) by its fold's name, as
+ * Opens a panel's group (components/kinds Fold) by its fold's name, as
  * the viewer's own tap would, where it starts folded: the Token panel's
  * Image, Notes and Position, or a group on a surface whose setup folds on a
  * phone. Only for a tap the test stands in for. A group a request, a paste,
