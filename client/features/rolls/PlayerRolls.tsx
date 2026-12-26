@@ -754,7 +754,8 @@ export function RollCard(props: {
         style={{
           display: "flex",
           alignItems: "flex-start",
-          gap: theme.space(2),
+          // Later's tap area starts before its word, by less than this, so it never covers the question's end.
+          gap: theme.space(4),
           // At the foot it reaches over the card's top padding, taken back from its margin, so the grabber drawn there is on the grab area, stuck or not. Its content stands the grabber's room under the card's top edge, as a sheet header's buttons do.
           ...(props.sheet ? { ...GRAB_STYLE, position: "relative", margin: `-${theme.space(4)}px 0 0`, padding: `${headerPad}px 0 0` } : null),
           ...(sticks
@@ -1135,6 +1136,9 @@ function CreatureAnswer(props: {
     props.onEngage();
   };
 
+  // Outside the form that rolls, where Enter on a pick would roll.
+  const modes = <ChooseOne label={props.several ? `Advantage or Disadvantage for ${name}` : "Advantage or Disadvantage"} choices={ADV_OR_DIS} value={inputs.pressed} disabled={busy !== null} onChange={(pressed) => setInput({ pressed })} onClear={() => setInput({ pressed: null })} />;
+
   return (
     <div
       ref={answerRoot}
@@ -1220,10 +1224,12 @@ function CreatureAnswer(props: {
                  * What the player adds, then Roll. A column too narrow for all
                  * of it gives Roll a line of its own, and a field that has no
                  * room beside Adv and Dis goes under them with its label.
+                 * With a bonus to type as well, the two fields come first and
+                 * Roll shares a line with Adv and Dis, a row less on a phone:
+                 * at 200% the card stood over the top bars with it.
                  */}
                 <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2) }}>
-                  {/* Outside the form, where Enter on a pick would roll. */}
-                  <ChooseOne label={props.several ? `Advantage or Disadvantage for ${name}` : "Advantage or Disadvantage"} choices={ADV_OR_DIS} value={inputs.pressed} disabled={busy !== null} onChange={(pressed) => setInput({ pressed })} onClear={() => setInput({ pressed: null })} />
+                  {fields.bonus ? null : modes}
                   {fields.bonus ? (
                     <Labeled id={bonusId} label="Your bonus" width={NUMBER_WIDTH}>
                       <TypeAlone
@@ -1258,13 +1264,14 @@ function CreatureAnswer(props: {
                       onChange={(e) => setInput({ extra: e.target.value })}
                     />
                   </Labeled>
+                  {fields.bonus ? modes : null}
                   <form
                     id={formId}
                     onSubmit={(e) => {
                       e.preventDefault();
                       tapRoll();
                     }}
-                    style={{ flex: `1 1 max(${ROLL_WIDTH}px, (${ONE_LINE}px - 100%) * 999)`, maxWidth: "100%", minWidth: 0 }}
+                    style={{ flex: fields.bonus ? "1 1 auto" : `1 1 max(${ROLL_WIDTH}px, (${ONE_LINE}px - 100%) * 999)`, maxWidth: "100%", minWidth: 0 }}
                   >
                     <ActionRow
                       main={
