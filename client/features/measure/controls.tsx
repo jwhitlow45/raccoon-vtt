@@ -17,11 +17,10 @@ import {
   type Ref,
 } from "react";
 import { measureLabel } from "../../canvas/measureText.ts";
-import { Input } from "../../components/Field.tsx";
 import { useHeld } from "../../components/Held.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { Loading } from "../../components/Loading.tsx";
-import { Open } from "../../components/kinds/index.ts";
+import { Open, TypeAlone } from "../../components/kinds/index.ts";
 import { framed, optionLook, RADIO_COVER, wear } from "../../components/kinds/look.ts";
 import { SIGNS } from "../../components/kinds/signs.ts";
 import { MeasuringContext } from "../../components/measuring.ts";
@@ -1365,7 +1364,7 @@ export function OptInput(props: {
   const inRow = place?.at === "row" && place.width !== undefined ? place.width : width;
   const { placeholder, short } = props;
   const field = (
-    <Input
+    <TypeAlone
       ref={props.ref}
       type="text"
       aria-label={props.label}
@@ -1385,8 +1384,7 @@ export function OptInput(props: {
         if (e.key === "ArrowDown") props.onReopen?.();
       }}
       onPointerDown={props.onReopen}
-      style={{ flex: "none", boxSizing: "border-box", width: inPopover(place) ? "100%" : inRow }}
     />
   );
-  return inPopover(place) ? <Labelled label={props.label}>{field}</Labelled> : field;
+  return inPopover(place) ? <Labelled label={props.label}>{field}</Labelled> : <div style={{ flex: "none", width: inRow }}>{field}</div>;
 }

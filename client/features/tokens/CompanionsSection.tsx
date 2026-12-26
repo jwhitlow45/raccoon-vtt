@@ -5,8 +5,8 @@ import { hpSettingIdle } from "#shared/dmCharacters.ts";
 import { playersToken } from "#shared/project.ts";
 import { SIX_SIZES } from "#shared/rules/resize.ts";
 import type { ClientOp, TokenPatch } from "#shared/protocol.ts";
-import { ErrorText, Input } from "../../components/Field.tsx";
-import { Act, ActionRow, Acts, Add, ChooseOne, Go, GoRow, Leave, Line, Main } from "../../components/kinds/index.ts";
+import { ErrorText } from "../../components/Field.tsx";
+import { Act, ActionRow, Acts, Add, ChooseOne, Go, GoRow, Leave, Line, Main, TypeAlone } from "../../components/kinds/index.ts";
 import { Spinner } from "../../components/Loading.tsx";
 import { GROUP_BOX, Help } from "../../components/Panel.tsx";
 import { useSwapGuard } from "../../components/swapGuard.ts";
@@ -345,7 +345,7 @@ export function CompanionForm(props: {
     // One column no wider than the pane, so a long turn label shortens its Select rather than widening the form, and a character's long unbroken name wraps in the lines that name it.
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2), fontSize: theme.font.body14, overflowWrap: "anywhere" }}>
       <FieldRow label="Name" fill>
-        <Input aria-label="Name" value={draft.name} maxLength={80} error={error !== null && !draft.name.trim()} onChange={(e) => set({ name: e.target.value })} style={{ flex: 1 }} />
+        <TypeAlone aria-label="Name" value={draft.name} maxLength={80} error={error !== null && !draft.name.trim()} onChange={(e) => set({ name: e.target.value })} />
       </FieldRow>
       <FieldRow label="It is" fixed>
         <ChooseOne<CompanionWhat> label="What it is" value={draft.what} choices={WHAT_OPTIONS} onChange={(what) => set({ what })} />

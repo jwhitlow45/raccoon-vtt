@@ -3,8 +3,7 @@ import type { PartyGroup } from "#shared/model.ts";
 import { LIMITS } from "#shared/limits.ts";
 import { MAX_PARTY_GROUPS } from "#shared/protocol.ts";
 import { MAX_LEVEL, MIN_LEVEL } from "#shared/srd/xp-budget.ts";
-import { Select } from "../../components/Field.tsx";
-import { aboutOf, Act, Acts, Add, Line, Part, Remove, Step, Together } from "../../components/kinds/index.ts";
+import { aboutOf, Act, Acts, Add, ChooseLong, Line, Part, Remove, Step, Together } from "../../components/kinds/index.ts";
 import { useGoneFocus } from "../../components/movedFocus.ts";
 import { Help } from "../../components/Panel.tsx";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
@@ -82,21 +81,20 @@ export function PartyEditor(props: { party: PartyGroup[] | null; roomParty: Retu
               {/* The level and its Remove wrap together, so on a narrow column Remove never stands alone under them. */}
               <div style={{ marginInlineStart: "auto", minWidth: 0 }}>
                 <Line>
-                  <Select
+                  <ChooseLong
                     aria-label="Their level"
                     value={String(g.level)}
                     onChange={(e) => {
                       const level = Number(e.target.value);
                       change(id, (groups, at) => setGroup(groups, at, { ...groups[at]!, level }, LIMITS.charactersPerRoom));
                     }}
-                    style={{ flex: "0 1 auto", minWidth: 0 }}
                   >
                     {LEVEL_OPTIONS.map((o) => (
                       <option key={o.value} value={o.value}>
                         {o.label}
                       </option>
                     ))}
-                  </Select>
+                  </ChooseLong>
                   <Remove
                     about={aboutOf(id, g)}
                     alone

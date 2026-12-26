@@ -2,7 +2,7 @@ import { useId, useMemo, useState, type ReactNode } from "react";
 import { SIZE_CELLS, type Character, type CreatureSize, type Member, type RoomState } from "#shared/model.ts";
 import { playsAlone } from "#shared/permissions.ts";
 import type { ActorPatch, CharacterPatch } from "#shared/protocol.ts";
-import { FieldRow, Select } from "../../components/Field.tsx";
+import { FieldRow } from "../../components/Field.tsx";
 import { Act, TickBox, TurnOn } from "../../components/kinds/index.ts";
 import { Help, Note, Section } from "../../components/Panel.tsx";
 import { usePressInPlace } from "../../components/pressInPlace.ts";
@@ -46,7 +46,7 @@ import { SETUP_MARK, SetupGroup, useSetupSteps } from "./SetupGroup.tsx";
 import { setupOpen } from "./setupSteps.ts";
 import { vitals } from "./statSummary.ts";
 import { CardNotesField, SheetUrlField, StatsFields } from "./StatsSection.tsx";
-import { NumberField, TextField } from "./ui.tsx";
+import { NumberField, Select, TextField } from "./ui.tsx";
 import { useFold } from "./useFold.ts";
 import { characterUsesWords } from "./usesWords.ts";
 import type { PanelClose } from "../panels.ts";
@@ -232,13 +232,7 @@ export function CharacterPage(props: { character: Character; close: PanelClose; 
             ) : null}
             {access.dm ? (
               <FieldRow label="Size" fill>
-                <Select aria-label="Size" value={character.size} onChange={(e) => update({ size: e.target.value as CreatureSize })} style={{ flex: 1, maxWidth: "100%" }}>
-                  {SIZE_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </Select>
+                <Select<CreatureSize> label="Size" value={character.size} options={SIZE_OPTIONS} onChange={(size) => update({ size })} />
               </FieldRow>
             ) : null}
             {access.canEdit("level") ? (

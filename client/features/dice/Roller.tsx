@@ -4,9 +4,8 @@ import { formatFormula } from "#shared/dice/formula.ts";
 import { labelText } from "#shared/logText.ts";
 import type { DiceRoll, LogEntry } from "#shared/model.ts";
 import type { Proficiency } from "#shared/rules/proficiency.ts";
-import { fieldRoom, Input } from "../../components/Field.tsx";
-import { IconButton } from "../../components/IconButton.tsx";
-import { Act, ChooseOne, FillIn, Main, TurnOnInBar } from "../../components/kinds/index.ts";
+import { fieldRoom } from "../../components/Field.tsx";
+import { Act, ChooseOne, FillIn, Main, TurnOnInBar, TypeAlone } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
 import { sectionLabelLook } from "../../components/Panel.tsx";
 import { markedBy, ProficiencyLabel, proficiencyFrame, spokenProficiency } from "../../components/ProficiencyMark.tsx";
@@ -575,8 +574,8 @@ export function Roller() {
   return (
     <div style={{ display: "grid", gap: theme.space(2) }}>
       <div style={{ display: "flex", gap: theme.space(2), alignItems: "center" }}>
-        <div style={{ position: "relative", flex: 1, minWidth: 0 }}>
-          <Input
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <TypeAlone
             ref={field}
             search="dice.formula"
             value={text}
@@ -592,19 +591,14 @@ export function Roller() {
             maxLength={TYPED_CHARS}
             onChange={(e) => change(e.target.value)}
             onKeyDown={onKeyDown}
-            style={{ width: "100%", paddingRight: text ? theme.touch : undefined }}
-          />
-          {text ? (
-            <IconButton
-              icon="close"
-              label="Clear the formula"
-              onClick={() => {
+            clear={{
+              name: "Clear the formula",
+              onClear: () => {
                 change("");
                 field.current?.focus();
-              }}
-              style={{ position: "absolute", right: 0, top: 0 }}
-            />
-          ) : null}
+              },
+            }}
+          />
         </div>
         {/* The spinner in the word's place, or the smallest phone's field is too narrow for a hint that names its roll. */}
         <Main busy={busy} busyIn="words" busyWords="Rolling" disabled={blocked !== null || text.trim() === ""} {...menu.kindProps}>

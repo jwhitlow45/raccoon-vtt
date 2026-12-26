@@ -5,8 +5,7 @@ import { MAX_EFFECT_LEVEL, type ActorTarget, type ClientOp, type EffectInput } f
 import { CONDITIONS, EXHAUSTION_MAX_LEVEL } from "#shared/srd/conditions.ts";
 import type { RulesTextEntry } from "#shared/srd/rules-text.ts";
 import { STATUSES } from "#shared/srd/statuses.ts";
-import { fieldStyle, Input } from "../../components/Field.tsx";
-import { Act, ActionRow, Add, Leave, Line, Main, Open, Remove, Step, TickBox } from "../../components/kinds/index.ts";
+import { Act, ActionRow, Add, Leave, Line, Main, Open, Remove, Step, TickBox, TypeAlone } from "../../components/kinds/index.ts";
 import { buttonLook } from "../../components/looks.ts";
 import { Markdown } from "../../components/Markdown.tsx";
 import { Swatches, type SwatchOption } from "../../components/Swatches.tsx";
@@ -536,29 +535,23 @@ function EffectDetail(props: {
           ) : null}
           {key === "readied" ? (
             <FieldRow label="Trigger" fill hint="What it waits for, such as “if the door opens”.">
-              <Input ref={triggerBox} aria-label="Trigger" value={label} maxLength={MAX_TRIGGER} onChange={(e) => setLabel(e.target.value)} style={{ flex: 1 }} />
+              <TypeAlone ref={triggerBox} aria-label="Trigger" value={label} maxLength={MAX_TRIGGER} onChange={(e) => setLabel(e.target.value)} />
             </FieldRow>
           ) : null}
           {key === "concentrating" ? (
             <FieldRow label="Spell" fill>
-              <input
-                ref={spellBox}
-                aria-label="Spell"
-                value={spell}
-                maxLength={80}
-                placeholder="Bless"
-                onChange={(e) => setSpell(e.target.value)}
-                style={{ ...fieldStyle(), flex: 1 }}
-              />
+              <TypeAlone ref={spellBox} aria-label="Spell" value={spell} maxLength={80} placeholder="Bless" onChange={(e) => setSpell(e.target.value)} />
             </FieldRow>
           ) : null}
           {key === "custom" ? (
             <>
               <FieldRow label="Label" fill>
-                <input ref={labelBox} aria-label="Label" value={label} maxLength={80} placeholder="Marked by Vex" onChange={(e) => setLabel(e.target.value)} style={{ ...fieldStyle(), flex: 1 }} />
+                <TypeAlone ref={labelBox} aria-label="Label" value={label} maxLength={80} placeholder="Marked by Vex" onChange={(e) => setLabel(e.target.value)} />
               </FieldRow>
               <FieldRow label="Emoji or letters" hint="Up to 2 characters show on the token.">
-                <Input ref={glyphBox} aria-label="Emoji or letters" value={glyph} maxLength={8} placeholder="MV" onChange={(e) => setGlyph(e.target.value)} style={{ width: 100, textAlign: "center" }} />
+                <div style={{ width: 100 }}>
+                  <TypeAlone ref={glyphBox} valueAt="middle" aria-label="Emoji or letters" value={glyph} maxLength={8} placeholder="MV" onChange={(e) => setGlyph(e.target.value)} />
+                </div>
               </FieldRow>
               <FieldRow label="Color">
                 <Swatches label="Color" value={color} options={CUSTOM_COLORS} onChange={setColor} style={COLORS_AT_END} />
@@ -672,16 +665,18 @@ export function DurationFields(props: {
         <>
           {/* The number and its unit share a line that wraps only where the sheet is narrower than 300 px of content. */}
           <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2), alignItems: "center" }}>
-            <Input
-              type="text"
-              inputMode="numeric"
-              aria-label="Length"
-              aria-describedby={props.spanError ? errorId : undefined}
-              value={form.length}
-              error={props.spanError != null}
-              onChange={(e) => props.onChange({ ...form, length: e.target.value })}
-              style={{ flex: "1 1 120px", minWidth: 0, textAlign: "right" }}
-            />
+            <div style={{ flex: "1 1 120px", minWidth: 0 }}>
+              <TypeAlone
+                type="text"
+                inputMode="numeric"
+                valueAt="end"
+                aria-label="Length"
+                aria-describedby={props.spanError ? errorId : undefined}
+                value={form.length}
+                error={props.spanError != null}
+                onChange={(e) => props.onChange({ ...form, length: e.target.value })}
+              />
+            </div>
             <div style={{ flex: "1 1 140px", minWidth: 0 }}>
               <Select<SpanUnit> label="Unit" value={form.unit} options={SPAN_UNITS} onChange={(unit) => props.onChange({ ...form, unit })} />
             </div>

@@ -11,9 +11,8 @@ import { ABILITY_ABBR, ABILITY_NAMES, SKILLS } from "#shared/rules/skills.ts";
 import { signed } from "#shared/statBlock.ts";
 import { Dialog, DiscardQuestion } from "../../components/Dialog.tsx";
 import { Held } from "../../components/Held.tsx";
-import { aboutOf, Act, ActionRow, Acts, Add, Fold, Go, Leave, Line, Main, Open, Remove, TickBox } from "../../components/kinds/index.ts";
+import { aboutOf, Act, ActionRow, Acts, Add, ChooseLong, Fold, Go, Leave, Line, Main, Open, Remove, TickBox, Type, TypeAlone, TypeLong } from "../../components/kinds/index.ts";
 import { AskRow } from "../../components/kinds/Remove.tsx";
-import { Field, Input, Select, TextArea } from "../../components/Field.tsx";
 import { Notice } from "../../components/Notice.tsx";
 import { Help, Section, SectionLabel } from "../../components/Panel.tsx";
 import { Loading } from "../../components/Loading.tsx";
@@ -612,7 +611,7 @@ export function DdbStep(props: {
   return (
     <div style={{ display: "grid", gap: theme.space(3), fontSize: theme.font.body14 }}>
       <Help>{`The character must be Public in D&D Beyond. The import reads numbers, proficiencies, weapons, spells and class resources, never their text, and you check what it read before anything is saved. It is best effort: D&D Beyond can change its format.`}</Help>
-      <Field
+      <Type
         label="Share link or character number"
         type="text"
         inputMode="url"
@@ -651,7 +650,7 @@ export function DdbStep(props: {
           <label htmlFor={jsonId} style={{ color: theme.color.textMuted, lineHeight: theme.leading.body }}>
             Open its data in D&amp;D Beyond, copy the whole page, and paste it here. It is read on this device, up to 5 MiB.
           </label>
-          <TextArea id={jsonId} value={props.json} onChange={(e) => props.onJson(e.target.value)} rows={8} spellCheck={false} style={{ width: "100%", fontFamily: theme.font.mono }} />
+          <TypeLong copied id={jsonId} value={props.json} onChange={(e) => props.onJson(e.target.value)} rows={8} spellCheck={false} />
           {/* Not solid: the footer's Get it stays the step's one main (docs/design/design-v1-look-pass-2.md 2.2). */}
           <Acts>
             <Act busy={props.readingJson} busyWords="Reading" disabled={props.json.trim() === ""} onClick={props.onReadJson}>
@@ -681,7 +680,8 @@ function PasteStep(props: { text: string; onText(text: string): void; level: num
       <label htmlFor={id} style={{ color: theme.color.textMuted, lineHeight: theme.leading.body }}>
         Paste a whole stat block, from its name to its last action. It is read on this device, and you check what it read before anything is saved.
       </label>
-      <TextArea
+      <TypeLong
+        copied
         id={id}
         value={props.text}
         onChange={(e) => props.onText(e.target.value)}
@@ -689,7 +689,6 @@ function PasteStep(props: { text: string; onText(text: string): void; level: num
         spellCheck={false}
         autoFocus
         placeholder={"Bree Tallow\nMedium Humanoid, Neutral Good\nAC 15  Initiative +3 (13)\n…"}
-        style={{ width: "100%", fontFamily: theme.font.mono }}
       />
       {props.level === undefined ? <Notice tone="warning">{`Set ${whose(props.name)} level first, so the Proficiency Bonus reads right.`}</Notice> : null}
     </div>
@@ -733,14 +732,17 @@ type StatsProps = { stats: PcStats; level: number | undefined; setStats(update: 
 /** The editor's parts are sections with no line between, spaced by the form's own gap, so none adds the space a panel's section leaves under it. */
 const STACKED: CSSProperties = { paddingBottom: 0, minWidth: 0 };
 
+/** The room of a field that is as wide as what it takes, not as its line. */
+function Sized(props: { width: number; children: ReactNode }) {
+  return <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", width: props.width, minWidth: 0 }}>{props.children}</div>;
+}
+
 /**
  * A whole number. The text is the field's own while it has focus, so a
  * half-typed "-" or an empty field never fights the draft, and it settles
  * to the draft's number on blur. Empty is null where the field allows it.
  */
-function IntInput(props: {
-  id?: string;
-  label?: string;
+function IntInput(props: ({ id: string; label?: undefined } | { id?: undefined; label: string }) & {
   value: number | undefined;
   onChange(value: number | null): void;
   min: number;
@@ -753,31 +755,33 @@ function IntInput(props: {
 }) {
   const [text, setText] = useState<string | null>(null);
   const shown = text ?? (props.value === undefined ? "" : props.sign ? signed(props.value) : String(props.value));
+  const named = props.id === undefined ? { "aria-label": props.label } : { id: props.id };
   return (
-    <Input
-      id={props.id}
-      aria-label={props.id ? undefined : props.label}
-      type="text"
-      data-number=""
-      inputMode={props.min < 0 ? "text" : "numeric"}
-      enterKeyHint="next"
-      value={shown}
-      placeholder={props.placeholder}
-      onFocus={() => setText(shown)}
-      onBlur={() => setText(null)}
-      onChange={(e) => {
-        const raw = e.target.value;
-        setText(raw);
-        const trimmed = raw.trim().replace(/[−–]/g, "-").replace(/^\+/, "");
-        if (trimmed === "") {
-          if (props.nullable) props.onChange(null);
-          return;
-        }
-        const n = Number(trimmed);
-        if (Number.isFinite(n)) props.onChange(Math.min(props.max, Math.max(props.min, Math.round(n))));
-      }}
-      style={{ width: props.width ?? 72, textAlign: "center" }}
-    />
+    <Sized width={props.width ?? 72}>
+      <TypeAlone
+        {...named}
+        valueAt="middle"
+        type="text"
+        data-number=""
+        inputMode={props.min < 0 ? "text" : "numeric"}
+        enterKeyHint="next"
+        value={shown}
+        placeholder={props.placeholder}
+        onFocus={() => setText(shown)}
+        onBlur={() => setText(null)}
+        onChange={(e) => {
+          const raw = e.target.value;
+          setText(raw);
+          const trimmed = raw.trim().replace(/[−–]/g, "-").replace(/^\+/, "");
+          if (trimmed === "") {
+            if (props.nullable) props.onChange(null);
+            return;
+          }
+          const n = Number(trimmed);
+          if (Number.isFinite(n)) props.onChange(Math.min(props.max, Math.max(props.min, Math.round(n))));
+        }}
+      />
+    </Sized>
   );
 }
 
@@ -894,13 +898,15 @@ function Skills(props: StatsProps) {
           hint={partsText(d.skills[skill])}
           controls={
             <>
-              <Select aria-label={`${SKILLS[skill].name} proficiency`} value={stats.skills[skill] ?? "none"} onChange={(e) => setSkill(skill, e.target.value as "none" | "prof" | "expert")} style={{ width: 136 }}>
-                {SKILL_LEVELS.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </Select>
+              <Sized width={136}>
+                <ChooseLong aria-label={`${SKILLS[skill].name} proficiency`} value={stats.skills[skill] ?? "none"} onChange={(e) => setSkill(skill, e.target.value as "none" | "prof" | "expert")}>
+                  {SKILL_LEVELS.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </ChooseLong>
+              </Sized>
               <TotalInput label={`${SKILLS[skill].name} total`} number={d.skills[skill]} onTotal={(t) => setStats((s) => withTotal(s, level, { kind: "skill", skill }, t))} />
             </>
           }
@@ -954,24 +960,25 @@ function OtherNumbers(props: StatsProps) {
         name="Critical Hits on"
         hint="Improved Critical and Superior Critical widen a weapon attack's range"
         controls={
-          <Select
-            aria-label="Critical Hits on"
-            value={String(stats.critOn ?? 20)}
-            onChange={(e) =>
-              setStats((s) => {
-                const next = { ...s };
-                const n = Number(e.target.value);
-                if (n === 19 || n === 18) next.critOn = n;
-                else delete next.critOn;
-                return next;
-              })
-            }
-            style={{ width: 136 }}
-          >
-            <option value="20">20</option>
-            <option value="19">19 and up</option>
-            <option value="18">18 and up</option>
-          </Select>
+          <Sized width={136}>
+            <ChooseLong
+              aria-label="Critical Hits on"
+              value={String(stats.critOn ?? 20)}
+              onChange={(e) =>
+                setStats((s) => {
+                  const next = { ...s };
+                  const n = Number(e.target.value);
+                  if (n === 19 || n === 18) next.critOn = n;
+                  else delete next.critOn;
+                  return next;
+                })
+              }
+            >
+              <option value="20">20</option>
+              <option value="19">19 and up</option>
+              <option value="18">18 and up</option>
+            </ChooseLong>
+          </Sized>
         }
       />
     </Section>
@@ -990,27 +997,28 @@ function Spellcasting(props: StatsProps) {
         <label htmlFor={id} style={{ fontWeight: theme.weight.strong }}>
           Spellcasting ability
         </label>
-        <Select
-          id={id}
-          value={stats.spellAbility ?? ""}
-          onChange={(e) =>
-            setStats((s) => {
-              const next = { ...s };
-              const value = e.target.value as AbilityKey | "";
-              if (value === "") delete next.spellAbility;
-              else next.spellAbility = value;
-              return next;
-            })
-          }
-          style={{ width: 176 }}
-        >
-          <option value="">None</option>
-          {ABILITY_KEYS.map((a) => (
-            <option key={a} value={a}>
-              {ABILITY_NAMES[a]}
-            </option>
-          ))}
-        </Select>
+        <Sized width={176}>
+          <ChooseLong
+            id={id}
+            value={stats.spellAbility ?? ""}
+            onChange={(e) =>
+              setStats((s) => {
+                const next = { ...s };
+                const value = e.target.value as AbilityKey | "";
+                if (value === "") delete next.spellAbility;
+                else next.spellAbility = value;
+                return next;
+              })
+            }
+          >
+            <option value="">None</option>
+            {ABILITY_KEYS.map((a) => (
+              <option key={a} value={a}>
+                {ABILITY_NAMES[a]}
+              </option>
+            ))}
+          </ChooseLong>
+        </Sized>
       </div>
       {d.spell ? (
         <>
@@ -1043,26 +1051,27 @@ function Defenses(props: Pick<StatsProps, "stats" | "setStats">) {
           key={type}
           name={capital(type)}
           controls={
-            <Select
-              aria-label={`${capital(type)} damage`}
-              value={stats.defenses[type] ?? ""}
-              onChange={(e) =>
-                setStats((s) => {
-                  const defenses = { ...s.defenses };
-                  const value = e.target.value as "" | "resistant" | "immune" | "vulnerable";
-                  if (value === "") delete defenses[type];
-                  else defenses[type] = value;
-                  return { ...s, defenses };
-                })
-              }
-              style={{ width: 136 }}
-            >
-              {DEFENSE_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </Select>
+            <Sized width={136}>
+              <ChooseLong
+                aria-label={`${capital(type)} damage`}
+                value={stats.defenses[type] ?? ""}
+                onChange={(e) =>
+                  setStats((s) => {
+                    const defenses = { ...s.defenses };
+                    const value = e.target.value as "" | "resistant" | "immune" | "vulnerable";
+                    if (value === "") delete defenses[type];
+                    else defenses[type] = value;
+                    return { ...s, defenses };
+                  })
+                }
+              >
+                {DEFENSE_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </ChooseLong>
+            </Sized>
           }
         />
       ))}
@@ -1176,63 +1185,53 @@ function RollRow(props: { ref?: Ref<HTMLDivElement>; roll: PcRoll; stats: PcStat
   return (
     <div ref={props.ref} style={{ minWidth: 0 }}>
       <Fold title={title} level={4} open={props.open} onToggle={props.onToggle} value={[reading, roll.ddb ? "from D&D Beyond" : ""].filter(Boolean).join(", ") || undefined}>
-        <Labeled label="Name">
-          {(id) => <Input id={id} type="text" value={roll.name} maxLength={60} autoFocus={roll.name === ""} onChange={(e) => set({ name: e.target.value })} style={{ width: "100%" }} />}
-        </Labeled>
+        <Type label="Name" type="text" value={roll.name} maxLength={60} autoFocus={roll.name === ""} onChange={(e) => set({ name: e.target.value })} />
         <FieldsRow>
-          <Labeled label="Kind">
-            {(id) => (
-              <Select
-                id={id}
-                value={roll.kind}
-                onChange={(e) => {
-                  const kind = e.target.value as PcRoll["kind"];
-                  const next: PcRoll = { ...roll, kind };
-                  if (kind !== "spell") delete next.level;
-                  else if (next.level === undefined) next.level = 1;
-                  onChange(next);
-                }}
-                style={{ width: 136 }}
-              >
-                {KIND_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Labeled>
-          <Labeled label="Ability">
-            {(id) => (
-              <Select
-                id={id}
-                value={roll.ability ?? ""}
-                onChange={(e) => {
-                  const value = e.target.value as AbilityKey | "spell" | "";
-                  onChange(value === "" ? without("ability") : { ...roll, ability: value });
-                }}
-                style={{ width: 196 }}
-              >
-                {ROLL_ABILITY_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Labeled>
+          <Sized width={136}>
+            <ChooseLong
+              label="Kind"
+              value={roll.kind}
+              onChange={(e) => {
+                const kind = e.target.value as PcRoll["kind"];
+                const next: PcRoll = { ...roll, kind };
+                if (kind !== "spell") delete next.level;
+                else if (next.level === undefined) next.level = 1;
+                onChange(next);
+              }}
+            >
+              {KIND_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </ChooseLong>
+          </Sized>
+          <Sized width={196}>
+            <ChooseLong
+              label="Ability"
+              value={roll.ability ?? ""}
+              onChange={(e) => {
+                const value = e.target.value as AbilityKey | "spell" | "";
+                onChange(value === "" ? without("ability") : { ...roll, ability: value });
+              }}
+            >
+              {ROLL_ABILITY_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </ChooseLong>
+          </Sized>
           {spell ? (
-            <Labeled label="Spell level">
-              {(id) => (
-                <Select id={id} value={String(roll.level ?? 0)} onChange={(e) => set({ level: Number(e.target.value) })} style={{ width: 120 }}>
-                  {Array.from({ length: 10 }, (_, n) => (
-                    <option key={n} value={n}>
-                      {n === 0 ? "Cantrip" : `Level ${n}`}
-                    </option>
-                  ))}
-                </Select>
-              )}
-            </Labeled>
+            <Sized width={120}>
+              <ChooseLong label="Spell level" value={String(roll.level ?? 0)} onChange={(e) => set({ level: Number(e.target.value) })}>
+                {Array.from({ length: 10 }, (_, n) => (
+                  <option key={n} value={n}>
+                    {n === 0 ? "Cantrip" : `Level ${n}`}
+                  </option>
+                ))}
+              </ChooseLong>
+            </Sized>
           ) : null}
         </FieldsRow>
         <TickBox label="Attack roll" checked={roll.attack !== undefined} onChange={(on) => onChange(on ? { ...roll, attack: { prof: true, bonus: 0 } } : without("attack"))} />
@@ -1245,17 +1244,15 @@ function RollRow(props: { ref?: Ref<HTMLDivElement>; roll: PcRoll; stats: PcStat
         <TickBox label="Save" help="A saving throw it forces" checked={roll.save !== undefined} onChange={(on) => onChange(on ? { ...roll, save: { ability: "dex" } } : without("save"))} />
         {roll.save ? (
           <FieldsRow>
-            <Labeled label="Save ability">
-              {(id) => (
-                <Select id={id} value={roll.save!.ability} onChange={(e) => set({ save: { ...roll.save!, ability: e.target.value as AbilityKey } })} style={{ width: 160 }}>
-                  {ABILITY_KEYS.map((a) => (
-                    <option key={a} value={a}>
-                      {ABILITY_NAMES[a]}
-                    </option>
-                  ))}
-                </Select>
-              )}
-            </Labeled>
+            <Sized width={160}>
+              <ChooseLong label="Save ability" value={roll.save!.ability} onChange={(e) => set({ save: { ...roll.save!, ability: e.target.value as AbilityKey } })}>
+                {ABILITY_KEYS.map((a) => (
+                  <option key={a} value={a}>
+                    {ABILITY_NAMES[a]}
+                  </option>
+                ))}
+              </ChooseLong>
+            </Sized>
             <Labeled label="Fixed DC">
               {(id) => (
                 <IntInput
@@ -1274,24 +1271,21 @@ function RollRow(props: { ref?: Ref<HTMLDivElement>; roll: PcRoll; stats: PcStat
                 />
               )}
             </Labeled>
-            <Labeled label="On a pass">
-              {(id) => (
-                <Select
-                  id={id}
-                  value={roll.save!.onPass ?? ""}
-                  onChange={(e) => {
-                    const { onPass: _onPass, ...rest } = roll.save!;
-                    const value = e.target.value;
-                    set({ save: value === "half" || value === "none" ? { ...rest, onPass: value } : rest });
-                  }}
-                  style={{ width: 120 }}
-                >
-                  <option value="">Not set</option>
-                  <option value="half">Half</option>
-                  <option value="none">None</option>
-                </Select>
-              )}
-            </Labeled>
+            <Sized width={120}>
+              <ChooseLong
+                label="On a pass"
+                value={roll.save!.onPass ?? ""}
+                onChange={(e) => {
+                  const { onPass: _onPass, ...rest } = roll.save!;
+                  const value = e.target.value;
+                  set({ save: value === "half" || value === "none" ? { ...rest, onPass: value } : rest });
+                }}
+              >
+                <option value="">Not set</option>
+                <option value="half">Half</option>
+                <option value="none">None</option>
+              </ChooseLong>
+            </Sized>
           </FieldsRow>
         ) : null}
         {roll.save && roll.save.onPass === undefined ? (
@@ -1342,59 +1336,51 @@ function PartFields(props: { roll: PcRoll; part: PcDice; index: number; onChange
     <fieldset style={{ display: "grid", gap: theme.space(2), border: `${theme.line.border}px solid ${theme.color.border}`, borderRadius: theme.radius.md, padding: theme.space(2), margin: 0, minWidth: 0 }}>
       <legend style={{ fontWeight: theme.weight.strong, padding: `0 ${theme.space(1)}px` }}>{where}</legend>
       <FieldsRow>
-        <Labeled label="Formula">
-          {(id) => <Input id={id} type="text" value={part.formula} maxLength={40} placeholder="such as 1d8" spellCheck={false} onChange={(e) => onChange({ ...part, formula: e.target.value })} style={{ width: 140 }} />}
-        </Labeled>
-        <Labeled label="Type">
-          {(id) => (
-            <Select
-              id={id}
-              value={part.type ?? ""}
-              onChange={(e) => {
-                const value = e.target.value as DamageType | "healing" | "";
-                const next = { ...part };
-                if (value === "") delete next.type;
-                else next.type = value;
-                onChange(next);
-              }}
-              style={{ width: 150 }}
-            >
-              {TYPE_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Labeled>
+        <Sized width={140}>
+          <Type label="Formula" type="text" value={part.formula} maxLength={40} placeholder="such as 1d8" spellCheck={false} onChange={(e) => onChange({ ...part, formula: e.target.value })} />
+        </Sized>
+        <Sized width={150}>
+          <ChooseLong
+            label="Type"
+            value={part.type ?? ""}
+            onChange={(e) => {
+              const value = e.target.value as DamageType | "healing" | "";
+              const next = { ...part };
+              if (value === "") delete next.type;
+              else next.type = value;
+              onChange(next);
+            }}
+          >
+            {TYPE_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </ChooseLong>
+        </Sized>
       </FieldsRow>
       <TickBox label="Add the modifier" checked={part.mod === true} onChange={(on) => flag("mod", on)} />
       {damage ? <TickBox label="Only sometimes" help="A rider, such as Sneak Attack, rolled only when it applies" checked={part.optional === true} onChange={(on) => flag("optional", on)} /> : null}
       {damage && part.optional ? (
-        <Labeled label="Its name">{(id) => <Input id={id} type="text" value={part.name ?? ""} maxLength={30} placeholder="Sneak Attack" onChange={(e) => onChange({ ...part, name: e.target.value })} style={{ width: "100%" }} />}</Labeled>
+        <Type label="Its name" type="text" value={part.name ?? ""} maxLength={30} placeholder="Sneak Attack" onChange={(e) => onChange({ ...part, name: e.target.value })} />
       ) : null}
       {/* A leveled spell saved with the mark before editedRoll dropped it shows the box too, so the mark can be seen and taken off. */}
       {cantrip || part.grows === true ? <TickBox label="Grows with level" help="Twice the dice from level 5, three times from 11 and four times from 17" checked={part.grows === true} onChange={(on) => flag("grows", on)} /> : null}
       {leveled && part.type !== undefined ? (
-        <Labeled label="At higher levels">
-          {(id) => (
-            <Input
-              id={id}
-              type="text"
-              value={part.upcast ?? ""}
-              maxLength={20}
-              placeholder="such as 1d6"
-              spellCheck={false}
-              onChange={(e) => {
-                const next = { ...part };
-                if (e.target.value.trim() === "") delete next.upcast;
-                else next.upcast = e.target.value;
-                onChange(next);
-              }}
-              style={{ width: "100%" }}
-            />
-          )}
-        </Labeled>
+        <Type
+          label="At higher levels"
+          type="text"
+          value={part.upcast ?? ""}
+          maxLength={20}
+          placeholder="such as 1d6"
+          spellCheck={false}
+          onChange={(e) => {
+            const next = { ...part };
+            if (e.target.value.trim() === "") delete next.upcast;
+            else next.upcast = e.target.value;
+            onChange(next);
+          }}
+        />
       ) : null}
       <div style={{ display: "flex", justifyContent: "flex-end" }}>
         {/* Dice have no id. So the question is about all of the roll's with the place among them, and any change of them takes it back. */}

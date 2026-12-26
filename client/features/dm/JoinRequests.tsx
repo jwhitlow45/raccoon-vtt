@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useStore } from "zustand";
 import { createStore, type StoreApi } from "zustand/vanilla";
-import { ErrorText, Select } from "../../components/Field.tsx";
+import { ErrorText } from "../../components/Field.tsx";
 import { Icon } from "../../components/Icon.tsx";
-import { Act, ActionRow, ChooseCards, Line, Main, Part, Together } from "../../components/kinds/index.ts";
+import { Act, ActionRow, ChooseCards, ChooseLong, Line, Main, Part, Together } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
 import { Help } from "../../components/Panel.tsx";
 import { Row, RowDot } from "../../components/Row.tsx";
@@ -495,14 +495,14 @@ function RequestRow(props: {
             <label htmlFor={selectId} style={{ fontSize: theme.font.body14, fontWeight: theme.weight.strong }}>
               Let in as
             </label>
-            <Select id={selectId} value={pick} disabled={disabled} aria-label={`Let ${request.name} in as`} aria-describedby={note ? noteId : undefined} onChange={(e) => setAs(e.target.value)} style={{ width: "100%" }}>
+            <ChooseLong id={selectId} value={pick} disabled={disabled} aria-label={`Let ${request.name} in as`} aria-describedby={note ? noteId : undefined} onChange={(e) => setAs(e.target.value)}>
               <option value="">Someone new</option>
               {props.players.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
                 </option>
               ))}
-            </Select>
+            </ChooseLong>
             {note ? (
               <Help id={noteId} style={{ overflowWrap: "anywhere" }}>
                 {note}

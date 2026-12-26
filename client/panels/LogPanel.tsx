@@ -5,9 +5,8 @@ import type { LogEntry } from "#shared/model.ts";
 import { describeEvent, displayLog, secretRunText } from "#shared/logText.ts";
 import { MAX_CHAT, type ClientOp } from "#shared/protocol.ts";
 import { Empty } from "../components/Empty.tsx";
-import { Select } from "../components/Field.tsx";
 import { Icon } from "../components/Icon.tsx";
-import { Act, ActionRow, Acts, Leave, Line, Main, Remove, TurnOnInBar, TypeAlone } from "../components/kinds/index.ts";
+import { Act, ActionRow, Acts, ChooseLong, Leave, Line, Main, Remove, TurnOnInBar, TypeAlone } from "../components/kinds/index.ts";
 import { usePressGuard } from "../components/rowsInPlace.ts";
 import { stickyPaneFoot } from "../components/Sheet.tsx";
 import {
@@ -1081,7 +1080,7 @@ function Composer(props: { names: LogNames; me: string; shown: boolean; saved: b
         ) : null}
         {edit ? <FieldLine id={lineId} of={edit} text={`Editing your ${editWhat(edit)} from ${time(edit.message.at)}. It goes to the same people.`} alert={false} aside={aside} /> : null}
         {addressee === null ? null : (
-          <Select aria-label="Send to" search="log.send-to" error={chosen.gone} value={chosen.gone ? "" : addressee.to} onChange={(e) => compose(slot, me, (s) => addressed(s, key, e.target.value, members))}>
+          <ChooseLong aria-label="Send to" search="log.send-to" error={chosen.gone} value={chosen.gone ? "" : addressee.to} onChange={(e) => compose(slot, me, (s) => addressed(s, key, e.target.value, members))}>
             {chosen.gone ? (
               // A value of its own, so that picking the DM anew, once that is other people, is a change.
               <option value="" disabled>
@@ -1093,7 +1092,7 @@ function Composer(props: { names: LogNames; me: string; shown: boolean; saved: b
                 To: {t.label}
               </option>
             ))}
-          </Select>
+          </ChooseLong>
         )}
         {layer.kind === "message" && chosen.gone ? (
           <span role="alert" style={{ color: theme.color.dangerText, fontSize: theme.font.small }}>

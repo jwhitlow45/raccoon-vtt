@@ -4,8 +4,8 @@ import { MAX_KNOWN_FORMS } from "#shared/protocol.ts";
 import { pcShape } from "#shared/rules/pcStats.ts";
 import type { SrdMonster } from "#shared/srd/monsters.ts";
 import { Dialog } from "../../components/Dialog.tsx";
-import { ErrorText, Input, Select } from "../../components/Field.tsx";
-import { Act, ActionRow, ChooseCards, Leave, Main, TickBox } from "../../components/kinds/index.ts";
+import { ErrorText } from "../../components/Field.tsx";
+import { Act, ActionRow, ChooseCards, ChooseLong, Leave, Main, TickBox, TypeAlone } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
 import { Help, Note, SectionLabel } from "../../components/Panel.tsx";
 import { Row } from "../../components/Row.tsx";
@@ -107,19 +107,19 @@ export function ShapePicker(props: { character: Pick<Character, "id" | "name" | 
   // One search and one pair of filters for both pages, so a level picked on either carries to the other (5.2).
   const filters = (
     <>
-      <Input type="search" aria-label="Search creatures" placeholder="Search: wolf, cr 0-1" value={query} enterKeyHint="search" onChange={(e) => setQuery(e.target.value)} style={{ width: "100%" }} />
+      <TypeAlone type="search" aria-label="Search creatures" placeholder="Search: wolf, cr 0-1" value={query} enterKeyHint="search" onChange={(e) => setQuery(e.target.value)} />
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: theme.space(4), rowGap: theme.space(1) }}>
         <TickBox label="Beasts only" checked={beastsOnly} onChange={setBeastsOnly} />
         <label style={{ display: "flex", alignItems: "center", gap: theme.space(2) }}>
           Druid level
-          <Select value={druidLevel === null ? "" : String(druidLevel)} onChange={(e) => chooseLevel(e.target.value)}>
+          <ChooseLong aria-label="Druid level" value={druidLevel === null ? "" : String(druidLevel)} onChange={(e) => chooseLevel(e.target.value)}>
             <option value="">Any</option>
             {DRUID_LEVELS.map((l) => (
               <option key={l} value={l}>
                 {l}
               </option>
             ))}
-          </Select>
+          </ChooseLong>
         </label>
       </div>
       {limit ? <Help>{limit.label}</Help> : null}

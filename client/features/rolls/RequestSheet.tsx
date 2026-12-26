@@ -4,9 +4,9 @@ import { LIMITS } from "#shared/limits.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
 import { ABILITY_ABBR, ABILITY_NAMES, SKILLS } from "#shared/rules/skills.ts";
 import { BODY_PAD, Dialog } from "../../components/Dialog.tsx";
-import { NUMBER_FIELD_WIDTH, Select } from "../../components/Field.tsx";
+import { NUMBER_FIELD_WIDTH } from "../../components/Field.tsx";
 import { Held } from "../../components/Held.tsx";
-import { aboutOf, ActionRow, Add, FillIn, Fold, Leave, Line, Main, PickAny, Pill, Remove, TickBox, Together, Type, TypeAlone } from "../../components/kinds/index.ts";
+import { aboutOf, ActionRow, Add, ChooseLong, FillIn, Fold, Leave, Line, Main, PickAny, Pill, Remove, TickBox, Together, Type, TypeAlone } from "../../components/kinds/index.ts";
 import { Help, Note } from "../../components/Panel.tsx";
 import { UnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
@@ -451,21 +451,22 @@ function ChoicePicker(props: { draft: AskDraft; index: number; narrow: boolean; 
             <span aria-hidden="true" style={{ minWidth: 0, fontSize: theme.font.small, lineHeight: theme.leading.tight, color: theme.color.textMuted, textAlign: "end" }}>
               {SKILLS[view.with.skill].name} with
             </span>
-            <Select
-              aria-label={`Ability for ${SKILLS[view.with.skill].name}`}
-              value={view.with.value}
-              onChange={(e) => {
-                const ability = e.target.value as AbilityKey;
-                props.onStep((d, i) => pickerSteps.with(d, i, ability));
-              }}
-              style={{ flex: "none" }}
-            >
-              {ABILITY_KEYS.map((a) => (
-                <option key={a} value={a} disabled={view.with!.disabled.includes(a)}>
-                  {props.narrow ? ABILITY_ABBR[a] : ABILITY_NAMES[a]}
-                </option>
-              ))}
-            </Select>
+            <div style={{ flex: "none" }}>
+              <ChooseLong
+                aria-label={`Ability for ${SKILLS[view.with.skill].name}`}
+                value={view.with.value}
+                onChange={(e) => {
+                  const ability = e.target.value as AbilityKey;
+                  props.onStep((d, i) => pickerSteps.with(d, i, ability));
+                }}
+              >
+                {ABILITY_KEYS.map((a) => (
+                  <option key={a} value={a} disabled={view.with!.disabled.includes(a)}>
+                    {props.narrow ? ABILITY_ABBR[a] : ABILITY_NAMES[a]}
+                  </option>
+                ))}
+              </ChooseLong>
+            </div>
           </div>
         ) : null}
       </div>
