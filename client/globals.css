@@ -979,6 +979,38 @@ select:disabled {
   }
 }
 
+/* The fields of a player's answer (features/rolls/PlayerRolls.tsx Labeled).
+   Where the card is under 320 px inside, as on a 320 px phone, their short
+   labels and 60 px of field, room for "+1d4", keep them on as few lines as
+   a wider card has. */
+.rvtt-answer {
+  container: rvtt-answer / inline-size;
+  min-width: 0;
+}
+.rvtt-labeled {
+  gap: 8px;
+}
+.rvtt-labeled-field {
+  width: var(--rvtt-field);
+}
+.rvtt-label-short {
+  display: none;
+}
+@container rvtt-answer (width < 320px) {
+  .rvtt-labeled {
+    gap: 4px;
+  }
+  .rvtt-labeled-field {
+    width: 60px;
+  }
+  .rvtt-label-long {
+    display: none;
+  }
+  .rvtt-label-short {
+    display: inline;
+  }
+}
+
 /* The grids of Request a roll (features/rolls/PickGrid.tsx), which measure
    their own room. The six abilities stand in one line while each keeps its
    44 px, else three over three. The 18 skills stand in three columns, by

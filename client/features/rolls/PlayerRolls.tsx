@@ -1196,7 +1196,7 @@ function CreatureAnswer(props: {
           ) : null}
           {!waiting && reminders.length > 0 ? <div style={READING}>{reminders.map((r) => r.text).join(" ")}</div> : null}
           {/* The answer block (5.7), which a card at a phone's foot measures so all of it shows and takes a tap at once where it fits. */}
-          <div data-answer="" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
+          <div data-answer="" className="rvtt-answer" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
             {failsFirst ? (
               <ActionRow
                 main={
@@ -1236,7 +1236,7 @@ function CreatureAnswer(props: {
                 <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2) }}>
                   {fields.bonus ? null : modes}
                   {fields.bonus ? (
-                    <Labeled id={bonusId} label="Your bonus" width={NUMBER_WIDTH}>
+                    <Labeled id={bonusId} label="Your bonus" short="Bonus" width={NUMBER_WIDTH}>
                       <TypeAlone
                         id={bonusId}
                         form={formId}
@@ -1253,7 +1253,7 @@ function CreatureAnswer(props: {
                       />
                     </Labeled>
                   ) : null}
-                  <Labeled id={extraId} label="Extra bonus" width={NUMBER_WIDTH}>
+                  <Labeled id={extraId} label="Extra bonus" short="Extra" width={NUMBER_WIDTH}>
                     <TypeAlone
                       id={extraId}
                       form={formId}
@@ -1276,7 +1276,7 @@ function CreatureAnswer(props: {
                       e.preventDefault();
                       tapRoll();
                     }}
-                    style={{ flex: fields.bonus ? "1 1 auto" : `1 1 max(${ROLL_WIDTH}px, (${ONE_LINE}px - 100%) * 999)`, maxWidth: "100%", minWidth: 0 }}
+                    style={{ flex: fields.bonus ? "1 1 96px" : `1 1 max(${ROLL_WIDTH}px, (${ONE_LINE}px - 100%) * 999)`, maxWidth: "100%", minWidth: 0 }}
                   >
                     <ActionRow
                       main={
@@ -1292,6 +1292,8 @@ function CreatureAnswer(props: {
                           aria-describedby={rollMenu.describe(waitsFor ? undefined : readingId)}
                           busy={busy === "roll"}
                           busyWords="Rolling"
+                          // Beside Adv and Dis there is no room for a spinner next to its words on the smallest phone at 130%.
+                          busyIn={fields.bonus ? "words" : undefined}
                           why={busy === null && !offers.roll && waitsFor ? waitsFor : undefined}
                           disabled={busy === null ? !offers.roll && !waitsFor : busy !== "roll"}
                         >
@@ -1313,7 +1315,7 @@ function CreatureAnswer(props: {
                 }}
                 style={{ display: "flex", gap: theme.space(2) }}
               >
-                <Labeled id={totalId} label="Own dice" width={NUMBER_WIDTH}>
+                <Labeled id={totalId} label="Own dice" short="Dice" width={NUMBER_WIDTH}>
                   <TypeAlone
                     id={totalId}
                     ref={field}
@@ -1416,15 +1418,28 @@ const FAIL = "Fail without rolling";
 /** How the roll will go, one step back from the controls under it. */
 const READING: CSSProperties = { fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.textMuted, overflowWrap: "break-word" };
 
-/** A field with its label before it on one line, which the two share as one: neither ever wraps without the other. */
-function Labeled(props: { id: string; label: string; width: number; children: ReactNode }) {
+/**
+ * A field with its label before it on one line, which the two share as one:
+ * neither ever wraps without the other. In a narrow card a label's `short`
+ * words stand for it (globals.css, rvtt-answer), so two fields, or one
+ * beside Adv and Dis, still share a line. A row more would fold the card
+ * away on the smallest phone at 130% (FootNeed `whole`).
+ */
+function Labeled(props: { id: string; label: string; short?: string; width: number; children: ReactNode }) {
   return (
-    <span style={{ flex: "1 1 auto", minWidth: 0, display: "flex", alignItems: "center", gap: theme.space(2) }}>
+    <span className="rvtt-labeled" style={{ flex: "1 1 auto", minWidth: 0, display: "flex", alignItems: "center" }}>
       <label htmlFor={props.id} style={{ flex: "none", fontSize: theme.font.small, color: theme.color.textMuted }}>
-        {props.label}
+        {props.short ? (
+          <>
+            <span className="rvtt-label-long">{props.label}</span>
+            <span className="rvtt-label-short">{props.short}</span>
+          </>
+        ) : (
+          props.label
+        )}
       </label>
       {/* A width of its own, not a basis: the line around it would count the browser's own width of a field and wrap too soon. */}
-      <span style={{ flex: "1 1 auto", width: props.width, minWidth: 0, display: "flex" }}>{props.children}</span>
+      <span className="rvtt-labeled-field" style={{ flex: "1 1 auto", ["--rvtt-field" as string]: `${props.width}px`, minWidth: 0, display: "flex" }}>{props.children}</span>
     </span>
   );
 }
