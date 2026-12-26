@@ -63,6 +63,13 @@ export function Row(props: {
    * character's HP and who plays it.
    */
   wrapDetail?: boolean;
+  /**
+   * For a row whose words matter more than what ends it, such as a member's
+   * name beside Color: the title and the detail wrap between words and are
+   * never cut, and the trailing slot goes under them where it leaves no room
+   * for the longest word.
+   */
+  wordsFirst?: boolean;
   /** The work this row started is under way: `aria-busy` on its button. Only with `onClick`. */
   busy?: boolean;
   /** `data-*` attributes on its button, by which a list's own keys find its rows, such as the Attach list's `data-attach-row`. Only with `onClick`. */
@@ -84,6 +91,7 @@ export function Row(props: {
   const titleId = useId();
   const detailId = useId();
   const full = props.fullDetail === true && props.detail !== undefined && props.detail !== null;
+  const first = props.wordsFirst === true;
   const look: CSSProperties = props.chosen || props.pressed
     ? { background: theme.color.accentTint, border: `${theme.line.border}px solid ${theme.color.accent}`, ...ACCENT_EDGE }
     : props.turn
@@ -95,6 +103,7 @@ export function Row(props: {
     display: "flex",
     alignItems: "center",
     gap: theme.space(3),
+    ...(first ? { flexWrap: "wrap", rowGap: theme.space(1) } : null),
     width: "100%",
     minHeight: props.detail ? 56 : theme.touch,
     padding: `${theme.space(2)}px ${theme.space(3)}px`,
@@ -111,36 +120,47 @@ export function Row(props: {
         {props.pressed ? <Icon name="check" size="md" /> : null}
       </span>
     );
-  const body = (
-    <>
-      {leading ? <span style={{ flex: "none", display: "grid", placeItems: "center" }}>{leading}</span> : null}
-      <span style={{ flex: 1, minWidth: 0, display: "grid", gap: theme.space(0.5) }}>
+  const wraps: CSSProperties = { overflowWrap: first ? "break-word" : "anywhere" };
+  const cut: CSSProperties = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
+  const words = (
+    // With `wordsFirst` the row asks for the longest word's width, which `anywhere` or a grid's column would make a letter's.
+    <span style={first ? { flex: "1 1 auto", minWidth: 0, display: "flex", flexDirection: "column", gap: theme.space(0.5) } : { flex: 1, minWidth: 0, display: "grid", gap: theme.space(0.5) }}>
+      <span
+        id={full ? titleId : undefined}
+        style={{
+          fontSize: theme.font.input,
+          fontWeight: theme.weight.strong,
+          lineHeight: theme.leading.tight,
+          ...(first || props.wrapTitle ? wraps : cut),
+        }}
+      >
+        {props.title}
+      </span>
+      {props.detail ? (
         <span
-          id={full ? titleId : undefined}
+          id={full ? detailId : undefined}
           style={{
-            fontSize: theme.font.input,
-            fontWeight: theme.weight.strong,
-            lineHeight: theme.leading.tight,
-            ...(props.wrapTitle ? { overflowWrap: "anywhere" } : { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }),
+            fontSize: theme.font.small,
+            lineHeight: full ? theme.leading.body : theme.leading.tight,
+            color: props.disabled ? theme.color.textDisabled : theme.color.textMuted,
+            ...(first || full || props.wrapDetail ? wraps : cut),
           }}
         >
-          {props.title}
+          {props.detail}
         </span>
-        {props.detail ? (
-          <span
-            id={full ? detailId : undefined}
-            style={{
-              fontSize: theme.font.small,
-              lineHeight: full ? theme.leading.body : theme.leading.tight,
-              color: props.disabled ? theme.color.textDisabled : theme.color.textMuted,
-              ...(full || props.wrapDetail ? { overflowWrap: "anywhere" } : { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }),
-            }}
-          >
-            {props.detail}
-          </span>
-        ) : null}
-      </span>
-      {props.trailing ? <span style={{ flex: "none", display: "flex", alignItems: "center", gap: theme.space(2) }}>{props.trailing}</span> : null}
+      ) : null}
+    </span>
+  );
+  const named = (
+    <>
+      {leading ? <span style={{ flex: "none", display: "grid", placeItems: "center" }}>{leading}</span> : null}
+      {words}
+    </>
+  );
+  const body = (
+    <>
+      {first ? <span style={{ flex: "1 1 auto", width: "min-content", minWidth: 0, display: "flex", alignItems: "center", gap: theme.space(3) }}>{named}</span> : named}
+      {props.trailing ? <span style={{ flex: "none", display: "flex", alignItems: "center", gap: theme.space(2), ...(first ? { marginInlineStart: "auto" } : null) }}>{props.trailing}</span> : null}
     </>
   );
   if (!props.onClick) {

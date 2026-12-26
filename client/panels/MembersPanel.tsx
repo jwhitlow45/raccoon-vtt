@@ -79,7 +79,7 @@ export default function MembersPanel(_props: PanelProps) {
                     </>
                   }
                   detail={says.detail}
-                  wrapDetail
+                  wordsFirst
                   trailing={
                     <>
                       {says.tag ? <Tag tone={isOnline ? "success" : "muted"}>{says.tag}</Tag> : null}

@@ -46,6 +46,25 @@ describe("rows split by lines (lineAbove)", () => {
   });
 });
 
+describe("a row whose words come first", () => {
+  const html = (wordsFirst: boolean) => renderToStaticMarkup(createElement(Row, { title: "Constantine (you)", detail: "Player · Online", trailing: createElement("button", null, "Color"), wordsFirst }));
+
+  test("cuts neither line and breaks no word that a line can hold, and what ends the row goes under them where the longest word has no room", () => {
+    const out = html(true);
+    assert.doesNotMatch(out, /ellipsis|nowrap|overflow-wrap:anywhere/);
+    assert.equal(out.match(/overflow-wrap:break-word/g)?.length, 2);
+    // Asked for as the longest word's width, so the row wraps by that and not by the whole name.
+    assert.match(out, /^<div style="[^"]*flex-wrap:wrap[^>]*><span style="flex:1 1 auto;width:min-content;/);
+    assert.match(out, /margin-inline-start:auto[^>]*><button>Color/);
+  });
+
+  test("any other row keeps its end beside a title cut with dots", () => {
+    const out = html(false);
+    assert.equal(out.match(/text-overflow:ellipsis/g)?.length, 2);
+    assert.doesNotMatch(out, /flex-wrap|min-content|margin-inline-start/);
+  });
+});
+
 describe("a row whose detail is told in full (docs/design/design-v1-resync.md 3.3)", () => {
   const summary = "3: Wisdom 16, D&D Beyond says 18, and 2 more";
   const html = (fullDetail: boolean) => renderToStaticMarkup(createElement(Row, { title: "Ability scores", detail: summary, expanded: false, fullDetail, onClick() {} }));
