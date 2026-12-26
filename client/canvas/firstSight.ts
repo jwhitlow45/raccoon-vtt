@@ -156,7 +156,7 @@ export type Outgoing = { live: Live; at: Point; spot: Point | null; whole: boole
  * whole, since only what goes out takes the other screens to the DM's
  * floor.
  */
-export function goesOut(a: { live: Live; middle(): Point; spot: Point | null; unmoved: boolean; whole: boolean; zoom: number | null; seen: boolean; elsewhere: boolean; first(): { fit: Fit; bars: Insets } }): Outgoing | null {
+export function goesOut(a: { live: Live; middle(): Point; spot: Point | null; unmoved: boolean; whole: boolean; zoom(first: number): number; seen: boolean; elsewhere: boolean; first(): { fit: Fit; bars: Insets } }): Outgoing | null {
   if (!a.unmoved) return { live: a.live, at: a.middle(), spot: null, whole: a.whole };
   if (!a.seen) return null;
   const { fit, bars } = a.first();
@@ -164,6 +164,6 @@ export function goesOut(a: { live: Live; middle(): Point; spot: Point | null; un
   if (!first || (!first.bodies && !a.elsewhere)) return null;
   const clear = fitClear(fit.size, bars, fit.covers, fit.zoom);
   const spot = (first.bodies && a.spot) || { x: first.at.x + first.at.width / 2, y: first.at.y + first.at.height / 2 };
-  const camera = cameraForView(a.live.viewport, toView(a.live.view, spot), (first.bodies && a.zoom) || fit.cam.scale, clear);
+  const camera = cameraForView(a.live.viewport, toView(a.live.view, spot), first.bodies ? a.zoom(fit.cam.scale) : fit.cam.scale, clear);
   return { live: { ...a.live, camera }, at: spot, spot: first.bodies ? spot : null, whole: !first.bodies };
 }

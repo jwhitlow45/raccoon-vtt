@@ -41,6 +41,7 @@ import {
   barShift,
   cameraAt,
   cameraForView,
+  clampScale,
   holdStill,
   heldCamera,
   keepInView,
@@ -472,7 +473,7 @@ export function MapStage(props: {
   /** Where the DM last put this map, while the app has it elsewhere by itself. */
   const [ownView] = useState(() => new OwnView());
   const placeRef = useRef<(live: Live) => Place>(null!);
-  placeRef.current = (live) => ({ floor: scene.id, live, clear: (window) => fitClear(live.viewport, insetsRef.current, coversRef.current(live.viewport, "drawn", window ? undefined : false), uiScale()) });
+  placeRef.current = (live) => ({ floor: scene.id, live, clear: (window) => fitClear(live.viewport, insetsRef.current, coversRef.current(live.viewport, "drawn", window ? undefined : false), uiScale()), zooms: (zoom, factor) => zoomsRef.current(live.viewport, zoom, factor) });
   /** Tells it that the camera is about to be set from `from`, by whom, and to what. */
   const movesRef = useRef<(by: Exclude<MovedBy, "layout"> | undefined, from: Camera | null, to: Worked | Camera, alone?: boolean) => void>(null!);
   movesRef.current = (by, from, to, alone) => {
@@ -717,13 +718,16 @@ export function MapStage(props: {
   useEffect(() => {
     if (size) gestureRef.current.minScale = farthest(size);
   }, [size, scene, shown, lowPower]);
+  /** How a hand's factor zooms the maps that follow this one (ownView.ts Place). */
+  const zoomsRef = useRef<(viewport: Size, zoom: number, factor: number) => number>(null!);
+  zoomsRef.current = (viewport, zoom, factor) => {
+    // Raised ground only ever lets a map go further out, so the players' is read once the zoom is past the end it has without any.
+    const least = factor === 1 || zoom * factor >= farthestOver(viewport, 0) ? MIN_SCALE : farthest(viewport, true);
+    return clampScale(zoom * factor, Math.min(least, zoom));
+  };
   /** Tells what goes out of a DM's map (ownView.ts) that a hand is about to take it from `from` to `to`, and says whether that moves this map or theirs. */
   const gripsRef = useRef<(from: Camera, to: Camera, grip: Grip, viewport: Size, keep: Keep) => boolean>(null!);
-  gripsRef.current = (from, to, grip, viewport, keep) => {
-    // Raised ground only ever lets a map go further out, so the players' is read once the zoom is past the end it has without any.
-    const least = grip.factor === 1 || grip.others.scale * grip.factor >= farthestOver(viewport, 0) ? MIN_SCALE : farthest(viewport, true);
-    return ownView.grips(placeRef.current({ camera: from, viewport, view: shownRef.current }), to, grip, least, keep, nobodyRef.current);
-  };
+  gripsRef.current = (from, to, grip, viewport, keep) => ownView.grips(placeRef.current({ camera: from, viewport, view: shownRef.current }), to, grip, keep, nobodyRef.current);
   useEffect(() => {
     // Without a creature of the party's the others see the whole map until a hand moves this one, and from there on what lies in its middle at a readable zoom, as here.
     const first = (at: Size) => firstFitRef.current(at, firstSightRef.current(true), coversRef.current(at, "fresh", false)).cam;

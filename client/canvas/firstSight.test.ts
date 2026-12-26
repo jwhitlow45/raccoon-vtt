@@ -6,7 +6,7 @@ import { projectState } from "#shared/project.ts";
 import { floorsOf, playersSee } from "#shared/rules/floors.ts";
 import { encodeHeights } from "#shared/rules/heights.ts";
 import { chance, character, DM, entry, int, member, pick, reveal, rng, room, scene, token } from "#shared/testutil.ts";
-import { cameraAt, cameraForView, heldCamera, keepInView, sameCamera, sceneMinScale, screenToView, viewToScreen, type Camera, type Insets, type Point, type Rect, type Size } from "../lib/camera.ts";
+import { cameraAt, cameraForView, clampScale, heldCamera, keepInView, sameCamera, sceneMinScale, screenToView, viewToScreen, type Camera, type Insets, type Point, type Rect, type Size } from "../lib/camera.ts";
 import { onMap } from "../lib/fitTarget.ts";
 import { CameraGesture, TAP_SLOP_PX, type Grip } from "../lib/gestures.ts";
 import type { ViewToken } from "../lib/scene.ts";
@@ -233,7 +233,7 @@ class Page {
   }
 
   #place(clear = fitClear(this.size, this.bars, this.#covers, 1)): Place {
-    return { floor: this.floor, live: { camera: this.camera, viewport: this.size, view: this.view }, clear: (window) => (window ? clear : this.bars) };
+    return { floor: this.floor, live: { camera: this.camera, viewport: this.size, view: this.view }, clear: (window) => (window ? clear : this.bars), zooms: (zoom, factor) => clampScale(zoom * factor, Math.min(this.#end(true), zoom)) };
   }
 
   /** Stage's setCam. */
@@ -447,7 +447,7 @@ class Page {
     const was = this.others;
     const [opened, free] = [!this.stand.moved, this.free];
     const [stood, went] = [this.middle(was), minus(this.middle(cam), this.middle(from))];
-    if (!this.#own.grips(this.#place(), cam, move.grip, this.#end(true), keep, this.#nobody)) return false;
+    if (!this.#own.grips(this.#place(), cam, move.grip, keep, this.#nobody)) return false;
     this.#was = was;
     this.#fitted.current = null;
     this.#leftAt = null;
@@ -1445,6 +1445,56 @@ describe("what goes out of a DM's map", () => {
       assert.equal(alone.out(), null, "a scene opened for the DM alone");
       drag(alone);
       assert.ok(Math.abs(alone.out()!.live.camera.scale / scale - 2.25) < 1e-9 && long(minus(alone.out()!.at, alone.middle())) < 1e-6);
+    }
+  });
+
+  test("a zoom on a floor the players do not see goes out on theirs by the hand alone, as far as theirs lets it, whatever that floor's size and ground", () => {
+    const at = { x: 60, y: 300 };
+    const steps = (...factors: number[]) => (dm: Page) => factors.forEach((f) => dm.wheel(f, at));
+    const out = Array.from({ length: 12 }, () => 0.8);
+    const hands: [string, number, (dm: Page) => void][] = [
+      ["a step out", 0.9, steps(0.9)],
+      ["against the stop", 0.8 ** 12, steps(...out)],
+      ["against the stop and in again", 0.8 ** 12 * 1.5 ** 4, steps(...out, 1.5, 1.5, 1.5, 1.5)],
+      ["in", 1.5, steps(1.5)],
+      ["two pinches", 0.36, (dm) => [0, 1].forEach(() => dm.fingers([at, { x: 260, y: 300 }], [at, { x: 200, y: 300 }], [at, { x: 180, y: 300 }]))],
+    ];
+    const starts: [string, (dm: Page) => void][] = [
+      ["a map that stands as it opened", (dm) => void dm.out()],
+      ["one the DM has moved", (dm) => [dm.wheel(1.3, at), dm.fingers([{ x: 100, y: 400 }], [{ x: 160, y: 410 }]), dm.out()]],
+      ["one the DM has moved, nearly as far out as it goes", (dm) => [...out.map((f) => dm.wheel(f, at)), dm.wheel(1.2, at), dm.out()]],
+      ["one that nothing has gone out of", () => {}],
+      ["one that a zoom waits for the players on", (dm) => [dm.fingers([{ x: 100, y: 400 }], [{ x: 160, y: 410 }]), dm.pane({ x: 20, y: 13 }), dm.wheel(1.3, at)]],
+    ];
+    for (const size of [PHONE, DESK]) for (const view of [TOP_DOWN, isometric(0)]) {
+      const least = new Page(flat(), true, size, view);
+      for (const f of out) least.wheel(f, at);
+      for (const [start, begins] of starts) for (const [hand, factor, zooms] of hands) {
+        let had = 0;
+        const goes = [20, 60].flatMap((above) => [0, 40].map((feet) => {
+          const state = flat({ openFloors: {}, buildChunks: feet ? { "upper:0,0": hill("upper", { x: 0, y: 0 }, feet) } : {} });
+          const dm = new Page({ ...state, scenes: { ...state.scenes, upper: { ...state.scenes.upper!, bounds: { w: above, h: above } } } }, true, size, view);
+          begins(dm);
+          had = dm.others.scale;
+          /** There, then back on their floor: what goes out. */
+          const there = (does: (dm: Page) => void) => {
+            change(dm, { floor: "upper", floorBy: "app" } as Partial<Page>);
+            does(dm);
+            assert.equal(dm.out(), null);
+            change(dm, { floor: "ground", floorBy: "hand" } as Partial<Page>);
+            const { at, live } = dm.out()!;
+            return [at.x, at.y, live.camera.x, live.camera.y, live.camera.scale];
+          };
+          const first = there(zooms);
+          const again = there(steps(1.25));
+          assert.ok(Math.abs(again[4]! / first[4]! - 1.25) < 1e-9, `${start}, ${hand}: once more there, from ${first[4]} to ${again[4]}`);
+          return first;
+        }));
+        const what = `${start}, ${hand}, ${size.width} px, ${view.kind}`;
+        for (const one of goes) assert.ok(one.every((v, i) => Math.abs(v - goes[0]![i]!) < 1e-9), `${what}: ${JSON.stringify(goes)}`);
+        const comes = Math.max(had * factor, Math.min(had, least.camera.scale));
+        assert.ok(Math.abs(goes[0]![4]! - comes) < 1e-9, `${what}: ${goes[0]![4]}, not ${comes} from ${had}`);
+      }
     }
   });
 
