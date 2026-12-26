@@ -125,16 +125,19 @@ export function ReloadButton(props: { pending: number; connection: ConnectionSta
   });
   return (
     <>
-      <Line>
-        <Main solid={!props.waits} busy={asked} busyWords="Reloading" onClick={() => setAsked(true)}>
-          {props.label ?? "Reload"}
-        </Main>
-        {asked && !gate.ready ? (
-          <Remove about={aboutOf(props.pending, props.connection)} onRemove={reload}>
-            Reload now and lose them
-          </Remove>
-        ) : null}
-      </Line>
+      {/* A Line may shrink under its buttons' longest word. This box may not, so in a notice of one line the words beside it are cut instead. */}
+      <div>
+        <Line>
+          <Main solid={!props.waits} busy={asked} busyWords="Reloading" onClick={() => setAsked(true)}>
+            {props.label ?? "Reload"}
+          </Main>
+          {asked && !gate.ready ? (
+            <Remove about={aboutOf(props.pending, props.connection)} onRemove={reload}>
+              Reload now and lose them
+            </Remove>
+          ) : null}
+        </Line>
+      </div>
       {asked && gate.status ? <p style={{ margin: 0, color: theme.color.textMuted, fontSize: theme.font.body14 }}>{gate.status}</p> : null}
     </>
   );
