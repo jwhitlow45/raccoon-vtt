@@ -103,7 +103,7 @@ type Own = {
  * newest is the edit: a window writes the next before the last one goes, so
  * another that settles the last one takes away nothing it never saw.
  */
-type Stored = { readonly edit: KeptEdit; readonly rev: number };
+type Stored = { readonly edit: KeptEdit; readonly rev: number; /** The room took what it sent, and this is the rest (leftOf). */ readonly landed?: true };
 
 /** An edit that was settled, up to the version that was seen by then. */
 type Settled = { id: string; upTo: number };
@@ -175,17 +175,23 @@ function parsed(text: string | null): KeptEdit | null {
   }
 }
 
-/** Kept as long as what it is of. A device that takes no more leaves it to this page alone. */
+/** Kept as long as what it is of. */
 function markLanded({ place }: KeptEdits, theirs: Stored): void {
-  if (!place) return;
   try {
+    if (!place || place.storage.getItem(landedOf(place, theirs)) !== null) return;
     const { id, at } = theirs.edit;
     place.storage.setItem(landedOf(place, theirs), JSON.stringify({ at }));
     // Settled by another window in that moment, nothing would take it away.
     if (place.storage.getItem(nameOf(place, id, theirs.rev)) === null) place.storage.removeItem(landedOf(place, theirs));
   } catch {
-    // Storage is blocked or full.
+    // Storage is blocked or full, and the next note goes there again.
   }
+}
+
+/** Has the device know what this page found out about what is kept there, and drops what is not needed. With every write and look, so what a full device did not take goes there once it can. */
+function note(kept: KeptEdits, host: EditHost): void {
+  for (const e of kept.others) if (e.landed && !isEmpty(e.edit.parts)) markLanded(kept, e);
+  noteIds(kept, host.room.getState().renamedIds);
 }
 
 function store(kept: KeptEdits, own: Own): void {
@@ -223,7 +229,6 @@ function remove(kept: KeptEdits, { id, upTo }: Settled): void {
   kept.others = kept.others.filter((e) => e.edit.id !== id);
   // A window that wakes may have typed on since. What it wrote then was not settled here.
   if (kept.place) dropVersions(kept.place.storage, nameOf(kept.place, id), upTo);
-  noteIds(kept);
 }
 
 /** The oldest first, so that what another window meets of it at any moment is its newest version. */
@@ -243,6 +248,7 @@ function publish(kept: KeptEdits, host: EditHost): void {
     if (o.stored?.edit !== o.edit) store(kept, o);
     if (o.stored?.edit === o.edit) for (const edit of o.instead.splice(0)) remove(kept, edit);
   }
+  note(kept, host);
   const left = [...kept.own.values()];
   const replaced = new Set(left.flatMap((o) => o.instead.map((e) => e.id)));
   const room = host.room.getState().confirmed;
@@ -309,7 +315,7 @@ function onTop({ parts, sent }: KeptEdit): KeptParts {
 const restOf = ({ make: _made, ...edit }: KeptEdit, seenOut = 0): KeptEdit => ({ ...edit, parts: onTop(edit), sent: null, seen: edit.seen.slice(seenOut) });
 
 /** Another window's edit once the room took what that window sent, which asks for the rest. */
-const leftOf = ({ edit, rev }: Stored): Stored => ({ edit: { ...restOf(edit), why: CLOSED }, rev });
+const leftOf = ({ edit, rev }: Stored): Stored => ({ edit: { ...restOf(edit), why: CLOSED }, rev, landed: true });
 
 /** The things an editor saves whole are one thing each. The texts and lists of a character, a token or a trap are typed and saved apart, so each is a thing of its own. */
 const APART: ReadonlySet<string> = new Set(["character.update", "token.update", "trap.update"]);
@@ -484,11 +490,12 @@ function noteIds({ place }: KeptEdits, given = NO_IDS): void {
   const notes = idNotes(place);
   const named = (old: string) => entriesOf(storage, place.prefix).some((name) => name !== notes + old && storage.getItem(name)?.includes(old));
   try {
-    for (const [old, now] of given) if (named(old)) storage.setItem(notes + old, JSON.stringify({ at: Date.now(), now }));
+    // Another page's note stays, or the two would answer each other for ever. The id it gives has one of its own where that changed too.
+    for (const [old, now] of given) if (storage.getItem(notes + old) === null && named(old)) storage.setItem(notes + old, JSON.stringify({ at: Date.now(), now }));
     // One may be there for another's sake alone, so each that goes may be the last to need the next.
     for (let idle; (idle = entriesOf(storage, notes).find((name) => !named(name.slice(notes.length)))); ) storage.removeItem(idle);
   } catch {
-    // Storage is blocked or full.
+    // Storage is blocked or full, and the next note goes there again.
   }
 }
 
@@ -532,7 +539,6 @@ export function heardRoom(kept: KeptEdits, host: EditHost, now: Pick<RoomView, "
   if (now.renamedIds !== was.renamedIds) {
     renameAll(kept, idsBy(kept, host));
     publish(kept, host);
-    noteIds(kept, now.renamedIds);
   }
   if (now.confirmed !== was.confirmed) judge(kept, host);
   if (now.renamedIds?.size && (now.renamedIds !== was.renamedIds || now.confirmed?.savedEncounters !== was.confirmed?.savedEncounters)) nameAnew(kept, host);
@@ -598,7 +604,7 @@ export function look(kept: KeptEdits, host: EditHost): void {
       if (edit && edit.by !== kept.me && rev > (newest.get(edit.id)?.rev ?? 0)) newest.set(edit.id, { edit, rev });
     }
     // What this page saw land stays so too where the device could not take the mark.
-    const landed = (e: Stored) => e.edit.sent !== null && (place.storage.getItem(landedOf(place, e)) !== null || kept.others.some((was) => was.edit.id === e.edit.id && was.rev === e.rev && was.edit.sent === null));
+    const landed = (e: Stored) => e.edit.sent !== null && (place.storage.getItem(landedOf(place, e)) !== null || kept.others.some((was) => was.edit.id === e.edit.id && was.rev === e.rev && was.landed));
     kept.others = [...newest.values()].map((e) => (landed(e) ? leftOf(e) : e));
     renameAll(kept, idsBy(kept, host));
   } catch {
@@ -617,9 +623,7 @@ function judge(kept: KeptEdits, host: EditHost): void {
       if (!arrived(room, e.edit)) return e;
       // Also of a window that may only sleep: the room may have changed again by the time it is known to be closed, and only then is any of this shown.
       kept.chosen.delete(e.edit.id);
-      const left = leftOf(e);
-      if (!isEmpty(left.edit.parts)) markLanded(kept, e);
-      return left;
+      return leftOf(e);
     });
     publish(kept, host);
   }

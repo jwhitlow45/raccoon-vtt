@@ -822,7 +822,7 @@ describe("two windows of one person", () => {
   });
 
   test("and goes on showing it whatever becomes of the room, read again and after a reload", () => {
-    for (const later of ["looks again", "looks again on a full device", "reloads"] as const) {
+    for (const later of ["looks again", "looks again on a full device", "reloads", "reloads once the device has room again"] as const) {
       const server = new Server();
       const device = new Device();
       const [a, b] = [new Window(server, device), new Window(server, device)];
@@ -832,13 +832,14 @@ describe("two windows of one person", () => {
       b.shows();
       b.waited();
       a.lands();
-      device.full = later === "looks again on a full device";
+      device.full = later.includes("device");
       b.hear();
       device.full = false;
       assert.deepEqual(mineOf(b.unsaved()), [START]);
+      if (later.endsWith("room again")) b.look();
       server.write("one\nTWO");
       b.hear();
-      const now = later === "reloads" ? b.reload() : b;
+      const now = later.startsWith("reloads") ? b.reload() : b;
       now.look();
       assert.deepEqual(mineOf(now.unsaved()), [START], later);
       settle(now, "mine");

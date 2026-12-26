@@ -97,7 +97,7 @@ test("an encounter the room took ahead of its new monster's fresh id is correcte
   }
 });
 
-for (const reloads of ["", ", with a reload between the two", ", with a reload after each of two fresh ids"]) {
+for (const reloads of ["", ", with a reload between the two", ", with a reload after each of two fresh ids", ", with a reload and no room on the device as the fresh id came"]) {
   test(`a new monster and an encounter with it, both left by a closed window, are saved one after the other and belong together${reloads}`, () => {
     const w = new Window(new Server());
     w.drop();
@@ -122,7 +122,9 @@ for (const reloads of ["", ", with a reload between the two", ", with a reload a
       theirs();
       next.lands();
       next.server.refusesIds = false;
+      next.device.full = reloads.endsWith("came");
       next.hear();
+      next.device.full = false;
       next.answerAll();
       assert.deepEqual(named(), names, "what still asks names it too");
       next.look();
