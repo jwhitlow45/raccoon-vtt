@@ -474,8 +474,10 @@ describe("undo-scope batch A", { timeout: 300_000 }, () => {
     const commands = stackCommands().length;
     await name.focus();
     await name.press("End");
-    await name.pressSequentially(" temporary");
-    await name.press("ControlOrMeta+z");
+    const typed = " temporary";
+    await name.pressSequentially(typed);
+    // Chrome starts a new step where anything on the page goes between two keys, such as a toast, so one Undo may take back only the end.
+    for (let i = 0; i < typed.length && (await name.inputValue()) !== roomName; i++) await name.press("ControlOrMeta+z");
     assert.equal(await name.inputValue(), roomName);
     assert.equal(stackCommands().length, commands);
     assert.deepEqual((await dmWire.history()).play, before.play);
