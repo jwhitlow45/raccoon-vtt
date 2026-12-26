@@ -10,7 +10,7 @@ Sizes are in the side panel's own px (360 wide at every interface size, `chromeZ
 
 - **Every header in the side panel becomes one 44 px row with a 1 px rule**, 45 px in all. The rows lost their room to padding above and below, not to their controls: the tab row's 8 px above and below came from the wrapping tabs it no longer has.
 - **The folded party bar is one line**: Party, the names and HP in a strip that scrolls sideways under a fade, and Ask. 105 px becomes 45.
-- **The two panes' headers share one look**: the same band, height, type, padding and icons, and each pane's chosen panel wears the same pressed pill, in the tab row for the top pane and on the bar's name for the bottom one.
+- **The two panes' headers share one look**: the same band, height, type, padding and icons, in the tab row for the top pane and on the bar's name for the bottom one. The open panel's tab has the text's own color with the accent line under it, and the bar's name is a button that opens a menu.
 - **Saved**, for a DM at every measured size: 76 px with one panel, 77 with two, and 101 with a subpage open in each pane. A player saves 16, or 17 with two panels. At 130% that is about 99, 100, 131 and 21 screen px. On a phone held sideways at 85% (844 x 390) and a large phone at 932 x 430, the DM's side panel now holds two panels, where before it was too short.
 - **Three options** were prototyped: A, compact rows in place. B, the panel below gets a tab row of its own. C, Hide panels moves onto the party line so the DM's row gains Log. The project owner chose A (section 14).
 - **Two layout bugs** found on the way are fixed in every option: a long name pushed every party row's HP past the edge, and a folded chip for a character off the scene could not be reached by keyboard.
@@ -55,7 +55,7 @@ The prototypes were built in one stack: A first, then B and C each on top of A, 
 `components/HeaderRow.tsx` (new) gives every header in the side panel one shape:
 
 - **One line of 44 px targets with a 1 px rule at its foot**, 45 px. No padding above or below. 8 px at the sides and 4 px between controls, as today.
-- **A control with a shape of its own draws it on a pill**: 32 px tall, centered in its 44 px target, radius `md`. The chosen tab, More, the bar's name, a party chip and Ask take it. The target stays 44 x 44, and the outline never meets the rules above and below, where a 44 px box in a 45 px row looked jammed.
+- **A control with a shape of its own draws it on a pill**: 32 px tall, centered in its 44 px target, radius `md`. A party chip and Ask take it at rest, and the bar's name while its menu is open. The tabs and More draw no pill: the open panel has a line under it, the look of a Switch view. The target stays 44 x 44, and the outline never meets the rules above and below, where a 44 px box in a 45 px row looked jammed.
 - **The focus ring goes on the pill** (`[data-pill-focus]` in `client/globals.css`), so it hugs the shape and stays inside the party strip, which clips above and below.
 - **The pill takes no room.** It lies under the text, so a tab's width is its text's alone and the tab fit (the tabs design 3.2) reads nothing new. Tabs keep their 6 px side padding and More its cap.
 - **Badges sit on the pill's corner**, inside the row. With no padding above, the old 6 px rise would have crossed the party line's rule.
@@ -97,8 +97,8 @@ Every control stays where it is. The tab row and the bar become the same kind of
 | ...                                        |  bottom pane
 ```
 
-- **The tab row**: raised band, no padding above or below, the chosen tab's pressed look on its pill.
-- **The bar**: the same band, 8 px side padding (was 4), and the bottom panel's name drawn as More draws a panel it holds: the title and a caret in the chosen tab's type and pressed pill. So both panes' chosen panels wear one marker, and the bar's name reads as a picker, which it is. Grip, Swap and Close keep their places and icons.
+- **The tab row**: raised band, no padding above or below, the accent line under the chosen tab, at the row's lower edge.
+- **The bar**: the same band, 8 px side padding (was 4), and the bottom panel's name drawn as More draws a panel it holds: the title and a caret, in the tabs' type. It is raised on a pill while its menu is open, and never yellow, since it opens a list and is no choice. Grip, Swap and Close keep their places and icons.
 - **Saved**: 76 px for a DM, 77 with two panels and 101 with a subpage in each pane, 16 for a player (appendix A). Two panels fit from a 311 px room: a pane's minimum counts the compact header (133) and the bar is 45. The DM's side panel at 844 x 390 at 85% has 368.
 - **Cost**: the least. Names, roles, keys, focus order and every e2e query stay. The look of the tab row changes for everyone (a raised band), and the bar's name gains the accent.
 
@@ -154,11 +154,11 @@ Screenshots: `option-c/` (the DM's states: a player's is A). Its prototype commi
 
 1. **Row**: 44 px targets and a 1 px rule at the foot, no padding above or below, 8 px at the sides, 4 px between controls, 2 px between tabs and 8 px before a group's first tab (the layout design's M3). The bar draws the line over it inside its band, where it meets the pane above, so it is 45 px too.
 2. **Band**: a pane's own header (the tab row, the bar) is raised (`surfaceRaised`). The party line and a subpage's header sit on the surface.
-3. **Type**: tabs, More and the bar's name at 14 px weight 600, muted at rest and in the accent when chosen. A subpage's title at 16 px weight 700. Party in the section label's capitals.
-4. **Marker**: each pane's chosen panel wears the pressed look (accent tint and outline) on its pill: a tab or More in the top row, the bar's name below. The bottom panel's tab in the top row keeps the 2 px accent line, now along its pill's foot.
+3. **Type**: tabs, More and the bar's name at 14 px weight 600, muted at rest and in the text's own color when chosen. A subpage's title at 16 px weight 700. Party in the section label's capitals.
+4. **Marker**: the top pane's panel has the text's color and the accent line under its tab, or under More where More holds it. The bar's name says which panel stands below and wears no marker. The bottom panel's tab in the top row has a 2 px gray line in that place.
 5. **More and the bar's name** are one shape: a title and a caret, the title cut with an ellipsis in its own span, the name kept whole. Each opens a grouped menu on the shared popover base, as today.
 6. **Icons**: 44 x 44 icon buttons, muted, at the row's ends: Hide panels after the tabs, the grip before the bar's name, Swap and Close after it.
-7. **Pills**: a 32 px shape in a 44 px target. The focus ring goes on the pill, and a badge on its top right corner.
+7. **Pills**: a 32 px shape in a 44 px target, for a party chip, Ask and the open name. Ask has the box of an Act and answers a mouse as one does. The focus ring goes on the pill, and a badge on its top right corner. A tab keeps an undrawn pill for both.
 
 ## 6. Accessibility
 
@@ -171,7 +171,7 @@ Option A changes no role and no name but these:
 
 **Screen readers**: the party line stays the region "Party" with its list of chips. The strip's chevron is `aria-hidden` and out of the Tab order, as the toolbar's is. Badges keep their hidden "N unread".
 
-**Forced colors**: the pills' outlines are borders, which forced colors draw, as the tabs' were.
+**Forced colors**: the pills' outlines are borders, which forced colors draw.
 
 ## 7. Icons
 
@@ -203,7 +203,7 @@ Each stays a labeled control with a tooltip. Ask, the tabs and the chips keep th
 | 130% | The same in own px, 1.3 times on screen | as A | as A |
 | 844 x 390 at 85% (short) | The party starts folded, as today. The DM's room is 368: two panels fit (today 292, one) | as A | as A |
 | 932 x 430 at 100%, DM | Room 340, two fit, where before 264 did not. With a 21 px home bar inset 319, over the 311 two need | as A | as A |
-| A panel opened from More | More names it in the pressed pill | as A, in either row | as A |
+| A panel opened from More | More names it, with the accent line under it | as A, in either row | as A |
 | A name More cuts (the tabs design 3.8) | Named in full in a 45 px header | as A, for either pane | as A |
 | A count on a tab | On the pill's corner, inside the row | as A | as A |
 | Keyboard | Section 6. The tab keys, More's keys, the grip's Up and Down, O, S, unchanged | Separator keys as the grip's. O goes to the bottom row's chosen tab | Section 6 |
@@ -221,9 +221,9 @@ Each stays a labeled control with a tooltip. Ask, the tabs and the chips keep th
 
 ## 10. What this changes in other designs
 
-- **docs/design/design-v1-visual.md 2.3**: a panel subpage's header in the side panel is 44 px with a 16 px title. Sheets and dialogs keep 56 px. The side panel's chosen tab takes the pressed look on a pill.
+- **docs/design/design-v1-visual.md 2.3**: a panel subpage's header in the side panel is 44 px with a 16 px title. Sheets and dialogs keep 56 px. The side panel's chosen tab has the accent line under it.
 - **docs/design/design-v1-panel-tabs.md 3.5**: badges sit on the pill's corner, inside the row, not in the row's top padding, which is gone. 3.7: the tab row is one 45 px line.
-- **docs/design/design-v1-split-panel.md 3.1, 3.3**: the bar is a 45 px header row, its name wears the chosen tab's pill, and it has 8 px side padding. 3.2: a pane's minimum counts the 45 px header, 133 px, so room for two is 311.
+- **docs/design/design-v1-split-panel.md 3.1, 3.3**: the bar is a 45 px header row, its name is raised on a pill while its menu is open, and it has 8 px side padding. 3.2: a pane's minimum counts the 45 px header, 133 px, so room for two is 311.
 - **docs/design/design-v1-dm-tools.md 3.4** and **docs/design/design-v1-layout-hierarchy.md 4.1**: the folded party bar is one line, its names scrolling sideways.
 
 ## 11. Tests
@@ -240,7 +240,7 @@ Each stays a labeled control with a tooltip. Ask, the tabs and the chips keep th
 On E2E_PORT plus 23. A room where Pat owns eight characters, two off the scene and one with a 40 letter name.
 
 1. **Heights.** At 1280 x 800 at 100% and 130%, 1180 x 820, and 844 x 390 at 85% with 47, 47 and 21 px insets: the party line, the tab row, the bar and a subpage's header in each pane are 45 own px, within half a pixel. Every control in them is at least 44 x 44 and takes a tap at its center.
-2. **One look.** With two panels, the bar's name and the chosen tab have the same pill colors and height, font size, weight and color, and the tab row and the bar the same band.
+2. **One look.** With two panels, the bar's name and the tabs have the same font size and weight, and the tab row and the bar the same band.
 3. **The strip.** Folded, every chip shares one row, a fade shows where it hides more, and no scrollbar takes room. The wheel scrolls it, over its chips and over the chevron at its start. Tab from Party reaches every chip in order, each inside the strip and clear of a fade, then Ask, which reads "Ask" with "Ask the party" as its name. The off-scene chip is not disabled, says "not on this scene", and Enter on it opens nothing. On a touch screen a swipe scrolls it.
 4. **Long names.** The long chip's name is cut and whole in its tooltip. Open, every row's HP lies inside the side panel, and on a 390 x 844 phone inside the Party sheet.
 5. **Short.** At 844 x 390 at 85% with insets, the DM's "Two panels" is enabled and two panes show.
