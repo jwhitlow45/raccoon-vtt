@@ -17,7 +17,7 @@ export function accessibleName(label: unknown, title: string | undefined): strin
 }
 
 /** Words as speech input and the label-in-name rule read them: letters and digits, lowercase, with punctuation, symbols and parentheses dropped. */
-function spokenWords(text: string): string[] {
+export function spokenWords(text: string): string[] {
   return text
     .normalize("NFKD")
     .replace(/\([^()]*\)/g, " ")

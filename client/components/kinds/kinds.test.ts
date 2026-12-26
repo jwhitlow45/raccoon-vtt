@@ -296,6 +296,7 @@ describe("what a control says of its state", () => {
     assert.equal(named("Live", "Players see each edit at once"), "Live, Players see each edit at once");
     assert.equal(named("2", "Brush, two squares"), "2, Brush, two squares");
     assert.equal(named("Stairs", "Mark stairs"), "Mark stairs");
+    assert.equal(named("Adv", "Advantage"), "Adv, Advantage");
     assert.equal(named("→", "Right"), "Right");
   });
 

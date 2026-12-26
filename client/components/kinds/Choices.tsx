@@ -1,5 +1,5 @@
 import { useId, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
-import { tabKeyIndex } from "../../lib/a11y.ts";
+import { spokenWords, tabKeyIndex } from "../../lib/a11y.ts";
 import { CHECK, CHECK_ROOM, GAPS } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import { useHeld } from "../Held.tsx";
@@ -110,11 +110,12 @@ export function ChooseOne<V extends string | number>(props: { label?: string; la
   );
 }
 
-/** An option's name where its label alone does not say it. The title follows the label ("Draft, Edit privately, then reveal"), and stands alone where it holds the label ("Mark stairs") or the label has no words of its own (an arrow). */
+/** An option's name where its label alone does not say it. The title follows the label ("Draft, Edit privately, then reveal"), and stands alone where it holds the label word for word ("Mark stairs", and not "Advantage" for "Adv", which speech input would not find) or the label has no words of its own (an arrow). */
 function optionName(choice: { label: string; title?: string }): string | undefined {
   const { label, title } = choice;
   if (title === undefined || title === label) return undefined;
-  return !/[\p{L}\p{N}]/u.test(label) || title.toLowerCase().includes(label.toLowerCase()) ? title : `${label}, ${title}`;
+  const words = spokenWords(label).join(" ");
+  return words === "" || ` ${spokenWords(title).join(" ")} `.includes(` ${words} `) ? title : `${label}, ${title}`;
 }
 
 function Option<V extends string | number>(props: { choice: Choice<V>; group: string; picked: boolean; held: boolean; measuring: boolean; style: CSSProperties; onPick(): void; onClear?: () => void }) {
