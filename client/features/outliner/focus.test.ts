@@ -2,7 +2,7 @@ import "../../components/testing/register.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { RoomState } from "#shared/model.ts";
-import { room, token } from "#shared/testutil.ts";
+import { drawing, room, token } from "#shared/testutil.ts";
 import { boardPickFor, DrawnHeightsMemo, groundIn, ringCenter, type BoardPick } from "../../canvas/boardPick.ts";
 import { fitSlot, type MapNow } from "../../canvas/fitSlot.ts";
 import { fitRect, viewToScreen, type Camera, type Insets } from "../../lib/camera.ts";
@@ -20,10 +20,16 @@ const { doorPillSlot } = await import("../doors/store.ts");
 const viewport = { width: 800, height: 600 };
 const bars = { top: 56, right: 0, bottom: 64, left: 0 };
 
-/** The camera a tap on a row asks the canvas for, as the canvas works it out from this pick and the map left clear. */
-function framed(row: OutlineRow, tokens: Record<string, ReturnType<typeof token>>, pick: BoardPick, clear: Insets = bars, there = tokens): Camera | null {
+/** A room with what a row stands for where the row has it: a drawing with the row's box for its points. */
+function holding(row: OutlineRow): RoomState {
+  const { x, y, width, height } = row.rect;
+  return room({ drawings: row.kind === "drawing" ? { [row.id]: drawing(row.id, { points: [x, y, x + width, y + height] }) } : {} });
+}
+
+/** The camera a tap on a row asks the canvas for, as the canvas works it out from this pick, the map left clear and the room as it is then. */
+function framed(row: OutlineRow, tokens: Record<string, ReturnType<typeof token>>, pick: BoardPick, clear: Insets = bars, there = tokens, state = holding(row)): Camera | null {
   const scope = new RoomScope();
-  let asked: ((now: MapNow) => Camera | null) | null = null;
+  let asked: ((now: MapNow, room: RoomState) => Camera | null) | null = null;
   scope.get(fitSlot).show = (sceneId, camera) => {
     assert.equal(sceneId, "s1");
     asked = camera;
@@ -31,7 +37,7 @@ function framed(row: OutlineRow, tokens: Record<string, ReturnType<typeof token>
   const ui = { setTool: () => {}, select: () => {}, showActions: () => {} };
   focusOutlineRow(row, { scope, ui: ui as never, actions: {} as never, sceneId: "s1", tokens, selected: null });
   assert.ok(asked);
-  return (asked as (now: MapNow) => Camera | null)({ viewport, bars, clear, clearFor: () => clear, ui: 1, pick, token: (id) => there[id] });
+  return (asked as (now: MapNow, room: RoomState) => Camera | null)({ viewport, bars, clear, clearFor: () => clear, ui: 1, pick, token: (id) => there[id] }, state);
 }
 
 const row = (kind: OutlineRow["kind"], id: string, rect: OutlineRow["rect"]) => ({ key: `${kind}:${id}`, group: "creatures", kind, id, name: id, detail: "", mark: null, rect }) as unknown as OutlineRow;
@@ -98,6 +104,17 @@ test("a row for anything but a token keeps its fit between the bars, and goes fa
 test("a token deleted between the pick and its move moves nothing", () => {
   const gob = token("gob", { x: 9, y: 9 });
   assert.equal(framed(row("token", "gob", { x: 9, y: 9, width: 1, height: 1 }), { gob }, flatPickAt(12), bars, {}), null);
+});
+
+test("a thing moved between the drawing of its row and the press's move is framed where the room has it then, and one deleted moves nothing", () => {
+  const at = (x: number, y: number) => row("pin", "p1", { x: x - 0.5, y: y - 0.5, width: 1, height: 1 });
+  const pinned = (x: number, y: number) => room({ pins: { p1: { id: "p1", rev: 0, sceneId: "s1", x, y, color: "#ff0000", visibility: "all" } } });
+  const pick = flatPickAt(12);
+  const moved = framed(at(4, 4), {}, pick, bars, {}, pinned(20, 8));
+  assert.ok(moved);
+  assert.deepEqual(moved, framed(at(20, 8), {}, pick, bars, {}, pinned(20, 8)));
+  assert.notDeepEqual(moved, framed(at(4, 4), {}, pick, bars, {}, pinned(4, 4)));
+  assert.equal(framed(at(4, 4), {}, pick, bars, {}, room()), null);
 });
 
 test("a row's press says of the room as it is when the map moves whether the players' maps come along", () => {

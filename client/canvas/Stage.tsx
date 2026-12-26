@@ -842,7 +842,7 @@ export function MapStage(props: {
     const show: NonNullable<typeof slot.show> = (sceneId, camera, openly) =>
       owe(sceneId, (now) => {
         const { floorView } = store.getState();
-        press(now, camera, floorView !== null && openly?.(floorView) === true);
+        if (floorView) press(now, (at) => camera(at, floorView), openly?.(floorView) === true);
       });
     const clear = () => {
       const s = sizeRef.current;

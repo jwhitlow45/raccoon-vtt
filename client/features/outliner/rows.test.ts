@@ -8,7 +8,7 @@ import { projectState } from "#shared/project.ts";
 import { character, DM, member, reveal, room, scene, template, token, trap } from "#shared/testutil.ts";
 import { floorViewOf } from "../../state/floorView.ts";
 import { ATTIC, GROUND, UPPER, thornToken, tower } from "#shared/floorLinksTestutil.ts";
-import { filterRows, frameRect, listItems, openlyListed, outlineRows, playerRows, ROW_PX, windowRange, type OutlineRow } from "./rows.ts";
+import { filterRows, frameRect, listItems, openlyListed, outlineRows, playerRows, ROW_PX, rowRect, windowRange, type OutlineRow } from "./rows.ts";
 
 const stamp = (id: string, o: Partial<Stamp> = {}): Stamp => ({ id, rev: 0, sceneId: "s1", art: { key: "chest" }, x: 20, y: 20, w: 1, h: 1, rotation: 0, z: 0, visibility: "all", ...o });
 const pin = (id: string, o: Partial<Pin> = {}): Pin => ({ id, rev: 0, sceneId: "s1", x: 4.5, y: 4.5, color: "#ff0000", visibility: "all", ...o });
@@ -270,6 +270,33 @@ describe("the scene outliner's rows", () => {
     // A point grows to a few cells, so a light is framed with what is around it.
     assert.deepEqual(frameRect(r.get("light:li")!.rect), { x: 2, y: 2, width: 8, height: 8 });
     assert.deepEqual(frameRect({ x: 0, y: 0, width: 20, height: 4 }), { x: -3, y: -3, width: 26, height: 10 });
+  });
+
+  test("a row's box is read again from the room as it is, for every kind, and there is none for a thing that has gone or is on another scene", () => {
+    const at = (x: number, y: number, sceneId = "s1") =>
+      room({
+        tokens: { t: token("t", { sceneId, x, y }) },
+        stamps: { st: stamp("st", { sceneId, x, y }) },
+        labels: { la: { id: "la", rev: 0, sceneId, x, y, text: "Well", size: "m", rotation: 0 } as unknown as RoomState["labels"][string] },
+        pins: { p: pin("p", { sceneId, x, y }) },
+        lights: { li: { ...light("li"), sceneId, x, y } },
+        templates: { a: template("a", { sceneId, origin: { x, y, z: 0 } }) },
+        drawings: { d: drawing("d", { sceneId, points: [x, y, x + 2, y + 1] }) },
+        traps: { tr: trap("tr", { sceneId, zone: { cells: [{ x, y, w: 1, h: 1 }] } }) },
+        buildChunks: { "s1:0,0": { ...chunk({ [`${x},${y},n`]: { kind: "door", state: "closed" } as BuildChunk["edges"][string] }, [{ id: "w1", a: [x, y], b: [x + 1, y + 1], f: { kind: "window" } }] as unknown as BuildChunk["walls"]), sceneId } },
+      });
+    const [here, moved] = [at(3, 4), at(9, 8)];
+    const rows = outlineRows(here, "s1", new Map());
+    assert.deepEqual(new Set(rows.map((r) => r.kind)), new Set(["token", "stamp", "label", "pin", "light", "area", "drawing", "trap", "door", "window"]));
+    for (const row of rows) {
+      assert.deepEqual(rowRect(here, "s1", row), row.rect, row.key);
+      const now = rowRect(moved, "s1", row);
+      // A door's id is the edge it is on, so one on another edge is another door.
+      if (row.kind === "door") assert.equal(now, null);
+      else assert.deepEqual(now, { ...row.rect, x: row.rect.x + 6, y: row.rect.y + 4 }, row.key);
+      assert.equal(rowRect(room(), "s1", row), null, `${row.key}, gone`);
+      assert.equal(rowRect(at(3, 4, "s2"), "s1", row), null, `${row.key}, on another scene`);
+    }
   });
 
   test("the window renders the rows in view and a few past each edge", () => {

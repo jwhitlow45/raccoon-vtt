@@ -17,7 +17,7 @@ import { lightModeSlot } from "../lights/store.ts";
 import { pinSlot } from "../pins/store.ts";
 import { trapSlot } from "../traps/store.ts";
 import { flash } from "./flash.ts";
-import { frameRect, openlyListed, type OutlineRow } from "./rows.ts";
+import { frameRect, openlyListed, rowRect, type OutlineRow } from "./rows.ts";
 
 /**
  * A tap on an outliner row (docs/design/design-v1-dm-tools.md 3.2): the map frames
@@ -32,21 +32,26 @@ import { frameRect, openlyListed, type OutlineRow } from "./rows.ts";
  *
  * The caller closes a phone's sheet first, so the item is not under it. The
  * players' maps come along to what every player has (rows.ts openlyListed).
+ * Where the item is comes from the same room as that answer, not from the
+ * row: one drawn before another DM moved it still holds the old place, which
+ * the players may never have been shown.
  */
 export function focusOutlineRow(row: OutlineRow, env: { scope: RoomScope; ui: RoomUi; actions: RoomActions; sceneId: string; tokens: RoomState["tokens"]; selected: string | null; keyless?: boolean }): void {
   pick(row, env);
   const token = row.kind === "token" ? env.tokens[row.id] : undefined;
   // The map moves once the pick is drawn, so the item lands clear of the window it opens, and nothing keeps clear of a sheet or a window it closed.
-  env.scope.get(fitSlot).show?.(env.sceneId, (now) => {
+  env.scope.get(fitSlot).show?.(env.sceneId, (now, room) => {
     if (row.kind === "token") {
       // A token's ring where it draws, as Find my token frames it (the DM's every token stands).
       const there = now.token(row.id);
       return there ? findTokenCamera(now, now.pick, there) : null;
     }
     // Anything else is fitted between the bars with the room round it, at the highest drawn ground under its box, and farther out where the thing itself would still run under a cover: a big room fitted whole with its surroundings into the strip over a sheet would be too small to read.
-    const ground = (board: BoardPick) => groundIn(board, row.rect);
-    return findOnBoard(now, frameRect(row.rect), now.pick, { fit: ground, at: ground }, (found, board) =>
-      Math.min(fitScale(now.viewport, now.bars, found, FIT_PADDING_PX), fitScale(now.viewport, now.clear, targetOn(board, row.rect, ground(board)), FIT_PADDING_PX)),
+    const rect = rowRect(room, env.sceneId, row);
+    if (!rect) return null;
+    const ground = (board: BoardPick) => groundIn(board, rect);
+    return findOnBoard(now, frameRect(rect), now.pick, { fit: ground, at: ground }, (found, board) =>
+      Math.min(fitScale(now.viewport, now.bars, found, FIT_PADDING_PX), fitScale(now.viewport, now.clear, targetOn(board, rect, ground(board)), FIT_PADDING_PX)),
     );
   }, (room) => openlyListed(room, env.sceneId, row));
 }

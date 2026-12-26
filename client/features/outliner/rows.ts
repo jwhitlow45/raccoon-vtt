@@ -172,6 +172,58 @@ export function playerRows(view: RoomState, sceneId: string, labels: Labels): Ou
   return rows.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 }
 
+/** The box a row stands for, in cells, or null where the room has the thing no longer. */
+export function rowRect(view: RoomState, sceneId: string, { kind, id }: Pick<OutlineRow, "kind" | "id">): Rect | null {
+  const scene = view.scenes[sceneId];
+  const here = <T extends { sceneId: string }>(thing: T | undefined) => (thing?.sceneId === sceneId ? thing : null);
+  switch (kind) {
+    case "token": {
+      const t = here(view.tokens[id]);
+      const fp = t && footprint(t);
+      return t && fp && rectOf(t.x, t.y, t.x + fp.w, t.y + fp.h);
+    }
+    case "stamp": {
+      const stamp = here(view.stamps?.[id]);
+      const cells = stamp && stampCells(stamp);
+      return cells && rectOf(cells.x0, cells.y0, cells.x1, cells.y1);
+    }
+    case "label": {
+      const label = here(view.labels?.[id]);
+      const box = label && labelBox(label);
+      return box && rectOf(box.x0, box.y0, box.x1, box.y1);
+    }
+    case "pin": {
+      const pin = here(view.pins?.[id]);
+      return pin && pointRect(pin.x, pin.y);
+    }
+    case "light": {
+      const light = here(view.lights?.[id]);
+      return light && pointRect(light.x, light.y);
+    }
+    case "area": {
+      const area = here(view.templates?.[id]);
+      if (!area) return null;
+      const feet = view.meta.settings.feetPerCell > 0 ? view.meta.settings.feetPerCell : 5;
+      const attached = area.attachedTo !== undefined ? view.tokens[area.attachedTo] : undefined;
+      const r = area.size / feet;
+      const center = attached ? { x: attached.x + footprint(attached).w / 2, y: attached.y + footprint(attached).h / 2 } : area.origin;
+      return rectOf(center.x - r, center.y - r, center.x + r, center.y + r);
+    }
+    case "drawing": {
+      const drawing = here(view.drawings?.[id]);
+      return drawing && boundsOf(drawing.points);
+    }
+    case "trap": {
+      const trap = here(view.traps?.[id]);
+      const box = trap && zoneBox(gridOfScene(view, sceneId), trap, view.buildChunks);
+      return trap && (box ? rectOf(box.x0, box.y0, box.x1, box.y1) : pointRect(0, 0));
+    }
+    case "door":
+    case "window":
+      return (scene && sceneDoors(view.buildChunks, sceneId, gridOfScene(view, sceneId), scene.bounds).find((row) => row.kind === kind && row.id === id)?.rect) ?? null;
+  }
+}
+
 /**
  * Every row for the scene, in group order, each group sorted by name. `view`
  * is the cut of the floor shown, and `whole` the copy of every floor, which
@@ -185,10 +237,10 @@ export function outlineRows(view: RoomState, sceneId: string, labels: Labels, wh
   const seen = projectState(forPlayers, ANYONE, { sceneId: null });
   const vision = scene.vision?.on === true;
   const memberName = (id: string) => view.members[id]?.name ?? "A former member";
-  const feet = view.meta.settings.feetPerCell > 0 ? view.meta.settings.feetPerCell : 5;
   const rows: OutlineRow[] = [];
   const floorIds = new Set(sceneFloorIds(whole, sceneId));
-  const add = (row: Omit<OutlineRow, "search" | "key">) => rows.push({ ...row, key: `${row.kind}:${row.id}`, search: `${row.name} ${row.detail}`.toLowerCase() });
+  const add = (row: Omit<OutlineRow, "search" | "key" | "rect"> & { rect?: Rect }) =>
+    rows.push({ ...row, rect: row.rect ?? rowRect(view, sceneId, row)!, key: `${row.kind}:${row.id}`, search: `${row.name} ${row.detail}`.toLowerCase() });
 
   const tokenMark = (t: Token): string | null => {
     if (seen.tokens[t.id]) return null;
@@ -198,7 +250,6 @@ export function outlineRows(view: RoomState, sceneId: string, labels: Labels, wh
 
   for (const t of Object.values(view.tokens)) {
     if (!t || t.sceneId !== sceneId) continue;
-    const fp = footprint(t);
     const companion = companionOf(whole, floorIds, t);
     add({
       group: "tokens",
@@ -207,38 +258,33 @@ export function outlineRows(view: RoomState, sceneId: string, labels: Labels, wh
       name: displayName(t, labels),
       detail: tokenDetail(companion?.detail ?? KIND_WORD[t.kind] ?? "", view, sceneId, t),
       mark: companion?.away ?? tokenMark(t),
-      rect: rectOf(t.x, t.y, t.x + fp.w, t.y + fp.h),
     });
   }
 
   for (const s of Object.values(view.stamps ?? {})) {
     if (!s || s.sceneId !== sceneId) continue;
     const name = "key" in s.art ? (shippedStamp(s.art.key)?.name ?? s.art.key) : "Image";
-    const cells = stampCells(s);
     const mark = s.visibility === "dm" ? "DM only" : seen.stamps[s.id] ? null : "Under fog";
-    add({ group: "map", kind: "stamp", id: s.id, name, detail: "Stamp", mark, rect: rectOf(cells.x0, cells.y0, cells.x1, cells.y1) });
+    add({ group: "map", kind: "stamp", id: s.id, name, detail: "Stamp", mark });
   }
   for (const l of Object.values(view.labels ?? {})) {
     if (!l || l.sceneId !== sceneId) continue;
-    const box = labelBox(l);
-    add({ group: "map", kind: "label", id: l.id, name: l.text, detail: "Label", mark: seen.labels[l.id] ? null : "Under fog", rect: rectOf(box.x0, box.y0, box.x1, box.y1) });
+    add({ group: "map", kind: "label", id: l.id, name: l.text, detail: "Label", mark: seen.labels[l.id] ? null : "Under fog" });
   }
   for (const p of Object.values(view.pins ?? {})) {
     if (!p || p.sceneId !== sceneId) continue;
     const page = p.pageId !== undefined ? view.journal?.[p.pageId] : undefined;
-    add({ group: "map", kind: "pin", id: p.id, name: p.label || page?.title || "Pin", detail: page ? `Pin, ${page.title}` : "Pin", mark: pinMark(forPlayers, p.id, p.visibility, page?.access, seen.pins[p.id] !== undefined, memberName), rect: pointRect(p.x, p.y) });
+    add({ group: "map", kind: "pin", id: p.id, name: p.label || page?.title || "Pin", detail: page ? `Pin, ${page.title}` : "Pin", mark: pinMark(forPlayers, p.id, p.visibility, page?.access, seen.pins[p.id] !== undefined, memberName) });
   }
   for (const l of Object.values(view.lights ?? {})) {
     if (!l || l.sceneId !== sceneId) continue;
     // Lights are the DM's in every wave: players see only what they light.
-    add({ group: "map", kind: "light", id: l.id, name: l.label || "Light", detail: l.on ? `Light, ${l.bright} ft bright` : "Light, off", mark: "DM only", rect: pointRect(l.x, l.y) });
+    add({ group: "map", kind: "light", id: l.id, name: l.label || "Light", detail: l.on ? `Light, ${l.bright} ft bright` : "Light, off", mark: "DM only" });
   }
 
   for (const a of Object.values(view.templates ?? {})) {
     if (!a || a.sceneId !== sceneId) continue;
     const attached = a.attachedTo !== undefined ? view.tokens[a.attachedTo] : undefined;
-    const r = a.size / feet;
-    const center = attached ? { x: attached.x + footprint(attached).w / 2, y: attached.y + footprint(attached).h / 2 } : a.origin;
     const mark =
       a.visibility === "dm"
         ? "DM only"
@@ -254,7 +300,6 @@ export function outlineRows(view: RoomState, sceneId: string, labels: Labels, wh
       name: a.label || a.spell || SHAPE_WORD[a.shape],
       detail: `${SHAPE_WORD[a.shape]}, ${a.size} ft, ${memberName(a.ownerId)}`,
       mark,
-      rect: rectOf(center.x - r, center.y - r, center.x + r, center.y + r),
     });
   }
 
@@ -263,15 +308,14 @@ export function outlineRows(view: RoomState, sceneId: string, labels: Labels, wh
     const word = DRAWING_WORD[d.kind] ?? "Drawing";
     const name = d.kind === "text" && d.text ? d.text : word;
     const mark = d.visibility === "dm" ? "DM only" : seen.drawings[d.id] ? null : "Under fog";
-    add({ group: "drawings", kind: "drawing", id: d.id, name, detail: `${word}, ${memberName(d.ownerId)}`, mark, rect: boundsOf(d.points) });
+    add({ group: "drawings", kind: "drawing", id: d.id, name, detail: `${word}, ${memberName(d.ownerId)}`, mark });
   }
 
   for (const door of sceneDoors(view.buildChunks, sceneId, gridOfScene(view, sceneId), scene.bounds)) add(door);
 
   for (const t of Object.values(view.traps ?? {})) {
     if (!t || t.sceneId !== sceneId) continue;
-    const box = zoneBox(gridOfScene(view, sceneId), t, view.buildChunks);
-    const doorGone = "door" in t.zone && box === null;
+    const doorGone = "door" in t.zone && zoneBox(gridOfScene(view, sceneId), t, view.buildChunks) === null;
     // Found is the party's (docs/design/design-v1-traps.md 4.5): a found trap reaches players by its name and place, unless the fog covers it.
     const mark = !t.found ? "Hidden" : seen.traps[t.id] ? "Found" : "Found, under fog";
     add({
@@ -281,7 +325,6 @@ export function outlineRows(view: RoomState, sceneId: string, labels: Labels, wh
       name: t.name,
       detail: `${TRAP_STATE_WORD[t.state]}${doorGone ? ". Its door is gone" : ""}`,
       mark,
-      rect: box ? rectOf(box.x0, box.y0, box.x1, box.y1) : pointRect(0, 0),
     });
   }
 
