@@ -149,7 +149,7 @@ import { HomeHeader } from "./Home.tsx";
 import { endedText } from "./endedText.ts";
 import { drawn, dockFits, dockSlot, DOCK_GAP, DOCK_PX, foldsUnderSheet, useSideSheetRoom } from "./fold.ts";
 import { mapFocusSlot, panelFocusSlot } from "./mapFocus.ts";
-import { focusThere, openerNow, pageHome, returnTarget, useOpenerRecord, wentToMap, type Opener } from "../lib/opener.ts";
+import { canFocus, focusThere, openerNow, pageHome, returnTarget, useOpenerRecord, wentToMap, type Opener } from "../lib/opener.ts";
 import { firstSidePanel, readSidePanel, writeSidePanel } from "./sidePanel.ts";
 import { drawnWidth, panelCap } from "./panelWidth.ts";
 import { PanelEdge, resetPanelWidth } from "./PanelEdge.tsx";
@@ -183,7 +183,7 @@ import {
 } from "./optionsLayout.ts";
 import { OptionsFrameContext, type OptionsFrame } from "../features/measure/controls.tsx";
 import type { Rect } from "../components/popoverPlace.ts";
-import { Badge, ChatButton, type ChatButtonState, FindButton, FitButton, FullscreenButton, HistoryLoading, panelAction, PauseScreen, Stacked, UndoButtons, useAccentVars, useEscape, useNoPageZoom, usePreloadAndReopen, useRoomTitle, ViewButton } from "./RoomChrome.tsx";
+import { Badge, ChatButton, type ChatButtonState, FindButton, FitButton, FullscreenButton, HistoryLoading, panelAction, PauseScreen, Stacked, UndoButtons, useAccentVars, useBackAnswers, useEscape, useNoPageZoom, usePreloadAndReopen, useRoomTitle, ViewButton } from "./RoomChrome.tsx";
 import { DockHeaderActions, DockRow, FoldStatus, SAFE_PROBE_STYLE, useDockSummary, useLayoutHeight, useSafeAreas, type DockActions } from "./RoomDock.tsx";
 import { MAP_FOCUS_ATTRS, MAP_FOCUS_STYLE, MAP_GROUND, SCENE_GATE_STYLE, toolEdge, toolGround, toolOnBoard } from "./onBoard.ts";
 
@@ -757,7 +757,11 @@ function RoomPage() {
   };
   // Android's Back closes the sheet before it leaves the room (lib/backClose.ts).
   const sheetOpen = sheet !== undefined || pickerOpen;
-  useBackClose(sheetOpen, closeSheets, "room");
+  const backAnswers = useBackAnswers();
+  const backCloses = () => {
+    if (!backAnswers(sheetRef.current)) closeSheets();
+  };
+  useBackClose(sheetOpen, backCloses, "room");
   /*
    * On a phone the token's action bar is the sheet a tap opened, so Back
    * closes it too. With Multi-select on and the group's bar hidden, Back
@@ -786,7 +790,10 @@ function RoomPage() {
       else ui.select(null);
     } else if (what === "group") ui.doneSelecting();
   }, [store, ui, tokenPanelShown, wide, hideBar]);
-  useBackClose(away === "group" || (!wide && away === "bar"), putAway, "room");
+  const backPutsAway = () => {
+    if (!backAnswers([...document.querySelectorAll("[data-bar-mode]")].find(canFocus))) putAway();
+  };
+  useBackClose(away === "group" || (!wide && away === "bar"), backPutsAway, "room");
   useEscape(sheetOpen, closeSheets, tokenPanelShown, hideBar);
   const sheetRef = useRef<HTMLElement | null>(null);
   const [sheetEl, setSheetEl] = useState<HTMLElement | null>(null);

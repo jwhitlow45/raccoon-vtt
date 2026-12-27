@@ -19,7 +19,7 @@ import { subscribeUiScale, uiScale } from "../features/device/settings.ts";
 import { useBackClose } from "../lib/backClose.ts";
 import { isComposing } from "../lib/composing.ts";
 import { isEcho } from "../lib/doubleTap.ts";
-import { escapeIsTaken } from "../lib/escapeFirst.ts";
+import { backAnswersQuestion, escapeIsTaken } from "../lib/escapeFirst.ts";
 import { followField, readKeyboardView, subscribeKeyboard, visibleSpan } from "../lib/keyboardInset.ts";
 import { stopIndex, tabStops, type RadioMark } from "../lib/modalDialog.ts";
 import { theme } from "../lib/theme.ts";
@@ -559,6 +559,7 @@ function OpenPopover(props: PopoverProps) {
   }, [place, updateMore]);
 
   useBackClose(true, () => {
+    if (backAnswersQuestion(latest.current.handle.box.current)) return;
     if (backStep("back", latest.current.stepBack) === "close") latest.current.handle.close("back");
   });
 

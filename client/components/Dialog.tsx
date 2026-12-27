@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { layoutWidth } from "../features/device/layout.ts";
 import { useUiScale } from "../features/device/settings.ts";
 import { useBackClose } from "../lib/backClose.ts";
+import { backAnswersQuestion } from "../lib/escapeFirst.ts";
 import { bodyHoldsField, useFieldInView, useKeyboardView } from "../lib/keyboardInset.ts";
 import { ASKS } from "../lib/doubleTap.ts";
 import { useModalDialog } from "../lib/modalDialog.ts";
@@ -255,7 +256,10 @@ export function Dialog(props: DialogProps) {
   useLayoutEffect(() => {
     openedAt.current = performance.now();
   }, []);
-  useBackClose(props.backClose === true, onClose, "dialog");
+  const back = () => {
+    if (!backAnswersQuestion(dialog.current)) onClose();
+  };
+  useBackClose(props.backClose === true, back, "dialog");
   useModalDialog(dialog, { onClose, ...(props.opener ? { returnFocus: props.opener } : null), ...(props.zoom === false ? { zoom: false } : null), ...(props.keepOpen ? { keepOpen: props.keepOpen } : null) });
   useStepFocus(dialog, props.title);
   const { rises } = props;

@@ -1,7 +1,7 @@
 import { HistoryDialogs } from "../panels/SetupHistory.tsx";
 import { HISTORY_LOADING } from "../state/history.ts";
 import { Loading } from "../components/Loading.tsx";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { openlySeen } from "../canvas/firstSight.ts";
 import { fitSlot } from "../canvas/fitSlot.ts";
 import { ReconnectBanner } from "../components/ConnectionStatus.tsx";
@@ -29,6 +29,7 @@ import { VISUALLY_HIDDEN } from "../lib/a11y.ts";
 import { accentVars, boardAccentVars, type Accent } from "../lib/accent.ts";
 import { isComposing } from "../lib/composing.ts";
 import { escapeStepsSlot, escapeTarget, leaveField, openStep, roomLetGo } from "../lib/escape.ts";
+import { backAnswersQuestion } from "../lib/escapeFirst.ts";
 import { chatName } from "./chatButton.ts";
 import { useLasting } from "./lasting.ts";
 import { focusMap, mapFocusSlot } from "./mapFocus.ts";
@@ -138,6 +139,27 @@ export function useNoPageZoom(on: boolean): void {
       document.removeEventListener("gesturechange", prevent);
     };
   }, [on]);
+}
+
+/**
+ * Whether Back has gone to a question that stands `inside` what it would
+ * close, a phone's sheet or the token's action bar, which then stays. In
+ * Escape's order: one that has the keys itself, such as a Remove that has
+ * asked (lib/escapeFirst.ts), then the newest that answers from anywhere
+ * (lib/escape.ts openStep).
+ */
+export function useBackAnswers(): (inside: Element | null | undefined) => boolean {
+  const scope = useRoomScope();
+  return useCallback(
+    (inside) => {
+      if (backAnswersQuestion(inside)) return true;
+      const step = openStep(scope.get(escapeStepsSlot), document.querySelectorAll('[aria-modal="true"]'));
+      if (!step || !inside?.contains(step.el)) return false;
+      step.cancel();
+      return true;
+    },
+    [scope],
+  );
 }
 
 /**

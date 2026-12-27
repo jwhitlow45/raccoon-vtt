@@ -24,7 +24,7 @@ import { ON_BOARD, ON_BOARD_STYLE, theme } from "../../lib/theme.ts";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { isComposing } from "../../lib/composing.ts";
 import { openCardHidesMap, turnFitBy, type TurnFit } from "./turnFold.ts";
-import { escapeIsTaken } from "../../lib/escapeFirst.ts";
+import { backAnswersQuestion, escapeIsTaken } from "../../lib/escapeFirst.ts";
 import { screenHeight, useLayoutSize } from "../device/layout.ts";
 import { effectChip } from "../../lib/tokenView.ts";
 import { usePreview } from "../dm/previewContext.ts";
@@ -993,7 +993,10 @@ function FightAlerts() {
     setAsked(null);
     focusRow.current = true;
   }, []);
-  useBackClose(overlay, closeOverlay, "room");
+  const back = () => {
+    if (!backAnswersQuestion(boxRef.current)) closeOverlay();
+  };
+  useBackClose(overlay, back, "room");
   /*
    * So does a card's action that opens a panel (barDock.ts closeAlertsOverlay),
    * which would otherwise open out of reach behind them. The panel takes

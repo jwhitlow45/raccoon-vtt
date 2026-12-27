@@ -1,3 +1,5 @@
+import { canFocus } from "./opener.ts";
+
 /**
  * Who answers Escape first. A popover, the fight's alerts and an opened toast
  * listen for it on the way down, before the control that has the focus hears
@@ -18,9 +20,10 @@ export function escapeIsTaken(target: unknown, inside?: Element): boolean {
 /**
  * Hands Back to a question that stands `inside`, as the Escape it answers to,
  * and says whether one took it. One Back answers one question, as one Escape
- * does, so what was typed around the question stays.
+ * does, so what was typed around the question stays. One in a folded or
+ * hidden part is out of sight, and a Back spent on it would seem to do nothing.
  */
-export function backAnswersQuestion(inside: Element | null): boolean {
-  const asks = inside?.querySelector(`[${ESCAPE_FIRST}]`);
-  return asks != null && !asks.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+export function backAnswersQuestion(inside: Element | null | undefined): boolean {
+  const asks = [...(inside?.querySelectorAll(`[${ESCAPE_FIRST}]`) ?? [])].find(canFocus);
+  return asks !== undefined && !asks.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
 }

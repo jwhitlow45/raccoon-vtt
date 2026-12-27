@@ -558,7 +558,6 @@ function SearchDialog(props: BodyProps & { items: readonly ChipItem[]; env: Chip
   const listId = `${ids}-list`;
   const rowId = (i: number) => `${ids}-row-${i}`;
   const [apple] = useState(isAppleDevice);
-  useBackClose(true, close, "dialog");
   // A player's Remove of a condition with details asks in its row, as the token card's tile does.
   const removal = useAsking<string>(
     (condition) => conditionAsks(store.getState(), role, condition),
@@ -566,8 +565,10 @@ function SearchDialog(props: BodyProps & { items: readonly ChipItem[]; env: Chip
   );
   // Read again as the room changes, so the question falls once another device changes what it is about.
   useRoomView((s) => (removal.asks === null ? null : conditionAsks(s, role, removal.asks)));
-  // Escape takes back the question of a condition and nothing else, as on the token card.
-  useModalDialog(dialog, { onClose: () => (removal.asks === null ? close() : removal.letGo()), returnFocus: props.opener });
+  // Escape and Back take back the question of a condition and nothing else, as on the token card.
+  const leave = () => (removal.asks === null ? close() : removal.letGo());
+  useBackClose(true, leave, "dialog");
+  useModalDialog(dialog, { onClose: leave, returnFocus: props.opener });
   const scale = useUiScale();
   const keyboard = useKeyboardView();
   const sheet = useLayoutSize().width < SHEET_MAX;

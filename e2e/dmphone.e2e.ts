@@ -943,6 +943,49 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
     await dmCdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, bottom: 0, left: 0, right: 0 } });
   });
 
+  test("lp116-3. at 320 x 568 at 130%, Back takes the question of Delete back and leaves the token's card, and its Token panel, open, and the next Back closes them", async () => {
+    const bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
+    const cell = { x: Math.floor(bounds.w / 2), y: Math.floor(bounds.h / 2) };
+    const id = uuidv7();
+    await ops.send({ t: "token.create", token: { id, sceneId: run.sceneId, kind: "monster", name: "Zombie", x: cell.x, y: cell.y, size: "medium", visibility: "all", disposition: "hostile", actor: { inline: goblin() } } });
+    await waitFor("the zombie in the DM's view", () => dmSocket.state?.tokens[id] ?? null);
+    await setUp({ width: 320, height: 568, scale: 1.3 });
+    const p = await pagePoint(dm, bounds, { x: cell.x + 0.5, y: cell.y + 0.5 });
+    await dm.touchscreen.tap(p.x, p.y);
+    const bar = dm.getByRole("dialog", { name: `${boardName(id)} actions` });
+    await bar.waitFor();
+    const panel = dm.getByRole("tabpanel", { name: "Token", exact: true }).or(dm.getByRole("region", { name: "Token", exact: true }));
+    const room = dm.url();
+    for (const [what, home, opener] of [
+      ["the card", bar, () => barControl(bar, "Delete…")],
+      ["the panel", panel, async () => panel.locator("[data-away-row]").getByRole("button", { name: "Delete…", exact: true })],
+    ] as const) {
+      if (what === "the panel") await (await barControl(bar, "Details")).click();
+      const ask = await opener();
+      await ask.scrollIntoViewIfNeeded();
+      // What came up under the last tap takes none for a moment.
+      await dm.waitForTimeout(700);
+      await ask.tap();
+      const question = home.getByRole("group", { name: /^Delete Zombie/ });
+      await question.waitFor();
+      await dm.goBack();
+      await question.waitFor({ state: "detached" });
+      await shots.take(dm, `dmphone-back-answers-${what.replace("the ", "")}`);
+      await dm.waitForTimeout(300);
+      assert.ok(await home.isVisible(), `${what} stays open once Back has answered its question`);
+      assert.ok(await ask.isVisible(), `${what} is where it was`);
+    }
+    await dm.goBack();
+    await panel.waitFor({ state: "hidden" });
+    if (await bar.isVisible()) {
+      await dm.goBack();
+      await bar.waitFor({ state: "detached" });
+    }
+    assert.equal(dm.url(), room, "and the room stays");
+    assert.ok(dmSocket.state?.tokens[id], "Back deleted nothing");
+    await ops.send({ t: "token.delete", tokenId: id });
+  });
+
   test("fu20b-r1-5. at 390 x 844 a trap that goes off while its pane is open docks the alerts' summary row on the pane's top edge, clear of the top bars and of the pane's header and Close: its tap closes the pane and shows the trap's card, and the pane's Close brings the cards back too (fu20b Q2)", async () => {
     await setUp({ width: 390, height: 844, scale: 1 });
     const bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
