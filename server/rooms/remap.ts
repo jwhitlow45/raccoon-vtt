@@ -745,6 +745,11 @@ export function remapState(file: RoomState, opts: RemapOptions): RoomState {
       case "rest":
       case "use": {
         const next = { ...data };
+        // A check names the concentrations it asks about by its creature's new ids for them. A character's effects are its own, whichever token the line names beside it.
+        if (next.type === "concentration" && next.on) {
+          const holderId = data.characterId ?? data.tokenId ?? "";
+          next.on = next.on.map((id) => effectIdOf(holderId, id));
+        }
         if (data.tokenId !== undefined) next.tokenId = tokens.of(data.tokenId);
         if (data.characterId !== undefined) next.characterId = characters.of(data.characterId);
         return next;

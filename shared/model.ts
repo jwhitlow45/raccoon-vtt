@@ -3130,10 +3130,8 @@ export type LogEvent =
    * `label` is the HP label after the change, so a viewer who may not see
    * numbers still reads "is Bloodied". `left` is the HP after it, for
    * viewers who see the numbers. `back` is the DM taking the change in `of`
-   * back from the log, which only the DM's projection names. From change
-   * format 77 `ops` holds that change's op, and a player's copy names their
-   * own `lines` of it about the creature, as a correction's does
-   * (CorrectionLogEvent).
+   * back from the log, which only the DM's projection names. `undone` says
+   * there, from change format 77, that an Undo took this change back.
    */
   | (AboutCreature & {
       type: "hp";
@@ -3145,8 +3143,7 @@ export type LogEvent =
       revert?: HpRevert;
       back?: true;
       of?: string;
-      ops?: number[];
-      lines?: string[];
+      undone?: true;
       /** Where the change came from, from change format 72 (HpSource). Lines before it and take-backs have none. A line a rule writes has one unless all its readers also read what caused it. */
       source?: HpSource;
     })
@@ -3156,9 +3153,13 @@ export type LogEvent =
    * `exact` restricts a check from damage with parts to viewers who can read exact HP, at write time and when read later.
    * `asks` says whose device offers a check from change format 74: a player's who plays the creature ("pc"), or the DM's
    * ("dm"). Settled as it is written, since the DM's copy lacks the tokens of other scenes. Only the DM's copy holds it.
-   * `gone` says there that the room no longer holds the check's token, nor a character it played. Never stored: a copy says how the room stands.
+   * From change format 77 `on` holds the concentrations the check asks about, by effect, and `undone` that an Undo took
+   * its damage back (Tx.markUndone). Both stay with the room.
+   * `gone` says that the check no longer stands: its damage was undone, the concentration ended or the creature left the
+   * room. The DM's copy holds it, and that of a player who may read the creature's HP. Never stored: a copy says how the
+   * room stands.
    */
-  | (AboutCreature & { type: "concentration"; dc?: number; spell?: string; ended?: boolean; hidden?: true; exact?: true; asks?: "pc" | "dm"; gone?: true })
+  | (AboutCreature & { type: "concentration"; dc?: number; spell?: string; ended?: boolean; hidden?: true; exact?: true; asks?: "pc" | "dm"; on?: EffectId[]; undone?: true; gone?: true })
   /**
    * Wave 7: a creature ended its turn with an effect a save ends
    * (docs/design/design-v1-roll-options.md 6.1). The line's id is the occurrence the

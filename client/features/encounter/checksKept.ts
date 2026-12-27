@@ -1,6 +1,6 @@
 import type { LogEntry } from "#shared/model.ts";
 import { compareLogIds } from "#shared/keys.ts";
-import { concentrationPrompt, type HeldCheck } from "./logic.ts";
+import { concentrationCheck, type ConcentrationPrompt } from "./logic.ts";
 
 /*
  * What a tab goes on with after a reload: the concentration checks nobody
@@ -19,12 +19,12 @@ export function checksKey(roomId: string, memberId: string): string {
 
 /**
  * The checks a page holds as it opens: those the tab had, and any from the
- * lines it has not read, however long it was away. What the Log and the
- * creature say of each decides what it shows (logic.ts heldChecks).
+ * lines it has not read, however long it was away. Each line says whether
+ * its check still stands (logic.ts openChecks).
  */
-export function checksAgain(log: readonly LogEntry[], kept: KeptChecks | null): HeldCheck[] {
+export function checksAgain(log: readonly LogEntry[], kept: KeptChecks | null): ConcentrationPrompt[] {
   if (!kept) return [];
-  return log.flatMap((entry) => (kept.open.includes(entry.id) || compareLogIds(entry.id, kept.read) > 0 ? (concentrationPrompt(entry) ?? []) : []));
+  return log.flatMap((entry) => (kept.open.includes(entry.id) || compareLogIds(entry.id, kept.read) > 0 ? (concentrationCheck(entry) ?? []) : []));
 }
 
 /** `key` is null where nothing is kept, as in "view as a player". */

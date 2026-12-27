@@ -1,5 +1,5 @@
 import { chunkKey, holderChunkKey, holderTileKey, keys, parseKey, readEntity, tileKey, type EntityKey } from "#shared/keys.ts";
-import { lineAudience } from "#shared/logRings.ts";
+import { lineAudience, MAX_ASKED } from "#shared/logRings.ts";
 import { AUTO_CHARS, CHUNK_CELLS, FALL_RIDERS_MOST, KNOWN_CHARS, UP_DIR_CHARS, type Actor, type AreaTemplate, type BuildChunk, type Character, type Effect, type Encounter, type EncounterSnapshot, type Fall, type LifeState, type LogEntry, type Token, type Trap } from "#shared/model.ts";
 import { UNNAMED_ROW } from "#shared/rules/durations.ts";
 import { ZERO_HP_UNCONSCIOUS_ID } from "#shared/rules/hp.ts";
@@ -2438,6 +2438,10 @@ export const OWN_WRITTEN: Readonly<Record<CopiedKind, readonly OwnField[]>> = {
     lineField("dc", ["concentration"], 2),
     // Whose device offers the check, which only the DM's copy says.
     lineField("asks", ["concentration"], serializedBytes("dm")),
+    // What the room keeps of a check to tell whether it stands, at its widest, and what a reader's copy says of that.
+    lineField("on", ["concentration"], MAX_ASKED * (ID_BYTES + 1) + 1),
+    lineField("undone", ["concentration", "hp"], serializedBytes(true)),
+    copyOnly("data", "gone"),
     lineField("ok", ["deathSave"], 1),
     lineField("fail", ["deathSave"], 1),
     // The character a token on the line may play, at its widest whether it plays one or not, which their copy says only

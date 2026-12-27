@@ -184,7 +184,8 @@ export function restore(tx: Tx, op: OpOf<"sys.restore">): void {
   if (op.deps) checkReferences(tx, op.entries, before, removed);
   companionsAfterRestore(tx, op.entries);
   if (op.rides) ridesBack(tx, op.rides);
-  if (op.undid !== undefined) writeHpUndoLine(tx, op.undid, op.ops);
+  if (op.ops) tx.markUndone(op.ops, op.from === "undo", op.undid);
+  if (op.undid !== undefined) writeHpUndoLine(tx, op.undid);
   for (const sceneId of [...wallsMoved].sort()) {
     if (!scenesWritten.has(sceneId) && ownEntry(tx.state.scenes, sceneId)) tx.bumpWalls(sceneId);
   }

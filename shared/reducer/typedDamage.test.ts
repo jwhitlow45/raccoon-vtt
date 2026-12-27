@@ -38,7 +38,7 @@ function unsourced(state: RoomState): RoomState {
     ...state,
     log: state.log.map((line) => {
       if (line.data?.type === "concentration") {
-        const { asks: _asks, ...data } = line.data;
+        const { asks: _asks, on: _on, ...data } = line.data;
         return { ...line, data };
       }
       if (line.data?.type !== "hp" || line.data.source === undefined) return line;

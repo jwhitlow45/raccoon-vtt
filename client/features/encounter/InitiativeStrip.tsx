@@ -45,12 +45,11 @@ import { clockText, type TimerState } from "./timer.ts";
 import { useConfirmedSeq, useRowFacts, useSortedEntries, useTurnTimer, useYou } from "./hooks.ts";
 import {
   answersPrompt,
-  concentrationPrompt,
+  concentrationCheck,
   entryActor,
   entryName,
   expiryNotice,
   hasStarted,
-  heldChecks,
   lineTarget,
   openChecks,
   playerOwnedEntry,
@@ -61,8 +60,6 @@ import {
   trackerWords,
   whoseTurn,
   type ConcentrationPrompt,
-  type HeldCheck,
-  type HeldRoom,
   type TurnMark,
 } from "./logic.ts";
 import { EndTurnPill, NextPill, Portrait, TimerClock, TURN_PILL_PX } from "./parts.tsx";
@@ -1892,8 +1889,11 @@ function useLogAlerts() {
   const factsRef = useRef(facts);
   factsRef.current = facts;
   const seen = useRef<Set<string> | null>(null);
-  const [checks, setChecks] = useState<HeldCheck[]>([]);
-  const prompts = useMemo(() => openChecks(checks), [checks]);
+  /** The lines of the checks nobody answered on this device. One that no longer stands stays, since a Redo brings it back. */
+  const [checks, setChecks] = useState<string[]>([]);
+  const asked = useMemo(() => JSON.stringify(openChecks(checks, facts.view, log ?? [], you.role)), [checks, facts.view, log, you]);
+  // Keyed on what they ask, not the view, for the column's alerts (FightAlerts).
+  const prompts = useMemo(() => JSON.parse(asked) as ConcentrationPrompt[], [asked]);
   const [notices, setNotices] = useState<Notice[]>([]);
   const told = useRef(0);
   const roomId = useRoomView((s) => s.roomId);
@@ -1902,7 +1902,7 @@ function useLogAlerts() {
   const keptKey = roomId && !preview ? checksKey(roomId, you.memberId) : null;
   const read = useRef("0:0");
   // Checks on their way into `checks`, which the first write after they are found holds too.
-  const found = useRef<HeldCheck[]>([]);
+  const found = useRef<string[]>([]);
 
   useEffect(() => {
     if (!log) return;
@@ -1910,7 +1910,7 @@ function useLogAlerts() {
     read.current = confirmed.at(-1)?.id ?? read.current;
     if (!seen.current) {
       seen.current = new Set(confirmed.map((e) => e.id));
-      const again = checksAgain(confirmed, loadChecks(keptKey)).filter((prompt) => answersPrompt(factsRef.current.view, you, prompt));
+      const again = checksAgain(confirmed, loadChecks(keptKey)).filter((check) => answersPrompt(factsRef.current.view, you, check)).map((check) => check.logId);
       found.current = again;
       if (again.length > 0) setChecks(again);
       return;
@@ -1920,11 +1920,11 @@ function useLogAlerts() {
     seen.current = new Set(confirmed.map((e) => e.id));
     if (fresh.length === 0) return;
     const view = factsRef.current.view;
-    const newPrompts: ConcentrationPrompt[] = [];
+    const newChecks: string[] = [];
     const newNotices: Notice[] = [];
     for (const entry of fresh) {
-      const prompt = concentrationPrompt(entry);
-      if (prompt && answersPrompt(view, you, prompt)) newPrompts.push(prompt);
+      const check = concentrationCheck(entry);
+      if (check && answersPrompt(view, you, check)) newChecks.push(check.logId);
       const expiry = expiryNotice(entry);
       if (expiry) {
         const who = entryName(view, lineTarget(view, expiry.about), labelsOf(store.getState()));
@@ -1932,29 +1932,22 @@ function useLogAlerts() {
         newNotices.push({ id: entry.id, text: `${what} ended on ${who}.`, key: expiry.key });
       }
     }
-    found.current = newPrompts;
-    if (newPrompts.length > 0) setChecks((p) => [...p, ...newPrompts]);
+    found.current = newChecks;
+    if (newChecks.length > 0) setChecks((held) => [...held, ...newChecks]);
     if (newNotices.length > 0) setNotices((n) => [...n, ...newNotices].slice(-MAX_NOTICES));
   }, [log, confirmedSeq, you, keptKey]);
 
   // After the effect above, which reads what the tab kept before this writes over it.
   useEffect(() => {
     if (!seen.current) return;
-    keepChecks(keptKey, { read: read.current, open: [...checks, ...found.current].map((check) => check.logId) });
+    keepChecks(keptKey, { read: read.current, open: [...checks, ...found.current] });
     found.current = [];
   }, [checks, log, confirmedSeq, keptKey]);
 
-  const sceneId = useRoomView((s) => s.sceneId);
-  const held = useRef<HeldRoom | null>(null);
+  // A check goes with its line.
   useEffect(() => {
-    const now = { sceneId, view: facts.view, log: log ?? [] };
-    const was = held.current ?? now;
-    held.current = now;
-    setChecks((list) => {
-      const kept = heldChecks(list, you.role, now, was);
-      return kept.length === list.length && kept.every((check, i) => check === list[i]) ? list : kept;
-    });
-  }, [facts.view, sceneId, log, you]);
+    if (checks.some((id) => !seen.current?.has(id))) setChecks((held) => held.filter((id) => seen.current?.has(id)));
+  }, [checks, log, confirmedSeq]);
 
   useEffect(() => {
     if (notices.length === 0) return;
@@ -1964,7 +1957,7 @@ function useLogAlerts() {
 
   return {
     prompts,
-    dismissPrompt: (logId: string) => setChecks((p) => p.filter((x) => x.logId !== logId)),
+    dismissPrompt: (logId: string) => setChecks((held) => held.filter((id) => id !== logId)),
     notices,
     dismissNotice: (id: string) => setNotices((n) => n.filter((x) => x.id !== id)),
     /** A card's roll that decided it, told as a notice since the card goes with it. */
@@ -2000,7 +1993,7 @@ export function ConcentrationCard(props: { prompt: ConcentrationPrompt; onDone()
   const name = entryName(facts.view, target, labels);
   const actor = entryActor(facts.view, target);
   const effects = actor?.effects ?? [];
-  // On another scene, whose creatures the DM's copy lacks (logic.ts stillAsks).
+  // On another scene, whose creatures the DM's copy lacks (logic.ts openChecks).
   const away = dm && actor === undefined;
   const spell = effects.find((e) => e.key === "concentrating")?.spell;
   const { dice, failed } = useDiceView([target]);

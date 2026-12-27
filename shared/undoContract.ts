@@ -102,8 +102,8 @@ export type UndoGroupOptions = {
 };
 
 /**
- * The most ops one Undo, Redo or their line names, the newest: a gesture of
- * more has more lines than the Log holds.
+ * The most ops one Undo or Redo names, the newest: a gesture of more has
+ * more lines than the Log holds.
  */
 export const MAX_NAMED_OPS = 200;
 
@@ -112,7 +112,9 @@ export type RestoreHistoryFields = {
   correction?: { label: string };
   /**
    * The ops a DM's Undo takes back or a Redo brings back, by the numbers
-   * their Log lines start with, from change format 77. A gesture is several.
+   * their Log lines start with, from change format 77, so the lines
+   * themselves say that they were undone (Tx.markUndone). A gesture is
+   * several.
    * They stay the ops that made the step however often it is undone and
    * redone. Absent where none of them wrote a line.
    */
@@ -125,10 +127,6 @@ export type CorrectionLogEvent = {
   scope: HistoryScope;
   label?: string;
   name?: string;
-  /** The ops it took back or brought back (RestoreHistoryFields). The DM's alone: they count changes a player may not know of. */
-  ops?: number[];
-  /** In a player's copy, their own lines of those ops (project.ts linesNamed). Never stored. */
-  lines?: string[];
 };
 
 const historyScope = z.enum(["play", "setup"]);
@@ -137,7 +135,7 @@ const historyDirection = z.enum(["undo", "redo"]);
 const historyText = z.string().max(200).refine(storable, { message: "not text the room can store" });
 const counter = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 const commandNumber = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
-/** The ops an Undo's or a Redo's line names. */
+/** The ops an Undo or a Redo names. */
 export const namedOpsSchema = z.array(counter).min(1).max(MAX_NAMED_OPS);
 
 export const opAcknowledgmentSchema = z.strictObject({
@@ -223,5 +221,4 @@ export const correctionLogEventSchema = z.strictObject({
   scope: historyScope,
   label: historyText.optional(),
   name: historyText.optional(),
-  ops: namedOpsSchema.optional(),
 }) satisfies z.ZodType<CorrectionLogEvent>;

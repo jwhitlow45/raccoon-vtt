@@ -4869,20 +4869,13 @@ function projectEventCtx(ctx: Ctx, data: LogEvent, copy = false, line?: number):
       const holder = holderFor(ctx, data);
       if (!holder) return null;
       const access = accessFor(ctx, holder);
-      // An allowlist: what the change replaced and which line and op a take-back names are the DM's alone, the owner included.
-      // What a player reads instead is which of their own lines it took back.
+      // An allowlist: what the change replaced and which line a take-back names are the DM's alone, the owner included.
       const out: LogEvent = { type: "hp", change: data.change };
       if (data.tokenId !== undefined) out.tokenId = data.tokenId;
       if (data.characterId !== undefined) out.characterId = data.characterId;
       if (data.seen) out.seen = true;
       if (data.crit !== undefined) out.crit = data.crit;
       if (data.back) out.back = true;
-      if (data.back && data.ops) {
-        // A reader's own copy is stored with the op, since which lines they hold of it is read when they read it.
-        const lines = ctx.settling || line === undefined ? [] : linesNamed(ctx, data.ops, line, new Set(creatureKeys(data)));
-        if (ctx.settling) out.ops = data.ops;
-        else if (lines.length > 0) out.lines = lines;
-      }
       if (data.source !== undefined) out.source = sourceView(ctx, data.source, line);
       if (access !== "none" && data.label !== undefined) out.label = data.label;
       if (access === "exact") {
@@ -4894,7 +4887,9 @@ function projectEventCtx(ctx: Ctx, data: LogEvent, copy = false, line?: number):
     case "concentration": {
       const holder = holderFor(ctx, data);
       if (!holder) return null;
-      const { asks: _asks, ...line } = data;
+      const { asks: _asks, on, undone: _undone, ...told } = data;
+      // A reader's own copy is stored with what the check asks about, since whether it stands is read when they read it.
+      const line = ctx.settling ? { ...told, ...(on ? { on } : {}) } : { ...told, ...(readsGone(ctx, data) ? { gone: true as const } : {}) };
       if (accessFor(ctx, holder) === "exact") return line;
       // lineReader uses this same gate to record the audience, so a hidden check also leaves no gap in player log ids.
       if (data.exact) return null;
@@ -5133,6 +5128,11 @@ function projectLiveLogCtx(ctx: Ctx): LogEntry[] {
   return out;
 }
 
+/** The HP lines whose change was taken back: from the line itself in the HP Log, or by an Undo that marked it. */
+function takenBackLines(state: RoomState): Set<string> {
+  return new Set(state.log.flatMap((e) => (e.data?.type !== "hp" ? [] : e.data.undone ? [e.id] : e.data.back && e.data.of ? [e.data.of] : [])));
+}
+
 /**
  * Lines from the archive (`room_log`) as a viewer may read them, each by
  * its own rules against the room as it is now, as the live log's lines
@@ -5146,7 +5146,7 @@ export function projectArchivedLog(state: RoomState, lines: readonly LogEntry[],
   // HP lines. Keep Undo on those archive pages, but never on dropped or
   // already reverted lines, whose stored revert record still exists there.
   const held = viewer.role === "dm" ? new Set(state.log.map((e) => e.id)) : null;
-  const reverted = new Set(viewer.role === "dm" ? state.log.flatMap((e) => e.data?.type === "hp" && e.data.back && e.data.of ? [e.data.of] : []) : []);
+  const reverted = viewer.role === "dm" ? takenBackLines(state) : new Set<string>();
   for (const line of lines) {
     const projected = projectLogEntryCtx(ctx, line);
     if (!projected) continue;
@@ -5192,8 +5192,7 @@ function projectLogEntryCtx(ctx: Ctx, entry: LogEntry): LogEntry | null {
   if (entry.kind === "chat") return whole ? entry : line;
   if (!entry.data) return null;
   if (entry.data.type === "correction") {
-    const { ops } = entry.data;
-    const data = projectCorrection(ctx.state, ctx.viewer, entry.data, parts?.correction, (key) => projectEntityCtx(ctx, key), (creatures) => (ops ? linesNamed(ctx, ops, lineNumber(entry.id), creatures) : []));
+    const data = projectCorrection(ctx.state, ctx.viewer, entry.data, parts?.correction, (key) => projectEntityCtx(ctx, key));
     return data ? { ...line, data } : null;
   }
   const data = projectEventCtx(ctx, parts ? withinParts(entry.data, parts, me) : entry.data, audience === "party", lineNumber(entry.id));
@@ -5201,58 +5200,47 @@ function projectLogEntryCtx(ctx: Ctx, entry: LogEntry): LogEntry | null {
   return data === entry.data && whole ? entry : { ...line, data };
 }
 
-const creatureKeys = ({ tokenId, characterId }: { tokenId?: string; characterId?: string }): string[] => [...(tokenId !== undefined ? [keys.token(tokenId)] : []), ...(characterId !== undefined ? [keys.character(characterId)] : [])];
+type CheckLine = Extract<LogEvent, { type: "concentration" }>;
 
 /**
- * A player's own lines of the ops an Undo or a Redo names, about the
- * creatures given: what their copy of its line says it took back or brought
- * back (undoContract.ts CorrectionLogEvent). They read these lines anyway,
- * so an op they hold no line of leaves no trace, and one that also changed
- * a creature out of their sight doesn't say so. `before` is the number of
- * the line that names them, and only an earlier op is one it can name.
+ * Whether the save a line asks for is still to make: no Undo holds its
+ * damage taken back, and its creature still concentrates on something it
+ * asked about. A token that left the room leaves its character's check
+ * standing. A line from before change format 77 names no concentration, so
+ * any the creature has counts. A player's stands by what they may know of.
  */
-function linesNamed(ctx: Ctx, ops: readonly number[], before: number, creatures: ReadonlySet<string>): string[] {
-  const { log } = ctx.state;
-  return ops.flatMap((op) => {
-    const lines: string[] = [];
-    if (op >= before) return lines;
-    for (let i = firstLineOf(log, op); i < log.length && lineNumber(log[i]!.id) === op; i++) {
-      const line = log[i]!;
-      // An Undo's own lines are never what another names, so reading one never leads to the next.
-      if (!line.data || line.data.type === "correction" || (line.data.type === "hp" && line.data.back)) continue;
-      const data = projectLogEntryCtx(ctx, line)?.data;
-      if (data && creatureKeys(data as { tokenId?: string; characterId?: string }).some((key) => creatures.has(key))) lines.push(line.id);
-    }
-    return lines;
-  });
+function checkStands(state: RoomState, data: CheckLine, dm: boolean): boolean {
+  if (data.undone) return false;
+  const token = data.tokenId !== undefined ? ownEntry(state.tokens, data.tokenId) : undefined;
+  const character = (token && characterOf(state, token)) ?? (data.characterId !== undefined ? ownEntry(state.characters, data.characterId) : undefined);
+  const actor = token && "inline" in token.actor ? token.actor.inline : character?.actor;
+  return actor?.effects.some((e) => e.key === "concentrating" && (dm || !e.hiddenFromPlayers) && (data.on?.includes(e.id) ?? true)) === true;
 }
 
-/** Where an op's lines start in the log, which is in id order. */
-function firstLineOf(log: readonly LogEntry[], op: number): number {
-  let lo = 0;
-  let hi = log.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >>> 1;
-    if (lineNumber(log[mid]!.id) < op) lo = mid + 1;
-    else hi = mid;
-  }
-  return lo;
+/**
+ * Whether a player's copy says that a check no longer stands. Only one who
+ * may read the creature's HP is told, since to anyone else the Undo of a
+ * change they read nothing of would show. They are told however they missed
+ * the Undo itself, such as while the creature was somebody else's.
+ */
+function readsGone(ctx: Ctx, data: CheckLine): boolean {
+  if (data.ended || data.on === undefined || checkStands(ctx.state, data, false)) return false;
+  const holder = holderInSight(ctx, data);
+  return holder !== null && hpAccess(ctx.state, ctx.viewer, holder, ctx) === "exact";
 }
 
-/* The DM's copy of a check whose creature is gone, kept per line, which is replaced and never changed, so a re-projection that changes nothing sends nothing. */
+/* The DM's copy of a check that no longer stands, kept per line, which is replaced and never changed, so a re-projection that changes nothing sends nothing. */
 const goneChecks = new WeakMap<LogEntry, LogEntry>();
 
 /**
- * A line as the DM reads it: as stored, but a concentration check whose
- * creature left the room says so (LogEvent `gone`), since the DM's copy
- * lacks the tokens of other scenes and their card would wait for one of
- * them. A character outlives its tokens, so its check stands until it goes
- * too. Either one's write projects its lines again (dependents).
+ * A line as the DM reads it: as stored, but a concentration check that no
+ * longer stands says so (LogEvent `gone`), since the DM's copy lacks the
+ * tokens of other scenes and can't tell. A write of the token or its
+ * character projects its lines again (dependents).
  */
 function dmLine(ctx: Ctx, entry: LogEntry): LogEntry {
   const { data } = entry;
-  if (data?.type !== "concentration" || data.asks === undefined || data.tokenId === undefined || ownEntry(ctx.state.tokens, data.tokenId)) return entry;
-  if (data.characterId !== undefined && ownEntry(ctx.state.characters, data.characterId)) return entry;
+  if (data?.type !== "concentration" || data.ended || data.asks === undefined || checkStands(ctx.state, data, true)) return entry;
   let out = goneChecks.get(entry);
   if (!out) goneChecks.set(entry, (out = { ...entry, data: { ...data, gone: true } }));
   return out;
@@ -5271,7 +5259,7 @@ function projectMetaCtx(ctx: Ctx): ProjectedState["meta"] {
   }
   // Archive pages can outlive the server's undo records. Send their current
   // eligibility with live updates, independently of the DM's shorter tail.
-  const reverted = new Set(ctx.state.log.flatMap((e) => e.data?.type === "hp" && e.data.back && e.data.of ? [e.data.of] : []));
+  const reverted = takenBackLines(ctx.state);
   const hpUndoLogIds = ctx.state.log.filter((e) => e.data?.type === "hp" && e.data.revert && !e.data.back && !reverted.has(e.id)).map((e) => e.id);
   return { ...ctx.state.meta, hpUndoLogIds };
 }
@@ -6052,13 +6040,9 @@ export function dependents(state: RoomState, touched: EntityKey[], other?: RoomS
       out.push(key);
     }
   };
-  // Current ownership and sight can narrow a frozen correction's readers without editing its log row. A line that comes or
-  // goes changes what an Undo or a Redo that names its op says to a player (linesNamed).
-  const written = new Set(touched.filter((key) => key.startsWith("log:")).map((key) => lineNumber(key.slice("log:".length))));
-  const others = touched.some((key) => !key.startsWith("log:"));
-  for (const { id, data } of state.log) {
-    if (data?.type !== "correction" && !(data?.type === "hp" && data.back)) continue;
-    if ((others && data.type === "correction") || data.ops?.some((op) => written.has(op))) add(keys.log(id));
+  // Current ownership and sight can narrow a frozen correction's readers without editing its log row.
+  if (touched.some((key) => !key.startsWith("log:"))) {
+    for (const line of state.log) if (line.data?.type === "correction") add(keys.log(line.id));
   }
   // The DM's projected meta carries retained HP undo ids, which can change
   // when a log line is added or dropped without changing the stored meta.

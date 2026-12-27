@@ -7,8 +7,8 @@ const check = (id: string, over: object = {}) => ({ id, at: "2026-01-01T00:00:00
 const LOG = [check("8:1"), check("9:0"), check("9:1", { ended: true, tokenId: "owl" }), check("10:0"), check("12:0"), check("13:0", { gone: true })];
 const again = (kept: Parameters<typeof checksAgain>[1]) => checksAgain(LOG, kept).map((prompt) => prompt.logId);
 
-test("a page holds the checks its tab had open and those that came while it loaded, and no other in the Log", () => {
-  assert.deepEqual(again({ read: "10:0", open: ["8:1", "9:1"] }), ["8:1", "12:0"]);
+test("a page holds the checks its tab had open and those that came while it loaded, one a Redo may bring back too, and no other in the Log", () => {
+  assert.deepEqual(again({ read: "10:0", open: ["8:1", "9:1"] }), ["8:1", "12:0", "13:0"]);
   assert.deepEqual(again({ read: "13:0", open: [] }), []);
   assert.deepEqual(again(null), [], "a new tab, or a device that never had them");
 });

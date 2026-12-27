@@ -8,7 +8,7 @@ import { allKeys, applyChanges, changedSightKeys, dependents, diffProjection, ha
 import { applyOp } from "./reducer.ts";
 import { visionRules, type PartySight, type StandInVision } from "./ruleHooks.ts";
 import { clearVisionCache } from "./rules/vision.ts";
-import { AT, DM, FULL_TILE_BITS, P1, P2, actor, apply, chance, character, env, randomOp, randomState, reveal, rng, room, scene, token } from "./testutil.ts";
+import { AT, DM, FULL_TILE_BITS, P1, P2, actor, apply, chance, character, effect, env, randomOp, randomState, reveal, rng, room, scene, token } from "./testutil.ts";
 
 const DISPLAY: Viewer = { memberId: "display:abcdefghijkl", role: "player" };
 
@@ -51,10 +51,12 @@ function watched(state: RoomState, connections: readonly Connection[]): string[]
 /** A DM's steps to undo and to redo, each with its ops' numbers, as the server keeps them (server/rooms/undo.ts). */
 type Step = { ops: number[]; entries: RestoreEntry[] };
 
-function runSequence(seed: number, ops: number, history?: Record<"undo" | "redo", Step[]>): { applied: number; refused: number; named: number } {
+function runSequence(seed: number, ops: number, history?: Record<"undo" | "redo", Step[]>): { applied: number; refused: number; gone: number } {
   const r = rng(seed);
   let state = randomState(r);
-  let named = 0;
+  // Every creature concentrates, so damage asks for checks and its Undo ends them.
+  if (history) for (const actor of [...Object.values(state.characters).map((c) => c.actor), ...Object.values(state.tokens).flatMap((t) => ("inline" in t.actor ? [t.actor.inline] : []))]) actor.effects.push(effect("conc", { key: "concentrating" }));
+  let gone = 0;
   // A table display is one more player who owns nothing (docs/design/design-v1-dm-tools.md 3.1).
   const connections = [connect(state, DM, "s1"), connect(state, DM, "s2"), connect(state, P1, "s1"), connect(state, P2, "s1"), connect(state, DISPLAY, "s1")];
   let applied = 0;
@@ -108,9 +110,9 @@ function runSequence(seed: number, ops: number, history?: Record<"undo" | "redo"
       assert.deepEqual([...c.held.entries()].sort(), [...rebuilt.entries()].sort(), `seed ${seed} op ${i} held map for ${c.viewer.memberId}`);
     }
     state = result.state;
-    for (const { viewer, view } of connections) if (viewer.role === "player") named += view.log.filter(({ data }) => (data?.type === "correction" || data?.type === "hp") && data.lines).length;
+    for (const { viewer, view } of connections) if (viewer.role === "player") gone += view.log.filter(({ data }) => data?.type === "concentration" && data.gone).length;
   }
-  return { applied, refused, named };
+  return { applied, refused, gone };
 }
 
 /** The candidates' projections with a player's stamps at the ranks a fresh snapshot gives them, as the server's fan-out ranks each connection's stamps (server/rooms/fanout.ts), so every stamp the copy holds or gets is compared at its rank. */
@@ -133,16 +135,16 @@ describe("fan-out invariant", () => {
     assert.ok(applied > refused, `too many refusals: ${applied} applied, ${refused} refused`);
   });
 
-  test("holds with a DM's undos and redos, whose lines name a player's own lines of what they took back", () => {
+  test("holds with a DM's undos and redos, which say on a player's own lines whether each check still stands", () => {
     let applied = 0;
-    let named = 0;
+    let gone = 0;
     for (let seed = 201; seed <= 230; seed++) {
       const run = runSequence(seed, 40, { undo: [], redo: [] });
       applied += run.applied;
-      named += run.named;
+      gone += run.gone;
     }
     assert.ok(applied > 600, `only ${applied} ops applied`);
-    assert.ok(named > 50, `only ${named} named lines read`);
+    assert.ok(gone > 50, `only ${gone} checks read as gone`);
   });
 
   test("holds through log trimming, and whispers between others trim nothing a player holds", () => {

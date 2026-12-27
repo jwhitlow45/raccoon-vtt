@@ -9,7 +9,6 @@ import { hpLabel } from "../rules/hp.ts";
 import { CHANGED_SINCE } from "./misc.ts";
 import { guardHash, type ResolvedActor, type Tx } from "./tx.ts";
 import { ownEntry } from "../records.ts";
-import { takenBack } from "../takenBack.ts";
 
 /**
  * Taking an HP change back from the log (features section 10). Each HP
@@ -147,6 +146,11 @@ function reopenedRegeneration(state: RoomState, actor: Actor, record: number | u
   return { ...actor, turnRecord: Object.keys(settled).length > 0 ? { ...rest, settled } : rest };
 }
 
+/** Whether a later line already took this change back, as an Undo from before change format 77 leaves it. */
+export function takenBack(log: readonly { data?: LogEvent }[], logId: string): boolean {
+  return log.some((e) => e.data?.type === "hp" && e.data.back === true && e.data.of === logId);
+}
+
 type Holder = { key: string; value: Record<string, unknown>; actor: Actor };
 
 function holderOf(state: RoomState, event: HpEvent): Holder | null {
@@ -176,7 +180,7 @@ export type HpUndo =
 export function hpUndoRestore(state: RoomState, logId: string): HpUndo {
   const data = state.log.find((e) => e.id === logId)?.data;
   if (data?.type !== "hp" || !data.revert || data.back) return { ok: false, code: "invalid", message: "that change can no longer be taken back" };
-  if (takenBack(state.log, logId, data)) return { ok: false, code: "invalid", message: "it was already taken back", event: data };
+  if (data.undone || takenBack(state.log, logId)) return { ok: false, code: "invalid", message: "it was already taken back", event: data };
   const holder = holderOf(state, data);
   if (!holder) return { ok: false, code: "gone", message: "that is not here", event: data };
   const reverted = revertedActor(holder.actor, data.revert);
@@ -208,13 +212,12 @@ function creatureOfLine(tx: Tx, data: HpEvent): ResolvedActor | undefined {
  * takes 7 damage" reads that the DM took those 7 back, and projection
  * treats it as any HP line.
  */
-export function writeHpUndoLine(tx: Tx, logId: string, ops: number[] | undefined): void {
+export function writeHpUndoLine(tx: Tx, logId: string): void {
   const data = tx.state.log.find((e) => e.id === logId)?.data;
   if (data?.type !== "hp") return;
   const resolved = creatureOfLine(tx, data);
   if (!resolved) return;
   const line: HpEvent = { type: "hp", change: data.change, back: true, of: logId, left: { ...resolved.actor.hp }, label: hpLabel(resolved.actor) };
   if (data.amount !== undefined) line.amount = data.amount;
-  if (ops) line.ops = ops;
   tx.addActorEvents(resolved, [line]);
 }

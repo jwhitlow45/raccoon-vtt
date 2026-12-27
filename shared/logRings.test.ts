@@ -618,6 +618,19 @@ describe("a line's readers, fixed when it is written (shared/project.ts lineReac
     assert.equal(liveLog(state, P2).length, keep + 10, "P2's, which holds none, keeps every chat line");
   });
 
+  test("what a copy keeps of a check and never gives its reader never moves where their log starts", () => {
+    const members = Object.fromEntries(Array.from({ length: LIMITS.membersPerRoom }, (_, i) => [`p${i}`, member(`p${i}`)]));
+    const copy = (i: number, over: object): LogEntry => ({ id: `${i}:${PARTY_LINE_BASE}`, at: AT, kind: "event", to: ["p0"], copyOf: `${i}:${DM_LINE_BASE}`, ...over });
+    const check = (over: object) => copy(1, { data: { type: "concentration", tokenId: "g1", dc: 10, ...over } });
+    // The two lines hold the last byte before the live log would start at the check.
+    const room = memberRing("party", LIMITS.membersPerRoom).bytes - LIMITS.apartLineBytes;
+    const text = "x".repeat(room - serializedBytes(check({})) - serializedBytes(copy(2, { text: "" })));
+    const start = (over: object) => liveStart({ log: [check(over), copy(2, { text })], members }, { memberId: "p0", role: "player" });
+    assert.equal(start({}), null);
+    assert.equal(start({ on: ["conc", "again"], undone: true }), null);
+    assert.equal(start({ dc: 100 }), `1:${PARTY_LINE_BASE}`, "a byte the reader gets does");
+  });
+
   test("a member who leaves takes their copies, and the DM keeps every line, with no gap", () => {
     let state = base();
     state.members.g1 = member("g1");

@@ -187,8 +187,8 @@ test("correction events require direction and scope and exclude private evidence
   for (const from of ["undo", "redo"]) {
     for (const scope of ["play", "setup"]) {
       const event = { type: "correction", from, scope };
-      for (const fields of [{}, { ops: [12, 14] }, { label: "changing a sheet" }, { name: "Bree" }, { label: "changing a sheet", name: "Bree" }]) assert.deepEqual(correctionLogEventSchema.parse({ ...event, ...fields }), { ...event, ...fields });
-      for (const fields of [{ type: "hp" }, { from: "discard" }, { scope: "none" }, { tokenId: "t1" }, { memberId: "p1" }, { total: 2 }, { ops: [] }, { lines: ["12:0"] }]) bad(correctionLogEventSchema, { ...event, ...fields });
+      for (const fields of [{}, { label: "changing a sheet" }, { name: "Bree" }, { label: "changing a sheet", name: "Bree" }]) assert.deepEqual(correctionLogEventSchema.parse({ ...event, ...fields }), { ...event, ...fields });
+      for (const fields of [{ type: "hp" }, { from: "discard" }, { scope: "none" }, { tokenId: "t1" }, { memberId: "p1" }, { total: 2 }, { ops: [12] }]) bad(correctionLogEventSchema, { ...event, ...fields });
       for (const field of ["type", "from", "scope"] as const) {
         const { [field]: _missing, ...incomplete } = event;
         bad(correctionLogEventSchema, incomplete);

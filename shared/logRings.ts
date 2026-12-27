@@ -52,6 +52,9 @@ import { isWritable } from "./writable.ts";
  * op version (shared/migrate.ts).
  */
 
+/** The most concentrations a check's line names (Tx.concentrationsOf). */
+export const MAX_ASKED = 2;
+
 /** Shared log lines kept in memory. Older ones live in the room_log table. */
 export const MAX_LOG = 200;
 
@@ -279,10 +282,15 @@ export function whisperParties(entry: Pick<LogEntry, "from" | "to">): string[] {
 
 const sizes = new WeakMap<LogEntry, number>();
 
-/** A line's serialized bytes, kept for the life of the line object, which is replaced and never changed. */
+/**
+ * A line's serialized bytes, kept for the life of the line object, which is
+ * replaced and never changed. What a copy keeps of a concentration check
+ * and never gives its reader counts nothing, or an Undo they read nothing
+ * of would move where their log starts.
+ */
 function lineBytes(e: LogEntry): number {
   let bytes = sizes.get(e);
-  if (bytes === undefined) sizes.set(e, (bytes = serializedBytes(e)));
+  if (bytes === undefined) sizes.set(e, (bytes = serializedBytes(e.data?.type === "concentration" ? { ...e, data: { ...e.data, on: undefined, undone: undefined } } : e)));
   return bytes;
 }
 

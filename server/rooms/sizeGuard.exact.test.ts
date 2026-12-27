@@ -4,7 +4,7 @@ import type { DiceOp } from "#shared/dice/resolve.ts";
 import { FAR_TREATMENT } from "#shared/farLine.ts";
 import { keys, readEntity, type EntityKey } from "#shared/keys.ts";
 import { BOOKKEEPING_RESERVE, FAR, LIMITS, ROOM_FULL, serializedBytes } from "#shared/limits.ts";
-import type { DurationAnchor, Effect, EncounterSnapshot, RoomState, Token, Viewer } from "#shared/model.ts";
+import type { DurationAnchor, Effect, EncounterSnapshot, LogEntry, RoomState, Token, Viewer } from "#shared/model.ts";
 import { canApply } from "#shared/permissions.ts";
 import type { Op, OpType } from "#shared/protocol.ts";
 import { projectState, seatView, stableStringify } from "#shared/project.ts";
@@ -591,6 +591,22 @@ describe("LP44-PRIV-1: a player's own op writes nothing into their stepped part"
     assert.ok(hidden.ok, hidden.ok ? "" : hidden.message);
     assert.equal(projectState(hidden.state, P1, { sceneId: null }).log.some((entry) => entry.id === line), false, "P1's copy no longer holds the line");
     assert.deepEqual(exactCopies(hidden.state, "p1").get(keys.log(line)), exactCopies(hp.state, "p1").get(keys.log(line)));
+  });
+
+  for (const own of [false, true]) test(`an Undo's mark on the lines of ${own ? "P1's own creature" : "a creature whose HP P1 does not read"} moves nothing in P1's stepped part`, () => {
+    const state = table();
+    state.tokens.gob = token("gob", { x: 5, y: 5, hpVisibility: "label", ownerIds: own ? ["p1"] : [], actor: { inline: actor({ effects: [effect("conc", { key: "concentrating" })] }) } });
+    const hit = applyOp(state, { t: "actor.hp", target: { tokenId: "gob" }, change: { kind: "damage", amount: 3 } } as Op, DM, env(1_970_000));
+    assert.ok(hit.ok, hit.ok ? "" : hit.message);
+    const lines = hit.state.log.slice(state.log.length);
+    assert.deepEqual(lines.map((line) => line.data?.type), ["hp", "concentration"]);
+    for (const line of lines) {
+      const undone: RoomState = { ...hit.state, log: hit.state.log.map((l) => (l === line ? ({ ...l, data: { ...l.data!, undone: true } } as LogEntry) : l)) };
+      assert.deepEqual(steppedParts(undone), steppedParts(hit.state), line.data!.type);
+      // Only a reader of the HP is told, in the bytes their own copy says it with.
+      const told = own && line.data!.type === "concentration" ? serializedBytes({ gone: true }) - 1 : 0;
+      assert.equal(exactCopies(undone, "p1").get(keys.log(line.id))!.shown, exactCopies(hit.state, "p1").get(keys.log(line.id))!.shown + told, line.data!.type);
+    }
   });
 
   test("a blackout leaves the shared lines in P1's exact part as P1 read them, a line of the fight's among them", () => {

@@ -1,6 +1,5 @@
 import type { Actor, LogEntry, LogEvent, RoomState } from "#shared/model.ts";
-import { revertedActor } from "#shared/reducer/hpUndo.ts";
-import { takenBack } from "#shared/takenBack.ts";
+import { revertedActor, takenBack } from "#shared/reducer/hpUndo.ts";
 
 /**
  * The combat log of HP changes (features section 10): every HP line of the
@@ -56,7 +55,7 @@ function currentActor(view: HolderView, data: HpLine["data"]): Actor | undefined
  */
 export function canTakeBack(view: HolderView, log: readonly LogEntry[], line: HpLine, confirmedSeq: number): boolean {
   if (lineSeq(line.entry) > confirmedSeq) return false;
-  if (!line.data.revert || line.data.back || takenBack(log, line.entry.id, line.data)) return false;
+  if (!line.data.revert || line.data.back || line.data.undone || takenBack(log, line.entry.id)) return false;
   const actor = currentActor(view, line.data);
   if (!actor) return true;
   return revertedActor(actor, line.data.revert) !== null;

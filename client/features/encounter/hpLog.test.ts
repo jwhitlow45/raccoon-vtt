@@ -73,6 +73,24 @@ describe("the combat log of HP changes", () => {
     const already = projectArchivedLog({ ...state, log: [...state.log, taken] }, [heal], DM, { sceneId: "s1" })[0]!;
     assert.equal(canUndoLogLine(view as RoomState, [], already, view.meta.hpUndoLogIds ?? [], ALL), false, "a take-back outside the loaded page still prevents another");
   });
+  test("a line whose change an Undo took back offers no Undo, live or on an archive page", () => {
+    const state = hurtGoblin();
+    const heal = state.log.at(-1)!;
+    const offers = (from: RoomState) => {
+      const view = projectState(from, DM, { sceneId: "s1" });
+      // The archive holds a line as it was written.
+      const older = projectArchivedLog(from, [heal], DM, { sceneId: "s1" });
+      const live = view.log.find((line) => line.id === heal.id)!;
+      return {
+        listed: view.meta.hpUndoLogIds!.includes(heal.id),
+        live: canUndoLogLine(view as RoomState, view.log, live, [heal.id], ALL),
+        archived: canUndoLogLine(view as RoomState, [], older[0]!, [heal.id], ALL),
+      };
+    };
+    assert.deepEqual(offers(state), { listed: true, live: true, archived: true });
+    const undone = { ...state, log: state.log.map((line) => (line.id === heal.id ? ({ ...line, data: { ...line.data!, undone: true } } as LogEntry) : line)) };
+    assert.deepEqual(offers(undone), { listed: false, live: false, archived: false });
+  });
   test("FL3-ASTRA-01: a defense that stops the hit leaves a line without a take-back", () => {
     let state = room({
       monsters: { immune: customMonster("immune", { immunities: "Fire" }) },

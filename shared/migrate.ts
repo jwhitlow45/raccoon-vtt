@@ -1704,9 +1704,10 @@ export const opMigrations: MigrationStep[] = [
   },
   {
     // An Undo and a Redo name the ops they take back or bring back (UNDO_NAMES_OP_VERSION): `sys.restore` may carry `ops`,
-    // which an older schema refuses, and the line it writes keeps them. No stored op changes shape, so the step is the
-    // identity. No rule asks the version: a stored restore from before names none, and neither does its line. The snapshot
-    // format stays: an older build leaves the field out of what players read.
+    // which an older schema refuses, and marks the Log lines of those ops as undone. No stored op changes shape, so the
+    // step is the identity. From this version (checksName) a concentration check's line names the concentrations it asks
+    // about. The snapshot format stays: an older build leaves both out of what a player whose view hides the creature's HP
+    // reads, and they say nothing the others may not know.
     // Deploy: back up the database just before. Rollback needs the backup for any room with changes at this version
     // after its last snapshot, which an older build refuses.
     from: 76,
@@ -3066,5 +3067,10 @@ export const CHAT_EDIT_OP_VERSION = 75;
 /** The op version of edits that say what they were made from (shared/edits.ts): an identity step, read by no rule. The room format is unchanged. */
 export const EDIT_EXPECT_OP_VERSION = 76;
 
-/** The op version of an Undo or a Redo that names its ops (shared/undoContract.ts RestoreHistoryFields): an identity step, read by no rule. The room format is unchanged. */
+/** The op version of an Undo or a Redo that names its ops (shared/undoContract.ts RestoreHistoryFields), and of a concentration check that names what it asks about: an identity step. The room format is unchanged. */
 export const UNDO_NAMES_OP_VERSION = 77;
+
+/** Whether a concentration check's line names the concentrations it asks about (Tx.addActorEvents). Ops stored before write none, and replay so. */
+export function checksName(opVersion: number | undefined): boolean {
+  return !(opVersion !== undefined && opVersion < UNDO_NAMES_OP_VERSION);
+}

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { UndoTable } from "#server/rooms/undoTesting.ts";
+import { LIMITS } from "#shared/limits.ts";
 import { lineNumber } from "#shared/logRings.ts";
 import type { Actor, LogEntry, RoomState, Viewer } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
@@ -8,7 +9,7 @@ import type { ClientOp, Op } from "#shared/protocol.ts";
 import { hpUndoRestore } from "#shared/reducer/hpUndo.ts";
 import { actor, chance, character, DM, effect, int, P1, pick, rng, room, token } from "#shared/testutil.ts";
 import { checksAgain, type KeptChecks } from "./checksKept.ts";
-import { answersPrompt, concentrationPrompt, heldChecks, openChecks, type HeldCheck, type HeldRoom } from "./logic.ts";
+import { answersPrompt, concentrationCheck, openChecks, type ConcentrationPrompt } from "./logic.ts";
 
 /*
  * What an Undo leaves of the Concentration checks its damage asked for, on
@@ -32,44 +33,42 @@ const target = (who: Who) => ({ tokenId: who });
 const hit = (who: Who, amount: number): ClientOp => ({ t: "actor.hp", target: target(who), change: { kind: "damage", amount } });
 const heal = (who: Who, amount: number): ClientOp => ({ t: "actor.hp", target: target(who), change: { kind: "heal", amount } });
 const drop = (who: Who, effectId = "conc"): ClientOp => ({ t: "actor.effect.remove", target: target(who), effectId });
-const begin = (who: Who, id: string): ClientOp => ({ t: "actor.effect.add", target: target(who), effect: { id, key: "concentrating", spell: id } });
+const begin = (who: Who, id: string): ClientOp => ({ t: "actor.effect.add", target: target(who), effect: { id, key: "concentrating", spell: "Bless" } });
 
 /** One open page, as useLogAlerts keeps its checks (InitiativeStrip.tsx). */
 class Page {
-  held: HeldCheck[] = [];
-  seen = new Set<string>();
-  was: HeldRoom | null = null;
+  held: string[] = [];
+  view: RoomState | null = null;
   kept: KeptChecks | null = null;
   who: Viewer;
   constructor(who: Viewer, state: RoomState) {
     this.who = who;
     this.look(state);
   }
+  #asked(view: RoomState, checks: readonly ConcentrationPrompt[]): string[] {
+    return checks.filter((check) => answersPrompt(view, this.who, check)).map((check) => check.logId);
+  }
   look(state: RoomState, sceneId = "s1"): void {
     const view = projectState(state, this.who, { sceneId }) as unknown as RoomState;
-    const fresh = view.log.filter((line) => !this.seen.has(line.id));
-    this.seen = new Set(view.log.map((line) => line.id));
-    const asked = (line: LogEntry) => {
-      const prompt = concentrationPrompt(line);
-      return prompt && answersPrompt(view, this.who, prompt) ? [prompt] : [];
-    };
-    const now = { sceneId, view, log: view.log };
-    this.held = heldChecks([...this.held, ...fresh.flatMap(asked)], this.who.role, now, this.was ?? now);
-    this.was = now;
-    this.kept = { read: view.log.at(-1)?.id ?? "0:0", open: this.held.map((check) => check.logId) };
+    const seen = new Set(this.view?.log.map((line) => line.id));
+    const fresh = view.log.flatMap((line) => (seen.has(line.id) ? [] : (concentrationCheck(line) ?? [])));
+    this.held = [...this.held, ...this.#asked(view, fresh)].filter((id) => view.log.some((line) => line.id === id));
+    this.view = view;
+    this.kept = { read: view.log.at(-1)?.id ?? "0:0", open: this.held };
   }
   reload(state: RoomState, sceneId = "s1"): void {
-    const { kept } = this;
-    this.was = null;
-    const view = projectState(state, this.who, { sceneId }) as unknown as RoomState;
-    this.held = checksAgain(view.log, kept);
+    this.view = projectState(state, this.who, { sceneId }) as unknown as RoomState;
+    this.held = this.#asked(this.view, checksAgain(this.view.log, this.kept));
     this.look(state, sceneId);
   }
   answer(logId: string): void {
-    this.held = this.held.filter((check) => check.logId !== logId);
+    this.held = this.held.filter((id) => id !== logId);
+  }
+  get open(): ConcentrationPrompt[] {
+    return openChecks(this.held, this.view!, this.view!.log, this.who.role);
   }
   get dcs(): number[] {
-    return openChecks(this.held).map((check) => check.dc ?? 0);
+    return this.open.map((check) => check.dc ?? 0);
   }
 }
 
@@ -259,7 +258,7 @@ describe("an Undo takes back the Concentration checks of its damage", () => {
   test("a check already passed stays answered through Undo and Redo", () => {
     const table = new Table();
     table.play(hit("thorn", 30));
-    table.pat.answer(table.pat.held[0]!.logId);
+    table.pat.answer(table.pat.held[0]!);
     table.undo();
     table.redo();
     assert.deepEqual(table.pat.dcs, []);
@@ -268,7 +267,7 @@ describe("an Undo takes back the Concentration checks of its damage", () => {
   test("a check already failed keeps the damage from the top bar's Undo, and the HP Log's gives back the HP alone", () => {
     const table = new Table();
     table.play(hit("thorn", 30));
-    table.pat.answer(table.pat.held[0]!.logId);
+    table.pat.answer(table.pat.held[0]!);
     table.play(drop("thorn"), P1);
     assert.match(table.undo(), /changed/);
     assert.equal(table.takeBack(table.lastHit()), "ok");
@@ -302,6 +301,17 @@ describe("an Undo takes back the Concentration checks of its damage", () => {
     assert.deepEqual(table.dm.dcs, []);
   });
 
+  test("of the same spell begun again on another device after the damage, only the first is asked for", () => {
+    const table = new Table();
+    table.play(hit("hag", 30));
+    table.play(begin("hag", "again"));
+    assert.deepEqual([table.dm.dcs, table.away.dcs], [[15], [15]]);
+    table.play(drop("hag"));
+    assert.deepEqual([table.dm.dcs, table.away.dcs], [[], []]);
+    table.play(hit("hag", 24));
+    assert.deepEqual([table.dm.dcs, table.away.dcs], [[12], [12]]);
+  });
+
   test("a second concentration begun by mistake and taken off by hand leaves the first one's check", () => {
     const table = new Table();
     table.play(hit("hag", 30));
@@ -330,6 +340,16 @@ describe("an Undo takes back the Concentration checks of its damage", () => {
     table.play(hit("hag", 24));
     for (const who of ["thorn", "hag"] as const) table.play({ t: "actor.effect.update", target: target(who), effectId: "conc", patch: { hiddenFromPlayers: true } });
     assert.deepEqual([table.pat.dcs, table.dm.dcs], [[], [12]]);
+    table.play({ t: "actor.effect.update", target: target("thorn"), effectId: "conc", patch: { hiddenFromPlayers: false } });
+    assert.deepEqual(table.pat.dcs, [15], "and showing it asks again");
+  });
+
+  test("a new concentration beside one the DM hid is asked nothing for the hidden one's damage", () => {
+    const table = new Table();
+    table.play(hit("thorn", 30));
+    table.play({ t: "actor.effect.update", target: target("thorn"), effectId: "conc", patch: { hiddenFromPlayers: true } });
+    table.play(begin("thorn", "next"));
+    assert.deepEqual(table.pat.dcs, []);
   });
 });
 
@@ -370,17 +390,42 @@ test("a phone that slept through hits and their Undo asks for the damage that st
 });
 
 describe("a held check", () => {
-  test("goes for good once its line has left the Log while it asks nothing, and stays while it asks", () => {
+  test("goes with its line, and one an Undo took back never asks again as its line leaves", () => {
+    for (const undone of [false, true]) {
+      const table = new Table();
+      table.play(hit("thorn", 30));
+      if (undone) table.undo();
+      assert.deepEqual(table.pat.dcs, undone ? [] : [15]);
+      const { log } = table.t.state;
+      table.pat.look({ ...table.t.state, log: log.filter((line) => line.data?.type !== "concentration") });
+      assert.deepEqual([table.pat.held, table.pat.dcs], [[], []]);
+    }
+  });
+
+  test("of a hidden creature lent to somebody else through the Undo stays undone when it is lent back", () => {
     const table = new Table();
-    table.play(hit("thorn", 30));
-    const asking = [table.pat.held, table.pat.was!] as const;
-    table.undo();
-    const [check] = table.pat.held;
-    const now = table.pat.was!;
-    const asked = now.log.findIndex((line) => line.id === check!.logId);
-    assert.equal(heldChecks([check!], "player", now, now).length, 1);
-    assert.deepEqual(heldChecks([check!], "player", { ...now, log: now.log.slice(asked + 1) }, now), []);
-    assert.equal(openChecks(heldChecks(asking[0], "player", { ...asking[1], log: [] }, asking[1])).length, 1);
+    const lend = (...ownerIds: string[]) => table.play({ t: "token.update", tokenId: "owl", patch: { ownerIds } });
+    table.play({ t: "token.create", token: token("owl", { visibility: "dm", ownerIds: ["p1"], actor: { inline: actor({ hp: hp(60), effects: holds() }) }, x: 7, y: 7 }) } as unknown as ClientOp);
+    table.play({ t: "actor.hp", target: { tokenId: "owl" }, change: { kind: "damage", amount: 30 } });
+    assert.deepEqual(table.pat.dcs, [15]);
+    assert.equal(lend("p2"), "ok");
+    assert.deepEqual([table.pat.held, table.pat.dcs], [[], []]);
+    assert.equal(table.takeBack(table.lastHit()), "ok");
+    assert.equal(lend("p1"), "ok");
+    assert.ok(table.pat.view!.log.some((line) => line.data?.type === "concentration"), "her line is back");
+    assert.deepEqual(table.pat.dcs, []);
+  });
+
+  test("of a hidden creature stays undone once the DM's own lines have left the Log", () => {
+    const table = new Table();
+    table.play({ t: "token.create", token: token("owl", { visibility: "dm", ownerIds: ["p1"], actor: { inline: actor({ hp: hp(60), effects: holds() }) }, x: 7, y: 7 }) } as unknown as ClientOp);
+    table.play({ t: "token.create", token: token("bat", { visibility: "dm", actor: { inline: actor({ hp: hp(60) }) }, x: 8, y: 8 }) } as unknown as ClientOp);
+    table.play({ t: "actor.hp", target: { tokenId: "owl" }, change: { kind: "damage", amount: 30 } });
+    assert.equal(table.undo(), "ok");
+    for (let i = 0; i < LIMITS.dmLogLines; i++) table.play({ t: "actor.hp", target: { tokenId: "bat" }, change: { kind: i % 2 === 0 ? "damage" : "heal", amount: 1 } });
+    assert.ok(!table.dm.view!.log.some((line) => line.data?.type === "concentration"), "the DM's line is gone");
+    assert.ok(table.pat.view!.log.some((line) => line.data?.type === "concentration"), "and the player's is not");
+    assert.deepEqual(table.pat.dcs, []);
   });
 
   test("whose concentration ended before the page saw it comes back with the Undo of that end", () => {
@@ -394,37 +439,16 @@ describe("a held check", () => {
     page.look(t.state);
     assert.deepEqual(page.dcs, [15]);
   });
-
-  test("ends by a line about its creature alone, whether the line names the token or its character", () => {
-    const pc = { tokenId: "thorn", characterId: "pc" };
-    const line = (id: string, data: object) => ({ id, at: "", kind: "event", data }) as unknown as LogEntry;
-    const check = { logId: "8:0", about: { tokenId: "hag" }, asks: "dm" as const };
-    const asks = (about: typeof check.about | typeof pc, later: object) => {
-      const log = [line("7:0", { type: "concentration", ...about, ended: true }), line("8:0", { type: "concentration", ...about, dc: 10 }), line("9:0", later)];
-      const now: HeldRoom = { sceneId: "s2", view: room(), log };
-      return openChecks(heldChecks([{ ...check, about }], "dm", now, now)).length;
-    };
-    const of = { type: "effect", key: "concentrating", tokenId: "hag" };
-    const ends: [string, typeof check.about | typeof pc, object][] = [
-      ["a failed check or 0 HP", check.about, { type: "concentration", tokenId: "hag", ended: true }],
-      ["taken off", check.about, { ...of, action: "remove" }],
-      ["run out", check.about, { ...of, action: "expire" }],
-      ["a character's, ended on its page", pc, { ...of, tokenId: undefined, characterId: "pc", action: "remove" }],
-    ];
-    for (const [what, about, end] of ends) assert.equal(asks(about, end), 0, what);
-    for (const other of [{ type: "concentration", tokenId: "owl", ended: true }, { ...of, key: "prone", action: "remove" }, { ...of, action: "hide" }]) assert.equal(asks(check.about, other), 1, JSON.stringify(other));
-  });
 });
 
 /*
  * Random play: hits, falls to 0 HP, heals, temporary HP, moves, a
- * concentration dropped and another begun, in every other run up to three at
- * once, Undo, Redo and the HP Log's Undo, by the DM and the player, with
+ * concentration dropped and another begun, in every other run two at once,
+ * Undo, Redo and the HP Log's Undo, by the DM and the player, with
  * reloads. The room itself says which checks
  * are due: those of a hit no Undo holds taken back, on a creature that still
  * has a concentration the hit found. After every step each page asks for
- * these and no other. A page on another scene can't tell which of several
- * is left.
+ * these and no other.
  */
 test("through random play each page asks for the checks that stand and no other", () => {
   let most = 0;
@@ -473,7 +497,7 @@ test("through random play each page asks for the checks that stand and no other"
           roll < 0.75 ? hit(who, chance(r, 0.15) ? 80 : int(r, 1, 30))
           : roll < 0.83 ? heal(who, int(r, 1, 40))
           : roll < 0.88 ? { t: "actor.hp", target: target(who), change: { kind: "temp", amount: int(r, 1, 12) } }
-          : roll < 0.94 ? (now.length > (several ? int(r, 0, 2) : 0) ? drop(who, pick(r, now)) : begin(who, `c${i}`))
+          : roll < 0.94 ? (now.length > (several ? int(r, 0, 1) : 0) ? drop(who, pick(r, now)) : begin(who, `c${i}`))
           : { t: "token.move", tokenId: who, x: int(r, 0, 9), y: int(r, 0, 9) };
         const depth = t.stacks.depth(DM.memberId).undo;
         const answer = table.play(op, by);
@@ -493,19 +517,18 @@ test("through random play each page asks for the checks that stand and no other"
         table.dm.reload(t.state);
         table.away.reload(t.state, "s2");
       }
-      for (const [page, about] of [[table.pat, "thorn"], [table.dm, "hag"], [several ? null : table.away, "hag"]] as const) {
-        if (!page) continue;
+      for (const [page, about] of [[table.pat, "thorn"], [table.dm, "hag"], [table.away, "hag"]] as const) {
         const due = t.state.log.flatMap((line) => {
           const op = lineNumber(line.id);
           const { data } = line;
           const asks = data?.type === "concentration" && !data.ended && (about === "hag" ? data.tokenId === "hag" : data.characterId === "thorn");
           return asks && !gone.has(op) && found.get(op)!.some((id) => on(about).includes(id)) ? [line.id] : [];
         });
-        const asked = openChecks(page.held).map((check) => check.logId);
+        const asked = page.open.map((check) => check.logId);
         most = Math.max(most, on(about).length);
         assert.deepEqual(asked, due, `seed ${seed}, ${about}:\n${steps.join("\n")}`);
       }
     }
   }
-  assert.ok(seen.undone > 200 && seen.redone > 100 && seen.back > 100 && seen.fell > 100 && most === 3, JSON.stringify({ ...seen, most }));
+  assert.ok(seen.undone > 200 && seen.redone > 100 && seen.back > 100 && seen.fell > 100 && most === 2, JSON.stringify({ ...seen, most }));
 });

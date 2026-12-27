@@ -1,9 +1,10 @@
 import { collectionOf, compareLogIds, holderTileKey, parseKey, readEntity, revOf, keys, type EntityKey } from "../keys.ts";
-import { cutLine, DM_LINE_BASE, dmNumbered, droppedLines, MAX_LOG, neverRead, PARTY_LINE_BASE, PARTY_SLOT, partyIndex, rosterRanks } from "../logRings.ts";
-import { dmCharacters, logsByAudience, meetsNumbers } from "../migrate.ts";
+import { cutLine, DM_LINE_BASE, dmNumbered, droppedLines, lineNumber, MAX_ASKED, MAX_LOG, neverRead, PARTY_LINE_BASE, PARTY_SLOT, partyIndex, rosterRanks } from "../logRings.ts";
+import { checksName, dmCharacters, logsByAudience, meetsNumbers } from "../migrate.ts";
 import type {
   Actor,
   Character,
+  Effect,
   FogTile,
   LogEntry,
   LogEvent,
@@ -623,13 +624,50 @@ export class Tx {
     return characterOnLine(this.state, character, resolved.token && ownEntry(this.state.tokens, resolved.token.id), this.env);
   }
 
+  /**
+   * Marks the lines of the ops an Undo took back, or clears them for a Redo,
+   * so each damage and the check it asked for says itself whether it stands
+   * (model.ts LogEvent), for as long as the log holds it. The HP Log's Undo
+   * of one line (`undid`) marks that creature's alone.
+   */
+  markUndone(ops: readonly number[], undone: boolean, undid?: string): void {
+    const log = this.collection("log");
+    const own = undid === undefined ? undefined : lineIn(log, undid)?.data;
+    const named = new Set(ops);
+    const writes: LogWrite[] = [];
+    for (const line of log) {
+      const { data } = line;
+      if (!named.has(lineNumber(line.id)) || (data?.type !== "hp" && data?.type !== "concentration")) continue;
+      // Only the DM reads an HP line's mark, so a reader's own copy keeps none.
+      if (data.type === "hp" ? data.back || line.copyOf !== undefined : data.ended) continue;
+      // A copy may name the token alone, where its reader is not told whose it is.
+      if (own?.type === "hp" && !(own.tokenId !== undefined ? data.tokenId === own.tokenId : data.characterId === own.characterId)) continue;
+      const { undone: _was, ...rest } = data;
+      writes.push([line.id, { ...line, data: undone ? { ...rest, undone: true } : rest }]);
+    }
+    this.writeLog(writes);
+  }
+
   /** Stamps rule events with the actor that produced them (about) and logs each one. */
   addActorEvents(resolved: ResolvedActor, events: ActorEvent[]): void {
     const target = this.about(resolved);
     for (const event of events) {
       const asks = event.type === "concentration" && !event.ended && dmCharacters(this.env.opVersion) ? { asks: !event.hidden && playerAnswers(this.state, target, this.env) ? ("pc" as const) : ("dm" as const) } : {};
-      this.addEvent({ ...event, ...asks, ...target } as LogEvent);
+      this.addEvent({ ...event, ...asks, ...(event.type === "concentration" && !event.ended && checksName(this.env.opVersion) ? { on: this.concentrationsOf(resolved) } : {}), ...target } as LogEvent);
     }
+  }
+
+  /**
+   * The concentrations a check asks about, by effect: those players may know
+   * of, or the hidden ones where there are no others. A creature has more
+   * than one only when two people add one at once, so the first two are kept.
+   */
+  private concentrationsOf({ holder, id }: ResolvedActor): Effect["id"][] {
+    const worn = ownEntry(this.state.tokens, id)?.actor;
+    const actor = holder === "character" ? ownEntry(this.state.characters, id)?.actor : worn && "inline" in worn ? worn.inline : undefined;
+    const all = (actor?.effects ?? []).filter((e) => e.key === "concentrating");
+    const shown = all.filter((e) => !e.hiddenFromPlayers);
+    return (shown.length > 0 ? shown : all).slice(0, MAX_ASKED).map((e) => e.id);
   }
 
   touched(): EntityKey[] {

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { statBlockFields } from "#core/rules/dnd5e/statBlock.ts";
-import { correctionLogEventSchema, namedOpsSchema } from "#shared/undoContract.ts";
+import { correctionLogEventSchema } from "#shared/undoContract.ts";
 import { saveOutcomeLedgerSchema } from "#shared/saveOutcomeContract.ts";
 import { ABILITY_KEYS, CONDITION_KEYS, CRIT_RULES, HEIGHTS_CHARS, MAX_HEIGHT_FT, MIN_HEIGHT_FT, ORDER_REVEALS, ROUGH_CHARS, STAIRS_CHARS, STATUS_KEYS, TURN_FLAGS, type LogEntry, type MapPhase, type MapVideo, type PhaseGrid, type RoomState, type SceneMap } from "#shared/model.ts";
 import { editMatches, isEditableRoot } from "#shared/chatEdits.ts";
@@ -62,7 +62,7 @@ import {
   srdIdSchema,
   textSchemas,
 } from "#shared/protocol.ts";
-import { MAX_LOG_LINES } from "#shared/logRings.ts";
+import { MAX_ASKED, MAX_LOG_LINES } from "#shared/logRings.ts";
 import { phaseMap, phaseProblem } from "#shared/reducer/phases.ts";
 import { OWN_SQUARE_GRID, cameWithGrid, cellIndexMost, holdsGridKeys, isHex, sceneGrid, sceneHolds, standsWords } from "#shared/rules/grid.ts";
 // floorProblem asks the stairs' rules through the hook this file sets as it loads (rules/floors.ts floorLinkRules).
@@ -887,7 +887,7 @@ const logEvent = z.discriminatedUnion("type", [
       .optional(),
     back: z.literal(true).optional(),
     of: z.string().regex(/^\d{1,18}:\d{1,6}$/).optional(),
-    ops: namedOpsSchema.optional(),
+    undone: z.literal(true).optional(),
     source: hpSource.optional(),
   }),
   z.strictObject({ type: z.literal("life"), ...holder, life: lifeState }),
@@ -906,7 +906,7 @@ const logEvent = z.discriminatedUnion("type", [
     die: combatUseSchemas.hitDieSize.optional(),
   }),
   z.strictObject({ type: z.literal("effect"), ...holder, key: effectKey, action: z.enum(["add", "remove", "expire", "pause", "hide", "show"]), spell: shortText.optional(), hidden: z.literal(true).optional() }),
-  z.strictObject({ type: z.literal("concentration"), ...holder, dc: z.number().int().min(0).max(30).optional(), spell: shortText.optional(), ended: z.boolean().optional(), hidden: z.literal(true).optional(), exact: z.literal(true).optional(), asks: z.enum(["pc", "dm"]).optional() }),
+  z.strictObject({ type: z.literal("concentration"), ...holder, dc: z.number().int().min(0).max(30).optional(), spell: shortText.optional(), ended: z.boolean().optional(), hidden: z.literal(true).optional(), exact: z.literal(true).optional(), asks: z.enum(["pc", "dm"]).optional(), on: z.array(effectIdSchema).max(MAX_ASKED).optional(), undone: z.literal(true).optional() }),
   z.strictObject({ type: z.literal("saveEnds"), ...holder, effectId: effectIdSchema, key: effectKey, ability: z.enum(ABILITY_KEYS), dc: z.number().int().min(1).max(50) }),
   z.strictObject({ type: z.literal("deathSave"), ...holder, ok: z.number().int().min(0).max(3), fail: z.number().int().min(0).max(3), exact: z.literal(true).optional() }),
   z.strictObject({
