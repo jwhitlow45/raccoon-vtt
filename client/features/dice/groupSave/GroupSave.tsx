@@ -695,19 +695,19 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   const switches =
     page.phase === "setup" ? (
       <div style={{ display: "grid", gap: theme.space(1) }}>
-        <TurnOn help="Their damage too, unless a player's creature cast it." on={page.secret} onChange={(secret) => update({ ...pageRef.current, secret })}>
+        <TurnOn help="Their damage too, unless a player's creature cast it." on={page.secret} onChange={(secret) => setByDm({ ...pageRef.current, secret })}>
           Hide the monsters' rolls from players
         </TurnOn>
         {page.test.kind === "save" ? (
-          <TurnOn help="A creature with Magic Resistance rolls with Advantage, asked or not." on={page.spell} onChange={(spell) => update({ ...pageRef.current, spell })}>
+          <TurnOn help="A creature with Magic Resistance rolls with Advantage, asked or not." on={page.spell} onChange={(spell) => setByDm({ ...pageRef.current, spell })}>
             Against a spell
           </TurnOn>
         ) : null}
         {anyAsk || (openRolls && page.dc !== null) ? (
           // The request sheet's fold and words (LP7-PC-10): folded, what players will see.
           <Fold title="Player view" value={groupSeen(page.dc !== null && page.switches.dcShown, page.dc !== null, anyAsk && page.switches.resultShown)} open={seenOpen} onToggle={() => setSeenOpen((v) => !v)}>
-            {page.dc !== null ? <TickBox checked={page.switches.dcShown} onChange={(dcShown) => update({ ...pageRef.current, switches: { ...pageRef.current.switches, dcShown } })} label="Players see the DC" /> : null}
-            {anyAsk ? <TickBox checked={page.switches.resultShown} onChange={(resultShown) => update({ ...pageRef.current, switches: { ...pageRef.current.switches, resultShown } })} label="Players see pass or fail" /> : null}
+            {page.dc !== null ? <TickBox checked={page.switches.dcShown} onChange={(dcShown) => setByDm({ ...pageRef.current, switches: { ...pageRef.current.switches, dcShown } })} label="Players see the DC" /> : null}
+            {anyAsk ? <TickBox checked={page.switches.resultShown} onChange={(resultShown) => setByDm({ ...pageRef.current, switches: { ...pageRef.current.switches, resultShown } })} label="Players see pass or fail" /> : null}
           </Fold>
         ) : null}
       </div>
@@ -739,13 +739,13 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
               // A slot change refills the formula from the fill and drops the caster's roll, as a new formula would (3.3).
               const filled = castFill(dice, cast.ask, labels, slot, { imported: false }).input;
               const current = pageRef.current;
-              update({ ...current, fill: filled.fill, outcome: { ...current.outcome, damage: filled.outcome.damage ?? "", slot: filled.outcome.slot ?? slot }, damage: current.damage?.imported ? null : current.damage });
+              setByDm({ ...current, fill: filled.fill, outcome: { ...current.outcome, damage: filled.outcome.damage ?? "", slot: filled.outcome.slot ?? slot }, damage: current.damage?.imported ? null : current.damage });
             }
           : template && page.outcome.slot !== undefined
           ? (slot) => {
               const filled = areaFill(dice, template, slot);
               // The fill holds the slot at the spell's own level or above, so the stepper never reads a slot it cannot be cast with (5.4).
-              if (filled) update({ ...pageRef.current, fill: filled.fill, outcome: { ...pageRef.current.outcome, damage: filled.outcome.damage ?? "", slot: filled.outcome.slot ?? slot } });
+              if (filled) setByDm({ ...pageRef.current, fill: filled.fill, outcome: { ...pageRef.current.outcome, damage: filled.outcome.damage ?? "", slot: filled.outcome.slot ?? slot } });
             }
           : undefined
       }
@@ -760,7 +760,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
             onClick={() => {
               const casterId = template.casterId;
               const filled = actionFill(dice, named, { key: casterId ? `t:${casterId}` : "", ...(casterId ? { tokenId: casterId } : {}) });
-              if (filled) update({ ...pageRef.current, test: filled.test, dc: filled.dc, spell: filled.spell, fill: filled.fill, outcome: { ...pageRef.current.outcome, ...filled.outcome } });
+              if (filled) setByDm({ ...pageRef.current, test: filled.test, dc: filled.dc, spell: filled.spell, fill: filled.fill, outcome: { ...pageRef.current.outcome, ...filled.outcome } });
             }}
           >
             {`Fill from ${named.name}`}

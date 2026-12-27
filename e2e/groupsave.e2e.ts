@@ -1189,6 +1189,16 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     await diceSheet(dm).getByText("Dexterity save for 3").first().waitFor();
     await diceSheet(dm).getByRole("button", { name: /^Roll 3 saves/ }).first().waitFor();
     assert.equal(diceLines(dmSocket.state?.log).length, logged, "Discard rolled something");
+
+    // A switch the DM set on that fresh page is work too, with nothing typed or rolled.
+    await diceSheet(dm).getByRole("switch", { name: "Against a spell" }).tap();
+    await diceSheet(dm).getByRole("button", { name: "Close Dice" }).tap();
+    await diceSheet(dm).waitFor({ state: "hidden" });
+    await (await barControl(group, "Save")).tap();
+    await ask.waitFor();
+    await pressSettled();
+    await ask.getByRole("button", { name: "Discard", exact: true }).tap();
+    await diceSheet(dm).getByRole("button", { name: /^Roll 3 saves/ }).first().waitFor();
   });
 
   test("qfu1-gs-1. a mode picked from the menu of Roll 3 saves and damage reaches both rolls: Roll secretly hides the saves and the damage alike, and Advantage rolls each save with it beside the damage (QOL-JOINT-MENU-E2E)", async () => {
