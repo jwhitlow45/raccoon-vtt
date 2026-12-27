@@ -45,7 +45,7 @@ import { fogsWithFirstMap, nameCellPx, refitsToNamedMap, replacement, viewFromCa
 import { useStartFraming } from "./FrameView.tsx";
 import { SceneFold } from "./SceneFold.tsx";
 import { sceneGroupSummary, sceneSoundSummary } from "./sceneSummary.ts";
-import { FloorsGroup } from "./FloorsGroup.tsx";
+import { FloorsGroup, type FloorsAsk } from "./FloorsGroup.tsx";
 import { HiddenHere, Module } from "../modules/Gate.tsx";
 import { floorSettingsLine } from "./floorWords.ts";
 import { SceneSoundSettings, useSceneSoundNames } from "./SceneSoundSettings.tsx";
@@ -71,7 +71,7 @@ import type { PanelClose } from "../panels.ts";
  * off is a switch named by the setting (docs/design/design-v1-visual.md
  * 3.7), never a button named by its state.
  */
-export function SceneSettings(props: { scene: Scene; close: PanelClose; floorsAsk?: number }) {
+export function SceneSettings(props: { scene: Scene; close: PanelClose; floorsAsk?: FloorsAsk | null }) {
   const { scene } = props;
   const actions = useRoomActions();
   const ui = useRoomUi();

@@ -45,7 +45,7 @@ Coordinates are cells on the 1/64 lattice, which JSON writes exactly. With `map_
 
 The Export section stays last in Scene settings (SceneSettings.tsx), in the Scenes panel: the side panel on a computer and a tablet held sideways, the bottom sheet on a phone held upright or sideways and on a tablet held upright. The Scenes panel is DM only (panels.ts `dmOnly`), so no player sees either button (D-261127-198).
 
-**Closed.** One row with two buttons, wrapping at 320 px: **Export as image**, then **Export as VTT file**. Two help lines: today's PNG line, then "A Universal VTT file of the map with its walls, doors and lights, for another VTT or another room here." Opening one shows its options in place of the row, so only one is open, and Close gives focus back to the button that opened it (`useExpansionFocus`).
+**Closed.** One row with two buttons, wrapping at 320 px: **Export as image**, then **Export as VTT file**. Two help lines: today's PNG line, then "A Universal VTT file of the map with its walls, doors and lights, for another VTT or another room here." Opening one shows its options in place of the row, so only one is on screen, and Close gives focus back to the button that opened it (`useExpansionFocus`). A room search for the other one shows its options over the first one's, which keep their file and come back on Close.
 
 **Open.** In order:
 - **Pixels per square** (**Pixels per hex** on hexes): 50, 70 or 100 px, 70 first, with the image's size line.

@@ -23,6 +23,9 @@ import { SCENE_GROUP_ICONS, SCENE_GROUP_LABELS } from "./settingsFolds.ts";
 
 type Side = "above" | "below";
 
+/** What a route to a control in the group needs on screen, a new one for each route: the page of the floor on screen, or the list with Map and the adds. */
+export type FloorsAsk = { readonly for: "page" | "list" };
+
 /**
  * The Floors group of a scene's settings (docs/design/design-v1-floors.md
  * 7.1), first after This scene: the scene's floors top first with where the
@@ -45,7 +48,7 @@ type Side = "above" | "below";
  * only: a scene with floors still shows them (docs/design/design-v1-features.md 3,
  * D-261127-112). Dungeon generator hidden takes Map's Dungeon.
  */
-export function FloorsGroup(props: { scene: Scene; fold: { open: boolean; onToggle(): void }; ask?: number }) {
+export function FloorsGroup(props: { scene: Scene; fold: { open: boolean; onToggle(): void }; ask?: FloorsAsk | null }) {
   const { scene } = props;
   const actions = useRoomActions();
   const root = useRef<HTMLDivElement>(null);
@@ -73,12 +76,16 @@ export function FloorsGroup(props: { scene: Scene; fold: { open: boolean; onTogg
   const mapHelpId = useId();
   const newScenePlayers = useRoomView((s) => s.view?.meta.settings.newScenePlayers);
   const roomId = useRoomView((s) => s.roomId);
-  // The search's route to a control on a floor's page (scenes/search.ts) asks for the floor on screen's page, which the control lives on.
-  const ask = props.ask ?? 0;
+  // The search's route to a control on a floor's page (scenes/search.ts) asks for the floor on screen's page, which the control lives on, and one to Map or an add asks for the list, which a page takes the place of.
+  const ask = props.ask ?? null;
   const onFloor = scene.floor !== undefined;
   useEffect(() => {
-    if (ask > 0 && onFloor) setPage({ id: scene.id, selectName: false });
+    if (ask?.for === "page" && onFloor) setPage({ id: scene.id, selectName: false });
   }, [ask, onFloor, scene.id]);
+  // Once an ask, since the add the DM lands on opens the new floor's page and brings that floor on screen.
+  useEffect(() => {
+    if (ask?.for === "list") setPage(null);
+  }, [ask]);
   // Blank whenever the group opens, so an add never makes a file or a dungeon floor the DM picked long ago.
   const groupOpen = props.fold.open;
   useEffect(() => {

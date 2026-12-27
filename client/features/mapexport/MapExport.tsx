@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useStore } from "zustand";
 import type { RoomState, Scene } from "#shared/model.ts";
 import { sceneGrid } from "#shared/rules/grid.ts";
 import { useExpansionFocus } from "../../components/expansionFocus.ts";
@@ -7,11 +8,13 @@ import { Act, ActionRow, Acts, ChooseOne, Leave, Main, TickBox, Together } from 
 import { Loading } from "../../components/Loading.tsx";
 import { AlertNote, Help, Note } from "../../components/Panel.tsx";
 import { SettingRow } from "../../components/SettingRow.tsx";
+import { useScoped } from "../../state/scope.ts";
 import { useAssets, useRoomStore, useRoomView } from "../../state/view.ts";
+import { routeSlot } from "../search/route.ts";
 import { fromServer, hasBuildOn, type ExportContent, type ExportView } from "./content.ts";
 import { everyFloorFits, everyFloorHelp, everyFloorZip, floorEntries, floorName, makingText, reachedText, sharedBounds, tooMuchText, useExportFloors, type FloorsChoice } from "./everyFloor.ts";
 import { everyFloorFileName, exportFileName } from "./fileName.ts";
-import { FLOORS_CHOICES, FOLD_MARKS, MadeFile, NOTHING_TO_EXPORT, Overtaken, VIEW_CHOICES, type Made } from "./made.tsx";
+import { FLOORS_CHOICES, FOLD_MARKS, MadeFile, NOTHING_TO_EXPORT, Overtaken, VIEW_CHOICES, type Made, type OptionsProps } from "./made.tsx";
 import { floorPicture, type Picture } from "./picture.ts";
 import { ExportError } from "./render.ts";
 import { prefersShare } from "./save.ts";
@@ -43,7 +46,7 @@ import { plural } from "./vttNotes.ts";
  *
  * Export as VTT file sits beside it (UvttExport.tsx,
  * docs/design/design-v1-uvtt-export.md 3). Opening either shows its options in
- * place of the two buttons, so only one is open at a time.
+ * place of the two buttons, so only one is on screen at a time.
  */
 
 type Status = { kind: "idle" } | { kind: "busy"; making?: string } | { kind: "made"; made: Made } | { kind: "error"; message: string };
@@ -52,47 +55,76 @@ const EMPTY_CHUNKS: RoomState["buildChunks"] = {};
 const EMPTY_LABELS: RoomState["labels"] = {};
 const EMPTY_STAMPS: RoomState["stamps"] = {};
 
-export function MapExport(props: { scene: Scene }) {
-  const [open, setOpen] = useState<"image" | "vtt" | null>(null);
-  // The options open at their first field, and Close gives focus back to the button that opened them.
-  const imageButton = useRef<HTMLButtonElement>(null);
-  const vttButton = useRef<HTMLButtonElement>(null);
-  const openedBy = useRef<"image" | "vtt">("image");
-  const opener = useMemo<RefObject<HTMLButtonElement | null>>(
-    () => ({
-      get current() {
-        return openedBy.current === "vtt" ? vttButton.current : imageButton.current;
-      },
-    }),
-    [],
-  );
-  const inside = useRef<HTMLDivElement>(null);
-  useExpansionFocus(open !== null, { inside, opener });
-  const show = (which: "image" | "vtt") => {
-    openedBy.current = which;
-    setOpen(which);
-  };
+type Format = "image" | "vtt";
 
-  if (open === "image") return <ImageExport scene={props.scene} inside={inside} onClose={() => setOpen(null)} />;
-  if (open === "vtt") return <UvttExport scene={props.scene} inside={inside} onClose={() => setOpen(null)} />;
+/** Each format's place in the room search: its button, or its options' first row while they are open. */
+const PLACES: Record<Format, { search: string }> = { image: { search: "scenes.export" }, vtt: { search: "scenes.export-vtt" } };
+
+export function MapExport(props: { scene: Scene }) {
+  /**
+   * The formats whose options are open, the one on screen last. The other
+   * one's button is away meanwhile, so a search for it shows its options over
+   * these, which stay mounted under them: a file on its way or made is kept.
+   */
+  const [open, setOpen] = useState<readonly Format[]>([]);
+  const shown = open.at(-1);
+  const show = (format: Format) => setOpen((was) => (was.at(-1) === format ? was : [...was.filter((f) => f !== format), format]));
+  const close = (format: Format) => setOpen((was) => was.filter((f) => f !== format));
+  // The options open at their first field, and Close gives focus back to the button that opened them, or to the options under them.
+  const imageButton = useRef<HTMLButtonElement>(null);
+  const imageOptions = useRef<HTMLDivElement>(null);
+  useExpansionFocus(shown === "image", { inside: imageOptions, opener: imageButton });
+  const vttButton = useRef<HTMLButtonElement>(null);
+  const vttOptions = useRef<HTMLDivElement>(null);
+  useExpansionFocus(shown === "vtt", { inside: vttOptions, opener: vttButton });
+  const asked = useStore(useScoped(routeSlot).store, (s) => s.request);
+  useLayoutEffect(() => {
+    const format = (["image", "vtt"] as const).find((f) => PLACES[f].search === asked?.anchor);
+    // With no options open both buttons are there to land on.
+    if (format && open.length > 0) show(format);
+  }, [asked]);
+
+  const options = (format: Format) => ({
+    scene: props.scene,
+    inside: format === "image" ? imageOptions : vttOptions,
+    search: shown === format ? PLACES[format].search : undefined,
+    onClose: () => close(format),
+  });
   return (
-    <Together>
-      <Acts>
-        <Act ref={imageButton} search="scenes.export" onClick={() => show("image")}>
-          Export as image…
-        </Act>
-        <Act ref={vttButton} search="scenes.export-vtt" onClick={() => show("vtt")}>
-          Export as VTT file…
-        </Act>
-      </Acts>
-      <Help>A PNG of the map image and the build, to print or use in another VTT. No tokens, drawings or fog.</Help>
-      <Help>A Universal VTT file of the map with its walls, doors and lights, for another VTT or another room here.</Help>
-    </Together>
+    <>
+      {open.includes("image") ? (
+        <div hidden={shown !== "image"} style={shown === "image" ? AS_ITEM : undefined}>
+          <ImageExport {...options("image")} />
+        </div>
+      ) : null}
+      {open.includes("vtt") ? (
+        <div hidden={shown !== "vtt"} style={shown === "vtt" ? AS_ITEM : undefined}>
+          <UvttExport {...options("vtt")} />
+        </div>
+      ) : null}
+      {shown === undefined ? (
+        <Together>
+          <Acts>
+            <Act ref={imageButton} {...PLACES.image} onClick={() => show("image")}>
+              Export as image…
+            </Act>
+            <Act ref={vttButton} {...PLACES.vtt} onClick={() => show("vtt")}>
+              Export as VTT file…
+            </Act>
+          </Acts>
+          <Help>A PNG of the map image and the build, to print or use in another VTT. No tokens, drawings or fog.</Help>
+          <Help>A Universal VTT file of the map with its walls, doors and lights, for another VTT or another room here.</Help>
+        </Together>
+      ) : null}
+    </>
   );
 }
 
+/** No box of its own, so the options stay an item of the section. */
+const AS_ITEM = { display: "contents" } as const;
+
 /** Export as image's options, open in place of the two buttons. */
-function ImageExport(props: { scene: Scene; inside: RefObject<HTMLDivElement | null>; onClose(): void }) {
+function ImageExport(props: OptionsProps) {
   const { scene } = props;
   const store = useRoomStore();
   const assets = useAssets();
@@ -202,6 +234,7 @@ function ImageExport(props: { scene: Scene; inside: RefObject<HTMLDivElement | n
         <SettingRow
           name={`Pixels per ${words.cell}`}
           help={sizeLine}
+          search={props.search}
           wide
         >
           {(ids) => (

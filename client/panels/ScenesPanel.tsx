@@ -8,6 +8,7 @@ import { Loading } from "../components/Loading.tsx";
 import { Help } from "../components/Panel.tsx";
 import { roomPasteSlot } from "../features/images/roomPaste.ts";
 import { usePanelHeader, type PanelProps } from "../features/panels.ts";
+import type { FloorsAsk } from "../features/scenes/FloorsGroup.tsx";
 import { SCENES_FULL } from "../features/scenes/floorSource.ts";
 import { NewScene } from "../features/scenes/NewScene.tsx";
 import { isFilledIn, newSceneSlot } from "../features/scenes/newSceneDraft.ts";
@@ -76,12 +77,13 @@ export default function ScenesPanel(props: PanelProps) {
    * row's folder for now if this device folded it.
    */
   const [shownFolder, setShownFolder] = useState<string | null>(null);
-  // A control on a floor's page (scenes.floor.*, not the Floors group's own) needs the page open to land on.
-  const [floorsAsk, setFloorsAsk] = useState(0);
+  // A control on a floor's page (scenes.floor.*) needs the page open to land on, and the Floors group's own (scenes.floors.*) need it shut.
+  const [floorsAsk, setFloorsAsk] = useState<FloorsAsk | null>(null);
   useRouteRequest("scenes", (request) => {
     const id = recordId("scene", request.page);
     setShownFolder((id !== null ? scenes?.[id]?.folder : undefined) ?? null);
-    if (request.anchor?.startsWith("scenes.floor.")) setFloorsAsk((n) => n + 1);
+    if (request.anchor?.startsWith("scenes.floor.")) setFloorsAsk({ for: "page" });
+    else if (request.anchor?.startsWith("scenes.floors.")) setFloorsAsk({ for: "list" });
     // Any other page or control is on the first one.
     if (request.anchor !== undefined || request.page !== undefined) show(request.page === NEW_SCENE_PAGE);
   });

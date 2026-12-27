@@ -13,6 +13,7 @@ const { RoomProvider } = await import("../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { SCENES_SECTIONS, scenesFoldsSlot } = await import("../../lib/folds.ts");
 const { PLAYER_VIEW_FAILED } = await import("../mapexport/picture.ts");
+const { openAt, routeSlot } = await import("../search/route.ts");
 const { fileSizeProblem, MAX_FILE_BYTES } = await import("../uvtt/limits.ts");
 const { SceneSettings } = await import("./SceneSettings.tsx");
 
@@ -48,6 +49,7 @@ async function settings(own: Partial<Scene> = {}) {
   const store = createStore(() => ({ view, floorView: view, you: { memberId: "dm1", role: "dm" }, roomId: "r1", sceneId: "s1", connection: "open", pending: [], online: [], local: { selectedIds: [], multi: false } }));
   const scope = new RoomScope();
   for (const section of SCENES_SECTIONS) scope.get(scenesFoldsSlot).tap(section, false, false);
+  scope.get(routeSlot).room = { offers: () => true, ask() {} };
   const at = place();
   const root = createRoot(at.root as never);
   root.render(
@@ -77,6 +79,10 @@ async function settings(own: Partial<Scene> = {}) {
     inSight: (words: string) => inSight("button").some((b) => b.textContent.startsWith(words)),
     press: (words: string) => tap(inSight("button").findLast((b) => b.textContent.startsWith(words))!),
     field: (label: string) => at.root.querySelectorAll("input").find((i) => i.getAttribute("aria-label") === label)!,
+    async search(anchor: string) {
+      openAt(scope, { openPanel() {} }, { panel: "scenes", section: "export", anchor });
+      await settled();
+    },
     /** Picks a file of this size in the one file input this finds. */
     async pick(input: (i: PageElement) => boolean, size: number) {
       const on = at.root.querySelectorAll("input").find(input)!;
@@ -135,4 +141,31 @@ describe("a shut group of the scene's settings", () => {
       assert.equal(s.says("Export"), PLAYER_VIEW_FAILED);
     });
   }
+});
+
+describe("a search for the other export format", () => {
+  test("shows its options in place of the first one's, which come back as they were with their file still being made", async () => {
+    let fail = () => {};
+    Object.assign(api, { getPlayerView: () => new Promise((_, no) => (fail = () => no(new Error("offline")))) });
+    const s = await settings({ fogEnabled: true });
+    await s.tapLine("Export");
+    await s.press("Export as image…");
+    await s.press("Make image");
+    await s.search("scenes.export-vtt");
+    assert.deepEqual([s.inSight("Make the file"), s.inSight("Make image")], [true, false]);
+    await s.press("Close");
+    assert.deepEqual([s.inSight("Make the file"), s.inSight("Make image")], [false, true]);
+    await s.tapLine("Export");
+    assert.equal(s.says("Export"), "Making the file");
+    fail();
+    await settled();
+    assert.equal(s.says("Export"), PLAYER_VIEW_FAILED, "the run that began before the search still answers");
+    // Asked again, the first one's own options come up, and Close takes both away one by one.
+    await s.search("scenes.export-vtt");
+    await s.search("scenes.export");
+    assert.deepEqual([s.inSight("Make the file"), s.inSight("Make image")], [false, true]);
+    await s.press("Close");
+    await s.press("Close");
+    assert.ok(s.inSight("Export as image…") && s.inSight("Export as VTT file…"));
+  });
 });

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Light, RoomState, Scene } from "#shared/model.ts";
 import { isHex, sceneGrid } from "#shared/rules/grid.ts";
 import { sceneChunks } from "#shared/rules/walls.ts";
@@ -15,7 +15,7 @@ import { uvttGeometry, type UvttHead } from "../uvtt/write.ts";
 import { fromServer, hasBuildOn, type ExportView } from "./content.ts";
 import { everyFloorScale, everyFloorZip, floorName, floorsKey, makingText, reachedText, sharedBounds, tooMuchText, useExportFloors, type FloorsChoice } from "./everyFloor.ts";
 import { vttFileName, vttZipNames } from "./fileName.ts";
-import { FLOORS_CHOICES, FOLD_MARKS, MadeFile, NOTHING_TO_EXPORT, Overtaken, VIEW_CHOICES, type Made } from "./made.tsx";
+import { FLOORS_CHOICES, FOLD_MARKS, MadeFile, NOTHING_TO_EXPORT, Overtaken, VIEW_CHOICES, type Made, type OptionsProps } from "./made.tsx";
 import { floorPicture } from "./picture.ts";
 import { ExportError } from "./render.ts";
 import { prefersShare } from "./save.ts";
@@ -45,7 +45,7 @@ const EMPTY_STAMPS: RoomState["stamps"] = {};
 /** One floor's file and what its notes read. */
 type FloorMade = FloorFile & { blob: Blob };
 
-export function UvttExport(props: { scene: Scene; inside: RefObject<HTMLDivElement | null>; onClose(): void }) {
+export function UvttExport(props: OptionsProps) {
   const { scene } = props;
   const store = useRoomStore();
   const assets = useAssets();
@@ -195,7 +195,7 @@ export function UvttExport(props: { scene: Scene; inside: RefObject<HTMLDivEleme
     <Together>
       {/* A box of its own, one item of the section, so the title's spacing is read to the first row. */}
       <div ref={props.inside}>
-        <SettingRow name={`Pixels per ${words.cell}`} help={sizeLine} wide>
+        <SettingRow name={`Pixels per ${words.cell}`} help={sizeLine} search={props.search} wide>
           {(ids) => (
             <ChooseOne<number>
               label={`Pixels per ${words.cell}`}

@@ -11,6 +11,7 @@ import { Help } from "../../components/Panel.tsx";
 import { QrCode } from "../../components/QrCode.tsx";
 import { useQuestionUnder } from "../../components/questionUnder.ts";
 import { lineAbove } from "../../components/Row.tsx";
+import { StandIn } from "../../components/StandIn.tsx";
 import { Tag } from "../../components/Tag.tsx";
 import { useAsked } from "../../components/useArmed.ts";
 import { api, ApiError, type DmDevice, type DmInviteState } from "../../lib/api.ts";
@@ -208,16 +209,20 @@ export function PlayerLinkSection(props: { fold: { open: boolean; onToggle(): vo
       </Help>
       {state.kind === "shown" ? (
         <>
-          <PlayerLinkShare roomId={roomId} password={state.password} />
+          <StandIn search={props.search.show}>
+            <PlayerLinkShare roomId={roomId} password={state.password} />
+          </StandIn>
           <Line>
             <Leave folds onClick={() => loader.hide()}>Hide the player link</Leave>
           </Line>
         </>
       ) : state.kind === "none" ? (
-        <Notice role="status">
-          This room's password was set before the server kept a copy it can show, or the server's key changed since.
-          Change the player password once (Menu, then Members), and the player link can be shown here from then on.
-        </Notice>
+        <StandIn search={props.search.show}>
+          <Notice role="status">
+            This room's password was set before the server kept a copy it can show, or the server's key changed since.
+            Change the player password once (Menu, then Members), and the player link can be shown here from then on.
+          </Notice>
+        </StandIn>
       ) : (
         <Line>
           <Act search={props.search.show} busy={state.kind === "loading"} busyWords="Loading" onClick={() => void loader.show()}>
@@ -388,6 +393,10 @@ function InviteCard(props: { link: string; expiresAt: string; used: boolean; min
   );
 }
 
+/** The places in the room search of two buttons that give way to what they made. */
+const ADD_DEVICE = { search: "menu.members.dm-devices.add" };
+const REPLACE_LINK = { search: "menu.members.dm-link.replace" };
+
 export function DmDevices() {
   const roomId = useRoomView((s) => s.roomId);
   const members = useRoomView((s) => s.view?.members);
@@ -525,7 +534,7 @@ export function DmDevices() {
         ) : null}
         <Acts>
           {!invite ? (
-            <Act search="menu.members.dm-devices.add" busy={working.has("mint")} busyWords="Making an invite" disabled={working.size > 0 && !working.has("mint")} onClick={() => void mint()}>
+            <Act {...ADD_DEVICE} busy={working.has("mint")} busyWords="Making an invite" disabled={working.size > 0 && !working.has("mint")} onClick={() => void mint()}>
               Add a DM device
             </Act>
           ) : null}
@@ -534,27 +543,31 @@ export function DmDevices() {
           </Act>
         </Acts>
         {invite ? (
-          <InviteCard
-            link={invite.link}
-            expiresAt={invite.expiresAt}
-            used={used}
-            minting={working.has("mint")}
-            onAnother={() => void mint()}
-            onDone={() => {
-              setInvite(null);
-              void load();
-            }}
-          />
+          <StandIn {...ADD_DEVICE}>
+            <InviteCard
+              link={invite.link}
+              expiresAt={invite.expiresAt}
+              used={used}
+              minting={working.has("mint")}
+              onAnother={() => void mint()}
+              onDone={() => {
+                setInvite(null);
+                void load();
+              }}
+            />
+          </StandIn>
         ) : null}
         <ErrorText>{(linkRefused === null ? refused?.why : undefined) ?? error}</ErrorText>
       </KeptFold>
       <KeptFold title="DM link" {...fold("dmLink")} search="menu.members.dm-link" waits={newLink ? "New link not saved yet" : working.has("replace") ? "Replacing the DM link" : null}>
         {newLink ? (
           <>
-            <Notice tone="warning" role="status">
-              This is the new DM link. It is shown only this once. Keep it somewhere safe, like a password manager, and do
-              not share it with players.
-            </Notice>
+            <StandIn {...REPLACE_LINK}>
+              <Notice tone="warning" role="status">
+                This is the new DM link. It is shown only this once. Keep it somewhere safe, like a password manager, and do
+                not share it with players.
+              </Notice>
+            </StandIn>
             <SecretLink value={newLink} label="New DM link" noun="DM" />
             <div style={{ display: "grid", justifyItems: "center" }}>
               <QrCode value={newLink} label="QR code of the new DM link" />
@@ -568,7 +581,7 @@ export function DmDevices() {
             about={roomId}
             label="Replace the DM link"
             sign="link"
-            search="menu.members.dm-link.replace"
+            {...REPLACE_LINK}
             busy={working.has("replace")}
             busyWords="Replacing the DM link"
             warning="Every other DM device and every co-DM loses DM right now, and the old link stops working. The new link is shown once. Replace it?"

@@ -5,6 +5,7 @@ import { Act, ActionRow, Acts, GoLink, Leave, Line, Main, Part, TurnOn } from ".
 import { Notice } from "../../components/Notice.tsx";
 import { Help } from "../../components/Panel.tsx";
 import { QrCode } from "../../components/QrCode.tsx";
+import { StandIn } from "../../components/StandIn.tsx";
 import { api, ApiError, type DisplayCode } from "../../lib/api.ts";
 import { useShareOrigin } from "../../lib/shareOrigin.ts";
 import { theme } from "../../lib/theme.ts";
@@ -14,6 +15,10 @@ import { SecretLink } from "./controls.tsx";
 import { absoluteLink, inviteCountdown } from "./invite.ts";
 import { usePreview } from "./previewContext.ts";
 import { displaysSummary, displaysText, setShowView, useShowView } from "./tableDisplay.ts";
+
+/* The places in the room search of the two buttons, both of which give way to a code. */
+const ADD_TV = { search: "dm.display.add" };
+const OPEN_HERE = { search: "dm.display.open" };
 
 /**
  * The DM panel's Table display section (docs/design/design-v1-dm-tools.md 3.1).
@@ -93,13 +98,17 @@ export function TableDisplaySection(props: { fold: { open: boolean; onToggle(): 
         Show my view on the table display
       </TurnOn>
       {code ? (
-        <CodeCard code={code} minting={busy === "add"} onAnother={() => void mint("add", setCode)} onDone={() => setCode(null)} />
+        <StandIn {...OPEN_HERE}>
+          <StandIn {...ADD_TV}>
+            <CodeCard code={code} minting={busy === "add"} onAnother={() => void mint("add", setCode)} onDone={() => setCode(null)} />
+          </StandIn>
+        </StandIn>
       ) : (
         <Acts>
-          <Act search="dm.display.add" busy={busy === "add"} busyWords="Making a code" disabled={busy === "open" || preview} onClick={() => void mint("add", setCode)}>
+          <Act {...ADD_TV} busy={busy === "add"} busyWords="Making a code" disabled={busy === "open" || preview} onClick={() => void mint("add", setCode)}>
             Add a TV
           </Act>
-          <Act search="dm.display.open" busy={busy === "open"} busyWords="Opening" disabled={busy === "add" || preview} onClick={openHere}>
+          <Act {...OPEN_HERE} busy={busy === "open"} busyWords="Opening" disabled={busy === "add" || preview} onClick={openHere}>
             Open on this device
           </Act>
         </Acts>
