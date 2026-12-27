@@ -367,7 +367,8 @@ function fieldCases(catalogs: readonly Catalog[], role: "dm" | "player", selecte
   const fields = catalogs.flatMap((c) => c.fields);
   const out: Case[] = [];
   if (selected) {
-    for (const f of fields) if (f.token) out.push({ id: `field:token:${selected.id}:${f.key}`, typed: `${f.title} ${selected.name}`, title: f.title, section: f.kind === "section", anchor: f.token.anchor, panel: "token", only: false });
+    // The DM's is the goblin, and only a character takes a shape.
+    for (const f of fields) if (f.token && !(f.key === "shape" && role === "dm")) out.push({ id: `field:token:${selected.id}:${f.key}`, typed: `${f.title} ${selected.name}`, title: f.title, section: f.kind === "section", anchor: f.token.anchor, panel: "token", only: false });
   }
   const characters = role === "dm" ? [{ id: run.bree, name: "Bree" }, { id: run.thorn, name: "Thorn" }] : [{ id: run.bree, name: "Bree" }];
   for (const ch of characters) {
