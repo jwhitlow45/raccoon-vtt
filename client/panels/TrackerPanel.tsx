@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import { Children, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import type { Token } from "#shared/model.ts";
 import { MAX_ENTRIES_PER_OP, type EntryInput } from "#shared/protocol.ts";
@@ -938,12 +938,13 @@ function StartFight(props: { selectedTokenId: string | null; onPress(ops: readon
         />
       ) : null}
       <Together>
-        <EvenBoxes starts>
-          <AddButtons candidates={candidates} stateOf={join.stateOf} onAdd={(tokens, from) => press(from, startFight(join.batches(tokens), from))} pressed={rolling ?? pressed} rolls={rolling !== null} every={every} />
-          <Act busy={pressed === "nobody"} busyWords="Starting the fight" onClick={() => press("nobody", startFight([], null))}>
-            Nobody yet
-          </Act>
-        </EvenBoxes>
+        <div data-fight-starts="">
+          <AddButtons candidates={candidates} stateOf={join.stateOf} onAdd={(tokens, from) => press(from, startFight(join.batches(tokens), from))} pressed={rolling ?? pressed} rolls={rolling !== null} every={every}>
+            <Act busy={pressed === "nobody"} busyWords="Starting the fight" onClick={() => press("nobody", startFight([], null))}>
+              Nobody yet
+            </Act>
+          </AddButtons>
+        </div>
         <Help>{candidates.selected.length === 0 ? "Selected token needs one picked on the map. " : ""}Visible to players leaves out hidden creatures and any the players cannot see now.</Help>
       </Together>
       <JoinFailed candidates={candidates} stateOf={join.stateOf} />
@@ -954,11 +955,26 @@ function StartFight(props: { selectedTokenId: string | null; onPress(ops: readon
   );
 }
 
-/** Boxes of one width, two in a row where a word such as "Everyone" fits in half the column: a picked token's name on one of them moves none of the others sideways. */
-function EvenBoxes(props: { starts?: true; children: ReactNode }) {
+/** The least room for two boxes in a row. */
+const PAIR_LEAST = 248;
+
+/**
+ * Two boxes in a row, or one under the other where a word such as
+ * "Everyone" would not fit in half the room. The columns keep their widths,
+ * so a picked token's name on one box moves none of the others sideways, and
+ * the second is a little the wider: in two equal ones "Visible to players
+ * (6)" takes two lines in the side panel. Where the room is under PAIR_LEAST
+ * the second length in max() is the larger, and far past the row, so the box
+ * has a row to itself and shrinks to it.
+ */
+function BoxPair(props: { children: ReactNode }) {
   return (
-    <div data-fight-starts={props.starts ? "" : undefined} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 120px), 1fr))", gap: theme.space(2) }}>
-      {props.children}
+    <div style={{ display: "flex", flexWrap: "wrap", gap: GAPS.group }}>
+      {Children.toArray(props.children).map((box, i) => (
+        <div key={i} style={{ display: "grid", minWidth: 0, flex: `0 1 max(${i === 0 ? 0.47 : 0.53} * (100% - ${GAPS.group}px), 999 * (${PAIR_LEAST}px - 100%))` }}>
+          {box}
+        </div>
+      ))}
     </div>
   );
 }
@@ -967,9 +983,11 @@ function EvenBoxes(props: { starts?: true; children: ReactNode }) {
  * The tracker's ways to add tokens. Each waits busy while a block it needs
  * to tell a creature placed in its lair loads, and stays off where one did
  * not load (JoinFailed says so), so none adds a row marked off for a lair
- * it could not read.
+ * it could not read. On Visible to players the spinner stands in the words'
+ * place: kept beside them, its room would send "Visible to players (6)" to a
+ * second line in the side panel. `children` is a last box beside them.
  */
-function AddButtons(props: { candidates: Record<AddMode, Token[]>; stateOf(tokens: readonly Token[]): JoinState; onAdd(tokens: Token[], from: StartFrom): void; pressed?: StartFrom | "nobody" | null; rolls?: boolean; every?: boolean }) {
+function AddButtons(props: { children?: ReactNode;  candidates: Record<AddMode, Token[]>; stateOf(tokens: readonly Token[]): JoinState; onAdd(tokens: Token[], from: StartFrom): void; pressed?: StartFrom | "nobody" | null; rolls?: boolean; every?: boolean }) {
   const labels = useLabels();
   const { candidates } = props;
   const selected = candidates.selected[0];
@@ -978,17 +996,22 @@ function AddButtons(props: { candidates: Record<AddMode, Token[]>; stateOf(token
     // Its own start's creatures are no longer offered once it is pressed, so it stays enabled while it waits and keeps its focus.
     const waiting = props.pressed === from;
     return (
-      <Act aria-label={name} disabled={!waiting && (tokens.length === 0 || state === "failed")} busy={state === "loading" || waiting} busyWords={!waiting ? "Loading stat blocks" : props.rolls ? "Starting the fight and rolling" : "Starting the fight"} onClick={() => props.onAdd(tokens, from)}>
+      <Act aria-label={name} disabled={!waiting && (tokens.length === 0 || state === "failed")} busy={state === "loading" || waiting} busyIn={from === "visible" ? "words" : undefined} busyWords={!waiting ? "Loading stat blocks" : props.rolls ? "Starting the fight and rolling" : "Starting the fight"} onClick={() => props.onAdd(tokens, from)}>
         {words}
       </Act>
     );
   };
   return (
-    <>
-      {button(candidates.scene, "scene", props.every ? `Everyone on every floor (${candidates.scene.length})` : `Everyone here (${candidates.scene.length})`)}
-      {button(candidates.visible, "visible", `Visible to players (${candidates.visible.length})`)}
-      {selected ? button(candidates.selected, "selected", displayName(selected, labels), `Selected: ${displayName(selected, labels)}`) : button(candidates.selected, "selected", "Selected token")}
-    </>
+    <div style={{ display: "grid", gap: GAPS.group }}>
+      <BoxPair>
+        {button(candidates.scene, "scene", props.every ? `Everyone on every floor (${candidates.scene.length})` : `Everyone here (${candidates.scene.length})`)}
+        {button(candidates.visible, "visible", `Visible to players (${candidates.visible.length})`)}
+      </BoxPair>
+      <BoxPair>
+        {selected ? button(candidates.selected, "selected", displayName(selected, labels), `Selected: ${displayName(selected, labels)}`) : button(candidates.selected, "selected", "Selected token")}
+        {props.children}
+      </BoxPair>
+    </div>
   );
 }
 
@@ -1020,9 +1043,7 @@ export function DmFolds(props: { selectedTokenId: string | null; editingValues: 
       {/* Over the folds, as the one it is about starts shut. */}
       <JoinFailed candidates={candidates} stateOf={join.stateOf} />
       <Fold title="Add creatures" search="tracker.more" value={left === 0 ? "All in the fight" : `${left} not in the fight`} {...fold("add")}>
-        <EvenBoxes>
-          <AddButtons candidates={candidates} stateOf={join.stateOf} onAdd={add} />
-        </EvenBoxes>
+        <AddButtons candidates={candidates} stateOf={join.stateOf} onAdd={add} />
       </Fold>
       <Fold title="Initiative values" value={unset === 0 ? "All set" : `${unset} not set`} {...fold("values")}>
         <Values editing={props.editingValues} reroll={reroll} onEdit={props.onEditValues} />

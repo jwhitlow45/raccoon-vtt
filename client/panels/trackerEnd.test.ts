@@ -110,7 +110,7 @@ test("a fight's end and its start each leave one control marked to take focus, t
   const { encounter: _none, ...rest } = fight();
   const calm = panel({ ...rest, encounter: null }, DM, "orc");
   const starts = calm.slice(calm.indexOf('data-fight-starts=""'));
-  assert.match(starts, /^[^>]*><button(?![^>]*disabled)[^>]*>(?:<[^>]*>)*Everyone here /);
+  assert.match(starts, /^[^>]*>(?:<div [^>]*>)*<button(?![^>]*disabled)[^>]*>(?:<[^>]*>)*Everyone here /);
   assert.equal(panel(fight(), DM).split('data-rvtt-action="turn"').length, 2, "one turn button");
   assert.doesNotMatch(panel({ ...rest, encounter: null }, P1), /data-fight-starts/, "a player starts none");
 });
