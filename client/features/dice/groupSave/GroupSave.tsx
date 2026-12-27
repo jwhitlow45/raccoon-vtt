@@ -772,7 +772,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
         </div>
         {tooMany ? <Note tone="error">At most 100 creatures in one group save.</Note> : null}
         {listed.length > 0 ? (
-          <FieldRow label="Monsters roll">
+          <FieldRow label="Monsters roll" fixed>
             {/* A press on the way it has already still takes back the ways picked one by one. */}
             <ChooseOne<ListWay> label="Monsters roll" value={everyWay} choices={LIST_WAYS} onChange={chooseAll} onAgain={chooseAll} />
           </FieldRow>
