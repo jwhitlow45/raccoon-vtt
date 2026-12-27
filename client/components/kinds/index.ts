@@ -34,7 +34,7 @@ export { ActionRow, Acts, EndsWith, Foot, Line } from "./ActionRow.tsx";
 export { Act, Add, FillIn, Leave, Main } from "./Actions.tsx";
 export { ChooseFolded } from "./ChooseFolded.tsx";
 export { oneLineWidth } from "./choiceLine.ts";
-export { ChooseOne, PickAny, Pill, SwitchView, type Choice } from "./Choices.tsx";
+export { ChooseOne, PickAny, Pill, SwitchView, type Choice, type LineWidth } from "./Choices.tsx";
 export { Go, GoLink, GoRow } from "./Go.tsx";
 export { Open, OpenLine } from "./Open.tsx";
 export { Fold, Part, Parts, Together } from "./Parts.tsx";

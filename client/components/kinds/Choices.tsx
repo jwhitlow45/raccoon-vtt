@@ -105,6 +105,9 @@ export type Choice<V extends string | number> = {
   search?: string;
 };
 
+/** A choice's own width on a line of `fill="line"`, a CSS length, and how much of what the line lacks it gives beside the others, 1 at the least. */
+export type LineWidth = { is: string; gives: number };
+
 const DIVIDER: CSSProperties = { flex: "none", width: theme.line.border, backgroundColor: PARTS.divider.backgroundColor };
 
 /** A part of one joined shape: round only at the shape's own ends, and filled up to the line beside it. */
@@ -135,13 +138,16 @@ function joinedAt(index: number, count: number): CSSProperties {
  *
  * `fill="line"` keeps up to five words of four letters or so on one line at
  * every width, as a slider's marks stand: each has the same room at its two
- * sides, from 4 px on a small phone at a large interface size.
+ * sides, from 4 px on a small phone at a large interface size. `widths`
+ * gives each its own instead, one a choice and together the whole line, so
+ * that each can stand under its mark. None gets narrower than a fingertip
+ * while the wider ones can give way, nor ever than its word.
  *
  * Native radios lie unseen over their choices, so the browser gives the
  * group its one Tab stop, its arrow keys and its words for a screen reader.
  */
-export function ChooseOne<V extends string | number>(props: { label?: string; labelledBy?: string; describedBy?: string; value: V | null; choices: readonly Choice<V>[]; onChange(value: NoInfer<V>): void; disabled?: boolean; search?: string } & ({ onClear?: undefined; fill?: boolean | "line" } | { onClear(): void; fill?: undefined })) {
-  const { choices, value, fill, onClear } = props;
+export function ChooseOne<V extends string | number>(props: { label?: string; labelledBy?: string; describedBy?: string; value: V | null; choices: readonly Choice<V>[]; onChange(value: NoInfer<V>): void; disabled?: boolean; search?: string } & ({ onClear?: undefined; fill?: boolean | "line"; widths?: undefined } | { onClear?: undefined; fill: "line"; widths: readonly LineWidth[] } | { onClear(): void; fill?: undefined; widths?: undefined })) {
+  const { choices, value, fill, widths, onClear } = props;
   const name = useId();
   const held = useHeld(props.disabled);
   // A copy drawn only to be measured has no radio, which would join this group and take its pick.
@@ -164,7 +170,7 @@ export function ChooseOne<V extends string | number>(props: { label?: string; la
       {choices.map((c, i) => (
         <Fragment key={String(c.value)}>
           {onClear && i > 0 ? <span aria-hidden data-divider="" style={DIVIDER} /> : null}
-          <Option choice={c} group={name} picked={c.value === value} held={held} measuring={measuring} style={fill === "line" ? ON_A_LINE : fill ? shareOf(choices, c) : onClear ? joinedAt(i, choices.length) : { flex: "1 1 auto" }} onPick={() => props.onChange(c.value)} onClear={onClear} />
+          <Option choice={c} group={name} picked={c.value === value} held={held} measuring={measuring} style={widths ? { ...ON_A_LINE, flex: `0 ${widths[i]!.gives} max(${theme.touch}px, ${widths[i]!.is})`, minWidth: "min-content" } : fill === "line" ? ON_A_LINE : fill ? shareOf(choices, c) : onClear ? joinedAt(i, choices.length) : { flex: "1 1 auto" }} onPick={() => props.onChange(c.value)} onClear={onClear} />
         </Fragment>
       ))}
     </div>
