@@ -1410,6 +1410,29 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
     await waitFor("the goblin back", () => (goblin().x === start.x ? true : null));
   });
 
+  test("lp116-1. a mouse that rests on Recent rolls' Again shows its name, and a right-click there opens the menu with no name left over it", async () => {
+    const panel = await dmDiceFor(run.goblin, "Goblin");
+    const field = panel.getByLabel("Dice formula", { exact: true });
+    await field.fill("1d20+3 Named");
+    const from = dmSent.ops.length;
+    await field.press("Enter");
+    await oneRoll(dmSent, from, "the roll to repeat");
+    const again = panel.locator("[data-dice-recent]").getByRole("button", { name: /^Roll again: 1d20\+3 Named/ }).first();
+    await middle(again);
+    const names = dm.locator('[role="tooltip"]:popover-open');
+    await again.hover();
+    await names.filter({ hasText: "Roll again" }).waitFor();
+    await again.click({ button: "right" });
+    const menu = rollMenu(dm, /^Roll options for Again$/);
+    await menu.waitFor();
+    // Longer than a hover's half second, so a name that came back would be up.
+    await sleep(900);
+    assert.deepEqual(await names.allTextContents(), []);
+    await shots.take(dm, "lp116-1-menu-no-name");
+    await dm.keyboard.press("Escape");
+    await menu.waitFor({ state: "detached" });
+  });
+
   test("dpf1-11. the DM's goblin: Normal keeps a monster's dice secret by default though the panel's Secret is off, Roll instead offers the menu, and a held left button is only a click", async () => {
     newFight();
     await ops.send({ t: "encounter.start", entries: [{ id: fight.goblin, tokenId: run.goblin.id, value: 12 }] });

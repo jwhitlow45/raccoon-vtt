@@ -1,4 +1,4 @@
-import { assertFocus, page, place, pointer, press, settled, type, type PageInput } from "../testing/dom.ts";
+import { assertFocus, page, PageEvent, place, pointer, press, settled, type, type PageInput } from "../testing/dom.ts";
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import type { ReactNode } from "react";
@@ -54,6 +54,35 @@ test("an Act that is on, busy or disabled has no reason to tell", async () => {
     const root = await drawn(h(Act, { ...own, onWhy: () => told.push("why"), onClick: () => told.push("done"), children: "Use" }));
     await pointer(root.querySelector("button")!);
     assert.deepEqual(told, expected, JSON.stringify(own));
+  }
+});
+
+test("a mouse's press on an icon that a menu opens on closes the name it showed, so none stands over the menu, and a finger's hold shows none", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  for (const menu of [true, false]) {
+    const heard: string[] = [];
+    const root = await drawn(h(Act, { icon: "again", alone: "bare", onPointerDown: (e) => heard.push(e.pointerType), ...(menu ? { onContextMenu: () => heard.push("menu") } : null), children: "Roll again" }));
+    const control = root.querySelector("button")!;
+    control.getClientRects = () => [control.getBoundingClientRect()] as never;
+    const send = async (type: string, init: object = {}) => {
+      control.dispatchEvent(new PageEvent(type, { button: 0, isPrimary: true, pointerType: "mouse", relatedTarget: null, ...init }));
+      await settled();
+    };
+    const shown = async (after: number) => {
+      t.mock.timers.tick(after);
+      await settled();
+      return root.querySelector('[role="tooltip"]')!.style.display === "block";
+    };
+    await send("pointerover");
+    assert.equal(await shown(500), true, "a mouse that rests on it shows its name");
+    await send("pointerdown", { button: 2 });
+    await send("contextmenu", { button: 2 });
+    assert.equal(await shown(0), false, "its press closes the name");
+    assert.equal(await shown(5000), false, "which stays closed over the menu");
+    await send("pointerout");
+    await send("pointerdown", { pointerType: "touch" });
+    assert.equal(await shown(500), !menu, menu ? "a finger's hold is the menu's" : "a finger's hold shows the name where there is no menu");
+    assert.deepEqual(heard, menu ? ["mouse", "menu", "touch"] : ["mouse", "touch"], "the control still hears each press");
   }
 });
 

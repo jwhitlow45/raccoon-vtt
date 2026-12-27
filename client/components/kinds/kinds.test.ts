@@ -710,7 +710,8 @@ describe("a control that a long press opens a menu on", () => {
     const menu = handlersOf({ onContextMenu: go });
     const none = handlersOf({});
     for (const name of Object.keys(own) as (keyof typeof own)[]) {
-      assert.equal(menu[name], own[name], name);
+      // Its press tells a finger from a mouse, which presses.test.ts sees on a live control.
+      if (name !== "onPointerDown") assert.equal(menu[name], own[name], name);
       assert.notEqual(none[name], own[name], `${name}, with no menu`);
     }
     for (const name of ["onPointerEnter", "onFocus"]) assert.equal(typeof menu[name], "function", name);

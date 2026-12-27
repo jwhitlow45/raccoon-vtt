@@ -1,4 +1,4 @@
-import { useId, type ButtonHTMLAttributes, type CSSProperties, type MouseEvent, type ReactNode, type Ref } from "react";
+import { useId, type ButtonHTMLAttributes, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode, type Ref } from "react";
 import { KIND_SIZES, type KindName, type KindState } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import { useHeld } from "../Held.tsx";
@@ -173,6 +173,7 @@ export function Press(
   const tooltip = useTooltip(title ?? name ?? "", { describes: addsWords(title, name) });
   const describedBy = [rest["aria-describedby"], inert ? whyId : null].filter(Boolean).join(" ") || undefined;
   const handlers = { onPointerEnter, onPointerLeave, onPointerDown, onPointerUp, onPointerCancel, onClickCapture, onFocus, onBlur };
+  const named = tooltip.anchor({ ...handlers, "aria-describedby": describedBy });
   const look: CSSProperties = {
     display: "inline-flex",
     alignItems: "center",
@@ -203,9 +204,9 @@ export function Press(
     "aria-label": name,
     "aria-describedby": describedBy,
     title: alone ? undefined : title,
-    ...(alone ? tooltip.anchor({ ...handlers, "aria-describedby": describedBy }) : handlers),
-    // A finger's hold opens its menu, so it does not show its name as well. A mouse and the keyboard still do.
-    ...(alone && rest.onContextMenu ? { onPointerDown, onPointerUp, onPointerCancel, onClickCapture } : null),
+    ...(alone ? named : handlers),
+    // A finger's hold opens its menu, so it does not show its name as well. A mouse and the keyboard still do, and a mouse's press closes the name, which would stand over the menu.
+    ...(alone && rest.onContextMenu ? { onPointerDown: (e: PointerEvent<HTMLButtonElement>) => (e.pointerType === "touch" ? onPointerDown?.(e) : named.onPointerDown(e)), onPointerUp, onPointerCancel, onClickCapture } : null),
     style: look,
   };
   const inside = (
