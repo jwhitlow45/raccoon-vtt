@@ -686,7 +686,7 @@ describe("raccoon-vtt: deleting characters", { timeout: 600_000 }, () => {
         assert.deepEqual(await sections(panel), ["hit points", "stat block", "conditions", "uses and rest", "uses", "rest"], page === dm ? "the DM" : "Pat");
         assert.equal(await reaction(panel).count(), 1);
         const uses = sectionIn(panel, "Uses");
-        await uses.getByText("Count Rage, Channel Divinity, Lay on Hands and the like here, picked by class and level, typed, or brought in with Re-sync from D&D Beyond.", { exact: true }).waitFor();
+        await uses.getByText("Add your classes to count spell slots, Hit Point Dice, Rage and the like.", { exact: true }).waitFor();
         await uses.getByRole("button", { name: "Add a class resource" }).waitFor();
         assert.equal(await panel.getByRole("heading", { name: "Class resources" }).count(), 0);
         await shots.take(page, `s2-ch-cyra-combat-${page === dm ? "dm" : "pat"}`);
