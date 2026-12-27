@@ -611,6 +611,40 @@ describe("undo-scope batch A", { timeout: 300_000 }, () => {
     } finally { old.close(); }
   });
 
+  test("undo-scope-8-concentration: Undo takes back the Concentration save of the hit it undoes, on the player's page and through a reload, and Redo asks again", async () => {
+    const target = { characterId: ids.bree };
+    await dmWire.apply({ t: "character.update", characterId: ids.bree, patch: { actor: { hp: { cur: 30, max: 30, temp: 0 } } } });
+    await dmWire.apply({ t: "actor.effect.add", target, effect: { id: uuidv7(), key: "concentrating", spell: "Bless" } });
+    await dmWire.apply({ t: "actor.hp", target, change: { kind: "damage", amount: 22 } });
+    await dmWire.apply({ t: "actor.hp", target, change: { kind: "damage", amount: 4 } });
+    await settle();
+    const saves = owner().page.locator('[data-alert="concentration"]');
+    const asks = async (why: string, dcs: readonly number[]) => {
+      await waitFor(why, async () => (await saves.count()) === dcs.length);
+      const texts = await saves.allInnerTexts();
+      for (const dc of dcs) assert.ok(texts.some((text) => text.includes(`DC ${dc}`)), `${why}: DC ${dc} in ${texts.join(" | ")}`);
+    };
+    await asks("one save for each hit", [11, 10]);
+    await clickPlay("undo");
+    assert.equal(bree().actor.hp.cur, 8);
+    await asks("the first hit still stands, so its save does", [11]);
+    await clickPlay("redo");
+    await asks("the redone hit asks again", [11, 10]);
+    await clickPlay("undo");
+    await clickPlay("undo");
+    assert.equal(bree().actor.hp.cur, 30);
+    await asks("no damage, no save", []);
+    await shots.take(owner().page, "undo-scope-concentration-taken-back");
+    await owner().page.reload();
+    await owner().page.getByRole("navigation", { name: "Tools" }).first().waitFor();
+    await asks("a reload brings neither save back", []);
+    await clickPlay("redo");
+    await asks("a redo after the reload asks for the first hit's save", [11]);
+    assert.ok(bree().actor.effects.some((effect) => effect.key === "concentrating"), "Undo and Redo of damage leave the concentration");
+    await clickPlay("undo");
+    await asks("and Undo takes it back again", []);
+  });
+
   test("undo-scope-console: no unexpected browser errors", () => {
     for (const client of clients) assert.deepEqual(client.console.errors, [], client.watch.label);
   });

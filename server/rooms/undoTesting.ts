@@ -93,6 +93,7 @@ export class UndoTable {
         ...(falls.length > 0 ? { falls } : {}),
         ...(saveOutcome ? { saveOutcome } : {}),
         ...(who.role === "dm" ? { values: dmHistoryValues(inverse, before, this.state, scope === "play") } : {}),
+        ...(r.log.length > 0 ? { op: this.seq } : {}),
       });
     }
     return "ok";
@@ -147,7 +148,7 @@ export class UndoTable {
       entries,
       from,
       scope,
-      ...(who.role === "dm" ? { correction: { label: step.label } } : {}),
+      ...(who.role === "dm" ? { correction: { label: step.label }, ...(step.ops ? { ops: step.ops } : {}) } : {}),
       deps: true,
       ...(step.teleport ? { teleport: true as const } : {}),
       ...(from === "redo" && step.routed && step.routes ? { routes: step.routes } : {}),

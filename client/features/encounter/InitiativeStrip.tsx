@@ -50,6 +50,7 @@ import {
   entryName,
   expiryNotice,
   hasStarted,
+  heldChecks,
   lineTarget,
   openChecks,
   playerOwnedEntry,
@@ -60,6 +61,7 @@ import {
   trackerWords,
   whoseTurn,
   type ConcentrationPrompt,
+  type HeldCheck,
   type HeldRoom,
   type TurnMark,
 } from "./logic.ts";
@@ -1887,7 +1889,8 @@ function useLogAlerts() {
   const factsRef = useRef(facts);
   factsRef.current = facts;
   const seen = useRef<Set<string> | null>(null);
-  const [prompts, setPrompts] = useState<ConcentrationPrompt[]>([]);
+  const [checks, setChecks] = useState<HeldCheck[]>([]);
+  const prompts = useMemo(() => openChecks(checks), [checks]);
   const [notices, setNotices] = useState<Notice[]>([]);
   const told = useRef(0);
   const roomId = useRoomView((s) => s.roomId);
@@ -1895,8 +1898,8 @@ function useLogAlerts() {
   const preview = usePreview();
   const keptKey = roomId && !preview ? checksKey(roomId, you.memberId) : null;
   const read = useRef("0:0");
-  // Checks on their way into `prompts`, which the first write after they are found holds too.
-  const found = useRef<ConcentrationPrompt[]>([]);
+  // Checks on their way into `checks`, which the first write after they are found holds too.
+  const found = useRef<HeldCheck[]>([]);
 
   useEffect(() => {
     if (!log) return;
@@ -1906,7 +1909,7 @@ function useLogAlerts() {
       seen.current = new Set(confirmed.map((e) => e.id));
       const again = checksAgain(confirmed, loadChecks(keptKey)).filter((prompt) => answersPrompt(factsRef.current.view, you, prompt));
       found.current = again;
-      if (again.length > 0) setPrompts(again);
+      if (again.length > 0) setChecks(again);
       return;
     }
     const fresh = confirmed.filter((e) => !seen.current!.has(e.id));
@@ -1927,16 +1930,16 @@ function useLogAlerts() {
       }
     }
     found.current = newPrompts;
-    if (newPrompts.length > 0) setPrompts((p) => [...p, ...newPrompts]);
+    if (newPrompts.length > 0) setChecks((p) => [...p, ...newPrompts]);
     if (newNotices.length > 0) setNotices((n) => [...n, ...newNotices].slice(-MAX_NOTICES));
   }, [log, confirmedSeq, you, keptKey]);
 
   // After the effect above, which reads what the tab kept before this writes over it.
   useEffect(() => {
     if (!seen.current) return;
-    keepChecks(keptKey, { read: read.current, open: [...prompts, ...found.current].map((prompt) => prompt.logId) });
+    keepChecks(keptKey, { read: read.current, open: [...checks, ...found.current].map((check) => check.logId) });
     found.current = [];
-  }, [prompts, log, confirmedSeq, keptKey]);
+  }, [checks, log, confirmedSeq, keptKey]);
 
   const sceneId = useRoomView((s) => s.sceneId);
   const held = useRef<HeldRoom | null>(null);
@@ -1944,9 +1947,9 @@ function useLogAlerts() {
     const now = { sceneId, view: facts.view, log: log ?? [] };
     const was = held.current ?? now;
     held.current = now;
-    setPrompts((list) => {
-      const kept = openChecks(list, you.role, now, was);
-      return kept.length === list.length ? list : kept;
+    setChecks((list) => {
+      const kept = heldChecks(list, you.role, now, was);
+      return kept.length === list.length && kept.every((check, i) => check === list[i]) ? list : kept;
     });
   }, [facts.view, sceneId, log, you]);
 
@@ -1958,7 +1961,7 @@ function useLogAlerts() {
 
   return {
     prompts,
-    dismissPrompt: (logId: string) => setPrompts((p) => p.filter((x) => x.logId !== logId)),
+    dismissPrompt: (logId: string) => setChecks((p) => p.filter((x) => x.logId !== logId)),
     notices,
     dismissNotice: (id: string) => setNotices((n) => n.filter((x) => x.id !== id)),
     /** A card's roll that decided it, told as a notice since the card goes with it. */
@@ -1994,7 +1997,7 @@ export function ConcentrationCard(props: { prompt: ConcentrationPrompt; onDone()
   const name = entryName(facts.view, target, labels);
   const actor = entryActor(facts.view, target);
   const effects = actor?.effects ?? [];
-  // On another scene, whose creatures the DM's copy lacks (logic.ts openChecks).
+  // On another scene, whose creatures the DM's copy lacks (logic.ts stillAsks).
   const away = dm && actor === undefined;
   const spell = effects.find((e) => e.key === "concentrating")?.spell;
   const { dice, failed } = useDiceView([target]);

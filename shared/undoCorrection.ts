@@ -93,7 +93,7 @@ function characterOnMap(before: RoomState, after: RoomState, touched: readonly s
  * hold of it. A character that comes or goes with its tokens reads as a
  * change of play, as any creature's token does.
  */
-export function correctionViews(before: RoomState, after: RoomState, touched: readonly string[], from: HistoryDirection, scope: HistoryScope, env: Pick<Env, "opVersion">): [string, LogEvent, LineParts][] {
+export function correctionViews(before: RoomState, after: RoomState, touched: readonly string[], { from, ops }: { from: HistoryDirection; ops?: number[] }, scope: HistoryScope, env: Pick<Env, "opVersion">): [string, LogEvent, LineParts][] {
   const shown = dmCharacters(env.opVersion);
   const played = shown ? coveredOf(after, touched) : [];
   const readAs: HistoryScope = shown && characterOnMap(before, after, touched) ? "play" : scope;
@@ -128,12 +128,25 @@ export function correctionViews(before: RoomState, after: RoomState, touched: re
     if (witnesses.length === 0) continue;
     const names = new Set(witnesses.flatMap((w) => w.name ? [w.name] : []));
     const name = names.size === 1 && witnesses.every((w) => w.name !== undefined) ? [...names][0] : undefined;
-    views.push([member.id, { type: "correction", from, scope: readAs, ...(name ? { name } : {}) }, { correction: witnesses }]);
+    views.push([member.id, { type: "correction", from, scope: readAs, ...(name ? { name } : {}), ...(ops ? { ops } : {}) }, { correction: witnesses }]);
   }
   return views;
 }
 
-export function projectCorrection(state: RoomState, viewer: Viewer, data: CorrectionLogEvent, witnesses: readonly CorrectionWitness[] | undefined, project: (key: string) => unknown): CorrectionLogEvent | null {
+/**
+ * A player's copy as they read it now, null once they may read none of its
+ * creatures. `lines` gives their own lines of the ops it names about some
+ * creatures, and is asked only for those they may read it of, so nothing
+ * tells that one out of their sight was put back too.
+ */
+export function projectCorrection(
+  state: RoomState,
+  viewer: Viewer,
+  data: CorrectionLogEvent,
+  witnesses: readonly CorrectionWitness[] | undefined,
+  project: (key: string) => unknown,
+  lines: (creatures: ReadonlySet<string>) => string[],
+): CorrectionLogEvent | null {
   const eligible = (witnesses ?? []).filter((w) => {
     const value = project(w.key);
     if (w.characterId !== undefined) {
@@ -150,7 +163,8 @@ export function projectCorrection(state: RoomState, viewer: Viewer, data: Correc
   });
   if (eligible.length === 0) return null;
   const name = data.name && eligible.some((w) => w.name === data.name) ? data.name : undefined;
-  return { type: "correction", from: data.from, scope: data.scope, ...(name ? { name } : {}) };
+  const named = lines(new Set(eligible.map((w) => w.key)));
+  return { type: "correction", from: data.from, scope: data.scope, ...(name ? { name } : {}), ...(named.length > 0 ? { lines: named } : {}) };
 }
 
 /**

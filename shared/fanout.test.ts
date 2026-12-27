@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { keys, type EntityKey } from "./keys.ts";
-import { lineAudience, linesPastStart } from "./logRings.ts";
+import { lineAudience, lineNumber, linesPastStart } from "./logRings.ts";
 import type { RoomState, Viewer } from "./model.ts";
-import { opSchema, type Op } from "./protocol.ts";
+import { opSchema, type Op, type RestoreEntry } from "./protocol.ts";
 import { allKeys, applyChanges, changedSightKeys, dependents, diffProjection, hash128, hashValue, heldOf, projectArchivedLog, projectEntity, projectState, stableStringify, viewerSceneId, type HeldEntry, type ProjectedState } from "./project.ts";
 import { applyOp } from "./reducer.ts";
 import { visionRules, type PartySight, type StandInVision } from "./ruleHooks.ts";
 import { clearVisionCache } from "./rules/vision.ts";
-import { AT, DM, FULL_TILE_BITS, P1, P2, actor, apply, character, env, randomOp, randomState, reveal, rng, room, scene, token } from "./testutil.ts";
+import { AT, DM, FULL_TILE_BITS, P1, P2, actor, apply, chance, character, env, randomOp, randomState, reveal, rng, room, scene, token } from "./testutil.ts";
 
 const DISPLAY: Viewer = { memberId: "display:abcdefghijkl", role: "player" };
 
@@ -48,16 +48,25 @@ function watched(state: RoomState, connections: readonly Connection[]): string[]
   return out;
 }
 
-function runSequence(seed: number, ops: number): { applied: number; refused: number } {
+/** A DM's steps to undo and to redo, each with its ops' numbers, as the server keeps them (server/rooms/undo.ts). */
+type Step = { ops: number[]; entries: RestoreEntry[] };
+
+function runSequence(seed: number, ops: number, history?: Record<"undo" | "redo", Step[]>): { applied: number; refused: number; named: number } {
   const r = rng(seed);
   let state = randomState(r);
+  let named = 0;
   // A table display is one more player who owns nothing (docs/design/design-v1-dm-tools.md 3.1).
   const connections = [connect(state, DM, "s1"), connect(state, DM, "s2"), connect(state, P1, "s1"), connect(state, P2, "s1"), connect(state, DISPLAY, "s1")];
   let applied = 0;
   let refused = 0;
   for (let i = 0; i < ops; i++) {
     const who = i % 5 === 4 ? (i % 2 === 0 ? P1 : P2) : DM;
-    const raw = randomOp(r, state, who);
+    let raw = randomOp(r, state, who);
+    // A redo stays likely right after an undo, before a new change clears it.
+    const from = history && who === DM && chance(r, 0.5) ? (history.redo.length > 0 && chance(r, 0.6) ? "redo" : "undo") : undefined;
+    const step = from && history?.[from].pop();
+    if (from && step) raw = { t: "sys.restore", entries: step.entries, from, deps: true, scope: "play", correction: { label: "a change" }, ops: step.ops };
+    else if (history && raw.t === "sys.restore" && raw.undid !== undefined) raw = { ...raw, ops: [lineNumber(raw.undid)] };
     const parsed = opSchema.safeParse(raw);
     assert.ok(parsed.success, `seed ${seed} op ${i}: generator produced an invalid ${raw.t}: ${parsed.success ? "" : parsed.error.message}`);
     const op: Op = parsed.data;
@@ -67,6 +76,10 @@ function runSequence(seed: number, ops: number): { applied: number; refused: num
       continue;
     }
     applied++;
+    if (history && who === DM && result.inverse && !(raw.t === "sys.restore" && raw.undid !== undefined)) {
+      if (!step) history.redo.length = 0;
+      history[from === "undo" && step ? "redo" : "undo"].push({ ops: step?.ops ?? [100 + i], entries: result.inverse });
+    }
     // Each line's readers are fixed by the room as the op leaves it (shared/project.ts lineReach, Tx.settleLog), so
     // every player a line counts for reads it when it arrives: a shared event line every player, and a copy its
     // reader. A line that reached one and read as nothing would move their log for nothing they see.
@@ -95,8 +108,9 @@ function runSequence(seed: number, ops: number): { applied: number; refused: num
       assert.deepEqual([...c.held.entries()].sort(), [...rebuilt.entries()].sort(), `seed ${seed} op ${i} held map for ${c.viewer.memberId}`);
     }
     state = result.state;
+    for (const { viewer, view } of connections) if (viewer.role === "player") named += view.log.filter(({ data }) => (data?.type === "correction" || data?.type === "hp") && data.lines).length;
   }
-  return { applied, refused };
+  return { applied, refused, named };
 }
 
 /** The candidates' projections with a player's stamps at the ranks a fresh snapshot gives them, as the server's fan-out ranks each connection's stamps (server/rooms/fanout.ts), so every stamp the copy holds or gets is compared at its rank. */
@@ -117,6 +131,18 @@ describe("fan-out invariant", () => {
       refused += r.refused;
     }
     assert.ok(applied > refused, `too many refusals: ${applied} applied, ${refused} refused`);
+  });
+
+  test("holds with a DM's undos and redos, whose lines name a player's own lines of what they took back", () => {
+    let applied = 0;
+    let named = 0;
+    for (let seed = 201; seed <= 230; seed++) {
+      const run = runSequence(seed, 40, { undo: [], redo: [] });
+      applied += run.applied;
+      named += run.named;
+    }
+    assert.ok(applied > 600, `only ${applied} ops applied`);
+    assert.ok(named > 50, `only ${named} named lines read`);
   });
 
   test("holds through log trimming, and whispers between others trim nothing a player holds", () => {

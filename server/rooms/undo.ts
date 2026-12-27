@@ -16,7 +16,7 @@ import { inSightOfNonOwners, stableStringify } from "#shared/project.ts";
 import { holderOf } from "#shared/rules/attach.ts";
 import { addTally, describeTally, type Tally } from "./undoLabels.ts";
 import { randomUUID } from "node:crypto";
-import type { HistoryBlocker, HistoryDirection, HistoryMessage, HistoryScope, ScopeHistory } from "#shared/undoContract.ts";
+import { MAX_NAMED_OPS, type HistoryBlocker, type HistoryDirection, type HistoryMessage, type HistoryScope, type ScopeHistory } from "#shared/undoContract.ts";
 import { undoScope } from "#shared/undoScope.ts";
 import { areasAcross, attributesConflict, historyConflicts, mergeDmHistory, type DmHistoryValues } from "./undoDm.ts";
 import type { SaveOutcomeIdentity } from "#shared/saveOutcomeContract.ts";
@@ -154,6 +154,8 @@ export type UndoEntry = {
   falls?: FallRecord[];
   /** The tokens the step took off the board while their character was the party's, for placedBack. */
   partys?: string[];
+  /** The step's ops that wrote Log lines, by their numbers, which its Undo and Redo name (shared/undoContract.ts RestoreHistoryFields). */
+  ops?: number[];
 };
 
 /** The tokens of UndoEntry.partys among a step's `entries`, read off the room before it and after. */
@@ -196,7 +198,7 @@ export type Origin = { client: string; n: number };
 
 type Stacks = { undo: UndoEntry[]; redo: UndoEntry[] };
 type MemberHistory = { play: Stacks; setup: Stacks; serial: number; latest: UndoEntry | null };
-export type RecordHistory = { scope?: HistoryScope; values?: DmHistoryValues; declared?: boolean; saveOutcome?: SaveOutcomeIdentity; climb?: ClimbRecord; falls?: FallRecord[]; partys?: string[] };
+export type RecordHistory = { scope?: HistoryScope; values?: DmHistoryValues; declared?: boolean; saveOutcome?: SaveOutcomeIdentity; climb?: ClimbRecord; falls?: FallRecord[]; partys?: string[]; /** The op's number, where it wrote a Log line. */ op?: number };
 
 export class UndoStacks {
   #members = new Map<string, MemberHistory>();
@@ -295,6 +297,7 @@ export class UndoStacks {
         withRides(top, rides);
         if (trapped) top.trapped = true;
         withPartys(top, history.partys);
+        withOp(top, history.op);
         if (top.gesture && history.declared) top.gesture.declared = true;
         const values = mergeDmHistory(top.values, history.values);
         if (values) top.values = values;
@@ -321,6 +324,7 @@ export class UndoStacks {
     if (group !== undefined) recorded.gesture = { group, ...(origin ? { client: origin.client } : {}), declared: history.declared === true };
     if (history.values) recorded.values = history.values;
     withPartys(recorded, history.partys);
+    withOp(recorded, history.op);
     this.#identify(recorded);
     member.latest = recorded;
     s.undo.push(recorded);
@@ -359,7 +363,7 @@ export class UndoStacks {
    * merges into a step that was undone and redone. A fall's records come
    * in `history.falls`, as fallsRestored made them for the opposite stack.
    */
-  pushRestored(memberId: string, from: "undo" | "redo", inverse: RestoreEntry[], label: string, poses?: Record<string, Pose>, origin?: Origin, teleport = false, walked?: Pick<UndoEntry, "routes" | "routed" | "rides" | "gesture" | "saveOutcome" | "climb">, history: RecordHistory = {}): void {
+  pushRestored(memberId: string, from: "undo" | "redo", inverse: RestoreEntry[], label: string, poses?: Record<string, Pose>, origin?: Origin, teleport = false, walked?: Pick<UndoEntry, "routes" | "routed" | "rides" | "gesture" | "saveOutcome" | "climb" | "ops">, history: RecordHistory = {}): void {
     const saveOutcome = walked?.saveOutcome ?? history.saveOutcome;
     label = cutText(label, 200);
     const member = this.#member(memberId);
@@ -377,6 +381,8 @@ export class UndoStacks {
     if (walked?.routes) entry.routes = walked.routes;
     if (walked?.routed) entry.routed = true;
     if (walked?.rides) entry.rides = walked.rides;
+    // What its lines are about stays what its first ops did.
+    if (walked?.ops) entry.ops = walked.ops;
     // A climb undone is still one, so its redo crosses back by the same stairs, and every later undo and redo after it.
     if (walked?.climb) entry.climb = walked.climb;
     // So is a fall, its records with the part of the card the undo took off, so the redo puts back that part and no other (4.5).
@@ -540,6 +546,10 @@ export function ridesChanged(before: RoomState, after: RoomState): Ride[] {
 
 function withPartys(entry: UndoEntry, partys: readonly string[] = []): void {
   if (partys.length > 0) entry.partys = [...(entry.partys ?? []), ...partys];
+}
+
+function withOp(entry: UndoEntry, op: number | undefined): void {
+  if (op !== undefined) entry.ops = [...(entry.ops ?? []), op].slice(-MAX_NAMED_OPS);
 }
 
 function withExtras(entry: UndoEntry, poses: Record<string, Pose> | undefined, origin: Origin | undefined): UndoEntry {

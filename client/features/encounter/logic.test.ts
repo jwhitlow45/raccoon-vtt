@@ -34,6 +34,7 @@ import {
   playerOwnedEntry,
   reorderTie,
   lineTarget,
+  heldChecks,
   openChecks,
   type HeldRoom,
   roundHeaderForm,
@@ -564,7 +565,7 @@ describe("log prompts", () => {
     assert.equal(away.view.tokens.lent, undefined);
     const prompts = away.log.flatMap((line) => concentrationPrompt(line) ?? []);
     assert.equal(prompts.length, 1);
-    const open = (now: HeldRoom, role: "dm" | "player" = "dm", was = now) => openChecks(prompts, role, now, was).length;
+    const open = (now: HeldRoom, role: "dm" | "player" = "dm", was = now) => openChecks(heldChecks(prompts, role, now, was)).length;
     assert.equal(open(away), 1, "the card stays");
     assert.equal(open(held(hurt, "s2")), 1, "and on its scene");
     assert.equal(open(away, "player"), 0, "a player answers for what their copy holds");
@@ -599,11 +600,11 @@ describe("log prompts", () => {
       // Together, the device first reads the line once the token is gone.
       const together = held(deleted);
       assert.equal(asked(together).length, 1, `together, the DM on ${sceneId}`);
-      assert.equal(openChecks(asked(together), "dm", together, held(before)).length, 1);
-      assert.equal(openChecks(asked(held(hurt)), "dm", together, held(hurt)).length, 1, `apart, the DM on ${sceneId}`);
+      assert.equal(openChecks(heldChecks(asked(together), "dm", together, held(before))).length, 1);
+      assert.equal(openChecks(heldChecks(asked(held(hurt)), "dm", together, held(hurt))).length, 1, `apart, the DM on ${sceneId}`);
       const gone = held(apply(deleted, { t: "character.delete", characterId: "thorn" }, DM, 10));
       assert.deepEqual(asked(gone), []);
-      assert.equal(openChecks(asked(together), "dm", gone, together).length, 0, "the character deleted too");
+      assert.equal(openChecks(heldChecks(asked(together), "dm", gone, together)).length, 0, "the character deleted too");
     }
   });
 

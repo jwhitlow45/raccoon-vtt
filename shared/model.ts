@@ -3130,7 +3130,10 @@ export type LogEvent =
    * `label` is the HP label after the change, so a viewer who may not see
    * numbers still reads "is Bloodied". `left` is the HP after it, for
    * viewers who see the numbers. `back` is the DM taking the change in `of`
-   * back from the log, which only the DM's projection names.
+   * back from the log, which only the DM's projection names. From change
+   * format 77 `ops` holds that change's op, and a player's copy names their
+   * own `lines` of it about the creature, as a correction's does
+   * (CorrectionLogEvent).
    */
   | (AboutCreature & {
       type: "hp";
@@ -3142,6 +3145,8 @@ export type LogEvent =
       revert?: HpRevert;
       back?: true;
       of?: string;
+      ops?: number[];
+      lines?: string[];
       /** Where the change came from, from change format 72 (HpSource). Lines before it and take-backs have none. A line a rule writes has one unless all its readers also read what caused it. */
       source?: HpSource;
     })

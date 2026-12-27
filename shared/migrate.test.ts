@@ -17,6 +17,7 @@ import {
   OPPORTUNITY_OP_VERSION,
   CHAT_EDIT_OP_VERSION,
   EDIT_EXPECT_OP_VERSION,
+  UNDO_NAMES_OP_VERSION,
   PARTY_OP_VERSION,
   PARTY_SNAPSHOT_VERSION,
   DM_CHARACTERS_OP_VERSION,
@@ -2556,10 +2557,8 @@ describe("op version 76, a save says what it was made from (EDIT_EXPECT_OP_VERSI
   const save = { t: "journal.update", pageId: "p1", patch: { blocks: [] }, expect: { blocks: "0123456789ab" } };
   const chat = { t: "log.chat", text: "hi" };
 
-  test("is an identity step at 76, and the room format stays", () => {
+  test("is an identity step at 76", () => {
     assert.equal(EDIT_EXPECT_OP_VERSION, 76);
-    assert.equal(OP_VERSION, EDIT_EXPECT_OP_VERSION);
-    assert.equal(SNAPSHOT_VERSION, DM_CHARACTERS_SNAPSHOT_VERSION);
     for (const op of [save, chat]) {
       assert.equal(runMigrations(op, 75, 76, opMigrations), op);
       assert.ok(opSchema.safeParse(op).success, JSON.stringify(op));
@@ -2568,5 +2567,24 @@ describe("op version 76, a save says what it was made from (EDIT_EXPECT_OP_VERSI
 
   test("a build at 75 refuses every op from this one by number", () => {
     for (const op of [save, chat]) assert.throws(() => runMigrations(op, 76, 75, opMigrations), /cannot migrate from version 76 down to 75/);
+  });
+});
+
+describe("op version 77, an undo names the ops it takes back (UNDO_NAMES_OP_VERSION)", () => {
+  const undo = { t: "sys.restore", entries: [{ key: "token:hag", value: null, expectRev: null }], from: "undo", scope: "play", correction: { label: "damage" }, ops: [12] };
+  const chat = { t: "log.chat", text: "hi" };
+
+  test("is an identity step at 77, and the room format stays", () => {
+    assert.equal(UNDO_NAMES_OP_VERSION, 77);
+    assert.equal(OP_VERSION, UNDO_NAMES_OP_VERSION);
+    assert.equal(SNAPSHOT_VERSION, DM_CHARACTERS_SNAPSHOT_VERSION);
+    for (const op of [undo, chat]) {
+      assert.equal(runMigrations(op, 76, 77, opMigrations), op);
+      assert.ok(opSchema.safeParse(op).success, JSON.stringify(op));
+    }
+  });
+
+  test("a build at 76 refuses every op from this one by number", () => {
+    for (const op of [undo, chat]) assert.throws(() => runMigrations(op, 77, 76, opMigrations), /cannot migrate from version 77 down to 76/);
   });
 });

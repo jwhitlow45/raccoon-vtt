@@ -1,7 +1,7 @@
 import type { FastifyBaseLogger } from "fastify";
 import { keys, parseKey, readEntity, type EntityKey } from "#shared/keys.ts";
 import { ID_TIME_REFUSED, idTime, isSealedShape, sealedId, type IdKey } from "#shared/ids.ts";
-import { MAX_LOG_LINES } from "#shared/logRings.ts";
+import { lineNumber, MAX_LOG_LINES } from "#shared/logRings.ts";
 import { MAX_OP_AGE_MS } from "#shared/pendingOps.ts";
 import { admitLimits, exploredReserve, BLOCK_SAVES_TOO_FAST, blocksAtQuota, blocksRoomTooFull, HARD, LIMITS, ROLLING_TOO_FAST, roomAtQuota, sizeRemedy, SOUND_LIMITS, type LimitCheck, type LimitKind, type LimitSender } from "#shared/limits.ts";
 import { FAR_TREATMENT, opKind as limitKind, restoresToggles } from "#shared/farLine.ts";
@@ -686,7 +686,7 @@ type Batch = {
 };
 
 /** `number` is the one the op's envelope took (#reduce). */
-type Reduced = { ok: true; number: number; inverse: RestoreEntry[] | null; changed: boolean; trapped?: true; trapWrote?: ReadonlySet<string>; walksDropped?: ReadonlySet<string>; falls?: FallRecord[] } | { ok: false; code: RefusalCode; message: string; ids?: readonly string[]; unseen?: true };
+type Reduced = { ok: true; number: number; /** It wrote a Log line. */ logged?: true; inverse: RestoreEntry[] | null; changed: boolean; trapped?: true; trapWrote?: ReadonlySet<string>; walksDropped?: ReadonlySet<string>; falls?: FallRecord[] } | { ok: false; code: RefusalCode; message: string; ids?: readonly string[]; unseen?: true };
 
 /** A walk's prepared result, which #reduce shows its judgment before the install. */
 type Prepared = { state: RoomState; touched: readonly EntityKey[]; log: readonly LogEntry[] };
@@ -2713,7 +2713,7 @@ export class RoomActor {
         this.#refuse(key, wm, n, built.code, label ? `could not undo ${label}: ${built.message}` : `could not undo that change: ${built.message}`);
         return;
       }
-      const checked = checkServerOp({ t: "sys.restore", entries: built.entries, from: "undo", deps: true, undid: op.log });
+      const checked = checkServerOp({ t: "sys.restore", entries: built.entries, from: "undo", deps: true, undid: op.log, ops: [lineNumber(op.log)] });
       if (!checked.ok) {
         this.#refuse(key, wm, n, "invalid", checked.message);
         return;
@@ -2825,7 +2825,7 @@ export class RoomActor {
       }
       // A DM's restore carries the head its command named, which its clock line carries, so the sending device knows the line
       // for its own (docs/design/design-v1-calendar-c2c3.md 4.6). A second command naming that head in this batch is refused above.
-      const checked = checkServerOp({ t: "sys.restore", entries, from: op.t, scope: historyScope, ...(viewer.role === "dm" ? { correction: { label: step.label }, claim: historyHead } : {}), deps: true, ...(step.teleport ? { teleport: true as const } : {}), ...routes, ...rides, ...climb, ...falls, ...(quiet ? { quiet } : {}), ...(saveOutcome ? { saveOutcome } : {}) });
+      const checked = checkServerOp({ t: "sys.restore", entries, from: op.t, scope: historyScope, ...(viewer.role === "dm" ? { correction: { label: step.label }, claim: historyHead, ...(step.ops ? { ops: step.ops } : {}) } : {}), deps: true, ...(step.teleport ? { teleport: true as const } : {}), ...routes, ...rides, ...climb, ...falls, ...(quiet ? { quiet } : {}), ...(saveOutcome ? { saveOutcome } : {}) });
       if (!checked.ok) {
         this.#undo.consume(viewer.memberId, op.t, historyScope, historyHead);
         this.#refuse(key, wm, n, "invalid", checked.message);
@@ -3070,7 +3070,7 @@ export class RoomActor {
       const climb = climbOf(before, op);
       const wing = this.#wingGroups.get(key);
       const label = wing !== undefined && wing.group === cmd.group ? wingLabel(before, wing.sceneId) : describeOp(clientOp, before, viewer, this.#staged.state);
-      recording = this.#undo.push(viewer.memberId, inverse, label, trackedOutcome ? undefined : cmd.group, poses, { client: key, n }, tallyOf(clientOp, before, this.#staged.state), teleport, walk, rides, reduced.trapped === true, { scope: viewer.role === "dm" ? actionScope : "play", declared: declaredSetup, ...(op.t === "actor.outcome" && op.page ? { saveOutcome: { id: op.page.id, plan: op.plan } } : {}), ...(viewer.role === "dm" ? { values: dmHistoryValues(inverse, before, this.#staged.state, actionScope === "play") } : {}), ...(climb ? { climb } : {}), ...(falls.length > 0 ? { falls } : {}), partys: partysGone(inverse, before, this.#staged.state) });
+      recording = this.#undo.push(viewer.memberId, inverse, label, trackedOutcome ? undefined : cmd.group, poses, { client: key, n }, tallyOf(clientOp, before, this.#staged.state), teleport, walk, rides, reduced.trapped === true, { scope: viewer.role === "dm" ? actionScope : "play", declared: declaredSetup, ...(op.t === "actor.outcome" && op.page ? { saveOutcome: { id: op.page.id, plan: op.plan } } : {}), ...(viewer.role === "dm" ? { values: dmHistoryValues(inverse, before, this.#staged.state, actionScope === "play") } : {}), ...(climb ? { climb } : {}), ...(falls.length > 0 ? { falls } : {}), ...(reduced.logged ? { op: reduced.number } : {}), partys: partysGone(inverse, before, this.#staged.state) });
     }
     const detail: Hit["detail"] = conn.ackDetails ? { scope: actionScope, changed: reduced.changed, recorded: recording === "recorded", ...(recording === "too-large" ? { tooLarge: true as const } : {}) } : null;
     if (detail) push(batch.ackDetails, key, { n, ...detail });
@@ -3562,6 +3562,7 @@ export class RoomActor {
     return {
       ok: true,
       number,
+      ...(result.log.length > 0 ? { logged: true as const } : {}),
       get inverse() {
         return result.inverse;
       },

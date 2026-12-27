@@ -77,6 +77,12 @@ async function hurtHag(): Promise<void> {
   await ops.send({ t: "actor.hp", target: { tokenId: run.hag }, change: { kind: "damage", amount: 1 } });
 }
 
+/** A change for Undo to take back while the Hag's check is up. Undoing the damage would take the check with it. */
+async function stepHag(): Promise<void> {
+  const { x, y } = dmSocket.state!.tokens[run.hag]!;
+  await ops.send({ t: "token.move", tokenId: run.hag, x: x === 1 ? 2 : 1, y });
+}
+
 /** The few DOM parts the page functions read, typed by hand: the e2e files compile without the DOM library. */
 type El = {
   scrollTop: number;
@@ -529,6 +535,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
     const check = dm.locator('[data-alert="concentration"]').first();
     await check.waitFor();
     const before = await rectOf(check);
+    await stepHag();
     // Undo and Redo each say what they took back, in a toast.
     await dm.getByRole("button", { name: "Undo", exact: true }).tap();
     await dm.locator("[data-toast]").first().waitFor();
@@ -562,6 +569,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
     await check.waitFor();
     await dm.waitForTimeout(200);
     const card = await rectOf(check);
+    await stepHag();
     // Undo says what it took back in a toast.
     await dm.getByRole("button", { name: "Undo", exact: true }).tap();
     const toast = dm.locator("[data-toast]").filter({ hasText: /^(Undid|Nothing to undo|Could not undo)/ }).first();

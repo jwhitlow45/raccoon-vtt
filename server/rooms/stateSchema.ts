@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { statBlockFields } from "#core/rules/dnd5e/statBlock.ts";
-import { correctionLogEventSchema } from "#shared/undoContract.ts";
+import { correctionLogEventSchema, namedOpsSchema } from "#shared/undoContract.ts";
 import { saveOutcomeLedgerSchema } from "#shared/saveOutcomeContract.ts";
 import { ABILITY_KEYS, CONDITION_KEYS, CRIT_RULES, HEIGHTS_CHARS, MAX_HEIGHT_FT, MIN_HEIGHT_FT, ORDER_REVEALS, ROUGH_CHARS, STAIRS_CHARS, STATUS_KEYS, TURN_FLAGS, type LogEntry, type MapPhase, type MapVideo, type PhaseGrid, type RoomState, type SceneMap } from "#shared/model.ts";
 import { editMatches, isEditableRoot } from "#shared/chatEdits.ts";
@@ -887,6 +887,7 @@ const logEvent = z.discriminatedUnion("type", [
       .optional(),
     back: z.literal(true).optional(),
     of: z.string().regex(/^\d{1,18}:\d{1,6}$/).optional(),
+    ops: namedOpsSchema.optional(),
     source: hpSource.optional(),
   }),
   z.strictObject({ type: z.literal("life"), ...holder, life: lifeState }),

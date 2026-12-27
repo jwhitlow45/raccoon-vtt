@@ -5,6 +5,7 @@ import { compareLogIds } from "#shared/keys.ts";
 import { anyPlayer, playersToken, rollsInitiative, tokenOpenness } from "#shared/players.ts";
 import type { ProjectedActor } from "#shared/project.ts";
 import { orderShown } from "#shared/project.ts";
+import { sameCreature, takenBack } from "#shared/takenBack.ts";
 import { hpLess } from "#shared/rules/hp.ts";
 import { actsOnCharacterTurn } from "#shared/reducer/companions.ts";
 import { advantageHint, compareEntries, creatureKey, rowCharacter, rowGroup } from "#shared/rules/initiative.ts";
@@ -756,6 +757,13 @@ export type ConcentrationPrompt = {
   asks?: "pc" | "dm";
 };
 
+/**
+ * A check nobody on this device answered yet. It stays with the device
+ * while an Undo or an end leaves nothing to ask (`idle`), since a Redo or
+ * another Undo brings it back.
+ */
+export type HeldCheck = ConcentrationPrompt & { idle?: true };
+
 /** A concentration check the log asks for: damage to a concentrating creature that is still in the room, not the notice that it ended. */
 export function concentrationPrompt(entry: LogEntry): ConcentrationPrompt | null {
   const data = entry.data;
@@ -776,37 +784,67 @@ export function answersPrompt(view: AnswerView, you: { memberId: string; role: "
   return ownsEntry(view, you.memberId, target);
 }
 
-/** Whether the line says that a creature's concentration ended, by a check, a fall to 0 HP or a hand that took it off. */
-export function endsConcentration(entry: LogEntry, { tokenId, characterId }: LineAbout): boolean {
-  const { data } = entry;
-  if (data?.type !== "concentration" && data?.type !== "effect") return false;
-  const ends = data.type === "concentration" ? data.ended === true : data.key === "concentrating" && (data.action === "remove" || data.action === "expire");
-  // Damage may land on a character's token and the end on its page, or the other way round.
-  return ends && ((tokenId !== undefined && data.tokenId === tokenId) || (characterId !== undefined && data.characterId === characterId));
+/** What the line says of a creature's concentration: that one began, or that one ended, by a check, a fall to 0 HP, its time or a hand that took it off. */
+function concentrationTurn(data: LogEntry["data"], about: LineAbout): { ended: boolean; spell: string | undefined } | null {
+  if ((data?.type !== "concentration" && data?.type !== "effect") || !sameCreature(about, data)) return null;
+  const { spell } = data;
+  if (data.type === "concentration") return data.ended ? { ended: true, spell } : null;
+  if (data.key !== "concentrating") return null;
+  if (data.action === "add") return { ended: false, spell };
+  return data.action === "remove" || data.action === "expire" ? { ended: true, spell } : null;
 }
 
 /** What a device holds while its concentration cards wait: its scene, the creatures and characters in its copy, and its log. */
 export type HeldRoom = { sceneId: string | null; view: TrackerView; log: readonly LogEntry[] };
 
 /**
- * The checks still to answer. One is moot once its creature stops
- * concentrating, whoever ended that. The DM's copy lacks the creatures of
- * other scenes, so there a check waits until the log says that the
- * concentration ended or the creature is gone, or until the DM shows the
- * creature's scene and reads the creature itself. A check whose own line
- * has left the log can't say that, so it goes with a creature that `was`
- * on the DM's scene and no longer is.
+ * Whether a check is still to answer. Not once an Undo took back its damage
+ * (shared/takenBack.ts), nor once its creature stopped concentrating on what
+ * it was for, whoever ended that. A creature may concentrate on several
+ * things, and a Previous brings one back with no line, so the check stands
+ * while the creature has more of them than began since and are left.
+ *
+ * The DM's copy lacks the creatures of other scenes, so there a check waits
+ * until the log says that the concentration ended or the creature is gone,
+ * or until the DM shows the creature's scene and reads the creature itself.
+ * A check whose own line has left the log can't say that, so it goes with a
+ * creature that `was` on the DM's scene and no longer is.
  */
-export function openChecks(prompts: readonly ConcentrationPrompt[], role: "dm" | "player", now: HeldRoom, was: HeldRoom): ConcentrationPrompt[] {
+function stillAsks({ about, logId }: ConcentrationPrompt, role: "dm" | "player", now: HeldRoom, was: HeldRoom): boolean {
   const { view, log } = now;
-  return prompts.filter(({ about, logId }) => {
-    const held = entryActor(view, lineTarget(view, about));
-    if (held) return held.effects.some((e) => e.key === "concentrating");
-    const tokenId = about.tokenId;
-    if (role !== "dm" || tokenId === undefined) return false;
-    if (was.sceneId === now.sceneId && was.view.tokens[tokenId] && !log.some((entry) => entry.id === logId)) return false;
-    return log.every((entry) => (entry.id === logId ? concentrationPrompt(entry) !== null : compareLogIds(entry.id, logId) < 0 || !endsConcentration(entry, about)));
+  if (takenBack(log, logId, about)) return false;
+  const begun: (string | undefined)[] = [];
+  let ended = false;
+  for (const { id, data } of log) {
+    const turn = compareLogIds(id, logId) > 0 ? concentrationTurn(data, about) : null;
+    if (!turn || takenBack(log, id, about)) continue;
+    const at = turn.ended ? begun.indexOf(turn.spell) : -1;
+    if (!turn.ended) begun.push(turn.spell);
+    else if (at >= 0) begun.splice(at, 1);
+    else ended = true;
+  }
+  const held = entryActor(view, lineTarget(view, about));
+  if (held) return held.effects.filter((e) => e.key === "concentrating").length > begun.length;
+  const { tokenId } = about;
+  if (role !== "dm" || tokenId === undefined) return false;
+  const own = log.find((entry) => entry.id === logId);
+  if (!own && was.sceneId === now.sceneId && was.view.tokens[tokenId]) return false;
+  return (!own || concentrationPrompt(own) !== null) && !ended;
+}
+
+/** The checks a device holds, each as it stands now. One that asks nothing goes once its line has left the log, since no Undo or Redo reaches it then. */
+export function heldChecks(checks: readonly HeldCheck[], role: "dm" | "player", now: HeldRoom, was: HeldRoom): HeldCheck[] {
+  return checks.flatMap((check) => {
+    const { idle, ...prompt } = check;
+    if (stillAsks(prompt, role, now, was)) return [idle ? prompt : check];
+    if (!now.log.some((entry) => entry.id === check.logId)) return [];
+    return [idle ? check : { ...prompt, idle: true }];
   });
+}
+
+/** The held checks still to answer. */
+export function openChecks(checks: readonly HeldCheck[]): HeldCheck[] {
+  return checks.filter((check) => !check.idle);
 }
 
 export type ExpiryNotice = { logId: string; about: LineAbout; key: Effect["key"]; spell?: string };

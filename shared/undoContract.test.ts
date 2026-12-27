@@ -4,6 +4,7 @@ import {
   correctionLogEventSchema,
   historyCommandSchema,
   historyMessageSchema,
+  MAX_NAMED_OPS,
   opAcknowledgmentSchema,
   restoreHistoryFieldsSchema,
   type DiscardHistoryCommand,
@@ -178,16 +179,16 @@ test("labels and correction names stop at 200 characters", () => {
 });
 
 test("restore history fields stay optional for stored legacy restores and reject live heads", () => {
-  for (const value of [{}, { scope: "play" }, { scope: "setup", correction: { label: "changing a sheet" } }, { correction: { label: "step" } }]) assert.deepEqual(restoreHistoryFieldsSchema.parse(value), value);
-  for (const value of [{ scope: "none" }, { head: HEAD }, { correction: {} }, { correction: { label: "step", name: "Bree" } }, { extra: true }]) bad(restoreHistoryFieldsSchema, value);
+  for (const value of [{}, { scope: "play" }, { scope: "setup", correction: { label: "changing a sheet" } }, { correction: { label: "step" } }, { ops: [12] }, { ops: Array(MAX_NAMED_OPS).fill(7) }]) assert.deepEqual(restoreHistoryFieldsSchema.parse(value), value);
+  for (const value of [{ ops: [] }, { ops: ["12:0"] }, { ops: Array(MAX_NAMED_OPS + 1).fill(7) }, { scope: "none" }, { head: HEAD }, { correction: {} }, { correction: { label: "step", name: "Bree" } }, { extra: true }]) bad(restoreHistoryFieldsSchema, value);
 });
 
 test("correction events require direction and scope and exclude private evidence fields", () => {
   for (const from of ["undo", "redo"]) {
     for (const scope of ["play", "setup"]) {
       const event = { type: "correction", from, scope };
-      for (const fields of [{}, { label: "changing a sheet" }, { name: "Bree" }, { label: "changing a sheet", name: "Bree" }]) assert.deepEqual(correctionLogEventSchema.parse({ ...event, ...fields }), { ...event, ...fields });
-      for (const fields of [{ type: "hp" }, { from: "discard" }, { scope: "none" }, { tokenId: "t1" }, { memberId: "p1" }, { total: 2 }]) bad(correctionLogEventSchema, { ...event, ...fields });
+      for (const fields of [{}, { ops: [12, 14] }, { label: "changing a sheet" }, { name: "Bree" }, { label: "changing a sheet", name: "Bree" }]) assert.deepEqual(correctionLogEventSchema.parse({ ...event, ...fields }), { ...event, ...fields });
+      for (const fields of [{ type: "hp" }, { from: "discard" }, { scope: "none" }, { tokenId: "t1" }, { memberId: "p1" }, { total: 2 }, { ops: [] }, { lines: ["12:0"] }]) bad(correctionLogEventSchema, { ...event, ...fields });
       for (const field of ["type", "from", "scope"] as const) {
         const { [field]: _missing, ...incomplete } = event;
         bad(correctionLogEventSchema, incomplete);
