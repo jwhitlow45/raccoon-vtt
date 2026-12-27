@@ -1192,7 +1192,8 @@ const TILE: CSSProperties = {
   boxSizing: "border-box",
   minWidth: 0,
   minHeight: theme.layout.popover.tile,
-  paddingInline: theme.space(2),
+  // Room for "Builder room" on one line in a row of four.
+  paddingInline: theme.space(1),
   fontSize: theme.font.small,
   lineHeight: theme.leading.tight,
   textAlign: "center",
