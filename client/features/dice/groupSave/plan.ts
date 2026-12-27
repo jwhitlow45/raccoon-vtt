@@ -354,21 +354,38 @@ export function applyWaits(page: Page, dice: DiceView, amounts: PartAmount[] | n
     const error = rowOutcome(page, row, dice, amounts).error;
     if (error) return `${row.name}: ${error}`;
   }
-  const waiting = live.filter((r) => { const { result, away } = rowOutcome(page, r, dice, amounts); return result === null && away === null; }).length;
-  if (waiting > 0) return `${waiting} still waiting: mark them or wait`;
-  return null;
+  const waiting = live.filter((r) => { const { result, away } = rowOutcome(page, r, dice, amounts); return result === null && away === null; });
+  return waiting.length > 0 ? waitingWords(page, waiting) : null;
+}
+
+/**
+ * What the rows with no result wait for. With no DC no total can settle, so
+ * the DC comes first. An answer on its way comes by itself. Any other row
+ * waits for the DM alone, so the words name what its row offers.
+ */
+function waitingWords(page: Page, waiting: readonly RowBase[]): string {
+  if (page.dc === null) return "Type the DC, or mark them";
+  const states = waiting.map((r) => stateOf(page, r));
+  const count = `${waiting.length} still waiting:`;
+  if (states.some((s) => s.asked || s.answer)) return `${count} mark them or wait`;
+  const ways = [
+    ...(states.some((s) => s.way === "type" || s.status) ? ["type"] : []),
+    ...(states.some((s) => s.way === "server") ? ["roll"] : []),
+    ...(states.some((s) => s.way === "ask") ? ["ask"] : []),
+  ];
+  return `${count} ${[...ways, "mark"].join(", ").replace(/, (?=\w+$)/, " or ")} them`;
 }
 
 /**
  * The Dice panel's row for the open group save, after its title (5.1):
- * "set up", "2 waiting", "all answered" while its damage is still to be
+ * "set up", "2 waiting", "waiting for its DC", "all answered" while its damage is still to be
  * typed or rolled, so it never says ready while Apply waits, "ready to
  * apply", and "applied".
  */
-export function openSaveState(page: Pick<Page, "phase" | "outcome" | "damage" | "fill">, waiting: number): string {
+export function openSaveState(page: Pick<Page, "phase" | "outcome" | "damage" | "fill" | "dc">, waiting: number): string {
   if (page.phase === "applied") return "applied";
   if (page.phase === "setup") return "set up";
-  if (waiting > 0) return `${waiting} waiting`;
+  if (waiting > 0) return page.dc === null ? "waiting for its DC" : `${waiting} waiting`;
   return amountsOf(page, page.fill?.damageType) === null ? "all answered" : "ready to apply";
 }
 

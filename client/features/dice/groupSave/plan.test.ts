@@ -7,7 +7,7 @@ import { clientOpSchema, OUTCOME_TOO_BIG } from "#shared/protocol.ts";
 import { apply, mark, markGone, newPage, setAmount, setDc, stateOf, typeTotal, type Page } from "./chain.ts";
 import { worstCase } from "./outcome.ts";
 import { applyWaits, buildPlan, damageTo, OFF_FLOOR_WORDS, openSaveState, pageBound, rowOutcome, rowWords } from "./plan.ts";
-import { groupRows } from "./rows.ts";
+import { groupRows, type HeldRow, type RowBase } from "./rows.ts";
 import { ATTIC, GROUND, UPPER, thornToken, tower, withOpening } from "#shared/floorLinksTestutil.ts";
 import type { RoomState } from "#shared/model.ts";
 import { template } from "#shared/testutil.ts";
@@ -376,4 +376,18 @@ describe("a group save across an opening (docs/design/design-v1-floors.md phase 
     const read = saveDraftSchema.parse(draftOf({ page, reopen: null }));
     assert.deepEqual(read.page.source, { kind: "area", templateId: "a1", floors: [UPPER, GROUND] });
   });
+});
+
+test("Apply's words name what a row with no result waits for: the DC, an answer on its way, or the DM's own type, roll, ask or mark (LP117-7)", () => {
+  const rows = ["a", "b", "c", "d"].map((id): RowBase => ({ ...ROWS[0]!, holder: `token:${id}`, name: id, tokenId: id, target: { tokenId: id } }));
+  const says = (dc: number | null, ...states: HeldRow[]) => applyWaits({ ...sunburst(dc), outcome: { ...sunburst(dc).outcome, saveEnds: null }, rows: rows.slice(0, states.length), states: Object.fromEntries(states.map((state, i) => [rows[i]!.holder, state])) }, DICE, []);
+  const rolled = { way: "type", typed: 12 } as const;
+  assert.equal(says(null, rolled, { way: "ask", asked: { rollId: "r" } }), "Type the DC, or mark them");
+  assert.equal(says(null, { ...rolled, mark: "fail" }), null, "marked, it needs none");
+  assert.equal(says(13, rolled), null);
+  assert.equal(says(13, rolled, { way: "ask", asked: { rollId: "r" } }, { way: "server" }), "2 still waiting: mark them or wait");
+  assert.equal(says(13, { way: "server" }), "1 still waiting: roll or mark them");
+  assert.equal(says(13, { way: "type" }, { way: "server" }, { way: "ask" }), "3 still waiting: type, roll, ask or mark them");
+  assert.equal(says(13, { way: "server", status: "notRolled", batch: { tag: "t", part: 0 } }), "1 still waiting: type, roll or mark them");
+  assert.equal(openSaveState({ ...sunburst(null), phase: "rolled" }, 2), "waiting for its DC");
 });
