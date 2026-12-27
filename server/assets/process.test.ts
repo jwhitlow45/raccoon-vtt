@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { watch } from "node:fs";
-import { mkdtemp, readdir, readFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createRequire, syncBuiltinESMExports } from "node:module";
 import { after, before, describe, mock, test } from "node:test";
@@ -313,23 +313,28 @@ describe("an image its EXIF turns", () => {
     }
   });
 
-  test("a turn, or a decoder that holds the whole image, makes it upright in a file of its own, removed after, and an image read in strips takes one pass", async () => {
+  test("a turn, or a decoder that holds the whole image, makes it upright in a file of its own, removed after, and an image read in strips takes one pass", { timeout: 60_000 }, async () => {
     // What the job's temporary directory held while a map was made: the decode's copy, and for a turned image or one its decoder holds whole an upright file for each variant.
     const seen = async (orientation?: number, encode: (img: Sharp) => Sharp = (img) => img.png()) => {
       const scratch = await mkdtemp(join(dir, `watch-${orientation ?? "none"}-`));
       const names = new Set<string>();
+      const last = "watcher-caught-up";
+      const caughtUp = Promise.withResolvers<void>();
       // Some platforms also report the watched directory itself.
       const watcher = watch(scratch, (_event, name) => {
-        if (name && !scratch.endsWith(name)) names.add(name.replace(/-[0-9a-f-]{36}/, ""));
+        if (name === last) caughtUp.resolve();
+        else if (name && !scratch.endsWith(name)) names.add(name.replace(/-[0-9a-f-]{36}/, ""));
       });
       try {
         await inTempDir(scratch, async () => {
           const pixels = sharp(lopsided(700, 400), { raw: { width: 700, height: 400, channels: 4 } });
           const image = orientation === undefined ? pixels : pixels.withMetadata({ orientation });
           await processImage(await writeImage(dir, `watched-${orientation ?? "none"}`, await encode(image).toBuffer()), "map", dir);
-          // A watcher's events can arrive a moment after the change.
-          await new Promise((resolve) => setTimeout(resolve, 50));
         });
+        // A watcher's events can arrive long after the change on a busy machine, but in order: once the last file is reported, so is everything before it.
+        await writeFile(join(scratch, last), "");
+        await caughtUp.promise;
+        await rm(join(scratch, last));
       } finally {
         watcher.close();
       }
