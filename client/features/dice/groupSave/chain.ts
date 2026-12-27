@@ -177,6 +177,13 @@ export type Page = {
    * over lists them and nobody else (reopen.ts startedOver, setupRows).
    */
   named?: string[];
+  /**
+   * The creatures the last Apply did not reach, by holder, as it was pressed
+   * (plan.ts leftOut). Its rows go by these while it stands, wherever their
+   * tokens are by then. The kept choices hold them too, since a page that Redo
+   * locks again has no plan. An editable page reads where each stands now.
+   */
+  missed?: string[];
   states: Record<string, HeldRow>;
   /** "Monsters roll", once the DM pressed it: the choice for all, which every monster without a way of its own follows (stateOf). */
   monstersRoll?: ListWay;

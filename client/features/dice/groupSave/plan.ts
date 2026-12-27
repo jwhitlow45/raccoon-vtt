@@ -28,7 +28,7 @@ export type RowOutcome = {
   amount: number;
   /** The worked-out amount, from the parts, the save and the row's defenses, whatever the DM typed over it. Null until nonempty damage is known. */
   computed: number | null;
-  /** Why the page leaves the row out for now (awayWords). It then has no result and takes nothing. */
+  /** Why the page leaves the row out, for now or in what it applied (awayWords). It then has no result and takes nothing. */
   away: string | null;
   /** What the amount alone does not say: "Immune to fire: 9 radiant", "Typed 5, worked out 12", else "". */
   words: string;
@@ -293,15 +293,27 @@ export function seated(page: Page, view: Pick<RoomState, "tokens" | "scenes">): 
   return rows.some((row, i) => row !== page.rows[i]) ? { ...page, rows } : page;
 }
 
+/** An applied row's words where the Apply did not reach its creature. */
+export const MISSED_WORDS = "This save did not reach it, so it took nothing";
+
+/** The page as an Apply pressed now leaves it, with the creatures it does not reach. It reads them where the plan does (buildPlan), so the two agree. */
+export function leftOut(page: Page, view: Pick<RoomState, "tokens" | "scenes">): Page {
+  const { missed: _last, ...rest } = page;
+  const missed = page.rows.filter((row) => !reachedBy(page, row, view)).map((row) => row.holder);
+  return missed.length > 0 ? { ...rest, missed } : rest;
+}
+
 /**
- * Why a row whose token is still in the view takes nothing: the page does
- * not reach it where it stands now (reachedBy), so the plan leaves it out.
- * The page then neither rolls for it nor counts it, until it is back. An
- * applied page's rows say what their creatures took, wherever they went.
+ * Why a row takes nothing though its token is still in the view: the page
+ * does not reach it where it stands now (reachedBy), so the plan leaves it
+ * out. The page then neither rolls for it nor counts it, until it is back.
+ * Once applied, a row says what its creature took wherever it went, and one
+ * that the Apply left out says so even where it is back.
  */
 export function awayWords(page: Page, row: RowBase, view: Pick<RoomState, "tokens" | "scenes">): string | null {
+  if (page.phase === "applying" || page.phase === "applied") return page.missed?.includes(row.holder) ? MISSED_WORDS : null;
   const own = view.tokens[row.tokenId];
-  if (page.phase === "applying" || page.phase === "applied" || !own || reachedBy(page, row, view)) return null;
+  if (!own || reachedBy(page, row, view)) return null;
   if (holderOf(own) !== row.holder) return "Its token shows another creature now, so it takes nothing";
   return page.source.kind === "area" ? "Off the floors this area reaches, so it takes nothing" : "On another scene, so it takes nothing";
 }

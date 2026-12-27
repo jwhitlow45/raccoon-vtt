@@ -88,7 +88,7 @@ import {
   type Step as SaveStep,
 } from "./chain.ts";
 import { parseParts } from "./outcome.ts";
-import { amountsOf, applyWaits, applyWords, awayWords, buildPlan, damageTo, nobodyWords, NOTHING_TO_APPLY, openSaveState, pageBound, rowOutcome, rowWords, seated, SETTLE_WORDS } from "./plan.ts";
+import { amountsOf, applyWaits, applyWords, awayWords, buildPlan, damageTo, leftOut, nobodyWords, NOTHING_TO_APPLY, openSaveState, pageBound, rowOutcome, rowWords, seated, SETTLE_WORDS } from "./plan.ts";
 import { countWords, creatureCount, distinctCreatures, d20Of, listRows, listWay, neverRolled, rowBonus, type GroupTest, type HeldRow, type ListWay, type Mark, type RowBase, type RowState, type Way } from "./rows.ts";
 import { useGroupSave, useGroupSaveStore } from "./store.ts";
 import { actionFill, areaFill, casterActions } from "./fills.ts";
@@ -379,7 +379,9 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   const outcomeList = [...outcomes.values()];
   // Whom the page reaches where they stand now: the counts, the rolls and the plan take these alone.
   const away: ReadonlySet<string> = new Set(rows.filter((r) => outcomes.get(r.holder)!.away !== null).map((r) => r.holder));
-  const reached = rows.filter((r) => !away.has(r.holder) && !stateOf(shown, r).gone);
+  // A creature deleted since the Apply still took what it took, and "Applied to 2" counts it.
+  const applied = page.phase === "applying" || page.phase === "applied";
+  const reached = rows.filter((r) => !away.has(r.holder) && (applied || !stateOf(shown, r).gone));
   const count = countWords(reached.filter((r) => stateOf(shown, r).mark !== "skip").map((r) => outcomes.get(r.holder)!.result));
   const conditions = page.outcome.conditions as ConditionKey[];
   const bound = pageBound(shown, rows);
@@ -549,7 +551,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
       else setError("Nothing would change.");
       return;
     }
-    const step = prepareSave({ ...active, page: current }, op, authority);
+    const step = prepareSave({ ...active, page: leftOut(current, confirmed) }, op, authority);
     if (step.error) { setError(step.error); return; }
     const outcome = step.send.find(command => command.kind === "outcome");
     if (outcome && serializedBytes(outcome.op) > LIMITS.outcomeOpBytes) { setError("That outcome is too large. Use fewer creatures or conditions."); return; }
@@ -593,7 +595,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   const closeAsk = () => {
     if (!editableNow() && !pageRef.current.cast?.closing || blocked || offScene) return;
     const base = page.phase === "setup" ? { ...pageRef.current, rows } : pageRef.current;
-    run(closeTheAsk(base));
+    run(closeTheAsk(leftOut(base, confirmedRoom() ?? view)));
   };
 
   const close = () => {

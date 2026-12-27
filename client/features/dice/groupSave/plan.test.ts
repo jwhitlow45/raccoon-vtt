@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { actor, castAsk, character, customMonster, effect, member, room, token } from "#shared/testutil.ts";
+import { actor, castAsk, character, customMonster, effect, member, pick, rng, room, scene, token } from "#shared/testutil.ts";
 import type { DiceView } from "../creature.ts";
 import { applyOp } from "#shared/reducer.ts";
 import { clientOpSchema, OUTCOME_TOO_BIG } from "#shared/protocol.ts";
-import { apply, mark, markGone, newPage, setAmount, setDc, stateOf, typeTotal, type Page } from "./chain.ts";
+import { apply, mark, markGone, newPage, rowPresent, setAmount, setDc, stateOf, typeTotal, type Page } from "./chain.ts";
 import { worstCase } from "./outcome.ts";
-import { applyWaits, buildPlan, damageTo, OFF_FLOOR_WORDS, openSaveState, pageBound, rowOutcome, rowWords } from "./plan.ts";
+import { applyWaits, buildPlan, damageTo, leftOut, OFF_FLOOR_WORDS, openSaveState, pageBound, rowOutcome, rowWords } from "./plan.ts";
 import { groupRows, type HeldRow, type RowBase } from "./rows.ts";
 import { ATTIC, GROUND, UPPER, thornToken, tower, withOpening } from "#shared/floorLinksTestutil.ts";
 import type { RoomState } from "#shared/model.ts";
@@ -390,4 +390,37 @@ test("Apply's words name what a row with no result waits for: the DC, an answer 
   assert.equal(says(13, { way: "type" }, { way: "server" }, { way: "ask" }), "3 still waiting: type, roll, ask or mark them");
   assert.equal(says(13, { way: "server", status: "notRolled", batch: { tag: "t", part: 0 } }), "1 still waiting: type, roll or mark them");
   assert.equal(openSaveState({ ...sunburst(null), phase: "rolled" }, 2), "waiting for its DC");
+});
+
+test("whoever moved, left or came back before and after the press, an applied page's rows take what its plan holds and no more (UNO-1)", () => {
+  const seen = { missed: 0, back: 0 };
+  for (let seed = 1; seed <= 400; seed++) {
+    const r = rng(seed);
+    const ids = ["a", "b", "c", "d"];
+    const sceneIds = { s1: scene("s1"), s2: scene("s2") };
+    /** Each token here, on the other scene, or not in the view at all. */
+    const table = (): RoomState => room({ scenes: sceneIds, tokens: Object.fromEntries(ids.flatMap((id) => { const at = pick(r, ["s1", "s1", "s2", null]); return at ? [[id, token(id, { name: id, sceneId: at, actor: { inline: actor({ hp: { cur: 30, max: 30, temp: 0 } }) } })]] : []; })) });
+    const everyone = room({ scenes: sceneIds, tokens: Object.fromEntries(ids.map((id) => [id, token(id, { name: id })])) });
+    const test = { kind: "save", ability: "dex" } as const;
+    let page: Page = { ...newPage({ id: "p", sceneId: "s1", source: { kind: "selection", tokenIds: ids }, test, dc: 13, secret: true, spell: false, switches: { dcShown: true, resultShown: true }, outcome: { damage: "9", onPass: "none", conditions: [] } }), phase: "rolled", rows: groupRows({ ...DICE, view: everyone }, ids, test, false, new Map()) };
+    for (const id of ids) page = mark(page, `token:${id}`, pick(r, ["fail", "fail", "pass", "skip"] as const));
+    const now = table();
+    const stood = markGone(page, true, (row) => rowPresent(page, now, row));
+    const plan = buildPlan(stood, { ...DICE, view: now }, [{ amount: 9 }], { plan: "plan", newId: () => "e" });
+    if (!plan) continue;
+    let applied: Page = { ...leftOut(stood, now), phase: "applied", apply: "taken" };
+    if (seed % 2) applied = { ...restoreChoices("p", captureChoices(applied)), phase: "applied", apply: "taken" };
+    seen.missed += applied.missed?.length ?? 0;
+    const later = table();
+    applied = markGone(applied, true, (row) => rowPresent(applied, later, row));
+    const hit = plan.targets.filter((x) => x.damage?.save?.result === "fail").map((x) => ("tokenId" in x.target ? x.target.tokenId : ""));
+    for (const row of applied.rows) {
+      const outcome = rowOutcome(applied, row, { ...DICE, view: later }, [{ amount: 9 }]);
+      const failed = outcome.result === "fail";
+      assert.equal(failed, hit.includes(row.tokenId), `seed ${seed}, ${row.name}: its result`);
+      if (later.tokens[row.tokenId]) assert.equal(outcome.amount, failed ? 9 : 0, `seed ${seed}, ${row.name}: what it took`);
+      if (applied.missed?.includes(row.holder) && later.tokens[row.tokenId]?.sceneId === "s1") seen.back++;
+    }
+  }
+  assert.ok(seen.missed > 100 && seen.back > 50, JSON.stringify(seen));
 });

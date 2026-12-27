@@ -9,12 +9,12 @@ import { actor, apply, character, customMonster, DM, diceLine, room, scene, temp
 import { applyOp } from "#shared/reducer.ts";
 import { clientOpSchema } from "#shared/protocol.ts";
 import { newPage, setAmount, type Page } from "./chain.ts";
-import { amountsOf, buildPlan, rowOutcome } from "./plan.ts";
+import { amountsOf, buildPlan, leftOut, rowOutcome } from "./plan.ts";
 import { groupRows } from "./rows.ts";
 import { tagKey } from "../targets.ts";
 import { receiptsSlot } from "../useReceipt.ts";
 import { groupSaveSlot } from "./store.ts";
-import { captureChoices, OUTCOME_UNDONE, OUTCOME_RESTORED, OUTCOME_UNAVAILABLE, SAVE_MEMORY_ONLY, type SaveReopen } from "./reopen.ts";
+import { captureChoices, OUTCOME_UNDONE, OUTCOME_RESTORED, OUTCOME_UNAVAILABLE, restoreChoices, SAVE_MEMORY_ONLY, type SaveReopen } from "./reopen.ts";
 import { tokenPattern } from "../../../components/testing/tokenPattern.ts";
 
 /*
@@ -540,7 +540,27 @@ test("a creature off the floors its area reaches keeps its row, which says why i
   assert.ok(buttonAt(draw("up", { states: failed }), "Apply: 1 takes damage, 1 Prone") > 0);
   const again = (sceneId: string) => (draw(sceneId, { states: failed }, { check: "undone", notice: OUTCOME_UNDONE }).match(/>Roll again</g) ?? []).length;
   assert.ok(again("up") > 0 && again("s1") === 2 * again("up"), "the row that is away has no Roll again");
-  assert.doesNotMatch(draw("up", { phase: "applied", apply: "taken", states: failed }), /Off the floors/, "an applied page keeps what each took");
+  // Applied while it was away, it took nothing, and the row, the count and the plan say one thing wherever the creatures are since (UNO-1).
+  const held = { ...page, states: failed };
+  const plan = buildPlan(held, { ...DICE, view: viewOf("up") }, [{ amount: 9, type: "fire" }], { plan: "plan", newId: () => "e" })!;
+  assert.deepEqual(plan.targets.map((x) => x.target), [{ tokenId: "near" }]);
+  const pressed = leftOut(held, viewOf("up"));
+  const done = { ...pressed, phase: "applied" as const, apply: "taken" as const, plan };
+  // A page that Redo locks again is built from the kept choices alone, with no plan.
+  const redone = { ...restoreChoices("p", JSON.parse(JSON.stringify(captureChoices(pressed)))), phase: "applied" as const, apply: "taken" as const };
+  assert.equal(redone.plan, null);
+  const { near: _deleted, ...left } = viewOf("up").tokens;
+  for (const applied of [done, redone]) {
+    for (const view of [viewOf("up"), viewOf("s1"), { ...viewOf("up"), tokens: left }]) {
+      const markup = drawPage(applied, [], "open", null, {}, undefined, view);
+      assert.match(markup, />This save did not reach it, so it took nothing</);
+      assert.match(markup, />0 pass, 1 fail</);
+      assert.doesNotMatch(markup, /mover&#x27;s damage|Off the floors/);
+    }
+  }
+  assert.match(drawPage(done, [], "open", null, {}, undefined, viewOf("s1")), />Applied to 1\. /);
+  const all = { ...leftOut(held, viewOf("s1")), phase: "applied" as const, apply: "taken" as const };
+  assert.match(drawPage(all, [], "open", null, {}, undefined, viewOf("up")), />0 pass, 2 fail</, "one that left since took what it took");
   // Before the roll the button counts whom the page reaches, and that is who rolls.
   const setup = draw("up", { phase: "setup", source: { kind: "selection", tokenIds: ["near", "mover"] }, states: {} });
   assert.ok(buttonAt(setup, "Roll 2 saves") > 0, "a selection reaches every floor of its scene");
