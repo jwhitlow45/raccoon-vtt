@@ -126,6 +126,24 @@ describe("a menu item with its own parts", () => {
     assert.deepEqual(picks, []);
   });
 
+  test("a busy item answers no mouse and no press, and stays chosen or off as it was", () => {
+    const item = (over: object) => {
+      const { html } = draw({ label: "Rolls", sections: [{ key: "s", items: [{ id: "x", title: "Check", kind: "radio", ...over } as never] }], onPick() {} });
+      const tag = /<div[^>]*role="menuitem[^>]*>/.exec(html)![0];
+      return { tag, marks: ["data-taps", "data-chosen", "data-off"].filter((mark) => tag.includes(mark)), hand: tag.includes("cursor:pointer") };
+    };
+    for (const kind of ["radio", "action", "checkbox"]) {
+      assert.deepEqual([item({ kind }).marks, item({ kind }).hand], [["data-taps"], true], kind);
+      assert.deepEqual([item({ kind, busy: true }).marks, item({ kind, busy: true }).hand], [[], false], `${kind}, busy`);
+      assert.deepEqual([item({ kind, busy: true, disabled: true }).marks, item({ kind, busy: true, disabled: true }).hand], [["data-off"], false], `${kind}, busy and off`);
+    }
+    const [chosen, waits] = [item({ checked: true }), item({ checked: true, busy: true })];
+    assert.deepEqual([chosen.marks, waits.marks, waits.hand], [["data-chosen"], ["data-chosen"], false]);
+    const look = (tag: string) => ["background-color", "border-color", "color", "box-shadow"].map((name) => new RegExp(`[";]${name}:([^;"]*)`).exec(tag)?.[1]);
+    assert.deepEqual(look(waits.tag), look(chosen.tag));
+    assert.deepEqual(item({ checked: true, busy: true, disabled: true }).marks, ["data-chosen", "data-off"]);
+  });
+
   test("an item that is off draws its note dim with its title, and one that is on keeps its note muted", () => {
     const { html } = draw({ label: "More", sections: [{ key: "s", items: [{ id: "q", title: "Add to queue", kind: "action", disabled: true, note: "In the queue" }, { id: "t", title: "Fog", kind: "action", note: "on top" }] }], onPick() {} });
     const noteColor = (note: string) => new RegExp(`<span aria-hidden="true" style="[^"]*color:([^;"]+)[^"]*">${note}</span>`).exec(html)?.[1];
