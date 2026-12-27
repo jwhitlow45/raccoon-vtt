@@ -20,7 +20,7 @@ export default async (c: any) => {
     await page.getByText("Find a part", { exact: true }).waitFor();
     const menu = page.getByRole("dialog", { name: "Menu" });
     // Tools open, its switches under the presets and the search, with the sheet scrolled to show them.
-    await menu.locator("[data-group-fold]").filter({ hasText: /^Tools/ }).first().tap();
+    await menu.locator('button[data-kind="openLine"]').filter({ hasText: /^Tools/ }).first().tap();
     await page.waitForTimeout(500);
     await menu.getByText("Find a part", { exact: true }).scrollIntoViewIfNeeded();
     await menu.getByText("Find a part", { exact: true }).evaluate((el: HTMLElement) => {

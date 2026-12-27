@@ -4,7 +4,7 @@
  * app as it is:
  *
  * - turn-alerts.webp: a player's This device on a phone held upright, with the
- *   Turn alerts section open and its switch, Alert me on my turn, turned on.
+ *   switch Alert me on my turn turned on.
  *
  * The server runs with TURN_ALERTS=1 and sends to the e2e fake push service
  * (e2e/harness.ts FakePush), so nothing leaves the machine. The phone's
@@ -116,16 +116,13 @@ try {
   await pat.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Menu/ }).tap();
   const menu = pat.locator('dialog[data-rvtt-sheet][aria-label="Menu"]');
   await menu.getByRole("button", { name: /^This device/ }).tap();
-  const fold = menu.locator("[data-group-fold]").filter({ hasText: "Turn alerts" });
-  await fold.waitFor();
-  if ((await fold.getAttribute("aria-expanded")) !== "true") await fold.tap();
   await menu.locator('[data-turn-alerts-storage="ready"]').waitFor({ state: "attached" });
   const turnSwitch = menu.getByRole("switch", { name: "Alert me on my turn" });
   await turnSwitch.tap();
   await waitFor("the switch on", async () => ((await turnSwitch.getAttribute("aria-checked")) === "true" ? true : null), 20_000);
   await menu.locator("[data-turn-alerts-line]").filter({ hasText: "On for every room you play in on this device." }).waitFor();
-  // Only the sheet's own scroller moves, so the sheet's header stays whole above the section.
-  await fold.evaluate((el) => {
+  // Only the sheet's own scroller moves, so the sheet's header stays whole above the switch.
+  await turnSwitch.evaluate((el) => {
     type Box = { scrollTop: number; scrollHeight: number; clientHeight: number; parentElement: Box | null; getBoundingClientRect(): { top: number }; ownerDocument: { defaultView: { getComputedStyle(e: unknown): { overflowY: string } } } };
     const start = el as unknown as Box;
     let scroller: Box | null = start.parentElement;
