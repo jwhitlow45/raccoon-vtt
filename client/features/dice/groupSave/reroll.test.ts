@@ -1,12 +1,16 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { describe, test } from "node:test";
 import { keys } from "#shared/keys.ts";
-import type { RollRequest, RollTarget } from "#shared/model.ts";
+import type { RollRequest, RollTarget, RoomState } from "#shared/model.ts";
+import { apply, character, DM, refused, room, token } from "#shared/testutil.ts";
 import type { SavePageAskFields } from "#shared/saveOutcomeContract.ts";
 import { guardHash } from "#shared/reducer/tx.ts";
-import { mark, newPage, rollAgain, stateOf, type Page, type ServerRoll } from "./chain.ts";
+import { creatureKey } from "../options.ts";
+import { mark, markGone, newPage, roll, rollAgain, rowPresent, stateOf, syncRequests, type Page, type ServerRoll } from "./chain.ts";
 import { askAgain, rerollSaves, settleAskAgain } from "./reroll.ts";
-import type { RowBase, RowState } from "./rows.ts";
+import { askNow, seated } from "./plan.ts";
+import { saveDraftSchema } from "./reopenContract.ts";
+import { groupRows, neverRolled, type RowBase, type RowState } from "./rows.ts";
 
 const base = (): Page => ({ ...newPage({ id: "page", sceneId: "scene", source: { kind: "selection", tokenIds: [] }, test: { kind: "save", ability: "dex" }, dc: 16, secret: false, spell: true, switches: { dcShown: false, resultShown: true }, fill: { name: "Secret trap", publicName: "Trap", from: "A trap" } }), phase: "rolled" });
 function row(id: string, way: "server" | "ask" | "type" = "ask"): RowBase {
@@ -294,4 +298,87 @@ test("Roll saves again labels a row's first roll as its own Roll does, and only 
     assert.equal(all.rolls[1]!.label, own.rolls[0]!.label);
     assert.equal(own.rolls[0]!.label, override ? "Secret trap, Dexterity save" : "Trap, Dexterity save");
   }
+});
+
+describe("an ask of creatures whose tokens went since (US-12)", () => {
+  /** Rook, a character no player owns, lent to a player by its two tokens, beside a player's owl and wolf, each asked by its token. */
+  const lent = (id: string, over: Parameters<typeof token>[1]) => token(id, { kind: "npc", ownerIds: ["p1"], ...over });
+  const table = () => room({
+    characters: { rook: character("rook", { name: "Rook", ownerIds: [] }) },
+    tokens: { r1: lent("r1", { name: "Rook", actor: { ref: "rook" } }), r2: lent("r2", { name: "Rook", actor: { ref: "rook" } }), owl: lent("owl", { name: "Owl" }), wolf: lent("wolf", { name: "Wolf" }) },
+  });
+  const ROOK = "character:rook";
+  const DEX = { kind: "save", ability: "dex" } as const;
+  /** The page a fall card opens, asked as "old", and the room with that request, less the tokens in `lost`. */
+  function asked(lost: string[]) {
+    let state = table();
+    const tokenIds = ["r1", "r2", "owl", "wolf"];
+    const rows = groupRows({ you: DM, view: state, srd: { monsters: [], rolls: {} } }, tokenIds, DEX, false, new Map());
+    const setup: Page = { ...base(), phase: "setup", spell: false, source: { kind: "fall", fallId: "120:0", tokenIds }, sceneId: "s1", rows };
+    const first = roll(setup, { rows, server: [], tag: "t", requestIds: () => "old", openRequests: 0, taken: [], at: "2026-10-31T00:00:00.000Z" });
+    state = apply(state, sentAsk(first), DM, 1);
+    assert.deepEqual(state.rolls.old!.targets, [{ tokenId: "owl" }, { tokenId: "r1" }, { tokenId: "wolf" }]);
+    lost.forEach((tokenId, i) => (state = apply(state, { t: "token.delete", tokenId }, DM, 2 + i)));
+    return { state, page: read(first.page, state) };
+  }
+  /** The page as it stands beside the room: its answers, who is gone, and each row on the token its creature has. */
+  const read = (page: Page, state: RoomState) => {
+    const next = syncRequests(page, state.rolls, (t) => creatureKey(state, t));
+    return seated(markGone(next, true, (r) => rowPresent(next, state, r)), state);
+  };
+  const again = (page: Page, state: RoomState, holders: string[]) => askAgain(page, { holders, requests: state.rolls, requestIds: () => "fresh", askNow: (r) => askNow(page, r, state) });
+
+  test("Ask again names the token the creature has now, and its answer comes back to the row", () => {
+    const { state, page } = asked(["r1"]);
+    const rook = (p: Page) => p.rows.find((r) => r.holder === ROOK)!;
+    assert.deepEqual([rook(page).tokenId, rook(page).askRef], ["r2", { tokenId: "r1" }], "the old ask is still matched by the token it named");
+    // What the page sent before: the server refuses it whole.
+    assert.match(refused(state, sentAsk(askAgain(page, { holders: [ROOK], requests: state.rolls, requestIds: () => "fresh" })), DM, 9).message, /token is not here/);
+    const step = again(page, state, [ROOK]);
+    const op = sentAsk(step);
+    assert.deepEqual(op.request.targets, [{ tokenId: "owl" }, { tokenId: "r2" }, { tokenId: "wolf" }]);
+    const kept = saveDraftSchema.parse(JSON.parse(JSON.stringify({ version: 3, page: step.page }))).page;
+    for (const sending of [step.page, kept]) {
+      let after = apply(state, op, DM, 9);
+      let next = read(sending, after);
+      assert.deepEqual([next.requests.at(-1)!.state, rook(next).askRef], ["open", { tokenId: "r2" }]);
+      after = apply(after, { t: "roll.answer", rollId: "fresh", target: { tokenId: "r2" }, total: 17, tag: "a" }, { memberId: "p1", role: "player" }, 10);
+      next = read(next, after);
+      assert.equal(next.states[ROOK]!.answer?.total, 17);
+    }
+    // Refused, the row still goes by the ask that stands.
+    const back = settleAskAgain(step.page, "fresh", { ok: false, message: "This request changed. Try again." });
+    assert.deepEqual(rook(back).askRef, { tokenId: "r1" });
+    const answered = apply(state, { t: "roll.answer", rollId: "old", target: { tokenId: "r1" }, total: 11, tag: "b" }, DM, 9);
+    assert.equal(read(back, answered).states[ROOK]!.answer?.total, 11);
+  });
+
+  test("Ask again for one creature carries the others by the tokens they have now and leaves out one that is gone, which is asked anew once it is back", () => {
+    const { state, page } = asked(["r1", "owl"]);
+    assert.equal(page.states["token:owl"]!.gone, true);
+    const step = again(page, state, ["token:wolf"]);
+    const op = sentAsk(step);
+    assert.deepEqual(op.request.targets, [{ tokenId: "r2" }, { tokenId: "wolf" }]);
+    const after = apply(state, op, DM, 9);
+    const next = read(step.page, after);
+    assert.deepEqual(next.requests.map((r) => r.state), ["closed", "open"]);
+    assert.deepEqual(next.states[ROOK]!.asked, { rollId: "fresh", dc: 16 });
+    assert.equal(next.states["token:owl"]!.asked, undefined);
+    const returned = read(next, { ...after, tokens: { ...after.tokens, owl: table().tokens.owl! } });
+    const owl = returned.rows.find((r) => r.name === "Owl")!;
+    assert.ok(neverRolled(stateOf(returned, owl)), "its row offers Ask");
+  });
+
+  test("a token deleted while the replacement is on its way leaves the row on the token that ask named", () => {
+    const { state, page } = asked([]);
+    const step = again(page, state, [ROOK]);
+    assert.deepEqual(sentAsk(step).request.targets.map((x) => Object.values(x)[0]), ["owl", "r1", "wolf"]);
+    let after = apply(state, sentAsk(step), DM, 2);
+    after = apply(after, { t: "token.delete", tokenId: "r1" }, DM, 3);
+    const next = read(step.page, after);
+    const rook = next.rows.find((r) => r.holder === ROOK)!;
+    assert.deepEqual([rook.tokenId, rook.askRef], ["r2", { tokenId: "r1" }]);
+    const done = apply(after, { t: "roll.answer", rollId: "fresh", target: { tokenId: "r1" }, total: 9, tag: "c" }, DM, 4);
+    assert.equal(read(next, done).states[ROOK]!.answer?.total, 9);
+  });
 });

@@ -100,7 +100,13 @@ function partitions(page: Page, selected: RowBase[], requests: Readonly<Record<s
   return linked;
 }
 
-export function askAgain(page: Page, input: { holders: readonly string[]; requests: Readonly<Record<string, RollRequest | undefined>>; requestIds: () => string }): Step {
+/**
+ * `askNow` gives whom a row is asked as today, or null where it cannot be
+ * asked (plan.ts askNow). The old request and its answers still go by the
+ * target it named. A creature it still waited for that cannot be asked any
+ * more is left out, since one such target has the server refuse them all.
+ */
+export function askAgain(page: Page, input: { holders: readonly string[]; requests: Readonly<Record<string, RollRequest | undefined>>; requestIds: () => string; askNow?: (row: RowBase) => ActorTarget | null }): Step {
   if (!editable(page)) return { page, send: [] };
   if (page.requests.some(ask => ask.state === "sending")) return { page, send: [], error: "Wait for the current request to finish." };
   const selected = page.rows.filter(row => {
@@ -109,6 +115,10 @@ export function askAgain(page: Page, input: { holders: readonly string[]; reques
   }).sort(byCreature(row => row.askRef!));
   if (selected.length === 0 || page.test.kind === "none") return { page, send: [] };
   if (page.dmRolls.some(roll => roll.state === "sending" && selected.some(row => row.holder === roll.holder))) return { page, send: [], error: "Wait for the current roll to finish." };
+  const askNow = input.askNow ?? ((row: RowBase) => row.askRef ?? null);
+  // One the DM asks for by hand still goes where it cannot be asked, so that the server's own words say why.
+  const picked = (row: RowBase): ActorTarget => askNow(row) ?? row.askRef!;
+  const rowAsked = new Map(page.rows.flatMap(row => row.askRef ? [[targetKey(row.askRef), row] as const] : []));
   const groups = partitions(page, selected, input.requests);
   const retired = new Set(groups.flatMap(group => [...group.old]));
   const open = Object.values(input.requests).filter(Boolean).length;
@@ -118,14 +128,20 @@ export function askAgain(page: Page, input: { holders: readonly string[]; reques
   const send: Step["send"] = [];
   const pending: RequestRef[] = [];
   for (const group of groups) {
-    const targets = new Map<string, ActorTarget>(group.selected.map(row => [targetKey(row.askRef!), row.askRef!]));
-    const selectedKeys = new Set(targets.keys());
+    const refs = new Map(group.selected.map(row => [row.holder, picked(row)]));
+    const targets = new Map<string, ActorTarget>([...refs.values()].map(ref => [targetKey(ref), ref]));
+    const selectedKeys = new Set(group.selected.map(row => targetKey(row.askRef!)));
     const old = [...group.old].map(id => input.requests[id]!);
     const answeredKeys = new Set(old.flatMap(ask => ask.targets.filter(answered).map(targetKey)));
     for (const ask of old) {
       for (const target of ask.targets) {
         const key = targetKey(target);
-        if (!selectedKeys.has(key) && !answeredKeys.has(key)) targets.set(key, targetRef(target));
+        if (selectedKeys.has(key) || answeredKeys.has(key)) continue;
+        const row = rowAsked.get(key);
+        const ref = row ? askNow(row) : targetRef(target);
+        if (!ref) continue;
+        targets.set(targetKey(ref), ref);
+        if (row) refs.set(row.holder, ref);
       }
     }
     if (targets.size > LIMITS.rollTargets || group.old.size > LIMITS.openRollsPerRoom) {
@@ -150,8 +166,9 @@ export function askAgain(page: Page, input: { holders: readonly string[]; reques
     const replaces = old.map(ask => ({ id: ask.id, expectHash: guardHash(keys.roll(ask.id), ask) }));
     const op: OpOf<"roll.ask"> & SavePageAskFields = { ...made.op, reason: "savePage", ...(replaces.length ? { replaces } : {}) };
     send.push({ kind: "op", op });
-    const holders = page.rows.filter(row => row.askRef && targets.has(targetKey(row.askRef)) && stateOf(page, row).way === "ask").map(row => row.holder);
-    pending.push({ rollId: id, holders, selected: group.selected.map(row => row.holder), replaces: [...group.old], ...(page.dc === null ? {} : { dc: page.dc }), state: "sending" });
+    const holding = page.rows.filter(row => refs.has(row.holder) && stateOf(page, row).way === "ask");
+    const moved = holding.filter(row => targetKey(refs.get(row.holder)!) !== targetKey(row.askRef!));
+    pending.push({ rollId: id, holders: holding.map(row => row.holder), selected: group.selected.map(row => row.holder), replaces: [...group.old], ...(page.dc === null ? {} : { dc: page.dc }), ...(moved.length ? { refs: Object.fromEntries(moved.map(row => [row.holder, refs.get(row.holder)!])) } : {}), state: "sending" });
   }
   return { page: { ...page, requests: [...page.requests, ...pending] }, send };
 }
@@ -169,8 +186,16 @@ export function settleAskAgain(page: Page, rollId: string, answer: { ok: true } 
     const held = page.states[holder];
     states[holder] = { ...(request.selected.includes(holder) ? withoutResult(row, held) : held), asked: { rollId, ...(request.dc === undefined ? {} : { dc: request.dc }) } };
   }
+  // One the replacement left out waits for nothing any more, so that it offers its own Ask once it can be asked again.
+  for (const [holder, held] of Object.entries(page.states)) {
+    if (request.holders.includes(holder) || !held.asked || held.answer || !request.replaces?.includes(held.asked.rollId)) continue;
+    const { asked: _asked, ...rest } = held;
+    states[holder] = rest;
+  }
+  const { refs } = request;
   return {
     ...page,
+    ...(refs ? { rows: page.rows.map(row => refs[row.holder] ? { ...row, askRef: refs[row.holder]! } : row) } : {}),
     states,
     requests: page.requests.map(ask => ask.rollId === rollId ? { ...ask, state: "open" } : request.replaces?.includes(ask.rollId) ? { ...ask, state: "closed" } : ask),
   };

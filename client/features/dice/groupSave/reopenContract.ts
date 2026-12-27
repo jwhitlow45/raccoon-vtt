@@ -285,7 +285,7 @@ const page = z.strictObject({
   phase: z.enum(["setup", "rolled", "applying", "applied"]),
   states: z.record(holder, rowState),
   rolls: z.array(z.strictObject({ tag: id, holders, state: settle, says: text.optional() })).max(SAVE_DRAFT_BYTES),
-  requests: z.array(z.strictObject({ rollId: id, holders, state: z.enum(["sending", "open", "refused", "closed"]), says: text.optional(), selected: holders.optional(), replaces: z.array(id).max(LIMITS.openRollsPerRoom).optional(), dc: dmToolSchemas.rollDc.optional() })).max(SAVE_DRAFT_BYTES),
+  requests: z.array(z.strictObject({ rollId: id, holders, state: z.enum(["sending", "open", "refused", "closed"]), says: text.optional(), selected: holders.optional(), replaces: z.array(id).max(LIMITS.openRollsPerRoom).optional(), dc: dmToolSchemas.rollDc.optional(), refs: z.record(holder, actorTargetSchema).optional() })).max(SAVE_DRAFT_BYTES),
   dmRolls: z.array(z.strictObject({ tag: id, holder, state: settle, says: text.optional() })).max(SAVE_DRAFT_BYTES),
   damage: z.strictObject({
     tag: id,

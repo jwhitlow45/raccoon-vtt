@@ -611,6 +611,13 @@ test("a row that was on Skip as the others rolled gets its own roll, ask, bonus 
     for (const mark of ["skip", "fail"] as const) assert.equal(buttonAt(draw("w1", { way: "server", mark }, reopen), "Roll \\+2"), -1, `${mark} waits for nothing`);
   }
   assert.equal(buttonAt(draw("w1", { way: "server", batch: { tag: "t", part: 0 } }), "Roll \\+2"), -1, "its roll is on its way");
+  // A creature that is gone has nobody to roll, whatever its row waited for.
+  const waits = [{ way: "ask", asked: { rollId: "r" } }, { way: "server", status: "notRolled", batch: { tag: "t", part: 0 } }] as const;
+  for (const held of waits) {
+    const id = held.way === "ask" ? "b1" : "w1";
+    const offers = (gone: boolean) => /aria-label="(Bonus for|\w+&#x27;s total)|>Roll (them|\+2)</.test(draw(id, { ...held, gone }));
+    assert.deepEqual([offers(false), offers(true)], [true, false], id);
+  }
 });
 
 test("a page that can no longer be checked draws All fail, All pass, the damage, its Roll again, On a pass and Add a condition locked, as an applied page does", () => {

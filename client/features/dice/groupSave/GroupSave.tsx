@@ -88,7 +88,7 @@ import {
   type Step as SaveStep,
 } from "./chain.ts";
 import { parseParts } from "./outcome.ts";
-import { amountsOf, applyWaits, applyWords, awayWords, buildPlan, damageTo, leftOut, nobodyWords, NOTHING_TO_APPLY, openSaveState, pageBound, rowOutcome, rowWords, seated, SETTLE_WORDS } from "./plan.ts";
+import { amountsOf, applyWaits, applyWords, askNow, awayWords, buildPlan, damageTo, leftOut, nobodyWords, NOTHING_TO_APPLY, openSaveState, pageBound, rowOutcome, rowWords, seated, SETTLE_WORDS } from "./plan.ts";
 import { countWords, creatureCount, distinctCreatures, d20Of, listRows, listWay, neverRolled, rowBonus, type GroupTest, type HeldRow, type ListWay, type Mark, type RowBase, type RowState, type Way } from "./rows.ts";
 import { useGroupSave, useGroupSaveStore } from "./store.ts";
 import { actionFill, areaFill, casterActions } from "./fills.ts";
@@ -621,7 +621,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
     const confirmed = confirmedRoom();
     if (!confirmed) return;
     const current = pageRef.current;
-    const ask = askAgain(current, { holders, requests: confirmed.rolls, requestIds: actions.newId });
+    const ask = askAgain(current, { holders, requests: confirmed.rolls, requestIds: actions.newId, askNow: (row) => askNow(current, row, confirmed) });
     if (ask.error) { setError(ask.error); return; }
     const saves = rerollSaves(ask.page, { holders, server: serverRolls(rows), tag: uuidv7() });
     if (saves.error) { setError(saves.error); return; }
@@ -804,6 +804,8 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
             const d20 = d20Of(page.test, page.spell);
             if (!s.asked || !d20 || !row.askRef) return;
             const preset = presetFor(dice, row.target, d20);
+            // The request can still name a token deleted since, whose bonus the server no longer knows. The row reads it from the token the creature has left (US-12).
+            const bonus = typed ?? ("tokenId" in row.askRef && row.askRef.tokenId !== row.tokenId ? row.bonus ?? undefined : undefined);
             const op: OpOf<"roll.dice"> = {
               t: "roll.dice",
               tag: uuidv7(),
@@ -811,7 +813,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
               target: row.askRef,
               unanswered: true,
               ...(preset.extra.length > 0 ? { extra: preset.extra.join("").replace(/^\+/, "") } : {}),
-              ...(typed !== undefined ? { bonus: typed } : {}),
+              ...(bonus !== undefined ? { bonus } : {}),
               ...resolveRollMode(preset.sources, [], override),
             };
             run(dmRoll(pageRef.current, row.holder, op));
@@ -1350,7 +1352,7 @@ function GroupRow(props: {
       )}
       {outcome.summary && !(takes && editing) ? <DamageSummary summary={outcome.summary} /> : null}
       {details.length > 0 ? <div style={{ fontSize: theme.font.small, color: theme.color.textMuted, display: "grid", gap: theme.space(1) }}>{details.map((d, i) => <span key={i}>{d}</span>)}</div> : null}
-      {!setup && !frozen && outcome.away === null ? (
+      {!setup && !frozen && !s.gone && outcome.away === null ? (
         <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(1), alignItems: "center" }}>
           {waitingAsk && (row.bonus !== null || typed.typing) ? (
             // The typed bonus and the roll it feeds wrap as one.

@@ -6,6 +6,7 @@ import { formatFormula, parseFormula } from "#shared/dice/formula.ts";
 import { effectName } from "#shared/logText.ts";
 import { nonnegativeDamageParts } from "#shared/rules/typedDamage.ts";
 import { damageSummary, type DamageSummaryLines } from "../damageSummaryLines.ts";
+import type { Labels } from "../../../lib/labels.ts";
 import { creatureRolls, type DiceView } from "../creature.ts";
 import type { Page } from "./chain.ts";
 import { onPageScene, stateOf } from "./chain.ts";
@@ -13,6 +14,10 @@ import { conditionSkip, damageWords, dealtTypes, parseParts, partAmounts, planTa
 import { rowResult, type Mark, type RowBase } from "./rows.ts";
 import { parseDamageOverride } from "./damageInput.ts";
 import { holderOf } from "../targets.ts";
+import { askTarget } from "../../rolls/logic.ts";
+
+/** An ask names a creature by its id, so what this device calls it plays no part. */
+const NO_LABELS: Labels = new Map();
 
 /**
  * What the outcome does to each row (docs/design/design-v1-roll-options.md 5.4)
@@ -271,11 +276,26 @@ function reachedBy(page: Page, row: RowBase, view: Pick<RoomState, "tokens" | "s
   return null;
 }
 
-/** The row on another token of its creature. An ask already out keeps the token it named, which its answer comes back under. */
+/** The row on another token of its creature. An ask already out, or on its way, keeps the token it named, which its answer comes back under. */
 function onToken(page: Page, row: RowBase, tokenId: string): RowBase {
   if (tokenId === row.tokenId) return row;
-  const renamed = row.askRef && "tokenId" in row.askRef && !page.states[row.holder]?.asked;
-  return { ...row, tokenId, target: { tokenId }, ...(renamed ? { askRef: { tokenId } } : {}) };
+  const asked = page.states[row.holder]?.asked || page.requests.some((r) => r.state === "sending" && r.holders.includes(row.holder));
+  return { ...row, tokenId, target: { tokenId }, ...(row.askRef && "tokenId" in row.askRef && !asked ? { askRef: { tokenId } } : {}) };
+}
+
+/**
+ * Whom a new ask names for a row now, by the rule the row was first asked by
+ * (rolls/logic.ts askTarget), or null where the server would refuse it. A
+ * character is asked as itself, whatever became of its tokens. Any other
+ * creature is asked by a token, which the last ask may have named and which
+ * may be gone or on another scene since (US-12).
+ */
+export function askNow(page: Page, row: RowBase, view: RoomState): ActorTarget | null {
+  if (!row.askRef || "characterId" in row.askRef) return row.askRef ?? null;
+  const own = view.tokens[row.tokenId];
+  const token = reachedBy(page, row, view) ?? (own && holderOf(own) === row.holder ? own : null);
+  const asked = token && askTarget(view, token, NO_LABELS);
+  return asked && !asked.blocked ? asked.ref : null;
 }
 
 /**

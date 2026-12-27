@@ -4,8 +4,9 @@ import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import { createStore } from "zustand/vanilla";
 import { projectState } from "#shared/project.ts";
+import { resolveDiceOp } from "#shared/dice/resolve.ts";
 import { EMPTY_PC_STATS } from "#shared/rules/pcStats.ts";
-import { actor, character, customMonster, DM, effect, int, pick, rng, room, token } from "#shared/testutil.ts";
+import { actor, apply, character, customMonster, DM, effect, int, pick, rng, room, token } from "#shared/testutil.ts";
 import { INITIAL_LOCAL } from "../../../state/types.ts";
 import type { LogEntry, RollRequest, RoomState } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
@@ -664,6 +665,29 @@ test("a fall's save rolls for a creature whose own token was deleted by the toke
   const plan = buildPlan(mark(save.page(), "character:rook", "fail"), { ...dice, view }, [{ amount: 6 }], { plan: "plan", newId: () => "e" })!;
   assert.deepEqual(plan.targets.map((x) => x.target), [{ tokenId: "r2" }]);
   assert.deepEqual(plan.fall?.tokenIds, ["r2"]);
+});
+
+test("the DM's roll for a player who was asked by a token deleted since gives the bonus that the server no longer knows (US-12)", async () => {
+  const lent = (id: string) => token(id, { kind: "npc", name: "Rook", ownerIds: ["p1"], actor: { ref: "rook" } });
+  const old: RollRequest = { id: "old", rev: 0, test: { kind: "save", choices: [{ ability: "dex" }] }, dc: 13, dcShown: true, resultShown: true, at: "2026-10-31T00:00:00.000Z", targets: [{ tokenId: "r1" }] };
+  const table = room({ ...ROOM, rolls: { old }, characters: { rook: character("rook", { name: "Rook", level: 1, ownerIds: [], stats: { ...structuredClone(EMPTY_PC_STATS), saves: ["dex"] } }) }, tokens: { r1: lent("r1"), r2: lent("r2") } });
+  const source: Page["source"] = { kind: "fall", fallId: "120:0", tokenIds: ["r1", "r2"] };
+  const rows = groupRows({ you: DM, view: table, srd: { monsters: [], rolls: {} } }, source.tokenIds, DEX, false, new Map());
+  const page: Partial<Page> = { source, phase: "rolled", rows, states: { "character:rook": { way: "ask", asked: { rollId: "old", dc: 13 } } }, requests: [{ rollId: "old", holders: ["character:rook"], state: "open" }] };
+  const { r1: _gone, ...tokens } = table.tokens;
+  for (const lost of [false, true]) {
+    const save = await opened([], DEX, table, page);
+    if (lost) await save.remove("r1");
+    await save.press(save.button("Roll +2"));
+    const [op] = save.sent;
+    assert.ok(op?.t === "roll.dice");
+    assert.deepEqual([op.rollId, op.target, op.bonus], ["old", { tokenId: "r1" }, lost ? 2 : undefined]);
+    const rolled = resolveDiceOp(op, lost ? { ...table, tokens } : table, { draw: () => 12, batch: "b" });
+    assert.ok(rolled.ok);
+    const after = apply(lost ? { ...table, tokens } : table, rolled.op, DM, 9);
+    assert.deepEqual([after.rolls.old!.targets[0]!.total, after.rolls.old!.targets[0]!.dice?.formula], [14, "1d20+2"]);
+    leave();
+  }
 });
 
 test("a row whose roll is on its way keeps the token that the roll names until it lands, then takes the one Apply lands on (US-06)", () => {

@@ -190,7 +190,8 @@ export type Page = {
   outcome: OutcomeForm;
   /** Each server roll the page sent, with the rows it rolled. */
   rolls: { tag: string; holders: string[]; state: Settle; says?: string }[];
-  requests: { rollId: string; holders: string[]; state: "sending" | "open" | "refused" | "closed"; says?: string; selected?: string[]; replaces?: string[]; dc?: number }[];
+  /** `refs` holds the rows a replacement on its way asks by another token than their last ask named (reroll.ts askAgain), which each takes as its own once the server has it. */
+  requests: { rollId: string; holders: string[]; state: "sending" | "open" | "refused" | "closed"; says?: string; selected?: string[]; replaces?: string[]; dc?: number; refs?: Record<string, ActorTarget> }[];
   /** The DM's one tap on an asked row (5.2). */
   dmRolls: { tag: string; holder: string; state: Settle; says?: string }[];
   /** The damage line. `imported` is the caster's own roll an ask brought (castFill), which the page never sent, and `by` its roller, kept here since the page can let go of its ask. */
