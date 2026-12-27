@@ -271,6 +271,28 @@ function reachedBy(page: Page, row: RowBase, view: Pick<RoomState, "tokens" | "s
   return null;
 }
 
+/** The row on another token of its creature. An ask already out keeps the token it named, which its answer comes back under. */
+function onToken(page: Page, row: RowBase, tokenId: string): RowBase {
+  if (tokenId === row.tokenId) return row;
+  const renamed = row.askRef && "tokenId" in row.askRef && !page.states[row.holder]?.asked;
+  return { ...row, tokenId, target: { tokenId }, ...(renamed ? { askRef: { tokenId } } : {}) };
+}
+
+/**
+ * The page with each row on the token it reaches the creature by, the one
+ * Apply lands on. A fall card's row can outlive its own token, and a bonus or
+ * a roll that still looked that one up found no creature (US-06). A row whose
+ * roll is on its way keeps its token, since the roll's line names it
+ * (chain.ts rollSettled).
+ */
+export function seated(page: Page, view: Pick<RoomState, "tokens" | "scenes">): Page {
+  const rows = page.rows.map((row) => {
+    const token = reachedBy(page, row, view);
+    return !token || page.rolls.some((r) => r.state === "sending" && r.holders.includes(row.holder)) ? row : onToken(page, row, token.id);
+  });
+  return rows.some((row, i) => row !== page.rows[i]) ? { ...page, rows } : page;
+}
+
 /**
  * Why a row whose token is still in the view takes nothing: the page does
  * not reach it where it stands now (reachedBy), so the plan leaves it out.
@@ -433,7 +455,7 @@ export function buildPlan(page: Page, dice: DiceView, amounts: PartAmount[] | nu
     // token. Deleted or moved creatures are excluded from the new plan.
     const token = reachedBy(page, listed, dice.view);
     if (!token) continue;
-    const row = token.id === listed.tokenId ? listed : { ...listed, tokenId: token.id, target: { tokenId: token.id } };
+    const row = onToken(page, listed, token.id);
     const state = stateOf(page, row);
     if (state.gone) continue;
     settled.push(row.tokenId);

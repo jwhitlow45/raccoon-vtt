@@ -88,7 +88,7 @@ import {
   type Step as SaveStep,
 } from "./chain.ts";
 import { parseParts } from "./outcome.ts";
-import { amountsOf, applyWaits, applyWords, awayWords, buildPlan, damageTo, nobodyWords, NOTHING_TO_APPLY, openSaveState, pageBound, rowOutcome, rowWords, SETTLE_WORDS } from "./plan.ts";
+import { amountsOf, applyWaits, applyWords, awayWords, buildPlan, damageTo, nobodyWords, NOTHING_TO_APPLY, openSaveState, pageBound, rowOutcome, rowWords, seated, SETTLE_WORDS } from "./plan.ts";
 import { countWords, creatureCount, distinctCreatures, d20Of, listRows, listWay, neverRolled, rowBonus, type GroupTest, type HeldRow, type ListWay, type Mark, type RowBase, type RowState, type Way } from "./rows.ts";
 import { useGroupSave, useGroupSaveStore } from "./store.ts";
 import { actionFill, areaFill, casterActions } from "./fills.ts";
@@ -326,7 +326,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   // A reopened page keeps the creatures its Apply named, each by the creature it was then, so a token that now stands for
   // another creature never takes its outcome. Start over is the way to change the DM's own picks, as it is to change the test.
   const reopened = reopen?.tracking !== undefined;
-  const ids = page.phase === "setup" && !reopened ? fromSource : page.rows.map((r) => r.tokenId);
+  const ids = page.phase === "setup" && !reopened ? fromSource : (view ? seated(page, view) : page).rows.map((r) => r.tokenId);
   const creatures = useMemo<ActorTarget[]>(() => ids.map((tokenId) => ({ tokenId })), [ids.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
   const { dice, loading, failed } = useDiceView(creatures);
   // Apply reads the recharge a fill came from in its creature's block, which loads with the page too, as after a reload (rechargeSpend). The SRD's blocks are one store, so `dice` reads them once loaded.
@@ -336,8 +336,8 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
     return caster ? [caster] : [];
   }, [rechargeHolder]);
   useDiceView(casters);
-  const live = dice && page.phase === "setup" && !reopened ? setupRows(dice, page, fromSource, labels) : page.rows;
-  const rows = live;
+  const listing = dice && page.phase === "setup" && !reopened ? { ...page, rows: setupRows(dice, page, fromSource, labels) } : page;
+  const rows = (view ? seated(listing, view) : listing).rows;
   const tooMany = rows.length > 100;
   const shown: Page = page.phase === "setup" ? { ...page, rows } : page;
   const pageTest = d20Of(page.test, page.spell);
@@ -348,8 +348,9 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
     if (!confirmedView || (page.phase === "setup" && !reopened)) return;
     let next = syncRequests(pageRef.current, confirmedView.rolls, t => creatureKey(confirmedView, t));
     next = markGone(next, holdsPageScene(confirmedView, viewing, page), (row) => rowPresent(next, confirmedView, row));
+    next = seated(next, confirmedView);
     if (next !== pageRef.current) update(next);
-  }, [confirmedView?.rolls, confirmedView?.tokens, viewing, page.phase, reopened]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [confirmedView?.rolls, confirmedView?.tokens, viewing, page.phase, page.rolls, reopened]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A player's ask the page holds, as the view holds it (docs/design/design-v1-player-save-spell.md 3.3): its end, read from its closing line, frees or stops Apply.
   useEffect(() => {

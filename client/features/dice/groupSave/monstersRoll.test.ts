@@ -4,9 +4,10 @@ import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import { createStore } from "zustand/vanilla";
 import { projectState } from "#shared/project.ts";
+import { EMPTY_PC_STATS } from "#shared/rules/pcStats.ts";
 import { actor, character, customMonster, DM, effect, int, pick, rng, room, token } from "#shared/testutil.ts";
 import { INITIAL_LOCAL } from "../../../state/types.ts";
-import type { LogEntry, RollRequest } from "#shared/model.ts";
+import type { LogEntry, RollRequest, RoomState } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import type { SavePageAskFields } from "#shared/saveOutcomeContract.ts";
 import { targetRef } from "../../rolls/logic.ts";
@@ -57,8 +58,9 @@ const { PRESS_AGAIN_MS } = await import("../../../lib/pressAgain.ts");
 const { RoomProvider } = await import("../../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../../state/scope.ts");
 const { creatureKey } = await import("../options.ts");
-const { askAnswered, chooseForAll, mark, newPage, pickWay, roll, rollAgain, rollWords, setAmount, settleTag, stateOf, syncRequests, withState } = await import("./chain.ts");
+const { askAnswered, chooseForAll, mark, newPage, pickWay, roll, rollAgain, rollSettled, rollWords, setAmount, settleTag, stateOf, syncRequests, withState } = await import("./chain.ts");
 const { readSaveDraft, writeSaveDraft } = await import("./draftStorage.ts");
+const { buildPlan, seated } = await import("./plan.ts");
 const { captureChoices, draftOf, restoreChoices } = await import("./reopen.ts");
 const { askAgain, rerollSaves } = await import("./reroll.ts");
 const { groupRows, neverRolled } = await import("./rows.ts");
@@ -93,13 +95,13 @@ const WIS: GroupTest = { kind: "save", ability: "wis" };
 const DEX: GroupTest = { kind: "save", ability: "dex" };
 const picks = (tokenIds: string[]): Pick<Page, "source"> => ({ source: { kind: "selection", tokenIds } });
 
-async function opened(tokenIds: string[], roll: GroupTest = DEX) {
-  const view = projectState(room(ROOM), DM, { sceneId: "s1" });
+async function opened(tokenIds: string[], roll: GroupTest = DEX, table = room(ROOM), over: Partial<Page> = {}) {
+  const view = projectState(table, DM, { sceneId: "s1" });
   const store = createStore(() => ({ view, confirmed: view, confirmedReady: true, floorView: view, seq: 0, ended: null, roomId: "r1", connection: "open", sceneId: "s1", you: DM, pending: [], online: [], toasts: [], local: { ...INITIAL_LOCAL }, history: { summary: null, ready: false, pending: 0, slow: false, result: null } }));
   const scope = new RoomScope();
   const saves = scope.get(groupSaveSlot);
   saves.setState({
-    page: newPage({ id: "p", sceneId: "s1", source: { kind: "selection", tokenIds }, test: roll, dc: 13, secret: true, spell: false, switches: { dcShown: true, resultShown: true }, outcome: { damage: "", conditions: [] } }),
+    page: { ...newPage({ id: "p", sceneId: "s1", source: { kind: "selection", tokenIds }, test: roll, dc: 13, secret: true, spell: false, switches: { dcShown: true, resultShown: true }, outcome: { damage: "", conditions: [] } }), ...over },
     reopen: null,
   });
   const sent: ClientOp[] = [];
@@ -141,6 +143,14 @@ async function opened(tokenIds: string[], roll: GroupTest = DEX) {
     press,
     page,
     sent,
+    /** A token leaves the table, by its deletion or for another scene. */
+    remove: async (id: string) => {
+      const { [id]: _gone, ...tokens } = store.getState().view.tokens;
+      const next = { ...store.getState().view, tokens };
+      store.setState({ view: next, confirmed: next, floorView: next } as never);
+      await settled();
+    },
+    button: (words: string) => at.root.querySelectorAll("button").find((el) => el.textContent.startsWith(words)),
     /** What the choice over the list shows, or null for nothing picked. */
     choice: () => options().find((o) => o.picked)?.words ?? null,
     choose: (words: "Server" | "Type") => press(options().find((o) => o.words === words)?.el),
@@ -634,6 +644,39 @@ test("a creature the page does not reach freezes with the others and is neither 
   assert.deepEqual(sent.send.map((c) => (c.kind === "dice" ? c.rolls.map((x) => only(x.creature!)) : c.kind)), [["w1"]]);
   assert.equal(sent.page.rows.length, 3);
   assert.deepEqual(sent.page.rows.filter((x) => neverRolled(stateOf(sent.page, x))).map((x) => x.holder).sort(), [...away].sort(), "each rolls or is asked once it is back");
+});
+
+test("a fall's save rolls for a creature whose own token was deleted by the token Apply lands on, with that one's bonus (US-06)", async () => {
+  const rider = (id: string) => token(id, { kind: "npc", name: "Rook", actor: { ref: "rook" } });
+  const table = room({ ...ROOM, characters: { rook: character("rook", { name: "Rook", level: 1, ownerIds: [], stats: { ...structuredClone(EMPTY_PC_STATS), saves: ["dex"] }, actor: actor({ hp: { cur: 9, max: 9, temp: 0 } }) }) }, tokens: { r1: rider("r1"), r2: rider("r2") } });
+  const dice: DiceView = { you: DM, view: table, srd: { monsters: [], rolls: {} } };
+  const source: Page["source"] = { kind: "fall", fallId: "120:0", tokenIds: ["r1", "r2"] };
+  const fallen = { source, phase: "rolled" as const, rows: groupRows(dice, source.tokenIds, DEX, false, new Map()), states: { "character:rook": { way: "server" as const } } };
+  assert.deepEqual(fallen.rows.map((x) => [x.tokenId, x.bonus]), [["r1", 2]]);
+  const save = await opened([], DEX, table, fallen);
+  await save.remove("r1");
+  assert.equal(save.page().states["character:rook"]?.gone ?? false, false);
+  await save.press(save.button("Roll +2"));
+  const [op] = save.sent;
+  assert.ok(op?.t === "dice.roll");
+  assert.deepEqual(op.rolls.map((x) => [x.creature, x.formula]), [[{ tokenId: "r2" }, "1d20+2"]]);
+  const view: RoomState = { ...table, tokens: { r2: table.tokens.r2! } };
+  const plan = buildPlan(mark(save.page(), "character:rook", "fail"), { ...dice, view }, [{ amount: 6 }], { plan: "plan", newId: () => "e" })!;
+  assert.deepEqual(plan.targets.map((x) => x.target), [{ tokenId: "r2" }]);
+  assert.deepEqual(plan.fall?.tokenIds, ["r2"]);
+});
+
+test("a row whose roll is on its way keeps the token that the roll names until it lands, then takes the one Apply lands on (US-06)", () => {
+  const rider = (id: string) => token(id, { kind: "npc", name: "Rook", actor: { ref: "rook" } });
+  const table = room({ ...ROOM, characters: { rook: character("rook", { name: "Rook", ownerIds: [] }) }, tokens: { r1: rider("r1"), r2: rider("r2") } });
+  const rows = groupRows({ you: DM, view: table, srd: { monsters: [], rolls: {} } }, ["r1", "r2"], DEX, false, new Map());
+  const page: Page = { ...newPage({ id: "p", sceneId: "s1", source: { kind: "fall", fallId: "120:0", tokenIds: ["r1", "r2"] }, test: DEX, dc: 13, secret: true, spell: false, switches: { dcShown: true, resultShown: true } }), phase: "rolled", rows, states: { "character:rook": { way: "server", batch: { tag: "t", part: 0 } } }, rolls: [{ tag: "t", holders: ["character:rook"], state: "sending" }] };
+  const view: RoomState = { ...table, tokens: { r2: table.tokens.r2! } };
+  assert.equal(seated(page, view), page);
+  const line = { id: "l", seq: 1, at: "2026-10-31T00:00:00.000Z", data: { type: "dice", by: "dm1", to: "dm", tag: "t", rolls: [{ formula: "1d20+2", faces: [15], total: 17, tokenId: "r1" }] } } as unknown as LogEntry;
+  const landed = rollSettled(page, "t", { state: "committed", lines: [line] }, (t) => creatureKey(view, t));
+  assert.equal(stateOf(landed, rows[0]!).rolled?.total, 17);
+  assert.deepEqual(seated(landed, view).rows.map((x) => [x.tokenId, x.target]), [["r2", { tokenId: "r2" }]]);
 });
 
 test("the words beside a name are the bonus, and the way only where the list does not say it", () => {
