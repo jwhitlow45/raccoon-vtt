@@ -140,11 +140,16 @@ export function OptMain(props: Opt & { children: string; short?: string; solid?:
   );
 }
 
-/** Backs out of what the tool is doing, or ends it where all is saved: Cancel, Done. */
+/**
+ * Backs out of what the tool is doing, or ends it where all is saved: Cancel,
+ * Done. Its compact form, which only a Cancel has, is the cross with the word as
+ * its name, so the way out stays in the narrowest row.
+ */
 export function OptLeave(props: Opt & { children: string }) {
   const { children, ...rest } = props;
   const at = useOpt(children, rest);
-  return at.line ? <Leave {...at.own} line onClick={at.act}>{children}</Leave> : <Leave {...at.own} onClick={at.act}>{children}</Leave>;
+  if (at.line) return <Leave {...at.own} line onClick={at.act}>{children}</Leave>;
+  return at.compact ? <Leave {...at.own} sign="close" onClick={at.act}>{children}</Leave> : <Leave {...at.own} onClick={at.act}>{children}</Leave>;
 }
 
 /**

@@ -16,7 +16,7 @@ import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
 import type { ToolContext, ToolDef, ToolPointer } from "../tools.ts";
 import { ChoiceTiles, Labelled, OptInput, OptionsStrip, PickCloses, PopoverSwatches, ValueChip, type Slot } from "../measure/controls.tsx";
 import { FILLS, HIDES, OptAct, OptLeave, OptMain, OptRemove, OptTurnOn } from "../measure/optionKinds.tsx";
-import { CANCEL } from "../../pages/optionsLayout.ts";
+import { CANCEL, FINISH } from "../../pages/optionsLayout.ts";
 import { DRAWING_TURNED_OFF } from "./gate.ts";
 import { eraseTarget, estimateEm, fillable, fillFor, simplifyStroke } from "./geometry.ts";
 import { accessOf, DRAW_MODES, drawSlot, pickDrawMode, type DrawMode, type DrawToolState } from "./store.ts";
@@ -358,6 +358,7 @@ function DrawOptions(props: { role: "dm" | "player" }) {
     id: "text",
     priority: 1,
     flex: theme.layout.options.field,
+    shrinks: theme.layout.options.fieldTight,
     control: <OptInput label="Text on the map" placeholder="Text on the map" short="Text" value={st.text} autoFocus width={200} onChange={(text) => drawStore.setState({ text })} onEnter={() => withTool(addText)} />,
   };
   const taskSlots: Slot[] = typing
@@ -365,6 +366,7 @@ function DrawOptions(props: { role: "dm" | "player" }) {
         {
           id: "textCancel",
           priority: CANCEL,
+          compact: true,
           control: (
             <OptLeave ends onClick={() => drawStore.setState({ textAt: null, text: "" })}>
               Cancel
@@ -373,7 +375,7 @@ function DrawOptions(props: { role: "dm" | "player" }) {
         },
         {
           id: "add",
-          priority: 1,
+          priority: FINISH,
           control: (
             <OptMain disabled={!st.text.trim()} ends onClick={() => withTool(addText)}>
               Add
@@ -396,6 +398,7 @@ function DrawOptions(props: { role: "dm" | "player" }) {
           {
             id: "shapeCancel",
             priority: CANCEL,
+            compact: true,
             control: (
               <OptLeave ends onClick={() => drawStore.setState({ draft: null })}>
                 Cancel
@@ -404,7 +407,7 @@ function DrawOptions(props: { role: "dm" | "player" }) {
           },
           {
             id: "finish",
-            priority: 1,
+            priority: FINISH,
             control: (
               <OptMain disabled={polygonVertices < 3} ends onClick={() => withTool(finishPolygon)}>
                 Finish

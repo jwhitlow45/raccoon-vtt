@@ -9,7 +9,7 @@ import { useRoomScope, useScoped } from "../../state/scope.ts";
 import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
 import { ChoiceRows, ChoiceTiles, OptInput, OptionsStrip, PickCloses, StripWait, ValueChip, type Slot, type StripLine } from "../measure/controls.tsx";
 import { OptAct, OptChoose, OptLeave, OptMain, OptRemove, OptTurnOn, Stepper } from "../measure/optionKinds.tsx";
-import { CANCEL } from "../../pages/optionsLayout.ts";
+import { CANCEL, FINISH } from "../../pages/optionsLayout.ts";
 import { Icon } from "../../components/Icon.tsx";
 import { aboutOf } from "../../components/kinds/asking.ts";
 import { useDelayed } from "../../components/Loading.tsx";
@@ -320,6 +320,7 @@ export default function BuilderOptions() {
       corners && {
         id: "roomCancel",
         priority: CANCEL,
+        compact: true,
         control: (
           <OptLeave ends onClick={() => set({ poly: [] })}>
             Cancel
@@ -329,7 +330,7 @@ export default function BuilderOptions() {
       {
         id: "closeRoom",
         // The room's own control while it has corners. Before the first corner it does nothing yet, so it waits behind the mode and the terrain.
-        priority: corners ? 1 : 2,
+        priority: corners ? FINISH : 2,
         control: (
           <OptMain disabled={s.poly.length < 3 || s.asking} ends onClick={() => closePolygon({ scene, actions, ui, scope })}>
             Close room
@@ -391,6 +392,7 @@ export default function BuilderOptions() {
       lining && {
         id: "lineCancel",
         priority: CANCEL,
+        compact: true,
         control: (
           <OptLeave ends onClick={() => set({ line: [], lineScene: null, lineAt: null })}>
             Cancel
@@ -399,7 +401,7 @@ export default function BuilderOptions() {
       },
       lining && {
         id: "lineDone",
-        priority: 1,
+        priority: FINISH,
         control: (
           <OptMain disabled={s.line.length < 2 || s.asking} ends onClick={() => finishWallLine({ scene, actions, ui, scope })}>
             Done

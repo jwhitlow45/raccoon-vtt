@@ -63,7 +63,7 @@ export const FLOOR_ROWS: { role: Role; scale: number; size: Size }[] = [
   { role: "dm", scale: 0.85, size: { width: 740, height: 360, insets: {}, expect: { dm: "merged" } } },
 ];
 
-/** The two rooms of the sweep under the floor (13.1), where a player's Draw sends its stroke chip behind ⋯. */
+/** The two rooms of the sweep under the floor (13.1), where a player's Draw sends its stroke chip behind ⋯, and an area placed from a creature its From. */
 export const UNDER_FLOOR = ["320x568@1.3", "480x320@1.3"];
 /** While fixing a miss: `OPTIONS_ONLY=dm` or `player`, `OPTIONS_SIZES=844x390`, `OPTIONS_SCALES=1.3`, `OPTIONS_STATES=Fog` (a name's start), and `OPTIONS_SHOTS=1`. */
 export const ONLY = process.env.OPTIONS_ONLY ?? "";
@@ -773,6 +773,8 @@ export async function checkState(page: Page, role: Role, size: Size, scale: numb
   // Priority 1 stays inline in the toolbar's row, and for a player in every room at or over the floor (4.1).
   const p1Checked = inRow || (role === "player" && !UNDER_FLOOR.includes(`${size.width}x${size.height}@${scale}`));
   const p1Allowed = (id: string) => role === "dm" && id === "height";
+  // What ends a task, its solid button and its Cancel, stays inline in every room.
+  const belongsInRow = (id: string, priority: number) => priority < 1 || (p1Checked && priority === 1 && !p1Allowed(id));
   // ⋯ and what waits in it.
   if (facts.more) {
     const button = el.locator("[data-rvtt-more] button").first();
@@ -789,7 +791,7 @@ export async function checkState(page: Page, role: Role, size: Size, scale: numb
         seen.ids.add(id);
         seen.where.set(id, "more");
         if (!(await controlsInReach(frame))) await miss(`${label}: "${id}" in ⋯ is cut off once scrolled to`);
-        if (p1Checked && priority === 1 && !p1Allowed(id)) await miss(`${label}: the priority-1 "${id}" waits in ⋯`);
+        if (belongsInRow(id, priority)) await miss(`${label}: "${id}", of priority ${priority}, waits in ⋯`);
       }
       await closePopover(page);
     }
@@ -806,7 +808,8 @@ export async function checkState(page: Page, role: Role, size: Size, scale: numb
         continue;
       }
       if (!(await controlsInReach(frame))) await miss(`${label}: "${id}" in its chip's popover is cut off`);
-      if (p1Checked && Number(await frame.getAttribute("data-rvtt-priority")) === 1 && !p1Allowed(id)) await miss(`${label}: the priority-1 "${id}" waits in a popover`);
+      const priority = Number(await frame.getAttribute("data-rvtt-priority"));
+      if (belongsInRow(id, priority)) await miss(`${label}: "${id}", of priority ${priority}, waits in a popover`);
     }
     await closePopover(page);
   }

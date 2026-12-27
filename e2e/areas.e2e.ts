@@ -635,7 +635,7 @@ describe("raccoon-vtt an area from your character", { timeout: 900_000 }, () => 
     await pickTool(dm, "Select");
   });
 
-  test("11. at 320 x 568 at 130%, idle and placing, the square, the shape glyph and Place inline at Appendix A's widths, for a short and a ten-character name", async () => {
+  test("11. at 320 x 568 at 130%, for a short and a ten-character name: idle, the square and the shape glyph inline at Appendix A's widths, and placing, the shape glyph, Cancel's cross and Place, with From leading ⋯", async () => {
     for (const name of ["Thorn", "Kethryllia"]) {
       await ops.send({ t: "character.update", characterId: run.thornChar, patch: { name } });
       await ops.send({ t: "token.update", tokenId: run.thorn, patch: { name } });
@@ -652,12 +652,19 @@ describe("raccoon-vtt an area from your character", { timeout: 900_000 }, () => 
       await tapCellOf(pat, { x: 8, y: 3 });
       await options(pat).locator('[data-rvtt-slot="place"]').first().waitFor({ state: "attached" });
       const placingRow = await widths();
-      const want = [["from", 44], ["shape", 60], ["place", 62.9]] as const;
+      const want = [["shape", 60], ["cancel", 44], ["place", 62.9]] as const;
       assert.ok(
         placingRow.length === want.length && want.every(([id, w], i) => placingRow[i]![0] === id && Math.abs(placingRow[i]![1] - w) <= 1),
         `placing with ${name}: ${JSON.stringify(placingRow)}`,
       );
       await shots.take(pat, `areas-320-130-placing-${name.toLowerCase()}`);
+      await options(pat).locator("[data-rvtt-more] button").first().tap();
+      const more = pat.getByRole("dialog", { name: "More Area options" });
+      await more.locator("[data-rvtt-slot]").first().waitFor();
+      assert.equal(await more.locator("[data-rvtt-slot]").first().getAttribute("data-rvtt-slot"), "from");
+      await more.getByRole("switch", { name: `From ${name}`, exact: true }).waitFor();
+      await pat.keyboard.press("Escape");
+      await more.waitFor({ state: "detached" });
       await pressSlot(pat, "cancel");
       if (name !== "Thorn") continue;
       // The square says on, off and disabled by its picture too: off fades it under the slash, disabled greys it.

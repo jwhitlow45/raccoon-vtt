@@ -319,7 +319,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/clock/DiscardFoot.tsx", sites: 1, ...LIBRARY },
   { file: "client/features/dm/controls.tsx", sites: 4, ...LIBRARY },
   { file: "client/features/measure/controls.tsx", sites: 12, ...LIBRARY },
-  { file: "client/features/measure/optionKinds.tsx", sites: 16, ...LIBRARY },
+  { file: "client/features/measure/optionKinds.tsx", sites: 17, ...LIBRARY },
   { file: "client/features/scenes/controls.tsx", sites: 3, ...LIBRARY },
   { file: "client/features/tokens/ui.tsx", sites: 5, ...LIBRARY },
   // The app outside a room

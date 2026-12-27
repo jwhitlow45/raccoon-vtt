@@ -6,6 +6,7 @@ import { TAP_SLOP_PX } from "../../lib/gestures.ts";
 import { pointerWords } from "../../lib/pointerWords.ts";
 import { memberColorName } from "../../components/Swatches.tsx";
 import { MEMBER_COLORS, theme } from "../../lib/theme.ts";
+import { CANCEL } from "../../pages/optionsLayout.ts";
 import { useRoomScope } from "../../state/scope.ts";
 import { useRoomUi, useRoomView } from "../../state/view.ts";
 import { OptionsStrip, PopoverSwatches, ValueChip, type StripLine } from "../measure/controls.tsx";
@@ -173,7 +174,8 @@ function PinOptions() {
         slots={[
           {
             id: "cancel",
-            priority: 1,
+            priority: CANCEL,
+            compact: true,
             control: (
               <OptLeave ends onClick={() => stopPlacing(scope, ui, { restore: true })}>
                 Cancel

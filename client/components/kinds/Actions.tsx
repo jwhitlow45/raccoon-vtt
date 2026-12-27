@@ -80,7 +80,9 @@ export function Act(props: OwnProps & Busy & Faces & Why & OnWhy & { children: s
  * `children` as its name. A question that asks before a deed has the words
  * and no cross. The cross also ends a row of a list that is not saved yet,
  * and takes the row out of it, such as a track out of a playlist before its
- * Save. The track itself stays in the library.
+ * Save. The track itself stays in the library. And it stands for a task's
+ * Cancel in a tool's options row too narrow for the word
+ * (measure/optionKinds.tsx).
  *
  * `folds` puts the arrow up before the words, for what folds away the thing
  * it stands under, which an Act or a Main opened: Hide the player link.

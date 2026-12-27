@@ -30,7 +30,7 @@ import {
   type StripLine,
 } from "../measure/controls.tsx";
 import { HIDES, OptAct, OptChoose, OptLeave, OptMain, OptRemove, OptTurnOn, Stepper } from "../measure/optionKinds.tsx";
-import { CANCEL, POPOVER_MIN } from "../../pages/optionsLayout.ts";
+import { CANCEL, FINISH, POPOVER_MIN } from "../../pages/optionsLayout.ts";
 import { castFrom, choiceOf, draftCaster, fromOffers, idleHint, withoutDeparted, type AreaCreature } from "./caster.ts";
 import { caughtTokens, contextFrom, inAreaEntries, inAreaText } from "./coverage.ts";
 import { useLiveGround } from "./liveGround.ts";
@@ -506,7 +506,7 @@ function DraftOptions(props: { env: AreaEnv; st: AreaToolState; draft: AreaDraft
       line={line}
       task
       slots={[
-        control.form !== "none" && { id: "from", priority: 1, compact: true, control: <FromControl control={control} onPick={(offer) => pickFrom(env, d, offer)} /> },
+        control.form !== "none" && { id: "from", priority: 1, yields: true, compact: true, control: <FromControl control={control} onPick={(offer) => pickFrom(env, d, offer)} /> },
         { id: "shape", priority: 1, compact: true, glyph: true, hosts: "size", control: <ShapeChip value={d.shape} size={d.size} onChange={(shape) => pickAreaShape(env, shape)} /> },
         { id: "size", priority: 3, home: "shape", control: <Stepper label="Size" unit="ft" value={d.size} step={5} min={AREA_MIN_FT} max={AREA_MAX_FT} onChange={(size) => set({ size })} /> },
         { id: "spell", priority: 5, flex: theme.layout.options.field, home: "shape", control: <SpellField env={env} st={st} base={() => d} /> },
@@ -523,6 +523,7 @@ function DraftOptions(props: { env: AreaEnv; st: AreaToolState; draft: AreaDraft
         {
           id: "cancel",
           priority: CANCEL,
+          compact: true,
           control: (
             <OptLeave ends onClick={() => cancelDraft(env)}>
               Cancel
@@ -531,7 +532,7 @@ function DraftOptions(props: { env: AreaEnv; st: AreaToolState; draft: AreaDraft
         },
         {
           id: "place",
-          priority: 1,
+          priority: FINISH,
           control: (
             <OptMain disabled={!t} ends onClick={() => placeDraft(env)}>
               Place
@@ -655,6 +656,7 @@ function TrapAreaOptions(props: { env: AreaEnv; st: AreaToolState; draft: AreaDr
         {
           id: "cancel",
           priority: CANCEL,
+          compact: true,
           control: (
             <OptLeave ends onClick={back}>
               Cancel
@@ -663,7 +665,7 @@ function TrapAreaOptions(props: { env: AreaEnv; st: AreaToolState; draft: AreaDr
         },
         {
           id: "save",
-          priority: 1,
+          priority: FINISH,
           control: (
             <OptMain disabled={!t} ends onClick={save}>
               Save to trap

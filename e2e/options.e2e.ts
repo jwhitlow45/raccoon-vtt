@@ -1008,6 +1008,50 @@ describe("raccoon-vtt tool options in one row", { timeout: 3_600_000 }, () => {
     }
   });
 
+  test("lp2-2f. at 130% on a phone, Cancel stands in the row while an area is placed or a text is typed, as its word or as a cross with that name, and one tap ends the task", async () => {
+    const PHONES: Size[] = [{ width: 390, height: 844, insets: {} }, { width: 320, height: 568, insets: {} }];
+    const TASKS = [
+      { role: "dm", state: "Area placing", ends: ["cancel", "place"], rows: ["shape cancel place", "shape cancel place"] },
+      { role: "dm", state: "Area placing, from a goblin", ends: ["cancel", "place"], rows: ["from shape cancel place", "shape cancel place"] },
+      { role: "player", state: "Draw, text entry", ends: ["textCancel", "add"], rows: ["text textCancel add", "text textCancel add"] },
+    ] as const;
+    try {
+      for (const page of [dm, player]) await reloadAt(page, 1.3);
+      for (const task of TASKS) {
+        const page = task.role === "dm" ? dm : player;
+        const cdp = task.role === "dm" ? dmCdp : playerCdp;
+        const row = options(page).locator("[data-options-row]");
+        for (const [i, phone] of PHONES.entries()) {
+          const where = `${task.state} at ${phone.width}`;
+          const state = STATES.find((s) => s.name === task.state)!;
+          await view(page, cdp, DESK);
+          // Fit the map shows a player what they see, here Thorn in the dark, and the text goes on a cell beyond that.
+          const bounds = playerSocket.state!.scenes[run.sceneId]!.bounds;
+          if (page === player) await showCells(player, bounds, [{ x: 0, y: 0 }, { x: bounds.w - 1, y: bounds.h - 1 }]);
+          await state.enter(page);
+          await view(page, cdp, phone);
+          const slots = await row.locator("> [data-rvtt-slot]").evaluateAll((els) => els.map((e) => e.getAttribute("data-rvtt-slot")!));
+          assert.equal(slots.join(" "), task.rows[i], where);
+          const cancel = row.getByRole("button", { name: "Cancel", exact: true });
+          const box = await cancel.boundingBox();
+          assert.ok(box && Math.min(box.width, box.height) >= 44 * 1.3 - 0.5, `${where}: ${JSON.stringify(box)}`);
+          await shots.take(page, `lp2-2f-${task.role}-${task.state.replace(/[^a-z]+/gi, "-").toLowerCase()}-${phone.width}`);
+          await cancel.tap();
+          await row.locator(`> [data-rvtt-slot="${task.ends[0]}"]`).waitFor({ state: "detached" });
+          assert.equal(await row.locator(`> [data-rvtt-slot="${task.ends[1]}"]`).count(), 0, `${where}: the task is over`);
+          await view(page, cdp, DESK);
+          await state.leave!(page);
+        }
+      }
+    } finally {
+      for (const [page, cdp] of [[dm, dmCdp], [player, playerCdp]] as const) {
+        await reloadAt(page, 1);
+        await view(page, cdp, DESK);
+        await key(page, "v");
+      }
+    }
+  });
+
   test("lp2-2c. a creature's label keeps off the name of a trap beside it", async () => {
     await reloadAt(dm, 1);
     await view(dm, dmCdp, DESK);

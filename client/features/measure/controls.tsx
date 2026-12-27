@@ -181,11 +181,13 @@ export function useOpenInSlot(open: boolean): void {
 export type Slot = {
   /** Unique in the tool. The slot's place in the list is its display order. */
   id: string;
-  /** 1, the highest, to 9, or CANCEL (pages/optionsLayout.ts). */
+  /** 1, the highest, to 9, or above them FINISH and CANCEL (pages/optionsLayout.ts). */
   priority: number;
+  /** Among controls of its priority it is the one that waits, where not even their compact forms all fit. */
+  yields?: boolean;
   /** A kit control, which draws by where it stands (SlotPlace). */
   control: ReactNode;
-  /** It has a compact form: a chip's glyph or swatch alone, short words, a choice of two as a chip, or an icon alone (optionKinds.tsx `compactAlone`). */
+  /** It has a compact form: a chip's glyph or swatch alone, short words, a choice of two as a chip, or an icon alone (optionKinds.tsx `compactAlone`, and Cancel's cross). */
   compact?: boolean;
   /** A value chip whose options all have glyphs: glyph and words where the row has room (6.2). */
   glyph?: boolean;
@@ -195,6 +197,8 @@ export type Slot = {
   home?: string;
   /** Flexible: it fits at this width and grows into what the row leaves, up to its own width. */
   flex?: number;
+  /** The least a flexible field shrinks to before a control of priority 1 or higher leaves the row. */
+  shrinks?: number;
   /** How much of its full form is room it gives up before another control leaves the row, such as part of what keeps a bin clear of its neighbor. */
   gives?: number;
   /** Always in ⋯: the tool's fixed ⋯ content, such as Clear all. */
@@ -480,9 +484,11 @@ function fitSlotOf(slot: Slot, widths: Readonly<Record<string, number>>): FitSlo
   return {
     id: slot.id,
     priority: slot.priority,
+    ...(slot.yields ? { yields: true } : {}),
     full: slot.flex !== undefined ? Math.min(slot.flex, full) : full - (slot.gives ?? 0),
     ...(isFlexible(slot) ? { max: full } : {}),
     ...(slot.compact ? { compact: w("compact") ?? full } : {}),
+    ...(slot.shrinks !== undefined ? { shrinks: Math.min(slot.shrinks, full) } : {}),
     ...(slot.glyph ? { glyph: w("glyph") ?? full } : {}),
     ...(slot.hosts ? { hosts: { id: slot.hosts, words: w("hosts") ?? full, ...(slot.glyph ? { glyph: w("hostsGlyph") ?? full } : {}) } } : {}),
     ...(slot.home !== undefined ? { home: slot.home } : {}),

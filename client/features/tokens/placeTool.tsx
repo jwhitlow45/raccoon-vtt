@@ -3,6 +3,7 @@ import type { RoomState, TokenKind } from "#shared/model.ts";
 import type { TokenInput } from "#shared/protocol.ts";
 import type { ToolContext, ToolDef, ToolPointer } from "../tools.ts";
 import { pointerWords } from "../../lib/pointerWords.ts";
+import { CANCEL } from "../../pages/optionsLayout.ts";
 import { useRoomScope } from "../../state/scope.ts";
 import { useRoomUi, useRoomView, type RoomView } from "../../state/view.ts";
 import { ChoiceRows, OptionsStrip, PickCloses, ValueChip } from "../measure/controls.tsx";
@@ -149,7 +150,7 @@ function PlaceOptions() {
           // It stays while the DM's own choice is on, so a character another DM puts in the party meanwhile is never placed hidden unsaid.
           pending.kind === "character" && (kept || hidden) && {
             id: "hidden",
-            // As high as Cancel, so a phone's row keeps it in its short form beside the warning it answers, and Place gives way.
+            // Above Place, so a phone's row keeps it in its short form beside the warning it answers, and Place gives way.
             priority: 1,
             compact: true,
             control: (
@@ -160,7 +161,8 @@ function PlaceOptions() {
           },
           {
             id: "cancel",
-            priority: 1,
+            priority: CANCEL,
+            compact: true,
             control: (
               <OptLeave ends onClick={() => stopPlacing(scope, ui, { restore: true })}>
                 Cancel

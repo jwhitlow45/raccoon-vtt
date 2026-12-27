@@ -6,6 +6,7 @@ import { theme } from "../lib/theme.ts";
 import { MAP_MIN } from "./panelWidth.ts";
 import {
   CANCEL,
+  FINISH,
   fitRow,
   FIRST_LAST_TOOL,
   FLOAT_ROW,
@@ -100,13 +101,17 @@ describe("where the options stand (4.1, 4.3)", () => {
     assert.equal(merged(at(667, 375, 1.3, 0, PLAYER)), 121);
   });
 
-  test("the floor is Draw's priority-1 set as the kit draws it", () => {
+  test("the floor is Area's set while an area is placed from a creature, the widest of any player's tool, as the kit draws it", () => {
     // A value chip (features/measure/controls.tsx chipLook): its 1 px borders, 12 px before its content, 6 px after, a 4 px gap and the 16 px caret.
     const chip = (content: number) => 2 * theme.line.border + theme.space(3) + theme.space(1.5) + theme.space(1) + theme.icon.sm + content;
     // "Eraser", the widest drawing tool's name, at 14 px weight 600 as Chrome draws it in Inter: the tool chip measures 83.5 in the dev room.
     const eraser = 43.5;
-    const set = chip(eraser) + SLOT_GAP + chip(theme.layout.options.disk) + SLOT_GAP + chip(theme.icon.lg) + MORE_ROOM;
-    assert.equal(MERGE_MIN, Math.ceil(set));
+    const draw = chip(eraser) + SLOT_GAP + chip(theme.layout.options.disk) + SLOT_GAP + chip(theme.icon.lg) + MORE_ROOM;
+    // From's square, the shape's glyph, Cancel's cross and Place, whose words are 37.2 at 14 px weight 600.
+    const place = 37.2 + 2 * (theme.space(3) + theme.line.border);
+    const area = theme.touch + SLOT_GAP + chip(theme.icon.md) + SLOT_GAP + theme.touch + SLOT_GAP + place + MORE_ROOM;
+    assert.equal(MERGE_MIN, Math.ceil(Math.max(draw, area)));
+    assert.ok(area > draw, `${area} and ${draw}`);
   });
 
   test("the DM's floor is the narrowest pair room a phone gives: under it a DM takes a row of its own, or the pair where that row leaves the map too short", () => {
@@ -436,8 +441,8 @@ describe("the fit (6.3)", () => {
       slot("size", 3, 149.9, { home: "shape" }),
       slot("spell", 5, 96, { home: "shape", max: 170 }),
       slot("shared", 4, 161.7),
-      slot("cancel", CANCEL, 71),
-      slot("place", 1, 63.2),
+      slot("cancel", CANCEL, 71, { compact: theme.touch }),
+      slot("place", FINISH, 63.2),
     ];
     const roomy = fitRow({ room: 622, slots, alwaysMore: true, pins: [] });
     assert.equal(ids(roomy), "shape size shared cancel place …", "a computer's row, the spell in the shape popover");
@@ -450,17 +455,32 @@ describe("the fit (6.3)", () => {
     assert.equal(ids(pair), "shape:glyph cancel place …", "the value only where it fits, and the glyph from what is left");
   });
 
-  test("a task's Cancel has others give up their words before it waits, and gives way itself before a priority-1 slot does", () => {
-    const slots = [slot("shape", 1, 110, { compact: 60 }), slot("undo", 2, 44), slot("cancel", CANCEL, 70), slot("place", 1, 60)];
+  test("what ends a task never waits: settings give up their words, then Cancel its own, and then a setting waits", () => {
+    const slots = [slot("shape", 1, 110, { compact: 60 }), slot("undo", 2, 48), slot("cancel", CANCEL, 70, { compact: 44 }), slot("place", FINISH, 60)];
     const at = (room: number) => ids(fitRow({ room: room + MORE_ROOM, slots, alwaysMore: true, pins: [] }));
-    assert.equal(at(296), "shape undo cancel place …");
-    assert.equal(at(295), "shape cancel place …");
-    assert.equal(at(247), "shape:compact undo cancel place …");
+    assert.equal(at(300), "shape undo cancel place …");
+    assert.equal(at(299), "shape cancel place …");
+    assert.equal(at(247), "shape:compact cancel place …");
     assert.equal(at(198), "shape:compact cancel place …");
-    // It waits all the same here, so the shape keeps its words.
-    assert.equal(at(197), "shape place …");
+    assert.equal(at(197), "shape:compact cancel:compact place …");
+    assert.equal(at(172), "shape:compact cancel:compact place …");
+    // Not even the shape's glyph fits, so it waits, and Cancel has its word again.
+    assert.equal(at(155), "cancel place …");
+    assert.equal(at(134), "cancel place …");
+    assert.equal(at(108), "cancel:compact place …");
     // An ordinary priority 2 shortens nothing.
-    assert.equal(ids(fitRow({ room: 247 + MORE_ROOM, slots: slots.map((s) => (s.id === "cancel" ? { ...s, priority: 2 } : s)), alwaysMore: true, pins: [] })), "shape undo place …");
+    assert.equal(ids(fitRow({ room: 230 + MORE_ROOM, slots: slots.map((s) => (s.id === "cancel" ? { ...s, priority: 2 } : s)), alwaysMore: true, pins: [] })), "shape undo place …");
+  });
+
+  test("of two settings that do not both fit beside a task's ends, the one that yields waits, whatever their order", () => {
+    const setting = (id: string, extra: Partial<FitSlot> = {}) => slot(id, 1, 100, { compact: 50, ...extra });
+    const ends = [slot("cancel", CANCEL, 70, { compact: 44 }), slot("place", FINISH, 60)];
+    const row = (slots: FitSlot[], pins: string[] = []) => ids(fitRow({ room: 170 + MORE_ROOM, slots: [...slots, ...ends], alwaysMore: true, pins }));
+    assert.equal(row([setting("from", { yields: true }), setting("shape")]), "shape:compact cancel:compact place …");
+    assert.equal(row([setting("shape"), setting("from", { yields: true })]), "shape:compact cancel:compact place …");
+    assert.equal(row([setting("from"), setting("shape")]), "from:compact cancel:compact place …", "without it the first stays");
+    // Focus holds it in the row all the same.
+    assert.equal(row([setting("from", { yields: true }), setting("shape")], ["from"]), "from:compact cancel:compact place …");
   });
 
   test("a slot that gave up its words gets them back where another's leave room for them", () => {
@@ -474,6 +494,28 @@ describe("the fit (6.3)", () => {
     assert.equal(fitRow({ room: 250, slots, alwaysMore: false, pins: [] }).row[1]?.width, 250 - 100 - SLOT_GAP);
     assert.equal(fitRow({ room: 400, slots, alwaysMore: false, pins: [] }).row[1]?.width, 200);
     assert.equal(fitRow({ room: 200, slots, alwaysMore: false, pins: [] }).row[1]?.width, 96);
+  });
+
+  test("the field a task types in shrinks before its Cancel would wait, and grows into what the cross leaves", () => {
+    // Draw's text as Inter draws it: focus pins the field.
+    const slots = [slot("text", 1, theme.layout.options.field, { max: 200, shrinks: theme.layout.options.fieldTight }), slot("cancel", CANCEL, 71, { compact: theme.touch }), slot("add", FINISH, 53.4)];
+    const fit = (room: number) => fitRow({ room, slots, alwaysMore: true, pins: ["text"] });
+    const text = (room: number) => Math.round(fit(room).row[0]!.width);
+    assert.equal(ids(fit(284)), "text cancel add …");
+    assert.equal(text(284), 104);
+    assert.equal(ids(fit(268)), "text:compact cancel add …", "its word stays while the field can give");
+    assert.equal(text(268), 88);
+    assert.equal(ids(fit(230)), "text:compact cancel:compact add …", "a 320 px phone at 130%");
+    assert.equal(text(230), 77);
+    // The hold keeps it at the width it had, and it gives back what it grew before the hold gives way.
+    const held = (room: number) => heldFit(fit(230), { room, slots, alwaysMore: true, pins: ["text"] }, false);
+    assert.equal(Math.round(held(230).row[0]!.width), 77);
+    assert.equal(Math.round(held(227).row[0]!.width), 74);
+  });
+
+  test("a compact form that is drawn never grows, though its full form is flexible: a bin gives up its clear room, not its size", () => {
+    const slots = [slot("mode", 1, 100), slot("delete", 1, 80, { compact: 44, max: 100 })];
+    assert.equal(fitRow({ room: 160 + MORE_ROOM, slots, alwaysMore: true, pins: [] }).row[1]?.width, 44);
   });
 
   test("a chip in its words form gains its glyph from the room left, never at the cost of a control", () => {
@@ -579,7 +621,8 @@ describe("the fit (6.3)", () => {
  * 3.6 and Appendix A): each room's row from the widths the dev room's
  * measuring layer gives in Inter at 1280 x 800, for a short name and one
  * at the name cap, as the toggle and as the chip, and the disabled "From
- * you". From, Shape and Place stand inline in every room.
+ * you". Shape, Cancel and Place stand inline in every room, and From in
+ * every room at or over MERGE_MIN.
  */
 describe("Area with the From control (Appendix A)", () => {
   const FROM = {
@@ -591,15 +634,15 @@ describe("Area with the From control (Appendix A)", () => {
   } as const;
   type Form = keyof typeof FROM;
   const shape = (hosts: boolean) => slot("shape", 1, 111.4, { compact: 60, glyph: 135.4, ...(hosts ? { hosts: { id: "size", words: 166, glyph: 190 } } : {}) });
-  const from = (form: Form) => slot("from", 1, FROM[form], { compact: theme.touch });
+  const from = (form: Form, placing = false) => slot("from", 1, FROM[form], { compact: theme.touch, ...(placing ? { yields: true } : {}) });
   const placing = (form: Form) => [
-    from(form),
+    from(form, true),
     shape(true),
     slot("size", 3, 149.9, { home: "shape" }),
     slot("spell", 5, 96, { home: "shape", max: 170 }),
     slot("shared", 4, 161.7),
-    slot("cancel", CANCEL, 71),
-    slot("place", 1, 63.2),
+    slot("cancel", CANCEL, 71, { compact: theme.touch }),
+    slot("place", FINISH, 63.2),
   ];
   const idle = (form: Form) => [from(form), shape(false), slot("spell", 3, 96, { home: "shape", max: 170 })];
   const rows = (state: "placing" | "idle", form: Form, bands: readonly (readonly [readonly number[], string])[]) => {
@@ -607,15 +650,16 @@ describe("Area with the From control (Appendix A)", () => {
       for (const room of rooms) {
         const fit = fitRow({ room, slots: state === "placing" ? placing(form) : idle(form), alwaysMore: state === "placing", pins: [] });
         assert.equal(ids(fit), row, `${state}, ${form}, ${room}`);
-        for (const id of ["from", "shape", ...(state === "placing" ? ["place"] : [])]) assert.ok(fit.row.some((p) => p.id === id), `${id} inline at ${room}`);
+        for (const id of ["shape", ...(state === "placing" ? ["cancel", "place"] : ["from"])]) assert.ok(fit.row.some((p) => p.id === id), `${id} inline at ${room}`);
       }
     }
   };
 
-  test("placing, the toggle with a short name: Cancel stands before Place from a 320 px phone up, and Preview shared waits behind ⋯ where the row is tight", () => {
+  test("placing, the toggle with a short name: Cancel stands before Place in every room, its cross alone where the row is tightest, From waits behind ⋯ under the floor, and Preview shared where the row is tight", () => {
     rows("placing", "toggle", [
-      [[230, 259], "from:compact shape:compact place …"],
-      [[275, 284], "from:compact shape place …"],
+      [[230], "shape:compact cancel:compact place …"],
+      [[259], "shape:compact cancel place …"],
+      [[MERGE_MIN, 275, 284], "from:compact shape:compact cancel:compact place …"],
       [[301, 304, 343], "from:compact shape:compact cancel place …"],
       [[356, 358, 366, 370], "from:compact shape cancel place …"],
       [[374, 387], "from:compact shape:glyph cancel place …"],
@@ -633,8 +677,9 @@ describe("Area with the From control (Appendix A)", () => {
 
   test("placing, a name at the cap, as the toggle and as the chip", () => {
     rows("placing", "capped", [
-      [[230, 259], "from:compact shape:compact place …"],
-      [[275, 284], "from:compact shape place …"],
+      [[230], "shape:compact cancel:compact place …"],
+      [[259], "shape:compact cancel place …"],
+      [[MERGE_MIN, 275, 284], "from:compact shape:compact cancel:compact place …"],
       [[301, 304, 343], "from:compact shape:compact cancel place …"],
       [[356, 358, 366, 370], "from:compact shape cancel place …"],
       [[374, 387], "from:compact shape:glyph cancel place …"],
@@ -647,8 +692,9 @@ describe("Area with the From control (Appendix A)", () => {
       [[960], "from shape:glyph size spell shared cancel place …"],
     ]);
     rows("placing", "chipCapped", [
-      [[230, 259], "from:compact shape:compact place …"],
-      [[275, 284], "from:compact shape place …"],
+      [[230], "shape:compact cancel:compact place …"],
+      [[259], "shape:compact cancel place …"],
+      [[MERGE_MIN, 275, 284], "from:compact shape:compact cancel:compact place …"],
       [[301, 304, 343], "from:compact shape:compact cancel place …"],
       [[356, 358, 366, 370], "from:compact shape cancel place …"],
       [[374, 387], "from:compact shape:glyph cancel place …"],
@@ -665,8 +711,9 @@ describe("Area with the From control (Appendix A)", () => {
 
   test("placing, the chip with a short name, and the disabled From you", () => {
     rows("placing", "chip", [
-      [[230, 259], "from:compact shape:compact place …"],
-      [[275, 284], "from:compact shape place …"],
+      [[230], "shape:compact cancel:compact place …"],
+      [[259], "shape:compact cancel place …"],
+      [[MERGE_MIN, 275, 284], "from:compact shape:compact cancel:compact place …"],
       [[301, 304, 343], "from:compact shape:compact cancel place …"],
       [[356, 358, 366, 370], "from:compact shape cancel place …"],
       [[374, 387, 422], "from shape:compact cancel place …"],
@@ -679,8 +726,9 @@ describe("Area with the From control (Appendix A)", () => {
       [[960], "from shape:glyph size spell shared cancel place …"],
     ]);
     rows("placing", "you", [
-      [[230, 259], "from:compact shape:compact place …"],
-      [[275, 284], "from:compact shape place …"],
+      [[230], "shape:compact cancel:compact place …"],
+      [[259], "shape:compact cancel place …"],
+      [[MERGE_MIN, 275, 284], "from:compact shape:compact cancel:compact place …"],
       [[301, 304, 343], "from:compact shape:compact cancel place …"],
       [[356, 358, 366, 370], "from:compact shape cancel place …"],
       [[374], "from:compact shape:glyph cancel place …"],
@@ -737,10 +785,10 @@ describe("Area with the From control (Appendix A)", () => {
     ]);
   });
 
-  test("Area's priority-1 set with ⋯ stays under the floor, so From, Shape and Place are inline in the narrowest stacked room", () => {
-    const set = theme.touch + 60 + 62.9 + 2 * SLOT_GAP + MORE_ROOM;
-    assert.ok(set <= 230, `${set}`);
-    assert.ok(set < MERGE_MIN);
+  test("Shape, Cancel's cross and Place fit with ⋯ in the narrowest stacked room, and From beside them at the floor", () => {
+    const ends = 60 + theme.touch + 63.2 + 2 * SLOT_GAP + MORE_ROOM;
+    assert.ok(ends <= 230, `${ends}`);
+    assert.ok(ends + theme.touch + SLOT_GAP <= MERGE_MIN, `${ends + theme.touch + SLOT_GAP}`);
   });
 });
 

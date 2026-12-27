@@ -18,14 +18,15 @@ export type Arrangement = "stacked" | "floating" | "merged" | "pair";
 
 /**
  * The least room the merged and pair arrangements give the options: the
- * widest player tool's priority-1 controls in their compact forms with ⋯
- * beside them, which is Draw's. Its tool chip keeps its words (83.5 px at
- * "Eraser" in Inter), then the color chip (64) and the stroke's bar (64),
- * two 4 px gaps, and ⋯ with its gap (48): 267.5. optionsLayout.test.ts
- * derives it from the kit's chip and the theme, so the two cannot drift
- * apart.
+ * widest set of controls a player's tool never sends to ⋯, in their
+ * compact forms with ⋯ beside them. That is Area's while an area is placed
+ * from a creature: From's square (44), the shape's glyph (60), Cancel's
+ * cross (44) and Place (63.2 in Inter), three 4 px gaps, and ⋯ with its gap
+ * (48): 271.2. Draw's settings come next, at 267.5: its tool chip keeps its
+ * words (83.5 at "Eraser"), then the color chip (64) and the stroke's bar
+ * (64). optionsLayout.test.ts derives both, so they cannot drift apart.
  */
-export const MERGE_MIN = 268;
+export const MERGE_MIN = 272;
 
 /**
  * The DM's floor. Every DM tool's priority-1 set was summed against the
@@ -256,12 +257,14 @@ export const MORE_ROOM = theme.touch + SLOT_GAP;
 export const PART_DIVIDER = theme.line.border + SLOT_GAP;
 
 /**
- * The priority of a task's Cancel, which stands beside the task's solid
- * button at the row's end: after every priority-1 slot and before the
- * rest. Like those, it has others take their compact forms before it waits
- * in ⋯, so on a phone the way out is as near as the way on.
+ * The priorities of what ends a task, at the row's end: its solid button,
+ * then its Cancel. They go inline before every setting, so both stay in
+ * reach in the narrowest row while something is being placed or typed.
+ * Cancel gives up its word for its cross only once every setting is in its
+ * compact form.
  */
-export const CANCEL = 1.5;
+export const FINISH = 0.5;
+export const CANCEL = 0.75;
 
 /** How a slot draws in the row: its full form, its compact form, a chip's glyph with its words, or its words with the value of a slot it hosts, with or without its glyph. */
 export type SlotForm = "full" | "compact" | "glyph" | "hosts" | "hostsGlyph";
@@ -269,12 +272,16 @@ export type SlotForm = "full" | "compact" | "glyph" | "hosts" | "hostsGlyph";
 /** A slot as the fit reads it: its widths as measured, in layout px, and its rules (6.1). */
 export type FitSlot = {
   id: string;
-  /** 1, the highest, to 9, or CANCEL. */
+  /** 1, the highest, to 9, or above them FINISH and CANCEL. */
   priority: number;
+  /** Among slots of its priority it goes inline last, so it is the one that waits where not even their compact forms all fit. */
+  yields?: boolean;
   /** Its full form, or a flexible slot's least width. */
   full: number;
   /** Its compact form, where it has one. */
   compact?: number;
+  /** A field's compact form: the least it shrinks to before a slot of priority 1 or higher waits. It grows from there as from `full`. */
+  shrinks?: number;
   /** A chip's glyph with its words, where its options all have glyphs. */
   glyph?: number;
   /** A chip that shows the value of a slot it hosts while that slot waits: its words with the value, and with its glyph too. */
@@ -315,7 +322,7 @@ export type RowFit = {
 function formWidth(slot: FitSlot, form: SlotForm): number {
   switch (form) {
     case "compact":
-      return slot.compact ?? slot.full;
+      return slot.compact ?? slot.shrinks ?? slot.full;
     case "glyph":
       return slot.glyph ?? slot.full;
     case "hosts":
@@ -345,7 +352,7 @@ function rowWidth(slots: readonly FitSlot[], placed: ReadonlyMap<string, SlotFor
 function compactionOrder(slots: readonly FitSlot[]): FitSlot[] {
   return slots
     .map((slot, order) => ({ slot, order }))
-    .filter(({ slot }) => slot.compact !== undefined)
+    .filter(({ slot }) => slot.compact !== undefined || slot.shrinks !== undefined)
     .sort((a, b) => b.slot.priority - a.slot.priority || b.order - a.order)
     .map(({ slot }) => slot);
 }
@@ -356,6 +363,11 @@ function byPriority(slots: readonly FitSlot[]): FitSlot[] {
     .map((slot, order) => ({ slot, order }))
     .sort((a, b) => a.slot.priority - b.slot.priority || a.order - b.order)
     .map(({ slot }) => slot);
+}
+
+/** byPriority with each slot that `yields` after the others of its priority: the order slots take their places in. */
+function placingOrder(slots: readonly FitSlot[]): FitSlot[] {
+  return byPriority(slots).sort((a, b) => a.priority - b.priority || Number(a.yields ?? false) - Number(b.yields ?? false));
 }
 
 /** Every slot inline in its full form, or with compact forms taken one at a time until they all fit, or null where they never do. */
@@ -377,11 +389,10 @@ function allInline(slots: readonly FitSlot[], limit: number): Map<string, SlotFo
  * 1. With no content always in ⋯, every slot inline in its full form, or
  *    with compact forms taken one at a time until they all fit: no ⋯.
  * 2. Otherwise, 48 px kept for ⋯: pins first, then the others by priority
- *    and display order, each inline if it fits what is left.
- * 3. While a priority-1 slot or a CANCEL one waits, compact forms are taken
- *    one at a time and step 2 runs again. Where CANCEL waits even so, they
- *    are taken for the priority-1 slots alone, since the others would lose
- *    their words for nothing.
+ *    and display order, a slot that `yields` last in its priority, each
+ *    inline if it fits what is left.
+ * 3. While a slot of priority 1 or higher waits, compact forms are taken
+ *    one at a time and step 2 runs again.
  * 4. Whatever still waits goes to its home: ⋯, or a chip's popover.
  * 5. From the room left: a chip shows a waiting slot's value, a waiting
  *    slot comes back in its compact form, a compact one gets its words back,
@@ -398,15 +409,14 @@ export function fitRow(input: FitInput): RowFit {
   // 2 and 3. With ⋯.
   const placed = new Map<string, SlotForm>();
   const limit = room - MORE_ROOM;
-  let forms = new Map<string, SlotForm>();
-  let queue = compactionOrder(slots);
-  let shortensFor = CANCEL;
+  const forms = new Map<string, SlotForm>();
+  const queue = compactionOrder(slots);
   const pins = input.pins.filter((id) => ids.has(id));
   for (;;) {
     placed.clear();
     const broken: string[] = [];
     const pinned = slots.filter((s) => pins.includes(s.id));
-    const rest = byPriority(slots.filter((s) => !pins.includes(s.id)));
+    const rest = placingOrder(slots.filter((s) => !pins.includes(s.id)));
     const waiting: FitSlot[] = [];
     for (const slot of [...pinned, ...rest]) {
       placed.set(slot.id, forms.get(slot.id) ?? "full");
@@ -415,20 +425,9 @@ export function fitRow(input: FitInput): RowFit {
       waiting.push(slot);
       if (pins.includes(slot.id)) broken.push(slot.id);
     }
-    if (waiting.some((s) => s.priority <= shortensFor)) {
-      const next = queue.shift();
-      if (next) {
-        forms.set(next.id, "compact");
-        continue;
-      }
-      if (shortensFor === CANCEL) {
-        forms = new Map();
-        queue = compactionOrder(slots);
-        shortensFor = 1;
-        continue;
-      }
-    }
-    return finish({ input, placed, waiting, limit, broken });
+    const next = waiting.some((s) => s.priority <= 1) ? queue.shift() : undefined;
+    if (!next) return finish({ input, placed, waiting, limit, broken });
+    forms.set(next.id, "compact");
   }
 }
 
@@ -468,9 +467,10 @@ function finish(state: { input: FitInput; placed: Map<string, SlotForm>; waiting
   // A flexible slot grows into the rest, in display order.
   const widths = new Map<string, number>();
   for (const slot of slots) {
-    if (slot.max === undefined || placed.get(slot.id) !== "full") continue;
+    const least = growsFrom(slot, placed);
+    if (slot.max === undefined || least === null) continue;
     const left = limit - rowWidth(slots, placed, widths);
-    widths.set(slot.id, Math.max(slot.full, Math.min(slot.max, slot.full + Math.max(0, left))));
+    widths.set(slot.id, Math.max(least, Math.min(slot.max, least + Math.max(0, left))));
   }
 
   const homes: Record<string, string[]> = {};
@@ -486,6 +486,13 @@ function finish(state: { input: FitInput; placed: Map<string, SlotForm>; waiting
     return form === undefined ? [] : [{ id: slot.id, form, width: widths.get(slot.id) ?? formWidth(slot, form) }];
   });
   return { row, more, homes, hasMore: input.alwaysMore || more.length > 0, broken: state.broken };
+}
+
+/** The width a flexible slot grows from in the form it stands in, or null where it does not grow: while it waits, and in a compact form that is drawn rather than shrunk. */
+function growsFrom(slot: FitSlot, placed: ReadonlyMap<string, SlotForm>): number | null {
+  const form = placed.get(slot.id);
+  if (form === "full") return slot.full;
+  return form === "compact" ? (slot.shrinks ?? null) : null;
 }
 
 function placedOrWaiting(id: string, placed: ReadonlyMap<string, SlotForm>, waiting: ReadonlySet<string>): boolean {
@@ -553,14 +560,15 @@ export function heldFit(previous: RowFit, input: FitInput, moreOpen = true): Row
   const widths = new Map<string, number>();
   for (const slot of input.slots) {
     const kept = previous.row.find((p) => p.id === slot.id);
-    if (slot.max !== undefined && kept && placed.get(slot.id) === "full") widths.set(slot.id, Math.min(slot.max, Math.max(slot.full, kept.width)));
+    const least = growsFrom(slot, placed);
+    if (slot.max !== undefined && kept && least !== null) widths.set(slot.id, Math.min(slot.max, Math.max(least, kept.width)));
   }
   // What a flexible slot grew it gives back first, the last first, before the hold gives way.
   let over = rowWidth(input.slots, placed, widths) - limit;
   for (const slot of [...input.slots].reverse()) {
     const width = widths.get(slot.id);
     if (over <= 0 || width === undefined) continue;
-    const give = Math.min(over, width - slot.full);
+    const give = Math.min(over, width - (growsFrom(slot, placed) ?? width));
     widths.set(slot.id, width - give);
     over -= give;
   }
