@@ -1,5 +1,5 @@
 import type { ConditionKey, Effect, RoomState, Token } from "#shared/model.ts";
-import { playersToken } from "#shared/project.ts";
+import { anyPlayer, playersToken } from "#shared/project.ts";
 import { MAX_DAMAGE_PARTS, type ActorTarget, type DurationInput, type OpOf, type OutcomeDamage } from "#shared/protocol.ts";
 import { DAMAGE_TYPES, type DamageType } from "#shared/rules/damage.ts";
 import { formatFormula, parseFormula } from "#shared/dice/formula.ts";
@@ -284,19 +284,27 @@ function onToken(page: Page, row: RowBase, tokenId: string): RowBase {
 }
 
 /**
- * Whom a new ask names for a row now, by the rule the row was first asked by
- * (rolls/logic.ts askTarget), or null where the server would refuse it. A
- * character is asked as itself, whatever became of its tokens. Any other
- * creature is asked by a token, which the last ask may have named and which
- * may be gone or on another scene since (US-12).
+ * Whom a new ask names for a row now, by the rules the server takes one by
+ * (shared/reducer/rolls.ts rollAsk), or null where it would refuse. The
+ * last ask may have named a character or a token that is gone since, that no
+ * player plays any more or that left the players' scene (US-12, US-14). A
+ * character a player owns is asked as itself, whatever became of its
+ * tokens. Any other creature is asked by the token it has now.
  */
 export function askNow(page: Page, row: RowBase, view: RoomState): ActorTarget | null {
-  if (!row.askRef || "characterId" in row.askRef) return row.askRef ?? null;
+  if (!row.askRef) return null;
+  if ("characterId" in row.askRef) {
+    const character = view.characters[row.askRef.characterId];
+    if (character && anyPlayer(view, character.ownerIds)) return row.askRef;
+  }
   const own = view.tokens[row.tokenId];
   const token = reachedBy(page, row, view) ?? (own && holderOf(own) === row.holder ? own : null);
   const asked = token && askTarget(view, token, NO_LABELS);
   return asked && !asked.blocked ? asked.ref : null;
 }
+
+/** Why a row that is asked offers no new ask (askNow). */
+export const ASK_REFUSED = "No player can be asked for this creature now";
 
 /**
  * The page with each row on the token it reaches the creature by, the one

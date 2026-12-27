@@ -7,7 +7,7 @@ import type { ActorTarget, OpOf } from "#shared/protocol.ts";
 import { guardHash } from "#shared/reducer/tx.ts";
 import { cutText } from "#shared/storable.ts";
 import type { SavePageAskFields } from "#shared/saveOutcomeContract.ts";
-import { askOp, targetKey, targetRef } from "../../rolls/logic.ts";
+import { askOp, targetKey } from "../../rolls/logic.ts";
 import { asSave, withExtra } from "../options.ts";
 import { overrideRollSources, rollModeTo, type RollModeOverride } from "../rollMode.ts";
 import { byCreature, firstLabel, publicName, stateOf, type Page, type ServerRoll, type Step } from "./chain.ts";
@@ -103,21 +103,20 @@ function partitions(page: Page, selected: RowBase[], requests: Readonly<Record<s
 /**
  * `askNow` gives whom a row is asked as today, or null where it cannot be
  * asked (plan.ts askNow). The old request and its answers still go by the
- * target it named. A creature it still waited for that cannot be asked any
- * more is left out, since one such target has the server refuse them all.
+ * target it named. A creature that cannot be asked any more is left out,
+ * picked or still waited for, since one such target has the server refuse
+ * them all.
  */
 export function askAgain(page: Page, input: { holders: readonly string[]; requests: Readonly<Record<string, RollRequest | undefined>>; requestIds: () => string; askNow?: (row: RowBase) => ActorTarget | null }): Step {
   if (!editable(page)) return { page, send: [] };
   if (page.requests.some(ask => ask.state === "sending")) return { page, send: [], error: "Wait for the current request to finish." };
+  const askNow = input.askNow ?? ((row: RowBase) => row.askRef ?? null);
   const selected = page.rows.filter(row => {
     const state = stateOf(page, row);
-    return input.holders.includes(row.holder) && state.way === "ask" && row.askRef && !state.gone && state.mark !== "skip";
+    return input.holders.includes(row.holder) && state.way === "ask" && askNow(row) && !state.gone && state.mark !== "skip";
   }).sort(byCreature(row => row.askRef!));
   if (selected.length === 0 || page.test.kind === "none") return { page, send: [] };
   if (page.dmRolls.some(roll => roll.state === "sending" && selected.some(row => row.holder === roll.holder))) return { page, send: [], error: "Wait for the current roll to finish." };
-  const askNow = input.askNow ?? ((row: RowBase) => row.askRef ?? null);
-  // One the DM asks for by hand still goes where it cannot be asked, so that the server's own words say why.
-  const picked = (row: RowBase): ActorTarget => askNow(row) ?? row.askRef!;
   const rowAsked = new Map(page.rows.flatMap(row => row.askRef ? [[targetKey(row.askRef), row] as const] : []));
   const groups = partitions(page, selected, input.requests);
   const retired = new Set(groups.flatMap(group => [...group.old]));
@@ -128,7 +127,7 @@ export function askAgain(page: Page, input: { holders: readonly string[]; reques
   const send: Step["send"] = [];
   const pending: RequestRef[] = [];
   for (const group of groups) {
-    const refs = new Map(group.selected.map(row => [row.holder, picked(row)]));
+    const refs = new Map(group.selected.map(row => [row.holder, askNow(row)!]));
     const targets = new Map<string, ActorTarget>([...refs.values()].map(ref => [targetKey(ref), ref]));
     const selectedKeys = new Set(group.selected.map(row => targetKey(row.askRef!)));
     const old = [...group.old].map(id => input.requests[id]!);
@@ -138,10 +137,10 @@ export function askAgain(page: Page, input: { holders: readonly string[]; reques
         const key = targetKey(target);
         if (selectedKeys.has(key) || answeredKeys.has(key)) continue;
         const row = rowAsked.get(key);
-        const ref = row ? askNow(row) : targetRef(target);
+        const ref = row && askNow(row);
         if (!ref) continue;
         targets.set(targetKey(ref), ref);
-        if (row) refs.set(row.holder, ref);
+        refs.set(row.holder, ref);
       }
     }
     if (targets.size > LIMITS.rollTargets || group.old.size > LIMITS.openRollsPerRoom) {

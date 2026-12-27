@@ -187,6 +187,7 @@ test("capacity is checked after retirement and before any command is sent", () =
 test("overlapping restored requests refuse unchanged if selected and carried targets cannot fit together", () => {
   const page = askedPage();
   page.requests.push({ rollId: "also", state: "closed", holders: ["token:alice"] });
+  page.rows.push(...Array.from({ length: 49 }, (_, i) => row(`left${i}`)), row("extra"));
   const old = request("old", [{ tokenId: "alice", total: 19 }, ...Array.from({ length: 49 }, (_, i) => ({ tokenId: `left${i}` }))]);
   const also = request("also", [{ tokenId: "alice", total: 19 }, { tokenId: "extra" }]);
   const step = askAgain(page, { holders: ["token:alice"], requests: { old, also }, requestIds: () => "fresh" });

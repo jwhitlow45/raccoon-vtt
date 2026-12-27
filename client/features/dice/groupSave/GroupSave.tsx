@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { bonusFor } from "#shared/dice/bonus.ts";
+import { bonusFor, type D20Test } from "#shared/dice/bonus.ts";
 import type { AdvantageSource } from "#shared/dice/formula.ts";
 import { uuidv7 } from "#shared/ids.ts";
 import { ABILITY_KEYS, CONDITION_KEYS, SKILL_KEYS, type AbilityKey, type ConditionKey, type Effect, type RoomState, type SkillKey, type Token } from "#shared/model.ts";
@@ -88,7 +88,7 @@ import {
   type Step as SaveStep,
 } from "./chain.ts";
 import { parseParts } from "./outcome.ts";
-import { amountsOf, applyWaits, applyWords, askNow, awayWords, buildPlan, damageTo, leftOut, nobodyWords, NOTHING_TO_APPLY, openSaveState, pageBound, rowOutcome, rowWords, seated, SETTLE_WORDS } from "./plan.ts";
+import { amountsOf, applyWaits, applyWords, ASK_REFUSED, askNow, awayWords, buildPlan, damageTo, leftOut, nobodyWords, NOTHING_TO_APPLY, openSaveState, pageBound, rowOutcome, rowWords, seated, SETTLE_WORDS } from "./plan.ts";
 import { countWords, creatureCount, distinctCreatures, d20Of, listRows, listWay, neverRolled, rowBonus, type GroupTest, type HeldRow, type ListWay, type Mark, type RowBase, type RowState, type Way } from "./rows.ts";
 import { useGroupSave, useGroupSaveStore } from "./store.ts";
 import { actionFill, areaFill, casterActions } from "./fills.ts";
@@ -237,6 +237,11 @@ export function GroupSave(props: { parent: "Dice" | "Areas"; onBack(): void; are
   return <GroupSavePage page={page} parent={props.parent} onBack={props.onBack} set={(p) => store.setState({ page: p })} {...(props.areaIds ? { areaIds: props.areaIds } : {})} />;
 }
 
+/** The bonus a creature adds to `test` by its numbers of now, or null with none known. */
+function knownBonus(rolls: ReturnType<typeof creatureRolls>, test: D20Test): number | null {
+  return rolls?.numbers ? bonusFor(rolls.numbers, test) : null;
+}
+
 function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): void; set(page: Page | null): void; areaIds?: (templateId: string) => string[] }) {
   const labels = useLabels();
   const { page, set } = props;
@@ -337,10 +342,11 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   }, [rechargeHolder]);
   useDiceView(casters);
   const listing = dice && page.phase === "setup" && !reopened ? { ...page, rows: setupRows(dice, page, fromSource, labels) } : page;
+  const rolling = d20Of(page.test, page.spell);
   const rows = (view ? seated(listing, view) : listing).rows;
   const tooMany = rows.length > 100;
   const shown: Page = page.phase === "setup" ? { ...page, rows } : page;
-  const pageTest = d20Of(page.test, page.spell);
+  const pageTest = rolling;
   const key = (t: { tokenId?: string; characterId?: string }) => (view ? creatureKey(view, t) : "");
 
   // Answers come from the requests in the view (5.3), and creatures that left are marked gone, after the roll. A reopened No save page is in setup and keeps its rows too.
@@ -463,7 +469,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
     if (!d20) return [];
     return holders.flatMap((r) => {
       const rolls = creatureRolls(dice, r.target);
-      const bonus = (rolls?.numbers ? bonusFor(rolls.numbers, d20) : null) ?? stateOf(pageRef.current, r).typedBonus ?? null;
+      const bonus = knownBonus(rolls, d20) ?? stateOf(pageRef.current, r).typedBonus ?? null;
       if (bonus === null) return [];
       const preset = presetFor(dice, r.target, d20, { rolls });
       return [{ holder: r.holder, target: r.target, bonus, sources: preset.sources, extra: preset.extra }];
@@ -625,7 +631,9 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
     if (ask.error) { setError(ask.error); return; }
     const saves = rerollSaves(ask.page, { holders, server: serverRolls(rows), tag: uuidv7() });
     if (saves.error) { setError(saves.error); return; }
-    run({ page: saves.page, send: [...ask.send, ...saves.send] });
+    // One that nobody can be asked for keeps what it had, and its row says so. Where that is all of them, the press would seem to do nothing.
+    const refused = current.rows.some((row) => holders.includes(row.holder) && stateOf(current, row).way === "ask" && askNow(current, row, confirmed) === null);
+    if (!run({ page: saves.page, send: [...ask.send, ...saves.send] }) && refused) setError(`${ASK_REFUSED}.`);
   };
 
   const startOver = () => {
@@ -819,6 +827,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
             run(dmRoll(pageRef.current, row.holder, op));
           }}
           reopened={reopen?.check === "undone"}
+          askable={askNow(page, row, view) !== null}
           onRoll={(override) => {
             if (!editableNow() || blocked || offScene) return;
             run(rollAgain(pageRef.current, { holders: [row.holder], server: serverRolls([row]), tag: uuidv7(), ...(override ? { override } : {}) }));
@@ -1264,6 +1273,8 @@ function GroupRow(props: {
   /** The DM's roll of an asked row, with the bonus typed for a creature with no stat block. */
   onDmRoll(typed?: number, override?: RollModeOverride): void;
   onRollAgain(override?: RollModeOverride): void;
+  /** The server would take an ask for the row's creature now (plan.ts askNow). */
+  askable: boolean;
   /** The first roll of a row that was on Skip as the others rolled. */
   onRoll(override?: RollModeOverride): void;
   reopened?: boolean;
@@ -1281,6 +1292,8 @@ function GroupRow(props: {
   if (row.why && setup) details.push(`Not asked: ${row.why}`);
   // The slip explains typed parts and defenses. A plain override still needs its comparison in words.
   const slipSaysIt = outcome.summary !== undefined && (s.amount === undefined || outcome.damage !== undefined);
+  const offersAsk = !setup && !frozen && !s.gone && outcome.away === null && s.way === "ask" && (unrolled || props.reopened === true && s.mark !== "skip");
+  if (offersAsk && !props.askable) details.push(ASK_REFUSED);
   details.push(...words.notes.filter((note) => !slipSaysIt || note !== outcome.words));
   if (s.amount !== undefined && outcome.damage && outcome.computed !== null) details.push(`Typed override, worked out ${outcome.computed}`);
   // The control shows the DM's own mark alone: a computed pass or fail is the verdict beside the total, which a DC change judges again.
@@ -1383,8 +1396,8 @@ function GroupRow(props: {
               {props.reopened || s.status === "unknown" ? "Roll again" : "Roll them"}
             </GroupRollButton>
           ) : null}
-          {s.way === "ask" && (unrolled || props.reopened && !s.gone && s.mark !== "skip") ? (
-            <Act disabled={props.blocked !== null || page.requests.some(request => request.state === "sending")} title={props.blocked ?? undefined} onClick={props.onAskAgain}>
+          {offersAsk ? (
+            <Act disabled={props.blocked !== null || page.requests.some(request => request.state === "sending")} why={props.askable ? undefined : ASK_REFUSED} title={props.blocked ?? undefined} onClick={props.onAskAgain}>
               {unrolled ? "Ask" : "Ask again"}
             </Act>
           ) : null}
