@@ -567,6 +567,15 @@ test("a creature off the floors its area reaches keeps its row, which says why i
   const notice = (sceneId: string) => renderToStaticMarkup(createElement(OpenGroupSave, { page, tokens: viewOf(sceneId).tokens, scenes: viewOf(sceneId).scenes, onOpen() {} }));
   assert.match(notice("up"), /: ready to apply\./);
   assert.match(notice("s1"), /: 1 waiting\./);
+  // With the page closed, a creature deleted since waits for nothing, and one an Undo brought back waits again (US-08). From another scene no token says anything.
+  const { mover: _mover, ...others } = viewOf("s1").tokens;
+  const closed = (tokens: Parameters<typeof OpenGroupSave>[0]["tokens"], viewing: string | null, over: Partial<Page> = {}) => renderToStaticMarkup(createElement(OpenGroupSave, { page: { ...page, ...over }, tokens, scenes: { ...viewOf("s1").scenes, far: scene("far") }, viewing, onOpen() {} }));
+  assert.match(closed(others, "s1"), /: ready to apply\./);
+  assert.match(closed(others, "up"), /: ready to apply\./, "another floor of the scene holds its tokens too");
+  assert.match(closed({}, "far"), /: 1 waiting\./);
+  const gone = { ...page.states, "token:mover": { way: "server" as const, gone: true } };
+  assert.match(closed(viewOf("s1").tokens, "s1", { states: gone }), /: 1 waiting\./);
+  assert.match(closed({}, "far", { states: gone }), /: ready to apply\./);
 });
 
 test("a row that was on Skip as the others rolled gets its own roll, ask, bonus or total once the Skip is off (LP117-13)", () => {

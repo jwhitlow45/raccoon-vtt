@@ -90,6 +90,7 @@ export default function DicePanel(props: PanelProps) {
   const me = useRoomView((s) => s.you?.memberId ?? "");
   const names = useLogNames();
   const scenes = useRoomView((s) => s.view?.scenes);
+  const viewing = useRoomView((s) => s.sceneId);
   const panel = useDicePanel();
   const ui = useRoomUi();
   const here = usePanelHere();
@@ -156,6 +157,7 @@ export default function DicePanel(props: PanelProps) {
             page={group}
             tokens={names.tokens}
             scenes={scenes}
+            viewing={viewing}
             onOpen={() => {
               // An area's page reads its creatures from the area, which the Areas panel holds. With two panels it opens beside this one (docs/design/design-v1-split-panel.md 5.1). While Areas hides here it opens in place.
               const panel = groupSavePanel(group.source, features.role, features.choices);

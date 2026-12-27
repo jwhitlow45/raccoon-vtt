@@ -1424,9 +1424,10 @@ export { DAMAGE_TYPES, type DamageType };
  * creature card, so the DM reads an unfinished group save as a status
  * rather than one more line of the panel (docs/design/design-v1-dice-pass.md 7.8).
  */
-export function OpenGroupSave(props: { page: Page; tokens?: RoomState["tokens"] | undefined; scenes?: RoomState["scenes"] | undefined; onOpen(): void }) {
-  const { page } = props;
+export function OpenGroupSave(props: { page: Page; tokens?: RoomState["tokens"] | undefined; scenes?: RoomState["scenes"] | undefined; viewing?: string | null; onOpen(): void }) {
   const view = { tokens: props.tokens ?? {}, scenes: props.scenes ?? {} };
+  // The page marks who is gone only while it is open, and a creature can be deleted, or brought back, with this notice alone on screen (US-08).
+  const page = markGone(props.page, holdsPageScene(view, props.viewing ?? null, props.page), (row) => rowPresent(props.page, view, row));
   const now = results(page);
   const waiting = page.phase === "setup" ? 0 : page.rows.filter((r) => now.get(r.holder) === null && !stateOf(page, r).gone && awayWords(page, r, view) === null).length;
   const state = openSaveState(page, waiting);
