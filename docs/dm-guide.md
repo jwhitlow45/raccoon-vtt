@@ -1343,7 +1343,7 @@ Press **Add** at the foot of the form to put the condition on the creature. **Ba
 
 A creature can carry up to 32 conditions and statuses your players can see, and 32 more that you hide from them. The Unconscious it gets as it falls to 0 HP and starts dying counts in neither, and damage is never refused.
 
-**Concentration.** When a concentrating creature takes damage, the app prompts a Constitution save with its DC (10 or half the damage, whichever is higher, up to 30). The prompt goes to whoever answers for the creature: its player, or you for a creature no player plays. It stays on the screen, through a reload too, until it is answered there, you undo the damage or the concentration ends. If you redo the damage, the app asks again. A reload finds it by its damage among the Log's newest lines, so a prompt left open through a long stretch of play is gone after one.
+**Concentration.** When a concentrating creature takes damage, the app prompts a Constitution save with its DC (10 or half the damage, whichever is higher, up to 30). The prompt goes to whoever answers for the creature: its player, or you for a creature no player plays. It stays on the screen, through a reload too, until it is answered there, you undo the damage or the concentration ends. If you redo the damage, the app asks again. A **Failed** that comes in after you undid the damage, as from a player whose phone was offline, ends nothing, and the player reads "Not saved. The damage was undone." A prompt goes with its damage's line in the Log, so one left open through a long stretch of play closes once that line is no longer among the newest.
 
 ## Initiative
 
