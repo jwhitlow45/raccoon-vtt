@@ -229,7 +229,7 @@ function CompactPicture(props: { control: ShownFrom }) {
  * fill does (WCAG 1.4.1): on, the portrait as it is. Off, the portrait
  * faded under the no-caster slash. Disabled, grey under a slash in the
  * disabled text color, with the dim outline of a chosen option that cannot
- * change (components/looks.ts). It keeps full opacity, since the tokens
+ * change (lib/kindLooks.ts offChosen). It keeps full opacity, since the tokens
  * forbid fading a disabled control (D-261101-302).
  */
 function Marked(props: { state: "on" | "off" | "disabled"; children: ReactNode }) {

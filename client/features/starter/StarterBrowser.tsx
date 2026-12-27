@@ -264,7 +264,7 @@ export function WorkTile(props: { work: StarterWork; selected: boolean; disabled
           ...tileStyle,
           position: "relative",
           background: props.floor ?? tileStyle.background,
-          // A stopped tile keeps its place with a dim ring, as a chosen option does (components/looks.ts), so it never reads as live.
+          // A stopped tile keeps its place with a dim ring, as a chosen option does (lib/kindLooks.ts offChosen), so it never reads as live.
           border: props.selected ? `${theme.line.strong}px solid ${props.disabled ? theme.color.textDisabled : theme.color.accent}` : tileStyle.border,
           cursor: props.disabled ? "default" : "pointer",
         }}

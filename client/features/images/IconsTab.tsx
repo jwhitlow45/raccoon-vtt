@@ -179,7 +179,7 @@ export function IconTile(props: { entry: IconEntry; left: number; top: number; s
           display: "grid",
           placeItems: "center",
           borderRadius: theme.radius.sm,
-          // Off, a tile keeps its place with an outline and a dim glyph, and the chosen one a dimmer outline with no tint (looks.ts choiceLook).
+          // Off, a tile keeps its place with an outline and a dim glyph, and the chosen one a dimmer outline with no tint (lib/kindLooks.ts offChosen).
           border: `${theme.line.strong}px solid ${disabled ? (props.selected ? theme.color.textDisabled : theme.color.border) : props.selected ? theme.color.accent : "transparent"}`,
           background: props.selected ? (disabled ? "transparent" : theme.color.accentTint) : theme.color.surfaceRaised,
           color: ink,

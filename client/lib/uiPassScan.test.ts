@@ -32,7 +32,7 @@ const GLYPHS = "←→↑↓↗×−+";
 
 function glyphButtons(files: readonly SourceFile[]): string[] {
   const out: string[] = [];
-  const re = new RegExp(`<(Act|Main|Leave|OptAct|OptMain|OptLeave|MenuButton|button)\\b[^>]*>\\s*[${GLYPHS}]\\s*</\\1>`, "g");
+  const re = new RegExp(`<(Act|Main|Leave|OptAct|OptMain|OptLeave|Tv\\w+|button)\\b[^>]*>\\s*[${GLYPHS}]\\s*</\\1>`, "g");
   for (const file of files) {
     for (const m of file.text.matchAll(re)) out.push(`${file.path}:${file.text.slice(0, m.index).split("\n").length} ${m[0].replace(/\s+/g, " ").slice(-40)}`);
   }

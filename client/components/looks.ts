@@ -3,9 +3,9 @@ import { theme } from "../lib/theme.ts";
 
 /*
  * The accent's ring and edge for what draws its own chosen look, such as a
- * card, a row or a tile, and the colors of the table display's buttons. Every
- * other control is a kind, whose look is kinds/look.ts
- * (docs/design/design-v1-visual.md 2.2 and 2.3).
+ * card, a row or a tile. Every other control is a kind, whose look is
+ * kinds/look.ts (docs/design/design-v1-visual.md 2.2 and 2.3). This file
+ * holds no whole look of a control.
  *
  * Disabled swaps colors and keeps the shape. It never fades by opacity:
  * at half opacity a yellow fill turned olive and a green one murky, which
@@ -38,46 +38,3 @@ export const ACCENT_FILL: CSSProperties = ACCENT_FILL_STYLE;
 /** For a 1 px accent border that marks a choice: the ring, and the second pixel of edge. A control that draws its own 2 px border takes `ACCENT_FILL` alone. */
 export const ACCENT_EDGE_STYLE: Readonly<Record<string, string>> = { ...ACCENT_FILL_STYLE, "--rvtt-edge": theme.color.accent, boxShadow: EDGE_SHADOW };
 export const ACCENT_EDGE: CSSProperties = ACCENT_EDGE_STYLE;
-
-/** Chosen, on or pressed: the accent's tint behind an accent outline and an accent label. */
-export const PRESSED: CSSProperties = {
-  background: theme.color.accentTint,
-  border: `${theme.line.border}px solid ${theme.color.accent}`,
-  color: theme.color.accent,
-  ...ACCENT_EDGE,
-};
-
-const RAISED: CSSProperties = {
-  background: theme.color.surfaceRaised,
-  border: `${theme.line.border}px solid ${theme.color.border}`,
-  color: theme.color.text,
-};
-
-/**
- * How a destructive button of the table display's menu looks
- * (features/display/DisplayRoom.tsx), the last that is not of the kinds
- * (decided 2026-10-13). At rest it is an ordinary button with red text, so
- * the danger reads without a page of red outlines.
- * A button that asks for a second tap is armed after the first, and only
- * then takes the red outline and tint, so the tap that acts looks unlike
- * the tap that asks.
- */
-export function dangerLook(armed = false): CSSProperties {
-  return armed ? { color: theme.color.dangerText, border: `${theme.line.border}px solid ${theme.color.danger}`, background: theme.color.dangerTint } : { color: theme.color.dangerText };
-}
-
-/** A chosen option that cannot change now keeps its place with a dim outline and no tint, so it still reads as the one chosen. */
-const CHOSEN_DISABLED: CSSProperties = {
-  background: "transparent",
-  border: `${theme.line.border}px solid ${theme.color.textDisabled}`,
-  color: theme.color.textDisabled,
-};
-
-/**
- * A choice among others: raised at rest, the pressed look when chosen, and
- * when disabled a dim label, or a dim outline for the chosen one.
- */
-export function choiceLook(chosen: boolean, disabled = false): CSSProperties {
-  if (disabled) return chosen ? CHOSEN_DISABLED : { ...RAISED, color: theme.color.textDisabled };
-  return chosen ? PRESSED : RAISED;
-}

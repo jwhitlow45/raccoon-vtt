@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { theme } from "../lib/theme.ts";
-import { ACCENT_EDGE, ACCENT_FILL, choiceLook, dangerLook, EDGE_SHADOW, FOCUS_ON_ACCENT, PRESSED } from "./looks.ts";
+import * as looks from "./looks.ts";
+
+const { ACCENT_EDGE, ACCENT_FILL, EDGE_SHADOW, FOCUS_ON_ACCENT } = looks;
 
 /*
  * The focus ring of a control with an accent fill or an accent edge is the
@@ -21,30 +23,14 @@ describe("the ring on an accent fill or edge", () => {
     assert.equal(ring(ACCENT_EDGE), FOCUS_ON_ACCENT);
   });
 
-  test("every chosen look takes it, with the second pixel of edge", () => {
-    for (const look of [PRESSED, choiceLook(true)]) {
-      assert.equal(ring(look), FOCUS_ON_ACCENT);
-      assert.equal(edge(look), theme.color.accent);
-      assert.equal(look.boxShadow, EDGE_SHADOW);
-      assert.equal(look.border, `${theme.line.border}px solid ${theme.color.accent}`, "the border is 1 px, so the line is 2 px with the shadow");
-    }
+  test("an accent edge has its second pixel, and an accent fill has none", () => {
+    assert.equal(edge(ACCENT_EDGE), theme.color.accent);
+    assert.equal(ACCENT_EDGE.boxShadow, EDGE_SHADOW);
+    assert.deepEqual([edge(ACCENT_FILL), ACCENT_FILL.boxShadow], [undefined, undefined]);
   });
 
-  test("an unchosen, disabled or danger control keeps the accent ring", () => {
-    for (const look of [dangerLook(), dangerLook(true), choiceLook(false), choiceLook(false, true), choiceLook(true, true)]) {
-      assert.equal(ring(look), undefined);
-      assert.equal(edge(look), undefined);
-      assert.equal(look.boxShadow, undefined);
-    }
-  });
-
-  test("a choice swaps its colors where it is disabled and never fades, and a danger is tinted only once armed", () => {
-    for (const chosen of [true, false]) {
-      for (const disabled of [true, false]) assert.equal(choiceLook(chosen, disabled).opacity, undefined);
-      assert.equal(choiceLook(chosen, true).color, theme.color.textDisabled);
-    }
-    assert.equal(choiceLook(true, true).background, "transparent");
-    assert.deepEqual([dangerLook().background, dangerLook(true).background], [undefined, theme.color.dangerTint]);
+  test("and no whole look of a control is here: those are the kinds'", () => {
+    for (const [name, look] of Object.entries(looks)) assert.ok(typeof look === "string" || (typeof look === "object" && !("background" in look) && !("color" in look)), `${name}: draw the control with a kind (kinds/index.ts), or in a kind's look (kinds/look.ts wear)`);
   });
 });
 
