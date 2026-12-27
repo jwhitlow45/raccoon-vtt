@@ -276,7 +276,7 @@ export function MakerBody(props: {
                     <Add
                       data-adds=""
                       aria-label={addName(name)}
-                      disabled={full}
+                      why={full ? PLAYLIST_FULL : undefined}
                       onClick={() => {
                         adding(free.indexOf(s.id));
                         set({ sounds: [...draft.sounds, s.id] });

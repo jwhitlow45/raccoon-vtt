@@ -40,6 +40,7 @@ export function TableDisplaySection(props: { fold: { open: boolean; onToggle(): 
   const displays = useRoomView((s) => s.displays ?? 0);
   const showView = useShowView(roomId);
   const preview = usePreview() !== null;
+  const off = preview ? "Not available while viewing as a player." : undefined;
   const [code, setCode] = useState<DisplayCode | null>(null);
   const [busy, setBusy] = useState<"open" | "add" | null>(null);
   const busyRef = useRef(false);
@@ -92,7 +93,7 @@ export function TableDisplaySection(props: { fold: { open: boolean; onToggle(): 
         search="dm.display.show-view"
         help="A display following the DM shows the part of the map this device shows, as you pan and zoom. Only while you view the players' scene."
         on={showView}
-        disabled={preview}
+        why={off}
         onChange={(on) => setShowView(roomId, on)}
       >
         Show my view on the table display
@@ -105,10 +106,10 @@ export function TableDisplaySection(props: { fold: { open: boolean; onToggle(): 
         </StandIn>
       ) : (
         <Acts>
-          <Act {...ADD_TV} busy={busy === "add"} busyWords="Making a code" disabled={busy === "open" || preview} onClick={() => void mint("add", setCode)}>
+          <Act {...ADD_TV} busy={busy === "add"} busyWords="Making a code" disabled={busy === "open"} why={off} onClick={() => void mint("add", setCode)}>
             Add a TV
           </Act>
-          <Act {...OPEN_HERE} busy={busy === "open"} busyWords="Opening" disabled={busy === "add" || preview} onClick={openHere}>
+          <Act {...OPEN_HERE} busy={busy === "open"} busyWords="Opening" disabled={busy === "add"} why={off} onClick={openHere}>
             Open on this device
           </Act>
         </Acts>

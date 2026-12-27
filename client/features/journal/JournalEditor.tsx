@@ -35,6 +35,8 @@ const EMPTY_MEMBERS: Record<string, Member> = {};
 type PageTarget = Extract<EditTarget, { t: "journal.update" }>;
 type AccessMode = "dm" | "all" | "member";
 
+const BLOCKS_FULL = `A page holds at most ${LIMITS.journalBlocksPerPage} blocks.`;
+
 /** Ways to add, side by side. Each is a line of its own, so one that wraps starts at the edge as the first does, and their tap areas stand as far apart as in one line. */
 const ADDS: CSSProperties = { display: "flex", flexWrap: "wrap", columnGap: KIND_SIZES.hang + besideBox() };
 
@@ -306,12 +308,12 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
             <Together>
               <div style={ADDS}>
                 <Line>
-                  <Add disabled={full} onClick={() => addBlock("", false)}>
+                  <Add why={full ? BLOCKS_FULL : undefined} onClick={() => addBlock("", false)}>
                     Add text
                   </Add>
                 </Line>
                 <Line>
-                  <Add disabled={full} onClick={() => addBlock("", true)}>
+                  <Add why={full ? BLOCKS_FULL : undefined} onClick={() => addBlock("", true)}>
                     Add a secret
                   </Add>
                 </Line>
@@ -319,7 +321,7 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
                   // Read when pressed, so the editor does not redraw at every clock change. The date is the clock's at this moment, as the Log would write it.
                   <Line>
                     <Add
-                      disabled={full}
+                      why={full ? BLOCKS_FULL : undefined}
                       {...partMark("time")}
                       onClick={() => {
                         const view = store.getState().view;
@@ -334,7 +336,7 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
                 ) : null}
               </div>
               <Help>A secret stays hidden from players until you reveal it on the page.</Help>
-              {full ? <Help>A page holds at most {LIMITS.journalBlocksPerPage} blocks.</Help> : null}
+              {full ? <Help>{BLOCKS_FULL}</Help> : null}
               {size ? (
                 size.over ? (
                   <p role="alert" style={{ margin: 0, fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.dangerText }}>

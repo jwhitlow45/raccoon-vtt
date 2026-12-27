@@ -5,6 +5,7 @@ import type { Calendar, RoomClock } from "#shared/model.ts";
 import { Dialog, DiscardQuestion } from "../../components/Dialog.tsx";
 import { ErrorText } from "../../components/Field.tsx";
 import { aboutOf, Act, ActionRow, Add, ChooseCards, Leave, Line, Main, Part, Parts, Together, Type, TypeAlone } from "../../components/kinds/index.ts";
+import { Help } from "../../components/Panel.tsx";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { calendarOf, calendarUpdate, draftOf, draftYearDays, followMonth, type CalendarDraft, type MonthRow } from "./calendarDraft.ts";
@@ -13,6 +14,8 @@ import { DiscardFoot } from "./DiscardFoot.tsx";
 import { useDiscard } from "./useDiscard.ts";
 import { composeDraft, draftDate, firstDay, keptSeconds, reconcileDate, type DateDraft } from "./words.ts";
 import { randomTag } from "../../state/ids.ts";
+
+const MONTHS_FULL = `A calendar holds at most ${LIMITS.calendarMonths} months. Remove one to add another.`;
 
 export const KIND_OPTIONS = [
   { value: "days", label: "Day count", help: "Day 1, Day 2 and on." },
@@ -98,6 +101,7 @@ export function CalendarDialog(props: {
     edit({ ...draft, rows });
   };
   const days = draftYearDays(draft.rows);
+  const full = draft.rows.length >= LIMITS.calendarMonths;
 
   return (
     <Dialog
@@ -136,10 +140,10 @@ export function CalendarDialog(props: {
                           </span>
                         </span>
                         <Line dense>
-                          <Act alone="bare" icon="arrowUp" disabled={i === 0} onClick={() => move(i, -1)}>
+                          <Act alone="bare" icon="arrowUp" why={i === 0 ? "It is the first already." : undefined} onClick={() => move(i, -1)}>
                             {`Move up ${name}`}
                           </Act>
-                          <Act alone="bare" icon="arrowDown" disabled={i === draft.rows.length - 1} onClick={() => move(i, 1)}>
+                          <Act alone="bare" icon="arrowDown" why={i === draft.rows.length - 1 ? "It is the last already." : undefined} onClick={() => move(i, 1)}>
                             {`Move down ${name}`}
                           </Act>
                           <Leave sign="close" disabled={draft.rows.length <= 1} onClick={() => edit({ ...draft, rows: draft.rows.filter((r) => r.key !== row.key) })}>
@@ -151,10 +155,11 @@ export function CalendarDialog(props: {
                   })}
                 </ul>
                 <Line>
-                  <Add disabled={draft.rows.length >= LIMITS.calendarMonths} onClick={() => edit({ ...draft, rows: [...draft.rows, { key: nextKey(), name: `Month ${draft.rows.length + 1}`, days: "30" }] })}>
+                  <Add why={full ? MONTHS_FULL : undefined} onClick={() => edit({ ...draft, rows: [...draft.rows, { key: nextKey(), name: `Month ${draft.rows.length + 1}`, days: "30" }] })}>
                     Add a month
                   </Add>
                 </Line>
+                {full ? <Help>{MONTHS_FULL}</Help> : null}
               </Together>
             </Part>
             <Part>

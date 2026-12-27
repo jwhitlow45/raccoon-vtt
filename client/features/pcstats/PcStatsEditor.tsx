@@ -1083,6 +1083,8 @@ function capital(text: string): string {
   return `${text[0]!.toUpperCase()}${text.slice(1)}`;
 }
 
+const ROLLS_FULL = `At most ${MAX_PC_ROLLS} rolls.`;
+
 const ROLL_GROUPS = [
   { kind: "weapon", title: "Weapons", add: "Add a weapon" },
   { kind: "spell", title: "Spells", add: "Add a spell" },
@@ -1127,10 +1129,10 @@ function Rolls(props: StatsProps & { newId(): string; startOpen: string | null }
               />
             ))}
           <Line>
-            <Add disabled={full} onClick={() => add(group.kind)}>
+            <Add why={full ? ROLLS_FULL : undefined} onClick={() => add(group.kind)}>
               {group.add}
             </Add>
-            <span style={{ color: theme.color.textMuted, fontSize: theme.font.small }}>{full ? "At most 40 rolls." : `${stats.rolls.length} of ${MAX_PC_ROLLS} rolls`}</span>
+            <span style={{ color: theme.color.textMuted, fontSize: theme.font.small }}>{full ? ROLLS_FULL : `${stats.rolls.length} of ${MAX_PC_ROLLS} rolls`}</span>
           </Line>
         </Section>
       ))}
@@ -1169,6 +1171,8 @@ function FieldsRow(props: { children: ReactNode }) {
   return <div style={{ display: "flex", flexWrap: "wrap", alignItems: "end", gap: theme.space(3) }}>{props.children}</div>;
 }
 
+const DICE_FULL = `A roll holds at most ${MAX_PC_DICE_PARTS} sets of dice. Remove one to add another.`;
+
 /** One roll: a line with its name and what it reads, opening to its fields. */
 function RollRow(props: { ref?: Ref<HTMLDivElement>; roll: PcRoll; stats: PcStats; level: number | undefined; open: boolean; onToggle(): void; onChange(next: PcRoll): void; onRemove(): void }) {
   const { roll, stats, level, onChange } = props;
@@ -1181,6 +1185,7 @@ function RollRow(props: { ref?: Ref<HTMLDivElement>; roll: PcRoll; stats: PcStat
     return next;
   };
   const spell = roll.kind === "spell";
+  const diceFull = roll.dice.length >= MAX_PC_DICE_PARTS;
   const setPart = (i: number, part: PcDice) => onChange({ ...roll, dice: roll.dice.map((p, k) => (k === i ? tidyPart(part) : p)) });
   return (
     <div ref={props.ref} style={{ minWidth: 0 }}>
@@ -1296,7 +1301,7 @@ function RollRow(props: { ref?: Ref<HTMLDivElement>; roll: PcRoll; stats: PcStat
         ))}
         <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2), justifyContent: "space-between" }}>
           <Line>
-            <Add disabled={roll.dice.length >= MAX_PC_DICE_PARTS} onClick={() => set({ dice: [...roll.dice, { formula: "" }] })}>
+            <Add why={diceFull ? DICE_FULL : undefined} onClick={() => set({ dice: [...roll.dice, { formula: "" }] })}>
               Add dice
             </Add>
           </Line>
@@ -1306,6 +1311,7 @@ function RollRow(props: { ref?: Ref<HTMLDivElement>; roll: PcRoll; stats: PcStat
             </Remove>
           </Line>
         </div>
+        {diceFull ? <Help>{DICE_FULL}</Help> : null}
       </Fold>
     </div>
   );

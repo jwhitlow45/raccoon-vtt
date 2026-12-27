@@ -75,6 +75,7 @@ import {
 import { trapSlot } from "./store.ts";
 import { useLabels } from "../../state/labels.ts";
 
+const EFFECTS_FULL = `A trap has at most ${LIMITS.trapActions} map effects. Remove one to add another.`;
 const NO_CHUNKS: Readonly<Record<string, BuildChunk>> = {};
 
 /**
@@ -188,6 +189,7 @@ function TrapEditor(props: { trap: Trap; sheet: boolean; onClose(): void; contro
   const whoId = useId();
   const intoId = useId();
   if (!rig) return null;
+  const effectsFull = rig.actions.length >= LIMITS.trapActions;
 
   const update = (patch: TrapPatch) => actions.dispatch({ t: "trap.update", trapId: trap.id, patch });
   const setRig = (patch: RigPatch) => update({ rig: patch });
@@ -392,10 +394,11 @@ function TrapEditor(props: { trap: Trap; sheet: boolean; onClose(): void; contro
             <ActionList trap={trap} rig={rig} setRig={setRig} />
             {/* The tool's options say what to tap once the pick starts (TrapTool.tsx PICK_LINES). */}
             <Line>
-              <Add disabled={rig.actions.length >= LIMITS.trapActions} onClick={() => pick("action")}>
+              <Add why={effectsFull ? EFFECTS_FULL : undefined} onClick={() => pick("action")}>
                 Add an effect
               </Add>
             </Line>
+            {effectsFull ? <Help>{EFFECTS_FULL}</Help> : null}
           </Together>
         </Fold>
 

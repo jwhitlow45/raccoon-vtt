@@ -671,7 +671,7 @@ const KINDS: readonly Parameters<typeof Kind>[0][] = [
     ],
   },
   { name: "Leave", does: "backs out, and saves and deletes nothing", live: cancel, states: [["Off", <Leave disabled>Cancel</Leave>], ["Back", <Leave sign="back">Back</Leave>], ["Close", <Leave sign="close">Close</Leave>], ["Folds what is over it", <Leave folds>Hide the player link</Leave>]] },
-  { name: "Add", does: "puts in an empty place to fill", live: <Add onClick={nothing}>Add a name</Add>, states: [["Off", <Add disabled>Add a name</Add>]] },
+  { name: "Add", does: "puts in an empty place to fill", live: <Add onClick={nothing}>Add a name</Add>, states: [["Off", <Add why="A list holds at most 8 names.">Add a name</Add>]] },
   {
     name: "Open",
     does: "shows or hides more right here",

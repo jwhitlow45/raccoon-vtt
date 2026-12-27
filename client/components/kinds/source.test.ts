@@ -20,6 +20,9 @@ import { clientFiles, stripComments, type SourceFile } from "../../../scripts/st
  *   that wears it for less teaches people to read past it. A kind wears it
  *   through `players`. The icon by its name stays where it stood before the
  *   kinds, until that screen moves onto them, and nowhere new.
+ * - An Add that is off says why in sight. Its `why` is heard and not drawn
+ *   (Press.tsx `Why`), so the same words stand beside it. The type leaves
+ *   `disabled` out.
  */
 
 /** What index.ts exports that is a control. */
@@ -79,6 +82,19 @@ const EYES: Readonly<Record<string, number>> = {
   "client/pages/Room.tsx": 1,
 };
 
+/** The Adds that can be off and whose reason the file draws nowhere else. */
+function untoldAdds(file: SourceFile): string[] {
+  const text = stripComments(file.text);
+  return [...text.matchAll(/<Add(?=[\s>])/g)].flatMap((m) => {
+    const tag = openingTag(text, m.index);
+    const why = /\swhy=\{([^{}]*)\}/.exec(tag)?.[1];
+    if (why === undefined) return [];
+    const words = /^\w+ \? (\w+) : undefined$/.exec(why)?.[1];
+    const drawn = words !== undefined && new RegExp(`\\{\\w+ \\? (?:<Help>\\{${words}\\}</Help>|${words}) : (?!undefined)`).test(text);
+    return drawn ? [] : [`${file.path}: ${why}`];
+  });
+}
+
 const files = clientFiles().filter((f) => !/\.test\.tsx?$/.test(f.path));
 
 describe("the source of the controls", () => {
@@ -99,6 +115,11 @@ describe("the source of the controls", () => {
     assert.deepEqual(found, EYES);
   });
 
+  test("an Add that is off says why in sight", () => {
+    assert.deepEqual(files.flatMap(untoldAdds), []);
+    assert.ok(files.some((f) => /<Add\b[^>]*\swhy=\{/.test(f.text)));
+  });
+
   test("the checks see what they look for", () => {
     const file = (text: string): SourceFile => ({ path: "client/x.tsx", text: `import { Main } from "../components/kinds/index.ts";\n${text}` });
     assert.deepEqual(styled(file("const a = <Main onClick={() => (a > b ? { style: 1 } : 2)} style={{ color: red }}>Save</Main>;")), ["client/x.tsx: Main"]);
@@ -110,6 +131,9 @@ describe("the source of the controls", () => {
     const apart = (damage: string, heal: string) => extraMains(file(`function A() {\n  return (<><Main ${damage} onClick={() => (a > b ? 1 : 2)}>Damage</Main><p /><Main ${heal}>Heal</Main></>);\n}`));
     for (const [damage, heal] of [["solid={!heal}", "solid={heal}"], ["solid={!(way || heal)}", "solid={way || heal}"], ['solid={way === "damage"}', 'solid={way === "heal"}']] as const) assert.deepEqual(apart(damage, heal), [], `${damage} and ${heal} trade the solid look`);
     for (const [damage, heal] of [["", "solid={heal}"], ["solid", "solid={heal}"], ["solid={true}", "solid={!heal}"], ["solid={heal}", "solid={heal}"], ["solid={canSave}", "solid={canPlace}"], ["solid={!way || heal}", "solid={way || heal}"], ['solid={way === "heal"}', 'solid={other === "damage"}'], ['solid={way === "heal"}', 'solid={way === "heal"}']] as const) assert.deepEqual(apart(damage, heal), ["client/x.tsx: A"], `${damage} and ${heal}`);
+    const add = "<Add ref={at} why={full ? FULL : undefined} onClick={() => add()}>Add a name</Add>";
+    assert.deepEqual(untoldAdds(file(`const a = ${add};`)), ["client/x.tsx: full ? FULL : undefined"]);
+    assert.deepEqual(untoldAdds(file(`const a = <>${add}{full ? <Help>{FULL}</Help> : null}</>;`)), []);
     assert.equal([...'<Icon name="hidden" /> <Button icon={on ? "hidden" : "shown"} />'.matchAll(EYE)].length, 2);
   });
 });

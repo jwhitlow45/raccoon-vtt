@@ -212,12 +212,13 @@ function PageView(props: { page: JournalPage; dm: boolean; shown: boolean; onBac
                 Edit
               </Act>
               {pinsShown ? (
-                <Act disabled={!sceneShown} {...partMark("pins")} onClick={pinToMap}>
+                <Act why={sceneShown ? undefined : NO_SCENE} {...partMark("pins")} onClick={pinToMap}>
                   Pin to the map
                 </Act>
               ) : null}
             </Acts>
           ) : null}
+          {dm && pinsShown && !sceneShown ? <Help>{NO_SCENE}</Help> : null}
           {page.blocks.length === 0 ? <Empty>{dm ? "This page is empty. Edit adds text." : "This page is empty."}</Empty> : null}
           {page.blocks.map((block) =>
             dm && block.secret ? (
@@ -238,6 +239,8 @@ function PageView(props: { page: JournalPage; dm: boolean; shown: boolean; onBac
     </article>
   );
 }
+
+const NO_SCENE = "There is no scene to pin it to yet. Make one in Scenes.";
 
 const REVEAL = { players: "show" } as const;
 const HIDE = { players: "hide" } as const;

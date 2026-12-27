@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import type { Character, ClassLevel, HitDieSize } from "#shared/model.ts";
 import { CLASS_NAMES, type ClassId } from "#shared/rules/classResources.ts";
-import { MAX_LEVEL, THIRD_CLASSES, THIRD_FROM } from "#shared/rules/spellSlots.ts";
+import { MAX_CLASSES, MAX_LEVEL, THIRD_CLASSES, THIRD_FROM } from "#shared/rules/spellSlots.ts";
 import { DiscardQuestion } from "../../components/Dialog.tsx";
 import { FieldRow } from "../../components/Field.tsx";
 import { Held } from "../../components/Held.tsx";
@@ -23,6 +23,7 @@ import { Select } from "../tokens/ui.tsx";
 import { classChoices, lowering, newRow, pickLine, preview, rowsClasses, savePatch, startRows, type ClassRow } from "./logic.ts";
 
 const DIES: HitDieSize[] = [6, 8, 10, 12];
+const CLASSES_FULL = `A character holds at most ${MAX_CLASSES} classes. Remove one to add another.`;
 const THIRD_HELP = "From level 3. Its slots follow the one-third caster table, which is not in SRD 5.2.1.";
 
 /**
@@ -94,6 +95,7 @@ export function ClassesSheet(props: { character: Character; gone?: boolean; open
   const { around, step, again } = useQuestionUnder(asksLower ? "lower" : null);
   const patch = props.gone ? null : savePatch(now, character.level);
   const pick = pickLine(now);
+  const full = newRow(rows, "") === null;
 
   const set = (key: string, change: Partial<ClassRow>) => {
     setRows((list) => list.map((r) => (r.key === key ? { ...r, ...change } : r)));
@@ -184,10 +186,11 @@ export function ClassesSheet(props: { character: Character; gone?: boolean; open
               <ClassRowFields key={row.key} row={row} level={now[i]!.level} rows={rows} autoFocus={row.key === startKey} onChange={(change) => set(row.key, change)} onPendingLevel={levels.pending(row.key)} onRemove={() => remove(row.key)} />
             ))}
             <Line>
-              <Add ref={addButton} disabled={newRow(rows, "") === null} onClick={add}>
+              <Add ref={addButton} why={full ? CLASSES_FULL : undefined} onClick={add}>
                 Add a class
               </Add>
             </Line>
+            {full ? <Help>{CLASSES_FULL}</Help> : null}
             <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: lower ? theme.space(4) : 0 }}>
               <p role="status" style={{ margin: 0, fontSize: theme.font.body14, lineHeight: theme.leading.body, color: theme.color.dangerText }}>
                 {lower ? lower.line : null}

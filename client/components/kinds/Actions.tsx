@@ -98,8 +98,11 @@ export function Leave(props: OwnProps & { children: string } & ({ sign?: "back" 
  * Puts in an empty place to fill, and saves nothing yet: a line of a list, a
  * second damage. It stands where the new thing will appear, at the end of
  * its list. What creates and saves at once is an Act, with no plus.
+ *
+ * A list that is full gives its `why`, and the same words stand under the
+ * Add. It takes no `disabled`, which would leave people to guess.
  */
-export function Add(props: OwnProps & { children: string }) {
+export function Add(props: Omit<OwnProps, "disabled"> & Why & { children: string }) {
   const { children, ...rest } = props;
   return <Press {...rest} kind="add" face={{ before: <Sign name={SIGNS.add} />, words: children }} edges={{ start: SIGNS.add }} />;
 }

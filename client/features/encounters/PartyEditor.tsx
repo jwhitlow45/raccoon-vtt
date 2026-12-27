@@ -23,6 +23,7 @@ const LEVEL_OPTIONS = Array.from({ length: MAX_LEVEL - MIN_LEVEL + 1 }, (_, i) =
 /** A level is the group's name in this list, so one whose count another device changed is still the same. */
 const SAME_GROUP: Likeness<PartyGroup> = [(g) => `${g.count} at ${g.level}`, (g) => `${g.level}`];
 const NO_GROUPS: PartyGroup[] = [];
+const LEVELS_FULL = `A party holds at most ${MAX_PARTY_GROUPS} levels. Remove one to add another.`;
 
 /**
  * The party the budget is for. By default the room's player characters by
@@ -38,6 +39,7 @@ export function PartyEditor(props: { party: PartyGroup[] | null; roomParty: Retu
   const first = useRef<HTMLDivElement>(null);
   const edit = useRef<HTMLButtonElement>(null);
   const editing = party !== null;
+  const full = editing && party.length >= MAX_PARTY_GROUPS;
   // Edit the party, Add a level and a level's Remove each bring another control up or down to where they stood.
   const guard = usePressGuard(party === null ? ["room"] : [...ids, "add"]);
   const { list, going } = useGoneFocus<HTMLDivElement>(ids, '[data-kind="removeIcon"]', '[data-kind="add"]');
@@ -111,10 +113,11 @@ export function PartyEditor(props: { party: PartyGroup[] | null; roomParty: Retu
           ))}
           {party.length === 0 ? <Help>No characters: add a level for the budget.</Help> : null}
           <Line>
-            <Add onClick={() => append(addGroup)} disabled={party.length >= MAX_PARTY_GROUPS}>
+            <Add onClick={() => append(addGroup)} why={full ? LEVELS_FULL : undefined}>
               Add a level
             </Add>
           </Line>
+          {full ? <Help>{LEVELS_FULL}</Help> : null}
         </Together>
         <Acts>
           <Act onClick={() => props.onChange(null)}>Use the room's characters</Act>
