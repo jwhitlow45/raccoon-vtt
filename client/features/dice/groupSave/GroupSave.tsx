@@ -88,7 +88,7 @@ import {
   type Step as SaveStep,
 } from "./chain.ts";
 import { parseParts } from "./outcome.ts";
-import { amountsOf, applyWaits, applyWords, buildPlan, damageTo, nobodyWords, NOTHING_TO_APPLY, openSaveState, pageBound, rowOutcome, rowWords, SETTLE_WORDS } from "./plan.ts";
+import { amountsOf, applyWaits, applyWords, awayWords, buildPlan, damageTo, nobodyWords, NOTHING_TO_APPLY, openSaveState, pageBound, rowOutcome, rowWords, SETTLE_WORDS } from "./plan.ts";
 import { countWords, creatureCount, distinctCreatures, d20Of, listRows, listWay, neverRolled, rowBonus, type GroupTest, type HeldRow, type ListWay, type Mark, type RowBase, type RowState, type Way } from "./rows.ts";
 import { useGroupSave, useGroupSaveStore } from "./store.ts";
 import { actionFill, areaFill, casterActions } from "./fills.ts";
@@ -343,13 +343,13 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   const pageTest = d20Of(page.test, page.spell);
   const key = (t: { tokenId?: string; characterId?: string }) => (view ? creatureKey(view, t) : "");
 
-  // Answers come from the requests in the view (5.3), and creatures that left are marked gone, after the roll.
+  // Answers come from the requests in the view (5.3), and creatures that left are marked gone, after the roll. A reopened No save page is in setup and keeps its rows too.
   useEffect(() => {
-    if (!confirmedView || page.phase === "setup") return;
+    if (!confirmedView || (page.phase === "setup" && !reopened)) return;
     let next = syncRequests(pageRef.current, confirmedView.rolls, t => creatureKey(confirmedView, t));
     next = markGone(next, holdsPageScene(confirmedView, viewing, page), (row) => rowPresent(next, confirmedView, row));
     if (next !== pageRef.current) update(next);
-  }, [confirmedView?.rolls, confirmedView?.tokens, viewing, page.phase]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [confirmedView?.rolls, confirmedView?.tokens, viewing, page.phase, reopened]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A player's ask the page holds, as the view holds it (docs/design/design-v1-player-save-spell.md 3.3): its end, read from its closing line, frees or stops Apply.
   useEffect(() => {
@@ -376,7 +376,10 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   const amounts = amountsOf(shown, fillType);
   const outcomes = new Map(rows.map((r) => [r.holder, rowOutcome(shown, r, dice, amounts)]));
   const outcomeList = [...outcomes.values()];
-  const count = countWords(rows.filter((r) => stateOf(shown, r).mark !== "skip").map((r) => outcomes.get(r.holder)!.result));
+  // Whom the page reaches where they stand now: the counts, the rolls and the plan take these alone.
+  const away: ReadonlySet<string> = new Set(rows.filter((r) => outcomes.get(r.holder)!.away !== null).map((r) => r.holder));
+  const reached = rows.filter((r) => !away.has(r.holder) && !stateOf(shown, r).gone);
+  const count = countWords(reached.filter((r) => stateOf(shown, r).mark !== "skip").map((r) => outcomes.get(r.holder)!.result));
   const conditions = page.outcome.conditions as ConditionKey[];
   const bound = pageBound(shown, rows);
   const parsedParts = page.outcome.damage.trim() ? parseParts(page.outcome.damage, fillType) : null;
@@ -473,7 +476,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
     }
     // A quick roll keeps the choices captured before replacement confirmation. A menu pick only reads the current choices.
     const taken = given ? { sources: given, restore: () => undefined } : override ? panel.peek() : panel.take();
-    const step = roll(pageRef.current, { rows, server: serverRolls(rows), tag: uuidv7(), requestIds: () => actions.newId(), openRequests: Object.keys(view.rolls).length, taken: taken.sources, at: new Date().toISOString(), ...(override ? { override } : {}) });
+    const step = roll(pageRef.current, { rows, away, server: serverRolls(rows), tag: uuidv7(), requestIds: () => actions.newId(), openRequests: Object.keys(view.rolls).length, taken: taken.sources, at: new Date().toISOString(), ...(override ? { override } : {}) });
     if (step.error) taken.restore();
     run(step);
     setOutcomeOpen(false);
@@ -744,10 +747,10 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
     const answer = request?.targets.find((target) => JSON.stringify(targetRef(target)) === JSON.stringify(row.askRef));
     return [row.holder, JSON.stringify([rollContext, row, state, serverRolls([row]), page.dmRolls.filter((r) => r.holder === row.holder), request && answer && requestRollSource(request, answer)])];
   }));
-  const hasServerRoll = rows.some((r) => stateOf(shown, r).mark !== "skip" && stateOf(shown, r).way === "server");
+  const hasServerRoll = reached.some((r) => stateOf(shown, r).mark !== "skip" && stateOf(shown, r).way === "server");
   // Dice in the Damage field roll with the saves, in one press (docs/design/design-v1-qol.md 3, Q8). A damage line already rolled, or brought by a player's ask, stays.
   const withDamage = page.phase === "setup" && page.damage === null && groupDamageInvocation(page, view).rolls.length > 0;
-  const rollButton = withDamage ? withDamageWords(rollWords(shown)) : rollWords(shown);
+  const rollButton = withDamage ? withDamageWords(rollWords(shown, away)) : rollWords(shown, away);
   const rolls = page.phase === "setup" && page.test.kind !== "none";
   const listed = rolls ? listRows(rows, page.states) : [];
   const listHolders = new Set(listed.map((r) => r.holder));
@@ -916,7 +919,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
         <>
           <ActionRow
             act={reopen.check === "undone" && page.test.kind !== "none" ? (
-              <Act busy={page.rolls.some((roll) => roll.state === "sending") || page.requests.some((request) => request.state === "sending")} busyWords="Rolling" disabled={frozen || offScene} onClick={() => doReroll(rows.map((row) => row.holder))}>
+              <Act busy={page.rolls.some((roll) => roll.state === "sending") || page.requests.some((request) => request.state === "sending")} busyWords="Rolling" disabled={frozen || offScene} onClick={() => doReroll(reached.map((row) => row.holder))}>
                 Roll saves again
               </Act>
             ) : undefined}
@@ -1266,7 +1269,7 @@ function GroupRow(props: {
   const setup = page.phase === "setup";
   const frozen = page.phase === "applying" || page.phase === "applied" || props.locked;
   const waits = props.blocked !== null;
-  const unrolled = !setup && page.test.kind !== "none" && neverRolled(s);
+  const unrolled = !setup && page.test.kind !== "none" && outcome.away === null && neverRolled(s);
   const words = rowWords(page, row, outcome);
   const details: string[] = [];
   if (s.says) details.push(s.says);
@@ -1344,7 +1347,7 @@ function GroupRow(props: {
       )}
       {outcome.summary && !(takes && editing) ? <DamageSummary summary={outcome.summary} /> : null}
       {details.length > 0 ? <div style={{ fontSize: theme.font.small, color: theme.color.textMuted, display: "grid", gap: theme.space(1) }}>{details.map((d, i) => <span key={i}>{d}</span>)}</div> : null}
-      {!setup && !frozen ? (
+      {!setup && !frozen && outcome.away === null ? (
         <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(1), alignItems: "center" }}>
           {waitingAsk && (row.bonus !== null || typed.typing) ? (
             // The typed bonus and the roll it feeds wrap as one.
@@ -1418,9 +1421,11 @@ export { DAMAGE_TYPES, type DamageType };
  * creature card, so the DM reads an unfinished group save as a status
  * rather than one more line of the panel (docs/design/design-v1-dice-pass.md 7.8).
  */
-export function OpenGroupSave(props: { page: Page; tokens?: Readonly<Record<string, Token | undefined>> | undefined; onOpen(): void }) {
+export function OpenGroupSave(props: { page: Page; tokens?: RoomState["tokens"] | undefined; scenes?: RoomState["scenes"] | undefined; onOpen(): void }) {
   const { page } = props;
-  const waiting = page.phase === "setup" ? 0 : [...results(page).values()].filter((r) => r === null).length;
+  const view = { tokens: props.tokens ?? {}, scenes: props.scenes ?? {} };
+  const now = results(page);
+  const waiting = page.phase === "setup" ? 0 : page.rows.filter((r) => now.get(r.holder) === null && !stateOf(page, r).gone && awayWords(page, r, view) === null).length;
   const state = openSaveState(page, waiting);
   return (
     // A notice draws no marks of its own, so a plain box carries the one the alignment sweep and the e2e suites find it by.

@@ -28,6 +28,8 @@ export type RowOutcome = {
   amount: number;
   /** The worked-out amount, from the parts, the save and the row's defenses, whatever the DM typed over it. Null until nonempty damage is known. */
   computed: number | null;
+  /** Why the page leaves the row out for now (awayWords). It then has no result and takes nothing. */
+  away: string | null;
   /** What the amount alone does not say: "Immune to fire: 9 radiant", "Typed 5, worked out 12", else "". */
   words: string;
   summary?: DamageSummaryLines;
@@ -109,7 +111,9 @@ export function rowOutcome(page: Page, row: RowBase, dice: DiceView, amounts: Pa
     .map((d) => ({ key: `${d.kind}:${d.of}:${d.qualifier ?? ""}:${d.source}`, words: `${d.kind === "immune" ? "Immune to" : d.kind === "resist" ? "Resists" : "Vulnerable to"} ${d.of} ${d.qualifier}` }));
   const evasionApplies = page.test.kind === "save" && page.test.ability === "dex" && page.outcome.onPass === "half";
   const evasion = state.evasion ?? rolls?.evasion ?? false;
-  const out: RowOutcome = { result, resisted, amount: 0, computed: null, words: "", conditions: [], skips: [], legendaryLeft, qualified, evasionApplies, evasion, types: [] };
+  const away = awayWords(page, row, dice.view);
+  const out: RowOutcome = { result, resisted, away, amount: 0, computed: null, words: "", conditions: [], skips: [], legendaryLeft, qualified, evasionApplies, evasion, types: [] };
+  if (away !== null) return { ...out, result: result === "skip" ? result : null, resisted: false, legendaryLeft: 0, qualified: [], evasionApplies: false };
   if (result === null || result === "skip" || state.gone) return out;
   let types: DamageType[] = [];
   if (amounts) {
@@ -255,16 +259,29 @@ export function pageBound(page: Page, rows: readonly RowBase[]): string | null {
  * moved to another scene and the creature's other one stayed (FLR4CARDS-ROWTOKEN).
  * Null where the page reaches none, or its token now shows another creature.
  */
-function reachedBy(page: Page, row: RowBase, dice: DiceView): Token | null {
-  const own = dice.view.tokens[row.tokenId];
-  if (own && holderOf(own) === row.holder && onPageScene(page, own, dice.view)) return own;
+function reachedBy(page: Page, row: RowBase, view: Pick<RoomState, "tokens" | "scenes">): Token | null {
+  const own = view.tokens[row.tokenId];
+  if (own && holderOf(own) === row.holder && onPageScene(page, own, view)) return own;
   if (page.source.kind !== "fall") return null;
   // By id, so which of the creature's tokens the outcome names is not the order the server listed the card's in.
   for (const id of [...page.source.tokenIds].sort()) {
-    const other = dice.view.tokens[id];
-    if (other && holderOf(other) === row.holder && onPageScene(page, other, dice.view)) return other;
+    const other = view.tokens[id];
+    if (other && holderOf(other) === row.holder && onPageScene(page, other, view)) return other;
   }
   return null;
+}
+
+/**
+ * Why a row whose token is still in the view takes nothing: the page does
+ * not reach it where it stands now (reachedBy), so the plan leaves it out.
+ * The page then neither rolls for it nor counts it, until it is back. An
+ * applied page's rows say what their creatures took, wherever they went.
+ */
+export function awayWords(page: Page, row: RowBase, view: Pick<RoomState, "tokens" | "scenes">): string | null {
+  const own = view.tokens[row.tokenId];
+  if (page.phase === "applying" || page.phase === "applied" || !own || reachedBy(page, row, view)) return null;
+  if (holderOf(own) !== row.holder) return "Its token shows another creature now, so it takes nothing";
+  return page.source.kind === "area" ? "Off the floors this area reaches, so it takes nothing" : "On another scene, so it takes nothing";
 }
 
 /** Why an area's page whose creatures all moved off the floors it reaches cannot apply. */
@@ -309,7 +326,7 @@ export function offFloorWords(page: Page, dice: DiceView): string | null {
   let elsewhere = false;
   for (const row of live) {
     // A row whose own token is gone, but whose holder has another the card names on the page, is reached as buildPlan reaches it.
-    if (reachedBy(page, row, dice)) return null;
+    if (reachedBy(page, row, dice.view)) return null;
     const own = dice.view.tokens[row.tokenId];
     if (!own || holderOf(own) !== row.holder) continue;
     elsewhere = true;
@@ -337,7 +354,7 @@ export function applyWaits(page: Page, dice: DiceView, amounts: PartAmount[] | n
     const error = rowOutcome(page, row, dice, amounts).error;
     if (error) return `${row.name}: ${error}`;
   }
-  const waiting = live.filter((r) => rowOutcome(page, r, dice, amounts).result === null).length;
+  const waiting = live.filter((r) => { const { result, away } = rowOutcome(page, r, dice, amounts); return result === null && away === null; }).length;
   if (waiting > 0) return `${waiting} still waiting: mark them or wait`;
   return null;
 }
@@ -397,7 +414,7 @@ export function buildPlan(page: Page, dice: DiceView, amounts: PartAmount[] | nu
     seen.add(listed.holder);
     // A retained choice never transfers to another creature that now uses the
     // token. Deleted or moved creatures are excluded from the new plan.
-    const token = reachedBy(page, listed, dice);
+    const token = reachedBy(page, listed, dice.view);
     if (!token) continue;
     const row = token.id === listed.tokenId ? listed : { ...listed, tokenId: token.id, target: { tokenId: token.id } };
     const state = stateOf(page, row);
@@ -494,7 +511,7 @@ export function rowWords(page: Page, row: RowBase, outcome: RowOutcome): RowWord
     else verdict = page.dc !== null ? `${word} vs DC ${page.dc}` : word;
   }
 
-  const notes: string[] = [];
+  const notes: string[] = outcome.away && !s.gone ? [outcome.away] : [];
   if (outcome.words) notes.push(outcome.words);
   notes.push(...outcome.skips);
   if (outcome.conditions.length > 0) notes.push(`Gains ${outcome.conditions.map((c) => effectName(c.key)).join(" and ")}`);

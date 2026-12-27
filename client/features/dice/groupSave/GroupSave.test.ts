@@ -5,7 +5,7 @@ import { describe, test } from "node:test";
 import { theme } from "../../../lib/theme.ts";
 import { damageSummary } from "../damageSummaryLines.ts";
 import { createStore } from "zustand/vanilla";
-import { actor, apply, character, customMonster, DM, diceLine, room, template, token } from "#shared/testutil.ts";
+import { actor, apply, character, customMonster, DM, diceLine, room, scene, template, token } from "#shared/testutil.ts";
 import { applyOp } from "#shared/reducer.ts";
 import { clientOpSchema } from "#shared/protocol.ts";
 import { newPage, setAmount, type Page } from "./chain.ts";
@@ -518,6 +518,37 @@ test("with nobody on the page the roll button, All fail and All pass are off, an
   assert.ok(!drawPage({ ...empty, ...damagePage("1d6 fire") }).includes(says));
 });
 
+test("a creature off the floors its area reaches keeps its row, which says why it takes nothing, and the counts and rolls leave it out until it is back (SP-12)", () => {
+  const floor = (id: string, level: number) => scene(id, { name: "Tower", floor: { of: "s1", level, name: id } });
+  const goblin = (id: string, sceneId: string) => token(id, { name: id, sceneId, actor: { inline: actor({ monsterId: "wolf", hp: { cur: 30, max: 30, temp: 0 } }) } });
+  const viewOf = (sceneId: string) => room({ scenes: { s1: floor("s1", 0), up: floor("up", 1) }, monsters: { wolf: customMonster("wolf") }, tokens: { near: goblin("near", "s1"), mover: goblin("mover", sceneId) } });
+  const test = { kind: "save", ability: "dex" } as const;
+  const rows = groupRows({ ...DICE, view: viewOf("s1") }, ["near", "mover"], test, false, new Map());
+  const page: Page = { ...damagePage("9 fire"), source: { kind: "area", templateId: "a1" }, phase: "rolled", test, dc: 13, rows, states: { "token:near": { way: "server", mark: "fail" }, "token:mover": { way: "server" } } };
+  const draw = (sceneId: string, over: Partial<Page> = {}, reopen: SaveReopen | null = null) => drawPage({ ...page, ...over }, [], "open", reopen, {}, undefined, viewOf(sceneId));
+  const away = draw("up");
+  assert.match(away, />Off the floors this area reaches, so it takes nothing</);
+  assert.match(away, />0 pass, 1 fail</);
+  assert.ok(buttonAt(away, "Apply: 1 takes damage, 1 Prone") > 0);
+  assert.equal(buttonAt(away, "Roll \\+2"), -1);
+  const back = draw("s1");
+  assert.match(back, />0 pass, 1 fail, 1 waiting</);
+  assert.ok(buttonAt(back, "Roll \\+2") > 0, "it rolls once it is back");
+  // One that rolled or was marked before it left counts no more than one that waits.
+  const failed = { ...page.states, "token:mover": { way: "server" as const, mark: "fail" as const } };
+  assert.ok(buttonAt(draw("s1", { states: failed }), "Apply: 2 take damage, 2 Prone") > 0);
+  assert.ok(buttonAt(draw("up", { states: failed }), "Apply: 1 takes damage, 1 Prone") > 0);
+  const again = (sceneId: string) => (draw(sceneId, { states: failed }, { check: "undone", notice: OUTCOME_UNDONE }).match(/>Roll again</g) ?? []).length;
+  assert.ok(again("up") > 0 && again("s1") === 2 * again("up"), "the row that is away has no Roll again");
+  assert.doesNotMatch(draw("up", { phase: "applied", apply: "taken", states: failed }), /Off the floors/, "an applied page keeps what each took");
+  // Before the roll the button counts whom the page reaches, and that is who rolls.
+  const setup = draw("up", { phase: "setup", source: { kind: "selection", tokenIds: ["near", "mover"] }, states: {} });
+  assert.ok(buttonAt(setup, "Roll 2 saves") > 0, "a selection reaches every floor of its scene");
+  const notice = (sceneId: string) => renderToStaticMarkup(createElement(OpenGroupSave, { page, tokens: viewOf(sceneId).tokens, scenes: viewOf(sceneId).scenes, onOpen() {} }));
+  assert.match(notice("up"), /: ready to apply\./);
+  assert.match(notice("s1"), /: 1 waiting\./);
+});
+
 test("a row that was on Skip as the others rolled gets its own roll, ask, bonus or total once the Skip is off (LP117-13)", () => {
   const view = room({
     monsters: { wolf: customMonster("wolf") },
@@ -577,7 +608,8 @@ test("a reopened No save page applies to the creatures its first Apply named, ne
   const ui = captureRolls(page, repointed, reopen);
   assert.match(drawPage(page), /aria-label="What they roll"/);
   assert.doesNotMatch(drawPage(page, [], "open", reopen), /aria-label="What they roll"/, "the reopened page keeps its test, which Start over changes");
-  const apply = ui.controls.find((control) => typeof control.children === "string" && control.children.startsWith("Apply:"));
+  // The button counts nobody, as the plan does.
+  const apply = ui.controls.find((control) => control.children === "Nothing to apply");
   assert.ok(apply?.onClick, JSON.stringify(ui.controls.map((control) => control.children)));
   apply.onClick(PRESS);
   // The token now stands for Mira, so its row's first creature is gone and nothing goes out. Before, the row was read again

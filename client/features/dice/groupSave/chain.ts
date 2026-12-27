@@ -346,10 +346,10 @@ function rowOf(page: Page, holder: string): RowBase | undefined {
   return page.rows.find((r) => r.holder === holder);
 }
 
-/** The words of the roll button: "Roll 4 saves and ask 2 players". */
-export function rollWords(page: Page): string {
+/** The words of the roll button: "Roll 4 saves and ask 2 players". `away` holds the creatures the page does not reach (plan.ts awayWords). */
+export function rollWords(page: Page, away: ReadonlySet<string> = new Set()): string {
   if (page.test.kind === "none") return "No roll";
-  const ways = page.rows.map((r) => stateOf(page, r)).filter((s) => s.mark !== "skip");
+  const ways = page.rows.filter((r) => !away.has(r.holder)).map((r) => stateOf(page, r)).filter((s) => s.mark !== "skip");
   const server = ways.filter((s) => s.way === "server").length;
   const ask = ways.filter((s) => s.way === "ask").length;
   const noun = page.test.kind === "save" ? "save" : "check";
@@ -372,9 +372,10 @@ export type ServerRoll = { holder: string; target: ActorTarget; bonus: number; s
  * in one tag and every request at once, 50 targets a request, after
  * checking the room's open requests leave room for them all. `taken` holds
  * the panel choices for this invocation. Ordinary taps consume them before
- * this step. Menu picks read them without consuming them.
+ * this step. Menu picks read them without consuming them. The rows of the
+ * creatures in `away` freeze with the others and roll nothing.
  */
-export function roll(page: Page, input: { rows: RowBase[]; server: readonly ServerRoll[]; tag: string; requestIds: () => string; openRequests: number; taken: readonly AdvantageSource[]; at: string; override?: RollModeOverride }): Step {
+export function roll(page: Page, input: { rows: RowBase[]; away?: ReadonlySet<string>; server: readonly ServerRoll[]; tag: string; requestIds: () => string; openRequests: number; taken: readonly AdvantageSource[]; at: string; override?: RollModeOverride }): Step {
   if (page.phase !== "setup") return { page, send: [] };
   const { rollNow: _now, ...rest } = page;
   const read: Page = { ...rest, rows: input.rows };
@@ -384,7 +385,7 @@ export function roll(page: Page, input: { rows: RowBase[]; server: readonly Serv
   if (page.test.kind === "none") return { page: next, send: [] };
   const envelopePage = invocationPage(page, input.override);
   const test = page.test;
-  const live = input.rows.filter((r) => stateOf(next, r).mark !== "skip");
+  const live = input.rows.filter((r) => stateOf(next, r).mark !== "skip" && !input.away?.has(r.holder));
   const asked = live.filter((r) => stateOf(next, r).way === "ask" && r.askRef).sort(byCreature((r) => r.askRef!));
   const requestsNeeded = Math.ceil(asked.length / LIMITS.rollTargets);
   const room = LIMITS.openRollsPerRoom - input.openRequests;

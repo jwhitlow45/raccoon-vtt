@@ -57,7 +57,7 @@ const { PRESS_AGAIN_MS } = await import("../../../lib/pressAgain.ts");
 const { RoomProvider } = await import("../../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../../state/scope.ts");
 const { creatureKey } = await import("../options.ts");
-const { askAnswered, chooseForAll, mark, newPage, pickWay, roll, rollAgain, setAmount, settleTag, stateOf, syncRequests, withState } = await import("./chain.ts");
+const { askAnswered, chooseForAll, mark, newPage, pickWay, roll, rollAgain, rollWords, setAmount, settleTag, stateOf, syncRequests, withState } = await import("./chain.ts");
 const { readSaveDraft, writeSaveDraft } = await import("./draftStorage.ts");
 const { captureChoices, draftOf, restoreChoices } = await import("./reopen.ts");
 const { askAgain, rerollSaves } = await import("./reroll.ts");
@@ -624,6 +624,17 @@ test("in any order of presses, picks, marks, abilities, creatures and reloads, e
   }
   assert.ok(seen.rolled > 500 && seen.included > 100, JSON.stringify(seen));
 }));
+
+test("a creature the page does not reach freezes with the others and is neither counted nor rolled for", () => {
+  const { page } = setup(["w1", "w2", "thorn"], DEX);
+  const away = new Set(["token:w2", "character:thorn"]);
+  assert.equal(rollWords(page), "Roll 2 saves and ask 1 player");
+  assert.equal(rollWords(page, away), "Roll 1 save");
+  const sent = roll(page, { ...input(page.rows, page), away });
+  assert.deepEqual(sent.send.map((c) => (c.kind === "dice" ? c.rolls.map((x) => only(x.creature!)) : c.kind)), [["w1"]]);
+  assert.equal(sent.page.rows.length, 3);
+  assert.deepEqual(sent.page.rows.filter((x) => neverRolled(stateOf(sent.page, x))).map((x) => x.holder).sort(), [...away].sort(), "each rolls or is asked once it is back");
+});
 
 test("the words beside a name are the bonus, and the way only where the list does not say it", () => {
   const s = (over: Partial<RowState>): RowState => ({ way: "server", ...over });
