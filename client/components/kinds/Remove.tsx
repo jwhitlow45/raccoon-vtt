@@ -10,7 +10,7 @@ import { ActionRow } from "./ActionRow.tsx";
 import { Leave } from "./Actions.tsx";
 import { aboutOf, asked, asQuestion, opensStep } from "./asking.ts";
 import { Press, Sign, type Busy, type Face, type OwnProps, type Why } from "./Press.tsx";
-import { lossSign, SIGNS, type LossSign, type RemoveSign } from "./signs.ts";
+import { lossSign, SIGNS, type LossSign } from "./signs.ts";
 import { useAsking } from "./useAsking.ts";
 
 /** How a Remove asks. One that asks in its own place says what it is about, and the others leave that to the question they open. */
@@ -37,7 +37,7 @@ type Way = { asks?: "again"; about: string } | { asks: "step" | "undo"; about?: 
  *
  * `line` is a line of a popover that lists what a tool can do, as an Act's.
  */
-export function Remove(props: Omit<OwnProps, "onClick"> & Busy & { children: string; sign?: RemoveSign; onRemove(): void } & Way & ({ alone?: boolean; quiet?: undefined; line?: undefined } | { alone?: undefined; quiet: true; line?: undefined } | { alone?: undefined; quiet?: undefined; line: true })) {
+export function Remove(props: Omit<OwnProps, "onClick"> & Busy & { children: string; sign?: LossSign; onRemove(): void } & Way & ({ alone?: boolean; quiet?: undefined; line?: undefined } | { alone?: undefined; quiet: true; line?: undefined } | { alone?: undefined; quiet?: undefined; line: true })) {
   const { children, sign = "bin", asks = "again", about, alone, quiet, line, busy, busyWords, onRemove, onBlur, onKeyDown, ref, ...rest } = props;
   const again = asks === "again";
   const button = useRef<HTMLButtonElement>(null);
@@ -51,7 +51,7 @@ export function Remove(props: Omit<OwnProps, "onClick"> & Busy & { children: str
 
   const words = asks === "step" ? opensStep(children) : children;
   const name = rest["aria-label"] ?? children;
-  const before = <Sign name={SIGNS[sign]} />;
+  const before = <Sign name={lossSign(sign)} />;
   const own: Face = { before, words };
   const question: Face = { before, words: asQuestion(children) };
   return (
@@ -60,12 +60,12 @@ export function Remove(props: Omit<OwnProps, "onClick"> & Busy & { children: str
       ref={button}
       kind={line ? "removeLine" : alone ? "removeIcon" : quiet ? "removeQuiet" : "remove"}
       line={line}
-      edges={quiet ? { start: SIGNS[sign] } : undefined}
+      edges={quiet ? { start: lossSign(sign) } : undefined}
       state={armed ? "armed" : "rest"}
       face={armed ? question : own}
       // The question's room is kept from the start, so the armed button is the same size.
       others={again ? [own, question] : undefined}
-      alone={alone ? { icon: armed ? SIGNS.check : SIGNS[sign], name: armed ? asQuestion(name) : asks === "step" ? opensStep(name) : name } : undefined}
+      alone={alone ? { icon: armed ? SIGNS.check : lossSign(sign), name: armed ? asQuestion(name) : asks === "step" ? opensStep(name) : name } : undefined}
       aria-label={rest["aria-label"] === undefined ? undefined : armed ? asQuestion(name) : name}
       busy={busy}
       busyWords={busyWords}

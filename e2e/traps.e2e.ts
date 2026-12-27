@@ -524,6 +524,35 @@ describe("raccoon-vtt traps", { timeout: 600_000 }, () => {
     await dismissRedoToasts(dm, dmSocket, linesBefore[1]!);
   });
 
+  test("sp-1. at 1440 x 900, Start over's question comes whole into view above the page's foot, and a press on the lower edge of its red answer starts the save over and applies nothing (LP116-4)", async () => {
+    const page = dm.getByRole("tabpanel", { name: "Dice" });
+    const linesBefore = [state(patSocket)?.log.length ?? 0, state(dmSocket)?.log.length ?? 0];
+    await dm.setViewportSize({ width: 1440, height: 900 });
+    try {
+      await ops.step("undo");
+      await page.getByText(OUTCOME_UNDONE, { exact: true }).waitFor();
+      const apply = page.getByRole("button", { name: /^Apply: / });
+      await page.getByRole("button", { name: "Start over…", exact: true }).click();
+      const question = page.getByRole("group", { name: "Start over? This replaces these save results." });
+      const answer = question.getByRole("button", { name: "Start over", exact: true });
+      await answer.waitFor();
+      await pressSettled();
+      const [red, foot] = [await rectOf(answer), await rectOf(apply)];
+      assert.ok(red.bottom <= foot.top, `the red answer ends at ${red.bottom} px and Apply starts at ${foot.top} px`);
+      await shots.take(dm, "sp-1-start-over");
+      await dm.mouse.click((red.left + red.right) / 2, red.bottom - 2);
+      await page.getByRole("button", { name: "Ask 1 player and roll damage", exact: true }).waitFor();
+      assert.equal(thornHp(), HP, "the press applied the save");
+      await page.getByRole("button", { name: "Discard", exact: true }).click();
+      await ops.step("redo");
+      await waitFor("the occurrence settled again", () => !trap(dmSocket)?.rig?.due || null);
+      await dismissRedoToasts(pat, patSocket, linesBefore[0]!);
+      await dismissRedoToasts(dm, dmSocket, linesBefore[1]!);
+    } finally {
+      await dm.setViewportSize(DESKTOP);
+    }
+  });
+
   test("tr-5. the DM marks the pit found in its pane, and Pat's map shows it by name, never its rig", async () => {
     await pickTool(dm, "Trap");
     await tapCell(dm, BOUNDS, { x: 7, y: 5 });

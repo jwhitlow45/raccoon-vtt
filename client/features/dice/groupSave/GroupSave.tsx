@@ -266,6 +266,11 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   // This component outlives its page, so neither question goes on to the next one's.
   const [confirmDiscard, setConfirmDiscard] = useArmed(page.id);
   const [confirmStartOver, setConfirmStartOver] = useArmed(page.id);
+  const startOverStep = useRef<HTMLDivElement>(null);
+  // The question comes at the page's end, under its foot, which would take a press meant for the red answer. The page's scroll padding holds it clear of the foot (kinds/ActionRow.tsx Foot).
+  useEffect(() => {
+    if (confirmStartOver) void startOverStep.current?.scrollIntoView({ block: "nearest" });
+  }, [confirmStartOver]);
   const [seenOpen, setSeenOpen] = useState(false);
   const [picking, setPicking] = useState(false);
   const [outcomeOpen, setOutcomeOpen] = useState(page.phase === "setup");
@@ -914,15 +919,17 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
               </Act>
             ) : undefined}
             away={(
-              <Remove asks="step" aria-expanded={confirmStartOver} onRemove={() => setConfirmStartOver(true)}>
+              <Remove asks="step" sign="over" aria-expanded={confirmStartOver} onRemove={() => setConfirmStartOver(true)}>
                 Start over
               </Remove>
             )}
           />
           {confirmStartOver ? (
-            <RemoveStep about={discardAbout(page)} lost="Start over? This replaces these save results." leave="Keep this save" onLeave={() => setConfirmStartOver(false)} onRemove={startOver}>
-              Start over
-            </RemoveStep>
+            <div ref={startOverStep}>
+              <RemoveStep about={discardAbout(page)} sign="over" lost="Start over? This replaces these save results." leave="Keep this save" onLeave={() => setConfirmStartOver(false)} onRemove={startOver}>
+                Start over
+              </RemoveStep>
+            </div>
           ) : null}
         </>
       ) : null}

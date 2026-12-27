@@ -91,13 +91,14 @@ export type RemoveSign = "bin" | "door" | "key" | "link" | "flag" | "dead" | "se
 /**
  * What else stands before the red answer to a question that costs something
  * and deletes nothing by its name: `lower` for a level that goes down,
- * `earlier` for what goes back to how it was, and `starts` for what starts
- * without what would have kept it safe. None is a sign of a kind's own, so a
+ * `earlier` for what goes back to how it was, `over` for what begins again
+ * from nothing, and `starts` for what starts without what would have kept it
+ * safe. None is a sign of a kind's own, so a
  * control that is about the same thing may wear it too.
  */
-const LOSSES = { lower: "arrowDown", earlier: "undo", starts: "play" } as const satisfies Record<string, OwnIcon>;
+const LOSSES = { lower: "arrowDown", earlier: "undo", over: "retry", starts: "play" } as const satisfies Record<string, OwnIcon>;
 
-/** What the red answer to a question may wear. */
+/** What the red answer to a question may wear, and the control that asks it. */
 export type LossSign = RemoveSign | keyof typeof LOSSES;
 
 export function lossSign(sign: LossSign): IconName {
