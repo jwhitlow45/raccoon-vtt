@@ -59,7 +59,7 @@ import {
   headerRowMin,
   REST_UNDER_TOP,
   topStays,
-  fadeCovers,
+  fadeHeight,
   keySpot,
   spotWords,
   WINDOW_FOLD_BELOW,
@@ -1967,17 +1967,23 @@ describe("Scroll for more and the HP rows", () => {
   /** The field with Damage, and both rows, on a short card: under its 61 px, the line with the HP and a gap. */
   const field = { top: 97, bottom: 141 };
   const both = { top: 97, bottom: 189 };
+  const FADE = { fade: 48, least: 24 };
 
   test("844 x 390 in a fight, a card of 213 px: it stands clear of the field, and gives way to both rows once a number is typed", () => {
-    assert.equal(fadeCovers(field, { room: 211, fade: 48 }), false);
-    assert.equal(fadeCovers(both, { room: 211, fade: 48 }), true);
+    assert.equal(fadeHeight(field, { room: 211, ...FADE }), 48);
+    assert.equal(fadeHeight(both, { room: 211, ...FADE }), 0);
   });
 
-  test("it gives way to the field on a card too short for both, and comes back once the rows are clear of it or scrolled away", () => {
-    assert.equal(fadeCovers(field, { room: 188, fade: 48 }), true);
-    assert.equal(fadeCovers(field, { room: 189, fade: 48 }), false);
-    assert.equal(fadeCovers({ top: 200, bottom: 244 }, { room: 200, fade: 48 }), false, "rows under the card's foot are not in view");
-    assert.equal(fadeCovers({ top: -60, bottom: 32 }, { room: 211, fade: 48 }), false);
+  test("1280 x 720 at 130% under a request card, a card of 183 px: it stands lower, in the 41 px the field leaves, so a row cut there says that more follows (LP4-F2)", () => {
+    assert.equal(fadeHeight({ top: 97, bottom: 140.6 }, { room: 181.6, ...FADE }), 41);
+  });
+
+  test("it gives way to the field on a card too short for its line, and comes back once the rows are clear of it or scrolled away", () => {
+    assert.equal(fadeHeight(field, { room: 164, ...FADE }), 0);
+    assert.equal(fadeHeight(field, { room: 165, ...FADE }), 24);
+    assert.equal(fadeHeight(field, { room: 189, ...FADE }), 48);
+    assert.equal(fadeHeight({ top: 200, bottom: 244 }, { room: 200, ...FADE }), 48, "rows under the card's foot are not in view");
+    assert.equal(fadeHeight({ top: -60, bottom: 32 }, { room: 211, ...FADE }), 48);
   });
 });
 

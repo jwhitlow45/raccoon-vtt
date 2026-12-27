@@ -459,13 +459,17 @@ export function topStays(was: boolean, card: { scrolled: number; top: number; ro
 }
 
 /**
- * Whether the fade of "Scroll for more" would lie over HP rows someone is
- * about to press, all in the card's own px from its top. It stays away
- * then, since a button under it can't be read. A short card has no more
- * room than that, and the row its foot cuts says as well that more follows.
+ * How tall the fade of "Scroll for more" may stand over a card's foot, all
+ * in the card's own px from its top. It keeps off the HP rows someone is
+ * about to press, since a button under it can't be read: under them it
+ * takes the room they leave, down to its line alone (`least`), and with
+ * less than that it stays away, as 0. There the foot cuts the HP rows or
+ * what stands right under them.
  */
-export function fadeCovers(rows: { top: number; bottom: number }, card: { room: number; fade: number }): boolean {
-  return rows.top < card.room && rows.bottom > card.room - card.fade;
+export function fadeHeight(rows: { top: number; bottom: number }, card: { room: number; fade: number; least: number }): number {
+  if (rows.top >= card.room) return card.fade;
+  const under = Math.min(card.fade, Math.floor(card.room - rows.bottom));
+  return under >= card.least ? under : 0;
 }
 
 /** The header's menu, and its gap. */

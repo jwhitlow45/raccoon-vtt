@@ -20,7 +20,7 @@ import { ACCENT_FILL } from "../components/looks.ts";
 import { Help } from "../components/Panel.tsx";
 import { inPopoverBox } from "../components/Popover.tsx";
 import { usePressInPlace } from "../components/pressInPlace.ts";
-import { SCROLL_FADE_ATTR, SCROLL_FOR_MORE_PX, ScrollForMore } from "../components/ScrollForMore.tsx";
+import { SCROLL_FADE_ATTR, SCROLL_FOR_MORE_PX, SCROLL_LINE_PX, ScrollForMore } from "../components/ScrollForMore.tsx";
 import { useSwapGuard } from "../components/swapGuard.ts";
 import { Term } from "../components/Term.tsx";
 import { useTooltip } from "../components/Tooltip.tsx";
@@ -108,7 +108,7 @@ import { fightAhead, placeFreelySlot } from "../state/store.ts";
 import { barKeysSlot } from "../state/shortcuts.ts";
 import { allOfKindText, sameKind } from "../state/selection.ts";
 import { sheetOpen } from "../state/types.ts";
-import { anchoredSpot, arrowStep, barDockSlot, barChrome, clampMove, clearShift, DEFAULT_SPOT, expandedRoom, expandOffered, freeArea, handleCorner, hangBox, hasSize, headerLayout, heldOrOpenMode, heldPlace, isDefaultSpot, keySize, keySpot, laneLeft, limitMet, NO_SIZE, placeBar, releaseSize, releaseSpot, fadeCovers, RESET_WORDS, RESIZE_BAND, resizeBox, resizeLimits, REST_HEIGHT, REST_TIGHT, WAYS_ROW, rowsGoOver, sizeWords, toastFootSlot, spotWords, stripSqueezed, writeSize, writeSpot, type BarFacts, type BarMode, type BarSize, type Box, type Corner, type HeaderLayout, type HeaderSummary, type ResizeLimits, type ResizePart, type RestState, type Spot, topStays, NOTE_INSET, REST_UNDER_TOP } from "./barDock.ts";
+import { anchoredSpot, arrowStep, barDockSlot, barChrome, clampMove, clearShift, DEFAULT_SPOT, expandedRoom, expandOffered, freeArea, handleCorner, hangBox, hasSize, headerLayout, heldOrOpenMode, heldPlace, isDefaultSpot, keySize, keySpot, laneLeft, limitMet, NO_SIZE, placeBar, releaseSize, releaseSpot, fadeHeight, RESET_WORDS, RESIZE_BAND, resizeBox, resizeLimits, REST_HEIGHT, REST_TIGHT, WAYS_ROW, rowsGoOver, sizeWords, toastFootSlot, spotWords, stripSqueezed, writeSize, writeSpot, type BarFacts, type BarMode, type BarSize, type Box, type Corner, type HeaderLayout, type HeaderSummary, type ResizeLimits, type ResizePart, type RestState, type Spot, topStays, NOTE_INSET, REST_UNDER_TOP } from "./barDock.ts";
 import { OPENER_ROW_ATTR, SecondPress, showListWithOpener } from "./openerRow.ts";
 import { barButtons, barShort, CLIMB_ICON, END_TURN_STACKED, isCompanion, moreHolds, type BarButtonId, groupRestButtons, restButtons, headHoldsConditionsAlone, headHoldsCrit, restHeadButtons, restStatus, waysForm, cardWaysForm, type WaysForm, type EntryStatus, type RestFit, type RestStatus } from "./barButtons.ts";
 import { CARD_GAP, CardMenu, CardMore, CardWays, HIDE_OR_SHOW } from "./CardParts.tsx";
@@ -1705,9 +1705,9 @@ type Drag = { kind: "move" | ResizePart; pointerId: number; el: HTMLElement; x: 
  *
  * It scrolls inside when its content outgrows its room, with a "Scroll
  * for more" fade at the bottom while anything is hidden, so Duplicate or
- * Delete never sit out of view without a hint. The fade gives way to the HP
- * rows (barDock.ts fadeCovers), and once a number is typed the card shows
- * every button that takes it. While it docks or is
+ * Delete never sit out of view without a hint. The fade keeps off the HP
+ * rows, lower where they leave it less room (barDock.ts fadeHeight), and
+ * once a number is typed the card shows every button that takes it. While it docks or is
  * expanded its header sticks to the top, so the handle and Close never
  * scroll away. The resting strip draws no fade, and its scrolling form's
  * header scrolls with it, Scroll for more in Expand's place.
@@ -1799,8 +1799,8 @@ function BarFrame(props: {
   const [typed, setTyped] = useState(false);
   const typedNow = useRef(typed);
   typedNow.current = typed;
-  /** The fade would lie over an HP row that takes a press. */
-  const [overRows, setOverRows] = useState(false);
+  /** How tall the fade may stand without lying over an HP row that takes a press, or 0. */
+  const [fade, setFade] = useState(SCROLL_FOR_MORE_PX);
   const [status, setStatus] = useState("");
   const statusSeq = useRef(0);
   const handleDescription = useId();
@@ -1865,7 +1865,7 @@ function BarFrame(props: {
     const header = content.querySelector<HTMLElement>(`[${STICKY_HEADER_ATTR}]`);
     // The fade is the scroller's last child where it draws, a zero-height row whose one child is the drawn fade.
     const last = scroller.lastElementChild;
-    const fade = cut && last instanceof HTMLElement && last.hasAttribute(SCROLL_FADE_ATTR) ? (last.firstElementChild as HTMLElement | null) : null;
+    const drawnFade = cut && last instanceof HTMLElement && last.hasAttribute(SCROLL_FADE_ATTR) ? (last.firstElementChild as HTMLElement | null) : null;
     const headerHeight = header?.offsetHeight ?? 0;
     const top = content.querySelector<HTMLElement>(`[${CARD_TOP_ATTR}]`);
     const pinned = top?.getAttribute(CARD_TOP_ATTR) === "stays";
@@ -1874,15 +1874,15 @@ function BarFrame(props: {
     setStays((was) => topStays(was, { scrolled: scroller.scrollTop, top: headerHeight + topHeight, room: scroller.clientHeight }));
     const above = headerHeight + (pinned ? top.offsetHeight : 0);
     const opener = content.querySelector<HTMLElement>(`[${OPENER_ROW_ATTR}]`)?.offsetHeight ?? 0;
-    const next = { header: headerHeight, top: above, row: scroller.clientHeight - above - opener >= REST_UNDER_TOP ? opener : 0, bottom: fade?.offsetHeight ?? 0 };
+    const next = { header: headerHeight, top: above, row: scroller.clientHeight - above - opener >= REST_UNDER_TOP ? opener : 0, bottom: drawnFade?.offsetHeight ?? 0 };
     setPad((prev) => (prev.header === next.header && prev.top === next.top && prev.row === next.row && prev.bottom === next.bottom ? prev : next));
     // The buttons under the field take nothing until it holds something, so till then the fade keeps off the field's own row alone.
     const rows = content.querySelector<HTMLElement>("[data-hp-rows]");
     const pressed = typedNow.current ? rows : rows?.firstElementChild;
-    if (!pressed) return setOverRows(false);
+    if (!pressed) return setFade(SCROLL_FOR_MORE_PX);
     const [box, own] = [scroller.getBoundingClientRect(), pressed.getBoundingClientRect()];
     const by = effectiveZoom(scroller, box.width);
-    setOverRows(fadeCovers({ top: (own.top - box.top) / by, bottom: (own.bottom - box.top) / by }, { room: scroller.clientHeight, fade: SCROLL_FOR_MORE_PX }));
+    setFade(fadeHeight({ top: (own.top - box.top) / by, bottom: (own.bottom - box.top) / by }, { room: scroller.clientHeight, fade: SCROLL_FOR_MORE_PX, least: SCROLL_LINE_PX }));
   };
   // One wrapper holds every section, so a section that opens after the bar does (the conditions drawer, death saves) resizes it too.
   useLayoutEffect(() => {
@@ -1908,9 +1908,9 @@ function BarFrame(props: {
   lastMode.current = placed.mode;
   const { free, mode, resizable } = placed;
   // Over the keyboard the room is the field's: no "Scroll for more" lies over it or what goes with it.
-  const fades = clipped && !overRows && !(mode === "span" && restState === "rest") && !(typingHere && typing !== null);
+  const fades = clipped && fade > 0 && !(mode === "span" && restState === "rest") && !(typingHere && typing !== null);
   // The fade's height, once it shows or goes, what the top covers, once it stays or scrolls, and the HP rows the fade keeps off.
-  useLayoutEffect(measure, [fades, stays, typed]);
+  useLayoutEffect(measure, [fades, fade, stays, typed]);
   useLayoutEffect(() => {
     if (typing === null) setOverBars(false);
     // Once the scroll padding has dropped the fade that went, as bodyHoldsField reads it.
@@ -2351,7 +2351,7 @@ function BarFrame(props: {
             {props.children}
           </div>
         </FrameContext.Provider>
-        {fades ? <ScrollForMore /> : null}
+        {fades ? <ScrollForMore height={fade} /> : null}
       </div>
       {resizable && !folded ? (
         <>
