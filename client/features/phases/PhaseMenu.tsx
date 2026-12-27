@@ -20,7 +20,7 @@ export function PhaseMenu() {
   return (
     <label style={{ flex: "none", display: "flex", alignItems: "center", gap: theme.space(2), fontSize: theme.font.small, color: theme.color.textMuted }}>
       Phase
-      <div style={{ maxWidth: 200 }}>
+      <span style={{ maxWidth: 200 }}>
         <ChooseLong
           tight
           aria-label="Map phase"
@@ -37,7 +37,7 @@ export function PhaseMenu() {
             </option>
           ))}
         </ChooseLong>
-      </div>
+      </span>
     </label>
   );
 }

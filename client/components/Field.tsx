@@ -103,12 +103,12 @@ export function Input(props: InputHTMLAttributes<HTMLInputElement> & { ref?: Ref
   );
 }
 
-/** A native select in the field look. Native, since it is the best picker on a phone, and `color-scheme` draws its menu dark. */
+/** A native select in the field look. Native, since it is the best picker on a phone, and `color-scheme` draws its menu dark. It is pressed and not typed in, so it has the hand of every other choice. */
 export function Select(props: SelectHTMLAttributes<HTMLSelectElement> & { ref?: Ref<HTMLSelectElement>; error?: boolean } & Searchable) {
   const { error, style, search, ...rest } = props;
   const describedBy = useRowHint(props["aria-describedby"]);
   const disabled = useHeld(props.disabled);
-  return <select aria-invalid={error ? true : undefined} data-search={search} {...rest} disabled={disabled} aria-describedby={describedBy} style={{ ...fieldStyle({ error, disabled }), ...style }} />;
+  return <select aria-invalid={error ? true : undefined} data-search={search} {...rest} disabled={disabled} aria-describedby={describedBy} style={{ ...fieldStyle({ error, disabled }), cursor: disabled ? "default" : "pointer", ...style }} />;
 }
 
 /** A text area in the field look, growing from three lines. */

@@ -677,6 +677,14 @@ test("a long choice in the top bar has a chip's narrow sides", () => {
   assert.match(html(h(ChooseLong, { "aria-label": "Map phase" })), /padding:0 12px/);
 });
 
+test("a long choice shows the hand as every choice does, and none while it is off", () => {
+  for (const own of [{ "aria-label": "Map phase" }, { label: "Map phase" }]) {
+    assert.match(html(h(ChooseLong, own)), /<select[^>]*cursor:pointer/);
+    assert.match(html(h(ChooseLong, { ...own, disabled: true })), /<select[^>]*cursor:default/);
+    assert.match(html(h(Held, { held: true, children: h(ChooseLong, own) })), /<select[^>]*cursor:default/);
+  }
+});
+
 describe("a control that a long press opens a menu on", () => {
   const CALM = /-webkit-touch-callout:none;-webkit-user-select:none;user-select:none/;
   test("keeps a finger that holds it from selecting its words, on every kind and in any state", () => {
