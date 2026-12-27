@@ -95,6 +95,16 @@ async function tapTwice(page: Page, control: Locator, spot?: { x: number; y: num
   return { ...at, was };
 }
 
+/** Scrolls a sheet until a control stands at a height of the screen again, as it did before a question scrolled the sheet. */
+async function backTo(control: Locator, y: number): Promise<void> {
+  await control.evaluate((el, top) => {
+    type El = { parentElement: El | null; scrollTop: number; scrollHeight: number; clientHeight: number; offsetHeight: number; getBoundingClientRect(): { top: number; height: number } };
+    let box = (el as unknown as El).parentElement;
+    while (box && box.scrollHeight <= box.clientHeight + 1) box = box.parentElement;
+    if (box) box.scrollTop += (((el as unknown as El).getBoundingClientRect().top - top) * box.offsetHeight) / box.getBoundingClientRect().height;
+  }, y);
+}
+
 async function atSize(scale: number, scheme: "dark" | "light" = "dark"): Promise<void> {
   await dm.evaluate(([s, t]) => (localStorage.setItem("rvtt.uiScale", s!), localStorage.setItem("rvtt.theme", t!)), [String(scale), scheme]);
 }
@@ -352,14 +362,25 @@ describe("the room's screens in the new controls", { timeout: 900_000 }, () => {
     await sheet.getByRole("button", { name: /^Manage Ana/ }).tap();
     const actions = sheet.getByRole("group", { name: "Manage Ana" });
     const remove = actions.getByRole("button", { name: "Remove…", exact: true });
-    const finger = await tapTwice(dm, remove);
     const deed = actions.getByRole("button", { name: "Remove", exact: true });
+    const keep = actions.getByRole("button", { name: "Cancel", exact: true });
+    const pressed = await tapTwice(dm, remove);
     await deed.waitFor();
     assert.ok(players().includes("Ana"), "a double tap removed Ana");
-    assert.ok(apart(await boxOf(deed, "Remove"), finger.was), "Remove lies where Remove… was tapped");
     assert.ok(await startsInView(deed), "the question before Remove opened out of view");
     await shots.take(dm, "controls-room-remove-member");
-    await actions.getByRole("button", { name: "Cancel", exact: true }).tap();
+    const deedCame = await boxOf(deed, "Remove");
+    // This question is taller than the sheet at this size, as Delete room's below may be.
+    if (!apart(deedCame, pressed.was)) {
+      await keep.tap();
+      await deed.waitFor({ state: "detached" });
+      await backTo(remove, pressed.was.y);
+      const at = await tapTwice(dm, remove, shared(deedCame, pressed.was));
+      assert.ok(players().includes("Ana"), "a double tap removed Ana with the red button under the finger");
+      const under = await boxOf(deed, "Remove");
+      assert.ok(holds(under, at), `the red button came up at ${JSON.stringify(under)}, clear of the tap at ${JSON.stringify(at)}, so the second tap tried nothing`);
+    }
+    await keep.tap();
     await deed.waitFor({ state: "detached" });
 
     const devices = sheet.getByRole("list", { name: "DM devices" }).getByRole("listitem");
@@ -403,6 +424,12 @@ describe("the room's screens in the new controls", { timeout: 900_000 }, () => {
     await atSize(1);
     try {
       await openMembers();
+      await sheet.getByRole("button", { name: /^Manage Ana/ }).tap();
+      const from = await tapTwice(dm, remove);
+      await deed.waitFor();
+      assert.ok(players().includes("Ana"), "a double tap removed Ana in a tall window");
+      assert.ok(apart(await boxOf(deed, "Remove"), from.was), "Remove lies where Remove… was tapped");
+      await keep.tap();
       await name.fill(run.roomName);
       const finger = await tapTwice(dm, opener);
       await roomStands("in a tall window");
