@@ -80,7 +80,7 @@ One pure function, `optionsArrangement` in a new `client/pages/optionsLayout.ts`
 1. **On a short sideways layout** (wider than tall and under 500 px tall), it tries, in order:
    - **merged**: the row stands in the toolbar's row, right of the role's whole toolbar (5.1), left of Panels.
    - **pair**: the same, beside only Select and the last tool used (5.2), and only where a row of its own would leave the map under `PAIR_MAP_FLOOR`, 166 px between the bars. That is the map the pair itself leaves at 844 x 390 at 130%, the shortest phone of the sweep that takes it.
-   The first whose room is at least the role's floor wins: `MERGE_MIN`, 268 px, for a player, `MERGE_MIN_DM`, 301 px, for the DM.
+   The first whose room is at least the role's floor wins: `MERGE_MIN`, 272 px, for a player, `MERGE_MIN_DM`, 301 px, for the DM.
 2. **Otherwise**, or where neither leaves that much:
    - **floating** on a wide layout: the row floats above the toolbar.
    - **stacked** on the phone layout: the row spans the map's width on top of the toolbar.
@@ -93,7 +93,7 @@ where `divider` is 5 when a divider stands among the buttons (1 px and its 4 px 
 
 In the stacked arrangement the room is `M − L − R − 16`. Floating, it is `min(640, M − L − R − 16) − 18`, the row's widest box less its padding and border.
 
-Why a floor and not the tool's own need: the arrangement then depends only on the screen, the interface size, the role, whether Draw shows for a player, and the side panel. Picking a tool never changes the arrangement, so no button moves under the finger that picked it (in the pair, the second button shows the new tool in the same place). The handoff's floor was 240. `MERGE_MIN` is 268: the widest player tool's priority-1 controls in their compact forms with ⋯ beside them, which is Draw's, as the kit draws it (its tool chip 83.5 px at "Eraser" in Inter, keeping its words, 6.2, the color chip 64, the stroke's bar 64, two 4 px gaps, and ⋯ with its gap 48: 267.5). `optionsLayout.test.ts` derives it from the kit's chip and the theme. The floor was 256 until the build review measured the chips as drawn. A player's merged room between the two now takes the pair, as at 844 x 390 at 115% (merged 260, the pair 428). So every player tool's priority-1 controls fit, and the merged and pair arrangements always hold them inline (section 9 checks each, 14 tests it). No worked row of 4.3 moves between 240 and 268. A player meets a narrower room only in the stacked rows of 320 x 568 and 480 x 320 at 130% (230 and 259 px), where Draw's stroke chip waits in ⋯ (13.1). A DM's tools hold theirs in every pair room a phone gives (301 px and up), with one exception listed in 13.1. So the DM's floor is `MERGE_MIN_DM`, 301: some sideways Android phones would merge a DM's whole toolbar in less (283 px at 800 x 360, where the builder's walls and doors sent its edge chip behind ⋯), and the DM takes the pair there, or the stacked row where the pair has less still (568 x 320 at 115%). The DM's narrower stacked rooms send a priority-1 control to ⋯ where they must, by the fit's own rule (6.3).
+Why a floor and not the tool's own need: the arrangement then depends only on the screen, the interface size, the role, whether Draw shows for a player, and the side panel. Picking a tool never changes the arrangement, so no button moves under the finger that picked it (in the pair, the second button shows the new tool in the same place). The handoff's floor was 240. `MERGE_MIN` is 272: the widest set of controls a player's tool never sends to ⋯, in their compact forms with ⋯ beside them, which is Area's while an area is placed from a creature (From's square 44, the shape's glyph 60, Cancel's cross 44, Place 63.2, three 4 px gaps, and ⋯ with its gap 48: 271.2). It was 268, for Draw's settings (its tool chip 83.5 px at "Eraser" in Inter, keeping its words, 6.2, the color chip 64, the stroke's bar 64: 267.5), until Cancel joined what never waits (6.3). `optionsLayout.test.ts` derives it from the kit's chip and the theme. The floor was 256 until the build review measured the chips as drawn. A player's merged room between the two now takes the pair, as at 844 x 390 at 115% (merged 260, the pair 428). So every player tool's priority-1 controls fit, and the merged and pair arrangements always hold them inline (section 9 checks each, 14 tests it). No worked row of 4.3 moves between 240 and 272. A player meets a narrower room only in the stacked rows of 320 x 568 and 480 x 320 at 130% (230 and 259 px), where Draw's stroke chip waits in ⋯ (13.1). A DM's tools hold theirs in every pair room a phone gives (301 px and up), with one exception listed in 13.1. So the DM's floor is `MERGE_MIN_DM`, 301: some sideways Android phones would merge a DM's whole toolbar in less (283 px at 800 x 360, where the builder's walls and doors sent its edge chip behind ⋯), and the DM takes the pair there, or the stacked row where the pair has less still (568 x 320 at 115%). The DM's narrower stacked rooms send a priority-1 control to ⋯ where they must, by the fit's own rule (6.3).
 
 ### 4.2 Each arrangement's shape
 
@@ -171,7 +171,7 @@ Unchanged: every key picks its tool directly, a setup tool behind Setup and any 
 Each tool's `Options` becomes a list of **slots**, drawn by one kit component (`OptionsStrip` in `features/measure/controls.tsx`), plus the tool's line (section 8). A slot is one control:
 
 - an id, unique in the tool, and a display order (its place in the list).
-- a priority, 1 (highest) to 9.
+- a priority, 1 (highest) to 9, or above those the two of what ends a task (6.3).
 - its kind: button, primary, pressed toggle, danger, confirm, value chip, segmented choice, swatches, stepper, text field or plain text.
 - its full form, and an optional compact form (6.2).
 - its home when it does not fit the row: ⋯ by default, or a value chip's popover (Area's Size and Spell, 9.3).
@@ -179,7 +179,7 @@ Each tool's `Options` becomes a list of **slots**, drawn by one kit component (`
 - whether it shows now (a condition on role and state, as each control has today).
 - a group name for ⋯ ("More area options", "Reminders").
 
-A text field is **flexible**: it fits at its minimum width (96 px, about nine characters at 16 px) and takes whatever room the row has left after the fit, up to its width today (170 px for the spell search, 200 for Draw's text, 160 for a label). A hint too long for the width it got gives way to a short one ("Text" for "Text on the map"), never to a cut one, and never keeps a control out of the row. Multi-select's words are flexible the same way (9.1).
+A text field is **flexible**: it fits at its minimum width (96 px, about nine characters at 16 px) and takes whatever room the row has left after the fit, up to its width today (170 px for the spell search, 200 for Draw's text, 160 for a label). A hint too long for the width it got gives way to a short one ("Text" for "Text on the map"), never to a cut one, and never keeps a control out of the row. Draw's text field shrinks further, to 72 px, before its Cancel would leave the row. Multi-select's words are flexible the same way (9.1).
 
 The row draws its inline slots in display order with 4 px between them, then ⋯ when anything waits for it. The groups that today name parts of a bar ("Drawing", "Text", "Shape") do not survive in the row, since the fit splits them: the row is the toolbar named "<tool> options", and every control keeps its own name. Segmented choices, swatches and steppers keep their own groups.
 
@@ -202,7 +202,7 @@ The row draws its inline slots in display order with 4 px between them, then ⋯
 
 1. **Without ⋯ first**, for a tool with no content always in ⋯. If every slot fits the room in its full form with its gaps, every slot is inline and there is no ⋯. If not, the slots with a compact form take it one at a time, the lowest priority first and, among equal priorities, the last in display order, until they all fit. If they all fit, the row has no ⋯. So a DM's Ruler at 374 px shows its kept rulers' chip in its short words rather than a ⋯ holding it. (This was first worked at 343 px. With Inter and the icons the visual pass gave Shared and Clear, the row there measures 351 px even in its short words, so the chip waits behind ⋯ at 343, by step 2.)
 2. **With ⋯.** Otherwise, from the full forms again, 48 px are kept for ⋯ and its gap. Pinned slots go inline first. Then the others, highest priority first and in display order among equal priorities: each goes inline if its full form fits what is left, else it waits. A smaller slot later in the order may still fit after a larger one waited.
-3. If a priority-1 slot waits, the slots with a compact form take it one at a time, in the order of step 1, and step 2 runs again, until every priority-1 slot is inline or no compact form is left. A waiting slot of priority 2 to 9 never makes another slot compact. A task's Cancel stands between the two (`CANCEL`, 1.5): it goes inline after the priority-1 slots, and others take their compact forms for it as well, unless it waits even so.
+3. If a priority-1 slot waits, the slots with a compact form take it one at a time, in the order of step 1, and step 2 runs again, until every priority-1 slot is inline or no compact form is left. A waiting slot of priority 2 to 9 never makes another slot compact. What ends a task comes before all of them: its solid button (`FINISH`, 0.5), then its Cancel (`CANCEL`, 0.75), so neither waits in ⋯ in any room (D-261226-692). Cancel's compact form is the cross with "Cancel" as its name, and by the order of step 1 it gives up its word last. Where not even the compact forms all fit, a slot that yields waits before the others of its priority: Area's From, while an area is placed.
 4. Every slot still waiting goes to its home, priority 1 included. This is the outcome where even the priority-1 controls do not fit: they lead the ⋯ popover, the primary first. Section 13.1 lists where it happens, and none is a player's tool on a sideways phone.
 5. Then, from what is left, in this order: a value chip that hosts a waiting slot's value takes its wider form if it fits (Area's shape chip reads "Sphere 20 ft" while Size is in its popover, 9.3). A waiting slot whose compact form fits what is left comes back into the row in that form, highest priority first, so a chip shows its glyph alone rather than wait behind ⋯ where the row holds the glyph. A slot in its compact form whose full one fits after all takes it, highest priority first. Chips in their words form gain their glyph, one at a time, highest priority first and in display order among equals, while it fits. A flexible field grows into the rest. Adding a glyph never moves a control into ⋯, and a chip's width with its glyph is as stable as without it (its widest words and the glyph), so a pick in its popover never changes whether the glyph shows.
 
@@ -330,7 +330,7 @@ Amended by the wrapped line (`client/features/measure/controls.tsx` `OptionsLine
 
 ## 9. Every control's home
 
-Code wins over the handoff's list throughout. Priorities run 1 to 9. "⋯" in the priority column means always in ⋯. "Compact" gives the compact form. A slot's home is ⋯ unless the table names a chip. A control's name, role, tooltip, condition and default are today's, cited, unless the table says otherwise. Every button and toggle keeps its fixed name, and every key and Tab stop stays: the toolbar keeps its keys, and every control stays a Tab stop in the row or in its popover.
+Code wins over the handoff's list throughout. Priorities run 1 to 9, with Finish and Cancel above them (6.3). "⋯" in the priority column means always in ⋯. "Compact" gives the compact form. A slot's home is ⋯ unless the table names a chip. A control's name, role, tooltip, condition and default are today's, cited, unless the table says otherwise. Every button and toggle keeps its fixed name, and every key and Tab stop stays: the toolbar keeps its keys, and every control stays a Tab stop in the row or in its popover.
 
 **The task rule.** While a tool has a task in progress (Draw's text or polygon, Fog's polygon corners, a builder room's corners, a stamp selected, Pin or Add token holding something to place), the task's controls take priority 1 or 2, and the tool's standing settings (its modes, shapes, terrains, colors, Undo and Redo) drop by 3. Draw's text field also comes first in the display order. What ends a task stands last in every tool, before ⋯: Cancel, then the primary.
 
@@ -382,8 +382,8 @@ The More toggle and its store flag (`areas/store.ts:34`) go: its row is the tool
 | Size | Stepper, 5 to 1,000 ft | 3 | the shape popover |
 | Spell | Field, flexible | 5 | the shape popover |
 | Preview shared | Words with a small switch | 4 | ⋯ |
-| Cancel | Button | 1.5 | ⋯ |
-| Place | Primary | 1 | ⋯ |
+| Cancel | Button, compact: a cross | Cancel | |
+| Place | Primary | Finish | |
 | More area options: Rotation snap, Aim up or down, Width, Height, Point on, Cube reaches, Elevation, Includes caster (or "Includes Goblin"), Moves with token, Caster (pick toggle), No caster, Reminders (Enters, Starts turn, Ends turn, Once a turn), Color, DM only | Today's controls, in today's order and conditions (`AreaOptions.tsx:292-352`) | ⋯ | |
 
 **A placed area picked.** Line: today's reading.
@@ -416,9 +416,9 @@ Line: today's hint by drawing tool, muted.
 | Clear mine | Danger | 6 | |
 | Clear all (DM) | Two-tap danger, armed 3 s, as today (`:419-436`) | ⋯ | |
 
-**Text entry** (a tap in Text mode, task): Text field (flexible, focused as today) 1, the full row's slots 3 lower, then Cancel 1.5 and Add (primary) 1.
+**Text entry** (a tap in Text mode, task): Text field (flexible, focused as today) 1, the full row's slots 3 lower, then Cancel (priority Cancel) and Add (primary, Finish).
 
-**Polygon in progress** (task): the full row's slots 3 lower, then Undo corner 2, Cancel 1.5 and Finish (primary) 1.
+**Polygon in progress** (task): the full row's slots 3 lower, then Undo corner 2, Cancel (priority Cancel) and Finish (primary, Finish).
 
 **Eraser only** (a player not allowed to draw, `:341-355`): Undo 1, Clear mine 1. Line: today's hint.
 
@@ -461,7 +461,7 @@ A compact form's name is its visible words, and its tooltip the full sentence, b
 | Monster… | Button | 2 | |
 | Character… | Button | 3 | |
 
-**Something chosen** (task). Line: "Tap the map to place 3 Goblins." Cancel 1. The tool's raw buttons and unnamed groups become kit slots (an adjacent cleanup that comes with the conversion).
+**Something chosen** (task). Line: "Tap the map to place 3 Goblins." Cancel (priority Cancel). The tool's raw buttons and unnamed groups become kit slots (an adjacent cleanup that comes with the conversion).
 
 ### 9.8 Pin (`pins/PinTool.tsx:119-154`)
 
@@ -469,7 +469,7 @@ A compact form's name is its visible words, and its tooltip the full sentence, b
 
 **A pin's pane open.** Line: today's hint. No row.
 
-**Pinning a journal page** (task). Line: today's reading. Cancel 1.
+**Pinning a journal page** (task). Line: today's reading. Cancel (priority Cancel).
 
 ### 9.9 Map builder (`builder/Options.tsx`, `heights/HeightOptions.tsx`, `lights/LightOptions.tsx`, `stamps/StampOptions.tsx`)
 
@@ -485,8 +485,8 @@ Line: each mode's hint and the builder's notes in the warning tone, as today. Al
 | Rectangle room: Terrain | Chip | 1 | the swatch |
 | Shape room: Terrain | Chip | 1 | the swatch |
 | Shape room: Undo corner | Button | 2 | |
-| Shape room: Cancel (with corners) | Button | 1.5 | |
-| Shape room: Close room (a task while it has corners) | Primary, disabled under 3 corners as today | 1 while it has corners, else 2 | |
+| Shape room: Cancel (with corners) | Button | Cancel | a cross |
+| Shape room: Close room (a task while it has corners) | Primary, disabled under 3 corners as today | Finish while it has corners, else 2 | |
 | Erase: Brush size | Stepper, as the Brush's | 2 | |
 | Walls/doors: Edge: Wall | Chip, six rows (Wall, Door, Secret door, Window, No wall, Remove) | 1 | |
 | Walls/doors: Secret door: Hidden, Found (Secret door) | Segmented | 2 | chip |
@@ -874,7 +874,7 @@ New `e2e/options.e2e.ts`, on E2E_PORT plus 15 (plus 12 to 14 went to other build
    - `data-rvtt-arrangement` equals 4.3's.
    - The row's controls stand on one line, and the row neither scrolls nor overflows (`scrollWidth <= clientWidth`).
    - Every slot of the state is reachable: inline and whole in reach (`wholeInReach`, nothing scrolled), or in ⋯ or its home popover, which opens with one tap, where it is whole in reach once the popover scrolls to it.
-   - Every priority-1 slot is inline in the merged and pair arrangements, and for a player in every room at or over the floor: always for a player, and for the DM except the height stepper where 9.9 says.
+   - What ends a task, its solid button and its Cancel, is inline in every room. Every priority-1 slot is inline in the merged and pair arrangements, and for a player in every room at or over the floor: always for a player, and for the DM except the height stepper where 9.9 says.
    - The same checks at rooms just over the floor on phones the sizes above do not hold: a player at 844 x 390 at 115% (the pair) and 568 x 320 at 85% (merged, 276), a DM at 800 x 360 at 100% and 915 x 412 at 115% (stacked, under the DM's floor) and 740 x 360 at 85% (merged, 354).
    - The line stands above the row (or the toolbar), inside the map, and when cut its tap shows the whole text.
    - The map's height between the bars equals 13.1's, with no row height in the merged and pair arrangements.
