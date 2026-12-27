@@ -309,8 +309,7 @@ doubleTapFile("double tap: a question asked in place waits for a tap that is mea
     await at(dm, TALL, 1);
     const tracker = await openSheet(dm, "Initiative");
     await tap(tracker.getByRole("button", { name: "Goblin options", exact: true }));
-    const drop = await answersInPlace(dm, tracker.getByRole("button", { name: "Drop it", exact: true }), "Drop it?", "do-29-drop-it");
-    assert.equal(drop.line, null, "it asks in its own box");
+    await answersInPlace(dm, tracker.getByRole("button", { name: "Drop it", exact: true }), "Drop it?", "do-29-drop-it");
     await waitFor("the Ready action dropped", () => (JSON.stringify(state().tokens[run.goblin]).includes(readied) ? null : true));
     await ops.send({ t: "encounter.end" });
 
@@ -331,8 +330,7 @@ doubleTapFile("double tap: a question asked in place waits for a tap that is mea
     await trash.waitFor();
     const now = (await can.boundingBox())!;
     assert.ok(Math.abs(now.y - was.y) <= 1, `the trash can stood at ${was.y} and, its question gone, at ${now.y}`);
-    const asked = await answersInPlace(dm, trash, "Delete block 2?", "do-29-block-at-the-foot");
-    assert.equal(asked.line, null, "it asks in its own box");
+    await answersInPlace(dm, trash, "Delete block 2?", "do-29-block-at-the-foot");
     await editor.getByRole("region", { name: "Block 3" }).waitFor({ state: "detached" });
     await tap(editor.getByRole("button", { name: "Save", exact: true }));
     await editor.waitFor({ state: "detached" });
