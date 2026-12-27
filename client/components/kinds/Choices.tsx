@@ -6,7 +6,7 @@ import { useHeld } from "../Held.tsx";
 import { Icon } from "../Icon.tsx";
 import { useMeasuring } from "../measuring.ts";
 import { addsWords, useTooltip } from "../Tooltip.tsx";
-import { CHOICE_SIDES, widthOf } from "./choiceLine.ts";
+import { shareOf } from "./choiceLine.ts";
 import { EFFECT_LOOKS, framed, lookless, LOOKS, PARTS, viewLook, wear } from "./look.ts";
 import { Words, type OwnProps, type Why } from "./Press.tsx";
 import { signHang, SIGNS, type OwnIcon } from "./signs.ts";
@@ -231,49 +231,6 @@ function Option<V extends string | number>(props: { choice: Choice<V>; group: st
 
 /** An equal part of the room that is left beside its own words. */
 const ON_A_LINE: CSSProperties = { flex: "1 1 auto", minWidth: 0, paddingInline: theme.space(1) };
-
-/** How many share a line when not all can, from the most to the fewest. */
-const PER_LINE: Readonly<Record<number, readonly number[]>> = { 4: [2, 1], 6: [3, 2, 1] };
-
-/** The same for five, by how many share the line of each. */
-const FIVE: readonly (readonly number[])[] = [
-  [3, 3, 3, 2, 2],
-  [2, 2, 2, 2, 1],
-  [1, 1, 1, 1, 1],
-];
-
-/**
- * An equal share of the row, or of a shorter one when the row can't hold
- * every choice in one line. Below the width all need together, the basis
- * turns from nothing into more than the row, so the choices wrap all at
- * once, and `maxWidth` says how many share a line. It lets go of each count
- * in the same way below the width that count needs.
- *
- * Before that each takes the width of its own words, so one long name among
- * short ones ("Hex columns", or "Temp HP" beside "Set") costs no lines. Five
- * share more than one line unevenly (`FIVE`), so the last never stands alone
- * under four.
- */
-function shareOf<V extends string | number>(choices: readonly Choice<V>[], own: Choice<V>): CSSProperties {
-  const count = choices.length;
-  const sides = CHOICE_SIDES + (choices.some((c) => c.icon) ? theme.icon.sm + theme.space(2) : 0);
-  const room = (letters: number) => `max(${theme.touch}px, ${letters}ch + ${sides}px)`;
-  const wide = (c: Choice<V>) => (c.alone ? 0 : widthOf(c.label));
-  const each = room(Math.max(...choices.map(wide)));
-  // Each count but the last holds until its own line is too narrow for it.
-  const shares = (PER_LINE[count] ?? [1]).map((n, i, all) => (i === 0 ? `${100 / n}%` : `min(${100 / n}%, (${all[i - 1]} * ${each} - 100%) * 999)`));
-  const ownWords = choices.map((c) => room(wide(c))).join(" + ");
-  const basis = `min(${room(wide(own))}, (${count} * ${each} - 100%) * 999), (${ownWords} - 100%) * 999`;
-  if (count === 5) {
-    const five = FIVE.map((lines, i) => {
-      const share = `${100 / lines[choices.indexOf(own)]!}%`;
-      // The first holds from where all five leave their one line.
-      return i === 0 ? share : `min(${share}, (${FIVE[i - 1]![0]} * ${each} - 100%) * 999)`;
-    });
-    return { flex: `1 1 max(0px, ${basis})`, minWidth: 0, maxWidth: `max((100% - (${ownWords})) * 999, ${five.join(", ")})` };
-  }
-  return { flex: `1 1 max(0px, ${basis})`, minWidth: 0, maxWidth: `max(${shares.join(", ")})` };
-}
 
 /**
  * Puts one of many in or out: a filter, a person. A pill, with a check when
