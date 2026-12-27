@@ -141,6 +141,7 @@ const OWN_LOOK: readonly Listed[] = [
   { file: "client/pages/SplitBar.tsx", owner: "SplitBar", tag: "div", why: "An edge that a drag or the arrow keys move." },
   { file: "client/pages/SplitBar.tsx", owner: "SplitBar", tag: "button", why: "The name of the panel under the bar, which opens the list of panels. It wears the look of the side panel's names." },
   { file: "client/pages/ToastParts.tsx", owner: "ToastNote", tag: "button", why: "The whole note can be pressed, and it says where it leads." },
+  { file: "client/panels/LogPanel.tsx", owner: "EntryRow", tag: "button", why: "\"Edited\" in a line of small text, where the box of an Open would be too large. It wears the look of a quiet act with the Open arrow." },
   { file: "client/panels/LogPanel.tsx", owner: "WaitingLine", tag: "button", why: "The line of messages that wait, in the words of the log." },
   { file: "client/panels/MembersPanel.tsx", owner: "MembersPanel", tag: "Row", why: "A list row that holds a person's name and what can be done." },
 ];
@@ -154,7 +155,6 @@ const TO_MOVE: readonly Listed[] = [
   { file: "client/features/display/DisplayRoom.tsx", owner: "AnimatedMapsRow", tag: "MenuButton", why: "The TV's menu draws acts, choices and switches in one old look, and two of them change their words instead of being a switch." },
   { file: "client/features/display/DisplayRoom.tsx", owner: "SoundRow", tag: "MenuButton", why: "The TV's menu draws acts, choices and switches in one old look, and two of them change their words instead of being a switch." },
   { file: "client/features/display/DisplayRoom.tsx", owner: "MenuButton", tag: "button", why: "The button that the TV's menu is made of." },
-  { file: "client/panels/LogPanel.tsx", owner: "EntryRow", tag: "button", why: "\"Edited\" shows the earlier words under the message, and nothing says that it can be pressed." },
 ];
 
 const scan = scanControlSites(clientSources(REPO_ROOT, FOLDERS));

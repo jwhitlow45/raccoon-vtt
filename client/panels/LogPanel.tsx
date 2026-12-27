@@ -7,6 +7,7 @@ import { MAX_CHAT, type ClientOp } from "#shared/protocol.ts";
 import { Empty } from "../components/Empty.tsx";
 import { Icon } from "../components/Icon.tsx";
 import { Act, ActionRow, Acts, ChooseLong, Leave, Line, Main, Remove, TurnOnInBar, TypeAlone } from "../components/kinds/index.ts";
+import { wear } from "../components/kinds/look.ts";
 import { usePressGuard } from "../components/rowsInPlace.ts";
 import { stickyPaneFoot } from "../components/Sheet.tsx";
 import {
@@ -771,6 +772,7 @@ function EntryRow(props: EntryRowProps) {
   const reply = props.canReply && whisper && from !== undefined && from.id !== me;
   const alone = mark?.alone ?? false;
   const editedName = mark ? buttons?.edited : undefined;
+  const { style: quiet, ...quietMarks } = wear("actQuiet");
   return (
     <li
       ref={rowRef}
@@ -802,7 +804,7 @@ function EntryRow(props: EntryRowProps) {
         {editedName || reply || buttons?.edit ? (
           <div style={{ flex: "1 0 auto", display: "flex", alignItems: "center", gap: theme.space(2) }}>
             {editedName ? (
-              <button type="button" aria-label={editedName} aria-expanded={earlier} aria-controls={earlier ? earlierId : undefined} data-edited="" onClick={() => setEarlier((on) => !on)} style={{ ...WORDS_ALONE, ...ROW_ACT, color: theme.color.textMuted, fontSize: theme.font.small }}>
+              <button type="button" {...quietMarks} aria-label={editedName} aria-expanded={earlier} aria-controls={earlier ? earlierId : undefined} data-edited="" onClick={() => setEarlier((on) => !on)} style={{ ...quiet, ...ROW_ACT, display: "inline-flex", alignItems: "center", gap: theme.space(1), paddingInline: 0, color: theme.color.textMuted, fontSize: theme.font.small }}>
                 Edited
                 <Icon name={earlier ? "chevronUp" : "chevronDown"} size="sm" />
               </button>
@@ -843,9 +845,10 @@ const ROW_END: CSSProperties = { ...ROW_ACT, marginInlineStart: "auto" };
 
 /**
  * Two controls here are drawn by hand. "Edited" stands in a line of small
- * text, where the box of an Open would be larger than what it is about. The
- * way to a waiting whisper must stay one line high, since the room it needs
- * is known before it is drawn (WAITING_LINE), and so cuts a long name.
+ * text, where the box of an Open would be larger than what it is about, so
+ * it wears a quiet act's look with the arrow of an Open. The way to a
+ * waiting whisper must stay one line high, since the room it needs is known
+ * before it is drawn (WAITING_LINE), and so cuts a long name.
  */
 const WORDS_ALONE: CSSProperties = { display: "inline-flex", alignItems: "center", gap: theme.space(1), minWidth: theme.touch, minHeight: theme.touch, padding: 0, border: "none", borderRadius: theme.radius.sm, background: "transparent", color: theme.color.text, font: "inherit", textAlign: "start", cursor: "pointer" };
 
