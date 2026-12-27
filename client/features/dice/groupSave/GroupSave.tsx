@@ -12,7 +12,9 @@ import { DamageSummary } from "../DamageSummary.tsx";
 import { damageSummary, type DamageSummaryLines } from "../damageSummaryLines.ts";
 import { Held } from "../../../components/Held.tsx";
 import { aboutOf, Act, ActionRow, Add, ChooseLong, ChooseOne, FillIn, Fold, Foot, Go, Leave, Line, Main, Open, Pill, Remove, RemoveStep, Step, TickBox, TurnOn, TypeAlone } from "../../../components/kinds/index.ts";
+import { Menu } from "../../../components/Menu.tsx";
 import { Notice } from "../../../components/Notice.tsx";
+import { Popover, usePopover } from "../../../components/Popover.tsx";
 import { ProficiencyLabel } from "../../../components/ProficiencyMark.tsx";
 import { useBoardFontEpoch } from "../../../canvas/boardFont.ts";
 import { measureWords } from "../../../canvas/measureText.ts";
@@ -37,6 +39,7 @@ import { useDicePanel, useRollPresses, type PanelRoll } from "../useDicePanel.ts
 import { useDiceView } from "../useDiceView.ts";
 import { applySlot } from "../apply.ts";
 import { askFor, askOutcome, choicesOf, damagedBy, damageRollKey, type SaveAsk } from "./landings.ts";
+import { viewportBound } from "../../sound/music/parts.tsx";
 import { SrdLoadFailed } from "../../monsters/SrdLoadFailed.tsx";
 import { useReceipt, type ReceiptState } from "../useReceipt.ts";
 import { useRollBlocked } from "../useRollOption.ts";
@@ -83,7 +86,7 @@ import {
 } from "./chain.ts";
 import { parseParts } from "./outcome.ts";
 import { amountsOf, applyWaits, applyWords, buildPlan, damageTo, NOTHING_TO_APPLY, openSaveState, pageBound, rowOutcome, rowWords, SETTLE_WORDS } from "./plan.ts";
-import { countWords, creatureCount, distinctCreatures, d20Of, groupRows, rowBonus, type GroupTest, type Mark, type RowBase, type RowState, type Way } from "./rows.ts";
+import { countWords, creatureCount, distinctCreatures, d20Of, groupRows, listRows, listWay, rowBonus, type GroupTest, type Mark, type RowBase, type RowState, type Way } from "./rows.ts";
 import { useGroupSave, useGroupSaveStore } from "./store.ts";
 import { actionFill, areaFill, casterActions } from "./fills.ts";
 import { castFill } from "../cast/castStart.ts";
@@ -127,6 +130,11 @@ export function RowDamageField(props: { name: string; value: number | string | u
  */
 
 const WAY_WORDS: Record<Way, string> = { fails: "Fails", ask: "Ask", server: "Server", type: "Type" };
+/** The choice over the list, "Monsters roll" (rows.ts listRows). */
+const LIST_WAYS: { value: Way; label: string }[] = [
+  { value: "server", label: WAY_WORDS.server },
+  { value: "type", label: WAY_WORDS.type },
+];
 
 /** The bonus the DM types for a row with no stat block that rolls on the server (rows.ts rowBonus). */
 function RowBonusField(props: { name: string; value: number | undefined; onChange(bonus: number | undefined): void }) {
@@ -155,6 +163,18 @@ function RowBonusField(props: { name: string; value: number | undefined; onChang
       <span style={{ fontSize: theme.font.small, color: typed?.ok === false ? theme.color.dangerText : theme.color.textMuted }}>{typed?.ok === false ? typed.error : "No stat block: type its bonus."}</span>
     </div>
   );
+}
+
+/**
+ * What stands beside a creature's name before the roll: its bonus, and its
+ * way where the choice over the list does not say it. `list` is that choice,
+ * or null for a row it does not answer for.
+ */
+export function setupWords(row: Pick<RowBase, "bonus">, s: Pick<RowState, "way" | "mark" | "typedBonus">, list: Way | null): string {
+  const bonus = row.bonus !== null ? signedText(row.bonus) : s.way !== "server" ? null : s.typedBonus !== undefined ? d20Text(s.typedBonus) : "d20";
+  // A creature that takes no part rolls no way.
+  const own = s.way !== list && s.mark !== "skip" ? WAY_WORDS[s.way] : null;
+  return [bonus, own].filter((words) => words !== null).join(", ");
 }
 
 /** The server way's words: "Server +5", and for a creature with no stat block "Server d20", then "Server d20+3" once a bonus is typed. */
@@ -719,24 +739,50 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   // Dice in the Damage field roll with the saves, in one press (docs/design/design-v1-qol.md 3, Q8). A damage line already rolled, or brought by a player's ask, stays.
   const withDamage = page.phase === "setup" && page.damage === null && groupDamageInvocation(page, view).rolls.length > 0;
   const setupWords = withDamage ? withDamageWords(rollWords(shown)) : rollWords(shown);
+  const rolls = page.phase === "setup" && page.test.kind !== "none";
+  const listed = rolls ? listRows(rows) : [];
+  const listHolders = new Set(listed.map((r) => r.holder));
+  // Until the stat blocks are here a goblin reads as one with none, so the choice waits rather than turn as they come.
+  const listLoads = loading && listed.some((r) => r.bonus === null);
+  const everyWay = listed.length > 0 && !listLoads ? listWay(listed.map((r) => stateOf(shown, r))) : null;
+  // A row with one way has no dots, and leaves their room, so that every row's buttons stand under each other.
+  const anyDots = rolls && rows.some((r) => r.ways.length > 1);
   const nobody = rows.length === 0 ? "Select the creatures it hits, or place an area from it." : undefined;
   const rowList = (
     <div role="group" aria-label="Creatures" style={{ display: "grid", gap: theme.space(1) }}>
-      {/* The count takes the line's spare room. Where the two boxes do not fit beside it they go under it as a pair, so neither stands alone under the other. */}
-      <div style={{ display: "flex", alignItems: "center", gap: theme.space(2), flexWrap: "wrap" }}>
-        <span style={{ fontWeight: theme.weight.strong, flex: "999 1 0%", fontVariantNumeric: "tabular-nums" }}>{page.phase === "setup" && page.test.kind !== "none" ? creatureCount(rows.length) : count}</span>
-        <Line>
-          <Act why={nobody} onClick={() => update(rows.reduce((p, r) => (stateOf(p, r).mark === "skip" && r.skip ? p : mark(p, r.holder, "fail")), { ...pageRef.current, rows } as Page))}>All fail</Act>
-          <Act why={nobody} onClick={() => update(rows.reduce((p, r) => (stateOf(p, r).mark === "skip" && r.skip ? p : mark(p, r.holder, "pass")), { ...pageRef.current, rows } as Page))}>All pass</Act>
-        </Line>
+      <div style={{ display: "grid", gap: theme.space(2) }}>
+        {/* The count takes the line's spare room. Where the two boxes do not fit beside it they go under it as a pair, so neither stands alone under the other. */}
+        <div style={{ display: "flex", alignItems: "center", gap: theme.space(2), flexWrap: "wrap" }}>
+          <span style={{ fontWeight: theme.weight.strong, flex: "999 1 0%", fontVariantNumeric: "tabular-nums" }}>{rolls ? creatureCount(rows.length) : count}</span>
+          <Line>
+            <Act why={nobody} onClick={() => update(rows.reduce((p, r) => (stateOf(p, r).mark === "skip" && r.skip ? p : mark(p, r.holder, "fail")), { ...pageRef.current, rows } as Page))}>All fail</Act>
+            <Act why={nobody} onClick={() => update(rows.reduce((p, r) => (stateOf(p, r).mark === "skip" && r.skip ? p : mark(p, r.holder, "pass")), { ...pageRef.current, rows } as Page))}>All pass</Act>
+          </Line>
+        </div>
+        {tooMany ? <Note tone="error">At most 100 creatures in one group save.</Note> : null}
+        {listed.length > 0 ? (
+          <FieldRow label="Monsters roll">
+            <ChooseOne<Way>
+              label="Monsters roll"
+              value={everyWay}
+              choices={LIST_WAYS}
+              disabled={listLoads}
+              onChange={(way) => {
+                const current = pageRef.current;
+                editRow({ ...current, states: { ...current.states, ...Object.fromEntries(listed.map((r) => [r.holder, { ...stateOf(current, r), way }])) } });
+              }}
+            />
+          </FieldRow>
+        ) : null}
       </div>
-      {tooMany ? <Note tone="error">At most 100 creatures in one group save.</Note> : null}
       {rows.map((row) => (
         <GroupRow
           key={row.holder}
           page={shown}
           source={rowSources.get(row.holder)!}
           row={row}
+          list={listHolders.has(row.holder) ? everyWay : null}
+          dots={anyDots}
           level={dice && marksTest(pageTest) ? creatureProficiency(dice, row.target, pageTest) : undefined}
           outcome={outcomes.get(row.holder)!}
           loading={loading && row.bonus === null}
@@ -1144,18 +1190,46 @@ function entryName(view: RoomState, entry: { tokenId?: string; characterId?: str
   return "A creature";
 }
 
+/** The dots with their share of the row, for a row that has none. */
+const DOTS_ROOM = 32;
+
 /** The px of its line that a row's name keeps before the line wraps. */
 const NAME_ROOM = 72;
 
+/** One creature's own way, for the few that roll otherwise than the choice over the list says. */
+function RowWays(props: { row: RowBase; state: RowState; onPick(way: Way): void }) {
+  const { row, state } = props;
+  const popover = usePopover({ kind: "menu" });
+  const label = `How ${row.name} rolls`;
+  return (
+    <>
+      <Open {...popover.anchorProps} open={popover.open} sign="dots">
+        {label}
+      </Open>
+      <Popover handle={popover} side="below" flip bound={viewportBound}>
+        <Menu
+          label={label}
+          sections={[{ key: "ways", items: row.ways.map((way) => ({ id: way, title: way === "server" ? serverWords(row, state) : WAY_WORDS[way], checked: state.way === way })) }]}
+          onPick={(id) => props.onPick(id as Way)}
+        />
+      </Popover>
+    </>
+  );
+}
+
 /**
- * One row (5.2, 5.4, 5.8): its name and amount on the first line, its
- * Fail, Pass and Skip, then its details: its total and dice, its way, its
- * outcome in words, and the switches only it needs.
+ * One row (5.2, 5.4, 5.8): its name with what it rolls or its amount, its
+ * Fail, Pass and Skip and the dots that hold its own way, then its details:
+ * its total and dice, its outcome in words, and the switches only it needs.
  */
 function GroupRow(props: {
   page: Page;
   source: string;
   row: RowBase;
+  /** The way the choice over the list has, or null for a row it does not answer for. */
+  list: Way | null;
+  /** Some row of the list has the dots, so one without leaves their room. */
+  dots: boolean;
   outcome: ReturnType<typeof rowOutcome>;
   /** Its stat block is still loading, so how it rolls is not known yet. */
   loading: boolean;
@@ -1204,6 +1278,7 @@ function GroupRow(props: {
   const returned = s.answer?.dice ?? s.rolled;
   const secret = receipt?.state === "committed" && receipt.lines.some((line) => line.data?.type === "dice" && line.data.to === "dm");
   const how = words.how;
+  const rolls = setup && page.test.kind !== "none";
   const text = how ?? (s.way === "server" ? serverWords(row, s) : WAY_WORDS[s.way]);
   const effective = returned ? informativeRollMode({ ...returned, mode: undefined, cancelled: undefined }, secret && !page.secret) : "";
   // A page with No save has no roll, so it is in setup until Apply: its rows' amounts open there too.
@@ -1214,35 +1289,37 @@ function GroupRow(props: {
   return (
     <div style={{ display: "grid", gap: theme.space(1), padding: `${theme.space(1)}px 0`, borderTop: `${theme.line.border}px solid ${theme.color.border}` }}>
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: theme.space(2), rowGap: theme.space(1) }}>
-        <span style={{ fontSize: theme.font.input, fontWeight: theme.weight.strong, minWidth: nameRoom, flex: `999 1 ${nameRoom}px`, overflowWrap: "anywhere" }}>{props.level ? <ProficiencyLabel level={props.level}>{row.name}</ProficiencyLabel> : row.name}</span>
+        <span style={{ fontSize: theme.font.input, fontWeight: theme.weight.strong, minWidth: nameRoom, flex: `999 1 ${nameRoom}px`, overflowWrap: "anywhere" }}>
+          {props.level ? <ProficiencyLabel level={props.level}>{row.name}</ProficiencyLabel> : row.name}
+          {rolls ? (
+            // One piece, so that a way never stands on a line apart from its bonus.
+            <>
+              {" "}
+              <span style={{ display: "inline-block", fontSize: theme.font.small, fontWeight: theme.weight.regular, color: theme.color.textMuted }}>{props.loading ? "Loading" : setupWords(row, s, props.list)}</span>
+            </>
+          ) : null}
+        </span>
         {takes ? (
           <Open open={editing} aria-label={`${row.name}'s damage, ${outcome.amount}${s.amount !== undefined ? ", typed" : ""}. Change it`} onClick={() => setEditing((e) => !e)}>
             {String(outcome.amount)}
           </Open>
-        ) : (
+        ) : rolls ? null : (
           // Room for three digits from the start, so an amount that comes moves nothing.
           <span style={{ fontVariantNumeric: "tabular-nums", minWidth: "3ch", textAlign: "right" }}>{s.gone ? "Gone" : outcome.amount > 0 ? outcome.amount : ""}</span>
         )}
         {/* The name takes the room of a line they share, and at 72 px the three still fit beside a three-digit amount in a computer's side panel (327 px). Where they do not fit, the line under it is theirs whole. */}
-        <div style={{ flex: "1 1 auto" }}>
-          <ChooseOne<Mark> label={`${row.name}: fail, pass or skip`} value={markValue} choices={MARKS} disabled={waits} onChange={(m) => props.onChange(mark(page, row.holder, m))} onClear={() => props.onChange(mark(page, row.holder, null))} />
+        <div style={{ flex: "1 1 auto", display: "flex", alignItems: "center", gap: theme.space(1) }} data-line="">
+          <div style={{ flex: "1 1 auto" }}>
+            <ChooseOne<Mark> label={`${row.name}: fail, pass or skip`} value={markValue} choices={MARKS} disabled={waits} onChange={(m) => props.onChange(mark(page, row.holder, m))} onClear={() => props.onChange(mark(page, row.holder, null))} />
+          </div>
+          {rolls && row.ways.length > 1 && !props.loading ? <RowWays row={row} state={s} onPick={(way) => set({ way })} /> : props.dots ? <span style={{ width: DOTS_ROOM, flex: "none" }} /> : null}
         </div>
       </div>
       {takes && editing ? (
         <RowDamageField name={row.name} value={s.amount} computed={outcome.computed} summary={outcome.summary} onChange={(value) => props.onChange(setAmount(page, row.holder, value))} />
       ) : null}
-      {setup && props.loading ? (
-        <span style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>Loading</span>
-      ) : setup && row.ways.length > 1 ? (
-        <>
-          <ChooseOne<Way>
-            label={`How ${row.name} rolls`}
-            value={s.way}
-            choices={row.ways.map((w) => ({ value: w, label: w === "server" ? serverWords(row, s) : WAY_WORDS[w] }))}
-            onChange={(way) => set({ way })}
-          />
-          {s.way === "server" && row.bonus === null ? <RowBonusField name={row.name} value={s.typedBonus} onChange={(typedBonus) => set({ typedBonus })} /> : null}
-        </>
+      {setup ? (
+        rolls && s.way === "server" && row.bonus === null && !props.loading ? <RowBonusField name={row.name} value={s.typedBonus} onChange={(typedBonus) => set({ typedBonus })} /> : null
       ) : (
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(1) }}>
           <RollResultLine text={text} suffix={effective ? `, ${effective}` : ""} style={{ fontSize: theme.font.small, color: theme.color.textMuted }} />

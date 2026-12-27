@@ -7,7 +7,7 @@ import { loadSrdRolls } from "#shared/srd/rolls.ts";
 import { actor, character, effect, room, token } from "#shared/testutil.ts";
 import type { DiceView } from "../creature.ts";
 import { newPage, roll, type ServerRoll } from "./chain.ts";
-import { countWords, creatureCount, groupRows, rowBonus, rowResult, type RowState } from "./rows.ts";
+import { countWords, creatureCount, groupRows, listRows, listWay, rowBonus, rowResult, type RowState } from "./rows.ts";
 
 /** A group save's rows and their results (docs/design/design-v1-roll-options.md 5.2 and 5.3). */
 
@@ -106,5 +106,25 @@ describe("a row's result", () => {
     assert.equal(creatureCount(1), "1 creature");
     assert.equal(creatureCount(3), "3 creatures");
     assert.equal(creatureCount(0), "0 creatures");
+  });
+});
+
+describe("the choice over the list", () => {
+  test("answers for those nobody is asked for and no condition fails, and for a creature with no stat block only where no other is", () => {
+    const rows = groupRows(dice(), ["g1", "g2", "g3", "cart", "bree1", "owl"], { kind: "save", ability: "dex" }, false, new Map());
+    const known = listRows(rows).map((r) => r.holder);
+    assert.deepEqual(known, ["token:g1", "token:g3"]);
+    const stranger = { ...rows.find((r) => r.holder === "token:g1")!, holder: "token:x", bonus: null, ways: ["type" as const, "server" as const] };
+    assert.deepEqual(listRows([...rows, stranger]).map((r) => r.holder), known);
+    assert.deepEqual(listRows([stranger]), [stranger]);
+    assert.deepEqual(listRows([]), []);
+  });
+
+  test("shows the way most of its rows have, by the server on a tie, and does not ask those set to Skip", () => {
+    const of = (...ways: RowState["way"][]): RowState[] => ways.map((way) => ({ way }));
+    assert.equal(listWay(of("server", "type")), "server");
+    assert.equal(listWay(of("server", "type", "type")), "type");
+    assert.equal(listWay([...of("server"), { way: "type", mark: "skip" }, { way: "type", mark: "skip" }]), "server");
+    assert.equal(listWay([{ way: "type", mark: "skip" }]), "type");
   });
 });

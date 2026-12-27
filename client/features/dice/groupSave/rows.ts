@@ -170,6 +170,26 @@ export function rowTotal(state: RowState): number | undefined {
   return state.answer?.total ?? state.rolled?.total ?? state.typed;
 }
 
+/**
+ * The rows that the one choice over the list, "Monsters roll", answers for:
+ * those nobody is asked for and no condition fails, which a DM rolls all by
+ * the server or all by hand. One with no stat block needs a bonus typed
+ * before the server's roll of it means anything, so beside others it keeps
+ * its own way, and only a list of nothing else is chosen for as one.
+ */
+export function listRows(rows: readonly RowBase[]): RowBase[] {
+  const own = rows.filter((r) => r.ways.includes("server") && !r.ways.includes("ask") && !r.ways.includes("fails"));
+  const known = own.filter((r) => r.bonus !== null);
+  return known.length > 0 ? known : own;
+}
+
+/** What the choice over the list shows: the way most of its rows have, so one creature's own way never turns it. A creature that takes no part has no say while any other does. */
+export function listWay(states: readonly RowState[]): Way {
+  const voters = states.some((s) => s.mark !== "skip") ? states.filter((s) => s.mark !== "skip") : states;
+  const typed = voters.filter((s) => s.way === "type").length;
+  return typed * 2 > voters.length ? "type" : "server";
+}
+
 /** The setup's count of its rows: "1 creature", "3 creatures". */
 export function creatureCount(n: number): string {
   return `${n} ${n === 1 ? "creature" : "creatures"}`;

@@ -177,7 +177,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/dice/RollOptions.tsx", sites: 67, ...DICE },
   { file: "client/features/slots/SlotOffer.tsx", sites: 3, ...DICE },
   { file: "client/features/dice/cast/CastBlock.tsx", sites: 14, ...DICE },
-  { file: "client/features/dice/groupSave/GroupSave.tsx", sites: 63, ...DICE },
+  { file: "client/features/dice/groupSave/GroupSave.tsx", sites: 66, ...DICE },
   // Journal
   { file: "client/features/journal/JournalEditor.tsx", sites: 22, ...JOURNAL },
   { file: "client/features/journal/JournalPanel.tsx", sites: 14, ...JOURNAL },
@@ -831,6 +831,7 @@ export const PRIMITIVES: readonly string[] = [
   "client/features/dice/groupSave/GroupSave.tsx#OutcomePanel",
   "client/features/dice/groupSave/GroupSave.tsx#RowBonusField",
   "client/features/dice/groupSave/GroupSave.tsx#RowDamageField",
+  "client/features/dice/groupSave/GroupSave.tsx#RowWays",
   "client/features/dice/groupSave/GroupSave.tsx#TestPicker",
   "client/features/dice/groupSave/ReplaceConfirm.tsx#ReplaceConfirm",
   "client/features/display/DisplayPages.tsx#CodePage",
