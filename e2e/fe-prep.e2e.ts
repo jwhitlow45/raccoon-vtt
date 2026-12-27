@@ -161,6 +161,20 @@ describe("fe-prep: the panels a DM prepares from", { timeout: 900_000 }, () => {
     assert.deepEqual(lines, []);
   });
 
+  test("sp-2. a new journal page has its title and folder on one line and its text whole in view, at 1440 x 900 and 390 x 844", async () => {
+    for (const size of [{ width: 1440, height: 900 }, PHONE]) {
+      const at = `${size.width} x ${size.height}`;
+      const panel = await reopenAt("Journal", size);
+      await button(panel, "New page…").click();
+      const editor = dm.getByRole("dialog", { name: "New page" });
+      const [title, folder, text, save] = await Promise.all([editor.getByLabel("Title"), editor.getByLabel("Folder"), editor.getByLabel("Text 1"), button(editor, "Save")].map(async (field) => (await field.boundingBox())!));
+      assert.ok(Math.abs(title!.y - folder!.y) <= 1 && folder!.x > title!.x + title!.width, `${at}: the folder stands ${folder!.y - title!.y} px under the title`);
+      assert.ok(text!.y + text!.height <= save!.y, `${at}: the text field ends ${text!.y + text!.height - save!.y} px past the top of Save`);
+      await button(editor, "Cancel").click();
+      await editor.waitFor({ state: "detached" });
+    }
+  });
+
   test("fe11prep-2. in the journal, the second tap of a double tap opens no editor, turns no secret back, moves and deletes nothing", async () => {
     for (const size of [WIDE, PHONE]) {
       const at = `${size.width} px`;

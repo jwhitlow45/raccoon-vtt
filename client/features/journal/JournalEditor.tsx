@@ -14,7 +14,7 @@ import { Help, Note } from "../../components/Panel.tsx";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { useNewsOnceRead } from "../../components/useAnswers.ts";
 import { useAskedClose } from "../../components/useAskedClose.ts";
-import { besideBox, KIND_SIZES } from "../../lib/kindLooks.ts";
+import { besideBox, GAPS, KIND_SIZES } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import { partMark } from "../modules/gate.ts";
 import { useModule } from "../modules/Gate.tsx";
@@ -37,6 +37,9 @@ type AccessMode = "dm" | "all" | "member";
 
 /** Ways to add, side by side. Each is a line of its own, so one that wraps starts at the edge as the first does, and their tap areas stand as far apart as in one line. */
 const ADDS: CSSProperties = { display: "flex", flexWrap: "wrap", columnGap: KIND_SIZES.hang + besideBox() };
+
+/** The title and the folder on one line, so the text below starts in view. They stand under each other only where the title would show too few of its words. */
+const NAMES: CSSProperties = { display: "flex", flexWrap: "wrap", rowGap: GAPS.groups, columnGap: GAPS.group };
 
 /** A stand-in id of a real one's length, for the size of a page whose id is made only as it is saved. */
 const SIZED_ID = "00000000-0000-7000-8000-000000000000";
@@ -227,22 +230,18 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
                 </Notice>
               </div>
             ) : null}
-            <Type label="Title" value={draft.title} maxLength={MAX_NAME} placeholder="Old map of the crypt" autoFocus={props.page === null} onChange={(e) => set({ title: e.target.value })} />
-            <div>
-              <Type
-                label="Folder"
-                hint="Pages in one folder sit together in the Journal. Leave it empty for none."
-                value={draft.folder}
-                maxLength={LIMITS.folderNameChars}
-                placeholder="No folder"
-                list={folderList}
-                onChange={(e) => set({ folder: e.target.value })}
-              />
-              <datalist id={folderList}>
-                {props.folders.map((f) => (
-                  <option key={f} value={f} />
-                ))}
-              </datalist>
+            <div style={NAMES}>
+              <div style={{ flex: "3 1 180px", minWidth: 0 }}>
+                <Type label="Title" value={draft.title} maxLength={MAX_NAME} placeholder="Old map of the crypt" autoFocus={props.page === null} onChange={(e) => set({ title: e.target.value })} />
+              </div>
+              <div style={{ flex: "2 1 130px", minWidth: 0 }}>
+                <Type label="Folder" value={draft.folder} maxLength={LIMITS.folderNameChars} placeholder="No folder" list={folderList} onChange={(e) => set({ folder: e.target.value })} />
+                <datalist id={folderList}>
+                  {props.folders.map((f) => (
+                    <option key={f} value={f} />
+                  ))}
+                </datalist>
+              </div>
             </div>
           </Part>
           <Part title="Who can read it">
@@ -276,7 +275,7 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
               ) : null}
             </Together>
           </Part>
-          <Part title="Text" about="Markdown: **bold**, *italic*, # headings, - lists, 1. numbered lists, &gt; quotes and [links](https://example.com). A secret stays hidden from players until you reveal it on the page.">
+          <Part title="Text">
             {draft.blocks.length > 0 ? (
               <div ref={blockList} {...moved}>
                 <Together>
@@ -334,6 +333,7 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
                   </Line>
                 ) : null}
               </div>
+              <Help>A secret stays hidden from players until you reveal it on the page.</Help>
               {full ? <Help>A page holds at most {LIMITS.journalBlocksPerPage} blocks.</Help> : null}
               {size ? (
                 size.over ? (
