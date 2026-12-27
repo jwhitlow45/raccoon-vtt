@@ -499,7 +499,7 @@ function Sources(props: { sceneId: string; perPlayer: boolean }) {
   const listed = report.rows.filter(({ token }) => !added.some((c) => "ref" in token.actor && c.id === token.actor.ref));
   const lends = (rows: readonly SourceRow[]) => rows.some((r) => r.lends);
   return (
-    <SettingRow name="Sight sources" wide>
+    <SettingRow name="Sight sources" search="scenes.players.sources" group wide>
       <div data-sight-sources style={{ display: "grid", gap: theme.space(2), width: "100%", minWidth: 0 }}>
         {report.rows.length === 0 && outside.length === 0 && added.length === 0 ? <Note>No party creature is on this scene. Players see only what they explored before.</Note> : null}
         {listed.length > 0 ? (

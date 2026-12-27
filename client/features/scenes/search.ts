@@ -39,6 +39,8 @@ function viewing(ctx: SearchContext): Scene | null {
   return (id ? ctx.state.view?.scenes[id] : undefined) ?? null;
 }
 const shown = (ctx: SearchContext) => viewing(ctx) !== null;
+/** Party vision on the scene in view, with which its settings list whose sight players get (vision/VisionSettings.tsx Sources). */
+const partySees = (ctx: SearchContext) => viewing(ctx)?.vision?.on === true;
 /** The controls on a floor's page, which only a scene with floors has (FloorPage.tsx). */
 const onFloor = (ctx: SearchContext) => viewing(ctx)?.floor !== undefined;
 
@@ -78,6 +80,8 @@ export const SCENES_ENTRIES: readonly CatalogEntry[] = [
   section(at(SOUND), "scenes.sound", SCENE_GROUP_LABELS.sound, { names: ["scene music"], when: (ctx) => shown(ctx) && serverSound() === "on" }),
   section(at(PLAYERS), "scenes.players", SCENE_GROUP_LABELS.players, { names: ["fog of war", "line of sight"], when: shown }),
   setting(PLAYERS, "scenes.players.see", "Players see", { names: ["fog", "vision", "what players see", "sight sources"], when: shown }),
+  // While party vision is off there are none, and the name leads to Players see, which turns it on.
+  setting(PLAYERS, "scenes.players.sources", "Sight sources", { when: partySees }),
   section(at(MAP), "scenes.map", SCENE_GROUP_LABELS.map, { names: ["replace the map", "map phases"], when: shown }),
   section(at(GRID), "scenes.grid", SCENE_GROUP_LABELS.grid, { names: ["grid shape", "square count", "map and grid"], when: shown }),
   setting(GRID, "scenes.map.grid", "Grid lines", { names: ["show the grid"], when: shown }),

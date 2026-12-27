@@ -22,6 +22,8 @@ export type SettingRowProps = {
   disabled?: boolean;
   /** The room search's anchor id (features/search/entry.ts) on the whole row, so a landing shows the setting's name over its control and focuses the control. */
   search?: string;
+  /** What the row holds is a list or another block with a control only at times, if any. The row is then a group of the setting's name and takes the search's focus itself. */
+  group?: boolean;
   children: ReactNode | ((ids: SettingIds) => ReactNode);
 };
 
@@ -72,7 +74,7 @@ export function SettingRow(props: SettingRowProps) {
   const control = typeof props.children === "function" ? props.children(ids) : props.children;
   return (
     // Marked for the spacing check (e2e/helpers/spacing.ts), which holds a settings section's label one distance over its first row.
-    <div data-setting-row="" data-search={props.search} style={row}>
+    <div data-setting-row="" data-search={props.search} {...(props.group ? { role: "group", "aria-labelledby": nameId, tabIndex: -1 } : {})} style={row}>
       <div style={{ flex: props.wide ? "1 1 100%" : props.wraps ? "1 1 8em" : "1 1 auto", minWidth: 0, display: "grid", gap: theme.space(0.5) }}>{words}</div>
       <div style={{ flex: props.wide ? "1 1 100%" : "none", minWidth: 0, display: "flex", justifyContent: props.wide ? "flex-start" : "flex-end", ...(props.wraps ? { marginLeft: "auto" } : {}) }}>{control}</div>
     </div>

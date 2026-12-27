@@ -112,7 +112,10 @@ describe("golden queries, the DM's flows (design-v1-qol.md 2) and the rest of th
 
   test("delete scene, sight sources, sign out a device and take a shape: what does each, first", () => {
     for (const text of ["delete scene", "delete the scene", "remove scene", "remove the scene"]) assert.equal(row(rowsOf(dm, text)[0]!), "action:Delete scene · Scenes", text);
-    assert.equal(row(rowsOf(dm, "sight sources")[0]!), "setting:Players see · Scenes · Fog and vision");
+    assert.equal(row(rowsOf(dm, "sight sources")[0]!), "setting:Players see · Scenes · Fog and vision", "with party vision off there are none, and Players see turns it on");
+    const seen = seededRoom();
+    seen.scenes.s1 = { ...seen.scenes.s1!, vision: { on: true } as never };
+    assert.equal(row(rowsOf(indexOf(viewOf(seen, DM)), "sight sources")[0]!), "setting:Sight sources · Scenes · Fog and vision");
     assert.equal(row(rowsOf(dm, "sign out a device")[0]!), "section:DM devices · Menu · Members");
     for (const text of ["take a shape", "wild shape"]) assert.deepEqual(first(rowsOf(dm, text), 2), ["field:Take a shape · Bree", "field:Take a shape · Kel"], text);
   });
