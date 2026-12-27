@@ -1331,6 +1331,7 @@ function FightAlerts() {
         <SummaryButton
           ref={rowRef}
           summary={summary}
+          cardsHere
           onClick={() => {
             // As the row on a sheet pane's edge (pages/RoomDock.tsx PaneDockRow): the pane closes, and once the cards are back the column meets the ask.
             if (forPane) {
@@ -1347,7 +1348,7 @@ function FightAlerts() {
             if (forRoom) setAsked(askedWhere());
             setShowAfter(rolls?.waiting ? { kind: "rolls" } : { kind: "alert", first: summary.first });
           }}
-          style={{ ...card, minHeight: SUMMARY_ROW, padding: `0 ${theme.space(3)}px`, marginLeft: rowPlace.insetLeft, marginRight: rowPlace.insetRight }}
+          style={{ minHeight: SUMMARY_ROW, marginLeft: rowPlace.insetLeft, marginRight: rowPlace.insetRight }}
         />
       ) : null}
       <div

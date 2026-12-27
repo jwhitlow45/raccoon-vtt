@@ -133,6 +133,8 @@ const OWN_LOOK: readonly Listed[] = [
   { file: "client/pages/PanelEdge.tsx", owner: "PanelEdge", tag: "div", why: "An edge that a drag or the arrow keys move." },
   { file: "client/pages/Room.tsx", owner: "ToolButton", tag: "button", why: "A tool of the tool bar, which is in hand, open or neither, on a panel or over the map." },
   { file: "client/pages/RoomChrome.tsx", owner: "IconButton", tag: "button", why: "An icon alone in the top bar. It wears the kind's look." },
+  { file: "client/pages/RoomDock.tsx", owner: "DockRow", tag: "button", why: "A quiet Act over the sheet, whose words end in an ellipsis. It wears the kind's look." },
+  { file: "client/pages/RoomDock.tsx", owner: "SummaryButton", tag: "button", why: "An Act over the sheet, whose words end in an ellipsis. It wears the kind's look." },
   { file: "client/pages/RoomDock.tsx", owner: "HeaderButton", tag: "button", why: "An Act whose words shrink before the close button does. It wears the kind's look." },
   { file: "client/pages/SideTabs.tsx", owner: "SideTabs", tag: "button", why: "The side panel's tabs, whose width is measured." },
   { file: "client/pages/SideTabs.tsx", owner: "PanelTab", tag: "button", why: "The side panel's tabs, whose width is measured." },
@@ -152,8 +154,6 @@ const TO_MOVE: readonly Listed[] = [
   { file: "client/features/display/DisplayRoom.tsx", owner: "AnimatedMapsRow", tag: "MenuButton", why: "The TV's menu draws acts, choices and switches in one old look, and two of them change their words instead of being a switch." },
   { file: "client/features/display/DisplayRoom.tsx", owner: "SoundRow", tag: "MenuButton", why: "The TV's menu draws acts, choices and switches in one old look, and two of them change their words instead of being a switch." },
   { file: "client/features/display/DisplayRoom.tsx", owner: "MenuButton", tag: "button", why: "The button that the TV's menu is made of." },
-  { file: "client/pages/RoomDock.tsx", owner: "DockRow", tag: "button", why: "It brings the token card back and shows an arrow right, which stands for leaving." },
-  { file: "client/pages/RoomDock.tsx", owner: "SummaryButton", tag: "button", why: "It opens the alerts and shows an arrow right, which stands for leaving." },
   { file: "client/panels/LogPanel.tsx", owner: "EntryRow", tag: "button", why: "\"Edited\" shows the earlier words under the message, and nothing says that it can be pressed." },
 ];
 

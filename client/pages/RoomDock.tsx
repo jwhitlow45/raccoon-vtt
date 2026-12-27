@@ -80,6 +80,8 @@ export function DockRow(props: {
   const keyboard = sheetKeyboard(useKeyboardView(), props.zoom);
   const { summary, actions } = props;
   const region = dockRegionName(bar !== null, summary !== null);
+  const { style: showWears, ...showMarks } = wear("actQuiet");
+  const showStyle: CSSProperties = { ...showWears, flex: "1 1 auto", display: "flex", alignItems: "center", gap: theme.space(1.5), padding: `0 ${theme.space(2)}px`, fontSize: theme.font.input, fontWeight: theme.weight.bold };
   return (
     <div
       ref={props.ref}
@@ -119,9 +121,9 @@ export function DockRow(props: {
             padding: `0 ${theme.space(0.5)}px`,
           }}
         >
-          <button ref={props.showRef} type="button" aria-label={bar.show} title={bar.show} onClick={actions.showBar} style={showStyle}>
+          <button ref={props.showRef} type="button" {...showMarks} aria-label={bar.show} title={bar.show} onClick={actions.showBar} style={showStyle}>
+            <Icon name="chevronUp" size="sm" style={{ flex: "none" }} />
             <span style={ellipsis}>{bar.text}</span>
-            <Icon name="chevronRight" size="sm" />
           </button>
           <Leave sign="close" onClick={actions.closeBar}>
             {bar.closeLabel}
@@ -134,7 +136,7 @@ export function DockRow(props: {
           ref={props.summaryRef}
           summary={summary}
           onClick={() => actions.showAlerts(summary)}
-          style={{ ...paneLook, flex: "0 1 auto", marginLeft: "auto", padding: `0 ${theme.space(3)}px` }}
+          style={{ height: DOCK_PX, flex: "0 1 auto", marginLeft: "auto" }}
         />
       ) : null}
     </div>
@@ -251,7 +253,7 @@ export function PaneDockRow(props: { ref?: Ref<HTMLDivElement>; pane: RefObject<
           store.setState({ showAsk: summary.first.kind === "rolls" && rolls?.waiting ? { kind: "rolls" } : { kind: "alert", first: summary.first } });
           props.onClose();
         }}
-        style={{ ...paneLook, flex: "0 1 auto", minWidth: 0, padding: `0 ${theme.space(3)}px` }}
+        style={{ height: DOCK_PX, flex: "0 1 auto", minWidth: 0 }}
       />
     </div>
   );
@@ -283,8 +285,7 @@ export function DockHeaderActions(props: { summary: AlertsSummary | null; action
       ) : null}
       {summary ? (
         <HeaderButton ref={props.summaryRef} name={summary.name} onClick={() => actions.showAlerts(summary)}>
-          {/* The arrow leads, as on the card's button beside it, so the one the row's own words end in stays out. */}
-          <SummaryWords summary={summary} chevron={false} />
+          <SummaryWords summary={summary} />
         </HeaderButton>
       ) : null}
     </>
@@ -297,46 +298,40 @@ export function DockHeaderActions(props: { summary: AlertsSummary | null; action
  * `aria-expanded`: a tap closes the sheets and the full column shows. The
  * alerts column draws it too, as its summary row beside the docked token
  * window, where a tap hides the window instead
- * (features/encounter/InitiativeStrip.tsx). It ends in the chevron Show
- * has beside it, since both bring up what they stand for.
+ * (features/encounter/InitiativeStrip.tsx). On the dock it starts with
+ * the arrow up that the token's button beside it has, since both bring a
+ * card back over the map. Where the cards come up in its own place
+ * (`cardsHere`), it ends in the arrow down of an Open. It wears an Act's
+ * look here, as its words end in an ellipsis and the kind's break into
+ * lines.
  */
-export function SummaryButton(props: { ref?: Ref<HTMLButtonElement>; summary: AlertsSummary; onClick(): void; style: CSSProperties }) {
-  const { summary } = props;
+export function SummaryButton(props: { ref?: Ref<HTMLButtonElement>; summary: AlertsSummary; cardsHere?: true; onClick(): void; style: CSSProperties }) {
+  const { summary, cardsHere } = props;
+  const { style, ...marks } = wear("act");
   return (
     <button
       ref={props.ref}
       type="button"
+      {...marks}
       aria-label={summary.name}
       title={summary.name}
       onClick={props.onClick}
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: theme.space(1.5),
-        minWidth: theme.touch,
-        minHeight: theme.touch,
-        color: theme.color.text,
-        fontFamily: theme.font.body,
-        fontSize: theme.font.body14,
-        fontWeight: theme.weight.strong,
-        cursor: "pointer",
-        pointerEvents: "auto",
-        ...props.style,
-      }}
+      style={{ ...style, display: "flex", alignItems: "center", gap: theme.space(1.5), boxShadow: theme.shadow.pane, pointerEvents: "auto", ...props.style }}
     >
-      <SummaryWords summary={summary} chevron />
+      {cardsHere ? null : <Icon name="chevronUp" size="sm" style={{ flex: "none" }} />}
+      <SummaryWords summary={summary} />
+      {cardsHere ? <Icon name="chevronDown" size="sm" style={{ flex: "none" }} /> : null}
     </button>
   );
 }
 
-/** A summary's words, which may shrink, then its count and its chevron, which never do. */
-function SummaryWords(props: { summary: AlertsSummary; chevron: boolean }) {
+/** A summary's words, which may shrink, then its count, which never does. */
+function SummaryWords(props: { summary: AlertsSummary }) {
   const { summary } = props;
   return (
     <>
       <span style={ellipsis}>{summary.text}</span>
       {summary.more ? <span style={{ flex: "none", color: theme.color.textMuted, fontWeight: theme.weight.bold }}>{summary.more}</span> : null}
-      {props.chevron ? <Icon name="chevronRight" size="sm" style={{ flex: "none" }} /> : null}
     </>
   );
 }
@@ -352,24 +347,6 @@ const paneLook: CSSProperties = {
   borderRadius: theme.radius.md,
   boxShadow: theme.shadow.pane,
   pointerEvents: "auto",
-};
-
-const showStyle: CSSProperties = {
-  flex: "1 1 auto",
-  minWidth: theme.touch,
-  minHeight: theme.touch,
-  display: "flex",
-  alignItems: "center",
-  gap: theme.space(1),
-  padding: `0 ${theme.space(2)}px`,
-  border: "none",
-  borderRadius: theme.radius.md,
-  background: "transparent",
-  color: theme.color.text,
-  fontFamily: theme.font.body,
-  fontSize: theme.font.input,
-  fontWeight: theme.weight.bold,
-  cursor: "pointer",
 };
 
 /** A button in a sheet's header that gives way, its words shrinking before the close does. An Act's box, drawn here since the kind's words break into lines, and these end in an ellipsis. */
