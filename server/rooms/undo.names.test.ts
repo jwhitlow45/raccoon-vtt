@@ -266,6 +266,28 @@ describe("the marks an Undo leaves, stored", () => {
     assert.ok(!JSON.stringify(hers).includes('"gone"'), "and says nothing of them");
   });
 
+  for (const opVersion of [76, 73]) test(`mark a check from change format ${opVersion} that the update undoes, for the DM and its player, and refuse its Failed`, async (t) => {
+    const f = scopeFixture();
+    f.state.characters[f.bree]!.actor.effects = [effect("conc", { key: "concentrating", spell: "Bless" })];
+    const db = new StoredRoomDb(f.state);
+    const h = await storedActor(t, db);
+    await (await h.connect(f.dm)).apply(hit(f.pc));
+    const older = await storedActor(t, new StoredRoomDb(structuredClone(db.state), { rows: db.rows.map((row) => ({ ...row, opVersion })) }));
+    const dm = await older.connect(f.dm);
+    const hers = await older.connect(f.player);
+    const check = older.actor.committed.state.log.findLast((line) => line.data?.type === "concentration")!;
+    assert.equal((check.data as { on?: unknown }).on, undefined, "it names no concentration");
+    const gone = (client: ScopeClient) => (logOf(client.sent).find((line) => line.id === check.id)!.data as { gone?: true }).gone;
+    assert.deepEqual([gone(dm), gone(hers)], [undefined, undefined]);
+    await dm.apply({ t: "undo", log: older.actor.committed.state.log.findLast((line) => line.data?.type === "hp")!.id });
+    assert.deepEqual([gone(dm), gone(hers)], [true, true]);
+    for (const client of [dm, hers]) {
+      const answer = await client.send({ t: "actor.effect.remove", target: { characterId: f.bree }, effectId: "conc", check: check.id });
+      assert.deepEqual(answer.rejects?.map((r) => r.message), [DAMAGE_UNDONE]);
+    }
+    assert.equal(older.actor.committed.state.characters[f.bree]!.actor.effects.length, 1);
+  });
+
   test("go through an export and an import, whose checks name their creature's new effects", async (t) => {
     const { f, h } = await played(t);
     const { state } = h.actor.committed;

@@ -5221,10 +5221,12 @@ function checkStands(state: RoomState, data: CheckLine, dm: boolean): boolean {
  * Whether a player's copy says that a check no longer stands. Only one who
  * may read the creature's HP is told, since to anyone else the Undo of a
  * change they read nothing of would show. They are told however they missed
- * the Undo itself, such as while the creature was somebody else's.
+ * the Undo itself, such as while the creature was somebody else's. A check
+ * that names no concentration (checkStands) says so only once its damage
+ * was undone.
  */
 function readsGone(ctx: Ctx, data: CheckLine): boolean {
-  if (data.ended || data.on === undefined || checkStands(ctx.state, data, false)) return false;
+  if (data.ended || (data.on === undefined && !data.undone) || checkStands(ctx.state, data, false)) return false;
   const holder = holderInSight(ctx, data);
   return holder !== null && hpAccess(ctx.state, ctx.viewer, holder, ctx) === "exact";
 }
@@ -5240,7 +5242,7 @@ const goneChecks = new WeakMap<LogEntry, LogEntry>();
  */
 function dmLine(ctx: Ctx, entry: LogEntry): LogEntry {
   const { data } = entry;
-  if (data?.type !== "concentration" || data.ended || data.asks === undefined || checkStands(ctx.state, data, true)) return entry;
+  if (data?.type !== "concentration" || data.ended || (data.asks === undefined && !data.undone) || checkStands(ctx.state, data, true)) return entry;
   let out = goneChecks.get(entry);
   if (!out) goneChecks.set(entry, (out = { ...entry, data: { ...data, gone: true } }));
   return out;
