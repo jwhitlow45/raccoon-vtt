@@ -313,7 +313,7 @@ describe("an image its EXIF turns", () => {
     }
   });
 
-  test("a turn, or a decoder that holds the whole image, makes it upright in a file of its own, removed after, and an image read in strips takes one pass", { timeout: 60_000 }, async () => {
+  test("a turn, or a decoder that holds the whole image, makes it upright in a file of its own, removed after, and an image read in strips takes one pass", { timeout: 60_000 }, async (t) => {
     // What the job's temporary directory held while a map was made: the decode's copy, and for a turned image or one its decoder holds whole an upright file for each variant.
     const seen = async (orientation?: number, encode: (img: Sharp) => Sharp = (img) => img.png()) => {
       const scratch = await mkdtemp(join(dir, `watch-${orientation ?? "none"}-`));
@@ -321,7 +321,7 @@ describe("an image its EXIF turns", () => {
       const last = "watcher-caught-up";
       const caughtUp = Promise.withResolvers<void>();
       // Some platforms also report the watched directory itself.
-      const watcher = watch(scratch, (_event, name) => {
+      const watcher = watch(scratch, { signal: t.signal }, (_event, name) => {
         if (name === last) caughtUp.resolve();
         else if (name && !scratch.endsWith(name)) names.add(name.replace(/-[0-9a-f-]{36}/, ""));
       });
