@@ -120,10 +120,15 @@ describe("the open group save's notice (7.8)", () => {
       g1: token("g1", { name: "Goblin", actor: { inline: actor({}) } }),
       g2: token("g2", { name: "Goblin", actor: { inline: actor({}) } }),
     };
-    const page = { ...PAGE, source: { kind: "selection" as const, tokenIds: ["a1", "a2", "g1", "g2"] } };
-    assert.match(renderToStaticMarkup(createElement(OpenGroupSave, { page, tokens, onOpen() {} })), /Dexterity save for 3: set up\./);
-    assert.equal(groupSave.pageTitle(page, tokens), "Dexterity save for 3");
-    assert.equal(groupSave.discardQuestion(page, tokens), "Discard the Dexterity save for 3?");
+    const tokenIds = ["a1", "a2", "g1", "g2"];
+    // An area's, a trap's and a fall's page name their creatures too, once it started over (SPO-11).
+    const sources: Page["source"][] = [{ kind: "selection", tokenIds }, { kind: "area", templateId: "t", tokenIds }, { kind: "trap", trapId: "t", due: "20:0", tokenIds }, { kind: "fall", fallId: "120:0", tokenIds }];
+    for (const source of sources) {
+      const page = { ...PAGE, source };
+      assert.match(renderToStaticMarkup(createElement(OpenGroupSave, { page, tokens, onOpen() {} })), /Dexterity save for 3: set up\./, source.kind);
+      assert.equal(groupSave.pageTitle(page, tokens), "Dexterity save for 3", source.kind);
+      assert.equal(groupSave.discardQuestion(page, tokens), "Discard the Dexterity save for 3?", source.kind);
+    }
   });
 
   test("the words follow the page as it goes: waiting rows once rolled", () => {

@@ -203,10 +203,10 @@ export function withDamageWords(saves: string): string {
   return `${parts.join(", ")} and roll damage`;
 }
 
-/** The page's title: "Fireball's save", "Dexterity save for 6". The tokens turn a setup's selection into creatures. */
+/** The page's title: "Fireball's save", "Dexterity save for 6". The tokens turn a setup's source into creatures, since a page keeps no rows until its roll. */
 export function pageTitle(page: Pick<Page, "fill" | "test" | "rows" | "source">, tokens: Readonly<Record<string, Token | undefined>> = {}): string {
   if (page.fill) return page.test.kind === "none" ? page.fill.name : `${page.fill.name}'s ${page.test.kind}`;
-  const n = page.rows.length || (page.source.kind === "selection" ? distinctCreatures(page.source.tokenIds, tokens) : 0);
+  const n = page.rows.length || distinctCreatures(page.source.tokenIds ?? [], tokens);
   if (page.test.kind === "none") return `Damage for ${n}`;
   const what = page.test.kind === "save" ? `${ABILITY_NAMES[page.test.ability]} save` : page.test.skill ? `${SKILLS[page.test.skill].name} check` : `${ABILITY_NAMES[page.test.ability]} check`;
   return `${what} for ${n}`;
