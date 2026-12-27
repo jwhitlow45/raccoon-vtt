@@ -21,8 +21,8 @@ const { default: TrackerPanel, EndFight } = await import("./TrackerPanel.tsx");
 
 type Node = import("react").ReactNode;
 
-function around(state: RoomState, who: Viewer, child: Node, sent: ClientOp[] = [], scope = new RoomScope()): string {
-  const store = createStore(() => ({ view: state, floorView: state, roomId: "r1", connection: "open", sceneId: "s1", you: who, pending: [], online: [], toasts: [], local: { ...INITIAL_LOCAL } }));
+function around(state: RoomState, who: Viewer, child: Node, sent: ClientOp[] = [], scope = new RoomScope(), selectedIds: string[] = []): string {
+  const store = createStore(() => ({ view: state, floorView: state, roomId: "r1", connection: "open", sceneId: "s1", you: who, pending: [], online: [], toasts: [], local: { ...INITIAL_LOCAL, selectedIds } }));
   return renderToStaticMarkup(
     createElement(RoomProvider, {
       store: store as never,
@@ -74,6 +74,15 @@ test("End the fight is a Remove with a flag that asks again, and tells the panel
   onRemove();
   assert.deepEqual(sent, [{ t: "encounter.end" }]);
   assert.deepEqual(told, [[1]]);
+});
+
+test("End the fight ends Multi-select's own line, over what a pick brings, and a player's line holds the switch alone", () => {
+  const picked = (who: Viewer) => around(fight(), who, createElement(TrackerPanel as never, { close() {}, selectedTokenId: null } as never), [], new RoomScope(), ["gob", "orc"]);
+  const html = picked(DM);
+  const [mode, end, count] = [html.indexOf(">Multi-select<"), html.indexOf("End the fight"), html.indexOf("2 selected:")];
+  assert.ok(mode > 0 && mode < end && end < count, `the switch, the end and the picks stand at ${[mode, end, count].join(", ")}`);
+  const mine = picked(P1);
+  assert.ok(mine.indexOf(">Multi-select<") > 0 && !mine.includes("End the fight"));
 });
 
 test("New fight names the selected token as one, and says who Visible to players leaves out", () => {

@@ -54,7 +54,7 @@ import { useAskCardOpen } from "../features/rolls/askCard.ts";
 import { useFolds } from "../lib/folds.ts";
 import { handFocusNow, pressedControl } from "../lib/handFocus.ts";
 import { pointerWasLast } from "../lib/inputModality.ts";
-import { KIND_SIZES } from "../lib/kindLooks.ts";
+import { GAPS, KIND_SIZES } from "../lib/kindLooks.ts";
 import { nearestHome } from "../lib/opener.ts";
 import { displayName, footprint } from "../lib/scene.ts";
 import { theme } from "../lib/theme.ts";
@@ -118,18 +118,14 @@ export default function TrackerPanel(props: PanelProps) {
     );
   }
 
+  const end = dm ? <EndFight onPress={pressed} /> : undefined;
   return (
     <div ref={box} {...guard} style={TEXT}>
       <Parts>
         <RoundSection
           foot={foot}
           editing={dm && editingValues}
-          end={
-            <>
-              {editingValues ? null : <SelectedCreatures />}
-              {dm ? <EndFight onPress={pressed} /> : null}
-            </>
-          }
+          end={editingValues ? end : <SelectedCreatures beside={end} />}
         >
           {dm && editingValues ? <ValueEntryFromView onDone={() => setEditingValues(false)} /> : <EntryList close={props.close} />}
         </RoundSection>
@@ -791,23 +787,39 @@ function ValueEntryFromView(props: { onDone(): void }) {
   return <ValueEntry entries={entries} onDone={props.onDone} />;
 }
 
+/** Multi-select and End the fight under the order. Where the two don't fit on one line, as at 320 px and 130%, they stand as far apart as two groups. */
+const UNDER_ORDER: CSSProperties = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: GAPS.groups };
+
 /**
  * "Multi-select" for the tracker, and one damage or healing entry for
  * every creature picked (features section 10). Picks can also come from the
  * map, with the same mode or Shift.
+ *
+ * `beside` is the DM's End the fight. It ends the switch's own line, over
+ * what a pick brings, so picking moves it nowhere.
  */
-function SelectedCreatures() {
+function SelectedCreatures(props: { beside?: ReactNode }) {
   const labels = useLabels();
   const ui = useRoomUi();
   const multi = useRoomView((s) => s.local.multi);
   const selectedIds = useRoomView((s) => s.local.selectedIds);
   const tokens = useRoomView((s) => s.view?.tokens);
   const picked = useMemo(() => selectedIds.flatMap((id) => tokens?.[id] ?? []), [selectedIds, tokens]);
+  const mode = (
+    <TurnOn hint={pointerWords("Tap rows or tokens to pick creatures, then enter damage or healing once for all of them.")} on={multi} onChange={(on) => ui.setMultiSelect(on)}>
+      Multi-select
+    </TurnOn>
+  );
   return (
     <Together>
-      <TurnOn hint={pointerWords("Tap rows or tokens to pick creatures, then enter damage or healing once for all of them.")} on={multi} onChange={(on) => ui.setMultiSelect(on)}>
-        Multi-select
-      </TurnOn>
+      {props.beside ? (
+        <div style={UNDER_ORDER}>
+          <div style={{ flex: "0 1 auto", minWidth: 0 }}>{mode}</div>
+          <div style={{ flex: "1 1 auto", minWidth: 0 }}>{props.beside}</div>
+        </div>
+      ) : (
+        mode
+      )}
       {picked.length >= 2 ? (
         <>
           <span style={{ overflowWrap: "anywhere" }}>
