@@ -248,6 +248,7 @@ describe("a section in a closed fold opens for now, never written (design-v1-qol
     assert.ok(routeFolds("scenes").includes("light"));
     assert.deepEqual(routeFolds("sound"), ["upnext"]);
     assert.ok(routeFolds("menu", "device").includes("rolls"));
+    assert.ok(routeFolds("menu", "settings").includes("critRule"));
     assert.deepEqual(routeFolds("menu"), []);
     assert.deepEqual(routeFolds("token").filter((k) => k.startsWith("other.") || k.startsWith("monster.") || k.startsWith("page.")), []);
     assert.ok(routeFolds("token").includes("statBlock"));

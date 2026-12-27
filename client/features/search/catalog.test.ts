@@ -470,7 +470,7 @@ describe("what an entry offers and says now (design-v1-qol.md 5, The results)", 
     assert.equal(value("setting:menu.room-settings.combat.monsters-die-at-zero"), "Off");
     assert.equal(value("setting:menu.room-settings.combat.crit-rule"), "Double the dice rolled");
     assert.equal(value("setting:menu.room-settings.grid-and-distance.feet-per-cell"), "10 ft.");
-    assert.equal(value("setting:menu.room-settings.players.players-move-any"), "Chosen players");
+    assert.equal(value("setting:menu.room-settings.players.players-move-any"), "1 chosen player");
     assert.equal(value("setting:menu.room-settings.combat.turn-timer-sec"), "1 minute");
     assert.equal(value("setting:menu.room-settings.grid-and-distance.new-scenes"), "Squares");
     assert.equal(value("setting:menu.room-settings.name"), room.meta.name);

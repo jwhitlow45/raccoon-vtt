@@ -14,6 +14,9 @@ import {
   foldRoomOf,
   foldsSlot,
   panelIsOpen,
+  ROOM_SETTINGS_FOLDS,
+  ROOM_SETTINGS_SECTIONS,
+  roomSettingsFoldsSlot,
   SCENES_FOLDS,
   SCENES_SECTIONS,
   scenesFoldsSlot,
@@ -31,7 +34,7 @@ import {
 } from "./folds.ts";
 
 /*
- * The folds of Sound, the DM panel, Scenes and This device
+ * The folds of Sound, the DM panel, Scenes, This device and Room settings
  * (docs/design/design-v1-panel-groups.md 6.1, 6.2, 10,
  * docs/design/design-v1-sound-layout.md 4.3): their starts, what a device
  * remembers, reveals, the starts that read the room and when they are held,
@@ -103,6 +106,10 @@ describe("where each surface starts with nothing stored (6.1, 6.2)", () => {
     for (const width of [390, 899, 900, 1440]) assert.ok(THIS_DEVICE_SECTIONS.every((s) => THIS_DEVICE_FOLDS.starts(width, CLOCK)[s] === false), `${width}`);
   });
 
+  test("Room settings: every choice is set once a room, folded at every width", () => {
+    for (const width of [390, 899, 900, 1440]) assert.ok(ROOM_SETTINGS_SECTIONS.every((s) => ROOM_SETTINGS_FOLDS.starts(width, CLOCK)[s] === false), `${width}`);
+  });
+
   // docs/design/design-v1-sound-layout.md 4.3: open, Up next pushes Effects below the first screen.
   test("Sound: Up next folded on every width and with or without a clock", () => {
     assert.deepEqual(SOUND_SECTIONS, ["upnext"]);
@@ -126,8 +133,8 @@ describe("where each surface starts with nothing stored (6.1, 6.2)", () => {
 
   test("one key per surface, the scene settings' kept, and Ambiance's surface gone with its panel", async () => {
     assert.deepEqual(
-      [SOUND_FOLDS.key, DM_PANEL_FOLDS.key, SCENES_FOLDS.key, THIS_DEVICE_FOLDS.key],
-      ["rvtt.soundFolds", "rvtt.dmPanelFolds", "rvtt.sceneSettingsFolds", "rvtt.thisDeviceFolds"],
+      [SOUND_FOLDS.key, DM_PANEL_FOLDS.key, SCENES_FOLDS.key, THIS_DEVICE_FOLDS.key, ROOM_SETTINGS_FOLDS.key],
+      ["rvtt.soundFolds", "rvtt.dmPanelFolds", "rvtt.sceneSettingsFolds", "rvtt.thisDeviceFolds", "rvtt.roomSettingsFolds"],
     );
     assert.deepEqual(SCENES_SECTIONS, ["light", "sound", "players", "map", "walls", "scene", "floors", "grid", "export"]);
     const exported = Object.keys(await import("./folds.ts"));
@@ -141,10 +148,10 @@ describe("where each surface starts with nothing stored (6.1, 6.2)", () => {
   test("each surface's slot holds its own store, apart per Room page", () => {
     const a = new RoomScope();
     const b = new RoomScope();
-    const slots: ScopeSlot<FoldsStore<string>>[] = [soundFoldsSlot, dmPanelFoldsSlot, scenesFoldsSlot, thisDeviceFoldsSlot] as never;
+    const slots: ScopeSlot<FoldsStore<string>>[] = [soundFoldsSlot, dmPanelFoldsSlot, scenesFoldsSlot, thisDeviceFoldsSlot, roomSettingsFoldsSlot] as never;
     assert.deepEqual(
       slots.map((slot) => a.get(slot).surface.key),
-      ["rvtt.soundFolds", "rvtt.dmPanelFolds", "rvtt.sceneSettingsFolds", "rvtt.thisDeviceFolds"],
+      ["rvtt.soundFolds", "rvtt.dmPanelFolds", "rvtt.sceneSettingsFolds", "rvtt.thisDeviceFolds", "rvtt.roomSettingsFolds"],
     );
     assert.notEqual(a.get(soundFoldsSlot), b.get(soundFoldsSlot));
   });

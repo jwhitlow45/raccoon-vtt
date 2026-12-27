@@ -183,11 +183,12 @@ async function closeSheets(page: Page): Promise<void> {
   }
 }
 
-/**
- * Menu, This device, as the Menu stands now, with every part open: they
- * start folded, and the sweeps read every setting, as a viewer who opened
- * each would see it.
- */
+/** Opens every part of a page of the Menu: they start folded, and the sweeps read every setting, as a viewer who opened each would see it. */
+async function unfoldAll(menu: Locator): Promise<void> {
+  for (const shut = menu.locator(SHUT); (await shut.count()) > 0; ) await shut.first().click();
+}
+
+/** Menu, This device, as the Menu stands now, with every part open. */
 async function openThisDevice(page: Page): Promise<Locator> {
   const menu = await openPanel(page, "Menu");
   const theme = foldLine(menu, "Theme");
@@ -197,7 +198,7 @@ async function openThisDevice(page: Page): Promise<Locator> {
     await menu.getByRole("button", { name: /^This device/ }).click();
     await theme.waitFor();
   }
-  for (const shut = menu.locator(SHUT); (await shut.count()) > 0; ) await shut.first().click();
+  await unfoldAll(menu);
   await menu.getByRole("radiogroup", { name: "Theme" }).waitFor();
   return menu;
 }
@@ -1070,6 +1071,8 @@ async function sweepRoom(page: Page, size: { width: number; height: number }, sc
   await back.click();
   const menu = await openPanel(page, "Menu");
   await menu.getByRole("button", { name: /^Room settings/ }).click();
+  await menu.getByRole("textbox", { name: "Room name" }).waitFor();
+  await unfoldAll(menu);
   await sweep("Room settings", menu);
   await shots.take(page, `lt-3-${kind}-${scheme}-room-settings`);
   await back.click();

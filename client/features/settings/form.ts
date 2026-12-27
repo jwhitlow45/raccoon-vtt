@@ -6,7 +6,7 @@ import { playersTypeTotals } from "#shared/permissions.ts";
 import { orderRevealOf } from "#shared/rules/initiative.ts";
 import { opportunityNoticesOn } from "#shared/rules/opportunity.ts";
 import { MAX_NAME, type ClientOp } from "#shared/protocol.ts";
-import { TIMER_CHOICES } from "../encounter/timer.ts";
+import { TIMER_CHOICES, timerChoices } from "../encounter/timer.ts";
 import { NEW_SCENES_HELP, shapeChoice, type ShapeChoice } from "../grid/words.ts";
 import { IMAGE_STEPS_DOWN, PLAYERS_SEE } from "../vision/playersSeeRules.ts";
 
@@ -375,6 +375,40 @@ export function choiceOf(settings: RoomSettings, key: ChoiceKey): string {
   if (key === "critRule") return critRuleOf(settings);
   if (key === "playersSeeOrder") return orderRevealOf(settings);
   return settings[key];
+}
+
+/** A setting picked from a list of cards, which folds to a line with its value (lib/folds.ts ROOM_SETTINGS_SECTIONS). */
+export type FoldedSetting = Extract<SettingField, { kind: "choice" | "seconds" | "movers" | "drawers" | "newScenes" }>;
+
+export function foldsAway(field: SettingField): field is FoldedSetting {
+  return field.kind !== "toggle" && field.kind !== "number" && field.kind !== "gridShape";
+}
+
+/** A folded setting's value on its line and in the search: the picked card's words, and how many players are chosen, since "Chosen players" with none ticked is no one. */
+export function chosenWords(field: FoldedSetting, settings: RoomSettings): string {
+  switch (field.kind) {
+    case "choice":
+      return labelOf(field.options, choiceOf(settings, field.key));
+    case "seconds": {
+      const value = settings[field.key] ?? 0;
+      return labelOf(timerChoices(value), value);
+    }
+    case "movers":
+      return whoWords(field, settings.playersMoveAny);
+    case "drawers":
+      return whoWords(field, drawersOf(settings));
+    case "newScenes":
+      return labelOf(newScenesOptions(field, settings), newScenesChoice(settings));
+  }
+}
+
+function labelOf(options: readonly { value: string | number; label: string }[], value: string | number): string {
+  return options.find((o) => o.value === value)?.label ?? "";
+}
+
+function whoWords(field: Extract<SettingField, { kind: "movers" | "drawers" }>, who: WhichPlayers): string {
+  if (!Array.isArray(who)) return labelOf(field.options, who);
+  return who.length === 0 ? "No players chosen" : `${who.length} chosen ${who.length === 1 ? "player" : "players"}`;
 }
 
 export function moveAnyMode(value: MoveAnyToken): MoveAnyMode {

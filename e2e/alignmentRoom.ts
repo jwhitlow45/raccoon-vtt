@@ -8532,8 +8532,8 @@ async function displayChipScreen(sweep: Sweep, scale: number): Promise<void> {
   }
 }
 
-/** The fold stores of the five surfaces that fold (client/lib/folds.ts), cleared so each size starts as a device that never tapped one. */
-const FOLD_KEYS = ["rvtt.soundFolds", "rvtt.dmPanelFolds", "rvtt.thisDeviceFolds", "rvtt.sceneSettingsFolds", "rvtt.featureFolds"];
+/** The fold stores of the surfaces that fold (client/lib/folds.ts), cleared so each size starts as a device that never tapped one. */
+const FOLD_KEYS = ["rvtt.soundFolds", "rvtt.dmPanelFolds", "rvtt.thisDeviceFolds", "rvtt.sceneSettingsFolds", "rvtt.featureFolds", "rvtt.roomSettingsFolds"];
 
 async function forgetFolds(page: Page): Promise<void> {
   if (!page.url().startsWith(server.origin)) return;
@@ -9136,8 +9136,7 @@ export function sceneSettingsTests(): void {
       await dmBudgetFor(3);
       const page = await dmPageFor(at.size);
       page.setDefaultTimeout(10_000);
-      const forget = () => page.evaluate(() => localStorage.removeItem("rvtt.sceneSettingsFolds"));
-      if (page.url().startsWith(server.origin)) await forget();
+      await forgetFolds(page);
       await openAt(page, at.size, at.scale);
       await waitFor("the DM's snapshot", () => dmSocket.state);
       try {
@@ -9224,14 +9223,16 @@ export function sceneSettingsTests(): void {
         await viewScene(panel, run.sceneId);
         await closeSheets(page);
 
-        // The shared radio cards: Room settings whole, then This device's Map.
+        // The shared radio cards: Room settings as it opens and with every choice open, then This device's Map.
         const menu = await openMenu(page);
         // The page's header holds Back to Menu, outside a side panel's tab panel.
         const back = page.getByRole("button", { name: /^Back to Menu/ });
         if (await visible(back)) await back.click();
         await menu.getByRole("button", { name: /^Room settings/ }).click();
-        await menu.getByRole("group", { name: "Critical Hit damage" }).waitFor();
+        await foldLine(menu, "Critical Hit damage").waitFor();
         await sweep.measure(page, "room-settings", menu);
+        await unfoldAll(menu);
+        await sweep.measure(page, "room-settings-open", menu);
         await back.click();
         await menu.getByRole("button", { name: /^This device/ }).click();
         // Map: the images, animated maps and the weather (docs/design/design-v1-weather.md 12), each with its still reason's help under it.
@@ -9287,7 +9288,7 @@ export function sceneSettingsTests(): void {
         }
       } finally {
         // The page's own scene goes with it: the next size opens the room anew on the players' scene.
-        await forget();
+        await forgetFolds(page);
         await escapeAll(page);
       }
       console.log(`${sweep.at}: measured ${[...sweep.seen].join(", ")}`);
@@ -9331,11 +9332,12 @@ export function sceneSettingsTests(): void {
         if (await visible(back)) await back.click();
         await menu.getByRole("button", { name: /^Room settings/ }).click();
         await menu.getByText("Feet per square or hex", { exact: true }).waitFor();
+        await unfoldAll(menu);
         await sweep.measure(page, "room-settings-hex", menu);
         await back.click();
         await closeSheets(page);
       } finally {
-        await page.evaluate(() => localStorage.removeItem("rvtt.sceneSettingsFolds"));
+        await forgetFolds(page);
         await escapeAll(page);
       }
       console.log(`${sweep.at}: measured ${[...sweep.seen].join(", ")}`);

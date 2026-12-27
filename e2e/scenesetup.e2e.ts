@@ -9,7 +9,7 @@ import sharp from "sharp";
 import type { RoomState, Scene } from "#shared/model.ts";
 import { ConsoleWatch, OpSocket, openSceneGroup, openSideTab, pickOption, pickTool, reopenRoom, sceneGroup, sceneGroupFold, Shots, sideTabName, SocketWatch, startServer, movePlayersLine, waitFor, openNewScene, type Server, newSceneFromVtt } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { foldLine } from "./helpers/groups.ts";
+import { foldLine, openGroup } from "./helpers/groups.ts";
 import { pressScene } from "./helpers/pressAgain.ts";
 import { SCENE_GROUP_NAMES } from "./helpers/sceneGroups.ts";
 import { historyOf, playControl, setupHistory } from "./helpers/undoScope.ts";
@@ -366,6 +366,7 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
     // Room settings: New scenes at the end, on the room's Explore, with no As before to go back to.
     await openSideTab(dm, "Menu");
     await dm.getByRole("button", { name: /^Room settings/ }).click();
+    await openGroup(dm, "Players see on new scenes");
     const settings = dm.getByRole("group", { name: "Players see on new scenes" });
     await settings.waitFor();
     assert.equal(await settings.getByRole("radio", { name: /^Explore/ }).isChecked(), true);
@@ -1162,9 +1163,10 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
             await page.getByRole("status", { name: "Connected" }).first().waitFor();
             const menu = await menuPanel(page);
             await menu.getByRole("button", { name: /^Room settings/ }).click();
+            await openGroup(menu, "Players see on new scenes");
             const newScenes = page.getByRole("group", { name: "Players see on new scenes" });
             await newScenes.waitFor();
-            // Room settings' radio cards stand in one block under their name and help (components/RadioCards.tsx), so the whole group is held to the checks.
+            // Room settings' radio cards stand in one block under their line and help (components/RadioCards.tsx), so the whole group is held to the checks.
             await measure("room-new-scenes", newScenes.locator("xpath=ancestor::section[1]"));
           } finally {
             await context.close();

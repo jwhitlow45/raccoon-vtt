@@ -20,7 +20,7 @@ import { fileHexReason } from "../client/features/scenes/floorWords.ts";
 import { calibrationFromHexFind } from "../client/features/grid/calibrate.ts";
 import { drawMap } from "../client/features/grid/synthetic.ts";
 import { assertCanvasAt, barControl, ConsoleWatch, dragWorld, openSceneGroup, openSideTab, sceneGroup, OpSocket, pagePoint, pickOption, pickTool, reopenRoom, Shots, SocketWatch, startServer, waitFor, openNewScene, type Server } from "./harness.ts";
-import { foldLine, foldPart } from "./helpers/groups.ts";
+import { foldLine, foldPart, openGroup } from "./helpers/groups.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { pressScene } from "./helpers/pressAgain.ts";
 import { undoSetup } from "./helpers/undoScope.ts";
@@ -1049,6 +1049,7 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
     await start.getByRole("radio", { name: "Hex rows" }).check();
     await waitFor("the room's new scenes on hex rows", () => dmSocket.state?.meta.settings.newScenes === "hexRows" || null);
     await menu.getByText("Feet per square or hex", { exact: true }).waitFor();
+    await openGroup(menu, "Diagonal moves");
     await menu.getByText(/On hex scenes every hex is one step\. This rule counts only height there\.$/).waitFor();
     await shots.take(dm, "hx4-room-settings");
 

@@ -110,7 +110,7 @@ import { useTurnAlerts } from "../features/turnAlerts/useTurnAlerts.ts";
 import type { Insets } from "../lib/camera.ts";
 import { isCoarsePointer } from "../lib/device.ts";
 import { fullscreenSupported } from "../lib/fullscreen.ts";
-import { dmPanelFoldsSlot, featuresFoldsSlot, panelIsOpen, scenesFoldsSlot, soundFoldsSlot, thisDeviceFoldsSlot, useEndRevealsOnClose } from "../lib/folds.ts";
+import { dmPanelFoldsSlot, featuresFoldsSlot, panelIsOpen, roomSettingsFoldsSlot, scenesFoldsSlot, soundFoldsSlot, thisDeviceFoldsSlot, useEndRevealsOnClose } from "../lib/folds.ts";
 import { initiativeFoldsSlot } from "../features/encounter/folds.ts";
 import { HiddenHere, useFeatureChoicesHere, useHiddenGuard, useHiddenHere, useModule, type HiddenPart } from "../features/modules/Gate.tsx";
 import { partMark } from "../features/modules/gate.ts";
@@ -677,9 +677,10 @@ function RoomPage() {
   // Here rather than in each panel, which remounts as the layout crosses 900 px: a reveal and a held start last while their panel stays open (docs/design/design-v1-panel-groups.md 6.1).
   useEndRevealsOnClose("dm", dmPanelFoldsSlot, wide);
   useEndRevealsOnClose(SCENES_PANEL, scenesFoldsSlot, wide);
-  // The other folds a route opens on its way (features/search/route.ts routeFolds): This device's in Menu, Sound's, Initiative's, and the token panel's and a character's page's, which share one store.
+  // The other folds a route opens on its way (features/search/route.ts routeFolds): Menu's pages', Sound's, Initiative's, and the token panel's and a character's page's, which share one store.
   useEndRevealsOnClose("menu", thisDeviceFoldsSlot, wide);
   useEndRevealsOnClose("menu", featuresFoldsSlot, wide);
+  useEndRevealsOnClose("menu", roomSettingsFoldsSlot, wide);
   useEndRevealsOnClose(SOUND_PANEL, soundFoldsSlot, wide);
   useEndRevealsOnClose("tracker", initiativeFoldsSlot, wide);
   const creatureFolds = scope.get(panelFoldsSlot);

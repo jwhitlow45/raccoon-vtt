@@ -2100,6 +2100,7 @@ The DM asks players for a saving throw or an ability check, and each player roll
   - On a scene of several floors, a character on another floor of it reads "On Upper floor" instead, and a tap shows that floor.
   - On a wide screen it sits above the side panel's tabs, hides with the panel, and draws with the panel once the room has loaded, so the panel never moves down under it.
   - It folds to one line: the names and HP, which scroll sideways when they don't all fit (with a mouse the wheel scrolls them, and Tab reaches each one), and "Ask…", short for "Ask the party…".
+- **Room settings**, in the DM's Menu, holds what the whole room plays by, under Players, Combat, Grid and distance, Areas of effect and New scenes. A setting that is on or off is a switch in the list. The nine choices between options fold, start folded on every screen and show what is picked while folded ("Roll the dice twice", "1 minute", "2 chosen players"), and the device remembers which the DM opened. The search opens the choice it leads to.
 
 ## Date and time ([design](docs/design/design-v1-calendar.md))
 

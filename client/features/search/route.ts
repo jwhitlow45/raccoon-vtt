@@ -6,6 +6,8 @@ import {
   dmPanelFoldsSlot,
   FEATURES_SECTIONS,
   featuresFoldsSlot,
+  ROOM_SETTINGS_SECTIONS,
+  roomSettingsFoldsSlot,
   SCENES_SECTIONS,
   scenesFoldsSlot,
   SOUND_SECTIONS,
@@ -14,6 +16,7 @@ import {
   thisDeviceFoldsSlot,
   type DmPanelSection,
   type FeaturesSection,
+  type RoomSettingsSection,
   type ScenesSection,
   type SoundSection,
   type ThisDeviceSection,
@@ -169,9 +172,12 @@ const PAGE_FOLDS: readonly FoldKey[] = [...PAGE_FOLD_KEYS, "statBlock"];
 
 const NO_FOLDS: readonly string[] = [];
 
+/** The folds of Menu's subpages. */
+const MENU_FOLDS: Partial<Record<MenuPage, readonly string[]>> = { device: THIS_DEVICE_SECTIONS, features: FEATURES_SECTIONS, settings: ROOM_SETTINGS_SECTIONS };
+
 /**
  * The folds a route may open on its way to a panel's page: lib/folds.ts's
- * surfaces (the DM panel, Scenes, Sound, and This device and its Features in Menu), the
+ * surfaces (the DM panel, Scenes, Sound, and Menu's subpages), the
  * token panel's and a character's page's (panelFolds.ts), and the Dice
  * panel's (diceFolds.ts DICE_ROUTE_SECTIONS). A route's
  * `section` names one of these, which the search's catalog test holds it
@@ -186,7 +192,7 @@ export function routeFolds(panel: string, page?: string): readonly string[] {
     case SOUND_PANEL:
       return SOUND_SECTIONS;
     case "menu":
-      return page === "device" ? THIS_DEVICE_SECTIONS : page === "features" ? FEATURES_SECTIONS : NO_FOLDS;
+      return MENU_FOLDS[page as MenuPage] ?? NO_FOLDS;
     case "token":
       return TOKEN_FOLDS;
     case "characters":
@@ -222,6 +228,7 @@ function revealOnRoute(scope: RoomScope, panel: string, page: string | undefined
       return;
     case "menu":
       if (page === "features") scope.get(featuresFoldsSlot).reveal(section as FeaturesSection);
+      else if (page === "settings") scope.get(roomSettingsFoldsSlot).reveal(section as RoomSettingsSection);
       else scope.get(thisDeviceFoldsSlot).reveal(section as ThisDeviceSection);
       return;
     case "dice": {

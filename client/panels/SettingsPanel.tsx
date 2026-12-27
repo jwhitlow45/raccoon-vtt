@@ -2,7 +2,8 @@ import { useId, useState, type FormEvent, type InputHTMLAttributes } from "react
 import type { RoomSettings, ScenePreset, WhichPlayers } from "#shared/model.ts";
 import { Empty } from "../components/Empty.tsx";
 import { NUMBER_FIELD_WIDTH } from "../components/Field.tsx";
-import { Act, ChooseCards, Part, Parts, TickBox, Together, TurnOn, TypeAlone } from "../components/kinds/index.ts";
+import { Act, ChooseCards, Fold, Part, Parts, TickBox, Together, TurnOn, TypeAlone } from "../components/kinds/index.ts";
+import { ListLine } from "../components/ListLine.tsx";
 import { Loading } from "../components/Loading.tsx";
 import { Help } from "../components/Panel.tsx";
 import { SettingRow } from "../components/SettingRow.tsx";
@@ -14,7 +15,9 @@ import { ExportSection } from "../features/settings/ExportSection.tsx";
 import {
   CHOSEN_PLAYERS,
   choiceOf,
+  chosenWords,
   drawersOf,
+  foldsAway,
   moveAnyFor,
   moveAnyMode,
   newScenesChoice,
@@ -28,9 +31,11 @@ import {
   settingsOp,
   toggleOn,
   withMover,
+  type FoldedSetting,
   type MoveAnyMode,
   type SettingField,
 } from "../features/settings/form.ts";
+import { roomSettingsFoldsSlot, useFolds } from "../lib/folds.ts";
 import { useUnsavedInput } from "../lib/sheetSwipe.ts";
 import { theme } from "../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../state/view.ts";
@@ -40,14 +45,17 @@ import { useRoomActions, useRoomView } from "../state/view.ts";
  * choice applies at once as one `room.update` op, so the room changes for
  * everyone the moment the DM taps. Typed values apply on Save.
  *
- * Laid out as every panel's settings are (docs/design/design-v1-visual.md 2.3):
- * a label over each group and one setting row per setting.
+ * A label stands over each group, and each group is one list, a line per
+ * setting. A choice between cards folds to its name and its value, as This
+ * device's parts do, since a room picks it once and the cards of nine of them
+ * are most of the page.
  */
 export default function SettingsPanel(_props: PanelProps) {
   const role = useRoomView((s) => s.you?.role);
   const settings = useRoomView((s) => s.view?.meta.settings);
   const name = useRoomView((s) => s.view?.meta.name);
   const actions = useRoomActions();
+  const fold = useFolds(roomSettingsFoldsSlot);
   // One boolean, so the form redraws only when the room first or last holds a hex scene.
   const hexes = useRoomView((s) => (s.view ? roomHasHexes(Object.values(s.view.scenes), s.view.meta.settings) : false));
   if (role !== "dm") return <Empty>Only the DM can change the room's settings.</Empty>;
@@ -63,13 +71,22 @@ export default function SettingsPanel(_props: PanelProps) {
       <RoomName current={name} onSave={(value) => actions.dispatch({ t: "room.update", name: value })} />
       {settingGroups(hexes).map((group) => (
         <Part key={group.heading} title={group.heading} search={groupAnchor(group.heading)}>
-          {switchesTogether(group.fields).map((fields) => (
-            <Together key={fields[0]!.key}>
-              {fields.map((field) => (
-                <SettingControl key={field.key} field={field} settings={settings} onChange={apply} />
-              ))}
-            </Together>
-          ))}
+          <div>
+            {group.fields.map((field) =>
+              foldsAway(field) ? (
+                // The anchor is around the line and its cards, so the search shows both and focuses the picked card.
+                <div key={field.key} data-search={settingAnchor(field.key)}>
+                  <Fold title={field.label} level={4} value={chosenWords(field, settings)} {...fold(field.key)}>
+                    <SettingCards field={field} settings={settings} onChange={apply} />
+                  </Fold>
+                </div>
+              ) : (
+                <ListLine key={field.key}>
+                  <SettingControl field={field} settings={settings} onChange={apply} />
+                </ListLine>
+              ),
+            )}
+          </div>
         </Part>
       ))}
       <ExportSection />
@@ -77,18 +94,10 @@ export default function SettingsPanel(_props: PanelProps) {
   );
 }
 
-/** The group's settings in their order, with switches that follow each other as one block, and every other setting alone. */
-function switchesTogether(fields: readonly SettingField[]): SettingField[][] {
-  const blocks: SettingField[][] = [];
-  for (const field of fields) {
-    const last = blocks.at(-1);
-    if (field.kind === "toggle" && last?.[0]?.kind === "toggle") last.push(field);
-    else blocks.push([field]);
-  }
-  return blocks;
-}
+type ControlProps<F> = { field: F; settings: RoomSettings; onChange(next: Partial<RoomSettings>): void };
 
-function SettingControl(props: { field: SettingField; settings: RoomSettings; onChange(next: Partial<RoomSettings>): void }) {
+/** A setting whose value shows where it stands. */
+function SettingControl(props: ControlProps<Exclude<SettingField, FoldedSetting>>) {
   const { field, settings, onChange } = props;
   // Each setting's anchor comes from the form's data (form.ts settingAnchor), so the search finds a setting added there.
   const search = settingAnchor(field.key);
@@ -101,12 +110,22 @@ function SettingControl(props: { field: SettingField; settings: RoomSettings; on
       );
     case "number":
       return <FeetPerCell label={field.label} search={search} help={field.help} value={settings.feetPerCell} onSave={(v) => onChange({ feetPerCell: v })} />;
+    case "gridShape":
+      // The scene's own Grid shape choice, so one choice has one look (docs/design/design-v1-design-pass.md 4.2). A room refuses no shape.
+      return <ShapeRow name={field.label} search={search} help={field.help} value={newScenesShape(settings)} onChange={(v) => onChange({ newScenes: v } as Partial<RoomSettings>)} />;
+  }
+}
+
+/** The cards of a setting that folds, named by its line. */
+function SettingCards(props: ControlProps<FoldedSetting>) {
+  const { field, settings, onChange } = props;
+  switch (field.kind) {
     case "seconds":
       // Rooms from before the timer have no value, which is off.
       return (
         <ChooseCards<string>
           legend={field.label}
-          search={search}
+          titled
           help={field.help}
           value={String(settings[field.key] ?? 0)}
           options={timerChoices(settings[field.key] ?? 0).map((o) => ({ value: String(o.value), label: o.label }))}
@@ -114,14 +133,14 @@ function SettingControl(props: { field: SettingField; settings: RoomSettings; on
         />
       );
     case "movers":
-      return <ChosenPlayers field={field} search={search} group={CHOSEN_PLAYERS.playersMoveAny} value={settings.playersMoveAny} onChange={(playersMoveAny) => onChange({ playersMoveAny })} />;
+      return <ChosenPlayers field={field} group={CHOSEN_PLAYERS.playersMoveAny} value={settings.playersMoveAny} onChange={(playersMoveAny) => onChange({ playersMoveAny })} />;
     case "drawers":
-      return <ChosenPlayers field={field} search={search} group={CHOSEN_PLAYERS.playersDraw} value={drawersOf(settings)} onChange={(playersDraw) => onChange({ playersDraw })} />;
+      return <ChosenPlayers field={field} group={CHOSEN_PLAYERS.playersDraw} value={drawersOf(settings)} onChange={(playersDraw) => onChange({ playersDraw })} />;
     case "newScenes":
       return (
         <ChooseCards<ScenePreset | "before">
           legend={field.label}
-          search={search}
+          titled
           help={field.help}
           value={newScenesChoice(settings)}
           options={newScenesOptions(field, settings)}
@@ -130,15 +149,12 @@ function SettingControl(props: { field: SettingField; settings: RoomSettings; on
           }}
         />
       );
-    case "gridShape":
-      // The scene's own Grid shape choice, so one choice has one look (docs/design/design-v1-design-pass.md 4.2). A room refuses no shape.
-      return <ShapeRow name={field.label} search={search} help={field.help} value={newScenesShape(settings)} onChange={(v) => onChange({ newScenes: v } as Partial<RoomSettings>)} />;
     case "choice":
       // Each key's options are typed to its own values, so the cast only widens for the shared component.
       return (
         <ChooseCards<string>
           legend={field.label}
-          search={search}
+          titled
           help={field.help}
           value={choiceOf(settings, field.key)}
           options={field.options}
@@ -154,7 +170,7 @@ function SettingControl(props: { field: SettingField; settings: RoomSettings; on
  * ticked below. Each tap applies at once, like the switches. Only players
  * are listed, since a DM does both anyway.
  */
-function ChosenPlayers(props: { field: Extract<SettingField, { kind: "movers" | "drawers" }>; search: string; group: string; value: WhichPlayers; onChange(value: WhichPlayers): void }) {
+function ChosenPlayers(props: { field: Extract<SettingField, { kind: "movers" | "drawers" }>; group: string; value: WhichPlayers; onChange(value: WhichPlayers): void }) {
   const { field, value } = props;
   const members = useRoomView((s) => s.view?.members);
   const players = Object.values(members ?? {})
@@ -165,7 +181,7 @@ function ChosenPlayers(props: { field: Extract<SettingField, { kind: "movers" | 
     <Together>
       <ChooseCards<MoveAnyMode>
         legend={field.label}
-        search={props.search}
+        titled
         help={field.help}
         value={moveAnyMode(value)}
         options={field.options}
@@ -173,7 +189,7 @@ function ChosenPlayers(props: { field: Extract<SettingField, { kind: "movers" | 
       />
       {chosen ? (
         players.length > 0 ? (
-          <div role="group" aria-label={props.group} data-search={`${props.search}.chosen`} style={{ display: "grid", paddingLeft: theme.space(4) }}>
+          <div role="group" aria-label={props.group} data-search={`${settingAnchor(field.key)}.chosen`} style={{ display: "grid", paddingLeft: theme.space(4) }}>
             {players.map((m) => (
               <TickBox key={m.id} label={m.name} checked={chosen.includes(m.id)} onChange={(on) => props.onChange(withMover(value, m.id, on))} />
             ))}

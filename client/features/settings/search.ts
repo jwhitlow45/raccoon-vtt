@@ -1,16 +1,12 @@
 import type { RoomSettings } from "#shared/model.ts";
-import { timerChoices } from "../encounter/timer.ts";
 import { SHAPE_CHOICES } from "../grid/words.ts";
 import { action, inside, onOff, page, section, setting, type Place } from "../search/catalog/write.ts";
 import type { CatalogEntry, SearchContext } from "../search/catalog/types.ts";
 import {
   CHOSEN_PLAYERS,
-  choiceOf,
-  drawersOf,
+  chosenWords,
+  foldsAway,
   groupAnchor,
-  moveAnyMode,
-  newScenesChoice,
-  newScenesOptions,
   newScenesShape,
   SETTING_GROUPS,
   settingAnchor,
@@ -62,24 +58,13 @@ const HEX_LABELS: ReadonlyMap<string, string> = new Map(settingGroups(true).flat
 const settingsOf = (ctx: SearchContext): RoomSettings | undefined => ctx.state.view?.meta.settings;
 
 /** A setting's value as its control shows it now: a switch's On or Off, a choice's picked words, the feet per square. */
-export function settingValue(field: SettingField, settings: RoomSettings): string | undefined {
+function settingValue(field: SettingField, settings: RoomSettings): string | undefined {
+  if (foldsAway(field)) return chosenWords(field, settings);
   switch (field.kind) {
     case "toggle":
       return onOff(toggleOn(settings, field.key));
-    case "choice":
-      return (field.options as readonly { value: string; label: string }[]).find((o) => o.value === choiceOf(settings, field.key))?.label;
     case "number":
       return `${settings.feetPerCell} ft.`;
-    case "seconds": {
-      const value = settings[field.key] ?? 0;
-      return timerChoices(value).find((o) => o.value === value)?.label;
-    }
-    case "movers":
-      return field.options.find((o) => o.value === moveAnyMode(settings.playersMoveAny))?.label;
-    case "drawers":
-      return field.options.find((o) => o.value === moveAnyMode(drawersOf(settings)))?.label;
-    case "newScenes":
-      return newScenesOptions(field, settings).find((o) => o.value === newScenesChoice(settings))?.label;
     case "gridShape":
       return SHAPE_CHOICES.find((c) => c.value === newScenesShape(settings))?.label;
   }
@@ -109,7 +94,7 @@ function fieldEntries(field: SettingField, place: Place): CatalogEntry[] {
 export const ROOM_SETTINGS_ENTRIES: readonly CatalogEntry[] = [
   page({ ...SETTINGS, where: "Menu" }, "menu.room-settings", "Room settings", { names: ["room options", "house rules"] }),
   setting(SETTINGS, "menu.room-settings.name", "Room name", { names: ["rename the room"], valueNow: (ctx) => ctx.state.view?.meta.name }),
-  ...SETTING_GROUPS.flatMap((g) => [section(SETTINGS, groupAnchor(g.heading), g.heading), ...g.fields.flatMap((f) => fieldEntries(f, inside(SETTINGS, g.heading)))]),
+  ...SETTING_GROUPS.flatMap((g) => [section(SETTINGS, groupAnchor(g.heading), g.heading), ...g.fields.flatMap((f) => fieldEntries(f, inside(SETTINGS, g.heading, foldsAway(f) ? f.key : undefined)))]),
   section(SETTINGS, "menu.room-settings.backup", "Backup", { names: ["export the room"] }),
   // Offered while the room holds sounds: the panel offers the tick only for a room with sounds (ExportSection.tsx).
   setting(BACKUP, "menu.room-settings.backup.sounds", "Include sounds", { when: (ctx) => Object.keys(ctx.state.view?.sounds ?? {}).length > 0 }),

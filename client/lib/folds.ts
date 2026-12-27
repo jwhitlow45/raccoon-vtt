@@ -7,8 +7,8 @@ import { useRoomView } from "../state/view.ts";
 import { theme } from "./theme.ts";
 
 /*
- * The folding sections of seven surfaces, Sound, the DM panel, Scenes, This
- * device, its Features, an encounter and Initiative (docs/design/design-v1-panel-groups.md 6.1,
+ * The folding sections of eight surfaces, Sound, the DM panel, Scenes, This
+ * device, its Features, Room settings, an encounter and Initiative (docs/design/design-v1-panel-groups.md 6.1,
  * docs/design/design-v1-sound-layout.md 4.3): which sections show
  * open, as this device last left them, with the scene settings' rule
  * (features/scenes/settingsFolds.ts) made general. One store per surface, in
@@ -266,6 +266,22 @@ export const THIS_DEVICE_FOLDS: FoldSurface<ThisDeviceSection> = {
   starts: () => ({ size: false, theme: false, map: false, sounds: false, rolls: false, handle: false, tabRow: false }),
 };
 export const thisDeviceFoldsSlot = foldsSlot(THIS_DEVICE_FOLDS);
+
+/**
+ * Menu, Room settings: the settings picked from a list of cards, each by its
+ * setting's key (features/settings/form.ts foldsAway). A switch and a number
+ * show their value where they stand, so they never fold.
+ */
+export const ROOM_SETTINGS_SECTIONS = ["playersMoveAny", "playersDraw", "playersSeeOrder", "critRule", "turnTimerSec", "diagonal", "aoeCoverage", "aoeInclusion", "newScenePlayers"] as const;
+export type RoomSettingsSection = (typeof ROOM_SETTINGS_SECTIONS)[number];
+
+/** Each is set once a room, so all start folded at every width. */
+export const ROOM_SETTINGS_FOLDS: FoldSurface<RoomSettingsSection> = {
+  key: "rvtt.roomSettingsFolds",
+  sections: ROOM_SETTINGS_SECTIONS,
+  starts: () => ({ playersMoveAny: false, playersDraw: false, playersSeeOrder: false, critRule: false, turnTimerSec: false, diagonal: false, aoeCoverage: false, aoeInclusion: false, newScenePlayers: false }),
+};
+export const roomSettingsFoldsSlot = foldsSlot(ROOM_SETTINGS_FOLDS);
 
 /** Menu, This device, Features (docs/design/design-v1-features.md 5): the five groups of parts, in the registry's order, then Always shown. */
 export const FEATURES_SECTIONS = ["characters", "tools", "maps", "panels", "visuals", "core"] as const;

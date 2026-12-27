@@ -1,7 +1,8 @@
 import { pointerWords } from "../../lib/pointerWords.ts";
-import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type Ref } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type Ref } from "react";
 import { GRABBER_DESIGNS, GRABBER_TOP, grabberDesign, parseGrabber, type GrabberId } from "../../components/grabberDesigns.ts";
 import { ChooseCards, ChooseLong, ChooseOne, Fold, GoRow, Parts, PickAny, Pill, Together, TurnOn } from "../../components/kinds/index.ts";
+import { ListLine } from "../../components/ListLine.tsx";
 import { Help } from "../../components/Panel.tsx";
 import { GrabberDrawing } from "../../components/SheetGrabber.tsx";
 import { enterFullscreen, exitFullscreen, fullscreenSupported, useFullscreen } from "../../lib/fullscreen.ts";
@@ -80,11 +81,6 @@ export function fullscreenHelp(key: KeyHint | null): string {
   return withKey("Hides the browser's bars", key);
 }
 
-/** The room above and under a line of the list that does not fold, as much as a part that folds has. */
-const UNLINED: CSSProperties = { paddingBlock: theme.space(1), minWidth: 0 };
-/** A setting that is one switch stands in the list itself, under the line that parts it from what is above, as a part that folds does. */
-const LINED: CSSProperties = { ...UNLINED, borderTop: `${theme.line.border}px solid ${theme.color.border}` };
-
 /**
  * Menu, This device (docs/design/design-v1-dm-tools.md 2.7): what belongs to this
  * device alone and is kept on it, never in the room. Each setting takes
@@ -160,9 +156,9 @@ export default function ThisDevice(props: PanelProps & { onFeatures?(): void; ke
     <Parts>
       <div>
         {features ? (
-          <div style={UNLINED}>
+          <ListLine first>
             <FeaturesRow onOpen={features} />
-          </div>
+          </ListLine>
         ) : null}
         <Fold title="Interface size" {...part("size")} search="menu.this-device.size">
           <Help>The bars, panels and the names and marks on tokens. The map keeps its own zoom: pinch or use the wheel.</Help>
@@ -185,17 +181,17 @@ export default function ThisDevice(props: PanelProps & { onFeatures?(): void; ke
         <ThemeSection value={themeChoice} helpId={themeHelp} fold={part("theme")} />
         {/* Where the browser can, so not on iPhone Safari (lib/fullscreen.ts). Here too, since a phone's top bar has no room for the button and a touch screen may have no keyboard. */}
         {fullscreenSupported() ? (
-          <div style={LINED}>
+          <ListLine>
             <TurnOn search="menu.this-device.screen.fullscreen" help={fullscreenHelp(fullscreenKey)} on={fullscreen} onChange={(on) => void (on ? enterFullscreen() : exitFullscreen())}>
               Full screen
             </TurnOn>
-          </div>
+          </ListLine>
         ) : null}
-        <div style={LINED}>
+        <ListLine>
           <TurnOn search="menu.this-device.battery.low-power" help={LOW_POWER_HELP} on={lowPower} onChange={setLowPower}>
             Low power
           </TurnOn>
-        </div>
+        </ListLine>
       </div>
       <div>
         <Fold title="Map" {...part("map")} search="menu.this-device.map">
@@ -242,16 +238,16 @@ export default function ThisDevice(props: PanelProps & { onFeatures?(): void; ke
         <Fold title="Sounds" {...part("sounds")} search="menu.this-device.sounds">
           <DeviceSound line anchored turnSound={false} mixer={soundShown} />
         </Fold>
-        <div style={LINED}>
+        <ListLine>
           <TurnOn search="menu.this-device.sounds.turn" help={TURN_SOUND_HELP} on={turnSound} onChange={setSoundOn}>
             {TURN_SOUND}
           </TurnOn>
-        </div>
+        </ListLine>
         {/* Only while the server sends turn alerts (D-261128-232), and never on a table display or in a DM's view as a player, which play in no room as this device. */}
         {alertsSent && room && !room.display && !preview ? (
-          <div style={LINED}>
+          <ListLine>
             <TurnAlertsSwitch />
-          </div>
+          </ListLine>
         ) : null}
         <Fold title="Rolls" {...part("rolls")} search="menu.this-device.rolls">
           <Together>
@@ -277,16 +273,16 @@ export default function ThisDevice(props: PanelProps & { onFeatures?(): void; ke
         </Fold>
       </div>
       <div>
-        <div style={LINED}>
+        <ListLine>
           <GoRow line search="menu.this-device.shortcuts" keys={sheetKey ? { title: withKey("Shortcuts", sheetKey), aria: sheetKey.aria } : undefined} onClick={() => setShortcutSheet(scope, true)}>
             Shortcuts
           </GoRow>
-        </div>
-        <div style={LINED}>
+        </ListLine>
+        <ListLine>
           <TurnOn search="menu.this-device.screen-reader.moves" help={SAY_MOVES_HELP} on={sayMovesOn} onChange={setSayMoves}>
             Say token moves
           </TurnOn>
-        </div>
+        </ListLine>
         <Fold title="Sheet handle" {...part("handle")} search="menu.this-device.handle">
           <ChooseLong
             label="Shape"

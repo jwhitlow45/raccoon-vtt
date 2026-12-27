@@ -598,7 +598,18 @@ async function sweepRoom(page: Page, role: "dm" | "player", size: Size): Promise
 
   // The Menu's pages.
   await surface(page, at("Members"), () => menuPage(page, "Members", phone), reset);
-  if (role === "dm") await surface(page, at("Room settings"), async () => unfoldAll(await menuPage(page, "Room settings", phone), phone), reset);
+  if (role === "dm")
+    await surface(
+      page,
+      at("Room settings"),
+      async () => {
+        const root = await menuPage(page, "Room settings", phone);
+        await unfoldAll(root, phone);
+        // Back at the top: axe reads the label of a field the unfolding scrolled away as not shown.
+        await root.getByRole("textbox", { name: "Room name", exact: true }).scrollIntoViewIfNeeded();
+      },
+      reset,
+    );
   await surface(page, at("This device"), async () => unfoldAll(await menuPage(page, "This device", phone), phone));
   await surface(page, at("Features"), async () => {
     const panel = page.getByRole("button", { name: /^Features/ }).filter({ visible: true });

@@ -516,7 +516,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   // Room settings
   { file: "client/features/settings/ExportSection.tsx", sites: 2, ...SETTINGS },
   { file: "client/features/settings/ImportRoomCard.tsx", sites: 9, ...SETTINGS },
-  { file: "client/panels/SettingsPanel.tsx", sites: 17, ...SETTINGS },
+  { file: "client/panels/SettingsPanel.tsx", sites: 19, ...SETTINGS },
   // The room's frame
   { file: "client/pages/LiveRoom.tsx", sites: 3, ...SHELL },
   { file: "client/pages/PanelEdge.tsx", sites: 1, ...SHELL },
@@ -1560,6 +1560,7 @@ export const PRIMITIVES: readonly string[] = [
   "client/panels/SettingsPanel.tsx#FeetPerCell",
   "client/panels/SettingsPanel.tsx#RoomName",
   "client/panels/SettingsPanel.tsx#SavedSetting",
+  "client/panels/SettingsPanel.tsx#SettingCards",
   "client/panels/SettingsPanel.tsx#SettingControl",
   "client/panels/SettingsPanel.tsx#SettingsPanel",
   "client/panels/SetupHistory.tsx#HistoryDialogs",

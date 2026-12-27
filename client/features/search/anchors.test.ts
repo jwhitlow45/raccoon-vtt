@@ -250,10 +250,11 @@ function expected(surface: Surface, catalogs: readonly Catalog[], ctx: SearchCon
 }
 
 describe("each entry's control draws its anchor (design-v1-qol.md 5, What keeps it current)", () => {
-  // Initiative's parts start shut on every width, and a shut one draws nothing under its header. A route's reveal opens the one on its way.
+  // Initiative's parts and Room settings' choices start shut on every width, and a shut one draws nothing under its header. A route's reveal opens the one on its way.
   beforeEach(async () => {
     const { INITIATIVE_FOLDS } = await import("../encounter/folds.ts");
-    items.set(INITIATIVE_FOLDS.key, JSON.stringify(Object.fromEntries(INITIATIVE_FOLDS.sections.map((s) => [s, true]))));
+    const { ROOM_SETTINGS_FOLDS } = await import("../../lib/folds.ts");
+    for (const { key, sections } of [INITIATIVE_FOLDS, ROOM_SETTINGS_FOLDS]) items.set(key, JSON.stringify(Object.fromEntries(sections.map((s) => [s, true]))));
   });
   afterEach(() => items.clear());
 
