@@ -78,7 +78,7 @@ import { useDiceView } from "../dice/useDiceView.ts";
 import { useActOnce, useRollBlocked } from "../dice/useRollOption.ts";
 import { useTurnWait } from "../combat/turnWait.ts";
 import { alertCard as card } from "./alertCard.ts";
-import { CardBonus, CardButtons, CardChips, rollTrouble, useCardRoll, useCardSend, useTypedRoll } from "./CardRoll.tsx";
+import { CardBonus, CardButtons, CardChips, rollTrouble, useCardRoll, useCardSend, useGoneCardRolls, useTypedRoll } from "./CardRoll.tsx";
 import { RechargeCard, rechargeAlertId } from "./RechargeCard.tsx";
 import { useCombatAlerts } from "../combat/alerts.ts";
 import { DeathSaveCard, deathSaveAlertId } from "../combat/DeathSaveCard.tsx";
@@ -89,7 +89,7 @@ import { handFocusTo } from "../../lib/handFocus.ts";
 import { revealAndFocus } from "../../lib/reveal.ts";
 import { TurnCard, turnTitle } from "../combat/TurnCard.tsx";
 import { rechargeWords } from "../combat/logic.ts";
-import { SaveEndsCard, saveAlertId, usePendingSaves } from "./SaveEndsCard.tsx";
+import { SaveEndsCard, saveAlertId, saveEndsRow, usePendingSaves } from "./SaveEndsCard.tsx";
 import {
   cardRoll,
   CONCENTRATION_TEST,
@@ -700,6 +700,7 @@ function FightAlerts() {
   const timeUp = useTimeUp();
   const view = useRowFacts().view;
   const saves = usePendingSaves();
+  useGoneCardRolls(view && [...prompts.map(concentrationRow), ...saves.map((p) => saveEndsRow(view, p))]);
   const combat = useCombatAlerts();
   const local = useDismissed();
   // Keyed on the names, not the view, which changes with every op: the dock and Room read what this publishes.
@@ -1972,6 +1973,11 @@ function seqOf(entry: LogEntry): number {
   return Number.isFinite(n) ? n : 0;
 }
 
+/** The row that keeps a concentration card's roll (CardRoll.tsx useCardRoll). */
+function concentrationRow(prompt: ConcentrationPrompt): string {
+  return `concentration|${prompt.logId}`;
+}
+
 /**
  * A concentration check (design 9.5, docs/design/design-v1-roll-options.md 6.2):
  * Passed settles it and Failed ends the creature's concentration, with
@@ -2009,8 +2015,8 @@ export function ConcentrationCard(props: { prompt: ConcentrationPrompt; onResult
   const left = dm ? legendaryLeft(actor) : 0;
   const [chip, setChip] = useState<CardChip>(null);
   const [failTapped, setFailTapped] = useState(false);
-  const own = useCardRoll(`concentration|${prompt.logId}`);
-  const send = useCardSend<ConcentrationAction>(own.forget);
+  const own = useCardRoll(concentrationRow(prompt));
+  const send = useCardSend<ConcentrationAction>();
 
   const end = () => {
     // Its effects as they stand now: a second tap, or another device, may have ended it already.

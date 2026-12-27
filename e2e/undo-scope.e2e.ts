@@ -112,10 +112,10 @@ async function clickSetup(direction: "undo" | "redo") {
   await waitFor(`Setup ${direction} answers`, () => historyOf(dm().watch)!.watermark >= n);
   return sheet;
 }
-/** Rolls a save on its card for a creature with no stat block, by a typed bonus that passes any DC of 10. */
-async function rollPast(card: Locator) {
+/** Rolls a save of DC 10 on its card for a creature with no stat block: a typed 20 always passes it, a -20 always fails. */
+async function rollBy(card: Locator, bonus: "20" | "-20") {
   await card.getByRole("button", { name: "Roll d20" }).click();
-  await card.getByLabel(/^Bonus for /).fill("20");
+  await card.getByLabel(/^Bonus for /).fill(bonus);
   await card.getByRole("button", { name: /^Roll .*20/ }).click();
 }
 /** A card asks anew: its roll and both answers, and no result of a roll made before. */
@@ -740,7 +740,7 @@ describe("undo-scope batch A", { timeout: 300_000 }, () => {
     await clickPlay("undo");
     await asked("and Undo opens it once more", dm(), second(), co());
 
-    await rollPast(saves(co()));
+    await rollBy(saves(co()), "20");
     await asked("the card's own roll passes it for all");
     assert.ok(holds(), "a pass ends nothing");
     await settle();
@@ -769,13 +769,24 @@ describe("undo-scope batch A", { timeout: 300_000 }, () => {
     await settle();
     const card = co().page.locator('[data-alert-id^="saveEnds:"]');
     const afraid = () => (co().watch.state!.tokens[ids.goblin]!.actor as { inline: { effects: { id: string }[] } }).inline.effects.some((effect) => effect.id === fear);
-    await rollPast(card);
+    await rollBy(card, "20");
     await waitFor("the pass ends the condition", async () => !afraid() && (await card.count()) === 0);
     await settle();
     await undoOnCo();
     await waitFor("Undo brings it back", afraid);
     await offersAll(card);
     await shots.take(co().page, "undo-scope-save-ends-asked-again");
+
+    // A fail waits here for Legendary Resistance as another device answers, and that device's Undo asks anew.
+    await coWire.apply({ t: "token.update", tokenId: ids.goblin, patch: { actor: { legendary: { resistMax: 2, resistUsed: 0, actionsMax: 0, actionsUsed: 0 } } } });
+    await rollBy(card, "-20");
+    await card.getByText(/^Rolled .*: a fail\.$/).waitFor();
+    await dmWire.apply({ t: "actor.effect.remove", target, effectId: fear });
+    await waitFor("answered on the other device", async () => !afraid() && (await card.count()) === 0);
+    await settle();
+    await clickPlay("undo");
+    await waitFor("its Undo brings the condition back", afraid);
+    await offersAll(card);
     await coWire.apply({ t: "encounter.end" });
   });
 

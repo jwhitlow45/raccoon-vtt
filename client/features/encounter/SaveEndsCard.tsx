@@ -55,6 +55,11 @@ export function saveAlertId(pending: PendingSave): string {
   return `saveEnds:${pending.effect.due.id}`;
 }
 
+/** The row that keeps a save-ends card's roll (CardRoll.tsx useCardRoll). */
+export function saveEndsRow(view: Parameters<typeof creatureKey>[0], pending: PendingSave): string {
+  return `${creatureKey(view, pending.target)}|saveEnds:${pending.effect.due.id}`;
+}
+
 /**
  * One save-ends card: "Goblin 2 ended its turn Frightened. Wisdom save,
  * DC 15, ends it." with Ask for a creature a player plays, Roll, Passed,
@@ -87,9 +92,8 @@ export function SaveEndsCard(props: { pending: PendingSave; onResult(text: strin
   const [chip, setChip] = useState<CardChip>(null);
   const [failTapped, setFailTapped] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const row = `${view ? creatureKey(view, pending.target) : ""}|saveEnds:${pending.effect.due.id}`;
-  const card = useCardRoll(row);
-  const send = useCardSend<SaveAction>(card.forget);
+  const card = useCardRoll(view ? saveEndsRow(view, pending) : "");
+  const send = useCardSend<SaveAction>();
 
   // Only the card's own roll is acted on here. A request's answer the server rolled is the request's, settled there.
   const own = pending.request ? null : card.tag;
