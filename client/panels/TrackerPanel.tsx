@@ -1,4 +1,4 @@
-import { Children, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import type { Token } from "#shared/model.ts";
 import { MAX_ENTRIES_PER_OP, type EntryInput } from "#shared/protocol.ts";
@@ -940,7 +940,7 @@ function StartFight(props: { selectedTokenId: string | null; onPress(ops: readon
       <Together>
         <div data-fight-starts="">
           <AddButtons candidates={candidates} stateOf={join.stateOf} onAdd={(tokens, from) => press(from, startFight(join.batches(tokens), from))} pressed={rolling ?? pressed} rolls={rolling !== null} every={every}>
-            <Act busy={pressed === "nobody"} busyWords="Starting the fight" onClick={() => press("nobody", startFight([], null))}>
+            <Act busy={pressed === "nobody"} busyIn="words" busyWords="Starting the fight" onClick={() => press("nobody", startFight([], null))}>
               Nobody yet
             </Act>
           </AddButtons>
@@ -955,26 +955,26 @@ function StartFight(props: { selectedTokenId: string | null; onPress(ops: readon
   );
 }
 
-/** The least room for two boxes in a row. */
-const PAIR_LEAST = 248;
+/** The least room for the second column of ColumnPair, with "Selected token" and "Nobody yet" on two lines at most. */
+const SECOND_LEAST = 92;
 
 /**
- * Two boxes in a row, or one under the other where a word such as
- * "Everyone" would not fit in half the room. The columns keep their widths,
- * so a picked token's name on one box moves none of the others sideways, and
- * the second is a little the wider: in two equal ones "Visible to players
- * (6)" takes two lines in the side panel. Where the room is under PAIR_LEAST
- * the second length in max() is the larger, and far past the row, so the box
- * has a row to itself and shrinks to it.
+ * Two columns of boxes. The first is as wide as its longest words, so
+ * "Visible to players (128)" keeps to one line however many creatures there
+ * are, and the second has the rest: a picked token's name in it moves none of
+ * the others sideways. Where less than SECOND_LEAST is left, the second goes
+ * under the first and both take the whole width. The first grows too, for
+ * that alone, since beside the second it gets a thousandth of what is over.
+ *
+ * `even` is for columns with as many boxes each: all are then as high as the
+ * highest, so a name on three lines leaves them in rows.
  */
-function BoxPair(props: { children: ReactNode }) {
+function ColumnPair(props: { first: ReactNode; second: ReactNode; even: boolean }) {
+  const column = (flex: string): CSSProperties => ({ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: GAPS.group, ...(props.even ? { gridAutoRows: "1fr" } : { alignContent: "start" }), minWidth: 0, flex });
   return (
     <div style={{ display: "flex", flexWrap: "wrap", gap: GAPS.group }}>
-      {Children.toArray(props.children).map((box, i) => (
-        <div key={i} style={{ display: "grid", minWidth: 0, flex: `0 1 max(${i === 0 ? 0.47 : 0.53} * (100% - ${GAPS.group}px), 999 * (${PAIR_LEAST}px - 100%))` }}>
-          {box}
-        </div>
-      ))}
+      <div style={column("1 1 auto")}>{props.first}</div>
+      <div style={column(`999 1 ${SECOND_LEAST}px`)}>{props.second}</div>
     </div>
   );
 }
@@ -983,9 +983,10 @@ function BoxPair(props: { children: ReactNode }) {
  * The tracker's ways to add tokens. Each waits busy while a block it needs
  * to tell a creature placed in its lair loads, and stays off where one did
  * not load (JoinFailed says so), so none adds a row marked off for a lair
- * it could not read. On Visible to players the spinner stands in the words'
- * place: kept beside them, its room would send "Visible to players (6)" to a
- * second line in the side panel. `children` is a last box beside them.
+ * it could not read. The spinner stands in the words' place: kept beside
+ * them, its room would widen the first column and send the words of the
+ * second to a third line on a phone. `children` is a last box, under the
+ * selected token.
  */
 function AddButtons(props: { children?: ReactNode;  candidates: Record<AddMode, Token[]>; stateOf(tokens: readonly Token[]): JoinState; onAdd(tokens: Token[], from: StartFrom): void; pressed?: StartFrom | "nobody" | null; rolls?: boolean; every?: boolean }) {
   const labels = useLabels();
@@ -996,22 +997,27 @@ function AddButtons(props: { children?: ReactNode;  candidates: Record<AddMode, 
     // Its own start's creatures are no longer offered once it is pressed, so it stays enabled while it waits and keeps its focus.
     const waiting = props.pressed === from;
     return (
-      <Act aria-label={name} disabled={!waiting && (tokens.length === 0 || state === "failed")} busy={state === "loading" || waiting} busyIn={from === "visible" ? "words" : undefined} busyWords={!waiting ? "Loading stat blocks" : props.rolls ? "Starting the fight and rolling" : "Starting the fight"} onClick={() => props.onAdd(tokens, from)}>
+      <Act aria-label={name} disabled={!waiting && (tokens.length === 0 || state === "failed")} busy={state === "loading" || waiting} busyIn="words" busyWords={!waiting ? "Loading stat blocks" : props.rolls ? "Starting the fight and rolling" : "Starting the fight"} onClick={() => props.onAdd(tokens, from)}>
         {words}
       </Act>
     );
   };
   return (
-    <div style={{ display: "grid", gap: GAPS.group }}>
-      <BoxPair>
-        {button(candidates.scene, "scene", props.every ? `Everyone on every floor (${candidates.scene.length})` : `Everyone here (${candidates.scene.length})`)}
-        {button(candidates.visible, "visible", `Visible to players (${candidates.visible.length})`)}
-      </BoxPair>
-      <BoxPair>
-        {selected ? button(candidates.selected, "selected", displayName(selected, labels), `Selected: ${displayName(selected, labels)}`) : button(candidates.selected, "selected", "Selected token")}
-        {props.children}
-      </BoxPair>
-    </div>
+    <ColumnPair
+      even={props.children !== undefined}
+      first={
+        <>
+          {button(candidates.scene, "scene", props.every ? `Everyone on every floor (${candidates.scene.length})` : `Everyone here (${candidates.scene.length})`)}
+          {button(candidates.visible, "visible", `Visible to players (${candidates.visible.length})`)}
+        </>
+      }
+      second={
+        <>
+          {selected ? button(candidates.selected, "selected", displayName(selected, labels), `Selected: ${displayName(selected, labels)}`) : button(candidates.selected, "selected", "Selected token")}
+          {props.children}
+        </>
+      }
+    />
   );
 }
 

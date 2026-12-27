@@ -106,6 +106,19 @@ test("the room's search lands on New fight's title, not on the button that puts 
   assert.equal(calm.split('data-search="tracker.new-fight"').length, 2, "on the title alone");
 });
 
+test("New fight's two counted buttons share a column as wide as their words, so a count of any length keeps to one line", () => {
+  const { encounter: _none, ...rest } = fight();
+  const calm = panel({ ...rest, encounter: null }, DM);
+  const starts = calm.slice(calm.indexOf('data-fight-starts=""'));
+  const [first, second] = [starts.indexOf("flex:1 1 auto"), starts.indexOf("flex:999 1 92px")];
+  assert.ok(first > 0 && second > first, "two columns, the second with what the first leaves");
+  const at = (words: string) => starts.indexOf(words);
+  assert.ok(first < at(">Everyone here (") && at(">Everyone here (") < at(">Visible to players (") && at(">Visible to players (") < second);
+  assert.ok(second < at(">Selected token<") && at(">Selected token<") < at(">Nobody yet<"));
+  // A spinner beside the words would keep its room in the column's width.
+  assert.doesNotMatch(starts.slice(0, at(">Nobody yet<")), /data-kept/);
+});
+
 test("a fight's end and its start each leave one control marked to take focus, the first way to start and the turn button", () => {
   const { encounter: _none, ...rest } = fight();
   const calm = panel({ ...rest, encounter: null }, DM, "orc");

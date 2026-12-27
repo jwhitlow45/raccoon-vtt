@@ -2974,6 +2974,9 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     const everyone = page.getByRole("button", { name: /^Everyone here \(\d+\)$/ });
     const count = Number(/\((\d+)\)/.exec(await everyone.innerText())?.[1]);
     assert.ok(count > 100, `only ${count} creatures here`);
+    // Two lines of words have two tops.
+    const lines = await page.locator("[data-fight-starts] [data-words]").evaluateAll((all) => all.map((el) => { const range = el.ownerDocument.createRange(); range.selectNodeContents(el); return [el.textContent, new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size]; }));
+    assert.deepEqual(lines.filter(([, n]) => n !== 1), [], "a start's words break over lines in the side panel");
     const rolls = sentOps(wire, "dice.roll");
     wire.hold = /"t":"encounter\.(start|add)"/;
     try {
@@ -2984,7 +2987,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       const waiting = fresh.locator('button[aria-busy="true"]');
       await waiting.locator(".rvtt-spin").filter({ visible: true }).waitFor();
       assert.equal(await waiting.count(), 1, "a button other than the pressed one waits");
-      assert.match(await waiting.innerText(), /^Everyone here \(\d+\)$/, "the pressed button keeps its words");
+      assert.match((await waiting.getAttribute("aria-label")) ?? "", /^Everyone here \(\d+\)$/, "the pressed button keeps its name under the spinner");
       await shots.take(page, "qe-5-rolling");
       // Nothing rolls before the server takes the start: the rows are not in the view yet.
       await page.waitForTimeout(500);
