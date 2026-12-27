@@ -309,6 +309,7 @@ const page = z.strictObject({
   plan: outcomePlan.nullable(),
   apply: z.enum(["idle", "sending", "unknown", "refused", "taken"]),
   applySays: text.optional(),
+  did: text.optional(),
   rollNow: z.strictObject({ sources: z.array(z.strictObject({ kind: z.enum(["adv", "dis"]), from: text })).max(SAVE_DRAFT_BYTES) }).optional(),
   cast: z.strictObject({ ...choiceCast.shape, closing: phase.optional() }).optional(),
 }) satisfies z.ZodType<Page>;

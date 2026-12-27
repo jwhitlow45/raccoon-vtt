@@ -21,7 +21,7 @@ import { measureWords } from "../../../canvas/measureText.ts";
 import { theme } from "../../../lib/theme.ts";
 import { SHOWS_ATTR } from "../../../lib/doubleTap.ts";
 import { useScoped } from "../../../state/scope.ts";
-import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../../state/view.ts";
+import { useRoomActions, useRoomStore, useRoomView } from "../../../state/view.ts";
 import { useRollModeMenu } from "../useRollModeMenu.tsx";
 import { rollModeTo, resolveRollMode, type RollModeOverride, type RollModeCapability } from "../rollMode.ts";
 import { usePanelHeader } from "../../panels.ts";
@@ -88,7 +88,7 @@ import {
   type Step as SaveStep,
 } from "./chain.ts";
 import { parseParts } from "./outcome.ts";
-import { amountsOf, applyWaits, applyWords, ASK_REFUSED, askNow, asPressed, awayWords, buildPlan, damageTo, nobodyWords, NOTHING_TO_APPLY, openSaveState, pageBound, rowOutcome, rowWords, seated, SETTLE_WORDS } from "./plan.ts";
+import { amountsOf, applyWaits, applyWords, ASK_REFUSED, askNow, asPressed, awayWords, buildPlan, damageTo, didWords, nobodyWords, NOTHING_TO_APPLY, openSaveState, pageBound, rowOutcome, rowWords, seated, SETTLE_WORDS } from "./plan.ts";
 import { countWords, creatureCount, distinctCreatures, d20Of, listRows, listWay, neverRolled, rowBonus, type GroupTest, type HeldRow, type ListWay, type Mark, type RowBase, type RowState, type Way } from "./rows.ts";
 import { useGroupSave, useGroupSaveStore } from "./store.ts";
 import { actionFill, areaFill, casterActions } from "./fills.ts";
@@ -262,7 +262,6 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   const confirmedView = useRoomView((s) => s.you?.role === "dm" ? s.confirmed as RoomState | null | undefined : null);
   const me = useRoomView((s) => s.you?.memberId ?? "");
   const actions = useRoomActions();
-  const ui = useRoomUi();
   const panel = useDicePanel();
   const presses = useRollPresses();
   const sender = useRollSender();
@@ -564,7 +563,8 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
       else setError("Nothing would change.");
       return;
     }
-    const step = prepareSave({ ...active, page: asPressed(current, confirmed) }, op, authority);
+    const did = didWords(current.rows.map(now.damaged), current.outcome.conditions);
+    const step = prepareSave({ ...active, page: { ...asPressed(current, confirmed), did } }, op, authority);
     if (step.error) { setError(step.error); return; }
     const outcome = step.send.find(command => command.kind === "outcome");
     if (outcome && serializedBytes(outcome.op) > LIMITS.outcomeOpBytes) { setError("That outcome is too large. Use fewer creatures or conditions."); return; }
@@ -975,26 +975,8 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
           </div>
         )}
       </Foot>
-      {page.apply === "taken" && !reopen?.tracking ? <AppliedToast page={page} ui={ui} /> : null}
     </div>
   );
-}
-
-/** The toast once Apply is taken: "Fireball: 5 took damage, 3 are Frightened. Undo takes it all back." Once per plan. */
-function AppliedToast(props: { page: Page; ui: ReturnType<typeof useRoomUi> }) {
-  const told = useRef<string | null>(null);
-  const { page, ui } = props;
-  useEffect(() => {
-    const plan = page.plan;
-    if (!plan || told.current === plan.plan) return;
-    told.current = plan.plan;
-    const hurt = plan.targets.filter((t) => t.amount !== undefined).length;
-    const conditioned = plan.targets.filter((t) => t.effects && t.effects.length > 0).length;
-    const name = page.fill?.name ?? "Group save";
-    const parts = [hurt > 0 ? `${hurt} took damage` : null, conditioned > 0 ? `${conditioned} gained ${page.outcome.conditions.map(effectName).join(" and ")}` : null].filter(Boolean);
-    ui.notify(plan.targets.length > 0 ? `${name}: ${parts.join(", ") || "applied"}. Undo takes it all back.` : `${name}: settled, no one hurt. Undo brings its card back.`, "info");
-  }, [page, ui]);
-  return null;
 }
 
 /**

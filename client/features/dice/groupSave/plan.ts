@@ -467,18 +467,29 @@ export function openSaveState(page: Pick<Page, "phase" | "outcome" | "damage" | 
   return amountsOf(page, page.fill?.damageType) === null ? "all answered" : "ready to apply";
 }
 
-/** "Apply: 5 take damage, 3 Frightened". */
-export function applyWords(outcomes: readonly RowOutcome[], conditions: readonly string[]): string {
+/** How many creatures an outcome hurts, gives each condition and has use Legendary Resistance, or did once it is `done`. */
+function countedWords(outcomes: readonly RowOutcome[], conditions: readonly string[], done: boolean): string {
   const hurt = outcomes.filter((o) => o.amount > 0).length;
   const parts: string[] = [];
-  if (hurt > 0) parts.push(`${hurt} take${hurt === 1 ? "s" : ""} damage`);
+  if (hurt > 0) parts.push(`${hurt} ${done ? "took" : hurt === 1 ? "takes" : "take"} damage`);
   for (const key of conditions) {
     const n = outcomes.filter((o) => o.conditions.some((c) => c.key === key)).length;
-    if (n > 0) parts.push(`${n} ${key.charAt(0).toUpperCase()}${key.slice(1)}`);
+    if (n > 0) parts.push(`${n} ${done ? "gained " : ""}${key.charAt(0).toUpperCase()}${key.slice(1)}`);
   }
   const resisted = outcomes.filter((o) => o.resisted).length;
-  if (resisted > 0) parts.push(`${resisted} use Legendary Resistance`);
-  return parts.length > 0 ? `Apply: ${parts.join(", ")}` : NOTHING_TO_APPLY;
+  if (resisted > 0) parts.push(`${resisted} ${done ? "used" : "use"} Legendary Resistance`);
+  return parts.join(", ");
+}
+
+/** "Apply: 5 take damage, 3 Frightened". */
+export function applyWords(outcomes: readonly RowOutcome[], conditions: readonly string[]): string {
+  const words = countedWords(outcomes, conditions, false);
+  return words ? `Apply: ${words}` : NOTHING_TO_APPLY;
+}
+
+/** "5 took damage, 3 gained Frightened", for the notice once that Apply is taken. */
+export function didWords(outcomes: readonly RowOutcome[], conditions: readonly string[]): string {
+  return countedWords(outcomes, conditions, true);
 }
 
 /** Apply's words when nothing would change, which a page holding a player's ask reads as Close the ask, and a trap's or a fall's as SETTLE_WORDS. */

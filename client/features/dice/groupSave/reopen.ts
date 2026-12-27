@@ -74,7 +74,7 @@ export function startedOver(page: Page, id: string): Page {
 }
 
 function copiedChoices(page: Page): SaveChoices {
-  const { id: _id, plan: _plan, apply: _apply, applySays: _says, rollNow: _now, ...fields } = page;
+  const { id: _id, plan: _plan, apply: _apply, applySays: _says, did: _did, rollNow: _now, ...fields } = page;
   const source = frozenSource(page);
   const cast = page.cast ? (({ closing: _closing, ...kept }) => kept)(page.cast) : undefined;
   return structuredClone({

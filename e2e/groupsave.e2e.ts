@@ -492,6 +492,7 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
 
     const hpBefore = hpLines(playerSocket.state?.log).length;
     await apply.tap();
+    await dm.getByText("Group save: 4 took damage. Undo takes it all back.").first().waitFor();
     await sheet.getByText("Applied to 4. Undo takes it all back.").waitFor();
     for (const g of run.goblins) {
       const roll = run.saves.find((r) => r.tokenId === g.id)!;

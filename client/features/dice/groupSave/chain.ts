@@ -193,6 +193,8 @@ export type Page = {
   missed?: string[];
   /** How each of the others stood then, kept as `missed` is: an applied row says what the outcome did by these (Stood). */
   stood?: Record<string, Stood>;
+  /** What the pressed Apply does, counted (plan.ts didWords), for its notice, which can come while the panel is closed (lifecycle.ts). */
+  did?: string;
   states: Record<string, HeldRow>;
   /** "Monsters roll", once the DM pressed it: the choice for all, which every monster without a way of its own follows (stateOf). */
   monstersRoll?: ListWay;

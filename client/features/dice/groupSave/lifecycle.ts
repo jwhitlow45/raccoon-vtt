@@ -71,6 +71,12 @@ function sameReceipt(a: SaveReceipt | undefined, b: SaveReceipt): boolean {
   return a?.plan === b.plan && a.state === b.state && a.seq === b.seq && a.says === b.says;
 }
 
+/** What a taken Apply did. A trap's or a fall's settles its card even where it names no creature (plan.ts SETTLE_WORDS). A draft from before the page kept the words has none. */
+function appliedWords(page: Page): string {
+  const did = page.did === undefined ? "applied" : page.did || "it changed no one";
+  return `${did}. ${page.plan?.targets.length === 0 ? "Undo brings its card back." : "Undo takes it all back."}`;
+}
+
 /** A retained draft follows confirmed state even while its panel is closed. */
 export function bindSaveLifecycle(options: SaveLifecycleOptions): () => void {
   const { store, room, memberId, receipts } = options;
@@ -172,7 +178,7 @@ export function bindSaveLifecycle(options: SaveLifecycleOptions): () => void {
           if (receipt?.state === "refused" && receipt.says && authority.ready && (receipt.seq === undefined || authority.seq >= receipt.seq)) said.push({ key: JSON.stringify([current.page.id, receipt.plan, "refused"]), text: receipt.says });
           const tracked = current.reopen?.tracking;
           if (current.reopen?.notice) said.push({ key: JSON.stringify([current.page.id, tracked?.id, tracked?.plan, tracked?.revision, current.reopen.notice]), text: current.reopen.notice });
-          else if (tracked && current.reopen?.check === "applied") said.push({ key: JSON.stringify([current.page.id, tracked.id, tracked.plan, tracked.revision, "applied"]), text: `${current.page.fill?.name ?? "Group save"}: applied. Undo takes it all back.` });
+          else if (tracked && current.reopen?.check === "applied") said.push({ key: JSON.stringify([current.page.id, tracked.id, tracked.plan, tracked.revision, "applied"]), text: `${current.page.fill?.name ?? "Group save"}: ${appliedWords(current.page)}` });
           const fresh = said.filter(item => !notices.has(item.key));
           if (fresh.length > 0 && current.reopen) current = { ...current, reopen: { ...current.reopen, announced: [...(current.reopen.announced ?? []), ...fresh.map(item => item.key)].slice(-SAVE_ANNOUNCED) } };
 

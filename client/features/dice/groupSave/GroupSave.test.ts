@@ -12,7 +12,8 @@ import { newPage, setAmount, type Page } from "./chain.ts";
 import { amountsOf, asPressed, buildPlan, MISSED_WORDS, rowOutcome } from "./plan.ts";
 import { groupRows } from "./rows.ts";
 import { tagKey } from "../targets.ts";
-import { receiptsSlot } from "../useReceipt.ts";
+import { ReceiptTracker, receiptsSlot } from "../useReceipt.ts";
+import { bindSaveLifecycle } from "./lifecycle.ts";
 import { groupSaveSlot } from "./store.ts";
 import { captureChoices, OUTCOME_UNDONE, OUTCOME_RESTORED, OUTCOME_UNAVAILABLE, restoreChoices, SAVE_MEMORY_ONLY, type SaveReopen } from "./reopen.ts";
 import { tokenPattern } from "../../../components/testing/tokenPattern.ts";
@@ -971,4 +972,46 @@ describe("recent DCs in the group save (docs/design/design-v1-qol.md 3, Q9)", ()
     });
     assert.equal(items.get("rvtt.saveDcs.r1"), "[17]");
   });
+});
+
+test("the notice of a taken Apply counts whom it hurt, whether the damage was typed for the whole save, rolled or typed on one row", () => {
+  const view = room({
+    monsters: { drake: customMonster("drake", { immunities: "Fire" }) },
+    tokens: { g1: VIEW.tokens.g1!, g2: { ...VIEW.tokens.g1!, id: "g2", name: "Scout" }, d1: token("d1", { name: "Drake", actor: { inline: actor({ monsterId: "drake", hp: { cur: 30, max: 30, temp: 0 } }) } }) },
+    traps: { net: { id: "net", sceneId: "s1", name: "Net", dues: {} } as never },
+  });
+  const tokenIds = ["g1", "g2", "d1"];
+  const failed: Page = {
+    ...PAGE,
+    source: { kind: "selection", tokenIds },
+    phase: "rolled",
+    rows: groupRows({ ...DICE, view }, tokenIds, PAGE.test, false, new Map()),
+    states: Object.fromEntries(tokenIds.map((id) => [`token:${id}`, { way: "type", typed: 4 }])),
+    outcome: { ...PAGE.outcome, damage: "9 fire", conditions: ["prone"], saveEnds: null },
+  };
+  /** Presses Apply on the drawn page, has the server take it, and gives the notices the page's owner then makes. */
+  const notices = (page: Page, words: RegExp) => {
+    const ui = captureRolls(page, view);
+    const apply = ui.controls.find((control) => words.test(String(control.children)));
+    assert.ok(apply?.onClick, JSON.stringify(ui.controls.map((control) => control.children)));
+    apply.onClick(PRESS);
+    const plan = ui.saves.getState().page!.plan!.plan;
+    const saveOutcomes = { [plan]: { memberId: DM.memberId, plan, revision: 1, state: "applied", seq: 1, firstAppliedAt: new Date().toISOString() } };
+    const table = createStore(() => ({ view, confirmed: { ...view, saveOutcomes }, confirmedReady: true, seq: 1, pending: [], ended: null, roomId: "r1", connection: "open", you: DM, sceneId: "s1" }));
+    const said: string[] = [];
+    const stop = bindSaveLifecycle({ store: ui.saves, room: table as never, memberId: DM.memberId, receipts: new ReceiptTracker(), persist: () => true, notify: (text) => said.push(text) });
+    stop();
+    assert.equal(ui.saves.getState().page!.phase, "applied");
+    return said;
+  };
+  // The drake is immune to the fire, and falls Prone with the others.
+  assert.deepEqual(notices(failed, /^Apply:/), ["Group save: 2 took damage, 3 gained Prone. Undo takes it all back."]);
+  const rolled: Page = { ...failed, outcome: { ...failed.outcome, damage: "2d6 fire", conditions: [] }, damage: { tag: "roll", state: "committed", amounts: [9] }, fill: { name: "Fireball", from: "Fireball" } };
+  assert.deepEqual(notices(rolled, /^Apply:/), ["Fireball: 2 took damage. Undo takes it all back."]);
+  const byRow = setAmount({ ...failed, outcome: { ...failed.outcome, damage: "" } }, "token:d1", 5);
+  assert.deepEqual(notices(byRow, /^Apply:/), ["Group save: 1 took damage, 3 gained Prone. Undo takes it all back."]);
+  const passed: Page = { ...failed, states: Object.fromEntries(tokenIds.map((id) => [`token:${id}`, { way: "type", typed: 19 }])), outcome: { ...failed.outcome, onPass: "none" } };
+  assert.deepEqual(notices(passed, /^Nothing to apply$/), ["Group save: it changed no one. Undo takes it all back."]);
+  const net: Page = { ...passed, source: { kind: "trap", trapId: "net", due: "due", tokenIds }, fill: { name: "Net", from: "Net" }, outcome: { ...passed.outcome, damage: "" } };
+  assert.deepEqual(notices(net, /^Settle:/), ["Net: it changed no one. Undo brings its card back."]);
 });
