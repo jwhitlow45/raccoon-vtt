@@ -6,6 +6,8 @@ import type { ActorTarget, ClientOp, OpOf } from "#shared/protocol.ts";
 import type { AdvantageSource } from "#shared/dice/formula.ts";
 import { dcOnLine } from "#shared/dice/secret.ts";
 import { ANSWERED_MEANWHILE, ASK_CLOSED } from "#shared/permissions.ts";
+import type { Labels } from "../../../lib/labels.ts";
+import type { DiceView } from "../creature.ts";
 import { holderOf } from "../targets.ts";
 import { askOp, targetKey } from "../../rolls/logic.ts";
 import { MAX_OP_AGE_MS } from "#shared/pendingOps.ts";
@@ -17,7 +19,7 @@ import type { PanelRoll } from "../useDicePanel.ts";
 import { rollsOf } from "../logic.ts";
 import { overrideRollSources, rollModeTo, type RollModeOverride } from "../rollMode.ts";
 import { parseParts } from "./outcome.ts";
-import { d20Of, listRows, markOf, rowBonus, rowResult, type GroupTest, type HeldRow, type ListWay, type Mark, type RowBase, type RowState, type Way } from "./rows.ts";
+import { d20Of, groupRows, listRows, markOf, rowBonus, rowResult, type GroupTest, type HeldRow, type ListWay, type Mark, type RowBase, type RowState, type Way } from "./rows.ts";
 
 /**
  * A group save's page as one state and the steps that move it
@@ -155,6 +157,12 @@ export type Page = {
   switches: { dcShown: boolean; resultShown: boolean };
   /** Frozen at the roll. In setup the rows follow the source, and these are the last read. */
   rows: RowBase[];
+  /**
+   * The creatures an Apply of this save named, by holder, where the DM never
+   * picked them: an area's, a player's ask's, a trap's or a fall's. Start
+   * over lists them and nobody else (reopen.ts startedOver, setupRows).
+   */
+  named?: string[];
   states: Record<string, HeldRow>;
   /** "Monsters roll", once the DM pressed it: the choice for all, which every monster without a way of its own follows (stateOf). */
   monstersRoll?: ListWay;
@@ -212,8 +220,10 @@ export function newPage(input: {
   cast?: PageCast;
   damage?: Page["damage"];
   monstersRoll?: ListWay;
+  named?: string[];
 }): Page {
   return {
+    ...(input.named ? { named: input.named } : {}),
     ...(input.monstersRoll ? { monstersRoll: input.monstersRoll } : {}),
     ...(input.rollNow ? { rollNow: input.rollNow } : {}),
     ...(input.cast ? { cast: input.cast } : {}),
@@ -237,6 +247,13 @@ export function newPage(input: {
     plan: null,
     apply: "idle",
   };
+}
+
+/** A page's rows in setup: its source's creatures as they stand now, less a token that shows another creature than the one an Apply named. */
+export function setupRows(dice: DiceView, page: Page, tokenIds: readonly string[], labels: Labels): RowBase[] {
+  const rows = groupRows(dice, tokenIds, page.test, page.spell, labels);
+  const named = page.named;
+  return named ? rows.filter((row) => named.includes(row.holder)) : rows;
 }
 
 /**

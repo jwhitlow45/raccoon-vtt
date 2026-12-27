@@ -1,7 +1,7 @@
 import { SAVE_OUTCOME_RETENTION_MS, saveOutcomeRecordSchema, type SaveOutcomeFields, type SaveOutcomeLedger } from "#shared/saveOutcomeContract.ts";
 import type { OpOf } from "#shared/protocol.ts";
 import { stableStringify } from "#shared/project.ts";
-import { apply, type Page, type Step } from "./chain.ts";
+import { apply, newPage, type Page, type Source, type Step } from "./chain.ts";
 import { saveChoicesSchema, saveCheckpointSchema, type SaveChoices, type SaveDraft, type SaveOutcomeCheck } from "./reopenContract.ts";
 
 export const OUTCOME_UNDONE = "Outcome undone. Change the DC, roll again, or apply again.";
@@ -35,13 +35,47 @@ export type SaveAuthority = {
   history?: SaveHistory;
 };
 
+/**
+ * A page's source once its rows are frozen: the creatures of its rows, for
+ * an area what it caught then. A trap's and a fall's keep their own, so
+ * applying again settles the springing or the card an undo brought back.
+ */
+function frozenSource(page: Page): Source {
+  const { source } = page;
+  if (source.kind === "trap" || source.kind === "fall") return source;
+  const except = source.kind === "selection" ? source.except : undefined;
+  return { kind: "selection", tokenIds: page.rows.map(r => r.tokenId), ...(except !== undefined ? { except } : {}) };
+}
+
+/** The creatures the page's rows name, by holder. */
+const namedBy = (page: Page): string[] => page.rows.map(r => r.holder);
+
+/**
+ * Start over: the same save as a page of its own, with nothing rolled. It
+ * is the way to other creatures, so a save of the DM's own picks follows
+ * the map's selection again, less the creature acting. Every other source
+ * keeps the creatures its Apply named, since the DM never picked them and a
+ * token selected meanwhile would take their place.
+ */
+export function startedOver(page: Page, id: string): Page {
+  const { sceneId, test, dc, secret, spell, switches, fill, outcome, monstersRoll, cast } = page;
+  const picked = page.source.kind === "trap" ? page.source.live === true : page.source.kind === "selection" && !page.named && !cast && page.castNote === undefined;
+  const source = frozenSource(page);
+  return newPage({
+    id, sceneId, test, dc, secret, spell, switches, fill, outcome,
+    source: picked && source.kind === "selection" ? { ...source, live: true } : source,
+    ...(picked ? {} : { named: namedBy(page) }),
+    ...(monstersRoll ? { monstersRoll } : {}),
+    ...(cast && !cast.blocked ? { cast } : {}),
+  });
+}
+
 function copiedChoices(page: Page): SaveChoices {
   const { id: _id, plan: _plan, apply: _apply, applySays: _says, rollNow: _now, ...fields } = page;
-  // A trap's and a fall's page keep their source, so applying again settles the springing or the card an undo brought back.
-  const source = page.source.kind === "trap" || page.source.kind === "fall" ? page.source : { kind: "selection" as const, tokenIds: page.rows.map(r => r.tokenId) };
+  const source = frozenSource(page);
   const cast = page.cast ? (({ closing: _closing, ...kept }) => kept)(page.cast) : undefined;
   return structuredClone({
-    ...fields, source, phase: page.test.kind === "none" && page.phase === "setup" ? "setup" : "rolled",
+    ...fields, source, ...(page.source.kind === "area" ? { named: namedBy(page) } : {}), phase: page.test.kind === "none" && page.phase === "setup" ? "setup" : "rolled",
     states: Object.fromEntries(Object.entries(page.states).map(([key, { batch: _batch, status: _status, says: _why, ...state }]) => [key, state])),
     rolls: page.rolls.filter(r => r.state === "committed").map(({ tag, holders }) => ({ tag, holders })),
     requests: page.requests.filter(r => r.state === "open" || r.state === "closed").map(({ rollId, holders }) => ({ rollId, holders })),

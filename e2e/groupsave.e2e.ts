@@ -1349,6 +1349,92 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     }
   });
 
+  test("lp117-1. after Undo and Start over an area's save keeps the creatures its Apply named, whichever token is picked on the map and through a reload, and the next Apply reaches them all (LP117-1)", async () => {
+    const area = uuidv7();
+    // Over the three goblins, with Bree and the wyrmling outside it.
+    await ops.send({ t: "template.create", template: { id: area, sceneId: run.sceneId, shape: "sphere", size: 15, origin: { x: 8.5, y: 3.5, z: 0 }, yaw: 0, includeOrigin: true, color: "#e5484d", label: "Cinders", ownerId: dmSocket.you!.memberId, visibility: "all" } });
+    const panel = (name: string) => dm.locator(`dialog[data-rvtt-sheet][aria-label="${name}"]`);
+    const open = async (name: string) => {
+      await dm.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).tap();
+      await dm.getByRole("region", { name: "Panels" }).getByRole("button", { name: new RegExp(`^${name}`) }).tap();
+      await panel(name).waitFor();
+      return panel(name);
+    };
+    /** Closes the open sheet and picks one token on the map, alone. */
+    const pickAlone = async (token: { name: string; x: number; y: number }) => {
+      for (const name of ["Dice", "Areas"]) {
+        if (!(await panel(name).isVisible())) continue;
+        await panel(name).getByRole("button", { name: `Close ${name}` }).tap();
+        await panel(name).waitFor({ state: "hidden" });
+      }
+      const none = dm.getByRole("button", { name: "Deselect all" }).first();
+      if (await none.isVisible()) {
+        await none.tap();
+        await waitFor("the selection let go", async () => ((await dm.getByRole("button", { name: "Deselect all" }).count()) === 0 ? true : null));
+      }
+      const done = dm.getByRole("button", { name: "Done", exact: true });
+      if (await done.isVisible()) await done.tap();
+      await dismissToasts(dm);
+      await tapCell(dm, run.bounds, token);
+      await dm.getByRole("dialog", { name: `${token.name} actions` }).waitFor();
+      assert.equal(await dmSelection(), 1);
+    };
+    /** Rolls the page's three saves, marks them all failed and applies 3 cold to each. */
+    const applyAll = async (sheet: Locator) => {
+      const before = run.goblins.map((g) => goblinHp(g.id)!);
+      await sheet.getByRole("button", { name: "Roll 3 saves", exact: true }).tap();
+      await sheet.getByRole("button", { name: "All fail", exact: true }).tap();
+      await sheet.getByRole("button", { name: /^Apply: / }).tap();
+      await sheet.getByText("Applied to 3. Undo takes it all back.").waitFor();
+      for (const [i, g] of run.goblins.entries()) await waitFor(`${g.name} at ${before[i]! - 3}`, () => (goblinHp(g.id) === before[i]! - 3 ? true : null));
+    };
+    const keeps = async (sheet: Locator) => {
+      const creatures = sheet.getByRole("group", { name: "Creatures" });
+      await creatures.getByText("3 creatures", { exact: true }).waitFor();
+      for (const g of run.goblins) await creatures.getByText(g.name, { exact: true }).waitFor();
+      await sheet.getByRole("button", { name: "Roll 3 saves", exact: true }).waitFor();
+    };
+
+    await pickAlone(run.dragon);
+    let sheet = await open("Areas");
+    await sheet.locator("li").filter({ hasText: "Cinders" }).getByRole("button", { name: /^Save and damage/ }).tap();
+    await keeps(sheet);
+    const dc = sheet.getByLabel("DC", { exact: true });
+    await dc.fill(String(DC));
+    await dc.press("Enter");
+    const damage = sheet.getByLabel("Damage", { exact: true });
+    // Two of the goblins resist fire since the zero-change save above.
+    await damage.fill("3 cold");
+    await damage.blur();
+    await applyAll(sheet);
+    await ops.step("undo");
+    await sheet.getByText(OUTCOME_UNDONE, { exact: true }).waitFor();
+    await sheet.getByRole("button", { name: "Start over…", exact: true }).tap();
+    const question = sheet.getByRole("group", { name: "Start over? This replaces these save results." });
+    await question.waitFor();
+    await pressSettled();
+    await question.getByRole("button", { name: "Start over", exact: true }).tap();
+    await question.waitFor({ state: "detached" });
+    await sheet.getByRole("group", { name: "Creatures" }).scrollIntoViewIfNeeded();
+    await shots.take(dm, "lp117-1-started-over");
+    await keeps(sheet);
+    // Another token picked, and one of its own.
+    for (const token of [{ ...run.bree, name: "Bree" }, run.goblins[0]!]) {
+      await pickAlone(token);
+      sheet = await open("Areas");
+      await keeps(sheet);
+    }
+    await reopenRoom(dm);
+    await dm.getByRole("status", { name: "Connected" }).first().waitFor();
+    await pressFit(dm);
+    await pickAlone(run.dragon);
+    sheet = await open("Dice");
+    await sheet.locator("[data-open-group-save]").getByRole("button", { name: "Open", exact: true }).tap();
+    await keeps(sheet);
+    await applyAll(sheet);
+    await ops.send({ t: "template.delete", templateId: area });
+  });
+
   test("8. nothing went wrong in the browsers", () => {
     assert.deepEqual(dmConsole.errors, []);
     assert.deepEqual(playerConsole.errors, []);

@@ -30,6 +30,7 @@ export type SaveChoices = {
   rows: Page["rows"];
   states: Record<string, Omit<HeldRow, "batch" | "status" | "says">>;
   monstersRoll?: ListWay;
+  named?: string[];
   outcome: Page["outcome"];
   rolls: { tag: string; holders: string[] }[];
   requests: { rollId: string; holders: string[] }[];
@@ -241,6 +242,7 @@ const commonFields = {
   switches: z.strictObject({ dcShown: z.boolean(), resultShown: z.boolean() }),
   rows: z.array(row).max(LIMITS.outcomeTargets),
   monstersRoll: way.extract(["server", "type"]).optional(),
+  named: holders.optional(),
   outcome,
   rolledAt: iso.optional(),
   castNote: text.optional(),

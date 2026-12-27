@@ -47,7 +47,6 @@ import { d20Text, informativeRollMode, RollResultLine, knownOrTyped, parseBonus,
 import { lowestFirst, readRecentDcs, rememberSaveDc } from "../../rolls/logic.ts";
 import { RecentDcs } from "../../rolls/RecentDcs.tsx";
 import {
-  newPage,
   pickWay,
   planResealed,
   applyAgain,
@@ -72,6 +71,7 @@ import {
   rollWords,
   setAmount,
   setDc,
+  setupRows,
   followSelection,
   settleTag,
   publicName,
@@ -89,7 +89,7 @@ import {
 } from "./chain.ts";
 import { parseParts } from "./outcome.ts";
 import { amountsOf, applyWaits, applyWords, buildPlan, damageTo, NOTHING_TO_APPLY, openSaveState, pageBound, rowOutcome, rowWords, SETTLE_WORDS } from "./plan.ts";
-import { countWords, creatureCount, distinctCreatures, d20Of, groupRows, listRows, listWay, rowBonus, type GroupTest, type HeldRow, type ListWay, type Mark, type RowBase, type RowState, type Way } from "./rows.ts";
+import { countWords, creatureCount, distinctCreatures, d20Of, listRows, listWay, rowBonus, type GroupTest, type HeldRow, type ListWay, type Mark, type RowBase, type RowState, type Way } from "./rows.ts";
 import { useGroupSave, useGroupSaveStore } from "./store.ts";
 import { actionFill, areaFill, casterActions } from "./fills.ts";
 import { castFill } from "../cast/castStart.ts";
@@ -99,7 +99,7 @@ import { Loading } from "../../../components/Loading.tsx";
 import { useArmed } from "../../../components/useArmed.ts";
 import { saveRechargeSpendSchema } from "#shared/saveOutcomeContract.ts";
 import { LIMITS, serializedBytes } from "#shared/limits.ts";
-import { noticeWords, prepareSave, reconcileSave, resumeSaveEdits, saveEditable, SAVE_MEMORY_ONLY, OUTCOME_UNAVAILABLE, type SaveHistory, type SaveSession } from "./reopen.ts";
+import { noticeWords, prepareSave, reconcileSave, resumeSaveEdits, saveEditable, startedOver, SAVE_MEMORY_ONLY, OUTCOME_UNAVAILABLE, type SaveHistory, type SaveSession } from "./reopen.ts";
 import { authorityOf, knownSaveHistory, serverTime } from "./lifecycle.ts";
 import { askAgain, rerollSaves } from "./reroll.ts";
 import { useLabels } from "../../../state/labels.ts";
@@ -324,7 +324,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
     if (next !== pageRef.current) update(next);
   }, [selected.join(","), page.phase]); // eslint-disable-line react-hooks/exhaustive-deps
   // A reopened page keeps the creatures its Apply named, each by the creature it was then, so a token that now stands for
-  // another creature never takes its outcome. Start over is the way to change them, as it is to change the test.
+  // another creature never takes its outcome. Start over is the way to change the DM's own picks, as it is to change the test.
   const reopened = reopen?.tracking !== undefined;
   const ids = page.phase === "setup" && !reopened ? fromSource : page.rows.map((r) => r.tokenId);
   const creatures = useMemo<ActorTarget[]>(() => ids.map((tokenId) => ({ tokenId })), [ids.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -336,7 +336,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
     return caster ? [caster] : [];
   }, [rechargeHolder]);
   useDiceView(casters);
-  const live = dice && page.phase === "setup" && !reopened ? groupRows(dice, fromSource, page.test, page.spell, labels) : page.rows;
+  const live = dice && page.phase === "setup" && !reopened ? setupRows(dice, page, fromSource, labels) : page.rows;
   const rows = live;
   const tooMany = rows.length > 100;
   const shown: Page = page.phase === "setup" ? { ...page, rows } : page;
@@ -628,8 +628,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
     if (!current || current.id !== page.id || blocked) return;
     if (current.phase === "applying" && (held.reopen?.check !== "unavailable" || roomStore.getState().pending.some(pending => pending.op.t === "actor.outcome" && pending.op.plan === current.plan?.plan))) return;
     send(discard(current));
-    const source = current.source.kind === "selection" ? { ...current.source, live: true as const } : current.source;
-    const next = newPage({ id: uuidv7(), sceneId: current.sceneId, source, test: current.test, dc: current.dc, secret: current.secret, spell: current.spell, switches: current.switches, fill: current.fill, outcome: current.outcome, ...(current.monstersRoll ? { monstersRoll: current.monstersRoll } : {}), ...(current.cast && !current.cast.blocked ? { cast: current.cast } : {}) });
+    const next = startedOver(current, uuidv7());
     pageRef.current = next;
     groupStore.setState({ page: next, reopen: null });
     setConfirmStartOver(false);
