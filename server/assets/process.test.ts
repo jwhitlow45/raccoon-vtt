@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { watch } from "node:fs";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { createRequire, syncBuiltinESMExports } from "node:module";
 import { after, before, describe, mock, test } from "node:test";
 import sharp, { type Sharp } from "sharp";
@@ -318,23 +319,33 @@ describe("an image its EXIF turns", () => {
     const seen = async (orientation?: number, encode: (img: Sharp) => Sharp = (img) => img.png()) => {
       const scratch = await mkdtemp(join(dir, `watch-${orientation ?? "none"}-`));
       const names = new Set<string>();
-      const last = "watcher-caught-up";
-      const caughtUp = Promise.withResolvers<void>();
+      const marks = new Map<string, () => void>();
       // Some platforms also report the watched directory itself.
       const watcher = watch(scratch, { signal: t.signal }, (_event, name) => {
-        if (name === last) caughtUp.resolve();
-        else if (name && !scratch.endsWith(name)) names.add(name.replace(/-[0-9a-f-]{36}/, ""));
+        if (!name) return;
+        const heard = marks.get(name);
+        if (heard) heard();
+        else if (!scratch.endsWith(name)) names.add(name.replace(/-[0-9a-f-]{36}/, ""));
       });
+      // Writes a mark until the watcher reports it. A watcher can start late on a busy machine and never reports what came before, so one write could go unseen.
+      const caughtUp = async (mark: string) => {
+        let heard = false;
+        marks.set(mark, () => (heard = true));
+        while (!heard) {
+          await writeFile(join(scratch, mark), "");
+          await delay(10, undefined, { signal: t.signal });
+        }
+        await rm(join(scratch, mark));
+      };
       try {
+        await caughtUp("watcher-started");
         await inTempDir(scratch, async () => {
           const pixels = sharp(lopsided(700, 400), { raw: { width: 700, height: 400, channels: 4 } });
           const image = orientation === undefined ? pixels : pixels.withMetadata({ orientation });
           await processImage(await writeImage(dir, `watched-${orientation ?? "none"}`, await encode(image).toBuffer()), "map", dir);
         });
-        // A watcher's events can arrive long after the change on a busy machine, but in order: once the last file is reported, so is everything before it.
-        await writeFile(join(scratch, last), "");
-        await caughtUp.promise;
-        await rm(join(scratch, last));
+        // Events can arrive long after the change, but in order: once this mark is reported, so is everything before it.
+        await caughtUp("watcher-caught-up");
       } finally {
         watcher.close();
       }
