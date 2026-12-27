@@ -152,10 +152,18 @@ export default function MonstersPanel(props: PanelProps) {
   );
 }
 
-/** The box of its placing card, with the dice behind the average, for a DM who rolls them and types the number. */
+/** The box of its placing card. The dice are not in it: the app rolls no HP, and there they read as if clearing the box would (D-261226-681). */
 export function averageHpLabel(hp: Listed["view"]["hp"]): string {
-  return `Average HP (${[hp.average, hp.formula].filter(Boolean).join(", ")})`;
+  return `Average HP (${hp.average})`;
 }
+
+/** The line under HP for each, with the block's dice where it has them. It says what Place waits for, and stays once a number is typed, or Place would move under the press that leaves the field. */
+export function typedHpHelp(hp: Listed["view"]["hp"]): string {
+  return hp.formula ? `Roll ${hp.formula.replace(/-/g, "−")} at the table and type the total.` : "Type the HP to start with.";
+}
+
+/** Why Place is off while the box is clear and no number is typed. */
+export const HP_MISSING = "Type the HP for each first.";
 
 /**
  * One monster's page. The stat block is what a fight needs it for, many
@@ -201,6 +209,7 @@ function MonsterDetail(props: {
     menu: listed.source === "srd" ? { label: "More for this monster", items: [{ id: "copy", kind: "act", icon: "duplicate", title: "Copy to this room's monsters and edit…" }], onPick: (_id, _by, dots) => props.onCopy(listed.srd, dots) } : null,
   });
 
+  const noHp = useTyped && typedHp === null ? HP_MISSING : undefined;
   const place = (e: MouseEvent) => {
     const source = listed.source === "room" ? { monsterId: listed.monster.id } : {};
     startPlacing(scope, ui, { kind: "monster", monster: m, ...source, count, hp: useTyped ? typedHp : null, hidden, inLair: lair !== null && inLair }, howStarted(e));
@@ -228,7 +237,7 @@ function MonsterDetail(props: {
             </FieldRow>
             <TickBox checked={!useTyped} onChange={(avg) => setUseTyped(!avg)} label={averageHpLabel(m.hp)} />
             {useTyped ? (
-              <FieldRow label="HP for each">
+              <FieldRow label="HP for each" hint={typedHpHelp(m.hp)}>
                 <NumberField label="HP for each" value={typedHp ?? undefined} min={1} max={100_000} placeholder={String(m.hp.average)} onCommit={(n) => setTypedHp(n)} />
               </FieldRow>
             ) : null}
@@ -236,7 +245,8 @@ function MonsterDetail(props: {
             {lair !== null ? <TickBox checked={inLair} onChange={setInLair} label="In its lair" help={lair} /> : null}
             <ActionRow
               main={
-                <Main search="monsters.card.place" onClick={place} disabled={useTyped && typedHp === null}>
+                // Off with a reason, so a press on it still leaves the field, which takes the number, and then places.
+                <Main search="monsters.card.place" onClick={place} why={noHp} title={noHp}>
                   {count === 1 ? "Place on the map" : `Place ${count} on the map`}
                 </Main>
               }

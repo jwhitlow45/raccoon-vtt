@@ -19,7 +19,7 @@ const { createFolds } = await import("../../lib/folds.ts");
 const { RoomProvider } = await import("../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { MONSTER_PAGE_FOLDS, MonsterImageSection, monsterPageFoldsSlot, tokenImageWords } = await import("./MonsterImage.tsx");
-const { averageHpLabel } = await import("../tokens/MonstersPanel.tsx");
+const { averageHpLabel, typedHpHelp } = await import("../tokens/MonstersPanel.tsx");
 
 const ICON: ImageRef = { icon: "goblin", color: "#8a8478" };
 const PICTURE: ImageRef = { assetId: "a1", crop: { cx: 0.5, cy: 0.5, zoom: 1 } };
@@ -74,7 +74,9 @@ describe("a monster's image line", () => {
   });
 });
 
-test("the box for average HP names the average and the dice to roll instead", () => {
-  assert.equal(averageHpLabel({ average: 150, formula: "20d10 + 40" }), "Average HP (150, 20d10 + 40)");
-  assert.equal(averageHpLabel({ average: 7, formula: "" }), "Average HP (7)");
+test("the box for average HP names the average alone, and the dice stand at the number typed instead", () => {
+  assert.equal(averageHpLabel({ average: 150, formula: "20d10 + 40" }), "Average HP (150)");
+  assert.equal(typedHpHelp({ average: 150, formula: "20d10 + 40" }), "Roll 20d10 + 40 at the table and type the total.");
+  assert.equal(typedHpHelp({ average: 1, formula: "1d4 - 1" }), "Roll 1d4 − 1 at the table and type the total.");
+  assert.equal(typedHpHelp({ average: 7, formula: "" }), "Type the HP to start with.");
 });
