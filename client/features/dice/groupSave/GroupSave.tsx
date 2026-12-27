@@ -745,7 +745,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   const hasServerRoll = rows.some((r) => !r.skip && stateOf(shown, r).mark !== "skip" && stateOf(shown, r).way === "server");
   // Dice in the Damage field roll with the saves, in one press (docs/design/design-v1-qol.md 3, Q8). A damage line already rolled, or brought by a player's ask, stays.
   const withDamage = page.phase === "setup" && page.damage === null && groupDamageInvocation(page, view).rolls.length > 0;
-  const setupWords = withDamage ? withDamageWords(rollWords(shown)) : rollWords(shown);
+  const rollButton = withDamage ? withDamageWords(rollWords(shown)) : rollWords(shown);
   const rolls = page.phase === "setup" && page.test.kind !== "none";
   const listed = rolls ? listRows(rows) : [];
   const listHolders = new Set(listed.map((r) => r.holder));
@@ -829,11 +829,11 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   const goal = () => {
     if (page.phase === "setup" && page.test.kind !== "none")
       return (
-        <GroupRollButton main source={JSON.stringify([rollContext, rows.map((r) => [r, stateOf(shown, r)]), serverRolls(rows), panel.adv, panel.dis, panel.secret, withDamage])} name={setupWords} capability={{ d20: hasServerRoll, visibility: hasServerRoll ? "selectable" : "request", batch: true, manual: { mode: presses.mode } }} valid={() => pageRef.current.phase === "setup" && !offScene} busy={loading} busyWords="Loading the stat blocks" disabled={frozen || offScene || tooMany || bound !== null} why={nobody} onRoll={(override) => {
+        <GroupRollButton main source={JSON.stringify([rollContext, rows.map((r) => [r, stateOf(shown, r)]), serverRolls(rows), panel.adv, panel.dis, panel.secret, withDamage])} name={rollButton} capability={{ d20: hasServerRoll, visibility: hasServerRoll ? "selectable" : "request", batch: true, manual: { mode: presses.mode } }} valid={() => pageRef.current.phase === "setup" && !offScene} busy={loading} busyWords="Loading the stat blocks" disabled={frozen || offScene || tooMany || bound !== null} why={nobody} onRoll={(override) => {
           // The damage goes only once the saves did, so a refused roll leaves both for the DM's next press.
           if (startRoll(undefined, override) && withDamage) rollDamage(override);
         }}>
-          {bound ?? setupWords}
+          {bound ?? rollButton}
         </GroupRollButton>
       );
     if (settled) return undefined;
