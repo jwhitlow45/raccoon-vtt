@@ -43,6 +43,8 @@ export function sceneGroupSummary(scene: Scene, group: Exclude<SceneGroup, "soun
       return scene.blockMovement === true ? "Walls block moves" : "Walls do not block moves";
     case "scene":
       return join([sizeText(scene), suggestedKind(scene.suggestedView) === "isometric" ? VIEW_NAMES.isometric : null]);
+    case "export":
+      return "Image or VTT file";
   }
 }
 

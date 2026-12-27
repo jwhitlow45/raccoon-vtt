@@ -165,11 +165,11 @@ async function writeUvtt(file: string): Promise<void> {
   writeFileSync(file, JSON.stringify(content));
 }
 
-/** Scene settings' Export section in the Scenes panel, with Export as VTT file's options open. */
+/** Scene settings' Export group in the Scenes panel, with Export as VTT file's options open. */
 async function vttExport(): Promise<Locator> {
   await openSideTab(dm, "Scenes");
   const panel = dm.getByRole("tabpanel", { name: sideTabName("Scenes") });
-  const section = panel.locator("section").filter({ has: dm.getByRole("heading", { name: "Export", exact: true }) }).last();
+  const section = await openSceneGroup(panel, "Export");
   await section.getByRole("button", { name: "Export as VTT file…", exact: true }).click();
   await section.getByRole("radiogroup", { name: "Version", exact: true }).waitFor();
   return section;
@@ -501,7 +501,7 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
     await waitFor("Add a map image focused again", async () => (await focused(dm)).name === "Add a map image…");
 
     // Export as image opens at its first choice, the scale chosen, and Close gives focus back.
-    const exporting = section("Export");
+    const exporting = await openSceneGroup(panel, "Export");
     await exporting.getByRole("button", { name: "Export as image" }).click();
     await waitFor("the chosen pixels per square focused", () =>
       dm.evaluate(() => {

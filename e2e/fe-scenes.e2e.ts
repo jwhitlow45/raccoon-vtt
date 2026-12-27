@@ -6,8 +6,8 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import type { Scene } from "#shared/model.ts";
 import { uuidv7 } from "#shared/ids.ts";
-import { ConsoleWatch, openPage, openSceneGroup, openSceneMenu, OpSocket, sceneGroup, sceneGroupFold, Shots, SocketWatch, startServer, movePlayersLine, waitFor, type Server } from "./harness.ts";
-import { asksClear, focusedName, outOfSight, panelIn, PAST, PHONE, sweep, SWEEP, twice, WIDE } from "./helpers/panelSweep.ts";
+import { askSceneDelete, ConsoleWatch, openPage, openSceneGroup, openSceneMenu, OpSocket, sceneGroup, sceneGroupFold, Shots, SocketWatch, startServer, movePlayersLine, waitFor, type Server } from "./harness.ts";
+import { focusedName, outOfSight, panelIn, PAST, PHONE, sweep, SWEEP, twice, WIDE } from "./helpers/panelSweep.ts";
 import { SCENE_GROUP_NAMES } from "./helpers/sceneGroups.ts";
 
 /**
@@ -359,38 +359,26 @@ describe("fe-scenes: the list of scenes and its pages", { timeout: 900_000 }, ()
     }
   });
 
-  test("fe10scenes-4. Delete at the end of the settings asks under itself, and a double tap deletes nothing", async () => {
+  test("fe10scenes-4. the settings end in a folded Export with no delete, and the three dots delete the scene on screen after a question", async () => {
     for (const [size, scale] of [[WIDE, 1], [PHONE, 1], [{ width: 320, height: 568 }, 1.3]] as const) {
       const at = `${size.width}x${size.height} ${scale * 100}%`;
       await ops.send({ t: "room.setPlayerScene", sceneId: run.keep });
       const panel = await reopenAt(size, scale);
       await panel.locator(`[data-search-page="scene:${run.mill}"]`).getByRole("button", { name: /^Mill/ }).click();
       await waitFor("the DM on the Mill", () => dmSocket.you?.sceneId === run.mill || null);
-      const ask = button(panel, "Delete scene…");
-      await dm.waitForTimeout(PAST);
-      const step = panel.getByRole("group", { name: /^Delete Mill\?/ });
-      const over = await asksClear(ask, step, at);
-      // A small phone at 130% shows too little for the question and free room under it, so the question starts at the top of what shows, and its button may stand where the finger was (components/questionUnder.ts). The two taps below press nothing there either.
-      if (scale === 1) assert.deepEqual(over, []);
-      assert.deepEqual(await outOfSight(step, at), []);
-      await button(step, "Cancel").click();
-      await step.waitFor({ state: "detached" });
-      await dm.waitForTimeout(PAST);
-      await twice(ask);
-      await step.waitFor();
-      await dm.waitForTimeout(300);
-      assert.ok(sceneAt(run.mill), `${at}: two taps deleted the scene`);
-      const last = step.locator("xpath=../..");
-      assert.deepEqual(await sweep(last, scale, at), []);
+      const settings = sceneGroup(panel, "Export");
+      assert.equal(await sceneGroupFold(panel, "Export").getAttribute("aria-expanded"), "false", at);
+      assert.equal(await settings.evaluate((el) => (el as unknown as { nextElementSibling: unknown }).nextElementSibling === null), true, `${at}: Export is the last group`);
+      assert.equal(await button(panel, "Delete scene…").count(), 0, at);
+      assert.deepEqual(await sweep(settings, scale, at), []);
+
+      const ask = await askSceneDelete(dm, "Mill");
       await shots.take(dm, `fe10scenes-delete-${size.width}x${size.height}`);
-      await button(step, "Cancel").click();
-      await step.waitFor({ state: "detached" });
-      await focusIs(/^Delete scene/, "after Cancel");
+      await button(ask, "Cancel").click();
+      await ask.waitFor({ state: "detached" });
+      assert.ok(sceneAt(run.mill), at);
     }
-    const panel = await panelOf();
-    await button(panel, "Delete scene…").click();
-    await dm.waitForTimeout(PAST);
-    await button(panel, "Delete scene").click();
+    await button(await askSceneDelete(dm, "Mill"), "Delete scene").click();
     await waitFor("the Mill gone", () => (dmSocket.state!.scenes[run.mill] ? null : true));
     await waitFor("the DM on another scene", () => (dmSocket.you?.sceneId && dmSocket.you.sceneId !== run.mill) || null);
     assert.equal(playersAt(), run.keep);

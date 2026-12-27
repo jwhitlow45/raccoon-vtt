@@ -5,7 +5,7 @@ import { afterEach, describe, test, type TestContext } from "node:test";
 import type { ReactNode } from "react";
 import { createStore } from "zustand/vanilla";
 import { LEAVE_PLAYERS_ASK } from "#shared/limits.ts";
-import type { MapPhase, PartyGroup, RoomState } from "#shared/model.ts";
+import type { MapPhase, PartyGroup, RoomState, Scene } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { DM, member, room, scene, token } from "#shared/testutil.ts";
 import { clientFiles } from "../../scripts/style-drift.ts";
@@ -23,7 +23,7 @@ const { DeletePart } = await import("./DeletePart.tsx");
 const { ConfirmAction } = await import("../features/dm/controls.tsx");
 const { AwayRow } = await import("../features/tokens/AwayRow.tsx");
 const { PartyEditor } = await import("../features/encounters/PartyEditor.tsx");
-const { SceneDeletePart } = await import("../features/scenes/SceneDelete.tsx");
+const { SceneDeleteDialog, useSceneDelete } = await import("../features/scenes/SceneDelete.tsx");
 const { SceneList } = await import("../features/scenes/SceneList.tsx");
 const { PhasesSection } = await import("../features/phases/PhasesSection.tsx");
 const { SceneSettings } = await import("../features/scenes/SceneSettings.tsx");
@@ -113,6 +113,16 @@ async function drawn(first: ReactNode, view: RoomState = room({ members: { dm1: 
 const LATER = PRESS_AGAIN_MS + 50;
 /** A press `ms` from now, by its own time. */
 const press = (on: PageElement, ms = LATER) => pointer(on, { at: performance.now() + ms });
+
+/** What a scene's three dots do with its Delete, without their menu. */
+function DeletesScene(props: { scene: Scene; scenes: readonly Scene[] }) {
+  const deletion = useSceneDelete(props.scene, props.scenes, true);
+  const [asked, setAsked] = useState(false);
+  return [
+    createElement("button", { key: "asks", onClick: () => setAsked(true) }, "Delete scene…"),
+    asked ? createElement(SceneDeleteDialog, { key: "question", scene: props.scene, deletion, onClose: () => setAsked(false) }) : null,
+  ];
+}
 
 /** One of the app's Menu: it stands in a popover, which the test page has no layout for, so its hook is what is pressed here. */
 function Line(props: { about: string; onPick(): void }) {
@@ -374,13 +384,13 @@ describe("the room changes under a question", () => {
       const r = room({ members: { dm1: member("dm1", "dm") }, scenes });
       return { ...r, meta: { ...r.meta, playerSceneId } };
     };
-    const r = await drawn(createElement(SceneDeletePart, { scene: scenes.s1, scenes: Object.values(scenes) }), at("crypt"));
+    const r = await drawn(createElement(DeletesScene, { scene: scenes.s1, scenes: Object.values(scenes) }), at("crypt"));
     await press(r.button(/^Delete scene/), 0);
     const asked = performance.now();
-    assert.ok(!r.root.textContent.includes(LEAVE_PLAYERS_ASK));
+    assert.ok(!document.body.textContent!.includes(LEAVE_PLAYERS_ASK));
     await new Promise((later) => setTimeout(later, 60));
     await r.room(at("s1"));
-    assert.ok(r.root.textContent.includes(LEAVE_PLAYERS_ASK), "the question names them now");
+    assert.ok(document.body.textContent!.includes(LEAVE_PLAYERS_ASK), "the question names them now");
     await pointer(r.button("Delete scene"), { at: asked + LATER });
     assert.deepEqual(r.sent, [], "the DM has not read that yet");
     await press(r.button("Delete scene"));
@@ -394,8 +404,8 @@ describe("the room changes under a question", () => {
       return { ...r, meta: { ...r.meta, playerSceneId: "hall" } };
     };
     const { s1, hall } = at("attic", "roof").scenes;
-    const r = await drawn(createElement(SceneDeletePart, { scene: s1!, scenes: [s1!, hall!] }), at("attic", "roof"));
-    const asks = () => /Delete Tower and its 3 floors\?/.test(r.root.textContent);
+    const r = await drawn(createElement(DeletesScene, { scene: s1!, scenes: [s1!, hall!] }), at("attic", "roof"));
+    const asks = () => /Delete Tower and its 3 floors\?/.test(document.body.textContent!);
     await press(r.button(/^Delete scene/), 0);
     await r.room(at("roof", "attic"));
     assert.ok(asks(), "the same three floors");

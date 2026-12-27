@@ -28,7 +28,7 @@ import path from "node:path";
 import { chromium, type Locator, type Page } from "playwright-core";
 import sharp from "sharp";
 import { uvttFile } from "../client/features/uvtt/synthetic.ts";
-import { dragCells, expandBar, OpSocket, openSideTab, pagePoint, pickOption, pickTool, ROOT, sideTabName, SocketWatch, sleep, startServer, tapCell, waitFor, newSceneFromVtt } from "../e2e/harness.ts";
+import { dragCells, expandBar, OpSocket, openSceneGroup, openSideTab, pagePoint, pickOption, pickTool, ROOT, sideTabName, SocketWatch, sleep, startServer, tapCell, waitFor, newSceneFromVtt } from "../e2e/harness.ts";
 import { foldLine } from "../e2e/helpers/groups.ts";
 
 const PORT = Number(process.env.GUIDE_PORT ?? 3197);
@@ -315,7 +315,7 @@ try {
 
   // Shot 8: Export as image on Every floor, the player view.
   const scenes = await panel(dm, "Scenes");
-  const section = scenes.locator("section").filter({ has: dm.getByRole("heading", { name: "Export", exact: true }) }).last();
+  const section = await openSceneGroup(scenes, "Export");
   const open = section.getByRole("button", { name: "Export as image", exact: true });
   const floors = section.getByRole("radiogroup", { name: "Floors", exact: true });
   await open.or(floors).first().waitFor();

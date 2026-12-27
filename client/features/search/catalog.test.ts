@@ -12,6 +12,7 @@ import type { DmItemKind } from "../../pages/chipWords.ts";
 import type { RoomView } from "../../state/types.ts";
 import type { RecentHandout } from "../handouts/recent.ts";
 import { PANELS, panelsFor } from "../panels.ts";
+import { SCENE_GROUP_LABELS, SCENE_GROUPS } from "../scenes/settingsFolds.ts";
 import { groupAnchor, SETTING_GROUPS, settingAnchor } from "../settings/form.ts";
 import { DM_CATALOG, dmMenuEntries, dmMenuViewOf, TWINS, type SearchedItemKind } from "./catalog/dm.ts";
 import { EVERYONE } from "./catalog/everyone.ts";
@@ -540,6 +541,13 @@ describe("what the rest of the panels offer and say now (design-v1-qol.md 5, The
     const empty = offered(DM_CATALOG, ctxOf(none));
     assert.ok(empty.has("action:scenes.new"), "New scene, with no scene in view too");
     assert.ok(!empty.has("setting:scenes.light.level") && !empty.has("section:scenes.map"));
+  });
+
+  test("every group of the scene settings is a row by its name, which opens the group and lands on its line", () => {
+    for (const group of SCENE_GROUPS) {
+      const rows = DM_CATALOG.entries.filter((e) => e.kind === "section" && e.title === SCENE_GROUP_LABELS[group] && e.act.t === "open" && e.act.route.panel === "scenes");
+      assert.deepEqual(rows.map((e) => e.act.t === "open" && e.act.route.section), [group], group);
+    }
   });
 
   test("New map image presses New scene's Map image, and a full room, whose floors count, leaves New scene alone", () => {

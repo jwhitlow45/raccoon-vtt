@@ -26,8 +26,7 @@ type Step = "duplicate" | "folder" | "delete";
 
 /**
  * The three dots on a scene's row. What asks for more first opens in a
- * dialog of its own, and the rest is done in the menu. The scene's settings
- * end in the same Delete (SceneDelete.tsx), for the scene on screen.
+ * dialog of its own, and the rest is done in the menu.
  *
  * `onMovePlayers` is null on the scene where the players are. What the move
  * asks opens under the row, in the list (SceneList.tsx).

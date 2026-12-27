@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { Light, RoomState, Scene } from "#shared/model.ts";
 import { isHex, sceneGrid } from "#shared/rules/grid.ts";
 import { sceneChunks } from "#shared/rules/walls.ts";
-import { ActionRow, ChooseOne, Leave, Main } from "../../components/kinds/index.ts";
+import { useFoldMark } from "../../components/foldMark.ts";
+import { ActionRow, ChooseOne, Leave, Main, Together } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
 import { Help, Note } from "../../components/Panel.tsx";
 import { SettingRow } from "../../components/SettingRow.tsx";
@@ -14,7 +15,7 @@ import { uvttGeometry, type UvttHead } from "../uvtt/write.ts";
 import { fromServer, hasBuildOn, type ExportView } from "./content.ts";
 import { everyFloorScale, everyFloorZip, floorName, floorsKey, makingText, reachedText, sharedBounds, tooMuchText, useExportFloors, type FloorsChoice } from "./everyFloor.ts";
 import { vttFileName, vttZipNames } from "./fileName.ts";
-import { ExportPart, FLOORS_CHOICES, MadeFile, NOTHING_TO_EXPORT, Overtaken, VIEW_CHOICES, type Made } from "./made.tsx";
+import { FLOORS_CHOICES, FOLD_MARKS, MadeFile, NOTHING_TO_EXPORT, Overtaken, VIEW_CHOICES, type Made } from "./made.tsx";
 import { floorPicture } from "./picture.ts";
 import { ExportError } from "./render.ts";
 import { prefersShare } from "./save.ts";
@@ -180,6 +181,7 @@ export function UvttExport(props: { scene: Scene; inside: RefObject<HTMLDivEleme
   };
 
   const busy = status.kind === "busy";
+  useFoldMark(FOLD_MARKS[status.kind]);
   const empty = everyFloor
     ? everyFloor.floors.length === 0 || (!everyFloor.anything && !everyFloor.floors.some((f) => fromServer(view, f)))
     : !scene.map && !hasBuild && !fromServer(view, scene);
@@ -190,7 +192,7 @@ export function UvttExport(props: { scene: Scene; inside: RefObject<HTMLDivEleme
   const sizeLine = lowered ? undefined : everyFloor ? (shared ? exportWords(sceneGrid(scene), shared, exportSize(shared, scale, VTT_LIMITS)).sizeLine : undefined) : words.sizeLine;
   const loss = lossLine({ otherFloors: every !== null && !everyFloor, short: short || (status.kind === "made" && status.short) });
   return (
-    <ExportPart>
+    <Together>
       {/* A box of its own, one item of the section, so the title's spacing is read to the first row. */}
       <div ref={props.inside}>
         <SettingRow name={`Pixels per ${words.cell}`} help={sizeLine} wide>
@@ -243,7 +245,7 @@ export function UvttExport(props: { scene: Scene; inside: RefObject<HTMLDivEleme
         </div>
       ) : null}
       {made ? <MadeFile key={made.url} made={made} cell={words.cell} /> : null}
-    </ExportPart>
+    </Together>
   );
 }
 

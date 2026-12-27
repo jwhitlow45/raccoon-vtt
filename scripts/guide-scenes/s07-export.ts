@@ -1,5 +1,6 @@
 export default async (c: any) => {
   const dm = c.state.dm;
+  await c.harness.openSceneGroup(dm.getByRole("tabpanel", { name: "Scenes" }), "Export");
   const btn = dm.getByRole("button", { name: "Export as image" });
   await btn.scrollIntoViewIfNeeded();
   await btn.click();

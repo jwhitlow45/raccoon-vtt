@@ -40,7 +40,7 @@ describe("a shut group of the scene's settings", () => {
         actions: { dispatch: () => 1, newId: () => "x" } as never,
         ui: { notify() {}, holdReload() {} } as never,
         assets: { url: () => "/map.png" } as never,
-        children: createElement(RoomScopeProvider, { scope, children: createElement(SceneSettings, { scene: s1, scenes: [s1], close() {} }) }),
+        children: createElement(RoomScopeProvider, { scope, children: createElement(SceneSettings, { scene: s1, close() {} }) }),
       }),
     );
     await settled();

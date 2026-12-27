@@ -118,7 +118,7 @@ export default function ScenesPanel(props: PanelProps) {
       <NewScene shown={making === true} sceneCount={sceneCount} close={props.close} onShow={() => show(true)} onLeave={() => show(false)} />
       {current ? (
         <div hidden={making === true}>
-          <SceneSettings key={viewingId ?? current.id} scene={current} scenes={list} close={props.close} floorsAsk={floorsAsk} />
+          <SceneSettings key={viewingId ?? current.id} scene={current} close={props.close} floorsAsk={floorsAsk} />
         </div>
       ) : null}
     </div>

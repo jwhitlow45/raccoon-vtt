@@ -2,13 +2,12 @@ import type { RefObject } from "react";
 import type { Scene } from "#shared/model.ts";
 import { LEAVE_PLAYERS_ASK } from "#shared/limits.ts";
 import { floorsOf } from "#shared/rules/floors.ts";
-import { DeletePart } from "../../components/DeletePart.tsx";
 import { aboutOf, RemoveDialog } from "../../components/kinds/index.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomStore, useRoomView } from "../../state/view.ts";
 import { deleteBlocked, leavesPlayers, sceneAfterDelete } from "./afterDelete.ts";
 
-/** What each of the two places that delete a scene needs: whether it can go now, what goes with it, and the delete. */
+/** What a delete of a scene needs: whether it can go now, what goes with it, and the delete. */
 export type SceneDelete = {
   /** Why it cannot be deleted now, or null. */
   blocked: string | null;
@@ -30,7 +29,7 @@ export type SceneDelete = {
  * players' map goes only with the DM's yes to leaving them with no map until
  * the DM moves them (docs/design/design-v1-player-limits.md 5.1). They can
  * arrive while a menu or a question is open, sent from another DM device, so
- * every place reads `playersHere` as it draws, a question about the scene
+ * both read `playersHere` as they draw, a question about the scene
  * without them starts anew (`about`), and the delete reads the room again as
  * it goes. Undo brings all of it back, with the players on it.
  */
@@ -91,17 +90,5 @@ export function SceneDeleteDialog(props: { scene: Scene; deletion: SceneDelete; 
     >
       Delete scene
     </RemoveDialog>
-  );
-}
-
-/** The last section of the scene's settings. On an upper floor it is still the whole scene that goes, since a floor has its own page and its own Remove (FloorPage.tsx). */
-export function SceneDeletePart(props: { scene: Scene; scenes: readonly Scene[] }) {
-  const scene = props.scenes.find((s) => s.id === (props.scene.floor?.of ?? props.scene.id)) ?? props.scene;
-  const deletion = useSceneDelete(scene, props.scenes, true);
-  const asked = question(scene, deletion.floors);
-  return (
-    <DeletePart key={scene.id} about={deletion.about} lost={lostWith(deletion.floors)} why={deletion.blocked} ask={deletion.playersHere ? `${asked} ${LEAVE_PLAYERS_ASK}` : asked} deed="Delete scene" onRemove={() => deletion.remove(deletion.playersHere)}>
-      Delete scene
-    </DeletePart>
   );
 }

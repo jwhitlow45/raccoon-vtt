@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { RoomState, Scene } from "#shared/model.ts";
 import { sceneGrid } from "#shared/rules/grid.ts";
 import { useExpansionFocus } from "../../components/expansionFocus.ts";
-import { Act, ActionRow, Acts, ChooseOne, Leave, Main, TickBox } from "../../components/kinds/index.ts";
+import { useFoldMark } from "../../components/foldMark.ts";
+import { Act, ActionRow, Acts, ChooseOne, Leave, Main, TickBox, Together } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
 import { Help, Note } from "../../components/Panel.tsx";
 import { SettingRow } from "../../components/SettingRow.tsx";
@@ -10,7 +11,7 @@ import { useAssets, useRoomStore, useRoomView } from "../../state/view.ts";
 import { fromServer, hasBuildOn, type ExportContent, type ExportView } from "./content.ts";
 import { everyFloorFits, everyFloorHelp, everyFloorZip, floorEntries, floorName, makingText, reachedText, sharedBounds, tooMuchText, useExportFloors, type FloorsChoice } from "./everyFloor.ts";
 import { everyFloorFileName, exportFileName } from "./fileName.ts";
-import { ExportPart, FLOORS_CHOICES, MadeFile, NOTHING_TO_EXPORT, Overtaken, VIEW_CHOICES, type Made } from "./made.tsx";
+import { FLOORS_CHOICES, FOLD_MARKS, MadeFile, NOTHING_TO_EXPORT, Overtaken, VIEW_CHOICES, type Made } from "./made.tsx";
 import { floorPicture, type Picture } from "./picture.ts";
 import { ExportError } from "./render.ts";
 import { prefersShare } from "./save.ts";
@@ -19,7 +20,7 @@ import { UvttExport } from "./UvttExport.tsx";
 import { plural } from "./vttNotes.ts";
 
 /**
- * Export, last in the scene's settings, never folded: the map image and the build
+ * Export, the last group of the scene's settings: the map image and the build
  * as one PNG, for printing or for another VTT. It sits in the scene's
  * settings rather than the builder's option bar because it exports the
  * whole scene (an uploaded map with no build too), next to the scene's
@@ -75,7 +76,7 @@ export function MapExport(props: { scene: Scene }) {
   if (open === "image") return <ImageExport scene={props.scene} inside={inside} onClose={() => setOpen(null)} />;
   if (open === "vtt") return <UvttExport scene={props.scene} inside={inside} onClose={() => setOpen(null)} />;
   return (
-    <ExportPart>
+    <Together>
       <Acts>
         <Act ref={imageButton} search="scenes.export" onClick={() => show("image")}>
           Export as image…
@@ -86,7 +87,7 @@ export function MapExport(props: { scene: Scene }) {
       </Acts>
       <Help>A PNG of the map image and the build, to print or use in another VTT. No tokens, drawings or fog.</Help>
       <Help>A Universal VTT file of the map with its walls, doors and lights, for another VTT or another room here.</Help>
-    </ExportPart>
+    </Together>
   );
 }
 
@@ -185,6 +186,7 @@ function ImageExport(props: { scene: Scene; inside: RefObject<HTMLDivElement | n
   };
 
   const busy = status.kind === "busy";
+  useFoldMark(FOLD_MARKS[status.kind]);
   // The player view of a scene with fog on is judged by what the server gives, which this device's build does not show (MD4-ASTRA-4).
   const empty = everyFloor
     ? everyFloor.floors.length === 0 || (!everyFloor.anything && !everyFloor.floors.some((f) => fromServer(view, f)))
@@ -194,7 +196,7 @@ function ImageExport(props: { scene: Scene; inside: RefObject<HTMLDivElement | n
   const shared = everyFloor ? sharedBounds(everyFloor.floors) : null;
   const sizeLine = everyFloor ? (shared && fits ? exportWords(sceneGrid(scene), shared, exportSize(shared, size.requested)).sizeLine : undefined) : size.pxPerCell < size.requested ? undefined : words.sizeLine;
   return (
-    <ExportPart>
+    <Together>
       {/* No box of its own, so the row stays an item of the section. */}
       <div ref={props.inside} style={{ display: "contents" }}>
         <SettingRow
@@ -265,7 +267,7 @@ function ImageExport(props: { scene: Scene; inside: RefObject<HTMLDivElement | n
         </div>
       ) : null}
       {made ? <MadeFile key={made.url} made={made} cell={words.cell} /> : null}
-    </ExportPart>
+    </Together>
   );
 }
 

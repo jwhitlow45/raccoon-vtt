@@ -874,7 +874,7 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
 
   test("dp-1a. the scene settings groups fold as the panel kit's groups, their summaries under the name where a phone's row is too narrow, and the scene's settings read in order", async () => {
     const SUMMARIES =
-      /^((Bright|Dim|Dark) · )?(Clear|.+)$|^(Explore|Reveal by hand|Everything|Custom)( · Per player)?$|^(No map image|\d+ × \d+ px( · \d+ phases)?)$|^(Squares|Hex rows|Hex columns)(, [\d.]+ px)?( · Lines off)?$|^Walls (do not )?block moves$|^\d+ × \d+ (squares|hexes)( · Isometric)?$|^(One floor|\d+ floors( · .+ shown)?)$/;
+      /^((Bright|Dim|Dark) · )?(Clear|.+)$|^(Explore|Reveal by hand|Everything|Custom)( · Per player)?$|^(No map image|\d+ × \d+ px( · \d+ phases)?)$|^(Squares|Hex rows|Hex columns)(, [\d.]+ px)?( · Lines off)?$|^Walls (do not )?block moves$|^\d+ × \d+ (squares|hexes)( · Isometric)?$|^(One floor|\d+ floors( · .+ shown)?)$|^Image or VTT file$/;
     // This run's server offers no sound files, so Scene sound is not drawn (docs/design/design-v1-scenes-reorg.md 5).
     const GROUPS: string[] = SCENE_GROUP_NAMES.filter((g) => g !== "Scene sound");
     const state = await signInAsDm();

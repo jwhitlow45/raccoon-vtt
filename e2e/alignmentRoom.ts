@@ -1538,7 +1538,7 @@ const VTT_EXPORT_AT = new Set(["390x844", "320x568", ...DESKS]);
 async function vttExportScreens(sweep: Sweep, page: Page): Promise<void> {
   await escapeAll(page);
   const panel = await openPanelOf(page, "Scenes");
-  const section = panel.locator("section").filter({ has: page.getByRole("heading", { name: "Export", exact: true }) }).last();
+  const section = await openSceneGroup(panel, "Export");
   const open = section.getByRole("button", { name: "Export as VTT file…", exact: true });
   if (!(await shows(open))) {
     await sweep.missing(page, "vtt-export", "Scene settings showed no Export as VTT file");

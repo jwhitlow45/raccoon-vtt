@@ -43,7 +43,6 @@ import { useServerRoomSoundState } from "../sound/engine/store.ts";
 import { ColorInput, NumberInput, Slider } from "./controls.tsx";
 import { fogsWithFirstMap, nameCellPx, refitsToNamedMap, replacement, viewFromCamera, type MapAsset } from "./create.ts";
 import { useStartFraming } from "./FrameView.tsx";
-import { SceneDeletePart } from "./SceneDelete.tsx";
 import { SceneFold } from "./SceneFold.tsx";
 import { sceneGroupSummary, sceneSoundSummary } from "./sceneSummary.ts";
 import { FloorsGroup } from "./FloorsGroup.tsx";
@@ -64,15 +63,15 @@ import type { PanelClose } from "../panels.ts";
  * width, then the setup groups: Scene sound (the preset Move players
  * starts), Fog and vision (everything that decides what reaches players,
  * features/vision/VisionSettings.tsx), Map image, Grid, Walls and movement,
- * and Size and view, then Export, and Delete at the end (SceneDelete.tsx).
- * Each group folds (SceneFold.tsx), with its icon and, folded, what it
- * holds (sceneSummary.ts), the setup groups starting folded
- * (lib/folds.ts SCENES_FOLDS). Every change is one
- * op, so it shows at once and undo covers it, and a setting that is on or
+ * Size and view, and Export. The scene's delete is in its row's three dots
+ * alone (SceneMenu.tsx). Each group folds (SceneFold.tsx), with its icon
+ * and, folded, what it holds (sceneSummary.ts), the setup groups starting
+ * folded (lib/folds.ts SCENES_FOLDS). Every change is one op, so it shows
+ * at once and undo covers it, and a setting that is on or
  * off is a switch named by the setting (docs/design/design-v1-visual.md
  * 3.7), never a button named by its state.
  */
-export function SceneSettings(props: { scene: Scene; scenes: readonly Scene[]; close: PanelClose; floorsAsk?: number }) {
+export function SceneSettings(props: { scene: Scene; close: PanelClose; floorsAsk?: number }) {
   const { scene } = props;
   const actions = useRoomActions();
   const ui = useRoomUi();
@@ -202,12 +201,14 @@ export function SceneSettings(props: { scene: Scene; scenes: readonly Scene[]; c
             ) : null}
           </Fragment>
         </SceneFold>
+
+        <SceneFold {...group("export", sceneGroupSummary(scene, "export"))} search="scenes.exports">
+          <MapExport key={scene.id} scene={scene} />
+        </SceneFold>
       </div>
 
-      {/* Above Export, where hidden Floors and Weather come back (docs/design/design-v1-features.md 6, the sceneSettings home). */}
+      {/* Where hidden Floors and Weather come back (docs/design/design-v1-features.md 6, the sceneSettings home). */}
       <HiddenHere home="sceneSettings" />
-      <MapExport key={scene.id} scene={scene} />
-      <SceneDeletePart scene={scene} scenes={props.scenes} />
     </Parts>
   );
 }

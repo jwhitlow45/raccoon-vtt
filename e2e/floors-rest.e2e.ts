@@ -8,7 +8,7 @@ import sharp from "sharp";
 import { uuidv7 } from "#shared/ids.ts";
 import type { RoomState, Scene } from "#shared/model.ts";
 import { uvttFile } from "../client/features/uvtt/synthetic.ts";
-import { ConsoleWatch, OpSocket, openSideTab, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server, newSceneFromVtt } from "./harness.ts";
+import { ConsoleWatch, OpSocket, openSceneGroup, openSideTab, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server, newSceneFromVtt } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { undoSetup } from "./helpers/undoScope.ts";
 
@@ -109,23 +109,23 @@ async function panel(page: Page, title: string): Promise<Locator> {
   return sheet;
 }
 
-/** The scene settings' Export section, opened. */
+/** The scene settings' Export group with Export as image's options open. */
 async function exportSection(page: Page): Promise<Locator> {
   const scenes = await panel(page, "Scenes");
-  const section = scenes.locator("section").filter({ has: page.getByRole("heading", { name: "Export", exact: true }) }).last();
+  const section = await openSceneGroup(scenes, "Export");
   const open = section.getByRole("button", { name: "Export as image…", exact: true });
   const floors = section.getByRole("radiogroup", { name: "Floors", exact: true });
-  // The settings draw a moment after the panel, folded or left open from before.
+  // The options may be left open from before.
   await open.or(floors).first().waitFor();
   if ((await open.count()) > 0) await open.click();
   await floors.waitFor();
   return section;
 }
 
-/** The scene settings' Export section with Export as VTT file's options open. */
+/** The scene settings' Export group with Export as VTT file's options open. */
 async function vttSection(page: Page): Promise<Locator> {
   const scenes = await panel(page, "Scenes");
-  const section = scenes.locator("section").filter({ has: page.getByRole("heading", { name: "Export", exact: true }) }).last();
+  const section = await openSceneGroup(scenes, "Export");
   const open = section.getByRole("button", { name: "Export as VTT file…", exact: true });
   await open.waitFor();
   await open.click();

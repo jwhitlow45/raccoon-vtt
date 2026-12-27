@@ -3284,7 +3284,7 @@ describe("raccoon-vtt: the moves in the DM panel, Scenes, Members, Characters an
       (root, part) => {
         const panelPart = (root as unknown as El).closest(part);
         const headingOf = (section: El) => Array.from(section.querySelectorAll("h2, h3, h4")).find((h) => h.closest(part) === section);
-        // A section with no heading of its own only draws the line over the part in it, as Export's does.
+        // A section with no heading of its own only draws the line over the part in it.
         const partAround = (section: El) => {
           let around = section.parentElement?.closest(part) ?? null;
           while (around && around !== panelPart && !headingOf(around)) around = around.parentElement?.closest(part) ?? null;
@@ -3425,16 +3425,16 @@ describe("raccoon-vtt: the moves in the DM panel, Scenes, Members, Characters an
       await waitFor("the DM back on the players' scene", () => dmSocket.you?.sceneId === run.sceneId || null, 30_000);
     });
 
-    test("4. ms2-1: the scene's settings are its name under This scene, then Light and weather, Fog and vision, Map image, Grid, Walls and movement and Size and view, each a fold the device remembers, then Export, with no Delete section", async () => {
+    test("4. ms2-1: the scene's settings are its name under This scene, then Light and weather, Fog and vision, Map image, Grid, Walls and movement, Size and view and Export, each a fold the device remembers, with no Delete", async () => {
       let panel = await sideTab(dm, "Scenes");
       // This run's server offers no sound files, so Scene sound is not drawn (docs/design/design-v1-scenes-reorg.md 5).
       const groups = SCENE_GROUP_NAMES.filter((group) => group !== "Scene sound");
-      // docs/design/design-v1-map-discovery.md 8.4 and docs/design/design-v1-design-pass.md 4.1: the name first, under This scene, then the groups and the two sections after them.
+      // docs/design/design-v1-map-discovery.md 8.4 and docs/design/design-v1-design-pass.md 4.1: the name first, under This scene, then the groups.
       const name = panel.getByRole("textbox", { name: "Scene name" }).last();
       await name.waitFor();
       assert.equal(await name.evaluate((el) => (el as unknown as El).closest("section")?.querySelectorAll("h2, h3, h4")[0]?.textContent), "This scene", "the name is under its own label, apart from New scene");
       let labels = await sectionLabels(panel);
-      assert.deepEqual(labels.slice(labels.indexOf("This scene")), ["This scene", ...groups, "Export"]);
+      assert.deepEqual(labels.slice(labels.indexOf("This scene")), ["This scene", ...groups]);
       // Light and weather alone starts open, each header a button saying so.
       for (const group of groups) assert.equal(await sceneGroupFold(panel, group).getAttribute("aria-expanded"), group === "Light and weather" ? "true" : "false", `${group} on a computer`);
       for (const group of groups) await openSceneGroup(panel, group);
@@ -3491,7 +3491,7 @@ describe("raccoon-vtt: the moves in the DM panel, Scenes, Members, Characters an
       const phases = map.getByRole("heading", { name: "Map phases", exact: true });
       assert.ok((await box(replace)).y < (await box(phases)).y && (await box(phases)).y < (await box(grid.getByRole("switch", { name: "Grid lines" }))).y, "Map phases comes between the image and the grid");
       labels = await sectionLabels(panel);
-      assert.deepEqual(labels.slice(labels.indexOf("This scene")), ["This scene", ...groups, "Export"]);
+      assert.deepEqual(labels.slice(labels.indexOf("This scene")), ["This scene", ...groups]);
       await map.scrollIntoViewIfNeeded();
       await shot(dm, "scenes-settings-with-map");
       // Step 8's phone page shares this device's storage, and opens on the starts.

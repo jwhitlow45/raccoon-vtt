@@ -1,6 +1,6 @@
-import { useState, type ReactNode } from "react";
-import { Act, ActionRow, Main, Part, Together, type Choice } from "../../components/kinds/index.ts";
-import { Help, Note, Section } from "../../components/Panel.tsx";
+import { useState } from "react";
+import { Act, ActionRow, Main, type Choice } from "../../components/kinds/index.ts";
+import { Help, Note } from "../../components/Panel.tsx";
 import type { ExportView } from "./content.ts";
 import type { FloorsChoice } from "./everyFloor.ts";
 import { shareFile } from "./save.ts";
@@ -26,20 +26,11 @@ export const VIEW_CHOICES: readonly Choice<ExportView>[] = [
 ];
 export const NOTHING_TO_EXPORT = "Nothing to export yet. Add a map image or build some rooms first.";
 
+/** What Export's line says of a file while the group is shut. */
+export const FOLD_MARKS = { idle: null, busy: "Making the file", made: "File ready to save", error: "The file was not made" } as const;
+
 /** A run that a newer one overtook, which drops its result without a word. */
 export class Overtaken extends Error {}
-
-/** The section Export's buttons and the options of either stand in. Its title is short so it never echoes its button, "Export as image…" (docs/design/design-v1-scenes-reorg.md 6). */
-export function ExportPart(props: { children: ReactNode }) {
-  return (
-    // The page's own gap parts it from what follows.
-    <Section style={{ paddingBottom: 0 }}>
-      <Part title="Export">
-        <Together>{props.children}</Together>
-      </Part>
-    </Section>
-  );
-}
 
 export function MadeFile(props: { made: Made; cell: string }) {
   const { made, cell } = props;

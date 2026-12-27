@@ -370,10 +370,6 @@ async function openScenes(page: Page): Promise<Locator> {
   return page.locator("dialog[data-rvtt-sheet]").filter({ visible: true }).last();
 }
 
-function exportSection(panel: Locator, page: Page): Locator {
-  return panel.locator("section").filter({ has: page.getByRole("heading", { name: "Export", exact: true }) }).last();
-}
-
 /** Opens Room settings: the Menu's side tab on a wide screen, else the Panels sheet's Menu. */
 async function openRoomSettings(page: Page): Promise<Locator> {
   const wide = (await page.getByRole("tablist", { name: "Panels" }).count()) > 0;
@@ -822,7 +818,7 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
 
   test("HX-7. Export as image speaks of hexes: pixels per hex, hexes at 70 px, and Hex lines", async () => {
     const panel = await openScenes(dm);
-    const section = exportSection(panel, dm);
+    const section = await openSceneGroup(panel, "Export");
     await section.getByRole("button", { name: "Export as image" }).click();
     await section.getByRole("radiogroup", { name: "Pixels per hex" }).waitFor();
     await section.getByText("2100 × 1400 px: hexes at 70 px.", { exact: true }).waitFor();
@@ -840,7 +836,7 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
     await ops.send({ t: "build.walls", sceneId: run.sceneId, put: [wall] });
     await waitFor("the hex side's wall", () => (Object.values(dmSocket.state?.buildChunks ?? {}).some((c) => c?.sceneId === run.sceneId && c.walls?.some((w) => w.id === id)) ? true : null));
     const panel = await openScenes(dm);
-    const section = exportSection(panel, dm);
+    const section = await openSceneGroup(panel, "Export");
     await section.getByRole("button", { name: "Export as VTT file…", exact: true }).click();
     await section.getByRole("radiogroup", { name: "Pixels per hex" }).waitFor();
     await section.getByText("Other VTTs read the file's grid as squares, so hexes leave as squares and their walls as lines off the grid.", { exact: true }).waitFor();
@@ -1025,7 +1021,7 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
           await pickTool(page, "Select");
 
           const panel = await openScenes(page);
-          const section = exportSection(panel, page);
+          const section = await openSceneGroup(panel, "Export");
           await section.getByRole("button", { name: "Export as image" }).click();
           await section.getByText("Hex lines", { exact: true }).waitFor();
           await section.scrollIntoViewIfNeeded();

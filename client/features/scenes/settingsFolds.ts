@@ -9,11 +9,10 @@ import { scenesFoldsSlot, useFolds, type ScenesSection } from "../../lib/folds.t
  */
 
 /**
- * The groups in the page's order, after the scene's name. Export follows
- * them and never folds. Floors comes first, since it picks which floor the
+ * The groups in the page's order, after the scene's name. Floors comes first, since it picks which floor the
  * groups below set (docs/design/design-v1-floors.md 7.1).
  */
-export const SCENE_GROUPS = ["floors", "light", "sound", "players", "map", "grid", "walls", "scene"] as const satisfies readonly ScenesSection[];
+export const SCENE_GROUPS = ["floors", "light", "sound", "players", "map", "grid", "walls", "scene", "export"] as const satisfies readonly ScenesSection[];
 export type SceneGroup = (typeof SCENE_GROUPS)[number];
 
 /**
@@ -31,6 +30,8 @@ export const SCENE_GROUP_LABELS: Readonly<Record<SceneGroup, string>> = {
   grid: "Grid",
   walls: "Walls and movement",
   scene: "Size and view",
+  // Short, so it never echoes its button, "Export as image…" (docs/design/design-v1-scenes-reorg.md 6).
+  export: "Export",
 };
 
 /** Each group's icon, before its name (docs/design/design-v1-design-pass.md 4.1). */
@@ -44,6 +45,7 @@ export const SCENE_GROUP_ICONS: Readonly<Record<SceneGroup, OwnIcon>> = {
   grid: "grid",
   walls: "walls",
   scene: "scenes",
+  export: "download",
 };
 
 /** A group's fold for its `Group`, kept up to date with every tap and reveal. */

@@ -14,6 +14,7 @@ export default async (c: any) => {
   };
   // Export the scene on screen, DM view, with its grid lines on or off, to `file`.
   const exportTo = async (file: string, lines: boolean) => {
+    await c.harness.openSceneGroup(dm.getByRole("tabpanel", { name: "Scenes" }), "Export");
     const exp = dm.getByRole("button", { name: "Export as image" });
     await exp.scrollIntoViewIfNeeded();
     await exp.click();

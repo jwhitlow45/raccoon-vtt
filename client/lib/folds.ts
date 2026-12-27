@@ -237,10 +237,10 @@ export const dmPanelFoldsSlot = foldsSlot(DM_PANEL_FOLDS);
  * order and a new key reads as the start), Light and weather (`light`), Scene sound (`sound`), Fog and vision
  * (`players`, What players see's key, so a device's fold of it carries
  * over), Map image (`map`, the key of the group it shared with Grid), Grid
- * (`grid`), Walls and movement (`walls`) and Size and view (`scene`). All
- * scenes, the scene's name and Export never fold.
+ * (`grid`), Walls and movement (`walls`), Size and view (`scene`) and Export
+ * (`export`). All scenes and the scene's name never fold.
  */
-export const SCENES_SECTIONS = ["light", "sound", "players", "map", "walls", "scene", "floors", "grid"] as const;
+export const SCENES_SECTIONS = ["light", "sound", "players", "map", "walls", "scene", "floors", "grid", "export"] as const;
 export type ScenesSection = (typeof SCENES_SECTIONS)[number];
 
 /**
@@ -252,7 +252,7 @@ export type ScenesSection = (typeof SCENES_SECTIONS)[number];
 export const SCENES_FOLDS: FoldSurface<ScenesSection> = {
   key: "rvtt.sceneSettingsFolds",
   sections: SCENES_SECTIONS,
-  starts: () => ({ light: true, sound: false, players: false, map: false, walls: false, scene: false, floors: false, grid: false }),
+  starts: () => ({ light: true, sound: false, players: false, map: false, walls: false, scene: false, floors: false, grid: false, export: false }),
 };
 export const scenesFoldsSlot = foldsSlot(SCENES_FOLDS);
 

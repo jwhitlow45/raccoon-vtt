@@ -28,6 +28,7 @@ const MAP = inside(SCENES, SCENE_GROUP_LABELS.map, "map");
 const GRID = inside(SCENES, SCENE_GROUP_LABELS.grid, "grid");
 const WALLS = inside(SCENES, SCENE_GROUP_LABELS.walls, "walls");
 const SIZE = inside(SCENES, SCENE_GROUP_LABELS.scene, "scene");
+const EXPORT = inside(SCENES, SCENE_GROUP_LABELS.export, "export");
 
 /** A group's own place: the panel with the group's fold, read as the panel's. */
 const at = (group: Place): Place => ({ ...group, where: SCENES.where });
@@ -84,6 +85,7 @@ export const SCENES_ENTRIES: readonly CatalogEntry[] = [
   action(WALLS, "scenes.walls.builder", "Open the builder", { names: ["build walls", "draw walls", "builder"], when: shown }),
   section(at(SIZE), "scenes.size", SCENE_GROUP_LABELS.scene, { names: ["scene size", "starting view"], when: shown }),
   action(SIZE, "scenes.size.save-view", "Save current view", { names: ["starting view"], when: shown }),
-  action(SCENES, "scenes.export", "Export as image", { names: ["export the map", "download the map", "png"], when: shown }),
-  action(SCENES, "scenes.export-vtt", "Export as VTT file", { names: ["universal vtt", "dd2vtt", "uvtt", "foundry", "export walls"], when: shown }),
+  section(at(EXPORT), "scenes.exports", SCENE_GROUP_LABELS.export, { names: ["export the scene", "download the scene"], when: shown }),
+  action(EXPORT, "scenes.export", "Export as image", { names: ["export the map", "download the map", "png"], when: shown }),
+  action(EXPORT, "scenes.export-vtt", "Export as VTT file", { names: ["universal vtt", "dd2vtt", "uvtt", "foundry", "export walls"], when: shown }),
 ];
