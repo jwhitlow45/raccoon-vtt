@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
-import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
+import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import type { Actor, LogEntry } from "#shared/model.ts";
 import { isCellFullyFogged } from "#shared/rules/fog.ts";
 import { EMPTY_PC_STATS } from "#shared/rules/pcStats.ts";
@@ -95,6 +95,12 @@ async function clickPlay(direction: "undo" | "redo") {
   await waitFor(`Play ${direction} commits`, () => historyOf(dm().watch)!.watermark >= n);
   await settle();
 }
+/** The co-DM's own Undo. Their page stays on the goblin's scene, whose cards the DM's page may not roll by now. */
+async function undoOnCo() {
+  const button = playControl(co().page, "undo");
+  await untilReady(button, "undo");
+  await button.click();
+}
 async function clickSetup(direction: "undo" | "redo") {
   const { sheet } = await setupHistory(dm().page);
   const button = sheet.getByRole("button", { name: direction === "undo" ? "Undo setup" : "Redo setup", exact: true });
@@ -105,6 +111,17 @@ async function clickSetup(direction: "undo" | "redo") {
   const n = stackCommands().at(-1)!.n!;
   await waitFor(`Setup ${direction} answers`, () => historyOf(dm().watch)!.watermark >= n);
   return sheet;
+}
+/** Rolls a save on its card for a creature with no stat block, by a typed bonus that passes any DC of 10. */
+async function rollPast(card: Locator) {
+  await card.getByRole("button", { name: "Roll d20" }).click();
+  await card.getByLabel(/^Bonus for /).fill("20");
+  await card.getByRole("button", { name: /^Roll .*20/ }).click();
+}
+/** A card asks anew: its roll and both answers, and no result of a roll made before. */
+async function offersAll(card: Locator) {
+  for (const name of ["Roll d20", "Passed", "Failed"]) await card.getByRole("button", { name, exact: true }).waitFor();
+  assert.equal(await card.getByText(/^Rolled/).count(), 0, "the old roll is let go");
 }
 async function closeSheet(page = dm().page) { await page.keyboard.press("Escape"); }
 
@@ -721,6 +738,16 @@ describe("undo-scope batch A", { timeout: 300_000 }, () => {
     await clickPlay("redo");
     await asked("Redo settles it again");
     await clickPlay("undo");
+    await asked("and Undo opens it once more", dm(), second(), co());
+
+    await rollPast(saves(co()));
+    await asked("the card's own roll passes it for all");
+    assert.ok(holds(), "a pass ends nothing");
+    await settle();
+    await undoOnCo();
+    await asked("Undo of a rolled pass asks again", dm(), second(), co());
+    await offersAll(saves(co()));
+    await settle();
 
     const give = (ownerIds: string[]) => coWire.apply({ t: "token.update", tokenId: ids.goblin, patch: { ownerIds } });
     await give([ownId]);
@@ -730,6 +757,26 @@ describe("undo-scope batch A", { timeout: 300_000 }, () => {
     await saves(co()).getByRole("button", { name: "Failed" }).click();
     await asked("Failed settles it for all");
     await waitFor("and ends the concentration", () => !holds());
+  });
+
+  test("undo-scope-10-save-ends: Undo of a condition that the card's own roll ended brings the card back with every button", async () => {
+    const target = { tokenId: ids.goblin };
+    const fear = uuidv7();
+    await coWire.apply({ t: "encounter.start", entries: [{ id: uuidv7(), tokenId: ids.goblin, value: 20 }, { id: uuidv7(), tokenId: ids.pc, value: 10 }] });
+    await coWire.apply({ t: "encounter.next" });
+    await coWire.apply({ t: "actor.effect.add", target, effect: { id: fear, key: "frightened", save: { ability: "wis", dc: 10 } } });
+    await coWire.apply({ t: "encounter.next" });
+    await settle();
+    const card = co().page.locator('[data-alert-id^="saveEnds:"]');
+    const afraid = () => (co().watch.state!.tokens[ids.goblin]!.actor as { inline: { effects: { id: string }[] } }).inline.effects.some((effect) => effect.id === fear);
+    await rollPast(card);
+    await waitFor("the pass ends the condition", async () => !afraid() && (await card.count()) === 0);
+    await settle();
+    await undoOnCo();
+    await waitFor("Undo brings it back", afraid);
+    await offersAll(card);
+    await shots.take(co().page, "undo-scope-save-ends-asked-again");
+    await coWire.apply({ t: "encounter.end" });
   });
 
   test("undo-scope-console: no unexpected browser errors", () => {

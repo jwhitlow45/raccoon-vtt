@@ -159,3 +159,10 @@ export function logSeq(log: readonly { id: string }[] | undefined): number {
 export function remembered(s: Pick<OptionState, "tags" | "since">, row: string, tag: string, seq: number): Pick<OptionState, "tags" | "since"> {
   return { tags: { ...s.tags, [row]: tag }, since: { ...s.since, [row]: seq } };
 }
+
+/** The store's change that forgets a row's newest roll, so the row reads as never rolled. */
+export function forgotten(s: Pick<OptionState, "tags" | "since">, row: string): Pick<OptionState, "tags" | "since"> {
+  const { [row]: _tag, ...tags } = s.tags;
+  const { [row]: _seq, ...since } = s.since;
+  return { tags, since };
+}

@@ -5,7 +5,7 @@ import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { refitOn } from "../../components/WholeParts.tsx";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomStore } from "../../state/view.ts";
-import { logSeq, remembered, useOptionStore } from "../dice/optionState.ts";
+import { forgotten, logSeq, remembered, useOptionStore } from "../dice/optionState.ts";
 import { effectiveZoom } from "../device/layout.ts";
 import { sendRoll, underWay, useRollSender, type TaggedOp } from "../dice/send.ts";
 import { useDicePanel, type PanelRoll } from "../dice/useDicePanel.ts";
@@ -51,6 +51,12 @@ export function useCardRoll(row: string, after?: number) {
     roll: (rolls: PanelRoll[], opts: { to: "all" | "dm"; dc?: number; override?: RollModeOverride }) => remember(panel.roll(rolls, opts)),
     /** A request's answer rolled on the server (`roll.dice`), tracked the same way. "under way" where the same roll went already (dice/send.ts underWay), which stays the card's. */
     send: (op: TaggedOp): string | "under way" | null => (underWay(sender, op) ? "under way" : remember(sendRoll(sender, op) === null ? null : op.tag)),
+    /**
+     * Lets go of the roll once the card's save is answered, by it or by hand.
+     * A card that an Undo or a refusal brings back asks anew then: with the
+     * old roll it would show that result and offer nothing to tap.
+     */
+    forget: () => store.setState((s) => forgotten(s, row)),
   };
 }
 
@@ -137,8 +143,10 @@ export function CardChips(props: { chip: CardChip; onChange(chip: CardChip): voi
  * A card's ops other than its roll, each button busy until its op is
  * answered. The store applies an op at once, so most cards change or go
  * as the tap lands, and a refusal comes back as the store's toast.
+ * `onSettled` runs once they are answered, or could not go, also after the
+ * card itself is gone.
  */
-export function useCardSend<A extends string>() {
+export function useCardSend<A extends string>(onSettled?: () => void) {
   const actions = useRoomActions();
   const [busy, setBusy] = useState<A | null>(null);
   const send = (action: A, ops: readonly ClientOp[]): boolean => {
@@ -147,15 +155,19 @@ export function useCardSend<A extends string>() {
     const group = ops.length > 1 ? actions.newId() : undefined;
     let left = ops.length;
     setBusy(action);
+    const settle = () => {
+      setBusy(null);
+      onSettled?.();
+    };
     for (const op of ops) {
       const n = actions.dispatch(op, {
         ...(group ? { group } : {}),
         onAnswer: () => {
-          if (--left === 0) setBusy(null);
+          if (--left === 0) settle();
         },
       });
       if (n === null) {
-        setBusy(null);
+        settle();
         return false;
       }
     }

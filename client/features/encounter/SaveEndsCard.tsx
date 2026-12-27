@@ -89,7 +89,7 @@ export function SaveEndsCard(props: { pending: PendingSave; onResult(text: strin
   const [error, setError] = useState<string | null>(null);
   const row = `${view ? creatureKey(view, pending.target) : ""}|saveEnds:${pending.effect.due.id}`;
   const card = useCardRoll(row);
-  const send = useCardSend<SaveAction>();
+  const send = useCardSend<SaveAction>(card.forget);
 
   // Only the card's own roll is acted on here. A request's answer the server rolled is the request's, settled there.
   const own = pending.request ? null : card.tag;

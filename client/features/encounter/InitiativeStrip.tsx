@@ -2010,7 +2010,7 @@ export function ConcentrationCard(props: { prompt: ConcentrationPrompt; onResult
   const [chip, setChip] = useState<CardChip>(null);
   const [failTapped, setFailTapped] = useState(false);
   const own = useCardRoll(`concentration|${prompt.logId}`);
-  const send = useCardSend<ConcentrationAction>();
+  const send = useCardSend<ConcentrationAction>(own.forget);
 
   const end = () => {
     // Its effects as they stand now: a second tap, or another device, may have ended it already.
