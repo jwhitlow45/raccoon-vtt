@@ -793,6 +793,21 @@ newest first.
 
 **Since v0.6.7**
 
+- **A concentration save is settled once**: change format 78, room format
+  unchanged. Passed, Failed or Legendary Resistance settles a save on every page
+  that shows it, and the room refuses a later answer. The save is asked of
+  whoever has the creature now. Back up the database just before the update, and
+  reload DM pages first, then every other open page, since the change format
+  rises. On a page from before the update, Passed closes the save on that page
+  alone, and a save passed elsewhere stays open. After a clean stop an older
+  build at the same room format opens every room this version saved, as [Going
+  back to an older build](#going-back-to-an-older-build) says for the change
+  format. It asks again for a save passed since the update while its
+  concentration lasts. After a crash or a forced stop, an older build serves a
+  room with changes at format 78 after its last snapshot read-only, as it stood
+  before the first of them. Going back then needs the backup taken just before
+  the update. An older build refuses to import an export from this version whose
+  Log holds a save passed since the update.
 - **Undo marks what it took back**: change format 77, room format unchanged. An
   Undo or a Redo marks the damage it took back or brought back in the Log, so
   undoing damage takes its concentration save off the screen, Redo asks again,
