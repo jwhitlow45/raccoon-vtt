@@ -1043,7 +1043,8 @@ describe("the room search", { concurrency: false }, () => {
     await landedOn(dm, "scenes.delete");
     assert.equal(Object.keys(dmSocket.state?.scenes ?? {}).length, scenes, "every scene stands");
     await pick(dm, "add a tv", "action:dm.display.add");
-    await waitFor("a display code", async () => ((await dm.locator('[data-search="dm.display.add"]').count()) === 0 ? true : null));
+    // The code takes the button's place, and its anchor with it.
+    await waitFor("a display code", async () => ((await dm.locator('button[data-search="dm.display.add"]').count()) === 0 ? true : null));
 
     // Change the password is off while the new password is empty.
     await pick(dm, "new player password", "setting:menu.members.password.new");
