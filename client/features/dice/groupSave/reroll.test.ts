@@ -4,7 +4,7 @@ import { keys } from "#shared/keys.ts";
 import type { RollRequest, RollTarget } from "#shared/model.ts";
 import type { SavePageAskFields } from "#shared/saveOutcomeContract.ts";
 import { guardHash } from "#shared/reducer/tx.ts";
-import { mark, newPage, stateOf, type Page, type ServerRoll } from "./chain.ts";
+import { mark, newPage, rollAgain, stateOf, type Page, type ServerRoll } from "./chain.ts";
 import { askAgain, rerollSaves, settleAskAgain } from "./reroll.ts";
 import type { RowBase, RowState } from "./rows.ts";
 
@@ -280,4 +280,18 @@ test("a row asked for the first time, once its Skip came off after the roll, car
   const note = (id: string) => sentAsk(askAgain(page, { holders: [`token:${id}`], requests: {}, requestIds: () => `new-${id}` })).request.note;
   assert.equal(note("late"), "Trap");
   assert.equal(note("alice"), "Trap: save again");
+});
+
+test("Roll saves again labels a row's first roll as its own Roll does, and only the others' \"save again\" (US-07)", () => {
+  for (const override of [undefined, "secret"] as const) {
+    const page = base();
+    page.rows = [row("alice", "server"), row("late", "server")];
+    page.states = { "token:alice": { way: "server", batch: { tag: "old", part: 0 }, rolled: { formula: "1d20+2", faces: [19], total: 21 } }, "token:late": { way: "server", mark: null } };
+    const all = rerollSaves(page, { holders: ["token:alice", "token:late"], server: [server("alice"), server("late")], tag: "all", ...(override ? { override } : {}) }).send[0];
+    const own = rollAgain(page, { holders: ["token:late"], server: [server("late")], tag: "own", ...(override ? { override } : {}) }).send[0];
+    assert.ok(all?.kind === "dice" && own?.kind === "dice");
+    assert.equal(all.rolls[0]!.label, "Trap: save again");
+    assert.equal(all.rolls[1]!.label, own.rolls[0]!.label);
+    assert.equal(own.rolls[0]!.label, override ? "Secret trap, Dexterity save" : "Trap, Dexterity save");
+  }
 });

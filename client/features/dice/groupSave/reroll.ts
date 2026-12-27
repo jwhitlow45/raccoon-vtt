@@ -10,7 +10,7 @@ import type { SavePageAskFields } from "#shared/saveOutcomeContract.ts";
 import { askOp, targetKey, targetRef } from "../../rolls/logic.ts";
 import { asSave, withExtra } from "../options.ts";
 import { overrideRollSources, rollModeTo, type RollModeOverride } from "../rollMode.ts";
-import { byCreature, publicName, stateOf, type Page, type ServerRoll, type Step } from "./chain.ts";
+import { byCreature, firstLabel, publicName, stateOf, type Page, type ServerRoll, type Step } from "./chain.ts";
 import { d20Of, neverRolled, type HeldRow, type RowBase } from "./rows.ts";
 
 type RequestRef = Page["requests"][number] & { selected?: string[]; replaces?: string[]; dc?: number };
@@ -51,10 +51,13 @@ export function rerollSaves(page: Page, input: { holders: readonly string[]; ser
   const ordinary = page.secret ? "dm" : "all";
   const to = rollModeTo(ordinary, ordinary, input.override);
   const dc = dcOnLine(to, page.dc ?? undefined, page.switches.dcShown);
-  const label = againLabel(page, LIMITS.diceLabelChars);
+  const again = againLabel(page, LIMITS.diceLabelChars);
+  const first = firstLabel(page, test, input.override);
   const sent = [...rows].sort(byCreature(row => row.target));
   const rolls = sent.map(row => {
     const roll = server.get(row.holder)!;
+    // One that was on Skip as the others rolled has nothing to roll again, as its own Roll says (chain.ts rollAgain).
+    const label = neverRolled(stateOf(page, row)) ? first : again;
     return asSave({ formula: withExtra(d20Formula(roll.bonus), roll.extra), creature: roll.target, label, sources: overrideRollSources(roll.sources, [], input.override) }, test);
   });
   const states = { ...page.states };

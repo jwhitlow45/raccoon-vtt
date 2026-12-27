@@ -6,6 +6,7 @@ import type { ActorTarget, ClientOp, OpOf } from "#shared/protocol.ts";
 import type { AdvantageSource } from "#shared/dice/formula.ts";
 import { dcOnLine } from "#shared/dice/secret.ts";
 import { ANSWERED_MEANWHILE, ASK_CLOSED } from "#shared/permissions.ts";
+import type { D20Test } from "#shared/dice/bonus.ts";
 import type { Labels } from "../../../lib/labels.ts";
 import type { DiceView } from "../creature.ts";
 import { holderOf } from "../targets.ts";
@@ -78,6 +79,16 @@ export function publicName(fill: Pick<Fill, "name" | "publicName">): string {
 /** The name a server roll's label carries: the real one only on a roll players never see. */
 function rollName(page: Pick<Page, "fill" | "secret">): string {
   return page.secret ? page.fill!.name : publicName(page.fill!);
+}
+
+/** The label of a save's own roll, a row's first however it is started. Only one that rolls anew says "save again" (reroll.ts). */
+function rollLabel(page: Pick<Page, "fill" | "secret">, test: D20Test): string {
+  return cutLabel(page.fill ? `${rollName(page)}, ${testLabel(test)}` : testLabel(test));
+}
+
+/** As `rollLabel`, for one invocation of the page as `override` has it. */
+export function firstLabel(page: Page, test: D20Test, override?: RollModeOverride): string {
+  return rollLabel(invocationPage(page, override), test);
 }
 
 /** The tokens a page in setup reads its rows from: the selection now for a live source, less the acting creature, or its last picks while nothing is selected. */
@@ -397,7 +408,7 @@ export function roll(page: Page, input: { rows: RowBase[]; away?: ReadonlySet<st
   const serverRows = input.server.filter((s) => live.some((r) => r.holder === s.holder && stateOf(next, r).way === "server")).sort(byCreature((s) => s.target));
   if (serverRows.length > 0) {
     const d20 = d20Of(test, page.spell)!;
-    const label = cutLabel(page.fill ? `${rollName(envelopePage)}, ${testLabel(d20)}` : testLabel(d20));
+    const label = rollLabel(envelopePage, d20);
     const rolls = serverRows.map((s): PanelRoll => asSave({ formula: withExtra(d20Formula(s.bonus), s.extra), label, creature: s.target, sources: overrideRollSources(s.sources, input.taken, input.override) }, d20));
     send.push({ kind: "dice", tag: input.tag, rolls, ...diceEnvelope(envelopePage) });
     next = { ...next, rolls: [...next.rolls, { tag: input.tag, holders: serverRows.map((s) => s.holder), state: "sending" }] };
@@ -546,7 +557,7 @@ export function rollAgain(page: Page, input: { holders: readonly string[]; serve
   if (again.length === 0) return { page, send: [] };
   const envelopePage = invocationPage(page, input.override);
   const d20 = d20Of(page.test, page.spell)!;
-  const label = cutLabel(page.fill ? `${rollName(envelopePage)}, ${testLabel(d20)}` : testLabel(d20));
+  const label = rollLabel(envelopePage, d20);
   let next: Page = { ...page, rolls: [...page.rolls, { tag: input.tag, holders: again.map((s) => s.holder), state: "sending" }] };
   for (const s of again) next = withState(next, s.holder, { status: undefined, says: undefined, batch: { tag: input.tag, part: 0 } });
   const rolls = again.map((s): PanelRoll => asSave({ formula: withExtra(d20Formula(s.bonus), s.extra), label, creature: s.target, sources: overrideRollSources(s.sources, [], input.override) }, d20));
