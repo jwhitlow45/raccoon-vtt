@@ -343,10 +343,12 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   useDiceView(casters);
   const listing = dice && page.phase === "setup" && !reopened ? { ...page, rows: setupRows(dice, page, fromSource, labels) } : page;
   const rolling = d20Of(page.test, page.spell);
-  // A bonus can change after the page first rolled, as when a character levels up. A new roll takes the one of now (serverRolls), so the row's words and buttons do too (US-16). While its numbers are not here to read, a row keeps the one it had.
+  // A bonus can change after the page first rolled, as when a character levels up. A new roll takes the one of now (serverRolls), so the row's words and buttons do too (US-16). While its own numbers are not here to read, a row keeps the one it had, and no row waits for another's (US-19).
   const rows = (view ? seated(listing, view) : listing).rows.map((row) => {
-    if (!dice || !rolling || loading || !view?.tokens[row.tokenId]) return row;
-    const bonus = knownBonus(creatureRolls(dice, row.target), rolling);
+    if (!dice || !rolling || !view?.tokens[row.tokenId]) return row;
+    const own = creatureRolls(dice, row.target);
+    if (own === null && loading) return row;
+    const bonus = knownBonus(own, rolling);
     return bonus === row.bonus ? row : { ...row, bonus };
   });
   const tooMany = rows.length > 100;
@@ -807,7 +809,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
           dots={anyDots}
           level={dice && marksTest(pageTest) ? creatureProficiency(dice, row.target, pageTest) : undefined}
           outcome={outcomes.get(row.holder)!}
-          loading={loading && row.bonus === null}
+          loading={loading && row.bonus === null && creatureRolls(dice, row.target) === null}
           blocked={blocked ?? (lifecycleLocked ? "Wait for this save's confirmed state." : offScene ? "Go back to the scene first." : null)}
           locked={reopen?.check === "unavailable"}
           onChange={(next) => editRow(page.phase === "setup" ? { ...next, rows: pageRef.current.rows } : next)}

@@ -180,8 +180,32 @@ async function opened(tokenIds: string[], roll: GroupTest = DEX, table = room(RO
   };
 }
 
+/** Rook, whom no player owns, lent to a player by two tokens on a fall card and asked by the first. Rook adds 2 to a Dexterity save, and the page rolled while Rook added 1. `beside` stand on the card too. */
+function rookAsked(beside: string[] = []) {
+  const lent = (id: string) => token(id, { kind: "npc", name: "Rook", ownerIds: ["p1"], actor: { ref: "rook" } });
+  const old: RollRequest = { id: "old", rev: 0, test: { kind: "save", choices: [{ ability: "dex" }] }, dc: 13, dcShown: true, resultShown: true, at: "2026-10-31T00:00:00.000Z", targets: [{ tokenId: "r1" }] };
+  const others = Object.fromEntries(beside.map((id) => [id, ROOM.tokens[id as keyof typeof ROOM.tokens]]));
+  const table = room({ ...ROOM, rolls: { old }, characters: { rook: character("rook", { name: "Rook", level: 1, ownerIds: [], stats: { ...structuredClone(EMPTY_PC_STATS), saves: ["dex"] } }) }, tokens: { ...others, r1: lent("r1"), r2: lent("r2") } });
+  const source: Page["source"] = { kind: "fall", fallId: "120:0", tokenIds: [...beside, "r1", "r2"] };
+  const rows = groupRows({ you: DM, view: table, srd: { monsters: [], rolls: {} } }, source.tokenIds, DEX, false, new Map());
+  const page: Partial<Page> = { source, phase: "rolled", rows: rows.map((x) => (x.holder === "character:rook" ? { ...x, bonus: 1 } : x)), states: { "character:rook": { way: "ask", asked: { rollId: "old", dc: 13 } } }, requests: [{ rollId: "old", holders: ["character:rook"], state: "open" }] };
+  return { table, page };
+}
+
 describe("how the monsters of a group save roll", () => {
-  // First, since the page keeps a stat block it has loaded.
+  // These two first, since the page keeps a stat block it has loaded.
+  test("a stat block still loading for one creature keeps no other from the bonus it has now (US-19)", async () => {
+    const { table, page } = rookAsked(["x", "g1"]);
+    const byServer = { "token:x": { way: "server" as const }, "token:g1": { way: "server" as const } };
+    const save = await opened([], DEX, table, { ...page, states: { ...page.states, ...byServer } });
+    assert.ok(save.named("input", "Bonus for Shape"), "it has no stat block to wait for");
+    assert.equal(save.named("input", "Bonus for Goblin"), undefined, "its stat block is on its way");
+    await save.remove("r1");
+    await save.press(save.button("Roll +2"));
+    const [op] = save.sent;
+    assert.deepEqual(op?.t === "roll.dice" && op.bonus, 2);
+  });
+
   test("a press while a stat block is still loading counts for its creature once it is here", async () => {
     const save = await opened(["g1"]);
     assert.equal(save.beside("Goblin"), "Loading");
@@ -668,13 +692,8 @@ test("a fall's save rolls for a creature whose own token was deleted by the toke
 });
 
 test("the DM's roll for a player who was asked by a token deleted since gives the bonus that the server no longer knows (US-12)", async () => {
-  const lent = (id: string) => token(id, { kind: "npc", name: "Rook", ownerIds: ["p1"], actor: { ref: "rook" } });
-  const old: RollRequest = { id: "old", rev: 0, test: { kind: "save", choices: [{ ability: "dex" }] }, dc: 13, dcShown: true, resultShown: true, at: "2026-10-31T00:00:00.000Z", targets: [{ tokenId: "r1" }] };
-  const table = room({ ...ROOM, rolls: { old }, characters: { rook: character("rook", { name: "Rook", level: 1, ownerIds: [], stats: { ...structuredClone(EMPTY_PC_STATS), saves: ["dex"] } }) }, tokens: { r1: lent("r1"), r2: lent("r2") } });
-  const source: Page["source"] = { kind: "fall", fallId: "120:0", tokenIds: ["r1", "r2"] };
-  const rows = groupRows({ you: DM, view: table, srd: { monsters: [], rolls: {} } }, source.tokenIds, DEX, false, new Map());
-  // The page rolled while Rook added 1. It adds 2 by now (US-16).
-  const page: Partial<Page> = { source, phase: "rolled", rows: rows.map((x) => ({ ...x, bonus: 1 })), states: { "character:rook": { way: "ask", asked: { rollId: "old", dc: 13 } } }, requests: [{ rollId: "old", holders: ["character:rook"], state: "open" }] };
+  // The page's rows hold the bonus Rook had as they rolled, and the roll takes the one of now (US-16).
+  const { table, page } = rookAsked();
   const { r1: _gone, ...tokens } = table.tokens;
   for (const lost of [false, true]) {
     const save = await opened([], DEX, table, page);
