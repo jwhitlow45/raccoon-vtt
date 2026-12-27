@@ -804,17 +804,13 @@ newest first.
   whose damage was undone, and its Failed still ends the concentration. After a
   clean stop an older build at the same room format opens every room this
   version saved, as [Going back to an older
-  build](#going-back-to-an-older-build) says for the change format. It does not
-  hide the new marks, though. In the data it sends, a player who sees a
-  creature's HP only as a label, such as Bloodied, can read that damage which
-  asked for a concentration save was undone, but not how much it was. They can
-  also read the id of the concentration, which for a token with a hidden name
-  matches the character it plays if they hold that character too. After a
-  crash or a forced stop, an older build serves a room with changes at format
-  77 after its last snapshot read-only, as it stood before the first of them.
-  Going back then needs the backup taken just before the update. An older build
-  refuses to import an export from this version whose Log holds undone damage
-  or a concentration save asked since the update.
+  build](#going-back-to-an-older-build) says for the change format. It makes
+  no use of the new marks and sends them to no player. After a crash or a
+  forced stop, an older build serves a room with changes at format 77 after its
+  last snapshot read-only, as it stood before the first of them. Going back
+  then needs the backup taken just before the update. An older build refuses to
+  import an export from this version whose Log holds undone damage or a
+  concentration save asked since the update.
 - **Two people changing one text**: change format 76, room format unchanged. A
   page now says which text or list a save was made from, and the room refuses a
   save made from an older one, so no save replaces somebody else's words.
