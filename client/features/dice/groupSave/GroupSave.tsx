@@ -305,14 +305,16 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
     if (roomStore.getState().connection !== "open" || current.page.phase === "applying" || current.page.phase === "applied") return false;
     return current.reopen?.tracking || current.reopen?.check ? saveEditable(current, authorityOf(roomStore.getState(), current.page)) : true;
   };
-  const edit = (next: Page) => { if (editableNow()) update(next); };
+  /** The page with what the DM set on it, which another start asks before it throws away (start.ts holdsWork). */
+  const setByDm = (next: Page) => update(next.touched ? next : { ...next, touched: true });
+  const edit = (next: Page) => { if (editableNow()) setByDm(next); };
   // A row's own edits (its total, mark and switches) send nothing, so a dropped connection or another scene on screen does not
   // stop them: a total typed and left as the connection drops still reaches Apply. A save that has applied, or whose outcome
   // cannot be checked, keeps them out as it keeps every edit.
   const editRow = (next: Page) => {
     const current = currentSession();
     if (current.page.phase === "applying" || current.page.phase === "applied" || current.reopen?.check === "unavailable" || current.reopen?.check === "applied") return;
-    update(next);
+    setByDm(next);
   };
   const lifecycleLocked = !!reopen?.check && reopen.check !== "undone";
   // An Apply the queue has let go of with no answer, and whose status cannot be checked, can only be left (D-261031-141).
@@ -787,8 +789,8 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
         <div style={{ display: "flex", alignItems: "center", gap: theme.space(2), flexWrap: "wrap" }}>
           <span style={{ fontWeight: theme.weight.strong, flex: "999 1 0%", fontVariantNumeric: "tabular-nums" }}>{rolls ? creatureCount(rows.length) : count}</span>
           <Line>
-            <Act why={nobody} onClick={() => update(rows.reduce((p, r) => (stateOf(p, r).mark === "skip" && r.skip ? p : mark(p, r.holder, "fail")), { ...pageRef.current, rows } as Page))}>All fail</Act>
-            <Act why={nobody} onClick={() => update(rows.reduce((p, r) => (stateOf(p, r).mark === "skip" && r.skip ? p : mark(p, r.holder, "pass")), { ...pageRef.current, rows } as Page))}>All pass</Act>
+            <Act why={nobody} onClick={() => setByDm(rows.reduce((p, r) => (stateOf(p, r).mark === "skip" && r.skip ? p : mark(p, r.holder, "fail")), { ...pageRef.current, rows } as Page))}>All fail</Act>
+            <Act why={nobody} onClick={() => setByDm(rows.reduce((p, r) => (stateOf(p, r).mark === "skip" && r.skip ? p : mark(p, r.holder, "pass")), { ...pageRef.current, rows } as Page))}>All pass</Act>
           </Line>
         </div>
         {tooMany ? <Note tone="error">At most 100 creatures in one group save.</Note> : null}

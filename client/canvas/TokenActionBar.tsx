@@ -1244,7 +1244,7 @@ function useYourTurn(): boolean {
  * The group bar's Save (docs/design/design-v1-qol.md 3, Q8, QD-OPUS-27): the group
  * save page for the selection, as the Dice panel's "Set up a group save"
  * opens it, with its own ability picker, its rows following the selection
- * until the roll. A page that already holds rolls asks first, here where
+ * until the roll. A page that already holds work asks first, here where
  * Save was pressed, as every start does (ReplaceConfirm).
  */
 function useGroupSaveStart(tokenIds: readonly string[]): { start(): void; confirm: ReactNode } {

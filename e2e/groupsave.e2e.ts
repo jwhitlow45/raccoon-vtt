@@ -1129,6 +1129,11 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     const group = dm.locator('[role="dialog"][data-bar-mode]');
     await group.getByText("3 selected").waitFor();
     await (await barControl(group, "Save")).tap();
+    // The page lk1-held-menu left open rolled nothing, but its damage was typed (LP117-4).
+    const typed = group.getByRole("group", { name: /^Discard .*save.*\?$/ });
+    await typed.waitFor();
+    await pressSettled();
+    await typed.getByRole("button", { name: "Discard", exact: true }).tap();
     const sheet = diceSheet(dm);
     await sheet.waitFor();
     await sheet.getByText("Dexterity save for 3").first().waitFor();
@@ -1350,7 +1355,7 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     }
   });
 
-  test("lp117-1. after Undo and Start over an area's save keeps the creatures its Apply named, whichever token is picked on the map and through a reload, and the next Apply reaches them all (LP117-1)", async () => {
+  test("lp117-1. after Undo and Start over an area's save keeps the creatures its Apply named, whichever token is picked on the map and through a reload, the area's own button asks before it replaces the page, and the next Apply reaches them all (LP117-1, LP117-4)", async () => {
     const area = uuidv7();
     // Over the three goblins, with Bree and the wyrmling outside it.
     await ops.send({ t: "template.create", template: { id: area, sceneId: run.sceneId, shape: "sphere", size: 15, origin: { x: 8.5, y: 3.5, z: 0 }, yaw: 0, includeOrigin: true, color: "#e5484d", label: "Cinders", ownerId: dmSocket.you!.memberId, visibility: "all" } });
@@ -1428,6 +1433,16 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     await reopenRoom(dm);
     await dm.getByRole("status", { name: "Connected" }).first().waitFor();
     await pressFit(dm);
+    await pickAlone(run.dragon);
+    // The area's own button asks before it takes that page's place, and Keep it opens the page here (LP117-4).
+    sheet = await open("Areas");
+    await sheet.locator("li").filter({ hasText: "Cinders" }).getByRole("button", { name: /^Save and damage/ }).tap();
+    const replace = sheet.getByRole("group", { name: /^Discard .*Cinders.*save\?$/ });
+    await replace.waitFor();
+    await pressSettled();
+    await replace.getByRole("button", { name: "Keep it", exact: true }).tap();
+    await keeps(sheet);
+    assert.equal(await sheet.getByLabel("DC", { exact: true }).inputValue(), String(DC));
     await pickAlone(run.dragon);
     await (await open("Dice")).locator("[data-open-group-save]").getByRole("button", { name: "Open", exact: true }).tap();
     // It is still the area's save, which Areas holds.

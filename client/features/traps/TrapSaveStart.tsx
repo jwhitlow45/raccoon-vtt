@@ -15,7 +15,7 @@ export function trapStart(trap: Trap, due: TrapDue): StartInput {
 
 /**
  * Save and damage from a trap's card: starts the group save at once, or
- * asks first when the open one holds rolls (ReplaceConfirm), as an area's
+ * asks first when the open one holds work (ReplaceConfirm), as an area's
  * does. One group save at a time.
  */
 export function TrapSaveStart(props: { trap: Trap; due: TrapDue; onDone(): void }) {

@@ -15,7 +15,7 @@ import { tagKey } from "../targets.ts";
 import { ReceiptTracker, receiptsSlot } from "../useReceipt.ts";
 import { bindSaveLifecycle } from "./lifecycle.ts";
 import { groupSaveSlot } from "./store.ts";
-import { captureChoices, OUTCOME_UNDONE, OUTCOME_RESTORED, OUTCOME_UNAVAILABLE, restoreChoices, SAVE_MEMORY_ONLY, type SaveReopen } from "./reopen.ts";
+import { captureChoices, OUTCOME_UNDONE, OUTCOME_RESTORED, OUTCOME_UNAVAILABLE, restoreChoices, SAVE_MEMORY_ONLY, startedOver, type SaveReopen } from "./reopen.ts";
 import { tokenPattern } from "../../../components/testing/tokenPattern.ts";
 
 /*
@@ -41,7 +41,7 @@ const { RoomProvider } = await import("../../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../../state/scope.ts");
 const { live } = await import("../../../components/testing/live.ts");
 const { applySlot } = await import("../apply.ts");
-const { useRestoreGroupSave } = await import("./start.ts");
+const { holdsWork, useRestoreGroupSave } = await import("./start.ts");
 const VIEW = room({ tokens: { g1: token("g1", { name: "Guard", actor: { inline: actor({ hp: { cur: 30, max: 30, temp: 0 } }) } }) } });
 const DICE = { view: VIEW, you: DM, srd: { monsters: [], rolls: {} } };
 function damagePage(damage: string): Page {
@@ -1014,4 +1014,24 @@ test("the notice of a taken Apply counts whom it hurt, whether the damage was ty
   assert.deepEqual(notices(passed, /^Nothing to apply$/), ["Group save: it changed no one. Undo takes it all back."]);
   const net: Page = { ...passed, source: { kind: "trap", trapId: "net", due: "due", tokenIds }, fill: { name: "Net", from: "Net" }, outcome: { ...passed.outcome, damage: "" } };
   assert.deepEqual(notices(net, /^Settle:/), ["Net: it changed no one. Undo brings its card back."]);
+});
+
+test("a page the DM set anything on holds work another start asks about, and one only opened does not (LP117-4)", () => {
+  const area: Page = { ...PAGE, source: { kind: "selection", tokenIds: ["g1"] } };
+  assert.equal(holdsWork(captureRolls(area).saves.getState().page), false, "as it opened");
+  const dc = captureRolls(area);
+  dc.fields.find((field) => field.label === "DC")!.onCommit(17);
+  assert.equal(dc.saves.getState().page!.dc, 17);
+  assert.equal(holdsWork(dc.saves.getState().page), true, "a DC");
+  const marks = captureRolls(area);
+  marks.controls.find((control) => control.children === "All fail")!.onClick!(PRESS);
+  assert.equal(holdsWork(marks.saves.getState().page), true, "marks");
+  // Every total typed by hand sends nothing.
+  const totals = captureRolls({ ...area, phase: "rolled", rows: groupRows(DICE, ["g1"], PAGE.test, false, new Map()), states: { "token:g1": { way: "type" } } });
+  totals.fields.find((field) => field.label === "Guard's total")!.onCommit(14);
+  assert.equal(holdsWork(totals.saves.getState().page), true, "a typed total");
+  assert.equal(holdsWork({ ...totals.saves.getState().page!, phase: "applied" }), false, "applied, it is done");
+  // Undo brings back what the DM chose, and Start over keeps it.
+  const undone = restoreChoices("p", captureChoices(totals.saves.getState().page!));
+  assert.deepEqual([holdsWork(undone), holdsWork(startedOver(undone, "next"))], [true, true]);
 });

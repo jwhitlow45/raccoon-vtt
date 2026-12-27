@@ -297,8 +297,8 @@ describe("the pane's lines and its asks for rolls", () => {
     assert.equal(saveSummary(rig({})), "None");
   });
 
-  test("a toast's Save and damage held back by a group save with rolls says where to go, in short sentences (D26)", () => {
-    assert.equal(GROUP_SAVE_HELD, "A group save with rolls is already open. Use Save and damage on the trap's card, which asks before replacing it.");
+  test("a toast's Save and damage held back by an open group save says where to go, in short sentences (D26)", () => {
+    assert.equal(GROUP_SAVE_HELD, "A group save is already open. Use Save and damage on the trap's card, which asks before replacing it.");
     for (const sentence of GROUP_SAVE_HELD.split(". ")) assert.ok(sentence.split(" ").length <= 20, sentence);
   });
 

@@ -109,8 +109,8 @@ export function CastCard(props: { ask: CastAsk; open: boolean; onToggle(): void;
 
 /**
  * Open (3.3): once the ask's scene is on screen, reads the caster's stat
- * block, then starts the group save, asking first when one holds rolls
- * (ReplaceConfirm), as an area's Save and damage does.
+ * block, then starts the group save, asking first when one holds work
+ * (groupSave/start.ts holdsWork), as an area's Save and damage does.
  */
 function CastOpen(props: { ask: CastAsk; onDone(): void }) {
   const labels = useLabels();

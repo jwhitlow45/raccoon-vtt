@@ -48,7 +48,7 @@ import { castAsk } from "#shared/testutil.ts";
 import type { CastAsk, CastEnd } from "#shared/model.ts";
 import { deskAsks } from "../cast/castStart.ts";
 import { applyWaits, buildPlan } from "./plan.ts";
-import { holdsRolls } from "./start.ts";
+import { holdsWork } from "./start.ts";
 import { groupRows, type Mark, type RowBase } from "./rows.ts";
 
 /** An hour after the time every id of this test carries, so Apply again is still offered. */
@@ -627,7 +627,7 @@ test("a player's ask through the DM's page keeps its invariants over 1,500 rando
       switch (kind) {
         case "open": {
           if (!ask || away || deskAsks({ [ask.id]: ask }, page && page.phase !== "applied" ? (page.cast?.ask.id ?? null) : null).length === 0) break;
-          if (page && holdsRolls(page)) {
+          if (page && holdsWork(page)) {
             if (!chance(r, 0.5)) break;
             const out = replace(page);
             if (!out.ok) break;
@@ -637,12 +637,12 @@ test("a player's ask through the DM's page keeps its invariants over 1,500 rando
           const seeded = ask.rolled && ask.damage ? { tag: ask.damage.tag, state: "committed" as const, amounts: [ask.rolled[0]!.total], imported: true as const } : null;
           page = newPage({ id: newId(), sceneId: "s1", source: { kind: "selection", tokenIds: ids }, test: SAVE, dc: 12, secret: true, spell: true, switches: { dcShown: false, resultShown: true }, outcome: { damage: chance(r, 0.5) ? "9 fire" : "" }, cast: { ask, who: "Hero 1" }, ...(seeded ? { damage: seeded } : {}) });
           // E: a seeded roll is the caster's, not the page's.
-          assert.equal(holdsRolls(page), false, `${at}: E, a new page from an ask reads as holding rolls`);
+          assert.equal(holdsWork(page), false, `${at}: E, a new page from an ask reads as holding rolls`);
           count(seeded ? "open:seeded" : "open");
           break;
         }
         case "plain": {
-          // The DM's own group save, which the card's Open then asks to replace once it holds rolls.
+          // The DM's own group save, which the card's Open then asks to replace once it holds work.
           if (away || (page && page.phase !== "applied")) break;
           page = newPage({ id: newId(), sceneId: "s1", source: { kind: "selection", tokenIds: ids }, test: SAVE, dc: 12, secret: true, spell: false, switches: { dcShown: false, resultShown: true } });
           count("plain");

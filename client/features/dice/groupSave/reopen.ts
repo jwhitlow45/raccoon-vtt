@@ -64,17 +64,18 @@ export function startedOver(page: Page, id: string): Page {
   const { sceneId, test, dc, secret, spell, switches, fill, outcome, monstersRoll, cast } = page;
   const picked = page.source.kind === "trap" ? page.source.live === true : page.source.kind === "selection" && !page.named && !cast && page.castNote === undefined;
   const source = frozenSource(page);
-  return newPage({
+  const fresh = newPage({
     id, sceneId, test, dc, secret, spell, switches, fill, outcome,
     source: picked && source.kind === "selection" ? { ...source, live: true } : source,
     ...(picked ? {} : { named: namedBy(page) }),
     ...(monstersRoll ? { monstersRoll } : {}),
     ...(cast && !cast.blocked ? { cast } : {}),
   });
+  return page.touched ? { ...fresh, touched: true } : fresh;
 }
 
 function copiedChoices(page: Page): SaveChoices {
-  const { id: _id, plan: _plan, apply: _apply, applySays: _says, did: _did, rollNow: _now, ...fields } = page;
+  const { id: _id, plan: _plan, apply: _apply, applySays: _says, did: _did, touched: _touched, rollNow: _now, ...fields } = page;
   const source = frozenSource(page);
   const cast = page.cast ? (({ closing: _closing, ...kept }) => kept)(page.cast) : undefined;
   return structuredClone({
@@ -95,7 +96,7 @@ export function captureChoices(page: Page): SaveChoices {
 
 function restoredChoices(pageId: string, copied: SaveChoices): Page {
   return {
-    ...copied, id: pageId, plan: null, apply: "idle",
+    ...copied, id: pageId, plan: null, apply: "idle", touched: true,
     rolls: copied.rolls.map(r => ({ ...r, state: "committed" })),
     requests: copied.requests.map(r => ({ ...r, state: "closed" })),
     dmRolls: copied.dmRolls.map(r => ({ ...r, state: "committed" })),

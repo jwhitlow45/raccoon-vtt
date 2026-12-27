@@ -4,6 +4,7 @@ import type { ActorTarget } from "#shared/protocol.ts";
 import { ReplaceConfirm } from "../dice/groupSave/ReplaceConfirm.tsx";
 import { areaFill, type FillInput } from "../dice/groupSave/fills.ts";
 import { useStartGroupSave, type StartInput } from "../dice/groupSave/start.ts";
+import { useGroupSaveStore } from "../dice/groupSave/store.ts";
 import { useDiceView } from "../dice/useDiceView.ts";
 import { Note } from "../tokens/ui.tsx";
 import { areaTitle } from "./labels.ts";
@@ -33,12 +34,14 @@ export function areaSaveInput(filled: FillInput | null, template: Pick<AreaTempl
  * An area's "Save and damage" (docs/design/design-v1-roll-options.md 5.6): starts
  * the group save with the area as its source, filled from the spell preset
  * whose name the area keeps and from its caster, or with No save for a
- * preset everyone takes. One group save at a time: one that holds rolls
- * is discarded only on the DM's word.
+ * preset everyone takes. One group save at a time: one that holds rolls or
+ * anything the DM set is discarded only on the DM's word. Keep it opens the
+ * area's own save again, which a reload leaves closed here.
  */
 export function AreaSaveStart(props: { template: AreaTemplate; onDone(): void }) {
   const { template, onDone } = props;
   const start = useStartGroupSave();
+  const saves = useGroupSaveStore();
   const creatures = useMemo<ActorTarget[]>(() => (template.casterId ? [{ tokenId: template.casterId }] : []), [template.casterId]);
   const { dice, loading } = useDiceView(creatures);
   const [pending, setPending] = useState<StartInput | null>(null);
@@ -58,7 +61,11 @@ export function AreaSaveStart(props: { template: AreaTemplate; onDone(): void })
       onDiscard={() => {
         if (start(pending, { replace: true })) onDone();
       }}
-      onKeep={onDone}
+      onKeep={() => {
+        const open = saves.getState().page?.source;
+        if (open?.kind === "area" && open.templateId === template.id) saves.setState({ shownIn: "areas" });
+        onDone();
+      }}
     />
   );
 }

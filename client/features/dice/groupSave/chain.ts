@@ -211,6 +211,8 @@ export type Page = {
   apply: "idle" | "sending" | "unknown" | "refused" | "taken";
   applySays?: string;
   rolledAt?: string;
+  /** The DM set something on the page itself, such as its DC, its damage or a creature's total, so another start asks before it takes the page's place (start.ts holdsWork). */
+  touched?: true;
   /** A quick tap from the Dice panel (4.4): the page rolls as soon as its rows are read, with the choices the tap took. */
   rollNow?: { sources: AdvantageSource[] };
   /** The player's ask for saves the page answers (docs/design/design-v1-player-save-spell.md 3.3), until it reads the ask's end. */

@@ -6,7 +6,7 @@ import { castAsk, castTable, character, scene, template } from "#shared/testutil
 import type { DiceView } from "../creature.ts";
 import { castSeen, closeSettled, closeTheAsk, CLOSED_UNREAD, damageSent, newPage, RESOLVED_ELSEWHERE, restoredPage, settleTag, type Page } from "../groupSave/chain.ts";
 import { amountsOf } from "../groupSave/plan.ts";
-import { holdsRolls, sentAny } from "../groupSave/start.ts";
+import { holdsWork, sentAny } from "../groupSave/start.ts";
 import { castCardText, castFill, castStart, castWho, deskAsks, foldedWithAsks, readingWords } from "./castStart.ts";
 
 /** The group save a player's ask opens (docs/design/design-v1-player-save-spell.md 3.3 and 8). */
@@ -140,14 +140,14 @@ describe("the group save an ask opens", () => {
     assert.deepEqual(castStart(dice(), ask, new Map()).damage, filled.damage, "Open seeds it");
   });
 
-  test("the seeded roll is left out of holdsRolls and rolledAny until the DM rolls or the page sends anything", () => {
+  test("the seeded roll is left out of holdsWork and rolledAny until the DM rolls or the page sends anything", () => {
     const page = pageOf(castAsk("k11", { slot: 3, ...ROLLED_31 }));
     assert.equal(page.damage?.imported, true);
     assert.equal(sentAny(page), false);
-    assert.equal(holdsRolls(page), false, "opening another ask never asks to discard this one's roll");
+    assert.equal(holdsWork(page), false, "opening another ask never asks to discard this one's roll");
     const again = damageSent(page, "dm-roll");
     assert.equal(sentAny(again), true, "Roll again makes it the page's own");
-    assert.equal(holdsRolls(again), true);
+    assert.equal(holdsWork(again), true);
   });
 
   test("the draft keeps the amounts through a reload, and a typed amount still wins", () => {

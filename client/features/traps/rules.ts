@@ -786,10 +786,10 @@ export function noteSummary(rig: Pick<TrapRig, "note">): string {
 
 /**
  * The toast when a toast's Save and damage cannot start the group save,
- * since the open one holds rolls: where to go instead, and that nothing is
+ * since the open one holds work: where to go instead, and that nothing is
  * lost without asking (docs/design/design-v1-look-pass-2.md D26).
  */
-export const GROUP_SAVE_HELD = "A group save with rolls is already open. Use Save and damage on the trap's card, which asks before replacing it.";
+export const GROUP_SAVE_HELD = "A group save is already open. Use Save and damage on the trap's card, which asks before replacing it.";
 
 // ------------------------------------------------------------ asking for rolls
 

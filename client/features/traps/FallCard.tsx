@@ -143,7 +143,7 @@ export function FallCard(props: { card: Fall; open: boolean; onToggle(): void; t
 
 /**
  * Apply from a fall card: starts the group save at once, or asks first when
- * the open one holds rolls (ReplaceConfirm), as a trap's Save and damage
+ * the open one holds work (ReplaceConfirm), as a trap's Save and damage
  * does. One group save at a time.
  */
 function FallSaveStart(props: { card: Fall; tokenIds: readonly string[]; onDone(): void }) {

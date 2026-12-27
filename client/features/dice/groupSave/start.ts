@@ -27,7 +27,7 @@ import type { FeatureChoices } from "../../modules/store.ts";
  * column does it as the room opens, not only the Dice panel, so the ask a
  * kept page holds shows no card to open a second page from
  * (docs/design/design-v1-player-save-spell.md 3.3), and a start reads it first, so
- * a kept page with rolls is never replaced unasked.
+ * a kept page with rolls or choices on it is never replaced unasked.
  */
 function restoreDraft(store: ReturnType<typeof useGroupSaveStore>, roomId: string, memberId: string | undefined): void {
   const now = store.getState();
@@ -78,9 +78,9 @@ export function groupSavePanel(source: Source, role: Role | null, choices?: Feat
   return role === null || claimShown("panel", "areas", role, choices) ? "areas" : "dice";
 }
 
-/** Whether a page holds anything a start would throw away: rolls or requests sent and not yet applied. */
-export function holdsRolls(page: Page | null): boolean {
-  return page !== null && page.phase !== "applied" && sentAny(page);
+/** Whether a page not yet applied holds anything a start would throw away: rolls or requests it sent, or what the DM set on it. */
+export function holdsWork(page: Page | null): boolean {
+  return page !== null && page.phase !== "applied" && (page.touched === true || sentAny(page));
 }
 
 export type StartInput = {
@@ -140,7 +140,7 @@ export function pageSource(source: Source, view: RoomState | null | undefined, s
 
 /**
  * Starts a group save (5.1): one at a time in a browser tab, so a start
- * while one holds rolls returns false, and the caller asks "Discard the
+ * while one holds work returns false, and the caller asks "Discard the
  * Dexterity save for 6?" first (ReplaceConfirm), then starts again with
  * `replace`, which closes the old one's requests as its Discard would. A
  * page Applying is never replaced: that start returns false too.
@@ -158,7 +158,7 @@ export function useStartGroupSave(): (input: StartInput, opts?: { replace?: bool
       const input: StartInput = asked.panel === "areas" ? { ...asked, panel: groupSavePanel(asked.source, room.getState().you?.role ?? null) } : asked;
       restoreDraft(store, roomId, room.getState().you?.memberId);
       const old = store.getState().page;
-      if (!opts.replace && holdsRolls(old)) return false;
+      if (!opts.replace && holdsWork(old)) return false;
       const out = replace(old);
       if (!out.ok) return false;
       for (const c of out.send) if (c.kind === "op") actions.dispatch(c.op);
