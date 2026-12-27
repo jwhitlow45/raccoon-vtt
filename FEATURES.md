@@ -1998,7 +1998,7 @@ The DM asks players for a saving throw or an ability check, and each player roll
 
 - "View as a player" shows the scene as a chosen player can see it, only what they may see, whichever scene the DM is on.
   - It shows "Loading what Ana sees…" until it arrives, also through a wait the server asks for after many loads in a minute, or "Could not load what Ana sees." with Try again, which opens it again, when it cannot load.
-  - Besides the DM panel's picker, which reaches a player with no token on the scene, a token a player owns, directly, through its character or as a character's companion, offers it to the DM in the menu of its action bar's three dots, with Details, as "View as Ana" with an eye in a frame, or "View as a player" with a list of its owners when several players own it.
+  - Besides the DM panel's picker, which reaches a player with no token on the scene, a token a player owns, directly, through its character or as a character's companion, offers it to the DM in the menu of its action bar's three dots, with Details, as "View as Ana" with the icon of a person, or "View as a player" with a list of its owners when several players own it.
   - A player's name too long for its button, up to 80 letters with no space, wraps inside it.
   - In the token panel's Owners group the same eye stands beside each player. Monsters and NPCs no player owns have none, players never see these, only one preview opens at a time, and Exit puts focus back on the button that opened it.
   - Layout: The list of owners opens on the side of the button with more room and stands over the map's notices. Attach and View as each keep their open list above the notices when the other control appears or disappears.
