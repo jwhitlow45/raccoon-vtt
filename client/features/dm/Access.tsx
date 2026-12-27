@@ -182,7 +182,8 @@ export function MemberActions(props: { memberId: string; name: string; kind: "dm
  * (docs/design/design-v1-panel-groups.md 6.2) and stays mounted while folded,
  * so a link on screen is hidden with it, not fetched again. `search` holds
  * its anchors there: its line's, and the button's in the DM panel, where
- * the search goes for it.
+ * the search goes for it. Shut, its line says when a link is on its way and
+ * when there is none to show, never that one is on screen.
  */
 export function PlayerLinkSection(props: { fold: { open: boolean; onToggle(): void }; search: { line: string; show?: string } }) {
   const roomId = useRoomView((s) => s.roomId);
@@ -200,7 +201,7 @@ export function PlayerLinkSection(props: { fold: { open: boolean; onToggle(): vo
   }, [accessVersion, loader]);
 
   return (
-    <KeptFold title="Player link" {...props.fold} search={props.search.line}>
+    <KeptFold title="Player link" {...props.fold} search={props.search.line} waits={LINK_WAITS[state.kind] ?? null}>
       <Help>
         Players join with this link or its QR code, without typing anything. It carries the player password, so share
         it only with your group.
@@ -229,6 +230,9 @@ export function PlayerLinkSection(props: { fold: { open: boolean; onToggle(): vo
     </KeptFold>
   );
 }
+
+/** What the player link's shut line says while its button waits, or can bring no link. */
+const LINK_WAITS: Partial<Record<LinkState["kind"], string>> = { loading: "Loading the link", none: "No link until the password changes" };
 
 export function PlayerPassword() {
   const roomId = useRoomView((s) => s.roomId);

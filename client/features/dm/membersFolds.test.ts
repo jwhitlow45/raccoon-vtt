@@ -2,6 +2,7 @@ import { page, PageInput, place, pointer, settled, type } from "../../components
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import { createStore } from "zustand/vanilla";
+import { playerLink } from "#shared/playerLink.ts";
 import { member, room } from "#shared/testutil.ts";
 import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
 
@@ -95,6 +96,30 @@ describe("Members' access tools fold under who is here", () => {
     const m = await open();
     assert.deepEqual(NAMES.map((n) => [m.line(n).getAttribute("aria-expanded"), m.says(n)]), [["false", ""], ["false", ""], ["false", "2 devices · 1 display"], ["false", ""], ["false", ""]]);
     assert.match(page.body.textContent, /Joining/);
+  });
+
+  test("Player link says that its link loads, that there is none to show or why it did not come, and nothing of one on screen", async () => {
+    let answer = (_link: string | null) => {};
+    const m = await open({ getPlayerLink: () => new Promise((yes) => (answer = (playerLink) => yes({ playerLink } as never))) } as never);
+    await m.tap("Player link");
+    await m.press("Show the player link");
+    await m.tap("Player link");
+    assert.equal(m.says("Player link"), "Loading the link");
+    answer(playerLink("r1", "three words here"));
+    await settled();
+    assert.equal(m.says("Player link"), "");
+    leave();
+    const none = await open({ getPlayerLink: async () => ({ playerLink: null }) } as never);
+    await none.tap("Player link");
+    await none.press("Show the player link");
+    await none.tap("Player link");
+    assert.equal(none.says("Player link"), "No link until the password changes");
+    leave();
+    const refused = await open({ getPlayerLink: () => Promise.reject(new Error("no")) } as never);
+    await refused.tap("Player link");
+    await refused.press("Show the player link");
+    await refused.tap("Player link");
+    assert.equal(refused.says("Player link"), "Something went wrong. Try again.");
   });
 
   test("a password typed over the suggestion says on the shut line that it is not in use, and a new suggestion takes that back", async () => {
