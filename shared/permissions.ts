@@ -2,10 +2,10 @@ import { EDIT_GONE, messageToEdit } from "./chatEdits.ts";
 import { chunkKey, doorChunk, holderChunkKey, keys, parseKey, wallMidpoint } from "./keys.ts";
 import { imageAssetId, imageModelId } from "./imageRef.ts";
 import { ownLines } from "./logRings.ts";
-import type { Actor, AreaTemplate, BuildChunk, CastAsk, Character, Drawing, DurationAnchor, Effect, FallRecord, FloorLink, ImageRef, InitEntry, JournalAccess, LogEntry, MapVideo, PromptKey, RollRequest, RollTarget, RoomSettings, RoomState, Scene, ShownEnds, Token, Viewer } from "./model.ts";
+import type { Actor, AreaTemplate, BuildChunk, CastAsk, Character, Drawing, DurationAnchor, Effect, FallRecord, FloorLink, ImageRef, InitEntry, JournalAccess, MapVideo, PromptKey, RollRequest, RollTarget, RoomSettings, RoomState, Scene, ShownEnds, Token, Viewer } from "./model.ts";
 import { EXPECT_PARTS, MAX_ROUTE_REACH, syncStampFits, type ActorTarget, type CharacterExpect, type DoorRef, type EntryInput, type ExpectPart, type Op, type OpOf, type RefusalCode, type TokenInput, type TokenPatch } from "./protocol.ts";
 import { editFits, revealFits, savesEdit } from "./edits.ts";
-import { gridOfToken, hash128, heldFreeDoor, holdsCharacter, inSightOfNonOwners, ownsCharacter, ownsEntry, ownsToken, projectEntity, shownFreeWall, stableStringify, type ProjectOpts, type ProjectedEncounter } from "./project.ts";
+import { gridOfToken, hash128, heldFreeDoor, holdsCharacter, inSightOfNonOwners, ownsCharacter, ownsEntry, ownsToken, projectEntity, projectLogEntry, shownFreeWall, stableStringify, type ProjectOpts, type ProjectedEncounter } from "./project.ts";
 import { CHARACTER_CHANGED, EDIT_CHANGED, HIDDEN_ROW_REFUSED, LIMITS, REVEAL_CHANGED, stillFitsVideo } from "./limits.ts";
 import { referencedVideoIds, restoreAddedAssets } from "./referencedAssets.ts";
 import { handoutPages } from "./handouts.ts";
@@ -931,15 +931,17 @@ function mapVideosUsable(c: Check, places: readonly { widthPx: number; heightPx:
  * Whether a concentration check still takes this answer, which ends the
  * effect `ends`, if any. It goes by the line as its own reader has it
  * (project.ts readsGone), so an answer that names any other line tells them
- * nothing. A page sends every concentration the creature has, since a
- * player's line doesn't say which ones the check asks about, so one begun
- * since the damage is refused here, without a word on the page.
+ * nothing. A line their live log starts past counts too, for as long as the
+ * room holds it, since their older pages show it. A page sends every
+ * concentration the creature has, since a player's line doesn't say which
+ * ones the check asks about, so one begun since the damage is refused here,
+ * without a word on the page.
  */
 function answersCheck(state: RoomState, actor: Viewer, logId: string, ends?: Effect["id"]): Decision {
   const stored = state.log.find((line) => line.id === logId);
   if (stored?.data?.type !== "concentration") return OK;
   const marks = stored.parts?.check;
-  const read = (projectEntity(keys.log(logId), state, actor, { sceneId: null }) as LogEntry | null)?.data;
+  const read = projectLogEntry(state, stored, actor, { sceneId: null })?.data;
   if (read?.type !== "concentration") return OK;
   if (marks?.undone && read.gone) return refuse("invalid", DAMAGE_UNDONE);
   return ends !== undefined && marks?.on !== undefined && !marks.on.includes(ends) ? NOT_ASKED : OK;

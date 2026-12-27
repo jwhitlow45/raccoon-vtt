@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test, type TestContext } from "node:test";
 import { uuidv7 } from "#shared/ids.ts";
-import { DM_LINE_BASE, lineAudience, PARTY_LINE_BASE, withCheck } from "#shared/logRings.ts";
+import { DM_LINE_BASE, inLiveLog, lineAudience, PARTY_LINE_BASE, withCheck } from "#shared/logRings.ts";
 import type { LogEntry, LogEvent, RoomState, Viewer } from "#shared/model.ts";
 import { DAMAGE_UNDONE } from "#shared/permissions.ts";
 import { projectArchivedLog, projectState } from "#shared/project.ts";
@@ -93,7 +93,7 @@ async function table(t: TestContext, change: (f: ReturnType<typeof scopeFixture>
   };
   /** The ops of the DM's own Log lines about a creature's damage, oldest first. */
   const hits = () => logOf(dm.sent).filter((line) => line.data?.type === "hp" && !line.data.back);
-  return { ...f, h, dm, hers, read, hits };
+  return { ...f, dmId: f.dm.id, h, dm, hers, read, hits };
 }
 
 const STANDS = ["hp", "concentration"];
@@ -232,6 +232,25 @@ describe("a concentration check's answer once its damage was undone", () => {
     assert.deepEqual(bree(s), []);
   });
 
+  test("Failed is refused once other lines moved the check out of the live Log, for as long as the room holds its line", async (t) => {
+    // Every hit on the goblin writes lines for the DM and for the player who owns it, and none for the rest.
+    const s = await table(t, (f) => {
+      f.state.tokens[f.goblin] = { ...f.state.tokens[f.goblin]!, visibility: "dm", ownerIds: [f.player.id] };
+    });
+    await s.dm.apply(hit(s.pc));
+    const check = checkOf(s, s.bree);
+    await s.dm.restore();
+    const live = (memberId: string, role: Viewer["role"]) => inLiveLog(s.h.actor.committed.state, { memberId, role }, check);
+    for (let i = 0; i < 400 && (live(s.dmId, "dm") || live(s.player.id, "player")); i++) {
+      await s.dm.apply({ t: "actor.hp", target: { tokenId: s.goblin }, change: { kind: i % 2 === 0 ? "damage" : "heal", amount: 1 } });
+    }
+    assert.deepEqual([live(s.dmId, "dm"), live(s.player.id, "player"), live(s.unrelated.id, "player")], [false, false, true]);
+    assert.equal(s.h.actor.committed.state.log.find((line) => line.id === check)?.parts?.check?.undone, true, "the room still holds the line");
+    const op = failed({ characterId: s.bree }, "conc", check);
+    for (const client of [s.dm, s.hers]) assert.deepEqual(await refused(client, op), [TOLD_LATE]);
+    assert.deepEqual(bree(s), ["conc"]);
+  });
+
   test("one from a page that names no check works as before, and so does one whose damage stands", async (t) => {
     const s = await table(t);
     await s.dm.apply(hit(s.pc));
@@ -310,14 +329,19 @@ describe("a concentration check's answer once its damage was undone", () => {
     assert.deepEqual(await refused(s.hers, failed({ characterId: s.bree }, "conc", labeled)), other, "the same answer as before the Undo");
     assert.deepEqual(bree(s), ["conc"]);
 
-    const h = await table(t, (f) => {
-      f.state.tokens[f.goblin]!.visibility = "dm";
-    });
-    await h.dm.apply(hit(h.goblin, 1));
-    await h.dm.restore();
-    const hidden = h.h.actor.committed.state.log.findLast(({ data }) => data?.type === "concentration")!.id;
-    await h.hers.apply(failed({ characterId: h.bree }, "conc", hidden));
-    assert.deepEqual(bree(h), []);
+    // Neither the DM's line of a creature she could not see then nor the copy of the player who could, though she sees it now.
+    for (const audience of ["dm", "party"] as const) {
+      const h = await table(t, (f) => {
+        f.state.tokens[f.goblin] = { ...f.state.tokens[f.goblin]!, visibility: "dm", ownerIds: [f.unrelated.id] };
+      });
+      await h.dm.apply(hit(h.goblin, 1));
+      await h.dm.restore();
+      const hidden = h.h.actor.committed.state.log.findLast((line) => line.data?.type === "concentration" && lineAudience(line) === audience)!;
+      assert.equal(hidden.parts?.check?.undone, true);
+      await h.dm.apply({ t: "token.update", tokenId: h.goblin, patch: { visibility: "all" } });
+      await h.hers.apply(failed({ characterId: h.bree }, "conc", hidden.id));
+      assert.deepEqual(bree(h), [], audience);
+    }
   });
 });
 
