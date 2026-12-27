@@ -177,7 +177,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/dice/RollOptions.tsx", sites: 67, ...DICE },
   { file: "client/features/slots/SlotOffer.tsx", sites: 3, ...DICE },
   { file: "client/features/dice/cast/CastBlock.tsx", sites: 14, ...DICE },
-  { file: "client/features/dice/groupSave/GroupSave.tsx", sites: 66, ...DICE },
+  { file: "client/features/dice/groupSave/GroupSave.tsx", sites: 67, ...DICE },
   // Journal
   { file: "client/features/journal/JournalEditor.tsx", sites: 22, ...JOURNAL },
   { file: "client/features/journal/JournalPanel.tsx", sites: 14, ...JOURNAL },
