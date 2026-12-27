@@ -13665,9 +13665,13 @@ export function monsterPageTests(): void {
   function dropLightDisabled(sweep: Sweep, from: number): void {
     sweep.lines.splice(from, sweep.lines.length - from, ...sweep.lines.slice(from).filter((line) => !line.includes(": disabled look,")));
   }
-  /** A picture button whose words broke onto a second line, which let the row squeeze beside the picture rather than go under it. */
+  /**
+   * A picture button whose words broke onto a second line, which let the row squeeze beside the picture rather than
+   * go under it. The fold's own line, Token image, holds its value's words unseen while it is open, under its name
+   * where the two don't fit side by side.
+   */
   async function wrappedLabels(root: Locator, where: string): Promise<string[]> {
-    return (await buttonWordLines(root)).filter((b) => b.lines > 1).map((b) => `${where}: "${b.words}" on ${b.lines} lines`);
+    return (await buttonWordLines(root)).filter((b) => b.lines > 1 && !b.words.startsWith("Token image")).map((b) => `${where}: "${b.words}" on ${b.lines} lines`);
   }
   /**
    * Where the picture's buttons stand: beside the picture while the widest fits there, which a computer's side
