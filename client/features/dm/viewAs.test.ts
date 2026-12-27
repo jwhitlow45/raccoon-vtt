@@ -1,6 +1,6 @@
 import "../../components/testing/register.ts";
 import assert from "node:assert/strict";
-import { beforeEach, describe, test } from "node:test";
+import { describe, test } from "node:test";
 import { createStore } from "zustand/vanilla";
 import type { RoomState, Token, Viewer } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
@@ -8,14 +8,13 @@ import { DM, P1, character, member, room, token } from "#shared/testutil.ts";
 
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { createViewAs, viewAsPlayers, ViewAsButton, ViewAsEye } = await import("./viewAs.tsx");
+const { createViewAs, viewAsPlayers, ViewAsEye } = await import("./viewAs.tsx");
 const { RoomProvider } = await import("../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 
 /*
- * View as a player from a token (D-261027-09): which tokens offer it and to
- * whom, its one button or its list, that a player never sees it, and the
- * one preview every entry shares.
+ * View as a player from a token (D-261027-09): which players it offers, that
+ * a player never sees it, and the one preview every entry shares.
  */
 
 /** Ana (p1) and Ben (p2), named so the order by name shows. */
@@ -71,48 +70,12 @@ function render(state: RoomState, viewer: Viewer, element: ReturnType<typeof cre
   );
 }
 
-/** The window the layout reads, a computer's unless a phone's width is given. */
-const sized = (width = 1280) => Object.assign(globalThis, { window: { innerWidth: width, innerHeight: 800 } });
-
-const button = (state: RoomState, viewer: Viewer, t: Token) => render({ ...state, tokens: { [t.id]: t } }, viewer, createElement(ViewAsButton, { token: t }));
-
-describe("a token's View as button", () => {
-  beforeEach(() => sized());
-  test("one player owner: a person and View as that player, for the DM", () => {
-    const markup = button(table(), DM, token("t", { kind: "pc", ownerIds: ["p2"] }));
-    assert.match(markup, /<button[^>]*data-kind="go"[^>]*>.*<svg.*View as Ben<.*<\/button>/, "it wears an icon");
-    assert.doesNotMatch(markup, /aria-haspopup/, "one tap, no list");
-  });
-
-  test("an 80-letter name with no space breaks anywhere inside its button, which keeps the whole name", () => {
-    const long = "W".repeat(80);
-    const state = table();
-    state.members.p2 = { ...state.members.p2!, name: long };
-    const markup = button(state, DM, token("t", { kind: "pc", ownerIds: ["p2"] }));
-    assert.match(markup, /<button[^>]*data-hang=""[^>]*style="[^"]*overflow-wrap:break-word/, "held to its row's width (globals.css data-hang) and broken there");
-    assert.match(markup, new RegExp(`>View as ${long}<`), "the whole name, which the button is named by");
-  });
-
-  test("several player owners: View as a player opens a list of them, a menu on a computer and a sheet on a phone", () => {
-    for (const [width, opens] of [[1280, "menu"], [390, "dialog"]] as const) {
-      sized(width);
-      const markup = button(table(), DM, token("t", { kind: "pc", ownerIds: ["p1", "p2"] }));
-      assert.match(markup, new RegExp(`<button[^>]*aria-haspopup="${opens}"[^>]*>.*View as a player<.*</button>`), `at ${width} px`);
-      assert.doesNotMatch(markup, /View as Ana|View as Ben/, `at ${width} px`);
-    }
-  });
-
-  test("nothing on a token no player owns", () => {
-    assert.equal(button(table(), DM, token("g")), "");
-  });
-
-  test("a player never sees it, not even on their own token", () => {
-    assert.equal(button(table(), P1, token("t", { kind: "pc", ownerIds: ["p1"] })), "");
-    assert.equal(button(table(), P1, token("t", { kind: "pc", ownerIds: ["p1", "p2"] })), "");
+describe("the person beside a player in a token's Owners group", () => {
+  test("a player never sees it", () => {
     assert.equal(render(table(), P1, createElement(ViewAsEye, { player: { id: "p2", name: "Ben" } })), "");
   });
 
-  test("the Owners group's person is named for its player", () => {
+  test("is named for that player", () => {
     assert.match(render(table(), DM, createElement(ViewAsEye, { player: { id: "p2", name: "Ben" } })), /aria-label="View as Ben"/);
   });
 });

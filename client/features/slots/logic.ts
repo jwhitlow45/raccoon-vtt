@@ -327,6 +327,8 @@ export function classesLine(classes: readonly ClassLevel[]): string {
 }
 
 export const NO_CLASSES = "Add your classes to count spell slots and Hit Point Dice.";
+/** The same where Uses lists nothing yet, so its one line says what else is counted there. */
+export const NOTHING_NO_CLASSES = "Add your classes to count spell slots, Hit Point Dice, Rage and the like.";
 
 /** The line at Uses' head when the level differs from the classes' sum: "Your classes add up to level 5, and your level is 6." */
 export function levelMismatch(character: Pick<Character, "classes" | "level">): string | null {

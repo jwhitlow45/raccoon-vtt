@@ -18,7 +18,7 @@ import { openSetupSheet } from "../tokens/characterPage.ts";
 import { FOLD_LINE } from "../tokens/PanelFold.tsx";
 import { setupAction } from "../tokens/setupSteps.ts";
 import { Section } from "../tokens/ui.tsx";
-import { classesLine, levelMismatch, NO_CLASSES } from "../slots/logic.ts";
+import { classesLine, levelMismatch, NO_CLASSES, NOTHING_NO_CLASSES } from "../slots/logic.ts";
 import { CreatureUses, useUsesPresence } from "./CombatUses.tsx";
 
 /** What Uses says with nothing in it, where class resources are added (the D&D Beyond stack's words). */
@@ -86,12 +86,15 @@ export function UsesSection(props: { target: ActorTarget; name: string; characte
   const resources = character?.resources ?? [];
   const full = resources.length >= LIMITS.resourcesPerCharacter;
   const classes = character?.classes;
+  // With no class either, one line at Add your classes says what all of it is for.
+  const nothing = resourcesShown && presence === "no";
+  const asksClasses = classesShown && !classes?.length;
   const page = "characterId" in props.target;
   return (
     <Section title="Uses">
       <CreatureUses target={props.target} name={props.name} edit={character ? (r, from) => open({ kind: "edit", id: r.id }, from) : undefined} slotsSearch={props.search?.slots} />
       {/* Gated in place, not wrapped in <Module>: the section's spacing reads the boxes under its label, and a display: contents wrapper has none. */}
-      {character && resourcesShown && presence === "no" ? <Help>{ddbShown ? NOTHING_TO_LIST : NOTHING_TO_LIST_NO_DDB}</Help> : null}
+      {character && nothing && !asksClasses ? <Help>{ddbShown ? NOTHING_TO_LIST : NOTHING_TO_LIST_NO_DDB}</Help> : null}
       {/* Both edit controls at the foot (docs/design/design-v1-slots.md 3.1): the classes just above Add a class resource. */}
       {character && classesShown ? (
         classes && classes.length > 0 ? (
@@ -103,7 +106,7 @@ export function UsesSection(props: { target: ActorTarget; name: string; characte
           </div>
         ) : (
           <div data-uses-classes={character.id} data-search={props.search?.classes} style={{ display: "grid", gap: theme.space(1), justifyItems: "start" }}>
-            <Help>{NO_CLASSES}</Help>
+            <Help>{nothing ? NOTHING_NO_CLASSES : NO_CLASSES}</Help>
             <Line>
               <Add data-rvtt-action={setupAction("classes", character.id)} onClick={(e) => openClasses(e.currentTarget)}>
                 Add your classes

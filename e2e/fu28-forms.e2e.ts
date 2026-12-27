@@ -12,9 +12,9 @@ import { ConsoleWatch, openSideTab, OpSocket, Shots, SocketWatch, startServer, w
 
 /**
  * Take a shape on a Druid's Stat block (D-261024-26 and D-261024-27): the
- * shut line never counts known forms, and open, Take a shape is the first
- * thing in it with their count under it, on one line and in line at
- * 320 x 568 and 390 x 844, at 130%.
+ * shut line never counts known forms, and open, Take a shape stands beside
+ * Edit after the block, and in Wild Shape first with their count under it, on
+ * one line and in line at 320 x 568 and 390 x 844, at 130%.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT itself, its own file after the
  * pc stats file's lane.
@@ -85,7 +85,7 @@ async function breesPage(page: Page): Promise<Locator> {
   return panel;
 }
 
-async function checkRow(summary: string, label: string): Promise<void> {
+async function checkRow(summary: string, label: string, first: boolean): Promise<void> {
   for (const view of SIZES) {
     const at = `${view.width} x ${view.height} at ${Math.round(view.scale * 100)}%`;
     await anaCdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, bottom: 0, left: 0, right: 0 } });
@@ -103,10 +103,14 @@ async function checkRow(summary: string, label: string): Promise<void> {
     const take = panel.getByRole("button", { name: "Take a shape…", exact: true });
     await take.waitFor();
     assert.equal(await textLines(take), 1, `${at}: Take a shape stays on one line`);
-    await panel.getByText(/Knows 4 forms\./).waitFor();
+    const forms = panel.getByText(/Knows 4 forms\./);
+    if (first) await forms.waitFor();
+    else assert.equal(await forms.count(), 0, `${at}: Take a shape says nothing beside Edit`);
     assert.equal(await panel.getByRole("heading", { name: "Known forms" }).count(), 0, `${at}: no Known forms section`);
-    const first = take.locator("xpath=ancestor::div[2]");
-    assert.deepEqual(alignmentLines(await measureAlignment(first), `Take a shape ${label} at ${at}`), [], "out of line by more than 1 px");
+    // In a shape, the button with its words. Else the row it shares with Edit.
+    const around = take.locator(`xpath=ancestor::div[${first ? 2 : 1}]`);
+    if (!first) await around.getByRole("button", { name: "Edit", exact: true }).waitFor();
+    assert.deepEqual(alignmentLines(await measureAlignment(around), `Take a shape ${label} at ${at}`), [], "out of line by more than 1 px");
     await shots.take(ana, `fu28-forms-${label}-${view.width}-130`);
   }
 }
@@ -171,14 +175,14 @@ describe("raccoon-vtt: a Druid's Take a shape", { timeout: 300_000 }, () => {
     await waitFor("Ana's snapshot", () => anaSocket.state?.characters[run.bree]?.knownForms?.length === 4);
   });
 
-  test("fu28-forms-1. the shut Stat block line says Level 5, PB +3 with no known forms, and open it starts with Take a shape on one line and the 4 known forms under it, in line, at 390 x 844 and 320 x 568 at 130%", async () => {
-    await checkRow("Level 5, PB +3", "block");
+  test("fu28-forms-1. the shut Stat block line says Level 5, PB +3 with no known forms, and open it ends with Take a shape beside Edit, on one line and in line, at 390 x 844 and 320 x 568 at 130%", async () => {
+    await checkRow("Level 5, PB +3", "block", false);
   });
 
   test("fu28-forms-1b. in Wild Shape as a Giant Constrictor Snake Take a shape stays the first thing in the block, on one line and in line, at the same sizes", async () => {
     await ops.send({ t: "character.update", characterId: run.bree, patch: { actor: { srdId: "giant-constrictor-snake", wildShape: true } } });
     await waitFor("the shape", () => (anaSocket.state?.characters[run.bree]?.actor.srdId === "giant-constrictor-snake" ? true : null));
-    await checkRow("Wild Shape: Giant Constrictor Snake", "wild");
+    await checkRow("Wild Shape: Giant Constrictor Snake", "wild", true);
   });
 
   test("fu28-forms-2. no console errors", () => {

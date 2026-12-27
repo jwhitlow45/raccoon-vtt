@@ -57,10 +57,10 @@ export type CreaturePicture = {
  * Independent), and the quick numbers as `children`. The token panel opens with it, so a token's
  * details and a character's read alike.
  *
- * What the DM or a player can do from the header (panelOrder.ts
- * headerActions: Place a token, View as Pat) takes one row under it all,
+ * What the DM or a player can do from the header of a character's page
+ * (panelOrder.ts headerActions: Place a token) takes one row under it all,
  * from the picture's edge, which is the panel's, so the numbers keep their
- * place under the kind line and both pages put their actions in one place
+ * place under the kind line
  * (docs/design/design-v1-design-pass.md 4.3). No actions, no row and no gap.
  *
  * A companion's picture carries its character's portrait (`badge`) as a

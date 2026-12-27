@@ -20,7 +20,7 @@ import { Act, Line, Step, TickBox, TurnOn } from "../components/kinds/index.ts";
 import { QuickStartLink } from "../features/guide/GuideLink.tsx";
 import { tokenSizeLabel } from "../features/grid/words.ts";
 import { DotLabel } from "../components/Row.tsx";
-import { ViewAsButton, ViewAsEye, viewAsPlayers } from "../features/dm/viewAs.tsx";
+import { ViewAsEye } from "../features/dm/viewAs.tsx";
 import { usePanelHere, type PanelProps } from "../features/panels.ts";
 import { ImageField } from "../features/images/ImageField.tsx";
 import { RangeRingsSection } from "../features/measure/RangeRingsSection.tsx";
@@ -38,7 +38,7 @@ import { shownRowOps } from "../features/tokens/groupEdit.ts";
 import { HpSection, LifeTag } from "../features/tokens/HpSection.tsx";
 import { FightParts, HpPart, PanelFold } from "../features/tokens/PanelFold.tsx";
 import { relationKey, type FoldKey } from "../features/tokens/panelFolds.ts";
-import { headerActions, offersMakeCompanion, panelRelation, type PanelGroupId, type PanelSectionId } from "../features/tokens/panelOrder.ts";
+import { offersMakeCompanion, panelRelation, type PanelGroupId, type PanelSectionId } from "../features/tokens/panelOrder.ts";
 import { panelHolds, tokenPanelDraws } from "../features/tokens/panelDraws.ts";
 import { backTo, baseSize, customWords, SIZE_WORDS } from "../features/tokens/resize.ts";
 import { RestSection } from "../features/tokens/RestSection.tsx";
@@ -350,8 +350,7 @@ function TokenDetails(props: PanelProps) {
  * previews it, the name, the kind line and the tags. A companion names its
  * character in the tracker's words (docs/design/design-v1-combat-flow.md 3.6.7),
  * and wears its portrait, for whoever's copy holds the link. The DM's View
- * as takes the header's actions row, one tap from the header, folded
- * groups or not (D-261027-09).
+ * as is not here: it stands beside each player in the Owners group.
  */
 function NameBlock(props: { token: Token; name: string; actor: Partial<Actor> | undefined; character: Character | undefined; feetPerCell: number; state: ReactNode; rename: HeaderRename | null; children?: ReactNode }) {
   const { token } = props;
@@ -360,8 +359,6 @@ function NameBlock(props: { token: Token; name: string; actor: Partial<Actor> | 
   const label = useLabel(token);
   // A yes or no on the scene's register, so the header draws again only when it changes.
   const capped = useRoomView((s) => (s.you?.role === "dm" && s.view ? namesFull(s.view, token) : false));
-  // A count, so the header draws again only when it changes.
-  const players = useRoomView((s) => viewAsPlayers(s.view, token).length);
   const ui = useRoomUi();
   const scope = useRoomScope();
   const here = usePanelHere();
@@ -398,8 +395,6 @@ function NameBlock(props: { token: Token; name: string; actor: Partial<Actor> | 
       focusable
       tags={tags}
       afterTags={<SteerControl token={token} />}
-      // A token's header offers View as alone: placing is the character page's.
-      actions={headerActions({ dm: you?.role === "dm", on: "token", viewAsPlayers: players }).flatMap((id) => (id === "viewAs" ? [<ViewAsButton key={id} token={token} />] : []))}
     >
       {props.children}
     </CreatureHeader>

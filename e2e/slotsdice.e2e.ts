@@ -286,7 +286,7 @@ describe("raccoon-vtt: spell slots and Hit Point Dice", { timeout: 900_000 }, ()
   test("sd-b-2. Kim adds Wizard 3 and Cleric 1 in the Classes sheet, which previews what they give", async () => {
     const page = await breesPage(kim);
     const uses = section(page, "Uses");
-    await uses.getByText("Add your classes to count spell slots and Hit Point Dice.", { exact: true }).waitFor();
+    await uses.getByText("Add your classes to count spell slots, Hit Point Dice, Rage and the like.", { exact: true }).waitFor();
     await uses.getByRole("button", { name: "Add your classes" }).tap();
     const sheet = kim.getByRole("dialog", { name: "Classes", exact: true });
     await sheet.waitFor();

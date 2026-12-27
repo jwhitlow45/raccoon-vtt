@@ -93,7 +93,6 @@ const NOBODY_AT = { x: 15, y: 0 };
 const FLAT_CONTROL_AT = { x: 0, y: 18 };
 /** A member's name at the 80 characters a name may take (shared/protocol.ts MAX_NAME), with no space to wrap at. */
 const LONG_NAME = "W".repeat(80);
-const VIEW_AS_A_PLAYER = "View as a player";
 /**
  * va-3's creatures near the map's top, both hidden by the DM, so they lend
  * no sight and reach no player: the pack mule Ben and the long-named
@@ -453,7 +452,7 @@ async function spills(root: Locator, at: string): Promise<string[]> {
  * and the boxes of the header, its name, its quick numbers, its actions
  * row and the part after it.
  */
-type HeaderLayout = { rows: number; actions: string[]; header: Box; picture: Box; name: Box; numbers: Box | null; row: Box | null; next: Box | null };
+type HeaderLayout = { rows: number; actions: string[]; header: Box; name: Box; numbers: Box | null; row: Box | null; next: Box | null };
 
 async function headerLayout(header: Locator): Promise<HeaderLayout> {
   return header.evaluate((el) => {
@@ -470,7 +469,6 @@ async function headerLayout(header: Locator): Promise<HeaderLayout> {
       rows: getComputedStyle(h).gridTemplateRows.trim().split(/\s+/).length,
       actions: row ? Array.from(row.children).map((c) => (c.textContent ?? "").trim()) : [],
       header: box(h)!,
-      picture: box(h.children[0]!)!,
       name: box(h.querySelector("h3"))!,
       numbers: box(h.querySelector("[data-quick-numbers]")),
       row: box(row),
@@ -538,7 +536,7 @@ function actionsRowWrong(at: string, layout: HeaderLayout, want: string[]): stri
  * found the list under the notice (VA3-NOTICE-FLAKE). Read as it opens,
  * a holder raised late fails every time.
  */
-async function openPlayers(page: Page, anchor: Locator, at: string, notice: boolean, name = VIEW_AS_A_PLAYER): Promise<string[]> {
+async function openPlayers(page: Page, anchor: Locator, at: string, notice: boolean, name: string): Promise<string[]> {
   await page.evaluate(
     ({ at, notice, name }) => {
       type Doc = { body: unknown; elementFromPoint(x: number, y: number): El | null; querySelector(s: string): (El & { appendChild(n: unknown): void }) | null; createElement(t: string): { style: Record<string, string>; remove(): void } };
@@ -891,7 +889,7 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
     }
   });
 
-  test("va-1. View as from a token: Thorn's bar and his panel's header open Ana's view, his Owners group's eye Ben's, the goblin's bar offers none, and each Exit gives focus back", async () => {
+  test("va-1. View as from a token: Thorn's bar opens Ana's view and his Owners group's eyes Ana's and Ben's, his panel's header holds no View as, the goblin's bar offers none, and each Exit gives focus back", async () => {
     await dm.keyboard.press("Escape");
     await tapCell(dm, BOUNDS, cellOf(run.goblinId));
     const goblin = dm.getByRole("dialog", { name: "Goblin actions" });
@@ -908,15 +906,17 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
 
     await openSideTab(dm, "Token");
     const panel = dm.getByRole("tabpanel", { name: sideTabName("Token") });
-    await viewFrom(panel.locator("[data-creature-header]").getByRole("button", { name: "View as Ana", exact: true }), "Ana", run.anaId, "panel-header");
+    await panel.locator("[data-creature-header]").waitFor();
+    assert.equal(await panel.locator("[data-creature-header]").getByRole("button", { name: /^View as/ }).count(), 0, "Thorn's panel header offers View as");
     await openGroup(panel, "Owners");
     // Every player has an eye there, owner or not, and the DM none.
     assert.equal(await panel.getByRole("button", { name: /^View as Dana/ }).count(), 0, "the DM's own row has an eye");
+    await viewFrom(panel.getByRole("button", { name: "View as Ana", exact: true }), "Ana", run.anaId, "owners-eye-ana");
     await viewFrom(panel.getByRole("button", { name: "View as Ben", exact: true }), "Ben", run.benId, "owners-eye");
     await foldLine(panel, "Owners").click();
   });
 
-  test("dp-4a. a creature header's actions row at a desk: View as Ana under Thorn's quick numbers, View as a player under a companion's whose character Ana and Ben play, no row and no gap for the goblin, and Place a token in the same place on the character's page (va-2 measures the page at every size, then removes Ivy and her hawk)", async () => {
+  test("dp-4a. a creature header's actions row at a desk: no row and no gap in the panel for the goblin, for Thorn or for a companion whose character Ana and Ben play, and Place a token under the quick numbers on the character's page (va-2 measures the page at every size, then removes Ivy and her hawk)", async () => {
     await ops.send({ t: "character.create", character: { id: run.ivyId, name: "Ivy", size: "medium", ownerIds: [run.anaId, run.benId], actor: actor() } });
     await ops.send(creature(run.hawkId, "Hawk", HAWK_AT, { kind: "npc", disposition: "ally", visibility: "dm", companion: { of: run.ivyId, turn: "none" } }));
     await waitFor("Ivy and her hawk in the DM's copy", () => (sockets.dm.state?.characters[run.ivyId] && sockets.dm.state.tokens[run.hawkId] ? true : null));
@@ -933,19 +933,16 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
       await shots.take(dm, `dp-4a-panel-${name.toLowerCase()}`);
       return headerLayout(header);
     };
-    const goblin = await panelHeader(cellOf(run.goblinId), "Goblin");
-    if (goblin.row || goblin.actions.length > 0) wrong.push(`the goblin's header has an actions row: ${JSON.stringify(goblin.actions)}`);
-    // One row in the header's grid, so no row gap stands under the numbers either.
-    if (goblin.rows !== 1) wrong.push(`the goblin's header lays out ${goblin.rows} rows`);
-    const thorn = await panelHeader(cellOf(run.thornId), "Thorn");
-    wrong.push(...actionsRowWrong("Thorn's panel", thorn, ["View as Ana"]));
-    const hawk = await panelHeader(HAWK_AT, "Hawk");
-    wrong.push(...actionsRowWrong("the hawk's panel", hawk, [VIEW_AS_A_PLAYER]));
+    for (const [cell, name] of [[cellOf(run.goblinId), "Goblin"], [cellOf(run.thornId), "Thorn"], [HAWK_AT, "Hawk"]] as const) {
+      const header = await panelHeader(cell, name);
+      if (header.row || header.actions.length > 0) wrong.push(`${name}'s header has an actions row: ${JSON.stringify(header.actions)}`);
+      // One row in the header's grid, so no row gap stands under the numbers either.
+      if (header.rows !== 1) wrong.push(`${name}'s header lays out ${header.rows} rows`);
+    }
     const kind = await dm.getByRole("tabpanel", { name: sideTabName("Token") }).locator("[data-kind-line]").innerText();
     assert.match(kind, /^Companion of Ivy · /, "the hawk's kind line");
     await dm.keyboard.press("Escape");
 
-    // The page draws its row where the panel does: as far under what stands over it, from the same edge. That is the picture there, since the page's name stands in the panel's header.
     await openSideTab(dm, "Characters");
     const characters = dm.getByRole("tabpanel", { name: sideTabName("Characters") });
     await characters.locator(`[data-opener="character:${run.ivyId}"]`).click();
@@ -953,10 +950,6 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
     await header.waitFor();
     const page = await headerLayout(header);
     wrong.push(...actionsRowWrong("Ivy's page", page, ["Place a token"]));
-    if (page.row && page.numbers && thorn.row && thorn.numbers) {
-      const under = (l: HeaderLayout) => l.row!.top - Math.max(l.numbers!.bottom, l.picture.bottom);
-      if (Math.abs(under(page) - under(thorn)) > 1) wrong.push(`Ivy's page sets its row ${under(page).toFixed(1)} px under its head, the panel ${under(thorn).toFixed(1)}`);
-    }
     await shots.take(dm, "dp-4a-page-ivy");
     // In the panel's own header, outside its tab panel.
     await dm.getByRole("button", { name: "Back to Characters" }).click();
@@ -1023,9 +1016,8 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
             await shots.take(page, `viewas-bar-${size.name}-${Math.round(scale * 100)}`);
             await shutPages(bar, "Thorn");
             await (await barControl(bar, "Details")).click();
-            const header = page.locator("[data-token-panel] [data-creature-header]").filter({ has: page.getByRole("button", { name: "View as Ana", exact: true }) });
+            const header = page.locator("[data-token-panel] [data-creature-header]").filter({ has: page.getByRole("heading", { name: "Thorn" }) });
             await header.waitFor();
-            off.push(...actionsRowWrong(`Thorn's panel at ${at}`, await headerLayout(header), ["View as Ana"]));
             off.push(...alignmentLines(await measureAlignment(header), `Thorn's panel header at ${at}`));
             await shots.take(page, `viewas-panel-${size.name}-${Math.round(scale * 100)}`);
           } finally {
@@ -1108,7 +1100,7 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
     await shots.take(ana, "pervision-ana-pooled");
   });
 
-  test("va-3. a token with two player owners lists them from its bar and its panel's header, at 1440 x 900 on the side with room and over a notice, and on a phone's card, measured, an unbroken 80-letter name inside every control, and Ben picked shows Ben's view", async () => {
+  test("va-3. a token with two player owners lists them from its bar, at 1440 x 900 on the side with room and over a notice, and on a phone's card, measured, an unbroken 80-letter name inside every control, and Ben picked shows Ben's view", async () => {
     const longContext = await browser.newContext();
     try {
       run.longId = await join(longContext, LONG_NAME, "#ffb224");
@@ -1148,13 +1140,6 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
       await preview.getByRole("button", { name: "View: Top-down", exact: true }).waitFor();
       await previewShows("Ben", run.benId, "bar's list", fromBar);
 
-      await openSideTab(dm, "Token");
-      const panel = dm.getByRole("tabpanel", { name: sideTabName("Token") });
-      const fromHeader = panel.locator("[data-creature-header]").getByRole("button", { name: VIEW_AS_A_PLAYER, exact: true });
-      wrong.push(...(await openPlayers(dm, fromHeader, "the panel header at 1440 x 900", false)));
-      await shots.take(dm, "viewas-list-panel-1440x900");
-      await dm.getByRole("menuitem", { name: "Ben", exact: true }).click();
-      await previewShows("Ben", run.benId, "panel header's list", fromHeader);
       await dm.keyboard.press("Escape");
     } finally {
       await dm.setViewportSize({ width: 1280, height: 800 });
@@ -1195,35 +1180,8 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
           } else {
             await shutPages(bar, "Pack mule");
           }
-          // The panel's button opens the same names in a sheet of their own, with a menu's keys.
-          await (await barControl(bar, "Details")).click();
-          const lists = page.locator("[data-token-panel] [data-creature-header]").getByRole("button", { name: VIEW_AS_A_PLAYER, exact: true });
-          await lists.click();
-          const sheet = page.getByRole("dialog", { name: VIEW_AS_A_PLAYER, exact: true });
-          const name = (called: string) => sheet.getByRole("button", { name: called, exact: true });
-          await name(LONG_NAME).waitFor();
-          const focused = (what: string, on: Locator) => waitFor(`${what} at ${at}`, () => on.evaluate((el) => el === el.ownerDocument.activeElement || null));
-          await focused("the focus on the first name as the sheet opens", name("Ben"));
-          await page.keyboard.press("ArrowDown");
-          await focused("Down on the next name", name(LONG_NAME));
-          await page.keyboard.press("ArrowDown");
-          await focused("Down past the last on the first", name("Ben"));
-          wrong.push(...alignmentLines(await measureAlignment(sheet), `the sheet of players at ${at}`), ...(await spills(sheet, `the sheet of players at ${at}`)));
-          await shots.take(page, `viewas-sheet-${size.name}-${Math.round(scale * 100)}`);
-          if (size.width === 390 && scale === 1) {
-            await pressSettled();
-            await name("Ben").click();
-            const seen = page.locator('dialog[aria-label="Viewing as Ben"]');
-            await seen.waitFor();
-            await sheet.waitFor({ state: "detached" });
-            await exitPreview(seen);
-          } else {
-            await page.keyboard.press("Escape");
-            await sheet.waitFor({ state: "detached" });
-          }
-          await focused("focus back on the panel's button", lists);
           await page.keyboard.press("Escape");
-          await lists.waitFor({ state: "detached" });
+          await bar.waitFor({ state: "detached" });
 
           await tapCell(page, BOUNDS, WAGON_AT);
           const wagon = page.getByRole("dialog", { name: "Wagon actions" });
@@ -1233,11 +1191,6 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
           wrong.push(...alignmentLines(await measureAlignment(readMore), `the wagon's Read more at ${at}`), ...(await spills(readMore, `the wagon's Read more at ${at}`)));
           await shots.take(page, `viewas-long-bar-${size.name}-${Math.round(scale * 100)}`);
           await shutPages(wagon, "Wagon");
-          await (await barControl(wagon, "Details")).click();
-          const header = page.locator("[data-token-panel] [data-creature-header]").filter({ has: page.getByRole("button", { name: `View as ${LONG_NAME}`, exact: true }) });
-          await header.waitFor();
-          wrong.push(...alignmentLines(await measureAlignment(header), `the wagon's panel header at ${at}`), ...(await spills(header, `the wagon's panel header at ${at}`)));
-          await shots.take(page, `viewas-long-panel-${size.name}-${Math.round(scale * 100)}`);
         } finally {
           await context.close();
         }

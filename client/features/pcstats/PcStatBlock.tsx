@@ -34,8 +34,10 @@ import { HiddenHere, Module } from "../modules/Gate.tsx";
  * panel under the image and on its card. It is always the fold "Stat block",
  * on the panel's one remembered state. Without a block or a shape the fold
  * reads "None yet" and opens on a line of help with "Add a stat block" and
- * "Take a shape". With a block or a shape, "Take a shape" is the first thing
- * inside, with what it is for. A shape shows what it
+ * "Take a shape". With a block, "Take a shape" stands beside Edit after it,
+ * since few characters ever take one and the abilities are what a fight
+ * opens the block for. In Wild Shape it is the first thing inside, as the way
+ * to change form, with how many forms the Druid knows. A shape shows what it
  * does, the numbers the character rolls with in it, the creature's block
  * and "End the shape". Without one, the block's view and Edit. Edit has "Re-sync from D&D Beyond" beside it, in a shape
  * too, for a character synced from D&D Beyond or linked to it, and when it
@@ -106,7 +108,7 @@ export function PcStatBlock(props: {
   return (
     <>
       <PanelFold title="Stat block" icon="statBlock" search={props.search} fold={fold} value={summary}>
-        {take ? (
+        {take && shaped ? (
           <Together>
             <Line>{take}</Line>
             {forms ? <Help>{forms}</Help> : null}
@@ -116,6 +118,7 @@ export function PcStatBlock(props: {
         {edits ? (
           <Acts key={BUTTONS}>
             {character.stats ? <Act onClick={() => openStats(character.id)}>Edit</Act> : add()}
+            {shaped ? null : take}
             {/* Re-sync needs a block and a D&D Beyond number to fetch, the sheet link's or the last sync's (docs/design/design-v1-resync.md 1.1). */}
             {character.stats && resyncNumber(character, ddbCharacterId) ? (
               <Module id="ddb">
@@ -142,8 +145,8 @@ const BUTTONS = "buttons";
 /**
  * Focus for a dialog the section opens whose work can take its opener
  * away. A shape taken can take Take a shape with it: Polymorph hides the
- * button, and with no block it moves from under the help to over it, a
- * new button. The dialog then finds no opener to hand focus back to, and
+ * button, and Wild Shape moves it from the block's end to its start, a new
+ * button. The dialog then finds no opener to hand focus back to, and
  * focus moves to the group's fold, which reads the section as it now
  * stands, as End the shape's does. Call the returned function as the
  * opener is pressed. As lib/handFocus.ts's hand-offs, it moves nothing

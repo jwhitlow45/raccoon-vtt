@@ -11,6 +11,7 @@ import { DM, P1, actor, character, room, token } from "#shared/testutil.ts";
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { ROOM_PREVIEW } = await import("../../lib/handBack.ts");
+const { NO_CLASSES, NOTHING_NO_CLASSES } = await import("../slots/logic.ts");
 const { UsesAsks, UsesSection, usesHome, NOTHING_TO_LIST, NOTHING_TO_LIST_NO_DDB } = await import("./UsesSection.tsx");
 const { resetAllFeatures, setModuleShown } = await import("../modules/store.ts");
 const { CombatUses } = await import("./CombatUses.tsx");
@@ -114,14 +115,27 @@ describe("Combat's Uses for a character", () => {
     const markup = section({});
     assert.match(markup, />Uses<\/h/);
     assert.doesNotMatch(markup, /Class resources/, "no Class resources heading");
-    assert.ok(markup.includes(`>${NOTHING_TO_LIST.replace("&", "&amp;")}<`));
+    assert.ok(markup.includes(`>${NOTHING_NO_CLASSES}<`), "one line for the classes and what else is counted");
+    assert.ok(!markup.includes(NOTHING_TO_LIST.slice(0, 20)) && !markup.includes(NO_CLASSES), "and no second one");
     assert.match(markup, />Add a class resource</);
     assert.doesNotMatch(markup, /data-combat-uses/, "no empty list box to take a gap");
   });
 
+  test("with its classes hidden on this device, the line says what a class resource counts", () => {
+    try {
+      setModuleShown("spellSlots", "player", false);
+      setModuleShown("hitDice", "player", false);
+      const markup = section({});
+      assert.ok(markup.includes(`>${NOTHING_TO_LIST.replace("&", "&amp;")}<`), markup);
+      assert.ok(!markup.includes("Add your classes"), markup);
+    } finally {
+      resetAllFeatures();
+    }
+  });
+
   test("with none and D&D Beyond hidden on this device, the words leave out Re-sync (D-261127-714)", () => {
     try {
-      setModuleShown("ddb", "player", false);
+      for (const part of ["ddb", "spellSlots", "hitDice"] as const) setModuleShown(part, "player", false);
       const markup = section({});
       assert.ok(markup.includes(`>${NOTHING_TO_LIST_NO_DDB}<`), markup);
       assert.doesNotMatch(markup, /Re-sync/);

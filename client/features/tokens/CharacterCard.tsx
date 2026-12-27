@@ -137,7 +137,7 @@ export function CharacterPage(props: { character: Character; close: PanelClose; 
     name: character.name,
     search: "character.hp",
   };
-  const headerRow = headerActions({ dm: access.dm, on: "page", plays: access.owner, playersPlace: placeMine }).flatMap((id) =>
+  const headerRow = headerActions({ dm: access.dm, plays: access.owner, playersPlace: placeMine }).flatMap((id) =>
     id === "place" ? [<PlaceToken key={id} character={character} close={props.close} />] : id === "placeMine" ? [<PlaceMine key={id} character={character} close={props.close} />] : [],
   );
 
