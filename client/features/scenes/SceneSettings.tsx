@@ -65,7 +65,7 @@ import type { PanelClose } from "../panels.ts";
  * features/vision/VisionSettings.tsx), Map and grid, Walls and movement,
  * and Size and view, then Export, and Delete at the end (SceneDelete.tsx).
  * Each group folds (SceneFold.tsx), with its icon and, folded, what it
- * holds (sceneSummary.ts), setup groups starting folded on a phone
+ * holds (sceneSummary.ts), the setup groups starting folded
  * (lib/folds.ts SCENES_FOLDS). Every change is one
  * op, so it shows at once and undo covers it, and a setting that is on or
  * off is a switch named by the setting (docs/design/design-v1-visual.md

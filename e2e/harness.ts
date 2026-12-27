@@ -991,9 +991,9 @@ export const sceneGroupFold = (panel: Locator, name: string): Locator => foldLin
 export const sceneGroup = (panel: Locator, name: string): Locator => sceneGroupFold(panel, name).locator("xpath=ancestor::*[@data-panel-group][1]");
 
 /**
- * Opens a group of the scene settings page where it is folded, as a phone
- * starts every group but Light and weather, and returns its box. A group
- * stays as it was left on that device.
+ * Opens a group of the scene settings page where it is folded, as every group
+ * but Light and weather starts, and returns its box. A group stays as it was
+ * left on that device.
  */
 export async function openSceneGroup(panel: Locator, name: string): Promise<Locator> {
   await leaveNewScene(panel);

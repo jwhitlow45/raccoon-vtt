@@ -8,7 +8,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page, type Request } from "playwright-core";
 import sharp from "sharp";
 import { drawMap } from "../client/features/grid/synthetic.ts";
-import { ConsoleWatch, openSideTab, OpSocket, pagePoint, pickOption, pickTool, Shots, SocketWatch, startServer, waitFor, type Server, leaveNewScene, openNewScene } from "./harness.ts";
+import { ConsoleWatch, openSceneGroup, openSideTab, OpSocket, pagePoint, pickOption, pickTool, Shots, SocketWatch, startServer, waitFor, type Server, leaveNewScene, openNewScene } from "./harness.ts";
 import { foldLine } from "./helpers/groups.ts";
 
 /**
@@ -329,7 +329,7 @@ describe("raccoon-vtt paste run", { timeout: 300_000 }, () => {
     // Add a phase takes a key paste only with focus in its row.
     await openSideTab(dm, "Scenes");
     const scenes = dm.getByRole("tabpanel", { name: "Scenes" });
-    await scenes.getByRole("button", { name: "Add a phase", exact: true }).focus();
+    await (await openSceneGroup(scenes, "Map and grid")).getByRole("button", { name: "Add a phase", exact: true }).focus();
     // A phase has the map's shape, 1400 by 1000.
     assert.equal(await paste(dm, { files: [await swatch([220, 90, 40], "Blazing_inferno.png", { width: 700, height: 500 })] }), true);
     const phases = await waitFor("the pasted phase", () => {

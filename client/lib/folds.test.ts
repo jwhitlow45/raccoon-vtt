@@ -10,6 +10,7 @@ import {
   createFolds,
   DM_PANEL_FOLDS,
   dmPanelFoldsSlot,
+  FEATURES_FOLDS,
   foldRoomOf,
   foldsSlot,
   panelIsOpen,
@@ -26,6 +27,7 @@ import {
   type FoldRoom,
   type FoldsStore,
   type FoldSurface,
+  type ScenesSection,
 } from "./folds.ts";
 
 /*
@@ -90,12 +92,9 @@ describe("where each surface starts with nothing stored (6.1, 6.2)", () => {
     for (const width of [320, 899, 900, 1440]) assert.deepEqual(DM_PANEL_FOLDS.starts(width, CLOCK), { check: false, link: false, display: false }, `${width}`);
   });
 
-  test("Scenes (scenes-reorg 3): Light and weather open everywhere, Scene sound, Fog and vision and the setup groups by the width", () => {
-    for (const width of [320, 390, 899]) {
+  test("Scenes: Light and weather alone starts open, at every width", () => {
+    for (const width of [320, 390, 899, 900, 1440]) {
       assert.deepEqual(SCENES_FOLDS.starts(width, CLOCK), { light: true, sound: false, players: false, map: false, walls: false, scene: false, floors: false }, `${width}`);
-    }
-    for (const width of [900, 1440]) {
-      assert.deepEqual(SCENES_FOLDS.starts(width, CLOCK), { light: true, sound: true, players: true, map: true, walls: true, scene: true, floors: true }, `${width}`);
     }
     assert.deepEqual(SCENES_FOLDS.starts(390, NO_SCENE), SCENES_FOLDS.starts(390, SCENES), "a room with no scene starts them alike");
   });
@@ -221,57 +220,33 @@ describe("what a device remembers (6.1)", () => {
   });
 
   test("the first read's width decides the starts, so a turn across 900 px refolds nothing", () => {
-    const folds = createFolds(SCENES_FOLDS, storage());
+    const folds = createFolds(FEATURES_FOLDS, storage());
     const phone = folds.get(390, CLOCK);
-    assert.equal(phone.walls, false);
+    assert.equal(phone.maps, false);
     assert.equal(folds.get(1440, CLOCK), phone, "the same folds, the same object");
   });
 
   test("a tap before the first read keeps the width of that read", () => {
-    const folds = createFolds(SCENES_FOLDS, storage());
-    folds.tap("walls", false);
-    const { walls, map } = folds.get(1440, CLOCK);
-    assert.deepEqual({ walls, map }, { walls: false, map: true });
+    const folds = createFolds(FEATURES_FOLDS, storage());
+    folds.tap("panels", false);
+    const { panels, maps } = folds.get(1440, CLOCK);
+    assert.deepEqual({ panels, maps }, { panels: false, maps: true });
   });
 
-  /**
-   * How the scene settings read their folds before they moved onto this
-   * store (features/scenes/settingsFolds.ts at 6ae1693e), kept here as the
-   * rule the store must read a device's stored values by.
-   */
-  function resolveSceneFolds(storage: Pick<Storage, "getItem">, width: number): { map: boolean; walls: boolean; scene: boolean } {
-    const wide = width >= 900;
-    let from: unknown;
-    try {
-      const raw = storage.getItem(SCENES_FOLDS.key);
-      from = raw === null ? {} : JSON.parse(raw);
-    } catch {
-      from = null;
-    }
-    if (typeof from !== "object" || from === null || Array.isArray(from)) return { map: true, walls: true, scene: true };
-    const stored = from as Record<string, unknown>;
-    const pick = (key: string, start: boolean) => (typeof stored[key] === "boolean" ? (stored[key] as boolean) : start);
-    return { map: pick("map", wide), walls: pick("walls", wide), scene: pick("scene", wide) };
-  }
-
-  test("the scene folds' stored values read as the scene settings read them, Fog and vision on What players see's key and now on the setup rule", () => {
-    // Fog and vision's fold with this stored value, at a phone's width and a computer's: a stored boolean wins, unreadable storage opens it, else the setup rule.
-    const cases: [raw: string | null, players: { phone: boolean; wide: boolean }][] = [
-      [null, { phone: false, wide: true }],
-      [JSON.stringify({ scene: false }), { phone: false, wide: true }],
-      [JSON.stringify({ players: false, map: true }), { phone: false, wide: false }],
-      [JSON.stringify({ players: true }), { phone: true, wide: true }],
-      [JSON.stringify({ map: "yes", grid: false }), { phone: false, wide: true }],
-      ["{not json", { phone: true, wide: true }],
-      ["[true]", { phone: true, wide: true }],
+  test("the scene folds' stored values win at every width, storage that cannot be read opens every group, and the rest starts folded", () => {
+    const cases: [raw: string | null, open: ScenesSection[]][] = [
+      [null, []],
+      [JSON.stringify({ scene: false }), []],
+      [JSON.stringify({ players: false, map: true }), ["map"]],
+      [JSON.stringify({ players: true }), ["players"]],
+      [JSON.stringify({ map: "yes", grid: false }), []],
+      ["{not json", ["players", "map", "walls", "scene"]],
+      ["[true]", ["players", "map", "walls", "scene"]],
     ];
-    for (const [raw, players] of cases) {
+    for (const [raw, open] of cases) {
       for (const width of [390, 899, 900, 1440]) {
-        const s = storage(raw === null ? {} : { [SCENES_FOLDS.key]: raw });
-        const now = createFolds(SCENES_FOLDS, s).get(width, CLOCK);
-        const before = resolveSceneFolds(s, width);
-        assert.deepEqual({ map: now.map, walls: now.walls, scene: now.scene }, { map: before.map, walls: before.walls, scene: before.scene }, `${raw} at ${width}`);
-        assert.equal(now.players, width >= 900 ? players.wide : players.phone, `Fog and vision, ${raw} at ${width}`);
+        const now = createFolds(SCENES_FOLDS, storage(raw === null ? {} : { [SCENES_FOLDS.key]: raw })).get(width, CLOCK);
+        assert.deepEqual((["players", "map", "walls", "scene"] as const).filter((s) => now[s]), open, `${raw} at ${width}`);
       }
     }
   });

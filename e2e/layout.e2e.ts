@@ -3436,8 +3436,9 @@ describe("raccoon-vtt: the moves in the DM panel, Scenes, Members, Characters an
       assert.equal(await name.evaluate((el) => (el as unknown as El).closest("section")?.querySelectorAll("h2, h3, h4")[0]?.textContent), "This scene", "the name is under its own label, apart from New scene");
       let labels = await sectionLabels(panel);
       assert.deepEqual(labels.slice(labels.indexOf("This scene")), ["This scene", ...groups, "Export"]);
-      // On a computer every group starts open, each header a button saying so.
-      for (const group of groups) assert.equal(await sceneGroupFold(panel, group).getAttribute("aria-expanded"), "true", `${group} starts open`);
+      // Light and weather alone starts open, each header a button saying so.
+      for (const group of groups) assert.equal(await sceneGroupFold(panel, group).getAttribute("aria-expanded"), group === "Light and weather" ? "true" : "false", `${group} on a computer`);
+      for (const group of groups) await openSceneGroup(panel, group);
       // The map image leads Map and grid, the grid's look follows, and Fog sits in Fog and vision.
       let map = sceneGroup(panel, "Map and grid");
       const add = map.getByRole("button", { name: "Add a map image…" });
@@ -3493,7 +3494,7 @@ describe("raccoon-vtt: the moves in the DM panel, Scenes, Members, Characters an
       assert.deepEqual(labels.slice(labels.indexOf("This scene")), ["This scene", ...groups, "Export"]);
       await map.scrollIntoViewIfNeeded();
       await shot(dm, "scenes-settings-with-map");
-      // Step 8's phone page shares this device's storage, and opens on a phone's starts.
+      // Step 8's phone page shares this device's storage, and opens on the starts.
       await dm.evaluate(() => (globalThis as unknown as { localStorage: { removeItem(k: string): void } }).localStorage.removeItem("rvtt.sceneSettingsFolds"));
     });
 

@@ -16,7 +16,7 @@ import { pressSettled } from "./helpers/pressAgain.ts";
 import { pickPhase } from "./helpers/viewMenu.ts";
 import { assertNoticeCover, watchNoticeCover } from "./fu38b.steps.ts";
 import { PRESS_AGAIN_MS } from "../client/lib/pressAgain.ts";
-import { assertCanvasAt, ConsoleWatch, dragCells, expandBar, openSideTab, OpSocket, pagePoint, pressFit, Shots, showCells, sideTabName, sleep, SocketWatch, startServer, tapCell, waitFor, openNewScene, type Server, barControl } from "./harness.ts";
+import { assertCanvasAt, ConsoleWatch, dragCells, expandBar, openSceneGroup, openSideTab, OpSocket, pagePoint, pressFit, Shots, showCells, sideTabName, sleep, SocketWatch, startServer, tapCell, waitFor, openNewScene, type Server, barControl } from "./harness.ts";
 
 /**
  * Per-player vision (docs/design/design-v1-per-player-vision.md section 10, steps
@@ -317,7 +317,7 @@ function scenesPanel(): Locator {
  */
 async function pickSight(choice: "Whole party" | "Per player"): Promise<void> {
   await openSideTab(dm, "Scenes");
-  await scenesPanel().getByRole("radiogroup", { name: "Sight" }).getByRole("radio", { name: choice }).click();
+  await (await openSceneGroup(scenesPanel(), "Fog and vision")).getByRole("radiogroup", { name: "Sight" }).getByRole("radio", { name: choice }).click();
   const asked = scenesPanel().getByRole("group", { name: "Change Sight?" });
   const done = () => has.perPlayer(sockets.dm.state) === (choice === "Per player");
   await waitFor(`the question or the scene ${choice}`, async () => (done() || (await asked.count()) > 0 ? true : null));
@@ -1046,7 +1046,7 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
     await waitFor("Night's map on Ben's phone", () => (sockets.ben.state?.scenes[run.sceneId]?.map?.assetId === run.nightMap ? true : null));
     for (const [who, watch] of Object.entries(sockets)) assert.equal(has.perPlayer(watch.state), true, `${who}'s copy lost Per player`);
     await openSideTab(dm, "Scenes");
-    assert.equal(await scenesPanel().getByRole("radiogroup", { name: "Sight" }).getByRole("radio", { name: "Per player" }).isChecked(), true, "the Sight row left Per player");
+    assert.equal(await (await openSceneGroup(scenesPanel(), "Fog and vision")).getByRole("radiogroup", { name: "Sight" }).getByRole("radio", { name: "Per player" }).isChecked(), true, "the Sight row left Per player");
     assert.equal(has.goblin(sockets.ben.state), false, "the goblin reached Ben at Night");
     assert.equal(has.goblin(sockets.ana.state), true, "Ana lost the goblin at Night");
   });

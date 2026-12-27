@@ -311,7 +311,7 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
 
     // The room's first mat: Everything, so players who join see a mat.
     let panel = await scenesPanel(dm);
-    const shown = section(panel, "Fog and vision");
+    const shown = await openSceneGroup(panel, "Fog and vision");
     assert.equal(await checked(playersSee(shown)), "all");
     assert.deepEqual(seeOf(run.matId), { fog: false, vision: false, light: "bright", perPlayer: false });
 
@@ -361,7 +361,7 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
     assert.deepEqual(seeOf(cave.id), { fog: true, vision: false, light: "bright", perPlayer: false });
     assert.equal(cave.autoWalls, "floor");
     panel = await scenesPanel(dm);
-    assert.equal(await checked(playersSee(section(panel, "Fog and vision"))), "reveal");
+    assert.equal(await checked(playersSee(await openSceneGroup(panel, "Fog and vision"))), "reveal");
 
     // Room settings: New scenes at the end, on the room's Explore, with no As before to go back to.
     await openSideTab(dm, "Menu");
@@ -396,7 +396,7 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
 
     // Reveal by hand asks first. Focus stays on the radio, Explore stays chosen, and Escape answers no.
     panel = await scenesPanel(dm);
-    const what = section(panel, "Fog and vision");
+    const what = await openSceneGroup(panel, "Fog and vision");
     const see = playersSee(what);
     assert.equal(await checked(see), "explore");
     const reveal = see.getByRole("radio", { name: "Reveal by hand", exact: true });
@@ -505,7 +505,7 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
   test("ss-3. Cave's settings used on 3 scenes in one step name what each will do, and one Undo setup in Setup history puts all 3 back", async () => {
     await view(run.caveId);
     const panel = await scenesPanel(dm);
-    const opener = section(panel, "Fog and vision").getByRole("button", { name: "Copy to other scenes…" });
+    const opener = (await openSceneGroup(panel, "Fog and vision")).getByRole("button", { name: "Copy to other scenes…" });
     assert.match((await dm.locator(`[id="${await opener.getAttribute("aria-describedby")}"]`).textContent()) ?? "", /^Copies Players see, Light and Sight\.$/);
     await opener.click();
     const sheet = dm.getByRole("dialog", { name: "Copy Cave's settings to…" });
@@ -554,7 +554,7 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
   test("ss-4. a question builds its change as it is answered, keeping a light changed meanwhile, and gives focus back to the control that asked last", async () => {
     await view(run.arenaId);
     const panel = await scenesPanel(dm);
-    const what = section(panel, "Fog and vision");
+    const what = await openSceneGroup(panel, "Fog and vision");
     const see = playersSee(what);
     const question = what.getByRole("group", { name: "Change what players see?" });
     const explore = see.getByRole("radio", { name: "Explore", exact: true });
@@ -991,7 +991,7 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
 
         // Switches folds as a part does, its arrow last on the line, saying both switches while folded, and starts closed on another scene.
         if ((await fold("Fog and vision").getAttribute("aria-expanded")) === "false") await fold("Fog and vision").click();
-        const what = section(panel, "Fog and vision");
+        const what = await openSceneGroup(panel, "Fog and vision");
         const fog = foldLine(what, "Switches");
         assert.equal(await fog.getAttribute("aria-expanded"), "false");
         assert.equal(await fog.evaluate((el) => (el as unknown as { lastElementChild: { tagName: string } | null }).lastElementChild?.tagName.toLowerCase()), "svg", "the arrow last");
@@ -1114,7 +1114,7 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
             await view(run.arenaId, page);
             const panel = await scenesPanel(page);
             await openSceneGroup(panel, "Fog and vision");
-            const what = section(panel, "Fog and vision");
+            const what = await openSceneGroup(panel, "Fog and vision");
             await playersSee(what).waitFor();
             await foldLine(what, "Switches").click();
             await playersSee(what).getByRole("radio", { name: "Everything", exact: true }).click();

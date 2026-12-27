@@ -9144,11 +9144,10 @@ export function sceneSettingsTests(): void {
         const panel = await openDmPanel(page, "Scenes");
         const name = panel.getByRole("textbox", { name: "Scene name" }).last();
         await name.waitFor();
-        // Light and weather opens everywhere, the rest only from 900 px of layout, which 1440 at 130% still is (docs/design/design-v1-scenes-reorg.md 3).
-        const wide = at.size.width / at.scale >= 900;
+        // Light and weather alone starts open, at every width.
         for (const group of SCENE_GROUP_NAMES) {
           const open = (await sceneGroupFold(panel, group).getAttribute("aria-expanded")) === "true";
-          if (open !== (group === "Light and weather" || wide)) sweep.lines.push(`${sweep.at} scene-settings: ${group} starts ${open ? "open" : "folded"}`);
+          if (open !== (group === "Light and weather")) sweep.lines.push(`${sweep.at} scene-settings: ${group} starts ${open ? "open" : "folded"}`);
         }
         await name.scrollIntoViewIfNeeded();
         await sweep.measure(page, "scene-settings", panel);
@@ -10066,7 +10065,7 @@ export function isoChoiceTests(): void {
       await menu.getByRole("radio", { name: "Follow the scene" }).check();
       await close();
       const scenes = await openDmPanel(page, "Scenes");
-      // A phone starts the Size and view group folded (docs/design/design-v1-map-discovery.md 8.4).
+      // The Size and view group starts folded.
       await openSceneGroup(scenes, "Size and view");
       const row = scenes.getByRole("radiogroup", { name: "Suggested view" }).locator("xpath=../..");
       await row.scrollIntoViewIfNeeded();

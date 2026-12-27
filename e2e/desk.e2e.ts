@@ -9,7 +9,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import sharp from "sharp";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
-import { namedId, ConsoleWatch, openSideTab, OpSocket, pagePoint, readCamera, reopenRoom, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server, newSceneFromVtt, leaveNewScene, sceneGroup, barControl } from "./harness.ts";
+import { namedId, ConsoleWatch, openSceneGroup, openSideTab, OpSocket, pagePoint, readCamera, reopenRoom, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server, newSceneFromVtt, leaveNewScene, barControl } from "./harness.ts";
 import { assetRow, chooseStarterWork, starterWork } from "./starterPick.ts";
 import { uvttFile } from "../client/features/uvtt/synthetic.ts";
 
@@ -481,7 +481,7 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
 
     // On the players' scene the map image's picker comes after a warning, which it names as its description.
     await openSideTab(dm, "Scenes");
-    await sceneGroup(panel, "Map and grid").getByRole("button", { name: "Add a map image…" }).click();
+    await (await openSceneGroup(panel, "Map and grid")).getByRole("button", { name: "Add a map image…" }).click();
     await waitFor("the image picker focused", async () => {
       const f = await focused(dm);
       return f.tag === "input" && f.name === "Choose the image";

@@ -10,8 +10,8 @@ import type { SceneGroup } from "./settingsFolds.ts";
 
 /*
  * What a folded group of the scene settings page says it holds
- * (docs/design/design-v1-scenes-reorg.md 3), so a phone that starts all but
- * Light and weather folded still reads the scene at a glance. Plain
+ * (docs/design/design-v1-scenes-reorg.md 3), so a page that starts with all
+ * but Light and weather folded still reads the scene at a glance. Plain
  * functions, for node --test.
  */
 

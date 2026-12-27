@@ -15,7 +15,7 @@ import { decodeTile, getBit, isCellFullyFogged, TILE_CELLS } from "#shared/rules
 import { groundAt } from "#shared/rules/heights.ts";
 import { partyMember, partySight, type VisionWorld } from "#shared/rules/vision.ts";
 import { sceneWalls } from "#shared/rules/walls.ts";
-import { assertCanvasAt, ConsoleWatch, dragCells, openSideTab, OpSocket, pagePoint, pickOption, pressFit, Shots, showCells, sideTabName, SocketWatch, startServer, tapCell, movePlayersLine, waitFor, type Server } from "./harness.ts";
+import { assertCanvasAt, ConsoleWatch, dragCells, openSceneGroup, openSideTab, OpSocket, pagePoint, pickOption, pressFit, Shots, showCells, sideTabName, SocketWatch, startServer, tapCell, movePlayersLine, waitFor, type Server } from "./harness.ts";
 import { SQUARES } from "../shared/rules/grid.ts";
 
 /**
@@ -1118,7 +1118,7 @@ describe("raccoon-vtt vision run", { timeout: 300_000 }, () => {
     const page = await openDm2();
     await openSideTab(page, "Scenes");
     const panel = page.getByRole("tabpanel", { name: sideTabName("Scenes") });
-    await panel.getByRole("radiogroup", { name: "Sight" }).getByRole("radio", { name: "Per player" }).check();
+    await (await openSceneGroup(panel, "Fog and vision")).getByRole("radiogroup", { name: "Sight" }).getByRole("radio", { name: "Per player" }).check();
     await waitFor("the scene per player in the DM's state", () => dmSocket.state?.scenes[run.sceneId]?.vision?.perPlayer === true || null);
     await ops.send({ t: "vision.holders", sceneId: run.sceneId, on: [run.patId] });
     await waitFor("Pat listed on", () => holderEntry(run.patId)?.on === true || null);

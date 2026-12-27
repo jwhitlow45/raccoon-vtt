@@ -312,7 +312,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
 
   test("3. the grid settings offer no square counts for a grid that starts before the image", async () => {
     // Counting assumes squares from the image's corner, which would slide this map half a square under its walls.
-    await dm.getByRole("button", { name: "Line up the grid" }).waitFor();
+    await (await openSceneGroup(dm.getByRole("tabpanel", { name: "Scenes" }), "Map and grid")).getByRole("button", { name: "Line up the grid" }).waitFor();
     assert.equal(await dm.getByLabel("Squares across the image").count(), 0);
     assert.equal(await dm.getByText("Those counts make squares that are not square", { exact: false }).count(), 0);
   });
@@ -334,7 +334,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
   test("5. a second map phase never reaches the player until it shows, and then only as the map", async () => {
     const file = path.join(work, PHASE.file);
     writeFileSync(file, await makeImage(UVTT.cols, UVTT.rows, UVTT.ppg, [220, 90, 40]));
-    await dm.getByRole("button", { name: "Add a phase", exact: true }).setInputFiles(file);
+    await (await openSceneGroup(dm.getByRole("tabpanel", { name: "Scenes" }), "Map and grid")).getByRole("button", { name: "Add a phase", exact: true }).setInputFiles(file);
     const scene = await waitFor("two phases", () => {
       const s = sceneOf(dmSocket.state, run.sceneId);
       return s?.phases?.length === 2 ? s : null;
@@ -581,7 +581,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     await dm.getByText("Drag a box over 3 by 3 squares of the art").first().waitFor();
     assert.ok(gridIs(field, GUESS), "a map without a grid keeps the first guess");
     await openSideTab(dm, "Scenes");
-    await dm.getByRole("tabpanel", { name: "Scenes" }).getByRole("button", { name: "Find the grid", exact: true }).click();
+    await (await openSceneGroup(dm.getByRole("tabpanel", { name: "Scenes" }), "Map and grid")).getByRole("button", { name: "Find the grid", exact: true }).click();
     await dm.getByText("No grid found.", { exact: false }).first().waitFor({ timeout: 15_000 });
     assert.equal(await lineTone("No grid found."), rgb(PALETTES.dark.warning), "a search that found nothing is not in the warning tone");
     assert.ok(gridIs(field, GUESS), "finding no grid changes nothing");
@@ -594,7 +594,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     const scenes = dm.getByRole("tabpanel", { name: "Scenes" });
     await scenes.getByRole("button", { name: new RegExp(`^${UVTT.name}(?! \\(copy\\))`) }).click();
     await waitFor("the DM on the imported scene", () => dmSocket.you?.sceneId === run.sceneId || null, 30_000);
-    await scenes.getByRole("button", { name: "Find the grid", exact: true }).click();
+    await (await openSceneGroup(scenes, "Map and grid")).getByRole("button", { name: "Find the grid", exact: true }).click();
     await dm.getByText("This scene came with its own grid.", { exact: false }).first().waitFor({ timeout: 15_000 });
     assert.deepEqual(sceneOf(dmSocket.state, run.sceneId)?.map, fileGrid, "the file's grid stays");
     await shots.take(dm, "maps-gd-own-grid");

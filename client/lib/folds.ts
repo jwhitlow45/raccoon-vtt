@@ -70,7 +70,7 @@ export type FoldsStore<S extends string> = {
   subscribe(listener: () => void): () => void;
 };
 
-/** The setup rule outside Sound (6.1): open from 900 px of layout width, folded below it, as the scene settings' groups start. */
+/** Features' rule (6.1): open from 900 px of layout width, folded below it, since the page is there to be read. */
 function wideAt(width: number): boolean {
   return width >= theme.layout.wideMinWidth;
 }
@@ -192,7 +192,7 @@ export function foldsSlot<S extends string>(surface: FoldSurface<S>): ScopeSlot<
   return scopeSlot(() => createFolds(surface));
 }
 
-/* The surfaces (6.2). A play section starts open everywhere, a setup section by wideAt, and Sound's Up next folded everywhere. */
+/* The surfaces (6.2). A play section starts open everywhere. A setup section starts folded everywhere and says its value on its line, so a page is as long as what a table needs in play. */
 
 /*
  * Ambiance's surface went with its panel (docs/design/design-v1-sound-layout.md
@@ -244,17 +244,14 @@ export type ScenesSection = (typeof SCENES_SECTIONS)[number];
 
 /**
  * The key the scene settings' folds have always had, so a device's folds
- * carry over. Light and weather is the one group used in play, so it opens
- * everywhere (D-261102-862). Fog and vision is setup now that Light has
- * left it: in play the DM changes fog with the Fog tool.
+ * carry over. Light and weather is the one group used in play, so it alone
+ * starts open. The rest is set once a scene. Fog and vision is setup too:
+ * in play the DM changes fog with the Fog tool.
  */
 export const SCENES_FOLDS: FoldSurface<ScenesSection> = {
   key: "rvtt.sceneSettingsFolds",
   sections: SCENES_SECTIONS,
-  starts: (width) => {
-    const wide = wideAt(width);
-    return { light: true, sound: wide, players: wide, map: wide, walls: wide, scene: wide, floors: wide };
-  },
+  starts: () => ({ light: true, sound: false, players: false, map: false, walls: false, scene: false, floors: false }),
 };
 export const scenesFoldsSlot = foldsSlot(SCENES_FOLDS);
 
