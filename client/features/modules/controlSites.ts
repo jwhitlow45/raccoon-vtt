@@ -47,7 +47,8 @@ export const EDITABLE = { attribute: "contentEditable" } as const;
 export type SeedKind = "native" | "link" | "role" | "tabIndex" | "contentEditable";
 export type SiteKind = SeedKind | "primitive";
 
-export type ControlSite = { file: string; line: number; tag: string; kind: SiteKind; primitive?: string };
+/** `owner` is the top-level declaration that draws it, a component or a function, and "" for JSX outside every one. A line number moves with every edit, and this stays. `from` is the file a component is imported from, which may only pass it on, or its own file. */
+export type ControlSite = { file: string; line: number; owner: string; tag: string; kind: SiteKind; from?: string; primitive?: string };
 
 /** A capitalized tag the scan could not tie to a declaration, so its uses never count. */
 export type Unresolved = { file: string; line: number; tag: string; why: "library" | "member" | "unknown" };
@@ -152,7 +153,7 @@ export function seedKind(tag: string, attributes: readonly JsxAttr[]): SeedKind 
 /* What one file declares and imports, read once. */
 
 type Ref = { file: string; name: string };
-type Opening = { line: number; tag: string; seed: SeedKind | null; ref: Ref | null; unresolved: Unresolved["why"] | null };
+type Opening = { line: number; owner: string; tag: string; seed: SeedKind | null; ref: Ref | null; unresolved: Unresolved["why"] | null };
 type Decl = {
   name: string;
   openings: Opening[];
@@ -306,7 +307,7 @@ function readFile(file: string, code: string, resolver: Resolver): FileInfo {
     return { ref: null, why: "unknown" };
   };
 
-  const read = (holder: Node): { openings: Opening[]; reads: Ref[] } => {
+  const read = (holder: Node, owner: string): { openings: Opening[]; reads: Ref[] } => {
     const openings: Opening[] = [];
     const reads: Ref[] = [];
     let loads = false;
@@ -327,7 +328,7 @@ function readFile(file: string, code: string, resolver: Resolver): FileInfo {
           if (imp?.name === "*" && imp.file) ref = { file: imp.file, name: prop };
           else why = "member";
         }
-        openings.push({ line: lineAt(starts, n.start), tag, seed, ref, unresolved: seed ? null : why });
+        openings.push({ line: lineAt(starts, n.start), owner, tag, seed, ref, unresolved: seed ? null : why });
       }
       if (n.type === "Identifier") {
         // A property name or an object key is not a read of a binding.
@@ -349,7 +350,7 @@ function readFile(file: string, code: string, resolver: Resolver): FileInfo {
   for (const [name, node] of pending) {
     let found = readOnce.get(node);
     if (!found) {
-      found = read(node);
+      found = read(node, name);
       readOnce.set(node, found);
       info.openings.push(...found.openings);
     }
@@ -358,7 +359,7 @@ function readFile(file: string, code: string, resolver: Resolver): FileInfo {
   // JSX outside every declaration (a top-level render call, say) still counts toward the file.
   for (const stmt of body) {
     if (stmt.type === "ImportDeclaration" || stmt.type === "ExportDefaultDeclaration" || topLevelBindings(stmt).length > 0) continue;
-    info.openings.push(...read(stmt).openings);
+    info.openings.push(...read(stmt, "").openings);
   }
   return info;
 }
@@ -459,8 +460,9 @@ export function scanControlSites(sources: Sources): ControlScan {
     const ordered = [...info.openings].sort((a, b) => a.line - b.line);
     for (const o of ordered) {
       const t = o.ref ? target(file, o.ref) : null;
-      if (o.seed) sites.push({ file, line: o.line, tag: o.tag, kind: o.seed });
-      else if (t && renders.has(keyOf(t))) sites.push({ file, line: o.line, tag: o.tag, kind: "primitive", primitive: keyOf(t) });
+      const at = { file, line: o.line, owner: o.owner, tag: o.tag, ...(o.ref ? { from: o.ref.file } : null) };
+      if (o.seed) sites.push({ ...at, kind: o.seed });
+      else if (t && renders.has(keyOf(t))) sites.push({ ...at, kind: "primitive", primitive: keyOf(t) });
       else if (o.unresolved) unresolved.push({ file, line: o.line, tag: o.tag, why: o.unresolved });
     }
   }
@@ -479,10 +481,10 @@ const keyOf = (ref: Ref | null) => (ref ? `${ref.file}#${ref.name}` : "");
 /** The repository's root, three folders up from this file. */
 export const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 
-/** Every client .tsx that ships: tests are left out, as they draw fixtures and not the app. */
-export function clientSources(root: string = REPO_ROOT): Sources {
-  const files = readdirSync(path.join(root, "client"), { recursive: true, encoding: "utf8" })
-    .map((f) => `client/${f.split(path.sep).join("/")}`)
+/** Every client .tsx that ships, or every one in the folders given: tests are left out, as they draw fixtures and not the app. */
+export function clientSources(root: string = REPO_ROOT, folders: readonly string[] = ["client"]): Sources {
+  const files = folders
+    .flatMap((folder) => readdirSync(path.join(root, folder), { recursive: true, encoding: "utf8" }).map((f) => `${folder}/${f.split(path.sep).join("/")}`))
     .filter((f) => f.endsWith(".tsx") && !/\.test\./.test(f) && !f.includes("/node_modules/"));
   const cache = new Map<string, string | undefined>();
   return {
