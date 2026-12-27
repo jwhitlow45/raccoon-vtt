@@ -49,8 +49,7 @@ const ROLLS: Record<string, (option: Option) => unknown> = {
 function RollButton(props: { name: string }) {
   const option = useRollOption();
   const menu = useRollModeMenu({ source: props.name, name: props.name, capability: { d20: true, visibility: "creature" }, disabled: false, dm: false, onTap: () => void ROLLS[props.name]!(option), onRoll: () => undefined });
-  const { tooltipHold: _hold, ...own } = menu.buttonProps;
-  return h("button", { ...own, "data-name": props.name }, props.name, menu.menu);
+  return h("button", { ...menu.buttonProps, "data-name": props.name }, props.name, menu.menu);
 }
 
 type Table = {

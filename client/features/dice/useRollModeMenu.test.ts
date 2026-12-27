@@ -14,8 +14,7 @@ import type { UseRollModeMenuOptions } from "./useRollModeMenu.tsx";
 function render(capability: UseRollModeMenuOptions["capability"], disabled = false) {
   function Probe() {
     const binding = useRollModeMenu({ source: "c:one|save:dex", name: "Dexterity save, proficient", capability, disabled, dm: false, onTap() {}, onRoll() {} });
-    const { tooltipHold: _hold, ...props } = binding.buttonProps;
-    return createElement("div", {}, createElement("button", { type: "button", ...props, "aria-describedby": binding.describe("proficiency-help"), "aria-label": "Dexterity save, proficient", style: { minHeight: 44, ...binding.pressStyle } }, "DEX +5"), binding.menu);
+    return createElement("div", {}, createElement("button", { type: "button", ...binding.buttonProps, "aria-describedby": binding.describe("proficiency-help"), "aria-label": "Dexterity save, proficient", style: { minHeight: 44, ...binding.pressStyle } }, "DEX +5"), binding.menu);
   }
   return renderToStaticMarkup(createElement(RoomScopeProvider, { scope: new RoomScope(), children: createElement(Probe) }));
 }
@@ -28,7 +27,7 @@ test("eligible source retains its name, description, role and dimensions without
   assert.match(html, /aria-keyshortcuts="ContextMenu Shift\+F10"/);
   assert.match(html, /aria-haspopup="menu" aria-expanded="false"/);
   assert.match(html, /Touch and hold, right-click or Shift\+F10 for Advantage or Disadvantage\./);
-  assert.doesNotMatch(html, /min-width|padding|tooltipHold/);
+  assert.doesNotMatch(html, /min-width|padding/);
   // iOS Safari reads only the prefixed property, so a long press would select the button's words without it.
   assert.match(html, /-webkit-touch-callout:none;-webkit-user-select:none;user-select:none/);
 });

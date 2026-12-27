@@ -169,10 +169,9 @@ function InitiativeButton(props: { children: string; source: string; d20?: boole
   const viewing = useRoomView((s) => s.sceneId);
   const liveView = useRoomView((s) => s.view);
   const binding = useRollModeMenu({ source: `${viewing}|${source}`, name: "Initiative", capability: { d20, visibility: "creature" }, dm: true, disabled: disabled || busy, valid: () => room.getState().connection === "open" && room.getState().sceneId === viewing && room.getState().view === liveView && valid(), onTap: () => onRoll(), onRoll });
-  const { tooltipHold: _hold, ...press } = binding.buttonProps;
   return (
     <>
-      <Act {...press} busy={busy} busyWords="Rolling" disabled={disabled} aria-describedby={binding.describe()}>
+      <Act {...binding.kindProps} busy={busy} busyWords="Rolling" disabled={disabled} aria-describedby={binding.describe()}>
         {children}
       </Act>
       {binding.menu}

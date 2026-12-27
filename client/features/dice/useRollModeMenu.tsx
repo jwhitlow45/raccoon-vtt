@@ -27,13 +27,13 @@ export type UseRollModeMenuOptions = {
   valid?(): boolean;
   fallbackFocus?(): HTMLElement | null;
 };
-export type RollModeButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { ref(node: HTMLButtonElement | null): void; tooltipHold?: boolean };
+export type RollModeButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { ref(node: HTMLButtonElement | null): void };
 export type RollModeMenuBinding = {
   buttonProps: RollModeButtonProps;
   menu: ReactNode;
   open: boolean;
   /** The same for a control of a kind (components/kinds/), which takes no style and keeps a held finger from selecting its words by itself. */
-  kindProps: Omit<RollModeButtonProps, "tooltipHold" | "style" | "className" | "type" | "color" | "children" | "onChange">;
+  kindProps: Omit<RollModeButtonProps, "style" | "className" | "type" | "color" | "children" | "onChange">;
   /** Compose existing proficiency/route descriptions, then spread the result on the button. */
   describe(existing?: string): string | undefined;
   /** Paint-only styles. Merge after the source button's styles. No geometry changes. A kind of control (components/kinds) sets them itself, by the handlers in `buttonProps`. */
@@ -482,12 +482,11 @@ export function useRollModeMenu(options: UseRollModeMenuOptions): RollModeMenuBi
   };
   if (enabled) Object.assign(buttonProps, {
     "aria-haspopup": "menu", "aria-expanded": handle.open, "aria-controls": handle.open ? handle.contentId : undefined,
-    "aria-keyshortcuts": "ContextMenu Shift+F10", "aria-describedby": describe(), tooltipHold: false,
+    "aria-keyshortcuts": "ContextMenu Shift+F10", "aria-describedby": describe(),
     ...handlers,
   });
-  const { tooltipHold: _hold, ...own } = buttonProps;
   return {
-    buttonProps, kindProps: own, describe, open: handle.open, pressStyle: enabled ? { WebkitTouchCallout: "none", WebkitUserSelect: "none", userSelect: "none" } : {},
+    buttonProps, kindProps: buttonProps, describe, open: handle.open, pressStyle: enabled ? { WebkitTouchCallout: "none", WebkitUserSelect: "none", userSelect: "none" } : {},
     menu: <>{enabled && hint ? <span hidden id={hintId}>{hint}</span> : null}{enabled ? <RollModeMenu handle={handle} name={options.name} title={handle.open ? options.title ?? rollModeTitle(handle.anchor.current?.innerText ?? "", options.name) : ""} capability={options.capability} dm={options.dm} onPick={(pick) => {
       const at = latest.current;
       if (openedSource.current !== at.source) return;

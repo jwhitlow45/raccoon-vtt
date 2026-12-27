@@ -960,7 +960,6 @@ function DeathRoll(props: { target: ActorTarget; children: ReactNode }) {
     fallbackFocus: () => (fallback.current ? (hpFocusSpot(fallback.current) ?? fallback.current.closest<HTMLElement>("[role='dialog'][data-bar-mode]")) : null),
     onTap: () => roll(), onRoll: roll,
   });
-  const { tooltipHold: _hold, ...press } = menu.buttonProps;
   const mode = receipt?.state === "committed" && !rolls[0]?.cancelled ? returnedRollMode(receipt.lines) : "";
   const said = blocked
     ? null
@@ -976,7 +975,7 @@ function DeathRoll(props: { target: ActorTarget; children: ReactNode }) {
       <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: theme.space(2) }}>
         {props.children}
         <Act
-          {...press}
+          {...menu.kindProps}
           ref={(node) => {
             // What holds the row, since the row itself goes with the state it changes.
             if (node) fallback.current = node.closest<HTMLElement>("section") ?? node.closest<HTMLElement>("[role='dialog'][data-bar-mode]");

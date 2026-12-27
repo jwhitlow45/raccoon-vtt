@@ -222,7 +222,7 @@ export function CardButtons<A extends string>(props: {
   const opens = props.rollOpens === true;
   const guard = usePressGuard(props.buttons.map((b) => (b.action === "roll" && opens ? "roll opens" : b.action)));
   // The kinds draw a held press their own way.
-  const { tooltipHold: _hold, ...press } = menu.buttonProps;
+  const press = menu.kindProps;
   const [row, short] = useShortWords();
   let main: ReactElement | undefined;
   let leave: ReactElement | undefined;

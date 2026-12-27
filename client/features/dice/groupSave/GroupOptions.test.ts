@@ -432,7 +432,6 @@ test("one-roll group menus register actual server dice and leave ask-only opener
   const hits = render(s, ["ta", "tb"]);
   assert.match(/<button[^>]*aria-label="Roll damage for 2 hits"[^>]*>/.exec(hits)?.[0] ?? "", /aria-haspopup="menu"/);
   assert.match(hits, /Touch and hold, right-click or Shift\+F10 for Secret\./);
-  assert.doesNotMatch(hits, /tooltipHold=/);
 });
 
 test("group menu callbacks preserve panel choices through quick saves, shared attacks and hit damage", () => {

@@ -815,11 +815,10 @@ function InitiativeRoll(props: { entry: InitEntry; creature: ActorTarget; name: 
     onTap: () => roll(), onRoll: roll,
   });
   if (!dice || (numbers === null && !loading && !failed)) return null;
-  const { tooltipHold: _hold, ...press } = menu.buttonProps;
   return (
     <>
       <Act
-        {...press}
+        {...menu.kindProps}
         ref={(node) => {
           if (node) fallback.current = node.closest("[data-entry-row]")?.querySelector<HTMLElement>("[data-row-button]") ?? null;
           menu.buttonProps.ref(node);
