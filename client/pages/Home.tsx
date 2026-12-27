@@ -137,7 +137,8 @@ export function HomeHeader(props: { title?: string; tagline?: string; actions?: 
        */}
       <div style={{ flex: actions ? "1 1 160px" : "1 1 0", minWidth: 0 }}>
         <h1 tabIndex={-1} style={{ margin: 0, fontSize: theme.font.display, fontWeight: theme.weight.bold, lineHeight: theme.leading.tight, overflowWrap: "anywhere" }}>{props.title ?? "RaccoonVTT"}</h1>
-        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: theme.space(3) }}>
+        {/* On a phone the size button goes under the tagline, where with no gap their letters almost touched. */}
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: `${theme.space(2)}px ${theme.space(3)}px` }}>
           {props.tagline ? <p style={{ margin: 0, color: theme.color.textMuted, fontSize: theme.font.body14 }}>{props.tagline}</p> : null}
           {props.size === false ? null : (
             // Its words stand on the tagline's line, and what its 44 px have over that line reaches into the name above and the gap below, where nothing else taps.
