@@ -9,7 +9,7 @@ import { actor, apply, character, customMonster, DM, diceLine, room, scene, temp
 import { applyOp } from "#shared/reducer.ts";
 import { clientOpSchema } from "#shared/protocol.ts";
 import { newPage, setAmount, type Page } from "./chain.ts";
-import { amountsOf, buildPlan, leftOut, rowOutcome } from "./plan.ts";
+import { amountsOf, buildPlan, leftOut, MISSED_WORDS, rowOutcome } from "./plan.ts";
 import { groupRows } from "./rows.ts";
 import { tagKey } from "../targets.ts";
 import { receiptsSlot } from "../useReceipt.ts";
@@ -559,6 +559,16 @@ test("a creature off the floors its area reaches keeps its row, which says why i
     }
   }
   assert.match(drawPage(done, [], "open", null, {}, undefined, viewOf("s1")), />Applied to 1\. /);
+  // One that is still gone says both, and one the save did reach and that was deleted since says only that it is gone.
+  const { mover: _left, ...stayed } = viewOf("up").tokens;
+  const goneNow = (holder: string) => ({ ...done, states: { ...done.states, [holder]: { ...done.states[holder], gone: true } } });
+  const missed = drawPage(goneNow("token:mover"), [], "open", null, {}, undefined, { ...viewOf("up"), tokens: stayed });
+  assert.match(missed, />Gone</);
+  assert.equal(missed.split(MISSED_WORDS).length - 1, away.split("Off the floors this area reaches").length - 1);
+  const alone = { ...goneNow("token:near"), rows: page.rows.filter((r) => r.holder === "token:near") };
+  const reachedOnce = drawPage(alone, [], "open", null, {}, undefined, { ...viewOf("up"), tokens: left });
+  assert.match(reachedOnce, />Gone</);
+  assert.ok(!reachedOnce.includes(MISSED_WORDS));
   const all = { ...leftOut(held, viewOf("s1")), phase: "applied" as const, apply: "taken" as const };
   assert.match(drawPage(all, [], "open", null, {}, undefined, viewOf("up")), />0 pass, 2 fail</, "one that left since took what it took");
   // Before the roll the button counts whom the page reaches, and that is who rolls.

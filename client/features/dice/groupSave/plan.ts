@@ -562,7 +562,7 @@ export function rowWords(page: Page, row: RowBase, outcome: RowOutcome): RowWord
     else verdict = page.dc !== null ? `${word} vs DC ${page.dc}` : word;
   }
 
-  const notes: string[] = outcome.away && !s.gone ? [outcome.away] : [];
+  const notes: string[] = outcome.away ? [outcome.away] : [];
   if (outcome.words) notes.push(outcome.words);
   notes.push(...outcome.skips);
   if (outcome.conditions.length > 0) notes.push(`Gains ${outcome.conditions.map((c) => effectName(c.key)).join(" and ")}`);
