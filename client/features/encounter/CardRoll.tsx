@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode, type RefObject } from "react";
+import type { RoomState } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { Act, ActionRow, ChooseOne, Leave, Line, Main, TypeAlone } from "../../components/kinds/index.ts";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
@@ -14,7 +15,7 @@ import { useRowResult } from "../dice/useRollOption.ts";
 import { useRollModeMenu, type UseRollModeMenuOptions } from "../dice/useRollModeMenu.tsx";
 import type { RollModeOverride } from "../dice/rollMode.ts";
 import { returnedRollMode } from "../rolls/card.ts";
-import { type CardButton, type CardChip } from "./saveCards.ts";
+import { settledRows, type CardButton, type CardChip } from "./saveCards.ts";
 
 /*
  * What the fight alerts' cards that roll share (docs/design/design-v1-roll-options.md
@@ -55,22 +56,22 @@ export function useCardRoll(row: string, after?: number) {
 }
 
 /**
- * Lets go of the roll of each save card that went since the last look,
- * however its save was answered and on whichever device. A card that an
- * Undo or a refusal brings back asks anew then: by its old roll it would
- * show that result with nothing to tap, or answer again on its own. `rows`
- * are the cards up now, null while the page holds no room.
+ * Lets go of the roll of each save card whose save was answered, however
+ * and on whichever device (saveCards.ts settledRows). A card that an Undo
+ * or a refusal brings back asks anew then: by its old roll it would show
+ * that result with nothing to tap, or answer again on its own. `rows` are
+ * the cards up now, and `tokens` is undefined while the page holds no room.
  */
-export function useGoneCardRolls(rows: readonly string[] | null): void {
+export function useSettledCardRolls(rows: readonly string[], tokens: RoomState["tokens"] | undefined): void {
   const store = useOptionStore();
   const up = useRef<readonly string[]>([]);
-  const now = rows && JSON.stringify(rows);
+  const now = JSON.stringify(rows);
   useEffect(() => {
-    if (now === null) return;
-    const left = JSON.parse(now) as string[];
-    for (const row of up.current) if (!left.includes(row)) store.setState((s) => forgotten(s, row));
-    up.current = left;
-  }, [now, store]);
+    if (!tokens) return;
+    const next = settledRows(up.current, JSON.parse(now) as string[], tokens);
+    up.current = next.up;
+    for (const row of next.settled) store.setState((s) => forgotten(s, row));
+  }, [now, tokens, store]);
 }
 
 /** What a card says of its roll that did not land: a refusal, an answer lost on the way, or nothing sent. */

@@ -30,6 +30,7 @@ import {
   saveEndsRollTo,
   saveEndsTest,
   saveFacts,
+  settledRows,
   settleOp,
   waitingRollOp,
   type SaveCardInput,
@@ -363,6 +364,19 @@ describe("the concentration card", () => {
     const effects = [effect("a", { key: "concentrating", spell: "Bless" }), effect("b", { key: "blessed" })];
     assert.deepEqual(endConcentrationOps({ tokenId: "g1" }, effects, "9:0"), [{ t: "actor.effect.remove", target: { tokenId: "g1" }, effectId: "a", check: "9:0" }]);
   });
+});
+
+test("a save card's row settles as its card goes, and not by the DM's look at another scene", () => {
+  const goblin = "t:gob|saveEnds:5:0";
+  const bree = "c:bree|saveEnds:6:0";
+  const check = "concentration|7:0";
+  const here = { gob: token("gob") };
+  assert.deepEqual(settledRows([goblin, bree, check], [goblin, bree, check], here), { settled: [], up: [goblin, bree, check] });
+  assert.deepEqual(settledRows([goblin, bree, check], [], here), { settled: [goblin, bree, check], up: [] }, "each was answered");
+  const away = settledRows([goblin, bree, check], [bree, check], {});
+  assert.deepEqual(away, { settled: [], up: [bree, check, goblin] }, "the goblin's scene is off screen, and its save waits");
+  assert.deepEqual(settledRows(away.up, [goblin, bree, check], here).settled, [], "back on its scene the card has its roll");
+  assert.deepEqual(settledRows(away.up, [bree, check], here).settled, [goblin], "answered elsewhere meanwhile, it is let go as the DM comes back");
 });
 
 /**

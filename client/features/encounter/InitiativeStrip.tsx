@@ -78,7 +78,7 @@ import { useDiceView } from "../dice/useDiceView.ts";
 import { useActOnce, useRollBlocked } from "../dice/useRollOption.ts";
 import { useTurnWait } from "../combat/turnWait.ts";
 import { alertCard as card } from "./alertCard.ts";
-import { CardBonus, CardButtons, CardChips, rollTrouble, useCardRoll, useCardSend, useGoneCardRolls, useTypedRoll } from "./CardRoll.tsx";
+import { CardBonus, CardButtons, CardChips, rollTrouble, useCardRoll, useCardSend, useSettledCardRolls, useTypedRoll } from "./CardRoll.tsx";
 import { RechargeCard, rechargeAlertId } from "./RechargeCard.tsx";
 import { useCombatAlerts } from "../combat/alerts.ts";
 import { DeathSaveCard, deathSaveAlertId } from "../combat/DeathSaveCard.tsx";
@@ -700,7 +700,7 @@ function FightAlerts() {
   const timeUp = useTimeUp();
   const view = useRowFacts().view;
   const saves = usePendingSaves();
-  useGoneCardRolls(view && [...prompts.map(concentrationRow), ...saves.map((p) => saveEndsRow(view, p))]);
+  useSettledCardRolls(view ? [...prompts.map(concentrationRow), ...saves.map((p) => saveEndsRow(view, p))] : [], view?.tokens);
   const combat = useCombatAlerts();
   const local = useDismissed();
   // Keyed on the names, not the view, which changes with every op: the dock and Room read what this publishes.

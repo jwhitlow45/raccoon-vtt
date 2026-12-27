@@ -11,7 +11,7 @@ import type { PendingSave } from "#shared/rules/saveEnds.ts";
 import { ABILITY_NAMES } from "#shared/rules/skills.ts";
 import { effectName } from "#shared/logText.ts";
 import { effectChip } from "../../lib/tokenView.ts";
-import { asSave, d20Roll, presetLine, signedText, testLabel } from "../dice/options.ts";
+import { asSave, d20Roll, holderTarget, presetLine, signedText, testLabel } from "../dice/options.ts";
 import type { PanelRoll } from "../dice/useDicePanel.ts";
 import { d20Text } from "../rolls/card.ts";
 import { askOp, targetRef, type AskCheck } from "../rolls/logic.ts";
@@ -353,6 +353,21 @@ export function landedWords(pending: PendingSave, name: string, total: number, l
   const what = effectWords(pending.effect);
   if (total >= pending.effect.save.dc) return `${name} rolled ${total}: ${what} ended.`;
   return left > 0 ? null : `${name} rolled ${total}: still ${what}.`;
+}
+
+/**
+ * Of the save cards' rows in `up`, which are settled now that `now` are up,
+ * and which to go on watching. The DM's copy holds the tokens of the scene
+ * on screen alone, so a save-ends card whose creature left it went by a look
+ * at another scene: its save still waits, and so does what it rolled.
+ */
+export function settledRows(up: readonly string[], now: readonly string[], tokens: RoomState["tokens"]): { settled: string[]; up: string[] } {
+  const went = up.filter((row) => !now.includes(row));
+  const elsewhere = (row: string) => {
+    const creature = holderTarget(row.slice(0, row.indexOf("|")));
+    return creature !== null && "tokenId" in creature && !tokens[creature.tokenId];
+  };
+  return { settled: went.filter((row) => !elsewhere(row)), up: [...now, ...went.filter(elsewhere)] };
 }
 
 // ------------------------------------------------------------ concentration
