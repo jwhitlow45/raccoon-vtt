@@ -120,11 +120,14 @@ describe("the choice over the list", () => {
     assert.deepEqual(listRows([]), []);
   });
 
-  test("shows the way most of its rows have, by the server on a tie, and does not ask those set to Skip", () => {
-    const of = (...ways: RowState["way"][]): RowState[] => ways.map((way) => ({ way }));
-    assert.equal(listWay(of("server", "type")), "server");
-    assert.equal(listWay(of("server", "type", "type")), "type");
-    assert.equal(listWay([...of("server"), { way: "type", mark: "skip" }, { way: "type", mark: "skip" }]), "server");
-    assert.equal(listWay([{ way: "type", mark: "skip" }]), "type");
+  test("shows what the DM pressed, else the usual way of its rows, and nothing while no bonus is known yet", () => {
+    const rows = groupRows(dice(), ["g1", "g3", "owl"], { kind: "save", ability: "dex" }, false, new Map());
+    const [wolf, owl, dead] = ["token:g1", "token:owl", "token:g3"].map((holder) => rows.find((r) => r.holder === holder)!);
+    assert.equal(listWay(undefined, [wolf!, dead!], false), "server");
+    assert.equal(listWay("type", [wolf!, dead!], false), "type");
+    assert.equal(listWay(undefined, [owl!], false), "type");
+    assert.equal(listWay(undefined, [owl!], true), null, "its stat block is still loading");
+    assert.equal(listWay("server", [owl!], true), "server", "a press while blocks load shows at once");
+    assert.equal(listWay(undefined, [dead!], false), "type", "nobody rolls for the dead unasked");
   });
 });

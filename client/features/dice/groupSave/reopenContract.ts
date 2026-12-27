@@ -15,7 +15,7 @@ import {
 import { DAMAGE_TYPES } from "#shared/rules/damage.ts";
 import { SAVE_DRAFT_BYTES, saveOutcomePageSchema, saveRechargeSpendSchema, type SaveOutcomeIdentity } from "#shared/saveOutcomeContract.ts";
 import type { Page, PageCast } from "./chain.ts";
-import type { RowState } from "./rows.ts";
+import type { HeldRow, ListWay, RowState } from "./rows.ts";
 
 export type SaveChoices = {
   sceneId: Page["sceneId"];
@@ -28,7 +28,8 @@ export type SaveChoices = {
   spell: Page["spell"];
   switches: Page["switches"];
   rows: Page["rows"];
-  states: Record<string, Omit<RowState, "batch" | "status" | "says">>;
+  states: Record<string, Omit<HeldRow, "batch" | "status" | "says">>;
+  monstersRoll?: ListWay;
   outcome: Page["outcome"];
   rolls: { tag: string; holders: string[] }[];
   requests: { rollId: string; holders: string[] }[];
@@ -173,8 +174,8 @@ const answer = z.strictObject({
 }) satisfies z.ZodType<NonNullable<RowState["answer"]>>;
 
 const choiceState = z.strictObject({
-  way,
-  mark: z.enum(["fail", "pass", "skip"]).optional(),
+  way: way.optional(),
+  mark: z.enum(["fail", "pass", "skip"]).nullable().optional(),
   typed: dmToolSchemas.rollTotal.optional(),
   rolled: rolled.optional(),
   answer: answer.optional(),
@@ -193,7 +194,7 @@ const rowState = z.strictObject({
   batch: z.strictObject({ tag: id, part: counter.max(LIMITS.diceBatchesPerTag - 1) }).optional(),
   status: z.enum(["notRolled", "unknown", "notAsked"]).optional(),
   says: text.optional(),
-}) satisfies z.ZodType<RowState>;
+}) satisfies z.ZodType<HeldRow>;
 
 const outcome = z.strictObject({
   damage: text,
@@ -238,6 +239,7 @@ const commonFields = {
   spell: z.boolean(),
   switches: z.strictObject({ dcShown: z.boolean(), resultShown: z.boolean() }),
   rows: z.array(row).max(LIMITS.outcomeTargets),
+  monstersRoll: way.extract(["server", "type"]).optional(),
   outcome,
   rolledAt: iso.optional(),
   castNote: text.optional(),

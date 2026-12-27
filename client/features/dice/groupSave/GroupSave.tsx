@@ -53,6 +53,7 @@ import {
   castEndOf,
   castSeen,
   closeSettled,
+  chooseForAll,
   closeTheAsk,
   mayApplyAgain,
   askAnswered,
@@ -78,6 +79,7 @@ import {
   syncRequests,
   typeTotal,
   waitingTags,
+  withState,
   type Command,
   type Settled,
   type Page,
@@ -86,7 +88,7 @@ import {
 } from "./chain.ts";
 import { parseParts } from "./outcome.ts";
 import { amountsOf, applyWaits, applyWords, buildPlan, damageTo, NOTHING_TO_APPLY, openSaveState, pageBound, rowOutcome, rowWords, SETTLE_WORDS } from "./plan.ts";
-import { countWords, creatureCount, distinctCreatures, d20Of, groupRows, listRows, listWay, rowBonus, type GroupTest, type Mark, type RowBase, type RowState, type Way } from "./rows.ts";
+import { countWords, creatureCount, distinctCreatures, d20Of, groupRows, listRows, listWay, rowBonus, type GroupTest, type HeldRow, type ListWay, type Mark, type RowBase, type RowState, type Way } from "./rows.ts";
 import { useGroupSave, useGroupSaveStore } from "./store.ts";
 import { actionFill, areaFill, casterActions } from "./fills.ts";
 import { castFill } from "../cast/castStart.ts";
@@ -131,7 +133,7 @@ export function RowDamageField(props: { name: string; value: number | string | u
 
 const WAY_WORDS: Record<Way, string> = { fails: "Fails", ask: "Ask", server: "Server", type: "Type" };
 /** The choice over the list, "Monsters roll" (rows.ts listRows). */
-const LIST_WAYS: { value: Way; label: string }[] = [
+const LIST_WAYS: { value: ListWay; label: string }[] = [
   { value: "server", label: WAY_WORDS.server },
   { value: "type", label: WAY_WORDS.type },
 ];
@@ -626,7 +628,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
     if (current.phase === "applying" && (held.reopen?.check !== "unavailable" || roomStore.getState().pending.some(pending => pending.op.t === "actor.outcome" && pending.op.plan === current.plan?.plan))) return;
     send(discard(current));
     const source = current.source.kind === "selection" ? { ...current.source, live: true as const } : current.source;
-    const next = newPage({ id: uuidv7(), sceneId: current.sceneId, source, test: current.test, dc: current.dc, secret: current.secret, spell: current.spell, switches: current.switches, fill: current.fill, outcome: current.outcome, ...(current.cast && !current.cast.blocked ? { cast: current.cast } : {}) });
+    const next = newPage({ id: uuidv7(), sceneId: current.sceneId, source, test: current.test, dc: current.dc, secret: current.secret, spell: current.spell, switches: current.switches, fill: current.fill, outcome: current.outcome, ...(current.monstersRoll ? { monstersRoll: current.monstersRoll } : {}), ...(current.cast && !current.cast.blocked ? { cast: current.cast } : {}) });
     pageRef.current = next;
     groupStore.setState({ page: next, reopen: null });
     setConfirmStartOver(false);
@@ -747,9 +749,11 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   const rolls = page.phase === "setup" && page.test.kind !== "none";
   const listed = rolls ? listRows(rows) : [];
   const listHolders = new Set(listed.map((r) => r.holder));
-  // Until the stat blocks are here a goblin reads as one with none, so the choice waits rather than turn as they come.
-  const listLoads = loading && listed.some((r) => r.bonus === null);
-  const everyWay = listed.length > 0 && !listLoads ? listWay(listed.map((r) => stateOf(shown, r))) : null;
+  const everyWay = listed.length > 0 ? listWay(page.monstersRoll, listed, loading) : null;
+  const chooseAll = (way: ListWay) => {
+    const current = pageRef.current;
+    editRow({ ...chooseForAll({ ...current, rows }, way), rows: current.rows });
+  };
   // A row with one way has no dots, and leaves their room, so that every row's buttons stand under each other.
   const anyDots = rolls && rows.some((r) => r.ways.length > 1);
   const nobody = rows.length === 0 ? "Select the creatures it hits, or place an area from it." : undefined;
@@ -767,16 +771,8 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
         {tooMany ? <Note tone="error">At most 100 creatures in one group save.</Note> : null}
         {listed.length > 0 ? (
           <FieldRow label="Monsters roll">
-            <ChooseOne<Way>
-              label="Monsters roll"
-              value={everyWay}
-              choices={LIST_WAYS}
-              disabled={listLoads}
-              onChange={(way) => {
-                const current = pageRef.current;
-                editRow({ ...current, states: { ...current.states, ...Object.fromEntries(listed.map((r) => [r.holder, { ...stateOf(current, r), way }])) } });
-              }}
-            />
+            {/* A press on the way it has already still takes back the ways picked one by one. */}
+            <ChooseOne<ListWay> label="Monsters roll" value={everyWay} choices={LIST_WAYS} onChange={chooseAll} onAgain={chooseAll} />
           </FieldRow>
         ) : null}
       </div>
@@ -1273,7 +1269,7 @@ function GroupRow(props: {
   // The control shows the DM's own mark alone: a computed pass or fail is the verdict beside the total, which a DC change judges again.
   const markValue: Mark | null = s.mark ?? null;
   const waitingAsk = s.asked && !s.answer && !page.requests.some(request => request.rollId === s.asked?.rollId && (request.state === "closed" || request.state === "refused"));
-  const set = (patch: Partial<typeof s>) => props.onChange({ ...page, states: { ...page.states, [row.holder]: { ...s, ...patch } } });
+  const set = (patch: Partial<HeldRow>) => props.onChange(withState(page, row.holder, patch));
   const conditionsAnyway = outcome.skips.length > 0 || (s.conditions === "off" && page.outcome.conditions.length > 0);
   const switches = outcome.legendaryLeft > 0 || outcome.evasionApplies || outcome.qualified.length > 0 || conditionsAnyway;
   // The amount opens a field of its own (5.4): what the DM types there wins, and going back takes the worked-out amount again.
@@ -1326,7 +1322,8 @@ function GroupRow(props: {
         <RowDamageField name={row.name} value={s.amount} computed={outcome.computed} summary={outcome.summary} onChange={(value) => props.onChange(setAmount(page, row.holder, value))} />
       ) : null}
       {setup ? (
-        rolls && s.way === "server" && row.bonus === null && !props.loading ? <RowBonusField name={row.name} value={s.typedBonus} onChange={(typedBonus) => set({ typedBonus })} /> : null
+        // A bonus typed for the server's roll is the DM's pick of it, so the field stays while it is empty between two numbers.
+        rolls && s.way === "server" && row.bonus === null && !props.loading ? <RowBonusField name={row.name} value={s.typedBonus} onChange={(typedBonus) => set({ way: "server", typedBonus })} /> : null
       ) : (
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(1) }}>
           <RollResultLine text={text} suffix={effective ? `, ${effective}` : ""} style={{ fontSize: theme.font.small, color: theme.color.textMuted }} />

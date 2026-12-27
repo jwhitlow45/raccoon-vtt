@@ -1238,6 +1238,55 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     await shots.take(dm, "qfu1-gs-1-joint-advantage");
   });
 
+  test("sp-4. Monsters roll pressed on the way it has already, by touch and by Space, takes back one goblin's own way, and the roll is what the rows say (SP-01)", async () => {
+    const sheet = diceSheet(dm);
+    const group = dm.locator('[role="dialog"][data-bar-mode]');
+    await sheet.getByRole("button", { name: "Close Dice" }).tap();
+    await sheet.waitFor({ state: "hidden" });
+    await (await barControl(group, "Save")).tap();
+    const ask = group.getByRole("group", { name: "Discard the Dexterity save for 3?" });
+    await ask.waitFor();
+    await pressSettled();
+    await ask.getByRole("button", { name: "Discard", exact: true }).tap();
+    await sheet.waitFor();
+    const all = sheet.getByRole("radiogroup", { name: "Monsters roll", exact: true });
+    const server = all.getByRole("radio", { name: "Server", exact: true });
+    const rolls = (n: number) => sheet.getByRole("button", { name: `Roll ${n} saves`, exact: true }).waitFor();
+    await rolls(3);
+    assert.equal(await server.isChecked(), true);
+    const own = sheet.getByText("+2, Type", { exact: true });
+    const typed = async () => {
+      await sheet.getByRole("button", { name: "How Goblin 2 rolls", exact: true }).tap();
+      const menu = dm.getByRole("menu", { name: "How Goblin 2 rolls", exact: true });
+      await menu.getByRole("menuitemradio", { name: "Type", exact: true }).tap();
+      await menu.waitFor({ state: "detached" });
+      await own.waitFor();
+      await rolls(2);
+      assert.equal(await server.isChecked(), true, "one goblin's own way turned the choice for all");
+    };
+    await typed();
+    await shots.take(dm, "sp-4-one-goblin-typed");
+    await server.tap();
+    await own.waitFor({ state: "detached" });
+    await rolls(3);
+    await shots.take(dm, "sp-4-taken-back");
+    await typed();
+    await server.focus();
+    await dm.keyboard.press("Space");
+    await own.waitFor({ state: "detached" });
+    await rolls(3);
+    // Type for all, then one goblin back to the server: the one roll that goes is that goblin's.
+    await all.getByRole("radio", { name: "Type", exact: true }).tap();
+    await sheet.getByRole("button", { name: "How Goblin 2 rolls", exact: true }).tap();
+    await dm.getByRole("menu", { name: "How Goblin 2 rolls", exact: true }).getByRole("menuitemradio", { name: "Server +2", exact: true }).tap();
+    await sheet.getByText("+2, Server", { exact: true }).waitFor();
+    const before = diceLines(dmSocket.state?.log).length;
+    await pressSettled();
+    await sheet.getByRole("button", { name: "Roll 1 save", exact: true }).tap();
+    const line = await waitFor("the one save", () => diceLines(dmSocket.state?.log)[before] ?? null);
+    assert.deepEqual(line.rolls.map((r) => r.tokenId), [run.goblins[1]!.id]);
+  });
+
   test("qe-3. Request a roll offers the same recent DC beside a save's DC field, and a check keeps its typical DCs with no Recent", async () => {
     if (await diceSheet(dm).isVisible()) {
       await diceSheet(dm).getByRole("button", { name: "Close Dice" }).tap();

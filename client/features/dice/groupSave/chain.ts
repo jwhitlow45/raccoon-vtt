@@ -17,7 +17,7 @@ import type { PanelRoll } from "../useDicePanel.ts";
 import { rollsOf } from "../logic.ts";
 import { overrideRollSources, rollModeTo, type RollModeOverride } from "../rollMode.ts";
 import { parseParts } from "./outcome.ts";
-import { d20Of, rowResult, type GroupTest, type Mark, type RowBase, type RowState, type Way } from "./rows.ts";
+import { d20Of, listRows, rowBonus, rowResult, type GroupTest, type HeldRow, type ListWay, type Mark, type RowBase, type RowState, type Way } from "./rows.ts";
 
 /**
  * A group save's page as one state and the steps that move it
@@ -155,7 +155,9 @@ export type Page = {
   switches: { dcShown: boolean; resultShown: boolean };
   /** Frozen at the roll. In setup the rows follow the source, and these are the last read. */
   rows: RowBase[];
-  states: Record<string, RowState>;
+  states: Record<string, HeldRow>;
+  /** "Monsters roll", once the DM pressed it: the choice for all, which every monster without a way of its own follows (stateOf). */
+  monstersRoll?: ListWay;
   outcome: OutcomeForm;
   /** Each server roll the page sent, with the rows it rolled. */
   rolls: { tag: string; holders: string[]; state: Settle; says?: string }[];
@@ -209,8 +211,10 @@ export function newPage(input: {
   rollNow?: { sources: AdvantageSource[] };
   cast?: PageCast;
   damage?: Page["damage"];
+  monstersRoll?: ListWay;
 }): Page {
   return {
+    ...(input.monstersRoll ? { monstersRoll: input.monstersRoll } : {}),
     ...(input.rollNow ? { rollNow: input.rollNow } : {}),
     ...(input.cast ? { cast: input.cast } : {}),
     id: input.id,
@@ -235,9 +239,52 @@ export function newPage(input: {
   };
 }
 
-/** A row's state, its way the first it offers until the DM picks another. */
+/** A row's state as it reads now: what the page keeps of it, with its way, and Skip on an object or the dead until the DM takes that off. */
 export function stateOf(page: Page, row: RowBase): RowState {
-  return page.states[row.holder] ?? { way: row.skip ? "type" : row.ways[0]!, ...(row.skip ? { mark: "skip" as const } : {}) };
+  const { mark = row.skip ? "skip" : null, ...held } = page.states[row.holder] ?? {};
+  return { ...held, way: wayOf(page, row), ...(mark ? { mark } : {}) };
+}
+
+/**
+ * How a row rolls: by the way picked in its own dots, else by its automatic
+ * fail or its player's ask, else by the choice for all, else by its usual
+ * way. In setup a picked way counts only while the row still offers it, as
+ * Fails does until the DM asks for another ability. The dead and objects are
+ * asked and rolled only once the DM says so.
+ */
+function wayOf(page: Page, row: RowBase): Way {
+  const own = page.states[row.holder]?.way;
+  if (own && (page.phase !== "setup" || row.ways.includes(own))) return own;
+  if (row.ways.includes("fails")) return "fails";
+  if (row.ways.includes("ask") && !row.skip) return "ask";
+  const all = page.monstersRoll;
+  if (all && row.ways.includes(all) && (all === "type" || rollsForAll(page, row))) return all;
+  return row.skip ? "type" : row.ways[0]!;
+}
+
+/** Whether the server can roll a row as the choice for all says: its bonus is known or typed, or no creature of the list has one (rows.ts listRows). */
+function rollsForAll(page: Page, row: RowBase): boolean {
+  return rowBonus(row, page.states[row.holder] ?? {}) !== null || !listRows(page.rows).some((r) => r.bonus !== null);
+}
+
+/**
+ * "Monsters roll", pressed, also on the way it already has: every monster
+ * follows it from now on, those that join later too, so the ways picked one
+ * by one are taken back. A creature a player plays is no monster and keeps
+ * its own. So does one with no stat block that the DM set to the server
+ * already, which without a typed bonus would go back to Type.
+ */
+export function chooseForAll(page: Page, way: ListWay): Page {
+  const rows = new Map(page.rows.map((r) => [r.holder, r]));
+  const states = Object.fromEntries(
+    Object.entries(page.states).map(([holder, held]) => {
+      const row = rows.get(holder);
+      if (row?.ways.includes("ask") || (row?.bonus === null && held.way === "server" && way === "server")) return [holder, held];
+      const { way: _own, ...rest } = held;
+      return [holder, rest];
+    }),
+  );
+  return { ...page, monstersRoll: way, states };
 }
 
 /** Every row's result now. */
@@ -247,10 +294,8 @@ export function results(page: Page): Map<string, Mark | null> {
   return out;
 }
 
-const withState = (page: Page, holder: string, patch: Partial<RowState>, row?: RowBase): Page => {
-  const base = page.states[holder] ?? (row ? stateOf(page, row) : { way: "type" as Way });
-  return { ...page, states: { ...page.states, [holder]: { ...base, ...patch } } };
-};
+/** Adds to what the page keeps of a row, and to nothing that is worked out (rows.ts HeldRow). */
+export const withState = (page: Page, holder: string, patch: Partial<HeldRow>): Page => ({ ...page, states: { ...page.states, [holder]: { ...page.states[holder], ...patch } } });
 
 function rowOf(page: Page, holder: string): RowBase | undefined {
   return page.rows.find((r) => r.holder === holder);
@@ -287,7 +332,10 @@ export type ServerRoll = { holder: string; target: ActorTarget; bonus: number; s
 export function roll(page: Page, input: { rows: RowBase[]; server: readonly ServerRoll[]; tag: string; requestIds: () => string; openRequests: number; taken: readonly AdvantageSource[]; at: string; override?: RollModeOverride }): Step {
   if (page.phase !== "setup") return { page, send: [] };
   const { rollNow: _now, ...rest } = page;
-  let next: Page = { ...rest, rows: input.rows, phase: "rolled", rolledAt: input.at };
+  const read: Page = { ...rest, rows: input.rows };
+  // The rows freeze with their ways, so nothing that is worked out in setup turns them once they rolled.
+  const states = { ...page.states, ...Object.fromEntries(input.rows.map((r) => [r.holder, { ...page.states[r.holder], way: stateOf(read, r).way }])) };
+  let next: Page = { ...read, states, phase: "rolled", rolledAt: input.at };
   if (page.test.kind === "none") return { page: next, send: [] };
   const envelopePage = invocationPage(page, input.override);
   const test = page.test;
@@ -307,7 +355,7 @@ export function roll(page: Page, input: { rows: RowBase[]; server: readonly Serv
     const rolls = serverRows.map((s): PanelRoll => asSave({ formula: withExtra(d20Formula(s.bonus), s.extra), label, creature: s.target, sources: overrideRollSources(s.sources, input.taken, input.override) }, d20));
     send.push({ kind: "dice", tag: input.tag, rolls, ...diceEnvelope(envelopePage) });
     next = { ...next, rolls: [...next.rolls, { tag: input.tag, holders: serverRows.map((s) => s.holder), state: "sending" }] };
-    for (const s of serverRows) next = withState(next, s.holder, { batch: { tag: input.tag, part: 0 } }, rowOf(next, s.holder));
+    for (const s of serverRows) next = withState(next, s.holder, { batch: { tag: input.tag, part: 0 } });
   }
   for (let i = 0; i < asked.length; i += LIMITS.rollTargets) {
     const chunk = asked.slice(i, i + LIMITS.rollTargets);
@@ -328,7 +376,7 @@ export function roll(page: Page, input: { rows: RowBase[]; server: readonly Serv
     if (!made.ok) return { page, send: [], error: made.error };
     send.push({ kind: "op", op: { ...made.op, reason: "savePage" } });
     next = { ...next, requests: [...next.requests, { rollId, holders: chunk.map((r) => r.holder), state: "sending" }] };
-    for (const r of chunk) next = withState(next, r.holder, { asked: { rollId, ...(page.dc !== null ? { dc: page.dc } : {}) } }, r);
+    for (const r of chunk) next = withState(next, r.holder, { asked: { rollId, ...(page.dc !== null ? { dc: page.dc } : {}) } });
   }
   return { page: next, send };
 }
@@ -413,11 +461,11 @@ export function rollSettled(page: Page, tag: string, settled: { state: "committe
     const row = rowOf(next, holder);
     if (!row || next.states[holder]?.batch?.tag !== tag) continue;
     const hit = found.get(key(row.target)) ?? (row.askRef ? found.get(key(row.askRef)) : undefined);
-    if (hit) next = withState(next, holder, { rolled: hit, status: undefined, says: undefined }, row);
-    else if (settled.state === "unknown") next = withState(next, holder, { status: "unknown", says: "This may have happened. Check Chat." }, row);
+    if (hit) next = withState(next, holder, { rolled: hit, status: undefined, says: undefined });
+    else if (settled.state === "unknown") next = withState(next, holder, { status: "unknown", says: "This may have happened. Check Chat." });
     else {
       const says = settled.state === "refused" ? settled.says : (settled.refused ?? "Not rolled.");
-      next = withState(next, holder, { status: "notRolled", says: `Not rolled: ${says}` }, row);
+      next = withState(next, holder, { status: "notRolled", says: `Not rolled: ${says}` });
     }
   }
   return next;
@@ -520,28 +568,27 @@ export function waitingTags(page: Page): string[] {
 
 export function mark(page: Page, holder: string, value: Mark | null): Page {
   if (page.phase === "applying" || page.phase === "applied") return page;
-  const s = page.states[holder] ?? (rowOf(page, holder) ? stateOf(page, rowOf(page, holder)!) : undefined);
-  if (!s) return page;
-  const { mark: _mark, ...rest } = s;
-  return { ...page, states: { ...page.states, [holder]: value ? { ...rest, mark: value } : rest } };
+  const row = rowOf(page, holder);
+  const s = page.states[holder];
+  if (!row && !s) return page;
+  const { mark: _mark, ...rest } = s ?? {};
+  return { ...page, states: { ...page.states, [holder]: value ? { ...rest, mark: value } : row?.skip ? { ...rest, mark: null } : rest } };
 }
 
 export function typeTotal(page: Page, holder: string, total: number | null): Page {
   if (page.phase === "applying" || page.phase === "applied") return page;
-  const row = rowOf(page, holder);
-  const s = page.states[holder] ?? (row ? stateOf(page, row) : undefined);
-  if (!s) return page;
-  const { typed: _typed, ...rest } = s;
+  const s = page.states[holder];
+  if (!s && !rowOf(page, holder)) return page;
+  const { typed: _typed, ...rest } = s ?? {};
   return { ...page, states: { ...page.states, [holder]: total === null ? rest : { ...rest, typed: total } } };
 }
 
 /** A row's damage as the DM types it (5.4), which wins over what the outcome works out. Null goes back to the worked-out amount. */
 export function setAmount(page: Page, holder: string, amount: number | string | null): Page {
   if (page.phase === "applying" || page.phase === "applied") return page;
-  const row = rowOf(page, holder);
-  const s = page.states[holder] ?? (row ? stateOf(page, row) : undefined);
-  if (!s) return page;
-  const { amount: _amount, ...rest } = s;
+  const s = page.states[holder];
+  if (!s && !rowOf(page, holder)) return page;
+  const { amount: _amount, ...rest } = s ?? {};
   return { ...page, states: { ...page.states, [holder]: amount === null || (typeof amount === "string" && amount.trim() === "") ? rest : { ...rest, amount } } };
 }
 
@@ -776,7 +823,7 @@ export function markGone(page: Page, held: boolean, present: (row: RowBase) => b
     const gone = !present(row);
     const s = next.states[row.holder];
     if ((s?.gone ?? false) === gone) continue;
-    next = withState(next, row.holder, { gone }, row);
+    next = withState(next, row.holder, { gone });
   }
   return next;
 }

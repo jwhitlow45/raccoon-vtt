@@ -10,12 +10,11 @@ import type { SavePageAskFields } from "#shared/saveOutcomeContract.ts";
 import { askOp, targetKey, targetRef } from "../../rolls/logic.ts";
 import { asSave, withExtra } from "../options.ts";
 import { overrideRollSources, rollModeTo, type RollModeOverride } from "../rollMode.ts";
-import { byCreature, type Page, type ServerRoll, type Step } from "./chain.ts";
+import { byCreature, stateOf, type Page, type ServerRoll, type Step } from "./chain.ts";
 import { d20Of, type RowBase, type RowState } from "./rows.ts";
 
 type RequestRef = Page["requests"][number] & { selected?: string[]; replaces?: string[]; dc?: number };
 
-const stateOf = (page: Page, row: RowBase): RowState => page.states[row.holder] ?? { way: row.ways[0] ?? "type" };
 const answered = (target: RollTarget) => target.total !== undefined || target.result !== undefined || target.mark !== undefined || target.noRoll === true;
 const editable = (page: Page) => page.phase === "rolled" && page.test.kind !== "none" && page.apply !== "sending" && page.apply !== "unknown" && page.apply !== "taken";
 

@@ -21,6 +21,9 @@ export type GroupTest = { kind: "save"; ability: AbilityKey } | { kind: "check";
 /** How a row rolls, in the order a row takes the first that fits. */
 export type Way = "fails" | "ask" | "server" | "type";
 
+/** What the one choice over the list, "Monsters roll", may say. */
+export type ListWay = Extract<Way, "server" | "type">;
+
 export type Mark = "fail" | "pass" | "skip";
 
 /** What a row knows before its roll. */
@@ -145,6 +148,16 @@ export type RowState = {
 };
 
 /**
+ * What the page keeps of a row: only what the DM did to it and what came of
+ * its roll, never what is worked out from the creature, the test and the
+ * choice for all. So a later change of those always counts, whichever came
+ * first. `way` is the one picked in the row's own dots, and every row's
+ * once the roll freezes them. `mark` null is a Skip the DM took off a row
+ * that starts with it.
+ */
+export type HeldRow = Omit<RowState, "way" | "mark"> & { way?: Way; mark?: Mark | null };
+
+/**
  * A row's result (5.3): the DM's mark on this page, then for an asked row
  * doc 4's `resultOf` over the answer against the page's DC (the live card's
  * mark, the condition's fail on a rolled answer, a fail without rolling,
@@ -174,8 +187,9 @@ export function rowTotal(state: RowState): number | undefined {
  * The rows that the one choice over the list, "Monsters roll", answers for:
  * those nobody is asked for and no condition fails, which a DM rolls all by
  * the server or all by hand. One with no stat block needs a bonus typed
- * before the server's roll of it means anything, so beside others it keeps
- * its own way, and only a list of nothing else is chosen for as one.
+ * before the server's roll of it means anything (chain.ts rollsForAll), so
+ * beside others it says its own way, and only a list of nothing else is
+ * answered for as one.
  */
 export function listRows(rows: readonly RowBase[]): RowBase[] {
   const own = rows.filter((r) => r.ways.includes("server") && !r.ways.includes("ask") && !r.ways.includes("fails"));
@@ -183,11 +197,16 @@ export function listRows(rows: readonly RowBase[]): RowBase[] {
   return known.length > 0 ? known : own;
 }
 
-/** What the choice over the list shows: the way most of its rows have, so one creature's own way never turns it. A creature that takes no part has no say while any other does. */
-export function listWay(states: readonly RowState[]): Way {
-  const voters = states.some((s) => s.mark !== "skip") ? states.filter((s) => s.mark !== "skip") : states;
-  const typed = voters.filter((s) => s.way === "type").length;
-  return typed * 2 > voters.length ? "type" : "server";
+/**
+ * What the choice over the list shows: what the DM pressed, else the usual
+ * way of the rows it answers for, so one creature's own way never turns it.
+ * Null while nothing was pressed and no row's bonus is known yet, since a
+ * goblin whose stat block is still loading reads as one with none.
+ */
+export function listWay(chosen: ListWay | undefined, listed: readonly RowBase[], loading: boolean): ListWay | null {
+  if (chosen) return chosen;
+  if (listed.some((r) => r.bonus !== null && !r.skip)) return "server";
+  return loading ? null : "type";
 }
 
 /** The setup's count of its rows: "1 creature", "3 creatures". */

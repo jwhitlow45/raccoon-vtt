@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { HARD } from "#shared/limits.ts";
 import { FALL_RIDERS_MOST } from "#shared/model.ts";
 import type { SaveOutcomeLedger, SaveOutcomeRecord } from "#shared/saveOutcomeContract.ts";
-import { castSeen, closeSettled, closeTheAsk, newPage, setDc, type Page } from "./chain.ts";
+import { castSeen, closeSettled, closeTheAsk, newPage, setDc, type Page, stateOf } from "./chain.ts";
 import { castAsk } from "#shared/testutil.ts";
 import { rowResult } from "./rows.ts";
 import { draftOf, reconcileSave, prepareSave, resumeSaveEdits, sessionOfDraft, noticeWords, OUTCOME_APPLIED, OUTCOME_UNDONE, OUTCOME_RESTORED, OUTCOME_UNAVAILABLE, type SaveHistory } from "./reopen.ts";
@@ -45,8 +45,8 @@ test("whole Undo restores exact choices and DC rejudges totals while explicit ma
   assert.equal(undone.page.requests[0]?.state, "closed");
   assert.deepEqual(undone.page.damage?.amounts, [9]);
   const edited = setDc(undone.page, 12);
-  assert.equal(rowResult(edited.rows[0]!, edited.states["token:t1"]!, edited.test, edited.dc), "pass");
-  assert.equal(rowResult(edited.rows[1]!, edited.states["token:t2"]!, edited.test, 40), "pass");
+  assert.equal(rowResult(edited.rows[0]!, stateOf(edited, edited.rows[0]!), edited.test, edited.dc), "pass");
+  assert.equal(rowResult(edited.rows[1]!, stateOf(edited, edited.rows[1]!), edited.test, 40), "pass");
   assert.equal("send" in undone, false, "reconciliation has no command channel");
 });
 
