@@ -47,7 +47,7 @@ When a player answers for the mover, the DM has no turn card, so each DM device 
 
 - Only on the active creature's own turn in a started fight, for that creature and a controlled mount sharing the turn, where the path is tracked today. Moves on other turns (a Reaction, a readied move, a Legendary Action) can provoke too, but no path is tracked for them, so FEATURES.md says the notices cover the creature's own turn only (D-261128-052).
 - Players who do not answer for the mover never get it, and nor does a table display.
-- **Room settings, Combat**, last row: **Opportunity Attack notices**, on by default. Help: "Tell the DM and the mover when a creature's move in a fight leaves an enemy's reach. Nothing rolls, and no move is stopped." Off, no device shows anything.
+- **Room settings, Combat**, last row: **Opportunity Attack notices**, on by default. Help: "Tells you and the mover when a move in a fight leaves an enemy's reach." Off, no device shows anything.
 - **This device, Features**: a part **Opportunity Attacks** in Tools, after Traps, for both roles, kept by Simple. Help: "A note when your move leaves an enemy's reach." for players, "A note when a move leaves an enemy's reach." for the DM. Hidden, this device shows no drag line, rings, card block or toast. The room switch stays in Room settings, since it is the room's rule (D-261128-063).
 
 ### Phones, tablets, computers

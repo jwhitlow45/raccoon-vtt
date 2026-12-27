@@ -15,6 +15,14 @@ describe("settings form", () => {
     assert.deepEqual(keys, [...(Object.keys(DEFAULT_SETTINGS) as (keyof RoomSettings)[]), ...optional].sort());
   });
 
+  test("a switch's help is short enough for two lines in the side panel, and leaves its default to the guide", () => {
+    for (const field of allFields()) {
+      if (field.kind !== "toggle") continue;
+      assert.ok(field.help.length <= 85, `${field.key}: ${field.help.length} characters`);
+      assert.doesNotMatch(field.help, /by default/i, field.key);
+    }
+  });
+
   test("New scenes comes last, with Players see on new scenes, and As before only while a room never set it (docs/design/design-v1-map-discovery.md 8.2)", () => {
     const group = SETTING_GROUPS.at(-1)!;
     assert.equal(group.heading, "New scenes");
@@ -59,7 +67,7 @@ describe("settings form", () => {
     const field = allFields().find((f) => f.key === "healRevives")!;
     assert.equal(field.kind, "toggle");
     assert.equal(field.label, "Healing brings back the dead");
-    assert.match(field.help, /only the DM's Revive/);
+    assert.match(field.help, /only your Revive/);
     const { healRevives: _absent, ...older } = DEFAULT_SETTINGS;
     assert.equal(toggleOn(older as RoomSettings, "healRevives"), true, "a room from before the setting");
     assert.equal(toggleOn({ ...DEFAULT_SETTINGS, healRevives: false }, "healRevives"), false);
@@ -131,7 +139,7 @@ describe("settings form", () => {
     assert.equal(field.key, "opportunityNotices");
     assert.equal(field.kind, "toggle");
     assert.equal(field.label, "Opportunity Attack notices");
-    assert.equal(field.help, "Tell the DM and the mover when a creature's move in a fight leaves an enemy's reach. Nothing rolls, and no move is stopped.");
+    assert.equal(field.help, "Tells you and the mover when a move in a fight leaves an enemy's reach.");
     assert.equal(toggleOn(DEFAULT_SETTINGS, "opportunityNotices"), true, "absent reads on");
     assert.equal(toggleOn({ ...DEFAULT_SETTINGS, opportunityNotices: false }, "opportunityNotices"), false);
     assert.equal(toggleOn({ ...DEFAULT_SETTINGS, opportunityNotices: true }, "opportunityNotices"), true);

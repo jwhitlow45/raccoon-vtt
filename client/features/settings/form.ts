@@ -12,7 +12,10 @@ import { IMAGE_STEPS_DOWN, PLAYERS_SEE } from "../vision/playersSeeRules.ts";
 
 /**
  * The room settings form (design section 6, RoomSettings), as data: which
- * control each setting gets, its plain label and a short explanation. The
+ * control each setting gets, its plain label and a short explanation. A
+ * switch's explanation holds two lines in the side panel, since all of them
+ * stand open under each other. What more there is to know, the default too,
+ * stands in the DM guide ("Room settings for fights and maps"). The
  * panel renders whatever is listed here, and the tests check that every
  * setting appears exactly once, so a setting added to the model cannot be
  * forgotten in the form without a failing test.
@@ -76,31 +79,31 @@ export const SETTING_GROUPS: SettingGroup[] = [
         kind: "toggle",
         key: "playersCreateCharacters",
         label: "Players can create their own characters",
-        help: `Each player may make up to ${LIMITS.charactersPerPlayer} characters of their own and place their tokens on the players' scene. You can still edit, take over or delete them. On by default in new rooms.`,
+        help: `Each may make up to ${LIMITS.charactersPerPlayer} and place their tokens. You can still edit or delete them.`,
       },
       {
         kind: "toggle",
         key: "playersApplyDamage",
         label: "Players can apply damage and healing",
-        help: "Players may deal damage to or heal any creature they can see. Off by default.",
+        help: "Players may damage or heal any creature they can see.",
       },
       {
         kind: "toggle",
         key: "playersTypeTotals",
         label: "Players may type their roll totals",
-        help: "Players may answer a roll you ask for, or set their Initiative, with a total they rolled at the table. Off, they press Roll and the app rolls for them. On by default.",
+        help: "For rolls you ask for and their own Initiative. Off, the app rolls for them.",
       },
       {
         kind: "toggle",
         key: "pcHpVisibleToParty",
         label: "Players see the party's HP",
-        help: "Every player sees the exact HP of the other player characters. Off shows them only Healthy, Bloodied or Dying.",
+        help: "The exact numbers. Off shows them only Healthy, Bloodied or Dying.",
       },
       {
         kind: "toggle",
         key: "playersSeeAoeOfOthers",
         label: "Players see each other's areas",
-        help: "Players see the areas of effect other players place. Off hides them. The DM's areas follow their own visibility.",
+        help: "The areas of effect other players place. Areas you hide stay hidden either way.",
       },
     ],
   },
@@ -111,31 +114,31 @@ export const SETTING_GROUPS: SettingGroup[] = [
         kind: "toggle",
         key: "monstersDieAtZero",
         label: "Monsters die at 0 HP",
-        help: "Off makes monsters and NPCs fall Unconscious and make Death Saving Throws at 0 HP, like player characters.",
+        help: "Off, monsters and NPCs fall Unconscious and make Death Saving Throws.",
       },
       {
         kind: "toggle",
         key: "healRevives",
         label: "Healing brings back the dead",
-        help: "Healing a dead creature, or setting its HP above 0, brings it back with that HP. Off follows the rules as written: healing does nothing to the dead, and only the DM's Revive brings a creature back.",
+        help: "Off follows the rules: only your Revive brings a creature back.",
       },
       {
         kind: "toggle",
         key: "skipDefeated",
         label: "Skip defeated creatures",
-        help: "Next turn passes over dead creatures in the Initiative order, player characters included.",
+        help: "Next turn passes over dead creatures, player characters included.",
       },
       {
         kind: "toggle",
         key: "monsterInitScore",
         label: "Use Initiative scores for monsters",
-        help: "Monsters added to combat get their fixed Initiative score (10 + Dexterity modifier) instead of a typed roll. You can still change it.",
+        help: "10 + Dexterity modifier in place of a typed roll. You can still change it.",
       },
       {
         kind: "toggle",
         key: "revealHiddenOnTurn",
         label: "Reveal hidden combatants on their turn",
-        help: "A hidden creature is revealed when its first turn comes. Players then see it as they see any creature: out of the fog, and in the party's sight when the scene has party vision.",
+        help: "At their first turn, unless fog or the party's sight keeps them from view.",
       },
       {
         kind: "choice",
@@ -175,7 +178,7 @@ export const SETTING_GROUPS: SettingGroup[] = [
         kind: "toggle",
         key: "opportunityNotices",
         label: "Opportunity Attack notices",
-        help: "Tell the DM and the mover when a creature's move in a fight leaves an enemy's reach. Nothing rolls, and no move is stopped.",
+        help: "Tells you and the mover when a move in a fight leaves an enemy's reach.",
       },
     ],
   },
