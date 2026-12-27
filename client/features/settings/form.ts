@@ -138,7 +138,7 @@ export const SETTING_GROUPS: SettingGroup[] = [
         kind: "toggle",
         key: "revealHiddenOnTurn",
         label: "Reveal hidden combatants on their turn",
-        help: "At their first turn, unless fog or the party's sight keeps them from view.",
+        help: "They stop being hidden at their first turn. Fog and the party's sight still apply.",
       },
       {
         kind: "choice",
