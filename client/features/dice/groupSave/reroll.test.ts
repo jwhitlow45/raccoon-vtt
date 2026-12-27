@@ -346,6 +346,9 @@ describe("an ask of creatures whose tokens went since (US-12)", () => {
       next = read(next, after);
       assert.equal(next.states[ROOK]!.answer?.total, 17);
     }
+    // One snapshot, as after a lost connection, can bring the replacement and its answer together (US-13).
+    const both = apply(apply(state, op, DM, 9), { t: "roll.answer", rollId: "fresh", target: { tokenId: "r2" }, total: 17, tag: "a" }, { memberId: "p1", role: "player" }, 10);
+    assert.equal(read(step.page, both).states[ROOK]!.answer?.total, 17);
     // Refused, the row still goes by the ask that stands.
     const back = settleAskAgain(step.page, "fresh", { ok: false, message: "This request changed. Try again." });
     assert.deepEqual(rook(back).askRef, { tokenId: "r1" });

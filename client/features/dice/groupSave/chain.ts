@@ -483,7 +483,8 @@ export function syncRequests(page: Page, rolls: Readonly<Record<string, RollRequ
     if (!live) continue;
     if (request.state === "sending") next = askAnswered(next, request.rollId, { ok: true });
     for (const holder of request.holders) {
-      const row = rowOf(page, holder);
+      // Read from `next`: a replacement taken just above can have turned the row to the target it named (US-13).
+      const row = rowOf(next, holder);
       if (!row?.askRef) continue;
       const target = live.targets.find((t) => key(t) === key(row.askRef as { tokenId?: string; characterId?: string }));
       const s = next.states[holder];
