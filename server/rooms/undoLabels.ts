@@ -214,6 +214,10 @@ export function describeOp(op: ClientOp, before: RoomState, viewer?: Viewer, aft
       if (targets.length === 0 && op.trap) return `settling ${op.label ?? "a trap"}`;
       return op.label ? `applying ${op.label} to ${who}` : `applying a group save to ${who}`;
     }
+    case "actor.checkPass": {
+      const about = before.log.find((line) => line.id === op.check)?.data;
+      return about?.type === "concentration" ? `passing ${possessive(target(about as ActorTarget))} Concentration save` : "passing a Concentration save";
+    }
     case "actor.saveDue":
       return op.state === "resolved" ? `accepting a failed save for ${target(op.target)}` : `dismissing a save for ${target(op.target)}`;
     case "actor.use":

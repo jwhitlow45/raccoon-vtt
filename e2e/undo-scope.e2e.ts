@@ -684,6 +684,54 @@ describe("undo-scope batch A", { timeout: 300_000 }, () => {
     assert.equal(await owner().page.getByText(/another concentration/).count(), 0, "and the page says nothing of the one it kept");
   });
 
+  test("undo-scope-9-settled: a Concentration save passed on one DM device goes from the others, a later answer is refused, and the save follows whoever has the creature", async () => {
+    const target = { tokenId: ids.goblin };
+    const hex = uuidv7();
+    await coWire.apply({ t: "actor.effect.add", target, effect: { id: hex, key: "concentrating", spell: "Hex" } });
+    await dmWire.apply({ t: "actor.hp", target, change: { kind: "damage", amount: 1 } });
+    await settle();
+    const saves = (client: (typeof clients)[number]) => client.page.locator('[data-alert="concentration"]');
+    const asked = async (why: string, ...by: typeof clients) => {
+      for (const client of [dm(), second(), co(), owner(), other()]) await waitFor(`${why}: ${client.watch.label}`, async () => (await saves(client).count()) === (by.includes(client) ? 1 : 0));
+    };
+    await asked("every DM device asks", dm(), second(), co());
+
+    // The co-DM's page is offline as the save passes elsewhere, and answers it too.
+    const connected = co().page.getByRole("status", { name: "Connected" });
+    co().console.allow = [/ERR_INTERNET_DISCONNECTED/];
+    await co().context.setOffline(true);
+    try {
+      await waitFor("the co-DM's page is offline", async () => (await connected.count()) === 0);
+      await saves(dm()).getByRole("button", { name: "Passed" }).click();
+      await asked("the DM's other device is done with it", co());
+      await saves(co()).getByRole("button", { name: "Failed" }).click();
+    } finally {
+      await co().context.setOffline(false);
+    }
+    await co().page.getByText("Not saved. That save already passed.", { exact: true }).first().waitFor({ timeout: 30_000 });
+    co().console.allow = [];
+    await asked("no device asks");
+    await shots.take(co().page, "undo-scope-concentration-already-passed");
+    // The DM's page may be on another scene by now, where its copy lacks the goblin.
+    const holds = () => (co().watch.state!.tokens[ids.goblin]!.actor as { inline: { effects: { id: string }[] } }).inline.effects.some((effect) => effect.id === hex);
+    assert.ok(holds(), "the late Failed ends nothing");
+    await settle();
+    await clickPlay("undo");
+    await asked("Undo of Passed asks again", dm(), second(), co());
+    await clickPlay("redo");
+    await asked("Redo settles it again");
+    await clickPlay("undo");
+
+    const give = (ownerIds: string[]) => coWire.apply({ t: "token.update", tokenId: ids.goblin, patch: { ownerIds } });
+    await give([ownId]);
+    await asked("the player who has it now is asked", owner());
+    await give([]);
+    await asked("taken back, the DMs are", dm(), second(), co());
+    await saves(co()).getByRole("button", { name: "Failed" }).click();
+    await asked("Failed settles it for all");
+    await waitFor("and ends the concentration", () => !holds());
+  });
+
   test("undo-scope-console: no unexpected browser errors", () => {
     for (const client of clients) assert.deepEqual(client.console.errors, [], client.watch.label);
   });

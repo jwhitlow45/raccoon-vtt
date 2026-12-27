@@ -4,7 +4,7 @@ import type { DiceOp } from "#shared/dice/resolve.ts";
 import { FAR_TREATMENT } from "#shared/farLine.ts";
 import { keys, readEntity, type EntityKey } from "#shared/keys.ts";
 import { BOOKKEEPING_RESERVE, FAR, LIMITS, ROOM_FULL, serializedBytes } from "#shared/limits.ts";
-import type { DurationAnchor, Effect, EncounterSnapshot, LogEntry, RoomState, Token, Viewer } from "#shared/model.ts";
+import type { CheckMarks, DurationAnchor, Effect, EncounterSnapshot, LogEntry, RoomState, Token, Viewer } from "#shared/model.ts";
 import { canApply } from "#shared/permissions.ts";
 import type { Op, OpType } from "#shared/protocol.ts";
 import { projectState, seatView, stableStringify } from "#shared/project.ts";
@@ -593,20 +593,24 @@ describe("LP44-PRIV-1: a player's own op writes nothing into their stepped part"
     assert.deepEqual(exactCopies(hidden.state, "p1").get(keys.log(line)), exactCopies(hp.state, "p1").get(keys.log(line)));
   });
 
-  for (const own of [false, true]) test(`an Undo's mark on the lines of ${own ? "P1's own creature" : "a creature whose HP P1 does not read"} moves nothing in P1's stepped part`, () => {
+  for (const own of [false, true]) test(`an Undo's marks and a passed check's on the lines of ${own ? "P1's own creature" : "a creature whose HP P1 does not read"} move nothing in P1's stepped part`, () => {
     const state = table();
-    state.tokens.gob = token("gob", { x: 5, y: 5, hpVisibility: "label", ownerIds: own ? ["p1"] : [], actor: { inline: actor({ effects: [effect("conc", { key: "concentrating" })] }) } });
+    state.tokens.gob = token("gob", { x: 5, y: 5, hpVisibility: "label", ownerIds: own ? ["p1"] : [], actor: { inline: actor({ effects: ["a", "b"].map((c) => effect(c.repeat(64), { key: "concentrating" })) }) } });
     const hit = applyOp(state, { t: "actor.hp", target: { tokenId: "gob" }, change: { kind: "damage", amount: 3 } } as Op, DM, env(1_970_000));
     assert.ok(hit.ok, hit.ok ? "" : hit.message);
     const lines = hit.state.log.slice(state.log.length);
     assert.deepEqual(lines.map((line) => line.data?.type), ["hp", "concentration"]);
     for (const line of lines) {
-      const marked = line.data!.type === "concentration" ? withCheck(line, { ...line.parts!.check, undone: true }) : ({ ...line, data: { ...line.data!, undone: true } } as LogEntry);
-      const undone: RoomState = { ...hit.state, log: hit.state.log.map((l) => (l === line ? marked : l)) };
-      assert.deepEqual(steppedParts(undone), steppedParts(hit.state), line.data!.type);
-      // Only a reader of the HP is told, in the bytes their own copy says it with.
-      const told = own && line.data!.type === "concentration" ? serializedBytes({ gone: true }) - 1 : 0;
-      assert.equal(exactCopies(undone, "p1").get(keys.log(line.id))!.shown, exactCopies(hit.state, "p1").get(keys.log(line.id))!.shown + told, line.data!.type);
+      const check = line.data!.type === "concentration";
+      // The last is the most a check ever holds.
+      const marks: CheckMarks[] = [{ undone: true }, { passed: { op: 2 } }, { undone: true, passed: { op: Number.MAX_SAFE_INTEGER, undone: true } }];
+      for (const marked of check ? marks.map((mark) => withCheck(line, { ...line.parts!.check, ...mark })) : [{ ...line, data: { ...line.data!, undone: true } } as LogEntry]) {
+        const after: RoomState = { ...hit.state, log: hit.state.log.map((l) => (l === line ? marked : l)) };
+        assert.deepEqual(steppedParts(after), steppedParts(hit.state), line.data!.type);
+        // Only a reader of the HP, or for a pass the creature's player, is told, in the bytes their own copy says it with.
+        const told = own && check ? serializedBytes({ gone: true }) - 1 : 0;
+        assert.equal(exactCopies(after, "p1").get(keys.log(line.id))!.shown, exactCopies(hit.state, "p1").get(keys.log(line.id))!.shown + told, line.data!.type);
+      }
     }
   });
 

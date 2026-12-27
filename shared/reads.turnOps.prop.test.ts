@@ -55,6 +55,7 @@ const MADE: Partial<Record<Op["t"], (r: () => number, state: RoomState) => Op>> 
   "actor.deathSave": (r, state) => ({ t: "actor.deathSave", target: anyTarget(r, state), ok: int(r, 0, 3), fail: int(r, 0, 3) }),
   "actor.effect.update": (r, state) => ({ t: "actor.effect.update", target: anyTarget(r, state), effectId: "e0", patch: { label: "moved" } }),
   "actor.effect.remove": (r, state) => ({ t: "actor.effect.remove", target: anyTarget(r, state), effectId: pick(r, ["e0", "e1"]) }),
+  "actor.checkPass": (r, state) => ({ t: "actor.checkPass", check: pick(r, [...state.log.map((entry) => entry.id), "1:0"]) }),
   "actor.saveDue": (r, state) => ({ t: "actor.saveDue", target: anyTarget(r, state), effectId: "e0", due: `${int(r, 1, 9)}:0`, state: pick(r, ["resolved", "dismissed"] as const) }),
   "actor.prompt": (r, state) => {
     const target = anyTarget(r, state);

@@ -15,7 +15,6 @@ import { asSave, d20Roll, presetLine, signedText, testLabel } from "../dice/opti
 import type { PanelRoll } from "../dice/useDicePanel.ts";
 import { d20Text } from "../rolls/card.ts";
 import { askOp, targetRef, type AskCheck } from "../rolls/logic.ts";
-import type { OpAnswer } from "../../state/types.ts";
 import { entryName } from "./logic.ts";
 import type { Labels } from "../../lib/labels.ts";
 
@@ -451,14 +450,9 @@ export function endConcentrationOps(target: ActorTarget, effects: readonly Pick<
   return effects.filter((e) => e.key === "concentrating").map((e) => ({ t: "actor.effect.remove", target, effectId: e.id, check }));
 }
 
-/** Counts the answers to one tap's ops, and tells `done` after the last whether the room took none of them. One it took is an answer given, whatever it refused beside it. */
-export function answersOf(count: number, done: (allRefused: boolean) => void): (answer: OpAnswer) => void {
-  let left = count;
-  let refused = 0;
-  return (answer) => {
-    if (answer === "refused") refused++;
-    if (--left === 0) done(refused === count);
-  };
+/** Tells the room that a concentration check passed, so every device that asks it stops. */
+export function passConcentrationOp(check: string): ClientOp {
+  return { t: "actor.checkPass", check };
 }
 
 /** Use Legendary Resistance on a concentration save: one `actor.outcome` that only spends the use, so concentration holds. */

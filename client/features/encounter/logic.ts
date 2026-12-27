@@ -1,4 +1,5 @@
 import type { Effect, Encounter, InitEntry, LogEntry, OrderReveal, RoomState, Token } from "#shared/model.ts";
+import { checkPassed } from "#shared/logRings.ts";
 import type { ActorTarget, ClientOp, EntryInput } from "#shared/protocol.ts";
 import { MAX_ENTRIES_PER_OP } from "#shared/protocol.ts";
 import { anyPlayer, playersToken, rollsInitiative, tokenOpenness } from "#shared/players.ts";
@@ -763,9 +764,9 @@ export function concentrationCheck(entry: LogEntry): ConcentrationPrompt | null 
   return about ? { logId: entry.id, about, ...(data.dc !== undefined ? { dc: data.dc } : {}), ...(data.asks !== undefined ? { asks: data.asks } : {}) } : null;
 }
 
-/** The check a line asks for while it stands. */
+/** The check a line asks for while it stands and nobody answered it. This page's own Passed counts before the room answers. */
 export function concentrationPrompt(entry: LogEntry): ConcentrationPrompt | null {
-  return entry.data?.type === "concentration" && entry.data.gone ? null : concentrationCheck(entry);
+  return (entry.data?.type === "concentration" && entry.data.gone) || checkPassed(entry.parts?.check) ? null : concentrationCheck(entry);
 }
 
 /**
@@ -781,19 +782,20 @@ export function answersPrompt(view: AnswerView, you: { memberId: string; role: "
 }
 
 /**
- * The checks of `held`, by their lines, that are still to answer. The line
+ * The checks of `held`, by their lines, that are still to answer and asked
+ * of this viewer, who may have got the creature, or lost it, since. The line
  * says whether its check stands (shared/project.ts checkStands), and the
  * creature in this device's copy may have lost its concentration a moment
  * before the room answers. A check whose line is not in the log goes with it.
  */
-export function openChecks(held: readonly string[], view: TrackerView, log: readonly LogEntry[], role: "dm" | "player"): ConcentrationPrompt[] {
+export function openChecks(held: readonly string[], view: AnswerView, log: readonly LogEntry[], you: { memberId: string; role: "dm" | "player" }): ConcentrationPrompt[] {
   if (held.length === 0) return [];
   return log.flatMap((entry) => {
     const prompt = held.includes(entry.id) ? concentrationPrompt(entry) : null;
-    if (!prompt) return [];
+    if (!prompt || !answersPrompt(view, you, prompt)) return [];
     const actor = entryActor(view, lineTarget(view, prompt.about));
     // The DM's copy lacks the creatures of other scenes.
-    return (actor ? isConcentrating(actor) : role === "dm") ? prompt : [];
+    return (actor ? isConcentrating(actor) : you.role === "dm") ? prompt : [];
   });
 }
 

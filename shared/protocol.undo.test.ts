@@ -64,6 +64,7 @@ describe("scoped history protocol wiring", () => {
     const restore = { t: "sys.restore", entries: [{ key: "token:t1", value: null, expectRev: null }], from: "undo", scope: "setup", correction: { label: "changing a sheet" }, deps: true };
     assert.equal(opSchema.safeParse(restore).success, true);
     assert.equal(opSchema.safeParse({ ...restore, entries: [] }).success, false);
+    assert.equal(opSchema.safeParse({ ...restore, entries: [], ops: [12] }).success, true, "one that takes back a passed concentration check names its op alone");
   });
 
   test("players cannot select Setup or Discard, while ordinary Play remains permitted", () => {

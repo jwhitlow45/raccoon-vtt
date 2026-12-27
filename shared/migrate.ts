@@ -12,7 +12,7 @@ import { ownEntry } from "./records.ts";
  * no old ops at all. The op pipeline is here for the crash case.
  */
 export const SNAPSHOT_VERSION = 55;
-export const OP_VERSION = 77;
+export const OP_VERSION = 78;
 
 export type MigrationStep = {
   from: number;
@@ -1714,6 +1714,17 @@ export const opMigrations: MigrationStep[] = [
     to: 77,
     apply: (op) => op,
   },
+  {
+    // A passed concentration check is an op (CHECK_PASS_OP_VERSION), `actor.checkPass`, which an older schema refuses, and
+    // so is what it leaves on the check's line (CheckMarks `passed`), as a Legendary Resistance that names the check
+    // leaves it from this version (resistPasses). No stored op changes shape, so the step is the identity. The snapshot
+    // format stays: an older build asks again for a check passed here, and gives a player no mark, since it takes `parts`
+    // out of their lines. Deploy: back up the database just before. Rollback needs the backup for any room with changes
+    // at this version after its last snapshot, which an older build refuses.
+    from: 77,
+    to: 78,
+    apply: (op) => op,
+  },
 ];
 
 /**
@@ -3069,6 +3080,14 @@ export const EDIT_EXPECT_OP_VERSION = 76;
 
 /** The op version of an Undo or a Redo that names its ops (shared/undoContract.ts RestoreHistoryFields), and of a concentration check that names what it asks about: an identity step. The room format is unchanged. */
 export const UNDO_NAMES_OP_VERSION = 77;
+
+/** The op version of a concentration check settled once for everybody (`actor.checkPass`): an identity step. The room format is unchanged. */
+export const CHECK_PASS_OP_VERSION = 78;
+
+/** Whether a Legendary Resistance that names a concentration check passes it (Tx.passCheck). Ops stored before left the check open, and replay so. */
+export function resistPasses(opVersion: number | undefined): boolean {
+  return !(opVersion !== undefined && opVersion < CHECK_PASS_OP_VERSION);
+}
 
 /** Whether a concentration check's line names the concentrations it asks about (Tx.addActorEvents). Ops stored before write none, and replay so. */
 export function checksName(opVersion: number | undefined): boolean {

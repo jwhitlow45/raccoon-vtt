@@ -1,11 +1,11 @@
 import { EDIT_GONE, messageToEdit } from "./chatEdits.ts";
 import { chunkKey, doorChunk, holderChunkKey, keys, parseKey, wallMidpoint } from "./keys.ts";
 import { imageAssetId, imageModelId } from "./imageRef.ts";
-import { ownLines } from "./logRings.ts";
+import { checkPassed, ownLines } from "./logRings.ts";
 import type { Actor, AreaTemplate, BuildChunk, CastAsk, Character, Drawing, DurationAnchor, Effect, FallRecord, FloorLink, ImageRef, InitEntry, JournalAccess, MapVideo, PromptKey, RollRequest, RollTarget, RoomSettings, RoomState, Scene, ShownEnds, Token, Viewer } from "./model.ts";
 import { EXPECT_PARTS, MAX_ROUTE_REACH, syncStampFits, type ActorTarget, type CharacterExpect, type DoorRef, type EntryInput, type ExpectPart, type Op, type OpOf, type RefusalCode, type TokenInput, type TokenPatch } from "./protocol.ts";
 import { editFits, revealFits, savesEdit } from "./edits.ts";
-import { gridOfToken, hash128, heldFreeDoor, holdsCharacter, inSightOfNonOwners, ownsCharacter, ownsEntry, ownsToken, projectEntity, projectLogEntry, shownFreeWall, stableStringify, type ProjectOpts, type ProjectedEncounter } from "./project.ts";
+import { creaturePlayers, gridOfToken, hash128, heldFreeDoor, holdsCharacter, inSightOfNonOwners, ownsCharacter, ownsEntry, ownsToken, projectEntity, projectLogEntry, shownFreeWall, stableStringify, type ProjectOpts, type ProjectedEncounter } from "./project.ts";
 import { CHARACTER_CHANGED, EDIT_CHANGED, HIDDEN_ROW_REFUSED, LIMITS, REVEAL_CHANGED, stillFitsVideo } from "./limits.ts";
 import { referencedVideoIds, restoreAddedAssets } from "./referencedAssets.ts";
 import { handoutPages } from "./handouts.ts";
@@ -316,8 +316,8 @@ function decide(op: Op, actor: Viewer, state: RoomState, deps: PermissionDeps, s
   const decision = actor.role === "dm" ? forDm(op, check) : forPlayer(op, check);
   // After the role's checks, so a player who names a hidden effect hears that it is not there, never what it holds.
   if (!decision.ok) return decision;
-  if ((op.t === "actor.effect.remove" || op.t === "actor.outcome") && op.check !== undefined) {
-    const answers = answersCheck(state, actor, op.check, op.t === "actor.effect.remove" ? op.effectId : undefined);
+  if ((op.t === "actor.effect.remove" || op.t === "actor.outcome" || op.t === "actor.checkPass") && op.check !== undefined) {
+    const answers = answersCheck(state, actor, op);
     if (!answers.ok) return answers;
   }
   if (deps.roomSound === false && namesSoundFile(op, state)) return refuse("invalid", SOUND_OFF);
@@ -928,23 +928,29 @@ function mapVideosUsable(c: Check, places: readonly { widthPx: number; heightPx:
 }
 
 /**
- * Whether a concentration check still takes this answer, which ends the
- * effect `ends`, if any. It goes by the line as its own reader has it
- * (project.ts readsGone), so an answer that names any other line tells them
- * nothing. A line their live log starts past counts too, for as long as the
- * room holds it, since their older pages show it. A page sends every
+ * Whether a concentration check still takes this answer: Passed, Legendary
+ * Resistance, or a Failed, which ends one effect. The first answer settles
+ * it, and a later one hears how. It goes by the line as its own reader has
+ * it (project.ts readsGone), so an answer that names any other line tells
+ * them nothing. A line their live log starts past counts too, for as long as
+ * the room holds it, since their older pages show it. A page sends every
  * concentration the creature has, since a player's line doesn't say which
  * ones the check asks about, so one begun since the damage is refused here,
  * without a word on the page.
  */
-function answersCheck(state: RoomState, actor: Viewer, logId: string, ends?: Effect["id"]): Decision {
-  const stored = state.log.find((line) => line.id === logId);
-  if (stored?.data?.type !== "concentration") return OK;
+function answersCheck(state: RoomState, actor: Viewer, op: OpOf<"actor.effect.remove" | "actor.outcome" | "actor.checkPass">): Decision {
+  const passes = op.t === "actor.checkPass";
+  const stored = state.log.find((line) => line.id === op.check);
+  const read = stored && projectLogEntry(state, stored, actor, { sceneId: null })?.data;
+  if (stored?.data?.type !== "concentration" || read?.type !== "concentration" || read.ended) return passes ? GONE : OK;
+  if (passes && actor.role !== "dm" && !creaturePlayers(state, stored.data).includes(actor.memberId)) return NOT_YOURS;
   const marks = stored.parts?.check;
-  const read = projectLogEntry(state, stored, actor, { sceneId: null })?.data;
-  if (read?.type !== "concentration") return OK;
-  if (marks?.undone && read.gone) return refuse("invalid", DAMAGE_UNDONE);
-  return ends !== undefined && marks?.on !== undefined && !marks.on.includes(ends) ? NOT_ASKED : OK;
+  if (read.gone) {
+    if (marks?.undone) return refuse("invalid", DAMAGE_UNDONE);
+    if (checkPassed(marks)) return refuse("invalid", CHECK_PASSED);
+    if (op.t !== "actor.effect.remove") return refuse("invalid", CHECK_ENDED);
+  }
+  return op.t === "actor.effect.remove" && marks?.on !== undefined && !marks.on.includes(op.effectId) ? NOT_ASKED : OK;
 }
 
 /**
@@ -1364,6 +1370,10 @@ function forPlayer(op: Op, c: Check): Decision {
       }
       return spendsDie(op) && c.visibleEncounter() ? refuse("forbidden", DICE_IN_FIGHT) : OK;
     }
+
+    // Whose check it is, its line says (answersCheck).
+    case "actor.checkPass":
+      return OK;
 
     case "actor.effect.remove": {
       const t = c.target(op.target);
@@ -1969,6 +1979,9 @@ export const ONLY_ITS_PLAYER_WITHDRAWS = "Only its player withdraws an ask. Dism
 export const ASK_CLOSED = "The ask was closed meanwhile.";
 /** The refusal of a concentration check's answer once an Undo took back its damage: pressed as the Undo arrived, or kept through a lost connection. Refused as invalid, since a page says nothing of a gone one. */
 export const DAMAGE_UNDONE = "The damage was undone.";
+/** The refusals of an answer to a concentration check already settled: passed, or its concentration ended, by a failed answer or otherwise. */
+export const CHECK_PASSED = "That save already passed.";
+export const CHECK_ENDED = "That concentration already ended.";
 /** The refusal of an ask naming a damage roll that another open ask names. */
 export const ROLL_ASKED_ALREADY = "That roll already went with another ask.";
 /** The refusal of a fourth waiting ask, in the block's own words. */

@@ -3152,12 +3152,13 @@ export type LogEvent =
   /**
    * `exact` restricts a check from damage with parts to viewers who can read exact HP, at write time and when read later.
    * `asks` says whose device offers a check from change format 74: a player's who plays the creature ("pc"), or the DM's
-   * ("dm"). Settled as it is written, since the DM's copy lacks the tokens of other scenes. Only the DM's copy holds it.
+   * ("dm"). Stored as the line is written, and worked out again as the DM reads it (project.ts dmLine), since the creature
+   * may change hands and the DM's copy lacks the tokens of other scenes. Only the DM's copy holds it.
    * What the room keeps of a check from change format 77 stands beside the event (LineParts `check`), never on it: a build
    * from before hands a player whatever this event holds beyond `asks` and `dc`.
-   * `gone` says that the check no longer stands: its damage was undone, the concentration ended or the creature left the
-   * room. The DM's copy holds it, and that of a player who may read the creature's HP. Never stored: a copy says how the
-   * room stands.
+   * `gone` says that the check asks nobody any more: it was passed, its damage was undone, the concentration ended or the
+   * creature left the room. The DM's copy holds it, and that of a player who may read the creature's HP, or who plays the
+   * creature where it was passed. Never stored: a copy says how the room stands.
    */
   | (AboutCreature & { type: "concentration"; dc?: number; spell?: string; ended?: boolean; hidden?: true; exact?: true; asks?: "pc" | "dm"; gone?: true })
   /**
@@ -3433,9 +3434,11 @@ export type LineParts = {
 /**
  * What a concentration check's line keeps from change format 77: `on` the
  * concentrations it asks about, by effect, and `undone` that an Undo took
- * its damage back (Tx.markUndone).
+ * its damage back (Tx.markUndone). From change format 78 `passed` holds the
+ * op that passed it, Legendary Resistance included, and whether an Undo took
+ * that answer back. A failed one needs no mark: its concentration is gone.
  */
-export type CheckMarks = { on?: EffectId[]; undone?: true };
+export type CheckMarks = { on?: EffectId[]; undone?: true; passed?: { op: number; undone?: true } };
 
 export type CorrectionWitness = {
   key: string;

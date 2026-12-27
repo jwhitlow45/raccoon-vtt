@@ -8,7 +8,7 @@ import { allKeys, applyChanges, changedSightKeys, dependents, diffProjection, ha
 import { applyOp } from "./reducer.ts";
 import { visionRules, type PartySight, type StandInVision } from "./ruleHooks.ts";
 import { clearVisionCache } from "./rules/vision.ts";
-import { AT, DM, FULL_TILE_BITS, P1, P2, actor, apply, chance, character, effect, env, randomOp, randomState, reveal, rng, room, scene, token } from "./testutil.ts";
+import { AT, DM, FULL_TILE_BITS, P1, P2, actor, apply, chance, character, effect, env, int, pick, randomOp, randomState, reveal, rng, room, scene, token } from "./testutil.ts";
 
 const DISPLAY: Viewer = { memberId: "display:abcdefghijkl", role: "player" };
 
@@ -51,12 +51,44 @@ function watched(state: RoomState, connections: readonly Connection[]): string[]
 /** A DM's steps to undo and to redo, each with its ops' numbers, as the server keeps them (server/rooms/undo.ts). */
 type Step = { ops: number[]; entries: RestoreEntry[] };
 
-function runSequence(seed: number, ops: number, history?: Record<"undo" | "redo", Step[]>): { applied: number; refused: number; gone: number } {
+/** An op that asks for or settles a concentration check, or changes who is asked one: who has a creature, where players look and who is a player. Null where the room has nothing to do it with. */
+function checkOp(r: () => number, state: RoomState): Op | null {
+  const checks = state.log.filter(({ data, parts }) => data?.type === "concentration" && data.asks !== undefined && !parts?.check?.passed);
+  const tokens = Object.keys(state.tokens);
+  const check = checks.length > 0 ? pick(r, checks) : null;
+  const { tokenId, characterId } = check?.data?.type === "concentration" ? check.data : {};
+  const ownerIds = pick(r, [[], ["p1"], ["p2"]]);
+  switch (int(r, 0, 9)) {
+    case 7:
+    case 8:
+    case 9:
+      return tokens.length > 0 ? { t: "actor.hp", target: { tokenId: pick(r, tokens) }, change: { kind: "damage", amount: 1 } } : null;
+    case 0:
+      return check ? { t: "actor.checkPass", check: check.id } : null;
+    case 1:
+    case 2:
+    case 3:
+      if (characterId !== undefined && chance(r, 0.6)) return { t: "character.update", characterId, patch: { ownerIds } };
+      return tokenId !== undefined ? { t: "token.update", tokenId, patch: { ownerIds } } : null;
+    case 4:
+      return { t: "view.blackout", blackout: state.meta.view?.blackout !== true };
+    case 5:
+      return { t: "room.setPlayerScene", sceneId: pick(r, Object.keys(state.scenes)) };
+    default:
+      return { t: "sys.memberSetKind", memberId: "p2", kind: state.members.p2?.kind === "dm" ? "player" : "dm" };
+  }
+}
+
+type Seen = { applied: number; refused: number; gone: number; passed: number; asked: number };
+
+function runSequence(seed: number, ops: number, history?: Record<"undo" | "redo", Step[]>): Seen {
   const r = rng(seed);
   let state = randomState(r);
   // Every creature concentrates, so damage asks for checks and its Undo ends them.
   if (history) for (const actor of [...Object.values(state.characters).map((c) => c.actor), ...Object.values(state.tokens).flatMap((t) => ("inline" in t.actor ? [t.actor.inline] : []))]) actor.effects.push(effect("conc", { key: "concentrating" }));
   let gone = 0;
+  let passed = 0;
+  let asked = 0;
   // A table display is one more player who owns nothing (docs/design/design-v1-dm-tools.md 3.1).
   const connections = [connect(state, DM, "s1"), connect(state, DM, "s2"), connect(state, P1, "s1"), connect(state, P2, "s1"), connect(state, DISPLAY, "s1")];
   let applied = 0;
@@ -67,6 +99,7 @@ function runSequence(seed: number, ops: number, history?: Record<"undo" | "redo"
     // A redo stays likely right after an undo, before a new change clears it.
     const from = history && who === DM && chance(r, 0.5) ? (history.redo.length > 0 && chance(r, 0.6) ? "redo" : "undo") : undefined;
     const step = from && history?.[from].pop();
+    if (history && !from && who === DM && chance(r, 0.4)) raw = checkOp(r, state) ?? raw;
     if (from && step) raw = { t: "sys.restore", entries: step.entries, from, deps: true, scope: "play", correction: { label: "a change" }, ops: step.ops };
     else if (history && raw.t === "sys.restore" && raw.undid !== undefined) raw = { ...raw, ops: [lineNumber(raw.undid)] };
     const parsed = opSchema.safeParse(raw);
@@ -78,6 +111,7 @@ function runSequence(seed: number, ops: number, history?: Record<"undo" | "redo"
       continue;
     }
     applied++;
+    if (op.t === "actor.checkPass") passed++;
     if (history && who === DM && result.inverse && !(raw.t === "sys.restore" && raw.undid !== undefined)) {
       if (!step) history.redo.length = 0;
       history[from === "undo" && step ? "redo" : "undo"].push({ ops: step?.ops ?? [100 + i], entries: result.inverse });
@@ -109,10 +143,15 @@ function runSequence(seed: number, ops: number, history?: Record<"undo" | "redo"
       const rebuilt = heldOf(c.view);
       assert.deepEqual([...c.held.entries()].sort(), [...rebuilt.entries()].sort(), `seed ${seed} op ${i} held map for ${c.viewer.memberId}`);
     }
+    const asks = (of: RoomState) => new Map(projectState(of, DM, { sceneId: null }).log.map(({ id, data }) => [id, data?.type === "concentration" ? data.asks : undefined]));
+    if (history) {
+      const before = asks(state);
+      for (const [id, whom] of asks(result.state)) if (whom && before.get(id) && before.get(id) !== whom) asked++;
+    }
     state = result.state;
     for (const { viewer, view } of connections) if (viewer.role === "player") gone += view.log.filter(({ data }) => data?.type === "concentration" && data.gone).length;
   }
-  return { applied, refused, gone };
+  return { applied, refused, gone, passed, asked };
 }
 
 /** The candidates' projections with a player's stamps at the ranks a fresh snapshot gives them, as the server's fan-out ranks each connection's stamps (server/rooms/fanout.ts), so every stamp the copy holds or gets is compared at its rank. */
@@ -135,16 +174,10 @@ describe("fan-out invariant", () => {
     assert.ok(applied > refused, `too many refusals: ${applied} applied, ${refused} refused`);
   });
 
-  test("holds with a DM's undos and redos, which say on a player's own lines whether each check still stands", () => {
-    let applied = 0;
-    let gone = 0;
-    for (let seed = 201; seed <= 230; seed++) {
-      const run = runSequence(seed, 40, { undo: [], redo: [] });
-      applied += run.applied;
-      gone += run.gone;
-    }
-    assert.ok(applied > 600, `only ${applied} ops applied`);
-    assert.ok(gone > 50, `only ${gone} checks read as gone`);
+  test("holds with a DM's undos and redos, with checks passed and creatures given and taken, which say on each line whether its check still stands and who is asked", () => {
+    const seen: Seen = { applied: 0, refused: 0, gone: 0, passed: 0, asked: 0 };
+    for (let seed = 201; seed <= 245; seed++) for (const [what, n] of Object.entries(runSequence(seed, 40, { undo: [], redo: [] }))) seen[what as keyof Seen] += n;
+    assert.ok(seen.applied > 1000 && seen.gone > 50 && seen.passed > 10 && seen.asked > 15, JSON.stringify(seen));
   });
 
   test("holds through log trimming, and whispers between others trim nothing a player holds", () => {

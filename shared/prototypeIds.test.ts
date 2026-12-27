@@ -66,6 +66,7 @@ function handMade(state: RoomState): Case[] {
   both({ t: "actor.deathSave", target: { characterId: c0 }, ok: 1, fail: 0 });
   both({ t: "actor.effect.update", ...effect, patch: { label: "x" } });
   both({ t: "actor.effect.remove", ...effect });
+  both({ t: "actor.checkPass", check: state.log[0]?.id ?? "1:0" });
   both({ t: "actor.saveDue", ...effect, due: "1:0", state: "resolved" });
   both({ t: "actor.prompt", target: { tokenId: t0 }, record: 1, what: "regeneration", state: "skipped" });
   both({ t: "character.create", character: { id: "c9", name: "New", size: "medium", ownerIds: ["p1"], actor: actor() } });

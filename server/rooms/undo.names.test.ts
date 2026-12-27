@@ -3,7 +3,8 @@ import { describe, test, type TestContext } from "node:test";
 import { uuidv7 } from "#shared/ids.ts";
 import { DM_LINE_BASE, inLiveLog, lineAudience, PARTY_LINE_BASE, withCheck } from "#shared/logRings.ts";
 import type { LogEntry, LogEvent, RoomState, Viewer } from "#shared/model.ts";
-import { DAMAGE_UNDONE } from "#shared/permissions.ts";
+import { CHECK_ENDED, CHECK_PASSED, DAMAGE_UNDONE } from "#shared/permissions.ts";
+import { SNAPSHOT_VERSION } from "#shared/migrate.ts";
 import { projectArchivedLog, projectState } from "#shared/project.ts";
 import { DM, effect } from "#shared/testutil.ts";
 import { MAX_NAMED_OPS } from "#shared/undoContract.ts";
@@ -83,17 +84,18 @@ async function table(t: TestContext, change: (f: ReturnType<typeof scopeFixture>
       const log = logOf(sent);
       assert.deepEqual(log, JSON.parse(JSON.stringify(projectState(state, viewer, { sceneId: f.sceneId }).log)), `${name}'s Log as a page opened now gets it`);
       const told = JSON.stringify(log);
-      if (viewer.role === "player") for (const kept of ['"parts"', '"undone"', '"on"', '"asks"']) assert.ok(!told.includes(kept), `${name} is told no ${kept}`);
+      if (viewer.role === "player") for (const kept of ['"parts"', '"undone"', '"on"', '"asks"', '"passed"']) assert.ok(!told.includes(kept), `${name} is told no ${kept}`);
       return log.flatMap(({ data, parts }) => {
         if ((data?.type !== "hp" && data?.type !== "concentration") || (data.type === "hp" && data.back)) return [];
         if (data.tokenId !== creature && data.characterId !== creature) return [];
-        return [data.type === "hp" ? `hp${data.undone ? " undone" : ""}` : `concentration${parts?.check?.undone ? " undone" : ""}${data.gone ? " gone" : ""}`];
+        const passed = parts?.check?.passed;
+        return [data.type === "hp" ? `hp${data.undone ? " undone" : ""}` : `concentration${parts?.check?.undone ? " undone" : ""}${passed ? ` passed${passed.undone ? " undone" : ""}` : ""}${data.gone ? " gone" : ""}`];
       });
     });
   };
   /** The ops of the DM's own Log lines about a creature's damage, oldest first. */
   const hits = () => logOf(dm.sent).filter((line) => line.data?.type === "hp" && !line.data.back);
-  return { ...f, dmId: f.dm.id, h, dm, hers, read, hits };
+  return { ...f, dmId: f.dm.id, h, dm, other, hers, pat, read, hits };
 }
 
 const STANDS = ["hp", "concentration"];
@@ -173,7 +175,8 @@ describe("what the room keeps of a check", () => {
       return parseRoomState(JSON.parse(JSON.stringify({ ...f.state, log: [line] }))).ok;
     };
     assert.equal(file({}, { check: { on: ["conc"], undone: true } }), true);
-    for (const over of [{ on: ["conc"] }, { undone: true }, { gone: true }]) assert.equal(file(over), false, JSON.stringify(over));
+    for (const passed of [{ op: 0 }, { op: 12, undone: true }]) assert.equal(file({}, { check: { on: ["conc"], passed } }), true, JSON.stringify(passed));
+    for (const over of [{ on: ["conc"] }, { undone: true }, { passed: { op: 0 } }, { gone: true }]) assert.equal(file(over), false, JSON.stringify(over));
   });
 
   test("never tells a player that a token with a hidden name plays a character they know", async (t) => {
@@ -198,23 +201,32 @@ describe("what the room keeps of a check", () => {
   });
 });
 
+const LEGENDARY = { actionsMax: 0, actionsUsed: 0, resistMax: 3, resistUsed: 0 };
+// The code decides whether a page shows a refusal: it says nothing of one that is gone.
+const TOLD_LATE = { code: "invalid", message: DAMAGE_UNDONE };
+/** The newest line of the check a creature's damage asks for. */
+const checkOf = (s: Awaited<ReturnType<typeof table>>, creature: string) => checkIn(s.h.actor.committed.state, creature);
+const checkIn = (state: RoomState, creature: string) => {
+  const line = state.log.findLast(({ data }) => data?.type === "concentration" && (data.tokenId === creature || data.characterId === creature));
+  assert.ok(line, "the damage asked for a check");
+  return line.id;
+};
+const failed = (target: object, effectId: string, check?: string) => ({ t: "actor.effect.remove", target, effectId, ...(check === undefined ? {} : { check }) });
+const passed = (check: string) => ({ t: "actor.checkPass", check });
+const resisted = (tokenId: string, check?: string) => ({ t: "actor.outcome", plan: uuidv7(), label: "Legendary Resistance", targets: [{ target: { tokenId }, resist: true }], ...(check === undefined ? {} : { check }) });
+const refused = async (client: ScopeClient, op: unknown) => {
+  const event = await client.send(op);
+  return event.rejects?.map(({ code, message }) => ({ code, message })) ?? [];
+};
+const bree = (s: Awaited<ReturnType<typeof table>>) => s.h.actor.committed.state.characters[s.bree]!.actor.effects.map((e) => e.id);
+const goblin = (s: Awaited<ReturnType<typeof table>>) => (s.h.actor.committed.state.tokens[s.goblin]!.actor as { inline: RoomState["characters"][string]["actor"] }).inline;
+/** The goblin with three Legendary Resistances. */
+const legendary = (f: ReturnType<typeof scopeFixture>) => {
+  const at = f.state.tokens[f.goblin]!;
+  f.state.tokens[f.goblin] = { ...at, actor: { inline: { ...(at.actor as { inline: RoomState["characters"][string]["actor"] }).inline, legendary: LEGENDARY } } };
+};
+
 describe("a concentration check's answer once its damage was undone", () => {
-  const LEGENDARY = { actionsMax: 0, actionsUsed: 0, resistMax: 3, resistUsed: 0 };
-  // The code decides whether a page shows a refusal: it says nothing of one that is gone.
-  const TOLD_LATE = { code: "invalid", message: DAMAGE_UNDONE };
-  /** The newest line of the check a creature's damage asks for. */
-  const checkOf = (s: Awaited<ReturnType<typeof table>>, creature: string) => {
-    const line = s.h.actor.committed.state.log.findLast(({ data }) => data?.type === "concentration" && (data.tokenId === creature || data.characterId === creature));
-    assert.ok(line, "the damage asked for a check");
-    return line.id;
-  };
-  const failed = (target: object, effectId: string, check?: string) => ({ t: "actor.effect.remove", target, effectId, ...(check === undefined ? {} : { check }) });
-  const refused = async (client: ScopeClient, op: unknown) => {
-    const event = await client.send(op);
-    return event.rejects?.map(({ code, message }) => ({ code, message })) ?? [];
-  };
-  const bree = (s: Awaited<ReturnType<typeof table>>) => s.h.actor.committed.state.characters[s.bree]!.actor.effects.map((e) => e.id);
-  const goblin = (s: Awaited<ReturnType<typeof table>>) => (s.h.actor.committed.state.tokens[s.goblin]!.actor as { inline: RoomState["characters"][string]["actor"] }).inline;
 
   test("Failed is refused from the DM and the player alike, and accepted again after a Redo", async (t) => {
     const s = await table(t);
@@ -295,13 +307,9 @@ describe("a concentration check's answer once its damage was undone", () => {
   });
 
   test("Legendary Resistance is refused and spends no use", async (t) => {
-    const s = await table(t, (f) => {
-      const at = f.state.tokens[f.goblin]!;
-      const { inline } = at.actor as { inline: RoomState["characters"][string]["actor"] };
-      f.state.tokens[f.goblin] = { ...at, actor: { inline: { ...inline, legendary: LEGENDARY } } };
-    });
+    const s = await table(t, legendary);
     await s.dm.apply(hit(s.goblin, 1));
-    const op = (check?: string) => ({ t: "actor.outcome", plan: uuidv7(), label: "Legendary Resistance", targets: [{ target: { tokenId: s.goblin }, resist: true }], ...(check === undefined ? {} : { check }) });
+    const op = (check?: string) => resisted(s.goblin, check);
     const check = checkOf(s, s.goblin);
     await s.dm.restore();
     assert.deepEqual(await refused(s.dm, op(check)), [TOLD_LATE]);
@@ -309,9 +317,13 @@ describe("a concentration check's answer once its damage was undone", () => {
     await s.dm.restore("play", "redo");
     await s.dm.apply(op(check));
     assert.equal(goblin(s).legendary!.resistUsed, 1);
+    await s.dm.restore();
     await s.dm.apply(failed({ tokenId: s.goblin }, "hex"));
-    await s.dm.apply(op(check));
-    assert.equal(goblin(s).legendary!.resistUsed, 2, "a concentration that ended some other way undid no damage");
+    assert.deepEqual(await refused(s.dm, op(check)), [{ code: "invalid", message: CHECK_ENDED }], "a concentration that ended some other way undid no damage");
+    assert.equal(goblin(s).legendary!.resistUsed, 0);
+    // A use the DM spends by hand, or from a page that names no check, asks no line.
+    await s.dm.apply(op());
+    assert.equal(goblin(s).legendary!.resistUsed, 1);
   });
 
   test("a player learns nothing from the line of a creature whose HP is hidden from them, or whose line they lack", async (t) => {
@@ -342,6 +354,164 @@ describe("a concentration check's answer once its damage was undone", () => {
       await h.hers.apply(failed({ characterId: h.bree }, "conc", hidden.id));
       assert.deepEqual(bree(h), [], audience);
     }
+  });
+});
+
+describe("a concentration check is settled once, for everybody who can answer it", () => {
+  type Table = Awaited<ReturnType<typeof table>>;
+  const invalid = (message: string) => [{ code: "invalid", message }];
+  /** Another device of the DM's. */
+  const tablet = (s: Table) => s.h.connect(s.state.members[s.dmId]!, "dm");
+  const mine = (f: ReturnType<typeof scopeFixture>) => {
+    f.state.tokens[f.goblin] = { ...f.state.tokens[f.goblin]!, visibility: "dm", ownerIds: [f.player.id, f.unrelated.id] };
+  };
+  const PASSED = ["hp", "concentration passed gone"];
+
+  for (const [name, answer, used] of [["Passed", passed, 0], ["Legendary Resistance", (check: string, tokenId: string) => resisted(tokenId, check), 1]] as const) {
+    test(`${name} on one of the DM's devices closes it on the other and on the other DM's, and no later answer changes the game`, async (t) => {
+      const s = await table(t, legendary);
+      const other = await tablet(s);
+      await s.dm.apply(hit(s.goblin, 1));
+      const check = checkOf(s, s.goblin);
+      await s.dm.apply(answer(check, s.goblin));
+      assert.deepEqual(s.read(s.goblin).slice(0, 4), [PASSED, PASSED, STANDS, STANDS]);
+      const shown = logOf(other.sent).find((line) => line.id === check)!.data;
+      assert.equal(shown?.type === "concentration" && shown.gone, true, "the DM's other device");
+      for (const client of [other, s.other, s.dm]) {
+        for (const late of [failed({ tokenId: s.goblin }, "hex", check), resisted(s.goblin, check), passed(check)]) assert.deepEqual(await refused(client, late), invalid(CHECK_PASSED));
+      }
+      assert.deepEqual(goblin(s).effects.map((e) => e.id), ["hex"]);
+      assert.equal(goblin(s).legendary!.resistUsed, used);
+    });
+  }
+
+  test("Failed closes it by ending the concentration, and Passed and Legendary Resistance hear that", async (t) => {
+    const s = await table(t, legendary);
+    await s.dm.apply(hit(s.goblin, 1));
+    const check = checkOf(s, s.goblin);
+    await s.dm.apply(failed({ tokenId: s.goblin }, "hex", check));
+    assert.deepEqual(s.read(s.goblin).slice(0, 2), [TOLD, TOLD]);
+    for (const late of [passed(check), resisted(s.goblin, check)]) assert.deepEqual(await refused(s.other, late), invalid(CHECK_ENDED));
+    assert.equal(goblin(s).legendary!.resistUsed, 0);
+    assert.deepEqual((await refused(s.other, failed({ tokenId: s.goblin }, "hex", check))).map(({ code }) => code), ["gone"], "a second Failed asks for what is done, which a page says nothing of");
+  });
+
+  test("between a player and the DM the first answer counts, and only the creature's player is told of a pass", async (t) => {
+    for (const [first, second] of [["hers", "dm"], ["dm", "hers"]] as const) {
+      const s = await table(t);
+      await s.dm.apply(hit(s.pc));
+      const check = checkOf(s, s.bree);
+      await s[first].apply(passed(check));
+      // The other player reads Bree's HP to the point, and still nothing of the save.
+      assert.deepEqual(s.read(s.bree), [PASSED, PASSED, TOLD, STANDS, []], first);
+      assert.deepEqual(await refused(s[second], failed({ characterId: s.bree }, "conc", check)), invalid(CHECK_PASSED));
+      assert.deepEqual(bree(s), ["conc"]);
+    }
+  });
+
+  test("a creature's two players and the DM each hold a line of their own for it, and one answer marks all three", async (t) => {
+    const s = await table(t, mine);
+    await s.dm.apply(hit(s.goblin, 1));
+    const lines = () => s.h.actor.committed.state.log.flatMap((line) => (line.data?.type === "concentration" ? [[lineAudience(line), line.parts?.check?.passed !== undefined]] : []));
+    assert.deepEqual(lines(), [["party", false], ["party", false], ["dm", false]]);
+    const [his] = logOf(s.pat.sent).filter((line) => line.data?.type === "concentration");
+    await s.pat.apply(passed(his!.id));
+    assert.deepEqual(lines(), [["party", true], ["party", true], ["dm", true]]);
+    assert.deepEqual(s.read(s.goblin), [PASSED, PASSED, TOLD, TOLD, []]);
+    const [hers] = logOf(s.hers.sent).filter((line) => line.data?.type === "concentration");
+    assert.deepEqual(await refused(s.hers, failed({ tokenId: s.goblin }, "hex", hers!.id)), invalid(CHECK_PASSED));
+  });
+
+  test("a player passes only a check of their own creature, and hears the same of a line they lack as of none", async (t) => {
+    const s = await table(t, (f) => {
+      f.state.tokens[f.goblin] = { ...f.state.tokens[f.goblin]!, visibility: "dm" };
+    });
+    await s.dm.apply(hit(s.pc));
+    await s.dm.apply(hit(s.goblin, 1));
+    const gone = [{ code: "gone", message: "that is not here" }];
+    assert.deepEqual(await refused(s.pat, passed(checkOf(s, s.bree))), [{ code: "forbidden", message: "that is not yours" }]);
+    for (const id of [checkOf(s, s.goblin), "9999:0", s.hits()[0]!.id]) for (const client of [s.hers, s.pat]) assert.deepEqual(await refused(client, passed(id)), gone, id);
+    assert.ok(!JSON.stringify(s.h.actor.committed.state.log).includes('"passed"'));
+  });
+
+  test("Undo opens a DM's answer again on every device and Redo closes it, and Legendary Resistance gives its use back", async (t) => {
+    const s = await table(t, legendary);
+    const label = () => s.dm.head().label;
+    await s.dm.apply(hit(s.goblin, 1));
+    const check = checkOf(s, s.goblin);
+    for (const [answer, was] of [[passed(check), "passing Goblin 2's Concentration save"], [resisted(s.goblin, check), "applying Legendary Resistance to Goblin 2"]] as const) {
+      await s.dm.apply(answer);
+      assert.equal(label(), was);
+      await s.dm.restore();
+      assert.equal(s.read(s.goblin)[1]!.at(-1), "concentration passed undone", was);
+      assert.equal(goblin(s).legendary!.resistUsed, 0);
+      await s.dm.restore("play", "redo");
+      assert.deepEqual(s.read(s.goblin).slice(0, 2), [PASSED, PASSED], was);
+      assert.deepEqual(await refused(s.other, failed({ tokenId: s.goblin }, "hex", check)), invalid(CHECK_PASSED));
+      await s.dm.restore();
+    }
+    // Any device may answer it now, and the damage is the DM's next Undo.
+    await s.other.apply(failed({ tokenId: s.goblin }, "hex", check));
+    assert.deepEqual(goblin(s).effects, []);
+    await s.other.restore();
+    assert.deepEqual(goblin(s).effects.map((e) => e.id), ["hex"]);
+    assert.equal(s.read(s.goblin)[0]!.at(-1), "concentration passed undone", "and the Undo of Failed opens it again");
+    await s.other.apply(passed(check));
+    assert.deepEqual(s.read(s.goblin).slice(0, 2), [PASSED, PASSED]);
+  });
+
+  test("Undo and Redo of the damage keep the answer, from the top bar and from the Log", async (t) => {
+    const s = await table(t);
+    await s.dm.apply(hit(s.pc));
+    await s.hers.apply(passed(checkOf(s, s.bree)));
+    await s.dm.restore();
+    assert.deepEqual(s.read(s.bree)[0], ["hp undone", "concentration undone passed gone"]);
+    assert.deepEqual(await refused(s.dm, passed(checkOf(s, s.bree))), [TOLD_LATE]);
+    await s.dm.restore("play", "redo");
+    assert.deepEqual(s.read(s.bree), [PASSED, PASSED, TOLD, STANDS, []]);
+    await s.dm.apply({ t: "undo", log: s.hits()[0]!.id });
+    assert.deepEqual(s.read(s.bree)[0], ["hp undone", "concentration undone passed gone"]);
+  });
+
+  test("the one Undo of a gesture that hit and passed takes back both, and its Redo brings back both", async (t) => {
+    const s = await table(t);
+    await s.dm.apply(hit(s.goblin, 1), "g");
+    await s.dm.apply(passed(checkOf(s, s.goblin)), "g");
+    await s.dm.restore();
+    assert.deepEqual(s.read(s.goblin)[0], ["hp undone", "concentration undone passed undone gone"]);
+    await s.dm.restore("play", "redo");
+    assert.deepEqual(s.read(s.goblin)[0], PASSED);
+  });
+
+  test("a check is asked of whoever has the creature now, given and taken away, and only of a player whose Log holds it", async (t) => {
+    const s = await table(t, (f) => {
+      f.state.tokens[f.goblin] = { ...f.state.tokens[f.goblin]!, visibility: "dm", ownerIds: [f.player.id] };
+    });
+    const asks = (client: ScopeClient) => {
+      const data = logOf(client.sent).findLast((line) => line.data?.type === "concentration")?.data;
+      return data?.type === "concentration" ? data.asks : undefined;
+    };
+    const own = async (...ownerIds: string[]) => {
+      await s.dm.apply({ t: "token.update", tokenId: s.goblin, patch: { ownerIds } });
+      assert.equal(asks(s.dm), asks(s.other));
+      return asks(s.dm);
+    };
+    await s.dm.apply(hit(s.goblin, 1));
+    const check = checkOf(s, s.goblin);
+    assert.equal(asks(s.dm), "pc");
+    assert.equal(await own(), "dm");
+    assert.notDeepEqual(await refused(s.hers, passed(check)), [], "the player who had it answers no more");
+    assert.equal(await own(s.unrelated.id), "dm", "a new player never got the line");
+    assert.equal(await own(s.unrelated.id, s.player.id), "pc");
+    // A pause of the players' screens takes the token out of their copies, and a member made a DM is no player.
+    await s.dm.apply({ t: "view.blackout", blackout: true });
+    assert.equal(asks(s.dm), "dm");
+    await s.dm.apply({ t: "view.blackout", blackout: false });
+    assert.equal(asks(s.dm), "pc");
+    s.read(s.goblin);
+    const [hers] = logOf(s.hers.sent).filter((line) => line.data?.type === "concentration");
+    await s.hers.apply(passed(hers!.id));
+    assert.equal(s.read(s.goblin)[0]!.at(-1), "concentration passed gone");
   });
 });
 
@@ -424,6 +594,70 @@ describe("the marks an Undo leaves, stored", () => {
     assert.notDeepEqual(asked(out), [["conc"]]);
     const again = parseRoomState(JSON.parse(JSON.stringify(out)));
     assert.ok(again.ok, again.ok ? "" : again.message);
+  });
+
+  /** A check of the player's Bree that she passed, and one of the goblin's settled by Legendary Resistance, on rows that outlive the actor. */
+  async function settled(t: TestContext) {
+    const f = scopeFixture();
+    f.state.characters[f.bree]!.actor.effects = [effect("conc", { key: "concentrating", spell: "Bless" })];
+    legendary(f);
+    const its = (f.state.tokens[f.goblin]!.actor as { inline: RoomState["characters"][string]["actor"] }).inline;
+    its.effects = [effect("hex", { key: "concentrating", spell: "Hex" })];
+    const db = new StoredRoomDb(f.state);
+    const h = await storedActor(t, db);
+    const dm = await h.connect(f.dm);
+    await dm.apply(hit(f.pc));
+    await (await h.connect(f.player)).apply(passed(checkIn(h.actor.committed.state, f.bree)));
+    await dm.apply(hit(f.goblin, 1));
+    await dm.apply(resisted(f.goblin, checkIn(h.actor.committed.state, f.goblin)));
+    return { f, h, db };
+  }
+  /** Whether the DM is told that each creature's check is done with. */
+  const closed = (state: RoomState, dmId: string) => projectState(state, { memberId: dmId, role: "dm" }, { sceneId: null }).log.flatMap(({ data }) => (data?.type === "concentration" ? [data.gone === true] : []));
+
+  test("a check settled stays so through a restart, by its row or by a snapshot, and a later answer is refused", async (t) => {
+    const { f, h, db } = await settled(t);
+    assert.deepEqual(closed(h.actor.committed.state, f.dm.id), [true, true]);
+    let last = h;
+    for (const snapshot of [false, true]) {
+      const { log } = last.actor.committed.state;
+      last = await restartStored(t, last, { snapshot });
+      assert.deepEqual(last.actor.committed.state.log, log, `snapshot ${snapshot}`);
+    }
+    assert.equal(db.versions.at(-1), SNAPSHOT_VERSION);
+    const dm = await last.connect(f.dm);
+    for (const [creature, op] of [[f.bree, (check: string) => failed({ characterId: f.bree }, "conc", check)], [f.goblin, (check: string) => resisted(f.goblin, check)]] as const) {
+      assert.deepEqual(await refused(dm, op(checkIn(last.actor.committed.state, creature))), [{ code: "invalid", message: CHECK_PASSED }]);
+    }
+  });
+
+  test("a Legendary Resistance stored at change format 77 replays with its check open, as it was then", async (t) => {
+    const { f, db } = await settled(t);
+    const rows = db.rows.map((row) => ({ ...row, opVersion: 77, ...((row.op as { t: string }).t === "actor.checkPass" ? { op: { t: "log.chat", text: "hi" } } : {}) }));
+    const older = await storedActor(t, new StoredRoomDb(structuredClone(db.state), { rows }));
+    assert.equal(older.actor.replayFailed, false);
+    assert.deepEqual(closed(older.actor.committed.state, f.dm.id), [false, false]);
+    assert.ok(!JSON.stringify(older.actor.committed.state.log).includes('"passed"'));
+  });
+
+  test("a check settled comes through an export and an import by no op of the new room's, and one whose answer was undone comes open", async (t) => {
+    const { f, h } = await settled(t);
+    const imported = (state: RoomState) => {
+      const parsed = parseRoomState(JSON.parse(JSON.stringify(state)));
+      assert.ok(parsed.ok, parsed.ok ? "" : parsed.message);
+      const out = remapState(parsed.state, { assets: new Map(), newId: () => uuidv7() });
+      const again = parseRoomState(JSON.parse(JSON.stringify(out)));
+      assert.ok(again.ok, again.ok ? "" : again.message);
+      return out;
+    };
+    const kept = (state: RoomState) => state.log.flatMap(({ data, parts }) => (data?.type === "concentration" ? [parts?.check?.passed] : []));
+    const out = imported(h.actor.committed.state);
+    assert.deepEqual(kept(out), [{ op: 0 }, { op: 0 }]);
+    assert.deepEqual(closed(out, f.dm.id), [true, true]);
+    await (await h.connect(f.dm)).restore();
+    const open = imported(h.actor.committed.state);
+    assert.deepEqual(kept(open), [{ op: 0 }, undefined]);
+    assert.deepEqual(closed(open, f.dm.id), [true, false]);
   });
 
   test("come through an import on the DM's line and on a player's copy, which may name the token alone", () => {

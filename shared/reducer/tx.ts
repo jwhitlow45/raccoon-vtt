@@ -130,6 +130,8 @@ export class Tx {
   private readonly order: EntityKey[] = [];
   /** Keys this op wrote only for bookkeeping (see bumpWalls), which its inverse leaves out. */
   private readonly bookkeeping = new Set<EntityKey>();
+  /** Whether the op passed a concentration check, or took such an answer back or brought it again, which only the check's line tells. */
+  answered = false;
   /** The tokens whose walk dropWalk took off, by key. */
   private readonly droppedWalks = new Set<EntityKey>();
   private logIndex = 0;
@@ -631,8 +633,8 @@ export class Tx {
    * Marks the lines of the ops an Undo took back, or clears them for a Redo,
    * so each damage (model.ts LogEvent) and the check it asked for
    * (CheckMarks) says itself whether it stands, for as long as the log holds
-   * it. The HP Log's Undo
-   * of one line (`undid`) marks that creature's alone.
+   * it. A check that one of the ops passed is open again, or passed again.
+   * The HP Log's Undo of one line (`undid`) marks that creature's alone.
    */
   markUndone(ops: readonly number[], undone: boolean, undid?: string): void {
     const log = this.collection("log");
@@ -641,20 +643,34 @@ export class Tx {
     const writes: LogWrite[] = [];
     for (const line of log) {
       const { data } = line;
-      if (!named.has(lineNumber(line.id)) || (data?.type !== "hp" && data?.type !== "concentration")) continue;
+      if (data?.type !== "hp" && data?.type !== "concentration") continue;
       // Only the DM reads an HP line's mark, so a reader's own copy keeps none.
-      if (data.type === "hp" ? data.back || line.copyOf !== undefined : data.ended) continue;
+      const theirs = named.has(lineNumber(line.id)) && !(data.type === "hp" ? data.back || line.copyOf !== undefined : data.ended);
       // A copy may name the token alone, where its reader is not told whose it is.
-      if (own?.type === "hp" && !(own.tokenId !== undefined ? data.tokenId === own.tokenId : data.characterId === own.characterId)) continue;
+      const taken = theirs && !(own?.type === "hp" && !(own.tokenId !== undefined ? data.tokenId === own.tokenId : data.characterId === own.characterId));
       if (data.type === "concentration") {
-        const { undone: _was, ...marks } = line.parts?.check ?? {};
-        writes.push([line.id, withCheck(line, undone ? { ...marks, undone: true } : marks)]);
-      } else {
+        const { undone: was, passed, ...rest } = line.parts?.check ?? {};
+        const answer = passed && named.has(passed.op) ? { op: passed.op, ...(undone ? { undone } : {}) } : passed;
+        if (!taken && answer === passed) continue;
+        if (answer !== passed) this.answered = true;
+        writes.push([line.id, withCheck(line, { ...rest, ...((taken ? undone : was) ? { undone: true } : {}), ...(answer ? { passed: answer } : {}) })]);
+      } else if (taken) {
         const { undone: _was, ...rest } = data;
         writes.push([line.id, { ...line, data: undone ? { ...rest, undone: true } : rest }]);
       }
     }
     this.writeLog(writes);
+  }
+
+  /** Marks a concentration check as passed by this op, on its line and on every reader's copy of it. */
+  passCheck(id: string): void {
+    const log = this.collection("log");
+    const line = lineIn(log, id);
+    if (line?.data?.type !== "concentration") return;
+    const whole = line.copyOf ?? line.id;
+    const lines = log.filter((e) => e.id === whole || e.copyOf === whole);
+    this.writeLog(lines.map((e) => [e.id, withCheck(e, { ...e.parts?.check, passed: { op: this.env.seq } })]));
+    this.answered = true;
   }
 
   /** Stamps rule events with the actor that produced them (about) and logs each one. */
@@ -691,7 +707,9 @@ export class Tx {
    * its bookkeeping fields (guardHash), not by its rev: a restore writes a
    * new rev, so a rev guard would refuse the next undo of the same entity
    * even though nobody else touched it. Log entries are left out, because
-   * the log is a record of what happened, undo included.
+   * the log is a record of what happened, undo included. An op that only
+   * answered a check still has something to take back, which its restore
+   * names it for (markUndone).
    */
   inverse(): RestoreEntry[] | null {
     const entries: RestoreEntry[] = [];
@@ -704,7 +722,7 @@ export class Tx {
       else entry.expectHash = guardHash(key, after, this.env.opVersion);
       entries.push(entry);
     }
-    return entries.length === 0 ? null : entries;
+    return entries.length === 0 && !this.answered ? null : entries;
   }
 
   // Lookups that refuse with `gone` when the entity is missing.

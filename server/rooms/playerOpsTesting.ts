@@ -63,6 +63,15 @@ export const PLAYER_OPS: Partial<Record<OpType, { op: (state: RoomState) => Op; 
     room: (s) => (s.characters.c1 = { ...s.characters.c1!, actor: { ...s.characters.c1!.actor, effects: [{ id: "e1", key: "custom", label: "short" }] } }),
     op: () => ({ t: "actor.effect.remove", target: { characterId: "c1" }, effectId: "e1" }) as Op,
   },
+  // The check a hit on their pet asked for, passed.
+  "actor.checkPass": {
+    room: (s) => {
+      const pet = s.tokens.pet!;
+      if ("inline" in pet.actor) s.tokens.pet = { ...pet, actor: { inline: { ...pet.actor.inline, effects: [{ id: "e1", key: "concentrating", spell: "Bless" }] } } };
+      s.log = [{ id: "1:0", at: AT, kind: "event", data: { type: "concentration", tokenId: "pet", seen: true, dc: 10, asks: "pc" }, parts: { check: { on: ["e1"] } } }];
+    },
+    op: () => ({ t: "actor.checkPass", check: "1:0" }) as Op,
+  },
   "actor.deathSave": {
     room: (s) => (s.characters.c1 = { ...s.characters.c1!, actor: { ...s.characters.c1!.actor, hp: { cur: 0, max: 20, temp: 0 }, life: "dying" } }),
     op: () => ({ t: "actor.deathSave", target: { characterId: "c1" }, ok: 1, fail: 2 }) as Op,

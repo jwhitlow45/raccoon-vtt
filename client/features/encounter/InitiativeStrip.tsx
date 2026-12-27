@@ -44,7 +44,6 @@ import { checksAgain, checksKey, keepChecks, loadChecks } from "./checksKept.ts"
 import { clockText, type TimerState } from "./timer.ts";
 import { useConfirmedSeq, useRowFacts, useSortedEntries, useTurnTimer, useYou } from "./hooks.ts";
 import {
-  answersPrompt,
   concentrationCheck,
   entryActor,
   entryName,
@@ -99,6 +98,7 @@ import {
   concentrationRollTo,
   concentrationWords,
   endConcentrationOps,
+  passConcentrationOp,
   legendaryLeft,
   saveEndsWords,
   type CardChip,
@@ -696,7 +696,7 @@ function FightAlerts() {
 
   useEffect(() => unlockAudioOnTap(), []);
 
-  const { prompts, dismissPrompt, holdPrompt, notices, dismissNotice, notify } = useLogAlerts();
+  const { prompts, notices, dismissNotice, notify } = useLogAlerts();
   const timeUp = useTimeUp();
   const view = useRowFacts().view;
   const saves = usePendingSaves();
@@ -1376,7 +1376,7 @@ function FightAlerts() {
       >
         {/* In the order columnRows names. */}
         {prompts.map((p) => (
-          <ConcentrationCard key={p.logId} prompt={p} onDone={() => dismissPrompt(p.logId)} onRefused={() => holdPrompt(p.logId)} onResult={notify} />
+          <ConcentrationCard key={p.logId} prompt={p} onResult={notify} />
         ))}
         {saves.map((p) => (
           <SaveEndsCard key={p.effect.due.id} pending={p} onResult={notify} />
@@ -1889,9 +1889,12 @@ function useLogAlerts() {
   const factsRef = useRef(facts);
   factsRef.current = facts;
   const seen = useRef<Set<string> | null>(null);
-  /** The lines of the checks nobody answered on this device. One that no longer stands stays, since a Redo brings it back. */
+  /**
+   * The lines of the checks this device has seen come in, whoever is asked them. One that was answered or no longer stands
+   * stays, since an Undo or a Redo brings it back, and so does one asked of somebody else, since its creature may change hands.
+   */
   const [checks, setChecks] = useState<string[]>([]);
-  const asked = useMemo(() => JSON.stringify(openChecks(checks, facts.view, log ?? [], you.role)), [checks, facts.view, log, you]);
+  const asked = useMemo(() => JSON.stringify(openChecks(checks, facts.view, log ?? [], you)), [checks, facts.view, log, you]);
   // Keyed on what they ask, not the view, for the column's alerts (FightAlerts).
   const prompts = useMemo(() => JSON.parse(asked) as ConcentrationPrompt[], [asked]);
   const [notices, setNotices] = useState<Notice[]>([]);
@@ -1910,7 +1913,7 @@ function useLogAlerts() {
     read.current = confirmed.at(-1)?.id ?? read.current;
     if (!seen.current) {
       seen.current = new Set(confirmed.map((e) => e.id));
-      const again = checksAgain(confirmed, loadChecks(keptKey)).filter((check) => answersPrompt(factsRef.current.view, you, check)).map((check) => check.logId);
+      const again = checksAgain(confirmed, loadChecks(keptKey)).map((check) => check.logId);
       found.current = again;
       if (again.length > 0) setChecks(again);
       return;
@@ -1924,7 +1927,7 @@ function useLogAlerts() {
     const newNotices: Notice[] = [];
     for (const entry of fresh) {
       const check = concentrationCheck(entry);
-      if (check && answersPrompt(view, you, check)) newChecks.push(check.logId);
+      if (check) newChecks.push(check.logId);
       const expiry = expiryNotice(entry);
       if (expiry) {
         const who = entryName(view, lineTarget(view, expiry.about), labelsOf(store.getState()));
@@ -1935,7 +1938,7 @@ function useLogAlerts() {
     found.current = newChecks;
     if (newChecks.length > 0) setChecks((held) => [...held, ...newChecks]);
     if (newNotices.length > 0) setNotices((n) => [...n, ...newNotices].slice(-MAX_NOTICES));
-  }, [log, confirmedSeq, you, keptKey]);
+  }, [log, confirmedSeq, keptKey]);
 
   // After the effect above, which reads what the tab kept before this writes over it.
   useEffect(() => {
@@ -1957,9 +1960,6 @@ function useLogAlerts() {
 
   return {
     prompts,
-    dismissPrompt: (logId: string) => setChecks((held) => held.filter((id) => id !== logId)),
-    /** An answer the room refused leaves the check as it was, so a Redo asks again. */
-    holdPrompt: (logId: string) => setChecks((held) => (held.includes(logId) ? held : [...held, logId])),
     notices,
     dismissNotice: (id: string) => setNotices((n) => n.filter((x) => x.id !== id)),
     /** A card's roll that decided it, told as a notice since the card goes with it. */
@@ -1974,7 +1974,7 @@ function seqOf(entry: LogEntry): number {
 
 /**
  * A concentration check (design 9.5, docs/design/design-v1-roll-options.md 6.2):
- * Passed dismisses it and Failed ends the creature's concentration, with
+ * Passed settles it and Failed ends the creature's concentration, with
  * Roll beside them for whoever answers it, by the creature's preset and
  * the card's own Adv and Dis, so Bless, Bane and Exhaustion count and a
  * feature such as War Caster takes Adv. With the DC on the card the roll
@@ -1982,7 +1982,7 @@ function seqOf(entry: LogEntry): number {
  * on a fail, rolled or tapped, until the DM spends a use or accepts it.
  * Without the DC the total shows and Passed or Failed decide.
  */
-export function ConcentrationCard(props: { prompt: ConcentrationPrompt; onDone(): void; onRefused(): void; onResult(text: string, suffix?: string): void }) {
+export function ConcentrationCard(props: { prompt: ConcentrationPrompt; onResult(text: string, suffix?: string): void }) {
   const labels = useLabels();
   const { prompt } = props;
   const root = useRef<HTMLElement>(null);
@@ -2016,9 +2016,9 @@ export function ConcentrationCard(props: { prompt: ConcentrationPrompt; onDone()
     // Its effects as they stand now: a second tap, or another device, may have ended it already.
     const now = room.getState().view;
     const current = now ? (entryActor(now, target)?.effects ?? []) : effects;
-    send.send("fail", endConcentrationOps(target, current, prompt.logId), props.onRefused);
-    props.onDone();
+    send.send("fail", endConcentrationOps(target, current, prompt.logId));
   };
+  const pass = () => send.send("pass", [passConcentrationOp(prompt.logId)]);
   useActOnce(own.tag, own.rolls, (landed) => {
     const total = landed[0]?.total;
     if (total === undefined || prompt.dc === undefined) return;
@@ -2026,7 +2026,7 @@ export function ConcentrationCard(props: { prompt: ConcentrationPrompt; onDone()
     if (decided === null) return;
     // The card goes as the roll decides it, so its result stays a moment as a notice.
     props.onResult(concentrationWords(name, total, decided), own.mode ? ` ${own.mode}.` : undefined);
-    if (decided === "pass") props.onDone();
+    if (decided === "pass") pass();
     else end();
   });
 
@@ -2047,14 +2047,14 @@ export function ConcentrationCard(props: { prompt: ConcentrationPrompt; onDone()
         }
         return;
       case "pass":
-        props.onDone();
+        pass();
         return;
       case "fail":
         if (left > 0) setFailTapped(true);
         else end();
         return;
       case "resist":
-        if (send.send("resist", [concentrationResistOp(target, actions.newId(), prompt.logId)], props.onRefused)) props.onDone();
+        send.send("resist", [concentrationResistOp(target, actions.newId(), prompt.logId)]);
         return;
       case "accept":
         end();

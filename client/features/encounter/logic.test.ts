@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { ORDER_REVEALS, type InitEntry, type LogEntry, type RoomState, type Token } from "#shared/model.ts";
+import { ORDER_REVEALS, type InitEntry, type LogEntry, type RoomState, type Token, type Viewer } from "#shared/model.ts";
 import { tokenOpenness } from "#shared/players.ts";
 import { projectState } from "#shared/project.ts";
 import type { ClientOp } from "#shared/protocol.ts";
@@ -560,10 +560,10 @@ describe("log prompts", () => {
     assert.equal(away.tokens.lent, undefined);
     const prompts = away.log.flatMap((line) => concentrationPrompt(line) ?? []);
     assert.equal(prompts.length, 1);
-    const open = (view: RoomState, role: "dm" | "player" = "dm") => openChecks([prompts[0]!.logId], view, view.log, role).length;
+    const open = (view: RoomState, who: Viewer = DM) => openChecks([prompts[0]!.logId], view, view.log, who).length;
     assert.equal(open(away), 1, "the card stays");
     assert.equal(open(held(hurt, "s2")), 1, "and on its scene");
-    assert.equal(open(away, "player"), 0, "a player answers for what their copy holds");
+    assert.equal(open(away, { memberId: "p2", role: "player" }), 0, "a player answers for what their copy holds");
     const target = { tokenId: "lent" };
     const after = (op: ClientOp) => apply(hurt, op, DM, 9);
     const ends: ClientOp[] = [{ t: "actor.effect.remove", target, effectId: "conc" }, { t: "actor.hp", target, change: { kind: "damage", amount: 90 } }, { t: "token.delete", tokenId: "lent" }];
@@ -583,7 +583,7 @@ describe("log prompts", () => {
     for (const sceneId of ["s1", "s2"]) {
       const held = (state: RoomState) => projectState(state, DM, { sceneId }) as unknown as RoomState;
       const asked = ({ log }: RoomState) => log.flatMap((line) => concentrationPrompt(line) ?? []);
-      const open = (view: RoomState) => openChecks(held(hurt).log.map((line) => line.id), view, view.log, "dm").length;
+      const open = (view: RoomState) => openChecks(held(hurt).log.map((line) => line.id), view, view.log, DM).length;
       // The device may first read the line once the token is gone.
       const together = held(deleted);
       assert.equal(asked(together).length, 1, `together, the DM on ${sceneId}`);

@@ -686,7 +686,7 @@ type Batch = {
 };
 
 /** `number` is the one the op's envelope took (#reduce). */
-type Reduced = { ok: true; number: number; /** It wrote a Log line. */ logged?: true; inverse: RestoreEntry[] | null; changed: boolean; trapped?: true; trapWrote?: ReadonlySet<string>; walksDropped?: ReadonlySet<string>; falls?: FallRecord[] } | { ok: false; code: RefusalCode; message: string; ids?: readonly string[]; unseen?: true };
+type Reduced = { ok: true; number: number; /** It wrote a Log line. */ logged?: true; /** It passed a concentration check (shared/reducer.ts Applied). */ answered?: true; inverse: RestoreEntry[] | null; changed: boolean; trapped?: true; trapWrote?: ReadonlySet<string>; walksDropped?: ReadonlySet<string>; falls?: FallRecord[] } | { ok: false; code: RefusalCode; message: string; ids?: readonly string[]; unseen?: true };
 
 /** A walk's prepared result, which #reduce shows its judgment before the install. */
 type Prepared = { state: RoomState; touched: readonly EntityKey[]; log: readonly LogEntry[] };
@@ -3070,7 +3070,7 @@ export class RoomActor {
       const climb = climbOf(before, op);
       const wing = this.#wingGroups.get(key);
       const label = wing !== undefined && wing.group === cmd.group ? wingLabel(before, wing.sceneId) : describeOp(clientOp, before, viewer, this.#staged.state);
-      recording = this.#undo.push(viewer.memberId, inverse, label, trackedOutcome ? undefined : cmd.group, poses, { client: key, n }, tallyOf(clientOp, before, this.#staged.state), teleport, walk, rides, reduced.trapped === true, { scope: viewer.role === "dm" ? actionScope : "play", declared: declaredSetup, ...(op.t === "actor.outcome" && op.page ? { saveOutcome: { id: op.page.id, plan: op.plan } } : {}), ...(viewer.role === "dm" ? { values: dmHistoryValues(inverse, before, this.#staged.state, actionScope === "play") } : {}), ...(climb ? { climb } : {}), ...(falls.length > 0 ? { falls } : {}), ...(reduced.logged ? { op: reduced.number } : {}), partys: partysGone(inverse, before, this.#staged.state) });
+      recording = this.#undo.push(viewer.memberId, inverse, label, trackedOutcome ? undefined : cmd.group, poses, { client: key, n }, tallyOf(clientOp, before, this.#staged.state), teleport, walk, rides, reduced.trapped === true, { scope: viewer.role === "dm" ? actionScope : "play", declared: declaredSetup, ...(op.t === "actor.outcome" && op.page ? { saveOutcome: { id: op.page.id, plan: op.plan } } : {}), ...(viewer.role === "dm" ? { values: dmHistoryValues(inverse, before, this.#staged.state, actionScope === "play") } : {}), ...(climb ? { climb } : {}), ...(falls.length > 0 ? { falls } : {}), ...(reduced.logged || reduced.answered ? { op: reduced.number } : {}), ...(reduced.answered ? { answered: true as const } : {}), partys: partysGone(inverse, before, this.#staged.state) });
     }
     const detail: Hit["detail"] = conn.ackDetails ? { scope: actionScope, changed: reduced.changed, recorded: recording === "recorded", ...(recording === "too-large" ? { tooLarge: true as const } : {}) } : null;
     if (detail) push(batch.ackDetails, key, { n, ...detail });
@@ -3563,6 +3563,7 @@ export class RoomActor {
       ok: true,
       number,
       ...(result.log.length > 0 ? { logged: true as const } : {}),
+      ...(result.answered ? { answered: true as const } : {}),
       get inverse() {
         return result.inverse;
       },

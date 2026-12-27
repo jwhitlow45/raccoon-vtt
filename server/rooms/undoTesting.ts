@@ -93,7 +93,8 @@ export class UndoTable {
         ...(falls.length > 0 ? { falls } : {}),
         ...(saveOutcome ? { saveOutcome } : {}),
         ...(who.role === "dm" ? { values: dmHistoryValues(inverse, before, this.state, scope === "play") } : {}),
-        ...(r.log.length > 0 ? { op: this.seq } : {}),
+        ...(r.log.length > 0 || r.answered ? { op: this.seq } : {}),
+        ...(r.answered ? { answered: true as const } : {}),
       });
     }
     return "ok";

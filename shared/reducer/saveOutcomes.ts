@@ -58,7 +58,7 @@ export function prepareSaveOutcomeRestore(tx: Tx, op: OpOf<"sys.restore">): Save
   if (!tracksSaveOutcomes(tx.env.opVersion)) return undefined;
   const transition = op.saveOutcome;
   if (transition === undefined) {
-    if (op.entries.length === 0) throw invalid("an empty restore needs a valid save outcome transition");
+    if (op.entries.length === 0 && op.ops === undefined) throw invalid("an empty restore needs a valid save outcome transition, or the ops it takes back");
     return undefined;
   }
   if (tx.actor.role !== "dm") throw new Refuse("forbidden", "only the DM can restore a save outcome");

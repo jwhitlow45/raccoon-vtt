@@ -151,6 +151,8 @@ export type Applied = {
   /** Design 7.2 step 8: the fan-out must re-project everything in scope. */
   global: boolean;
   log: LogEntry[];
+  /** It passed a concentration check, or its Undo or Redo changed that (Tx.answered), so its step names the op even with no line or entity of its own. */
+  answered?: true;
   /** The absolute restore that undoes the op, or null when nothing undoable changed. */
   inverse: RestoreEntry[] | null;
   /**
@@ -302,6 +304,7 @@ function applyOnce(state: RoomState, op: Op, actor: Viewer, env: Env): ApplyResu
     touched: tx.touched(),
     global: tx.global,
     log: tx.log,
+    ...(tx.answered ? { answered: true as const } : {}),
     get inverse() {
       if (inverse === undefined) inverse = withRecordReads(env.opVersion, () => tx.inverse());
       return inverse;
@@ -453,6 +456,8 @@ function dispatch(tx: Tx, op: Op): void {
       return effectUpdate(tx, op);
     case "actor.effect.remove":
       return effectRemove(tx, op);
+    case "actor.checkPass":
+      return tx.passCheck(op.check);
     case "actor.saveDue":
       return actorSaveDue(tx, op);
     case "actor.outcome":

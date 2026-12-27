@@ -9,7 +9,7 @@ import { UNDO_SCOPE_BY_OP, undoScope } from "./undoScope.ts";
 const inventory = {
   play: [
     "token.move", "token.moveMany", "token.countLeg", "token.attach", "token.detach", "token.create", "token.delete", "token.deleteMany", "floor.open", "token.climb",
-    "actor.hp", "actor.damageMany", "actor.deathSave", "actor.life", "actor.rest", "actor.effect.add", "actor.effect.update", "actor.effect.remove", "actor.effects", "actor.saveDue", "actor.use", "actor.prompt", "actor.outcome",
+    "actor.hp", "actor.damageMany", "actor.deathSave", "actor.life", "actor.rest", "actor.effect.add", "actor.effect.update", "actor.effect.remove", "actor.effects", "actor.checkPass", "actor.saveDue", "actor.use", "actor.prompt", "actor.outcome",
     "encounter.start", "encounter.end", "encounter.add", "encounter.remove", "encounter.setValue", "encounter.setValues", "encounter.reorder", "encounter.next", "encounter.prev", "encounter.update",
     "roll.ask", "roll.answer", "roll.reopen", "roll.close", "template.create", "template.update", "template.delete", "drawing.create", "drawing.delete", "drawing.clear",
     "fog.draft", "fog.publish", "fog.discard", "fog.live", "fog.reset", "build.paint", "build.erase", "build.rect", "build.poly", "build.edge", "build.label", "build.clear", "build.walls", "build.stamps", "build.lights", "build.height", "build.stairs", "build.rough",

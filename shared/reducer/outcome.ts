@@ -4,7 +4,7 @@ import { ASK_CLOSED } from "../permissions.ts";
 import { closeCast } from "./casts.ts";
 import { settleTrapOutcome } from "./traps.ts";
 import { settleFallOutcome } from "./falls.ts";
-import { combatUses, hpSources } from "../migrate.ts";
+import { combatUses, hpSources, resistPasses } from "../migrate.ts";
 import type { SourceRef } from "../model.ts";
 import { Refuse, invalid, type Tx } from "./tx.ts";
 import { actorUse, addUseLine } from "./uses.ts";
@@ -66,6 +66,7 @@ export function actorOutcome(tx: Tx, op: OpOf<"actor.outcome">): void {
     if (item.damage) actorHp(tx, { t: "actor.hp", target: item.target, change: { kind: "damage", amount: item.damage.parts.reduce((sum, part) => sum + part.amount, 0), parts: item.damage.parts } }, item.damage, origin);
     for (const effect of item.effects ?? []) effectAdd(tx, { t: "actor.effect.add", target: item.target, effect });
   }
+  if (op.check !== undefined && resistPasses(tx.env.opVersion)) tx.passCheck(op.check);
   if (tracked) writeSaveOutcome(tx, op.page!.id, tracked);
 }
 

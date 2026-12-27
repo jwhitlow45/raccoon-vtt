@@ -47,6 +47,7 @@ export const UNDO_SCOPE_BY_OP = {
   "actor.effect.update": "play",
   "actor.effect.remove": "play",
   "actor.effects": "play",
+  "actor.checkPass": "play",
   "actor.saveDue": "play",
   "actor.use": "play",
   "actor.prompt": "play",

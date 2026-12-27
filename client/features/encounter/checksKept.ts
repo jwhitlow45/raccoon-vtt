@@ -3,14 +3,14 @@ import { compareLogIds } from "#shared/keys.ts";
 import { concentrationCheck, type ConcentrationPrompt } from "./logic.ts";
 
 /*
- * What a tab goes on with after a reload: the concentration checks nobody
- * answered on it. The Log alone can't say which are answered, since Passed leaves no
- * line in it, so a check another device or an earlier visit saw is history
+ * What a tab goes on with after a reload: the concentration checks it saw
+ * come in. The Log can't say of one from before change format 78 that it was
+ * passed, so a check only another device or an earlier visit saw is history
  * here too. Kept in sessionStorage, which a reload of the same tab keeps
  * and a new tab starts without.
  */
 
-/** The newest line of the Log the tab has read, and the lines whose checks it still holds. */
+/** The newest line of the Log the tab has read, and the lines of the checks it holds, whoever is asked them. */
 export type KeptChecks = { read: string; open: string[] };
 
 export function checksKey(roomId: string, memberId: string): string {
@@ -20,7 +20,7 @@ export function checksKey(roomId: string, memberId: string): string {
 /**
  * The checks a page holds as it opens: those the tab had, and any from the
  * lines it has not read, however long it was away. Each line says whether
- * its check still stands (logic.ts openChecks).
+ * its check still stands and nobody answered it (logic.ts openChecks).
  */
 export function checksAgain(log: readonly LogEntry[], kept: KeptChecks | null): ConcentrationPrompt[] {
   if (!kept) return [];

@@ -71,7 +71,7 @@ import {
 } from "./model.ts";
 import { handoutPages } from "./handouts.ts";
 import { imageAssetIds } from "./imageRef.ts";
-import { inLiveLog, lineAudience, lineNumber, liveStart, neverRead } from "./logRings.ts";
+import { checkPassed, inLiveLog, lineAudience, lineNumber, liveStart, neverRead } from "./logRings.ts";
 import { clipsByHeldWalls, companionByCopy, dmCharacters, revealSeenAnywhere } from "./migrate.ts";
 import type { Change } from "./protocol.ts";
 import { lengthAs, type FiredEffect, type MusicRun, type Playing, type Playlist, type Sound, type SoundId } from "./sound.ts";
@@ -4040,12 +4040,13 @@ export function activeRowShownTo(state: RoomState, viewer: Viewer, env: Pick<Env
  * character, whose page they hold on every scene, or who owns its token
  * while their copy holds that. The DM answers for the rest. It takes the
  * op's envelope, as the line that keeps the answer does (LogEvent `asks`).
+ * `holdsLine` says which players' Logs hold that line, for one written before.
  */
-export function playerAnswers(state: RoomState, about: { tokenId?: string; characterId?: string }, env: Pick<Env, "opVersion">): boolean {
-  if (about.characterId !== undefined && anyPlayer(state, ownEntry(state.characters, about.characterId)?.ownerIds)) return true;
+export function playerAnswers(state: RoomState, about: { tokenId?: string; characterId?: string }, env: Pick<Env, "opVersion">, holdsLine: (memberId: string) => boolean = () => true): boolean {
+  if (about.characterId !== undefined && anyPlayer(state, ownEntry(state.characters, about.characterId)?.ownerIds.filter(holdsLine))) return true;
   const token = about.tokenId === undefined ? undefined : ownEntry(state.tokens, about.tokenId);
   // A player's copy of someone else's token names no owners.
-  return (token?.ownerIds ?? []).some((id) => ownEntry(state.members, id)?.kind === "player" && projectEntityForOp(keys.token(token!.id), state, { memberId: id, role: "player" }, { sceneId: state.meta.playerSceneId }, env) !== null);
+  return (token?.ownerIds ?? []).some((id) => holdsLine(id) && ownEntry(state.members, id)?.kind === "player" && projectEntityForOp(keys.token(token!.id), state, { memberId: id, role: "player" }, { sceneId: state.meta.playerSceneId }, env) !== null);
 }
 
 function projectEncounterCtx(ctx: Ctx): ProjectedEncounter | null {
@@ -4257,7 +4258,7 @@ export function eventReach(state: RoomState, data: LogEvent, stored: StoredRules
  * creature that is gone is no one's, but a character outlives its tokens,
  * so a line that names both stays with the character's own players.
  */
-function creaturePlayers(state: RoomState, ref: { tokenId?: string; characterId?: string }): string[] {
+export function creaturePlayers(state: RoomState, ref: { tokenId?: string; characterId?: string }): string[] {
   if (ref.tokenId !== undefined) {
     const token = ownEntry(state.tokens, ref.tokenId);
     if (token) return ownersOf(state, token);
@@ -5223,29 +5224,44 @@ function checkStands(state: RoomState, data: CheckLine, check: CheckMarks | unde
  * change they read nothing of would show. They are told however they missed
  * the Undo itself, such as while the creature was somebody else's. A check
  * that names no concentration (checkStands) says so only once its damage
- * was undone.
+ * was undone. That one was passed is told to the creature's players alone,
+ * who may answer it, since nothing else at the table shows it.
  */
 function readsGone(ctx: Ctx, data: CheckLine, check: CheckMarks | undefined): boolean {
-  if (data.ended || !check || checkStands(ctx.state, data, check, false)) return false;
+  if (data.ended || !check) return false;
+  if (checkStands(ctx.state, data, check, false)) return checkPassed(check) && creaturePlayers(ctx.state, data).includes(ctx.viewer.memberId);
   const holder = holderInSight(ctx, data);
   return holder !== null && hpAccess(ctx.state, ctx.viewer, holder, ctx) === "exact";
 }
 
-/* The DM's copy of a check that no longer stands, kept per line, which is replaced and never changed, so a re-projection that changes nothing sends nothing. */
-const goneChecks = new WeakMap<LogEntry, LogEntry>();
+/* The DM's copies of a check whose stored line says less, kept per line, which is replaced and never changed, so a re-projection that changes nothing sends nothing. */
+const dmChecks = new WeakMap<LogEntry, Partial<Record<"gone" | "pc" | "dm", LogEntry>>>();
 
 /**
- * A line as the DM reads it: as stored, but a concentration check that no
- * longer stands says so (LogEvent `gone`), since the DM's copy lacks the
- * tokens of other scenes and can't tell. A write of the token or its
- * character projects its lines again (dependents).
+ * A line as the DM reads it: as stored, but a concentration check that was
+ * passed or no longer stands says so (LogEvent `gone`), and one still to
+ * answer says who is asked now (`asks`), since the DM's copy lacks the
+ * tokens of other scenes and can't tell. That is a player only while their
+ * Log holds the check, so one written before the creature was theirs, which
+ * they never got, stays with the DM. A write of the creature projects its
+ * lines again (dependents), and a change of an owner, a member, the players'
+ * scene or a pause every line (reducer/tx.ts isGlobalChange).
  */
 function dmLine(ctx: Ctx, entry: LogEntry): LogEntry {
   const { data, parts } = entry;
-  if (data?.type !== "concentration" || data.ended || (data.asks === undefined && !parts?.check?.undone) || checkStands(ctx.state, data, parts?.check, true)) return entry;
-  let out = goneChecks.get(entry);
-  if (!out) goneChecks.set(entry, (out = { ...entry, data: { ...data, gone: true } }));
-  return out;
+  if (data?.type !== "concentration" || data.ended || (data.asks === undefined && !parts?.check)) return entry;
+  const { state } = ctx;
+  let says: "gone" | "pc" | "dm";
+  if (checkPassed(parts?.check) || !checkStands(state, data, parts?.check, true)) says = "gone";
+  else {
+    const shared = lineAudience(entry) === "shared";
+    const holdsLine = (memberId: string) => shared || state.log.some((copy) => copy.copyOf === entry.id && copy.to?.[0] === memberId);
+    says = playerAnswers(state, data, {}, holdsLine) ? "pc" : "dm";
+    if (data.asks === undefined || data.asks === says) return entry;
+  }
+  let kept = dmChecks.get(entry);
+  if (!kept) dmChecks.set(entry, (kept = {}));
+  return (kept[says] ??= { ...entry, data: { ...data, ...(says === "gone" ? { gone: true } : { asks: says }) } });
 }
 
 function projectMemberCtx(_ctx: Ctx, member: Member): Member {

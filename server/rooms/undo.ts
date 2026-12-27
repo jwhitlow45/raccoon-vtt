@@ -198,7 +198,7 @@ export type Origin = { client: string; n: number };
 
 type Stacks = { undo: UndoEntry[]; redo: UndoEntry[] };
 type MemberHistory = { play: Stacks; setup: Stacks; serial: number; latest: UndoEntry | null };
-export type RecordHistory = { scope?: HistoryScope; values?: DmHistoryValues; declared?: boolean; saveOutcome?: SaveOutcomeIdentity; climb?: ClimbRecord; falls?: FallRecord[]; partys?: string[]; /** The op's number, where it wrote a Log line. */ op?: number };
+export type RecordHistory = { scope?: HistoryScope; values?: DmHistoryValues; declared?: boolean; saveOutcome?: SaveOutcomeIdentity; climb?: ClimbRecord; falls?: FallRecord[]; partys?: string[]; /** The op's number, where it wrote a Log line or answered a concentration check. */ op?: number; /** That answer is a step even with no entity of its own (shared/reducer/tx.ts answered). */ answered?: true };
 
 export class UndoStacks {
   #members = new Map<string, MemberHistory>();
@@ -255,11 +255,12 @@ export class UndoStacks {
    */
   push(memberId: string, inverse: RestoreEntry[], label: string, group?: string, poses?: Record<string, Pose>, origin?: Origin, tally?: Tally, teleport = false, walk?: Walk, rides?: Ride[], trapped = false, history: RecordHistory = {}): "recorded" | "none" | "too-large" {
     const saveOutcome = history.saveOutcome;
-    if (inverse.length === 0 && !saveOutcome) return "none";
+    const lasting = saveOutcome !== undefined || history.answered === true;
+    if (inverse.length === 0 && !lasting) return "none";
     // Reducers can write a new revision without changing a value. Compare the
     // entire inverse before recording so a no-effect edit preserves Redo,
     // while an effective edit keeps all its guards for an atomic restore.
-    if (!saveOutcome && inverse.every((entry) => entry.expectRev === null
+    if (!lasting && inverse.every((entry) => entry.expectRev === null
       ? entry.value === null
       : entry.expectRev === undefined && entry.expectHash !== undefined && guardMatches(entry, entry.value ?? null))) return "none";
     // The lifecycle remains one Play step even when damage rounds to zero or

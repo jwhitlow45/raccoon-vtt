@@ -2,7 +2,7 @@ import { chunkKey, compareLogIds, holderChunkKey, holderTileKey, tileKey, parseK
 import { tilesAcross } from "#shared/rules/fog.ts";
 import { rekeySync } from "#shared/rules/pcSync.ts";
 import { isPlainId } from "#shared/rules/traps.ts";
-import { cutLine, DM_LINE_BASE, lineAudience, partyIndex, rosterRanks } from "#shared/logRings.ts";
+import { checkPassed, cutLine, DM_LINE_BASE, lineAudience, partyIndex, rosterRanks } from "#shared/logRings.ts";
 import type {
   Actor,
   AreaTemplate,
@@ -825,13 +825,15 @@ export function remapState(file: RoomState, opts: RemapOptions): RoomState {
     // Only a shared line has part readers (LineParts).
     if (parts !== undefined && !apart) next.parts = remapParts(parts, memberList, (id) => members.of(id));
     // Every line of a check names the concentrations it asks about, by its creature's new ids for them. A character's effects
-    // are its own, whichever token plays it, and a reader's own copy may name that token alone.
+    // are its own, whichever token plays it, and a reader's own copy may name that token alone. One passed stays so, by no
+    // op of the new room, whose Undo would name it.
     if (e.data?.type === "concentration" && parts?.check) {
       const { tokenId, characterId } = e.data;
       const worn = tokenId !== undefined ? state.tokens[tokenId]?.actor : undefined;
       const holderId = characterId ?? (worn && "ref" in worn ? worn.ref : tokenId) ?? "";
-      const { on } = parts.check;
-      next.parts = { ...next.parts, check: { ...parts.check, ...(on ? { on: on.map((id) => effectIdOf(holderId, id)) } : {}) } };
+      const { on, passed: _passed, ...marks } = parts.check;
+      const check = { ...marks, ...(on ? { on: on.map((id) => effectIdOf(holderId, id)) } : {}), ...(checkPassed(parts.check) ? { passed: { op: 0 } } : {}) };
+      if (Object.keys(check).length > 0) next.parts = { ...next.parts, check };
     }
     if (e.data?.type === "correction" && parts?.correction) {
       const correction = parts.correction.flatMap((witness) => {

@@ -2460,7 +2460,7 @@ const sourceViews = (line: Readonly<Record<string, unknown>>, room: WidthRoom) =
 
 /** What the room keeps of a concentration check (CheckMarks), at its widest. */
 const checkMarks = (line: Readonly<Record<string, unknown>>) =>
-  (line.data as { type?: string } | undefined)?.type === "concentration" ? fieldBytes("check") + 2 + fieldBytes("on") + MAX_ASKED * (ID_BYTES + 1) + 2 + fieldBytes("undone") + serializedBytes(true) + 1 : 0;
+  (line.data as { type?: string } | undefined)?.type === "concentration" ? fieldBytes("check") + 2 + fieldBytes("on") + MAX_ASKED * (ID_BYTES + 1) + 2 + fieldBytes("undone") + serializedBytes(true) + fieldBytes("passed") + serializedBytes({ op: Number.MAX_SAFE_INTEGER, undone: true }) + 2 : 0;
 
 /** The readers of each roll of a dice line the player rolled, each list at every member of the roster. */
 const ownRolls = (line: Readonly<Record<string, unknown>>, room: WidthRoom) => {

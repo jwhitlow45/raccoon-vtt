@@ -74,6 +74,7 @@ export const FAR_TREATMENT: { readonly [T in OpType]: FarTreatment } = {
   "actor.hitDieRoll": "bookkeeping",
   "actor.rest": "bookkeeping",
   "actor.prompt": "bookkeeping",
+  "actor.checkPass": "bookkeeping",
   "actor.saveDue": "bookkeeping",
   "actor.use": "bookkeeping",
   "actor.effect.add": "bookkeeping",

@@ -2721,6 +2721,8 @@ const stateClientOps = [
   }),
   /** `check` is the line of the concentration check whose Failed ends the effect, from change format 77 (permissions.ts DAMAGE_UNDONE). */
   op("actor.effect.remove", { target: actorTarget, effectId, check: logId.optional() }),
+  /** A concentration check passed, by whoever answers for its creature: its line then says so to all of them (Tx.passCheck), and any answer after it is refused. */
+  op("actor.checkPass", { check: logId }),
   /**
    * The DM settles a save-ends occurrence no request is linked to
    * (docs/design/design-v1-roll-options.md 6.1): Accept failure or Dismiss on the
@@ -3245,7 +3247,8 @@ export const serverOnlyOps = [
      * creatures than it names (FLR4-SOL-02).
      */
     falls: z.array(fallRecord).min(1).max(MAX_RESTORE_ENTRIES).optional(),
-  }).refine((o) => o.entries.length > 0 || o.saveOutcome !== undefined, { message: "an empty restore requires a save outcome transition" }),
+    // A step that only passed a concentration check (actor.checkPass) changed no entity, and its restore names that op.
+  }).refine((o) => o.entries.length > 0 || o.saveOutcome !== undefined || o.ops !== undefined, { message: "an empty restore requires a save outcome transition or the ops it takes back" }),
   /**
    * What the party saw this batch that the scene's explored layer lacked
    * (section 4.3.3): each changed tile's new bits, which only ever add. The
@@ -4390,6 +4393,7 @@ export const ID_RULES: { readonly [T in OpType]: IdRule<T> } = {
   "actor.effect.add": { minted: (op) => [op.effect.id] },
   "actor.effect.update": { minted: (op) => (op.as !== undefined ? [op.as] : []) },
   "actor.effect.remove": "none",
+  "actor.checkPass": "none",
   "actor.saveDue": "none",
   "actor.use": "none",
   "actor.prompt": "none",
@@ -4613,6 +4617,7 @@ export const NEW_ID_PATHS: { readonly [T in OpType]: NewIdRule<T> } = {
   "actor.effect.add": "none",
   "actor.effect.update": "none",
   "actor.effect.remove": "none",
+  "actor.checkPass": "none",
   "actor.saveDue": "none",
   "actor.use": "none",
   "actor.prompt": "none",

@@ -299,9 +299,14 @@ function lineBytes(e: LogEntry): number {
 export function withCheck(line: LogEntry, marks: CheckMarks | undefined): LogEntry {
   const { parts, ...rest } = line;
   const { check: _check, ...readers } = parts ?? {};
-  const check = marks && (marks.on || marks.undone) ? { check: marks } : {};
+  const check = marks && Object.keys(marks).length > 0 ? { check: marks } : {};
   const next: LineParts = { ...readers, ...check };
   return Object.keys(next).length > 0 ? { ...rest, parts: next } : rest;
+}
+
+/** Whether a check was passed and no Undo took that back. */
+export function checkPassed(marks: CheckMarks | undefined): boolean {
+  return marks?.passed !== undefined && !marks.passed.undone;
 }
 
 /** The members whose ring holds a line: a whisper's parties, a copy's reader, or none. */
