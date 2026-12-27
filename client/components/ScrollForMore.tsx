@@ -22,14 +22,17 @@ export const SCROLL_FADE_ATTR = "data-scroll-fade";
  * boxes it covers. As wide as its box, so in a row that wraps it takes a
  * line of its own. At `edge` "top", first in its box, it lies over the
  * box's top instead, for a stack of toasts that keeps its newest, at its
- * foot, in view and hides the older above (pages/Room.tsx Toasts).
+ * foot, in view and hides the older above (pages/Room.tsx Toasts). `gap`
+ * is the gap its box puts between its children, which it takes back: left
+ * in, the gap counted as more to scroll to, and kept the words over cards
+ * that all showed.
  */
-export function ScrollForMore(props: { inset?: number; edge?: "top" | "foot" }) {
+export function ScrollForMore(props: { inset?: number; edge?: "top" | "foot"; gap?: number }) {
   // A sticky box keeps inside its scroller's padding: `inset` is that box's bottom padding, so the fade still lies on its foot.
   const inset = props.inset ?? 0;
   const top = props.edge === "top";
   return (
-    <div aria-hidden {...{ [SCROLL_FADE_ATTR]: "" }} style={{ position: "sticky", ...(top ? { top: -inset } : { bottom: -inset }), width: "100%", height: 0, pointerEvents: "none" }}>
+    <div aria-hidden {...{ [SCROLL_FADE_ATTR]: "" }} style={{ position: "sticky", ...(top ? { top: -inset } : { bottom: -inset }), width: "100%", height: 0, ...(props.gap === undefined ? null : { marginTop: -props.gap }), pointerEvents: "none" }}>
       <div
         style={{
           position: "absolute",

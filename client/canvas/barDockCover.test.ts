@@ -2,7 +2,7 @@ import "../components/testing/register.ts";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { barCapacity } from "./barButtons.ts";
-import { COLUMN_FADE, DEFAULT_CHROME, EDGE, columnFacts, laneChoice, paneLaneBox, placeBar, restingBar, toastTop, type Chrome, type ColumnFacts, type Spot } from "./barDock.ts";
+import { COLUMN_FADE, COLUMN_NEXT, DEFAULT_CHROME, EDGE, columnFacts, laneChoice, paneLaneBox, placeBar, restingBar, toastTop, type Chrome, type ColumnFacts, type Spot } from "./barDock.ts";
 
 /** A window the viewer moved to the bottom right. */
 const LOW: Spot = { corner: "br", x: 0, y: 0 };
@@ -17,7 +17,7 @@ const LOW: Spot = { corner: "br", x: 0, y: 0 };
  */
 
 const TOP = 122;
-const TURN = 44;
+const TURN = 46;
 /** The cards a turn card is drawn under, with heights as a phone draws them. */
 const LEADS = [
   ["a notice", 60],
@@ -57,13 +57,14 @@ describe("a turn card in the column: toasts keep under it, the bar and panes ski
       const column = columnFacts(null, { top: TOP, measured: { content: height + 8 + TURN, first: height, cover: height } });
       const { lane, floor } = laneChoice({ laneTop: 60, laneHeight: 322, column, besideRoom: 0 });
       assert.equal(lane, "stacked", what);
-      assert.equal(floor, TOP + height + EDGE + COLUMN_FADE, `${what}: the bar's floor keeps the fade's room under the card's foot at ${TOP + height}`);
+      assert.equal(floor, TOP + height + EDGE + COLUMN_NEXT, `${what}: the bar's floor keeps a row's room under the card's foot at ${TOP + height}`);
     }
   });
 
   test("the fade's room is the fade's own height (components/ScrollForMore.tsx SCROLL_FOR_MORE_PX)", async () => {
     const { SCROLL_FOR_MORE_PX } = await import("../components/ScrollForMore.tsx");
     assert.equal(COLUMN_FADE, SCROLL_FOR_MORE_PX);
+    assert.ok(COLUMN_NEXT >= COLUMN_FADE, "the room for a row under the first card holds the fade too");
   });
 
   test("the bar, its resting place, its capacity and a pane read a lone turn card as no card", () => {

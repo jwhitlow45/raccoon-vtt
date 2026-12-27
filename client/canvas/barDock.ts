@@ -64,13 +64,16 @@ export const BESIDE_MIN = 230;
 export const BAR_FLOOR = 120;
 /** The column's alerts summary row, which stands in for its cards when nothing else fits. */
 export const SUMMARY_ROW = 44;
-/**
- * How tall the column's "Scroll for more" fade stands over its foot
- * (components/ScrollForMore.tsx SCROLL_FOR_MORE_PX). A bar stacked under the first
- * card keeps up to this much more room under it while more cards follow,
- * so the fade lies past the card and never over its last line (firstFoot).
- */
+/** How tall the column's "Scroll for more" fade stands over its foot (components/ScrollForMore.tsx SCROLL_FOR_MORE_PX). */
 export const COLUMN_FADE = 48;
+/**
+ * The most room a bar stacked under the column's first card keeps under
+ * that card for what follows it: the gap and one card folded to its row,
+ * 46 px with its border, so a turn card under an answers card shows its
+ * line whole. The column's fade takes less, and lies past the first card
+ * and never over its last line (firstFoot).
+ */
+export const COLUMN_NEXT = Math.max(COLUMN_FADE, EDGE + SUMMARY_ROW + 2);
 /** A dropped bar whose edge lands this close to the free area's edge snaps to it. */
 export const SNAP_PX = 24;
 /** The least room left of the lane for the notices to center there instead of spanning. */
@@ -794,8 +797,10 @@ export function laneChoice(input: { laneTop: number; laneHeight: number; column:
   const height = Math.max(0, input.laneHeight);
   if (!column || column.first <= 0) return { lane: "none", floor: laneTop };
   // Never above the lane: a column that has risen over the bars leaves the bar the lane's whole height, no more.
-  const firstBottom = Math.max(laneTop, firstFoot(column) + (input.floorGap ?? 0));
-  if (laneTop + height - firstBottom >= Math.min(BAR_FLOOR, height) && height > 0) return { lane: "stacked", floor: firstBottom };
+  const least = Math.min(BAR_FLOOR, height);
+  const gap = input.floorGap ?? 0;
+  const firstBottom = Math.max(laneTop, firstFoot(column, laneTop + height - least - gap) + gap);
+  if (laneTop + height - firstBottom >= least && height > 0) return { lane: "stacked", floor: firstBottom };
   if (input.besideRoom >= BESIDE_MIN) return { lane: "beside", floor: laneTop };
   return { lane: "summary", floor: Math.max(laneTop, (column.row ?? column.top) + SUMMARY_ROW + EDGE) };
 }
@@ -803,12 +808,15 @@ export function laneChoice(input: { laneTop: number; laneHeight: number; column:
 /**
  * The top a bar stacked under the column's first card keeps to: the
  * card's bottom and the 8 px gap, and while more cards follow, room for
- * the column's fade over its foot, or for all that follows where that is
- * shorter (COLUMN_FADE). Under the card alone the fade lay over its last
- * line, a time-up line's second one at 844 x 390.
+ * one of them as its row (COLUMN_NEXT), or for all that follows where that
+ * is shorter. Where the bar's own least height starts higher, at `limit`,
+ * the row gives way to it, down to the column's fade and no further: with
+ * no room there the fade lay over the first card's last line, a time-up
+ * line's second one at 844 x 390.
  */
-function firstFoot(column: ColumnFacts): number {
-  return column.top + column.first + EDGE + Math.min(COLUMN_FADE, Math.max(0, column.content - column.first));
+function firstFoot(column: ColumnFacts, limit: number): number {
+  const foot = (room: number) => column.top + column.first + EDGE + Math.min(room, Math.max(0, column.content - column.first));
+  return Math.max(foot(COLUMN_FADE), Math.min(foot(COLUMN_NEXT), limit));
 }
 
 /** Where a map pane drawn as a card stands against a column with a card (paneLane). */
@@ -1194,12 +1202,14 @@ export function restLane(column: ColumnFacts | null, restTop: number): Lane {
  */
 export function expandedLane(column: ColumnFacts | null, free: Box, ways = false): Lane {
   if (!column || column.first <= 0) return "none";
-  return underCard(column, free) >= wholeStrip(ways) + EXPAND_GAIN ? "stacked" : "summary";
+  const least = wholeStrip(ways) + EXPAND_GAIN;
+  return underCard(column, free, least) >= least ? "stacked" : "summary";
 }
 
-/** The free area left under the column's first card, its 8 px gap and the fade's room (firstFoot). */
-function underCard(column: ColumnFacts, free: Box): number {
-  return free.top + free.height - firstFoot(column);
+/** The free area left under the column's first card, its 8 px gap and the room for what follows, which gives way to a bar's `least` height (firstFoot). */
+function underCard(column: ColumnFacts, free: Box, least: number): number {
+  const bottom = free.top + free.height;
+  return bottom - firstFoot(column, bottom - least);
 }
 
 /**
@@ -1226,7 +1236,7 @@ export function expandOffered(input: { layout: Size; free: Box; ways?: boolean }
  */
 export function expandedRoom(input: { layout: Size; free: Box; column: ColumnFacts | null; content: number; ways?: boolean }): number {
   const { column, free, ways } = input;
-  const cap = column && expandedLane(column, free, ways) === "stacked" ? underCard(column, free) : Number.POSITIVE_INFINITY;
+  const cap = column && expandedLane(column, free, ways) === "stacked" ? underCard(column, free, wholeStrip(ways) + EXPAND_GAIN) : Number.POSITIVE_INFINITY;
   return Math.max(wholeStrip(ways), Math.min(input.content, expandReach(input), cap));
 }
 

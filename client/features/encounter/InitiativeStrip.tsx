@@ -1117,9 +1117,10 @@ function FightAlerts() {
     }
   });
 
+  // Up to 8 px hides no more than the last card's own foot, and the words of a card's row lie clear of it, so nothing is said over them.
   const clip = () => {
     const el = boxRef.current;
-    setClipped(!!el && el.scrollHeight - el.clientHeight - el.scrollTop > 4);
+    setClipped(!!el && el.scrollHeight - el.clientHeight - el.scrollTop > EDGE);
   };
   useLayoutEffect(clip, [stacked, alerts]);
   // A card that grows, or a turn of the phone that shortens the column, cuts the cards with no scroll to say so.
@@ -1411,7 +1412,7 @@ function FightAlerts() {
         ) : null}
       </div>
       {/* Wherever the column cuts its cards, such as at the toolbar on a phone held sideways. Its foot keeps the shadow's room unless it stands over a docked bar. */}
-      {clipped ? <ScrollForMore inset={stacked !== null ? 0 : SHADOW_ROOM} /> : null}
+      {clipped ? <ScrollForMore inset={stacked !== null ? 0 : SHADOW_ROOM} gap={theme.space(2)} /> : null}
     </div>
   );
 }

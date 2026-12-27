@@ -930,6 +930,11 @@ describe("raccoon-vtt: combat uses", { timeout: 900_000 }, () => {
         // The fade's whole box at or below the line's foot, so it covers none of its words or its Dismiss (review CCB-ASTRA-08).
         assert.ok(fade === null || fade.top >= foot - 0.5, `${what}: the column's fade at ${fade?.top}-${fade?.bottom} lies over the line, whose foot is at ${foot}`);
         assert.ok(box.y < after.y, `${what}: the line at ${box.y} is not drawn above the card after it at ${after.y}`);
+        // sp-3 (LP4-F1): the turn card, folded to its row, reads over the bar, with no "Scroll for more" on its words. A bar at its least height may take the row's foot, 8 px of it.
+        if (!beside && turnOf === namedId("e-dragon")) {
+          assert.ok(after.y + after.height - barBox.y <= 8, `${what}: the turn card's row, down to ${after.y + after.height}, runs under the bar at ${barBox.y}`);
+          assert.equal(fade, null, `${what}: "Scroll for more" lies over the turn card's row`);
+        }
         await measure(phone, line, `${lead} above ${turnOf === namedId("e-goblin") ? "a second notice" : "the turn card"} at 844x390`);
         await shots.take(phone, `cu-b-${lead}-${turnOf}-sideways${beside ? "-band" : ""}`);
         await closeBar(phone);

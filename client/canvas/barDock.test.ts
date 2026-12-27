@@ -4,6 +4,7 @@ import { RoomScope } from "../state/scope.ts";
 import {
   BAR_WIDTH,
   COLUMN_FADE,
+  COLUMN_NEXT,
   laneChoice,
   paneLane,
   paneLaneBox,
@@ -1007,13 +1008,22 @@ describe("a summary row risen over the bars (follow-up to docs/design/design-v1-
     assert.deepEqual(laneChoice({ ...lane, column: { top: 8, content: 44, first: 44 } }), { lane: "stacked", floor: 122 }, "a row standing for the cards, risen above the lane");
   });
 
-  test("a bar stacked under the first card leaves room for the column's fade while more cards follow (lane B, 844 x 390)", () => {
+  test("a bar stacked under an answers card leaves the turn card's folded row whole in the column, with nothing to scroll to (LP4-F1)", () => {
+    // At 1440 x 900: the answers card, then the turn's row, 46 px with its border.
+    const column = { top: 60, content: 264 + EDGE + 46, first: 264 };
+    const { lane, floor } = laneChoice({ laneTop: 60, laneHeight: 780, column, besideRoom: 0 });
+    assert.equal(lane, "stacked");
+    assert.equal(columnRoom({ lane, columnTop: 60, bar: { left: 0, top: floor, width: 330, height: 440 } }), column.content);
+  });
+
+  test("a bar stacked under the first card leaves room for one row of what follows, and so for the column's fade (lane B, 844 x 390)", () => {
     const lane = { laneTop: 60, laneHeight: 300, besideRoom: 0 };
     assert.deepEqual(laneChoice({ ...lane, column: { top: 60, content: 90, first: 90 } }), { lane: "stacked", floor: 60 + 90 + EDGE }, "one card: no fade");
-    assert.deepEqual(laneChoice({ ...lane, column: { top: 60, content: 250, first: 90 } }), { lane: "stacked", floor: 60 + 90 + EDGE + COLUMN_FADE }, "more cards: the fade lies past the first");
-    assert.deepEqual(laneChoice({ ...lane, column: { top: 60, content: 120, first: 90 } }), { lane: "stacked", floor: 60 + 120 + EDGE }, "what follows is shorter than the fade: it shows whole, with no fade");
-    assert.deepEqual(laneChoice({ ...lane, column: { top: 60, content: 250, first: 90 }, floorGap: 10 }), { lane: "stacked", floor: 60 + 90 + EDGE + COLUMN_FADE + 10 }, "the handle's reach on top");
-    // The fade's room counts toward the bar's floor: 120 px left stacks, 119 gives way.
+    assert.deepEqual(laneChoice({ ...lane, column: { top: 60, content: 250, first: 90 } }), { lane: "stacked", floor: 60 + 90 + EDGE + COLUMN_NEXT }, "more cards: one row of them, and the fade lies past the first");
+    assert.deepEqual(laneChoice({ ...lane, column: { top: 60, content: 120, first: 90 } }), { lane: "stacked", floor: 60 + 120 + EDGE }, "what follows is shorter than a row: it shows whole, with no fade");
+    assert.deepEqual(laneChoice({ ...lane, column: { top: 60, content: 250, first: 90 }, floorGap: 10 }), { lane: "stacked", floor: 60 + 90 + EDGE + COLUMN_NEXT + 10 }, "the handle's reach on top");
+    // The bar's own 120 px come before the row, down to the fade's room, which counts toward its floor: 120 px left stacks, 119 gives way.
+    assert.deepEqual(laneChoice({ ...lane, column: { top: 60, content: 250, first: 300 - 120 - EDGE - 50 } }), { lane: "stacked", floor: 60 + 300 - 120 }, "50 px for the row, and the bar at its least");
     const at = (first: number) => laneChoice({ ...lane, besideRoom: BESIDE_MIN, column: { top: 60, content: 400, first } }).lane;
     assert.equal(at(300 - 120 - EDGE - COLUMN_FADE), "stacked");
     assert.equal(at(300 - 120 - EDGE - COLUMN_FADE + 1), "beside");
@@ -1802,9 +1812,10 @@ describe("the strip's lane, its expanded bar, the clearing move and a card it fo
     assert.equal(at(900, { top: 60, content: 541, first: 541 }), 166);
   });
 
-  test("an expanded bar under a first card with more after it leaves room for the column's fade (lane B, 844 x 390)", () => {
-    assert.equal(expandedRoom({ layout: tall, free: tallFree, column: { top: 60, content: 500, first: 300 }, content: 900 }), 775 - (60 + 300 + EDGE + COLUMN_FADE));
+  test("an expanded bar under a first card with more after it leaves room for one row of it (lane B, 844 x 390)", () => {
+    assert.equal(expandedRoom({ layout: tall, free: tallFree, column: { top: 60, content: 500, first: 300 }, content: 900 }), 775 - (60 + 300 + EDGE + COLUMN_NEXT));
     assert.equal(expandedLane({ top: 60, content: 600, first: 541 - COLUMN_FADE }, tallFree), "stacked");
+    assert.equal(expandedRoom({ layout: tall, free: tallFree, column: { top: 60, content: 600, first: 541 - COLUMN_FADE }, content: 900 }), 166, "the bar's least height comes before the row");
     assert.equal(expandedLane({ top: 60, content: 600, first: 542 - COLUMN_FADE }, tallFree), "summary");
   });
 
