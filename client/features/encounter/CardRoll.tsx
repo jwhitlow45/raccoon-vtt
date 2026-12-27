@@ -136,12 +136,13 @@ export function CardChips(props: { chip: CardChip; onChange(chip: CardChip): voi
 /**
  * A card's ops other than its roll, each button busy until its op is
  * answered. The store applies an op at once, so most cards change or go
- * as the tap lands, and a refusal comes back as the store's toast.
+ * as the tap lands, and a refusal comes back as the store's toast, with
+ * `onRefused` for a card that went by itself.
  */
 export function useCardSend<A extends string>() {
   const actions = useRoomActions();
   const [busy, setBusy] = useState<A | null>(null);
-  const send = (action: A, ops: readonly ClientOp[]): boolean => {
+  const send = (action: A, ops: readonly ClientOp[], onRefused?: () => void): boolean => {
     if (busy !== null || ops.length === 0) return false;
     // Several ops of one tap, such as two concentrating effects ended, are one undo.
     const group = ops.length > 1 ? actions.newId() : undefined;
@@ -150,7 +151,8 @@ export function useCardSend<A extends string>() {
     for (const op of ops) {
       const n = actions.dispatch(op, {
         ...(group ? { group } : {}),
-        onAnswer: () => {
+        onAnswer: (answer) => {
+          if (answer === "refused") onRefused?.();
           left--;
           if (left === 0) setBusy(null);
         },

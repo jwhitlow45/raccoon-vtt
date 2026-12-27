@@ -643,6 +643,31 @@ describe("undo-scope batch A", { timeout: 300_000 }, () => {
     assert.ok(bree().actor.effects.some((effect) => effect.key === "concentrating"), "Undo and Redo of damage leave the concentration");
     await clickPlay("undo");
     await asks("and Undo takes it back again", []);
+
+    // Failed pressed while the page is offline waits, and the DM takes the damage back meanwhile.
+    await clickPlay("redo");
+    await asks("the hit stands again", [11]);
+    const connected = owner().page.getByRole("status", { name: "Connected" });
+    // The page's socket logs each reconnect that fails.
+    owner().console.allow = [/ERR_INTERNET_DISCONNECTED/];
+    await owner().context.setOffline(true);
+    try {
+      await waitFor("the player's page is offline", async () => (await connected.count()) === 0);
+      await clickPlay("undo");
+      await asks("the page offline has not heard of the Undo", [11]);
+      await saves.first().getByRole("button", { name: "Failed" }).click();
+      await asks("Failed is answered on the page at once", []);
+    } finally {
+      await owner().context.setOffline(false);
+    }
+    await owner().page.getByText("Not saved. The damage was undone.", { exact: true }).first().waitFor({ timeout: 30_000 });
+    owner().console.allow = [];
+    await shots.take(owner().page, "undo-scope-concentration-late-answer");
+    assert.ok(bree().actor.effects.some((effect) => effect.key === "concentrating"), "an answer to damage taken back ends nothing");
+    await clickPlay("redo");
+    await asks("and a Redo asks again, since the answer was refused", [11]);
+    await clickPlay("undo");
+    await asks("nothing is left to ask", []);
   });
 
   test("undo-scope-console: no unexpected browser errors", () => {

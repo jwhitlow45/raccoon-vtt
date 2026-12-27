@@ -2642,6 +2642,8 @@ const stateClientOps = [
      * joins it here under a refine that refuses both.
      */
     cast: id.optional(),
+    /** The line of the concentration check a use of Legendary Resistance answers, from change format 77 (permissions.ts DAMAGE_UNDONE). */
+    check: logId.optional(),
     /**
      * The trap occurrence this outcome settles, in the same op (docs/design/design-v1-traps.md 6.2), and the creatures it
      * names that this outcome settles, applied, passed or skipped. The occurrence keeps every other creature it names that
@@ -2717,7 +2719,8 @@ const stateClientOps = [
       save: effectSave.nullable().optional(),
     }),
   }),
-  op("actor.effect.remove", { target: actorTarget, effectId }),
+  /** `check` is the line of the concentration check whose Failed ends the effect, from change format 77 (permissions.ts DAMAGE_UNDONE). */
+  op("actor.effect.remove", { target: actorTarget, effectId, check: logId.optional() }),
   /**
    * The DM settles a save-ends occurrence no request is linked to
    * (docs/design/design-v1-roll-options.md 6.1): Accept failure or Dismiss on the

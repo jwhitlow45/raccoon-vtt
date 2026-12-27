@@ -333,7 +333,7 @@ describe("the concentration card", () => {
         ["Use Legendary Resistance (2 left)", "Accept failure"],
       );
     }
-    assert.deepEqual(concentrationResistOp({ tokenId: "g1" }, "plan1"), { t: "actor.outcome", plan: "plan1", label: "Legendary Resistance", targets: [{ target: { tokenId: "g1" }, resist: true }] });
+    assert.deepEqual(concentrationResistOp({ tokenId: "g1" }, "plan1", "9:0"), { t: "actor.outcome", plan: "plan1", check: "9:0", label: "Legendary Resistance", targets: [{ target: { tokenId: "g1" }, resist: true }] });
   });
 
   test("without the DC the total shows, and Passed or Failed decide", () => {
@@ -361,7 +361,7 @@ describe("the concentration card", () => {
 
   test("a fail ends every concentrating effect", () => {
     const effects = [effect("a", { key: "concentrating", spell: "Bless" }), effect("b", { key: "blessed" })];
-    assert.deepEqual(endConcentrationOps({ tokenId: "g1" }, effects), [{ t: "actor.effect.remove", target: { tokenId: "g1" }, effectId: "a" }]);
+    assert.deepEqual(endConcentrationOps({ tokenId: "g1" }, effects, "9:0"), [{ t: "actor.effect.remove", target: { tokenId: "g1" }, effectId: "a", check: "9:0" }]);
   });
 });
 

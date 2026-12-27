@@ -696,7 +696,7 @@ function FightAlerts() {
 
   useEffect(() => unlockAudioOnTap(), []);
 
-  const { prompts, dismissPrompt, notices, dismissNotice, notify } = useLogAlerts();
+  const { prompts, dismissPrompt, holdPrompt, notices, dismissNotice, notify } = useLogAlerts();
   const timeUp = useTimeUp();
   const view = useRowFacts().view;
   const saves = usePendingSaves();
@@ -1376,7 +1376,7 @@ function FightAlerts() {
       >
         {/* In the order columnRows names. */}
         {prompts.map((p) => (
-          <ConcentrationCard key={p.logId} prompt={p} onDone={() => dismissPrompt(p.logId)} onResult={notify} />
+          <ConcentrationCard key={p.logId} prompt={p} onDone={() => dismissPrompt(p.logId)} onRefused={() => holdPrompt(p.logId)} onResult={notify} />
         ))}
         {saves.map((p) => (
           <SaveEndsCard key={p.effect.due.id} pending={p} onResult={notify} />
@@ -1958,6 +1958,8 @@ function useLogAlerts() {
   return {
     prompts,
     dismissPrompt: (logId: string) => setChecks((held) => held.filter((id) => id !== logId)),
+    /** An answer the room refused leaves the check as it was, so a Redo asks again. */
+    holdPrompt: (logId: string) => setChecks((held) => (held.includes(logId) ? held : [...held, logId])),
     notices,
     dismissNotice: (id: string) => setNotices((n) => n.filter((x) => x.id !== id)),
     /** A card's roll that decided it, told as a notice since the card goes with it. */
@@ -1980,7 +1982,7 @@ function seqOf(entry: LogEntry): number {
  * on a fail, rolled or tapped, until the DM spends a use or accepts it.
  * Without the DC the total shows and Passed or Failed decide.
  */
-export function ConcentrationCard(props: { prompt: ConcentrationPrompt; onDone(): void; onResult(text: string, suffix?: string): void }) {
+export function ConcentrationCard(props: { prompt: ConcentrationPrompt; onDone(): void; onRefused(): void; onResult(text: string, suffix?: string): void }) {
   const labels = useLabels();
   const { prompt } = props;
   const root = useRef<HTMLElement>(null);
@@ -2014,7 +2016,7 @@ export function ConcentrationCard(props: { prompt: ConcentrationPrompt; onDone()
     // Its effects as they stand now: a second tap, or another device, may have ended it already.
     const now = room.getState().view;
     const current = now ? (entryActor(now, target)?.effects ?? []) : effects;
-    send.send("fail", endConcentrationOps(target, current));
+    send.send("fail", endConcentrationOps(target, current, prompt.logId), props.onRefused);
     props.onDone();
   };
   useActOnce(own.tag, own.rolls, (landed) => {
@@ -2052,7 +2054,7 @@ export function ConcentrationCard(props: { prompt: ConcentrationPrompt; onDone()
         else end();
         return;
       case "resist":
-        if (send.send("resist", [concentrationResistOp(target, actions.newId())])) props.onDone();
+        if (send.send("resist", [concentrationResistOp(target, actions.newId(), prompt.logId)], props.onRefused)) props.onDone();
         return;
       case "accept":
         end();

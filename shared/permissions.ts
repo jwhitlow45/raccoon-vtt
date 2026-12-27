@@ -2,7 +2,7 @@ import { EDIT_GONE, messageToEdit } from "./chatEdits.ts";
 import { chunkKey, doorChunk, holderChunkKey, keys, parseKey, wallMidpoint } from "./keys.ts";
 import { imageAssetId, imageModelId } from "./imageRef.ts";
 import { ownLines } from "./logRings.ts";
-import type { Actor, AreaTemplate, BuildChunk, CastAsk, Character, Drawing, DurationAnchor, Effect, FallRecord, FloorLink, ImageRef, InitEntry, JournalAccess, MapVideo, PromptKey, RollRequest, RollTarget, RoomSettings, RoomState, Scene, ShownEnds, Token, Viewer } from "./model.ts";
+import type { Actor, AreaTemplate, BuildChunk, CastAsk, Character, Drawing, DurationAnchor, Effect, FallRecord, FloorLink, ImageRef, InitEntry, JournalAccess, LogEntry, MapVideo, PromptKey, RollRequest, RollTarget, RoomSettings, RoomState, Scene, ShownEnds, Token, Viewer } from "./model.ts";
 import { EXPECT_PARTS, MAX_ROUTE_REACH, syncStampFits, type ActorTarget, type CharacterExpect, type DoorRef, type EntryInput, type ExpectPart, type Op, type OpOf, type RefusalCode, type TokenInput, type TokenPatch } from "./protocol.ts";
 import { editFits, revealFits, savesEdit } from "./edits.ts";
 import { gridOfToken, hash128, heldFreeDoor, holdsCharacter, inSightOfNonOwners, ownsCharacter, ownsEntry, ownsToken, projectEntity, shownFreeWall, stableStringify, type ProjectOpts, type ProjectedEncounter } from "./project.ts";
@@ -315,6 +315,7 @@ function decide(op: Op, actor: Viewer, state: RoomState, deps: PermissionDeps, s
   const decision = actor.role === "dm" ? forDm(op, check) : forPlayer(op, check);
   // After the role's checks, so a player who names a hidden effect hears that it is not there, never what it holds.
   if (!decision.ok) return decision;
+  if ((op.t === "actor.effect.remove" || op.t === "actor.outcome") && op.check !== undefined && checkUndone(state, actor, op.check)) return refuse("invalid", DAMAGE_UNDONE);
   if (deps.roomSound === false && namesSoundFile(op, state)) return refuse("invalid", SOUND_OFF);
   if (op.t === "actor.outcome" && op.recharge !== undefined) {
     const recharge = canApply({ t: "actor.use", ...op.recharge }, actor, state, deps);
@@ -920,6 +921,14 @@ function mapVideosUsable(c: Check, places: readonly { widthPx: number; heightPx:
     if (!stillFitsVideo(still, video)) return refuse("invalid", VIDEO_SHAPE);
   }
   return OK;
+}
+
+/** Whether an Undo holds a check's damage taken back, as the line's own reader is told (project.ts readsGone), so an answer that names any other line tells them nothing. */
+function checkUndone(state: RoomState, actor: Viewer, logId: string): boolean {
+  const stored = state.log.find((line) => line.id === logId)?.data;
+  if (stored?.type !== "concentration" || !stored.undone) return false;
+  const read = (projectEntity(keys.log(logId), state, actor, { sceneId: null }) as LogEntry | null)?.data;
+  return read?.type === "concentration" && read.gone === true;
 }
 
 /**
@@ -1942,6 +1951,8 @@ export const DM_RUNS_GROUP_SAVE = "The DM runs a group save directly.";
 export const ONLY_ITS_PLAYER_WITHDRAWS = "Only its player withdraws an ask. Dismiss it instead.";
 /** The refusal of an outcome or a close for an ask that is gone: resolved on another device, set aside, or withdrawn. */
 export const ASK_CLOSED = "The ask was closed meanwhile.";
+/** The refusal of a concentration check's answer once an Undo took back its damage: pressed as the Undo arrived, or kept through a lost connection. Refused as invalid, since a page says nothing of a gone one. */
+export const DAMAGE_UNDONE = "The damage was undone.";
 /** The refusal of an ask naming a damage roll that another open ask names. */
 export const ROLL_ASKED_ALREADY = "That roll already went with another ask.";
 /** The refusal of a fourth waiting ask, in the block's own words. */

@@ -445,14 +445,14 @@ export function concentrationWords(name: string, total: number, decided: "pass" 
   return `${name} rolled ${total}: ${decided === "pass" ? "Concentration holds" : "Concentration ended"}.`;
 }
 
-/** Ends a creature's concentration, as Failed always has: every concentrating effect goes. */
-export function endConcentrationOps(target: ActorTarget, effects: readonly Pick<Effect, "id" | "key">[]): ClientOp[] {
-  return effects.filter((e) => e.key === "concentrating").map((e) => ({ t: "actor.effect.remove", target, effectId: e.id }));
+/** Ends a creature's concentration, as Failed always has: every concentrating effect goes. `check` is the line it answers, so the room refuses it once the damage is undone. */
+export function endConcentrationOps(target: ActorTarget, effects: readonly Pick<Effect, "id" | "key">[], check: string): ClientOp[] {
+  return effects.filter((e) => e.key === "concentrating").map((e) => ({ t: "actor.effect.remove", target, effectId: e.id, check }));
 }
 
 /** Use Legendary Resistance on a concentration save: one `actor.outcome` that only spends the use, so concentration holds. */
-export function concentrationResistOp(target: ActorTarget, plan: string): ClientOp {
-  return { t: "actor.outcome", plan, label: "Legendary Resistance", targets: [{ target, resist: true }] };
+export function concentrationResistOp(target: ActorTarget, plan: string, check: string): ClientOp {
+  return { t: "actor.outcome", plan, check, label: "Legendary Resistance", targets: [{ target, resist: true }] };
 }
 
 // ------------------------------------------------------------ recharge

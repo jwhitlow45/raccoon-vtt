@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test, type TestContext } from "node:test";
 import { uuidv7 } from "#shared/ids.ts";
 import type { LogEntry, RoomState, Viewer } from "#shared/model.ts";
+import { DAMAGE_UNDONE } from "#shared/permissions.ts";
 import { projectState } from "#shared/project.ts";
 import { DM, effect } from "#shared/testutil.ts";
 import { MAX_NAMED_OPS } from "#shared/undoContract.ts";
@@ -127,6 +128,95 @@ describe("an Undo marks the lines of what it takes back", () => {
     await s.dm.apply({ t: "token.move", tokenId: s.pc, x: 3, y: 3 });
     await s.dm.restore();
     assert.ok(!JSON.stringify(s.h.actor.committed.state.log).includes("undone"));
+  });
+});
+
+describe("a concentration check's answer once its damage was undone", () => {
+  const LEGENDARY = { actionsMax: 0, actionsUsed: 0, resistMax: 3, resistUsed: 0 };
+  // The code decides whether a page shows a refusal: it says nothing of one that is gone.
+  const TOLD_LATE = { code: "invalid", message: DAMAGE_UNDONE };
+  /** The newest line of the check a creature's damage asks for. */
+  const checkOf = (s: Awaited<ReturnType<typeof table>>, creature: string) => {
+    const line = s.h.actor.committed.state.log.findLast(({ data }) => data?.type === "concentration" && (data.tokenId === creature || data.characterId === creature));
+    assert.ok(line, "the damage asked for a check");
+    return line.id;
+  };
+  const failed = (target: object, effectId: string, check?: string) => ({ t: "actor.effect.remove", target, effectId, ...(check === undefined ? {} : { check }) });
+  const refused = async (client: ScopeClient, op: unknown) => {
+    const event = await client.send(op);
+    return event.rejects?.map(({ code, message }) => ({ code, message })) ?? [];
+  };
+  const bree = (s: Awaited<ReturnType<typeof table>>) => s.h.actor.committed.state.characters[s.bree]!.actor.effects.map((e) => e.id);
+  const goblin = (s: Awaited<ReturnType<typeof table>>) => (s.h.actor.committed.state.tokens[s.goblin]!.actor as { inline: RoomState["characters"][string]["actor"] }).inline;
+
+  test("Failed is refused from the DM and the player alike, and accepted again after a Redo", async (t) => {
+    const s = await table(t);
+    await s.dm.apply(hit(s.pc));
+    // The copy a player holds and the DM's own line have the same id.
+    const check = checkOf(s, s.bree);
+    assert.ok(logOf(s.hers.sent).some((line) => line.id === check));
+    const op = failed({ characterId: s.bree }, "conc", check);
+    await s.dm.restore();
+    assert.deepEqual(await refused(s.hers, op), [TOLD_LATE]);
+    assert.deepEqual(await refused(s.dm, op), [TOLD_LATE]);
+    assert.deepEqual(bree(s), ["conc"]);
+    await s.dm.restore("play", "redo");
+    await s.hers.apply(op);
+    assert.deepEqual(bree(s), []);
+  });
+
+  test("one from a page that names no check works as before, and so does one whose damage stands", async (t) => {
+    const s = await table(t);
+    await s.dm.apply(hit(s.pc));
+    await s.dm.apply(hit(s.goblin, 1));
+    const check = checkOf(s, s.goblin);
+    await s.dm.apply({ t: "undo", log: s.hits()[0]!.id });
+    await s.dm.apply(failed({ tokenId: s.goblin }, "hex", check));
+    assert.deepEqual(goblin(s).effects, []);
+    await s.hers.apply(failed({ characterId: s.bree }, "conc"));
+    assert.deepEqual(bree(s), []);
+  });
+
+  test("Legendary Resistance is refused and spends no use", async (t) => {
+    const s = await table(t, (f) => {
+      const at = f.state.tokens[f.goblin]!;
+      const { inline } = at.actor as { inline: RoomState["characters"][string]["actor"] };
+      f.state.tokens[f.goblin] = { ...at, actor: { inline: { ...inline, legendary: LEGENDARY } } };
+    });
+    await s.dm.apply(hit(s.goblin, 1));
+    const op = (check?: string) => ({ t: "actor.outcome", plan: uuidv7(), label: "Legendary Resistance", targets: [{ target: { tokenId: s.goblin }, resist: true }], ...(check === undefined ? {} : { check }) });
+    const check = checkOf(s, s.goblin);
+    await s.dm.restore();
+    assert.deepEqual(await refused(s.dm, op(check)), [TOLD_LATE]);
+    assert.equal(goblin(s).legendary!.resistUsed, 0);
+    await s.dm.restore("play", "redo");
+    await s.dm.apply(op(check));
+    assert.equal(goblin(s).legendary!.resistUsed, 1);
+    await s.dm.apply(failed({ tokenId: s.goblin }, "hex"));
+    await s.dm.apply(op(check));
+    assert.equal(goblin(s).legendary!.resistUsed, 2, "a concentration that ended some other way undid no damage");
+  });
+
+  test("a player learns nothing from the line of a creature whose HP is hidden from them, or whose line they lack", async (t) => {
+    const s = await table(t, (f) => {
+      f.state.tokens[f.goblin] = { ...f.state.tokens[f.goblin]!, hpVisibility: "label" };
+    });
+    await s.dm.apply(hit(s.goblin, 1));
+    const labeled = checkOf(s, s.goblin);
+    assert.ok(logOf(s.hers.sent).some((line) => line.id === labeled), "a line she reads");
+    await s.dm.restore();
+    // Her own concentration, so the role's checks let the op pass and only the line is left to tell.
+    await s.hers.apply(failed({ characterId: s.bree }, "conc", labeled));
+    assert.deepEqual(bree(s), []);
+
+    const h = await table(t, (f) => {
+      f.state.tokens[f.goblin]!.visibility = "dm";
+    });
+    await h.dm.apply(hit(h.goblin, 1));
+    await h.dm.restore();
+    const hidden = h.h.actor.committed.state.log.findLast(({ data }) => data?.type === "concentration")!.id;
+    await h.hers.apply(failed({ characterId: h.bree }, "conc", hidden));
+    assert.deepEqual(bree(h), []);
   });
 });
 
