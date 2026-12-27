@@ -12,10 +12,10 @@ import { constants } from "node:os";
  * running, with its pid, how long it has run, the processor time it took and
  * its path, then kills the group and fails. A file that took next to no
  * processor time waits on something, and one that took nearly all of it
- * loops. Node's --test-timeout and --test-force-exit cannot end a
- * file stuck in a synchronous loop, and the runner reports files in order,
- * so a stalled shard would otherwise run to the job's limit and be
- * cancelled naming no file.
+ * loops. Node's --test-timeout ends neither a file stuck in a synchronous
+ * loop nor one that a test left a handle open in, and the runner reports
+ * files in order, so a stalled shard would otherwise run to the job's limit
+ * and be cancelled naming no file.
  */
 
 const USAGE = "Usage: UNIT_DEADLINE=<unix seconds> node scripts/unit-watch.ts <script>";

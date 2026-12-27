@@ -9,7 +9,8 @@ import { fileURLToPath } from "node:url";
 /*
  * scripts/unit-watch.ts, the unit job's step shell, run on a step of its
  * own in a folder of its own, as GitHub runs it: a file stuck in a
- * synchronous wait is named by the deadline and its process ended.
+ * synchronous wait, or kept running by a handle that a test left open, is
+ * named by the deadline and its process ended.
  */
 
 const WATCH = fileURLToPath(new URL("./unit-watch.ts", import.meta.url));
@@ -97,6 +98,7 @@ describe("the unit job's watcher", () => {
   before(() => {
     dir = mkdtempSync(path.join(tmpdir(), "unit-watch-"));
     writeFileSync(path.join(dir, "quick.test.ts"), 'import { test } from "node:test";\ntest("passes", () => {});\n');
+    writeFileSync(path.join(dir, "open.test.ts"), 'import { test } from "node:test";\ntest("leaves a timer", () => void setInterval(() => {}, 1e6));\n');
     // A wait no timer can end, as a synchronous loop's, without holding a core while it lasts. Before it, the file starts
     // a process whose command line begins as the runner's does, with a child of its own, as a test's helper may.
     const helper = "const sleep = require('node:child_process').spawn('sleep', ['300'], { stdio: 'ignore' }); require('node:fs').writeFileSync('sleep.pid', String(sleep.pid)); setInterval(() => {}, 1e6);";
@@ -117,21 +119,22 @@ describe("the unit job's watcher", () => {
   });
   after(() => rmSync(dir, { recursive: true, force: true }));
 
-  test("a file stuck in a synchronous wait at the deadline is named alone with its pid, how long it ran and its processor time, it and what it started are ended, and the step fails", async () => {
-    // Far longer than the runner takes to start both files and finish one, even on a loaded machine.
-    const { code, output } = await watch(dir, "node --test --test-timeout=180000 --test-force-exit quick.test.ts stuck.test.ts", { seconds: 20, env: { GITHUB_ACTIONS: "true" } });
+  test("a file stuck in a synchronous wait at the deadline and one with a handle left open are named alone, each with its pid, how long it ran and its processor time, they and what they started are ended, and the step fails", async () => {
+    // Far longer than the runner takes to start the files and finish one, even on a loaded machine.
+    const { code, output } = await watch(dir, "node --test --test-timeout=180000 open.test.ts quick.test.ts stuck.test.ts", { seconds: 20, env: { GITHUB_ACTIONS: "true" } });
     const named = output.match(/^ {2}pid .*$/gm) ?? [];
-    assert.equal(named.length, 1, `the stuck file alone, not a finished file or a process the file started: ${output}`);
     // Linux's ps gives the processor time as 00:00:03, macOS's as 0:03.21.
-    const file = /^ {2}pid (\d+), running (?:\d+:)?\d\d:\d\d, processor time ((?:\d+:)?\d+:\d\d(?:\.\d+)?), stuck\.test\.ts$/.exec(named[0]!);
-    assert.ok(file, output);
-    const took = file[2]!.split(":").reduce((sum, part) => sum * 60 + Number(part), 0);
-    assert.ok(took < 10, `a file that waits took ${took} s of processor time, not the 20 it ran`);
-    for (const pid of [Number(file[1]), await written(dir, "helper.pid"), await written(dir, "sleep.pid")]) assert.equal(await ended(pid), true, `process ${pid} was ended`);
+    const files = named.map((line) => /^ {2}pid (\d+), running (?:\d+:)?\d\d:\d\d, processor time ((?:\d+:)?\d+:\d\d(?:\.\d+)?), (\w+\.test\.ts)$/.exec(line));
+    assert.deepEqual(files.map((file) => file?.[3]).sort(), ["open.test.ts", "stuck.test.ts"], `these two alone, not a finished file or a process a file started: ${output}`);
+    for (const file of files) {
+      const took = file![2]!.split(":").reduce((sum, part) => sum * 60 + Number(part), 0);
+      assert.ok(took < 10, `a file that waits took ${took} s of processor time, not the 20 it ran`);
+    }
+    for (const pid of [...files.map((file) => Number(file![1])), await written(dir, "helper.pid"), await written(dir, "sleep.pid")]) assert.equal(await ended(pid), true, `process ${pid} was ended`);
     assert.equal(code, 1, output);
     assert.match(output, /^The step is still running at its deadline\. Test files still running:$/m);
-    // The run's error annotation names the file too, its lines kept to one.
-    assert.match(output, /^::error title=Unit shard stalled::The step is still running at its deadline\. Test files still running:%0A {2}pid \d+, running [\d:]+, processor time [\d:.]+, stuck\.test\.ts$/m);
+    // The run's error annotation names the files too, its lines kept to one.
+    assert.match(output, /^::error title=Unit shard stalled::The step is still running at its deadline\. Test files still running:(%0A {2}pid \d+, running [\d:]+, processor time [\d:.]+, (open|stuck)\.test\.ts){2}$/m);
   });
 
   test("when ps cannot list the step's processes, the watcher says so and still kills them all at the deadline", async () => {

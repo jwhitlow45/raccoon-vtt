@@ -216,13 +216,16 @@ jobs:
   # option after them as one more pattern and runs the whole suite in every
   # shard. The limit is a real one: a shard that outgrows it should be split
   # further, not given more time. --test-timeout fails a test that never ends
-  # by name after 3 minutes, and --test-force-exit ends a file whose test hung
-  # on a live handle, since the timeout alone leaves that process running to
-  # the job's limit. Neither ends a file stuck in a synchronous loop, so the
-  # step runs under scripts/unit-watch.ts, which 3 minutes inside the limit
-  # prints each test file still running, with its pid and how long it has
-  # run, and fails the shard. CI passed reads this job's one result, which
-  # is a failure when any shard failed. They need no database.
+  # by name after 3 minutes. Each file ends by itself, without
+  # --test-force-exit, which ends every file in process.exit(). Node can hang
+  # there: it waits for V8's workers while one of them waits for a garbage
+  # collection on the main thread (nodejs/node issues 64274 and 67596). So a
+  # file runs on where a test left a handle open, as one stuck in a
+  # synchronous loop does. The step runs under scripts/unit-watch.ts, which
+  # 3 minutes inside the limit prints each test file still running, with its
+  # pid and how long it has run, and fails the shard. CI passed reads this
+  # job's one result, which is a failure when any shard failed. They need no
+  # database.
   unit:
     if: ${{ !(startsWith(github.head_ref, 'ci/') && github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-24.04
@@ -248,7 +251,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Unit tests, shard ${{ matrix.shard }} of ${{ strategy.job-total }}
         shell: node scripts/unit-watch.ts {0}
-        run: node --test --test-timeout=180000 --test-force-exit --test-shard=${{ matrix.shard }}/${{ strategy.job-total }} "shared/**/*.test.ts" "core/**/*.test.ts" "server/**/*.test.ts" "client/**/*.test.ts" "scripts/**/*.test.ts" "e2e/**/*.test.ts" "desktop/**/*.test.ts"
+        run: node --test --test-timeout=180000 --test-shard=${{ matrix.shard }}/${{ strategy.job-total }} "shared/**/*.test.ts" "core/**/*.test.ts" "server/**/*.test.ts" "client/**/*.test.ts" "scripts/**/*.test.ts" "e2e/**/*.test.ts" "desktop/**/*.test.ts"
 
   e2e:
     needs: build

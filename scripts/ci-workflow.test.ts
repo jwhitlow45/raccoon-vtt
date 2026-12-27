@@ -178,9 +178,11 @@ describe("the unit job", () => {
     const run = /\n {8}run: (node --test .+)\n/.exec(block)?.[1];
     assert.ok(run, block);
     const words = run.replace(/\$\{\{ (.+?) \}\}/g, "<$1>").match(/"[^"]*"|\S+/g)!;
-    // The timeout names a test that never ends, and the forced exit ends a file whose hung test left a handle open.
-    assert.deepEqual(words.slice(0, 5), ["node", "--test", "--test-timeout=180000", "--test-force-exit", "--test-shard=<matrix.shard>/<strategy.job-total>"]);
-    const patterns = words.slice(5);
+    // It ends every file in process.exit(), where Node can wait for V8's workers without end (nodejs/node issues 64274 and 67596). scripts/unit-watch.ts names a file that a test left a handle open in.
+    assert.ok(!words.includes("--test-force-exit"), "a forced exit can hang a file whose tests have all passed");
+    // The timeout names a test that never ends.
+    assert.deepEqual(words.slice(0, 4), ["node", "--test", "--test-timeout=180000", "--test-shard=<matrix.shard>/<strategy.job-total>"]);
+    const patterns = words.slice(4);
     assert.ok(patterns.length > 0 && patterns.every((w) => w.startsWith('"')), "only quoted patterns follow the flag");
     const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { scripts: { test: string } };
     assert.equal(`node --test ${patterns.join(" ")}`, pkg.scripts.test.replaceAll('\\"', '"'), "the patterns of pnpm test");
