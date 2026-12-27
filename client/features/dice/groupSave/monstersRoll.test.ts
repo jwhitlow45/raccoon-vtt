@@ -57,11 +57,11 @@ const { PRESS_AGAIN_MS } = await import("../../../lib/pressAgain.ts");
 const { RoomProvider } = await import("../../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../../state/scope.ts");
 const { creatureKey } = await import("../options.ts");
-const { askAnswered, chooseForAll, mark, newPage, pickWay, roll, setAmount, settleTag, stateOf, syncRequests, withState } = await import("./chain.ts");
+const { askAnswered, chooseForAll, mark, newPage, pickWay, roll, rollAgain, setAmount, settleTag, stateOf, syncRequests, withState } = await import("./chain.ts");
 const { readSaveDraft, writeSaveDraft } = await import("./draftStorage.ts");
 const { captureChoices, draftOf, restoreChoices } = await import("./reopen.ts");
 const { askAgain, rerollSaves } = await import("./reroll.ts");
-const { groupRows } = await import("./rows.ts");
+const { groupRows, neverRolled } = await import("./rows.ts");
 const { GroupSave, setupWords } = await import("./GroupSave.tsx");
 const { groupSaveSlot } = await import("./store.ts");
 
@@ -347,17 +347,17 @@ test("a creature with no stat block: Type for all reaches it, Server only once i
 test("the dead and objects start on Skip, are asked nothing on their own, and follow the choice for all once the Skip is taken off", () => {
   const dead: RowBase = { ...setup(["w1"], DEX).page.rows[0]!, skip: true };
   const page = { ...setup(["w1"], DEX).page, rows: [dead] };
-  assert.deepEqual(stateOf(page, dead), { way: "type", mark: "skip" });
+  assert.deepEqual(stateOf(page, dead), { way: "server", mark: "skip" });
   assert.equal(stateOf(chooseForAll(page, "server"), dead).mark, "skip", "the choice for all takes nobody in");
   const back = mark(page, dead.holder, null);
-  assert.deepEqual(stateOf(back, dead), { way: "type" });
-  assert.deepEqual(stateOf(chooseForAll(back, "server"), dead), { way: "server" });
-  assert.deepEqual(stateOf(setAmount(page, dead.holder, 4), dead), { way: "type", mark: "skip", amount: 4 });
+  assert.deepEqual(stateOf(back, dead), { way: "server" }, "at once the way the choice shows, before anyone pressed it");
+  assert.deepEqual(stateOf(chooseForAll(back, "type"), dead), { way: "type" });
+  assert.deepEqual(stateOf(setAmount(page, dead.holder, 4), dead), { way: "server", mark: "skip", amount: 4 });
   // A living creature with a way of its own dies before the roll.
   const own = pickWay(setup(["w1"], DEX).page, dead, "server");
   assert.equal(stateOf(own, dead).mark, "skip");
   const player: RowBase = { ...dead, ways: ["ask", "server", "type"] };
-  assert.equal(stateOf(mark({ ...page, rows: [player] }, dead.holder, null), player).way, "type", "a dead creature's player is asked only once the DM picks Ask");
+  assert.equal(stateOf(mark({ ...page, rows: [player] }, dead.holder, null), player).way, "server", "a dead creature's player is asked only once the DM picks Ask");
 });
 
 const DICE: DiceView = { you: { memberId: "dm1", role: "dm" }, view: room(ROOM), srd: { monsters: [], rolls: {} } };
@@ -413,20 +413,22 @@ function expectedWay(did: Did, rows: readonly RowBase[], x: RowBase): Way {
   const taking = monsters.filter((r) => takesPart(did, r));
   const known = (taking.length > 0 ? taking : monsters).some((r) => r.bonus !== null);
   if (did.all === "type" || (did.all === "server" && x.ways.includes("server") && (x.bonus !== null || did.typed[x.holder] !== undefined || !known))) return did.all;
-  return x.skip ? "type" : x.ways[0]!;
+  return x.ways[0] === "ask" ? x.ways[1]! : x.ways[0]!;
 }
 /** The rows as the page shows them against what the DM did. */
 function agree(page: Page, did: Did, ways: ReadonlyMap<string, Way>, at: string) {
   assert.deepEqual(page.rows.map((x) => [x.name, stateOf(page, x).way, stateOf(page, x).mark ?? null]), page.rows.map((x) => [x.name, ways.get(x.holder), inForce(did, x)]), at);
 }
 
-/** What a page that rolled goes through until Apply: marks, answers, Roll again, Ask again, a reload and an Undo, in any order. */
+/** What a page that rolled goes through until Apply: marks, a Skip taken off, first rolls, answers, Roll again, Ask again, a reload and an Undo, in any order. */
 function afterTheRoll(r: () => number, first: ReturnType<typeof roll>, before: Did, ways: ReadonlyMap<string, Way>, setupAt: string) {
   const did: Did = { ...before, marks: { ...before.marks } };
   let page = first.page;
   let n = 0;
   let open: Record<string, RollRequest> = {};
   const log: string[] = [];
+  /** Who has been rolled or asked for so far. */
+  const had = new Set(page.rows.filter((x) => takesPart(did, x) && ["server", "ask"].includes(ways.get(x.holder)!)).map((x) => x.holder));
   /** The server takes all that went: every roll lands, and every request stands in place of those it replaces. */
   const taken = (send: ReturnType<typeof roll>["send"]) => {
     for (const c of send) {
@@ -448,11 +450,36 @@ function afterTheRoll(r: () => number, first: ReturnType<typeof roll>, before: D
     const at = () => `${setupAt}; rolled: ${log.join(", ")}`;
     /** A fresh roll clears the row's result with its Fail or Pass, and never who takes part. */
     const cleared = (rows: readonly RowBase[]) => rows.forEach((x) => (did.marks[x.holder] = null));
-    switch (pick(r, ["mark", "mark", "answer", "roll again", "roll again", "ask again", "ask again", "reload", "undone"] as const)) {
+    switch (pick(r, ["mark", "mark", "skip off", "first", "first", "answer", "roll again", "roll again", "ask again", "ask again", "reload", "undone"] as const)) {
       case "mark": {
         did.marks[row.holder] = pick(r, ["fail", "pass", "skip", null] as const);
         page = mark(page, row.holder, did.marks[row.holder]!);
         log.push(`${row.name} ${did.marks[row.holder]}`);
+        break;
+      }
+      case "skip off": {
+        const off = page.rows.filter((x) => !takesPart(did, x));
+        for (const x of off) page = mark(page, x.holder, null);
+        cleared(off);
+        log.push("every Skip off");
+        break;
+      }
+      case "first": {
+        const waiting = (way: Way) => page.rows.filter((x) => holders.includes(x.holder) && ways.get(x.holder) === way && inForce(did, x) === null && !had.has(x.holder));
+        const typed = waiting("server").filter((x) => x.bonus !== null || did.typed[x.holder] !== undefined);
+        const sent = rollAgain(page, { holders, server: input(page.rows, page).server, tag: `first${n++}` });
+        log.push(`first ${holders.length > 1 ? "all" : row.name}`);
+        assert.deepEqual(sent.send.flatMap((c) => (c.kind === "dice" ? c.rolls.map((x) => only(x.creature!)) : [])).sort(), typed.map((x) => x.tokenId).sort(), at());
+        page = sent.page;
+        taken(sent.send);
+        for (const x of waiting("ask")) {
+          const asked = askAgain(page, { holders: [x.holder], requests: open, requestIds: () => `ask${n++}` });
+          assert.equal(asked.send.length, 1, at());
+          page = asked.page;
+          taken(asked.send);
+          had.add(x.holder);
+        }
+        typed.forEach((x) => had.add(x.holder));
         break;
       }
       case "answer": {
@@ -478,6 +505,7 @@ function afterTheRoll(r: () => number, first: ReturnType<typeof roll>, before: D
         page = again.page;
         taken(again.send);
         cleared(rows);
+        rows.forEach((x) => had.add(x.holder));
         break;
       }
       case "ask again": {
@@ -492,6 +520,7 @@ function afterTheRoll(r: () => number, first: ReturnType<typeof roll>, before: D
         page = again.page;
         taken(again.send);
         cleared(rows);
+        rows.forEach((x) => had.add(x.holder));
         break;
       }
       case "reload":
@@ -504,6 +533,8 @@ function afterTheRoll(r: () => number, first: ReturnType<typeof roll>, before: D
         break;
     }
     agree(page, did, ways, at());
+    // Whoever still waits has something to wait for or a way to go: a total to type, a roll, an ask, or an answer on its way.
+    assert.deepEqual(page.rows.filter((x) => neverRolled(stateOf(page, x))).map((x) => x.holder), page.rows.filter((x) => inForce(did, x) === null && ways.get(x.holder) !== "fails" && !had.has(x.holder)).map((x) => x.holder), at());
   }
 }
 

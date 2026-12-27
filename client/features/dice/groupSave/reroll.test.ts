@@ -272,3 +272,12 @@ test("a reroll label cuts a long name before an emoji it would split, never insi
   assert.ok(label.isWellFormed());
   assert.ok(label.length <= 60);
 });
+
+test("a row asked for the first time, once its Skip came off after the roll, carries the save's own note", () => {
+  const page = base();
+  page.rows = [row("late"), row("alice")];
+  page.states = { "token:late": { way: "ask" }, "token:alice": { way: "ask", asked: { rollId: "old" } } };
+  const note = (id: string) => sentAsk(askAgain(page, { holders: [`token:${id}`], requests: {}, requestIds: () => `new-${id}` })).request.note;
+  assert.equal(note("late"), "Trap");
+  assert.equal(note("alice"), "Trap: save again");
+});

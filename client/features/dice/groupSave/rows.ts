@@ -165,6 +165,16 @@ export function markOf(row: Pick<RowBase, "skip">, held: Pick<HeldRow, "mark"> |
 }
 
 /**
+ * Whether a rolled page's row has had no roll of any kind and nothing says
+ * its result: one that was on Skip as the others rolled, until the DM took
+ * the Skip off, or one whose request was refused. It never settles by
+ * waiting, so the row offers its own way to roll, ask or type.
+ */
+export function neverRolled(state: RowState): boolean {
+  return state.mark === undefined && !state.gone && state.way !== "fails" && state.typed === undefined && !state.rolled && !state.batch && !state.asked && !state.answer;
+}
+
+/**
  * A row's result (5.3): the DM's mark on this page, then for an asked row
  * doc 4's `resultOf` over the answer against the page's DC (the live card's
  * mark, the condition's fail on a rolled answer, a fail without rolling,
@@ -215,7 +225,7 @@ export function listRows(rows: readonly RowBase[], states: Readonly<Record<strin
  */
 export function listWay(chosen: ListWay | undefined, listed: readonly RowBase[], loading: boolean): ListWay | null {
   if (chosen) return chosen;
-  if (listed.some((r) => r.bonus !== null && !r.skip)) return "server";
+  if (listed.some((r) => r.bonus !== null)) return "server";
   return loading ? null : "type";
 }
 

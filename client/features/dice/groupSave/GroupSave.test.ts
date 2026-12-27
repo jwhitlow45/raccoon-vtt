@@ -513,6 +513,31 @@ test("with nobody on the page the roll button, All fail and All pass are off, an
   assert.ok(!drawPage({ ...empty, ...damagePage("1d6 fire") }).includes(says));
 });
 
+test("a row that was on Skip as the others rolled gets its own roll, ask, bonus or total once the Skip is off (LP117-13)", () => {
+  const view = room({
+    monsters: { wolf: customMonster("wolf") },
+    characters: { bree: character("bree", { name: "Bree", ownerIds: ["p1"] }) },
+    tokens: { w1: token("w1", { name: "Wolf", actor: { inline: actor({ monsterId: "wolf" }) } }), g1: VIEW.tokens.g1!, b1: token("b1", { kind: "pc", name: "Bree", ownerIds: ["p1"], actor: { ref: "bree" } }) },
+  });
+  const test = { kind: "save", ability: "dex" } as const;
+  const rows = groupRows({ ...DICE, view }, ["w1", "g1", "b1"], test, false, new Map());
+  const draw = (id: string, held: import("./rows.ts").HeldRow, reopen: SaveReopen | null = null) => {
+    const row = rows.find((r) => r.tokenId === id)!;
+    return drawPage({ ...damagePage("9 fire"), phase: "rolled", test, dc: 13, rows: [row], states: { [row.holder]: held } }, [], "open", reopen, {}, undefined, view);
+  };
+  for (const reopen of [null, { check: "undone", notice: OUTCOME_UNDONE } as SaveReopen]) {
+    assert.ok(buttonAt(draw("w1", { way: "server" }, reopen), "Roll \\+2") > 0);
+    assert.ok(buttonAt(draw("b1", { way: "ask" }, reopen), "Ask") > 0);
+    assert.match(draw("w1", { way: "type" }, reopen), /aria-label="Wolf&#x27;s total"/);
+    const stranger = draw("g1", { way: "server" }, reopen);
+    assert.match(stranger, /aria-label="Bonus for Guard"/);
+    assert.match(buttonTag(stranger, "Roll d20"), /disabled/, "no bonus to roll with yet");
+    assert.doesNotMatch(buttonTag(draw("g1", { way: "server", typedBonus: 3 }, reopen), "Roll d20\\+3"), /aria-disabled="true"| disabled=""/);
+    for (const mark of ["skip", "fail"] as const) assert.equal(buttonAt(draw("w1", { way: "server", mark }, reopen), "Roll \\+2"), -1, `${mark} waits for nothing`);
+  }
+  assert.equal(buttonAt(draw("w1", { way: "server", batch: { tag: "t", part: 0 } }), "Roll \\+2"), -1, "its roll is on its way");
+});
+
 test("a page that can no longer be checked draws All fail, All pass, the damage, its Roll again, On a pass and Add a condition locked, as an applied page does", () => {
   // A damage-only page reopens in setup, so its outcome is open without a tap on Edit.
   const page: Page = { ...damagePage("1d6 fire"), damage: { tag: "damage", state: "committed", amounts: [4] } };

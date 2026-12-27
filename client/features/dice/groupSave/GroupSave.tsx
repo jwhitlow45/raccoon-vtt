@@ -89,7 +89,7 @@ import {
 } from "./chain.ts";
 import { parseParts } from "./outcome.ts";
 import { amountsOf, applyWaits, applyWords, buildPlan, damageTo, nobodyWords, NOTHING_TO_APPLY, openSaveState, pageBound, rowOutcome, rowWords, SETTLE_WORDS } from "./plan.ts";
-import { countWords, creatureCount, distinctCreatures, d20Of, listRows, listWay, rowBonus, type GroupTest, type HeldRow, type ListWay, type Mark, type RowBase, type RowState, type Way } from "./rows.ts";
+import { countWords, creatureCount, distinctCreatures, d20Of, listRows, listWay, neverRolled, rowBonus, type GroupTest, type HeldRow, type ListWay, type Mark, type RowBase, type RowState, type Way } from "./rows.ts";
 import { useGroupSave, useGroupSaveStore } from "./store.ts";
 import { actionFill, areaFill, casterActions } from "./fills.ts";
 import { castFill } from "../cast/castStart.ts";
@@ -811,6 +811,10 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
             run(dmRoll(pageRef.current, row.holder, op));
           }}
           reopened={reopen?.check === "undone"}
+          onRoll={(override) => {
+            if (!editableNow() || blocked || offScene) return;
+            run(rollAgain(pageRef.current, { holders: [row.holder], server: serverRolls([row]), tag: uuidv7(), ...(override ? { override } : {}) }));
+          }}
           onAskAgain={() => doReroll([row.holder])}
           onRollAgain={(override) => {
             if (!editableNow() || blocked || offScene) return;
@@ -875,7 +879,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
       {reopen?.memoryOnly ? <Note tone="info">{SAVE_MEMORY_ONLY}</Note> : null}
       {/* A page that can no longer be checked offers none of the steps a refused request asks for. */}
       {reopen?.check !== "unavailable" ? page.requests.filter(request => request.state === "refused" && request.selected && request.says).map(request => <Note key={request.rollId} tone="error">{request.says}</Note>) : null}
-      {page.requests.some(request => request.state === "sending" && request.selected) ? <Loading text="Asking again…" /> : null}
+      {page.requests.some(request => request.state === "sending" && request.selected) ? <Loading text={page.requests.some(request => request.state === "sending" && request.replaces?.length) ? "Asking again…" : "Asking…"} /> : null}
       {reopen?.check === "undone" && reopen.redoHeld ? <Act disabled={frozen || offScene} onClick={() => { const active = currentSession(); const next = resumeSaveEdits(active, authorityOf(roomStore.getState(), active.page)); pageRef.current = next.page; groupStore.setState(next); }}>Resume your edits</Act> : null}
       {page.fill ? <Note tone="info">{page.fill.from}</Note> : null}
       {page.fill?.note ? <Note>{page.fill.note}</Note> : null}
@@ -1252,6 +1256,8 @@ function GroupRow(props: {
   /** The DM's roll of an asked row, with the bonus typed for a creature with no stat block. */
   onDmRoll(typed?: number, override?: RollModeOverride): void;
   onRollAgain(override?: RollModeOverride): void;
+  /** The first roll of a row that was on Skip as the others rolled. */
+  onRoll(override?: RollModeOverride): void;
   reopened?: boolean;
   onAskAgain(): void;
 }) {
@@ -1260,6 +1266,7 @@ function GroupRow(props: {
   const setup = page.phase === "setup";
   const frozen = page.phase === "applying" || page.phase === "applied" || props.locked;
   const waits = props.blocked !== null;
+  const unrolled = !setup && page.test.kind !== "none" && neverRolled(s);
   const words = rowWords(page, row, outcome);
   const details: string[] = [];
   if (s.says) details.push(s.says);
@@ -1323,10 +1330,9 @@ function GroupRow(props: {
       {takes && editing ? (
         <RowDamageField name={row.name} value={s.amount} computed={outcome.computed} summary={outcome.summary} onChange={(value) => props.onChange(setAmount(page, row.holder, value))} />
       ) : null}
-      {setup ? (
-        // A bonus typed for the server's roll is the DM's pick of it, so the field stays while it is empty between two numbers.
-        rolls && s.way === "server" && row.bonus === null && !props.loading ? <RowBonusField name={row.name} value={s.typedBonus} onChange={(typedBonus) => props.onChange(withState(pickWay(page, row, "server"), row.holder, { typedBonus }))} /> : null
-      ) : (
+      {/* A bonus typed for the server's roll is the DM's pick of it, so the field stays while it is empty between two numbers. */}
+      {(rolls || unrolled && !frozen) && s.way === "server" && row.bonus === null && !props.loading ? <RowBonusField name={row.name} value={s.typedBonus} onChange={(typedBonus) => props.onChange(withState(pickWay(page, row, "server"), row.holder, { typedBonus }))} /> : null}
+      {setup ? null : (
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(1) }}>
           <RollResultLine text={text} suffix={effective ? `, ${effective}` : ""} style={{ fontSize: theme.font.small, color: theme.color.textMuted }} />
           {words.verdict ? (
@@ -1360,12 +1366,20 @@ function GroupRow(props: {
               </GroupRollButton>
             </div>
           ) : null}
-          {s.status === "notRolled" || s.status === "unknown" || props.reopened && s.way === "server" && !s.gone && s.mark !== "skip" ? (
+          {unrolled && s.way === "server" ? (
+            <GroupRollButton source={props.source} name={`${row.name}'s roll`} capability={{ d20: true, visibility: "selectable" }} valid={() => !frozen && unrolled} busy={page.rolls.some(roll => roll.state === "sending" && roll.holders.includes(row.holder))} disabled={props.blocked !== null || rowBonus(row, s) === null} title={props.blocked ?? undefined} onRoll={props.onRoll}>
+              {row.bonus !== null ? `Roll ${signedText(row.bonus)}` : s.typedBonus !== undefined ? `Roll ${d20Text(s.typedBonus)}` : "Roll d20"}
+            </GroupRollButton>
+          ) : s.status === "notRolled" || s.status === "unknown" || props.reopened && s.way === "server" && !s.gone && s.mark !== "skip" ? (
             <GroupRollButton source={props.source} name={`${row.name}'s roll`} capability={{ d20: true, visibility: "selectable" }} valid={() => !frozen && !s.gone && (props.reopened || s.status === "notRolled" || s.status === "unknown") === true} busy={page.rolls.some(roll => roll.state === "sending" && roll.holders.includes(row.holder))} disabled={props.blocked !== null || rowBonus(row, s) === null} title={props.blocked ?? undefined} onRoll={props.onRollAgain}>
               {props.reopened || s.status === "unknown" ? "Roll again" : "Roll them"}
             </GroupRollButton>
           ) : null}
-          {props.reopened && s.way === "ask" && !s.gone && s.mark !== "skip" ? <Act disabled={props.blocked !== null || page.requests.some(request => request.state === "sending")} title={props.blocked ?? undefined} onClick={props.onAskAgain}>Ask again</Act> : null}
+          {s.way === "ask" && (unrolled || props.reopened && !s.gone && s.mark !== "skip") ? (
+            <Act disabled={props.blocked !== null || page.requests.some(request => request.state === "sending")} title={props.blocked ?? undefined} onClick={props.onAskAgain}>
+              {unrolled ? "Ask" : "Ask again"}
+            </Act>
+          ) : null}
           {s.way === "type" || s.status ? (
             <NumberField label={`${row.name}'s total`} value={s.typed} min={-50} max={100} nullable placeholder="Total" onCommit={(n) => props.onChange(typeTotal(page, row.holder, n))} width={88} unavailable={waits} />
           ) : null}

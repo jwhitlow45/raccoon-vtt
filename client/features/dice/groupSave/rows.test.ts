@@ -134,6 +134,6 @@ describe("the choice over the list", () => {
     assert.equal(listWay(undefined, [owl!], false), "type");
     assert.equal(listWay(undefined, [owl!], true), null, "its stat block is still loading");
     assert.equal(listWay("server", [owl!], true), "server", "a press while blocks load shows at once");
-    assert.equal(listWay(undefined, [dead!], false), "type", "nobody rolls for the dead unasked");
+    assert.equal(listWay(undefined, [dead!], false), "server", "as it rolls once the DM takes it in");
   });
 });

@@ -19,7 +19,7 @@ import type { PanelRoll } from "../useDicePanel.ts";
 import { rollsOf } from "../logic.ts";
 import { overrideRollSources, rollModeTo, type RollModeOverride } from "../rollMode.ts";
 import { parseParts } from "./outcome.ts";
-import { d20Of, groupRows, listRows, markOf, rowBonus, rowResult, type GroupTest, type HeldRow, type ListWay, type Mark, type RowBase, type RowState, type Way } from "./rows.ts";
+import { d20Of, groupRows, listRows, markOf, neverRolled, rowBonus, rowResult, type GroupTest, type HeldRow, type ListWay, type Mark, type RowBase, type RowState, type Way } from "./rows.ts";
 
 /**
  * A group save's page as one state and the steps that move it
@@ -283,8 +283,10 @@ export function stateOf(page: Page, row: RowBase): RowState {
  * How a row rolls: by the way picked in its own dots, else by its automatic
  * fail or its player's ask, else by the choice for all, else by its usual
  * way. In setup a picked way counts only while the row still offers it, as
- * Fails does until the DM asks for another ability. The dead and objects are
- * asked and rolled only once the DM says so.
+ * Fails does until the DM asks for another ability. The dead and objects,
+ * which start on Skip, have the way they roll by once the DM takes them in,
+ * as the living do, but for Ask: a player is asked for a dead creature only
+ * once the DM picks it.
  */
 function wayOf(page: Page, row: RowBase): Way {
   const own = page.states[row.holder]?.way;
@@ -293,7 +295,7 @@ function wayOf(page: Page, row: RowBase): Way {
   if (row.ways.includes("ask") && !row.skip) return "ask";
   const all = page.monstersRoll;
   if (all && row.ways.includes(all) && (all === "type" || rollsForAll(page, row))) return all;
-  return row.skip ? "type" : row.ways[0]!;
+  return row.ways.find((way) => way !== "ask" || !row.skip)!;
 }
 
 /** Whether the server can roll a row as the choice for all says: its bonus is known or typed, or no creature that takes part has one (rows.ts listRows). */
@@ -531,12 +533,14 @@ function invocationPage(page: Page, override?: RollModeOverride): Page {
   return { ...page, secret: rollModeTo(baseline, baseline, override) === "dm" };
 }
 
-/** Roll them again (5.10): only the DM's own step, under a new tag, for rows whose roll was refused or never settled. */
+/** Roll them again (5.10): only the DM's own step, under a new tag, for rows whose roll was refused or never settled, or that never had one (rows.ts neverRolled). */
 export function rollAgain(page: Page, input: { holders: readonly string[]; server: readonly ServerRoll[]; tag: string; override?: RollModeOverride }): Step {
   if (page.phase !== "rolled" || page.test.kind === "none") return { page, send: [] };
   const again = input.server.filter((s) => input.holders.includes(s.holder) && (() => {
-    const st = page.states[s.holder];
-    return st?.status === "notRolled" || st?.status === "unknown";
+    const row = rowOf(page, s.holder);
+    if (!row) return false;
+    const st = stateOf(page, row);
+    return st.status === "notRolled" || st.status === "unknown" || (st.way === "server" && neverRolled(st));
   })()).sort(byCreature((s) => s.target));
   if (again.length === 0) return { page, send: [] };
   const envelopePage = invocationPage(page, input.override);

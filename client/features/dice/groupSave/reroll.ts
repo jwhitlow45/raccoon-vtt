@@ -10,8 +10,8 @@ import type { SavePageAskFields } from "#shared/saveOutcomeContract.ts";
 import { askOp, targetKey, targetRef } from "../../rolls/logic.ts";
 import { asSave, withExtra } from "../options.ts";
 import { overrideRollSources, rollModeTo, type RollModeOverride } from "../rollMode.ts";
-import { byCreature, stateOf, type Page, type ServerRoll, type Step } from "./chain.ts";
-import { d20Of, type HeldRow, type RowBase } from "./rows.ts";
+import { byCreature, publicName, stateOf, type Page, type ServerRoll, type Step } from "./chain.ts";
+import { d20Of, neverRolled, type HeldRow, type RowBase } from "./rows.ts";
 
 type RequestRef = Page["requests"][number] & { selected?: string[]; replaces?: string[]; dc?: number };
 
@@ -128,6 +128,9 @@ export function askAgain(page: Page, input: { holders: readonly string[]; reques
     if (targets.size > LIMITS.rollTargets || group.old.size > LIMITS.openRollsPerRoom) {
       return { page, send: [], error: `The replacement and its waiting creatures must fit in one request of at most ${LIMITS.rollTargets}.` };
     }
+    // A row that was on Skip as the others were asked is asked for the first time.
+    const first = group.selected.every(row => neverRolled(stateOf(page, row)));
+    const note = first ? page.fill && publicName(page.fill) : againLabel(page, LIMITS.rollNoteChars);
     const id = input.requestIds();
     if (!id || id.length > 64 || usedIds.has(id)) return { page, send: [], error: "Ask again needs a new request id." };
     usedIds.add(id);
@@ -137,7 +140,7 @@ export function askAgain(page: Page, input: { holders: readonly string[]; reques
       dcShown: page.switches.dcShown,
       resultShown: page.switches.resultShown,
       ...(page.spell && page.test.kind === "save" ? { spell: true } : {}),
-      note: againLabel(page, LIMITS.rollNoteChars),
+      ...(note ? { note } : {}),
       targets: [...targets.values()].sort(byCreature((t) => t)),
     }, id, 0);
     if (!made.ok) return { page, send: [], error: made.error };
