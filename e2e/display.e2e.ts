@@ -857,6 +857,96 @@ describe("raccoon-vtt table display run", { timeout: 180_000 }, () => {
     }
   });
 
+  test("menu-d. the menu's switches keep their words, and Leave asks: one Escape takes back the question, the next closes the menu", async () => {
+    const menu = tv.getByRole("menu", { name: "Table display" });
+    const focus = tv.locator("*:focus");
+    const focused = async () => ((await focus.textContent()) ?? "").trim();
+    await tv.keyboard.press("Enter");
+    await menu.waitFor();
+    assert.equal(await focused(), "Follow the DM", "a key opens the menu on its first item");
+    const ring = await focus.evaluate((el) => {
+      const { outlineStyle, outlineWidth } = (globalThis as unknown as { getComputedStyle(el: unknown): { outlineStyle: string; outlineWidth: string } }).getComputedStyle(el);
+      return `${outlineStyle} ${outlineWidth}`;
+    });
+    assert.equal(ring, "solid 4px", "a ring that shows from the couch");
+
+    // By the whole name each time, which would find nothing if a switch changed its words.
+    for (const name of ["Show whose turn it is", "Show the date and time"]) {
+      for (const on of [true, false]) {
+        await menu.getByRole("menuitemcheckbox", { name, exact: true }).click();
+        await menu.getByRole("menuitemcheckbox", { name, exact: true, checked: on }).waitFor();
+      }
+    }
+    await menu.getByRole("menuitemcheckbox", { name: "Full screen", exact: true }).waitFor();
+
+    const opener = menu.getByRole("menuitem", { name: "Leave…", exact: true });
+    const before = await opener.boundingBox();
+    await opener.focus();
+    await tv.keyboard.press("Enter");
+    const question = menu.getByRole("group", { name: /^Leave signs this display out for good/ });
+    await question.waitFor();
+    assert.equal(await focused(), "Cancel", "OK pressed twice says no");
+    assert.ok(Math.abs((await opener.boundingBox())!.y - before!.y) <= 1, "the button that asked moved under the finger");
+    await shots.take(tv, "display-menu-leave-asks");
+    await tv.waitForTimeout(6_000);
+    assert.ok(await question.isVisible(), "the menu went after 5 s with its question unread");
+    await tv.keyboard.press("Escape");
+    await question.waitFor({ state: "detached" });
+    assert.equal(await focused(), "Leave…", "the focus is back where the question came from");
+    await tv.keyboard.press("Escape");
+    await menu.waitFor({ state: "detached" });
+
+    const lines: string[] = [];
+    try {
+      for (const size of [TV, { width: 1280, height: 720 }, { width: 390, height: 844 }, { width: 320, height: 568 }]) {
+        await tv.setViewportSize(size);
+        await tv.mouse.click(size.width / 2, size.height / 2);
+        await opener.click();
+        await question.waitFor();
+        const box = await question.boundingBox();
+        assert.ok(box && box.y >= 0 && box.y + box.height <= size.height, `the question is off a ${size.width} x ${size.height} screen: ${JSON.stringify(box)}`);
+        lines.push(...alignmentLines(await measureAlignment(menu), `Leave's question at ${size.width} x ${size.height}`));
+        await tv.keyboard.press("Escape");
+        await tv.keyboard.press("Escape");
+        await menu.waitFor({ state: "detached" });
+      }
+    } finally {
+      await tv.setViewportSize(TV);
+    }
+    assert.deepEqual(lines, [], lines.join("\n"));
+  });
+
+  test("leave-d. Leave signs this display out, and its page goes Home", async () => {
+    const res = await dmContext.request.post(`${server.origin}/api/rooms/${run.roomId}/display/code`, { headers: { Origin: server.origin } });
+    assert.equal(res.status(), 201, await res.text());
+    const { code } = (await res.json()) as { code: string };
+    const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    try {
+      const page = await context.newPage();
+      await page.goto(`${server.origin}/display`);
+      await page.getByLabel("Code from the DM's screen").fill(code);
+      await page.getByRole("button", { name: "Connect" }).click();
+      await page.locator(".konvajs-content").first().waitFor();
+      // The letter that stays shown to everyone, which this new display has not closed yet.
+      const letter = page.getByRole("dialog", { name: "Old letter" });
+      await letter.waitFor();
+      await page.mouse.click(640, 360);
+      await letter.waitFor({ state: "detached" });
+      await page.mouse.click(640, 360);
+      const menu = page.getByRole("menu", { name: "Table display" });
+      // A double tap opens the question and answers nothing.
+      await menu.getByRole("menuitem", { name: "Leave…", exact: true }).dblclick();
+      await menu.getByRole("group", { name: /^Leave signs this display out for good/ }).waitFor();
+      await pressSettled();
+      const left = page.waitForResponse((r) => r.url().endsWith("/api/display/session") && r.request().method() === "DELETE");
+      await menu.getByRole("menuitem", { name: "Leave", exact: true }).click();
+      assert.ok((await left).ok(), `Leave answered ${(await left).status()}`);
+      await page.waitForURL(`${server.origin}/`);
+    } finally {
+      await context.close();
+    }
+  });
+
   test("8. changing the player password warns that it signs the display out, and does", async () => {
     await openSideTab(dm, "Menu");
     await dm.getByRole("button", { name: /^Members/ }).click();

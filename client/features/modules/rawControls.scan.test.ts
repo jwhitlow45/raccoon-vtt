@@ -52,6 +52,10 @@ const OWN_LOOK: readonly Listed[] = [
   { file: "client/features/dice/groupSave/GroupOptions.tsx", owner: "Cell", tag: "button", why: "A cell of a grid. It wears the shared framed look." },
   { file: "client/features/display/DisplayPages.tsx", owner: "CodePage", tag: "input", why: "One large field for a code read across a room." },
   { file: "client/features/display/TvButton.tsx", owner: "TvButton", tag: "button", why: "Buttons sized for a TV. They wear the kinds' looks." },
+  { file: "client/features/display/TvMenu.tsx", owner: "Deed", tag: "button", why: "What the TV's menu does, asks and leaves by: items of a menu for a remote's arrows, sized for a TV. They wear the kinds' looks." },
+  { file: "client/features/display/TvMenu.tsx", owner: "TvBarButton", tag: "button", why: "The signs under a picture on the TV. They wear the kinds' looks." },
+  { file: "client/features/display/TvMenu.tsx", owner: "TvChoose", tag: "button", why: "Choose one as items of the TV's menu. It wears the kind's look." },
+  { file: "client/features/display/TvMenu.tsx", owner: "TvTurnOn", tag: "button", why: "On or off as an item of the TV's menu. It wears the kind's look." },
   { file: "client/features/dm/JoinRequests.tsx", owner: "RequestRow", tag: "Row", why: "A list row that holds the person's name and the two answers." },
   { file: "client/features/dungeon/PresetSlider.tsx", owner: "PresetSlider", tag: "input", why: "A slider, for which there is no kind. All sliders share one look." },
   { file: "client/features/edits/Versions.tsx", owner: "Version", tag: "div", why: "A text to read that scrolls in its box, which the arrow keys can only do once it has the focus." },
@@ -146,19 +150,7 @@ const OWN_LOOK: readonly Listed[] = [
   { file: "client/panels/MembersPanel.tsx", owner: "MembersPanel", tag: "Row", why: "A list row that holds a person's name and what can be done." },
 ];
 
-/** These should become a kind, or go. The list only gets shorter. */
-const TO_MOVE: readonly Listed[] = [
-  { file: "client/features/display/DisplayRoom.tsx", owner: "DisplayMenu", tag: "MenuButton", sites: 6, why: "The TV's menu draws acts, choices and switches in one old look, and two of them change their words instead of being a switch." },
-  { file: "client/features/display/DisplayRoom.tsx", owner: "DisplayView", tag: "MenuButton", sites: 3, why: "The TV's menu draws acts, choices and switches in one old look, and two of them change their words instead of being a switch." },
-  { file: "client/features/display/DisplayRoom.tsx", owner: "TextSize", tag: "MenuButton", why: "The TV's menu draws acts, choices and switches in one old look, and two of them change their words instead of being a switch." },
-  { file: "client/features/display/DisplayRoom.tsx", owner: "WeatherRow", tag: "MenuButton", why: "The TV's menu draws acts, choices and switches in one old look, and two of them change their words instead of being a switch." },
-  { file: "client/features/display/DisplayRoom.tsx", owner: "AnimatedMapsRow", tag: "MenuButton", why: "The TV's menu draws acts, choices and switches in one old look, and two of them change their words instead of being a switch." },
-  { file: "client/features/display/DisplayRoom.tsx", owner: "SoundRow", tag: "MenuButton", why: "The TV's menu draws acts, choices and switches in one old look, and two of them change their words instead of being a switch." },
-  { file: "client/features/display/DisplayRoom.tsx", owner: "MenuButton", tag: "button", why: "The button that the TV's menu is made of." },
-];
-
 const scan = scanControlSites(clientSources(REPO_ROOT, FOLDERS));
-const LISTED = [...OWN_LOOK, ...TO_MOVE];
 const keyOf = (at: { file: string; owner: string; tag: string }) => `${at.file} ${at.owner} <${at.tag}>`;
 const total = <T>(items: readonly T[], key: (item: T) => string, amount: (item: T) => number) => {
   const sums = new Map<string, number>();
@@ -189,7 +181,7 @@ const scanOf = (files: Record<string, string>) => scanControlSites({ files: Obje
 
 describe("controls drawn outside the kinds", () => {
   test("every one is listed with its reason", () => {
-    assert.deepEqual(compare(byHand(scan), LISTED), []);
+    assert.deepEqual(compare(byHand(scan), OWN_LOOK), []);
   });
 
   test("the app is read, and the desktop app's window", () => {
@@ -197,8 +189,8 @@ describe("controls drawn outside the kinds", () => {
   });
 
   test("every entry gives a reason, and a component's element is listed once", () => {
-    assert.deepEqual(LISTED.filter((e) => (e.sites ?? 2) < 2 || e.why.trim().length < 15), []);
-    assert.deepEqual([...total(LISTED, keyOf, () => 1)].filter(([, n]) => n > 1).map(([key]) => key), []);
+    assert.deepEqual(OWN_LOOK.filter((e) => (e.sites ?? 2) < 2 || e.why.trim().length < 15), []);
+    assert.deepEqual([...total(OWN_LOOK, keyOf, () => 1)].filter(([, n]) => n > 1).map(([key]) => key), []);
   });
 
   test("a raw control and an old component outside components are found, and a kind is not", () => {
@@ -224,7 +216,7 @@ describe("controls drawn outside the kinds", () => {
     ]);
   });
 
-  // Without this, a scan that finds nothing would pass as soon as the lists are empty.
+  // Without this, a scan that finds nothing would pass as soon as the list is empty.
   test("a control that is not listed, or no longer there, is reported", () => {
     const at = { file: "client/panels/Example.tsx", owner: "Example", tag: "button" };
     const found = new Map([[keyOf(at), 2]]);

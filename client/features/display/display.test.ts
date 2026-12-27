@@ -31,7 +31,7 @@ import {
   stepPage,
   turnText,
   VOLUME_CHOICES,
-  volumeChecked,
+  volumeChosen,
 } from "./logic.ts";
 
 describe("display codes", () => {
@@ -366,16 +366,8 @@ describe("following an Isometric DM (docs/design/design-v1-isometric-view.md 4.2
 });
 
 describe("the display menu's Volume", () => {
-  test("exactly one choice is checked, Off while muted and the level otherwise", () => {
-    for (const level of [25, 50, 75, 100]) {
-      const on = VOLUME_CHOICES.filter((c) => volumeChecked(true, level, c));
-      assert.deepEqual(on, [level]);
-      assert.deepEqual(
-        VOLUME_CHOICES.filter((c) => volumeChecked(false, level, c)),
-        ["off"],
-        "Off keeps the level but shows only itself",
-      );
-    }
+  test("the level holds, and Off while muted, which keeps the level", () => {
+    for (const level of [25, 50, 75, 100] as const) assert.deepEqual([volumeChosen(true, level), volumeChosen(false, level)], [level, "off"]);
   });
   test("the choices are Off then 25, 50, 75 and 100", () => {
     assert.deepEqual([...VOLUME_CHOICES], ["off", 25, 50, 75, 100]);

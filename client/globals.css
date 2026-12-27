@@ -493,6 +493,12 @@ dialog[data-rvtt-sheet]:not([open]) {
   outline-offset: var(--rvtt-ring-offset, 2px);
 }
 
+/* What a remote's arrow keys go through on a TV (features/display/
+   TvMenu.tsx): the ring is seen from the couch. */
+[data-tv-ring] :focus-visible {
+  outline-width: 4px;
+}
+
 /* A control in a side panel header row draws its shape as a pill inside
    its 44 px target (components/HeaderRow.tsx), so the ring goes on the
    pill: it hugs the shape, and in a strip that scrolls it is not clipped
@@ -907,16 +913,23 @@ select:disabled {
   display: none;
 }
 
-/* The table display's Text size (features/display/DisplayRoom.tsx
-   TextSize): six buttons in one row while each keeps the Volume row's
-   least width, 6 x 52 + 5 x 8 = 352 px, else three by three, never five
-   and one. The box around the buttons is the container. */
-.rvtt-display-sizes {
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+/* A row of the table display's menu (features/display/TvMenu.tsx TvRow):
+   its name beside what it sets, from where the six text sizes still stand on
+   one line, and above it in a narrower menu. The names share one column, as
+   wide as the longest, "Animated maps", so what they name starts on one
+   edge. Beside a view and its turns the name stands by their first line, 56
+   px high (tvType.ts TV_BUTTON_HEIGHT). The menu is the container. */
+.rvtt-tv-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px 12px;
 }
-@container (width < 352px) {
-  .rvtt-display-sizes {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+@container rvtt-tv-menu (width >= 520px) {
+  .rvtt-tv-row {
+    grid-template-columns: 136px minmax(0, 1fr);
+  }
+  .rvtt-tv-row > :first-child {
+    height: 56px;
   }
 }
 

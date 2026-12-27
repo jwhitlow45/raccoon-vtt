@@ -443,8 +443,8 @@ describe("time spans on effects", () => {
 
     const menu = tv.getByRole("menu", { name: "Table display" });
     await tv.mouse.click(TV.width / 2, TV.height / 2);
-    await menu.getByRole("menuitemcheckbox", { name: "Show the date and time: off" }).click();
-    await menu.getByRole("menuitemcheckbox", { name: "Show the date and time: on" }).waitFor();
+    await menu.getByRole("menuitemcheckbox", { name: "Show the date and time", exact: true }).click();
+    await menu.getByRole("menuitemcheckbox", { name: "Show the date and time", exact: true, checked: true }).waitFor();
     // The menu covers the screen's middle on a 720 px high display, so the tap that closes it lands at a corner.
     await tv.mouse.click(40, 40);
     await menu.waitFor({ state: "detached" });

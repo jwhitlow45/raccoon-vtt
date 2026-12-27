@@ -1,17 +1,10 @@
 import { Icon } from "../../components/Icon.tsx";
-import { KIND_COLORS, wear } from "../../components/kinds/look.ts";
+import { wear } from "../../components/kinds/look.ts";
 import { SIGNS, signHang } from "../../components/kinds/signs.ts";
-import { kindLooks } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
-import { TV_BUTTON_HEIGHT, TV_TEXT } from "./tvType.ts";
+import { TV_LOOKS } from "./tvLooks.ts";
 
-const TV_LOOKS = kindLooks(KIND_COLORS, { height: TV_BUTTON_HEIGHT, letters: TV_TEXT.body, side: theme.space(4) });
-
-/**
- * A button of the display's pages: a Main, or the Go beside it, in the look
- * every one has (lib/kindLooks.ts) at the TV's own size. The app's own size,
- * 14 px words, can't be read from the couch.
- */
+/** A button of the display's pages: a Main, or the Go beside it, at the TV's own size (tvLooks.ts). */
 export function TvButton(props: { kind: "main" | "go"; children: string; submit?: boolean; busy?: boolean; disabled?: boolean; onClick?(): void }) {
   const { kind, busy } = props;
   const { style, ...marks } = wear(kind, props.disabled ? "off" : busy ? "busy" : "rest", TV_LOOKS[kind]);

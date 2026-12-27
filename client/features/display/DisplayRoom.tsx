@@ -6,14 +6,10 @@ import { handoutPages } from "#shared/handouts.ts";
 import type { Handout } from "#shared/model.ts";
 import { MapStage } from "../../canvas/Stage.tsx";
 import { SceneLoadingOverlay } from "../../canvas/SceneLoading.tsx";
-import { destructiveStyle } from "../../components/Button.tsx";
 import { ConnectionDot } from "../../components/ConnectionStatus.tsx";
-import { Icon, type IconName } from "../../components/Icon.tsx";
+import { Said } from "../../components/kinds/Said.tsx";
 import { Loading } from "../../components/Loading.tsx";
-import { choiceLook } from "../../components/looks.ts";
 import { Notice } from "../../components/Notice.tsx";
-import { useTooltip } from "../../components/Tooltip.tsx";
-import { useAnswers } from "../../components/useAnswers.ts";
 import { useArmed } from "../../components/useArmed.ts";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { api, ApiError, displayAssetUrl, type AssetVariant } from "../../lib/api.ts";
@@ -23,7 +19,7 @@ import { BANNER_DELAY_MS, type ConnectionState } from "../../lib/connection.ts";
 import { revealedMask } from "../../lib/fogTiles.ts";
 import { browserBuildReload } from "../../lib/buildReload.ts";
 import { liftIn } from "../../canvas/boardPick.ts";
-import { exitFullscreen, fullscreenSupported, toggleFullscreen, useFullscreen } from "../../lib/fullscreen.ts";
+import { enterFullscreen, exitFullscreen, fullscreenSupported, useFullscreen } from "../../lib/fullscreen.ts";
 import { navigate } from "../../lib/navigation.ts";
 import { sceneGate } from "../../lib/scene.ts";
 import { theme } from "../../lib/theme.ts";
@@ -59,6 +55,7 @@ import {
   displaySeen,
   fitMapTarget,
   followCamera,
+  MENU_ASKS_MS,
   MENU_MS,
   pageLine,
   refitAt,
@@ -66,11 +63,12 @@ import {
   stepPage,
   turnText,
   VOLUME_CHOICES,
-  volumeChecked,
+  volumeChosen,
   type BarButton,
   type DisplayMode,
   type DisplayPaging,
   type Overlay,
+  type VolumeChoice,
 } from "./logic.ts";
 import {
   chooseDisplayAnimatedMaps,
@@ -92,7 +90,8 @@ import {
 } from "./remember.ts";
 import { DisplayMain } from "./DisplayMain.tsx";
 import { TvButton } from "./TvButton.tsx";
-import { TV_BUTTON_HEIGHT, TV_HANDOUT_SCRIM, TV_TEXT } from "./tvType.ts";
+import { TV_RING, TvAct, TvBarButton, TvChoose, TvLeaves, TvQuestion, TvRow, TvTurnOn } from "./TvMenu.tsx";
+import { TV_HANDOUT_SCRIM, TV_TEXT } from "./tvType.ts";
 import { labelsOf } from "../../state/labels.ts";
 
 /**
@@ -179,7 +178,7 @@ function DisplayTable(props: { roomId: string; followDm(on: boolean): void }) {
   // The X-card shows over a handout, so a tap closes the card first and the handout with the next.
   const xcard = useXCard();
   const overlay: Overlay = xcard.showing ? "xcard" : handout.current ? "handout" : null;
-  const menu = useMenu();
+  const menu = useMenu(props.roomId);
   const cursorHidden = useIdleCursor();
   // The display's own pick, apart from a member's in the same browser (docs/design/design-v1-isometric-view.md ISO-D16).
   const suggested = useRoomView((s) => (s.sceneId ? s.view?.scenes[s.sceneId]?.suggestedView : undefined));
@@ -246,7 +245,9 @@ function DisplayTable(props: { roomId: string; followDm(on: boolean): void }) {
       if (menu.open && !overlay) {
         if (e.key === "Escape") {
           e.preventDefault();
-          menu.hide();
+          // One Escape answers one question, wherever the focus is.
+          if (menu.asks) menu.ask(false);
+          else menu.hide();
           return;
         }
         if (/^Arrow/.test(e.key)) {
@@ -329,6 +330,8 @@ function DisplayTable(props: { roomId: string; followDm(on: boolean): void }) {
           <DisplayMenu
             roomId={props.roomId}
             menuRef={menu.ref}
+            asks={menu.asks}
+            onAsk={menu.ask}
             mode={mode}
             view={viewChoice}
             showTurn={showTurn}
@@ -346,7 +349,6 @@ function DisplayTable(props: { roomId: string; followDm(on: boolean): void }) {
               menu.touch();
             }}
             onTouch={menu.touch}
-            onClose={menu.hide}
           />
         ) : null}
       </DisplayMain>
@@ -434,17 +436,23 @@ function useDisplayCamera(gate: ReturnType<typeof sceneGate>, mode: DisplayMode,
   return { camera: follow ?? ownFit, ownFit };
 }
 
-/** The menu a tap or a key shows for 5 s, and its timer. */
-function useMenu() {
+/**
+ * The menu a tap or a key shows for 5 s, and its timer. `asks` is whether it
+ * asks before Leave, about this room and only while it shows. It then waits
+ * longer, since there is more to read than a row's name.
+ */
+function useMenu(roomId: string) {
   const [open, setOpen] = useState(false);
   const [stamp, setStamp] = useState(0);
+  const [asked, setAsked] = useArmed(roomId);
+  const asks = open && asked;
   const ref = useRef<HTMLDivElement>(null);
   const focusFirst = useRef(false);
   useEffect(() => {
     if (!open) return;
-    const timer = setTimeout(() => setOpen(false), MENU_MS);
+    const timer = setTimeout(() => setOpen(false), asks ? MENU_ASKS_MS : MENU_MS);
     return () => clearTimeout(timer);
-  }, [open, stamp]);
+  }, [open, asks, stamp]);
   useEffect(() => {
     if (!open || !focusFirst.current) return;
     focusFirst.current = false;
@@ -454,8 +462,14 @@ function useMenu() {
     () => ({
       open,
       ref,
+      asks,
+      ask(on: boolean) {
+        setAsked(on);
+        setStamp((n) => n + 1);
+      },
       show(withKeys: boolean) {
         focusFirst.current = withKeys;
+        setAsked(false);
         setOpen(true);
         setStamp((n) => n + 1);
       },
@@ -465,15 +479,15 @@ function useMenu() {
       touch() {
         setStamp((n) => n + 1);
       },
-      /** Moves focus among the menu's buttons, for a remote's arrow keys. */
+      /** Moves focus among the menu's buttons, for a remote's arrow keys. With the focus in none, as after a tap opened it, they start at the end they come from. */
       step(by: number) {
         const buttons = [...(ref.current?.querySelectorAll<HTMLElement>("button:not([disabled])") ?? [])];
         if (buttons.length === 0) return;
         const at = buttons.indexOf(document.activeElement as HTMLElement);
-        buttons[(at + by + buttons.length) % buttons.length]?.focus();
+        buttons[at < 0 && by < 0 ? buttons.length - 1 : (at + by + buttons.length) % buttons.length]?.focus();
       },
     }),
-    [open],
+    [open, asks, roomId],
   );
 }
 
@@ -803,9 +817,11 @@ function HandoutBar(props: {
         ref={props.barRef}
         role="toolbar"
         aria-label="Handout pages"
+        {...TV_RING}
         onPointerDown={props.onTouch}
         onPointerUp={(e) => e.stopPropagation()}
         style={{
+          ...TV_RING.style,
           marginTop: "auto",
           maxWidth: "100%",
           display: "flex",
@@ -821,15 +837,15 @@ function HandoutBar(props: {
           cursor: "default",
         }}
       >
-        <MenuButton grow icon="back" disabled={props.page <= 0} onClick={() => props.onStep(-1)}>
+        <TvBarButton icon="arrowLeft" disabled={props.page <= 0} onClick={() => props.onStep(-1)}>
           Previous page
-        </MenuButton>
-        <MenuButton grow icon="chevronRight" disabled={props.page >= props.pages - 1} onClick={() => props.onStep(1)}>
+        </TvBarButton>
+        <TvBarButton icon="arrowRight" disabled={props.page >= props.pages - 1} onClick={() => props.onStep(1)}>
           Next page
-        </MenuButton>
-        <MenuButton grow icon="close" onClick={props.onClose}>
+        </TvBarButton>
+        <TvBarButton icon="close" onClick={props.onClose}>
           Close
-        </MenuButton>
+        </TvBarButton>
       </div>
     </div>
   );
@@ -928,11 +944,16 @@ function DisplayBanner(props: { state: ConnectionState }) {
   );
 }
 
+/** What Leave costs, said before it happens. */
+const LEAVE_LOST = "Leave signs this display out for good. To show the room here again, the DM makes a new code.";
+
 /**
- * Follow the DM, Fit the map, the view once Isometric is offered, whose
- * turn it is, the text size, Full screen and Leave. Big targets, readable
- * from the couch, and reachable with a remote's arrow keys. Leave signs
- * the display out for good, so it asks for a second press.
+ * What the display shows and how, each control in the look of what a tap on
+ * it does (TvMenu.tsx): Follow the DM or Fit the map, the view once Isometric
+ * is offered, whose turn it is, the date and Full screen, the text size, the
+ * weather, animated maps and the volume, and Leave. Big targets, readable
+ * from the couch, and reachable with a remote's arrow keys. Leave signs the
+ * display out for good, so it asks first.
  *
  * The text size is this device's interface size (features/device), which
  * the display has no This device page to set: a 1280 x 720 TV across a room
@@ -942,6 +963,8 @@ function DisplayBanner(props: { state: ConnectionState }) {
 function DisplayMenu(props: {
   roomId: string;
   menuRef: RefObject<HTMLDivElement | null>;
+  asks: boolean;
+  onAsk(on: boolean): void;
   mode: DisplayMode;
   view: ViewChoiceState;
   showTurn: boolean;
@@ -950,12 +973,23 @@ function DisplayMenu(props: {
   onTurn(on: boolean): void;
   onDate(on: boolean): void;
   onTouch(): void;
-  onClose(): void;
 }) {
-  const [armed, setArmed] = useArmed(props.roomId);
+  const { menuRef, asks, onAsk, onTouch } = props;
   const [leaving, setLeaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fullscreen = useFullscreen();
+  const opener = useRef<HTMLButtonElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (!asks) return;
+    // The question came up over Leave, so on a screen too low for the whole menu its end stays in view, and Leave under the finger.
+    if (menuRef.current) menuRef.current.scrollTop = menuRef.current.scrollHeight;
+    cancel.current?.focus({ preventScroll: true });
+    return () => {
+      setError(null);
+      opener.current?.focus({ preventScroll: true });
+    };
+  }, [asks, menuRef]);
   const leave = async () => {
     if (leaving) return;
     setLeaving(true);
@@ -971,85 +1005,91 @@ function DisplayMenu(props: {
     }
   };
   return (
-    <div
-      ref={props.menuRef}
-      role="menu"
-      aria-label="Table display"
-      onPointerDown={props.onTouch}
-      style={{
-        position: "absolute",
-        left: "50%",
-        bottom: `calc(${theme.safe.bottom} + ${theme.space(6)}px)`,
-        transform: "translateX(-50%)",
-        zIndex: 30,
-        width: "min(560px, calc(100% - 32px))",
-        // With the View rows it is taller than a small phone held upright at 130%, so past the screen it scrolls, as far from the top as from the foot. Every box is border-box (globals.css), so its padding and border are inside the height.
-        ...(isoOffered ? { maxHeight: `calc(100% - ${theme.safe.top} - ${theme.safe.bottom} - ${2 * theme.space(6)}px)`, overflowY: "auto" as const, overscrollBehavior: "contain" as const } : null),
-        display: "grid",
-        gap: theme.space(2),
-        padding: theme.space(3),
-        borderRadius: theme.radius.lg,
-        background: theme.color.surface,
-        border: `${theme.line.border}px solid ${theme.color.border}`,
-        boxShadow: theme.shadow.dialog,
-      }}
-    >
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: theme.space(2) }}>
-        <MenuButton role="menuitemradio" checked={props.mode === "follow"} onClick={() => props.onMode("follow")}>
-          Follow the DM
-        </MenuButton>
-        <MenuButton role="menuitemradio" checked={props.mode === "fit"} onClick={() => props.onMode("fit")}>
-          Fit the map
-        </MenuButton>
-      </div>
-      {isoOffered ? <DisplayView choice={props.view} onTouch={props.onTouch} /> : null}
-      <MenuButton role="menuitemcheckbox" checked={props.showTurn} onClick={() => props.onTurn(!props.showTurn)}>
-        Show whose turn it is: {props.showTurn ? "on" : "off"}
-      </MenuButton>
-      <MenuButton role="menuitemcheckbox" checked={props.showDate} onClick={() => props.onDate(!props.showDate)}>
-        Show the date and time: {props.showDate ? "on" : "off"}
-      </MenuButton>
-      <TextSize onTouch={props.onTouch} />
-      <WeatherRow onTouch={props.onTouch} />
-      <AnimatedMapsRow onTouch={props.onTouch} />
-      <SoundRow onTouch={props.onTouch} />
-      {fullscreenSupported() ? (
-        <MenuButton
-          role="menuitem"
-          onClick={() => {
-            void toggleFullscreen();
-            props.onTouch();
-          }}
-        >
-          {fullscreen ? "Leave full screen" : "Full screen"}
-        </MenuButton>
-      ) : null}
-      <MenuButton
-        role="menuitem"
-        danger
-        armed={armed}
-        disabled={leaving}
-        onClick={() => {
-          props.onTouch();
-          if (armed) void leave();
-          else setArmed(true);
+    <>
+      <div
+        ref={menuRef}
+        role="menu"
+        aria-label="Table display"
+        {...TV_RING}
+        onPointerDown={onTouch}
+        style={{
+          ...TV_RING.style,
+          position: "absolute",
+          left: "50%",
+          bottom: `calc(${theme.safe.bottom} + ${theme.space(6)}px)`,
+          transform: "translateX(-50%)",
+          zIndex: 30,
+          width: "min(560px, calc(100% - 32px))",
+          // Taller than a phone held upright and, with the turns of Isometric, than a TV of 720 lines, so past the screen it scrolls, as far from the top as from the foot. Every box is border-box (globals.css), so its padding and border are inside the height.
+          maxHeight: `calc(100% - ${theme.safe.top} - ${theme.safe.bottom} - ${2 * theme.space(6)}px)`,
+          overflowY: "auto",
+          overscrollBehavior: "contain",
+          containerType: "inline-size",
+          containerName: "rvtt-tv-menu",
+          display: "grid",
+          gridTemplateColumns: "minmax(0, 1fr)",
+          gap: theme.space(2),
+          padding: theme.space(3),
+          borderRadius: theme.radius.lg,
+          background: theme.color.surface,
+          border: `${theme.line.border}px solid ${theme.color.border}`,
+          boxShadow: theme.shadow.dialog,
         }}
       >
-        {leaving ? "Signing out…" : armed ? "Sign this display out? Press again" : "Leave"}
-      </MenuButton>
-      {armed && !leaving ? (
-        <p style={{ margin: 0, color: theme.color.textMuted, fontSize: TV_TEXT.small, lineHeight: theme.leading.body }}>
-          Leave signs this display out for good. To show the room here again, the DM makes a new code.
-        </p>
-      ) : null}
-      {error ? (
-        <p role="alert" style={{ margin: 0, color: theme.color.dangerText, fontSize: TV_TEXT.small }}>
-          {error}
-        </p>
-      ) : null}
-    </div>
+        <TvRow name="Map" unnamed>
+          <TvChoose<DisplayMode> value={props.mode} choices={MODES} onChange={props.onMode} />
+        </TvRow>
+        {isoOffered ? <DisplayView choice={props.view} onTouch={onTouch} /> : null}
+        {/* Lines without a box, which stand on each other. */}
+        <div>
+          <TvTurnOn on={props.showTurn} onChange={props.onTurn}>
+            Show whose turn it is
+          </TvTurnOn>
+          <TvTurnOn on={props.showDate} onChange={props.onDate}>
+            Show the date and time
+          </TvTurnOn>
+          {fullscreenSupported() ? (
+            <TvTurnOn
+              on={fullscreen}
+              onChange={(on) => {
+                void (on ? enterFullscreen() : exitFullscreen());
+                onTouch();
+              }}
+            >
+              Full screen
+            </TvTurnOn>
+          ) : null}
+        </div>
+        <TextSize onTouch={onTouch} />
+        <WeatherRow onTouch={onTouch} />
+        <AnimatedMapsRow onTouch={onTouch} />
+        <SoundRow onTouch={onTouch} />
+        {asks ? (
+          <TvQuestion about={props.roomId} lost={LEAVE_LOST} cancel={cancel} busy={leaving} onLeave={() => onAsk(false)} onRemove={() => void leave()}>
+            Leave
+          </TvQuestion>
+        ) : null}
+        {error ? (
+          <p role="alert" style={{ margin: 0, color: theme.color.dangerText, fontSize: TV_TEXT.small }}>
+            {error}
+          </p>
+        ) : null}
+        <div style={{ display: "flex", justifyContent: "flex-end" }}>
+          {/* Once it asks, only the question's own Leave leaves: another press here may be the end of a double tap. */}
+          <TvLeaves ref={opener} onClick={() => (asks ? cancel.current?.focus({ preventScroll: true }) : onAsk(true))}>
+            Leave
+          </TvLeaves>
+        </div>
+      </div>
+      <Said busy={leaving} busyWords="Signing out" />
+    </>
   );
 }
+
+const MODES = [
+  { value: "follow", label: "Follow the DM" },
+  { value: "fit", label: "Fit the map" },
+] as const satisfies readonly { value: DisplayMode; label: string }[];
 
 /**
  * The View menu's rows at the TV's size (docs/design/design-v1-isometric-view.md
@@ -1062,88 +1102,61 @@ function DisplayView(props: { choice: ViewChoiceState; onTouch(): void }) {
   const helpId = useId();
   const leftId = useId();
   const rightId = useId();
-  const value = choiceOf(choice.stored.pick);
   const turn = (by: 1 | -1) => {
     choice.turn(by);
     props.onTouch();
   };
   return (
-    <div role="group" aria-label={VIEW_GROUP} style={{ display: "grid", gap: theme.space(2) }}>
-      <span style={{ fontSize: TV_TEXT.small, fontWeight: theme.weight.bold }}>{VIEW_GROUP}</span>
-      {/* The three share a line where it holds them, and Follow the scene takes a line of its own where it does not. */}
-      <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
-        {VIEW_CHOICES.map((c) => (
-          <MenuButton
-            key={c}
-            role="menuitemradio"
-            checked={c === value}
-            grow
-            describedBy={c === "follow" ? helpId : undefined}
-            onClick={() => {
-              choice.pick(pickOf(c));
-              props.onTouch();
-            }}
-          >
-            {choiceWords(c)}
-          </MenuButton>
-        ))}
+    <TvRow name={VIEW_GROUP}>
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1) }}>
+        <TvChoose
+          close
+          value={choiceOf(choice.stored.pick)}
+          choices={VIEW_CHOICES.map((c) => ({ value: c, label: choiceWords(c), describedBy: c === "follow" ? helpId : undefined }))}
+          onChange={(c) => {
+            choice.pick(pickOf(c));
+            props.onTouch();
+          }}
+        />
+        <p id={helpId} style={{ margin: 0, color: theme.color.textMuted, fontSize: TV_TEXT.small, lineHeight: theme.leading.body }}>
+          <SuggestionHelp suggested={choice.suggested} />
+        </p>
+        {choice.shown.kind === "isometric" ? (
+          <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2), paddingTop: theme.space(1) }}>
+            <TvAct icon="turnLeft" describedBy={leftId} onClick={() => turn(-1)}>
+              {TURN_LEFT}
+            </TvAct>
+            <TvAct icon="turnRight" describedBy={rightId} onClick={() => turn(1)}>
+              {TURN_RIGHT}
+            </TvAct>
+            <span id={leftId} style={VISUALLY_HIDDEN}>
+              {TURN_LEFT_DESCRIPTION}
+            </span>
+            <span id={rightId} style={VISUALLY_HIDDEN}>
+              {TURN_RIGHT_DESCRIPTION}
+            </span>
+          </div>
+        ) : null}
       </div>
-      <p id={helpId} style={{ margin: 0, color: theme.color.textMuted, fontSize: TV_TEXT.small, lineHeight: theme.leading.body }}>
-        <SuggestionHelp suggested={choice.suggested} />
-      </p>
-      {choice.shown.kind === "isometric" ? (
-        <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
-          <MenuButton role="menuitem" grow describedBy={leftId} onClick={() => turn(-1)}>
-            {TURN_LEFT}
-          </MenuButton>
-          <MenuButton role="menuitem" grow describedBy={rightId} onClick={() => turn(1)}>
-            {TURN_RIGHT}
-          </MenuButton>
-          <span id={leftId} style={VISUALLY_HIDDEN}>
-            {TURN_LEFT_DESCRIPTION}
-          </span>
-          <span id={rightId} style={VISUALLY_HIDDEN}>
-            {TURN_RIGHT_DESCRIPTION}
-          </span>
-        </div>
-      ) : null}
-    </div>
+    </TvRow>
   );
 }
 
-/**
- * One row: the names, chips and badges on the map at 85% to 200%, shown as
- * chosen on any screen, since the display's chrome never zooms. Six are
- * wider than the other rows' fit on a small screen, so the row takes the
- * Volume row's pattern: the name above the sizes where they do not fit
- * beside it, and the sizes three by three where six cannot keep the
- * Volume radios' least width (globals.css .rvtt-display-sizes).
- */
+/** One row: the names, chips and badges on the map at 85% to 200%, shown as chosen on any screen, since the display's chrome never zooms. */
 function TextSize(props: { onTouch(): void }) {
   const scale = useUiScale();
-  const gap = theme.space(2);
   return (
-    <div role="group" aria-label="Text size" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap }}>
-      <span style={{ flex: "none", fontSize: TV_TEXT.small, fontWeight: theme.weight.bold }}>Text size</span>
-      <div style={{ flex: `1 1 ${UI_SCALES.length * VOLUME_RADIO_MIN + (UI_SCALES.length - 1) * gap}px`, minWidth: 0, containerType: "inline-size" }}>
-        <div className="rvtt-display-sizes" style={{ display: "grid", gap }}>
-          {UI_SCALES.map((s) => (
-            <MenuButton
-              key={s}
-              role="menuitemradio"
-              checked={scale === s}
-              compact
-              onClick={() => {
-                chooseDisplayUiScale(s);
-                props.onTouch();
-              }}
-            >
-              {uiScaleLabel(s)}
-            </MenuButton>
-          ))}
-        </div>
-      </div>
-    </div>
+    <TvRow name="Text size">
+      <TvChoose
+        close
+        value={scale}
+        choices={UI_SCALES.map((s) => ({ value: s, label: uiScaleLabel(s) }))}
+        onChange={(s) => {
+          chooseDisplayUiScale(s);
+          props.onTouch();
+        }}
+      />
+    </TvRow>
   );
 }
 
@@ -1151,23 +1164,17 @@ function TextSize(props: { onTouch(): void }) {
 function WeatherRow(props: { onTouch(): void }) {
   const mode = useWeatherMode();
   return (
-    <div role="group" aria-label="Weather" style={{ display: "grid", gridTemplateColumns: "auto repeat(3, minmax(0, 1fr))", alignItems: "center", gap: theme.space(2) }}>
-      <span style={{ fontSize: TV_TEXT.small, fontWeight: theme.weight.bold }}>Weather</span>
-      {WEATHER_MODES.map((m) => (
-        <MenuButton
-          key={m}
-          role="menuitemradio"
-          checked={mode === m}
-          compact
-          onClick={() => {
-            chooseDisplayWeather(m);
-            props.onTouch();
-          }}
-        >
-          {WEATHER_MODE_WORDS[m]}
-        </MenuButton>
-      ))}
-    </div>
+    <TvRow name="Weather">
+      <TvChoose
+        close
+        value={mode}
+        choices={WEATHER_MODES.map((m) => ({ value: m, label: WEATHER_MODE_WORDS[m] }))}
+        onChange={(m) => {
+          chooseDisplayWeather(m);
+          props.onTouch();
+        }}
+      />
+    </TvRow>
   );
 }
 
@@ -1176,60 +1183,38 @@ function AnimatedMapsRow(props: { onTouch(): void }) {
   const choice = useAnimatedMaps();
   if (!useServerAnimatedMaps()) return null;
   return (
-    <div role="group" aria-label={ANIMATED_MAPS_LABEL} style={{ display: "grid", gridTemplateColumns: "auto repeat(2, minmax(0, 1fr))", alignItems: "center", gap: theme.space(2) }}>
-      <span style={{ fontSize: TV_TEXT.small, fontWeight: theme.weight.bold }}>{ANIMATED_MAPS_LABEL}</span>
-      {ANIMATED_MAPS_CHOICES.map((c) => (
-        <MenuButton
-          key={c}
-          role="menuitemradio"
-          checked={choice === c}
-          compact
-          onClick={() => {
-            chooseDisplayAnimatedMaps(c);
-            props.onTouch();
-          }}
-        >
-          {ANIMATED_MAPS_WORDS[c]}
-        </MenuButton>
-      ))}
-    </div>
+    <TvRow name={ANIMATED_MAPS_LABEL}>
+      <TvChoose
+        close
+        value={choice}
+        choices={ANIMATED_MAPS_CHOICES.map((c) => ({ value: c, label: ANIMATED_MAPS_WORDS[c] }))}
+        onChange={(c) => {
+          chooseDisplayAnimatedMaps(c);
+          props.onTouch();
+        }}
+      />
+    </TvRow>
   );
 }
 
-/** The least width of one Volume radio, and of one Text size button: "100%" in bold 16 px with its padding, and a little over. */
-const VOLUME_RADIO_MIN = 52;
-
-/**
- * One row: the room's volume on this display, Off or a level, kept for this display alone (docs/design/design-v1-volume.md 7).
- * Five radios are wider than the other rows' fit on a small screen, such as a phone used as a display. There the name sits above
- * them, and on a narrower one the radios wrap, so "100%" is never cut.
- */
+/** One row: the room's volume on this display, Off or a level, kept for this display alone (docs/design/design-v1-volume.md 7). */
 function SoundRow(props: { onTouch(): void }) {
   const on = useDisplaySound();
   const volume = useDisplayVolume();
-  const gap = theme.space(2);
   return (
-    <div role="group" aria-label="Volume" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap }}>
-      <span style={{ flex: "none", fontSize: TV_TEXT.small, fontWeight: theme.weight.bold }}>Volume</span>
-      <div style={{ flex: `1 1 ${VOLUME_CHOICES.length * VOLUME_RADIO_MIN + (VOLUME_CHOICES.length - 1) * gap}px`, display: "grid", gridTemplateColumns: `repeat(auto-fit, minmax(${VOLUME_RADIO_MIN}px, 1fr))`, gap }}>
-        {VOLUME_CHOICES.map((value) => (
-          <MenuButton
-            key={value}
-            role="menuitemradio"
-            checked={volumeChecked(on, volume, value)}
-            compact
-            onClick={() => {
-              // Off keeps the level for the next choice. A level is set before sound turns on, so the engine never plays the old one.
-              if (value !== "off") chooseDisplayVolume(value);
-              chooseDisplaySound(value !== "off");
-              props.onTouch();
-            }}
-          >
-            {value === "off" ? "Off" : `${value}%`}
-          </MenuButton>
-        ))}
-      </div>
-    </div>
+    <TvRow name="Volume">
+      <TvChoose<VolumeChoice>
+        close
+        value={volumeChosen(on, volume)}
+        choices={VOLUME_CHOICES.map((value) => ({ value, label: value === "off" ? "Off" : `${value}%` }))}
+        onChange={(value) => {
+          // Off keeps the level for the next choice. A level is set before sound turns on, so the engine never plays the old one.
+          if (value !== "off") chooseDisplayVolume(value);
+          chooseDisplaySound(value !== "off");
+          props.onTouch();
+        }}
+      />
+    </TvRow>
   );
 }
 
@@ -1266,71 +1251,6 @@ function DisplaySoundCard() {
     </div>
   );
 }
-
-function MenuButton(props: {
-  /** None for a plain button, as on a handout's bar. */
-  role?: "menuitem" | "menuitemradio" | "menuitemcheckbox";
-  checked?: boolean;
-  danger?: boolean;
-  armed?: boolean;
-  disabled?: boolean;
-  /** Less room each side, for a row of several. */
-  compact?: boolean;
-  /** Grows to fill its row in a wrapping bar. */
-  grow?: boolean;
-  /** The icon alone, at the TV's size, its words (`children`) its name and tooltip (docs/design/design-v1-icons.md 3.1 rule 1). */
-  icon?: IconName;
-  /** The id of a line that says what it means, such as Follow the scene's suggestion. */
-  describedBy?: string;
-  onClick(): void;
-  children: ReactNode;
-}) {
-  const on = props.checked === true;
-  const words = typeof props.children === "string" ? props.children : "";
-  const tooltip = useTooltip(words);
-  const answers = useAnswers(props.armed === true);
-  const button = (
-    <button
-      type="button"
-      role={props.role}
-      aria-checked={props.role === undefined || props.role === "menuitem" ? undefined : on}
-      aria-label={props.icon ? words : undefined}
-      aria-describedby={props.describedBy}
-      {...(props.icon ? tooltip.anchor() : null)}
-      disabled={props.disabled}
-      onClick={(e) => {
-        if (answers(e.timeStamp)) props.onClick();
-      }}
-      style={{
-        flex: props.grow ? "1 1 auto" : undefined,
-        minHeight: TV_BUTTON_HEIGHT,
-        minWidth: 0,
-        padding: `0 ${theme.space(props.compact ? 1 : 4)}px`,
-        borderRadius: theme.radius.md,
-        // A disabled Leave is signing out: it keeps its red, as a busy button keeps its color.
-        ...choiceLook(on, props.disabled === true && props.danger !== true),
-        fontSize: props.compact ? TV_TEXT.small : TV_TEXT.body,
-        fontWeight: theme.weight.bold,
-        fontFamily: theme.font.body,
-        cursor: props.disabled ? "default" : "pointer",
-        ...(props.danger ? destructiveStyle(props.armed === true) : null),
-        ...(props.icon ? { display: "inline-grid", placeItems: "center", minWidth: TV_BUTTON_HEIGHT } : null),
-      }}
-    >
-      {props.icon ? <Icon name={props.icon} size={TV_ICON} /> : props.children}
-    </button>
-  );
-  if (!props.icon) return button;
-  return (
-    <>
-      {button}
-      {tooltip.tip}
-    </>
-  );
-}
-
-/** An icon in a TV button, a little larger than its 18 px words, so it reads across a room. */
-const TV_ICON = 28;
 
 /** A terminal close: signed out (Leave elsewhere, the DM's Sign out, a new player password, or pairing with another room), refused, or the room deleted. */
 function DisplayEnded(props: { ended: Ended; roomId: string }) {

@@ -353,6 +353,8 @@ export function containRect(box: Size, size: Size): Rect {
 
 /** The menu, and a handout's bar, hide this long after their last use. */
 export const MENU_MS = 5_000;
+/** The menu while it asks before Leave: two sentences to read and an answer to reach with a remote. It still hides by itself, so a question nobody answers never stays over the map. */
+export const MENU_ASKS_MS = 30_000;
 
 /** "Turn: Thorn": whose turn, when the room is in a fight and the display may see who acts. */
 export function turnText(input: { encounter: RoomState["encounter"]; tokens: RoomState["tokens"]; characters: RoomState["characters"]; labels: Labels }): string | null {
@@ -390,7 +392,7 @@ export function endedText(kind: Ended["kind"], movedTo: string | null): { title:
 export const VOLUME_CHOICES = ["off", 25, 50, 75, 100] as const;
 export type VolumeChoice = (typeof VOLUME_CHOICES)[number];
 
-/** Which choice is on: Off while the display is muted, else the kept level. Never both, so exactly one radio is checked. */
-export function volumeChecked(soundOn: boolean, level: number, choice: VolumeChoice): boolean {
-  return choice === "off" ? !soundOn : soundOn && choice === level;
+/** The choice that holds: Off while the display is muted, else the level, which Off keeps. */
+export function volumeChosen(soundOn: boolean, level: Exclude<VolumeChoice, "off">): VolumeChoice {
+  return soundOn ? level : "off";
 }
