@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import fc from "fast-check";
 import { pick, rng } from "#shared/testutil.ts";
 import { CAP_DRAWS, CAP_MS, DrawGate, MIN_GAP_MS } from "./pacing.ts";
-import { StepDown, WARMUP_MS, WINDOW_MS } from "./stepDown.ts";
+import { SHARE, StepDown, WARMUP_MS, WINDOW_MS } from "./stepDown.ts";
 import { Compositor, HEALTHY, mostInWindow, renderTimes, type Content, type Display, type Struggle } from "./videoSim.testutil.ts";
 
 /*
@@ -209,8 +209,9 @@ describe("the step-down", () => {
   });
 
   test("random struggles step down only one way: once down, every later sample leaves it down", () => {
+    // A share close to the quarter that steps down can stay under it in both windows by chance.
     fc.assert(
-      fc.property(fc.integer({ min: 1, max: 2 ** 31 - 1 }), fc.double({ min: 0.3, max: 0.9, noNaN: true }), (seed, drop) => {
+      fc.property(fc.integer({ min: 1, max: 2 ** 31 - 1 }), fc.double({ min: SHARE + 0.1, max: 0.9, noNaN: true }), (seed, drop) => {
         const step = new StepDown(0);
         const video = new Compositor([{ fps: 30, ms: 2000 }], { hz: 60 }, rng(seed), { dropShare: drop, blockChance: 0 });
         let down: string | null = null;
