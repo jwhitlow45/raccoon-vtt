@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Act, ActionRow, Main, type Choice } from "../../components/kinds/index.ts";
-import { Help, Note } from "../../components/Panel.tsx";
+import { AlertNote, Help } from "../../components/Panel.tsx";
 import type { ExportView } from "./content.ts";
 import type { FloorsChoice } from "./everyFloor.ts";
 import { shareFile } from "./save.ts";
@@ -26,8 +26,8 @@ export const VIEW_CHOICES: readonly Choice<ExportView>[] = [
 ];
 export const NOTHING_TO_EXPORT = "Nothing to export yet. Add a map image or build some rooms first.";
 
-/** What Export's line says of a file while the group is shut. */
-export const FOLD_MARKS = { idle: null, busy: "Making the file", made: "File ready to save", error: "The file was not made" } as const;
+/** What Export's line says of a file while the group is shut. An error says itself there (AlertNote). */
+export const FOLD_MARKS = { idle: null, busy: "Making the file", made: "File ready to save", error: null } as const;
 
 /** A run that a newer one overtook, which drops its result without a word. */
 export class Overtaken extends Error {}
@@ -63,7 +63,7 @@ export function MadeFile(props: { made: Made; cell: string }) {
         act={made.share ? <Act {...file}>Download</Act> : undefined}
         main={<Main {...(made.share ? { disabled: sharing, onClick: () => void share() } : file)}>{made.share ? "Save or share" : "Download"}</Main>}
       />
-      {shareFailed ? <Note>Sharing did not work here. Use Download instead.</Note> : null}
+      {shareFailed ? <AlertNote>Sharing did not work here. Use Download instead.</AlertNote> : null}
     </>
   );
 }

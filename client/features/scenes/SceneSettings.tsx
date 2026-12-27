@@ -651,7 +651,7 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
   };
 
   const parts = mapImageParts({ playersHere, armed, busy: upload.busy, failed: upload.error !== null, still: video.pending !== null, map: map !== undefined, video: map?.video !== undefined, firstFog });
-  useFoldMark(upload.busy ? busyText(upload) : video.pending ? "Needs a still image" : null);
+  useFoldMark(upload.busy ? busyText(upload) : video.pending ? (video.pending.problem ?? "Needs a still image") : null);
   const label = map ? "Replace map image" : "Add a map image";
   const ways = (words: string) => (
     <>

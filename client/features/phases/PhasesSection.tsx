@@ -64,7 +64,7 @@ export function PhasesSection(props: { scene: Scene }) {
   const ids = phases.map((p) => p.id);
   const moveFocus = useMovedFocus(ids);
   const { list, going } = useGoneFocus<HTMLUListElement>(ids, EDIT, EDIT);
-  useFoldMark(upload.busy ? "Uploading a phase…" : video.pending ? "A phase needs a still image" : null);
+  useFoldMark(upload.busy ? "Uploading a phase…" : video.pending ? (video.pending.problem ?? "A phase needs a still image") : null);
   if (!scene.map) return null;
   const active = activePhaseId(scene, phases);
   const send = (list: MapPhase[] | null) => {

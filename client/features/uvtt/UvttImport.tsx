@@ -2,7 +2,7 @@ import { useState } from "react";
 import { LIMITS } from "#shared/limits.ts";
 import type { Scene } from "#shared/model.ts";
 import { ActFile, Line, Together } from "../../components/kinds/index.ts";
-import { Help, Note } from "../../components/Panel.tsx";
+import { AlertNote, Help } from "../../components/Panel.tsx";
 import { FloorsImportDialog } from "./FloorsImportDialog.tsx";
 import { fileError } from "./floorsImport.ts";
 import { ImportDialog, uvttAccept, type ImportTarget } from "./ImportDialog.tsx";
@@ -59,11 +59,7 @@ function Entry(props: { label: string; hint: string; target: ImportTarget; full?
               </>
             ) : null}
           </Help>
-          {tooBig ? (
-            <div role="alert">
-              <Note>{tooBig}</Note>
-            </div>
-          ) : null}
+          {tooBig ? <AlertNote>{tooBig}</AlertNote> : null}
         </Together>
       ) : null}
       {picked && shown.dialog ? <ImportDialog file={picked.file} device={picked.device} target={props.target} onMade={props.onMade} onClose={() => setPicked(null)} /> : null}

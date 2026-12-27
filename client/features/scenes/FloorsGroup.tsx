@@ -4,7 +4,7 @@ import type { RoomState, Scene } from "#shared/model.ts";
 import { floorsOf } from "#shared/rules/floors.ts";
 import { isHex, sceneGrid } from "#shared/rules/grid.ts";
 import { Act, Acts, ChooseOne, GoRow, Together } from "../../components/kinds/index.ts";
-import { Help, Note } from "../../components/Panel.tsx";
+import { AlertNote, Help } from "../../components/Panel.tsx";
 import { SettingRow } from "../../components/SettingRow.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { theme } from "../../lib/theme.ts";
@@ -191,11 +191,7 @@ export function FloorsGroup(props: { scene: Scene; fold: { open: boolean; onTogg
                 </Acts>
                 {reasons.length > 0 ? <Help>{reasons.join(" ")}</Help> : null}
               </Together>
-              {tooBig ? (
-                <div role="alert">
-                  <Note>{tooBig}</Note>
-                </div>
-              ) : null}
+              {tooBig ? <AlertNote>{tooBig}</AlertNote> : null}
               {/* The adds stay buttons whatever the pick, so a file pick clicks this input rather than wrapping them in its label (D-261110-117). */}
               <input
                 ref={fileInput}

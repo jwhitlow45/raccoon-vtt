@@ -1,6 +1,7 @@
 import { Children, createContext, useContext, useId, type CSSProperties, type ReactNode, type Ref } from "react";
 import { pointerWords } from "../lib/pointerWords.ts";
 import { theme } from "../lib/theme.ts";
+import { useFoldMark } from "./foldMark.ts";
 import { useHeld } from "./Held.tsx";
 import { Icon } from "./Icon.tsx";
 import { SIGNS } from "./kinds/signs.ts";
@@ -275,6 +276,16 @@ export function Help(props: { children: ReactNode; id?: string; style?: CSSPrope
     <p id={props.id} style={{ ...HELP, ...props.style }}>
       {pointed(props.children, props.tapWords)}
     </p>
+  );
+}
+
+/** What went wrong with something picked or made, in the warning tone: read out as it comes up, and said on the line of a shut fold around it, as an ErrorText is. */
+export function AlertNote(props: { children: string }) {
+  useFoldMark(props.children);
+  return (
+    <div role="alert">
+      <Note>{props.children}</Note>
+    </div>
   );
 }
 

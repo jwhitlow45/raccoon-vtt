@@ -5,7 +5,7 @@ import { useExpansionFocus } from "../../components/expansionFocus.ts";
 import { useFoldMark } from "../../components/foldMark.ts";
 import { Act, ActionRow, Acts, ChooseOne, Leave, Main, TickBox, Together } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
-import { Help, Note } from "../../components/Panel.tsx";
+import { AlertNote, Help, Note } from "../../components/Panel.tsx";
 import { SettingRow } from "../../components/SettingRow.tsx";
 import { useAssets, useRoomStore, useRoomView } from "../../state/view.ts";
 import { fromServer, hasBuildOn, type ExportContent, type ExportView } from "./content.ts";
@@ -261,11 +261,7 @@ function ImageExport(props: { scene: Scene; inside: RefObject<HTMLDivElement | n
       {status.kind === "busy" && status.making ? <Loading small delay={0} text={status.making} /> : null}
       {/* No floor reached says so in its own line above. */}
       {empty && !(everyFloor && everyFloor.floors.length === 0) ? <Help>{NOTHING_TO_EXPORT}</Help> : null}
-      {status.kind === "error" ? (
-        <div role="alert">
-          <Note>{status.message}</Note>
-        </div>
-      ) : null}
+      {status.kind === "error" ? <AlertNote>{status.message}</AlertNote> : null}
       {made ? <MadeFile key={made.url} made={made} cell={words.cell} /> : null}
     </Together>
   );

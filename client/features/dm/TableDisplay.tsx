@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ErrorText } from "../../components/Field.tsx";
-import { Act, ActionRow, Acts, Fold, GoLink, Leave, Line, Main, Part, TurnOn } from "../../components/kinds/index.ts";
+import { KeptFold } from "../../components/KeptFold.tsx";
+import { Act, ActionRow, Acts, GoLink, Leave, Line, Main, Part, TurnOn } from "../../components/kinds/index.ts";
 import { Notice } from "../../components/Notice.tsx";
 import { Help } from "../../components/Panel.tsx";
 import { QrCode } from "../../components/QrCode.tsx";
@@ -74,7 +75,7 @@ export function TableDisplaySection(props: { fold: { open: boolean; onToggle(): 
   };
 
   return (
-    <Fold title="Table display" {...props.fold} keep value={displaysSummary(displays)} search="dm.display">
+    <KeptFold title="Table display" {...props.fold} value={displaysSummary(displays)} search="dm.display">
       <Help>
         Show the map on a TV for the table, as the players see it, with nothing else on it. On the TV, open RaccoonVTT
         and choose Set up this screen.
@@ -113,7 +114,7 @@ export function TableDisplaySection(props: { fold: { open: boolean; onToggle(): 
         </Notice>
       ) : null}
       <ErrorText>{error}</ErrorText>
-    </Fold>
+    </KeptFold>
   );
 }
 
