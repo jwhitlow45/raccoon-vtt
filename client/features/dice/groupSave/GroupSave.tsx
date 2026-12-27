@@ -88,7 +88,7 @@ import {
   type Step as SaveStep,
 } from "./chain.ts";
 import { parseParts } from "./outcome.ts";
-import { amountsOf, applyWaits, applyWords, ASK_REFUSED, askNow, awayWords, buildPlan, damageTo, leftOut, nobodyWords, NOTHING_TO_APPLY, openSaveState, pageBound, rowOutcome, rowWords, seated, SETTLE_WORDS } from "./plan.ts";
+import { amountsOf, applyWaits, applyWords, ASK_REFUSED, askNow, asPressed, awayWords, buildPlan, damageTo, nobodyWords, NOTHING_TO_APPLY, openSaveState, pageBound, rowOutcome, rowWords, seated, SETTLE_WORDS } from "./plan.ts";
 import { countWords, creatureCount, distinctCreatures, d20Of, listRows, listWay, neverRolled, rowBonus, type GroupTest, type HeldRow, type ListWay, type Mark, type RowBase, type RowState, type Way } from "./rows.ts";
 import { useGroupSave, useGroupSaveStore } from "./store.ts";
 import { actionFill, areaFill, casterActions } from "./fills.ts";
@@ -562,7 +562,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
       else setError("Nothing would change.");
       return;
     }
-    const step = prepareSave({ ...active, page: leftOut(current, confirmed) }, op, authority);
+    const step = prepareSave({ ...active, page: asPressed(current, confirmed) }, op, authority);
     if (step.error) { setError(step.error); return; }
     const outcome = step.send.find(command => command.kind === "outcome");
     if (outcome && serializedBytes(outcome.op) > LIMITS.outcomeOpBytes) { setError("That outcome is too large. Use fewer creatures or conditions."); return; }
@@ -606,7 +606,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   const closeAsk = () => {
     if (!editableNow() && !pageRef.current.cast?.closing || blocked || offScene) return;
     const base = page.phase === "setup" ? { ...pageRef.current, rows } : pageRef.current;
-    run(closeTheAsk(leftOut(base, confirmedRoom() ?? view)));
+    run(closeTheAsk(asPressed(base, confirmedRoom() ?? view)));
   };
 
   const close = () => {

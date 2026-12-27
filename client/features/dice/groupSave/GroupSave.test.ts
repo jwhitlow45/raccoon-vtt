@@ -9,7 +9,7 @@ import { actor, apply, character, customMonster, DM, diceLine, room, scene, temp
 import { applyOp } from "#shared/reducer.ts";
 import { clientOpSchema } from "#shared/protocol.ts";
 import { newPage, setAmount, type Page } from "./chain.ts";
-import { amountsOf, buildPlan, leftOut, MISSED_WORDS, rowOutcome } from "./plan.ts";
+import { amountsOf, asPressed, buildPlan, MISSED_WORDS, rowOutcome } from "./plan.ts";
 import { groupRows } from "./rows.ts";
 import { tagKey } from "../targets.ts";
 import { receiptsSlot } from "../useReceipt.ts";
@@ -545,7 +545,7 @@ test("a creature off the floors its area reaches keeps its row, which says why i
   const held = { ...page, states: failed };
   const plan = buildPlan(held, { ...DICE, view: viewOf("up") }, [{ amount: 9, type: "fire" }], { plan: "plan", newId: () => "e" })!;
   assert.deepEqual(plan.targets.map((x) => x.target), [{ tokenId: "near" }]);
-  const pressed = leftOut(held, viewOf("up"));
+  const pressed = asPressed(held, viewOf("up"));
   const done = { ...pressed, phase: "applied" as const, apply: "taken" as const, plan };
   // A page that Redo locks again is built from the kept choices alone, with no plan.
   const redone = { ...restoreChoices("p", JSON.parse(JSON.stringify(captureChoices(pressed)))), phase: "applied" as const, apply: "taken" as const };
@@ -560,6 +560,14 @@ test("a creature off the floors its area reaches keeps its row, which says why i
     }
   }
   assert.match(drawPage(done, [], "open", null, {}, undefined, viewOf("s1")), />Applied to 1\. /);
+  // The Prone and the damage it gave are on the creature now, and the row still says what it did (LP118-3).
+  const landed = applyOp(viewOf("up"), clientOpSchema.parse({ ...plan, plan: "0192f0a8-6c1e-7a4b-9c3d-00000000000a", targets: plan.targets.map((x) => ({ ...x, effects: x.effects?.map((e) => ({ ...e, id: "0192f0a8-6c1e-7a4b-9c3d-00000000000b" })) })) }), DM, { seq: 1, at: "2026-12-27T00:00:00.000Z" });
+  assert.ok(landed.ok);
+  for (const applied of [done, redone]) {
+    const markup = drawPage(applied, [], "open", null, {}, undefined, landed.state);
+    assert.match(markup, />Gains Prone</);
+    assert.doesNotMatch(markup, /Already Prone/);
+  }
   // One that is still gone says both, and one the save did reach and that was deleted since says only that it is gone.
   const { mover: _left, ...stayed } = viewOf("up").tokens;
   const goneNow = (holder: string) => ({ ...done, states: { ...done.states, [holder]: { ...done.states[holder], gone: true } } });
@@ -570,7 +578,7 @@ test("a creature off the floors its area reaches keeps its row, which says why i
   const reachedOnce = drawPage(alone, [], "open", null, {}, undefined, { ...viewOf("up"), tokens: left });
   assert.match(reachedOnce, />Gone</);
   assert.ok(!reachedOnce.includes(MISSED_WORDS));
-  const all = { ...leftOut(held, viewOf("s1")), phase: "applied" as const, apply: "taken" as const };
+  const all = { ...asPressed(held, viewOf("s1")), phase: "applied" as const, apply: "taken" as const };
   assert.match(drawPage(all, [], "open", null, {}, undefined, viewOf("up")), />0 pass, 2 fail</, "one that left since took what it took");
   // Before the roll the button counts whom the page reaches, and that is who rolls.
   const setup = draw("up", { phase: "setup", source: { kind: "selection", tokenIds: ["near", "mover"] }, states: {} });

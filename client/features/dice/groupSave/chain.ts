@@ -1,6 +1,6 @@
 import { d20Formula } from "#shared/dice/formula.ts";
 import { LIMITS } from "#shared/limits.ts";
-import type { CastAsk, CastEnd, DiceRoll, LogEntry, RollRequest, RollTest, RoomState } from "#shared/model.ts";
+import type { CastAsk, CastEnd, DiceRoll, Effect, LogEntry, RollRequest, RollTest, RoomState } from "#shared/model.ts";
 import { sameScene } from "#shared/rules/floors.ts";
 import type { ActorTarget, ClientOp, OpOf } from "#shared/protocol.ts";
 import type { AdvantageSource } from "#shared/dice/formula.ts";
@@ -158,6 +158,13 @@ export type OutcomeForm = {
 
 export type Settle = "sending" | "committed" | "refused" | "unknown";
 
+/**
+ * How a creature stood as Apply was pressed: the keys of its effects, its
+ * HP with the temporary ones, and its Legendary Resistances left. An outcome
+ * can change each of these, and its row is worked out from them.
+ */
+export type Stood = { effects?: Effect["key"][]; hp?: number; legendary?: number };
+
 export type Page = {
   id: string;
   sceneId: string;
@@ -179,11 +186,13 @@ export type Page = {
   named?: string[];
   /**
    * The creatures the last Apply did not reach, by holder, as it was pressed
-   * (plan.ts leftOut). Its rows go by these while it stands, wherever their
+   * (plan.ts asPressed). Its rows go by these while it stands, wherever their
    * tokens are by then. The kept choices hold them too, since a page that Redo
    * locks again has no plan. An editable page reads where each stands now.
    */
   missed?: string[];
+  /** How each of the others stood then, kept as `missed` is: an applied row says what the outcome did by these (Stood). */
+  stood?: Record<string, Stood>;
   states: Record<string, HeldRow>;
   /** "Monsters roll", once the DM pressed it: the choice for all, which every monster without a way of its own follows (stateOf). */
   monstersRoll?: ListWay;

@@ -63,8 +63,8 @@ describe("what one row takes", () => {
 });
 
 describe("conditions and the plan", () => {
-  test("a failed row gains no condition it is immune to, already has, or when the damage drops it to 0, temporary HP first", () => {
-    const base = { defenses: [] as Defense[], qualifiedOn: new Set<string>(), effects: [] as { key: never }[], hp: { cur: 10, temp: 5 } };
+  test("a failed row gains no condition it is immune to, already has, or when the damage drops it to 0", () => {
+    const base = { defenses: [] as Defense[], qualifiedOn: new Set<string>(), effects: [] as { key: never }[], hp: 15 };
     assert.equal(conditionSkip("frightened", base, 14), null);
     assert.equal(conditionSkip("frightened", base, 15), "Drops to 0 HP");
     assert.equal(conditionSkip("frightened", { ...base, defenses: [stat("immune", "frightened")] }, 1), "Immune to Frightened");

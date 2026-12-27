@@ -8,13 +8,14 @@ import { nonnegativeDamageParts } from "#shared/rules/typedDamage.ts";
 import { damageSummary, type DamageSummaryLines } from "../damageSummaryLines.ts";
 import type { Labels } from "../../../lib/labels.ts";
 import { creatureRolls, type DiceView } from "../creature.ts";
-import type { Page } from "./chain.ts";
+import type { Page, Stood } from "./chain.ts";
 import { onPageScene, stateOf } from "./chain.ts";
 import { conditionSkip, damageWords, dealtTypes, parseParts, partAmounts, planTargets, rowDamage, worstCase, type OutcomeCondition, type PartAmount, type PlanRow } from "./outcome.ts";
 import { rowResult, type Mark, type RowBase } from "./rows.ts";
 import { parseDamageOverride } from "./damageInput.ts";
 import { holderOf } from "../targets.ts";
 import { askTarget } from "../../rolls/logic.ts";
+import { actorOf } from "../../combat/logic.ts";
 
 /** An ask names a creature by its id, so what this device calls it plays no part. */
 const NO_LABELS: Labels = new Map();
@@ -61,16 +62,12 @@ export type RowOutcome = {
   error?: string;
 };
 
-function hpOf(dice: DiceView, target: ActorTarget): { cur: number; temp: number } | null {
-  const token = "tokenId" in target ? dice.view.tokens[target.tokenId] : undefined;
-  const actor = token ? ("inline" in token.actor ? token.actor.inline : dice.view.characters[token.actor.ref]?.actor) : "characterId" in target ? dice.view.characters[target.characterId]?.actor : undefined;
-  return actor?.hp ? { cur: actor.hp.cur, temp: actor.hp.temp } : null;
-}
-
-function effectsOf(dice: DiceView, target: ActorTarget): Effect[] {
-  const token = "tokenId" in target ? dice.view.tokens[target.tokenId] : undefined;
-  const actor = token ? ("inline" in token.actor ? token.actor.inline : dice.view.characters[token.actor.ref]?.actor) : "characterId" in target ? dice.view.characters[target.characterId]?.actor : undefined;
-  return actor?.effects ?? [];
+/** How a creature stands, by what an outcome can change of it that its row is worked out from. */
+function standing(view: Pick<RoomState, "tokens" | "characters">, target: ActorTarget): Stood {
+  const actor = actorOf(view, target);
+  const effects = [...new Set(actor?.effects?.map((e) => e.key))];
+  const legendary = actor?.legendary ? Math.max(0, actor.legendary.resistMax - actor.legendary.resistUsed) : 0;
+  return { ...(effects.length > 0 ? { effects } : {}), ...(actor?.hp ? { hp: actor.hp.cur + actor.hp.temp } : {}), ...(legendary > 0 ? { legendary } : {}) };
 }
 
 /** The outcome's damage parts with their amounts, once typed or rolled, or null while a roll waits. */
@@ -103,14 +100,17 @@ export function durationFor(page: Page, target: ActorTarget): DurationInput | un
 
 export function rowOutcome(page: Page, row: RowBase, dice: DiceView, amounts: PartAmount[] | null): RowOutcome {
   const state = stateOf(page, row);
-  const rolls = creatureRolls(dice, row.target);
+  // An outcome changes what it was worked out from: it gives the condition, takes the HP and spends the Legendary Resistance. Once
+  // applied, the row says what it did by how the creature stood at the press (LP118-3).
+  const stood = (pressed(page) ? page.stood?.[row.holder] : undefined) ?? standing(dice.view, row.target);
+  const effects = (stood.effects ?? []).map((key) => ({ key }));
+  const rolls = creatureRolls(dice, row.target, effects);
   const base = rowResult(row, state, page.test, page.dc);
-  const legendaryLeft = base === "fail" && page.test.kind === "save" ? (rolls?.legendaryLeft ?? 0) : 0;
+  const legendaryLeft = base === "fail" && page.test.kind === "save" ? (stood.legendary ?? 0) : 0;
   const resisted = legendaryLeft > 0 && state.legendary === true;
   const result: Mark | null = resisted ? "pass" : base;
   const defenses = rolls?.defenses ?? [];
   const qualifiedOn = new Set(state.qualifiedOn ?? []);
-  const effects = effectsOf(dice, row.target);
   const qualified = defenses
     .filter((d) => d.qualifier !== undefined)
     .map((d) => ({ key: `${d.kind}:${d.of}:${d.qualifier ?? ""}:${d.source}`, words: `${d.kind === "immune" ? "Immune to" : d.kind === "resist" ? "Resists" : "Vulnerable to"} ${d.of} ${d.qualifier}` }));
@@ -163,7 +163,7 @@ export function rowOutcome(page: Page, row: RowBase, dice: DiceView, amounts: Pa
         out.skips.push(UNHURT_FALL);
         continue;
       }
-      const skip = state.conditions === "on" ? null : conditionSkip(key, { defenses, qualifiedOn, effects, hp: hpOf(dice, row.target) }, out.amount);
+      const skip = state.conditions === "on" ? null : conditionSkip(key, { defenses, qualifiedOn, effects, hp: stood.hp ?? null }, out.amount);
       if (skip) {
         out.skips.push(skip);
         continue;
@@ -324,12 +324,21 @@ export function seated(page: Page, view: Pick<RoomState, "tokens" | "scenes">): 
 /** An applied row's words where the Apply did not reach its creature. */
 export const MISSED_WORDS = "This save did not reach it, so it took nothing";
 
-/** The page as an Apply pressed now leaves it, with the creatures it does not reach. It reads them where the plan does (buildPlan), so the two agree. */
-export function leftOut(page: Page, view: Pick<RoomState, "tokens" | "scenes">): Page {
+/** The page as an Apply pressed now leaves it, with the creatures it does not reach and how the others stand. It reads them where the plan does (buildPlan), so the two agree. */
+export function asPressed(page: Page, view: Pick<RoomState, "tokens" | "scenes" | "characters">): Page {
   const { missed: _last, ...rest } = page;
-  const missed = page.rows.filter((row) => !reachedBy(page, row, view)).map((row) => row.holder);
-  return missed.length > 0 ? { ...rest, missed } : rest;
+  const missed: string[] = [];
+  const stood: Record<string, Stood> = {};
+  for (const row of page.rows) {
+    const token = reachedBy(page, row, view);
+    if (token) stood[row.holder] = standing(view, { tokenId: token.id });
+    else missed.push(row.holder);
+  }
+  return { ...rest, stood, ...(missed.length > 0 ? { missed } : {}) };
 }
+
+/** Whether the page's Apply was pressed, so that its rows say what that one did, whatever became of their creatures since. */
+const pressed = (page: Page): boolean => page.phase === "applying" || page.phase === "applied";
 
 /**
  * Why a row takes nothing though its token is still in the view: the page
@@ -339,7 +348,7 @@ export function leftOut(page: Page, view: Pick<RoomState, "tokens" | "scenes">):
  * that the Apply left out says so even where it is back.
  */
 export function awayWords(page: Page, row: RowBase, view: Pick<RoomState, "tokens" | "scenes">): string | null {
-  if (page.phase === "applying" || page.phase === "applied") return page.missed?.includes(row.holder) ? MISSED_WORDS : null;
+  if (pressed(page)) return page.missed?.includes(row.holder) ? MISSED_WORDS : null;
   const own = view.tokens[row.tokenId];
   if (!own || reachedBy(page, row, view)) return null;
   if (holderOf(own) !== row.holder) return "Its token shows another creature now, so it takes nothing";

@@ -13,11 +13,11 @@ import { effectName } from "#shared/logText.ts";
  * Damage parsing and defenses use shared/rules/typedDamage.ts on both the device and the server.
  */
 
-/** Why a failed row gains no condition (5.4), or null when it gains it. */
-export function conditionSkip(key: ConditionKey, row: { defenses: readonly Defense[]; qualifiedOn: ReadonlySet<string>; effects: readonly Pick<Effect, "key">[]; hp: { cur: number; temp: number } | null }, amount: number): string | null {
+/** Why a failed row gains no condition (5.4), or null when it gains it. `hp` counts the temporary ones. */
+export function conditionSkip(key: ConditionKey, row: { defenses: readonly Defense[]; qualifiedOn: ReadonlySet<string>; effects: readonly Pick<Effect, "key">[]; hp: number | null }, amount: number): string | null {
   if (row.defenses.some((d) => d.kind === "immune" && d.of === key && applies(d, row.qualifiedOn))) return `Immune to ${effectName(key)}`;
   if (row.effects.some((e) => e.key === key)) return `Already ${effectName(key)}`;
-  if (row.hp && amount >= row.hp.cur + row.hp.temp && row.hp.cur + row.hp.temp > 0) return "Drops to 0 HP";
+  if (row.hp && amount >= row.hp) return "Drops to 0 HP";
   return null;
 }
 

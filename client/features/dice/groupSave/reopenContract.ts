@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { HARD, LIMITS, serializedBytes } from "#shared/limits.ts";
-import { ABILITY_KEYS, CONDITION_KEYS, FALL_RIDERS_MOST, SKILL_KEYS } from "#shared/model.ts";
+import { ABILITY_KEYS, CONDITION_KEYS, FALL_RIDERS_MOST, SKILL_KEYS, STATUS_KEYS } from "#shared/model.ts";
 import {
   actorTargetSchema,
   castSchemas,
@@ -8,13 +8,14 @@ import {
   combatUseSchemas,
   diceSchemas,
   dmToolSchemas,
+  EFFECTS_STORED_MOST,
   fallSchemas,
   MAX_DAMAGE_PARTS,
   rollAnswerSchemas,
 } from "#shared/protocol.ts";
 import { DAMAGE_TYPES } from "#shared/rules/damage.ts";
 import { SAVE_DRAFT_BYTES, saveOutcomePageSchema, saveRechargeSpendSchema, type SaveOutcomeIdentity } from "#shared/saveOutcomeContract.ts";
-import type { Page, PageCast } from "./chain.ts";
+import type { Page, PageCast, Stood } from "./chain.ts";
 import type { HeldRow, ListWay, RowState } from "./rows.ts";
 
 export type SaveChoices = {
@@ -32,6 +33,7 @@ export type SaveChoices = {
   monstersRoll?: ListWay;
   named?: string[];
   missed?: string[];
+  stood?: Page["stood"];
   outcome: Page["outcome"];
   rolls: { tag: string; holders: string[] }[];
   requests: { rollId: string; holders: string[] }[];
@@ -231,6 +233,12 @@ const choiceCast = z.strictObject({
   says: text.optional(),
 }) satisfies z.ZodType<NonNullable<SaveChoices["cast"]>>;
 
+const stood = z.strictObject({
+  effects: z.array(z.enum([...CONDITION_KEYS, ...STATUS_KEYS, "custom"])).max(EFFECTS_STORED_MOST).optional(),
+  hp: integer.optional(),
+  legendary: counter.optional(),
+}) satisfies z.ZodType<Stood>;
+
 const commonFields = {
   // A setup page can exist before a scene is available.
   sceneId: z.string().max(64),
@@ -245,6 +253,7 @@ const commonFields = {
   monstersRoll: way.extract(["server", "type"]).optional(),
   named: holders.optional(),
   missed: holders.optional(),
+  stood: z.record(holder, stood).optional(),
   outcome,
   rolledAt: iso.optional(),
   castNote: text.optional(),

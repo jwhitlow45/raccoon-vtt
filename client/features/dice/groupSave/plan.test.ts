@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { actor, castAsk, character, customMonster, effect, member, pick, rng, room, scene, token } from "#shared/testutil.ts";
+import { actor, castAsk, character, customMonster, DM, effect, int, member, pick, rng, room, scene, token } from "#shared/testutil.ts";
 import type { DiceView } from "../creature.ts";
 import { applyOp } from "#shared/reducer.ts";
 import { clientOpSchema, OUTCOME_TOO_BIG } from "#shared/protocol.ts";
 import { apply, mark, markGone, newPage, rowPresent, setAmount, setDc, stateOf, typeTotal, type Page } from "./chain.ts";
 import { worstCase } from "./outcome.ts";
-import { applyWaits, buildPlan, damageTo, leftOut, OFF_FLOOR_WORDS, openSaveState, pageBound, rowOutcome, rowWords } from "./plan.ts";
+import { amountsOf, applyWaits, asPressed, buildPlan, damageTo, OFF_FLOOR_WORDS, openSaveState, pageBound, rowOutcome, rowWords } from "./plan.ts";
 import { groupRows, type HeldRow, type RowBase } from "./rows.ts";
 import { ATTIC, GROUND, UPPER, thornToken, tower, withOpening } from "#shared/floorLinksTestutil.ts";
 import type { RoomState } from "#shared/model.ts";
@@ -408,7 +408,7 @@ test("whoever moved, left or came back before and after the press, an applied pa
     const stood = markGone(page, true, (row) => rowPresent(page, now, row));
     const plan = buildPlan(stood, { ...DICE, view: now }, [{ amount: 9 }], { plan: "plan", newId: () => "e" });
     if (!plan) continue;
-    let applied: Page = { ...leftOut(stood, now), phase: "applied", apply: "taken" };
+    let applied: Page = { ...asPressed(stood, now), phase: "applied", apply: "taken" };
     if (seed % 2) applied = { ...restoreChoices("p", captureChoices(applied)), phase: "applied", apply: "taken" };
     seen.missed += applied.missed?.length ?? 0;
     const later = table();
@@ -423,4 +423,56 @@ test("whoever moved, left or came back before and after the press, an applied pa
     }
   }
   assert.ok(seen.missed > 100 && seen.back > 50, JSON.stringify(seen));
+});
+
+test("once applied, a row says what the save did, whatever that changed of the creature it was worked out from (LP118-3)", () => {
+  const seen = { alike: 0, live: 0, words: new Set<string>() };
+  for (let seed = 1; seed <= 600; seed++) {
+    const r = rng(seed);
+    const ids = ["a", "b", "c"];
+    const some = <T,>(of: readonly T[]) => of.filter(() => int(r, 0, 2) === 0);
+    const view = room({
+      monsters: { drake: customMonster("drake", { resistances: "Cold", traits: [{ name: "Evasion", text: "It takes half." }] }) },
+      tokens: Object.fromEntries(ids.map((id) => [id, token(id, {
+        name: id,
+        actor: { inline: actor({
+          ...(int(r, 0, 1) ? { monsterId: "drake" } : {}),
+          hp: { cur: int(r, 1, 30), max: 30, temp: pick(r, [0, 0, 5]) },
+          effects: some(["prone", "petrified", "raging", "stunned"] as const).map((key) => effect(`${id}-${key}`, { key })),
+          ...(int(r, 0, 1) ? { legendary: { actionsMax: 0, actionsUsed: 0, resistMax: 2, resistUsed: int(r, 0, 2) } } : {}),
+        }) },
+      })])),
+    });
+    const dice = { ...DICE, view };
+    const save = { kind: "save", ability: "dex" } as const;
+    const damage = pick(r, ["", "18 fire", "11 slashing + 9 cold", "40"]);
+    let page: Page = {
+      ...newPage({ id: "p", sceneId: "s1", source: { kind: "selection", tokenIds: ids }, test: save, dc: 13, secret: true, spell: false, switches: { dcShown: true, resultShown: true }, outcome: { damage, onPass: pick(r, ["half", "none"] as const), conditions: some(["prone", "petrified", "stunned", "unconscious"] as const) } }),
+      phase: "rolled",
+      rows: groupRows(dice, ids, save, false, new Map()),
+    };
+    page = { ...page, states: Object.fromEntries(page.rows.map((row) => [row.holder, { way: "type" as const, typed: pick(r, [4, 9, 18]), legendary: int(r, 0, 1) === 1, ...(int(r, 0, 3) === 0 ? { conditions: pick(r, ["on", "off"] as const) } : {}), ...(int(r, 0, 5) === 0 ? { amount: 7 } : {}) }])) };
+    const amounts = amountsOf(page)!;
+    let n = 0;
+    const plan = buildPlan(page, dice, amounts, { plan: "0192f0a8-6c1e-7a4b-9c3d-00000000000a", newId: () => `0192f0a8-6c1e-7a4b-9c3d-0000000001${String(n++).padStart(2, "0")}` });
+    if (!plan) continue;
+    const result = applyOp(view, clientOpSchema.parse(plan), DM, { seq: 1, at: "2026-12-27T00:00:00.000Z" });
+    assert.ok(result.ok, `seed ${seed}`);
+    const after = { ...dice, view: result.state };
+    const reads = (p: Page, d: DiceView) => p.rows.map((row) => { const outcome = rowOutcome(p, row, d, amounts); return { ...outcome, said: rowWords(p, row, outcome) }; });
+    const before = reads(page, dice);
+    const pressed = asPressed(page, view);
+    const done: Page = { ...pressed, phase: "applied", apply: "taken", plan };
+    // As a reload keeps it, and as Redo locks it again from the kept choices.
+    const kept = saveDraftSchema.parse(JSON.parse(JSON.stringify(draftOf({ page: done, reopen: null })))).page;
+    const redone: Page = { ...restoreChoices("p", JSON.parse(JSON.stringify(captureChoices(pressed)))), phase: "applied", apply: "taken" };
+    for (const applied of [{ ...done, phase: "applying" as const }, done, kept, redone]) assert.deepEqual(reads(applied, after), before, `seed ${seed}`);
+    // Undone, it is worked out from the creature as it stands again.
+    assert.deepEqual(reads(restoreChoices("p", captureChoices(pressed)), dice), before, `seed ${seed}: undone`);
+    const { stood: _stood, ...live } = done;
+    for (const [i, row] of reads(live, after).entries()) if (JSON.stringify(row) === JSON.stringify(before[i])) seen.alike++; else seen.live++;
+    for (const row of before) for (const note of row.said.notes) seen.words.add(note.replace(/ (Prone|Petrified|Stunned|Unconscious).*/, ""));
+  }
+  assert.ok(seen.live > 300, JSON.stringify(seen));
+  for (const words of ["Gains", "Already", "Drops to 0 HP"]) assert.ok(seen.words.has(words), `${words}: ${[...seen.words].join(", ")}`);
 });

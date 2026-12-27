@@ -4,7 +4,7 @@ import { blockActions, hasTrait, multiattackNote } from "#shared/dice/named.ts";
 import { pcDefenses, pcNamedRolls } from "#shared/rules/pcStats.ts";
 import { numbersFromStatBlock, proficiencyFor, type Proficiency } from "#shared/rules/proficiency.ts";
 import type { D20Test } from "#shared/dice/bonus.ts";
-import type { Actor, Character, CompanionBlock, CustomMonster, RoomState, Token } from "#shared/model.ts";
+import type { Actor, Character, CompanionBlock, CustomMonster, Effect, RoomState, Token } from "#shared/model.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
 import type { SrdMonster, StatBlockMonster } from "#shared/srd/monsters.ts";
 import { monsterView, statBlockOf } from "#shared/statBlock.ts";
@@ -181,8 +181,11 @@ export function creatureLevelsKnown(dice: DiceView, creature: ActorTarget): bool
  * A character's own rolls and defenses are doc 2's (pcNamedRolls and
  * pcDefenses, docs/design/design-v1-pc-stats.md 5), with a shaped character's
  * creature block before them.
+ *
+ * `had` stands in for the effects whose defenses count, for what an outcome
+ * did before it changed them.
  */
-export function creatureRolls(dice: DiceView, creature: ActorTarget): CreatureRolls | null {
+export function creatureRolls(dice: DiceView, creature: ActorTarget, had?: readonly Pick<Effect, "key">[]): CreatureRolls | null {
   const state = dice.view;
   const found = find(state, creature);
   if (!found) return null;
@@ -206,7 +209,7 @@ export function creatureRolls(dice: DiceView, creature: ActorTarget): CreatureRo
     numbers: hidden ? null : creatureNumbers(sources, creature),
     initBonus: hidden ? null : (creatureBonus(sources, creature, { kind: "initiative" }) ?? 0),
     named: [...(view ? blockActions(view) : []), ...own.named],
-    defenses: [...own.defenses, ...(view ? blockDefenses(view) : []), ...effectDefenses(actor.effects)],
+    defenses: [...own.defenses, ...(view ? blockDefenses(view) : []), ...effectDefenses(had ?? actor.effects)],
     magicResistance: view ? hasTrait(view, "Magic Resistance") : false,
     evasion: own.evasion || (view ? hasTrait(view, "Evasion") : false),
     legendaryLeft: legendary ? Math.max(0, legendary.resistMax - legendary.resistUsed) : 0,
