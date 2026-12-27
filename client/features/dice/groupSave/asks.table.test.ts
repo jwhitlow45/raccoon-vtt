@@ -89,6 +89,7 @@ const CHANGES: Record<string, (kind: Kind) => Op[]> = {
   "another player's": (kind) => playedBy(kind, ["p2"]),
   "no player's": (kind) => playedBy(kind, []),
   "its player gone from the room": (kind) => (kind === KINDS["a monster"] ? [] : [{ t: "sys.memberRemove", memberId: "p1" }]),
+  "one of its tokens no player's": (kind) => (kind.tokens.length > 1 ? [{ t: "token.update", tokenId: "r1", patch: { ownerIds: [] } }] : []),
   "its character given to a player": (kind) => (kind.characters === unplayed ? [{ t: "character.update", characterId: "rook", patch: { ownerIds: ["p2"] } }] : []),
   "its token deleted": () => [{ t: "token.delete", tokenId: "r1" }],
   "every token deleted": (kind) => several(kind, (tokenId) => ({ t: "token.delete", tokenId })),
@@ -355,6 +356,7 @@ a player's character by two tokens | as it was                                | 
 a player's character by two tokens | another player's                         | asks rook  | asks rook           | answers rook        | asks rook             | asks rook        | asks rook
 a player's character by two tokens | no player's                              | rolls r1   | gray                | answers rook        | gray                  | left out         | left out
 a player's character by two tokens | its player gone from the room            | rolls r1   | gray                | answers rook        | gray                  | left out         | left out
+a player's character by two tokens | one of its tokens no player's            | asks rook  | asks rook           | answers rook        | asks rook             | asks rook        | asks rook
 a player's character by two tokens | its token deleted                        | asks rook  | asks rook           | answers rook        | asks rook             | asks rook        | asks rook
 a player's character by two tokens | every token deleted                      | left out   | -                   | -                   | -                     | asks rook        | asks rook
 a player's character by two tokens | its token on another scene               | asks rook  | asks rook           | answers rook        | asks rook             | asks rook        | asks rook
@@ -379,6 +381,7 @@ a lent character by two tokens     | as it was                                | 
 a lent character by two tokens     | another player's                         | asks r1    | asks r1             | answers r1          | asks r1               | asks r1          | asks r1
 a lent character by two tokens     | no player's                              | rolls r1   | gray                | answers r1          | gray                  | left out         | left out
 a lent character by two tokens     | its player gone from the room            | rolls r1   | gray                | answers r1          | gray                  | left out         | left out
+a lent character by two tokens     | one of its tokens no player's            | rolls r1   | asks r2             | answers r1          | asks r2               | asks r2          | asks r2
 a lent character by two tokens     | its character given to a player          | asks rook  | asks rook           | answers r1          | asks rook             | asks rook        | asks rook
 a lent character by two tokens     | its token deleted                        | asks r2    | asks r2             | answers r1          | asks r2               | asks r2          | asks r2
 a lent character by two tokens     | every token deleted                      | left out   | -                   | -                   | -                     | left out         | left out

@@ -259,22 +259,23 @@ export function pageBound(page: Page, rows: readonly RowBase[]): string | null {
 }
 
 /**
- * The token a row reaches on the page's scene: its own, or for a fall card
- * another token of the same holder the card names, as when the row's token
- * moved to another scene and the creature's other one stayed (FLR4CARDS-ROWTOKEN).
- * Null where the page reaches none, or its token now shows another creature.
+ * The tokens a row reaches its creature by on the page's scene: its own
+ * first, and for a fall card each other token of the same holder the card
+ * names, as when the row's token moved to another scene and the creature's
+ * other one stayed (FLR4CARDS-ROWTOKEN). A token that now shows another
+ * creature is none of them.
  */
-function reachedBy(page: Page, row: RowBase, view: Pick<RoomState, "tokens" | "scenes">): Token | null {
-  const own = view.tokens[row.tokenId];
-  if (own && holderOf(own) === row.holder && onPageScene(page, own, view)) return own;
-  if (page.source.kind !== "fall") return null;
+function reachable(page: Page, row: RowBase, view: Pick<RoomState, "tokens" | "scenes">): Token[] {
   // By id, so which of the creature's tokens the outcome names is not the order the server listed the card's in.
-  for (const id of [...page.source.tokenIds].sort()) {
-    const other = view.tokens[id];
-    if (other && holderOf(other) === row.holder && onPageScene(page, other, view)) return other;
-  }
-  return null;
+  const others = page.source.kind === "fall" ? page.source.tokenIds.filter((id) => id !== row.tokenId).sort() : [];
+  return [row.tokenId, ...others].flatMap((id) => {
+    const token = view.tokens[id];
+    return token && holderOf(token) === row.holder && onPageScene(page, token, view) ? [token] : [];
+  });
 }
+
+/** The one of them Apply lands on, or null where the page reaches none. */
+const reachedBy = (page: Page, row: RowBase, view: Pick<RoomState, "tokens" | "scenes">): Token | null => reachable(page, row, view)[0] ?? null;
 
 /** The row on another token of its creature. An ask already out, or on its way, keeps the token it named, which its answer comes back under. */
 function onToken(page: Page, row: RowBase, tokenId: string): RowBase {
@@ -289,7 +290,9 @@ function onToken(page: Page, row: RowBase, tokenId: string): RowBase {
  * last ask may have named a character or a token that is gone since, that no
  * player plays any more or that left the players' scene (US-12, US-14). A
  * character a player owns is asked as itself, whatever became of its
- * tokens. Any other creature is asked by the token it has now.
+ * tokens. Any other creature is asked by a token it has now, on a fall card
+ * the first one that a player plays, since the DM lends each on its own
+ * (US-18).
  */
 export function askNow(page: Page, row: RowBase, view: RoomState): ActorTarget | null {
   if (!row.askRef) return null;
@@ -297,10 +300,14 @@ export function askNow(page: Page, row: RowBase, view: RoomState): ActorTarget |
     const character = view.characters[row.askRef.characterId];
     if (character && anyPlayer(view, character.ownerIds)) return row.askRef;
   }
+  const here = reachable(page, row, view);
   const own = view.tokens[row.tokenId];
-  const token = reachedBy(page, row, view) ?? (own && holderOf(own) === row.holder ? own : null);
-  const asked = token && askTarget(view, token, NO_LABELS);
-  return asked && !asked.blocked ? asked.ref : null;
+  const tokens = here.length === 0 && own && holderOf(own) === row.holder ? [own] : here;
+  for (const token of tokens) {
+    const asked = askTarget(view, token, NO_LABELS);
+    if (asked && !asked.blocked) return asked.ref;
+  }
+  return null;
 }
 
 /** Why a row that is asked offers no new ask (askNow). */
