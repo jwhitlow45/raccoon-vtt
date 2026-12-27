@@ -433,6 +433,12 @@ describe("the Add buttons", { concurrency: false }, () => {
     await effects.getByText("Added sound-tone.").waitFor({ timeout: 30_000 });
     await effects.getByText("Mix.wav has 8 channels. Use a mono or stereo file.").waitFor({ timeout: 30_000 });
     if (OWNER_SHOTS) await shotFor(dm, "after-add-effects-refused");
+    const lines = await effects.getByRole("button", { name: "Dismiss Mix.wav" }).evaluate((el) => {
+      const words = (el as unknown as { ownerDocument: { createRange(): { selectNodeContents(n: unknown): void; getClientRects(): { length: number } } } }).ownerDocument.createRange();
+      words.selectNodeContents((el as unknown as { querySelector(s: string): unknown }).querySelector("[data-words]"));
+      return new Set([...(words.getClientRects() as unknown as { top: number }[])].map((r) => Math.round(r.top))).size;
+    });
+    assert.equal(lines, 1, "Dismiss stands on one line beside a refusal of two");
     await shots.take(dm, "su-7-refused");
     // A row still on its way has a Cancel, and is measured with none of that kind beside it.
     await effects.getByText("Added sound-tagged.").waitFor({ timeout: 30_000 });

@@ -112,7 +112,8 @@ export function AddSounds(props: AddSoundsProps): ReactElement {
 }
 
 const ROW = { display: "flex", alignItems: "center", gap: theme.space(2), minHeight: 44, minWidth: 0 } as const;
-const WORDS = { minWidth: 0, flex: "1 1 auto", overflowWrap: "anywhere", fontSize: theme.font.body14, lineHeight: theme.leading.body } as const;
+/** Asks for no width of its own, or the button beside a long line would give up some of its width and break its word. */
+const WORDS = { minWidth: 0, flex: "1 1 0", overflowWrap: "anywhere", fontSize: theme.font.body14, lineHeight: theme.leading.body } as const;
 
 /**
  * Every row keeps the spinner's place, shown or not, so the words of all
