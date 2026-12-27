@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { SAVE_DRAFT_BYTES } from "#shared/saveOutcomeContract.ts";
 import { readSaveDraft, writeSaveDraft } from "./draftStorage.ts";
-import { newPage } from "./chain.ts";
+import { newPage, stateOf, type Page } from "./chain.ts";
 import type { SaveChoices, SaveDraft } from "./reopenContract.ts";
 
 const key = "rvtt.groupSave.room.dm";
-const fresh = (): SaveDraft => ({ version: 2, page: newPage({ id: "page", sceneId: "scene", source: { kind: "selection", tokenIds: [] }, test: { kind: "none" }, dc: null, secret: true, spell: false, switches: { dcShown: false, resultShown: false } }) });
+const fresh = (): SaveDraft => ({ version: 3, page: newPage({ id: "page", sceneId: "scene", source: { kind: "selection", tokenIds: [] }, test: { kind: "none" }, dc: null, secret: true, spell: false, switches: { dcShown: false, resultShown: false } }) });
 function withStorage(run: (stored: Map<string, string>) => void, options: { full?: boolean; blocked?: boolean; missing?: boolean } = {}) {
   const before = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
   const stored = new Map<string, string>();
@@ -21,7 +21,7 @@ function withStorage(run: (stored: Map<string, string>) => void, options: { full
   }
 }
 
-test("version 2 storage round trips damage holes without mutating the memory draft and clears only its room", () => withStorage(stored => {
+test("version 3 storage round trips damage holes without mutating the memory draft and clears only its room", () => withStorage(stored => {
   const draft = fresh();
   draft.page.damage = { tag: "damage", state: "committed", amounts: [undefined, 7] };
   stored.set("rvtt.groupSave.other.dm", "other");
@@ -39,17 +39,49 @@ test("legacy applied and unknown pages migrate without inventing tracking or an 
     const page = { ...fresh().page, phase: apply === "taken" ? "applied" as const : "applying" as const, apply };
     stored.set(key, JSON.stringify(page));
     const draft = readSaveDraft("room", "dm");
-    assert.deepEqual(draft, { version: 2, page });
+    assert.deepEqual(draft, { version: 3, page });
     assert.equal(draft!.tracking, undefined);
     assert.equal(draft!.beforeApply, undefined);
     assert.equal(writeSaveDraft("room", "dm", draft), true);
-    assert.equal(JSON.parse(stored.get(key)!).version, 2);
+    assert.equal(JSON.parse(stored.get(key)!).version, 3);
+  }
+}));
+
+test("a Skip the DM took off before version 3 stays off, on the page, in what an Undo brings back and in the edits a Redo set aside, and version 3 reads as it says", () => withStorage(stored => {
+  const barrel = { holder: "token:barrel", target: { tokenId: "barrel" }, tokenId: "barrel", name: "Barrel", ways: ["type" as const], bonus: null, skip: true };
+  const wolf = { ...barrel, holder: "token:wolf", target: { tokenId: "wolf" }, tokenId: "wolf", name: "Wolf", skip: false };
+  const crate = { ...barrel, holder: "token:crate", target: { tokenId: "crate" }, tokenId: "crate", name: "Crate" };
+  const rows = [barrel, wolf, crate];
+  const draftWith = (states: Page["states"], phase: "setup" | "rolled") => {
+    const draft = fresh();
+    // In setup the draft's page holds no rows, since they follow the source.
+    Object.assign(draft.page, { phase, rows: phase === "setup" ? [] : rows, states });
+    const { id: _id, plan: _plan, apply: _apply, ...fields } = draft.page;
+    const choices = { ...fields, phase, rows, damage: null } as SaveChoices;
+    return { ...draft, beforeApply: { version: 1 as const, pageId: draft.page.id, plan: "019a3df0-1000-7000-8000-000000000001", choices }, redoHeld: choices };
+  };
+  const marks = (draft: SaveDraft) => [draft.page, draft.beforeApply!.choices, draft.redoHeld!].map((kept) => rows.map((row) => stateOf({ ...draft.page, rows, states: kept.states }, row).mark ?? null));
+  const old: Page["states"] = { "token:barrel": { way: "type", typed: 4 }, "token:wolf": { way: "type" }, "token:crate": { way: "type", mark: "skip", amount: 3 } };
+  for (const phase of ["setup", "rolled"] as const) {
+    stored.set(key, JSON.stringify({ ...draftWith(old, phase), version: 2 }));
+    const read = readSaveDraft("room", "dm")!;
+    assert.deepEqual(marks(read), Array(3).fill([null, null, "skip"]), phase);
+    assert.deepEqual(read.page.states["token:barrel"], { way: "type", typed: 4, mark: null });
+    assert.equal(writeSaveDraft("room", "dm", read), true);
+    assert.deepEqual(readSaveDraft("room", "dm"), read, "once read, it is kept in today's form");
+    // The page's form before drafts had a version is as old.
+    stored.set(key, JSON.stringify(draftWith(old, phase).page));
+    assert.equal(readSaveDraft("room", "dm")!.page.states["token:barrel"]!.mark, null);
+    // Today's form says a Skip taken off, and keeps what the DM never touched as it is.
+    const now = draftWith({ "token:barrel": { way: "type", typed: 4 }, "token:crate": { mark: null } }, phase);
+    assert.equal(writeSaveDraft("room", "dm", now), true);
+    assert.deepEqual(marks(readSaveDraft("room", "dm")!), Array(3).fill(["skip", null, null]), phase);
   }
 }));
 
 test("malformed nested data and unknown versions cannot bypass strict draft validation", () => withStorage(stored => {
   for (const invalid of [
-    { ...fresh(), version: 3 },
+    { ...fresh(), version: 4 },
     { ...fresh(), page: { ...fresh().page, outcome: { ...fresh().page.outcome, lasts: { mode: "none", rounds: 10, anchor: "own", send: [] } } } },
     { ...fresh().page, states: { "token:bad": { way: "ask", answer: { tokenId: "bad", dice: { formula: "1d20", total: 20, faces: ["20"] } } } } },
   ]) {
@@ -60,7 +92,7 @@ test("malformed nested data and unknown versions cannot bypass strict draft vali
   assert.equal(readSaveDraft("room", "dm"), null);
   const original = JSON.stringify(fresh());
   stored.set(key, original);
-  assert.equal(writeSaveDraft("room", "dm", { ...fresh(), version: 3 } as unknown as SaveDraft), false);
+  assert.equal(writeSaveDraft("room", "dm", { ...fresh(), version: 4 } as unknown as SaveDraft), false);
   assert.equal(stored.get(key), original);
 }));
 

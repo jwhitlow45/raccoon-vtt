@@ -48,6 +48,7 @@ import { lowestFirst, readRecentDcs, rememberSaveDc } from "../../rolls/logic.ts
 import { RecentDcs } from "../../rolls/RecentDcs.tsx";
 import {
   newPage,
+  pickWay,
   planResealed,
   applyAgain,
   castEndOf,
@@ -742,12 +743,12 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
     const answer = request?.targets.find((target) => JSON.stringify(targetRef(target)) === JSON.stringify(row.askRef));
     return [row.holder, JSON.stringify([rollContext, row, state, serverRolls([row]), page.dmRolls.filter((r) => r.holder === row.holder), request && answer && requestRollSource(request, answer)])];
   }));
-  const hasServerRoll = rows.some((r) => !r.skip && stateOf(shown, r).mark !== "skip" && stateOf(shown, r).way === "server");
+  const hasServerRoll = rows.some((r) => stateOf(shown, r).mark !== "skip" && stateOf(shown, r).way === "server");
   // Dice in the Damage field roll with the saves, in one press (docs/design/design-v1-qol.md 3, Q8). A damage line already rolled, or brought by a player's ask, stays.
   const withDamage = page.phase === "setup" && page.damage === null && groupDamageInvocation(page, view).rolls.length > 0;
   const rollButton = withDamage ? withDamageWords(rollWords(shown)) : rollWords(shown);
   const rolls = page.phase === "setup" && page.test.kind !== "none";
-  const listed = rolls ? listRows(rows) : [];
+  const listed = rolls ? listRows(rows, page.states) : [];
   const listHolders = new Set(listed.map((r) => r.holder));
   const everyWay = listed.length > 0 ? listWay(page.monstersRoll, listed, loading) : null;
   const chooseAll = (way: ListWay) => {
@@ -1315,7 +1316,7 @@ function GroupRow(props: {
           <div style={{ flex: "1 1 auto" }}>
             <ChooseOne<Mark> label={`${row.name}: fail, pass or skip`} value={markValue} choices={MARKS} disabled={waits} onChange={(m) => props.onChange(mark(page, row.holder, m))} onClear={() => props.onChange(mark(page, row.holder, null))} />
           </div>
-          {rolls && row.ways.length > 1 && !props.loading ? <RowWays row={row} state={s} onPick={(way) => set({ way })} /> : props.dots ? <span style={{ width: DOTS_ROOM, flex: "none" }} /> : null}
+          {rolls && row.ways.length > 1 && !props.loading ? <RowWays row={row} state={s} onPick={(way) => props.onChange(pickWay(page, row, way))} /> : props.dots ? <span style={{ width: DOTS_ROOM, flex: "none" }} /> : null}
         </div>
       </div>
       {takes && editing ? (
@@ -1323,7 +1324,7 @@ function GroupRow(props: {
       ) : null}
       {setup ? (
         // A bonus typed for the server's roll is the DM's pick of it, so the field stays while it is empty between two numbers.
-        rolls && s.way === "server" && row.bonus === null && !props.loading ? <RowBonusField name={row.name} value={s.typedBonus} onChange={(typedBonus) => set({ way: "server", typedBonus })} /> : null
+        rolls && s.way === "server" && row.bonus === null && !props.loading ? <RowBonusField name={row.name} value={s.typedBonus} onChange={(typedBonus) => props.onChange(withState(pickWay(page, row, "server"), row.holder, { typedBonus }))} /> : null
       ) : (
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(1) }}>
           <RollResultLine text={text} suffix={effective ? `, ${effective}` : ""} style={{ fontSize: theme.font.small, color: theme.color.textMuted }} />

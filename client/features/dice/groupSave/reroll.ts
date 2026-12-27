@@ -11,7 +11,7 @@ import { askOp, targetKey, targetRef } from "../../rolls/logic.ts";
 import { asSave, withExtra } from "../options.ts";
 import { overrideRollSources, rollModeTo, type RollModeOverride } from "../rollMode.ts";
 import { byCreature, stateOf, type Page, type ServerRoll, type Step } from "./chain.ts";
-import { d20Of, type RowBase, type RowState } from "./rows.ts";
+import { d20Of, type HeldRow, type RowBase } from "./rows.ts";
 
 type RequestRef = Page["requests"][number] & { selected?: string[]; replaces?: string[]; dc?: number };
 
@@ -25,16 +25,17 @@ function againLabel(page: Page, limit: number): string {
   return name ? `${cutText(name, limit - suffix.length - 2).trimEnd()}: ${suffix}` : suffix;
 }
 
-function withoutResult(state: RowState): RowState {
-  const { rolled: _rolled, answer: _answer, typed: _typed, asked: _asked, mark: _mark, legendary: _legendary, batch: _batch, status: _status, says: _says, ...choices } = state;
-  return choices;
+/** What the page keeps of a row for a fresh roll. One that starts on Skip gets here only once the DM took it in, and stays in. */
+function withoutResult(row: RowBase, held: HeldRow = {}): HeldRow {
+  const { rolled: _rolled, answer: _answer, typed: _typed, asked: _asked, mark: _mark, legendary: _legendary, batch: _batch, status: _status, says: _says, ...choices } = held;
+  return row.skip ? { ...choices, mark: null } : choices;
 }
 
 export function rerollSaves(page: Page, input: { holders: readonly string[]; server: readonly ServerRoll[]; tag: string; override?: RollModeOverride }): Step {
   if (!editable(page)) return { page, send: [] };
   const rows = page.rows.filter(row => {
     const state = stateOf(page, row);
-    return input.holders.includes(row.holder) && state.way === "server" && !state.gone && state.mark !== "skip" && !row.skip
+    return input.holders.includes(row.holder) && state.way === "server" && !state.gone && state.mark !== "skip"
       && !page.rolls.some(roll => roll.state === "sending" && roll.holders.includes(row.holder))
       && !page.dmRolls.some(roll => roll.state === "sending" && roll.holder === row.holder)
       && !page.requests.some(ask => ask.state === "sending" && ask.holders.includes(row.holder));
@@ -57,7 +58,7 @@ export function rerollSaves(page: Page, input: { holders: readonly string[]; ser
     return asSave({ formula: withExtra(d20Formula(roll.bonus), roll.extra), creature: roll.target, label, sources: overrideRollSources(roll.sources, [], input.override) }, test);
   });
   const states = { ...page.states };
-  for (const row of rows) states[row.holder] = { ...withoutResult(stateOf(page, row)), batch: { tag: input.tag, part: 0 } };
+  for (const row of rows) states[row.holder] = { ...withoutResult(row, page.states[row.holder]), batch: { tag: input.tag, part: 0 } };
   return {
     page: { ...page, states, rolls: [...page.rolls, { tag: input.tag, holders: sent.map(row => row.holder), state: "sending" }] },
     send: [{ kind: "dice", tag: input.tag, rolls, to, ...(dc === undefined ? {} : { dc }) }],
@@ -101,7 +102,7 @@ export function askAgain(page: Page, input: { holders: readonly string[]; reques
   if (page.requests.some(ask => ask.state === "sending")) return { page, send: [], error: "Wait for the current request to finish." };
   const selected = page.rows.filter(row => {
     const state = stateOf(page, row);
-    return input.holders.includes(row.holder) && state.way === "ask" && row.askRef && !state.gone && state.mark !== "skip" && !row.skip;
+    return input.holders.includes(row.holder) && state.way === "ask" && row.askRef && !state.gone && state.mark !== "skip";
   }).sort(byCreature(row => row.askRef!));
   if (selected.length === 0 || page.test.kind === "none") return { page, send: [] };
   if (page.dmRolls.some(roll => roll.state === "sending" && selected.some(row => row.holder === roll.holder))) return { page, send: [], error: "Wait for the current roll to finish." };
@@ -159,8 +160,8 @@ export function settleAskAgain(page: Page, rollId: string, answer: { ok: true } 
   for (const holder of request.holders) {
     const row = page.rows.find(row => row.holder === holder);
     if (!row) continue;
-    const state = stateOf(page, row);
-    states[holder] = { ...(request.selected.includes(holder) ? withoutResult(state) : state), asked: { rollId, ...(request.dc === undefined ? {} : { dc: request.dc }) } };
+    const held = page.states[holder];
+    states[holder] = { ...(request.selected.includes(holder) ? withoutResult(row, held) : held), asked: { rollId, ...(request.dc === undefined ? {} : { dc: request.dc }) } };
   }
   return {
     ...page,

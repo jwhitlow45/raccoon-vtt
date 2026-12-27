@@ -4,7 +4,7 @@ import { keys } from "#shared/keys.ts";
 import type { RollRequest, RollTarget } from "#shared/model.ts";
 import type { SavePageAskFields } from "#shared/saveOutcomeContract.ts";
 import { guardHash } from "#shared/reducer/tx.ts";
-import { newPage, type Page, type ServerRoll } from "./chain.ts";
+import { mark, newPage, stateOf, type Page, type ServerRoll } from "./chain.ts";
 import { askAgain, rerollSaves, settleAskAgain } from "./reroll.ts";
 import type { RowBase, RowState } from "./rows.ts";
 
@@ -61,6 +61,37 @@ test("reroll excludes gone, skipped, asked and already pending rows and refuses 
   assert.equal(reused.page, available);
   assert.ok(reused.error);
   assert.deepEqual(reused.send, []);
+});
+
+test("a creature the DM took off its Skip rolls again and is asked again each time, and Ask again for one leaves another's as it is", () => {
+  const page = base();
+  const dead = (r: RowBase): RowBase => ({ ...r, skip: true });
+  page.rows = [dead(row("wolf", "server")), dead(row("crate", "server")), dead(row("vex")), row("bree")];
+  page.states = { "token:wolf": { way: "server", mark: null, typed: 4 }, "token:vex": { way: "ask", mark: null, asked: { rollId: "old" } }, "token:bree": { way: "ask", asked: { rollId: "old" } } };
+  page.requests = [{ rollId: "old", holders: ["token:vex", "token:bree"], state: "open" }];
+  const marks = (p: Page) => p.rows.map((r) => stateOf(p, r).mark ?? null);
+  assert.deepEqual(marks(page), [null, "skip", null, null]);
+  const all = page.rows.map((r) => r.holder);
+  let next = page;
+  for (const tag of ["again", "and again"]) {
+    const step = rerollSaves(next, { holders: all, server: [server("wolf"), server("crate")], tag });
+    assert.deepEqual(step.send.flatMap((c) => (c.kind === "dice" ? c.rolls.map((r) => r.creature) : [])), [{ tokenId: "wolf" }], tag);
+    assert.deepEqual(marks(step.page), [null, "skip", null, null], tag);
+    next = { ...step.page, rolls: step.page.rolls.map((r) => ({ ...r, state: "committed" as const })) };
+  }
+  // A Fail put on it is its result, which a fresh roll clears, and not its part in the save.
+  const failed = rerollSaves(mark(next, "token:wolf", "fail"), { holders: all, server: [server("wolf")], tag: "third" });
+  assert.equal(failed.send.length, 1);
+  assert.deepEqual(marks(failed.page), [null, "skip", null, null]);
+  const old = request("old", [{ tokenId: "vex" }, { tokenId: "bree" }]);
+  const one = askAgain(page, { holders: ["token:bree"], requests: { old }, requestIds: () => "fresh" });
+  assert.deepEqual(sentAsk(one).request.targets, [{ tokenId: "bree" }, { tokenId: "vex" }]);
+  const asked = settleAskAgain(one.page, "fresh", { ok: true });
+  assert.deepEqual(marks(asked), [null, "skip", null, null]);
+  assert.deepEqual(asked.states["token:vex"], { way: "ask", mark: null, asked: { rollId: "fresh", dc: 16 } });
+  const both = askAgain(asked, { holders: all, requests: { fresh: request("fresh", [{ tokenId: "vex" }, { tokenId: "bree" }]) }, requestIds: () => "newest" });
+  assert.deepEqual(sentAsk(both).request.targets, [{ tokenId: "bree" }, { tokenId: "vex" }]);
+  assert.deepEqual(marks(settleAskAgain(both.page, "newest", { ok: true })), [null, "skip", null, null]);
 });
 
 test("Ask again keeps results pending and replaces restored requests with their complete value hash", () => {

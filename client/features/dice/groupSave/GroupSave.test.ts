@@ -231,7 +231,7 @@ function captureRolls(page: Page, view = VIEW, reopen: SaveReopen | null = null,
   const sent: import("#shared/protocol.ts").ClientOp[] = [];
   const snapshots: ReturnType<typeof saves.getState>[] = [];
   const controls: { children?: unknown; onClick?(e: { timeStamp: number }): void; disabled?: boolean }[] = [];
-  const buttons: { name: string; source: string; onRoll(override?: import("../rollMode.ts").RollModeOverride): void }[] = [];
+  const buttons: { name: string; source: string; main?: boolean; capability: import("../rollMode.ts").RollModeCapability; onRoll(override?: import("../rollMode.ts").RollModeOverride): void }[] = [];
   const fields: { label: string; value?: number; onCommit(value: number | null): void }[] = [];
   function collect(value: unknown): void {
     if (Array.isArray(value)) { value.forEach(collect); return; }
@@ -382,6 +382,13 @@ test("the page's Roll offers Normal for the panel's Adv or Dis only, since its r
   assert.equal(offersNormal(main({ secret: false, secretFor: "g1" }, { ...served, secret: true })), false, "the page's Secret on and the panel's off");
   assert.equal(offersNormal(main({})), false, "nothing pressed");
   assert.equal(offersNormal(main({ adv: true })), true, "Adv pressed, which the page's roll takes");
+});
+
+test("the page's Roll has its menu of one-roll choices where the one server roll is a dead creature's that the DM took in", () => {
+  const view = structuredClone(VIEW);
+  view.tokens.g1!.actor = { inline: actor({ life: "dead" }) };
+  const main = (states: Page["states"]) => captureRolls({ ...PAGE, source: { kind: "selection", tokenIds: ["g1"] }, states }, view).buttons.find((b) => b.main)!.capability;
+  assert.deepEqual([main({ "token:g1": { way: "server", typedBonus: 4, mark: null } }).d20, main({ "token:g1": { way: "server", typedBonus: 4 } }).d20], [true, false], "on Skip nobody rolls");
 });
 
 /*

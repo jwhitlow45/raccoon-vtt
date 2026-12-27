@@ -6,11 +6,13 @@ import { createStore } from "zustand/vanilla";
 import { projectState } from "#shared/project.ts";
 import { actor, character, customMonster, DM, effect, int, pick, rng, room, token } from "#shared/testutil.ts";
 import { INITIAL_LOCAL } from "../../../state/types.ts";
+import type { LogEntry, RollRequest } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
+import type { SavePageAskFields } from "#shared/saveOutcomeContract.ts";
 import { targetRef } from "../../rolls/logic.ts";
 import type { DiceView } from "../creature.ts";
 import type { Page } from "./chain.ts";
-import type { GroupTest, RowBase, RowState, Way } from "./rows.ts";
+import type { GroupTest, Mark, RowBase, RowState, Way } from "./rows.ts";
 
 /*
  * Before a group save's roll, one choice over the list says how the
@@ -54,20 +56,28 @@ const { createRoot } = await import("react-dom/client");
 const { PRESS_AGAIN_MS } = await import("../../../lib/pressAgain.ts");
 const { RoomProvider } = await import("../../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../../state/scope.ts");
-const { chooseForAll, mark, newPage, roll, setAmount, stateOf, withState } = await import("./chain.ts");
+const { creatureKey } = await import("../options.ts");
+const { askAnswered, chooseForAll, mark, newPage, pickWay, roll, setAmount, settleTag, stateOf, syncRequests, withState } = await import("./chain.ts");
+const { readSaveDraft, writeSaveDraft } = await import("./draftStorage.ts");
+const { captureChoices, draftOf, restoreChoices } = await import("./reopen.ts");
+const { askAgain, rerollSaves } = await import("./reroll.ts");
 const { groupRows } = await import("./rows.ts");
 const { GroupSave, setupWords } = await import("./GroupSave.tsx");
 const { groupSaveSlot } = await import("./store.ts");
 
 const wolf = (id: string, over: Parameters<typeof actor>[0] = {}) => token(id, { kind: "monster", name: "Wolf", number: Number(id.slice(1)), actor: { inline: actor({ monsterId: "wolf", ...over }) } });
-/** Three wolves of the room's own, which add 2 to a Dexterity save, one of them Stunned, a creature with no stat block, and Thorn, whom a player plays. */
+/** Four wolves of the room's own, which add 2 to a Dexterity save, one of them Stunned and one dead, a creature with no stat block, a barrel, and three characters whom players play, Vex dead. */
 const ROOM = {
   monsters: { wolf: customMonster("wolf") },
-  characters: { thorn: character("thorn", { name: "Thorn", ownerIds: ["p1"] }) },
+  characters: { thorn: character("thorn", { name: "Thorn", ownerIds: ["p1"] }), bree: character("bree", { name: "Bree", ownerIds: ["p2"] }), vex: character("vex", { name: "Vex", ownerIds: ["p2"], actor: actor({ life: "dead" }) }) },
   tokens: {
     w1: wolf("w1"),
     w2: wolf("w2"),
     w3: wolf("w3", { effects: [effect("s", { key: "stunned" })] }),
+    w4: wolf("w4", { life: "dead" }),
+    barrel: token("barrel", { kind: "object", name: "Barrel" }),
+    bree: token("bree", { kind: "pc", name: "Bree", ownerIds: ["p2"], actor: { ref: "bree" } }),
+    vex: token("vex", { kind: "pc", name: "Vex", ownerIds: ["p2"], actor: { ref: "vex" } }),
     x: token("x", { kind: "monster", name: "Shape", actor: { inline: actor({}) } }),
     thorn: token("thorn", { kind: "pc", name: "Thorn", ownerIds: ["p1"], actor: { ref: "thorn" } }),
     // A goblin of the SRD, whose stat block loads as the page first reads it.
@@ -78,7 +88,7 @@ const ROOM = {
 let leave = () => {};
 afterEach(() => leave());
 
-const NAMES: Record<string, string> = { w1: "Wolf (1)", w2: "Wolf (2)", w3: "Wolf (3)", x: "Shape", thorn: "Thorn", g1: "Goblin" };
+const NAMES: Record<string, string> = { w1: "Wolf (1)", w2: "Wolf (2)", w3: "Wolf (3)", w4: "Wolf (4)", x: "Shape", thorn: "Thorn", g1: "Goblin" };
 const WIS: GroupTest = { kind: "save", ability: "wis" };
 const DEX: GroupTest = { kind: "save", ability: "dex" };
 const picks = (tokenIds: string[]): Pick<Page, "source"> => ({ source: { kind: "selection", tokenIds } });
@@ -255,6 +265,28 @@ describe("how the monsters of a group save roll", () => {
     assert.deepEqual(await save.rolled(), { server: [], asked: [] });
   });
 
+  test("a player's creature that was out of the list at the press keeps its own way, and its player is not asked", async () => {
+    const save = await opened(["w1", "thorn"]);
+    await save.pickFor("Thorn", "Type");
+    await save.turn(picks(["w1"]));
+    await save.choose("Type");
+    await save.turn(picks(["w1", "thorn"]));
+    assert.deepEqual(save.shown(), { w1: "Type", thorn: "Type" });
+    assert.deepEqual(await save.rolled(), { server: [], asked: [] });
+  });
+
+  test("Server for all reaches the living with no stat block beside a dead monster that has one, until the DM takes that one in", async () => {
+    const save = await opened(["w4", "x"]);
+    assert.equal(save.choice(), "Type");
+    await save.choose("Server");
+    assert.equal(save.beside("Shape"), "d20");
+    assert.ok(save.named("input", "Bonus for Shape"), "no field for its bonus");
+    // The test page reports a press on a picked radio as a change too, so the Skip is taken off on the page itself.
+    await save.turn({ states: { "token:w4": { mark: null } } });
+    assert.equal(save.beside("Shape"), "Type");
+    assert.deepEqual(await save.rolled(), { server: ["w4"], asked: [] });
+  });
+
   test("a bonus typed for a creature with no stat block outlives a change of mind, and its field stays while the number is typed anew", async () => {
     const save = await opened(["w1", "x"]);
     await save.pickFor("Shape", "Server d20");
@@ -302,7 +334,7 @@ test("a creature with no stat block: Type for all reaches it, Server only once i
   assert.equal(way(chooseForAll(alone, "server")), "server");
   const beside = setup(["w1", "x"], DEX).page;
   assert.equal(way(chooseForAll(beside, "server")), "type");
-  const set = withState(beside, shape.holder, { way: "server" });
+  const set = pickWay(beside, shape, "server");
   assert.equal(way(chooseForAll(set, "server")), "server", "the DM set it to the server already");
   assert.equal(way(chooseForAll(set, "type")), "type");
   const typed = withState(set, shape.holder, { typedBonus: 3 });
@@ -322,7 +354,7 @@ test("the dead and objects start on Skip, are asked nothing on their own, and fo
   assert.deepEqual(stateOf(chooseForAll(back, "server"), dead), { way: "server" });
   assert.deepEqual(stateOf(setAmount(page, dead.holder, 4), dead), { way: "type", mark: "skip", amount: 4 });
   // A living creature with a way of its own dies before the roll.
-  const own = withState(setup(["w1"], DEX).page, dead.holder, { way: "server" });
+  const own = pickWay(setup(["w1"], DEX).page, dead, "server");
   assert.equal(stateOf(own, dead).mark, "skip");
   const player: RowBase = { ...dead, ways: ["ask", "server", "type"] };
   assert.equal(stateOf(mark({ ...page, rows: [player] }, dead.holder, null), player).way, "type", "a dead creature's player is asked only once the DM picks Ask");
@@ -346,73 +378,221 @@ const input = (rows: RowBase[], page?: Page) => ({
   at: "2026-12-26T12:00:00.000Z",
 });
 
-test("in any order of presses, picks, marks, abilities and creatures, each row's way follows from what holds now, and the batch is what the rows say", () => {
-  const ALL = ["w1", "w2", "w3", "x", "thorn"];
+/** A tab's storage, as the page's draft uses it. */
+function withStorage(run: () => void) {
+  const stored = new Map<string, string>();
+  const before = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
+  Object.defineProperty(globalThis, "sessionStorage", { configurable: true, value: { getItem: (k: string) => stored.get(k) ?? null, setItem: (k: string, v: string) => void stored.set(k, v), removeItem: (k: string) => void stored.delete(k) } });
+  try {
+    run();
+  } finally {
+    if (before) Object.defineProperty(globalThis, "sessionStorage", before);
+    else Reflect.deleteProperty(globalThis, "sessionStorage");
+  }
+}
+const reloaded = (page: Page): Page => {
+  assert.ok(writeSaveDraft("room", "dm", draftOf({ page, reopen: null })));
+  return readSaveDraft("room", "dm")!.page;
+};
+const key = (t: { tokenId?: string; characterId?: string }) => creatureKey(DICE.view, t);
+const only = (t: { tokenId?: string; characterId?: string }) => t.tokenId ?? t.characterId!;
+
+/**
+ * What the DM did, kept apart from the page: the choice for all, the ways
+ * picked since, the bonuses typed and the marks. A mark that is not here is
+ * the creature's usual one, and null is none.
+ */
+type Did = { all?: "server" | "type"; own: Record<string, Way>; typed: Record<string, number>; marks: Record<string, Mark | null> };
+const inForce = (did: Did, x: RowBase): Mark | null => (did.marks[x.holder] === undefined ? (x.skip ? "skip" : null) : did.marks[x.holder]!);
+const takesPart = (did: Did, x: RowBase) => inForce(did, x) !== "skip";
+function expectedWay(did: Did, rows: readonly RowBase[], x: RowBase): Way {
+  const mine = did.own[x.holder];
+  if (mine && x.ways.includes(mine)) return mine;
+  if (x.ways[0] === "fails" || (x.ways[0] === "ask" && !x.skip)) return x.ways[0];
+  const monsters = rows.filter((r) => r.ways.includes("server") && !r.ways.includes("ask") && !r.ways.includes("fails"));
+  const taking = monsters.filter((r) => takesPart(did, r));
+  const known = (taking.length > 0 ? taking : monsters).some((r) => r.bonus !== null);
+  if (did.all === "type" || (did.all === "server" && x.ways.includes("server") && (x.bonus !== null || did.typed[x.holder] !== undefined || !known))) return did.all;
+  return x.skip ? "type" : x.ways[0]!;
+}
+/** The rows as the page shows them against what the DM did. */
+function agree(page: Page, did: Did, ways: ReadonlyMap<string, Way>, at: string) {
+  assert.deepEqual(page.rows.map((x) => [x.name, stateOf(page, x).way, stateOf(page, x).mark ?? null]), page.rows.map((x) => [x.name, ways.get(x.holder), inForce(did, x)]), at);
+}
+
+/** What a page that rolled goes through until Apply: marks, answers, Roll again, Ask again, a reload and an Undo, in any order. */
+function afterTheRoll(r: () => number, first: ReturnType<typeof roll>, before: Did, ways: ReadonlyMap<string, Way>, setupAt: string) {
+  const did: Did = { ...before, marks: { ...before.marks } };
+  let page = first.page;
+  let n = 0;
+  let open: Record<string, RollRequest> = {};
+  const log: string[] = [];
+  /** The server takes all that went: every roll lands, and every request stands in place of those it replaces. */
+  const taken = (send: ReturnType<typeof roll>["send"]) => {
+    for (const c of send) {
+      if (c.kind === "dice") {
+        const rolls = c.rolls.map((x) => ({ ...x.creature, formula: "1d20", faces: [10], total: 10 }));
+        page = settleTag(page, c.tag, { state: "committed", lines: [{ data: { type: "dice", tag: c.tag, to: "dm", by: "dm1", rolls } } as unknown as LogEntry] }, key);
+      } else if (c.kind === "op" && c.op.t === "roll.ask") {
+        for (const old of (c.op as SavePageAskFields).replaces ?? []) delete open[old.id];
+        open = { ...open, [c.op.request.id]: { ...c.op.request, rev: 1, at: "2026-12-26T12:00:00.000Z" } as RollRequest };
+        page = askAnswered(page, c.op.request.id, { ok: true });
+      }
+    }
+  };
+  taken(first.send);
+  for (let step = 0; step < 8; step++) {
+    const row = pick(r, page.rows);
+    const holders = int(r, 0, 1) ? [row.holder] : page.rows.map((x) => x.holder);
+    const chosen = (way: Way) => page.rows.filter((x) => holders.includes(x.holder) && ways.get(x.holder) === way && takesPart(did, x));
+    const at = () => `${setupAt}; rolled: ${log.join(", ")}`;
+    /** A fresh roll clears the row's result with its Fail or Pass, and never who takes part. */
+    const cleared = (rows: readonly RowBase[]) => rows.forEach((x) => (did.marks[x.holder] = null));
+    switch (pick(r, ["mark", "mark", "answer", "roll again", "roll again", "ask again", "ask again", "reload", "undone"] as const)) {
+      case "mark": {
+        did.marks[row.holder] = pick(r, ["fail", "pass", "skip", null] as const);
+        page = mark(page, row.holder, did.marks[row.holder]!);
+        log.push(`${row.name} ${did.marks[row.holder]}`);
+        break;
+      }
+      case "answer": {
+        const request = Object.values(open)[0];
+        const waiting = request?.targets.filter((t) => t.total === undefined) ?? [];
+        if (!request || waiting.length === 0) break;
+        const answered = pick(r, waiting);
+        open = { ...open, [request.id]: { ...request, targets: request.targets.map((t) => (t === answered ? { ...t, total: 12 } : t)) } };
+        page = syncRequests(page, open, key);
+        log.push(`${only(answered)} answers`);
+        break;
+      }
+      case "roll again": {
+        const rows = chosen("server");
+        const again = rerollSaves(page, { holders, server: input(page.rows, page).server, tag: `again${n++}` });
+        log.push(`roll again ${holders.length > 1 ? "all" : row.name}`);
+        if (rows.some((x) => x.bonus === null && did.typed[x.holder] === undefined)) {
+          assert.match(again.error ?? "", /'s bonus/, at());
+          break;
+        }
+        assert.equal(again.error, undefined, at());
+        assert.deepEqual(again.send.flatMap((c) => (c.kind === "dice" ? c.rolls.map((x) => only(x.creature!)) : [])).sort(), rows.map((x) => x.tokenId).sort(), at());
+        page = again.page;
+        taken(again.send);
+        cleared(rows);
+        break;
+      }
+      case "ask again": {
+        const rows = chosen("ask");
+        const waiting = Object.values(open).flatMap((q) => q.targets.filter((t) => t.total === undefined).map(only));
+        const again = askAgain(page, { holders, requests: open, requestIds: () => `ask${n++}` });
+        log.push(`ask again ${holders.length > 1 ? "all" : row.name}`);
+        assert.equal(again.error, undefined, at());
+        const asked = again.send.flatMap((c) => (c.kind === "op" && c.op.t === "roll.ask" ? c.op.request.targets.map(only) : []));
+        const meant = rows.map((x) => only(x.askRef!));
+        assert.deepEqual(asked.filter((id) => meant.includes(id) || !waiting.includes(id)).sort(), meant.sort(), `${at()}: beside who waits already`);
+        page = again.page;
+        taken(again.send);
+        cleared(rows);
+        break;
+      }
+      case "reload":
+        page = reloaded(page);
+        log.push("reload");
+        break;
+      case "undone":
+        page = restoreChoices(page.id, captureChoices(page));
+        log.push("undone");
+        break;
+    }
+    agree(page, did, ways, at());
+  }
+}
+
+test("in any order of presses, picks, marks, abilities, creatures and reloads, each row follows from what holds now, and what goes out, first and again, is what the rows say", () => withStorage(() => {
+  const ALL = ["w1", "w2", "w3", "w4", "x", "barrel", "thorn", "bree", "vex"];
+  const PLAYED = ["character:thorn", "character:bree", "character:vex"];
+  const seen = { rolled: 0, included: 0 };
   for (let seed = 1; seed <= 400; seed++) {
     const r = rng(seed);
     let ids = ALL.filter(() => int(r, 0, 1) === 1);
     let save: GroupTest = DEX;
     let { page } = setup(ids, save);
-    /** What the DM did last, apart from the page: the choice for all, and the ways picked since. */
-    let all: "server" | "type" | undefined;
-    let own: Record<string, Way> = {};
-    const typed: Record<string, number> = {};
-    const did: string[] = [];
-    for (let step = 0; step < 14; step++) {
+    const did: Did = { own: {}, typed: {}, marks: {} };
+    const log: string[] = [];
+    for (let step = 0; step < 16; step++) {
       const row = page.rows.length > 0 ? pick(r, page.rows) : null;
-      switch (pick(r, ["all", "all", "own", "own", "mark", "bonus", "ability", "creatures"] as const)) {
+      switch (pick(r, ["all", "all", "own", "own", "mark", "take in", "bonus", "ability", "creatures", "one", "one", "reload"] as const)) {
         case "all": {
-          all = pick(r, ["server", "type"] as const);
-          own = Object.fromEntries(Object.entries(own).filter(([holder, way]) => page.rows.some((x) => x.holder === holder && (x.ways.includes("ask") || (x.bonus === null && way === "server" && all === "server")))));
+          const all = pick(r, ["server", "type"] as const);
+          did.all = all;
+          did.own = Object.fromEntries(Object.entries(did.own).filter(([holder, way]) => PLAYED.includes(holder) || page.rows.some((x) => x.holder === holder && x.bonus === null && way === "server" && all === "server")));
           page = chooseForAll(page, all);
-          did.push(`all ${all}`);
+          log.push(`all ${all}`);
           break;
         }
         case "own": {
           if (!row) break;
-          own[row.holder] = pick(r, row.ways);
-          page = withState(page, row.holder, { way: own[row.holder]! });
-          did.push(`${row.holder} ${own[row.holder]}`);
+          did.own[row.holder] = pick(r, row.ways);
+          page = pickWay(page, row, did.own[row.holder]!);
+          log.push(`${row.name} ${did.own[row.holder]}`);
           break;
         }
-        case "mark":
-          if (row) page = mark(page, row.holder, pick(r, ["fail", "pass", null] as const));
+        case "mark": {
+          if (!row) break;
+          did.marks[row.holder] = pick(r, ["fail", "pass", "skip", null] as const);
+          page = mark(page, row.holder, did.marks[row.holder]!);
+          log.push(`${row.name} ${did.marks[row.holder]}`);
           break;
+        }
+        case "take in": {
+          for (const x of page.rows.filter((x) => x.skip)) {
+            did.marks[x.holder] = null;
+            page = mark(page, x.holder, null);
+          }
+          log.push("the dead are in");
+          break;
+        }
         case "bonus":
-          if (row?.bonus === null && save.kind !== "none") page = withState(page, row.holder, { typedBonus: (typed[row.holder] = int(r, 1, 5)) });
+          if (row?.bonus === null && save.kind !== "none") page = withState(page, row.holder, { typedBonus: (did.typed[row.holder] = int(r, 1, 5)) });
           break;
         case "ability":
           save = pick(r, [DEX, WIS, { kind: "none" }] as const);
-          did.push(JSON.stringify(save));
+          log.push(JSON.stringify(save));
           break;
         case "creatures":
           ids = ALL.filter(() => int(r, 0, 1) === 1);
-          did.push(ids.join());
+          log.push(ids.join());
+          break;
+        case "one": {
+          const id = pick(r, ALL);
+          ids = ids.includes(id) ? ids.filter((x) => x !== id) : ALL.filter((x) => x === id || ids.includes(x));
+          log.push(`${ids.includes(id) ? "in" : "out"} ${id}`);
+          break;
+        }
+        case "reload":
+          page = reloaded(page);
+          log.push("reload");
           break;
       }
       page = { ...page, test: save, rows: setup(ids, save).page.rows };
-      const at = `seed ${seed}: ${did.join(", ")}`;
-      const known = page.rows.some((x) => x.bonus !== null && !x.ways.includes("ask") && !x.ways.includes("fails"));
-      const expected = page.rows.map((x): Way => {
-        const mine = own[x.holder];
-        if (mine && x.ways.includes(mine)) return mine;
-        if (x.ways[0] === "fails" || x.ways[0] === "ask") return x.ways[0];
-        if (all === "type" || (all === "server" && x.ways.includes("server") && (x.bonus !== null || typed[x.holder] !== undefined || !known))) return all;
-        return x.ways[0]!;
-      });
-      assert.deepEqual(page.rows.map((x) => stateOf(page, x).way), expected, at);
+      const at = `seed ${seed}: ${log.join(", ")}`;
+      const ways = new Map(page.rows.map((x) => [x.holder, expectedWay(did, page.rows, x)]));
+      agree(page, did, ways, at);
       const sent = roll(page, input(page.rows, page));
-      if (sent.error) {
-        assert.match(sent.error, /^Type (Shape|Thorn)'s bonus/, at);
-        assert.ok(page.rows.some((x, i) => x.bonus === null && expected[i] === "server" && typed[x.holder] === undefined), at);
-        continue;
-      }
-      const of = (way: Way) => (save.kind === "none" ? [] : page.rows.filter((_, i) => expected[i] === way).map((x) => (way === "ask" ? "thorn" : x.tokenId)).sort());
-      assert.deepEqual(sent.send.flatMap((c) => (c.kind === "dice" ? c.rolls.map((x) => (x.creature as { tokenId: string }).tokenId) : [])).sort(), of("server"), at);
-      assert.deepEqual(sent.send.flatMap((c) => (c.kind === "op" && c.op.t === "roll.ask" ? c.op.request.targets.map((x) => Object.values(targetRef(x))[0]) : [])), of("ask"), at);
+      const part = page.rows.filter((x) => takesPart(did, x) && save.kind !== "none");
+      const untyped = part.some((x) => x.bonus === null && ways.get(x.holder) === "server" && did.typed[x.holder] === undefined);
+      assert.equal(sent.error !== undefined, untyped, at);
+      if (sent.error) continue;
+      const of = (way: Way) => part.filter((x) => ways.get(x.holder) === way).map((x) => (way === "ask" ? only(x.askRef!) : x.tokenId)).sort();
+      assert.deepEqual(sent.send.flatMap((c) => (c.kind === "dice" ? c.rolls.map((x) => only(x.creature!)) : [])).sort(), of("server"), at);
+      assert.deepEqual(sent.send.flatMap((c) => (c.kind === "op" && c.op.t === "roll.ask" ? c.op.request.targets.map((x) => only(targetRef(x))) : [])).sort(), of("ask"), at);
+      if (save.kind === "none" || page.rows.length === 0 || int(r, 0, 2) > 0) continue;
+      seen.rolled++;
+      if (part.some((x) => x.skip)) seen.included++;
+      afterTheRoll(r, sent, did, ways, at);
     }
   }
-});
+  assert.ok(seen.rolled > 500 && seen.included > 100, JSON.stringify(seen));
+}));
 
 test("the words beside a name are the bonus, and the way only where the list does not say it", () => {
   const s = (over: Partial<RowState>): RowState => ({ way: "server", ...over });

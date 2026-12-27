@@ -72,7 +72,7 @@ export function restoreChoices(pageId: string, choices: SaveChoices): Page {
 
 export function draftOf({ page, reopen }: SaveSession): SaveDraft {
   return {
-    version: 2, page,
+    version: 3, page,
     ...(reopen?.tracking ? { tracking: reopen.tracking } : {}),
     ...(reopen?.beforeApply ? { beforeApply: reopen.beforeApply } : {}),
     ...(reopen?.redoHeld ? { redoHeld: reopen.redoHeld } : {}),

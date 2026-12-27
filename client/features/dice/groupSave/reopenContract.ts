@@ -58,7 +58,7 @@ export type SaveCheckpoint = {
 export type SaveObservation = { revision: number; state: "applied" | "undone"; restored?: true; epoch?: string };
 
 export type SaveDraft = {
-  version: 2;
+  version: 3;
   page: Page;
   tracking?: SaveOutcomeIdentity & { revision: number };
   beforeApply?: SaveCheckpoint;
@@ -187,6 +187,7 @@ const choiceState = z.strictObject({
   qualifiedOn: z.array(z.string().min(1).max(2_000)).max(100).optional(),
   conditions: z.enum(["on", "off"]).optional(),
   gone: z.boolean().optional(),
+  played: z.literal(true).optional(),
 }) satisfies z.ZodType<SaveChoices["states"][string]>;
 
 const rowState = z.strictObject({
@@ -299,12 +300,34 @@ const page = z.strictObject({
   cast: z.strictObject({ ...choiceCast.shape, closing: phase.optional() }).optional(),
 }) satisfies z.ZodType<Page>;
 
-export const saveDraftSchema = z.strictObject({
-  version: z.literal(2),
+const draftFields = {
   page,
   tracking: z.strictObject({ id: z.uuidv7(), plan: z.uuidv7(), revision: counter }).optional(),
   beforeApply: saveCheckpointSchema.optional(),
   redoHeld: saveChoicesSchema.optional(),
   observed: z.strictObject({ revision: counter, state: z.enum(["applied", "undone"]), restored: z.literal(true).optional(), epoch: z.string().min(1).max(64).optional() }).optional(),
   announced: z.array(z.string().max(1_000)).max(SAVE_ANNOUNCED).optional(),
-}).refine(withinDraftBytes, byteLimit) satisfies z.ZodType<SaveDraft>;
+};
+export const saveDraftSchema = z.strictObject({ version: z.literal(3), ...draftFields }).refine(withinDraftBytes, byteLimit) satisfies z.ZodType<SaveDraft>;
+
+/**
+ * Until version 3 a kept row always said its Skip, so one kept with no mark
+ * was never on Skip. No mark now reads as the row's usual one, Skip for an
+ * object or the dead, so it says null. A page in setup keeps no rows that
+ * could tell which of them start on Skip, and null is no mark for the rest.
+ */
+function marksSaid<T extends Pick<SaveChoices, "states">>(kept: T): T {
+  return { ...kept, states: Object.fromEntries(Object.entries(kept.states).map(([key, state]) => [key, state.mark === undefined ? { ...state, mark: null } : state])) };
+}
+
+/** A draft as a tab may still hold it, read as today's. */
+export const storedDraftSchema = z.union([
+  saveDraftSchema,
+  z.strictObject({ version: z.literal(2), ...draftFields }).transform(({ page: kept, beforeApply, redoHeld, ...rest }): SaveDraft => ({
+    ...rest,
+    version: 3,
+    page: marksSaid(kept),
+    ...(beforeApply ? { beforeApply: { ...beforeApply, choices: marksSaid(beforeApply.choices) } } : {}),
+    ...(redoHeld ? { redoHeld: marksSaid(redoHeld) } : {}),
+  })),
+]);

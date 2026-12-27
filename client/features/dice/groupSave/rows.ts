@@ -153,9 +153,16 @@ export type RowState = {
  * choice for all. So a later change of those always counts, whichever came
  * first. `way` is the one picked in the row's own dots, and every row's
  * once the roll freezes them. `mark` null is a Skip the DM took off a row
- * that starts with it.
+ * that starts with it. `played` says that a player plays the creature whose
+ * way was picked, since the page has no row of one that left the list.
  */
-export type HeldRow = Omit<RowState, "way" | "mark"> & { way?: Way; mark?: Mark | null };
+export type HeldRow = Omit<RowState, "way" | "mark"> & { way?: Way; mark?: Mark | null; played?: true };
+
+/** A row's mark in force: the DM's own, else Skip on an object or the dead until the DM takes that off. */
+export function markOf(row: Pick<RowBase, "skip">, held: Pick<HeldRow, "mark"> | undefined): Mark | null {
+  const { mark = row.skip ? "skip" : null } = held ?? {};
+  return mark;
+}
 
 /**
  * A row's result (5.3): the DM's mark on this page, then for an asked row
@@ -189,12 +196,15 @@ export function rowTotal(state: RowState): number | undefined {
  * the server or all by hand. One with no stat block needs a bonus typed
  * before the server's roll of it means anything (chain.ts rollsForAll), so
  * beside others it says its own way, and only a list of nothing else is
- * answered for as one.
+ * answered for as one. A creature on Skip rolls nothing, so it is no such
+ * other while anyone else takes part.
  */
-export function listRows(rows: readonly RowBase[]): RowBase[] {
+export function listRows(rows: readonly RowBase[], states: Readonly<Record<string, HeldRow>>): RowBase[] {
   const own = rows.filter((r) => r.ways.includes("server") && !r.ways.includes("ask") && !r.ways.includes("fails"));
-  const known = own.filter((r) => r.bonus !== null);
-  return known.length > 0 ? known : own;
+  const part = own.filter((r) => markOf(r, states[r.holder]) !== "skip");
+  const some = part.length > 0 ? part : own;
+  const known = some.filter((r) => r.bonus !== null);
+  return known.length > 0 ? known : some;
 }
 
 /**

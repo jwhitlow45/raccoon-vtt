@@ -1,6 +1,6 @@
 import { utf8Bytes } from "#shared/limits.ts";
 import { SAVE_DRAFT_BYTES } from "#shared/saveOutcomeContract.ts";
-import { saveDraftSchema, type SaveDraft } from "./reopenContract.ts";
+import { saveDraftSchema, storedDraftSchema, type SaveDraft } from "./reopenContract.ts";
 
 /** By member as well as room: the tab may come back as another member, who must not read the first one's draft. */
 const draftKey = (roomId: string, memberId: string) => `rvtt.groupSave.${roomId}.${memberId}`;
@@ -19,7 +19,7 @@ export function readSaveDraft(roomId: string, memberId: string): SaveDraft | nul
     const draft = value && typeof value === "object" && !Array.isArray(value) && !("version" in value)
       ? { version: 2, page: value }
       : value;
-    const parsed = saveDraftSchema.safeParse(draft);
+    const parsed = storedDraftSchema.safeParse(draft);
     return parsed.success ? parsed.data : null;
   } catch {
     return null;

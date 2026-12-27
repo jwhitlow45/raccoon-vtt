@@ -112,12 +112,18 @@ describe("a row's result", () => {
 describe("the choice over the list", () => {
   test("answers for those nobody is asked for and no condition fails, and for a creature with no stat block only where no other is", () => {
     const rows = groupRows(dice(), ["g1", "g2", "g3", "cart", "bree1", "owl"], { kind: "save", ability: "dex" }, false, new Map());
-    const known = listRows(rows).map((r) => r.holder);
-    assert.deepEqual(known, ["token:g1", "token:g3"]);
+    const known = listRows(rows, {}).map((r) => r.holder);
+    assert.deepEqual(known, ["token:g1"]);
     const stranger = { ...rows.find((r) => r.holder === "token:g1")!, holder: "token:x", bonus: null, ways: ["type" as const, "server" as const] };
-    assert.deepEqual(listRows([...rows, stranger]).map((r) => r.holder), known);
-    assert.deepEqual(listRows([stranger]), [stranger]);
-    assert.deepEqual(listRows([]), []);
+    assert.deepEqual(listRows([...rows, stranger], {}).map((r) => r.holder), known);
+    assert.deepEqual(listRows([stranger], {}), [stranger]);
+    assert.deepEqual(listRows([], {}), []);
+    // A dead goblin's known bonus speaks for nobody while it is on Skip and anyone else takes part.
+    const dead = rows.find((r) => r.holder === "token:g3")!;
+    const listed = (states: Parameters<typeof listRows>[1]) => listRows([dead, stranger], states).map((r) => r.holder);
+    assert.deepEqual(listed({}), ["token:x"]);
+    assert.deepEqual(listed({ "token:g3": { mark: null } }), ["token:g3"]);
+    assert.deepEqual(listed({ "token:x": { mark: "skip" } }), ["token:g3"]);
   });
 
   test("shows what the DM pressed, else the usual way of its rows, and nothing while no bonus is known yet", () => {

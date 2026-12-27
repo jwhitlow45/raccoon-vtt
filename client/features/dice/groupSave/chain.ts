@@ -17,7 +17,7 @@ import type { PanelRoll } from "../useDicePanel.ts";
 import { rollsOf } from "../logic.ts";
 import { overrideRollSources, rollModeTo, type RollModeOverride } from "../rollMode.ts";
 import { parseParts } from "./outcome.ts";
-import { d20Of, listRows, rowBonus, rowResult, type GroupTest, type HeldRow, type ListWay, type Mark, type RowBase, type RowState, type Way } from "./rows.ts";
+import { d20Of, listRows, markOf, rowBonus, rowResult, type GroupTest, type HeldRow, type ListWay, type Mark, type RowBase, type RowState, type Way } from "./rows.ts";
 
 /**
  * A group save's page as one state and the steps that move it
@@ -239,9 +239,14 @@ export function newPage(input: {
   };
 }
 
-/** A row's state as it reads now: what the page keeps of it, with its way, and Skip on an object or the dead until the DM takes that off. */
+/**
+ * A row's state as it reads now: what the page keeps of it, with its way
+ * and its mark in force. It is for reading alone. Put back into the page it
+ * would turn what is worked out into what the DM did.
+ */
 export function stateOf(page: Page, row: RowBase): RowState {
-  const { mark = row.skip ? "skip" : null, ...held } = page.states[row.holder] ?? {};
+  const { mark: _mark, played: _played, ...held } = page.states[row.holder] ?? {};
+  const mark = markOf(row, page.states[row.holder]);
   return { ...held, way: wayOf(page, row), ...(mark ? { mark } : {}) };
 }
 
@@ -262,25 +267,28 @@ function wayOf(page: Page, row: RowBase): Way {
   return row.skip ? "type" : row.ways[0]!;
 }
 
-/** Whether the server can roll a row as the choice for all says: its bonus is known or typed, or no creature of the list has one (rows.ts listRows). */
+/** Whether the server can roll a row as the choice for all says: its bonus is known or typed, or no creature that takes part has one (rows.ts listRows). */
 function rollsForAll(page: Page, row: RowBase): boolean {
-  return rowBonus(row, page.states[row.holder] ?? {}) !== null || !listRows(page.rows).some((r) => r.bonus !== null);
+  return rowBonus(row, page.states[row.holder] ?? {}) !== null || !listRows(page.rows, page.states).some((r) => r.bonus !== null);
 }
 
 /**
  * "Monsters roll", pressed, also on the way it already has: every monster
  * follows it from now on, those that join later too, so the ways picked one
  * by one are taken back. A creature a player plays is no monster and keeps
- * its own. So does one with no stat block that the DM set to the server
- * already, which without a typed bonus would go back to Type.
+ * its own, also while it is out of the list, or its player would be asked
+ * for a roll the DM had taken over. So does one with no stat block that the
+ * DM set to the server already, which without a typed bonus would go back to
+ * Type.
  */
 export function chooseForAll(page: Page, way: ListWay): Page {
   const rows = new Map(page.rows.map((r) => [r.holder, r]));
   const states = Object.fromEntries(
     Object.entries(page.states).map(([holder, held]) => {
       const row = rows.get(holder);
-      if (row?.ways.includes("ask") || (row?.bonus === null && held.way === "server" && way === "server")) return [holder, held];
-      const { way: _own, ...rest } = held;
+      const played = row ? row.ways.includes("ask") : held.played === true;
+      if (played || (row?.bonus === null && held.way === "server" && way === "server")) return [holder, held];
+      const { way: _own, played: _played, ...rest } = held;
       return [holder, rest];
     }),
   );
@@ -296,6 +304,12 @@ export function results(page: Page): Map<string, Mark | null> {
 
 /** Adds to what the page keeps of a row, and to nothing that is worked out (rows.ts HeldRow). */
 export const withState = (page: Page, holder: string, patch: Partial<HeldRow>): Page => ({ ...page, states: { ...page.states, [holder]: { ...page.states[holder], ...patch } } });
+
+/** One row's own way, as the DM picks it for that creature alone. */
+export function pickWay(page: Page, row: RowBase, way: Way): Page {
+  const { played: _played, ...held } = page.states[row.holder] ?? {};
+  return { ...page, states: { ...page.states, [row.holder]: { ...held, way, ...(row.ways.includes("ask") ? { played: true } : {}) } } };
+}
 
 function rowOf(page: Page, holder: string): RowBase | undefined {
   return page.rows.find((r) => r.holder === holder);
