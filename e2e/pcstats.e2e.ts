@@ -400,7 +400,7 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
       const total = sheet.getByRole("textbox", { name: `${ability} save`, exact: true });
       await total.scrollIntoViewIfNeeded();
       const box = (await total.boundingBox())!;
-      const word = (await total.locator("xpath=preceding-sibling::span[1]").boundingBox())!;
+      const word = (await total.locator('xpath=ancestor::span[span[normalize-space()="Save"]][1]/span[1]').boundingBox())!;
       const middle = word.y + word.height / 2;
       assert.ok(middle > box.y && middle < box.y + box.height, `${ability}: "Save" and its total on two lines: ${JSON.stringify({ word, box })}`);
     }
