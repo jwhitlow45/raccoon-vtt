@@ -13,7 +13,7 @@ import { scenesFoldsSlot, useFolds, type ScenesSection } from "../../lib/folds.t
  * them and never folds. Floors comes first, since it picks which floor the
  * groups below set (docs/design/design-v1-floors.md 7.1).
  */
-export const SCENE_GROUPS = ["floors", "light", "sound", "players", "map", "walls", "scene"] as const satisfies readonly ScenesSection[];
+export const SCENE_GROUPS = ["floors", "light", "sound", "players", "map", "grid", "walls", "scene"] as const satisfies readonly ScenesSection[];
 export type SceneGroup = (typeof SCENE_GROUPS)[number];
 
 /**
@@ -27,7 +27,8 @@ export const SCENE_GROUP_LABELS: Readonly<Record<SceneGroup, string>> = {
   light: "Light and weather",
   sound: "Scene sound",
   players: "Fog and vision",
-  map: "Map and grid",
+  map: "Map image",
+  grid: "Grid",
   walls: "Walls and movement",
   scene: "Size and view",
 };
@@ -40,6 +41,7 @@ export const SCENE_GROUP_ICONS: Readonly<Record<SceneGroup, OwnIcon>> = {
   // No eye: it stands before what shows a thing to players or hides it.
   players: "fogRoom",
   map: "image",
+  grid: "grid",
   walls: "walls",
   scene: "scenes",
 };

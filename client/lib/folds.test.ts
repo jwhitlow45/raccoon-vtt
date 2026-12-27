@@ -94,7 +94,7 @@ describe("where each surface starts with nothing stored (6.1, 6.2)", () => {
 
   test("Scenes: Light and weather alone starts open, at every width", () => {
     for (const width of [320, 390, 899, 900, 1440]) {
-      assert.deepEqual(SCENES_FOLDS.starts(width, CLOCK), { light: true, sound: false, players: false, map: false, walls: false, scene: false, floors: false }, `${width}`);
+      assert.deepEqual(SCENES_FOLDS.starts(width, CLOCK), { light: true, sound: false, players: false, map: false, walls: false, scene: false, floors: false, grid: false }, `${width}`);
     }
     assert.deepEqual(SCENES_FOLDS.starts(390, NO_SCENE), SCENES_FOLDS.starts(390, SCENES), "a room with no scene starts them alike");
   });
@@ -129,7 +129,7 @@ describe("where each surface starts with nothing stored (6.1, 6.2)", () => {
       [SOUND_FOLDS.key, DM_PANEL_FOLDS.key, SCENES_FOLDS.key, THIS_DEVICE_FOLDS.key],
       ["rvtt.soundFolds", "rvtt.dmPanelFolds", "rvtt.sceneSettingsFolds", "rvtt.thisDeviceFolds"],
     );
-    assert.deepEqual(SCENES_SECTIONS, ["light", "sound", "players", "map", "walls", "scene", "floors"]);
+    assert.deepEqual(SCENES_SECTIONS, ["light", "sound", "players", "map", "walls", "scene", "floors", "grid"]);
     const exported = Object.keys(await import("./folds.ts"));
     assert.deepEqual(
       exported.filter((name) => /ambiance/i.test(name)),
@@ -237,16 +237,17 @@ describe("what a device remembers (6.1)", () => {
     const cases: [raw: string | null, open: ScenesSection[]][] = [
       [null, []],
       [JSON.stringify({ scene: false }), []],
+      // Map and grid open, as a device of before stored it, opens Map image, which keeps its key.
       [JSON.stringify({ players: false, map: true }), ["map"]],
       [JSON.stringify({ players: true }), ["players"]],
-      [JSON.stringify({ map: "yes", grid: false }), []],
-      ["{not json", ["players", "map", "walls", "scene"]],
-      ["[true]", ["players", "map", "walls", "scene"]],
+      [JSON.stringify({ map: "yes", grid: 1 }), []],
+      ["{not json", ["players", "map", "walls", "scene", "grid"]],
+      ["[true]", ["players", "map", "walls", "scene", "grid"]],
     ];
     for (const [raw, open] of cases) {
       for (const width of [390, 899, 900, 1440]) {
         const now = createFolds(SCENES_FOLDS, storage(raw === null ? {} : { [SCENES_FOLDS.key]: raw })).get(width, CLOCK);
-        assert.deepEqual((["players", "map", "walls", "scene"] as const).filter((s) => now[s]), open, `${raw} at ${width}`);
+        assert.deepEqual((["players", "map", "walls", "scene", "grid"] as const).filter((s) => now[s]), open, `${raw} at ${width}`);
       }
     }
   });

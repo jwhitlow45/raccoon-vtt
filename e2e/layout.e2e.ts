@@ -3177,9 +3177,8 @@ describe("raccoon-vtt: the moves in the DM panel, Scenes, Members, Characters an
    * - M5, regrouped by the map discovery work and again by the Scenes
    *   reorganization (ms2-1, docs/design/design-v1-map-discovery.md 8.4,
    *   docs/design/design-v1-scenes-reorg.md 3): the scene's name under This
-   *   scene, then Light and weather, Fog and vision, Map and grid with the
-   *   map image first and Map phases after it, Walls and movement and Size
-   *   and view, each a fold that stays as the device left it, then Export.
+   *   scene, then Light and weather, Fog and vision, Map image with Map
+   *   phases after the image, Grid, Walls and movement and Size and view, each a fold that stays as the device left it, then Export.
    *   Scene sound joins them only where the server offers sound files, which
    *   this run's does not.
    * - M7: each other member's Manage opens their Kick and Remove, and
@@ -3426,7 +3425,7 @@ describe("raccoon-vtt: the moves in the DM panel, Scenes, Members, Characters an
       await waitFor("the DM back on the players' scene", () => dmSocket.you?.sceneId === run.sceneId || null, 30_000);
     });
 
-    test("4. ms2-1: the scene's settings are its name under This scene, then Light and weather, Fog and vision, Map and grid, Walls and movement and Size and view, each a fold the device remembers, then Export, with no Delete section", async () => {
+    test("4. ms2-1: the scene's settings are its name under This scene, then Light and weather, Fog and vision, Map image, Grid, Walls and movement and Size and view, each a fold the device remembers, then Export, with no Delete section", async () => {
       let panel = await sideTab(dm, "Scenes");
       // This run's server offers no sound files, so Scene sound is not drawn (docs/design/design-v1-scenes-reorg.md 5).
       const groups = SCENE_GROUP_NAMES.filter((group) => group !== "Scene sound");
@@ -3439,12 +3438,13 @@ describe("raccoon-vtt: the moves in the DM panel, Scenes, Members, Characters an
       // Light and weather alone starts open, each header a button saying so.
       for (const group of groups) assert.equal(await sceneGroupFold(panel, group).getAttribute("aria-expanded"), group === "Light and weather" ? "true" : "false", `${group} on a computer`);
       for (const group of groups) await openSceneGroup(panel, group);
-      // The map image leads Map and grid, the grid's look follows, and Fog sits in Fog and vision.
-      let map = sceneGroup(panel, "Map and grid");
+      // The map image has a group of its own over the grid's, and Fog sits in Fog and vision.
+      let map = sceneGroup(panel, "Map image");
+      const grid = sceneGroup(panel, "Grid");
       const add = map.getByRole("button", { name: "Add a map image…" });
       await map.getByText("No map image yet.", { exact: true }).waitFor();
-      assert.ok((await box(add)).y < (await box(map.getByRole("switch", { name: "Grid lines" }))).y, "the map image comes before the grid");
-      assert.equal(await map.getByRole("switch", { name: /^Fog/ }).count(), 0, "Fog is left in Map and grid");
+      assert.ok((await box(add)).y < (await box(grid.getByRole("switch", { name: "Grid lines" }))).y, "the map image comes before the grid");
+      assert.equal(await grid.getByRole("switch", { name: /^Fog/ }).count(), 0, "Fog is left in Grid");
       const walls = sceneGroup(panel, "Walls and movement");
       const order = [walls.getByRole("switch", { name: /^Walls and ledges block players' moves/ }), walls.getByRole("combobox", { name: "Automatic walls" }), walls.getByRole("button", { name: "Open the builder" }), walls.getByRole("button", { name: "Clear the build" })];
       for (let i = 1; i < order.length; i++) assert.ok((await box(order[i - 1]!)).y <= (await box(order[i]!)).y, `Walls and movement in order at ${i}`);
@@ -3463,9 +3463,9 @@ describe("raccoon-vtt: the moves in the DM panel, Scenes, Members, Characters an
       await dm.getByRole("status", { name: "Connected" }).first().waitFor();
       panel = await sideTab(dm, "Scenes");
       await waitFor("Size and view folded after the reload", async () => ((await sceneGroupFold(panel, "Size and view").getAttribute("aria-expanded")) === "false" ? true : null));
-      assert.equal(await sceneGroupFold(panel, "Map and grid").getAttribute("aria-expanded"), "true");
+      assert.equal(await sceneGroupFold(panel, "Map image").getAttribute("aria-expanded"), "true");
       await openSceneGroup(panel, "Size and view");
-      map = sceneGroup(panel, "Map and grid");
+      map = sceneGroup(panel, "Map image");
 
       // On the players' scene the picker comes after its warning, with the first map's fog choice, under the row as before.
       await map.getByRole("button", { name: "Add a map image…" }).click();
@@ -3482,14 +3482,14 @@ describe("raccoon-vtt: the moves in the DM panel, Scenes, Members, Characters an
       await dm.getByRole("button", { name: "Select", exact: true }).click();
 
       panel = await sideTab(dm, "Scenes");
-      map = sceneGroup(panel, "Map and grid");
+      map = sceneGroup(panel, "Map image");
       const replace = map.getByRole("button", { name: "Replace map image…" });
       await replace.waitFor();
       await map.getByRole("button", { name: "Remove map image" }).waitFor();
       await map.getByText("A 500 × 400 px image.", { exact: true }).waitFor();
       // Map phases shows once the scene has a map image, between the image and the grid, a part of the group and no section.
       const phases = map.getByRole("heading", { name: "Map phases", exact: true });
-      assert.ok((await box(replace)).y < (await box(phases)).y && (await box(phases)).y < (await box(map.getByRole("switch", { name: "Grid lines" }))).y, "Map phases comes between the image and the grid");
+      assert.ok((await box(replace)).y < (await box(phases)).y && (await box(phases)).y < (await box(grid.getByRole("switch", { name: "Grid lines" }))).y, "Map phases comes between the image and the grid");
       labels = await sectionLabels(panel);
       assert.deepEqual(labels.slice(labels.indexOf("This scene")), ["This scene", ...groups, "Export"]);
       await map.scrollIntoViewIfNeeded();
@@ -3620,7 +3620,7 @@ describe("raccoon-vtt: the moves in the DM panel, Scenes, Members, Characters an
         assert.equal(await sceneGroupFold(sheet, group).getAttribute("aria-expanded"), open, `${group} on a phone`);
       }
       await shot(phone, "phone-scenes-folded");
-      const replace = (await openSceneGroup(sheet, "Map and grid")).getByRole("button", { name: "Replace map image…" });
+      const replace = (await openSceneGroup(sheet, "Map image")).getByRole("button", { name: "Replace map image…" });
       await replace.scrollIntoViewIfNeeded();
       const r = await box(replace);
       assert.ok(r.height >= 44, `Replace map image is ${r.height} tall`);

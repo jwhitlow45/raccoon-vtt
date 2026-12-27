@@ -4,7 +4,7 @@ Status: built (2026-11-05), from design draft 2 (2026-11-03), lane scenesux, aft
 
 Amended by docs/design/design-v1-sound-layout.md 6: Ambiance is gone, so the Weather row (4.2) and the Scene sound row go, and Use what's playing stays in the Sound panel with the scene's line as help text. The Scene sound group in Scenes keeps Play it, Use silence and Clear.
 
-Amended 2026-12-26: only Light and weather starts open, at every width (D-862 opened every group from 900 px).
+Amended 2026-12-26: only Light and weather starts open, at every width (D-862 opened every group from 900 px), and Map and grid is two groups, Map image and Grid.
 
 The owner (2026-11-03): "im also starting to wonder if scene is actually where weather settings should be instead of as their own tab? open to ideas here. open to your thoughts here. regardless i think we could use a design ui/ux pass and fixed to cleanup/reorganize the scenes tab as there is a ton of stuff there now that could be condensed a bit better/reorganized". Then, on sound and time: "how does this also apply to sounds and time? do we think these are scene dependent as well? or are they different for some reason?". Then, on headings: "I also think our headings could be more direct overall. Rather than "What players see" we should do "Player vision" as an example. open to feedback on this but this feels easier to use and should maybe be our general posture on headings?"
 

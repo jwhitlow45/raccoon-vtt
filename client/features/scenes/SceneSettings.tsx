@@ -7,6 +7,7 @@ import { gridOfShape, isHex, sceneGrid } from "#shared/rules/grid.ts";
 import { LossRow } from "../../components/DeletePart.tsx";
 import { useExpansionFocus } from "../../components/expansionFocus.ts";
 import { ErrorText } from "../../components/Field.tsx";
+import { useFoldMark } from "../../components/foldMark.ts";
 import { aboutOf, Act, ActFile, Acts, ChooseLong, ChooseOne, Leave, Line, Part, Parts, Remove, TickBox, Together, TurnOn, Type } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
 import { Help, Note } from "../../components/Panel.tsx";
@@ -62,7 +63,7 @@ import type { PanelClose } from "../panels.ts";
  * 4.1), then Light and weather, the group changed in play, open on every
  * width, then the setup groups: Scene sound (the preset Move players
  * starts), Fog and vision (everything that decides what reaches players,
- * features/vision/VisionSettings.tsx), Map and grid, Walls and movement,
+ * features/vision/VisionSettings.tsx), Map image, Grid, Walls and movement,
  * and Size and view, then Export, and Delete at the end (SceneDelete.tsx).
  * Each group folds (SceneFold.tsx), with its icon and, folded, what it
  * holds (sceneSummary.ts), the setup groups starting folded
@@ -136,8 +137,11 @@ export function SceneSettings(props: { scene: Scene; scenes: readonly Scene[]; c
           <Fragment key={scene.id}>
             <MapImageRow scene={scene} close={props.close} />
             <PhasesSection scene={scene} />
-            <GridStyle scene={scene} onChange={(grid) => update({ grid })} close={props.close} />
           </Fragment>
+        </SceneFold>
+
+        <SceneFold {...group("grid", sceneGroupSummary(scene, "grid"))} search="scenes.grid">
+          <GridStyle key={scene.id} scene={scene} onChange={(grid) => update({ grid })} close={props.close} />
         </SceneFold>
 
         <SceneFold {...group("walls", sceneGroupSummary(scene, "walls"))} search="scenes.walls">
@@ -283,7 +287,7 @@ function NameField(props: { name: string; onSave(name: string): void }) {
   );
 }
 
-/** The grid lines' look, and for a map image, how its squares line up with the scene's: the rest of Map and grid. */
+/** The grid lines' look, and for a map image, how its squares line up with the scene's. */
 function GridStyle(props: { scene: Scene; onChange(grid: Scene["grid"]): void; close: PanelClose }) {
   const { grid } = props.scene;
   const set = (patch: Partial<Scene["grid"]>) => props.onChange({ ...grid, ...patch });
@@ -378,7 +382,9 @@ function MapGrid(props: { scene: Scene; map: NonNullable<Scene["map"]>; close: P
     setCountsEdited(false);
   }, [scene.id, squares.across, squares.down]);
   // Only Apply sends counts typed over the grid's own, so a sheet's swipe springs back until then (docs/design/design-v1-sheet-swipe.md 4.5).
-  useUnsavedInput(countsEdited && (across !== squares.across || down !== squares.down));
+  const countsTyped = countsEdited && (across !== squares.across || down !== squares.down);
+  useUnsavedInput(countsTyped);
+  useFoldMark(countsTyped ? "Square count not applied" : null);
   const counts = calibrationFromCounts(map, across, down);
 
   const applyCounts = () => {
@@ -467,7 +473,7 @@ function MapGrid(props: { scene: Scene; map: NonNullable<Scene["map"]>; close: P
 }
 
 /**
- * The map image's row, first in Map and grid: adding one to a scene
+ * The map image's row, first in Map image: adding one to a scene
  * without, replacing it, or removing it.
  *
  * On the scene the players are on, a new image shows on their screens the
@@ -644,6 +650,7 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
   };
 
   const parts = mapImageParts({ playersHere, armed, busy: upload.busy, failed: upload.error !== null, still: video.pending !== null, map: map !== undefined, video: map?.video !== undefined, firstFog });
+  useFoldMark(upload.busy ? busyText(upload) : video.pending ? "Needs a still image" : null);
   const label = map ? "Replace map image" : "Add a map image";
   const ways = (words: string) => (
     <>
@@ -681,50 +688,49 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
   );
 
   return (
-    <SettingRow name="Map image" help={map?.video ? <MapVideoHelp video={map.video} /> : map ? `A ${map.widthPx} × ${map.heightPx} px image.` : "No map image yet."} wide>
-      <div ref={rowRef} style={{ position: "relative", flex: 1, minWidth: 0 }}>
-        <ProbeHost host={video.host} />
-        <Together>
+    <div ref={rowRef} style={{ position: "relative", minWidth: 0 }}>
+      <ProbeHost host={video.host} />
+      <Together label="Map image">
+        <Help>{map?.video ? <MapVideoHelp video={map.video} /> : map ? `A ${map.widthPx} × ${map.heightPx} px image.` : "No map image yet."}</Help>
+        <Acts>
+          {parts.asks ? (
+            // It stays as its question opens under it, so a double tap on it answers nothing.
+            <Act ref={askRef} onClick={() => (parts.step ? fileRef.current?.focus() : setArmed(true))}>
+              {`${label}…`}
+            </Act>
+          ) : (
+            ways(label)
+          )}
+        </Acts>
+        {/* Not among the ways to bring an image: it brings none, and on a phone it stood alone under them. Over what they ask, which would move it. */}
+        {parts.still ? (
           <Acts>
-            {parts.asks ? (
-              // It stays as its question opens under it, so a double tap on it answers nothing.
-              <Act ref={askRef} onClick={() => (parts.step ? fileRef.current?.focus() : setArmed(true))}>
-                {`${label}…`}
-              </Act>
-            ) : (
-              ways(label)
-            )}
+            <UseStillOnly scene={scene} disabled={upload.busy} />
           </Acts>
-          {/* Not among the ways to bring an image: it brings none, and on a phone it stood alone under them. Over what they ask, which would move it. */}
-          {parts.still ? (
-            <Acts>
-              <UseStillOnly scene={scene} disabled={upload.busy} />
-            </Acts>
-          ) : null}
-          {parts.step ? (
-            <Together label={label}>
-              <Note id={warningId}>The players are on this scene. They see the new image as soon as it uploads.</Note>
-              {parts.step.fog ? <TickBox label="Start it under fog, so they see only what you reveal" checked={fogIt} onChange={setFogIt} /> : null}
-              {parts.step.ways ? <Acts>{ways("Choose the image")}</Acts> : null}
-              {status}
-              {parts.step.cancel ? (
-                <Line>
-                  <Leave onClick={cancel}>Cancel</Leave>
-                </Line>
-              ) : null}
-            </Together>
-          ) : parts.status ? (
-            status
-          ) : null}
-          {parts.fogHelp ? <Help>Fog turns on with the first map, as for a scene made from a map.</Help> : null}
-          {map ? (
-            <LossRow lost={phaseCount > 1 ? `Removing it takes all ${phaseCount} map phases with it.` : undefined}>
-              <Remove about={aboutOf(scene.id, map.assetId, scene.phases?.map((p) => p.id).sort())} onRemove={() => actions.dispatch({ t: "scene.setMap", sceneId: scene.id, map: null })}>Remove map image</Remove>
-            </LossRow>
-          ) : null}
-        </Together>
-      </div>
-    </SettingRow>
+        ) : null}
+        {parts.step ? (
+          <Together label={label}>
+            <Note id={warningId}>The players are on this scene. They see the new image as soon as it uploads.</Note>
+            {parts.step.fog ? <TickBox label="Start it under fog, so they see only what you reveal" checked={fogIt} onChange={setFogIt} /> : null}
+            {parts.step.ways ? <Acts>{ways("Choose the image")}</Acts> : null}
+            {status}
+            {parts.step.cancel ? (
+              <Line>
+                <Leave onClick={cancel}>Cancel</Leave>
+              </Line>
+            ) : null}
+          </Together>
+        ) : parts.status ? (
+          status
+        ) : null}
+        {parts.fogHelp ? <Help>Fog turns on with the first map, as for a scene made from a map.</Help> : null}
+        {map ? (
+          <LossRow lost={phaseCount > 1 ? `Removing it takes all ${phaseCount} map phases with it.` : undefined}>
+            <Remove about={aboutOf(scene.id, map.assetId, scene.phases?.map((p) => p.id).sort())} onRemove={() => actions.dispatch({ t: "scene.setMap", sceneId: scene.id, map: null })}>Remove map image</Remove>
+          </LossRow>
+        ) : null}
+      </Together>
+    </div>
   );
 }
 

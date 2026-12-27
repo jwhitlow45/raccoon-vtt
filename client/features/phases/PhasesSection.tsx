@@ -3,6 +3,7 @@ import type { MapPhase, Scene } from "#shared/model.ts";
 import { LIMITS } from "#shared/limits.ts";
 import { LossRow } from "../../components/DeletePart.tsx";
 import { ErrorText } from "../../components/Field.tsx";
+import { useFoldMark } from "../../components/foldMark.ts";
 import { aboutOf, Act, ActFile, Acts, ChooseOne, Leave, Line, Open, Part, Remove, Together, TypeAlone } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
 import { useGoneFocus, useMovedFocus } from "../../components/movedFocus.ts";
@@ -34,7 +35,7 @@ import { activePhaseId, addPhase, canAddPhase, movePhase, phasesOf, removePhase,
  * Players get only the phase showing. Adding, renaming or reordering the
  * others changes nothing they receive, so none of it asks first.
  *
- * It sits in the Map and grid group under the map image's row
+ * It sits in the Map image group under the image
  * (docs/design/design-v1-map-discovery.md 8.4), a part of the group named as a
  * setting is, with a heading a level under the group's.
  */
@@ -63,6 +64,7 @@ export function PhasesSection(props: { scene: Scene }) {
   const ids = phases.map((p) => p.id);
   const moveFocus = useMovedFocus(ids);
   const { list, going } = useGoneFocus<HTMLUListElement>(ids, EDIT, EDIT);
+  useFoldMark(upload.busy ? "Uploading a phase…" : video.pending ? "A phase needs a still image" : null);
   if (!scene.map) return null;
   const active = activePhaseId(scene, phases);
   const send = (list: MapPhase[] | null) => {

@@ -416,7 +416,7 @@ describe("the room changes under a question", () => {
     };
     const [first, view] = settings(phases);
     const r = await drawn(first, view);
-    await press(r.button(/^Map and grid/), 0);
+    await press(r.button(/^Map image/), 0);
     const gone = () => press(r.button(/^Remove map image/));
     await gone();
     const [turned, next] = settings([...phases].reverse());

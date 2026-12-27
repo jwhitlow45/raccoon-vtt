@@ -31,10 +31,13 @@ export function sceneGroupSummary(scene: Scene, group: Exclude<SceneGroup, "soun
     case "players":
       return join([PLAYERS_SEE_WORDS[playersSeeOf(scene)], sightOf(scene) === "player" ? (SIGHT_CHOICES.find((c) => c.value === "player")?.label ?? null) : null]);
     case "map": {
+      const phases = scene.phases?.length ?? 0;
+      return scene.map ? join([`${scene.map.widthPx} × ${scene.map.heightPx} px`, phases > 1 ? `${phases} phases` : null]) : "No map image";
+    }
+    case "grid": {
       const shape = SHAPE_CHOICES.find((c) => c.value === shapeChoice(scene.gridShape))?.label ?? "Squares";
       // A battle mat's squares have no size to say: only an image's are measured in its pixels.
-      const grid = scene.map ? `${shape}, ${formatPx(scene.map.cellPx)} px` : shape;
-      return join([scene.map ? "Map image" : "No map image", grid]);
+      return join([scene.map ? `${shape}, ${formatPx(scene.map.cellPx)} px` : shape, scene.grid.show ? null : "Lines off"]);
     }
     case "walls":
       return scene.blockMovement === true ? "Walls block moves" : "Walls do not block moves";

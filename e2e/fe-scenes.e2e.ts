@@ -487,7 +487,7 @@ describe("fe-scenes: the list of scenes and its pages", { timeout: 900_000 }, ()
 
       // The players' scene asks before its map image: the question stays, and nothing of it is pressed.
       await ops.send({ t: "room.setPlayerScene", sceneId: run.road });
-      const map = await openSceneGroup(panel, "Map and grid");
+      const map = await openSceneGroup(panel, "Map image");
       const ask = button(map, "Add a map image…");
       await ask.waitFor();
       await dm.waitForTimeout(PAST);

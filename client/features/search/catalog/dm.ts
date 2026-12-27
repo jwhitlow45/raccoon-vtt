@@ -65,7 +65,7 @@ export const TWINS: Readonly<Record<SearchedItemKind, (view: DmMenuView, itemId:
   bringEveryone: () => dm("dm.screens.bring"),
   movePlayers: sceneRow,
   showPlayers: sceneRow,
-  // The scene in view's own Show a phase, in its Map and grid (phases/PhasesSection.tsx).
+  // The scene in view's own Show a phase, in its Map image (phases/PhasesSection.tsx).
   phase: () => ({ panel: "scenes", section: "map", anchor: "scenes.map.phases" }),
   // The Hide of that very handout, in whichever of the two lists its row stands (handouts/HandoutLists.tsx). The item's own id, "hide:<id>", names it, since the page "handout:<id>" opens the viewer.
   hideHandout: (_, itemId) => ({ panel: "dm", page: itemId }),

@@ -158,7 +158,8 @@ export type IconName =
   | "flag"
   | "dead"
   | "revive"
-  | "conditions";
+  | "conditions"
+  | "grid";
 
 /**
  * The meanings drawn with Lucide's path data, by the Lucide icon each
@@ -698,6 +699,8 @@ const SHAPES: Record<IconName, ReactNode> = {
       <path d="M12 4v16M4 12h16" />
     </g>
   ),
+  // A scene's grid, as the toolbar's Line up grid draws it: more lines than the view from above, so the two never pass for one.
+  grid: <path {...STROKE} d="M4 4h16v16H4zM9.33 4v16M14.67 4v16M4 9.33h16M4 14.67h16" />,
   // The map's top edge is the one marked, so a flip of the drawing (pages/RoomChrome.tsx ViewButton) shows where it faces at each turn.
   viewIsometric: (
     <g {...STROKE}>

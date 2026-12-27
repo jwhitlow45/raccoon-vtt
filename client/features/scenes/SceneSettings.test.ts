@@ -28,8 +28,8 @@ const MAP = { assetId: "a", widthPx: 700, heightPx: 700, cellPx: 70, originPx: {
 const VIDEO_MAP = { ...MAP, video: { assetId: "v", widthPx: 700, heightPx: 700, container: "webm" as const, video: "vp09.00.40.08", fps: 30, durationMs: 4000, kbps: 900 } };
 
 type Folds = Partial<Record<ScenesSection, boolean>>;
-const PHONE: Folds = { floors: false, light: true, sound: false, players: false, map: false, walls: false, scene: false };
-const ALL_OPEN: Folds = { floors: true, light: true, sound: true, players: true, map: true, walls: true, scene: true };
+const PHONE: Folds = { floors: false, light: true, sound: false, players: false, map: false, grid: false, walls: false, scene: false };
+const ALL_OPEN: Folds = { floors: true, light: true, sound: true, players: true, map: true, grid: true, walls: true, scene: true };
 
 /** The page with the Room's folds set as `folds`, as taps would leave them, whatever this process's storage holds. */
 function page(folds: Folds, over: Partial<Scene> = {}, view?: (s: RoomState) => void, alone = false): string {
@@ -94,23 +94,23 @@ async function soundOn(): Promise<void> {
 afterEach(() => sound.resetServerRoomSoundForTests());
 
 describe("the scene settings page's groups (docs/design/design-v1-scenes-reorg.md 3)", () => {
-  test("Floors, Light and weather, Scene sound, Fog and vision, Map and grid, Walls and movement, then Size and view, each with its icon", () => {
-    assert.deepEqual(SCENE_GROUPS, ["floors", "light", "sound", "players", "map", "walls", "scene"]);
+  test("Floors, Light and weather, Scene sound, Fog and vision, Map image, Grid, Walls and movement, then Size and view, each with its icon", () => {
+    assert.deepEqual(SCENE_GROUPS, ["floors", "light", "sound", "players", "map", "grid", "walls", "scene"]);
     assert.deepEqual(
       SCENE_GROUPS.map((g) => SCENE_GROUP_LABELS[g]),
-      ["Floors", "Light and weather", "Scene sound", "Fog and vision", "Map and grid", "Walls and movement", "Size and view"],
+      ["Floors", "Light and weather", "Scene sound", "Fog and vision", "Map image", "Grid", "Walls and movement", "Size and view"],
     );
     assert.deepEqual(
       SCENE_GROUPS.map((g) => SCENE_GROUP_ICONS[g]),
-      ["floors", "weather", "music", "fogRoom", "image", "walls", "scenes"],
+      ["floors", "weather", "music", "fogRoom", "image", "grid", "walls", "scenes"],
     );
   });
 
   test("with the server offering no sound files: the name, Light and weather open, the setup groups folded, then Export, and Delete at the end", () => {
     const html = page(PHONE);
-    assert.deepEqual(headings(html), ["This scene", "Floors folded", "Light and weather open", "Fog and vision folded", "Map and grid folded", "Walls and movement folded", "Size and view folded", "Export"]);
+    assert.deepEqual(headings(html), ["This scene", "Floors folded", "Light and weather open", "Fog and vision folded", "Map image folded", "Grid folded", "Walls and movement folded", "Size and view folded", "Export"]);
     assert.ok(html.indexOf("Delete scene") > html.indexOf(">Export<"), "what takes the whole scene away comes last");
-    assert.doesNotMatch(html, /What players see|Map image and grid|Export as image<\/h3>/);
+    assert.doesNotMatch(html, /What players see|Map and grid|Export as image<\/h3>/);
   });
 
   test("on an upper floor Delete names the whole scene's loss, and in a room with one scene it says why it cannot go", () => {
@@ -145,20 +145,23 @@ describe("the scene settings page's groups (docs/design/design-v1-scenes-reorg.m
 
   test("folded, each group says what it holds beside its name, and Light and weather, open everywhere, says nothing", () => {
     const html = page({ ...PHONE, light: false }, { fogEnabled: true, vision: { on: true, light: "dim", perPlayer: true }, weather: { kind: "rain", heavy: true, wind: "strong" } });
-    assert.deepEqual(headers(html).flatMap((h) => (h.value === null ? [] : [h.value])), ["One floor", "Dim · Heavy rain · Strong wind", "Explore · Per player", "No map image · Squares", "Walls do not block moves", "40 × 30 squares"]);
+    assert.deepEqual(headers(html).flatMap((h) => (h.value === null ? [] : [h.value])), ["One floor", "Dim · Heavy rain · Strong wind", "Explore · Per player", "No map image", "Squares", "Walls do not block moves", "40 × 30 squares"]);
     assert.equal(holds(page(PHONE), "Light and weather"), null, "open, it shows what it holds itself");
   });
 
-  test("Map and grid's count row is Square count", () => {
+  test("Map image holds the image and its phases, and Grid the lines, the shape and the one Square count", () => {
     const html = page(ALL_OPEN, { map: MAP });
     assert.equal((html.match(/>Square count</g) ?? []).length, 1);
+    const [image, grid] = [groupBox(html, "Map image"), groupBox(html, "Grid")];
+    for (const words of ["Replace map image", ">Map phases<"]) assert.deepEqual([image.includes(words), grid.includes(words)], [true, false], words);
+    for (const words of [">Grid lines<", ">Grid color<", ">Grid shape<", ">Line up the grid<", ">Square count<"]) assert.deepEqual([image.includes(words), grid.includes(words)], [false, true], words);
     assert.doesNotMatch(html, /Or count the squares/);
   });
 
   test("a folded group keeps its settings drawn but hidden, and an open one shows them", () => {
     const bodies = (html: string) => headers(html).flatMap((h) => (h.open === null ? [] : [/^<div[^>]* hidden=""/.test(groupBox(html, h.name)) ? "hidden" : "shown"]));
-    assert.deepEqual(bodies(page(PHONE)), ["hidden", "shown", "hidden", "hidden", "hidden", "hidden"]);
-    assert.deepEqual(bodies(page(ALL_OPEN)), ["shown", "shown", "shown", "shown", "shown", "shown"]);
+    assert.deepEqual(bodies(page(PHONE)), ["hidden", "shown", "hidden", "hidden", "hidden", "hidden", "hidden"]);
+    assert.deepEqual(bodies(page(ALL_OPEN)), ["shown", "shown", "shown", "shown", "shown", "shown", "shown"]);
   });
 });
 
@@ -185,7 +188,7 @@ describe("Fog and vision says No walls while folded (D-261102-932)", () => {
   });
 });
 
-describe("Map and grid's Map image row", () => {
+describe("Map image's own row", () => {
   type State = Parameters<typeof mapImageParts>[0];
   const at = (over: Partial<State>) => mapImageParts({ playersHere: false, armed: false, busy: false, failed: false, still: false, map: true, video: true, firstFog: false, ...over });
 
@@ -213,7 +216,7 @@ describe("Map and grid's Map image row", () => {
 
   /** The controls of the Map image row as drawn, by their words. */
   function drawn(html: string): string[] {
-    const row = divAt(html, html.lastIndexOf('<div data-setting-row=""', html.indexOf(">Map image<")));
+    const row = divAt(html, html.lastIndexOf("<div", html.indexOf('aria-label="Map image"')));
     return [...row.matchAll(/<(button|label)[^>]*>([\s\S]*?)<\/\1>/g)].map((m) => seen(m[2]!)[0] ?? m[2]!.replace(/<[^>]+>/g, "").trim());
   }
 

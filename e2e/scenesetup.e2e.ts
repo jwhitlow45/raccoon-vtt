@@ -874,7 +874,7 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
 
   test("dp-1a. the scene settings groups fold as the panel kit's groups, their summaries under the name where a phone's row is too narrow, and the scene's settings read in order", async () => {
     const SUMMARIES =
-      /^((Bright|Dim|Dark) · )?(Clear|.+)$|^(Explore|Reveal by hand|Everything|Custom)( · Per player)?$|^(No map image|Map image) · (Squares|Hex rows|Hex columns)(, [\d.]+ px)?$|^Walls (do not )?block moves$|^\d+ × \d+ (squares|hexes)( · Isometric)?$|^(One floor|\d+ floors( · .+ shown)?)$/;
+      /^((Bright|Dim|Dark) · )?(Clear|.+)$|^(Explore|Reveal by hand|Everything|Custom)( · Per player)?$|^(No map image|\d+ × \d+ px( · \d+ phases)?)$|^(Squares|Hex rows|Hex columns)(, [\d.]+ px)?( · Lines off)?$|^Walls (do not )?block moves$|^\d+ × \d+ (squares|hexes)( · Isometric)?$|^(One floor|\d+ floors( · .+ shown)?)$/;
     // This run's server offers no sound files, so Scene sound is not drawn (docs/design/design-v1-scenes-reorg.md 5).
     const GROUPS: string[] = SCENE_GROUP_NAMES.filter((g) => g !== "Scene sound");
     const state = await signInAsDm();
@@ -961,11 +961,11 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
         if (!at.wrapped) continue;
 
         // A fold the DM taps lasts through a reload on this device.
-        await fold("Map and grid").click();
+        await fold("Map image").click();
         await reopenRoom(page);
         await page.getByRole("status", { name: "Connected" }).first().waitFor();
         panel = await scenesPanel(page);
-        await waitFor("Map and grid open after the reload", async () => ((await fold("Map and grid").getAttribute("aria-expanded")) === "true" ? true : null));
+        await waitFor("Map image open after the reload", async () => ((await fold("Map image").getAttribute("aria-expanded")) === "true" ? true : null));
         assert.equal(await fold("Light and weather").getAttribute("aria-expanded"), "false", "Light and weather stays folded");
         assert.equal(await fold("Fog and vision").getAttribute("aria-expanded"), "false", "Fog and vision is setup now");
         assert.equal(await fold("Walls and movement").getAttribute("aria-expanded"), "false");
@@ -974,7 +974,7 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
         const players = dmSocket.state!.meta.playerSceneId!;
         await view(players, page);
         panel = await scenesPanel(page);
-        const map = section(panel, "Map and grid");
+        const map = section(panel, "Map image");
         await map.getByRole("button", { name: /^(Add a|Replace) map image…$/ }).click();
         const note = map.getByText(/^The players are on this scene\./);
         await note.waitFor();
@@ -1326,7 +1326,7 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
     await view(id);
     await waitFor("the room in the draft", () => (dmSocket.state?.fogDrafts[id]?.ops.length === 1 ? true : null));
     const panel = await scenesPanel(dm);
-    const fold = sceneGroupFold(panel, "Map and grid");
+    const fold = sceneGroupFold(panel, "Grid");
     if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
     // Squares and hex columns are both off, each reason said once under the group.
     const why = [

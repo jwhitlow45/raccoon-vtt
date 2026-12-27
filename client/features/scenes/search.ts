@@ -25,6 +25,7 @@ const LIGHT = inside(SCENES, SCENE_GROUP_LABELS.light, "light");
 const SOUND = inside(SCENES, SCENE_GROUP_LABELS.sound, "sound");
 const PLAYERS = inside(SCENES, SCENE_GROUP_LABELS.players, "players");
 const MAP = inside(SCENES, SCENE_GROUP_LABELS.map, "map");
+const GRID = inside(SCENES, SCENE_GROUP_LABELS.grid, "grid");
 const WALLS = inside(SCENES, SCENE_GROUP_LABELS.walls, "walls");
 const SIZE = inside(SCENES, SCENE_GROUP_LABELS.scene, "scene");
 
@@ -74,8 +75,9 @@ export const SCENES_ENTRIES: readonly CatalogEntry[] = [
   section(at(SOUND), "scenes.sound", SCENE_GROUP_LABELS.sound, { names: ["scene music"], when: (ctx) => shown(ctx) && serverSound() === "on" }),
   section(at(PLAYERS), "scenes.players", SCENE_GROUP_LABELS.players, { names: ["fog of war", "line of sight"], when: shown }),
   setting(PLAYERS, "scenes.players.see", "Players see", { names: ["fog", "vision", "what players see"], when: shown }),
-  section(at(MAP), "scenes.map", SCENE_GROUP_LABELS.map, { names: ["map image", "grid"], when: shown }),
-  setting(MAP, "scenes.map.grid", "Grid lines", { names: ["show the grid"], when: shown }),
+  section(at(MAP), "scenes.map", SCENE_GROUP_LABELS.map, { names: ["replace the map", "map phases"], when: shown }),
+  section(at(GRID), "scenes.grid", SCENE_GROUP_LABELS.grid, { names: ["grid shape", "square count", "map and grid"], when: shown }),
+  setting(GRID, "scenes.map.grid", "Grid lines", { names: ["show the grid"], when: shown }),
   section(at(WALLS), "scenes.walls", SCENE_GROUP_LABELS.walls, { when: shown }),
   setting(WALLS, "scenes.walls.block", "Walls and ledges block players' moves", { names: ["block movement"], when: shown }),
   setting(WALLS, "scenes.walls.auto", "Automatic walls", { when: shown }),

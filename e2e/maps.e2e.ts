@@ -312,7 +312,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
 
   test("3. the grid settings offer no square counts for a grid that starts before the image", async () => {
     // Counting assumes squares from the image's corner, which would slide this map half a square under its walls.
-    await (await openSceneGroup(dm.getByRole("tabpanel", { name: "Scenes" }), "Map and grid")).getByRole("button", { name: "Line up the grid" }).waitFor();
+    await (await openSceneGroup(dm.getByRole("tabpanel", { name: "Scenes" }), "Grid")).getByRole("button", { name: "Line up the grid" }).waitFor();
     assert.equal(await dm.getByLabel("Squares across the image").count(), 0);
     assert.equal(await dm.getByText("Those counts make squares that are not square", { exact: false }).count(), 0);
   });
@@ -334,7 +334,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
   test("5. a second map phase never reaches the player until it shows, and then only as the map", async () => {
     const file = path.join(work, PHASE.file);
     writeFileSync(file, await makeImage(UVTT.cols, UVTT.rows, UVTT.ppg, [220, 90, 40]));
-    await (await openSceneGroup(dm.getByRole("tabpanel", { name: "Scenes" }), "Map and grid")).getByRole("button", { name: "Add a phase", exact: true }).setInputFiles(file);
+    await (await openSceneGroup(dm.getByRole("tabpanel", { name: "Scenes" }), "Map image")).getByRole("button", { name: "Add a phase", exact: true }).setInputFiles(file);
     const scene = await waitFor("two phases", () => {
       const s = sceneOf(dmSocket.state, run.sceneId);
       return s?.phases?.length === 2 ? s : null;
@@ -576,12 +576,12 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     await waitFor("one undo back to the guess", () => gridIs(keep, GUESS) || null);
 
     // A map without a grid keeps the guess, and Line up grid asks for a box as before. The Scenes
-    // panel's Find the grid, in its Map and grid settings, answers in Line up grid too.
+    // panel's Find the grid, in its Grid settings, answers in Line up grid too.
     const field = await upload(plain);
     await dm.getByText("Drag a box over 3 by 3 squares of the art").first().waitFor();
     assert.ok(gridIs(field, GUESS), "a map without a grid keeps the first guess");
     await openSideTab(dm, "Scenes");
-    await (await openSceneGroup(dm.getByRole("tabpanel", { name: "Scenes" }), "Map and grid")).getByRole("button", { name: "Find the grid", exact: true }).click();
+    await (await openSceneGroup(dm.getByRole("tabpanel", { name: "Scenes" }), "Grid")).getByRole("button", { name: "Find the grid", exact: true }).click();
     await dm.getByText("No grid found.", { exact: false }).first().waitFor({ timeout: 15_000 });
     assert.equal(await lineTone("No grid found."), rgb(PALETTES.dark.warning), "a search that found nothing is not in the warning tone");
     assert.ok(gridIs(field, GUESS), "finding no grid changes nothing");
@@ -594,7 +594,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     const scenes = dm.getByRole("tabpanel", { name: "Scenes" });
     await scenes.getByRole("button", { name: new RegExp(`^${UVTT.name}(?! \\(copy\\))`) }).click();
     await waitFor("the DM on the imported scene", () => dmSocket.you?.sceneId === run.sceneId || null, 30_000);
-    await (await openSceneGroup(scenes, "Map and grid")).getByRole("button", { name: "Find the grid", exact: true }).click();
+    await (await openSceneGroup(scenes, "Grid")).getByRole("button", { name: "Find the grid", exact: true }).click();
     await dm.getByText("This scene came with its own grid.", { exact: false }).first().waitFor({ timeout: 15_000 });
     assert.deepEqual(sceneOf(dmSocket.state, run.sceneId)?.map, fileGrid, "the file's grid stays");
     await shots.take(dm, "maps-gd-own-grid");
@@ -674,7 +674,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     const gridOptions = dm.getByRole("toolbar", { name: "Line up grid options" });
     assert.equal(await gridOptions.count(), 0, "Line up grid closed before the replacement");
     await openSideTab(dm, "Scenes");
-    const group = await openSceneGroup(dm.getByRole("tabpanel", { name: "Scenes" }), "Map and grid");
+    const group = await openSceneGroup(dm.getByRole("tabpanel", { name: "Scenes" }), "Map image");
     await group.getByRole("button", { name: "Replace map image…", exact: true }).click();
     await group.getByRole("button", { name: "Choose the image", exact: true }).setInputFiles(file);
     await dm.locator("[data-toast]").filter({ hasText: "This image is not the same shape as the map, so the grid would not line up." }).first().waitFor({ timeout: 30_000 });
@@ -1053,14 +1053,14 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     await dm.getByRole("button", { name: "Select", exact: true }).click();
     await gridOptions.waitFor({ state: "detached" });
 
-    /** The scene's Map and grid settings, unfolded where they were left folded. */
+    /** The scene's Map image settings, unfolded where they were left folded. */
     const mapGroup = async () => {
       const panel = dm.getByRole("tabpanel", { name: "Scenes" });
-      const fold = sceneGroupFold(panel, "Map and grid");
+      const fold = sceneGroupFold(panel, "Map image");
       if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
-      return sceneGroup(panel, "Map and grid");
+      return sceneGroup(panel, "Map image");
     };
-    /** Replaces the scene's image from its Map and grid settings, and waits for the row to be done with it. */
+    /** Replaces the scene's image from its Map image settings, and waits for the row to be done with it. */
     const replace = async (file: string) => {
       await openSideTab(dm, "Scenes");
       const group = await mapGroup();
@@ -1157,7 +1157,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
       const looking = options.getByText("Looking for a grid…");
       /** The new art drawn, its download held as the search's was, before a picture is taken. */
       const drawn = () => phone.getByText("Changing the map…").waitFor({ state: "detached", timeout: 30_000 });
-      /** Replaces the scene's image from the Scenes sheet's Map and grid settings, as the DM's phone does. */
+      /** Replaces the scene's image from the Scenes sheet's Map image settings, as the DM's phone does. */
       const replace = async (file: string) => {
         await phone.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).click();
         await phone.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Scenes/ }).click();
@@ -1169,7 +1169,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
           await sheet.getByRole("button", { name: new RegExp(`^${made.name}(?![A-Za-z])`) }).first().click();
           await waitFor("the field's settings on the phone", async () => ((await name.inputValue()) === made.name ? true : null));
         }
-        const fold = sceneGroupFold(sheet, "Map and grid");
+        const fold = sceneGroupFold(sheet, "Map image");
         if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
         await sheet.getByRole("button", { name: "Replace map image", exact: true }).setInputFiles(file);
         await looking.waitFor({ timeout: 30_000 });
@@ -1247,7 +1247,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     await waitFor("the DM on the named map", () => dmSocket.you?.sceneId === scene.id || null);
     assert.equal(scene.map?.cellPx, 35);
     await waitFor("the first image's fit", () => { const b = sceneOf(dmSocket.state, scene.id)?.bounds; return b?.w === 40 && b.h === 28 ? b : null; });
-    const group = await openSceneGroup(panel, "Map and grid");
+    const group = await openSceneGroup(panel, "Map image");
     await group.getByRole("button", { name: "Replace map image", exact: true }).setInputFiles(second);
     await waitFor("the replacement's scale", () => sceneOf(dmSocket.state, scene.id)?.map?.cellPx === 70 || null, 30_000);
     const refit = await waitFor("the bounds refit to the new scale", () => { const b = sceneOf(dmSocket.state, scene.id)?.bounds; return b?.w === 20 && b.h === 14 ? b : null; });
@@ -1257,7 +1257,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     await across.fill("12");
     await across.blur();
     await waitFor("the hand-set width", () => sceneOf(dmSocket.state, scene.id)?.bounds.w === 12 || null);
-    await (await openSceneGroup(panel, "Map and grid")).getByRole("button", { name: "Replace map image", exact: true }).setInputFiles(third);
+    await (await openSceneGroup(panel, "Map image")).getByRole("button", { name: "Replace map image", exact: true }).setInputFiles(third);
     await waitFor("the third image's scale", () => sceneOf(dmSocket.state, scene.id)?.map?.cellPx === 140 || null, 30_000);
     await dm.waitForTimeout(500);
     assert.equal(sceneOf(dmSocket.state, scene.id)?.bounds.w, 12, "bounds the DM set by hand stay");
@@ -1287,7 +1287,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
       await route.continue();
     });
     try {
-      await (await openSceneGroup(panel, "Map and grid")).getByRole("button", { name: "Replace map image", exact: true }).setInputFiles(second);
+      await (await openSceneGroup(panel, "Map image")).getByRole("button", { name: "Replace map image", exact: true }).setInputFiles(second);
       const across = (await openSceneGroup(panel, "Size and view")).getByLabel("Squares across");
       await across.fill("12");
       await across.blur();
@@ -1349,7 +1349,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     await panel.getByRole("button", { name: "Create", exact: true }).click();
     const scene = await waitFor("fu43h-2 hex mat", () => Object.values(dmSocket.state?.scenes ?? {}).find((s) => s && !known.has(s.id)));
     await waitFor("the DM on the hex mat", () => dmSocket.you?.sceneId === scene.id || null);
-    const group = await openSceneGroup(panel, "Map and grid");
+    const group = await openSceneGroup(panel, "Map image");
     await group.getByRole("button", { name: "Add a map image", exact: true }).setInputFiles(file);
     const map = await waitFor("the hex mat's named image", () => sceneOf(dmSocket.state, scene.id)?.map, 30_000);
     assert.ok(Math.abs(map.cellPx - 70) < 0.1, `the name's 70 px, got ${map.cellPx}`);
@@ -1369,7 +1369,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     await panel.getByRole("button", { name: "Create", exact: true }).click();
     const scene = await waitFor("FU38-B hex mat", () => Object.values(dmSocket.state?.scenes ?? {}).find((s) => s && !known.has(s.id)));
     await waitFor("the DM on the hex mat", () => dmSocket.you?.sceneId === scene.id || null);
-    const group = await openSceneGroup(panel, "Map and grid");
+    const group = await openSceneGroup(panel, "Map image");
     await group.getByRole("button", { name: "Add a map image", exact: true }).setInputFiles(file);
     await dm.getByRole("toolbar", { name: "Line up grid options" }).waitFor({ timeout: 30_000 });
     const map = await waitFor("the hex mat's image", () => sceneOf(dmSocket.state, scene.id)?.map);

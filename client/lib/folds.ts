@@ -232,14 +232,15 @@ export const DM_PANEL_FOLDS: FoldSurface<DmPanelSection> = {
 export const dmPanelFoldsSlot = foldsSlot(DM_PANEL_FOLDS);
 
 /**
- * The scene settings' six groups (docs/design/design-v1-scenes-reorg.md 3):
+ * The scene settings' groups (docs/design/design-v1-scenes-reorg.md 3):
  * Floors (`floors`, last in the list so a device's stored folds keep their
  * order and a new key reads as the start), Light and weather (`light`), Scene sound (`sound`), Fog and vision
  * (`players`, What players see's key, so a device's fold of it carries
- * over), Map and grid (`map`), Walls and movement (`walls`) and Size and
- * view (`scene`). All scenes, the scene's name and Export never fold.
+ * over), Map image (`map`, the key of the group it shared with Grid), Grid
+ * (`grid`), Walls and movement (`walls`) and Size and view (`scene`). All
+ * scenes, the scene's name and Export never fold.
  */
-export const SCENES_SECTIONS = ["light", "sound", "players", "map", "walls", "scene", "floors"] as const;
+export const SCENES_SECTIONS = ["light", "sound", "players", "map", "walls", "scene", "floors", "grid"] as const;
 export type ScenesSection = (typeof SCENES_SECTIONS)[number];
 
 /**
@@ -251,7 +252,7 @@ export type ScenesSection = (typeof SCENES_SECTIONS)[number];
 export const SCENES_FOLDS: FoldSurface<ScenesSection> = {
   key: "rvtt.sceneSettingsFolds",
   sections: SCENES_SECTIONS,
-  starts: () => ({ light: true, sound: false, players: false, map: false, walls: false, scene: false, floors: false }),
+  starts: () => ({ light: true, sound: false, players: false, map: false, walls: false, scene: false, floors: false, grid: false }),
 };
 export const scenesFoldsSlot = foldsSlot(SCENES_FOLDS);
 

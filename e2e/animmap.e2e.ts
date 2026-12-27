@@ -655,7 +655,7 @@ describe("animated maps", { concurrency: false }, () => {
 
     // The crypt's Map image row: a name that gives the size, which the still's upload carries, so the grid is not looked for.
     const crypt = await amd.view(run.cryptId);
-    const group = await openSceneGroup(crypt, "Map and grid");
+    const group = await openSceneGroup(crypt, "Map image");
     await group.getByText(VIDEO_PICK_HELP, { exact: true }).waitFor();
     await amd.recordLabels();
     await group.locator(VIDEO_PICKER).first().setInputFiles({ name: "crypt_32x18.webm", mimeType: "video/webm", buffer: readFileSync(WEBM) });
@@ -667,9 +667,9 @@ describe("animated maps", { concurrency: false }, () => {
     await group.getByText("A 640 × 360 px video, 0:02, looping. Its first frame is the still.", { exact: true }).waitFor();
     await group.getByText("Moving on this device.", { exact: true }).waitFor();
     await group.getByRole("button", { name: "Use the still only", exact: true }).waitFor();
-    // The guide's picture (docs/dm-guide/animated-map.webp): the row at the top of the panel, once the steps' toasts have gone.
+    // The guide's picture (docs/dm-guide/animated-map.webp): the group at the top of the panel, once the steps' toasts have gone.
     await dm.locator("[data-toast]").first().waitFor({ state: "detached", timeout: 30_000 }).catch(() => undefined);
-    await group.getByText("Map image", { exact: true }).evaluate((el) => (el as unknown as { scrollIntoView(o: unknown): void }).scrollIntoView({ block: "start" }));
+    await group.evaluate((el) => (el as unknown as { scrollIntoView(o: unknown): void }).scrollIntoView({ block: "start" }));
     await shots.take(dm, "am-1-crypt-map-image-row");
   });
 
@@ -748,7 +748,7 @@ describe("animated maps", { concurrency: false }, () => {
   test("am-10. a device that cannot read the first frame: the video goes up, a still of another shape is refused by the server's facts, one of its shape makes the phase, and Low Power Mode's Try again reads it", async () => {
     const { noFrame: NO_FIRST_FRAME, lowPower: LOW_POWER_STOPPED } = AMD_WORDS;
     const crypt = await amd.view(run.cryptId);
-    const group = await openSceneGroup(crypt, "Map and grid");
+    const group = await openSceneGroup(crypt, "Map image");
     const phaseCount = () => dmSocket.state!.scenes[run.cryptId]?.phases?.length ?? 1;
     const start = phaseCount();
     const add = group.getByRole("button", { name: "Add a phase", exact: true });
@@ -805,7 +805,7 @@ describe("animated maps", { concurrency: false }, () => {
 
   test("am-11. Use the still only drops the crypt's video in one Setup step and Undo brings it back, and the Library shows the video as a film strip that plays in its viewer while the board lets go", async () => {
     const crypt = await amd.view(run.cryptId);
-    const group = await openSceneGroup(crypt, "Map and grid");
+    const group = await openSceneGroup(crypt, "Map image");
     const before = dmSocket.state!.scenes[run.cryptId]!.map!;
     assert.ok(before.video, "the crypt starts animated");
     await group.getByRole("button", { name: "Use the still only", exact: true }).click();
@@ -1024,7 +1024,7 @@ describe("animated maps", { concurrency: false }, () => {
     await remove.waitFor();
     return movedFrom(before, after, `${at}: Remove's question`);
   };
-  const mapImageRow = (group: Locator) => group.locator("[data-setting-row]").filter({ has: group.page().getByText("Map image", { exact: true }) }).first();
+  const mapImageRow = (group: Locator) => group.getByRole("group", { name: "Map image", exact: true });
 
   const HERE = ["Replace map image…", "Use the still only", "Remove map image"];
   const ASKED = ["Replace map image…", "Use the still only", "Choose the image", "Paste an image", "Cancel", "Remove map image"];
@@ -1039,7 +1039,7 @@ describe("animated maps", { concurrency: false }, () => {
     const watch = new ConsoleWatch("pe1 phone");
     try {
       // The computer: the crypt, where the players are not.
-      let group = await openSceneGroup(await amd.view(run.cryptId), "Map and grid");
+      let group = await openSceneGroup(await amd.view(run.cryptId), "Map image");
       let row = mapImageRow(group);
       await row.getByRole("button", { name: "Use the still only", exact: true }).waitFor();
       await row.scrollIntoViewIfNeeded();
@@ -1047,7 +1047,7 @@ describe("animated maps", { concurrency: false }, () => {
       await shots.take(dm, "pe1-1-map-image-elsewhere");
       lines.push(...(await askRemove(row, "computer, players elsewhere", dm)));
       // The players' scene: the ask, then its answers once asked.
-      group = await openSceneGroup(await amd.view(run.sceneId), "Map and grid");
+      group = await openSceneGroup(await amd.view(run.sceneId), "Map image");
       row = mapImageRow(group);
       await row.getByRole("button", { name: "Use the still only", exact: true }).waitFor();
       await row.scrollIntoViewIfNeeded();
@@ -1083,7 +1083,7 @@ describe("animated maps", { concurrency: false }, () => {
         // A phone may put the sheet away to show the scene, so it is found again.
         const field = (await scenes()).getByRole("textbox", { name: "Scene name" }).last();
         await waitFor(`${name}'s settings on the phone`, async () => ((await field.inputValue({ timeout: 1_000 }).catch(() => "")) === name ? true : null));
-        const map = mapImageRow(await openSceneGroup(await scenes(), "Map and grid"));
+        const map = mapImageRow(await openSceneGroup(await scenes(), "Map image"));
         await map.getByRole("button", { name: "Use the still only", exact: true }).waitFor();
         await map.scrollIntoViewIfNeeded();
         return map;
@@ -1570,7 +1570,7 @@ describe("animated maps", { concurrency: false }, () => {
     });
     assert.equal(rotation, 90, "the map layer turns the video's frame");
     const scenes = await amr.view(scene.id);
-    const group = await openSceneGroup(scenes, "Map and grid");
+    const group = await openSceneGroup(scenes, "Map image");
     await group.getByText("A 360 × 640 px video, 0:02, looping. Its first frame is the still.", { exact: true }).waitFor();
     await shots.take(adm, "amr-1-map-image-row");
 

@@ -3,6 +3,7 @@ import { chromeZoom, smallUi } from "../features/device/layout.ts";
 import { useUiScale } from "../features/device/settings.ts";
 import { theme } from "../lib/theme.ts";
 import { useTypedText } from "../state/reloadHold.ts";
+import { useFoldMark } from "./foldMark.ts";
 import { useHeld } from "./Held.tsx";
 import { StandContext } from "./kinds/stand.ts";
 
@@ -144,6 +145,7 @@ export function Field(
 ) {
   const { label, hint, error, trailing, wrapTrailing, style, search, typedOver, ...rest } = props;
   useTypedText(typedOver === undefined ? null : String(props.value ?? ""), typedOver ?? "");
+  useFoldMark(error || null);
   const id = useId();
   const hintId = `${id}-hint`;
   const disabled = useHeld(props.disabled);
@@ -293,6 +295,7 @@ export function Card(props: { title?: string; titleRef?: Ref<HTMLHeadingElement>
 }
 
 export function ErrorText(props: { children: ReactNode }) {
+  useFoldMark(typeof props.children === "string" && props.children !== "" ? props.children : null);
   if (!props.children) return null;
   return (
     <p role="alert" style={{ margin: 0, color: theme.color.dangerText, fontSize: theme.font.body14 }}>

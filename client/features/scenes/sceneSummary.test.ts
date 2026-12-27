@@ -29,13 +29,23 @@ describe("sceneGroupSummary", () => {
     assert.equal(sceneGroupSummary(scene("s", { fogEnabled: true, vision: { on: true, light: "dark", perPlayer: true }, weather: { kind: "rain", heavy: true } }), "players"), "Explore · Per player");
   });
 
-  test("Map and grid: whether there is an image, then the grid's shape, with its pixels on an image", () => {
-    const map = { assetId: "a", widthPx: 1000, heightPx: 700, cellPx: 50, originPx: { x: 0, y: 0 } };
-    assert.equal(sceneGroupSummary(scene("s"), "map"), "No map image · Squares");
-    assert.equal(sceneGroupSummary(scene("s", { map }), "map"), "Map image · Squares, 50 px");
-    assert.equal(sceneGroupSummary(scene("s", { map, gridShape: "hexRows" }), "map"), "Map image · Hex rows, 50 px");
-    assert.equal(sceneGroupSummary(scene("s", { map: { ...map, cellPx: 70.5 }, gridShape: "hexColumns" }), "map"), "Map image · Hex columns, 70.50 px");
-    assert.equal(sceneGroupSummary(scene("s", { gridShape: "hexColumns" }), "map"), "No map image · Hex columns");
+  const map = { assetId: "a", widthPx: 1000, heightPx: 700, cellPx: 50, originPx: { x: 0, y: 0 } };
+
+  test("Map image: the image's size, with how many phases it has where there are several, or that there is none", () => {
+    const phase = (id: string) => ({ id, name: id, assetId: id, widthPx: 1000, heightPx: 700 });
+    assert.equal(sceneGroupSummary(scene("s"), "map"), "No map image");
+    assert.equal(sceneGroupSummary(scene("s", { map }), "map"), "1000 × 700 px");
+    assert.equal(sceneGroupSummary(scene("s", { map, phases: [phase("day")] }), "map"), "1000 × 700 px");
+    assert.equal(sceneGroupSummary(scene("s", { map, phases: [phase("day"), phase("night")] }), "map"), "1000 × 700 px · 2 phases");
+  });
+
+  test("Grid: its shape, with its pixels on an image, and that its lines are off", () => {
+    const { grid } = scene("s");
+    assert.equal(sceneGroupSummary(scene("s"), "grid"), "Squares");
+    assert.equal(sceneGroupSummary(scene("s", { map }), "grid"), "Squares, 50 px");
+    assert.equal(sceneGroupSummary(scene("s", { map, gridShape: "hexRows" }), "grid"), "Hex rows, 50 px");
+    assert.equal(sceneGroupSummary(scene("s", { map: { ...map, cellPx: 70.5 }, gridShape: "hexColumns" }), "grid"), "Hex columns, 70.50 px");
+    assert.equal(sceneGroupSummary(scene("s", { map, grid: { ...grid, show: false } }), "grid"), "Squares, 50 px · Lines off");
   });
 
   test("Walls and movement: whether walls block players' moves", () => {

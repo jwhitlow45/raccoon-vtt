@@ -1852,7 +1852,7 @@ async function lagoonScene(): Promise<{ sceneId: string; videoId: string }> {
 
 /**
  * am-a: animated maps' screens (docs/design/design-v1-animated-maps.md 8 and
- * 12): the lagoon's Map and grid group folded and open, with its
+ * 12): the lagoon's Map image group folded and open, with its
  * device line and Use the still only, a video's upload step on the busy
  * button, the still pick when this device cannot read the first frame,
  * This device's Animated maps row, and the Library's film strip tile and
@@ -1865,12 +1865,12 @@ async function animatedMapScreens(sweep: Sweep, page: Page): Promise<void> {
     await escapeAll(page);
     const panel = await openPanelOf(page, "Scenes");
     await viewScene(panel, sceneId);
-    const fold = sceneGroupFold(panel, "Map and grid");
+    const fold = sceneGroupFold(panel, "Map image");
     if ((await fold.getAttribute("aria-expanded")) === "true") await fold.click();
     await fold.scrollIntoViewIfNeeded();
-    await sweep.measure(page, "animmap-map-group-folded", sceneGroup(panel, "Map and grid").locator("xpath=./div[1]"));
-    const group = await openSceneGroup(panel, "Map and grid");
-    const row = group.locator("[data-setting-row]").filter({ has: page.getByText("Map image", { exact: true }) }).first();
+    await sweep.measure(page, "animmap-map-group-folded", sceneGroup(panel, "Map image").locator("xpath=./div[1]"));
+    const group = await openSceneGroup(panel, "Map image");
+    const row = group.getByRole("group", { name: "Map image", exact: true });
     await group.getByRole("button", { name: "Use the still only", exact: true }).waitFor();
     await row.scrollIntoViewIfNeeded();
     await sweep.measure(page, "animmap-map-image-row", row);
@@ -9204,7 +9204,7 @@ export function sceneSettingsTests(): void {
           await ops.send({ t: "scene.update", sceneId: run.sceneId, patch: { sound: null } });
         }
         // The players are on this scene, so its map image asks first, with the first map's fog choice.
-        const map = sceneGroup(panel, "Map and grid");
+        const map = sceneGroup(panel, "Map image");
         await map.getByRole("button", { name: "Add a map image…" }).click();
         await map.getByText(/^The players are on this scene\./).waitFor();
         await map.scrollIntoViewIfNeeded();
@@ -9320,7 +9320,7 @@ export function sceneSettingsTests(): void {
         const panel = await openDmPanel(page, "Scenes");
         await viewScene(panel, hexCrypt);
         for (const group of SCENE_GROUP_NAMES) await openSceneGroup(panel, group);
-        const map = sceneGroup(panel, "Map and grid");
+        const map = sceneGroup(panel, "Grid");
         await map.getByRole("radiogroup", { name: "Grid shape", exact: true }).scrollIntoViewIfNeeded();
         await sweep.measure(page, "scene-settings-hex", map);
         await sweep.measure(page, "scene-size-hex", sceneGroup(panel, "Size and view"));

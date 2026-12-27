@@ -455,7 +455,7 @@ describe("fe-newscene: New scene's page", { timeout: 900_000 }, () => {
     };
     await openSideTab(dm, "Scenes");
     const panel = dm.getByRole("tabpanel", { name: sideTabName("Scenes") });
-    const group = await openSceneGroup(panel, "Map and grid");
+    const group = await openSceneGroup(panel, "Map image");
     await dm.route(MAP_UPLOAD, hold);
     try {
       await group.getByRole("button", { name: "Replace map image", exact: true }).setInputFiles(file);
@@ -499,7 +499,7 @@ describe("fe-newscene: New scene's page", { timeout: 900_000 }, () => {
     };
     await openSideTab(dm, "Scenes");
     const panel = dm.getByRole("tabpanel", { name: sideTabName("Scenes") });
-    const group = await openSceneGroup(panel, "Map and grid");
+    const group = await openSceneGroup(panel, "Map image");
     // The browser logs the answer that this test gives the upload.
     dmConsole.allow.push(/status of 422 .*kind=map/);
     await dm.route(MAP_UPLOAD, refuse);
