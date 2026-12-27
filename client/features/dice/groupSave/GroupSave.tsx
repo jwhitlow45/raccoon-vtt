@@ -1299,6 +1299,7 @@ function GroupRow(props: {
   const slipSaysIt = outcome.summary !== undefined && (s.amount === undefined || outcome.damage !== undefined);
   const offersAsk = !setup && !frozen && !s.gone && outcome.away === null && s.way === "ask" && (unrolled || props.reopened === true && s.mark !== "skip");
   if (offersAsk && !props.askable) details.push(ASK_REFUSED);
+  const rollsAgain = !setup && !frozen && !s.gone && outcome.away === null && (s.status === "notRolled" || s.status === "unknown" || props.reopened === true && s.way === "server" && s.mark !== "skip");
   details.push(...words.notes.filter((note) => !slipSaysIt || note !== outcome.words));
   if (s.amount !== undefined && outcome.damage && outcome.computed !== null) details.push(`Typed override, worked out ${outcome.computed}`);
   // The control shows the DM's own mark alone: a computed pass or fail is the verdict beside the total, which a DC change judges again.
@@ -1357,7 +1358,7 @@ function GroupRow(props: {
         <RowDamageField name={row.name} value={s.amount} computed={outcome.computed} summary={outcome.summary} onChange={(value) => props.onChange(setAmount(page, row.holder, value))} />
       ) : null}
       {/* A bonus typed for the server's roll is the DM's pick of it, so the field stays while it is empty between two numbers. */}
-      {(rolls || unrolled && !frozen) && s.way === "server" && row.bonus === null && !props.loading ? <RowBonusField name={row.name} value={s.typedBonus} onChange={(typedBonus) => props.onChange(withState(pickWay(page, row, "server"), row.holder, { typedBonus }))} /> : null}
+      {(rolls || unrolled && !frozen || rollsAgain) && s.way === "server" && row.bonus === null && !props.loading ? <RowBonusField name={row.name} value={s.typedBonus} onChange={(typedBonus) => props.onChange(withState(pickWay(page, row, "server"), row.holder, { typedBonus }))} /> : null}
       {setup ? null : (
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(1) }}>
           <RollResultLine text={text} suffix={effective ? `, ${effective}` : ""} style={{ fontSize: theme.font.small, color: theme.color.textMuted }} />
@@ -1396,7 +1397,7 @@ function GroupRow(props: {
             <GroupRollButton source={props.source} name={`${row.name}'s roll`} capability={{ d20: true, visibility: "selectable" }} valid={() => !frozen && unrolled} busy={page.rolls.some(roll => roll.state === "sending" && roll.holders.includes(row.holder))} disabled={props.blocked !== null || rowBonus(row, s) === null} title={props.blocked ?? undefined} onRoll={props.onRoll}>
               {row.bonus !== null ? `Roll ${signedText(row.bonus)}` : s.typedBonus !== undefined ? `Roll ${d20Text(s.typedBonus)}` : "Roll d20"}
             </GroupRollButton>
-          ) : s.status === "notRolled" || s.status === "unknown" || props.reopened && s.way === "server" && !s.gone && s.mark !== "skip" ? (
+          ) : rollsAgain ? (
             <GroupRollButton source={props.source} name={`${row.name}'s roll`} capability={{ d20: true, visibility: "selectable" }} valid={() => !frozen && !s.gone && (props.reopened || s.status === "notRolled" || s.status === "unknown") === true} busy={page.rolls.some(roll => roll.state === "sending" && roll.holders.includes(row.holder))} disabled={props.blocked !== null || rowBonus(row, s) === null} title={props.blocked ?? undefined} onRoll={props.onRollAgain}>
               {props.reopened || s.status === "unknown" ? "Roll again" : "Roll them"}
             </GroupRollButton>
