@@ -126,7 +126,7 @@ function FilterSheet(props: {
       footer={
         <ActionRow
           leave={<Leave onClick={onClose}>Done</Leave>}
-          away={
+          act={
             <Act onClick={() => onChange(NO_FILTERS)} disabled={!any}>
               Clear filters
             </Act>
