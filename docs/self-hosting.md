@@ -805,12 +805,13 @@ newest first.
   clean stop an older build at the same room format opens every room this
   version saved, as [Going back to an older
   build](#going-back-to-an-older-build) says for the change format. It makes
-  no use of the new marks and sends them to no player. After a crash or a
-  forced stop, an older build serves a room with changes at format 77 after its
-  last snapshot read-only, as it stood before the first of them. Going back
-  then needs the backup taken just before the update. An older build refuses to
-  import an export from this version whose Log holds undone damage or a
-  concentration save asked since the update.
+  no use of the new marks and sends them to no player. It counts their size, so
+  a player's oldest lines can move behind **Show older** a little sooner. After
+  a crash or a forced stop, an older build serves a room with changes at format
+  77 after its last snapshot read-only, as it stood before the first of them.
+  Going back then needs the backup taken just before the update. An older build
+  refuses to import an export from this version whose Log holds undone damage
+  or a concentration save asked since the update.
 - **Two people changing one text**: change format 76, room format unchanged. A
   page now says which text or list a save was made from, and the room refuses a
   save made from an older one, so no save replaces somebody else's words.
