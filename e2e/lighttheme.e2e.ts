@@ -1054,6 +1054,8 @@ async function sweepRoom(page: Page, size: { width: number; height: number }, sc
   const members = await openPanel(page, "Menu");
   if (await back.isVisible()) await back.click();
   await members.getByRole("button", { name: /^Members/ }).click();
+  await foldLine(members, "DM devices").waitFor();
+  await unfoldAll(members);
   await sweep("Members", members);
   await shots.take(page, `lt-3-${kind}-${scheme}-members`);
   const device = await openThisDevice(page);

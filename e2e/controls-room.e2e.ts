@@ -110,9 +110,11 @@ async function openSheet(title: "DM" | "Menu"): Promise<Locator> {
   return sheet;
 }
 
+/** Members with each of its access tools open. */
 async function openMembers(): Promise<Locator> {
   const sheet = await openSheet("Menu");
   await sheet.getByRole("button", { name: /^Members/ }).tap();
+  for (const fold of ["Player link", "Player password", "DM devices", "DM link", "Delete this room"]) await openGroup(sheet, fold);
   await sheet.getByRole("list", { name: "DM devices" }).waitFor();
   return sheet;
 }
@@ -590,7 +592,7 @@ describe("the room's screens in the new controls", { timeout: 900_000 }, () => {
   });
 });
 
-/** The part Members ends with, whose right edge is where its rows end. */
+/** The line of the part Members ends with, whose right edge is where its rows end. */
 function lastPart(sheet: Locator): Locator {
   return sheet.locator('[data-search="menu.members.delete"]');
 }

@@ -8533,7 +8533,7 @@ async function displayChipScreen(sweep: Sweep, scale: number): Promise<void> {
 }
 
 /** The fold stores of the surfaces that fold (client/lib/folds.ts), cleared so each size starts as a device that never tapped one. */
-const FOLD_KEYS = ["rvtt.soundFolds", "rvtt.dmPanelFolds", "rvtt.thisDeviceFolds", "rvtt.sceneSettingsFolds", "rvtt.featureFolds", "rvtt.roomSettingsFolds"];
+const FOLD_KEYS = ["rvtt.soundFolds", "rvtt.dmPanelFolds", "rvtt.thisDeviceFolds", "rvtt.sceneSettingsFolds", "rvtt.featureFolds", "rvtt.roomSettingsFolds", "rvtt.membersFolds"];
 
 async function forgetFolds(page: Page): Promise<void> {
   if (!page.url().startsWith(server.origin)) return;
@@ -9126,7 +9126,7 @@ export function sceneSettingsTests(): void {
     return rows !== null && Number(rows[1]) > Number(rows[2]);
   };
 
-  test(`ms2-a. the scene settings page as it opens, every group folded and every group open, the map image's question, a map scene's phases with one in edit, Room settings, This device's Map detail and Show a handout, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px (docs/design/design-v1-map-discovery.md 8.4 and 9)`, async () => {
+  test(`ms2-a. the scene settings page as it opens, every group folded and every group open, the map image's question, a map scene's phases with one in edit, Room settings, Members, This device's Map detail and Show a handout, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px (docs/design/design-v1-map-discovery.md 8.4 and 9)`, async () => {
     await newDmSession();
     const crypt = await cryptScene();
     const lines: string[] = [];
@@ -9233,6 +9233,13 @@ export function sceneSettingsTests(): void {
         await sweep.measure(page, "room-settings", menu);
         await unfoldAll(menu);
         await sweep.measure(page, "room-settings-open", menu);
+        await back.click();
+        // Members as it opens and with each of the DM's access tools open.
+        await menu.getByRole("button", { name: /^Members/ }).click();
+        await foldLine(menu, "Delete this room").waitFor();
+        await sweep.measure(page, "members", menu);
+        for (const fold of ["Player link", "Player password", "DM devices", "DM link", "Delete this room"]) await openGroup(menu, fold);
+        await sweep.measure(page, "members-open", menu);
         await back.click();
         await menu.getByRole("button", { name: /^This device/ }).click();
         // Map: the images, animated maps and the weather (docs/design/design-v1-weather.md 12), each with its still reason's help under it.

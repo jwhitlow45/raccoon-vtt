@@ -860,6 +860,7 @@ describe("raccoon-vtt table display run", { timeout: 180_000 }, () => {
   test("8. changing the player password warns that it signs the display out, and does", async () => {
     await openSideTab(dm, "Menu");
     await dm.getByRole("button", { name: /^Members/ }).click();
+    await openGroup(dm, "Player password");
     await dm.getByText(/signs every player and table display out/).waitFor();
     await dm.getByRole("button", { name: "Change the password…", exact: true }).click();
     await dm.getByText(/Table displays are signed out too and need a new code/).waitFor();

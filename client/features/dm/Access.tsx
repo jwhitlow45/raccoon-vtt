@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { personName } from "#shared/logText.ts";
 import { generatePassphrase } from "#shared/passphrase.ts";
 import { ErrorText } from "../../components/Field.tsx";
-import { aboutOf, Act, ActionRow, Acts, FillIn, Fold, Leave, Line, Main, Part, Remove, RemoveStep, Together, Type } from "../../components/kinds/index.ts";
+import { useFoldMark } from "../../components/foldMark.ts";
+import { KeptFold } from "../../components/KeptFold.tsx";
+import { aboutOf, Act, ActionRow, Acts, FillIn, Leave, Line, Main, Part, Remove, RemoveStep, Together, Type } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
 import { Notice } from "../../components/Notice.tsx";
 import { Help } from "../../components/Panel.tsx";
@@ -12,6 +14,7 @@ import { lineAbove } from "../../components/Row.tsx";
 import { Tag } from "../../components/Tag.tsx";
 import { useAsked } from "../../components/useArmed.ts";
 import { api, ApiError, type DmDevice, type DmInviteState } from "../../lib/api.ts";
+import { membersFoldsSlot, useFolds } from "../../lib/folds.ts";
 import { forgetRoom, setHomeNotice } from "../../lib/knownRooms.ts";
 import { navigate } from "../../lib/navigation.ts";
 import { useUnsavedInput, useUnsavedSince } from "../../lib/sheetSwipe.ts";
@@ -22,6 +25,7 @@ import { ConfirmAction, SecretLink } from "./controls.tsx";
 import { ASK_ONLY_LINK_NOTE, useJoinMode } from "./JoinRequests.tsx";
 import { absoluteLink, deviceSeenText, inviteCountdown, inviteUsed, passwordProblem, signOutNames, weakPasswordText } from "./invite.ts";
 import { PlayerLinkShare } from "./PlayerLinkShare.tsx";
+import { devicesSummary } from "./summaries.ts";
 import { createPlayerLinkLoader, type LinkState } from "./playerLinkLoader.ts";
 
 /**
@@ -126,7 +130,7 @@ export function MemberActions(props: { memberId: string; name: string; kind: "dm
   );
   const asked = asking ? deeds[asking] : null;
   return (
-    <div ref={box} style={{ display: "grid", gap: theme.space(2), padding: `0 ${theme.space(3)}px ${theme.space(2)}px` }}>
+    <div ref={box} style={{ display: "grid", gap: theme.space(2), paddingBottom: theme.space(2) }}>
       {props.open ? (
         <div id={props.id} role="group" aria-label={`Manage ${name}`} {...question.around}>
           <Together>
@@ -174,12 +178,13 @@ export function MemberActions(props: { memberId: string; name: string; kind: "dm
  * the DM means to show it.
  *
  * Its button is plain on the Members page and in the DM panel alike, since
- * neither is there for the link alone. With `fold` it is the DM panel's
- * Player link, which folds (docs/design/design-v1-panel-groups.md 6.2) and
- * stays mounted while folded, so a link on screen is hidden with it, not
- * fetched again.
+ * neither is there for the link alone. It folds on both
+ * (docs/design/design-v1-panel-groups.md 6.2) and stays mounted while folded,
+ * so a link on screen is hidden with it, not fetched again. `search` holds
+ * its anchors there: its line's, and the button's in the DM panel, where
+ * the search goes for it.
  */
-export function PlayerLinkSection(props: { fold?: { open: boolean; onToggle(): void } }) {
+export function PlayerLinkSection(props: { fold: { open: boolean; onToggle(): void }; search: { line: string; show?: string } }) {
   const roomId = useRoomView((s) => s.roomId);
   const accessVersion = useRoomView((s) => s.accessVersion);
   const askOnly = useJoinMode() === "ask_only";
@@ -194,8 +199,8 @@ export function PlayerLinkSection(props: { fold?: { open: boolean; onToggle(): v
     if (accessVersion !== openedAt.current) loader.accessChanged();
   }, [accessVersion, loader]);
 
-  const body = (
-    <>
+  return (
+    <KeptFold title="Player link" {...props.fold} search={props.search.line}>
       <Help>
         Players join with this link or its QR code, without typing anything. It carries the player password, so share
         it only with your group.
@@ -214,38 +219,35 @@ export function PlayerLinkSection(props: { fold?: { open: boolean; onToggle(): v
         </Notice>
       ) : (
         <Line>
-          <Act search={props.fold ? "dm.link.show" : undefined} busy={state.kind === "loading"} busyWords="Loading" onClick={() => void loader.show()}>
+          <Act search={props.search.show} busy={state.kind === "loading"} busyWords="Loading" onClick={() => void loader.show()}>
             Show the player link
           </Act>
         </Line>
       )}
       {askOnly ? <Help>{ASK_ONLY_LINK_NOTE}</Help> : null}
       {state.kind === "error" ? <ErrorText>{state.message}</ErrorText> : null}
-    </>
-  );
-  return props.fold ? (
-    <Fold title="Player link" {...props.fold} keep search="dm.link">
-      {body}
-    </Fold>
-  ) : (
-    <Part search="menu.members.player-link" title="Player link">{body}</Part>
+    </KeptFold>
   );
 }
 
 export function PlayerPassword() {
   const roomId = useRoomView((s) => s.roomId);
+  const fold = useFolds(membersFoldsSlot);
   const [password, setPassword] = useState(() => generatePassphrase());
+  // What stands in the field with nothing typed: a suggestion, or the password a change just set.
+  const [given, setGiven] = useState(password);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [changed, setChanged] = useState<string | null>(null);
   // Only Change sends it, so a sheet's swipe springs back once a password is typed over the suggestion. A new suggestion, or a change that went through, is the new start (docs/design/design-v1-sheet-swipe.md 4.5).
   const restart = useUnsavedSince(password, !busy);
   const problem = password.length > 0 ? passwordProblem(password) : "Enter a password.";
+  const waits = busy ? "Changing the password" : password !== given ? "Typed password not in use" : changed ? "Changed. The new player link is here." : null;
   return (
     <>
       {/* Remounted after a change, so a link shown before it is not left on screen. */}
-      <PlayerLinkSection key={changed ?? ""} />
-      <Part search="menu.members.password" title="Player password">
+      <PlayerLinkSection key={changed ?? ""} fold={fold("link")} search={{ line: "menu.members.player-link" }} />
+      <KeptFold title="Player password" {...fold("password")} search="menu.members.password" waits={waits}>
         <Help>
           Players join with this password, or with a player link that carries it. Changing it signs every player and
           table display out at once and stops old player links, so use it to keep a kicked player out. DM devices stay
@@ -272,6 +274,7 @@ export function PlayerPassword() {
               onClick={() => {
                 const next = generatePassphrase();
                 setPassword(next);
+                setGiven(next);
                 restart(next);
               }}
             >
@@ -295,6 +298,7 @@ export function PlayerPassword() {
             try {
               await api.changePassword(roomId, password);
               setChanged(password);
+              setGiven(password);
               restart(password);
             } catch (err) {
               setError(errorText(err));
@@ -310,7 +314,7 @@ export function PlayerPassword() {
           </>
         ) : null}
         <ErrorText>{error}</ErrorText>
-      </Part>
+      </KeptFold>
     </>
   );
 }
@@ -331,6 +335,7 @@ function InviteCard(props: { link: string; expiresAt: string; used: boolean; min
   const countdown = useCountdown(props.expiresAt);
   const origin = useShareOrigin();
   const url = absoluteLink(props.link, origin);
+  useFoldMark(props.used ? "Invite used" : countdown.expired ? "Invite expired" : "Invite waiting");
   return (
     <div style={{ padding: theme.space(3), borderRadius: theme.radius.md, border: `${theme.line.border}px solid ${theme.color.border}`, background: theme.color.bg, minWidth: 0 }}>
       {props.used ? (
@@ -397,8 +402,9 @@ export function DmDevices() {
   const [working, setWorking] = useState<ReadonlySet<string>>(new Set());
   const asked = useRef(new Set<string>());
   const last = useRef<Promise<void>>(Promise.resolve());
-  /** Why a press came to nothing. It stays through the loads that another device's changes start, until the next press. */
-  const [refused, setRefused] = useState<string | null>(null);
+  /** Why a press came to nothing, said where it was made. It stays through the loads that another device's changes start, until the next press. */
+  const [refused, setRefused] = useState<{ what: string; why: string } | null>(null);
+  const fold = useFolds(membersFoldsSlot);
   const [refreshing, setRefreshing] = useState(false);
   const [invite, setInvite] = useState<{ link: string; expiresAt: string } | null>(null);
   // The path, joined to the share origin on each render, so a new network address reaches a link already shown.
@@ -446,7 +452,7 @@ export function DmDevices() {
       try {
         await fn();
       } catch (err) {
-        setRefused(errorText(err));
+        setRefused({ what, why: errorText(err) });
       } finally {
         asked.current.delete(what);
         mark();
@@ -462,10 +468,12 @@ export function DmDevices() {
 
   const ownerName = (id: string) => (members?.[id] ? personName(members, id) : undefined);
   const signOut = signOutNames(devices ?? [], ownerName);
+  const linkRefused = refused?.what === "replace" ? refused.why : null;
 
   return (
     <>
-      <Part search="menu.members.dm-devices" title="DM devices" about="Every device signed in as a DM in this room, and every table display. Sign out any you do not recognize.">
+      <KeptFold title="DM devices" {...fold("devices")} search="menu.members.dm-devices" value={devicesSummary(devices)}>
+        <Help>Every device signed in as a DM in this room, and every table display. Sign out any you do not recognize.</Help>
         {devices === null && !error ? <Loading text="Loading the devices…" /> : null}
         {devices?.length === 0 ? <Help>No DM devices.</Help> : null}
         {devices && devices.length > 0 ? (
@@ -534,9 +542,9 @@ export function DmDevices() {
             }}
           />
         ) : null}
-        <ErrorText>{refused ?? error}</ErrorText>
-      </Part>
-      <Part search="menu.members.dm-link" title="DM link">
+        <ErrorText>{(linkRefused === null ? refused?.why : undefined) ?? error}</ErrorText>
+      </KeptFold>
+      <KeptFold title="DM link" {...fold("dmLink")} search="menu.members.dm-link" waits={newLink ? "New link not saved yet" : working.has("replace") ? "Replacing the DM link" : null}>
         {newLink ? (
           <>
             <Notice tone="warning" role="status">
@@ -575,13 +583,15 @@ export function DmDevices() {
             </Help>
           </ConfirmAction>
         )}
-      </Part>
+        <ErrorText>{linkRefused}</ErrorText>
+      </KeptFold>
     </>
   );
 }
 
 export function DeleteRoom() {
   const roomId = useRoomView((s) => s.roomId);
+  const fold = useFolds(membersFoldsSlot);
   const metaName = useRoomView((s) => s.view?.meta.name ?? "");
   // The server confirms against the name stored with the room, which can
   // differ from the name in the top bar after a rename.
@@ -604,7 +614,8 @@ export function DeleteRoom() {
   const name = storedName ?? metaName;
   const matches = typed.trim() !== "" && typed.trim() === name.trim();
   return (
-    <Part search="menu.members.delete" title="Delete this room" about="Deletes the room for everyone: every scene, token, character, the log and every image. It cannot be undone. Download a backup first if you might want it back.">
+    <KeptFold title="Delete this room" {...fold("delete")} search="menu.members.delete" waits={busy ? "Deleting the room" : typed.trim() !== "" ? "Room name typed, not deleted" : null}>
+      <Help>Deletes the room for everyone: every scene, token, character, the log and every image. It cannot be undone. Download a backup first if you might want it back.</Help>
       <Type
         label={`Type the room name, ${name}, to confirm`}
         search="menu.members.delete.name"
@@ -638,6 +649,6 @@ export function DeleteRoom() {
         }}
       />
       <ErrorText>{error}</ErrorText>
-    </Part>
+    </KeptFold>
   );
 }

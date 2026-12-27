@@ -841,6 +841,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     // A blurred text draft: a player password typed over the suggestion. A new suggestion is a new start.
     sheet = await openPanel(dm, "Menu");
     await sheet.getByRole("button", { name: /^Members/ }).click();
+    await openGroup(sheet, "Player password");
     const password = sheet.getByLabel("New player password");
     await password.waitFor();
     await password.fill("a password typed here");

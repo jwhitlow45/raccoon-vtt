@@ -110,7 +110,7 @@ import { useTurnAlerts } from "../features/turnAlerts/useTurnAlerts.ts";
 import type { Insets } from "../lib/camera.ts";
 import { isCoarsePointer } from "../lib/device.ts";
 import { fullscreenSupported } from "../lib/fullscreen.ts";
-import { dmPanelFoldsSlot, featuresFoldsSlot, panelIsOpen, roomSettingsFoldsSlot, scenesFoldsSlot, soundFoldsSlot, thisDeviceFoldsSlot, useEndRevealsOnClose } from "../lib/folds.ts";
+import { dmPanelFoldsSlot, featuresFoldsSlot, membersFoldsSlot, panelIsOpen, roomSettingsFoldsSlot, scenesFoldsSlot, soundFoldsSlot, thisDeviceFoldsSlot, useEndRevealsOnClose } from "../lib/folds.ts";
 import { initiativeFoldsSlot } from "../features/encounter/folds.ts";
 import { HiddenHere, useFeatureChoicesHere, useHiddenGuard, useHiddenHere, useModule, type HiddenPart } from "../features/modules/Gate.tsx";
 import { partMark } from "../features/modules/gate.ts";
@@ -681,6 +681,7 @@ function RoomPage() {
   useEndRevealsOnClose("menu", thisDeviceFoldsSlot, wide);
   useEndRevealsOnClose("menu", featuresFoldsSlot, wide);
   useEndRevealsOnClose("menu", roomSettingsFoldsSlot, wide);
+  useEndRevealsOnClose("menu", membersFoldsSlot, wide);
   useEndRevealsOnClose(SOUND_PANEL, soundFoldsSlot, wide);
   useEndRevealsOnClose("tracker", initiativeFoldsSlot, wide);
   const creatureFolds = scope.get(panelFoldsSlot);

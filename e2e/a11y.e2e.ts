@@ -597,7 +597,7 @@ async function sweepRoom(page: Page, role: "dm" | "player", size: Size): Promise
   }, reset);
 
   // The Menu's pages.
-  await surface(page, at("Members"), () => menuPage(page, "Members", phone), reset);
+  await surface(page, at("Members"), async () => unfoldAll(await menuPage(page, "Members", phone), phone), reset);
   if (role === "dm")
     await surface(
       page,

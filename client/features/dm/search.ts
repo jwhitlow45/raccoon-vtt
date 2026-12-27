@@ -17,8 +17,8 @@ const PREVIEW = inside(DM, "Preview", "check");
 const LINK = inside(DM, "Player link", "link");
 const DISPLAY = inside(DM, "Table display", "display");
 
-/** A group's own place: the panel with the group's fold, read as the panel's. */
-const at = (group: Place): Place => ({ ...group, where: DM.where });
+/** A group's own place: the panel or page with the group's fold, read as the page's. */
+const at = (group: Place, of: Place = DM): Place => ({ ...group, where: of.where });
 
 /** Party sight shows on a scene with party vision only (vision/PartySightToggle.tsx). */
 function sightShown(ctx: SearchContext): boolean {
@@ -39,23 +39,24 @@ export const DM_PANEL_ENTRIES: readonly CatalogEntry[] = [
 
 const MEMBERS: Place = { panel: "menu", page: "members", where: "Menu · Members", icon: "group" };
 const JOINING = inside(MEMBERS, "Joining");
-const PASSWORD = inside(MEMBERS, "Player password");
-const DEVICES = inside(MEMBERS, "DM devices");
-const DM_LINK = inside(MEMBERS, "DM link");
-const DELETE = inside(MEMBERS, "Delete this room");
+const PLAYER_LINK = inside(MEMBERS, "Player link", "link");
+const PASSWORD = inside(MEMBERS, "Player password", "password");
+const DEVICES = inside(MEMBERS, "DM devices", "devices");
+const DM_LINK = inside(MEMBERS, "DM link", "dmLink");
+const DELETE = inside(MEMBERS, "Delete this room", "delete");
 
 export const DM_MEMBERS_ENTRIES: readonly CatalogEntry[] = [
   section(MEMBERS, "menu.members.joining", "Joining", { names: ["join requests"] }),
   setting(JOINING, "menu.members.joining.mode", "How new players join", { names: ["ask to join"] }),
-  section(MEMBERS, "menu.members.player-link", "Player link", { names: ["join link"] }),
-  section(MEMBERS, "menu.members.password", "Player password"),
+  section(at(PLAYER_LINK, MEMBERS), "menu.members.player-link", "Player link", { names: ["join link"] }),
+  section(at(PASSWORD, MEMBERS), "menu.members.password", "Player password"),
   setting(PASSWORD, "menu.members.password.new", "New player password"),
   action(PASSWORD, "menu.members.password.change", "Change the password", { names: ["sign out players"] }),
-  section(MEMBERS, "menu.members.dm-devices", "DM devices", { names: ["co-dm"] }),
+  section(at(DEVICES, MEMBERS), "menu.members.dm-devices", "DM devices", { names: ["co-dm"] }),
   action(DEVICES, "menu.members.dm-devices.add", "Add a DM device", { names: ["co-dm", "dm invite"] }),
-  section(MEMBERS, "menu.members.dm-link", "DM link"),
+  section(at(DM_LINK, MEMBERS), "menu.members.dm-link", "DM link"),
   action(DM_LINK, "menu.members.dm-link.replace", "Replace the DM link"),
-  section(MEMBERS, "menu.members.delete", "Delete this room", { names: ["delete room"] }),
+  section(at(DELETE, MEMBERS), "menu.members.delete", "Delete this room", { names: ["delete room"] }),
   // The name typed is the delete's own first step, so the search only goes to the field.
   action(DELETE, "menu.members.delete.name", "Delete room", { press: false }),
 ];

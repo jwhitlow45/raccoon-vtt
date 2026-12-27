@@ -44,7 +44,7 @@ export default function DmPanel(_props: PanelProps) {
           <HandoutsSection showButton={showButton} />
           <div>
             <PreviewSection fold={fold("check")} />
-            <PlayerLinkSection fold={fold("link")} />
+            <PlayerLinkSection fold={fold("link")} search={{ line: "dm.link", show: "dm.link.show" }} />
             <Module id="tableDisplay">
               <TableDisplaySection fold={fold("display")} />
             </Module>

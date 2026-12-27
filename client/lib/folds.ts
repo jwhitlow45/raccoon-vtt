@@ -7,8 +7,8 @@ import { useRoomView } from "../state/view.ts";
 import { theme } from "./theme.ts";
 
 /*
- * The folding sections of eight surfaces, Sound, the DM panel, Scenes, This
- * device, its Features, Room settings, an encounter and Initiative (docs/design/design-v1-panel-groups.md 6.1,
+ * The folding sections of nine surfaces, Sound, the DM panel, Scenes, This
+ * device, its Features, Room settings, Members, an encounter and Initiative (docs/design/design-v1-panel-groups.md 6.1,
  * docs/design/design-v1-sound-layout.md 4.3): which sections show
  * open, as this device last left them, with the scene settings' rule
  * (features/scenes/settingsFolds.ts) made general. One store per surface, in
@@ -282,6 +282,18 @@ export const ROOM_SETTINGS_FOLDS: FoldSurface<RoomSettingsSection> = {
   starts: () => ({ playersMoveAny: false, playersDraw: false, playersSeeOrder: false, critRule: false, turnTimerSec: false, diagonal: false, aoeCoverage: false, aoeInclusion: false, newScenePlayers: false }),
 };
 export const roomSettingsFoldsSlot = foldsSlot(ROOM_SETTINGS_FOLDS);
+
+/** Menu, Members, for a DM: the player link, the player password, the DM devices, the DM link and Delete this room. */
+export const MEMBERS_SECTIONS = ["link", "password", "devices", "dmLink", "delete"] as const;
+export type MembersSection = (typeof MEMBERS_SECTIONS)[number];
+
+/** All start folded at every width: the page is for who is here and who wants in, and these are used once a room or a few times. */
+export const MEMBERS_FOLDS: FoldSurface<MembersSection> = {
+  key: "rvtt.membersFolds",
+  sections: MEMBERS_SECTIONS,
+  starts: () => ({ link: false, password: false, devices: false, dmLink: false, delete: false }),
+};
+export const membersFoldsSlot = foldsSlot(MEMBERS_FOLDS);
 
 /** Menu, This device, Features (docs/design/design-v1-features.md 5): the five groups of parts, in the registry's order, then Always shown. */
 export const FEATURES_SECTIONS = ["characters", "tools", "maps", "panels", "visuals", "core"] as const;

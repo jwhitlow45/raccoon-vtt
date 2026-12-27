@@ -1,3 +1,4 @@
+import { openGroup } from "./helpers/groups.ts";
 import { pointerText } from "./helpers/pointerText.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import assert from "node:assert/strict";
@@ -518,6 +519,7 @@ describe("raccoon-vtt smoke run", { timeout: 300_000 }, () => {
     assert.equal(decodeURIComponent(passwordIn(await clipboard())), run.password);
 
     await dm.getByRole("button", { name: /^Members/ }).click();
+    await openGroup(dm, "Player password");
     const fresh = await dm.getByLabel("New player password").inputValue();
     await dm.getByRole("button", { name: "Change the password…", exact: true }).click();
     await pressSettled();

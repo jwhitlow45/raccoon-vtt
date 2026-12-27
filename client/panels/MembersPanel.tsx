@@ -24,7 +24,8 @@ import { memberRow } from "./memberRow.ts";
  * kick, remove and remove DM behind each row's Manage, the player
  * password, DM devices, the DM link and deleting the room (design 10.2).
  * The roster is for seeing who is here, so the actions that cannot be
- * undone wait one tap away (docs/design/design-v1-layout-hierarchy.md M7).
+ * undone wait one tap away (docs/design/design-v1-layout-hierarchy.md M7), and
+ * the access tools fold under it.
  */
 export default function MembersPanel(_props: PanelProps) {
   const members = useRoomView((s) => s.view?.members);
@@ -75,11 +76,13 @@ export default function MembersPanel(_props: PanelProps) {
                   title={
                     <>
                       {name}
-                      {own ? <span style={{ color: theme.color.textMuted, fontWeight: theme.weight.regular }}> (you)</span> : null}
+                      {/* Never a line of its own: Color goes under the name before (you) would. */}
+                      {own ? <span style={{ color: theme.color.textMuted, fontWeight: theme.weight.regular }}>{"\u00a0(you)"}</span> : null}
                     </>
                   }
                   detail={says.detail}
                   wordsFirst
+                  style={FLUSH}
                   trailing={
                     <>
                       {says.tag ? <Tag tone={isOnline ? "success" : "muted"}>{says.tag}</Tag> : null}
@@ -116,14 +119,19 @@ export default function MembersPanel(_props: PanelProps) {
       {dm ? (
         <>
           <JoiningSetting />
-          <PlayerPassword />
-          <DmDevices />
-          <DeleteRoom />
+          <div>
+            <PlayerPassword />
+            <DmDevices />
+            <DeleteRoom />
+          </div>
         </>
       ) : null}
     </Parts>
   );
 }
+
+/** A member's row has no frame, so its dot starts where the headings and the lines under it do, and its controls end where theirs end. */
+const FLUSH = { border: 0, padding: `${theme.space(2)}px 0` } as const;
 
 /**
  * Your own color, under your row (docs/design/design-v1-visual.md 4.2 and 4.3). A
@@ -162,7 +170,6 @@ function ColorPicker(props: { id: string; member: Member; others: readonly Membe
       style={{
         display: "grid",
         gap: theme.space(3),
-        margin: `0 ${theme.space(3)}px`,
         padding: theme.space(3),
         borderRadius: theme.radius.md,
         border: `${theme.line.border}px solid ${theme.color.border}`,
