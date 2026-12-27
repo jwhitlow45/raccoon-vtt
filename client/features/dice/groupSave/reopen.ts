@@ -36,15 +36,18 @@ export type SaveAuthority = {
 };
 
 /**
- * A page's source once its rows are frozen: the creatures of its rows, for
- * an area what it caught then. A trap's and a fall's keep their own, so
- * applying again settles the springing or the card an undo brought back.
+ * A page's source once its rows are frozen: the creatures of its rows. An
+ * area stays the area, with what it caught then, so its page still reaches
+ * its floors alone (chain.ts onPageScene). A trap's and a fall's keep their
+ * own, so applying again settles the springing or the card an undo brought
+ * back.
  */
 function frozenSource(page: Page): Source {
   const { source } = page;
   if (source.kind === "trap" || source.kind === "fall") return source;
-  const except = source.kind === "selection" ? source.except : undefined;
-  return { kind: "selection", tokenIds: page.rows.map(r => r.tokenId), ...(except !== undefined ? { except } : {}) };
+  const tokenIds = page.rows.map(r => r.tokenId);
+  if (source.kind === "area") return { ...source, tokenIds };
+  return { kind: "selection", tokenIds, ...(source.except !== undefined ? { except: source.except } : {}) };
 }
 
 /** The creatures the page's rows name, by holder. */

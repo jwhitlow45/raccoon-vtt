@@ -88,7 +88,7 @@ import {
   type Step as SaveStep,
 } from "./chain.ts";
 import { parseParts } from "./outcome.ts";
-import { amountsOf, applyWaits, applyWords, buildPlan, damageTo, NOTHING_TO_APPLY, openSaveState, pageBound, rowOutcome, rowWords, SETTLE_WORDS } from "./plan.ts";
+import { amountsOf, applyWaits, applyWords, buildPlan, damageTo, nobodyWords, NOTHING_TO_APPLY, openSaveState, pageBound, rowOutcome, rowWords, SETTLE_WORDS } from "./plan.ts";
 import { countWords, creatureCount, distinctCreatures, d20Of, listRows, listWay, rowBonus, type GroupTest, type HeldRow, type ListWay, type Mark, type RowBase, type RowState, type Way } from "./rows.ts";
 import { useGroupSave, useGroupSaveStore } from "./store.ts";
 import { actionFill, areaFill, casterActions } from "./fills.ts";
@@ -682,6 +682,8 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
       </div>
     ) : null;
 
+  // The page's area while it is on the map. An area deleted since its Apply has no spell or caster left to fill from.
+  const template = page.source.kind === "area" ? view.templates[page.source.templateId] : undefined;
   const outcomeSummary = `${page.outcome.damage.trim() || "No damage"}${page.outcome.damage.trim() ? `, ${page.outcome.onPass === "half" ? "half" : "none"} on a pass` : ""}${conditions.length > 0 ? `, ${conditions.map(effectName).join(", ")} on a fail` : ""}.`;
   const outcome = (
     <OutcomePanel
@@ -708,10 +710,9 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
               const current = pageRef.current;
               update({ ...current, fill: filled.fill, outcome: { ...current.outcome, damage: filled.outcome.damage ?? "", slot: filled.outcome.slot ?? slot }, damage: current.damage?.imported ? null : current.damage });
             }
-          : page.source.kind === "area" && page.outcome.slot !== undefined
+          : template && page.outcome.slot !== undefined
           ? (slot) => {
-              const template = view.templates[(page.source as { templateId: string }).templateId];
-              const filled = template ? areaFill(dice, template, slot) : null;
+              const filled = areaFill(dice, template, slot);
               // The fill holds the slot at the spell's own level or above, so the stepper never reads a slot it cannot be cast with (5.4).
               if (filled) update({ ...pageRef.current, fill: filled.fill, outcome: { ...pageRef.current.outcome, damage: filled.outcome.damage ?? "", slot: filled.outcome.slot ?? slot } });
             }
@@ -719,13 +720,14 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
       }
     />
   );
+  // Each fill sets the test too, which a reopened page keeps (TestPicker above).
   const fillFrom =
-    page.phase === "setup" && page.source.kind === "area"
-      ? casterActions(dice, view.templates[page.source.templateId] ?? {}).map((named) => (
+    page.phase === "setup" && !reopened && template
+      ? casterActions(dice, template).map((named) => (
           <FillIn
             key={named.key}
             onClick={() => {
-              const casterId = view.templates[(page.source as { templateId: string }).templateId]?.casterId;
+              const casterId = template.casterId;
               const filled = actionFill(dice, named, { key: casterId ? `t:${casterId}` : "", ...(casterId ? { tokenId: casterId } : {}) });
               if (filled) update({ ...pageRef.current, test: filled.test, dc: filled.dc, spell: filled.spell, fill: filled.fill, outcome: { ...pageRef.current.outcome, ...filled.outcome } });
             }}
@@ -756,7 +758,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   };
   // A row with one way has no dots, and leaves their room, so that every row's buttons stand under each other.
   const anyDots = rolls && rows.some((r) => r.ways.length > 1);
-  const nobody = rows.length === 0 ? "Select the creatures it hits, or place an area from it." : undefined;
+  const nobody = rows.length === 0 ? nobodyWords(page, dice) : undefined;
   const rowList = (
     <div role="group" aria-label="Creatures" style={{ display: "grid", gap: theme.space(1) }}>
       <div style={{ display: "grid", gap: theme.space(2) }}>

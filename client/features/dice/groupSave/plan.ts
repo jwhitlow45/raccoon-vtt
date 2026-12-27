@@ -8,12 +8,11 @@ import { nonnegativeDamageParts } from "#shared/rules/typedDamage.ts";
 import { damageSummary, type DamageSummaryLines } from "../damageSummaryLines.ts";
 import { creatureRolls, type DiceView } from "../creature.ts";
 import type { Page } from "./chain.ts";
-import { stateOf } from "./chain.ts";
+import { onPageScene, stateOf } from "./chain.ts";
 import { conditionSkip, damageWords, dealtTypes, parseParts, partAmounts, planTargets, rowDamage, worstCase, type OutcomeCondition, type PartAmount, type PlanRow } from "./outcome.ts";
 import { rowResult, type Mark, type RowBase } from "./rows.ts";
 import { parseDamageOverride } from "./damageInput.ts";
 import { holderOf } from "../targets.ts";
-import { sameScene } from "#shared/rules/floors.ts";
 
 /**
  * What the outcome does to each row (docs/design/design-v1-roll-options.md 5.4)
@@ -251,24 +250,6 @@ export function pageBound(page: Page, rows: readonly RowBase[]): string | null {
 }
 
 /**
- * Whether a creature is where the page applies. An area's page is on its
- * source's floor and each floor an opening joined to it as it started
- * (start.ts pageSource, docs/design/design-v1-floors.md phase 4, 9.2), where
- * the area reaches, and a creature that moved off them leaves its plan. A
- * selection holds the creatures the DM picked, which a tracker row can take
- * from several floors of one scene. A trap's and a fall card's rows are the
- * creatures it hit or that fell, fixed when it went off, so one that has
- * climbed to another floor since still takes it (FLR4INT-ASTRA-05). The
- * server takes targets on any floor, so for these only another scene drops
- * one.
- */
-function onPageScene(page: Page, token: { sceneId: string }, dice: DiceView): boolean {
-  const source = page.source;
-  if (source.kind !== "area") return sameScene(dice.view, token.sceneId, page.sceneId);
-  return token.sceneId === page.sceneId || (source.floors !== undefined && source.floors.includes(token.sceneId));
-}
-
-/**
  * The token a row reaches on the page's scene: its own, or for a fall card
  * another token of the same holder the card names, as when the row's token
  * moved to another scene and the creature's other one stayed (FLR4CARDS-ROWTOKEN).
@@ -276,12 +257,12 @@ function onPageScene(page: Page, token: { sceneId: string }, dice: DiceView): bo
  */
 function reachedBy(page: Page, row: RowBase, dice: DiceView): Token | null {
   const own = dice.view.tokens[row.tokenId];
-  if (own && holderOf(own) === row.holder && onPageScene(page, own, dice)) return own;
+  if (own && holderOf(own) === row.holder && onPageScene(page, own, dice.view)) return own;
   if (page.source.kind !== "fall") return null;
   // By id, so which of the creature's tokens the outcome names is not the order the server listed the card's in.
   for (const id of [...page.source.tokenIds].sort()) {
     const other = dice.view.tokens[id];
-    if (other && holderOf(other) === row.holder && onPageScene(page, other, dice)) return other;
+    if (other && holderOf(other) === row.holder && onPageScene(page, other, dice.view)) return other;
   }
   return null;
 }
@@ -295,6 +276,25 @@ export const OFF_FLOOR_WORDS = "Its creatures have moved off this page's floor. 
  * its own (onPageScene), so a trap is never settled with no one hit.
  */
 export const OFF_SCENE_WORDS = "Its creatures have moved to another scene. Discard this page and start it again from its source.";
+
+/** Why a page that started over from its Apply's own creatures lists none of them: they were deleted, or their tokens stand for other creatures now. */
+export const NAMED_GONE_WORDS = "Its creatures are gone. Discard this page and start it again from its source.";
+
+/**
+ * What a page with no rows says in place of its count. One that keeps the
+ * creatures its Apply named takes nobody from the map, so it never asks
+ * for a selection.
+ */
+export function nobodyWords(page: Page, dice: DiceView): string {
+  const named = page.named;
+  if (!named) return "Select the creatures it hits, or place an area from it.";
+  const { source } = page;
+  const away = source.kind === "area" && source.tokenIds?.some((id) => {
+    const token = dice.view.tokens[id];
+    return token !== undefined && named.includes(holderOf(token));
+  });
+  return away ? OFF_FLOOR_WORDS : NAMED_GONE_WORDS;
+}
 
 /**
  * Words when every row still in play has its creature where the page does
@@ -417,7 +417,7 @@ export function buildPlan(page: Page, dice: DiceView, amounts: PartAmount[] | nu
   if (namesCreatures(page)) {
     for (const id of [...page.source.tokenIds].sort()) {
       const token = dice.view.tokens[id];
-      if (token && !settled.includes(id) && settledHolders.has(holderOf(token)) && onPageScene(page, token, dice)) settled.push(id);
+      if (token && !settled.includes(id) && settledHolders.has(holderOf(token)) && onPageScene(page, token, dice.view)) settled.push(id);
     }
   }
   const targets = planTargets(rows, ids.newId);

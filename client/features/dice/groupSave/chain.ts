@@ -46,11 +46,14 @@ export type Phase = "setup" | "rolled" | "applying" | "applied";
  * `tokenIds` of a live source are its last picks (followSelection), kept in
  * the draft, so a reload, which selects nothing, shows the same rows.
  * An area's `floors` are its own and those an opening joins to it, read as
- * its page starts (start.ts pageSource), where an opening joins any.
+ * its page starts (start.ts pageSource), where an opening joins any. Its
+ * `tokenIds` are the creatures an Apply froze (reopen.ts frozenSource): the
+ * page lists those from then on, whom it catches now or not, and stays an
+ * area's, with its floors, its spell's slots and its caster's actions.
  */
 export type Source =
   | { kind: "selection"; tokenIds: string[]; live?: true; except?: string }
-  | { kind: "area"; templateId: string; floors?: string[] }
+  | { kind: "area"; templateId: string; floors?: string[]; tokenIds?: string[] }
   | { kind: "trap"; trapId: string; due: string; tokenIds: string[]; live?: true }
   | { kind: "fall"; fallId: string; tokenIds: string[] };
 
@@ -86,7 +89,7 @@ export function sourceIds(source: Source, selected: readonly string[], area?: (t
 }
 
 function sourceList(source: Source, selected: readonly string[], area?: (templateId: string) => string[]): readonly string[] {
-  if (source.kind === "area") return area ? area(source.templateId) : [];
+  if (source.kind === "area") return source.tokenIds ?? (area ? area(source.templateId) : []);
   if (source.kind === "fall") return source.tokenIds;
   if (!source.live || selected.length === 0) return source.tokenIds;
   return source.kind === "trap" ? selected : selected.filter((id) => id !== source.except);
@@ -249,11 +252,20 @@ export function newPage(input: {
   };
 }
 
-/** A page's rows in setup: its source's creatures as they stand now, less a token that shows another creature than the one an Apply named. */
+/**
+ * A page's rows in setup: its source's creatures as they stand now. Of the
+ * creatures an Apply named it leaves out a token that shows another one by
+ * now, and one off the floors its area reaches, which would be asked or
+ * rolled for and then left out of the plan.
+ */
 export function setupRows(dice: DiceView, page: Page, tokenIds: readonly string[], labels: Labels): RowBase[] {
   const rows = groupRows(dice, tokenIds, page.test, page.spell, labels);
   const named = page.named;
-  return named ? rows.filter((row) => named.includes(row.holder)) : rows;
+  if (!named) return rows;
+  return rows.filter((row) => {
+    const token = dice.view.tokens[row.tokenId];
+    return named.includes(row.holder) && (page.source.kind !== "area" || (token !== undefined && onPageScene(page, token, dice.view)));
+  });
 }
 
 /**
@@ -825,6 +837,24 @@ export const APPLYING = "The open group save is applying. Wait for it to finish.
  */
 export function holdsPageScene(state: Pick<RoomState, "scenes">, viewing: string | null, page: Pick<Page, "sceneId">): boolean {
   return viewing !== null && sameScene(state, viewing, page.sceneId);
+}
+
+/**
+ * Whether a creature is where the page applies. An area's page is on its
+ * source's floor and each floor an opening joined to it as it started
+ * (start.ts pageSource, docs/design/design-v1-floors.md phase 4, 9.2), where
+ * the area reaches, and a creature that moved off them leaves its plan. A
+ * selection holds the creatures the DM picked, which a tracker row can take
+ * from several floors of one scene. A trap's and a fall card's rows are the
+ * creatures it hit or that fell, fixed when it went off, so one that has
+ * climbed to another floor since still takes it (FLR4INT-ASTRA-05). The
+ * server takes targets on any floor, so for these only another scene drops
+ * one.
+ */
+export function onPageScene(page: Pick<Page, "source" | "sceneId">, token: { sceneId: string }, view: Pick<RoomState, "scenes">): boolean {
+  const source = page.source;
+  if (source.kind !== "area") return sameScene(view, token.sceneId, page.sceneId);
+  return token.sceneId === page.sceneId || (source.floors !== undefined && source.floors.includes(token.sceneId));
 }
 
 /**

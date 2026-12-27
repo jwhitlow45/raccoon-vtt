@@ -1428,8 +1428,10 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     await dm.getByRole("status", { name: "Connected" }).first().waitFor();
     await pressFit(dm);
     await pickAlone(run.dragon);
-    sheet = await open("Dice");
-    await sheet.locator("[data-open-group-save]").getByRole("button", { name: "Open", exact: true }).tap();
+    await (await open("Dice")).locator("[data-open-group-save]").getByRole("button", { name: "Open", exact: true }).tap();
+    // It is still the area's save, which Areas holds.
+    sheet = panel("Areas");
+    await sheet.waitFor();
     await keeps(sheet);
     await applyAll(sheet);
     await ops.send({ t: "template.delete", templateId: area });

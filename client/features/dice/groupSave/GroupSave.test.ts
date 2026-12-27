@@ -5,7 +5,7 @@ import { describe, test } from "node:test";
 import { theme } from "../../../lib/theme.ts";
 import { damageSummary } from "../damageSummaryLines.ts";
 import { createStore } from "zustand/vanilla";
-import { actor, apply, character, customMonster, DM, diceLine, room, token } from "#shared/testutil.ts";
+import { actor, apply, character, customMonster, DM, diceLine, room, template, token } from "#shared/testutil.ts";
 import { applyOp } from "#shared/reducer.ts";
 import { clientOpSchema } from "#shared/protocol.ts";
 import { newPage, setAmount, type Page } from "./chain.ts";
@@ -47,7 +47,7 @@ function damagePage(damage: string): Page {
   const test = { kind: "none" } as const;
   return { ...newPage({ id: "damage", sceneId: "s1", source: { kind: "selection", tokenIds: ["g1"] }, test, dc: null, secret: false, spell: false, switches: { dcShown: true, resultShown: true }, outcome: { damage, conditions: ["prone"] } }), rows: groupRows(DICE, ["g1"], test, false, new Map()) };
 }
-function drawPage(page: Page, lines: import("#shared/model.ts").LogEntry[] = [], connection = "open", reopen: SaveReopen | null = null, choices: Partial<import("../useDicePanel.ts").DiceState> = {}, history?: { epoch: string; undo: number }): string {
+function drawPage(page: Page, lines: import("#shared/model.ts").LogEntry[] = [], connection = "open", reopen: SaveReopen | null = null, choices: Partial<import("../useDicePanel.ts").DiceState> = {}, history?: { epoch: string; undo: number }, view = VIEW): string {
   const scope = new RoomScope();
   const panel = scope.get(panelModule.diceChoicesSlot);
   panel.setState(choices);
@@ -67,7 +67,7 @@ function drawPage(page: Page, lines: import("#shared/model.ts").LogEntry[] = [],
   saves.getInitialState = saves.getState;
   const stack = (depth: number) => ({ head: depth > 0 ? { id: "step", label: "a step" } : null, depth });
   const summary = history ? { t: "history", epoch: history.epoch, seq: 1, serial: 1, watermark: 1, play: { undo: stack(history.undo), redo: stack(0) } } : null;
-  const store = createStore(() => ({ view: VIEW, roomId: "r1", connection, you: DM, sceneId: "s1", local: { selectedIds: ["g1"], multi: false }, history: { summary, ready: summary !== null, pending: 0, slow: false, result: null } }));
+  const store = createStore(() => ({ view, roomId: "r1", connection, you: DM, sceneId: "s1", local: { selectedIds: ["g1"], multi: false }, history: { summary, ready: summary !== null, pending: 0, slow: false, result: null } }));
   return renderToStaticMarkup(createElement(RoomProvider, {
     store: store as never, actions: { dispatch: () => 1 } as never, ui: {} as never, assets: { url: () => "" } as never,
     children: createElement(RoomScopeProvider, { scope, children: createElement(groupSave.GroupSave, { parent: "Dice", onBack() {} }) }),
@@ -580,6 +580,24 @@ test("a first Apply on a device whose clock runs ten minutes fast mints its trac
   assert.ok(outcome?.page, JSON.stringify(ui.sent));
   const minted = Number.parseInt(outcome.page.id.replaceAll("-", "").slice(0, 12), 16);
   assert.ok(Math.abs(minted - (now - fast)) < 5_000, `minted ${minted - now} ms from this device's clock`);
+});
+
+test("an area's save keeps its spell's slots and its caster's actions once it holds its Apply's own creatures, while the area is on the map (SP-12)", () => {
+  const view = room({
+    monsters: { dragon: customMonster("dragon", { actions: [{ name: "Fire Breath (Recharge 5-6)", text: "Dexterity Saving Throw: DC 15. Failure: 9 (2d6 + 2) Fire damage. Success: Half damage." }] }) },
+    tokens: { g1: VIEW.tokens.g1!, d1: token("d1", { name: "Dragon", actor: { inline: actor({ monsterId: "dragon" }) } }) },
+    templates: { a1: template("a1", { spell: "Fireball", casterId: "d1" }) },
+  });
+  const base = damagePage("8d6 fire");
+  const page: Page = { ...base, source: { kind: "area", templateId: "a1", tokenIds: ["g1"] }, named: ["token:g1"], test: { kind: "save", ability: "dex" }, dc: 15, outcome: { ...base.outcome, slot: 3 } };
+  const markup = drawPage(page, [], "open", null, {}, undefined, view);
+  assert.match(markup, />Slot level</);
+  assert.match(markup, />Fill from Fire Breath/);
+  const spent = drawPage(page, [], "open", null, {}, undefined, { ...view, templates: {} });
+  assert.doesNotMatch(spent, />Slot level<|>Fill from /, "an area that is gone has neither to give");
+  const reopened = drawPage({ ...page, test: { kind: "none" } }, [], "open", { check: "undone", notice: OUTCOME_UNDONE, tracking: { id: "019a4000-0000-7000-8000-000000000001", plan: "019a4000-0000-7000-8000-000000000001", revision: 2 } }, {}, undefined, view);
+  assert.match(reopened, />Slot level</);
+  assert.doesNotMatch(reopened, />Fill from /, "a reopened page keeps its test, which a fill sets");
 });
 
 test("an Apply the queue let go of with no receipt draws Start over and Discard, and Discard waits while it is still queued", () => {
