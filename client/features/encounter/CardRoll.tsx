@@ -14,7 +14,7 @@ import { useRowResult } from "../dice/useRollOption.ts";
 import { useRollModeMenu, type UseRollModeMenuOptions } from "../dice/useRollModeMenu.tsx";
 import type { RollModeOverride } from "../dice/rollMode.ts";
 import { returnedRollMode } from "../rolls/card.ts";
-import type { CardButton, CardChip } from "./saveCards.ts";
+import { answersOf, type CardButton, type CardChip } from "./saveCards.ts";
 
 /*
  * What the fight alerts' cards that roll share (docs/design/design-v1-roll-options.md
@@ -137,7 +137,7 @@ export function CardChips(props: { chip: CardChip; onChange(chip: CardChip): voi
  * A card's ops other than its roll, each button busy until its op is
  * answered. The store applies an op at once, so most cards change or go
  * as the tap lands, and a refusal comes back as the store's toast, with
- * `onRefused` for a card that went by itself.
+ * `onRefused` for a card that went by itself once the room took none of them.
  */
 export function useCardSend<A extends string>() {
   const actions = useRoomActions();
@@ -146,16 +146,15 @@ export function useCardSend<A extends string>() {
     if (busy !== null || ops.length === 0) return false;
     // Several ops of one tap, such as two concentrating effects ended, are one undo.
     const group = ops.length > 1 ? actions.newId() : undefined;
-    let left = ops.length;
+    const answered = answersOf(ops.length, (allRefused) => {
+      setBusy(null);
+      if (allRefused) onRefused?.();
+    });
     setBusy(action);
     for (const op of ops) {
       const n = actions.dispatch(op, {
         ...(group ? { group } : {}),
-        onAnswer: (answer) => {
-          if (answer === "refused") onRefused?.();
-          left--;
-          if (left === 0) setBusy(null);
-        },
+        onAnswer: answered,
       });
       if (n === null) {
         setBusy(null);

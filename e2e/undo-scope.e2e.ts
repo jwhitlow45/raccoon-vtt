@@ -668,6 +668,20 @@ describe("undo-scope batch A", { timeout: 300_000 }, () => {
     await asks("and a Redo asks again, since the answer was refused", [11]);
     await clickPlay("undo");
     await asks("nothing is left to ask", []);
+
+    // A concentration begun after the damage is none the save asked about, so Failed keeps it.
+    await clickPlay("redo");
+    await asks("the hit stands once more", [11]);
+    const later = uuidv7();
+    await dmWire.apply({ t: "actor.effect.add", target, effect: { id: later, key: "concentrating", spell: "Bane" } });
+    await settle();
+    await saves.first().getByRole("button", { name: "Failed" }).click();
+    await waitFor("Failed ends the first concentration alone", () => {
+      const held = [bree(), owner().watch.state!.characters[ids.bree]!].map((c) => c.actor.effects.filter((effect) => effect.key === "concentrating").map((effect) => effect.id));
+      return held.every((list) => list.length === 1 && list[0] === later);
+    });
+    await asks("the answered save is gone", []);
+    assert.equal(await owner().page.getByText(/another concentration/).count(), 0, "and the page says nothing of the one it kept");
   });
 
   test("undo-scope-console: no unexpected browser errors", () => {

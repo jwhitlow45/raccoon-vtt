@@ -12,6 +12,7 @@ import { buildPlan } from "../dice/groupSave/plan.ts";
 import { groupRows } from "../dice/groupSave/rows.ts";
 import { BONUS_WORDS, knownOrTyped, TYPE_BONUS } from "../rolls/card.ts";
 import { actor, apply, AT, character, DM, effect, entry, P1, P2, room, scene, token } from "#shared/testutil.ts";
+import type { OpAnswer } from "../../state/types.ts";
 import {
   AWAY_CHECK_WORDS,
   askSaveOp,
@@ -20,6 +21,7 @@ import {
   concentrationResistOp,
   concentrationRollTo,
   concentrationWords,
+  answersOf,
   endConcentrationOps,
   failOp,
   landedOp,
@@ -357,6 +359,22 @@ describe("the concentration card", () => {
     assert.deepEqual(concentrationCard({ ...base, bonus: null }).buttons.map((b) => b.text), ["Passed", "Failed"]);
     assert.deepEqual(concentrationCard({ ...base, bonus: null, typed: true }).buttons.map((b) => b.text), ["Passed", "Failed", "Roll d20"], "after the marks, which keep their row on a short phone");
     assert.deepEqual(concentrationCard({ ...base, bonus: -1, typed: true }).buttons.map((b) => b.text), ["Passed", "Failed", "Roll d20-1"]);
+  });
+
+  test("a tap is refused only once the room took none of its ops, so an answered card stays answered", () => {
+    const told: boolean[] = [];
+    const tap = (...answers: OpAnswer[]) => {
+      const answered = answersOf(answers.length, (allRefused) => told.push(allRefused));
+      answers.slice(0, -1).forEach(answered);
+      assert.equal(told.length, 0, "it waits for the last");
+      answered(answers.at(-1)!);
+      return told.splice(0);
+    };
+    assert.deepEqual(tap("refused"), [true]);
+    assert.deepEqual(tap("refused", "refused"), [true]);
+    assert.deepEqual(tap("taken", "refused"), [false]);
+    assert.deepEqual(tap("refused", "taken"), [false]);
+    assert.deepEqual(tap("unknown"), [false]);
   });
 
   test("a fail ends every concentrating effect", () => {

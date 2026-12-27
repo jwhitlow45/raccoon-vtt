@@ -138,6 +138,7 @@ export const NO_DRAWING = "The DM has not let you draw.";
 export const NO_DRAWING_BACK = "the DM has not let you draw";
 const NOT_YOURS = refuse("forbidden", "that is not yours");
 const GONE = refuse("gone", "that is not here");
+const NOT_ASKED = refuse("gone", "that save was for another concentration");
 /**
  * Why a player's rest waits, and the Hit Point Dice that are part of a
  * Short Rest with it: their copy of the room holds a fight. Read from the
@@ -315,7 +316,10 @@ function decide(op: Op, actor: Viewer, state: RoomState, deps: PermissionDeps, s
   const decision = actor.role === "dm" ? forDm(op, check) : forPlayer(op, check);
   // After the role's checks, so a player who names a hidden effect hears that it is not there, never what it holds.
   if (!decision.ok) return decision;
-  if ((op.t === "actor.effect.remove" || op.t === "actor.outcome") && op.check !== undefined && checkUndone(state, actor, op.check)) return refuse("invalid", DAMAGE_UNDONE);
+  if ((op.t === "actor.effect.remove" || op.t === "actor.outcome") && op.check !== undefined) {
+    const answers = answersCheck(state, actor, op.check, op.t === "actor.effect.remove" ? op.effectId : undefined);
+    if (!answers.ok) return answers;
+  }
   if (deps.roomSound === false && namesSoundFile(op, state)) return refuse("invalid", SOUND_OFF);
   if (op.t === "actor.outcome" && op.recharge !== undefined) {
     const recharge = canApply({ t: "actor.use", ...op.recharge }, actor, state, deps);
@@ -923,12 +927,21 @@ function mapVideosUsable(c: Check, places: readonly { widthPx: number; heightPx:
   return OK;
 }
 
-/** Whether an Undo holds a check's damage taken back, as the line's own reader is told (project.ts readsGone), so an answer that names any other line tells them nothing. */
-function checkUndone(state: RoomState, actor: Viewer, logId: string): boolean {
+/**
+ * Whether a concentration check still takes this answer, which ends the
+ * effect `ends`, if any. It goes by the line as its own reader has it
+ * (project.ts readsGone), so an answer that names any other line tells them
+ * nothing. A page sends every concentration the creature has, since a
+ * player's line doesn't say which ones the check asks about, so one begun
+ * since the damage is refused here, without a word on the page.
+ */
+function answersCheck(state: RoomState, actor: Viewer, logId: string, ends?: Effect["id"]): Decision {
   const stored = state.log.find((line) => line.id === logId)?.data;
-  if (stored?.type !== "concentration" || !stored.undone) return false;
+  if (stored?.type !== "concentration") return OK;
   const read = (projectEntity(keys.log(logId), state, actor, { sceneId: null }) as LogEntry | null)?.data;
-  return read?.type === "concentration" && read.gone === true;
+  if (read?.type !== "concentration") return OK;
+  if (stored.undone && read.gone) return refuse("invalid", DAMAGE_UNDONE);
+  return ends !== undefined && stored.on !== undefined && !stored.on.includes(ends) ? NOT_ASKED : OK;
 }
 
 /**

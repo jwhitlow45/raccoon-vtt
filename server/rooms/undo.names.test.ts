@@ -177,6 +177,37 @@ describe("a concentration check's answer once its damage was undone", () => {
     assert.deepEqual(bree(s), []);
   });
 
+  test("Failed ends the concentrations its damage asked about, and keeps one begun since", async (t) => {
+    const s = await table(t);
+    // Ids of the time the room's clock tells.
+    const [next, since] = [uuidv7(1_000), uuidv7(1_000)];
+    await s.dm.apply(hit(s.pc));
+    await s.dm.apply(hit(s.goblin, 1));
+    const [hers, goblins] = [checkOf(s, s.bree), checkOf(s, s.goblin)];
+    await s.dm.apply({ t: "actor.effect.add", target: { characterId: s.bree }, effect: { id: next, key: "concentrating", spell: "Bane" } });
+    await s.dm.apply({ t: "actor.effect.add", target: { tokenId: s.goblin }, effect: { id: since, key: "concentrating", spell: "Bane" } });
+    const kept = [{ code: "gone", message: "that save was for another concentration" }];
+    assert.deepEqual(await refused(s.hers, failed({ characterId: s.bree }, next, hers)), kept);
+    assert.deepEqual(await refused(s.hers, failed({ characterId: s.bree }, "conc", hers)), []);
+    assert.deepEqual(bree(s), [next]);
+    assert.deepEqual(await refused(s.dm, failed({ tokenId: s.goblin }, "hex", goblins)), []);
+    assert.deepEqual(await refused(s.dm, failed({ tokenId: s.goblin }, since, goblins)), kept);
+    assert.deepEqual(goblin(s).effects.map((e) => e.id), [since]);
+    // By hand, or from a page that names no check, it ends as ever.
+    await s.hers.apply(failed({ characterId: s.bree }, next));
+    assert.deepEqual(bree(s), []);
+  });
+
+  test("Failed ends every concentration a check from before change format 77 finds, as it names none", async (t) => {
+    const s = await table(t, (f) => {
+      f.state.characters[f.bree]!.actor.effects.push(effect("next", { key: "concentrating", spell: "Bane" }));
+      f.state.log = [{ id: "0:0", at: new Date(0).toISOString(), kind: "event", data: { type: "concentration", characterId: f.bree, dc: 10 } }];
+    });
+    for (const id of ["conc", "next"]) await s.hers.apply(failed({ characterId: s.bree }, id, "0:0"));
+    assert.deepEqual(bree(s), []);
+    assert.ok(!JSON.stringify(logOf(s.hers.sent)).includes('"gone"'), "and its line reads as it did before the update, with no damage undone");
+  });
+
   test("Legendary Resistance is refused and spends no use", async (t) => {
     const s = await table(t, (f) => {
       const at = f.state.tokens[f.goblin]!;
@@ -204,10 +235,13 @@ describe("a concentration check's answer once its damage was undone", () => {
     await s.dm.apply(hit(s.goblin, 1));
     const labeled = checkOf(s, s.goblin);
     assert.ok(logOf(s.hers.sent).some((line) => line.id === labeled), "a line she reads");
+    const other = [{ code: "gone", message: "that save was for another concentration" }];
+    assert.deepEqual(await refused(s.hers, failed({ characterId: s.bree }, "conc", labeled)), other);
     await s.dm.restore();
-    // Her own concentration, so the role's checks let the op pass and only the line is left to tell.
-    await s.hers.apply(failed({ characterId: s.bree }, "conc", labeled));
-    assert.deepEqual(bree(s), []);
+    // Her own concentration, so the role's checks let the op pass and only the line is left to tell. The goblin's never
+    // asked about hers, which a line she reads may say, and one she lacks may not.
+    assert.deepEqual(await refused(s.hers, failed({ characterId: s.bree }, "conc", labeled)), other, "the same answer as before the Undo");
+    assert.deepEqual(bree(s), ["conc"]);
 
     const h = await table(t, (f) => {
       f.state.tokens[f.goblin]!.visibility = "dm";
