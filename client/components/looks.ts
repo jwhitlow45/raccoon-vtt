@@ -54,9 +54,10 @@ const RAISED: CSSProperties = {
 };
 
 /**
- * How every destructive button looks (decided 2026-10-13): delete, remove,
- * kick, sign out, clear, end the fight, forget. At rest it is an ordinary
- * button with red text, so the danger reads without a page of red outlines.
+ * How a destructive button of the table display's menu looks
+ * (features/display/DisplayRoom.tsx), the last that is not of the kinds
+ * (decided 2026-10-13). At rest it is an ordinary button with red text, so
+ * the danger reads without a page of red outlines.
  * A button that asks for a second tap is armed after the first, and only
  * then takes the red outline and tint, so the tap that acts looks unlike
  * the tap that asks.
