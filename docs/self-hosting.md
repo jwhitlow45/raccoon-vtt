@@ -793,21 +793,23 @@ newest first.
 
 **Since v0.6.7**
 
-- **Undo names what it took back**: change format 77, room format unchanged. An
-  Undo or a Redo keeps in the Log which changes it took back or brought back,
-  so undoing damage takes its concentration save off the screen and Redo asks
-  again. An Undo from before the update names none, and the save it left open
-  stays until someone answers it. Back up the database just before the update,
-  and reload DM pages first, then every other open page, since the change
-  format rises. A page from before the update keeps asking for a save whose
-  damage was undone. After a clean stop an older build at the same room format
-  opens every room this version saved, as [Going back to an older
+- **Undo marks what it took back**: change format 77, room format unchanged. An
+  Undo or a Redo marks the damage it took back or brought back in the Log, so
+  undoing damage takes its concentration save off the screen, Redo asks again,
+  and the room refuses a save's Failed or Legendary Resistance that arrives
+  after the Undo. An Undo from before the update marks none, and the save it
+  left open stays until someone answers it. Back up the database just before
+  the update, and reload DM pages first, then every other open page, since the
+  change format rises. A page from before the update keeps asking for a save
+  whose damage was undone, and its Failed still ends the concentration. After a
+  clean stop an older build at the same room format opens every room this
+  version saved, as [Going back to an older
   build](#going-back-to-an-older-build) says for the change format. After a
   crash or a forced stop, an older build serves a room with changes at format
   77 after its last snapshot read-only, as it stood before the first of them.
   Going back then needs the backup taken just before the update. An older build
-  refuses to import an export from this version that holds such an Undo or
-  Redo.
+  refuses to import an export from this version whose Log holds undone damage
+  or a concentration save asked since the update.
 - **Two people changing one text**: change format 76, room format unchanged. A
   page now says which text or list a save was made from, and the room refuses a
   save made from an older one, so no save replaces somebody else's words.
