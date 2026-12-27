@@ -275,7 +275,8 @@ for (const override of ["adv", "dis", "secret", "normal"] as const) test(`group 
   assert.equal(resent.to, override === "secret" ? "dm" : "all");
   assert.equal(resent.rolls[0]!.mode, override === "adv" || override === "dis" ? override : undefined);
   assert.deepEqual({ ...retry.choices.getState(), last: null }, retry.initial);
-  const waiting = captureRolls({ ...rolled, rows: rolled.rows.map((r) => ({ ...r, askRef: { tokenId: "g1" }, bonus: 4 })), states: { "token:g1": { way: "ask", asked: { rollId: "request" } } } });
+  const known = room({ monsters: { wolf: customMonster("wolf") }, tokens: { g1: token("g1", { name: "Guard", actor: { inline: actor({ monsterId: "wolf" }) } }) } });
+  const waiting = captureRolls({ ...rolled, rows: rolled.rows.map((r) => ({ ...r, askRef: { tokenId: "g1" } })), states: { "token:g1": { way: "ask", asked: { rollId: "request" } } } }, known);
   const button = waiting.buttons.find((b) => b.name === "Guard's requested roll")!;
   button.onRoll(override);
   button.onRoll(override);

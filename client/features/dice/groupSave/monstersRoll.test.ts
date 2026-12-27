@@ -673,7 +673,8 @@ test("the DM's roll for a player who was asked by a token deleted since gives th
   const table = room({ ...ROOM, rolls: { old }, characters: { rook: character("rook", { name: "Rook", level: 1, ownerIds: [], stats: { ...structuredClone(EMPTY_PC_STATS), saves: ["dex"] } }) }, tokens: { r1: lent("r1"), r2: lent("r2") } });
   const source: Page["source"] = { kind: "fall", fallId: "120:0", tokenIds: ["r1", "r2"] };
   const rows = groupRows({ you: DM, view: table, srd: { monsters: [], rolls: {} } }, source.tokenIds, DEX, false, new Map());
-  const page: Partial<Page> = { source, phase: "rolled", rows, states: { "character:rook": { way: "ask", asked: { rollId: "old", dc: 13 } } }, requests: [{ rollId: "old", holders: ["character:rook"], state: "open" }] };
+  // The page rolled while Rook added 1. It adds 2 by now (US-16).
+  const page: Partial<Page> = { source, phase: "rolled", rows: rows.map((x) => ({ ...x, bonus: 1 })), states: { "character:rook": { way: "ask", asked: { rollId: "old", dc: 13 } } }, requests: [{ rollId: "old", holders: ["character:rook"], state: "open" }] };
   const { r1: _gone, ...tokens } = table.tokens;
   for (const lost of [false, true]) {
     const save = await opened([], DEX, table, page);
