@@ -8,7 +8,6 @@ import { world } from "../movement/testing.ts";
 
 const { clearMiddle, howStarted } = await import("./start.ts");
 const { myToken } = await import("../tokens/CharacterCard.tsx");
-const { placeHelp } = await import("../tokens/MonstersPanel.tsx");
 
 test("a click no pointer made is keyless, as Enter's and a screen reader's are, and a mouse's or a finger's is not", () => {
   assert.equal(howStarted({ detail: 0 }).keyless, true);
@@ -53,11 +52,4 @@ test("a player's token with no room on that side of the walls sends nothing and 
   const said: string[] = [];
   assert.equal(myToken(scope, { notify: (text) => void said.push(text) }, { view: state, scene: s1, character: thorn, memberId: "p1", id: "t1" }), null);
   assert.deepEqual(said, ["No room here for Thorn."]);
-});
-
-test("a monster card's help names the way by keys only on a device that has them", () => {
-  assert.equal(placeHelp(1, false), "Then tap the map where it goes.");
-  assert.equal(placeHelp(3, false), "Then tap the map where they go.");
-  assert.equal(placeHelp(1, true), "Then tap the map where it goes, or aim with the arrow keys and press Enter.");
-  assert.equal(placeHelp(3, true), "Then tap the map where they go, or aim with the arrow keys and press Enter.");
 });

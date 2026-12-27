@@ -13495,6 +13495,7 @@ export function modelSheetTests(): void {
           if (!(await shows(change))) {
             await monsters.getByRole("searchbox", { name: "Search monsters" }).fill("goblin warrior");
             await monsters.getByRole("button", { name: /^Goblin Warrior/ }).first().click();
+            await openGroup(monsters, "Token image");
           }
           await change.waitFor();
           await change.scrollIntoViewIfNeeded();
@@ -13690,6 +13691,7 @@ export function monsterPageTests(): void {
     if (await visible(back)) await back.click();
     await search.fill(name.toLowerCase());
     await monsters.getByRole("button", { name: new RegExp(`^${name}`) }).first().click();
+    await openGroup(monsters, "Token image");
     await monsters.getByRole("button", { name: "Change image…", exact: true }).waitFor();
     return monsters;
   }
@@ -13736,7 +13738,7 @@ export function monsterPageTests(): void {
           await state.ready();
           const monsters = await monsterPage(page, state.monster);
           const change = monsters.getByRole("button", { name: "Change image…", exact: true });
-          const section = change.locator("xpath=ancestor::section[1]");
+          const section = foldPart(monsters, "Token image");
           const pageRoot = section.locator("xpath=..");
           const card = monsters.getByRole("button", { name: /^Place (\d+ )?on the map$/ }).locator("xpath=..");
           if (!(await shows(section.getByRole("button", { name: state.widest, exact: true })))) await sweep.missing(page, state.name, `the picture's row holds no ${state.widest}`);

@@ -89,6 +89,6 @@ export function MonsterRow(props: { item: ListedRow; onPick(key: string): void; 
 }
 
 /** Marks the room's own monster among the SRD's: a status, so a muted Tag rather than the accent, which means "act here". */
-export function RoomBadge() {
+function RoomBadge() {
   return <Tag tone="muted">This room</Tag>;
 }

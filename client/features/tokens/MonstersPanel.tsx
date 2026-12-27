@@ -1,4 +1,4 @@
-import { useDeferredValue, useMemo, useState, useSyncExternalStore, type MouseEvent } from "react";
+import { useDeferredValue, useMemo, useState, type MouseEvent, type RefObject } from "react";
 import type { CustomMonster, ImageRef, StatBlock } from "#shared/model.ts";
 import type { SrdMonster } from "#shared/srd/monsters.ts";
 import { emptyStatBlock, statBlockFromSrd, statBlockOf } from "#shared/statBlock.ts";
@@ -9,8 +9,6 @@ import { FieldRow } from "../../components/Field.tsx";
 import { Act, ActionRow, Acts, Line, Main, Part, Parts, Step, TickBox, Together, TypeAlone } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
 import { Help } from "../../components/Panel.tsx";
-import { TAGS_GAP } from "../../components/Tag.tsx";
-import { hasKeyboard, subscribeKeyboard } from "../../lib/device.ts";
 import { useUnsavedSince } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomScope } from "../../state/scope.ts";
@@ -19,7 +17,7 @@ import { viewOf } from "../monsters/draft.ts";
 import { monsterImage, shippedImage, type MonsterRef } from "../monsters/images.ts";
 import { MonsterEditor } from "../monsters/MonsterEditor.tsx";
 import { MonsterImageSection } from "../monsters/MonsterImage.tsx";
-import { MonsterList, RoomBadge, type Listed } from "../monsters/MonsterList.tsx";
+import { MonsterList, type Listed } from "../monsters/MonsterList.tsx";
 import { SrdCredit, StatBlockView, useSrdMonsters } from "../monsters/StatBlockView.tsx";
 import { howStarted } from "../placing/start.ts";
 import { lairHelp } from "./factory.ts";
@@ -41,7 +39,8 @@ import { monsterPageKey, useRouteRequest } from "../search/route.ts";
  * while they load.
  */
 
-type Editing = { monster: CustomMonster | null; initial: StatBlock; paste: boolean };
+/** `opener` is where focus goes back to for an editor that a menu's pick opened. */
+type Editing = { monster: CustomMonster | null; initial: StatBlock; paste: boolean; opener?: RefObject<HTMLElement | null> };
 
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
 
@@ -77,6 +76,7 @@ export default function MonstersPanel(props: PanelProps) {
       monster={editing.monster}
       initial={editing.initial}
       paste={editing.paste}
+      opener={editing.opener}
       onClose={() => setEditing(null)}
       onSaved={(id) => {
         setEditing(null);
@@ -93,10 +93,10 @@ export default function MonstersPanel(props: PanelProps) {
           onBack={() => setChosen(null)}
           close={props.close}
           onEdit={(monster) => setEditing({ monster, initial: statBlockOf(monster), paste: false })}
-          onCopy={(m) => {
+          onCopy={(m, opener) => {
             // The copy starts with the image the SRD monster's tokens get: the DM's choice, else its shipped icon.
             const image = monsterImage({ srdImages }, { srdId: m.srdId });
-            setEditing({ monster: null, initial: { ...statBlockFromSrd(m), ...(image ? { defaultImage: image } : {}) }, paste: false });
+            setEditing({ monster: null, initial: { ...statBlockFromSrd(m), ...(image ? { defaultImage: image } : {}) }, paste: false, opener });
           }}
           onDeleted={() => setChosen(null)}
         />
@@ -152,17 +152,22 @@ export default function MonstersPanel(props: PanelProps) {
   );
 }
 
-/** What follows a press of Place: the tap on the map, and the way by keys on a device that has them (D-261222-141). */
-export function placeHelp(count: number, keyboard: boolean): string {
-  return `Then tap the map where ${count === 1 ? "it goes" : "they go"}${keyboard ? ", or aim with the arrow keys and press Enter" : ""}.`;
+/** The box of its placing card, with the dice behind the average, for a DM who rolls them and types the number. */
+export function averageHpLabel(hp: Listed["view"]["hp"]): string {
+  return `Average HP (${[hp.average, hp.formula].filter(Boolean).join(", ")})`;
 }
 
+/**
+ * One monster's page. The stat block is what a fight needs it for, many
+ * times over, so only what places the monster stands above it, and its image
+ * and the copy, set once in prep, wait behind a line and the header's dots.
+ */
 function MonsterDetail(props: {
   listed: Listed;
   onBack(): void;
   close: PanelClose;
   onEdit(monster: CustomMonster): void;
-  onCopy(monster: SrdMonster): void;
+  onCopy(monster: SrdMonster, opener: RefObject<HTMLElement | null>): void;
   onDeleted(): void;
 }) {
   const { listed } = props;
@@ -188,9 +193,13 @@ function MonsterDetail(props: {
     else actions.dispatch({ t: "monster.update", monsterId: target.monsterId, patch: { defaultImage: next } });
   };
 
-  const keyboard = useSyncExternalStore(subscribeKeyboard, hasKeyboard, hasKeyboard);
-
-  usePanelHeader({ title: m.name, parent: "Monsters", id: listed.key, onBack: props.onBack });
+  usePanelHeader({
+    title: m.name,
+    parent: "Monsters",
+    id: listed.key,
+    onBack: props.onBack,
+    menu: listed.source === "srd" ? { label: "More for this monster", items: [{ id: "copy", kind: "act", icon: "duplicate", title: "Copy to this room's monsters and edit…" }], onPick: (_id, _by, dots) => props.onCopy(listed.srd, dots) } : null,
+  });
 
   const place = (e: MouseEvent) => {
     const source = listed.source === "room" ? { monsterId: listed.monster.id } : {};
@@ -214,26 +223,16 @@ function MonsterDetail(props: {
               border: `${theme.line.border}px solid ${theme.color.border}`,
             }}
           >
-            {/* The card's first line, so the page opens on the card and not on a line of its own above it. */}
-            <div style={{ display: "flex", alignItems: "center", gap: TAGS_GAP }}>
-              <span style={{ color: theme.color.textMuted, fontSize: theme.font.small }}>CR {m.cr}</span>
-              {listed.source === "room" ? <RoomBadge /> : null}
-            </div>
             <FieldRow label="How many" fixed>
               <Step label="How many" value={count} min={1} max={20} onChange={setCount} />
             </FieldRow>
-            <TickBox
-              checked={!useTyped}
-              onChange={(avg) => setUseTyped(!avg)}
-              label={`Average HP (${m.hp.average})`}
-              help={m.hp.formula ? `The stat block's ${m.hp.formula}. Roll your own and type it below instead.` : "Type a number below instead."}
-            />
+            <TickBox checked={!useTyped} onChange={(avg) => setUseTyped(!avg)} label={averageHpLabel(m.hp)} />
             {useTyped ? (
               <FieldRow label="HP for each">
                 <NumberField label="HP for each" value={typedHp ?? undefined} min={1} max={100_000} placeholder={String(m.hp.average)} onCommit={(n) => setTypedHp(n)} />
               </FieldRow>
             ) : null}
-            <TickBox checked={hidden} onChange={setHidden} label="Hidden from players" help="Reveal it later from its token." />
+            <TickBox checked={hidden} onChange={setHidden} label="Hidden from players" />
             {lair !== null ? <TickBox checked={inLair} onChange={setInLair} label="In its lair" help={lair} /> : null}
             <ActionRow
               main={
@@ -242,7 +241,6 @@ function MonsterDetail(props: {
                 </Main>
               }
             />
-            <Help tapWords>{placeHelp(count, keyboard)}</Help>
           </div>
           <MonsterImageSection target={target} name={m.name} image={image} fallback={fallback} onChange={setImage} />
         </Together>
@@ -256,11 +254,7 @@ function MonsterDetail(props: {
               </Line>
               <Help>This room's own monster. Players never see its stat block, only the tokens made from it.</Help>
             </>
-          ) : (
-            <Line>
-              <Act onClick={() => props.onCopy(listed.srd)}>Copy to this room's monsters and edit…</Act>
-            </Line>
-          )}
+          ) : null}
           <StatBlockView view={m} source={listed.source} />
         </Together>
         {listed.source === "room" ? (

@@ -1,8 +1,9 @@
 import { useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { ImageRef } from "#shared/model.ts";
-import { aboutOf, Act, Line, Part, Remove, TickBox, Together } from "../../components/kinds/index.ts";
+import { aboutOf, Act, Fold, Line, Remove, TickBox, Together } from "../../components/kinds/index.ts";
 import { Notice } from "../../components/Notice.tsx";
 import { Help } from "../../components/Panel.tsx";
+import { foldsSlot, useFolds, type FoldSurface } from "../../lib/folds.ts";
 import { theme } from "../../lib/theme.ts";
 import { initials } from "../../lib/tokenView.ts";
 import { dispatchGesture } from "../../state/actions.ts";
@@ -152,8 +153,23 @@ export function MonsterImageField(props: {
   );
 }
 
+/** The one fold of a monster's page. It starts shut: an image is set once, and the stat block under it is what a fight comes for. */
+export const MONSTER_PAGE_FOLDS: FoldSurface<"image"> = {
+  key: "rvtt.monsterPageFolds",
+  sections: ["image"],
+  starts: () => ({ image: false }),
+};
+export const monsterPageFoldsSlot = foldsSlot(MONSTER_PAGE_FOLDS);
+
+/** What the shut line says its tokens start with. */
+export function tokenImageWords(image: ImageRef | undefined, fallback: ImageRef | undefined): string {
+  if (!image) return fallback ? "Default icon" : "None yet";
+  return `${isAssetImage(image) ? "Image" : "Icon"}${image.model ? ", 3D model" : ""}`;
+}
+
 /**
- * The stat block view's image section: the field, and once the monster has
+ * The stat block view's image section, behind a line that says what it
+ * holds: the field, and once the monster has
  * an image, an offer to put it on the monster's tokens on the scene this DM
  * views. Only that scene: a DM's view holds the tokens of the scene it
  * shows and no other (design 7.3), so the DM applies it on another scene by
@@ -176,6 +192,8 @@ export function MonsterImageSection(props: {
   const monsters = useRoomView((s) => s.view?.monsters);
   const sceneId = useRoomView((s) => s.sceneId);
   const { target } = props;
+  // What this component has seen stays while the fold is shut, since only the drawn part goes with it.
+  const fold = useFolds(monsterPageFoldsSlot);
   const image = props.image ?? props.fallback;
   const credit = !props.image && image && "icon" in image ? iconCredit(image.icon) : null;
 
@@ -206,17 +224,8 @@ export function MonsterImageSection(props: {
   };
 
   return (
-    <section
-      style={{
-        display: "grid",
-        gap: theme.space(2),
-        padding: theme.space(3),
-        borderRadius: theme.radius.md,
-        background: theme.color.surfaceRaised,
-        border: `${theme.line.border}px solid ${theme.color.border}`,
-      }}
-    >
-      <Part title="Token image">
+    <Fold title="Token image" value={tokenImageWords(props.image, props.fallback)} {...fold("image")}>
+      <Together>
         <MonsterImageField about={aboutOf(target)} value={props.image} fallback={props.fallback} onChange={props.onChange} name={props.name} />
         <Help>
           {props.image
@@ -245,7 +254,7 @@ export function MonsterImageSection(props: {
           </div>
         ) : null}
         {applied !== null ? <Notice role="status">{`Applied to ${applied} ${applied === 1 ? "token" : "tokens"}. Undo setup in Setup history takes them all back.`}</Notice> : null}
-      </Part>
-    </section>
+      </Together>
+    </Fold>
   );
 }

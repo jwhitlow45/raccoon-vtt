@@ -268,7 +268,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   // models.e2e.ts: the 3D model sheet, a monster page's 3D model button and the Library's 3D models
   { file: "client/features/models/ModelPreview.tsx", sites: 3, ...MODEL_SHEET },
   { file: "client/features/models/ModelSheet.tsx", sites: 23, ...MODEL_SHEET },
-  { file: "client/features/monsters/MonsterImage.tsx", sites: 14, ...MONSTER_MODEL },
+  { file: "client/features/monsters/MonsterImage.tsx", sites: 15, ...MONSTER_MODEL },
   { file: "client/features/images/LibraryGrid.tsx", sites: 28, ...LIBRARY_MODELS },
   // Runtime gates that draw no control of their own (check 6, D-261127-422).
   { file: "client/features/pings/PingController.ts", sites: 0, kind: "runtime", test: "pings/PingController.test.ts and ft-3: hold to ping sends no ping while Ping hides (D-261127-392)", covers: ["ping"] },
@@ -434,7 +434,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/starter/StarterBrowser.tsx", sites: 9, ...CHARACTERS_CORE },
   { file: "client/features/starter/StarterDialog.tsx", sites: 3, ...CHARACTERS_CORE },
   { file: "client/features/tokens/MonsterFilters.tsx", sites: 30, ...CHARACTERS_CORE },
-  { file: "client/features/tokens/MonstersPanel.tsx", sites: 20, ...CHARACTERS_CORE },
+  { file: "client/features/tokens/MonstersPanel.tsx", sites: 19, ...CHARACTERS_CORE },
   { file: "client/panels/LibraryPanel.tsx", sites: 3, ...CHARACTERS_CORE },
   { file: "client/panels/ScenesPanel.tsx", sites: 4, ...CHARACTERS_CORE },
   // Dice and roll requests

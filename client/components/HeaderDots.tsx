@@ -1,4 +1,4 @@
-import { useLayoutEffect, type CSSProperties, type ReactElement } from "react";
+import { useLayoutEffect, type CSSProperties, type ReactElement, type RefObject } from "react";
 import { uiScale } from "../features/device/settings.ts";
 import { subpageKey, type PanelHeader } from "../features/panels.ts";
 import { KIND_SIZES } from "../lib/kindLooks.ts";
@@ -16,12 +16,14 @@ import { Popover, usePopover } from "./Popover.tsx";
  * `label` names the dots and their menu, and says of what they hold more:
  * "More for this encounter". An item is an Act or a Remove, as components/
  * Menu.tsx takes them. The menu draws them and asks before a remove, so
- * `onPick` hears only what is to be done.
+ * `onPick` hears only what is to be done. The pick has focus at that moment
+ * and is gone right after, so a pick that opens a dialog hands `dots` on as
+ * where focus goes back to.
  */
 export type HeaderMenu = {
   label: string;
   items: readonly HeaderMenuItem[];
-  onPick(id: string, by: MenuPickBy): MenuPickResult;
+  onPick(id: string, by: MenuPickBy, dots: RefObject<HTMLElement | null>): MenuPickResult;
 };
 
 export type HeaderMenuItem = Pick<MenuItem, "id" | "title" | "label" | "description" | "note" | "disabled" | "busy" | "busyWords" | "sign"> & (({ kind: "act"; asks?: undefined; about?: undefined } & ActSign) | Extract<MenuAsks, { kind: "remove" }>);
@@ -66,7 +68,7 @@ function HeaderDots(props: { menu: HeaderMenu; last?: boolean }) {
         </Open>
       </span>
       <Popover handle={popover} side="below" flip bound={screenBound}>
-        <Menu label={menu.label} sections={headerSections(menu.items)} onPick={menu.onPick} />
+        <Menu label={menu.label} sections={headerSections(menu.items)} onPick={(id, by) => menu.onPick(id, by, popover.anchor)} />
       </Popover>
     </>
   );

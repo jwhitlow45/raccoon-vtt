@@ -107,6 +107,8 @@ export function MonsterEditor(props: {
   block?: { character: Pick<Character, "id" | "name">; existing: CompanionBlock | null; fromSrd?: string };
   /** Opens with the paste box ready, for "Paste a stat block". */
   paste?: boolean;
+  /** Where focus goes back to, when what opened the editor has gone, as a menu's pick has. */
+  opener?: RefObject<HTMLElement | null>;
   onClose(): void;
   /** The draft is saved. A character's block comes with the block as the view holds it then. */
   onSaved(id: string, block?: CompanionBlock): void;
@@ -340,7 +342,7 @@ export function MonsterEditor(props: {
   const status = leaving ? <DiscardQuestion /> : retryAt !== null ? "You can save again in a few seconds." : null;
 
   return (
-    <Dialog title={title} onClose={imageOpen ? () => {} : close} backClose news={news} footer={footer} status={status} phone="fill" width="lg">
+    <Dialog title={title} opener={props.opener} onClose={imageOpen ? () => {} : close} backClose news={news} footer={footer} status={status} phone="fill" width="lg">
       {/* While a save waits, the draft it sent is the draft: the fields hold still until its answer, so nothing typed meanwhile is lost to a close. */}
       <Held held={held} style={{ fontSize: theme.font.body14 }}>
         <Parts>

@@ -701,6 +701,7 @@ describe("3D models on token pictures", { concurrency: false }, () => {
     const monsters = dm.getByRole("tabpanel", { name: sideTabName("Monsters") });
     await monsters.getByRole("searchbox", { name: "Search monsters" }).fill("goblin warrior");
     await monsters.getByRole("button", { name: /^Goblin Warrior/ }).first().click();
+    await openGroup(monsters, "Token image");
     await monsters.getByRole("button", { name: "3D model…", exact: true }).click();
     await readModel(dm, "knight.stl", knightStl());
     await modelSheet(dm).getByRole("button", { name: "Save", exact: true }).click();
@@ -942,6 +943,7 @@ describe("3D models on token pictures", { concurrency: false }, () => {
     if (!(await change.isVisible())) {
       await monsters.getByRole("searchbox", { name: "Search monsters" }).fill("goblin warrior");
       await monsters.getByRole("button", { name: /^Goblin Warrior/ }).first().click();
+      await openGroup(monsters, "Token image");
     }
     await change.waitFor();
     await hiddenLine(monsters).getByRole("button", { name: "Show Isometric view", exact: true }).waitFor();

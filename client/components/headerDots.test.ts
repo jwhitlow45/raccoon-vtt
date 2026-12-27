@@ -14,6 +14,8 @@ const { headerSections, pageDots } = await import("./HeaderDots.tsx");
 const { SheetHeader } = await import("./SheetHeader.tsx");
 
 const REMOVE: HeaderMenuItem = { id: "delete", kind: "remove", title: "Delete encounter", about: "e1" };
+/** The dots in the header, which a pick that opens a dialog hands on as where focus goes back to. */
+const DOTS = { current: null };
 const COPY: HeaderMenuItem = { id: "copy", kind: "act", title: "Duplicate", icon: "copy" };
 const page = (over: Partial<Omit<PanelHeader, "armed" | "onStay">> = {}): PanelHeader => ({ title: "Goblin ambush", parent: "Encounters", id: "e1", onBack() {}, menu: { label: "More for this encounter", items: [REMOVE], onPick() {} }, ...over });
 
@@ -42,18 +44,18 @@ function hosted(first: PanelHeader) {
 describe("a page's menu in its header", () => {
   test("a menu made anew with every render publishes nothing new, and a pick reaches the latest one", () => {
     const picks: string[] = [];
-    const menu = (say: string): HeaderMenu => ({ label: "More for this encounter", items: [{ ...REMOVE }], onPick: (id) => void picks.push(`${say} ${id}`) });
+    const menu = (say: string): HeaderMenu => ({ label: "More for this encounter", items: [{ ...REMOVE }], onPick: (id, _by, dots) => void picks.push(`${say} ${id}${dots === DOTS ? " from the dots" : ""}`) });
     const { heard, draw } = hosted(page({ menu: menu("first") }));
     assert.equal(heard.length, 1);
     draw(page({ menu: menu("second") }));
     assert.equal(heard.length, 1);
-    heard[0]!.menu!.onPick("delete", "pointer");
-    assert.deepEqual(picks, ["second delete"]);
+    heard[0]!.menu!.onPick("delete", "pointer", DOTS);
+    assert.deepEqual(picks, ["second delete from the dots"]);
   });
 
   test("what an item shows publishes again, and what a pick answers comes back, so the menu can stay", () => {
     const { heard, draw } = hosted(page({ menu: { label: "More", items: [{ ...REMOVE, busy: false, busyWords: "Deleting" }], onPick: () => "stay" } }));
-    assert.equal(heard[0]!.menu!.onPick("delete", "key"), "stay");
+    assert.equal(heard[0]!.menu!.onPick("delete", "key", DOTS), "stay");
     draw(page({ menu: { label: "More", items: [{ ...REMOVE, busy: true, busyWords: "Deleting" }], onPick: () => "stay" } }));
     assert.deepEqual(heard.at(-1)!.menu!.items, [{ ...REMOVE, busy: true, busyWords: "Deleting" }]);
     draw(page({ menu: null }));
