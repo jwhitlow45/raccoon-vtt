@@ -51,8 +51,9 @@ export const DM_MEMBERS_ENTRIES: readonly CatalogEntry[] = [
   section(at(PLAYER_LINK, MEMBERS), "menu.members.player-link", "Player link", { names: ["join link"] }),
   section(at(PASSWORD, MEMBERS), "menu.members.password", "Player password"),
   setting(PASSWORD, "menu.members.password.new", "New player password"),
-  action(PASSWORD, "menu.members.password.change", "Change the password", { names: ["sign out players"] }),
-  section(at(DEVICES, MEMBERS), "menu.members.dm-devices", "DM devices", { names: ["co-dm"] }),
+  // "sign out" leads here too, and its press asks at once whether to sign every player out, so the search leaves the press to the DM.
+  action(PASSWORD, "menu.members.password.change", "Change the password", { names: ["sign out players"], press: false }),
+  section(at(DEVICES, MEMBERS), "menu.members.dm-devices", "DM devices", { names: ["co-dm", "sign out a device", "remove a device"] }),
   action(DEVICES, "menu.members.dm-devices.add", "Add a DM device", { names: ["co-dm", "dm invite"] }),
   section(at(DM_LINK, MEMBERS), "menu.members.dm-link", "DM link"),
   action(DM_LINK, "menu.members.dm-link.replace", "Replace the DM link"),

@@ -85,6 +85,13 @@ function towerScene(): RoomState {
   return room;
 }
 
+/** The same with the tower in a folder. */
+function towerInFolder(): RoomState {
+  const room = towerScene();
+  room.scenes.ground = { ...room.scenes.ground!, folder: "Keep" };
+  return room;
+}
+
 /** The seeded room with chosen movers and party vision, for the parts that wait on them. */
 function settingsRoom(): RoomState {
   const room = seededRoom();
@@ -164,6 +171,8 @@ const STATES: { name: string; of: Page; pressed?: string[]; answers?: object }[]
   { name: "Scenes with Export as image's options open", of: SCENES, pressed: ["Export", "Export as image…", "Export"] },
   { name: "Scenes with Export as VTT file's options open", of: SCENES, pressed: ["Export", "Export as VTT file…", "Export"] },
   { name: "Scenes with a floor's page open", of: SCENES, pressed: ["Floors", "Attic", "Floors"] },
+  { name: "Scenes while they are reordered", of: SCENES, pressed: ["Reorder"] },
+  { name: "Scenes with the folder of the scene in view shut", of: { ...SCENES, room: towerInFolder }, pressed: ["Keep"] },
   { name: "Members", of: MEMBERS },
   { name: "Members with an invite made", of: MEMBERS, pressed: ["DM devices", "Add a DM device", "DM devices"] },
   { name: "Members with a new DM link made", of: MEMBERS, pressed: ["DM link", "Replace the DM link…", "Replace the DM link", "DM link"] },
@@ -195,4 +204,15 @@ describe("a search lands on the control it names, whatever stood on the page bef
       }
     });
   }
+});
+
+test("the search for Delete scene lands on the three dots of the scene in view, and its press opens their menu", async () => {
+  const page = await mount(SCENES);
+  const route = routes(SCENES, page.context).find((r) => r.anchor === "scenes.delete")!;
+  await page.open(route);
+  const step = landing(route, { container: page.root as never, subpage: null });
+  assert.equal(step.t, "land");
+  const dots = (step as { el: unknown }).el as PageElement;
+  // The menu itself is the browser's to open (e2e/search.e2e.ts se-10).
+  assert.deepEqual([route.press, dots.getAttribute("aria-label"), dots.getAttribute("aria-haspopup")], [true, "More for Tower", "menu"]);
 });

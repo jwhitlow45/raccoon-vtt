@@ -1025,10 +1025,23 @@ describe("the room search", { concurrency: false }, () => {
     await landedOn(dm, "menu.members.color");
     await waitFor("the color picker", async () => ((await dm.locator('[data-search="menu.members.color"]').getAttribute("aria-expanded")) === "true" ? true : null));
     await dm.keyboard.press("Escape");
-    await pick(dm, "change the password", "action:menu.members.password.change");
+    // "sign out" finds it too, so its question to sign every player out waits for a press on the button itself.
+    await pick(dm, "sign out", "action:menu.members.password.change");
+    await landedOn(dm, "menu.members.password.change");
+    await settle(dm);
+    assert.equal(await dm.getByText(/Every player is signed out now/).count(), 0, "nothing is asked");
+    await dm.keyboard.press("Enter");
     await dm.getByText(/Every player is signed out now/).first().waitFor();
     await dm.getByRole("button", { name: "Cancel", exact: true }).first().click();
     assert.equal(dmSocket.state?.members[run.patId] !== undefined, true, "nobody signed out");
+    // Delete scene opens the dots of the scene in view, and its own press is the DM's.
+    const scenes = Object.keys(dmSocket.state?.scenes ?? {}).length;
+    await pick(dm, "delete scene", "action:scenes.delete");
+    await dm.getByRole("menuitem", { name: /^Delete scene/ }).waitFor();
+    assert.equal(await dm.getByRole("dialog").filter({ hasText: /^Delete / }).count(), 0, "nothing is asked");
+    await dm.keyboard.press("Escape");
+    await landedOn(dm, "scenes.delete");
+    assert.equal(Object.keys(dmSocket.state?.scenes ?? {}).length, scenes, "every scene stands");
     await pick(dm, "add a tv", "action:dm.display.add");
     await waitFor("a display code", async () => ((await dm.locator('[data-search="dm.display.add"]').count()) === 0 ? true : null));
 

@@ -169,7 +169,7 @@ export function CharacterPage(props: { character: Character; close: PanelClose; 
         return <SetupGroup key={id} character={character} steps={steps} fold={fold(opened.withBlock ? "page.setupRest" : "page.setup")} />;
       case "statBlock":
         // The one fold the page shares with the token panel.
-        return <PcStatBlock key={id} search="character.stat-block" character={character} roll={blockRoll} fold={fold("statBlock")} />;
+        return <PcStatBlock key={id} search="character.stat-block" shape={{ search: "character.shape" }} character={character} roll={blockRoll} fold={fold("statBlock")} />;
       case "hp":
         return (
           <HpPart key={id}>

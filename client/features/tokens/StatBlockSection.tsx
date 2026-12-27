@@ -124,7 +124,7 @@ export function StatBlockSection(props: {
   if (character) {
     return (
       <div ref={ref} data-stat-block="" style={{ scrollMarginTop: UNDER_BAND, overflowWrap: "anywhere" }}>
-        {pc ? <PcStatBlock character={pc} roll={roll} search={props.search} fold={{ open, onToggle: toggle }} /> : <Bare search={props.search} />}
+        {pc ? <PcStatBlock character={pc} roll={roll} search={props.search} shape={{ search: "token.shape" }} fold={{ open, onToggle: toggle }} /> : <Bare search={props.search} />}
       </div>
     );
   }

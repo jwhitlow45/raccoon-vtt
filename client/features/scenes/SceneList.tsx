@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Scene } from "#shared/model.ts";
 import { mainFloorId } from "#shared/rules/floors.ts";
 import { LIMITS } from "#shared/limits.ts";
@@ -56,6 +56,8 @@ export function SceneList(props: {
   /** A folder open for now, whatever this device keeps, for the search's route to a scene in it (features/search/route.ts). A tap on its header ends that. */
   shownFolder?: string | null;
   onShownFolderTap?(): void;
+  /** A search on its way to a row's three dots, a new object for each: Reorder ends, whose arrows stand in their place. */
+  dotsAsk?: object | null;
   /** What stands under the list: New scene. */
   end?: ReactNode;
 }) {
@@ -70,6 +72,10 @@ export function SceneList(props: {
     return counts;
   }, [allScenes]);
   const [arranging, setArranging] = useState(false);
+  const dotsAsk = props.dotsAsk ?? null;
+  useEffect(() => {
+    if (dotsAsk) setArranging(false);
+  }, [dotsAsk]);
   const [renaming, setRenaming] = useState<string | null>(null);
   /** The folder whose Rename takes the focus back as its form goes. After a rename it is another folder's, by its new name. */
   const renamed = useRef<string | null>(null);

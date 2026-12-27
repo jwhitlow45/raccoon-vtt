@@ -52,6 +52,8 @@ export function PcStatBlock(props: {
   character: Character;
   /** The room search's anchor id, on the "Stat block" heading. */
   search?: string;
+  /** The same on Take a shape, for the button alone. */
+  shape?: { search: string };
   fold: { open: boolean; onToggle(): void };
   /** Whom its boxes roll for, from the mount it stands in: its token's panel or the character's page (docs/design/design-v1-stat-block-rolls.md 2). The mount computes it once. */
   roll: BlockRoller | null;
@@ -69,6 +71,7 @@ export function PcStatBlock(props: {
   const shapeOpener = useFoldAfterDialog(picking);
   const take = !edits || pcShape(character) === "other" ? null : (
     <Act
+      {...props.shape}
       onClick={() => {
         shapeOpener();
         setPicking(true);

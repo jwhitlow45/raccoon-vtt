@@ -50,6 +50,8 @@ export const SCENES_ENTRIES: readonly CatalogEntry[] = [
   // Best bets, or Floors' "Map" and the scene in view's own map come first. Pressing Map image is safe while it uploads: it is the kind picked already. A full room draws no kinds, and New scene says why.
   action(NEW, "scenes.new.map", "New map image", { bets: ["map", "add a map", "add map", "add map image", "map image", "new map", "upload a map"], when: hasRoom }),
   setting(SCENES, "scenes.name", "Scene name", { names: ["rename the scene"], when: shown }),
+  // Its press opens the scene's three dots, where Delete scene waits for a press of its own.
+  action(SCENES, "scenes.delete", "Delete scene", { names: ["delete the scene", "remove the scene", "remove scene"], when: shown }),
   section(at(FLOORS), "scenes.floors", SCENE_GROUP_LABELS.floors, { names: ["levels", "storeys", "stories", "upstairs", "downstairs", "cellar", "basement", "tower", "roof"], when: shown }),
   setting(FLOORS, "scenes.floors.map", "Map", { names: ["floor from a file", "import a floor", "generate a floor", "dungeon floor"], when: shown }),
   // Adding a floor changes the room, so the search goes to the button and leaves the press to the DM.
@@ -75,7 +77,7 @@ export const SCENES_ENTRIES: readonly CatalogEntry[] = [
   // Scene sound shows only while the server offers sound files (SceneSettings.tsx).
   section(at(SOUND), "scenes.sound", SCENE_GROUP_LABELS.sound, { names: ["scene music"], when: (ctx) => shown(ctx) && serverSound() === "on" }),
   section(at(PLAYERS), "scenes.players", SCENE_GROUP_LABELS.players, { names: ["fog of war", "line of sight"], when: shown }),
-  setting(PLAYERS, "scenes.players.see", "Players see", { names: ["fog", "vision", "what players see"], when: shown }),
+  setting(PLAYERS, "scenes.players.see", "Players see", { names: ["fog", "vision", "what players see", "sight sources"], when: shown }),
   section(at(MAP), "scenes.map", SCENE_GROUP_LABELS.map, { names: ["replace the map", "map phases"], when: shown }),
   section(at(GRID), "scenes.grid", SCENE_GROUP_LABELS.grid, { names: ["grid shape", "square count", "map and grid"], when: shown }),
   setting(GRID, "scenes.map.grid", "Grid lines", { names: ["show the grid"], when: shown }),

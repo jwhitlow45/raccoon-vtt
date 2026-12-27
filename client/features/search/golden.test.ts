@@ -110,6 +110,19 @@ describe("golden queries, the DM's flows (design-v1-qol.md 2) and the rest of th
     assert.equal(row(rowsOf(dm, "log")[0]!), "panel:Chat", "by the panel's old name");
   });
 
+  test("delete scene, sight sources, sign out a device and take a shape: what does each, first", () => {
+    for (const text of ["delete scene", "delete the scene", "remove scene", "remove the scene"]) assert.equal(row(rowsOf(dm, text)[0]!), "action:Delete scene · Scenes", text);
+    assert.equal(row(rowsOf(dm, "sight sources")[0]!), "setting:Players see · Scenes · Fog and vision");
+    assert.equal(row(rowsOf(dm, "sign out a device")[0]!), "section:DM devices · Menu · Members");
+    for (const text of ["take a shape", "wild shape"]) assert.deepEqual(first(rowsOf(dm, text), 2), ["field:Take a shape · Bree", "field:Take a shape · Kel"], text);
+  });
+
+  test("sign out: nothing it lists presses a button, since Change the password asks at once whether to sign every player out", () => {
+    const rows = rowsOf(dm, "sign out");
+    assert.ok(rows.some((e) => e.title === "Change the password"), rows.map(row).join("\n"));
+    for (const e of rows) assert.ok(e.act.t === "open" && e.act.route.press !== true, row(e));
+  });
+
   test("in a fight, end fight: End the fight first", () => {
     const room = seededRoom();
     room.encounter = { rev: 0, round: 1, activeEntryId: "e1", entries: [entry("e1", { tokenId: "g1", value: 12 })] };

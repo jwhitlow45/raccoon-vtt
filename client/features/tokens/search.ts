@@ -2,8 +2,10 @@ import type { ProjectedActor } from "#shared/project.ts";
 import { CONDITIONS } from "#shared/srd/conditions.ts";
 import { STATUSES } from "#shared/srd/statuses.ts";
 import { hasSlots } from "#shared/rules/spellSlots.ts";
+import { pcShape } from "#shared/rules/pcStats.ts";
 import { moduleShown } from "../modules/gate.ts";
 import type { FieldDef, FieldHolder } from "../search/catalog/types.ts";
+import { editsPcStats } from "./access.ts";
 import { drawn, panelGroupDrawn, panelHolds, type StatRows } from "./panelDraws.ts";
 
 /*
@@ -49,6 +51,13 @@ const hpShown = drawn((d) => panelHolds(d.parts, "hp"), (d) => d.parts.includes(
 const usesShown = drawn((d) => panelGroupDrawn(d.parts, "uses"), (d) => d.parts.includes("uses"));
 // A player lent only a character's token holds none of its card, so its panel has no Armor Class, Passive Perception, Senses or Walk Speed to land on.
 const statRow = (row: keyof StatRows) => drawn((d) => panelHolds(d.parts, "stats") && d.stats !== null && d.stats[row], (d) => d.parts.includes("stats") && d.stats[row]);
+
+const blockShown = drawn((d) => panelHolds(d.parts, "statBlock"), (d) => d.parts.includes("statBlock"));
+
+/** Whether the creature's stat block has Take a shape, by the block's own rule (pcstats/PcStatBlock.tsx): a character this viewer changes, in no other shape than a Wild Shape. */
+function takesShape(h: FieldHolder): boolean {
+  return h.character !== undefined && editsPcStats({ role: h.role, memberId: h.memberId ?? "" }, h.character) && pcShape(h.character) !== "other";
+}
 
 export const CREATURE_FIELDS: readonly FieldDef[] = [
   {
@@ -127,6 +136,8 @@ export const CREATURE_FIELDS: readonly FieldDef[] = [
   { key: "position", kind: "section", title: "Position", names: ["elevation", "facing", "shares sight", "rotation"], icon: "position", token: { section: "position", anchor: "token.position" }, shown: drawn((d) => panelGroupDrawn(d.parts, "position"), () => false) },
   { key: "image", kind: "section", title: "Image", names: ["picture", "portrait"], icon: "image", token: { section: "image", anchor: "token.image" }, page: { section: "page.image", anchor: "character.image" }, shown: drawn((d) => panelGroupDrawn(d.parts, "image"), (d) => d.parts.includes("image")) },
   // The one fold a page shares with the panel, so both name it `statBlock`.
-  { key: "stat-block", kind: "section", title: "Stat block", names: ["statblock"], icon: "statBlock", token: { section: "statBlock", anchor: "token.stat-block" }, page: { section: "statBlock", anchor: "character.stat-block" }, shown: drawn((d) => panelHolds(d.parts, "statBlock"), (d) => d.parts.includes("statBlock")) },
+  { key: "stat-block", kind: "section", title: "Stat block", names: ["statblock"], icon: "statBlock", token: { section: "statBlock", anchor: "token.stat-block" }, page: { section: "statBlock", anchor: "character.stat-block" }, shown: blockShown },
+  // Take a shape's button in the stat block.
+  { key: "shape", title: "Take a shape", names: ["wild shape", "polymorph", "shapechange"], icon: "statBlock", token: { section: "statBlock", anchor: "token.shape" }, page: { section: "statBlock", anchor: "character.shape" }, everyCharacter: true, shown: (h) => takesShape(h) && blockShown(h) },
   { key: "companions", kind: "section", title: "Companions", icon: "companion", page: { section: "page.companions", anchor: "character.companions" }, shown: drawn(() => false, (d) => d.parts.includes("companions")) },
 ];

@@ -75,7 +75,8 @@ export function SceneMenuButton(props: { scene: Scene; viewing: boolean; scenes:
   };
   return (
     <>
-      <Open {...popover.anchorProps} open={popover.open} sign="dots">
+      {/* The search for Delete scene leads to the dots of the scene in view, and opens them. */}
+      <Open {...popover.anchorProps} {...(viewing ? { search: "scenes.delete" } : null)} open={popover.open} sign="dots">
         {more}
       </Open>
       <Popover handle={popover} side="below" flip bound={viewportBound}>

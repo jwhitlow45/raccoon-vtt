@@ -74,13 +74,17 @@ export default function ScenesPanel(props: PanelProps) {
   /*
    * The search's route to a scene (features/search/route.ts) opens Scenes
    * at its row, never moving the DM's view or the players, and opens the
-   * row's folder for now if this device folded it.
+   * row's folder for now if this device folded it. The route to Delete scene
+   * is one to the three dots of the scene in view.
    */
   const [shownFolder, setShownFolder] = useState<string | null>(null);
   // A control on a floor's page (scenes.floor.*) needs the page open to land on, and the Floors group's own (scenes.floors.*) need it shut.
   const [floorsAsk, setFloorsAsk] = useState<FloorsAsk | null>(null);
+  const [dotsAsk, setDotsAsk] = useState<object | null>(null);
   useRouteRequest("scenes", (request) => {
-    const id = recordId("scene", request.page);
+    const dots = request.anchor === "scenes.delete";
+    if (dots) setDotsAsk({});
+    const id = dots ? viewingId : recordId("scene", request.page);
     setShownFolder((id !== null ? scenes?.[id]?.folder : undefined) ?? null);
     if (request.anchor?.startsWith("scenes.floor.")) setFloorsAsk({ for: "page" });
     else if (request.anchor?.startsWith("scenes.floors.")) setFloorsAsk({ for: "list" });
@@ -100,6 +104,7 @@ export default function ScenesPanel(props: PanelProps) {
           moveTarget={moveTarget}
           shownFolder={shownFolder}
           onShownFolderTap={() => setShownFolder(null)}
+          dotsAsk={dotsAsk}
           end={
             full ? (
               // It takes the button's place and its anchor, for the search and the next step's notice, which lead there. Only one of the two is ever drawn.

@@ -76,7 +76,7 @@ export type FieldDef = {
   page?: FieldPlace;
   /**
    * One of the few a DM looks up in play, found for every character: HP,
-   * AC, Passive Perception, Senses, the rests and conditions. A player
+   * AC, Passive Perception, Senses, the rests, conditions and Take a shape. A player
    * finds every page field of their own characters.
    */
   everyCharacter?: true;

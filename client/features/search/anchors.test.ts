@@ -308,13 +308,14 @@ describe("a creature's fields draw their anchors (design-v1-qol.md 5, What it fi
   test("the token panel, for the DM's selected goblin and for a player's own character's token", async () => {
     const { default: TokenPanel } = await import("../../panels/TokenPanel.tsx");
     const all = new Set([...places([EVERYONE, DM_CATALOG], "token")]);
-    for (const [viewer, tokenId, catalogs] of [
-      [DM, "g1", [EVERYONE, DM_CATALOG]],
-      [P1, "tbree", [EVERYONE]],
+    // Only a character takes a shape.
+    for (const [viewer, tokenId, catalogs, none] of [
+      [DM, "g1", [EVERYONE, DM_CATALOG], ["token.shape"]],
+      [P1, "tbree", [EVERYONE], []],
     ] as const) {
       const view = viewOf(fullRoom(), viewer, { selectedId: tokenId });
       const drawn = anchorsIn(draw(view, TokenPanel as never, { ...PANEL, selectedTokenId: tokenId }));
-      for (const a of places(catalogs, "token")) assert.ok(drawn.includes(a), `${a} is a field of the ${viewer.role}'s but not drawn`);
+      for (const a of places(catalogs, "token")) assert.equal(drawn.includes(a), !(none as readonly string[]).includes(a), `${a} is a field of the ${viewer.role}'s but not drawn, or one it has none of`);
       for (const a of drawn.filter((a) => a.startsWith("token."))) assert.ok(all.has(a), `${a} is drawn but no field routes to it`);
       assert.equal(new Set(drawn).size, drawn.length, `an anchor drawn twice: ${drawn.join(" ")}`);
     }
@@ -322,6 +323,13 @@ describe("a creature's fields draw their anchors (design-v1-qol.md 5, What it fi
 
   test("the index offers a selected token's field exactly where its panel draws the field's anchor, for a token lent without its character, an HP-less creature and a card with rows unset too", async () => {
     const { default: TokenPanel } = await import("../../panels/TokenPanel.tsx");
+    /** Bree in a shape that is no Wild Shape, whose stat block has no Take a shape. */
+    const polymorphed = () => {
+      const room = fullRoom();
+      const bree = room.characters.bree!;
+      room.characters.bree = { ...bree, actor: { ...bree.actor, srdId: "wolf" } };
+      return room;
+    };
     // Kel's token lent to Pat, who plays Bree, not Kel: Pat owns the token and holds none of Kel's card.
     const lent = () => {
       const room = fullRoom();
@@ -350,6 +358,8 @@ describe("a creature's fields draw their anchors (design-v1-qol.md 5, What it fi
       ["Pat's goblin with no AC or Passive Perception", ownedBare, P1, "g2"],
       ["the DM's HP-less goblin", hpLessGoblin, DM, "g1"],
       ["Pat's own Bree", fullRoom, P1, "tbree"],
+      ["Pat's own Bree in another's shape", polymorphed, P1, "tbree"],
+      ["the DM's Bree", fullRoom, DM, "tbree"],
       ["Kel's token lent to Pat", lent, P1, "tkel"],
     ] as const) {
       const view = viewOf(room(), viewer, { selectedId: tokenId });
