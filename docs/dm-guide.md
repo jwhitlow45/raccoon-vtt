@@ -1343,7 +1343,7 @@ Press **Add** at the foot of the form to put the condition on the creature. **Ba
 
 A creature can carry up to 32 conditions and statuses your players can see, and 32 more that you hide from them. The Unconscious it gets as it falls to 0 HP and starts dying counts in neither, and damage is never refused.
 
-**Concentration.** When a concentrating creature takes damage, the app prompts a Constitution save with its DC (10 or half the damage, whichever is higher, up to 30). The prompt goes to whoever answers for the creature: its player, or you for a creature no player plays. It stays on the screen, through a reload too, until it is answered there or the concentration ends. A reload finds it by its damage among the Log's newest lines, so a prompt left open through a long stretch of play is gone after one.
+**Concentration.** When a concentrating creature takes damage, the app prompts a Constitution save with its DC (10 or half the damage, whichever is higher, up to 30). The prompt goes to whoever answers for the creature: its player, or you for a creature no player plays. It stays on the screen, through a reload too, until it is answered there, you undo the damage or the concentration ends. If you redo the damage, the app asks again. A reload finds it by its damage among the Log's newest lines, so a prompt left open through a long stretch of play is gone after one.
 
 ## Initiative
 
@@ -1822,7 +1822,7 @@ Toasts, the short messages that come and go, such as another player's roll or a 
 
 These cards wait for an answer:
 
-- **Concentration save**: "Bree (Spirit Guardians) took damage. Constitution save, DC 11." with **Roll +5**, **Passed** and **Failed**. The result settles it ("Concentration holds" or "Concentration ended"). The card goes to the creature's player, or to you for a creature no player plays.
+- **Concentration save**: "Bree (Spirit Guardians) took damage. Constitution save, DC 11." with **Roll +5**, **Passed** and **Failed**. The result settles it ("Concentration holds" or "Concentration ended"), and an Undo of the damage takes the card away. The card goes to the creature's player, or to you for a creature no player plays.
 - **Save-ends**: at the end of a creature's turn, for a condition set to end with **A Wisdom save at the end of each of its turns ends it**: "Goblin Warrior 2 ended its turn Frightened. Wisdom save, DC 15, ends it." with **Roll +0**, **Passed**, **Failed** and **Dismiss**. For a player's creature on the players' scene, **Ask Thorn** asks its player to roll. A pass ends the condition. Players see which save ends it, but never its DC.
 - **Legendary Resistance**: when a monster with uses left fails a roll on a Concentration or save-ends card, the card offers **Use Legendary Resistance (2 left)** or **Accept failure**.
 - **A roll request** you sent, which counts the answers as they come in (see [Asking for rolls](#asking-for-rolls)).

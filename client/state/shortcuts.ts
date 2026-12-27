@@ -1082,7 +1082,7 @@ export const BEHAVIORS: readonly Behavior[] = [
     device: "keys",
   },
   // lib/backClose.ts. Only Android has the button.
-  { id: "back", input: "Back button", does: "Close what opened last, such as a pop-up, a sheet, a dialog, a handout or the action bar", roles: EVERYONE, device: "android" },
+  { id: "back", input: "Back button", does: "Put away a question that waits for an answer first, such as whether to delete a token. Then close what opened last, such as a pop-up, a sheet, a dialog, a handout or the action bar", roles: EVERYONE, device: "android" },
   // A paste no image entry took: features/images/pasteRouter.ts, and the offer in features/images/RoomPaste.tsx. The app hears the paste, never the key, so it is not rebound.
   {
     id: "roomPaste",
