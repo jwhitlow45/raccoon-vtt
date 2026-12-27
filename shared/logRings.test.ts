@@ -20,6 +20,7 @@ import {
   PARTY_SLOT,
   rosterRanks,
   whisperParties,
+  withCheck,
   type MemberRing,
 } from "./logRings.ts";
 import type { LogEntry, LogEvent, RoomState, Viewer } from "./model.ts";
@@ -423,6 +424,15 @@ describe("the log's rings (shared/logRings.ts)", () => {
     assert.deepEqual(cutLine(whisper), { id: "5:0", at: AT, kind: "whisper", from: "p1", to: ["dm1"] }, "a whisper keeps who it is from and for, so its rings still hold it");
   });
 
+  test("a check's line keeps what the room keeps of it, and once that is nothing holds no parts", () => {
+    const line: LogEntry = { id: "4:900000", at: AT, kind: "event", data: { type: "concentration", tokenId: "gob", dc: 10 } };
+    const asked: LogEntry = { ...line, parts: { check: { on: ["conc"], undone: true } } };
+    assert.deepEqual(cutLine({ ...asked, parts: { ...asked.parts, exact: ["p1"] } }), asked);
+    assert.deepEqual(withCheck(line, asked.parts!.check), asked);
+    for (const none of [undefined, {}]) assert.deepEqual(withCheck(asked, none), line);
+    assert.deepEqual(withCheck({ ...asked, parts: { ...asked.parts, exact: ["p1"] } }, {}), { ...line, parts: { exact: ["p1"] } });
+  });
+
   test("an op's lines leave memory a ring at a time, so a lookup of them reads the archive once one the viewer reads may have gone", () => {
     const pet: Line = { kind: "event", data: { type: "hp", tokenId: "pet", change: "damage", amount: 1 } };
     let state = write(base(), [{ kind: "chat", from: "dm1", text: "first" }], 1).state;
@@ -621,13 +631,13 @@ describe("a line's readers, fixed when it is written (shared/project.ts lineReac
   test("what a copy keeps of a check and never gives its reader never moves where their log starts", () => {
     const members = Object.fromEntries(Array.from({ length: LIMITS.membersPerRoom }, (_, i) => [`p${i}`, member(`p${i}`)]));
     const copy = (i: number, over: object): LogEntry => ({ id: `${i}:${PARTY_LINE_BASE}`, at: AT, kind: "event", to: ["p0"], copyOf: `${i}:${DM_LINE_BASE}`, ...over });
-    const check = (over: object) => copy(1, { data: { type: "concentration", tokenId: "g1", dc: 10, ...over } });
+    const check = (over: object, parts?: LogEntry["parts"]) => copy(1, { data: { type: "concentration", tokenId: "g1", dc: 10, ...over }, ...(parts ? { parts } : {}) });
     // The two lines hold the last byte before the live log would start at the check.
     const room = memberRing("party", LIMITS.membersPerRoom).bytes - LIMITS.apartLineBytes;
     const text = "x".repeat(room - serializedBytes(check({})) - serializedBytes(copy(2, { text: "" })));
-    const start = (over: object) => liveStart({ log: [check(over), copy(2, { text })], members }, { memberId: "p0", role: "player" });
+    const start = (over: object, parts?: LogEntry["parts"]) => liveStart({ log: [check(over, parts), copy(2, { text })], members }, { memberId: "p0", role: "player" });
     assert.equal(start({}), null);
-    assert.equal(start({ on: ["conc", "again"], undone: true }), null);
+    assert.equal(start({}, { check: { on: ["conc", "again"], undone: true } }), null);
     assert.equal(start({ dc: 100 }), `1:${PARTY_LINE_BASE}`, "a byte the reader gets does");
   });
 

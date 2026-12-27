@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { OP_VERSION, migrateOp, opMigrations, runMigrations } from "../migrate.ts";
 import type { Actor, RoomState } from "../model.ts";
 import { lineReach, projectArchivedLog, projectState } from "../project.ts";
-import { lineAudience } from "../logRings.ts";
+import { lineAudience, withCheck } from "../logRings.ts";
 import { clientOpSchema, type OpOf } from "../protocol.ts";
 import { reads } from "../reads.ts";
 import { applyOp } from "../reducer.ts";
@@ -38,8 +38,8 @@ function unsourced(state: RoomState): RoomState {
     ...state,
     log: state.log.map((line) => {
       if (line.data?.type === "concentration") {
-        const { asks: _asks, on: _on, ...data } = line.data;
-        return { ...line, data };
+        const { asks: _asks, ...data } = line.data;
+        return withCheck({ ...line, data }, undefined);
       }
       if (line.data?.type !== "hp" || line.data.source === undefined) return line;
       const { source: _source, ...data } = line.data;

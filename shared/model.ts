@@ -3153,13 +3153,13 @@ export type LogEvent =
    * `exact` restricts a check from damage with parts to viewers who can read exact HP, at write time and when read later.
    * `asks` says whose device offers a check from change format 74: a player's who plays the creature ("pc"), or the DM's
    * ("dm"). Settled as it is written, since the DM's copy lacks the tokens of other scenes. Only the DM's copy holds it.
-   * From change format 77 `on` holds the concentrations the check asks about, by effect, and `undone` that an Undo took
-   * its damage back (Tx.markUndone). Both stay with the room.
+   * What the room keeps of a check from change format 77 stands beside the event (LineParts `check`), never on it: a build
+   * from before hands a player whatever this event holds beyond `asks` and `dc`.
    * `gone` says that the check no longer stands: its damage was undone, the concentration ended or the creature left the
    * room. The DM's copy holds it, and that of a player who may read the creature's HP. Never stored: a copy says how the
    * room stands.
    */
-  | (AboutCreature & { type: "concentration"; dc?: number; spell?: string; ended?: boolean; hidden?: true; exact?: true; asks?: "pc" | "dm"; on?: EffectId[]; undone?: true; gone?: true })
+  | (AboutCreature & { type: "concentration"; dc?: number; spell?: string; ended?: boolean; hidden?: true; exact?: true; asks?: "pc" | "dm"; gone?: true })
   /**
    * Wave 7: a creature ended its turn with an effect a save ends
    * (docs/design/design-v1-roll-options.md 6.1). The line's id is the occurrence the
@@ -3391,7 +3391,7 @@ export type LogEntry = {
    */
   revises?: string;
   data?: LogEvent;
-  /** The readers of each part of a shared event line that not every player could read when it was written. The DM's alone. */
+  /** The readers of each part of a shared event line that not every player could read when it was written, and what the room keeps of a check. The DM's alone. */
   parts?: LineParts;
   /**
    * A party line's copy: the id of the DM line it copies, so the reducer
@@ -3426,7 +3426,16 @@ export type LineParts = {
    * two.
    */
   source?: Record<MemberId | "", number[]>;
+  /** What the room keeps of a concentration check, on a DM line and a reader's own copy too. Never projected to players. */
+  check?: CheckMarks;
 };
+
+/**
+ * What a concentration check's line keeps from change format 77: `on` the
+ * concentrations it asks about, by effect, and `undone` that an Undo took
+ * its damage back (Tx.markUndone).
+ */
+export type CheckMarks = { on?: EffectId[]; undone?: true };
 
 export type CorrectionWitness = {
   key: string;

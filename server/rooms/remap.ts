@@ -745,11 +745,6 @@ export function remapState(file: RoomState, opts: RemapOptions): RoomState {
       case "rest":
       case "use": {
         const next = { ...data };
-        // A check names the concentrations it asks about by its creature's new ids for them. A character's effects are its own, whichever token the line names beside it.
-        if (next.type === "concentration" && next.on) {
-          const holderId = data.characterId ?? data.tokenId ?? "";
-          next.on = next.on.map((id) => effectIdOf(holderId, id));
-        }
         if (data.tokenId !== undefined) next.tokenId = tokens.of(data.tokenId);
         if (data.characterId !== undefined) next.characterId = characters.of(data.characterId);
         return next;
@@ -829,6 +824,15 @@ export function remapState(file: RoomState, opts: RemapOptions): RoomState {
     if (e.to !== undefined) next.to = e.to.map((member) => members.of(member));
     // Only a shared line has part readers (LineParts).
     if (parts !== undefined && !apart) next.parts = remapParts(parts, memberList, (id) => members.of(id));
+    // Every line of a check names the concentrations it asks about, by its creature's new ids for them. A character's effects
+    // are its own, whichever token plays it, and a reader's own copy may name that token alone.
+    if (e.data?.type === "concentration" && parts?.check) {
+      const { tokenId, characterId } = e.data;
+      const worn = tokenId !== undefined ? state.tokens[tokenId]?.actor : undefined;
+      const holderId = characterId ?? (worn && "ref" in worn ? worn.ref : tokenId) ?? "";
+      const { on } = parts.check;
+      next.parts = { ...next.parts, check: { ...parts.check, ...(on ? { on: on.map((id) => effectIdOf(holderId, id)) } : {}) } };
+    }
     if (e.data?.type === "correction" && parts?.correction) {
       const correction = parts.correction.flatMap((witness) => {
         const parsed = parseKey(witness.key);

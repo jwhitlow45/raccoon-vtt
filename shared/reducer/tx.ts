@@ -1,7 +1,8 @@
 import { collectionOf, compareLogIds, holderTileKey, parseKey, readEntity, revOf, keys, type EntityKey } from "../keys.ts";
-import { cutLine, DM_LINE_BASE, dmNumbered, droppedLines, lineNumber, MAX_ASKED, MAX_LOG, neverRead, PARTY_LINE_BASE, PARTY_SLOT, partyIndex, rosterRanks } from "../logRings.ts";
+import { cutLine, DM_LINE_BASE, dmNumbered, droppedLines, lineNumber, MAX_ASKED, MAX_LOG, neverRead, PARTY_LINE_BASE, PARTY_SLOT, partyIndex, rosterRanks, withCheck } from "../logRings.ts";
 import { checksName, dmCharacters, logsByAudience, meetsNumbers } from "../migrate.ts";
 import type {
+  CheckMarks,
   Actor,
   Character,
   Effect,
@@ -427,8 +428,10 @@ export class Tx {
           return;
         }
         const stored = reach.data ? { ...entry, data: reach.data } : entry;
+        // The reach tells who reads each part of the event. What the room keeps of a check goes with every line of it.
+        const check = entry.parts?.check ? { check: entry.parts.check } : undefined;
         if (reach.audience === "shared") {
-          settled.set(u.line, [write(reach.parts ? { ...stored, parts: reach.parts } : stored, index++)]);
+          settled.set(u.line, [write(reach.parts ? { ...stored, parts: { ...reach.parts, ...check } } : stored, index++)]);
           reminded?.book.record(reminded.reminder, "shared");
           return;
         }
@@ -441,7 +444,7 @@ export class Tx {
             const count = copies.get(reader) ?? 0;
             if (count >= PARTY_SLOT) continue;
             copies.set(reader, count + 1);
-            lines.push(write({ kind: entry.kind, to: [reader], data: view, copyOf: dmLine.id, ...(parts ? { parts } : {}) }, partyIndex(ranks.get(reader)!, count), cutLine));
+            lines.push(write({ kind: entry.kind, to: [reader], data: view, copyOf: dmLine.id, ...(parts || check ? { parts: { ...parts, ...check } } : {}) }, partyIndex(ranks.get(reader)!, count), cutLine));
             readers.push(reader);
           }
         }
@@ -552,8 +555,8 @@ export class Tx {
     return `${this.env.seq}:${index}`;
   }
 
-  addEvent(data: LogEvent): LogEntry {
-    return this.addLog({ kind: "event", data });
+  addEvent(data: LogEvent, check?: CheckMarks): LogEntry {
+    return this.addLog({ kind: "event", data, ...(check ? { parts: { check } } : {}) });
   }
 
   addCorrection(data: Extract<LogEvent, { type: "correction" }>, views: [string, LogEvent, LineParts][]): void {
@@ -626,8 +629,9 @@ export class Tx {
 
   /**
    * Marks the lines of the ops an Undo took back, or clears them for a Redo,
-   * so each damage and the check it asked for says itself whether it stands
-   * (model.ts LogEvent), for as long as the log holds it. The HP Log's Undo
+   * so each damage (model.ts LogEvent) and the check it asked for
+   * (CheckMarks) says itself whether it stands, for as long as the log holds
+   * it. The HP Log's Undo
    * of one line (`undid`) marks that creature's alone.
    */
   markUndone(ops: readonly number[], undone: boolean, undid?: string): void {
@@ -642,8 +646,13 @@ export class Tx {
       if (data.type === "hp" ? data.back || line.copyOf !== undefined : data.ended) continue;
       // A copy may name the token alone, where its reader is not told whose it is.
       if (own?.type === "hp" && !(own.tokenId !== undefined ? data.tokenId === own.tokenId : data.characterId === own.characterId)) continue;
-      const { undone: _was, ...rest } = data;
-      writes.push([line.id, { ...line, data: undone ? { ...rest, undone: true } : rest }]);
+      if (data.type === "concentration") {
+        const { undone: _was, ...marks } = line.parts?.check ?? {};
+        writes.push([line.id, withCheck(line, undone ? { ...marks, undone: true } : marks)]);
+      } else {
+        const { undone: _was, ...rest } = data;
+        writes.push([line.id, { ...line, data: undone ? { ...rest, undone: true } : rest }]);
+      }
     }
     this.writeLog(writes);
   }
@@ -653,7 +662,7 @@ export class Tx {
     const target = this.about(resolved);
     for (const event of events) {
       const asks = event.type === "concentration" && !event.ended && dmCharacters(this.env.opVersion) ? { asks: !event.hidden && playerAnswers(this.state, target, this.env) ? ("pc" as const) : ("dm" as const) } : {};
-      this.addEvent({ ...event, ...asks, ...(event.type === "concentration" && !event.ended && checksName(this.env.opVersion) ? { on: this.concentrationsOf(resolved) } : {}), ...target } as LogEvent);
+      this.addEvent({ ...event, ...asks, ...target } as LogEvent, event.type === "concentration" && !event.ended && checksName(this.env.opVersion) ? { on: this.concentrationsOf(resolved) } : undefined);
     }
   }
 

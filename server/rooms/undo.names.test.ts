@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test, type TestContext } from "node:test";
 import { uuidv7 } from "#shared/ids.ts";
-import type { LogEntry, RoomState, Viewer } from "#shared/model.ts";
+import { DM_LINE_BASE, lineAudience, PARTY_LINE_BASE, withCheck } from "#shared/logRings.ts";
+import type { LogEntry, LogEvent, RoomState, Viewer } from "#shared/model.ts";
 import { DAMAGE_UNDONE } from "#shared/permissions.ts";
-import { projectState } from "#shared/project.ts";
+import { projectArchivedLog, projectState } from "#shared/project.ts";
 import { DM, effect } from "#shared/testutil.ts";
 import { MAX_NAMED_OPS } from "#shared/undoContract.ts";
 import { remapState } from "./remap.ts";
@@ -19,6 +20,21 @@ import { restartStored, scopeActor, scopeFixture, scopeObserver, StoredRoomDb, s
 
 const hit = (target: string | { characterId: string }, amount = 4) => ({ t: "actor.hp", target: typeof target === "string" ? { tokenId: target } : target, change: { kind: "damage", amount } });
 const opOf = (line: LogEntry) => Number(line.id.split(":")[0]);
+
+/**
+ * What a stored check may hold on its line and on its event: what builds from before change format 77 know. Such a build,
+ * run after a rollback, takes `parts` and `copyOf` out of every line a player gets, and only `asks` and `dc` out of this
+ * event, so whatever else the room keeps of a check belongs in `parts` (CheckMarks).
+ */
+const CHECK_LINE: readonly string[] = ["id", "at", "kind", "to", "copyOf", "data", "parts"];
+const CHECK_EVENT = ["type", "tokenId", "characterId", "seen", "seenBy", "dc", "spell", "ended", "hidden", "exact", "asks"] as const;
+type KeyOf<T> = T extends unknown ? keyof T : never;
+/** A new field of the event stops the typecheck here. `gone` is worked out as a line is read, and never stored. */
+const NOTHING_ELSE: Exclude<KeyOf<Extract<LogEvent, { type: "concentration" }>>, (typeof CHECK_EVENT)[number] | "gone"> extends never ? true : never = true;
+const strayFields = (state: RoomState) =>
+  state.log.flatMap((line) =>
+    line.data?.type === "concentration" ? [...Object.keys(line).filter((key) => !CHECK_LINE.includes(key)), ...Object.keys(line.data).filter((key) => !(CHECK_EVENT as readonly string[]).includes(key))].map((key) => `${line.id} ${key}`) : [],
+  );
 
 /** A device's Log as its frames leave it. */
 function logOf(sent: ScopeClient["sent"]): LogEntry[] {
@@ -60,17 +76,18 @@ async function table(t: TestContext, change: (f: ReturnType<typeof scopeFixture>
   /** The damage and check lines a creature has in each device's Log, once that is found to be what a page opened now would get. */
   const read = (creature: string) => {
     const { state } = h.actor.committed;
+    assert.deepEqual(strayFields(state), [], "what the room keeps of a check stands in its line's parts");
     // Only the DM reads an HP line's mark, and a copy's bytes count toward its reader's Log.
     assert.ok(!state.log.some((line) => line.copyOf !== undefined && line.data?.type === "hp" && line.data.undone), "a player's own copy of an HP line holds no mark");
     return seats.map(([name, sent, viewer]) => {
       const log = logOf(sent);
       assert.deepEqual(log, JSON.parse(JSON.stringify(projectState(state, viewer, { sceneId: f.sceneId }).log)), `${name}'s Log as a page opened now gets it`);
       const told = JSON.stringify(log);
-      if (viewer.role === "player") for (const kept of ['"undone"', '"on"', '"asks"']) assert.ok(!told.includes(kept), `${name} is told no ${kept}`);
-      return log.flatMap(({ data }) => {
+      if (viewer.role === "player") for (const kept of ['"parts"', '"undone"', '"on"', '"asks"']) assert.ok(!told.includes(kept), `${name} is told no ${kept}`);
+      return log.flatMap(({ data, parts }) => {
         if ((data?.type !== "hp" && data?.type !== "concentration") || (data.type === "hp" && data.back)) return [];
         if (data.tokenId !== creature && data.characterId !== creature) return [];
-        return [`${data.type}${data.undone ? " undone" : ""}${data.type === "concentration" && data.gone ? " gone" : ""}`];
+        return [data.type === "hp" ? `hp${data.undone ? " undone" : ""}` : `concentration${parts?.check?.undone ? " undone" : ""}${data.gone ? " gone" : ""}`];
       });
     });
   };
@@ -128,6 +145,56 @@ describe("an Undo marks the lines of what it takes back", () => {
     await s.dm.apply({ t: "token.move", tokenId: s.pc, x: 3, y: 3 });
     await s.dm.restore();
     assert.ok(!JSON.stringify(s.h.actor.committed.state.log).includes("undone"));
+  });
+});
+
+describe("what the room keeps of a check", () => {
+  test("stands in its line's parts, for a line all read, the DM's own and a player's copy", async (t) => {
+    assert.ok(NOTHING_ELSE);
+    const s = await table(t, (f) => {
+      f.state.tokens[f.goblin] = { ...f.state.tokens[f.goblin]!, visibility: "dm", ownerIds: [f.player.id] };
+    });
+    await s.dm.apply(hit(s.pc), "swing");
+    await s.dm.apply(hit(s.goblin, 7), "swing");
+    const marks = () => s.h.actor.committed.state.log.flatMap((line) => (line.data?.type === "concentration" ? [[lineAudience(line), line.parts?.check]] : []));
+    const kept = (undone: object) => [["shared", { on: ["conc"], ...undone }], ["party", { on: ["hex"], ...undone }], ["dm", { on: ["hex"], ...undone }]];
+    assert.deepEqual(marks(), kept({}));
+    await s.dm.restore();
+    assert.deepEqual(marks(), kept({ undone: true }));
+    await s.dm.restore("play", "redo");
+    assert.deepEqual(marks(), kept({}));
+    assert.deepEqual(strayFields(s.h.actor.committed.state), []);
+  });
+
+  test("never comes in on the event of a file", () => {
+    const f = scopeFixture();
+    const file = (over: object, parts?: object) => {
+      const line = { id: "1:0", at: new Date(0).toISOString(), kind: "event", data: { type: "concentration", tokenId: f.goblin, dc: 10, ...over }, ...(parts ? { parts } : {}) };
+      return parseRoomState(JSON.parse(JSON.stringify({ ...f.state, log: [line] }))).ok;
+    };
+    assert.equal(file({}, { check: { on: ["conc"], undone: true } }), true);
+    for (const over of [{ on: ["conc"] }, { undone: true }, { gone: true }]) assert.equal(file(over), false, JSON.stringify(over));
+  });
+
+  test("never tells a player that a token with a hidden name plays a character they know", async (t) => {
+    const s = await table(t, (f) => {
+      f.state.tokens[f.goblin] = { ...f.state.tokens[f.goblin]!, kind: "npc", nameHidden: true, publicName: "Hooded figure", hpVisibility: "label", actor: { ref: f.bree } };
+    });
+    const pat: Viewer = { memberId: s.unrelated.id, role: "player" };
+    const seen = () => projectState(s.h.actor.committed.state, pat, { sceneId: s.sceneId });
+    const worn = seen().tokens[s.goblin]!.actor as { inline: { effects: { id: string }[] } };
+    assert.deepEqual(seen().characters[s.bree]!.actor.effects!.map((e) => e.id), ["conc"], "they read the character's concentration by its own id");
+    assert.ok(!worn.inline.effects.some((e) => e.id === "conc"), "and the token's by another");
+    await s.dm.apply(hit(s.goblin));
+    for (const step of ["hit", "undo", "redo", "undo"] as const) {
+      if (step !== "hit") await s.dm.restore("play", step);
+      const { state } = s.h.actor.committed;
+      for (const log of [seen().log, projectArchivedLog(state, state.log, pat, { sceneId: s.sceneId })]) {
+        const checks = log.filter((line) => line.data?.type === "concentration");
+        assert.deepEqual(checks.map((line) => line.data), [{ type: "concentration", tokenId: s.goblin, seen: true }], step);
+        assert.ok(!JSON.stringify(checks).includes("conc\""), step);
+      }
+    }
   });
 });
 
@@ -270,14 +337,14 @@ describe("the marks an Undo leaves, stored", () => {
     await dm.apply({ t: "undo", log: line.id });
     return { f, h, db };
   }
-  const checks = (state: RoomState) => state.log.flatMap(({ data }) => (data?.type === "concentration" ? [data] : []));
-  const undone = (state: RoomState) => state.log.filter(({ data }) => (data?.type === "hp" || data?.type === "concentration") && data.undone).map((line) => line.id);
+  const asked = (state: RoomState) => state.log.flatMap(({ data, parts }) => (data?.type === "concentration" ? [parts?.check?.on] : []));
+  const undone = (state: RoomState) => state.log.filter(({ data, parts }) => (data?.type === "hp" && data.undone) || parts?.check?.undone).map((line) => line.id);
 
   test("replay to the same Log, and rows from before change format 77 to one that holds none", async (t) => {
     const { f, h, db } = await played(t);
     const { log } = h.actor.committed.state;
     assert.equal(undone(h.actor.committed.state).length, 1, "the goblin's, which the HP Log took back");
-    assert.deepEqual(checks(h.actor.committed.state).map((data) => data.on), [["conc"]]);
+    assert.deepEqual(asked(h.actor.committed.state), [["conc"]]);
     const again = await restartStored(t, h, { snapshot: false });
     assert.deepEqual(again.actor.committed.state.log, log);
 
@@ -290,10 +357,9 @@ describe("the marks an Undo leaves, stored", () => {
     const before = await storedActor(t, older);
     assert.equal(before.actor.replayFailed, false);
     const without = log.map((line) => {
-      if (line.data?.type !== "hp" && line.data?.type !== "concentration") return line;
+      if (line.data?.type !== "hp") return withCheck(line, undefined);
       const { undone: _undone, ...data } = line.data;
-      if (data.type === "concentration") delete data.on;
-      return { ...line, data } as LogEntry;
+      return { ...line, data };
     });
     assert.deepEqual(before.actor.committed.state.log, without);
     const { log: hers } = projectState(before.actor.committed.state, { memberId: f.player.id, role: "player" }, { sceneId: f.sceneId });
@@ -310,7 +376,7 @@ describe("the marks an Undo leaves, stored", () => {
     const dm = await older.connect(f.dm);
     const hers = await older.connect(f.player);
     const check = older.actor.committed.state.log.findLast((line) => line.data?.type === "concentration")!;
-    assert.equal((check.data as { on?: unknown }).on, undefined, "it names no concentration");
+    assert.equal(check.parts?.check, undefined, "it names no concentration");
     const gone = (client: ScopeClient) => (logOf(client.sent).find((line) => line.id === check.id)!.data as { gone?: true }).gone;
     assert.deepEqual([gone(dm), gone(hers)], [undefined, undefined]);
     await dm.apply({ t: "undo", log: older.actor.committed.state.log.findLast((line) => line.data?.type === "hp")!.id });
@@ -330,10 +396,26 @@ describe("the marks an Undo leaves, stored", () => {
     const out = remapState(parsed.state, { assets: new Map(), newId: () => uuidv7() });
     assert.deepEqual(undone(out), undone(state));
     const [bree] = Object.values(out.characters).filter((c) => c.name === state.characters[f.bree]!.name);
-    assert.deepEqual(checks(out).map((data) => data.on), [bree!.actor.effects.map((e) => e.id)]);
-    assert.notDeepEqual(checks(out).map((data) => data.on), [["conc"]]);
+    assert.deepEqual(asked(out), [bree!.actor.effects.map((e) => e.id)]);
+    assert.notDeepEqual(asked(out), [["conc"]]);
     const again = parseRoomState(JSON.parse(JSON.stringify(out)));
     assert.ok(again.ok, again.ok ? "" : again.message);
+  });
+
+  test("come through an import on the DM's line and on a player's copy, which may name the token alone", () => {
+    const f = scopeFixture();
+    f.state.characters[f.bree]!.actor.effects = [effect("conc", { key: "concentrating", spell: "Bless" })];
+    const event = { at: new Date(0).toISOString(), kind: "event", parts: { check: { on: ["conc"], undone: true } } } satisfies Partial<LogEntry>;
+    f.state.log = [
+      { ...event, id: `1:${PARTY_LINE_BASE}`, to: [f.unrelated.id], copyOf: `1:${DM_LINE_BASE}`, data: { type: "concentration", tokenId: f.pc } },
+      { ...event, id: `1:${DM_LINE_BASE}`, data: { type: "concentration", tokenId: f.pc, characterId: f.bree, dc: 10 } },
+    ];
+    const parsed = parseRoomState(JSON.parse(JSON.stringify(f.state)));
+    assert.ok(parsed.ok, parsed.ok ? "" : parsed.message);
+    const out = remapState(parsed.state, { assets: new Map(), newId: () => uuidv7() });
+    const [bree] = Object.values(out.characters);
+    const check = { on: bree!.actor.effects.map((e) => e.id), undone: true };
+    assert.deepEqual(out.log.map((line) => [lineAudience(line), line.parts]), [["party", { check }], ["dm", { check }]]);
   });
 });
 

@@ -1,6 +1,6 @@
 import { compareLogIds } from "./keys.ts";
 import { LIMITS, serializedBytes } from "./limits.ts";
-import type { LogEntry, LogEvent, RoomState, Viewer } from "./model.ts";
+import type { CheckMarks, LineParts, LogEntry, LogEvent, RoomState, Viewer } from "./model.ts";
 import { isWritable } from "./writable.ts";
 
 /**
@@ -217,7 +217,8 @@ export function dmNumbered(id: string): boolean {
  * A line outside the measures cut to `apartLineBytes`, as trap lines are cut
  * when written (shared/reducer/traps.ts), so it keeps its place in the live
  * log with no hole. Only a shared line has part readers (LineParts), so
- * those go first, whatever the line's size. Then text no event line uses,
+ * those go first, whatever the line's size, and a check keeps the rest of
+ * its parts. Then text no event line uses,
  * what only a take-back needs (an HP line's `revert`), a rolled answer's
  * dice and what it changed, and a dice line's rolls from the end. The
  * longest line an op writes, a dice line of 20 rolls at about 4.5 KB, fits
@@ -233,8 +234,8 @@ export function cutLine(line: LogEntry): LogEntry {
   const fits = (e: LogEntry) => serializedBytes(e) <= LIMITS.apartLineBytes;
   let out = line;
   if (out.parts !== undefined && out.data?.type !== "correction") {
-    const { parts: _parts, ...rest } = out;
-    out = rest;
+    const { parts, ...rest } = out;
+    out = parts.check ? { ...rest, parts: { check: parts.check } } : rest;
   }
   if (fits(out)) return out;
   if (out.data?.type === "correction" && out.parts?.correction) {
@@ -290,8 +291,17 @@ const sizes = new WeakMap<LogEntry, number>();
  */
 function lineBytes(e: LogEntry): number {
   let bytes = sizes.get(e);
-  if (bytes === undefined) sizes.set(e, (bytes = serializedBytes(e.data?.type === "concentration" ? { ...e, data: { ...e.data, on: undefined, undone: undefined } } : e)));
+  if (bytes === undefined) sizes.set(e, (bytes = serializedBytes(e.parts?.check ? withCheck(e, undefined) : e)));
   return bytes;
+}
+
+/** A check's line with what the room keeps of it replaced, and no empty parts left where it keeps nothing. */
+export function withCheck(line: LogEntry, marks: CheckMarks | undefined): LogEntry {
+  const { parts, ...rest } = line;
+  const { check: _check, ...readers } = parts ?? {};
+  const check = marks && (marks.on || marks.undone) ? { check: marks } : {};
+  const next: LineParts = { ...readers, ...check };
+  return Object.keys(next).length > 0 ? { ...rest, parts: next } : rest;
 }
 
 /** The members whose ring holds a line: a whisper's parties, a copy's reader, or none. */

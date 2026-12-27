@@ -936,12 +936,13 @@ function mapVideosUsable(c: Check, places: readonly { widthPx: number; heightPx:
  * since the damage is refused here, without a word on the page.
  */
 function answersCheck(state: RoomState, actor: Viewer, logId: string, ends?: Effect["id"]): Decision {
-  const stored = state.log.find((line) => line.id === logId)?.data;
-  if (stored?.type !== "concentration") return OK;
+  const stored = state.log.find((line) => line.id === logId);
+  if (stored?.data?.type !== "concentration") return OK;
+  const marks = stored.parts?.check;
   const read = (projectEntity(keys.log(logId), state, actor, { sceneId: null }) as LogEntry | null)?.data;
   if (read?.type !== "concentration") return OK;
-  if (stored.undone && read.gone) return refuse("invalid", DAMAGE_UNDONE);
-  return ends !== undefined && stored.on !== undefined && !stored.on.includes(ends) ? NOT_ASKED : OK;
+  if (marks?.undone && read.gone) return refuse("invalid", DAMAGE_UNDONE);
+  return ends !== undefined && marks?.on !== undefined && !marks.on.includes(ends) ? NOT_ASKED : OK;
 }
 
 /**

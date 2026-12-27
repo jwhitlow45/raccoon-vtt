@@ -1706,9 +1706,8 @@ export const opMigrations: MigrationStep[] = [
     // An Undo and a Redo name the ops they take back or bring back (UNDO_NAMES_OP_VERSION): `sys.restore` may carry `ops`,
     // which an older schema refuses, and marks the Log lines of those ops as undone. No stored op changes shape, so the
     // step is the identity. From this version (checksName) a concentration check's line names the concentrations it asks
-    // about. The snapshot format stays, so an older build opens a room that holds both and drops neither from a player's
-    // line: one whose view hides the creature's HP can read there that its damage was undone, though no amount, and the
-    // stored id of its concentration, which copyIds.ts keeps from a token that plays a character under a hidden name.
+    // about. The snapshot format stays, so an older build opens a room that holds both, and gives neither to a player: it
+    // copies an HP line field by field, and takes `parts`, where a check keeps its marks, out of every player's line.
     // Deploy: back up the database just before. Rollback needs the backup for any room with changes at this version
     // after its last snapshot, which an older build refuses.
     from: 76,

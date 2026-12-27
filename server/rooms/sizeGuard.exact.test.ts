@@ -10,7 +10,7 @@ import type { Op, OpType } from "#shared/protocol.ts";
 import { projectState, seatView, stableStringify } from "#shared/project.ts";
 import { applyOp } from "#shared/reducer.ts";
 import { keptHistory } from "#shared/reducer/encounter.ts";
-import { memberRing } from "#shared/logRings.ts";
+import { memberRing, withCheck } from "#shared/logRings.ts";
 import { floorsOf, ownedBy } from "#shared/rules/floors.ts";
 import { turnUnderWay } from "#shared/rules/path.ts";
 import { actor, character, DM, effect, entry, env, P1, randomDiceRoll, randomOp, randomState, rng, room, scene, template, token } from "#shared/testutil.ts";
@@ -601,7 +601,8 @@ describe("LP44-PRIV-1: a player's own op writes nothing into their stepped part"
     const lines = hit.state.log.slice(state.log.length);
     assert.deepEqual(lines.map((line) => line.data?.type), ["hp", "concentration"]);
     for (const line of lines) {
-      const undone: RoomState = { ...hit.state, log: hit.state.log.map((l) => (l === line ? ({ ...l, data: { ...l.data!, undone: true } } as LogEntry) : l)) };
+      const marked = line.data!.type === "concentration" ? withCheck(line, { ...line.parts!.check, undone: true }) : ({ ...line, data: { ...line.data!, undone: true } } as LogEntry);
+      const undone: RoomState = { ...hit.state, log: hit.state.log.map((l) => (l === line ? marked : l)) };
       assert.deepEqual(steppedParts(undone), steppedParts(hit.state), line.data!.type);
       // Only a reader of the HP is told, in the bytes their own copy says it with.
       const told = own && line.data!.type === "concentration" ? serializedBytes({ gone: true }) - 1 : 0;

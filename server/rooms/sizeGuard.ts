@@ -2417,11 +2417,12 @@ export const OWN_WRITTEN: Readonly<Record<CopiedKind, readonly OwnField[]>> = {
     // concentration, death save or use line's numbers, an HP or rest line's label, a turn's take-back, and each roll of
     // a dice line of theirs, every roll of which their copy holds. Who could read each roll of another's dice line,
     // which names every roll stored, stays stepped with the rolls it hides. An HP line's source by reader counts at its
-    // widest wherever the copy holds a source, which every reader's copy of a sourced line does (FIGHT-PRIV-12).
+    // widest wherever the copy holds a source, which every reader's copy of a sourced line does (FIGHT-PRIV-12). What the
+    // room keeps of a check counts here too, marked or not.
     field(
       "",
       "parts",
-      (line, room) => (PARTS_OF[(line.data as { type?: string } | undefined)?.type ?? ""] ?? 0) * (fieldBytes("label") + readersWidth(room) + 1) + fieldBytes("parts") + 2 + ownRolls(line, room) + sourceViews(line, room),
+      (line, room) => (PARTS_OF[(line.data as { type?: string } | undefined)?.type ?? ""] ?? 0) * (fieldBytes("label") + readersWidth(room) + 1) + fieldBytes("parts") + 2 + checkMarks(line) + ownRolls(line, room) + sourceViews(line, room),
       (parts, line, room) => (ownRolls(line, room) > 0 ? 0 : memberBytes("rolls", (parts as { rolls?: unknown } | undefined)?.rolls)),
     ),
     // Where an HP change came from, at its widest on the roster wherever the copy holds one: what the stored source
@@ -2438,9 +2439,8 @@ export const OWN_WRITTEN: Readonly<Record<CopiedKind, readonly OwnField[]>> = {
     lineField("dc", ["concentration"], 2),
     // Whose device offers the check, which only the DM's copy says.
     lineField("asks", ["concentration"], serializedBytes("dm")),
-    // What the room keeps of a check to tell whether it stands, at its widest, and what a reader's copy says of that.
-    lineField("on", ["concentration"], MAX_ASKED * (ID_BYTES + 1) + 1),
-    lineField("undone", ["concentration", "hp"], serializedBytes(true)),
+    // Whether an Undo took an HP change back, which only the DM's copy says, and that a check no longer stands, as its reader's says.
+    lineField("undone", ["hp"], serializedBytes(true)),
     copyOnly("data", "gone"),
     lineField("ok", ["deathSave"], 1),
     lineField("fail", ["deathSave"], 1),
@@ -2457,6 +2457,10 @@ const sourceViews = (line: Readonly<Record<string, unknown>>, room: WidthRoom) =
   const data = line.data as { type?: string; source?: unknown } | undefined;
   return data?.type === "hp" && data.source !== undefined ? sourceViewsBytes(room.memberIds) : 0;
 };
+
+/** What the room keeps of a concentration check (CheckMarks), at its widest. */
+const checkMarks = (line: Readonly<Record<string, unknown>>) =>
+  (line.data as { type?: string } | undefined)?.type === "concentration" ? fieldBytes("check") + 2 + fieldBytes("on") + MAX_ASKED * (ID_BYTES + 1) + 2 + fieldBytes("undone") + serializedBytes(true) + 1 : 0;
 
 /** The readers of each roll of a dice line the player rolled, each list at every member of the roster. */
 const ownRolls = (line: Readonly<Record<string, unknown>>, room: WidthRoom) => {

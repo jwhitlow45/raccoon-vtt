@@ -34,6 +34,7 @@ import {
   type JournalPage,
   type Label,
   type Light,
+  type CheckMarks,
   type LineParts,
   type LogEntry,
   type LogEvent,
@@ -4887,9 +4888,7 @@ function projectEventCtx(ctx: Ctx, data: LogEvent, copy = false, line?: number):
     case "concentration": {
       const holder = holderFor(ctx, data);
       if (!holder) return null;
-      const { asks: _asks, on, undone: _undone, ...told } = data;
-      // A reader's own copy is stored with what the check asks about, since whether it stands is read when they read it.
-      const line = ctx.settling ? { ...told, ...(on ? { on } : {}) } : { ...told, ...(readsGone(ctx, data) ? { gone: true as const } : {}) };
+      const { asks: _asks, ...line } = data;
       if (accessFor(ctx, holder) === "exact") return line;
       // lineReader uses this same gate to record the audience, so a hidden check also leaves no gap in player log ids.
       if (data.exact) return null;
@@ -5197,6 +5196,7 @@ function projectLogEntryCtx(ctx: Ctx, entry: LogEntry): LogEntry | null {
   }
   const data = projectEventCtx(ctx, parts ? withinParts(entry.data, parts, me) : entry.data, audience === "party", lineNumber(entry.id));
   if (!data) return null;
+  if (data.type === "concentration" && readsGone(ctx, data, parts?.check)) return { ...line, data: { ...data, gone: true } };
   return data === entry.data && whole ? entry : { ...line, data };
 }
 
@@ -5209,12 +5209,12 @@ type CheckLine = Extract<LogEvent, { type: "concentration" }>;
  * standing. A line from before change format 77 names no concentration, so
  * any the creature has counts. A player's stands by what they may know of.
  */
-function checkStands(state: RoomState, data: CheckLine, dm: boolean): boolean {
-  if (data.undone) return false;
+function checkStands(state: RoomState, data: CheckLine, check: CheckMarks | undefined, dm: boolean): boolean {
+  if (check?.undone) return false;
   const token = data.tokenId !== undefined ? ownEntry(state.tokens, data.tokenId) : undefined;
   const character = (token && characterOf(state, token)) ?? (data.characterId !== undefined ? ownEntry(state.characters, data.characterId) : undefined);
   const actor = token && "inline" in token.actor ? token.actor.inline : character?.actor;
-  return actor?.effects.some((e) => e.key === "concentrating" && (dm || !e.hiddenFromPlayers) && (data.on?.includes(e.id) ?? true)) === true;
+  return actor?.effects.some((e) => e.key === "concentrating" && (dm || !e.hiddenFromPlayers) && (check?.on?.includes(e.id) ?? true)) === true;
 }
 
 /**
@@ -5225,8 +5225,8 @@ function checkStands(state: RoomState, data: CheckLine, dm: boolean): boolean {
  * that names no concentration (checkStands) says so only once its damage
  * was undone.
  */
-function readsGone(ctx: Ctx, data: CheckLine): boolean {
-  if (data.ended || (data.on === undefined && !data.undone) || checkStands(ctx.state, data, false)) return false;
+function readsGone(ctx: Ctx, data: CheckLine, check: CheckMarks | undefined): boolean {
+  if (data.ended || !check || checkStands(ctx.state, data, check, false)) return false;
   const holder = holderInSight(ctx, data);
   return holder !== null && hpAccess(ctx.state, ctx.viewer, holder, ctx) === "exact";
 }
@@ -5241,8 +5241,8 @@ const goneChecks = new WeakMap<LogEntry, LogEntry>();
  * character projects its lines again (dependents).
  */
 function dmLine(ctx: Ctx, entry: LogEntry): LogEntry {
-  const { data } = entry;
-  if (data?.type !== "concentration" || data.ended || (data.asks === undefined && !data.undone) || checkStands(ctx.state, data, true)) return entry;
+  const { data, parts } = entry;
+  if (data?.type !== "concentration" || data.ended || (data.asks === undefined && !parts?.check?.undone) || checkStands(ctx.state, data, parts?.check, true)) return entry;
   let out = goneChecks.get(entry);
   if (!out) goneChecks.set(entry, (out = { ...entry, data: { ...data, gone: true } }));
   return out;
