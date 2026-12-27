@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useStore } from "zustand";
 import { Act, Fold, Line, Part, SwitchView } from "../../../components/kinds/index.ts";
+import { KeptFold } from "../../../components/KeptFold.tsx";
 import { Loading } from "../../../components/Loading.tsx";
 import { Help, Section } from "../../../components/Panel.tsx";
 import { panelIsOpen, soundFoldsSlot, useFolds } from "../../../lib/folds.ts";
@@ -20,14 +21,14 @@ import { lengthOf, UpNext } from "../music/UpNext.tsx";
 import { tracksDetail, UP_NEXT } from "../music/words.ts";
 import { useWakeAt } from "./controls.tsx";
 import { EffectsBoard } from "./EffectsBoard.tsx";
-import { DeviceSound, serverRoomSound, useServerRoomSoundState, type ServerSound } from "./engine.ts";
+import { DeviceSound, serverRoomSound, useDeviceVolume, useServerRoomSoundState, type ServerSound } from "./engine.ts";
 import { LoopsSection } from "./LoopsSection.tsx";
 import { DeviceLine, DmOnlyLine, DmOnlySwitch, nextWords, TableSound } from "./NowPlaying.tsx";
 import { PlayerSound } from "./PlayerSound.tsx";
 import { SoundPage } from "./SoundPage.tsx";
 import { nameOf, serverNow, soundsOf, type Sounds } from "./state.ts";
 import { StorageLine } from "./StorageLine.tsx";
-import { LIBRARY_VIEW, NOW_VIEW, SERVER_CHECKING, SERVER_FAILED, SERVER_OFF, SOUND_TITLE, SOUND_VIEWS, TABLE_SOUND } from "./words.ts";
+import { LIBRARY_VIEW, NOW_VIEW, SERVER_CHECKING, SERVER_FAILED, SERVER_OFF, SOUND_TITLE, SOUND_VIEWS, TABLE_SOUND, volumeSummary } from "./words.ts";
 
 /**
  * The Sound panel (docs/design/design-v1-sound-layout.md 4): the DM's two
@@ -260,12 +261,8 @@ export function DmSoundFirstPage(props: DmSoundFirst) {
             <DmOnlySwitch />
           </Part>
         </Section>
-        <Section>
-          <Part title="On this device">
-            {/* With no Now playing above to say how this device is doing, the controls' own line says it (VOL-ASTRA-01). */}
-            <DeviceSound line />
-          </Part>
-        </Section>
+        {/* With no Now playing above to say how this device is doing, the controls' own line says it (VOL-ASTRA-01). */}
+        <DeviceFold line />
       </div>
     );
   }
@@ -345,11 +342,7 @@ function NowPlayingView(props: { first: DmSoundFirst; effects: ReactNode; onLibr
         </Part>
       </Section>
       <LoopsSection editing={first.editing.loops} onEditing={first.onEditLoops} onOpenSound={first.onOpenSound} onStorageChanged={first.onStorageChanged} />
-      <Section>
-        <Part title="On this device">
-          <DeviceSound line={false} />
-        </Part>
-      </Section>
+      <DeviceFold line={false} />
       <Section>
         <StorageLine roomId={roomId} version={`${first.storageVersion} ${soundCount}`} />
       </Section>
@@ -387,6 +380,20 @@ function UpNextFold() {
       {count ? <Help>{count}</Help> : null}
       <UpNext />
     </Fold>
+  );
+}
+
+/**
+ * On this device as a fold, folded on every width with nothing stored: the
+ * top bar's speaker opens the same controls from anywhere. Shut, it says
+ * the volume, or the status line where `line` draws one.
+ */
+export function DeviceFold(props: { line: boolean }) {
+  const fold = useFolds(soundFoldsSlot)("device");
+  return (
+    <KeptFold title="On this device" {...fold} value={volumeSummary(useDeviceVolume())}>
+      <DeviceSound line={props.line} />
+    </KeptFold>
   );
 }
 

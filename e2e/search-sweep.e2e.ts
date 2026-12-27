@@ -587,7 +587,7 @@ async function unanchored(page: Page, surface: Surface): Promise<string[]> {
 const NOT_ANCHORED: readonly { surface: string; line: RegExp; why: string }[] = [
   { surface: "Sound's Library", line: /^field "Search music"/, why: "Library's own search, over the room's tracks" },
   { surface: "Sound's Now playing", line: /^slider "Seek"/, why: "the playing track's place, the room's own" },
-  { surface: "Sound's Now playing", line: /^(slider "(Volume|Music|Background|Effects)"|switch "(Turn sound|Ping sound))/, why: "this device's volume controls, whose rows are This device's Sounds (S2a)" },
+  { surface: "Sound's Now playing", line: /^(fold "On this device|slider "(Volume|Music|Background|Effects)"|switch "(Turn sound|Ping sound))/, why: "this device's volume controls, whose rows are This device's Sounds (S2a)" },
   { surface: "Initiative", line: /^switch "Turn sound/, why: "This device's Turn sound is its one row (D-261106-330)" },
   { surface: "Dice", line: /^field "Bonus"/, why: "the shown creature's card, where one with no stat block types its bonus" },
   { surface: "Bree's page", line: /^fold "First steps/, why: "a new character's list, gone once it is filled in, whose steps each have a place of their own further down the page" },

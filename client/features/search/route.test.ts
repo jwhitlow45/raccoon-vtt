@@ -246,7 +246,7 @@ describe("a section in a closed fold opens for now, never written (design-v1-qol
   test("routeFolds names each surface's sections, for the catalog's test", () => {
     assert.ok(routeFolds("dm").includes("display"));
     assert.ok(routeFolds("scenes").includes("light"));
-    assert.deepEqual(routeFolds("sound"), ["upnext"]);
+    assert.deepEqual(routeFolds("sound"), ["upnext", "device"]);
     assert.ok(routeFolds("menu", "device").includes("rolls"));
     assert.ok(routeFolds("menu", "settings").includes("critRule"));
     assert.deepEqual(routeFolds("menu"), []);

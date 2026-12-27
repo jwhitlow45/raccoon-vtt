@@ -11,7 +11,7 @@ import type { SoundUse } from "#shared/sound.ts";
 import { namedId, ConsoleWatch, openSceneGroup, openSideTab, OpSocket, Shots, sideTabName, SocketWatch, startServer, movePlayersLine, waitFor, type Server } from "./harness.ts";
 import { PAST } from "./helpers/panelSweep.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { foldPart, openGroup } from "./helpers/groups.ts";
+import { foldLine, foldPart, foldValue, openGroup } from "./helpers/groups.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { setupHistory } from "./helpers/undoScope.ts";
 import { addSound, soundView, viewShows } from "./soundRoom.ts";
@@ -304,7 +304,11 @@ describe("the Sound panel", { concurrency: false }, () => {
     await panel.locator("[data-music-idle]").getByText(/^No music is playing\. Pick a playlist or a track in Library\.$/).waitFor();
     // The section labels, in D-261106-091's order. Up next has no fold with no music, and the player has no label of its own.
     const sections = panel.locator("section > div > h3");
-    assert.deepEqual(await sections.allTextContents(), ["Effects", "Table sound", "Background", "On this device"]);
+    assert.deepEqual(await sections.allTextContents(), ["Effects", "Table sound", "Background"]);
+    // This device's volume stands behind a line that says it, as the top bar's speaker opens the same controls.
+    const device = foldLine(panel, "On this device");
+    assert.equal(await device.getAttribute("aria-expanded"), "false");
+    assert.match(await foldValue(device), /^(Volume \d+%|Muted)$/);
     await panel.getByText("What everyone at the table hears, set here for every device. Each device sets its own volume from the speaker on its top bar.", { exact: true }).waitFor();
     // Music's playlists and tracks are Library's, the second view (4.4).
     assert.equal(await panel.getByRole("list", { name: "Tracks" }).count(), 0, "Library's lists are not on Now playing");
@@ -732,6 +736,8 @@ describe("the Sound panel", { concurrency: false }, () => {
     await line.waitFor();
     assert.equal(await dm.evaluate(() => localStorage.getItem("rvtt.roomSound")), "off");
     assert.equal(await panel.getByText("This device is muted.").count(), 1, "once in the panel");
+    assert.equal(await foldValue(foldLine(panel, "On this device")), "Muted", "its line says it shut");
+    await openGroup(panel, "On this device");
     const device = panel.locator("[data-device-sound]");
     for (const other of [await pointerText(panel, "Tap anywhere to start the sound."), "Another window on this device plays the sound.", "This browser can't play the room's sound."]) assert.equal(await panel.getByText(other).count(), 0, other);
     assert.equal(await device.getByRole("button", { name: "Mute", exact: true }).getAttribute("aria-pressed"), "true", "the toggle shows it below");
@@ -882,7 +888,8 @@ describe("the Sound panel", { concurrency: false }, () => {
       await shots.take(page, "sp-9-dm-switch-off");
       // Table sound after Effects, with Only DM devices play alone, so a room that kept it can turn it off (docs/design/design-v1-sound-dm-only.md 4).
       const sections = panel.locator("section > div > h3");
-      assert.deepEqual(await sections.allTextContents(), ["Effects", "Table sound", "On this device"]);
+      assert.deepEqual(await sections.allTextContents(), ["Effects", "Table sound"]);
+      await openGroup(panel, "On this device");
       // Only the built-in effects play, so On this device holds Volume and Effects alone (docs/design/design-v1-volume.md 4).
       const device = panel.locator("[data-device-sound]");
       await device.getByRole("slider", { name: "Volume", exact: true }).waitFor();

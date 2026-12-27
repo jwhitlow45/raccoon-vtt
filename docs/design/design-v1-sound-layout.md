@@ -99,7 +99,7 @@ A `Segmented` row at the top, named "Sound", with **Now playing** and **Library*
 4. **Effects**, unchanged inside.
 5. **Table sound** (PLR-24, 7): Music, each background sound's volume with its Stop, Effects, the scene's line with Use what's playing (6.2), and Players see what is playing.
 6. **Background**, unchanged.
-7. **On this device** and the storage line.
+7. **On this device** and the storage line. (Amended 2026-12-26: On this device is a fold for a DM, key `device` in `rvtt.soundFolds`, folded on every width with its volume on the line.)
 
 With no music the player says "No music is playing. Pick a playlist or a track in Library.", "Library" a link button in the Guide link's look that switches the view to Library (SL-OPUS-15). At 360 the player ends at about 430 px, so Pause, Skip and Stop all sound stand in the first screen on a computer and in a phone's half sheet (Pause at 196 of 444).
 

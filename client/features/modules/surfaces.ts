@@ -1288,6 +1288,7 @@ export const PRIMITIVES: readonly string[] = [
   "client/features/sound/panel/PlayerSound.tsx#PlayerSound",
   "client/features/sound/panel/SoundPage.tsx#NameField",
   "client/features/sound/panel/SoundPage.tsx#SoundPage",
+  "client/features/sound/panel/SoundPanel.tsx#DeviceFold",
   "client/features/sound/panel/SoundPanel.tsx#DmSound",
   "client/features/sound/panel/SoundPanel.tsx#DmSoundFirstPage",
   "client/features/sound/panel/SoundPanel.tsx#NowPlayingView",

@@ -8606,7 +8606,7 @@ export function panelGroupTests(): void {
     await theme(page, "dark");
   }
 
-  test(`pg-a. Time with no clock, with a clock and Other amount open, and Sound playing, paused, with nothing playing and its Library link, Up next folded and open, and with the server's switch off, dark and light, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px`, async () => {
+  test(`pg-a. Time with no clock, with a clock and Other amount open, and Sound playing, paused, with nothing playing and its Library link, Up next and On this device folded and open, and with the server's switch off, dark and light, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px`, async () => {
     await newDmSession();
     await soundsReady();
     const lines: string[] = [];
@@ -8649,6 +8649,11 @@ export function panelGroupTests(): void {
           await sound.getByRole("list", { name: "Up next" }).waitFor();
           await groups(sweep, page, "pg-sound-upnext-open", sound, sound, false);
           await upNext.click();
+          const device = foldLine(sound, "On this device");
+          if ((await device.getAttribute("aria-expanded")) !== "false") sweep.lines.push(`${sweep.at} pg-sound-playing: On this device is not folded at the start`);
+          await openGroup(sound, "On this device");
+          await groups(sweep, page, "pg-sound-device-open", sound, sound, false);
+          await device.click();
 
           await ops.send({ t: "music.pause" });
           await sound.locator("[data-music-now]").getByRole("button", { name: "Play", exact: true }).waitFor();

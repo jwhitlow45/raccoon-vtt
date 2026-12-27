@@ -200,19 +200,21 @@ export function foldsSlot<S extends string>(surface: FoldSurface<S>): ScopeSlot<
  * key reads, so clearing them would be code for nothing.
  */
 
-/** The Sound panel's one fold, Up next under the player (docs/design/design-v1-sound-layout.md 4.3). */
-export const SOUND_SECTIONS = ["upnext"] as const;
+/** The DM's Sound panel's folds: Up next under the player (docs/design/design-v1-sound-layout.md 4.3) and On this device at its end. A player's Sound holds little else, so there it never folds. */
+export const SOUND_SECTIONS = ["upnext", "device"] as const;
 export type SoundSection = (typeof SOUND_SECTIONS)[number];
 
 /**
  * Up next starts folded on every width: open on a 12-track playlist it
  * pushes Effects, used in every scene, below the side panel's first screen
  * at 1440 x 900, and folded it still names the next track in its summary.
+ * On this device starts folded too: the top bar's speaker opens the same
+ * controls, and its line says the volume.
  */
 export const SOUND_FOLDS: FoldSurface<SoundSection> = {
   key: "rvtt.soundFolds",
   sections: SOUND_SECTIONS,
-  starts: () => ({ upnext: false }),
+  starts: () => ({ upnext: false, device: false }),
 };
 export const soundFoldsSlot = foldsSlot(SOUND_FOLDS);
 

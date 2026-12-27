@@ -102,6 +102,10 @@ export const MUTED = "Muted";
 export function volumeNote(v: { muted: boolean; volume: number }): string {
   return v.muted ? MUTED : `${v.volume}%`;
 }
+/** What a folded part of this device's sound says it holds: "Volume 80%", or "Muted". */
+export function volumeSummary(v: { muted: boolean; volume: number }): string {
+  return v.muted ? MUTED : `${VOLUME} ${v.volume}%`;
+}
 /** The speaker's name, which carries its value for a screen reader. */
 export function speakerName(v: { muted: boolean; volume: number }): string {
   return v.muted ? "Volume on this device: muted" : `Volume on this device: ${v.volume}%`;

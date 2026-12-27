@@ -94,6 +94,7 @@ describe("the words of the Sound panel's views and the Now playing chip (docs/de
     assert.deepEqual([words.VOLUME, words.MUTE, words.UNMUTE, words.MUTED], ["Volume", "Mute", "Unmute", "Muted"]);
     assert.equal(words.volumeNote({ muted: false, volume: 80 }), "80%");
     assert.equal(words.volumeNote({ muted: true, volume: 80 }), "Muted", "never the level it keeps");
+    assert.deepEqual([words.volumeSummary({ muted: false, volume: 80 }), words.volumeSummary({ muted: true, volume: 80 })], ["Volume 80%", "Muted"]);
     assert.equal(words.speakerName({ muted: false, volume: 45 }), "Volume on this device: 45%");
     assert.equal(words.speakerName({ muted: true, volume: 45 }), "Volume on this device: muted");
     assert.equal(words.DEVICE_HELP_PLAYER, "This device only. At one table, the DM can turn on Only DM devices play in Sound. Music uses about 60 MB of data an hour, none while muted. On an iPhone it pauses other apps' music and plays even with the ringer off.");

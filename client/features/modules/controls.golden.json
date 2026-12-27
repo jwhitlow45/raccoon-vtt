@@ -269,6 +269,7 @@
     "button[role=switch] \"Players see what is playing\" @sound.table.names": "sound",
     "button[role=switch] \"Only DM devices play\" @sound.table.dmonly": "sound",
     "input[file] \"Add background sounds…\"": "sound",
+    "button \"On this device\"": "sound",
     "button \"Mute\"": "sound",
     "input[range] \"Volume\"": "sound",
     "input[range] \"Music\"": "sound",

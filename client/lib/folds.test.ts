@@ -118,24 +118,24 @@ describe("where each surface starts with nothing stored (6.1, 6.2)", () => {
   });
 
   // docs/design/design-v1-sound-layout.md 4.3: open, Up next pushes Effects below the first screen.
-  test("Sound: Up next folded on every width and with or without a clock", () => {
-    assert.deepEqual(SOUND_SECTIONS, ["upnext"]);
+  test("Sound: Up next and On this device folded on every width and with or without a clock", () => {
+    assert.deepEqual(SOUND_SECTIONS, ["upnext", "device"]);
     for (const width of [320, 390, 899, 900, 1440, 2560]) {
-      assert.deepEqual(SOUND_FOLDS.starts(width, CLOCK), { upnext: false }, `${width} with a clock`);
-      assert.deepEqual(SOUND_FOLDS.starts(width, NO_CLOCK), { upnext: false }, `${width} with no clock`);
+      assert.deepEqual(SOUND_FOLDS.starts(width, CLOCK), { upnext: false, device: false }, `${width} with a clock`);
+      assert.deepEqual(SOUND_FOLDS.starts(width, NO_CLOCK), { upnext: false, device: false }, `${width} with no clock`);
     }
-    for (const width of [390, 1440]) assert.deepEqual(createFolds(SOUND_FOLDS, storage()).get(width, CLOCK), { upnext: false }, `nothing stored at ${width}`);
+    for (const width of [390, 1440]) assert.deepEqual(createFolds(SOUND_FOLDS, storage()).get(width, CLOCK), { upnext: false, device: false }, `nothing stored at ${width}`);
   });
 
   test("Sound: a tap on Up next is remembered across a reload, and storage that throws opens it with taps for the page", () => {
     const s = storage();
     createFolds(SOUND_FOLDS, s).tap("upnext", true);
     assert.equal(s.getItem("rvtt.soundFolds"), JSON.stringify({ upnext: true }));
-    assert.deepEqual(createFolds(SOUND_FOLDS, s).get(1440, CLOCK), { upnext: true }, "reloaded: open");
+    assert.deepEqual(createFolds(SOUND_FOLDS, s).get(1440, CLOCK), { upnext: true, device: false }, "reloaded: open");
     const blocked = createFolds(SOUND_FOLDS, storage({}, true));
-    assert.deepEqual(blocked.get(390, CLOCK), { upnext: true }, "storage that throws opens it");
+    assert.deepEqual(blocked.get(390, CLOCK), { upnext: true, device: true }, "storage that throws opens it");
     blocked.tap("upnext", false);
-    assert.deepEqual(blocked.get(390, CLOCK), { upnext: false }, "a tap folds it for the page");
+    assert.deepEqual(blocked.get(390, CLOCK), { upnext: false, device: true }, "a tap folds it for the page");
   });
 
   test("one key per surface, the scene settings' kept, and Ambiance's surface gone with its panel", async () => {

@@ -1,6 +1,8 @@
 import { Fragment, useId, useRef, type CSSProperties } from "react";
+import { useFoldMark } from "../../../components/foldMark.ts";
 import { Together, TurnOn, TurnOnMark } from "../../../components/kinds/index.ts";
 import { Help } from "../../../components/Panel.tsx";
+import { pointerWords } from "../../../lib/pointerWords.ts";
 import { theme } from "../../../lib/theme.ts";
 import { partMark } from "../../modules/gate.ts";
 import { useKeyHint, withKey } from "../../../state/shortcuts.ts";
@@ -117,6 +119,8 @@ export function DeviceSound(props: { line: boolean; anchored?: boolean; keyHint?
   };
   const player = room?.role !== "dm";
   const line = props.line ? deviceSoundLine({ player: room?.role === "player" && !room.display, dmOnly, here }) : null;
+  // Shut away in a fold of its page, the line takes the place of the fold's value.
+  useFoldMark(line && pointerWords(line));
   const shown = volume.muted ? 0 : volume.volume;
   const anchor = (search: string) => (props.anchored ? search : undefined);
   const mixer = props.mixer !== false;

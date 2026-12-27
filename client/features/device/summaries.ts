@@ -1,7 +1,7 @@
 import { grabberDesign, type GrabberId } from "../../components/grabberDesigns.ts";
 import type { ThisDeviceSection } from "../../lib/folds.ts";
 import type { AnimatedMapsChoice } from "../animmap/words.ts";
-import { MUTED } from "../sound/panel/words.ts";
+import { volumeSummary } from "../sound/panel/words.ts";
 import { fitSummary } from "./fit.ts";
 import { THEME_CHOICE_WORDS, WEATHER_MODE_WORDS, type ThemeChoice, type UiScale, type WeatherMode } from "./settings.ts";
 
@@ -61,7 +61,7 @@ export function deviceSummaries(v: DeviceValues): Readonly<Record<ThisDeviceSect
     ]
       .filter((words) => words !== null)
       .join(" · "),
-    sounds: v.soundShown ? (v.volume.muted ? MUTED : `Volume ${v.volume.volume}%`) : undefined,
+    sounds: v.soundShown ? volumeSummary(v.volume) : undefined,
     rolls: `Animation ${v.diceAnimation ? "on" : "off"}`,
     handle: grabberDesign(v.handle).name,
     tabRow: v.tabsLeftOut === 0 ? "Every panel" : `${v.tabsLeftOut} only in More`,
