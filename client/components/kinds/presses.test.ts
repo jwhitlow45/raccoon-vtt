@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 
 const { createElement: h } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { Act, Pill, RemoveDialog, RemoveStep, Step } = await import("./index.ts");
+const { Act, ChooseOne, Pill, RemoveDialog, RemoveStep, Step } = await import("./index.ts");
 const { PRESS_AGAIN_MS } = await import("../../lib/pressAgain.ts");
 const { marks } = await import("./Type.tsx");
 const { LOOKS } = await import("./look.ts");
@@ -63,6 +63,22 @@ test("a press on a pill that is off with a reason, or disabled, does nothing", a
     const root = await drawn(h(Pill, { ...own, onClick: () => told.push("done"), children: "Goblin" }));
     await pointer(root.querySelector("button")!);
     assert.deepEqual(told, expected, JSON.stringify(own));
+  }
+});
+
+test("a press on the picked choice tells its list only where the list asks to hear it, by mouse and by Space, and once", async () => {
+  const choices = [{ value: "a", label: "Server" }, { value: "b", label: "Type" }] as const;
+  for (const [hears, expected] of [[false, 0], [true, 2]] as const) {
+    const told: string[] = [];
+    const root = await drawn(h(ChooseOne<"a" | "b">, { label: "Monsters roll", value: "a", choices, onChange: (v) => told.push(`change ${v}`), ...(hears ? { onAgain: (v: "a" | "b") => void told.push(`again ${v}`) } : {}) }));
+    const [picked, other] = root.querySelectorAll("input");
+    await pointer(picked!);
+    await press(" ");
+    // This page says a change of any radio it presses. A browser says none of the picked one, which e2e/groupsave.e2e.ts holds.
+    assert.equal(told.filter((words) => words === "again a").length, expected);
+    await pointer(other!);
+    assert.equal(told.at(-1), "change b", "the other one is a change alone");
+    assert.ok(root.querySelector("[data-kind-frame]"), "one always holds, so it keeps the frame");
   }
 });
 

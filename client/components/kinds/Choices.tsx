@@ -130,6 +130,10 @@ function joinedAt(index: number, count: number): CSSProperties {
  * still round only at its start and its end, as marked words are that go
  * over a line's end. Leave it out where one must.
  *
+ * `onAgain` is for a pick that still does something when it is pressed
+ * again, such as taking back what single rows chose for themselves. Without
+ * it a press on the picked one does nothing, as on any radio.
+ *
  * `fill` spreads the choices over the column in equal parts. Too narrow for
  * their words, each takes the width of its own words. Where that line is too
  * narrow as well, four go two by two, six three by three, and five three
@@ -146,8 +150,8 @@ function joinedAt(index: number, count: number): CSSProperties {
  * Native radios lie unseen over their choices, so the browser gives the
  * group its one Tab stop, its arrow keys and its words for a screen reader.
  */
-export function ChooseOne<V extends string | number>(props: { label?: string; labelledBy?: string; describedBy?: string; value: V | null; choices: readonly Choice<V>[]; onChange(value: NoInfer<V>): void; disabled?: boolean; search?: string } & ({ onClear?: undefined; fill?: boolean | "line"; widths?: undefined } | { onClear?: undefined; fill: "line"; widths: readonly LineWidth[] } | { onClear(): void; fill?: undefined; widths?: undefined })) {
-  const { choices, value, fill, widths, onClear } = props;
+export function ChooseOne<V extends string | number>(props: { label?: string; labelledBy?: string; describedBy?: string; value: V | null; choices: readonly Choice<V>[]; onChange(value: NoInfer<V>): void; disabled?: boolean; search?: string } & ({ onClear?: undefined; onAgain?(value: NoInfer<V>): void; fill?: boolean | "line"; widths?: undefined } | { onClear?: undefined; onAgain?(value: NoInfer<V>): void; fill: "line"; widths: readonly LineWidth[] } | { onClear(): void; onAgain?: undefined; fill?: undefined; widths?: undefined })) {
+  const { choices, value, fill, widths, onClear, onAgain } = props;
   const name = useId();
   const held = useHeld(props.disabled);
   // A copy drawn only to be measured has no radio, which would join this group and take its pick.
@@ -170,7 +174,7 @@ export function ChooseOne<V extends string | number>(props: { label?: string; la
       {choices.map((c, i) => (
         <Fragment key={String(c.value)}>
           {onClear && i > 0 ? <span aria-hidden data-divider="" style={DIVIDER} /> : null}
-          <Option choice={c} group={name} picked={c.value === value} held={held} measuring={measuring} style={widths ? { ...ON_A_LINE, flex: `0 ${widths[i]!.gives} max(${theme.touch}px, ${widths[i]!.is})`, minWidth: "min-content" } : fill === "line" ? ON_A_LINE : fill ? shareOf(choices, c) : onClear ? joinedAt(i, choices.length) : { flex: "1 1 auto" }} onPick={() => props.onChange(c.value)} onClear={onClear} />
+          <Option choice={c} group={name} picked={c.value === value} held={held} measuring={measuring} style={widths ? { ...ON_A_LINE, flex: `0 ${widths[i]!.gives} max(${theme.touch}px, ${widths[i]!.is})`, minWidth: "min-content" } : fill === "line" ? ON_A_LINE : fill ? shareOf(choices, c) : onClear ? joinedAt(i, choices.length) : { flex: "1 1 auto" }} onPick={() => props.onChange(c.value)} apart={onClear !== undefined} onAgain={onClear ?? (onAgain && (() => onAgain(c.value)))} />
         </Fragment>
       ))}
     </div>
@@ -185,11 +189,11 @@ function optionName(choice: { label: string; title?: string }): string | undefin
   return words === "" || ` ${spokenWords(title).join(" ")} `.includes(` ${words} `) ? title : `${label}, ${title}`;
 }
 
-function Option<V extends string | number>(props: { choice: Choice<V>; group: string; picked: boolean; held: boolean; measuring: boolean; style: CSSProperties; onPick(): void; onClear?: () => void }) {
-  const { choice, picked, onClear } = props;
+function Option<V extends string | number>(props: { choice: Choice<V>; group: string; picked: boolean; held: boolean; measuring: boolean; style: CSSProperties; onPick(): void; apart: boolean; onAgain?: () => void }) {
+  const { choice, picked, onAgain } = props;
   const off = props.held || choice.disabled === true;
   const alone = choice.alone === true && choice.icon !== undefined;
-  const { style, ...marks } = wear(onClear ? "chooseApart" : "choose", off ? (picked ? "offChosen" : "off") : picked ? "chosen" : "rest", choice.effect && EFFECT_LOOKS[choice.effect]);
+  const { style, ...marks } = wear(props.apart ? "chooseApart" : "choose", off ? (picked ? "offChosen" : "off") : picked ? "chosen" : "rest", choice.effect && EFFECT_LOOKS[choice.effect]);
   const name = alone ? (choice.title ?? choice.label) : optionName(choice);
   const tooltip = useTooltip(choice.title ?? choice.label, { describes: addsWords(choice.title, name) });
   return (
@@ -205,14 +209,14 @@ function Option<V extends string | number>(props: { choice: Choice<V>; group: st
           aria-label={name}
           onChange={props.onPick}
           // A radio never leaves its pick by itself, and says nothing of a tap on it but this click.
-          onClick={picked && onClear ? onClear : undefined}
+          onClick={picked ? onAgain : undefined}
           // Space on a picked radio is no click in Chrome. As the key is let go, since Space on the empty radio picks it then.
           onKeyUp={
-            picked && onClear
+            picked && onAgain
               ? (e) => {
                   if (e.key !== " ") return;
                   e.preventDefault();
-                  onClear();
+                  onAgain();
                 }
               : undefined
           }
