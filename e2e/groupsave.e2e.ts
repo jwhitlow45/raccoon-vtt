@@ -1453,6 +1453,53 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     await ops.send({ t: "template.delete", templateId: area });
   });
 
+  test("lp117-6. a roll refused for a missing bonus says so over the button on a phone, in view, until the bonus is typed (LP117-6)", async () => {
+    const area = uuidv7();
+    const villager = uuidv7();
+    // A creature with no stat block, in one area with the goblins.
+    await ops.send({ t: "token.create", token: { id: villager, sceneId: run.sceneId, size: "medium", visibility: "all", kind: "npc", name: "Villager", x: 8, y: 5, disposition: "neutral", actor: { inline: actor(HP) } } });
+    await ops.send({ t: "template.create", template: { id: area, sceneId: run.sceneId, shape: "sphere", size: 15, origin: { x: 8.5, y: 3.5, z: 0 }, yaw: 0, includeOrigin: true, color: "#e5484d", label: "Embers", ownerId: dmSocket.you!.memberId, visibility: "all" } });
+    const sheet = dm.locator('dialog[data-rvtt-sheet][aria-label="Areas"]');
+    if (!(await sheet.isVisible())) {
+      await dm.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).tap();
+      await dm.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Areas/ }).tap();
+      await sheet.waitFor();
+    }
+    const done = sheet.getByRole("button", { name: "Done", exact: true });
+    if (await done.isVisible()) {
+      await done.tap();
+      await pressSettled();
+    }
+    await sheet.locator("li").filter({ hasText: "Embers" }).getByRole("button", { name: /^Save and damage/ }).tap();
+    await sheet.getByText("4 creatures", { exact: true }).waitFor();
+    await sheet.getByRole("button", { name: "How Villager rolls", exact: true }).tap();
+    const menu = dm.getByRole("menu", { name: "How Villager rolls", exact: true });
+    await menu.getByRole("menuitemradio", { name: /^Server/ }).tap();
+    await menu.waitFor({ state: "detached" });
+    const roll = sheet.getByRole("button", { name: "Roll 4 saves", exact: true });
+    await pressSettled();
+    await roll.tap();
+    const why = sheet.getByRole("alert").filter({ hasText: "Type Villager's bonus, or pick Type." });
+    await why.waitFor();
+    await shots.take(dm, "lp117-6-refused");
+    const [words, button, body] = [await why.boundingBox(), await roll.boundingBox(), await sheet.locator("[data-pane-body]").first().boundingBox()];
+    assert.ok(words && button && body);
+    assert.ok(words.y >= body.y && words.y + words.height <= body.y + body.height, `the words at ${words.y} are outside the sheet, ${body.y} to ${body.y + body.height}`);
+    assert.ok(words.y < button.y && button.y - (words.y + words.height) < 40, `the words end at ${words.y + words.height}, the button starts at ${button.y}`);
+    const bonus = sheet.getByLabel("Bonus for Villager", { exact: true });
+    await bonus.fill("3");
+    await bonus.press("Enter");
+    await why.waitFor({ state: "detached" });
+    await shots.take(dm, "lp117-6-mended");
+    await roll.tap();
+    await sheet.getByRole("group", { name: "Creatures" }).getByText(/\d+ (pass|fail)/).first().waitFor();
+    await sheet.getByRole("button", { name: "Discard…", exact: true }).tap();
+    await pressSettled();
+    await sheet.getByRole("group", { name: "Discard Embers's save?" }).getByRole("button", { name: "Discard", exact: true }).tap();
+    await ops.send({ t: "template.delete", templateId: area });
+    await ops.send({ t: "token.delete", tokenId: villager });
+  });
+
   test("8. nothing went wrong in the browsers", () => {
     assert.deepEqual(dmConsole.errors, []);
     assert.deepEqual(playerConsole.errors, []);

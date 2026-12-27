@@ -151,6 +151,9 @@ async function opened(tokenIds: string[], roll: GroupTest = DEX, table = room(RO
       store.setState({ view: next, confirmed: next, floorView: next } as never);
       await settled();
     },
+    alerts: () => at.root.querySelectorAll('[role="alert"]').map((el) => el.textContent),
+    /** What the page's end says, its buttons after its words. */
+    foot: () => at.root.querySelectorAll("[data-foot]").at(-1)!.textContent,
     button: (words: string) => at.root.querySelectorAll("button").find((el) => el.textContent.startsWith(words)),
     /** What the choice over the list shows, or null for nothing picked. */
     choice: () => options().find((o) => o.picked)?.words ?? null,
@@ -339,6 +342,34 @@ describe("how the monsters of a group save roll", () => {
     assert.ok(field(), "the field went as it was emptied");
     await type("4");
     assert.deepEqual(await save.rolled(), { server: ["w1", "x"], asked: [] });
+  });
+
+  test("a roll refused for a missing bonus says so over the button that was pressed, until the bonus is typed (LP117-6)", async () => {
+    const save = await opened(["w1", "x"]);
+    await save.pickFor("Shape", "Server d20");
+    const why = "Type Shape's bonus, or pick Type.";
+    assert.deepEqual((await save.rolled()).server, []);
+    assert.deepEqual(save.alerts(), [why]);
+    assert.ok(save.foot().startsWith(why), `at the page's foot: ${save.foot()}`);
+    const field = () => save.named("input", "Bonus for Shape")!;
+    await pointer(field());
+    await type("+3");
+    await press("Enter");
+    assert.deepEqual(save.alerts(), [], "the bonus is there");
+    await pointer(field());
+    await press("Backspace");
+    await press("Backspace");
+    await press("Enter");
+    assert.deepEqual(save.alerts(), [], "emptied again, nothing was pressed since");
+    await type("3");
+    assert.deepEqual(await save.rolled(), { server: ["w1", "x"], asked: [] });
+  });
+
+  test("a quick roll that was refused says why too, and picking Type takes the words away (LP117-6)", async () => {
+    const save = await opened(["w1", "x"], DEX, room(ROOM), { rollNow: { sources: [] }, states: { "token:x": { way: "server" } } });
+    assert.deepEqual([save.alerts(), save.sent.length], [["Type Shape's bonus, or pick Type."], 0]);
+    await save.pickFor("Shape", "Type");
+    assert.deepEqual(save.alerts(), []);
   });
 
   test("All fail and All pass keep no way either, so a mark taken off again leaves the row to the ability asked for now", async () => {

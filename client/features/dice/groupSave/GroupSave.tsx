@@ -266,7 +266,8 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   const presses = useRollPresses();
   const sender = useRollSender();
   const blocked = useRollBlocked();
-  const [error, setError] = useState<string | null>(null);
+  /** Why the last press did nothing, and the page it was pressed on. */
+  const [refused, setRefused] = useState<{ words: string; about: string } | null>(null);
   const applies = useScoped(applySlot);
   // What the last Apply said of creatures the damage roll already landed on.
   const [asked, setAsked] = useState<SaveAsk | null>(null);
@@ -400,6 +401,13 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   const conditions = page.outcome.conditions as ConditionKey[];
   const bound = pageBound(shown, rows);
   const parsedParts = page.outcome.damage.trim() ? parseParts(page.outcome.damage, fillType) : null;
+
+  /** All that can mend what a press was refused for: the page's choices, its creatures as they stand and the room's open requests. A refused quick roll drops `rollNow` alone, which mends nothing. */
+  const pressedOn = ({ rollNow: _once, ...held }: Page) => JSON.stringify([held, rows, Object.keys(view.rolls)]);
+  const setError = (words: string | null) => setRefused(words === null ? null : { words, about: pressedOn(pageRef.current) });
+  const error = refused !== null && refused.about === pressedOn(page) ? refused.words : null;
+  // The words go for good, since a change back is no press.
+  if (refused !== null && error === null) setRefused(null);
 
   /** Takes a step of the page and sends its commands. True when something went. */
   const run = (step: SaveStep): boolean => {
@@ -888,12 +896,13 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
       </Main>
     );
   };
-  /** What the page's end says over its buttons. A page Redo locked again has no plan of its own to name. */
-  const says = settled ? doneWords : lost ? <span style={{ color: theme.color.dangerText }}>This may have happened. Check Chat.</span> : ask ? (
+  /** What the page's end says over its buttons, in view where they were pressed. A page Redo locked again has no plan of its own to name. */
+  const alert = error ?? (lost ? null : ask?.words);
+  const says = settled ? doneWords : alert ? (
     <span role="alert" style={{ color: theme.color.dangerText }}>
-      {ask.words}
+      {alert}
     </span>
-  ) : (nobody ?? null);
+  ) : lost ? <span style={{ color: theme.color.dangerText }}>This may have happened. Check Chat.</span> : (nobody ?? null);
   const discards = (page.phase !== "applying" && page.phase !== "applied") || stranded;
 
   return (
@@ -915,11 +924,6 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
       {failed ? <SrdLoadFailed what="The stat blocks" inline /> : null}
       {offScene ? <Note tone="error">{`This group save is on ${sceneName}. Go back to it to apply.`}</Note> : null}
       {page.apply === "refused" && page.applySays ? <Note tone="error">{page.applySays}</Note> : null}
-      {error ? (
-        <div role="alert">
-          <Note tone="error">{error}</Note>
-        </div>
-      ) : null}
       <Held held={frozen} style={{ display: "contents" }}>
       {page.phase === "setup" ? (
         <>
