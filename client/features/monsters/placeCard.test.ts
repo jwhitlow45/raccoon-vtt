@@ -1,4 +1,4 @@
-import { PageInput, place, pointer, settled, type, type PageElement } from "../../components/testing/dom.ts";
+import { PageInput, place, pointer, press, settled, type, type PageElement } from "../../components/testing/dom.ts";
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { createStore } from "zustand/vanilla";
@@ -72,6 +72,11 @@ test("Place says why it is off, the field says the dice, and one press with a nu
   await pointer(placeButton());
   assert.deepEqual(tools, [], "off, a press places nothing");
   field.focus();
+  await type("11");
+  assert.equal(placeButton().getAttribute("aria-disabled"), null, "on as the number is typed, with the field not left (LP117-14)");
+  await press("Backspace");
+  await press("Backspace");
+  assert.equal(placeButton().getAttribute("aria-disabled"), "true", "emptied, off again");
   await type("11");
   await pointer(placeButton());
   assert.equal(tools.length, 1);

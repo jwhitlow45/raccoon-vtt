@@ -184,7 +184,10 @@ function MonsterDetail(props: {
   const scope = useRoomScope();
   const actions = useRoomActions();
   const [count, setCount] = useState(1);
-  const [typedHp, setTypedHp] = useState<number | null>(null);
+  const [savedHp, setSavedHp] = useState<number | null>(null);
+  /** The number standing in the field and not yet taken. Place counts it as it is typed: a DM who sees the number there and Place still off would look for what else is missing. */
+  const [pendingHp, setPendingHp] = useState<number | null>();
+  const typedHp = pendingHp ?? savedHp;
   const [useTyped, setUseTyped] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [inLair, setInLair] = useState(false);
@@ -238,14 +241,14 @@ function MonsterDetail(props: {
             <TickBox checked={!useTyped} onChange={(avg) => setUseTyped(!avg)} label={averageHpLabel(m.hp)} />
             {useTyped ? (
               <FieldRow label="HP for each" hint={typedHpHelp(m.hp)}>
-                <NumberField label="HP for each" value={typedHp ?? undefined} min={1} max={100_000} placeholder={String(m.hp.average)} onCommit={(n) => setTypedHp(n)} />
+                <NumberField label="HP for each" value={savedHp ?? undefined} min={1} max={100_000} placeholder={String(m.hp.average)} onCommit={setSavedHp} onPending={setPendingHp} />
               </FieldRow>
             ) : null}
             <TickBox checked={hidden} onChange={setHidden} label="Hidden from players" />
             {lair !== null ? <TickBox checked={inLair} onChange={setInLair} label="In its lair" help={lair} /> : null}
             <ActionRow
               main={
-                // Off with a reason, so a press on it still leaves the field, which takes the number, and then places.
+                // Off with a reason rather than dead, so a keyboard reaches it and hears what it waits for.
                 <Main search="monsters.card.place" onClick={place} why={noHp} title={noHp}>
                   {count === 1 ? "Place on the map" : `Place ${count} on the map`}
                 </Main>

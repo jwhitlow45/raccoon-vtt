@@ -64,6 +64,9 @@ function useNewBlock(character: Pick<Character, "id" | "name">, use: (row: Picke
     });
 }
 
+/** Why Attach is off while Type one is chosen and no number is typed. */
+const MAX_HP_MISSING = "Type the Max HP first.";
+
 /**
  * "Attach a stat block" and Change on a creature companion (5.1, 6.1): the
  * picker, then "Attach Owl" with the numbers it sets and its Size line,
@@ -94,7 +97,10 @@ export function AttachBlockDialog(props: {
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<PickerRow | null>(null);
   const [use, setUse] = useState(true);
-  const [hp, setHp] = useState<HpChoice>({ kind: "average" });
+  const [savedHp, setHp] = useState<HpChoice>({ kind: "average" });
+  /** The maximum standing in its field and not yet taken, null once it is cleared. Attach and the lines under the field count it as it is typed. */
+  const [pendingHp, setPendingHp] = useState<number | null>();
+  const hp: HpChoice = savedHp.kind === "typed" && pendingHp !== undefined ? { kind: "typed", value: pendingHp } : savedHp;
   const [phase, setPhase] = useState<AttachPhase>({ phase: "ready" });
   const open = useRef(true);
   useEffect(() => {
@@ -175,7 +181,7 @@ export function AttachBlockDialog(props: {
                   stopped ? (
                     <Main onClick={props.onClose}>Done</Main>
                   ) : (
-                    <Main busy={linking} busyWords="Attaching" disabled={missingHp} onClick={attach}>
+                    <Main busy={linking} busyWords="Attaching" why={missingHp ? MAX_HP_MISSING : undefined} title={missingHp ? MAX_HP_MISSING : undefined} onClick={attach}>
                       Attach
                     </Main>
                   )
@@ -203,8 +209,9 @@ export function AttachBlockDialog(props: {
               frozen={linking || stopped}
               use={use}
               onUse={setUse}
-              hp={hp}
+              hp={savedHp}
               onHp={setHp}
+              onPendingHp={setPendingHp}
             />
           ) : (
             <CompanionPickerBody
@@ -247,6 +254,8 @@ export function NumbersStep(props: {
   onUse(use: boolean): void;
   hp: HpChoice;
   onHp(hp: HpChoice): void;
+  /** What the Max HP field would send as it stands, told with each key (ui.tsx NumberField `onPending`). */
+  onPendingHp?(value: number | null | undefined): void;
 }) {
   const { numbers, token } = props;
   const current = props.actor?.hp?.max;
@@ -291,7 +300,7 @@ export function NumbersStep(props: {
             onChange={(kind) => props.onHp(kind === "typed" ? { kind, value: props.hp.kind === "typed" ? props.hp.value : null } : { kind })}
           />
           {props.hp.kind === "typed" ? (
-            <NumberField label="Max HP" value={props.hp.value ?? undefined} min={1} max={100_000} nullable onCommit={(value) => props.onHp({ kind: "typed", value })} />
+            <NumberField label="Max HP" value={props.hp.value ?? undefined} min={1} max={100_000} nullable onCommit={(value) => props.onHp({ kind: "typed", value })} onPending={props.onPendingHp} />
           ) : null}
           {numbers.hpLine ? <Help style={{ overflowWrap: "anywhere" }}>{numbers.hpLine}</Help> : <Help>Type the maximum this casting gives it.</Help>}
           <Help>Temporary HP, conditions and effects stay.</Help>
