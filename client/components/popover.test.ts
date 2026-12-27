@@ -13,6 +13,7 @@ import {
   focusMoveCloses,
   focusOnClose,
   isMapTarget,
+  keyIntoMenu,
   openFocus,
   openingStop,
   popoverSlot,
@@ -262,6 +263,18 @@ describe("focus", () => {
     assert.equal(openFocus({ by: "key", from: "first" }), "inside", "Enter or Space on the anchor, or Down on a menu's");
     assert.equal(openFocus({ by: "key", from: "last" }), "inside", "Up on a menu's anchor");
     assert.equal(openFocus({ by: "pointer", from: "first" }), "anchor", "the base focuses the anchor itself, also where the browser would not (Safari)");
+  });
+
+  test("a menu opened by a pointer takes the arrow and Page keys from its anchor, so none of them reaches the map (LP116-2)", () => {
+    const key = (name: string, over: Partial<Record<"altKey" | "ctrlKey" | "metaKey", boolean>> = {}) => ({ key: name, altKey: false, ctrlKey: false, metaKey: false, ...over });
+    assert.equal(keyIntoMenu(key("ArrowDown"), false), "first");
+    assert.equal(keyIntoMenu(key("ArrowUp"), false), "last");
+    for (const name of ["ArrowLeft", "ArrowRight", "PageUp", "PageDown"]) assert.equal(keyIntoMenu(key(name), false), "kept", `${name} does nothing in a list and never moves a token`);
+    assert.equal(keyIntoMenu(key("ArrowRight"), true), "first", "tiles stand in a grid");
+    assert.equal(keyIntoMenu(key("ArrowLeft"), true), "last");
+    for (const name of ["PageUp", "PageDown"]) assert.equal(keyIntoMenu(key(name), true), "kept");
+    for (const name of ["Enter", " ", "Tab", "Escape", "s", "Home"]) assert.equal(keyIntoMenu(key(name), true), null, `${name} acts as on any button`);
+    for (const held of ["altKey", "ctrlKey", "metaKey"] as const) assert.equal(keyIntoMenu(key("ArrowDown", { [held]: true }), false), null, held);
   });
 
   test("Tab past a popover's last control, or at once in a menu, closes it and moves on as from the anchor", () => {

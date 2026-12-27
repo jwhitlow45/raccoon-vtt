@@ -1364,6 +1364,52 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
     }
   });
 
+  test("lp116-2. a menu opened by a right-click or a click takes the arrow and Page keys, Enter picks where they went, focus goes back to its button, and the selected goblin stays put until the menu is closed", async () => {
+    const goblin = () => {
+      const { x, y, elevation = 0 } = dmSocket.state!.tokens[run.goblin.id]!;
+      return { x, y, elevation };
+    };
+    const panel = await dmDiceFor(run.goblin, "Goblin");
+    const start = goblin();
+    const save = panel.getByRole("button", { name: /^DEX [^,]*, Dexterity save/ });
+    await middle(save);
+    const menu = rollMenu(dm, /^Roll options for Dexterity save/);
+    const more = dm.getByRole("tablist", { name: "Panels" }).locator('[aria-haspopup="menu"]').first();
+    const panels = dm.getByRole("menu", { name: "More panels" });
+    for (const [what, open, shown] of [["a roll's menu", () => save.click({ button: "right" }), menu], ["More's menu", () => more.click(), panels]] as const) {
+      for (const [key, item] of [["ArrowDown", "first"], ["ArrowUp", "last"], ["PageUp", null], ["PageDown", null], ...(what === "a roll's menu" ? [["ArrowRight", null], ["ArrowLeft", null]] as const : [])] as const) {
+        await open();
+        await shown.waitFor();
+        await dm.keyboard.press(key);
+        await sleep(300);
+        assert.deepEqual(goblin(), start, `${key} under ${what} left the goblin alone`);
+        assert.ok(await shown.isVisible(), `${key} keeps ${what} open`);
+        const inside = await shown.evaluate((el) => (el as unknown as { contains(n: unknown): boolean; ownerDocument: { activeElement: unknown } }).contains((el as unknown as { ownerDocument: { activeElement: unknown } }).ownerDocument.activeElement));
+        assert.equal(inside, item !== null, `${key} on ${what}: ${await focusedName(dm)}`);
+        await dm.keyboard.press("Escape");
+        await shown.waitFor({ state: "detached" });
+        assert.ok(await isFocused(what === "a roll's menu" ? save : more), `Escape gives focus back after ${key} on ${what}: ${await focusedName(dm)}`);
+      }
+    }
+
+    const from = dmSent.ops.length;
+    await save.click({ button: "right" });
+    await menu.waitFor();
+    await dm.keyboard.press("ArrowDown");
+    assert.equal(await focusedName(dm), "div menuitem Roll with Advantage");
+    await dm.keyboard.press("Enter");
+    assert.equal(sentMode(await oneRoll(dmSent, from, "Enter after a right-click and Down")).mode, "adv");
+    await menu.waitFor({ state: "detached" });
+    assert.ok(await isFocused(save), `the pick gives focus back: ${await focusedName(dm)}`);
+    assert.deepEqual(goblin(), start);
+
+    // With no menu open the key is the map's, so the keys above had a token to move.
+    await dm.keyboard.press("ArrowRight");
+    await waitFor("the goblin's step", () => (goblin().x === start.x + 1 ? true : null));
+    await dm.keyboard.press("ArrowLeft");
+    await waitFor("the goblin back", () => (goblin().x === start.x ? true : null));
+  });
+
   test("dpf1-11. the DM's goblin: Normal keeps a monster's dice secret by default though the panel's Secret is off, Roll instead offers the menu, and a held left button is only a click", async () => {
     newFight();
     await ops.send({ t: "encounter.start", entries: [{ id: fight.goblin, tokenId: run.goblin.id, value: 12 }] });

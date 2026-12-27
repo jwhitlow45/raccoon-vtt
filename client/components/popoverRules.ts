@@ -25,6 +25,31 @@ export function openFocus(how: OpenHow): "inside" | "anchor" {
   return how.by === "key" ? "inside" : "anchor";
 }
 
+/** Which way each navigation key goes in a menu. Right and Left do so in tiles alone, which stand in a grid. */
+const INTO_MENU: Readonly<Record<string, { from: "first" | "last"; across?: true } | null>> = {
+  ArrowDown: { from: "first" },
+  ArrowUp: { from: "last" },
+  ArrowRight: { from: "first", across: true },
+  ArrowLeft: { from: "last", across: true },
+  PageDown: null,
+  PageUp: null,
+};
+
+/**
+ * What a navigation key does to an open menu while focus stands on none of
+ * its items: on its anchor, where a pointer opening leaves it, on its box
+ * or on the page. "first" and "last" move focus into the menu, as Down and
+ * Up on its anchor do. "kept" does nothing in the menu, and is the menu's
+ * all the same: the room gives these keys to the map, so an arrow under a
+ * roll's open menu moved the selected token in front of every player
+ * (LP116-2). Null leaves the key alone. `across`: the menu is of tiles.
+ */
+export function keyIntoMenu(e: { key: string; altKey: boolean; ctrlKey: boolean; metaKey: boolean }, across: boolean): "first" | "last" | "kept" | null {
+  const way = INTO_MENU[e.key];
+  if (way === undefined || e.altKey || e.ctrlKey || e.metaKey) return null;
+  return way === null || (way.across && !across) ? "kept" : way.from;
+}
+
 /** Why a popover closed, which decides where focus goes (focusOnClose). */
 export type CloseReason =
   /** A press on its anchor. */

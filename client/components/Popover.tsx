@@ -37,6 +37,7 @@ import {
   focusMoveCloses,
   focusOnClose,
   isMapTarget,
+  keyIntoMenu,
   openFocus,
   openingStop,
   popoverSlot,
@@ -240,7 +241,8 @@ export function usePopover(options: {
 
 type PopoverContextValue = {
   handle: PopoverHandle;
-  setInsideFocus(focus: FocusInside | null): void;
+  /** `across`: Right and Left move in it too, as in a menu of tiles. */
+  setInsideFocus(focus: FocusInside | null, across?: boolean): void;
   setFitContent(fit: FitContent | null): void;
   /** Where the box stands now, or null before it is placed: a menu reads whether it covers its anchor (Menu.tsx). */
   placed: { readonly current: Place | null };
@@ -345,6 +347,7 @@ function OpenPopover(props: PopoverProps) {
   latest.current = props;
   const frame = useRef<PlaceFrame | null>(null);
   const menuFocus = useRef<FocusInside | null>(null);
+  const menuAcross = useRef(false);
   const keyOpening = useRef<KeyOpening | null>(null);
   keyOpening.current ??= new KeyOpening({
     focusInside: (from) => {
@@ -362,7 +365,15 @@ function OpenPopover(props: PopoverProps) {
   // The field inside it follows, until a scroll of the viewer's own (lib/keyboardInset.ts followField).
   const follower = useRef<ReturnType<typeof followField> | null>(null);
   const context = useMemo<PopoverContextValue>(
-    () => ({ handle, setInsideFocus: (focus) => void (menuFocus.current = focus), setFitContent: (fit) => void (fitContent.current = fit), placed }),
+    () => ({
+      handle,
+      setInsideFocus: (focus, across = false) => {
+        menuFocus.current = focus;
+        menuAcross.current = across;
+      },
+      setFitContent: (fit) => void (fitContent.current = fit),
+      placed,
+    }),
     [handle],
   );
 
@@ -476,6 +487,14 @@ function OpenPopover(props: PopoverProps) {
       e.preventDefault();
       if (backStep("escape", latest.current.stepBack) === "close") h.close("escape");
     };
+    const onMenuKey = (e: KeyboardEvent) => {
+      // A key on an item is the menu's own already (Menu.tsx).
+      if (e.defaultPrevented || h.kind !== "menu" || focusAt(e.target, box, h.anchor.current) === "outside" || (e.target instanceof Element && e.target.closest('[role="menu"]'))) return;
+      const into = keyIntoMenu(e, menuAcross.current);
+      if (into === null) return;
+      e.preventDefault();
+      if (into !== "kept") keyOpening.current!.focus(into);
+    };
     const onFocusIn = (e: FocusEvent) => {
       keyOpening.current!.moved(e.target === box);
       const at = focusAt(e.target, box, h.anchor.current);
@@ -512,6 +531,8 @@ function OpenPopover(props: PopoverProps) {
     };
 
     window.addEventListener("keydown", onKey, true);
+    // On the way up, after the anchor's own keys, such as a tab's Left and Right, and before the room's shortcuts, which the window hears.
+    document.addEventListener("keydown", onMenuKey);
     document.addEventListener("focusin", onFocusIn, true);
     window.addEventListener("resize", onMoved);
     const unsubscribeKeyboard = subscribeKeyboard(onKeyboard);
@@ -523,6 +544,7 @@ function OpenPopover(props: PopoverProps) {
     mutated.observe(box, { childList: true, subtree: true, characterData: true });
     return () => {
       window.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("keydown", onMenuKey);
       document.removeEventListener("focusin", onFocusIn, true);
       window.removeEventListener("resize", onMoved);
       unsubscribeKeyboard();

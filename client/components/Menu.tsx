@@ -208,7 +208,7 @@ export function Menu(props: {
   };
 
   useLayoutEffect(() => {
-    setInsideFocus((from) => focusItem(openingAt(items, from, { atEdge: props.openAtEdge, skipDisabled: props.skipDisabledOnOpen })));
+    setInsideFocus((from) => focusItem(openingAt(items, from, { atEdge: props.openAtEdge, skipDisabled: props.skipDisabledOnOpen })), tiles);
     return () => setInsideFocus(null);
   });
 

@@ -861,6 +861,15 @@ describe("raccoon-vtt rolling from a stat block", { timeout: 900_000 }, () => {
     const save = list.getByRole("menuitem", { name: /^Dexterity save/ });
     await save.click({ button: "right" });
     await options.waitFor();
+    // Focus is on the box, and the arrows are the options' all the same, never the selected goblin's (LP116-2).
+    const cell = () => { const { x, y } = dmSocket.state!.tokens[run.goblin.id]!; return { x, y }; };
+    const stood = cell();
+    // One way only, since a step right and one left would hide each other.
+    await dm.keyboard.press("ArrowRight");
+    await sleep(300);
+    assert.deepEqual(cell(), stood, "an arrow under the open options left the goblin alone");
+    await dm.keyboard.press("ArrowDown");
+    assert.ok(await isFocused(options.getByRole("menuitem").first()), `Down goes to the first choice after a right-click: ${await focusedName(dm)}`);
     await dm.keyboard.press("Escape");
     await list.waitFor();
     await save.focus();
