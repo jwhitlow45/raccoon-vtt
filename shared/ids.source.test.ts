@@ -30,7 +30,7 @@ const LISTED: Record<string, Uses> = {
   // A comment on roll tags' order, which stays time order (O6).
   "client/features/combat/logic.ts": { uuidv7: 1 },
   // Group save plan and page ids and roll tags (M5): the DM's alone, and the reducer reads a plan's age from its id.
-  "client/features/dice/groupSave/GroupSave.tsx": { uuidv7: 8 },
+  "client/features/dice/groupSave/GroupSave.tsx": { uuidv7: 9 },
   "client/features/dice/groupSave/start.ts": { uuidv7: 2 },
   "client/features/dice/groupSave/reopenContract.ts": { uuidv7: 3, zUuidv7: 3 },
   "client/features/dice/groupSave/chain.ts": { time: 1 },
