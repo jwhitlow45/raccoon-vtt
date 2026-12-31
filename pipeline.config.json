@@ -252,6 +252,7 @@
   },
   "push": {
     "branches": ["ci/*"],
+    "tags": ["v*"],
     "requireScan": true,
     "public": true
   },
