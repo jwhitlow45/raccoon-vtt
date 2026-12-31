@@ -21,6 +21,9 @@ dist/
 .env.local
 .env.*.local
 
+# the private values and paths of pipeline.config.json
+pipeline.local.json
+
 # local data written by a development server
 .data/
 
