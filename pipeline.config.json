@@ -25,7 +25,7 @@
   },
   "fastLane": {
     "maxFiles": 8,
-    "forbiddenPaths": ["shared/model.ts", "shared/protocol.ts", "shared/permissions.ts", "shared/migrate.ts", "db/**", "server/auth/**"]
+    "forbiddenPaths": ["shared/model.ts", "shared/protocol.ts", "shared/permissions.ts", "shared/migrate.ts", "db/**", "server/auth/**", "core/server/**"]
   },
   "checks": {
     "parallel": [
@@ -232,7 +232,7 @@
         "weather"
       ],
       "always": ["reach"],
-      "beforeEach": "psql -q \"$DATABASE_URL\" -c \"delete from rate_events where key like 'ok:%' or key like 'create:%'\" 2>/dev/null || true",
+      "beforeEach": "node --input-type=module -e \"import { clearJoinCounts } from './scripts/e2e-join-counts.ts'; process.exit((await clearJoinCounts(process.env.DATABASE_URL ?? 'postgres://raccoon:raccoon@localhost:5434/raccoon', 30)) ? 0 : 1)\"",
       "timeoutSec": 1500
     },
     "stopOnFailure": true,
@@ -243,7 +243,7 @@
   },
   "mutation": {
     "required": true,
-    "command": "node --test {file}",
+    "command": "case {file} in *.e2e.ts) node_modules/.bin/vite build >&2 ;; esac && node --test {file}",
     "link": ["node_modules"]
   },
   "scan": {
@@ -278,7 +278,7 @@
     "guide": "docs/dm-guide.md",
     "shortcutSources": ["client/state/shortcuts.ts"],
     "shortcutDocs": ["FEATURES.md"],
-    "behaviorPaths": ["client/**", "server/**", "shared/**"],
+    "behaviorPaths": ["client/**", "server/**", "shared/**", "core/**", "desktop/**"],
     "screenshots": ["docs/dm-guide/*.webp"],
     "separateCommit": true
   },
@@ -290,7 +290,7 @@
     "docs": ["guide-voice"]
   },
   "cleanup": {
-    "databaseList": "PGPASSWORD=\"$PGPASSWORD\" psql -h localhost -p 5434 -U raccoon -lqt | cut -d'|' -f1",
-    "databaseDrop": "PGPASSWORD=\"$PGPASSWORD\" dropdb -h localhost -p 5434 -U raccoon --force {db}"
+    "databaseList": "PGPASSWORD=\"${PGPASSWORD:-raccoon}\" psql -w -h localhost -p 5434 -U raccoon -d postgres -Atc \"select datname from pg_database\"",
+    "databaseDrop": "PGPASSWORD=\"${PGPASSWORD:-raccoon}\" dropdb -w -h localhost -p 5434 -U raccoon --force {db}"
   }
 }

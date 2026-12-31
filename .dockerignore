@@ -15,6 +15,7 @@
 **/.envrc
 **/*.pem
 **/*.key
+**/pipeline.local.json
 
 # History. Both hold every past revision of every file.
 .git
