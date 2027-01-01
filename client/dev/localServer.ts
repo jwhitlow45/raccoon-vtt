@@ -1,10 +1,9 @@
 import type { HistoryMessage } from "#shared/undoContract.ts";
 import { isDiceOp, resolveDiceOp } from "#shared/dice/resolve.ts";
 import { serverDraw } from "#shared/dice/roll.ts";
-import { allKeys, dependents, diffProjection, hash128, heldOf, projectEntity, projectState } from "#shared/project.ts";
+import { allKeys, diffProjection, hash128, heldOf, keysToProject, projectEntity, projectState } from "#shared/project.ts";
 import { canApply } from "#shared/permissions.ts";
-import { keys, type EntityKey } from "#shared/keys.ts";
-import { linesPastStart } from "#shared/logRings.ts";
+import type { EntityKey } from "#shared/keys.ts";
 import type { LogEntry, RoomState, Viewer } from "#shared/model.ts";
 import { clientMessageSchema, clientOpSchema, isPreviewId, previewIdOf, type Change, type ClientMessage, type Op, type RefusalCode, type ServerMessage } from "#shared/protocol.ts";
 import { applyOp } from "#shared/reducer.ts";
@@ -215,11 +214,10 @@ function fanOutFor(
   global: boolean,
   omit?: (line: LogEntry) => boolean,
 ): { changes: Change[]; held: Map<EntityKey, string> } {
-  // The lines a live log's start passed come and go with no key touched (shared/logRings.ts), as the actor's fan-out has them.
-  const passed = linesPastStart(before, after, [viewer]).map((id) => keys.log(id));
-  if (touched.length === 0 && !global && passed.length === 0) return { changes: [], held };
+  const changed = global ? new Set<EntityKey>([...allKeys(after), ...held.keys()]) : keysToProject(before, after, touched, [viewer]);
+  if (changed.size === 0) return { changes: [], held };
   // In key order, as the actor's fan-out sends them, never the order the reducer wrote them.
-  const candidates = [...new Set<EntityKey>(global ? [...allKeys(after), ...held.keys()] : [...touched, ...dependents(after, touched), ...passed])].sort();
+  const candidates = [...changed].sort();
   const projected = new Map<EntityKey, unknown>();
   for (const key of candidates) {
     const value = projectEntity(key, after, viewer, { sceneId });

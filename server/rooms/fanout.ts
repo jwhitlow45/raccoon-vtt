@@ -1,7 +1,6 @@
 import { chunkKey, doorChunk, keys, parseKey, partsKey, readEntity, type EntityKey } from "#shared/keys.ts";
-import { linesPastStart } from "#shared/logRings.ts";
 import type { Label, LogEntry, RoomState, SceneId, Stamp, Trap, Viewer } from "#shared/model.ts";
-import { allKeys, changedSightKeys, dependents, diffProjection, hashValue, heldGroundMap, keepTokenLists, namedByMemory, perPlayerScene, playerChunkBatch, projectEntity, projectState, rankedStamp, sightHolders, stampCells, stampOrder, stampRanks, viewerSceneId, type HeldEntry, type ProjectedState } from "#shared/project.ts";
+import { allKeys, changedSightKeys, diffProjection, hashValue, heldGroundMap, keepTokenLists, keysToProject, namedByMemory, perPlayerScene, playerChunkBatch, projectEntity, projectState, rankedStamp, sightHolders, stampCells, stampOrder, stampRanks, viewerSceneId, type HeldEntry, type ProjectedState } from "#shared/project.ts";
 import { MAX_KEPT_REFUSALS, type Change, type RefusalCode } from "#shared/protocol.ts";
 import type { OpAcknowledgment } from "#shared/undoContract.ts";
 import { visionRules, type PartySight } from "#shared/ruleHooks.ts";
@@ -83,9 +82,7 @@ export function candidateKeys(batch: CommittedBatch, watched: Iterable<string> =
   keepTokenLists(batch.after);
   if (batch.global) return new Set([...allKeys(batch.before), ...allKeys(batch.after)]);
   const touched = [...batch.touched, ...changedSightKeys(batch.before, batch.after, watched)];
-  // A viewer's live log starts where a ring of their own fills (shared/logRings.ts), which the roster bounds, so the lines it passed over come and go.
-  const passed = linesPastStart(batch.before, batch.after, viewers).map((id) => keys.log(id));
-  return new Set([...touched, ...dependents(batch.before, touched, batch.after), ...dependents(batch.after, touched, batch.before), ...passed]);
+  return keysToProject(batch.before, batch.after, touched, viewers);
 }
 
 /** The floors the batch's viewers hold (heldFloors): a player's, none behind a blackout, and every floor of each DM's scene. */

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { keys, type EntityKey } from "./keys.ts";
-import { lineAudience, lineNumber, linesPastStart } from "./logRings.ts";
+import { lineAudience, lineNumber } from "./logRings.ts";
 import type { RoomState, Viewer } from "./model.ts";
 import { opSchema, type Op, type RestoreEntry } from "./protocol.ts";
-import { allKeys, applyChanges, changedSightKeys, dependents, diffProjection, hash128, hashValue, heldOf, projectArchivedLog, projectEntity, projectState, stableStringify, viewerSceneId, type HeldEntry, type ProjectedState } from "./project.ts";
+import { allKeys, applyChanges, changedSightKeys, dependents, diffProjection, hash128, hashValue, heldOf, keysToProject, projectArchivedLog, projectEntity, projectState, stableStringify, viewerSceneId, type HeldEntry, type ProjectedState } from "./project.ts";
 import { applyOp } from "./reducer.ts";
 import { visionRules, type PartySight, type StandInVision } from "./ruleHooks.ts";
 import { clearVisionCache } from "./rules/vision.ts";
@@ -29,8 +29,7 @@ function connect(state: RoomState, viewer: Viewer, sceneId: string): Connection 
 function candidatesFor(before: RoomState, after: RoomState, touched: EntityKey[], global: boolean, connections: readonly Connection[] = []): Set<EntityKey> {
   if (global) return new Set([...allKeys(before), ...allKeys(after)]);
   const all = [...touched, ...changedSightKeys(before, after, watched(after, connections))];
-  const passed = linesPastStart(before, after, connections.map((c) => c.viewer)).map((id) => keys.log(id));
-  return new Set([...all, ...dependents(before, all), ...dependents(after, all), ...passed]);
+  return keysToProject(before, after, all, connections.map((c) => c.viewer));
 }
 
 /*

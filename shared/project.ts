@@ -71,7 +71,7 @@ import {
 } from "./model.ts";
 import { handoutPages } from "./handouts.ts";
 import { imageAssetIds } from "./imageRef.ts";
-import { checkPassed, inLiveLog, lineAudience, lineNumber, liveStart, neverRead, takenBackLines } from "./logRings.ts";
+import { checkPassed, inLiveLog, lineAudience, lineNumber, linesPastStart, liveStart, neverRead, takenBackLines } from "./logRings.ts";
 import { clipsByHeldWalls, companionByCopy, dmCharacters, revealSeenAnywhere } from "./migrate.ts";
 import type { Change } from "./protocol.ts";
 import { lengthAs, type FiredEffect, type MusicRun, type Playing, type Playlist, type Sound, type SoundId } from "./sound.ts";
@@ -6337,6 +6337,20 @@ export function dependents(state: RoomState, touched: EntityKey[], other?: RoomS
     for (const entry of state.trapSeen ?? []) if (entry.data?.type === "trapSeen" && entry.data.by.some((id) => tokenIds.has(id))) add(keys.trapSeen(entry.id));
   }
   return out;
+}
+
+/**
+ * The keys whose projection a batch may have changed, for any of `viewers`:
+ * those its ops touched, with the sight that changed where the caller knows
+ * of any, and what depends on them in the room before and after. And the
+ * lines that a live log's start passed over, which no op touched: it starts
+ * where a ring of the viewer's own fills (shared/logRings.ts), which the
+ * roster bounds, so they come and go. The server's fan-out and the
+ * development server's both project these and no others.
+ */
+export function keysToProject(before: RoomState, after: RoomState, touched: EntityKey[], viewers: Iterable<Viewer>): Set<EntityKey> {
+  const passed = linesPastStart(before, after, viewers).map((id) => keys.log(id));
+  return new Set([...touched, ...dependents(before, touched, after), ...dependents(after, touched, before), ...passed]);
 }
 
 /**
