@@ -19,7 +19,7 @@ import { theme } from "../../lib/theme.ts";
 import { partMark } from "../modules/gate.ts";
 import { useModule } from "../modules/Gate.tsx";
 import { pageWouldShow } from "../edits/kept.ts";
-import { editNews } from "../edits/news.ts";
+import { editNews, pendingCloseText } from "../edits/news.ts";
 import { pageNow, pageParts, samePart } from "../edits/parts.ts";
 import { pageSeen } from "../edits/readers.ts";
 import { useEditorSave } from "../edits/useEditorSave.ts";
@@ -28,7 +28,6 @@ import { useReloadHold } from "../../state/reloadHold.ts";
 import { useIdsNow, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { dateHeading } from "../clock/ties.ts";
 import { cleanTitle, draftDirty, draftFields, draftOf, emptyDraft, moveBlock, newBlockId, saveDraft, sizeNote, type PageDraft } from "./draft.ts";
-import { pendingCloseText } from "./pendingSave.ts";
 
 const EMPTY_MEMBERS: Record<string, Member> = {};
 

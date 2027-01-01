@@ -18,3 +18,13 @@ export function editNews(what: string, target: EditTarget, parts: readonly PartN
   const names = both.flatMap(({ part }) => partName(target, part) ?? []);
   return `${what} changed where you changed it${names.length > 0 ? `: ${names.join(", ")}` : ""}. Save shows both versions to choose from.`;
 }
+
+/**
+ * What closing says while a save is pending. The op is queued, and the
+ * store sends it again after a reconnect, so the save goes on whatever the
+ * dialog does: closing takes nothing back, and a Discard would promise what
+ * it cannot do.
+ */
+export function pendingCloseText(what: "page" | "pin" | "stat block" | "calendar", connected: boolean): string {
+  return connected ? `The ${what} is still saving.` : `The ${what} will save when the connection is back.`;
+}

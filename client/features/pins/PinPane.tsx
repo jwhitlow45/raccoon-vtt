@@ -26,7 +26,8 @@ import { usePaneBack } from "../builder/usePaneBack.ts";
 import { usePaneHeight } from "../builder/usePaneHeight.ts";
 import { accessText, groupPages } from "../journal/draft.ts";
 import { journalSlot } from "../journal/store.ts";
-import { closedAnswerText, editDraft, pendingCloseText, saveAnswered, saveNotSent, saveSent, saveState } from "../journal/pendingSave.ts";
+import { pendingCloseText } from "../edits/news.ts";
+import { closedAnswerText, editDraft, saveAnswered, saveNotSent, saveSent, saveState } from "../journal/pendingSave.ts";
 import { pinAudience, pinCommit, pinDraftOf, pinSaveAnswer, pinScreenBox, withDmOnly, withPage, withPageGone, playersAwayFrom, type PinDraft, type PinView } from "./rules.ts";
 
 const EMPTY_PAGES: Record<string, JournalPage> = {};

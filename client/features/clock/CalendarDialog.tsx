@@ -12,7 +12,7 @@ import { theme } from "../../lib/theme.ts";
 import { useRoomUi, useRoomView } from "../../state/view.ts";
 import { useEditorSave } from "../edits/useEditorSave.ts";
 import { VersionsPage } from "../edits/Versions.tsx";
-import { pendingCloseText } from "../journal/pendingSave.ts";
+import { pendingCloseText } from "../edits/news.ts";
 import { calendarNews, calendarOf, calendarParts, draftOf, draftYearDays, followMonth, sameCalendar, type CalendarDraft, type MonthRow } from "./calendarDraft.ts";
 import { DateFieldsEditor } from "./DateFieldsEditor.tsx";
 import { DiscardFoot } from "./DiscardFoot.tsx";

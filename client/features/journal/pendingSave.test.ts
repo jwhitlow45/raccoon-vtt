@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { closedAnswerText, editDraft, pendingCloseText, saveAnswered, saveSent, saveState } from "./pendingSave.ts";
+import { pendingCloseText } from "../edits/news.ts";
+import { closedAnswerText, editDraft, saveAnswered, saveSent, saveState } from "./pendingSave.ts";
 
 // W5-ASTRA-05: an edit made after Save, before the acknowledgment, was lost when the acknowledgment closed the editor.
 describe("a save waiting for its answer", () => {

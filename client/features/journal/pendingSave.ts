@@ -49,16 +49,6 @@ export function saveAnswered<D>(state: SaveState<D>, outcome: { kind: "kept"; pr
 }
 
 /**
- * What closing says while a save is pending. The op is queued, and the
- * store sends it again after a reconnect, so the save goes on whatever the
- * dialog does: closing takes nothing back, and a Discard would promise what
- * it cannot do.
- */
-export function pendingCloseText(what: "page" | "pin" | "stat block" | "calendar", connected: boolean): string {
-  return connected ? `The ${what} is still saving.` : `The ${what} will save when the connection is back.`;
-}
-
-/**
  * What a save that was left pending says when its answer comes after the
  * dialog closed, in a toast: nothing when it went through, and otherwise
  * that it did not, since the draft that would have shown why is gone.

@@ -48,7 +48,7 @@ const run = {
   patId: "",
 };
 
-/** What closing the pin pane says while its Done is still pending, online or not (journal/pendingSave.ts). */
+/** What closing the pin pane says while its Done is still pending, online or not (edits/news.ts pendingCloseText). */
 const PENDING_NOTICE = /^The pin (is still saving|will save when the connection is back)\.$/;
 
 /**

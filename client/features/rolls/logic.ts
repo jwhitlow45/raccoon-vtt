@@ -1396,7 +1396,7 @@ export function answerLabel(sending: boolean, connected: boolean, hasAnswer: boo
  * What closing the sheet says while its request waits for the server. The
  * op is queued and the store sends it again after a reconnect, so the
  * request goes out whatever the sheet does: closing takes nothing back, and
- * the button reads Close rather than Cancel (as journal/pendingSave.ts).
+ * the button reads Close rather than Cancel (as edits/news.ts pendingCloseText).
  */
 export function pendingAskCloseText(connected: boolean): string {
   return connected ? "The request is still sending." : "The request will send when the connection is back.";
