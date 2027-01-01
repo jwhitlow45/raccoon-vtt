@@ -4,7 +4,7 @@ import { statBlockFields } from "#core/rules/dnd5e/statBlock.ts";
 import { EDIT_PARTS, type EditPart } from "./editParts.ts";
 import { editExpect, editValue, revealExpect, type EditTarget } from "./edits.ts";
 import { EDIT_CHANGED, LIMITS, REVEAL_CHANGED, serializedBytes } from "./limits.ts";
-import type { RoomState, Trap, Viewer } from "./model.ts";
+import type { Calendar, RoomState, Trap, Viewer } from "./model.ts";
 import { canApply } from "./permissions.ts";
 import { projectState } from "./project.ts";
 import { clientOpSchema, type ClientOp, type Op } from "./protocol.ts";
@@ -37,8 +37,11 @@ function table(): RoomState {
     sounds: Object.fromEntries(["m1", "m2", "m3"].map((id) => [id, { id, rev: 0, name: id, assetId: `a-${id}`, ms: 60_000, use: "music" as const }])),
     playlists: { road: { id: "road", rev: 0, name: "Road", sounds: ["m1"], repeat: "all", fade: 2 } },
     traps: { pit: trap("pit", { rig: { ...trap("pit").rig, note: "was" } as Trap["rig"] }) },
+    clock: { id: "c1", rev: 0, t: 8 * 3_600, shown: true, calendar: months("Month 1") },
   });
 }
+
+const months = (...names: string[]): Calendar => ({ kind: "months", months: names.map((name) => ({ name, days: 30 })), era: "AF" });
 
 type Case = { target: EditTarget; part: EditPart; who: Viewer[]; values: readonly [unknown, unknown, unknown] };
 
@@ -70,12 +73,13 @@ const CASES: Case[] = [
   { target: { t: "playlist.update", id: "road" }, part: "fade", who: [DM], values: [0, 5, 10] },
   { target: { t: "playlist.update", id: "road" }, part: "sounds", who: [DM], values: [["m2", "m1"], [], ["m3"]] },
   { target: { t: "trap.update", trapId: "pit" }, part: "rig.note", who: [DM], values: ["Two\nlines ", null, "Three"] },
+  { target: { t: "clock.update", clock: "c1" }, part: "calendar", who: [DM], values: [months("Frost"), months("Month 1", "Thaw"), { kind: "days" }] },
 ];
 
 /** The op that sets one part, as the page sends it. */
 function save(target: EditTarget, part: EditPart, value: unknown, expect?: object): ClientOp {
   const patch = part.split(".").reduceRight<unknown>((inner, key) => ({ [key]: inner }), value) as object;
-  const op = { ...target, ...(target.t === "playlist.update" ? patch : { patch }), ...(expect ? { expect } : {}) };
+  const op = { ...target, ...(target.t === "playlist.update" || target.t === "clock.update" ? patch : { patch }), ...(expect ? { expect } : {}) };
   const parsed = clientOpSchema.safeParse(op);
   assert.ok(parsed.success, `${target.t} ${part}: ${JSON.stringify(parsed.error?.issues)}`);
   return parsed.data;
@@ -234,6 +238,39 @@ describe("a save that says what it was made from", () => {
     assert.equal(answer(after, op, DM), "ok");
     const r = applyOp(after, op, DM, env(9));
     assert.ok(!r.ok && r.code === "gone");
+  });
+});
+
+describe("a save of the calendar, or of a date alone", () => {
+  const begun = (state: RoomState, over: object): ClientOp => clientOpSchema.parse({ t: "clock.update", clock: "c1", expect: editExpect(state, { t: "clock.update", clock: "c1" }, ["calendar"]), ...over });
+  const run = (state: RoomState, ...ops: object[]) => ops.reduce((s: RoomState, op, i) => apply(s, op as Op, DM, 50 + i), state);
+
+  test("a date is a day of the calendar it was typed in: the time may move and the sharing change, another calendar refuses it", () => {
+    const state = table();
+    const date = begun(state, { at: 40 * 86_400 });
+    const moved = run(state, { t: "clock.advance", by: 3_600 }, { t: "clock.update", shown: false }, { t: "encounter.start", entries: [] });
+    assert.equal(answer(moved, date, DM), "ok");
+    assert.equal(answer(run(state, { t: "clock.update", calendar: months("Month 1", "Thaw") }), date, DM), `invalid: ${EDIT_CHANGED}`);
+  });
+
+  test("a clock stopped since is gone, whether or not another one runs, and its calendar with it", () => {
+    const state = table();
+    const stopped = run(state, { t: "clock.stop" });
+    const another = run(stopped, { t: "clock.start", id: "c2", at: 8 * 3_600, shown: true, calendar: months("Month 1") });
+    for (const op of [begun(state, { at: 86_400 }), begun(state, { calendar: months("Frost") })]) {
+      for (const now of [stopped, another]) {
+        assert.equal(answer(now, op, DM), "gone: the clock is not here");
+        assert.equal(editValue(now, op as EditTarget, "calendar"), undefined);
+      }
+    }
+    const unnamed = clientOpSchema.parse({ t: "clock.update", at: 86_400 });
+    assert.equal(answer(another, unnamed, DM), "ok", "an older page names none");
+    assert.deepEqual(applyOp(stopped, unnamed, DM, env(90)), { ok: false, code: "gone", message: "the clock is not here" }, "the words the room has for it");
+  });
+
+  test("a player hears that it is the DM's, whatever they guess", () => {
+    const state = table();
+    for (const op of [begun(state, { at: 86_400 }), { ...begun(state, { at: 86_400 }), clock: "c9" }, clientOpSchema.parse({ t: "clock.update", at: 86_400, expect: { calendar: "0123456789ab" } })]) assert.equal(answer(state, op as Op, P1), "forbidden: only the DM can do that");
   });
 });
 

@@ -57,6 +57,7 @@ export const EDIT_PARTS = {
   "savedEncounter.update": ["name", "monsters", "party"],
   "playlist.update": ["name", "sounds", "shuffle", "repeat", "fade"],
   "trap.update": ["rig.note"],
+  "clock.update": ["calendar"],
 } as const;
 
 export type EditOpName = keyof typeof EDIT_PARTS;
@@ -67,7 +68,8 @@ export type EditPart<T extends EditOpName = EditOpName> = (typeof EDIT_PARTS)[T]
  * being sent would ask about a text the sender does not write: a player
  * could learn from the answer whether a guess at the DM's note is right. A
  * journal page's op is the DMs' own, who hold every page whole, so it may
- * name what it does not send.
+ * name what it does not send. The clock's is not asked, for the same reason:
+ * a date alone names the calendar it was typed in.
  */
 export function sendsWhatItExpects(op: { t: EditOpName; patch?: object; expect?: object }): boolean {
   if (op.t === "journal.update") return true;
@@ -75,7 +77,7 @@ export function sendsWhatItExpects(op: { t: EditOpName; patch?: object; expect?:
   return Object.keys(op.expect ?? {}).every((part) => !parts.includes(part) || sentPart(op, part) !== undefined);
 }
 
-/** The part as the op sends it, undefined when it does not. A playlist's fields lie on the op itself. */
+/** The part as the op sends it, undefined when it does not. A playlist's fields and the clock's lie on the op itself. */
 export function sentPart(op: { t: EditOpName; patch?: object }, part: string): unknown {
   let at: unknown = op.patch ?? op;
   for (const key of part.split(".")) {

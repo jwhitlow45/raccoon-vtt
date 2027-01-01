@@ -11,7 +11,7 @@ import { ownEntry } from "./records.ts";
  * Both read it here, as stored, so a save made right after another one from
  * the same page is never stale.
  */
-export type EditRoom = Pick<RoomState, "journal" | "tokens" | "characters" | "monsters" | "companionBlocks" | "savedEncounters" | "playlists" | "traps">;
+export type EditRoom = Pick<RoomState, "journal" | "tokens" | "characters" | "monsters" | "companionBlocks" | "savedEncounters" | "playlists" | "traps" | "clock">;
 
 /** What an op edits: the op itself, or as much of it as names the thing. */
 export type EditTarget =
@@ -22,7 +22,9 @@ export type EditTarget =
   | Pick<OpOf<"companionBlock.update">, "t" | "blockId">
   | Pick<OpOf<"savedEncounter.update">, "t" | "encounterId">
   | Pick<OpOf<"playlist.update">, "t" | "id">
-  | Pick<OpOf<"trap.update">, "t" | "trapId">;
+  | Pick<OpOf<"trap.update">, "t" | "trapId">
+  /** The clock the edit was begun on, where the op names it: another one that runs since is another thing. */
+  | Pick<OpOf<"clock.update">, "t" | "clock">;
 
 /** The parts that are one text. A cleared one is stored as absent or as an empty text, by its field. */
 const TEXT_PARTS: ReadonlySet<EditPart> = new Set<EditPart>(["notes", "actor.notes", "actor.dmNotes", "rig.note"]);
@@ -59,6 +61,8 @@ export function editValue(room: EditRoom, target: EditTarget, part: EditPart): u
       const trap = ownEntry(room.traps, target.trapId);
       return trap && (trap.rig?.note ?? "");
     }
+    case "clock.update":
+      return room.clock && (target.clock === undefined || target.clock === room.clock.id) ? room.clock.calendar : undefined;
   }
 }
 

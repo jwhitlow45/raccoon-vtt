@@ -2960,6 +2960,13 @@ const stateClientOps = [
     at: clockTime.optional(),
     claim: id.optional(),
     daylight: daylight.optional(),
+    /**
+     * From the Calendar dialog, from change format 79: the clock it was opened on, and the calendar it was made from, a
+     * hash (shared/edits.ts), for a date alone too, which another calendar would make another day
+     * (docs/design/design-v1-one-roll-once.md 3). Checked where ops arrive, never on replay.
+     */
+    clock: id.optional(),
+    expect: editExpect("clock.update"),
   }).refine(
     (o) => o.calendar !== undefined || o.shown !== undefined || o.at !== undefined || o.daylight !== undefined,
     { message: "a clock update changes something" },

@@ -5,7 +5,7 @@ import { ALREADY_APPLIED, creatureSeen, newLandings, ROLL_TOO_OLD, rollBatch } f
 import { checkPassed, ownLines } from "./logRings.ts";
 import type { Actor, AreaTemplate, BuildChunk, CastAsk, Character, Drawing, DurationAnchor, Effect, FallRecord, FloorLink, ImageRef, InitEntry, JournalAccess, LogEntry, MapVideo, PromptKey, RollRequest, RollTarget, RoomSettings, RoomState, Scene, ShownEnds, Token, Viewer } from "./model.ts";
 import { EXPECT_PARTS, MAX_ROUTE_REACH, syncStampFits, type ActorTarget, type CharacterExpect, type DoorRef, type EntryInput, type ExpectPart, type Op, type OpOf, type RefusalCode, type TokenInput, type TokenPatch } from "./protocol.ts";
-import { editFits, revealFits, savesEdit } from "./edits.ts";
+import { editFits, editValue, revealFits, savesEdit } from "./edits.ts";
 import { isPress, PRESS_CHANGED, pressFits } from "./presses.ts";
 import { creaturePlayers, gridOfToken, hash128, heldFreeDoor, holdsCharacter, inSightOfNonOwners, ownsCharacter, ownsEntry, ownsToken, projectEntity, projectLogEntry, rollView, shownFreeWall, stableStringify, type ProjectOpts, type ProjectedEncounter } from "./project.ts";
 import { CHARACTER_CHANGED, EDIT_CHANGED, HIDDEN_ROW_REFUSED, LIMITS, REVEAL_CHANGED, stillFitsVideo } from "./limits.ts";
@@ -141,6 +141,8 @@ export const NO_DRAWING_BACK = "the DM has not let you draw";
 const NOT_YOURS = refuse("forbidden", "that is not yours");
 const GONE = refuse("gone", "that is not here");
 const NOT_ASKED = refuse("gone", "that save was for another concentration");
+/** A save for a clock that stopped since, in the reducer's words, whether or not another one runs (reducer/clock.ts). */
+const CLOCK_GONE = refuse("gone", "the clock is not here");
 /**
  * Why a player's rest waits, and the Hit Point Dice that are part of a
  * Short Rest with it: their copy of the room holds a fight. Read from the
@@ -347,6 +349,7 @@ function decide(op: Op, actor: Viewer, state: RoomState, deps: PermissionDeps, s
   const prompted = promptFits(op, check);
   if (!prompted.ok) return prompted;
   // As expectFits: for every role, after the role's checks, and never in the reducer, so replay never runs it.
+  if (op.t === "clock.update" && editValue(state, op, "calendar") === undefined) return CLOCK_GONE;
   if (savesEdit(op) && !editFits(state, op)) return refuse("invalid", EDIT_CHANGED);
   if (op.t === "journal.reveal" && !revealFits(state, op)) return refuse("invalid", REVEAL_CHANGED);
   if (isPress(op) && !pressFits(state, op)) return refuse("invalid", PRESS_CHANGED[op.t]);
