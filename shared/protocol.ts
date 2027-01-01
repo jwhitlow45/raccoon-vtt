@@ -1759,6 +1759,13 @@ const diceRollFields = {
   /** Each total is compared with one of them at most: a DC for a check or save, an AC for an attack (5.6). */
   dc: rollDc.optional(),
   ac: rollDc.optional(),
+  /**
+   * A critical hit's damage, from change format 79: the log line of the attack whose critical hit it spends, as the
+   * sender's log has it (docs/design/design-v1-one-roll-once.md 14). The room refuses one that a damage roll they read spent
+   * already (permissions.ts spendsOnce). Checked where ops arrive, never on replay, and every part of one roll names it.
+   * Damage whose Critical was pressed by hand, or that repeats an earlier roll, names none.
+   */
+  spends: logId.optional(),
   rolls: z.array(diceRollInput).min(1).max(LIMITS.diceRollsPerOp),
 };
 

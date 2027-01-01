@@ -4690,6 +4690,24 @@ export function rollView(state: RoomState, viewer: Viewer, rollId: string, press
 }
 
 /**
+ * What the sender of a damage roll holds of the attack it names
+ * (docs/design/design-v1-one-roll-once.md 14): the attack's line, and the
+ * damage lines that say to them that they spent its critical hit, each as
+ * their live log has it. The room judges the roll by nothing else
+ * (permissions.ts spendsOnce), so a player is never told of a damage roll
+ * somebody else made with their attack.
+ */
+export function attackView(state: RoomState, viewer: Viewer, lineId: string): { attack: LogEntry | null; damage: LogEntry[] } {
+  const ctx = ctxOf(state, viewer, { sceneId: state.meta.playerSceneId });
+  const stored = readEntity(state, keys.log(lineId)) as LogEntry | null;
+  const attack = stored && projectLiveLineCtx(ctx, stored);
+  const batch = attack?.data?.type === "dice" ? attack.data.batch : undefined;
+  if (batch === undefined) return { attack, damage: [] };
+  const damage = linesOfRoll(state.log, batch).damage.flatMap((line) => projectLiveLineCtx(ctx, line) ?? []);
+  return { attack, damage: damage.filter(({ data }) => data?.type === "dice" && data.spent === batch) };
+}
+
+/**
  * The creature an HP change's source names as acting, a group save's
  * origin, when it exists and its id fits ID_BYTES (D-261222-275), else
  * none.
@@ -5148,7 +5166,7 @@ function ownsRow(ctx: Ctx, row: ProjectedEntry): boolean {
  * AC its rolls were compared with, which can be a creature's the player may
  * not know: a line without its AC reads as one that never had any, so no
  * device draws a verdict from it. What an op stores keeps it (Ctx `forOp`).
- * A secret
+ * Which attack's critical hit it spent is its roller's alone too. A secret
  * roll of someone else's reads as the bare line, and only when the same
  * roll made public would have reached the player, so a roll for a creature
  * hidden or in the dark leaves no trace. A table display is no member of
@@ -5170,6 +5188,8 @@ function projectDiceCtx(ctx: Ctx, data: Extract<LogEvent, { type: "dice" }>, lin
   const out: Extract<LogEvent, { type: "dice" }> = { type: "dice", by: data.by, to: openTo ? "all" : data.to, rolls };
   if (mine && data.tag !== undefined) out.tag = data.tag;
   if (mine && data.part !== undefined) out.part = data.part;
+  // Else it would say that an attack hit critically, which its reader may not read, and whose it was.
+  if (mine && data.spent !== undefined) out.spent = data.spent;
   if (data.batch !== undefined) out.batch = data.batch;
   if (data.dc !== undefined) out.dc = data.dc;
   if (data.ac !== undefined && (mine || ctx.forOp)) out.ac = data.ac;

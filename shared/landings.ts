@@ -65,8 +65,9 @@ export function rollBatch(log: readonly LogEntry[], lineId: string): string | nu
 export const ALREADY_APPLIED = "This roll was already applied there, so nothing changed.";
 export const ROLL_TOO_OLD = "That roll is too old to check, so nothing changed. Type the amount to apply it.";
 
-type RollLines = { dice: LogEntry[]; hits: LogEntry[] };
-const NO_LINES: RollLines = { dice: [], hits: [] };
+/** A roll's dice lines, the HP lines that came from it, and the damage lines that spent its critical hit (criticals.ts). */
+type RollLines = { dice: LogEntry[]; hits: LogEntry[]; damage: LogEntry[] };
+const NO_LINES: RollLines = { dice: [], hits: [], damage: [] };
 type LogRolls = { rolls: ReadonlyMap<string, RollLines>; takenBack: ReadonlySet<string> };
 
 /** Each log's lines by the roll they belong to, and the hits taken back, kept per log, which is replaced and never changed once an op is done. */
@@ -76,19 +77,25 @@ function rollsOf(log: readonly LogEntry[]): LogRolls {
   const held = kept.get(log);
   if (held) return held;
   const rolls = new Map<string, RollLines>();
+  const add = (batch: string | undefined, kind: keyof RollLines, line: LogEntry): void => {
+    if (batch === undefined) return;
+    let lines = rolls.get(batch);
+    if (!lines) rolls.set(batch, (lines = { dice: [], hits: [], damage: [] }));
+    lines[kind].push(line);
+  };
   for (const line of log) {
     const data = line.data;
-    if ((data?.type !== "dice" && data?.type !== "hp") || data.batch === undefined) continue;
-    let lines = rolls.get(data.batch);
-    if (!lines) rolls.set(data.batch, (lines = { dice: [], hits: [] }));
-    (data.type === "dice" ? lines.dice : lines.hits).push(line);
+    if (data?.type === "hp") add(data.batch, "hits", line);
+    if (data?.type !== "dice") continue;
+    add(data.batch, "dice", line);
+    add(data.spent, "damage", line);
   }
   const out = { rolls, takenBack: takenBackLines(log) };
   if (!isWritable(log)) kept.set(log, out);
   return out;
 }
 
-/** A roll's dice lines and the HP lines that came from it, in the log's order. */
+/** A roll's lines of each kind, in the log's order. */
 export function linesOfRoll(log: readonly LogEntry[], batch: string): Readonly<RollLines> {
   return rollsOf(log).rolls.get(batch) ?? NO_LINES;
 }

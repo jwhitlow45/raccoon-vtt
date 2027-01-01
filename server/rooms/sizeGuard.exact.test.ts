@@ -282,6 +282,21 @@ describe("LP44-PRIV-1: a player's own op writes nothing into their stepped part"
     }
   });
 
+  test("P1's damage that spends their attack's critical hit moves nothing in P1's stepped parts, as their copy says it", () => {
+    let state = table();
+    const roll = (over: object) => rolled(state, { t: "dice.roll", tag: "attack", to: "all", rolls: [{ formula: "1d20", label: "Strike", creature: { tokenId: "hero" } }], ...over } as DiceOp);
+    for (const [i, over] of [{}, { tag: "damage", spends: "1000000:0", rolls: [{ formula: "1d8", critical: true, creature: { tokenId: "hero" } }] }].entries()) {
+      const op = roll(over);
+      assert.ok(canApply((op as { asked: Op }).asked, P1, state, DEPS).ok);
+      const result = applyOp(state, op, P1, env(1_000_000 + i));
+      assert.ok(result.ok, result.ok ? "" : result.message);
+      assert.deepEqual(strays(state, result.state, [], true), []);
+      state = result.state;
+    }
+    const line = state.log.at(-1)!.data;
+    assert.ok(line?.type === "dice" && line.spent !== undefined);
+  });
+
   test("a dice line with two rolls for one creature beside one for a creature P1 does not see: only that roll stays in the stepped part", () => {
     const state = table();
     state.tokens.ghost = token("ghost", { visibility: "dm", x: 9, y: 9 });

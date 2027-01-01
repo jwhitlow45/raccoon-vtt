@@ -138,6 +138,9 @@ function diceLine(tx: Tx, op: Sys, asked: Asked<"dice.roll">): void {
   });
   const line: Extract<LogEvent, { type: "dice" }> = { type: "dice", tag: asked.tag, batch: op.batch, by: tx.actor.memberId, to: asked.to, rolls };
   if (asked.part !== undefined) line.part = asked.part;
+  // By its batch, as an HP line keeps its roll: a player's copy of a line can have another id than the DM's.
+  const attack = asked.spends === undefined ? undefined : tx.state.log.find((entry) => entry.id === asked.spends)?.data;
+  if (attack?.type === "dice" && attack.batch !== undefined) line.spent = attack.batch;
   if (asked.dc !== undefined) line.dc = asked.dc;
   if (asked.ac !== undefined) line.ac = asked.ac;
   tx.addEvent(line);

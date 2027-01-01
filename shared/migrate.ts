@@ -1727,13 +1727,13 @@ export const opMigrations: MigrationStep[] = [
   },
   {
     // One roll lands once (ONE_ROLL_OP_VERSION, docs/design/design-v1-one-roll-once.md): `actor.hp` and `actor.outcome`
-    // may name the landings of a roll their sender was told of, an outcome its roll and the requests it closes, and five
-    // presses and the calendar what they were made on, all of which an older schema refuses. No stored op changes shape, so
-    // the step is the identity. What a sender was told of, and what a press was made on, are checked where ops arrive,
-    // never on replay. From this version an HP line keeps the roll it came from (keepsRoll), a maximum of 0 is no wound
-    // (zeroMaxIsNoWound), and a hidden row shows at its first turn, however that turn begins, and at no other
-    // (revealsAtFirstTurn). The snapshot format stays: an older build copies a player's HP line field by field, so it gives
-    // none of them the new mark.
+    // may name the landings of a roll their sender was told of, an outcome its roll and the requests it closes, five
+    // presses and the calendar what they were made on, and a damage roll the attack whose critical hit it spends, all of
+    // which an older schema refuses. No stored op changes shape, so the step is the identity. What a sender was told of,
+    // what a press was made on and whether a critical hit was spent are checked where ops arrive, never on replay. From this
+    // version an HP line keeps the roll it came from (keepsRoll), a maximum of 0 is no wound (zeroMaxIsNoWound), and a hidden
+    // row shows at its first turn, however that turn begins, and at no other (revealsAtFirstTurn). The snapshot format
+    // stays: an older build copies a player's HP and dice lines field by field, so it gives none of them the new marks.
     // Deploy: back up the database just before. Rollback needs the backup for any room with changes at this version after
     // its last snapshot, which an older build refuses.
     from: 78,

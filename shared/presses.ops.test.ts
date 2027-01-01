@@ -9,7 +9,7 @@ import { clientOpSchema, clientOps, type ClientOp } from "./protocol.ts";
  * (docs/design/design-v1-one-roll-once.md Appendix A). A new op does not
  * compile until someone says it here.
  *
- * - `pressed`: names what it was pressed on, or what its roll had done (docs/design/design-v1-one-roll-once.md).
+ * - `pressed`: names what it was pressed on, what its roll had done, or the critical hit it spends (docs/design/design-v1-one-roll-once.md).
  * - `edited`: says what each long part it sends was made from (shared/edits.ts).
  * - `guarded`: has a guard of its own: the turn, track, occurrence, check or step it is about.
  * - `adds`: adds a thing and takes nothing away.
@@ -28,6 +28,7 @@ const GOES: Record<ClientOp["t"], Goes> = {
   "encounter.end": "pressed",
   "clock.stop": "pressed",
   "clock.update": "pressed",
+  "dice.roll": "pressed",
   "token.update": "edited",
   "character.update": "edited",
   "monster.update": "edited",
@@ -88,7 +89,6 @@ const GOES: Record<ClientOp["t"], Goes> = {
   "roll.ask": "adds",
   "roll.answer": "adds",
   "cast.ask": "adds",
-  "dice.roll": "adds",
   "roll.dice": "adds",
   "actor.hitDieRoll": "adds",
   "actor.effect.add": "adds",
@@ -179,7 +179,7 @@ const ops = (goes: Goes) => Object.entries(GOES).filter(([, g]) => g === goes).m
 
 describe("what each op a page sends goes by", () => {
   test("those that name what they were pressed on, and the edits that say what they were made from, are the ones the room compares", () => {
-    assert.deepEqual(ops("pressed"), [...Object.keys(PRESS_CHANGED), "actor.hp", "actor.outcome", "clock.update"].sort());
+    assert.deepEqual(ops("pressed"), [...Object.keys(PRESS_CHANGED), "actor.hp", "actor.outcome", "clock.update", "dice.roll"].sort());
     assert.deepEqual([...ops("edited"), "clock.update"].sort(), [...Object.keys(EDIT_PARTS), "journal.reveal"].sort());
   });
 

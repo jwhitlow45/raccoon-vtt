@@ -1,13 +1,14 @@
 import { EDIT_GONE, messageToEdit } from "./chatEdits.ts";
 import { chunkKey, doorChunk, holderChunkKey, keys, parseKey, wallMidpoint } from "./keys.ts";
 import { imageAssetId, imageModelId } from "./imageRef.ts";
+import { ATTACK_TOO_OLD, CRITICAL_SPENT, criticalAttack } from "./criticals.ts";
 import { ALREADY_APPLIED, creatureSeen, newLandings, ROLL_TOO_OLD, rollBatch } from "./landings.ts";
 import { checkPassed, ownLines } from "./logRings.ts";
 import type { Actor, AreaTemplate, BuildChunk, CastAsk, Character, Drawing, DurationAnchor, Effect, FallRecord, FloorLink, ImageRef, InitEntry, JournalAccess, LogEntry, MapVideo, PromptKey, RollRequest, RollTarget, RoomSettings, RoomState, Scene, ShownEnds, Token, Viewer } from "./model.ts";
 import { EXPECT_PARTS, MAX_ROUTE_REACH, syncStampFits, type ActorTarget, type CharacterExpect, type DoorRef, type EntryInput, type ExpectPart, type Op, type OpOf, type RefusalCode, type TokenInput, type TokenPatch } from "./protocol.ts";
 import { editFits, editValue, revealFits, savesEdit } from "./edits.ts";
 import { isPress, PRESS_CHANGED, pressFits } from "./presses.ts";
-import { creaturePlayers, gridOfToken, hash128, heldFreeDoor, holdsCharacter, inSightOfNonOwners, ownsCharacter, ownsEntry, ownsToken, projectEntity, projectLogEntry, rollView, shownFreeWall, stableStringify, type ProjectOpts, type ProjectedEncounter } from "./project.ts";
+import { attackView, creaturePlayers, gridOfToken, hash128, heldFreeDoor, holdsCharacter, inSightOfNonOwners, ownsCharacter, ownsEntry, ownsToken, projectEntity, projectLogEntry, rollView, shownFreeWall, stableStringify, type ProjectOpts, type ProjectedEncounter } from "./project.ts";
 import { CHARACTER_CHANGED, EDIT_CHANGED, HIDDEN_ROW_REFUSED, LIMITS, REVEAL_CHANGED, stillFitsVideo } from "./limits.ts";
 import { referencedVideoIds, restoreAddedAssets } from "./referencedAssets.ts";
 import { handoutPages } from "./handouts.ts";
@@ -326,6 +327,8 @@ function decide(op: Op, actor: Viewer, state: RoomState, deps: PermissionDeps, s
   }
   const once = landsOnce(state, actor, op);
   if (!once.ok) return once;
+  const spends = spendsOnce(state, actor, op);
+  if (!spends.ok) return spends;
   if (deps.roomSound === false && namesSoundFile(op, state)) return refuse("invalid", SOUND_OFF);
   if (op.t === "actor.outcome" && op.recharge !== undefined) {
     const recharge = canApply({ t: "actor.use", ...op.recharge }, actor, state, deps);
@@ -3889,6 +3892,25 @@ function landsOnce(state: RoomState, actor: Viewer, op: Op): Decision {
   if (op.t === "actor.outcome") return OK;
   const pressed = creatureSeen(view.tokens, op.target);
   return newLandings(view, batch, op.landed).some(({ creature }) => creature === pressed) ? refuse("invalid", ALREADY_APPLIED) : OK;
+}
+
+/**
+ * One critical hit doubles one damage roll
+ * (docs/design/design-v1-one-roll-once.md 14): a damage roll that names the
+ * attack it spends is refused before a die is drawn where the sender's own
+ * log holds a damage roll that spent it, or no longer holds the attack. A
+ * refusal loses nobody a roll: the page tries again with the next critical
+ * hit that waits, or with none, while dice once drawn stay in everyone's
+ * log. The other parts of the same roll, which carry its tag, spend nothing
+ * more.
+ */
+function spendsOnce(state: RoomState, actor: Viewer, op: Op): Decision {
+  if (op.t !== "dice.roll" || op.spends === undefined) return OK;
+  const { attack, damage } = attackView(state, actor, op.spends);
+  const mine = ({ data }: LogEntry) => data?.type === "dice" && data.by === actor.memberId;
+  if (attack === null || criticalAttack(attack) === null || (actor.role !== "dm" && !mine(attack))) return refuse("invalid", ATTACK_TOO_OLD);
+  const sameRoll = (line: LogEntry) => mine(line) && line.data?.type === "dice" && line.data.tag === op.tag;
+  return damage.every(sameRoll) ? OK : refuse("invalid", CRITICAL_SPENT);
 }
 
 /**

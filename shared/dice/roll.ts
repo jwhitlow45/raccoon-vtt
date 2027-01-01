@@ -141,15 +141,20 @@ export function naturalOf(result: Pick<DiceResult, "formula" | "faces">): 20 | 1
   return null;
 }
 
+/** Whether an attack hits critically by its die alone: a kept d20 at or above its critical range. */
+export function rollsCritical(roll: Pick<DiceResult, "formula" | "faces"> & { critOn?: 18 | 19 | 20 }): boolean {
+  const d20 = keptD20(roll);
+  return d20 !== null && d20.face >= (roll.critOn ?? 20);
+}
+
 /**
  * An attack roll against an AC (5.6, SRD 5.2.1 attack rolls): a kept d20
  * at or above the critical range hits critically and a 1 misses, whatever
  * the total. Otherwise it hits when the total meets the AC.
  */
 export function hitOf(roll: Pick<DiceResult, "formula" | "faces" | "total"> & { critOn?: 18 | 19 | 20 }, ac: number): "critical" | "hit" | "miss" {
-  const d20 = keptD20(roll);
-  if (d20 && d20.face >= (roll.critOn ?? 20)) return "critical";
-  if (d20 && d20.face === 1) return "miss";
+  if (rollsCritical(roll)) return "critical";
+  if (keptD20(roll)?.face === 1) return "miss";
   return roll.total >= ac ? "hit" : "miss";
 }
 

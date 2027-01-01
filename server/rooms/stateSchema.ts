@@ -986,6 +986,8 @@ const logEvent = z.discriminatedUnion("type", [
     tag: id.optional(),
     part: z.number().int().min(0).max(LIMITS.diceBatchesPerTag - 1).optional(),
     batch: rollBatch.optional(),
+    // The attack whose critical hit this damage spent, by its batch.
+    spent: rollBatch.optional(),
     by: id,
     to: z.enum(["all", "dm"]),
     openTo: z.array(id).max(LIMITS.membersPerRoom).optional(),
