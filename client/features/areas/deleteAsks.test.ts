@@ -1,11 +1,9 @@
-import { place, pointer, settled, type PageElement } from "../../components/testing/dom.ts";
+import { pointer } from "../../components/testing/dom.ts";
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { onPlayerUndoStack } from "#shared/protocol.ts";
 import { DM, P1, room, template } from "#shared/testutil.ts";
-import { LocalServer } from "../../dev/localServer.ts";
-import { createRoomStore } from "../../state/store.ts";
-import { FakeClock } from "../../state/testing.ts";
+import { endPages, named, optionsPage } from "../measure/testing.ts";
 
 /*
  * Delete on a placed area, in the Area tool's row and in the Areas panel. The
@@ -13,27 +11,16 @@ import { FakeClock } from "../../state/testing.ts";
  * has no Undo for one, so theirs asks first.
  */
 
-Object.assign(globalThis, { ResizeObserver: class { observe() {} unobserve() {} disconnect() {} } });
-
 const { createElement: h } = await import("react");
-const { createRoot } = await import("react-dom/client");
 const { PRESS_AGAIN_MS } = await import("../../lib/pressAgain.ts");
-const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
-const { RoomProvider } = await import("../../state/view.ts");
 const { AreaOptions } = await import("./AreaOptions.tsx");
 const { default: AreasPanel } = await import("./AreasPanel.tsx");
 const { areaSlot } = await import("./store.ts");
-const { OptionsFrameContext } = await import("../measure/controls.tsx");
 
-const ended: (() => void)[] = [];
-afterEach(() => {
-  for (const end of ended.splice(0)) end();
-});
+afterEach(endPages);
 
-/** Room's frame, with room for every control in the row. */
-const WIDE = { room: 4000, arrangement: "row", popover: {}, line: null, tucked: false, covered: false, show() {}, raise() {}, task() {}, rowless() {}, describe() {}, toolButton: () => null };
 const PLACES = {
-  row: (role: "dm" | "player") => h(OptionsFrameContext.Provider, { value: WIDE as never }, h(AreaOptions, { role })),
+  row: (role: "dm" | "player") => h(AreaOptions, { role }),
   panel: () => h(AreasPanel, { close: () => {} } as never),
 };
 
@@ -41,26 +28,15 @@ async function drawn(where: keyof typeof PLACES, role: "dm" | "player") {
   const you = role === "dm" ? DM : P1;
   const state = room();
   state.templates.a1 = template("a1", { ownerId: you.memberId });
-  const store = createRoomStore({ roomId: "R1", you, clock: new FakeClock(), random: () => 0.5, clientId: "c1" });
-  store.applySnapshot(new LocalServer(state, you).hello({ resumeFrom: store.prepareHello().resumeFrom }));
-  const scope = new RoomScope();
-  scope.get(areaSlot).store.setState({ selectedId: "a1" });
-  const sent: unknown[] = [];
-  const actions = { dispatch: (op: unknown) => (sent.push(op), 1), newId: () => "new", sendEph: () => {} };
-  const at = place();
-  const root = createRoot(at.root as never);
-  ended.push(() => {
-    root.unmount();
-    at.remove();
-  });
-  root.render(h(RoomProvider, { store: store.store, actions: actions as never, ui: store.ui, assets: { url: () => "" } as never, children: h(RoomScopeProvider, { scope, children: PLACES[where](role) }) }));
-  await settled();
+  const page = optionsPage(state, you);
+  page.scope.get(areaSlot).store.setState({ selectedId: "a1" });
+  await page.draw(PLACES[where](role));
   const bin = () => {
-    const all = at.root.querySelectorAll("button").filter((b: PageElement) => /^Delete\b/.test(b.getAttribute("aria-label") ?? b.textContent) && b.getAttribute("tabindex") !== "-1");
+    const all = named(page.root, "button", /^Delete\b/);
     assert.equal(all.length, 1, `one Delete in the ${where}`);
     return all[0]!;
   };
-  return { sent, bin };
+  return { sent: page.sent, bin };
 }
 
 const GONE = [{ t: "template.delete", templateId: "a1" }];

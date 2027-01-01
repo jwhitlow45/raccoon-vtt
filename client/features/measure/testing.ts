@@ -1,0 +1,69 @@
+import { page, place, settled, type PageElement } from "../../components/testing/dom.ts";
+import type { ReactNode } from "react";
+import type { RoomState } from "#shared/model.ts";
+import { LocalServer } from "../../dev/localServer.ts";
+import { RoomScope, RoomScopeProvider } from "../../state/scope.ts";
+import { createRoomStore } from "../../state/store.ts";
+import { FakeClock } from "../../state/testing.ts";
+import type { You } from "../../state/types.ts";
+import { RoomProvider } from "../../state/view.ts";
+
+/*
+ * A tool's options on a small live page (components/testing/dom.ts), in a
+ * room of their own, for a test that has to press them. The page knows no
+ * layout: every width is 0, and the row has `room` for all it holds unless
+ * the test gives the copies widths of their own.
+ */
+
+Object.assign(globalThis, { ResizeObserver: class { observe() {} unobserve() {} disconnect() {} } });
+// No canvas measures a text here (canvas/measureText.ts goes by a width a letter then).
+Object.assign(Object.getPrototypeOf(page.createElement("canvas")) as object, { getContext: () => null });
+
+const { createElement: h } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { OptionsFrameContext } = await import("./controls.tsx");
+
+const ended: (() => void)[] = [];
+
+/** Takes every page drawn since away, for afterEach. */
+export function endPages(): void {
+  for (const end of ended.splice(0)) end();
+}
+
+/** A button by the start of its name, as it is drawn and not as the hidden copy that is measured. */
+export function named(root: PageElement, tag: "button" | "input", name: RegExp): PageElement[] {
+  return root.querySelectorAll(tag).filter((el) => name.test(el.getAttribute("aria-label") ?? el.textContent) && !measures(el));
+}
+
+function measures(el: PageElement): boolean {
+  for (let at: PageElement | null = el; at; at = at.parentElement) if (at.hasAttribute("data-measure")) return true;
+  return false;
+}
+
+export function optionsPage(state: RoomState, you: You) {
+  const store = createRoomStore({ roomId: "R1", you, clock: new FakeClock(), random: () => 0.5, clientId: "c1" });
+  store.applySnapshot(new LocalServer(state, you).hello({ resumeFrom: store.prepareHello().resumeFrom }));
+  const scope = new RoomScope();
+  const sent: unknown[] = [];
+  const actions = { dispatch: (op: unknown) => (sent.push(op), 1), newId: () => "new", sendEph: () => {} };
+  const at = place();
+  const root = createRoot(at.root as never);
+  ended.push(() => {
+    root.unmount();
+    at.remove();
+  });
+  const draw = async (node: ReactNode, room = 4000) => {
+    const frame = { room, arrangement: "row", popover: { bound: () => ({ left: 0, top: 0, right: 1000, bottom: 1000 }), rise: null, gap: () => 8 }, line: null, tucked: false, covered: false, show() {}, raise() {}, task() {}, rowless() {}, describe() {}, toolButton: () => null };
+    root.render(
+      h(RoomProvider, {
+        store: store.store,
+        actions: actions as never,
+        ui: store.ui,
+        assets: { url: () => "" } as never,
+        children: h(RoomScopeProvider, { scope, children: h(OptionsFrameContext.Provider, { value: frame as never }, node) }),
+      }),
+    );
+    await settled();
+  };
+  return { store, scope, sent, actions, root: at.root, draw };
+}
