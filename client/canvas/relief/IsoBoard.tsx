@@ -29,7 +29,7 @@ import { BOARD_DISPOSITION_RING } from "../../lib/tokenView.ts";
 import { footprint, rulesSpot, type ViewToken } from "../../lib/scene.ts";
 import { boardTheme, theme } from "../../lib/theme.ts";
 import { footprintCells } from "../../lib/groundCells.ts";
-import { drawnFootprintGround, drawnHeights, drawnStandBase, groundGroups, heightsDetail, heightsStand, holeFloors, holesKey, holesOfKey, isometric, K, standSurface, toView, type DrawnSource, type Turn } from "../../lib/view.ts";
+import { drawnFootprintGround, drawnHeights, drawnStandBase, groundGroups, heightsDetail, heightsStand, holeFloors, holesKey, holesOfKey, isometric, K, standSurface, type DrawnSource, type Turn } from "../../lib/view.ts";
 import { useStore } from "zustand";
 import { seenSeat, dropView } from "../../features/movement/drop.ts";
 import { localDragSlot, type DragSpot } from "../../state/localDrags.ts";

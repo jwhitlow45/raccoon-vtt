@@ -1723,7 +1723,6 @@ class HexSampler {
 
   /** The hexes passing the coverage rule at the shading height. */
   covered(z: number, rule: AoeCoverage): CoveredHex[] {
-    const reach = this.area.reach;
     const out: CoveredHex[] = [];
     for (const { hex: h, c, d } of this.candidates(z)) {
       // The shading slice is the source's own height, so only the steps between the hexes count there.

@@ -201,7 +201,6 @@ function fightTable(): RoomState {
 
 const endTurn = (entryId: string, round = 1): Op => ({ t: "encounter.next", from: { entry: entryId, round } }) as Op;
 const p1 = (op: Op) => ({ op, who: P1 });
-const dm = (op: Op) => ({ op, who: DM });
 const line = (id: string, sceneId = "s1"): Op => ({ t: "drawing.create", drawing: { id, sceneId, kind: "line", points: [1, 1, 3, 3], style: { stroke: "#ffffff", width: 2, opacity: 1 }, ownerId: "p1", visibility: "all" } }) as Op;
 const twinOf = (state: RoomState, differ: (s: RoomState) => void): [RoomState, RoomState] => {
   const other = structuredClone(state);

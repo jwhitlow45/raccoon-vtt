@@ -6,11 +6,9 @@ import { MAX_NOTES, type Op } from "#shared/protocol.ts";
 import { applyOp } from "#shared/reducer.ts";
 import { projectState, stableStringify } from "#shared/project.ts";
 import { floorsOf } from "#shared/rules/floors.ts";
-import { actor, castAsk, character, companionBlock, DM, drawing, effect, entry, env, member, randomDiceRoll, randomOp, randomState, rng, room, scene, template, token } from "#shared/testutil.ts";
+import { actor, castAsk, character, companionBlock, DM, drawing, effect, entry, env, member, room, scene, template, token } from "#shared/testutil.ts";
 import { farAnswer, parked } from "./copyTwinsTesting.ts";
-import { fullRoom } from "./limitsTesting.ts";
-import { PLAYER_OPS, playerTable } from "./playerOpsTesting.ts";
-import { exactCopies, farRoomBytes, farWidths, growthBound, heldBytes, measuredStateBytes, overFarLine, ownCopyBytes, ownHeldBytes, PER_PLAYER_FULL, playerBlockBytes, playerReadings, projectedSceneBytes, readingAt, roomLevelBytes, SizeGuard, widestPerPlayerReserve, type FarScope } from "./sizeGuard.ts";
+import { farRoomBytes, farWidths, growthBound, heldBytes, measuredStateBytes, overFarLine, ownHeldBytes, PER_PLAYER_FULL, playerBlockBytes, playerReadings, projectedSceneBytes, readingAt, roomLevelBytes, SizeGuard, widestPerPlayerReserve, type FarScope } from "./sizeGuard.ts";
 
 /*
  * The byte lines under player limits: the near lines (the guard's state and

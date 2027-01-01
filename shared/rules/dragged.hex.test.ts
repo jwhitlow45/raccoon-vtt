@@ -6,7 +6,7 @@ import type { OpOf } from "../protocol.ts";
 import { wall } from "../discoveryTestutil.ts";
 import { P1, room, scene, token } from "../testutil.ts";
 import { occupiedHexes } from "./footprint.ts";
-import { hexKey, type Hex, type HexGrid } from "./hex.ts";
+import { hexKey, type Hex } from "./hex.ts";
 import { findRouteOn } from "./hexWalk.ts";
 import { COLUMNS, hexWallRoom, onHex, ROWS, wallsRound } from "./hexWalls.testkit.ts";
 import { planMove } from "./moveLeg.ts";

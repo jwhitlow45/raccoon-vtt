@@ -21,8 +21,6 @@ import { startEngine, type Engine, type TestClient } from "../rooms/testing.ts";
  * lifetime, and its image route.
  */
 
-const PASSWORD = "owlbear-druid-wand";
-
 function tokenOp(sceneId: string, overrides: Record<string, unknown> = {}): Op {
   return {
     t: "token.create",

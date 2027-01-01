@@ -8,7 +8,7 @@ import { footing, footprintGround } from "./heights.ts";
 import { holderLedgesOnHexes, seatsFromSnappedBox, seatsFromSnappedFull, seatsOnSqueeze, walksOffFromGround } from "../migrate.ts";
 import type { Walker } from "./movement.ts";
 import { isHex, sceneGrid, SQUARES, type Grid } from "./grid.ts";
-import { hexInScene, hexKey, hexNeighbors, type Hex, type HexGrid } from "./hex.ts";
+import { hexKey, hexNeighbors, type Hex, type HexGrid } from "./hex.ts";
 import { ownEntry } from "../records.ts";
 import { standsInScene } from "./sceneEdge.ts";
 

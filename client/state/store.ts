@@ -24,7 +24,6 @@ import {
   nestedIdsIn,
   type ClientMessage,
   type ClientOp,
-  type EphEvent,
   type EphEventOut,
   type RefusalCode,
   type ServerMessage,

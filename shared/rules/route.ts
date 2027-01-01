@@ -8,7 +8,7 @@ import type { Point, Rect } from "./geom.ts";
 import { isHex, sceneGrid, SQUARES, type Grid } from "./grid.ts";
 import { hexDistance, hexKey, hexLine, hexNeighbors, type Hex, type HexGrid } from "./hex.ts";
 import { hexPlacements, onHolder, seatedAt, squeezedSeatsApart, withinReach } from "./attach.ts";
-import { footing, footprintGround, sceneGround } from "./heights.ts";
+import { footing, sceneGround } from "./heights.ts";
 import {
   coreBlocked,
   coreSize,

@@ -13,7 +13,7 @@ import type { Config } from "../config.ts";
 import { applySchema } from "../db.ts";
 import { formatDisplayCode } from "../auth/displaySessions.ts";
 import { endpointHash, PgTurnAlertRows, putSubscription, type Order } from "../push/store.ts";
-import { TURN_ALERT_CALLS_PER_HOUR, TURN_ALERT_REPEATS_PER_HOUR } from "./turnAlerts.ts";
+import { TURN_ALERT_REPEATS_PER_HOUR } from "./turnAlerts.ts";
 import type { TurnAlert } from "../push/types.ts";
 import { vapidKeys } from "../push/vapid.ts";
 

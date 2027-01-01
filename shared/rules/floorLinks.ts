@@ -9,7 +9,7 @@ import { floorLinkRules, floorsOf, sameScene } from "./floors.ts";
 import { canSqueeze, footprintRect, footprintSize, isSqueezed, occupiedHexes, squeezedSize, type PlacedToken } from "./footprint.ts";
 import { inScene, isHex, sceneGrid, type Grid } from "./grid.ts";
 import { footprintGround, groundAt } from "./heights.ts";
-import { cornerAt, hexAt, hexCenter, hexCorners, hexKey, hexNeighbors, type Hex, type HexGrid } from "./hex.ts";
+import { cornerAt, hexAt, hexCenter, hexCorners, hexKey, type Hex, type HexGrid } from "./hex.ts";
 import { crossesInterior, ownWalk, squeezeFits, walkEnd } from "./movement.ts";
 import { orient } from "./segments.ts";
 import { RAISED, sceneWalls } from "./walls.ts";

@@ -218,7 +218,7 @@ export async function putSubscription(
   caps: TurnAlertCaps = TURN_ALERT_CAPS,
   charge: (tx: Queryable, kind: PutKind) => Promise<void> = async () => undefined,
 ): Promise<PutResult> {
-  const { sessionId, roomId, sub, vapidKey } = put;
+  const { sessionId, roomId } = put;
   try {
     return await withTx(pool, async (tx) => {
       await tx.query(WRITE_LOCK);

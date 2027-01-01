@@ -2,7 +2,7 @@ import type { AreaSlows, AreaTemplate, BuildChunk, Effect, PathStop, RoomState, 
 import { inSightOfNonOwners, isPartyMember, perPlayerScene, playersSeeGround, projectChunkForPlayer, seenAllMarked, sharedGround, withheldWhereItStands } from "../project.ts";
 import { computeCoverage, creaturesInArea, type AreaContext, type AreaToken } from "./aoe.ts";
 import { carriedGroup, dragExtra, onHolder, publicMembers } from "./attach.ts";
-import type { DiagonalCounter, DistanceSettings } from "./distance.ts";
+import type { DistanceSettings } from "./distance.ts";
 import { footprintRect, occupiedHexes, sizeCategory, sizeSteps, verticalExtentFt } from "./footprint.ts";
 import { INCAPACITATING_KEYS } from "./hp.ts";
 import { priorSeenDiag, publicCounters } from "./path.ts";

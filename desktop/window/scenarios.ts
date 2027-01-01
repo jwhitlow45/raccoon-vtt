@@ -9,7 +9,6 @@ import { type AppError, type BackupSummary, type Notice, type NetworkReach, type
 
 export type Scenario = { state: WindowState; rooms: RoomSummary[]; backups: BackupSummary[] };
 
-const MIN = 60_000;
 const HOUR = 3_600_000;
 
 function ago(now: number, ms: number): string {

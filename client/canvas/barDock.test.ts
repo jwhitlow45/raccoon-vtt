@@ -64,7 +64,6 @@ import {
   spotWords,
   WINDOW_FOLD_BELOW,
   noticePlace,
-  OFFSET_Y,
   overlapsLane,
   parseSpot,
   placeBar,

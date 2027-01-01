@@ -21,7 +21,6 @@ export function RoomsSection(props: { sup: SupervisorStatus; bridge: RaccoonLoca
   const up = serverUp(sup);
   const blocked = restoring(sup);
   const [rooms, setRooms] = useState<RoomSummary[] | null>(null);
-  const [loading, setLoading] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [asking, setAsking] = useState<RoomSummary | null>(null);
   const [opened, setOpened] = useState(false);
@@ -42,7 +41,6 @@ export function RoomsSection(props: { sup: SupervisorStatus; bridge: RaccoonLoca
       return;
     }
     const mine = ++asked.current;
-    setLoading(true);
     setFailure(null);
     bridge
       .listRooms()
@@ -51,8 +49,7 @@ export function RoomsSection(props: { sup: SupervisorStatus; bridge: RaccoonLoca
         if (result.ok) setRooms(result.value.rooms);
         else setFailure(failureText(result.failure, "rooms"));
       })
-      .catch(() => mine === asked.current && setFailure("RaccoonVTT did not answer. Try again."))
-      .finally(() => mine === asked.current && setLoading(false));
+      .catch(() => mine === asked.current && setFailure("RaccoonVTT did not answer. Try again."));
   }, [up, bridge, sup.port]);
 
   // A quiet list in the background: the rows or the failure already shown

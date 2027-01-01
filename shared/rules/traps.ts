@@ -493,17 +493,6 @@ function buildIndex(traps: readonly Trap[], bounds: { w: number; h: number }): T
   return { traps, squares, wires, doors, turns };
 }
 
-/** How many armed squares a range of cells covers, clipped to the scene. */
-function squaresIn(s: SquareIndex, r: CellRange): number {
-  const x0 = Math.max(0, r.x0);
-  const y0 = Math.max(0, r.y0);
-  const x1 = Math.min(s.w, r.x1);
-  const y1 = Math.min(s.h, r.y1);
-  if (x0 >= x1 || y0 >= y1) return 0;
-  const W = s.w + 1;
-  return s.sum[y1 * W + x1]! - s.sum[y0 * W + x1]! - s.sum[y1 * W + x0]! + s.sum[y0 * W + x0]!;
-}
-
 const NONE: readonly number[] = [];
 
 // ---------------------------------------------------------------------------

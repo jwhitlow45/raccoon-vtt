@@ -27,7 +27,6 @@ import { writeStamp, type Build } from "./versionGuard.ts";
  */
 
 const PORT = TEST_PORTS.restore;
-const NAME = "raccoon-backup";
 let data: string;
 let backup: string;
 let current: SupervisorRun | null = null;

@@ -518,8 +518,6 @@ export class KeptRig {
   #host!: KeptHost;
   /** Children the scroll path drew, for the skip rule. */
   childDraws = 0;
-  /** The ground canvas as the pattern reads it, at the camera it last drew. */
-  readonly #ground: TestGround & { cam: Camera; look: number };
   readonly #reliefLayer: { getCanvas(): unknown; drawScene(c?: unknown, t?: unknown): unknown; draw(): void; batchDraw(): unknown; _fire(): void };
   readonly #groundLayer: { draw(): void; batchDraw(): unknown };
   key = "k";
@@ -533,6 +531,7 @@ export class KeptRig {
     this.margin = opts.margin;
     this.#relief = this.#sync();
     const rig = this;
+    // The ground canvas as the pattern reads it, at the camera it last drew.
     const ground: TestGround & { cam: Camera; look: number } = {
       cam: this.camera,
       look: 0,
@@ -549,7 +548,6 @@ export class KeptRig {
         return (u * 73856093) ^ (v * 19349663) ^ (ground.cam.scale * 1000) ^ (ground.look * 83492791);
       },
     };
-    this.#ground = ground;
     this.#dc = { turn: 0, camera: this.camera, pixelRatio: this.ratio, ground: ground as unknown as HTMLCanvasElement, textures: {}, view: { x0: 0, y0: 0, x1: 0, y1: 0 } };
     const canvasOf = {
       getContext: () => ({ _context: this.canvas.g }),

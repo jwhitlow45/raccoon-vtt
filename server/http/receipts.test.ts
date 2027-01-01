@@ -7,14 +7,13 @@ import { compareLogIds } from "#shared/keys.ts";
 import { partyIndex, rosterRanks } from "#shared/logRings.ts";
 import type { LogEntry, RoomState } from "#shared/model.ts";
 import { Tx } from "#shared/reducer/tx.ts";
-import { AT, DM, rng, room, token } from "#shared/testutil.ts";
+import { AT, DM, room, token } from "#shared/testutil.ts";
 import { setupAuth } from "../auth/plugin.ts";
 import { loadConfig } from "../config.ts";
 import { ReceiptLines } from "../rooms/logHistory.ts";
 import { ViewBusyError, type RoomView } from "../rooms/actor.ts";
 import { registerReceiptRoutes } from "./receipts.ts";
 import { sortedReplies } from "./sortedReplies.ts";
-import { ScanBusyError, ScanCancelledError } from "../rooms/logScanBudget.ts";
 
 // Exercise the real auth and limit services without a database or a listening socket.
 /** A committed receipt of P1's at `seq`, the state the room holds, and the op's lines as the archive's jsonb rows give them back. */

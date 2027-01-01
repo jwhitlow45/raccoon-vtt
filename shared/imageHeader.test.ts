@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { isAvif, readImageHeader } from "./imageHeader.ts";
-import { PIXEL_LIMITS, pixelLimit, pixelsFit } from "./imagePixels.ts";
+import { PIXEL_LIMITS, pixelLimit } from "./imagePixels.ts";
 
 /** The header reader on hand-made bytes: what libvips agrees with is checked against it in server/assets/pixels.test.ts. */
 

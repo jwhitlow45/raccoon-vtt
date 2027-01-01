@@ -38,12 +38,6 @@ function areaOp(id: string): Op {
   return { t: "template.create", template: made } as Op;
 }
 
-/** The DM takes a thing out of P1's copy: hides it in A, deletes it in B. */
-async function hideOrDelete(pair: Twins, hide: Op, remove: Op): Promise<void> {
-  for (const room of pair) await room.apply("dm", room.name === "A" ? hide : remove);
-  same(pair, "the thing leaves P1's copy");
-}
-
 /** One id per room, minted alike in both. */
 function ids(pair: Twins, aheadMs = 0): [string, string] {
   return [mint.next(pair[0], aheadMs), mint.next(pair[1], aheadMs)];

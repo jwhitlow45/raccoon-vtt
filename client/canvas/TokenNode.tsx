@@ -1,6 +1,6 @@
 import type Konva from "konva";
 import { createContext, memo, useContext, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
-import { Arc, Circle, Ellipse, Group, Image as KImage, Line, Rect, Shape, Text } from "react-konva";
+import { Arc, Ellipse, Group, Image as KImage, Line, Rect, Shape, Text } from "react-konva";
 import { useStore } from "zustand";
 import { liftInPlane, pressRects, type PressCell } from "./isoPlace.ts";
 import type { Actor, Effect, GridShape } from "#shared/model.ts";

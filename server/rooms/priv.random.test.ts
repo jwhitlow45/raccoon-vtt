@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 import { describe, test, type TestContext } from "node:test";
 import type { Member, RoomState, Stamp } from "#shared/model.ts";
-import type { Op, ServerMessage } from "#shared/protocol.ts";
+import type { Op } from "#shared/protocol.ts";
 import { hiddenIn, IN_SIDE, idFrom, privTwins, revsIn, StampCopy, type Hidden, type PrivTwins, type TwinName } from "#shared/privTestutil.ts";
 import { FrameReader, IMAGE, numbersIn, T0, type SeqTwinOptions } from "#shared/seqTestutil.ts";
 import { chance, int, pick, rng } from "#shared/testutil.ts";
@@ -47,13 +47,11 @@ import { scopeObserver, ScopeClient, StoredRoomDb, until } from "./undoScopeTest
  */
 
 type Who = "dm" | "p1" | "p2";
-type Event = Extract<ServerMessage, { t: "ev" }>;
 type Watched = { label: string; device: string; sent: unknown[]; read: number; checked: number };
 
 const DISPLAY = "display:abcdefghijkl";
 const BATCH_MS = 5;
 const draw = (sides: number) => Math.ceil(sides / 2);
-const BOOKKEEPING = new Set(["sys.explore", "sys.remember", "sys.sound"]);
 
 class Twin {
   readonly name: TwinName;
@@ -260,7 +258,6 @@ const inputOf = (s: Stamp, patch: Partial<Stamp> = {}) => {
 
 async function takeHidden(twin: Twin, e: HiddenEvent, r: () => number, publics: ReadonlySet<string>, swept: string, wait: boolean): Promise<boolean> {
   const state = twin.actor.committed.state;
-  const dm = twin.clients.dm;
   const send = async (who: Who, op: Op) => {
     const answer = twin.clients[who].send(op);
     if (wait) {

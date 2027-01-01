@@ -92,7 +92,6 @@ describe("a drop between squares (docs/design/design-v1-snap-off.md 5.1, 6.4 and
     fc.constantFrom("tiny", "small", "medium", "large", "huge", "gargantuan").map((size) => ({ size }) as Pick<PlacedToken, "size" | "w" | "h">),
     fc.record({ size: fc.constant("custom" as const), w: fc.integer({ min: 2, max: 80 }).map((n) => n / 4), h: fc.integer({ min: 2, max: 80 }).map((n) => n / 4) }),
   );
-  const spot = (step: number) => fc.integer({ min: -400, max: 400 }).map((n) => n * step);
 
   test("the invariant: every valid nudge, every size, is drawn in a spot that snaps back to the rules box", () => {
     holds(

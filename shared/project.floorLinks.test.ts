@@ -7,7 +7,7 @@ import { keys, readEntity, tileKey, type EntityKey } from "./keys.ts";
 import type { FloorLink, RoomState, Token, Viewer } from "./model.ts";
 import { LINK_FOR_PLAYERS, allKeys, applyChanges, dependents, diffProjection, heldOf, projectEntity, projectState, stableStringify, type HeldEntry, type ProjectedState } from "./project.ts";
 import { opSchema, type Op } from "./protocol.ts";
-import { applyOp, type Applied } from "./reducer.ts";
+import { applyOp } from "./reducer.ts";
 import { linkHeight } from "./rules/floorLinks.ts";
 import { heldFloors } from "./rules/floors.ts";
 import { DM, FULL_TILE_BITS, env, reveal, token } from "./testutil.ts";

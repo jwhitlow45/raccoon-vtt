@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { FrameBudget } from "#server/rooms/budgets.ts";
 import type { RoomState, Viewer } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
 import { clientMessageSchema, ephCaps, MAX_GROUP_MEMBERS, type ClientMessage, type ClientOp, type EphEvent, type GroupFrame, type PreviewPace, type ServerMessage } from "#shared/protocol.ts";

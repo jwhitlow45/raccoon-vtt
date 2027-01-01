@@ -42,16 +42,13 @@ import {
   cameraAt,
   cameraForView,
   clampScale,
-  holdStill,
   heldCamera,
   keepInView,
   MIN_SCALE,
   NO_INSETS,
-  panBy,
   sameCamera,
   sceneMinScale,
   screenToView,
-  viewToScreen,
   wheelZoomFactor,
   type Camera,
   type Insets,
@@ -59,8 +56,7 @@ import {
   type Rect,
   type Size,
 } from "../lib/camera.ts";
-import { TOP_DOWN, toView, toWorld, viewBox, type Live, type View, type ViewPoint } from "../lib/view.ts";
-import { ellipseBox } from "./relief/standee.ts";
+import { TOP_DOWN, toView, toWorld, viewBox, type Live, type View } from "../lib/view.ts";
 import { zoomWhileIdle } from "./dragZoom.ts";
 import { followSecondTaps, SecondTap } from "./secondTap.ts";
 import { isAppleDevice } from "../lib/device.ts";
@@ -86,7 +82,7 @@ import { keptStops } from "../features/measure/ruler.ts";
 import { useDragStops } from "../features/movement/stageHooks.ts";
 import { carriesText, GET_OFF_TAP, dragLead, dragNamed, drawOrder, drawsInset, groupMembers, holderMiddles, pressLead, reseatText, tokenDrawOrder, type CellBox } from "../features/attach/groups.ts";
 import { dragsToken, movesToken, reseats, type AttachViewer, type RightsView } from "../features/attach/rights.ts";
-import { cameraInZoomed, chromeZoom, insetsInZoomed, inZoomed, layoutSize, sizeInZoomed, smallUi } from "../features/device/layout.ts";
+import { chromeZoom, insetsInZoomed, inZoomed, layoutSize, sizeInZoomed, smallUi } from "../features/device/layout.ts";
 import { stageMountKey, uiScale, useLowPower, useMapVariant, useUiScale } from "../features/device/settings.ts";
 import { mapFocusSlot, spaceMovesMap } from "../pages/mapFocus.ts";
 import { groupSpot, localDragSlot } from "../state/localDrags.ts";
@@ -105,11 +101,11 @@ import type { DragMember, OutgoingDrag } from "../state/socket.ts";
 import { settleFollowers } from "./dropSettle.ts";
 import { barChrome, barDockSlot, clearAnchor, DOCK_MIN_WIDTH, keepsOpening, restingBar, stripSqueezed, windowCover, type BarSubject } from "./barDock.ts";
 import { clearBeforeFloor, clearMap, clearMiddle, drawnSize, frameCamera, readableCell, type Cover } from "./clearMap.ts";
-import { firstBoard, firstSight, goesOut, openlyPartys, openlySeen, opensOn, partyElsewhere, type FirstSight, type Opens, type Outgoing } from "./firstSight.ts";
+import { firstBoard, firstSight, goesOut, openlyPartys, openlySeen, opensOn, partyElsewhere, type FirstSight, type Opens } from "./firstSight.ts";
 import { focusOnToken } from "./firstView.ts";
 import { footAnchor, headAnchor } from "./anchors.ts";
 import { acrossFirst, fitClear, fitScene, fitUnder, holdViewStill, keepFitOnFloor, openFirst, refitAcrossView, refitted, screenHeld, SETTLE_MS, settleNow, type Board, type Fit, type Lent, type Settle } from "./sceneCamera.ts";
-import { boardPickFor, boardPickSlot, drawnAt, DrawnHeightsMemo, drawnRing, groundMapOf, heldPoint, liftIn, nudgeStep, pressAt, ringCenter, riseIn, standsFor, tokenBase, viewGround, type BoardPick } from "./boardPick.ts";
+import { boardPickFor, boardPickSlot, drawnAt, DrawnHeightsMemo, drawnRing, groundMapOf, liftIn, nudgeStep, pressAt, ringCenter, riseIn, standsFor, tokenBase, viewGround, type BoardPick } from "./boardPick.ts";
 import { DRAG_GROUND, liftToDragLayer, returnHome, type Home } from "./dragLayer.ts";
 import { dragLeftBoard } from "./dragLeft.ts";
 import { emptyTap, putAway } from "./emptyTap.ts";
@@ -119,7 +115,7 @@ import { fitSlot, openFramed, type GoesOut, type MapNow } from "./fitSlot.ts";
 import { coversOver, coversSlot, middleInView } from "./covers.ts";
 import { OwedMove, ZOOM_REST_MS } from "./owedMove.ts";
 import { forAll, inView, OwnView, type Keep, type MovedBy, type Place, type Worked } from "./ownView.ts";
-import { tokenRect, tokenTarget } from "../features/find/findToken.ts";
+import { tokenTarget } from "../features/find/findToken.ts";
 import { FogShape } from "./FogShape.tsx";
 import { FogStripes } from "./FogStripes.tsx";
 import { MapLayer, SharedMapImage } from "./layers/MapLayer.tsx";

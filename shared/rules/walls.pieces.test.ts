@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { chunksOf, fogRoom, heights, lift, paint, stairs, wall } from "../discoveryTestutil.ts";
+import { fogRoom, heights, lift, paint, stairs, wall } from "../discoveryTestutil.ts";
 import type { BuildChunk, PlayerChunk, RoomState } from "../model.ts";
 import { projectState } from "../project.ts";
 import { P1 } from "../testutil.ts";

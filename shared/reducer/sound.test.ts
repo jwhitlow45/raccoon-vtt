@@ -520,7 +520,6 @@ describe("the queue's ops (docs/design/design-v1-music-player.md 6.3 and 6.4)", 
   const fourRun: MusicRun = { run: "r1", playlistId: "four", order: ["m1", "m2", "m3", "m4"], index: 0, repeat: "all", fade: 5, now: { soundId: "m1", at: S0 } };
   const four = () => step(queueRoom(), playFour).state;
   const queue = (edit: Extract<Op, { t: "music.queue" }>["edit"], from = "r1"): Op => ({ t: "music.queue", from, edit });
-  const at = (state: RoomState, op: Op, ms: number, opVersion?: number) => applyOp(state, op, DM, { ...envAt(ms), ...(opVersion !== undefined ? { opVersion } : {}) });
 
   test("no run, a stale from and a jump made on another track are refused in the panel's words", () => {
     assert.equal(refusal(queueRoom(), queue({ t: "remove", soundId: "m2" })), "Nothing is playing.");

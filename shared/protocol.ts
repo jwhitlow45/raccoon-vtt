@@ -3653,7 +3653,6 @@ export const handoutSchemas = { handoutPage, handoutPages, handoutTo };
 
 // Ephemeral events (design 7.6). Never stored, forwarded per scene.
 
-const point = z.strictObject({ x: coord, y: coord });
 /** The most numbers a drag frame's route corners hold, x then y. */
 export const MAX_PATH_NUMBERS = 200;
 /**

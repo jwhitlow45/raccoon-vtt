@@ -116,7 +116,7 @@ import { CARD_GAP, CardMenu, CardMore, CardWays, HIDE_OR_SHOW } from "./CardPart
 import { RestRow, type RestItem } from "./RestRow.tsx";
 import type { HpRest } from "../features/tokens/HpSection.tsx";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../state/view.ts";
-import { labelsOf, useLabels } from "../state/labels.ts";
+import { useLabels } from "../state/labels.ts";
 import { CutName, titleNeeds } from "../components/CutName.tsx";
 import { useBoardFontEpoch } from "./boardFont.ts";
 import { labelOf, type Label } from "../lib/labels.ts";
@@ -970,7 +970,6 @@ function GroupBarBody(props: { tokens: readonly ViewToken[]; movable: number; on
   const labels = useLabels();
   const { tokens } = props;
   const frame = useContext(FrameContext);
-  const ui = useRoomUi();
   const actions = useRoomActions();
   const multi = useRoomView((s) => s.local.multi);
   const you = useRoomView((s) => s.you);

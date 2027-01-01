@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { lift, liftAllBut, wall } from "../discoveryTestutil.ts";
 import { migrateOp, OP_VERSION, opMigrations, runMigrations, seatsFullBetweenEnds, stopsStandFullSize } from "../migrate.ts";
-import type { RoomState, Token, Trap, Viewer } from "../model.ts";
+import type { RoomState, Trap, Viewer } from "../model.ts";
 import { canApply } from "../permissions.ts";
 import { projectState, stableStringify } from "../project.ts";
 import { opSchema, type Op, type OpOf } from "../protocol.ts";

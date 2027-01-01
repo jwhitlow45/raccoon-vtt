@@ -43,7 +43,6 @@ import {
   stageKeysSlot,
   SURFACES,
   undoShortcut,
-  VIEW_BEHAVIORS,
   VIEW_SHORTCUTS,
   whoText,
   withKey,

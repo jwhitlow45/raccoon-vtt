@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { holderTileKey, tileKey } from "#shared/keys.ts";
 import { LIMITS } from "#shared/limits.ts";
-import type { Actor, EdgeFeature, FogTile, RoomState, SightTile, Token } from "#shared/model.ts";
+import type { Actor, EdgeFeature, FogTile, RoomState, SightTile } from "#shared/model.ts";
 import { changedSightKeys, perPlayerScene, sightHolders } from "#shared/project.ts";
 import { serverOnlyOpSchema, type Op } from "#shared/protocol.ts";
 import { applyOp } from "#shared/reducer.ts";

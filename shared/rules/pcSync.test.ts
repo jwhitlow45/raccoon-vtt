@@ -34,7 +34,7 @@ import {
   type SyncPlan,
 } from "./pcSync.ts";
 import { EMPTY_PC_STATS } from "./pcStats.ts";
-import { DM, P1, actor, character, room } from "../testutil.ts";
+import { P1, actor, character, room } from "../testutil.ts";
 import { uuidv7 } from "../ids.ts";
 
 /**

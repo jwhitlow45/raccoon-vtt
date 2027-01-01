@@ -15,7 +15,7 @@ import { handoutPages } from "./handouts.ts";
 import { movementRules, type Blocker, type LegEnd } from "./ruleHooks.ts";
 import { carriedIndex, holderOf, isCreature, landsAt, linkHolds, onHolder, walkerFor, withinReach } from "./rules/attach.ts";
 import { boxDistanceFt, pointCellBox, tokenCellBox } from "./rules/distance.ts";
-import { checkSetReach, planMove, planWalks, walkedIn, wayOf, type MovedToken } from "./rules/moveLeg.ts";
+import { checkSetReach, planWalks, walkedIn, wayOf, type MovedToken } from "./rules/moveLeg.ts";
 import { footprintRect, footprintSize, occupiedHexes, snapStep, storedCenter, type FootprintToken, type PlacedToken } from "./rules/footprint.ts";
 import { standsInScene } from "./rules/sceneEdge.ts";
 import { isHex, sceneGrid, SQUARES, type Grid } from "./rules/grid.ts";

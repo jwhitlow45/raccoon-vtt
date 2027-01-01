@@ -3,7 +3,7 @@ import { AUTO_CHARS, CHUNK_CELLS, KNOWN_CHARS, MAX_FREE_WALL_CELLS, UP_DIR_CHARS
 import { autoWallBetween, autoWallsOf, paintedOf, type Painted } from "./autoWalls.ts";
 import type { Bounds, Point } from "./geom.ts";
 import type { DoorRef } from "../protocol.ts";
-import { chunkHeights, chunkMarks, COMPASS, facingOf, facingsOf, oppositeFacing, stairDirections, stepper, type Facing } from "./heights.ts";
+import { chunkHeights, chunkMarks, COMPASS, facingOf, oppositeFacing, stairDirections, stepper, type Facing } from "./heights.ts";
 import { sweptTouches } from "./movement.ts";
 import { isWritable } from "../writable.ts";
 import { cornerAt, hexAt, hexCenter, hexCorners, hexInScene, hexKey, hexNeighbors, type Hex, type HexGrid } from "./hex.ts";

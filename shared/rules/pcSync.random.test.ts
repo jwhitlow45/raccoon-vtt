@@ -32,7 +32,6 @@ import {
   type ActorField,
   type FieldKey,
   type FieldValue,
-  type SyncPlan,
   type SyncResult,
 } from "./pcSync.ts";
 import { EMPTY_PC_STATS } from "./pcStats.ts";

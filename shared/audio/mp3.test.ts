@@ -116,7 +116,7 @@ describe("walkMp3: what it refuses", () => {
       ["emphasis", (x) => x | 1, /emphasis/],
       ["the reserved emphasis", (x) => x | 2, /emphasis/],
     ];
-    for (const [name, change, why] of cases) refused(walkMp3(rebuilt(change)), "sound_type", why);
+    for (const [, change, why] of cases) refused(walkMp3(rebuilt(change)), "sound_type", why);
     refused(walkMp3(setHeader(good, 0, h & 0x001f_ffff)), "sound_type", /sync/);
   });
 

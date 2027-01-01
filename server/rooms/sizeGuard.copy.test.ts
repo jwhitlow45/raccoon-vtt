@@ -3,13 +3,13 @@ import { describe, test } from "node:test";
 import { keys, readEntity, type EntityKey } from "#shared/keys.ts";
 import type { Effect, RoomState, Viewer } from "#shared/model.ts";
 import { lineAudience } from "#shared/logRings.ts";
-import { heldClock, projectLogEntry, projectState, publicEffects, seatView, stableStringify } from "#shared/project.ts";
+import { heldClock, projectLogEntry, publicEffects, seatView, stableStringify } from "#shared/project.ts";
 import type { Op } from "#shared/protocol.ts";
 import { applyOp } from "#shared/reducer.ts";
 import { actor, character, DM, drawing, effect, entry, env, randomOp, randomState, rng, room, scene, template, token } from "#shared/testutil.ts";
 import { exactCopies, farWidths, linesHeld, measuredStateBytes, ownHeldBytes, turnWalks } from "./sizeGuard.ts";
 import { GROUND, UPPER, fallCard, trapdoor, tower as floorsTower, withFalls, withOpening, withStairs } from "#shared/floorLinksTestutil.ts";
-import { copyOf, hiddenCreatures, knownBy, OMITTED, placeName, players, seenCreature, twinBase } from "./copyTwinsTesting.ts";
+import { copyOf, knownBy, OMITTED, placeName, players, twinBase } from "./copyTwinsTesting.ts";
 
 /*
  * D-261116-015 and D-261119-021: a player's exact part counts only what

@@ -9,7 +9,7 @@ import { actor, character, rng, room, scene, token } from "../testutil.ts";
 import { decodeTile, getBit } from "./fog.ts";
 import { footprintRect } from "./footprint.ts";
 import { encodeHeights } from "./heights.ts";
-import { contact, orient, pointInPolygon, SIGHT, stepOffWalls } from "./segments.ts";
+import { contact, pointInPolygon, SIGHT, stepOffWalls } from "./segments.ts";
 import {
   clearVisionCache,
   coldHolderSight,
