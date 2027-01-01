@@ -702,6 +702,23 @@ describe("the right to a form is taken away", () => {
     await lost(["Not saved: the Ready trigger for Goblin. The creature is no longer in the fight."]);
   });
 
+  test("a creature taken out of the fight under the value typed for it, and the others stay typed", async () => {
+    const form = FORMS["several Initiative values"]!;
+    const out = (id: string) => r.elsewhere((state) => ({ ...state, encounter: { ...state.encounter!, entries: state.encounter!.entries.filter((e) => e.id !== id) } }));
+    r = await panelsPage(form.state!, "tracker");
+    await form.fill();
+    await r.type("Orc Initiative", "9");
+    await out("a");
+    assert.deepEqual(r.told(), ["Not saved: the initiative you typed for Goblin. The creature is no longer in the fight."]);
+    assert.equal(r.field("Orc Initiative")?.value, "9");
+    await r.leave();
+
+    r = await panelsPage(form.state!, "tracker");
+    await r.tap("Type several values");
+    await out("a");
+    assert.deepEqual(r.told(), [], "nothing was typed for it");
+  });
+
   test("the DM seat takes what a dialog holds too, and a chat message stays", async () => {
     const player: Viewer = { memberId: "dm1", role: "player" };
     for (const [hold, said] of [
@@ -1077,9 +1094,9 @@ describe("random forms and random ways out", () => {
       done.push(name);
       check("only what the change took is gone");
       const said = r.told().join("|");
-      // A value typed for a creature that has left the order stands for nothing.
-      const silent = lost.length === 0 || (lost.join() === "18" && name.startsWith("without"));
-      assert.ok(silent ? said === "" : lost.every((value) => said.includes(SAID[value]!)), `${told()}: told of ${lost.join()}: ${said}`);
+      // A value is told of by its creature's name where that alone leaves the order.
+      const words = (value: string) => (value === "18" && name.startsWith("without") ? "the initiative you typed for Goblin. The creature is no longer in the fight." : SAID[value]!);
+      assert.ok(lost.length === 0 ? said === "" : lost.every((value) => said.includes(words(value))), `${told()}: told of ${lost.join()}: ${said}`);
     };
     const ofToken = (id: string) => [...OF_TOKEN[id]!, ...(id === "gob" ? ["18"] : [])];
     const everything = Object.keys(SAID);

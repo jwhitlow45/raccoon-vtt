@@ -352,6 +352,39 @@ describe("fe-scenes: the list of scenes and its pages", { timeout: 900_000 }, ()
     }
   });
 
+  test("fe10scenes-3c. a scene that another DM deletes under its Duplicate or Move to folder window tells what was lost, and nothing where nothing was set up", async () => {
+    const panel = await reopenAt(WIDE, 1);
+    for (const [item, sets, said] of [
+      [/^Duplicate…/, (dialog: Locator) => dialog.getByRole("checkbox", { name: "Fog", exact: true }).click(), "Not saved: your choices for a copy of Crypt. The scene was deleted."],
+      [/^Move to folder…/, (dialog: Locator) => dialog.getByRole("radio", { name: "New folder", exact: true }).check(), "Not saved: the folder you picked for Crypt. The scene was deleted."],
+      [/^Duplicate…/, async () => {}, null],
+    ] as const) {
+      const id = uuidv7();
+      await ops.send({ t: "scene.create", scene: { id, name: "Crypt", bounds: { w: 12, h: 10 } } });
+      await dm.waitForTimeout(PAST);
+      await button(panel, "More for Crypt").click();
+      await dm.getByRole("menuitem", { name: item }).click();
+      const dialog = dm.locator("dialog[open]");
+      await dialog.waitFor();
+      await dm.waitForTimeout(PAST);
+      await sets(dialog);
+      await ops.send({ t: "scene.delete", sceneId: id });
+      await dialog.waitFor({ state: "detached" });
+      const toast = dm.locator("[data-toast]").filter({ hasText: /^Not saved: / });
+      if (said === null) {
+        await dm.waitForTimeout(500);
+        assert.equal(await toast.count(), 0);
+        continue;
+      }
+      await toast.filter({ hasText: said }).waitFor();
+      await shots.take(dm, `fe10scenes-lost-${String(item).slice(2, 6).toLowerCase()}`);
+      // A tap on its words puts it away.
+      await dm.waitForTimeout(PAST);
+      await toast.first().click();
+      await toast.waitFor({ state: "detached" });
+    }
+  });
+
   test("fe10scenes-4. the settings end in a folded Export with no delete, and the three dots delete the scene on screen after a question", async () => {
     for (const [size, scale] of [[WIDE, 1], [PHONE, 1], [{ width: 320, height: 568 }, 1.3]] as const) {
       const at = `${size.width}x${size.height} ${scale * 100}%`;

@@ -10,9 +10,16 @@ import type { PanelForm } from "./characterPage.ts";
 
 export const NOT_DM = "You are no longer a DM here.";
 export const FIGHT_OVER = "The fight is over.";
+export const LEFT_FIGHT = "The creature is no longer in the fight.";
 
 /** A form that is the DM's alone. */
 export const seatStops: Stops = ({ you }) => (you?.role === "player" ? NOT_DM : null);
+
+/** What is set up of a scene, in a window of its menu. */
+export const sceneStops =
+  (sceneId: string): Stops =>
+  (s) =>
+    seatStops(s) ?? (s.view && !s.view.scenes[sceneId] ? "The scene was deleted." : null);
 
 /** A form on a creature, for the DM and its owners. A player is not told why it left their map: the DM may have hidden it. */
 export const creatureStops =

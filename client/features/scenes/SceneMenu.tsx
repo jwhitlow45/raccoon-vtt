@@ -4,6 +4,7 @@ import { LIMITS } from "#shared/limits.ts";
 import { floorsOf } from "#shared/rules/floors.ts";
 import { DiscardQuestion } from "../../components/Dialog.tsx";
 import { ErrorText } from "../../components/Field.tsx";
+import { useHeldForm } from "../../components/heldForms.ts";
 import { headerSections, type HeaderMenuItem } from "../../components/HeaderDots.tsx";
 import { aboutOf, ActionRow, ChooseCards, Leave, Main, Open, Part, TickBox, Together, Type } from "../../components/kinds/index.ts";
 import { Menu, type MenuPickResult } from "../../components/Menu.tsx";
@@ -17,6 +18,7 @@ import { useRoomScope } from "../../state/scope.ts";
 import { useAssets, useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { DiscardFoot } from "../clock/DiscardFoot.tsx";
 import { useDiscard } from "../clock/useDiscard.ts";
+import { sceneStops } from "../tokens/formStops.ts";
 import { openMadeScene } from "./arrival.ts";
 import { DUPLICATE_DEFAULTS, duplicateOp, fogHint, type DuplicateInclude } from "./duplicate.ts";
 import { SCENES_FULL } from "./floorSource.ts";
@@ -98,7 +100,9 @@ function DuplicateDialog(props: { scene: Scene; opener: RefObject<HTMLElement | 
   const name = scene.name || "Untitled";
   const floors = useRoomView((s) => (s.view ? floorsOf(s.view, scene.id).length : 1));
   const full = useRoomView((s) => (s.view ? !copyFits(s.view, scene.id) : false));
-  const { armed, leave, onClose: askedClose, stay } = useDiscard(!duplicate.busy && duplicate.changed, onClose, duplicate.include);
+  const unsaved = !duplicate.busy && duplicate.changed;
+  const { armed, leave, onClose: askedClose, stay } = useDiscard(unsaved, onClose, duplicate.include);
+  useHeldForm(unsaved ? { of: `your choices for a copy of ${name}`, stops: sceneStops(scene.id) } : null);
   return (
     <SceneSheet
       title={`Duplicate ${name}`}
@@ -119,7 +123,7 @@ function DuplicateDialog(props: { scene: Scene; opener: RefObject<HTMLElement | 
       }
     >
       {/* Only Duplicate sends the choices, so a swipe springs back once any changed, inside the sheet whose swipe it holds (docs/design/design-v1-sheet-swipe.md 4.5). */}
-      <UnsavedInput unsaved={!duplicate.busy && duplicate.changed} />
+      <UnsavedInput unsaved={unsaved} />
       <Part>
         <Help>
           The copy, {`"${name} (copy)"`}, always gets the map and its phases, the build, labels, stamps and lights{floors > 1 ? ` of each of its ${floors} floors, with their weather and sound` : ""}. Also copy:
@@ -226,6 +230,7 @@ export function FolderDialog(props: { scene: Scene; folders: readonly string[]; 
   const why = pick === here ? HERE_NOW : pick === "new" && draft.trim() === "" ? "Name the new folder first." : undefined;
   const unsaved = pick !== start || draft.trim() !== "";
   const { armed, leave, onClose, stay } = useDiscard(unsaved, props.onClose, pick, draft);
+  useHeldForm(unsaved ? { of: `the folder you picked for ${scene.name || "Untitled"}`, stops: sceneStops(scene.id) } : null);
   const move = () => {
     // Enter in the name sends it with the question up too, and is its answer.
     stay();

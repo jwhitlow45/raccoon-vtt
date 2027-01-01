@@ -2,7 +2,7 @@ import type { Effect, InitEntry, RoomState } from "#shared/model.ts";
 import { MAX_NAME, type ActorTarget, type ClientOp } from "#shared/protocol.ts";
 import type { Stops } from "../../lib/drafts.ts";
 import { entryIsSelf, type SelfRef } from "../tokens/durations.ts";
-import { creatureStops, FIGHT_OVER } from "../tokens/formStops.ts";
+import { creatureStops, FIGHT_OVER, LEFT_FIGHT } from "../tokens/formStops.ts";
 import { rowCharacter } from "#shared/rules/initiative.ts";
 import { sortedEntries, type TrackerView } from "./logic.ts";
 import { cutText } from "#shared/storable.ts";
@@ -66,7 +66,7 @@ export const readyStops =
   (s) => {
     if (!s.view) return null;
     if (!s.view.encounter) return FIGHT_OVER;
-    return creatureStops(target)(s) ?? (s.view.encounter.entries.some((e) => e.id === answer.entryId) ? null : "The creature is no longer in the fight.");
+    return creatureStops(target)(s) ?? (s.view.encounter.entries.some((e) => e.id === answer.entryId) ? null : LEFT_FIGHT);
   };
 
 /** Marks the creature as holding a Ready action until the start of its next turn, which is its row's or its character's. */

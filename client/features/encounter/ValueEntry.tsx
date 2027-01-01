@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type FormEvent, type Keyboa
 import type { InitEntry } from "#shared/model.ts";
 import { MAX_ENTRIES_PER_OP } from "#shared/protocol.ts";
 import { aboutOf, Act, FillIn, Line, Main, Part, TypeAlone } from "../../components/kinds/index.ts";
+import { useHeldForm } from "../../components/heldForms.ts";
 import { Help } from "../../components/Panel.tsx";
 import { useLeaveAsk } from "../../components/useLeaveAsk.tsx";
 import type { Stops } from "../../lib/drafts.ts";
@@ -9,7 +10,7 @@ import { startInScrollBox } from "../../lib/reveal.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { takeOverPanelScroll } from "../panels.ts";
-import { FIGHT_OVER, seatStops } from "../tokens/formStops.ts";
+import { FIGHT_OVER, LEFT_FIGHT, seatStops } from "../tokens/formStops.ts";
 import { LeaveRow } from "../tokens/LeaveRow.tsx";
 import { entryName, groupEntries, typedChanges, valueText, type ValueField } from "./logic.ts";
 import { Portrait } from "./parts.tsx";
@@ -17,6 +18,15 @@ import { rowName, wholeWords } from "./rowBuild.ts";
 import { useLabels } from "../../state/labels.ts";
 
 const valuesStop: Stops = (s) => seatStops(s) ?? (s.view && !s.view.encounter ? FIGHT_OVER : null);
+
+/** A value typed and not saved yet, so that one whose creature leaves the order meanwhile is told of by itself. The form goes on with the others. */
+function TypedValue({ entryIds, name }: { entryIds: readonly string[]; name: string }): null {
+  useHeldForm({
+    of: `the initiative you typed for ${name}`,
+    stops: ({ view }) => (view?.encounter && !view.encounter.entries.some((e) => entryIds.includes(e.id)) ? LEFT_FIGHT : null),
+  });
+  return null;
+}
 
 /** A number's box, wide enough for "-12". */
 const VALUE_PX = 64;
@@ -78,7 +88,8 @@ export function ValueEntry(props: { entries: InitEntry[]; onDone(): void }) {
     return out;
   }, [entries, byId, split, texts, view]);
   // Only Save sends the values typed, so a sheet's swipe springs back while any is typed (docs/design/design-v1-sheet-swipe.md 4.5), and every other way out asks. A value put back, or typed for a creature that has left the order, holds nothing.
-  const changes = typedChanges(fields, texts, (id) => byId.get(id)?.value ?? null);
+  const now = (id: string) => byId.get(id)?.value ?? null;
+  const changes = typedChanges(fields, texts, now);
   const leaving = useLeaveAsk({ unsaved: changes.unsent, about: aboutOf(texts), leave: props.onDone, of: "the initiative values you typed", stops: valuesStop });
 
   const save = (e?: FormEvent) => {
@@ -108,6 +119,7 @@ export function ValueEntry(props: { entries: InitEntry[]; onDone(): void }) {
         <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1) }}>
           {fields.map((field) => (
             <li key={field.key}>
+              {typedChanges([field], texts, now).unsent ? <TypedValue entryIds={field.entryIds} name={field.label} /> : null}
               {/* The sign and the box go together and keep the row's right end, so the boxes make one column to type down. Split gives way first, to under the name. The two go under the name only where they would leave it less than its longest word. */}
               <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-end", gap: theme.space(2) }}>
                 {/* As tall as the controls beside it, the face centered in it, so the row's boxes agree in height (TYPE-SEVERAL-ALIGN). */}
