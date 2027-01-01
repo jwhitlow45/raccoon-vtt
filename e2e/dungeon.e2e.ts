@@ -1336,6 +1336,10 @@ describe("dungeon generator", { concurrency: false }, () => {
       await dropped.waitFor();
       assert.ok(await wholeInReach(dropped.getByRole("button", { name: "Bring them back", exact: true })));
       lines.push(...alignmentLines(await measureAlignment(dropped), "DG3-4 the dropped edits' line, phone"));
+      // Nothing of the choices shows between it and the dialog's foot.
+      const pinned = (await dropped.locator("xpath=..").boundingBox())!;
+      const foot = (await dialog.locator("footer").boundingBox())!;
+      assert.ok(Math.abs(pinned.y + pinned.height - foot.y) <= 1.5, `the pinned line ends at ${pinned.y + pinned.height}, and the foot starts at ${foot.y}`);
       await shots.take(phone, "DG3-4-edits-dropped-phone");
       await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
     } finally {

@@ -632,6 +632,8 @@ export function GenerateDialog(props: {
   const droppedLine = edits.dropped ? (
     <div data-edits-dropped="">
       <EndRow
+        // Beside the button on a phone too, where every line of a pinned foot takes one from the choices.
+        value
         end={
           <Act disabled={locked} onClick={bringBack}>
             {BRING_BACK}
