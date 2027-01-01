@@ -102,9 +102,6 @@ async function openAndBack(page: Page, row: Locator): Promise<Focused> {
   return focusedOn(page);
 }
 
-/** The Journal's tab on a computer, named with its unread count when it has one. */
-const JOURNAL_TAB = /^Journal( ?\d+ unread)?$/;
-
 describe("raccoon-vtt notes and pins on a wave 5 build", { timeout: 180_000 }, () => {
   before(async () => {
     server = await startServer({ port: PORT, assetDir, databaseUrl: DATABASE_URL });
@@ -311,7 +308,7 @@ describe("raccoon-vtt notes and pins on a wave 5 build", { timeout: 180_000 }, (
     await shots.take(dm, "notes-back-to-renamed-row");
   });
 
-  test("8. on a computer, a page deleted from inside it gives focus to the Journal tab, not the page body (DATA-01)", async () => {
+  test("8. on a computer, a page deleted from inside it gives focus to the page that took its place in the list, not the page body (DATA-01)", async () => {
     const pageId = uuidv7();
     await otherDevice!.send({ t: "journal.create", page: { id: pageId, title: "Lost letter", access: "dm", blocks: [] } });
     await waitFor("the page in the DM's state", () => dmSocket.state?.journal[pageId] ?? null);
@@ -322,9 +319,9 @@ describe("raccoon-vtt notes and pins on a wave 5 build", { timeout: 180_000 }, (
     await deletePage(dm);
     await dm.getByRole("button", { name: "Back to Journal" }).waitFor({ state: "detached" });
     await waitFor("the page gone from the DM's state", () => (dmSocket.state?.journal[pageId] ? null : true));
+    // The list stands where the page stood, and Rumors comes right after Lost letter in it.
     const f = await focusedOn(dm);
-    assert.equal(f.role, "tab", `focus is on a tab, not <${f.tag}>`);
-    assert.match(f.name, JOURNAL_TAB);
+    assert.ok(f.tag === "button" && f.name.startsWith("Rumors"), `focus is on the next page's row, not <${f.tag}> ${f.name}`);
   });
 
   test("9. no page logged an error or a warning", () => {

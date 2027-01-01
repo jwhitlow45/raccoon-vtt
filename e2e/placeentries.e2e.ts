@@ -10,7 +10,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { ConsoleWatch, mapCanvasBox, OpSocket, openPage, openSideTab, pickTool, pressFit, readCamera, Shots, sideTabName, SocketWatch, startServer, tapCell, touchSwipe, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, mapCanvasBox, OpSocket, openPage, openSideTab, pickTool, pressFit, readCamera, Shots, sideTabName, SocketWatch, startServer, tapCell, touchSwipe, untilTapsClick, waitFor, type Server } from "./harness.ts";
 import { openGroup } from "./helpers/groups.ts";
 
 /**
@@ -579,26 +579,19 @@ describe("raccoon-vtt: the ways into placing by keys", { timeout: 900_000 }, () 
     await shots.take(pat, "placeentries-player-token");
   });
 
-  test("pw-4. with the middle of the view black, a player's Place my token goes on the nearest ground that shows and brings the map there, and on a black map places nothing and says the DM does", async () => {
+  test("pw-4. with the middle of the view black, a player's Place my token goes on the nearest ground that shows and brings the map there, and a black map has words in place of the button", async () => {
     await clearMap();
     const fogOn = async (on: boolean) => {
       await ops.send({ t: "scene.update", sceneId: run.sceneId, patch: on ? { fogEnabled: true, vision: { on: true, light: "bright" } } : { fogEnabled: false, vision: { on: false, light: "bright" } } });
       await waitFor(`fog ${on ? "on" : "off"} at Pat's`, () => patSocket.state?.scenes[run.sceneId]?.fogEnabled === on || null);
     };
-    const placing = async () => {
-      const panel = await openPanel(pat, "Characters");
-      const place = panel.getByRole("button", { name: "Place my token", exact: true });
-      await place.waitFor();
-      await place.tap();
-      return panel;
-    };
     try {
       await fogOn(true);
       await reopenAt(pat, PHONE);
-      const panel = await placing();
-      await pat.getByText("You can't see any of this map yet. The DM puts Wren on it.", { exact: true }).first().waitFor();
-      assert.equal(tokensNamed("Wren").length, 0, "nothing is placed on a black map");
-      assert.equal(await panel.isVisible(), true, "the panel stays");
+      let panel = await openPanel(pat, "Characters");
+      const place = panel.getByRole("button", { name: "Place my token", exact: true });
+      await panel.getByText("You can't see any of this map yet. The DM puts Wren on it.", { exact: true }).waitFor();
+      assert.equal(await place.count(), 0, "a black map offers no button that could only refuse");
 
       await ops.send({ t: "fog.live", sceneId: run.sceneId, ops: [{ id: uuidv7(), mode: "reveal", shape: { kind: "rect", x: 1, y: 1, w: 2, h: 1 } }] });
       await waitFor("the corner at Pat's", () => Object.keys(patSocket.state?.fogTiles ?? {}).length > 0 || null);
@@ -616,7 +609,11 @@ describe("raccoon-vtt: the ways into placing by keys", { timeout: 900_000 }, () 
       const { width, height } = PHONE;
       for (let i = 0; i < 4 && (await shown({ x: 2, y: 1 })); i++) await touchSwipe(cdp, { x: width * 0.9, y: height * 0.7 }, { x: width * 0.3, y: height * 0.3 }, { steps: 12 });
       assert.equal(await shown({ x: 2, y: 1 }), false, "the ground that shows is out of view");
-      await placing();
+      panel = await openPanel(pat, "Characters");
+      await place.waitFor();
+      // Chrome's own fling from the drag would swallow the next tap, as on GitHub's slower machines.
+      await untilTapsClick(pat, panel.getByRole("heading", { name: "Wren", exact: true, level: 2 }));
+      await place.tap();
       const wren = await waitFor("Wren's token", () => tokensNamed("Wren")[0]);
       assert.deepEqual([wren.x, wren.y], [2, 1], "the nearest square that shows");
       await waitFor("the map at Wren", async () => (await shown(wren)) || null);
