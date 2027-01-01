@@ -55,7 +55,9 @@ export function labelPaneFrame(place: PanePlacement, under = theme.space(3)): CS
     zIndex: place.overBars ? theme.z.paneOverBars : theme.z.pane,
     maxHeight: place.maxHeight,
     background: theme.color.surface,
-    border: `${theme.line.border}px solid ${theme.color.border}`,
+    // The border's parts apart. As a phone is turned and the sheet becomes a card, React clears the sheet's width, and a `border` shorthand would lose its own with it.
+    borderStyle: "solid",
+    borderColor: theme.color.border,
     fontSize: theme.font.body14,
   };
   if (place.kind === "sheet") {
@@ -76,6 +78,7 @@ export function labelPaneFrame(place: PanePlacement, under = theme.space(3)): CS
     top: place.top,
     width: place.width,
     borderRadius: theme.radius.lg,
+    borderWidth: theme.line.border,
     padding: `${theme.space(1)}px ${theme.space(3)}px ${under}px`,
     boxShadow: theme.shadow.pane,
   };
