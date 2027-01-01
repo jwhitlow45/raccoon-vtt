@@ -6,12 +6,13 @@ import type { PcFill } from "#shared/rules/pcFill.ts";
 import { afterSync, defaultTicks, planSync, sameRecord, syncPatch, syncResult, type SyncCharacter, type SyncPlan } from "#shared/rules/pcSync.ts";
 import { EMPTY_PC_STATS } from "#shared/rules/pcStats.ts";
 import { actor } from "#shared/testutil.ts";
-import { newRoll, openDraft } from "./draft.ts";
+import { newRoll, openDraft, savePatch } from "./draft.ts";
 import { alsoPatch } from "./fill.ts";
-import { changedMeanwhile, editorHelpCharacter, editorSyncPlan, editorSyncUse, onlyGoneDropped, openFlow, resourcesSave, resourcesUnsaved, saveExpect, stepFlow, type FlowEvent, type FlowState } from "./flow.ts";
+import { changedMeanwhile, editorHelpCharacter, editorSyncPlan, editorSyncUse, onlyGoneDropped, openFlow, resourcesSave, resourcesUnsaved, saveExpect, sheetRecord, stepFlow, type FlowEvent, type FlowState, type Review } from "./flow.ts";
 import { levelUps, resourcesAfter } from "#shared/rules/classResources.ts";
 import { expectHash, expectOf } from "#shared/permissions.ts";
 import { hash12 } from "#shared/rules/pcSync.ts";
+import { resourceHash } from "#shared/rules/resourceSync.ts";
 import { goneDroppedLine } from "./resync.ts";
 import { alsoLine } from "./resync.ts";
 import { uuidv7 } from "../../../shared/ids.ts";
@@ -19,6 +20,7 @@ import { uuidv7 } from "../../../shared/ids.ts";
 /** The editor's steps and Save (docs/design/design-v1-pc-stats.md 7.2). */
 
 const BLOCK: PcStats = structuredClone(EMPTY_PC_STATS as PcStats);
+const REVIEW = { fill: { source: "ddb", stats: { rolls: [] }, actor: {}, warnings: [] }, lines: [], from: "ddb" } as const satisfies Review;
 const FILL: PcFill = { source: "paste", stats: { saves: ["dex"], rolls: [] }, actor: { ac: 16 }, warnings: [] };
 
 function run(state: FlowState, ...events: FlowEvent[]) {
@@ -279,10 +281,10 @@ describe("the editor's flow", () => {
     assert.deepEqual([...state.review!.ticks!], ["also:ac"]);
     assert.equal(run(state, { t: "use" }).state.step, "review", "Use it needs what the editor worked out");
     const record = { base: { level: 6 }, rolls: {} };
-    const used = run(state, { t: "use", sync: { stats: { ...BLOCK, saves: ["wis"] }, level: 6, also: { level: 6, ac: 16 }, record, resources: null } }).state;
+    const used = run(state, { t: "use", sync: { stats: { ...BLOCK, saves: ["wis"] }, level: 6, also: { level: 6, ac: 16 }, record, made: {}, resources: null } }).state;
     assert.deepEqual([used.step, used.draft.stats.saves, used.draft.level, used.also, used.record], ["block", ["wis"], 6, { level: 6, ac: 16 }, record]);
     // A later Use it replaces the record, and null, one equal to the saved record, drops it.
-    const again = run(used, { t: "open", step: "ddb" }, { t: "read", fill: ddb, lines: [], ticks: new Set() }, { t: "use", sync: { stats: used.draft.stats, level: 6, also: {}, record: null, resources: null } }).state;
+    const again = run(used, { t: "open", step: "ddb" }, { t: "read", fill: ddb, lines: [], ticks: new Set() }, { t: "use", sync: { stats: used.draft.stats, level: 6, also: {}, record: null, made: {}, resources: null } }).state;
     assert.equal(again.record, null);
     const pasted = run(start, { t: "open", step: "paste" }, { t: "read", fill: FILL, lines: [] }, { t: "tick", id: "x" }).state.review!;
     assert.equal(pasted.ticks, undefined, "pasted text keeps today's review");
@@ -424,10 +426,20 @@ describe("what a Save expects, and what its refusal as changed means", () => {
     assert.deepEqual(saveExpect({ stats: { rolls: [] } }, bree, undefined), { "stats.rolls": rolls });
     assert.deepEqual(saveExpect({ stats: { rolls: [] } }, bree, { resources }), { "stats.rolls": rolls, resources });
     const parts = ["stats.abilities", "stats.saves", "stats.skills", "stats.adjust", "stats.defenses"] as const;
-    assert.deepEqual(saveExpect({ stats: { ...BLOCK, rolls: undefined } as PcStatsPatch }, bree, { resources }), { ...expectOf(bree, parts), resources });
-    assert.deepEqual(saveExpect({ stats: { alert: true } }, bree, { resources }), { resources });
-    assert.equal(saveExpect({ stats: { alert: true, spellAbility: null }, level: 2 }, bree, undefined), undefined, "a single value goes as it is");
+    const { rolls: _rolls, ...others } = BLOCK;
+    assert.deepEqual(saveExpect({ stats: others as PcStatsPatch }, bree, { resources }), { ...expectOf(bree, parts), resources });
+    assert.deepEqual(saveExpect({ stats: { alert: true, spellAbility: null }, level: 2 }, bree, undefined), expectOf(bree, ["stats.alert", "stats.spellAbility"]), "a single value too, so it never lands on a block that is gone");
+    assert.equal(saveExpect({ level: 2 }, bree, undefined), undefined, "a level alone stands beside the block");
     assert.equal(saveExpect({ stats: { rolls: [] } }, undefined, undefined), undefined, "a character out of view has none to go by");
+  });
+
+  test("the sync record its own was merged with, also where that one stays as it is, and a block that is gone as gone", () => {
+    const record = { base: {}, rolls: {} };
+    assert.deepEqual(saveExpect({ level: 2 }, bree, undefined, true), expectOf(bree, ["ddbSync"]));
+    assert.deepEqual(saveExpect({ ddbSync: record }, bree, { resources }), { ...expectOf(bree, ["ddbSync"]), resources });
+    const bare = { ...bree, stats: undefined };
+    assert.deepEqual(saveExpect({ stats: { alert: true }, ddbSync: record }, bare, undefined), expectOf(bare, ["stats.alert", "ddbSync"]));
+    assert.notEqual(expectHash(bare, "ddbSync"), expectHash(bree, "ddbSync"));
   });
 
   test("a block that changed sends it again, and class resources that changed are looked over first", () => {
@@ -437,6 +449,10 @@ describe("what a Save expects, and what its refusal as changed means", () => {
     assert.equal(changedMeanwhile({ "stats.rolls": rolls }, other), "again");
     assert.equal(changedMeanwhile(both, other), "again");
     assert.equal(changedMeanwhile(expectOf(bree, ["stats.skills"]), { ...bree, stats: { ...bree.stats, skills: { arcana: "expert" } } }), "again");
+    const resynced = { ...bree, ddbSync: { at: "2026-12-31T20:00:00.000Z", base: {}, rolls: {} } };
+    assert.equal(changedMeanwhile(expectOf(bree, ["ddbSync"]), resynced), "again", "the sync record alone");
+    assert.equal(changedMeanwhile(expectOf(bree, ["stats.alert"]), { ...bree, stats: undefined }), "again", "the block taken away");
+    assert.equal(changedMeanwhile({ ...expectOf(bree, ["ddbSync"]), resources }, { ...resynced, resources: spent.resources }), "resources");
     assert.equal(changedMeanwhile(both, spent), "resources");
     assert.equal(changedMeanwhile(both, bree), "resources", "the review shows whatever it was");
     for (const [expect, live] of [[{ "stats.rolls": rolls }, bree], [{ "stats.rolls": rolls }, undefined], [undefined, other]] as const) assert.equal(changedMeanwhile(expect, live), null, "told, never sent round and round");
@@ -560,6 +576,73 @@ describe("the editor's class resources", () => {
     assert.deepEqual([rage?.type === "resource" && rage.case, rage?.section], ["sameName", "replaces"]);
   });
 
+  describe("the sync record a Save brings", () => {
+    const LUCK = { name: "Luck Points", max: 3, reset: "long" as const, used: 0 };
+    /** An editor opened on `opened` whose read is used against the character as `now`, with the review's first ticks. */
+    const used = (opened: SyncCharacter, now: SyncCharacter, f: PcFill) => {
+      const start = run(openFlow(openDraft(opened).draft), { t: "open", step: "ddb" }).state;
+      const plan = editorSyncPlan(f, start, openDraft(opened), now, () => uuidv7());
+      const ticks = defaultTicks(plan);
+      return run(start, { t: "read", fill: f, lines: [], ticks }, { t: "use", sync: editorSyncUse(syncResult(plan, ticks), openDraft(opened), now, { fill: f, ticks }) }).state;
+    };
+    const resync = (who: SyncCharacter, f: PcFill): SyncCharacter => {
+      const plan = planSync({ mode: "resync", stats: who.stats, level: who.level, character: who, fill: f, newId: () => uuidv7() });
+      return afterSync(who, syncPatch(who, syncResult(plan, defaultTicks(plan)))!.patch, AT);
+    };
+
+    test("with no read, none, and the one the sheet opened with beside it. A read that found nothing new brings that one", () => {
+      const saved = savedBree();
+      const opened = openDraft(saved);
+      const fresh = openFlow(opened.draft);
+      assert.deepEqual(sheetRecord(fresh, opened, saved), { mine: null, made: { block: saved.ddbSync }, beside: {}, resources: new Map() });
+      const state = used(saved, saved, read([rageRead(1)]));
+      assert.equal(state.record, null, "nothing unsaved");
+      const { at: _at, ...record } = saved.ddbSync!;
+      assert.deepEqual(sheetRecord(state, opened, saved).mine, record);
+    });
+
+    test("what it was made from: the block's part the sheet as it opened, the rest the character as it was at Use it", () => {
+      const saved = savedBree();
+      const now = resync(saved, read([rageRead(1), LUCK]));
+      const state = used(saved, now, read([rageRead(1, 4), LUCK]));
+      const brought = sheetRecord(state, openDraft(saved), now);
+      assert.deepEqual(brought.made, { block: saved.ddbSync, beside: now.ddbSync, resources: now.ddbSync });
+      const rage = now.resources!.find((r) => r.name === "Rage")!;
+      assert.deepEqual([...brought.resources], [[rage.id, resourceHash({ ...rage, max: 4 })]], "Rage alone: Luck Points stay as they are");
+      const sent = state.resources!.list!;
+      assert.deepEqual([...sheetRecord(state, openDraft(saved), { resources: [] }).resources.keys()], sent.map((r) => r.id), "each one the character lacks");
+      assert.equal(sheetRecord({ ...state, resources: { ...state.resources!, list: sent.slice(1) } }, openDraft(saved), now).resources.get(sent[0]!.id), null, "one taken away");
+    });
+
+    test("another's re-sync since Use it that brought a class resource keeps its entry, though this Save's record knows only its own", () => {
+      const saved = savedBree();
+      // Rage removed by hand, so the read marks it with no list of its own.
+      const opened: SyncCharacter = { ...saved, resources: [] };
+      const state = used(opened, opened, read([rageRead()]));
+      assert.deepEqual([state.resources?.list, state.resources?.part], [undefined, true]);
+      const live = { ...opened, ddbSync: { ...opened.ddbSync!, base: { ...opened.ddbSync!.base, level: 6 }, res: { ...opened.ddbSync!.res, [hash12("luck")]: { k: `r:${hash12("luck points")}`, h: hash12("1") } } } };
+      const patch = savePatch(openDraft(opened).draft, true, state.draft, live, sheetRecord(state, openDraft(opened), live))!;
+      assert.deepEqual(Object.keys(patch.ddbSync!.res!), [hash12("luck")], "Rage's goes for its marker");
+      assert.deepEqual([patch.ddbSync!.gone, patch.ddbSync!.base.level], [[`r:${hash12("barbarian:rage")}`], 6]);
+      assert.equal(resourcesSave(state.resources, patch).expect?.resources, expectHash(opened as never, "resources"));
+    });
+
+    test("a review of the class resources alone moves what they are made from, and nothing else, unless none was pending", () => {
+      const saved = savedBree();
+      const state = { ...used(saved, saved, read([rageRead(1, 4)])), step: "review" as const };
+      const now = resync(saved, read([rageRead(1), LUCK]));
+      const again = (pending: FlowState) => {
+        const plan = editorSyncPlan(read([rageRead(1, 4), LUCK]), pending, openDraft(saved), now, () => uuidv7());
+        const ticks = defaultTicks(plan);
+        return editorSyncUse(syncResult(plan, ticks), openDraft(saved), now, { fill: read([rageRead(1, 4), LUCK]), ticks }, { pending: pending.record, made: pending.made });
+      };
+      const made = { block: saved.ddbSync, beside: saved.ddbSync, resources: now.ddbSync };
+      assert.deepEqual(again(state).made, made);
+      assert.deepEqual(run({ ...state, review: { ...REVIEW, ticks: new Set(), only: "resources" } }, { t: "use", sync: again(state) }).state.made, made);
+      assert.deepEqual(again({ ...state, record: null }).made, { block: now.ddbSync, beside: now.ddbSync, resources: now.ddbSync }, "the saved one is then what the part goes into");
+    });
+  });
+
   describe("after a Save refused for the class resources (DDBBUILD-ASTRA-03)", () => {
     const sling = { id: "sling1", name: "Sling", kind: "weapon" as const, attack: { prof: true, bonus: 0 }, dice: [{ formula: "1d4", mod: true as const }], ddb: true as const };
     const withSling = (resources: NonNullable<PcFill["resources"]>): PcFill => ({ ...read(resources), stats: { rolls: [sling] } });
@@ -587,7 +670,7 @@ describe("the editor's class resources", () => {
       const ticks = new Set([...state.review!.ticks!, slingBack.id]);
       const result = syncResult(plan, ticks);
       assert.ok(!result.record.gone?.includes(slingMarker), "the review's own record lets the Sling back");
-      const use = editorSyncUse(result, openDraft(saved), saved, { fill: f, ticks }, { pending: state.record });
+      const use = editorSyncUse(result, openDraft(saved), saved, { fill: f, ticks }, { pending: state.record, made: state.made });
       const after = run(state, { t: "use", sync: use }).state;
       assert.ok(after.record!.gone!.includes(slingMarker), "the Sling stays deleted, as the draft without it says");
       assert.deepEqual(after.draft.stats.rolls, [], "the draft stays");
@@ -602,11 +685,11 @@ describe("the editor's class resources", () => {
       const state: FlowState = { ...run(openFlow(openDraft(saved).draft), { t: "open", step: "ddb" }).state, record: pending };
       const plan = editorSyncPlan(f, state, openDraft(saved), saved, () => uuidv7());
       const ticks = defaultTicks(plan);
-      const use = editorSyncUse(syncResult(plan, ticks), openDraft(saved), saved, { fill: f, ticks }, { pending });
+      const use = editorSyncUse(syncResult(plan, ticks), openDraft(saved), saved, { fill: f, ticks }, { pending, made: {} });
       assert.equal(use.record, null, "as saved");
       assert.equal(use.resources, null);
       // The record saved since the editor opened: the draft a read made keeps its own, and one no read touched has none.
-      const older = (pending: FlowState["record"]) => editorSyncUse(syncResult(plan, ticks), {}, saved, { fill: f, ticks }, { pending }).record;
+      const older = (pending: FlowState["record"]) => editorSyncUse(syncResult(plan, ticks), {}, saved, { fill: f, ticks }, { pending, made: {} }).record;
       assert.deepEqual([older(pending) !== null, older(null)], [true, null]);
     });
 
@@ -634,7 +717,7 @@ describe("the editor's class resources", () => {
         const again = editorSyncPlan(f, state, opened, live, () => uuidv7());
         const result = syncResult(again, state.review!.ticks!);
         assert.ok(!result.record.gone!.includes(luck), "the full review's cap took Luck Points for the deleted Sling");
-        return run(state, { t: "use", sync: editorSyncUse(result, opened, live, { fill: f, ticks: state.review!.ticks! }, { pending: state.record }) }).state;
+        return run(state, { t: "use", sync: editorSyncUse(result, opened, live, { fill: f, ticks: state.review!.ticks! }, { pending: state.record, made: state.made }) }).state;
       }
 
       test("a pending record: Luck Points keeps its place among the 40, and the Sling's new marker stays out", () => {

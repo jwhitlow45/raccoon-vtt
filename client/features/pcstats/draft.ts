@@ -3,7 +3,7 @@ import { BLOCK_SAVES_TOO_FAST, LIMITS, serializedBytes } from "#shared/limits.ts
 import { ABILITY_KEYS, type AbilityKey, type Character, type DdbSync, type PcDice, type PcRoll, type PcStats, type SkillKey } from "#shared/model.ts";
 import { stableStringify } from "#shared/project.ts";
 import { MAX_PC_ROLLS, type CharacterPatch, type DdbSyncPatch, type PcStatsPatch } from "#shared/protocol.ts";
-import { rekeySync } from "#shared/rules/pcSync.ts";
+import { recordOver, rekeySync, sameRecord, type RecordsBefore, type SheetSaved } from "#shared/rules/pcSync.ts";
 import { applyPcStatsPatch, EMPTY_PC_STATS, pcDerived, pcRollFits, type PcNumber } from "#shared/rules/pcStats.ts";
 import { fullWords } from "../../lib/fullWords.ts";
 import type { OpAnswer, OpRefusal } from "../../state/types.ts";
@@ -98,7 +98,7 @@ export function withAllBonus(stats: PcStats, field: "allSaves" | "allChecks", va
 const PARTS = ["abilities", "saves", "skills", "adjust", "defenses", "rolls", "jack", "alert", "spellAbility", "critOn", "evasion"] as const satisfies readonly (keyof PcStats)[];
 
 /** The parts of `draft` that differ from `base`, each whole, and null for an optional one the draft took away. */
-export function statsPatch(base: PcStats, draft: PcStats): PcStatsPatch {
+export function statsPatch(base: Partial<PcStats>, draft: PcStats): PcStatsPatch {
   const patch: Record<string, unknown> = {};
   for (const part of PARTS) {
     if (stableStringify(base[part]) === stableStringify(draft[part])) continue;
@@ -187,6 +187,13 @@ function storedAs(opened: readonly PcRoll[], draft: readonly PcRoll[], live: rea
 }
 
 /**
+ * The sync record a Save brings (flow.ts sheetRecord): the one of its own
+ * D&D Beyond read, or null with none, the records it was made from, and
+ * what the Save sets beside the block.
+ */
+export type SheetRecord = { mine: DdbSyncPatch | null; made: RecordsBefore } & Pick<SheetSaved, "beside" | "resources">;
+
+/**
  * The one `character.update` a Save sends (7.2): the parts that differ from
  * the block the editor opened with, so a part another device changed
  * meanwhile is kept unless this draft changed it too, and the level when it
@@ -195,11 +202,13 @@ function storedAs(opened: readonly PcRoll[], draft: readonly PcRoll[], live: rea
  * changes on it (mergeRolls, mergeKeys, mergeSaves). Such a part goes even
  * when that leaves it as it is, so a Save that counts on a roll or a value
  * being there or gone is refused when that changes on its way (flow.ts
- * saveExpect). A D&D Beyond fill's `record` goes along, naming each roll by the id it is
- * stored under. A character without a block always gets one, the empty
- * block if nothing was typed. Null when there is nothing to send.
+ * saveExpect). A D&D Beyond fill's record goes along, over the one there now
+ * (pcSync.ts recordOver) and naming each roll by the id it is stored under,
+ * unless that leaves the record there as it is. A character without a block
+ * always gets one, the empty block if nothing was typed. Null when there is
+ * nothing to send.
  */
-export function savePatch(opened: PcDraft, had: boolean, draft: PcDraft, live?: Pick<Character, "stats">, record: DdbSyncPatch | null = null): CharacterPatch | null {
+export function savePatch(opened: PcDraft, had: boolean, draft: PcDraft, live?: Pick<Character, "stats" | "level" | "ddbSync">, record?: SheetRecord): CharacterPatch | null {
   const patch: CharacterPatch = {};
   const stats = statsPatch(opened.stats, draft.stats);
   const now = live?.stats ?? (EMPTY_PC_STATS as PcStats);
@@ -208,10 +217,27 @@ export function savePatch(opened: PcDraft, had: boolean, draft: PcDraft, live?: 
     if (stats.saves) stats.saves = mergeSaves(opened.stats.saves, draft.stats.saves, now.saves);
     if (stats.rolls) stats.rolls = mergeRolls(opened.stats.rolls, draft.stats.rolls, now.rolls);
   }
-  if (record) patch.ddbSync = rekeySync(record, storedAs(opened.stats.rolls, draft.stats.rolls, now.rolls));
+  if (record?.mine) {
+    const mine = rekeySync(record.mine, storedAs(opened.stats.rolls, draft.stats.rolls, now.rolls));
+    const over = recordOver({ ...opened, records: record.made }, { ...draft, beside: record.beside, resources: record.resources }, mine, live?.ddbSync);
+    if (!sameRecord(over, live?.ddbSync)) patch.ddbSync = over;
+  }
   if (!had || Object.keys(stats).length > 0) patch.stats = stats;
   if (opened.level !== draft.level) patch.level = draft.level ?? null;
-  return Object.keys(patch).length > 0 ? patch : null;
+  if (Object.keys(patch).length === 0) return null;
+  return had && live && !live.stats ? wholePatch(draft, live, record) : patch;
+}
+
+/**
+ * A Save over a block that was removed since its editor opened: the changes
+ * alone would leave an empty block with only them in it, so the draft goes
+ * whole, with its level and the record that tells its values apart. That is
+ * the one the editor opened with where no fill made another, with its time,
+ * since nothing was read since.
+ */
+function wholePatch(draft: PcDraft, live: Pick<Character, "level">, record: SheetRecord | undefined): CharacterPatch {
+  const own = record?.mine ?? record?.made.block;
+  return { stats: statsPatch({}, draft.stats), ...(draft.level !== undefined && draft.level !== live.level ? { level: draft.level } : {}), ...(own ? { ddbSync: own } : {}) };
 }
 
 /** Whether the draft holds anything not yet saved, for the question on close. An untouched empty block is nothing to lose. */

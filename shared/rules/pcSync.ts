@@ -1143,6 +1143,127 @@ export function sameRecord(a: Omit<DdbSync, "at"> & { at?: string }, b: (Omit<Dd
 }
 
 /**
+ * The records a Save's own was made from, by part. A read is reviewed over
+ * the sheet as it opened, so the block's part starts from the record the
+ * sheet opened with. The fields beside the block and the class resources are
+ * reviewed live, so theirs start from the record the character had by then.
+ */
+export type RecordsBefore = { block?: DdbSyncPatch; beside?: DdbSyncPatch; resources?: DdbSyncPatch };
+
+/** The block and the level a sheet opened with, or the ones its Save leaves. */
+type SheetValues = { stats: PcStats; level: number | undefined };
+
+/**
+ * What a Save changes: its sheet, the fields beside the block it sets, and
+ * each class resource it adds, changes or takes away by its id, with the
+ * hash of what it holds then (resourceSync.ts resourceHash), or null for none.
+ */
+export type SheetSaved = SheetValues & { beside: SyncResult["also"]; resources: ReadonlyMap<string, string | null> };
+
+/** Two values of one record entry. None read is not the same as read as none, which is null. */
+function sameEntry(a: unknown, b: unknown): boolean {
+  return (a === undefined) === (b === undefined) && same(a, b);
+}
+
+/** What a Save does to the value an entry is about: leaves it, sets one of the player's own, or sets the one its own read gave. */
+type SaveSets = "no" | "own" | "read";
+
+/**
+ * One entry of the record: whoever changed it since `was` has it, and where
+ * both did, the Save if it sets the value on the sheet. One it set from its
+ * own read counts as changed, though that read gave what the one before did,
+ * since the sheet then holds what that read gave.
+ */
+function entryOver<T>(was: T, mine: T, theirs: T, sets: SaveSets): T {
+  if (sets !== "read" && sameEntry(mine, was)) return theirs;
+  return sets !== "no" || sameEntry(theirs, was) ? mine : theirs;
+}
+
+/** A part of the base: entry by entry where it holds several and both records have it, else whole, since a part cannot say which of its values were read. */
+function basePartOver<K extends keyof DdbBase>(part: K, was: DdbBase | undefined, mine: DdbBase, theirs: DdbBase, sets: (key: FieldKey) => SaveSets): DdbBase[K] {
+  const units = UNITS.filter((u) => u.key.startsWith(`${part}.`));
+  if (units.length === 0 || mine[part] === undefined || theirs[part] === undefined) {
+    const any = (units.length === 0 ? [part as FieldKey] : units.map((u) => u.key)).map(sets);
+    return entryOver(was?.[part], mine[part], theirs[part], any.includes("read") ? "read" : any.includes("own") ? "own" : "no");
+  }
+  const over = units.reduce((stats, u) => u.put(stats, entryOver(was ? u.base(was) : undefined, u.base(mine), u.base(theirs), sets(u.key))), { ...EMPTY_PC_STATS, [part]: theirs[part] } as PcStats);
+  return over[part as keyof PcStats] as DdbBase[K];
+}
+
+type SyncEntries = NonNullable<DdbSyncPatch["rolls"]>;
+
+/** The rolls' entries or the class resources', by the hash of each one's id. `set` holds the ids the Save changes, each with the hash of its content then. */
+function entriesOver(was: SyncEntries | undefined, mine: SyncEntries | undefined, theirs: SyncEntries | undefined, set: ReadonlyMap<string, string | null>): SyncEntries {
+  const out: SyncEntries = {};
+  const byHash = new Map([...set].map(([id, content]) => [hash12(id), content]));
+  for (const id of new Set([...Object.keys(theirs ?? {}), ...Object.keys(mine ?? {})])) {
+    const sets = !byHash.has(id) ? "no" : mine?.[id] && byHash.get(id) === mine[id].h ? "read" : "own";
+    const entry = entryOver(was?.[id], mine?.[id], theirs?.[id], sets);
+    if (entry) out[id] = entry;
+  }
+  return out;
+}
+
+/** The rolls a Save adds, changes or takes away, told apart as its patch tells them (client pcstats draft.ts mergeRolls). */
+function rollsSet(opened: readonly PcRoll[], draft: readonly PcRoll[]): Map<string, string | null> {
+  const [was, now] = [opened, draft].map((rolls) => new Map(rolls.map((r) => [r.id, r]))) as [Map<string, PcRoll>, Map<string, PcRoll>];
+  const ids = [...was.keys(), ...now.keys()].filter((id) => !same(was.get(id), now.get(id)));
+  return new Map(ids.map((id) => [id, now.has(id) ? rollHash(now.get(id)!) : null]));
+}
+
+/**
+ * The record a sheet's Save leaves over the one the room has by then
+ * (docs/design/design-v1-one-roll-once.md 4): its own (`mine`) where nobody
+ * re-synced since, or where the room holds none any more. Otherwise the two
+ * are merged from the records `mine` was made from, entry by entry, so each
+ * value keeps the read it came from and the next re-sync still tells whose
+ * it is. What the Save changes is told from `opened` and `draft`, as its
+ * patch tells it, never from the merged block, which holds the other's
+ * changes too.
+ *
+ * Records of two D&D Beyond characters never mix: whoever linked the other
+ * one has the whole record, and the Save where both did. A merged record
+ * too large to save leaves the room's.
+ */
+export function recordOver(opened: SheetValues & { records: RecordsBefore }, draft: SheetSaved, mine: DdbSyncPatch, theirs: DdbSyncPatch | undefined): DdbSyncPatch {
+  const { block, beside, resources } = opened.records;
+  if (theirs === undefined || [block, beside, resources].every((before) => sameRecord(theirs, before))) return mine;
+  if (mine.from !== theirs.from) return mine.from === block?.from ? theirs : mine;
+
+  // A record of another character says nothing about these entries: both sides linked this one since.
+  const before = (record: DdbSyncPatch | undefined) => (record?.from === mine.from ? record : undefined);
+  const [blockWas, besideWas, resourcesWas] = [before(block), before(beside), before(resources)];
+  const sets = (key: FieldKey): SaveSets => {
+    const unit = UNIT_BY_KEY.get(key);
+    if (unit) {
+      const now = unit.now(draft.stats);
+      return same(unit.now(opened.stats), now) ? "no" : sameEntry(now, unit.base(mine.base)) ? "read" : "own";
+    }
+    const field = key as ActorField;
+    const now = field === "level" ? (draft.beside.level ?? (opened.level !== draft.level ? draft.level : undefined)) : draft.beside[field];
+    if (now === undefined) return "no";
+    return mine.base[field] !== undefined && sameActorValue(field, now, mine.base[field]) ? "read" : "own";
+  };
+  const base: DdbBase = {};
+  for (const part of new Set([...Object.keys(theirs.base), ...Object.keys(mine.base)]) as Set<keyof DdbBase>) {
+    const was = (BESIDE as readonly string[]).includes(part) ? besideWas : blockWas;
+    const value = basePartOver(part, was?.base, mine.base, theirs.base, sets);
+    if (value !== undefined) Object.assign(base, { [part]: value });
+  }
+  const rolls = entriesOver(blockWas?.rolls, mine.rolls, theirs.rolls, rollsSet(opened.stats.rolls, draft.stats.rolls));
+  const res = entriesOver(resourcesWas?.res, mine.res, theirs.res, draft.resources);
+
+  // A marker is there or not, so the two sides never differ over one both changed. An entry of the same key says more than its marker.
+  const linked = new Set([...Object.values(rolls), ...Object.values(res)].map((entry) => entry.k));
+  const was = (k: string) => ((k.startsWith("r:") ? resourcesWas : blockWas)?.gone ?? []).includes(k);
+  const [here, there] = [mine.gone ?? [], theirs.gone ?? []];
+  const gone = [...there.filter((k) => here.includes(k) || !was(k)), ...here.filter((k) => !there.includes(k) && !was(k))].filter((k) => !linked.has(k)).slice(-MAX_PC_ROLLS);
+
+  const merged: DdbSyncPatch = { ...(mine.from !== undefined ? { from: mine.from } : {}), base, rolls, ...(Object.keys(res).length > 0 ? { res } : {}), ...(gone.length > 0 ? { gone } : {}) };
+  return recordFits(merged) ? merged : theirs;
+}
+
+/**
  * Whether a review's result leaves the block, the level, the fields beside
  * it and the record as they are, so the review says it has nothing new
  * (3.3). A weapon's range refreshed from D&D Beyond is not news here, though

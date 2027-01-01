@@ -40,12 +40,15 @@ export function openPcStats(scope: RoomScope, characterId: string, options: PcSt
  * The character an editor opens on. A Save of its block still on its way
  * shows on this page already, and its new rolls can yet take other ids, as
  * when someone else's equal ones land first (draft.ts mergeRolls). An editor
- * opened on them could not remove one, so it waits for the answer: null.
+ * opened on them could not remove one, so it waits for the answer: null. So
+ * it does for a Save of the sync record alone, since an editor's own record
+ * is merged from the one it opened on, which has to be one the room had
+ * (pcSync.ts recordOver).
  * With no connection no answer comes, so it opens on the room's own copy,
  * without that Save (`unsent`).
  */
 export function openingOn(s: Pick<RoomView, "view" | "confirmed" | "pending" | "connection">, characterId: string): { character: Pick<Character, "stats" | "level" | "ddbSync"> | undefined; unsent: boolean } | null {
-  const waits = s.pending.some(({ op }) => op.t === "character.update" && op.characterId === characterId && op.patch.stats !== undefined);
+  const waits = s.pending.some(({ op }) => op.t === "character.update" && op.characterId === characterId && (op.patch.stats !== undefined || op.patch.ddbSync !== undefined));
   if (!waits) return { character: s.view?.characters[characterId], unsent: false };
   return s.connection === "open" ? null : { character: s.confirmed?.characters[characterId], unsent: true };
 }

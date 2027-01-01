@@ -47,7 +47,7 @@ import {
   type TotalKey,
 } from "./draft.ts";
 import { alsoAny, alsoLines, alsoPatch, readLine, type AlsoKey, type AlsoSet } from "./fill.ts";
-import { changedMeanwhile, editorHelpCharacter, editorSyncPlan, editorSyncUse, onlyGoneDropped, openFlow, resourcesSave, resourcesUnsaved, saveExpect, stepFlow, type FlowEvent, type FlowState, type Review } from "./flow.ts";
+import { changedMeanwhile, editorHelpCharacter, editorSyncPlan, editorSyncUse, onlyGoneDropped, openFlow, resourcesSave, resourcesUnsaved, saveExpect, sheetRecord, stepFlow, type FlowEvent, type FlowState, type Review } from "./flow.ts";
 import { DDB_LINK_ERROR, ddbCharacterId, ddbCharacterUrl } from "#core/rules/dnd5e/ddbLink.ts";
 import { getDdbFill, importErrorText, readPastedJson } from "./ddb.ts";
 import { pcPasteWarnings, statsFromBlock } from "./fromBlock.ts";
@@ -245,9 +245,10 @@ function BlockEditor(props: { characterId: string; start?: PcStatsStart; on: Non
     const seen = store.getState().view?.characters[props.characterId];
     const live = again ? roomsCopy() : seen;
     const held = state.resources;
+    const brought = sheetRecord(state, opened, live);
     // A D&D Beyond fill's record goes with the block it describes (docs/design/design-v1-resync.md 1.1), and its class resources with both, expecting the list they were planned from (docs/design/design-v1-ddb-resources.md 6.2 d).
     const rest: CharacterPatch = {
-      ...(savePatch(opened.draft, opened.had, state.draft, live, state.record) ?? {}),
+      ...(savePatch(opened.draft, opened.had, state.draft, live, brought) ?? {}),
       // The new HP is worked out from the HP seen, with a change of this page still on its way.
       ...(seen ? alsoPatch(state.also, seen) : {}),
     };
@@ -257,7 +258,7 @@ function BlockEditor(props: { characterId: string; start?: PcStatsStart; on: Non
       send({ t: "saved", answer: "taken" });
       return;
     }
-    const expect = saveExpect(patch, live, planned);
+    const expect = saveExpect(patch, live, planned, brought.mine !== null);
     const who = name.current;
     const onAnswer = (answer: OpAnswer, refused?: OpRefusal) => {
       // The store tells an answer once its copy of the room holds what changed.
@@ -453,7 +454,7 @@ function BlockEditor(props: { characterId: string; start?: PcStatsStart; on: Non
       }
       if (recordBig) return;
       setResourcesStale(false);
-      send({ t: "use", sync: editorSyncUse(result, opened, saved, { fill: review.fill, ticks: ticks ?? new Set() }, review.only ? { pending: flow.record } : undefined) });
+      send({ t: "use", sync: editorSyncUse(result, opened, saved, { fill: review.fill, ticks: ticks ?? new Set() }, review.only ? { pending: flow.record, made: flow.made } : undefined) });
     };
     return (
       <Dialog

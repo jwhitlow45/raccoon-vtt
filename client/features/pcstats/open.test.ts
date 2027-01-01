@@ -56,6 +56,7 @@ describe("what an editor opens on", () => {
 
   test("with one, nothing until the answer, and with no connection the room's copy, without that Save", () => {
     assert.equal(openingOn(room("open", "bree"), "bree"), null);
+    assert.equal(openingOn(room("open", "bree", { ddbSync: { base: {}, rolls: {} } }), "bree"), null, "nor with one of the sync record alone");
     assert.deepEqual(openingOn(room("offline", "bree"), "bree"), { character: before, unsent: true });
   });
 });

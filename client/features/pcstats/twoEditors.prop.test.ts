@@ -16,9 +16,9 @@ import { UndoTable } from "#server/rooms/undoTesting.ts";
 import { replayPending } from "../../state/store.ts";
 import type { RoomView } from "../../state/types.ts";
 import { ddbSheet } from "./ddbTesting.ts";
-import { newRoll, openDraft, savePatch, type PcDraft } from "./draft.ts";
+import { newRoll, openDraft, savePatch, type PcDraft, type SheetRecord } from "./draft.ts";
 import { alsoPatch } from "./fill.ts";
-import { changedMeanwhile, editorSyncPlan, editorSyncUse, openFlow, saveExpect, stepFlow, type FlowEvent, type FlowState } from "./flow.ts";
+import { changedMeanwhile, editorSyncPlan, editorSyncUse, openFlow, saveExpect, sheetRecord, stepFlow, type FlowEvent, type FlowState } from "./flow.ts";
 import { openingOn } from "./open.ts";
 
 /*
@@ -41,6 +41,9 @@ import { openingOn } from "./open.ts";
  *   under its own id or as an equal roll that was there already,
  * - every other roll is as it was, under its id and in its place,
  * - the sync record names each roll read here by the id it is stored under,
+ *   and still names every roll it named that is there,
+ * - over a block an Undo took away meanwhile, the editor's own rolls are
+ *   there as it had them, and no others,
  *
  * and every Save lands, with nothing told, whatever landed before it. An
  * Undo takes back the DM's newest Save alone, or nothing at all.
@@ -48,7 +51,7 @@ import { openingOn } from "./open.ts";
 
 type Out = { op: Extract<Op, { t: "character.update" }>; from: Editor };
 /** `read`: the sync record's entries of the rolls read from D&D Beyond here. */
-type Editor = { opened: { draft: PcDraft; had: boolean }; flow: FlowState; closed: boolean; read: DdbSyncPatch["rolls"] };
+type Editor = { opened: ReturnType<typeof openDraft>; flow: FlowState; closed: boolean; read: DdbSyncPatch["rolls"] };
 type Message = { room: RoomState; answer?: { out: Out; taken: boolean } };
 /** `room` is the room as last heard, and `pending` this device's Saves with no answer yet. */
 type Device = { viewer: Viewer; room: RoomState; pending: Out[]; online: boolean; inbox: Message[]; outbox: Out[]; editor: Editor | null };
@@ -71,8 +74,8 @@ const roll = (id: string, name: string): PcRoll => ({ ...newRoll("weapon", id), 
 const START: PcStats = { ...(structuredClone(EMPTY_PC_STATS) as PcStats), rolls: [roll("a", "Longsword"), roll("b", "Dagger"), roll("c", "Longbow")] };
 /** What a roll holds, whatever its id. */
 const held = ({ id: _id, ...r }: PcRoll): string => JSON.stringify(r);
-/** The record a Save sends for the rolls its editor read from D&D Beyond, null with none read. */
-const recordOf = (e: Editor): DdbSyncPatch | null => (Object.keys(e.read).length > 0 ? { base: {}, rolls: e.read } : null);
+/** The record a Save brings for the rolls its editor read from D&D Beyond, over the one it opened with, null with none read. */
+const recordOf = (e: Editor): DdbSyncPatch | null => (Object.keys(e.read).length > 0 ? { base: {}, rolls: { ...e.opened.ddbSync?.rolls, ...e.read } } : null);
 const rollsOf = (state: RoomState): PcRoll[] => state.characters.bree!.stats?.rolls ?? [];
 /** What a device shows: the room as last heard, with its own unanswered Saves on top. */
 const seen = (d: { viewer: Viewer; room: RoomState; pending: readonly { op: Extract<Op, { t: "character.update" }> }[]; online: boolean }): Pick<RoomView, "view" | "confirmed" | "pending" | "connection"> => {
@@ -102,12 +105,13 @@ function run(steps: readonly Step[], had: boolean, reached: Record<string, numbe
   /** PcStatsEditor.tsx sendSave, for a Save of the block alone. */
   const send = (d: Device, e: Editor, again?: true) => {
     const live = (again ? d.room : seen(d).view!).characters.bree;
-    const patch = savePatch(e.opened.draft, e.opened.had, e.flow.draft, live, recordOf(e)) ?? {};
+    const mine = recordOf(e);
+    const patch = savePatch(e.opened.draft, e.opened.had, e.flow.draft, live, { ...sheetRecord(e.flow, e.opened, live), mine }) ?? {};
     if (Object.keys(patch).length === 0) {
       assert.deepEqual(e.flow.draft.stats.rolls, e.opened.draft.stats.rolls, "only a Save with no roll touched sends nothing");
       return tell(d, e, { t: "saved", answer: "taken" });
     }
-    const expect = saveExpect(patch, live, undefined);
+    const expect = saveExpect(patch, live, undefined, mine !== null);
     const out: Out = { from: e, op: { t: "character.update", characterId: "bree", patch, ...(expect ? { expect } : {}) } };
     d.outbox.push(out);
     d.pending.push(out);
@@ -149,6 +153,7 @@ function run(steps: readonly Step[], had: boolean, reached: Record<string, numbe
     assert.ok(opSchema.safeParse(out.op).success, JSON.stringify(out.op));
     const allowed = canApply(out.op, d.viewer, table.state, { canUseAsset: () => true });
     if (allowed.ok) {
+      const was = table.state.characters.bree!;
       const before = rollsOf(table.state);
       const steps = table.stacks.depth(DM.memberId, "setup").undo;
       assert.equal(table.play(d.viewer, out.op), "ok");
@@ -156,7 +161,7 @@ function run(steps: readonly Step[], had: boolean, reached: Record<string, numbe
       for (const r of after) stored.add(r.id);
       // An empty block saved over someone else's changes nothing, and leaves no step to undo.
       if (table.stacks.depth(DM.memberId, "setup").undo > steps) saves.push({ before, after, seq: table.seq });
-      landed(out.from, before, after);
+      landed(out.from, was, after);
     } else {
       assert.equal(allowed.message, CHARACTER_CHANGED);
       reached.crossed!++;
@@ -181,7 +186,15 @@ function run(steps: readonly Step[], had: boolean, reached: Record<string, numbe
     }
     for (const to of devices) to.inbox.push({ room: table.state });
   };
-  const landed = (e: Editor, before: readonly PcRoll[], after: readonly PcRoll[]) => {
+  const landed = (e: Editor, { stats, ddbSync }: Character, after: readonly PcRoll[]) => {
+    if (e.opened.had && !stats) {
+      reached.restored!++;
+      assert.deepEqual(after, e.flow.draft.stats.rolls, "the whole draft, over a block that is gone");
+      const own = recordOf(e) ?? e.opened.ddbSync;
+      assert.deepEqual(table.state.characters.bree!.ddbSync?.rolls, own?.rolls, "with the record that names its rolls");
+      return;
+    }
+    const before = stats?.rolls ?? [];
     const [was, mine, there, now] = [e.opened.draft.stats.rolls, e.flow.draft.stats.rolls, before, after].map((list) => new Map(list.map((r) => [r.id, r]))) as [Map<string, PcRoll>, Map<string, PcRoll>, Map<string, PcRoll>, Map<string, PcRoll>];
     for (const r of was.values()) assert.ok(stored.has(r.id), `opened on ${r.name} under an id the room never held`);
     const changed = (id: string) => mine.has(id) && JSON.stringify(mine.get(id)) !== JSON.stringify(was.get(id));
@@ -220,12 +233,18 @@ function run(steps: readonly Step[], had: boolean, reached: Record<string, numbe
       const kept = before.filter((r) => now.has(r.id)).map((r) => r.id);
       assert.deepEqual(after.slice(0, kept.length).map((r) => r.id), kept, "in the room's order, with what is new here after");
     }
-    const record = recordOf(e);
-    if (!record) return;
-    const names = (list: Iterable<PcRoll>, entries: DdbSyncPatch["rolls"]) => [...list].filter((r) => entries[hash12(r.id)]).map(held).sort();
-    const room = table.state.characters.bree!.ddbSync!.rolls;
-    assert.deepEqual(names(after, room), names(mine.values(), record.rolls), "the record names each roll read here as it is stored");
-    if (added.some((r) => record.rolls[hash12(r.id)] && !now.has(r.id))) reached.renamed!++;
+    const entries = table.state.characters.bree!.ddbSync?.rolls ?? {};
+    const named = (r: PcRoll) => entries[hash12(r.id)] !== undefined;
+    for (const r of after) if (there.has(r.id) && ddbSync?.rolls[hash12(r.id)]) assert.ok(named(r), `${r.name}, read by anyone, is still named`);
+    for (const r of mine.values()) {
+      if (!e.read[hash12(r.id)]) continue;
+      if (now.has(r.id)) assert.ok(named(r), `${r.name}, read here, is named`);
+      else if (added.includes(r)) {
+        reached.renamed!++;
+        assert.ok(after.some((a) => held(a) === held(r) && named(a)), `${r.name}, read here, is named by the id it is stored under`);
+      }
+    }
+    if (recordOf(e) && Object.keys(ddbSync?.rolls ?? {}).some((id) => !recordOf(e)!.rolls[id])) reached.recordsMerged!++;
   };
   /** The device's oldest message: the view, then the answer, as the store tells it (state/store.ts tell). */
   const hear = (d: Device) => {
@@ -264,7 +283,7 @@ function run(steps: readonly Step[], had: boolean, reached: Record<string, numbe
 
 describe("three editors on one stat block", () => {
   test("no roll goes that nobody took away, whatever order their Saves land in", () => {
-    const reached = { crossed: 0, removed: 0, keptAdded: 0, putBack: 0, staysGone: 0, againClosed: 0, waited: 0, unsent: 0, equalJoined: 0, equalLeft: 0, renamed: 0, undone: 0, undoGaveBack: 0, undoRefused: 0 };
+    const reached = { crossed: 0, removed: 0, keptAdded: 0, putBack: 0, staysGone: 0, againClosed: 0, waited: 0, unsent: 0, equalJoined: 0, equalLeft: 0, renamed: 0, recordsMerged: 0, restored: 0, undone: 0, undoGaveBack: 0, undoRefused: 0 };
     holds(
       fc.property(fc.array(step, { minLength: 40, maxLength: 120, size: "max" }), fc.boolean(), (steps, had) => run(steps, had, reached)),
       400,
@@ -347,13 +366,21 @@ describe("two editors whose Saves cross", () => {
  * - once it knows what D&D Beyond last gave, no number someone typed is
  *   replaced, and none that the editor's last review left as it is.
  *
- * The first one holds until two reads cross. A Save with a read of its own
- * goes out or lands after someone else's import or re-sync since its editor
+ * Both hold when two reads cross too: a Save with a read of its own goes
+ * out or lands after someone else's import or re-sync since its editor
  * opened, or it brings back a number the record already has while another
- * editor holds a read. The record and the numbers then come from reads of
- * two ages, and a number of the one that the other does not know reads as
- * the player's. It stays as it is until someone takes D&D Beyond's, so the
- * second one holds all the same.
+ * editor holds a read. The numbers then come from reads of two ages, and the
+ * record the Save leaves has each one's own (pcSync.ts recordOver).
+ *
+ * Two things escape the first one, where three reads or two Saves cross. The
+ * number then stays as it is until someone takes D&D Beyond's:
+ *
+ * - `broughtBack`: a Save puts back the number the record has, of which the
+ *   record shows no trace, while another's editor holds a newer read that
+ *   leaves that field as it is. So does a maximum HP that a Save found there
+ *   already, and so never sent, when it changes on the way.
+ * - `overtaken`: a page whose own Save is about to go again shows that
+ *   Save's record over the room's until it has.
  *
  * The numbers are a score and a weapon in the block, and AC and maximum HP
  * beside it, which are typed on the character and not in the editor. One
@@ -372,8 +399,8 @@ type Order =
 type Start = "no block" | "typed" | "synced";
 /** The numbers a review left as they are by a tick, and how many reads had been saved by then. */
 type Left = { numbers: ReadonlySet<string>; reads: number };
-/** An editor. `read`: it has used a D&D Beyond read. `reads`: how many had been saved where it opened. */
-type Sitting = { opened: ReturnType<typeof openDraft>; flow: FlowState; read: boolean; reads: number; left: Left };
+/** An editor. `read`: it has used a D&D Beyond read, and `over` is the character as it was then. `reads`: how many had been saved where it opened. */
+type Sitting = { opened: ReturnType<typeof openDraft>; flow: FlowState; read: boolean; over?: Character; reads: number; left: Left };
 type Sent = { op: Extract<Op, { t: "character.update" }>; from: Sitting };
 type Person = { viewer: Viewer; room: RoomState; reads: number; pending: Sent[]; online: boolean; editor: Sitting | null };
 
@@ -393,14 +420,16 @@ const BLANK = EMPTY_PC_STATS.abilities.dex;
 const sword = (id: string, n: number): PcRoll => ({ ...newRoll("weapon", id), name: "Longsword", dice: [{ formula: `1d6+${n}`, mod: true, type: "slashing" }] });
 /** The number a line of a review is about, by its field. */
 const numberOf = (i: SyncPlan["items"][number] | SyncPlan["also"][number]): string => (i.type === "roll" ? `sword ${swordNumber(i.mine)}` : i.type === "resource" ? i.id : `${i.key} ${String(i.now)}`);
+/** The same number on a character, and what a sync record says D&D Beyond last gave for it. */
+const numberIn = (who: { stats?: PcStats; actor?: Character["actor"] }, of: Name): unknown => (of === "dex" ? who.stats?.abilities.dex : of === "sword" ? swordNumber(who.stats?.rolls[0]) : of === "ac" ? who.actor?.ac : who.actor?.hp.max);
+const givenIn = (record: DdbSyncPatch | undefined, of: Name): unknown => (of === "dex" ? record?.base.abilities?.dex : of === "sword" ? Object.values(record?.rolls ?? {})[0]?.h : record?.base[of]);
 const swordNumber = (r: PcRoll | undefined): number | undefined => (r ? Number(r.dice[0]!.formula.slice(4)) : undefined);
 
 function inOrder(orders: readonly Order[], start: Start, reached: Record<string, number>): void {
   let ids = 0;
   let removed = false;
-  /** The reads saved so far, and whether two of them crossed. */
+  /** The reads saved so far. */
   let reads = 0;
-  let crossed = false;
   const newId = () => `r${++ids}`;
   const last: Record<Name, number> = { dex: 12, sword: 12, ac: 12, hpMax: 12 };
   const sheet = { ...last };
@@ -439,6 +468,22 @@ function inOrder(orders: readonly Order[], start: Start, reached: Record<string,
     return allowed;
   };
 
+  /** The numbers a Save put back to what the record has, which another's newer read leaves as they are, at its next review or its Save. */
+  const broughtBack = new Set<string>();
+  const marks = ({ opened, flow, over }: Sitting, now: Character, lands?: Sent["op"]) => {
+    const brought = sheetRecord(flow, opened, now);
+    // A maximum the Save found there already, and so never sent, changed on its way.
+    if (lands && !lands.patch.actor?.hp && ![undefined, now.actor.hp.max].includes(brought.beside.hpMax)) broughtBack.add(`hpMax ${now.actor.hp.max}`);
+    for (const of of Object.keys(MOST) as Name[]) {
+      const block = of === "dex" || of === "sword";
+      const [was, before] = [block ? opened.draft : over!, block ? brought.made.block : brought.made.beside];
+      const sets = block ? numberIn(flow.draft, of) !== numberIn(was, of) : brought.beside[of] !== undefined;
+      const [old, mine, theirs] = [before, brought.mine ?? undefined, now.ddbSync].map((r) => givenIn(r, of));
+      if (sets || mine === old || theirs !== old || numberIn(now, of) === numberIn(was, of)) continue;
+      broughtBack.add(`${of === "sword" ? of : block ? "abilities.dex" : of} ${String(numberIn(now, of))}`);
+      reached.broughtBack!++;
+    }
+  };
   /** Every number a tick has left as it is, which is the player's own from then on. */
   const left = new Set<string>();
   const leaves = (plan: SyncPlan, ticks: ReadonlySet<string>): Set<string> => {
@@ -446,8 +491,11 @@ function inOrder(orders: readonly Order[], start: Start, reached: Record<string,
     for (const n of out) left.add(n);
     return out;
   };
-  /** `knows`: what this review can tell a typed number by, for the block and for the fields beside it. `stays`: the numbers the last review of the same editor left. */
-  const agrees = (plan: SyncPlan, knows: { block: boolean; beside: boolean }, stays: ReadonlySet<string> = new Set()) => {
+  /**
+   * `knows`: what this review can tell a typed number by, for the block and for the fields beside it. `stays`: the numbers the last review
+   * of the same editor left. `overtaken`: the page still shows a Save of its own that the room will not take as it is.
+   */
+  const agrees = (plan: SyncPlan, knows: { block: boolean; beside: boolean }, stays: ReadonlySet<string> = new Set(), overtaken = false) => {
     for (const i of [...plan.items, ...plan.also]) {
       if (!stays.has(numberOf(i))) continue;
       reached.stays!++;
@@ -458,7 +506,7 @@ function inOrder(orders: readonly Order[], start: Start, reached: Record<string,
       const now = i.type === "roll" ? swordNumber(i.mine) : i.now;
       const says = `${i.type === "roll" ? `the Longsword (${i.case})` : i.key} at ${String(now)}`;
       if (i.section === "kept") {
-        if (crossed) continue;
+        if (overtaken || broughtBack.has(numberOf(i))) continue;
         reached.kept!++;
         assert.ok(i.type === "roll" && i.case === "deleted" ? removed : typed(now) || left.has(numberOf(i)) || (i.type === "field" && now === BLANK), `${says} is called the player's own, and nobody typed or removed it`);
       } else if (i.section === "changes" && knows.block) {
@@ -478,9 +526,7 @@ function inOrder(orders: readonly Order[], start: Start, reached: Record<string,
 
   const readsSeen = (p: Person) => p.reads + p.pending.filter((sent) => sent.from.read).length;
   const crosses = (e: Sitting, now: number) => {
-    if (crossed || !e.read || e.reads === now) return;
-    crossed = true;
-    reached.crossed!++;
+    if (e.read && e.reads !== now) reached.crossed!++;
   };
   const tell = (p: Person, e: Sitting, event: FlowEvent) => {
     const { state, effects } = stepFlow(e.flow, event);
@@ -492,9 +538,10 @@ function inOrder(orders: readonly Order[], start: Start, reached: Record<string,
   const send = (p: Person, e: Sitting, again?: true) => {
     const shown = seen(p).view!.characters.bree as Character;
     const live = again ? p.room.characters.bree! : shown;
-    const patch = { ...savePatch(e.opened.draft, e.opened.had, e.flow.draft, live, e.flow.record), ...alsoPatch(e.flow.also, shown) };
+    const brought = sheetRecord(e.flow, e.opened, live);
+    const patch = { ...savePatch(e.opened.draft, e.opened.had, e.flow.draft, live, brought), ...alsoPatch(e.flow.also, shown) };
     if (Object.keys(patch).length === 0) return tell(p, e, { t: "saved", answer: "taken" });
-    const expect = saveExpect(patch, live, undefined);
+    const expect = saveExpect(patch, live, undefined, brought.mine !== null);
     crosses(e, readsSeen(p));
     p.pending.push({ from: e, op: { t: "character.update", characterId: "bree", patch, ...(expect ? { expect } : {}) } });
   };
@@ -536,6 +583,7 @@ function inOrder(orders: readonly Order[], start: Start, reached: Record<string,
       const sent = p.online ? p.pending.shift() : undefined;
       if (!sent) return;
       crosses(sent.from, reads);
+      if (sent.from.read) marks(sent.from, table.state.characters.bree!, sent.op);
       if (play(p.viewer, sent.op, sent.from.read).ok) return tell(p, sent.from, { t: "saved", answer: "taken" });
       reached.again!++;
       assert.equal(changedMeanwhile(sent.op.expect, p.room.characters.bree), "again");
@@ -548,7 +596,8 @@ function inOrder(orders: readonly Order[], start: Start, reached: Record<string,
       const who = seen(p).view!.characters.bree as Character;
       const read = fill();
       const plan = editorSyncPlan(read, e.flow, e.opened, who, newId);
-      agrees(plan, { block: e.read || e.opened.ddbSync !== undefined, beside: e.read || who.ddbSync !== undefined }, e.left.reads === readsSeen(p) ? e.left.numbers : undefined);
+      for (const s of [...p.pending.map((sent) => sent.from), e]) if (s.read) marks(s, p.room.characters.bree!);
+      agrees(plan, { block: e.read || e.opened.ddbSync !== undefined, beside: e.read || who.ddbSync !== undefined }, e.left.reads === readsSeen(p) ? e.left.numbers : undefined, p.pending.some((sent) => changedMeanwhile(sent.op.expect, p.room.characters.bree) !== null));
       if (e.read) reached.readAgain!++;
       const ticks = ticksOf(plan, s.ticks);
       e.left = { numbers: leaves(plan, ticks), reads: readsSeen(p) };
@@ -557,6 +606,7 @@ function inOrder(orders: readonly Order[], start: Start, reached: Record<string,
       tell(p, e, { t: "read", fill: read, lines: [], ticks });
       tell(p, e, { t: "use", sync });
       e.read = true;
+      e.over = who;
       return;
     }
     if (s.t === "remove") removed = true;
@@ -590,7 +640,7 @@ function inOrder(orders: readonly Order[], start: Start, reached: Record<string,
 
 describe("imports, Saves, re-syncs and typing in any order", () => {
   test("a review calls a number the player's own only when someone typed it, and replaces none that someone typed", () => {
-    const reached = { kept: 0, stays: 0, changes: 0, beside: 0, readAgain: 0, unsent: 0, again: 0, crossed: 0 };
+    const reached = { kept: 0, stays: 0, changes: 0, beside: 0, readAgain: 0, unsent: 0, again: 0, crossed: 0, broughtBack: 0 };
     holds(
       fc.property(fc.array(order, { minLength: 4, maxLength: 40, size: "max" }), fc.constantFrom<Start>("no block", "typed", "synced"), (orders, start) => inOrder(orders, start, reached)),
       600,
@@ -616,10 +666,11 @@ describe("two people who read one D&D Beyond character into an empty stat block"
     const ticks = defaultTicks(plan);
     const result = syncResult(plan, ticks);
     const use = editorSyncUse(result, opened, seen, { fill, ticks });
-    const save = (viewer: Viewer, ...more: PcRoll[]) => saveOver(table, viewer, opened, { stats: { ...use.stats, rolls: [...use.stats.rolls, ...more] }, level: use.level }, use.record);
+    const brought: SheetRecord = { mine: use.record, made: use.made, beside: {}, resources: new Map() };
+    const save = (viewer: Viewer, ...more: PcRoll[]) => saveOver(table, viewer, opened, { stats: { ...use.stats, rolls: [...use.stats.rolls, ...more] }, level: use.level }, brought);
     return { plan, rolls: result.stats.rolls, save };
   };
-  const saveOver = (table: UndoTable, viewer: Viewer, opened: Editor["opened"], draft: PcDraft, record: DdbSyncPatch | null = null) => {
+  const saveOver = (table: UndoTable, viewer: Viewer, opened: Editor["opened"], draft: PcDraft, record?: SheetRecord) => {
     const live = table.state.characters.bree!;
     const patch = savePatch(opened.draft, opened.had, draft, live, record);
     assert.ok(patch, "a Save with something to send");

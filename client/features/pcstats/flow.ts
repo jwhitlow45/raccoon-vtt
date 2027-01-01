@@ -1,14 +1,14 @@
-import type { Character, DdbSync, PcStats } from "#shared/model.ts";
+import type { Character, ClassResource, DdbSync, PcStats } from "#shared/model.ts";
 import { expectHash, expectOf, type ExpectSubject } from "#shared/permissions.ts";
 import { stableStringify } from "#shared/project.ts";
-import { MAX_PC_ROLLS, type CharacterExpect, type CharacterPatch, type DdbSyncPatch, type ExpectPart } from "#shared/protocol.ts";
+import { EXPECT_PARTS, MAX_PC_ROLLS, type CharacterExpect, type CharacterPatch, type DdbSyncPatch, type ExpectPart } from "#shared/protocol.ts";
 import { resourcesAfter, type ResourceSent } from "#shared/rules/classResources.ts";
 import type { FillMerge, PcFill } from "#shared/rules/pcFill.ts";
 import { mergeFill } from "#shared/rules/pcFill.ts";
-import { BESIDE, planSync, rekeySync, sameRecord, type SyncPlan, type SyncResult } from "#shared/rules/pcSync.ts";
+import { BESIDE, planSync, rekeySync, sameRecord, writtenParts, type RecordsBefore, type SyncPlan, type SyncResult } from "#shared/rules/pcSync.ts";
 import { renamed } from "../../state/ids.ts";
-import { resourcePart, sameButLevels } from "#shared/rules/resourceSync.ts";
-import { draftDirty, type PcDraft } from "./draft.ts";
+import { resourceHash, resourcePart, sameButLevels } from "#shared/rules/resourceSync.ts";
+import { draftDirty, type PcDraft, type SheetRecord } from "./draft.ts";
 import { alsoSet, pendingCharacter, type AlsoKey, type AlsoLine, type AlsoSet } from "./fill.ts";
 
 /**
@@ -82,9 +82,9 @@ export type HeldResources = { fill: PcFill; ticks: ReadonlySet<string>; list?: R
  * fields beside it, and the record Save sends, null when both the saved
  * one and the one the editor opened on equal it. Either way it replaces
  * the record an earlier Use it made, so such a one drops that earlier
- * record. `over` is the saved one.
+ * record. `made` holds the ones it was worked out from.
  */
-export type SyncUse = { stats: PcStats; level: number | undefined; also: AlsoSet; record: DdbSyncPatch | null; over?: DdbSync | undefined; resources: HeldResources | null };
+export type SyncUse = { stats: PcStats; level: number | undefined; also: AlsoSet; record: DdbSyncPatch | null; made: RecordsBefore; resources: HeldResources | null };
 
 /**
  * The record that says what D&D Beyond last gave for the fields beside the
@@ -93,8 +93,9 @@ export type SyncUse = { stats: PcStats; level: number | undefined; also: AlsoSet
  * field that somebody's sync has read anew since that record was made. A sync
  * that changed the class resources alone says nothing of the AC.
  */
-function besideRecord({ record, over }: Pick<FlowState, "record" | "over">, saved: DdbSync | undefined): Pick<DdbSyncPatch, "base" | "from"> | null {
+function besideRecord({ record, made }: Pick<FlowState, "record" | "made">, saved: DdbSync | undefined): Pick<DdbSyncPatch, "base" | "from"> | null {
   if (!record || !saved) return record ?? saved ?? null;
+  const over = made?.beside;
   // Another character's sheet by now.
   if (saved.from !== over?.from) return saved;
   const base = { ...record.base };
@@ -116,7 +117,7 @@ function besideRecord({ record, over }: Pick<FlowState, "record" | "over">, save
  */
 export function editorSyncPlan(
   fill: PcFill,
-  state: Pick<FlowState, "draft" | "also" | "record" | "over">,
+  state: Pick<FlowState, "draft" | "also" | "record" | "made">,
   opened: { draft: PcDraft; had: boolean; ddbSync?: DdbSync },
   saved: Pick<Character, "name" | "actor" | "ddbSync" | "resources">,
   newId: () => string,
@@ -151,7 +152,7 @@ export function editorHelpCharacter(plan: SyncPlan, saved: Pick<Character, "acto
  * the record Save sends is the pending one with only this review's resource
  * part in it (6.2 c).
  */
-export function editorSyncUse(result: SyncResult, opened: { ddbSync?: DdbSync }, saved: ExpectSubject | undefined, read: { fill: PcFill; ticks: ReadonlySet<string> }, only?: { pending: DdbSyncPatch | null }): SyncUse {
+export function editorSyncUse(result: SyncResult, opened: { ddbSync?: DdbSync }, saved: ExpectSubject | undefined, read: { fill: PcFill; ticks: ReadonlySet<string> }, only?: { pending: DdbSyncPatch | null; made: FlowState["made"] }): SyncUse {
   // With nothing pending, the record Save keeps is the saved one, so that is the one the review's part goes into.
   const base = only ? (only.pending ?? withoutAt(saved?.ddbSync)) : null;
   const made = base ? spliceResources(base, result).record : result.record;
@@ -159,7 +160,9 @@ export function editorSyncUse(result: SyncResult, opened: { ddbSync?: DdbSync },
   // same too. A review of the class resources alone, with none pending, leaves the draft as it opened.
   const describesDraft = only?.pending === null || sameRecord(made, opened.ddbSync);
   const record = saved && describesDraft && sameRecord(made, saved.ddbSync) ? null : made;
-  return { stats: result.stats, level: result.level, also: result.also, record, over: saved?.ddbSync, resources: heldResources(result, made, saved, read) };
+  const now = saved?.ddbSync;
+  const from: RecordsBefore = only?.pending ? { ...only.made, resources: now } : { block: only ? now : opened.ddbSync, beside: now, resources: now };
+  return { stats: result.stats, level: result.level, also: result.also, record, made: from, resources: heldResources(result, made, saved, read) };
 }
 
 function heldResources(result: SyncResult, record: DdbSyncPatch, saved: ExpectSubject | undefined, read: { fill: PcFill; ticks: ReadonlySet<string> }): HeldResources | null {
@@ -239,26 +242,51 @@ export function resourcesSave(held: HeldResources | null, rest: CharacterPatch):
   return { ...(resources ? { resources } : {}), expect: { resources: held.expect } };
 }
 
-/** The block's parts a Save sends made over the live ones (draft.ts savePatch), which must still be there when it lands. */
-const OVER_LIVE = ["abilities", "saves", "skills", "adjust", "defenses", "rolls"] as const satisfies readonly (keyof PcStats)[];
+/**
+ * The sync record a Save brings (draft.ts savePatch), and what the Save sets
+ * beside the block. A D&D Beyond "Use it" that left none pending found the
+ * record as it was, so that one is its own: another's re-sync may have moved
+ * the room's on since.
+ */
+export function sheetRecord(state: Pick<FlowState, "record" | "made" | "also" | "resources">, opened: { ddbSync?: DdbSync }, live: Pick<Character, "resources"> | undefined): SheetRecord {
+  return {
+    mine: state.record ?? withoutAt(state.made?.block),
+    made: state.made ?? { block: opened.ddbSync },
+    beside: state.also,
+    resources: resourcesSet(state.resources?.list, live?.resources),
+  };
+}
 
-/** What a Save expects: the class resources it was planned from, and each live part its own went in over, whenever it writes them. */
-export function saveExpect(patch: CharacterPatch, live: ExpectSubject | undefined, resources: { resources: string } | undefined): CharacterExpect | undefined {
-  const parts = live ? OVER_LIVE.filter((part) => patch.stats?.[part] !== undefined) : [];
-  return resources || parts.length > 0 ? { ...resources, ...(live ? expectOf(live, parts.map((part) => `stats.${part}` as const)) : {}) } : undefined;
+/** The class resources a held list adds, changes or takes away. A count spent is play, which the record says nothing of. */
+function resourcesSet(list: readonly ResourceSent[] | undefined, live: readonly ClassResource[] | undefined): SheetRecord["resources"] {
+  if (!list) return new Map();
+  const [was, now] = [live ?? [], list].map((rows) => new Map(rows.map((r) => [r.id, resourceHash(r)]))) as [Map<string, string>, Map<string, string>];
+  return new Map([...was.keys(), ...now.keys()].filter((id) => was.get(id) !== now.get(id)).map((id) => [id, now.get(id) ?? null]));
+}
+
+/**
+ * What a Save expects: the class resources it was planned from whenever it
+ * writes them, each part of the block it writes, since those of several
+ * values went in over the live ones and the others need the block to be
+ * there still, and the sync record its own was merged with, also where that
+ * left the one there as it is.
+ */
+export function saveExpect(patch: CharacterPatch, live: ExpectSubject | undefined, resources: { resources: string } | undefined, record = false): CharacterExpect | undefined {
+  const parts: ExpectPart[] = live ? [...writtenParts({ stats: patch.stats }), ...(record || patch.ddbSync ? (["ddbSync"] as const) : [])] : [];
+  return resources || parts.length > 0 ? { ...resources, ...(live ? expectOf(live, parts) : {}) } : undefined;
 }
 
 /**
  * What to do about a Save refused because the character changed, told from
  * what it expected and the character now: `resources` are reviewed again
- * (6.2 c), and a Save the block alone moved under goes `again`. Null when
- * neither shows a change, so the refusal is told.
+ * (6.2 c), and a Save the block or its sync record alone moved under goes
+ * `again`. Null when none shows a change, so the refusal is told.
  */
 export function changedMeanwhile(expect: CharacterExpect | undefined, live: ExpectSubject | undefined): "resources" | "again" | null {
   if (!expect) return null;
   const moved = (part: ExpectPart) => live !== undefined && expect[part] !== undefined && expectHash(live, part) !== expect[part];
   if (moved("resources")) return "resources";
-  if (OVER_LIVE.some((part) => moved(`stats.${part}`))) return "again";
+  if (EXPECT_PARTS.some(moved)) return "again";
   return expect.resources !== undefined ? "resources" : null;
 }
 
@@ -269,8 +297,8 @@ export type FlowState = {
   also: AlsoSet;
   /** The sync record a D&D Beyond "Use it" made, sent with the next Save (docs/design/design-v1-resync.md 1.1). */
   record: DdbSyncPatch | null;
-  /** The character's record that one was made over, if it had one. */
-  over?: DdbSync | undefined;
+  /** The records a D&D Beyond "Use it" worked from, for the one the room has at Save (pcSync.ts recordOver), or null with none used. */
+  made: RecordsBefore | null;
   /** The class resources a D&D Beyond "Use it" set, sent with the next Save (docs/design/design-v1-ddb-resources.md 6.2). */
   resources: HeldResources | null;
   review: Review | null;
@@ -312,7 +340,7 @@ export type FlowEvent =
 export type FlowEffect = { kind: "send"; again?: true } | { kind: "close" } | { kind: "fetch"; id: number } | { kind: "abort"; id: number };
 
 export function openFlow(draft: PcDraft): FlowState {
-  return { step: "block", draft, also: {}, record: null, resources: null, review: null, saving: false, closed: false, get: null, nextGet: 1, error: null };
+  return { step: "block", draft, also: {}, record: null, made: null, resources: null, review: null, saving: false, closed: false, get: null, nextGet: 1, error: null };
 }
 
 /** The request in flight, aborted, for a step that leaves it behind. */
@@ -385,9 +413,9 @@ export function stepFlow(state: FlowState, event: FlowEvent): { state: FlowState
         const sync = event.sync;
         if (!sync) return { state, effects: NONE };
         // After a refusal the review was of the class resources alone: the draft, its rolls and Other fields stay (6.2 c).
-        if (review.only === "resources") return { state: { ...state, step: "block", review: null, record: sync.record, resources: sync.resources }, effects: NONE };
+        if (review.only === "resources") return { state: { ...state, step: "block", review: null, record: sync.record, made: sync.made, resources: sync.resources }, effects: NONE };
         const draft: PcDraft = { stats: sync.stats, level: sync.level };
-        return { state: { ...state, step: "block", review: null, draft, also: { ...state.also, ...sync.also }, record: sync.record, over: sync.over, resources: sync.resources }, effects: NONE };
+        return { state: { ...state, step: "block", review: null, draft, also: { ...state.also, ...sync.also }, record: sync.record, made: sync.made, resources: sync.resources }, effects: NONE };
       }
       const also = { ...state.also, ...alsoSet(review.fill, review.lines) };
       // The block is merged again from the draft as it is now, so the review never undoes an edit made since it was read.
