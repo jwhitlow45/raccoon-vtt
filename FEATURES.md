@@ -4,7 +4,7 @@ RaccoonVTT is a self-hosted virtual tabletop for D&D groups playing the 2024 rul
 
 This page lists what RaccoonVTT does today, grouped by area. "The DM" means anyone who holds DM in the room, co-DMs included. [docs/design/mvp.md](docs/design/mvp.md) is the planning list: what is planned next, and what was skipped and why.
 
-The app's Docs page (/docs) lists every written doc. To learn the tools as a DM, read the [DM guide](docs/dm-guide.md): a quick start, how to build maps and run fights, and worked scenarios.
+The app's Docs page (/docs) lists every written doc. To learn the tools as a DM, start with the [DM quick start](docs/dm-quick-start.md), and read the [DM guide](docs/dm-guide.md) for how to build maps and run fights, with worked scenarios. A player starts with the [player guide](docs/player-guide.md).
 
 <!-- Keep this page current: update it in the same change that adds, changes or removes a feature. -->
 
@@ -2141,14 +2141,19 @@ The DM asks players for a saving throw or an ability check, and each player roll
       - Past that, or with the page's choices lost, Undo can still take the HP back, but the page says "This save's outcome cannot be checked. Start a new group save to continue." and stays locked, even before the server tidies the record away.
       - An Apply this device lost before the server answered, as a reload in between can, says the same and offers **Start over** and **Discard**. A server restart clears Undo history but keeps those states.
       - A device whose clock runs ahead takes the server's time for a new save's record once it has heard from the server, and until then a first Apply more than five minutes ahead says "This device's clock is ahead of the server's. Correct it and apply again."
-- **Docs page**: the app lists every written doc at /docs, each with its title and a line on what it covers, for anyone, signed in or not. Home has a quiet "Docs" button after its cards, and the DM guide has an "All docs" button beside Home. For now the list holds the DM guide.
+- **Docs page**: the app lists every written doc at /docs, each with its title and a line on what it covers, for anyone, signed in or not: the DM quick start, the player guide and the DM guide. Home has a quiet "Docs" button after its cards, and each doc has an "All docs" button beside Home. A link from one doc to another stays in its tab.
+- **DM quick start** and **Player guide**: a page of a few screens for each role, at /docs/dm-quick-start and /docs/player-guide, for anyone, signed in or not.
+  - The [DM quick start](docs/dm-quick-start.md) has five numbered steps from an empty room to the end of a first fight, then a TV and a second DM. The [player guide](docs/player-guide.md) goes from the player link to the end of a first turn, then to rolls, chat, the X-card and the screen's size and colors.
+  - A link to one of them opens it in a new tab, so a room stays connected and a form keeps what was typed.
+  - A DM finds the quick start under "New here?" on Home's Create a room card and in the empty Token and Initiative panels, and in the Menu above the DM guide. Initiative opens it at The fight.
+  - A player finds the player guide under every step of joining, in the Menu, and in Initiative before a fight ("New here? See how a turn goes."), which opens it at Your turn.
 - **DM guide**: the app serves the [DM guide](docs/dm-guide.md) at /docs/dm-guide, for anyone, signed in or not, laid out like a printed guide.
   - Its contents shows Start here cards for the opening sections and a card per numbered part with its numbered sections, and each part opens like a chapter.
   - Procedures read as numbered steps, keys as keycaps, tips and notes as callouts, and screenshots as framed figures with captions.
   - A screenshot loads as you near it. While one on screen is still on its way, its frame says "Loading the picture…", and one that fails says "This picture did not load. Reload the page to try again." in its place.
   - On a wide screen an outline beside the text marks the section you're reading, and on a phone the Contents button opens the same outline as a sheet.
-  - A link such as /docs/dm-guide#areas opens on that section. Menu, DM guide opens it in a new tab for the DM and the players.
-  - For the DM, the panels it covers (Token, Initiative, Dice, Areas, DM, Scenes, Sound, Time, Monsters, Encounters, Characters and Outliner) end in a small Guide link to their section, and the empty Token and Initiative panels link to its quick start.
+  - A link such as /docs/dm-guide#areas opens on that section. Menu, DM guide opens it in a new tab for the DM, and the player guide links to it.
+  - For the DM, the panels it covers (Token, Initiative, Dice, Areas, DM, Scenes, Sound, Time, Monsters, Encounters, Characters and Outliner) end in a small Guide link to their section.
 - The DM panel leads with "Show a handout…" and Bring everyone here, then Follow me and Black out players' screens, then the handouts: **Showing now** and **Recent handouts**, each only while it holds one. Preview (View as the party, View as the TV, View as a player once one has joined, and Party sight), Player link and Table display come last.
   - Those three fold. They start folded on every screen, say what they hold where there is something to say ("Party sight on", "1 display"), and this device remembers which you opened.
   - Join requests stands first while anyone waits, and never folds.
@@ -2567,6 +2572,7 @@ Search finds a panel, a setting, an action, a key, or a thing in the room, and e
   - A creature's field is listed only where its panel or page shows it, so a player lent a character's token finds its HP and conditions and none of its card.
   - A character's page also has Classes for its players, and Spell slots and Hit Point Dice for the DM on every character's page and for its players, each while its classes give any. Classes leaves the list only while Spell slots and Hit Point Dice both hide on this device.
   - **Take a shape** is found for each character that can take one, for the DM and for its players, and lands on its button in the stat block. "wild shape" and "polymorph" find it too.
+  - **The docs**: "guide" and "help" list the DM quick start first and the DM guide next for a DM, and the Player guide for a player. "first game", "tutorial" and "getting started" find the quick start, "manual" the DM guide, and "how to play" and "my turn" the Player guide. Each opens in a new tab, by Enter and Shift+Enter alike.
   - "sign out" finds DM devices and **Change the password**, which signs every player out. The search goes to that button and leaves the press to the DM.
   - The digits that start an HP change are the row "Change HP", with this device's digits, and it goes to the selected token's HP field.
   - A token's and a character's groups are found too, and land on the group's heading: Position (with Elevation, Facing and Shares sight), Image, Stat block and Companions for anyone who sees them, and Owners and Players for the DM. In the party is found for a character no player plays.

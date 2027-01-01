@@ -158,7 +158,8 @@ way, give it the same.
 - Source code: [the raccoon-vtt repository]({{REPOSITORY_URL}})
 - Self-hosting guide: [docs/self-hosting.md, Self-hosting with the published image]({{REPOSITORY_URL}}/blob/main/docs/self-hosting.md#self-hosting-with-the-published-image)
 - What it does: [FEATURES.md]({{REPOSITORY_URL}}/blob/main/FEATURES.md)
-- For DMs: [the DM guide]({{REPOSITORY_URL}}/blob/main/docs/dm-guide.md)
+- For DMs: [the DM quick start]({{REPOSITORY_URL}}/blob/main/docs/dm-quick-start.md) and [the DM guide]({{REPOSITORY_URL}}/blob/main/docs/dm-guide.md)
+- For players: [the player guide]({{REPOSITORY_URL}}/blob/main/docs/player-guide.md)
 - Bugs and requests: [the issue tracker]({{REPOSITORY_URL}}/issues)
 - License: [GNU AGPL v3.0]({{REPOSITORY_URL}}/blob/main/LICENSE).
   The art and the SRD text that ship with the app keep their own licenses,

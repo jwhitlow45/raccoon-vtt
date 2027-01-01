@@ -73,10 +73,13 @@ by default). The desktop app runs the same server and a PostgreSQL 17 of its
 own on one computer, for players on the same network
 ([Run it on your computer](#run-it-on-your-computer)).
 
-[FEATURES.md](FEATURES.md) lists everything it does today, by area, and the
-[DM guide](docs/dm-guide.md) teaches the DM tools step by step, from a
-quick start to building maps, running fights and worked scenarios. The
-guide is also in the app, on the Docs page (`/docs`) linked from Home.
+[FEATURES.md](FEATURES.md) lists everything it does today, by area. The
+[DM quick start](docs/dm-quick-start.md) goes from an empty room to the end
+of a first fight in five steps, the [player guide](docs/player-guide.md)
+from a player's link to the end of a first turn, and the
+[DM guide](docs/dm-guide.md) teaches the DM tools in full, with worked
+scenarios. All three are also in the app, on the Docs page (`/docs`) linked
+from Home.
 
 ## Quick start
 
@@ -234,7 +237,10 @@ has every step, including HTTPS, the firewall rules, updates and backups.
 ## Docs
 
 - [FEATURES.md](FEATURES.md): what the app does today, by area.
-- [docs/dm-guide.md](docs/dm-guide.md): the DM guide, also in the app.
+- [docs/dm-quick-start.md](docs/dm-quick-start.md),
+  [docs/player-guide.md](docs/player-guide.md) and
+  [docs/dm-guide.md](docs/dm-guide.md): the DM quick start, the player guide
+  and the DM guide, also in the app.
 - [docs/self-hosting.md](docs/self-hosting.md): installing a server, its
   settings, HTTPS and the reverse proxy, updating, backups, verifying the
   image and removing it, and the desktop app's data, backups and updates.

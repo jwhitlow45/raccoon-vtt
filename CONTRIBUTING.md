@@ -40,7 +40,9 @@ describes the change instead.
 
 Docs follow [Writing the docs](docs/writing.md). Update FEATURES.md in the
 same change that adds, changes or removes a feature, and the
-[DM guide](docs/dm-guide.md) too when a change alters a step it describes.
+[DM guide](docs/dm-guide.md), the [DM quick start](docs/dm-quick-start.md) or
+the [player guide](docs/player-guide.md) too when a change alters a step it
+describes.
 
 Use Conventional Commits, as in `git log`: one line, lowercase after the
 colon, with an optional lowercase scope. For example,

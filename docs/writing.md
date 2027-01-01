@@ -1,6 +1,6 @@
 # Writing the docs
 
-These rules cover every written doc in the repository: the README, the operator docs, FEATURES.md and the DM guide. They keep the docs short, true and pleasant to read. Each Bad and Good below is a short quote or a description of the pattern.
+These rules cover every written doc in the repository: the README, the operator docs, FEATURES.md, the DM guide and the two quick starts. They keep the docs short, true and pleasant to read. Each Bad and Good below is a short quote or a description of the pattern.
 
 **For every doc**
 
@@ -38,8 +38,12 @@ These rules cover every written doc in the repository: the README, the operator 
 23. **Phones first, and one sentence for what differs elsewhere.** The phone is the main device, so its gestures are taught in full. Another device gets one sentence on what differs, not a tour. Bad: a mouse paragraph that retells each phone gesture in mouse terms, arrow by arrow. Good: "On a tablet held upright, the sheet keeps to the width of a dialog and sits in the middle of the screen."
 24. **Scenarios walk through the steps and link the rule.** They don't teach it again. Bad: a scenario step that explains again how a pit works. Good: "Pick the **Fog** tool and reveal what the party can see (see [Fog](#fog))."
 25. **Warmth once.** One sentence of encouragement, one evocative line where it says when to reach for a tool. Bad: "The app is there to add to your game, never to get in its way." after a line that already said so. Good: "The most important rule at any table is that everyone has fun, you included."
-26. **What the page needs:** no tables (the page draws them a cell to a line), asides as `> [!NOTE]` or `> [!TIP]` alerts, every picture in docs/dm-guide/ shown, and headings never renamed, since panels, tests and outside links use their anchors. Bad: a renamed heading that a panel's Guide link points at. Good: a tighter paragraph under the same heading.
+26. **What the page needs:** no tables (the page draws them a cell to a line), asides as `> [!NOTE]` or `> [!TIP]` alerts, every picture in docs/dm-guide/ and docs/quick-start/ shown, and headings never renamed, since panels, tests and outside links use their anchors. Bad: a renamed heading that a panel's Guide link points at. Good: a tighter paragraph under the same heading.
+
+**The quick starts**
+
+27. **The DM quick start and the player guide say what to press, in the order a first game needs it.** A fact that explains, limits or changes a default goes in the DM guide. Each control is named as the screen shows it, never by the device, and one that is only an icon is described. `client/features/guide/starts.test.ts` ties every bold name and key to the file that draws it. Bad: "On a phone, tap Panels." Good: "If the toolbar has a **Panels** button, press it to see them."
 
 **Release notes**
 
-27. **feat, fix and perf subjects become CHANGELOG.md and the GitHub Release notes,** so write them for the DM, player or operator: what changed, in the app's words. Internal steps use refactor, test or chore, which the changelog skips. CHANGELOG.md is generated: never edit it by hand. Bad: "**migrate**: op version 37, an identity step with the gates for trap stops between a walk's ends and the hex outline clip". Good: "**traps**: a trap stops a creature by the ground every player sees".
+28. **feat, fix and perf subjects become CHANGELOG.md and the GitHub Release notes,** so write them for the DM, player or operator: what changed, in the app's words. Internal steps use refactor, test or chore, which the changelog skips. CHANGELOG.md is generated: never edit it by hand. Bad: "**migrate**: op version 37, an identity step with the gates for trap stops between a walk's ends and the hex outline clip". Good: "**traps**: a trap stops a creature by the ground every player sees".
