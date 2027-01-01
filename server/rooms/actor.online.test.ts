@@ -171,3 +171,20 @@ test("a player and a table display are sent who is online only when that changed
   await heard("as Lee goes", { "the DM": { online: two, displays: 1 }, Kim: { online: two }, "the TV": { online: two } });
   await actor.shutdown({ code: 1012, snapshot: false });
 });
+
+test("a DM made a player on an open socket is sent a list like the one they had as a player, once it is not the last they were sent", async () => {
+  const { actor, players, open } = await sit();
+  const [kim, lee] = players as [Member, Member];
+  const page = await open("player", kim.id);
+  await settle();
+  page.conn.role = "dm";
+  const other = await open("player", lee.id);
+  await settle();
+  assert.deepEqual(lastPresence(page), [kim.id, lee.id].sort());
+  page.conn.role = "player";
+  other.conn.close(4003, "test");
+  actor.detach(other.conn);
+  await settle();
+  assert.deepEqual(lastPresence(page), [kim.id], "or their page shows Lee as online from then on");
+  await actor.shutdown({ code: 1012, snapshot: false });
+});

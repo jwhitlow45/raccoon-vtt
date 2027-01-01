@@ -198,7 +198,7 @@ export class Connection {
    * reachable (review PV3-ASTRA-4).
    */
   readonly previewsHeld = new Map<string, number>();
-  /** Whom the last `presence` frame sent to a player or a table display listed, so that one like it is not sent again (RoomActor). */
+  /** Whom the last `presence` frame it was sent listed, so that a player or a table display is not sent one like it again (RoomActor). */
   presenceSaid: string | null = null;
   /** Timers that belong to this socket and die with it. */
   readonly timers = new Set<NodeJS.Timeout>();

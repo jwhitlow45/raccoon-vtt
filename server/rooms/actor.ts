@@ -5142,14 +5142,11 @@ export class RoomActor {
    * that something had connected or gone, such as a table display or somebody's second device.
    */
   #sendPresence(conn: Connection, online: string[], displays: number): void {
-    if (conn.role === "dm") {
-      conn.send({ t: "presence", online, displays });
-      return;
-    }
     const said = online.join();
-    if (said === conn.presenceSaid) return;
+    if (conn.role !== "dm" && said === conn.presenceSaid) return;
+    // A DM's too, since a DM made a player keeps the socket, and with it the list they last had.
     conn.presenceSaid = said;
-    conn.send({ t: "presence", online });
+    conn.send(conn.role === "dm" ? { t: "presence", online, displays } : { t: "presence", online });
   }
 
   #broadcastPresence(except?: Connection): void {
