@@ -2,13 +2,13 @@ import { EDIT_GONE, messageToEdit } from "./chatEdits.ts";
 import { chunkKey, doorChunk, holderChunkKey, keys, parseKey, wallMidpoint } from "./keys.ts";
 import { imageAssetId, imageModelId } from "./imageRef.ts";
 import { ATTACK_TOO_OLD, CRITICAL_SPENT, criticalAttack } from "./criticals.ts";
-import { ALREADY_APPLIED, creatureSeen, newLandings, ROLL_TOO_OLD, rollBatch } from "./landings.ts";
+import { ALREADY_APPLIED, creatureSeen, linesOfRoll, newLandings, ROLL_TOO_OLD, rollBatch } from "./landings.ts";
 import { checkPassed, ownLines } from "./logRings.ts";
 import type { Actor, AreaTemplate, BuildChunk, CastAsk, Character, Drawing, DurationAnchor, Effect, FallRecord, FloorLink, ImageRef, InitEntry, JournalAccess, LogEntry, MapVideo, PromptKey, RollRequest, RollTarget, RoomSettings, RoomState, Scene, ShownEnds, Token, Viewer } from "./model.ts";
 import { EXPECT_PARTS, MAX_ROUTE_REACH, syncStampFits, type ActorTarget, type CharacterExpect, type DoorRef, type EntryInput, type ExpectPart, type Op, type OpOf, type RefusalCode, type TokenInput, type TokenPatch } from "./protocol.ts";
 import { editFits, editValue, revealFits, savesEdit } from "./edits.ts";
 import { isPress, PRESS_CHANGED, pressFits } from "./presses.ts";
-import { attackView, creaturePlayers, gridOfToken, hash128, heldFreeDoor, holdsCharacter, inSightOfNonOwners, ownsCharacter, ownsEntry, ownsToken, projectEntity, projectLogEntry, rollView, shownFreeWall, stableStringify, type ProjectOpts, type ProjectedEncounter } from "./project.ts";
+import { creaturePlayers, gridOfToken, hash128, heldFreeDoor, holdsCharacter, inSightOfNonOwners, ownsCharacter, ownsEntry, ownsToken, projectEntity, projectLogEntry, rollView, shownFreeWall, stableStringify, type ProjectOpts, type ProjectedEncounter } from "./project.ts";
 import { CHARACTER_CHANGED, EDIT_CHANGED, HIDDEN_ROW_REFUSED, LIMITS, REVEAL_CHANGED, stillFitsVideo } from "./limits.ts";
 import { referencedVideoIds, restoreAddedAssets } from "./referencedAssets.ts";
 import { handoutPages } from "./handouts.ts";
@@ -3906,11 +3906,13 @@ function landsOnce(state: RoomState, actor: Viewer, op: Op): Decision {
  */
 function spendsOnce(state: RoomState, actor: Viewer, op: Op): Decision {
   if (op.t !== "dice.roll" || op.spends === undefined) return OK;
-  const { attack, damage } = attackView(state, actor, op.spends);
+  const { log } = rollView(state, actor, op.spends, []);
+  const attack = log.find((line) => line.id === op.spends);
+  const batch = criticalAttack(attack);
   const mine = ({ data }: LogEntry) => data?.type === "dice" && data.by === actor.memberId;
-  if (attack === null || criticalAttack(attack) === null || (actor.role !== "dm" && !mine(attack))) return refuse("invalid", ATTACK_TOO_OLD);
+  if (attack === undefined || batch === null || (actor.role !== "dm" && !mine(attack))) return refuse("invalid", ATTACK_TOO_OLD);
   const sameRoll = (line: LogEntry) => mine(line) && line.data?.type === "dice" && line.data.tag === op.tag;
-  return damage.every(sameRoll) ? OK : refuse("invalid", CRITICAL_SPENT);
+  return linesOfRoll(log, batch).damage.every(sameRoll) ? OK : refuse("invalid", CRITICAL_SPENT);
 }
 
 /**

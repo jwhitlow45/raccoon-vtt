@@ -4665,20 +4665,24 @@ function readsRollOf(ctx: Ctx, batch: string, source: HpSource | undefined): boo
 }
 
 /**
- * What the sender of a press holds of the roll it names: the named line and
- * every hit of its roll in their live log, and their copies of the tokens
- * those hits and `pressed` name. The room judges the press by nothing else
- * (permissions.ts landsOnce), so two rooms that read alike to a player
- * answer them alike. A DM's lines name whom a token plays, and their page
- * lacks the tokens of other scenes, so a DM's tokens are the room's.
+ * What the sender of a press holds of the roll it names: the named line, and
+ * in their live log every hit of its roll and every damage line that spent
+ * its critical hit, with their copies of the tokens those hits and `pressed`
+ * name. The room judges the press by nothing else (permissions.ts landsOnce
+ * and spendsOnce), so two rooms that read alike to a player answer them
+ * alike, and a player is never told of a damage roll somebody else made with
+ * their attack. A DM's lines name whom a token plays, and their page lacks
+ * the tokens of other scenes, so a DM's tokens are the room's.
  */
 export function rollView(state: RoomState, viewer: Viewer, rollId: string, pressed: readonly { tokenId?: string; characterId?: string }[]): LandingsView {
   const ctx = ctxOf(state, viewer, { sceneId: state.meta.playerSceneId });
   const stored = readEntity(state, keys.log(rollId)) as LogEntry | null;
   const cited = stored && projectLiveLineCtx(ctx, stored);
   const batch = cited?.data?.type === "dice" ? cited.data.batch : undefined;
-  const hits = batch === undefined ? [] : linesOfRoll(state.log, batch).hits.flatMap((line) => projectLiveLineCtx(ctx, line) ?? []);
-  const log = cited ? [cited, ...hits] : [];
+  const of = batch === undefined ? null : linesOfRoll(state.log, batch);
+  const held = (lines: readonly LogEntry[] = []) => lines.flatMap((line) => projectLiveLineCtx(ctx, line) ?? []);
+  const hits = held(of?.hits);
+  const log = cited ? [cited, ...hits, ...held(of?.damage)] : [];
   if (viewer.role === "dm") return { log, tokens: state.tokens };
   const named = [...pressed, ...hits.map((line) => line.data as { tokenId?: string })].flatMap((ref) => ref.tokenId ?? []);
   const tokens = Object.fromEntries([...new Set(named)].flatMap((id) => {
@@ -4687,24 +4691,6 @@ export function rollView(state: RoomState, viewer: Viewer, rollId: string, press
     return copy ? [[id, copy] as const] : [];
   }));
   return { log, tokens };
-}
-
-/**
- * What the sender of a damage roll holds of the attack it names
- * (docs/design/design-v1-one-roll-once.md 14): the attack's line, and the
- * damage lines that say to them that they spent its critical hit, each as
- * their live log has it. The room judges the roll by nothing else
- * (permissions.ts spendsOnce), so a player is never told of a damage roll
- * somebody else made with their attack.
- */
-export function attackView(state: RoomState, viewer: Viewer, lineId: string): { attack: LogEntry | null; damage: LogEntry[] } {
-  const ctx = ctxOf(state, viewer, { sceneId: state.meta.playerSceneId });
-  const stored = readEntity(state, keys.log(lineId)) as LogEntry | null;
-  const attack = stored && projectLiveLineCtx(ctx, stored);
-  const batch = attack?.data?.type === "dice" ? attack.data.batch : undefined;
-  if (batch === undefined) return { attack, damage: [] };
-  const damage = linesOfRoll(state.log, batch).damage.flatMap((line) => projectLiveLineCtx(ctx, line) ?? []);
-  return { attack, damage: damage.filter(({ data }) => data?.type === "dice" && data.spent === batch) };
 }
 
 /**
