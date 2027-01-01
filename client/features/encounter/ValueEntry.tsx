@@ -46,9 +46,13 @@ export function ValueEntry(props: { entries: InitEntry[]; onDone(): void }) {
   const characters = useRoomView((s) => s.view?.characters);
   const view = useMemo(() => ({ tokens: tokens ?? {}, characters: characters ?? {} }), [tokens, characters]);
   const [split, setSplit] = useState<ReadonlySet<string>>(new Set());
-  const [texts, setTexts] = useState<Record<string, string>>({});
+  /** What was typed in each box, and the entries the box stood for then. */
+  const [typed, setTyped] = useState<Record<string, { text: string; entryIds: readonly string[] }>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const byId = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries]);
+  // A number whose creatures have all left the order stands for nobody, and not for another of their kind that joins under the same key.
+  const texts = useMemo(() => Object.fromEntries(Object.entries(typed).flatMap(([key, { text, entryIds }]) => (entryIds.some((id) => byId.has(id)) ? [[key, text] as const] : []))), [typed, byId]);
+  const type = (field: ValueField, text: string) => setTyped({ ...typed, [field.key]: { text, entryIds: field.entryIds } });
   const formRef = useRef<HTMLFormElement>(null);
   /*
    * Type several values opens this above itself and turns itself off, so
@@ -152,7 +156,7 @@ export function ValueEntry(props: { entries: InitEntry[]; onDone(): void }) {
                     aria-label={`Flip the sign for ${field.label}`}
                     onClick={() => {
                       const t = field.text.trim();
-                      setTexts({ ...texts, [field.key]: t.startsWith("-") ? t.slice(1) : `-${t}` });
+                      type(field, t.startsWith("-") ? t.slice(1) : `-${t}`);
                     }}
                   >
                     ±
@@ -166,7 +170,7 @@ export function ValueEntry(props: { entries: InitEntry[]; onDone(): void }) {
                       enterKeyHint="next"
                       autoComplete="off"
                       value={field.text}
-                      onChange={(e) => setTexts({ ...texts, [field.key]: e.target.value })}
+                      onChange={(e) => type(field, e.target.value)}
                       onKeyDown={onKeyDown}
                     />
                   </span>

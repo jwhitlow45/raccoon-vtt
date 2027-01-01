@@ -744,6 +744,20 @@ describe("the right to a form is taken away", () => {
     }
   });
 
+  test("a value typed for one that left the fight never stands for another of its kind that joins, before or in the same step", async () => {
+    const order = (...ids: string[]) => ids.map((id) => (id === "b" ? entry("b", { tokenId: "orc", value: 5 }) : entry(id, { tokenId: "gob", groupKey: "goblin" })));
+    const now = (...ids: string[]) => r.elsewhere((state) => ({ ...state, encounter: { ...state.encounter!, entries: order(...ids) } }));
+    for (const steps of [[["b"], ["d", "b"]], [["d", "b"]]]) {
+      r = await panelsPage(table({ tokens: { gob, orc }, encounter: { id: "e1", round: 1, turnId: "b", entries: order("a", "b") } as never }), "tracker");
+      await r.tap("Type several values");
+      await r.type("Goblin Initiative", "17");
+      for (const ids of steps) await now(...ids);
+      assert.deepEqual(r.held(["17"]), [], "the one that joined has an empty box");
+      assert.match(r.told().join("|"), /^Not saved: the initiative you typed for Goblin\. The creature is no longer in the fight\.$/);
+      await r.leave();
+    }
+  });
+
   test("the DM seat takes what a dialog holds too, and a chat message stays", async () => {
     const player: Viewer = { memberId: "dm1", role: "player" };
     for (const [hold, said] of [
