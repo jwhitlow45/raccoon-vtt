@@ -205,6 +205,26 @@ describe("the members rule and the load rules (6.4)", () => {
     assert.deepEqual(after.effects, []);
   });
 
+  test("a DM's preview beside the table display keeps no music going: it stops 15 minutes after the last member socket closed, as it would have", async (t) => {
+    const f = library(playing(run({ repeat: "one" }), { loops: { l1: { soundId: "rain", at: T0, volume: 70 } } }));
+    const h = await load(t, f.state);
+    const dm = await ScopeClient.open(h.actor, f.dm, "dm", () => h.clock.now);
+    await scopeObserver(h.actor, { memberId: f.player.id, role: "player", display: true });
+    h.actor.detach(dm.conn);
+    const due = T0 + SOUND_LIMITS.membersGoneMs;
+    const preview = () => scopeObserver(h.actor, { memberId: f.dm.id, role: "dm", previewOf: f.player.id });
+    h.clock.now = T0 + 300_000;
+    const first = await preview();
+    assert.equal(h.actor.soundTickAt, due, "as a preview opens");
+    h.clock.now = T0 + 600_000;
+    h.actor.detach(first.conn);
+    assert.equal(h.actor.soundTickAt, due, "as it closes");
+    await preview();
+    h.clock.now = due;
+    await tickNow(h, f);
+    assert.deepEqual(h.db.stored.at(-1), { t: "sys.sound", from: 4, music: null, loops: {}, effects: [] }, "with one still open");
+  });
+
   test("a room loaded more than 15 minutes after its last commit starts silent, and one loaded sooner keeps its place", async (t) => {
     const f = library(playing(run({ repeat: "one" })));
     const late = await load(t, f.state, { lastActiveAt: T0 - SOUND_LIMITS.membersGoneMs - 1 });

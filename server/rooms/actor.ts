@@ -1264,8 +1264,8 @@ export class RoomActor {
    * listed (docs/design/design-v1-dm-tools.md 3.1), and a DM's view as a player is
    * no socket of that player's (docs/design/design-v1-per-player-vision.md 7.4),
    * and one as the party or the TV is nobody's.
-   * The `presence` message and the join page's Online tags both read it, so
-   * the two always agree.
+   * The `presence` message, the join page's Online tags and the music's
+   * members rule all read it, so they always agree.
    */
   onlineMemberIds(): Set<string> {
     const ids = new Set<string>();
@@ -1314,9 +1314,11 @@ export class RoomActor {
   attach(conn: Connection): boolean {
     if (this.#closed) return false;
     this.#connections.add(conn);
-    // A preview is nobody in the room, so no one hears it open or close.
-    if (conn.previewBy === null) this.#broadcastPresence(conn);
-    if (!conn.display) this.#lastMemberAt = this.#opts.now();
+    // A preview is nobody in the room: no one hears it open or close, and the music does not wait for it.
+    if (conn.previewBy === null) {
+      this.#broadcastPresence(conn);
+      if (!conn.display) this.#lastMemberAt = this.#opts.now();
+    }
     this.#armSoundTick();
     return true;
   }
@@ -1357,9 +1359,11 @@ export class RoomActor {
     for (const frame of held?.list ?? []) this.#unhold(held!, frame);
     this.#held.delete(conn);
     conn.releasePreviews?.();
-    if (conn.previewBy === null) this.#broadcastPresence();
-    // The members rule counts from the last member socket's close (6.4), and no tick runs in a room nobody is in.
-    if (!conn.display) this.#lastMemberAt = this.#opts.now();
+    if (conn.previewBy === null) {
+      this.#broadcastPresence();
+      // The members rule counts from the last member socket's close (6.4), and no tick runs in a room nobody is in.
+      if (!conn.display) this.#lastMemberAt = this.#opts.now();
+    }
     this.#armSoundTick();
     this.#maybeIdle();
     // A socket makes no HTTP request in its whole life, so the session's last
@@ -5216,10 +5220,9 @@ export class RoomActor {
 
   // The server moves the music on (docs/design/design-v1-music.md 6.4).
 
-  /** Whether a member's socket is open: a table display alone keeps the music going only until the members rule stops it. */
+  /** Whether a member's socket is open: a table display alone keeps the music going only until the members rule stops it, with a DM's preview open beside it too. */
   #membersHere(): boolean {
-    for (const conn of this.#connections) if (!conn.closed && !conn.display) return true;
-    return false;
+    return this.onlineMemberIds().size > 0;
   }
 
   #clearSoundTimer(): void {
