@@ -11,7 +11,7 @@ import { onControl, SAVED_VALUE_ATTR, type SwipeNode } from "./sheetSwipe.ts";
  *
  * It holds for the page rather than for each form, so a button added later
  * is covered too. In every other browser a press has taken the focus before
- * it lifts, and nothing is left to do. Only a tap counts: the map is moved
+ * it lifts, and nothing is left to do: here the button gets it then. Only a tap counts: the map is moved
  * with the middle mouse button or a finger while the DM types.
  */
 export function leaveFieldFirst(host: EventTarget = window): void {
@@ -54,8 +54,14 @@ export function leaveFieldFirst(host: EventTarget = window): void {
     if (!field?.hasAttribute(SAVED_VALUE_ATTR) || (press && press.focused !== field)) return;
     const at = (press ?? { on: e.target }).on as Element | null;
     if (at === null || at === field || at.closest("label")?.control === field || !onControl(at as unknown as SwipeNode, [])) return;
+    const pressed = at.closest<HTMLElement>("button, a, summary, label, input");
     // Drawn at once, so that what the tap does next is done by the one that knows the number.
-    flushSync(() => field.blur());
+    flushSync(() => {
+      // The focus goes on to the button, as in every other browser, since what it does may hand the focus on. From a field
+      // the browser would draw a ring round it. A label and an input take the focus by themselves.
+      if (pressed && !pressed.matches("label, input")) pressed.focus({ preventScroll: true, focusVisible: false } as FocusOptions);
+      if (document.activeElement === field) field.blur();
+    });
   };
   // At the window first, before the control that was tapped. As the press lifts, since by the click a radio or a tick box
   // has changed, and drawing it then would put it back before its form heard of it.

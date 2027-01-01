@@ -239,4 +239,21 @@ describe("the field being typed in", () => {
     await r.click("Arm");
     assert.deepEqual(r.got, [3]);
   });
+
+  test("hands the focus to the button that was pressed, and to nothing where the button can't have it", async () => {
+    for (const how of ["touch", "click"] as const) {
+      const r = await form(true);
+      const field = await r.type("Uses", "3");
+      const button = field.closest("form")!.querySelectorAll("button")[0]!;
+      await r[how]("Arm");
+      assert.ok(document.activeElement === (button as unknown), how);
+      leave();
+    }
+    const r = await form(true);
+    const field = await r.type("Uses", "3");
+    const button = field.closest("form")!.querySelectorAll("button")[0]!;
+    button.focus = () => {};
+    await r.touch("Arm");
+    assert.deepEqual([r.got, document.activeElement === (field as unknown)], [[3], false]);
+  });
 });
