@@ -1,8 +1,8 @@
-import { PageElement, PageEvent, settled } from "../../components/testing/dom.ts";
+import { PageEvent, settled, type PageElement } from "../../components/testing/dom.ts";
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { DM, room } from "#shared/testutil.ts";
-import { endPages, named, optionsPage } from "./testing.ts";
+import { endPages, named, optionsPage, widths } from "./testing.ts";
 
 /*
  * ⋯ stands in a tool's row for the sake of the control that has the focus: a
@@ -16,12 +16,7 @@ const { OptAct } = await import("./optionKinds.tsx");
 
 afterEach(endPages);
 
-/** The widths a browser would measure. */
-const WIDTHS: Record<string, number> = { "wide:full": 300, "wide:compact": 50, "near:full": 100, "far:full": 100 };
-PageElement.prototype.getBoundingClientRect = function (this: PageElement) {
-  const width = WIDTHS[this.getAttribute("data-measure") ?? ""] ?? 0;
-  return { left: 0, top: 0, right: width, bottom: 44, width, height: 44 };
-} as never;
+Object.assign(widths, { "wide:full": 300, "wide:compact": 50, "near:full": 100, "far:full": 100 });
 
 const row = () =>
   h(OptionsStrip, {
@@ -82,7 +77,7 @@ test("the row fits itself anew after a press that made no click, and at once whe
     assert.equal(dots() !== undefined, ends === "pointerup", ends);
     t.mock.timers.tick(400);
     await settled();
-    assert.equal(dots(), undefined, `${ends}: with the focus gone from Wide there is room for all`);
+    assert.ok(dots() === undefined, `${ends}: with the focus gone from Wide there is room for all`);
     t.mock.timers.reset();
     endPages();
   }

@@ -207,6 +207,8 @@ export type Slot = {
   group?: string;
   /** A smaller label over a run of slots inside its group ("Reminders"). */
   sub?: string;
+  /** A line under that label with what the run does, from the run's first slot. */
+  help?: string;
   /** A part of the row, such as a selected stamp's: a line stands before its first inline slot after another part's. */
   part?: string;
 };
@@ -429,6 +431,17 @@ export function OptionsStrip(props: {
   const tucked = frame?.tucked === true;
   const waiting = (fit?.more ?? []).flatMap((id) => byId.get(id) ?? []);
   const row = fit?.row ?? [];
+  // ⋯'s popover closes once all it held has gone, as when another DM turns the fog off: what the tool offers instead stands in the row, and not behind a menu of the old state.
+  const held = useRef<readonly string[]>([]);
+  const { open: moreOpen, close: closeMore } = more;
+  useLayoutEffect(() => {
+    if (moreOpen && held.current.length > 0 && !held.current.some((id) => byId.has(id))) {
+      closeMore("state");
+      // A control in it that had the focus is gone by now, and left it to the page. From ⋯ it goes on as ⋯ leaves the row (useFocusKeeper).
+      if (document.activeElement === document.body) moreButton.current?.focus({ preventScroll: true });
+    }
+    held.current = moreOpen ? [...waiting, ...always].map((s) => s.id) : [];
+  });
   return (
     <StripContext.Provider value={api}>
       <div ref={outer} data-options-strip="" style={{ display: "flex", flexDirection: "column", gap: theme.space(1), width: "100%", minWidth: 0 }}>
@@ -560,8 +573,9 @@ function MeasureLayer(props: { ref: Ref<HTMLDivElement>; slots: readonly Slot[] 
  * Where focus goes when the control holding it leaves the row, whether
  * into ⋯ or because its state ended (Fog's Discard, a stamp's Done): the
  * slot now in its place in display order, else the one before it, else
- * ⋯, else the active tool's button. Focus that left by a press elsewhere
- * is not followed.
+ * ⋯, else the active tool's button. ⋯ itself stands after them all, so
+ * where the row comes to need none, focus goes to its last slot. Focus
+ * that left by a press elsewhere is not followed.
  */
 function useFocusKeeper(input: {
   fit: RowFit | null;
@@ -573,7 +587,8 @@ function useFocusKeeper(input: {
   /** The slot holding focus in the row, or null, which the fit keeps in the row (6.4). */
   onFocused(id: string | null): void;
 }) {
-  const held = useRef<{ id: string; el: HTMLElement; order: readonly string[] } | null>(null);
+  /** What has the focus in the row, by its slot's id, or null for ⋯. */
+  const held = useRef<{ id: string | null; el: HTMLElement; order: readonly string[] } | null>(null);
   const { fit, order } = input;
   useLayoutEffect(() => {
     const was = held.current;
@@ -586,9 +601,10 @@ function useFocusKeeper(input: {
       return;
     }
     const inline = new Set(fit.row.map((p) => p.id));
-    const at = was.order.indexOf(was.id);
-    const after = was.order.slice(Math.max(0, at)).find((id) => inline.has(id) && order.includes(id));
-    const before = was.order.slice(0, Math.max(0, at)).reverse().find((id) => inline.has(id));
+    // ⋯ stands after whatever the row holds now.
+    const [line, at] = was.id === null ? [order, order.length] : [was.order, was.order.indexOf(was.id)];
+    const after = line.slice(Math.max(0, at)).find((id) => inline.has(id) && order.includes(id));
+    const before = line.slice(0, Math.max(0, at)).reverse().find((id) => inline.has(id));
     const pick = (id: string | undefined) => (id ? firstControl(input.row.current?.querySelector(`:scope > [data-rvtt-slot="${CSS.escape(id)}"]`) ?? null) : null);
     const target = pick(after) ?? pick(before) ?? (input.moreButton.current?.isConnected ? input.moreButton.current : null) ?? input.toolButton.current?.() ?? null;
     target?.focus({ preventScroll: true });
@@ -598,8 +614,9 @@ function useFocusKeeper(input: {
     onFocus(e: { target: EventTarget }) {
       const el = e.target instanceof HTMLElement ? e.target : null;
       const id = inlineSlotOf(input.row.current, el);
-      if (el === null || id === null) return;
+      if (el === null || (id === null && el !== input.moreButton.current)) return;
       held.current = { id, el, order };
+      // ⋯ is no slot, so nothing is pinned while it has the focus.
       input.onFocused(id);
     },
     onBlur(e: { target: EventTarget }) {
@@ -687,7 +704,7 @@ function MoreButton(props: { handle: PopoverHandle; tool: string; buttonRef: { c
         <CloseContext.Provider value={closers}>
           <div style={{ display: "grid", gap: theme.space(2) }}>
             {groupsOf([...props.waiting, ...props.always]).map((group, i) => (
-              <MoreGroup key={`${group.title ?? ""}-${i}`} title={group.title} slots={group.slots} />
+              <MoreGroup key={`${group.title ?? ""}-${i}`} title={group.title} first={i === 0} slots={group.slots} />
             ))}
           </div>
         </CloseContext.Provider>
@@ -718,15 +735,21 @@ function runsOf(slots: readonly Slot[]): { sub: string | undefined; slots: Slot[
   return runs;
 }
 
-function MoreGroup(props: { title: string | undefined; slots: readonly Slot[] }) {
+/** A group of ⋯'s. The first one's heading is for a screen reader alone, since the popover's own "More" stands right over it. */
+function MoreGroup(props: { title: string | undefined; first: boolean; slots: readonly Slot[] }) {
   const id = useId();
   const content = runsOf(props.slots).map((run) => {
     const frames = run.slots.map((slot) => <SlotFrame key={slot.id} slot={slot} place={{ at: "more", form: "full", id: slot.id }} />);
     return run.sub ? (
-      <div key={`sub-${run.slots[0]!.id}`} role="group" aria-label={run.sub} style={{ display: "grid", gap: theme.space(1) }}>
+      <div key={`sub-${run.slots[0]!.id}`} role="group" aria-label={run.sub} aria-describedby={run.slots[0]!.help ? `${id}-${run.slots[0]!.id}` : undefined} style={{ display: "grid", gap: theme.space(1) }}>
         <div aria-hidden style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>
           {run.sub}
         </div>
+        {run.slots[0]!.help ? (
+          <div id={`${id}-${run.slots[0]!.id}`} style={{ fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.textMuted }}>
+            {run.slots[0]!.help}
+          </div>
+        ) : null}
         {frames}
       </div>
     ) : (
@@ -736,7 +759,7 @@ function MoreGroup(props: { title: string | undefined; slots: readonly Slot[] })
   if (!props.title) return <>{content}</>;
   return (
     <div role="group" aria-labelledby={id} style={{ display: "grid", gap: theme.space(1) }}>
-      <div id={id} style={{ ...sectionLabelLook(), paddingTop: theme.space(1) }}>
+      <div id={id} style={props.first ? VISUALLY_HIDDEN : { ...sectionLabelLook(), paddingTop: theme.space(1) }}>
         {props.title}
       </div>
       {content}

@@ -1,4 +1,4 @@
-import { page, place, settled, type PageElement } from "../../components/testing/dom.ts";
+import { page, PageElement, PageInput, place, settled } from "../../components/testing/dom.ts";
 import type { ReactNode } from "react";
 import type { RoomState } from "#shared/model.ts";
 import { LocalServer } from "../../dev/localServer.ts";
@@ -11,13 +11,21 @@ import { RoomProvider } from "../../state/view.ts";
 /*
  * A tool's options on a small live page (components/testing/dom.ts), in a
  * room of their own, for a test that has to press them. The page knows no
- * layout: every width is 0, and the row has `room` for all it holds unless
- * the test gives the copies widths of their own.
+ * layout: everything is 44 px tall and as wide as `widths` says, which is
+ * nothing unless the test gives a slot's measured copy a width of its own.
  */
 
-Object.assign(globalThis, { ResizeObserver: class { observe() {} unobserve() {} disconnect() {} } });
+/** The width of a slot's copy, by its id and form as the strip measures them ("shape:compact"). */
+export const widths: Record<string, number> = {};
+
+Object.assign(globalThis, { HTMLInputElement: PageInput, CSS: { escape: (id: string) => id }, ResizeObserver: class { observe() {} unobserve() {} disconnect() {} } });
 // No canvas measures a text here (canvas/measureText.ts goes by a width a letter then).
 Object.assign(Object.getPrototypeOf(page.createElement("canvas")) as object, { getContext: () => null });
+
+PageElement.prototype.getBoundingClientRect = function (this: PageElement) {
+  const width = widths[this.getAttribute("data-measure") ?? ""] ?? 0;
+  return { left: 0, top: 0, right: width, bottom: 44, width, height: 44 };
+};
 
 const { createElement: h } = await import("react");
 const { createRoot } = await import("react-dom/client");
@@ -47,13 +55,23 @@ export function optionsPage(state: RoomState, you: You) {
   const sent: unknown[] = [];
   const actions = { dispatch: (op: unknown) => (sent.push(op), 1), newId: () => "new", sendEph: () => {} };
   const at = place();
+  // The tool's own button, where focus goes when nothing in the row is left to take it.
+  const bar = place();
+  const toolButton = page.createElement("button");
+  bar.root.appendChild(toolButton);
   const root = createRoot(at.root as never);
   ended.push(() => {
     root.unmount();
     at.remove();
+    bar.remove();
   });
+  /** The room as another device has changed it. */
+  const changes = async (next: RoomState) => {
+    store.applySnapshot(new LocalServer(next, you).hello({ resumeFrom: store.prepareHello().resumeFrom }));
+    await settled();
+  };
   const draw = async (node: ReactNode, room = 4000) => {
-    const frame = { room, arrangement: "row", popover: { bound: () => ({ left: 0, top: 0, right: 1000, bottom: 1000 }), rise: null, gap: () => 8 }, line: null, tucked: false, covered: false, show() {}, raise() {}, task() {}, rowless() {}, describe() {}, toolButton: () => null };
+    const frame = { room, arrangement: "row", popover: { bound: () => ({ left: 0, top: 0, right: 1000, bottom: 1000 }), rise: null, gap: () => 8 }, line: null, tucked: false, covered: false, show() {}, raise() {}, task() {}, rowless() {}, describe() {}, toolButton: () => toolButton };
     root.render(
       h(RoomProvider, {
         store: store.store,
@@ -65,5 +83,5 @@ export function optionsPage(state: RoomState, you: You) {
     );
     await settled();
   };
-  return { store, scope, sent, actions, root: at.root, draw };
+  return { store, scope, sent, actions, root: at.root, toolButton, changes, draw };
 }
