@@ -117,7 +117,7 @@ export class LocalServer {
         continue;
       }
       const answered = (changed: boolean): void => {
-        if (isPress(next) || next.t === "actor.hp") ackDetails.push({ n, scope: undoScope(next, this.state), changed, recorded: false });
+        if (this.viewer.role === "dm" && (isPress(next) || next.t === "actor.hp")) ackDetails.push({ n, scope: undoScope(next, this.state), changed, recorded: false });
       };
       if (this.viewer.role === "dm" && pressStands(this.state, next)) {
         answered(false);
@@ -149,7 +149,7 @@ export class LocalServer {
         rejects.push({ n, code: met.code, message: met.message, ids: met.ids });
         continue;
       }
-      answered(changedFor(this.viewer, next, this.state, result.state, result.touched));
+      answered(changedFor(next, this.state, result.state, result.touched));
       this.seq++;
       this.state = result.state;
       touched.push(...result.touched);

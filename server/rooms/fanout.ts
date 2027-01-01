@@ -625,7 +625,8 @@ export function publishBatch(
     const key = conn.key;
     const answered = key !== null && current(key) === conn;
     const acks = answered ? batch.acks.get(key) : undefined;
-    const ackDetails = answered && conn.ackDetails ? batch.ackDetails?.get(key) : undefined;
+    // Never to a player: worked out from the room between two ops of the batch, it would say more than the frame does (D-270101-040).
+    const ackDetails = answered && conn.ackDetails && conn.role === "dm" ? batch.ackDetails?.get(key) : undefined;
     const rejects = answered ? batch.rejects.get(key) : undefined;
     const restored = answered ? batch.restored.get(key) : undefined;
     const trapped = answered ? batch.trapped?.get(key) : undefined;

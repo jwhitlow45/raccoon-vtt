@@ -5,7 +5,9 @@ import { ALREADY_APPLIED, ROLL_TOO_OLD } from "#shared/landings.ts";
 import type { Character, HpVisibility, LogEntry, RoomState, Token } from "#shared/model.ts";
 import { oneRollTable } from "#shared/oneRollTestutil.ts";
 import type { Op, ServerMessage } from "#shared/protocol.ts";
-import { actor, character, member, token } from "#shared/testutil.ts";
+import { projectState } from "#shared/project.ts";
+import { applyOp } from "#shared/reducer.ts";
+import { actor, chance, character, member, P1, pick, rng, token } from "#shared/testutil.ts";
 import { bothAnswer, openTwins, same, together, type Answer } from "./limitsTwinTesting.ts";
 import { each, liveIsFresh, Room, type Event, type Who } from "./numberingTesting.ts";
 import { ScopeClient, until } from "./undoScopeTesting.ts";
@@ -304,6 +306,9 @@ describe("a gesture over two tokens", () => {
   });
 });
 
+/** Whether a page was told more of any op of its own than that it was taken or refused. */
+const toldMore = (sent: readonly unknown[]) => events(sent, 0).some((e) => e.ackDetails !== undefined);
+
 describe("an answer to a player's HP change, where the creature's HP is its own or a character's they are not told of (A123-01)", () => {
   const HP = { cur: 9, max: 10, temp: 0 };
   /** The same goblin twice: with HP of its own, and played by a character. `over` is what hides the character from P1. */
@@ -329,20 +334,85 @@ describe("an answer to a player's HP change, where the creature's HP is its own 
     for (const hpVisibility of ["exact", "bar", "label", "hidden"] as const) {
       test(`${who}, its HP read as ${hpVisibility}: the same frames and answers, byte for byte`, async (t) => {
         const pair = await openTwins(t, ...apart(hpVisibility, over, shown), over.party ? {} : { b: ["spy"] });
-        const changed: unknown[][] = [[], []];
-        for (const [i, room] of pair.entries()) {
+        for (const room of pair) {
           const page = await ScopeClient.open(room.actor, room.member("p1"), "player", undefined, true);
           room.clients.p1 = page;
           room.pages.push({ label: "p1, which asks what its ops changed", sent: page.sent, read: 0 });
           // Up to full, at full, down again, and past half.
           for (const [kind, amount] of [["heal", 1], ["heal", 5], ["damage", 1], ["damage", 4], ["heal", 2]] as const) {
-            const event = await room.apply("p1", { t: "actor.hp", target: { tokenId: "g1" }, change: { kind, amount } } as Op);
-            changed[i]!.push(event.ackDetails?.find((d) => d.n === page.n)?.changed);
+            await room.apply("p1", { t: "actor.hp", target: { tokenId: "g1" }, change: { kind, amount } } as Op);
           }
+          assert.equal(toldMore(page.sent), false);
         }
-        assert.deepEqual(changed[0], { exact: [true, false, true, true, true], bar: [true, false, true, true, true], label: [false, false, false, true, true], hidden: [false, false, false, false, false] }[hpVisibility]);
         same(pair, hpVisibility);
       });
     }
   }
+});
+
+describe("an answer to a player's HP change beside other ops in its batch tells no more than the frame (A123-06, D-270101-040)", () => {
+  const heal = (amount: number): Op => ({ t: "actor.hp", target: { tokenId: "g1" }, change: { kind: "heal", amount } });
+  const hit = (amount: number): Op => ({ t: "actor.hp", target: { tokenId: "g1" }, change: { kind: "damage", amount } });
+  const shows = (hpVisibility: HpVisibility): Op => patch("g1", { hpVisibility });
+  /** Two rooms whose goblin has these HP of 100, with P1's page asking what its ops changed. */
+  async function pairOf(t: TestContext, hp: readonly [number, number], hpVisibility: HpVisibility) {
+    const [a, b] = hp.map((cur) => {
+      const state = oneRollTable();
+      state.tokens.g1 = { ...state.tokens.g1!, hpVisibility, actor: { inline: actor({ hp: { cur, max: 100, temp: 0 } }) } };
+      return state;
+    }) as [RoomState, RoomState];
+    const pair = await openTwins(t, a, b);
+    for (const room of pair) {
+      room.clients.p1 = await ScopeClient.open(room.actor, room.member("p1"), "player", undefined, true);
+      room.pages.push({ label: "p1, which asks what its ops changed", sent: room.clients.p1.sent, read: 0 });
+    }
+    return pair;
+  }
+
+  const cases: [string, [number, number], HpVisibility, (readonly [Who, Op])[]][] = [
+    ["a bar that the room between them rounds over a step", [71, 72], "bar", [["p1", heal(1)], ["dm", hit(1)]]],
+    ["exact HP shown and hidden again", [100, 99], "bar", [["dm", shows("exact")], ["p1", heal(1)], ["dm", shows("bar")]]],
+    ["exact HP hidden after it", [100, 100], "exact", [["p1", heal(1)], ["dm", shows("bar")]]],
+    ["exact HP shown after it", [100, 100], "bar", [["p1", heal(1)], ["dm", shows("exact")]]],
+  ];
+  for (const [name, hp, hpVisibility, sends] of cases) {
+    test(name, async (t) => {
+      const pair = await pairOf(t, hp, hpVisibility);
+      const from = pair.map((room) => events(room.clients.p1.sent, 0).length);
+      await each(pair, (room) => together(room, sends));
+      assert.deepEqual(pair.map((room, i) => events(room.clients.p1.sent, 0).length - from[i]!), [1, 1], "the case under test: one frame for all");
+      assert.ok(pair.every((room) => !toldMore(room.clients.p1.sent)));
+      same(pair, name);
+    });
+  }
+
+  test("random batches of a DM and P1 over goblins with different HP, wherever P1's copies end up alike: the same frames, byte for byte", async (t) => {
+    const r = rng(40);
+    let apart = 0;
+    for (const hp of [[71, 72], [99, 100], [33, 34]] as const) {
+      const pair = await pairOf(t, hp, "bar");
+      for (let round = 0; round < 60; round++) {
+        const sends = Array.from({ length: 2 + Math.floor(r() * 3) }, (): readonly [Who, Op] => {
+          if (chance(r, 0.45)) return ["p1", chance(r, 0.6) ? heal(1 + Math.floor(r() * 3)) : hit(1)];
+          return ["dm", pick(r, [hit(1 + Math.floor(r() * 3)), heal(1 + Math.floor(r() * 3)), shows("exact"), shows("bar"), shows("label")])];
+        });
+        if (!sends.some(([who]) => who === "p1")) continue;
+        // What P1 would read of each room once the batch is through.
+        const ends = pair.map((room) => {
+          const copies = [room.state];
+          for (const [who, op] of sends) {
+            const done = applyOp(copies.at(-1)!, op, room.clients[who].conn.viewer, { seq: 900_000 + copies.length, at: new Date(0).toISOString() });
+            assert.ok(done.ok);
+            copies.push(done.state);
+          }
+          return copies.map((state) => JSON.stringify(projectState(state, P1, { sceneId: "s1" })));
+        }) as [string[], string[]];
+        if (ends[0].at(-1) !== ends[1].at(-1)) continue;
+        if (ends[0].some((copy, i) => copy !== ends[1][i])) apart++;
+        await each(pair, (room) => together(room, sends));
+        same(pair, `${hp.join(" and ")}, round ${round}: ${JSON.stringify(sends)}`);
+      }
+    }
+    assert.ok(apart >= 5, `P1 would have read the two rooms apart between two ops ${apart} times`);
+  });
 });

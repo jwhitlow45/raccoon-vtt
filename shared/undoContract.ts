@@ -5,11 +5,11 @@ export type UndoScope = "play" | "setup" | "none";
 export type HistoryScope = Exclude<UndoScope, "none">;
 export type HistoryDirection = "undo" | "redo";
 
-/** The sender's accepted command, classified against its own committed before/after states. */
+/** A DM's accepted command, classified against the committed states before and after it. A player is sent none. */
 export type OpAcknowledgment = {
   n: number;
   scope: UndoScope;
-  /** A semantic state change the sender may read (changedFor.ts). Revisions, geometry cache versions and whatever an HP change writes beside its creature do not count. */
+  /** Whether it changed anything (changedFor.ts). Revisions, geometry cache versions and an HP change's own lines in the Log do not count. */
   changed: boolean;
   /** Whether this accepted command created or merged a fresh history step. Older servers omit it. */
   recorded?: boolean;

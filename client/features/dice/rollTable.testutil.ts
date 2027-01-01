@@ -13,6 +13,7 @@ import { AT, env as opEnv } from "#shared/testutil.ts";
 import { uuidv7 } from "#shared/ids.ts";
 import { UndoTable } from "../../../server/rooms/undoTesting.ts";
 import type { ReceiptLookup } from "../../lib/api.ts";
+import { hpLeftAsItWas } from "../../state/hpAnswer.ts";
 import type { OnAnswer, OpAnswer, OpRefusal, RoomView } from "../../state/types.ts";
 import type { Applies, ApplyEnv } from "./apply.ts";
 import type { DiceView } from "./creature.ts";
@@ -104,7 +105,7 @@ export class RollTable {
     const met = dry.ok ? landingsMet(before, who, op, dry.log) : null;
     if (met) return refusalOf(met.message, met.ids);
     const said = this.t.play(who, op);
-    this.idle = said === "ok" && dry.ok && !changedFor(who, op, before, this.t.state, dry.touched);
+    this.idle = said === "ok" && dry.ok && !changedFor(op, before, this.t.state, dry.touched);
     return said === "ok" ? null : refusalOf(said);
   }
 
@@ -183,9 +184,14 @@ export class RollPage {
 
   /** The room takes a press and answers it, `meanwhile` coming in the same message. Why it refused, or null. */
   take(i: number = this.sent.findIndex((s) => s.waits), meanwhile?: () => void): string | null {
-    const refusal = this.table.take(this.who, this.sent[i]!.op as Op);
-    const idle = refusal === null && this.table.idle ? true : undefined;
+    const [op, before] = [this.sent[i]!.op as Op, this.held];
+    const refusal = this.table.take(this.who, op);
+    const told = this.table.idle;
     meanwhile?.();
+    const now = this.#now();
+    const lines = now.log.filter((line) => !before.log.some(({ id }) => id === line.id)).map((line) => ({ key: `log:${line.id}`, value: line }));
+    // The room tells a DM, and a player's page reads it off its two copies, as the store does.
+    const idle = refusal === null && (this.who.role === "dm" ? told : op.t === "actor.hp" && hpLeftAsItWas(op.target, before, now, lines, 1)) ? true : undefined;
     this.answer(i, refusal ? "refused" : "taken", refusal ?? undefined, idle);
     for (const page of this.table.pages) if (page !== this) page.hear();
     return refusal?.message ?? null;

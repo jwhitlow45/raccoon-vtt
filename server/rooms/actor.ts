@@ -3606,7 +3606,7 @@ export class RoomActor {
         return result.inverse;
       },
       get changed() {
-        return changedFor(viewer, op, before, result.state, result.touched);
+        return changedFor(op, before, result.state, result.touched);
       },
       ...(result.trapped ? { trapped: true as const } : {}),
       ...(result.trapWrote ? { trapWrote: result.trapWrote } : {}),

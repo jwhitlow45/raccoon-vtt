@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { characterToken, duplicateToken } from "../../client/features/tokens/factory.ts";
 import { wall } from "#shared/discoveryTestutil.ts";
 import { isDiceOp, resolveDiceOp } from "#shared/dice/resolve.ts";
-import { changedFor } from "#shared/changedFor.ts";
 import { copyEffectId } from "#shared/copyIds.ts";
 import { keys, readEntity, writeEntity, type EntityKey } from "#shared/keys.ts";
 import { describeEvent } from "#shared/logText.ts";
@@ -139,8 +138,6 @@ export class Desk {
   /** The DM's own page, which sends live frames. What it is sent is nobody's to compare. */
   #dm: Connection | null = null;
   #gestures: Gestures = new Map();
-  /** What the first hit of a gesture on a creature was answered, which its others are too (actor.ts hitAlready). */
-  #hits = new Map<string, string>();
   /** Every line the room ever wrote, as the archive keeps them. */
   archive: LogEntry[] = [];
   #archived = new Set<string>();
@@ -248,14 +245,9 @@ export class Desk {
     }
     const asked = answerOf(this.state, m, seq);
     if (asked.op === null) return asked.said;
-    const its = m.group !== undefined && m.op.t === "actor.hp" && "tokenId" in m.op.target ? `${m.group}|${refOf(this.state.tokens[m.op.target.tokenId]) ?? m.op.target.tokenId}` : null;
-    if (hitBefore(this.#gestures, m, this.state)) return this.#hits.get(its!)!;
+    if (hitBefore(this.#gestures, m, this.state)) return "ok";
     const heads = this.#heads();
-    const before = this.state;
-    let said = this.table.play(m.who, asked.op);
-    // A page that asks is told beside it whether its op changed anything (shared/undoContract.ts). Whoever plays the character reads more of it.
-    if (said === "ok" && WATCHERS.some(({ viewer }) => viewer === m.who)) said = changedFor(m.who, asked.op, before, this.state, this.table.last!.applied.touched) ? "ok, and it changed something" : "ok, and nothing changed";
-    if (its !== null) this.#hits.set(its, said);
+    const said = this.table.play(m.who, asked.op);
     for (const [scope, id] of Object.entries(this.#heads()) as [HistoryScope, string | undefined][]) if (id !== undefined && id !== heads[scope]) this.recorded.push(scope);
     return said;
   }

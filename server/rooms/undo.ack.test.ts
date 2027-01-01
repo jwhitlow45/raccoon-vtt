@@ -52,8 +52,9 @@ test("mixed-device and server-op batches give each sending client only its own d
   for (const client of [dm, second, co, player, display, preview]) assert.equal(client.sent.some((m) => m.t === "ev" && m.ackDetails !== undefined), false);
   await h.flush();
   await system;
-  for (const [client, scope] of [[dm, "setup"], [co, "play"], [player, "play"]] as const) details(ack(client, 1), [{ n: 1, scope, changed: true }]);
-  for (const observer of [second, display, preview]) assert.equal(observer.sent.some((m) => m.t === "ev" && m.ackDetails !== undefined), false, "another device, display or View as receives no sender details");
+  for (const [client, scope] of [[dm, "setup"], [co, "play"]] as const) details(ack(client, 1), [{ n: 1, scope, changed: true }]);
+  assert.deepEqual(ack(player, 1)?.acks, [1]);
+  for (const observer of [player, second, display, preview]) assert.equal(observer.sent.some((m) => m.t === "ev" && m.ackDetails !== undefined), false, "another device, a display, View as or a player receives no sender details");
 });
 
 test("per-op changes survive mixed batching even when later writes cancel them", async (t) => {
@@ -262,21 +263,16 @@ test("an HP change's answer says whether the creature is another than before, it
   assert.equal(lines(), 1, "the Log keeps the healing that did nothing");
   details(await dm.apply(hp(f.goblin, "damage", 5)), [{ n: 2, scope: "play", changed: true }]);
   details(await dm.apply(hp(f.goblin, "heal", 5)), [{ n: 3, scope: "play", changed: true }]);
-  // A player's copy keeps no revision, and the room's answer tells their healing from one that did nothing all the same.
   const mine = () => h.actor.committed.state.characters[f.bree]!.actor.hp;
   const { cur, max } = mine();
   details(await dm.apply(hp(f.pc, "heal", max)), [{ n: 4, scope: "play", changed: cur < max }]);
   details(await dm.apply(hp(f.pc, "damage", 5)), [{ n: 5, scope: "play", changed: true }]);
-  details(await player.apply(hp(f.pc, "heal", 5)), [{ n: 1, scope: "play", changed: true, recorded: false }]);
-  details(await player.apply(hp(f.pc, "heal", 5)), [{ n: 2, scope: "play", changed: false }]);
+  // A player is told of nothing that their op changed (D-270101-040).
+  for (const op of [hp(f.pc, "heal", 5), hp(f.pc, "heal", 5), hp(f.goblin, "damage", 1), hp(f.goblin, "damage", 5)]) assert.equal((await player.apply(op)).ackDetails, undefined);
   assert.equal(mine().cur, max);
-  // Theirs is no clue to HP they read in words alone: the goblin is Healthy to them before and after.
-  details(await player.apply(hp(f.goblin, "damage", 1)), [{ n: 3, scope: "play", changed: false }]);
-  assert.equal(lines(), 8);
-  details(await player.apply(hp(f.goblin, "damage", 5)), [{ n: 4, scope: "play", changed: true, recorded: false }]);
 });
 
-test("equal player projections yield equal metadata despite hidden trap and private Log effects", async (t) => {
+test("equal player projections yield equal answers despite hidden trap and private Log effects", async (t) => {
   const f = scopeFixture();
   f.state.tokens[f.goblin]!.visibility = "dm";
   const privateName = "Private preparation label";
@@ -298,9 +294,7 @@ test("equal player projections yield equal metadata despite hidden trap and priv
     await h.actor.op(player.conn, ++player.n, { t: "token.move", tokenId: f.pc, x: 9, y: 3 });
     await h.flush();
     const event = ack(player, 1);
-    details(event, [{ n: 1, scope: "play", changed: true }]);
     assert.deepEqual(event?.acks, [1], "the event acknowledges no other client's command");
-    assert.equal(samePlayer.sent.some((m) => m.t === "ev" && m.ackDetails !== undefined), false);
     const committed = h.actor.committed.state;
     const after = projectState(committed, player.conn.viewer, { sceneId: null });
     assert.equal(committed.trapLog.length > 0, hiddenEffects, "only the secret-bearing run has a private trap effect");
@@ -308,11 +302,10 @@ test("equal player projections yield equal metadata despite hidden trap and priv
     if (hiddenEffects) assert.equal(committed.traps[trapId]!.state, "sprung");
     const serialized = JSON.stringify(player.sent.filter((m) => m.t === "ev"));
     for (const secret of [trapId, f.goblin, f.dm.id, privateName, "Private trap name", "Private Log text", dm.head("setup").id]) assert.ok(!serialized.includes(secret), "no private key, label, head or foreign metadata reaches the player's events");
-    assert.deepEqual(Object.keys(event!.ackDetails![0]!).sort(), ["changed", "n", "recorded", "scope"]);
     await h.actor.op(player.conn, ++player.n, { t: "token.move", tokenId: f.pc, x: 9, y: 3 });
     await h.flush();
-    details(ack(player, 2), [{ n: 2, scope: "play", changed: false }]);
-    results.push({ before, after, effective: event!.ackDetails, noEffect: ack(player, 2)!.ackDetails });
+    for (const client of [player, samePlayer]) assert.equal(client.sent.some((m) => m.t === "ev" && m.ackDetails !== undefined), false, "nothing is said of what a move changed");
+    results.push({ before, after, acks: [event!.acks, ack(player, 2)!.acks] });
   }
   assert.deepEqual(results[1], results[0], "different secret state and effects cannot change player projections or acknowledgment metadata");
 });
@@ -379,11 +372,11 @@ test("recording acknowledgment extensions accept old payloads and enforce their 
   }
 });
 
-test("an effective player HP change reports no history when that action is not eligible", async (t) => {
+test("a player's HP change is taken without a word of what it changed, and makes no history", async (t) => {
   const f = scopeFixture();
   const h = await ackActor(t, f.state);
   const player = await h.connect(f.player);
   const event = await player.apply({ t: "actor.hp", target: { characterId: f.bree }, change: { kind: "damage", amount: 4 } });
-  assert.deepEqual(event.ackDetails, [{ n: 1, scope: "play", changed: true, recorded: false }]);
+  assert.deepEqual([event.acks, event.ackDetails], [[1], undefined]);
   assert.equal(player.history().play.undo.depth, 0);
 });

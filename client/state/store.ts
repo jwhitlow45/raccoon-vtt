@@ -41,6 +41,7 @@ import { SCENE_LOAD_IDLE, sceneLoadFailureText, stepSceneLoad, type SceneLoad, t
 import { floorViewOf } from "./floorView.ts";
 import { followsTurn } from "../features/encounter/followTurn.ts";
 import { heldHere, nextFloor, pickOf, type FloorPick } from "../features/floors/follow.ts";
+import { hpLeftAsItWas } from "./hpAnswer.ts";
 import { shareRecord, shareState } from "./share.ts";
 import { backoffDelay, realClock, Timer, type Clock } from "./timing.ts";
 import { addToSelection, bringToken, doneSelecting, keepSelected, selectToken, setMultiSelect, showActions, tapToken } from "./selection.ts";
@@ -2185,6 +2186,8 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
       for (const { n, at } of msg.stamped ?? []) say(n, { at });
       for (const n of msg.blocked ?? []) say(n, { blocked: true });
       for (const { n, changed } of ownDetails) if (!changed) say(n, { idle: true });
+      const hpChanges = s.you?.role === "player" ? accepted.flatMap(({ n, op }) => (op.t === "actor.hp" ? [{ n, target: op.target }] : [])) : [];
+      for (const { n, target } of hpChanges) if (hpLeftAsItWas(target, s.confirmed, confirmed, msg.changes, hpChanges.length)) say(n, { idle: true });
       tell(
         s.pending.filter((p) => settled.has(p.n) && !retried.has(p.n)),
         (p) => (refusedNow.has(p.n) ? "refused" : "taken"),

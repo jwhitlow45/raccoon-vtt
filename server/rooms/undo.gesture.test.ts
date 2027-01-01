@@ -40,7 +40,7 @@ for (const kind of ["damage", "heal"] as const) {
     const second = await player.apply(change(f.master, kind, 3), group);
     assert.equal(hp(), after, "the other token of the same creature");
     assert.equal(lines(), said, "and no line of a change that was none");
-    assert.deepEqual({ ...second.ackDetails![0], n: 0 }, { ...first.ackDetails![0], n: 0 }, "answered as the first was");
+    assert.deepEqual([first.ackDetails, second.ackDetails], [undefined, undefined], "answered as the first was");
     await player.apply(change(f.goblin, kind, 3), group);
     assert.equal(hp(), after, "another creature takes its own");
     await player.apply(change(f.master, kind, 3), uuidv7());
