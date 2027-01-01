@@ -80,12 +80,14 @@ import {
   chooseDisplayVolume,
   chooseDisplayWeather,
   forgetDisplayRoom,
+  keepDisplayDate,
+  keepDisplayMode,
+  keepDisplayTurn,
   NEW_DISPLAY,
-  readDisplayMode,
   readDisplayDate,
+  readDisplayMode,
   readDisplayTurn,
   rememberedDisplayRoom,
-  saveDisplayChoices,
   useDisplayAnimatedMaps,
   useDisplaySound,
   useDisplayTextSize,
@@ -200,12 +202,9 @@ function DisplayTable(props: DisplayScreenProps) {
   const connection = useRoomView((s) => s.connection);
   const memberId = useRoomView((s) => s.you?.memberId ?? null);
   const gate = useMemo(() => sceneGate({ view, sceneId, role: "player" }), [view, sceneId]);
-  const [mode, setMode] = useState<DisplayMode>(preview ? NEW_DISPLAY.mode : readDisplayMode);
-  const [showTurn, setShowTurn] = useState<boolean>(preview ? NEW_DISPLAY.turn : readDisplayTurn);
-  const [showDate, setShowDate] = useState<boolean>(preview ? NEW_DISPLAY.date : readDisplayDate);
-  useEffect(() => {
-    if (!preview) saveDisplayChoices({ mode, turn: showTurn, date: showDate });
-  }, [preview, mode, showTurn, showDate]);
+  const [mode, setMode] = useDisplayChoice<DisplayMode>(NEW_DISPLAY.mode, readDisplayMode, keepDisplayMode);
+  const [showTurn, setShowTurn] = useDisplayChoice<boolean>(NEW_DISPLAY.turn, readDisplayTurn, keepDisplayTurn);
+  const [showDate, setShowDate] = useDisplayChoice<boolean>(NEW_DISPLAY.date, readDisplayDate, keepDisplayDate);
   // Following the DM, the display shows the DM's floor while it holds it, else the party's (docs/design/design-v1-floors.md 7.3, features/floors/displayFloor.ts).
   const { followDm } = props;
   useEffect(() => followDm(mode === "follow"), [followDm, mode]);
@@ -401,6 +400,17 @@ function DisplayTable(props: DisplayScreenProps) {
       </DisplayMain>
     </div>
   );
+}
+
+/** One choice of the menu. A pick is kept on this device, and the preview starts at a new TV's (`fresh`) and keeps its picks in memory alone. */
+function useDisplayChoice<T extends string | boolean>(fresh: T, read: () => T, keep: (picked: T) => void): [T, (picked: T) => void] {
+  const preview = usePreview() !== null;
+  const [value, setValue] = useState<T>(preview ? fresh : read);
+  const pick = (picked: T) => {
+    setValue(picked);
+    if (!preview) keep(picked);
+  };
+  return [value, pick];
 }
 
 /** What the display says in its polite status. In the preview the DM would hear it as their own. */

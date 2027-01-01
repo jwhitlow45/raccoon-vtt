@@ -50,13 +50,20 @@ export function forgetDisplayRoom(roomId: string): void {
   }
 }
 
-/** The display's own choices on this device: its camera mode, and whether it shows whose turn it is and the date and time. */
+/**
+ * The display's own choices on this device: its camera mode, and whether it
+ * shows whose turn it is and the date and time. Each is written by a pick in
+ * the display's menu alone, so what a TV shows at first can change for every
+ * TV where nobody has picked.
+ */
 const MODE_KEY = "rvtt.display.mode";
-const TURN_KEY = "rvtt.display.turn";
+const TURN_KEY = "rvtt.display.turnShown";
 const DATE_KEY = "rvtt.display.date";
+/** Where the turn stood while it started off. Every display wrote "off" here on its first visit, so it holds no pick. */
+const OLD_TURN_KEY = "rvtt.display.turn";
 
 /** What a TV that never chose shows, which View as the TV starts at whatever this device keeps. */
-export const NEW_DISPLAY = { mode: "fit", turn: false, date: false } as const;
+export const NEW_DISPLAY = { mode: "fit", turn: true, date: false } as const;
 
 /** What this device keeps under a display's key, or null where it keeps nothing. */
 function kept(key: string): string | null {
@@ -64,6 +71,14 @@ function kept(key: string): string | null {
     return localStorage.getItem(key);
   } catch {
     return null;
+  }
+}
+
+function keep(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // The choice lasts until the page closes.
   }
 }
 
@@ -78,8 +93,20 @@ export function readDisplayMode(): "follow" | "fit" {
   return raw === null ? NEW_DISPLAY.mode : raw === "follow" ? "follow" : "fit";
 }
 
-export const readDisplayTurn = (): boolean => keptOn(TURN_KEY, NEW_DISPLAY.turn);
+export function readDisplayTurn(): boolean {
+  try {
+    localStorage.removeItem(OLD_TURN_KEY);
+  } catch {
+    // Nothing is kept here, the old one neither.
+  }
+  return keptOn(TURN_KEY, NEW_DISPLAY.turn);
+}
+
 export const readDisplayDate = (): boolean => keptOn(DATE_KEY, NEW_DISPLAY.date);
+
+export const keepDisplayMode = (mode: "follow" | "fit"): void => keep(MODE_KEY, mode);
+export const keepDisplayTurn = (on: boolean): void => keep(TURN_KEY, on ? "on" : "off");
+export const keepDisplayDate = (on: boolean): void => keep(DATE_KEY, on ? "on" : "off");
 
 /**
  * The display's text size, apart from the device's interface size
@@ -121,11 +148,7 @@ export function displayUiScale(height: number): UiScale {
  */
 export function chooseDisplayUiScale(scale: UiScale): void {
   pickedScale = scale;
-  try {
-    localStorage.setItem(SCALE_KEY, String(scale));
-  } catch {
-    // The size lasts until the page closes.
-  }
+  keep(SCALE_KEY, String(scale));
   applyUiScale(scale);
 }
 
@@ -171,11 +194,7 @@ export function readDisplayWeather(): WeatherMode {
 
 /** The display menu's Weather: kept under the display's own key, and taken on this page only. */
 export function chooseDisplayWeather(mode: WeatherMode): void {
-  try {
-    localStorage.setItem(WEATHER_KEY, mode);
-  } catch {
-    // The choice lasts until the page closes.
-  }
+  keep(WEATHER_KEY, mode);
   applyWeatherMode(mode);
 }
 
@@ -204,11 +223,7 @@ export function readDisplayAnimatedMaps(): AnimatedMapsChoice {
 
 /** The display menu's Animated maps: kept under the display's own key, and taken on this page only. */
 export function chooseDisplayAnimatedMaps(choice: AnimatedMapsChoice): void {
-  try {
-    localStorage.setItem(ANIMATED_MAPS_KEY, choice);
-  } catch {
-    // The choice lasts until the page closes.
-  }
+  keep(ANIMATED_MAPS_KEY, choice);
   applyAnimatedMaps(choice);
 }
 
@@ -218,16 +233,6 @@ export function useDisplayAnimatedMaps(): void {
     applyAnimatedMaps(readDisplayAnimatedMaps());
     return () => restoreAnimatedMaps();
   }, []);
-}
-
-export function saveDisplayChoices(choices: { mode: "follow" | "fit"; turn: boolean; date: boolean }): void {
-  try {
-    localStorage.setItem(MODE_KEY, choices.mode);
-    localStorage.setItem(TURN_KEY, choices.turn ? "on" : "off");
-    localStorage.setItem(DATE_KEY, choices.date ? "on" : "off");
-  } catch {
-    // The choices last until the page closes.
-  }
 }
 
 /**

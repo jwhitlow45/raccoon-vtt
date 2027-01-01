@@ -68,15 +68,26 @@ test("a display's sound is its own, on at first, apart from a member's mute in t
   assert.equal(parseDisplaySound("off"), false);
 });
 
-test("a display's Show the date and time is off at first and kept apart from whose turn it is", async () => {
-  const { readDisplayDate, readDisplayTurn, saveDisplayChoices } = await import("./remember.ts");
-  assert.equal(readDisplayDate(), false);
-  saveDisplayChoices({ mode: "fit", turn: false, date: true });
-  assert.equal(readDisplayDate(), true);
-  assert.equal(readDisplayTurn(), false);
-  saveDisplayChoices({ mode: "fit", turn: true, date: false });
-  assert.equal(readDisplayDate(), false);
+test("a display shows whose turn it is and not the date at first, and each pick is kept apart", async () => {
+  const { keepDisplayDate, keepDisplayTurn, readDisplayDate, readDisplayMode, readDisplayTurn } = await import("./remember.ts");
+  assert.deepEqual([readDisplayMode(), readDisplayTurn(), readDisplayDate()], ["fit", true, false]);
+  keepDisplayDate(true);
+  assert.deepEqual([readDisplayTurn(), readDisplayDate()], [true, true]);
+  keepDisplayTurn(false);
+  assert.deepEqual([readDisplayTurn(), readDisplayDate()], [false, true]);
+  keepDisplayTurn(true);
+  keepDisplayDate(false);
+  assert.deepEqual([readDisplayTurn(), readDisplayDate()], [true, false]);
+});
+
+test("the turn kept off by a display's first visit, before it started on, is forgotten and never written again", async () => {
+  const { readDisplayTurn } = await import("./remember.ts");
+  stored.delete("rvtt.display.turnShown");
+  stored.set("rvtt.display.turn", "off");
+  const others = stored.size - 1;
   assert.equal(readDisplayTurn(), true);
+  assert.equal(stored.has("rvtt.display.turn"), false);
+  assert.equal(stored.size, others);
 });
 
 test("a display's volume is its own, 100% at first, one of four levels, and Off keeps it", async () => {

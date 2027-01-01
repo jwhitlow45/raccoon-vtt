@@ -137,7 +137,7 @@ const TURN = "Show whose turn it is";
 beforeEach(() => {
   kept.clear();
   // A real TV's choices on this browser, from "Open on this device".
-  for (const [k, v] of [["rvtt.display.mode", "follow"], ["rvtt.display.turn", "on"], ["rvtt.display.date", "on"], ["rvtt.display.room", "ROOM"], ["rvtt.displayUiScale", "2"], ["rvtt.displayWeather", "off"], ["rvtt.handoutsClosed.ROOM.preview:tv", JSON.stringify(["h1@2026-10-17T19:10:00.000Z"])]] as const) kept.set(k, v);
+  for (const [k, v] of [["rvtt.display.mode", "follow"], ["rvtt.display.turn", "off"], ["rvtt.display.turnShown", "off"], ["rvtt.display.date", "on"], ["rvtt.display.room", "ROOM"], ["rvtt.displayUiScale", "2"], ["rvtt.displayWeather", "off"], ["rvtt.handoutsClosed.ROOM.preview:tv", JSON.stringify(["h1@2026-10-17T19:10:00.000Z"])]] as const) kept.set(k, v);
   Object.assign(did, { fetch: [], address: [], wrote: [], read: [], applied: [], wakeLock: 0, sound: 0, voices: [] });
   page.focused?.blur();
 });
@@ -147,12 +147,23 @@ describe("the TV's menu in the preview", () => {
     const at = await tv();
     await tap(at);
     assert.deepEqual(rows(at), ["Follow the scene", "Top-down", "Isometric", TURN, "Show the date and time"]);
-    assert.deepEqual([isOn(at, TURN), isOn(at, "Show the date and time")], ["false", "false"], "a new TV's");
+    assert.deepEqual([isOn(at, TURN), isOn(at, "Show the date and time")], ["true", "false"], "a new TV's");
     await at.end();
     const real = await tv({ preview: false });
     await tap(real);
     for (const name of ["Follow the DM", "Fit the map", "Full screen", "200%", "75%", "Leave…"]) row(real, name);
-    assert.deepEqual([isOn(real, TURN), isOn(real, "Show the date and time")], ["true", "true"], "the choices this browser keeps");
+    assert.deepEqual([isOn(real, TURN), isOn(real, "Show the date and time")], ["false", "true"], "the choices this browser keeps");
+  });
+
+  test("a real TV stores a choice as it is picked, and none by being opened", async () => {
+    kept.clear();
+    const at = await tv({ preview: false });
+    await tap(at);
+    assert.deepEqual([isOn(at, TURN), isOn(at, "Show the date and time")], ["true", "false"]);
+    assert.deepEqual([...kept.keys()], []);
+    await pointer(row(at, TURN));
+    await pointer(row(at, "Follow the DM"));
+    assert.deepEqual([...kept], [["rvtt.display.turnShown", "off"], ["rvtt.display.mode", "follow"]]);
   });
 
   test("every control pressed, in Isometric too, asks the server nothing, goes nowhere, stores nothing and leaves the device's settings", async () => {
@@ -177,8 +188,9 @@ describe("the TV's menu in the preview", () => {
 
   test("the same presses on a real TV's page are seen by each of those watches", async () => {
     const at = await tv({ preview: false });
-    assert.ok(did.wrote.includes("rvtt.display.mode"));
     await tap(at);
+    await pointer(row(at, "Fit the map"));
+    assert.ok(did.wrote.includes("rvtt.display.mode"));
     await pointer(row(at, "130%"));
     assert.ok(did.applied.includes("uiScale"));
     await pointer(row(at, "Leave…"));
@@ -195,10 +207,10 @@ describe("the TV's menu in the preview", () => {
     for (let look = 0; look < 2; look++) {
       const at = await tv();
       await tap(at);
-      assert.deepEqual([isOn(at, TURN), view(at)], ["false", "topDown"], `look ${look}`);
+      assert.deepEqual([isOn(at, TURN), view(at)], ["true", "topDown"], `look ${look}`);
       await pointer(row(at, TURN));
       await pointer(row(at, "Isometric"));
-      assert.deepEqual([isOn(at, TURN), view(at)], ["true", "isometric"], `look ${look}`);
+      assert.deepEqual([isOn(at, TURN), view(at)], ["false", "isometric"], `look ${look}`);
       await at.end();
     }
     assert.deepEqual(did.read.filter((k) => k.startsWith("rvtt.display")), [], "no TV's choice is even read");
