@@ -79,7 +79,14 @@ function onItsFloor(state: RoomState, sceneId: string, e: EphEvent): boolean {
       return here(e.tokenId);
     case "ruler":
       return e.points.every((p) => p.tokenId === undefined || here(p.tokenId));
-    default:
+    case "dragCancel":
+    case "rulerEnd":
+    case "aoe":
+    case "aoeEnd":
+    case "ping":
+    case "laser":
+    case "focus":
+    case "view":
       return true;
   }
 }
@@ -151,7 +158,14 @@ function shared(sender: Connection, e: EphEvent): boolean {
     case "focus":
     case "view":
       return sender.role === "dm";
-    default:
+    case "dragStart":
+    case "dragMove":
+    case "dragEnd":
+    case "dragCancel":
+    case "rulerEnd":
+    case "aoeEnd":
+    case "ping":
+    case "laser":
       return true;
   }
 }
@@ -298,7 +312,12 @@ function allowed(state: RoomState, receiver: Connection, e: EphEvent, withheld: 
     // or floor players cannot see.
     case "view":
       return receiver.display;
-    default:
+    case "dragCancel":
+    case "rulerEnd":
+    case "aoe":
+    case "aoeEnd":
+    case "ping":
+    case "laser":
       return true;
   }
 }

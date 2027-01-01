@@ -382,7 +382,7 @@ export const ON_HEXES = {
  * since two DMs can race a switch.
  */
 /** The build ops a builder ask may carry on a hex scene: those `hexPhaseFits` takes there, with a wing's free walls and stamps (docs/design: dungeon generator phase 3, 5). */
-const HEX_ASKS: ReadonlySet<string> = new Set(["build.erase", "build.rough", "build.height", "build.stairs", "build.walls", "build.stamps"]);
+const HEX_ASKS: ReadonlySet<Op["t"]> = new Set<Op["t"]>(["build.erase", "build.rough", "build.height", "build.stairs", "build.walls", "build.stamps"]);
 
 function hexPhaseFits(op: Op, c: Check): Decision {
   const hex = (sceneId: string | undefined) => {
