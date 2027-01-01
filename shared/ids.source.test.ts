@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { namesUnder } from "../scripts/source-paths.ts";
 
 /**
  * The source scan (C36): every place in client/, shared/, server/ and
@@ -100,15 +101,10 @@ const LEFT_OUT = /(\.test\.ts|\.itest\.ts|Testing\.ts|[tT]estutil\.ts|\.testkit\
 /** Each file's uses, for every file with one. */
 function scan(dirs: readonly string[] = ["client", "shared", "server", "scripts"]): Record<string, Uses> {
   const out: Record<string, Uses> = {};
-  const walk = (dir: string) => {
-    for (const name of readdirSync(join(ROOT, dir)).sort()) {
-      if (name === "node_modules" || name.startsWith(".")) continue;
+  for (const dir of dirs) {
+    for (const name of namesUnder(join(ROOT, dir))) {
+      if (!/\.tsx?$/.test(name) || LEFT_OUT.test(name) || name.split("/").some((part) => part === "node_modules" || part.startsWith("."))) continue;
       const rel = `${dir}/${name}`;
-      if (statSync(join(ROOT, rel)).isDirectory()) {
-        walk(rel);
-        continue;
-      }
-      if (!/\.tsx?$/.test(name) || LEFT_OUT.test(name)) continue;
       const text = readFileSync(join(ROOT, rel), "utf8");
       const count = (re: RegExp) => (text.match(re) ?? []).length;
       const uses: Uses = {};
@@ -123,8 +119,7 @@ function scan(dirs: readonly string[] = ["client", "shared", "server", "scripts"
       for (const [k, v] of Object.entries(found)) if (v > 0) uses[k as keyof Uses] = v;
       if (Object.keys(uses).length > 0) out[rel] = uses;
     }
-  };
-  for (const dir of dirs) walk(dir);
+  }
   return out;
 }
 
