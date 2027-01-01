@@ -110,6 +110,24 @@ describe("a tap on a lit tile of the action bar's Conditions", async () => {
     await d.leave();
   });
 
+  test("a double tap puts a condition on and leaves it there, a third quick tap counts from the first, and a key or a tap half a second later takes it off", async () => {
+    const d = await drawer([], false);
+    const first = performance.now();
+    await pointer(d.tile("Prone"), { at: first });
+    await d.has([effect({ key: "prone" })]);
+    await pointer(d.tile("Prone"), { at: first + 200, detail: 2 });
+    await pointer(d.tile("Prone"), { at: first + 490, detail: 3 });
+    assert.deepEqual(d.toggled, ["prone"]);
+    await pointer(d.tile("Charmed"), { at: first + 495 });
+    assert.deepEqual(d.toggled, ["prone", "charmed"], "another tile's tap is a press of its own");
+    await pointer(d.tile("Charmed"), { at: first + 1_000 });
+    assert.deepEqual(d.toggled, ["prone", "charmed", "charmed"]);
+    await press("Enter");
+    await press("Enter");
+    assert.deepEqual(d.toggled.slice(3), ["charmed", "charmed"], "each press of a key counts");
+    await d.leave();
+  });
+
   test("the DM's tap takes any of them off at once", async () => {
     const d = await drawer([effect({ duration: LASTS })], false);
     await pointer(d.tile("Poisoned"));

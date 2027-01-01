@@ -94,6 +94,7 @@ import { VISUALLY_HIDDEN } from "../lib/a11y.ts";
 import { ESCAPE_FIRST } from "../lib/escapeFirst.ts";
 import { handFocusOn } from "../lib/handFocus.ts";
 import { KEY_REPEATS } from "../lib/heldKey.ts";
+import { PRESS_AGAIN_MS } from "../lib/pressAgain.ts";
 import { holdMapPress, useReturnOnClose } from "../lib/opener.ts";
 import { bodyHoldsField, useTypingWithin } from "../lib/keyboardInset.ts";
 import type { Point, Size } from "../lib/camera.ts";
@@ -2578,6 +2579,8 @@ export function QuickConditions(props: { lit(key: Effect["key"]): Lit; loses?(ke
   }, [focusFirst, onFocused]);
   // What a condition adds stands under the tiles, so they keep still. In a card that hangs from a bottom corner it moves them all up.
   const guard = usePressInPlace();
+  // A double tap on a tile is one press, or its second half would take off what the first put on. A key presses each time it is meant to.
+  const turned = useRef<{ tile: Tile; at: number } | null>(null);
   // The first group needs no line of its own where the button right over it says the same.
   const group = (title: string, row: "recent" | "all", keys: readonly Effect["key"][], underItsButton = false) => (
     <div role="group" aria-label={title} style={{ display: "grid", gap: theme.space(1) }}>
@@ -2608,11 +2611,13 @@ export function QuickConditions(props: { lit(key: Effect["key"]): Lit; loses?(ke
                 asking.letGo();
               }}
               onClick={(e) => {
+                if (e.detail !== 0 && turned.current?.tile === tile && e.timeStamp - turned.current.at < PRESS_AGAIN_MS) return;
                 if (question(key) !== null) {
                   // iOS Safari gives a tapped button no focus, and the question goes as the focus leaves.
                   e.currentTarget.focus({ preventScroll: true });
                   if (asking.tap(tile, e.timeStamp, e.detail === 0 ? "key" : "pointer") !== "remove") return;
                 }
+                turned.current = { tile, at: e.timeStamp };
                 toggle(key);
               }}
               style={{
