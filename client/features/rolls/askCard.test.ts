@@ -38,7 +38,7 @@ const { DeathSaveCard } = await import("../combat/DeathSaveCard.tsx");
 const { RegenerationCard } = await import("../combat/RegenerationCard.tsx");
 const { RechargeCard } = await import("../encounter/RechargeCard.tsx");
 const { CardButtons } = await import("../encounter/CardRoll.tsx");
-const { ConcentrationCard } = await import("../encounter/InitiativeStrip.tsx");
+const { ConcentrationCard } = await import("../encounter/ConcentrationCard.tsx");
 const { EndTurnPill } = await import("../encounter/parts.tsx");
 const { EndTurnButton } = await import("../../panels/TrackerPanel.tsx");
 

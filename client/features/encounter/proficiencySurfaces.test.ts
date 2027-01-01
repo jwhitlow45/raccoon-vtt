@@ -13,7 +13,7 @@ const { renderToStaticMarkup } = await import("react-dom/server");
 const { RoomProvider } = await import("../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { SaveEndsCard } = await import("./SaveEndsCard.tsx");
-const { ConcentrationCard } = await import("./InitiativeStrip.tsx");
+const { ConcentrationCard } = await import("./ConcentrationCard.tsx");
 const { default: LogPanel } = await import("../../panels/LogPanel.tsx");
 
 const STATS: PcStats = {
