@@ -1,5 +1,6 @@
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
+import { lineNumber } from "#shared/logRings.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
 import { scopeSlot, useScoped } from "../../state/scope.ts";
 import type { CreatureGroup } from "./diceFolds.ts";
@@ -164,7 +165,7 @@ type ShownRoll = { tag: string; receipt: { state: string; lines?: readonly { id:
  * of them. Until then their tags do, which carry the time each was sent.
  */
 export function madeBefore(a: ShownRoll, b: ShownRoll): boolean {
-  const landed = (roll: ShownRoll) => (roll.receipt?.lines?.length ? logSeq(roll.receipt.lines.slice(0, 1)) : null);
+  const landed = (roll: ShownRoll) => (roll.receipt?.lines?.[0] ? lineNumber(roll.receipt.lines[0].id) : null);
   const [x, y] = [landed(a), landed(b)];
   return x !== null && y !== null ? x < y : a.tag < b.tag;
 }

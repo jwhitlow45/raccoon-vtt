@@ -20,7 +20,7 @@ import { useBoardFontEpoch } from "../../../canvas/boardFont.ts";
 import { measureWords } from "../../../canvas/measureText.ts";
 import { theme } from "../../../lib/theme.ts";
 import { SHOWS_ATTR } from "../../../lib/doubleTap.ts";
-import { handFocusNow } from "../../../lib/handFocus.ts";
+import { pressedControl } from "../../../lib/handFocus.ts";
 import { INPUT_ATTR } from "../../../lib/inputModality.ts";
 import { useScoped } from "../../../state/scope.ts";
 import { useRoomActions, useRoomStore, useRoomView } from "../../../state/view.ts";
@@ -295,12 +295,12 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   const creaturesBox = useRef<HTMLDivElement>(null);
   const stepBox = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const pressed = stepButton.current;
-    if (!pressed || pressed.isConnected) return;
+    const last = stepButton.current;
+    if (!last || last.isConnected) return;
     stepButton.current = null;
     const next = page.phase === "applied" ? stepBox.current?.querySelector<HTMLElement>('[data-kind="leave"]') : creaturesBox.current;
     const preventScroll = document.documentElement.getAttribute(INPUT_ATTR) === "pointer";
-    if (next) handFocusNow({ isConnected: true, querySelector: () => null, focus: () => next.focus({ preventScroll }) }, pressed, [":scope"]);
+    if (next && pressedControl() === null) next.focus({ preventScroll });
   }, [page.id, page.phase]);
   const [seenOpen, setSeenOpen] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -890,8 +890,8 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   const settled = page.phase === "applied";
   const lost = page.apply === "unknown";
   const again = mayApplyAgain(page, Date.now());
-  /** What the page is for now: roll the saves, apply them, or once the answer to an Apply was lost, send it again. */
   const sending = page.apply === "sending" && !stranded;
+  /** What the page is for now: roll the saves, apply them, or once the answer to an Apply was lost, send it again. */
   const goal = () => {
     if (page.phase === "setup" && page.test.kind !== "none")
       return (

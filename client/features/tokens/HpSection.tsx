@@ -408,7 +408,7 @@ export function HpEntry(props: {
 
 /** What a critical hit at 0 HP does, and the whole words of the toggle that makes one. */
 const CRIT_DOES = "Two failed Death Saves";
-const CRIT_WORDS = `Critical Hit (${CRIT_DOES.replace("Two", "two")})`;
+const CRIT_WORDS = "Critical Hit (two failed Death Saves)";
 
 /** Crit, the same toggle on a card, in the sheet's band and in a phone's strip. Its name and tooltip are the whole words, which only a card has room to show. */
 function CritPill(props: { on: boolean; onChange(on: boolean): void }) {

@@ -1,3 +1,4 @@
+import { lineNumber } from "#shared/logRings.ts";
 import type { Actor, LogEntry, LogEvent, RoomState } from "#shared/model.ts";
 import { revertedActor, takenBack } from "#shared/reducer/hpUndo.ts";
 
@@ -59,7 +60,7 @@ export function isUndone(log: readonly LogEntry[], line: HpLine): boolean {
  * the confirmed `seq`, so it offers nothing until its answer lands.
  */
 export function canTakeBack(view: HolderView, log: readonly LogEntry[], line: HpLine, confirmedSeq: number): boolean {
-  if (lineSeq(line.entry) > confirmedSeq) return false;
+  if (lineNumber(line.entry.id) > confirmedSeq) return false;
   if (!line.data.revert || line.data.back || isUndone(log, line)) return false;
   const actor = currentActor(view, line.data);
   if (!actor) return true;
@@ -69,9 +70,4 @@ export function canTakeBack(view: HolderView, log: readonly LogEntry[], line: Hp
 /** Whether an HP event in the general log offers Undo. */
 export function canUndoLogLine(view: HolderView, log: readonly LogEntry[], entry: LogEntry, retainedIds: readonly string[], confirmedSeq: number): boolean {
   return retainedIds.includes(entry.id) && entry.data?.type === "hp" && canTakeBack(view, log, { entry, data: entry.data }, confirmedSeq);
-}
-
-/** The number a line's id starts with, the `seq` of the op that wrote it. */
-function lineSeq(entry: Pick<LogEntry, "id">): number {
-  return Number(entry.id.slice(0, entry.id.indexOf(":")));
 }
