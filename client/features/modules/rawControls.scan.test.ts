@@ -132,7 +132,7 @@ const OWN_LOOK: readonly Listed[] = [
   { file: "client/pages/DmGuide.tsx", owner: "DmGuide", tag: "a", why: "The page's name, which leads to its start." },
   { file: "client/pages/Docs.tsx", owner: "Docs", tag: "a", why: "Cards of an index, where every one goes somewhere." },
   { file: "client/pages/PanelEdge.tsx", owner: "PanelEdge", tag: "div", why: "An edge that a drag or the arrow keys move." },
-  { file: "client/pages/Room.tsx", owner: "ToolButton", tag: "button", why: "A tool of the tool bar, which is in hand, open or neither, on a panel or over the map." },
+  { file: "client/pages/RoomToolbar.tsx", owner: "ToolButton", tag: "button", why: "A tool of the tool bar, which is in hand, open or neither, on a panel or over the map." },
   { file: "client/pages/RoomChrome.tsx", owner: "IconButton", tag: "button", why: "An icon alone in the top bar. It wears the kind's look." },
   { file: "client/pages/RoomDock.tsx", owner: "DockRow", tag: "button", why: "A quiet Act over the sheet, whose words end in an ellipsis. It wears the kind's look." },
   { file: "client/pages/RoomDock.tsx", owner: "SummaryButton", tag: "button", why: "An Act over the sheet, whose words end in an ellipsis. It wears the kind's look." },

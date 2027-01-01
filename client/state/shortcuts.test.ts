@@ -1488,7 +1488,7 @@ describe("a control shows the key of the shortcut it does (D-261028-09)", () => 
     ["redo", "client/features/drawings/DrawTool.tsx", "Draw's Redo"],
     ["redo", "client/features/builder/Options.tsx", "the builder's Redo"],
     ["search", "client/features/search/SearchSheet.tsx", "the top bar's Search, as its words or its icon"],
-    ["tool:*", "client/pages/Room.tsx", "each tool's button, and its tile in Setup and the tool menu"],
+    ["tool:*", "client/pages/RoomToolbar.tsx", "each tool's button, and its tile in Setup and the tool menu"],
     // One call names both keys, for the two buttons of a Step.
     ["elevation", "client/canvas/TokenActionBar.tsx", "a token's Down 5 feet and Up 5 feet"],
     ["elevation", "client/canvas/TokenActionBar.tsx", "a group's All down 5 feet and All up 5 feet"],
@@ -1508,7 +1508,7 @@ describe("a control shows the key of the shortcut it does (D-261028-09)", () => 
     ["turnRight", "client/features/view/ViewMenu.tsx", "the View menu's Turn right"],
     ["outliner", "client/features/outliner/OutlinerPanel.tsx", "the outliner's search field"],
     ["sidePanel", "client/pages/SideTabs.tsx", "Hide panels"],
-    ["sidePanel", "client/pages/Room.tsx", "Panels, while the side panel is hidden"],
+    ["sidePanel", "client/pages/RoomToolbar.tsx", "Panels, while the side panel is hidden"],
     ["fullscreen", "client/pages/RoomChrome.tsx", "the top bar's Full screen"],
     ["mute", "client/features/sound/device/DeviceSound.tsx", "this device's volume controls' mute toggle"],
     ["mute", "client/features/sound/device/Speaker.tsx", "the top bar's speaker, whose tooltip names it"],

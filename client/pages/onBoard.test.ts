@@ -16,6 +16,7 @@ import { MAP_FOCUS_ATTRS, MAP_FOCUS_STYLE, MAP_GROUND, memberDotStyle, SCENE_GAT
  */
 
 const room = readFileSync(new URL("./Room.tsx", import.meta.url), "utf8");
+const toolbar = readFileSync(new URL("./RoomToolbar.tsx", import.meta.url), "utf8");
 
 /** A CSS color, hex or rgba, laid over an opaque hex ground. */
 function over(color: string, ground: string): string {
@@ -42,7 +43,7 @@ describe("a floating toolbar button", () => {
     assert.equal(toolGround(false, true), theme.color.overlay);
     assert.equal(toolGround(true, false), theme.color.accentTint, "a band's chosen tool keeps the tint alone, the band is its ground");
     assert.equal(toolGround(false, false), "transparent");
-    assert.match(room, /background: toolGround\(chosen, props\.floating === true, open\)/);
+    assert.match(toolbar, /background: toolGround\(chosen, props\.floating === true, open\)/);
   });
 
   test("is yellow only for the tool in use: one whose menu or sheet is open has a raised fill and an edge in the words' color", () => {
@@ -54,8 +55,8 @@ describe("a floating toolbar button", () => {
     }
     assert.equal(toolEdge(false, true, false), theme.color.border);
     assert.equal(toolEdge(false, false, false), "transparent");
-    assert.match(room, /const chosen = props\.active && !props\.opensSheet;\n\s*const open = popup\?\.open === true \|\| \(props\.active && props\.opensSheet === true\);/);
-    assert.match(room, /label="Panels" active=\{props\.panelsOpen\} opensSheet /);
+    assert.match(toolbar, /const chosen = props\.active && !props\.opensSheet;\n\s*const open = popup\?\.open === true \|\| \(props\.active && props\.opensSheet === true\);/);
+    assert.match(toolbar, /label="Panels" active=\{props\.panelsOpen\} opensSheet /);
   });
 
   for (const scheme of SCHEMES) {
@@ -76,9 +77,9 @@ describe("a floating toolbar button", () => {
   test("takes the two-tone ring of chrome on the board, a band's button does not", () => {
     assert.deepEqual(toolOnBoard(true), { attrs: ON_BOARD, style: ON_BOARD_STYLE });
     assert.deepEqual(toolOnBoard(false), { attrs: {}, style: {} });
-    assert.match(room, /const onBoard = toolOnBoard\(props\.floating === true, chosen\);/);
-    assert.match(room, /type="button"\n\s*\{\.\.\.onBoard\.attrs\}/);
-    assert.match(room, /\.\.\.sizeStyle\(props\.size\),\n\s*\.\.\.onBoard\.style,/, "after the size, so nothing later drops the ring's accent");
+    assert.match(toolbar, /const onBoard = toolOnBoard\(props\.floating === true, chosen\);/);
+    assert.match(toolbar, /type="button"\n\s*\{\.\.\.onBoard\.attrs\}/);
+    assert.match(toolbar, /\.\.\.sizeStyle\(props\.size\),\n\s*\.\.\.onBoard\.style,/, "after the size, so nothing later drops the ring's accent");
   });
 });
 

@@ -118,7 +118,7 @@ const WORDS_ONLY: Record<string, string> = {
   "client/features/dice/apply.ts": "a chip or a toast's button counts a second press half a second after the first (pressed)",
   "client/features/dice/groupSave/landings.ts": "the same, for a group save (GroupSave.tsx doApply)",
   "client/features/tokens/hpDraft.ts": "the same, for an HP entry (applyEntry)",
-  "client/pages/Room.tsx": "a tool's own button, which shows and hides its options",
+  "client/pages/RoomToolbar.tsx": "a tool's own button, which shows and hides its options",
 };
 
 describe("every question asked in place", () => {
