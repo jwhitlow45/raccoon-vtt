@@ -1,5 +1,6 @@
 import type { Effect, RoomState, Token } from "#shared/model.ts";
 import { holderOf } from "#shared/rules/attach.ts";
+import { actorOfToken } from "#shared/players.ts";
 import { displayName } from "../../lib/scene.ts";
 import { askTarget, type AskFrom } from "../rolls/logic.ts";
 import { labelsFor, type Labels } from "../../lib/labels.ts";
@@ -21,7 +22,7 @@ type View = Pick<RoomState, "tokens" | "characters">;
 export type FallRisk = { riderId: string; mountId: string };
 
 function downOn(view: View, token: Token): Set<Effect["key"]> {
-  const actor = "inline" in token.actor ? token.actor.inline : view.characters[token.actor.ref]?.actor;
+  const actor = actorOfToken(view, token);
   return new Set((actor?.effects ?? []).map((e) => e.key).filter((k) => FALL_KEYS.has(k)));
 }
 

@@ -22,6 +22,7 @@ import {
 } from "./placement.ts";
 import { placedAtPoint } from "./presets.ts";
 import type { Grid } from "#shared/rules/grid.ts";
+import { actorOfToken } from "#shared/players.ts";
 import type { Labels } from "../../lib/labels.ts";
 
 /**
@@ -53,7 +54,7 @@ export type AreaCreature = {
 
 function creatureOf(view: Pick<RoomState, "characters">, t: Token, yours: boolean, labels: Labels): AreaCreature {
   const characterId = "ref" in t.actor ? t.actor.ref : undefined;
-  const actor = characterId !== undefined ? view.characters[characterId]?.actor : "inline" in t.actor ? t.actor.inline : undefined;
+  const actor = actorOfToken(view, t);
   const kind = t.companion !== undefined ? "companion" : characterId !== undefined ? "character" : "other";
   const c: AreaCreature = { tokenId: t.id, name: displayName(t, labels), kind, yours, living: (shownLife(actor, t) ?? "alive") === "alive" };
   if (characterId !== undefined) c.characterId = characterId;

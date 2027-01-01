@@ -9,9 +9,10 @@ import { groundSource, seenGround } from "../builder/heights/ground.ts";
 import { useRoomScope, useScoped } from "../../state/scope.ts";
 import { useRoomView } from "../../state/view.ts";
 import { sceneGrid, SQUARES } from "#shared/rules/grid.ts";
+import { actorOfTarget } from "#shared/players.ts";
 import { CARRIED_NO_KEEP, CARRIED_WALKS, rulerStairsName, rulerStairsWords, SHARE_BEFORE_STAIRS } from "../floors/linkWords.ts";
 import { useHeldFloors } from "../floors/useFloors.ts";
-import { actorOfToken, priorOut, shareLocked, stairsPlan, stillCarried, type Carry, type Stairs } from "./carry.ts";
+import { priorOut, shareLocked, stairsPlan, stillCarried, type Carry, type Stairs } from "./carry.ts";
 import type { ToolContext, ToolDef, ToolPointer } from "../tools.ts";
 import { OptionsStrip, StripWait } from "./controls.tsx";
 import { KeptRulersChip, useKeptRulers } from "./KeptRulers.tsx";
@@ -184,7 +185,7 @@ function RulerOptions(props: { role: "dm" | "player" }) {
   const carried = stillCarried(carry, stops);
   const everything = props.role === "dm" && !share;
   // Only the DM's private carried ruler walks on with the real creature's speeds (4.2 The walk).
-  const actor = useRoomView((s) => (carried && everything && s.view ? actorOfToken(s.view, carried.tokenId) : undefined));
+  const actor = useRoomView((s) => (carried?.tokenId && everything && s.view ? actorOfTarget(s.view, { tokenId: carried.tokenId }) : undefined));
   const sceneId = tool.activeCtx?.scene.id;
   const walkInput = useMemo<WalkInput | null>(
     () =>

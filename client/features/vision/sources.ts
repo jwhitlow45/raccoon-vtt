@@ -1,6 +1,6 @@
 import { LIMITS } from "#shared/limits.ts";
-import type { Actor, Character, RoomState, Token, TokenLight } from "#shared/model.ts";
-import { anyPlayer } from "#shared/players.ts";
+import type { Character, RoomState, Token, TokenLight } from "#shared/model.ts";
+import { actorOfToken, anyPlayer } from "#shared/players.ts";
 import { ownEntry } from "#shared/records.ts";
 import { footprintGround } from "#shared/rules/heights.ts";
 import { visionReport, type NoSightReason, type Senses, type VisionWorld } from "#shared/rules/vision.ts";
@@ -37,10 +37,6 @@ export type SourceRow = {
 /* Sight reads the derived walls through a world, as the server's rule hooks pass it (shared/ruleHooks.ts). */
 const WORLD: VisionWorld = { walls: sceneWalls };
 
-function actorOf(state: RoomState, token: Token): Actor | undefined {
-  return "inline" in token.actor ? token.actor.inline : state.characters[token.actor.ref]?.actor;
-}
-
 /** Every party member on the scene, sources first in the cap's order, and how many the cap leaves out. */
 export function partyReport(state: RoomState, sceneId: string): { rows: SourceRow[]; overCap: number } {
   const report = visionReport(state, sceneId, WORLD);
@@ -48,7 +44,7 @@ export function partyReport(state: RoomState, sceneId: string): { rows: SourceRo
   for (const member of report.members) {
     const token = state.tokens[member.tokenId];
     if (!token) continue;
-    const actor = actorOf(state, token);
+    const actor = actorOfToken(state, token);
     rows.push({
       token,
       lends: member.lends,

@@ -6,6 +6,7 @@ import { distanceFt } from "#shared/rules/distance.ts";
 import { sceneGrid } from "#shared/rules/grid.ts";
 import { hpLess } from "#shared/rules/hp.ts";
 import { listWords } from "#shared/text.ts";
+import { actorOfToken } from "#shared/players.ts";
 import { displayName } from "../../lib/scene.ts";
 import { tokenAccess } from "../tokens/access.ts";
 import { damageSummary } from "./damageSummaryLines.ts";
@@ -37,7 +38,7 @@ export const MAX_APPLY_CHIPS = 4;
 /** Whether a token is a creature, alive, whose HP this viewer may change, as its own bar decides it (tokens/access.ts). `evenDead` asks of a dead one what it would be alive. */
 function changesHp(view: ApplyView, you: ApplyYou, token: Token, evenDead = false): boolean {
   if (token.kind === "object") return false;
-  const actor = "inline" in token.actor ? token.actor.inline : view.characters[token.actor.ref]?.actor;
+  const actor = actorOfToken(view, token);
   if (hpLess(actor, token) || (actor?.life === "dead" && !evenDead)) return false;
   return tokenAccess({ role: you.role, memberId: you.memberId, view, token }).hp !== "none";
 }

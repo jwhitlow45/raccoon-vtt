@@ -2,6 +2,7 @@ import { memo, useMemo } from "react";
 import { Circle, Group, Line } from "react-konva";
 import type { Drawing, RoomState, Token } from "#shared/model.ts";
 import { sceneGrid, SQUARES, type Grid } from "#shared/rules/grid.ts";
+import { actorOfTarget } from "#shared/players.ts";
 import { useDelayed } from "../../components/Loading.tsx";
 import { footprint, frameAim, rulesSpot, snapPosition } from "../../lib/scene.ts";
 import { boardTheme } from "../../lib/theme.ts";
@@ -19,7 +20,7 @@ import { groupReading } from "../movement/preview.ts";
 import { routeSlot, type DragRoute } from "../movement/store.ts";
 import { markOwner } from "../pings/who.ts";
 import { dragLabel, remoteReading, type DragRead, type SpeedLeft, type Speeds } from "./movement.ts";
-import { actorOfToken, stillCarried } from "./carry.ts";
+import { stillCarried } from "./carry.ts";
 import { localMeasureSlot } from "./RulerController.ts";
 import { rulerSlot } from "./rulerStore.ts";
 import { drawnPoints, formatFeet, keptStops, measureStops, type DistanceRules, type Point, type RulerStop } from "./ruler.ts";
@@ -91,7 +92,7 @@ export const RulerLayer = memo(function RulerLayer(props: LayerProps) {
   const view = useTreeShownView((s) => (anyWalk ? s.floorView : null));
   // This device's own carried ruler, while private on the DM's, walks on with the real creature's speeds (docs/design/design-v1-floors.md phase 3, 4.2).
   const carry = useTreeShownStore(useScoped(rulerSlot).store, (s) => s.carry);
-  const carriedActor = useTreeShownView((s) => (carry && role === "dm" && s.view ? actorOfToken(s.view, carry.tokenId) : undefined));
+  const carriedActor = useTreeShownView((s) => (carry?.tokenId && role === "dm" && s.view ? actorOfTarget(s.view, { tokenId: carry.tokenId }) : undefined));
   // This device's own drag, which the board's ruler controller hears from the stage on screen (RulerController.ts).
   const localDrag = useTreeShownStore(useScoped(localMeasureSlot), (s) => s.drag);
   // Only this device's own drag reads the room, for where its token lands: by its holder while it sits on one every player sees.

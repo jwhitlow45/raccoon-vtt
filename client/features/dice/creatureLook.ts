@@ -1,6 +1,7 @@
 import type { Actor, Character, RoomState, Token } from "#shared/model.ts";
 import { SIZE_CELLS } from "#shared/model.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
+import { actorOfToken } from "#shared/players.ts";
 import { footprint } from "../../lib/scene.ts";
 import { theme } from "../../lib/theme.ts";
 import { labelOf, type Labels } from "../../lib/labels.ts";
@@ -79,7 +80,7 @@ export function creatureLook(input: {
   const token = tokenId !== undefined ? view.tokens[tokenId] : undefined;
   if (token) {
     const character = "ref" in token.actor ? view.characters[token.actor.ref] : undefined;
-    const actor: Partial<Actor> | undefined = "inline" in token.actor ? token.actor.inline : character?.actor;
+    const actor: Partial<Actor> | undefined = actorOfToken(view, token);
     const keeper = token.companion ? view.characters[token.companion.of] : undefined;
     const letters = initialsOf(labelOf(input.labels, token));
     return tokenLook({ token, initials: letters.preview ? letters : letters.text, keeper, character, cr: actor?.cr, feetPerCell });

@@ -1,6 +1,7 @@
 import type { AttachKind, Effect, MemberId, RoomState, Token } from "#shared/model.ts";
 import { gridOfToken } from "#shared/project.ts";
 import { carriedIndex, holderOf, isCreature, withinReach } from "#shared/rules/attach.ts";
+import { actorOfToken } from "#shared/players.ts";
 import { ownsToken } from "../tokens/access.ts";
 import { movesOthers } from "../../canvas/dragRights.ts";
 
@@ -94,7 +95,7 @@ export function grappledSeen(view: RightsView, token: Token): boolean {
 }
 
 function effectsOf(view: RightsView, token: Token): readonly Effect[] {
-  const actor = "inline" in token.actor ? token.actor.inline : view.characters[token.actor.ref]?.actor;
+  const actor = actorOfToken(view, token);
   return actor?.effects ?? [];
 }
 

@@ -4,6 +4,7 @@ import type { AbilityKey, ConditionKey, DiceRoll, RollTarget, SkillKey, Token } 
 import { playersToken } from "#shared/project.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
 import { resultOf } from "#shared/rules/rolls.ts";
+import { actorOfToken } from "#shared/players.ts";
 import { displayName } from "../../../lib/scene.ts";
 import { askTarget } from "../../rolls/logic.ts";
 import { creatureRolls, type DiceView } from "../creature.ts";
@@ -80,7 +81,7 @@ export function groupRows(dice: DiceView, tokenIds: readonly string[], test: Gro
     const holder = hpHolder(token);
     if (seen.has(holder)) continue;
     seen.add(holder);
-    const actor = "inline" in token.actor ? token.actor.inline : state.characters[token.actor.ref]?.actor;
+    const actor = actorOfToken(state, token);
     const target: ActorTarget = { tokenId: token.id };
     const rolls = creatureRolls(dice, target);
     const bonus = d20 && rolls?.numbers ? bonusFor(rolls.numbers, d20) : null;

@@ -1,4 +1,4 @@
-import type { Actor, FloorLink, ProjectedFloorLink, RoomState, SceneId, Token } from "#shared/model.ts";
+import type { FloorLink, ProjectedFloorLink, RoomState, SceneId, Token } from "#shared/model.ts";
 import { MAX_RULER_ENDS, MAX_RULER_STOPS, type EphEvent, type RulerPrior, type RulerPriorIn } from "#shared/protocol.ts";
 import { sharedGround } from "#shared/project.ts";
 import { ownEntry } from "#shared/records.ts";
@@ -6,6 +6,7 @@ import type { DiagonalCounter } from "#shared/rules/distance.ts";
 import { climbKeepsSqueeze, landingShift, linkDir, linkHeight, linksOn, standsOn, type LinkEnd } from "#shared/rules/floorLinks.ts";
 import { footprintSize, storedCenter, type CellRange } from "#shared/rules/footprint.ts";
 import { zoneFogged } from "#shared/rules/traps.ts";
+import { actorOfToken } from "#shared/players.ts";
 import { validEph } from "../../state/actions.ts";
 import { groundSource, seenGround } from "../builder/heights/ground.ts";
 import type { Point, RulerStop } from "./ruler.ts";
@@ -140,13 +141,6 @@ export function farShift(view: Pick<RoomState, "floorLinks">, link: LinkEnd): { 
   return landingShift(link, far);
 }
 
-/** A creature's actor: its own, or its character's. */
-export function actorOfToken(view: Pick<RoomState, "tokens" | "characters">, tokenId: string | null): Actor | undefined {
-  const token = tokenId ? ownEntry(view.tokens, tokenId) : undefined;
-  if (!token) return undefined;
-  return "inline" in token.actor ? token.actor.inline : ownEntry(view.characters, token.actor.ref)?.actor;
-}
-
 /**
  * The climb's feet, as `climbCost` prices it without crawling, since a
  * ruler leaves crawling out: stairs the climb's height, a ladder twice
@@ -158,7 +152,7 @@ export function actorOfToken(view: Pick<RoomState, "tokens" | "characters">, tok
  */
 export function climbFeet(view: Pick<RoomState, "scenes" | "characters">, walker: Token, link: Pick<FloorLink, "sceneId" | "to" | "kind">, privateRuler: boolean): number {
   const height = linkHeight(view, link);
-  const actor = "inline" in walker.actor ? walker.actor.inline : ownEntry(view.characters, walker.actor.ref)?.actor;
+  const actor = actorOfToken(view, walker);
   const climbs = privateRuler && (actor?.speeds.climb ?? 0) > 0;
   return link.kind === "ladder" && !climbs ? height * 2 : height;
 }

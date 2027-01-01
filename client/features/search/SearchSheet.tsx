@@ -3,6 +3,7 @@ import { createPortal, flushSync } from "react-dom";
 import { useStore } from "zustand";
 import type { Effect } from "#shared/model.ts";
 import type { ActorTarget, ClientOp } from "#shared/protocol.ts";
+import { actorOfToken } from "#shared/players.ts";
 import { Icon } from "../../components/Icon.tsx";
 import { asked as askedWords, asQuestion, type PressBy } from "../../components/kinds/asking.ts";
 import { Act, Leave } from "../../components/kinds/index.ts";
@@ -332,7 +333,7 @@ function selectionEffects(s: Pick<RoomView, "view" | "local">): { effects: reado
   const id = s.local.selectedId;
   const token = id ? s.view?.tokens[id] : undefined;
   if (!token) return null;
-  const actor = "inline" in token.actor ? token.actor.inline : s.view?.characters[token.actor.ref]?.actor;
+  const actor = s.view && actorOfToken(s.view, token);
   return { effects: actor?.effects ?? [], target: { tokenId: token.id } };
 }
 

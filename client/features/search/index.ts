@@ -4,6 +4,7 @@ import { floorsOf, mainFloorId, onPlayersScene } from "#shared/rules/floors.ts";
 import { CONDITIONS } from "#shared/srd/conditions.ts";
 import type { SrdMonster } from "#shared/srd/monsters.ts";
 import { STATUSES } from "#shared/srd/statuses.ts";
+import { actorOfToken } from "#shared/players.ts";
 import { displayName } from "../../lib/scene.ts";
 import { placeName } from "../floors/words.ts";
 import { shortcutsFor, type Shortcut } from "../../state/shortcuts.ts";
@@ -287,7 +288,7 @@ export function buildIndex(input: IndexInput): SearchIndex {
   if (selected && selected.sceneId === sceneId && tokenAccess({ role, memberId, view, token: selected }).full) {
     const name = displayName(selected, labels);
     const character = "ref" in selected.actor ? view.characters[selected.actor.ref] : undefined;
-    const actor = "inline" in selected.actor ? selected.actor.inline : character?.actor;
+    const actor = actorOfToken(view, selected);
     if (character) selectionCharacter = character.id;
     const holder: FieldHolder = { surface: "token", role, memberId, members: view.members, token: selected, ...(character ? { character } : null) };
     for (const f of fields) {
