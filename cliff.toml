@@ -285,6 +285,7 @@ commit_parsers = [
   { message = '^fix\(menu\): the copy button stands 4 px clear of the line under it$', skip = true },
   { message = '^fix\(members\): the parts of the members page stand 24 px apart, and copy and show password ', skip = true },
   { message = '^fix\(dice\): the critical a natural 20 pressed goes with that attack, and the next attack ', skip = true },
+  { message = '^fix\(dice\): a hold that the sheet.s scroll ended .*$', skip = true },
   { message = '^fix\(ui\): with a phone.s upright sheet open, the next step is one row inside the sheet$', skip = true },
   { message = '^fix\(tokens\): picking a token no longer scrolls its panel down where the hp modes stand two ', skip = true },
   { message = '^fix\(ui\): on a narrow row the Ruler.s What these do no longer pushes Measure, Keep or ', skip = true },
