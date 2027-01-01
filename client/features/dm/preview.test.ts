@@ -4,7 +4,7 @@ import { createStore } from "zustand/vanilla";
 import { holderTileKey } from "#shared/keys.ts";
 import type { RoomState } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
-import type { ClientMessage, ServerMessage } from "#shared/protocol.ts";
+import { PREVIEW_IDS, type ClientMessage, type ServerMessage } from "#shared/protocol.ts";
 import { rasterizeFogOps } from "#shared/rules/fog.ts";
 import { member, P1, room, scene } from "#shared/testutil.ts";
 import { createFixtureState, FIXTURE_IDS } from "../../dev/fixture.ts";
@@ -14,7 +14,8 @@ import { createRoomStore } from "../../state/store.ts";
 import { FakeClock } from "../../state/testing.ts";
 import type { Ended } from "../../state/types.ts";
 import { EMPTY_EPHEMERAL, INITIAL_LOCAL, type RoomView } from "../../state/types.ts";
-import { createPreview, playersSceneName, playersSeeApart, previewNotice, previewOfTarget, PREVIEW_REFUSED, previewRoom, PREVIEW_LOAD_MS, PREVIEW_SAVED, previewWords, watchPreviewLoad, type PreviewLoad } from "./preview.ts";
+import { TOWER, tower, UPPER } from "../floors/testing.ts";
+import { audienceScene, createPreview, playersSceneName, previewNotice, previewOfTarget, PREVIEW_REFUSED, previewRoom, PREVIEW_LOAD_MS, PREVIEW_SAVED, previewWords, watchPreviewLoad, type AudienceScene, type PreviewLoad } from "./preview.ts";
 
 const { thorn, cave } = FIXTURE_IDS;
 
@@ -359,53 +360,77 @@ describe("view as a player (docs/design/design-v1-per-player-vision.md 7.4)", ()
 });
 
 describe("whose view a preview is, and what it says (docs/design/design-v1-audience-previews.md 4)", () => {
+  const on = (name: string, apart = false): AudienceScene => ({ at: "scene", name, apart });
   /** The banner as it reads, at rest and just after a refused tap. */
-  const banner = (kind: "member" | "party" | "tv", scene: string | null, refused = false) => {
+  const banner = (kind: "member" | "party" | "tv", scene: AudienceScene, refused = false) => {
     const w = previewWords(previewOfTarget(kind === "member" ? { kind, memberId: "p1", name: "Ana", returnFocus: null } : { kind, returnFocus: null }), scene);
     return [w.title, w.about, refused ? PREVIEW_REFUSED : PREVIEW_SAVED, w.after].filter((part) => part !== null).join(" ");
   };
 
   test("the party's and the TV's banners name the players' scene, and a player's reads as it did", () => {
-    assert.equal(banner("party", "Crypt of Bones"), "Viewing as the party on Crypt of Bones. What every player sees without a character of their own. Nothing here is saved.");
-    assert.equal(banner("tv", "Crypt of Bones"), "Viewing as the TV on Crypt of Bones. Framed for this screen, not the TV's. Nothing here is saved.");
-    assert.equal(banner("member", "Crypt of Bones"), "Viewing as Ana. Nothing here is saved. Whispers between players are not shown.");
-    assert.equal(banner("party", null), "Viewing as the party. No scene is shown to players yet. Nothing here is saved.");
-    assert.equal(banner("tv", null), "Viewing as the TV. No scene is shown to players yet. Nothing here is saved.");
+    assert.equal(banner("party", on("Crypt of Bones")), "Viewing as the party on Crypt of Bones. What every player sees without a character of their own. Nothing here is saved.");
+    assert.equal(banner("tv", on("Crypt of Bones")), "Viewing as the TV on Crypt of Bones. Framed for this screen, not the TV's. Nothing here is saved.");
+    assert.equal(banner("member", on("Crypt of Bones")), "Viewing as Ana. Nothing here is saved. Whispers between players are not shown.");
+  });
+
+  test("without one it says why, and while the preview loads it says nothing of a scene", () => {
+    for (const [kind, name] of [["party", "the party"], ["tv", "the TV"]] as const) {
+      assert.equal(banner(kind, { at: "none" }), `Viewing as ${name}. No scene is shown to players yet. Nothing here is saved.`);
+      assert.equal(banner(kind, { at: "black" }), `Viewing as ${name}. The players' screens are black. Nothing here is saved.`);
+      assert.equal(banner(kind, { at: "wait" }), `Viewing as ${name}. Nothing here is saved.`);
+    }
   });
 
   test("where each player sees through their own creatures, the party's banner says that they see more than this, and the others stay as they are", () => {
-    const words = (kind: "member" | "party" | "tv", at: string | null) => previewWords(previewOfTarget(kind === "member" ? { kind, memberId: "p1", name: "Ana", returnFocus: null } : { kind, returnFocus: null }), at, true).about;
-    assert.equal(words("party", "Crypt"), "What every player sees. Here each also sees through their own creatures.");
-    assert.equal(words("party", null), "No scene is shown to players yet.");
-    assert.deepEqual([words("tv", "Crypt"), words("member", "Crypt")], ["Framed for this screen, not the TV's.", null]);
+    const words = (kind: "member" | "party" | "tv") => previewWords(previewOfTarget(kind === "member" ? { kind, memberId: "p1", name: "Ana", returnFocus: null } : { kind, returnFocus: null }), on("Crypt", true)).about;
+    assert.deepEqual([words("party"), words("tv"), words("member")], ["What every player sees. Here each also sees through their own creatures.", "Framed for this screen, not the TV's.", null]);
   });
 
-  test("players see apart where the scene they are on has Sight on Per player and party vision on, on any floor of it", () => {
-    const vision = (perPlayer: boolean, on = true) => ({ vision: { on, light: "dark" as const, ...(perPlayer ? { perPlayer: true as const } : {}) } });
-    const apart = (s1: Parameters<typeof scene>[1], s2: Parameters<typeof scene>[1] = {}, playerSceneId: string | null = "s1") => {
-      const state = room();
-      return playersSeeApart({ meta: { ...state.meta, playerSceneId }, scenes: { s1: scene("s1", s1), s2: scene("s2", s2) } });
+  /** What the party is sent of a room, as its preview holds it. */
+  const sent = (change: (state: RoomState) => void) => {
+    const state = room();
+    state.scenes = { s1: scene("s1", { name: "Crypt" }), s2: scene("s2", { name: "Ambush" }) };
+    change(state);
+    return audienceScene(projectState(state, { memberId: PREVIEW_IDS.party, role: "player" }, { sceneId: "s1" }));
+  };
+  const vision = (perPlayer: boolean, lit = true) => ({ vision: { on: lit, light: "dark" as const, ...(perPlayer ? { perPlayer: true as const } : {}) } });
+
+  test("the scene is the one the previewed page was sent: none of it behind a blackout, whatever the DM has set up", () => {
+    assert.deepEqual(sent(() => {}), on("Crypt"));
+    assert.deepEqual(sent((s) => void (s.meta.playerSceneId = "s2")), on("Ambush"));
+    assert.deepEqual(sent((s) => void ((s.meta.playerSceneId = "s2"), (s.meta.view.blackout = true))), { at: "black" });
+    assert.deepEqual(sent((s) => void (s.meta.playerSceneId = null)), { at: "none" });
+    assert.deepEqual(audienceScene(null), { at: "wait" });
+  });
+
+  test("players see apart where a floor they have reached has Sight on Per player and party vision on, and a floor they have not says nothing", () => {
+    const at = (s1: Parameters<typeof scene>[1], s2: Parameters<typeof scene>[1] = {}) => {
+      const found = sent((s) => void (s.scenes = { s1: scene("s1", s1), s2: scene("s2", s2) }));
+      return found.at === "scene" && found.apart;
     };
-    assert.deepEqual([apart({}), apart(vision(false)), apart(vision(true, false)), apart(vision(true))], [false, false, false, true]);
-    assert.equal(apart(vision(false), vision(true)), false, "another scene's is its own");
-    const floor = (level: number) => ({ floor: { of: "s1", name: `Floor ${level}`, level } });
-    assert.equal(apart(floor(0), { ...vision(true), ...floor(1) }), true);
-    assert.deepEqual([apart(vision(true), {}, null), playersSeeApart(null)], [false, false]);
+    assert.deepEqual([at({}), at(vision(false)), at(vision(true, false)), at(vision(true))], [false, false, false, true]);
+    assert.equal(at(vision(false), vision(true)), false, "another scene's is its own");
+    const upper = (opened: boolean) => (s: RoomState) => {
+      const { scenes } = tower();
+      Object.assign(s, { scenes: { ...scenes, [UPPER]: { ...scenes[UPPER]!, ...vision(true) } }, openFloors: opened ? { [UPPER]: { sceneId: UPPER, rev: 0 } } : {} });
+      s.meta.playerSceneId = TOWER;
+    };
+    assert.deepEqual([sent(upper(false)), sent(upper(true))].map((found) => found.at === "scene" && found.apart), [false, true]);
   });
 
   test("a refused tap says so in the place of the line about saving", () => {
-    assert.equal(banner("party", "Crypt", true), "Viewing as the party on Crypt. What every player sees without a character of their own. Read-only: nothing you do here is saved.");
-    assert.equal(banner("member", null, true), "Viewing as Ana. Read-only: nothing you do here is saved. Whispers between players are not shown.");
+    assert.equal(banner("party", on("Crypt"), true), "Viewing as the party on Crypt. What every player sees without a character of their own. Read-only: nothing you do here is saved.");
+    assert.equal(banner("member", { at: "wait" }, true), "Viewing as Ana. Read-only: nothing you do here is saved. Whispers between players are not shown.");
   });
 
   test("the dialog's name, the wait and the failure of each", () => {
     const say = (kind: "party" | "tv") => {
-      const w = previewWords(previewOfTarget({ kind, returnFocus: null }), "Crypt");
+      const w = previewWords(previewOfTarget({ kind, returnFocus: null }));
       return [w.dialog, w.loading, w.failed];
     };
     assert.deepEqual(say("party"), ["Viewing as the party", "Loading what the party sees…", "Could not load what the party sees."]);
     assert.deepEqual(say("tv"), ["Viewing as the TV", "Loading what the TV shows…", "Could not load what the TV shows."]);
-    const ana = previewWords({ kind: "member", name: "Ana" }, null);
+    const ana = previewWords({ kind: "member", name: "Ana" });
     assert.deepEqual([ana.dialog, ana.loading, ana.failed], ["Viewing as Ana", "Loading what Ana sees…", "Could not load what Ana sees."]);
   });
 

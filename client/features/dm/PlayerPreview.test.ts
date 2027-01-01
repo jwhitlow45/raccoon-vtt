@@ -178,6 +178,19 @@ describe("each preview over its own socket", () => {
     assert.deepEqual(p.socket().sent.filter((m) => m.t !== "hello"), [], "and sends nothing");
   });
 
+  test("the banner names no scene the audience was not sent: none while it loads, and a blackout in place of the next scene", async () => {
+    for (const [target, name] of [[PARTY, "the party"], [TV, "the TV"]] as const) {
+      const state = table();
+      state.meta.view.blackout = true;
+      const p = await open(target, state);
+      assert.ok(p.text().includes(`Viewing as ${name}. Nothing here is saved.`), p.text());
+      await p.answer();
+      assert.ok(p.text().includes(`Viewing as ${name}. The players' screens are black. Nothing here is saved.`), p.text());
+      assert.equal(p.text().includes("Crypt"), false, p.text());
+      await p.end();
+    }
+  });
+
   test("the party's banner says so where each player sees through their own creatures", async () => {
     const state = table();
     state.scenes.s1 = scene("s1", { name: "Crypt of Bones", vision: { on: true, light: "dark", perPlayer: true } });

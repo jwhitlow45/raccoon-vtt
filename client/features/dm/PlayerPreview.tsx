@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useStore } from "zustand";
+import { createStore } from "zustand/vanilla";
 import { Act } from "../../components/kinds/index.ts";
 import { LoadBoundary, LoadFailureNotice, type FallbackProps } from "../../components/LoadBoundary.tsx";
 import { Notice } from "../../components/Notice.tsx";
@@ -20,13 +21,14 @@ import { browserEnv, createRoomSocket, previewSocketUrl, type RoomSocket } from 
 import { createRoomStore, type RoomStore } from "../../state/store.ts";
 import { useRoomReload } from "../../state/roomReload.ts";
 import { useScoped } from "../../state/scope.ts";
+import type { RoomView } from "../../state/types.ts";
 import { RoomProvider, useAssets, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import type { DisplayScreenProps } from "../display/DisplayRoom.tsx";
 import { dialogAbove, openDialogs, sheetHoldsEscape } from "../display/previewKeys.ts";
 import { newDisplayUiScale } from "../display/remember.ts";
 import { SHORT_LANDSCAPE_MAX, useTopBars } from "../encounter/band.ts";
 import { chromeZoom, useLayoutSize } from "../device/layout.ts";
-import { createPreview, playersSceneName, playersSeeApart, previewOfTarget, PREVIEW_REFUSED, previewRoom, PREVIEW_SAVED, previewWords, watchPreviewLoad, type Preview, type PreviewLoad, type PreviewWords } from "./preview.ts";
+import { audienceScene, createPreview, previewOfTarget, PREVIEW_REFUSED, previewRoom, PREVIEW_SAVED, previewWords, watchPreviewLoad, type Preview, type PreviewLoad, type PreviewWords } from "./preview.ts";
 import { PreviewContext, type PreviewNotice, type PreviewOf } from "./previewContext.ts";
 import { PreviewWait } from "./PreviewWait.tsx";
 import { viewAsSlot } from "./viewAs.tsx";
@@ -43,8 +45,7 @@ type Live = { room: RoomStore; preview: Preview };
 /**
  * The DM's one preview, wherever it was opened from (viewAs.tsx): the DM
  * panel's picker, a token's bar or its panel. The Room page mounts it for
- * the DM only. It reads the player's name from the room as it changes, and
- * for the party's view and the TV's the name of the players' scene. It
+ * the DM only. It reads the player's name from the room as it changes. It
  * tells the room for as long as it is open, loading and failed included,
  * so a reload that starts by itself waits until the DM leaves it
  * (state/socket.ts reloadWaits).
@@ -53,8 +54,6 @@ export function ViewAsHost() {
   const viewAs = useScoped(viewAsSlot);
   const target = useStore(viewAs.store, (s) => s.target);
   const liveName = useRoomView((s) => (target?.kind === "member" ? s.view?.members[target.memberId]?.name : undefined));
-  const playersScene = useRoomView((s) => playersSceneName(s.view));
-  const apart = useRoomView((s) => playersSeeApart(s.view));
   const returnFocus = useMemo(() => ({ current: target?.returnFocus ?? null }), [target]);
   const ui = useRoomUi();
   const open = target !== null;
@@ -66,7 +65,7 @@ export function ViewAsHost() {
   }, [open, ui]);
   if (!target) return null;
   const of = previewOfTarget(target, liveName);
-  const shared = { words: previewWords(of, playersScene, apart), onExit: viewAs.exit, returnFocus };
+  const shared = { words: previewWords(of), onExit: viewAs.exit, returnFocus };
   return target.kind === "tv" ? <TvPreview {...shared} of={of} /> : <PlayerPreview {...shared} of={of} />;
 }
 
@@ -139,7 +138,7 @@ export function PlayerPreview(props: PreviewProps) {
   const { live, load, flash, retry } = usePreviewRoom(of);
   const assets = useAssets();
   const zoom = useUiScale();
-  const banner = <Banner words={words} flash={flash} float onExit={onExit} />;
+  const banner = <Banner of={of} live={live} flash={flash} float onExit={onExit} />;
 
   return (
     <PreviewDialog label={words.dialog} onExit={onExit} returnFocus={props.returnFocus}>
@@ -221,7 +220,7 @@ export function TvPreview(props: PreviewProps) {
       <div style={{ height: "100%", display: "flex", flexDirection: "column" }}>
         <div data-preview-strip="" style={{ flex: "none", position: "relative", zIndex: 2, padding: `${theme.safe.top} ${theme.safe.right} 0 ${theme.safe.left}`, fontFamily: theme.font.body }}>
           <div style={{ ...chromeZoom(zoom), padding: theme.space(2) }}>
-            <Banner words={words} flash={flash} onExit={onExit} />
+            <Banner of={of} live={live} flash={flash} onExit={onExit} />
           </div>
         </div>
         {/* The strip keeps clear of a phone's notch, so the page under it has none to keep clear of. */}
@@ -321,9 +320,13 @@ function usePreviewRoom(of: PreviewOf): { live: Live | null; load: PreviewLoad; 
   return { live, load, flash, retry: () => setAttempt((n) => n + 1) };
 }
 
-/** What the preview is and that nothing in it is saved, which a refused tap says louder for a moment, with Exit. */
-function Banner(props: { words: PreviewWords; flash: boolean; float?: boolean; onExit(): void }) {
-  const { words, flash } = props;
+const NOT_OPEN = createStore<Pick<RoomView, "view">>(() => ({ view: null }));
+
+/** What the preview is, by what the previewed audience itself was sent, and that nothing in it is saved, which a refused tap says louder for a moment, with Exit. */
+function Banner(props: { of: PreviewOf; live: Live | null; flash: boolean; float?: boolean; onExit(): void }) {
+  const { flash } = props;
+  const view = useStore(props.live?.preview.store ?? NOT_OPEN, (s) => s.view);
+  const words = useMemo(() => previewWords(props.of, audienceScene(view)), [props.of, view]);
   // Short on a short screen, as the room's own lasting notices. Its lead, whose view it is, takes two lines where a narrow phone at 130% needs them (components/Notice.tsx).
   const compact = useLayoutSize().height < SHORT_LANDSCAPE_MAX;
   return (
