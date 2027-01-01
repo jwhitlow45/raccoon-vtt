@@ -66,6 +66,8 @@ export function CalendarDialog(props: {
   const [dateEdit, setDateEdit] = useState<DateDraft | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [triedDate, setTriedDate] = useState(false);
+  /** What the last Save was pressed on. */
+  const [pressedOn, setPressedOn] = useState<{ draft: CalendarDraft; dateEdit: DateDraft | null } | null>(null);
   const edit = useEditorSave({ name: "Calendar", onSaved: props.onClose, onDiscard: props.onClose });
   const { asks, clash, saving } = edit;
   const now = clock ? clockNow(running ?? clock, encounter) : 0;
@@ -88,7 +90,8 @@ export function CalendarDialog(props: {
   }
   /** The clock was stopped. What was typed stays with its writer, and can only be copied. */
   const gone = clock !== null && running === null && !saving;
-  const left = gone ? asks : null;
+  // An earlier save speaks for its writer only until they type on, as they can after Back to editing.
+  const left = gone && pressedOn?.draft === draft && pressedOn.dateEdit === dateEdit ? asks : null;
   const { armed, leave, onClose, stay } = useDiscard(
     dirty && left === null,
     () => {
@@ -131,13 +134,15 @@ export function CalendarDialog(props: {
       return;
     }
     setError(null);
+    setPressedOn({ draft, dateEdit });
     edit.save({ t: "clock.update", clock: clock.id }, calendarParts({ before: opened.calendar, calendar: result.calendar, today: composed, todayTouched: dateEdit !== null, now, claim: randomTag() }));
   };
-  // The clock went with the dialog open. Untouched it goes too, and what was typed is kept as a save the room refused is.
+  // The clock went with the dialog open. Untouched it goes too, and what was typed is kept as a save the room refused is, in the place of an earlier one.
   useEffect(() => {
-    if (!gone || asks) return;
-    if (dirty) save();
-    else props.onClose();
+    if (!gone || left) return;
+    if (dirty) return save();
+    edit.discard();
+    props.onClose();
   }, [gone]);
 
   const setRow = (key: number, patch: Partial<MonthRow>) => change({ ...draft, rows: draft.rows.map((r) => (r.key === key ? { ...r, ...patch } : r)) });

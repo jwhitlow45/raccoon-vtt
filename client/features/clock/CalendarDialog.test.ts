@@ -273,6 +273,51 @@ describe("with its clock stopped", () => {
     }
   });
 
+  /** A save that met another DM's calendar, and its DM back in the fields. */
+  const backToEditing = async () => {
+    const w = table();
+    await opens(w);
+    await write(field("Month 1 name"), "Rime");
+    await another(w, { t: "clock.update", calendar: months("Frost", "Bloom") });
+    await press("Save");
+    await press("Back to editing");
+    return w;
+  };
+
+  test("what was typed since an earlier save takes its place, there and in Unsaved writing", async () => {
+    for (const ops of [restarts.slice(0, 1), restarts]) {
+      const w = await backToEditing();
+      await write(field("Month 1 name"), "Gale");
+      await write(field("Day"), "20");
+      await another(w, ...ops);
+      assert.deepEqual(figures(), ["YoursGale, 30 daysThaw, 30 days", "Yours: Date and timeGale 20, 0, 8:00 AM"]);
+      await press("Close");
+      assert.deepEqual([dialog(), w.says(), w.unsaved().map((e) => (e.parts.calendar?.mine as Calendar & { kind: "months" }).months[0]!.name)], [false, [unsavedText(w.unsaved())], ["Gale"]]);
+      await clear();
+    }
+  });
+
+  test("so does a date typed since, with the calendar as it was saved", async () => {
+    const w = await backToEditing();
+    await write(field("Day"), "20");
+    await another(w, ...restarts);
+    assert.deepEqual(figures(), ["YoursRime, 30 daysThaw, 30 days", "Yours: Date and timeRime 20, 0, 8:00 AM"]);
+    assert.equal(w.unsaved().length, 1);
+  });
+
+  test("an earlier save that nothing was typed after is the one that is kept, and one whose writer put the calendar back goes with the dialog", async () => {
+    const same = await backToEditing();
+    await another(same, ...restarts);
+    assert.deepEqual(figures(), ["YoursRime, 30 daysThaw, 30 days"]);
+    assert.equal(same.unsaved().length, 1);
+    await clear();
+
+    const back = await backToEditing();
+    await write(field("Month 1 name"), "Frost");
+    await another(back, ...restarts);
+    assert.deepEqual([dialog(), back.unsaved(), back.says()], [false, [], []]);
+  });
+
   test("and no whole calendar typed yet, it says so and leaves the fields as they are", async () => {
     const w = table();
     await opens(w);
