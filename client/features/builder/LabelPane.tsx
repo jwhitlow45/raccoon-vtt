@@ -5,23 +5,15 @@ import { MAX_NAME } from "#shared/protocol.ts";
 import { ActionRow, ChooseOne, Foot, Main, Remove, TypeAlone } from "../../components/kinds/index.ts";
 import { Note } from "../../components/Panel.tsx";
 import { PaneHeader } from "../../components/SheetHeader.tsx";
-import { DraftScope, useDraftRegistry, useSheetSwipe, useUnsavedSince, type SheetControls } from "../../lib/sheetSwipe.ts";
+import { useUnsavedSince, type SheetControls } from "../../lib/sheetSwipe.ts";
 import type { Camera, Insets, Size } from "../../lib/camera.ts";
 import { isCoarsePointer } from "../../lib/device.ts";
 import { theme } from "../../lib/theme.ts";
-import { paneDockFits, useAlertsLane, usePublishPaneLane } from "../../pages/fold.ts";
-import { PaneDockRow, usePaneDock } from "../../pages/RoomDock.tsx";
-import { useRoomScope } from "../../state/scope.ts";
 import { useRoomActions } from "../../state/view.ts";
-import { requestPan } from "../encounter/pan.ts";
-import { commitDraft, panePlacement, paneSizes, SHEET_BELOW_PX, sheetPanAnchor, type LabelDraft } from "./labelEdit.ts";
-import { useReturnOnClose } from "../../lib/opener.ts";
-import { heightAsSheet, labelScreenBox, PANE_HEIGHT_UNMEASURED, type LabelLook } from "./labelPaneFrame.ts";
-import { scrollingPaneFrame } from "./PaneFrames.tsx";
+import { commitDraft, paneSizes, type LabelDraft } from "./labelEdit.ts";
+import { labelScreenBox, type LabelLook } from "./labelPaneFrame.ts";
+import { MapPane } from "./MapPane.tsx";
 import { useBuilderStore } from "./store.ts";
-import { usePaneBack } from "./usePaneBack.ts";
-import { usePaneEscape } from "./usePaneEscape.ts";
-import { usePaneHeight } from "./usePaneHeight.ts";
 
 /**
  * A map label's edit pane (features section 3), for the DM: its text, its
@@ -34,63 +26,14 @@ import { usePaneHeight } from "./usePaneHeight.ts";
  * on the map) drops the draft, as Escape does in the room's other fields.
  */
 export default function LabelPane(props: { label: Label; camera: Camera; look?: LabelLook; viewport: Size; insets: Insets; onClose(): void }) {
-  const { label, camera } = props;
-  const paneRef = useRef<HTMLDivElement>(null);
-  // Closed with focus inside or fallen to the page, focus goes back to what opened the pane, else the map (lib/opener.ts).
-  useReturnOnClose(paneRef);
-  const closeRef = useRef(props.onClose);
-  closeRef.current = props.onClose;
-  usePaneBack(paneRef, () => closeRef.current());
-
-  usePaneEscape(paneRef, () => closeRef.current());
-
-  /** The pane's height once laid out, which placing it and panning to its label wait for. */
-  const height = usePaneHeight(paneRef);
-
+  const { label, onClose } = props;
   // A label being dragged in the builder takes its pane along.
   const moving = useStore(useBuilderStore(), (b) => b.labelMove);
-  const screenBox = labelScreenBox(moving?.id === label.id ? { ...label, x: moving.x, y: moving.y } : label, camera, props.look);
-  // As a bottom sheet it folds the alerts column, so its header and Close stay in reach, and their summary row docks on its top edge in room kept free under the top bars, and a toast that shows meanwhile starts under its header (pages/RoomDock.tsx usePaneDock).
-  // As a card it keeps left of the column's cards, or under the summary row it has the column show where the lane leaves it no room (labelEdit.ts panePlacement).
-  const sheet = props.viewport.width < SHEET_BELOW_PX;
-  const dock = usePaneDock(sheet, paneDockFits({ viewport: props.viewport, insets: props.insets }), paneRef);
-  const insets = dock.reserve > 0 ? { ...props.insets, top: props.insets.top + dock.reserve } : props.insets;
-  const lane = useAlertsLane(props.viewport);
-  const place = panePlacement({ viewport: props.viewport, insets, box: screenBox, height: height ?? PANE_HEIGHT_UNMEASURED, lane });
-  usePublishPaneLane(place.kind === "card" ? (place.lane ?? null) : null, () => closeRef.current());
-
-  // A bottom sheet brings the label it opened for into view above it, once
-  // per label, so a later pan away is the DM's to keep.
-  const scope = useRoomScope();
-  const pannedFor = useRef<string | null>(null);
-  useEffect(() => {
-    if (place.kind !== "sheet" || height === null || pannedFor.current === label.id) return;
-    pannedFor.current = label.id;
-    const anchor = sheetPanAnchor({ viewport: props.viewport, insets, sheetHeight: heightAsSheet(paneRef.current, height), box: screenBox });
-    if (anchor) requestPan(scope, { sceneId: label.sceneId, how: "anchor", x: label.x, y: label.y, anchor });
-  });
-
-  // As a bottom sheet it swipes down to close, as its close does (docs/design/design-v1-sheet-swipe.md section 3).
-  const drafts = useDraftRegistry();
-  const swipe = useSheetSwipe(paneRef, { enabled: sheet, onClose: () => closeRef.current(), item: label.id, clip: "foot", riders: dock.riders, drafts });
-
+  const box = labelScreenBox(moving?.id === label.id ? { ...label, x: moving.x, y: moving.y } : label, props.camera, props.look);
   return (
-    <>
-      <div
-        ref={paneRef}
-        role="dialog"
-        aria-label="Edit label"
-        data-map-pane=""
-        data-pane-body=""
-        style={scrollingPaneFrame(place)}
-      >
-        {/* Keyed by label, so a draft or a Delete that asks never carries over to the next label tapped. */}
-        <DraftScope value={drafts}>
-          <LabelEditor key={label.id} label={label} onClose={props.onClose} sheet={sheet} controls={swipe.controls} />
-        </DraftScope>
-      </div>
-      {dock.summary && place.kind === "sheet" ? <PaneDockRow ref={dock.row} pane={paneRef} bottom={place.bottom} summary={dock.summary} onClose={() => closeRef.current()} /> : null}
-    </>
+    <MapPane name="Edit label" thing={label} at={label} box={box} viewport={props.viewport} insets={props.insets} onClose={onClose}>
+      {(sheet, controls) => <LabelEditor key={label.id} label={label} onClose={onClose} sheet={sheet} controls={controls} />}
+    </MapPane>
   );
 }
 

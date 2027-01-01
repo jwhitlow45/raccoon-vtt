@@ -131,12 +131,13 @@ describe("Back and Escape on a map pane", () => {
   });
 
   test("goes through usePaneBack in every pane with something that asks", () => {
+    const text = (f: string) => readFileSync(`client/features/${f}`, "utf8");
     const files = namesUnder("client/features").filter((f) => f.endsWith(".tsx"));
-    const asking = files.filter((f) => {
-      const text = readFileSync(`client/features/${f}`, "utf8");
-      return text.includes("data-map-pane=") && text.includes("<Remove");
-    });
+    const framed = (f: string) => text(f).includes("<MapPane ");
+    const asking = files.filter((f) => (text(f).includes("data-map-pane=") || framed(f)) && text(f).includes("<Remove"));
     assert.deepEqual(asking.sort(), ["builder/LabelPane.tsx", "builder/LinkPane.tsx", "builder/WingPane.tsx", "lights/LightPane.tsx", "pins/PinPane.tsx", "traps/TrapPane.tsx"]);
-    assert.deepEqual(asking.filter((f) => !/\busePaneBack\(/.test(readFileSync(`client/features/${f}`, "utf8")) || /\buseBackClose\(/.test(readFileSync(`client/features/${f}`, "utf8"))), []);
+    const taking = new Set(asking.map((f) => (framed(f) ? "builder/MapPane.tsx" : f)));
+    assert.deepEqual([...taking].filter((f) => !/\busePaneBack\(/.test(text(f))), []);
+    assert.deepEqual([...taking, ...asking].filter((f) => /\buseBackClose\(/.test(text(f))), []);
   });
 });

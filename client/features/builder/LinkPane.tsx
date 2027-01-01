@@ -9,27 +9,17 @@ import { openlyLinked } from "../../canvas/firstSight.ts";
 import { isCoarsePointer } from "../../lib/device.ts";
 import { sameRect, sceneGrid } from "#shared/rules/grid.ts";
 import { theme } from "../../lib/theme.ts";
-import { paneDockFits, useAlertsLane, usePublishPaneLane } from "../../pages/fold.ts";
-import { PaneDockRow, usePaneDock } from "../../pages/RoomDock.tsx";
-import { useSheetSwipe } from "../../lib/sheetSwipe.ts";
 import { useRoomScope } from "../../state/scope.ts";
 import type { RoomActions } from "../../state/types.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
-import { requestPan } from "../encounter/pan.ts";
 import { LINK_PANE_ATTR } from "../floors/ids.ts";
 import { goToFloor, HIDDEN_SWITCH, hiddenHelp, KIND_GROUP, KIND_NAMES, LOCKED_SWITCH, lockedHelp, notReachedLine, PANE_KINDS, paneName, paneTitle, REMOVE_BOTH } from "../floors/linkWords.ts";
 import { playersAt } from "../scenes/floorWords.ts";
 import { trapScreenBox } from "../traps/paneBox.ts";
 import { boxCenter, zoneBox } from "../traps/rules.ts";
-import { panePlacement, sheetPanAnchor, SHEET_BELOW_PX } from "./labelEdit.ts";
-import { useReturnOnClose } from "../../lib/opener.ts";
-import { heightAsSheet, PANE_HEIGHT_UNMEASURED } from "./labelPaneFrame.ts";
-import { scrollingPaneFrame } from "./PaneFrames.tsx";
+import { MapPane } from "./MapPane.tsx";
 import { HANDLE_PX, judgeChange, lineUpWords, otherSquaresLine } from "./linkTap.ts";
 import { linkPaneSlot } from "./store.ts";
-import { usePaneBack } from "./usePaneBack.ts";
-import { usePaneEscape } from "./usePaneEscape.ts";
-import { usePaneHeight } from "./usePaneHeight.ts";
 
 const KINDS = PANE_KINDS.map((value) => ({ value, label: KIND_NAMES[value] }));
 
@@ -49,66 +39,24 @@ const KINDS = PANE_KINDS.map((value) => ({ value, label: KIND_NAMES[value] }));
  * and so one step to undo. The pane opens on Kind, and Escape closes it.
  */
 export default function LinkPane(props: { link: FloorLink; camera: Camera; viewport: Size; insets: Insets; onClose(): void }) {
-  const { link, camera } = props;
-  const paneRef = useRef<HTMLDivElement>(null);
-  // Closed with focus inside or fallen to the page, focus goes back to what opened the pane, else the map (lib/opener.ts).
-  useReturnOnClose(paneRef);
-  const closeRef = useRef(props.onClose);
-  closeRef.current = props.onClose;
-  usePaneBack(paneRef, () => closeRef.current());
+  const { link, onClose } = props;
   const scene = useRoomView((s) => s.view?.scenes[link.sceneId]);
-  const chunks = useRoomView((s) => s.view?.buildChunks);
-
-  usePaneEscape(paneRef, () => {
-    // The board takes no focus of its own, so closing lets go of the pane's control and leaves the keys to the room.
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    closeRef.current();
-  });
-
-  /** The pane's height once laid out, which placing it and panning to its squares wait for. */
-  const height = usePaneHeight(paneRef);
-
+  const chunks = useRoomView((s) => s.view?.buildChunks) ?? {};
   const grid = sceneGrid({ gridShape: scene?.gridShape });
   const trapLike = { zone: { cells: [link.rect] }, sceneId: link.sceneId };
   // The pane keeps clear of the corner handle that hangs off the end's bottom right (linkTap.ts handleOf), so it never covers the handle.
-  const squares = trapScreenBox(grid, trapLike, chunks ?? {}, camera);
+  const squares = trapScreenBox(grid, trapLike, chunks, props.camera);
   const box = { ...squares, x1: squares.x1 + HANDLE_PX, y1: squares.y1 + HANDLE_PX };
-  const sheet = props.viewport.width < SHEET_BELOW_PX;
-  const dock = usePaneDock(sheet, paneDockFits({ viewport: props.viewport, insets: props.insets }), paneRef);
-  const insets = dock.reserve > 0 ? { ...props.insets, top: props.insets.top + dock.reserve } : props.insets;
-  const lane = useAlertsLane(props.viewport);
-  const place = panePlacement({ viewport: props.viewport, insets, box, height: height ?? PANE_HEIGHT_UNMEASURED, lane });
-  usePublishPaneLane(place.kind === "card" ? (place.lane ?? null) : null, () => closeRef.current());
-
-  // A bottom sheet brings the squares it opened for into view above it, once per end.
-  const scope = useRoomScope();
-  const pannedFor = useRef<string | null>(null);
-  useEffect(() => {
-    if (place.kind !== "sheet" || height === null || pannedFor.current === link.id) return;
-    pannedFor.current = link.id;
-    const anchor = sheetPanAnchor({ viewport: props.viewport, insets, sheetHeight: heightAsSheet(paneRef.current, height), box });
-    const world = zoneBox(grid, trapLike, chunks ?? {});
-    if (anchor && world) requestPan(scope, { sceneId: link.sceneId, how: "anchor", ...boxCenter(world), anchor });
-  });
-
-  const swipe = useSheetSwipe(paneRef, { enabled: sheet, onClose: () => closeRef.current(), item: link.id, clip: "foot", riders: dock.riders });
-
+  const world = zoneBox(grid, trapLike, chunks);
+  const escape = () => {
+    // The board takes no focus of its own, so closing lets go of the pane's control and leaves the keys to the room.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    onClose();
+  };
   return (
-    <>
-      <div
-        ref={paneRef}
-        role="dialog"
-        aria-label={paneName(link.kind)}
-        data-map-pane=""
-        data-pane-body=""
-        {...{ [LINK_PANE_ATTR]: link.id }}
-        style={scrollingPaneFrame(place)}
-      >
-        {/* Keyed by end, so a Remove that asks never carries over to the next end tapped. */}
-        <LinkEditor key={link.id} link={link} sheet={sheet} onClose={props.onClose} controls={swipe.controls} />
-      </div>
-      {dock.summary && place.kind === "sheet" ? <PaneDockRow ref={dock.row} pane={paneRef} bottom={place.bottom} summary={dock.summary} onClose={() => closeRef.current()} /> : null}
-    </>
+    <MapPane name={paneName(link.kind)} thing={link} at={world && boxCenter(world)} box={box} viewport={props.viewport} insets={props.insets} onClose={onClose} onEscape={escape} mark={{ [LINK_PANE_ATTR]: link.id }}>
+      {(sheet, controls) => <LinkEditor key={link.id} link={link} sheet={sheet} onClose={onClose} controls={controls} />}
+    </MapPane>
   );
 }
 

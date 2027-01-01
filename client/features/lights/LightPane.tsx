@@ -1,27 +1,18 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import type { Light } from "#shared/model.ts";
 import { MAX_LIGHT_FT } from "#shared/model.ts";
 import { MAX_NAME, type LightInput } from "#shared/protocol.ts";
 import { Help } from "../../components/Panel.tsx";
 import { PaneHeader } from "../../components/SheetHeader.tsx";
 import { useSavedField } from "../../components/useSavedField.ts";
-import { useSheetSwipe, type SheetControls } from "../../lib/sheetSwipe.ts";
+import type { SheetControls } from "../../lib/sheetSwipe.ts";
 import type { Camera, Insets, Size } from "../../lib/camera.ts";
 import { theme } from "../../lib/theme.ts";
-import { paneDockFits, useAlertsLane, usePublishPaneLane } from "../../pages/fold.ts";
-import { PaneDockRow, usePaneDock } from "../../pages/RoomDock.tsx";
 import { useRoomScope } from "../../state/scope.ts";
 import { useRoomActions, useRoomStore, useRoomView } from "../../state/view.ts";
 import { lightCaption, lightSlot } from "../builder/lightTap.ts";
-import { panePlacement, sheetPanAnchor, SHEET_BELOW_PX } from "../builder/labelEdit.ts";
-import { useReturnOnClose } from "../../lib/opener.ts";
-import { heightAsSheet, PANE_HEIGHT_UNMEASURED } from "../builder/labelPaneFrame.ts";
-import { scrollingPaneFrame } from "../builder/PaneFrames.tsx";
-import { usePaneBack } from "../builder/usePaneBack.ts";
-import { usePaneEscape } from "../builder/usePaneEscape.ts";
-import { usePaneHeight } from "../builder/usePaneHeight.ts";
+import { MapPane } from "../builder/MapPane.tsx";
 import { ActionRow, ChooseOne, Foot, Leave, Line, Remove, TurnOnInBar, TypeAlone } from "../../components/kinds/index.ts";
-import { requestPan } from "../encounter/pan.ts";
 import { NumberInput } from "../scenes/controls.tsx";
 import { PLACED_LIGHTS, placedSource, presetChoice } from "../vision/presets.ts";
 import { lightScreenBox } from "./paneBox.ts";
@@ -45,48 +36,11 @@ const RADIUS_WIDTH = 52;
  * when the field is left or Enter is pressed, not for every letter.
  */
 export default function LightPane(props: { light: Light; camera: Camera; viewport: Size; insets: Insets; onClose(): void }) {
-  const { light, camera } = props;
-  const paneRef = useRef<HTMLDivElement>(null);
-  const closeRef = useRef(props.onClose);
-  closeRef.current = props.onClose;
-  usePaneBack(paneRef, () => closeRef.current());
-  useReturnOnClose(paneRef);
-
-  usePaneEscape(paneRef, () => closeRef.current());
-
-  const height = usePaneHeight(paneRef);
-
-  const box = lightScreenBox(light, camera);
-  // As a bottom sheet it folds the alerts column, so its header and Close stay in reach, and their summary row docks on its top edge in room kept free under the top bars, and a toast that shows meanwhile starts under its header (pages/RoomDock.tsx usePaneDock).
-  // As a card it keeps left of the column's cards, or under the summary row it has the column show where the lane leaves it no room (labelEdit.ts panePlacement).
-  const sheet = props.viewport.width < SHEET_BELOW_PX;
-  const dock = usePaneDock(sheet, paneDockFits({ viewport: props.viewport, insets: props.insets }), paneRef);
-  const insets = dock.reserve > 0 ? { ...props.insets, top: props.insets.top + dock.reserve } : props.insets;
-  const lane = useAlertsLane(props.viewport);
-  const place = panePlacement({ viewport: props.viewport, insets, box, height: height ?? PANE_HEIGHT_UNMEASURED, lane });
-  usePublishPaneLane(place.kind === "card" ? (place.lane ?? null) : null, () => closeRef.current());
-
-  // A bottom sheet brings its light into view above it, once per light, so a later pan away is the DM's to keep.
-  const scope = useRoomScope();
-  const pannedFor = useRef<string | null>(null);
-  useEffect(() => {
-    if (place.kind !== "sheet" || height === null || pannedFor.current === light.id) return;
-    pannedFor.current = light.id;
-    const anchor = sheetPanAnchor({ viewport: props.viewport, insets, sheetHeight: heightAsSheet(paneRef.current, height), box });
-    if (anchor) requestPan(scope, { sceneId: light.sceneId, how: "anchor", x: light.x, y: light.y, anchor });
-  });
-
-  // As a bottom sheet it swipes down to close, as its close does. Each choice is sent as it is made and its name on blur, so the focus rule alone holds it (docs/design/design-v1-sheet-swipe.md 4.6).
-  const swipe = useSheetSwipe(paneRef, { enabled: sheet, onClose: () => closeRef.current(), item: light.id, clip: "foot", riders: dock.riders });
-
+  const { light, onClose } = props;
   return (
-    <>
-      <div ref={paneRef} role="dialog" aria-label="Edit light" data-map-pane="" data-pane-body="" style={scrollingPaneFrame(place)}>
-        {/* Keyed by light, so a half-typed name or a Delete that asks never carries over to the next light tapped. */}
-        <LightEditor key={light.id} light={light} onClose={props.onClose} sheet={sheet} controls={swipe.controls} />
-      </div>
-      {dock.summary && place.kind === "sheet" ? <PaneDockRow ref={dock.row} pane={paneRef} bottom={place.bottom} summary={dock.summary} onClose={() => closeRef.current()} /> : null}
-    </>
+    <MapPane name="Edit light" thing={light} at={light} box={lightScreenBox(light, props.camera)} viewport={props.viewport} insets={props.insets} onClose={onClose}>
+      {(sheet, controls) => <LightEditor key={light.id} light={light} onClose={onClose} sheet={sheet} controls={controls} />}
+    </MapPane>
   );
 }
 

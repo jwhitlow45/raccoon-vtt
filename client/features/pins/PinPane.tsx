@@ -7,23 +7,14 @@ import { Loading } from "../../components/Loading.tsx";
 import { Help, Note } from "../../components/Panel.tsx";
 import { PaneHeader } from "../../components/SheetHeader.tsx";
 import { Swatches } from "../../components/Swatches.tsx";
-import { DraftScope, useDraftRegistry, useSheetSwipe, useUnsavedSince, type SheetControls } from "../../lib/sheetSwipe.ts";
+import { useUnsavedSince, type SheetControls } from "../../lib/sheetSwipe.ts";
 import type { Camera, Insets, Size } from "../../lib/camera.ts";
 import { isCoarsePointer } from "../../lib/device.ts";
 import { MEMBER_COLORS, theme } from "../../lib/theme.ts";
-import { paneDockFits, useAlertsLane, usePublishPaneLane } from "../../pages/fold.ts";
-import { PaneDockRow, usePaneDock } from "../../pages/RoomDock.tsx";
 import { useRoomScope } from "../../state/scope.ts";
 import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
-import { requestPan } from "../encounter/pan.ts";
 import { placementSlot } from "../tokens/placement.ts";
-import { panePlacement, sheetPanAnchor, SHEET_BELOW_PX } from "../builder/labelEdit.ts";
-import { useReturnOnClose } from "../../lib/opener.ts";
-import { heightAsSheet, PANE_HEIGHT_UNMEASURED } from "../builder/labelPaneFrame.ts";
-import { scrollingPaneFrame } from "../builder/PaneFrames.tsx";
-import { usePaneBack } from "../builder/usePaneBack.ts";
-import { usePaneEscape } from "../builder/usePaneEscape.ts";
-import { usePaneHeight } from "../builder/usePaneHeight.ts";
+import { MapPane } from "../builder/MapPane.tsx";
 import { accessText, groupPages } from "../journal/draft.ts";
 import { journalSlot } from "../journal/store.ts";
 import { pendingCloseText } from "../edits/news.ts";
@@ -45,52 +36,13 @@ const EMPTY_MEMBERS: Record<string, Member> = {};
  * before without the DM's say.
  */
 export default function PinPane(props: { pin: Pin; camera: Camera; viewport: Size; insets: Insets; shown?: PinView; onClose(): void }) {
-  const { pin } = props;
-  const paneRef = useRef<HTMLDivElement>(null);
-  // Closed with focus inside or fallen to the page, focus goes back to what opened the pane, else the map (lib/opener.ts).
-  useReturnOnClose(paneRef);
-  // Escape and Android Back close the way × does, through the editor's own close, which knows whether Done is still pending and says so (W5-ASTRA-07).
-  const dismissRef = useRef(props.onClose);
-  usePaneBack(paneRef, () => dismissRef.current());
-
-  usePaneEscape(paneRef, () => dismissRef.current());
-
-  const height = usePaneHeight(paneRef);
-
-  const box = pinScreenBox(pin, props.camera, props.shown);
-  // As a bottom sheet it folds the alerts column, so its header and Close stay in reach, and their summary row docks on its top edge in room kept free under the top bars, and a toast that shows meanwhile starts under its header (pages/RoomDock.tsx usePaneDock).
-  // As a card it keeps left of the column's cards, or under the summary row it has the column show where the lane leaves it no room (labelEdit.ts panePlacement).
-  const sheet = props.viewport.width < SHEET_BELOW_PX;
-  const dock = usePaneDock(sheet, paneDockFits({ viewport: props.viewport, insets: props.insets }), paneRef);
-  const insets = dock.reserve > 0 ? { ...props.insets, top: props.insets.top + dock.reserve } : props.insets;
-  const lane = useAlertsLane(props.viewport);
-  const place = panePlacement({ viewport: props.viewport, insets, box, height: height ?? PANE_HEIGHT_UNMEASURED, lane });
-  usePublishPaneLane(place.kind === "card" ? (place.lane ?? null) : null, () => dismissRef.current());
-
-  // A bottom sheet brings its pin into view above it, once per pin.
-  const scope = useRoomScope();
-  const pannedFor = useRef<string | null>(null);
-  useEffect(() => {
-    if (place.kind !== "sheet" || height === null || pannedFor.current === pin.id) return;
-    pannedFor.current = pin.id;
-    const anchor = sheetPanAnchor({ viewport: props.viewport, insets, sheetHeight: heightAsSheet(paneRef.current, height), box });
-    if (anchor) requestPan(scope, { sceneId: pin.sceneId, how: "anchor", x: pin.x, y: pin.y, anchor });
-  });
-
-  // As a bottom sheet it swipes down to close, through the editor's own close as × does (docs/design/design-v1-sheet-swipe.md section 3).
-  const drafts = useDraftRegistry();
-  const swipe = useSheetSwipe(paneRef, { enabled: sheet, onClose: () => dismissRef.current(), item: pin.id, clip: "foot", riders: dock.riders, drafts });
-
+  const { pin, onClose } = props;
+  // Escape, Back and a swipe close the way × does, through the editor's own close, which knows whether Done is still pending and says so (W5-ASTRA-07).
+  const dismissRef = useRef(onClose);
   return (
-    <>
-      <div ref={paneRef} role="dialog" aria-label="Edit pin" data-map-pane="" data-pane-body="" style={scrollingPaneFrame(place)}>
-        {/* Keyed by pin, so a draft or a Delete that asks never carries over to the next pin tapped. */}
-        <DraftScope value={drafts}>
-          <PinEditor key={pin.id} pin={pin} onClose={props.onClose} dismissRef={dismissRef} sheet={sheet} controls={swipe.controls} />
-        </DraftScope>
-      </div>
-      {dock.summary && place.kind === "sheet" ? <PaneDockRow ref={dock.row} pane={paneRef} bottom={place.bottom} summary={dock.summary} onClose={() => dismissRef.current()} /> : null}
-    </>
+    <MapPane name="Edit pin" thing={pin} at={pin} box={pinScreenBox(pin, props.camera, props.shown)} viewport={props.viewport} insets={props.insets} onClose={() => dismissRef.current()}>
+      {(sheet, controls) => <PinEditor key={pin.id} pin={pin} onClose={onClose} dismissRef={dismissRef} sheet={sheet} controls={controls} />}
+    </MapPane>
   );
 }
 

@@ -17,28 +17,19 @@ import type { Camera, Insets, Size } from "../../lib/camera.ts";
 import { isComposing } from "../../lib/composing.ts";
 import { displayName } from "../../lib/scene.ts";
 import { Act, ActionRow, Acts, Add, ChooseLong, ChooseOne, Fold, Foot, Leave, Line, Main, PickAny, Pill, Remove, TickBox, Together, TurnOn, TypeAlone } from "../../components/kinds/index.ts";
-import { SAVED_VALUE_ATTR, useSheetSwipe, type SheetControls } from "../../lib/sheetSwipe.ts";
+import { SAVED_VALUE_ATTR, type SheetControls } from "../../lib/sheetSwipe.ts";
 import { GAPS } from "../../lib/kindLooks.ts";
 import { boardTheme, theme } from "../../lib/theme.ts";
-import { paneDockFits, useAlertsLane, usePublishPaneLane } from "../../pages/fold.ts";
-import { PaneDockRow, usePaneDock } from "../../pages/RoomDock.tsx";
 import { useRoomScope } from "../../state/scope.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { aimTrapArea } from "../areas/AreaTool.tsx";
 import { draftFromTemplate, newDraft, type AreaDraft, type AreaTokens } from "../areas/placement.ts";
-import { panePlacement, sheetPanAnchor, SHEET_BELOW_PX } from "../builder/labelEdit.ts";
-import { useReturnOnClose } from "../../lib/opener.ts";
-import { heightAsSheet, PANE_HEIGHT_UNMEASURED } from "../builder/labelPaneFrame.ts";
-import { scrollingPaneFrame } from "../builder/PaneFrames.tsx";
-import { usePaneBack } from "../builder/usePaneBack.ts";
-import { usePaneEscape } from "../builder/usePaneEscape.ts";
-import { usePaneHeight } from "../builder/usePaneHeight.ts";
+import { MapPane } from "../builder/MapPane.tsx";
 import { findDoor } from "../doors/doors.ts";
 import { NoteField } from "../edits/NoteField.tsx";
 import { useEdits } from "../edits/useEdits.ts";
 import { playTrapSound } from "../encounter/alerts.ts";
 import { useRows, type Likeness } from "../encounters/rows.ts";
-import { requestPan } from "../encounter/pan.ts";
 import { ChoiceRows, type RowOption } from "../measure/controls.tsx";
 import { openAsk } from "../rolls/open.ts";
 import { NumberInput } from "../scenes/controls.tsx";
@@ -99,67 +90,21 @@ const NO_CHUNKS: Readonly<Record<string, BuildChunk>> = {};
  * the trap is under Unsaved writing (features/edits).
  */
 export default function TrapPane(props: { trap: Trap; hidden: boolean; camera: Camera; viewport: Size; insets: Insets; onClose(): void }) {
-  const { trap, camera, hidden } = props;
-  const paneRef = useRef<HTMLDivElement>(null);
-  const closeRef = useRef(props.onClose);
-  closeRef.current = props.onClose;
-  // While the map picks something for the trap, Back and Escape belong to that pick, which its Done ends.
-  usePaneBack(paneRef, () => closeRef.current(), !hidden);
+  const { trap, onClose } = props;
   const chunks = useRoomView((s) => s.view?.buildChunks ?? NO_CHUNKS);
   const shape = useRoomView((s) => s.view?.scenes[trap.sceneId]?.gridShape);
   const grid = sceneGrid({ gridShape: shape });
-  useReturnOnClose(paneRef, !hidden);
-
-  usePaneEscape(paneRef, () => closeRef.current(), !hidden);
-
-  const height = usePaneHeight(paneRef);
-
-  const box = trapScreenBox(grid, trap, chunks, camera);
-  // As a bottom sheet it folds the alerts column, so its header and Close stay in reach, and their summary row docks on its top edge in room kept free under the top bars, and a toast that shows meanwhile starts under its header (pages/RoomDock.tsx usePaneDock).
-  // As a card it keeps left of the column's cards, or under the summary row it has the column show where the lane leaves it no room (labelEdit.ts panePlacement).
-  const sheet = props.viewport.width < SHEET_BELOW_PX;
-  const dock = usePaneDock(sheet && !hidden, paneDockFits({ viewport: props.viewport, insets: props.insets }), paneRef);
-  const insets = dock.reserve > 0 ? { ...props.insets, top: props.insets.top + dock.reserve } : props.insets;
-  const lane = useAlertsLane(props.viewport);
-  const place = panePlacement({ viewport: props.viewport, insets, box, height: height ?? PANE_HEIGHT_UNMEASURED, lane });
-  // Hidden while the map picks for it, it stands over nothing.
-  usePublishPaneLane(place.kind === "card" && !hidden ? (place.lane ?? null) : null, () => closeRef.current());
-
-  // A bottom sheet brings its trap into view above it, once per trap.
-  const scope = useRoomScope();
-  const pannedFor = useRef<string | null>(null);
-  useEffect(() => {
-    if (place.kind !== "sheet" || height === null || hidden || pannedFor.current === trap.id) return;
-    pannedFor.current = trap.id;
-    const anchor = sheetPanAnchor({ viewport: props.viewport, insets, sheetHeight: heightAsSheet(paneRef.current, height), box });
-    const world = zoneBox(grid, trap, chunks);
-    if (anchor && world) requestPan(scope, { sceneId: trap.sceneId, how: "anchor", ...boxCenter(world), anchor });
-  });
-
+  const world = zoneBox(grid, trap, chunks);
   const room = useRoomStore();
   const asDrawn = () => room.getState().view?.traps[trap.id]?.rig === trap.rig;
-
-  // As a bottom sheet it swipes down to close. Each choice is sent as it is made and text when its field is left, so the focus rule alone holds it.
-  const swipe = useSheetSwipe(paneRef, { enabled: sheet && !hidden, onClose: () => closeRef.current(), item: trap.id, clip: "foot", riders: dock.riders });
-
   return (
-    <>
-      <div
-        ref={paneRef}
-        role="dialog"
-        aria-label="Edit trap"
-        data-map-pane=""
-        data-pane-body=""
-        hidden={hidden}
-        style={{ ...scrollingPaneFrame(place), ...(hidden ? { display: "none" } : null) }}
-      >
-        {/* Keyed by trap, so a half-typed field or a Delete that asks never carries over to the next trap tapped. */}
+    <MapPane name="Edit trap" thing={trap} at={world && boxCenter(world)} box={trapScreenBox(grid, trap, chunks, props.camera)} viewport={props.viewport} insets={props.insets} onClose={onClose} hidden={props.hidden}>
+      {(sheet, controls) => (
         <AsDrawn value={asDrawn}>
-          <TrapEditor key={trap.id} trap={trap} sheet={sheet} onClose={props.onClose} controls={swipe.controls} />
+          <TrapEditor key={trap.id} trap={trap} sheet={sheet} onClose={onClose} controls={controls} />
         </AsDrawn>
-      </div>
-      {dock.summary && place.kind === "sheet" && !hidden ? <PaneDockRow ref={dock.row} pane={paneRef} bottom={place.bottom} summary={dock.summary} onClose={() => closeRef.current()} /> : null}
-    </>
+      )}
+    </MapPane>
   );
 }
 
