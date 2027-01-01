@@ -372,6 +372,20 @@ describe("a tap on the map", () => {
     assert.deepEqual([r.local().selectedIds, r.local().panel], [["orc"], null]);
   });
 
+  test("leaves the forms of two creatures to ask in turn, and the creature selected is the one selected at the end", async () => {
+    const imp = token("imp", { name: "Imp", x: 15, actor: { inline: actor() } });
+    r = await panelsPage(table({ tokens: { gob, orc, imp } }), "token", { selected: "gob" });
+    await poisoned();
+    await r.act(() => r.ui.tap("orc"));
+    await poisoned();
+    await r.act(() => r.ui.tap("imp"));
+    await r.tap("Close Token");
+    await r.tap("Discard");
+    assert.deepEqual([r.questions(), rounds(), r.local().panel], [1, true, "token"], "the other one asks next");
+    await r.tap("Discard");
+    assert.deepEqual([r.local().selectedId, r.local().panel], ["imp", null]);
+  });
+
   test("puts a question that stands out of sight with its form, and the next way out brings both back", async () => {
     r = await panelsPage(table(), "token", { selected: "gob" });
     await poisoned();

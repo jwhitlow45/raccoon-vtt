@@ -138,8 +138,6 @@ function KeptToken(props: { id: string; selected: string; onHolds(id: string, ho
   const here = usePanelHere();
   const panelShown = usePanelShown();
   const [drafts] = useState(() => new DraftRegistry());
-  const latest = useRef(selected);
-  latest.current = selected;
   useEffect(() => {
     const key = Symbol(id);
     const asker: Asker = {
@@ -147,11 +145,12 @@ function KeptToken(props: { id: string; selected: string; onHolds(id: string, ho
       ask(go) {
         // A Delete that closes the panel has taken the token, and what was typed about it, with it.
         if (store.getState().view?.tokens[id] === undefined) return false;
-        const was = latest.current;
+        // As the press finds it: the Discard before may have given the selection back in this very press, with no render since.
+        const was = store.getState().local.selectedId;
         if (was === id) return asksFirst(() => drafts.askers(), go);
         ui.select(id);
         return asksFirst(() => drafts.askers(), () => {
-          ui.select(was || null);
+          ui.select(was);
           go();
         });
       },
