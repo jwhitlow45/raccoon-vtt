@@ -356,6 +356,7 @@ export async function registerDmRoutes(app: FastifyInstance, kit: AuthKit): Prom
       const roomId = roomParam(req);
       const grant = await requireGrant(kit, req, reply, roomId, "dm");
       let key = "";
+      let revision = 0;
       await revokeGrants(kit, roomId, { by: "role", role: "dm", exceptSessionId: grant.sessionId }, async (tx) => {
         // Re-check under the room lock: a concurrent replacement from another
         // DM device may have removed this one's grant since the check above.
@@ -368,13 +369,15 @@ export async function registerDmRoutes(app: FastifyInstance, kit: AuthKit): Prom
         if (!rows[0]?.ok) throw new HttpError(403, "no_access");
         const replaced = await replaceDmKey(tx, roomId);
         key = replaced.key;
+        revision = replaced.epoch;
         await tx.query("update grants set epoch = $3 where session_id = $1 and room_id = $2", [
           grant.sessionId,
           roomId,
           replaced.epoch,
         ]);
       });
-      return { dmLink: dmLink(roomId, key) };
+      // The revision tells two tabs of this device which of two links is the newer, whatever order the answers come in.
+      return { dmLink: dmLink(roomId, key), revision };
     });
   });
 }

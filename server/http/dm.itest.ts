@@ -468,8 +468,10 @@ describe("DM access", () => {
 
     const res = await owner.post(`/api/rooms/${roomId}/dm/replace-link`);
     assert.equal(res.statusCode, 200);
-    const newKey = res.json<{ dmLink: string }>().dmLink.split("#dm=")[1] ?? "";
+    const made = res.json<{ dmLink: string; revision: number }>();
+    const newKey = made.dmLink.split("#dm=")[1] ?? "";
     assert.notEqual(newKey, dmKey);
+    assert.equal(made.revision, 2, "the room's second link");
 
     assert.equal((await owner.me(roomId)).role, "dm");
     assert.equal((await coDm.me(roomId)).status, 403);

@@ -141,7 +141,7 @@ describe("a new DM link", () => {
         asked++;
         answer = () => {
           devices = devices.slice(0, 1);
-          done({ dmLink: PATH });
+          done({ dmLink: PATH, revision: 1 });
         };
         refuse = () => fail(new Error("refused"));
         if (!options.waits) answer();
@@ -244,7 +244,7 @@ describe("a new DM link", () => {
 
   test("asked for twice at once is made once, and each asking hears the one answer", async () => {
     let asks = 0;
-    const ask = async () => (asks++, PATH);
+    const ask = async () => (asks++, { path: PATH, revision: 1 });
     const both = [replaceDmLink("r2", ask, String), replaceDmLink("r2", ask, String)];
     assert.deepEqual([await Promise.all(both), asks], [[true, true], 1]);
     forgetDmLink("r2");
@@ -353,7 +353,7 @@ describe("a new DM link", () => {
     await pointer(leaveRoom(), later());
     assert.match(r.words(), /Something you typed or picked isn't sent yet\. Leave anyway\?/);
     await pointer(page.querySelector('[data-opener="menu-about"]')!, later());
-    await replaceDmLink("r1", async () => PATH, String);
+    await replaceDmLink("r1", async () => ({ path: PATH, revision: 1 }), String);
     r.pages().setPage(null);
     await settled();
     assert.equal(anyway().length, 0, "the question went as the page opened");
@@ -363,7 +363,7 @@ describe("a new DM link", () => {
 
     forgetDmLink("r1");
     await pointer(leaveRoom(), later());
-    await replaceDmLink("r1", async () => PATH, String);
+    await replaceDmLink("r1", async () => ({ path: PATH, revision: 1 }), String);
     await settled();
     await pointer(anyway()[0]!, later());
     assert.match(r.words(), NAMED, "asked anew, and still here");
@@ -375,7 +375,7 @@ describe("a new DM link", () => {
   test("of another room this tab left holds the page's reload in the room it is in now, and Leave room there asks nothing", async () => {
     const r = await linked();
     await pointer(r.button("I saved it"));
-    await replaceDmLink("r2", async () => PATH, String);
+    await replaceDmLink("r2", async () => ({ path: PATH, revision: 1 }), String);
     await r.draw(false, createElement(MenuPanel, { key: "menu", close() {} } as never));
     assert.deepEqual(r.holds(), [{ until: "go back to your other room and save its new DM link", place: true }]);
     await pointer(page.querySelector('[data-opener="menu-leave"]')!);
@@ -386,7 +386,7 @@ describe("a new DM link", () => {
     assert.deepEqual(r.holds(), []);
   });
 
-  test("goes once another tab of this browser replaces it again, which is told the room alone, and a reason stands in its place", async () => {
+  test("goes once another tab of this browser replaces it again, which is told the room and a number, never the link, and a reason stands in its place", async () => {
     const r = await linked();
     await r.openPart("DM link");
     // As another tab loads it, with links of its own.
@@ -395,30 +395,30 @@ describe("a new DM link", () => {
     const ear = new BroadcastChannel("raccoon.dmLink");
     const told = () => new Promise<void>((done) => (ear.onmessage = (e) => (heard.push((e as MessageEvent).data), done())));
     let next = told();
-    await other.replaceDmLink("r2", async () => "/r/R2#dm=secret", String);
+    await other.replaceDmLink("r2", async () => ({ path: "/r/R2#dm=secret", revision: 9 }), String);
     await next;
     await settled();
     assert.ok(r.words().includes("dm=new-key"), "another room's is no business of this one");
     next = told();
-    await other.replaceDmLink("r1", async () => "/r/R1#dm=newest", String);
+    await other.replaceDmLink("r1", async () => ({ path: "/r/R1#dm=newest", revision: 2 }), String);
     await next;
     await settled();
     // One this tab has asked for and not had yet is the newer.
-    let answer = (_path: string) => {};
+    let answer = (_made: { path: string; revision: number }) => {};
     const mine = replaceDmLink("r3", () => new Promise((done) => (answer = done)), String);
     next = told();
-    await other.replaceDmLink("r3", async () => "/r/R3#dm=older", String);
+    await other.replaceDmLink("r3", async () => ({ path: "/r/R3#dm=older", revision: 4 }), String);
     await next;
     await settled();
     for (const room of ["r1", "r2", "r3"]) other.forgetDmLink(room);
     next = told();
-    answer("/r/R3#dm=newer");
+    answer({ path: "/r/R3#dm=newer", revision: 5 });
     await Promise.all([mine, next]);
     assert.equal(r.asksToClose(), true, "held until it is saved");
     forgetDmLink("r3");
     await settled();
     ear.close();
-    assert.deepEqual(heard, ["r2", "r1", "r3", "r3"]);
+    assert.deepEqual(heard, [{ room: "r2", revision: 9 }, { room: "r1", revision: 2 }, { room: "r3", revision: 4 }, { room: "r3", revision: 5 }]);
     assert.ok(!r.words().includes("dm=new-key"));
     assert.ok(r.words().includes("The DM link was replaced again in another tab. The one made here no longer works."), r.words());
     assert.deepEqual([r.holds(), r.asksToClose(), r.button("Replace the DM link…").disabled], [[], false, false]);

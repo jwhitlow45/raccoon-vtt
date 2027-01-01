@@ -275,7 +275,7 @@ test("a tab turned into a table display keeps a new DM link that is not saved ye
     ["OTHER", { until: "go back to your other room and save its new DM link", place: true }],
     ["ROOM", { until: "save the new DM link", loses: "the link" }],
   ] as const) {
-    await replaceDmLink(room, async () => `/r/${room}#dm=new`, String);
+    await replaceDmLink(room, async () => ({ path: `/r/${room}#dm=new`, revision: 1 }), String);
     const real = await tv({ preview: false });
     assert.deepEqual(real.held(), held, room);
     forgetDmLink(room);

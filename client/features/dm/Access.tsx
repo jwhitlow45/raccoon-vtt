@@ -480,7 +480,7 @@ export function DmDevices() {
   const replace = async () => {
     setRefused(null);
     const before = last.current;
-    const made = replaceDmLink(roomId, () => before.then(() => api.replaceDmLink(roomId)).then((res) => res.dmLink), errorText);
+    const made = replaceDmLink(roomId, () => before.then(() => api.replaceDmLink(roomId)).then((res) => ({ path: res.dmLink, revision: res.revision })), errorText);
     last.current = made.then(() => undefined);
     if (!(await made)) return;
     setInvite(null);

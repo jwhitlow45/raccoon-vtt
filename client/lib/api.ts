@@ -766,7 +766,7 @@ export const api = {
     request<void>("DELETE", `${room(roomId)}/dm/devices/${encodeURIComponent(sessionId)}`),
 
   replaceDmLink: (roomId: string) =>
-    request<{ dmLink: string }>("POST", `${room(roomId)}/dm/replace-link`, { json: {} }),
+    request<{ dmLink: string; revision: number }>("POST", `${room(roomId)}/dm/replace-link`, { json: {} }),
 
   removeDm: (roomId: string, memberId: MemberId) =>
     request<void>("DELETE", `${room(roomId)}/dm/members/${encodeURIComponent(memberId)}`),
