@@ -92,6 +92,7 @@ import {
   lookAtRequests,
   newestFirst,
   parseTotal,
+  totalKeys,
   PHONE_CHIPS,
   playerNeedsAnswer,
   requestToOpen,
@@ -1362,7 +1363,8 @@ function CreatureAnswer(props: {
                     ref={field}
                     aria-label={`Own dice: total ${name} rolled`}
                     value={text}
-                    inputMode="numeric"
+                    data-number=""
+                    inputMode={totalKeys(bonus ?? (typedBonus?.ok ? typedBonus.bonus : null))}
                     enterKeyHint="send"
                     autoComplete="off"
                     placeholder="Total"

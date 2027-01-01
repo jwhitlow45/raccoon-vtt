@@ -887,6 +887,11 @@ export function parseTotal(text: string): { ok: true; total: number } | { ok: fa
   return { ok: true, total: n === 0 ? 0 : n };
 }
 
+/** The keyboard for that total. An iPhone's keypad of digits has no minus, so a modifier that can take a total below zero brings the whole one. */
+export function totalKeys(bonus: number | null): "numeric" | "text" {
+  return 1 + (bonus ?? 0) < 0 ? "text" : "numeric";
+}
+
 /**
  * What a player typed into a card and has not sent: the total and which
  * choice they rolled, the answer it was typed over (`base`, from

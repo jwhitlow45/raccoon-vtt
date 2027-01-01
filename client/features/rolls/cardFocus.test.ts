@@ -64,8 +64,8 @@ type Phone = {
   bar: { shown: boolean[]; left(): unknown[] };
 };
 
-async function phone(run: (at: Phone) => Promise<void>): Promise<void> {
-  const state = room({ characters: { thorn: character("thorn", { name: "Thorn", ownerIds: [P1.memberId], stats: STATS }) } });
+async function phone(run: (at: Phone) => Promise<void>, stats = STATS): Promise<void> {
+  const state = room({ characters: { thorn: character("thorn", { name: "Thorn", ownerIds: [P1.memberId], stats }) } });
   const local = { selectedIds: [], multi: false, panel: null, panelList: false, sheetHidden: false };
   const store = createStore<Record<string, unknown>>(() => ({ view: { ...state, rolls: {} }, roomId: "r1", connection: "open", you: P1, sceneId: "s1", local }));
   const at = place();
@@ -286,3 +286,16 @@ async function submit(field: PageInput): Promise<void> {
   field.closest("form")!.dispatchEvent(new PageEvent("submit"));
   await settled();
 }
+
+test("the total of their own dice takes a minus where it can fall below zero, which an iPhone's keypad of digits has no key for", async () => {
+  const total = () => page.body.querySelector('input[aria-label="Own dice: total Thorn rolled"]') as PageInput;
+  for (const [dex, keys] of [[8, "numeric"], [6, "text"], [14, "numeric"]] as const) {
+    await phone(
+      async (at) => {
+        await at.asks(ask("r1"));
+        assert.equal(total().inputMode, keys, `Dexterity ${dex}`);
+      },
+      { ...STATS, abilities: { ...STATS.abilities, dex } },
+    );
+  }
+});
