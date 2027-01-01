@@ -145,7 +145,8 @@ const STATUS_GROW = 999;
  */
 export const PINNED_FOOT: CSSProperties = {
   position: "sticky",
-  bottom: 0,
+  // A browser sticks it to the body's padding edge, as the dungeon preview's `top` has it, and what scrolls would show in the strip under it.
+  bottom: -BODY_PAD,
   zIndex: 1,
   background: theme.color.surface,
   paddingTop: theme.space(2),
