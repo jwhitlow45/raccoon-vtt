@@ -29,6 +29,15 @@ test("a finger's moves are prevented, which a passive listener could not do, its
   Object.defineProperty(onGrip, "target", { value: { closest: () => ({ style: { touchAction: "none" } }) } });
   map.dispatchEvent(onGrip);
   assert.equal(onGrip.defaultPrevented, true, "a button that is the grip itself");
+  // A menu that stands open in it scrolls, and a menu that it stands in itself is no reason to leave a move.
+  for (const [inside, owned] of [[true, false], [false, true]] as const) {
+    const menu = {};
+    Object.assign(map, { contains: (el: unknown) => inside && el === menu });
+    const onMenu = new Event("touchmove", { cancelable: true });
+    Object.defineProperty(onMenu, "target", { value: { closest: (selector: string) => (selector === "[data-rvtt-popover]" ? menu : null) } });
+    map.dispatchEvent(onMenu);
+    assert.equal(onMenu.defaultPrevented, owned);
+  }
   stop();
   assert.equal(prevented("touchmove"), false);
 });

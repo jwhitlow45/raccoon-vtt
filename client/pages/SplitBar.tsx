@@ -7,6 +7,7 @@ import { Menu, type MenuSection } from "../components/Menu.tsx";
 import { Popover, usePopover, type PopoverSide } from "../components/Popover.tsx";
 import { panelSections, type PanelDef } from "../features/panels.ts";
 import { VISUALLY_HIDDEN } from "../lib/a11y.ts";
+import { ownMoves } from "../lib/ownMoves.ts";
 import { theme } from "../lib/theme.ts";
 import { Badge } from "./RoomChrome.tsx";
 import { innerBox } from "./SideTabs.tsx";
@@ -170,9 +171,13 @@ export function SplitBar(props: {
   }));
 
   const value = separatorValue(sizes);
+  // Or Chrome takes a quick drag of the bar for a fling, which swallows the next tap.
+  const barRef = props.barRef;
+  useEffect(() => (barRef.current ? ownMoves(barRef.current) : undefined), [barRef]);
+
   return (
     <div
-      ref={props.barRef}
+      ref={barRef}
       hidden={props.hidden}
       {...{ [PANE_BAR_ATTR]: "" }}
       onPointerDown={onPointerDown}

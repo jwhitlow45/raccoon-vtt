@@ -3,6 +3,7 @@ import { Open } from "../../../components/kinds/index.ts";
 import { Menu, type MenuAct, type MenuPickBy } from "../../../components/Menu.tsx";
 import { Popover, usePopover } from "../../../components/Popover.tsx";
 import { VISUALLY_HIDDEN } from "../../../lib/a11y.ts";
+import { ownMoves } from "../../../lib/ownMoves.ts";
 import { theme } from "../../../lib/theme.ts";
 import { FADES, type Fade, type SoundId } from "#shared/sound.ts";
 import { dragAt, makeRoom, pastSlop } from "./dragOrder.ts";
@@ -223,9 +224,15 @@ export function dragRowStyle(offset: number, lifted: boolean, dragging: boolean)
  * swipe starts from it.
  */
 export function Handle(props: { label: string; helpId: string; lifted: boolean; buttonRef(el: HTMLButtonElement | null): void; onKeyDown(e: KeyboardEvent<HTMLButtonElement>): void; events: HandleEvents }) {
+  const grip = useRef<HTMLButtonElement | null>(null);
+  // Or Chrome takes a quick drag for a fling, which swallows the next tap.
+  useEffect(() => (grip.current ? ownMoves(grip.current) : undefined), []);
   return (
     <button
-      ref={props.buttonRef}
+      ref={(el) => {
+        grip.current = el;
+        props.buttonRef(el);
+      }}
       type="button"
       data-music-handle=""
       aria-label={props.label}

@@ -10,11 +10,15 @@
  * after a quick drag over the fog. A browser makes no fling of a move the
  * page has prevented. A move that began on a button over `el` stays the
  * browser's, which may take a prevented one for no tap when a finger trembles.
- * Not so on a button that is a grip itself, which has the style too.
+ * Not so on a button that is a grip itself, which has the style too. A menu
+ * that stands open in `el`, as the split bar's does, scrolls under the finger.
  */
 export function ownMoves(el: EventTarget): () => void {
   const own = (e: Event) => {
-    const on = (e.target as Element | null)?.closest?.<HTMLElement>("button, a");
+    const target = e.target as Element | null;
+    const menu = target?.closest?.("[data-rvtt-popover]");
+    if (menu && menu !== el && (el as Partial<Node>).contains?.(menu)) return;
+    const on = target?.closest?.<HTMLElement>("button, a");
     if (e.cancelable && (!on || on.style?.touchAction === "none")) e.preventDefault();
   };
   // Not passive, or the browser takes no notice of the prevented move.
