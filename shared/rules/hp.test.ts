@@ -15,6 +15,7 @@ import {
   hpBar,
   hpLabel,
   hpLess,
+  hpRules,
 } from "./hp.ts";
 
 const settings = { ...DEFAULT_SETTINGS };
@@ -170,6 +171,44 @@ describe("set", () => {
     const r = applyHpSet(actor(), { max: 10 }, "pc", settings).actor;
     assert.deepEqual(r.hp, { cur: 10, max: 10, temp: 0 });
     assert.equal(applyHpSet(actor(), { cur: 99 }, "pc", settings).actor.hp.cur, 20);
+  });
+});
+
+describe("a maximum of 0 is no wound", () => {
+  const effects = [effect("c", { key: "concentrating", spell: "Bless" }), effect("p", { key: "prone" })];
+
+  test("giving a creature no HP leaves its life, conditions and concentration alone, with one line", () => {
+    for (const kind of ["monster", "npc", "pc", "object"] as const) {
+      for (const room of [settings, noDeath]) {
+        const before = actor({ hp: { cur: 7, max: 7, temp: 2 }, effects, deathSaves: { ok: 1, fail: 1 } });
+        for (const values of [{ max: 0 }, { cur: 0, max: 0 }, { cur: 5, max: 0 }]) {
+          const r = applyHpSet(before, values, kind, room);
+          assert.deepEqual(r.actor, { ...before, hp: { cur: 0, max: 0, temp: 2 } }, kind);
+          assert.deepEqual(r.events.map((e) => e.type), ["hp"], kind);
+        }
+      }
+    }
+  });
+
+  test("one that was dying, stable or dead stays so underneath, and damage writes its line and changes no life", () => {
+    for (const life of ["alive", "dying", "stable"] as const) {
+      const down = applyHpSet(actor({ hp: { cur: life === "alive" ? 7 : 0, max: 7, temp: 0 }, life, deathSaves: { ok: 0, fail: 2 } }), { max: 0 }, "pc", settings).actor;
+      assert.equal(down.life, life);
+      const r = applyDamage(down, 30, "pc", settings, true);
+      assert.deepEqual(r.actor, down, life);
+      assert.deepEqual(r.events.map((e) => [e.type, e.type === "hp" ? e.amount : null]), [["hp", 30]], life);
+    }
+    const dead = applyHpSet(actor({ life: "dead", hp: { cur: 0, max: 7, temp: 0 } }), { max: 0 }, "pc", settings).actor;
+    assert.equal(dead.life, "dead");
+    assert.deepEqual(applyDamage(dead, 3, "pc", settings).events, []);
+  });
+
+  test("a current HP of 0 still knocks out, and so does either under the rules of an older op", () => {
+    assert.equal(applyHpSet(actor(), { cur: 0 }, "pc", settings).actor.life, "dying");
+    const older = hpRules(78);
+    assert.equal(applyHpSet(actor(), { max: 0 }, "pc", settings, false, older).actor.life, "dying");
+    const down = actor({ hp: { cur: 0, max: 0, temp: 0 }, life: "dying" });
+    assert.equal(applyDamage(down, 1, "pc", settings, false, older).actor.life, "dead");
   });
 });
 

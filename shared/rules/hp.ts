@@ -1,5 +1,5 @@
 import type { Actor, Effect, LifeState, LogEvent, RoomSettings, TokenKind } from "../model.ts";
-import { playerLimitsOps } from "../migrate.ts";
+import { playerLimitsOps, zeroMaxIsNoWound } from "../migrate.ts";
 
 /**
  * HP and life-state transitions (design section 9.6). Pure functions over an
@@ -99,13 +99,18 @@ export function isConcentrating(actor: Pick<Actor, "effects">): boolean {
  * for it, so a condition the DM hid never changes what a creature's owner
  * sees at 0 HP, and it is never added twice. Ops stored before read any
  * Unconscious, hidden ones too, and replay so.
+ *
+ * `noHpNoWound` is the rule from op version 79 (zeroMaxIsNoWound): a
+ * creature whose maximum is 0 has no HP to lose (hpLess), so giving it that
+ * maximum, or damage while it has it, changes no life, condition or
+ * concentration, which nobody would see happen.
  */
-export type HpRules = { shownUnconscious: boolean };
-export const HP_RULES: HpRules = { shownUnconscious: true };
+export type HpRules = { shownUnconscious: boolean; noHpNoWound: boolean };
+export const HP_RULES: HpRules = { shownUnconscious: true, noHpNoWound: true };
 
 /** The HP rules an op of `opVersion` runs under. */
 export function hpRules(opVersion: number | undefined): HpRules {
-  return { shownUnconscious: playerLimitsOps(opVersion) };
+  return { shownUnconscious: playerLimitsOps(opVersion), noHpNoWound: zeroMaxIsNoWound(opVersion) };
 }
 
 function withUnconscious(actor: Actor, rules: HpRules): Actor {
@@ -213,7 +218,7 @@ export function applyDamage(
   // 2024 rules count the damage taken, so a hit that temporary HP soaks up
   // still costs a death save, and the whole hit counts toward the maximum.
   events.push({ type: "hp", change: "damage", amount, ...(crit ? { crit } : {}), label: hpLabel(next) });
-  if (kind === "object" || next.life === "alive") return { actor: next, events };
+  if (kind === "object" || next.life === "alive" || (rules.noHpNoWound && next.hp.max === 0)) return { actor: next, events };
   if (amount >= next.hp.max) {
     const dead = setLife(next, "dead");
     return { actor: dead.actor, events: [...events, ...dead.events] };
@@ -289,7 +294,8 @@ export function applyTemp(actor: Actor, amount: number): HpResult {
 
 /**
  * An absolute HP edit. Dropping to 0 follows the reaching-0 rules without the
- * massive-damage check, and rising from 0 revives like healing. A dead
+ * massive-damage check, but for a maximum of 0, which leaves the creature
+ * with no HP at all (HpRules), and rising from 0 revives like healing. A dead
  * creature comes back only from a set that names a current HP above 0, and
  * only when the room lets healing bring back the dead (`revivesDead`). A
  * set of the maximum or temporary HP alone is a correction, not healing,
@@ -310,7 +316,7 @@ export function applyHpSet(
   let next: Actor = { ...(temp !== actor.hp.temp ? withNewPool(actor, temp) : actor), hp: { cur, max, temp } };
   const events: ActorEvent[] = [];
   if (actor.life !== "dead") {
-    if (actor.hp.cur > 0 && cur === 0) {
+    if (actor.hp.cur > 0 && cur === 0 && !(rules.noHpNoWound && max === 0)) {
       const zero = reachZero(next, kind, settings, rules);
       next = zero.actor;
       events.push(...zero.events);

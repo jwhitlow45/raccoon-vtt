@@ -1729,8 +1729,9 @@ export const opMigrations: MigrationStep[] = [
     // One roll lands once (ONE_ROLL_OP_VERSION, docs/design/design-v1-one-roll-once.md): `actor.hp` and `actor.outcome`
     // may name the landings of a roll their sender was told of, and an outcome its roll, which an older schema refuses.
     // No stored op changes shape, so the step is the identity. What a sender was told of is checked where ops arrive,
-    // never on replay. From this version an HP line keeps the roll it came from (keepsRoll). The snapshot format stays:
-    // an older build copies a player's HP line field by field, so it gives none of them the new mark.
+    // never on replay. From this version an HP line keeps the roll it came from (keepsRoll), and a maximum of 0 is no
+    // wound (zeroMaxIsNoWound). The snapshot format stays: an older build copies a player's HP line field by field, so it
+    // gives none of them the new mark.
     // Deploy: back up the database just before. Rollback needs the backup for any room with changes at this version after
     // its last snapshot, which an older build refuses.
     from: 78,
@@ -3111,5 +3112,10 @@ export const ONE_ROLL_OP_VERSION = 79;
 
 /** Whether an HP line keeps which roll it came from (reducer/actors.ts actorHp). Ops stored before write none, and replay so. */
 export function keepsRoll(opVersion: number | undefined): boolean {
+  return !(opVersion !== undefined && opVersion < ONE_ROLL_OP_VERSION);
+}
+
+/** Whether a creature whose maximum is set to 0 keeps its life, conditions and concentration, and damage then changes no life (rules/hp.ts HpRules). Ops stored before knocked it out or killed it, and replay so. */
+export function zeroMaxIsNoWound(opVersion: number | undefined): boolean {
   return !(opVersion !== undefined && opVersion < ONE_ROLL_OP_VERSION);
 }

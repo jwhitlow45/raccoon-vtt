@@ -290,6 +290,17 @@ describe("ops stored at change format 78 replay to the bytes they made (oneRoll)
     for (const until of [0, 1, 6, 12, 20, c.ops.length]) assert.deepEqual(byRoll(mixed(c, until)), new Set([...all].filter((at) => at >= until)), `${until} of them at 78`);
   });
 
+  const lives = (c: Case, until: number) => mixed(c, until).flatMap(({ at, line }) => (line.data?.type === "life" && line.data.life !== "alive" ? [at] : []));
+
+  test("the maxima of 0 that knocked creatures out at 78 do so at today's version no more, and a current HP of 0 does", () => {
+    const c = pinned.find((p) => p.name === "maxima of 0")!;
+    const hurts = new Set(lives(c, c.ops.length));
+    assert.ok(hurts.size > 4, `${hurts.size} ops at 78`);
+    // The one op that sets a current HP of 0 on a creature with a maximum of its own.
+    const zeroed = c.ops.findIndex(({ op }) => op.t === "actor.hp" && op.change.kind === "set" && op.change.cur === 0 && op.change.max === undefined);
+    assert.deepEqual(new Set(lives(c, 0)), new Set([zeroed]));
+  });
+
   for (const c of pinned) {
     test(`${c.name}: every op leaves the room and the lines the build at 78 stored, refusals included`, () => {
       let state = c.initial;
