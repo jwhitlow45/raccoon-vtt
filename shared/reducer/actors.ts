@@ -41,7 +41,7 @@ import { dealtTypes, rowDamage } from "../rules/typedDamage.ts";
  * leaves who applied it, and the change applies all the same
  * (D-261222-190).
  */
-function hpSourceOf(tx: Tx, op: OpOf<"actor.hp">, origin: SourceRef | undefined): HpSource | undefined {
+function hpSourceOf(tx: Tx, op: OpOf<"actor.hp">, origin: SourceRef | undefined, cited: ReturnType<typeof citedSource> | undefined): HpSource | undefined {
   const source = appliedBy(tx);
   if (!source) return undefined;
   if (op.change.kind !== "damage" && op.change.kind !== "heal") return source;
@@ -49,16 +49,14 @@ function hpSourceOf(tx: Tx, op: OpOf<"actor.hp">, origin: SourceRef | undefined)
     if (recordableRef(tx.state, origin)) source.creatures = [origin];
     return source;
   }
-  if (op.roll === undefined) return source;
-  const cited = citedSource(tx.state, tx.actor, op.roll, tx.env.opVersion);
-  if (cited.creatures.length === 0 && cited.roller === undefined) return source;
+  if (cited === undefined || (cited.creatures.length === 0 && cited.roller === undefined)) return source;
   source.rolled = true;
   if (cited.roller !== undefined) source.roller = cited.roller;
   if (cited.creatures.length > 0) source.creatures = cited.creatures;
   return source;
 }
 
-/** The roll an op's `roll` names, as its HP lines keep it, for an op from change format 79. */
+/** The roll a group save's `roll` names, as its HP lines keep it, for an op from change format 79. */
 export function keptRoll(tx: Tx, roll: string | undefined): string | undefined {
   return roll !== undefined && keepsRoll(tx.env.opVersion) ? citedSource(tx.state, tx.actor, roll, tx.env.opVersion).batch : undefined;
 }
@@ -71,8 +69,10 @@ export function keptRoll(tx: Tx, roll: string | undefined): string | undefined {
  */
 export function actorHp(tx: Tx, op: OpOf<"actor.hp">, context?: Omit<OutcomeDamage, "parts">, save?: { origin: SourceRef | undefined; batch: string | undefined }): void {
   const resolved = tx.resolveActor(op.target);
-  const source = hpSourceOf(tx, op, save?.origin);
-  const batch = save ? save.batch : op.change.kind === "damage" || op.change.kind === "heal" ? keptRoll(tx, op.roll) : undefined;
+  // Once for the source and the roll both, since it walks the log and projects the roll for a player.
+  const cited = save === undefined && op.roll !== undefined && (op.change.kind === "damage" || op.change.kind === "heal") ? citedSource(tx.state, tx.actor, op.roll, tx.env.opVersion) : undefined;
+  const source = hpSourceOf(tx, op, save?.origin, cited);
+  const batch = save ? save.batch : keepsRoll(tx.env.opVersion) ? cited?.batch : undefined;
   const sourced = { ...(batch !== undefined ? { batch } : {}), ...(source ? { source } : {}) };
   const settings = tx.state.meta.settings;
   const revivesDead = healRevivesDead(settings, tx.env.opVersion);
