@@ -67,42 +67,76 @@ const node = (scale: number, over: Record<string, unknown> = {}) => (t: Token) =
 
 const rings = (root: Konva.Group) => root.find(".hostileRing") as Konva.Shape[];
 
-type Stroke = { color: string; width: number; path: { kind: "ellipse" | "rect"; at: number[] } };
+type Path = { kind: "ellipse" | "corners"; at: number[] };
+type Stroke = { color: string; px: number; path: Path };
+type Turned = { a: number; b: number; c: number; d: number };
 
-/** What a ring's shape strokes, in order, in the cells it draws in, or the path it takes a press in. */
-function strokes(shape: Konva.Shape, part: "sceneFunc" | "hitFunc" = "sceneFunc"): Stroke[] {
+/** What a ring's shape strokes, in order, in canvas pixels about its own middle, its cells drawing by `t` on a canvas of two pixels to a CSS pixel. */
+function strokes(shape: Konva.Shape, t: Turned): Stroke[] {
   const out: Stroke[] = [];
-  const attrs: Record<string, unknown> = {};
-  let path: Stroke["path"] | null = null;
-  const stroke = () => void out.push({ color: attrs.strokeStyle as string, width: attrs.lineWidth as number, path: path! });
-  const ctx = {
-    beginPath: () => void (path = null),
+  let path: Path = { kind: "corners", at: [] };
+  let moved = false;
+  const g = {
+    lineWidth: 0,
+    strokeStyle: "",
+    save() {},
+    restore() {},
+    closePath() {},
+    getTransform: () => ({ ...t, e: 300, f: 200 }),
+    setTransform(...m: number[]) {
+      assert.deepEqual(m, [1, 0, 0, 1, 300, 200]);
+      moved = true;
+    },
+    beginPath: () => void (path = { kind: "corners", at: [] }),
+    lineTo: (x: number, y: number) => void path.at.push(x, y),
     ellipse: (...at: number[]) => void (path = { kind: "ellipse", at }),
-    rect: (...at: number[]) => void (path = { kind: "rect", at }),
-    setAttr: (key: string, value: unknown) => void (attrs[key] = value),
-    stroke,
-    fillStrokeShape: stroke,
+    stroke: () => void out.push({ color: g.strokeStyle, px: g.lineWidth, path }),
   };
-  shape[part]()(ctx as never, shape);
+  shape.sceneFunc()({ _context: g, getCanvas: () => ({ getPixelRatio: () => 2 }) } as never, shape);
+  assert.ok(moved, "the rings draw in the canvas's own pixels about the token's middle");
   return out;
 }
 
-const near = (a: number, b: number) => Math.abs(a - b) < 1e-9;
+/** The path a ring's shape takes a press in, in cells. */
+function press(shape: Konva.Shape): Path {
+  let path: Path | null = null;
+  const ctx = { beginPath() {}, fillStrokeShape() {}, ellipse: (...at: number[]) => void (path = { kind: "ellipse", at }), rect: (...at: number[]) => void (path = { kind: "corners", at }) };
+  shape.hitFunc()(ctx as never, shape);
+  assert.ok(path);
+  return path;
+}
+
+/** Cells drawn from above at 80 px, on that canvas. */
+const ABOVE: Turned = { a: 160, b: 0, c: 0, d: 160 };
+/** The same on Isometric's ground at its first turn. */
+const GROUND: Turned = { a: 80 * Math.SQRT2, b: 40 * Math.SQRT2, c: -80 * Math.SQRT2, d: 40 * Math.SQRT2 };
+/** The first ring's width on that canvas. */
+const RING = 2 * boardSizes(80).ringPx;
+
+const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
 
 describe("a hostile creature's second ring on the board", () => {
   test("is the first ring's color over a black band, inside the token's edge", () => {
     const root = render(enemy(), node(80));
     assert.equal(rings(root).length, 1);
-    const px = boardSizes(80).ringPx;
-    const drawn = strokes(rings(root)[0]!);
+    const drawn = strokes(rings(root)[0]!, ABOVE);
     assert.deepEqual(drawn.map((s) => s.color), [boardTheme.color.textHalo, boardTheme.color.hostile, boardTheme.color.hostile]);
-    for (const [i, widths] of [1.75, 0.75, 1].entries()) assert.ok(near(drawn[i]!.width * 80, widths * px), JSON.stringify(drawn[i]));
+    for (const [i, widths] of [1.75, 0.75, 1].entries()) assert.ok(near(drawn[i]!.px, widths * RING), JSON.stringify(drawn[i]));
     for (const [i, inset] of [1.75, 1.75, 0].entries()) {
       const { kind, at } = drawn[i]!.path;
       assert.equal(kind, "ellipse");
-      assert.ok(near((0.5 - at[2]!) * 80, inset * px) && near((0.5 - at[3]!) * 80, inset * px), JSON.stringify(at));
+      assert.ok(near(80 - at[2]!, inset * RING) && near(80 - at[3]!, inset * RING), JSON.stringify(at));
     }
     assert.equal(root.find("Ellipse").length, 0, "the first ring drew twice");
+  });
+
+  test("lying flat on Isometric's ground, both rings keep their widths and the distance between them at the front too", () => {
+    const drawn = strokes(rings(render(enemy(), node(80)))[0]!, GROUND);
+    for (const [i, widths] of [1.75, 0.75, 1].entries()) assert.ok(near(drawn[i]!.px, widths * RING), JSON.stringify(drawn[i]));
+    for (const [i, inset] of [1.75, 1.75, 0].entries()) {
+      const { at } = drawn[i]!.path;
+      assert.ok(near(80 - at[2]!, inset * RING) && near(40 - at[3]!, inset * RING), JSON.stringify(at));
+    }
   });
 
   test("lies over the picture and under the initials", () => {
@@ -115,26 +149,25 @@ describe("a hostile creature's second ring on the board", () => {
     const one = render(enemy({ disposition: "ally" }), node(80)).findOne("Ellipse") as Konva.Ellipse;
     const reach = one.radiusX() + one.strokeWidth() / 2 / 80;
     assert.equal(shape.listening(), true);
-    const [press] = strokes(shape, "hitFunc");
-    assert.ok(near(press!.path.at[2]!, reach) && near(press!.path.at[3]!, reach), JSON.stringify(press));
+    const { at } = press(shape);
+    assert.ok(near(at[2]!, reach) && near(at[3]!, reach), JSON.stringify(at));
     const box = shape.getSelfRect();
     assert.ok(near(box.x, -reach) && near(box.y, -reach) && near(box.width, 2 * reach) && near(box.height, 2 * reach), JSON.stringify(box));
+    assert.ok(press(rings(render(enemy({ kind: "object" }), node(80)))[0]!).at.every((v, i) => near(v, [-reach, -reach, 2 * reach, 2 * reach][i]!)));
   });
 
   test("a hostile object wears squares", () => {
     const shape = rings(render(enemy({ kind: "object" }), node(80)))[0]!;
-    const px = boardSizes(80).ringPx;
-    for (const [i, s] of strokes(shape).entries()) {
-      assert.equal(s.path.kind, "rect");
-      const [x, y, w, h] = s.path.at as [number, number, number, number];
-      assert.ok(near(x, -0.5 + (i < 2 ? (1.75 * px) / 80 : 0)) && near(y, x) && near(w, -2 * x) && near(h, -2 * y), JSON.stringify(s.path));
+    for (const [i, s] of strokes(shape, ABOVE).entries()) {
+      const r = 80 - (i < 2 ? 1.75 * RING : 0);
+      assert.equal(s.path.kind, "corners");
+      assert.ok([-r, -r, r, -r, r, r, -r, r].every((v, k) => near(v, s.path.at[k]!)), JSON.stringify(s.path));
     }
   });
 
   test("a long enemy's second ring follows its own sides", () => {
     const shape = rings(render(enemy({ size: "custom", w: 3, h: 1 }), node(80)))[0]!;
-    const inset = (1.75 * boardSizes(80).ringPx) / 80;
-    for (const s of strokes(shape).slice(0, 2)) assert.ok(near(s.path.at[2]!, 1.5 - inset) && near(s.path.at[3]!, 0.5 - inset), JSON.stringify(s.path));
+    for (const s of strokes(shape, ABOVE).slice(0, 2)) assert.ok(near(s.path.at[2]!, 240 - 1.75 * RING) && near(s.path.at[3]!, 80 - 1.75 * RING) && near(s.path.at[4]!, 0), JSON.stringify(s.path));
   });
 
   test("a small token, an ally and a neutral creature keep one ring", () => {
@@ -162,20 +195,22 @@ describe("a hostile creature's second ring in Isometric", () => {
     const root = render(enemy(), node(80, { iso: standing }));
     assert.equal(root.find(".standeeRing").length, 1);
     assert.equal(rings(root).length, 1);
-    assert.equal(strokes(rings(root)[0]!).length, 3, "the disc's own two rings and their band");
+    assert.equal(strokes(rings(root)[0]!, ABOVE).length, 3, "the disc's own two rings and their band");
   });
 
-  test("a 3D model's base wears it under the model, as far in at the front as at the sides", () => {
+  test("a 3D model's base wears it under the model, about the base's middle", () => {
     const root = render(enemy(), node(80, { iso: { ...standing, model } }));
     assert.equal(root.find(".standeeModel").length, 1);
     assert.equal(rings(root).length, 1);
     const order = (root.find((n: Konva.Node) => ["standeeRing", "hostileRing", "standeeModel"].includes(n.name())) as Konva.Node[]).map((n) => n.name());
     assert.deepEqual(order, ["standeeRing", "hostileRing", "standeeModel"]);
-    assert.equal(rings(root)[0]!.listening(), false, "the base takes the press");
-    const inset = (1.75 * boardSizes(80).ringPx) / 80;
-    const drawn = strokes(rings(root)[0]!);
+    const [shape, base] = [rings(root)[0]!, root.findOne(".standeeRing") as Konva.Ellipse];
+    assert.equal(shape.getParent(), base.getParent(), "the two lie on the same ground");
+    assert.deepEqual([shape.x(), shape.y()], [base.x(), base.y()]);
+    assert.equal(shape.listening(), false, "the base takes the press");
+    const drawn = strokes(shape, GROUND);
     assert.equal(drawn.length, 2, "the base draws the first ring itself");
-    for (const s of drawn) assert.ok(near(s.path.at[2]!, 0.5 - inset) && near(s.path.at[3]!, 0.25 - inset), JSON.stringify(s.path));
+    for (const s of drawn) assert.ok(near(s.path.at[2]!, 80 - 1.75 * RING) && near(s.path.at[3]!, 40 - 1.75 * RING), JSON.stringify(s.path));
   });
 
   test("an ally's model and a small enemy's keep one ring at the base", () => {

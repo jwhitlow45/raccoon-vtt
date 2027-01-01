@@ -22,7 +22,7 @@ import { useChipIcon } from "./chipIcons.ts";
 import { LABEL_FAMILY } from "./measureText.ts";
 import { PLATE_STROKE, plateRect } from "./textBoxes.ts";
 import { TokenShadow } from "./TokenShadow.tsx";
-import { groundRing, hostileInnerRing, numberBadgeWidth, type InnerRing, type Notch, type TokenMarks } from "./tokenMarks.ts";
+import { hostileInnerRing, numberBadgeWidth, screenRing, type InnerRing, type Notch, type TokenMarks } from "./tokenMarks.ts";
 import { SHIELD_BOUNDS, SHIELD_PATH } from "../components/acBadge.ts";
 import type { PlacedLines, TokenText } from "./useBoardText.ts";
 import { useTokenImage } from "./useImage.ts";
@@ -373,6 +373,7 @@ function Standee(props: { token: ViewToken; actor: Partial<Actor> | undefined; w
       {parts.shadow ? <Ellipse x={w / 2 + parts.shadow.x} y={h / 2 + parts.shadow.y} radiusX={w / 2} radiusY={h / 2} fill={theme.relief.shadow} listening={false} /> : null}
       <Group x={parts.base.x} y={parts.base.y}>
         <Ellipse name="standeeRing" x={w / 2} y={h / 2} radiusX={w / 2} radiusY={h / 2} fill={theme.relief.ring} stroke={ring} strokeWidth={ringPx} strokeScaleEnabled={false} />
+        {inner ? <EnemyRings x={w / 2} y={h / 2} ring={inner} color={ring} scale={scale} radiusX={w / 2} radiusY={h / 2} /> : null}
         {turnedBy !== 0 ? (
           <Line
             points={[w / 2 + (Math.sin(facing) * w) / 2, h / 2 - (Math.cos(facing) * h) / 2, w / 2 + Math.sin(facing) * (w / 2 + 0.18), h / 2 - Math.cos(facing) * (h / 2 + 0.18)]}
@@ -387,7 +388,6 @@ function Standee(props: { token: ViewToken; actor: Partial<Actor> | undefined; w
         {props.active ? <Outline w={w} h={h} scale={scale} gapPx={7} color={boardTheme.color.accentSoft} widthPx={3} /> : null}
         {props.selected ? <SelectedOutline w={w} h={h} scale={scale} hexes={props.hexes} /> : null}
         <Group x={w / 2} y={h / 2} rotation={upright.rotation} scaleY={upright.scaleY}>
-          {inner ? <EnemyRings ring={inner} color={ring} scale={scale} {...groundRing(iso.turn, w, h)} /> : null}
           {parts.stem > 0 ? <Line points={[0, 0, 0, parts.stem]} stroke={theme.relief.stem} strokeWidth={1} strokeScaleEnabled={false} dash={iso.capped ? [6 / scale, 4 / scale] : undefined} listening={false} /> : null}
           <Group x={parts.art.x} y={parts.art.y} scaleX={parts.art.scale} scaleY={parts.art.scale}>
             {model && parts.model ? <ModelArt model={model} parts={parts.model} /> : <TokenBody token={token} actor={props.actor} w={w} h={h} scale={scale * parts.art.scale} face={props.face} upright />}
@@ -778,43 +778,57 @@ function TokenBody(props: {
  * hostileInnerRing), about the middle of the ring it sits inside. With
  * `firstPx`, that ring's width, the shape draws the first ring too and takes
  * its press, so 200 enemies cost the nodes they did with one ring and no
- * more time to draw than noise. Named for the e2e.
+ * more time to draw than noise. All of it is stroked in the canvas's own
+ * pixels, as the first ring is on any other token, so it is as wide at the
+ * front as at the sides on a creature lying flat in Isometric. Named for
+ * the e2e.
  */
-function EnemyRings(props: { ring: InnerRing; color: string; scale: number; radiusX: number; radiusY: number; rotation?: number; square?: boolean; firstPx?: number }) {
-  const { ring, color, scale, radiusX, radiusY, square, firstPx } = props;
-  const rotation = props.rotation ?? 0;
-  /** The ring's path `by` cells in from the first ring's, or out from it where negative. */
-  const path = (ctx: Konva.Context, by: number) => {
-    const x = radiusX - by;
-    const y = radiusY - by;
-    ctx.beginPath();
-    if (square) ctx.rect(-x, -y, 2 * x, 2 * y);
-    else ctx.ellipse(0, 0, x, y, rotation, 0, Math.PI * 2);
-  };
-  // As far as the first ring's stroke reaches past its middle.
+function EnemyRings(props: { x?: number; y?: number; ring: InnerRing; color: string; scale: number; radiusX: number; radiusY: number; square?: boolean; firstPx?: number }) {
+  const { ring, color, scale, radiusX, radiusY, firstPx } = props;
+  const square = props.square === true;
+  // As far as the first ring's stroke reaches past its middle, in cells.
   const reach = (firstPx ?? 0) / 2 / scale;
   return (
     <Shape
       name="hostileRing"
+      x={props.x}
+      y={props.y}
       listening={firstPx !== undefined}
       perfectDrawEnabled={false}
       selfRectFunc={() => ({ x: -radiusX - reach, y: -radiusY - reach, width: 2 * (radiusX + reach), height: 2 * (radiusY + reach) })}
       hitFunc={(ctx, shape) => {
-        path(ctx, -reach);
+        ctx.beginPath();
+        if (square) ctx.rect(-radiusX - reach, -radiusY - reach, 2 * (radiusX + reach), 2 * (radiusY + reach));
+        else ctx.ellipse(0, 0, radiusX + reach, radiusY + reach, 0, 0, Math.PI * 2);
         ctx.fillStrokeShape(shape);
       }}
       sceneFunc={(ctx) => {
-        path(ctx, ring.insetPx / scale);
-        ctx.setAttr("strokeStyle", boardTheme.color.textHalo);
-        ctx.setAttr("lineWidth", ring.bandPx / scale);
-        ctx.stroke();
-        ctx.setAttr("strokeStyle", color);
-        ctx.setAttr("lineWidth", ring.widthPx / scale);
-        ctx.stroke();
-        if (firstPx === undefined) return;
-        path(ctx, 0);
-        ctx.setAttr("lineWidth", firstPx / scale);
-        ctx.stroke();
+        const g = ctx._context;
+        const ratio = ctx.getCanvas().getPixelRatio();
+        const t = g.getTransform();
+        const path = (inPx: number) => {
+          const r = screenRing(t, radiusX, radiusY, square, inPx * ratio);
+          g.beginPath();
+          if ("corners" in r) {
+            for (const [x, y] of r.corners) g.lineTo(x, y);
+            g.closePath();
+          } else g.ellipse(0, 0, r.radiusX, r.radiusY, r.rotation, 0, Math.PI * 2);
+        };
+        const stroke = (widthPx: number, style: string) => {
+          g.lineWidth = widthPx * ratio;
+          g.strokeStyle = style;
+          g.stroke();
+        };
+        g.save();
+        g.setTransform(1, 0, 0, 1, t.e, t.f);
+        path(ring.insetPx);
+        stroke(ring.bandPx, boardTheme.color.textHalo);
+        stroke(ring.widthPx, color);
+        if (firstPx !== undefined) {
+          path(0);
+          stroke(firstPx, color);
+        }
+        g.restore();
       }}
     />
   );

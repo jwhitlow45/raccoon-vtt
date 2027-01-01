@@ -3,7 +3,6 @@ import { hpLess } from "#shared/rules/hp.ts";
 import { chipFit, type BoardSizes } from "../lib/boardScale.ts";
 import type { Box } from "../lib/boardText.ts";
 import { badgeLeft, chipRow, effectChip, effectCount, elevationBadge, type HpLabel } from "../lib/tokenView.ts";
-import { turnAxes, type Turn } from "../lib/view.ts";
 
 /**
  * Where a token's marks go, in screen pixels from its top-left corner, at
@@ -223,22 +222,38 @@ export function hostileInnerRing(disposition: Token["disposition"], widthPx: num
   return { insetPx: 1.75 * ringPx, widthPx: 0.75 * ringPx, bandPx: 1.75 * ringPx };
 }
 
+/** How a token's own cells draw on the canvas: the four numbers of a canvas transform that turn and scale. */
+type Drawn = { a: number; b: number; c: number; d: number };
+
+/** A ring as it shows on the canvas, about the token's middle: an ellipse with its turn in radians, or an object's four corners. */
+export type ScreenRing = { radiusX: number; radiusY: number; rotation: number } | { corners: [number, number][] };
+
 /**
- * The ring a footprint of w by h cells lies on in Isometric, as an ellipse
- * in view units with its turn in radians. A second ring drawn in from this
- * one keeps its distance on screen all the way round. Drawn in on the
- * ground instead, the squash would halve the gap at the front and back,
- * where the two rings would touch.
+ * The ring of a token `radiusX` and `radiusY` cells from its middle to its
+ * edge, drawn in from that edge by `by` canvas pixels the same all the way
+ * round. Isometric's ground squashes what lies on it, and a ring drawn in
+ * from the edge in cells would keep half the distance at the front and
+ * back, where an enemy's two rings would touch. It never turns inside out:
+ * a canvas with no size, as the hidden drawing tree's is, draws a cell at a
+ * pixel or none, and a negative radius would throw there and take the whole
+ * board down.
  */
-export function groundRing(turn: Turn, w: number, h: number): { radiusX: number; radiusY: number; rotation: number } {
-  const { c, s } = turnAxes(turn);
-  const a = (w / 2) ** 2;
-  const b = (h / 2) ** 2;
-  // The ellipse's matrix in view space (view.ts toView), and its axes.
-  const xx = c * c * a + s * s * b;
-  const yy = (s * s * a + c * c * b) / 4;
-  const xy = (c * s * (a - b)) / 2;
+export function screenRing(t: Drawn, radiusX: number, radiusY: number, square: boolean, by: number): ScreenRing {
+  // From the middle to the edge along each of the token's own axes.
+  const u = { x: t.a * radiusX, y: t.b * radiusX };
+  const v = { x: t.c * radiusY, y: t.d * radiusY };
+  if (square) {
+    const area = Math.abs(u.x * v.y - u.y * v.x);
+    const share = (side: number) => (area > 0 ? Math.max(0, 1 - (by * side) / area) : 0);
+    const ku = share(Math.hypot(v.x, v.y));
+    const kv = share(Math.hypot(u.x, u.y));
+    return { corners: ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([i, j]) => [i * ku * u.x + j * kv * v.x, i * ku * u.y + j * kv * v.y]) };
+  }
+  const xx = u.x * u.x + v.x * v.x;
+  const yy = u.y * u.y + v.y * v.y;
+  const xy = u.x * u.y + v.x * v.y;
   const middle = (xx + yy) / 2;
   const spread = Math.hypot((xx - yy) / 2, xy);
-  return { radiusX: Math.sqrt(middle + spread), radiusY: Math.sqrt(middle - spread), rotation: Math.atan2(2 * xy, xx - yy) / 2 };
+  const radius = (squared: number) => Math.max(0, Math.sqrt(Math.max(0, squared)) - by);
+  return { radiusX: radius(middle + spread), radiusY: radius(middle - spread), rotation: Math.atan2(2 * xy, xx - yy) / 2 };
 }

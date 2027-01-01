@@ -3769,14 +3769,14 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
     const secondRings = (id: string) =>
       pat.evaluate((tokenId) => {
         type Node = { getAbsoluteTransform(): { getMatrix(): number[] }; find(s: string): Node[] };
-        type Stage = { width(): number; visible(): boolean; listening(): boolean; findOne(s: string): Node | undefined; container(): { getBoundingClientRect(): { left: number; top: number } } };
+        type Stage = { width(): number; scaleX(): number; visible(): boolean; listening(): boolean; findOne(s: string): Node | undefined; container(): { getBoundingClientRect(): { left: number; top: number } } };
         const main = (globalThis as unknown as { Konva: { stages: Stage[] } }).Konva.stages.find((s) => s.width() > 0 && s.visible() && s.listening());
         const node = main?.findOne(`#${tokenId}`);
         if (!main || !node) return null;
         const { left, top } = main.container().getBoundingClientRect();
         const rings = node.find(".hostileRing").map((n) => {
           const m = n.getAbsoluteTransform().getMatrix();
-          return { x: left + m[4]!, y: top + m[5]!, scale: Math.hypot(m[0]!, m[1]!) };
+          return { x: left + m[4]!, y: top + m[5]!, scale: main.scaleX() };
         });
         return { rings, models: node.find(".standeeModel").length };
       }, id);

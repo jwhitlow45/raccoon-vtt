@@ -7,7 +7,7 @@ import { boardSizes } from "../lib/boardScale.ts";
 import { DECOR_MIN_PX, healthState } from "../lib/tokenView.ts";
 import { toView, isometric, type Turn } from "../lib/view.ts";
 import { readableCellPx } from "./clearMap.ts";
-import { bloodiedNotch, groundRing, hostileInnerRing, NOTCH_MIN_TOKEN_PX, numberBadgeWidth, shieldAc, tokenMarks } from "./tokenMarks.ts";
+import { bloodiedNotch, hostileInnerRing, NOTCH_MIN_TOKEN_PX, numberBadgeWidth, screenRing, shieldAc, tokenMarks } from "./tokenMarks.ts";
 
 const measure = (text: string, px: number) => [...text].length * px * 0.6;
 const effect = (key: string, extra: Partial<Effect> = {}) => ({ id: key, key, ...extra }) as Effect;
@@ -205,30 +205,83 @@ describe("a hostile creature's second ring", () => {
   });
 });
 
-describe("the ring a footprint lies on in Isometric", () => {
-  test("is the ellipse its circle on the ground draws, at every turn, square or not", () => {
-    for (const turn of [0, 1, 2, 3] as Turn[]) {
+describe("a ring as it shows on the canvas", () => {
+  const TURNS = [0, 1, 2, 3] as const;
+  /** How a cell on Isometric's ground draws at a zoom: where its two axes go, in canvas pixels. */
+  const ground = (turn: Turn, px: number) => {
+    const [x, y] = [toView(isometric(turn), { x: 1, y: 0 }), toView(isometric(turn), { x: 0, y: 1 })];
+    return { a: x.x * px, b: x.y * px, c: y.x * px, d: y.y * px };
+  };
+  const ellipse = (...args: Parameters<typeof screenRing>) => {
+    const ring = screenRing(...args);
+    assert.ok("radiusX" in ring);
+    return ring;
+  };
+  const corners = (...args: Parameters<typeof screenRing>) => {
+    const ring = screenRing(...args);
+    assert.ok("corners" in ring);
+    return ring.corners;
+  };
+
+  test("from above, turned or not, a circle stays a circle and a square a square", () => {
+    for (const turned of [0, 30, 90]) {
+      const [c, s] = [Math.cos((turned * Math.PI) / 180) * 40, Math.sin((turned * Math.PI) / 180) * 40];
+      const t = { a: c, b: s, c: -s, d: c };
+      const ring = ellipse(t, 0.5, 0.5, false, 3);
+      assert.ok(Math.abs(ring.radiusX - 17) < 1e-6 && Math.abs(ring.radiusY - 17) < 1e-6, JSON.stringify(ring));
+      for (const [x, y] of corners(t, 0.5, 0.5, true, 3)) assert.ok(Math.abs(Math.hypot(x, y) - 17 * Math.SQRT2) < 1e-9, `${x}, ${y}`);
+    }
+  });
+
+  test("on Isometric's ground the edge itself is where the token's own edge draws, at every turn, square or not", () => {
+    for (const turn of TURNS) {
       for (const [w, h] of [[1, 1], [2, 2], [0.5, 3], [3, 1]] as const) {
-        const ring = groundRing(turn, w, h);
-        assert.ok(ring.radiusX >= ring.radiusY && ring.radiusY > 0);
+        const t = ground(turn, 40);
+        const ring = ellipse(t, w / 2, h / 2, false, 0);
         for (let i = 0; i < 24; i++) {
-          const t = (i * Math.PI) / 12;
-          const p = toView(isometric(turn), { x: (w / 2) * Math.cos(t), y: (h / 2) * Math.sin(t) });
+          const [x, y] = [(w / 2) * Math.cos((i * Math.PI) / 12), (h / 2) * Math.sin((i * Math.PI) / 12)];
+          const p = { x: t.a * x + t.c * y, y: t.b * x + t.d * y };
           const along = p.x * Math.cos(ring.rotation) + p.y * Math.sin(ring.rotation);
           const across = p.y * Math.cos(ring.rotation) - p.x * Math.sin(ring.rotation);
           assert.ok(Math.abs((along / ring.radiusX) ** 2 + (across / ring.radiusY) ** 2 - 1) < 1e-9, `turn ${turn}, ${w} by ${h}, point ${i}`);
+        }
+        assert.deepEqual(corners(t, w / 2, h / 2, true, 0), [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [(i! * t.a * w) / 2 + (j! * t.c * h) / 2, (i! * t.b * w) / 2 + (j! * t.d * h) / 2]));
+      }
+    }
+  });
+
+  test("a second ring there stands as far in at the front as at the sides, and an object's as far in from each edge", () => {
+    for (const turn of TURNS) {
+      const t = ground(turn, 60);
+      const [first, second] = [ellipse(t, 0.5, 0.5, false, 0), ellipse(t, 0.5, 0.5, false, 5)];
+      assert.ok(Math.abs(first.radiusX - second.radiusX - 5) < 1e-9 && Math.abs(first.radiusY - second.radiusY - 5) < 1e-9);
+      for (const [w, h] of [[1, 1], [1, 3]] as const) {
+        const [outer, inner] = [corners(t, w / 2, h / 2, true, 0), corners(t, w / 2, h / 2, true, 5)];
+        for (let i = 0; i < 4; i++) {
+          const [p, q] = [outer[i]!, outer[(i + 1) % 4]!];
+          const from = (at: [number, number]) => Math.abs((q[0] - p[0]) * (at[1] - p[1]) - (q[1] - p[1]) * (at[0] - p[0])) / Math.hypot(q[0] - p[0], q[1] - p[1]);
+          assert.ok(Math.abs(from(inner[i]!) - 5) < 1e-9 && Math.abs(from(inner[(i + 1) % 4]!) - 5) < 1e-9, `turn ${turn}, ${w} by ${h}, edge ${i}`);
         }
       }
     }
   });
 
+  test("on a canvas that draws a cell at a pixel or none, as a hidden tree's with no size does, it shrinks to nothing and never throws", () => {
+    for (const t of [{ a: 1, b: 0, c: 0, d: 1 }, { a: 0, b: 0, c: 0, d: 0 }, { a: 3, b: 3, c: 3, d: 3 }, { a: 1e-9, b: 0, c: 0, d: 40 }]) {
+      const ring = ellipse(t, 0.5, 0.5, false, 8);
+      for (const v of [ring.radiusX, ring.radiusY]) assert.ok(v >= 0, `${v} from ${JSON.stringify(t)}`);
+      assert.ok(Number.isFinite(ring.rotation));
+      for (const v of corners(t, 0.5, 0.5, true, 8).flat()) assert.ok(Number.isFinite(v) && Math.abs(v) <= 20, `${v} from ${JSON.stringify(t)}`);
+    }
+  });
+
   test("leaves room for the second ring on every footprint large enough for one", () => {
-    for (const turn of [0, 1, 2, 3] as Turn[]) {
+    for (const turn of TURNS) {
       for (const px of [32, 40, 80, 200]) {
         for (const [w, h] of [[1, 1], [0.5, 3], [1, 4], [4, 4]] as const) {
           const second = hostileInnerRing("hostile", w * px, h * px, boardSizes(px).ringPx);
           if (!second) continue;
-          assert.ok(groundRing(turn, w, h).radiusY * px - second.insetPx > second.bandPx / 2, `turn ${turn}, ${w} by ${h} at ${px} px`);
+          assert.ok(ellipse(ground(turn, px), w / 2, h / 2, false, second.insetPx).radiusY > second.bandPx / 2, `turn ${turn}, ${w} by ${h} at ${px} px`);
         }
       }
     }
