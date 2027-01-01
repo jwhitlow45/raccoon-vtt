@@ -37,11 +37,7 @@ export function rememberDisplayRoom(roomId: string): void {
 }
 
 export function rememberedDisplayRoom(): string | null {
-  try {
-    return localStorage.getItem(KEY);
-  } catch {
-    return null;
-  }
+  return kept(KEY);
 }
 
 /** Forgets this room, and only this one: another tab or window may have paired this device with another room since. */
@@ -61,29 +57,28 @@ const DATE_KEY = "rvtt.display.date";
 /** What a TV that never chose shows, which View as the TV starts at whatever this device keeps. */
 export const NEW_DISPLAY = { mode: "fit", turn: false, date: false } as const;
 
+/** What this device keeps under a display's key, or null where it keeps nothing. */
+function kept(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+/** A choice of on or off as this device keeps it, else a new TV's. */
+function keptOn(key: string, otherwise: boolean): boolean {
+  const raw = kept(key);
+  return raw === null ? otherwise : raw === "on";
+}
+
 export function readDisplayMode(): "follow" | "fit" {
-  try {
-    return localStorage.getItem(MODE_KEY) === "follow" ? "follow" : "fit";
-  } catch {
-    return "fit";
-  }
+  const raw = kept(MODE_KEY);
+  return raw === null ? NEW_DISPLAY.mode : raw === "follow" ? "follow" : "fit";
 }
 
-export function readDisplayTurn(): boolean {
-  try {
-    return localStorage.getItem(TURN_KEY) === "on";
-  } catch {
-    return false;
-  }
-}
-
-export function readDisplayDate(): boolean {
-  try {
-    return localStorage.getItem(DATE_KEY) === "on";
-  } catch {
-    return false;
-  }
-}
+export const readDisplayTurn = (): boolean => keptOn(TURN_KEY, NEW_DISPLAY.turn);
+export const readDisplayDate = (): boolean => keptOn(DATE_KEY, NEW_DISPLAY.date);
 
 /**
  * The display's text size, apart from the device's interface size
