@@ -107,7 +107,7 @@ export function useRollToasts(diceShown: boolean): void {
   const names = useLogNames();
   const ui = useRoomUi();
   const room = useRoomStore();
-  // A damage roll's toast on the DM's device carries its Apply to chips (QOL audit Q2, ApplyTo.tsx toastChips).
+  // A damage roll's toast on the DM's device carries its Apply to chips (QOL audit Q2, apply.ts toastChips).
   const env = useApplyEnv();
   /** The newest entry already read. Undefined until the first snapshot, whose lines are history, not news. */
   const read = useRef<string | null | undefined>(undefined);

@@ -69,7 +69,7 @@ const ExploredEdgeLayer = quietLazy<LayerProps>(() => import("./vision/ExploredE
  * stop (design 14.2). `scale` is screen pixels per cell, for strokes and
  * labels that keep one size on screen (or use strokeScaleEnabled={false}).
  *
- * A minimal renderer, in client/features/ping/PingLayer.tsx:
+ * A minimal renderer, in client/features/pings/PingLayer.tsx:
  *
  *   export function PingLayer(props: LayerProps) {
  *     const pings = useTreeShownView((s) => s.ephemeral.pings);

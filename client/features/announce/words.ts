@@ -58,7 +58,7 @@ export function mapDescription(scene: string, frame: string, outliner: { key: st
  * The names the announcer reads lines with, made as the Log makes its own
  * (panels/LogPanel.tsx): the state's records, the device's label map, the
  * trap names and the player's own kept names, so a spoken line is the
- * Log's very line (names.md N5, N7). The viewer goes with them, so an HP
+ * Log's very line. The viewer goes with them, so an HP
  * line never names a source a player's Log leaves out as out of their view.
  */
 export function announceNames(state: RoomState & { meta: ProjectedState["meta"] }, you: You | null, known: ReadonlyMap<string, string>): LogNames {

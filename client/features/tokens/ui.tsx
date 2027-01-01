@@ -21,10 +21,9 @@ import { theme } from "../../lib/theme.ts";
  * blur or Enter, never per keystroke: one edit is one op, one undo step,
  * and one line in everyone's event stream.
  *
- * Most of these are now thin wrappers over the shared components
- * (docs/design/design-v1-visual.md 2.3), kept with their old props so the many
- * panels that import them look the same as every other panel without each
- * changing at once.
+ * Section, FieldRow and Note are thin wrappers over the shared components
+ * (docs/design/design-v1-visual.md 2.3), so a panel that imports them looks
+ * the same as every other panel.
  */
 
 /** A token panel section. `title` is left out where its group's heading already names it, as Notes and Position. */

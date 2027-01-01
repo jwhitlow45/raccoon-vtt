@@ -6,7 +6,7 @@ import { applyChanges, DISMISSED_KEY, isDismissed, marksIn, MAX_DISMISS_KEYS, MA
 import { Device, Tab, type Mode } from "./dismissals.testutil.ts";
 
 /*
- * Random sequences over one device's tabs of a room (dismissal.md 8): the
+ * Random sequences over one device's tabs of a room: the
  * room's prompts settle, undo and roll again, a turn goes Next and back,
  * a tab dismisses or presses Done, reloads, opens or closes, hears another
  * tab's write or gets the lock, another member takes the device over, and

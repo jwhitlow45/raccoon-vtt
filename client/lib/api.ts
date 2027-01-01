@@ -402,13 +402,6 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
-/**
- * Uploads, URL imports and searches answer 503 with Retry-After when the
- * server's intake slots or processing queue are full (design section 11.1).
- * At an in-person session start several phones upload at once, so instead of
- * failing, the client waits as told and tries again, for up to 60 s in total.
- * Any other error, or a wait that would run past the budget, is thrown.
- */
 /** The file name in a Content-Disposition header, or null when it names none. */
 export function dispositionFileName(header: string | null): string | null {
   const match = header ? /filename="([^"]+)"/.exec(header) : null;
@@ -462,6 +455,13 @@ async function requestFile(path: string, fallbackName: string, signal?: AbortSig
   return { blob: new Blob(chunks as BlobPart[], { type }), fileName };
 }
 
+/**
+ * Uploads, URL imports and searches answer 503 with Retry-After when the
+ * server's intake slots or processing queue are full (design section 11.1).
+ * At an in-person session start several phones upload at once, so instead of
+ * failing, the client waits as told and tries again, for up to 60 s in total.
+ * Any other error, or a wait that would run past the budget, is thrown.
+ */
 export async function retryOn503<T>(attempt: () => Promise<T>, options: RetryOptions = {}): Promise<T> {
   const budget = options.budgetMs ?? 60_000;
   const now = options.now ?? Date.now;

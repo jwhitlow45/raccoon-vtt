@@ -55,7 +55,7 @@ export function snapPosition(g: Grid, x: number, y: number, size: { w: number; h
  * top-left moved by its nudge, in eighths of a square. Only drawing reads
  * this. Every rule reads the stored spot. On hexes it is the stored spot,
  * since a nudge is only valid on squares. A caller with no grid at hand
- * passes null and trusts the server's one pass (rules/nudge.ts keepNudges),
+ * passes null and trusts the server's one pass (reducer/tokens.ts keepNudges),
  * which keeps no nudge on a hex scene. The formula is the shared one
  * (rules/nudge.ts drawnSpot), so the board and the reducer never disagree.
  */

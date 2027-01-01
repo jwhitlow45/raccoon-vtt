@@ -35,7 +35,7 @@ import "./starter/catalog.ts";
  * (lib/retryableLazy.ts), so a panel opened offline opens once back online.
  *
  * A panel is a default-exported React component that takes PanelProps and
- * reads the room with the hooks in state/view.ts. A minimal one, in
+ * reads the room with the hooks in state/view.ts. A minimal one, say
  * client/panels/HandoutsPanel.tsx:
  *
  *   export default function HandoutsPanel(props: PanelProps) {

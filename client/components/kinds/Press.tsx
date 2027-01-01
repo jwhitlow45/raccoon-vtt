@@ -265,7 +265,7 @@ export function Press(
   );
 }
 
-/** How far a control without a box stands past the edge as the first or the last in a line (Line.tsx, globals.css), so its letters or its sign's paint stand on it. */
+/** How far a control without a box stands past the edge as the first or the last in a line (globals.css, data-hang), so its letters or its sign's paint stand on it. */
 function hangs(kind: KindName, edges: { start?: IconName; end?: IconName; size: number }): Record<string, string> | null {
   const { hang } = LOOKS[kind];
   if (hang === 0) return null;

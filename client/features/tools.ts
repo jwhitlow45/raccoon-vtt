@@ -39,7 +39,7 @@ import type { FeatureChoices } from "./modules/store.ts";
  * - The mouse wheel always zooms. A drag with the middle or right button,
  *   or the left with Space held, always moves the map.
  *
- * A minimal tool, in client/features/ping/tool.ts:
+ * A minimal tool, in client/features/pings/PingTool.tsx:
  *
  *   export const pingTool: ToolDef = {
  *     id: "ping",
@@ -54,7 +54,7 @@ import type { FeatureChoices } from "./modules/store.ts";
  *     },
  *   };
  *
- * and here: `import { pingTool } from "./ping/tool.ts";` plus `pingTool,` in TOOLS.
+ * and here: `import { pingTool } from "./pings/PingTool.tsx";` plus `pingTool,` in TOOLS.
  */
 
 export type ToolPointer = {

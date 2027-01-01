@@ -74,7 +74,7 @@ export const STEER_OPTIONS = [
 /**
  * Changing it: a plain `token.attach` of the same ride where the rider
  * sits, which the reducer takes as a change of control, with no mounting
- * cost (shared/reducer/attach.ts withMountCost).
+ * cost (shared/reducer/attach.ts mountingCost).
  */
 export function steerOp(rider: Token, holderId: string, controlled: boolean): ClientOp {
   return { t: "token.attach", tokenId: rider.id, to: holderId, kind: "ride", ...(controlled ? { steer: true as const } : {}), x: rider.x, y: rider.y, elevation: rider.elevation };

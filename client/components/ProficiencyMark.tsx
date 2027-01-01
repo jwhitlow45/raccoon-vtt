@@ -138,9 +138,9 @@ export function spokenText(text: string, marks: Marks): string {
 
 /**
  * A bonus right after a test's name, which the mark takes in with the name:
- * written any way a stat block's Skills line is read (StatBlockView.tsx
- * listedMarks), "Perception +7", "Perception+7", "Perception + 7" or with a
- * dash for its sign, but never across a line break.
+ * written any way a stat block's Skills line is read, "Perception +7",
+ * "Perception+7", "Perception + 7" or with a dash for its sign, but never
+ * across a line break.
  */
 const BONUS = /^[^\S\r\n]*[+−–-][^\S\r\n]*\d+/;
 /** Punctuation right after a roll, which its frame takes in rather than touch. */

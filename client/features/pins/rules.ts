@@ -77,7 +77,7 @@ export function pinAt<P extends Pick<Pin, "id" | "x" | "y">>(pins: readonly P[],
 
 /**
  * The pin of a scene under a screen point, as a tap with the Select tool
- * finds it (PinLayer.tsx useTapPin), or null. The height readout yields to
+ * finds it (PinController.ts useTapPin), or null. The height readout yields to
  * it, since the pin answers that tap itself.
  */
 export function pinUnder(view: { pins: Readonly<Record<string, Pin | undefined>> } | null, sceneId: string, camera: Camera, screen: Point, shown: PinView = FLAT): Pin | null {

@@ -36,7 +36,7 @@ const { PreviewContext } = await import("../dm/previewContext.ts");
 const { changeDismissals, useDismissed } = await import("./state.ts");
 
 /*
- * The Dismissal contract (designs/fe dismissal.md): what a kept mark hides,
+ * The Dismissal contract: what a kept mark hides,
  * how two tabs' writes meet under the lock, what failing storage leaves,
  * the bounds, and that "view as a player" keeps nothing on the device.
  */

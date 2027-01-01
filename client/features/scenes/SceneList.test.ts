@@ -7,7 +7,7 @@ import { member, room, scene } from "#shared/testutil.ts";
 import { RoomScope } from "../../state/scope.ts";
 import { writeCollapsed } from "./folders.ts";
 
-/* The scene list as it draws its rows and folders. What a tap does is fe-scenelist.e2e.ts's. */
+/* The scene list as it draws its rows and folders. What a tap does is fe-scenes.e2e.ts's. */
 
 const kept = new Map<string, string>();
 Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v), removeItem: (k: string) => kept.delete(k) } });

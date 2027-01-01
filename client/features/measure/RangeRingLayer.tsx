@@ -80,7 +80,7 @@ export function TokenRings(props: { token: Token; rules: DistanceRules; grid: Gr
 function Ring(props: { ft: number; shape: RingShape; color: string; scale: number; part: "both" | "rings" | "labels"; z: number | undefined }) {
   const { shape, color, part } = props;
   if (shape.segments.length === 0) return null;
-  // One scene function per shape (rings.ts ringScene), so a render that keeps the shape hands Konva the same function and the layer does not redraw.
+  // One scene function per shape (ringScene.ts), so a render that keeps the shape hands Konva the same function and the layer does not redraw.
   const scene = ringScene(shape);
   return (
     <>

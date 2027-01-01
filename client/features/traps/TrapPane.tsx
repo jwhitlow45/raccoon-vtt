@@ -415,7 +415,7 @@ function TrapEditor(props: { trap: Trap; sheet: boolean; onClose(): void; contro
         <Fold title="Map effects" value={alsoSummary(rig)} {...fold("also")}>
           <Together>
             <ActionList trap={trap} rig={rig} setRig={setRig} />
-            {/* The tool's options say what to tap once the pick starts (TrapTool.tsx PICK_LINES). */}
+            {/* The tool's options say what to tap once the pick starts (TrapTool.tsx pickLine). */}
             <Line>
               <Add why={effectsFull ? EFFECTS_FULL : undefined} onClick={() => pick("action")}>
                 Add an effect
