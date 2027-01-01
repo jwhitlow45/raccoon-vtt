@@ -620,6 +620,23 @@ describe("fe-preview: the room as the party and as the TV, before anyone has joi
     await dm.goBack();
     await narrowed.waitFor({ state: "detached" });
     assert.ok(await sheet.isVisible(), "Back left the sheet that came up under the preview");
+    // Escape too, once the page was pressed: Chrome then asks the sheet, which came up last, and never the preview.
+    for (const kind of ["party", "tv"] as const) {
+      await reopenAt(WIDE);
+      const under = await open(kind);
+      await under.locator(".konvajs-content").first().click({ position: { x: 300, y: 300 } });
+      if (kind === "tv") {
+        await tvMenu(under).waitFor();
+        await dm.keyboard.press("Escape");
+        await tvMenu(under).waitFor({ state: "detached" });
+      }
+      await dm.setViewportSize(PHONE);
+      await sheet.waitFor({ state: "attached" });
+      await dm.keyboard.press("Escape");
+      await under.waitFor({ state: "detached", timeout: 5_000 });
+      assert.ok(await sheet.isVisible(), `Escape in View as the ${kind} left the sheet under it`);
+      await focusIs(viewButton(kind), `focus on View as the ${kind} after Escape`);
+    }
     const widened = await open("party");
     await dm.setViewportSize(WIDE);
     await sheet.waitFor({ state: "detached" });

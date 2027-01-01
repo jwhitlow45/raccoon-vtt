@@ -366,7 +366,7 @@ function PreviewDialog(props: { label: string; onExit(): void; returnFocus: RefO
   const dialog = useRef<HTMLDialogElement>(null);
   // Android's Back leaves the preview, once the previewed page has none of its own sheets open, and never closes the DM's sheet under it, one that comes up meanwhile too.
   useBackClose(true, props.onExit, "preview");
-  // A panel's sheet open in the page keeps the browser from asking this dialog, so the key is heard here (display/previewKeys.ts sheetHoldsEscape).
+  // A panel's sheet open in the page, or come up under this dialog, keeps the browser from asking it, so the key is heard here (display/previewKeys.ts sheetHoldsEscape).
   const [under] = useState(openDialogs);
   const exit = useRef(props.onExit);
   exit.current = props.onExit;

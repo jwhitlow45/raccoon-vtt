@@ -370,6 +370,17 @@ describe("Escape with a panel's sheet open in the previewed page", () => {
     assert.equal(await p.press(), true);
   });
 
+  test("and with the DM's own panel come up as a sheet under the preview, as when the window narrows", async () => {
+    const p = await sheeted();
+    p.sheet.close();
+    const own = page.createElement("dialog");
+    own.setAttribute("data-rvtt-sheet", "");
+    own.setAttribute("open", "");
+    page.body.appendChild(own);
+    assert.equal(await p.press(), true);
+    page.body.removeChild(own);
+  });
+
   test("but not a key that something else used, an input method's or another key, nor with the sheet closed, when the browser asks", async () => {
     const p = await sheeted();
     assert.deepEqual([await p.press({ used: true }), await p.press({ isComposing: true }), await p.press({ key: "a" })], [false, false, false]);
