@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createStore } from "zustand/vanilla";
-import { CRITICAL_SPENT } from "#shared/criticals.ts";
+import { ATTACK_TOO_OLD, CRITICAL_SPENT } from "#shared/criticals.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { againOf, createDicePanel, type DiceState } from "./useDicePanel.ts";
 import type { RollSender } from "./send.ts";
@@ -101,6 +101,17 @@ test("a damage that named its critical hit offers Again on its way and rolled, a
   assert.deepEqual(await settled("12:0", "nothing"), ["unknown", false]);
   assert.deepEqual(await settled("12:0", "committed"), ["committed", true]);
   for (const found of [null, "refused", "nothing"] as const) assert.equal((await settled(undefined, found))[1], true, "a damage that named none goes again");
+});
+
+test("a critical damage in two parts whose first pushed its attack out of the log offers no Again, which would double both (A123-09)", () => {
+  const { store, sent, panel, receipts } = setup();
+  const tag = panel.roll(Array.from({ length: 25 }, () => ({ formula: "1d8+3", critical: true as const })), { spends: "12:0" })!;
+  assert.equal(sent.length, 2);
+  receipts.answer(tag, 0, "taken");
+  receipts.answer(tag, 1, "refused", { code: "invalid", message: ATTACK_TOO_OLD, text: ATTACK_TOO_OLD });
+  const receipt = receipts.state(tag);
+  assert.ok(receipt?.state === "committed" && receipt.refused, "the case under test");
+  assert.equal(againOf(store.getState().last, receipt), null);
 });
 
 /** A panel whose roll for the goblin starts secret, as a DM's for a monster, and for anyone else in the open. */

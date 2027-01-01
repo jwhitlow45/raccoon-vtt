@@ -60,13 +60,13 @@ export type LastRoll =
  * What Again sends for the newest roll, or null where it has none: a
  * refusal before sending, and an answer or a death save, which cannot go
  * again as it went (LP7-DICE-10). Nor can a damage that named its critical
- * hit, once its receipt says that it was refused, live or by a lookup, or
- * that nobody knows: Again names no critical hit, so it would double the dice
- * with none spent. The row's Damage sends that one again.
+ * hit, once its receipt says that any part of it was refused, live or by a
+ * lookup, or that nobody knows: Again names no critical hit, so it would
+ * double the dice with none spent. The row's Damage sends that one again.
  */
 export function againOf(last: LastRoll | null, receipt: Pick<ReceiptState, "state"> | null): Extract<LastRoll, { rolls: DiceRollInput[] }> | null {
   if (last === null || !("rolls" in last)) return null;
-  return last.spent && (receipt?.state === "refused" || receipt?.state === "unknown") ? null : last;
+  return last.spent && receipt && (receipt.state === "refused" || receipt.state === "unknown" || "refused" in receipt) ? null : last;
 }
 
 /** "none": a roll that takes, reads and changes none of the panel's one-roll choices (D-261031-113). */
