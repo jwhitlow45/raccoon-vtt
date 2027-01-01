@@ -171,9 +171,11 @@ function watchRequests(page: Page): void {
  * A page that never rests is read as it stands after 3 s.
  */
 async function atRest(page: Page): Promise<void> {
+  // Both are counted from here, so that looking again for a late request adds neither a second time.
+  const floor = Date.now() + 300;
   const end = Date.now() + 3_000;
   do {
-    await page.evaluate((most) => {
+    await page.evaluate(([least, most]) => {
       type Timed = { playState: string; currentTime: number | null; effect: { getComputedTiming(): { iterations: number; endTime: number } } | null };
       const w = globalThis as unknown as {
         document: { documentElement: object; getAnimations(): Timed[]; querySelectorAll(s: string): ArrayLike<{ checkVisibility(o: object): boolean }> };
@@ -197,13 +199,13 @@ async function atRest(page: Page): Promise<void> {
             w.document.getAnimations().some(coming) ||
             Array.from(w.document.querySelectorAll(".rvtt-spin")).some((e) => e.checkVisibility({ visibilityProperty: true }));
           if (moving) stirred = now;
-          if (now - from < 300 || (now - stirred < 100 && now - from < most)) return w.requestAnimationFrame(look);
+          if (now - from < least || (now - stirred < 100 && now - from < most)) return w.requestAnimationFrame(look);
           watch.disconnect();
           done();
         };
         w.requestAnimationFrame(look);
       });
-    }, end - Date.now());
+    }, [floor - Date.now(), end - Date.now()] as const);
   } while ((asked.get(page)?.size ?? 0) > 0 && Date.now() < end);
 }
 
