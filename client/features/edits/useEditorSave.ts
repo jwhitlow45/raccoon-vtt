@@ -75,6 +75,8 @@ export function useEditorSave(of: {
 
   return {
     saving: out !== null,
+    /** What the room does not have of this draft, whatever the reason. */
+    asks,
     clash,
     /** Why the room does not have the last save, unless it met someone else's change. */
     problem: problem && (problem.startsWith("Not saved") ? problem : `Not saved. ${problem}`),

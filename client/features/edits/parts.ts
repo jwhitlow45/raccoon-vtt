@@ -1,6 +1,7 @@
+import { dateText, timeText } from "#shared/calendar.ts";
 import { EDIT_PARTS, type EditOpName, type EditPart } from "#shared/editParts.ts";
 import { editExpect, editHash, editValue, type EditRoom, type EditTarget } from "#shared/edits.ts";
-import type { AbilityKey, ClassLevel, JournalPage, PartyGroup, RoomState, SavedEncounterMonster, StatBlock, StatBlockEntry } from "#shared/model.ts";
+import type { AbilityKey, Calendar, ClassLevel, JournalPage, PartyGroup, RoomState, SavedEncounterMonster, StatBlock, StatBlockEntry } from "#shared/model.ts";
 import { expectHash } from "#shared/permissions.ts";
 import { stableStringify } from "#shared/project.ts";
 import { clientOpSchema, type ClientOp, type JournalBlockInput, type SavedEncounterPatch } from "#shared/protocol.ts";
@@ -21,11 +22,22 @@ import { joinList, joinText, markedLines, type ListRule, type Prefer } from "./j
  * resources, whose `expect` is older, and two the room compares with
  * nothing: a stat block's picture, which goes with its lines and whose newest
  * one wins, and a trap's message, which is kept in case the trap is gone by
- * the time it is saved. For each: how it is read, sent, joined with someone
- * else's change and said in words.
+ * the time it is saved. `at` is a date of the room's clock (TypedDate). For
+ * each: how it is read, sent, joined with someone else's change and said in
+ * words.
  */
-export type SavedPart = Exclude<EditPart, "readers" | "shown"> | "classes" | "resources" | Uncompared;
+export type SavedPart = Exclude<EditPart, "readers" | "shown"> | "classes" | "resources" | "at" | Uncompared;
 type Uncompared = "defaultImage" | "rig.message";
+
+/**
+ * A date typed in the Calendar dialog (docs/design/design-v1-one-roll-once.md
+ * 3). Its seconds are another day in another calendar, so what it was made
+ * from is the room's calendar and never the time, which every round of a fight
+ * moves. `claim` goes out with it each time, and the room's line of it says
+ * that the room took it. `calendar` is the one it was typed in, for its words.
+ */
+export type TypedDate = { readonly at: number; readonly claim: string; readonly calendar: Calendar };
+const isDate = (value: unknown): value is TypedDate => typeof value === "object" && value !== null && "claim" in value;
 
 const uncompared = (part: SavedPart): part is Uncompared => part === "defaultImage" || part === "rig.message";
 
@@ -33,7 +45,7 @@ const TEXTS: ReadonlySet<SavedPart> = new Set<SavedPart>(["notes", "actor.notes"
 const isText = (part: SavedPart, value: unknown): value is string => TEXTS.has(part) && typeof value === "string";
 const isEntries = (value: unknown): value is StatBlockEntry[] => Array.isArray(value) && value.every((v) => typeof v === "object" && v !== null && "name" in v && "text" in v);
 
-/** The part as the room given holds it, or undefined once the thing is gone. */
+/** The part as the room given holds it, or undefined once the thing is gone. Of the clock that is its calendar, for a date too. */
 export function partNow(room: EditRoom, target: EditTarget, part: SavedPart): unknown {
   if (target.t === "trap.update" && part === "rig.message") {
     const trap = ownEntry(room.traps, target.trapId);
@@ -48,6 +60,23 @@ export function partNow(room: EditRoom, target: EditTarget, part: SavedPart): un
 /** The parts a save changes, each with what it was and what it becomes. */
 type Parts = Readonly<Partial<Record<SavedPart, { readonly base: unknown; readonly mine: unknown }>>>;
 
+/**
+ * One part of an edit in a room that may hold something else by now: what the
+ * room holds, and the two joined (joinPart), which is what the room holds
+ * where nothing is left to save. A date is no change of the calendar, so it
+ * stands beside one that this very edit brings, and the room has it once its
+ * line is in the log.
+ */
+export function partIn(room: EditRoom & Partial<Pick<RoomState, "log">>, { target, parts, make }: { target: EditTarget; parts: Parts; make?: MakeOp }, part: SavedPart, prefer?: Prefer): { now: unknown; joined: Joined } {
+  const now = partNow(room, target, part);
+  const { base, mine } = parts[part]!;
+  // Gone, unless this is the edit that makes it.
+  if (now === undefined && !make) return { now, joined: null };
+  if (part !== "at") return { now, joined: joinPart(part, base, now, mine, prefer) };
+  const held = room.log?.some(({ data }) => data?.type === "clock" && data.claim === (mine as TypedDate).claim);
+  return { now, joined: held ? { value: now } : joinPart(part, samePart(now, parts.calendar?.mine) ? now : base, now, mine, prefer) };
+}
+
 /** What a save says it was made from: each part as this room holds it, who reads a page, and with `shares` what they read there. */
 export function expectOf(room: EditRoom, target: EditTarget, parts: Parts, shares: boolean): Expect {
   const expect: Expect = target.t === "journal.update" ? editExpect(room, target, shares ? ["readers", "shown"] : ["readers"]) : {};
@@ -55,7 +84,7 @@ export function expectOf(room: EditRoom, target: EditTarget, parts: Parts, share
     if (uncompared(part)) continue;
     // Hashed with the counts spent, which are no part of the value.
     const character = target.t === "character.update" && (part === "classes" || part === "resources") ? ownEntry(room.characters, target.characterId) : undefined;
-    expect[part] = character ? expectHash(character, part as "classes" | "resources") : editHash(base);
+    expect[part === "at" ? "calendar" : part] = character ? expectHash(character, part as "classes" | "resources") : editHash(base);
   }
   return expect;
 }
@@ -67,6 +96,11 @@ export const samePart = (a: unknown, b: unknown): boolean => stableStringify(a ?
 export function saveOp(room: EditRoom, target: EditTarget, parts: Partial<Record<SavedPart, unknown>>, expect: Expect): ClientOp {
   const patch: Record<string, unknown> = {};
   for (const [part, value] of Object.entries(parts)) {
+    if (part === "at") {
+      const { at, claim } = value as TypedDate;
+      Object.assign(patch, { at, claim });
+      continue;
+    }
     const [outer, inner] = part.split(".") as [string, string | undefined];
     const sent = value === "" && (part === "notes" || part === "rig.note" || part === "rig.message") ? null : value;
     if (inner === undefined) patch[outer] = sent;
@@ -75,7 +109,7 @@ export function saveOp(room: EditRoom, target: EditTarget, parts: Partial<Record
   // The level goes with the classes, whose sum it is.
   const classes = parts.classes as ClassLevel[] | undefined;
   if (classes && classes.length > 0 && target.t === "character.update" && ownEntry(room.characters, target.characterId)?.level !== levelOf(classes)) patch.level = levelOf(classes);
-  return { ...target, ...(target.t === "playlist.update" ? patch : { patch }), ...(Object.keys(expect).length > 0 ? { expect } : {}) } as ClientOp;
+  return { ...target, ...(target.t === "playlist.update" || target.t === "clock.update" ? patch : { patch }), ...(Object.keys(expect).length > 0 ? { expect } : {}) } as ClientOp;
 }
 
 /** The ops that make a thing: where each holds it, and the op that edits it later. */
@@ -220,6 +254,7 @@ export function knownPart(t: string, part: string): part is SavedPart {
   if (t === "character.update" && (part === "classes" || part === "resources")) return true;
   if ((t === "monster.update" || t === "companionBlock.update") && part === "defaultImage") return true;
   if (t === "trap.update" && part === "rig.message") return true;
+  if (t === "clock.update" && part === "at") return true;
   return Object.hasOwn(EDIT_PARTS, t) && (EDIT_PARTS[t as EditOpName] as readonly string[]).includes(part) && part !== "readers" && part !== "shown";
 }
 
@@ -241,6 +276,7 @@ const NAMES: Partial<Record<SavedPart, string>> = {
   fade: "Crossfade",
   monsters: "Monsters",
   party: "Party",
+  at: "Date and time",
 };
 
 /** What a part is called beside others of the same save, as its editor names it, and nothing for a part saved alone. */
@@ -258,6 +294,13 @@ function monsterName(m: SavedEncounterMonster, room: Named | null | undefined): 
   return m.srdId.replace(/(^|-)([a-z])/g, (_, dash: string, letter: string) => (dash ? " " : "") + letter.toUpperCase());
 }
 
+/** A calendar as its dialog has it: a month to a line, then the day names and the words after the year. */
+function calendarWords(calendar: Calendar): string {
+  if (calendar.kind === "days") return "Day count";
+  const { months, week, era } = calendar;
+  return [...months.map((m) => `${m.name}, ${m.days} ${m.days === 1 ? "day" : "days"}`), ...(week ? [`Day names: ${week.join(", ")}`] : []), ...(era ? [`After the year: ${era}`] : [])].join("\n");
+}
+
 /** A part's value as a person reads it, an item to a line. */
 export function partWords(part: SavedPart, value: unknown, room?: Named | null): string {
   if (part === "folder" && value === null) return "No folder";
@@ -267,6 +310,9 @@ export function partWords(part: SavedPart, value: unknown, room?: Named | null):
   if (part === "repeat") return REPEAT_CHOICES[value as Repeat];
   if (part === "fade") return FADE_WORDS[value as Fade];
   if (part === "access") return typeof value === "object" ? (ownEntry(room?.members ?? {}, (value as { member: string }).member)?.name ?? "One player") : value === "all" ? "Everyone" : "DM only";
+  if (part === "calendar") return calendarWords(value as Calendar);
+  // What a date was made from is a calendar, which says nothing of it.
+  if (part === "at") return isDate(value) ? `${dateText(value.at, value.calendar, "full")}, ${timeText(value.at)}` : "";
   if (part === "sounds") return (value as string[]).map((id) => ownEntry(room?.sounds ?? {}, id)?.name ?? "A track no longer in the room").join("\n");
   if (part === "monsters") return (value as SavedEncounterMonster[]).map((m) => `${m.count} ${monsterName(m, room)}${m.inLair ? ", in its lair" : ""}`).join("\n");
   if (part === "size" || part === "sizeAlt") return SIZE_WORDS[value as StatBlock["size"]];

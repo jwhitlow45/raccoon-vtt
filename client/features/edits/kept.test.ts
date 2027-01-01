@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import type { RoomState } from "#shared/model.ts";
+import type { Calendar, RoomState } from "#shared/model.ts";
 import { MAX_OP_AGE_MS } from "#shared/pendingOps.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { emptyStatBlock } from "#shared/statBlock.ts";
 import { DM, P1 } from "#shared/testutil.ts";
-import { chosen, CLOSED, draftsEdits, EARLIER, endKept, LOST, mayStillSave, NOT_SENT, onDevice, saveEdit, settleEdit, TOO_LONG_TOGETHER, whyUnsaved, type KeptEdit } from "./kept.ts";
+import { chosen, CLOSED, draftsEdits, EARLIER, endKept, isGone, LOST, mayStillSave, NOT_SENT, onDevice, saveEdit, settleEdit, TOO_LONG_TOGETHER, whyUnsaved, type KeptEdit } from "./kept.ts";
 import { madeParts, type MakeOp } from "./parts.ts";
 import { Device, MONSTER, NOTES, Server, START, TOKEN, Window } from "./testing.ts";
 import { forgetKeptEdits, KEPT_DAYS, MOST_KEPT, placeOfEdits, sweepKeptEdits } from "./device.ts";
@@ -224,6 +224,14 @@ describe("a save the room does not take", () => {
     assert.deepEqual([w.unsaved().length, w.device.items.size], [0, 0]);
   });
 
+  test("and so is a line that had nothing in it before", () => {
+    const w = new Window(new Server());
+    w.server.state = { ...w.server.state, monsters: {} };
+    w.hear();
+    w.saves({ sizeAlt: { base: null, mine: "small" } }, {}, MONSTER);
+    assert.deepEqual([w.sent, w.unsaved().map((e) => e.parts.sizeAlt?.mine), isGone(w.room.getState().view!, w.unsaved()[0]!)], [[], ["small"], true]);
+  });
+
   test("a text no op can hold is kept too", () => {
     const w = new Window(new Server());
     w.save("z".repeat(MOST + 1));
@@ -356,6 +364,38 @@ describe("a stat block's lines", () => {
     settle(again, "theirs");
     again.answerAll();
     assert.deepEqual([again.server.state.monsters.m1!.ac, again.server.state.monsters.m1!.actions], [15, bite("mine")], "the line nobody else changed is saved either way");
+  });
+});
+
+describe("the room's calendar and a date of it", () => {
+  const CLOCK = { t: "clock.update", clock: "c1" } as const;
+  const months = (name: string): Calendar => ({ kind: "months", months: [{ name, days: 30 }] });
+  const [was, mine, next] = [months("Frost"), months("Rime"), months("Gale")];
+  const date = (at: number, calendar: Calendar) => ({ at, claim: `claim${at}`, calendar });
+  const clocked = () => {
+    const server = new Server();
+    server.state = { ...server.state, clock: { id: "c1", rev: 1, t: 0, shown: true, calendar: was } };
+    return new Window(server);
+  };
+
+  test("typed again before the answer, go out after it with no question: the last date, of the calendar that went first", () => {
+    const w = clocked();
+    w.saves({ calendar: { base: was, mine }, at: { base: was, mine: date(60, mine) } }, {}, CLOCK, "Calendar");
+    w.saves({ at: { base: mine, mine: date(120, mine) } }, {}, CLOCK, "Calendar");
+    w.saves({ at: { base: mine, mine: date(180, mine) } }, {}, CLOCK, "Calendar");
+    assert.equal(w.waiting.length, 1);
+    w.answerAll();
+    assert.deepEqual(w.sent.map((op) => [(op as { calendar?: Calendar }).calendar, (op as { at?: number }).at]), [[mine, 60], [undefined, 180]]);
+    assert.deepEqual([w.server.state.clock!.t, w.unsaved(), w.ends.map((e) => e.kind)], [180, [], ["saved", "saved", "saved"]]);
+  });
+
+  test("a date on its way goes on as the calendar under it is changed by the same hand", () => {
+    const w = clocked();
+    w.saves({ at: { base: was, mine: date(60, was) } }, {}, CLOCK, "Calendar");
+    w.saves({ calendar: { base: was, mine } }, {}, CLOCK, "Calendar");
+    w.saves({ calendar: { base: mine, mine: next } }, {}, CLOCK, "Calendar");
+    w.answerAll();
+    assert.deepEqual([w.server.state.clock!.t, w.server.state.clock!.calendar, w.sent.length, w.unsaved()], [60, next, 2, []]);
   });
 });
 

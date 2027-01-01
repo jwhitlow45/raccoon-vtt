@@ -9,7 +9,7 @@ import { copyText, SELECTED_NOTE, type CopyResult } from "../../lib/clipboard.ts
 import { theme } from "../../lib/theme.ts";
 import { useRoomView } from "../../state/view.ts";
 import { askWords, CHOICES, choicesOf, GONE, isGone, mayStillSave, settleEdit, type Choice, type KeptEdit } from "./kept.ts";
-import { joinPart, markedPart, partName, partNow, partWords, samePart, type SavedPart } from "./parts.ts";
+import { markedPart, partIn, partName, partWords, samePart, type SavedPart } from "./parts.ts";
 import { pageSeen } from "./readers.ts";
 import { useEdits } from "./useEdits.ts";
 
@@ -57,12 +57,13 @@ export function Versions(props: { edit: KeptEdit; onSettle?: OnSettle }) {
 function Ways({ edit, room, loose, settle, children }: { edit: KeptEdit; room: RoomState; loose: boolean; settle: OnSettle; children: ReactNode }) {
   const copy = useCopy(edit);
   const parts = (Object.entries(edit.parts) as [SavedPart, { base: unknown; mine: unknown }][]).map(([part, { base, mine }]) => {
-    const now = partNow(room, edit.target, part);
-    return { part, base, mine, now, clashes: joinPart(part, base, now, mine) === null };
+    const { now, joined } = partIn(room, edit, part);
+    // A date has no version of the room's beside it: the time moves by itself, and it is only the calendar under it that changed.
+    return { part, base, mine, now, clashes: joined === null && part !== "at" };
   });
   const clashes = parts.some((p) => p.clashes);
-  // Only where they meet is there something to choose, and what else was written goes with any choice.
-  const shown = clashes ? parts.filter((p) => p.clashes) : parts.filter((p) => !samePart(p.now, p.mine));
+  // Only where they meet is there something to choose, and what else was written goes with any choice, but for a date, which goes with the calendar it was typed in.
+  const shown = clashes ? parts.filter((p) => p.clashes || p.part === "at") : parts.filter((p) => !samePart(p.now, p.mine));
   const ways = choicesOf(room, edit);
   const may = ways.some(([prefer]) => prefer === "mine");
   const why = askWords(room, edit);
@@ -78,8 +79,8 @@ function Ways({ edit, room, loose, settle, children }: { edit: KeptEdit; room: R
       {shown.map((p) => (
         <div key={p.part} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
           {partName(edit.target, p.part) ? <h4 style={{ margin: 0, fontSize: theme.font.body14 }}>{partName(edit.target, p.part)}</h4> : null}
-          {p.clashes ? <Version title="In the room" base={p.base} value={p.now} part={p.part} /> : null}
-          <Version title="Yours" base={p.base} value={p.mine} part={p.part} />
+          {p.clashes ? <Version title="In the room" base={p.base} value={p.now} part={p.part} paired /> : null}
+          <Version title="Yours" base={p.base} value={p.mine} part={p.part} paired={p.clashes} />
         </div>
       ))}
       <Acts label={edit.name}>
@@ -157,7 +158,8 @@ const NOT_YOURS = "You can no longer change this, so it cannot be saved.";
 const UNMARKED = "Too long to mark what changed.";
 const LOOSE = "This device could not store it. It is only on this page.";
 
-function Version(props: { title: string; part: SavedPart; base: unknown; value: unknown }): ReactNode {
+/** `paired` stands over or under the other version, so both are short enough to leave the buttons that choose in sight. */
+function Version(props: { title: string; part: SavedPart; base: unknown; value: unknown; paired?: boolean }): ReactNode {
   const { title, part } = props;
   const room = useRoomView((s) => s.view);
   const { base, value } = props;
@@ -171,7 +173,7 @@ function Version(props: { title: string; part: SavedPart; base: unknown; value: 
         {marked ? null : <span style={{ color: theme.color.textMuted }}>{` ${UNMARKED}`}</span>}
       </figcaption>
       {/* Focusable, since a long one scrolls and holds nothing that takes the focus. */}
-      <div tabIndex={0} role="group" aria-label={title} style={BOX}>
+      <div tabIndex={0} role="group" aria-label={title} style={props.paired ? { ...BOX, maxHeight: "20vh" } : BOX}>
         {lines.every(({ line }) => line === "") ? (
           <span style={{ color: theme.color.textMuted }}>Nothing written.</span>
         ) : (

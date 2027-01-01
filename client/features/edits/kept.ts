@@ -14,7 +14,7 @@ import type { RoomUi } from "../../state/store.ts";
 import type { OpAnswer, OpRefusal, RoomActions, RoomView, UnknownCause } from "../../state/types.ts";
 import { dropEntries, entriesOf, FORMAT, MOST_KEPT, type DeviceStorage } from "./device.ts";
 import type { Prefer } from "./join.ts";
-import { expectOf, fits, joinPart, knownPart, makeOp, partNow, samePart, saveOp, type MakeOp, type SavedPart } from "./parts.ts";
+import { expectOf, fits, joinPart, knownPart, makeOp, partIn, partNow, samePart, saveOp, type MakeOp, type SavedPart } from "./parts.ts";
 import { exposed, pageLeft, pageSeen, wider, type Exposure, type PageSeen } from "./readers.ts";
 
 /**
@@ -281,9 +281,8 @@ const isThere = (room: EditRoom, edit: Pick<KeptEdit, "target" | "parts">): bool
 function joinedWith(room: EditRoom, edit: Pick<KeptEdit, "target" | "parts" | "make">, prefer?: Prefer): KeptParts | null {
   const out: [SavedPart, { base: unknown; mine: unknown }][] = [];
   if (edit.make && !isThere(room, edit)) return edit.parts;
-  for (const [part, { base, mine }] of partsOf(edit.parts)) {
-    const now = partNow(room, edit.target, part);
-    const joined = now === undefined ? null : joinPart(part, base, now, mine, prefer);
+  for (const [part] of partsOf(edit.parts)) {
+    const { now, joined } = partIn(room, edit, part, prefer);
     if (joined === null) return null;
     if (!samePart(joined.value, now)) out.push([part, { base: now, mine: joined.value }]);
   }
@@ -313,10 +312,11 @@ const mayLand = (room: EditRoom, edit: KeptEdit): boolean => edit.sent !== null 
 const opOf = (room: EditRoom, edit: Pick<KeptEdit, "target" | "make">, parts: KeptParts): ClientOp =>
   edit.make ? makeOp(edit.make, valuesOf(parts)) : saveOp(room, edit.target, valuesOf(parts), expectOf(room, edit.target, parts, !!parts.access && wider(parts.access.base as never, parts.access.mine as never)));
 
-/** What was typed on top of what an edit sent. */
+/** What was typed on top of what an edit sent. A date is made from the calendar, which may be in what was sent. */
 function onTop({ parts, sent }: KeptEdit): KeptParts {
   const top = partsOf(parts).filter(([part, { mine }]) => !(part in sent! && samePart(sent![part], mine)));
-  return partsFrom(top.map(([part, { base, mine }]) => [part, { base: part in sent! ? sent![part] : base, mine }]));
+  const from = (part: SavedPart): SavedPart => (part === "at" ? "calendar" : part);
+  return partsFrom(top.map(([part, { base, mine }]) => [part, { base: from(part) in sent! ? sent![from(part)] : base, mine }]));
 }
 
 /** An edit without what the room took of it, which made the thing if it was new. */
@@ -364,7 +364,8 @@ export function saveEdit(kept: KeptEdits, host: EditHost, written: Written, how:
   const over: [SavedPart, { base: unknown; mine: unknown }][] = [];
   for (const [part, { base, mine: typed }] of partsOf(joined)) {
     const was = out.edit.parts[part];
-    const all = was ? joinPart(part, base, was.mine, typed) : { value: typed };
+    // Of two dates the same person typed, the last one goes.
+    const all = was && part !== "at" ? joinPart(part, base, was.mine, typed) : { value: typed };
     if (all === null) return ask(kept, host, fresh);
     over.push([part, { base: was ? was.base : base, mine: all.value }]);
   }
@@ -808,14 +809,20 @@ function choicesShow(room: Named, edit: KeptEdit): string {
 const CHANGED = "The room's version changed too, in the same place. Changes in other places are kept whichever you use.";
 /** A name twice in the list, so nothing says which entry a change is of. */
 const CHANGED_WHOLE = "The room's version changed too, and the two could not be compared entry by entry. The one you use replaces the other.";
+/** Two calendars are never joined, since a renamed month and a new one look alike. */
+export const CHANGED_CALENDAR = "The room's version changed too. The one you use replaces the other.";
+/** Of a date where no two calendars meet. Where they do, the date goes the way of the one it was typed with. */
+export const CHANGED_UNDER_DATE = "The calendar changed after you typed this date, so it can be another day now.";
 
 /** All that stands over the buttons of an edit that asks (Versions.tsx): why it asks, and what any of the buttons would show to players. */
 export function askWords(room: Named, edit: KeptEdit): string {
   const own = edit.why === NOT_SENT || choicesOf(room, edit).some(([prefer]) => prefer === "mine");
   const why = own ? whyUnsaved(room, edit) : TOO_LONG_TOGETHER;
   if (own && why !== null) return why;
-  const whole = partsOf(edit.parts).some(([part, { base, mine }]) => joinPart(part, base, partNow(room, edit.target, part), mine, "mine")?.whole === true);
-  return `${why ?? (whole ? CHANGED_WHOLE : CHANGED)} ${choicesShow(room, edit)}`.trim();
+  const whole = partsOf(edit.parts).some(([part]) => partIn(room, edit, part, "mine").joined?.whole === true);
+  const calendars = edit.parts.calendar && partIn(room, edit, "calendar").joined === null;
+  const met = edit.target.t === "clock.update" ? (calendars ? CHANGED_CALENDAR : CHANGED_UNDER_DATE) : whole ? CHANGED_WHOLE : CHANGED;
+  return `${why ?? met} ${choicesShow(room, edit)}`.trim();
 }
 
 /**

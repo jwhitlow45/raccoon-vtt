@@ -96,8 +96,10 @@ export class Server {
     this.change({ t: "character.update", characterId: "bree", patch: { actor: { notes } } });
   }
   change(op: ClientOp): void {
-    this.state = apply(this.state, op);
+    this.state = apply(this.state, op, DM, ++this.seq);
   }
+  /** The last op's number, whoever sent it: the Log names its lines by them. */
+  seq = 0;
 }
 
 export class Window implements EditHost {
@@ -239,8 +241,10 @@ export class Window implements EditHost {
   lands(): void {
     const ev = this.#room.follow(this.server.state);
     this.#room.refuses = this.server.refuses ?? (this.server.takesIds(this.waiting[0]!.op) ? null : ID_TIME_REFUSED);
+    this.#room.seq = Math.max(this.#room.seq, this.server.seq);
     this.#inbox.push(...(ev ? [ev] : []), ...this.#room.batch([this.waiting.shift()!]));
     this.server.state = this.#room.state;
+    this.server.seq = this.#room.seq;
   }
   /** The oldest op reaches the room, and its answer this window. */
   answer(): void {
