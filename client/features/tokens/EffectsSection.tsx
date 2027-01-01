@@ -5,14 +5,16 @@ import { MAX_EFFECT_LEVEL, type ActorTarget, type ClientOp, type EffectInput } f
 import { CONDITIONS, EXHAUSTION_MAX_LEVEL } from "#shared/srd/conditions.ts";
 import type { RulesTextEntry } from "#shared/srd/rules-text.ts";
 import { STATUSES } from "#shared/srd/statuses.ts";
-import { Act, ActionRow, Add, Leave, Line, Main, Open, Remove, Step, TickBox, TypeAlone } from "../../components/kinds/index.ts";
+import { aboutOf, Act, ActionRow, Add, Leave, Line, Main, Open, Remove, RemoveStep, Step, TickBox, TypeAlone } from "../../components/kinds/index.ts";
 import { pictureTile } from "../../components/kinds/look.ts";
 import { Markdown } from "../../components/Markdown.tsx";
+import { useQuestionUnder } from "../../components/questionUnder.ts";
 import { Swatches, type SwatchOption } from "../../components/Swatches.tsx";
 import { useSwapGuard } from "../../components/swapGuard.ts";
 import { dispatchGesture } from "../../state/actions.ts";
 import { fireOps, MAX_TRIGGER, reactionTarget } from "../encounter/ready.ts";
 import { ColorInput } from "../scenes/controls.tsx";
+import { useFieldFirst } from "../../lib/fieldFirst.ts";
 import { pressedControl } from "../../lib/handFocus.ts";
 import { effectChip, effectCount } from "../../lib/tokenView.ts";
 import { useSelectAgain } from "../../lib/selectAgain.ts";
@@ -389,10 +391,20 @@ function EffectDetail(props: {
   const dirty = effectDirty({ touched: touched.current, values, base, save: saveForm, baseSave, durationEdited: edited, form, baseForm });
   useUnsavedSince({ dirty });
 
+  // Back leaves the form with what was chosen in it, and nothing is sent until Add or Save, so it asks.
+  const [asking, setAsking] = useState(false);
+  const under = useQuestionUnder(asking ? "asks" : null);
+  const back = useFieldFirst(() => {
+    if (!dirty) props.onBack();
+    // Pressed again it means no, as every way out does while the question stands.
+    else setAsking(!asking);
+  });
+
   const shownLevel = key === "exhaustion" ? level : (counter ?? undefined);
   const chip = effectChip({ key, label: label || undefined, glyph: glyph || undefined, color, level: shownLevel, spell: spell || undefined });
 
-  const submit = () => {
+  const submit = useFieldFirst(() => {
+    setAsking(false);
     if (key === "custom" && !label.trim() && !glyph.trim()) {
       setError("Give the status a label or a glyph.");
       return;
@@ -448,7 +460,7 @@ function EffectDetail(props: {
       }
     }
     props.onDone();
-  };
+  });
 
   /** What a player's Remove asks about, null where it acts at once. */
   const loss = !dm && existing ? conditionLoss([existing]) : null;
@@ -466,9 +478,9 @@ function EffectDetail(props: {
   };
 
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
+    <div {...under.around} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
       <Line>
-        <Leave sign="back" onClick={props.onBack}>
+        <Leave sign="back" onClick={back}>
           Back
         </Leave>
         <EffectIcon effect={{ key, label: chip.label, glyph: chip.glyph, color: chip.color, level: shownLevel }} size={36} />
@@ -487,6 +499,13 @@ function EffectDetail(props: {
           )
         ) : null}
       </Line>
+      {asking ? (
+        <div ref={under.step}>
+          <RemoveStep about={aboutOf(values, saveForm, form)} lost="Throw away your changes?" leave="Keep editing" onLeave={() => setAsking(false)} onRemove={props.onBack}>
+            Discard
+          </RemoveStep>
+        </div>
+      ) : null}
       <p style={{ margin: 0, fontSize: theme.font.body14 }}>{info.summary}</p>
       {info.rules ? (
         <div>

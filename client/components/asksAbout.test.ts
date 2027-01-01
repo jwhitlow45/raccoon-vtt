@@ -649,6 +649,7 @@ const BY_HAND: Readonly<Record<string, string>> = {
   "client/features/sound/music/Maker.tsx": "any edit takes it back",
   "client/features/tokens/CharactersPanel.tsx": "opened, and its Finish waits as it changes (useAnswersOnceRead)",
   "client/features/tokens/characterPage.ts": "holds the draft it asked about",
+  "client/features/tokens/EffectsSection.tsx": "opened, and its RemoveStep has the about",
   "client/features/tokens/MaxHpChoice.tsx": "asks only while the field holds that number",
   "client/features/vision/PlayersSee.tsx": "holds the about",
   "client/pages/ChipMenus.tsx": "holds the about (chipMenus.ts asksFor)",

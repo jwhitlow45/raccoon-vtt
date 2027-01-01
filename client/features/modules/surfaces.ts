@@ -393,7 +393,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/tokens/MonsterParts.tsx", sites: 11, ...TOKENS },
   { file: "client/features/tokens/PanelFold.tsx", sites: 1, ...TOKENS },
   { file: "client/features/tokens/CreatureHeader.tsx", sites: 6, ...TOKENS },
-  { file: "client/features/tokens/EffectsSection.tsx", sites: 34, ...TOKENS },
+  { file: "client/features/tokens/EffectsSection.tsx", sites: 35, ...TOKENS },
   { file: "client/features/tokens/GroupHpEntry.tsx", sites: 1, ...TOKENS },
   { file: "client/features/tokens/GroupMoreSheet.tsx", sites: 15, ...TOKENS },
   { file: "client/features/tokens/HpSection.tsx", sites: 38, ...TOKENS },
