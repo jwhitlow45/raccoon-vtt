@@ -64,3 +64,15 @@ export function useSavedField(saved: string, save: (typed: string) => "stays" | 
     },
   };
 }
+
+/** A name that saves so, trimmed. An empty one goes back to what it was, and one that is the same sends nothing. */
+export function useSavedName(saved: string, save: (name: string) => "stays" | void, how?: Parameters<typeof useSavedField>[2]): SavedField {
+  return useSavedField(
+    saved,
+    (typed) => {
+      const name = typed.trim();
+      if (name !== "" && name !== saved) return save(name);
+    },
+    how,
+  );
+}

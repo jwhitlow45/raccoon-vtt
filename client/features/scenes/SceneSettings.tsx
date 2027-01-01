@@ -12,7 +12,7 @@ import { aboutOf, Act, ActFile, Acts, ChooseLong, ChooseOne, Leave, Line, Part, 
 import { Loading } from "../../components/Loading.tsx";
 import { Help, Note } from "../../components/Panel.tsx";
 import { SettingRow } from "../../components/SettingRow.tsx";
-import { useSavedField } from "../../components/useSavedField.ts";
+import { useSavedName } from "../../components/useSavedField.ts";
 import { useUnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import type { ViewKind } from "../../lib/view.ts";
@@ -248,10 +248,7 @@ const AUTO_WALLS_NOTE: Record<AutoWalls, string> = {
 };
 
 function NameField(props: { name: string; onSave(name: string): void }) {
-  const { field } = useSavedField(props.name, (typed) => {
-    const name = typed.trim();
-    if (name !== "" && name !== props.name) props.onSave(name);
-  });
+  const { field } = useSavedName(props.name, props.onSave);
   return <Type label="Scene name" search="scenes.name" maxLength={80} {...field} />;
 }
 

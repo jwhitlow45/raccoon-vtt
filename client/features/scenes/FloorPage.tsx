@@ -6,7 +6,7 @@ import { FLOOR_WORDS } from "#shared/rules/floors.ts";
 import { DeletePart } from "../../components/DeletePart.tsx";
 import { Act, Acts, Leave, Line, Part, Step, Together, Type } from "../../components/kinds/index.ts";
 import { Help } from "../../components/Panel.tsx";
-import { useSavedField } from "../../components/useSavedField.ts";
+import { useSavedName } from "../../components/useSavedField.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { FLOOR_ROOT_ATTR, FLOOR_ROOTS } from "../floors/ids.ts";
@@ -127,17 +127,14 @@ function FloorName(props: { floor: Scene; others: readonly Scene[]; select: bool
   const actions = useRoomActions();
   const name = floor.floor?.name ?? "";
   const [error, setError] = useState<string | null>(null);
-  const { field } = useSavedField(
+  const { field } = useSavedName(
     name,
-    (typed) => {
-      const trimmed = typed.trim();
-      if (trimmed !== "" && trimmed !== name) {
-        if (props.others.some((o) => o.id !== floor.id && o.floor?.name === trimmed)) {
-          setError(FLOOR_WORDS.sameName(floor.name, trimmed));
-          return "stays";
-        }
-        actions.dispatch({ t: "scene.update", sceneId: floor.id, patch: { floor: { name: trimmed } } });
+    (next) => {
+      if (props.others.some((o) => o.id !== floor.id && o.floor?.name === next)) {
+        setError(FLOOR_WORDS.sameName(floor.name, next));
+        return "stays";
       }
+      actions.dispatch({ t: "scene.update", sceneId: floor.id, patch: { floor: { name: next } } });
       setError(null);
     },
     { onType: () => setError(null), onDiscard: () => setError(null) },

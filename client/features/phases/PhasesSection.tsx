@@ -9,7 +9,7 @@ import { Loading } from "../../components/Loading.tsx";
 import { useGoneFocus, useMovedFocus } from "../../components/movedFocus.ts";
 import { Help } from "../../components/Panel.tsx";
 import { Tag } from "../../components/Tag.tsx";
-import { useSavedField } from "../../components/useSavedField.ts";
+import { useSavedName } from "../../components/useSavedField.ts";
 import { theme } from "../../lib/theme.ts";
 import { useAssets, useRoomActions, useRoomStore, useRoomView } from "../../state/view.ts";
 import { ProbeHost, StillPick } from "../animmap/MapVideoRow.tsx";
@@ -249,10 +249,7 @@ function Thumb(props: { assetId: string }) {
 }
 
 function PhaseName(props: { name: string; onSave(name: string): void }) {
-  const { field } = useSavedField(props.name, (typed) => {
-    const name = typed.trim();
-    if (name !== "" && name !== props.name) props.onSave(name);
-  });
+  const { field } = useSavedName(props.name, props.onSave);
   return (
     <div style={{ flex: "1 1 0", minWidth: 0, display: "flex" }}>
       <TypeAlone aria-label="Phase name" maxLength={80} {...field} />
