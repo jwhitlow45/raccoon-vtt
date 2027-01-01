@@ -10,7 +10,7 @@ import { VISUALLY_HIDDEN } from "../lib/a11y.ts";
 import { focusThere, pageHome } from "../lib/opener.ts";
 import { theme } from "../lib/theme.ts";
 import { holdsPlace, type Toast, type ToastDie } from "../state/types.ts";
-import { TOAST_ROW_TOP, toastPortalKey } from "./toastPlacement.ts";
+import { TOAST_ROW_TOP, toastPortalKey, type ToastRowPlace } from "./toastPlacement.ts";
 
 /** What the guard reads of a press on a toast: when it was made, and whether a person made it. */
 export type ToastPress = { timeStamp: number; isTrusted: boolean };
@@ -395,12 +395,15 @@ export function toastForm(id: number, rowToast: Toast | undefined, wholeToast: T
  * The one row's box over the top bar's row, 4 px from the safe top, as wide as
  * the layer less its sides and `right`, what stands over the top bar's row at
  * the right (toastPlacement.ts phoneToastRoom). Whole, it stands from the safe
- * top down. Its stack stays mounted while empty, until its focused host moves out.
+ * top down. Beside a token window it starts at the toasts' own top instead
+ * (`top`), under the bars, whole or not. Its stack stays mounted while empty, until its focused host moves out.
  */
-export function toastRow(a: { layer: HTMLElement | null; rowBox: RefObject<HTMLDivElement | null>; rowStack: RefObject<HTMLDivElement | null>; safeTop: number; right: number; whole: boolean }): ReactNode {
+export function toastRow(a: { layer: HTMLElement | null; rowBox: RefObject<HTMLDivElement | null>; rowStack: RefObject<HTMLDivElement | null>; safeTop: number; top: number | null; place: ToastRowPlace | null; whole: boolean }): ReactNode {
   if (!a.layer) return null;
+  const beside = a.place?.beside;
+  const box: CSSProperties = beside ? { top: a.top ?? 0, left: beside.left, width: beside.width } : { top: a.safeTop + (a.whole ? 0 : TOAST_ROW_TOP), left: 0, right: a.place?.right ?? 0, padding: `0 ${theme.space(3)}px` };
   return createPortal(
-    <div ref={a.rowBox} data-toast-over-bars="" style={{ position: "absolute", top: a.safeTop + (a.whole ? 0 : TOAST_ROW_TOP), left: 0, right: a.right, padding: `0 ${theme.space(3)}px`, display: "flex", justifyContent: "center" }}>
+    <div ref={a.rowBox} data-toast-over-bars="" style={{ position: "absolute", ...box, display: "flex", justifyContent: "center" }}>
       <div ref={a.rowStack} style={{ display: "contents" }} />
     </div>,
     a.layer,

@@ -40,7 +40,7 @@ import { QuietLoadNotice } from "./QuietLoadNotice.tsx";
 import { useTypedHold } from "./typedHold.ts";
 import { UpdateNotice } from "./UpdateNotice.tsx";
 import { DISMISS_ALL, dismissAllBox, dismissAllTakes, ToastNote, toastPortals, toastRow, toastStacks, useToastStack, type ToastPress } from "./ToastParts.tsx";
-import { dockedBarEdge, measureMapToasts, noticesBesideBar, noticesBesideSheet, noticesDock, phoneToastRoom, placeRoomToasts, settleToastHosts, lowerFloor, rowFootOf, dismissAllFits, sheetToastsToDismiss, toastHostOf, toastLists, toastStartTop } from "./toastPlacement.ts";
+import { dockedBarEdge, measureMapToasts, noticesBesideBar, noticesBesideSheet, noticesDock, phoneToastRoom, placeRoomToasts, settleToastHosts, lowerFloor, rowFootOf, dismissAllFits, sheetToastsToDismiss, toastHostOf, toastLists, toastStartTop, type ToastRowPlace } from "./toastPlacement.ts";
 import { chipDialogSlot } from "./chipDialog.ts";
 import { BlackoutChip, ChipDialogs, DmChip, DmClockChip, useBlackoutShown, useYouName, YouChip, type GaveWay } from "./ChipMenus.tsx";
 import { Loading } from "../components/Loading.tsx";
@@ -1156,6 +1156,7 @@ function RoomPage() {
   const toastFloor = stripTop === null ? null : restFloor(stripTop);
   // Beside the lane the toasts never cross the bar.
   const openBarTop = useStore(barDock, (s) => (besideLane || !s.bar || s.bar.rests ? null : s.bar.box.top));
+  const openBarLeft = useStore(barDock, (s) => (besideLane || !s.bar || s.bar.rests || s.bar.mode === "span" ? null : s.bar.box.left));
   const rollCardTop = useStore(barDock, (s) => s.footTop);
   // The toasts alone take a phone's open sheet, the on-screen keyboard, an open token bar and a roll request as their floor too, and the one row its place (toastPlacement.ts phoneToastRoom). The token bar's options and the alerts keep the strip's.
   const toastRoom = phoneToastRoom({
@@ -1172,6 +1173,8 @@ function RoomPage() {
     bar: barLeft !== null && barTop !== null ? { left: barLeft, top: barTop } : null,
     openBar: openBarTop,
     rollCard: rollCardTop,
+    openLeft: openBarLeft,
+    safeLeft: safe.left,
   });
   const openFloor = toastRoom.floor;
   // A bottom sheet stands on the toolbar and the safe area under it, or on the keyboard, and covers its own height above them, a sideways one its width, a full one all of it. These are the chrome's px.
@@ -2199,7 +2202,8 @@ function Banner(props: { line: boolean }) {
  * above the token bar, a sheet, a roll request and the keyboard
  * (toastPlacement.ts phoneToastRoom), and a stack they would reach takes
  * its place anew. Under one toast's height of room the newest shows as one
- * row over the top bar's row (barDock.ts toastsOverBars), and where that is
+ * row over the top bar's row, or beside a token window where the map has the
+ * room (barDock.ts toastsOverBars), and where that is
  * covered too the toasts wait undrawn.
  *
  * When the screen turns, a toast at the top of the notices that now
@@ -2249,8 +2253,8 @@ function Toasts(props: {
   restFloor: number | null;
   /** The foot of the room that a phone's open sheet, the on-screen keyboard, an open token bar or a roll request leaves the toasts (toastPlacement.ts phoneToastRoom), or null. */
   openFloor: number | null;
-  /** Where the one row can show, its right end in from the map's right, or null where nothing shows it and every toast waits undrawn (phoneToastRoom). */
-  row: { right: number } | null;
+  /** Where the one row can show, or null where nothing shows it and every toast waits undrawn (phoneToastRoom). */
+  row: ToastRowPlace | null;
   /** Where the toasts' room starts, under the top bars and the lasting notices. */
   top: number | null;
   safeTop: number;
@@ -2408,7 +2412,8 @@ function Toasts(props: {
     stood.current = stand;
     rowStood.current = rowToast !== undefined;
     // Read the row after relocating its host, before the alerts use its box.
-    const r = rowToast !== undefined ? rowBox.current?.getBoundingClientRect() : undefined;
+    // Beside a token window it stands clear of the alerts, which keep to the map's right.
+    const r = rowToast !== undefined && !props.row?.beside ? rowBox.current?.getBoundingClientRect() : undefined;
     const nextRow = r ? { top: r.top, bottom: r.bottom } : null;
     const wasRow = dockStore.getState().toastRow;
     if (nextRow === null ? wasRow !== null : wasRow === null || Math.abs(wasRow.top - nextRow.top) > 0.5 || Math.abs(wasRow.bottom - nextRow.bottom) > 0.5) dockStore.setState({ toastRow: nextRow });
@@ -2465,7 +2470,7 @@ function Toasts(props: {
       {/* Keep empty stacks mounted until the layout effect moves their last host, so React cannot detach its focused action first. */}
       {toastStacks({ layer: props.layer, lowAt, stacks, dismissAll: allIn === null ? null : { in: allIn, press: dismissAll } })}
       {toastPortals({ drawn, rowToast, wholeToast, hostOf, dismiss: (id) => ui.dismissToast(id), showWhole: (id) => { setWhole(id); ui.holdToast(id, true); }, shrink, press: (id, i) => ui.pressToast?.(id, i), again })}
-      {toastRow({ layer: props.layer, rowBox, rowStack, safeTop: props.safeTop, right: props.row?.right ?? 0, whole: wholeToast !== undefined })}
+      {toastRow({ layer: props.layer, rowBox, rowStack, safeTop: props.safeTop, top: props.top, place: props.row, whole: wholeToast !== undefined })}
       {slot && sheetToast
         ? createPortal(
             <ToastNote key={sheetToast.id} toast={sheetToast} form={whole === sheetToast.id ? "whole" : "row"} onDismiss={() => ui.dismissToast(sheetToast.id)} onWhole={() => { setWhole(sheetToast.id); ui.holdToast(sheetToast.id, true); }} onShrink={shrink} onPress={(i) => ui.pressToast?.(sheetToast.id, i)} again={(press) => again(sheetToast.id, press)} />,

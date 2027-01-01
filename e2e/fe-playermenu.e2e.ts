@@ -18,6 +18,8 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  * - fe-playermenu-4: with no token on the scene neither the menu nor the search offers it, and with nothing of Pat's own the name stands over X-card….
  * - fe-playermenu-5: at every window and interface size the name menu, the Menu's X-card and its open card are whole and in line, and the X starts below the closed card.
  * - fe-playermenu-6: on a computer Chat's button puts the focus in the message field, so what is typed next is a message and no shortcut, by a click and by a key, in the side panel and in a narrow window's sheet. On a phone the focus stays, so no keyboard comes up.
+ * - fe-playermenu-7: a double tap on Reply in a whisper's toast, whose second half lands on the map, leaves the focus in the answer's field.
+ * - fe-playermenu-8: in a small window with a token window open a toast stands beside that window and covers no button of the top bar, whole and shown in full, with a card in the alerts too.
  * - fe-playermenu-9: no page logged an error.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus 110.
@@ -383,6 +385,7 @@ describe("raccoon-vtt: a player's name menu finds their token and the X-card", {
         await item(menu, "xcard").click();
         const sheet = page.getByRole("dialog", { name: "X-card", exact: true });
         await sheet.getByRole("button", { name: "Send the X-card" }).waitFor();
+        assert.deepEqual(alignmentLines(await measureAlignment(sheet.locator("section").last()), `the X-card's sheet at ${at}`), []);
         await shots.take(page, `fe-playermenu-5-sheet-${at}`);
         await page.keyboard.press("Escape");
         await sheet.waitFor({ state: "detached" });
@@ -398,6 +401,7 @@ describe("raccoon-vtt: a player's name menu finds their token and the X-card", {
         const send = panel.getByRole("button", { name: "Send the X-card" });
         await send.waitFor();
         const x = await boxOf(send, "the X");
+        assert.deepEqual(alignmentLines(await measureAlignment(panel.getByRole("region", { name: "X-card", exact: true })), `the open X-card at ${at}`), []);
         await shots.take(page, `fe-playermenu-5-open-${at}`);
         const foot = Math.min(size.height, (await boxOf(panel, "the Menu")).b);
         assert.ok(foot - x.t >= 60, `only ${Math.round(foot - x.t)} px of the X show over the Menu's foot, with no scroll`);
@@ -440,6 +444,93 @@ describe("raccoon-vtt: a player's name menu finds their token and the X-card", {
     assert.ok(!(await hasFocus(message(phone))), "the field took the focus on a phone, and its keyboard would come up");
     await button(phone).tap();
     await message(phone).waitFor({ state: "detached" });
+  });
+
+  test("fe-playermenu-7. a double tap on a whisper toast's Reply leaves the focus in the answer's field, whenever its second half lands", async () => {
+    const cdp = await phoneContext.newCDPSession(phone);
+    const tap = async (at: { x: number; y: number }) => {
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    };
+    try {
+      for (const gap of [110, 300, 420]) {
+        await openRoom(phone);
+        await ops.send({ t: "log.whisper", to: [run.patId], text: `Psst, ${gap}.` });
+        const reply = phone.getByRole("button", { name: /^Reply to/ }).first();
+        await reply.waitFor();
+        await sleep(600);
+        const box = await boxOf(reply, "Reply");
+        const at = { x: (box.l + box.r) / 2, y: (box.t + box.b) / 2 };
+        await tap(at);
+        await sleep(gap);
+        await tap(at);
+        await phone.getByRole("textbox", { name: /^Reply to/ }).waitFor();
+        await sleep(600);
+        await phone.keyboard.type("Aye");
+        assert.equal(await phone.getByRole("textbox", { name: /^Reply to/ }).inputValue(), "Aye", `${gap} ms apart, what is typed next goes nowhere`);
+      }
+    } finally {
+      await cdp.detach();
+      await openRoom(phone);
+    }
+  });
+
+  test("fe-playermenu-8. with a token window open in a small window a toast stands beside it and leaves every button of the top bar in reach", async () => {
+    const goblin = uuidv7();
+    await put(goblin, { kind: "monster", name: "Goblin", x: 8, y: 6, disposition: "hostile", actor: { inline: actor(7) } });
+    await ops.send({ t: "actor.hp", target: { characterId: run.character }, change: { kind: "damage", amount: 24 } });
+    await ops.send({ t: "encounter.start", entries: [goblin, run.thorn].map((tokenId, i) => ({ id: uuidv7(), tokenId, value: 20 - i })) });
+    try {
+      await dm.setViewportSize({ width: 1280, height: 720 });
+      await dm.evaluate(() => localStorage.setItem("rvtt.uiScale", "1.3"));
+      // The goblin's turn, with no card, then dying Thorn's, whose death save card stands in the alerts.
+      for (const turn of ["Goblin", "Thorn"]) {
+        await ops.send({ t: "encounter.next" });
+        await openRoom(dm);
+        if (turn === "Thorn") await dm.locator('[data-alert="deathSave"]').first().waitFor();
+        const at = await spot(dm, { x: 8, y: 6 });
+        await dm.mouse.click(at.x, at.y);
+        await barWindow(dm, "Goblin").waitFor();
+        await sleep(400);
+        await topBar(dm).locator('[data-chip="dm"]').first().click();
+        await dm.locator('[data-chip-item="bringEveryone"]').click();
+        const toast = dm.locator("[data-toast]").filter({ hasText: "Players' maps moved" }).first();
+        await toast.waitFor();
+        await sleep(300);
+        await shots.take(dm, `fe-playermenu-8-${turn.toLowerCase()}`);
+        const clear = async (form: string) => {
+          const t = await boxOf(toast, "the toast");
+          for (const other of [barWindow(dm, "Goblin"), topBar(dm), ...(await dm.locator("[data-alert]").filter({ visible: true }).all())]) {
+            const o = await boxOf(other, "what it may cover");
+            assert.ok(t.r <= o.l || o.r <= t.l || t.b <= o.t || o.b <= t.t, `on the ${turn}'s turn the toast ${form} lies over ${JSON.stringify(o)}: ${JSON.stringify(t)}`);
+          }
+        };
+        await clear("as a row");
+        for (const name of ["Undo", /^Next/, /^Chat/]) assert.ok(await wholeInReach(topBar(dm).getByRole("button", { name }).first()), `${String(name)} takes no press on the ${turn}'s turn`);
+        await toast.click();
+        await sleep(300);
+        if ((await toast.count()) > 0) await clear("shown whole");
+      }
+      // The same card as Pat has it, with what Skip and Dismiss do.
+      for (const size of [DESK, PHONE, SMALL]) {
+        for (const scale of [1, 1.3]) {
+          const page = size === DESK ? desk : phone;
+          await patAt(page, size, scale);
+          const card = page.locator('[data-alert="deathSave"]').filter({ visible: true }).first();
+          await card.getByText("Skip passes it over for everyone. Dismiss only hides it on this device.", { exact: true }).waitFor();
+          assert.ok(await wholeInReach(card.getByRole("button", { name: "Roll", exact: true })), `Roll is not whole in sight at ${size.width}-${scale * 100}`);
+          assert.deepEqual(alignmentLines(await measureAlignment(card), `the death save card at ${size.width}-${scale * 100}`), []);
+          await shots.take(page, `fe-playermenu-8-card-${size.width}-${scale * 100}`);
+        }
+      }
+    } finally {
+      await ops.send({ t: "encounter.end" }).catch(() => undefined);
+      await ops.send({ t: "token.delete", tokenId: goblin });
+      await ops.send({ t: "actor.hp", target: { characterId: run.character }, change: { kind: "heal", amount: 24 } });
+      await dm.setViewportSize(DESK);
+      await dm.evaluate(() => localStorage.setItem("rvtt.uiScale", "1"));
+      await openRoom(dm);
+    }
   });
 
   test("fe-playermenu-9. no page logged an error", () => {

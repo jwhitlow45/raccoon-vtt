@@ -277,6 +277,12 @@ function bottomSheetTop(a: { mode: "none" | "bottom" | "side" | "full"; height: 
 /** Where the one row over the top bar's row starts below the safe top (ToastParts.tsx toastRow). */
 export const TOAST_ROW_TOP = theme.space(1);
 
+/** Where the newest toast's one row stands: over the top bar's row, its right end `right` px in from the map's right, or `beside` a token window, under the top bar. */
+export type ToastRowPlace = { right: number; beside?: { left: number; width: number } };
+
+/** The least width beside a token window that the one row reads in, its button included. A map wide enough for the window to dock leaves 268 px (canvas/barDock.ts DOCK_MIN_WIDTH). */
+const ROW_BESIDE_MIN = 240;
+
 /**
  * A token bar docked on the map's right, in its lane or against the free
  * area's right edge as barDock.ts windowCover reads it: its left and top, in
@@ -331,7 +337,9 @@ export function noticesBesideSheet(a: { width: number; sheet: number; safeLeft: 
  * `row` is where that row can show: its right end `right` px in from the
  * map's right, so it keeps left of a sideways sheet that took the visible
  * area's height over the bars (`tall`, Sheet.tsx) and of a docked token bar
- * standing over the top bar's row. Null where nothing shows it: a bottom
+ * standing over the top bar's row. With a token window open on a map that
+ * has room beside it, the row stands there instead (`beside`): over the top
+ * bar it would cover Undo and Next for as long as it shows (LP3-D15). Null where nothing shows it: a bottom
  * sheet the keyboard lifted over the row, what is open reaching over it,
  * or the very short sheet with the keyboard up, whose own place for the row (modalSlot.tsx) would push the
  * field being typed in out of view. Then every toast waits undrawn, its
@@ -356,9 +364,12 @@ export function phoneToastRoom(a: {
   bar: { left: number; top: number } | null;
   /** The top of an open token bar that the toasts would cross, or null. A resting strip's floor is its own (barDock.ts restFloor). */
   openBar: number | null;
+  /** That bar's left where it is a window, which the map goes on beside, or null for one across the map. */
+  openLeft?: number | null;
+  safeLeft?: number;
   /** The top of a roll request at a narrow screen's foot (barDock.ts `footTop`), or null. */
   rollCard: number | null;
-}): { floor: number | null; row: { right: number } | null } {
+}): { floor: number | null; row: ToastRowPlace | null } {
   const keyboardFloor = a.keyboard === null || a.controls === null || a.toolbar === null ? null : a.height - (a.controls - a.toolbar) - Math.max(a.toolbar, a.keyboard) - EDGE;
   const openTop = lowerFloor(a.openBar, a.rollCard);
   const floor = lowerFloor(lowerFloor(sheetToastFloor(a), keyboardFloor), openTop === null ? null : openTop - EDGE);
@@ -366,6 +377,9 @@ export function phoneToastRoom(a: {
   const rowFoot = a.safeTop + TOAST_ROW_TOP + TOAST_MIN;
   const sheetTop = bottomSheetTop(a);
   if (a.mode === "bottom" && (a.tall || (sheetTop !== null && sheetTop < rowFoot))) return { floor, row: null };
+  const besideFrom = (a.safeLeft ?? 0) + theme.space(3);
+  const besideWindow = (a.openLeft ?? 0) - EDGE - besideFrom;
+  if (a.mode === "none" && a.keyboard === null && a.rollCard === null && besideWindow >= ROW_BESIDE_MIN) return { floor, row: { right: 0, beside: { left: besideFrom, width: besideWindow } } };
   // A docked bar leaves the row the room beside it.
   const over = lowerFloor(a.rollCard, a.bar === null ? a.openBar : null);
   if (over !== null && over < rowFoot) return { floor, row: null };

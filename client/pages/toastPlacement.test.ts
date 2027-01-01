@@ -743,6 +743,18 @@ describe("phoneToastRoom: every sheet shape and none keep the toasts in view whi
     assert.deepEqual(room({ mode: "side", tall: true, keyboard: 166, bar: { left: 400, top: 8 } }).row, { right: 340 }, "the farther in of the bar and a risen sheet");
   });
 
+  test("beside an open token window the row stands on the map, and over the top bar only where that leaves it too little (LP3-D15)", () => {
+    // 1280 x 720 at 130%, the side panel open: a map 624 px wide with the window docked at 288.
+    const desk = { height: 553, mapWidth: 624, bar: { left: 288, top: 61 }, openBar: 61, openLeft: 288 };
+    assert.deepEqual(room(desk), { floor: 53, row: { right: 0, beside: { left: 12, width: 268 } } });
+    assert.deepEqual(room({ ...desk, safeLeft: 10 }).row, { right: 0, beside: { left: 22, width: 258 } }, "clear of a notch");
+    assert.deepEqual(room({ ...desk, openLeft: 260 }).row, { right: 0, beside: { left: 12, width: 240 } });
+    assert.deepEqual(room({ ...desk, openLeft: 259 }).row, { right: 0 }, "a pixel less is too little");
+    assert.deepEqual(room({ ...desk, openLeft: null }).row, { right: 0 }, "a bar across the map leaves no side");
+    // A sheet, the keyboard or a roll request has a place of its own for the row.
+    for (const patch of [{ mode: "side" as const }, { keyboard: 166 }, { rollCard: 200 }]) assert.equal(room({ ...desk, ...patch }).row?.beside, undefined, JSON.stringify(patch));
+  });
+
   // 320 x 568 at 130% is 246 x 437 in the chrome's own px, 390 x 844 at 200% is 195 x 422, 568 x 320 at 100% is itself.
   test("an open token bar and a roll request end the toasts' room 8 px above them, and one that reaches the row's place leaves the toasts waiting (LP94-NOTICE-1, TOAST-KEEPS-PLACE)", () => {
     const upright = { mode: "none" as const, height: 844, mapWidth: 390 };
