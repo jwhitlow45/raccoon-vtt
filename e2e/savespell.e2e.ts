@@ -624,9 +624,13 @@ describe("raccoon-vtt a player's save spell", { timeout: 600_000 }, () => {
     if (await done.isVisible()) await done.tap();
   });
 
-  test("ss-7c. with Select picked, Place its area on Fireball's block opens the Area tool with Fireball, and the area placed is Fireball's", async () => {
+  test("ss-7c. with Select picked, Place its area on Fireball's block opens the Area tool with Fireball, and the area placed is Thorn's Fireball, though Pat's last area started from Bree", async () => {
     await pickTool(pat, "Select");
     await dismissToasts(pat);
+    await tapCell(pat, BOUNDS, run.bree);
+    await pat.getByRole("dialog", { name: "Bree actions" }).waitFor();
+    await pickTool(pat, "Area");
+    await pickTool(pat, "Select");
     await tapCell(pat, BOUNDS, run.thorn);
     await pat.getByRole("dialog", { name: "Thorn actions" }).waitFor();
     const dice = await openDice(pat);

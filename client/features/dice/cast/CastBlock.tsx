@@ -376,7 +376,8 @@ function CastBlockView(props: Parameters<typeof RowCast>[0] & { spec: CastBlock 
     const scene = view.scenes[sceneId];
     if (!scene) return;
     const areaEnv = { actions, view, labels, scene, role: you.role, youId: you.memberId, area };
-    const from = resolvedChoice(areaEnv) ?? caster?.id ?? null;
+    // The spell is this creature's, whoever the last area started from.
+    const from = caster?.id ?? resolvedChoice(areaEnv);
     openAreaWith(areaEnv, ui, presetDraft(preset, startDraft(areaEnv, from), from ?? undefined));
     // The tool's bar shows only with no sheet open on a phone. The block stays, in the option store.
     ui.closeSheets();
