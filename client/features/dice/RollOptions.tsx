@@ -499,10 +499,11 @@ function CardBody(props: Shown) {
   const numbers = rolls.numbers;
   const init = rolls.initBonus;
   const dying = actor?.life === "dying";
-  // A reminder shows under the roll it bears on, said once: what a death save's says, Initiative's line leaves out.
+  // A reminder shows under the roll it bears on, said once: what a death save's says, Initiative's line leaves out. The Attack beside Initiative, of a creature without numbers, shares its line.
   const deathNotes = dying ? presetNotes([presetFor(dice, ctx.creature, { kind: "deathSave" }, { rolls })]) : [];
   const initNotes = presetNotes([presetFor(dice, ctx.creature, { kind: "initiative" }, { rolls })]).filter((note) => !deathNotes.includes(note));
-  const initReminder = initNotes.length > 0 ? <Help>{joinSentences(initNotes)}</Help> : null;
+  const attackNotes = numbers ? [] : presetNotes([presetFor(dice, ctx.creature, { kind: "attack" }, { rolls })]).filter((note) => !deathNotes.includes(note) && !initNotes.includes(note));
+  const cardReminder = initNotes.length + attackNotes.length > 0 ? <Help>{joinSentences([...initNotes, ...attackNotes])}</Help> : null;
   return (
     <>
       {ctx.blocked ? <Note tone="info">{ctx.blocked}</Note> : null}
@@ -525,7 +526,7 @@ function CardBody(props: Shown) {
           </div>
         </div>
       )}
-      {initReminder}
+      {cardReminder}
     </>
   );
 }
@@ -908,8 +909,8 @@ function D20Cell(props: { ctx: Ctx; test: D20Test; bonus: number; asks?: BonusAs
   const label = props.label ?? testLabel(test);
   const words = presetWords(preset);
   const how = route.kind === "answer" ? "answers the DM's request" : route.kind === "ask" ? "asks the player" : "";
-  // What bears on every attack of its group, a condition's, its group's line says, so the button shows only what its own weapon brings, as strong wind's Disadvantage on a bow.
-  const said = test.kind === "attack" ? presetTag(presetOf(test.spell ? { kind: "attack", spell: true } : { kind: "attack" })).split(" ") : (props.common ?? []);
+  // What bears on every attack of its group, a condition's, its group's line says, so the button shows only what its own weapon brings, as strong wind's Disadvantage on a bow. A typed attack stands in no group, and shows it all.
+  const said = test.kind === "attack" && !asks ? presetTag(presetOf(test.spell ? { kind: "attack", spell: true } : { kind: "attack" })).split(" ") : (props.common ?? []);
   const own = presetTag(preset)
     .split(" ")
     .filter((part) => part && !said.includes(part));

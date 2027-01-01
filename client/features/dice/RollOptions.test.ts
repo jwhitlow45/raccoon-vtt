@@ -9,7 +9,7 @@ import type { ClientOp } from "#shared/protocol.ts";
 import { projectState } from "#shared/project.ts";
 import { ABILITY_KEYS, SKILL_KEYS } from "#shared/model.ts";
 import { SKILLS } from "#shared/rules/skills.ts";
-import { DM, P1, actor, character, customMonster, entry, room, token } from "#shared/testutil.ts";
+import { DM, P1, actor, character, customMonster, effect, entry, room, token } from "#shared/testutil.ts";
 import { creatureRolls, type DiceView } from "./creature.ts";
 import { DICE_FOLD_KEYS, diceFoldsSlot } from "./diceFolds.ts";
 import { cutLabel } from "./options.ts";
@@ -583,10 +583,10 @@ test("actual single-creature rolls register menus without changing proficiency n
 
 describe("a creature whose numbers this viewer lacks (docs/design/design-v1-roll-options.md, As built)", () => {
   /** Pat holds Bree's token and not Bree, whose Initiative and stat block only the DM and its players read. */
-  function lent(bonus: Record<string, string> = {}): string {
+  function lent(bonus: Record<string, string> = {}, effects: Effect[] = []): string {
     const state = room({ characters: { bree: character("bree", { name: "Bree", ownerIds: ["p2"], level: 5 }) } });
     state.characters.bree!.stats = THORN;
-    state.characters.bree!.actor = { ...state.characters.bree!.actor, initBonus: 9 };
+    state.characters.bree!.actor = { ...state.characters.bree!.actor, initBonus: 9, effects };
     state.tokens.bt = token("bt", { kind: "pc", name: "Bree", ownerIds: ["p1"], actor: { ref: "bree" } });
     const view = projectState(state, P1, { sceneId: "s1" }) as unknown as RoomState;
     const dice: DiceView = { you: P1, view, sceneId: "s1", srd: { monsters: null, rolls: null } };
@@ -623,6 +623,14 @@ describe("a creature whose numbers this viewer lacks (docs/design/design-v1-roll
     assert.doesNotMatch(html, />[^<]*[+−-]\d[^<]*</, "nor in any words");
     assert.match(html, /Bree&#x27;s numbers are for the DM and its own players\. (Tap|Click) a roll to type its bonus\./);
     assert.match(html, /<button[^>]*aria-disabled="true"[^>]*>(?:(?!<\/button>).)*Clear the bonuses/, "nothing to clear yet");
+  });
+
+  test("Attack shows a condition's Disadvantage as Initiative and the checks do, and what it reminds of stands under them (LP3-E2)", () => {
+    const poisoned = lent({}, [effect("fx1", { key: "poisoned" })]);
+    for (const words of ["Initiative d20", "Attack d20", "DEX d20"]) assert.match(poisoned, new RegExp(`>${words}</span> <span[^>]*>Dis<`), words);
+    const grappled = lent({}, [effect("fx1", { key: "grappled" })]);
+    const card = grappled.slice(0, grappled.indexOf("Saves and checks")).replace(/<[^>]*>/g, "|");
+    assert.match(card, /\|Grappled: [^|]+\|/);
   });
 
   test("a bonus typed for one roll shows on that roll alone, and can be cleared", () => {
