@@ -753,26 +753,20 @@ export function routePoints(chunks: BuildState["buildChunks"], token: Walker, ro
 }
 
 /**
- * What stops a walked route (6.1): each piece's leg test from its walker
- * where the piece starts (`routeWalkers`), squeezed only on its first. The
- * server's check of a routed move (permissions.ts `routeCheck`) and the
- * client's, of a route it built before it sends it, are this one rule, so
- * the client never sends a route the server refuses (review MV-O-24).
- * `legBlocker` is the leg test: the core's hook on the server
- * (ruleHooks.ts), the rule itself on the client.
- */
-export function routeBlocker<T extends Walker>(state: BuildState, token: T, route: readonly RoutePiece[], landing: number, legBlocker?: (state: BuildState, token: T, to: RoutePoint) => Blocker | null): Blocker | null {
-  return routeStop(state, token, route, landing, legBlocker)?.blocker ?? null;
-}
-
-/**
- * `routeBlocker`, with the piece it stops at. The straight walk's own route
- * (`alongStraightLeg`) stands where its straight leg steps, so the leg test
- * of that whole leg judges it, as it judges the plain move: a piece alone,
- * from a stand on the way, can meet ground the whole leg passes beside,
- * and the walk would then lose what it walks over (review MV-PLAIN-1).
- * Never for a walk off a holder, whose pieces past it read the ground's
- * rule (review AT-ASTRA-16).
+ * What stops a walked route (6.1), and the piece it stops at: each piece's
+ * leg test from its walker where the piece starts (`routeWalkers`),
+ * squeezed only on its first. The server's check of a routed move
+ * (permissions.ts `routeCheck`) and the client's, of a route it built
+ * before it sends it, are this one rule, so the client never sends a route
+ * the server refuses (review MV-O-24). `legBlocker` is the leg test: the
+ * core's hook on the server (ruleHooks.ts), the rule itself on the client.
+ *
+ * The straight walk's own route (`alongStraightLeg`) stands where its
+ * straight leg steps, so the leg test of that whole leg judges it, as it
+ * judges the plain move: a piece alone, from a stand on the way, can meet
+ * ground the whole leg passes beside, and the walk would then lose what it
+ * walks over (review MV-PLAIN-1). Never for a walk off a holder, whose
+ * pieces past it read the ground's rule (review AT-ASTRA-16).
  */
 export function routeStop<T extends Walker>(state: BuildState, token: T, route: readonly RoutePiece[], landing: number, legBlocker: (state: BuildState, token: T, to: RoutePoint) => Blocker | null = (s, t, to) => legStop(s, t, to)?.blocker ?? null): { piece: number; blocker: Blocker } | null {
   const walkers = routeWalkers(state.buildChunks, token, route, landing);

@@ -514,7 +514,7 @@ describe("a lone drop walks its route (docs/design/design-v1-movement.md 3.1)", 
     const target = routeTarget(seenRoom(view), hero, raw);
     // A route through the wall: the server refuses it, and it has no lattice steps that pass.
     const pieces: RoutePiece[] = [[4, 2, 0, 0], [9, 2, 0, 0]];
-    const answer = { kind: "route" as const, route: { pieces, points: routePoints(view.buildChunks, ownWalk(hero), pieces, 0), endsBlocked: false } };
+    const answer = { kind: "route" as const, route: { pieces, points: routePoints(view.buildChunks, ownWalk(hero), pieces, 0) } };
     assert.equal(goesStraight(seenRoom(view), hero, target, answer, 5), true);
     const plan = planWalk(seenRoom(view), hero, raw, "walk", answer, 5, (to) => keyStep(w, to));
     const held = planLands(planOne(seenRoom(view), hero, raw, "walk"), hero);
@@ -673,7 +673,7 @@ describe("a lone drop walks its route (docs/design/design-v1-movement.md 3.1)", 
     // The drag's label for the cut walk reads what its move records (review ASTRA-18).
     const turn = onTurn({ ...state, tokens: { ogre } }, "ogre");
     const target = routeTarget(seenRoom(turn), ogre, { x: 9.5, y: 15.5 });
-    const answer = { kind: "route" as const, route: { pieces: long, points: routePoints(turn.buildChunks, ownWalk(ogre), long, 0), endsBlocked: false } };
+    const answer = { kind: "route" as const, route: { pieces: long, points: routePoints(turn.buildChunks, ownWalk(ogre), long, 0) } };
     const preview = walkPreview({ labels: new Map(), view: seenRoom(turn, "dm"), token: turn.tokens.ogre!, target, answer, held: null, world: publicWorld(turn, ownWalk(ogre), { role: "dm" }), role: "dm" });
     assert.deepEqual([preview.cut, preview.read.dragFt], [true, recordedCost(turn, moveOpsOf(onGrid.moves)[0]!, "ogre", DM)]);
     // The 64th ends at y 13, half a square off it: the cut steps back to the 63rd.

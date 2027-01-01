@@ -49,7 +49,7 @@ export type ResourceItem = {
 };
 
 /** A linked resource whose count spent differs in D&D Beyond (4.3): an Also set line, unticked. */
-export type SpentItem = { type: "spent"; id: string; resourceId: string; theirs: number; now: number };
+export type SpentItem = { type: "spent"; id: string; theirs: number; now: number };
 
 type Entry = { k: string; h: string };
 
@@ -310,7 +310,7 @@ export function planResources(input: ResourcePlanInput): ResourcePlan {
   for (const slot of slots) {
     const used = slot.read?.resource.used;
     if (!slot.read || used === undefined || used === slot.resource.used || slot.item?.case === "remove" || slot.item?.case === "goneThere") continue;
-    slot.spent = { type: "spent", id: `spent:${slot.read.k}`, resourceId: slot.resource.id, theirs: used, now: slot.resource.used };
+    slot.spent = { type: "spent", id: `spent:${slot.read.k}`, theirs: used, now: slot.resource.used };
     spent.push(slot.spent);
   }
   return { read: true, slots, extra, old, added, base, spent };

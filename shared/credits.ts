@@ -168,7 +168,6 @@ export const GAME_ICON_CHANGES = "Black background square removed, fill set to c
 export const TOKEN_ICONS: {
   heading: string;
   site: string;
-  repository: string;
   commit: string;
   /** The generated list of every file, as a repository path. */
   index: string;
@@ -180,7 +179,6 @@ export const TOKEN_ICONS: {
 } = {
   heading: "Token icons",
   site: "https://game-icons.net",
-  repository: "https://github.com/game-icons/icons",
   commit: GAME_ICONS_COMMIT,
   index: `public${GAME_ICONS_DIR}/index.json`,
   total: GAME_ICONS_TOTAL,

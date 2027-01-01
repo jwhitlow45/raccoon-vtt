@@ -1,4 +1,4 @@
-import type { AssetImage, IconImage, ImageRef, ModelRef } from "./model.ts";
+import type { AssetImage, ImageRef, ModelRef } from "./model.ts";
 
 /**
  * Reading an image either way (docs/design/design-v1-dm-tools.md 3.12): an upload
@@ -14,10 +14,6 @@ import type { AssetImage, IconImage, ImageRef, ModelRef } from "./model.ts";
  */
 
 export { ICON_KEY_RE } from "#core/rules/imageBounds.ts";
-
-export function isIconImage(image: ImageRef): image is IconImage {
-  return "icon" in image;
-}
 
 export function isAssetImage(image: ImageRef): image is AssetImage {
   return "assetId" in image;

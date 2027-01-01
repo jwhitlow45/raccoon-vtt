@@ -18,7 +18,7 @@ describe("the picture of a drag's walk", () => {
     const view = world({ blockMovement: false });
     const token = thorn({ x: 0, y: 0 });
     const zigzag = Array.from({ length: 70 }, (_, i): RoutePiece => [i % 2 === 0 ? 1 : 0, i + 1, 0, 0]);
-    const preview = walkPreview({ labels: new Map(), view: seenRoom(view), token, target: { x: 1, y: 70 }, answer: { kind: "route", route: { pieces: zigzag, points: [], endsBlocked: false } }, held: null, world: null, role: "player" });
+    const preview = walkPreview({ labels: new Map(), view: seenRoom(view), token, target: { x: 1, y: 70 }, answer: { kind: "route", route: { pieces: zigzag, points: [] } }, held: null, world: null, role: "player" });
     assert.deepEqual(preview.to, { x: zigzag[63]![0], y: zigzag[63]![1] });
     assert.equal(preview.corners.length, 63, "one corner short of the 64 pieces, 126 numbers in a frame");
     // Each piece of the zigzag is one square down and one across: 5 ft under every diagonal 5 ft.
@@ -27,7 +27,7 @@ describe("the picture of a drag's walk", () => {
     assert.equal(preview.cut, true);
     const frame = frameFields(preview);
     assert.deepEqual([frame.x, frame.y, frame.path!.length, frame.ft], [zigzag[63]![0], zigzag[63]![1], 126, 320]);
-    const whole = walkPreview({ labels: new Map(), view: seenRoom(view), token, target: { x: 1, y: 5 }, answer: { kind: "route", route: { pieces: zigzag.slice(0, 5), points: [], endsBlocked: false } }, held: null, world: null, role: "player" });
+    const whole = walkPreview({ labels: new Map(), view: seenRoom(view), token, target: { x: 1, y: 5 }, answer: { kind: "route", route: { pieces: zigzag.slice(0, 5), points: [] } }, held: null, world: null, role: "player" });
     assert.deepEqual([whole.cut, frameFields(whole).x], [false, undefined], "a walk not cut leaves the frame at the token");
   });
 
@@ -36,7 +36,7 @@ describe("the picture of a drag's walk", () => {
     view.scenes.s1 = { ...view.scenes.s1!, bounds: { w: 120, h: 120 } };
     const token = thorn({ x: 0, y: 0 });
     const target = { x: 1, y: 0 };
-    const route = (pieces: RoutePiece[]) => ({ kind: "route" as const, route: { pieces, points: [], endsBlocked: false } });
+    const route = (pieces: RoutePiece[]) => ({ kind: "route" as const, route: { pieces, points: [] } });
     // Out a hundred squares, across and back: four pieces, 399 squares of reach.
     const far: RoutePiece[] = [[0, 100, 0, 0], [100, 100, 0, 0], [100, 0, 0, 0], [1, 0, 0, 0]];
     const long = walkPreview({ labels: new Map(), view: seenRoom(view), token, target, answer: route(far), held: null, world: null, role: "player" });
@@ -107,7 +107,7 @@ describe("a drag off a ride reads what the reducer stores (docs/design/design-v1
   function both(room: RoomState, target: { x: number; y: number }, pieces?: RoutePiece[]): [number, number] {
     const state = dropView(room, "dm");
     const bree = state.tokens.bree!;
-    const answer = pieces ? { kind: "route" as const, route: { pieces, points: [], endsBlocked: false } } : { kind: "open" as const };
+    const answer = pieces ? { kind: "route" as const, route: { pieces, points: [] } } : { kind: "open" as const };
     const preview = walkPreview({ labels: new Map(), view: state, token: bree, target, answer, held: null, world: publicWorld(state, ownWalk(bree), { role: "dm" }), role: "dm" });
     const plan = planWalk(state, bree, target, "free", pieces ? { kind: "route", route: { pieces } } : { kind: "open" }, state.meta.settings.feetPerCell);
     const [move] = moveOpsOf(plan.moves);

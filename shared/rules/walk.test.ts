@@ -306,7 +306,8 @@ describe("walking around walls (docs/design/design-v1-movement.md 4.4, 5)", () =
     // Around a wall into the pit, the walk ends there.
     const walled = world({ cells, edges: line("w", 5, 0, 12) });
     const into = routeOf(input(walled, tok(walled, { x: 2, y: 5 })), { x: 6, y: 5 });
-    assert.ok(into.endsBlocked);
+    const end = into.points[into.points.length - 1]!;
+    assert.deepEqual([end.x, end.y], [6, 5]);
   });
 
   test("around a hostile Medium creature, through an ally, a Tiny or an Unconscious one", () => {

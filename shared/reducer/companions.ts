@@ -22,7 +22,6 @@ export const COMPANION_OWNERS = "a companion is played by whoever plays its char
 export const NO_NUMBER = "a companion has no number";
 export const NO_OWN_TURN = "an effect takes no turn of its own";
 export const NOT_SHARED = "it does not act on its character's turn";
-export const ON_ITS_TURN = "it acts on its character's turn";
 export const ON_ITS_TURN_NOW = "a companion in it now acts on its character's turn";
 export const BLOCK_OF_ITS_CHARACTER = "a stat block belongs to its character's companions";
 export const ONE_LINK = "an actor links one stat block";

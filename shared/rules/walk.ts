@@ -91,8 +91,6 @@ export type WalkRoute = {
   pieces: RoutePiece[];
   /** The start, then each piece's end. Elevations are the ground for a walker and the start's height for any other: the caller sets the landing's. */
   points: RoutePoint[];
-  /** Whether the walk ends in the space of a creature the mover could not have passed, or in a pit. */
-  endsBlocked: boolean;
 };
 
 /** The search's cap (5.2): settled states, never a time, so every device finds the same route or none. */
@@ -1566,8 +1564,7 @@ export class PieceBuilder {
   /** Builds until done, the route, or until `late` says the slice is over, null, to go on when asked again. */
   run(late: (units?: number) => boolean): WalkRoute | null {
     if (this.#taut ? !this.#pullTaut(late) : !this.#grid(late)) return null;
-    const last = this.#points[this.#points.length - 1]!;
-    return { pieces: this.#pieces, points: this.#points, endsBlocked: this.#worldAt(this.#steps.nodes.length - 1).endOnly(last.x, last.y, last.elevation) };
+    return { pieces: this.#pieces, points: this.#points };
   }
 
   /** The world the walk from step `k` is judged in: a straight leg from a step before the walk clears its holder is that walk's to its end. */
@@ -1848,13 +1845,6 @@ export class LegCheck {
     if (!this.#wantRoute) this.#route = null;
     return true;
   }
-}
-
-/** The straight leg to `to` as a route, checked whole (`LegCheck`). An arrow key's press is one square, so it is a few steps. */
-export function stepRoute(world: WalkWorld, to: Point): WalkRoute | null {
-  const check = new LegCheck(world, to, true);
-  check.run(() => false);
-  return check.route;
 }
 
 function less(c1: number, k1: number, l1: number, c2: number, k2: number, l2: number): boolean {

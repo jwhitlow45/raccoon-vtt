@@ -96,8 +96,6 @@ export type ParsedKey =
   | { kind: "numbering" }
   | { kind: "meta" };
 
-export type EntityKind = ParsedKey["kind"];
-
 export const keys = {
   token: (id: string): EntityKey => `token:${id}`,
   scene: (id: string): EntityKey => `scene:${id}`,

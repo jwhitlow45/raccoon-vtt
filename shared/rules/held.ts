@@ -47,7 +47,6 @@ export type Ground = {
   readonly remembers: boolean;
   /** The sight holder whose own layer counts, or null for the shared class. */
   readonly holder: string | null;
-  subHeld(sx: number, sy: number): boolean;
   subLive(sx: number, sy: number): boolean;
   /** A square cell, by its coordinates. Each answers false outside the scene. */
   held(x: number, y: number): boolean;
@@ -65,7 +64,6 @@ export type Ground = {
    */
   cellsKey(layer: "held" | "live" | "own", tx: number, ty: number): string;
   /** Any square cell of a range, as labels and stamps are judged on every grid. */
-  rangeHeld(r: CellRange): boolean;
   rangeLive(r: CellRange): boolean;
   rangeOwn(r: CellRange): boolean;
 };
@@ -400,7 +398,6 @@ function makeGround(scene: Scene, holder: string | null, heldLayer: Layer, liveL
     fogged,
     remembers: fogged && scene.vision?.on === true,
     holder,
-    subHeld,
     subLive: (sx, sy) => subLiveOnly(sx, sy) && (!liveInsideHeld || subHeld(sx, sy)),
     held,
     live,
@@ -409,7 +406,6 @@ function makeGround(scene: Scene, holder: string | null, heldLayer: Layer, liveL
     keyLive: (key) => keyLiveOnly(key) && (!liveInsideHeld || keyHeld(key)),
     keyOwn: holder === null ? () => false : byKey(ownLayer, false),
     cellsKey,
-    rangeHeld: range(held),
     rangeLive: range(live),
     rangeOwn: holder === null ? () => false : range(own),
   };

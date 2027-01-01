@@ -3499,7 +3499,6 @@ export function onPlayerUndoStack(op: Op): boolean {
 
 export type ActorTarget = z.infer<typeof actorTarget>;
 export type DiceRollInput = z.infer<typeof diceRollInput>;
-export type DiceResultInput = z.infer<typeof diceResult>;
 export type DurationInput = z.infer<typeof durationInput>;
 /** A duration counted in a creature's turns, every mode but a time span. */
 export type TurnDurationInput = Exclude<DurationInput, { mode: "span" }>;
@@ -3507,14 +3506,11 @@ export type EffectInput = z.infer<typeof effectInput>;
 export type ActorPatch = z.infer<typeof actorPatch>;
 export type TokenInput = z.infer<typeof tokenInput>;
 export type TokenPatch = z.infer<typeof tokenPatch>;
-/** A companion link as ops send it: `{ of, turn }` alone. */
-export type CompanionLink = z.infer<typeof companion>;
 export type CharacterInput = z.infer<typeof characterInput>;
 export type CharacterPatch = z.infer<typeof characterPatch>;
 export type PcStatsPatch = z.infer<typeof pcStatsPatch>;
 export type DdbSyncPatch = z.infer<typeof ddbSyncPatch>;
 export type CharacterExpect = z.infer<typeof characterExpect>;
-export type MonsterInput = z.infer<typeof monsterInput>;
 export type MonsterPatch = z.infer<typeof monsterPatch>;
 export type CompanionBlockInput = z.infer<typeof companionBlockInput>;
 export type SavedEncounterInput = z.infer<typeof savedEncounterInput>;
@@ -3523,32 +3519,23 @@ export type TemplateInput = z.infer<typeof templateInput>;
 export type TemplatePatch = z.infer<typeof templatePatch>;
 export type DrawingInput = z.infer<typeof drawingInput>;
 export type EntryInput = z.infer<typeof entryInput>;
-export type EntryPatch = z.infer<typeof entryPatch>;
 export type RestoreEntry = z.infer<typeof restoreEntry>;
-export type FogOpInput = z.infer<typeof fogOp>;
 export type HpChange = z.infer<typeof hpChange>;
 export type FreeWallInput = z.infer<typeof freeWall>;
 export type StampInput = z.infer<typeof stampInput>;
 export type LightInput = z.infer<typeof lightInput>;
 export type MapPhaseInput = z.infer<typeof mapPhase>;
-export type MapVideoInput = z.infer<typeof mapVideo>;
 export type DoorRef = z.infer<typeof doorRef>;
-export type JournalPageInput = z.infer<typeof journalPageInput>;
-export type JournalPatch = z.infer<typeof journalPatch>;
 export type JournalBlockInput = z.infer<typeof journalBlockInput>;
 export type PinInput = z.infer<typeof pinInput>;
 export type RollRequestInput = z.infer<typeof rollRequestInput>;
 export type CastInput = z.infer<typeof castInput>;
 export type TrapInput = z.infer<typeof trapInput>;
 export type TrapPatch = z.infer<typeof trapPatch>;
-export type TrapRigPatch = z.infer<typeof trapRigPatch>;
 export type TokenGroupPatch = z.infer<typeof tokenGroupPatch>;
-export type HandoutInput = z.infer<typeof handoutInput>;
-export type HandoutDocInput = z.infer<typeof handoutDocInput>;
 
 export const actorTargetSchema = actorTarget;
 export const fogOpSchema = fogOp;
-export const effectInputSchema = effectInput;
 /** A save-ends occurrence as an effect holds it, for a saved step's record of the ones a Next opened (server/rooms/stateSchema.ts). */
 export const effectDueSchema = effectDue;
 export const effectIdSchema = effectId;
@@ -3663,8 +3650,6 @@ export const trapSchemas = { plainId, trapName, trapZone, trapRigInput, trapDue,
 export const fallSchemas = { fallId, fallCard, fallsMost: LIMITS.fallsPerRoom };
 /** A handout's pages and audience, so the stored-state schema checks imports by the same bounds (docs/design/design-v1-pdf-handouts.md 3.3). */
 export const handoutSchemas = { handoutPage, handoutPages, handoutTo };
-/** A document as its create op carries it, for the upload job to check its save before it sends it. */
-export const handoutDocInputSchema = handoutDocInput;
 
 // Ephemeral events (design 7.6). Never stored, forwarded per scene.
 
@@ -4851,12 +4836,6 @@ export function newIdsOf(op: Op): NewIds {
   const keys = paths === "none" || !paths.keys ? [] : eachAtOnce(paths.keys(op as never));
   const nested = paths === "none" || !paths.nested ? [] : eachAtOnce(paths.nested(op as never));
   return { minted, recorded, keys, nested };
-}
-
-/** Every id in `newIdsOf(op)`, each once. */
-export function newIdList(op: Op): string[] {
-  const n = newIdsOf(op);
-  return [...new Set([...n.minted, ...n.recorded, ...n.keys.map((k) => k.id), ...n.nested.map((k) => k.id)])];
 }
 
 /**

@@ -36,7 +36,7 @@ function reach(viewer: Viewer, over: Partial<DragReach> = {}): DragReach {
 /** A straight drag of `id` to `to`, as the board's picture reads it. */
 function drag(state: RoomState, id: string, to: { x: number; y: number }, r: DragReach | null, role: "dm" | "player" = r?.viewer.role ?? "dm", pieces?: RoutePiece[]) {
   const view = dropView(state, role);
-  const answer = pieces ? { kind: "route" as const, route: { pieces, points: [], endsBlocked: false } } : { kind: "none" as const, capped: false };
+  const answer = pieces ? { kind: "route" as const, route: { pieces, points: [] } } : { kind: "none" as const, capped: false };
   return walkPreview({ labels: new Map(), view, token: view.tokens[id]!, target: to, answer, held: null, world: null, role, reach: r });
 }
 

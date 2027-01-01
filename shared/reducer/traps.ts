@@ -658,9 +658,3 @@ function compareIds(a: string, b: string): number {
   const [bs, bi] = b.split(":");
   return Number(as) - Number(bs) || Number(ai ?? 0) - Number(bi ?? 0);
 }
-
-/** A token by id when it is a creature on the trap's scene, for the lists a springing keeps. */
-export function onScene(tx: Tx, trap: Trap, id: string): Token | undefined {
-  const token = ownEntry(tx.state.tokens, id);
-  return token && token.sceneId === trap.sceneId ? token : undefined;
-}

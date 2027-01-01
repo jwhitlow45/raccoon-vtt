@@ -90,25 +90,9 @@ export function inRects(rects: readonly CellRect[], x: number, y: number): boole
   return rects.some((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
 }
 
-/** How many cells the rectangles cover, a cell two rectangles share counted once. */
-export function rectCellCount(rects: readonly CellRect[]): number {
-  const seen = new Set<string>();
-  for (const r of rects) for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) seen.add(`${x},${y}`);
-  return seen.size;
-}
-
 /** A door's key, the same for the two ways an op and a trap name it. */
 export function doorKey(ref: TrapDoorRef): string {
   return "edge" in ref ? `e:${ref.edge}` : `w:${ref.cx},${ref.cy}:${ref.id}`;
-}
-
-export function sameDoor(a: TrapDoorRef, b: TrapDoorRef): boolean {
-  return doorKey(a) === doorKey(b);
-}
-
-/** A wire's length in cells. */
-export function wireLength(wire: { a: readonly [number, number]; b: readonly [number, number] }): number {
-  return Math.sqrt((wire.b[0] - wire.a[0]) ** 2 + (wire.b[1] - wire.a[1]) ** 2);
 }
 
 /**

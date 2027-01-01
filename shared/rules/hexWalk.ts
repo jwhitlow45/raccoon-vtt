@@ -1012,7 +1012,7 @@ export class HexWalkSearch {
     const extras = states.map((s) => this.#extra[s]!);
     const on = states.map((s) => this.#pre[s] === 1);
     const { pieces, points } = this.world.piecesOf(nodes, via, extras, (units = 1) => budget.charge(units), on);
-    return { pieces, points, endsBlocked: this.world.endOnly(this.world.standOf(this.#node[end]!)) };
+    return { pieces, points };
   }
 
   /** The whole walk to `to`, searched to the end with no slices, or null when none reaches it. */
@@ -1131,7 +1131,7 @@ export class HexLegCheck {
     const last = pieces[pieces.length - 1]!;
     pieces[pieces.length - 1] = [to.x, to.y, last[2], last[3]];
     points[points.length - 1] = { x: to.x, y: to.y, elevation: points[points.length - 1]!.elevation };
-    this.#route = { pieces, points, endsBlocked: world.endOnly(leg.to) };
+    this.#route = { pieces, points };
     return true;
   }
 }
@@ -1162,13 +1162,6 @@ export function routeLegCheck(world: RouteWorld, to: Point, route = false): Rout
 /** The units a world's build charges (walk.ts worldUnits): on hexes its index of reference hexes. */
 export function routeWorldUnits(world: RouteWorld): number {
   return world instanceof HexWalkWorld ? Math.ceil((world.cols * world.rows) / 400) : worldUnits(world);
-}
-
-/** The straight leg to `to` as a route, checked whole, on either grid (walk.ts stepRoute). */
-export function routeStep(world: RouteWorld, to: Point): WalkRoute | null {
-  const check = routeLegCheck(world, to, true);
-  check.run(() => false);
-  return check.route;
 }
 
 /** The whole answer for one spot on either grid (walk.ts findRoute): null when the plain straight leg is the route, else the route, or "none". */

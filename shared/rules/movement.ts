@@ -1428,14 +1428,6 @@ export type HexStand = { size: SizeCategory; ref: Hex; squeezed: boolean };
 /** The walkers a walk carries past its first stop (`walkOn`), whose squeeze on hexes is where they stand rather than a flag. */
 const onward = new WeakSet<object>();
 
-/** The scene's grid when it is hexes, else null. */
-export function hexGridOf(state: BuildState, token: Pick<Token, "sceneId">): HexGrid | null {
-  const scene = ownEntry(state.scenes, token.sceneId);
-  if (!scene) return null;
-  const g = sceneGrid(scene);
-  return isHex(g) ? g : null;
-}
-
 /** The stand at stored position `at`, squeezed when asked and the creature can squeeze. */
 export function hexStandAt(g: HexGrid, token: PlacedToken, at: Point, squeezed: boolean): HexStand {
   const full = sizeCategory(token);
