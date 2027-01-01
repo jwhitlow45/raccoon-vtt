@@ -10,7 +10,8 @@ import { holdsThreat } from "./spacedDice.ts";
  * beside a word. A wrong total looks right, so each of them has one fate.
  * It counts, it is a remark that adds nothing, or nobody can tell and the
  * text is refused. All others are as the reader has them, and so is every
- * text without brackets, a mode or a minus.
+ * text without brackets, a mode or a minus, which leaves here unread
+ * (corrected).
  */
 type Fate = "counts" | "remark" | "unclear" | "as read";
 
@@ -253,12 +254,6 @@ export function corrected(text: string, hide: (words: string) => string, read: (
     return undefined;
   };
 
-  // What the reader counts of the amounts in brackets, and what it has without them.
-  const before = read(text);
-  const termsOfAll = (rolls: Read = []) => rolls.flatMap(({ terms }) => terms);
-  const outside = termsOfAll(read(text.replace(PAIRS, (pair) => pair[0] + hide(pair.slice(1, -1)) + pair.at(-1))));
-  const asRead = without(termsOfAll(before), outside);
-
   function readRow(row: readonly (List & { at: number; end: number })[]): void {
     const [from, to] = [row[0]!.at, row.at(-1)!.end];
     copy(from);
@@ -335,6 +330,15 @@ export function corrected(text: string, hide: (words: string) => string, read: (
     return amounts.length > 0 ? [{ at, end: at + pair.length, aside: pair.startsWith("("), mode: withoutModes(inside) !== inside, amounts }] : [];
   });
   const pieces = [...[...marked.matchAll(BESIDE_MODE)].map(beside(besideMode)), ...[...words.matchAll(MINUS)].map(beside(minus))];
+  // A text with none of them is the reader's alone, and is not read twice.
+  if (pairs.length + pieces.length === 0) return undefined;
+
+  // What the reader counts of the amounts in brackets, and what it has without them.
+  const before = read(text);
+  const termsOfAll = (rolls: Read = []) => rolls.flatMap(({ terms }) => terms);
+  const outside = termsOfAll(read(text.replace(PAIRS, (pair) => pair[0] + hide(pair.slice(1, -1)) + pair.at(-1))));
+  const asRead = without(termsOfAll(before), outside);
+
   while (pairs.length > 0) {
     const next = pairs.findIndex(({ at }, i) => i > 0 && has(`\\d|${ANY_SIGN}`).test(marked.slice(pairs[i - 1]!.end, at)));
     const row = pairs.splice(0, next < 0 ? pairs.length : next);

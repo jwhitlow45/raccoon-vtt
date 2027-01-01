@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { corrected } from "./amounts.ts";
 import { typedRolls as frozenRolls } from "./frozenReader.testing.ts";
 import { readingOf, typedRolls, type TypedRolls } from "./logic.ts";
 
@@ -137,6 +138,10 @@ test("the name stays as it was typed, and a damage keeps its type", () => {
 });
 
 describe("what the reader had right stays as it was", () => {
+  test("a text with no amount in brackets, beside a mode or behind a minus is not read a second time", () => {
+    for (const text of ["1d20+5 Stealth", "1d20 + 3 DEX + 2 PB", "2d6 + 3 slashing + 1d4 cold", "1d20+5 vs AC 15", "1d20+5 Stealth - 2 goblins", "1d20+5 save vs 8d6 fire", "4d6 drop lowest", "1d20+5 Dex save (half cover)", "1d20+5 adv"]) assert.equal(corrected(text, String, () => assert.fail(`read: ${text}`)), undefined, text);
+  });
+
   test("numbers that belong to something else", () => {
     keeps(["1d20+5 Insight vs Deception +3", "1d20+4 Athletics vs Goblin +1", "1d6 Ray of Frost, -10 ft speed", "1d8+3 warhammer, push -10 ft", "1d20+5 attack, -2 AC until next turn", "1d20+5 Stealth - 2 goblins", "1d20+5 Insight (vs his Deception +3)", "1d20+5 Perception (vs Stealth +6)", "1d20+5 (DC 8+3+2)", "1d20+5 vs AC 17 (15+2)", "1d20+5 (AC 15-17)", "1d20 (Stealth 15)", "1d20 [Arcana 12]", "1d20+5 (-5/+10)", "1d20+5 | DEX +3 | PB +2", "1d20-1 Athletics -1 STR", "1d20+5 save vs 8d6 fire -2 cover", "1d20+5 save or take 8d6 fire -2 cover", "1d20+5 vs the goblin -2 cover", "1d20+5 DC 15 -2 cover"]);
   });
