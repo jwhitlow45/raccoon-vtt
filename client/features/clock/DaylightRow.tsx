@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { RoomClock } from "#shared/model.ts";
-import { Act, ActionRow, Leave, Main, Part, Type } from "../../components/kinds/index.ts";
+import { aboutOf, Act, Main, Part, Type } from "../../components/kinds/index.ts";
+import { useLeaveAsk } from "../../components/useLeaveAsk.tsx";
 import { isComposing } from "../../lib/composing.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions } from "../../state/view.ts";
 import { EndRow } from "../dm/EndRow.tsx";
+import { LeaveRow } from "../tokens/LeaveRow.tsx";
 import { composeDaylight, DAYLIGHT_HELP, daylightDraft, daylightText, sameDaylight } from "./words.ts";
 
 /**
@@ -12,7 +14,8 @@ import { composeDaylight, DAYLIGHT_HELP, daylightDraft, daylightText, sameDaylig
  * 5.2): the two times, and Change, which opens two time fields in place.
  * Save sends one `clock.update` with `daylight` and no claim, since it
  * writes no clock line. A save that changes nothing sends nothing. Change
- * puts focus in Dawn, and Save and Cancel give it back to Change.
+ * puts focus in Dawn, and Save and Cancel give it back to Change. With a
+ * time changed, Cancel, Escape and what takes the panel away ask first.
  */
 export function DaylightRow(props: { clock: RoomClock }) {
   const { clock } = props;
@@ -35,6 +38,8 @@ export function DaylightRow(props: { clock: RoomClock }) {
     setTried(false);
   };
   const composed = draft ? composeDaylight(draft) : null;
+  const now = daylightDraft(clock);
+  const leaving = useLeaveAsk({ unsaved: draft !== null && (draft.dawn !== now.dawn || draft.dusk !== now.dusk), about: aboutOf(draft), leave: close });
   const save = () => {
     if (!composed) return;
     setTried(true);
@@ -47,7 +52,7 @@ export function DaylightRow(props: { clock: RoomClock }) {
     if (e.key === "Escape" && !isComposing(e.nativeEvent)) {
       e.preventDefault();
       e.stopPropagation();
-      close();
+      leaving.press();
     }
   };
 
@@ -80,7 +85,7 @@ export function DaylightRow(props: { clock: RoomClock }) {
             <Type label="Dawn" type="time" autoFocus value={draft.dawn} typedOver={daylightDraft(clock).dawn} error={bad("dawn")} onChange={(e) => setDraft({ ...draft, dawn: e.target.value })} />
             <Type label="Dusk" type="time" value={draft.dusk} typedOver={daylightDraft(clock).dusk} error={bad("dusk")} onChange={(e) => setDraft({ ...draft, dusk: e.target.value })} />
           </div>
-          <ActionRow leave={<Leave onClick={close}>Cancel</Leave>} main={<Main submit>Save</Main>} />
+          <LeaveRow leave={leaving} main={<Main submit>Save</Main>} />
         </form>
       )}
     </Part>

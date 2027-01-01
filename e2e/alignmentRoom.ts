@@ -8392,7 +8392,7 @@ export function clockTests(): void {
     assert.deepEqual(lines, [], "The clock popover and the expiry notice overlap");
   });
 
-  test(`ck-e. daylight: the Light group with Time of day and its help with the clock shown, hidden and stopped, and the Time panel's Dawn and dusk row open and refused, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px`, async () => {
+  test(`ck-e. daylight: the Light group with Time of day and its help with the clock shown, hidden and stopped, and the Time panel's Dawn and dusk row open, refused and asking, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px`, async () => {
     const lines: string[] = [];
     const before = dmSocket.state?.scenes[run.sceneId]?.vision;
     try {
@@ -8451,7 +8451,13 @@ async function daylightScreens(sweep: Sweep, page: Page): Promise<void> {
   await row.getByRole("button", { name: "Save", exact: true }).click();
   await row.getByText("Pick a dawn from 12:00 AM to 11:00 AM.", { exact: true }).waitFor();
   await sweep.measure(page, "dl-dawn-dusk-refused", row);
+  // With a time changed, Cancel asks first, in the row's own place.
+  await pressSettled();
   await row.getByRole("button", { name: "Cancel", exact: true }).click();
+  await row.getByText("Throw away your changes?", { exact: true }).waitFor();
+  await sweep.measure(page, "dl-dawn-dusk-asks", row);
+  await pressSettled();
+  await row.getByRole("button", { name: "Discard", exact: true }).click();
   await row.getByRole("button", { name: "Change", exact: true }).waitFor();
 }
 

@@ -1,9 +1,9 @@
 import { useRef, useState } from "react";
 import type { Calendar } from "#shared/model.ts";
-import { Act, ActionRow, ChooseCards, Main, Part, Parts, Together, TurnOn } from "../../components/kinds/index.ts";
+import { aboutOf, Act, ActionRow, ChooseCards, Main, Part, Parts, Together, TurnOn } from "../../components/kinds/index.ts";
 import { Help } from "../../components/Panel.tsx";
+import { LeaveStep, useLeaveAsk } from "../../components/useLeaveAsk.tsx";
 import { theme } from "../../lib/theme.ts";
-import { useReloadHold } from "../../state/reloadHold.ts";
 import { useRoomActions } from "../../state/view.ts";
 import { EndRow } from "../dm/EndRow.tsx";
 import { CalendarDialog, KIND_OPTIONS, STARTING_MONTHS } from "./CalendarDialog.tsx";
@@ -34,7 +34,15 @@ export function StartClock(props: { onStart(id: string): void }) {
   const [dialog, setDialog] = useState<Calendar | null>(null);
   const changeButton = useRef<HTMLButtonElement>(null);
   const composed = composeDraft(date, calendar);
-  useReloadHold(!shown || JSON.stringify([calendar, date]) !== JSON.stringify([START_FORM.calendar, START_FORM.date]));
+  // A Months calendar made for this form lives only here until Start, so every way out of the panel asks.
+  const leaving = useLeaveAsk({
+    unsaved: !shown || JSON.stringify([calendar, date]) !== JSON.stringify([START_FORM.calendar, START_FORM.date]),
+    about: aboutOf(calendar, date, shown),
+    leave: () => {
+      setForm(START_FORM);
+      setShown(true);
+    },
+  });
 
   const pickKind = (kind: "days" | "months") => {
     const next = pickStartKind(form, kind);
@@ -53,6 +61,7 @@ export function StartClock(props: { onStart(id: string): void }) {
   return (
     <Parts>
       <Help>{START_INTRO}</Help>
+      <LeaveStep leave={leaving} />
       <Together>
         <ChooseCards legend="Calendar" value={calendar.kind} options={KIND_OPTIONS} onChange={pickKind} />
         {calendar.kind === "months" ? (

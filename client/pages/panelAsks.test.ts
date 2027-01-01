@@ -1,8 +1,9 @@
+import { page } from "../components/testing/dom.ts";
 import "../components/testing/register.ts";
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import type { RoomState } from "#shared/model.ts";
-import { actor, character, P1, rng, room, token } from "#shared/testutil.ts";
+import { actor, character, customMonster, entry, P1, rng, room, scene, token } from "#shared/testutil.ts";
 import { panelsPage } from "./panelAsksTestutil.ts";
 
 /*
@@ -19,6 +20,8 @@ const orc = token("orc", { name: "Orc", x: 9, actor: { inline: actor() } });
 const thorn = character("thorn", { name: "Thorn", ownerIds: ["p1"] });
 const bree = character("bree", { name: "Bree", ownerIds: ["p1"] });
 const table = (over: Partial<RoomState> = {}) => room({ tokens: { gob, orc }, characters: { thorn, bree }, ...over });
+const fight = { id: "e1", round: 1, turnId: "a", entries: [entry("a", { tokenId: "gob" })] } as never;
+const clock = { id: "c1", at: 600, shown: true, calendar: { kind: "days" } } as never;
 
 /** A form half filled in, in `panel`, and whether it still holds that. */
 type Form = { panel: string; state?: RoomState; selected?: string; fill(): Promise<void>; holds(): boolean };
@@ -30,6 +33,10 @@ const poisoned = async () => {
   await r.type("Rounds", "7");
 };
 const rounds = () => r.field("Rounds")?.value === "7";
+const unfold = async (title: string, field: string) => {
+  await r.loaded();
+  if (!r.field(field)) await r.tap(title);
+};
 
 const CONDITION: Form = {
   panel: "characters",
@@ -38,6 +45,84 @@ const CONDITION: Form = {
     await poisoned();
   },
   holds: rounds,
+};
+
+/** Every form in a panel that sends what it holds only by its own button and would lose it with its panel. */
+const FORMS: Readonly<Record<string, Form>> = {
+  "a condition on a character's page": CONDITION,
+  "a condition on a token": { panel: "token", selected: "gob", fill: poisoned, holds: rounds },
+  "a folder's new name": {
+    panel: "scenes",
+    state: table({ scenes: { s1: scene("s1", { name: "Hall", folder: "Act one" }), s2: scene("s2", { order: 1, folder: "Act one" }) } }),
+    fill: async () => {
+      await r.tap("Rename folder");
+      await r.type("Folder name", "Act two");
+    },
+    holds: () => r.field("Folder name")?.value === "Act two",
+  },
+  "several Initiative values": {
+    panel: "tracker",
+    state: table({ encounter: fight }),
+    fill: async () => {
+      await r.tap("Type several values");
+      await r.type("Goblin Initiative", "17");
+    },
+    holds: () => r.field("Goblin Initiative")?.value === "17",
+  },
+  "a Ready action's trigger": {
+    panel: "tracker",
+    state: table({ encounter: fight }),
+    fill: async () => {
+      await r.tap("Goblin options");
+      await r.type("Trigger for the Ready action", "the door opens");
+    },
+    holds: () => r.field("Trigger for the Ready action")?.value === "the door opens",
+  },
+  "the HP of a Short Rest": {
+    panel: "token",
+    selected: "gob",
+    fill: async () => {
+      await r.tap("Uses and rest");
+      await r.tap("Short Rest");
+      await r.type("HP regained from Hit Point Dice", "6");
+    },
+    holds: () => r.field("HP regained from Hit Point Dice")?.value === "6",
+  },
+  "a companion being made of a token": {
+    panel: "token",
+    selected: "gob",
+    fill: async () => {
+      await r.tap("Token settings");
+      await r.tap("Make a companion");
+      await r.choose("Belongs to", "thorn");
+    },
+    holds: () => r.text().includes("Belongs to"),
+  },
+  "Dawn and dusk": {
+    panel: "time",
+    state: table({ clock }),
+    fill: async () => {
+      await r.tap("Change");
+      await r.type("Dawn", "05:00");
+    },
+    holds: () => r.field("Dawn")?.value === "05:00",
+  },
+  "a clock not started yet": {
+    panel: "time",
+    fill: async () => {
+      await r.type("Time", "09:15");
+    },
+    holds: () => r.field("Time")?.value === "09:15",
+  },
+  "a new player password": {
+    panel: "menu",
+    fill: async () => {
+      await r.tap("Members");
+      await unfold("Player password", "New player password");
+      await r.type("New player password", "three words here");
+    },
+    holds: () => r.field("New player password")?.value === "three words here",
+  },
 };
 
 /** Every way out of a phone's sheet. `to` is the panel it leads to, null for the map. */
@@ -149,6 +234,28 @@ describe("a sheet over the whole screen", () => {
     await r.tap("Discard");
     assert.equal(r.local().panel, null);
   });
+});
+
+test("two forms half made in one panel each have their say", async () => {
+  r = await panelsPage(table(), "token", { selected: "gob" });
+  await poisoned();
+  await FORMS["the HP of a Short Rest"]!.fill();
+  const both = () => [rounds(), FORMS["the HP of a Short Rest"]!.holds()];
+  await r.tap("Close Token");
+  assert.deepEqual([r.questions(), ...both()], [1, true, true]);
+  await r.tap("Discard");
+  assert.deepEqual([r.questions(), both().filter(Boolean).length, r.local().panel], [1, 1, "token"], "the other one asks next");
+  await r.tap("Discard");
+  assert.equal(r.local().panel, null);
+});
+
+test("and the question of the older one, where that stands, is the one a press takes back", async () => {
+  r = await panelsPage(table(), "token", { selected: "gob" });
+  await poisoned();
+  await FORMS["the HP of a Short Rest"]!.fill();
+  await r.tap(/^Back$/);
+  await r.tap("Close Token");
+  assert.deepEqual([r.questions(), rounds(), r.local().panel], [0, true, "token"]);
 });
 
 test("what a press noted for the next render waits with it, and comes back only with Discard", async () => {
@@ -285,6 +392,96 @@ describe("a tap on the map", () => {
       r.ui.closePanel();
     });
     assert.deepEqual([r.asks(), r.local().panel], [false, null]);
+  });
+});
+
+describe("every form that sends only by its own button", () => {
+  for (const [name, form] of Object.entries(FORMS)) {
+    const open = async (wide: boolean) => {
+      r = await panelsPage(form.state ?? table(), form.panel, { wide, selected: form.selected });
+      await form.fill();
+      assert.ok(form.holds(), "the form is filled in");
+      assert.deepEqual([r.asks(), r.sent], [false, []]);
+    };
+    test(`${name}: every way out of a phone's sheet`, async () => {
+      await open(false);
+      for (const way of Object.values(WAYS)) {
+        await way.go();
+        assert.deepEqual([r.questions(), form.holds(), r.local().panel], [1, true, form.panel]);
+        await way.go();
+        assert.deepEqual([r.asks(), form.holds(), r.local().panel], [false, true, form.panel], "the same press again means no");
+      }
+      await asksOnce(WAYS["the sheet's close"]!.go, form.holds, () => r.local().panel === null);
+    });
+    test(`${name}: another tab of the side panel`, async () => {
+      await open(true);
+      await asksOnce(() => r.act(() => r.ui.openPanel("journal", { pane: "top" })), form.holds, () => r.local().tab === "journal");
+    });
+  }
+
+  test("a monster's card, and its Place, which closes the sheet, asks nothing", async () => {
+    r = await panelsPage(table({ monsters: { m1: customMonster("m1", { name: "Bog thing" }) } }), "monsters");
+    const fill = async () => {
+      await r.tap(/Bog thing/);
+      await r.tick("Average HP");
+      await r.type("HP for each", "31");
+    };
+    const holds = () => r.field("HP for each")?.value === "31";
+    await fill();
+    await asksOnce(() => r.tap("Back to Monsters"), holds, () => r.has("New monster"));
+    await fill();
+    await asksOnce(WAYS["the sheet's close"]!.go, holds, () => r.local().panel === null);
+    await r.act(() => r.ui.openPanel("monsters"));
+    await r.loaded();
+    await fill();
+    await r.tap("Place on the map");
+    assert.deepEqual([r.asks(), r.local().panel], [false, null]);
+  });
+
+  test("the focus goes to the question and, with Keep editing, back to the form", async () => {
+    const focused = () => (page.activeElement.getAttribute("aria-label") ?? page.activeElement.textContent).slice(0, 24);
+    r = await panelsPage(table(), "token", { selected: "gob" });
+    await poisoned();
+    await r.tap("Close Token");
+    assert.equal(page.activeElement.getAttribute("role"), "group", "a question of its own takes it, so a screen reader reads it");
+    await r.tap("Keep editing");
+    assert.equal(focused(), "Close Token");
+    await r.leave();
+    const folder = FORMS["a folder's new name"]!;
+    r = await panelsPage(folder.state!, "scenes");
+    await folder.fill();
+    await r.tap("Close Scenes");
+    assert.equal(focused(), "Keep editing", "one in the form's last row puts it on the way out");
+    await r.tap("Keep editing");
+    assert.equal(focused(), "Cancel");
+  });
+
+  test("one in a fold stays as the fold is shut, and the fold opens for the question", async () => {
+    const form = FORMS["the HP of a Short Rest"]!;
+    r = await panelsPage(table(), "token", { selected: "gob" });
+    await form.fill();
+    await r.tap("Uses and rest");
+    assert.equal(form.holds(), false, "out of sight");
+    await r.tap("Close Token");
+    assert.deepEqual([r.questions(), form.holds()], [1, true]);
+  });
+
+  test("and so does the fold that a form draws itself", async () => {
+    const form = FORMS["a new player password"]!;
+    r = await panelsPage(table(), "menu");
+    await form.fill();
+    await r.tap("Player password");
+    assert.equal(form.holds(), false, "out of sight");
+    await r.tap("Close Menu");
+    assert.deepEqual([r.questions(), form.holds()], [1, true]);
+  });
+
+  test("a rest only chosen asks nothing: one tap chooses it again", async () => {
+    r = await panelsPage(table(), "token", { selected: "gob" });
+    await r.tap("Uses and rest");
+    await r.tap("Long Rest");
+    await r.tap("Close Token");
+    assert.equal(r.local().panel, null);
   });
 });
 

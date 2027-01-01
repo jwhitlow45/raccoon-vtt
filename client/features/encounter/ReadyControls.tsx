@@ -3,7 +3,8 @@ import type { Effect } from "#shared/model.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
 import { aboutOf, Act, ActionRow, Line, Main, Remove, Together, TurnOn, TypeAlone } from "../../components/kinds/index.ts";
 import { Help } from "../../components/Panel.tsx";
-import { useUnsavedInput } from "../../lib/sheetSwipe.ts";
+import { LeaveStep, useLeaveAsk } from "../../components/useLeaveAsk.tsx";
+import { theme } from "../../lib/theme.ts";
 import { useRoomActions } from "../../state/view.ts";
 import { useSend, useSendAll } from "./hooks.ts";
 import { fireOps, MAX_TRIGGER, readyOp, type ReactionTarget } from "./ready.ts";
@@ -24,9 +25,9 @@ export function ReadyControls(props: { answer: ReactionTarget; target: ActorTarg
   const fire = useSendAll();
   const drop = useSend();
   const [trigger, setTrigger] = useState("");
-  // A trigger typed and not yet readied keeps the sheet from a swipe's close (docs/design/design-v1-sheet-swipe.md 4.5).
+  // A trigger typed and not yet readied keeps the sheet from a swipe's close (docs/design/design-v1-sheet-swipe.md 4.5), and every other way out asks.
   // One readied from another device takes the field off the screen, and its text then holds nothing.
-  useUnsavedInput(!readied && trigger.trim() !== "");
+  const leaving = useLeaveAsk({ unsaved: !readied && trigger.trim() !== "", about: aboutOf(trigger), leave: () => setTrigger("") });
 
   if (readied) {
     return (
@@ -87,6 +88,11 @@ export function ReadyControls(props: { answer: ReactionTarget; target: ActorTarg
           Ready
         </Act>
       </Line>
+      {leaving.asking ? (
+        <div style={{ paddingTop: theme.space(2) }}>
+          <LeaveStep leave={leaving} />
+        </div>
+      ) : null}
     </form>
   );
 }

@@ -369,6 +369,51 @@ describe("raccoon-vtt: forms that keep what was typed", { timeout: 420_000 }, ()
     assert.deepEqual(dmSocket.state!.tokens[run.goblin]!.actor, { inline: { ...actor } });
   });
 
+  test("la-3. the other forms of the panels ask in their own place, whole and in line at every size", async () => {
+    await ops.send({ t: "scene.update", sceneId: run.sceneId, patch: { folder: "Act one" } });
+    const forms: [panel: string, name: string, fill: (root: Locator) => Promise<unknown>][] = [
+      ["Scenes", "folder", async (root) => {
+        await root.getByRole("button", { name: "Rename folder" }).click();
+        await root.getByRole("textbox", { name: "Folder name" }).fill("Act two");
+      }],
+      ["Time", "clock", (root) => root.locator('input[type="time"]').fill("09:15")],
+      ["Monsters", "monster", async (root) => {
+        await root.getByRole("searchbox", { name: "Search monsters" }).fill("ogre");
+        await root.getByRole("button", { name: /^Ogre\b/ }).first().click();
+        await root.getByRole("button", { name: "How many plus 1" }).click();
+      }],
+      ["Menu", "password", async (root) => {
+        await root.getByRole("button", { name: /^Members/ }).click();
+        await openGroup(root, "Player password");
+        await root.getByRole("textbox", { name: "New player password" }).fill("three words here");
+      }],
+    ];
+    for (const at of [{ width: 1440, height: 900, scale: 1 }, ...PHONES]) {
+      const size = await setUp(dm, at);
+      if (at.width >= 900) await dm.getByRole("tablist", { name: "Panels" }).waitFor();
+      for (const [title, name, fill] of forms) {
+        const root = await panel(dm, title);
+        await fill(root);
+        await pressSettled();
+        // The smaller phone leaves a panel's first page by All panels, which leads to the list.
+        const list = root.getByRole("button", { name: "All panels" });
+        const toList = at.width < 390 && (await list.count()) > 0;
+        if (toList) await list.click();
+        else if (at.width < 900) await root.getByRole("button", { name: `Close ${title}` }).click();
+        else await dm.getByRole("tablist", { name: "Panels" }).getByRole("tab", { name: "Initiative" }).click();
+        await asked(root, `la-3 ${name} at ${size}`);
+        await measure(root, `la-3 ${name} at ${size}`);
+        await shots.take(dm, `la-3-${name}-${size}`);
+        await pressSettled();
+        await root.getByRole("button", { name: "Discard", exact: true }).click();
+        await root.waitFor({ state: "hidden" });
+        if (toList) await dm.getByRole("button", { name: "Close Panels" }).click();
+      }
+    }
+    await setUp(dm, { width: 1440, height: 900, scale: 1 });
+    await dm.getByRole("tablist", { name: "Panels" }).waitFor();
+  });
+
   /** Lets the map image's upload that is held go on, and its later tries too. `drop` ends one the page gave up. */
   let go: () => void = () => {};
   let drop: () => void = () => {};

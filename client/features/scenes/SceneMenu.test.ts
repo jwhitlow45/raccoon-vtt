@@ -8,6 +8,9 @@ import type { ClientOp } from "#shared/protocol.ts";
 import { createStore } from "zustand/vanilla";
 import { room, scene } from "#shared/testutil.ts";
 
+// The dialog looks where the focus is as its question comes and goes.
+Object.assign(globalThis, { document: { body: {}, activeElement: null, querySelectorAll: () => [] } });
+
 const { createElement, useState } = await import("react");
 const { hookPage } = await import("../../components/testing/hooks.ts");
 const { live } = await import("../../components/testing/live.ts");
@@ -77,7 +80,7 @@ describe("Move to folder", () => {
     const crypt: Scene = scene("crypt", { name: "Crypt", ...(folder === undefined ? {} : { folder }) });
     const view = (names: readonly string[]) => room({ scenes: { crypt, ...Object.fromEntries(names.map((name, i) => [`s${i}`, scene(`s${i}`, { folder: name })])) } });
     const store = createStore(() => ({ view: view(folders) }));
-    const hooks = hookPage(RoomProvider({ store: store as never, actions: { dispatch: (op: ClientOp) => sent.push(op) } as never, ui: {} as never, assets: {} as never, children: null }) as never);
+    const hooks = hookPage(RoomProvider({ store: store as never, actions: { dispatch: (op: ClientOp) => sent.push(op) } as never, ui: { holdReload() {} } as never, assets: {} as never, children: null }) as never);
     let redraw: (next: (n: number) => number) => void = () => {};
     const dialog = hooks.mount(() => {
       redraw = useState(0)[1];

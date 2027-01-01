@@ -6,10 +6,11 @@ import { usePanelHeader, type PanelClose, type PanelProps } from "../panels.ts";
 import { DeletePart } from "../../components/DeletePart.tsx";
 import { Empty } from "../../components/Empty.tsx";
 import { FieldRow } from "../../components/Field.tsx";
-import { Act, ActionRow, Acts, Line, Main, Part, Parts, Step, TickBox, Together, TypeAlone } from "../../components/kinds/index.ts";
+import { aboutOf, Act, ActionRow, Acts, Line, Main, Part, Parts, Step, TickBox, Together, TypeAlone } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
 import { Help } from "../../components/Panel.tsx";
-import { useUnsavedSince } from "../../lib/sheetSwipe.ts";
+import { LeaveStep, useLeaveAsk } from "../../components/useLeaveAsk.tsx";
+import { useChangedSince } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomScope } from "../../state/scope.ts";
 import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
@@ -191,8 +192,11 @@ function MonsterDetail(props: {
   const [useTyped, setUseTyped] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [inLair, setInLair] = useState(false);
-  // Only Place sends the choices, so a sheet's swipe springs back once any changed (docs/design/design-v1-sheet-swipe.md 4.5).
-  const restart = useUnsavedSince({ count, typedHp, useTyped, hidden, inLair });
+  // Only Place sends the choices, so a sheet's swipe springs back once any changed (docs/design/design-v1-sheet-swipe.md 4.5), and every other way out asks.
+  const [pendingCount, setPendingCount] = useState<number | null>();
+  const choices = { count: pendingCount ?? count, typedHp, useTyped, hidden, inLair };
+  const { changed, restart } = useChangedSince(choices);
+  const leaving = useLeaveAsk({ unsaved: changed, about: aboutOf(listed.key, choices), leave: props.onBack });
   // Null for a block with no lair, which offers no box (factory.ts lairHelp).
   const lair = lairHelp(m);
   const srdImage = useRoomView((s) => (listed.source === "srd" ? s.view?.srdImages?.[listed.srd.srdId]?.image : undefined));
@@ -218,6 +222,7 @@ function MonsterDetail(props: {
     startPlacing(scope, ui, { kind: "monster", monster: m, ...source, count, hp: useTyped ? typedHp : null, hidden, inLair: lair !== null && inLair }, howStarted(e));
     // The page stays in a side panel with its choices, which went with this press and hold nothing any more.
     restart();
+    leaving.sent();
     props.close({ placing: true });
   };
 
@@ -225,6 +230,7 @@ function MonsterDetail(props: {
     <div style={{ fontSize: theme.font.body14 }}>
       <Parts>
         <Together>
+          <LeaveStep leave={leaving} />
           <div
             style={{
               display: "grid",
@@ -236,7 +242,7 @@ function MonsterDetail(props: {
             }}
           >
             <FieldRow label="How many" fixed>
-              <Step label="How many" value={count} min={1} max={20} onChange={setCount} />
+              <Step label="How many" value={count} min={1} max={20} onChange={setCount} onPending={setPendingCount} />
             </FieldRow>
             <TickBox checked={!useTyped} onChange={(avg) => setUseTyped(!avg)} label={averageHpLabel(m.hp)} />
             {useTyped ? (

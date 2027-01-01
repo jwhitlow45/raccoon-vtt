@@ -2,9 +2,10 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import type { RoomState, Scene } from "#shared/model.ts";
 import { LIMITS } from "#shared/limits.ts";
 import { floorsOf } from "#shared/rules/floors.ts";
+import { DiscardQuestion } from "../../components/Dialog.tsx";
 import { ErrorText } from "../../components/Field.tsx";
 import { headerSections, type HeaderMenuItem } from "../../components/HeaderDots.tsx";
-import { ActionRow, ChooseCards, Leave, Main, Open, Part, TickBox, Together, Type } from "../../components/kinds/index.ts";
+import { aboutOf, ActionRow, ChooseCards, Leave, Main, Open, Part, TickBox, Together, Type } from "../../components/kinds/index.ts";
 import { Menu, type MenuPickResult } from "../../components/Menu.tsx";
 import { Help } from "../../components/Panel.tsx";
 import { Popover, usePopover } from "../../components/Popover.tsx";
@@ -13,6 +14,8 @@ import { theme } from "../../lib/theme.ts";
 import { CHIP_WORDS } from "../../pages/chipWords.ts";
 import { useRoomScope } from "../../state/scope.ts";
 import { useAssets, useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
+import { DiscardFoot } from "../clock/DiscardFoot.tsx";
+import { useDiscard } from "../clock/useDiscard.ts";
 import { viewportBound } from "../sound/music/parts.tsx";
 import { openMadeScene } from "./arrival.ts";
 import { DUPLICATE_DEFAULTS, duplicateOp, fogHint, type DuplicateInclude } from "./duplicate.ts";
@@ -95,20 +98,24 @@ function DuplicateDialog(props: { scene: Scene; opener: RefObject<HTMLElement | 
   const name = scene.name || "Untitled";
   const floors = useRoomView((s) => (s.view ? floorsOf(s.view, scene.id).length : 1));
   const full = useRoomView((s) => (s.view ? !copyFits(s.view, scene.id) : false));
+  const { armed, leave, onClose: askedClose, stay } = useDiscard(!duplicate.busy && duplicate.changed, onClose, duplicate.include);
   return (
     <SceneSheet
       title={`Duplicate ${name}`}
-      onClose={onClose}
+      onClose={askedClose}
       opener={props.opener}
+      question={armed ? <DiscardQuestion /> : undefined}
       footer={
-        <ActionRow
-          main={
-            <Main disabled={full} busy={duplicate.busy} busyWords="Duplicating" onClick={duplicate.start}>
-              Duplicate
-            </Main>
-          }
-          leave={<Leave onClick={onClose}>Cancel</Leave>}
-        />
+        <DiscardFoot asking={armed} about={aboutOf(duplicate.include)} onStay={stay} onDiscard={onClose}>
+          <ActionRow
+            main={
+              <Main disabled={full} busy={duplicate.busy} busyWords="Duplicating" onClick={duplicate.start}>
+                Duplicate
+              </Main>
+            }
+            leave={<Leave onClick={leave}>Cancel</Leave>}
+          />
+        </DiscardFoot>
       }
     >
       {/* Only Duplicate sends the choices, so a swipe springs back once any changed, inside the sheet whose swipe it holds (docs/design/design-v1-sheet-swipe.md 4.5). */}
@@ -223,7 +230,11 @@ export function FolderDialog(props: { scene: Scene; folders: readonly string[]; 
   const [draft, setDraft] = useState("");
   const [invalid, setInvalid] = useState(false);
   const why = pick === here ? HERE_NOW : pick === "new" && draft.trim() === "" ? "Name the new folder first." : undefined;
+  const unsaved = pick !== start || draft.trim() !== "";
+  const { armed, leave, onClose, stay } = useDiscard(unsaved, props.onClose, pick, draft);
   const move = () => {
+    // Enter in the name sends it with the question up too, and is its answer.
+    stay();
     if (why !== undefined) return;
     const folder = pick === "none" ? null : pick === "new" ? cleanFolderName(draft) : pick.slice("in:".length);
     if (pick === "new" && folder === null) return setInvalid(true);
@@ -236,25 +247,28 @@ export function FolderDialog(props: { scene: Scene; folders: readonly string[]; 
   return (
     <SceneSheet
       title={`Move ${scene.name || "Untitled"} to a folder`}
-      onClose={props.onClose}
+      onClose={onClose}
       opener={props.opener}
+      question={armed ? <DiscardQuestion /> : undefined}
       footer={
-        // Why Move is off stands over it, as over Show in Show a handout. The scene's own folder says so in its card.
-        <div style={{ flex: "1 1 100%", minWidth: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
-          {why !== undefined && pick !== here ? <Help>{why}</Help> : null}
-          <ActionRow
-            main={
-              <Main why={why} onClick={move}>
-                Move
-              </Main>
-            }
-            leave={<Leave onClick={props.onClose}>Cancel</Leave>}
-          />
-        </div>
+        <DiscardFoot asking={armed} about={aboutOf(pick, draft)} onStay={stay} onDiscard={props.onClose}>
+          {/* Why Move is off stands over it, as over Show in Show a handout. The scene's own folder says so in its card. */}
+          <div style={{ minWidth: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
+            {why !== undefined && pick !== here ? <Help>{why}</Help> : null}
+            <ActionRow
+              main={
+                <Main why={why} onClick={move}>
+                  Move
+                </Main>
+              }
+              leave={<Leave onClick={leave}>Cancel</Leave>}
+            />
+          </div>
+        </DiscardFoot>
       }
     >
       {/* A pick or a name that only Move sends keeps the sheet from a swipe's close, inside the sheet whose swipe it holds (docs/design/design-v1-sheet-swipe.md 4.5). */}
-      <UnsavedInput unsaved={pick !== start || draft.trim() !== ""} />
+      <UnsavedInput unsaved={unsaved} />
       <Together>
         {props.folders.length > 0 ? (
           <ChooseCards<Place>

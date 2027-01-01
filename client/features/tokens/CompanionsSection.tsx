@@ -6,9 +6,10 @@ import { playersToken } from "#shared/project.ts";
 import { SIX_SIZES } from "#shared/rules/resize.ts";
 import type { ClientOp, TokenPatch } from "#shared/protocol.ts";
 import { ErrorText } from "../../components/Field.tsx";
-import { Act, ActionRow, Acts, Add, ChooseOne, Go, GoRow, Leave, Line, Main, TypeAlone } from "../../components/kinds/index.ts";
+import { aboutOf, Act, Acts, Add, ChooseOne, Go, GoRow, Leave, Line, Main, TypeAlone } from "../../components/kinds/index.ts";
 import { Spinner } from "../../components/Loading.tsx";
 import { GROUP_BOX, Help } from "../../components/Panel.tsx";
+import { useLeaveAsk } from "../../components/useLeaveAsk.tsx";
 import { useSwapGuard } from "../../components/swapGuard.ts";
 import { Tag } from "../../components/Tag.tsx";
 import { SOURCE_TAG_PX } from "../monsters/MonsterList.tsx";
@@ -23,7 +24,7 @@ import { HiddenHere, Module, useModule } from "../modules/Gate.tsx";
 import { clearMiddle } from "../placing/start.ts";
 import { displayName, footprint } from "../../lib/scene.ts";
 import { handFocusOn } from "../../lib/handFocus.ts";
-import { useUnsavedInput, useUnsavedSince } from "../../lib/sheetSwipe.ts";
+import { useUnsavedSince } from "../../lib/sheetSwipe.ts";
 import { GAPS } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import { initials } from "../../lib/tokenView.ts";
@@ -606,8 +607,14 @@ export function MakeCompanion(props: { token: Token }) {
   const guard = useSwapGuard(open ? "form" : "opener");
   // A companion has stats of its own, so a token that reads a character's cannot be one.
   const cannot = token.kind === "pc" || token.companion || "ref" in token.actor;
-  // Only its button sends the choices, so a sheet's swipe springs back while the form shows them changed (docs/design/design-v1-sheet-swipe.md 4.5).
-  useUnsavedInput(shown && open && !cannot && list.length > 0 && !make.waiting && (of !== NO_CHARACTER || turn !== "shared"));
+  const cancel = () => {
+    focusOpener.current = true;
+    setOpen(false);
+    setOf(NO_CHARACTER);
+    setTurn("shared");
+  };
+  // Only its button sends the choices, so a sheet's swipe springs back while the form shows them changed (docs/design/design-v1-sheet-swipe.md 4.5), and every other way out asks.
+  const leaving = useLeaveAsk({ unsaved: shown && open && !cannot && list.length > 0 && !make.waiting && (of !== NO_CHARACTER || turn !== "shared"), about: aboutOf(token.id, of, turn), leave: cancel });
   // Companions hidden on this device takes Make a companion with it (docs/design/design-v1-features.md 3).
   if (cannot || !shown) return null;
   // One box around whichever stands, since the second tap of a double tap on the opener lands on the form's first field.
@@ -635,12 +642,6 @@ export function MakeCompanion(props: { token: Token }) {
   const character = list.find((c) => c.id === of);
   const choices = turnChoices(character?.name ?? "its character", companionWhat(token.kind));
   const chosen = choices.find((c) => c.value === turn) ?? choices[0]!;
-  const cancel = () => {
-    focusOpener.current = true;
-    setOpen(false);
-    setOf(NO_CHARACTER);
-    setTurn("shared");
-  };
   const confirm = () => {
     if (!character) return;
     make.send({ t: "token.update", tokenId: token.id, patch: makeCompanionPatch(token, character.id, chosen.value) });
@@ -661,13 +662,13 @@ export function MakeCompanion(props: { token: Token }) {
         <Select<CompanionTurn> label="Turn" value={chosen.value} options={choices} onChange={setTurn} />
       </TurnField>
       <Help>{chosen.help}</Help>
-      <ActionRow
+      <LeaveRow
+        leave={leaving}
         main={
           <Main busy={make.waiting} busyWords="Saving" disabled={!character} onClick={confirm}>
             Make a companion
           </Main>
         }
-        leave={<Leave onClick={cancel}>Cancel</Leave>}
       />
     </div>,
   );

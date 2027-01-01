@@ -383,6 +383,9 @@ panelFile(null, () => {
     assert.equal(await confirm.isDisabled(), false);
     await shots.take(dm, "tokenpanel-dm-make-a-companion");
     await panel.getByRole("button", { name: "Cancel", exact: true }).click();
+    // With a character picked, Cancel asks first.
+    await pressSettled();
+    await panel.getByRole("button", { name: "Discard", exact: true }).click();
     await panel.getByRole("button", { name: "Make a companion…", exact: true }).click();
     assert.equal(await chosen("Belongs to"), "Choose a character", "Cancel starts the form again");
     await panel.getByRole("button", { name: "Cancel", exact: true }).click();

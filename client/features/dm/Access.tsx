@@ -10,6 +10,7 @@ import { Notice } from "../../components/Notice.tsx";
 import { Help } from "../../components/Panel.tsx";
 import { QrCode } from "../../components/QrCode.tsx";
 import { useQuestionUnder } from "../../components/questionUnder.ts";
+import { LeaveStep, useLeaveAsk } from "../../components/useLeaveAsk.tsx";
 import { lineAbove } from "../../components/Row.tsx";
 import { StandIn } from "../../components/StandIn.tsx";
 import { Tag } from "../../components/Tag.tsx";
@@ -18,7 +19,7 @@ import { api, ApiError, type DmDevice, type DmInviteState } from "../../lib/api.
 import { membersFoldsSlot, useFolds } from "../../lib/folds.ts";
 import { forgetRoom, setHomeNotice } from "../../lib/knownRooms.ts";
 import { navigate } from "../../lib/navigation.ts";
-import { useUnsavedInput, useUnsavedSince } from "../../lib/sheetSwipe.ts";
+import { useChangedSince, useUnsavedInput } from "../../lib/sheetSwipe.ts";
 import { useShareOrigin } from "../../lib/shareOrigin.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomView } from "../../state/view.ts";
@@ -249,8 +250,21 @@ export function PlayerPassword() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [changed, setChanged] = useState<string | null>(null);
-  // Only Change sends it, so a sheet's swipe springs back once a password is typed over the suggestion. A new suggestion, or a change that went through, is the new start (docs/design/design-v1-sheet-swipe.md 4.5).
-  const restart = useUnsavedSince(password, !busy);
+  // Only Change sends it, so a sheet's swipe springs back once a password is typed over the suggestion, and every other way out asks. A new suggestion, or a change that went through, is the new start (docs/design/design-v1-sheet-swipe.md 4.5).
+  const { changed: typed, restart } = useChangedSince(password);
+  const leaving = useLeaveAsk({
+    unsaved: typed && !busy,
+    about: password,
+    // The fold is drawn here, so it is not around this form (foldMark.ts useFoldsAround).
+    opens: () => {
+      const { open, onToggle } = fold("password");
+      if (!open) onToggle();
+    },
+    leave: () => {
+      setPassword(given);
+      setError(null);
+    },
+  });
   const problem = password.length > 0 ? passwordProblem(password) : "Enter a password.";
   const waits = busy ? "Changing the password" : password !== given ? "Typed password not in use" : changed ? "Changed. The new player link is here." : null;
   return (
@@ -317,6 +331,7 @@ export function PlayerPassword() {
             }
           }}
         />
+        <LeaveStep leave={leaving} />
         {changed ? (
           <>
             <Notice role="status">The player password changed. Old player links stop working now. Send your players this new link.</Notice>

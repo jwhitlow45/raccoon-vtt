@@ -1,13 +1,14 @@
 import { useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import type { InitEntry } from "#shared/model.ts";
 import { MAX_ENTRIES_PER_OP } from "#shared/protocol.ts";
-import { Act, ActionRow, FillIn, Leave, Line, Main, Part, TypeAlone } from "../../components/kinds/index.ts";
+import { aboutOf, Act, FillIn, Line, Main, Part, TypeAlone } from "../../components/kinds/index.ts";
 import { Help } from "../../components/Panel.tsx";
+import { useLeaveAsk } from "../../components/useLeaveAsk.tsx";
 import { startInScrollBox } from "../../lib/reveal.ts";
-import { useUnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { takeOverPanelScroll } from "../panels.ts";
+import { LeaveRow } from "../tokens/LeaveRow.tsx";
 import { entryName, groupEntries, typedChanges, valueText, type ValueField } from "./logic.ts";
 import { Portrait } from "./parts.tsx";
 import { rowName, wholeWords } from "./rowBuild.ts";
@@ -72,9 +73,9 @@ export function ValueEntry(props: { entries: InitEntry[]; onDone(): void }) {
     }
     return out;
   }, [entries, byId, split, texts, view]);
-  // Only Save sends the values typed, so a sheet's swipe springs back while any is typed (docs/design/design-v1-sheet-swipe.md 4.5). A value put back, or typed for a creature that has left the order, holds nothing.
+  // Only Save sends the values typed, so a sheet's swipe springs back while any is typed (docs/design/design-v1-sheet-swipe.md 4.5), and every other way out asks. A value put back, or typed for a creature that has left the order, holds nothing.
   const changes = typedChanges(fields, texts, (id) => byId.get(id)?.value ?? null);
-  useUnsavedInput(changes.unsent);
+  const leaving = useLeaveAsk({ unsaved: changes.unsent, about: aboutOf(texts), leave: props.onDone });
 
   const save = (e?: FormEvent) => {
     e?.preventDefault();
@@ -157,8 +158,8 @@ export function ValueEntry(props: { entries: InitEntry[]; onDone(): void }) {
             </li>
           ))}
         </ul>
-        <ActionRow
-          leave={<Leave onClick={props.onDone}>Cancel</Leave>}
+        <LeaveRow
+          leave={leaving}
           // Not solid: the panel's one solid button is Next, which stays in view over or under this form.
           main={
             <Main solid={false} submit>

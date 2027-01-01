@@ -5,7 +5,8 @@ import { REST_IN_FIGHT } from "#shared/permissions.ts";
 import { hasSlots } from "#shared/rules/spellSlots.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
 import { Held } from "../../components/Held.tsx";
-import { Act, ActionRow, Acts, Leave, Main } from "../../components/kinds/index.ts";
+import { aboutOf, Act, ActionRow, Acts, Leave, Main } from "../../components/kinds/index.ts";
+import { LeaveStep, useLeaveAsk } from "../../components/useLeaveAsk.tsx";
 import { showOpened } from "../../lib/reveal.ts";
 import { useUnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
@@ -159,6 +160,7 @@ export function RestSection(props: {
   const [heal, setHeal] = useState<number | null>(null);
   // The HP typed and not yet committed: a press on Finish can leave focus in the field, which commits on blur (ui.tsx onPending).
   const typed = useRef<number | null | undefined>(undefined);
+  const [typing, setTyping] = useState<number | null | undefined>(undefined);
   const [rolls, setRolls] = useState<TypedDice>({});
   const canRest = mayRest(props.actor);
   const blocked = useRoomView(fightStopsRest);
@@ -174,6 +176,13 @@ export function RestSection(props: {
   useLayoutEffect(() => () => control.block(), [creature, control]);
   // A rest chosen and not yet finished keeps the sheet from a swipe's close: only its button sends it (docs/design/design-v1-sheet-swipe.md 4.5). One already sent has nothing left to lose: a toast tells its result.
   useUnsavedInput(kind !== null && !waiting);
+  // Every other way out asks only once something is typed: a rest that was only chosen is chosen again with one tap.
+  const regained = typing === undefined ? heal : typing;
+  const leaving = useLeaveAsk({
+    unsaved: kind !== null && !waiting && (regained !== null || Object.values(rolls).some((die) => die !== undefined && die.text.trim() !== "")),
+    about: aboutOf(creature, kind, regained, rolls),
+    leave: () => control.cancel(),
+  });
   const fighting = useRoomView((s) => !!s.view?.encounter);
   const character = props.character;
   const here = useFeaturesHere();
@@ -250,7 +259,7 @@ export function RestSection(props: {
               {back ? <Note tone="info">{back}</Note> : null}
               <Held held={waiting}>
                 <FieldRow label="HP regained">
-                  <NumberField label="HP regained from Hit Point Dice" value={heal ?? undefined} min={0} max={MAX_HP_AMOUNT} nullable placeholder="0" onCommit={setHeal} onPending={(hp) => (typed.current = hp)} />
+                  <NumberField label="HP regained from Hit Point Dice" value={heal ?? undefined} min={0} max={MAX_HP_AMOUNT} nullable placeholder="0" onCommit={setHeal} onPending={(hp) => setTyping((typed.current = hp))} />
                 </FieldRow>
               </Held>
             </>
@@ -273,11 +282,16 @@ export function RestSection(props: {
                 </Main>
               }
               leave={
-                <Leave disabled={waiting} onClick={() => control.cancel()}>
+                <Leave disabled={waiting} onClick={leaving.press}>
                   Cancel
                 </Leave>
               }
             />
+            {leaving.asking ? (
+              <div style={{ paddingTop: theme.space(4) }}>
+                <LeaveStep leave={leaving} />
+              </div>
+            ) : null}
             {/* Drawn with the card, before it has words, so a screen reader hears them come. */}
             <div role="status">
               {card.refused !== null && !waiting ? (

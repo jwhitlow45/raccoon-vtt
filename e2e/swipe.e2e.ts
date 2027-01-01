@@ -835,6 +835,8 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     assert.equal(await settled(sheet), "rest", "a companion's owner chosen let the sheet close");
     assert.equal(await belongs.locator("option:checked").textContent(), "Thorn");
     await sheet.getByRole("button", { name: "Cancel", exact: true }).click();
+    await pressSettled();
+    await sheet.getByRole("button", { name: "Discard", exact: true }).click();
     await swipe(dmCdp, await headerPoint(sheet), far(await steadyRect(sheet)));
     assert.equal(await settled(sheet), "gone", "the companion form put away kept the sheet open");
 

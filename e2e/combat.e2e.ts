@@ -1684,6 +1684,9 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       await fitsSideways(dm.getByRole("combobox", { name: "Turn", exact: true }), `Make a companion at ${label}`);
       await shots.take(dm, `combat-make-companion-fits-${view.width}`);
       await dm.getByRole("button", { name: "Cancel", exact: true }).click();
+      // With a character picked, Cancel asks first.
+      await pressSettled();
+      await dm.getByRole("button", { name: "Discard", exact: true }).click();
     }
     assert.equal(dmSocket.state!.tokens[run.goblins[4]!]!.companion, undefined, "nothing was sent");
   });
@@ -1713,6 +1716,8 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await panel.getByRole("combobox", { name: "Belongs to", exact: true }).selectOption({ label: "Bree" });
     await turnShowsWhole(panel.getByRole("combobox", { name: "Turn", exact: true }), "Make a companion at 390");
     await panel.getByRole("button", { name: "Cancel", exact: true }).click();
+    await pressSettled();
+    await panel.getByRole("button", { name: "Discard", exact: true }).click();
     await dm.keyboard.press("Escape");
     await openTracker(dm);
     await dm.getByRole("button", { name: /^Wildfire Spirit, acts on Bree's turn/ }).click();

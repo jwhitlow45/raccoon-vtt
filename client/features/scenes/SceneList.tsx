@@ -9,6 +9,7 @@ import { ListHead } from "../../components/ListHead.tsx";
 import { useDelayed } from "../../components/Loading.tsx";
 import { useMovedFocus } from "../../components/movedFocus.ts";
 import { Note } from "../../components/Panel.tsx";
+import { useLeaveAsk } from "../../components/useLeaveAsk.tsx";
 import { useQuestionUnder } from "../../components/questionUnder.ts";
 import { useEscapeStep } from "../../components/useEscapeStep.ts";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
@@ -18,7 +19,6 @@ import { useAsked } from "../../components/useArmed.ts";
 import { refitOn } from "../../components/WholeParts.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { GAPS } from "../../lib/kindLooks.ts";
-import { useUnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import { useAssets, useRoomActions, useRoomView } from "../../state/view.ts";
 import { recordPage } from "../search/route.ts";
@@ -28,6 +28,7 @@ import { sceneRowDetail } from "./sceneSummary.ts";
 import { thumbSources } from "./thumbnail.ts";
 import { MOVING_PLAYERS } from "./movePlayers.ts";
 import { useMovePlayers } from "./useMovePlayers.ts";
+import { LeaveRow } from "../tokens/LeaveRow.tsx";
 
 /**
  * The room's scenes in order. Tapping one shows it to the DM (players stay
@@ -427,8 +428,8 @@ function FolderRename(props: { folder: string; folders: readonly string[]; onLea
   const { folder } = props;
   const [draft, setDraft] = useState(folder);
   const [invalid, setInvalid] = useState(false);
-  // A rename only Save sends keeps the sheet from a swipe's close (docs/design/design-v1-sheet-swipe.md 4.5).
-  useUnsavedInput(draft !== folder);
+  // A rename only Save sends keeps the sheet from a swipe's close (docs/design/design-v1-sheet-swipe.md 4.5), and every other way out asks.
+  const leaving = useLeaveAsk({ unsaved: draft !== folder, about: aboutOf(folder, draft), leave: props.onLeave });
   const merge = renameMergesInto(props.folders, folder, draft);
   // Another DM may give a folder this very name while the form is open, and Save would then merge the two unread.
   const read = useAnswersOnceRead(aboutOf([...props.folders].sort()));
@@ -455,7 +456,7 @@ function FolderRename(props: { folder: string; folders: readonly string[]; onLea
           if (e.key === "Enter") save(e.timeStamp);
         }}
       />
-      <ActionRow leave={<Leave onClick={props.onLeave}>Cancel</Leave>} main={<Main onClick={(e) => save(e.timeStamp)}>Save</Main>} />
+      <LeaveRow leave={leaving} main={<Main onClick={(e) => save(e.timeStamp)}>Save</Main>} />
     </Together>
   );
 }
