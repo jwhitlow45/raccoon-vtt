@@ -15,6 +15,12 @@ export const LEFT_FIGHT = "The creature is no longer in the fight.";
 /** A form that is the DM's alone. */
 export const seatStops: Stops = ({ you }) => (you?.role === "player" ? NOT_DM : null);
 
+/** A value typed for creatures in the order, which stands while one of them is left. */
+export const entryStops =
+  (entryIds: readonly string[]): Stops =>
+  ({ view }) =>
+    view?.encounter && !view.encounter.entries.some((e) => entryIds.includes(e.id)) ? LEFT_FIGHT : null;
+
 /** What is set up of a scene, in a window of its menu. */
 export const sceneStops =
   (sceneId: string): Stops =>

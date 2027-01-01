@@ -1,4 +1,4 @@
-import { page, PageEvent } from "../components/testing/dom.ts";
+import { page, PageEvent, press } from "../components/testing/dom.ts";
 import "../components/testing/register.ts";
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
@@ -727,6 +727,30 @@ describe("the right to a form is taken away", () => {
     await r.tap("Type several values");
     await out("a");
     assert.deepEqual(r.told(), [], "nothing was typed for it");
+  });
+
+  test("a value typed in its row's own box is told of as its creature leaves the fight or the fight ends, and not where it was saved or is as it was", async () => {
+    const out = (state: RoomState) => ({ ...state, encounter: { ...state.encounter!, entries: state.encounter!.entries.filter((e) => e.id !== "a") } });
+    const end = (state: RoomState) => ({ ...state, encounter: null });
+    for (const [text, change, told] of [
+      ["17", out, ["Not saved: the initiative you typed for Goblin. The creature is no longer in the fight."]],
+      ["17", end, ["Not saved: the initiative you typed for Goblin. The fight is over."]],
+      ["", out, []],
+    ] as const) {
+      r = await panelsPage(table({ encounter: fight }), "tracker");
+      await r.tap(/^Goblin Initiative 10/);
+      if (text) await r.type("Goblin Initiative", text);
+      await r.elsewhere(change as never);
+      assert.deepEqual(r.told(), told, `"${text}"`);
+      await r.leave();
+    }
+    r = await panelsPage(table({ encounter: fight }), "tracker");
+    await r.tap(/^Goblin Initiative 10/);
+    await r.type("Goblin Initiative", "17");
+    r.field("Goblin Initiative")!.focus();
+    await press("Enter");
+    await r.elsewhere(out as never);
+    assert.deepEqual(r.told(), [], "saved");
   });
 
   test("a value typed for two alike stays with the one left as the other leaves the fight, and is told of once both have", async () => {

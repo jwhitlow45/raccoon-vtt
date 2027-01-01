@@ -12,6 +12,7 @@ import { signed } from "#shared/statBlock.ts";
 import { AcBadge } from "../../components/AcBadge.tsx";
 import { CutName } from "../../components/CutName.tsx";
 import { FoldAroundContext, useKeepsForms } from "../../components/foldMark.ts";
+import { useHeldForm } from "../../components/heldForms.ts";
 import { Icon } from "../../components/Icon.tsx";
 import { Act, ActionRow, ChooseOne, FillIn, Go, Line, Open, Remove, Together, TurnOn } from "../../components/kinds/index.ts";
 import { LOOKS } from "../../components/kinds/look.ts";
@@ -37,6 +38,7 @@ import { ownResultText } from "../dice/useRollToasts.ts";
 import { marksTime, moveAfterRider, rowLink } from "../attach/tags.ts";
 import { REVIVE_NOTE, ReviveButton, offersRevive } from "../tokens/Revive.tsx";
 import { ownsToken } from "../tokens/access.ts";
+import { entryStops, FIGHT_OVER } from "../tokens/formStops.ts";
 import { SrdLoadFailed } from "../monsters/SrdLoadFailed.tsx";
 import { opensStatBlock, statBlockShown, tokenStatBlock } from "../monsters/statBlockLink.ts";
 import { displayName } from "../../lib/scene.ts";
@@ -629,6 +631,9 @@ function ValueBox(props: { entry: InitEntry; name: string; editable: boolean; ro
   const [error, setError] = useState<string | null>(null);
   // A value refused as the box is left stays in it.
   useTypedText(text, valueText(entry.value));
+  // The row goes with its creature, and the value typed in it with the row.
+  const unsent = text !== null && text !== valueText(entry.value);
+  useHeldForm(unsent ? { of: `the initiative you typed for ${props.name}`, stops: (s) => (s.view && !s.view.encounter ? FIGHT_OVER : entryStops([entry.id])(s)) } : null);
   // A key that closes the box hands the focus to the button that stands for it: Enter, which saves, and Escape, which drops what was typed (contract 1.4 row 3). A press elsewhere takes the focus itself.
   const button = useRef<HTMLButtonElement>(null);
   const closedByKey = useRef(false);

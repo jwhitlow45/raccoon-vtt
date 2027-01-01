@@ -10,7 +10,7 @@ import { startInScrollBox } from "../../lib/reveal.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { takeOverPanelScroll } from "../panels.ts";
-import { FIGHT_OVER, LEFT_FIGHT, seatStops } from "../tokens/formStops.ts";
+import { entryStops, FIGHT_OVER, seatStops } from "../tokens/formStops.ts";
 import { LeaveRow } from "../tokens/LeaveRow.tsx";
 import { entryName, groupEntries, typedChanges, valueText, type ValueField } from "./logic.ts";
 import { Portrait } from "./parts.tsx";
@@ -21,10 +21,7 @@ const valuesStop: Stops = (s) => seatStops(s) ?? (s.view && !s.view.encounter ? 
 
 /** A value typed and not saved yet, so that one whose creature leaves the order meanwhile is told of by itself. The form goes on with the others. */
 function TypedValue({ entryIds, name }: { entryIds: readonly string[]; name: string }): null {
-  useHeldForm({
-    of: `the initiative you typed for ${name}`,
-    stops: ({ view }) => (view?.encounter && !view.encounter.entries.some((e) => entryIds.includes(e.id)) ? LEFT_FIGHT : null),
-  });
+  useHeldForm({ of: `the initiative you typed for ${name}`, stops: entryStops(entryIds) });
   return null;
 }
 
