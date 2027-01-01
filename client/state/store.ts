@@ -7,7 +7,9 @@ import { idKeyFromText, isUuidv7, sealedId, uuidv7, type IdKey } from "#shared/i
 import { parseKey, readEntity } from "#shared/keys.ts";
 import { MAX_OP_AGE_MS } from "#shared/pendingOps.ts";
 import { ID_RETRY_FAILED, overNotice } from "#shared/limits.ts";
+import { ALREADY_APPLIED, ROLL_TOO_OLD } from "#shared/landings.ts";
 import { NO_TYPED_TOTALS } from "#shared/permissions.ts";
+import { PRESS_CHANGED } from "#shared/presses.ts";
 import { placedToken } from "#shared/players.ts";
 import { endSentence } from "#shared/logText.ts";
 import { JOIN_CHANGED } from "#shared/rules/wingClear.ts";
@@ -694,6 +696,9 @@ function tapRefusalWords(message: string): string {
   return TAP_REFUSALS.has(message) ? pointerWords(message) : message;
 }
 
+/** The refusals of a press that came too late, which saves nothing and whose sentence says itself what did not happen (docs/design/design-v1-one-roll-once.md 6). */
+const SAVES_NOTHING: ReadonlySet<string> = new Set([...Object.values(PRESS_CHANGED), ALREADY_APPLIED, ROLL_TOO_OLD, "nothing to publish"]);
+
 /**
  * The toast for a refused op. A quota refusal says itself what is full,
  * the room or one scene (shared/limits.ts), so it is shown as it is: a
@@ -702,6 +707,7 @@ function tapRefusalWords(message: string): string {
 export function refusalText(code: RefusalCode, message: string): string {
   const detail = tapRefusalWords(message).trim().replace(/\.$/, "");
   const sentence = detail ? detail[0]!.toUpperCase() + detail.slice(1) + "." : "";
+  if (SAVES_NOTHING.has(message)) return sentence;
   switch (code) {
     case "quota":
       return sentence ? `Not saved. ${sentence}` : "Not saved.";
@@ -1159,12 +1165,13 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
    * store holds the settled state, so a sender that reads the view sees it.
    * Each op is told once: it has left `pending` by then.
    */
-  function tell(ops: readonly PendingOp[], answer: (p: PendingOp) => OpAnswer, refusal?: (p: PendingOp) => OpRefusal | undefined, unknown?: UnknownCause, stamped?: ReadonlyMap<number, string>, blocked?: ReadonlySet<number>): void {
+  function tell(ops: readonly PendingOp[], answer: (p: PendingOp) => OpAnswer, refusal?: (p: PendingOp) => OpRefusal | undefined, unknown?: UnknownCause, stamped?: ReadonlyMap<number, string>, blocked?: ReadonlySet<number>, idle?: ReadonlySet<number>): void {
     for (const p of ops) {
       const a = answer(p);
       const at = a === "taken" ? stamped?.get(p.n) : undefined;
       if (a === "unknown" && unknown) p.onAnswer?.(a, undefined, unknown);
       else if (a === "taken" && blocked?.has(p.n)) p.onAnswer?.(a, undefined, undefined, at, true);
+      else if (a === "taken" && idle?.has(p.n)) p.onAnswer?.(a, undefined, undefined, at, undefined, true);
       else if (at !== undefined) p.onAnswer?.(a, undefined, undefined, at);
       else p.onAnswer?.(a, refusal?.(p));
     }
@@ -2179,6 +2186,7 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
         undefined,
         new Map((msg.stamped ?? []).map((s) => [s.n, s.at])),
         new Set(msg.blocked ?? []),
+        new Set(ownDetails.flatMap((detail) => (detail.changed ? [] : [detail.n]))),
       );
       if (get().ephemeralFloors !== s.ephemeralFloors) armSweep();
       if (retries.length > 0) askTime();
