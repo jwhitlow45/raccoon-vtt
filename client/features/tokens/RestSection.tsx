@@ -4,8 +4,10 @@ import type { Actor, Character, ClassResource } from "#shared/model.ts";
 import { REST_IN_FIGHT } from "#shared/permissions.ts";
 import { hasSlots } from "#shared/rules/spellSlots.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
+import { FieldRow } from "../../components/Field.tsx";
 import { Held } from "../../components/Held.tsx";
 import { aboutOf, Act, ActionRow, Acts, Leave, Main } from "../../components/kinds/index.ts";
+import { Section } from "../../components/Panel.tsx";
 import { LeaveStep, useLeaveAsk } from "../../components/useLeaveAsk.tsx";
 import { showOpened } from "../../lib/reveal.ts";
 import { useUnsavedInput } from "../../lib/sheetSwipe.ts";
@@ -19,7 +21,7 @@ import { HitDiceCount, HitDiceRows } from "../slots/HitDiceRows.tsx";
 import { dieRows, NOT_SPENT, unspentDie, type TypedDice } from "../slots/logic.ts";
 import { MAX_HP_AMOUNT } from "./hpInput.ts";
 import { canRest as mayRest, fightStopsRest, NO_REST, RestController, restName, restStops, type RestKind } from "./restCard.ts";
-import { FieldRow, Note, NumberField, Section } from "./ui.tsx";
+import { Note, NumberField } from "./ui.tsx";
 
 const KINDS: { value: RestKind; label: string }[] = [
   { value: "short", label: "Short Rest…" },
@@ -230,7 +232,7 @@ export function RestSection(props: {
   };
 
   return (
-    <Section title="Rest">
+    <Section label="Rest">
       {!canRest ? <RestLine id={`${lineId}-hp`}>A rest needs at least 1 Hit Point.</RestLine> : null}
       {blocked ? <RestLine id={`${lineId}-fight`}>{REST_WAITS}</RestLine> : null}
       {/* Each opens its card under both. A second tap keeps the card, so a double tap never closes it, and Cancel in it does. */}

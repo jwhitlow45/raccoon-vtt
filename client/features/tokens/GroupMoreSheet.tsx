@@ -1,7 +1,9 @@
 import { useMemo, type ReactNode, type RefObject } from "react";
 import type { CreatureSize, HpVisibility, Member, Token } from "#shared/model.ts";
 import type { ClientOp, TokenGroupPatch } from "#shared/protocol.ts";
+import { FieldRow } from "../../components/Field.tsx";
 import { aboutOf, ChooseOne, TickBox } from "../../components/kinds/index.ts";
+import { Section } from "../../components/Panel.tsx";
 import { DotLabel } from "../../components/Row.tsx";
 import { theme } from "../../lib/theme.ts";
 import { dispatchGesture } from "../../state/actions.ts";
@@ -14,7 +16,7 @@ import { imageOps, ownerOps, ownersLit, shared, sharedImage, updateManyOps, type
 import { resizeGroup } from "./resize.ts";
 import { growthsSlot } from "./resizeMemory.ts";
 import { SheetDialog } from "./SheetDialog.tsx";
-import { FieldRow, Note, Section, Select } from "./ui.tsx";
+import { Note, Select } from "./ui.tsx";
 
 const MIXED = "mixed";
 
@@ -90,7 +92,7 @@ export function GroupMoreSheet(props: { tokens: readonly Token[]; onClose(): voi
   return (
     <SheetDialog title={`${tokens.length} tokens`} onClose={props.onClose} opener={props.opener} width={theme.layout.dialog.md}>
       <Note>Each change applies to all {tokens.length} at once. Use Undo for size. Use Undo setup in Setup history for the other settings.</Note>
-      <Section title="Look">
+      <Section label="Look">
         <FieldRow label="Ring">
           <ChooseOne<Token["disposition"]>
             label="Disposition"
@@ -128,7 +130,7 @@ export function GroupMoreSheet(props: { tokens: readonly Token[]; onClose(): voi
           <ImageField about={aboutOf(tokens.map((t) => t.id).sort())} value={image} onChange={() => {}} group={{ images, onEach: (change) => send(imageOps(tokens, change)) }} shape="circle" aspect={1} canEdit />
         </FieldRow>
       </Section>
-      <Section title="Player view">
+      <Section label="Player view">
         <FieldRow label="Players see HP as" fill>
           {byToken.length === 0 ? (
             <span style={{ flex: 1, color: theme.color.textMuted }}>Follows Players see the party's HP</span>
@@ -153,7 +155,7 @@ export function GroupMoreSheet(props: { tokens: readonly Token[]; onClose(): voi
           onChange={(on) => patch({ fogExempt: on })}
         />
       </Section>
-      <Section title="Owners">
+      <Section label="Owners">
         {tokens.some((t) => t.companion) ? (
           // The server refuses owners over a companion, whose owners are its character's (docs/design/design-v1-combat-flow.md 3.6.4).
           <Note>A companion is played by whoever plays its character. Leave the companions out of the selection to set owners.</Note>
@@ -167,7 +169,7 @@ export function GroupMoreSheet(props: { tokens: readonly Token[]; onClose(): voi
         )}
       </Section>
       {offersFloors ? (
-        <Section title="Floor">
+        <Section label="Floor">
           <Note>Moves all {tokens.length} to the same squares on the floor you pick, with what they carry. Undo puts them back.</Note>
           <MoveToFloorList tokens={tokens} onMoved={props.onClose} />
         </Section>

@@ -1,8 +1,7 @@
 import type { ReactNode } from "react";
-import { Help } from "../../components/Panel.tsx";
+import { Help, Section } from "../../components/Panel.tsx";
 import { theme } from "../../lib/theme.ts";
 import { NoteField, type NoteOf } from "../edits/NoteField.tsx";
-import { Section } from "./ui.tsx";
 
 /**
  * A token's notes in one section (features section 5,

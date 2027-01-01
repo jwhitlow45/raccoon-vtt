@@ -1,9 +1,9 @@
 import type { RoomState } from "#shared/model.ts";
 import { TurnOn } from "../../components/kinds/index.ts";
+import { Section } from "../../components/Panel.tsx";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { ownsToken } from "../tokens/access.ts";
 import type { SelfRef } from "../tokens/durations.ts";
-import { Section } from "../tokens/ui.tsx";
 import { useSend } from "./hooks.ts";
 import { ownsEntry } from "./logic.ts";
 import { reactionTarget, type ReactionTarget } from "./ready.ts";

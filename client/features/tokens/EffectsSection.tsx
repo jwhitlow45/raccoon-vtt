@@ -5,9 +5,11 @@ import { MAX_EFFECT_LEVEL, type ActorTarget, type ClientOp, type EffectInput } f
 import { CONDITIONS, EXHAUSTION_MAX_LEVEL } from "#shared/srd/conditions.ts";
 import type { RulesTextEntry } from "#shared/srd/rules-text.ts";
 import { STATUSES } from "#shared/srd/statuses.ts";
+import { FieldRow } from "../../components/Field.tsx";
 import { aboutOf, Act, ActionRow, Add, Leave, Line, Main, Open, Remove, Step, TickBox, TypeAlone } from "../../components/kinds/index.ts";
 import { pictureTile } from "../../components/kinds/look.ts";
 import { Markdown } from "../../components/Markdown.tsx";
+import { Section } from "../../components/Panel.tsx";
 import { LeaveStep, useLeaveAsk } from "../../components/useLeaveAsk.tsx";
 import { Swatches, type SwatchOption } from "../../components/Swatches.tsx";
 import { useSwapGuard } from "../../components/swapGuard.ts";
@@ -47,7 +49,7 @@ import { effectDirty } from "./effectDirty.ts";
 import { EffectIcon } from "./EffectIcon.tsx";
 import { creatureStops } from "./formStops.ts";
 import { SaveEndsFields, sameSave, saveEndsForm, saveEndsText, saveOf, type SaveEndsForm } from "./SaveEndsFields.tsx";
-import { FieldRow, Note, NumberField, Section, Select } from "./ui.tsx";
+import { Note, NumberField, Select } from "./ui.tsx";
 import { useHeld } from "../../components/Held.tsx";
 import { usePreview } from "../dm/previewContext.ts";
 import { noteConditionUsed, recentConditions } from "./recentConditions.ts";
@@ -160,7 +162,7 @@ export function EffectsSection(props: {
     return (
       // No box of its own: a hold for the focus hand-off above and the presses it follows, around the section in both of its looks.
       <div ref={box} {...held} style={{ display: "contents" }}>
-        <Section title="Conditions" search={props.search}>
+        <Section label="Conditions" search={props.search}>
           <EffectDetail
             key={detail.mode === "add" ? `add:${detail.key}` : `edit:${detail.effectId}`}
             effectKey={detail.mode === "add" ? detail.key : editing!.key}
@@ -186,7 +188,7 @@ export function EffectsSection(props: {
 
   return (
     <div ref={box} {...held} style={{ display: "contents" }}>
-      <Section title="Conditions" search={props.search}>
+      <Section label="Conditions" search={props.search}>
         {props.effects.length === 0 && !props.canEdit ? <Note>None.</Note> : null}
         {props.effects.length > 0 || props.canEdit ? (
           // The role, since Safari drops a list with no markers from what VoiceOver reads.

@@ -5,7 +5,7 @@ import { hpSettingIdle } from "#shared/dmCharacters.ts";
 import { playersToken } from "#shared/project.ts";
 import { SIX_SIZES } from "#shared/rules/resize.ts";
 import type { ClientOp, TokenPatch } from "#shared/protocol.ts";
-import { ErrorText } from "../../components/Field.tsx";
+import { ErrorText, FieldRow } from "../../components/Field.tsx";
 import { aboutOf, Act, Acts, Add, ChooseOne, Go, GoRow, Line, Main, TypeAlone } from "../../components/kinds/index.ts";
 import { Spinner } from "../../components/Loading.tsx";
 import { GROUP_BOX, Help } from "../../components/Panel.tsx";
@@ -62,7 +62,7 @@ import { creatureStops, seatStops } from "./formStops.ts";
 import { LeaveRow } from "./LeaveRow.tsx";
 import { FOLD_LINE, PanelFold } from "./PanelFold.tsx";
 import { SIZE_WORDS } from "./resize.ts";
-import { FieldRow, NumberField, Select } from "./ui.tsx";
+import { NumberField, Select } from "./ui.tsx";
 import { useLabels } from "../../state/labels.ts";
 import { useInitials } from "../../state/labels.ts";
 

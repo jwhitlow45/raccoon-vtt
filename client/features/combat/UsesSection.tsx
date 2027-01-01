@@ -4,7 +4,7 @@ import type { Character } from "#shared/model.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
 import { CLASS_NAMES, levelUps } from "#shared/rules/classResources.ts";
 import { Act, Add, Line } from "../../components/kinds/index.ts";
-import { Help } from "../../components/Panel.tsx";
+import { Help, Section } from "../../components/Panel.tsx";
 import { inRoomOf } from "../../lib/handBack.ts";
 import { GAPS } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
@@ -17,7 +17,6 @@ import type { SheetMode } from "../resources/ResourceSheet.tsx";
 import { openSetupSheet } from "../tokens/characterPage.ts";
 import { FOLD_LINE } from "../tokens/PanelFold.tsx";
 import { setupAction } from "../tokens/setupSteps.ts";
-import { Section } from "../tokens/ui.tsx";
 import { classesLine, levelMismatch, NO_CLASSES, NOTHING_NO_CLASSES } from "../slots/logic.ts";
 import { CreatureUses, useUsesPresence } from "./CombatUses.tsx";
 
@@ -91,7 +90,7 @@ export function UsesSection(props: { target: ActorTarget; name: string; characte
   const asksClasses = classesShown && !classes?.length;
   const page = "characterId" in props.target;
   return (
-    <Section title="Uses">
+    <Section label="Uses">
       <CreatureUses target={props.target} name={props.name} edit={character ? (r, from) => open({ kind: "edit", id: r.id }, from) : undefined} slotsSearch={props.search?.slots} />
       {/* Gated in place, not wrapped in <Module>: the section's spacing reads the boxes under its label, and a display: contents wrapper has none. */}
       {character && nothing && !asksClasses ? <Help>{ddbShown ? NOTHING_TO_LIST : NOTHING_TO_LIST_NO_DDB}</Help> : null}

@@ -18,6 +18,7 @@ import { Popover, usePopover } from "../../../components/Popover.tsx";
 import { ProficiencyLabel } from "../../../components/ProficiencyMark.tsx";
 import { useBoardFontEpoch } from "../../../canvas/boardFont.ts";
 import { measureWords } from "../../../canvas/measureText.ts";
+import { FieldRow } from "../../../components/Field.tsx";
 import { theme } from "../../../lib/theme.ts";
 import { SHOWS_ATTR } from "../../../lib/doubleTap.ts";
 import { pressedControl } from "../../../lib/handFocus.ts";
@@ -29,7 +30,7 @@ import { rollModeTo, resolveRollMode, type RollModeOverride, type RollModeCapabi
 import { usePanelHeader } from "../../panels.ts";
 import { EffectPicker } from "../../tokens/EffectsSection.tsx";
 import { SaveEndsFields, type SaveEndsForm } from "../../tokens/SaveEndsFields.tsx";
-import { FieldRow, Note, NumberField } from "../../tokens/ui.tsx";
+import { Note, NumberField } from "../../tokens/ui.tsx";
 import { limitedUses } from "#shared/dice/uses.ts";
 import { actorOf } from "../../combat/logic.ts";
 import { creatureBlock, creatureProficiency, creatureRolls } from "../creature.ts";

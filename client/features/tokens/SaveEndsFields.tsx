@@ -1,9 +1,10 @@
 import { ABILITY_KEYS, type AbilityKey, type Effect } from "#shared/model.ts";
 import { LIMITS } from "#shared/limits.ts";
 import { ABILITY_NAMES } from "#shared/rules/skills.ts";
+import { FieldRow } from "../../components/Field.tsx";
 import { TickBox } from "../../components/kinds/index.ts";
 import { theme } from "../../lib/theme.ts";
-import { FieldRow, NumberField, Select } from "./ui.tsx";
+import { NumberField, Select } from "./ui.tsx";
 
 /**
  * "A Wisdom save at the end of each of its turns ends it"

@@ -8,9 +8,9 @@ import type { Actor, HpVisibility, LifeState, Token, TokenKind } from "#shared/m
 import { hpLess } from "#shared/rules/hp.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
 import { createStore } from "zustand/vanilla";
-import { fieldRoom, NUMBER_FIELD_WIDTH } from "../../components/Field.tsx";
+import { fieldRoom, FieldRow, NUMBER_FIELD_WIDTH } from "../../components/Field.tsx";
 import { Act, Acts, ChooseFolded, ChooseOne, FillIn, Line, Main, Pill, Remove, TypeAlone } from "../../components/kinds/index.ts";
-import { Section as PanelSection, SectionLabel } from "../../components/Panel.tsx";
+import { Section, SectionLabel } from "../../components/Panel.tsx";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { Tag } from "../../components/Tag.tsx";
 import { refitOn } from "../../components/WholeParts.tsx";
@@ -51,7 +51,7 @@ import { whose } from "./companionBlocks.ts";
 import { hpFocusSpot } from "./hpFocusSpot.ts";
 import { MAX_HP_AMOUNT, parseHpInput, typedMode, waysOf, type HpMode } from "./hpInput.ts";
 import { useMaxHpChoice } from "./MaxHpChoice.tsx";
-import { FieldRow, Note, NumberField, Section } from "./ui.tsx";
+import { Note, NumberField } from "./ui.tsx";
 
 /**
  * HP, temporary HP, death saves and life state (design section 9.6). Every
@@ -733,7 +733,7 @@ export function HpSection(props: HpSectionProps & { rest?: boolean; onLone?(stan
     const effect = props.token?.companion !== undefined && props.token.kind === "object";
     return (
       <div style={UNDER_HP}>
-        <Section title="Hit Points" search={props.search}>
+        <Section label="Hit Points" search={props.search}>
           <Note>{effect ? "No HP: it is an effect." : hp && !noHp ? `HP is ${hp.cur} of ${hp.max}.` : "No HP yet."}</Note>
           {!effect && access.hp === "all" ? (
             <FieldRow label="Max HP">
@@ -817,13 +817,13 @@ export function HpSection(props: HpSectionProps & { rest?: boolean; onLone?(stan
   if (!rest)
     return (
       <div style={UNDER_HP}>
-        <Section title="Hit Points" search={props.search} aside={changesLife(props) ? <DeadOrBack {...props} /> : undefined}>
+        <Section label="Hit Points" search={props.search} action={changesLife(props) ? <DeadOrBack {...props} /> : undefined}>
           {body}
         </Section>
       </div>
     );
   // It stays with nothing to show, since focus is handed on from it as its last control goes (hpFocusSpot.ts).
-  return <PanelSection style={fieldsOpen || down ? UNDER_HP : { display: "none" }}>{body}</PanelSection>;
+  return <Section style={fieldsOpen || down ? UNDER_HP : { display: "none" }}>{body}</Section>;
 }
 
 /** The room Hit Points keep from what follows. Their own and not the panel's, since under the quick band they often draw nothing. */

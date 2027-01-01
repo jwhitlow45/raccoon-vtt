@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ComponentProps, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref, type RefObject } from "react";
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref, type RefObject } from "react";
 import { flushSync } from "react-dom";
-import { FieldRow as PanelFieldRow, fieldStyle, NUMBER_FIELD_WIDTH, Select as FieldSelect, useRowHint } from "../../components/Field.tsx";
+import { fieldStyle, NUMBER_FIELD_WIDTH, Select as FieldSelect, useRowHint } from "../../components/Field.tsx";
 import { useHeld } from "../../components/Held.tsx";
 import { marks } from "../../components/kinds/Type.tsx";
-import { Help, Section as PanelSection } from "../../components/Panel.tsx";
+import { Help } from "../../components/Panel.tsx";
 import { isComposing } from "../../lib/composing.ts";
 import { hasKeyboard, isCoarsePointer } from "../../lib/device.ts";
 import { useEscapeDiscard } from "../../lib/escape.ts";
@@ -20,29 +20,7 @@ import { theme } from "../../lib/theme.ts";
  * Text and number fields keep a local draft and send their op once, on
  * blur or Enter, never per keystroke: one edit is one op, one undo step,
  * and one line in everyone's event stream.
- *
- * Section, FieldRow and Note are thin wrappers over the shared components
- * (docs/design/design-v1-visual.md 2.3), so a panel that imports them looks
- * the same as every other panel.
  */
-
-/** A token panel section. `title` is left out where its group's heading already names it, as Notes and Position. */
-export function Section(props: { title?: string; children: ReactNode; aside?: ReactNode; fold?: ComponentProps<typeof PanelSection>["fold"]; search?: string; describedBy?: string }) {
-  return (
-    <PanelSection label={props.title} action={props.aside} fold={props.fold} search={props.search} describedBy={props.describedBy}>
-      {props.children}
-    </PanelSection>
-  );
-}
-
-/** A label on the left and its control on the right, wrapping on narrow sheets. `fill` for a control that stretches, `fixed` for one such as a Step (components/kinds). */
-export function FieldRow(props: { label: string; children: ReactNode; htmlFor?: string; hint?: ReactNode; fill?: boolean; fixed?: boolean; stack?: boolean; search?: string }) {
-  return (
-    <PanelFieldRow label={props.label} htmlFor={props.htmlFor} hint={props.hint} fill={props.fill} fixed={props.fixed} stack={props.stack} search={props.search}>
-      {props.children}
-    </PanelFieldRow>
-  );
-}
 
 /** What happens to a field, as far as its draft goes. `gone` is a field taken off the page. */
 export type DraftMoment = "type" | "focus" | "blur" | "discard" | "reset" | "gone";
