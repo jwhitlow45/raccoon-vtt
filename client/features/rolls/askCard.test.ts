@@ -40,6 +40,7 @@ const { RechargeCard } = await import("../encounter/RechargeCard.tsx");
 const { CardButtons } = await import("../encounter/CardRoll.tsx");
 const { ConcentrationCard } = await import("../encounter/InitiativeStrip.tsx");
 const { EndTurnPill } = await import("../encounter/parts.tsx");
+const { EndTurnButton } = await import("../../panels/TrackerPanel.tsx");
 
 const ends: (() => Promise<void>)[] = [];
 afterEach(async () => {
@@ -110,6 +111,34 @@ test("a concentration check outlines it as well, as every alert card does by its
   assert.equal(t.kind(), "act");
   await t.show(null);
   assert.equal(t.kind(), "main");
+});
+
+test("a concentration save asks first too, over the strip's End turn and the tracker's, until it is answered and goes", async () => {
+  const wren = token("thorn", { kind: "pc", name: "Thorn", ownerIds: [P1.memberId], actor: { inline: actor({ effects: [{ id: "c", key: "concentrating", spell: "Bless" }] as never }) } });
+  const view = room({ tokens: { thorn: wren }, encounter: { id: "enc", rev: 0, round: 1, activeEntryId: "e1", started: true, entries: [entry("e1", { tokenId: "thorn", value: 9 })] } as never });
+  const store = createStore(() => ({ view, roomId: "r1", connection: "open", you: P1, sceneId: "s1", pending: [], local: { selectedIds: [], multi: false, panel: null } }));
+  const at = place();
+  const root = createRoot(at.root as never);
+  const scope = new RoomScope();
+  const draw = async (asks: boolean) => {
+    const card = asks ? createElement(ConcentrationCard, { key: "card", prompt: { logId: "7", about: { tokenId: "thorn", name: "Thorn" }, dc: 10 } as never, onResult() {} }) : null;
+    const ends = [createElement(EndTurnPill, { key: "strip", waiting: false, onClick() {} }), createElement(EndTurnButton, { key: "tracker", waiting: false, onClick() {} })];
+    root.render(createElement(RoomProvider, { store: store as never, actions: { dispatch: () => 1, newId: () => "x" } as never, ui: {} as never, assets: { url: () => "" } as never, children: createElement(RoomScopeProvider, { scope, children: [card, ...ends] }) }));
+    await settled();
+  };
+  ends.push(async () => {
+    root.unmount();
+    await settled();
+    at.remove();
+  });
+  const kinds = () => at.root.querySelectorAll('[data-rvtt-action="end-turn"]').map((b) => (b.querySelector("[data-pill]") ?? b).getAttribute("data-kind"));
+  await draw(false);
+  assert.deepEqual(kinds(), ["main", "main"]);
+  await draw(true);
+  assert.ok(at.root.querySelector('[data-alert="concentration"]'), "setup: no card");
+  assert.deepEqual(kinds(), ["act", "act"]);
+  await draw(false);
+  assert.deepEqual(kinds(), ["main", "main"]);
 });
 
 test("a card the column hides behind a row or a sheet leaves End turn solid", async () => {

@@ -52,7 +52,7 @@ import { useFightJoin, type JoinState } from "../features/combat/state.ts";
 import { useTurnWait } from "../features/combat/turnWait.ts";
 import { SrdLoadFailed } from "../features/monsters/SrdLoadFailed.tsx";
 import type { PanelProps } from "../features/panels.ts";
-import { useAskCardOpen } from "../features/rolls/askCard.ts";
+import { useAskedFirst } from "../features/rolls/askCard.ts";
 import { useFolds } from "../lib/folds.ts";
 import { handFocusNow, pressedControl } from "../lib/handFocus.ts";
 import { pointerWasLast } from "../lib/inputModality.ts";
@@ -555,10 +555,10 @@ function NextButton(props: { start: boolean; disabled: boolean; wait: { waits: b
   );
 }
 
-/** A player's End turn, on their own turn, with the strip's pill's words and hint, and outlined as it is while a card asks this player for a roll (encounter/parts.tsx EndTurnPill). */
-function EndTurnButton(props: { waiting: boolean; onClick(press: MouseEvent): void }) {
+/** A player's End turn, on their own turn, with the strip's pill's words and hint, and outlined as it is while a card asks this player for a roll, a death save included (encounter/parts.tsx EndTurnPill). */
+export function EndTurnButton(props: { waiting: boolean; onClick(press: MouseEvent): void }) {
   const keys = useKeyHint("turn");
-  const second = useAskCardOpen();
+  const second = useAskedFirst();
   return (
     <Main
       solid={!second}
