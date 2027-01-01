@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { rng } from "#shared/testutil.ts";
 import { UI_SCALES } from "../device/fit.ts";
-import { handoutFit, handoutTitleLines, titleLines } from "./handoutFit.ts";
+import { barButtonWidth, barGap, handoutFit, handoutTitleLines, titleLines } from "./handoutFit.ts";
+import { BAR_BUTTONS } from "./logic.ts";
+import { BAR, tvLooksAt } from "./tvLooks.ts";
+import { TV_SIGN } from "./tvType.ts";
 
 /** Half its size a letter, which is about what Inter takes. */
 const half = (text: string, px: number) => [...text].length * px * 0.5;
@@ -94,9 +97,9 @@ describe("a handout on its page", () => {
             const under = pages > 1 ? PAGES.under : ["Handout shown by the DM"];
             const at = `${width} x ${height}, ${picked}, ${pages} pages`;
             const { size, title, side, gap, iconsAlone } = fit(width, height, { picked, pages, under, title: LONG });
-            const button = (words: string) => 32 * size + 2 + 20 * size + 8 * size + Math.ceil(half(words, 18 * size));
-            const steps = iconsAlone ? 112 * size : button("Previous page") + button("Next page");
-            assert.ok((pages > 1 ? steps + 16 * size : 0) + button("Close") <= width - 32, at);
+            const button = (is: "previous" | "next" | "close") => barButtonWidth(is, size, half);
+            const steps = iconsAlone ? 112 * size : button("previous") + button("next");
+            assert.ok((pages > 1 ? steps + 16 * size : 0) + button("close") <= width - 32, at);
             const words = title.length * 28 * size * 1.2 + (title.length ? 4 : 0) + Math.ceil(half(under.join(" · "), 18 * size) / (width - 32)) * 18 * size * 1.2;
             const picture = height - 2 * side - 2 * gap - words - 56 * size;
             if (title.length > 0) assert.ok(picture >= height * 0.4 - 1e-9, `${at}: ${picture}`);
@@ -109,6 +112,16 @@ describe("a handout on its page", () => {
 
   test("who showed it and the page stand on a line each where one line has no room for both", () => {
     assert.deepEqual([fit(390, 844, { ...PAGES, picked: 2 }).twoUnder, fit(844, 390, PAGES).twoUnder, fit(390, 844).twoUnder], [true, false, false]);
+  });
+
+  test("each button counts as wide as its own look draws it", () => {
+    for (const size of UI_SCALES) {
+      for (const is of BAR_BUTTONS) {
+        const { box } = tvLooksAt(size)[BAR[is].kind];
+        const drawn = 2 * (box.paddingInline + box.borderWidth) + TV_SIGN * size + barGap(size) + Math.ceil(half(BAR[is].words, box.fontSize!));
+        assert.ok(Math.abs(barButtonWidth(is, size, half) - drawn) < 1e-9, `${is} at ${size}: ${barButtonWidth(is, size, half)}, drawn ${drawn}`);
+      }
+    }
   });
 
   test("before it is laid out it draws whole", () => {

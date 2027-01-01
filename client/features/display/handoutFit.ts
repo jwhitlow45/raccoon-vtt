@@ -3,6 +3,7 @@ import { cutName, wrapWhole, type Measure } from "../../lib/boardText.ts";
 import { theme } from "../../lib/theme.ts";
 import { UI_SCALES, type UiScale } from "../device/fit.ts";
 import type { BarButton } from "./logic.ts";
+import { BAR } from "./tvLooks.ts";
 import { HANDOUT_PER_SIZE, sizeFor, TV_BUTTON_HEIGHT, TV_SIGN, TV_TEXT } from "./tvType.ts";
 
 /*
@@ -11,9 +12,6 @@ import { HANDOUT_PER_SIZE, sizeFor, TV_BUTTON_HEIGHT, TV_SIGN, TV_TEXT } from ".
  * does not fit gives way in this order: the size of the letters, then the
  * title's lines, then the picture. Close never does.
  */
-
-/** The bar's words, by button. */
-export const BAR_WORDS: Readonly<Record<BarButton, string>> = { previous: "Previous page", next: "Next page", close: "Close" };
 
 /** Beside and between the three rows, and the same where there is no room for a title. */
 const LOOSE = { side: theme.space(4), gap: theme.space(3) };
@@ -42,12 +40,20 @@ export const UNDER_JOIN = " · ";
 /** From a button's sign to its words, and between two buttons. */
 export const barGap = (size: number): number => theme.space(2) * size;
 
+type MeasureWords = (text: string, px: number, weight: number) => number;
+
+/** How wide a button of the bar draws with its words. A box has its edges around its sides, and Close has none (lib/kindLooks.ts). */
+export function barButtonWidth(is: BarButton, size: number, measure: MeasureWords): number {
+  const sides = 2 * theme.space(4) * size + (is === "close" ? 0 : 2 * theme.line.border);
+  return sides + TV_SIGN * size + barGap(size) + Math.ceil(measure(BAR[is].words, TV_TEXT.body * size, theme.weight.strong));
+}
+
 /** The width of the bar's buttons in a row: Close with its words, and the two that step the pages with theirs or as icons alone. */
-function barWidth(pages: number, size: number, iconsAlone: boolean, measure: (text: string, px: number, weight: number) => number): number {
-  const withWords = (is: BarButton) => 2 * theme.space(4) * size + 2 * theme.line.border + TV_SIGN * size + barGap(size) + Math.ceil(measure(BAR_WORDS[is], TV_TEXT.body * size, theme.weight.strong));
-  if (pages < 2) return withWords("close");
-  const steps = iconsAlone ? 2 * TV_BUTTON_HEIGHT * size : withWords("previous") + withWords("next");
-  return steps + withWords("close") + 2 * barGap(size);
+function barWidth(pages: number, size: number, iconsAlone: boolean, measure: MeasureWords): number {
+  const close = barButtonWidth("close", size, measure);
+  if (pages < 2) return close;
+  const steps = iconsAlone ? 2 * TV_BUTTON_HEIGHT * size : barButtonWidth("previous", size, measure) + barButtonWidth("next", size, measure);
+  return steps + close + 2 * barGap(size);
 }
 
 /**
@@ -98,7 +104,7 @@ export type HandoutFit = {
 };
 
 /** What a page this large has room for, at the Text size somebody picked, or all of it where nothing is laid out yet. */
-export function handoutFit(input: { page: Size | null; picked: UiScale; title: string; under: readonly string[]; pages: number; measure(text: string, px: number, weight: number): number }): HandoutFit {
+export function handoutFit(input: { page: Size | null; picked: UiScale; title: string; under: readonly string[]; pages: number; measure: MeasureWords }): HandoutFit {
   const { page, picked, pages, measure } = input;
   if (!page || !(page.width > 0)) return { size: picked, title: [input.title], twoUnder: false, ...LOOSE, iconsAlone: false };
   const room = page.width - 2 * LOOSE.side;

@@ -12,9 +12,9 @@ import { useTooltip } from "../../components/Tooltip.tsx";
 import { useAnswersOnceRead } from "../../components/useAnswers.ts";
 import type { KindName, KindState } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
-import { BAR_WORDS, barGap } from "./handoutFit.ts";
+import { barGap } from "./handoutFit.ts";
 import type { BarButton } from "./logic.ts";
-import { TV_LOOKS, tvLooksAt } from "./tvLooks.ts";
+import { BAR, TV_LOOKS, tvLooksAt } from "./tvLooks.ts";
 import { TV_ICON, TV_SIGN, TV_TEXT } from "./tvType.ts";
 
 /*
@@ -151,15 +151,11 @@ export function TvQuestion(props: { about: string; lost: string; cancel: Ref<HTM
   );
 }
 
-/** Each button of a handout's bar, by its place in the keys' order (logic.ts BAR_BUTTONS): a box for what steps the pages, and none for Close, which leaves. */
-const BAR_LOOKS = { previous: { kind: "act", icon: "arrowLeft" }, next: { kind: "act", icon: "arrowRight" }, close: { kind: "leave", icon: SIGNS.close } } as const satisfies Record<BarButton, { kind: KindName; icon: IconName }>;
-
 /** A button of the handout's bar at a Text size, its sign before its words, or `alone` where the bar has no room for them. `onClick` is told when the press was made. */
 export function TvBarButton(props: { is: BarButton; size: number; alone?: boolean; disabled?: boolean; onClick(at: number): void }) {
   const { is, size, alone } = props;
-  const { kind, icon } = BAR_LOOKS[is];
+  const { words, kind, icon } = BAR[is];
   const { style, ...marks } = wear(kind, props.disabled ? "off" : "rest", tvLooksAt(size)[kind]);
-  const words = BAR_WORDS[is];
   const tooltip = useTooltip(words);
   return (
     <>
