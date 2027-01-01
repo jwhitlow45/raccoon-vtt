@@ -15,8 +15,12 @@
  *             ones there).
  *
  * A script that stops at a step leaves a screenshot of every page in the
- * temp folder. The dice, and the seeds a page draws, come from one fixed stream, so a
- * second run gives the same pictures.
+ * temp folder.
+ *
+ * The dice, and the seeds a page draws, come from one fixed stream, so a
+ * second run gives the same pictures, but for what moves or is new each time:
+ * the room's ID in ask-to-join, the music's place in sound-panel, the frame of
+ * animated-map and the rain in the two weather pictures.
  */
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
@@ -26,6 +30,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import sharp from "sharp";
 import { uuidv7 } from "../shared/ids.ts";
 import { openSideTab, OpSocket, ROOT, sideTabName, SocketWatch, startServer, waitFor, type Server, type ServerOptions } from "../e2e/harness.ts";
+import { clearJoinCounts } from "./e2e-join-counts.ts";
 
 export const PORT = Number(process.env.GUIDE_PORT ?? 3197);
 const DATABASE_URL = process.env.DATABASE_URL ?? "postgres://raccoon:raccoon@localhost:5434/raccoon";
@@ -42,26 +47,20 @@ export const NARROW: View = { width: 390, height: 844 };
 export type PictureOptions = {
   /** The picture's folder in docs/. */
   folder?: "dm-guide" | "quick-start";
-  /** A part of the window to show larger, as high for its width as the window. Its View has a `scale`. */
+  /** A part of the window, which its View's `scale` keeps sharp, and the size in pixels it is written at. It is as high for its width as the picture. */
   part?: { x: number; y: number; width: number };
-  quality?: number;
+  size?: { width: number; height: number };
 };
 
-/** The page as it stands, written as `name`.webp once it holds still, with no notice or tooltip over it. */
-export async function picture(page: Page, name: string, { folder = "dm-guide", part, quality = 78 }: PictureOptions = {}): Promise<void> {
-  for (const over of ["[data-toast]", '[role="tooltip"]']) await waitFor(`no ${over} over ${name}`, async () => ((await page.locator(over).filter({ visible: true }).count()) === 0 ? true : null), 20_000);
-  // The map's camera and the panels settle after a change.
-  await page.waitForTimeout(1200);
-  const { width, height } = page.viewportSize()!;
-  const shot = await page.screenshot(part && { clip: { ...part, height: (part.width * height) / width } });
-  await writePicture(shot, name, { width, height }, folder, quality);
-}
-
-/** Writes a screenshot as `name`.webp in its folder, at `size` pixels. */
-export async function writePicture(shot: Buffer, name: string, size: { width: number; height: number }, folder: "dm-guide" | "quick-start", quality = 78): Promise<void> {
+/** The page as it stands, written as `name`.webp once it holds still, with no notice, tooltip or flare of "Your turn" on it. */
+export async function picture(page: Page, name: string, { folder = "dm-guide", part, size = page.viewportSize()! }: PictureOptions = {}): Promise<void> {
+  const over = page.locator('[data-toast], [role="tooltip"], .rvtt-turn-notice').filter({ visible: true });
+  // The map's camera and the panels settle after a change, and the notice that it is saved comes a moment after it.
+  await waitFor(`nothing over ${name}`, async () => (await page.waitForTimeout(1200), (await over.count()) === 0 ? true : null), 30_000);
+  const shot = await page.screenshot(part && { clip: { ...part, height: (part.width * size.height) / size.width } });
   const out = process.env.GUIDE_OUT ?? path.join(ROOT, "docs", folder);
   mkdirSync(out, { recursive: true });
-  const info = await sharp(shot).resize({ ...size, fit: "fill" }).webp({ quality, effort: 6 }).toFile(path.join(out, `${name}.webp`));
+  const info = await sharp(shot).resize({ ...size, fit: "fill" }).webp({ quality: 78, effort: 6 }).toFile(path.join(out, `${name}.webp`));
   console.log(`${name}.webp ${info.width} x ${info.height}, ${Math.round(info.size / 1024)} KB`);
 }
 
@@ -104,6 +103,8 @@ export async function guideStage(slug: string, options: Partial<ServerOptions>, 
     server = await startServer({ port: PORT, assetDir: path.join(work, "assets"), databaseUrl: DATABASE_URL, ...options });
     if (inherited === undefined) delete process.env.NODE_OPTIONS;
     else process.env.NODE_OPTIONS = inherited;
+    // The server allows an address so many rooms and joins an hour, which a few runs reach.
+    await clearJoinCounts(DATABASE_URL, 10);
     browser = await chromium.launch({ channel: "chrome", headless: true });
     const opened = browser;
     await take({
@@ -273,6 +274,66 @@ export async function scrollToTop(target: Locator, gap = 8): Promise<void> {
     while (list && !(list.scrollHeight > list.clientHeight && /auto|scroll/.test(page.getComputedStyle(list).overflowY))) list = list.parentElement;
     if (list) list.scrollTop += start.getBoundingClientRect().top - list.getBoundingClientRect().top - space;
   }, gap);
+}
+
+/** What `cleanEdges` reads of the page, typed here since this file is typed without the DOM. */
+type Box = { top: number; bottom: number; height: number };
+type El = {
+  parentElement: El | null;
+  scrollTop: number;
+  scrollHeight: number;
+  clientHeight: number;
+  clientTop: number;
+  tagName: string;
+  getAttribute(name: string): string | null;
+  childNodes: ArrayLike<{ nodeType: number; textContent: string | null }>;
+  querySelectorAll(selector: string): ArrayLike<El>;
+  getBoundingClientRect(): Box;
+};
+
+/**
+ * Scrolls the list holding `targets` by the least that leaves no line of text
+ * or control cut by its top or bottom edge, with every target in view, and
+ * says whether it found such a place, so a picture never shows half a line.
+ */
+export async function cleanEdges(targets: Locator[], range: [number, number]): Promise<boolean> {
+  const handles = await Promise.all(targets.map((t) => t.elementHandle()));
+  return targets[0]!.page().evaluate(
+    ([els, lo, hi]) => {
+      const style = (globalThis as unknown as { getComputedStyle(e: El): { overflowY: string } }).getComputedStyle;
+      const list = els as unknown as El[];
+      let scroller = list[0]!.parentElement;
+      while (scroller && !(/(auto|scroll)/.test(style(scroller).overflowY) && scroller.scrollHeight > scroller.clientHeight)) scroller = scroller.parentElement;
+      if (!scroller) return true;
+      const start = scroller.scrollTop;
+      const leaves = Array.from(scroller.querySelectorAll("*")).filter((e) => ["BUTTON", "INPUT", "TEXTAREA", "SELECT"].includes(e.tagName) || e.getAttribute("role") === "slider" || Array.from(e.childNodes).some((n) => n.nodeType === 3 && (n.textContent ?? "").trim() !== ""));
+      const shifts: number[] = [];
+      for (let d = 0; d <= Math.max(-lo, hi); d++) {
+        if (d <= hi) shifts.push(d);
+        if (d > 0 && -d >= lo) shifts.push(-d);
+      }
+      for (const d of shifts) {
+        const want = start + d;
+        if (want < 0 || want > scroller.scrollHeight - scroller.clientHeight) continue;
+        scroller.scrollTop = want;
+        const top = scroller.getBoundingClientRect().top + scroller.clientTop;
+        const bottom = top + scroller.clientHeight;
+        const inView = list.every((el) => {
+          const r = el.getBoundingClientRect();
+          return r.top >= top && r.bottom <= bottom;
+        });
+        if (!inView) continue;
+        const cut = leaves.some((e) => {
+          const r = e.getBoundingClientRect();
+          return r.height > 0 && ((r.top < top - 0.5 && r.bottom > top + 0.5) || (r.top < bottom - 0.5 && r.bottom > bottom + 0.5));
+        });
+        if (!cut) return true;
+      }
+      scroller.scrollTop = start;
+      return false;
+    },
+    [handles, range[0], range[1]] as const,
+  );
 }
 
 /** Opens a panel beside the map, and gives it. */

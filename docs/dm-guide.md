@@ -147,7 +147,7 @@ When you pick a tool, its options appear in a row just above the toolbar, and an
 
 **Buttons that ask twice.** **Clear all** in Draw, **Fog all** and **Remove all fog** in Fog, **Clear build** in the map builder and a stamp's **Delete** change nothing the first time you press them. The button turns red and asks in its own words, such as "Fog all?", and the second press does it. A double tap only asks: the second press has to come half a second or more after the first. If you don't press again within a few seconds, it goes back to what it was. The question comes up in the button itself, so nothing around it moves.
 
-![A narrow window used with a mouse: the Fog tool's More options pop-up open, with Draft and Live, then Fog all turned red and asking "Click again: fog all", and Remove all fog below it, which asks the same way when pressed.](dm-guide/armed-confirm.webp)
+![A narrow window used with a mouse: the Fog tool's More options pop-up open, with Draft and Live, then Fog all turned red and asking "Fog all?", and Remove all fog below it, which asks the same way when pressed.](dm-guide/armed-confirm.webp)
 
 **Buttons tell you their keys.** On a computer, rest the pointer on a button, and its name appears with its key, such as **Fog (F)**, **Change the view (I)** or a token's **Hidden (H)**. A few buttons carry the key in their own words: the View menu's **Turn left (Q)** and **Turn right (E)**, and the Outliner's **Search the scene (/)**. If you move a key to another one in the shortcut list, the buttons name your key instead. A phone or tablet shows the keys once you press one on a keyboard joined to it, and from then on it names them all, as a computer does.
 

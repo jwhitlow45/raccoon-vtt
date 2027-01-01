@@ -5,6 +5,7 @@
  * says.
  */
 import { uuidv7 } from "../shared/ids.ts";
+import { openGroup } from "../e2e/helpers/groups.ts";
 import { actor, guideRoom, openPanel, picture, reload } from "./guideRoom.ts";
 
 await guideRoom("theme", {}, async ({ dm, ops, sceneId }) => {
@@ -18,8 +19,8 @@ await guideRoom("theme", {}, async ({ dm, ops, sceneId }) => {
 
   const menu = await openPanel(dm, "Menu");
   await menu.getByRole("button", { name: /^This device/ }).first().click();
-  await menu.getByRole("radio", { name: "Light", exact: true }).or(menu.getByRole("button", { name: "Light", exact: true })).first().click();
-  await menu.getByText("Theme", { exact: true }).first().scrollIntoViewIfNeeded();
+  await openGroup(menu, "Theme");
+  await menu.getByRole("radio", { name: "Light", exact: true }).check();
   await dm.mouse.move(5, 790);
   await picture(dm, "theme");
 });
