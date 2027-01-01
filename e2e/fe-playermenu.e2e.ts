@@ -1,0 +1,410 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { after, before, describe, test } from "node:test";
+import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
+import { uuidv7 } from "#shared/ids.ts";
+import { ConsoleWatch, mapCanvasBox, openPage, openSideTab, OpSocket, readCamera, restingCamera, Shots, SocketWatch, startServer, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+
+/**
+ * A player finds their token and the X-card (fresh-eyes FE-50), on the real
+ * server serving the production build, with Dana the DM at a desk and Pat on
+ * a phone and on a computer. Pat plays Thorn and has a mule on loan.
+ * - fe-playermenu-1: Find my token in Pat's name menu does what the top bar's button does, on a phone and on a computer, and X-card… stands under a line with what it is for.
+ * - fe-playermenu-2: the bar, the menu and the search go through Pat's tokens in one cycle, by Enter and Shift+Enter alike.
+ * - fe-playermenu-3: a token on another floor that Pat holds is found from the search, and that floor shows.
+ * - fe-playermenu-4: with no token on the scene neither the menu nor the search offers it, and with nothing of Pat's own the name stands over X-card….
+ * - fe-playermenu-5: at every window and interface size the name menu, the Menu's X-card and its open card are whole and in line, and the X starts below the closed card.
+ * - fe-playermenu-9: no page logged an error.
+ *
+ * It runs with `pnpm test:e2e` on E2E_PORT plus 110.
+ */
+
+const PORT = Number(process.env.E2E_PORT ?? 3100) + 110;
+const DATABASE_URL = process.env.DATABASE_URL ?? "postgres://raccoon:raccoon@localhost:5434/raccoon";
+const SHOT_DIR = process.env.E2E_SCREENSHOT_DIR ?? "test-results/e2e-screenshots";
+
+const work = mkdtempSync(path.join(tmpdir(), "raccoon-e2e-fe-playermenu-"));
+const assetDir = path.join(work, "assets");
+const shots = new Shots(SHOT_DIR === "0" ? null : SHOT_DIR);
+
+type Size = { width: number; height: number };
+const DESK: Size = { width: 1440, height: 900 };
+const PHONE: Size = { width: 390, height: 844 };
+const SMALL: Size = { width: 320, height: 568 };
+
+const XCARD_LINE = "Safety tool. Ask the table to edit out what just happened.";
+const XCARD_DETAIL = "Safety tool. If something isn't OK for you, ask the table to edit it out. Nobody will know who.";
+
+let server: Server;
+let browser: Browser;
+let dmContext: BrowserContext;
+let phoneContext: BrowserContext;
+let deskContext: BrowserContext;
+let dm: Page;
+/** Pat's page on a phone, and on a computer. */
+let phone: Page;
+let desk: Page;
+let ops: OpSocket;
+const dmSocket = new SocketWatch("dm");
+const patSocket = new SocketWatch("pat");
+const consoles = { dm: new ConsoleWatch("dm"), phone: new ConsoleWatch("phone"), desk: new ConsoleWatch("desk") };
+
+const run = {
+  roomId: "",
+  roomName: `E2E fe playermenu ${new Date().toISOString().slice(0, 19)}`,
+  keep: "",
+  patId: "",
+  character: uuidv7(),
+  // Each token takes a new id as it is put back, since the server takes none that was deleted.
+  thorn: "",
+  mule: "",
+};
+
+function actor(max: number) {
+  return { hp: { cur: max, max, temp: 0 }, life: "alive", ac: 13, speeds: { walk: 30 }, initBonus: 2, passivePerception: 10, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
+}
+
+// ---------------------------------------------------------------- Pat's pages
+
+const topBar = (page: Page) => page.locator("header[data-rvtt-topbar]").first();
+/** A creature's action bar. The mule is "Mule 2" once it has been put back. */
+const barWindow = (page: Page, name: string) => page.getByRole("dialog", { name: new RegExp(`^${name}( \\d+)? actions$`) });
+const searchBox = (page: Page) => page.getByRole("combobox");
+
+/** Pat's name menu, opened. */
+async function nameMenu(page: Page): Promise<Locator> {
+  await topBar(page).locator('[data-chip="you"]').first().click();
+  const menu = page.locator('[role="menu"][data-chip-menu="you"]');
+  await menu.waitFor();
+  return menu;
+}
+
+const item = (menu: Locator, id: string) => menu.locator(`[data-chip-item="${id}"]`);
+
+/** What the menu holds in order: its heading as "# Pat", a line as "---", and each item by its words. */
+function shape(menu: Locator): Promise<string[]> {
+  return menu.evaluate((root) => {
+    type El = { getAttribute(n: string): string | null; children: ArrayLike<El>; innerText: string; hasAttribute(n: string): boolean };
+    const out: string[] = [];
+    const walk = (el: El) => {
+      for (const child of Array.from(el.children)) {
+        if (child.getAttribute("role") === "separator") out.push("---");
+        else if (child.getAttribute("role") === "group") {
+          out.push(`# ${child.children[0]?.innerText.trim()}`);
+          walk(child);
+        } else if (child.hasAttribute("data-chip-item")) out.push(child.innerText.trim().split(/\n+/)[0] ?? "");
+      }
+    };
+    walk(root as unknown as El);
+    return out;
+  });
+}
+
+async function openSearch(page: Page): Promise<void> {
+  await page.keyboard.press("Control+k");
+  await searchBox(page).waitFor();
+}
+
+const searchRow = (page: Page, id: string) => page.locator(`[data-search-row="${id}"]`);
+
+/** Where a cell of a token draws on the page. */
+async function spot(page: Page, cell: { x: number; y: number }): Promise<{ x: number; y: number }> {
+  const box = await mapCanvasBox(page);
+  const cam = await restingCamera(page);
+  return { x: box.x + cam.x + (cell.x + 0.5) * cam.scale, y: box.y + cam.y + (cell.y + 0.5) * cam.scale };
+}
+
+/** `name`'s token is the one picked, its action bar open, and it draws where nothing lies over the map. */
+async function found(page: Page, name: string, cell: { x: number; y: number }): Promise<void> {
+  await barWindow(page, name).waitFor();
+  await inSight(page, name, cell);
+}
+
+async function inSight(page: Page, name: string, cell: { x: number; y: number }): Promise<void> {
+  const at = await spot(page, cell);
+  const over = await page.evaluate(([x, y]) => {
+    type El = { closest(s: string): unknown; outerHTML: string };
+    const el = (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): El | null } }).document.elementFromPoint(x!, y!);
+    return el === null ? "nothing" : el.closest(".konvajs-content") ? null : el.outerHTML.slice(0, 160);
+  }, [at.x, at.y]);
+  assert.equal(over, null, `${name} draws at ${Math.round(at.x)}, ${Math.round(at.y)} under ${over}`);
+}
+
+/** Zoomed all the way in on the far corner, where no token stands. */
+async function lost(page: Page): Promise<void> {
+  const bar = page.locator('[role="dialog"][data-bar-mode]');
+  if ((await bar.count()) > 0) await bar.getByRole("button", { name: "Close", exact: true }).first().click();
+  await bar.waitFor({ state: "detached" });
+  const box = await mapCanvasBox(page);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  for (let i = 0; i < 6; i++) await page.mouse.wheel(2_000, 2_000);
+  await restingCamera(page);
+}
+
+/** Pat's page at a window and interface size, loaded afresh. */
+async function patAt(page: Page, size: Size, scale: number): Promise<void> {
+  await page.setViewportSize(size);
+  await page.evaluate((v) => localStorage.setItem("rvtt.uiScale", v), String(scale));
+  await openRoom(page);
+}
+
+async function openRoom(page: Page): Promise<void> {
+  await openPage(page, `${server.origin}/r/${run.roomId}`);
+  await page.getByRole("status", { name: "Connected" }).first().waitFor();
+  await page.locator(".konvajs-content").first().waitFor();
+}
+
+/** The Menu, in a phone's sheet or in the side panel. */
+async function openMenu(page: Page): Promise<Locator> {
+  if ((page.viewportSize()?.width ?? 0) >= 900) {
+    await openSideTab(page, "Menu");
+    return page.getByRole("tabpanel").filter({ has: page.getByRole("navigation", { name: "Room menu" }) }).first();
+  }
+  await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).click();
+  await page.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Menu/ }).click();
+  const sheet = page.locator("dialog[data-rvtt-sheet][open]").filter({ has: page.getByRole("navigation", { name: "Room menu" }) }).first();
+  await sheet.waitFor();
+  return sheet;
+}
+
+async function boxOf(target: Locator, what: string): Promise<{ l: number; t: number; r: number; b: number }> {
+  const b = await target.boundingBox();
+  assert.ok(b, `${what} is not drawn`);
+  return { l: b.x, t: b.y, r: b.x + b.width, b: b.y + b.height };
+}
+
+// ---------------------------------------------------------------- what Dana does
+
+const put = (id: string, token: Record<string, unknown>) => ops.send({ t: "token.create", token: { id, sceneId: run.keep, size: "medium", visibility: "all", disposition: "ally", ...token } });
+const THORN = { x: 3, y: 4 };
+const MULE = { x: 6, y: 9 };
+const placeThorn = (sceneId = run.keep) => put((run.thorn = uuidv7()), { kind: "pc", name: "Thorn", ...THORN, sceneId, actor: { ref: run.character } });
+const placeMule = () => put((run.mule = uuidv7()), { kind: "npc", name: "Mule", ...MULE, ownerIds: [run.patId], actor: { inline: actor(11) } });
+const gone = async (id: string) => {
+  await ops.send({ t: "token.delete", tokenId: id });
+  await waitFor("the token gone from Pat's pages", () => (patSocket.state!.tokens[id] ? null : true));
+};
+
+async function enter(): Promise<void> {
+  await dm.goto(`${server.origin}/`);
+  await dm.getByLabel("Room name").fill(run.roomName);
+  await dm.getByLabel("Your name").fill("Dana the DM");
+  const password = await dm.getByLabel("Player password").inputValue();
+  await dm.getByRole("button", { name: "Create room" }).click();
+  await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
+  const link = (await dm.locator("code").first().textContent()) ?? "";
+  const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
+  assert.ok(match, "the DM link has a room code");
+  run.roomId = match[1]!.replace("-", "");
+  await dm.getByLabel("I saved my DM link").check();
+  await dm.getByRole("button", { name: "Continue to the room" }).click();
+  await waitFor("the DM's snapshot", () => dmSocket.state);
+  run.keep = dmSocket.state!.meta.playerSceneId!;
+
+  const headers = { Origin: server.origin, "content-type": "application/json" };
+  const joined = await phoneContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password } });
+  assert.ok(joined.ok(), `joining answered ${joined.status()}`);
+  const { ticket } = (await joined.json()) as { ticket: string };
+  const done = await phoneContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Pat", color: "#30a46c" } });
+  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
+  run.patId = ((await done.json()) as { member: { id: string } }).member.id;
+  await deskContext.addCookies(await phoneContext.cookies(server.origin));
+
+  const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+  ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
+  await ops.send({ t: "scene.update", sceneId: run.keep, patch: { name: "The keep", bounds: { w: 48, h: 36 }, fogEnabled: false } });
+  await ops.send({ t: "character.create", character: { id: run.character, name: "Thorn", size: "medium", ownerIds: [run.patId], actor: actor(24) } });
+  await placeThorn();
+  await openRoom(phone);
+  await openRoom(desk);
+  await dm.locator(".konvajs-content").first().waitFor();
+}
+
+describe("raccoon-vtt: a player's name menu finds their token and the X-card", { timeout: 900_000 }, () => {
+  before(async () => {
+    server = await startServer({ port: PORT, databaseUrl: DATABASE_URL, assetDir });
+    browser = await chromium.launch({ channel: "chrome", headless: process.env.E2E_HEADED !== "1" });
+    dmContext = await browser.newContext({ viewport: DESK });
+    phoneContext = await browser.newContext({ viewport: PHONE, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+    deskContext = await browser.newContext({ viewport: DESK });
+    dm = await dmContext.newPage();
+    phone = await phoneContext.newPage();
+    desk = await deskContext.newPage();
+    consoles.dm.attach(dm);
+    consoles.phone.attach(phone);
+    consoles.desk.attach(desk);
+    await dmSocket.attach(dmContext, dm);
+    await patSocket.attach(phoneContext, phone);
+    await enter();
+  });
+
+  after(async () => {
+    if (process.env.E2E_DEBUG === "1") console.error("errors", Object.values(consoles).map((c) => c.errors));
+    ops?.close();
+    if (run.roomId && dmContext) {
+      const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } }).catch((err: unknown) => console.error(`Deleting room ${run.roomId} failed`, err));
+      if (res && !res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
+    }
+    await browser?.close();
+    await server?.stop();
+    rmSync(work, { recursive: true, force: true });
+  });
+
+  test("fe-playermenu-1. Find my token in the name menu frames Thorn, picks him and opens his bar, as the top bar's button does, and X-card… says under a line what it is for", async () => {
+    for (const [page, kind] of [[phone, "phone"], [desk, "computer"]] as const) {
+      await lost(page);
+      const menu = await nameMenu(page);
+      assert.deepEqual(await shape(menu), ["# Pat", "Thorn's sheet", "Find my token", "---", "X-card…"], kind);
+      assert.ok(await item(menu, "xcard").getByText(XCARD_LINE, { exact: true }).first().isVisible(), `${kind}: what the X-card is for is not in sight`);
+      await shots.take(page, `fe-playermenu-1-menu-${kind}`);
+      await item(menu, "findMine").click();
+      await menu.waitFor({ state: "detached" });
+      await found(page, "Thorn", THORN);
+      await shots.take(page, `fe-playermenu-1-found-${kind}`);
+      const { scale } = (await readCamera(page))!;
+      await lost(page);
+      await topBar(page).getByRole("button", { name: "Find my token" }).click();
+      await found(page, "Thorn", THORN);
+      assert.equal((await readCamera(page))!.scale, scale, `${kind}: the bar's button zooms otherwise`);
+    }
+  });
+
+  test("fe-playermenu-2. the bar, the menu and the search go through Thorn and the mule in one cycle, by Enter and by Shift+Enter", async () => {
+    await placeMule();
+    await openRoom(desk);
+    try {
+      const bar = () => topBar(desk).getByRole("button", { name: "Find my token" }).click();
+      const menu = async () => item(await nameMenu(desk), "findMine").click();
+      const search = (key: string, words: string) => async () => {
+        await openSearch(desk);
+        await searchBox(desk).fill(words);
+        await waitFor(`"${words}" lists it first`, async () => ((await desk.locator("[data-search-row]").first().getAttribute("data-search-row")) === "item:findMine" ? true : null));
+        if (key === "Enter") await shots.take(desk, "fe-playermenu-2-search");
+        await desk.keyboard.press(key);
+        await searchBox(desk).waitFor({ state: "detached" });
+      };
+      const presses = [bar, menu, search("Enter", "my token"), search("Shift+Enter", "where am i"), menu, bar];
+      for (const [i, press] of presses.entries()) {
+        await press();
+        if (i % 2 === 0) await found(desk, "Thorn", THORN);
+        else await found(desk, "Mule", MULE);
+      }
+    } finally {
+      await gone(run.mule);
+    }
+  });
+
+  test("fe-playermenu-3. from the search, on a phone with a panel open, a token upstairs is found, and its floor shows", async () => {
+    const loft = uuidv7();
+    await ops.send({ t: "scene.create", scene: { id: loft, name: "The keep", bounds: { w: 48, h: 36 } }, floor: { beside: run.keep, side: "above", besideName: "Ground floor", name: "Loft" } });
+    await placeMule();
+    await gone(run.thorn);
+    await placeThorn(loft);
+    await openRoom(phone);
+    await waitFor("Pat holds the loft", () => (patSocket.state!.scenes[loft] && patSocket.state!.tokens[run.thorn] ? true : null));
+    try {
+      const shownFloor = () => topBar(phone).locator('[data-floors="button"]').first();
+      await topBar(phone).getByRole("button", { name: "Find my token" }).click();
+      await found(phone, "Thorn", THORN);
+      await topBar(phone).getByRole("button", { name: "Find my token" }).click();
+      await found(phone, "Mule", MULE);
+      const sheet = await openMenu(phone);
+      await openSearch(phone);
+      await searchBox(phone).fill("find my token");
+      await searchRow(phone, "item:findMine").click();
+      await searchBox(phone).waitFor({ state: "detached" });
+      // Over the sheet, which stays as it does for the top bar's button, and his bar comes up once that closes.
+      await inSight(phone, "Thorn", THORN);
+      await shots.take(phone, "fe-playermenu-3-over-the-sheet");
+      await sheet.getByRole("button", { name: "Close Menu", exact: true }).click();
+      await found(phone, "Thorn", THORN);
+      assert.match((await shownFloor().getAttribute("aria-label")) ?? "", /Loft/);
+      await shots.take(phone, "fe-playermenu-3-loft");
+    } finally {
+      await gone(run.thorn);
+      await gone(run.mule);
+      await ops.send({ t: "scene.delete", sceneId: loft });
+      await placeThorn();
+      await openRoom(phone);
+    }
+  });
+
+  test("fe-playermenu-4. with no token on the scene neither the menu nor the search offers it, and with nothing of Pat's own the name stands over X-card…", async () => {
+    await gone(run.thorn);
+    await openRoom(desk);
+    const menu = await nameMenu(desk);
+    // The sheet alone: no item that would only say there is nothing to find.
+    assert.deepEqual(await shape(menu), ["# Pat", "Thorn's sheet", "---", "X-card…"]);
+    await desk.keyboard.press("Escape");
+    await menu.waitFor({ state: "detached" });
+    await openSearch(desk);
+    await searchBox(desk).fill("my token");
+    await waitFor("the search to settle", async () => ((await desk.locator("[data-search-row], [data-search-none]").count()) > 0 ? true : null));
+    assert.equal(await searchRow(desk, "item:findMine").count(), 0);
+    // A token that comes while the search is open brings its row with it.
+    await placeThorn();
+    await searchRow(desk, "item:findMine").waitFor();
+    await desk.keyboard.press("Escape");
+    await searchBox(desk).waitFor({ state: "detached" });
+    await gone(run.thorn);
+
+    await ops.send({ t: "room.update", settings: { playersCreateCharacters: false } });
+    await ops.send({ t: "character.update", characterId: run.character, patch: { ownerIds: [] } });
+    try {
+      await openRoom(desk);
+      const bare = await nameMenu(desk);
+      assert.deepEqual(await shape(bare), ["# Pat", "X-card…"]);
+      await shots.take(desk, "fe-playermenu-4-nothing");
+      await desk.keyboard.press("Escape");
+    } finally {
+      await ops.send({ t: "character.update", characterId: run.character, patch: { ownerIds: [run.patId] } });
+      await ops.send({ t: "room.update", settings: { playersCreateCharacters: true } });
+      await placeThorn();
+      await openRoom(desk);
+    }
+  });
+
+  for (const [size, kind] of [[DESK, "computer"], [PHONE, "phone"], [SMALL, "small phone"]] as const)
+    for (const scale of [1, 1.3])
+      test(`fe-playermenu-5. on a ${kind} at ${scale * 100}% the name menu, the Menu's X-card and its open card are whole and in line, and the X starts below the closed card`, async () => {
+        const page = size === DESK ? desk : phone;
+        const at = `${size.width}-${scale * 100}`;
+        await patAt(page, size, scale);
+        const menu = await nameMenu(page);
+        const sheetOf = await boxOf(menu, "the name menu");
+        assert.ok(sheetOf.l >= 0 && sheetOf.r <= size.width && sheetOf.b <= size.height, `the name menu runs off the screen: ${JSON.stringify(sheetOf)}`);
+        for (const id of ["findMine", "xcard"]) assert.ok(await wholeInReach(item(menu, id)), `${id} takes no tap`);
+        assert.deepEqual(alignmentLines(await measureAlignment(menu), `the name menu at ${at}`), []);
+        await shots.take(page, `fe-playermenu-5-name-menu-${at}`);
+        await item(menu, "xcard").click();
+        const sheet = page.getByRole("dialog", { name: "X-card", exact: true });
+        await sheet.getByRole("button", { name: "Send the X-card" }).waitFor();
+        await shots.take(page, `fe-playermenu-5-sheet-${at}`);
+        await page.keyboard.press("Escape");
+        await sheet.waitFor({ state: "detached" });
+
+        const panel = await openMenu(page);
+        const closed = panel.getByRole("button", { name: /^X-card/ });
+        await closed.getByText(XCARD_DETAIL, { exact: true }).waitFor();
+        await closed.scrollIntoViewIfNeeded();
+        assert.deepEqual(alignmentLines(await measureAlignment(closed), `the X-card at ${at}`), []);
+        await shots.take(page, `fe-playermenu-5-menu-${at}`);
+        const was = await boxOf(closed, "the closed card");
+        await closed.click();
+        const send = panel.getByRole("button", { name: "Send the X-card" });
+        await send.waitFor();
+        const x = await boxOf(send, "the X");
+        await shots.take(page, `fe-playermenu-5-open-${at}`);
+        const foot = Math.min(size.height, (await boxOf(panel, "the Menu")).b);
+        assert.ok(foot - x.t >= 60, `only ${Math.round(foot - x.t)} px of the X show over the Menu's foot, with no scroll`);
+        assert.ok(x.t >= was.b, `the X starts at ${Math.round(x.t)}, over the closed card, which ended at ${Math.round(was.b)}: a second tap would send it`);
+        await panel.getByRole("button", { name: "Cancel", exact: true }).click();
+      });
+
+  test("fe-playermenu-9. no page logged an error", () => {
+    for (const c of Object.values(consoles)) assert.deepEqual(c.errors, []);
+  });
+});
