@@ -25,7 +25,7 @@
   },
   "fastLane": {
     "maxFiles": 8,
-    "forbiddenPaths": ["shared/model.ts", "shared/protocol.ts", "shared/permissions.ts", "shared/migrate.ts", "db/**", "server/auth/**", "core/server/**"]
+    "forbiddenPaths": ["shared/model.ts", "shared/protocol.ts", "shared/newIds.ts", "shared/permissions.ts", "shared/migrate.ts", "db/**", "server/auth/**", "core/server/**"]
   },
   "checks": {
     "parallel": [
