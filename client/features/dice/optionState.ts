@@ -22,8 +22,13 @@ export type OptionState = {
    * roll sent since then and not the row's roll of an earlier turn.
    */
   since: Record<string, number>;
-  /** `${creature}|${roll key}`: true for a Critical pressed by hand. One that a natural 20 presses is not kept here (rowCritical.ts). */
-  critical: Record<string, true>;
+  /**
+   * `${creature}|${roll key}`: true for a Critical pressed by hand, or the tag of the last damage rolled with the row's
+   * Critical on, which presses it again if that was refused. One that a natural 20 presses is not kept here (rowCritical.ts).
+   */
+  critical: Record<string, true | string>;
+  /** What this page did with an attack's critical hit, by the attack's tag: the chip let it go, and the tag of the damage sent for it (rowCritical.ts). */
+  criticalHits: Record<string, { letGo?: true; damage?: string }>;
   /** The attacks this page sent, oldest first, by row, and by name for one whose row it does not know (rowCritical.ts). */
   attacks: readonly SentAttack[];
   /** `${creature}|${roll key}`: the optional parts toggled on, by index. */
@@ -78,13 +83,11 @@ export type OptionState = {
 export type SentAttack = {
   tag: string;
   key: string;
-  /** False for one of several creatures' in one roll. */
-  alone: boolean;
   /** The turn it was made in, or null out of a fight. */
   turn: string | null;
   /** When it was sent, by this page's clock in ms. */
   at: number;
-  /** Its Critical is over: its damage was rolled, the chip let go, or a later attack took it back. */
+  /** Its Critical is over for good: a later attack took it back, or the log has the damage that spent it. */
   over?: true;
 };
 
@@ -111,7 +114,7 @@ export type CastBlock = {
 };
 
 export const optionSlot = scopeSlot(() =>
-  createStore<OptionState>(() => ({ tags: {}, since: {}, critical: {}, attacks: [], riders: {}, askOff: {}, picked: null, acted: {}, slots: {}, focus: 0, focused: 0, land: null, cast: null, openings: 0, castFocused: 0, bonus: {}, offers: {} })),
+  createStore<OptionState>(() => ({ tags: {}, since: {}, critical: {}, criticalHits: {}, attacks: [], riders: {}, askOff: {}, picked: null, acted: {}, slots: {}, focus: 0, focused: 0, land: null, cast: null, openings: 0, castFocused: 0, bonus: {}, offers: {} })),
 );
 
 export function useOptionStore() {

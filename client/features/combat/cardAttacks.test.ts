@@ -167,9 +167,9 @@ describe("the turn card's results count from the turn's start", () => {
 describe("AttackRows", () => {
   const bite = blockActions(monsterView(statBlockOf(customMonster("lurker")))).find((r) => r.name === "Bite")!;
   const rows = { attack: `t:m1|${bite.key}|attack`, damage: `t:m1|${bite.key}|damage` };
-  const line = (id: string, tag: string, rolls: object[], by = "dm1"): LogEntry => ({ id, at: "2026-11-06T20:00:00.000Z", kind: "event", data: { type: "dice", tag, by, to: "dm", rolls } as never });
+  const line = (id: string, tag: string, rolls: object[], by = "dm1", spent?: string): LogEntry => ({ id, at: "2026-11-06T20:00:00.000Z", kind: "event", data: { type: "dice", tag, batch: id, by, to: "dm", ...(spent ? { spent } : {}), rolls } as never });
 
-  /** The card's rows with an attack and a damage roll landed at room seq `since`, the attack's d20 showing `face`, and its Critical `over` once its damage was rolled. `reloaded`, this page knows them from the log alone. `again`, how an attack sent after that damage stands. */
+  /** The card's rows with an attack and a damage roll landed at room seq `since`, the attack's d20 showing `face`, and its Critical `over` where the damage spent it. `reloaded`, this page knows them from the log alone. `again`, how an attack sent after that damage stands. */
   function render(since: number | null, opts: { view?: RoomState; face?: number; over?: true; reloaded?: true; you?: typeof DM; said?: string; again?: "sending" | "taken" | "refused" } = {}): string {
     const view = opts.view ?? table();
     const face = opts.face ?? 13;
@@ -177,7 +177,7 @@ describe("AttackRows", () => {
     const log: LogEntry[] = [];
     if (since !== null) {
       log.push(line("12:0", "tag-a", [{ formula: "1d20+4", faces: [face], total: face + 4, label: "Bite", tokenId: "m1" }], opts.you?.memberId));
-      log.push(line("13:0", "tag-d", [{ formula: "1d10+2", faces: [5], total: 7, label: "Bite damage, Piercing", type: "piercing", tokenId: "m1" }], opts.you?.memberId));
+      log.push(line("13:0", "tag-d", [{ formula: "1d10+2", faces: [5], total: 7, label: "Bite damage, Piercing", type: "piercing", tokenId: "m1" }], opts.you?.memberId, opts.over && "12:0"));
     }
     if (opts.again === "taken") log.push(line("14:0", "tag-e", [{ formula: "1d20+4", faces: [2], total: 6, label: "Bite", tokenId: "m1" }], opts.you?.memberId));
     if (since !== null && !opts.reloaded) {
@@ -193,7 +193,7 @@ describe("AttackRows", () => {
         tracker.sending("tag-e", 0);
         if (opts.again !== "sending") tracker.answer("tag-e", 0, opts.again, { code: "rate", message: "Slow down." } as never);
       }
-      options.setState({ tags: { [rows.attack]: opts.again === undefined ? "tag-a" : "tag-e", [rows.damage]: "tag-d" }, since: { [rows.attack]: since, [rows.damage]: since }, attacks: [{ tag: "tag-a", key: rows.attack, alone: true, turn: "1|e1", at: 0, ...(opts.over ? { over: true } : {}) }] });
+      options.setState({ tags: { [rows.attack]: opts.again === undefined ? "tag-a" : "tag-e", [rows.damage]: "tag-d" }, since: { [rows.attack]: since, [rows.damage]: since }, attacks: [{ tag: "tag-a", key: rows.attack, turn: "1|e1", at: 0 }] });
       options.getInitialState = options.getState;
       if (opts.said !== undefined) {
         const drawn = scope.get(attackSlot);

@@ -113,7 +113,7 @@ for (const attack of [true, undefined] as const) test(`Again and its menu keep t
   tracker.answer("previous", 0, "taken");
   const previous = { tag: "previous", rolls: [{ formula: "1d20+5", label: "Scimitar" }], to: "all" as const, ...(attack ? { attack } : {}) };
   const attacks = scope.get(optionSlot);
-  attacks.setState({ attacks: [{ tag: "previous", key: "t:m1|scimitar|attack", alone: true, turn: null, at: 0 }] });
+  attacks.setState({ attacks: [{ tag: "previous", key: "t:m1|scimitar|attack", turn: null, at: 0 }] });
   const press = (pressed: () => void) => {
     choices.setState({ last: previous });
     choices.getInitialState = choices.getState;

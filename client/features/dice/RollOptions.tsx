@@ -1160,7 +1160,7 @@ function NamedRow(props: { ctx: Ctx; named: NamedRoll }) {
   // An attack known by its name alone could be of either of two weapons whose names a roll's label cuts to the same.
   const nameKey = namedAttackKey(ctx.key, props.named.name);
   const twin = ctx.rolls.named.some((r) => r.attack !== undefined && r.key !== props.named.key && namedAttackKey(ctx.key, r.name) === nameKey);
-  const { on: crit, press: pressCrit, take: takeCrit } = useRowCritical({ key: rowKey, attack: attackRow(ctx.key, props.named.key), named: twin ? null : nameKey });
+  const { on: crit, spends, press: pressCrit, rolled } = useRowCritical({ key: rowKey, attack: attackRow(ctx.key, props.named.key), weapon: twin ? null : { creature: ctx.key, name: props.named.name } });
   const on = useMemo(() => new Set(riders ?? []), [riders]);
   const rechargeUse = ctx.spends ? rechargeUseOf(props.named, ctx.uses) : null;
   const used = rechargeUse !== null && markOf(ctx.marks, rechargeUse.key, "recharge") !== undefined;
@@ -1252,9 +1252,9 @@ function NamedRow(props: { ctx: Ctx; named: NamedRoll }) {
               fill
               onTap={(override) => {
                 const rolls = damageRolls(named, { on, critical: canCrit && crit, creature: ctx.creature });
-                const tag = option.rolls(rolls.map((roll) => ({ ...roll, modeEligible: false })), damageRow, override);
+                const tag = option.rolls(rolls.map((roll) => ({ ...roll, modeEligible: false })), damageRow, override, spends);
                 if (tag !== null) {
-                  if (crit) takeCrit();
+                  rolled(tag);
                   markRecharge(option.wentSecret(tag));
                 }
               }}

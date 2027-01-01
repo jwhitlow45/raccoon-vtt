@@ -2,10 +2,11 @@ import "../../components/testing/register.ts";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, mock, test } from "node:test";
 import { createStore } from "zustand/vanilla";
-import type { DiceRoll, LogEntry } from "#shared/model.ts";
+import { ATTACK_TOO_OLD, CRITICAL_SPENT, criticalSpent } from "#shared/criticals.ts";
+import type { DiceRoll, LogEntry, LogEvent } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { P1, character, entry, room, token } from "#shared/testutil.ts";
-import { optionSlot } from "./optionState.ts";
+import { optionSlot, type SentAttack } from "./optionState.ts";
 import { receiptsSlot } from "./useReceipt.ts";
 
 const { createElement } = await import("react");
@@ -14,18 +15,23 @@ const { RoomProvider } = await import("../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { useRollOption } = await import("./useRollOption.ts");
 const { useDicePanel } = await import("./useDicePanel.ts");
-const { criticalsWaiting, namedAttackKey, noteAttack, useRowCritical } = await import("./rowCritical.ts");
+const { cutLabel } = await import("./options.ts");
+const { criticalsWaiting, noteAttack, rowAttacks, useRowCritical } = await import("./rowCritical.ts");
 
-type Answer = (answer: "taken" | "refused") => void;
+type Answer = (answer: "taken" | "refused" | "unknown", refusal?: { code: string; message: string; text: string }) => void;
+type Roll = Extract<ClientOp, { t: "dice.roll" }>;
 
 const THORN = { characterId: "thorn" } as const;
 const NONE = { sources: [], extra: [], notes: [] };
 const ROW = "c:thorn|longsword";
 
+const LONGSWORD = { creature: "c:thorn", name: "Longsword" };
+
 /**
- * Thorn's Longsword as the Dice panel and his turn card both draw it, on one
- * page. `crit` is read as a new draw of the row reads it, and each attack is
- * sent by the control named and answered when the test says. The fight
+ * Thorn's Longsword as the Dice panel and his turn card both draw it, on
+ * Pat's pages. `crit` is read as a new draw of the row reads it, and each
+ * attack is sent by the control named and answered when the test says. The
+ * room takes a damage as it does in permissions.ts spendsOnce. The fight
  * starts on Thorn's turn in round 1, with a goblin's after it.
  */
 function table() {
@@ -35,53 +41,99 @@ function table() {
     tokens: { tt: token("tt", { kind: "pc", name: "Thorn", ownerIds: ["p1"], actor: { ref: "thorn" } }) },
     encounter: { rev: 0, round: 1, activeEntryId: "e-thorn", entries: [entry("e-thorn", { tokenId: "tt", value: 15 }), entry("e-goblin", { value: 12 })] },
   });
-  const store = createStore(() => ({ view: { ...view, log }, roomId: "r1", connection: "open", you: P1, sceneId: "s1", pending: [], local: { selectedIds: [], multi: false } }));
-  const scope = new RoomScope();
-  scope.get(receiptsSlot).env = { lookup: async () => ({ parts: [] }), log: () => log };
-  const sent: { op: Extract<ClientOp, { t: "dice.roll" }>; answer: Answer }[] = [];
+  // The view's own log is empty, so a page that read it in place of the confirmed one would know no 20.
+  const store = createStore(() => ({ view, confirmed: { ...view, log: log as readonly LogEntry[] }, roomId: "r1", connection: "open", you: P1, sceneId: "s1", pending: [], local: { selectedIds: [], multi: false } }));
+  /** A page of Pat's: how many lines it has heard of, null for all. */
+  const open = () => {
+    const page = { scope: new RoomScope(), heard: null as number | null, log: () => (page.heard === null ? [...log] : log.slice(0, page.heard)) };
+    page.scope.get(receiptsSlot).env = { lookup: async () => ({ parts: [] }), log: page.log };
+    return page;
+  };
+  const pages = [open()];
+  // The page that taps, until `on` says another.
+  let page = pages[0]!;
+  let written = 0;
+  /** One more line of the log, under a batch of its own. */
+  const write = (data: object, at = Date.now()): LogEntry => {
+    const id = `${++written}:0`;
+    const line: LogEntry = { id, at: new Date(at).toISOString(), kind: "event", data: { ...((data as LogEvent).type === "dice" ? { batch: id } : {}), ...data } as never };
+    log.push(line);
+    return line;
+  };
+  const sent: { op: Roll; answer: Answer }[] = [];
   const dispatch = (op: ClientOp, opts?: { onAnswer?: Answer }) => {
     assert.equal(op.t, "dice.roll");
-    sent.push({ op: op as never, answer: (a) => opts?.onAnswer?.(a) });
+    sent.push({ op: op as never, answer: (...a) => opts?.onAnswer?.(...a) });
     return sent.length;
   };
-  function draw(key = ROW, named: string | null = namedAttackKey("c:thorn", "Longsword")) {
+  function draw(key = ROW, weapon: typeof LONGSWORD | null = LONGSWORD) {
     // A server render reads a store's first state, so what it holds now is made its first.
-    const options = scope.get(optionSlot);
+    const options = page.scope.get(optionSlot);
     options.getInitialState = options.getState;
-    let api: { option: ReturnType<typeof useRollOption>; panel: ReturnType<typeof useDicePanel>; crit: boolean; press(on: boolean): void; take(): void } | null = null;
+    store.setState((s) => ({ confirmed: { ...s.confirmed, log: page.log() } }));
+    store.getInitialState = store.getState;
+    let api: ({ option: ReturnType<typeof useRollOption>; panel: ReturnType<typeof useDicePanel>; crit: boolean } & Omit<ReturnType<typeof useRowCritical>, "on">) | null = null;
     function Probe() {
-      const { on, press, take } = useRowCritical({ key, attack: `${key}|attack`, named });
-      api = { option: useRollOption("dice"), panel: useDicePanel(), crit: on, press, take };
+      const { on, ...chip } = useRowCritical({ key, attack: `${key}|attack`, weapon });
+      api = { option: useRollOption("dice"), panel: useDicePanel(), crit: on, ...chip };
       return null;
     }
-    renderToStaticMarkup(createElement(RoomProvider, { store: store as never, actions: { dispatch, newId: () => "x" } as never, ui: {} as never, children: createElement(RoomScopeProvider, { scope, children: createElement(Probe) }) }));
+    renderToStaticMarkup(createElement(RoomProvider, { store: store as never, actions: { dispatch, newId: () => "x" } as never, ui: {} as never, children: createElement(RoomScopeProvider, { scope: page.scope, children: createElement(Probe) }) }));
     return api!;
   }
   /** The newest op's rolls land with these d20 faces, or it is refused. */
   const land = (faces: number[], at = sent.length - 1) => {
     const { op, answer } = sent[at]!;
     const rolls = op.rolls.map((r, i): DiceRoll => ({ formula: r.formula, faces: [faces[i]!], total: faces[i]! + 5, ...(r.label ? { label: r.label } : {}), ...(r.critOn ? { critOn: r.critOn } : {}), ...(r.creature as object) }));
-    log.push({ id: `${log.length + 1}:0`, at: "2026-12-24T20:00:00.000Z", kind: "event", data: { type: "dice", tag: op.tag!, by: "p1", to: "all", rolls } });
+    write({ type: "dice", tag: op.tag!, by: "p1", to: "all", rolls });
     answer("taken");
   };
   const attack = (row = ROW, name = "Longsword", critOn?: 18 | 19) =>
     draw().option.d20({ creature: THORN, test: { kind: "attack" }, bonus: 5, preset: NONE, label: name, row: `${row}|attack`, played: false, ask: false, ...(critOn ? { critOn } : {}) });
+  /** A Damage tap, as the row makes it (RollOptions.tsx NamedRow), still out. */
+  function swing(part: Partial<Roll["rolls"][number]> = {}) {
+    const { crit, spends, rolled, option } = draw();
+    rolled(option.rolls([{ formula: "1d8+3", label: crit ? "Longsword critical damage, Slashing" : "Longsword damage, Slashing", creature: THORN, type: "slashing", ...(crit ? { critical: true as const } : {}), ...part }], `${ROW}|damage`, undefined, spends)!);
+    const { op, answer } = sent.pop()!;
+    const refuse = (message: string) => answer("refused", { code: "invalid", message, text: `Not saved. ${message}` });
+    return {
+      op,
+      crit,
+      answer,
+      refuse,
+      /** The room's answer: the damage lands, or its words say why not. */
+      settle(): string | null {
+        const batchOf = (line: LogEntry | undefined) => (line?.data?.type === "dice" ? line.data.batch : undefined);
+        const spent = op.spends === undefined ? undefined : batchOf(log.find((line) => line.id === op.spends));
+        const why = op.spends === undefined ? null : spent === undefined ? ATTACK_TOO_OLD : criticalSpent([...log], spent) ? CRITICAL_SPENT : null;
+        if (why) refuse(why);
+        else {
+          write({ type: "dice", tag: op.tag!, by: "p1", to: "all", ...(spent ? { spent } : {}), rolls: op.rolls.map(({ critical, creature, ...r }) => ({ ...r, faces: [4], total: 7, ...(critical ? { crit: "rollTwice" } : {}), ...(creature as object) })) });
+          answer("taken");
+        }
+        return why;
+      },
+    };
+  }
   /** The room's fight as this page sees it now, or none. */
   const fight = (now: { round: number; activeEntryId: string | null; started?: boolean } | null) =>
     store.setState((s) => ({ view: { ...s.view, encounter: now && { rev: 0, entries: view.encounter!.entries, ...now } } }));
   return {
+    log,
     sent,
     draw,
     fight,
     turn: (activeEntryId: "e-thorn" | "e-goblin", round = 1) => fight({ round, activeEntryId }),
     land,
     attack,
+    write,
+    swing,
     refuse: () => sent.at(-1)!.answer("refused"),
     crit: () => draw().crit,
-    /** A Damage tap, as the row makes it (RollOptions.tsx NamedRow): whether its dice were doubled. */
+    /** A Damage tap and its answer: whether its dice were doubled. */
     damage: () => {
-      const { crit, take } = draw();
-      if (crit) take();
+      const { crit, settle } = swing();
+      assert.equal(settle(), null);
       return crit;
     },
     /** A tap on the Critical chip. */
@@ -92,6 +144,19 @@ function table() {
     /** Again or Recent rolls, for the roll of tag `from`, or for one this page knows only by its name. */
     again: (label = "Longsword", creature: object = THORN, from?: string) => draw().panel.again([{ formula: "1d20+5", label, creature: creature as never }], "all", undefined, true, from),
     newest: () => sent.at(-1)!.op.tag!,
+    /** Goes on at Pat's page `n`, a new one the first time. */
+    on: (n: number) => void (page = pages[n] ??= open()),
+    /** The page hears nothing new from the room, until it catches up. */
+    lags: (still: boolean) => void (page.heard = still ? log.length : null),
+    /** The server's clock is so many ms ahead of this device's. */
+    ahead: (ms: number) => store.setState({ serverOffset: Date.now() + ms - performance.now() } as never),
+    /** Every line so far leaves the log, as its oldest do. */
+    trim: () => void (log.length = 0),
+    /** The turn as the server writes it, in the fight and in the log. */
+    begins(activeEntryId: "e-thorn" | "e-goblin", round = 1) {
+      write({ type: "turn", entryId: activeEntryId, round });
+      fight({ round, activeEntryId });
+    },
   };
 }
 
@@ -191,7 +256,7 @@ describe("the Critical a natural 20 presses waits for the next damage with that 
   });
 
   test("an attack taken back for good is asked about no more, however long the fight", () => {
-    const store = createStore(() => ({ attacks: [] as never[], critical: {} }));
+    const store = createStore(() => ({ attacks: [] as SentAttack[], critical: {} }));
     let asked = 0;
     const answer = () => {
       asked++;
@@ -199,7 +264,8 @@ describe("the Critical a natural 20 presses waits for the next damage with that 
     };
     for (let round = 1; round <= 50; round++) noteAttack(store as never, { tokens: {}, encounter: { rev: 0, round, activeEntryId: "e", entries: [] } }, { tag: `t${round}`, rolls: [{ formula: "1d20+5" }], rows: ["r"] }, answer);
     asked = 0;
-    criticalsWaiting(store.getState().attacks, "r", null, answer);
+    const seen = { log: [], tokens: {}, me: "p1", fight: true, ahead: 0, opened: 0 };
+    criticalsWaiting(rowAttacks(store.getState().attacks, { attack: "r", weapon: null }, seen, answer), [], {}, answer);
     assert.ok(asked <= 4, `${asked} answers read for 50 attacks`);
   });
 
@@ -392,5 +458,307 @@ describe("the Critical a natural 20 presses waits for the next damage with that 
     LATER["a shared attack"](t);
     t.land([20, 20]);
     assert.equal(t.crit(), false);
+  });
+});
+
+describe("whose damage spent which 20 is in the log, so every page of this person and a reload show one Critical (docs/design/design-v1-one-roll-once.md 14)", () => {
+  // The page opens as the process does, and the log is stamped by the same clock.
+  beforeEach(() => mock.timers.enable({ apis: ["Date"], now: performance.timeOrigin + 600_000 }));
+  afterEach(() => mock.timers.reset());
+
+  /** Thorn's turn in round 1, and a 20 on the first page for each of `n`. */
+  function twenty(n = 1): Table {
+    const t = table();
+    t.begins("e-thorn");
+    for (let i = 0; i < n; i++) {
+      t.attack();
+      t.land([20]);
+    }
+    return t;
+  }
+  /** What the chip says on the first page, on the second, and on one opened now. */
+  let opened = 2;
+  const everywhere = (t: Table) => [0, 1, opened++].map((n) => (t.on(n), t.crit()));
+  const ON = [true, true, true];
+  const OFF = [false, false, false];
+
+  test("it is lit on both pages and after a reload, and the damage rolled on any takes it off all", () => {
+    for (const at of [0, 1, 2]) {
+      const t = twenty();
+      assert.deepEqual(everywhere(t), ON);
+      t.on(at);
+      const { op, settle } = t.swing();
+      assert.deepEqual([op.spends, op.rolls[0]!.critical], ["2:0", true], "it names the attack's line");
+      assert.equal(settle(), null);
+      assert.deepEqual(everywhere(t), OFF, `rolled on page ${at}`);
+      const next = t.swing();
+      assert.deepEqual([next.crit, next.op.spends], [false, undefined], "the next damage is plain and names nothing");
+    }
+  });
+
+  test("two 20s wait for a damage each, the older first, whichever pages roll them", () => {
+    const t = twenty(2);
+    t.on(1);
+    const first = t.swing();
+    assert.equal(first.op.spends, "2:0");
+    assert.equal(first.settle(), null);
+    assert.deepEqual(everywhere(t), ON);
+    t.on(0);
+    const second = t.swing();
+    assert.equal(second.op.spends, "3:0");
+    assert.equal(second.settle(), null);
+    assert.deepEqual(everywhere(t), OFF);
+  });
+
+  test("a damage still out ends it at once, and the next press takes the next 20 or none", () => {
+    const t = twenty(2);
+    const [one, two, three] = [t.swing(), t.swing(), t.swing()];
+    assert.deepEqual([one, two, three].map((s) => [s.crit, s.op.spends]), [[true, "2:0"], [true, "3:0"], [false, undefined]]);
+  });
+
+  test("pressed on a page that has not heard of the other's damage, it is refused, and the next press takes the next 20 or none", () => {
+    for (const [twenties, next] of [[1, [false, undefined]], [2, [true, "3:0"]]] as const) {
+      const t = twenty(twenties);
+      t.on(1);
+      t.lags(true);
+      t.on(0);
+      assert.equal(t.damage(), true);
+      t.on(1);
+      assert.equal(t.crit(), true, "it has heard of no damage");
+      assert.equal(t.swing().settle(), CRITICAL_SPENT);
+      const press = t.swing();
+      assert.deepEqual([press.crit, press.op.spends], next, "before the other's damage reaches it");
+      assert.equal(press.settle(), null);
+      t.lags(false);
+      assert.deepEqual(everywhere(t), OFF);
+    }
+  });
+
+  test("refused for another reason, the damage gives back the 20, or the press by hand", () => {
+    const t = twenty();
+    t.swing().refuse("Slow down.");
+    assert.deepEqual(everywhere(t), ON);
+    t.on(0);
+    assert.equal(t.swing().op.spends, "2:0", "and the next one names it again");
+    const hand = table();
+    hand.tap();
+    const { op, refuse } = hand.swing();
+    assert.deepEqual([op.spends, op.rolls[0]!.critical], [undefined, true], "pressed by hand it names nothing");
+    assert.equal(hand.crit(), false, "while it is out");
+    refuse("Slow down.");
+    assert.equal(hand.crit(), true);
+    hand.tap();
+    assert.equal(hand.crit(), false, "a tap lets it go");
+  });
+
+  test("a damage whose answer never came ends it only if the log has it", async () => {
+    for (const landed of [false, true]) {
+      const t = twenty();
+      const { op, answer } = t.swing();
+      if (landed) t.write({ type: "dice", tag: op.tag!, by: "p1", to: "all", spent: "2:0", rolls: [{ formula: "1d8+3", faces: [4], total: 7, type: "slashing", characterId: "thorn" }] });
+      answer("unknown");
+      assert.equal(t.crit(), false, "while the page asks what became of it");
+      await new Promise((done) => setImmediate(done));
+      assert.equal(t.crit(), !landed);
+    }
+  });
+
+  test("an attack too old for the room keeps the chip on, and the next damage is critical and names nothing", () => {
+    const t = twenty();
+    t.swing().refuse(ATTACK_TOO_OLD);
+    assert.equal(t.crit(), true);
+    const press = t.swing();
+    assert.deepEqual([press.crit, press.op.spends], [true, undefined]);
+    assert.equal(press.settle(), null);
+    assert.equal(t.crit(), false);
+  });
+
+  test("a 20 the log holds no more stays on the page that rolled it, as one pressed by hand does, and shows on no other", () => {
+    const t = twenty();
+    t.trim();
+    assert.deepEqual(everywhere(t), [true, false, false]);
+    t.on(0);
+    const press = t.swing();
+    assert.deepEqual([press.crit, press.op.spends], [true, undefined]);
+    assert.equal(press.settle(), null);
+    assert.equal(t.crit(), false);
+  });
+
+  test("Again on an older critical damage names no attack and leaves a newer 20 on every page (A-CRIT-03)", () => {
+    const t = twenty();
+    const { op, settle } = t.swing();
+    settle();
+    t.attack();
+    t.land([20]);
+    t.draw().panel.again(op.rolls, "all", undefined, undefined, op.tag);
+    const again = t.sent.at(-1)!.op;
+    assert.deepEqual([again.spends, again.rolls[0]!.critical], [undefined, true]);
+    t.write({ type: "dice", tag: again.tag!, by: "p1", to: "all", rolls: [{ formula: "1d8+3", faces: [4, 4], total: 11, label: "Longsword critical damage, Slashing", type: "slashing", crit: "rollTwice", characterId: "thorn" }] });
+    assert.deepEqual(everywhere(t), ON);
+  });
+
+  test("a damage that is a d20 under the attack's cut name is no attack, whatever it shows (A-CRIT-01)", () => {
+    const name = "Longsword of the Seventh Lantern, bound to the drowned court of Vael";
+    const weapon = { creature: "c:thorn", name };
+    for (const more of [{ rolls: { type: "force" } }, { rolls: { crit: "rollTwice" } }, { spent: "2:0", rolls: {} }, { rolls: { formula: "3d6" } }]) {
+      const t = table();
+      t.begins("e-thorn");
+      const line = (data: object) => t.write({ type: "dice", tag: `t${t.log.length}`, by: "p1", to: "all", ...data });
+      const roll = { formula: "1d20+5", faces: [20], total: 25, label: cutLabel(name), characterId: "thorn" };
+      line({ rolls: [roll] });
+      assert.equal(t.draw(ROW, weapon).crit, true, "the attack is");
+      line({ ...more, rolls: [{ ...roll, ...more.rolls }] });
+      assert.equal(t.draw(ROW, weapon).spends, more.spent ? undefined : "2:0", "the damage lights none");
+      // Nor does one of a later turn take an attack back.
+      t.begins("e-thorn", 2);
+      line({ rolls: [roll] });
+      t.begins("e-thorn", 3);
+      line({ ...more, rolls: [{ ...roll, faces: [3], ...more.rolls }] });
+      assert.equal(t.draw(ROW, weapon).spends, `${t.log.length - 2}:0`);
+    }
+  });
+
+  test("let go by a tap, each 20 is over everywhere with a plain damage of that page, and a Critical pressed again spends it", () => {
+    const t = twenty(2);
+    t.tap();
+    assert.deepEqual(everywhere(t), [false, true, true], "no line says so yet");
+    t.on(0);
+    const plain = t.swing();
+    assert.deepEqual([plain.crit, plain.op.spends], [false, "2:0"]);
+    assert.equal(plain.settle(), null);
+    t.tap();
+    const pressed = t.swing();
+    assert.deepEqual([pressed.crit, pressed.op.spends], [true, "3:0"]);
+    assert.equal(pressed.settle(), null);
+    assert.deepEqual(everywhere(t), OFF);
+  });
+
+  test("a 20 after one let go lights it anew, and its damage is the newer one's", () => {
+    const t = twenty();
+    t.tap();
+    t.attack();
+    t.land([20]);
+    const press = t.swing();
+    assert.deepEqual([press.crit, press.op.spends, t.crit()], [true, "3:0", false]);
+  });
+
+  test("attacks of earlier turns that the log holds no more take nothing back from a newer 20", () => {
+    const t = table();
+    for (const round of [1, 2]) {
+      t.begins("e-thorn", round);
+      t.attack();
+      t.land([8]);
+    }
+    t.trim();
+    t.begins("e-thorn", 3);
+    t.attack();
+    t.land([20]);
+    assert.equal(t.crit(), true);
+  });
+
+  test("a tap lets go of one that another page rolled too, and a plain damage refused leaves it let go", () => {
+    const t = twenty();
+    t.on(1);
+    t.tap();
+    assert.equal(t.crit(), false);
+    t.swing().refuse("Slow down.");
+    assert.equal(t.crit(), false);
+    assert.equal(t.swing().op.spends, "2:0");
+  });
+
+  test("an attack of a later turn takes it back on the other page, and one of the same turn or after Previous does not", () => {
+    const t = twenty();
+    t.on(1);
+    t.attack();
+    t.land([8]);
+    assert.deepEqual(everywhere(t), ON);
+    t.begins("e-goblin");
+    assert.deepEqual(everywhere(t), ON, "the turn moving on takes nothing");
+    t.write({ type: "turn", entryId: "e-goblin", round: 1, back: true, to: "e-thorn" });
+    t.turn("e-thorn");
+    t.on(1);
+    t.attack();
+    t.land([8]);
+    assert.deepEqual(everywhere(t), ON, "Previous put the 20's turn back");
+    t.begins("e-goblin");
+    t.begins("e-thorn", 2);
+    t.on(1);
+    t.attack();
+    assert.equal(t.crit(), false, "as it is sent");
+    t.refuse();
+    assert.equal(t.crit(), true, "refused, it was never made");
+    t.attack();
+    t.land([8]);
+    assert.deepEqual(everywhere(t), OFF);
+  });
+
+  test("an attack in the turn of a creature hidden from the player ends it on the page that rolled, and the other's doubles one damage at most", () => {
+    const t = twenty();
+    t.fight({ round: 1, activeEntryId: null, started: true });
+    t.attack();
+    t.land([8]);
+    assert.deepEqual(everywhere(t), [false, true, true]);
+    t.on(1);
+    assert.equal(t.damage(), true);
+    assert.deepEqual(everywhere(t), OFF);
+  });
+
+  test("somebody else's roll, a shared attack, another creature's, another weapon's, a save and a roll against a DC press none", () => {
+    const t = table();
+    t.begins("e-thorn");
+    const roll = { formula: "1d20+5", faces: [20], total: 25, label: "Longsword", characterId: "thorn" };
+    t.write({ type: "dice", tag: "a", by: "dm", to: "all", rolls: [roll] });
+    t.write({ type: "dice", tag: "b", by: "p1", to: "all", rolls: [roll, { ...roll, characterId: "wren" }] });
+    t.write({ type: "dice", tag: "c", by: "p1", to: "all", rolls: [{ ...roll, characterId: "wren" }] });
+    t.write({ type: "dice", tag: "d", by: "p1", to: "all", rolls: [{ ...roll, label: "Dagger" }] });
+    t.write({ type: "dice", tag: "e", by: "p1", to: "all", rolls: [{ ...roll, save: "dex" }] });
+    t.write({ type: "dice", tag: "f", by: "p1", to: "all", dc: 12, rolls: [roll] });
+    t.write({ type: "dice", tag: "g", by: "p1", to: "all", part: 1, rolls: [roll] });
+    assert.equal(t.crit(), false);
+    t.write({ type: "dice", tag: "h", by: "p1", to: "all", rolls: [{ ...roll, characterId: undefined, tokenId: "tt" }] });
+    assert.equal(t.crit(), true, "his own alone does, rolled for his token too");
+  });
+
+  test("of two weapons with one name, the page that rolled spends its own, and another page shows none", () => {
+    const t = twenty();
+    assert.deepEqual([t.draw(ROW, null).crit, t.draw(ROW, null).spends], [true, "2:0"]);
+    assert.equal(t.draw("c:thorn|longsword-2", LONGSWORD).crit, false, "nor does its twin, by the name");
+    t.on(1);
+    assert.equal(t.draw(ROW, null).crit, false);
+  });
+
+  test("where no damage spent it, one of a fight that is over or of none counts only from a minute before the page opened", () => {
+    const old = (data: object[], fight: boolean, ago: number) => {
+      const t = table();
+      const at = performance.timeOrigin - ago;
+      for (const d of data) t.write(d, at);
+      t.write({ type: "dice", tag: "a", by: "p1", to: "all", rolls: [{ formula: "1d20+5", faces: [20], total: 25, label: "Longsword", characterId: "thorn" }] }, at);
+      if (!fight) t.fight(null);
+      return t;
+    };
+    const turn = { type: "turn", entryId: "e-thorn", round: 1 };
+    const WEEK = 7 * 86_400_000;
+    assert.equal(old([turn], true, WEEK).crit(), true, "a fight that goes on, however long");
+    assert.equal(old([turn], false, WEEK).crit(), false);
+    assert.equal(old([], true, WEEK).crit(), false, "made before the fight");
+    assert.deepEqual([59_000, 61_000].map((ago) => old([], false, ago).crit()), [true, false], "a reload right after the roll");
+    const ended = old([turn], true, WEEK);
+    ended.write({ type: "encounter", action: "end" }, performance.timeOrigin - WEEK);
+    ended.write({ type: "encounter", action: "start" });
+    ended.begins("e-thorn");
+    assert.equal(ended.crit(), false, "the last fight's");
+    const before = old([turn, { type: "encounter", action: "end" }, { type: "encounter", action: "start" }], true, WEEK);
+    assert.equal(before.crit(), false, "after this fight began, before its first turn");
+  });
+
+  test("the minute before the page opened is the server's, whatever this device's clock says", () => {
+    const HOUR = 3_600_000;
+    for (const [ago, on] of [[30_000, true], [90_000, false]] as const) {
+      const t = table();
+      t.fight(null);
+      t.ahead(HOUR);
+      t.write({ type: "dice", tag: "a", by: "p1", to: "all", rolls: [{ formula: "1d20+5", faces: [20], total: 25, label: "Longsword", characterId: "thorn" }] }, performance.timeOrigin + HOUR - ago);
+      assert.equal(t.crit(), on);
+    }
   });
 });

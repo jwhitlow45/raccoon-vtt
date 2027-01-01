@@ -63,7 +63,7 @@ function table(): RoomState {
 }
 
 function line(tag: string, total: number, label: string, n: number): LogEntry {
-  return { id: `${n}:0`, at: "2026-10-17T20:00:00.000Z", kind: "event", data: { type: "dice", tag, by: "p1", to: "all", rolls: [{ formula: "1d20+7", faces: [total - 7], total, label }] } };
+  return { id: `${n}:0`, at: "2026-10-17T20:00:00.000Z", kind: "event", data: { type: "dice", tag, batch: `${n}:0`, by: "p1", to: "all", rolls: [{ formula: "1d20+7", faces: [total - 7], total, label }] } };
 }
 
 /** The rows of Thorn's saves, checks, skills, Initiative and attack, each with a typed bonus of its own (optionState.ts). */
