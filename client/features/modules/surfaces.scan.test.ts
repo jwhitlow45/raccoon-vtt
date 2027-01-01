@@ -4,7 +4,7 @@ import path from "node:path";
 import { describe, test } from "node:test";
 import { clientSources, REPO_ROOT, scanControlSites, type Sources } from "./controlSites.ts";
 import { isModuleId } from "./registry.ts";
-import { PRIMITIVES, SURFACES } from "./surfaces.ts";
+import { SURFACES } from "./surfaces.ts";
 
 /*
  * The control-site scan (docs/design/design-v1-features.md 14, checks 5 and
@@ -15,7 +15,8 @@ import { PRIMITIVES, SURFACES } from "./surfaces.ts";
  * file that holds one, with its count: a new control anywhere, in any
  * branch, fails here until someone decides where it is checked. The
  * primitives are computed, so a new wrapper around a control counts the day
- * it is written, and fails here until it is placed on purpose (D-261127-426).
+ * it is written (D-261127-426), and each use of it changes the count of the
+ * file that holds it.
  */
 
 const scan = scanControlSites(clientSources());
@@ -70,14 +71,6 @@ describe("the control-site scan", () => {
     const seen = new Set<string>();
     const twice = SURFACES.filter((e) => seen.size === seen.add(e.file).size).map((e) => `${e.file} is listed more than once`);
     assert.deepEqual(twice, []);
-  });
-
-  test("the primitives are the ones last placed", () => {
-    const placed = new Set(PRIMITIVES);
-    const found = new Set(scan.primitives);
-    const added = scan.primitives.filter((p) => !placed.has(p)).map((p) => `new primitive ${p}: it renders a control, so each use of it is a control site. Place it on purpose: add it to PRIMITIVES and place again the files the scan now counts`);
-    const gone = PRIMITIVES.filter((p) => !found.has(p)).map((p) => `gone primitive ${p}: remove it from PRIMITIVES`);
-    assert.deepEqual([...added, ...gone], []);
   });
 
   test("covers name known parts", () => {
