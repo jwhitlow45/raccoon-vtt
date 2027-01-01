@@ -558,7 +558,7 @@ The request: "Anonymous safety card (X-card)."
 
 **Behavior.**
 
-- Everyone in the room, DM or player, has "X-card" at the top of the Menu panel. One tap opens a small card: "Tap the X to ask the table to edit out what just happened. Nobody will know who tapped it." A tap on the large X sends it. The step stops a stray tap from sending one.
+- Everyone in the room, DM or player, has "X-card" at the top of the Menu panel. One tap opens a small card: "If something isn't OK for you, tap the X. A card asks everyone to edit it out. Nobody will know who." A tap on the large X sends it. The step stops a stray tap from sending one.
 - Every device in the room then shows the same card, the sender's included, so nobody can tell from a screen: a calm full-width card, "Someone used the X-card. Edit out what just happened, with no questions asked." with Dismiss. The DM's card adds "Pause the game", which turns on the blackout. It shows on players behind a blackout too, and on table displays.
 - Nothing covers the card. On a member's device a handout the DM shows while the card is up, or one that comes back when a pause ends, waits until the card is dismissed, and a handout already open stays under the card (`popupShows` in `client/features/handouts/handouts.ts`). A table display draws the handout under the card, which stays on top, and its first tap closes the card.
 - Taps within 10 s of one in the same room show the card once.
