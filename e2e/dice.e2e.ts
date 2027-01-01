@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { uuidv7 } from "#shared/ids.ts";
 import { after, before, describe, test } from "node:test";
-import { type BrowserContext, type Locator, type Page, type WebSocketRoute } from "playwright-core";
+import { type BrowserContext, type Locator, type Page } from "playwright-core";
 import { CRITICAL_SPENT } from "#shared/criticals.ts";
 import { FORMULA_ERRORS } from "#shared/dice/formula.ts";
 import { keptD20 } from "#shared/dice/roll.ts";
@@ -13,6 +13,7 @@ import { openGroup, previewAs, foldPart } from "./helpers/groups.ts";
 import { dismissNextStep } from "./helpers/nextStep.ts";
 import { PRESS_AGAIN_MS } from "../client/lib/pressAgain.ts";
 import { chipsReady, pressSettled } from "./helpers/pressAgain.ts";
+import { release, routedSocket, sentOps, type Wire } from "./helpers/wire.ts";
 import { browser, closeAll, closeDiceRoom, createDiceRoom, type DiceLine, diceLines, diceReady, dm, dmConsole, dmContext, dmSocket, field, headerOf, js, landedFace, makeThorn, needsWebGL, openBrowsers, openDicePhone, ops, PHONE, player, playerConsole, playerContext, playerSocket, rollWithEnter, run, seen, server, settled, shots, sideways, stageHook, THORN_ACTOR, THORN_STATS, watched, watchThrow } from "./diceRoom.ts";
 
 /**
@@ -252,40 +253,6 @@ const qe = {
   wire: null as Wire | null,
   console: new ConsoleWatch("dm-desk"),
 };
-
-/**
- * A page's room socket run through a route: every frame it sends is kept
- * in `sent`, one that matches `hold` waits in `held` until released, and
- * `spoil` rewrites the frames it is given, so the server refuses them.
- */
-type Wire = { hold: RegExp | null; held: string[]; sent: string[]; spoil: ((frame: string) => string) | null; up: WebSocketRoute | null };
-
-async function routedSocket(page: Page): Promise<Wire> {
-  const wire: Wire = { hold: null, held: [], sent: [], spoil: null, up: null };
-  await page.routeWebSocket(/\/ws\?room=/, (ws) => {
-    const upstream = ws.connectToServer();
-    wire.up = upstream;
-    ws.onMessage((m) => {
-      const text = typeof m === "string" ? m : m.toString("utf8");
-      wire.sent.push(text);
-      if (wire.hold?.test(text)) wire.held.push(text);
-      else upstream.send(wire.spoil ? wire.spoil(text) : text);
-    });
-    upstream.onMessage((m) => ws.send(m));
-  });
-  return wire;
-}
-
-/** Sends what waited, and holds nothing more. */
-function release(wire: Wire): void {
-  wire.hold = null;
-  for (const m of wire.held.splice(0)) wire.up!.send(m);
-}
-
-/** How many ops of type `t` a page has sent, from its route or its watch. */
-function sentOps(frames: readonly string[], t: string): number {
-  return frames.filter((m) => m.includes(`"t":"${t}"`)).length;
-}
 
 /** The names on a row of Apply to chips, in order. */
 async function chipNames(row: Locator): Promise<string[]> {
@@ -1656,16 +1623,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       await context.addCookies(await dmContext.cookies(server.origin));
       const page = await context.newPage();
       new ConsoleWatch("dm-hidden").attach(page);
-      const wire: { hold: boolean; held: string[]; up: WebSocketRoute | null } = { hold: false, held: [], up: null };
-      await page.routeWebSocket(/\/ws\?room=/, (ws) => {
-        const upstream = ws.connectToServer();
-        wire.up = upstream;
-        ws.onMessage((m) => {
-          if (wire.hold && typeof m === "string" && m.includes('"dice.roll"')) wire.held.push(m);
-          else upstream.send(m);
-        });
-        upstream.onMessage((m) => ws.send(m));
-      });
+      const wire = await routedSocket(page);
       await page.goto(`${server.origin}/r/${run.roomId}`);
       await page.getByRole("status", { name: "Connected" }).first().waitFor();
       await page.locator(".konvajs-content").first().waitFor();
@@ -1679,15 +1637,14 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       await rolls.waitFor();
       const toasts = () => page.locator("[data-toast]").filter({ hasText: /^Rolled / }).count();
       const before = await toasts();
-      wire.hold = true;
+      wire.hold = /"dice\.roll"/;
       await rolls.getByRole("button", { name: "DEX save for 2", exact: true }).click();
       await waitFor("the save's roll held on the wire", () => (wire.held.length > 0 ? true : null), 10_000);
       const creatures = page.getByRole("group", { name: "Creatures" });
       await creatures.waitFor();
       await page.getByRole("button", { name: "Hide panels" }).click();
       await creatures.waitFor({ state: "hidden" });
-      wire.hold = false;
-      for (const m of wire.held.splice(0)) wire.up?.send(m);
+      release(wire);
       // The page's rows and its watcher of the roll are mounted but hidden, so they watch nothing and the toast says it.
       await waitFor("a toast for the roll nobody sees", async () => ((await toasts()) > before ? true : null), 5_000);
       const heard = (await toasts()) - before;

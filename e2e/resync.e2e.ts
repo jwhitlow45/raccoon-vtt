@@ -14,6 +14,7 @@ import { pressSettled } from "./helpers/pressAgain.ts";
 import { setupHistory } from "./helpers/undoScope.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { pastVoice } from "./helpers/voice.ts";
+import { release, routedSocket, sentOps } from "./helpers/wire.ts";
 
 /**
  * Re-sync from D&D Beyond end to end (docs/design/design-v1-resync.md 5), on the
@@ -1206,35 +1207,21 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
     const page = await anaContext.newPage();
     consoles.ana.attach(page);
     await anaDdb.attach(page);
-    const wire = { held: null as string[] | null, saves: [] as string[], on: null as ((text: string) => void) | null };
-    await page.routeWebSocket(/\/ws\?room=/, (ws) => {
-      const upstream = ws.connectToServer();
-      wire.on = (text) => upstream.send(text);
-      ws.onMessage((m) => {
-        const text = typeof m === "string" ? m : m.toString("utf8");
-        const save = text.includes('"t":"character.update"');
-        if (save) wire.saves.push(text);
-        if (save && wire.held) wire.held.push(text);
-        else upstream.send(m);
-      });
-      upstream.onMessage((m) => ws.send(m));
-    });
+    const wire = await routedSocket(page);
     await page.setViewportSize(DESKTOP);
     await page.goto(`${server.origin}/r/${run.roomId}`);
     await page.getByRole("status", { name: "Connected" }).first().waitFor();
     await page.locator(".konvajs-content").first().waitFor();
     const sheet = await readInEditor(page, stronger);
-    wire.held = [];
+    wire.hold = /"t":"character\.update"/;
     await sheet.getByRole("button", { name: "Save", exact: true }).click();
-    await waitFor("the Save held on its way", () => (wire.held!.length === 1 ? true : null));
+    await waitFor("the Save held on its way", () => (wire.held.length === 1 ? true : null));
     await ops.send({ t: "character.update", characterId: run.bree.characterId, patch: { actor: { sheetUrl: ddbSheetUrl(OTHER) } } });
     await dmResync(fixtureOther);
     await waitFor("the other character's record in Ana's view", () => (breeIn(anaSocket)?.ddbSync?.from === OTHER ? true : null));
-    const [first] = wire.held.splice(0);
-    wire.held = null;
-    wire.on!(first!);
+    release(wire);
     await sheet.waitFor({ state: "detached" });
-    assert.equal(wire.saves.length, 2, "refused once, then sent again over the room's");
+    assert.equal(sentOps(wire.sent, "character.update"), 2, "refused once, then sent again over the room's");
     const saved = await waitFor("Ana's Save", () => (breeIn(anaSocket)?.stats?.abilities.str === 16 ? breeIn(anaSocket)! : null));
     assert.deepEqual([saved.ddbSync!.from, saved.ddbSync!.base.abilities?.str], [OTHER, 15], "Corin Vale's record, whole");
     await page.close();

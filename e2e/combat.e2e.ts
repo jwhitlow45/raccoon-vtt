@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
-import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page, type WebSocketRoute } from "playwright-core";
+import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import type { LogEvent } from "#shared/model.ts";
 import { loadMonsters, monsterActor } from "#shared/srd/monsters.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
@@ -13,6 +13,7 @@ import { foldLine, foldValue, openGroup, previewAs } from "./helpers/groups.ts";
 import { outlinerRow } from "./helpers/outliner.ts";
 import { chipsReady, pressSettled } from "./helpers/pressAgain.ts";
 import { openTracker } from "./helpers/tracker.ts";
+import { release, routedSocket, sentOps, type Wire } from "./helpers/wire.ts";
 
 /**
  * The combat flow (docs/design/design-v1-combat-flow.md section 8) on the real
@@ -379,40 +380,6 @@ async function rowButton(page: Page, name: string): Promise<Locator> {
 function goblinState(i: number) {
   const t = dmSocket.state?.tokens[run.goblins[i]!];
   return t && "inline" in t.actor ? t.actor.inline : undefined;
-}
-
-/**
- * A page's room socket run through a route: every frame it sends is kept
- * in `sent`, and one that matches `hold` waits in `held` until released,
- * so the server has not seen it and the control that sent it still waits.
- */
-type Wire = { hold: RegExp | null; held: string[]; sent: string[]; up: WebSocketRoute | null };
-
-async function routedSocket(page: Page): Promise<Wire> {
-  const wire: Wire = { hold: null, held: [], sent: [], up: null };
-  await page.routeWebSocket(/\/ws\?room=/, (ws) => {
-    const upstream = ws.connectToServer();
-    wire.up = upstream;
-    ws.onMessage((m) => {
-      const text = typeof m === "string" ? m : m.toString("utf8");
-      wire.sent.push(text);
-      if (wire.hold?.test(text)) wire.held.push(text);
-      else upstream.send(m);
-    });
-    upstream.onMessage((m) => ws.send(m));
-  });
-  return wire;
-}
-
-/** Sends what waited, and holds nothing more. */
-function release(wire: Wire): void {
-  wire.hold = null;
-  for (const m of wire.held.splice(0)) wire.up!.send(m);
-}
-
-/** How many ops of type `t` the page has sent. */
-function sentOps(wire: Wire, t: string): number {
-  return wire.sent.filter((m) => m.includes(`"t":"${t}"`)).length;
 }
 
 /**
@@ -2454,7 +2421,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     assert.deepEqual(await chipNames(last), names, "the newest roll's chips differ from the card's");
 
     const before = breeHp();
-    const applies = sentOps(wire, "actor.hp");
+    const applies = sentOps(wire.sent, "actor.hp");
     const boxes = await chipBoxes(card);
     wire.hold = /"t":"actor\.hp"/;
     try {
@@ -2467,7 +2434,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       await card.getByRole("button", { name: chipLabel }).dispatchEvent("click");
       await last.getByRole("button", { name: chipLabel }).dispatchEvent("click");
       await page.waitForTimeout(300);
-      assert.equal(sentOps(wire, "actor.hp"), applies + 1, "a second tap sent the damage again");
+      assert.equal(sentOps(wire.sent, "actor.hp"), applies + 1, "a second tap sent the damage again");
       assert.deepEqual(await chipBoxes(card), boxes, "a chip moved while one waits");
     } finally {
       release(wire);
@@ -2486,7 +2453,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     const at = (await appliedChip(card, "Bree").boundingBox())!;
     await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
     await card.getByText("Already applied to Bree. Type the amount in its HP entry to apply it again.").first().waitFor();
-    assert.equal(sentOps(wire, "actor.hp"), applies + 1, "more than one apply went");
+    assert.equal(sentOps(wire.sent, "actor.hp"), applies + 1, "more than one apply went");
     await shots.take(page, "qe-2-applied");
 
     // Past four creatures, More creatures shows the others in the same place, and pressed on, the first four again.
@@ -2508,7 +2475,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     assert.ok(seen.length > names.length, "More creatures showed nobody new");
     const still = (await more.boundingBox())!;
     assert.ok(Math.abs(still.x - button.x) <= 1 && Math.abs(still.height - button.height) <= 1, "More creatures moved sideways or changed size");
-    assert.equal(sentOps(wire, "actor.hp"), applies + 1, "More creatures applied something");
+    assert.equal(sentOps(wire.sent, "actor.hp"), applies + 1, "More creatures applied something");
   });
 
   test("qe-2b. on a sideways phone the newest roll leaves the Dice sheet room and More creatures stays where it is, so a double tap at its place turns one page and slow taps there turn on, without ever meeting a chip, and Enter and Space keep it whole in view with its focus. At 880 x 440 the button stands under the chips beside the row's words, with the formula field whole under it, and at 844 x 390, where the turn has a band of its own, and at 480 x 320, with no room for that, the whole roll scrolls with the panel", async () => {
@@ -2541,7 +2508,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
         await shots.take(page, `qe-2b-chips-${width}x${height}`);
 
         const names = await chipNames(row);
-        const applies = sentOps(wire, "actor.hp");
+        const applies = sentOps(wire.sent, "actor.hp");
         await more.scrollIntoViewIfNeeded();
         assert.ok(await wholeInReach(more), `More creatures cannot be scrolled to at ${at}`);
         const place = (await more.boundingBox())!;
@@ -2550,7 +2517,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
           const now = (await more.boundingBox())!;
           assert.ok(Math.abs(now.x - place.x) <= 1 && Math.abs(now.y - place.y) <= 1 && Math.abs(now.width - place.width) <= 1, `More creatures moved ${when} at ${at}: ${JSON.stringify([place, now])}`);
           assert.ok(await wholeInReach(more), `More creatures is not whole ${when} at ${at}`);
-          assert.equal(sentOps(wire, "actor.hp"), applies, `damage went ${when} at ${at}`);
+          assert.equal(sentOps(wire.sent, "actor.hp"), applies, `damage went ${when} at ${at}`);
         };
         // Both taps go to the place alone, as a finger's do, whatever stands there by then.
         await page.mouse.click(x, y);
@@ -2640,7 +2607,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     const panel = page.getByRole("tabpanel", { name: "Token" });
     await use(panel, first).click();
     await use(win, first).click();
-    let sent = sentOps(wire, "actor.hp");
+    let sent = sentOps(wire.sent, "actor.hp");
     wire.hold = /"t":"actor\.hp"/;
     try {
       await hpApply(win).click();
@@ -2648,7 +2615,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       await hpApply(panel).dblclick();
       await panel.getByText("Already applying to Bree.", { exact: true }).first().waitFor();
       assert.deepEqual([await hpApply(win).getAttribute("aria-busy"), await value(win)], ["true", String(first)], "the first entry is not busy with its number");
-      assert.equal(sentOps(wire, "actor.hp"), sent + 1, "a second entry sent the roll while the first waits");
+      assert.equal(sentOps(wire.sent, "actor.hp"), sent + 1, "a second entry sent the roll while the first waits");
       await shots.take(page, "once-1-already-applying");
     } finally {
       release(wire);
@@ -2659,12 +2626,12 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await pressSettled();
     await hpApply(panel).click();
     await panel.getByText("Already applied to Bree. Press Apply again to send it anyway.").first().waitFor();
-    assert.equal(sentOps(wire, "actor.hp"), sent + 1, "an entry sent past a hit its words had not told of");
+    assert.equal(sentOps(wire.sent, "actor.hp"), sent + 1, "an entry sent past a hit its words had not told of");
     // The go-ahead: the same amount once more, still named by its roll in the DM's log.
     await pressSettled();
     await hpApply(panel).click();
     await down(first * 2);
-    assert.equal(sentOps(wire, "actor.hp"), sent + 2, "Apply again sent other than once");
+    assert.equal(sentOps(wire.sent, "actor.hp"), sent + 2, "Apply again sent other than once");
     const line = (dmSocket.state?.log ?? []).findLast((e) => e.data?.type === "hp")?.data;
     assert.ok(line?.type === "hp" && line.source?.creatures?.some((c) => "tokenId" in c && c.tokenId === qe.warrior), `the second landing does not name its roll: ${JSON.stringify(line)}`);
     await openSideTab(page, "Dice");
@@ -2673,7 +2640,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     // An entry filled first, then the roll's chip, then the entry's Apply by a held Enter.
     const second = await hit(newest.getByRole("button", { name: "Again" }), chips);
     await use(win, second).click();
-    sent = sentOps(wire, "actor.hp");
+    sent = sentOps(wire.sent, "actor.hp");
     await chipsReady(chips);
     await chips.getByRole("button", { name: `Apply ${second} Slashing damage to Bree`, exact: true }).click();
     await down(second);
@@ -2687,7 +2654,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       await page.keyboard.down("Enter");
     }
     await page.keyboard.up("Enter");
-    assert.equal(sentOps(wire, "actor.hp"), sent + 1, "a held Enter sent the roll again");
+    assert.equal(sentOps(wire.sent, "actor.hp"), sent + 1, "a held Enter sent the roll again");
     await shots.take(page, "once-1-already-applied");
     // The roll is not offered to an entry that holds only Bree any more.
     await openSideTab(page, "Token");
@@ -2810,7 +2777,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
         const { top, height } = el.getBoundingClientRect() as unknown as { top: number; height: number };
         (el.closest("[data-pane-body]") as unknown as { scrollTop: number }).scrollTop += top + height / 2 - to;
       }, y);
-      const applies = sentOps(wire, "actor.hp");
+      const applies = sentOps(wire.sent, "actor.hp");
       const was = newestRoll(/Scimitar damage/)?.id;
       const there = () => page.evaluate(([px, py]) => (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): { closest(q: string): { ariaLabel: string | null } | null } | null } }).document.elementFromPoint(px!, py!)?.closest("button")?.ariaLabel ?? "", [x, y]);
       assert.match(await there(), /^Damage, Scimitar/, "the first tap's place");
@@ -2818,10 +2785,10 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       await page.waitForFunction(([px, py]) => /^Apply \d+ /.test((globalThis as unknown as { document: { elementFromPoint(x: number, y: number): { closest(q: string): { ariaLabel: string | null } | null } | null } }).document.elementFromPoint(px!, py!)?.closest("button")?.ariaLabel ?? ""), [x, y]);
       await page.mouse.click(x, y);
       await pressSettled();
-      assert.equal(sentOps(wire, "actor.hp"), applies, "the second tap applied the damage");
+      assert.equal(sentOps(wire.sent, "actor.hp"), applies, "the second tap applied the damage");
       assert.notEqual(newestRoll(/Scimitar damage/)?.id, was, "the first tap rolled");
       await page.mouse.click(x, y);
-      await waitFor("a tap on the chip sent", () => (sentOps(wire, "actor.hp") === applies + 1 ? true : null));
+      await waitFor("a tap on the chip sent", () => (sentOps(wire.sent, "actor.hp") === applies + 1 ? true : null));
       await shots.take(page, "qe-2e-chip-tapped-844x320");
       await page.getByRole("button", { name: "Undo", exact: true }).first().click();
     } finally {
@@ -2840,7 +2807,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     const before = dmSocket.state!.encounter!.activeEntryId;
     assert.equal(before, namedId("qe-warrior"), "the case under test: the warrior acts");
     assert.match(await acting(), /Goblin Warrior/);
-    const sent = sentOps(wire, "encounter.next");
+    const sent = sentOps(wire.sent, "encounter.next");
     wire.hold = /"t":"encounter\.next"/;
     try {
       await next.click();
@@ -2856,8 +2823,8 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       await next.dispatchEvent("click");
       await previous.dispatchEvent("click");
       await page.waitForTimeout(300);
-      assert.equal(sentOps(wire, "encounter.next"), sent + 1, "a second tap sent another Next");
-      assert.equal(sentOps(wire, "encounter.prev"), 0, "Previous went while the Next waited");
+      assert.equal(sentOps(wire.sent, "encounter.next"), sent + 1, "a second tap sent another Next");
+      assert.equal(sentOps(wire.sent, "encounter.prev"), 0, "Previous went while the Next waited");
       await shots.take(page, "pd-1-next-held");
     } finally {
       release(wire);
@@ -2985,7 +2952,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     // Two lines of words have two tops.
     const lines = await page.locator("[data-fight-starts] [data-words]").evaluateAll((all) => all.map((el) => { const range = el.ownerDocument.createRange(); range.selectNodeContents(el); return [el.textContent, new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size]; }));
     assert.deepEqual(lines.filter(([, n]) => n !== 1), [], "a start's words break over lines in the side panel");
-    const rolls = sentOps(wire, "dice.roll");
+    const rolls = sentOps(wire.sent, "dice.roll");
     wire.hold = /"t":"encounter\.(start|add)"/;
     try {
       await everyone.click();
@@ -2999,14 +2966,14 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       await shots.take(page, "qe-5-rolling");
       // Nothing rolls before the server takes the start: the rows are not in the view yet.
       await page.waitForTimeout(500);
-      assert.equal(sentOps(wire, "dice.roll"), rolls, "the monsters rolled before the start was taken");
+      assert.equal(sentOps(wire.sent, "dice.roll"), rolls, "the monsters rolled before the start was taken");
       // The batches reach the server one at a time, and nothing rolls until the last is taken, or the second batch's monsters would wait unrolled.
       wire.hold = null;
       const [start, add] = wire.held.splice(0);
       wire.up!.send(start!);
       await waitFor("the first batch in the fight", () => ((fightRows()?.all ?? 0) >= 100 ? true : null));
       await page.waitForTimeout(500);
-      assert.equal(sentOps(wire, "dice.roll"), rolls, "the monsters rolled before every batch was taken");
+      assert.equal(sentOps(wire.sent, "dice.roll"), rolls, "the monsters rolled before every batch was taken");
       wire.up!.send(add!);
     } finally {
       release(wire);
@@ -3018,7 +2985,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     assert.deepEqual(fightRows()!.party, [null, null], "the party's rows did not wait for their players");
     await (await trackerFold(page, "Initiative values")).getByRole("button", { name: /^Auto Initiative/ }).waitFor();
     assert.equal(await page.locator('[data-fight-starts] button[aria-busy="true"]').count(), 0, "a start still waits");
-    assert.ok(sentOps(wire, "dice.roll") > rolls, "no roll went");
+    assert.ok(sentOps(wire.sent, "dice.roll") > rolls, "no roll went");
     const line = newestRoll(/Initiative/);
     assert.ok(line, "no Initiative roll in the log");
 
@@ -3045,13 +3012,13 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     };
     await openSideTab(page, "Initiative");
     await selectWarrior();
-    let rolls = sentOps(wire, "dice.roll");
+    let rolls = sentOps(wire.sent, "dice.roll");
     await selected.click();
     await waitFor("the warrior rolled", () => {
       const e = dmSocket.state?.encounter?.entries;
       return e?.length === 1 && e[0]!.tokenId === qe.warrior && e[0]!.value !== null ? true : null;
     });
-    assert.equal(sentOps(wire, "dice.roll"), rolls + 1, "the selected token's start rolled other than once");
+    assert.equal(sentOps(wire.sent, "dice.roll"), rolls + 1, "the selected token's start rolled other than once");
     await ops.send({ t: "encounter.end" });
 
     await ops.send({ t: "room.update", settings: { monsterInitScore: true } });
@@ -3061,11 +3028,11 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       await page.getByRole("switch", { name: /^Roll monsters' Initiative/ }).waitFor();
       // The warrior's block gives it a score, so a fight of it alone has nothing to roll.
       await selectWarrior();
-      rolls = sentOps(wire, "dice.roll");
+      rolls = sentOps(wire.sent, "dice.roll");
       await selected.click();
       await waitFor("the warrior's score", () => (dmSocket.state?.encounter?.entries[0]?.value === 12 ? true : null));
       await page.waitForTimeout(800);
-      assert.equal(sentOps(wire, "dice.roll"), rolls, "a fight of valued rows rolled");
+      assert.equal(sentOps(wire.sent, "dice.roll"), rolls, "a fight of valued rows rolled");
       await ops.send({ t: "encounter.end" });
 
       // Everyone here: the warrior and the Lurker by their scores, the goblins and kobolds with none by a roll.
@@ -3083,7 +3050,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       const byToken = new Map(dmSocket.state!.encounter!.entries.map((e) => [e.tokenId, e.value]));
       assert.equal(byToken.get(qe.warrior), 12, "the roll replaced the warrior's score");
       assert.equal(byToken.get(qe.lurker), 12, "the roll replaced the Lurker's score");
-      assert.ok(sentOps(wire, "dice.roll") > rolls, "the rows with no score did not roll");
+      assert.ok(sentOps(wire.sent, "dice.roll") > rolls, "the rows with no score did not roll");
       await ops.send({ t: "encounter.end" });
     } finally {
       await ops.send({ t: "room.update", settings: { monsterInitScore: false } });
@@ -3149,11 +3116,11 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       await roll.click();
       await waitFor("the switch off", async () => ((await roll.getAttribute("aria-checked")) === "false" ? true : null));
       assert.equal(await page.evaluate((key) => localStorage.getItem(key), `rvtt.autoInitiativeStart.${run.roomId}`), "off");
-      const rolls = sentOps(wire, "dice.roll");
+      const rolls = sentOps(wire.sent, "dice.roll");
       await page.getByRole("button", { name: /^Everyone here \(\d+\)$/ }).click();
       await waitFor("the fight", () => (fightRows()?.monsters.length ?? 0) > 100 || null);
       await page.waitForTimeout(800);
-      assert.equal(sentOps(wire, "dice.roll"), rolls, "the start rolled with the switch off");
+      assert.equal(sentOps(wire.sent, "dice.roll"), rolls, "the start rolled with the switch off");
       assert.ok(fightRows()!.monsters.every((v) => v === null), "a monster got a value with the switch off");
       await ops.send({ t: "encounter.end" });
       await roll.waitFor();
@@ -3294,7 +3261,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       await waitFor("the press held on the wire", () => (wire.held.length === 1 ? true : null));
       assert.equal(await cyra.getAttribute("aria-busy"), "true", "Reaction used is busy while the server has not answered");
       await cyra.click();
-      assert.equal(sentOps(wire, "encounter.update"), 1, "a second tap sent the op again");
+      assert.equal(sentOps(wire.sent, "encounter.update"), 1, "a second tap sent the op again");
       release(wire);
       await waitFor("Cyra's Reaction used in the DM's copy", () => (dmSocket.state?.encounter?.entries.find((e) => e.id === namedId("oa-cy"))?.reactionUsed === true ? true : null));
       await cyra.waitFor({ state: "detached" });
@@ -4065,29 +4032,15 @@ describe("raccoon-vtt: one roll lands once, on any device", { timeout: 600_000 }
   const orlWork = mkdtempSync(path.join(tmpdir(), "raccoon-e2e-combat-once-"));
   const orlSocket = new SocketWatch("dm-once");
 
-  /** A page whose room socket the run holds: `hold` keeps its own frames back, and while it is `deaf` nothing the server sends comes through. */
-  type Seat = { context: BrowserContext; page: Page; watch: ConsoleWatch; wire: Wire & { deaf: boolean; down: WebSocketRoute | null } };
+  /** A page whose room socket the run holds. */
+  type Seat = { context: BrowserContext; page: Page; watch: ConsoleWatch; wire: Wire };
   const seats: Seat[] = [];
   async function seat(name: string, viewport: { width: number; height: number }): Promise<Seat> {
     const context = await orlBrowser.newContext({ viewport });
     const page = await context.newPage();
     const watch = new ConsoleWatch(name);
     watch.attach(page);
-    const wire: Seat["wire"] = { hold: null, held: [], sent: [], up: null, deaf: false, down: null };
-    await page.routeWebSocket(/\/ws\?room=/, (ws) => {
-      const upstream = ws.connectToServer();
-      wire.up = upstream;
-      wire.down = ws;
-      ws.onMessage((m) => {
-        const text = typeof m === "string" ? m : m.toString("utf8");
-        wire.sent.push(text);
-        if (wire.hold?.test(text)) wire.held.push(text);
-        else upstream.send(m);
-      });
-      upstream.onMessage((m) => {
-        if (!wire.deaf) ws.send(m);
-      });
-    });
+    const wire = await routedSocket(page);
     const made = { context, page, watch, wire };
     seats.push(made);
     return made;
