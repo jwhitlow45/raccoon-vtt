@@ -17,7 +17,7 @@ import { decodeTile, getBit, isCellFullyFogged, TILE_CELLS } from "#shared/rules
 import { groundAt } from "#shared/rules/heights.ts";
 import { partyMember, partySight, type VisionWorld } from "#shared/rules/vision.ts";
 import { sceneWalls } from "#shared/rules/walls.ts";
-import { assertCanvasAt, ConsoleWatch, dragCells, openSceneGroup, openSideTab, OpSocket, pagePoint, pickOption, pressFit, Shots, showCells, sideTabName, SocketWatch, startServer, tapCell, movePlayersLine, waitFor, type Server } from "./harness.ts";
+import { assertCanvasAt, ConsoleWatch, dragCells, openSceneGroup, openSideTab, PREVIEW_SOCKET, OpSocket, pagePoint, pickOption, pressFit, Shots, showCells, sideTabName, SocketWatch, startServer, tapCell, movePlayersLine, waitFor, type Server } from "./harness.ts";
 import { SQUARES } from "../shared/rules/grid.ts";
 
 /**
@@ -1230,7 +1230,7 @@ describe("raccoon-vtt vision run", { timeout: 300_000 }, () => {
     let answer: { as?: string } = {};
     const page = await dmContext.newPage();
     dmConsole.attach(page);
-    await page.routeWebSocket(/[?&]as=(?!display)/, (ws) => {
+    await page.routeWebSocket(PREVIEW_SOCKET, (ws) => {
       ws.onMessage((m) => {
         const msg = JSON.parse(typeof m === "string" ? m : m.toString("utf8")) as { t?: string; k?: number };
         if (msg.t === "hello") ws.send(snapshot);

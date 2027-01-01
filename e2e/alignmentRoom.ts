@@ -20,7 +20,7 @@ import { readDdbCharacter } from "../shared/ddb/read.ts";
 import { SKILLS } from "../shared/rules/skills.ts";
 import { loadMonsters, monsterActor, type SrdMonster } from "../shared/srd/monsters.ts";
 import { trapPreset } from "../shared/srd/traps.ts";
-import { assertCanvasAt, barControl, ConsoleWatch, dragCells, expandBar, hpApply, multiSelect, OpSocket, goToFloor, openSceneGroup, openSideTab, pagePoint, pickOption, pickTool, pressFit, pressOption, reopenRoom, ROOT, sceneGroup, sceneGroupFold, Shots, sideTabName, SocketWatch, startServer, tapCell, touchSwipe, untilReady, waitFor, wholeInReach, TURN_BOX, trackerFold, type Server, newSceneFromVtt, openNewScene } from "./harness.ts";
+import { assertCanvasAt, barControl, ConsoleWatch, dragCells, expandBar, hpApply, multiSelect, OpSocket, goToFloor, openSceneGroup, openSideTab, PREVIEW_SOCKET, pagePoint, pickOption, pickTool, pressFit, pressOption, reopenRoom, ROOT, sceneGroup, sceneGroupFold, Shots, sideTabName, SocketWatch, startServer, tapCell, touchSwipe, untilReady, waitFor, wholeInReach, TURN_BOX, trackerFold, type Server, newSceneFromVtt, openNewScene } from "./harness.ts";
 import { pointerText } from "./helpers/pointerText.ts";
 import { endTurnInBar } from "./helpers/endTurn.ts";
 import { DEFAULT_SNAPSHOT_BUDGET } from "../server/rooms/budgets.ts";
@@ -2242,13 +2242,12 @@ let heldPreview: WebSocketRoute | null = null;
 let holdingPreviews = true;
 
 /**
- * Holds every preview socket (`as=`, not a display's, or `preview=` for the
- * party and the TV) the page opens. Set as the page is made, before it
+ * Holds every preview socket the page opens. Set as the page is made, before it
  * loads the room: Playwright routes only the sockets of a document loaded
  * after the route.
  */
 async function holdPreviews(page: Page): Promise<void> {
-  await page.routeWebSocket(/[?&](?:as=(?!display)|preview=)/, (ws) => {
+  await page.routeWebSocket(PREVIEW_SOCKET, (ws) => {
     if (holdingPreviews) heldPreview = ws;
     else ws.connectToServer();
   });

@@ -11,7 +11,7 @@ import { PALETTES } from "../client/lib/theme.ts";
 import { lightOnly, normal, parseColor, partColors, ratio, sweepContrast, sweepRing, type Sweep } from "./helpers/contrast.ts";
 import { versionChar } from "../client/features/dungeon/seed.ts";
 import { foldLine, openGroup, previewAs, SHUT, openStatBlock } from "./helpers/groups.ts";
-import { mapCanvasBox, ConsoleWatch, OpSocket, openSideTab, pagePoint, pickOption, pickTool, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, waitFor, openNewScene, type Server, barControl } from "./harness.ts";
+import { mapCanvasBox, ConsoleWatch, OpSocket, openSideTab, PREVIEW_SOCKET, pagePoint, pickOption, pickTool, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, waitFor, openNewScene, type Server, barControl } from "./harness.ts";
 
 /**
  * The light theme (docs/design/design-v1-light-theme.md 13): the
@@ -282,8 +282,8 @@ describe("the light theme", { concurrency: false }, () => {
     consoles.pat.attach(pat);
     await dmSocket.attach(dmContext, dm);
     await patSocket.attach(patContext, pat);
-    // The DM's preview sockets (`as=`, and `preview=` for the party and the TV) are held unanswered, for lt-4's waiting and failed screens. Set before the room loads.
-    await dm.routeWebSocket(/[?&](?:as=(?!display)|preview=)/, (ws) => {
+    // The DM's preview sockets are held unanswered, for lt-4's waiting and failed screens. Set before the room loads.
+    await dm.routeWebSocket(PREVIEW_SOCKET, (ws) => {
       heldPreview = ws;
     });
   });

@@ -451,6 +451,9 @@ chromium.launchPersistentContext = async (...args: Parameters<typeof chromium.la
 
 type Json = Record<string, unknown>;
 
+/** The address of a socket a DM's preview opens: `as=` for one player, `preview=` for the party and the TV. A real table display's is `as=display`. */
+export const PREVIEW_SOCKET = /[?&](?:as=(?!display)|preview=)/;
+
 /**
  * Follows the room socket of one page the way the client store does: the
  * snapshot replaces the state, each `ev` applies its changes. So `state` is
@@ -481,8 +484,8 @@ export class SocketWatch {
 
   async attach(context: BrowserContext, page: Page): Promise<void> {
     page.on("websocket", (ws) => {
-      // A DM's "View as a player" opens a socket of its own (`as=`, docs/design/design-v1-per-player-vision.md 7.4, or `preview=` for the party and the TV), which holds that audience's view, not this page's.
-      if (!ws.url().includes("/ws?room=") || /[?&](?:as=(?!display)|preview=)/.test(ws.url())) return;
+      // A DM's "View as a player" opens a socket of its own (docs/design/design-v1-per-player-vision.md 7.4), which holds that audience's view, not this page's.
+      if (!ws.url().includes("/ws?room=") || PREVIEW_SOCKET.test(ws.url())) return;
       this.sockets++;
       this.openedAt.push(this.received.length);
       ws.on("framereceived", ({ payload }) => this.receive(typeof payload === "string" ? payload : payload.toString("utf8")));

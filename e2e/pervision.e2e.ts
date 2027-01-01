@@ -16,7 +16,7 @@ import { pressSettled } from "./helpers/pressAgain.ts";
 import { pickPhase } from "./helpers/viewMenu.ts";
 import { assertNoticeCover, watchNoticeCover } from "./fu38b.steps.ts";
 import { PRESS_AGAIN_MS } from "../client/lib/pressAgain.ts";
-import { assertCanvasAt, ConsoleWatch, dragCells, expandBar, openSceneGroup, openSideTab, OpSocket, pagePoint, pressFit, Shots, showCells, sideTabName, sleep, SocketWatch, startServer, tapCell, waitFor, openNewScene, type Server, barControl } from "./harness.ts";
+import { assertCanvasAt, ConsoleWatch, dragCells, expandBar, openSceneGroup, openSideTab, PREVIEW_SOCKET, OpSocket, pagePoint, pressFit, Shots, showCells, sideTabName, sleep, SocketWatch, startServer, tapCell, waitFor, openNewScene, type Server, barControl } from "./harness.ts";
 
 /**
  * Per-player vision (docs/design/design-v1-per-player-vision.md section 10, steps
@@ -161,7 +161,7 @@ const previews = {
 };
 
 async function routePreviews(page: Page): Promise<void> {
-  await page.routeWebSocket(/[?&](?:as=(?!display)|preview=)/, (ws) => {
+  await page.routeWebSocket(PREVIEW_SOCKET, (ws) => {
     if (previews.refuse > 0) {
       previews.refuse--;
       void ws.close();
