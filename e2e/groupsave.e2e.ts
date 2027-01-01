@@ -1510,6 +1510,150 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     await ops.send({ t: "token.delete", tokenId: villager });
   });
 
+  for (const wide of [false, true]) {
+    test(`ags-1. ${wide ? "at 1440 x 900" : "on a phone"}, Save and damage in another area's options on the map asks over the open save, in view and focused, and Keep it goes back to it (LP119-1)`, async () => {
+      const areas = [{ id: uuidv7(), label: "Cinders", x: 8.5 }, { id: uuidv7(), label: "Frost", x: 20.5 }];
+      for (const { id, label, x } of areas) await ops.send({ t: "template.create", template: { id, sceneId: run.sceneId, shape: "sphere", size: 15, origin: { x, y: 3.5, z: 0 }, yaw: 0, includeOrigin: true, color: "#e5484d", label, ownerId: dmSocket.you!.memberId, visibility: "all" } });
+      if (wide) await dm.setViewportSize({ width: 1440, height: 900 });
+      try {
+        const panel = wide ? dm.getByRole("tabpanel", { name: /^Areas/ }) : dm.locator('dialog[data-rvtt-sheet][aria-label="Areas"]');
+        const open = async () => {
+          if (wide) return openSideTab(dm, "Areas");
+          if (await panel.isVisible()) return;
+          await dm.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).tap();
+          await dm.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Areas/ }).tap();
+          await panel.waitFor();
+        };
+        await open();
+        const listed = (label: string, button: string | RegExp) => panel.locator("li").filter({ hasText: label }).getByRole("button", { name: button });
+        // Frost is picked on the map with the Area tool, whose options then stand over it.
+        await listed("Frost", "Edit").waitFor();
+        // The two areas have just joined the list.
+        await pressSettled();
+        await listed("Frost", "Edit").click();
+        await dm.getByRole("toolbar", { name: "Area options" }).waitFor();
+        await open();
+        await pressSettled();
+        await listed("Cinders", /^Save and damage/).click();
+        const dc = panel.getByLabel("DC", { exact: true });
+        await dc.fill("17");
+        await dc.press("Enter");
+        const fromTheMap = async () => {
+          if (!wide && (await panel.isVisible())) {
+            await panel.getByRole("button", { name: "Close Areas" }).click();
+            await panel.waitFor({ state: "hidden" });
+          }
+          await pressSettled();
+          const bar = dm.getByRole("toolbar", { name: "Area options" });
+          const inRow = bar.locator("[data-options-row]").getByRole("button", { name: "Save and damage", exact: true });
+          await bar.waitFor();
+          if (await inRow.isVisible()) await inRow.click();
+          else {
+            await bar.getByRole("button", { name: "More options", exact: true }).click();
+            await dm.getByRole("dialog", { name: "More Area options" }).getByRole("button", { name: "Save and damage", exact: true }).click();
+          }
+          await panel.waitFor();
+        };
+        const question = panel.getByRole("group", { name: "Discard Cinders's save?" });
+        await fromTheMap();
+        await question.waitFor();
+        await waitFor("the question whole in view", async () => ((await wholeInReach(question)) ? true : null));
+        assert.equal(await question.evaluate((el) => el.ownerDocument.activeElement === el), true, "focus on the question, and on neither answer");
+        assert.deepEqual(alignmentLines(await measureAlignment(question), `the question over an open save ${wide ? "at 1440 x 900" : "on a phone"} at 130%`), []);
+        await shots.take(dm, `ags-1-asks-${wide ? "wide" : "phone"}`);
+        await pressSettled();
+        await question.getByRole("button", { name: "Keep it", exact: true }).click();
+        await question.waitFor({ state: "detached" });
+        assert.equal(await dc.inputValue(), "17", "the open save as it was");
+        await fromTheMap();
+        await question.waitFor();
+        await pressSettled();
+        await question.getByRole("button", { name: "Discard", exact: true }).click();
+        await panel.getByText(/^From Frost/).waitFor();
+        assert.equal(await dc.inputValue(), "");
+        await panel.getByRole("button", { name: "Discard", exact: true }).click();
+        await listed("Frost", /^Save and damage/).waitFor();
+      } finally {
+        if (wide) await dm.setViewportSize(PHONE);
+        for (const { id } of areas) await ops.send({ t: "template.delete", templateId: id });
+      }
+    });
+  }
+
+  test("ags-2. by keyboard alone on the DM's computer: Roll hands focus to the creatures, a typed total keeps it, Apply hands it to Done, and a creature deleted since keeps what it took on its row (LP117-8, SVT-5)", async () => {
+    const victims = [uuidv7(), uuidv7()];
+    for (const [i, id] of victims.entries()) await ops.send({ t: "token.create", token: { id, sceneId: run.sceneId, size: "medium", visibility: "all", kind: "npc", name: `Villager ${i + 1}`, x: 20 + 2 * i, y: 8, disposition: "neutral", actor: { inline: actor(HP) } } });
+    const areas = [{ id: uuidv7(), label: "Embers", x: 21.5, y: 8.5 }, { id: uuidv7(), label: "Cinders", x: 8.5, y: 3.5 }];
+    for (const { id, label, x, y } of areas) await ops.send({ t: "template.create", template: { id, sceneId: run.sceneId, shape: "sphere", size: 15, origin: { x, y, z: 0 }, yaw: 0, includeOrigin: true, color: "#e5484d", label, ownerId: dmSocket.you!.memberId, visibility: "all" } });
+    const deskContext = await browser.newContext({ viewport: { width: 1440, height: 900 }, storageState: await dmContext.storageState() });
+    const deskConsole = new ConsoleWatch("desk");
+    try {
+      const desk = await deskContext.newPage();
+      deskConsole.attach(desk);
+      await desk.goto(dm.url());
+      await desk.getByRole("status", { name: "Connected" }).first().waitFor();
+      await openSideTab(desk, "Areas");
+      const panel = desk.getByRole("tabpanel", { name: /^Areas/ });
+      const focused = (what: Locator) => what.evaluate((el) => el.ownerDocument.activeElement === el);
+      const creatures = panel.getByRole("group", { name: "Creatures" });
+      // The goblins roll on the server, by a pick from the button's menu, which goes with the button.
+      await panel.locator("li").filter({ hasText: "Cinders" }).getByRole("button", { name: /^Save and damage/ }).click();
+      await panel.getByRole("button", { name: "Roll 3 saves", exact: true }).focus();
+      await desk.keyboard.press("Shift+F10");
+      await desk.getByRole("menu", { name: /^Roll options for Roll 3 saves/ }).waitFor();
+      await pressSettled();
+      await desk.keyboard.press("Enter");
+      await waitFor("focus on the goblins", async () => ((await focused(creatures)) ? true : null));
+      await creatures.getByText(/\d+ (pass|fail)/).first().waitFor();
+      await panel.getByRole("button", { name: "Discard…", exact: true }).click();
+      await pressSettled();
+      await panel.getByRole("group", { name: "Discard Cinders's save?" }).getByRole("button", { name: "Discard", exact: true }).click();
+      await panel.locator("li").filter({ hasText: "Embers" }).getByRole("button", { name: /^Save and damage/ }).click();
+      await panel.getByText("2 creatures", { exact: true }).waitFor();
+      const dc = panel.getByLabel("DC", { exact: true });
+      await dc.fill("12");
+      await dc.press("Enter");
+      assert.equal(await focused(dc), true, "the DC keeps the focus");
+      await panel.getByLabel("Damage", { exact: true }).fill("9 cold");
+      const freeze = panel.locator("[data-foot]").getByRole("button").last();
+      await freeze.focus();
+      await pressSettled();
+      await desk.keyboard.press("Enter");
+      await waitFor("focus on the creatures", async () => ((await focused(creatures)) ? true : null));
+      for (const [name, total] of [["Villager 1", "4"], ["Villager 2", "19"]] as const) {
+        const field = panel.getByLabel(`${name}'s total`, { exact: true });
+        await field.focus();
+        await desk.keyboard.type(total);
+        await desk.keyboard.press("Enter");
+        assert.equal(await focused(field), true, `${name}'s total keeps the focus`);
+      }
+      await shots.take(desk, "ags-2-typed");
+      await panel.getByRole("button", { name: /^Apply: 2 take damage/ }).focus();
+      await pressSettled();
+      await desk.keyboard.press("Enter");
+      const done = panel.getByRole("button", { name: "Done", exact: true });
+      await done.waitFor();
+      await waitFor("focus on Done", async () => ((await focused(done)) ? true : null));
+      const said = async () => (await creatures.innerText()).replace(/\s+/g, " ");
+      const before = await said();
+      assert.match(before, /9/);
+      await ops.send({ t: "token.delete", tokenId: victims[0]! });
+      await waitFor("the token gone", () => (dmSocket.state?.tokens[victims[0]!] ? null : true));
+      await desk.waitForTimeout(300);
+      assert.equal(await said(), before, "the rows say what the save did");
+      await shots.take(desk, "ags-2-deleted-since");
+      await done.focus();
+      await pressSettled();
+      await desk.keyboard.press("Enter");
+      await panel.locator("li").filter({ hasText: "Embers" }).waitFor();
+      assert.deepEqual(deskConsole.errors, []);
+    } finally {
+      await deskContext.close();
+      for (const { id } of areas) await ops.send({ t: "template.delete", templateId: id });
+      await ops.send({ t: "token.delete", tokenId: victims[1]! });
+    }
+  });
+
   test("8. nothing went wrong in the browsers", () => {
     assert.deepEqual(dmConsole.errors, []);
     assert.deepEqual(playerConsole.errors, []);

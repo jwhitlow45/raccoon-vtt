@@ -71,21 +71,22 @@ function changeSeq(frames: readonly { t?: string; seq?: number; changes?: readon
   return -1;
 }
 const parsed = (watch: SocketWatch) => watch.received.map((raw) => JSON.parse(raw) as { t?: string; seq?: number; changes?: unknown[] });
-async function settle(): Promise<HistoryMessage> {
+async function settle(here = clients): Promise<HistoryMessage> {
   const latest = await dmWire.history();
-  const seq = Math.max(changeSeq(dmWire.received), ...clients.slice(0, 3).map((client) => changeSeq(parsed(client.watch))));
+  const dms = clients.slice(0, 3).filter((client) => here.includes(client));
+  const seq = Math.max(changeSeq(dmWire.received), ...dms.map((client) => changeSeq(parsed(client.watch))));
   // DM pages see every committed change. A refusal moves the room count too, but only its sender gets a frame for it, so
   // a DM page has caught up once its summary covers the newest change and its own newest event. A player's page gets no
   // event, and so no summary, for a change it cannot see, so it has caught up once its summary covers its own newest
   // event. The DM pages arrive first, so a player's event is not still on its way.
-  await waitFor("DM pages cover the committed change", () => clients.slice(0, 3).every((client) => {
+  await waitFor("DM pages cover the committed change", () => dms.every((client) => {
     const covered = historyOf(client.watch)?.seq ?? -1;
     return covered >= seq && covered >= viewSeq(client.watch);
   }));
   await waitFor("player pages cover their own view", () => clients.slice(3).every((client) => (historyOf(client.watch)?.seq ?? -1) >= viewSeq(client.watch)));
   return latest;
 }
-async function clickPlay(direction: "undo" | "redo") {
+async function clickPlay(direction: "undo" | "redo", here = clients) {
   const button = playControl(dm().page, direction);
   await untilReady(button, direction);
   const count = stackCommands().length;
@@ -93,7 +94,7 @@ async function clickPlay(direction: "undo" | "redo") {
   await waitFor("Play command sent", () => stackCommands().length > count);
   const n = stackCommands().at(-1)!.n!;
   await waitFor(`Play ${direction} commits`, () => historyOf(dm().watch)!.watermark >= n);
-  await settle();
+  await settle(here);
 }
 /** The co-DM's own Undo. Their page stays on the goblin's scene, whose cards the DM's page may not roll by now. */
 async function undoOnCo() {
@@ -787,6 +788,71 @@ describe("undo-scope batch A", { timeout: 300_000 }, () => {
     await clickPlay("undo");
     await waitFor("its Undo brings the condition back", afraid);
     await offersAll(card);
+    await coWire.apply({ t: "encounter.end" });
+  });
+
+  test("undo-scope-11-away: a page offline through an answer and its Undo asks anew, and its late Failed after another Failed says so", async () => {
+    const target = { tokenId: ids.goblin };
+    const [fear, hex] = [uuidv7(), uuidv7()];
+    for (const { id } of (co().watch.state!.tokens[ids.goblin]!.actor as { inline: Actor }).inline.effects) await coWire.apply({ t: "actor.effect.remove", target, effectId: id });
+    await coWire.apply({ t: "token.update", tokenId: ids.goblin, patch: { actor: { legendary: { resistMax: 2, resistUsed: 0, actionsMax: 0, actionsUsed: 0 } } } });
+    await coWire.apply({ t: "encounter.start", entries: [{ id: uuidv7(), tokenId: ids.goblin, value: 20 }, { id: uuidv7(), tokenId: ids.pc, value: 10 }] });
+    await coWire.apply({ t: "encounter.next" });
+    await coWire.apply({ t: "actor.effect.add", target, effect: { id: fear, key: "frightened", save: { ability: "wis", dc: 10 } } });
+    await coWire.apply({ t: "encounter.next" });
+    await coWire.apply({ t: "actor.effect.add", target, effect: { id: hex, key: "concentrating", spell: "Hex" } });
+    await coWire.apply({ t: "actor.hp", target, change: { kind: "damage", amount: 1 } });
+    await settle();
+    const saveEnds = co().page.locator('[data-alert-id^="saveEnds:"]');
+    const check = co().page.locator('[data-alert="concentration"]');
+    const due = () => (co().watch.state!.tokens[ids.goblin]!.actor as { inline: Actor }).inline.effects.find((effect) => effect.id === fear)?.due;
+    // Both fails wait on this page for Legendary Resistance.
+    for (const card of [saveEnds, check]) {
+      await rollBy(card, "-20");
+      await card.getByText(/^Rolled .*: a fail\.$/).waitFor();
+    }
+    const online = clients.filter((client) => client !== co());
+    const connected = co().page.getByRole("status", { name: "Connected" });
+    const away = async (meanwhile: () => Promise<void>) => {
+      co().console.allow = [/ERR_INTERNET_DISCONNECTED/];
+      await co().context.setOffline(true);
+      try {
+        await waitFor("the co-DM's page is offline", async () => (await connected.count()) === 0);
+        await meanwhile();
+      } finally {
+        await co().context.setOffline(false);
+      }
+      await connected.first().waitFor();
+      await settle();
+      co().console.allow = [];
+    };
+    await away(async () => {});
+    for (const card of [saveEnds, check]) await card.getByText(/^Rolled .*: a fail\.$/).waitFor();
+    await away(async () => {
+      await dmWire.apply({ t: "actor.saveDue", target, effectId: fear, due: due()!.id, state: "resolved" });
+      await settle(online);
+      await clickPlay("undo", online);
+      await dmWire.apply({ t: "actor.checkPass", check: (await check.getAttribute("data-alert-id"))! });
+      await settle(online);
+      await clickPlay("undo", online);
+    });
+    // The cards never went, so each still has the bonus typed on it, and nothing of the roll.
+    for (const card of [saveEnds, check]) {
+      for (const name of [/^Roll d20.20$/, "Passed", "Failed"]) await card.getByRole("button", { name, exact: true }).waitFor();
+      assert.equal(await card.getByText(/^Rolled/).count(), 0, "the old roll is let go");
+    }
+    await shots.take(co().page, "undo-scope-away-asked-again");
+
+    await away(async () => {
+      await dmWire.apply({ t: "actor.effect.remove", target, effectId: hex, check: (await check.getAttribute("data-alert-id"))! });
+      await check.getByRole("button", { name: "Failed" }).click();
+      await pressSettled();
+      await check.getByRole("button", { name: "Accept failure" }).click();
+      await waitFor("the page took its own answer", async () => (await check.count()) === 0);
+    });
+    await co().page.getByText("Not saved. That concentration already ended.", { exact: true }).first().waitFor({ timeout: 30_000 });
+    await shots.take(co().page, "undo-scope-concentration-already-ended");
+    await waitFor("no device asks", async () => (await check.count()) === 0);
     await coWire.apply({ t: "encounter.end" });
   });
 
