@@ -1,13 +1,15 @@
 import { place, settled } from "../../components/testing/dom.ts";
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
+import type { ReactNode } from "react";
 import { createStore } from "zustand/vanilla";
 import { actor, entry, P1, room, token } from "#shared/testutil.ts";
 
 /*
  * End turn is outlined while a card in view wants something of the player
  * first, so one button at most is solid: the death save at the turn's start
- * as the card of a roll the DM asked for (LP3-E7). The alerts column hides
+ * as the card of a roll the DM asked for (LP3-E7). A card counts by the
+ * buttons it draws (encounter/CardRoll.tsx). The alerts column hides
  * its cards behind a row or a sheet, and then End turn is the solid one.
  */
 
@@ -35,6 +37,8 @@ const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { DeathSaveCard } = await import("../combat/DeathSaveCard.tsx");
 const { RegenerationCard } = await import("../combat/RegenerationCard.tsx");
 const { RechargeCard } = await import("../encounter/RechargeCard.tsx");
+const { CardButtons } = await import("../encounter/CardRoll.tsx");
+const { ConcentrationCard } = await import("../encounter/InitiativeStrip.tsx");
 const { EndTurnPill } = await import("../encounter/parts.tsx");
 
 const ends: (() => Promise<void>)[] = [];
@@ -57,18 +61,21 @@ async function turn(kind: keyof typeof CARDS = "death save") {
   const at = place();
   const root = createRoot(at.root as never);
   const scope = new RoomScope();
+  const show = async (shown: ReactNode) => {
+    root.render(createElement(RoomProvider, { store: store as never, actions: { dispatch: () => 1, newId: () => "x" } as never, ui: {} as never, assets: { url: () => "" } as never, children: createElement(RoomScopeProvider, { scope, children: [shown, createElement(EndTurnPill, { key: "end", waiting: false, onClick() {} })] }) }));
+    await settled();
+  };
   const draw = async (card: { settled?: unknown } | null) => {
     const participant = { name: "Thorn", target: { tokenId: "thorn" }, holder: "token:thorn", record: null };
     const shown = card && createElement(Card as typeof DeathSaveCard, { key: "card", card: { id: "c1", mark: "m", record: 1, participant, prompt: { ...prompt, ...card } } as never, waits: false, ...({ revives: true } as object), onDismiss() {} });
-    root.render(createElement(RoomProvider, { store: store as never, actions: { dispatch: () => 1, newId: () => "x" } as never, ui: {} as never, assets: { url: () => "" } as never, children: createElement(RoomScopeProvider, { scope, children: [shown, createElement(EndTurnPill, { key: "end", waiting: false, onClick() {} })] }) }));
-    await settled();
+    await show(shown);
   };
   ends.push(async () => {
     root.unmount();
     await settled();
     at.remove();
   });
-  return { draw, kind: () => at.root.querySelector('[data-rvtt-action="end-turn"]')!.querySelector("[data-pill]")!.getAttribute("data-kind"), card: () => at.root.querySelector('[data-alert="deathSave"]')! };
+  return { draw, show, kind: () => at.root.querySelector('[data-rvtt-action="end-turn"]')!.querySelector("[data-pill]")!.getAttribute("data-kind"), buttons: () => at.root.querySelector("[data-card-row]")! };
 }
 
 const SETTLED = {
@@ -92,11 +99,24 @@ for (const kind of ["death save", "recharge", "Regeneration"] as const) {
   });
 }
 
+test("a concentration check outlines it as well, as every alert card does by its solid button, and one with none does not", async () => {
+  const t = await turn();
+  await t.show(createElement(ConcentrationCard, { key: "card", prompt: { logId: "1:0", about: { tokenId: "thorn" }, dc: 12 }, onResult() {} }));
+  assert.equal(t.kind(), "act");
+  const buttons = (...actions: string[]) => createElement(CardButtons, { key: "card", buttons: actions.map((action) => ({ action, text: action })), busy: null, rollBusy: false, blocked: null, onTap() {} });
+  await t.show(buttons("ready", "dismiss"));
+  assert.equal(t.kind(), "main");
+  await t.show(buttons("roll", "dismiss"));
+  assert.equal(t.kind(), "act");
+  await t.show(null);
+  assert.equal(t.kind(), "main");
+});
+
 test("a card the column hides behind a row or a sheet leaves End turn solid", async () => {
   const t = await turn();
   await t.draw({});
   const shows = async (on: boolean) => {
-    t.card().getClientRects = () => (on ? [{}] : []) as never;
+    t.buttons().getClientRects = () => (on ? [{}] : []) as never;
     // The observer also calls as it starts and at every change of size.
     for (const look of [...watched, ...watched]) look();
     await settled();

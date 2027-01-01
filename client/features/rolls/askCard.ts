@@ -7,8 +7,8 @@ import { scopeSlot, useScoped, useScopedIfAny } from "../../state/scope.ts";
  * and still waits for it. Its Roll is then the one solid button in view, so
  * End turn is outlined meanwhile (encounter/parts.tsx EndTurnPill). Put off
  * with Later, answered, or folded under a sheet, it is not open. `alerts`
- * counts the cards of the alerts column that want something of this player
- * in the turn, such as a death save, each with a solid button of its own.
+ * counts the cards of the alerts column with a solid button of their own,
+ * such as a death save's.
  */
 export const askCardSlot = scopeSlot(() => createStore<Asks>(() => ({ open: false, alerts: 0 })));
 
@@ -24,13 +24,13 @@ export function useAskCardStands(open: boolean): void {
 
 /**
  * Counts an alert card while it `asks` and shows. The column hides its cards
- * behind a row or a sheet and tells none of them, so the card looks at its
- * own box.
+ * behind a row or a sheet and tells none of them, so this looks at the box
+ * of its buttons.
  */
-export function useAlertAsks(card: RefObject<HTMLElement | null>, asks: boolean): void {
+export function useAlertAsks(buttons: RefObject<HTMLElement | null>, asks: boolean): void {
   const store = useScoped(askCardSlot);
   useLayoutEffect(() => {
-    const el = card.current;
+    const el = buttons.current;
     if (!asks || !el) return;
     let counted = false;
     const count = (shows: boolean) => {
@@ -46,7 +46,7 @@ export function useAlertAsks(card: RefObject<HTMLElement | null>, asks: boolean)
       observer.disconnect();
       count(false);
     };
-  }, [store, card, asks]);
+  }, [store, buttons, asks]);
 }
 
 const none = () => () => undefined;

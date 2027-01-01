@@ -14,6 +14,7 @@ import type { ReceiptState } from "../dice/useReceipt.ts";
 import { useRowResult } from "../dice/useRollOption.ts";
 import { useRollModeMenu, type UseRollModeMenuOptions } from "../dice/useRollModeMenu.tsx";
 import type { RollModeOverride } from "../dice/rollMode.ts";
+import { useAlertAsks } from "../rolls/askCard.ts";
 import { returnedRollMode } from "../rolls/card.ts";
 import { settledRows, type CardButton, type CardChip, type CardUp } from "./saveCards.ts";
 
@@ -218,7 +219,8 @@ function useShortWords(): [RefObject<HTMLDivElement | null>, boolean] {
  * and off while no roll can go, with the reason. `turnWait` makes every
  * button but Dismiss and Done busy and deaf while a turn change waits for
  * its answer (combat/turnWait.ts useTurnWait), for a card whose buttons
- * send the turn's record.
+ * send the turn's record. While the Main stands in view a player's End turn
+ * is outlined (rolls/askCard.ts).
  *
  * A press may turn the buttons into others, as Failed does into Accept
  * failure, so they take none for a moment then: the second tap of a double
@@ -271,6 +273,7 @@ export function CardButtons<A extends string>(props: {
     if (main === undefined && MAIN.has(b.action) && !(roll && props.asked)) main = <Main {...shared} {...words} />;
     else acts.push(<Act key={b.action} {...shared} {...words} />);
   }
+  useAlertAsks(row, main !== undefined);
   return (
     <div ref={row} data-card-row={short ? "short" : ""} {...guard}>
       <ActionRow main={main} leave={leave} act={acts.length > 0 ? acts : undefined} />
