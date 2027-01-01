@@ -194,7 +194,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   // ft-2: the side tab row and its More menu
   { file: "client/pages/SideTabs.tsx", sites: 6, ...SIDE_TABS },
   // ft-2: Menu's View row
-  { file: "client/panels/MenuPanel.tsx", sites: 21, ...MENU_VIEW },
+  { file: "client/panels/MenuPanel.tsx", sites: 22, ...MENU_VIEW },
   // ft-2: the top bar's view chip and its menu
   { file: "client/features/view/ViewMenu.tsx", sites: 5, ...VIEW_MENU },
   // ft-2: the top bar's now playing chip
@@ -1568,6 +1568,7 @@ export const PRIMITIVES: readonly string[] = [
   "client/panels/LogPanel.tsx#WaitingLine",
   "client/panels/MembersPanel.tsx#ColorPicker",
   "client/panels/MembersPanel.tsx#MembersPanel",
+  "client/panels/MenuPanel.tsx#DocRow",
   "client/panels/MenuPanel.tsx#FloorRow",
   "client/panels/MenuPanel.tsx#MenuPanel",
   "client/panels/MenuPanel.tsx#PAGES",

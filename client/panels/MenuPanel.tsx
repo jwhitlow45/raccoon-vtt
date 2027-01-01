@@ -8,8 +8,8 @@ import { usePressGuard } from "../components/rowsInPlace.ts";
 import ThisDevice from "../features/device/ThisDevice.tsx";
 import { forgetDmLink } from "../features/dm/newDmLink.ts";
 import { NOT_IN_PREVIEW, usePreview } from "../features/dm/previewContext.ts";
-import { PLAYER_GUIDE_PATH, QUICK_START_PATH } from "../features/guide/docs.ts";
-import { GUIDE_PATH } from "../features/guide/guide.ts";
+import { DM_GUIDE, STARTS, type DocEntry } from "../features/guide/docs.ts";
+import { openDoc } from "../features/guide/GuideLink.tsx";
 import { holdInPane } from "../features/encounters/holdInPane.ts";
 import { keptEditsSlot, onDevice } from "../features/edits/kept.ts";
 import { useUnsaved } from "../features/edits/Unsaved.tsx";
@@ -193,17 +193,11 @@ export default function MenuPanel(props: PanelProps) {
           <Lines>
             {role === "dm" ? (
               <>
-                <GoRow line out leading={lineIcon("guide")} detail="Your first game in five steps" onClick={() => openDoc(QUICK_START_PATH)}>
-                  DM quick start
-                </GoRow>
-                <GoRow line out leading={lineIcon("guide")} detail="Every tool in full, with examples" onClick={() => openDoc(GUIDE_PATH)}>
-                  DM guide
-                </GoRow>
+                <DocRow doc={STARTS.dm} detail="Your first game in five steps" />
+                <DocRow doc={DM_GUIDE} detail="Every tool in full, with examples" />
               </>
             ) : (
-              <GoRow line out leading={lineIcon("guide")} detail="Your character, your turn and your rolls" onClick={() => openDoc(PLAYER_GUIDE_PATH)}>
-                Player guide
-              </GoRow>
+              <DocRow doc={STARTS.player} detail="Your character, your turn and your rolls" />
             )}
             <GoRow line leading={lineIcon("about")} detail="Credits and licenses" opener="menu-about" onClick={() => setPage("about")}>
               About
@@ -239,9 +233,13 @@ export default function MenuPanel(props: PanelProps) {
   );
 }
 
-/** Opens a doc in a new tab, so the room stays connected and where it was. */
-function openDoc(path: string): void {
-  window.open(path, "_blank", "noopener");
+/** The way to a written doc, which opens in a new tab. */
+function DocRow(props: { doc: DocEntry; detail: string }) {
+  return (
+    <GoRow line out leading={lineIcon("guide")} detail={props.detail} onClick={() => openDoc(props.doc.path)}>
+      {props.doc.title}
+    </GoRow>
+  );
 }
 
 /** Everything the copy button can say, so it keeps one width: a DM's label changes once the player link has loaded. */

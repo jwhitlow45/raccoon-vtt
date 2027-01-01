@@ -1,7 +1,12 @@
 import { Go, GoLink, Line } from "../../components/kinds/index.ts";
 import { theme } from "../../lib/theme.ts";
-import { PLAYER_GUIDE_PATH, QUICK_START_PATH } from "./docs.ts";
+import { STARTS, type DocEntry } from "./docs.ts";
 import { guideHref } from "./guide.ts";
+
+/** Opens a doc in a new tab, so the room stays connected and where it was. Call it in the press's own handler, or a browser takes the tab for a pop-up and blocks it. */
+export function openDoc(path: string): void {
+  window.open(path, "_blank", "noopener");
+}
 
 /**
  * A link to the DM guide, or to one of its sections. It opens in a new
@@ -34,15 +39,15 @@ function NewHere(props: { lead?: string; href: string; children: string }) {
 /** For a DM: the quick start, or its step on what the panel does. */
 export function QuickStartLink(props: { section?: "the-fight" }) {
   return (
-    <NewHere lead="Start with the" href={props.section ? `${QUICK_START_PATH}#${props.section}` : QUICK_START_PATH}>
-      DM quick start
+    <NewHere lead="Start with the" href={props.section ? `${STARTS.dm.path}#${props.section}` : STARTS.dm.path}>
+      {STARTS.dm.title}
     </NewHere>
   );
 }
 
 /** For a player in Initiative before a fight: how their own turn goes. */
 export function YourTurnLink() {
-  return <NewHere href={`${PLAYER_GUIDE_PATH}#your-turn`}>See how a turn goes</NewHere>;
+  return <NewHere href={`${STARTS.player.path}#your-turn`}>See how a turn goes</NewHere>;
 }
 
 /**
@@ -52,13 +57,13 @@ export function YourTurnLink() {
  * Line of its own, which puts its letters, not its tap area, at the edge
  * and beside the words.
  */
-export function NewHereLine(props: { href: string; children: string }) {
+export function NewHereLine(props: { doc: DocEntry }) {
   return (
     <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: theme.space(1) }}>
       <span style={{ fontSize: theme.font.body14, color: theme.color.textMuted }}>New here? Start with the</span>
       <Line>
-        <Go out href={props.href}>
-          {props.children}
+        <Go out href={props.doc.path}>
+          {props.doc.title}
         </Go>
       </Line>
     </div>

@@ -2,8 +2,6 @@ import { GUIDE_PATH } from "./guide.ts";
 
 /** The docs page's path. The page lists every written doc the app serves. */
 export const DOCS_PATH = "/docs";
-export const QUICK_START_PATH = "/docs/dm-quick-start";
-export const PLAYER_GUIDE_PATH = "/docs/player-guide";
 
 export type DocEntry = {
   path: string;
@@ -16,13 +14,13 @@ export type DocEntry = {
 };
 
 const QUICK_START: DocEntry = {
-  path: QUICK_START_PATH,
+  path: "/docs/dm-quick-start",
   title: "DM quick start",
   description: "A new room, a map, monsters and a first fight, in five steps.",
   file: "dm-quick-start.md",
   steps: 5,
 };
-const PLAYER_GUIDE: DocEntry = { path: PLAYER_GUIDE_PATH, title: "Player guide", description: "Joining, your character and your turn.", file: "player-guide.md" };
+const PLAYER_GUIDE: DocEntry = { path: "/docs/player-guide", title: "Player guide", description: "Joining, your character and your turn.", file: "player-guide.md" };
 export const DM_GUIDE: DocEntry = { path: GUIDE_PATH, title: "DM guide", description: "Building maps and running fights, step by step.", file: "dm-guide.md" };
 
 /** The two short docs, each the first page its readers open (pages/StartGuide.tsx). */

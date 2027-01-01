@@ -34,6 +34,7 @@ import { useLayoutSize } from "../device/layout.ts";
 import { useUiScale } from "../device/settings.ts";
 import { fillDiceField } from "../dice/fill.ts";
 import { findable } from "../find/findToken.ts";
+import { openDoc } from "../guide/GuideLink.tsx";
 import { typedRolls } from "../dice/logic.ts";
 import { useDicePanel } from "../dice/useDicePanel.ts";
 import { useSrdBlocks } from "../monsters/srdBlocks.ts";
@@ -745,8 +746,7 @@ function SearchDialog(props: BodyProps & { items: readonly ChipItem[]; env: Chip
         runItem(step.itemId, pressedAt);
         return;
       case "doc":
-        // In the press's own handler, or a browser takes the new tab for a pop-up and blocks it.
-        window.open(step.path, "_blank", "noopener");
+        openDoc(step.path);
         close();
         return;
       case "roll": {
