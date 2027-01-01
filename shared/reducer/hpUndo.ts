@@ -3,6 +3,7 @@ import type { Actor, DurationAnchor, Effect, HpRevert, InitEntry, LogEvent, Room
 import { stableStringify } from "../project.ts";
 import type { RefusalCode, RestoreEntry } from "../protocol.ts";
 import { HIDDEN_EFFECTS_FULL } from "../limits.ts";
+import { takenBackLines } from "../logRings.ts";
 import { EFFECTS_PER_CLASS, effectsWithin } from "../rules/effects.ts";
 import { findEntryFor, pausedAnchorForEntry } from "../rules/durations.ts";
 import { hpLabel } from "../rules/hp.ts";
@@ -146,11 +147,6 @@ function reopenedRegeneration(state: RoomState, actor: Actor, record: number | u
   return { ...actor, turnRecord: Object.keys(settled).length > 0 ? { ...rest, settled } : rest };
 }
 
-/** Whether a later line already took this change back, as an Undo from before change format 77 leaves it. */
-export function takenBack(log: readonly { data?: LogEvent }[], logId: string): boolean {
-  return log.some((e) => e.data?.type === "hp" && e.data.back === true && e.data.of === logId);
-}
-
 type Holder = { key: string; value: Record<string, unknown>; actor: Actor };
 
 function holderOf(state: RoomState, event: HpEvent): Holder | null {
@@ -180,7 +176,7 @@ export type HpUndo =
 export function hpUndoRestore(state: RoomState, logId: string): HpUndo {
   const data = state.log.find((e) => e.id === logId)?.data;
   if (data?.type !== "hp" || !data.revert || data.back) return { ok: false, code: "invalid", message: "that change can no longer be taken back" };
-  if (data.undone || takenBack(state.log, logId)) return { ok: false, code: "invalid", message: "it was already taken back", event: data };
+  if (takenBackLines(state.log).has(logId)) return { ok: false, code: "invalid", message: "it was already taken back", event: data };
   const holder = holderOf(state, data);
   if (!holder) return { ok: false, code: "gone", message: "that is not here", event: data };
   const reverted = revertedActor(holder.actor, data.revert);

@@ -309,6 +309,15 @@ export function checkPassed(marks: CheckMarks | undefined): boolean {
   return marks?.passed !== undefined && !marks.passed.undone;
 }
 
+/**
+ * The HP lines of a log whose change was taken back: those an Undo marked
+ * `undone`, which only the DM's copy says, and those a later take-back line
+ * names, as an Undo from the HP Log left one before change format 77.
+ */
+export function takenBackLines(log: readonly Pick<LogEntry, "id" | "data">[]): Set<string> {
+  return new Set(log.flatMap((e) => (e.data?.type !== "hp" ? [] : e.data.undone ? [e.id] : e.data.back && e.data.of ? [e.data.of] : [])));
+}
+
 /** The members whose ring holds a line: a whisper's parties, a copy's reader, or none. */
 function ringMembers(e: LogEntry): readonly string[] {
   if (e.kind === "whisper") return whisperParties(e);

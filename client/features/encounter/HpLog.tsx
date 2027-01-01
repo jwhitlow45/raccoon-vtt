@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { takenBackLines } from "#shared/logRings.ts";
 import type { LogEntry } from "#shared/model.ts";
 import { Empty } from "../../components/Empty.tsx";
 import { Act, Line, Open, Together } from "../../components/kinds/index.ts";
@@ -8,7 +9,7 @@ import { describeEvent, type LogNames } from "../log/format.ts";
 import { useLogNames } from "../log/names.ts";
 import { usePartyLog } from "../log/partyLog.ts";
 import { useConfirmedSeq, useSend, useYou } from "./hooks.ts";
-import { canTakeBack, fightHpLines, isUndone, type HpLine } from "./hpLog.ts";
+import { canTakeBack, fightHpLines, type HpLine } from "./hpLog.ts";
 
 const EMPTY: LogEntry[] = [];
 /** Lines shown before "Show all", so the last ones are in reach without a long scroll. */
@@ -38,13 +39,14 @@ export function HpLog(props: { all: boolean; onAll(all: boolean): void }) {
   const names = useLogNames();
   const party = usePartyLog("HP changes");
   const lines = useMemo(() => fightHpLines(log), [log]);
+  const takenBack = useMemo(() => takenBackLines(log), [log]);
   if (lines.length === 0) return <Empty>{party ?? "No HP changes yet this fight."}</Empty>;
   const shown = all ? lines : lines.slice(0, FIRST_LINES);
   return (
     <Together>
       <ol aria-label="HP changes this fight" style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1) }}>
         {shown.map((line) => (
-          <HpLogLine key={line.entry.id} line={line} names={names} undone={isUndone(log, line)} canUndo={you.role === "dm" && canTakeBack(names, log, line, confirmedSeq)} />
+          <HpLogLine key={line.entry.id} line={line} names={names} undone={takenBack.has(line.entry.id)} canUndo={you.role === "dm" && canTakeBack(names, takenBack, line, confirmedSeq)} />
         ))}
       </ol>
       {lines.length > FIRST_LINES ? (

@@ -1,6 +1,6 @@
 import { lineNumber } from "#shared/logRings.ts";
 import type { Actor, LogEntry, LogEvent, RoomState } from "#shared/model.ts";
-import { revertedActor, takenBack } from "#shared/reducer/hpUndo.ts";
+import { revertedActor } from "#shared/reducer/hpUndo.ts";
 
 /**
  * The combat log of HP changes (features section 10): every HP line of the
@@ -44,30 +44,26 @@ function currentActor(view: HolderView, data: HpLine["data"]): Actor | undefined
   return undefined;
 }
 
-/** Whether an Undo took a line's change back. Only the DM's projection says so. */
-export function isUndone(log: readonly LogEntry[], line: HpLine): boolean {
-  return line.data.undone === true || takenBack(log, line.entry.id);
-}
-
 /**
  * Whether the DM may offer to take a line back. Only the DM's projection
- * carries what a change replaced. A line already taken back, or the record
- * of a take-back, has nothing to offer. When this view holds the creature,
- * the same check the server runs says whether it changed since, so the
- * button shows only where the undo would apply. A creature on another
- * scene is not in a DM's view, and the server decides. A line this device
- * predicted carries an id the server has not given yet, numbered above
- * the confirmed `seq`, so it offers nothing until its answer lands.
+ * carries what a change replaced. A line already taken back (`takenBack`,
+ * logRings.ts takenBackLines), or the record of a take-back, has nothing to
+ * offer. When this view holds the creature, the same check the server runs
+ * says whether it changed since, so the button shows only where the undo
+ * would apply. A creature on another scene is not in a DM's view, and the
+ * server decides. A line this device predicted carries an id the server has
+ * not given yet, numbered above the confirmed `seq`, so it offers nothing
+ * until its answer lands.
  */
-export function canTakeBack(view: HolderView, log: readonly LogEntry[], line: HpLine, confirmedSeq: number): boolean {
+export function canTakeBack(view: HolderView, takenBack: ReadonlySet<string>, line: HpLine, confirmedSeq: number): boolean {
   if (lineNumber(line.entry.id) > confirmedSeq) return false;
-  if (!line.data.revert || line.data.back || isUndone(log, line)) return false;
+  if (!line.data.revert || line.data.back || takenBack.has(line.entry.id)) return false;
   const actor = currentActor(view, line.data);
   if (!actor) return true;
   return revertedActor(actor, line.data.revert) !== null;
 }
 
 /** Whether an HP event in the general log offers Undo. */
-export function canUndoLogLine(view: HolderView, log: readonly LogEntry[], entry: LogEntry, retainedIds: readonly string[], confirmedSeq: number): boolean {
-  return retainedIds.includes(entry.id) && entry.data?.type === "hp" && canTakeBack(view, log, { entry, data: entry.data }, confirmedSeq);
+export function canUndoLogLine(view: HolderView, takenBack: ReadonlySet<string>, entry: LogEntry, retainedIds: readonly string[], confirmedSeq: number): boolean {
+  return retainedIds.includes(entry.id) && entry.data?.type === "hp" && canTakeBack(view, takenBack, { entry, data: entry.data }, confirmedSeq);
 }

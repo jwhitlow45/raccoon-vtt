@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncEx
 import { flushSync } from "react-dom";
 import { useStore } from "zustand";
 import type { LogEntry } from "#shared/model.ts";
+import { takenBackLines } from "#shared/logRings.ts";
 import { describeEvent, displayLog, secretRunText } from "#shared/logText.ts";
 import { MAX_CHAT, type ClientOp } from "#shared/protocol.ts";
 import { Empty } from "../components/Empty.tsx";
@@ -186,7 +187,8 @@ function Log(props: PanelProps) {
   // Cached revert records may outlive retention. Check the live undo ids,
   // and include loaded take-backs even when they are outside the live tail.
   const allEntries = useMemo(() => (apart ? withLiveEdits(held, mergeLog(heldEdits, log)) : held.length > 0 ? mergeLog(held, log) : log), [apart, held, heldEdits, log]);
-  const undoable = (entry: LogEntry): boolean => canUndoLogLine(names, allEntries, entry, retainedIds, confirmedSeq);
+  const takenBack = useMemo(() => takenBackLines(allEntries), [allEntries]);
+  const undoable = (entry: LogEntry): boolean => canUndoLogLine(names, takenBack, entry, retainedIds, confirmedSeq);
 
   const seams = mine ? history.seams : undefined;
   const folded = useMemo(() => foldEdits(chatOnly ? allEntries.filter((e) => e.kind !== "event") : displayLog(allEntries), seams), [allEntries, chatOnly, seams]);

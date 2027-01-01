@@ -71,7 +71,7 @@ import {
 } from "./model.ts";
 import { handoutPages } from "./handouts.ts";
 import { imageAssetIds } from "./imageRef.ts";
-import { checkPassed, inLiveLog, lineAudience, lineNumber, liveStart, neverRead } from "./logRings.ts";
+import { checkPassed, inLiveLog, lineAudience, lineNumber, liveStart, neverRead, takenBackLines } from "./logRings.ts";
 import { clipsByHeldWalls, companionByCopy, dmCharacters, revealSeenAnywhere } from "./migrate.ts";
 import type { Change } from "./protocol.ts";
 import { lengthAs, type FiredEffect, type MusicRun, type Playing, type Playlist, type Sound, type SoundId } from "./sound.ts";
@@ -5128,11 +5128,6 @@ function projectLiveLogCtx(ctx: Ctx): LogEntry[] {
   return out;
 }
 
-/** The HP lines whose change was taken back: from the line itself in the HP Log, or by an Undo that marked it. */
-function takenBackLines(state: RoomState): Set<string> {
-  return new Set(state.log.flatMap((e) => (e.data?.type !== "hp" ? [] : e.data.undone ? [e.id] : e.data.back && e.data.of ? [e.data.of] : [])));
-}
-
 /**
  * Lines from the archive (`room_log`) as a viewer may read them, each by
  * its own rules against the room as it is now, as the live log's lines
@@ -5146,7 +5141,7 @@ export function projectArchivedLog(state: RoomState, lines: readonly LogEntry[],
   // HP lines. Keep Undo on those archive pages, but never on dropped or
   // already reverted lines, whose stored revert record still exists there.
   const held = viewer.role === "dm" ? new Set(state.log.map((e) => e.id)) : null;
-  const reverted = viewer.role === "dm" ? takenBackLines(state) : new Set<string>();
+  const reverted = viewer.role === "dm" ? takenBackLines(state.log) : new Set<string>();
   for (const line of lines) {
     const projected = projectLogEntryCtx(ctx, line);
     if (!projected) continue;
@@ -5278,7 +5273,7 @@ function projectMetaCtx(ctx: Ctx): ProjectedState["meta"] {
   }
   // Archive pages can outlive the server's undo records. Send their current
   // eligibility with live updates, independently of the DM's shorter tail.
-  const reverted = takenBackLines(ctx.state);
+  const reverted = takenBackLines(ctx.state.log);
   const hpUndoLogIds = ctx.state.log.filter((e) => e.data?.type === "hp" && e.data.revert && !e.data.back && !reverted.has(e.id)).map((e) => e.id);
   return { ...ctx.state.meta, hpUndoLogIds };
 }

@@ -19,6 +19,7 @@ import {
   PARTY_LINE_BASE,
   PARTY_SLOT,
   rosterRanks,
+  takenBackLines,
   whisperParties,
   withCheck,
   type MemberRing,
@@ -463,6 +464,12 @@ describe("the log's rings (shared/logRings.ts)", () => {
     asked.length = 0;
     assert.equal(holdsOp(state, P1, 40, reader(new Set(["1:0"]))), false, "the op wrote none the viewer reads");
     assert.deepEqual(asked, [9], "one read decides it");
+  });
+
+  test("a taken back change is one an Undo marked, or one a later take-back line names", () => {
+    const hp = (id: string, over: object): LogEntry => ({ id, at: AT, kind: "event", data: { type: "hp", tokenId: "g1", change: "damage", ...over } });
+    const log = [hp("1:0", {}), hp("2:0", { undone: true }), hp("3:0", {}), hp("4:0", { back: true, of: "3:0" }), { id: "5:0", at: AT, kind: "event", data: { type: "life", tokenId: "g1", life: "dead" } } as LogEntry];
+    assert.deepEqual([...takenBackLines(log)].sort(), ["2:0", "3:0"]);
   });
 
   test("each log a room brings out of id order is put in order, and one in order is kept as it is", () => {
