@@ -22,18 +22,12 @@
 - **scenes**: moving or showing players, ending a fight, stopping the clock, deleting a scene and revealing fog do nothing where another dm was first
 - **state**: a press that came too late says what happened in its own sentence
 - **dice**: a natural 20's critical shows on every page of the person who rolled it and after a reload, and one damage ends it on all
-- **dice**: a damage roll names the critical hit it spends in every part, and refused it offers no again
 - **dice**: a damage roll names the critical hit it spends, and the room takes each one once
-- **clock**: a calendar or a date alone names the clock and the calendar it was made from
 - **rolls**: a group save's outcome closes its own requests
-- **hp**: the room refuses a second landing its sender was not told of
-- **hp**: an hp line keeps its roll for those who read both
 - **dice**: your rolls before the newest one stand in the room its chips took, over the dice field
 - **dice**: a long reading under the dice field takes a second line, which then stays
 - **dice**: the field and the quick dice hold still as rolls come and go, and the newest roll's line stands before the first one
 - **dm**: view the room as the party sees it or as a tv would show it, from the dm panel, the dm menu and search
-- **canvas**: the board's text size can be held over the device's, and labels lay out again at it
-- **preview**: the dm's page can ask the server for the party's view or the tv's, with nobody joined
 - **floors**: an enemy seen through an opening on the floor below has the doubled ring too
 - **canvas**: the table display draws the map's edge under the fog
 - **canvas**: a hostile creature's ring has a second ring inside it, so the sides read without color
@@ -51,9 +45,6 @@
 - **scenes**: the map image and the grid are two groups of a scene's settings, and a folded one says what is not applied, on its way or wrong in it
 - **scenes**: a scene's settings start folded with their values at every width, and only light and weather starts open
 - **ui**: a red answer that goes back or starts anyway wears the sign of that, not a bin
-- **rooms**: a save says what a title, a folder and a name were before it
-- **room**: an op goes out only while its sender stands by it, and what the sender adds shows on top
-- **rooms**: a save that shares a page and a reveal say what their dm saw, and a stale one is refused
 - **traps**: a trap's dm note replaces nobody's words without a word
 - **encounters**: a saved encounter's monsters and party are never replaced by a save that crossed another's
 - **sound**: the playlist maker puts two changes of one playlist together, and asks where both changed the same thing
@@ -63,14 +54,11 @@
 - **ui**: a dialog says under its header what changed while it is open, and nothing in it moves
 - **tokens**: a note in the token panel or on a card replaces nobody's words without a word
 - **ui**: unsaved writing belongs to the seat it was written from, and ends with it or after 30 days
-- **ui**: a stat block's lines and a journal page's blocks join by entry, block and paragraph
 - **ui**: a choice between two versions is about the lines both changed, and the rest of each stays
 - **slots**: the class and class resource sheets replace nobody's change without a word
 - **ui**: what a person saves stays on the device until the room has it, and what it could not take is offered again
 - **ui**: two changes of one text or list are put together by paragraph and entry
-- **rooms**: a save may say which text or list it was made from, and a stale one is refused
 - **map**: the DM's Fit the map is each player's and the display's own Fit the map
-- **map**: every player's map shows the whole scene on its own screen after Fit the map
 - **dungeon**: a slider's marks are one framed choice on one line
 - **tokens**: a custom status picks its color from round swatches, with any color on a line of its own
 - **ui**: fog's choices read remove fog and add fog, and reveal all reads remove all fog
@@ -80,21 +68,18 @@
 - **ui**: the interface size stands on the line under the name outside a room, not on a row of its own
 - **panels**: show an open menu or sheet by its arrow and a raised button, never by the accent
 - **tokens**: short rest and long rest are two buttons side by side, each opening its card
-- **tokens**: temp hp says temp where there is room, and take a shape stands without its explanation
 - **map**: the token card says hidden in its head, keeps conditions plain, hide at the right end and the last move's switch under more
 - **tokens**: the stat block and uses and rest start as one line each, so conditions and reaction stay in view
 - **tokens**: the hp entry picks damage, heal, temp hp or set in one frame over the number and apply
 - **ui**: draw labels as plain words in their color, without an outline
 - **panels**: mark the open side panel tab with a line in place of a box
-- **sync**: an open page reloads once for another build at the same change format
-- **sync**: the server says which build of the page it serves
+- **sync**: an open page reloads itself after an update that changes only how the app looks or works
 - **combat**: the turn card, end turn and next use one control per kind of tap, and roll is the one solid button while the dm asks
 - **dice**: a creature without numbers asks the bonus of each roll, and a sheet opens its attacks and spells in the dice panel
 - **dice**: the dice panel, group save and the cast block use one control per kind of tap
 - **rolls**: the asked player's card, request a roll and the dm's live card use one control per kind of tap
 - **ui**: chat stands at the end of the lists of panels, and has a tab only where a device asks for one
 - **ui**: chat has its button in the top bar at every size, and what leaves a full bar is in its chip's menu
-- **ui**: the token card and the ruler's options no longer hold what these do, and the guide explains each control
 - **ui**: paste, pasted picture and library deletes in the new controls
 - **ui**: class resource and classes sheets in the new controls, with a lower level asked in the form
 - **ui**: the characters panel and new character in the new controls
@@ -117,16 +102,12 @@
 - **tokens**: a narrow phone's strip keeps conditions as an icon in its header, and a wider one roll
 - **tokens**: the stat block's line stands right under hit points, whose words, numbers and mark dead share one line
 - **tokens**: a condition's box shows its picture, and how long it lasts under its name
-- **tokens**: open parts of a panel stand 24 px apart with no line, the pencil centers on the hp, and first steps stay one line over a stat block
 - **ui**: a phone's button that brings a card back starts with a small arrow up
 - **pcstats**: the stat block editor, re-sync, shapes and companions' blocks take the new controls, and no second tap lands on the next step
 - **tokens**: companions, first steps, images, stats and several tokens' settings take the new controls
 - **tokens**: uses and rest take the new controls, with cancel before finish
-- **tokens**: reaction used is one line, and when it clears is its tooltip
 - **tokens**: conditions stand on one line that wraps, with add at its end
-- **tokens**: a creature's panel and page keep hit points, conditions and the reaction open over the stat block, which opens in parts
 - **tokens**: the token card keeps its hit points in place, folds what a night needs a few times, and puts its other pages in the header's menu
-- **tokens**: the hp entry takes the number first, then damage, heal, temp hp or set hp, and mark dead stands on the hit points line
 - **ui**: a password that changes wears a key, a link that is replaced a link, and what folds away an arrow up
 - **ui**: the top bar's chips look like what opens, and the handout pop-up in the new controls
 - **home**: rooms with a bin and a question that names the room, and the cards of home in the new controls
@@ -143,11 +124,8 @@
 - **uvtt**: the import dialogs in the new controls
 - **scenes**: the notice after a new scene and the framing bar in the new controls
 - **scenes**: the scene's settings and floors in the new controls
-- **scenes**: the scene list, its folders and its menu in the new controls, and delete at the end of the settings
+- **scenes**: the scene list, its folders and its menu in the new controls
 - **scenes**: new scene is a page of its own in the scenes panel, and a vtt file is one of its ways
-- **ui**: a remove alone in its row stands at the right end, and never beside a main
-- **ui**: a foot leaves the panel's guide link and what takes the focus in view
-- **ui**: a row of actions ends in its main in every column up to 480 px, and a bin stands clear on a line
 - **ui**: a remove that marks a creature dead wears a crossed circle
 - **dice**: the signs > and < roll with advantage and disadvantage, behind the formula, in front of it or at the very end
 - **dice**: adv and dis count wherever they stand, in front of the dice, stuck to them, after a mark or alone
@@ -168,7 +146,7 @@
 - **chat**: the log's panel is called chat, with a message for its icon
 - **chat**: reply to a whisper from its toast, and keep what is being written with the room and not the panel
 - **chat**: people who share a name are told apart where a whisper names them, and its heading names who got it
-- **chat**: a button beside panels on a phone, first in the panel list, and always open at the newest line
+- **chat**: a button beside panels on a phone, and always open at the newest line
 - **server**: a page from before this release is asked to reload where it would copy a name or a picture onto a token that keeps its own
 - **tokens**: a token takes a name or a picture off its character's page, and a page a name off a token, by the room as it stands
 - **encounter**: the DM's concentration card waits while its creature is on another scene
@@ -176,23 +154,15 @@
 - **party**: the In the party switch and a token's Owners say which name players read, and Players lists a DM who owns the character
 - **tokens**: a condition that waits for a turn a player cannot see says only how long is left
 - **tokens**: a token of a character the DM keeps out of the party starts as an NPC, with its HP in words
-- **dice**: a player's initiative roll reads only the rows they can
 - **server**: damage or healing sent as one gesture reaches a creature once, through however many of its tokens
 - **dice**: a roll, a use and an area's ask made from a token go by that token
 - **dice**: an initiative roll names its creature as its row in the fight reads
-- **dice**: the Dice panel and the tracker read a row's starting score by one rule
 - **encounter**: a concentration check goes to whoever plays the creature, by its token or its page
 - **log**: a deleted character brought back with its tokens reads to players as a change of play
-- **encounter**: a player's rows and joins go by the creatures their copy tells apart
-- **tokens**: the conditions of a creature on the map carry ids of its token in players' copies
 - **encounter**: under a hidden name a character no player plays takes its starting score, and a player's waits for the roll
-- **rooms**: a condition that counts its bearer's turns by its page names the token itself, whether or not the token shows its name
 - **encounter**: a character plays as its token reads, at 0 hp, for a starting score, in ties and in how players see its hp
 - **rooms**: what players read of a party's character follows the players' scene alone
-- **rooms**: a creature that plays a character counts in a player's bytes as their copy holds it
 - **rooms**: players read a character that is the DM's own by its tokens alone
-- **log**: a line names the token it is about beside its character, and a player's op answers by the characters their copy holds
-- **party**: each room settles its characters once as it loads
 - **ui**: the second half of a double tap presses nothing in what opened, closed or moved under it
 - **tokens**: a phone's token panel brings the tokens in view up over it
 - **combat**: a turn's card opens folded where open it would hide the map
@@ -205,15 +175,10 @@
 - **ui**: escape puts away a tooltip keyboard focus shows, which keeps clear of the next control
 - **ui**: side panel tabs show each panel's name under its icon
 - **panels**: a player's characters panel follows the log
-- **ui**: with reduced motion a spinner is three still dots in its own box
-- **ui**: a menu draws an act and a remove in the look of their kind, and a remove asks in its own line
 - **ui**: what a control has under way is said only once it has lasted a moment
 - **ui**: a busy control keeps its words and its width, and what is happening is said and not shown
-- **ui**: a row of two mains says whose turn it is, and two that stand apart may trade the solid look
-- **ui**: boxes of one group that don't fit in a row share the widest one's width
 - **log**: another player's secret rolls in a row read as one line
 - **dice**: a group save asks before its damage roll changes a creature's hp again
-- **dice**: one roll changes a creature's hp once, from any chip, toast or hp entry
 - **dice**: apply to chips look alike, keep their places and show more creatures
 - **dice**: an attack result tells the DM whom it hits and players that the DM decides
 - **combat**: the turn card has the Dice panel's Adv and Dis for the next roll
@@ -225,9 +190,7 @@
 - **tracker**: say what a player's order leaves out and how to join the fight
 - **tracker**: remember which creatures a player kept out of the fight, and stop offering one the DM hid
 - **tokens**: hp and spell slots stand at the top of the token panel and a character's page
-- **tokens**: the hp entry's modes read Set HP and Temp HP where they fit
-- **tokens**: pp, init, elevation and range rings say what they mean, and what these do explains the buttons
-- **pcstats**: an opened stat block says what take a shape is for
+- **tokens**: pp, init, elevation and range rings say what they mean
 - **tokens**: first steps on a new character's page, from its classes to its attacks
 - **tokens**: rename a character from its name on its page
 - **tokens**: rename a creature from its name in the token panel
@@ -236,7 +199,7 @@
 - **ui**: new character takes a level
 - **tokens**: the class and class resource sheets stay open with what was typed when the page changes
 - **ui**: the classes sheet starts on pick a class, not on barbarian
-- **tokens**: a room slot for the setup sheets, and a stat block editor that starts on a new weapon
+- **tokens**: the stat block editor can start on a new weapon
 - **shortcuts**: the sheet lists what a tap in a number box does
 - **ui**: entering a number box selects its number, so typing replaces it
 - **announce**: what explains a move is said in the move's own message, after it
@@ -248,13 +211,9 @@
 - **search**: new map image comes first for map and add a map
 - **scenes**: new scene has a dungeon kind, counts floors, and holds still under a choice
 - **ui**: four even choices that wrap go two by two before a word breaks
-- **uvtt**: an import that ends complete records its new scene as made
-- **scenes**: a duplicate that opens is recorded as made, and is off when its floors pass the room's limit
 - **party**: a character with no token on the scene has place here under its row
 - **toolbar**: setup and tools open a new map image
 - **scenes**: a notice after a new scene moves the players there and places the party
-- **scenes**: a move of the players tells the record when it goes out and whether they came
-- **scenes**: a record of the scene a dm made and of who has no token there once the players move
 - **dm**: follow me says when players' maps follow and what holds them back
 - **encounters**: a changed encounter offers save changes
 - **encounters**: adding a monster says so and shows how many the encounter holds, and its row stays put
@@ -269,7 +228,6 @@
 - **display**: say what a join code is made of and slash its zero
 - **join**: the player list tags each player online or offline for five minutes
 - **join**: the right password's answer says which listed players are online
-- **rooms**: the room gateway says which members are online, by presence's own count
 - **tokens**: add token warns before a party character opens a floor to players
 - **traps**: say that party creatures include characters in the party
 - **party**: show characters in the party before a player plays them in the party bar
@@ -300,19 +258,16 @@
 - **map**: a marker places tokens by the arrow keys and Enter
 - **dice**: an applied roll and a group save tell the hp line where the change came from
 - **log**: an hp line says where the change came from, as far as its reader may know
-- **rooms**: a load and an import keep hp sources within the roster
 - **log**: an hp change records who applied it and the roll or creature it came from, each reader's view from their own sight
 - **clock**: clock lines read the day apart from a month name that ends in a digit
 - **a11y**: one room announcer says moves, hp and life changes from the innermost modal, with a notice when your character drops
 - **outliner**: a tree with arrow keys, open to players with the search key
 - **outliner**: rows name each creature's cell and each door's cells
 - **a11y**: cell words name a creature's place by column letter and row
-- **ui**: chosen options keep a 2 px accent edge and ring in the text color
 - **ui**: focus ring in the text color on accent fills and edges
 - **combat**: keep the turn card's shown rows per room and viewer, and forget both with the room
 - **combat**: keep dismissed turn cards on this device through a reload and across tabs
 - **focus**: escape leaves a text field for its home and a sheet closes on the next press
-- **focus**: one opener record for layers, and pane escapes skip a composing escape
 
 ### Fixes
 
@@ -349,8 +304,6 @@
 - **measure**: keep is off and says why on a ruler carried over stairs
 - **map**: under fog, fit the map shows every creature a player sees, also on ground they have not seen
 - **ui**: a player's next step waits while a phone's panel is open, and covers none of it
-- **shared**: a cache over one object reads it afresh while an op writes into it, kept answer or not
-- **shared**: a stored null in place of players' memory of labels and stamps names nothing again
 - **dice**: a hit's bonus die counts where the weapon rolls the same die, and a typed penalty reads as before behind a name in quotes, or where a list or a die in brackets may hold it already
 - **dice**: a mode stays where what it comes from is lost, gone, dropped or removed, as in dis from light gone
 - **dice**: a typed penalty that the sum takes off already reads as before, since its words may be for that one
@@ -364,7 +317,6 @@
 - **panels**: a form whose creature, fight or dm seat is taken away holds nothing back, and a notice says what was not saved
 - **dice**: a critical damage with any part refused offers no again
 - **hp**: a roll too old to check is not sent again, and the entry names whom it left out and says to type the amount
-- **hp**: a player's answer says nothing of what their hp change changed, and their page reads it off its own two copies where it has the exact hp
 - **pcstats**: what somebody picked for a pass, or typed on a roll both read in, stays when another save brings its own read
 - **dice**: a penalty such as -2 exhaustion counts only where no other word may say that it is included or somebody else's, and a list beside other brackets is never refused
 - **members**: a new dm link that the server can't confirm stays readable and can be saved, under a notice that it may have been replaced
@@ -373,7 +325,6 @@
 - **dice**: a chip whose creature left the map as it was pressed says so in its row, and the random tables refuse a press that ends with no word
 - **dice**: a group save's row says an asked player gave no answer once its request has closed, and the question of a refused apply takes its notice along as it ends
 - **dice**: damage that is a d20 under its weapon's cut name is no attack on the page that rolls it either, nor one the room lets a damage spend
-- **dice**: a refused critical damage offers no again either where the page heard of its refusal from the lookup
 - **hp**: apply empties the field of a rolled amount too, so the next number is not typed onto it, and the amount is back where nobody took it
 - **hp**: an amount whose roll is too old to check goes again only to the creatures its press was for
 - **hp**: an entry names the creatures that a roll gone from the log was refused on, beside those that took it
@@ -434,7 +385,6 @@
 - **chat**: on a computer chat's button puts the focus in the message field, so the next letters are no shortcuts
 - **pcstats**: a level typed after a d&d beyond read is the one saved
 - **pcstats**: a save after a re-sync merges the d&d beyond record entry by entry
-- **dice**: a natural 20's critical is no longer read back from the log, which cannot say which attack a damage roll spent
 - **encounter**: a hidden row shows at its first turn, however that turn begins, and at no other
 - **hp**: a maximum of 0 no longer knocks a creature out
 - **ui**: a button tapped on an iphone with a number still in its field takes the focus, as in every other browser
@@ -456,7 +406,6 @@
 - **areas**: place its area opens the area tool with the spell, whichever tool was picked
 - **ui**: the top bar settles in a few steps whatever sticks out, and chat's 9+ stays inside its button
 - **tokens**: whether a player's character can be placed is one search of the whole map, the same for the button and the press
-- **scenes**: a map image's upload ends with its scene or its panel, and is for the phase it was picked for
 - **ui**: only a tap on a control saves the field being typed in, and no pan of the map
 - **draw**: undo and redo are off with nothing to take back, as the builder's are
 - **rolls**: an own dice total that can fall below zero gets a keyboard with a minus
@@ -485,7 +434,6 @@
 - **dm**: the banner over the party's and the tv's preview names the scene only where they are sent it, and says that a blackout is on
 - **members**: a new dm link is held from the confirm until it is saved, past the browser's back and a late answer, and signing this device out says that it is lost
 - **dm**: back leaves a preview before a sheet of the dm's own page that comes up under it, as when a tablet turns
-- **rooms**: a dm made a player on an open page is sent who is online by the list that page last had
 - **floors**: an enemy's rings through an opening are as wide at the front as at the sides in isometric
 - **ui**: a click whose control in the tool options is gone presses nothing that came in its place
 - **canvas**: a fit of a part of the map stays one on a floor just as large
@@ -497,7 +445,6 @@
 - **tokens**: a player's token on another floor takes them there, and a character no press can place says why
 - **tokens**: a player's token finds any space on the floor that shows, and the next step offers only what a press can place
 - **hp**: an entry says that nothing changed only once the room has taken it for every creature
-- **dice**: a natural 20's critical is no longer read back from the log, which cannot say which attack a damage roll spent
 - **dungeon**: bring them back stands beside its words on a phone too
 - **ui**: nothing scrolls by under a dialog's pinned line, such as a picker's chosen picture
 - **uses**: why an amount can't be taken comes into sight at the foot of a phone's sheet
@@ -530,7 +477,6 @@
 - **dm**: the party's view says that players read hp changes and rolls where it has none
 - **dm**: back on a phone leaves a preview before the sheet under it
 - **handouts**: a handout closed while viewing as a player is closed for that look alone
-- **rooms**: players and a table display are sent who is online only when that changed
 - **preview**: a dm's preview counts as nobody where the music waits for members, as it does everywhere else
 - **ui**: low power's line says that it stops animations
 - **scenes**: the line on VTT files and hexes reads well after a scene named with an s
@@ -567,7 +513,6 @@
 - **tracker**: a fight's hp changes say which of them were undone
 - **hp**: an hp entry that changes nobody says so, since it leaves undo no step
 - **dice**: the typed attack of a creature without a stat block shows a condition's disadvantage
-- **dice**: a natural 20's critical is read back from the log on the same person's other page and after a reload
 - **combat**: a new attack takes the last hit's damage and its apply to off the turn card
 - **encounter**: once a player is asked for a save, the dm's own roll is not lit where ask was pressed
 - **dice**: a group save hands the keyboard's focus on after roll and apply, and a typed total keeps it
@@ -592,7 +537,7 @@
 - **dice**: a group save's row takes its creature's bonus of now while another's stat block still loads
 - **dice**: ask again on a fall card names the token that is still lent when the creature's other one is not
 - **dice**: an applied group save's rows say what the save did, not what the creature has since
-- **encounter**: a late Failed is refused after an Undo even once its save has left the live log
+- **encounter**: a late Failed is refused after an Undo however old its save is
 - **dice**: a row that rolls again takes a typed bonus once its creature's numbers are gone
 - **dice**: a group save's rows show and roll the bonus a creature has now, not the one of the first roll
 - **dice**: ask again leaves out a character that is gone or that no player plays, and a row nobody can be asked for says so
@@ -640,19 +585,13 @@
 - **fog**: in a wide window, Builder room stands on one line in the shape choices
 - **initiative**: in the side panel, Visible to players and its count stand on one line
 - **dice**: a group save's Start over question stands clear of the page's foot and wears its own sign
-- **ui**: the phase list and every long choice show the hand again, and the list's width cap may stand in a label
 - **ui**: a menu line that waits answers no mouse and no press, and stays chosen or off meanwhile
-- **ui**: an action among a menu's tiles is marked as a tile, not as a line of a popover
 - **ui**: a finger's hold on an icon with a menu opens the menu alone, without the icon's name over it
-- **rooms**: a page asks whether it is still a member only when a close gives no reason
 - **ui**: unsaved writing says it is only on this page also where a new thing's second fresh id did not fit on the device
 - **ui**: unsaved writing says it is only on this page while a full device lacks a note it needs
 - **ui**: a save for something that went to somebody else says so
-- **encounters**: an encounter that waits with a new monster is written on the device once, not at every look
 - **ui**: what a full device could not note about kept writing goes there once it has room again
-- **ui**: a correction stays offered also where the room changes again before its window is known to be closed
 - **encounters**: an encounter kept on the device names its new monster by the id it has now, also after a reload
-- **ui**: a correction stays offered once what it corrects has reached the room, also after a reload
 - **ui**: a choice about unsaved writing counts for the version that stood on the screen alone
 - **journal**: a page that changed again under its two versions takes half a second to be read again
 - **journal**: the words about who can read a text stand beside every choice, also where one is too long
@@ -660,20 +599,10 @@
 - **rooms**: one item that both added in two places asks where it goes
 - **rooms**: a save that only the page has shows in Unsaved writing, and closing the page asks first
 - **rooms**: a press on what another window settled by then changes nothing
-- **rooms**: a new id reaches every edit and editor that names the thing
-- **rooms**: what is typed joins what is on its way, not only what the page shows
 - **rooms**: a correction stays on the device until the save it corrects has landed
-- **rooms**: a window that writes as another settles its entry loses nothing
 - **journal**: a save shows a text only to the readers its writer meant, or was told of by the button
 - **journal**: a choice of another place opens no secret
-- **edits**: a copy goes only once the room itself holds it, and what a closed or second window left says so
-- **music**: the playlist maker saves and creates through the records of unsaved writing
-- **encounters**: the encounter editor saves and creates through the records of unsaved writing
-- **edits**: the editors save through those records, a new page or stat block too
-- **edits**: what a person saved is a record of its own on the device until the room holds it, for each window and thing
 - **journal**: a reveal carries what the person was shown, and its refusal has words of its own
-- **rooms**: a player's page asks after a character that went to someone else without failing
-- **ui**: two changes of one text or list are joined only where that is certain, and compared within a budget
 - **monsters**: a new monster's editor stays until the room has it, so a refusal costs nothing typed
 - **ui**: no message lies over the two versions of a note while they are on the screen
 - **journal**: the question before a loss stands while only who can read the page changes
@@ -685,26 +614,20 @@
 - **ui**: two saves in a row are one change, so no word is taken for removed as they are joined
 - **ui**: the hp and dice fields show their whole hint wherever it fits, measured at the size they draw in
 - **tokens**: set on a dead creature says the hp it comes back with
-- **ui**: a folded pick's list has the words of its frame
 - **ui**: reaction used says when it clears in a line under it in the token panel and on a character's page
 - **tokens**: a typed hp number waits while a roll's card or an alert puts the bar away
 - **tokens**: a group's hp change skips creatures without hp and the entry says so
-- **map**: a zoom on a floor the DM was taken to alone reaches the others by the hand's factor alone
 - **map**: a pinch with one finger resting stays a zoom whichever way the other goes
 - **map**: two fingers that move the map together take the players' maps along as a drag does
-- **map**: a zoom on a floor or in a scene the DM was taken to alone reaches the others with the next place
-- **map**: with nobody of the party in the scene a zoom from before the map is shared goes out as it is
 - **map**: a scene that another pick has overtaken moves nobody but the DM
 - **map**: with nobody of the party in the scene the players' maps and the display go where the DM zooms
 - **map**: after a turn of the view a drag takes the players' maps along from where they stand
 - **map**: the zoom keys zoom around the middle of the part of the map nothing covers
 - **map**: an outliner row shows a thing where it is when the map moves, not where the row had it
 - **map**: after look here a zoom finds the players where it sent them
-- **map**: a zoom leaves players' maps that have no place of the DM's to zoom at as they are
 - **map**: a press that goes to another floor or scene says whom it is for
 - **map**: the first zoom on a scene that has just opened leaves the players where they look
 - **map**: only the DM's own moves of the map take the players' along
-- **map**: a zoom after the turn's pan goes on from the middle the players were sent
 - **pings**: the players' zoom after Look here is the one their maps have of the DM's
 - **display**: a DM's whole map in Isometric fills a Top-down display
 - **display**: a display that shows a DM device's view takes no second one from its Follow me
@@ -713,15 +636,12 @@
 - **map**: a scene opens on its saved view as it was saved
 - **map**: the map stays put as a hand takes hold of it after Fit the map
 - **rolls**: roll asked on a sheet's edge opens the card on a small phone in a fight, the token's strip steps aside for it
-- **ui**: a bar's hint is measured in the size its field draws in under 100%
-- **encounter**: only a name of two lines asks for room to spare beside its value, and a tie's rows are built one way
 - **dice**: folded recent rolls keeps its newest roll on one line where larger text leaves it no room
 - **tokens**: a way picked in a panel stays through a pause
 - **guide**: the docs bar's last button stays inside a phone's screen, where it made the page 1 px too wide
 - **ui**: a bar's text field shows its hint whole or in short, and takes no room from the controls beside it
 - **encounters**: a new encounter's page fits again with its three parts shut, as the empty list's line stands right under its title
 - **combat**: a folded turn's count has its line's letter size, so its words and arrow share a middle
-- **encounter**: a row whose name only just fits beside its value stands over it, not three lines of words high
 - **clock**: wrap a value beside its button in even lines
 - **tokens**: a picked way holds only while a creature it was picked for is selected and takes it, whatever happens in between
 - **ui**: a menu row's note wraps before its title breaks inside a word
@@ -736,10 +656,7 @@
 - **ui**: on a phone held sideways the turn chip gives up its arrow before the strip takes a row of the map
 - **tokens**: the narrowest card never scrolls sideways for its steps, and its hp field shows three digits
 - **map**: closing conditions on the strip gives its button the focus back, which the header took for a moment
-- **kinds**: three choices that may be empty go on in a second line where larger text leaves no room on one
 - **tokens**: a number in the hit point entry never changes its way or loses its damage types by itself
-- **dice**: a number in brackets counts as the roll's own only where every word beside it names one
-- **ui**: keep a pill's width to the pixel as it is picked
 - **lights**: a light named after a source shows it as chosen only while its reach is that source's
 - **rolls**: on a low screen, as a phone held sideways, the asked card keeps Extra beside Adv and Dis so it fits its column
 - **ui**: show an open chat by a raised button in the top bar, as panels does, never by the accent
@@ -771,10 +688,8 @@
 - **ui**: back on a card over the map answers the delete that asks, and what was typed in the card stays
 - **ui**: scroll for more in a card shows only while more than half a row waits
 - **ui**: a card over the map never runs under a tool's hint line, and stands over the top bars where they leave it no room
-- **ui**: even out a picked pill's ends and line up the view switch with what is under it
 - **library**: put the delete of unused images at the right end
 - **panels**: keep 12 px under a foot that stays in view
-- **ui**: give the red answer to a question the armed look
 - **sheets**: line up back and close with the text, keep the expand arrow plain and draw the guide link in white
 - **ui**: the field for a text on the map is wide enough for its hint
 - **ui**: cancel and the solid button stand side by side at the end of a tool's bar, in view on a phone
@@ -782,32 +697,24 @@
 - **ui**: a card over the map stands beside its thing where there is little room over and under it
 - **ui**: what is on or off in a tool's bar shows it before the tap, by two forms of an icon or a small switch
 - **dice**: an answer waits only for its own row of the request, and another hit die rolls as soon as the last is answered
-- **dice**: a number in brackets behind a word such as also, and or another adds to the roll
 - **group-save**: with nobody selected the roll button says why at the foot, and All fail and All pass are off
 - **encounter**: the DM's Next on a phone is the filled button while the Initiative sheet is shut
 - **dice**: join Adv and Dis in one shape without a frame, and take the box off the creature and the help line off the modes
 - **dice**: a double tap on a roll's button is one roll, and a death save, an answer, a recharge or a hit die waits for the one under way
-- **dice**: a remark in brackets is held against the whole sum before it, and extra or additional says to add
 - **movement**: a drop still waiting for its route lands though the next drag is refused, and one that never lands goes back
 - **sync**: a press or a drag whose lift the page never hears holds back no reload
 - **sync**: a page never reloads for an update out of a press or a token's drag
 - **sync**: an open page follows a server set back to an older build and later updated again
-- **sync**: a page forgets the build of a server it lost, so one that names none is never taken for it
 - **sync**: a page asks for its reload after an update once, however long the new page takes
 - **ui**: the turn's card, a spell's question and the alerts' row leave the focus in a field used since
 - **rolls**: a request that comes under chat no longer takes the focus from the field after an earlier card went
 - **dice**: on a phone with larger text adv and dis stay beside next roll, and secret fills the line under them
-- **dice**: brackets are a remark only right behind the sum they repeat
-- **dice**: a number in brackets behind a word that names the roll's own counts again
-- **dice**: a remark in brackets is compared only with the part of the damage it follows
 - **dice**: the bonus question closes safely as its roll goes back to asking the player
 - **tokens**: a player's card of a creature that isn't theirs holds details
 - **tokens**: conditions and uses no longer repeat their button's name as a heading right under it
 - **tokens**: a dead creature's card says once what healing does
 - **tokens**: place freely once is a button lit until the next drag, not a switch that turns itself off
 - **ui**: the buttons in the last row of a card over the map stand in the middle of it
-- **dice**: a remark in parentheses with more behind it no longer counts the roll's own number twice
-- **dice**: a number in square, curly or angle brackets is a remark only when it repeats what the roll adds
 - **dice**: a press on its way as the bonus question closes by itself rolls nothing
 - **areas**: the spell field's hint fits its narrowest row
 - **areas**: the switch for sharing an area's preview says so and wears no crossed out eye
@@ -828,7 +735,6 @@
 - **rolls**: the field for a player's own dice is named by the label it shows
 - **rolls**: the asked card still says disadvantage and what else bears on the roll while a total is typed
 - **dice**: the question for a bonus rolls only what it says: its own button closes it, and so does a request that comes or goes
-- **dice**: a number in square, curly or angle brackets that explains the roll's own is not added again
 - **encounter**: a turn that somebody else begins again waits half a second, whoever ended it before
 - **rolls**: a tap back into the extra bonus keeps what is typed, dice included
 - **rolls**: the asked card's short labels keep it a line lower on the smallest phone, where it folded away
@@ -849,12 +755,11 @@
 - **dice**: typed faces, bracketed names, glued marks and minus read as meant, and a quick die leaves drop lowest with its own dice
 - **combat**: a turn that somebody else began takes no press for its first half second
 - **dice**: a row's attack and damage keep one line, with critical whole under them
-- **ui**: an act that stands among settings without a box wears a sign, in ⋯ and in the dm menu
 - **ui**: the click of a tap on the map presses nothing in the card that tap has opened
 - **ui**: a name of one long word breaks inside its button and its row, and widens no panel
 - **vision**: a custom light's cancel shows as soon as another distance is typed
 - **ui**: a sheet no longer scrolls for a field in a popover over it, which closed the popover
-- **desktop**: a forked child is never killed beside its postmaster the process listing missed
+- **desktop**: a start or a stop of the app no longer ends a part of its own running database
 - **resources**: add a class resource keeps its choice and its buttons on one line each on a narrow phone
 - **slots**: save is off while the question about a lower level stands, which is told once and wears no bin
 - **tokens**: one press of back or cancel on a form brings up one question, where it was pressed
@@ -880,7 +785,6 @@
 - **ui**: a question swiped away, or closed by the phone's back, leaves the screen ready for the next tap at once
 - **ui**: a press the map heard begin is heard ending too, where a question over it has just closed by itself
 - **tokens**: on a phone held sideways the hp entry shows whole, and scroll for more never covers its buttons
-- **desktop**: a child the running postmaster has just forked is spared once its postmaster.pid is gone too
 - **grid**: apply in line up grid is one step in setup history when it changes the scene's size too
 - **ui**: an option's name starts with its short label again, as adv, advantage
 - **ui**: on a computer too the room's name gives way before a player's own name
@@ -898,10 +802,6 @@
 - **ui**: a panel's title stays whole beside the dock's button, which shortens the name
 - **token**: a creature's state goes under its name before a word of the name breaks
 - **ui**: done keeps its word on one line where it starts a line beside a remove
-- **map**: what a hand sends of the DM's map stays on the scene as before
-- **map**: a hand sends the middle of the DM's map as its camera stands
-- **map**: a hand takes the others' map to the square in the middle of the DM's, from their own zoom to their own limit
-- **map**: a zoom or a pan of the DM's takes the others' maps along on the ground they know
 - **room**: a page whose device is another member by now loads anew as a whole, and drops the tab's drafts of the first one
 - **room**: a page whose device is another member by now opens the room anew, and sends nothing of the first one's
 - **ui**: not now in a short notice no longer reaches over more or out of its card
@@ -954,8 +854,6 @@
 - **ui**: a dying creature's strip keeps its ac and the word conditions, with crit in its header
 - **ui**: details stays on a phone's token card as it grows
 - **ui**: revive on a dead creature's card stays in its column
-- **ui**: uses and rest starts open, so the classes, the level and both rests are in view
-- **ui**: last move uses no speed stands in view beside undo move, not behind more
 - **ui**: a player is asked before a condition comes off with its duration, save or note
 - **ui**: what a new level asks stands above uses and rest, open or shut, and a creature's shut line says what it has
 - **ui**: the hp entry says what set hp does to the dead beside what healing does
@@ -1016,17 +914,14 @@
 - **tokens**: a companion's stat block says edit as every other block does
 - **tokens**: a field over the keyboard has the card's whole room
 - **tokens**: the phone strip's buttons keep their words whole, and undo move stays a tap away
-- **tokens**: long hit points keep their line under mark dead, 4 px nearer
 - **tokens**: a creature that dies moves neither its hit points nor revive
 - **tokens**: companions of a character with none stays open while its form is
 - **tokens**: the slots button is an open like the others, and a caster's band stays at the panel's top
 - **tokens**: a short card shows the hp field and damage without a scroll
-- **tokens**: long hit points keep the heading level with mark dead
 - **tokens**: the card's rarer buttons wrap two by two
 - **tokens**: the slots stand on a line of their own under the hit points
 - **ui**: the shortcut sheet says enter deals the typed number as damage
 - **tokens**: a press in the open menu of the token card's dots picks its line instead of dragging the card
-- **tokens**: on a narrow panel hit points and mark dead share a middle
 - **tokens**: on a narrow panel the hp numbers go under their heading, and mark dead keeps its place
 - **tokens**: the card's buttons wrap in two groups, a row with no button takes no room, and the pencil stays beside the hp
 - **tokens**: enter in a maximum, temporary hit points or a class level and apply by keys keep the keyboard's place
@@ -1037,7 +932,6 @@
 - **members**: joining's title is the only heading over its choices
 - **search**: the dm panel's and members' sections are found by their titles, and hide and show again come to the list, never to another handout's button
 - **members**: the password's button wears a key, the dm link's a link, and hiding the player link the arrow that folds
-- **home**: forgetting a room looks like taking it off a list and not like deleting it
 - **home**: the qr code's heading on save your dm link follows the page's title
 - **dm**: exit on the cream banner of view as has a ground of its own, so it can be read
 - **handouts**: the focus stays in show a handout when what its view shows is deleted elsewhere
@@ -1045,12 +939,10 @@
 - **handouts**: view in show a handout says the pages, the size and whether it shows, as the dm panel's did
 - **handouts**: show in the dialog takes the first press at once, since the page refuses a double tap's second
 - **ui**: in a sheet too short for a question its red button still never comes up where its opener was tapped
-- **menu**: the copy button stands 4 px clear of the line under it
 - **menu**: leave room asks for whatever an update's reload would wait for
 - **dm**: a second tap on a tv code's done opens no window
 - **members**: the question before a loss opens in view, its red button never where the finger was
 - **menu**: leave room's question opens above its row, which stays under the finger
-- **members**: the parts of the members page stand 24 px apart, and copy and show password are quiet acts on the edge
 - **ui**: choices in floors and a page's readers fill their column again
 - **scenes**: a scene's row and the list keep their room, and you are here goes where its line is short
 - **monsters**: taking a picture off wears no bin, since the picture stays in the library
@@ -1070,23 +962,8 @@
 - **scenes**: new scene keeps what is filled in while another tab shows or the panel is shut
 - **scenes**: a new scene's draft holds the page's reload for an update while its page is away
 - **ui**: choices that fill a column share one line as long as their words fit it
-- **ui**: an open's two lines stand in its middle by their boxes too
 - **ui**: a long name in a shut part's line breaks inside it
-- **ui**: a foot in a part that is shut moves nothing on its page
-- **ui**: an open named by another element still tells a screen reader its second line
-- **ui**: a row, a switch or a box that is chosen looks so while it is at work too
-- **ui**: a foot keeps its place under a notice that comes or goes, and a remove over it its own width
 - **ui**: words only a screen reader gets no longer make a sheet scroll its header away
-- **ui**: an open with a name of its own still tells a screen reader its second line
-- **ui**: a control's unseen words no longer let focus scroll a sheet's header away
-- **ui**: a row's value is in regular weight, as a folded part's is
-- **ui**: an add in an empty list keeps the room over it
-- **ui**: a bin stands 16 px clear of words without a box too
-- **ui**: the main fills what the others leave in every row up to 480 px, over the page too
-- **ui**: the first control in a part that folds stands clear of its header
-- **ui**: a short word beside a switch stays whole, and a pill cuts neither accents nor tails
-- **ui**: a switch goes under its words where the longest one leaves it no room
-- **ui**: a step in names moves one name at a time, so it keeps room for all it can say
 - **ui**: a question whose deed is under way opens again when the browser closes it
 - **map**: a move the app makes by itself stays on the DM's screen
 - **dice**: a number glued to a mode or its sign is its bonus behind any formula, as in 1d20+5adv+2 to hit
@@ -1117,17 +994,14 @@
 - **scenes**: the notice that players see only black steps aside while any tool is out
 - **floors**: each player's device fits an open floor with none of the party on it to its own screen
 - **floors**: a party token parked beside another floor's map counts as standing on no floor
-- **map**: a map the DM has not moved goes to the other screens with the party's own middle, worked out once
 - **floors**: an open floor with none of the party on it goes to the players' maps and the table display as the whole map
 - **display**: the table display is sent the DM's view again when the floor or the turn of the view changes
 - **canvas**: a hovered name plate covers names before it covers creatures
-- **canvas**: a view the DM has not moved is sent as the players know the scene, and the DM's map waits for no token
 - **map**: the first press ends the moment in which a scene that opens still settles
 - **map**: a scene that opens on nothing shows whole to a player and opens on what comes first
 - **labels**: names keep off a trap's name that a bar turned over its point
 - **labels**: the selected token's plate takes a free side among creatures shoulder to shoulder
 - **map**: a floor switch while a scene opens keeps the camera
-- **map**: a scene's first view that goes to the players' screens reads only what they know
 - **map**: a trap's, hole's or stairs name at a bar flips to its point's other side
 - **map**: the selected token's plate takes a clear side, and no name lies under a bar
 - **map**: fit the map and the table display leave out a token parked off the map
@@ -1145,7 +1019,7 @@
 - **dice**: a mode in parentheses counts whatever its reason says, as in with advantage while they can't see me
 - **dice**: dice typed with a space read as dice, and the advice never names another number of them
 - **dice**: a mode in parentheses with a negating word beside it gives none, and advantage doesn't apply counts whatever follows
-- **dice**: the reading's gap keeps to the space scale, and a curly apostrophe reads as a straight one
+- **dice**: a curly apostrophe reads as a straight one
 - **dice**: a mode the words refuse or cancel, without any advantage or adv canceled, gives none
 - **dice**: adv and dis in marks roll with it and leave the name, no advantage gives none, and 6 rolls asks for one at a time
 - **dice**: two d20 that keep none ask wherever the text says best, lowest or advantage, and a repeat count asks in more words
@@ -1230,9 +1104,6 @@
 - **dice**: words in a typed roll name its dice, and only dice or numbers that cannot be read refuse it
 - **dice**: a natural 20's critical waits through the turn's other attacks for its damage, and a later turn's attack takes it back
 - **dice**: several damage types typed roll each with its type, and dice that cannot be read refuse the roll
-- **dice**: the critical a natural 20 pressed goes with that attack, and the next attack with the weapon takes it back
-- **ui**: a second tap sooner than anybody sees what came up is one up to 44 px off, and up to 28 px after that
-- **ui**: a pick 28 px or more from the last press counts, though it came up with that press
 - **tokens**: the elevation stepper stays under the pointer as a step brings Doesn't count or the ground note
 - **ui**: a question a button asks in its own place takes no answer from a double tap's second half
 - **log**: the log comes back at its newest line, and shows a message you sent on a very short screen
@@ -1241,17 +1112,13 @@
 - **server**: a page from before this release is asked to reload for any new name of a character or of its tokens
 - **tokens**: a new token of a character starts with the kind and HP setting the room gives it as it arrives
 - **encounter**: of tokens that do not say whose they are, one that shows its name joins a fight before one that hides it
-- **server**: a page from before this release is asked to reload for any name or picture on a token that keeps its own, and its placements start by the character
 - **encounter**: a character with an open token and one that hides its name joins a fight by the open one
 - **tokens**: a page's new picture stays off a token that hides its name and off every token of a character out of the party
-- **tokens**: a linked rename says where each name comes from, so the server settles it as it arrives
 - **tokens**: the name in a character's stats says which name stays, as the one at the head of its page does
 - **tokens**: a character's page and its token keep names of their own where players read them apart, and the name field says so
 - **encounter**: a character's concentration check outlives its token, and one whose line left the log goes with its creature
 - **encounter**: the DM's concentration card goes once its creature leaves the room
 - **tokens**: a duplicate's kind goes by its character where the original's does
-- **rooms**: a player's quota counts a character's token and a creature's first meeting alike
-- **db**: the characters upgrade keeps every token's kind as the DM's own pick
 - **tokens**: a token's number and starting kind go by its character, and an undo gives back one setting at a time
 - **party**: the In the party words fit a small phone, and name a token's own sight switch where one applies
 - **dice**: a DM's roll by a token that hides its name starts secret, as a monster's does
@@ -1262,7 +1129,6 @@
 - **combat**: a concentration check says as it is written whether a player or the DM answers it
 - **dice**: an initiative roll goes to its creature's row by any of its tokens, among the rows the roller's copy holds
 - **vision**: a token's Sight says whose sight it adds to on a scene where each player sees alone
-- **server**: a character's page row and the effects that count its turns go out again as a player's token of it comes or goes
 - **log**: lines that come are followed after the panel grew, and never take the message box from somebody writing
 - **ui**: what fades out under a tap counts as gone to its very edge, once it takes no press
 - **log**: on a very short screen the message box scrolls with the lines instead of covering them
@@ -1277,7 +1143,6 @@
 - **ui**: on a small phone the notice of a new scene shows its buttons whole in the open sheet
 - **ui**: the press after a long press counts at once
 - **dice**: a typed roll's damage type is read where it is sent, never from an attack's name
-- **ui**: a refused tap is no press, a tool hears only a drag where a sheet closed, and what a card covered is not beside it
 - **ui**: a reload just as a sheet opens stays in the room
 - **follow**: any dm's open page keeps the players' place for who arrives, and a wheel at its limit ends no move
 - **canvas**: a phone's token panel opened with nothing picked leaves the map where it is
@@ -1305,9 +1170,6 @@
 - **scenes**: the update notice names the upload once a new scene's map is sent
 - **scenes**: a reload for an update waits while a new scene's notice or line up grid is open
 - **dice**: a message on its way no longer hides the toast of a roll or a closed ask that takes its id
-- **tokens**: enter in a maximum, temporary hit points or a class level and apply by keys keep the keyboard's place
-- **slots**: the lines under the classes follow a level as it is typed
-- **tokens**: the name in a character's stats renames its tokens too, as the name at the head of its page does
 - **map**: on an upright phone multi-select leaves the map where it stands, so no token to gather goes under the strip
 - **tokens**: only a window that a mouse can resize keeps a token off the band past its edge
 - **map**: a change of the bars under a held finger fits the map again once it lifts
@@ -1330,32 +1192,20 @@
 - **ui**: the log's composer and a group save's apply stand at the panel's foot under short content
 - **ui**: a question put by a key or a screen reader stands while its button keeps the focus, one put by a tap 10 seconds
 - **tools**: alerts keep clear of what the trap pane and a waiting pin ask for on the map
-- **ui**: a tooltip still waiting ends when its control stops drawing it
 - **ui**: what the trap and pin tools ask for on the map wraps whole
 - **ui**: an escape held down on a tooltip closes nothing under it
-- **ui**: a button that stops showing its tooltip lets the name go, and only a name on the screen uses up escape
 - **ui**: two panels stays in reach on a side panel wide enough for every tab
 - **ui**: a key held on a menu's line is one press, also for the button the menu closes back to
-- **ui**: the frame around a control's parts has a mark of its own, so a model's preview keeps its focus ring in forced colors
 - **ui**: a switch or a row that waits says so to a screen reader
 - **ui**: with reduced motion a spinner is a still circle of dots, which no menu's sign looks like
 - **ui**: forced colors keep what tells the controls apart
 - **ui**: the first Escape takes back what a Remove has asked, and a popover closes on the next
-- **ui**: whether a foot stays in view hangs on the page's height alone
-- **ui**: a row of actions gives a popover the width that all of it takes on one line
-- **ui**: a button that opens something keeps what a popover's anchor props say to a screen reader
-- **ui**: a row's bin stands 16 px clear and its controls leave the name itself 120 px
-- **ui**: a row's reason for being off is its description, also under a name of its own
 - **ui**: a busy link leads nowhere and keeps the focus
-- **ui**: no class or style reaches a control through a spread
-- **ui**: a frame keeps its line under a mouse, a ready value keeps its patch, and wrapped words keep 4 px
-- **ui**: words and icons without a box hang by exactly what stands beside them
-- **dice**: apply to spaces its chips and words by the scale alone
 - **dice**: thrown dice stay tied to their roll as they land in a very short dice panel
 - **dice**: a chip that just came under a finger ignores the second tap of a double tap
 - **dice**: a very short dice panel goes back to its top for a new roll even when the turn card drew it first
 - **dice**: more creatures stays where it was pressed, and a chip under the second tap of a double tap does nothing
-- **dice**: two members' rolls sent under one tag are two rolls, so the second one's damage still goes through
+- **dice**: rolls two people send at the same moment are two rolls, so the second one's damage still goes through
 - **dice**: the newest roll's chips scroll in a space of their own in a short dice panel, so they never cover the rest of it
 - **dice**: a group save asks about a creature a player's damage hit before the player's ask for saves came
 - **dice**: a tap on another chip while a roll is being applied says so
@@ -1364,7 +1214,6 @@
 - **ui**: a double tap on place in a player's next step does not press the join that comes up there
 - **ui**: find my token's toast goes once its token is on the map or its button has nothing left to do
 - **ui**: a dead character still listed in the fight no longer keeps a lent creature from being asked in
-- **ui**: with a phone's upright sheet open, the next step is one row inside the sheet
 - **ui**: a phone's open sheet hides the next step, and its one-row form has one place button
 - **a11y**: the next step is said only while its notice shows, and as it next shows if something hid it first
 - **ui**: make your character does nothing once it no longer holds, and never replaces a companion form with work in it
@@ -1399,11 +1248,10 @@
 - **ui**: the word elevation no longer takes the presses at the foot of the buttons above it on a narrow phone
 - **ui**: a tap that ends typing lands on the button it pressed
 - **grid**: a nudge steps from the grid on screen and never moves a place on the map to another cell
-- **ui**: a double tap on an alert card presses one thing whatever order the cards' ids sort in
+- **ui**: a double tap on an alert card presses one thing
 - **toasts**: a second tap no longer dismisses the plain toast that came up under it
 - **rolls**: a double tap on later or send at a phone's foot leaves the next request's card alone
 - **ui**: the next request, character or handout takes a press right after the one before it was answered
-- **ui**: the guard judges only presses on the list itself, never on a card, dialog or menu it opened
 - **ui**: a double tap on an owner or a condition takes no other when the names or tiles move
 - **scenes**: a scene made during a long time offline opens with its notice too
 - **builder**: add a wing says how to draw a room on hexes
@@ -1441,7 +1289,6 @@
 - **ui**: a click in a number box you were in before selects its number again, so typing replaces it
 - **tokens**: the hp band stays put for a slow answer to apply, and holds nothing once you go on below it
 - **tokens**: your own press in the hp band never moves the band from under your finger
-- **tokens**: picking a token no longer scrolls its panel down where the hp modes stand two by two
 - **tokens**: spell slots that wrap under the hp line stand a little under it
 - **tokens**: the hp field on a phone asks for new hp in whole words once its strip expands
 - **tokens**: a tap on apply in the hp band lands even as the sheet or the band changed size while typing
@@ -1449,7 +1296,6 @@
 - **tokens**: the hp entry's modes keep their words inside their buttons at every width
 - **tokens**: a druid's Init in Wild Shape is the bonus the roll adds
 - **tokens**: the words that explain the token window, the Ruler and a sheet say only what holds for whoever reads them
-- **ui**: on a narrow row the Ruler's What these do no longer pushes Measure, Keep or Clear behind the three dots
 - **ui**: the popover that explains a number never covers it on a short screen
 - **pcstats**: importing from D&D Beyond in the stat block editor keeps an AC or maximum HP typed over someone else's import, and a second import still brings in what changed
 - **pcstats**: on a small phone at the largest interface size, the stat block's fill from buttons stand side by side and passive perception keeps its number beside it
@@ -1548,8 +1394,7 @@
 - **placement**: from a taken square the marker's words name the free one the token goes to
 - **tracker**: keyboard focus goes to the next control as a fight ends or starts, not to the page
 - **a11y**: a held enter is one press, so it sends one next and only arms a two-press button, while steppers step on
-- **rooms**: a room's load drops records with no id before it numbers creatures, and mends the players' scene and scene orders they leave
-- **rooms**: a room's load drops records with no id, which stored ops of version 40 can write
+- **rooms**: a room with broken records from an old version opens without them
 - **rest**: finish takes the focus its wait would drop, so it reaches the rest choice
 - **rest**: the rest card's fields and dice are off while finish waits
 - **rest**: a late answer never closes a rest card opened since
@@ -1563,27 +1408,23 @@
 - **a11y**: each life notice's ok says whose it is
 - **doors**: a held enter on a door's outliner row opens only its pop-up
 - **about**: credits with one title are named with their author
-- **ui**: the top bar's undo and redo carry their action mark
 - **features**: the panels group no longer shares its name with the panels button
 - **rolls**: a roll card's send names its roll and creature
 - **settings**: room settings' save buttons name their setting
 - **resources**: the class resource dialog's button says add resource
 - **dice**: roll again buttons name every roll they repeat
-- **ui**: mark repeated undo, redo and view as, and name the draft undo
 - **encounter**: one name for next turn and no start in the turn chip's name
 - **dm**: link cards and device sign-outs name what they act on
 - **ui**: focus stays on the same tool when a resize draws the toolbar anew
 - **encounters**: placing in the middle of the view ends a placement that waits for a tap
-- **placement**: the ghosts' fill comes from the theme
 - **placement**: a pin started from the journal waits right with a pin's pane open
-- **characters**: a token record with no actor plays no character, and a stored op reads a character's row with its label
 - **characters**: other players read a character by the name and picture its token shows them
 - **dice**: the armor class a roll is compared with goes to the DM and its roller
 - **ui**: a player can always read and answer the dm's roll request while a lasting notice shows on a short screen
 - **a11y**: keyboard focus stays on a life notice's ok as a roll request comes and goes or the notice moves into a sheet
 - **a11y**: spoken words leave the page as soon as part of them is withdrawn or reads another way
 - **ui**: a lasting notice's ok is never under a toast or the dm's roll request, and it lines up with its sheet
-- **a11y**: spoken words leave the page after 5 seconds or once withdrawn, and the silent urgent voice is no alert
+- **a11y**: spoken words leave the page after 5 seconds or once withdrawn
 - **ui**: an open sheet on a phone is never covered by the room's lasting notices
 - **log**: export and chat only wrap together on a narrow phone
 - **log**: a rule's heal says who applied it unless all its readers see the cause
@@ -1597,7 +1438,6 @@
 - **log**: a player's device shows its hp change at once when the roll names another player's character
 - **a11y**: a hit whose creature leaves and returns within the wait is not spoken
 - **a11y**: a hit on a creature out of a player's sight is never news when it comes back
-- **ui**: the map's focus target takes no chosen edge into its shadow
 - **outliner**: focus stays in the tree when the focused line leaves the list
 - **a11y**: a heal and a new fall in one batch bring the new fall's notice and no back on their feet toast
 - **a11y**: a height change keeps the move it meets
@@ -1617,7 +1457,6 @@
 - **panes**: trap and light panes return focus as escape closes them
 - **scenes**: escape drops a scene, floor or phase name and a size typed and not saved
 - **tokens**: escape drops an edit in a text, multiline or number field
-- **focus**: popovers, toasts and inline steps skip a composing escape and mark theirs used
 - **focus**: dialogs opened from the page and a tap on the next token leave focus where keys work
 - **focus**: panels opens its list at the title only for a key on panels itself
 - **focus**: a new page or step puts focus on its heading
@@ -1640,11 +1479,10 @@
 
 ### Performance
 
-- **fanout**: a viewer's log lines are projected together, so many hits read their roll's dice once
+- **log**: a hit on many creatures reaches every page with less work for the server
 - **tokens**: whether a character can be placed stops at the first spot and is asked once per map, not at every change of the room
 - **traps**: a creature's move redraws no trap mark in isometric
 - **dice**: a long run of spaces behind a mode in front of the dice is read at once
-- **fog**: a bench of what the stripes add to a frame
 
 ## v0.6.7 (2026-12-21)
 
