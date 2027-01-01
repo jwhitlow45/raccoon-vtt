@@ -932,6 +932,34 @@ describe("websocket: the access signal", () => {
     dmSocket.close();
     playerSocket.close();
   });
+
+  test("a DM link replaced with no other device to sign out tells every page of this one, and no player, table display or preview", async () => {
+    const dm = t.client();
+    const { roomId } = await dm.createRoom("One device");
+    const player = t.client();
+    const pipId = await player.join(roomId, "Pip");
+    const code = (await dm.post(`/api/rooms/${roomId}/display/code`)).json<{ code: string }>().code;
+    const tv = t.client();
+    assert.equal((await tv.post("/api/display/redeem", { code })).statusCode, 200);
+    const tabs = [await t.connect(roomId, dm), await t.connect(roomId, dm)];
+    const { Socket } = await import("./testing.ts");
+    const others = {
+      player: await t.connect(roomId, player),
+      display: await t.connectDisplay(roomId, tv),
+      preview: await Socket.open(`${t.url}/ws?room=${roomId}&as=${encodeURIComponent(pipId)}`, { origin: t.config.publicOrigin, cookie: `rvtt=${dm.token}`, "cf-connecting-ip": dm.ip }),
+    };
+    for (const [i, socket] of [...tabs, ...Object.values(others)].entries()) await socket.snapshot(`page${i}`);
+    for (const socket of tabs) assert.equal(await socket.maybe("access"), null, "nothing yet");
+
+    const made = await dm.post(`/api/rooms/${roomId}/dm/replace-link`);
+    assert.equal(made.statusCode, 200, made.body);
+    for (const socket of tabs) await socket.next("access");
+    for (const [who, socket] of Object.entries(others)) {
+      assert.equal(await socket.maybe("access"), null, who);
+      assert.ok(!JSON.stringify(socket.received).includes("revision"), who);
+    }
+    for (const socket of [...tabs, ...Object.values(others)]) socket.close();
+  });
 });
 
 describe("websocket: the joinRequests signal (docs/design/design-v1-join-requests.md 5.3)", () => {

@@ -291,8 +291,9 @@ export async function registerDmRoutes(app: FastifyInstance, kit: AuthKit): Prom
         role: "dm" | "display";
         user_agent: string | null;
         last_seen_at: Date;
+        dm_epoch: number;
       }>(
-        `select g.session_id, g.member_id, g.role, s.user_agent, s.last_seen_at
+        `select g.session_id, g.member_id, g.role, s.user_agent, s.last_seen_at, r.dm_epoch
          from grants g
          join rooms r on r.id = g.room_id
          join sessions s on s.id = g.session_id
@@ -302,6 +303,9 @@ export async function registerDmRoutes(app: FastifyInstance, kit: AuthKit): Prom
          order by s.last_seen_at desc`,
         [roomId],
       );
+      // Read again with the list, since this device may have been signed out after the check above, and the DM link's revision is for a DM alone.
+      const own = rows.find((row) => row.session_id === grant.sessionId && row.role === "dm");
+      if (!own) throw new HttpError(403, "no_access");
       const open = kit.gateway.openSessions(roomId);
       // This device's own recent invites, so its invite card can tell when one was used.
       const invites = await kit.pool.query<{ expires_at: Date; used_at: Date | null }>(
@@ -321,6 +325,8 @@ export async function registerDmRoutes(app: FastifyInstance, kit: AuthKit): Prom
           ...(row.role === "display" ? { display: true } : {}),
         })),
         invites: invites.rows.map((row) => ({ expiresAt: row.expires_at.toISOString(), used: row.used_at !== null })),
+        // Which DM link is the room's now, so a tab that keeps a new one unsaved learns that another has taken its place.
+        revision: own.dm_epoch,
       };
     });
 
@@ -357,7 +363,7 @@ export async function registerDmRoutes(app: FastifyInstance, kit: AuthKit): Prom
       const grant = await requireGrant(kit, req, reply, roomId, "dm");
       let key = "";
       let revision = 0;
-      await revokeGrants(kit, roomId, { by: "role", role: "dm", exceptSessionId: grant.sessionId }, async (tx) => {
+      const { removed } = await revokeGrants(kit, roomId, { by: "role", role: "dm", exceptSessionId: grant.sessionId }, async (tx) => {
         // Re-check under the room lock: a concurrent replacement from another
         // DM device may have removed this one's grant since the check above.
         const { rows } = await tx.query<{ ok: boolean }>(
@@ -376,6 +382,8 @@ export async function registerDmRoutes(app: FastifyInstance, kit: AuthKit): Prom
           replaced.epoch,
         ]);
       });
+      // This device's other tabs keep their sockets, and one of them may hold the link that ended. The answer below may be lost too. With a device signed out the revoke has told them already.
+      if (removed.length === 0) kit.gateway.accessChanged(roomId);
       // The revision tells two tabs of this device which of two links is the newer, whatever order the answers come in.
       return { dmLink: dmLink(roomId, key), revision };
     });

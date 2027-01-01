@@ -465,6 +465,8 @@ describe("DM access", () => {
     const player = t.client();
     await player.join(roomId);
     const coSession = await sessionIdOf(coDm);
+    const revision = async (c: typeof owner) => (await c.get(`/api/rooms/${roomId}/dm/devices`)).json<{ revision?: number; error?: string }>();
+    assert.deepEqual([(await revision(owner)).revision, (await revision(coDm)).revision], [1, 1]);
 
     const res = await owner.post(`/api/rooms/${roomId}/dm/replace-link`);
     assert.equal(res.statusCode, 200);
@@ -472,6 +474,10 @@ describe("DM access", () => {
     const newKey = made.dmLink.split("#dm=")[1] ?? "";
     assert.notEqual(newKey, dmKey);
     assert.equal(made.revision, 2, "the room's second link");
+    assert.equal((await revision(owner)).revision, 2, "the list names the link that works");
+    for (const [who, c, error] of [["a DM signed out by it", coDm, "no_access"], ["a player", player, "dm_only"], ["a stranger", t.client(), "no_access"]] as const) {
+      assert.deepEqual(await revision(c), { error }, `${who} learns nothing of it`);
+    }
 
     assert.equal((await owner.me(roomId)).role, "dm");
     assert.equal((await coDm.me(roomId)).status, 403);
