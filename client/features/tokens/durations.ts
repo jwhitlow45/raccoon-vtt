@@ -268,10 +268,20 @@ export function describeDuration(view: View | null | undefined, duration: NonNul
 
 type EndsView = { clock?: Pick<RoomClock, "id" | "t" | "calendar"> | null | undefined; encounter?: RoomState["encounter"] | null | undefined };
 
-/** "48 minutes left": the time to the end, rounded up to the unit it reads in. */
+/**
+ * "48 minutes left", "2 hours 30 minutes left": the time to the end, so that
+ * 90 minutes never read as 2 hours. From a day on whole hours say enough,
+ * and from two days on whole days, since the end's date stands beside them.
+ */
 function timeLeft(seconds: number): string {
-  const [n, unit] = seconds < 3_600 ? [Math.ceil(seconds / 60), "minute"] : seconds < DAY_SECONDS ? [Math.ceil(seconds / 3_600), "hour"] : [Math.ceil(seconds / DAY_SECONDS), "day"];
-  return `${n} ${unit}${n === 1 ? "" : "s"} left`;
+  const count = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"}`;
+  const minutes = Math.ceil(seconds / 60);
+  const hours = Math.ceil(minutes / 60);
+  const over = minutes % 60;
+  if (over > 0 && hours <= 2) return `${count(minutes, "minute")} left`;
+  if (minutes === 0) return "0 minutes left";
+  if (over > 0 && hours <= 24) return `${count(hours - 1, "hour")} ${count(over, "minute")} left`;
+  return `${hours < 48 ? count(hours, "hour") : count(Math.round(hours / 24), "day")} left`;
 }
 
 /**

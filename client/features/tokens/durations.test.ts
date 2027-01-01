@@ -262,6 +262,8 @@ describe("time spans", () => {
     assert.equal(describeEnds({ clock }, { span: 3_600, at: at(5, 7), clock: "c1" }), "Lasts 1 hour, to 7:00 AM (48 minutes left)");
     assert.equal(describeEnds({ clock: { ...clock, t: at(5, 19) } }, { span: hours(8), at: at(6, 3), clock: "c1" }), "Lasts 8 hours, to Day 6, 3:00 AM (8 hours left)");
     assert.equal(describeEnds({ clock: { ...clock, t: at(5, 6, 30) } }, { span: 60, at: at(5, 6, 30) + 20, clock: "c1" }), "Lasts 1 minute, to 6:30 AM (1 minute left)");
+    const left = (minutes: number) => /\((.+)\)$/.exec(describeEnds({ clock: { ...clock, t: 0 } }, { span: 60, at: minutes * 60, clock: "c1" }))![1];
+    for (const [minutes, words] of [[60, "1 hour"], [61, "61 minutes"], [90, "90 minutes"], [119, "119 minutes"], [120, "2 hours"], [121, "2 hours 1 minute"], [150, "2 hours 30 minutes"], [1_439, "23 hours 59 minutes"], [1_440, "24 hours"], [1_441, "25 hours"], [2_820, "47 hours"], [2_880, "2 days"], [3_000, "2 days"], [4_320, "3 days"]] as const) assert.equal(left(minutes), `${words} left`);
   });
 
   test("in a started fight it names the round it ends at the start of", () => {
