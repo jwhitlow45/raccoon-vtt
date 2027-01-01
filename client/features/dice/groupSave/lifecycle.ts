@@ -1,6 +1,7 @@
 import type { StoreApi } from "zustand/vanilla";
 import { ALREADY_APPLIED, ROLL_TOO_OLD } from "#shared/landings.ts";
 import type { RoomState } from "#shared/model.ts";
+import { ASK_CLOSED } from "#shared/permissions.ts";
 import type { SaveOutcomeLedger } from "#shared/saveOutcomeContract.ts";
 import type { HistoryMessage } from "#shared/undoContract.ts";
 import type { RoomView } from "../../../state/types.ts";
@@ -8,7 +9,7 @@ import { realClock, type Clock } from "../../../state/timing.ts";
 import type { RoomViewStore } from "../../../state/view.ts";
 import type { ReceiptTracker } from "../useReceipt.ts";
 import { creatureKey } from "../options.ts";
-import { askAnswered, holdsPageScene, markGone, rowPresent, syncRequests, type Page } from "./chain.ts";
+import { askAnswered, closedMeanwhile, holdsPageScene, markGone, rowPresent, syncRequests, type Page } from "./chain.ts";
 import { writeSaveDraft } from "./draftStorage.ts";
 import { refusedOutcome, withTook } from "./landings.ts";
 import { SAVE_ANNOUNCED, type SaveDraft } from "./reopenContract.ts";
@@ -154,7 +155,7 @@ export function bindSaveLifecycle(options: SaveLifecycleOptions): () => void {
                 plan,
                 state: receipt.state,
                 ...((receipt.state === "committed" || receipt.state === "refused") && receipt.seq !== undefined ? { seq: receipt.seq } : {}),
-                ...(receipt.state === "refused" ? { says: receipt.text, ...(receipt.ids ? { ids: receipt.ids } : {}) } : {}),
+                ...(receipt.state === "refused" ? { says: receipt.message === ASK_CLOSED && current.page.cast ? closedMeanwhile(current.page.cast) : receipt.text, ...(receipt.ids ? { ids: receipt.ids } : {}) } : {}),
               };
               if (!sameReceipt(current.reopen?.receipt, next)) current = { ...current, reopen: { ...current.reopen, check: current.reopen?.check ?? "checking", receipt: next } };
             }

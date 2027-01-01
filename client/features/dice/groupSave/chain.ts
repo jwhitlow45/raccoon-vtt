@@ -631,9 +631,10 @@ export function damageAmounts(page: Page, lines: readonly LogEntry[]): (number |
 
 /**
  * Whatever the page sent under this tag, settled by its receipt: a server
- * roll, the damage line, the DM's one tap on an asked row, or the plan. The
- * page applies each to the newest page, so two receipts that land together
- * both stay settled, and a reload settles what it sent before.
+ * roll, the damage line or the DM's one tap on an asked row. The page
+ * applies each to the newest page, so two receipts that land together both
+ * stay settled, and a reload settles what it sent before. The plan's own
+ * receipt is the room's to read (lifecycle.ts), and leaves the page here.
  */
 export function settleTag(page: Page, tag: string, settled: Settled, key: (t: { tokenId?: string; characterId?: string }) => string): Page {
   if (page.rolls.some((r) => r.tag === tag)) return rollSettled(page, tag, settled, key);
@@ -643,10 +644,6 @@ export function settleTag(page: Page, tag: string, settled: Settled, key: (t: { 
   if (page.dmRolls.some((r) => r.tag === tag)) {
     const says = settled.state === "refused" ? (settled.message === ANSWERED_MEANWHILE ? "Answered before your roll." : settled.says) : undefined;
     return dmRollSettled(page, tag, settled.state, says);
-  }
-  if (page.plan?.plan === tag) {
-    if (settled.state === "refused" && settled.message === ASK_CLOSED && page.cast) return applySettled(page, { state: "refused", says: closedMeanwhile(page.cast) });
-    return applySettled(page, settled.state === "committed" ? { state: "committed" } : settled);
   }
   return page;
 }
@@ -740,13 +737,6 @@ export function planResealed(page: Page, plan: string, ids: ReadonlyMap<string, 
   if (!page.plan || page.plan.plan !== plan) return page;
   const next = renamed(page.plan, ids);
   return next === page.plan ? page : { ...page, plan: next };
-}
-
-export function applySettled(page: Page, settled: { state: "committed" } | { state: "refused"; says: string } | { state: "unknown" }): Page {
-  if (page.phase !== "applying" || (page.apply !== "sending" && page.apply !== "unknown")) return page;
-  if (settled.state === "committed") return { ...page, phase: "applied", apply: "taken" };
-  if (settled.state === "refused") return { ...page, phase: "rolled", apply: "refused", applySays: settled.says, plan: null };
-  return { ...page, apply: "unknown" };
 }
 
 // ------------------------------------------------------------ a player's ask (docs/design/design-v1-player-save-spell.md 3.3)

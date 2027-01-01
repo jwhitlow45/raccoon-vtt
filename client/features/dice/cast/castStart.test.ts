@@ -4,7 +4,7 @@ import type { CastAsk, PcStats, RollRequest, RoomState } from "#shared/model.ts"
 import { ASK_CLOSED } from "#shared/permissions.ts";
 import { castAsk, castTable, character, scene, template } from "#shared/testutil.ts";
 import type { DiceView } from "../creature.ts";
-import { castSeen, closeSettled, closeTheAsk, CLOSED_UNREAD, damageSent, newPage, RESOLVED_ELSEWHERE, restoredPage, settleTag, type Page } from "../groupSave/chain.ts";
+import { castSeen, closeSettled, closeTheAsk, CLOSED_UNREAD, damageSent, newPage, RESOLVED_ELSEWHERE, restoredPage, type Page } from "../groupSave/chain.ts";
 import { amountsOf } from "../groupSave/plan.ts";
 import { holdsWork, sentAny } from "../groupSave/start.ts";
 import { castCardText, castFill, castStart, castWho, deskAsks, foldedWithAsks, readingWords } from "./castStart.ts";
@@ -211,11 +211,8 @@ describe("the page and its ask", () => {
     assert.equal(castSeen(pruned, { present: true }).cast?.blocked, undefined, "an undo brought it back");
   });
 
-  test("an Apply refused because the ask closed meanwhile reads in the caster's name", () => {
+  test("while its own Apply is on its way, the page leaves the ask's end to the answer", () => {
     const page: Page = { ...rolled(castAsk("c5")), phase: "applying", apply: "sending", plan: { t: "actor.outcome", plan: "plan-1", cast: "c5", targets: [{ target: { tokenId: "g1" }, amount: 9 }] } };
-    const next = settleTag(page, "plan-1", { state: "refused", says: "The ask was closed meanwhile.", message: ASK_CLOSED }, () => "");
-    assert.deepEqual([next.phase, next.applySays], ["rolled", "Thorn's ask was closed meanwhile."]);
-    // While its own Apply is on its way, the page leaves the ask's end to the answer.
     assert.equal(castSeen(page, { present: false, end: "done" }), page);
   });
 });

@@ -9,7 +9,6 @@ import type { DiceView } from "../creature.ts";
 import { creatureKey } from "../options.ts";
 import {
   apply,
-  applySettled,
   askAnswered,
   castEndOf,
   castSeen,
@@ -90,6 +89,14 @@ import { groupRows, type Mark, type RowBase } from "./rows.ts";
 
 /** The page's requests that wait for answers, read off the room itself. */
 const openNow = (page: Page, rolls: RoomState["rolls"]) => page.requests.filter((x) => x.state === "sending" || x.rollId in rolls).map((x) => x.rollId).sort();
+
+/** The page once its plan is answered, as the room's own part of a save leaves it (lifecycle.ts). */
+function planSettled(page: Page, settled: { state: "committed" } | { state: "refused"; says: string } | { state: "unknown" }, plan = page.plan?.plan): Page {
+  if (page.phase !== "applying" || page.plan?.plan !== plan) return page;
+  if (settled.state === "committed") return { ...page, phase: "applied", apply: "taken" };
+  if (settled.state === "refused") return { ...page, phase: "rolled", apply: "refused", applySays: settled.says, plan: null };
+  return { ...page, apply: "unknown" };
+}
 
 const SEEDS = 2_000;
 const STEPS = 40;
@@ -437,7 +444,7 @@ test("the group save's page keeps its invariants over 2,000 random sequences", (
           // A receipt that reads refused says the plan never applied, so a new one may go.
           if (outcome === "refused") mayHave.delete(page.plan.plan);
           const open = Object.keys(view.rolls);
-          page = applySettled(page, outcome === "refused" ? { state: "refused", says: "Too much for one step." } : { state: outcome });
+          page = planSettled(page, outcome === "refused" ? { state: "refused", says: "Too much for one step." } : { state: outcome });
           if (outcome === "refused") {
             assert.deepEqual(openNow(page, view.rolls), openNow(before, view.rolls), `${at}: 14, a refused Apply closed a request`);
             if (openNow(page, view.rolls).length > 0) count("apply:refused:open");
@@ -709,7 +716,7 @@ test("a player's ask through the DM's page keeps its invariants over 1,500 rando
           }
           if (taken) for (const id of op.closes ?? []) openRequests.delete(id);
           const lost = chance(r, 0.25);
-          if (page && !away) page = settleTag(page, planId, lost ? { state: "unknown" } : taken ? { state: "committed", lines: [] } : { state: "refused", says: "The ask was closed meanwhile.", message: ASK_CLOSED }, key);
+          if (page && !away) page = planSettled(page, lost ? { state: "unknown" } : taken ? { state: "committed" } : { state: "refused", says: "The ask was closed meanwhile." }, planId);
           count(lost ? "outcome:unknown" : taken ? "outcome:taken" : "outcome:refused");
           break;
         }
@@ -781,7 +788,7 @@ test("a player's ask through the DM's page keeps its invariants over 1,500 rando
               end("done");
               closedBy = "done";
             }
-            if (page && !away) page = settleTag(page, planId, { state: "unknown" }, key);
+            if (page && !away) page = planSettled(page, { state: "unknown" }, planId);
           }
           outcomes.clear();
           if (close) {

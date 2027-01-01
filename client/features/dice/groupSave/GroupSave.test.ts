@@ -7,7 +7,8 @@ import { damageSummary } from "../damageSummaryLines.ts";
 import { createStore } from "zustand/vanilla";
 import { ALREADY_APPLIED, ROLL_TOO_OLD } from "#shared/landings.ts";
 import type { Actor, RollRequest, RoomState } from "#shared/model.ts";
-import { actor, apply, AT, character, customMonster, DM, diceLine, member, room, scene, template, token } from "#shared/testutil.ts";
+import { ASK_CLOSED } from "#shared/permissions.ts";
+import { actor, apply, AT, castAsk, character, customMonster, DM, diceLine, member, room, scene, template, token } from "#shared/testutil.ts";
 import { applyOp } from "#shared/reducer.ts";
 import { clientOpSchema, type OpOf } from "#shared/protocol.ts";
 import { refusalOf, RollTable } from "../rollTable.testutil.ts";
@@ -1074,6 +1075,19 @@ describe("an outcome the room refuses over a hit that crossed it", () => {
       t.drawn.settled(() => undefined);
       assert.deepEqual(t.said(), ["Already applied to 3 of these creatures. Press Apply again to send it anyway, or Skip them."]);
     }, over, [], immune);
+  });
+
+  test("the ask it answers is closed on the way: the page says whose it was", () => {
+    const ask = castAsk("c5", { area: undefined, targets: ["g1"] });
+    return rolledSave((t) => {
+      t.table.set((state) => ({ ...state, casts: { c5: ask } }));
+      t.setPage({ cast: { ask, who: "Thorn" } });
+      t.apply();
+      assert.equal(t.outcome(0).cast, "c5");
+      t.table.set((state) => ({ ...state, casts: {} }));
+      assert.equal(t.device.take(), ASK_CLOSED);
+      assert.deepEqual([t.page().phase, t.page().applySays], ["rolled", "Thorn's ask was closed meanwhile."]);
+    }, {}, []);
   });
 
   test("its roll went out of the log on the way: the foot says it is too old to check, and no later Apply sends it", () =>
