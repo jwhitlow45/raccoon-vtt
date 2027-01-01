@@ -363,6 +363,18 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     await show.click();
     await dm.waitForTimeout(200);
     assert.ok((await rectOf(card)).bottom - folded.bottom > 80, "Show opens it");
+    // A token's window takes the same place, so the card makes way for it and comes back as it was.
+    const open = await rectOf(card);
+    await fit(dm);
+    const raider = await spot(dm, goblins[2]!);
+    await dm.mouse.click(raider.x, raider.y);
+    const window = barFrame(dm);
+    await window.waitFor();
+    await card.waitFor({ state: "detached" });
+    await shots.take(dm, "framing-window-over-shown-card-1440-200");
+    await window.getByRole("button", { name: /^Close/ }).first().click();
+    await card.waitFor();
+    near((await rectOf(card)).bottom, open.bottom, 1, "open as it was");
     // The next turn starts with room beside the card, and opens whole.
     await nextTurn();
     await dm.waitForTimeout(500);

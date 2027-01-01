@@ -785,7 +785,8 @@ function FightAlerts() {
    * column's first card to the bar (firstCard skips it), so a turn card
    * alone never forces the summary row or moves the bar, and with other
    * cards it folds or is cut below them. Where even its row would meet the bar, a
-   * card alone is left out of the column, and the same uses stay in the
+   * card alone is left out of the column, one opened with Show too, which
+   * comes back open as the bar goes, and the same uses stay in the
    * row's options and the bar. Its unfolded height is the last one drawn,
    * measured while it shows unfolded.
    *
@@ -815,7 +816,7 @@ function FightAlerts() {
   const [shownBesideAsk, setShownBesideAsk] = useState(false);
   if (shownBesideAsk && !asking) setShownBesideAsk(false);
   const turnFolded = asking ? !shownBesideAsk : !turnShown && (narrow || foldedForMap || turnFit !== "open");
-  const turnHidden = !turnShown && turnFit === "hidden";
+  const turnHidden = turnFit === "hidden";
   // A roll card folded at the screen's foot, for a compact bar or a screen too short for it, needs the row to stand for it, room or not (PlayerRolls.tsx).
   const forFootCard = !folded && footYields && barSummary !== null;
   // The first card's height as last drawn, which the row standing in for the cards keeps: measured afresh whenever what waits changes.
