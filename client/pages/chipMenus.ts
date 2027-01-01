@@ -42,7 +42,7 @@ import {
  */
 
 /** A player's You menu's items (design-v1-qol.md 4, C7, and design-v1-volume.md 3 for Volume). */
-export type YouItemKind = "newCharacter" | "sheet" | "volume" | "view" | "floor" | "xcard";
+export type YouItemKind = "newCharacter" | "sheet" | "findMine" | "volume" | "view" | "floor" | "xcard";
 
 /** What a run opened, which the room's chip dialogs or the preview draw (ChipMenus.tsx). */
 export type ChipOpen =
@@ -71,6 +71,8 @@ export type ChipEnv = {
   followAt(): FollowAt | null;
   /** A re-show the server took joins this device's recent handouts (recent.ts rememberShow). */
   remember(show: RecentShow): void;
+  /** The top bar's Find my token (features/find/useFindMine.ts). */
+  findMine(): void;
 };
 
 /** How a move that went out ended, in the words an item shows. */
@@ -86,7 +88,7 @@ export type ChipRunResult = { t: "done" } | { t: "ask"; about: string; warning: 
 
 export type ChipRun = (env: ChipEnv, opts?: { confirmed?: boolean }) => ChipRunResult;
 
-/** A line under an item's words: a warning a move asks about, why it was refused, that it waits, or why it is off where a note at the row's end has no room. */
+/** A line under an item's words: a warning a move asks about, why it was refused, that it waits, what it is for, or why it is off where a note at the row's end has no room. */
 export type ChipUnder = { text: string; tone: "warning" | "danger" | "busy" | "note" };
 
 /** The items that hold a state, a switch or one of a choice. */
@@ -115,7 +117,7 @@ export type ChipItem = ChipKind & {
   run: ChipRun;
 };
 
-export type ChipSection = { key: DmMenuSection | "blackout" | "you" | "hidden"; heading?: string; separator?: boolean; items: ChipItem[] };
+export type ChipSection = { key: DmMenuSection | "blackout" | "you" | "safety" | "hidden"; heading?: string; separator?: boolean; items: ChipItem[] };
 
 /** The heading over a menu's ways back: the Hidden on this device line's own words. */
 const HIDDEN_HERE = "Hidden on this device";
@@ -462,33 +464,48 @@ export type YouMenuView = Partial<BarRows> & {
   characters: Readonly<Record<string, (Pick<Character, "id" | "name"> & { ownerIds?: readonly string[] }) | undefined>>;
   /** Whether making a character is their next step (features/nextStep). The search's You menu leaves it out. */
   makes?: boolean;
+  /** Whether Find my token has one to go to now (features/find/findToken.ts findable). */
+  findable?: boolean;
   /** The DM viewing as this player, where the X-card cannot be sent (XCardButton.tsx). */
   preview: boolean;
+};
+
+/** The same press as the bar's Find my token. */
+const findRun: ChipRun = (env) => {
+  env.findMine();
+  return DONE;
 };
 
 /**
  * A player's You menu (design-v1-qol.md 4, C7), headed with their name: Make
  * your character while that is their next step, each character they own, by
- * name, opening its sheet, what gave way from the bar (BarRows, which the
- * search's You menu leaves out), then X-card…. Only the characters their
- * projection lists with them among its owners.
+ * name, opening its sheet, Find my token while there is one, and what gave
+ * way from the bar (BarRows, which the search's You menu leaves out). Only
+ * the characters their projection lists with them among its owners.
+ *
+ * X-card… has a part of its own under a line, and says what it is for: a
+ * safety tool is no one's character and no setting, and a player who has
+ * never met it finds its name alone says nothing. With nothing of their own
+ * above it, their name stands over it.
  */
 export function youMenuSections(view: YouMenuView): ChipSection[] {
   if (!view.member) return [];
   const own = Object.values(view.characters)
     .filter((c): c is NonNullable<typeof c> => c !== undefined && (c.ownerIds ?? []).includes(view.memberId))
     .sort((a, b) => a.name.localeCompare(b.name));
+  const items: ChipItem[] = [
+    ...(view.makes ? [{ id: "newCharacter", kind: "newCharacter", title: CHIP_WORDS.makeCharacter, role: "action", run: openRun({ t: "newCharacter" }) } satisfies ChipItem] : []),
+    ...own.map((c): ChipItem => ({ id: `sheet:${c.id}`, kind: "sheet", title: sheetOf(c.name), role: "action", run: openRun({ t: "sheet", characterId: c.id }) })),
+    ...(view.findable ? [{ id: "findMine", kind: "findMine", title: CHIP_WORDS.findMine, role: "action", run: findRun } satisfies ChipItem] : []),
+    ...barItems(view),
+  ];
+  const line = view.preview ? NOT_IN_PREVIEW : CHIP_WORDS.xcardLine;
+  const xcard: ChipItem = { id: "xcard", kind: "xcard", title: CHIP_WORDS.xcard, role: "action", description: line, under: { text: line, tone: "note" }, ...(view.preview ? { disabled: true } : {}), run: openRun({ t: "xcard" }) };
+  const heading = view.member.name;
+  if (items.length === 0) return [{ key: "you", heading, items: [xcard] }];
   return [
-    {
-      key: "you",
-      heading: view.member.name,
-      items: [
-        ...(view.makes ? [{ id: "newCharacter", kind: "newCharacter", title: CHIP_WORDS.makeCharacter, role: "action", run: openRun({ t: "newCharacter" }) } satisfies ChipItem] : []),
-        ...own.map((c): ChipItem => ({ id: `sheet:${c.id}`, kind: "sheet", title: sheetOf(c.name), role: "action", run: openRun({ t: "sheet", characterId: c.id }) })),
-        ...barItems(view),
-        { id: "xcard", kind: "xcard", title: CHIP_WORDS.xcard, role: "action", ...(view.preview ? { disabled: true, description: NOT_IN_PREVIEW } : {}), run: openRun({ t: "xcard" }) },
-      ],
-    },
+    { key: "you", heading, items },
+    { key: "safety", separator: true, items: [xcard] },
   ];
 }
 

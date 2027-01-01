@@ -16,6 +16,8 @@ import { uiScale } from "../features/device/settings.ts";
 import { bringEveryone, focusScene as sceneInFocus, subscribeFocus } from "../features/dm/camera.ts";
 import { followAtOf } from "../features/dm/followReceipt.ts";
 import { usePreview } from "../features/dm/previewContext.ts";
+import { findable } from "../features/find/findToken.ts";
+import { useFindMine } from "../features/find/useFindMine.ts";
 import { viewAsSlot } from "../features/dm/viewAs.tsx";
 import { handoutDraftSlot, withPick } from "../features/handouts/draft.ts";
 import { viewerPagesOf } from "../features/handouts/handouts.ts";
@@ -173,6 +175,7 @@ export function useChipEnv(returnFocus: () => HTMLElement | null): ChipEnv {
   const ui = useRoomUi();
   const scope = useRoomScope();
   const mover = useMovePlayers();
+  const findMine = useFindMine();
   const roomId = useRoomView((s) => s.roomId);
   const recent = useScoped(recentHandoutsSlot);
   const dialogs = useScoped(chipDialogSlot);
@@ -199,8 +202,9 @@ export function useChipEnv(returnFocus: () => HTMLElement | null): ChipEnv {
         loadRecent(recent, roomId);
         rememberShow(recent, show, Date.now());
       },
+      findMine,
     }),
-    [actions, store, ui, scope, mover.room, roomId, recent, dialogs, viewAs],
+    [actions, store, ui, scope, mover.room, roomId, recent, dialogs, viewAs, findMine],
   );
 }
 
@@ -525,7 +529,7 @@ export function useChipHost(handle: PopoverHandle) {
 
 export type ChipHost = ReturnType<typeof useChipHost>;
 
-/** An item's line under its words: the warning in the warning color, a refusal in red, the shared wait, or why an item is off, dim with it as a note is (Menu.tsx). */
+/** An item's line under its words: the warning in the warning color, a refusal in red, the shared wait, what an item is for, or why it is off, dim with it as a note is (Menu.tsx). */
 function underLine(item: ChipItem): ReactNode {
   const under = item.under;
   if (!under) return null;
@@ -559,6 +563,7 @@ const ACT_SIGNS: Readonly<Record<ChipAct, IconName>> = {
   redo: "redo",
   newCharacter: "characters",
   sheet: "characters",
+  findMine: "findMine",
   xcard: "about",
   cancel: "close",
   show: "device",
@@ -852,9 +857,10 @@ function YouMenuBody(props: { host: ChipHost; anchor: () => HTMLElement | null; 
   const characters = useRoomView((s) => s.view?.characters);
   const preview = usePreview() !== null;
   const makes = useRoomView((s) => stepOf(s, preview)?.kind === "make");
+  const finds = useRoomView(findable);
   const env = useChipEnv(props.anchor);
   const hidden = useMenuShows();
-  const sections = [...youMenuSections({ memberId, member, characters: characters ?? {}, makes, preview, ...rows }), ...showSection(hidden)];
+  const sections = [...youMenuSections({ memberId, member, characters: characters ?? {}, makes, findable: finds, preview, ...rows }), ...showSection(hidden)];
   return <ChipMenuBody host={props.host} env={env} label={CHIP_WORDS.youMenuName} sections={sections} mark="you" />;
 }
 
@@ -862,8 +868,8 @@ function YouMenuBody(props: { host: ChipHost; anchor: () => HTMLElement | null; 
  * A player's chip (design-v1-qol.md 4, C7, D-261106-130): their dot, their name and a
  * caret, or only the dot where the bar is short, opening the You menu:
  * Make your character while that is their next step, each of their
- * characters' sheets, the bar's buttons that are off it (`gaveWay`), and
- * the X-card. In View as a player it is that
+ * characters' sheets, Find my token, the bar's buttons that are off it
+ * (`gaveWay`), and the X-card. In View as a player it is that
  * player's, from the preview's projection, its X-card off (D-261106-134).
  */
 export function YouChip(props: { dot: boolean; gaveWay?: GaveWay; onOpen?(open: boolean): void }) {

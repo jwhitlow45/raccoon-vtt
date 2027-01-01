@@ -98,6 +98,7 @@ function fakeEnv(focusScene: string | null = "hall", confirmed: MoveRoom["confir
   const remembered: RecentShow[] = [];
   const redone: string[] = [];
   let ids = 0;
+  let finds = 0;
   const env: ChipEnv = {
     actions: {
       newId: () => `id${++ids}`,
@@ -113,8 +114,9 @@ function fakeEnv(focusScene: string | null = "hall", confirmed: MoveRoom["confir
     bring: (sceneId) => focusScene === sceneId && brought.push(sceneId) > 0,
     followAt: () => at.follow,
     remember: (show) => void remembered.push(show),
+    findMine: () => void finds++,
   };
-  return { env, sent, brought, toasts, opened, remembered, redone, at };
+  return { env, sent, brought, toasts, opened, remembered, redone, at, finds: () => finds };
 }
 
 const titles = (sections: readonly ChipSection[]) => sections.map((s) => [s.heading ?? `(${s.key})`, s.items.map((i) => i.title)]);
@@ -497,56 +499,82 @@ describe("a player's You menu (design-v1-qol.md 4, C7)", () => {
     bree: { id: "bree", name: "Bree", ownerIds: ["pat", "ana"] },
   };
 
-  test("headed with their name: the sheet of each character they own, never another's, then X-card…", () => {
-    const sections = youMenuSections({ memberId: "pat", member: members.pat, characters, preview: false });
-    assert.deepEqual(titles(sections), [["Pat", ["Bree's sheet", "Thorn's sheet", "X-card…"]]]);
+  /** The menu as Pat's own, with what a case says of it. */
+  const pats = (over: Partial<Parameters<typeof youMenuSections>[0]> = {}) => youMenuSections({ memberId: "pat", member: members.pat, characters, preview: false, ...over });
+  /** Each part's heading and titles, a line before it marked "---". */
+  const parts = (sections: readonly ChipSection[]) => sections.map((s) => [...(s.separator ? ["---"] : []), s.heading ?? null, ...s.items.map((i) => i.title)]);
+
+  test("headed with their name: the sheet of each character they own, never another's, then X-card… in a part of its own under a line", () => {
+    const sections = pats();
+    assert.deepEqual(parts(sections), [["Pat", "Bree's sheet", "Thorn's sheet"], ["---", null, "X-card…"]]);
     const room = fakeEnv();
     item(sections, "sheet:thorn").run(room.env);
     item(sections, "xcard").run(room.env);
     assert.deepEqual(room.opened, [{ t: "sheet", characterId: "thorn" }, { t: "xcard" }]);
   });
 
+  test("X-card… says what it is for, on screen and to a screen reader, whatever stands over it", () => {
+    for (const sections of [pats(), pats({ characters: {} }), pats({ findable: true, volume: "80%" })]) {
+      const xcard = item(sections, "xcard");
+      assert.deepEqual([xcard.under, xcard.description, xcard.disabled], [{ text: "Safety tool. Ask the table to edit out what just happened.", tone: "note" }, CHIP_WORDS.xcardLine, undefined]);
+      assert.equal(itemsOf(sections).at(-1), xcard, "last");
+    }
+  });
+
+  test("with nothing of their own, their name stands over X-card… with no line between", () => {
+    assert.deepEqual(parts(pats({ characters: {} })), [["Pat", "X-card…"]]);
+  });
+
+  test("Find my token while there is one, after the sheets and before what left the bar, runs the bar's own find and opens nothing", () => {
+    const sections = pats({ findable: true, volume: "Muted" });
+    assert.deepEqual(parts(sections), [["Pat", "Bree's sheet", "Thorn's sheet", "Find my token", "Volume"], ["---", null, "X-card…"]]);
+    const room = fakeEnv();
+    assert.deepEqual(item(sections, "findMine").run(room.env), { t: "done" });
+    assert.deepEqual([room.finds(), room.opened, room.sent, room.toasts], [1, [], [], []]);
+    for (const none of [false, undefined]) assert.ok(!itemsOf(pats({ findable: none })).some((i) => i.kind === "findMine"), "with none to find, no item that only says so");
+  });
+
   test("a character whose owners the projection leaves out is not theirs, and draws nothing amiss", () => {
     const projected = { thorn: characters.thorn, wren: { id: "wren", name: "Wren" } };
-    assert.deepEqual(titles(youMenuSections({ memberId: "pat", member: members.pat, characters: projected, preview: false })), [["Pat", ["Thorn's sheet", "X-card…"]]]);
+    assert.deepEqual(parts(pats({ characters: projected })), [["Pat", "Thorn's sheet"], ["---", null, "X-card…"]]);
   });
 
   test("once the speaker gave way from the bar, Volume with its level after their sheets and before X-card…, opening the same card or sheet, and View and Floor after it", () => {
-    const sections = youMenuSections({ memberId: "pat", member: members.pat, characters, preview: false, volume: "Muted" });
-    assert.deepEqual(titles(sections), [["Pat", ["Bree's sheet", "Thorn's sheet", "Volume", "X-card…"]]]);
+    const sections = pats({ volume: "Muted" });
+    assert.deepEqual(parts(sections), [["Pat", "Bree's sheet", "Thorn's sheet", "Volume"], ["---", null, "X-card…"]]);
     const volume = item(sections, "volume");
     assert.deepEqual([volume.kind, volume.note], ["volume", "Muted"]);
     const room = fakeEnv();
     volume.run(room.env);
     assert.deepEqual(room.opened, [{ t: "volume" }]);
-    assert.ok(!itemsOf(youMenuSections({ memberId: "pat", member: members.pat, characters, preview: false, volume: null })).some((i) => i.kind === "volume"), "on the bar, none");
-    const folded = youMenuSections({ memberId: "pat", member: members.pat, characters, preview: false, volume: "Muted", view: "Top-down", floor: "Cellar" });
-    assert.deepEqual(titles(folded), [["Pat", ["Bree's sheet", "Thorn's sheet", "Volume", "View", "Floor", "X-card…"]]]);
+    assert.ok(!itemsOf(pats({ volume: null })).some((i) => i.kind === "volume"), "on the bar, none");
+    const folded = pats({ volume: "Muted", view: "Top-down", floor: "Cellar" });
+    assert.deepEqual(parts(folded), [["Pat", "Bree's sheet", "Thorn's sheet", "Volume", "View", "Floor"], ["---", null, "X-card…"]]);
     item(folded, "floor").run(room.env);
     assert.deepEqual(room.opened, [{ t: "volume" }, { t: "floor" }]);
   });
 
   test("Make your character comes first while that is their next step, opening the Characters panel's own form", () => {
-    const sections = youMenuSections({ memberId: "pat", member: members.pat, characters: {}, makes: true, preview: false });
-    assert.deepEqual(titles(sections), [["Pat", ["Make your character", "X-card…"]]]);
+    const sections = pats({ characters: {}, makes: true });
+    assert.deepEqual(parts(sections), [["Pat", "Make your character"], ["---", null, "X-card…"]]);
     const room = fakeEnv();
     assert.deepEqual(item(sections, "newCharacter").run(room.env), { t: "opened" });
     assert.deepEqual(room.opened, [{ t: "newCharacter" }]);
-    assert.deepEqual(titles(youMenuSections({ memberId: "pat", member: members.pat, characters: {}, makes: false, preview: false })), [["Pat", ["X-card…"]]]);
+    assert.deepEqual(parts(pats({ characters: {}, makes: false })), [["Pat", "X-card…"]]);
   });
 
-  test("viewing as a player, the X-card is off and says why", () => {
+  test("viewing as a player, the X-card is off and says why in place of what it is for", () => {
     const xcard = item(youMenuSections({ memberId: "ana", member: members.ana, characters, preview: true }), "xcard");
-    assert.deepEqual([xcard.disabled, xcard.description], [true, NOT_IN_PREVIEW]);
+    assert.deepEqual([xcard.disabled, xcard.description, xcard.under], [true, NOT_IN_PREVIEW, { text: NOT_IN_PREVIEW, tone: "note" }]);
   });
 
   test("nothing before the member is in the view", () => {
-    assert.deepEqual(youMenuSections({ memberId: "pat", member: undefined, characters, preview: false }), []);
+    assert.deepEqual(pats({ member: undefined }), []);
   });
 
   test("the party's preview is headed The party, with no sheet of anyone's, its X-card off and Volume where the speaker gave way", () => {
     const sections = youMenuSections({ memberId: PREVIEW_IDS.party, member: { name: "The party" }, characters, preview: true, volume: "80%" });
-    assert.deepEqual(titles(sections), [["The party", ["Volume", "X-card…"]]]);
+    assert.deepEqual(parts(sections), [["The party", "Volume"], ["---", null, "X-card…"]]);
     const xcard = item(sections, "xcard");
     assert.deepEqual([xcard.disabled, xcard.description], [true, NOT_IN_PREVIEW]);
   });

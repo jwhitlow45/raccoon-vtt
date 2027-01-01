@@ -1033,7 +1033,7 @@ describe("The top bar's chips and their menus", { concurrency: false }, () => {
     await ops.send({ t: "clock.stop" });
   });
 
-  test("qc-12. Pat's chip opens his You menu: Thorn's sheet and the X-card, never Ana's Wren; the sheet opens his character and the X-card sheet opens on its words", async () => {
+  test("qc-12. Pat's chip opens his You menu: Thorn's sheet, then the X-card in a part of its own with what it is for, never Ana's Wren; the sheet opens his character and the X-card sheet opens on its words", async () => {
     const you = chip(pat, "you");
     await you.waitFor();
     assert.equal(await you.getAttribute("aria-label"), "Pat, your options");
@@ -1042,7 +1042,8 @@ describe("The top bar's chips and their menus", { concurrency: false }, () => {
     const menu = menuOf(pat, "you");
     await menu.waitFor();
     await focusIs(pat, `sheet:${run.thorn}`, "Enter on Pat's chip");
-    assert.deepEqual(await shape(menu), ["# Pat", "sheet:Thorn", "xcard"]);
+    assert.deepEqual(await shape(menu), ["# Pat", "sheet:Thorn", "---", "xcard"]);
+    assert.deepEqual((await item(menu, "xcard").innerText()).trim().split(/\n+/), ["X-card…", "Safety tool. Ask the table to edit out what just happened."]);
     assert.equal((await item(menu, `sheet:${run.thorn}`).innerText()).trim(), "Thorn's sheet");
     assert.equal(await menu.getByText("Wren", { exact: false }).count(), 0);
     await shots.take(pat, "qc-12-you-menu");
@@ -1077,7 +1078,7 @@ describe("The top bar's chips and their menus", { concurrency: false }, () => {
     await you.click();
     const youMenu = menuOf(dm, "you");
     await youMenu.waitFor();
-    assert.deepEqual(await shape(youMenu), ["# Pat", "sheet:Thorn", "xcard"]);
+    assert.deepEqual(await shape(youMenu), ["# Pat", "sheet:Thorn", "---", "xcard"]);
     const xcard = item(youMenu, "xcard");
     assert.equal(await xcard.getAttribute("aria-disabled"), "true");
     assert.equal(await describedBy(xcard), "Not available in a preview.");

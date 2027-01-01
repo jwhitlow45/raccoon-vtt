@@ -98,6 +98,8 @@ export const CHIP_WORDS = {
   // The bar's button says the same (RoomChrome.tsx FindButton).
   findMine: "Find my token",
   xcard: "X-card…",
+  // What it is for, under its name.
+  xcardLine: "Safety tool. Ask the table to edit out what just happened.",
   // The speaker's row in the DM menu and the You menu where it left the bar, its note the level (docs/design/design-v1-volume.md 9).
   volume: "Volume",
   // The bar's own words for the parts it folds into those menus.
