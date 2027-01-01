@@ -1,5 +1,6 @@
 import { flushSync } from "react-dom";
 import { TAP_SLOP_PX } from "./gestures.ts";
+import { inSight } from "./inSight.ts";
 import { onControl, SAVED_VALUE_ATTR, type SwipeNode } from "./sheetSwipe.ts";
 
 /**
@@ -11,8 +12,11 @@ import { onControl, SAVED_VALUE_ATTR, type SwipeNode } from "./sheetSwipe.ts";
  *
  * It holds for the page rather than for each form, so a button added later
  * is covered too. In every other browser a press has taken the focus before
- * it lifts, and nothing is left to do: here the button gets it then. Only a tap counts: the map is moved
- * with the middle mouse button or a finger while the DM types.
+ * it lifts, and nothing is left to do: here the button gets it then. Only a
+ * tap counts: the map is moved with the middle mouse button or a finger while
+ * the DM types. Nor does a click on what nobody sees: the app makes one on a
+ * hidden link as a file it has waited for is there, and the person types on
+ * meanwhile.
  */
 export function leaveFieldFirst(host: EventTarget = window): void {
   let entered = false;
@@ -73,7 +77,9 @@ export function leaveFieldFirst(host: EventTarget = window): void {
   host.addEventListener(
     "click",
     (e) => {
-      if (!entered && !(e.target as Element | null)?.matches('[type="radio"], [type="checkbox"]')) leave(e);
+      const on = e.target as Element | null;
+      if (on && !inSight(on)) return;
+      if (!entered && !on?.matches('[type="radio"], [type="checkbox"]')) leave(e);
       press = null;
     },
     true,

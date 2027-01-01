@@ -233,6 +233,21 @@ describe("the field being typed in", () => {
     assert.ok(document.activeElement === (field as unknown));
   });
 
+  test("keeps it as the app saves a file it waited for, by its own click on a hidden link", async () => {
+    const r = await form(true);
+    const field = await r.type("Uses", "3");
+    // As lib/download.ts makes one, out of sight here by the attribute this page's elements know.
+    const link = field.ownerDocument.createElement("a");
+    link.setAttribute("href", "/backup.zip");
+    link.setAttribute("hidden", "");
+    field.closest("form")!.appendChild(link);
+    link.dispatchEvent(new PageEvent("click"));
+    assert.ok(document.activeElement === (field as unknown));
+    assert.deepEqual(r.got, []);
+    await r.touch("Arm");
+    assert.deepEqual(r.got, [3], "and the next tap leaves it");
+  });
+
   test("saves for a screen reader's press too, which is a click alone", async () => {
     const r = await form(true);
     await r.type("Uses", "3");
