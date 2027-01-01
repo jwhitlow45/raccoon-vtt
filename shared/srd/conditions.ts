@@ -61,14 +61,3 @@ export function withLevelInRange<T extends { key: string; level?: number }>(effe
   if (levelFits(effect.key, effect.level)) return effect;
   return { ...effect, level: Math.min(EXHAUSTION_MAX_LEVEL, Math.max(1, effect.level ?? 1)) };
 }
-
-/**
- * What a level of Exhaustion does under the 2024 rules: every D20 Test drops
- * by 2 per level and Speed by 5 feet per level, and level 6 kills. Levels
- * outside 0 to 6 are clamped, so a stray counter cannot produce a bonus.
- */
-export function exhaustionEffects(level: number): { level: number; d20Modifier: number; speedModifier: number; dead: boolean } {
-  const l = Math.max(0, Math.min(EXHAUSTION_MAX_LEVEL, Math.floor(level) || 0));
-  // `0 - x` rather than `-x`, so level 0 gives 0 and not -0.
-  return { level: l, d20Modifier: 0 - 2 * l, speedModifier: 0 - 5 * l, dead: l >= EXHAUSTION_MAX_LEVEL };
-}

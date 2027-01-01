@@ -821,13 +821,6 @@ export function pieceReach(a: RoutePoint, b: RoutePoint, feetPerCell: number): n
   return Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y), Math.abs(b.elevation - a.elevation) / feetPerCell);
 }
 
-/** A walk's reach, every piece's summed. */
-export function routeReach(points: readonly RoutePoint[], feetPerCell: number): number {
-  let reach = 0;
-  for (let i = 1; i < points.length; i++) reach += pieceReach(points[i - 1]!, points[i]!, feetPerCell);
-  return reach;
-}
-
 /**
  * A straight length in squares under true distance. `Math.hypot` is left to
  * each engine's own approximation, so a tie could break one way in one

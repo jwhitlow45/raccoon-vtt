@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { checkLimits, exploredReserve, exploringSceneId, LIMITS, serializedBytes } from "./limits.ts";
+import { checkLimits, exploredReserve, LIMITS, reservedExploreFloors, serializedBytes } from "./limits.ts";
 import type { BuildChunk, RoomState } from "./model.ts";
 import { applyOp } from "./reducer.ts";
 import { encodeTile, TILE_BYTES } from "./rules/fog.ts";
@@ -136,7 +136,7 @@ describe("the explored layer's reserve", () => {
   test("only the player scene with vision and fog on has one", () => {
     const state = exploring();
     const id = state.meta.playerSceneId!;
-    assert.equal(exploringSceneId(state), id);
+    assert.deepEqual(reservedExploreFloors(state), [id]);
     assert.ok(exploredReserve(state) > 0);
     for (const change of [{ fogEnabled: false }, { vision: { on: false, light: "dark" as const } }]) {
       const off = { ...state, scenes: { ...state.scenes, [id]: { ...state.scenes[id]!, ...change } } };

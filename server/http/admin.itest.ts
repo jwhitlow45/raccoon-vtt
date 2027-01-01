@@ -6,8 +6,9 @@ import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import type { LightMyRequestResponse } from "fastify";
+import type pg from "pg";
 import { MockAgent } from "undici";
-import { roomPhysicalBytes, roomStoredBytes } from "../assets/quota.ts";
+import { ROOM_ARCHIVE_BYTES_SQL, ROOM_QUOTA_BYTES_SQL, roomStoredBytes } from "../assets/quota.ts";
 import { PIPELINE } from "../assets/kinds.ts";
 import { variantPath } from "../assets/store.ts";
 import { solid } from "../assets/testImages.ts";
@@ -28,6 +29,12 @@ import { backupWarning, type AdminRoom, type AdminStorage, type BackupRun } from
 const PASSWORD = "the admin password for tests";
 const run = promisify(execFile);
 const hasher = new PasswordHasher();
+
+/** A room's bytes on disk: what its quota counts and its log archive, as the page and the CLI list them. */
+async function bytesOnDisk(db: pg.Pool, roomId: string): Promise<number> {
+  const { rows } = await db.query<{ bytes: string }>(`select ${ROOM_QUOTA_BYTES_SQL} + ${ROOM_ARCHIVE_BYTES_SQL} as bytes`, [roomId]);
+  return Number(rows[0]!.bytes);
+}
 
 /** A browser on the admin page: its own address and its admin cookie. */
 class AdminBrowser {
@@ -216,7 +223,7 @@ describe("the admin page", () => {
     assert.ok(room);
     assert.deepEqual(Object.keys(room).sort(), ["bytes", "createdAt", "id", "images", "lastActiveAt", "loaded", "name", "pinned", "readOnly", "refusedBatches", "sockets"]);
     assert.equal(room.refusedBatches, 0, "no batch of the room was refused");
-    assert.equal(room.bytes, await roomPhysicalBytes(t.pool, roomId));
+    assert.equal(room.bytes, await bytesOnDisk(t.pool, roomId));
     // The log archive (the chat above) and its access rows are on disk but outside the quota.
     const { rows } = await t.pool.query<{ bytes: number }>("select coalesce(sum(pg_column_size(l.*)), 0)::int as bytes from room_log l where room_id = $1", [roomId]);
     const { rows: access } = await t.pool.query<{ bytes: number }>("select coalesce(sum(pg_column_size(a.*)), 0)::int as bytes from room_log_access a where room_id = $1", [roomId]);
@@ -239,14 +246,14 @@ describe("the admin page", () => {
     let kib = "";
     let stdout = "";
     for (let attempt = 0; attempt < 5; attempt++) {
-      const before = await roomPhysicalBytes(t.pool, roomId);
+      const before = await bytesOnDisk(t.pool, roomId);
       const cli = await run(process.execPath, ["scripts/admin.ts", "list-rooms"], {
         cwd: fileURLToPath(new URL("../../", import.meta.url)),
         env: childEnv({ DATABASE_URL: t.config.DATABASE_URL }),
       });
       stdout = cli.stdout;
       line = stdout.split("\n").find((l) => l.startsWith(`${roomId.slice(0, 4)}-${roomId.slice(4)} `));
-      if (before !== (await roomPhysicalBytes(t.pool, roomId))) continue;
+      if (before !== (await bytesOnDisk(t.pool, roomId))) continue;
       const settled = (await admin.request("GET", "/api/admin/rooms")).json<{ rooms: AdminRoom[] }>().rooms.find((r) => r.id === roomId)!;
       assert.equal(settled.bytes, before, "the listing and the CLI agree with the disk once it holds still");
       kib = (before / 1024).toFixed(1);

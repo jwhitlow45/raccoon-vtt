@@ -49,10 +49,6 @@ export function newDisplayMemberId(): string {
   return `display:${randomBytes(9).toString("base64url")}`;
 }
 
-export function isDisplayMemberId(memberId: string): boolean {
-  return memberId.startsWith("display:");
-}
-
 /**
  * While a display socket is open, the 60 s grant recheck pushes its
  * session's expiry back to 30 days ahead whenever it is under 29 days away,

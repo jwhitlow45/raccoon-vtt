@@ -22,10 +22,6 @@ export type Crossing = { entryId: EntryId; boundary: Boundary };
 export const UNNAMED_ROW: EntryId = "another-creature";
 export const UNNAMED_ANCHOR: DurationAnchor = { entryId: UNNAMED_ROW };
 
-export function isPaused(duration: StoredDuration): boolean {
-  return !("entryId" in duration.anchor);
-}
-
 /** The character a token's actor lives on, if any. */
 function refOf(state: RoomState, tokenId: string): string | undefined {
   const token = ownEntry(state.tokens, tokenId);

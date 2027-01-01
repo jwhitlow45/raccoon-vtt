@@ -156,14 +156,3 @@ export function pathDistanceFt(stops: readonly CellBox[], settings: DistanceSett
   }
   return { totalFt, legsFt };
 }
-
-export function rulerDistanceFt(g: Grid, points: readonly RulerPoint[], settings: DistanceSettings): { totalFt: number; legsFt: number[] } {
-  return pathDistanceFt(
-    points.map((p) => pointCellBox(g, p, settings.feetPerCell)),
-    settings,
-  );
-}
-
-export function pointDistanceFt(g: Grid, a: RulerPoint, b: RulerPoint, settings: DistanceSettings): number {
-  return boxDistanceFt(pointCellBox(g, a, settings.feetPerCell), pointCellBox(g, b, settings.feetPerCell), settings);
-}

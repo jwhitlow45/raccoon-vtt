@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { decodeHeights, decodeStairs, heightAt, stairMarkAt } from "../heightCodec.ts";
-import { rangeGround } from "../rules/heights.ts";
+import { decodeHeights, decodeStairs, stairMarkAt } from "../heightCodec.ts";
+import { groundAt, rangeGround } from "../rules/heights.ts";
 import { chunkKey, keys, tileKey } from "../keys.ts";
 import type { FogTile, FreeWall, RoomState } from "../model.ts";
 import type { Op } from "../protocol.ts";
@@ -110,15 +110,15 @@ describe("heights and stairs", () => {
   test("paints heights in their chunk's stored form, clears them with 0, and drops an empty chunk", () => {
     const state = room();
     let next = apply(state, { t: "build.height", sceneId: "s1", cells: ["2,3", "17,3"], height: 10 });
-    assert.equal(heightAt(next.buildChunks, "s1", 2, 3), 10);
-    assert.equal(heightAt(next.buildChunks, "s1", 17, 3), 10);
-    assert.equal(heightAt(next.buildChunks, "s1", 3, 3), 0);
+    assert.equal(groundAt(next.buildChunks, "s1", 2, 3), 10);
+    assert.equal(groundAt(next.buildChunks, "s1", 17, 3), 10);
+    assert.equal(groundAt(next.buildChunks, "s1", 3, 3), 0);
     const chunk = next.buildChunks[chunkKey("s1", 0, 0)]!;
     assert.equal(chunk.heights!.length, 684);
     assert.deepEqual(chunk.cells, {});
     assert.equal(decodeHeights(chunk.heights)[3 * 16 + 2], 10);
     next = apply(next, { t: "build.height", sceneId: "s1", cells: ["17,3"], height: -20 });
-    assert.equal(heightAt(next.buildChunks, "s1", 17, 3), -20);
+    assert.equal(groundAt(next.buildChunks, "s1", 17, 3), -20);
     next = apply(next, { t: "build.height", sceneId: "s1", cells: ["2,3", "17,3"], height: 0 });
     assert.deepEqual(next.buildChunks, {});
     assert.equal(next.scenes.s1!.wallsVersion, 3);
@@ -165,7 +165,7 @@ describe("heights and stairs", () => {
     const raised = run(state, { t: "build.height", sceneId: "s1", cells: ["2,2"], height: 10 });
     const back = undo(raised.state, raised);
     assert.equal(back.state.tokens.walker!.elevation, 0);
-    assert.equal(heightAt(back.state.buildChunks, "s1", 2, 2), 0);
+    assert.equal(groundAt(back.state.buildChunks, "s1", 2, 2), 0);
     const moved = apply(raised.state, { t: "token.move", tokenId: "walker", x: 2, y: 2, elevation: 15 });
     const r = applyOp(moved, { t: "sys.restore", entries: raised.inverse!, from: "undo", deps: true }, DM, env(60));
     assert.ok(!r.ok);
@@ -203,8 +203,8 @@ describe("heights and stairs", () => {
     assert.deepEqual([state.tokens.walker!.elevation, state.tokens.beside!.elevation], [10, 10]);
     const erased = run(state, { t: "build.erase", sceneId: "s1", cells: ["2,2", "3,3", "3,4"] });
     const e = erased.state;
-    assert.equal(heightAt(e.buildChunks, "s1", 2, 2), 0);
-    assert.equal(heightAt(e.buildChunks, "s1", 3, 2), 10);
+    assert.equal(groundAt(e.buildChunks, "s1", 2, 2), 0);
+    assert.equal(groundAt(e.buildChunks, "s1", 3, 2), 10);
     assert.equal(stairMarkAt(e.buildChunks, "s1", 2, 2), ".");
     assert.equal(stairMarkAt(e.buildChunks, "s1", 4, 2), "e");
     assert.equal(e.tokens.walker!.elevation, 0, "it stood on the erased ground, so it lands on what is left");
@@ -215,7 +215,7 @@ describe("heights and stairs", () => {
     // Erase's undo puts the ground and the tokens back together.
     const back = undo(e, erased);
     assert.equal(back.state.tokens.walker!.elevation, 10);
-    assert.equal(heightAt(back.state.buildChunks, "s1", 2, 2), 10);
+    assert.equal(groundAt(back.state.buildChunks, "s1", 2, 2), 10);
     // An erased rectangle and shape land them too.
     assert.equal(apply(state, { t: "build.rect", sceneId: "s1", terrain: null, x: 2, y: 2, w: 1, h: 1 }).tokens.walker!.elevation, 0);
     const cleared = run(state, { t: "build.clear", sceneId: "s1" });

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { describeEvent, type LogNames } from "#shared/logText.ts";
 import type { LogEntry, LogEvent } from "#shared/model.ts";
-import { entriesBetween, ExportFormatter, exportFileName, exportLine, renderLogExport, sessionsOf, validTimeZone } from "./logExport.ts";
+import { ExportFormatter, exportFileName, exportLine, renderLogExport, sessionsOf, validTimeZone } from "./logExport.ts";
 import { sliceSessions } from "../rooms/logHistory.ts";
 
 const HOUR = 3_600_000;
@@ -31,13 +31,6 @@ test("a session is a run of lines with no gap over 4 hours, newest first", () =>
     { firstId: "1:0", lastId: "3:0", from: at(0), to: at(6 * HOUR), lines: 3 },
   ]);
   assert.deepEqual(sessionsOf([]), []);
-});
-
-test("the export takes the lines between two instants, either bound open", () => {
-  const entries = [chat(1, "2026-10-14T19:00:00.000Z"), chat(2, "2026-10-14T20:00:00.000Z"), chat(3, "2026-10-14T21:00:00.000Z")];
-  assert.deepEqual(entriesBetween(entries, "2026-10-14T20:00:00.000Z", "2026-10-14T21:00:00.000Z").map((e) => e.id), ["2:0", "3:0"]);
-  assert.deepEqual(entriesBetween(entries, undefined, "2026-10-14T19:30:00Z").map((e) => e.id), ["1:0"]);
-  assert.equal(entriesBetween(entries, undefined, undefined).length, 3);
 });
 
 test("a time zone counts when a formatter constructs with it, UTC included", () => {

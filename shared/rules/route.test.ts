@@ -4,7 +4,7 @@ import type { DiagonalRule } from "../model.ts";
 import { legFeet } from "./distance.ts";
 import { sizeCategory, sizeSteps } from "./footprint.ts";
 import { legStop } from "./movement.ts";
-import { alongStraightLeg, legSteps, onRouteLattice, routeFeet, routeLattice, routePoints, routeReach, routeSpots, routeStop, straightFeet, trueLength, type RoutePoint } from "./route.ts";
+import { alongStraightLeg, legSteps, onRouteLattice, pieceReach, routeFeet, routeLattice, routePoints, routeSpots, routeStop, straightFeet, trueLength, type RoutePoint } from "./route.ts";
 import { free, line, tok, world } from "./testWorld.ts";
 import { SQUARES } from "./grid.ts";
 
@@ -139,7 +139,7 @@ describe("routePoints and reach (6.1, section 10)", () => {
       routePoints(w.buildChunks, flier, route, 20).map((p) => p.elevation),
       [20, 20, 20, 20],
     );
-    assert.equal(routeReach([at(0, 0), at(3, 1), at(3, 1.5, 15)], 5), 3 + 3);
+    assert.deepEqual([pieceReach(at(0, 0), at(3, 1), 5), pieceReach(at(3, 1), at(3, 1.5, 15), 5)], [3, 3]);
   });
 
   test("the lattice: half squares for Tiny and for creatures that squeeze, whole squares otherwise", () => {

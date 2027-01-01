@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { CreatureSize, DiagonalRule } from "../model.ts";
-import { distanceFt, pathDistanceFt, pointCellBox, pointDistanceFt, rulerDistanceFt, tokenCellBox } from "./distance.ts";
+import { distanceFt, pathDistanceFt, pointCellBox, tokenCellBox, type DistanceSettings, type RulerPoint } from "./distance.ts";
 import type { FootprintToken } from "./footprint.ts";
 import { SQUARES } from "./grid.ts";
 
@@ -91,11 +91,14 @@ describe("distanceFt between creatures", () => {
 });
 
 describe("ruler", () => {
+  /** A path through points alone, as a ruler with no stop on a creature measures it. */
+  const rulerFt = (points: readonly RulerPoint[], settings: DistanceSettings) => pathDistanceFt(points.map((p) => pointCellBox(SQUARES, p, settings.feetPerCell)), settings);
+
   test("point to point counts cells between the points", () => {
-    assert.equal(pointDistanceFt(SQUARES, { x: 0.5, y: 0.5 }, { x: 3.5, y: 0.5 }, five), 15);
-    assert.equal(pointDistanceFt(SQUARES, { x: 0.5, y: 0.5 }, { x: 0.5, y: 0.5 }, five), 0);
-    assert.equal(pointDistanceFt(SQUARES, { x: 0.5, y: 0.5, z: 0 }, { x: 0.5, y: 0.5, z: 15 }, five), 15);
-    assert.equal(pointDistanceFt(SQUARES, { x: 0.5, y: 0.5 }, { x: 3.5, y: 4.5 }, euclid), 25);
+    assert.equal(rulerFt([{ x: 0.5, y: 0.5 }, { x: 3.5, y: 0.5 }], five).totalFt, 15);
+    assert.equal(rulerFt([{ x: 0.5, y: 0.5 }, { x: 0.5, y: 0.5 }], five).totalFt, 0);
+    assert.equal(rulerFt([{ x: 0.5, y: 0.5, z: 0 }, { x: 0.5, y: 0.5, z: 15 }], five).totalFt, 15);
+    assert.equal(rulerFt([{ x: 0.5, y: 0.5 }, { x: 3.5, y: 4.5 }], euclid).totalFt, 25);
   });
 
   test("fiveTen carries its diagonal counter across waypoints", () => {
@@ -105,17 +108,17 @@ describe("ruler", () => {
       { x: 2.5, y: 2.5 },
       { x: 3.5, y: 3.5 },
     ];
-    const r = rulerDistanceFt(SQUARES, path, fiveTen);
+    const r = rulerFt(path, fiveTen);
     assert.deepEqual(r.legsFt, [5, 10, 5]);
     assert.equal(r.totalFt, 20);
     // The same path as one straight leg costs the same.
-    assert.equal(pointDistanceFt(SQUARES, path[0]!, path[3]!, fiveTen), 20);
+    assert.equal(rulerFt([path[0]!, path[3]!], fiveTen).totalFt, 20);
     // Under five every diagonal is 5 ft.
-    assert.equal(rulerDistanceFt(SQUARES, path, five).totalFt, 15);
+    assert.equal(rulerFt(path, five).totalFt, 15);
   });
 
   test("euclid legs are rounded and the total is their sum", () => {
-    const r = rulerDistanceFt(SQUARES,
+    const r = rulerFt(
       [
         { x: 0.5, y: 0.5 },
         { x: 1.5, y: 1.5 },

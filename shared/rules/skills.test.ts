@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { SKILL_KEYS } from "../model.ts";
-import { SKILLS, skillAbility, skillsOf, testShortText, testText, TYPICAL_DCS } from "./skills.ts";
+import { SKILLS, skillsOf, testShortText, testText, TYPICAL_DCS } from "./skills.ts";
 
 /**
  * The Skills table of SRD 5.2.1, page 9, transcribed by ability as the PDF
@@ -24,7 +24,7 @@ describe("skills (docs/design/design-v1-dm-tools.md 3.3)", () => {
     assert.equal(listed.length, 18);
     for (const key of SKILL_KEYS) {
       const { name } = SKILLS[key];
-      const ability = abilityNames[skillAbility(key)];
+      const ability = abilityNames[SKILLS[key].ability];
       assert.ok(PAGE_9[ability]?.includes(name), `${name} is a ${ability} skill`);
     }
     assert.deepEqual(skillsOf("con"), []);

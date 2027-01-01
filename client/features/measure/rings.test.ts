@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { pointDistanceFt, tokenCellBox, boxDistanceFt, pointCellBox } from "#shared/rules/distance.ts";
+import { tokenCellBox, boxDistanceFt, pointCellBox } from "#shared/rules/distance.ts";
 import type { FootprintToken } from "#shared/rules/footprint.ts";
 import { cellInRange, ringShape, ringsText } from "./rings.ts";
 import type { DistanceRules } from "./ruler.ts";
@@ -39,7 +39,6 @@ describe("range rings", () => {
       const ruler = boxDistanceFt(tokenCellBox(SQUARES, large, 5), pointCellBox(SQUARES, { x, y }, 5), five);
       assert.equal(cellInRange(SQUARES, large, x, y, 15, five), ruler <= 15, `${x},${y}`);
     }
-    assert.equal(pointDistanceFt(SQUARES, { x: 10, y: 10 }, { x: 12, y: 10 }, five), 10);
   });
 
   test("a flier's ring counts its height, and is gone when the ground is out of reach", () => {

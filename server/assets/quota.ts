@@ -37,12 +37,6 @@ export async function roomStoredBytes(db: pg.Pool | pg.PoolClient, roomId: strin
   return Number(rows[0]?.bytes ?? 0);
 }
 
-/** A room's bytes on disk: what its quota counts plus its log archive. The admin page and CLI list this. */
-export async function roomPhysicalBytes(db: pg.Pool | pg.PoolClient, roomId: string): Promise<number> {
-  const { rows } = await db.query<{ bytes: string }>(`select ${ROOM_QUOTA_BYTES_SQL} + ${ROOM_ARCHIVE_BYTES_SQL} as bytes`, [roomId]);
-  return Number(rows[0]?.bytes ?? 0);
-}
-
 export type StoredBytesFn = (roomId: string) => Promise<number>;
 
 /**

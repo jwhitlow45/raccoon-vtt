@@ -10,7 +10,7 @@ import { LEDGE_IN_THE_WAY, groundUnder, legBlocker, ownWalk } from "#shared/rule
 import { footprintRect, snapStep } from "#shared/rules/footprint.ts";
 import { encodeHeights, footprintGround } from "#shared/rules/heights.ts";
 import type { Point, Rect } from "#shared/rules/geom.ts";
-import { routeFeet, routePoints, routeReach, routeStop, straightCost, type RoutePiece, type RoutePoint } from "#shared/rules/route.ts";
+import { pieceReach, routeFeet, routePoints, routeStop, straightCost, type RoutePiece, type RoutePoint } from "#shared/rules/route.ts";
 import { DM, P1, actor, chance, effect, env, int, pick, reveal, rng, template, token } from "#shared/testutil.ts";
 import { dragOf, groupDragOf, settledAt } from "../movement/dragTesting.ts";
 import { dropLanding, dropView, routeTarget, walkerOf } from "../movement/drop.ts";
@@ -274,7 +274,9 @@ describe("a drag of an attached token plans the walk the server takes and stores
         assert.equal(routeStop(view, walking, found, landing), null, `${where}: the search found a route the check refuses, ${JSON.stringify(found)}`);
         if (c.who.role === "player") assert.equal(walkFault(c, c.mover, routePoints(c.state.buildChunks, walkerFor(c.state, mover, seenAll(c.state)), found, landing), () => reentered++), null, `${where}: the search found ${JSON.stringify(found)}`);
         if (!drag.plan.stop && !sameRoute(route, found)) {
-          assert.ok(routeReach(routePoints(view.buildChunks, walking, found, landing), view.meta.settings.feetPerCell) > MAX_ROUTE_REACH, `${where}: the drop left a route the check takes, ${JSON.stringify(found)} for ${JSON.stringify(op)}`);
+          const walked = routePoints(view.buildChunks, walking, found, landing);
+          const reach = walked.slice(1).reduce((sum, p, i) => sum + pieceReach(walked[i]!, p, view.meta.settings.feetPerCell), 0);
+          assert.ok(reach > MAX_ROUTE_REACH, `${where}: the drop left a route the check takes, ${JSON.stringify(found)} for ${JSON.stringify(op)}`);
           farRoutes++;
         }
       }

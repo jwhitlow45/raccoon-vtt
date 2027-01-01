@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { CONDITION_KEYS } from "../model.ts";
-import { CONDITIONS, EXHAUSTION_MAX_LEVEL, exhaustionEffects } from "./conditions.ts";
+import { CONDITIONS, EXHAUSTION_MAX_LEVEL } from "./conditions.ts";
 
 describe("conditions", () => {
   test("all 15 conditions have a name, a summary and the SRD text", () => {
@@ -31,26 +31,6 @@ describe("conditions", () => {
     assert.match(CONDITIONS.exhaustion.rules.text, /the roll is reduced by 2 times your Exhaustion level/);
     assert.match(CONDITIONS.exhaustion.rules.text, /reduced by a number of feet equal to 5 times your Exhaustion level/);
     assert.match(CONDITIONS.exhaustion.rules.text, /You die if your Exhaustion level is 6\./);
-  });
-});
-
-describe("exhaustionEffects", () => {
-  test("each level is -2 to D20 Tests and -5 feet of Speed", () => {
-    assert.deepEqual(exhaustionEffects(0), { level: 0, d20Modifier: 0, speedModifier: 0, dead: false });
-    assert.deepEqual(exhaustionEffects(1), { level: 1, d20Modifier: -2, speedModifier: -5, dead: false });
-    assert.deepEqual(exhaustionEffects(3), { level: 3, d20Modifier: -6, speedModifier: -15, dead: false });
-    assert.deepEqual(exhaustionEffects(5), { level: 5, d20Modifier: -10, speedModifier: -25, dead: false });
-  });
-
-  test("level 6 is death", () => {
     assert.equal(EXHAUSTION_MAX_LEVEL, 6);
-    assert.deepEqual(exhaustionEffects(6), { level: 6, d20Modifier: -12, speedModifier: -30, dead: true });
-  });
-
-  test("out-of-range levels are clamped", () => {
-    assert.deepEqual(exhaustionEffects(9), exhaustionEffects(6));
-    assert.deepEqual(exhaustionEffects(-2), exhaustionEffects(0));
-    assert.deepEqual(exhaustionEffects(Number.NaN), exhaustionEffects(0));
-    assert.deepEqual(exhaustionEffects(2.7), exhaustionEffects(2));
   });
 });

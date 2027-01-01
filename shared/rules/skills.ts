@@ -49,11 +49,6 @@ export const SKILLS: Record<SkillKey, { name: string; ability: AbilityKey }> = {
   survival: { name: "Survival", ability: "wis" },
 };
 
-/** The ability a skill fills in when the DM picks it (page 9). */
-export function skillAbility(skill: SkillKey): AbilityKey {
-  return SKILLS[skill].ability;
-}
-
 /** The skills listed under one ability, as the request sheet groups them, in the table's order. */
 export function skillsOf(ability: AbilityKey): SkillKey[] {
   return SKILL_KEYS.filter((skill) => SKILLS[skill].ability === ability);

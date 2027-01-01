@@ -7,7 +7,6 @@ import {
   crossingsForNext,
   endsDue,
   findEntryFor,
-  isPaused,
   resolveDuration,
   tickEffects,
   unbindFromEntry,
@@ -55,7 +54,6 @@ describe("resolveDuration", () => {
     state.encounter = null;
     const d = resolveDuration(state, { mode: "turnEnd", of: { tokenId: "t2" } });
     assert.deepEqual(d, { remaining: 1, boundary: "turnEnd", anchor: { tokenId: "t2" } });
-    assert.ok(isPaused(d));
     assert.deepEqual(resolveDuration(state, { mode: "rounds", rounds: 2, of: { characterId: "c1" } }).anchor, { characterId: "c1" });
   });
 });

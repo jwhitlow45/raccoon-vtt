@@ -1,5 +1,5 @@
 import { CHUNK_CELLS, type BuildChunk, type StairMark } from "./model.ts";
-import { decodeHeights as storedHeights, encodeHeights as storeHeights, groundAt, markIn } from "./rules/heights.ts";
+import { decodeHeights as storedHeights, encodeHeights as storeHeights, markIn } from "./rules/heights.ts";
 import { chunkKey } from "./keys.ts";
 
 /**
@@ -51,11 +51,6 @@ export function encodeRough(marks: readonly boolean[]): string | undefined {
 }
 
 type Chunks = Readonly<Record<string, BuildChunk>>;
-
-/** One cell's ground in feet: its painted height, 0 where nothing is painted. */
-export function heightAt(chunks: Chunks, sceneId: string, x: number, y: number): number {
-  return groundAt(chunks, sceneId, x, y);
-}
 
 /** One cell's stair mark, "." where there is none. */
 export function stairMarkAt(chunks: Chunks, sceneId: string, x: number, y: number): StairMark {

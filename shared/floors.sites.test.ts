@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { LIMITS, checkLimits, exploredReserve, exploringFloors, exploringSceneId, reservedExploreFloors } from "./limits.ts";
+import { LIMITS, checkLimits, exploredReserve, reservedExploreFloors } from "./limits.ts";
 import type { RoomState, Scene, Token, Trap, TrapRig } from "./model.ts";
 import { projectState, type ProjectedState } from "./project.ts";
 import { reads, satisfies } from "./reads.ts";
@@ -76,15 +76,14 @@ describe("caps and reserves count the scene's floors (9, D-261102-485)", () => {
     assert.ok(checkLimits(room({ tokens: { ...tokens, extra: token("extra", { sceneId: "s2" }) } }), "s2").ok, "a plain scene counts its own");
   });
 
-  test("every floor of the players' scene with fog and vision has an explored reserve, and each open one explores", () => {
+  test("every floor of the players' scene with fog and vision has an explored reserve", () => {
     const state = tower({ tokens: { thorn: thorn("u") } }, vision);
     assert.deepEqual(reservedExploreFloors(state), ["g", "u", "a"]);
-    assert.deepEqual(exploringFloors(state), ["g", "u"]);
     assert.equal(exploredReserve(state), exploredReserve(state, "g") + exploredReserve(state, "u") + exploredReserve(state, "a"));
     assert.ok(exploredReserve(state, "a") > 0);
     assert.equal(exploredReserve(state, "s2"), 0);
     const plain = room({ scenes: { s1: scene("s1", vision) } });
-    assert.deepEqual(exploringFloors(plain), [exploringSceneId(plain)]);
+    assert.deepEqual(reservedExploreFloors(plain), ["s1"]);
     assert.equal(exploredReserve(plain, "s1"), exploredReserve(plain));
   });
 });

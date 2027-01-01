@@ -4,7 +4,7 @@ import { isWritable } from "./writable.ts";
 import { ABSENT, keptPart, type Part } from "./accepted.ts";
 import { CHUNK_CELLS, HEIGHTS_CHARS, type AreaTemplate, type BuildChunk, type Character, type CompanionBlock, type CustomMonster, type Drawing, type InitEntry, type JournalPage, type RoomState, type Scene, type Token } from "./model.ts";
 import { ownEntry } from "./records.ts";
-import { floorsOf, openFloor } from "./rules/floors.ts";
+import { floorsOf } from "./rules/floors.ts";
 import type { SoundUse } from "./sound.ts";
 import { drawnSize, type VideoGeometry, type VideoShape } from "./videoGeometry.ts";
 
@@ -1302,44 +1302,16 @@ export const NO_ROOM_TO_EXPLORE = "The room is too full for the party to explore
 export const WIDEST_REV = Number.MAX_SAFE_INTEGER;
 const FULL_BITS = "A".repeat(HEIGHTS_CHARS);
 
-/**
- * The scene whose explored layer can grow: the player scene, while it has
- * vision and fog on. A per-player scene explores by each holder's sight
- * and the shared sight (docs/design/design-v1-per-player-vision.md 6.3), which the
- * explore step does not work out yet, so until it does such a scene
- * explores nothing: the party's sight would write ground only some players
- * saw into the layer every player reads, and reserve nothing for the
- * holders' layers.
- */
-export function exploringSceneId(state: Pick<RoomState, "meta" | "scenes">): string | null {
-  const id = state.meta.playerSceneId;
-  const scene = id === null ? undefined : ownEntry(state.scenes, id);
-  return scene && explores(scene) ? scene.id : null;
-}
-
+/** Whether a scene's sight is added to the party's explored layer. A per-player scene's layers have a reserve of their own (server/rooms/sizeGuard.ts perPlayerStoredReserve). */
 function explores(scene: Scene): boolean {
   return scene.vision?.on === true && scene.vision.perPlayer !== true && scene.fogEnabled;
-}
-
-/**
- * The floors whose explored layer can grow (docs/design/design-v1-floors.md
- * 8.3): every open floor of the players' scene with vision and fog on, as
- * `exploringSceneId` asks of one scene, each explored on its own. On a
- * scene without floors, exactly `exploringSceneId`.
- */
-export function exploringFloors(state: RoomState): string[] {
-  const start = state.meta.playerSceneId;
-  if (start === null) return [];
-  return floorsOf(state, start)
-    .filter((floor) => explores(floor) && openFloor(state, floor.id))
-    .map((floor) => floor.id);
 }
 
 /**
  * The floors the size guard reserves explored room for (9, D-261102-485):
  * every floor of the players' scene with vision and fog on, whatever is
  * open, so a floor the party reaches never finds the room full. On a scene
- * without floors, exactly `exploringSceneId`.
+ * without floors, that scene alone.
  */
 export function reservedExploreFloors(state: Pick<RoomState, "meta" | "scenes">): string[] {
   const start = state.meta.playerSceneId;

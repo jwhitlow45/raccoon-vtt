@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { int, pick, rng } from "../testutil.ts";
-import { distanceFt, pathDistanceFt, pointCellBox, pointDistanceFt, rulerDistanceFt, stepsBetween, tokenCellBox } from "./distance.ts";
+import { boxDistanceFt, distanceFt, pathDistanceFt, pointCellBox, stepsBetween, tokenCellBox } from "./distance.ts";
 import { occupiedHexes, placedOnHex, tokenRefHex, type FootprintToken, type SizeCategory } from "./footprint.ts";
 import { SQUARES } from "./grid.ts";
 import { hexAt, hexDistance, hexKey, hexNeighbors, type Hex, type HexGrid } from "./hex.ts";
@@ -100,9 +100,9 @@ for (const [name, g] of GRIDS) {
         const p = { x: r() * 60, y: r() * 60 };
         const q = { x: r() * 60, y: r() * 60 };
         const steps = hexDistance(g, hexAt(g, p), hexAt(g, q));
-        assert.equal(pointDistanceFt(g, p, q, five), steps * 5);
+        assert.equal(boxDistanceFt(pointCellBox(g, p, 5), pointCellBox(g, q, 5), five), steps * 5);
         assert.deepEqual(pointCellBox(g, p, 5).hexes?.at, [hexAt(g, p)]);
-        assert.deepEqual(rulerDistanceFt(g, [p, q, p], five).legsFt, [steps * 5, steps * 5]);
+        assert.deepEqual(pathDistanceFt([p, q, p].map((at) => pointCellBox(g, at, 5)), five).legsFt, [steps * 5, steps * 5]);
       }
     });
   });

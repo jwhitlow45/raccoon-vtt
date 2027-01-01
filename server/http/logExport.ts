@@ -83,16 +83,6 @@ export function validTimeZone(tz: string): boolean {
   }
 }
 
-/** The entries in `[from, to]`, either bound open. */
-export function entriesBetween(entries: readonly LogEntry[], from: string | undefined, to: string | undefined): LogEntry[] {
-  const lo = from === undefined ? -Infinity : Date.parse(from);
-  const hi = to === undefined ? Infinity : Date.parse(to);
-  return entries.filter((e) => {
-    const at = Date.parse(e.at);
-    return at >= lo && at <= hi;
-  });
-}
-
 type Clock = { time: Intl.DateTimeFormat; date: Intl.DateTimeFormat; day: Intl.DateTimeFormat; ymd: Intl.DateTimeFormat };
 
 function clock(tz: string): Clock {

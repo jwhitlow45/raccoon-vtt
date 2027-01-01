@@ -83,9 +83,10 @@ export type LargestArchive = { id: string; name: string; bytes: number };
 
 /**
  * Every room with what the admin page shows of it, newest activity first.
- * The size is the room's size on disk (roomPhysicalBytes): the quota's own
- * sum, starter picks left out as there, plus the log archive and its access
- * rows, which uploads and the read-only switch never count. The page and the CLI's list-rooms
+ * The size is the room's size on disk: the quota's own sum
+ * (ROOM_QUOTA_BYTES_SQL), starter picks left out as there, plus the log
+ * archive and its access rows (ROOM_ARCHIVE_BYTES_SQL), which uploads and
+ * the read-only switch never count. The page and the CLI's list-rooms
  * agree. The image count counts starter picks, since they are the room's
  * images all the same.
  */

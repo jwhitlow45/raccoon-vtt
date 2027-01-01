@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { formatDisplayCode, isDisplayMemberId, newDisplayCode, newDisplayMemberId, parseDisplayCode } from "./displaySessions.ts";
+import { formatDisplayCode, newDisplayCode, newDisplayMemberId, parseDisplayCode } from "./displaySessions.ts";
 
 test("a display code is 10 Crockford characters, and random", () => {
   const seen = new Set<string>();
@@ -25,8 +25,5 @@ test("a code typed with a remote reads back as the code", () => {
 });
 
 test("a display's member id is one no member can have", () => {
-  const id = newDisplayMemberId();
-  assert.match(id, /^display:[A-Za-z0-9_-]{12}$/);
-  assert.ok(isDisplayMemberId(id));
-  assert.equal(isDisplayMemberId("0192f1d6-7a0c-7cc2-8a1e-4a7b6c5d4e3f"), false);
+  assert.match(newDisplayMemberId(), /^display:[A-Za-z0-9_-]{12}$/);
 });
