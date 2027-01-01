@@ -1872,11 +1872,16 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     const pat = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: playerCookie });
     try {
       await pat.send({ t: "log.chat", text: "Is anyone there?" });
+      await desk.getByRole("banner").getByRole("button", { name: "Chat, 1 unread", exact: true }).waitFor();
+      assert.equal(await panels.getByText("unread").count(), 0, "Panels counts it too");
+      // The widest count stays inside its button: a pixel past it was a top bar that never fits (LP122B-BAR-1).
+      for (let i = 2; i <= 10; i++) await pat.send({ t: "log.chat", text: `Hello ${i}` });
     } finally {
       pat.close();
     }
-    await desk.getByRole("banner").getByRole("button", { name: "Chat, 1 unread", exact: true }).waitFor();
-    assert.equal(await panels.getByText("unread").count(), 0, "Panels counts it too");
+    const chat = desk.getByRole("banner").getByRole("button", { name: "Chat, 10 unread", exact: true });
+    const [button, count] = [await box(chat), await box(chat.getByText("9+", { exact: true }).locator(".."))];
+    assert.ok(count.x >= button.x && count.x + count.width <= button.x + button.width, `"9+" ${JSON.stringify(count)} passes its button ${JSON.stringify(button)}`);
 
     // Escape is not a way to hide or show it: it is no sheet.
     await desk.keyboard.press("Escape");

@@ -228,6 +228,29 @@ describe("the top bar's give-way (topBarFit)", () => {
     );
   });
 
+  // React stops a component that renders again in its layout effects at 50: the whole room page died on a turn with "9+" on Chat (LP122B-BAR-1).
+  test("something that sticks out whatever gives way ends the fit within a few passes", () => {
+    fc.assert(
+      fc.property(
+        bars.chain((bar) => fc.tuple(fc.constant(bar), widthFor(bar))),
+        fc.integer({ min: 1, max: 9 }),
+        ([bar, width], out) => {
+          const key = fitKey(bar.content);
+          const steps = stepsFor(bar.content);
+          let record: ReturnType<typeof fitStep> | null = null;
+          for (let pass = 0; ; pass++) {
+            const m = measure(bar, shapeOf(bar.content, key, record), width);
+            const next = fitStep(record, key, { ...m, overflow: Math.max(0, m.overflow) + out }, steps, nameSteps(bar.content));
+            if (sameRecord(next, record)) break;
+            record = next;
+            assert.ok(pass <= steps.length + 3, `still at it after ${pass} passes with ${steps.length} steps`);
+          }
+        },
+      ),
+      { numRuns: 2000 },
+    );
+  });
+
   test("the bar takes the fewest steps that fit, in order, and keeps Search from 900 px up", () => {
     fc.assert(
       fc.property(
@@ -729,14 +752,16 @@ describe("the top bar's give-way (topBarFit)", () => {
     assert.equal(settle({ content: { ...rest, phase: true }, words, fight: false }, 732, null).shape.clock, false);
   });
 
-  test("a pixel's rounding left over cuts the name again, at the same width", () => {
+  test("a pixel's rounding left over cuts the name once more at the same width, and a name still too long then leaves", () => {
     const c: BarContent = { phone: false, roomy: false, role: "dm", search: false, nowPlaying: false, clock: false, blackout: false, fullscreen: false, phase: false, find: false, view: false, fit: false, volume: false, floor: false, strip: "bar", faces: 0, timerOver: false, yourTurn: false, words: [] };
     const key = fitKey(c);
     const capped: FitRecord = { key, width: 500, taken: 4, nameCap: 90 };
     assert.deepEqual(stepsFor(c), ["turnArrow", "tightGaps", "dmDot", "turnName", "redoFold"]);
     const again = fitStep(capped, key, { width: 500, overflow: 1, name: 90.4 }, stepsFor(c), nameSteps(c));
-    assert.deepEqual(again, { key, width: 500, taken: 4, nameCap: 89 });
+    assert.deepEqual(again, { key, width: 500, taken: 4, nameCap: 89, capAgain: true });
     assert.equal(sameRecord(again, capped), false, "a new cap alone is a change");
+    assert.equal(fitStep(again, key, { width: 500, overflow: 1, name: 89 }, stepsFor(c), nameSteps(c)).nameCap, 0);
+    assert.equal(fitStep(again, key, { width: 490, overflow: 10, name: 89 }, stepsFor(c), nameSteps(c)).nameCap, 79, "a narrower row cuts it anew");
   });
 
   /** A roomy DM's bar in a fight, as a laptop at 200% draws it. */

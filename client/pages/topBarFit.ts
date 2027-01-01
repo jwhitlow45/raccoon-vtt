@@ -331,9 +331,9 @@ export function stepsFor(c: BarContent): BarStep[] {
  * The steps a bar has taken for its content: how many of stepsFor's, and
  * the row's width when last measured, in layout px. `nameCap` is the turn
  * chip's name's measured cap once step 11 is taken, 0 once the name has
- * left.
+ * left. `capAgain`: the cap was measured a second time at this width.
  */
-export type FitRecord = { key: string; width: number; taken: number; nameCap: number | null; chipDot?: boolean };
+export type FitRecord = { key: string; width: number; taken: number; nameCap: number | null; chipDot?: boolean; capAgain?: boolean };
 
 /**
  * The row as measured, in layout px: its own width (clientWidth), what its
@@ -381,7 +381,10 @@ export function fitStep(record: FitRecord | null, key: string, m: FitMeasure, st
     // Measured with steps a wider row may not need: draw the first shape and measure again.
     return drawn.taken > 0 ? fresh : giveWay(fresh, m, steps, names);
   }
-  return giveWay(m.width < drawn.width ? { ...drawn, width: m.width } : drawn, m, steps, names);
+  if (m.width === drawn.width) return giveWay(drawn, m, steps, names);
+  // A narrower row cuts the name anew, as often as it narrows.
+  const { capAgain: _tried, ...kept } = drawn;
+  return giveWay({ ...kept, width: m.width }, m, steps, names);
 }
 
 /** Once no step is left for the player's own name and it still is a sliver, the chip draws as its dot (LP33-B-CHIP-1). */
@@ -396,8 +399,10 @@ function giveWay(r: FitRecord, m: FitMeasure, steps: readonly BarStep[], names: 
   }
   // What gives way makes room the chip's name may use, so the dot is judged again after it: a fresh page takes the steps before the dot.
   const { chipDot: _judged, ...rest } = r;
-  // The name gives way by what the row lacks, and again where a pixel's rounding left the row short, until it fits or leaves.
-  if (steps[r.taken - 1] === "turnName" && r.nameCap !== null && r.nameCap > 0) return { ...rest, nameCap: nameCapFor(m) };
+  // The name gives way by what the row lacks, and once more where a pixel's rounding left the row short. A row still short
+  // then lacks room the name cannot give, as when something sticks out past the last button, so the name leaves: cut a
+  // pixel at a time, each cut a new render, a long name took the whole page down at React's limit of 50 (LP122B-BAR-1).
+  if (steps[r.taken - 1] === "turnName" && r.nameCap !== null && r.nameCap > 0) return { ...rest, nameCap: r.capAgain ? 0 : nameCapFor(m), capAgain: true };
   const step = steps[r.taken];
   if (step === undefined) return dotForSliver(r, m);
   return { ...rest, taken: r.taken + 1, nameCap: step === "turnName" ? nameCapFor(m) : r.nameCap };

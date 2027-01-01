@@ -673,10 +673,10 @@ export function Stacked(props: { icon: ReactNode; text: string; cut?: boolean })
 /** A line as tall as its letters would cut the tail of a "p" where it hides what passes its box, so the box takes that room below and gives it back. */
 const CUT_NAME: CSSProperties = { maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", paddingBottom: theme.space(0.5), marginBottom: -theme.space(0.5) };
 
-/** Where a count stands on a button: past its corner, or over its icon's top right corner, where even "9+" stays inside a 44 px square. */
+/** Where a count stands on a button: past its corner, or over its icon's top right corner, held by its right edge so that "9+", the widest, grows over the icon and never past the 44 px square: a pixel past it is a top bar that never fits. */
 const BADGE_CORNER = {
   button: { position: "absolute", top: -6, right: -4 },
-  icon: { position: "absolute", top: 3, left: 22 },
+  icon: { position: "absolute", top: 3, right: 4 },
 } as const satisfies Record<string, CSSProperties>;
 
 /**
