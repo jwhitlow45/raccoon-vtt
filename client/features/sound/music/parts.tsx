@@ -6,7 +6,7 @@ import { VISUALLY_HIDDEN } from "../../../lib/a11y.ts";
 import { theme } from "../../../lib/theme.ts";
 import { FADES, type Fade, type SoundId } from "#shared/sound.ts";
 import { dragAt, makeRoom, pastSlop } from "./dragOrder.ts";
-import { CROSSFADE, crossfadeName, FADE_WORDS, HANDLE_HELP, moreName, SORT_TRACKS, SORT_WORDS, sortName, type Sort } from "./words.ts";
+import { CROSSFADE, crossfadeName, FADE_WORDS, HANDLE_HELP, moreName, movedLine, SORT_TRACKS, SORT_WORDS, sortName, type Sort } from "./words.ts";
 
 /**
  * The small shared parts of Library, Up next and the playlist maker
@@ -250,6 +250,43 @@ export function Handle(props: { label: string; helpId: string; lifted: boolean; 
       <Grip />
     </button>
   );
+}
+
+/** The keys a handle takes, which never scroll the list under it. */
+const HANDLE_KEYS = new Set(["ArrowUp", "ArrowDown", "Home", "End"]);
+
+/**
+ * The keys of an order's handles. `move` moves the row for a key and says
+ * the track's name and where it stands now, which `status` then reads out,
+ * or null where the key moves nothing. Focus stays on the handle, which may
+ * then stand in another list.
+ */
+export function useHandleKeys(move: (id: SoundId, key: string) => { name: string; place: { place: number; of: number } | null } | null) {
+  const buttons = useRef(new Map<SoundId, HTMLButtonElement>());
+  const focusAfter = useRef<SoundId | null>(null);
+  const [status, setStatus] = useState("");
+  useLayoutEffect(() => {
+    const id = focusAfter.current;
+    if (id === null) return;
+    focusAfter.current = null;
+    const el = buttons.current.get(id);
+    if (el && el.ownerDocument.activeElement !== el) el.focus();
+  });
+  const handle = (id: SoundId) => ({
+    buttonRef: (el: HTMLButtonElement | null) => {
+      if (el) buttons.current.set(id, el);
+      else buttons.current.delete(id);
+    },
+    onKeyDown: (e: KeyboardEvent<HTMLButtonElement>) => {
+      if (!HANDLE_KEYS.has(e.key)) return;
+      e.preventDefault();
+      const moved = move(id, e.key);
+      if (!moved) return;
+      focusAfter.current = id;
+      if (moved.place) setStatus(movedLine(moved.name, moved.place.place, moved.place.of));
+    },
+  });
+  return { status, handle };
 }
 
 /** The help every handle in a list is described by, once: hidden, so it adds no line to the rows, and still read through its reference. */

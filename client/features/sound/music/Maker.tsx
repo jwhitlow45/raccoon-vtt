@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { DeletePart } from "../../../components/DeletePart.tsx";
 import { DiscardQuestion } from "../../../components/Dialog.tsx";
 import { aboutOf, Act, ActionRow, Add, AskRow, ChooseOne, Leave, Line, Main, Parts, SwitchView, Together, TurnOnInBar, Type, TypeAlone } from "../../../components/kinds/index.ts";
@@ -25,8 +25,8 @@ import { keyMovedInList, movedInList } from "./dragOrder.ts";
 import { matches } from "./Library.tsx";
 import { changedFields, draftDirty, savedFields } from "./makerDraft.ts";
 import { draftOf, type MakerDraft, type MakerState, type MakerTab } from "./open.ts";
-import { dragRowStyle, Handle, HandleHelp, MoveStatus, useRowDrag } from "./parts.tsx";
-import { HANDLE_KEYS, OrderedList, OrderRow, TrackLine } from "./UpNext.tsx";
+import { dragRowStyle, Handle, HandleHelp, MoveStatus, useHandleKeys, useRowDrag } from "./parts.tsx";
+import { OrderedList, OrderRow, TrackLine } from "./UpNext.tsx";
 import {
   ADD_TRACKS,
   ADDED,
@@ -40,7 +40,6 @@ import {
   handleName,
   MAKER_EMPTY_NARROW,
   MAKER_EMPTY_WIDE,
-  movedLine,
   MUSIC_TO_ADD,
   NAME,
   NAME_PLACEHOLDER,
@@ -406,9 +405,6 @@ function MakerOrder(props: { playlist: string; underClose: boolean; ids: readonl
   // A track that goes brings up the next one's cross.
   const guard = usePressGuard(props.ids);
   const { list, going } = useGoneFocus<HTMLDivElement>(props.ids, '[data-kind="leaveIcon"]', '[role="tab"], [data-kind="add"]');
-  const handles = useRef(new Map<SoundId, HTMLButtonElement>());
-  const focusAfter = useRef<SoundId | null>(null);
-  const [status, setStatus] = useState("");
   const drag = useRowDrag({
     ids: props.ids,
     lists: props.ids.map(() => 0),
@@ -418,22 +414,12 @@ function MakerOrder(props: { playlist: string; underClose: boolean; ids: readonl
       if (next) props.onChange(next);
     },
   });
-  useLayoutEffect(() => {
-    const id = focusAfter.current;
-    if (id === null) return;
-    focusAfter.current = null;
-    const el = handles.current.get(id);
-    if (el && el.ownerDocument.activeElement !== el) el.focus();
-  });
-  const onKey = (id: SoundId) => (e: KeyboardEvent<HTMLButtonElement>) => {
-    if (!HANDLE_KEYS.has(e.key)) return;
-    e.preventDefault();
-    const next = keyMovedInList(props.ids, id, e.key);
-    if (!next) return;
+  const keys = useHandleKeys((id, key) => {
+    const next = keyMovedInList(props.ids, id, key);
+    if (!next) return null;
     props.onChange(next);
-    focusAfter.current = id;
-    setStatus(movedLine(nameOf(props.sounds[id]), next.indexOf(id) + 1, next.length));
-  };
+    return { place: { place: next.indexOf(id) + 1, of: next.length }, name: nameOf(props.sounds[id]) };
+  });
   return (
     <div ref={list} {...guard}>
       <HandleHelp id={helpId} />
@@ -447,11 +433,7 @@ function MakerOrder(props: { playlist: string; underClose: boolean; ids: readonl
                 label={handleName(name, i + 1, props.ids.length)}
                 helpId={helpId}
                 lifted={lifted}
-                buttonRef={(el) => {
-                  if (el) handles.current.set(id, el);
-                  else handles.current.delete(id);
-                }}
-                onKeyDown={onKey(id)}
+                {...keys.handle(id)}
                 events={drag.handle(id)}
               />
               <TrackLine name={name} ms={props.sounds[id]?.ms ?? 0} />
@@ -470,7 +452,7 @@ function MakerOrder(props: { playlist: string; underClose: boolean; ids: readonl
           );
         })}
       </OrderedList>
-      <MoveStatus text={status} />
+      <MoveStatus text={keys.status} />
     </div>
   );
 }

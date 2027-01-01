@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { useId, type CSSProperties, type ReactNode } from "react";
 import type { MenuAct } from "../../../components/Menu.tsx";
 import { ListHead } from "../../../components/ListHead.tsx";
 import { Help } from "../../../components/Panel.tsx";
@@ -11,11 +11,8 @@ import { nameOf, playlistsOf, serverNow, soundsOf, totalMs, type Sounds } from "
 import { lengthText } from "../panel/words.ts";
 import { dragKey, keyMove, movable, moveTo, placeOf, queueLists, type QueueLists } from "./dragOrder.ts";
 import { useJumps } from "./jumps.ts";
-import { dragRowStyle, Handle, HandleHelp, MoreMenu, MoveStatus, useRowDrag } from "./parts.tsx";
-import { againLine, handleName, movedLine, MUSIC_ENDS, NOTHING_AFTER, PLAY_NEXT, PLAY_NOW, PLAYED, REMOVE_FROM_QUEUE, REPEAT_ONE_LINE, UP_NEXT } from "./words.ts";
-
-/** The keys a handle takes, which never scroll the list under it. */
-export const HANDLE_KEYS = new Set(["ArrowUp", "ArrowDown", "Home", "End"]);
+import { dragRowStyle, Handle, HandleHelp, MoreMenu, MoveStatus, useHandleKeys, useRowDrag } from "./parts.tsx";
+import { againLine, handleName, MUSIC_ENDS, NOTHING_AFTER, PLAY_NEXT, PLAY_NOW, PLAYED, REMOVE_FROM_QUEUE, REPEAT_ONE_LINE, UP_NEXT } from "./words.ts";
 
 /**
  * Up next (docs/design/design-v1-music-player.md 4.3): the order after the
@@ -41,9 +38,6 @@ export function UpNext() {
   const lists = queueLists(music, sounds, t);
   const helpId = useId();
   const againId = useId();
-  const [status, setStatus] = useState("");
-  const handles = useRef(new Map<SoundId, HTMLButtonElement>());
-  const focusAfter = useRef<SoundId | null>(null);
 
   const rows = lists ? movable(lists) : [];
   const edit = (from: QueueLists, e: QueueEdit) => send(actions, { t: "music.queue", from: from.run, edit: e });
@@ -57,29 +51,17 @@ export function UpNext() {
     },
   });
 
-  // A key's move keeps focus on its handle, which may now stand in the other list.
-  useLayoutEffect(() => {
-    const id = focusAfter.current;
-    if (id === null) return;
-    focusAfter.current = null;
-    const el = handles.current.get(id);
-    if (el && el.ownerDocument.activeElement !== el) el.focus();
-  });
-
-  if (!lists) return null;
-  const onKey = (id: SoundId) => (e: KeyboardEvent<HTMLButtonElement>) => {
-    if (!HANDLE_KEYS.has(e.key)) return;
-    e.preventDefault();
-    const move = keyMove(lists, id, e.key);
-    if (!move) return;
+  const keys = useHandleKeys((id, key) => {
+    const move = lists ? keyMove(lists, id, key) : null;
+    if (!lists || !move) return null;
     edit(lists, move);
-    focusAfter.current = id;
     // The store predicts the op at once, so the row's new place is already the room's view.
     const view = store.getState().view;
     const after = queueLists(view?.playing?.music ?? null, soundsOf(view), serverNow({ serverOffset }));
-    const place = after ? placeOf(after, id) : null;
-    if (place) setStatus(movedLine(nameOf(sounds[id]), place.place, place.of));
-  };
+    return { place: after ? placeOf(after, id) : null, name: nameOf(sounds[id]) };
+  });
+
+  if (!lists) return null;
   const items = (id: SoundId): MenuAct[] => [
     { id: "now", title: PLAY_NOW, kind: "action" },
     { id: "next", title: PLAY_NEXT, kind: "action", disabled: lists.ahead[0] === id },
@@ -101,11 +83,7 @@ export function UpNext() {
             label={handleName(name, place.place, place.of)}
             helpId={helpId}
             lifted={lifted}
-            buttonRef={(el) => {
-              if (el) handles.current.set(id, el);
-              else handles.current.delete(id);
-            }}
-            onKeyDown={onKey(id)}
+            {...keys.handle(id)}
             events={drag.handle(id)}
           />
         ) : null}
@@ -141,7 +119,7 @@ export function UpNext() {
           ) : null}
         </>
       ) : null}
-      <MoveStatus text={status} />
+      <MoveStatus text={keys.status} />
     </div>
   );
 }
