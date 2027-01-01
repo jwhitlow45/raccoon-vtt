@@ -383,7 +383,16 @@ Decided:
 - **D-261231-908** What counts is what lights the chip, a weapon's wider range included. Rejected: a 20 alone, which would leave such a hit to the guessing of today.
 - **D-261231-909** The room judges no turn. Rejected: ending a 20 by the turn it was made in, which for a hidden turn would have to be told to the player.
 
-**Tests.** shared/criticals.test.ts has each case above. criticals.random.test.ts plays 2,400 random rooms in pairs: where a player reads and sends the same in both, they are told the same after every step, and a damage roll naming any line of the room hears the same. The room's actor, a restart, an export and an import are in oneRoll.twin.test.ts and oneRoll.itest.ts.
+**As built, the page** (`client/features/dice/rowCritical.ts`). A row's 20s are the attacks in the confirmed log that this person rolled for the row's creature under its name, and those this page sent. The page keeps three things: an attack or a damage on its way, what the chip was tapped for, and its own turn rule. Two weapons with one name show a 20 on the page that rolled it alone. That page's damage names it too.
+
+- **The open case, an attack in a hidden creature's turn:** the page that made it ends the 20 at once, the person's other pages and that page after a reload show it until a damage or an attack of a turn they can see, and the first damage that names it is the only one the room takes.
+- **D-261231-985** Where no damage spent a 20, a page that did not roll it shows it only in the fight that goes on, or from a minute before the page opened. Rejected: every such 20 in the log, which would light one of last week.
+- **D-261231-986** A 20 let go by a tap is named by that page's next plain damage, so it is over on every page. Rejected: naming none, where a reload lights a 20 the person had turned down.
+- **D-261231-987** A 20 that has left the log stays lit on the page that rolled it, and its damage goes as one pressed by hand. That page keeps that another page's damage spent it, once it has drawn the row with that damage in the log. Rejected: ending every 20 there, where the log says nothing of its damage.
+- **D-261231-988** A damage refused for another reason, such as too many rolls at once, gives the 20 or the press by hand back. Rejected: today's loss of both.
+- **D-261231-989** A refused damage that named an attack has no Again on the newest line. Rejected: keeping it, since Again names no attack and would roll the critical damage that the room had just refused.
+
+**Tests.** On the page, rowCritical.test.ts has several pages on one log, criticalTap.test.ts the row's own buttons, and the browser step crit-2 in e2e/dice.e2e.ts two pages of one player. shared/criticals.test.ts has each case above. criticals.random.test.ts plays 2,400 random rooms in pairs: where a player reads and sends the same in both, they are told the same after every step, and a damage roll naming any line of the room hears the same. The room's actor, a restart, an export and an import are in oneRoll.twin.test.ts and oneRoll.itest.ts.
 
 ## Appendix A. Every op a page sends
 
