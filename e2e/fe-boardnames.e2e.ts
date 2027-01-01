@@ -61,7 +61,8 @@ async function wordsOn(page: Page): Promise<Words[]> {
   await page.waitForTimeout(150);
   return page.evaluate(() => {
     type Node = { getClassName(): string; getClientRect(o?: object): { x: number; y: number; width: number; height: number }; getAbsoluteOpacity(): number; getAttr(n: string): unknown; children?: Node[]; getStage(): { container(): { getBoundingClientRect(): { left: number; top: number } } } };
-    const stage = (globalThis as unknown as { Konva: { stages: (Node & { find(f: (n: Node) => boolean): Node[] })[] } }).Konva.stages[0]!;
+    // The stage of the view that shows: the isometric board has two of its own.
+    const stage = (globalThis as unknown as { Konva: { stages: (Node & { find(f: (n: Node) => boolean): Node[]; width(): number; visible(): boolean; listening(): boolean })[] } }).Konva.stages.find((s) => s.width() > 0 && s.visible() && s.listening())!;
     const at = stage.getStage().container().getBoundingClientRect();
     // A token's initials share the names' weight, and sit in the middle of their box.
     const isName = (n: Node) => n.getClassName() === "Text" && n.getAttr("fontStyle") === "600" && n.getAttr("verticalAlign") !== "middle";
@@ -1477,6 +1478,92 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
     assert.ok(moved, "it still has its name");
     assert.ok(moved.box.bottom <= (await cellRect(dm, foot)).top + 1, "over the token, since the toolbar is under it");
     await shots.take(dm, "boardnames-toolbar-200");
+  });
+
+  test("mt-1. in Isometric no name lies under a bar once the map rests, the picked token's plate and a phone at 130% too", async () => {
+    try {
+      for (const view of [LAPTOP, { width: 320, height: 568, scale: 1.3 }]) {
+        await viewChoice(dm, null);
+        await open(dm, scenes.crowd, view);
+        await viewChoice(dm, "isometric");
+        await shownCamera(dm);
+        const size = `${view.width} x ${view.height} at ${view.scale * 100}%`;
+        /** Every word that shows, and whether the bars leave it whole. A body under a bar keeps its name there, where nobody looks for it. */
+        const check = async (what: string) => {
+          const clear = await clearOf(dm);
+          const shown = (await wordsOn(dm)).filter((w) => meets(w.box, clear, 0));
+          for (const w of shown) assert.ok(within(w.box, clear, 1), `${size}, ${what}: "${w.text}" lies under a bar: ${JSON.stringify({ box: w.box, clear })}`);
+          return shown.length;
+        };
+        const drag = async (dy: number) => {
+          const clear = await clearOf(dm);
+          const at = { x: clear.left + 8, y: (clear.top + clear.bottom) / 2 - dy / 2 };
+          await dm.mouse.move(at.x, at.y);
+          await dm.mouse.down({ button: "middle" });
+          await dm.mouse.move(at.x, at.y + dy, { steps: 8 });
+          await dm.mouse.up({ button: "middle" });
+          await shownCamera(dm);
+        };
+        // Close enough that the map goes past the bars either way.
+        if (view === LAPTOP) for (let i = 0; i < 3; i++) await dm.keyboard.press("+");
+        // The Lone Scout picked, so that its plate is among the words.
+        const [cam, map] = [await shownCamera(dm), await mapCanvasBox(dm, { visible: true })];
+        const feet = toView(isometric(0), { x: lone.x + 0.5, y: lone.y + 0.5 });
+        await dm.mouse.click(map.x + cam.x + feet.x * cam.scale, map.y + cam.y + feet.y * cam.scale);
+        await dm.mouse.move(5, 300);
+        await waitFor("the picked plate", async () => ((await wordsOn(dm)).some((w) => w.plate) ? true : null));
+        let named = await check("as it opens");
+        // The plate hangs under its token and the Wolf's name stands over it, so the one meets the toolbar and the other the top bar.
+        for (const [way, edge, whose] of [[1, "toolbar", lone.name], [-1, "top bar", "Wolf"]] as const) {
+          const clear = await clearOf(dm);
+          const word = async () => (await wordsOn(dm)).find((w) => w.text.startsWith(whose))?.box;
+          const was = await word();
+          assert.ok(was, `${size}: ${whose}'s words`);
+          // Its own edge to the bar's, and then half of a name's height at a time.
+          const dy = way > 0 ? clear.bottom - was.bottom : clear.top - was.top;
+          await drag(dy);
+          for (let n = 1; n <= 5; n++) {
+            await drag(way * 9);
+            named += await check(`${n * 9} px past the ${edge}`);
+            if (n !== 2) continue;
+            const now = await word();
+            assert.ok(!now || Math.abs(now.top - was.top - dy - way * 18) > 15, `${size}: ${whose}'s words leave the side the ${edge} covers`);
+            await shots.take(dm, `mt-1-iso-names-${view.width}-${way > 0 ? "foot" : "head"}`);
+          }
+          await drag(-dy - way * 45);
+        }
+        assert.ok(named > 20, `${size}: names were there to judge, ${named}`);
+        await dm.keyboard.press("Escape");
+      }
+    } finally {
+      await viewChoice(dm, null);
+    }
+  });
+
+  test("mt-2. a fitted map keeps its place on a floor of another size as a tool's options and a panel open", async () => {
+    const [hall, cellar, yard] = [uuidv7(), uuidv7(), uuidv7()];
+    await ops.send({ t: "scene.create", scene: { id: hall, name: "The mill", bounds: { w: 30, h: 20 }, fogEnabled: false } });
+    await ops.send({ t: "scene.create", scene: { id: cellar, name: "The mill", bounds: { w: 30, h: 20 } }, floor: { beside: hall, side: "above", besideName: "Mill floor", name: "Hayloft" } });
+    await ops.send({ t: "scene.create", scene: { id: yard, name: "The mill", bounds: { w: 30, h: 20 } }, floor: { beside: cellar, side: "above", besideName: "Hayloft", name: "Treetops" } });
+    await ops.send({ t: "scene.update", sceneId: cellar, patch: { bounds: { w: 12, h: 10 } } });
+    await ops.send({ t: "scene.update", sceneId: yard, patch: { bounds: { w: 50, h: 44 } } });
+    for (const view of [LAPTOP, { ...PHONE, scale: 1.3 }]) {
+      await open(dm, hall, view);
+      await showsFloor(dm, "Mill floor");
+      await dm.getByRole("button", { name: "Fit the map to the screen", exact: true }).click();
+      for (const floor of ["Hayloft", "Treetops"]) {
+        const fitted = await restingCamera(dm);
+        await dm.keyboard.press("]");
+        await showsFloor(dm, floor);
+        assert.deepEqual(await restingCamera(dm), fitted, `${floor}: the switch keeps the camera`);
+        await pickTool(dm, "Draw");
+        const drawn = await restingCamera(dm);
+        near(drawn.scale, fitted.scale, 0.15 * fitted.scale, `${view.width} px, ${floor}: a tool's options, the zoom`);
+        await pickTool(dm, "Select");
+        await restingCamera(dm);
+      }
+      await shots.take(dm, `mt-2-floor-fit-${view.width}`);
+    }
   });
 
   test("13. nothing went wrong in either browser", () => assertNoConsoleErrors());
