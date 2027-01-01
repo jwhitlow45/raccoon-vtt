@@ -184,7 +184,10 @@ function MonsterDetail(props: {
   const ui = useRoomUi();
   const scope = useRoomScope();
   const actions = useRoomActions();
-  const [count, setCount] = useState(1);
+  const [savedCount, setCount] = useState(1);
+  /** As typed, for the same reason as the HP below. A tap on an iPhone leaves the field its focus, so the number there is the one Place must take. */
+  const [pendingCount, setPendingCount] = useState<number | null>();
+  const count = pendingCount ?? savedCount;
   const [savedHp, setSavedHp] = useState<number | null>(null);
   /** The number standing in the field and not yet taken. Place counts it as it is typed: a DM who sees the number there and Place still off would look for what else is missing. */
   const [pendingHp, setPendingHp] = useState<number | null>();
@@ -193,8 +196,7 @@ function MonsterDetail(props: {
   const [hidden, setHidden] = useState(false);
   const [inLair, setInLair] = useState(false);
   // Only Place sends the choices, so a sheet's swipe springs back once any changed (docs/design/design-v1-sheet-swipe.md 4.5), and every other way out asks.
-  const [pendingCount, setPendingCount] = useState<number | null>();
-  const choices = { count: pendingCount ?? count, typedHp, useTyped, hidden, inLair };
+  const choices = { count, typedHp, useTyped, hidden, inLair };
   const { changed, restart } = useChangedSince(choices);
   const leaving = useLeaveAsk({ unsaved: changed, about: aboutOf(listed.key, choices), leave: props.onBack });
   // Null for a block with no lair, which offers no box (factory.ts lairHelp).
@@ -242,7 +244,7 @@ function MonsterDetail(props: {
             }}
           >
             <FieldRow label="How many" fixed>
-              <Step label="How many" value={count} min={1} max={20} onChange={setCount} onPending={setPendingCount} />
+              <Step label="How many" value={savedCount} min={1} max={20} onChange={setCount} onPending={setPendingCount} />
             </FieldRow>
             <TickBox checked={!useTyped} onChange={(avg) => setUseTyped(!avg)} label={averageHpLabel(m.hp)} />
             {useTyped ? (
