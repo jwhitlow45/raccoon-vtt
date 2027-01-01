@@ -384,7 +384,7 @@ The More toggle and its store flag (`areas/store.ts:34`) go: its row is the tool
 | Share preview | Words with a small switch | 4 | ⋯ |
 | Cancel | Button, compact: a cross | Cancel | |
 | Place | Primary | Finish | |
-| More area options: Rotation snap, Aim up or down, Width, Height, Point on, Cube reaches, Elevation, Includes caster (or "Includes Goblin"), Moves with token, Caster (pick toggle), No caster, Reminders (Enters, Starts turn, Ends turn, Once a turn), Color, DM only | Today's controls, in today's order and conditions (`AreaOptions.tsx:292-352`) | ⋯ | |
+| More area options: Rotation snap, Aim up or down, Width, Height, Point on, Cube reaches, Elevation, Includes caster (or "Includes Goblin"), Moves with token, Caster (pick toggle), No caster, Reminders (Enters, Starts its turn in it, Ends its turn in it, Once a turn), Color, DM only | Today's controls, in today's order and conditions (`AreaOptions.tsx:292-352`) | ⋯ | |
 
 **A placed area picked.** Line: today's reading.
 
