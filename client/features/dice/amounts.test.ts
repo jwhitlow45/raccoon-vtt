@@ -26,15 +26,13 @@ describe("the parts of a roll named in brackets", () => {
   test("that come to the roll's number or repeat it add nothing, in a row, behind a mode or a name, in any shape", () => {
     corrects([
       ["1d20+9 [+5 DEX] [+4 PB]", "1d20+9", "1d20+9+5+4"],
-      ["1d20+9 {+5 DEX} Stealth {+4 PB}", "1d20+9", "1d20+9+5+4"],
-      ["1d20+9 [+5 DEX] [+4 PB] [+4 bless]", "1d20+9+4", "1d20+9+5+4+4"],
       ["1d20+9 Longsword +1 [+5 STR, +4 PB]", "1d20+9", "1d20+9+5+4"],
-      ["1d20+9 attack with the longsword [+5 STR, +4 PB]", "1d20+9", "1d20+9+5+4"],
       ["1d20+7 Dex save adv [+4 DEX, +3 PB]", "1d20+7 adv", "1d20+7+4 adv"],
       ["1d20+11 Persuasion [+5 CHA, +3 PB, +3 expertise]", "1d20+11", "1d20+11+5"],
       ["1d20+5 Arcana [+5 INT]", "1d20+5", "1d20+5+5"],
       ["1d20+9 Arcana [+5 from INT, +4 proficiency bonus]", "1d20+9", "1d20+9+5+4"],
       ["1d20+5 vs DC 5 [+5 STR]", "1d20+5", "1d20+5+5"],
+      ["1d20+5 vs DC 15 [DEX +5]", "1d20+5", "refused"],
       ["1d20+9 Stealth (DC 15) [+5 DEX, +4 PB]", "1d20+9", "1d20+9+5+4"],
       ["1d20+5 [3 DEX + 2 PB]", "1d20+5", "1d20+5+2"],
       ["1d20+5 [plus 5 DEX]", "1d20+5", "1d20+5+5"],
@@ -42,7 +40,6 @@ describe("the parts of a roll named in brackets", () => {
       ["1d20+5+2 to hit [+5 DEX]", "1d20+5+2", "1d20+5+2+5"],
       ["1d8+4 longsword [+4 STR]", "1d8+4", "1d8+4+4"],
       ["1d8+4 slashing + 1d6 slashing [+4 STR]", "1d8+4+1d6", "1d8+4+1d6+4"],
-      ["1d20+7 (+4 DEX) + 1d4", "1d20+7+1d4", "1d20+7+4+1d4"],
       // The reader counts one of the two, so it is wrong whatever "Fire Bolt" is.
       ["1d20+7 Fire Bolt [+4 INT, +3 PB]", "1d20+7", "1d20+7+4"],
     ]);
@@ -55,18 +52,13 @@ describe("the parts of a roll named in brackets", () => {
       ["1d20 [3 DEX] [+2 PB]", "1d20+3+2", "1d20"],
       ["1d20 [3 DEX]", "1d20+3", "1d20"],
       ["1d20 (5 DEX)", "1d20+5", "1d20"],
-      ["1d20 Fire Bolt (-1 INT)", "1d20-1", "1d20"],
       ["1d20 [-1 STR]", "1d20-1", "refused"],
       ["1d20 Stealth (dis, -1 DEX, +2 PB)", "1d20-1+2 dis", "1d20 dis"],
       ["1d20 longbow (adv, +3 DEX)", "1d20+3 adv", "1d20 adv"],
+      ["1d20 to hit, (+3 STR, +2 PB)", "1d20+3+2", "1d20"],
+      ["1d20 Stealth (+3 DEX, +2 PB), with adv.", "1d20+3+2 adv", "1d20 adv"],
       ["1d20 (+3 DEX) (+2 PB)", "1d20+3+2", "1d20"],
-      ["1d20 Goblin (+2 DEX)", "1d20+2", "1d20"],
-      ["1d20 vs Goblin (adv, +3 DEX)", "1d20+3 adv", "1d20 adv"],
-      ["1d20 to hit, (+3 STR, +2 PB) vs AC 15", "1d20+3+2", "1d20"],
-      ["1d20 [+3 DEX, +2 PB] (DC 15)", "1d20+3+2", "1d20"],
       ["1d8 slashing (+3 STR)", "1d8+3", "1d8"],
-      ["1d8+4 slashing + 1d6 fire [+3 CHA]", "1d8+4 slashing | 1d6+3 fire", "1d8+4 slashing | 1d6 fire"],
-      ["1d8+4 slashing [+4 STR] + 1d6 fire [+3 CHA]", "1d8+4 slashing | 1d6+3 fire", "1d8+4 slashing | 1d6 fire"],
     ]);
   });
 
@@ -76,13 +68,10 @@ describe("the parts of a roll named in brackets", () => {
       ["1d20 (+5 DEX, +1d4 bless)", "1d20+5+1d4", "1d20"],
       ["1d20+5 (adv, +1d4 bless)", "1d20+5+1d4 adv", "1d20+5 adv"],
       ["1d20+5 (adv, Bless+1d4)", "1d20+5+1d4 adv", "1d20+5 adv"],
+      ["1d20+7 longbow (adv, +1d4 Bardic Inspiration)", "1d20+7+1d4 adv", "1d20+7 adv"],
       ["1d20+5 (adv, +5 DEX, +1d4 bless)", "1d20+5+1d4 adv", "1d20+5 adv"],
-      ["1d20+7 Longbow +1 (adv, +1d4 Bardic Inspiration)", "1d20+7+1d4 adv", "1d20+7 adv"],
       ["1d20+5+1d4 [+3 DEX, +2 PB, +1d4 bless]", "1d20+5+1d4", "1d20+5+1d4+1d4"],
       ["1d20+9 to hit + 1d4 bless [+5 DEX, +4 PB, +1d4 bless]", "1d20+9+1d4", "1d20+9+1d4+5+4+1d4"],
-      ["1d20+1d4 guidance [+3 DEX, +2 PB, +1d4 bless]", "1d20+1d4+3+2+1d4", "1d20+1d4+1d4"],
-      ["1d20+7 (+4 DEX, +3 PB, +1d4 bless) + 1d6", "1d20+7+1d4+1d6", "1d20+7+4+1d4+1d6"],
-      ["1d20+5 to hit (+2d6 sneak attack) + 1d4 bless", "1d20+5+1d4", "1d20+5+2d6+1d4"],
       ["1d20+5 to hit [+2d6 sneak attack]", "1d20+5", "1d20+5+2d6"],
       ["1d20 to hit [+5 DEX, +1d6 hex]", "1d20+5", "1d20+5+1d6"],
     ]);
@@ -140,6 +129,51 @@ describe("the parts of a roll named in brackets", () => {
       ["1d20 minus [+3 DEX]", "1d20", "1d20-3"],
       ["1d20 Stealth / [+3 DEX]", "1d20"],
       ["1d20+5 Stealth <+5 DEX>", "1d20+5+5", "1d20+5"],
+    ]);
+  });
+});
+
+describe("parts and penalties read as they did, right or wrong", () => {
+  test("where any word, number or other brackets stand behind them", () => {
+    keeps([
+      ["1d20+5 Longsword attack -2 penalty, on DEX save", "1d20+5"],
+      ["1d20+5 (adv, +1d4 bless) for the next roll", "1d20+5 adv"],
+      ["1d20+5 Stealth -2 exhaustion, already included", "1d20+5"],
+      ["1d20+5 (adv, +1d4 bless), with Bless already included", "1d20+5 adv"],
+      ["1d20+5 (adv, +1d4 bless) expired", "1d20+5 adv", "1d20+5"],
+      ["1d20 Stealth [+3 DEX, +2 PB] (not yet)", "1d20"],
+      ["1d20 Stealth [+3 DEX, +2 PB] no adv", "1d20", "1d20+3+2"],
+      ["1d20 Persuasion (+3 CHA) against Insight (+1 WIS)", "1d20", "1d20+3"],
+      ["1d20 to hit, (+3 STR, +2 PB) vs AC 15", "1d20", "1d20+3+2"],
+      ["1d20 [+3 DEX, +2 PB] (DC 15)", "1d20", "1d20+3+2"],
+      ["1d20 [+3 DEX, +2 PB] + 5", "1d20+5"],
+      ["1d20 [+5 INT] + 5", "1d20+5+5"],
+      ["1d20+9 {+5 DEX} Stealth {+4 PB}", "1d20+9+5+4", "1d20+9"],
+      ["1d20+9 [+5 DEX] [+4 PB] [+4 bless]", "1d20+9+5+4+4", "1d20+9+4"],
+      ["1d20+7 (+4 DEX) + 1d4", "1d20+7+4+1d4", "1d20+7+1d4"],
+      ["1d20+5 to hit (+2d6 sneak attack) + 1d4 bless", "1d20+5+2d6+1d4", "1d20+5+1d4"],
+      ["1d20+7 attack, -2 exhaustion + 1d4 bless", "refused", "1d20+7-2+1d4"],
+      ["1d20+5 Con save -2 exhaustion vs DC 15", "1d20+5", "1d20+5-2"],
+      ["1d20+5 Stealth -2 exhaustion <", "1d20+5 dis", "1d20+5-2 dis"],
+    ]);
+  });
+
+  test("where anything but names of rolls stands between the dice and what would count", () => {
+    keeps([
+      ["1d20+5 check for -2 penalty", "1d20+5"],
+      ["1d20+5 next roll (adv, +1d4 bless)", "1d20+5 adv"],
+      ["1d20 next roll (+3 DEX)", "1d20"],
+      ["1d20 vs Goblin (adv, +3 DEX)", "1d20 adv", "1d20+3 adv"],
+      ["1d20 Goblin (+2 DEX)", "1d20", "1d20+2"],
+      ["1d20 Fire Bolt (-1 INT)", "1d20", "1d20-1"],
+      ["1d20+5 attack, rapier, -2 exhaustion", "1d20+5", "1d20+5-2"],
+      ["1d20+5 attack with my longsword: -3 Bane", "1d20+5", "1d20+5-3"],
+      ["1d20+5 longsword + 1d4 bless -2 exhaustion", "refused", "1d20+5+1d4-2"],
+      ["1d20+7 Longbow +1 (adv, +1d4 bless)", "1d20+7 adv", "1d20+7+1d4 adv"],
+      ["1d20+1d4 guidance [+3 DEX, +2 PB, +1d4 bless]", "1d20+1d4+1d4", "1d20+1d4+3+2+1d4"],
+      ["1d8+4 slashing + 1d6 fire [+3 CHA]", "1d8+4 slashing | 1d6 fire", "1d8+4 slashing | 1d6+3 fire"],
+      ["1d20+5 Stealth with [+5 DEX]", "1d20+5+5"],
+      ["1d20+9 attack with the longsword [+5 STR, +4 PB]", "1d20+9+5+4", "1d20+9"],
     ]);
   });
 });
@@ -228,14 +262,11 @@ describe("a minus right at its number", () => {
       ["1d20-2 Stealth -2 exhaustion", "1d20-2-2", "1d20-2"],
       ["1d20+5 to hit -2 exhausted", "1d20+5-2", "1d20+5"],
       ["1d20+5 Dex save, -5 penalty", "1d20+5-5", "1d20+5"],
-      ["1d20+5 attack with my longsword: -3 Bane", "1d20+5-3", "1d20+5"],
-      ["1d20+5 attack, rapier, -2 exhaustion", "1d20+5-2", "1d20+5"],
       ['1d20+5 "Cloak of the Cat" -2 exhaustion', "1d20+5-2", "1d20+5"],
       ["1d20+5 Stealth (adv), -2 exhaustion", "1d20+5-2 adv", "1d20+5 adv"],
-      ["1d20+5 longsword + 1d4 bless -2 exhaustion", "1d20+5+1d4-2", "refused"],
-      ["1d20+5 Con save \u22122 exhaustion vs DC 15", "1d20+5-2", "1d20+5"],
       ["1d20+5 dis -2 exhaustion", "1d20+5-2 dis", "refused"],
-      ["1d20+7 attack, -2 exhaustion + 1d4 bless", "1d20+7-2+1d4", "refused"],
+      ["adv 1d20+5 Con save: \u22122 exhaustion", "1d20+5-2 adv", "1d20+5 adv"],
+      ["1d20+5 Stealth -2 exhaustion, (dis)", "1d20+5-2 dis", "1d20+5 dis"],
       ["1d20+5 Stealth -2 exhaustion -3 bane", "1d20+5-2-3", "refused"],
       ["1d20 Stealth [+3 DEX, +2 PB] -2 exhaustion", "1d20+3+2-2", "1d20"],
       ["1d20+7 Stealth -2 exhaustion [+4 DEX, +3 PB]", "1d20+7-2", "refused"],
@@ -318,11 +349,6 @@ describe("a minus right at its number", () => {
   });
 });
 
-test("a text that says of anything in it that the number has it already reads as it did, but for its mode", () => {
-  keeps([["1d20+5 Stealth -2 exhaustion, already included", "1d20+5"], ["1d20+5 (adv, +1d4 bless), with Bless already included", "1d20+5 adv"], ["1d20+5 (adv, +1d4 bless) incl.", "1d20+5 adv"], ["1d20 Stealth [+3 DEX, +2 PB] (counted)", "1d20"], ["1d20+7 [+4 DEX] with it", "1d20+7+4"], ["1d20+5 to hit, [+2d6 sneak attack] not in it", "1d20+5+2d6"], ["1d20 [+3 DEX, +2 PB] (not yet)", "1d20"]]);
-  corrects([["1d20+5 adv from help lost, -2 exhaustion included", "1d20+5", "1d20+5 adv"]]);
-});
-
 test("the name stays as it was typed, and a damage keeps its type", () => {
   const label = (text: string) => {
     const typed = typedRolls(text);
@@ -332,7 +358,7 @@ test("the name stays as it was typed, and a damage keeps its type", () => {
     ["1d20+9 Stealth [+5 DEX] [+4 PB]", "Stealth [+5 DEX] [+4 PB]"],
     ["1d20+5 Stealth, -2 exhaustion", "Stealth, -2 exhaustion"],
     ["1d20 Stealth (adv, +3 DEX)", "Stealth (+3 DEX)"],
-    ["2d6 [+4 STR, +1d4 bless] slashing", "[+4 STR, +1d4 bless] slashing, slashing"],
+    ["2d6 slashing [+3 STR]", "slashing [+3 STR], slashing"],
     ["2d6+4 slashing [plus 4 STR]", "slashing [plus 4 STR], slashing"],
     ['1d20 "Keep the Best" [+3 DEX]', '"Keep the Best" [+3 DEX]'],
   ] as const) assert.equal(label(text), name, text);

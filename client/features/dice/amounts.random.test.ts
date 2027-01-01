@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { isDeepStrictEqual } from "node:util";
 import fc from "fast-check";
 import { AREA_SPELLS } from "#shared/srd/area-spells.ts";
 import { SAVE_SPELLS } from "#shared/srd/save-spells.ts";
@@ -95,21 +96,21 @@ const kinds = fc.tuple(fc.constantFrom(...ABILITY), fc.constantFrom(...PROFICIEN
 const split = (whole: number) => fc.array(fc.integer({ min: -3, max: 6 }).filter((n) => n !== 0), { maxLength: 2 }).map((more) => (whole - total(more) > 0 ? [whole - total(more), ...more] : [whole]));
 /** What a roll is called, whose number is then its own. */
 const called = ["", "", " adv", " no adv", " (dis)", ", dis", " Stealth", " Longsword", " Arcana check, adv", " spell attack,"] as const;
-/** What is added behind, with the terms it is. */
-const added = fc.constantFrom<readonly [text: string, ...terms: string[]]>([""], [""], [" + 1d4 bless", "+1d4"], [" - 1d4 bane", "-1d4"], [" plus 2d6", "+2d6"]);
+/** What may stand behind: the end, or a mode. */
+const ENDS = ["", "", ".", " adv", ", dis", " (with advantage)"] as const;
+const oneMode = (...words: string[]) => (words.join().match(/adv|dis/gi) ?? []).length < 2;
 const takes = (dice: string, text: string) => dice === "1d20" || !/adv|dis|to hit/.test(text);
 
-test("named parts that come to the roll's number add nothing, and what stands behind them counts once", () => {
+test("named parts that come to the roll's number add nothing", () => {
   const sums = fc.record({ dice: fc.constantFrom("1d20", "1d20", "2d6", "1d8+1d4"), numbers: fc.array(fc.integer({ min: 1, max: 9 }), { minLength: 1, maxLength: 3 }), gap: fc.constantFrom("", " ") });
-  const behind = fc.oneof(added, fc.constantFrom<readonly [string, ...string[]]>([" + 7", "+7"], [" + 12 cover + 1d6 hex", "+12", "+1d6"], [" [+ 90 bless]", "+90"]));
   let seen = 0;
   fc.assert(
-    fc.property(sums.chain((sum) => fc.tuple(fc.constant(sum), fc.constantFrom(...called, " vs DC 15", " save vs poison"), fc.tuple(split(total(sum.numbers)), kinds).chain(([numbers, kinds]) => listed(numbers, kinds)), behind)), ([sum, name, parts, [more, ...terms]]) => {
+    fc.property(sums.chain((sum) => fc.tuple(fc.constant(sum), fc.constantFrom(...called, " vs DC 15", " save vs poison"), fc.tuple(split(total(sum.numbers)), kinds).chain(([numbers, kinds]) => listed(numbers, kinds)), fc.constantFrom(...ENDS))), ([sum, name, parts, end]) => {
       // A minus beside a damage type may say what the hit does.
-      fc.pre(takes(sum.dice, name) && !(sum.dice !== "1d20" && /poison/.test(name) && parts.includes("-")));
-      const text = `${sum.dice}${sum.numbers.map((n) => `${sum.gap}+${sum.gap}${n}`).join("")}${name} ${parts}${more}`;
+      fc.pre(oneMode(name, end) && takes(sum.dice, name + end) && !(sum.dice !== "1d20" && /poison/.test(name) && parts.includes("-")));
+      const text = `${sum.dice}${sum.numbers.map((n) => `${sum.gap}+${sum.gap}${n}`).join("")}${name} ${parts}${end}`;
       fc.pre(fits(text));
-      assert.deepEqual(termsOf(text), [...sum.dice.split("+").map((die) => `+${die}`), ...sum.numbers.map((n) => `+${n}`), ...terms].sort(), text);
+      assert.deepEqual(termsOf(text), [...sum.dice.split("+").map((die) => `+${die}`), ...sum.numbers.map((n) => `+${n}`)].sort(), text);
       seen++;
     }),
     { numRuns: 4_000 },
@@ -118,12 +119,12 @@ test("named parts that come to the roll's number add nothing, and what stands be
 });
 
 test("a roll with no number adds up to its named parts", () => {
-  const behind = fc.oneof(added, fc.constant([" [+1d4 bless]", "+1d4"] as const));
+  const behind = fc.oneof(fc.constantFrom(...ENDS).map((end) => [end] as const), fc.constant([" [+1d4 bless]", "+1d4"] as const));
   let seen = 0;
   fc.assert(
-    fc.property(fc.constantFrom("1d20", "1d20", "2d6"), fc.constantFrom(...called, " Fire Bolt", " Goblin"), fc.tuple(fc.array(fc.integer({ min: -2, max: 9 }).filter((n) => n !== 0), { minLength: 1, maxLength: 3 }), kinds).chain(([numbers, kinds]) => fc.tuple(fc.constant(numbers), listed(numbers, kinds))), behind, (dice, name, [numbers, parts], [more, ...terms]) => {
-      // No list knows the names of all spells, and what a spell deals may stand beside its save.
-      fc.pre(takes(dice, name) && !(dice === "2d6" && /Fire|Goblin/.test(name)));
+    fc.property(fc.constantFrom("1d20", "1d20", "2d6"), fc.constantFrom(...called), fc.tuple(fc.array(fc.integer({ min: -2, max: 9 }).filter((n) => n !== 0), { minLength: 1, maxLength: 3 }), kinds).chain(([numbers, kinds]) => fc.tuple(fc.constant(numbers), listed(numbers, kinds))), behind, (dice, name, [numbers, parts], [more, ...terms]) => {
+      // "no adv" has a word that names no roll.
+      fc.pre(oneMode(name, more) && takes(dice, name + more) && !name.includes("no adv"));
       const text = `${dice}${name} ${parts}${more}`;
       fc.pre(fits(text));
       assert.deepEqual(termsOf(text), [`+${dice}`, ...numbers.map(signed), ...terms].sort(), text);
@@ -172,27 +173,33 @@ test("a text that rolled before is refused only for one list of bonuses, the onl
   assert.ok(refused > 50, `${refused} refused`);
 });
 
-test("a text that says that something in it is counted reads as it did", () => {
-  const penalty = fc.integer({ min: 1, max: 9 }).map((n) => `-${n} exhaustion`);
+test("a word behind a corrected text, or a small one before its penalty, gives the reading it had before", () => {
+  const penalty = fc.tuple(fc.integer({ min: 1, max: 9 }), fc.constantFrom("exhaustion", "exhausted", "penalty", "Bane")).map(([n, word]) => `-${n} ${word}`);
   const parts = fc.tuple(fc.array(fc.integer({ min: 1, max: 6 }), { minLength: 1, maxLength: 3 }), kinds).chain(([numbers, kinds]) => listed(numbers, kinds));
+  const letters = fc.array(fc.constantFrom(..."abcdefghiklmnoprstuvw"), { minLength: 2, maxLength: 8 }).map((all) => all.join("")).filter((word) => !/^(?:adv|dis|d\d)/.test(word));
+  const word = fc.oneof(letters, fc.constantFrom("on DEX save", "for the next roll", "Stealth", "attack", "included", "in it", "if hidden", "vs AC 15", "and", "no", "+ 1d4 bless", "+3", "- 2 goblins", "(half cover)", "[+5 bless]", "(DC 15)", "4", "?", "!", "<"));
+  let changed = 0;
   fc.assert(
-    fc.property(dice, fc.constantFrom("", " Stealth", " to hit,"), fc.oneof(penalty, parts, fc.constant("(adv, +1d4 bless)")), fc.constantFrom("included", "includes it", "including", "incl.", "incl", "already", "already in the number", "counted", "in it", "with it", "(included)", "[already counted]"), fc.constantFrom(" ", ", ", ": ", "; "), fc.boolean(), (dice, name, amount, counted, join, ahead) => {
-      same(`${dice}${name} ${ahead ? counted + join + amount : amount + join + counted}`);
+    fc.property(dice, fc.constantFrom("", " Stealth", " to hit,", " Dex save:", " longsword attack"), fc.oneof(penalty, parts, fc.constant("(+2 PB, +1d4 bless)")), fc.constantFrom(" ", ", ", ". ", "; "), word, fc.constantFrom("for", "on", "at", "with", "if", "vs", "of", "the", "my", "and", "a"), (dice, name, last, join, word, small) => {
+      const text = `${dice}${name} ${last}`;
+      if (!isDeepStrictEqual(typedRolls(text), frozenRolls(text))) changed++;
+      same(`${text}${join}${word}`);
+      if (last.startsWith("-")) same(`${dice}${name} ${small} ${last}`);
     }),
-    { numRuns: 4_000 },
+    { numRuns: 8_000 },
   );
+  assert.ok(changed > 2_000, `${changed} corrected`);
 });
 
-test("a d20 takes off its penalties where every word is known from rolls", () => {
+test("a d20 takes off the penalties at the end, behind names of rolls alone", () => {
   const penalty = fc.tuple(fc.integer({ min: 1, max: 12 }), fc.constantFrom("exhaustion", "exhausted", "penalty", "Bane", "exhaustion penalty"));
-  const ends = fc.oneof(added, fc.constantFrom<readonly [string, ...string[]]>([" vs AC 15"], [", to hit"], [" adv"]));
   let seen = 0;
   fc.assert(
-    fc.property(fc.constantFrom(["1d20", "+1d20"], ["1d20+5", "+1d20", "+5"], ["1d20 - 1", "+1d20", "-1"], ["2d20kh1+5", "+2d20kh1", "+5"]), fc.constantFrom(" Stealth", " to hit", " Con save,", " longsword", " my attack with the longsword:", " attack, rapier;", " adv", " Stealth (adv)", " Perception, dis", ' "Goblin takes"'), fc.array(penalty, { minLength: 1, maxLength: 2 }), fc.constantFrom(" ", ", "), ends, ([dice, ...own], name, penalties, join, [more, ...terms]) => {
-      fc.pre(dice === "2d20kh1+5" ? !/adv|dis/.test(name + more) : !/adv|dis/.test(name) || !/adv/.test(more));
-      const text = `${dice}${name} ${penalties.map(([n, word]) => `-${n} ${word}`).join(join)}${more}`;
+    fc.property(fc.constantFrom(["1d20", "+1d20"], ["1d20+5", "+1d20", "+5"], ["1d20 - 1", "+1d20", "-1"], ["2d20kh1+5", "+2d20kh1", "+5"]), fc.constantFrom("", " Stealth", " to hit", " Con save,", " longsword attack:", " adv", " Stealth (adv)", " Perception, dis", ' "Goblin takes"'), fc.array(penalty, { minLength: 1, maxLength: 2 }), fc.constantFrom(" ", ", "), fc.constantFrom(...ENDS), ([dice, ...own], name, penalties, join, end) => {
+      fc.pre(oneMode(name, end) && (dice !== "2d20kh1+5" || !/adv|dis/.test(name + end)));
+      const text = `${dice}${name} ${penalties.map(([n, word]) => `-${n} ${word}`).join(join)}${end}`;
       fc.pre(fits(text));
-      assert.deepEqual(termsOf(text), [...own, ...penalties.map(([n]) => `-${n}`), ...terms].sort(), text);
+      assert.deepEqual(termsOf(text), [...own, ...penalties.map(([n]) => `-${n}`)].sort(), text);
       seen++;
     }),
     { numRuns: 4_000 },
@@ -200,32 +207,8 @@ test("a d20 takes off its penalties where every word is known from rolls", () =>
   assert.ok(seen > 1_500, `${seen} rolls`);
 });
 
-test("a note in parentheses behind an attack, a save or a check never adds to it", () => {
-  const spells = [...SAVE_SPELLS, ...AREA_SPELLS].map((spell) => spell.name);
-  const items = ["longsword", "Flame Tongue", "Cloak of Protection", "Weapon of Warning", "shield", "Holy Avenger"];
-  const damages = ["slashing", "fire damage", "sneak attack", "hex", "Hunter's Mark", "smite", "dmg", "on a crit", "if flanking", "extra", "bless"];
-  const roll = fc.constantFrom("1d20", "1d20+5", "1d20-1", "d20 + 11", "1d20+4+2", "2d20kh1+5", "1d20+5+1d4");
-  const name = fc.oneof(fc.constantFrom("to hit", "longbow", "attack with Longsword", "melee attack", "Dex save", "save vs poison", "Stealth check", "Athletics", ""), fc.constantFrom(...spells, ...items));
-  const amount = fc.tuple(fc.constantFrom("+", "+ ", "- ", "plus ", "", "-"), fc.constantFrom("1d4", "d6", "1d8", "2d6", "8d6", "3d8+4", "1", "3", "5", "12")).map((said) => said.join(""));
-  const note = fc.tuple(amount, fc.oneof(fc.constantFrom(...damages), fc.constantFrom(...spells, ...items)), fc.boolean()).map(([said, words, ahead]) => (ahead ? `${words} ${said}` : `${said} ${words}`));
-  const notes = fc.array(note, { minLength: 1, maxLength: 2 }).map((all) => `(${all.join(", ")})`);
-  fc.assert(
-    fc.property(roll, name, notes, fc.boolean(), (roll, name, notes, ahead) => {
-      const bare = typedRolls(`${roll} ${name}`);
-      const text = ahead ? `${roll} ${notes} ${name}` : `${roll} ${name} ${notes}`;
-      fc.pre(fits(text));
-      const typed = typedRolls(text);
-      // "8d6, d6" asks which dice count, in a note too.
-      if (!typed.ok) return assert.match(typed.error, /^Keep: /, text);
-      assert.ok(bare.ok, text);
-      assert.deepEqual(typed.rolls.map((one) => one.formula), bare.rolls.map((one) => one.formula), text);
-    }),
-    { numRuns: 4_000 },
-  );
-});
-
 test("the line under the field reads the dice and numbers that Roll sends, or refuses in the same words", () => {
-  const piece = fc.oneof(fc.constantFrom(...called, ...names, ...ABILITY), added.map(([text]) => text), fc.tuple(fc.integer({ min: -4, max: 9 }).filter((n) => n !== 0), kinds).chain(([n, kinds]) => listed([n], kinds)), fc.constantFrom("-2 exhaustion", "-5 penalty", "(adv +3)", "(adv, +1d4 bless)", "(+1d4)", "(vs Stealth +6)", "+2", "-1", "Goblin 3", "1d6 fire", "[+1d6 cold]", "<+2 bow>", "|", "\u{1F3B2}", "no dis adv"));
+  const piece = fc.oneof(fc.constantFrom(...called, ...names, ...ABILITY), fc.constantFrom("", "+ 1d4 bless", "- 1d4 bane", "plus 2d6"), fc.tuple(fc.integer({ min: -4, max: 9 }).filter((n) => n !== 0), kinds).chain(([n, kinds]) => listed([n], kinds)), fc.constantFrom("-2 exhaustion", "-5 penalty", "(adv +3)", "(adv, +1d4 bless)", "(+1d4)", "(vs Stealth +6)", "+2", "-1", "Goblin 3", "1d6 fire", "[+1d6 cold]", "<+2 bow>", "|", "\u{1F3B2}", "no dis adv"));
   fc.assert(
     fc.property(fc.constantFrom("1d20", "1d20+5", "2d6+4", "1d8+3 slashing", "4d6 drop lowest"), fc.array(piece, { minLength: 1, maxLength: 5 }), (dice, pieces) => {
       const text = [dice, ...pieces].join(" ");

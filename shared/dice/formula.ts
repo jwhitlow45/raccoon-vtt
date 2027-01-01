@@ -114,7 +114,7 @@ const UNDONE = new RegExp(
   "iu",
 );
 /** Words that refuse or end a mode in the same parentheses, wherever they stand there. */
-export const NEGATING = new RegExp(`(?<![\\p{L}\\p{N}])(?:no|not|none|nor|neither|never|cannot|without|w/o|${NT}|cancel\\p{L}*|lost|los(?:es?|ing)|gone|remov(?:e[sd]?|ing)|negat(?:e[sd]?|ing)|ignor(?:e[sd]?|ing)|drop\\p{L}*|expired|ended|over|used\\s+up)(?![\\p{L}\\p{N}])`, "iu");
+const NEGATING = new RegExp(`(?<![\\p{L}\\p{N}])(?:no|not|none|nor|neither|never|cannot|without|w/o|${NT}|cancel\\p{L}*|lost|los(?:es?|ing)|gone|remov(?:e[sd]?|ing)|negat(?:e[sd]?|ing)|ignor(?:e[sd]?|ing)|drop\\p{L}*|expired|ended|over|used\\s+up)(?![\\p{L}\\p{N}])`, "iu");
 /** Joins a mode to why it is given: "because not seen", "while they can't see me". What follows says nothing of the mode. */
 const WHY = "because|since|if|unless|when|whenever|while|whilst|where|as|until|till|once|before|after|so";
 /** Joins a mode to what it comes from, counts on or goes with: "from no cover", "against those who aren't awake", "and no dis". */
