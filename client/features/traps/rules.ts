@@ -320,7 +320,8 @@ export function trapBadgeAt(g: Grid, trap: Pick<Trap, "zone" | "sceneId">, chunk
  * `slop` cells of it. The badge goes first: it keeps its size on screen and
  * draws over every zone, so on small squares it reaches past its own trap's.
  * Of several, the nearest, then the last made (the higher id), which draws
- * on top.
+ * on top. All of it is read on Top-down's flat cells, since the board shows
+ * Top-down while the Trap tool is out (features/view/choice.ts topDownTool).
  */
 export function trapAt<T extends Pick<Trap, "id" | "zone" | "sceneId"> & Partial<Pick<Trap, "found">>>(g: Grid, traps: readonly T[], chunks: Readonly<Record<string, BuildChunk>>, p: Point, slop: number, scale: number): T | null {
   return nearestTrap(traps, (t) => badgeDistance(g, t, chunks, p, scale), Infinity) ?? nearestTrap(traps, (t) => trapDistance(g, t, chunks, p), slop);

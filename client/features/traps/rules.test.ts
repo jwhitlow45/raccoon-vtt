@@ -11,6 +11,9 @@ import { applyOp } from "#shared/reducer.ts";
 import { LEVEL_BANDS, TRAP_PRESET_IDS, trapPreset } from "#shared/srd/traps.ts";
 import { actor, DM, env, room, token } from "#shared/testutil.ts";
 import { DECOR_MIN_PX } from "../../lib/tokenView.ts";
+import { TOP_DOWN } from "../../lib/view.ts";
+import { topDownTool } from "../view/choice.ts";
+import { shownView } from "../view/store.ts";
 import { BADGE_PX } from "./badge.ts";
 import { TRAP_ICON_PATH } from "./icon.ts";
 import {
@@ -170,6 +173,15 @@ describe("the trap under a tap", () => {
     assert.equal(trapAt(SQUARES, row, chunks, z, 0.3, scale)?.id, "z");
     assert.equal(trapAt(SQUARES, row, chunks, a, 0.3, scale)?.id, "a");
     assert.equal(trapAt(SQUARES, row, chunks, { x: 9.5, y: 9.5 }, 0.3, scale)?.id, "a", "its squares still take a press off every badge");
+  });
+
+  test("is read on flat cells, since the board shows Top-down while the Trap tool is out, whatever view was picked", () => {
+    for (const turn of [0, 1, 2, 3] as const) {
+      const stored = { pick: "isometric" as const, turns: [["s1", turn]] as [string, typeof turn][] };
+      const board = (tool: string) => shownView({ stored, sceneId: "s1", suggested: "isometric", forcedTopDown: topDownTool(tool) !== null, ready: true });
+      assert.equal(board("select").kind, "isometric");
+      assert.equal(board("trap"), TOP_DOWN);
+    }
   });
 
   test("Set it off with none selected takes the creatures on its squares, and none for a wire", () => {
