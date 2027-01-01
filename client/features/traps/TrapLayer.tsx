@@ -213,7 +213,7 @@ export function trapNamePill(g: Grid, trap: Trap, chunks: Readonly<Record<string
     };
     return pick(spots, clear);
   }
-  const badge = "wire" in zone ? { x: (zone.wire.a[0] + zone.wire.b[0]) / 2, y: (zone.wire.a[1] + zone.wire.b[1]) / 2 } : findDoor(chunks, trap.sceneId, zone.door)?.mid;
+  const badge = trapBadgeAt(g, trap, chunks, scale);
   if (!badge) return null;
   const under: PillSpec = { ...pill, x: badge.x, y: badge.y, offsetPx: BADGE_PX / 2 + 2, below: true };
   if (!otherBadges && !turned(under)) return under;
