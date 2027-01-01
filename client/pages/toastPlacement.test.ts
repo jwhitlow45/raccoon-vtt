@@ -626,10 +626,11 @@ test("a page held short for the keyboard sets the sheet's floor from the short p
   assert.equal(sheetToastFloor({ mode: "bottom", height: 844, toolbar: 60, sheetHeight, keyboard: null }), 844 - 60 - sheetHeight - 60, "the steady height would put it 300 px too low");
   // Room reads the page's height, the keyboard's inset and the combined floor, as the tests above assume.
   const room = readFileSync(new URL("./Room.tsx", import.meta.url), "utf8");
+  const toasts = readFileSync(new URL("./RoomToasts.tsx", import.meta.url), "utf8");
   assert.match(room, /phoneToastRoom\(\{[^}]*height: pageHeight,[^}]*keyboard: sheetKeys\?\.inset \?\? null/);
   assert.match(room, /const pageHeight = pageHeightOf\(keyboard, zoom, height\);/);
-  assert.match(room, /placeRoomToasts\(\{[\s\S]{0,200}restFloor: floor, floorWas: floorWas\.current/);
-  assert.match(room, /measureMapToasts\(\{[^\n]* spanning: props\.spanning && floor === null,/, "with something open at the foot the column reads no toast (columnRest.test.ts)");
+  assert.match(toasts, /placeRoomToasts\(\{[\s\S]{0,200}restFloor: floor, floorWas: floorWas\.current/);
+  assert.match(toasts, /measureMapToasts\(\{[^\n]* spanning: props\.spanning && floor === null,/, "with something open at the foot the column reads no toast (columnRest.test.ts)");
   assert.match(room, /openBar: openBarTop,\s+rollCard: rollCardTop,/);
 });
 
