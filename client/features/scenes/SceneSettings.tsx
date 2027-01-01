@@ -532,9 +532,12 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
         setUpload({ busy: true, waiting: false, finding: true, error: null, video: animated });
         wait = await search.afterUpload(copyUrls(device, (variant) => assets.url(asset.id, variant)), IMPORT_WAIT_MS);
       } else search?.cancel();
-      if (run.signal.aborted || !room.getState().view?.scenes[scene.id]) {
+      const gone = !room.getState().view?.scenes[scene.id];
+      if (run.signal.aborted || gone) {
         wait.later?.cancel();
-        row.cancel();
+        video.stop();
+        // A cancelled one may have another after it by now, whose row this is.
+        if (!run.signal.aborted) row.rest();
         return;
       }
       row.rest();
