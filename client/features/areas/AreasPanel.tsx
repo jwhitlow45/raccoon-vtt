@@ -53,7 +53,9 @@ export default function AreasPanel(props: PanelProps) {
   // Delete brings the next area's Delete up under the finger.
   const ids = list.map((t) => t.id);
   const guard = usePressGuard(ids);
-  const { list: rows, going } = useGoneFocus<HTMLUListElement>(ids, '[data-kind="removeIcon"]', "[data-no-areas]");
+  const mine = you ? list.filter((t) => canEdit({ role: you.role, youId: you.memberId, view: view ?? undefined }, t)) : [];
+  // A player has no Delete on another's area, so once their own last one goes the focus is for the first button of the area that took its place.
+  const { list: rows, going } = useGoneFocus<HTMLUListElement>(ids, mine.length > 0 ? '[data-kind="removeIcon"]' : "[data-area-first]", "[data-no-areas]");
   const groupStore = useGroupSaveStore();
   const group = useGroupSave((s) => (s.shownIn === "areas" ? s.page : null));
   const asking = useGroupSave((s) => s.asking);
@@ -118,6 +120,7 @@ export default function AreasPanel(props: PanelProps) {
               act={
                 <>
                   <Act
+                    data-area-first=""
                     icon={editable ? "edit" : "focus"}
                     onClick={() => {
                       pickTemplate(scope, t.id, actions);
@@ -144,8 +147,7 @@ export default function AreasPanel(props: PanelProps) {
                     alone
                     {...deleteAsks(you.role, t.id)}
                     onRemove={() => {
-                      // By its place among the Deletes, since a player has none on another's area.
-                      going(list.filter((one) => canEdit(env, one)).indexOf(t));
+                      going((mine.length > 1 ? mine : list).indexOf(t));
                       deleteTemplate(env, t.id);
                     }}
                   >

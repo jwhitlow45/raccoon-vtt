@@ -1,4 +1,4 @@
-import { fakeWindow, page, PageElement, pointer, settled } from "../../components/testing/dom.ts";
+import { fakeWindow, page, PageElement, pointer, press, settled } from "../../components/testing/dom.ts";
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import { actor, DM, P1, room, template, token } from "#shared/testutil.ts";
@@ -155,5 +155,39 @@ describe("the focus after an area's Delete", () => {
     const r = await listed(["Acid", "Ash", "Brine", "Cloud"], P1, "p1");
     await r.remove("Ash");
     assert.equal(r.focus(), "Delete Brine");
+  });
+});
+
+describe("where the focus goes after an area is deleted by its key", () => {
+  /** The panel of Thistle's player, or of the DM, with the areas of those owners in a row, and the focus on the Delete of one. */
+  async function deleted(you: typeof DM | typeof P1, owners: readonly string[], at: number) {
+    const templates = Object.fromEntries(owners.map((ownerId, i) => [`a${i}`, template(`a${i}`, { label: `Area ${i}`, ownerId })]));
+    const before = room({ templates });
+    const panel = roomPage(before, you);
+    await panel.draw([createElement("div", { key: "areas", "data-pane-body": "" }, createElement(AreasPanel, { close() {} } as never))]);
+    const button = panel.root.querySelectorAll("button").find((el: PageElement) => el.getAttribute("aria-label") === `Delete Area ${at}` || el.textContent === `Delete Area ${at}`);
+    assert.ok(button, `no Delete on area ${at}`);
+    button.focus();
+    await press("Enter");
+    // A DM's Delete of a player's area asks once more.
+    if (panel.sent.length === 0) await press("Enter");
+    assert.deepEqual(panel.sent, [{ t: "template.delete", templateId: `a${at}` }]);
+    const { [`a${at}`]: _gone, ...left } = templates;
+    await panel.changes({ ...before, templates: left });
+    const on = page.activeElement as PageElement | null;
+    const row = on?.closest("li")?.textContent.match(/Area \d/)?.[0];
+    return on?.hasAttribute("data-no-areas") ? "the empty panel" : row ? `${row}: ${on!.getAttribute("aria-label") ?? on!.textContent}` : "nowhere";
+  }
+
+  test("the next area's Delete has it, or the one before the last, and with none left the panel", async () => {
+    assert.equal(await deleted(DM, ["dm1", "dm1", "dm1"], 1), "Area 2: Delete Area 2");
+    assert.equal(await deleted(DM, ["dm1", "dm1", "dm1"], 2), "Area 1: Delete Area 1");
+    assert.equal(await deleted(DM, ["dm1"], 0), "the empty panel");
+  });
+
+  test("a player's is on their own next one, and with only others' areas left on the Show of the one that took its place", async () => {
+    assert.equal(await deleted(P1, ["p1", "dm1", "p1"], 0), "Area 2: Delete Area 2");
+    assert.equal(await deleted(P1, ["dm1", "p1", "dm1"], 1), "Area 2: Show");
+    assert.equal(await deleted(P1, ["dm1", "dm1", "p1"], 2), "Area 1: Show");
   });
 });
