@@ -5,7 +5,7 @@ import { ErrorText } from "../../components/Field.tsx";
 import { useFoldMark } from "../../components/foldMark.ts";
 import { KeptFold } from "../../components/KeptFold.tsx";
 import { aboutOf, Act, ActionRow, Acts, FillIn, Leave, Line, Main, Part, Remove, RemoveStep, Together, Type } from "../../components/kinds/index.ts";
-import { Loading } from "../../components/Loading.tsx";
+import { Loading, useDelayed } from "../../components/Loading.tsx";
 import { Notice } from "../../components/Notice.tsx";
 import { Help } from "../../components/Panel.tsx";
 import { QrCode } from "../../components/QrCode.tsx";
@@ -25,7 +25,7 @@ import { theme } from "../../lib/theme.ts";
 import { useRoomView } from "../../state/view.ts";
 import { ConfirmAction, SecretLink } from "./controls.tsx";
 import { ASK_ONLY_LINK_NOTE, useJoinMode } from "./JoinRequests.tsx";
-import { forgetDmLink, lookForDmLink, readDmDevices, replaceDmLink, signOutUnlessDmLink, useDmLinkElsewhere, useNewDmLink, useUnsavedDmLink } from "./newDmLink.ts";
+import { forgetDmLink, lookForDmLink, readDmDevices, replaceDmLink, signOutUnlessDmLink, useDmLinkElsewhere, useDmLinkInDoubt, useNewDmLink, useUnsavedDmLink } from "./newDmLink.ts";
 import { absoluteLink, deviceSeenText, inviteCountdown, inviteUsed, passwordProblem, signOutNames, weakPasswordText } from "./invite.ts";
 import { PlayerLinkShare } from "./PlayerLinkShare.tsx";
 import { devicesSummary } from "./summaries.ts";
@@ -443,6 +443,8 @@ export function DmDevices() {
   const keepsSignedIn = unsavedLink ? "Off until the new DM link is saved." : linkElsewhere ? "Off until the new DM link in another tab of this browser is saved." : null;
   const replacing = replacement?.at === "asked";
   const shareOrigin = useShareOrigin();
+  const inDoubt = useDmLinkInDoubt(roomId);
+  const hidden = useDelayed(inDoubt);
   const newLink = replacement?.at === "made" ? absoluteLink(replacement.path, shareOrigin) : null;
 
   // The error stays until a load succeeds, so a reload that fails while offline does not make it flicker.
@@ -470,10 +472,11 @@ export function DmDevices() {
   // Asks again whenever someone comes or goes, and when the server's
   // `access` signal says a DM device was added or signed out, which is also
   // how a waiting invite's card learns it was used. It never polls (features
-  // section 2).
+  // section 2). A doubt about the new link that ends tells that the list can
+  // be read again.
   useEffect(() => {
     void load();
-  }, [load, online, accessVersion]);
+  }, [load, online, accessVersion, inDoubt]);
   const used = invite !== null && inviteUsed(invites, invite.expiresAt);
 
   const act = (what: string, fn: () => Promise<void>): Promise<void> => {
@@ -593,7 +596,20 @@ export function DmDevices() {
         <ErrorText>{refused?.why ?? error}</ErrorText>
       </KeptFold>
       <KeptFold title="DM link" {...fold("dmLink")} search="menu.members.dm-link" waits={newLink ? "New link not saved yet" : replacing ? "Replacing the DM link" : null}>
-        {newLink ? (
+        {newLink && inDoubt ? (
+          hidden ? (
+            <Part>
+              <StandIn {...REPLACE_LINK}>
+                <Notice role="status">The new DM link is hidden until the server says that it still works.</Notice>
+              </StandIn>
+              <Acts>
+                <Act icon="retry" busy={refreshing} busyWords="Checking the new DM link" onClick={() => void refresh()}>
+                  Check again
+                </Act>
+              </Acts>
+            </Part>
+          ) : null
+        ) : newLink ? (
           <>
             <StandIn {...REPLACE_LINK}>
               <Notice tone="warning" role="status">

@@ -18,7 +18,7 @@ const { RoomProvider } = await import("../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { createRoomStore } = await import("../../state/store.ts");
 const { DmDevices } = await import("./Access.tsx");
-const { forgetDmLink, lookAtDmLinks, NewDmLinkHold, newDmLinkOf, replaceDmLink } = await import("./newDmLink.ts");
+const { forgetDmLink, isDmLinkInDoubt, lookAtDmLinks, NewDmLinkHold, newDmLinkOf, readDmDevices, replaceDmLink } = await import("./newDmLink.ts");
 const { PreviewContext } = await import("./previewContext.ts");
 const { default: MenuPanel } = await import("../../panels/MenuPanel.tsx");
 const { menuPageSlot } = await import("../../panels/menuPage.ts");
@@ -443,6 +443,7 @@ describe("a new DM link", () => {
     closing.push(close);
     return { ...tab, heard, close };
   }
+  const LOST = "The DM link was replaced, but the new one did not reach this page. The old one no longer works. Replace it again for a new link.";
   const REPLACED = "The DM link was replaced again in another tab. The one made here no longer works.";
 
   test("goes once another tab of this browser replaces it again, which is told the room and a number, never the link, and a reason stands in its place", async () => {
@@ -483,7 +484,6 @@ describe("a new DM link", () => {
   });
 
   test("whose answer was lost says so once the server names a newer one, and keeps the error while it does not", async () => {
-    const LOST = "The DM link was replaced, but the new one did not reach this page. The old one no longer works. Replace it again for a new link.";
     const offline = new ApiError(0, "Could not reach the server. Check your connection.", "network", null);
     const r = await linked({ waits: true });
     await r.refuse(offline);
@@ -501,6 +501,69 @@ describe("a new DM link", () => {
     assert.equal(early.asksToClose(), true, "its own answer may still come");
     await early.refuse(offline);
     assert.ok(early.words().includes(LOST), early.words());
+  });
+
+  test("asked for in vain names the other tab once that was handed one, and gives no advice that would end it, whatever comes first: the refusal, the server's word or the tab's", async () => {
+    const ELSEWHERE_MADE = "The DM link was replaced in another tab. That one is the room's now.";
+    const busy = new ApiError(503, "Server restarting.", undefined, null);
+    const shown = (r: { words(): string }, words: string) => assert.deepEqual([r.words().includes(words), r.words().includes("Replace it again")], [true, words.includes("Replace it again")], r.words());
+    for (const first of ["refusal", "server", "tab"] as const) {
+      const r = await linked({ waits: true });
+      const other = await otherTab(5);
+      if (first !== "tab") await r.refuse(busy);
+      // The other tab's answer is on its way as the server names its link.
+      let answer = () => {};
+      const made = other.replaceDmLink("r1", () => new Promise((done) => (answer = () => done({ path: "/r/R1#dm=theirs", revision: revisionOf("r1") }))), String);
+      await settled();
+      madeFor("r1", "/r/R1#dm=theirs");
+      if (first === "server") {
+        await r.told();
+        shown(r, LOST);
+      }
+      answer();
+      await made;
+      other.forgetDmLink("r1");
+      if (first === "tab") {
+        await until(() => other.heard.some((word) => word.includes("revision")), "told of");
+        await r.refuse(busy);
+      }
+      await until(() => r.words().includes(ELSEWHERE_MADE), `${first}: ${r.words()}`);
+      await r.told();
+      shown(r, ELSEWHERE_MADE);
+      // A newer one that nobody was handed is this page's to replace after all, whatever a tab still says of an older one.
+      madeFor("r1", "lost on its way");
+      await r.told();
+      shown(r, LOST);
+      const said = other.heard.length;
+      const late = new BroadcastChannel("raccoon.dmLink");
+      late.postMessage({ room: "r1", revision: 2 });
+      await until(() => other.heard.length > said, "said");
+      late.close();
+      shown(r, LOST);
+      other.close();
+      leave();
+      revisions.clear();
+    }
+  });
+
+  test("asked for in vain is forgotten once this device was signed out, or the server went back to before it", async () => {
+    for (const how of ["signed out", "restored"] as const) {
+      revisions.set("r1", 5);
+      const r = await linked({ waits: true });
+      await r.refuse(new ApiError(503, "Server restarting.", undefined, null));
+      assert.ok(r.words().includes("Server restarting."));
+      if (how === "signed out") notDm.add("r1");
+      else revisions.set("r1", 4);
+      await r.told();
+      assert.ok(!r.words().includes("Server restarting."), how);
+      // Let in again after a co-DM replaced the link, whose new one is theirs.
+      notDm.delete("r1");
+      madeFor("r1", "/r/R1#dm=co-dm");
+      madeFor("r1", "/r/R1#dm=co-dm");
+      await r.told();
+      assert.ok(!r.words().includes(LOST), how);
+      leave();
+    }
   });
 
   test("that the server no longer knows, since its database was restored, goes and blames no other tab", async () => {
@@ -536,17 +599,138 @@ describe("a new DM link", () => {
     }
   });
 
-  test("stays through one refusal, as of a request on its way while another tab claims DM and renews the sign-in", async () => {
+  const HIDDEN = "The new DM link is hidden until the server says that it still works.";
+
+  test("is hidden while another tab's claim renews this browser's sign-in, held all the while, and shown again once the list can be read", async (t) => {
     const r = await linked();
     await r.openPart("DM link");
     const answering = api.listDmDevices;
-    let refusals = 1;
-    api.listDmDevices = (roomId) => (refusals-- > 0 ? Promise.reject(new ApiError(403, "No.", "no_access", null)) : answering(roomId));
-    await r.draw(false);
+    const noSession = new ApiError(401, "This device is not signed in.", "no_session", null);
+    api.listDmDevices = () => Promise.reject(noSession);
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const later = async (ms: number) => {
+      t.mock.timers.tick(ms);
+      await settled();
+    };
     await r.told();
-    assert.ok(refusals < 0);
-    await r.draw(true);
-    assert.ok(r.words().includes("dm=new-key"));
+    // The renewal's answer is late: two reads in a row are refused, and more.
+    await later(250);
+    await later(500);
+    assert.ok(!r.words().includes("dm=new-key") && r.words().includes(HIDDEN), r.words());
+    assert.deepEqual([r.holds().length, r.asksToClose()], [1, true]);
+    api.listDmDevices = answering;
+    await later(1_000);
+    assert.ok(r.words().includes("dm=new-key") && !r.words().includes(HIDDEN), r.words());
+
+    // Not signed in for longer than any renewal takes: that is no end either. It is asked about again as the tab comes to the front, and by a press.
+    for (const how of ["front", "press"]) {
+      api.listDmDevices = () => Promise.reject(noSession);
+      await r.told();
+      for (const ms of [250, 500, 1_000, 2_000, 4_000]) await later(ms);
+      assert.ok(r.words().includes(HIDDEN) && r.words().includes(noSession.message), r.words());
+      api.listDmDevices = answering;
+      if (how === "front") await toTheFront();
+      else await pointer(r.button("Check again"), { at: performance.now() + 20 * PRESS_AGAIN_MS });
+      await settled();
+      assert.ok(r.words().includes("dm=new-key") && !r.words().includes(HIDDEN) && !r.words().includes(noSession.message), `${how}: ${r.words()}`);
+    }
+  });
+
+  test("stays beside a server older than this page, whose list names no number", async () => {
+    await replaceDmLink("r2", async () => madeFor("r2", PATH), String);
+    api.listDmDevices = (async () => ({ devices: [], invites: [] })) as unknown as typeof api.listDmDevices;
+    lookAtDmLinks();
+    await settled();
+    assert.deepEqual([newDmLinkOf("r2")?.at, isDmLinkInDoubt("r2")], ["made", false]);
+    forgetDmLink("r2");
+  });
+
+  test("ends only once two answers in a row say so, the second one asked for after the first", async () => {
+    await replaceDmLink("r2", async () => madeFor("r2", PATH), String);
+    const answers: ((revision: number | null) => void)[] = [];
+    api.listDmDevices = () => new Promise((done, fail) => answers.push((revision) => (revision === null ? fail(new ApiError(403, "No.", "no_access", null)) : done({ devices: [], invites: [], revision }))));
+    for (const against of [1, 3, null]) {
+      lookAtDmLinks();
+      answers.shift()!(against);
+      await settled();
+      assert.deepEqual([newDmLinkOf("r2")?.at, isDmLinkInDoubt("r2"), answers.length], ["made", true, 1], `${against}`);
+      answers.shift()!(2);
+      await settled();
+      assert.deepEqual([newDmLinkOf("r2")?.at, isDmLinkInDoubt("r2")], ["made", false], `${against}`);
+    }
+    lookAtDmLinks();
+    answers.shift()!(3);
+    await settled();
+    answers.shift()!(3);
+    await settled();
+    assert.deepEqual(newDmLinkOf("r2"), { at: "refused", why: REPLACED });
+    forgetDmLink("r2");
+  });
+
+  test("made after a restore stays where a list from before it comes late, which names a higher number", async () => {
+    revisions.set("r2", 8);
+    const answering = api.listDmDevices;
+    let late = () => {};
+    api.listDmDevices = () => new Promise((done) => (late = () => done({ devices: [], invites: [], revision: 8 })));
+    void readDmDevices("r2");
+    api.listDmDevices = answering;
+    revisions.set("r2", 5);
+    await replaceDmLink("r2", async () => madeFor("r2", "/r/R2#dm=after"), String);
+    late();
+    await settled();
+    assert.deepEqual([newDmLinkOf("r2"), isDmLinkInDoubt("r2")], [{ at: "made", path: "/r/R2#dm=after", revision: 6 }, false]);
+    forgetDmLink("r2");
+  });
+
+  test("that comes after word of another tab's newer one is hidden, though the server can't be asked", async () => {
+    const other = await otherTab(6);
+    let answer = (_made: { path: string; revision: number }) => {};
+    const mine = replaceDmLink("r2", () => new Promise((done) => (answer = done)), String);
+    await settled();
+    const first = madeFor("r2", "/r/R2#dm=first");
+    await other.replaceDmLink("r2", async () => madeFor("r2", "/r/R2#dm=second"), String);
+    await until(() => other.heard.includes('{"room":"r2","revision":3}'), "told of");
+    await settled();
+    const answering = api.listDmDevices;
+    api.listDmDevices = () => Promise.reject(new ApiError(0, "Could not reach the server.", "network", null));
+    answer(first);
+    await mine;
+    await settled();
+    assert.deepEqual([newDmLinkOf("r2")?.at, isDmLinkInDoubt("r2")], ["made", true]);
+    // The next one is a link of its own, and no doubt of this one falls on it.
+    forgetDmLink("r2");
+    api.listDmDevices = answering;
+    const next = replaceDmLink("r2", async () => {
+      api.listDmDevices = () => Promise.reject(new ApiError(0, "Could not reach the server.", "network", null));
+      return madeFor("r2", "/r/R2#dm=third");
+    }, String);
+    await next;
+    await settled();
+    assert.deepEqual([newDmLinkOf("r2")?.at, isDmLinkInDoubt("r2")], ["made", false]);
+    api.listDmDevices = answering;
+    forgetDmLink("r2");
+    other.close();
+  });
+
+  test("the server's word of a lost one is asked for again where another tab's word of an older one came meanwhile", async () => {
+    const other = await otherTab(7);
+    await replaceDmLink("r2", () => Promise.reject(new Error("refused")), () => "refused");
+    const answering = api.listDmDevices;
+    let answer = () => {};
+    madeFor("r2", "/r/R2#dm=theirs");
+    api.listDmDevices = () => new Promise((done) => (answer = () => done({ devices: [], invites: [], revision: 3 })));
+    lookAtDmLinks();
+    api.listDmDevices = answering;
+    const late = new BroadcastChannel("raccoon.dmLink");
+    late.postMessage({ room: "r2", revision: 2 });
+    await until(() => JSON.stringify(newDmLinkOf("r2")).includes("in another tab"), "told of");
+    late.close();
+    madeFor("r2", "lost on its way");
+    answer();
+    await settled();
+    assert.deepEqual(newDmLinkOf("r2"), { at: "refused", why: LOST, before: 3 });
+    forgetDmLink("r2");
+    other.close();
   });
 
   test("still asked for waits for its own answer where the list is refused meanwhile, and the answer says why", async () => {
@@ -632,7 +816,12 @@ describe("a new DM link", () => {
     await r.draw(true);
     await r.openPart("DM devices");
     await until(() => r.words().includes(ELSEWHERE), r.words());
+    // That tab had left the room, so nothing tells of its end but the locks.
     letGo();
+    await settled();
+    assert.ok(r.words().includes(ELSEWHERE));
+    await toTheFront();
+    await until(() => !r.words().includes(ELSEWHERE), "on again as the page comes to the front");
   });
 
   test("waits for a sign-out of this device that is under way in another tab, and is then refused with nothing made", async () => {

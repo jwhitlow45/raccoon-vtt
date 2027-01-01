@@ -475,7 +475,7 @@ describe("DM access", () => {
     assert.notEqual(newKey, dmKey);
     assert.equal(made.revision, 2, "the room's second link");
     assert.equal((await revision(owner)).revision, 2, "the list names the link that works");
-    for (const [who, c, error] of [["a DM signed out by it", coDm, "no_access"], ["a player", player, "dm_only"], ["a stranger", t.client(), "no_access"]] as const) {
+    for (const [who, c, error] of [["a DM signed out by it", coDm, "no_access"], ["a player", player, "dm_only"], ["a stranger", t.client(), "no_session"]] as const) {
       assert.deepEqual(await revision(c), { error }, `${who} learns nothing of it`);
     }
 
@@ -498,6 +498,27 @@ describe("DM access", () => {
     assert.equal((await t.client().post(`/api/rooms/${roomId}/dm`, { key: dmKey, name: "Leaked" })).statusCode, 403);
     assert.equal((await t.client().post(`/api/rooms/${roomId}/dm/redeem`, { token: pending, name: "Old" })).statusCode, 403);
     assert.equal((await t.client().post(`/api/rooms/${roomId}/dm`, { key: newKey, name: "Fresh" })).statusCode, 200);
+  });
+
+  test("a claim in another room renews the browser's sign-in, and the device list tells a request with the old one apart from a DM who was signed out", async () => {
+    const owner = t.client();
+    const { roomId } = await owner.createRoom();
+    const other = await t.client().createRoom();
+    const list = async () => {
+      const res = await owner.get(`/api/rooms/${roomId}/dm/devices`);
+      return [res.statusCode, res.json<{ error?: string; revision?: number }>().error ?? res.json<{ revision: number }>().revision];
+    };
+    const before = owner.token;
+    assert.equal((await owner.post(`/api/rooms/${other.roomId}/dm`, { key: other.dmKey, name: "Visitor" })).statusCode, 200);
+    const renewed = owner.token;
+    assert.notEqual(renewed, before);
+    // As a tab asks that has not seen the new cookie yet.
+    owner.token = before;
+    assert.deepEqual(await list(), [401, "no_session"]);
+    owner.token = renewed;
+    assert.deepEqual(await list(), [200, 1], "a DM here all the while");
+    await owner.delete(`/api/rooms/${roomId}/dm/devices/${await sessionIdOf(owner)}`);
+    assert.deepEqual(await list(), [403, "no_access"]);
   });
 
   test("an invite minted before an epoch bump is refused", async () => {

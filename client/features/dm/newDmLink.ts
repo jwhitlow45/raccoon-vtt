@@ -14,7 +14,7 @@ const HOLD_ELSEWHERE = { until: "go back to your other room and save its new DM 
 
 /** What the server answers a replacement with: the new link's path, and a number that is higher for each link of the room. */
 export type MadeDmLink = { path: string; revision: number };
-/** A replacement of a room's DM link: asked for, refused with why, or made. One that failed keeps the revision the room had `before` it, since the server may have made the link and only its answer was lost. */
+/** A replacement of a room's DM link: asked for, refused with why, or made. One that failed keeps the revision the room had `before` it, since the server may have made the link and only its answer was lost, and then the newest revision its words have taken in. */
 export type NewDmLink = { at: "asked" } | { at: "refused"; why: string; before?: number } | ({ at: "made" } & MadeDmLink);
 
 /**
@@ -31,7 +31,7 @@ export type NewDmLink = { at: "asked" } | { at: "refused"; why: string; before?:
  * let go of any other, and it would hold the page's updates for good.
  */
 const links = createStore<Readonly<Record<string, NewDmLink>>>(() => ({}));
-/** The replacements under way, each with the newest revision this tab was told of meanwhile. */
+/** The replacements under way, each with the newest revision another tab told of meanwhile. */
 const asked = new Map<string, { link: NewDmLink; newest: number; done: Promise<boolean> }>();
 let stopWatching: (() => void) | null = null;
 
@@ -44,6 +44,7 @@ export const newDmLinkOf = (roomId: string): NewDmLink | null => links.getState(
 function put(roomId: string, link: NewDmLink | null): void {
   const { [roomId]: _was, ...others } = links.getState();
   links.setState(link === null ? others : { ...others, [roomId]: link }, true);
+  doubts.setState({ [roomId]: null });
   if (!unsaved(link)) {
     locks.get(roomId)?.letGo();
     locks.delete(roomId);
@@ -58,13 +59,21 @@ function put(roomId: string, link: NewDmLink | null): void {
 /** While a link is unsaved the browser asks before the tab closes, and the tab looks at it again each time it comes to the front: a room that was deleted or replaced its link meanwhile tells only its own pages. */
 function watch(): () => void {
   const stopAsking = askBeforeClose();
+  const stopLooking = whenShown(lookAtDmLinks);
+  return () => {
+    stopAsking();
+    stopLooking();
+  };
+}
+
+/** Runs `look` each time this tab comes to the front, until what it returns is called. */
+function whenShown(look: () => void): () => void {
   const shown = () => {
-    if (!document.hidden) lookAtDmLinks();
+    if (!document.hidden) look();
   };
   window.addEventListener("focus", shown);
   document.addEventListener("visibilitychange", shown);
   return () => {
-    stopAsking();
     window.removeEventListener("focus", shown);
     document.removeEventListener("visibilitychange", shown);
   };
@@ -73,7 +82,9 @@ function watch(): () => void {
 const CHANNEL = "raccoon.dmLink";
 /** Said where a kept link was, once another tab of this browser has replaced it. */
 const REPLACED_ELSEWHERE = "The DM link was replaced again in another tab. The one made here no longer works.";
-/** Said where a link was asked for and the answer was lost, once the server names a newer one. */
+/** Said where a link was asked for in vain, once another tab was handed a newer one. It gives no advice: replacing that one would end a link the DM may have saved. */
+const MADE_ELSEWHERE = "The DM link was replaced in another tab. That one is the room's now.";
+/** Said where a link was asked for and the answer was lost, once the server names a newer one that no other tab was handed. */
 const LOST = "The DM link was replaced, but the new one did not reach this page. The old one no longer works. Replace it again for a new link.";
 /** Said where a kept link was, once the server counts from before it. */
 const RESTORED = "The server went back to an earlier copy of this room. The DM link made here no longer works.";
@@ -85,9 +96,9 @@ let tabs: BroadcastChannel | null | undefined;
 /**
  * The browser's other tabs. They share its sign-in, which a replacement
  * leaves signed in, so a message is the quickest way for one of them to
- * learn that the link it keeps has ended. Two tabs can replace at the same
- * moment, and then the answers and these messages come in any order, so a
- * link goes only for one with a higher revision.
+ * learn that the link it keeps may have ended. Two tabs can replace at the
+ * same moment, and then the answers and these messages come in any order, so
+ * only word of a higher revision puts a link in doubt.
  */
 function otherTabs(): BroadcastChannel | null {
   if (tabs !== undefined) return tabs;
@@ -103,13 +114,26 @@ function otherTabs(): BroadcastChannel | null {
   return tabs;
 }
 
-/** The room has a link of this revision. */
+/** The revision a link here goes by: its own, or the newest that the words in its place have taken in. Words that hold whatever comes later have none. */
+const revisionOf = (link: NewDmLink | null): number | undefined => (link?.at === "made" ? link.revision : link?.at === "refused" ? link.before : undefined);
+
+/** The links that may have ended, by room, each hidden until the server has said. Every new doubt is an object of its own, so an answer from before it can't settle it. */
+const doubts = createStore<Readonly<Record<string, object | null>>>(() => ({}));
+const doubt = (roomId: string, on = true): void => doubts.setState({ [roomId]: on && newDmLinkOf(roomId)?.at === "made" ? {} : null });
+/** Whether this tab's link of a room may have ended, and the server is still to say. */
+export const isDmLinkInDoubt = (roomId: string): boolean => (doubts.getState()[roomId] ?? null) !== null;
+
+/** Another tab was handed a link of this revision, which only such a tab says. That a link here has ended is the server's to say, since its word may be older than a restored database. In place of words it may come after the device list, which named the same link. */
 function heard(roomId: string, revision: number): void {
   const under = asked.get(roomId);
   if (under) under.newest = Math.max(under.newest, revision);
   const link = newDmLinkOf(roomId);
-  if (link?.at === "made" && link.revision < revision) put(roomId, { at: "refused", why: REPLACED_ELSEWHERE });
-  if (link?.at === "refused" && link.before !== undefined && link.before < revision) put(roomId, { at: "refused", why: LOST });
+  const own = revisionOf(link) ?? Infinity;
+  if (link?.at === "made" && own < revision) {
+    doubt(roomId);
+    look(roomId);
+  }
+  if (link?.at === "refused" && (own < revision || (own === revision && link.why === LOST))) put(roomId, { at: "refused", why: MADE_ELSEWHERE, before: revision });
 }
 
 /**
@@ -163,36 +187,74 @@ export async function signOutUnlessDmLink(roomId: string, go: () => Promise<void
   await manager.request(lockOf(roomId), { ifAvailable: true }, (lock) => (lock ? go() : lookForDmLink(roomId)));
 }
 
-/** Another tab that claims DM renews this browser's sign-in, and a request on its way with the old one is refused. */
-const refused = (err: unknown): boolean => err instanceof ApiError && [401, 403, 404].includes(err.status);
-const listTwice = (roomId: string) => api.listDmDevices(roomId).catch((err: unknown) => (refused(err) ? api.listDmDevices(roomId) : Promise.reject(err)));
+/** How long to wait before the list is asked for again, each time it is answered that this browser is not signed in. Another tab that claims DM renews the sign-in, and a request made before the answer to that is in goes out with the old one. */
+const RENEWAL_MS = [250, 500, 1_000, 2_000, 4_000];
+const isCode = (err: unknown, codes: readonly (string | undefined)[]): boolean => err instanceof ApiError && codes.includes(err.code);
+
+/** What stands in the place of a link, or of the words there, if the room's link has this revision, or if this device is no DM there and sees none (null). Undefined where that speaks against nothing. A server older than this page names none. */
+function instead(link: NewDmLink | null, revision: number | null | undefined): NewDmLink | null | undefined {
+  const own = revisionOf(link);
+  if (link === null || link.at === "asked" || revision === undefined) return undefined;
+  if (revision === null) return null;
+  if (own === undefined || own === revision) return undefined;
+  if (link.at === "made") return { at: "refused", why: own < revision ? REPLACED_ELSEWHERE : RESTORED };
+  return own < revision ? { at: "refused", why: LOST, before: revision } : null;
+}
 
 /**
  * The room's DM devices. The answer names the revision of its DM link too,
  * so a link this tab keeps goes here where another has taken its place, and
- * where the server no longer takes this device for a DM of the room. Where
- * the list can't be read the link stays: not knowing is no reason to lose it.
+ * where the server no longer takes this device for a DM of the room. The
+ * words that stand in place of a link follow it too.
+ *
+ * A link that works and is lost locks people out, and one shown after its
+ * end costs a press. So an answer speaks only about what stood here when it
+ * was asked for, and ends that only once a second one, asked for after it,
+ * says the same. Until then the link is in doubt and hidden, as it is while
+ * this browser is not signed in. Where the list can't be read, all stays.
  */
 export async function readDmDevices(roomId: string): ReturnType<typeof api.listDmDevices> {
-  const was = newDmLinkOf(roomId);
-  /** Ends the link that stood as the list was asked for, and no newer one. */
-  const end = (link: NewDmLink | null) => {
-    if (was?.at === "made" && newDmLinkOf(roomId) === was) put(roomId, link);
-  };
-  const list = await listTwice(roomId).catch((err: unknown) => {
-    if (refused(err)) end(null);
-    throw err;
-  });
-  heard(roomId, list.revision);
-  if (was?.at === "made" && list.revision < was.revision) end({ at: "refused", why: RESTORED });
-  return list;
+  let waits = 0;
+  let against: NewDmLink | null = null;
+  for (;;) {
+    const was = newDmLinkOf(roomId);
+    const inDoubt = doubts.getState()[roomId];
+    let list: Awaited<ReturnType<typeof api.listDmDevices>> | null = null;
+    let no: unknown = null;
+    try {
+      list = await api.listDmDevices(roomId);
+    } catch (err) {
+      no = err;
+    }
+    if (isCode(no, ["no_session"])) {
+      doubt(roomId);
+      const wait = RENEWAL_MS[waits++];
+      if (wait === undefined) throw no;
+      await new Promise<void>((done) => setTimeout(done, wait));
+      continue;
+    }
+    const now = newDmLinkOf(roomId);
+    if (now !== was && now !== null && now.at !== "asked") continue;
+    const gone = isCode(no, ["no_access", "dm_only", "room_not_found"]);
+    const next = now === was && (list || gone) ? instead(was, list ? list.revision : null) : undefined;
+    if (next !== undefined && against !== was) {
+      against = was;
+      doubt(roomId);
+      continue;
+    }
+    if (next !== undefined) put(roomId, next);
+    // Word of a newer link may have come since this was asked for.
+    else if (list && doubts.getState()[roomId] === inDoubt) doubt(roomId, false);
+    if (list) return list;
+    throw no;
+  }
 }
 
 const look = (roomId: string): void => void readDmDevices(roomId).catch(() => undefined);
 
-/** Looks at every new link this tab keeps, of a room it has left too. */
+/** Looks at every new link this tab keeps, of a room it has left too, and at the words in place of one. */
 export function lookAtDmLinks(): void {
-  for (const [roomId, link] of Object.entries(links.getState())) if (link.at === "made") look(roomId);
+  for (const [roomId, link] of Object.entries(links.getState())) if (link.at !== "asked") look(roomId);
 }
 
 /**
@@ -219,16 +281,18 @@ export function replaceDmLink(roomId: string, ask: () => Promise<MadeDmLink>, wh
     if (newDmLinkOf(roomId) === under.link) put(roomId, link);
   };
   const replace = async () => {
-    let before = Infinity;
+    let before: number | undefined;
     try {
       await locks.get(roomId)?.held;
-      before = (await api.listDmDevices(roomId)).revision;
+      before = (await readDmDevices(roomId)).revision;
       const made = await ask();
       otherTabs()?.postMessage({ room: roomId, revision: made.revision } satisfies Word);
-      answer(made.revision < under.newest ? { at: "refused", why: REPLACED_ELSEWHERE } : { at: "made", ...made });
+      answer({ at: "made", ...made });
+      if (made.revision < under.newest) doubt(roomId);
       return true;
     } catch (err) {
-      answer({ at: "refused", why: why(err), before });
+      if (before === undefined) answer({ at: "refused", why: why(err) });
+      else answer(before < under.newest ? { at: "refused", why: MADE_ELSEWHERE, before: under.newest } : { at: "refused", why: why(err), before });
       return false;
     } finally {
       asked.delete(roomId);
@@ -245,8 +309,13 @@ export const forgetDmLink = (roomId: string): void => put(roomId, null);
 
 export const useNewDmLink = (roomId: string): NewDmLink | null => useStore(links, (s) => s[roomId] ?? null);
 export const useUnsavedDmLink = (roomId: string): boolean => unsaved(useNewDmLink(roomId));
-/** Whether another tab of this browser keeps a new link of the room that is not saved yet. */
-export const useDmLinkElsewhere = (roomId: string): boolean => useStore(elsewhere, (s) => s[roomId] ?? false);
+export const useDmLinkInDoubt = (roomId: string): boolean => useStore(doubts, (s) => (s[roomId] ?? null) !== null);
+
+/** Whether another tab of this browser keeps a new link of the room that is not saved yet. A tab closed outside the room says nothing as it goes, so this looks again as the page comes to the front. */
+export function useDmLinkElsewhere(roomId: string): boolean {
+  useEffect(() => whenShown(() => void lookForDmLink(roomId)), [roomId]);
+  return useStore(elsewhere, (s) => s[roomId] ?? false);
+}
 
 /** Holds the page's reload for an update until every new link this tab keeps is saved, this room's or another's. Mounted once by the Room page, since the panel that shows the link may be shut, and by a table display's page, which the tab may show next. It looks at the links whenever the room's access may have changed: a DM who was signed out or made a player, or whose room is gone, can neither see nor save one. In a preview the viewer is a player only to look at, and the link is the DM's behind it. */
 export function NewDmLinkHold(): null {

@@ -8,16 +8,21 @@ import { rng } from "#shared/testutil.ts";
  * answers, its word of a changed access and the tabs' messages to each other
  * in any order, and some answers lost. The tabs replace the link, save it,
  * sign this device out, leave the room, come back and crash. Elsewhere a
- * co-DM replaces the link or deletes the room, this browser's sign-in is
- * renewed under requests on their way, and the database is restored.
+ * co-DM replaces the link or deletes the room, another tab's claim renews
+ * this browser's sign-in, whose new cookie comes some time after the old one
+ * ended, and the database is restored, with answers and messages from before
+ * it still on their way.
  * Once all is quiet only the room's own link may be held, by the tab that
- * made it, and it may not be lost while this device is a DM.
+ * made it, and it may not be lost while this device is a DM. A tab that got
+ * none says so, and never to replace a link that another tab was handed.
  */
 
 type Module = typeof import("./newDmLink.ts");
 type Message = { room: string; revision?: number };
-/** `told` is the newest revision another tab has told it of. */
-type Tab = { mod: Module; here: boolean; dead: boolean; told: number; ask: { served: number; lost: boolean; gone: boolean } | null };
+/** A replacement: the link the server made for it, whether the answer is lost, whether the DM gave it up, and whether the database still holds it. */
+type Ask = { served: number; lost: boolean; gone: boolean; stands: boolean };
+/** `told` is the newest revision another tab has told it of, of a link the database holds. */
+type Tab = { mod: Module; here: boolean; dead: boolean; told: number; ask: Ask | null };
 
 /** Messages on their way, each to one tab, until a test lets them land. */
 const onTheWay: (() => void)[] = [];
@@ -43,12 +48,13 @@ class FakeChannel {
   postMessage(data: Message) {
     if (this.owner?.dead) return;
     assert.deepEqual(Object.keys(data).filter((key) => key !== "room" && key !== "revision"), [], "never the link");
+    const ask = this.owner!.ask;
     for (const ear of ears.values())
       if (ear !== this)
         onTheWay.push(() => {
           const tab = ear.owner!;
           if (tab.dead) return;
-          tab.told = Math.max(tab.told, data.revision ?? 0);
+          if (ask?.stands && ask.served === data.revision) tab.told = Math.max(tab.told, data.revision);
           ear.onmessage?.({ data });
         });
   }
@@ -94,16 +100,19 @@ const locks = {
   },
 };
 Object.defineProperty(globalThis, "navigator", { configurable: true, value: { locks } });
+/** What the pages wait for by the clock, until a test lets it pass. */
+const timers: (() => void)[] = [];
 const nowhere = { addEventListener() {}, removeEventListener() {} };
 Object.assign(globalThis, { BroadcastChannel: FakeChannel, window: nowhere, document: { ...nowhere, hidden: false } });
 
 const { api, ApiError } = await import("../../lib/api.ts");
+Object.assign(globalThis, { setTimeout: (run: () => void) => timers.push(run) });
 const settled = () => new Promise<void>((done) => setImmediate(done));
 let loads = 0;
 const load = async (n: number) => (await import(`./newDmLink.ts?random=${n}`)) as Module;
 
 test("whatever the tabs, a co-DM and the server do, and in whatever order word of it comes, only the room's own link is kept, and never lost", async () => {
-  const seen = { overlapped: 0, kept: 0, lostMade: 0, refusedOut: 0, waited: 0, signedOut: 0, renewed: 0, restored: 0, crashed: 0 };
+  const seen = { overlapped: 0, kept: 0, lostMade: 0, madeElsewhere: 0, refusedOut: 0, waited: 0, signedOut: 0, renewed: 0, restored: 0, late: 0, doubted: 0, crashed: 0 };
   const mods = await Promise.all([0, 1, 2].map(() => load(loads++)));
   for (let seed = 1; seed <= Number(process.env["DM_LINK_SEEDS"] ?? 600); seed++) {
     const random = rng(seed);
@@ -115,8 +124,19 @@ test("whatever the tabs, a co-DM and the server do, and in whatever order word o
     const server = { exists: true, dm: true, revision: 1 };
     /** The newest link, while a tab that has been handed it still wants it. */
     let owed: { tab: Tab; revision: number } | null = null;
-    /** The newest link that any open tab was handed. */
-    let handed = 0;
+    /** The links that open tabs were handed and the database still holds. */
+    const handed = new Set<number>();
+    /** The numbers that two links of this round had, one of them before a restore. */
+    const used = new Set<number>();
+    let highest = 1;
+    let restored = false;
+    const nextLink = () => {
+      if (++server.revision <= highest) used.add(server.revision);
+      highest = Math.max(highest, server.revision);
+      return server.revision;
+    };
+    /** Whether the browser still sends the sign-in that another tab's claim has ended. */
+    let renewing = false;
     const faults: string[] = [];
 
     const open = (mod: Module): Tab => {
@@ -129,30 +149,38 @@ test("whatever the tabs, a co-DM and the server do, and in whatever order word o
     const tabs = mods.slice(0, 2 + Math.floor(random() * 2)).map(open);
     const unsaved = (tab: Tab) => ["asked", "made"].includes(tab.mod.newDmLinkOf(room)?.at ?? "");
 
-    const requests: { serve(): void; lose(): void; renewed: boolean }[] = [];
+    const requests: { serve(): void; lose(): void; ended: boolean }[] = [];
     const answers: (() => void)[] = [];
+    /** The answers of a replacement or a sign-out, which end with their connection as the server goes down, and how each does. */
+    const ends = new Map<() => void, () => void>();
     const words: (() => void)[] = [];
     const take = (from: (() => void)[]) => from.splice(Math.floor(random() * from.length), 1)[0]!();
     const serve = () => requests.splice(Math.floor(random() * requests.length), 1)[0]!.serve();
     const no = () => new ApiError(403, "no", "no_access", null);
+    const notSignedIn = () => new ApiError(401, "no", "no_session", null);
     /** One request: what the server makes of it, and its answer, which may be lost either way. */
-    const request = <T>(make: () => T, loss: number, served?: (lost: boolean) => void) =>
+    const request = <T>(make: () => T, loss: number, served?: (lost: boolean) => void, signedOut = no) =>
       new Promise<T>((done, fail) => {
         const lost = chance(loss);
         const lose = () => fail(new ApiError(0, "unreachable", "network", null));
+        const answer = (land: () => void) => {
+          if (signedOut === no) ends.set(land, lose);
+          answers.push(land);
+        };
         requests.push({
-          renewed: false,
+          ended: renewing,
           lose,
           serve() {
-            if (this.renewed || !server.exists || !server.dm) return void answers.push(() => fail(no()));
-            if (lost && chance(0.5)) return void answers.push(lose);
+            if (this.ended) return answer(() => fail(signedOut()));
+            if (!server.exists || !server.dm) return answer(() => fail(no()));
+            if (lost && chance(0.5)) return answer(lose);
             const value = make();
             served?.(lost);
-            answers.push(lost ? lose : () => done(value));
+            answer(lost ? lose : () => done(value));
           },
         });
       });
-    api.listDmDevices = () => request(() => ({ devices: [], invites: [], revision: server.revision }), sound ? 0 : 0.1);
+    api.listDmDevices = () => request(() => ({ devices: [], invites: [], revision: server.revision }), sound ? 0 : 0.1, undefined, notSignedIn);
 
     /** What a tab does as its room page hears of a change or it comes to the front. The Members page is open where the room is. */
     const look = (tab: Tab) => {
@@ -171,18 +199,20 @@ test("whatever the tabs, a co-DM and the server do, and in whatever order word o
       tell();
     };
 
+    const asks: Ask[] = [];
     const press = (tab: Tab) => {
-      const ask = { served: 0, lost: false, gone: false };
+      const ask: Ask = { served: 0, lost: false, gone: false, stands: true };
       tab.ask = ask;
+      asks.push(ask);
       const replaced = () => {
-        ask.served = ++server.revision;
+        ask.served = nextLink();
         owed = null;
         tell();
         return { path: `/r/${room}#dm=${ask.served}`, revision: ask.served };
       };
       const ours = (made: { path: string; revision: number }) => {
-        if (tab.dead) return made;
-        handed = Math.max(handed, made.revision);
+        if (tab.dead || !ask.stands) return made;
+        handed.add(made.revision);
         if (!ask.gone && made.revision === server.revision && server.dm && server.exists) owed = { tab, revision: made.revision };
         return made;
       };
@@ -223,17 +253,13 @@ test("whatever the tabs, a co-DM and the server do, and in whatever order word o
       tabs[tabs.indexOf(tab)] = open(next);
     };
 
-    const landAll = async () => {
-      while (answers.length > 0 || onTheWay.length > 0 || words.length > 0) {
-        for (const from of [answers, onTheWay, words]) if (from.length > 0) take(from);
-        await settled();
-      }
-    };
-    /** Everything under way comes to its end. */
+    /** Everything under way comes to its end, the new sign-in included. */
     const quiet = async () => {
-      while (requests.length > 0 || answers.length > 0 || onTheWay.length > 0 || words.length > 0) {
+      renewing = false;
+      while (requests.length + answers.length + onTheWay.length + words.length + timers.length > 0) {
         if (requests.length > 0) serve();
-        await landAll();
+        for (const from of [answers, onTheWay, words, timers]) if (from.length > 0) take(from);
+        await settled();
       }
     };
     /** Each tab once more, as often as it takes for one look to be answered. */
@@ -243,19 +269,23 @@ test("whatever the tabs, a co-DM and the server do, and in whatever order word o
         await quiet();
       }
     };
-    /** The server is down for longer than any word takes to come, and every page connects again after it. */
+    /** The server is down for a while, which ends every request, and every page connects again and looks after it. A list or a word from before it may still come later. */
     const restore = async () => {
-      do {
-        answers.push(...requests.splice(0).map((one) => one.lose));
-        await landAll();
-      } while (requests.length > 0);
       if (server.revision === 1) return;
+      for (const one of requests.splice(0)) one.lose();
+      const lists: (() => void)[] = [];
       server.revision = 1 + Math.floor(random() * (server.revision - 1));
       owed = null;
-      handed = 0;
-      for (const tab of tabs) tab.told = 0;
+      for (const made of handed) if (made > server.revision) handed.delete(made);
+      for (const ask of asks) ask.stands &&= ask.served <= server.revision;
+      for (const tab of tabs) tab.told = Math.min(tab.told, server.revision);
       seen.restored++;
+      restored = true;
+      for (const land of answers.splice(0)) ends.has(land) ? ends.get(land)!() : lists.push(land);
+      const late = [[answers, lists], [onTheWay, onTheWay.splice(0)]] as const;
+      for (const [, held] of late) seen.late += held.length;
       await allLook();
+      for (const [from, held] of late) from.push(...held);
     };
 
     const all: [weight: number, act: (tab: Tab) => void | Promise<void>][] = [
@@ -272,11 +302,13 @@ test("whatever the tabs, a co-DM and the server do, and in whatever order word o
       [6, (tab) => ((tab.here = !tab.here), tab.here ? look(tab) : undefined)],
       [3, look],
       [2, crash],
-      // Another tab claims DM with a link, in this room or another. What went out before is refused.
-      [3, () => (requests.length > 0 && seen.renewed++, requests.forEach((one) => (one.renewed = true)))],
+      [6, () => void (timers.length > 0 && take(timers))],
+      // Another tab claims DM with a link, in this room or another. What went out before is refused, and what goes out before the new sign-in is in.
+      [3, () => void (!sound && (seen.renewed++, (renewing = true), requests.forEach((one) => (one.ended = true))))],
+      [5, () => void (renewing = false)],
       // A co-DM who was let in again signs this device out, or replaces the link, as the server's admin command may.
       [1, out],
-      [1, () => (server.revision++, out())],
+      [1, () => (nextLink(), out())],
       [3, () => void (server.dm = server.exists)],
       [0.3, () => ((server.exists = false), out())],
       [0.7, restore],
@@ -289,10 +321,11 @@ test("whatever the tabs, a co-DM and the server do, and in whatever order word o
       await acts.find(([weight]) => (at -= weight) < 0)![1](pick(tabs));
       if (answers.length > 1) seen.overlapped++;
       if (locks.waiting.length > 0) seen.waited++;
+      if (tabs.some((tab) => tab.mod.isDmLinkInDoubt(room))) seen.doubted++;
       await settled();
       for (const tab of tabs) {
         const link = tab.mod.newDmLinkOf(room);
-        if (link?.at === "made") assert.ok(link.revision >= tab.told, `seed ${seed}: a tab shows a link it was told is replaced`);
+        if (link?.at === "made" && !tab.mod.isDmLinkInDoubt(room)) assert.ok(link.revision >= tab.told, `seed ${seed}: a tab shows a link it was told is replaced`);
       }
     }
 
@@ -301,8 +334,11 @@ test("whatever the tabs, a co-DM and the server do, and in whatever order word o
     assert.deepEqual(faults, [], now());
     for (const tab of tabs) {
       const link = tab.mod.newDmLinkOf(room);
+      if (sound && !restored) assert.ok(!tab.mod.isDmLinkInDoubt(room), `${now()}: a doubt that nobody looked into`);
+      // Before any restore the newest number is the newest word.
+      if (sound && tab.here && server.dm && highest === server.revision && !used.has(highest) && link?.at === "refused" && /That one is the room's now/.test(link.why)) assert.ok(handed.has(server.revision), `${now()}: an older word has the last say`);
       if (link?.at !== "made") continue;
-      assert.ok(link.revision >= handed, `${now()}: kept beside a newer one`);
+      if (!tab.mod.isDmLinkInDoubt(room)) assert.ok(link.revision >= Math.max(0, ...handed), `${now()}: kept beside a newer one`);
       if (sound && tab.here) assert.ok(server.dm && link.revision === server.revision, `${now()}: a page in the room keeps a dead link`);
     }
 
@@ -310,7 +346,7 @@ test("whatever the tabs, a co-DM and the server do, and in whatever order word o
     const holders = tabs.filter(unsaved);
     for (const tab of holders) {
       const link = tab.mod.newDmLinkOf(room)!;
-      assert.ok(server.dm && link.at === "made" && link.revision === server.revision && link.path.endsWith(`=${server.revision}`), `${now()}: one still waits, or is dead`);
+      assert.ok(server.dm && link.at === "made" && !tab.mod.isDmLinkInDoubt(room) && link.revision === server.revision && link.path.endsWith(`=${server.revision}`), `${now()}: one still waits, or is dead`);
     }
     assert.ok(holders.length <= 1, now());
     const due = owed as { tab: Tab } | null;
@@ -321,9 +357,17 @@ test("whatever the tabs, a co-DM and the server do, and in whatever order word o
     assert.deepEqual(locks.held.filter((lock) => lock.name.endsWith(`.${room}`)).map((lock) => tabs.indexOf(lock.owner!)), holders.map((tab) => tabs.indexOf(tab)), `${now()}: the lock`);
     for (const tab of tabs) {
       const link = tab.mod.newDmLinkOf(room);
-      if (link?.at !== "refused" || !tab.here || !server.dm || !tab.ask?.lost || tab.ask.served !== server.revision) continue;
-      seen.lostMade++;
-      assert.match(link.why, /the new one did not reach this page/, now());
+      // A restored server counts from before, and words that go by a number may then mean another link with it.
+      if (link?.at !== "refused" || !server.dm || used.has(server.revision)) continue;
+      if (tab.ask?.lost && tab.ask.served === server.revision) {
+        seen.lostMade++;
+        assert.match(link.why, /the new one did not reach this page/, now());
+      }
+      if (/did not reach this page/.test(link.why)) assert.ok(!handed.has(server.revision), `${now()}: says to replace a link that another tab was handed`);
+      if (/That one is the room's now/.test(link.why)) {
+        seen.madeElsewhere++;
+        assert.ok(handed.has(server.revision), `${now()}: no tab was handed the room's link`);
+      }
     }
   }
   for (const [what, times] of Object.entries(seen)) assert.ok(times > 5, `${what}: ${JSON.stringify(seen)}`);

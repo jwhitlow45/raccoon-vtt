@@ -13,6 +13,7 @@ import {
   Name,
   parseStoredBody,
   requireGrant,
+  requireSession,
   roomParam,
   Token,
 } from "../auth/http.ts";
@@ -284,6 +285,8 @@ export async function registerDmRoutes(app: FastifyInstance, kit: AuthKit): Prom
     // `display`, so a DM can see a TV and sign it out like any DM device.
     r.get("/api/rooms/:id/dm/devices", async (req, reply) => {
       const roomId = roomParam(req);
+      // Apart from a grant that is gone: a browser whose sign-in was renewed a moment ago may still send the old one, and a tab that keeps the room's new DM link must not take that for the end of its access.
+      await requireSession(kit, req, reply);
       const grant = await requireGrant(kit, req, reply, roomId, "dm");
       const { rows } = await kit.pool.query<{
         session_id: string;
