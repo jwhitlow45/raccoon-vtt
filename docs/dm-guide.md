@@ -120,6 +120,8 @@ Above the tabs sits the party bar, which shows your players' characters with the
 
 **With a mouse or trackpad** on a narrow window, the same sheets show a small up arrow and down arrow beside the handle, which do what a swipe up and a swipe down do, and the handle itself drags with the mouse. Dragging the title or the words below it selects text instead, so the sheet moves only when you hold the handle.
 
+The same care covers the other ways out. Say you are halfway through giving the ogre a condition, with the duration picked, and someone asks about the initiative order. Press another panel's tab, the sheet's close, `Escape` or your phone's Back, and the form asks "Throw away your changes?" where it stands. **Keep editing** leaves it as it was, **Discard** drops it and takes you where you were going, and the same press again counts as Keep editing. A tap on the map asks nothing: select another creature to check its Hit Points, select the ogre again, and the form is there as you left it. The longer forms, such as a new character, an encounter or a new scene, don't ask as their panel closes, because they wait for you until you open it again.
+
 When you type on a phone, the field and the buttons that go with it rise to sit just above the on-screen keyboard, so the HP entry keeps **Damage** and **Heal** in view and a sheet's field never hides behind the keys. Everything goes back once the keyboard closes.
 
 ![The DM's panel list on a phone, grouped under In play and Run the table, each panel led by its icon, with Sound and Time starting below DM and Scenes.](dm-guide/screen-phone.webp)
@@ -1332,7 +1334,7 @@ For more control over a condition, use **Add a condition**, at the end of the cr
 - **Hidden from players**: nobody but you sees the condition, not even the creature's owner, and the log shows it to you alone. Hiding a condition players could see reads to them as its removal, and showing it reads as its add. A save card for a hidden condition says "Poisoned is hidden from players. Asking shows Bree a save against it." and its own roll starts secret.
 - **Custom status**: your own label, an icon of up to 2 characters or an emoji, and a color.
 
-Press **Add** at the foot of the form to put the condition on the creature. **Back** returns to the list without adding anything, and **Close** shuts the list.
+Press **Add** at the foot of the form to put the condition on the creature. **Back** returns to the list without adding anything, after asking if you have chosen something, and **Close** shuts the list.
 
 A creature can carry up to 32 conditions and statuses your players can see, and 32 more that you hide from them. The Unconscious it gets as it falls to 0 HP and starts dying counts in neither, and damage is never refused.
 
