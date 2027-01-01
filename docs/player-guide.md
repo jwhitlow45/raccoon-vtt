@@ -4,7 +4,7 @@ You play from your own phone, tablet or computer, on the map your DM shows. This
 
 ## Joining
 
-Open the player link your DM sent. It fills in the password, so you type **Your name**, pick a color and press **Join**. If you have a room ID instead, type it under **Join a room** on the Home page, press **Join** and enter the password on the next page. If you have played in this room before, pick your name under **Who are you?**, and you keep your character, on a new phone too.
+Open the player link your DM sent. It fills in the password, so you type **Your name**, pick a color and press **Join**. If you have a room ID instead, type it under **Join a room** on the Home page, press **Join** and enter the password. If you have played in this room before, pick your name under **Who are you?**, and you keep your character, on a new phone too.
 
 The room's tools open as panels. If the toolbar has a **Panels** button, press it to see them, and close a panel that covers the map with the X at its top. Otherwise they are the tabs beside the map, with the rest under **More**. Point at an icon in the top bar, or hold it, to see its name.
 
@@ -14,7 +14,7 @@ If you have no character yet, a notice over the map offers **Make your character
 
 Its page then lists its **First steps**: your classes, then your stat block, then the weapons and spells you roll on your turn. The stat block can come from D&D Beyond or pasted text, and you can skip a step your table doesn't use.
 
-To open your character at any time, press your name at the top of the screen and pick its sheet. **Place my token**, near the top of that page, puts your token on the map, on ground you can see. In a room where only the DM places tokens, the button isn't there and your DM does it for you.
+To open your character at any time, press your name at the top of the screen and pick its sheet. **Place my token**, near the top of that page, puts your token on the map, on ground you can see. Where only the DM places tokens, the button isn't there.
 
 ## Moving
 
@@ -24,12 +24,12 @@ Drag the map to look around, and pinch or turn the mouse wheel to zoom. **Fit th
 
 ## Your turn
 
-When a fight starts, open **Initiative** and press **Roll** in your character's row (or under its **⋯**), or type the number you rolled at the table in the box beside it. If your character isn't in the list yet, press **Add** with its name under **Your creatures** first. Then close Initiative if it covers the map.
+When a fight starts, open **Initiative** and press **Roll** in your character's row (or under its **⋯**), or type the number you rolled at the table in the box beside it. If your character isn't listed yet, press **Add** with its name under **Your creatures** first. Then close Initiative if it covers the map.
 
 On your turn the top of the screen reads "Your turn", and a card over the map lists your attacks. If it shows as one line, press it to open it. You can move and act in either order.
 
 1. Move your token, by dragging it or with the arrow keys.
-2. Press **Attack** on the card and tell the table whom you attack. The DM decides if it hits. If it does, press **Damage**, and the DM applies it. If you skipped the weapons step, roll the attack in **Dice**.
+2. Press **Attack** on the card and tell the table whom you attack. If the card isn't there, close your token's action bar with its X. The DM decides if it hits. If it does, press **Damage**, and the DM applies it. If you skipped the weapons step, roll the attack in **Dice**.
 3. To cast a spell, press **Use a slot…** on the card and pick the spell's level. A cantrip needs no slot. If the spell has a roll, open **Dice** and find it under **Spells**.
 4. Press **End turn** (`N`) at the top of the screen, and the next creature goes.
 
@@ -37,7 +37,7 @@ When you are hurt or healed, tap your token, pick **Damage** or **Heal**, type t
 
 ## Rolls
 
-**Dice** lists your character's rolls with each bonus added, under **Saves and checks**, **Skills**, **Actions** and **Spells**. They come from your stat block. For any other roll, press **d20** or another die, then **Roll** (`Enter`), or type one such as `1d20+5 Stealth` in the field above them. If the roll has Advantage or Disadvantage, press **Adv** or **Dis** first. When the DM asks for a roll, a card appears with the button to press.
+**Dice** lists your character's rolls with each bonus added, under **Saves and checks**, **Skills**, **Actions** and **Spells**. They come from your stat block. For any other roll, press **d20** or another die, then **Roll**, or type one such as `1d20+5 Stealth` in the field above them and press `Enter`. If the roll has Advantage or Disadvantage, press **Adv** or **Dis** first. When the DM asks for a roll, a card appears with the button to press.
 
 ## Chat and the X-card
 
@@ -47,4 +47,4 @@ If something in the game isn't OK for you, open the menu under your name, press 
 
 ## Your screen
 
-In the **Menu**, **This device** holds **Interface size** for larger text and **Theme** for the colors, on your screen alone. With a keyboard, `?` lists every key. The [DM guide](dm-guide.md) describes each tool in full.
+In the **Menu**, **This device** holds **Interface size** for larger text and **Theme** for the colors, on your screen alone. With a keyboard, `?` lists every key. The [DM guide](dm-guide.md) describes every tool.

@@ -82,19 +82,23 @@ describe("the quick starts' words are the app's", () => {
   });
 
   test("each key is its control's default, in brackets after the control's name", () => {
-    /** Keys with no control beside them: what presses the button just named, and the sheet of every key. */
-    const ALONE = new Map([
-      ["Enter", "Enter"],
-      ["?", keyText("sheet", DEFAULT_KEYS)],
-    ]);
+    /** The sheet of every key has no button beside its key. */
+    const SHEET = keyText("sheet", DEFAULT_KEYS);
     for (const doc of STARTING) {
+      // Enter ends a step that says to press it, or stands beside a button it presses from the field next to it. On a button that a tap has just pressed, such as a die, it would press that one again.
+      const byEnter = new Set(ofDoc(NAMED, doc).filter((w) => w.enter).map((w) => w.says));
+      for (const at of TEXT[doc].matchAll(/`Enter`/g)) {
+        const before = TEXT[doc].slice(0, at.index);
+        const named = /\*\*([^*]+)\*\* \($/.exec(before)?.[1];
+        assert.ok(before.endsWith("press ") || (named !== undefined && byEnter.has(named)), `${STARTS[doc].file}: Enter after "${before.slice(-40)}"`);
+      }
       const named = ofDoc(NAMED, doc).filter((w) => w.key !== undefined);
       for (const word of named) {
         const key = keyText(word.key!, DEFAULT_KEYS);
         const at = new RegExp(`\\*\\*${literal(word.says)}\\*\\* \\((?:[^)]*, or )?\`${literal(key)}\`\\)`);
         assert.match(TEXT[doc], at, `${STARTS[doc].file}: ${word.says} and its key, ${key}`);
       }
-      const known = new Set([...ALONE.values(), ...named.map((w) => keyText(w.key!, DEFAULT_KEYS))]);
+      const known = new Set(["Enter", SHEET, ...named.map((w) => keyText(w.key!, DEFAULT_KEYS))]);
       const keys = all(inlines(BLOCKS[doc]), "code").map((n) => n.text);
       assert.deepEqual(keys.filter((k) => keyChord(k) && !known.has(k) && !/^\d$/.test(k)), [], `${STARTS[doc].file}: keys no row names`);
     }

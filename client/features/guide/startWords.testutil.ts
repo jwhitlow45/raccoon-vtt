@@ -80,6 +80,8 @@ export type NamedWord = {
   icon?: string;
   /** Its shortcut's id, for a key the page gives in brackets after the name. */
   key?: string;
+  /** Enter does it from the field beside it, where the focus is after the step before. */
+  enter?: true;
 };
 
 const DM: readonly Omit<NamedWord, "doc">[] = [
@@ -105,7 +107,7 @@ const DM: readonly Omit<NamedWord, "doc">[] = [
   { says: "Move players here", file: "pages/chipWords.ts" },
   { says: "Fog", file: "features/fog/tool.tsx", key: "tool:fog" },
   { says: "Reveal", file: "features/fog/shapes.ts", as: "Reveal ({})" },
-  { says: "Reveal", file: "features/fog/shapes.ts", as: "Reveal to players ({})" },
+  { says: "Reveal to players", file: "features/fog/shapes.ts", as: "Reveal to players ({})" },
   { says: "⋯", file: "features/measure/controls.tsx", as: "More options", icon: "⋯" },
   { says: "Remove all fog", file: "features/fog/Options.tsx" },
   { says: "Monsters", file: "features/panels.ts" },
@@ -130,7 +132,7 @@ const DM: readonly Omit<NamedWord, "doc">[] = [
   { says: "Apply to", file: "features/dice/ApplyTo.tsx" },
   { says: "Search", file: "features/search/SearchSheet.tsx", icon: "in the top bar or in Panels", key: "search" },
   { says: "Damage", file: "features/tokens/hpInput.ts" },
-  { says: "Apply", file: "features/tokens/HpSection.tsx" },
+  { says: "Apply", file: "features/tokens/HpSection.tsx", enter: true },
   { says: "Conditions", file: "canvas/TokenActionBar.tsx", key: "conditions" },
   { says: "Show", file: "canvas/CardParts.tsx", key: "hide" },
   { says: "Expand", file: "canvas/TokenActionBar.tsx", icon: "the up arrow" },
@@ -172,7 +174,7 @@ const PLAYER: readonly Omit<NamedWord, "doc">[] = [
   { says: "End turn", file: "features/encounter/parts.tsx", key: "turn" },
   { says: "Damage", file: "features/tokens/hpInput.ts" },
   { says: "Heal", file: "features/tokens/hpInput.ts" },
-  { says: "Apply", file: "features/tokens/HpSection.tsx" },
+  { says: "Apply", file: "features/tokens/HpSection.tsx", enter: true },
   { says: "Saves and checks", file: "features/dice/RollOptions.tsx" },
   { says: "Skills", file: "features/dice/RollOptions.tsx" },
   { says: "Actions", file: "features/dice/RollOptions.tsx" },
