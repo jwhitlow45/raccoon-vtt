@@ -1,6 +1,6 @@
 /**
- * What the scripts that take the DM guide's and the quick starts' pictures
- * share: a server on the production build, a browser, a room with its DM in
+ * What the scripts that take the pictures of the DM guide, the quick starts
+ * and the README share: a server on the production build, a browser, a room with its DM in
  * it, and `picture()`. Each scripts/guide-*.ts then holds only its own room
  * and the steps to its pictures. scripts/guide-scenes.ts, which replays the
  * guide's long example, has a browser and a room of its own.
@@ -49,7 +49,7 @@ export const NARROW: View = { width: 390, height: 844 };
 
 export type PictureOptions = {
   /** The picture's folder in docs/. */
-  folder?: "dm-guide" | "quick-start";
+  folder?: "dm-guide" | "quick-start" | "images";
   /** A part of the window, which its View's `scale` keeps sharp, and the size in pixels it is written at. It is as high for its width as the picture. */
   part?: { x: number; y: number; width: number };
   size?: { width: number; height: number };
