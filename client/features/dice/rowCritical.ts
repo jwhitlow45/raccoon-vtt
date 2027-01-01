@@ -1,8 +1,11 @@
 import { useMemo, useSyncExternalStore } from "react";
 import type { StoreApi } from "zustand/vanilla";
-import type { RoomState } from "#shared/model.ts";
+import { keptD20 } from "#shared/dice/roll.ts";
+import type { LogEntry, RoomState } from "#shared/model.ts";
+import { serverNow } from "../../state/timing.ts";
+import { useRoomView } from "../../state/view.ts";
 import { rollsOf } from "./logic.ts";
-import { creatureKey, critical, cutLabel } from "./options.ts";
+import { creatureKey, critical, cutLabel, loggedRowTag } from "./options.ts";
 import { useOption, useOptionStore, type OptionState, type SentAttack } from "./optionState.ts";
 import { acceptsRollMode } from "./rollMode.ts";
 import type { PanelRoll } from "./useDicePanel.ts";
@@ -15,7 +18,8 @@ import { useReceipts, type ReceiptState } from "./useReceipt.ts";
  * same turn leaves it. One of another turn takes it back: a 20 whose damage
  * was never rolled here would otherwise double the dice of a later hit. So
  * it is worked out from the attacks sent, and only a press by hand is kept
- * as one.
+ * as one. What this page did not send itself, on this person's other device
+ * or before a reload, it reads back from the log.
  */
 
 /** Out of a fight nothing says when an attack is over, so this long after it one is. */
@@ -86,32 +90,128 @@ export function criticalsWaiting(attacks: readonly SentAttack[], row: string, na
   });
 }
 
+/** What a row's attacks and damage are known by in the log: its creature's key, its name, and the names of the creature's other rows with damage. */
+export type LoggedRow = { creature: string; name: string; others: readonly string[] };
+
+/** The log as this page has it, and whose lines count. */
+export type LogSeen = {
+  log: readonly LogEntry[];
+  tokens: RoomState["tokens"];
+  me: string;
+  /** Whether a fight has a turn now. */
+  fight: boolean;
+  /** How far the server's clock, which stamps the log, is ahead of this page's, and when this page opened by its own, in ms. */
+  ahead: number;
+  opened: number;
+};
+
+/**
+ * A row's attacks in the order the log has them, this page's own (`sent`)
+ * with those it did not send, and the lines of the latter. A damage of the
+ * row that this page did not send ends the 20s before it: a critical one
+ * the oldest, as `take` does, and a plain one all of them, since whoever
+ * rolled it had let them go. An attack of a fight that is over, or of none,
+ * counts only from a minute before this page opened, or one of last week
+ * would press the chip. This page's own that the log no longer holds are
+ * over, as the damage that ended them may have gone from it too.
+ */
+export function withLogged(sent: readonly SentAttack[], keys: { attack: string; named: string | null }, row: LoggedRow, seen: LogSeen, answer: (tag: string) => ReceiptState | null): { attacks: SentAttack[]; lines: ReadonlyMap<string, LogEntry[]> } {
+  const own = new Map(sent.filter((a) => a.key === keys.attack || a.key === keys.named).map((a) => [a.tag, a]));
+  const attacks: SentAttack[] = [];
+  const lines = new Map<string, LogEntry[]>();
+  // The places in `attacks` of the 20s that still wait, oldest first.
+  let waiting: number[] = [];
+  let turns: string[] = [];
+  let ofThisFight = 0;
+  const made = (attack: SentAttack, twenty: boolean) => {
+    waiting = waiting.filter((i) => !movedOn(attacks[i]!, attack));
+    if (twenty && attack.alone && !attack.over) waiting.push(attacks.length);
+    attacks.push(attack);
+  };
+  for (const line of seen.log) {
+    const { data } = line;
+    if (line.kind !== "event" || !data) continue;
+    if (data.type === "encounter") {
+      turns = [];
+      ofThisFight = attacks.length;
+    } else if (data.type === "turn") {
+      // A turn taken back goes with those after it, and the one before it goes on.
+      if (!data.back) turns.push(`${data.round}|${data.entryId}`);
+      else turns = turns.slice(0, Math.max(0, turns.findLastIndex((t) => t.endsWith(`|${data.entryId}`))));
+    } else if (data.type === "dice" && data.tag !== undefined) {
+      const mine = own.get(data.tag);
+      if (mine) {
+        own.delete(mine.tag);
+        made(mine, critical(data.rolls[0]));
+        continue;
+      }
+      if (data.by !== seen.me || answer(data.tag) !== null) continue;
+      const rolls = data.rolls.filter((r) => creatureKey(seen, r) === row.creature);
+      const first = rolls[0];
+      if (!first) continue;
+      if (rolls.some((r) => r.label === cutLabel(row.name) && !r.save && !r.initiative && keptD20(r) !== null)) {
+        lines.set(data.tag, [line]);
+        made({ tag: data.tag, key: keys.attack, alone: data.rolls.length === 1 && (data.part ?? 0) === 0, turn: turns.at(-1) ?? null, at: Date.parse(line.at) - seen.ahead }, critical(first));
+        continue;
+      }
+      const creature = first.tokenId !== undefined ? { tokenId: first.tokenId } : { characterId: first.characterId! };
+      if (loggedRowTag([line], { by: seen.me, creature, name: row.name, others: row.others, kind: "damage", after: 0 }) === null) continue;
+      const ended = first.crit !== undefined ? 1 : waiting.length;
+      for (const i of waiting.splice(0, ended)) attacks[i] = { ...attacks[i]!, over: true };
+    }
+  }
+  const counts = (a: SentAttack, i: number) => !lines.has(a.tag) || (seen.fight && i >= ofThisFight && a.turn !== null) || a.at >= seen.opened - OVER_MS;
+  return {
+    attacks: [...attacks.map((a, i) => (counts(a, i) ? a : { ...a, over: true as const })), ...[...own.values()].filter((a) => answer(a.tag)?.state !== "committed")],
+    lines,
+  };
+}
+
 /**
  * A row's Critical. `press` is a tap on the chip: off, it lets every waiting
  * 20's go, so none presses it again. `take` is a damage rolled with it: one
  * pressed by hand and the oldest waiting 20's are over, and two 20s before
  * their damage each double one.
  */
-export function useRowCritical(row: { key: string; attack: string; named: string | null }): { on: boolean; press(on: boolean): void; take(): void } {
+export function useRowCritical(row: { key: string; attack: string; named: string | null; logged?: LoggedRow | null }): { on: boolean; press(on: boolean): void; take(): void } {
   const store = useOptionStore();
   const byHand = useOption((s) => s.critical[row.key] === true);
   const attacks = useOption((s) => s.attacks);
   // Read without a watch (useReceipt), since the chip shows no result: watched here, a roll again whose panel closed would lose its toast.
   const tracker = useReceipts();
-  useSyncExternalStore(tracker.subscribe, tracker.version, tracker.version);
+  const answered = useSyncExternalStore(tracker.subscribe, tracker.version, tracker.version);
+  const log = useRoomView((s) => s.view?.log);
+  const tokens = useRoomView((s) => s.view?.tokens);
+  const me = useRoomView((s) => s.you?.memberId);
+  const fight = useRoomView((s) => turnOf(s.view?.encounter ?? null) !== null);
+  const serverOffset = useRoomView((s) => s.serverOffset);
+  const { creature, name } = row.logged ?? {};
+  const others = row.logged?.others.join("\n");
   const actions = useMemo(() => {
-    const waiting = (from: readonly SentAttack[]) => criticalsWaiting(from, row.attack, row.named, (tag) => tracker.state(tag));
+    const waiting = (from: readonly SentAttack[]) => {
+      const answer = (tag: string) => tracker.state(tag);
+      if (creature === undefined || name === undefined || !log || !tokens || me === undefined) return criticalsWaiting(from, row.attack, row.named, answer);
+      const seen: LogSeen = { log, tokens, me, fight, ahead: serverNow({ serverOffset }) - Date.now(), opened: performance.timeOrigin };
+      const all = withLogged(from, { attack: row.attack, named: row.named }, { creature, name, others: others ? others.split("\n") : [] }, seen, answer);
+      return criticalsWaiting(all.attacks, row.attack, row.named, (tag) => {
+        const lines = all.lines.get(tag);
+        return lines ? { state: "committed", lines } : answer(tag);
+      });
+    };
     const letGo = (count?: number) =>
       store.setState((s) => {
         const { [row.key]: _was, ...critical } = s.critical;
-        const over = new Set(waiting(s.attacks).slice(0, count));
-        return { critical, attacks: s.attacks.map((a) => (over.has(a) ? { ...a, over: true as const } : a)) };
+        const over = new Map(waiting(s.attacks).slice(0, count).map((a) => [a.tag, { ...a, over: true as const }]));
+        const here = new Set(s.attacks.map((a) => a.tag));
+        // One read from the log is kept from here on. First, so it is never a later attack than any of this page's.
+        return { critical, attacks: [...[...over.values()].filter((a) => !here.has(a.tag)), ...s.attacks.map((a) => (over.get(a.tag)?.key === a.key ? over.get(a.tag)! : a))] };
       });
     return {
       waiting,
       press: (on: boolean) => (on ? store.setState((s) => ({ critical: { ...s.critical, [row.key]: true as const } })) : letGo()),
       take: () => letGo(1),
     };
-  }, [store, tracker, row.key, row.attack, row.named]);
-  return { on: byHand || actions.waiting(attacks).length > 0, press: actions.press, take: actions.take };
+  }, [store, tracker, row.key, row.attack, row.named, creature, name, others, log, tokens, me, fight, serverOffset]);
+  const waits = useMemo(() => actions.waiting(attacks).length > 0, [actions, attacks, answered]);
+  return { on: byHand || waits, press: actions.press, take: actions.take };
 }

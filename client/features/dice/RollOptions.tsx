@@ -1159,7 +1159,12 @@ function NamedRow(props: { ctx: Ctx; named: NamedRoll }) {
   // An attack known by its name alone could be of either of two weapons whose names a roll's label cuts to the same.
   const nameKey = namedAttackKey(ctx.key, props.named.name);
   const twin = ctx.rolls.named.some((r) => r.attack !== undefined && r.key !== props.named.key && namedAttackKey(ctx.key, r.name) === nameKey);
-  const { on: crit, press: pressCrit, take: takeCrit } = useRowCritical({ key: rowKey, attack: attackRow(ctx.key, props.named.key), named: twin ? null : nameKey });
+  const { on: crit, press: pressCrit, take: takeCrit } = useRowCritical({
+    key: rowKey,
+    attack: attackRow(ctx.key, props.named.key),
+    named: twin ? null : nameKey,
+    logged: twin || props.named.attack === undefined ? null : { creature: ctx.key, name: props.named.name, others: ctx.rolls.named.filter((r) => r.key !== props.named.key && r.damage.length > 0).map((r) => r.name) },
+  });
   const on = useMemo(() => new Set(riders ?? []), [riders]);
   const rechargeUse = ctx.spends ? rechargeUseOf(props.named, ctx.uses) : null;
   const used = rechargeUse !== null && markOf(ctx.marks, rechargeUse.key, "recharge") !== undefined;

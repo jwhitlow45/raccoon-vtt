@@ -35,9 +35,16 @@ function table() {
     tokens: { tt: token("tt", { kind: "pc", name: "Thorn", ownerIds: ["p1"], actor: { ref: "thorn" } }) },
     encounter: { rev: 0, round: 1, activeEntryId: "e-thorn", entries: [entry("e-thorn", { tokenId: "tt", value: 15 }), entry("e-goblin", { value: 12 })] },
   });
-  const store = createStore(() => ({ view: { ...view, log }, roomId: "r1", connection: "open", you: P1, sceneId: "s1", pending: [], local: { selectedIds: [], multi: false } }));
-  const scope = new RoomScope();
-  scope.get(receiptsSlot).env = { lookup: async () => ({ parts: [] }), log: () => log };
+  const store = createStore(() => ({ view: { ...view, log: log as readonly LogEntry[] }, roomId: "r1", connection: "open", you: P1, sceneId: "s1", pending: [], local: { selectedIds: [], multi: false } }));
+  const page = () => {
+    const scope = new RoomScope();
+    scope.get(receiptsSlot).env = { lookup: async () => ({ parts: [] }), log: () => log };
+    return scope;
+  };
+  // Pat's pages on the one log: the first is the one that taps, until `on` says another.
+  const pages = [page()];
+  let scope = pages[0]!;
+  const write = (data: object, at = Date.now()) => log.push({ id: `${log.length + 1}:0`, at: new Date(at).toISOString(), kind: "event", data: data as never });
   const sent: { op: Extract<ClientOp, { t: "dice.roll" }>; answer: Answer }[] = [];
   const dispatch = (op: ClientOp, opts?: { onAnswer?: Answer }) => {
     assert.equal(op.t, "dice.roll");
@@ -48,9 +55,11 @@ function table() {
     // A server render reads a store's first state, so what it holds now is made its first.
     const options = scope.get(optionSlot);
     options.getInitialState = options.getState;
+    store.setState((s) => ({ view: { ...s.view, log: [...log] } }));
+    store.getInitialState = store.getState;
     let api: { option: ReturnType<typeof useRollOption>; panel: ReturnType<typeof useDicePanel>; crit: boolean; press(on: boolean): void; take(): void } | null = null;
     function Probe() {
-      const { on, press, take } = useRowCritical({ key, attack: `${key}|attack`, named });
+      const { on, press, take } = useRowCritical({ key, attack: `${key}|attack`, named, logged: named === null ? null : { creature: "c:thorn", name: "Longsword", others: [] } });
       api = { option: useRollOption("dice"), panel: useDicePanel(), crit: on, press, take };
       return null;
     }
@@ -61,7 +70,7 @@ function table() {
   const land = (faces: number[], at = sent.length - 1) => {
     const { op, answer } = sent[at]!;
     const rolls = op.rolls.map((r, i): DiceRoll => ({ formula: r.formula, faces: [faces[i]!], total: faces[i]! + 5, ...(r.label ? { label: r.label } : {}), ...(r.critOn ? { critOn: r.critOn } : {}), ...(r.creature as object) }));
-    log.push({ id: `${log.length + 1}:0`, at: "2026-12-24T20:00:00.000Z", kind: "event", data: { type: "dice", tag: op.tag!, by: "p1", to: "all", rolls } });
+    write({ type: "dice", tag: op.tag!, by: "p1", to: "all", rolls });
     answer("taken");
   };
   const attack = (row = ROW, name = "Longsword", critOn?: 18 | 19) =>
@@ -92,6 +101,26 @@ function table() {
     /** Again or Recent rolls, for the roll of tag `from`, or for one this page knows only by its name. */
     again: (label = "Longsword", creature: object = THORN, from?: string) => draw().panel.again([{ formula: "1d20+5", label, creature: creature as never }], "all", undefined, true, from),
     newest: () => sent.at(-1)!.op.tag!,
+    /** Goes on at Pat's page `n`, a new one the first time. */
+    on: (n: number) => void (scope = pages[n] ??= page()),
+    /** The Longsword's damage as the row's Damage rolls it, landed in the log. */
+    hit() {
+      const { crit, take, option } = draw();
+      option.rolls([{ formula: "1d8+3", label: crit ? "Longsword critical damage, Slashing" : "Longsword damage, Slashing", creature: THORN, type: "slashing", ...(crit ? { critical: true as const } : {}) }], `${ROW}|damage`);
+      if (crit) take();
+      const { op, answer } = sent.at(-1)!;
+      write({ type: "dice", tag: op.tag!, by: "p1", to: "all", rolls: [{ formula: "1d8+3", faces: [4], total: 7, label: op.rolls[0]!.label, type: "slashing", characterId: "thorn", ...(crit ? { crit: "rollTwice" } : {}) }] });
+      answer("taken");
+      return crit;
+    },
+    write,
+    /** Every line so far leaves the log, as its oldest do. */
+    trim: () => void (log.length = 0),
+    /** The turn as the server writes it, in the fight and in the log. */
+    begins(activeEntryId: "e-thorn" | "e-goblin", round = 1) {
+      write({ type: "turn", entryId: activeEntryId, round });
+      fight({ round, activeEntryId });
+    },
   };
 }
 
@@ -392,5 +421,137 @@ describe("the Critical a natural 20 presses waits for the next damage with that 
     LATER["a shared attack"](t);
     t.land([20, 20]);
     assert.equal(t.crit(), false);
+  });
+});
+
+describe("a 20's Critical on this person's other page, and after a reload, is read back from the log (CRIT-TWO, CRIT-RELOAD)", () => {
+  beforeEach(() => mock.timers.enable({ apis: ["Date"], now: performance.timeOrigin + 600_000 }));
+  afterEach(() => mock.timers.reset());
+
+  /** Thorn's turn in round 1, and a 20 on the first page. */
+  function twenty(): Table {
+    const t = table();
+    t.begins("e-thorn");
+    t.attack();
+    t.land([20]);
+    return t;
+  }
+  /** What each of the two pages' chip says. */
+  const both = (t: Table) => [0, 1].map((n) => (t.on(n), t.crit()));
+
+  test("it is lit on both, and the damage rolled on either takes it off both", () => {
+    for (const at of [0, 1]) {
+      const t = twenty();
+      assert.deepEqual(both(t), [true, true]);
+      t.on(at);
+      assert.equal(t.hit(), true);
+      assert.deepEqual(both(t), [false, false], `rolled on page ${at}`);
+      assert.equal(t.hit(), false, "the next damage is plain");
+      t.on(2);
+      assert.equal(t.crit(), false, "nor does a page opened now light it");
+    }
+  });
+
+  test("two 20s wait for a damage each, whichever pages roll them", () => {
+    const t = twenty();
+    t.on(1);
+    t.attack();
+    t.land([20]);
+    assert.deepEqual(both(t), [true, true]);
+    assert.equal(t.hit(), true);
+    assert.deepEqual(both(t), [true, true]);
+    t.on(0);
+    assert.equal(t.hit(), true);
+    assert.deepEqual(both(t), [false, false]);
+  });
+
+  test("let go by a tap on one page, its plain damage lets every 20 go on the other", () => {
+    const t = twenty();
+    t.attack();
+    t.land([20]);
+    t.on(1);
+    t.tap();
+    assert.equal(t.crit(), false, "the tap counts for one read from the log as for the page's own");
+    assert.equal(t.hit(), false);
+    assert.deepEqual(both(t), [false, false]);
+  });
+
+  test("an attack of a later turn on the other page takes it back, and one of the same turn or after Previous does not", () => {
+    const t = twenty();
+    t.on(1);
+    t.attack();
+    t.land([8]);
+    assert.deepEqual(both(t), [true, true]);
+    t.begins("e-goblin");
+    assert.deepEqual(both(t), [true, true], "the turn moving on takes nothing");
+    t.write({ type: "turn", entryId: "e-goblin", round: 1, back: true, to: "e-thorn" });
+    t.turn("e-thorn");
+    t.attack();
+    t.land([8]);
+    assert.deepEqual(both(t), [true, true], "Previous put the 20's turn back");
+    t.begins("e-goblin");
+    t.begins("e-thorn", 2);
+    t.attack();
+    t.land([8]);
+    assert.deepEqual(both(t), [false, false]);
+  });
+
+  test("a 20 taken back by a later one is not the one a damage ends", () => {
+    const t = twenty();
+    t.begins("e-thorn", 2);
+    t.attack();
+    t.land([20]);
+    t.on(1);
+    assert.equal(t.hit(), true);
+    assert.deepEqual(both(t), [false, false]);
+  });
+
+  test("a 20 the log no longer holds is over, since the damage may have left it too", () => {
+    const t = twenty();
+    t.on(1);
+    t.hit();
+    t.trim();
+    assert.deepEqual(both(t), [false, false]);
+  });
+
+  test("somebody else's roll, a shared attack, another creature's and another weapon's count for nothing", () => {
+    const t = table();
+    t.begins("e-thorn");
+    const roll = { formula: "1d20+5", faces: [20], total: 25, label: "Longsword", characterId: "thorn" };
+    t.write({ type: "dice", tag: "a", by: "dm", to: "all", rolls: [roll] });
+    t.write({ type: "dice", tag: "b", by: "p1", to: "all", rolls: [roll, { ...roll, characterId: "wren" }] });
+    t.write({ type: "dice", tag: "c", by: "p1", to: "all", rolls: [{ ...roll, characterId: "wren" }] });
+    t.write({ type: "dice", tag: "d", by: "p1", to: "all", rolls: [{ ...roll, label: "Dagger" }] });
+    assert.equal(t.crit(), false);
+    t.write({ type: "dice", tag: "e", by: "p1", to: "all", rolls: [roll] });
+    assert.equal(t.crit(), true, "his own alone does");
+    const damage = { formula: "2d8+3", faces: [4, 4], total: 11, label: "Dagger critical damage, Piercing", type: "piercing", crit: "rollTwice", characterId: "thorn" };
+    t.write({ type: "dice", tag: "f", by: "p1", to: "all", rolls: [damage] });
+    t.write({ type: "dice", tag: "g", by: "p1", to: "all", rolls: [{ ...damage, label: "Longsword critical damage, Slashing", characterId: "wren" }] });
+    assert.equal(t.crit(), true, "another weapon's damage and another creature's take nothing");
+    t.write({ type: "dice", tag: "h", by: "p1", to: "all", rolls: [{ ...damage, label: "Longsword critical damage, Slashing" }] });
+    assert.equal(t.crit(), false);
+  });
+
+  test("one of a fight that is over, or of none, counts only from a minute before the page opened", () => {
+    const old = (data: object[], fight: boolean, ago: number) => {
+      const t = table();
+      const at = performance.timeOrigin - ago;
+      for (const d of data) t.write(d, at);
+      t.write({ type: "dice", tag: "a", by: "p1", to: "all", rolls: [{ formula: "1d20+5", faces: [20], total: 25, label: "Longsword", characterId: "thorn" }] }, at);
+      if (!fight) t.fight(null);
+      return t;
+    };
+    const turn = { type: "turn", entryId: "e-thorn", round: 1 };
+    const WEEK = 7 * 86_400_000;
+    assert.equal(old([turn], true, WEEK).crit(), true, "a fight that goes on, however long");
+    assert.equal(old([turn], false, WEEK).crit(), false);
+    assert.equal(old([], true, WEEK).crit(), false, "made before the fight");
+    assert.equal(old([], false, 30_000).crit(), true, "a reload right after the roll");
+    const ended = old([turn], true, WEEK);
+    ended.write({ type: "encounter", action: "end" }, performance.timeOrigin - WEEK);
+    ended.write({ type: "encounter", action: "start" });
+    ended.begins("e-thorn");
+    assert.equal(ended.crit(), false, "the last fight's");
   });
 });
