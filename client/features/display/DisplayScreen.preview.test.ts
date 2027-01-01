@@ -1,5 +1,5 @@
 import "../../components/testing/register.ts";
-import { fakeWindow, page, PageElement, PageEvent, place, pointer, settled, type PageNode } from "../../components/testing/dom.ts";
+import { fakeWindow, page, PageElement, PageEvent, place, pointer, press, settled, type PageNode } from "../../components/testing/dom.ts";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import { afterEach, beforeEach, describe, test } from "node:test";
@@ -74,7 +74,7 @@ const handoutOf = (id: string, title: string, pages = 1): Handout => ({ id, rev:
 /** The words on an element that show: a control holds its widest words beside them, unseen (components/kinds/Press.tsx). */
 const words = (at: PageNode): string => (at instanceof PageElement ? (at.style["visibility"] === "hidden" ? "" : at.childNodes.map(words).join("")) : at.textContent);
 
-type Tv = { root: PageElement; dialog: PageElement; exit: PageElement; drop(): void; held(): unknown; end(): Promise<void> };
+type Tv = { root: PageElement; dialog: PageElement; exit: PageElement; drop(): void; held(): unknown; shows(...handouts: Handout[]): Promise<void>; end(): Promise<void> };
 
 /** What a failed test left up, whose listeners would take the next one's keys. */
 const ends = new Set<() => Promise<void>>();
@@ -93,8 +93,13 @@ async function tv(options: { preview?: false; handout?: Handout; acting?: string
     state.clock = { id: "c1", rev: 0, t: 3 * 86_400 + 6 * 3_600, shown: true, calendar: { kind: "days" } };
   }
   const source = createRoomStore({ roomId: "ROOM", you: { memberId: id, role: "player" }, ...(preview ? { display: true as const } : {}) });
-  const handouts = options.handout ? { [options.handout.id]: options.handout } : {};
-  source.applySnapshot({ t: "snapshot", seq: 1, state: { ...projectState({ ...state, handouts }, { memberId: id, role: "player" }, { sceneId: "s1" }) } as never, you: { memberId: id, role: preview ? "player" : "display", sceneId: "s1" }, watermark: 0 });
+  let seq = 0;
+  /** The room as the server sends it, with these handouts showing. */
+  const send = (showing: readonly Handout[]) => {
+    const handouts = Object.fromEntries(showing.map((h) => [h.id, h]));
+    source.applySnapshot({ t: "snapshot", seq: ++seq, state: { ...projectState({ ...state, handouts }, { memberId: id, role: "player" }, { sceneId: "s1" }) } as never, you: { memberId: id, role: preview ? "player" : "display", sceneId: "s1" }, watermark: 0 });
+  };
+  send(options.handout ? [options.handout] : []);
   source.setConnection("open");
   const from = preview ? createPreview(source.store, id) : { store: source.store, ui: source.ui, actions: {} as never };
   const screen = createElement(RoomProvider, {
@@ -119,7 +124,15 @@ async function tv(options: { preview?: false; handout?: Handout; acting?: string
   };
   ends.add(end);
   const dialog = at.root.querySelector("dialog")!;
-  return { root: at.root, dialog, exit: dialog.querySelector("[data-exit]")!, drop: () => source.setConnection("reconnecting"), held: () => source.store.getState().reloadHeld ?? null, end };
+  return {
+    root: at.root,
+    dialog,
+    exit: dialog.querySelector("[data-exit]")!,
+    drop: () => source.setConnection("reconnecting"),
+    held: () => source.store.getState().reloadHeld ?? null,
+    shows: async (...handouts) => (send(handouts), settled()),
+    end,
+  };
 }
 
 /** Presses a key on an element, or where focus stands, and says whether the page took it from the browser. */
@@ -136,6 +149,14 @@ const isOn = (at: Tv, name: string) => row(at, name).getAttribute("aria-checked"
 const tap = (at: Tv) => pointer(at.root.querySelector("main")!.children.find((c) => c.hasAttribute("aria-hidden"))!);
 const view = (at: Tv) => at.root.querySelector("canvas")?.getAttribute("data-view");
 const TURN = "Show whose turn it is";
+const shown = (at: Tv) => at.root.querySelectorAll('[role="dialog"]').map((d) => d.getAttribute("aria-label"));
+const bar = (at: Tv) => at.root.querySelector('[role="toolbar"]')!.querySelectorAll("button");
+const close = (at: Tv) => bar(at).at(-1)!;
+/** A press of the handout's Close once it could be read. */
+async function pressClose(at: Tv): Promise<void> {
+  await new Promise((done) => setTimeout(done, PRESS_AGAIN_MS + 50));
+  await pointer(close(at), { at: performance.now() });
+}
 
 beforeEach(() => {
   kept.clear();
@@ -338,14 +359,71 @@ describe("the round and whose turn it is, over the map", () => {
   });
 });
 
-describe("handouts in the preview", () => {
-  test("one shown to everyone shows whatever a list here says was closed, and a tap closes it for this look alone", async () => {
+describe("a handout", () => {
+  test("stays through a tap anywhere on it and through every key, and only its Close takes it away", async () => {
+    for (const preview of [undefined, false] as const) {
+      for (const pages of [1, 3]) {
+        const at = await tv({ preview, handout: handoutOf(`h7-${pages}`, "Letter", pages) });
+        const handout = at.root.querySelector('[role="dialog"]')!;
+        for (const on of [handout, handout.querySelector("h2")!, handout.querySelector("img")!, handout.querySelector('[role="toolbar"]')!]) await pointer(on);
+        for (const name of ["ArrowRight", "ArrowLeft", "PageDown", "PageUp", "a"]) await press(name);
+        if (preview === false) await press("Escape");
+        assert.deepEqual(shown(at), ["Letter"]);
+        assert.equal(menu(at), null, "and no menu opens");
+        await pressClose(at);
+        assert.deepEqual(shown(at), []);
+        await at.end();
+      }
+    }
+  });
+
+  test("always shows its bar: Close under a picture, and the two that step before it under pages", async () => {
+    assert.deepEqual(bar(await tv({ handout: handoutOf("h8", "Letter") })).map(words), ["Close"]);
+    const log = await tv({ handout: handoutOf("h9", "Log", 2) });
+    assert.deepEqual(bar(log).map((b) => [words(b), b.disabled]), [["Previous page", true], ["Next page", false], ["Close", false]]);
+    await pointer(bar(log)[1]!);
+    assert.deepEqual(bar(log).map((b) => b.disabled), [false, true, false]);
+    assert.equal(words(page.activeElement), "Previous page", "the next OK never closes what it paged through");
+  });
+
+  test("takes two presses of a remote to close: the first puts the focus on Close and presses nothing, a held one neither", async () => {
+    const at = await tv({ preview: false, handout: handoutOf("h10", "Letter") });
+    assert.ok(page.focused === null, "it takes no focus as it comes up");
+    for (const name of ["Enter", " ", "Escape"]) {
+      await press(name);
+      assert.equal(words(page.activeElement), "Close", name);
+      assert.deepEqual(shown(at), ["Letter"], name);
+      await press("Escape");
+      assert.ok(page.focused === null, "Escape goes out of the bar");
+    }
+    await press(" ", { held: true });
+    await press(" ", { repeat: true });
+    assert.equal(words(page.activeElement), "Close");
+    assert.deepEqual(shown(at), ["Letter"]);
+    assert.equal(await key("Enter"), "left", "the next OK is the button's own");
+  });
+
+  test("keeps the focus off the Close of the one that comes after it, and lets no double tap close both", async () => {
+    const [older, newer] = [handoutOf("h11", "Older"), { ...handoutOf("h12", "Newer"), shownAt: "2026-10-17T19:20:00.000Z" }];
+    const at = await tv({ preview: false, handout: older });
+    await press("Enter");
+    assert.equal(words(page.activeElement), "Close");
+    await at.shows(older, newer);
+    assert.deepEqual([shown(at), page.focused === null], [["Newer"], true]);
+    await pressClose(at);
+    assert.deepEqual(shown(at), ["Older"]);
+    await pointer(close(at), { at: performance.now() });
+    assert.deepEqual(shown(at), ["Older"]);
+    await pressClose(at);
+    assert.deepEqual(shown(at), []);
+  });
+
+  test("in the preview shows whatever a list here says was closed, and is closed for this look alone", async () => {
     for (let look = 0; look < 2; look++) {
       const at = await tv({ handout: handoutOf("h1", "The old map") });
-      const handout = at.root.querySelector('[role="dialog"]');
-      assert.equal(handout?.getAttribute("aria-label"), "The old map");
-      await pointer(handout!);
-      assert.equal(at.root.querySelectorAll('[role="dialog"]').length, 0);
+      assert.deepEqual(shown(at), ["The old map"]);
+      await pressClose(at);
+      assert.deepEqual(shown(at), []);
       await at.end();
     }
     assert.deepEqual(did.wrote, []);
@@ -388,16 +466,14 @@ describe("the preview's keys", () => {
     }
   });
 
-  test("Escape over a handout leaves, whether it has one page or several, its bar showing or not, and the handout stays", async () => {
+  test("Escape over a handout leaves, whether it has one page or several, from its bar too, and the handout stays", async () => {
     for (const pages of [1, 3]) {
       const at = await tv({ handout: handoutOf("h2", "Letter", pages) });
       assert.equal(await key("Escape", at.dialog), "left", `${pages} pages`);
-      if (pages > 1) {
-        assert.equal(await key("Enter", at.dialog), "taken");
-        assert.ok(at.root.querySelector('[role="toolbar"]'));
-        assert.equal(await key("Escape"), "left", "with its bar");
-      }
-      assert.ok(at.root.querySelector('[role="dialog"]'));
+      assert.equal(await key("Enter", at.dialog), "taken");
+      assert.equal(words(page.activeElement), pages > 1 ? "Next page" : "Close");
+      assert.equal(await key("Escape"), "left", "with the focus in its bar");
+      assert.deepEqual(shown(at), ["Letter"]);
       await at.end();
     }
   });
@@ -419,8 +495,7 @@ describe("the preview's keys", () => {
   });
 
   test("a real TV still takes every key, Escape over a handout included", async () => {
-    const real = await tv({ preview: false, handout: handoutOf("h3", "Letter") });
+    await tv({ preview: false, handout: handoutOf("h3", "Letter") });
     assert.equal(await key("Escape", page.body), "taken");
-    assert.equal(real.root.querySelectorAll('[role="dialog"]').length, 0);
   });
 });

@@ -229,51 +229,54 @@ export function refitAt(input: { target: Rect; applied: Rect | null; appliedAt: 
 
 // ---------------------------------------------------------------- taps
 
-/** What covers the map that a tap closes first: a handout shown to everyone, or the X-card. */
-export type Overlay = "handout" | "xcard" | null;
-
-/**
- * A handout of two or more pages on the display (docs/design/design-v1-pdf-handouts.md
- * 7): how many pages it has, the one showing, counted from 0, and whether its
- * bar of Previous page, Next page and Close shows.
- */
-export type DisplayPaging = { pages: number; page: number; bar: boolean };
+/** A handout on the display as a key finds it: how many pages it has, 1 for a picture, the one showing, counted from 0, and whether a button of its bar has the focus. */
+export type DisplayHandout = { pages: number; page: number; inBar: boolean };
 
 export type DisplayAction =
-  | "closeOverlay"
+  | "dismissCard"
   | "openMenu"
   | "closeMenu"
   | "menuKey"
   | "nextPage"
   | "previousPage"
-  | "openBar"
-  | "hideBar"
-  /** An arrow while the bar shows: focus moves to the bar's next or previous button. */
+  /** The focus goes to the handout's bar, where the next OK presses a button (barFirstFocus). */
+  | "enterBar"
+  /** An arrow with the focus in the bar: it moves to the next or the previous button. */
   | "barFocusNext"
   | "barFocusPrevious"
-  /** Any other key while the bar shows. It keeps the bar up, and Enter or Space presses the button with focus. */
-  | "barKey"
-  /** A page key at the end it steps toward. */
+  /** Enter or Space with the focus in the bar, which presses that button. */
+  | "pressBar"
+  | "leaveBar"
   | "none";
 
 /**
  * What a tap, a click or a key does on the display. `key` is the key's name,
- * or null for a tap or a click. A handout or the X-card closes and nothing
- * else happens, so the next tap opens the menu. Without them a tap shows
- * the menu, or hides it when it shows. A key while the menu shows belongs
- * to the menu (a remote's arrows and OK).
+ * or null for a tap or a click. The X-card closes and nothing else happens.
+ * Without it or a handout a tap shows the menu, or hides it when it shows. A
+ * key while the menu shows belongs to the menu (a remote's arrows and OK).
  *
- * A handout of pages answers for itself (`paging`): the page keys step,
- * Escape closes it, and any other key, a tap or a click shows its bar.
- * While the bar shows, a tap hides it, the arrows move between its
- * buttons, PageUp and PageDown still step, and Escape hides the bar before
- * a second one closes the handout. The X-card over it still closes first.
+ * Only a handout's Close closes it (docs/design/design-v1-pdf-handouts.md
+ * 7), so a tap on it does nothing. Its page keys step, and with no page to
+ * step to they and every other key put the focus on its bar, so a remote
+ * closes it with two presses and no key looks dead. In the bar the arrows
+ * move between the buttons, PageUp and PageDown still step, and Escape,
+ * which a remote's Back may send, takes the focus out again.
  */
-export function displayPress(input: { overlay: Overlay; menu: boolean; key: string | null; paging?: DisplayPaging | null }): DisplayAction {
-  if (input.overlay === "handout" && input.paging && input.paging.pages > 1) return pagingPress(input.paging, input.key);
-  if (input.overlay) return "closeOverlay";
-  if (input.menu) return input.key !== null ? "menuKey" : "closeMenu";
+export function displayPress(input: { xcard: boolean; handout: DisplayHandout | null; menu: boolean; key: string | null }): DisplayAction {
+  const { handout, menu, key } = input;
+  if (input.xcard) return "dismissCard";
+  if (handout) return key === null ? "none" : handoutKey(handout, key);
+  if (menu) return key !== null ? "menuKey" : "closeMenu";
   return "openMenu";
+}
+
+function handoutKey({ pages, page, inBar }: DisplayHandout, key: string): DisplayAction {
+  const by = pageKey(key);
+  if (inBar && key.startsWith("Arrow")) return by > 0 ? "barFocusNext" : "barFocusPrevious";
+  if (stepPage(page, pages, by) !== page) return by > 0 ? "nextPage" : "previousPage";
+  if (!inBar) return "enterBar";
+  if (key === "Enter" || key === " ") return "pressBar";
+  return key === "Escape" ? "leaveBar" : "none";
 }
 
 /** Where a key was pressed in "View as the TV": in the TV's page, on nothing (the preview's dialog itself, or the body), or elsewhere, such as the banner's Exit. */
@@ -287,24 +290,13 @@ export type KeyPlace = "page" | "nowhere" | "elsewhere";
  * - While a dialog of the DM's own is over the preview (`above`), no key is
  *   the page's, so Enter presses the X-card's Dismiss and Escape closes it.
  * - Escape closes the TV's open menu, from the banner too. Otherwise it
- *   leaves the preview, over a handout too, which a TV would close.
+ *   leaves the preview, over a handout too.
  * - A key on the banner is the banner's, so Enter and Space press Exit.
  */
 export function previewKey(input: { place: KeyPlace; menu: boolean; above: boolean; key: string }): "page" | "closeMenu" | null {
   if (input.above) return null;
   if (input.key === "Escape") return input.menu ? "closeMenu" : null;
   return input.place === "elsewhere" ? null : "page";
-}
-
-function pagingPress(paging: DisplayPaging, key: string | null): DisplayAction {
-  if (key === null) return paging.bar ? "hideBar" : "openBar";
-  if (key === "Escape") return paging.bar ? "hideBar" : "closeOverlay";
-  const by = pageKey(key);
-  if (by === 0) return paging.bar ? "barKey" : "openBar";
-  // While the bar shows, the arrows are its own, as a remote's arrows are the menu's.
-  if (paging.bar && key.startsWith("Arrow")) return by > 0 ? "barFocusNext" : "barFocusPrevious";
-  if (stepPage(paging.page, paging.pages, by) === paging.page) return "none";
-  return by > 0 ? "nextPage" : "previousPage";
 }
 
 /** Which way a key steps a handout's pages: 1 to the next, -1 to the one before, 0 for any other key. */
@@ -333,7 +325,7 @@ export function pageLine(page: number, pages: number): string {
   return `Page ${page + 1} of ${pages}`;
 }
 
-/** The bar's buttons, in their order on screen. */
+/** The bar's buttons, in their order on screen. A picture's bar has Close alone. */
 export const BAR_BUTTONS = ["previous", "next", "close"] as const;
 export type BarButton = (typeof BAR_BUTTONS)[number];
 
@@ -343,9 +335,9 @@ export function barEnabled(page: number, pages: number): BarButton[] {
 }
 
 /**
- * Where focus goes when a key opens the bar: Next page, or Close on the
- * last page. The menu's rule, its first button, would land on Previous
- * page, which is disabled on page 1.
+ * Where focus goes when a key enters the bar: Next page, or Close on the
+ * last page and under a picture. The menu's rule, its first button, would
+ * land on Previous page, which is disabled on page 1.
  */
 export function barFirstFocus(page: number, pages: number): BarButton {
   return page < pages - 1 ? "next" : "close";
@@ -353,8 +345,8 @@ export function barFirstFocus(page: number, pages: number): BarButton {
 
 /**
  * Where an arrow moves focus among the bar's enabled buttons, around the
- * ends as in the menu. With focus outside the bar, as after a tap opened
- * it, the first arrow goes where a key opening the bar would have put it.
+ * ends as in the menu. With focus outside the bar it goes where a key that
+ * enters the bar puts it.
  */
 export function barMove(page: number, pages: number, focused: BarButton | null, by: 1 | -1): BarButton {
   const enabled = barEnabled(page, pages);
@@ -375,16 +367,7 @@ export function barFocusAfter(focused: BarButton | null, page: number, pages: nu
   return null;
 }
 
-/** Where a picture of `size` draws in `box` when fitted whole and centered, as `object-fit: contain` draws it. */
-export function containRect(box: Size, size: Size): Rect {
-  if (box.width <= 0 || box.height <= 0 || size.width <= 0 || size.height <= 0) return { x: 0, y: 0, width: box.width, height: box.height };
-  const scale = Math.min(box.width / size.width, box.height / size.height);
-  const width = size.width * scale;
-  const height = size.height * scale;
-  return { x: (box.width - width) / 2, y: (box.height - height) / 2, width, height };
-}
-
-/** The menu, and a handout's bar, hide this long after their last use. */
+/** The menu hides this long after its last use. */
 export const MENU_MS = 5_000;
 /** The menu while it asks before Leave: two sentences to read and an answer to reach with a remote. It still hides by itself, so a question nobody answers never stays over the map. */
 export const MENU_ASKS_MS = 30_000;

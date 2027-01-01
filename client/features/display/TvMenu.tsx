@@ -8,10 +8,10 @@ import { SIGNS, type OwnIcon } from "../../components/kinds/signs.ts";
 import { Spinner } from "../../components/Loading.tsx";
 import { FOCUS_ON_ACCENT } from "../../components/looks.ts";
 import { SwitchTrack } from "../../components/SwitchTrack.tsx";
-import { useTooltip } from "../../components/Tooltip.tsx";
 import { useAnswersOnceRead } from "../../components/useAnswers.ts";
 import type { KindName, KindState } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
+import type { BarButton } from "./logic.ts";
 import { TV_LOOKS } from "./tvLooks.ts";
 import { TV_ICON, TV_SIGN, TV_TEXT } from "./tvType.ts";
 
@@ -149,17 +149,17 @@ export function TvQuestion(props: { about: string; lost: string; cancel: Ref<HTM
   );
 }
 
-/** A sign alone in the handout's bar, with `children` as its name and its tooltip: a box for what steps the pages, and none for the cross that closes. */
-export function TvBarButton(props: { icon: "arrowLeft" | "arrowRight" | typeof SIGNS.close; disabled?: boolean; onClick(): void; children: string }) {
-  const kind = props.icon === SIGNS.close ? "leaveIcon" : "act";
+/** Each button of a handout's bar, by its place in the keys' order (logic.ts BAR_BUTTONS): a box for what steps the pages, and none for Close, which leaves. */
+const BAR_LOOKS = { previous: { kind: "act", icon: "arrowLeft" }, next: { kind: "act", icon: "arrowRight" }, close: { kind: "leave", icon: SIGNS.close } } as const satisfies Record<BarButton, { kind: KindName; icon: IconName }>;
+
+/** A button of the handout's bar, its sign before its words. `onClick` is told when the press was made. */
+export function TvBarButton(props: { is: BarButton; disabled?: boolean; onClick(at: number): void; children: string }) {
+  const { kind, icon } = BAR_LOOKS[props.is];
   const { style, ...marks } = wear(kind, props.disabled ? "off" : "rest", TV_LOOKS[kind]);
-  const tooltip = useTooltip(props.children);
   return (
-    <>
-      <button type="button" {...marks} aria-label={props.children} {...tooltip.anchor()} disabled={props.disabled} onClick={props.onClick} style={{ ...style, ...CENTERED, paddingInline: 0 }}>
-        <Icon name={props.icon} size={TV_ICON} />
-      </button>
-      {tooltip.tip}
-    </>
+    <button type="button" data-bar={props.is} {...marks} disabled={props.disabled} onClick={(e) => props.onClick(e.timeStamp)} style={{ ...style, ...CENTERED, whiteSpace: "nowrap" }}>
+      <Icon name={icon} size={TV_ICON} />
+      <Words>{props.children}</Words>
+    </button>
   );
 }

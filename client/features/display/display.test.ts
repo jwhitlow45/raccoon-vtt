@@ -19,7 +19,6 @@ import {
   barMove,
   clearUnder,
   codeFromHash,
-  containRect,
   displayPress,
   endedText,
   fitMapTarget,
@@ -36,6 +35,7 @@ import {
   turnBanner,
   VOLUME_CHOICES,
   volumeChosen,
+  type BarButton,
 } from "./logic.ts";
 
 describe("display codes", () => {
@@ -153,13 +153,13 @@ describe("the map under the turn and the date", () => {
 });
 
 describe("a tap on the display", () => {
-  test("a tap on an open handout or X-card closes it and nothing else, and the next opens the menu", () => {
-    assert.equal(displayPress({ overlay: "handout", menu: false, key: null }), "closeOverlay");
-    assert.equal(displayPress({ overlay: "xcard", menu: false, key: "Enter" }), "closeOverlay");
-    assert.equal(displayPress({ overlay: null, menu: false, key: null }), "openMenu");
-    assert.equal(displayPress({ overlay: null, menu: false, key: "Enter" }), "openMenu", "any key shows the menu");
-    assert.equal(displayPress({ overlay: null, menu: true, key: null }), "closeMenu");
-    assert.equal(displayPress({ overlay: null, menu: true, key: "Enter" }), "menuKey", "a remote's keys work the menu");
+  test("a tap or a key closes the X-card and nothing else, and with nothing over the map it opens the menu", () => {
+    const free = { xcard: false, handout: null };
+    for (const handout of [null, { pages: 3, page: 1, inBar: true }]) for (const key of [null, "Enter", "ArrowRight", "Escape"]) assert.equal(displayPress({ xcard: true, handout, menu: false, key }), "dismissCard", String(key));
+    assert.equal(displayPress({ ...free, menu: false, key: null }), "openMenu");
+    assert.equal(displayPress({ ...free, menu: false, key: "Enter" }), "openMenu", "any key shows the menu");
+    assert.equal(displayPress({ ...free, menu: true, key: null }), "closeMenu");
+    assert.equal(displayPress({ ...free, menu: true, key: "Enter" }), "menuKey", "a remote's keys work the menu");
   });
 
   test("the banner says the round and who acts, as far as the table may know", () => {
@@ -193,44 +193,52 @@ describe("a tap on the display", () => {
   });
 });
 
-describe("a handout of pages on the display", () => {
-  const press = (key: string | null, paging: { page: number; bar: boolean; pages?: number }) =>
-    displayPress({ overlay: "handout", menu: false, key, paging: { pages: 3, ...paging } });
+describe("a handout on the display", () => {
+  const press = (key: string | null, handout: { page?: number; pages?: number; inBar?: boolean } = {}) => displayPress({ xcard: false, menu: false, key, handout: { pages: 3, page: 0, inBar: false, ...handout } });
 
-  test("a tap on a document opens the bar, and a tap beside the open bar hides it", () => {
-    assert.equal(press(null, { page: 0, bar: false }), "openBar");
-    assert.equal(press(null, { page: 2, bar: true }), "hideBar");
+  test("a tap does nothing, over a picture or a page", () => {
+    for (const pages of [1, 3]) for (const inBar of [false, true]) assert.equal(press(null, { pages, inBar }), "none");
   });
 
-  test("the page keys step and stop at the ends", () => {
+  test("over a picture every key goes to the bar, whose first button is Close, and the next OK presses it", () => {
+    for (const key of ["Enter", " ", "Escape", "ArrowRight", "PageDown", "a"]) assert.equal(press(key, { pages: 1 }), "enterBar", key);
+    assert.equal(barFirstFocus(0, 1), "close");
+    for (const key of ["Enter", " "]) assert.equal(press(key, { pages: 1, inBar: true }), "pressBar");
+    for (const key of ["PageDown", "a"]) assert.equal(press(key, { pages: 1, inBar: true }), "none", key);
+    assert.equal(barMove(0, 1, "close", 1), "close", "an arrow stays on the one button");
+  });
+
+  test("the page keys step, and go to the bar where there is no page to step to", () => {
     for (const key of ["ArrowRight", "ArrowDown", "PageDown"]) {
-      assert.equal(press(key, { page: 0, bar: false }), "nextPage", key);
-      assert.equal(press(key, { page: 1, bar: false }), "nextPage", key);
-      assert.equal(press(key, { page: 2, bar: false }), "none", `${key} on the last page`);
+      assert.equal(press(key, { page: 0 }), "nextPage", key);
+      assert.equal(press(key, { page: 1 }), "nextPage", key);
+      assert.equal(press(key, { page: 2 }), "enterBar", `${key} on the last page`);
     }
     for (const key of ["ArrowLeft", "ArrowUp", "PageUp"]) {
-      assert.equal(press(key, { page: 2, bar: false }), "previousPage", key);
-      assert.equal(press(key, { page: 0, bar: false }), "none", `${key} on page 1`);
+      assert.equal(press(key, { page: 2 }), "previousPage", key);
+      assert.equal(press(key, { page: 0 }), "enterBar", `${key} on page 1`);
     }
     assert.equal(stepPage(0, 3, 1), 1);
     assert.equal(stepPage(2, 3, 1), 2, "no page after the last");
     assert.equal(stepPage(0, 3, -1), 0, "no page before the first");
   });
 
-  test("PageUp and PageDown still step with the bar open, and stop at the ends", () => {
-    assert.equal(press("PageDown", { page: 0, bar: true }), "nextPage");
-    assert.equal(press("PageUp", { page: 1, bar: true }), "previousPage");
-    assert.equal(press("PageDown", { page: 2, bar: true }), "none");
-    assert.equal(press("PageUp", { page: 0, bar: true }), "none");
+  test("any other key goes to the bar, on Next page, or on Close on the last page", () => {
+    for (const key of ["Enter", " ", "Escape", "a"]) assert.equal(press(key), "enterBar", key);
+    assert.equal(barFirstFocus(0, 3), "next", "never the disabled Previous page");
+    assert.equal(barFirstFocus(1, 3), "next");
+    assert.equal(barFirstFocus(2, 3), "close");
   });
 
-  test("with the bar open the arrows move between its buttons, and Enter is left to press one", () => {
-    assert.equal(press("ArrowRight", { page: 1, bar: true }), "barFocusNext");
-    assert.equal(press("ArrowDown", { page: 1, bar: true }), "barFocusNext");
-    assert.equal(press("ArrowLeft", { page: 1, bar: true }), "barFocusPrevious");
-    assert.equal(press("ArrowUp", { page: 1, bar: true }), "barFocusPrevious");
-    assert.equal(press("Enter", { page: 1, bar: true }), "barKey");
-    assert.equal(press(" ", { page: 1, bar: true }), "barKey");
+  test("in the bar the arrows move between its buttons, PageUp and PageDown still step, OK presses one and Escape goes out", () => {
+    for (const key of ["ArrowRight", "ArrowDown"]) assert.equal(press(key, { page: 1, inBar: true }), "barFocusNext");
+    for (const key of ["ArrowLeft", "ArrowUp"]) assert.equal(press(key, { page: 1, inBar: true }), "barFocusPrevious");
+    assert.equal(press("PageDown", { page: 0, inBar: true }), "nextPage");
+    assert.equal(press("PageUp", { page: 1, inBar: true }), "previousPage");
+    assert.equal(press("PageDown", { page: 2, inBar: true }), "none");
+    assert.equal(press("PageUp", { page: 0, inBar: true }), "none");
+    for (const key of ["Enter", " "]) assert.equal(press(key, { inBar: true }), "pressBar");
+    assert.equal(press("Escape", { inBar: true }), "leaveBar");
 
     // Around the enabled buttons, as in the menu, skipping a disabled page button.
     assert.equal(barMove(1, 3, "previous", 1), "next");
@@ -243,17 +251,6 @@ describe("a handout of pages on the display", () => {
     assert.deepEqual(barEnabled(0, 3), ["next", "close"]);
     assert.deepEqual(barEnabled(1, 3), ["previous", "next", "close"]);
     assert.deepEqual(barEnabled(2, 3), ["previous", "close"]);
-    // A tap opened the bar, so focus is outside it: the first arrow lands where a key opening it would.
-    assert.equal(barMove(0, 3, null, -1), "next");
-    assert.equal(barMove(2, 3, null, 1), "close");
-  });
-
-  test("any other key opens the bar, with focus on Next page, or on Close on the last page", () => {
-    assert.equal(press("Enter", { page: 0, bar: false }), "openBar");
-    assert.equal(press("a", { page: 2, bar: false }), "openBar");
-    assert.equal(barFirstFocus(0, 3), "next", "never the disabled Previous page");
-    assert.equal(barFirstFocus(1, 3), "next");
-    assert.equal(barFirstFocus(2, 3), "close");
   });
 
   test("a page button the new page disables hands focus to the other, never to Close", () => {
@@ -264,33 +261,45 @@ describe("a handout of pages on the display", () => {
     assert.equal(barFocusAfter(null, 2, 3), null, "focus was not on the bar");
   });
 
-  test("Escape hides the bar, and a second Escape closes the handout", () => {
-    assert.equal(press("Escape", { page: 1, bar: true }), "hideBar");
-    assert.equal(press("Escape", { page: 1, bar: false }), "closeOverlay");
-  });
-
-  test("one page is unchanged: a tap or any key closes it", () => {
-    for (const key of [null, "Enter", "ArrowRight", "PageDown", "Escape"]) {
-      assert.equal(press(key, { page: 0, bar: false, pages: 1 }), "closeOverlay", String(key));
-      assert.equal(displayPress({ overlay: "handout", menu: false, key }), "closeOverlay", String(key));
+  test("over any run of taps and keys it closes by a press of Close alone, the page stays in range, and an arrow never leaves the bar", () => {
+    const random = rng(24);
+    const keys = [null, "Enter", " ", "Escape", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "PageUp", "PageDown", "a"];
+    let closed = 0;
+    for (let round = 0; round < 500; round++) {
+      const pages = 1 + Math.floor(random() * 5);
+      let page = 0;
+      let focus: BarButton | null = null;
+      for (let i = 0; i < 40; i++) {
+        const key = keys[Math.floor(random() * keys.length)]!;
+        const before: BarButton | null = focus;
+        const what = displayPress({ xcard: false, menu: false, key, handout: { pages, page, inBar: focus !== null } });
+        const step = (by: 1 | -1) => {
+          page = stepPage(page, pages, by);
+          focus = barFocusAfter(focus, page, pages) ?? focus;
+        };
+        if (what === "nextPage" || what === "previousPage") step(what === "nextPage" ? 1 : -1);
+        else if (what === "enterBar") focus = barFirstFocus(page, pages);
+        else if (what === "barFocusNext" || what === "barFocusPrevious") focus = barMove(page, pages, focus, what === "barFocusNext" ? 1 : -1);
+        else if (what === "leaveBar") focus = null;
+        else if (what === "pressBar") {
+          assert.ok((key === "Enter" || key === " ") && before !== null);
+          if (before === "close") {
+            closed++;
+            break;
+          }
+          step(before === "next" ? 1 : -1);
+        } else assert.equal(what, "none", "nothing else happens over a handout");
+        assert.ok(page >= 0 && page < pages);
+        assert.ok(focus === null || barEnabled(page, pages).includes(focus), `${focus} has the focus on page ${page} of ${pages}`);
+        if (key?.startsWith("Arrow") && before !== null) assert.notEqual(focus, null);
+      }
     }
+    assert.ok(closed > 100, `${closed} closed`);
   });
 
-  test("the X-card over a document closes first, whatever the bar", () => {
-    for (const key of [null, "Enter", "ArrowRight", "Escape"]) {
-      assert.equal(displayPress({ overlay: "xcard", menu: false, key, paging: { pages: 3, page: 1, bar: true } }), "closeOverlay", String(key));
-    }
-  });
-
-  test("the page line, each page's name, and where a page draws fitted whole", () => {
+  test("the page line and each page's name", () => {
     assert.equal(pageLine(1, 5), "Page 2 of 5");
     assert.equal(pageName("Strange letter", 1, 5), "Strange letter, page 2 of 5");
-    // A Letter page on a wide TV area fills its height, centered across. A landscape page on a phone fills its width, centered down.
-    assert.deepEqual(containRect({ width: 1888, height: 900 }, { width: 1584, height: 2048 }), { x: (1888 - (1584 * 900) / 2048) / 2, y: 0, width: (1584 * 900) / 2048, height: 900 });
-    const phone = containRect({ width: 358, height: 700 }, { width: 2048, height: 1584 });
-    assert.equal(phone.width, 358);
-    assert.ok(Math.abs(phone.y - (700 - phone.height) / 2) < 1e-9 && phone.height < 300);
-    assert.deepEqual(containRect({ width: 0, height: 0 }, { width: 10, height: 10 }), { x: 0, y: 0, width: 0, height: 0 }, "an area not yet laid out");
   });
 });
 
