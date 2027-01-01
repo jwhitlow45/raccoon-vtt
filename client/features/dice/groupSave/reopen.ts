@@ -1,7 +1,7 @@
 import { SAVE_OUTCOME_RETENTION_MS, saveOutcomeRecordSchema, type SaveOutcomeFields, type SaveOutcomeLedger } from "#shared/saveOutcomeContract.ts";
 import type { OpOf } from "#shared/protocol.ts";
 import { stableStringify } from "#shared/project.ts";
-import { apply, newPage, type Page, type Source, type Step } from "./chain.ts";
+import { apply, newPage, pressed, type Page, type Source, type Step } from "./chain.ts";
 import { saveChoicesSchema, saveCheckpointSchema, type SaveChoices, type SaveDraft, type SaveOutcomeCheck } from "./reopenContract.ts";
 
 export const OUTCOME_UNDONE = "Outcome undone. Change the DC, roll again, or apply again.";
@@ -145,7 +145,7 @@ export function reconcileSave(input: SaveSession, authority: SaveAuthority): Sav
   // keeps only to go back to should the close be refused.
   if (page.cast?.closing) return { page, reopen: reopen?.check ? { ...reopen, check: null, notice: undefined } : reopen };
   if (!tracking) {
-    if (page.phase === "applied" || page.apply === "taken" || page.phase === "applying") return locked(input, authority.ready ? "unavailable" : "checking");
+    if (pressed(page) || page.apply === "taken") return locked(input, authority.ready ? "unavailable" : "checking");
     return { page, reopen };
   }
   if (!authority.ready) return locked(input, "checking");
@@ -202,7 +202,7 @@ export function reconcileSave(input: SaveSession, authority: SaveAuthority): Sav
   const epoch = restored ? (reopen.observed?.restored && reopen.observed.revision === current.revision ? reopen.observed.epoch : undefined) ?? authority.history?.epoch : undefined;
   const metadata: SaveReopen = { ...reopen, tracking: nextTracking, check: current.state, observed: { revision: current.revision, state: current.state, ...(restored ? { restored: true as const } : {}), ...(epoch !== undefined ? { epoch } : {}) }, ...(replaceAttempt ? { redoHeld: undefined } : {}) };
   if (current.state === "undone") {
-    if (newer || page.phase === "applying" || page.phase === "applied" || page.apply === "taken") return { page: restoreChoices(page.id, checkpoint.choices), reopen: { ...metadata, notice: OUTCOME_UNDONE } };
+    if (newer || pressed(page) || page.apply === "taken") return { page: restoreChoices(page.id, checkpoint.choices), reopen: { ...metadata, notice: OUTCOME_UNDONE } };
     if (reopen.check === "undone" && !newer && reopen.notice !== OUTCOME_UNAVAILABLE) return { page, reopen };
     return { page, reopen: { ...metadata, notice: OUTCOME_UNDONE } };
   }

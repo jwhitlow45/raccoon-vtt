@@ -243,6 +243,11 @@ export type Command =
 
 export type Step = { page: Page; send: Command[]; error?: string };
 
+/** Whether the page's Apply was pressed, so that its rows say what that one did, whatever became of their creatures since. */
+export function pressed(page: Pick<Page, "phase">): boolean {
+  return page.phase === "applying" || page.phase === "applied";
+}
+
 const EMPTY_OUTCOME: OutcomeForm = { damage: "", onPass: "half", conditions: [], lasts: { mode: "none", rounds: 10, anchor: "own" }, saveEnds: null };
 
 export function newPage(input: {
@@ -494,7 +499,7 @@ export function askAnswered(page: Page, rollId: string, answer: { ok: true } | {
  */
 export function syncRequests(page: Page, rolls: Readonly<Record<string, RollRequest | undefined>>, key: (t: { tokenId?: string; characterId?: string }) => string): Page {
   let next = page;
-  const settled = page.phase === "applying" || page.phase === "applied";
+  const settled = pressed(page);
   for (const request of page.requests) {
     if (request.state === "refused" || request.state === "closed" && settled) continue;
     const live = rolls[request.rollId];
@@ -653,7 +658,7 @@ export function waitingTags(page: Page): string[] {
 }
 
 export function mark(page: Page, holder: string, value: Mark | null): Page {
-  if (page.phase === "applying" || page.phase === "applied") return page;
+  if (pressed(page)) return page;
   const row = rowOf(page, holder);
   const s = page.states[holder];
   if (!row && !s) return page;
@@ -662,7 +667,7 @@ export function mark(page: Page, holder: string, value: Mark | null): Page {
 }
 
 export function typeTotal(page: Page, holder: string, total: number | null): Page {
-  if (page.phase === "applying" || page.phase === "applied") return page;
+  if (pressed(page)) return page;
   const s = page.states[holder];
   if (!s && !rowOf(page, holder)) return page;
   const { typed: _typed, ...rest } = s ?? {};
@@ -671,7 +676,7 @@ export function typeTotal(page: Page, holder: string, total: number | null): Pag
 
 /** A row's damage as the DM types it (5.4), which wins over what the outcome works out. Null goes back to the worked-out amount. */
 export function setAmount(page: Page, holder: string, amount: number | string | null): Page {
-  if (page.phase === "applying" || page.phase === "applied") return page;
+  if (pressed(page)) return page;
   const s = page.states[holder];
   if (!s && !rowOf(page, holder)) return page;
   const { amount: _amount, ...rest } = s ?? {};
@@ -680,13 +685,13 @@ export function setAmount(page: Page, holder: string, amount: number | string | 
 
 /** A changed DC judges every total again at once and never a mark (5.3). */
 export function setDc(page: Page, dc: number | null): Page {
-  if (page.phase === "applying" || page.phase === "applied") return page;
+  if (pressed(page)) return page;
   return { ...page, dc };
 }
 
 /** The damage line (5.4): rolled once on the server, Roll again replacing it until Apply. */
 export function damageSent(page: Page, tag: string): Page {
-  if (page.phase === "applying" || page.phase === "applied") return page;
+  if (pressed(page)) return page;
   return { ...page, damage: { tag, state: "sending" } };
 }
 
@@ -779,7 +784,7 @@ export function closeTheAsk(page: Page): Step {
   if (!cast) return { page, send: [] };
   if (cast.blocked) return { page, send: [], error: cast.blocked };
   const again = page.phase === "applying" && page.apply === "unknown" && cast.closing !== undefined;
-  if (!again && (page.phase === "applying" || page.phase === "applied" || page.apply === "sending" || page.apply === "unknown")) return { page, send: [] };
+  if (!again && (pressed(page) || page.apply === "sending" || page.apply === "unknown")) return { page, send: [] };
   if (!again && page.phase === "setup" && page.test.kind !== "none") return { page, send: [] };
   const open = page.requests.filter((r) => r.state === "open" || r.state === "sending").map((r) => r.rollId);
   const send: Command[] = [];
@@ -922,7 +927,7 @@ export function rowPresent(page: Pick<Page, "source">, view: Pick<RoomState, "to
  * So does a page whose Apply was pressed: a creature deleted since took what it took (SVT-5).
  */
 export function markGone(page: Page, held: boolean, present: (row: RowBase) => boolean): Page {
-  if (!held || page.phase === "applying" || page.phase === "applied") return page;
+  if (!held || pressed(page)) return page;
   let next = page;
   for (const row of page.rows) {
     const gone = !present(row);

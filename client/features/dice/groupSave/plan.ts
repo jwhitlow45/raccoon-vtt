@@ -10,7 +10,7 @@ import { damageSummary, type DamageSummaryLines } from "../damageSummaryLines.ts
 import type { Labels } from "../../../lib/labels.ts";
 import { creatureRolls, type DiceView } from "../creature.ts";
 import type { Page, Stood } from "./chain.ts";
-import { onPageScene, stateOf } from "./chain.ts";
+import { onPageScene, pressed, stateOf } from "./chain.ts";
 import { conditionSkip, damageWords, dealtTypes, parseParts, partAmounts, planTargets, rowDamage, worstCase, type OutcomeCondition, type PartAmount, type PlanRow } from "./outcome.ts";
 import { rowResult, type Mark, type RowBase } from "./rows.ts";
 import { parseDamageOverride } from "./damageInput.ts";
@@ -362,9 +362,6 @@ export function asPressed(page: Page, dice: DiceView): Page {
   }
   return { ...rest, stood, ...(missed.length > 0 ? { missed } : {}) };
 }
-
-/** Whether the page's Apply was pressed, so that its rows say what that one did, whatever became of their creatures since. */
-const pressed = (page: Page): boolean => page.phase === "applying" || page.phase === "applied";
 
 /**
  * Why a row takes nothing though its token is still in the view: the page

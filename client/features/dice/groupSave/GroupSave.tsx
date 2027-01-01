@@ -76,6 +76,7 @@ import {
   setupRows,
   followSelection,
   settleTag,
+  pressed,
   publicName,
   sourceIds,
   stateOf,
@@ -325,7 +326,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
 
   const editableNow = () => {
     const current = currentSession();
-    if (roomStore.getState().connection !== "open" || current.page.phase === "applying" || current.page.phase === "applied") return false;
+    if (roomStore.getState().connection !== "open" || pressed(current.page)) return false;
     return current.reopen?.tracking || current.reopen?.check ? saveEditable(current, authorityOf(roomStore.getState(), current.page)) : true;
   };
   /** The page with what the DM set on it, which another start asks before it throws away (start.ts holdsWork). */
@@ -336,14 +337,14 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   // cannot be checked, keeps them out as it keeps every edit.
   const editRow = (next: Page) => {
     const current = currentSession();
-    if (current.page.phase === "applying" || current.page.phase === "applied" || current.reopen?.check === "unavailable" || current.reopen?.check === "applied") return;
+    if (pressed(current.page) || current.reopen?.check === "unavailable" || current.reopen?.check === "applied") return;
     setByDm(next);
   };
   const lifecycleLocked = !!reopen?.check && reopen.check !== "undone";
   // An Apply the queue has let go of with no answer, and whose status cannot be checked, can only be left (D-261031-141).
   const queued = useRoomView((s) => s.pending?.some((pending) => pending.op.t === "actor.outcome" && pending.op.plan === page.plan?.plan) ?? false);
   const stranded = page.phase === "applying" && reopen?.check === "unavailable" && !queued;
-  const frozen = page.phase === "applying" || page.phase === "applied" || lifecycleLocked || blocked !== null;
+  const frozen = pressed(page) || lifecycleLocked || blocked !== null;
 
   const selected = useRoomView((s) => s.local.selectedIds);
   const fromSource = sourceIds(page.source, selected, props.areaIds);
@@ -369,7 +370,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   const rolling = d20Of(page.test, page.spell);
   // A bonus can change after the page first rolled, as when a character levels up. A new roll takes the one of now (serverRolls), so the row's words and buttons do too (US-16). While its own numbers are not here to read, a row keeps the one it had, and no row waits for another's (US-19). An applied one keeps its own for good.
   const rows = (view ? seated(listing, view) : listing).rows.map((row) => {
-    if (!dice || !rolling || !view?.tokens[row.tokenId] || page.phase === "applying" || page.phase === "applied") return row;
+    if (!dice || !rolling || !view?.tokens[row.tokenId] || pressed(page)) return row;
     const own = creatureRolls(dice, row.target);
     if (own === null && loading) return row;
     const bonus = knownBonus(own, rolling);
@@ -417,7 +418,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   // Whom the page reaches where they stand now: the counts, the rolls and the plan take these alone.
   const away: ReadonlySet<string> = new Set(rows.filter((r) => outcomes.get(r.holder)!.away !== null).map((r) => r.holder));
   // A creature deleted since the Apply still took what it took, and "Applied to 2" counts it.
-  const applied = page.phase === "applying" || page.phase === "applied";
+  const applied = pressed(page);
   const reached = rows.filter((r) => !away.has(r.holder) && (applied || !stateOf(shown, r).gone));
   const count = countWords(reached.filter((r) => stateOf(shown, r).mark !== "skip").map((r) => outcomes.get(r.holder)!.result));
   const conditions = page.outcome.conditions as ConditionKey[];
@@ -543,7 +544,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
 
   const rollDamage = (override?: RollModeOverride) => {
     if (!editableNow() || blocked || offScene) return;
-    if (page.phase === "applying" || page.phase === "applied" || pageRef.current.damage?.state === "sending") return;
+    if (pressed(page) || pageRef.current.damage?.state === "sending") return;
     const { rolls: rollsToSend, to } = groupDamageInvocation(pageRef.current, view, override);
     if (rollsToSend.length === 0) return;
     const tag = uuidv7();
@@ -929,7 +930,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
       {alert}
     </span>
   ) : lost ? <span style={{ color: theme.color.dangerText }}>This may have happened. Check Chat.</span> : (nobody ?? null);
-  const discards = (page.phase !== "applying" && page.phase !== "applied") || stranded;
+  const discards = !pressed(page) || stranded;
 
   return (
     // As tall as its pane, so Apply stands at the foot under few rows too. In Areas it is the pane's own child, and in Dice it grows in the flex column around it, whose height is its content's.
@@ -1112,7 +1113,7 @@ function OutcomePanel(props: {
   // Read from the page each render, so the form follows a fill, a DC typed later and a reload, never a copy taken once.
   const saveEnds = page.outcome.saveEnds;
   const save: SaveEndsForm = { on: saveEnds !== null, ability: saveEnds?.ability ?? (page.test.kind === "none" ? "wis" : page.test.ability), dc: saveEnds?.dc ?? null, spell: page.spell };
-  const frozen = page.phase === "applying" || page.phase === "applied" || props.locked;
+  const frozen = pressed(page) || props.locked;
   const setOutcome = (patch: Partial<Page["outcome"]>) => props.onChange({ ...page, outcome: { ...page.outcome, ...patch } });
   const damageState = page.damage;
   const damageReceipt = useReceipt(damageState?.tag ?? null);
@@ -1306,7 +1307,7 @@ function GroupRow(props: {
   const { page, row, outcome } = props;
   const s = stateOf(page, row);
   const setup = page.phase === "setup";
-  const frozen = page.phase === "applying" || page.phase === "applied" || props.locked;
+  const frozen = pressed(page) || props.locked;
   const waits = props.blocked !== null;
   const unrolled = !setup && page.test.kind !== "none" && outcome.away === null && neverRolled(s);
   const words = rowWords(page, row, outcome);
