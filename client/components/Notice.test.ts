@@ -7,7 +7,7 @@ import type { Drawn } from "../features/party/table.testutil.ts";
 const { createElement, useState } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { live } = await import("./testing/live.ts");
-const { Notice, NOTICE_ROOM, noticeScroll, showInSheet } = await import("./Notice.tsx");
+const { INK_UNDER_MORE, Notice, NOTICE_ROOM, noticeScroll, showInSheet } = await import("./Notice.tsx");
 
 /*
  * What each compact notice bounds to the room over the toolbar, cut short
@@ -51,6 +51,19 @@ describe("a compact notice in the room over the toolbar", () => {
     assert.match(styleOf(html, "<strong>"), /max-height:max\(2\.8em, calc\(var\(--rvtt-notice-room, 100vh\) - 62px\)\);overflow-y:auto/);
     assert.equal(html.match(/max-height/g)?.length, 1, "one scroller");
     assert.match(html, />Less<svg.*?<\/svg><\/button><button id="act"/, "Less and the action are neighbors");
+  });
+
+  test("in every tone More takes the notice's own ink under a mouse and a press, over a part of it, and never the page's raised fill", () => {
+    for (const tone of ["info", "warning", "danger", "highlight"] as const) {
+      for (const opened of [false, true]) {
+        const more = new RegExp(`<button[^>]*style="([^"]*)"[^>]*>${opened ? "Less" : "More"}<`).exec(draw({ tone }, opened))?.[1] ?? assert.fail(`no button in a ${tone} notice`);
+        assert.match(more, /(?:^|;)color:inherit/);
+        for (const on of ["hover", "press"]) {
+          assert.ok(more.includes(`--kind-${on}-words:inherit`), more);
+          assert.ok(more.includes(`--kind-${on}-fill:color-mix(in srgb, currentColor ${INK_UNDER_MORE}%, transparent)`), more);
+        }
+      }
+    }
   });
 
   test("one that wraps with no lead is bounded whole, cut and opened, More beside its words", () => {

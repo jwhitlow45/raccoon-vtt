@@ -8,6 +8,7 @@ import sharp from "sharp";
 import { uuidv7 } from "#shared/ids.ts";
 import type { RoomState } from "#shared/model.ts";
 import { applyChanges, type ProjectedState } from "#shared/project.ts";
+import { contrast } from "../client/lib/accent.ts";
 import { DEFAULT_SNAPSHOT_BUDGET } from "../server/rooms/budgets.ts";
 import { ConsoleWatch, openPage, openSideTab, OpSocket, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
@@ -234,6 +235,21 @@ async function open(kind: Kind): Promise<Locator> {
 async function leave(preview: Locator): Promise<void> {
   await exit(preview).click();
   await preview.waitFor({ state: "detached" });
+}
+
+/** The darkest and the lightest color an element draws, clear of its corners and edges. */
+async function extremes(el: Locator): Promise<[string, string]> {
+  const { data, info } = await sharp(await el.screenshot()).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const found: { sum: number; hex: string }[] = [];
+  for (let y = 10; y < info.height - 10; y++) {
+    for (let x = 4; x < info.width - 4; x++) {
+      const i = (y * info.width + x) * 3;
+      const rgb = [data[i]!, data[i + 1]!, data[i + 2]!];
+      found.push({ sum: rgb[0]! + rgb[1]! + rgb[2]!, hex: `#${rgb.map((v) => v.toString(16).padStart(2, "0")).join("")}` });
+    }
+  }
+  found.sort((a, b) => a.sum - b.sum);
+  return [found[0]!.hex, found.at(-1)!.hex];
 }
 
 /** Uploads a handout's page in one color. */
@@ -1022,6 +1038,12 @@ describe("fe-preview: the room as the party and as the TV, before anyone has joi
       for (const opened of [false, true]) {
         if (opened) await banner(preview).getByRole("button", { name: "More", exact: true }).click();
         await sleep(400);
+        // The mouse stands on the button that More turned into, and once more on More itself.
+        const toggle = banner(preview).getByRole("button", { name: opened ? "Less" : "More", exact: true });
+        await toggle.hover();
+        await sleep(200);
+        const [dark, light] = await extremes(toggle);
+        assert.ok(contrast(dark, light) >= 4.5, `${opened ? "Less" : "More"} under a mouse: ${dark} on ${light}`);
         const at = `${kind}, the strip ${opened ? "opened" : "folded"}`;
         const [over, whole, button] = [await boxOf(strip(preview), "the strip"), await boxOf(tvPage(preview), "the page"), await boxOf(close, "Close")];
         assert.ok(button.y >= over.y + over.height && button.y + button.height <= whole.y + whole.height && button.x >= 0 && button.x + button.width <= whole.width, `Close is cut, ${at}: ${JSON.stringify([over, whole, button])}`);

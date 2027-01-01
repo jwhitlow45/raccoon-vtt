@@ -15,6 +15,7 @@ const { Field, Input, Select } = await import("./Field.tsx");
 const { Row } = await import("./Row.tsx");
 const { SettingRow } = await import("./SettingRow.tsx");
 const { Tag } = await import("./Tag.tsx");
+const { INK_UNDER_MORE } = await import("./Notice.tsx");
 const { RadioCards } = await import("./RadioCards.tsx");
 const { PlayersSeeChoice } = await import("../features/vision/PlayersSee.tsx");
 
@@ -243,6 +244,15 @@ for (const scheme of SCHEMES) {
       test(`a ${tone} notice's text reads at 4.5:1 on its fill`, () => {
         const ratio = contrast(value(colors.text), value(colors.fill));
         assert.ok(ratio >= 4.5, `${tone}: ${value(colors.text)} on ${value(colors.fill)} reads ${ratio.toFixed(2)}`);
+      });
+    }
+
+    for (const [tone, colors] of Object.entries(NOTICE_TONES)) {
+      test(`a ${tone} notice's More reads at 4.5:1 under a mouse and a press, on a fill that shows on the notice's`, () => {
+        const [text, fill] = [value(colors.text), value(colors.fill)];
+        const under = mix(fill, text, INK_UNDER_MORE / 100);
+        assert.ok(contrast(text, under) >= 4.5, `${text} on ${under} reads ${contrast(text, under).toFixed(2)}`);
+        assert.ok(contrast(under, fill) >= 1.2, `${under} on ${fill} shows at ${contrast(under, fill).toFixed(2)}`);
       });
     }
 
