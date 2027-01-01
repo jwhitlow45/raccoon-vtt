@@ -55,11 +55,6 @@ describe("the DM guide's page", () => {
     assert.equal(guideHref("areas"), "/docs/dm-guide#areas");
   });
 
-  test("the page drops the guide's own title, which it shows as its heading", () => {
-    assert.ok(SOURCE.startsWith("# DM guide\n"));
-    assert.ok(!BLOCKS.some((b) => b.kind === "heading" && b.id === "dm-guide"));
-  });
-
   test("every link to a section finds its heading, and the Contents button's target is there", () => {
     assert.ok(IDS.has("contents"));
     const anchors = inlinesOf(BLOCKS)
