@@ -14,8 +14,6 @@ import { deleteSet, floorsOf } from "./rules/floors.ts";
  * as it always was.
  */
 export type PressOp = OpOf<"room.setPlayerScene" | "encounter.end" | "scene.delete" | "fog.publish" | "clock.stop">;
-/** Such a press, or as much of it as names what it is about. */
-export type PressTarget = Pick<OpOf<"room.setPlayerScene">, "t" | "sceneId"> | Pick<OpOf<"encounter.end">, "t"> | Pick<OpOf<"scene.delete">, "t" | "sceneId"> | Pick<OpOf<"fog.publish">, "t" | "sceneId"> | Pick<OpOf<"clock.stop">, "t">;
 export type PressRoom = Pick<RoomState, "meta" | "scenes" | "encounter" | "clock" | "fogDrafts">;
 
 /** The refusal of each press pressed on something else. A page knows one by its words. */
@@ -47,7 +45,7 @@ function draftHash(draft: FogDraft): string {
  * kept it. A delete names the floors that go, a reveal the draft's edits, and
  * Stop the clock the clock.
  */
-export function pressValue(room: PressRoom, press: PressTarget): string | null {
+export function pressValue(room: PressRoom, press: PressOp): string | null {
   switch (press.t) {
     case "room.setPlayerScene": {
       const { playerSceneId, view } = room.meta;

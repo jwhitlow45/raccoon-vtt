@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { pressValue, type PressRoom, type PressTarget } from "#shared/presses.ts";
+import { pressValue, type PressOp, type PressRoom } from "#shared/presses.ts";
 import { useRoomView } from "./view.ts";
 
 /** What a press was pressed on, to go in its op as it is. Empty where there is nothing of the kind. */
@@ -13,7 +13,7 @@ const pressed = (value: string | null): Pressed => (value === null ? {} : { expe
  * press arrives, which may be one its DM has not seen. It is of this page's
  * own view, whose unanswered ops the room takes in the same order.
  */
-export function usePressExpect(press: PressTarget): Pressed {
+export function usePressExpect(press: PressOp): Pressed {
   // Hashed in the selector, so a change of anything else draws nothing again.
   return pressed(useRoomView((s) => (s.view ? pressValue(s.view, press) : null)));
 }

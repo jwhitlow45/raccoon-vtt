@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { RoomState, Viewer } from "./model.ts";
 import { canApply } from "./permissions.ts";
-import { PRESS_CHANGED, pressStands, pressValue, type PressOp, type PressRoom, type PressTarget } from "./presses.ts";
+import { PRESS_CHANGED, pressStands, pressValue, type PressOp, type PressRoom } from "./presses.ts";
 import { projectState } from "./project.ts";
 import { clientOpSchema, type Op } from "./protocol.ts";
 import { applyOp } from "./reducer.ts";
@@ -23,7 +23,7 @@ function table(): RoomState {
   return run(room({ scenes: { s1: scene("s1", { name: "One" }), s2: scene("s2", { name: "Two", order: 1, fogEnabled: true }), s3: scene("s3", { name: "Three", order: 2 }) }, tokens: { g1: token("g1", { x: 2, y: 2 }) } }), start, clock("c1"), draft("f1", 0), { t: "view.blackout", blackout: true });
 }
 
-const TARGETS: Record<PressOp["t"], PressTarget> = {
+const TARGETS: Record<PressOp["t"], PressOp> = {
   "room.setPlayerScene": { t: "room.setPlayerScene", sceneId: "s2" },
   "encounter.end": { t: "encounter.end" },
   "scene.delete": { t: "scene.delete", sceneId: "s2" },
