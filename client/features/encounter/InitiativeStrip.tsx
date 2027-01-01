@@ -900,6 +900,13 @@ function FightAlerts() {
   // The turn's card stays in its place from one creature to the next, whose buttons are as new as another card's.
   const turnId = combat.turn?.id ?? null;
   useLayoutEffect(() => risesAnew(turnRef.current), [turnId]);
+  // It would stand scrolled as the last one was left, with its title and whose attacks these are out of sight.
+  useLayoutEffect(() => {
+    const scroller = overlay ? cardsRef.current : boxRef.current;
+    if (!scroller || !turnRef.current) return;
+    const over = scroller.getBoundingClientRect().top + EDGE * zoom - turnRef.current.getBoundingClientRect().top;
+    if (over > 0) scroller.scrollTop -= over / zoom;
+  }, [turnId]);
   useCardsRise(cardsRef, drawnCards);
   /*
    * Where the summary row stands (barDock.ts raisedRow). Its place is under

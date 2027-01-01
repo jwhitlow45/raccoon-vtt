@@ -3859,6 +3859,42 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     }
   });
 
+  test("cut-5. at 1280 x 560 at 130% the next turn's card starts at its title, however far the one before was scrolled (LP3-D8)", async () => {
+    const block = monsterActor((await loadMonsters()).find((m) => m.srdId === "goblin-warrior")!);
+    const pair = [uuidv7(), uuidv7()];
+    await ops.send({ t: "encounter.end" }).catch(() => {});
+    for (const [i, id] of pair.entries()) await ops.send({ t: "token.create", token: { id, sceneId: run.sceneId, kind: "monster", name: `Scroll Goblin ${i ? "B" : "A"}`, size: "medium", x: 4 + 2 * i, y: 16, visibility: "all", disposition: "hostile", actor: { inline: block } } });
+    try {
+      await ops.send({ t: "encounter.start", entries: pair.map((tokenId, i) => ({ id: uuidv7(), tokenId, value: 20 - i })) });
+      await ops.send({ t: "encounter.next" });
+      await setUp(dm, dmCdp, { width: 1280, height: 560, scale: 1.3 });
+      const card = (name: string) => dm.locator('[data-alert="turn"]').and(dm.getByRole("group", { name: `Scroll Goblin ${name}'s turn`, exact: true }));
+      await card("A").getByRole("button", { name: "Attack, Shortbow" }).waitFor();
+      /** How far the card's top stands under its column's, after a scroll to `to` where given. */
+      const top = (name: string, to?: number) =>
+        card(name).evaluate((el, to) => {
+          type El = { parentElement: El | null; scrollTop: number; scrollHeight: number; clientHeight: number; getBoundingClientRect(): { top: number } };
+          const { getComputedStyle } = globalThis as unknown as { getComputedStyle(e: El): { overflowY: string } };
+          const box = el as unknown as El;
+          let column = box.parentElement!;
+          while (getComputedStyle(column).overflowY !== "auto") column = column.parentElement!;
+          if (to !== undefined) column.scrollTop = to;
+          return { top: box.getBoundingClientRect().top - column.getBoundingClientRect().top, room: column.scrollHeight - column.clientHeight };
+        }, to);
+      const scrolled = await top("A", 1_000);
+      assert.ok(scrolled.room > 40 && scrolled.top < 0, `setup: the first card does not scroll: ${JSON.stringify(scrolled)}`);
+      await pressSettled();
+      await dm.getByRole("button", { name: "Next turn" }).first().click();
+      await card("B").getByRole("button", { name: "Attack, Shortbow" }).waitFor();
+      const next = await top("B");
+      assert.ok(next.top >= 0, `the next card starts ${next.top} px above its column`);
+      await shots.take(dm, "cut-5-next-card");
+    } finally {
+      await ops.send({ t: "encounter.end" }).catch(() => {});
+      for (const id of pair) await ops.send({ t: "token.delete", tokenId: id });
+    }
+  });
+
   test("14. no page logged an error", () => {
     assert.deepEqual(dmConsole.errors, [], "the DM's page logged errors");
     assert.deepEqual(anaConsole.errors, [], "Ana's page logged errors");
