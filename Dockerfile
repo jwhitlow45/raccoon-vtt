@@ -50,10 +50,11 @@ COPY client ./client
 COPY shared ./shared
 COPY core ./core
 COPY public ./public
-# The docs the app serves under /docs, which the build bundles with the DM
-# guide's screenshots (client/features/guide/docs.ts).
+# The docs the app serves under /docs, which the build bundles with their
+# screenshots (client/features/guide/docs.ts).
 COPY docs/dm-quick-start.md docs/player-guide.md docs/dm-guide.md ./docs/
 COPY docs/dm-guide ./docs/dm-guide
+COPY docs/quick-start ./docs/quick-start
 RUN pnpm build
 
 # ----------------------------------------------------------- prod-deps

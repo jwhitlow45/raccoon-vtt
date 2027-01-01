@@ -61,6 +61,7 @@ docs
 !docs/player-guide.md
 !docs/dm-guide.md
 !docs/dm-guide
+!docs/quick-start
 screenshots
 docker
 Dockerfile

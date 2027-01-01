@@ -16,6 +16,8 @@ A new room opens on a blank battle mat that everyone can see, enough for a first
 
 If the app draws a grid and a box over your map, check that the lines match the map's, press **Apply** if it shows, then **Done**. If they don't match, [Lining up the grid](dm-guide.md#lining-up-the-grid) shows how to set it by hand. Most starter maps skip this step, as does a file named with its size, such as `crypt_30x20.jpg`.
 
+![A new map on a phone, with Move players here in the notice over it.](quick-start/dm-new-map.webp)
+
 Players stay where they were until you press **Move players here** in the notice over the map, and your map starts covered for them. Close Scenes if it covers the map, pick **Fog** (`F`), drag over the ground the party can see and press **Reveal to players**, which a narrow screen shortens to **Reveal**. To uncover all of it, open **⋯** and press **Remove all fog** twice.
 
 ## The monsters
@@ -35,6 +37,8 @@ Open **Initiative** and press **Everyone here**, which adds every creature on th
 On a monster's turn, a card over the map lists its attacks. If it shows as one line, press it to open it. Press **Attack**, and the card compares the roll with the Armor Class of nearby characters. On a hit, press **Damage**, then the creature's name under **Apply to**. When players roll damage, a message offers the same names.
 
 For any other damage, tap the creature's token, or find it by name with **Search** (`Ctrl+K`), in the top bar or in Panels. Its action bar opens with **Damage** picked, so type `7` in the box below and press **Apply** (`Enter`). **Conditions** (`C`) marks the creature Prone or Frightened.
+
+![A goblin and its action bar on a phone: Damage picked, 7 typed, and Apply.](quick-start/dm-damage.webp)
 
 Players see a monster only on ground you have uncovered. One you hid appears there by itself when its turn comes, or as soon as you press **Show** (`H`) in its action bar. If the bar doesn't show that button, press the up arrow (**Expand**) on it. **Undo** (the arrow curving left in the top bar, or `Ctrl+Z`) takes back your last change. When the fight is over, press **End the fight** twice in **Initiative**.
 

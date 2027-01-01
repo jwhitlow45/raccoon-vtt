@@ -14,6 +14,8 @@ If you have no character yet, a notice over the map offers **Make your character
 
 Its page then lists its **First steps**: your classes, then your stat block, then the weapons and spells you roll on your turn. The stat block can come from D&D Beyond or pasted text, and you can skip a step your table doesn't use.
 
+![A new character's First steps on a phone: Classes with Add your classes, then Stat block with Add a stat block.](quick-start/player-first-steps.webp)
+
 To open your character at any time, press your name at the top of the screen and pick its sheet. **Place my token**, near the top of that page, puts your token on the map, on ground you can see. Where only the DM places tokens, the button isn't there.
 
 ## Moving
@@ -32,6 +34,8 @@ On your turn the top of the screen reads "Your turn", and a card over the map li
 2. Press **Attack** on the card and tell the table whom you attack. If the card isn't there, close your token's action bar with its X. The DM decides if it hits. If it does, press **Damage**, and the DM applies it. If you skipped the weapons step, roll the attack in **Dice**.
 3. To cast a spell, press **Use a slot…** on the card and pick the spell's level. A cantrip needs no slot. If the spell has a roll, open **Dice** and find it under **Spells**.
 4. Press **End turn** (`N`) at the top of the screen, and the next creature goes.
+
+![A player's turn on a phone: "Your turn" and End turn at the top, and the card with a Longsword's Attack and Damage.](quick-start/player-turn.webp)
 
 When you are hurt or healed, tap your token, pick **Damage** or **Heal**, type the number and press **Apply** (`Enter`), unless your DM does it for you. At 0 HP, your next turn opens with a Death Saving Throw to roll.
 
