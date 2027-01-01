@@ -85,6 +85,13 @@ const KNOWN: { rule: string; surface?: RegExp; node?: RegExp; kind: "false posit
     reason: "A fold's name is its group's name and never changes as it folds (components/Panel.tsx Group). Putting the summary in the name renames the control about 100 locators and the controls golden look up, and speech input still matches the start of the name, which is what a speaker says. The summary it shows folded (All shown, One floor) describes it, as aria-describedby, and is not a label.",
   },
   {
+    rule: "label-content-name-mismatch",
+    surface: /^player .*: your options menu$/,
+    node: /^<div role=menuitem> named "(?<title>[^"]+)" showing "\k<title>[^"]/,
+    kind: "choice",
+    reason: "A menu row's name is its title, and the line under it is its description, so a speaker says what the row does first and what it is for after (pages/ChipMenus.tsx). Speech input matches the title, which the row starts with.",
+  },
+  {
     rule: "label-title-only",
     surface: /: Room settings$/,
     node: /Feet per square/,
@@ -932,6 +939,8 @@ describe("the accessibility sweep", { timeout: 1_400_000 }, () => {
         ["label-content-name-mismatch", "dm 1440x900: Initiative in a fight", '<button> named "Snag, acting now. Show it on the map with its actions" showing "Snag"', false],
         ["label-content-name-mismatch", "visitor 390x844: Docs", '<button> named "Thorn. Show it on the map" showing "ThThorn"', false],
         ["label-content-name-mismatch", "dm 1440x900: Dice panel", '<button> named "Roll" showing "Throw"', false],
+        ["label-content-name-mismatch", "player 390x844: your options menu", '<div role=menuitem> named "X-card…" showing "X-card…Safety tool."', true],
+        ["label-content-name-mismatch", "player 390x844: your options menu", '<div role=menuitem> named "Safety" showing "X-card…"', false],
         ["scrollable-region-focusable", "dm 1440x900: search", '<div> showing "Dice" holding a listbox its combobox drives', true],
         ["scrollable-region-focusable", "dm 1440x900: search", '<div> showing "Dice" <div style="overflow-y: auto">', false],
         ["label-title-only", "dm 1440x900: Room settings", '<input> named "by _r_5e_: Feet per square" showing ""', true],
