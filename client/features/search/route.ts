@@ -30,7 +30,7 @@ import { ring } from "../../lib/ring.ts";
 import { theme } from "../../lib/theme.ts";
 import { scopeSlot, useScoped, type RoomScope } from "../../state/scope.ts";
 import type { RoomUi } from "../../state/store.ts";
-import type { PanelHow } from "../../state/types.ts";
+import type { PanelHow } from "../../state/panels.ts";
 import { DICE_ROUTE_SECTIONS, diceFoldsSlot, diceRouteKeys, type DiceRouteSection } from "../dice/diceFolds.ts";
 import { INITIATIVE_SECTIONS, initiativeFoldsSlot, type InitiativeSection } from "../encounter/folds.ts";
 import { journalSlot } from "../journal/store.ts";

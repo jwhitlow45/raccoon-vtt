@@ -4,7 +4,7 @@ import { useBackClose } from "../lib/backClose.ts";
 import { panelDraftsSlot, type PanelDrafts } from "../lib/drafts.ts";
 import { panelIsOpen } from "../lib/folds.ts";
 import { useScoped } from "../state/scope.ts";
-import { withPanel } from "../state/types.ts";
+import { withPanel } from "../state/panels.ts";
 import { useRoomStore, useRoomUi } from "../state/view.ts";
 
 /**

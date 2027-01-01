@@ -1,5 +1,6 @@
 import { scopeSlot } from "../state/scope.ts";
-import type { PanelHow, RoomView } from "../state/types.ts";
+import type { RoomView } from "../state/types.ts";
+import type { PanelHow } from "../state/panels.ts";
 
 /*
  * What forms hold that is not sent yet, kept apart from the swipe that reads

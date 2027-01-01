@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, test } from "node:test";
 import { dmPanelFoldsSlot, featuresFoldsSlot, scenesFoldsSlot, soundFoldsSlot, thisDeviceFoldsSlot, type FoldRoom } from "../../lib/folds.ts";
 import { theme } from "../../lib/theme.ts";
 import { RoomScope } from "../../state/scope.ts";
-import type { PanelHow } from "../../state/types.ts";
+import type { PanelHow } from "../../state/panels.ts";
 import { diceFoldsSlot } from "../dice/diceFolds.ts";
 import { journalSlot } from "../journal/store.ts";
 import { soundAskSlot, soundViewSlot } from "../sound/music/open.ts";

@@ -2,7 +2,8 @@ import { useLayoutEffect, useMemo, useSyncExternalStore } from "react";
 import { layoutWidth } from "../features/device/layout.ts";
 import { usePreview } from "../features/dm/previewContext.ts";
 import { scopeSlot, useScoped, type ScopeSlot } from "../state/scope.ts";
-import type { LocalUi, RoomView } from "../state/types.ts";
+import type { RoomView } from "../state/types.ts";
+import type { LocalUi } from "../state/panels.ts";
 import { useRoomView } from "../state/view.ts";
 import { theme } from "./theme.ts";
 

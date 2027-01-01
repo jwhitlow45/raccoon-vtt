@@ -108,7 +108,7 @@ import { useRoomScope, useScoped } from "../state/scope.ts";
 import { fightAhead, placeFreelySlot } from "../state/store.ts";
 import { barKeysSlot } from "../state/shortcuts.ts";
 import { allOfKindText, sameKind } from "../state/selection.ts";
-import { sheetOpen } from "../state/types.ts";
+import { sheetOpen } from "../state/panels.ts";
 import { anchoredSpot, arrowStep, barDockSlot, barChrome, clampMove, clearShift, DEFAULT_SPOT, expandedRoom, expandOffered, freeArea, handleCorner, hangBox, hasSize, headerLayout, heldOrOpenMode, heldPlace, isDefaultSpot, keySize, keySpot, laneLeft, limitMet, NO_SIZE, placeBar, releaseSize, releaseSpot, fadeHeight, RESET_WORDS, RESIZE_BAND, resizeBox, resizeLimits, REST_HEIGHT, REST_TIGHT, WAYS_ROW, rowsGoOver, sizeWords, toastFootSlot, spotWords, stripSqueezed, writeSize, writeSpot, type BarFacts, type BarMode, type BarSize, type Box, type Corner, type HeaderLayout, type HeaderSummary, type ResizeLimits, type ResizePart, type RestState, type Spot, topStays, NOTE_INSET, REST_UNDER_TOP } from "./barDock.ts";
 import { OPENER_ROW_ATTR, SecondPress, showListWithOpener } from "./openerRow.ts";
 import { barButtons, barShort, CLIMB_ICON, END_TURN_STACKED, isCompanion, moreHolds, type BarButtonId, groupRestButtons, restButtons, headHoldsConditionsAlone, headHoldsCrit, restHeadButtons, restStatus, waysForm, cardWaysForm, type WaysForm, type EntryStatus, type RestFit, type RestStatus } from "./barButtons.ts";

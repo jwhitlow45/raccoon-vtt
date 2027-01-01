@@ -12,7 +12,7 @@ import { theme } from "../../lib/theme.ts";
 import { dockSlot, focusAlert } from "../../pages/fold.ts";
 import { focusMap, mapFocusSlot } from "../../pages/mapFocus.ts";
 import { useRoomScope, useScoped } from "../../state/scope.ts";
-import { sheetOpen } from "../../state/types.ts";
+import { sheetOpen } from "../../state/panels.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { CastCard } from "../dice/cast/CastCard.tsx";
 import { castWho, deskAsks, foldedWithAsks } from "../dice/cast/castStart.ts";

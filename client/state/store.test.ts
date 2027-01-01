@@ -15,7 +15,8 @@ import { DRAG_END_HOLD_MS, PREVIEW_IDLE_MS } from "./ephemeral.ts";
 import { unsavedChanges } from "../lib/chunkLoad.ts";
 import { createRoomStore, FORGET_UNSURE, OP_ANSWER_MS, refusalText, replayPending, turnPending, type RoomStore } from "./store.ts";
 import { applyTestHistory, TEST_HISTORY_HEAD, FakeClock, FakeOutbox } from "./testing.ts";
-import { INITIAL_LOCAL, panelView, sheetOpen, withoutBelow, withPanel, type LocalUi, type OpAnswer, type OpRefusal, type TakenHow, type UnknownCause } from "./types.ts";
+import { type OpAnswer, type OpRefusal, type TakenHow, type UnknownCause } from "./types.ts";
+import { INITIAL_LOCAL, panelView, sheetOpen, withoutBelow, withPanel, type LocalUi } from "./panels.ts";
 
 type Snapshot = Extract<ServerMessage, { t: "snapshot" }>;
 type Ev = Extract<ServerMessage, { t: "ev" }>;

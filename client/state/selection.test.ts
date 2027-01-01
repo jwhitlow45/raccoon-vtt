@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { appleKeys } from "../lib/device.ts";
 import { addsToSelection, addToSelection, allOfKindText, barDismiss, bringToken, dismissal, doneSelecting, frontToBack, keepSelected, kindOf, nextUnderTap, pluralName, sameKind, selectToken, setMultiSelect, showActions, tapToken, type KindToken } from "./selection.ts";
-import { INITIAL_LOCAL, type LocalUi } from "./types.ts";
+import { INITIAL_LOCAL, type LocalUi } from "./panels.ts";
 import { keepsOpening, type BarSubject } from "../canvas/barDock.ts";
 
 describe("taps, the selection and the action bar", () => {

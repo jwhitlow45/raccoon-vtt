@@ -7,7 +7,7 @@ import { projectState } from "#shared/project.ts";
 import { resolveDiceOp } from "#shared/dice/resolve.ts";
 import { EMPTY_PC_STATS } from "#shared/rules/pcStats.ts";
 import { actor, apply, character, customMonster, DM, effect, int, pick, rng, room, token } from "#shared/testutil.ts";
-import { INITIAL_LOCAL } from "../../../state/types.ts";
+import { INITIAL_LOCAL } from "../../../state/panels.ts";
 import type { LogEntry, RollRequest, RoomState } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import type { SavePageAskFields } from "#shared/saveOutcomeContract.ts";

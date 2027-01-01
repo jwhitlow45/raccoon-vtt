@@ -8,7 +8,7 @@ import { panelIsOpen, soundFoldsSlot, useFolds } from "../../../lib/folds.ts";
 import { scrollBox } from "../../../lib/reveal.ts";
 import { theme } from "../../../lib/theme.ts";
 import { scopeSlot, useRoomScope, useScoped, type RoomScope } from "../../../state/scope.ts";
-import type { LocalUi } from "../../../state/types.ts";
+import type { LocalUi } from "../../../state/panels.ts";
 import { useRoomStore, useRoomView } from "../../../state/view.ts";
 import { layoutWidth } from "../../device/layout.ts";
 import { SOUND_PANEL, takeOverPanelScroll, usePanelHeader, usePanelView, type PanelProps } from "../../panels.ts";

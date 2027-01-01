@@ -16,7 +16,7 @@ import { DM, P1 } from "#shared/testutil.ts";
 
 const { createRoomStore } = await import("../../state/store.ts");
 const { RoomScope } = await import("../../state/scope.ts");
-const { INITIAL_LOCAL } = await import("../../state/types.ts");
+const { INITIAL_LOCAL } = await import("../../state/panels.ts");
 const { shortcutFor, sheetSections, shortcutsFor, rowsLeftOut, SHORTCUTS } = await import("../../state/shortcuts.ts");
 const { activeTool, toolsFor } = await import("../tools.ts");
 const { panelsFor, panelOffered, panelById } = await import("../panels.ts");
@@ -28,7 +28,7 @@ const { endHidden } = await import("./Gate.tsx");
 const { indexOf, seededRoom, towerRoom, towerView, viewOf } = await import("../search/search.testutil.ts");
 const { resetAllFeatures, setModuleShown, NO_CHOICES, withChoice } = await import("./store.ts");
 
-type LocalUi = import("../../state/types.ts").LocalUi;
+type LocalUi = import("../../state/panels.ts").LocalUi;
 type RoomView = import("../../state/types.ts").RoomView;
 
 afterEach(() => resetAllFeatures());

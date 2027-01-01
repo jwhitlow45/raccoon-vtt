@@ -10,7 +10,8 @@ import { clientOpSchema, type ActorTarget, type ClientOp, type Op } from "#share
 import { applyOp } from "#shared/reducer.ts";
 import { EMPTY_PC_STATS } from "#shared/rules/pcStats.ts";
 import { actor, apply, character, customMonster, DM, env, room, scene, token } from "#shared/testutil.ts";
-import { INITIAL_LOCAL, type RoomActions } from "../../../state/types.ts";
+import { type RoomActions } from "../../../state/types.ts";
+import { INITIAL_LOCAL } from "../../../state/panels.ts";
 import type { Page, Source } from "./chain.ts";
 
 /*

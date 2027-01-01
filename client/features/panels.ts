@@ -377,7 +377,7 @@ export function usePanelShown(): boolean {
 /**
  * The id of the panel the calling code is drawn in, or null outside the
  * panels, such as on the map or in the token window. A link inside a
- * panel passes it as `from` when it opens another panel (state/types.ts
+ * panel passes it as `from` when it opens another panel (state/panels.ts
  * PanelHow), so with two panels it opens in the other pane and never
  * covers the one it was pressed in (docs/design/design-v1-split-panel.md 5.1). A
  * panel never names itself, since the same code may draw in either pane.

@@ -13,7 +13,8 @@ import { createRoomSocket, previewSocketUrl, SNAPSHOT_DEADLINE_MS, type SocketLi
 import { createRoomStore } from "../../state/store.ts";
 import { FakeClock } from "../../state/testing.ts";
 import type { Ended } from "../../state/types.ts";
-import { EMPTY_EPHEMERAL, INITIAL_LOCAL, type RoomView } from "../../state/types.ts";
+import { EMPTY_EPHEMERAL, type RoomView } from "../../state/types.ts";
+import { INITIAL_LOCAL } from "../../state/panels.ts";
 import { TOWER, tower, UPPER } from "../floors/testing.ts";
 import { audienceScene, createPreview, playersSceneName, previewNotice, previewOfTarget, PREVIEW_REFUSED, previewRoom, PREVIEW_LOAD_MS, PREVIEW_SAVED, previewWords, watchPreviewLoad, type AudienceScene, type PreviewLoad } from "./preview.ts";
 

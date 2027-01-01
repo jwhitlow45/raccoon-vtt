@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { character, room, token } from "#shared/testutil.ts";
 import { createStore } from "zustand/vanilla";
 import type { ClientOp, OpOf } from "#shared/protocol.ts";
-import { INITIAL_LOCAL } from "../../state/types.ts";
+import { INITIAL_LOCAL } from "../../state/panels.ts";
 import { createDicePanel, panelKeyIn, secretNow, secretStartIn, type DiceState } from "./useDicePanel.ts";
 import { ReceiptTracker } from "./useReceipt.ts";
 

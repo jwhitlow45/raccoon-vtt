@@ -6,7 +6,7 @@ import type { RoomState, Viewer } from "#shared/model.ts";
 import { pressValue } from "#shared/presses.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { DM, entry, P1, room, token } from "#shared/testutil.ts";
-import { INITIAL_LOCAL } from "../state/types.ts";
+import { INITIAL_LOCAL } from "../state/panels.ts";
 
 /*
  * The tracker's End the fight, its New fight words and what they say to

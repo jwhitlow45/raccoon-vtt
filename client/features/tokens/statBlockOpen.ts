@@ -6,7 +6,7 @@ import { theme } from "../../lib/theme.ts";
 import { dockSlot, foldsUnderSheet } from "../../pages/fold.ts";
 import { scopeSlot, useScoped, type RoomScope } from "../../state/scope.ts";
 import type { RoomUi } from "../../state/store.ts";
-import type { PanelHow } from "../../state/types.ts";
+import type { PanelHow } from "../../state/panels.ts";
 import { useRoomView } from "../../state/view.ts";
 import { layoutSize } from "../device/layout.ts";
 import { uiScale } from "../device/settings.ts";

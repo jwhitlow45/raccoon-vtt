@@ -7,7 +7,7 @@ import { inModal, useModalSlot } from "../../pages/modalSlot.tsx";
 import { useLayoutSize } from "../device/layout.ts";
 import { SHORT_LANDSCAPE_MAX } from "../encounter/band.ts";
 import { scopeSlot, useRoomScope, useScoped } from "../../state/scope.ts";
-import { DEFAULT_TOOL } from "../../state/types.ts";
+import { DEFAULT_TOOL } from "../../state/panels.ts";
 import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
 import { CompactRow } from "./ArrivalNotice.tsx";
 import { viewFromCamera } from "./create.ts";

@@ -6,7 +6,8 @@ import type { OrderReveal, RoomState, Token, Viewer } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { character, DM, entry, P1, room, token } from "#shared/testutil.ts";
-import { INITIAL_LOCAL, type OnAnswer } from "../state/types.ts";
+import { type OnAnswer } from "../state/types.ts";
+import { INITIAL_LOCAL } from "../state/panels.ts";
 
 /*
  * What Initiative tells a player whose fight is on: the line under the

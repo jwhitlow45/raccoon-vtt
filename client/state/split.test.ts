@@ -4,9 +4,9 @@ import { createStore } from "zustand/vanilla";
 import { createPreview } from "../features/dm/preview.ts";
 import { panelsFor } from "../features/panels.ts";
 import { createRoomStore } from "./store.ts";
+import { EMPTY_EPHEMERAL, type RoomView } from "./types.ts";
 import {
   crossWide,
-  EMPTY_EPHEMERAL,
   INITIAL_LOCAL,
   startBelow,
   twoShow,
@@ -17,8 +17,7 @@ import {
   withSwap,
   type LocalUi,
   type PanelHow,
-  type RoomView,
-} from "./types.ts";
+} from "./panels.ts";
 
 /*
  * Two panels in the room's state (docs/design/design-v1-split-panel.md 5): one

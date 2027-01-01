@@ -5,7 +5,7 @@ import { LOOKS } from "../components/kinds/look.ts";
 import { CHAT_PANEL } from "../features/panels.ts";
 import { theme } from "../lib/theme.ts";
 import { createRoomStore } from "../state/store.ts";
-import { INITIAL_LOCAL, twoShow, type LocalUi } from "../state/types.ts";
+import { INITIAL_LOCAL, twoShow, type LocalUi } from "../state/panels.ts";
 import { chatName, keepSide, leaveChat, openChat, type ChatMemory, type ChatSide } from "./chatButton.ts";
 
 /**

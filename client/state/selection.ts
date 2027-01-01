@@ -1,6 +1,6 @@
 import type { Token } from "#shared/model.ts";
 import { badgeNumber, labelOf, type Labels } from "../lib/labels.ts";
-import type { LocalUi, Opening } from "./types.ts";
+import type { LocalUi, Opening } from "./panels.ts";
 import { compareText } from "#shared/order.ts";
 
 /**

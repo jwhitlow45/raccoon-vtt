@@ -5,7 +5,7 @@ import { createStore } from "zustand/vanilla";
 import { projectState } from "#shared/project.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { actor, apply, DM, room, token } from "#shared/testutil.ts";
-import { INITIAL_LOCAL } from "../state/types.ts";
+import { INITIAL_LOCAL } from "../state/panels.ts";
 
 /*
  * A part of the DM's tracker leaves the page as it folds. What the DM chose

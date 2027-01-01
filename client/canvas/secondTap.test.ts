@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { isEcho } from "../lib/doubleTap.ts";
 import { PRESS_AGAIN_MS } from "../lib/pressAgain.ts";
 import { setMultiSelect, tapToken } from "../state/selection.ts";
-import { INITIAL_LOCAL, type LocalUi } from "../state/types.ts";
+import { INITIAL_LOCAL, type LocalUi } from "../state/panels.ts";
 import { followSecondTaps, SecondTap } from "./secondTap.ts";
 
 const SPOT = { x: 300, y: 600 };

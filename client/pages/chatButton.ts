@@ -1,5 +1,5 @@
 import type { RoomUi } from "../state/store.ts";
-import { sideStand, type LocalUi, type SideStand } from "../state/types.ts";
+import { sideStand, type LocalUi, type SideStand } from "../state/panels.ts";
 
 /** What this page remembers for Chat's button. */
 export interface ChatMemory {
@@ -17,7 +17,7 @@ const sameSide = (a: SideStand, b: SideStand): boolean => a.tab === b.tab && a.b
 /**
  * Keeps the memory true to the side panel as it was last drawn, with
  * `shown` for Chat on screen. A hidden side panel first shows without the
- * panel it was asked for, which waits on its measure (state/types.ts
+ * panel it was asked for, which waits on its measure (state/panels.ts
  * `pendingOpen`), all before paint: nothing the viewer had.
  */
 export function keepSide(memory: ChatMemory, local: LocalUi, shown: boolean): void {

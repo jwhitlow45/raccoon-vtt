@@ -11,7 +11,7 @@ import { TURN_TAIL, type Label } from "../lib/labels.ts";
 import { revealAndFocus } from "../lib/reveal.ts";
 import { theme } from "../lib/theme.ts";
 import { scopeSlot, useScoped } from "../state/scope.ts";
-import { sheetOpen } from "../state/types.ts";
+import { sheetOpen } from "../state/panels.ts";
 import { useRoomView } from "../state/view.ts";
 
 /*

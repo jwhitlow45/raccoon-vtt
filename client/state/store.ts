@@ -47,7 +47,8 @@ import { addToSelection, bringToken, doneSelecting, keepSelected, selectToken, s
 import { canonicalPanelId, panelById } from "../features/panels.ts";
 import { claimShown, toolShown } from "../features/modules/gate.ts";
 import { changesIn } from "../lib/chunkLoad.ts";
-import { crossWide, EMPTY_EPHEMERAL, INITIAL_LOCAL, MAX_REFUSED, measureSplit, panelChanges, withoutBelow, withoutPanel, withoutSheets, withPanel, withPanelList, withSheetExpanded, withSheetHidden, withSide, withSidePanelHidden, withSplit, withSwap, type Ended, type FloorAim, type LocalUi, type OnAnswer, type OnRemint, type OpAnswer, type OpRefusal, type PanelHold, type PanelHow, type PendingOp, type ReloadHeld, type ReloadHold, type RoomView, type SideStand, type TakenHow, type Toast, type ToastAction, type ToastDie, type ToastSends, type UnknownCause, type You, hasButtons, holdsPlace } from "./types.ts";
+import { EMPTY_EPHEMERAL, MAX_REFUSED, type Ended, type FloorAim, type OnAnswer, type OnRemint, type OpAnswer, type OpRefusal, type PendingOp, type ReloadHeld, type ReloadHold, type RoomView, type TakenHow, type Toast, type ToastAction, type ToastDie, type ToastSends, type UnknownCause, type You, hasButtons, holdsPlace } from "./types.ts";
+import { crossWide, INITIAL_LOCAL, measureSplit, panelChanges, withoutBelow, withoutPanel, withoutSheets, withPanel, withPanelList, withSheetExpanded, withSheetHidden, withSide, withSidePanelHidden, withSplit, withSwap, type LocalUi, type PanelHold, type PanelHow, type SideStand } from "./panels.ts";
 import { capitalized } from "#shared/text.ts";
 
 export type { PendingOp } from "./types.ts";
@@ -376,7 +377,7 @@ export type RoomUi = {
   showActions(open: boolean): void;
   /**
    * Opens a panel, in the pane `how` asks for or the one its rules choose
-   * (state/types.ts withPanel, docs/design/design-v1-split-panel.md 5.1).
+   * (state/panels.ts withPanel, docs/design/design-v1-split-panel.md 5.1).
    * A panel of a part hidden on this device is refused, unless `link` says
    * a link in shared content opens it, as a pin opens its journal page,
    * which then shows once (docs/design/design-v1-features.md 8, D-261127-129).
@@ -384,30 +385,30 @@ export type RoomUi = {
   openPanel(id: string, how?: PanelHow, opts?: { link?: true }): void;
   closePanel(): void;
   /**
-   * Opens or closes the side panel's second panel (state/types.ts withSplit,
+   * Opens or closes the side panel's second panel (state/panels.ts withSplit,
    * withoutBelow): the role's start panel below the open one, or `pair`,
    * a split this device stored. Storing it is the page's (pages/splitPanes.ts).
    */
   splitPanels(on: boolean, pair?: { top: string; below: string }): void;
   /** The side panel's two panels change places. */
   swapPanels(): void;
-  /** Whether the side panel holds two panels, as the Room page measured it, null while unknown (state/types.ts withSplitFits). */
+  /** Whether the side panel holds two panels, as the Room page measured it, null while unknown (state/panels.ts withSplitFits). */
   fitSplit(fits: boolean | null): void;
   /** Opens or closes a phone's list of every panel. Opening a panel takes the list's place. */
   showPanelList(open: boolean): void;
   /** Closes whatever sheet stands over a phone's map, a panel or the list of panels, in one change. */
   closeSheets(): void;
-  /** Hides a phone's open panel with its state kept, or shows it again (state/types.ts withSheetHidden). */
+  /** Hides a phone's open panel with its state kept, or shows it again (state/panels.ts withSheetHidden). */
   hideSheet(hidden: boolean): void;
-  /** Fills the screen with a phone's upright sheet, or brings it back to its normal height (state/types.ts withSheetExpanded). */
+  /** Fills the screen with a phone's upright sheet, or brings it back to its normal height (state/panels.ts withSheetExpanded). */
   expandSheet(on: boolean): void;
   /** Hides or shows the side panel from 900 px up. Storing the choice is the page's (pages/sidePanel.ts). */
   hideSidePanel(hidden: boolean): void;
-  /** Puts the side panel back as it stood (state/types.ts withSide), as Chat's button does. */
+  /** Puts the side panel back as it stood (state/panels.ts withSide), as Chat's button does. */
   placeSide(stand: SideStand): void;
-  /** The layout crossed 900 px, wider or narrower (state/types.ts crossWide). */
+  /** The layout crossed 900 px, wider or narrower (state/panels.ts crossWide). */
   crossWide(wide: boolean): void;
-  /** Names what may hold up a change that takes a panel off the page, or no longer does, as null (state/types.ts PanelHold). The Room page's own. */
+  /** Names what may hold up a change that takes a panel off the page, or no longer does, as null (state/panels.ts PanelHold). The Room page's own. */
   holdPanels(by: PanelHold | null): void;
   /** View as a player opened over this room, or closed (RoomView.viewingAs). */
   setViewingAs(on: boolean): void;

@@ -9,7 +9,7 @@ import { ABILITY_KEYS, SKILL_KEYS } from "#shared/model.ts";
 import { SKILLS } from "#shared/rules/skills.ts";
 import { NO_INPUTS } from "./card.ts";
 import { actor, AT, character, DM, effect, env, int, P1, pick as pickOne, rng, room, token } from "#shared/testutil.ts";
-import { sheetOpen } from "../../state/types.ts";
+import { sheetOpen } from "../../state/panels.ts";
 import {
   allAnsweredIds,
   answeredCount,
@@ -674,7 +674,7 @@ describe("the DM's cards on a phone", () => {
     assert.equal(desk(390, 844, false).folded, false);
     assert.equal(desk(844, 390, true).folded, false, "in landscape the column steps left of the docked sheet");
     assert.equal(desk(1280, 800, true).folded, false, "the side panel covers nothing");
-    // The phone's list of panels is a sheet too (state/types.ts sheetOpen), and the DM's desk reads that signal.
+    // The phone's list of panels is a sheet too (state/panels.ts sheetOpen), and the DM's desk reads that signal.
     const covered = (local: { panel: string | null; panelList: boolean }) => desk(390, 844, sheetOpen({ ...local, sheetHidden: false })).folded;
     assert.equal(covered({ panel: null, panelList: true }), true, "the list of panels folds the stack");
     assert.equal(covered({ panel: "log", panelList: false }), true);

@@ -39,7 +39,7 @@ import { SummaryButton, useDockSummary } from "../../pages/RoomDock.tsx";
 import { SheetHeader } from "../../components/SheetHeader.tsx";
 import { scopeSlot, useRoomScope, useScoped } from "../../state/scope.ts";
 import { useUiScale } from "../device/settings.ts";
-import { panelView, sheetOpen } from "../../state/types.ts";
+import { panelView, sheetOpen } from "../../state/panels.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { unlockAudioOnTap, useAnnounceTurn } from "./alerts.ts";
 import { AutoRollWatch } from "./autoState.ts";

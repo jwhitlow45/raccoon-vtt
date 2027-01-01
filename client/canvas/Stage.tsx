@@ -91,7 +91,8 @@ import { liveCameraSlot, showGestureCamera, useChromeCamera, type ChromeAt, type
 import { addsToSelection, barDismiss, frontToBack, nextUnderTap } from "../state/selection.ts";
 import { sayTool } from "../state/toolbar.ts";
 import { hexNudge, stageKeysSlot } from "../state/shortcuts.ts";
-import { sheetOpen as sheetIsOpen, type Opening, type RoomView } from "../state/types.ts";
+import { type RoomView } from "../state/types.ts";
+import { sheetOpen as sheetIsOpen, type Opening } from "../state/panels.ts";
 import { dockSlot, foldsUnderSheet, sideSheetRoom } from "../pages/fold.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../state/view.ts";
 import { dragLineSlot, placeFreelySlot } from "../state/store.ts";
@@ -1055,7 +1056,7 @@ export function MapStage(props: {
   useEffect(() => ui.keepSelected((id) => tokensById.has(id)), [tokensById, ui]);
 
   /*
-   * An opening's intent (state/types.ts LocalUi `opening`) is judged once,
+   * An opening's intent (state/panels.ts LocalUi `opening`) is judged once,
    * at the commit after it, so the calls of one handler count together:
    * where the bar now shows a new token (barDock.ts keepsOpening), the
    * strip clears it once (docs/design/design-v1-bar-compact.md 3.6, review

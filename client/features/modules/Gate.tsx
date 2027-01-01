@@ -3,7 +3,7 @@ import { Act } from "../../components/kinds/index.ts";
 import { readKnownRooms } from "../../lib/knownRooms.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomScope, type RoomScope } from "../../state/scope.ts";
-import { INITIAL_LOCAL, type LocalUi } from "../../state/types.ts";
+import { INITIAL_LOCAL, type LocalUi } from "../../state/panels.ts";
 import { useRoomStore, useRoomUi, useRoomYouIfAny, type RoomUi } from "../../state/view.ts";
 import { BUILD_MODES, builderSlot, pickBuildMode } from "../builder/store.ts";
 import { groupSaveSlot } from "../dice/groupSave/store.ts";

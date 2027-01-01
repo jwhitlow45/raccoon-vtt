@@ -2,7 +2,7 @@ import { page, place, type PageElement } from "../components/testing/dom.ts";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { dismissal, setMultiSelect, showActions, tapToken } from "../state/selection.ts";
-import { INITIAL_LOCAL } from "../state/types.ts";
+import { INITIAL_LOCAL } from "../state/panels.ts";
 import { createEscapeDiscard, escapeTarget, openStep, type EscapeStep } from "./escape.ts";
 
 const none = { dialogOpen: false, editing: false, sheetOpen: false, actionBar: false, group: false };

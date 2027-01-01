@@ -6,21 +6,8 @@ import { renamed } from "./ids.ts";
 import type { RoomUi } from "./store.ts";
 import type { RoomActions, RoomView } from "./types.ts";
 
-export type {
-  AoePreview,
-  DragPreview,
-  Ended,
-  Ephemeral,
-  FocusRequest,
-  LaserTrail,
-  LocalUi,
-  Ping,
-  RoomActions,
-  RoomView,
-  RulerPreview,
-  Toast,
-  You,
-} from "./types.ts";
+export type { AoePreview, DragPreview, Ended, Ephemeral, FocusRequest, LaserTrail, Ping, RoomActions, RoomView, RulerPreview, Toast, You } from "./types.ts";
+export type { LocalUi } from "./panels.ts";
 export type { RoomUi } from "./store.ts";
 
 /**

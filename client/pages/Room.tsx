@@ -146,7 +146,8 @@ import { dmBadgeLabel, panelsButtonLabel } from "../features/dm/joinRequests.ts"
 import { usePasteRouter } from "../features/images/pasteRouter.ts";
 import { RoomPasteHost } from "../features/images/RoomPaste.tsx";
 import { ShortcutSheetHost } from "../features/device/ShortcutSheet.tsx";
-import { hasButtons, INITIAL_LOCAL, sheetOpen as sheetShows, type Ended, type Toast } from "../state/types.ts";
+import { hasButtons, type Ended, type Toast } from "../state/types.ts";
+import { INITIAL_LOCAL, sheetOpen as sheetShows } from "../state/panels.ts";
 import { barDismiss, dismissal } from "../state/selection.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../state/view.ts";
 import { nextReserve, NOTHING_HELD, type LineBox } from "./lineReserve.ts";
@@ -603,7 +604,7 @@ function RoomPage() {
     sideFirst.current = first;
     if (first !== null) ui.hideSidePanel(first);
   }, [wide, height, ui, store]);
-  // Crossing 900 px, a phone's hidden sheet and the side panel hand over to each other (state/types.ts crossWide).
+  // Crossing 900 px, a phone's hidden sheet and the side panel hand over to each other (state/panels.ts crossWide).
   // Focus that was in the panel, or fell to the page as its sheet went, goes to the panel's new home: the chosen tab, or the sheet's title (D-261222-093).
   useLayoutEffect(() => {
     if (wasWide.current === wide) return;
@@ -703,7 +704,7 @@ function RoomPage() {
   useLayoutEffect(() => {
     if (!creatureOpen) creatureFolds.endReveals();
   }, [creatureOpen, creatureFolds]);
-  // The phone sheet that lists every panel, in the room's local state (state/types.ts sheetOpen), so
+  // The phone sheet that lists every panel, in the room's local state (state/panels.ts sheetOpen), so
   // what floats over the map steps aside for it as for a panel. Opening a panel from anywhere takes its place.
   const picker = useRoomView((s) => s.local.panelList);
   const setPicker = useCallback((open: boolean) => ui.showPanelList(open), [ui]);
@@ -871,7 +872,7 @@ function RoomPage() {
    * panel closes its phone's sheet to clear the map, as Add and place does,
    * and the side panel stands beside the map, so the panel stays open in the
    * room's state: a turn below 900 px then opens it as a sheet
-   * (state/types.ts crossWide), as the side panel showed it. A place button
+   * (state/panels.ts crossWide), as the side panel showed it. A place button
    * says `placing` (Place a token, Pin to the map): its tool's options wait
    * for a tap on the map, so then the panel is kept tucked away, as a
    * phone's Hide does, and the turn keeps the map and the options in view.
@@ -1315,7 +1316,7 @@ function RoomPage() {
     }
     // The side panel draws no tabs until it has fitted them to its row (pages/SideTabs.tsx), at most one commit later and before paint, and then asks again (onTabsDrawn).
     if (ask.kind === "panel" && wide && sideShown && !sideTabRef.current) return;
-    // A panel waiting on the side panel's measure is placed in a commit of its own, before paint (state/types.ts pendingOpen): the request waits for the render that draws it.
+    // A panel waiting on the side panel's measure is placed in a commit of its own, before paint (state/panels.ts pendingOpen): the request waits for the render that draws it.
     if (ask.kind === "panel" && store.getState().local !== localNow) return;
     focusNext.current = null;
     // A panel's name takes focus: the chosen tab for the top one, the bar's name for the bottom one (docs/design/design-v1-split-panel.md 9.2).
@@ -3565,7 +3566,7 @@ function SidePanel(props: {
   tab: string;
   /** The panel below the top one while a split is kept, one of `tabs` and never `tab`, else null. */
   below: string | null;
-  /** Whether the room holds two, as the room's state has it (state/types.ts splitFits). */
+  /** Whether the room holds two, as the room's state has it (state/panels.ts splitFits). */
   fits: boolean | null;
   /** The bar's stored place, in thousandths, or null for the default (pages/splitPanes.ts). */
   share: number | null;

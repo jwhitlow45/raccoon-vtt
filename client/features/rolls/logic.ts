@@ -1100,7 +1100,7 @@ export function heldBySaveEnds(state: Pick<RoomState, "tokens" | "characters" | 
  * How the DM's live cards sit in the fight alerts column. From 900 px up
  * the newest starts open. On a phone every card starts folded to one line,
  * and while a sheet stands over the map in portrait (a panel, or the list
- * of panels: `sheetOpen` in state/types.ts) the whole stack folds into one
+ * of panels: `sheetOpen` in state/panels.ts) the whole stack folds into one
  * button, since the column sits above sheets and would cover the sheet's
  * header and Close. In landscape the column steps left of the docked sheet,
  * so the cards stay.
