@@ -47,9 +47,8 @@ export type MeasurePill = (text: string, px: number) => number;
 
 /**
  * The canvas calls the height marks make. A shape of its own rather than
- * the DOM's CanvasRenderingContext2D, which fits it, so this file also
- * loads where there is no DOM: scripts/bench-height-pills.ts times the
- * placement in Node, and the scripts' typecheck leaves the DOM out.
+ * the DOM's CanvasRenderingContext2D, which fits it, so a test's
+ * stand-in needs these alone.
  */
 export type MarkCanvas = {
   font: string;

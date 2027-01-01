@@ -2,7 +2,7 @@
  * The isometric view's bench (docs/design/design-v1-isometric-view.md 10 and 11):
  * each kind of frame timed in Chrome on a phone-sized page, its CPU slowed 4
  * times to stand in for a mid phone, by the main thread's busy time
- * (Performance.getMetrics TaskDuration), as bench-height-pills.ts reads it.
+ * (Performance.getMetrics TaskDuration).
  * Every row runs in both views, so a gate compares a frame with the same
  * frame in Top-down.
  *
