@@ -8,6 +8,7 @@ import { hexCenter } from "#shared/rules/hex.ts";
 import { TAP_SLOP_PX, distance } from "../../lib/gestures.ts";
 import { rectBetween, zoneBox } from "../traps/rules.ts";
 import type { ToolContext, ToolPointer, ToolPointerHandlers } from "../tools.ts";
+import { modeHandlers } from "./modeHandlers.ts";
 import { builderSlot, linkPaneSlot, type LinkGrab } from "./store.ts";
 import type { Bounds, Point } from "./cells.ts";
 
@@ -359,22 +360,9 @@ export function paneEnd(view: Pick<RoomState, "floorLinks"> | null | undefined, 
   return linkId === null || !view ? null : (ownEntry(view.floorLinks, linkId) ?? null);
 }
 
-/**
- * The builder tool's pointer handlers with Between floors in front of them.
- * A gesture that began in the mode ends there, whatever the mode is by the
- * time it ends.
- */
+/** Between floors in front of the builder's pointer handlers. */
 export function withLinkMode(handlers: ToolPointerHandlers): ToolPointerHandlers {
   const inMode = (ctx: ToolContext) => isLinkMode(ctx.scope.get(builderSlot).store.getState().mode);
   const busy = (ctx: ToolContext) => ctx.scope.get(builderSlot).gesture.link !== null;
-  return {
-    ...handlers,
-    down: (p, ctx) => (inMode(ctx) ? down(p, ctx) : handlers.down?.(p, ctx)),
-    move: (p, ctx) => (busy(ctx) ? move(p, ctx) : handlers.move?.(p, ctx)),
-    up: (p, ctx) => (busy(ctx) ? up(p, ctx) : handlers.up?.(p, ctx)),
-    cancel: (ctx) => {
-      cancel(ctx);
-      handlers.cancel?.(ctx);
-    },
-  };
+  return modeHandlers({ down, move, up, cancel }, inMode, busy, handlers);
 }

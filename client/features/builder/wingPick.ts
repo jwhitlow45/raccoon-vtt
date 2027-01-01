@@ -14,6 +14,7 @@ import type { WingBase } from "../dungeon/plan.ts";
 import { distance, TAP_SLOP_PX } from "../../lib/gestures.ts";
 import type { ToolContext, ToolPointer, ToolPointerHandlers } from "../tools.ts";
 import { edgeDistance, edgeInBounds, nearestFreeWall, type Bounds, type Point } from "./cells.ts";
+import { modeHandlers } from "./modeHandlers.ts";
 import { builderSlot, type WingPicks } from "./store.ts";
 import { ghostRoomAt } from "./wingGhost.ts";
 
@@ -695,24 +696,18 @@ export function nextPicks(
 /**
  * The builder's pointer with Add a wing in front of it (3.1): a drag draws
  * the area, red with its reason while the rules refuse it, and a tap picks
- * the wall the wing joins, the nearest within 22 px. A gesture that began
- * in the mode ends there, whatever the mode is by the time it ends.
+ * the wall the wing joins, the nearest within 22 px.
  */
 export function withWingMode(handlers: ToolPointerHandlers): ToolPointerHandlers {
   const inMode = (ctx: ToolContext) => ctx.scope.get(builderSlot).store.getState().mode === "wing";
   const busy = (ctx: ToolContext) => ctx.scope.get(builderSlot).gesture.wing !== null;
-  return {
-    ...handlers,
-    down: (p, ctx) => (inMode(ctx) ? wingDown(p, ctx) : handlers.down?.(p, ctx)),
-    move: (p, ctx) => (busy(ctx) ? wingMove(p, ctx) : handlers.move?.(p, ctx)),
-    up: (p, ctx) => (busy(ctx) ? wingUp(p, ctx) : handlers.up?.(p, ctx)),
-    cancel: (ctx) => {
-      const { store, gesture } = ctx.scope.get(builderSlot);
-      gesture.wing = null;
-      if (store.getState().wingDraft !== null) store.setState({ wingDraft: null });
-      handlers.cancel?.(ctx);
-    },
-  };
+  return modeHandlers({ down: wingDown, move: wingMove, up: wingUp, cancel: wingCancel }, inMode, busy, handlers);
+}
+
+function wingCancel(ctx: ToolContext): void {
+  const { store, gesture } = ctx.scope.get(builderSlot);
+  gesture.wing = null;
+  if (store.getState().wingDraft !== null) store.setState({ wingDraft: null });
 }
 
 function wingDown(p: ToolPointer, ctx: ToolContext): void {

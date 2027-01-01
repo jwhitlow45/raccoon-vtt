@@ -1,6 +1,7 @@
 import { LIMITS } from "#shared/limits.ts";
 import { distance, TAP_SLOP_PX } from "../../../lib/gestures.ts";
 import type { ToolContext, ToolPointer, ToolPointerHandlers } from "../../tools.ts";
+import { modeHandlers } from "../modeHandlers.ts";
 import { builderSlot } from "../store.ts";
 import { afterTapClick } from "../../../lib/afterClick.ts";
 import {
@@ -131,21 +132,10 @@ export const stampPointer = {
 };
 
 /**
- * The builder tool's pointer handlers with Stamp mode in front of them, so
- * the builder registers Stamp mode with one line. A gesture that began in
- * Stamp mode ends there, whatever the mode is by the time it ends.
+ * Stamp mode in front of the builder's pointer handlers. It takes the rest
+ * of a gesture that began elsewhere too, once the mode is Stamp.
  */
 export function withStampMode(handlers: ToolPointerHandlers): ToolPointerHandlers {
-  const stamping = (ctx: ToolContext) =>
-    ctx.scope.get(stampSlot).gesture !== null || ctx.scope.get(builderSlot).store.getState().mode === "stamp";
-  return {
-    ...handlers,
-    down: (p, ctx) => (ctx.scope.get(builderSlot).store.getState().mode === "stamp" ? stampPointer.down(p, ctx) : handlers.down?.(p, ctx)),
-    move: (p, ctx) => (stamping(ctx) ? stampPointer.move(p, ctx) : handlers.move?.(p, ctx)),
-    up: (p, ctx) => (stamping(ctx) ? stampPointer.up(p, ctx) : handlers.up?.(p, ctx)),
-    cancel: (ctx) => {
-      stampPointer.cancel(ctx);
-      handlers.cancel?.(ctx);
-    },
-  };
+  const stampMode = (ctx: ToolContext) => ctx.scope.get(builderSlot).store.getState().mode === "stamp";
+  return modeHandlers(stampPointer, stampMode, (ctx) => ctx.scope.get(stampSlot).gesture !== null || stampMode(ctx), handlers);
 }

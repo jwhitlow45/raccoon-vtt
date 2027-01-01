@@ -1,6 +1,7 @@
 import { buildContext, dispatchBuild } from "../ask.ts";
 import type { ToolContext, ToolPointer, ToolPointerHandlers } from "../../tools.ts";
 import { strokeCells, strokeMaySend } from "../cells.ts";
+import { modeHandlers } from "../modeHandlers.ts";
 import { builderSlot } from "../store.ts";
 import { areaCells, paintCells } from "./ops.ts";
 import { heightSlot } from "./store.ts";
@@ -101,12 +102,7 @@ export const heightPointer = {
   },
 };
 
-/**
- * The builder tool's pointer handlers with Height mode and Difficult ground
- * mode in front of them, so the builder registers both with one line. A
- * gesture that began in either ends there, whatever the mode is by the time
- * it ends.
- */
+/** Height mode and Difficult ground mode in front of the builder's pointer handlers. */
 export function withHeightMode(handlers: ToolPointerHandlers): ToolPointerHandlers {
   const inMode = (ctx: ToolContext) => {
     const mode = ctx.scope.get(builderSlot).store.getState().mode;
@@ -116,14 +112,5 @@ export function withHeightMode(handlers: ToolPointerHandlers): ToolPointerHandle
     const slot = ctx.scope.get(heightSlot);
     return slot.gesture.stroke !== null || slot.store.getState().area !== null;
   };
-  return {
-    ...handlers,
-    down: (p, ctx) => (inMode(ctx) ? heightPointer.down(p, ctx) : handlers.down?.(p, ctx)),
-    move: (p, ctx) => (busy(ctx) ? heightPointer.move(p, ctx) : handlers.move?.(p, ctx)),
-    up: (p, ctx) => (busy(ctx) ? heightPointer.up(p, ctx) : handlers.up?.(p, ctx)),
-    cancel: (ctx) => {
-      heightPointer.cancel(ctx);
-      handlers.cancel?.(ctx);
-    },
-  };
+  return modeHandlers(heightPointer, inMode, busy, handlers);
 }

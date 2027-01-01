@@ -237,4 +237,15 @@ describe("the builder's other modes", () => {
     assert.deepEqual(seen, ["down", "move", "up"]);
     assert.equal(sent.length, 1);
   });
+
+  test("the end of a stroke that began in another mode is Stamp mode's", () => {
+    const seen: string[] = [];
+    const handlers = withStampMode({ down: () => seen.push("down"), move: () => seen.push("move"), up: () => seen.push("up") });
+    ctx.scope.get(builderSlot).store.setState({ mode: "paint" });
+    handlers.down?.(at(1, 1), ctx);
+    ctx.scope.get(builderSlot).store.setState({ mode: "stamp" });
+    handlers.move?.(at(2, 1), ctx);
+    handlers.up?.(at(2, 1), ctx);
+    assert.deepEqual([seen, sent.length], [["down"], 0]);
+  });
 });

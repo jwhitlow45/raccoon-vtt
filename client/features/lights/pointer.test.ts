@@ -93,6 +93,15 @@ describe("the builder's Light mode", () => {
     assert.deepEqual(inner, [], "the builder's own handlers never see Light mode's gestures");
   });
 
+  test("the end of a stroke that began in another mode is Light mode's too", () => {
+    ctx.scope.get(builderSlot).store.setState({ mode: "paint" });
+    pointer.down?.(at(2, 2), ctx);
+    ctx.scope.get(builderSlot).store.setState({ mode: "light" });
+    pointer.move?.(at(3, 2), ctx);
+    pointer.up?.(at(3, 2), ctx);
+    assert.deepEqual([inner, sent], [["down"], []]);
+  });
+
   test("a tap on a light opens its pane, and a tap away closes it rather than placing a light", () => {
     tap(5.2, 5.1);
     assert.equal(selected().lightId, "l1");

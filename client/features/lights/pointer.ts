@@ -1,5 +1,6 @@
 import { distance, TAP_SLOP_PX } from "../../lib/gestures.ts";
 import { LIGHT_REACH_PX, lightAt, lightSlot } from "../builder/lightTap.ts";
+import { modeHandlers } from "../builder/modeHandlers.ts";
 import { builderSlot } from "../builder/store.ts";
 import type { ToolContext, ToolPointer, ToolPointerHandlers } from "../tools.ts";
 import { PLACED_LIGHTS } from "../vision/presets.ts";
@@ -89,22 +90,10 @@ export const lightPointer = {
 };
 
 /**
- * The builder tool's pointer handlers with Light mode in front of them, so
- * the builder registers Light mode with one line, as it does Stamp mode. A
- * gesture that began in Light mode ends there, whatever the mode is by the
- * time it ends.
+ * Light mode in front of the builder's pointer handlers. It takes the rest
+ * of a gesture that began elsewhere too, once the mode is Light.
  */
 export function withLightMode(handlers: ToolPointerHandlers): ToolPointerHandlers {
   const lightMode = (ctx: ToolContext) => ctx.scope.get(builderSlot).store.getState().mode === "light";
-  const lighting = (ctx: ToolContext) => ctx.scope.get(lightModeSlot).gesture !== null || lightMode(ctx);
-  return {
-    ...handlers,
-    down: (p, ctx) => (lightMode(ctx) ? lightPointer.down(p, ctx) : handlers.down?.(p, ctx)),
-    move: (p, ctx) => (lighting(ctx) ? lightPointer.move(p, ctx) : handlers.move?.(p, ctx)),
-    up: (p, ctx) => (lighting(ctx) ? lightPointer.up(p, ctx) : handlers.up?.(p, ctx)),
-    cancel: (ctx) => {
-      lightPointer.cancel(ctx);
-      handlers.cancel?.(ctx);
-    },
-  };
+  return modeHandlers(lightPointer, lightMode, (ctx) => ctx.scope.get(lightModeSlot).gesture !== null || lightMode(ctx), handlers);
 }
