@@ -270,13 +270,19 @@ describe("what the preview does not run", () => {
   });
 });
 
-test("a tab turned into a table display waits with its update for a new DM link that is not saved yet", async () => {
-  await replaceDmLink("OTHER", async () => "/r/OTHER#dm=new", String);
-  const real = await tv({ preview: false });
-  assert.deepEqual(real.held(), { until: "go back to your other room and save its new DM link", place: true });
-  forgetDmLink("OTHER");
-  await settled();
-  assert.equal(real.held(), null);
+test("a tab turned into a table display keeps a new DM link that is not saved yet, its own room's too, and waits with its update for it", async () => {
+  for (const [room, held] of [
+    ["OTHER", { until: "go back to your other room and save its new DM link", place: true }],
+    ["ROOM", { until: "save the new DM link", loses: "the link" }],
+  ] as const) {
+    await replaceDmLink(room, async () => `/r/${room}#dm=new`, String);
+    const real = await tv({ preview: false });
+    assert.deepEqual(real.held(), held, room);
+    forgetDmLink(room);
+    await settled();
+    assert.equal(real.held(), null, room);
+    await real.end();
+  }
 });
 
 describe("handouts in the preview", () => {

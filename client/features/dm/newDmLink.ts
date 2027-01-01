@@ -3,7 +3,7 @@ import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 import { askBeforeClose } from "../../lib/useCloseAsks.ts";
 import { useReloadHold } from "../../state/reloadHold.ts";
-import { useRoomView } from "../../state/view.ts";
+import { useIsDisplay, useRoomView } from "../../state/view.ts";
 import { usePreview } from "./previewContext.ts";
 
 /** What the page's reload for an update waits for, and what Leave room asks about, until the link is saved. */
@@ -109,7 +109,9 @@ export function NewDmLinkHold(): null {
   const own = usePreview() === null;
   const held = useUnsavedDmLink(roomId) && own;
   const elsewhere = useStore(links, (s) => Object.entries(s).some(([id, link]) => id !== roomId && unsaved(link))) && own;
-  const player = useRoomView((s) => s.you?.role === "player") && own;
+  // A display's store has the player's role too, and nobody was made a player there.
+  const display = useIsDisplay();
+  const player = useRoomView((s) => s.you?.role === "player") && own && !display;
   useEffect(() => {
     if (player) forgetDmLink(roomId);
   }, [player, roomId]);
