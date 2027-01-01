@@ -11,7 +11,7 @@ import { ABILITY_NAMES, SKILLS } from "#shared/rules/skills.ts";
 import { parseParts } from "#shared/rules/typedDamage.ts";
 import { cutText } from "#shared/storable.ts";
 import { distance } from "../search/match.ts";
-import { BRACKETS, corrected, termsOf, without } from "./amounts.ts";
+import { BRACKETS, corrected, termsOf } from "./amounts.ts";
 import { keepWords, NUMBER_WORD } from "./keepWords.ts";
 import { DAMAGE_WORD } from "./options.ts";
 import { modesAhead, modesApart, modesSaid, signsRead, splitTyped } from "./modePlaces.ts";
@@ -816,30 +816,19 @@ function rollsAsTyped(typed: string): TypedRolls {
   return rollsCorrected(masked, read) ?? read;
 }
 
-/**
- * What a text rolls in which the reader loses amounts or counts them twice
- * (amounts.ts), or undefined where it does not and where it refuses the text
- * as well. What counts is held against the rolls, and so is what the reader
- * had, but for the remarks: a text that would lose one of them is refused.
- */
+/** What a text rolls in which the reader has parts of a roll or a penalty wrong (amounts.ts), or undefined where it stands, also with its refusal. */
 function rollsCorrected({ text, noted, hide, shown }: ReturnType<typeof maskedText>, read: TypedRolls): TypedRolls | undefined {
-  const held = (of: TypedRolls) => (of.ok ? of.rolls : []).map(({ formula }) => {
-    const parsed = parseFormula(formula);
-    return parsed.ok ? { terms: termsOf(parsed.formula), test: isTest(parsed.formula) } : { terms: [], test: false };
-  });
-  const termsOfAll = (of: TypedRolls) => held(of).flatMap(({ terms }) => terms);
   const asked = unclearModes(text);
   const meant = asked !== undefined ? { unclear: asked } : corrected(text, hide, (words) => {
-    const rolls = held(words === text ? read : rollsAsRead(withRemarks(words, (said) => String.fromCharCode(REMARK_LETTER).repeat(said.length)), (said) => said));
-    return rolls.length > 0 ? rolls : undefined;
+    const rolls = words === text ? read : rollsAsRead(withRemarks(words, (said) => String.fromCharCode(REMARK_LETTER).repeat(said.length)), (said) => said);
+    return rolls.ok ? rolls.rolls.map(({ formula }) => {
+      const parsed = parseFormula(formula);
+      return parsed.ok ? { terms: termsOf(parsed.formula), test: isTest(parsed.formula) } : { terms: [], test: false };
+    }) : undefined;
   });
-  if (!meant) return undefined;
-  const rolls = "unclear" in meant ? unread(shown(meant.unclear)) : rollsAsRead(noted(meant.text), shown);
-  if ("unclear" in meant || !rolls.ok) return read.ok ? rolls : undefined;
-  const [terms, had] = [termsOfAll(rolls), termsOfAll(read)];
-  const [lost] = [...without([...termsOfAll(rollsAsRead(noted(meant.plain), shown)), ...meant.counted], terms), ...without(without(had, terms), meant.remarks)];
-  if (lost !== undefined) return read.ok ? unread(lost) : undefined;
-  return had.length === terms.length && without(had, terms).length === 0 ? undefined : rolls;
+  if (meant && "unclear" in meant) return read.ok ? unread(shown(meant.unclear)) : undefined;
+  const rolls = meant && rollsAsRead(noted(meant.text), shown);
+  return rolls?.ok ? rolls : undefined;
 }
 
 /** What the reader takes from a text without its names and remarks. */

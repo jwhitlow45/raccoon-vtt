@@ -380,17 +380,20 @@ describe("the field", () => {
       ["1d20+4 DEX [+4 Bardic Inspiration]", "1d20+4+4"],
       ["1d20+4 Stealth {+4 bless}", "1d20+4+4"],
       ["1d20+5 [+5 Arcana] [+5 bless]", "1d20+5+5"],
+      ["1d20 plus 5 [+5 Arcana]", "1d20+5+5"],
       ["1d20+4 [plus 4 from Bardic Inspiration]", "1d20+4+4"],
       ["1d20+4 [+4 extra from Bardic Inspiration]", "1d20+4+4"],
       ["1d20+4 [an additional +4 from bless]", "1d20+4+4"],
       ["1d20+4 [+4 more from bless]", "1d20+4+4"],
       ["1d20+4 [+4 again]", "1d20+4+4"],
       // Any other word before the number leaves it open whether it is one more, and then it adds.
-      ...["also", "and", "and also", "another", "bonus", "a bonus of", "then", "with", "Bardic Inspiration", "bless:", "longsword"].map((lead): [string, string] => [`1d20+4+1d4 [${lead} +4 from Bardic Inspiration]`, "1d20+4+1d4+4"]),
+      ...["also", "and", "and also", "another", "bonus", "a bonus of", "then", "with", "Bardic Inspiration", "bless:", "longsword", "+4 DEX and another"].map((lead): [string, string] => [`1d20+4+1d4 [${lead} +4 from Bardic Inspiration]`, `1d20+4+1d4${/^\+(\d)/.exec(lead)?.[0] ?? ""}+4`]),
       // So does any behind it.
-      ...["from Bardic Inspiration on top", "from Bardic Inspiration", "on top", "in addition", "bonus", "bless", "DEX on top", "the"].map((words): [string, string] => [`1d20+4+1d4 [+4 ${words}]`, "1d20+4+1d4+4"]),
+      ...["from Bardic Inspiration on top", "from Bardic Inspiration", "on top", "in addition", "bonus", "bless", "DEX on top", "to hit with a longbow", "DEX vs AC 15", "the"].map((words): [string, string] => [`1d20+4+1d4 [+4 ${words}]`, "1d20+4+1d4+4"]),
       ["1d20+5 [+5 bless]", "1d20+5+5"],
       ["1d20+5 [+5 bonus]", "1d20+5+5"],
+      ["1d20+5 [+5 INT, DC 15]", "1d20+5+5"],
+      ["1d20+5 [+4 DEX, +1 bless]", "1d20+5+4"],
       ["1d20+4+1d4+2 [+4 bless]", "1d20+4+1d4+2+4"],
       ["1d20+4+1d4 [+7 bless]", "1d20+4+1d4+7"],
       ["1d20+5 vs DC 5 +1d4+2 [+7 bless]", "1d20+5+1d4+2+7"],
@@ -401,7 +404,7 @@ describe("the field", () => {
       ["1d20+5 [+2 longsword]", "1d20+5"],
     ];
     for (const [text, formula] of added) assert.equal(sentFor(text)?.formula, formula, text);
-    for (const [text, error] of [["1d8+3 slashing [+5 fire]", "Needs dice: 5 Fire"], ["1d20+5 [+5]", "Not understood: +5]"], ["1d20+4 [Bardic Inspiration, add 4]", "Not understood: add 4]"]] as const) assert.deepEqual(typedRolls(text), { ok: false, error }, text);
+    for (const [text, error] of [["1d8+3 slashing [+5 fire]", "Needs dice: 5 Fire"], ["1d20+5 [+5]", "Not understood: +5]"], ["1d20+5 [-5 cover]", "Not understood: -5 cover]"], ["1d20-5 [-5 cover]", "Not understood: -5 cover]"], ["1d20+4 [Bardic Inspiration, add 4]", "Not understood: add 4]"], ["1d20+1d4 [+4 bless, -4 bane]", "Not understood: -4 bane]"]] as const) assert.deepEqual(typedRolls(text), { ok: false, error }, text);
     // The brackets are about the part they follow.
     const parts: [string, string[]][] = [
       ["1d8+3 slashing + 1d6 [+2 fire]", ["1d8+3 slashing", "1d6 fire"]],
@@ -606,6 +609,7 @@ describe("the field", () => {
       ["1d20+7 attack minus 5 sharpshooter + 1d4 bless", "- 5 sharpshoote\u2026"],
       ["1d20+7 attack - the 5 goblins + 1d4 bless", "- the 5 goblins\u2026"],
       ["1d20+7 attack + 1d4 bless - 2 cover", "- 2 cover"],
+      ["1d20+7 attack, -2 cover + 1d4 bless", "-2 cover + 1d4 \u2026"],
       ["1d20+7 Longsword +1 - 2 cover + 1d4 bless", "- 2 cover + 1d4\u2026"],
       ["1d20+7 ra-1 + 1d4 bless", "-1 + 1d4 bless"],
       ["2d6 fire burn - 2 weak + 1d8 cold", "- 2 weak + 1d8 \u2026"],
@@ -754,7 +758,7 @@ describe("the field", () => {
       "1d20+5 save vs 4d6 poison minus 1d4 bane": "Not understood: save vs 4d6 poi\u2026",
       "1d20+5 save vs poison minus 2": '1d20+5-2 "save vs poison"',
       "1d8+3 slashing - 2 targets": "1d8+3-2 slashing",
-      "1d20+5 longsword, -2 cover": '1d20+5-2 "longsword, -2 cover"',
+      "1d20+5 longsword, -2 cover": '1d20+5 "longsword, -2 cover"',
       "2d6 fire + 3 + 1d8 cold": "2d6+3 fire | 1d8 cold",
       "2d6 fire+3+1d8 cold": "2d6+3 fire | 1d8 cold",
       "2d6 fire plus 3 + 1d8 cold": "2d6+3 fire | 1d8 cold",
@@ -941,10 +945,11 @@ describe("the field", () => {
         text += words.filter(Boolean).map((word) => ` ${word}`).join("");
         if (inWords === "names") text += keepWords();
         if (oneIn(8)) text = text.toUpperCase();
-        // A minus right at its number takes it off. With a space it joins two names, and beside parts that are added nobody can tell.
-        const off = name !== "" && slip === undefined && oneIn(16) ? pick([" - 2 cover", " \u2212 5 weak", ", -1 prone", " minus 2 cover"]) : "";
-        text += off;
-        if (off !== "" && off !== ", -1 prone") refused = true;
+        // A number taken off before a word counts for nothing beside parts that are added.
+        if (name !== "" && slip === undefined && oneIn(16)) {
+          text += pick([" - 2 cover", " \u2212 5 weak", ", -1 prone", " minus 2 cover"]);
+          refused = true;
+        }
         named = name !== "";
         if (n === 0) firstNamed = named;
         bare = !named && ownType === undefined;
@@ -964,7 +969,6 @@ describe("the field", () => {
         if (ownType !== undefined && own[0]!.startsWith("-") && (head !== flat || number)) refused = true;
         type = ownType ?? type;
         add(own);
-        if (off === ", -1 prone") add(["-1"]);
       }
       const [firstType] = [...sums.keys()].filter(Boolean);
       const early = sums.get("");
