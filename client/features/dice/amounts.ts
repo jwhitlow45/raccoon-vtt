@@ -47,6 +47,8 @@ const SUM = all("(?:(?<![\\p{L}\\p{N}.])(?:\\d+\\s*[+\\-\\u2212]\\s*)+|(?<![\\p{
 const DICE = "\0";
 /** A penalty that every D20 Test takes. Words behind it may say that it is for something else, "-2 penalty to AC". */
 const PENALTY = all(`(?<=[\\s,;:])[-\\u2212](\\d+)\\s+(?:(?:exhaustion|exhausted|bane)(?:\\s+penalty)?|penalty)(?=\\s*(?:$|[,;.!?]|(?:[+\\-\\u2212]|plus|minus)\\s*[\\d${DICE}]|${word("vs|versus|against")}))`);
+/** The same with their sign and their name, "+ 1d4 bless". */
+const DICE_SAID = all(`(?:[+\\-\\u2212]|plus|minus)?\\s*${DICE}+(?:\\s*${DIE_SOURCE})?`);
 /** Any number with a sign. */
 const LOOSE = /(?<![^\s,;:([{])([+\-\u2212]|plus|minus)\s*(\d+)/gi;
 
@@ -55,6 +57,13 @@ const WEAPONS = "(?:great|long|short)sword|(?:long|short)bow|(?:(?:light|heavy|h
 const NAMES = [...SOURCES, ...Object.values(SKILLS).map(({ name }) => name), WEAPONS, "to[\\s-]+hit|save|saving\\s+throw|check|init(?:iative)?|concentration|(?:melee|ranged|spell|weapon|ability|skill)(?=\\s)|attack|roll"].join("|");
 const namesOf = ({ test }: { test: boolean }) => word(test ? NAMES : [NAMES, "damage|dmg|healing", ...DAMAGE_TYPES].join("|"));
 const SMALL = word("an?|the|my|for|of|on|with|and");
+/** Whether words hold nothing but a roll's names and marks, or letters that stand for a name in quotes (logic.ts). */
+const isKnown = (words: string, roll: { test: boolean }) => !/[^\s,;:.!?]/.test(words.replace(all(`${namesOf(roll)}|${SMALL}|[\\ua000-\\ua0ff]+`), ""));
+/** Of two names the second may have what stands right behind it, "attack, save: -2 penalty". */
+const isOneName = (words: string) => !/[^\s,;:.]\s*[,;:.]\s*[^\s,;:.]/.test(words) || /[,;.]\s*$/.test(words);
+const TYPED = has(word(DAMAGE_TYPES.join("|")));
+/** Says that something is in the roll's number by now. */
+const COUNTED = has(word("incl(?:u\\p{L}*)?|already|(?:ac)?counted|factored|applied|(?:in|with)\\s+it"));
 /** What the roll is against. */
 const TARGET = all(`${word("DC|AC")}\\s*\\d+|${word("vs|versus|against")}[^,;+\\-\\u2212()[\\]{}]*`);
 /** Words that say what a number behind them belongs to, or when it counts. */
@@ -73,8 +82,8 @@ const sourcesIn = (words: string, all = SOURCES) => all.filter((source) => has(w
 
 /** What the reader has of a text, in the order of its damage types: the terms of each roll, and whether it is a d20's `test`. */
 export type Read = readonly { terms: readonly string[]; test: boolean }[];
-/** The roll that a place in a text speaks of. Its dice end at `slot`, its `name` goes from there to the place, and `front` is all of the text up to there. `later` tells that it has a number, but behind the place. */
-type Roll = Read[number] & { slot: number; name: string; front: string; later: boolean };
+/** The roll that a place in a text speaks of. Its dice end at `slot`, its `name` goes from there to the place, and `front` is all of the text up to there. `later` tells that it has a number, but behind the place, and `typed` that the text has a damage type. */
+type Roll = Read[number] & { slot: number; name: string; front: string; later: boolean; typed: boolean };
 type Place = { at: number; end: number };
 /**
  * A part of a roll in brackets, as the term it is. Without a sign "DEX 14"
@@ -93,7 +102,7 @@ function pairsIn(text: string): Pair[] {
     const parts = [...words.matchAll(PART)].map(({ 0: said, index }): Part => {
       const [, sign, amount] = AMOUNT.exec(said.toLowerCase())!;
       const term = (!sign || /[+p]/.test(sign) ? "+" : "-") + (isDie(amount!) ? amount!.replace(/^d/, "1d") : Number(amount));
-      return { at: at + 1 + index, end: at + 1 + index + said.length, term, sources: sourcesIn(said, isDie(amount!) ? DIE_SOURCES : SOURCES), signed: !!sign, score: !sign && !/^\s*[0-7]\D/.test(said), dealt: sourcesIn(said, DEALT).length > 0, note: pair.startsWith("(") && !mode, mode };
+      return { at: at + 1 + index, end: at + 1 + index + said.length, term, sources: sourcesIn(said, isDie(amount!) ? DIE_SOURCES : SOURCES), signed: !!sign, score: !sign && !/^\s*[0-5]\D/.test(said), dealt: sourcesIn(said, DEALT).length > 0, note: pair.startsWith("(") && !mode, mode };
     });
     const named = parts.length > 0 && words.replace(PART, "").replace(BETWEEN, "") === "";
     return named && !pair.startsWith("<") && unmoded[at] === pair[0] && !/(?:[+\-\u2212*/]|\b(?:plus|minus))\s*$/i.test(text.slice(0, at)) ? [{ at, end: at + pair.length, parts }] : [];
@@ -104,14 +113,25 @@ function pairsIn(text: string): Pair[] {
 const wordsOf = (said: string) => withoutModes(said.replace(/[\ue000-\uefff]+/g, blank)).replace(BRACKETS, (pair) => (/\d/.test(pair) ? pair : blank(pair)));
 
 /**
- * Whether an amount right behind a roll's name is the roll's. The name is
- * known words, or others alone, or a mark ends it. "Stealth, goblin" and
- * "to hit target with AC" go on to speak of something else.
+ * Whether parts right behind a roll's name are the roll's. The name is known
+ * words, or others alone. "Stealth, goblin" and "to hit target with AC" go
+ * on to speak of something else.
  */
 function isOfRoll(roll: Roll): boolean {
   const [said, names] = [wordsOf(roll.name), namesOf(roll)];
   if (/[\d()[\]{}<>+=*\u2212]|-(?!\p{L})/u.test(said) || ELSEWHERE.test(said) || (roll.test && /\b(?:damage|dmg)\b/i.test(said))) return false;
-  return /(?:^|[,;:.])\s*$/.test(said) || (!/[,;:.]/.test(said) && (has(`${names}\\s*$`).test(said) || (roll.test && !has(names).test(said))));
+  return (/(?:^|[,;:.])\s*$/.test(said) && isKnown(said, roll) && isOneName(said)) || (!/[,;:.]/.test(said) && (has(`${names}\\s*$`).test(said) || (roll.test && !has(names).test(said))));
+}
+
+/**
+ * Whether a penalty between two parts of a text is taken off its d20. Every
+ * word of both has to be known, with marks between them, since any other may
+ * say whose it is or that it is counted, as "goblin takes", "fail:" and "in
+ * the 5" do.
+ */
+function isPenalized(front: string, behind: string): boolean {
+  const [name, rest] = [front, behind.replace(TARGET, " ")].map((said) => said.replace(PENALTY, ",").replace(DICE_SAID, " ")) as [string, string];
+  return [name, rest].every((said) => isKnown(said, { test: true })) && !ELSEWHERE.test(name) && isOneName(name);
 }
 
 /** Whether the numbers of some parts come to the roll's number, or repeat one of it. */
@@ -139,7 +159,8 @@ function addedBy(parts: readonly Part[], roll: Roll, counted: readonly string[],
   const add = (some: readonly Part[]) => some.map(({ term }) => term);
 
   if (numbers.length === 0) return (roll.test && parts.every(({ dealt }) => dealt)) || (dice.length > 0 && parts.every(({ mode }) => mode)) ? add(dice) : "as read";
-  if (other) return "as read";
+  // "2d6 necrotic (-2 STR)" may say what the hit does.
+  if (other || (!roll.test && roll.typed && numbers.some(({ term }) => term.startsWith("-")))) return "as read";
   if (own.length === 0) {
     // A roll has one ability, and "STR -1, DEX +2" are a creature's.
     const kinds = new Set(sources.map((source) => (ABILITIES.includes(source) ? "ability" : source)));
@@ -168,11 +189,11 @@ type Settled = { places: readonly Place[]; slot: number; terms: readonly string[
  */
 export function corrected(text: string, hide: (words: string) => string, read: (text: string) => Read | undefined): { text: string } | { unclear: string } | undefined {
   const pairs = pairsIn(text);
-  // A pair with parts ends a name as a mark does, and any other pair is a word that nobody knows.
-  const masked = withoutModes(text.replace(SUM, (sum) => DICE.repeat(sum.length))).replace(BRACKETS, (pair, at: number) => (pairs.some((one) => one.at === at) ? "," : "x").repeat(pair.length));
+  // A pair with parts ends a name as a mark does, one around a mode is nothing, and any other is a word that nobody knows.
+  const masked = withoutModes(text.replace(SUM, (sum) => DICE.repeat(sum.length))).replace(BRACKETS, (pair, at: number) => (pairs.some((one) => one.at === at) ? "," : /^.\s*.$/.test(pair) ? " " : "x").repeat(pair.length));
   const penalties = [...masked.matchAll(PENALTY)];
-  // "Without the [+3 DEX]" takes back what stands beside it, and so may any such word.
-  if (pairs.length + penalties.length === 0 || NEGATING.test(masked)) return undefined;
+  // "Without the [+3 DEX]" takes back what stands beside it, and so may any such word anywhere.
+  if (pairs.length + penalties.length === 0 || NEGATING.test(withoutModes(text)) || COUNTED.test(text)) return undefined;
 
   const letters = new Map<number, string>();
   const hidden = (places: readonly Place[]) => places.reduce((said, { at, end }) => {
@@ -194,12 +215,12 @@ export function corrected(text: string, hide: (words: string) => string, read: (
     const [rolls, grown] = [read(front), read(`${front.slice(0, slot)} + 1 ${front.slice(slot)}`)];
     // Dice that are a name take no number.
     const i = rolls?.findIndex(({ terms }, i) => grown?.[i]?.terms.length === terms.length + 1) ?? -1;
-    return i < 0 ? undefined : { ...rolls![i]!, slot, name: front.slice(slot), front, later: numbersOf(read(whole)?.[i]?.terms ?? []).length > 0 };
+    return i < 0 ? undefined : { ...rolls![i]!, slot, name: front.slice(slot), front, later: numbersOf(read(whole)?.[i]?.terms ?? []).length > 0, typed: TYPED.test(text) };
   };
 
   for (const { 0: said, 1: n, index: at } of penalties) {
-    const roll = rollAt(at);
-    if (roll?.test && isOfRoll(roll)) settled.push({ places: [{ at, end: at + said.length }], slot: roll.slot, terms: [`-${Number(n)}`] });
+    const roll = isPenalized(masked.slice(0, at), masked.slice(at + said.length)) ? rollAt(at) : undefined;
+    if (roll?.test) settled.push({ places: [{ at, end: at + said.length }], slot: roll.slot, terms: [`-${Number(n)}`] });
   }
 
   const penalized = settledPlaces();
@@ -216,8 +237,9 @@ export function corrected(text: string, hide: (words: string) => string, read: (
     // "[+5 DEX] [+4 PB]" on +5 names its number in one pair, and the other is one more.
     if (!rest || (!explained && group.some((pair) => explain(pair.parts, roll)))) continue;
     const terms = addedBy(parts, roll, without(asRead, rest), explained);
-    if (terms === "unclear") return { unclear: text.slice(group[0]!.at, group.at(-1)!.end) };
-    if (terms !== "as read") settled.push({ places: placesOf(group), slot, terms });
+    // Beside other brackets, or with a score among them, the list may speak of something else.
+    if (terms === "unclear" && text.match(BRACKETS)!.length === 1 && !parts.some(({ score }) => score)) return { unclear: text.slice(group[0]!.at, group.at(-1)!.end) };
+    if (terms !== "as read" && terms !== "unclear") settled.push({ places: placesOf(group), slot, terms });
   }
 
   // From the last to the first, so that no place moves before its turn.

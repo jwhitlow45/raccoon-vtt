@@ -65,7 +65,10 @@ test("a pair of brackets in which one amount has no name from the list, or a wor
 test("a minus before any other word, or where the penalty may be another's, reads as it did", () => {
   const other = fc.constantFrom("cover", "elevation", "AC", "to hit", "to AC", "to all saves", "ft", "speed", "HP", "spell slot", "charge", "arrow", "ki point", "gp", "DEX", "PB", "goblin", "goblins", "sharpshooter", "GWM", "magic", "prone", "vs poison", "levels of exhaustion", "exhaustion level", "penalty to AC", "penalty on saves", "penalties", "banes", "DEX exhaustion");
   const owned = fc.tuple(fc.constantFrom("at", "with", "target with AC", "if hidden", "AC", "DC", "HP", "attack, speed", "vs Goblin", "against it", "no", "without the", "AC 15"), fc.integer({ min: 1, max: 10 }), fc.constantFrom("exhaustion", "exhausted", "penalty", "Bane", "cover")).map(([ahead, n, word]) => `${ahead} -${n} ${word}`);
-  const less = fc.oneof(fc.tuple(fc.integer({ min: 1, max: 10 }), other).map(([n, word]) => `-${n} ${word}`), owned);
+  const unknown = fc.constantFrom("goblin", "goblin takes", "Fire Bolt", "incl", "including", "fail", "on a fail", "target", "next roll", "already", "hurried", "speed", "saves", "Stealth of Pete");
+  const mark = fc.constantFrom("", ".", ",", ":", ";", "!", "?");
+  const beside = fc.tuple(unknown, mark, fc.integer({ min: 1, max: 10 }), fc.constantFrom("exhaustion", "exhausted", "penalty", "Bane"), mark, fc.boolean()).map(([words, mark, n, word, later, ahead]) => (ahead ? `${words}${mark} -${n} ${word}` : `-${n} ${word}${later} ${words}`));
+  const less = fc.oneof(fc.tuple(fc.integer({ min: 1, max: 10 }), other).map(([n, word]) => `-${n} ${word}`), owned, beside, beside);
   let rolled = 0;
   fc.assert(
     fc.property(dice, named, fc.array(less, { minLength: 1, maxLength: 2 }), named, (dice, before, less, after) => {
@@ -102,7 +105,8 @@ test("named parts that come to the roll's number add nothing, and what stands be
   let seen = 0;
   fc.assert(
     fc.property(sums.chain((sum) => fc.tuple(fc.constant(sum), fc.constantFrom(...called, " vs DC 15", " save vs poison"), fc.tuple(split(total(sum.numbers)), kinds).chain(([numbers, kinds]) => listed(numbers, kinds)), behind)), ([sum, name, parts, [more, ...terms]]) => {
-      fc.pre(takes(sum.dice, name));
+      // A minus beside a damage type may say what the hit does.
+      fc.pre(takes(sum.dice, name) && !(sum.dice !== "1d20" && /poison/.test(name) && parts.includes("-")));
       const text = `${sum.dice}${sum.numbers.map((n) => `${sum.gap}+${sum.gap}${n}`).join("")}${name} ${parts}${more}`;
       fc.pre(fits(text));
       assert.deepEqual(termsOf(text), [...sum.dice.split("+").map((die) => `+${die}`), ...sum.numbers.map((n) => `+${n}`), ...terms].sort(), text);
@@ -146,12 +150,45 @@ test("named parts on a roll with another number give no total that is neither th
   assert.ok(refused > 500, `${refused} refused`);
 });
 
-test("a d20 takes off its penalties", () => {
+test("a text that rolled before is refused only for one list of bonuses, the only brackets in it, that comes to another number", () => {
+  const unsigned = fc.tuple(fc.integer({ min: 0, max: 20 }), kinds, fc.boolean()).map(([n, [name], ahead]) => ({ text: ahead ? `${name} ${n}` : `${n} ${name}`, score: ahead || n > 5 }));
+  const signedPart = fc.tuple(fc.integer({ min: -3, max: 9 }), kinds).map(([n, [name]]) => ({ text: `${signed(n)} ${name}`, score: false }));
+  const die = fc.constantFrom("+2d6 sneak attack", "+1d4 bless", "Hex +1d6").map((text) => ({ text, score: false }));
+  const pair = fc.tuple(shape, fc.array(fc.oneof(unsigned, signedPart, signedPart, die), { minLength: 1, maxLength: 3 })).map(([ends, parts]) => ({ text: ends[0]! + parts.map(({ text }) => text).join(", ") + ends[1]!, list: true, score: parts.some(({ score }) => score) }));
+  const piece = fc.oneof(pair, pair, fc.constantFrom(...names, "-2 exhaustion", "[+5 bless]", "(+2 AC)", "included", "goblin takes").map((text) => ({ text, list: false, score: false })));
+  let refused = 0;
+  fc.assert(
+    fc.property(dice, fc.array(piece, { minLength: 1, maxLength: 4 }), (dice, pieces) => {
+      const text = [dice, ...pieces.map(({ text }) => text)].join(" ");
+      // Two modes may be refused on their own.
+      fc.pre((text.match(/adv|dis/gi) ?? []).length < 2);
+      if (!frozenRolls(text).ok || typedRolls(text).ok) return;
+      refused++;
+      const pairs = pieces.filter(({ text }) => /[([{]/.test(text));
+      assert.ok(pairs.length === 1 && pairs[0]!.list && !pairs[0]!.score, text);
+    }),
+    { numRuns: 20_000 },
+  );
+  assert.ok(refused > 50, `${refused} refused`);
+});
+
+test("a text that says that something in it is counted reads as it did", () => {
+  const penalty = fc.integer({ min: 1, max: 9 }).map((n) => `-${n} exhaustion`);
+  const parts = fc.tuple(fc.array(fc.integer({ min: 1, max: 6 }), { minLength: 1, maxLength: 3 }), kinds).chain(([numbers, kinds]) => listed(numbers, kinds));
+  fc.assert(
+    fc.property(dice, fc.constantFrom("", " Stealth", " to hit,"), fc.oneof(penalty, parts, fc.constant("(adv, +1d4 bless)")), fc.constantFrom("included", "includes it", "including", "incl.", "incl", "already", "already in the number", "counted", "in it", "with it", "(included)", "[already counted]"), fc.constantFrom(" ", ", ", ": ", "; "), fc.boolean(), (dice, name, amount, counted, join, ahead) => {
+      same(`${dice}${name} ${ahead ? counted + join + amount : amount + join + counted}`);
+    }),
+    { numRuns: 4_000 },
+  );
+});
+
+test("a d20 takes off its penalties where every word is known from rolls", () => {
   const penalty = fc.tuple(fc.integer({ min: 1, max: 12 }), fc.constantFrom("exhaustion", "exhausted", "penalty", "Bane", "exhaustion penalty"));
-  const ends = fc.oneof(added, fc.constantFrom<readonly [string, ...string[]]>([" vs AC 15"], [", Goblin"], [" adv"]));
+  const ends = fc.oneof(added, fc.constantFrom<readonly [string, ...string[]]>([" vs AC 15"], [", to hit"], [" adv"]));
   let seen = 0;
   fc.assert(
-    fc.property(fc.constantFrom(["1d20", "+1d20"], ["1d20+5", "+1d20", "+5"], ["1d20 - 1", "+1d20", "-1"], ["2d20kh1+5", "+2d20kh1", "+5"]), fc.constantFrom(" Stealth", " to hit", " Con save,", " longsword", " Goblin Archer", " Fire Bolt,", " adv", " Stealth (half cover)", " Perception, dis"), fc.array(penalty, { minLength: 1, maxLength: 2 }), fc.constantFrom(" ", ", "), ends, ([dice, ...own], name, penalties, join, [more, ...terms]) => {
+    fc.property(fc.constantFrom(["1d20", "+1d20"], ["1d20+5", "+1d20", "+5"], ["1d20 - 1", "+1d20", "-1"], ["2d20kh1+5", "+2d20kh1", "+5"]), fc.constantFrom(" Stealth", " to hit", " Con save,", " longsword", " my attack with the longsword:", " attack, rapier;", " adv", " Stealth (adv)", " Perception, dis", ' "Goblin takes"'), fc.array(penalty, { minLength: 1, maxLength: 2 }), fc.constantFrom(" ", ", "), ends, ([dice, ...own], name, penalties, join, [more, ...terms]) => {
       fc.pre(dice === "2d20kh1+5" ? !/adv|dis/.test(name + more) : !/adv|dis/.test(name) || !/adv/.test(more));
       const text = `${dice}${name} ${penalties.map(([n, word]) => `-${n} ${word}`).join(join)}${more}`;
       fc.pre(fits(text));
