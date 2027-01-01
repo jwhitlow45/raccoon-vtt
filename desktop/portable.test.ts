@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { slashed } from "../scripts/source-paths.ts";
 
 /**
  * Two ways code once worked on macOS and Linux and broke on Windows
@@ -79,7 +80,7 @@ test("no source reads a file URL's pathname, and nothing Windows runs starts a p
   const files = [...rootFiles, ...SOURCE_DIRS.flatMap((dir) => sourceFiles(join(ROOT, dir)))];
   assert.ok(files.length > 1000, `the scan read ${files.length} files`);
   for (const file of files) {
-    const rel = relative(ROOT, file).split(sep).join("/");
+    const rel = slashed(relative(ROOT, file));
     if (rel === SELF) continue;
     const shims = !LINUX_ONLY.has(rel.split("/")[0]!);
     for (const problem of windowsProblems(readFileSync(file, "utf8"), { shims })) offenders.push(`${rel}: ${problem}`);

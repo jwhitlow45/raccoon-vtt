@@ -1,12 +1,13 @@
 import { fakeWindow, page, PageInput, place, pointer, press, settled } from "../../components/testing/dom.ts";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { afterEach, describe, test } from "node:test";
 import { createStore } from "zustand/vanilla";
 import type { FloorLink, Label, Light, Pin, Trap } from "#shared/model.ts";
 import { sceneGrid } from "#shared/rules/grid.ts";
 import { room } from "#shared/testutil.ts";
 import { ESCAPE_FIRST } from "../../lib/escapeFirst.ts";
+import { namesUnder } from "../../../scripts/source-paths.ts";
 
 const { createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
@@ -94,7 +95,7 @@ describe("Back on a map pane", () => {
   }
 
   test("goes through usePaneBack in every pane with something that asks", () => {
-    const files = readdirSync("client/features", { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".tsx"));
+    const files = namesUnder("client/features").filter((f) => f.endsWith(".tsx"));
     const asking = files.filter((f) => {
       const text = readFileSync(`client/features/${f}`, "utf8");
       return text.includes("data-map-pane=") && text.includes("<Remove");

@@ -1,6 +1,6 @@
 import "../components/testing/register.ts";
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -12,6 +12,7 @@ import { DM, member, randomState, rng, room, scene } from "#shared/testutil.ts";
 import { createStore } from "zustand/vanilla";
 import { withExplored } from "../features/vision/exploredFog.ts";
 import { encodeTileFrom, FogRaster, revealedMask } from "../lib/fogTiles.ts";
+import { namesUnder } from "../../scripts/source-paths.ts";
 
 /*
  * The stripes over the DM's hidden ground (FogStripes.tsx): the same width
@@ -234,7 +235,7 @@ describe("who draws stripes", () => {
 
   test("only a DM's fog mounts them, on both boards, and nothing else in the app does", () => {
     const uses: string[] = [];
-    for (const file of readdirSync(CLIENT, { recursive: true, encoding: "utf8" })) {
+    for (const file of namesUnder(CLIENT)) {
       if (!file.endsWith(".tsx")) continue;
       for (const m of read(file).matchAll(/^.*<FogStripes .*$/gm)) uses.push(`${file}: ${m[0].trim()}`);
     }

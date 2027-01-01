@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -8,6 +8,7 @@ import type { Actor } from "#shared/model.ts";
 import { P1, actor, character, room, token } from "#shared/testutil.ts";
 import { theme } from "./theme.ts";
 import { badgeLeft, chipRow, DISPOSITION_RING, effectChip, effectCount, healthState, hpDisplay, hpText, initials, initialsOf, initialsLook } from "./tokenView.ts";
+import { namesUnder } from "../../scripts/source-paths.ts";
 
 /**
  * A player's projection sends `hpLabel` or `hpBar` in place of numbers
@@ -179,8 +180,8 @@ describe("the disposition ring", () => {
   test("one map colors a creature's ring, and no other client file spells out its own", () => {
     assert.deepEqual(DISPOSITION_RING, { ally: theme.color.ally, neutral: theme.color.neutral, hostile: theme.color.hostile });
     const client = fileURLToPath(new URL("..", import.meta.url));
-    const copies = readdirSync(client, { recursive: true, encoding: "utf8" })
-      .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file) && !file.includes("node_modules") && file !== path.join("lib", "tokenView.ts"))
+    const copies = namesUnder(client)
+      .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file) && !file.includes("node_modules") && file !== "lib/tokenView.ts")
       .filter((file) => /\bhostile:\s*theme\.color\.hostile\b/.test(readFileSync(path.join(client, file), "utf8")));
     assert.deepEqual(copies, [], "read DISPOSITION_RING from lib/tokenView.ts");
   });

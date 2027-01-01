@@ -25,6 +25,7 @@ import { showEntries } from "../modules/search.ts";
 import type { FeatureChoices } from "../modules/store.ts";
 import { MENU_PAGES, NEW_SCENE_PAGE, recordId, routeFolds } from "./route.ts";
 import { DM_VIEW, keysOf, newSceneAnchors, PAT_VIEW, seededRoom, towerRoom, towerView, viewOf } from "./search.testutil.ts";
+import { slashed } from "../../../scripts/source-paths.ts";
 
 /*
  * The search catalogs write (docs/design/design-v1-qol.md 5, What
@@ -379,7 +380,7 @@ describe("every anchor is drawn by exactly one search= in client/**/*.tsx, and t
   function written(): Map<string, string[]> {
     const out = new Map<string, string[]>();
     for (const path of sources(client)) {
-      for (const id of literals(readFileSync(path, "utf8"))) out.set(id, [...(out.get(id) ?? []), relative(client, path)]);
+      for (const id of literals(readFileSync(path, "utf8"))) out.set(id, [...(out.get(id) ?? []), slashed(relative(client, path))]);
     }
     return out;
   }
@@ -439,7 +440,7 @@ describe("every anchor is drawn by exactly one search= in client/**/*.tsx, and t
     for (const path of sources(client)) {
       for (const m of readFileSync(path, "utf8").matchAll(OFF)) {
         named.push(m[1]!);
-        assert.deepEqual(anchors.get(m[1]!), [relative(client, path)], `${m[1]} in ${relative(client, path)}`);
+        assert.deepEqual(anchors.get(m[1]!), [slashed(relative(client, path))], `${m[1]} in ${slashed(relative(client, path))}`);
       }
     }
     assert.ok(named.includes("menu.members.password.new"), "Change the password names New player password (se-10)");

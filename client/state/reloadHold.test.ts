@@ -1,6 +1,6 @@
 import "../components/testing/register.ts";
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -8,6 +8,7 @@ import type { LogEntry } from "#shared/model.ts";
 import type { ReactNode } from "react";
 import type { RollRequest, RollTarget } from "#shared/model.ts";
 import type { ReloadHeld } from "./types.ts";
+import { namesUnder } from "../../scripts/source-paths.ts";
 
 /*
  * What holds the page's own reload for an update goes with the form that
@@ -395,7 +396,7 @@ describe("what holds the page's own reload goes with the form that reported it (
 
   test("only the hook, the queue's watch and the typed field report, so no form can report and forget to let go", () => {
     const client = fileURLToPath(new URL("..", import.meta.url));
-    const callers = readdirSync(client, { recursive: true, encoding: "utf8" })
+    const callers = namesUnder(client)
       .filter((name) => /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name))
       .filter((name) => /\.holdReload\(/.test(readFileSync(`${client}/${name}`, "utf8")));
     assert.deepEqual(callers.sort(), ["pages/typedHold.ts", "state/reloadHold.ts"]);

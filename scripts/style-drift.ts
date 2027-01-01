@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { theme } from "../client/lib/theme.ts";
+import { slashed } from "./source-paths.ts";
 
 /**
  * How far the client's styles drift from the tokens in client/lib/theme.ts
@@ -37,7 +38,7 @@ export function clientFiles(root: string = ROOT): SourceFile[] {
   const walk = (dir: string) => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, entry.name);
-      const rel = path.relative(root, full).split(path.sep).join("/");
+      const rel = slashed(path.relative(root, full));
       if (entry.isDirectory()) {
         if (rel === "client/dev") continue;
         walk(full);

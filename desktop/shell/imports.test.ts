@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { slashed } from "../../scripts/source-paths.ts";
 
 /**
  * D-261113-087: only desktop/electron/ imports Electron's packages, so the
@@ -58,7 +59,7 @@ test("the scan sees each way of importing a module", () => {
 test("only desktop/electron/, desktop/build/ and desktop/e2e/ import electron, electron-updater or @electron/*", () => {
   const offenders: string[] = [];
   for (const file of sourceFiles(ROOT)) {
-    const rel = relative(ROOT, file).split(sep).join("/");
+    const rel = slashed(relative(ROOT, file));
     if (rel === SELF || ALLOWED.some((prefix) => rel.startsWith(prefix))) continue;
     const found = electronImports(readFileSync(file, "utf8"));
     if (found.length > 0) offenders.push(`${rel}: ${found.join(", ")}`);

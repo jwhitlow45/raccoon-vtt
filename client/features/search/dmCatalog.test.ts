@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { preloadLazies, type Network } from "../../lib/retryableLazy.ts";
 import { DM_CATALOG } from "./catalog/dm.ts";
 import type { Catalog } from "./catalog/types.ts";
 import { createDmCatalog, dmCatalog } from "./dmCatalog.ts";
+import { slashed } from "../../../scripts/source-paths.ts";
 
 const CATALOG: Catalog = { entries: [], fields: [], panels: { monsters: { names: ["creatures"] } } };
 
@@ -100,7 +101,7 @@ describe("nothing but dmCatalog.ts imports catalog/dm.ts, and nothing but catalo
 
   /** The path under client/ with forward slashes, as the expected names are written, on Windows too. */
   function rel(path: string): string {
-    return relative(client, path).split(sep).join("/");
+    return slashed(relative(client, path));
   }
 
   function sources(dir: string): string[] {

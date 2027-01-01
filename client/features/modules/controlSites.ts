@@ -1,7 +1,8 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseSync } from "vite";
+import { namesUnder } from "../../../scripts/source-paths.ts";
 
 /**
  * Finds every control site in the client's source (docs/design/design-v1-features.md 14,
@@ -484,7 +485,7 @@ export const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 /** Every client .tsx that ships, or every one in the folders given: tests are left out, as they draw fixtures and not the app. */
 export function clientSources(root: string = REPO_ROOT, folders: readonly string[] = ["client"]): Sources {
   const files = folders
-    .flatMap((folder) => readdirSync(path.join(root, folder), { recursive: true, encoding: "utf8" }).map((f) => `${folder}/${f.split(path.sep).join("/")}`))
+    .flatMap((folder) => namesUnder(path.join(root, folder)).map((f) => `${folder}/${f}`))
     .filter((f) => f.endsWith(".tsx") && !/\.test\./.test(f) && !f.includes("/node_modules/"));
   const cache = new Map<string, string | undefined>();
   return {

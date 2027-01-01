@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { namesUnder, slashed } from "../../scripts/source-paths.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const CLIENT = path.join(ROOT, "client");
@@ -16,7 +17,7 @@ const CLIENT = path.join(ROOT, "client");
 function reachesServer(file: string, specifier: string): boolean {
   if (specifier.startsWith("#server/") || specifier.startsWith("#core/server/")) return true;
   if (!specifier.startsWith(".")) return false;
-  const rel = path.relative(ROOT, path.resolve(path.dirname(file), specifier)).split(path.sep).join("/");
+  const rel = slashed(path.relative(ROOT, path.resolve(path.dirname(file), specifier)));
   return rel.startsWith("server/") || rel.startsWith("core/server/");
 }
 
@@ -50,11 +51,11 @@ test("the reader finds server imports however they are written, and leaves type-
 
 test("client code that ships imports no server code, core/server/ included, as values", () => {
   const offenders: string[] = [];
-  for (const rel of readdirSync(CLIENT, { recursive: true }) as string[]) {
+  for (const rel of namesUnder(CLIENT)) {
     // Tests never ship: Vite bundles only what the app imports. A testutil may use server code too, so nothing that ships may import one.
     if (!/\.tsx?$/.test(rel) || /\.(?:test|itest|e2e|testutil)\.tsx?$/.test(rel)) continue;
     const file = path.join(CLIENT, rel);
-    for (const specifier of valueImports(readFileSync(file, "utf8"))) if (reachesServer(file, specifier) || /\.testutil\.tsx?$/.test(specifier)) offenders.push(`client/${rel.split(path.sep).join("/")}: ${specifier}`);
+    for (const specifier of valueImports(readFileSync(file, "utf8"))) if (reachesServer(file, specifier) || /\.testutil\.tsx?$/.test(specifier)) offenders.push(`client/${rel}: ${specifier}`);
   }
   assert.deepEqual(offenders, []);
 });

@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { namesUnder } from "../../scripts/source-paths.ts";
 
 const CLIENT = fileURLToPath(new URL("..", import.meta.url));
 
@@ -18,7 +19,7 @@ test("every react-konva element the client uses has its Konva shape registered",
     registered.add(shape!);
     for (const extra of ALSO.get(shape!) ?? []) registered.add(extra);
   }
-  const files = readdirSync(CLIENT, { recursive: true, encoding: "utf8" }).filter((f) => /\.tsx?$/.test(f) && !f.includes("node_modules"));
+  const files = namesUnder(CLIENT).filter((f) => /\.tsx?$/.test(f) && !f.includes("node_modules"));
   const missing: string[] = [];
   for (const file of files) {
     const source = readFileSync(path.join(CLIENT, file), "utf8");

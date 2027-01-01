@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
+import { slashed } from "../../scripts/source-paths.ts";
 
 /**
  * The desktop app serves plain HTTP on the local network, where these APIs
@@ -50,7 +51,7 @@ test("secure-context APIs are used only in listed, guarded files", () => {
   for (const dir of ["client", "shared"]) {
     for (const file of sources(path.join(ROOT, dir))) {
       const hits = readFileSync(file, "utf8").match(API);
-      if (hits) found.set(path.relative(ROOT, file).split(path.sep).join("/"), new Set(hits));
+      if (hits) found.set(slashed(path.relative(ROOT, file)), new Set(hits));
     }
   }
   const unlisted = [...found].filter(([file]) => !(file in GUARDED)).map(([file, hits]) => `${file}: ${[...hits].join(", ")}`);

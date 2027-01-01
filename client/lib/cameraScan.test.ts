@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { slashed } from "../../scripts/source-paths.ts";
 
 /**
  * The camera scan (docs/design/design-v1-isometric-view.md 4.1). Camera math
@@ -42,7 +43,7 @@ describe("the camera scan (section 4.1)", () => {
     const found: string[] = [];
     let scanned = 0;
     for (const path of sources(CLIENT)) {
-      const rel = relative(CLIENT, path).split("\\").join("/");
+      const rel = slashed(relative(CLIENT, path));
       if (API.has(rel)) continue;
       scanned++;
       readFileSync(path, "utf8")

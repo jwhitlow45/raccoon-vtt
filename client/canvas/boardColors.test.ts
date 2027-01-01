@@ -6,6 +6,7 @@ import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { sceneGrid } from "#shared/rules/grid.ts";
 import { boardTheme, PALETTES } from "../lib/theme.ts";
+import { slashed } from "../../scripts/source-paths.ts";
 
 /*
  * The board keeps its dark look in both themes, and a canvas cannot read a
@@ -29,7 +30,7 @@ function sources(dir: string): string[] {
   return out;
 }
 
-const FILES = sources(CLIENT).map((path) => ({ file: relative(CLIENT, path).split("\\").join("/"), text: readFileSync(path, "utf8") }));
+const FILES = sources(CLIENT).map((path) => ({ file: slashed(relative(CLIENT, path)), text: readFileSync(path, "utf8") }));
 const KONVA = FILES.filter((f) => /from\s+"(react-konva|konva)(\/[^"]*)?"/.test(f.text));
 
 /** Every `theme.color` read, with its line. Comments are left out, which may name a token. */

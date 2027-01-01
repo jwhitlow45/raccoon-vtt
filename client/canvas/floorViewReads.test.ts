@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { join, relative } from "node:path";
 import { describe, test } from "node:test";
+import { slashed } from "../../scripts/source-paths.ts";
 
 /*
  * The board draws the floor shown, so every reader of a floor-scoped
@@ -56,7 +57,7 @@ const OFFENDING = new RegExp(`\\b(?:s|v)\\.view\\??\\.(?:${FLOOR_SCOPED})\\b|get
 
 /** The path under client/ with forward slashes, as the names above are written, on Windows too. */
 function rel(path: string): string {
-  return relative(CLIENT, path).split(sep).join("/");
+  return slashed(relative(CLIENT, path));
 }
 
 function sources(dir: string): string[] {

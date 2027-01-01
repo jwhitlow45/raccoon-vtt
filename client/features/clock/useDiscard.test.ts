@@ -1,11 +1,12 @@
 import "../../components/testing/register.ts";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { describe, test } from "node:test";
 import type { ReactElement, ReactNode } from "react";
 import { createStore } from "zustand/vanilla";
 import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
+import { namesUnder } from "../../../scripts/source-paths.ts";
 
 (createRequire(import.meta.url)("react-dom") as { createPortal(children: unknown): unknown }).createPortal = (children) => children;
 Object.assign(globalThis, { document: { body: {}, activeElement: null, querySelectorAll: () => [] } });
@@ -107,14 +108,14 @@ describe("the question Cancel asks takes the main button's place", () => {
 
 test("every form that asks through useDiscard lets its main button answer", () => {
   const root = new URL("../../", import.meta.url);
-  const asking = readdirSync(root, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".tsx") && /= useDiscard\(/.test(readFileSync(new URL(f, root), "utf8")));
+  const asking = namesUnder(root).filter((f) => f.endsWith(".tsx") && /= useDiscard\(/.test(readFileSync(new URL(f, root), "utf8")));
   assert.ok(asking.length >= 5, asking.join(", "));
   for (const file of asking) assert.match(readFileSync(new URL(file, root), "utf8"), /\bstay\(\);/, file);
 });
 
 test("every editor that asks closes by Discard alone: Escape, the cross and Back go through useAskedClose, which means no while the question stands", () => {
   const root = new URL("../../", import.meta.url);
-  const asking = readdirSync(root, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".tsx") && !f.endsWith("components/Dialog.tsx") && /<DiscardQuestion \/>/.test(readFileSync(new URL(f, root), "utf8")));
+  const asking = namesUnder(root).filter((f) => f.endsWith(".tsx") && !f.endsWith("components/Dialog.tsx") && /<DiscardQuestion \/>/.test(readFileSync(new URL(f, root), "utf8")));
   assert.ok(asking.length >= 10, asking.join(", "));
   for (const file of asking) {
     const text = readFileSync(new URL(file, root), "utf8");

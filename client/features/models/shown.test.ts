@@ -8,6 +8,7 @@ import { projectState } from "#shared/project.ts";
 import { actor, character, DM, P1, room, token } from "#shared/testutil.ts";
 import type { SheetImage, Sheets } from "./sheets.ts";
 import { characterModelsKey, modelDragsKey, modelDragsOf, modelShown, modelWanted, tokenActor } from "./shown.ts";
+import { slashed } from "../../../scripts/source-paths.ts";
 
 /**
  * Whether a creature stands as its model (docs/design/design-v1-token-models.md
@@ -111,7 +112,7 @@ describe("only the isometric board stands a model", () => {
       for (const name of readdirSync(dir)) {
         const p = path.join(dir, name);
         if (statSync(p).isDirectory()) walk(p);
-        else if (/\.tsx?$/.test(name) && !/\.test\.ts$/.test(name) && /\bmodelShown\(|<ModelArt\b|\buseSheets\(/.test(readFileSync(p, "utf8"))) readers.push(path.relative(root, p).split(path.sep).join("/"));
+        else if (/\.tsx?$/.test(name) && !/\.test\.ts$/.test(name) && /\bmodelShown\(|<ModelArt\b|\buseSheets\(/.test(readFileSync(p, "utf8"))) readers.push(slashed(path.relative(root, p)));
       }
     };
     walk(root);

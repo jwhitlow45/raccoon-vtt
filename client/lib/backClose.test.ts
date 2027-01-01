@@ -1,11 +1,12 @@
 import "../components/testing/register.ts";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import fc from "fast-check";
 import { holds } from "#shared/propertyTestutil.ts";
 import { BackCloser, type BackLayer, isOverlayEntry, stepToSamePage, withoutMark } from "./backClose.ts";
 import { FakeHistory, floating, type Floating } from "./backClose.testing.ts";
+import { namesUnder } from "../../scripts/source-paths.ts";
 
 // What an editor that asks reads the focus by.
 Object.assign(globalThis, { document: { body: {}, activeElement: null, querySelectorAll: () => [] } });
@@ -545,7 +546,7 @@ describe("something that asks before it closes keeps its place in the Back order
 test("every dialog that asks before it closes has a place in the Back order, as has what can stand over one", () => {
   const root = new URL("../", import.meta.url);
   const read = (file: string) => readFileSync(new URL(file, root), "utf8");
-  const files = readdirSync(root, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".tsx") && !f.startsWith("dev/") && f !== "components/Dialog.tsx");
+  const files = namesUnder(root).filter((f) => f.endsWith(".tsx") && !f.startsWith("dev/") && f !== "components/Dialog.tsx");
   const asking = files.filter((f) => read(f).includes("<DiscardQuestion"));
   assert.ok(asking.length >= 9, asking.join(", "));
   // A Back that passed one of these by would ask, and the next discard, out of sight under it.

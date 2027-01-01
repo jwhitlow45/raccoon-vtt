@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { parseSync, Visitor } from "vite";
+import { namesUnder } from "../../scripts/source-paths.ts";
 
 const CLIENT = fileURLToPath(new URL("..", import.meta.url));
 
@@ -44,8 +45,7 @@ function curlyApostrophes(file: string, source: string): string[] {
 }
 
 test("the client's strings and JSX text use straight apostrophes", () => {
-  const files = readdirSync(CLIENT, { recursive: true, encoding: "utf8" })
-    .map((f) => f.split(path.sep).join("/"))
+  const files = namesUnder(CLIENT)
     .filter((f) => /\.tsx?$/.test(f) && !/\.i?test\.ts$/.test(f) && !f.includes("node_modules") && !DATA_FILES.has(f));
   assert.ok(files.length > 100, "the scan found the client's source");
   const found = files.flatMap((file) => curlyApostrophes(file, readFileSync(path.join(CLIENT, file), "utf8")));

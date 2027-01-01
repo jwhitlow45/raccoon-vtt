@@ -4,6 +4,7 @@ import { join, relative } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { HOMES } from "./registry.ts";
+import { slashed } from "../../../scripts/source-paths.ts";
 
 /*
  * The source scans of docs/design/design-v1-features.md 8 and 14. Hiding
@@ -34,7 +35,7 @@ function* sources(dir: string): Generator<string> {
   }
 }
 
-const FILES: readonly { file: string; text: string }[] = [...sources(join(ROOT, "client"))].map((path) => ({ file: relative(ROOT, path).split("\\").join("/"), text: readFileSync(path, "utf8") }));
+const FILES: readonly { file: string; text: string }[] = [...sources(join(ROOT, "client"))].map((path) => ({ file: slashed(relative(ROOT, path)), text: readFileSync(path, "utf8") }));
 const outside = FILES.filter((f) => !f.file.startsWith(MODULES_DIR));
 
 /** Lines that match, as "file:line". */

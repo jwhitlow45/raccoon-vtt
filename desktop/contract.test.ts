@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import {
   AppError,
   BackupRecord,
@@ -18,6 +18,7 @@ import {
   parseHeadlessLine,
   type RaccoonLocal,
 } from "./contract.ts";
+import { namesUnder } from "../scripts/source-paths.ts";
 
 const root = new URL("..", import.meta.url);
 
@@ -116,10 +117,10 @@ test("the import check tells type imports from value imports", () => {
 test("code the image or the browser bundle ships imports desktop/ only as types", () => {
   const offenders: string[] = [];
   for (const area of ["server", "shared", "core", "scripts", "db", "client"]) {
-    for (const file of readdirSync(new URL(`${area}/`, root), { recursive: true }) as string[]) {
+    for (const file of namesUnder(new URL(`${area}/`, root))) {
       // Tests never ship: .dockerignore leaves them out, and Vite bundles only what the app imports.
-      if (!/\.tsx?$/.test(file) || /\.(?:test|itest|e2e)\.tsx?$/.test(file) || file.split(/[\\/]/).includes("node_modules")) continue;
-      const source = readFileSync(new URL(`${area}/${file.replaceAll("\\", "/")}`, root), "utf8");
+      if (!/\.tsx?$/.test(file) || /\.(?:test|itest|e2e)\.tsx?$/.test(file) || file.split("/").includes("node_modules")) continue;
+      const source = readFileSync(new URL(`${area}/${file}`, root), "utf8");
       for (const specifier of valueImportsOfDesktop(source)) offenders.push(`${area}/${file}: ${specifier}`);
     }
   }

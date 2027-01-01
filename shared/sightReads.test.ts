@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, test } from "node:test";
+import { slashed } from "../scripts/source-paths.ts";
 
 /*
  * Sight through openings (docs/design/design-v1-floors.md phase 4, 7.2):
@@ -52,7 +53,7 @@ export function directReads(files: readonly { path: string; text: string }[]): s
 
 describe("every sight reader asks sightFor (docs/design/design-v1-floors.md phase 4, 7.2)", () => {
   test("no source outside vision.ts, ruleHooks.ts and openingSight.ts asks partySight or holderSight", () => {
-    const files = FOLDERS.flatMap((folder) => sources(join(ROOT, folder))).map((path) => ({ path: relative(ROOT, path).split("\\").join("/"), text: readFileSync(path, "utf8") }));
+    const files = FOLDERS.flatMap((folder) => sources(join(ROOT, folder))).map((path) => ({ path: slashed(relative(ROOT, path)), text: readFileSync(path, "utf8") }));
     assert.ok(files.some((f) => f.path === "shared/project.ts"), "the scan reads the projection");
     assert.deepEqual(directReads(files), []);
   });
