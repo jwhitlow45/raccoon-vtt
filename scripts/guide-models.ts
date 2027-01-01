@@ -8,22 +8,23 @@
  * - models-sheet.webp: the Bronze knight's 3D model sheet, its file read and
  *   its color picked, before Save.
  *
- * The model is a mini on a round base built here from primitives, never
- * art (client/features/models/fixtures.testutil.ts), read as an STL through
- * the 3D model sheet as a DM would. Run as scripts/guideRoom.ts says.
+ * The model is a knight built from plain shapes (scripts/guideKnight.ts),
+ * never art, read as an STL through the 3D model sheet as a DM would. Run as
+ * scripts/guideRoom.ts says.
  */
-import { binaryStl, figure, zUp } from "../client/features/models/fixtures.testutil.ts";
+import { binaryStl, zUp } from "../client/features/models/fixtures.testutil.ts";
 import { namedId, pagePoint, waitFor } from "../e2e/harness.ts";
 import { openGroup } from "../e2e/helpers/groups.ts";
 import { dismissToasts } from "../e2e/helpers/toasts.ts";
+import { knight } from "./guideKnight.ts";
 import { actor, DESK, guideRoom, isometric, picture, reload } from "./guideRoom.ts";
 
 const BOUNDS = { w: 12, h: 9 };
 /** Spread across the view, so none stands in front of another and draws its covered outline. */
 const KNIGHTS = [
-  { name: "Stone knight", x: 2, y: 6, size: "medium", color: "Stone", rotation: 0 },
+  { name: "Stone knight", x: 2, y: 6, size: "medium", color: "Stone", rotation: 180 },
   { name: "Bronze knight", x: 4, y: 4, size: "medium", color: "Bronze", rotation: 90 },
-  { name: "Iron knight", x: 6, y: 1, size: "large", color: "Iron", rotation: 0 },
+  { name: "Iron knight", x: 6, y: 1, size: "large", color: "Iron", rotation: 180 },
 ] as const;
 
 await guideRoom("models", {}, async ({ dm, dmSocket, ops, sceneId }) => {
@@ -36,7 +37,7 @@ await guideRoom("models", {}, async ({ dm, dmSocket, ops, sceneId }) => {
   await reload(dm);
 
   // Each knight's model read through its 3D model sheet, as a DM adds one.
-  const stl = Buffer.from(binaryStl(zUp(figure(48))));
+  const stl = Buffer.from(binaryStl(zUp(knight())));
   for (const k of KNIGHTS) {
     await dm.keyboard.press("Escape");
     const span = k.size === "large" ? 2 : 1;
@@ -59,15 +60,11 @@ await guideRoom("models", {}, async ({ dm, dmSocket, ops, sceneId }) => {
     }
     // The sheet itself, read and colored but not yet saved, for the guide's picture of its choices.
     if (k.name === "Bronze knight") {
-      // Scrolled to its foot, so Size shows whole.
-      await sheet.evaluate((el) => {
-        type Box = { scrollHeight: number; clientHeight: number; scrollTop: number };
-        const style = (globalThis as unknown as { getComputedStyle(b: Box): { overflowY: string } }).getComputedStyle;
-        const body = Array.from((el as unknown as { querySelectorAll(s: string): ArrayLike<Box> }).querySelectorAll("*")).find((b) => b.scrollHeight > b.clientHeight + 4 && /(auto|scroll)/.test(style(b).overflowY));
-        if (body) body.scrollTop = body.scrollHeight;
-      });
+      // A larger window, in which the whole sheet stands from the figure's head to Save, drawn at the size of the others.
+      await dm.setViewportSize({ width: 1440, height: 900 });
       await dm.mouse.move(0, DESK.height / 2);
-      await picture(dm, "models-sheet");
+      await picture(dm, "models-sheet", { size: DESK });
+      await dm.setViewportSize(DESK);
     }
     await sheet.getByRole("button", { name: "Save", exact: true }).click();
     await sheet.waitFor({ state: "detached" });
