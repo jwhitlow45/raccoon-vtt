@@ -697,6 +697,8 @@ function planRolls(input: SyncInput, source: SyncSource, noBase: SyncSection): R
   const record = source === "same" ? input.character.ddbSync : undefined;
   const slots: RollSlot[] = block.map((roll) => ({ roll }));
   const linked = new Map<number, { k: string; h: string }>();
+  /** Imported rolls somebody picked a pass for, by the key of the read roll that each stands for. */
+  const picked = new Map<string, RollSlot>();
 
   if (record) {
     const ids = new Map(block.map((roll, i) => [hash12(roll.id), i]));
@@ -705,9 +707,14 @@ function planRolls(input: SyncInput, source: SyncSource, noBase: SyncSection): R
       if (i !== undefined && !linked.has(i)) linked.set(i, entry);
     }
   } else if (source !== "first") {
-    const imported = block.map((roll, i) => ({ roll, i })).filter((x) => untouchedImport(x.roll));
+    const imported = block.map((roll, i) => ({ roll, i })).filter((x) => x.roll.ddb === true);
+    // Counted with the picked ones, or the second of two alike would take the first one's place in the read.
     const importedKeys = rollKeys(imported.map((x) => x.roll));
-    imported.forEach((x, j) => linked.set(x.i, { k: importedKeys[j]!, h: rollHash(x.roll) }));
+    imported.forEach((x, j) => {
+      const k = importedKeys[j]!;
+      if (untouchedImport(x.roll)) linked.set(x.i, { k, h: rollHash(x.roll) });
+      else if (byK.has(k)) picked.set(k, slots[x.i]!);
+    });
   }
 
   const kSeen = new Set<string>();
@@ -772,14 +779,15 @@ function planRolls(input: SyncInput, source: SyncSource, noBase: SyncSection): R
   const unlinked: PcRoll[] = [];
   // The player's own rolls, in order, meet what is left of the read by key alone, so two of one name pair up in order.
   const ownBy = new Map<string, RollSlot[]>();
+  const waiting = new Set(picked.values());
   for (const slot of slots) {
-    if (slot.entry || slot.item) continue;
+    if (slot.entry || slot.item || waiting.has(slot)) continue;
     const text = rollKeyText(slot.roll);
     ownBy.set(text, [...(ownBy.get(text) ?? []), slot]);
   }
   for (const theirs of reads) {
     if (claimed.has(theirs.k)) continue;
-    const match = ownBy.get(rollKeyText(theirs.roll))?.shift();
+    const match = picked.get(theirs.k) ?? ownBy.get(rollKeyText(theirs.roll))?.shift();
     if (match) {
       claimed.add(theirs.k);
       if (room <= 0) {

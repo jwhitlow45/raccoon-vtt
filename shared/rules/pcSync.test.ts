@@ -553,6 +553,28 @@ describe("each roll's case (2.4)", () => {
     assert.deepEqual(p.items.flatMap((i) => (i.type === "roll" ? [[i.case, i.section]] : [])), [["remove", "changes"], ["sameName", "different"]]);
   });
 
+  test("of two imports of one name, the one with a picked pass keeps its own place in a read, whichever stands first", () => {
+    const breath = (formula: string, over: Partial<PcRoll> = {}) => wildfire({ name: "Breath", save: { ability: "dex" }, dice: [{ formula, type: "fire" }], ddb: true, ...over });
+    const both = ddb(breath("2d6"), breath("3d6"));
+    const dice = (c: SyncCharacter) => c.stats!.rolls.map((r) => r.dice[0]!.formula);
+    const held = { ability: "dex", onPass: "half" } as const;
+    for (const rolls of [
+      [breath("2d6", { id: "a", save: held }), breath("3d6", { id: "b" })],
+      [breath("2d6", { id: "a" }), breath("3d6", { id: "b", save: held })],
+    ]) {
+      const old = bree({ ...empty(), rolls });
+      const p = plan(old, both);
+      assert.deepEqual([p.items.length, dice(applied(old, p))], [0, ["2d6", "3d6"]]);
+      // The one nobody touched takes its own new number, and the other is asked about.
+      const q = plan(old, ddb(breath("4d6"), breath("5d6")));
+      assert.deepEqual(q.items.flatMap((i) => (i.type === "roll" ? [[i.case, i.mine!.id, i.theirs!.roll.dice[0]!.formula]] : [])).sort(), rolls.map((r, i) => [r.save!.onPass ? "sameName" : "update", r.id, ["4d6", "5d6"][i]]).sort());
+    }
+    // The player's own of that name stands apart from both.
+    const own = bree({ ...empty(), rolls: [breath("1d6", { id: "o", ddb: undefined }), breath("2d6", { id: "a", save: held }), breath("3d6", { id: "b" })] });
+    assert.deepEqual(dice(applied(own, plan(own, both))), ["1d6", "2d6", "3d6"]);
+    assert.equal(plan(own, both).ownRolls, 1);
+  });
+
   test("two alike tell apart by their count, and the two-handed line is its own key", () => {
     const keys = rollKeys([longsword(), longsword(), longsword({ name: "Longsword (two hands)" }), moonbeam(), moonbeam({ level: 3 })]);
     assert.equal(new Set(keys).size, 5);
