@@ -364,92 +364,67 @@ export function parseKey(key: EntityKey): ParsedKey | null {
   }
 }
 
+/**
+ * The collection each kind of key lives in, or null for the singletons and
+ * for what only a projection holds. A new kind fails the typecheck until it
+ * is named here.
+ */
+const COLLECTION = {
+  token: "tokens",
+  scene: "scenes",
+  member: "members",
+  character: "characters",
+  template: "templates",
+  drawing: "drawings",
+  label: "labels",
+  handout: "handouts",
+  monster: "monsters",
+  srdImage: "srdImages",
+  savedEncounter: "savedEncounters",
+  stamp: "stamps",
+  light: "lights",
+  journal: "journal",
+  pin: "pins",
+  roll: "rolls",
+  handoutDoc: "handoutDocs",
+  companionBlock: "companionBlocks",
+  cast: "casts",
+  saveOutcome: "saveOutcomes",
+  trap: "traps",
+  log: "log",
+  trapLog: "trapLog",
+  trapSeen: "trapSeen",
+  sound: "sounds",
+  playlist: "playlists",
+  chunk: "buildChunks",
+  fog: "fogTiles",
+  explored: "exploredTiles",
+  sight: null,
+  sightAll: null,
+  fogAll: null,
+  exploredAny: null,
+  exploredBy: "exploredBy",
+  holders: "holders",
+  fogDraft: "fogDrafts",
+  memory: "memory",
+  memoryBy: "memoryBy",
+  played: "playedScenes",
+  memoryShared: "memoryShared",
+  opened: "openFloors",
+  floorLink: "floorLinks",
+  fall: "falls",
+  encounter: null,
+  encounterHistory: null,
+  clock: null,
+  playing: null,
+  numbering: null,
+  meta: null,
+} as const satisfies Record<ParsedKey["kind"], keyof RoomState | null>;
+
 /** The collection a key belongs to in RoomState, or null for singletons, derived sight and unknown keys. */
 export function collectionOf(key: EntityKey): keyof RoomState | null {
   const parsed = parseKey(key);
-  if (!parsed) return null;
-  switch (parsed.kind) {
-    case "token":
-      return "tokens";
-    case "scene":
-      return "scenes";
-    case "member":
-      return "members";
-    case "character":
-      return "characters";
-    case "template":
-      return "templates";
-    case "drawing":
-      return "drawings";
-    case "label":
-      return "labels";
-    case "handout":
-      return "handouts";
-    case "monster":
-      return "monsters";
-    case "srdImage":
-      return "srdImages";
-    case "savedEncounter":
-      return "savedEncounters";
-    case "stamp":
-      return "stamps";
-    case "light":
-      return "lights";
-    case "journal":
-      return "journal";
-    case "pin":
-      return "pins";
-    case "roll":
-      return "rolls";
-    case "handoutDoc":
-      return "handoutDocs";
-    case "companionBlock":
-      return "companionBlocks";
-    case "cast":
-      return "casts";
-    case "saveOutcome":
-      return "saveOutcomes";
-    case "trap":
-      return "traps";
-    case "trapLog":
-      return "trapLog";
-    case "trapSeen":
-      return "trapSeen";
-    case "chunk":
-      return "buildChunks";
-    case "fog":
-      return "fogTiles";
-    case "explored":
-      return "exploredTiles";
-    case "exploredBy":
-      return "exploredBy";
-    case "holders":
-      return "holders";
-    case "fogDraft":
-      return "fogDrafts";
-    case "memory":
-      return "memory";
-    case "memoryBy":
-      return "memoryBy";
-    case "played":
-      return "playedScenes";
-    case "memoryShared":
-      return "memoryShared";
-    case "opened":
-      return "openFloors";
-    case "floorLink":
-      return "floorLinks";
-    case "fall":
-      return "falls";
-    case "sound":
-      return "sounds";
-    case "playlist":
-      return "playlists";
-    case "log":
-      return "log";
-    default:
-      return null;
-  }
+  return parsed && COLLECTION[parsed.kind];
 }
 
 /**
@@ -460,48 +435,6 @@ export function readEntity(state: RoomState, key: EntityKey): unknown {
   const parsed = parseKey(key);
   if (!parsed) return null;
   switch (parsed.kind) {
-    case "token":
-      return ownEntry(state.tokens, parsed.id) ?? null;
-    case "scene":
-      return ownEntry(state.scenes, parsed.id) ?? null;
-    case "member":
-      return ownEntry(state.members, parsed.id) ?? null;
-    case "character":
-      return ownEntry(state.characters, parsed.id) ?? null;
-    case "template":
-      return ownEntry(state.templates, parsed.id) ?? null;
-    case "drawing":
-      return ownEntry(state.drawings, parsed.id) ?? null;
-    case "label":
-      return ownEntry(state.labels, parsed.id) ?? null;
-    case "handout":
-      return ownEntry(state.handouts, parsed.id) ?? null;
-    case "monster":
-      return ownEntry(state.monsters, parsed.id) ?? null;
-    case "srdImage":
-      return ownEntry(state.srdImages, parsed.id) ?? null;
-    case "savedEncounter":
-      return ownEntry(state.savedEncounters, parsed.id) ?? null;
-    case "stamp":
-      return ownEntry(state.stamps, parsed.id) ?? null;
-    case "light":
-      return ownEntry(state.lights, parsed.id) ?? null;
-    case "journal":
-      return ownEntry(state.journal, parsed.id) ?? null;
-    case "pin":
-      return ownEntry(state.pins, parsed.id) ?? null;
-    case "roll":
-      return ownEntry(state.rolls, parsed.id) ?? null;
-    case "handoutDoc":
-      return ownEntry(state.handoutDocs, parsed.id) ?? null;
-    case "companionBlock":
-      return ownEntry(state.companionBlocks, parsed.id) ?? null;
-    case "cast":
-      return ownEntry(state.casts, parsed.id) ?? null;
-    case "saveOutcome":
-      return ownEntry(state.saveOutcomes, parsed.id) ?? null;
-    case "trap":
-      return ownEntry(state.traps, parsed.id) ?? null;
     case "log":
       return state.log.find((e) => e.id === parsed.id) ?? null;
     case "trapLog":
@@ -526,24 +459,6 @@ export function readEntity(state: RoomState, key: EntityKey): unknown {
       return ownEntry(state.holders, parsed.sceneId) ?? null;
     case "fogDraft":
       return ownEntry(state.fogDrafts, parsed.sceneId) ?? null;
-    case "memory":
-      return ownEntry(state.memory, parsed.id) ?? null;
-    case "memoryBy":
-      return ownEntry(state.memoryBy, parsed.id) ?? null;
-    case "played":
-      return ownEntry(state.playedScenes, parsed.id) ?? null;
-    case "memoryShared":
-      return ownEntry(state.memoryShared, parsed.id) ?? null;
-    case "opened":
-      return ownEntry(state.openFloors, parsed.id) ?? null;
-    case "floorLink":
-      return ownEntry(state.floorLinks, parsed.id) ?? null;
-    case "fall":
-      return ownEntry(state.falls, parsed.id) ?? null;
-    case "sound":
-      return ownEntry(state.sounds, parsed.id) ?? null;
-    case "playlist":
-      return ownEntry(state.playlists, parsed.id) ?? null;
     case "playing":
       return state.playing ?? null;
     case "encounter":
@@ -556,6 +471,9 @@ export function readEntity(state: RoomState, key: EntityKey): unknown {
       return state.numbering ?? null;
     case "meta":
       return state.meta;
+    // Every other kind names a record of its collection by id, which the typecheck holds: `id` and the table's name are both read here.
+    default:
+      return ownEntry(state[COLLECTION[parsed.kind]] as Record<string, unknown> | undefined, parsed.id) ?? null;
   }
 }
 
