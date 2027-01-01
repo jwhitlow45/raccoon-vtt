@@ -294,10 +294,6 @@ export class RoomManager {
     }
   }
 
-  closeAllSockets(code: number): void {
-    for (const entry of this.#entries.values()) entry.actor?.closeSockets({ all: true }, code);
-  }
-
   /** Called as a room is about to be deleted, loaded or not, so work reading it outside the actor (archive scans) stops. */
   onDelete(listener: (roomId: string) => void): void {
     this.#deleteListeners.push(listener);

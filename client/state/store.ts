@@ -482,7 +482,6 @@ export type RoomStore = {
   showOver(n: number, op: ClientOp | null): void;
   activateHistory(direction: HistoryDirection, options?: HistoryActivation): boolean;
   applyHistory(message: HistoryMessage, connection?: number): void;
-  historyConnection(): number;
   /**
    * A builder gesture waiting on its asks (builder/ask.ts, D-261027-07):
    * until the returned release is called, `dispatch` refuses every op that
@@ -510,7 +509,6 @@ export type RoomStore = {
   wantFloor(want: Wanted | null): void;
   /** A table display in Follow the DM: it shows the floor of the DM's latest view while it holds that floor (features/floors/displayFloor.ts). */
   followDm(on: boolean): void;
-  pushToast(text: string, tone?: Toast["tone"]): void;
 
   // From the socket.
 
@@ -1802,7 +1800,6 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
     applyHistory(message, connection) {
       history.receive(message, connection);
     },
-    historyConnection: () => history.generation,
 
     dispatch(op, opts) {
       const tells: (() => void)[] = [];
@@ -1882,8 +1879,6 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
       followingDm = on;
       if (get().view !== null) refloor();
     },
-
-    pushToast,
 
     takeBack(n) {
       const { pending } = get();

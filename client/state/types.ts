@@ -394,19 +394,18 @@ export function sheetOpen(local: Pick<LocalUi, "panel" | "panelList" | "sheetHid
 /**
  * What the panels show (docs/design/design-v1-layout-hierarchy.md 4.2): the panel
  * that is mounted, in a phone's sheet or as the side panel's tab, whether it
- * is on screen, whether a phone's list of panels shows, and whether the
- * Token panel is the one on screen. A hidden sheet or side panel keeps its
- * panel mounted, so every reader asks this rather than `local.panel`.
+ * is on screen, and whether a phone's list of panels shows. A hidden sheet
+ * or side panel keeps its panel mounted, so every reader asks this rather
+ * than `local.panel`.
  */
-export type PanelView = { panel: string | null; shown: boolean; list: boolean; tokenShown: boolean };
+export type PanelView = { panel: string | null; shown: boolean; list: boolean };
 
 export function panelView(local: Pick<LocalUi, "panel" | "panelList" | "tab" | "sidePanelHidden" | "sheetHidden">, wide: boolean): PanelView {
   if (wide) {
-    const shown = !local.sidePanelHidden;
-    return { panel: local.tab, shown, list: false, tokenShown: shown && local.tab === "token" };
+    return { panel: local.tab, shown: !local.sidePanelHidden, list: false };
   }
   const shown = local.panel !== null && !local.sheetHidden;
-  return { panel: local.panel, shown, list: local.panelList && !shown, tokenShown: shown && local.panel === "token" };
+  return { panel: local.panel, shown, list: local.panelList && !shown };
 }
 
 /*

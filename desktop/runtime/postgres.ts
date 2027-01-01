@@ -1167,16 +1167,3 @@ async function linesSince(file: string, offset: number): Promise<string[]> {
     return [];
   }
 }
-
-/** Spawned for a long command whose output is not wanted in memory. */
-export function spawnQuiet(cmd: string, args: string[], env: NodeJS.ProcessEnv): Promise<{ code: number | null; stderr: string }> {
-  return new Promise((resolve) => {
-    const child = spawn(cmd, args, { env, windowsHide: true, stdio: ["ignore", "ignore", "pipe"] });
-    let stderr = "";
-    child.stderr.on("data", (d: Buffer) => {
-      stderr = (stderr + d.toString("utf8")).slice(-8192);
-    });
-    child.on("error", (err) => resolve({ code: -1, stderr: err.message }));
-    child.on("close", (code) => resolve({ code, stderr }));
-  });
-}

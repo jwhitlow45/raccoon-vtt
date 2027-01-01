@@ -1226,13 +1226,13 @@ describe("hidden sheets and side panel", () => {
 
   test("what the panels show, in each state", () => {
     const local = (patch: Partial<LocalUi>): LocalUi => ({ ...INITIAL_LOCAL, ...patch });
-    assert.deepEqual(panelView(local({}), false), { panel: null, shown: false, list: false, tokenShown: false }, "no panel");
-    assert.deepEqual(panelView(local({ panel: "token", tab: "token" }), false), { panel: "token", shown: true, list: false, tokenShown: true }, "a shown sheet");
-    assert.deepEqual(panelView(local({ panel: "token", tab: "token", sheetHidden: true }), false), { panel: "token", shown: false, list: false, tokenShown: false }, "a hidden sheet");
-    assert.deepEqual(panelView(local({ panelList: true }), false), { panel: null, shown: false, list: true, tokenShown: false }, "the list");
-    assert.deepEqual(panelView(local({ tab: "token" }), true), { panel: "token", shown: true, list: false, tokenShown: true }, "wide, the side panel shown");
-    assert.deepEqual(panelView(local({ tab: "token", sidePanelHidden: true }), true), { panel: "token", shown: false, list: false, tokenShown: false }, "wide, the side panel hidden");
-    assert.deepEqual(panelView(local({ tab: "log" }), true), { panel: "log", shown: true, list: false, tokenShown: false }, "wide, another tab");
+    assert.deepEqual(panelView(local({}), false), { panel: null, shown: false, list: false }, "no panel");
+    assert.deepEqual(panelView(local({ panel: "token", tab: "token" }), false), { panel: "token", shown: true, list: false }, "a shown sheet");
+    assert.deepEqual(panelView(local({ panel: "token", tab: "token", sheetHidden: true }), false), { panel: "token", shown: false, list: false }, "a hidden sheet");
+    assert.deepEqual(panelView(local({ panelList: true }), false), { panel: null, shown: false, list: true }, "the list");
+    assert.deepEqual(panelView(local({ tab: "token" }), true), { panel: "token", shown: true, list: false }, "wide, the side panel shown");
+    assert.deepEqual(panelView(local({ tab: "token", sidePanelHidden: true }), true), { panel: "token", shown: false, list: false }, "wide, the side panel hidden");
+    assert.deepEqual(panelView(local({ tab: "log" }), true), { panel: "log", shown: true, list: false }, "wide, another tab");
   });
 
   test("crossing 900 px with a hidden sheet: wide clears it, and back it stays shown", () => {

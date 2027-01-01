@@ -897,7 +897,7 @@ async function vp8Shown(walk: Walk, b: El, payloadStart: number): Promise<boolea
   return (tag[0]! & 0x10) !== 0;
 }
 
-type BlockRead = { track: Track; relative: number; invisible: boolean; lacing: number; headerLength: number; payloadStart: number };
+type BlockRead = { track: Track; relative: number; invisible: boolean; lacing: number; payloadStart: number };
 
 /** The flag bits the format reserves, which must be clear: a SimpleBlock's three after the key frame bit, and a Block's top four and its last. */
 const RESERVED_FLAGS = { simple: 0x70, group: 0xf1 } as const;
@@ -913,7 +913,7 @@ async function blockHeader(walk: Walk, el: El, tracks: readonly Track[], simple:
   const relative = head.readInt16BE(length);
   const flags = head[length + 2]!;
   if (flags & RESERVED_FLAGS[simple ? "simple" : "group"]) throw refuse("bad_video");
-  return { track, relative, invisible: (flags & 0x08) !== 0, lacing: (flags >> 1) & 3, headerLength: length + 3, payloadStart: el.dataStart + length + 3 };
+  return { track, relative, invisible: (flags & 0x08) !== 0, lacing: (flags >> 1) & 3, payloadStart: el.dataStart + length + 3 };
 }
 
 /**

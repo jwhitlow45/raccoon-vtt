@@ -261,11 +261,6 @@ export class IdGate {
     return times.length;
   }
 
-  /** Staged rows, for the tests. */
-  get stagedCount(): number {
-    return this.#staged.size;
-  }
-
   /** Committed rows held in memory, for the tests. */
   get heldCount(): number {
     return this.#held.size + this.#far.size;

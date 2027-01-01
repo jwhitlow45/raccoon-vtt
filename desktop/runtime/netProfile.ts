@@ -20,7 +20,6 @@ import type { Clock, Timer } from "./clock.ts";
  * and Linux have no such label, so there the switch alone decides.
  */
 
-export const SAMPLE_EVERY_MS = 5_000;
 export const FRESH_MS = 15_000;
 export const FIRST_SAMPLE_WAIT_MS = 10_000;
 export const RESTART_DELAYS_MS = [1_000, 2_000, 4_000] as const;

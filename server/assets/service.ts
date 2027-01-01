@@ -21,7 +21,7 @@ import { ImageSearch, httpJson, type HttpJson } from "./serpapi.ts";
 import { IntakeSlots, Semaphore, type SlotLimits } from "./slots.ts";
 import { REAL_FLOOR_CLOCK, StarterWorkError, copyHashing, starterCatalog, starterFilePath, starterGrid, type FloorClock, type StarterCatalog, type StarterOptions } from "./starter.ts";
 import { addCredit, addUploaders, findRoomAsset, placeAndInsert, toView, uploadedAssetIds, type AssetRow } from "./store.ts";
-import { tempFile } from "./upload.ts";
+import { tempFile, UPLOAD_RATE } from "./upload.ts";
 import { checkVideo } from "./video/check.ts";
 
 /**
@@ -280,8 +280,8 @@ export class AssetService {
     return {
       maxBytes: KINDS[kind].maxUploadBytes,
       deadlineMs: t.deadlineMs ?? KINDS[kind].deadlineMs,
-      minBytesPerSec: t.minBytesPerSec ?? 32 * 1024,
-      graceMs: t.graceMs ?? 10_000,
+      minBytesPerSec: t.minBytesPerSec ?? UPLOAD_RATE.minBytesPerSec,
+      graceMs: t.graceMs ?? UPLOAD_RATE.graceMs,
       checkEveryMs: t.checkEveryMs,
     };
   }

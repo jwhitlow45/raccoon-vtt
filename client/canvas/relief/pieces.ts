@@ -19,14 +19,6 @@ import { postShare, type WallPiece } from "./runs.ts";
  * seen.
  */
 
-/** A cell's four sides, in the order every list here keeps: north (y - 1), east (x + 1), south (y + 1), west (x - 1). */
-export const SIDES = [
-  [0, -1],
-  [1, 0],
-  [0, 1],
-  [-1, 0],
-] as const;
-
 /** How a cell's side is drawn: its terrain's texture, or a flat tone where it has none or its texture has not loaded. */
 export type SideLook = { texture: TerrainId | null; color: string };
 
@@ -36,9 +28,10 @@ export type PitRegion = { id: number; cells: CellPiece[] };
 /**
  * A raised cell (drawn ground above 0), a pit (below 0), or a stair that
  * climbs in steps at any height, 0 included, with its neighbors' drawn
- * ground side by side: a square's four in SIDES order, a hex's six in
- * hex.ts hexNeighbors order. `x` and `y` are its key, a hex's column and
- * row on a hex scene, and `poly` and `center` are where it is.
+ * ground side by side: a square's four as north (y - 1), east (x + 1),
+ * south (y + 1) and west (x - 1), the order of every list here, and a hex's
+ * six in hex.ts hexNeighbors order. `x` and `y` are its key, a hex's column
+ * and row on a hex scene, and `poly` and `center` are where it is.
  */
 export type CellPiece = {
   kind: "column" | "pit" | "steps";
@@ -209,17 +202,11 @@ export type Face = {
   z1: number;
   /** Which way it faces on screen, for the light from the left: lighter left, darker right. */
   left: boolean;
-  /** The side's index, SIDES's on squares, hexNeighbors's on hexes, or -1 for a riser inside a stair's square. */
+  /** The side's index: north, east, south, west on squares (CellPiece), hexNeighbors's on hexes, or -1 for a riser inside a stair's square. */
   side: number;
   /** On a stepping stair, the tread whose part of the side, or whose riser, this is: it draws with that tread. */
   tread?: number;
 };
-
-/** Whether side `i` faces the viewer at this turn: its outward step brings a point nearer (larger depth). */
-export function facesViewer(turn: Turn, i: number): boolean {
-  const [dx, dy] = SIDES[i]!;
-  return depth(turn, dx, dy) > 0;
-}
 
 /**
  * The face between a cell whose surface along a side is at `own` and a

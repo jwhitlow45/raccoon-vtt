@@ -1052,8 +1052,3 @@ export function memoryGrowth(before: RoomState, after: RoomState, touched: reado
   }
   return out;
 }
-
-/** Every layer that keeps memory of a scene, as layerKey names them, for the estimate's start. */
-export function memoryLayers(state: RoomState, scene: Scene): Layer[] {
-  return keepsMemory(scene) ? layersOf(state, scene) : [];
-}

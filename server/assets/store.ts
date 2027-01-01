@@ -80,13 +80,6 @@ export function variantPath(assetDir: string, sha256Hex: string, kind: AssetKind
   return join(assetDir, sha256Hex.slice(0, 2), variantFileName(sha256Hex, kind, variant, pipeline, media));
 }
 
-/**
- * Folders on the image volume that hold no live images: temporary uploads,
- * room exports copied in for the CLI's import, and the trash. Cleanup's
- * walk and the backup both leave them alone as sources of images.
- */
-export const NON_IMAGE_DIRS = ["tmp", "import", "trash"] as const;
-
 /** The day a deletion files a file under, in UTC, so the purge's arithmetic never meets a clock change. */
 export function trashDay(at: Date): string {
   return at.toISOString().slice(0, 10);
@@ -99,13 +92,6 @@ export function trashDay(at: Date): string {
  */
 export function trashPath(assetDir: string, at: Date, sha256Hex: string, kind: AssetKind, variant: Variant, pipeline: number, media?: AssetMedia | null): string {
   return join(assetDir, "trash", trashDay(at), sha256Hex.slice(0, 2), variantFileName(sha256Hex, kind, variant, pipeline, media));
-}
-
-/** When deletions happen, for tests that need a deletion filed under another day. */
-let trashClock: () => Date = () => new Date();
-
-export function setTrashClockForTests(clock: (() => Date) | null): void {
-  trashClock = clock ?? (() => new Date());
 }
 
 const TRASH_DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -467,7 +453,7 @@ async function deleteIfUnreferenced(pool: pg.Pool, assetDir: string, key: FileKe
   ]);
   if (rowCount) return 0;
   const hex = key.sha256.toString("hex");
-  const at = trashClock();
+  const at = new Date();
   let deleted = 0;
   // Every variant name, not only this kind's current list, so files from a
   // recipe with a different variant set are cleaned up too. A video's bytes
