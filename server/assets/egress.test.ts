@@ -5,6 +5,12 @@ import { describe, test } from "node:test";
 import { request } from "undici";
 import { createEgress } from "./egress.ts";
 
+/** The lines of the first commands under a heading of docs/self-hosting.md. */
+function recipe(guide: string, heading: string): string[] {
+  const section = guide.slice(guide.indexOf(`\n${heading}\n`));
+  return (/```bash\n([\s\S]*?)```/.exec(section)?.[1] ?? "").trim().split("\n");
+}
+
 /**
  * The strict port's host list lives in docker/squid.conf, outside any code
  * a test runs, so this reads the file itself. A host added there by mistake
@@ -22,11 +28,19 @@ describe("squid's strict port", () => {
 
   test("the update recipe restarts squid, which reads the list only at start and is not recreated when the file changes", async () => {
     const guide = await readFile(new URL("../../docs/self-hosting.md", import.meta.url), "utf8");
-    const updating = guide.slice(guide.indexOf("## Updating"));
-    const recipe = /```bash\n([\s\S]*?)```/.exec(updating)?.[1] ?? "";
-    const lines = recipe.trim().split("\n");
-    assert.equal(lines.at(-2), "docker compose -f docker-compose.server.yml up -d --build");
+    const lines = recipe(guide, "## Updating");
+    assert.equal(lines.at(-2), "docker compose -f docker-compose.server.yml up -d --build &&");
     assert.equal(lines.at(-1), "docker compose -f docker-compose.server.yml restart egress");
+  });
+
+  // Pasted as separate commands, an update went on after a backup that failed, and going back needs that backup.
+  test("each update recipe is one command, so nothing runs after a backup that fails", async () => {
+    const guide = await readFile(new URL("../../docs/self-hosting.md", import.meta.url), "utf8");
+    for (const heading of ["## Updating", "### Update to a new release"]) {
+      const lines = recipe(guide, heading);
+      assert.ok(lines.findIndex((line) => line.includes("backup.sh once")) === 1, `${heading} backs up first`);
+      assert.deepEqual(lines.filter((line) => !line.endsWith(" &&")), lines.slice(-1), heading);
+    }
   });
 });
 

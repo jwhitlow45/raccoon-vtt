@@ -604,27 +604,32 @@ the same way here. Write each of their commands without
 
 ### Update to a new release
 
-Back up first, then pull the release and recreate what changed:
+Everyone finishes and saves what they are writing first, since a page reloads
+after the update. Then back up, pull the release and recreate what changed:
 
 ```bash
-cd ~/raccoon-vtt
-docker compose exec backup sh /backup/backup.sh once
-docker compose pull
+cd ~/raccoon-vtt &&
+docker compose exec backup sh /backup/backup.sh once &&
+docker compose pull &&
 docker compose up -d
 ```
+
+These are one command, so a backup that fails stops it before anything
+changes. [Run one now](#run-one-now) shows the line a good backup prints.
 
 `pull` brings the newest image of the release in `RACCOON_VERSION`, which
 step 2 describes. Set an exact release such as `RACCOON_VERSION=0.1.2` to
 change versions only when you edit that line.
 
-A new minor or major release can come with a new `compose.yml`. Download
-the one at its tag, as in step 1, but keep your `.env`, then run the three
-commands above. When the new file changes the proxy's rules or the backup
-script, `up -d` restarts `egress` and `backup` with them on its own. Read
-the [update notes](#update-notes) for the release you move to, since some
-updates change how rooms are saved and older releases cannot read them.
-[Going back to an older build](#going-back-to-an-older-build) says what
-returning to one takes.
+A new minor or major release can come with a new `compose.yml`. Download the
+one at its tag, as in step 1, but keep your `.env`. A `RACCOON_VERSION` set
+there wins over the new file, so set it to the new release or remove the line.
+Then run the command above. When the new file changes the proxy's rules or the
+backup script, `up -d` restarts `egress` and `backup` with them on its own.
+Read the [update notes](#update-notes) for the release you move to, since some
+updates change how rooms are saved and older releases cannot read them. [Going
+back to an older build](#going-back-to-an-older-build) says what returning to
+one takes.
 
 ### Back up and restore
 
@@ -664,22 +669,23 @@ without the rule number `1`, then save them with
 
 ## Updating
 
-Back up first, then update:
+Everyone finishes and saves what they are writing first, since a page reloads
+after the update. Then back up and update:
 
 ```bash
-cd ~/raccoon-vtt
-docker compose -f docker-compose.server.yml exec backup sh /backup/backup.sh once
-git pull
-docker compose -f docker-compose.server.yml up -d --build
+cd ~/raccoon-vtt &&
+docker compose -f docker-compose.server.yml exec backup sh /backup/backup.sh once &&
+git pull &&
+docker compose -f docker-compose.server.yml up -d --build &&
 docker compose -f docker-compose.server.yml restart egress
 ```
 
-The backup prints one line ending in `good` when it worked. The last line
-is there because squid reads docker/squid.conf only when it starts, and
-Compose does not count a change to that file as a change to the `egress`
-container, so without it an update that allows a new host leaves the old
-list in force. Image search and imports fail for the second or two squid
-takes to start again.
+These are one command, so a backup that fails stops it before anything changes.
+[Run one now](#run-one-now) shows the line a good backup prints. The last line
+is there because squid reads docker/squid.conf only when it starts, and Compose
+does not count a change to that file as a change to the `egress` container, so
+without it an update that allows a new host leaves the old list in force. Image
+search and imports fail for the second or two squid takes to start again.
 
 Compose rebuilds the image and replaces only the containers that changed. On
 the way down the app closes every WebSocket with code 1012, finishes each
@@ -696,11 +702,14 @@ player's undo history, which is never stored, so nothing that was undoable
 before an update can be undone after it.
 
 A page left open across an update, a table display included, reloads itself
-once its edits are saved, when the update raises the change format (op
-version) or changes the page's code. An update that changes only the server's
-code reloads no page. A table display in full screen leaves full screen at
-that reload. A page opened on v0.6.7 or an earlier release knows of the
-change format at most, so until it is reloaded by hand after an update that
+when the update raises the change format (op version) or changes the page's
+code. It waits until its changes are saved, and while a form holds something
+typed and not sent or an upload runs, it says so and waits for that too. A page
+opened on v0.6.7 or an earlier release waits only for changes already sent, so
+its reload loses whatever a form still holds. An update that changes only the
+server's code reloads no page. A table display in full screen leaves full
+screen at that reload. A page opened on v0.6.7 or an earlier release knows of
+the change format at most, so until it is reloaded by hand after an update that
 keeps that format, it works by the old rules.
 
 Images are pinned by digest: the Node base in `Dockerfile`, and postgres and
@@ -797,16 +806,21 @@ newest first.
 **v0.7.0**
 
 - **Coming from v0.6.7**: room format 53 to 55 and change format 71 to 79, in
-  the steps below, with no new setting and no new table. Back up the database
-  just before the update. v0.6.7 answers "Something went wrong" for every room
-  this release has saved, so going back takes that backup, as [Going back to an
-  older build](#going-back-to-an-older-build) says for the room format. It also
-  refuses to import a file exported from this release. Pages left open on
-  v0.6.7, table displays included, reload themselves once their edits are
-  saved. With the published image, the `compose.yml` you have stays on 0.6
-  until you download this release's, as [Update to a new
-  release](#update-to-a-new-release) says. The steps below matter one by one
-  only to a server that runs builds from between the two releases.
+  the steps below, with no new setting and no new table. Before the update,
+  everyone finishes and saves what they are writing. Pages left open on v0.6.7,
+  table displays included, reload themselves a few seconds after it. They wait
+  for changes already sent to be saved, and not for a form half filled in, a
+  message not sent or an upload under way, which the reload loses. Back up the
+  database just before the update. v0.6.7 answers "Something went wrong" for
+  every room this release has saved, so going back takes that backup, as [Going
+  back to an older build](#going-back-to-an-older-build) says for the room
+  format. It also refuses to import a file exported from this release. With the
+  published image, download this release's `compose.yml`, and if your `.env`
+  sets `RACCOON_VERSION`, set it to `0.7.0` or remove the line, both before the
+  update's command, as [Update to a new release](#update-to-a-new-release)
+  says. Read the steps below for what changes at the table. Their separate
+  format numbers matter only to a server that ran a build from between the two
+  releases.
 - **A new look and layout**: no format step. Every DM and player has it from
   the first page they load after the update, so tell your groups before their
   next session. The Log panel is now called **Chat**, and the **Docs** page has
@@ -823,11 +837,11 @@ newest first.
   turn stays hidden. Until a page reloads, its presses land as they did. Damage
   dealt before the update shows no check on its roll, so that roll's chips
   stand there as if nothing was applied. An older build makes no use of the new
-  marks, and a page left open from this version is refused damage from a roll
-  there, and the damage roll of a critical hit, until it reloads. An older
-  build also refuses to import an export whose Log holds damage or healing
-  applied from a roll since the update, or a damage roll that used up a
-  critical hit.
+  marks. On a server set back to one, a page left open from this version is
+  refused damage from a roll, and the damage roll of a critical hit, until it
+  reloads. An older build also refuses to import an export whose Log holds
+  damage or healing applied from a roll since the update, or a damage roll that
+  used up a critical hit.
 - **A concentration save is settled once**: change format 78. Passed, Failed or
   Legendary Resistance settles a save on every page that shows it, and the room
   refuses a later answer. The save is asked of whoever has the creature now. On
@@ -1506,8 +1520,11 @@ docker compose -f docker-compose.server.yml exec backup sh /backup/backup.sh onc
 ```
 
 It prints one line with the backup's name, such as
-`backup raccoon-2026-10-14-090000-abcd1234: good, 52431 byte dump, 3 images copied`,
-or says `A backup is running`.
+`backup raccoon-2026-10-14-090000-abcd1234: good, 52431 byte dump, 3 images copied`.
+Only `good` after the name is a whole backup. `failed` and `partial` come with
+the reason, and `A backup is running.` means that another run has not ended
+yet. Each of those three ends with an error, so nothing chained after it with
+`&&` runs.
 
 ### Sizing
 
