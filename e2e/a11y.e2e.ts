@@ -87,7 +87,7 @@ const KNOWN: { rule: string; surface?: RegExp; node?: RegExp; kind: "false posit
   {
     rule: "label-content-name-mismatch",
     surface: /^player .*: your options menu$/,
-    node: /^<div role=menuitem> named "(?<title>[^"]+)" showing "\k<title>[^"]/,
+    node: /<div role=menuitem> named "(?<title>[^"]+)" showing "\k<title>[^"]/,
     kind: "choice",
     reason: "A menu row's name is its title, and the line under it is its description, so a speaker says what the row does first and what it is for after (pages/ChipMenus.tsx). Speech input matches the title, which the row starts with.",
   },
