@@ -632,11 +632,12 @@ curl -fsSLo compose.yml "https://github.com/jwhitlow45/raccoon-vtt/raw/$tag/self
 ```
 
 A `RACCOON_VERSION` set in your `.env` wins over the new file, so set it to the
-new release or remove the line. Then run the command above. When the new file
-changes the proxy's rules or the backup script, `up -d` restarts `egress` and
-`backup` with them on its own. Read the [update notes](#update-notes) for the
-release you move to, since some updates change how rooms are saved and older
-releases cannot read them.
+new release or remove the line. Then run the update command at the start of
+this section, which backs up, pulls and recreates. When the new file changes
+the proxy's rules or the backup script, `up -d` restarts `egress` and `backup`
+with them on its own. Read the [update notes](#update-notes) for the release
+you move to, since some updates change how rooms are saved and older releases
+cannot read them.
 [Going back to an older build](#going-back-to-an-older-build) says what
 returning to one takes.
 
