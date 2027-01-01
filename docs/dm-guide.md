@@ -1269,7 +1269,7 @@ A folded group sums up what it holds on its own line, such as "On the ground" fo
 **Token settings** holds the options only you can set:
 
 - **Name**, which you can also change by pressing the name at the top of the panel, and **Hide the name from players**, with a **Name players see** in its place ("Unknown creature"). A token that hides its name reads as a stranger, even one that plays a party member, whose own name stays in The party (see [A party member in disguise](#a-party-member-in-disguise)).
-- **Kind**: Player character, NPC, Monster, or Object or marker. **Ring**: ally, neutral or hostile, shown as the color of the ring around the token.
+- **Kind**: Player character, NPC, Monster, or Object or marker. **Ring**: ally, neutral or hostile, shown as the color of the ring around the token. A hostile creature's ring is doubled, so you and your players can tell friend from foe without relying on color. A token drawn very small keeps one ring until you zoom in.
 - **Layer**: Creatures, or Objects, which sit under creatures.
 - **Players see HP as**: **Nothing**, **Healthy, Bloodied, Dying, Dead**, **A bar** or **Exact numbers**. Monsters start with the labels, so players get a feel for how a fight is going without seeing the numbers. A party member's token follows **Players see the party's HP** instead, for as long as it shows its name. Hide the name, or take the character out of the party, and this setting starts to count, with the labels unless you had chosen **Nothing**.
 - **Hidden from players**, **Locked**, **Always visible, even under fog**, and **Height**, for a creature taller or shorter than its size suggests.
