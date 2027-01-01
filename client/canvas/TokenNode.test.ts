@@ -138,15 +138,15 @@ describe("a hostile creature's second ring on the board", () => {
   });
 
   test("a small token, an ally and a neutral creature keep one ring", () => {
-    assert.equal(rings(render(enemy(), node(35))).length, 0);
+    assert.equal(rings(render(enemy(), node(31))).length, 0);
     assert.equal(rings(render(enemy({ size: "tiny" }), node(80))).length, 0);
     assert.equal(rings(render(enemy({ disposition: "ally" }), node(80))).length, 0);
     assert.equal(rings(render(enemy({ disposition: "neutral" }), node(80))).length, 0);
   });
 
   test("a rider drawn inset is read at the size it draws", () => {
-    assert.equal(rings(render(enemy(), node(50, { inset: true }))).length, 0, "35 px across");
-    assert.equal(rings(render(enemy(), node(60, { inset: true }))).length, 1, "42 px across");
+    assert.equal(rings(render(enemy(), node(44, { inset: true }))).length, 0, "31 px across");
+    assert.equal(rings(render(enemy(), node(47, { inset: true }))).length, 1, "33 px across");
   });
 
   test("another member's drag of an enemy wears it too", () => {

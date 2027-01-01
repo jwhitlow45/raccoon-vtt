@@ -6,6 +6,7 @@ import { P1, actor, room, token } from "#shared/testutil.ts";
 import { boardSizes } from "../lib/boardScale.ts";
 import { DECOR_MIN_PX, healthState } from "../lib/tokenView.ts";
 import { toView, isometric, type Turn } from "../lib/view.ts";
+import { readableCellPx } from "./clearMap.ts";
 import { bloodiedNotch, groundRing, hostileInnerRing, NOTCH_MIN_TOKEN_PX, numberBadgeWidth, shieldAc, tokenMarks } from "./tokenMarks.ts";
 
 const measure = (text: string, px: number) => [...text].length * px * 0.6;
@@ -155,10 +156,14 @@ describe("a hostile creature's second ring", () => {
   /** The second ring of a token `w` by `h` cells at a zoom, or null for one ring. */
   const at = (cellPx: number, w = 1, h = w, disposition: "ally" | "neutral" | "hostile" = "hostile") => hostileInnerRing(disposition, w * cellPx, h * cellPx, boardSizes(cellPx).ringPx);
 
-  test("a Medium enemy wears two from 36 px up, at every zoom, and one below", () => {
-    assert.equal(at(35), null);
-    assert.equal(at(35.9), null);
-    for (let px = 36; px <= 400; px += 0.1) assert.ok(at(px), `one ring at ${px.toFixed(1)} px a cell`);
+  test("a Medium enemy wears two from 32 px up, at every zoom, and one below", () => {
+    assert.equal(at(31), null);
+    assert.equal(at(31.9), null);
+    for (let px = 32; px <= 400; px += 0.1) assert.ok(at(px), `one ring at ${px.toFixed(1)} px a cell`);
+  });
+
+  test("a large map's opening zoom doubles a Medium enemy's ring at 100% and every larger size", () => {
+    for (const ui of [1, 1.15, 1.3, 1.5, 2]) assert.ok(at(readableCellPx(ui)), `one ring at ${readableCellPx(ui)} px a cell`);
   });
 
   test("a Tiny enemy keeps one where two would leave a dot of its picture, and wears two once a cell is 120 px", () => {
@@ -174,11 +179,11 @@ describe("a hostile creature's second ring", () => {
   });
 
   test("allies and neutral creatures keep one ring at every size", () => {
-    for (const side of ["ally", "neutral"] as const) for (const px of [36, 74, 200, 400]) assert.equal(at(px, 1, 1, side), null, `${side} at ${px} px`);
+    for (const side of ["ally", "neutral"] as const) for (const px of [32, 74, 200, 400]) assert.equal(at(px, 1, 1, side), null, `${side} at ${px} px`);
   });
 
   test("the black band shows on both sides of the second ring, clear of the first, and the picture shows inside", () => {
-    for (const px of [36, 40, 67, 100, 400]) {
+    for (const px of [32, 33, 36, 40, 67, 100, 400]) {
       const ring = at(px)!;
       const first = boardSizes(px).ringPx / 2;
       const outer = ring.insetPx - ring.widthPx / 2;
@@ -219,7 +224,7 @@ describe("the ring a footprint lies on in Isometric", () => {
 
   test("leaves room for the second ring on every footprint large enough for one", () => {
     for (const turn of [0, 1, 2, 3] as Turn[]) {
-      for (const px of [36, 40, 80, 200]) {
+      for (const px of [32, 40, 80, 200]) {
         for (const [w, h] of [[1, 1], [0.5, 3], [1, 4], [4, 4]] as const) {
           const second = hostileInnerRing("hostile", w * px, h * px, boardSizes(px).ringPx);
           if (!second) continue;
