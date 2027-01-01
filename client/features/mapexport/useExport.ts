@@ -129,7 +129,8 @@ export function useExportRun<M extends Omit<Made, "url" | "share">>(madeOf: read
             stale,
           }),
       });
-      if (!made) return;
+      // What overtook it may have come between the last look and the file's end.
+      if (!made || stale()) return;
       const url = URL.createObjectURL(made.file);
       urlRef.current = url;
       setStatus({ kind: "made", made: { ...made, url, share: prefersShare(made.file) } });
