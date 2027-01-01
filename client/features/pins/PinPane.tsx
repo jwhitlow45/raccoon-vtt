@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { JournalPage, Member, Pin } from "#shared/model.ts";
 import { MAX_NAME } from "#shared/protocol.ts";
 import { Held } from "../../components/Held.tsx";
@@ -7,7 +7,8 @@ import { Loading } from "../../components/Loading.tsx";
 import { Help, Note } from "../../components/Panel.tsx";
 import { PaneHeader } from "../../components/SheetHeader.tsx";
 import { Swatches } from "../../components/Swatches.tsx";
-import { useUnsavedSince, type SheetControls } from "../../lib/sheetSwipe.ts";
+import { useAnswersOnceRead } from "../../components/useAnswers.ts";
+import { useUnsavedInput, type SheetControls } from "../../lib/sheetSwipe.ts";
 import type { Camera, Insets, Size } from "../../lib/camera.ts";
 import { isCoarsePointer } from "../../lib/device.ts";
 import { MEMBER_COLORS, theme } from "../../lib/theme.ts";
@@ -19,7 +20,7 @@ import { accessText, groupPages } from "../journal/draft.ts";
 import { journalSlot } from "../journal/store.ts";
 import { pendingCloseText } from "../edits/news.ts";
 import { closedAnswerText, editDraft, saveAnswered, saveNotSent, saveSent, saveState } from "../journal/pendingSave.ts";
-import { pinAudience, pinCommit, pinDraftOf, pinSaveAnswer, pinScreenBox, withDmOnly, withPage, withPageGone, playersAwayFrom, type PinDraft, type PinView } from "./rules.ts";
+import { askPin, changePin, followPin, pinAskedText, pinAudience, pinCommit, pinEditOf, pinQuestion, pinSaveAnswer, pinScreenBox, withDmOnly, withPage, playersAwayFrom, type PinDraft, type PinEdit, type PinView } from "./rules.ts";
 
 const EMPTY_PAGES: Record<string, JournalPage> = {};
 const EMPTY_MEMBERS: Record<string, Member> = {};
@@ -56,17 +57,26 @@ export function PinEditor(props: { pin: Pin; onClose(): void; dismissRef: { curr
   const playersAway = useRoomView((s) => (s.view ? playersAwayFrom(s.view, pin.sceneId) : null));
   const fog = useRoomView((s) => s.view?.scenes[pin.sceneId]?.fogEnabled === true);
   // The draft locks while Done is pending (journal/pendingSave.ts), so nothing changed then is lost when the acknowledgment closes the pane.
-  const [state, setState] = useState(() => saveState<PinDraft>(pinDraftOf(pin)));
-  const { draft, pending: saving, failure } = state;
-  // Only Done sends it, so a swipe springs back once the draft changed, until Done has sent it (docs/design/design-v1-sheet-swipe.md 4.5).
-  useUnsavedSince(draft, !saving);
-  const setDraft = (change: (d: PinDraft) => PinDraft) => setState((s) => editDraft(s, change));
-  // A page deleted on another DM device takes the link with it, and the pin is DM only now (rules.ts withPageGone).
+  const [state, setState] = useState(() => saveState<PinEdit>(pinEditOf(pin, pages)));
+  const { draft: edit, pending: saving, failure } = state;
+  const { draft } = edit;
+  const commit = pinCommit(pin, draft);
+  // Only Done sends it, so a swipe springs back while there is something to send, until Done has sent it (docs/design/design-v1-sheet-swipe.md 4.5).
+  useUnsavedInput(!saving && commit.kind !== "unchanged");
+  const setDraft = (change: (d: PinDraft) => PinDraft) => setState((s) => editDraft(s, (e) => changePin(e, pin, pages, change)));
+  // What another DM changes meanwhile (rules.ts followPin), before the pane is painted, so no press on Done sends what stood there before.
   // While Done is pending the draft stays locked, and this runs again once the answer unlocks it.
-  const pageGone = draft.pageId !== null && pages[draft.pageId] === undefined;
+  useLayoutEffect(() => {
+    if (!saving) setState((s) => editDraft(s, (e) => followPin(e, pin, pages)));
+  }, [pin, pages, saving]);
+  const asked = pinAskedText(edit, pages, members);
+  const answers = useAnswersOnceRead(asked ?? "");
+  const problem = failure ?? (saving ? null : asked);
+  const problemRef = useRef<HTMLParagraphElement>(null);
+  // On a small phone the line may stand under the foot, and a Done that saved nothing would seem to do nothing.
   useEffect(() => {
-    if (pageGone && !saving) setState((s) => editDraft(s, (d) => withPageGone(d, pages)));
-  }, [pageGone, saving, pages]);
+    if (problem !== null) void problemRef.current?.scrollIntoView({ block: "nearest" });
+  }, [problem]);
   const connected = useRoomView((s) => s.connection === "open");
   const mounted = useRef(true);
   useEffect(() => {
@@ -77,7 +87,6 @@ export function PinEditor(props: { pin: Pin; onClose(): void; dismissRef: { curr
   }, []);
   const fieldRef = useRef<HTMLDivElement>(null);
   const ordered = useMemo(() => groupPages(Object.values(pages)).flatMap((g) => g.pages), [pages]);
-  const commit = pinCommit(pin, draft);
   const audience = pinAudience({ visibility: draft.dmOnly ? "dm" : "all", pageId: draft.pageId }, pages, members);
 
   useEffect(() => {
@@ -92,12 +101,19 @@ export function PinEditor(props: { pin: Pin; onClose(): void; dismissRef: { curr
   }, []);
 
   // The pane stays until the server has taken the pin (rules.ts pinSaveAnswer), and says itself why it did not.
-  const done = () => {
+  const done = (pressedAt: number) => {
     if (saving || commit.kind === "tooLong") return;
     if (commit.kind === "unchanged") {
       props.onClose();
       return;
     }
+    const question = pinQuestion(edit, pin, pages);
+    if (question !== null) {
+      setState((s) => saveState(askPin(s.draft, pages, question)));
+      return;
+    }
+    // The second half of a double tap on the Done that asked is no answer.
+    if (asked !== null && !answers(pressedAt)) return;
     const n = actions.dispatch(
       { t: "pin.put", pin: commit.pin },
       {
@@ -168,7 +184,7 @@ export function PinEditor(props: { pin: Pin; onClose(): void; dismissRef: { curr
               }}
               onKeyDown={(e) => {
                 // A held Enter is still the press that placed the pin, not Done.
-                if (e.key === "Enter" && !e.repeat) done();
+                if (e.key === "Enter" && !e.repeat) done(e.timeStamp);
               }}
             />
           </div>
@@ -201,21 +217,21 @@ export function PinEditor(props: { pin: Pin; onClose(): void; dismissRef: { curr
         <span style={{ color: theme.color.textMuted }}>Who will see it: </span>
         {audience}
       </div>
-      {draft.autoDmOnly === "restricted" ? <Note>DM only turned on, because the page it was linked to is not for every player. Turn DM only off to let players see the pin.</Note> : null}
+      {draft.autoDmOnly === "restricted" ? <Note>DM only turned on, because the page it was linked to was not for every player. Turn DM only off to let players see the pin.</Note> : null}
       {draft.autoDmOnly === "deleted" ? <Note>DM only turned on, because the page it was linked to was deleted. Turn DM only off to let players see the pin.</Note> : null}
       {!draft.dmOnly && audience !== "Only the DM" && playersAway !== null ? <Help>Players are on another {playersAway}, so they see it once they come here.</Help> : null}
       {fog && !draft.dmOnly && audience !== "Only the DM" ? <Help>The fog still hides it while it covers the pin.</Help> : null}
       {commit.kind === "tooLong" ? <Note>A label is at most {MAX_NAME} characters.</Note> : null}
-      {failure !== null ? (
-        <p role="alert" style={{ margin: 0, fontSize: theme.font.small, color: theme.color.dangerText }}>
-          {failure}
+      {problem !== null ? (
+        <p ref={problemRef} role="alert" style={{ margin: 0, fontSize: theme.font.small, color: theme.color.dangerText }}>
+          {problem}
         </p>
       ) : null}
       {saving ? <Loading text={connected ? "Saving the pin…" : "Waiting for the connection to save…"} /> : null}
       <Foot card>
         <ActionRow
           act={
-            <Main busy={saving} busyWords="Saving the pin" disabled={commit.kind === "tooLong"} onClick={done}>
+            <Main busy={saving} busyWords="Saving the pin" disabled={commit.kind === "tooLong"} onClick={(e) => done(e.timeStamp)}>
               Done
             </Main>
           }

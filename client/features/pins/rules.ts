@@ -1,5 +1,5 @@
 import { pointerWords } from "../../lib/pointerWords.ts";
-import type { JournalPage, Member, Pin, RoomState } from "#shared/model.ts";
+import type { JournalAccess, JournalPage, Member, Pin, RoomState } from "#shared/model.ts";
 import { playersSee } from "#shared/rules/floors.ts";
 import { MAX_NAME, type PinInput } from "#shared/protocol.ts";
 import { viewToScreen, type Camera, type Point } from "../../lib/camera.ts";
@@ -128,14 +128,20 @@ type Members = Readonly<Record<string, Pick<Member, "name">>>;
  * no page or a page for everyone, and otherwise the player its page is for.
  * The fog and the scene can still hide it, which the pane says apart.
  */
-export function pinAudience(pin: { visibility: Pin["visibility"]; pageId: string | null }, pages: Pages, members: Members): string {
-  if (pin.visibility === "dm") return "Only the DM";
-  if (pin.pageId === null) return "Every player";
-  const page = pages[pin.pageId];
-  if (!page || page.access === "dm") return "Only the DM";
-  if (page.access === "all") return "Every player";
-  return `Players who can read ${page.title}: ${members[page.access.member]?.name ?? "a player"}`;
+export function pinReaders(pin: { visibility: Pin["visibility"]; pageId: string | null }, pages: Pages): JournalAccess {
+  if (pin.visibility === "dm") return "dm";
+  return pin.pageId === null ? "all" : (pages[pin.pageId]?.access ?? "dm");
 }
+
+/** The same in words. */
+export function pinAudience(pin: { visibility: Pin["visibility"]; pageId: string | null }, pages: Pages, members: Members): string {
+  const readers = pinReaders(pin, pages);
+  if (readers === "dm") return "Only the DM";
+  if (readers === "all") return "Every player";
+  return `Players who can read ${pages[pin.pageId!]!.title}: ${members[readers.member]?.name ?? "a player"}`;
+}
+
+const sameReaders = (a: JournalAccess, b: JournalAccess): boolean => (typeof a === "object" && typeof b === "object" ? a.member === b.member : a === b);
 
 export type PinDraft = {
   label: string;
@@ -190,6 +196,107 @@ export function withPageGone(draft: PinDraft, pages: Readonly<Record<string, unk
 
 export function withDmOnly(draft: PinDraft, dmOnly: boolean): PinDraft {
   return { ...draft, dmOnly, autoDmOnly: false };
+}
+
+/** What Done asks about before it saves: who sees the pin, its label, or both. */
+export type PinQuestion = "readers" | "label" | "both";
+
+/**
+ * A pin in its open pane. Other DMs may change the pin and its page
+ * meanwhile, so what the DM has not touched follows the room, and Done sends
+ * back no older value of it. By itself that could show players words not
+ * meant for them: the DM's own, typed on a DM only pin that another DM then
+ * shows, or another DM's label on a pin that this DM is about to show. So the
+ * pane keeps what the DM last agreed to show and to whom, and Done asks once
+ * before it saves anything else that a player would see.
+ */
+export type PinEdit = {
+  draft: PinDraft;
+  /** The fields that stand as the DM set them. The others follow the room. */
+  touched: Readonly<Record<"label" | "pageId" | "color" | "dmOnly", boolean>>;
+  /** Who would see the pin, and under which label, at opening and after each change the DM made to that. What the DM writes while fewer would see it is for those alone. */
+  agreed: { readers: JournalAccess; label: string };
+  /** What the last Done asked about, until the DM changes who sees the pin. */
+  asked: PinQuestion | null;
+};
+
+/** The readers that both hold. */
+const bothRead = (a: JournalAccess, b: JournalAccess): JournalAccess => (a === "all" ? b : b === "all" || sameReaders(a, b) ? a : "dm");
+
+const draftReaders = (draft: PinDraft, pages: Pages): JournalAccess => pinReaders({ visibility: draft.dmOnly ? "dm" : "all", pageId: draft.pageId }, pages);
+
+export function pinEditOf(pin: Pin, pages: Pages): PinEdit {
+  const draft = pinDraftOf(pin);
+  return { draft, touched: { label: false, pageId: false, color: false, dmOnly: false }, agreed: { readers: draftReaders(draft, pages), label: draft.label }, asked: null };
+}
+
+/** The DM's own change. A field put back as the room has it follows the room again. */
+export function changePin(edit: PinEdit, pin: Pin, pages: Pages, change: (draft: PinDraft) => PinDraft): PinEdit {
+  const { draft: was, agreed } = edit;
+  const draft = change(was);
+  const room = pinDraftOf(pin);
+  const touched = (field: keyof PinEdit["touched"]) => (draft[field] === was[field] ? edit.touched[field] : draft[field] !== room[field]);
+  const readers = draftReaders(draft, pages);
+  const aimed = draft.dmOnly !== was.dmOnly || draft.pageId !== was.pageId;
+  const wrote = draft.label !== was.label;
+  return {
+    draft,
+    touched: { label: touched("label"), pageId: touched("pageId"), color: touched("color"), dmOnly: touched("dmOnly") },
+    agreed: { readers: aimed ? readers : wrote ? bothRead(agreed.readers, readers) : agreed.readers, label: aimed || wrote ? draft.label : agreed.label },
+    asked: aimed ? null : edit.asked,
+  };
+}
+
+/** The edit as the room's pin and pages stand now. */
+export function followPin(edit: PinEdit, pin: Pin, pages: Pages): PinEdit {
+  const { draft: was } = edit;
+  const room = pinDraftOf(pin);
+  const gone = withPageGone(was, pages);
+  // Deleting a page that only this draft links hides no pin in the room, so the DM only it turns on here is the draft's own.
+  const touched = gone !== was && edit.touched.pageId ? { ...edit.touched, dmOnly: true } : edit.touched;
+  const dmOnly = touched.dmOnly ? gone.dmOnly : room.dmOnly;
+  const draft: PinDraft = {
+    label: touched.label ? was.label : room.label,
+    pageId: touched.pageId ? gone.pageId : room.pageId,
+    color: touched.color ? was.color : room.color,
+    dmOnly,
+    autoDmOnly: dmOnly && gone.autoDmOnly,
+  };
+  return { ...edit, draft, touched };
+}
+
+/**
+ * What Done must ask about before it sends this edit, or null. Who sees the
+ * pin counts once it is not who the DM agreed to and a player is among them.
+ * The label counts once another DM has changed it and this save would show it
+ * to players who don't get it from the room already.
+ */
+export function pinQuestion(edit: PinEdit, pin: Pin, pages: Pages): PinQuestion | null {
+  const readers = draftReaders(edit.draft, pages);
+  if (readers === "dm") return null;
+  const shown = pinReaders({ visibility: pin.visibility, pageId: pin.pageId ?? null }, pages);
+  const label = edit.draft.label !== edit.agreed.label && shown !== "all" && !sameReaders(shown, readers);
+  if (sameReaders(readers, edit.agreed.readers)) return label ? "label" : null;
+  return label ? "both" : "readers";
+}
+
+/** The edit once Done has asked, which the next Done answers. */
+export function askPin(edit: PinEdit, pages: Pages, asked: PinQuestion): PinEdit {
+  return { ...edit, agreed: { readers: draftReaders(edit.draft, pages), label: edit.draft.label }, asked };
+}
+
+const QUESTIONS: Readonly<Record<PinQuestion, string>> = {
+  readers: "Who can see this pin has changed.",
+  label: "This pin's label has changed.",
+  both: "This pin's label and who can see it have changed.",
+};
+
+/** What the pane says after a Done that asked, or null once what it asked about has changed again. */
+export function pinAskedText({ draft, agreed, asked }: PinEdit, pages: Pages, members: Members): string | null {
+  const { readers } = agreed;
+  if (asked === null || draft.label !== agreed.label || !sameReaders(readers, draftReaders(draft, pages))) return null;
+  const who = typeof readers === "object" ? (members[readers.member]?.name ?? "One player") : "Every player";
+  return pointerWords(`${QUESTIONS[asked]} {who} will see it. Tap Done again to save it.`, { who });
 }
 
 export type PinCommit = { kind: "put"; pin: PinInput } | { kind: "unchanged" } | { kind: "tooLong" };

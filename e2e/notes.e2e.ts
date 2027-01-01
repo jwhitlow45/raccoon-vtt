@@ -5,7 +5,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
-import { ConsoleWatch, deletePage, LoadWatch, openSideTab, OpSocket, pagePoint, Shots, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import type { PinInput } from "#shared/protocol.ts";
+import { PRESS_AGAIN_MS } from "../client/lib/pressAgain.ts";
+import { ConsoleWatch, deletePage, LoadWatch, openSideTab, OpSocket, pagePoint, pickTool, pressFit, reopenRoom, Shots, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { cookieOf, createRoom, deleteRoom } from "./helpers/room.ts";
 
 /**
@@ -34,6 +37,8 @@ let dm: Page;
 let player: Page;
 /** A second socket of the DM's session, standing in for the DM's other device. */
 let otherDevice: OpSocket | undefined;
+/** Sam, a second DM. */
+let sam: OpSocket | undefined;
 const dmSocket = new SocketWatch("dm");
 const playerSocket = new SocketWatch("player");
 const dmConsole = new ConsoleWatch("dm");
@@ -44,6 +49,7 @@ const run = {
   roomId: "",
   roomName: `E2E notes ${new Date().toISOString().slice(0, 19)}`,
   password: "",
+  dmKey: "",
   bounds: { w: 30, h: 20 },
   pinId: "",
   patId: "",
@@ -61,6 +67,30 @@ async function dmOffline(offline: boolean): Promise<void> {
   if (offline) await dmLoads.preloaded();
   dmConsole.expectSocketFailures = offline || dmConsole.expectSocketFailures;
   await dmContext.setOffline(offline);
+}
+
+/** Opens the pin's pane with the Pin tool. Its marker is a 28 px pin over its point, so its middle is 14 px above it. */
+async function openPinPane(): Promise<Locator> {
+  const tip = await pagePoint(dm, run.bounds, { x: 8.5, y: 6.5 });
+  await dm.mouse.click(tip.x, tip.y - 14);
+  const pane = dm.getByRole("dialog", { name: "Edit pin" });
+  await pane.waitFor();
+  return pane;
+}
+
+/** Sam changes the pin as it stands in the room, and the DM's page has it. */
+async function samChanges(change: Partial<PinInput>): Promise<void> {
+  const { rev: _rev, ...stored } = dmSocket.state!.pins[run.pinId]!;
+  await sam!.send({ t: "pin.put", pin: { ...stored, ...change } });
+  await waitFor("Sam's change for the DM", () => Object.entries(change).every(([field, value]) => dmSocket.state?.pins[run.pinId]?.[field as keyof PinInput] === value) || null);
+}
+
+/** Waits until the player has all that the room sent before now, by a page of Sam's that comes after it. */
+async function playerHasAll(): Promise<void> {
+  const id = uuidv7();
+  await sam!.send({ t: "journal.create", page: { id, title: "Marker", access: "all", blocks: [] } });
+  await waitFor("Sam's page for the player", () => playerSocket.state?.journal[id] ?? null);
+  await sam!.send({ t: "journal.delete", pageId: id });
 }
 
 /** Opens a panel from the phone's panel list, which holds the panels that have no toolbar button of their own. */
@@ -124,6 +154,7 @@ describe("raccoon-vtt notes and pins on a wave 5 build", { timeout: 180_000 }, (
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
     otherDevice?.close();
+    sam?.close();
     if (run.roomId && dmContext) {
       await dmContext.setOffline(false).catch(() => {});
       await deleteRoom(dmContext, server.origin, run);
@@ -137,6 +168,7 @@ describe("raccoon-vtt notes and pins on a wave 5 build", { timeout: 180_000 }, (
     const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
     run.roomId = made.roomId;
     run.password = made.password;
+    run.dmKey = made.dmKey;
     await waitFor("the DM's snapshot", () => dmSocket.state);
 
     // A new device is answered 403 by GET /me before it joins, which Chrome logs.
@@ -230,6 +262,103 @@ describe("raccoon-vtt notes and pins on a wave 5 build", { timeout: 180_000 }, (
     assert.equal(saved.pageId, undefined);
     await waitFor("the pin gone from the player", () => (playerSocket.state?.pins[run.pinId] ? null : true));
     assert.equal(playerSocket.everSaw("Well of echoes"), false, "the player received the DM-only pin's label");
+  });
+
+  test("pin125-1. a pin that Sam, a second DM, hides while the DM renames it is saved hidden, and the player never gets it again", async () => {
+    const samContext = await browser.newContext();
+    const claimed = await samContext.request.post(`${server.origin}/api/rooms/${run.roomId}/dm`, { headers: { Origin: server.origin, "content-type": "application/json" }, data: { key: run.dmKey, name: "Sam", color: "#8e4ec6" } });
+    assert.ok(claimed.ok(), `Sam's claim answered ${claimed.status()}`);
+    sam = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: await cookieOf(samContext, server.origin) });
+    await samContext.close();
+    await samChanges({ visibility: "all", label: "Old mill" });
+    await waitFor("the pin for the player", () => playerSocket.state?.pins[run.pinId] ?? null);
+
+    const pane = await openPinPane();
+    await pane.getByLabel("Pin label").fill("Old mill, a trap");
+    const since = playerSocket.received.length;
+    await samChanges({ visibility: "dm", color: "#e5484d" });
+    await pane.getByText("Who will see it: Only the DM").waitFor();
+    assert.equal(await pane.getByRole("checkbox", { name: "DM only" }).isChecked(), true);
+    assert.equal(await pane.getByLabel("Pin label").inputValue(), "Old mill, a trap", "the label typed is kept");
+
+    await pane.getByRole("button", { name: "Done" }).click();
+    await pane.waitFor({ state: "detached" });
+    const saved = await waitFor("the label saved", () => (dmSocket.state?.pins[run.pinId]?.label === "Old mill, a trap" ? dmSocket.state.pins[run.pinId] : null));
+    assert.equal(saved.visibility, "dm");
+    assert.equal(saved.color, "#e5484d");
+    await playerHasAll();
+    assert.equal(playerSocket.state?.pins[run.pinId], undefined, "the player holds the pin Sam hid");
+    assert.equal(playerSocket.received.slice(since).some((f) => f.includes("Old mill")), false, "the player received the pin after Sam hid it");
+  });
+
+  test("pin125-2. a pin that Sam shows while the DM writes on it is saved only by a second Done, which the pane asks for", async () => {
+    const pane = await openPinPane();
+    await pane.getByLabel("Pin label").fill("The miller did it");
+    await samChanges({ visibility: "all" });
+    await pane.getByText("Who will see it: Every player").waitFor();
+
+    const done = pane.getByRole("button", { name: "Done" });
+    // The second half of a double click is no answer to the question its first half put.
+    await done.dblclick();
+    await pane.getByRole("alert").getByText("Who can see this pin has changed. Every player will see it. Click Done again to save it.", { exact: true }).waitFor();
+    await shots.take(dm, "notes-pin-shown-meanwhile");
+    assert.deepEqual(alignmentLines(await measureAlignment(pane), "the pin pane that asks"), []);
+    await playerHasAll();
+    assert.equal(playerSocket.everSaw("The miller did it"), false, "the player received the label at the first Done");
+    assert.equal(dmSocket.state?.pins[run.pinId]?.label, "Old mill, a trap");
+
+    await samChanges({ visibility: "dm" });
+    await pane.getByRole("alert").waitFor({ state: "detached" });
+    await samChanges({ visibility: "all" });
+    await pane.getByRole("alert").waitFor();
+    await dm.waitForTimeout(PRESS_AGAIN_MS);
+    await done.click();
+    await pane.waitFor({ state: "detached" });
+    await waitFor("the label for the player", () => playerSocket.state?.pins[run.pinId]?.label === "The miller did it" || null);
+  });
+
+  test("pin125-3. what the pane asks stands in line and in view on a phone, at both text sizes", async () => {
+    const lines: string[] = [];
+    const mill = uuidv7();
+    await sam!.send({ t: "journal.create", page: { id: mill, title: "Mill", access: { member: run.patId }, blocks: [] } });
+    for (const size of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) {
+      for (const scale of ["1", "1.3"]) {
+        const at = `${size.width}x${size.height}-${scale}`;
+        await dm.setViewportSize(size);
+        await dm.evaluate((s) => localStorage.setItem("rvtt.uiScale", s), scale);
+        await reopenRoom(dm);
+        await dm.getByRole("status", { name: "Connected" }).first().waitFor();
+        await dm.locator(".konvajs-content").first().waitFor();
+        await pressFit(dm);
+        await samChanges({ visibility: "dm", label: "Gate" });
+        await pickTool(dm, "Pin");
+        const pane = await openPinPane();
+        await pane.getByRole("checkbox", { name: "DM only" }).uncheck();
+        const done = pane.getByRole("button", { name: "Done" });
+        const asked = async (words: string) => {
+          await done.click();
+          const line = pane.getByRole("alert").getByText(words, { exact: true });
+          await line.waitFor();
+          await shots.take(dm, `notes-pin-asks-${at}`);
+          const [box, button, frame] = [await line.boundingBox(), await done.boundingBox(), await pane.boundingBox()];
+          if (box!.y < frame!.y || box!.y + box!.height > button!.y) lines.push(`${at}: "${words}" stands at ${box!.y} to ${box!.y + box!.height}, in a pane from ${frame!.y} with Done at ${button!.y}`);
+        };
+        await samChanges({ label: "The miller's gate" });
+        await asked("This pin's label has changed. Every player will see it. Click Done again to save it.");
+        lines.push(...alignmentLines(await measureAlignment(pane), `the pin pane at ${at}`));
+        await samChanges({ label: "The miller's cellar", pageId: mill });
+        await asked("This pin's label and who can see it have changed. Pat will see it. Click Done again to save it.");
+        await dm.keyboard.press("Escape");
+        await pane.waitFor({ state: "detached" });
+        await samChanges({ pageId: undefined });
+      }
+    }
+    await sam!.send({ t: "journal.delete", pageId: mill });
+    await dm.setViewportSize({ width: 1280, height: 800 });
+    await dm.evaluate(() => localStorage.removeItem("rvtt.uiScale"));
+    await reopenRoom(dm);
+    await dm.getByRole("status", { name: "Connected" }).first().waitFor();
+    assert.deepEqual(lines, []);
   });
 
   test("5. Back from a page the player had not read returns focus to its row, which no longer says New (DATA-01)", async () => {
