@@ -7,6 +7,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { uuidv7 } from "#shared/ids.ts";
 import { emptyStatBlock } from "#shared/statBlock.ts";
 import { openGroup } from "./helpers/groups.ts";
+import { HeldOps } from "./helpers/heldOps.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { ConsoleWatch, openPage, openSideTab, OpSocket, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 
@@ -515,6 +516,39 @@ describe("raccoon-vtt: two windows that write one text", { timeout: 300_000 }, (
     await pat.getByRole("group", { name: "Yours" }).getByText("A word of farewell.").waitFor();
     await shots.take(pat, "lt-out-of-the-room-phone");
     assert.deepEqual(await kept(pat), []);
+  });
+
+  test("np-10. a calendar and a date saved as the page closes are offered as it opens again, and go out as they were typed", async () => {
+    await ops.send({ t: "clock.start", id: uuidv7(), at: 8 * 3_600, shown: true, calendar: { kind: "months", months: [{ name: "Frost", days: 30 }, { name: "Thaw", days: 30 }] } });
+    const room = `${server.origin}/r/${run.roomId}`;
+    const first = await HeldOps.open(dmContext, room, dmConsole);
+    await openSideTab(first.page, "Time");
+    await first.page.getByRole("button", { name: "Calendar…", exact: true }).click();
+    const calendar = first.page.getByRole("dialog", { name: "Calendar", exact: true });
+    await calendar.getByRole("textbox", { name: "Month 1 name", exact: true }).fill("Rime");
+    await calendar.getByLabel("Day", { exact: true }).fill("20");
+    first.hold("clock.update");
+    await calendar.getByRole("button", { name: "Save", exact: true }).click();
+    await first.waits();
+    await first.page.close();
+
+    const again = await HeldOps.open(dmContext, room, dmConsole);
+    await toast(again.page, "Not saved: Calendar. Your version is still here.").getByRole("button", { name: /^Show/ }).click({ timeout: 20_000 });
+    const unsaved = again.page.getByRole("dialog", { name: "Unsaved writing", exact: true });
+    await unsaved.getByText("Rime, 30 days", { exact: true }).waitFor();
+    await unsaved.getByRole("heading", { name: "Date and time", exact: true }).waitFor();
+    await unsaved.getByText(/^Rime 20, .*, 8:00 AM$/).waitFor();
+    await shots.take(again.page, "lt-calendar-unsaved-desk");
+    await pressSettled();
+    await unsaved.getByRole("button", { name: "Save yours", exact: true }).click();
+    await unsaved.waitFor({ state: "detached" });
+    await waitFor("both in the room", () => {
+      const clock = dmSocket.state?.clock;
+      return clock?.calendar.kind === "months" && clock.calendar.months[0]?.name === "Rime" && clock.t === 19 * 86_400 + 8 * 3_600 ? true : null;
+    });
+    assert.equal(again.ops("clock.update")[0]?.claim, first.ops("clock.update")[0]?.claim, "the same save, sent again");
+    assert.deepEqual(await kept(again.page), []);
+    await again.page.close();
   });
 
   test("lt-10. no page logged an error", () => {

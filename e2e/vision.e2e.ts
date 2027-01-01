@@ -1,4 +1,5 @@
 import { previewAs } from "./helpers/groups.ts";
+import { HeldOps } from "./helpers/heldOps.ts";
 import { pointerText } from "./helpers/pointerText.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import assert from "node:assert/strict";
@@ -10,6 +11,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page, type WebSocketRoute } from "playwright-core";
 import type { BuildChunk, Drawing, EdgeFeature, RoomState, SightTile, Token } from "#shared/model.ts";
 import { SOMETHING_BLOCKS } from "#shared/permissions.ts";
+import { PRESS_CHANGED } from "#shared/presses.ts";
 import type { PartySight } from "#shared/ruleHooks.ts";
 import { decodeTile, getBit, isCellFullyFogged, TILE_CELLS } from "#shared/rules/fog.ts";
 import { groundAt } from "#shared/rules/heights.ts";
@@ -1281,6 +1283,64 @@ describe("raccoon-vtt vision run", { timeout: 300_000 }, () => {
     } finally {
       await page.close();
     }
+  });
+
+  /** Dana's second page, whose press waits at its socket while another DM's op reaches the room. */
+  let late: HeldOps;
+  const [vault, cellar] = [uuidv7(), uuidv7()];
+  const rect = (id: string, x: number) => ({ id, mode: "reveal" as const, shape: { kind: "rect" as const, x, y: 2, w: 2, h: 2 } });
+
+  test("np-5. Reveal to players as another DM adds to the draft shows players nothing and says so, and the next press shows them the draft as it is", async () => {
+    for (const [id, name] of [[vault, "Vault"], [cellar, "Cellar"]] as const) await ops.send({ t: "scene.create", scene: { id, name, bounds: { w: 12, h: 10 }, fogEnabled: true, vision: { on: false, light: "bright" } } });
+    await ops.send({ t: "room.setPlayerScene", sceneId: vault });
+    await ops.send({ t: "fog.draft", sceneId: vault, add: [rect("one", 2)] });
+    await waitFor("the player in the Vault", () => playerSocket.state?.meta.playerSceneId === vault || null);
+    late = await HeldOps.open(dmContext, `${server.origin}/r/${run.roomId}`, dmConsole);
+    const { page } = late;
+    await page.getByRole("button", { name: "Fog", exact: true }).click();
+    const tiles = () => Object.keys(playerSocket.state?.fogTiles ?? {}).filter((key) => key.startsWith(vault)).length;
+    late.hold("fog.publish", true);
+    await page.getByRole("button", { name: "Reveal to players (1)", exact: true }).click();
+    await late.waits();
+    await ops.send({ t: "fog.draft", sceneId: vault, add: [rect("two", 6)] });
+    late.letGo();
+    await page.locator("[data-toast]").filter({ hasText: PRESS_CHANGED["fog.publish"] }).waitFor();
+    await shots.take(page, "vision-np-5-draft-changed");
+    const both = page.getByRole("button", { name: "Reveal to players (2)", exact: true });
+    await both.waitFor();
+    assert.equal(tiles(), 0, "players were shown none of it");
+    await both.click();
+    await waitFor("the draft shown", () => (tiles() > 0 ? true : null));
+    await both.waitFor({ state: "detached" });
+    await page.getByRole("button", { name: "Select", exact: true }).click();
+  });
+
+  test("np-6. Show players to a map that another DM has moved them to and taken the fog off leaves the screens black, and the DM sees the map as it is before they end the blackout", async () => {
+    const { page } = late;
+    await ops.send({ t: "view.blackout", blackout: true });
+    await openSideTab(page, "Scenes");
+    await page.getByRole("button", { name: /^Cellar/ }).click();
+    const chip = page.locator('header[data-rvtt-topbar] [data-chip="blackout"]');
+    await chip.click();
+    const show = page.locator('[data-chip-menu="blackout"] [data-chip-item="showPlayers"]');
+    await show.filter({ hasText: "Show players Cellar" }).waitFor();
+    late.hold("room.setPlayerScene", true);
+    const from = playerSocket.received.length;
+    await show.click();
+    await late.waits();
+    await ops.send({ t: "room.setPlayerScene", sceneId: cellar });
+    await ops.send({ t: "scene.update", sceneId: cellar, patch: { fogEnabled: false } });
+    late.letGo();
+    await page.getByText(PRESS_CHANGED["room.setPlayerScene"], { exact: true }).first().waitFor();
+    await shots.take(page, "vision-np-6-reveal-too-late");
+    await page.waitForTimeout(300);
+    assert.deepEqual([dmSocket.state?.meta.playerSceneId, dmSocket.state?.meta.view.blackout, playerSocket.state?.meta.view.blackout], [cellar, true, true]);
+    assert.ok(!playerSocket.received.slice(from).some((frame) => frame.includes('"Cellar"')), "no frame of the player's holds the map");
+    await page.keyboard.press("Escape");
+    await chip.click();
+    await page.locator('[data-chip-menu="blackout"] [data-chip-item="endBlackout"]').click();
+    await waitFor("the player sees the Cellar", () => (playerSocket.state?.meta.view.blackout === false && playerSocket.state.scenes[cellar] ? true : null));
+    await page.close();
   });
 
   test("12. no page logged an error or a warning", () => {

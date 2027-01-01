@@ -6,8 +6,11 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import type { Scene } from "#shared/model.ts";
 import { uuidv7 } from "#shared/ids.ts";
+import { PRESS_CHANGED } from "#shared/presses.ts";
 import { askSceneDelete, ConsoleWatch, openPage, openSceneGroup, openSceneMenu, OpSocket, sceneGroup, sceneGroupFold, Shots, SocketWatch, startServer, movePlayersLine, waitFor, type Server } from "./harness.ts";
+import { HeldOps } from "./helpers/heldOps.ts";
 import { focusedName, outOfSight, panelIn, PAST, PHONE, sweep, SWEEP, twice, WIDE } from "./helpers/panelSweep.ts";
+import { removeTwice } from "./helpers/pressAgain.ts";
 import { SCENE_GROUP_NAMES } from "./helpers/sceneGroups.ts";
 
 /**
@@ -29,6 +32,9 @@ import { SCENE_GROUP_NAMES } from "./helpers/sceneGroups.ts";
  * - 6: the second tap of a double tap does nothing where a floor's page and
  *   the list of floors take each other's place, where a move to the bottom
  *   takes the height away, and where a question opens.
+ * - np-7 to np-9: another DM was first. A scene that got a floor is not
+ *   deleted, a move that changed nothing plays no sound, and a fight that
+ *   was ended and replaced goes on.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus one hundred and three, one
  * file after another. The other environment variables are the smoke run's
@@ -102,6 +108,8 @@ async function focusIs(want: string | RegExp, when: string): Promise<void> {
 
 describe("fe-scenes: the list of scenes and its pages", { timeout: 900_000 }, () => {
   before(async () => {
+    // np-8 gives a scene a sound of its own, which a server without the switch refuses.
+    process.env.ROOM_SOUND = "1";
     server = await startServer({ port: PORT, assetDir: path.join(work, "assets"), databaseUrl: DATABASE_URL });
     browser = await chromium.launch({ channel: "chrome", headless: process.env.E2E_HEADED !== "1" });
     context = await browser.newContext({ viewport: WIDE, reducedMotion: "reduce" });
@@ -487,5 +495,88 @@ describe("fe-scenes: the list of scenes and its pages", { timeout: 900_000 }, ()
       await focusIs(/^Add a map image/, "after Cancel");
       await ops.send({ t: "room.setPlayerScene", sceneId: run.keep });
     }
+  });
+
+  /** Dana's second page, whose press waits at its socket while another DM's op reaches the room. */
+  let late: HeldOps;
+  const says = (words: string) => late.page.locator("[data-toast]").filter({ hasText: words });
+
+  test("np-7. Delete scene as another DM adds a floor to it deletes nothing and says so, and the next question names both floors", async () => {
+    late = await HeldOps.open(context, `${server.origin}/r/${run.roomId}`, dmConsole);
+    const { page } = late;
+    await panelIn(page, "Scenes");
+    const [barn, loft] = [uuidv7(), uuidv7()];
+    await ops.send({ t: "scene.create", scene: { id: barn, name: "Barn", bounds: { w: 20, h: 14 } } });
+    const ask = await askSceneDelete(page, "Barn");
+    late.hold("scene.delete", true);
+    await ask.getByRole("button", { name: "Delete scene", exact: true }).click();
+    await late.waits();
+    await ops.send({ t: "scene.create", scene: { id: loft, name: "Barn", bounds: { w: 20, h: 14 } }, floor: { beside: barn, side: "above", besideName: "Threshing floor" } });
+    late.letGo();
+    await says(PRESS_CHANGED["scene.delete"]).waitFor();
+    await shots.take(page, "np-7-floor-added");
+    assert.ok(sceneAt(barn) && sceneAt(loft), "nothing was deleted");
+    await page.waitForTimeout(PAST);
+    const again = await askSceneDelete(page, "Barn");
+    await again.getByText("Delete Barn and its 2 floors?").waitFor();
+    await again.getByRole("button", { name: "Delete scene", exact: true }).click();
+    await waitFor("the Barn gone", () => (sceneAt(barn) === undefined && sceneAt(loft) === undefined ? true : null));
+  });
+
+  test("np-8. a scene's own sound goes out once the room took the move, and not after a move that was refused or that found the players there", async () => {
+    const { page } = late;
+    await ops.send({ t: "scene.update", sceneId: run.cave, patch: { sound: { music: null, loops: [] } } });
+    await ops.send({ t: "room.setPlayerScene", sceneId: run.keep });
+    const sounds = () => late.ops("sound.scene").map((op) => op.sceneId);
+    const moves = async () => {
+      await page.waitForTimeout(PAST);
+      await (await movePlayersLine(page, "Cave")).click();
+      await page.waitForTimeout(PAST);
+      await page.getByRole("button", { name: "Move anyway", exact: true }).click();
+    };
+    late.hold("room.setPlayerScene", true);
+    await moves();
+    await late.waits();
+    await ops.send({ t: "view.blackout", blackout: true });
+    late.letGo();
+    await says(PRESS_CHANGED["room.setPlayerScene"]).waitFor();
+    await shots.take(page, "np-8-move-too-late");
+    await ops.send({ t: "view.blackout", blackout: false });
+    assert.deepEqual([playersAt(), sounds()], [run.keep, []], "refused");
+
+    late.hold("room.setPlayerScene", true);
+    await moves();
+    await late.waits();
+    await ops.send({ t: "room.setPlayerScene", sceneId: run.cave });
+    late.letGo();
+    await page.waitForTimeout(500);
+    assert.deepEqual([playersAt(), sounds()], [run.cave, []], "the other DM's move was first");
+
+    await ops.send({ t: "room.setPlayerScene", sceneId: run.keep });
+    await moves();
+    await waitFor("the Cave's sound", () => (sounds().length > 0 ? true : null));
+    assert.deepEqual([playersAt(), sounds()], [run.cave, [run.cave]], "taken");
+  });
+
+  test("np-9. End the fight for one that another DM has ended and replaced leaves the new fight on and says so", async () => {
+    const { page } = late;
+    const fight = () => dmSocket.state?.encounter?.startSeq;
+    await ops.send({ t: "encounter.start", entries: [] });
+    const first = await waitFor("the fight", () => fight() ?? null);
+    const panel = await panelIn(page, "Initiative");
+    late.hold("encounter.end", true);
+    await removeTwice(panel, "End the fight");
+    await late.waits();
+    await ops.send({ t: "encounter.end" });
+    await ops.send({ t: "encounter.start", entries: [] });
+    const next = await waitFor("the next fight", () => (fight() !== undefined && fight() !== first ? fight() : null));
+    late.letGo();
+    await says(PRESS_CHANGED["encounter.end"]).waitFor();
+    await shots.take(page, "np-9-another-fight");
+    assert.equal(fight(), next);
+    await page.waitForTimeout(PAST);
+    await removeTwice(panel, "End the fight");
+    await waitFor("the fight over", () => (dmSocket.state?.encounter == null ? true : null));
+    await page.close();
   });
 });

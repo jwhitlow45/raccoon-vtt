@@ -6,8 +6,11 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
-import type { LogEntry } from "#shared/model.ts";
-import { ConsoleWatch, openSideTab, OpSocket, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import type { Calendar, LogEntry } from "#shared/model.ts";
+import { PRESS_CHANGED } from "#shared/presses.ts";
+import { ConsoleWatch, openSideTab, OpSocket, Shots, sideTabName, SocketWatch, startServer, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { HeldOps } from "./helpers/heldOps.ts";
+import { panelIn, sweep, SWEEP } from "./helpers/panelSweep.ts";
 import { playControl, undoSetup } from "./helpers/undoScope.ts";
 
 /**
@@ -40,6 +43,10 @@ import { playControl, undoSetup } from "./helpers/undoScope.ts";
  *   question said aloud, the running controls going with their clock, the
  *   DM's 1024 px row with a blackout and a long name, and Pat's chip coming
  *   back once its date is short.
+ * - np-1 to np-4: another DM was first. Stop the clock stops no other
+ *   clock, a calendar both changed shows both versions, at every size, a
+ *   date asks where its calendar changed, and what was typed for a clock
+ *   that was stopped is there to be copied.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus forty-two, one file after
  * another. The other environment variables are the smoke run's
@@ -740,6 +747,171 @@ describe("the room clock's Time panel", () => {
     await shots.take(pat, "cf-6-chip-back");
     await pat.setViewportSize(PHONE);
     await ops.send({ t: "room.update", name: run.roomName });
+  });
+
+  /** Dana's second page, whose Save or Stop waits at its socket while another DM's reaches the room. */
+  let late: HeldOps;
+  const months = (...names: string[]): Calendar => ({ kind: "months", months: names.map((name) => ({ name, days: 30 })) });
+  const TWO_YEARS = Array.from({ length: 24 }, (_, i) => `Long month ${i + 1}`);
+  /** What the late page's Save met: every version on screen, by its title. */
+  const versions = (dialog: Locator) => dialog.locator("figure").evaluateAll((all) => all.map((f) => (f.textContent ?? "").trim()));
+  const calendarOn = async (page: Page): Promise<Locator> => {
+    await (await panelIn(page, "Time")).getByRole("button", { name: "Calendar…", exact: true }).click();
+    return page.getByRole("dialog", { name: "Calendar", exact: true });
+  };
+
+  test("np-1. Stop the clock on a page that another DM's stop and start overtook stops nothing and says so, and one that meets the same stop says nothing", async () => {
+    await ops.send({ t: "clock.update", calendar: months("Frost", "Thaw") });
+    late = await HeldOps.open(dmContext, `${server.origin}/r/${run.roomId}`, dmConsole);
+    const panel = await panelIn(late.page, "Time");
+    const press = async () => removeTwice(panel, "Stop the clock");
+    late.hold("clock.stop", true);
+    await press();
+    await late.waits();
+    const id = uuidv7();
+    await ops.send({ t: "clock.stop" });
+    await ops.send({ t: "clock.start", id, at: 8 * HOUR, shown: true, calendar: months("Frost", "Thaw") });
+    late.letGo();
+    await late.page.locator("[data-toast]").filter({ hasText: PRESS_CHANGED["clock.stop"] }).waitFor();
+    await shots.take(late.page, "np-1-another-clock");
+    assert.equal(dmSocket.state?.clock?.id, id, "the new clock runs on");
+
+    late.hold("clock.stop", true);
+    await press();
+    await late.waits();
+    await ops.send({ t: "clock.stop" });
+    await ops.send({ t: "log.chat", text: "the clock is stopped" });
+    const toasts = await late.page.locator("[data-toast]").allTextContents();
+    late.letGo();
+    await panel.getByRole("button", { name: "Start the clock", exact: true }).waitFor();
+    await late.page.waitForTimeout(500);
+    assert.deepEqual((await late.page.locator("[data-toast]").allTextContents()).filter((t) => !toasts.includes(t)), [], "the same stop is no error");
+    await ops.send({ t: "clock.start", id: uuidv7(), at: 8 * HOUR, shown: true, calendar: months("Frost", "Thaw") });
+    await panel.getByRole("button", { name: "Stop the clock", exact: true }).waitFor();
+  });
+
+  test("np-2. two DMs save the calendar: the later one stays open with both versions at every size, and replaces the other only by Use yours", async () => {
+    const dialog = await calendarOn(late.page);
+    await dialog.getByRole("textbox", { name: "Month 1 name", exact: true }).fill("Rime");
+    late.hold("clock.update", true);
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    await late.waits();
+    assert.equal(await dialog.getByRole("textbox", { name: "Month 2 name", exact: true }).isDisabled(), true, "the fields hold still until the answer");
+    await late.page.getByText("Saving", { exact: true }).first().waitFor({ state: "attached" });
+    await shots.take(late.page, "np-2-saving");
+    await ops.send({ t: "clock.update", calendar: { ...months(...TWO_YEARS), week: ["Moonday", "Sunday"], era: "AF" } as Calendar });
+    late.letGo();
+    await dialog.getByText("The room's version changed too. The one you use replaces the other.", { exact: true }).waitFor();
+    assert.equal(dmSocket.state?.clock?.calendar.kind === "months" && dmSocket.state.clock.calendar.months.length, 24, "nothing of the other's was replaced");
+    const shown = await versions(dialog);
+    assert.match(shown[0]!, /^In the roomLong month 1, 30 days/);
+    assert.equal(shown[1], "YoursRime, 30 daysThaw, 30 days");
+    assert.equal(shown.length, 2);
+    await waitFor("the focus on the two versions", () => dialog.evaluate((el) => (el.querySelector('[role="group"][aria-label="Not saved"]') === el.ownerDocument.activeElement ? true : null)));
+    await pressSettled();
+    await removeTwice(dialog, "Discard yours");
+    await dialog.waitFor({ state: "detached" });
+
+    const lines: string[] = [];
+    for (const { width, height, scale, at } of SWEEP) {
+      await late.page.setViewportSize({ width, height });
+      await late.page.evaluate((s) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.uiScale", String(s)), scale);
+      // A layout that turns puts the panel in another place, so each size opens the dialog anew and meets the same change.
+      await late.load(`${server.origin}/r/${run.roomId}`);
+      const calendar = await calendarOn(late.page);
+      await calendar.getByRole("textbox", { name: "Month 1 name", exact: true }).fill("Rime");
+      await ops.send({ t: "clock.update", calendar: months(...TWO_YEARS.slice(0, 23), `Month at ${width} ${scale}`) });
+      await calendar.getByText("The calendar has changed where you changed it. Save shows both versions to choose from.", { exact: true }).waitFor();
+      // What changed stands in a strip across the whole dialog, as in every editor (components/Dialog.tsx).
+      lines.push(...(await sweep(calendar, scale, `${at} changed`)).filter((line) => !/: div\[status\] "The calendar has changed/.test(line)));
+      await calendar.getByRole("button", { name: "Save", exact: true }).click();
+      await calendar.getByRole("button", { name: "Use yours", exact: true }).waitFor();
+      lines.push(...(await sweep(calendar, scale, `${at} versions`)));
+      await shots.take(late.page, `np-2-versions-${at.replace("@", "-")}`);
+      // Two long calendars leave the buttons that choose between them in sight, where the screen has the room.
+      if (height > 800) for (const name of ["Use yours", "Discard yours"]) assert.ok(await wholeInReach(calendar.getByRole("button", { name, exact: true })), `${at}: ${name} is out of sight`);
+      await pressSettled();
+      await calendar.getByRole("button", { name: "Back to editing", exact: true }).click();
+      assert.equal(await calendar.getByRole("textbox", { name: "Month 1 name", exact: true }).inputValue(), "Rime");
+      await calendar.getByRole("button", { name: "Cancel", exact: true }).click();
+      await pressSettled();
+      await calendar.getByRole("button", { name: "Discard", exact: true }).click();
+      await calendar.waitFor({ state: "detached" });
+    }
+    assert.deepEqual(lines, []);
+    await late.page.evaluate(() => (globalThis as unknown as { localStorage: { removeItem(k: string): void } }).localStorage.removeItem("rvtt.uiScale"));
+    await late.page.setViewportSize(DESK);
+    await late.load(`${server.origin}/r/${run.roomId}`);
+
+    const last = await calendarOn(late.page);
+    await last.getByRole("textbox", { name: "Month 1 name", exact: true }).fill("Rime");
+    await ops.send({ t: "clock.update", calendar: months("Frost", "Bloom") });
+    await last.getByText(/^The calendar has changed where you changed it/).waitFor();
+    await last.getByRole("button", { name: "Save", exact: true }).click();
+    await last.getByRole("button", { name: "Use yours", exact: true }).waitFor();
+    await pressSettled();
+    await last.getByRole("button", { name: "Use yours", exact: true }).click();
+    await last.waitFor({ state: "detached" });
+    await waitFor("the calendar its DM chose", () => (dmSocket.state?.clock?.calendar.kind === "months" && dmSocket.state.clock.calendar.months[0]?.name === "Rime" ? true : null));
+  });
+
+  test("np-3. a date alone is saved in a running fight however far its rounds moved the clock, and asks where another DM changed the calendar under it", async () => {
+    await ops.send({ t: "clock.update", calendar: months("Frost", "Thaw") });
+    await ops.send({ t: "encounter.start", entries: [] });
+    const day = () => Math.floor((dmSocket.state?.clock?.t ?? 0) / DAY) + 1;
+    const typed = async (date: string) => {
+      const dialog = await calendarOn(late.page);
+      await dialog.getByLabel("Day", { exact: true }).fill(date);
+      return dialog;
+    };
+    const fight = await typed("12");
+    late.hold("clock.update", true);
+    await fight.getByRole("button", { name: "Save", exact: true }).click();
+    await late.waits();
+    await ops.send({ t: "clock.advance", by: HOUR });
+    late.letGo();
+    await fight.waitFor({ state: "detached" });
+    await waitFor("day 12", () => (day() === 12 ? true : null));
+    await ops.send({ t: "encounter.end" });
+
+    const date = await typed("20");
+    late.hold("clock.update", true);
+    await date.getByRole("button", { name: "Save", exact: true }).click();
+    await late.waits();
+    await ops.send({ t: "clock.update", calendar: months("Rime") });
+    late.letGo();
+    await date.getByText("The calendar changed after you typed this date, so it can be another day now.", { exact: true }).waitFor();
+    assert.equal(day(), 12);
+    assert.match((await versions(date)).join(), /^YoursFrost 20, /);
+    await shots.take(late.page, "np-3-date-asks");
+    await pressSettled();
+    await date.getByRole("button", { name: "Save yours", exact: true }).click();
+    await date.waitFor({ state: "detached" });
+    await waitFor("day 20", () => (day() === 20 ? true : null));
+    const claims = late.ops("clock.update").slice(-2).map((op) => op.claim);
+    assert.equal(claims[0], claims[1], "one date, sent twice");
+  });
+
+  test("np-4. a calendar typed for a clock that another DM stops is there to be copied, and waits in Unsaved writing once it is closed", async () => {
+    const dialog = await calendarOn(late.page);
+    await dialog.getByRole("textbox", { name: "Month 1 name", exact: true }).fill("Gale");
+    await ops.send({ t: "clock.stop" });
+    await ops.send({ t: "clock.start", id: uuidv7(), at: 0, shown: true, calendar: { kind: "days" } });
+    await dialog.getByText("What this belongs to is no longer in the room or no longer yours, so it cannot be saved.", { exact: true }).waitFor();
+    assert.deepEqual(await versions(dialog), ["YoursGale, 30 days"]);
+    await dialog.getByRole("button", { name: "Copy yours", exact: true }).waitFor();
+    assert.equal(await dialog.getByRole("button", { name: "Save", exact: true }).count(), 0);
+    await shots.take(late.page, "np-4-clock-gone");
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
+    await dialog.waitFor({ state: "detached" });
+    const toast = late.page.locator("[data-toast]").filter({ hasText: "Not saved: Calendar. Your version is still here." });
+    await toast.getByRole("button", { name: /^Show/ }).click();
+    const unsaved = late.page.getByRole("dialog", { name: "Unsaved writing", exact: true });
+    await unsaved.getByRole("heading", { name: "Calendar", exact: true }).waitFor();
+    await removeTwice(unsaved, "Discard yours");
+    await unsaved.waitFor({ state: "detached" });
+    assert.equal(dmSocket.state?.clock?.calendar.kind, "days", "the new clock has its own calendar");
+    await late.page.close();
   });
 
   test("ck-8. neither page logged an error", () => {
