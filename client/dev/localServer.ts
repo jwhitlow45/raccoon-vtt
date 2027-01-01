@@ -2,8 +2,9 @@ import type { HistoryMessage } from "#shared/undoContract.ts";
 import { isDiceOp, resolveDiceOp } from "#shared/dice/resolve.ts";
 import { serverDraw } from "#shared/dice/roll.ts";
 import { allKeys, diffProjection, hash128, heldOf, keysToProject, projectEntity, projectState } from "#shared/project.ts";
-import { canApply } from "#shared/permissions.ts";
+import { canApply, landingsMet } from "#shared/permissions.ts";
 import type { EntityKey } from "#shared/keys.ts";
+import { ALREADY_APPLIED } from "#shared/landings.ts";
 import type { LogEntry, RoomState, Viewer } from "#shared/model.ts";
 import { clientMessageSchema, clientOpSchema, isPreviewId, previewIdOf, type Change, type ClientMessage, type Op, type RefusalCode, type ServerMessage } from "#shared/protocol.ts";
 import { applyOp } from "#shared/reducer.ts";
@@ -78,7 +79,7 @@ export class LocalServer {
   batch(ops: { n: number; op: unknown }[]): ServerMessage[] {
     const out: ServerMessage[] = [];
     const acks: number[] = [];
-    const rejects: { n: number; code: RefusalCode; message: string }[] = [];
+    const rejects: { n: number; code: RefusalCode; message: string; ids?: string[] }[] = [];
     const stamped: { n: number; at: string }[] = [];
     const touched: EntityKey[] = [];
     let global = false;
@@ -128,6 +129,12 @@ export class LocalServer {
       const result = applyOp(this.state, next, this.viewer, { seq: this.seq + 1, at: new Date().toISOString() });
       if (!result.ok) {
         rejects.push({ n, code: result.code, message: result.message });
+        continue;
+      }
+      // A group save whose roll had landed where it lands now, as the room actor refuses it.
+      const met = landingsMet(this.state, this.viewer, next, result.log);
+      if (met.length > 0) {
+        rejects.push({ n, code: "invalid", message: ALREADY_APPLIED, ids: met });
         continue;
       }
       this.seq++;

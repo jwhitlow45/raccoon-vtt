@@ -18,6 +18,7 @@ import {
 import { historyCommandSchema, historyMessageSchema, opAcknowledgmentSchema, restoreHistoryFieldsSchema } from "./undoContract.ts";
 import { saveOutcomePageSchema, saveOutcomeTransitionSchema, savePageAskFieldsSchema, savePageCloseFieldsSchema, saveRechargeSpendSchema } from "./saveOutcomeContract.ts";
 import { LIMITS, MARKED_SHARE_MOST, MOST_SIGHT_HOLDERS, SOUND_LIMITS, VIDEO_LIMITS, serializedBytes, videoGeometryProblem } from "./limits.ts";
+import { MAX_LOG } from "./logRings.ts";
 import { FADES, LEVEL_MAX, LEVEL_MIN, REPEATS, SOUND_USES, type QueueEdit } from "./sound.ts";
 import { ATTACH_KINDS } from "./rules/attach.ts";
 import { EDIT_PARTS, sendsWhatItExpects, type EditOpName, type EditPart } from "./editParts.ts";
@@ -151,6 +152,9 @@ export const CONVERTED_EFFECT_ID = /^auto-unconscious:[0-9a-f]{64}$/;
 const effectId = z.union([id, z.string().regex(CONVERTED_EFFECT_ID)]);
 /** A log entry's id, `"<seq>:<index>"` (shared/reducer/tx.ts). */
 const logId = z.string().regex(/^\d{1,18}:\d{1,6}$/);
+/** HP lines by id: the landings of a roll that a press says its sender was told of (docs/design/design-v1-one-roll-once.md 1.4), as many as a live log can hold shared lines and DM lines. */
+const landedIds = z.array(logId).max(MAX_LOG + LIMITS.dmLogLines);
+const LANDED_NEEDS_ROLL = { message: "landings go with the roll they are of" };
 const shortText = line(MAX_NAME);
 const longText = z.string().max(MAX_CHAT).regex(MULTI_LINE, "control characters are not allowed").refine(whole, wholeText);
 const color = z.string().regex(/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/);
@@ -2614,8 +2618,14 @@ const stateClientOps = [
    * (docs/design/design-v1-damage-source.md 3.2), which the reducer reads for
    * the HP line's source as far as the sender may read it. Damage and
    * healing only: Temporary HP and Set cite nothing.
+   *
+   * `landed` holds the landings of that roll the sender was told of, from
+   * change format 79 (docs/design/design-v1-one-roll-once.md 1.4), empty on a
+   * first press. The room refuses the change where their own copy of the log
+   * holds one on this creature that is not among them
+   * (permissions.ts landsOnce). Checked where ops arrive, never on replay.
    */
-  op("actor.hp", { target: actorTarget, change: hpChange, roll: logId.optional() }),
+  op("actor.hp", { target: actorTarget, change: hpChange, roll: logId.optional(), landed: landedIds.optional() }).refine((o) => o.landed === undefined || o.roll !== undefined, LANDED_NEEDS_ROLL),
   /**
    * Damage to several creatures in one step, such as everyone a Fireball
    * caught, each with its own amount: full on a failed save, half on a
@@ -2681,7 +2691,10 @@ const stateClientOps = [
      * one from the others.
      */
     roll: logId.optional(),
+    /** The landings of that roll the sender was told of, as in `actor.hp`, judged by the lines the outcome writes (permissions.ts landingsMet). */
+    landed: landedIds.optional(),
   })
+    .refine((o) => o.landed === undefined || o.roll !== undefined, LANDED_NEEDS_ROLL)
     .refine((o) => serializedBytes(o) <= LIMITS.outcomeOpBytes, { message: OUTCOME_TOO_BIG })
     .refine((o) => [o.cast, o.trap, o.fall].filter((settled) => settled !== undefined).length <= 1, { message: "an outcome settles one thing" })
     // A trap's springing that everyone passed with nothing to take settles with no creature (docs/design/design-v1-traps.md 4.4), and so
@@ -4115,15 +4128,18 @@ export const FORGET_ASK = "Players' remembered map here will be forgotten. Go ah
 
 /**
  * The most ids one refusal names (`ids`): the most new-id fields an op
- * carries, a build's stamps or lights at their cap.
+ * carries, a build's stamps or lights at their cap, and a landing for each
+ * creature of a group save.
  */
-export const MAX_REFUSED_IDS = Math.max(LIMITS.stampsPerOp, LIMITS.lightsPerOp, MAX_PC_ROLLS + LIMITS.resourcesPerCharacter);
+export const MAX_REFUSED_IDS = Math.max(LIMITS.stampsPerOp, LIMITS.lightsPerOp, MAX_PC_ROLLS + LIMITS.resourcesPerCharacter, LIMITS.outcomeTargets);
 
 /**
  * One of this client's ops the server refused, with its words, which only
- * that client's device is sent. `ids` names the version 7 ids of new
- * things the room refused it for (server/rooms/newIdPaths.ts), sent only
- * to a socket that asked with `sealIds`.
+ * that client's device is sent. `ids` names what the room refused it for:
+ * the version 7 ids of new things (server/rooms/newIdPaths.ts), or for a
+ * group save whose roll had landed already, one HP line for each creature
+ * it met (permissions.ts landingsMet). Sent only to a socket that asked with
+ * `sealIds`.
  */
 const rejectSchema = z.strictObject({ n: z.number().int().min(1), code: z.enum(refusalCodes), message: z.string().max(200), ids: z.array(id).min(1).max(MAX_REFUSED_IDS).optional() });
 

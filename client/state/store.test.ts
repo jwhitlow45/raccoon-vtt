@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { RoomState, Viewer } from "#shared/model.ts";
+import { ALREADY_APPLIED } from "#shared/landings.ts";
 import { BLOCK_SAVES_TOO_FAST, checkLimits, LIMITS } from "#shared/limits.ts";
 import { LEDGE_IN_THE_WAY_BACK, WALL_IN_THE_WAY_BACK } from "#shared/permissions.ts";
 import { projectState } from "#shared/project.ts";
@@ -835,6 +836,33 @@ describe("reconnect", () => {
     s.room.dispatch(move("g1", 2, 2), { onAnswer: (_answer, refusal) => (taken = refusal) });
     s.deliver();
     assert.equal(taken, undefined, "a taken op has no reason");
+  });
+
+  test("a group save whose roll had landed hears the lines it met, live and kept for the next snapshot, and a refusal that names none says none", () => {
+    const s = setup(room({ tokens: { g1: token("g1"), g2: token("g2") } }));
+    s.connect();
+    s.room.dispatch({ t: "dice.roll", tag: "breath", to: "all", rolls: [{ formula: "1d8" }] } as ClientOp);
+    s.deliver();
+    const log = () => s.state().confirmed!.log;
+    const roll = log().find((l) => l.data?.type === "dice")!.id;
+    s.room.dispatch({ ...damage("g1", 1), roll, landed: [] } as ClientOp);
+    s.deliver();
+    const hit = log().find((l) => l.data?.type === "hp")!;
+    assert.equal(hit.data?.type === "hp" && hit.data.batch !== undefined, true);
+    const refusals: (OpRefusal | undefined)[] = [];
+    const press = (op: object) => s.room.dispatch(op as ClientOp, { quiet: true, onAnswer: (_answer, refusal) => refusals.push(refusal) })!;
+    const save = { t: "actor.outcome", plan: "plan-1", roll, landed: [], targets: ["g1", "g2"].map((id) => ({ target: { tokenId: id }, amount: 1 })) };
+    press(save);
+    s.deliver();
+    press({ ...damage("g1", 1), roll, landed: [] });
+    s.deliver();
+    assert.deepEqual(refusals.map((r) => [r?.message, r?.ids]), [[ALREADY_APPLIED, [hit.id]], [ALREADY_APPLIED, undefined]]);
+    assert.equal(log().filter((l) => l.data?.type === "hp").length, 1, "neither landed");
+    const n = press({ ...save, plan: "plan-2" });
+    s.room.suspend();
+    s.room.keepRefusals([{ n, code: "invalid", message: ALREADY_APPLIED, ids: [hit.id] }]);
+    s.room.applySnapshot({ ...s.server.hello({ resumeFrom: s.room.prepareHello().resumeFrom, sceneId: "s1" }), watermark: n });
+    assert.deepEqual(refusals[2]?.ids, [hit.id]);
   });
 
   test("a taken op that wrote a sync record without at hears the at the server wrote, and no other op does (docs/design/design-v1-resync.md 3.4)", () => {

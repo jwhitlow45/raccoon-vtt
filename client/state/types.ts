@@ -220,8 +220,11 @@ export type OnAnswer = (answer: OpAnswer, refusal?: OpRefusal, unknown?: Unknown
  * Why the server refused an op, told with a `refused` answer, for a sender
  * that shows the reason itself, such as a dialog over the room where a toast
  * would be out of sight. `text` is the toast's own wording (store.ts refusalText).
+ * `ids` are those the room refused it for, such as the HP lines a group
+ * save's roll had landed by (shared/permissions.ts landingsMet), where it
+ * named any: a refusal from a receipt names none.
  */
-export type OpRefusal = { code: RefusalCode; message: string; text: string };
+export type OpRefusal = { code: RefusalCode; message: string; text: string; ids?: readonly string[] };
 
 export type PendingOp = {
   n: number;

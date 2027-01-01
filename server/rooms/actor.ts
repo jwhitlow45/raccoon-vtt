@@ -1,5 +1,6 @@
 import type { FastifyBaseLogger } from "fastify";
 import { keys, parseKey, readEntity, type EntityKey } from "#shared/keys.ts";
+import { ALREADY_APPLIED } from "#shared/landings.ts";
 import { ID_TIME_REFUSED, idTime, isSealedShape, sealedId, type IdKey } from "#shared/ids.ts";
 import { lineNumber, MAX_LOG_LINES } from "#shared/logRings.ts";
 import { MAX_OP_AGE_MS } from "#shared/pendingOps.ts";
@@ -9,7 +10,7 @@ import { serverDraw, type Draw } from "#shared/dice/roll.ts";
 import { DM_CHARACTERS_OP_VERSION, DM_CHARACTERS_SNAPSHOT_VERSION, NUMBERING_SNAPSHOT_VERSION, OP_VERSION, PARTY_OP_VERSION, PLAYER_LIMITS_SNAPSHOT_VERSION, withTodaysSrdIds } from "#shared/migrate.ts";
 import { sightPiecesCheck } from "#shared/visionLimits.ts";
 import type { FallRecord, HandoutPage, LogEntry, MapVideo, RoomState, Token, Viewer } from "#shared/model.ts";
-import { canApply, doorReachPassed, touchLanding, MOVE_PLAYERS_FIRST_BACK, type PermissionDeps } from "#shared/permissions.ts";
+import { canApply, doorReachPassed, landingsMet, touchLanding, MOVE_PLAYERS_FIRST_BACK, type PermissionDeps } from "#shared/permissions.ts";
 import { placedToken } from "#shared/players.ts";
 import { carriedGroup, holderOf, linkHolds, onHolder } from "#shared/rules/attach.ts";
 import { footprintGround } from "#shared/rules/heights.ts";
@@ -2939,6 +2940,17 @@ export class RoomActor {
         judge = (before, result) => this.#walkShows(before, result);
       }
     }
+    // A player's press that says what its roll did is judged by what they were sent, so the open batch goes out first
+    // (docs/design/design-v1-one-roll-once.md 1.4). Else a hit that hides again before it reaches them could refuse it, and a
+    // close for such a hit alone would itself show it. Marked while it closes, as a throw from the close is not the press's.
+    // The batch closes as of just before the press, whose number is then the one it takes where no batch was open: a later
+    // one, past the moment its line is dated by, would say that something was.
+    if (viewer.role === "player" && op.t === "actor.hp" && op.landed !== undefined) {
+      const { now, number } = this.#now();
+      cmd.requeued = true;
+      this.#commitNow({ now, number: number - 1 });
+      cmd.requeued = false;
+    }
     const deps = this.#permissionDeps(viewer, facts);
     let decision = canApply(op, viewer, this.#staged.state, deps);
     // The touch rule (docs/design/design-v1-map-discovery.md 6, MD-R9-1): a player's walk the real build stops lands at its last
@@ -3524,6 +3536,9 @@ export class RoomActor {
     const springing = measured !== result ? growthBound(measured.state, result.state, [...new Set([...measured.touched, ...result.touched])]) : null;
     // A walk after its steps is judged on its prepared result, before anything is installed (W).
     if (judge && !judge(this.#staged.state, result)) return UNSEEN;
+    // So is a group save whose roll had landed where it lands now (docs/design/design-v1-one-roll-once.md 1.4).
+    const met = landingsMet(this.#staged.state, viewer, op, result.log);
+    if (met.length > 0) return { ok: false, code: "invalid", message: ALREADY_APPLIED, ids: met };
     // From the install on, the steps a walk ran first stay with it.
     this.#walkMark = null;
     const batch = this.#ensureBatch();
@@ -4237,7 +4252,8 @@ export class RoomActor {
     this.#commitNow();
   }
 
-  #commitNow(): void {
+  /** Closes the open batch, at its own close moment (#closeMoment) unless it closes ahead of its tick, at `closing`. */
+  #commitNow(closing?: Moment): void {
     const batch = this.#batch;
     if (!batch) return;
     this.#batch = null;
@@ -4247,7 +4263,7 @@ export class RoomActor {
     // The close's moment: the batch's tick, or the clock when it reads earlier, as a clock set back does, never how late
     // the timer or the queue came to it. Read before the steps below, whose work a number must not carry, and the moment
     // their server ops are dated by.
-    const close = this.#closeMoment(batch);
+    const close = closing ?? this.#closeMoment(batch);
     batch.closeAt = close.now;
     const outer = this.#moment;
     this.#moment = close;

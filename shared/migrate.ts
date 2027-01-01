@@ -1726,9 +1726,11 @@ export const opMigrations: MigrationStep[] = [
     apply: (op) => op,
   },
   {
-    // One roll lands once (ONE_ROLL_OP_VERSION, docs/design/design-v1-one-roll-once.md): from this version an HP line
-    // keeps the roll it came from (keepsRoll). No stored op changes shape, so the step is the identity. The snapshot
-    // format stays: an older build copies a player's HP line field by field, so it gives none of them the new mark.
+    // One roll lands once (ONE_ROLL_OP_VERSION, docs/design/design-v1-one-roll-once.md): `actor.hp` and `actor.outcome`
+    // may name the landings of a roll their sender was told of, and an outcome its roll, which an older schema refuses.
+    // No stored op changes shape, so the step is the identity. What a sender was told of is checked where ops arrive,
+    // never on replay. From this version an HP line keeps the roll it came from (keepsRoll). The snapshot format stays:
+    // an older build copies a player's HP line field by field, so it gives none of them the new mark.
     // Deploy: back up the database just before. Rollback needs the backup for any room with changes at this version after
     // its last snapshot, which an older build refuses.
     from: 78,

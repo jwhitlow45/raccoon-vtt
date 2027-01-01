@@ -1,11 +1,12 @@
 import { EDIT_GONE, messageToEdit } from "./chatEdits.ts";
 import { chunkKey, doorChunk, holderChunkKey, keys, parseKey, wallMidpoint } from "./keys.ts";
 import { imageAssetId, imageModelId } from "./imageRef.ts";
+import { ALREADY_APPLIED, creatureSeen, newLandings, ROLL_TOO_OLD, rollBatch } from "./landings.ts";
 import { checkPassed, ownLines } from "./logRings.ts";
-import type { Actor, AreaTemplate, BuildChunk, CastAsk, Character, Drawing, DurationAnchor, Effect, FallRecord, FloorLink, ImageRef, InitEntry, JournalAccess, MapVideo, PromptKey, RollRequest, RollTarget, RoomSettings, RoomState, Scene, ShownEnds, Token, Viewer } from "./model.ts";
+import type { Actor, AreaTemplate, BuildChunk, CastAsk, Character, Drawing, DurationAnchor, Effect, FallRecord, FloorLink, ImageRef, InitEntry, JournalAccess, LogEntry, MapVideo, PromptKey, RollRequest, RollTarget, RoomSettings, RoomState, Scene, ShownEnds, Token, Viewer } from "./model.ts";
 import { EXPECT_PARTS, MAX_ROUTE_REACH, syncStampFits, type ActorTarget, type CharacterExpect, type DoorRef, type EntryInput, type ExpectPart, type Op, type OpOf, type RefusalCode, type TokenInput, type TokenPatch } from "./protocol.ts";
 import { editFits, revealFits, savesEdit } from "./edits.ts";
-import { creaturePlayers, gridOfToken, hash128, heldFreeDoor, holdsCharacter, inSightOfNonOwners, ownsCharacter, ownsEntry, ownsToken, projectEntity, projectLogEntry, shownFreeWall, stableStringify, type ProjectOpts, type ProjectedEncounter } from "./project.ts";
+import { creaturePlayers, gridOfToken, hash128, heldFreeDoor, holdsCharacter, inSightOfNonOwners, ownsCharacter, ownsEntry, ownsToken, projectEntity, projectLogEntry, rollView, shownFreeWall, stableStringify, type ProjectOpts, type ProjectedEncounter } from "./project.ts";
 import { CHARACTER_CHANGED, EDIT_CHANGED, HIDDEN_ROW_REFUSED, LIMITS, REVEAL_CHANGED, stillFitsVideo } from "./limits.ts";
 import { referencedVideoIds, restoreAddedAssets } from "./referencedAssets.ts";
 import { handoutPages } from "./handouts.ts";
@@ -320,6 +321,8 @@ function decide(op: Op, actor: Viewer, state: RoomState, deps: PermissionDeps, s
     const answers = answersCheck(state, actor, op, op.t !== "actor.effect.remove" || check.effect(op.target, op.effectId) !== undefined);
     if (!answers.ok) return answers;
   }
+  const once = landsOnce(state, actor, op);
+  if (!once.ok) return once;
   if (deps.roomSound === false && namesSoundFile(op, state)) return refuse("invalid", SOUND_OFF);
   if (op.t === "actor.outcome" && op.recharge !== undefined) {
     const recharge = canApply({ t: "actor.use", ...op.recharge }, actor, state, deps);
@@ -3861,4 +3864,42 @@ function placeTokenCheck(c: Check, input: Extract<Op, { t: "token.create" }>["to
   if (placed) return refuse("forbidden", "that character is on the map already");
   if (!tokenImagesUsable(c, input)) return GONE;
   return OK;
+}
+
+/**
+ * One roll lands once on a creature (docs/design/design-v1-one-roll-once.md
+ * 1.4): a press that says which landings of its roll its sender was told of
+ * is refused where their own copy of the room holds another one on the
+ * creature it names, or no longer holds the roll. By its target and before
+ * it is worked out, for a DM and a player alike, so a life underneath or a
+ * character two tokens share, which the sender may not see, never decides
+ * the answer. A group save is judged by the lines it writes (landingsMet),
+ * and here only its roll's age.
+ */
+function landsOnce(state: RoomState, actor: Viewer, op: Op): Decision {
+  if ((op.t !== "actor.hp" && op.t !== "actor.outcome") || op.landed === undefined || op.roll === undefined) return OK;
+  const view = rollView(state, actor, op.roll, op.t === "actor.hp" ? [op.target] : []);
+  const batch = rollBatch(view.log, op.roll);
+  if (batch === null) return refuse("invalid", ROLL_TOO_OLD);
+  if (op.t === "actor.outcome") return OK;
+  const pressed = creatureSeen(view.tokens, op.target);
+  return newLandings(view, batch, op.landed).some(({ creature }) => creature === pressed) ? refuse("invalid", ALREADY_APPLIED) : OK;
+}
+
+/**
+ * The landings a group save's outcome met that its sender was not told of,
+ * the newest one for each creature, by id. `lines` are those the outcome
+ * wrote: a creature counts where one of them keeps its roll, so a save
+ * passed for nothing meets none, and a hit that defenses take to 0 does. The
+ * landings are those of the room as it was before (`state`), since a large
+ * save can push the roll and an earlier hit out of a full log. Any at all
+ * refuses the whole outcome, before it counts.
+ */
+export function landingsMet(state: RoomState, actor: Viewer, op: Op, lines: readonly LogEntry[]): string[] {
+  if (op.t !== "actor.outcome" || op.landed === undefined || op.roll === undefined) return [];
+  const view = rollView(state, actor, op.roll, []);
+  const batch = rollBatch(view.log, op.roll);
+  if (batch === null) return [];
+  const hit = new Set(lines.flatMap(({ data, copyOf }) => (data?.type === "hp" && data.batch === batch && copyOf === undefined ? [creatureSeen(view.tokens, data)] : [])));
+  return [...new Map(newLandings(view, batch, op.landed).flatMap(({ id, creature }) => (hit.has(creature) ? [[creature, id] as const] : []))).values()];
 }

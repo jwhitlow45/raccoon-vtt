@@ -712,6 +712,11 @@ export function refusalText(code: RefusalCode, message: string): string {
   }
 }
 
+/** A refusal as its op's sender hears it. */
+function refusalOf(r: Reject): OpRefusal {
+  return { code: r.code, message: r.message, text: refusalText(r.code, r.message), ...(r.ids ? { ids: r.ids } : {}) };
+}
+
 /**
  * The toast that answers an undo or redo (design 7.7). Undo always says
  * what it took back, because the last change may be one the person forgot,
@@ -2037,7 +2042,7 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
       // as an answer that came settles its op before the snapshot settles the rest with none.
       tell(refusedNow, () => "refused", (p) => {
         const r = reasons.get(p.n)!;
-        return { code: r.code, message: r.message, text: refusalText(r.code, r.message) };
+        return refusalOf(r);
       });
       tell(lost, () => "unknown", undefined, "snapshot");
       fresh.told();
@@ -2166,7 +2171,7 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
       }
       const lastEv = { n: (s.lastEv?.n ?? 0) + 1, ownCorrectionSeqs: matched.map((id) => Number(id.split(":")[0])) };
       commit({ confirmed, seq: msg.seq, pending, refused, trapped, toasts, ephemeralFloors, projectedSceneId, forgetAsk, lastEv, ...(serverOffset === s.serverOffset ? {} : { serverOffset }) });
-      const refusedNow = new Map(rejects.map((r) => [r.n, { code: r.code, message: r.message, text: refusalText(r.code, r.message) }]));
+      const refusedNow = new Map(rejects.map((r) => [r.n, refusalOf(r)]));
       tell(
         s.pending.filter((p) => settled.has(p.n) && !retried.has(p.n)),
         (p) => (refusedNow.has(p.n) ? "refused" : "taken"),

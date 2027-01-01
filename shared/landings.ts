@@ -41,6 +41,30 @@ export function landings(view: LandingsView, batch: string): Landing[] {
   return linesOfRoll(view.log, batch).hits.flatMap(({ id, data }) => (data?.type === "hp" && !takenBack.has(id) ? [{ id, creature: creatureSeen(view.tokens, data) }] : []));
 }
 
+/** The landings of a roll that a press did not say its sender was told of. */
+export function newLandings(view: LandingsView, batch: string, landed: readonly string[]): Landing[] {
+  const told = new Set(landed);
+  return landings(view, batch).filter(({ id }) => !told.has(id));
+}
+
+/**
+ * The roll whose first line a press names, by its `batch`, or null where it
+ * is too old to check: the line is not in the viewer's live log, they read
+ * no die on it, or it says itself that it is a later part of its roll. The
+ * first part, and with it a hit made between the parts, can have left the
+ * log then. Only a DM and the roller are told `part`, so the copy is asked
+ * and never the stored line, which could tell a player of a first part that
+ * a hidden creature rolled.
+ */
+export function rollBatch(log: readonly LogEntry[], lineId: string): string | null {
+  const data = log.find((line) => line.id === lineId)?.data;
+  return data?.type === "dice" && data.rolls.length > 0 && (data.part ?? 0) === 0 ? (data.batch ?? null) : null;
+}
+
+/** The refusal of a press whose roll already landed on a creature it names, and one of a roll too old to check. A page knows a refusal by its words. */
+export const ALREADY_APPLIED = "This roll was already applied there, so nothing changed.";
+export const ROLL_TOO_OLD = "That roll is too old to check, so nothing changed. Type the amount to apply it.";
+
 type RollLines = { dice: LogEntry[]; hits: LogEntry[] };
 const NO_LINES: RollLines = { dice: [], hits: [] };
 type LogRolls = { rolls: ReadonlyMap<string, RollLines>; takenBack: ReadonlySet<string> };

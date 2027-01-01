@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { keys } from "./keys.ts";
-import { creatureSeen, hitsOfRolls, landings, linesOfRoll } from "./landings.ts";
+import { creatureSeen, hitsOfRolls, landings, linesOfRoll, rollBatch } from "./landings.ts";
 import type { LogEntry, RoomState, Viewer } from "./model.ts";
 import { diceOf as of, joined, LATE, oneRollTable } from "./oneRollTestutil.ts";
 import { dependents, projectArchivedLog, projectState, type ProjectedState } from "./project.ts";
@@ -195,6 +195,15 @@ describe("where a roll has landed, as its viewer holds it", () => {
     t.set("thistle", { nameHidden: false });
     assert.deepEqual(at(P1), ["character:thistle-c"]);
     assert.equal(creatureSeen(view(t.state, P1).tokens, { tokenId: "thistle2" }), "character:thistle-c");
+  });
+});
+
+describe("the roll a press names", () => {
+  test("by its first line, as the log that is asked holds it, with a die on it", () => {
+    const line = (id: string, over: object): LogEntry => ({ id, at: "2026-10-12T20:00:00.000Z", kind: "event", data: { type: "dice", by: "dm1", to: "all", batch: "B000000000000001", rolls: [{ formula: "1d8", faces: [4], total: 4 }], ...over } }) as LogEntry;
+    const log = [line("1:0", {}), line("2:0", { part: 0 }), line("3:0", { part: 1 }), line("4:0", { rolls: [] }), line("5:0", { batch: undefined }), { id: "6:0", at: "2026-10-12T20:00:00.000Z", kind: "chat", from: "dm1", text: "hi" } as LogEntry];
+    const batch = "B000000000000001";
+    assert.deepEqual(["1:0", "2:0", "3:0", "4:0", "5:0", "6:0", "7:0"].map((id) => rollBatch(log, id)), [batch, batch, null, null, null, null, null]);
   });
 });
 
