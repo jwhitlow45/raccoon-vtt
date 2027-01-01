@@ -141,9 +141,9 @@ export function viewFollow(tx: Tx, op: OpOf<"view.follow">): void {
 /**
  * The refusal of a blackout change that names a scene the players are not
  * on (`whilePlayersOn`): another DM moved them, the move before it was
- * refused, or the scene was deleted, which moves them too. The DM menu
- * says it as "Not shown: the players are on another scene now. The
- * blackout stays on."
+ * refused, or the scene was deleted, which moves them too. Only a page from
+ * before change format 79 hears it, since later ones show the players a
+ * scene in one op (`lift`).
  */
 export const PLAYERS_ELSEWHERE = "the players are on another scene now";
 

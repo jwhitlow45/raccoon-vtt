@@ -2354,11 +2354,13 @@ const stateClientOps = [
     blackout: z.boolean(),
     /**
      * The scene the players must be on for the change to apply, or it is
-     * refused (PLAYERS_ELSEWHERE, shared/reducer/room.ts). The DM menu's
-     * Show players <scene> sends the move, then the lift naming that scene,
-     * so a refused move, a deleted scene or another DM's move in between
-     * leaves the blackout on and no player sees the old scene lit
-     * (QOL plan 3, D-261106-172). Absent applies as before.
+     * refused (PLAYERS_ELSEWHERE, shared/reducer/room.ts). Pages from before
+     * change format 79 send it: their Show players <scene> is the move, then
+     * the lift naming that scene, so a refused move, a deleted scene or
+     * another DM's move in between leaves the blackout on and no player sees
+     * the old scene lit (QOL plan 3, D-261106-172). Later pages lift with
+     * the move (`lift` above), so the field can go once the room takes no
+     * page and replays no op from before 79. Absent applies as before.
      */
     whilePlayersOn: id.optional(),
   }),
