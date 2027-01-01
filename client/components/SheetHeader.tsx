@@ -2,6 +2,7 @@ import { useCallback, useId, useRef, type ButtonHTMLAttributes, type CSSProperti
 import { measureWords } from "../canvas/measureText.ts";
 import { VISUALLY_HIDDEN } from "../lib/a11y.ts";
 import { ASKS } from "../lib/doubleTap.ts";
+import { ownMovesRef } from "../lib/ownMoves.ts";
 import { GRAB_ATTR, GRAB_STYLE, type SheetControls } from "../lib/sheetSwipe.ts";
 import { theme } from "../lib/theme.ts";
 import { Icon, type IconName } from "./Icon.tsx";
@@ -530,6 +531,7 @@ export function PaneHeader(props: {
   const reach: CSSProperties | null = props.grab && !sticky ? { position: "relative", marginTop: -PANE_FRAME_TOP, paddingTop: PANE_FRAME_TOP + lift, minHeight: 48 + PANE_FRAME_TOP + lift } : null;
   return (
     <div
+      ref={handle ? ownMovesRef : undefined}
       {...(sticky ? { [STICKY_HEADER_ATTR]: "" } : {})}
       {...grab.attrs}
       onPointerDown={handle?.onPointerDown}

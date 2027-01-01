@@ -25,6 +25,10 @@ test("a finger's moves are prevented, which a passive listener could not do, its
   Object.defineProperty(onButton, "target", { value: { closest: (selector: string) => (selector.split(", ").includes("button") ? {} : null) } });
   map.dispatchEvent(onButton);
   assert.equal(onButton.defaultPrevented, false, "a trembling finger on a button over it still taps");
+  const onGrip = new Event("touchmove", { cancelable: true });
+  Object.defineProperty(onGrip, "target", { value: { closest: () => ({ style: { touchAction: "none" } }) } });
+  map.dispatchEvent(onGrip);
+  assert.equal(onGrip.defaultPrevented, true, "a button that is the grip itself");
   stop();
   assert.equal(prevented("touchmove"), false);
 });

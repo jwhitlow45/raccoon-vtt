@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { Loading } from "../../components/Loading.tsx";
+import { ownMoves } from "../../lib/ownMoves.ts";
 import { theme } from "../../lib/theme.ts";
 import { useReloadHold } from "../../state/reloadHold.ts";
 import { useAssets } from "../../state/view.ts";
@@ -186,7 +187,11 @@ export function CropEditor(props: {
       setCrop((c) => zoomCrop(image, c, aspect, c.zoom * Math.exp(-e.deltaY * 0.002), focus));
     };
     el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
+    const disown = ownMoves(el);
+    return () => {
+      disown();
+      el.removeEventListener("wheel", onWheel);
+    };
   }, [image, aspect]);
 
   const onUp = (e: ReactPointerEvent<HTMLDivElement>) => {

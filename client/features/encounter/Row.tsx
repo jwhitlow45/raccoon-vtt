@@ -17,6 +17,7 @@ import { Act, ActionRow, ChooseOne, FillIn, Go, Line, Open, Remove, Together, Tu
 import { LOOKS } from "../../components/kinds/look.ts";
 import { SIGNS, signHang } from "../../components/kinds/signs.ts";
 import { useDelayed } from "../../components/Loading.tsx";
+import { ownMovesRef } from "../../lib/ownMoves.ts";
 import { otherFloorName } from "../floors/words.ts";
 import { GAPS, KIND_SIZES } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
@@ -584,6 +585,7 @@ function rowAnswer(entry: InitEntry): ReactionTarget {
 function DragHandle(props: { handle: NonNullable<RowDrag["handle"]>; dragging: boolean; name: string }) {
   return (
     <span
+      ref={ownMovesRef}
       data-drag-slot=""
       role="button"
       aria-label={`Drag to reorder ${props.name} within its tie`}
