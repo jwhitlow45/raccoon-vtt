@@ -1860,7 +1860,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       await waitFor("Thorn, immune to Fire, hurt by the Cold alone", () => (hpOf(qe.thorn) === full - cold ? true : null));
 
       const before = diceLines(dmSocket).length;
-      for (const [text, words] of [["1d20+5 to hit, 2d6+3 slashing", "Two rolls. Roll the d20 first."], ["1d6 goblins, 1d4 wolves", "Roll these one at a time."], ["2d6 fire + 1d8 cld", "Did you mean cold?"], ["4d6 keep 3", "Keep: 4d6kh3. Drop: 4d6dl1."], ["2d6 fire + dX cold", "Not understood: + dX cold"]] as const) {
+      for (const [text, words] of [["1d20+5 to hit, 2d6+3 slashing", "Two rolls. Roll the d20 first."], ["1d6 goblins, 1d4 wolves", "Roll these one at a time."], ["2d6 fire + 1d8 cld", "Did you mean cold?"], ["4d6 keep 3", "Keep: 4d6kh3. Drop: 4d6dl1."], ["10d6 / 2", "Roll it whole, then enter half."], ["2d6 fire + dX cold", "Not understood: + dX cold"]] as const) {
         await field(page).fill(text);
         await field(page).press("Enter");
         await note.getByRole("alert").waitFor();

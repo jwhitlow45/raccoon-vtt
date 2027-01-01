@@ -806,9 +806,16 @@ function rollSlip(typed: string, read: TypedRolls): string | undefined {
   return undefined;
 }
 
+/** Dice and what is added to them, with their damage type, divided: "10d6 / 2", "(2d6+3)/2 fire". "1d8 / 2 goblins" and "2d6 1/2 cover" are names. */
+const DIVIDED = new RegExp(`\\d*d(?:\\d+|%)(?:[kd][hl]\\d*)?(?:\\s*[+\\-\\u2212]\\s*(?:\\d*d)?\\d+)*\\s*\\)?(?:\\s+(?:${TYPES})\\b)?(?:\\s+(?:damage|dmg)\\b)?\\s*\\)?\\s*([/\\u00f7]\\s*(\\d+))(?=\\s*(?:$|[),.;]|(?:${TYPES}|damage|dmg)\\b))`, "i");
+const HALVED = { ok: false, error: "Roll it whole, then enter half." } as const;
+
 /** What typedRolls reads, before it looks for slips. */
 function rollsAsTyped(typed: string): TypedRolls {
   const masked = maskedText(typed);
+  // As words after the dice it would be a name, and the dice would count whole.
+  const divided = DIVIDED.exec(masked.text);
+  if (divided) return divided[2] === "2" ? HALVED : unread(divided[1]!);
   const read = rollsAsRead(masked.noted(masked.text), masked.shown);
   return rollsCorrected(masked, read) ?? read;
 }

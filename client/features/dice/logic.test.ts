@@ -455,6 +455,15 @@ describe("the field", () => {
     for (const text of ["1d20 > goblin AC", "1d20 >.<"]) assert.deepEqual(sentFor(text), { formula: "1d20", label: text.slice(5), sources: [] });
   });
 
+  test("divided dice roll nothing, and a half says how it is taken", () => {
+    for (const text of ["10d6 / 2", "10d6/2", "10d6 \u00f7 2", "10d6 fire / 2", "10d6 / 2 fire damage", "8d6 fire damage /2", "(2d6+3)/2", "Fireball 8d6 / 2", "2d6 slashing + 3d6 fire / 2", "4d6kh3 / 2"]) {
+      assert.deepEqual(typedRolls(text), { ok: false, error: "Roll it whole, then enter half." }, text);
+      assert.deepEqual(readingOf(text), typedRolls(text), text);
+    }
+    assert.deepEqual(typedRolls("10d6 / 4"), { ok: false, error: "Not understood: / 4" });
+    for (const [text, label] of [["1d8 / 2 goblins", "/ 2 goblins"], ["2d6 1/2 cover", "1/2 cover"], ['2d6 "cut / 2"', '"cut / 2"']] as const) assert.deepEqual(sentFor(text), { formula: text.slice(0, 3), label, sources: [] }, text);
+  });
+
   test("a d20 and damage in one text are told to be two rolls, and rolls in a list to go one at a time", () => {
     for (const text of [
       "1d20+5 to hit, 2d6+3 slashing",
