@@ -2,10 +2,9 @@ import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEve
 import { Icon } from "../../components/Icon.tsx";
 import { wear } from "../../components/kinds/look.ts";
 import { SIGNS } from "../../components/kinds/signs.ts";
-import { Popover, usePopover, type Rect } from "../../components/Popover.tsx";
+import { Popover, usePopover } from "../../components/Popover.tsx";
 import { addsWords, useTooltip } from "../../components/Tooltip.tsx";
 import { useLayoutSize } from "../device/layout.ts";
-import { uiScale } from "../device/settings.ts";
 import { theme } from "../../lib/theme.ts";
 import { useKeyHint } from "../../state/shortcuts.ts";
 import { FLOOR_NAME_MAX_PX } from "./bar.ts";
@@ -26,11 +25,6 @@ import { FLOORS_GROUP, floorButtonLabel, floorTip } from "./words.ts";
  * into the Menu panel (pages/topBarFit.ts viewFold, panels/MenuPanel.tsx).
  */
 
-
-function viewportBound(): Rect {
-  const scale = uiScale();
-  return { left: 0, top: 0, right: window.innerWidth / scale, bottom: window.innerHeight / scale };
-}
 
 /** This device's two keys (`[` and `]` by default) where it has a keyboard, the tooltip "Show another floor ([ and ])", and the `aria-keyshortcuts`. */
 export function useFloorKeys(): { keys: { below: string; above: string } | null; tip: string; aria: string | undefined } {
@@ -61,7 +55,7 @@ function FloorPopover(props: { name: string; form: "name" | "icon"; arrow?: bool
   return (
     <>
       <FloorFace name={props.name} form={props.form} arrow={props.arrow} onClick={onClick} anchor={anchor} />
-      <Popover handle={handle} side="below" bound={viewportBound} title={FLOORS_GROUP}>
+      <Popover handle={handle} side="below" title={FLOORS_GROUP}>
         <FloorsMenuBody onDone={() => handle.close("pick")} />
       </Popover>
     </>

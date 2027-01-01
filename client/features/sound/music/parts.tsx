@@ -1,10 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { Open } from "../../../components/kinds/index.ts";
 import { Menu, type MenuAct, type MenuPickBy } from "../../../components/Menu.tsx";
-import { Popover, usePopover, type Rect } from "../../../components/Popover.tsx";
+import { Popover, usePopover } from "../../../components/Popover.tsx";
 import { VISUALLY_HIDDEN } from "../../../lib/a11y.ts";
 import { theme } from "../../../lib/theme.ts";
-import { uiScale } from "../../device/settings.ts";
 import { FADES, type Fade, type SoundId } from "#shared/sound.ts";
 import { dragAt, makeRoom, pastSlop } from "./dragOrder.ts";
 import { CROSSFADE, crossfadeName, FADE_WORDS, HANDLE_HELP, moreName, SORT_TRACKS, SORT_WORDS, sortName, type Sort } from "./words.ts";
@@ -14,12 +13,6 @@ import { CROSSFADE, crossfadeName, FADE_WORDS, HANDLE_HELP, moreName, SORT_TRACK
  * (docs/design/design-v1-music-player.md 4 and 5, docs/design/design-v1-sound-layout.md 4): a list's heading with its count and button, the More and
  * choice menus, and a row's drag handle with the drag itself.
  */
-
-/** A menu keeps inside the window, which the interface size zooms. */
-export function viewportBound(): Rect {
-  const scale = uiScale();
-  return { left: 0, top: 0, right: window.innerWidth / scale, bottom: window.innerHeight / scale };
-}
 
 /** An element's width in the interface's own px, kept as it resizes, for the layouts that turn on the room a part has. 0 until measured. */
 export function useWidth<T extends HTMLElement>(): [(el: T | null) => void, number] {
@@ -54,7 +47,7 @@ export function MoreMenu(props: { name: string; items: readonly MenuAct[]; onPic
       >
         {moreName(props.name)}
       </Open>
-      <Popover handle={menu} side="below" flip bound={viewportBound}>
+      <Popover handle={menu} side="below" flip>
         <div style={{ maxWidth: theme.layout.listCap }}>
           <Menu label={moreName(props.name)} sections={[{ key: "more", items: props.items }]} onPick={props.onPick} />
         </div>
@@ -71,7 +64,7 @@ function ChoiceMenu<T extends string | number>(props: { label: string; menuLabel
       <Open {...menu.anchorProps} {...{ [`data-music-${props.mark}`]: "" }} open={menu.open}>
         {props.label}
       </Open>
-      <Popover handle={menu} side="below" flip bound={viewportBound}>
+      <Popover handle={menu} side="below" flip>
         <Menu
           label={props.menuLabel}
           sections={[{ key: "choices", items: props.choices.map((c) => ({ id: String(c.value), title: c.title, kind: "radio" as const, checked: c.value === props.value })) }]}

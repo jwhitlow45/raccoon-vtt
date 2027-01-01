@@ -16,7 +16,6 @@ import { useRoomScope } from "../../state/scope.ts";
 import { useAssets, useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { DiscardFoot } from "../clock/DiscardFoot.tsx";
 import { useDiscard } from "../clock/useDiscard.ts";
-import { viewportBound } from "../sound/music/parts.tsx";
 import { openMadeScene } from "./arrival.ts";
 import { DUPLICATE_DEFAULTS, duplicateOp, fogHint, type DuplicateInclude } from "./duplicate.ts";
 import { SCENES_FULL } from "./floorSource.ts";
@@ -82,7 +81,7 @@ export function SceneMenuButton(props: { scene: Scene; viewing: boolean; scenes:
       <Open {...popover.anchorProps} {...(viewing ? { search: "scenes.delete" } : null)} open={popover.open} sign="dots">
         {more}
       </Open>
-      <Popover handle={popover} side="below" flip bound={viewportBound}>
+      <Popover handle={popover} side="below" flip>
         <Menu label={more} sections={headerSections(items)} onPick={pick} />
       </Popover>
       {step === "duplicate" ? <DuplicateDialog scene={scene} opener={popover.anchor} onClose={close} /> : null}

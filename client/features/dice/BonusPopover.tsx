@@ -10,7 +10,6 @@ import { BONUS_WORDS, d20Text, parseBonus, TYPE_BONUS } from "../rolls/card.ts";
 import { useOption, useOptionStore, withBonus } from "./optionState.ts";
 import type { TypedBonus } from "./options.ts";
 import type { RollModeOverride } from "./rollMode.ts";
-import { rollModeBound } from "./RollModeMenu.tsx";
 
 /** One roll's bonus where this viewer knows none: what was typed for it, and the popover on its button that asks. */
 export type BonusAsk = {
@@ -120,7 +119,7 @@ const MODE_TITLES: Record<RollModeOverride, string> = { adv: ", Advantage", dis:
 export function BonusPopover(props: { ask: BonusAsk; name: string; blocked: string | null; still(): boolean; onRoll(bonus: number, override: RollModeOverride | undefined): void }) {
   const { ask, name } = props;
   return (
-    <Popover handle={ask.handle} side="below" flip bound={rollModeBound} minHeight={LEAST} title={`${name}${ask.override ? MODE_TITLES[ask.override] : ""}`}>
+    <Popover handle={ask.handle} side="below" flip minHeight={LEAST} title={`${name}${ask.override ? MODE_TITLES[ask.override] : ""}`}>
       <BonusForm {...props} />
     </Popover>
   );

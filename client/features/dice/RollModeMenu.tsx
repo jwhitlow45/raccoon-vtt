@@ -2,7 +2,6 @@ import { useLayoutEffect, type ReactNode } from "react";
 import { Menu, type MenuPickBy } from "../../components/Menu.tsx";
 import { Popover, type PopoverHandle } from "../../components/Popover.tsx";
 import { theme } from "../../lib/theme.ts";
-import { uiScale } from "../device/settings.ts";
 import { rollModeItems, type RollModeCapability, type RollModePick } from "./rollMode.ts";
 
 const TITLE = { fontSize: theme.font.small, fontWeight: theme.weight.bold, lineHeight: theme.leading.tight, color: theme.color.textMuted } as const;
@@ -25,15 +24,10 @@ export function RollModeMenu({ handle, name, title, capability, dm, onPick }: Ro
   if (rollModeItems(capability, dm).length === 0) return null;
   // It opens below a roll near the screen's top where it fits there and not above.
   return (
-    <Popover handle={handle} side="above" flip bound={rollModeBound}>
+    <Popover handle={handle} side="above" flip>
       <RollModeMenuBody name={name} title={title} capability={capability} dm={dm} onPick={onPick} />
     </Popover>
   );
-}
-
-/** The whole screen, in the chrome's own px, which a roll's menu keeps inside (FL-17). */
-export function rollModeBound() {
-  return { left: 0, top: 0, right: window.innerWidth / uiScale(), bottom: window.innerHeight / uiScale() };
 }
 
 /**

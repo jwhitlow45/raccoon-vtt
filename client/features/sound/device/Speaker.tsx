@@ -1,12 +1,11 @@
 import { useEffect, useLayoutEffect, type RefObject } from "react";
 import { Icon } from "../../../components/Icon.tsx";
 import { wear } from "../../../components/kinds/look.ts";
-import { Popover, usePopover, type Rect } from "../../../components/Popover.tsx";
+import { Popover, usePopover } from "../../../components/Popover.tsx";
 import { addsWords, useTooltip } from "../../../components/Tooltip.tsx";
 import { theme } from "../../../lib/theme.ts";
 import { useKeyHint, withKey } from "../../../state/shortcuts.ts";
 import { useRoomView } from "../../../state/view.ts";
-import { uiScale } from "../../device/settings.ts";
 import { SheetDialog } from "../../tokens/SheetDialog.tsx";
 import { useDeviceVolume, useServerRoomSoundState, useSoundHere } from "../engine/store.ts";
 import { POPOVER_BODY_PX } from "../mini/NowChip.tsx";
@@ -26,11 +25,6 @@ import { DeviceSound, volumeIcon } from "./DeviceSound.tsx";
 /** The level as the menus' Volume row notes it, "80%" or "Muted", while the speaker is off the bar. */
 export function useVolumeNote(): string {
   return volumeNote(useDeviceVolume());
-}
-
-function viewportBound(): Rect {
-  const scale = uiScale();
-  return { left: 0, top: 0, right: window.innerWidth / scale, bottom: window.innerHeight / scale };
 }
 
 /**
@@ -90,7 +84,7 @@ export function Speaker(props: { popover: boolean; dialogOpen: boolean; onOpen?(
       </button>
       {tip.tip}
       {props.popover ? (
-        <Popover handle={pop} side="below" flip bound={viewportBound} title={VOLUME} contentKey={shape}>
+        <Popover handle={pop} side="below" flip title={VOLUME} contentKey={shape}>
           <div style={{ width: POPOVER_BODY_PX, maxWidth: "100%", minWidth: 0 }}>
             <DeviceSound line />
           </div>

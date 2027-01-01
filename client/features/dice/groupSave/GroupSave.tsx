@@ -41,7 +41,6 @@ import { useDicePanel, useRollPresses, type PanelRoll } from "../useDicePanel.ts
 import { useDiceView } from "../useDiceView.ts";
 import { useApplyEnv } from "../apply.ts";
 import { namedBeside, pressApply, sendOutcome } from "./landings.ts";
-import { viewportBound } from "../../sound/music/parts.tsx";
 import { SrdLoadFailed } from "../../monsters/SrdLoadFailed.tsx";
 import { useReceipt, type ReceiptState } from "../useReceipt.ts";
 import { useRollBlocked } from "../useRollOption.ts";
@@ -1197,7 +1196,7 @@ function RowWays(props: { row: RowBase; state: RowState; onPick(way: Way): void 
       <Open {...popover.anchorProps} open={popover.open} sign="dots">
         {label}
       </Open>
-      <Popover handle={popover} side="below" flip bound={viewportBound}>
+      <Popover handle={popover} side="below" flip>
         <Menu
           label={label}
           sections={[{ key: "ways", items: row.ways.map((way) => ({ id: way, title: way === "server" ? serverWords(row, state) : WAY_WORDS[way], checked: state.way === way })) }]}

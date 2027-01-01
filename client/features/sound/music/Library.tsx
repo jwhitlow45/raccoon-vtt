@@ -21,7 +21,7 @@ import { StorageLine } from "../panel/StorageLine.tsx";
 import { lengthText, NO_MUSIC, pauseName, playlistDetail, playName } from "../panel/words.ts";
 import { queueLists, type QueueLists } from "./dragOrder.ts";
 import { draftOf, MAKER_OPENER, makerSlot, newDraft, openMaker, soundViewSlot, useSoundView } from "./open.ts";
-import { MoreMenu, SortMenu, useWidth, viewportBound } from "./parts.tsx";
+import { MoreMenu, SortMenu, useWidth } from "./parts.tsx";
 import { Tile, TILE } from "./tile.ts";
 import {
   ADD_TO_PLAYLIST,
@@ -434,7 +434,7 @@ function TrackMore(props: { sound: Sound; items: readonly MenuAct[]; playlists: 
           else props.onPick(id);
         }}
       />
-      <Popover handle={lists} side="below" flip bound={viewportBound}>
+      <Popover handle={lists} side="below" flip>
         <div style={{ maxWidth: theme.layout.listCap }}>
           <Menu label={ADD_TO_PLAYLIST} sections={[{ key: "playlists", items: playlistChoices(props.playlists, props.sound.id) }]} onPick={(id) => props.onAddTo(id === NEW_WITH_ID ? null : id)} />
         </div>

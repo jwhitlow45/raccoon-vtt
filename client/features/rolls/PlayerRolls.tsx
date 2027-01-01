@@ -15,7 +15,6 @@ import { Popover, usePopover } from "../../components/Popover.tsx";
 import { useOpenedCardGuard } from "../../components/openedCard.ts";
 import { rises } from "../../components/rowsInPlace.ts";
 import { MarkedText, ProficiencyLabel, spokenProficiency, spokenText } from "../../components/ProficiencyMark.tsx";
-import type { Rect } from "../../components/popoverPlace.ts";
 import { popoverSlot } from "../../components/popoverRules.ts";
 import { SheetGrabber, useGrabberRoom } from "../../components/SheetGrabber.tsx";
 import { dockSummaryButton, RETURN_RANK, sheetFocusSlot, useAlertsSummary, useSheetReturnFocus } from "../../components/sheetFocus.ts";
@@ -51,7 +50,7 @@ import { editsPcStats } from "../tokens/access.ts";
 import { usePutBarAside } from "../tokens/hpDraft.ts";
 import { useAnnounceTurn } from "../encounter/alerts.ts";
 import { chromeZoom, screenHeight, smallUi, useLayoutSize } from "../device/layout.ts";
-import { uiScale, useUiScale } from "../device/settings.ts";
+import { useUiScale } from "../device/settings.ts";
 import { useAskCardStands } from "./askCard.ts";
 import { openingScroll, type CardSpan } from "./cardScroll.ts";
 import { useHeldPlace } from "./heldPlace.ts";
@@ -1530,7 +1529,7 @@ function AskChange(props: {
         ) : null}
       </Acts>
       {props.offers.ask ? (
-        <Popover handle={menu} side="above" bound={viewportBound}>
+        <Popover handle={menu} side="above">
           <Menu
             label={`Ask the DM to change ${props.name}'s answer`}
             sections={[{ key: "asks", items: items.map((i) => ({ id: i.id, title: i.label, kind: "action" as const })) }]}
@@ -1543,12 +1542,6 @@ function AskChange(props: {
       ) : null}
     </div>
   );
-}
-
-/** The screen, in the chrome's own px, as the popover base measures. */
-function viewportBound(): Rect {
-  const scale = uiScale();
-  return { left: 0, top: 0, right: window.innerWidth / scale, bottom: window.innerHeight / scale };
 }
 
 /**

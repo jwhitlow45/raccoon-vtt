@@ -6,11 +6,10 @@ import { ActionRow, ChooseOne, Main, Open, Together } from "../../components/kin
 import { useDelayed } from "../../components/Loading.tsx";
 import { menuAction } from "../../components/menuKeys.ts";
 import { Help, SectionLabel } from "../../components/Panel.tsx";
-import { Popover, usePopover, type PopoverSide, type Rect } from "../../components/Popover.tsx";
+import { Popover, usePopover, type PopoverSide } from "../../components/Popover.tsx";
 import { Row, RowChevron } from "../../components/Row.tsx";
 import { useSwapGuard } from "../../components/swapGuard.ts";
 import { useLayoutSize } from "../device/layout.ts";
-import { uiScale } from "../device/settings.ts";
 import { Portrait } from "../encounter/parts.tsx";
 import { SheetDialog } from "../tokens/SheetDialog.tsx";
 import { displayName } from "../../lib/scene.ts";
@@ -61,7 +60,7 @@ function AttachPopover(props: { token: Token; onOpen?(open: boolean): void }) {
       >
         Attach
       </Open>
-      <Popover handle={handle} side={side} bound={viewportBound} title={`Attach ${displayName(props.token, labels)}`}>
+      <Popover handle={handle} side={side} title={`Attach ${displayName(props.token, labels)}`}>
         <AttachList token={props.token} capped onDone={() => handle.close("pick")} />
       </Popover>
     </>
@@ -84,11 +83,6 @@ function AttachSheet(props: { token: Token }) {
       ) : null}
     </>
   );
-}
-
-function viewportBound(): Rect {
-  const scale = uiScale();
-  return { left: 0, top: 0, right: window.innerWidth / scale, bottom: window.innerHeight / scale };
 }
 
 const ROW_ATTR = "data-attach-row";

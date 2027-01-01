@@ -11,7 +11,7 @@ import { creatureRolls, type DiceView } from "./creature.ts";
 import { creatureKey } from "./options.ts";
 import { rowTag, useOption } from "./optionState.ts";
 import { presetFor } from "./presets.ts";
-import { RollModeMenuBody, rollModeBound } from "./RollModeMenu.tsx";
+import { RollModeMenuBody } from "./RollModeMenu.tsx";
 import { hasRollModeMenu, rollModeItems, type RollModeOverride } from "./rollMode.ts";
 import { NEEDS_CONNECTION } from "./send.ts";
 import type { ThrowHost, ThrowOrigin } from "./throw/store.ts";
@@ -400,7 +400,7 @@ export function useAbilityMenu(options: UseAbilityMenuOptions): AbilityMenuBindi
         <span hidden id={descriptionId}>
           {boxDescription(ability)}
         </span>
-        <Popover handle={handle} side="above" flip bound={rollModeBound} stepBack={(reason) => ctl.stepBack(reason)} contentKey={abilityContent(loaded, view)}>
+        <Popover handle={handle} side="above" flip stepBack={(reason) => ctl.stepBack(reason)} contentKey={abilityContent(loaded, view)}>
           {shown?.capability ? (
             <RollModeMenuBody name={shown.title} title={shown.title} capability={shown.capability} dm={dm} onPick={(pick, by) => pick !== "bonus" && ctl.pickChoice(pick, by)} />
           ) : (

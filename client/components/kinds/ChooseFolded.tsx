@@ -1,4 +1,3 @@
-import { uiScale } from "../../features/device/settings.ts";
 import type { EffectName } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import { Icon } from "../Icon.tsx";
@@ -32,7 +31,7 @@ export function ChooseFolded<V extends string>(props: { label: string; value: V 
         <Words>{props.short ? (picked?.sign ?? "?") : (picked?.label ?? "Choose")}</Words>
         <Icon name={list.open ? SIGNS.opened : SIGNS.opens} size="sm" />
       </button>
-      <Popover handle={list} side="above" flip bound={screen}>
+      <Popover handle={list} side="above" flip>
         <Menu
           label={props.label}
           sections={[{ key: "choices", items: choices.map((c) => ({ id: c.value, title: c.label, label: name(c), kind: "radio" as const, checked: c === picked, ...(c === picked && c.effect ? { style: ringOf(c.effect) } : null) })) }]}
@@ -50,10 +49,4 @@ export function ChooseFolded<V extends string>(props: { label: string; value: V 
 function ringOf(effect: EffectName) {
   const { backgroundColor, borderColor, boxShadow, color } = EFFECT_LOOKS[effect].chosen;
   return { background: backgroundColor, border: `${theme.line.border}px solid ${borderColor}`, boxShadow, color };
-}
-
-/** The screen in the chrome's own px, as the popover measures. */
-function screen() {
-  const scale = uiScale();
-  return { left: 0, top: 0, right: window.innerWidth / scale, bottom: window.innerHeight / scale };
 }

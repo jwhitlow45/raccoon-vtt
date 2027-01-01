@@ -1,8 +1,7 @@
 import { useId, type CSSProperties, type ReactNode } from "react";
 import { termMeaning, termWords, type TermId } from "../features/help/terms.ts";
-import { uiScale } from "../features/device/settings.ts";
 import { theme } from "../lib/theme.ts";
-import { Popover, usePopover, type PopoverHandle, type Rect } from "./Popover.tsx";
+import { Popover, usePopover, type PopoverHandle } from "./Popover.tsx";
 
 /** What the press needs above and below one line of the words' own text for the 44 px touch size, in `lh` as SheetLink.tsx's is. */
 const REACH = `calc((${theme.touch}px - 1lh) / 2)`;
@@ -18,11 +17,6 @@ export const TERM_PLACE = { side: "below", flip: true, keepClear: true, gap: GAP
 
 /** The widest a meaning's lines run, so it stands as a small card beside its word. */
 const MEANING_WIDTH = 240;
-
-function screenBound(): Rect {
-  const scale = uiScale();
-  return { left: 0, top: 0, right: window.innerWidth / scale, bottom: window.innerHeight / scale };
-}
 
 export type TermProps = {
   term: TermId;
@@ -102,7 +96,7 @@ export function useTerm(props: TermProps): { button: ReactNode; popover: ReactNo
 export function TermPopover(props: { handle: PopoverHandle; term: TermId; full: string }) {
   const meaningId = useId();
   return (
-    <Popover handle={props.handle} {...TERM_PLACE} bound={screenBound} label={props.full} describedBy={meaningId}>
+    <Popover handle={props.handle} {...TERM_PLACE} label={props.full} describedBy={meaningId}>
       <div style={{ ...POPOVER_TEXT, display: "grid", gap: theme.space(1), maxWidth: MEANING_WIDTH }}>
         <strong style={{ fontSize: theme.font.input, lineHeight: theme.leading.tight }}>{props.full}</strong>
         <span id={meaningId}>{termMeaning(props.term)}</span>

@@ -7,10 +7,9 @@ import { ReconnectBanner } from "../components/ConnectionStatus.tsx";
 import { Icon, type IconName } from "../components/Icon.tsx";
 import { wear } from "../components/kinds/look.ts";
 import { SIGNS } from "../components/kinds/signs.ts";
-import { Popover, usePopover, type Rect } from "../components/Popover.tsx";
+import { Popover, usePopover } from "../components/Popover.tsx";
 import { addsWords, useTooltip } from "../components/Tooltip.tsx";
 import { useLayoutSize } from "../features/device/layout.ts";
-import { uiScale } from "../features/device/settings.ts";
 import { usePreview } from "../features/dm/previewContext.ts";
 import { useFindMine } from "../features/find/useFindMine.ts";
 import { badgeText } from "../features/log/unread.ts";
@@ -490,7 +489,7 @@ function ViewPopover(props: { choice: ViewChoiceState; onOpen?(open: boolean): v
   return (
     <>
       <ViewIconButton choice={props.choice} words={props.words} onClick={onClick} anchor={anchor} />
-      <Popover handle={handle} side="below" bound={viewportBound} title={VIEW_GROUP}>
+      <Popover handle={handle} side="below" title={VIEW_GROUP}>
         <ViewMenuBody choice={props.choice} steadyTurns />
       </Popover>
       {open ? null : <ViewVoice />}
@@ -519,11 +518,6 @@ function ViewSheet(props: { choice: ViewChoiceState }) {
       )}
     </>
   );
-}
-
-function viewportBound(): Rect {
-  const scale = uiScale();
-  return { left: 0, top: 0, right: window.innerWidth / scale, bottom: window.innerHeight / scale };
 }
 
 /**

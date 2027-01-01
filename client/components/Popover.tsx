@@ -267,9 +267,10 @@ export type PopoverProps = {
   /**
    * The rectangle it keeps inside, in the chrome's own px, or a function
    * that measures it, read as it opens, at each render of its consumer and
-   * whenever its anchor moves or the window resizes.
+   * whenever its anchor moves or the window resizes. Without one it is
+   * the whole window, as a roll's menu takes it (FL-17).
    */
-  bound: Rect | (() => Rect);
+  bound?: Rect | (() => Rect);
   /** A taller rectangle it may grow into where the bound leaves less than `minHeight`. */
   rise?: Rect | (() => Rect) | null;
   /**
@@ -319,6 +320,12 @@ export type PopoverProps = {
  */
 export function inPopoverBox(el: Element | null): boolean {
   return el?.closest("[data-rvtt-popover]") != null;
+}
+
+/** The whole window in the chrome's own px, which the interface size zooms. */
+function wholeWindow(): Rect {
+  const scale = uiScale();
+  return { left: 0, top: 0, right: window.innerWidth / scale, bottom: window.innerHeight / scale };
 }
 
 /** Drawn while its handle is open. A row of actions in it stands over the page, also where its anchor stands in one (kinds/stand.ts). */
@@ -403,7 +410,7 @@ function OpenPopover(props: PopoverProps) {
       const scale = uiScale();
       // With the on-screen keyboard open it opens in what shows above it, placed again on the visual viewport's resize below.
       const visible = visibleSpan(readKeyboardView(), scale);
-      const next: PlaceFrame = { anchor: chromeRect(a, scale), bound: clipToVisible(resolve(p.bound), visible), rise: p.rise ? clipToVisible(resolve(p.rise), visible) : null };
+      const next: PlaceFrame = { anchor: chromeRect(a, scale), bound: clipToVisible(resolve(p.bound ?? wholeWindow), visible), rise: p.rise ? clipToVisible(resolve(p.rise), visible) : null };
       const gap = typeof p.gap === "function" ? p.gap(next.anchor) : (p.gap ?? theme.layout.popover.gap);
       if (!force && !needsPlace(frame.current, next)) return;
       frame.current = next;

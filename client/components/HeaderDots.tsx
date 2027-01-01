@@ -1,5 +1,4 @@
 import { useLayoutEffect, type CSSProperties, type ReactElement, type RefObject } from "react";
-import { uiScale } from "../features/device/settings.ts";
 import { subpageKey, type PanelHeader } from "../features/panels.ts";
 import { KIND_SIZES } from "../lib/kindLooks.ts";
 import { theme } from "../lib/theme.ts";
@@ -35,12 +34,6 @@ export function headerSections(items: readonly HeaderMenuItem[]): MenuSection[] 
   return [...(acts.length > 0 ? [{ key: "acts", items: acts }] : []), ...(removes.length > 0 ? [{ key: "removes", separator: acts.length > 0, items: removes }] : [])];
 }
 
-/** The whole screen, in the chrome's own px. */
-function screenBound() {
-  const scale = uiScale();
-  return { left: 0, top: 0, right: window.innerWidth / scale, bottom: window.innerHeight / scale };
-}
-
 /**
  * The dots of a panel's page, for the header around it (SheetHeader
  * `dots`), or null for a page with no menu. Each page has its own: one that
@@ -67,7 +60,7 @@ function HeaderDots(props: { menu: HeaderMenu; last?: boolean }) {
           {menu.label}
         </Open>
       </span>
-      <Popover handle={popover} side="below" flip bound={screenBound}>
+      <Popover handle={popover} side="below" flip>
         <Menu label={menu.label} sections={headerSections(menu.items)} onPick={(id, by) => menu.onPick(id, by, popover.anchor)} />
       </Popover>
     </>

@@ -5,7 +5,6 @@ import { Menu, type MenuAct } from "../../components/Menu.tsx";
 import { Popover, usePopover } from "../../components/Popover.tsx";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions } from "../../state/view.ts";
-import { rollModeBound } from "../dice/RollModeMenu.tsx";
 import { partMark } from "../modules/gate.ts";
 import { reasonText } from "../resources/logic.ts";
 import { useRowStatus } from "../resources/rowStatus.tsx";
@@ -63,7 +62,7 @@ export function SlotsMenu(props: { character: Character }) {
       <Open {...menu.anchorProps} open={menu.open} menu="menu" aria-label={choices.name}>
         {choices.text}
       </Open>
-      <Popover handle={menu} side="below" flip bound={rollModeBound}>
+      <Popover handle={menu} side="below" flip>
         <Menu label="Use a spell slot" sections={[{ key: "slots", items }]} skipDisabledOnOpen={items.some((item) => !item.disabled)} onPick={pick} />
         {status ? (
           <p role="status" style={{ margin: `${theme.space(1)}px ${theme.space(3)}px`, maxWidth: 240, fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.dangerText }}>

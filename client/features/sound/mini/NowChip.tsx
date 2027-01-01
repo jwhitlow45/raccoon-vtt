@@ -5,7 +5,7 @@ import { Icon } from "../../../components/Icon.tsx";
 import { LoadBoundary } from "../../../components/LoadBoundary.tsx";
 import { LoadFailed } from "../../../components/LoadFailed.tsx";
 import { Loading } from "../../../components/Loading.tsx";
-import { Popover, usePopover, type Rect } from "../../../components/Popover.tsx";
+import { Popover, usePopover } from "../../../components/Popover.tsx";
 import { useTooltip } from "../../../components/Tooltip.tsx";
 import { retryableLazy } from "../../../lib/retryableLazy.ts";
 import { theme } from "../../../lib/theme.ts";
@@ -15,7 +15,6 @@ import { scopeSlot, useRoomScope, useScoped } from "../../../state/scope.ts";
 import type { RoomView } from "../../../state/types.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../../state/view.ts";
 import type { MusicRun, Playing } from "#shared/sound.ts";
-import { uiScale } from "../../device/settings.ts";
 import { SOUND_PANEL } from "../../panels.ts";
 import { SheetDialog } from "../../tokens/SheetDialog.tsx";
 import { serverSound, useServerRoomSoundState, type ServerSound } from "../engine/store.ts";
@@ -162,11 +161,6 @@ function useOpenSound(): () => void {
   }, [scope, ui, panelFocus]);
 }
 
-function viewportBound(): Rect {
-  const scale = uiScale();
-  return { left: 0, top: 0, right: window.innerWidth / scale, bottom: window.innerHeight / scale };
-}
-
 /**
  * The chip (5.2): in full, Pause or Play, then the track's name with a
  * caret, each in a box of its own, since one acts and the other opens.
@@ -245,7 +239,7 @@ export function NowChip(props: {
   /** Music that is paused reads quieter than what plays. */
   const quiet = shows.t === "music" && shows.paused ? { color: theme.color.textMuted } : null;
   const popover = props.popover ? (
-    <Popover handle={pop} side="below" flip bound={viewportBound} title={PLAYER_TITLE} contentKey={`${drawnBody}:${shows.t}:${loops}`}>
+    <Popover handle={pop} side="below" flip title={PLAYER_TITLE} contentKey={`${drawnBody}:${shows.t}:${loops}`}>
       <div style={{ width: POPOVER_BODY_PX, maxWidth: "100%", minWidth: 0 }}>
         <PlayerBody
           fadeControl="inline"

@@ -7,12 +7,11 @@ import { Go, Line, Part } from "../components/kinds/index.ts";
 import { Icon, type IconName } from "../components/Icon.tsx";
 import { Loading, useDelayed } from "../components/Loading.tsx";
 import { Menu, type MenuItem, type MenuPickResult, type MenuSection } from "../components/Menu.tsx";
-import { Popover, usePopover, type PopoverHandle, type Rect } from "../components/Popover.tsx";
+import { Popover, usePopover, type PopoverHandle } from "../components/Popover.tsx";
 import { addsWords, useTooltip } from "../components/Tooltip.tsx";
 import { useAnswersAbout } from "../components/useAnswers.ts";
 import { ClockSteps } from "../features/clock/StepButtons.tsx";
 import { chipName, chipText } from "../features/clock/words.ts";
-import { uiScale } from "../features/device/settings.ts";
 import { bringEveryone, focusScene as sceneInFocus, subscribeFocus } from "../features/dm/camera.ts";
 import { followAtOf } from "../features/dm/followReceipt.ts";
 import { usePreview } from "../features/dm/previewContext.ts";
@@ -82,11 +81,6 @@ import { usePlayHistory } from "./playHistory.ts";
  * what each item does are chipMenus.ts's. This file draws them, keeps a
  * menu's asking and answers, and opens what an item opens.
  */
-
-function viewportBound(): Rect {
-  const scale = uiScale();
-  return { left: 0, top: 0, right: window.innerWidth / scale, bottom: window.innerHeight / scale };
-}
 
 /**
  * A chip that opens a menu or a popover (design-v1-qol.md 4, The chips' look, D-261106-129): the
@@ -434,7 +428,7 @@ export function DmClockChip(props: { onOpenTime(): void; onOpen?(open: boolean):
       <ChipButton anchor={pop.anchorProps} label={chipName(now, clock)} data={{ "data-chip": "clock" }}>
         {chipText(now, clock.calendar)}
       </ChipButton>
-      <Popover handle={pop} side="below" flip bound={viewportBound} title={CHIP_WORDS.timeTitle}>
+      <Popover handle={pop} side="below" flip title={CHIP_WORDS.timeTitle}>
         <TimeSteps
           onOpenTime={() => {
             pop.close("pick");
@@ -799,7 +793,7 @@ export function DmChip(props: { dot: boolean; eye: boolean; eyeSlim?: boolean; t
   return (
     <>
       {chip}
-      <Popover handle={menu} side="below" bound={viewportBound} contentKey={host.shape}>
+      <Popover handle={menu} side="below" contentKey={host.shape}>
         <DmMenuBody host={host} anchor={anchor} timeGaveWay={props.timeGaveWay} nowPlayingGaveWay={props.nowPlayingGaveWay === true} gaveWay={props.gaveWay ?? {}} blackoutOnly={false} />
       </Popover>
     </>
@@ -823,7 +817,7 @@ export function BlackoutChip(props: { fallbackFocus(): HTMLElement | null; onOpe
       <ChipButton anchor={menu.anchorProps} label={CHIP_WORDS.playersSeeBlack} alert data={{ "data-chip": "blackout" }}>
         {CHIP_WORDS.playersSeeBlack}
       </ChipButton>
-      <Popover handle={menu} side="below" bound={viewportBound} contentKey={host.shape}>
+      <Popover handle={menu} side="below" contentKey={host.shape}>
         <DmMenuBody host={host} anchor={anchor} timeGaveWay={false} nowPlayingGaveWay={false} gaveWay={{}} blackoutOnly />
       </Popover>
     </>
@@ -893,7 +887,7 @@ export function YouChip(props: { dot: boolean; gaveWay?: GaveWay; onOpen?(open: 
           <span data-chip-name="" style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{member.name}</span>
         </ChipButton>
       )}
-      <Popover handle={menu} side="below" bound={viewportBound} contentKey={host.shape}>
+      <Popover handle={menu} side="below" contentKey={host.shape}>
         <YouMenuBody host={host} anchor={anchor} gaveWay={props.gaveWay ?? {}} />
       </Popover>
     </>
