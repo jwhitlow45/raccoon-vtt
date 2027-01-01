@@ -45,7 +45,7 @@ Two previews join View as a player: **View as the party** and **View as the TV**
 - **A creature's card** shows what every player reads of it, its Hit Points as a number or in words and its conditions, with no field to change them.
 - A control that would act for a player is off and says "Not available in a preview.": the X-card, Leave room and the log's Export, in View as a player too.
 - In a blackout the page says "The DM has paused the game.", and the banner "**Viewing as the party.** The players' screens are black. Nothing here is saved.", with Exit. View as the TV says the same of the TV.
-- It makes no sound and no vibration, and nor does View as a player: not for a ping, Look here, a turn that comes, time that is up or a roll asked for. Each still shows. The device is the DM's, whose own map under the preview has the same ping.
+- It makes no sound and no vibration, and nor does View as a player: not for a ping, Look here, a turn that comes, time that is up, a trap that springs or a roll asked for. Each still shows. The device is the DM's, whose own map under the preview has the same ping.
 - Pages of the Journal read in it, and folders folded in it, are so until Exit. Every look starts with nothing read.
 
 ### View as the TV
@@ -113,7 +113,7 @@ The banner names the scene by its own name and no floor's, since the two preview
   - The strip keeps clear of a phone's notch, so the page under it has `--rvtt-safe-top` at 0.
 - **Handouts closed in any preview** are kept in memory (client/features/handouts/closed.ts, D-261222-377). They were stored under the previewed id, so the DM's next look hid a handout that players still saw.
 - **The Journal's read marks and folded folders** are kept in the preview's own memory (`lookSlot` in client/features/journal/store.ts). The marks start empty. The folders start as the device's own Journal is folded, as every fold in a preview does, and are never written. They were stored under the previewed id, so the next look showed as read what its player had not opened.
-- **Silence.** PingController and `useAnnounceTurn` (client/features/encounter/alerts.ts) ask whether they stand in a preview.
+- **Silence.** PingController, `useAnnounceTurn` (client/features/encounter/alerts.ts) and `useTrapAlerts` ask whether they stand in a preview.
 - **The board's text size is a small store** (client/lib/boardScale.ts, D-261222-376):
   - `setBoardInterfaceScale` sets the device's size, and `holdBoardScale` lays another over it until it is released. The size in force is the newest hold's, else the device's. Listeners hear a change once the new size is in force.
   - `useBoardScale` (client/canvas/useBoardText.ts) reads it in React. The label layouts of the Top-down and Isometric boards list it, and so does the key the canvases mount by, so a label laid out while the preview covers the board is laid out again at the DM's size on Exit.
@@ -136,7 +136,7 @@ The banner names the scene by its own name and no floor's, since the two preview
   - It acts only on a key pressed in the page, on the preview's dialog, or on the body, where focus falls when a button goes. Enter and Space on Exit press Exit.
   - While another modal dialog is over the preview, the X-card or the question about what players remember, the page takes no key at all. A dialog that was open before the preview is under it, and does not count.
   - Escape closes the TV's open menu, from the banner too. Otherwise it leaves the preview, over a handout too.
-- **Escape with a panel's sheet open** in the party's page or a player's leaves the preview, once no menu or dialog over it takes the key. The preview listens for this press itself: Chrome counts the open sheet as the next thing Escape closes, then leaves it as it is, since it is not modal, and never asks the preview.
+- **Escape with a panel's sheet open** in the party's page or a player's leaves the preview, once no menu or dialog over it takes the key. The DM's own panel does the same once it has become a sheet under the preview, as when a tablet turns. The preview listens for this press itself: Chrome counts the open sheet as the next thing Escape closes, then leaves it as it is, since it is not modal, and never asks the preview.
 - **Back on a phone** leaves the preview, whichever it is and whether it has loaded, since the dialog registers with lib/backClose.ts as sheets do. A sheet open in the previewed page closes before it, and the DM's own sheet under it stays, with its draft. That holds too for a sheet that comes up under an open preview, as the side panel does when a tablet turns upright: its place in the order is under the preview's (the layer `preview` in lib/backClose.ts).
 - **Focus** goes back on Exit to the control that opened the preview: the button in the DM panel, the DM chip for its menu, and for the search the control that opened it.
 - **Screen reader.** The dialog is named "Viewing as the party" or "Viewing as the TV", the banner is a status, and the TV's own polite status is left out, so its floor and weather lines are not read as the DM's. Its turn, its date, a lost connection and a loading scene show and are not read out.
@@ -160,10 +160,10 @@ The banner names the scene by its own name and no floor's, since the two preview
 | Blackout | the pause screen, a banner that names no scene, and Exit works | preview.party.itest, preview words unit, PlayerPreview unit, fe-preview e2e V4 |
 | A blackout begins or ends while a preview is open | the banner's scene goes and comes back | fe-preview e2e V4 |
 | A floor players have not reached has Sight on Per player | the party's banner does not say that each player sees more | preview words unit |
-| A ping, Look here, the previewed player's turn, or a roll asked of them | each shows, with no sound and no vibration | previewSilence unit |
+| A ping, Look here, the previewed player's turn, a trap on their creature, or a roll asked of them | each shows, with no sound and no vibration | previewSilence unit |
 | A Journal page read and a folder folded in a preview, then a second look | new again and open again, with nothing stored | Journal preview unit |
-| The TV's turn and date on, and its connection lost | all show, and none is read out | DisplayScreen unit |
-| A tablet turns while a preview is open, either way | Back leaves the preview first, and the DM's panel stays | PlayerPreview unit, fe-preview e2e V5 |
+| The TV's turn and date on, its connection lost, and a handout that loads | all show, and none is read out | DisplayScreen unit |
+| A tablet turns while a preview is open, either way | Back and Escape leave the preview first, and the DM's panel stays | PlayerPreview unit, fe-preview e2e V5 |
 | Players on another scene | the banner names theirs, and the group says so | DmPanel unit, preview words unit |
 | A floor players have not reached | absent from both | PV4 |
 | Most of the party upstairs | the TV's preview shows the upper floor at once, the party's the start floor | store.floors unit, fe-preview e2e V8 |
