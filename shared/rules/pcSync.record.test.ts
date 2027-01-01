@@ -92,6 +92,12 @@ describe("a Save's sync record over the one there now, entry by entry", () => {
     assert.equal(over(was, mine, theirs, { openedLevel: 6, level: 6 }).base.level, 7);
   });
 
+  test("a level cleared here is the Save's to say, and one blank from the start is not", () => {
+    const [was, mine, theirs] = [record({ level: 5 }), record({ level: 6 }), record({ level: 7 })];
+    const left = (opened: number | undefined) => recordOver({ stats: BLOCK, level: opened, records: all(was) }, { stats: BLOCK, level: undefined, beside: {}, resources: new Map() }, mine, theirs).base.level;
+    assert.deepEqual([left(5), left(undefined)], [6, 7]);
+  });
+
   test("read as none is not the same as not read", () => {
     const [none, unread] = [record({ spellAbility: null, critOn: null }), record({})];
     assert.deepEqual(over(unread, none, record({ ac: 20 })).base, { spellAbility: null, critOn: null, ac: 20 });

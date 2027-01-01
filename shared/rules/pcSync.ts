@@ -1240,8 +1240,9 @@ export function recordOver(opened: SheetValues & { records: RecordsBefore }, dra
       return same(unit.now(opened.stats), now) ? "no" : sameEntry(now, unit.base(mine.base)) ? "read" : "own";
     }
     const field = key as ActorField;
-    const now = field === "level" ? (draft.beside.level ?? (opened.level !== draft.level ? draft.level : undefined)) : draft.beside[field];
-    if (now === undefined) return "no";
+    // The level alone is the sheet's too, where one cleared is one of the player's own, which no read gives.
+    if (draft.beside[field] === undefined && (field !== "level" || opened.level === draft.level)) return "no";
+    const now = draft.beside[field] ?? draft.level;
     return mine.base[field] !== undefined && sameActorValue(field, now, mine.base[field]) ? "read" : "own";
   };
   const base: DdbBase = {};

@@ -225,7 +225,7 @@ export function savePatch(opened: PcDraft, had: boolean, draft: PcDraft, live?: 
   if (!had || Object.keys(stats).length > 0) patch.stats = stats;
   if (opened.level !== draft.level) patch.level = draft.level ?? null;
   if (Object.keys(patch).length === 0) return null;
-  return had && live && !live.stats ? wholePatch(draft, live, record) : patch;
+  return had && live && !live.stats ? wholePatch(opened, draft, record) : patch;
 }
 
 /**
@@ -235,9 +235,12 @@ export function savePatch(opened: PcDraft, had: boolean, draft: PcDraft, live?: 
  * the one the editor opened with where no fill made another, with its time,
  * since nothing was read since.
  */
-function wholePatch(draft: PcDraft, live: Pick<Character, "level">, record: SheetRecord | undefined): CharacterPatch {
+function wholePatch(opened: PcDraft, draft: PcDraft, record: SheetRecord | undefined): CharacterPatch {
   const own = record?.mine ?? record?.made.block;
-  return { stats: statsPatch({}, draft.stats), ...(draft.level !== undefined && draft.level !== live.level ? { level: draft.level } : {}), ...(own ? { ddbSync: own } : {}) };
+  // A level cleared here is cleared, and one that was blank from the start says nothing of the one there now. It goes also where it is there
+  // already, since a Save does not expect it and it may change on the way.
+  const says = draft.level !== undefined || opened.level !== undefined;
+  return { stats: statsPatch({}, draft.stats), ...(says ? { level: draft.level ?? null } : {}), ...(own ? { ddbSync: own } : {}) };
 }
 
 /** Whether the draft holds anything not yet saved, for the question on close. An untouched empty block is nothing to lose. */

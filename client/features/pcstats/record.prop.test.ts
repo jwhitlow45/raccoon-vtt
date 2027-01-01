@@ -94,6 +94,9 @@ type Step =
   | { t: "sheet"; link: number; key: Key; value: number }
   | { t: "typed" | "edit"; key: Key; value: number }
   | ({ t: "resync" | "read" } & Read)
+  /** The player clears the level, or the DM sets or clears it beside the block. */
+  | { t: "clear" }
+  | { t: "level"; value: number }
   | { t: "open" | "save" | "arrive" | "undo" };
 
 const key = fc.constantFrom(...KEYS);
@@ -107,7 +110,8 @@ const step: fc.Arbitrary<Step> = fc.oneof(
   { weight: 4, arbitrary: fc.record({ t: fc.constant("resync" as const), ...read }) },
   { weight: 2, arbitrary: fc.record({ t: fc.constant("open" as const) }) },
   { weight: 5, arbitrary: fc.record({ t: fc.constantFrom("save" as const, "arrive" as const) }) },
-  { weight: 1, arbitrary: fc.record({ t: fc.constant("undo" as const) }) },
+  { weight: 1, arbitrary: fc.record({ t: fc.constantFrom("undo" as const, "clear" as const) }) },
+  { weight: 1, arbitrary: fc.record({ t: fc.constant("level" as const), value }) },
 );
 
 /* The oracle: a record as one flat list of entries. */
@@ -299,7 +303,9 @@ function live(steps: readonly Step[], start: { block: boolean; synced: boolean }
     if (opened.had && !before.stats) {
       if (!patch.stats) return;
       reached.restored!++;
-      assert.deepEqual([after.stats, after.level], [flow.draft.stats, flow.draft.level], "the draft as it was typed");
+      const blank = opened.draft.level === undefined && flow.draft.level === undefined;
+      if (!blank && flow.draft.level === undefined && before.level !== undefined) reached.cleared!++;
+      assert.deepEqual([after.stats, after.level], [flow.draft.stats, blank ? before.level : flow.draft.level], "the draft as it was typed, and someone else's level only where it was blank from the start");
       const { at: _was, ...own } = brought.mine ? { at: "", ...brought.mine } : (opened.ddbSync ?? { at: "", base: {}, rolls: {} });
       assert.deepEqual(stored, own);
       return;
@@ -335,6 +341,7 @@ function live(steps: readonly Step[], start: { block: boolean; synced: boolean }
     else if (s.t === "resync") resync(s);
     else if (s.t === "undo") table.undo(DM, "setup");
     else if (s.t === "arrive") arrive();
+    else if (s.t === "level") play(DM, update({ level: [null, 5, 6][s.value]! }));
     else if (s.t === "typed") {
       const n = VALUES[s.key][s.value % VALUES[s.key].length] as number;
       const resources = bree().resources ?? [];
@@ -348,6 +355,7 @@ function live(steps: readonly Step[], start: { block: boolean; synced: boolean }
       sheet = { opened, flow: openFlow(opened.draft), recordWas: text(opened.ddbSync) };
     } else if (!sheet || sheet.flow.saving) return;
     else if (s.t === "save") tell({ t: "save" });
+    else if (s.t === "clear") tell({ t: "edit", update: (d) => ({ ...d, level: undefined }) });
     else if (s.t === "read") review(fill(s), s.ticks, false);
     else if (s.t === "edit") tell({ t: "edit", update: (d) => typed(d, s.key, VALUES[s.key][s.value % VALUES[s.key].length], newId) });
   };
@@ -400,7 +408,7 @@ function typed(d: PcDraft, k: Key, v: unknown, newId: () => string): PcDraft {
 
 describe("the D&D Beyond record over opened, edited and re-synced sheets", () => {
   test("each entry is the one whose value the sheet holds, whoever changed it and whatever crossed on the way", () => {
-    const reached = { merged: 0, asItIs: 0, restored: 0, linkedHere: 0, linkedThere: 0, linkedBoth: 0, linkedSame: 0, bothSet: 0, bothLeft: 0, tookTheSame: 0, cameBack: 0, joined: 0, again: 0, resources: 0 };
+    const reached = { merged: 0, asItIs: 0, restored: 0, linkedHere: 0, linkedThere: 0, linkedBoth: 0, linkedSame: 0, bothSet: 0, bothLeft: 0, tookTheSame: 0, cameBack: 0, joined: 0, again: 0, resources: 0, cleared: 0 };
     holds(
       fc.property(fc.array(step, { minLength: 4, maxLength: 30, size: "max" }), fc.record({ block: fc.boolean(), synced: fc.constantFrom(true, true, false) }), (steps, start) => live(steps, start, reached)),
       1500,

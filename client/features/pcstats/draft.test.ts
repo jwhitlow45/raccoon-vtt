@@ -186,10 +186,15 @@ describe("a Save over a block removed since its editor opened", () => {
     assert.equal("ddbSync" in savePatch(opened, had, sharper, {})!, false, "none where it had none");
   });
 
-  test("a level there already stays out of it, and one this draft never had takes no one's away", () => {
-    assert.equal("level" in savePatch(opened, had, sharper, { level: 3 })!, false);
+  test("the level goes also where it is there already, since that may change on the way, and one this draft never had takes no one's away", () => {
+    assert.equal(savePatch(opened, had, sharper, { level: 3 })!.level, 3);
     assert.equal(savePatch(opened, had, sharper, { level: 2 })!.level, 3);
     assert.equal("level" in savePatch({ ...opened, level: undefined }, had, { ...sharper, level: undefined }, { level: 2 })!, false);
+  });
+
+  test("a level cleared here is cleared, the block's changes with it or alone, so no older Proficiency Bonus comes back", () => {
+    for (const draft of [{ ...sharper, level: undefined }, { ...opened, level: undefined }]) assert.equal(savePatch(opened, had, draft, { level: 2 })!.level, null);
+    assert.equal(savePatch(opened, had, { ...sharper, level: undefined }, {})!.level, null, "nor one set on the way");
   });
 
   test("a read or a level of its own brings the block back too, and a draft nobody touched leaves it gone", () => {
