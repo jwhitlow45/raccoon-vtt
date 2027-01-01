@@ -1,4 +1,5 @@
 import type { Actor, ConditionKey, Effect, HpVisibility, StatusKey, Token } from "#shared/model.ts";
+import { hpLabel, type HpLabel } from "#shared/rules/hp.ts";
 import { cutText } from "#shared/storable.ts";
 import { badgeNumber, isPreview, type Label } from "./labels.ts";
 import { boardTheme, theme } from "./theme.ts";
@@ -11,14 +12,7 @@ import { boardTheme, theme } from "./theme.ts";
 
 // ---------------------------------------------------------------- HP
 
-export type HpLabel = "Healthy" | "Bloodied" | "Dying" | "Dead";
-
-/** Design section 9.6. Bloodied is computed, never stored. */
-export function hpLabel(actor: Pick<Actor, "hp" | "life">): HpLabel {
-  if (actor.life === "dead") return "Dead";
-  if (actor.life === "dying" || actor.life === "stable") return "Dying";
-  return actor.hp.cur <= Math.floor(actor.hp.max / 2) ? "Bloodied" : "Healthy";
-}
+export { hpLabel, type HpLabel };
 
 export type HpDisplay =
   | { kind: "none" }

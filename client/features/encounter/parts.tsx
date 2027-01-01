@@ -17,6 +17,7 @@ import { useAssets, useRoomView } from "../../state/view.ts";
 import { useAskedFirst } from "../rolls/askCard.ts";
 import { entryName, onAnotherScene, portraitDisposition, type HpView } from "./logic.ts";
 import { clockText, type TimerState } from "./timer.ts";
+import { isBloodied } from "#shared/rules/hp.ts";
 import { isAssetImage } from "#shared/imageRef.ts";
 import { IconDisk } from "../images/IconDisk.tsx";
 import { useLabels } from "../../state/labels.ts";
@@ -162,7 +163,7 @@ export function HpReadout(props: { hp: HpView }) {
     return <StateWord tone={LABEL_TONES[hp.label]}>{hp.label}</StateWord>;
   }
   if (hp.kind === "exact") {
-    const low = hp.cur <= Math.floor(hp.max / 2);
+    const low = isBloodied({ hp });
     return (
       <span style={{ color: hp.cur === 0 ? theme.color.dangerText : low ? theme.color.warning : theme.color.text, fontVariantNumeric: "tabular-nums" }}>
         {hp.cur}/{hp.max}

@@ -37,8 +37,7 @@ export const INCAPACITATING_KEYS: ReadonlySet<Effect["key"]> = new Set([
 export function hpLabel(actor: Pick<Actor, "hp" | "life">): HpLabel {
   if (actor.life === "dead") return "Dead";
   if (actor.life === "dying" || actor.life === "stable") return "Dying";
-  if (actor.hp.cur <= Math.floor(actor.hp.max / 2)) return "Bloodied";
-  return "Healthy";
+  return isBloodied(actor) ? "Bloodied" : "Healthy";
 }
 
 /**
