@@ -20,7 +20,7 @@ function notes(character: object, over: Partial<Token> = {}): string[] {
     s.tokens.t1 = stands("t1", "g", over);
   });
   return elements(view, {}, () => TokenPanel({ selectedTokenId: "t1", close: () => {} } as never), ["TokenDetails", "Owners"])
-    .filter((e) => typeof e.type === "function" && e.type.name === "Note")
+    .filter((e) => typeof e.type === "function" && e.type.name === "Help")
     .map((e) => words(renderToStaticMarkup(createElement(e.type as FunctionComponent, e.props))));
 }
 

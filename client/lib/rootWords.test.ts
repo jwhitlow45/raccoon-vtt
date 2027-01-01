@@ -14,7 +14,6 @@ let coarse = false;
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { Help, Note } = await import("../components/Panel.tsx");
-const { Note: TokenNote } = await import("../features/tokens/ui.tsx");
 const { outcomeWords } = await import("../features/builder/WingPane.tsx");
 const { pointerWords } = await import("./pointerWords.ts");
 const { refusalText } = await import("../state/store.ts");
@@ -39,11 +38,10 @@ function kids(parts: string[]): string | string[] {
   return parts.length === 1 ? parts[0]! : parts;
 }
 
-describe("Help and both Notes word fixed text for the pointer", () => {
+describe("Help and Note word fixed text for the pointer", () => {
   const lines = {
     Help: (props: { tapWords?: true }, ...children: string[]) => createElement(Help, { ...props, children: kids(children) }),
-    "the warning Note": (props: { tapWords?: true }, ...children: string[]) => createElement(Note, { ...props, children: kids(children) }),
-    "the token panel's Note": (props: { tapWords?: true }, ...children: string[]) => createElement(TokenNote, { ...props, children: kids(children) }),
+    Note: (props: { tapWords?: true }, ...children: string[]) => createElement(Note, { ...props, children: kids(children) }),
   };
   for (const [name, line] of Object.entries(lines)) {
     test(`${name} reads Click on a mouse and Tap on a touch screen, in text and in parts`, () => {

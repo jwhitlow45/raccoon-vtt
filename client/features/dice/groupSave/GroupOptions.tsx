@@ -24,7 +24,7 @@ import type { RoomView } from "../../../state/types.ts";
 import { useRoomStore, useRoomUi, useRoomView, type RoomViewStore } from "../../../state/view.ts";
 import { followReloadHold } from "../../../state/reloadHold.ts";
 import type { RoomUi } from "../../../state/store.ts";
-import { Note, NumberField } from "../../tokens/ui.tsx";
+import { NumberField } from "../../tokens/ui.tsx";
 import { CARD_PICTURES, CreatureCard } from "../CreatureCard.tsx";
 import { creatureLook } from "../creatureLook.ts";
 import { creatureRolls, type DiceView } from "../creature.ts";
@@ -132,7 +132,7 @@ export function GroupOptions(props: { tokenIds: readonly string[] }) {
     // The card and its first group part as one creature's do (RollOptions.tsx CreatureOptions), and the groups follow each other with no gap.
     <section aria-label="Group rolls" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
       <CreatureCard pictures={pictures} name={`${n} selected`} line={names.join(", ")}>
-        {blocked ? <Note tone="info">{blocked}</Note> : null}
+        {blocked ? <Help tone="info">{blocked}</Help> : null}
         {pending ? (
           <ReplaceConfirm
             onDiscard={() => {
@@ -474,12 +474,12 @@ function SharedAttack(props: { name: string; each: Attacker[]; dice: DiceView; b
       </div>
       {note ? <Help>{note}</Help> : null}
       {results.length > 0 ? (
-        <Note><RollResultLine text={plainResults} expanded={detailedResults} missing={missingModes} /></Note>
+        <Help><RollResultLine text={plainResults} expanded={detailedResults} missing={missingModes} /></Help>
       ) : null}
       {hits.length > 0 ? (
         <Cell text={`Roll damage for ${hits.length} hit${hits.length === 1 ? "" : "s"}`} name={`Roll damage for ${hits.length} hit${hits.length === 1 ? "" : "s"}`} disabled={props.blocked} busy={damage?.state === "sending"} onTap={rollDamage} mode={{ source: `${source}|damage`, capability: { d20: false, visibility: "selectable", damage: true, manual: damagePresses }, valid: () => valid() && damage?.state !== "sending", onRoll: rollDamage }} />
       ) : null}
-      {total !== null ? <Note><RollResultLine text={`${total} damage. Every HP entry offers it as a chip.`} expanded={`${total} damage${secretDamage && !panel.secret ? ", Secret" : ""}. Every HP entry offers it as a chip.`} missing=" Secret" /></Note> : null}
+      {total !== null ? <Help><RollResultLine text={`${total} damage. Every HP entry offers it as a chip.`} expanded={`${total} damage${secretDamage && !panel.secret ? ", Secret" : ""}. Every HP entry offers it as a chip.`} missing=" Secret" /></Help> : null}
     </div>
   );
 }

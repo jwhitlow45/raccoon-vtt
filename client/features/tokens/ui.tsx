@@ -1,16 +1,14 @@
-import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref, type RefObject } from "react";
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type Ref, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { fieldStyle, NUMBER_FIELD_WIDTH, Select as FieldSelect, useRowHint } from "../../components/Field.tsx";
 import { useHeld } from "../../components/Held.tsx";
 import { marks } from "../../components/kinds/Type.tsx";
-import { Help } from "../../components/Panel.tsx";
 import { isComposing } from "../../lib/composing.ts";
 import { hasKeyboard, isCoarsePointer } from "../../lib/device.ts";
 import { useEscapeDiscard } from "../../lib/escape.ts";
 import { handFocusNow } from "../../lib/handFocus.ts";
 import { useSelectAgain } from "../../lib/selectAgain.ts";
 import { SAVED_VALUE_ATTR } from "../../lib/sheetSwipe.ts";
-import { theme } from "../../lib/theme.ts";
 
 /**
  * Small controls the token, character and monster panels share. Every
@@ -392,24 +390,5 @@ export function Select<T extends string>(props: {
         </option>
       ))}
     </FieldSelect>
-  );
-}
-
-const NOTE_COLOR = { muted: undefined, info: theme.color.text, error: theme.color.dangerText } as const;
-
-/**
- * A short line under a control, in the Help look: muted by default, in
- * text color for `info` (a result or a fact worth reading, which used to
- * wear the turn's cream highlight), or an error in `dangerText`, which
- * reads 5.9:1 on a surface where `danger` read 4.2:1. Not the warning
- * tone: these lines say what happened as often as what it costs, and a
- * caller that means a caution uses Panel.tsx's Note.
- */
-export function Note(props: { children: ReactNode; tone?: "muted" | "error" | "info"; tapWords?: true }) {
-  const color = NOTE_COLOR[props.tone ?? "muted"];
-  return (
-    <Help style={color ? { color } : undefined} tapWords={props.tapWords}>
-      {props.children}
-    </Help>
   );
 }

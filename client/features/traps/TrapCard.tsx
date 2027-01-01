@@ -3,11 +3,10 @@ import type { LogEntry, Trap, TrapDue } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import type { ProjectedTrap } from "#shared/project.ts";
 import { Act, ActionRow, Line, Main } from "../../components/kinds/index.ts";
+import { Help, Note } from "../../components/Panel.tsx";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { CardFold, cardStyle, CARD_TITLE } from "../rolls/parts.tsx";
-import { Note as Caution } from "../../components/Panel.tsx";
-import { Note } from "../tokens/ui.tsx";
 import { didLines, hiddenLine, KNOWN, lineOf, whoLines } from "./desk.ts";
 import { TrapSaveStart } from "./TrapSaveStart.tsx";
 import { useLabels } from "../../state/labels.ts";
@@ -86,14 +85,14 @@ export function TrapCard(props: { trap: Trap & Pick<ProjectedTrap, "away">; due:
       {props.open ? (
         <>
           {/* Out of the players' sight it is still armed for them, which the DM must weigh: a warning, not muted help. */}
-          {due.hidden ? <Caution>{hiddenLine(view, due, labels, trap.away)}</Caution> : <span style={{ fontSize: theme.font.small }}>{who.by}</span>}
+          {due.hidden ? <Note>{hiddenLine(view, due, labels, trap.away)}</Note> : <span style={{ fontSize: theme.font.small }}>{who.by}</span>}
           <span style={{ fontSize: theme.font.small }}>{who.hits}</span>
           {/* What it could not do takes the error's color from the line's own outcome, not from its words. */}
           {did.map((d, i) =>
             line?.did[i]?.ok === false ? (
-              <Note key={i} tone="error">
+              <Help key={i} tone="error">
                 {d}
-              </Note>
+              </Help>
             ) : (
               <span key={i} style={{ fontSize: theme.font.small }}>
                 {d}
@@ -128,7 +127,7 @@ export function TrapCard(props: { trap: Trap & Pick<ProjectedTrap, "away">; due:
           />
           {error ? (
             <div role="alert">
-              <Note tone="error">{error}</Note>
+              <Help tone="error">{error}</Help>
             </div>
           ) : null}
         </>

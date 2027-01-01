@@ -2,11 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import type { CastAsk } from "#shared/model.ts";
 import { Act, ActionRow, Main } from "../../../components/kinds/index.ts";
 import { Loading } from "../../../components/Loading.tsx";
+import { Help } from "../../../components/Panel.tsx";
 import { theme } from "../../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../../state/view.ts";
 import { useAreaThrough } from "../../areas/through.ts";
 import { CardFold, cardStyle, CARD_TITLE } from "../../rolls/parts.tsx";
-import { Note } from "../../tokens/ui.tsx";
 import { ReplaceConfirm } from "../groupSave/ReplaceConfirm.tsx";
 import { useStartGroupSave, type StartInput } from "../groupSave/start.ts";
 import { useDiceView } from "../useDiceView.ts";
@@ -77,7 +77,7 @@ export function CastCard(props: { ask: CastAsk; open: boolean; onToggle(): void;
         <>
           <span style={{ fontSize: theme.font.small, fontVariantNumeric: "tabular-nums" }}>{text.rolled}</span>
           {text.where ? <span style={{ fontSize: theme.font.small, color: theme.color.textMuted, fontVariantNumeric: "tabular-nums" }}>{text.where}</span> : null}
-          {text.gone ? <Note tone="error">{text.gone}</Note> : null}
+          {text.gone ? <Help tone="error">{text.gone}</Help> : null}
           {opening && !text.gone ? (
             <CastOpen ask={ask} onDone={() => setOpening(false)} />
           ) : (
@@ -98,7 +98,7 @@ export function CastCard(props: { ask: CastAsk; open: boolean; onToggle(): void;
           )}
           {error ? (
             <div role="alert">
-              <Note tone="error">{error}</Note>
+              <Help tone="error">{error}</Help>
             </div>
           ) : null}
         </>

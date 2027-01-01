@@ -30,7 +30,7 @@ import { rollModeTo, resolveRollMode, type RollModeOverride, type RollModeCapabi
 import { usePanelHeader } from "../../panels.ts";
 import { EffectPicker } from "../../tokens/EffectsSection.tsx";
 import { SaveEndsFields, type SaveEndsForm } from "../../tokens/SaveEndsFields.tsx";
-import { Note, NumberField } from "../../tokens/ui.tsx";
+import { NumberField } from "../../tokens/ui.tsx";
 import { limitedUses } from "#shared/dice/uses.ts";
 import { actorOf } from "../../combat/logic.ts";
 import { creatureBlock, creatureProficiency, creatureRolls } from "../creature.ts";
@@ -97,6 +97,7 @@ import { castFill } from "../cast/castStart.ts";
 import { sentAny } from "./start.ts";
 import { parseDamageOverride } from "./damageInput.ts";
 import { Loading } from "../../../components/Loading.tsx";
+import { Help } from "../../../components/Panel.tsx";
 import { useArmed } from "../../../components/useArmed.ts";
 import { saveRechargeSpendSchema } from "#shared/saveOutcomeContract.ts";
 import { noticeWords, resumeSaveEdits, saveEditable, startedOver, SAVE_MEMORY_ONLY, type SaveHistory, type SaveSession } from "./reopen.ts";
@@ -405,7 +406,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   useEffect(() => {
     if (ready && page.phase === "setup" && page.rollNow) rollNowRef.current();
   }, [ready, page.phase, page.rollNow]);
-  if (!view || !dice) return <Note>Loading the creatures…</Note>;
+  if (!view || !dice) return <Help>Loading the creatures…</Help>;
 
   const offScene = !holdsPageScene(view, viewing, page) || !view.scenes[page.sceneId];
   const sceneName = view.scenes[page.sceneId]?.name ?? "another scene";
@@ -776,7 +777,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
             <Act why={nobody} onClick={() => setByDm(rows.reduce((p, r) => (stateOf(p, r).mark === "skip" && r.skip ? p : mark(p, r.holder, "pass")), { ...pageRef.current, rows } as Page))}>All pass</Act>
           </Line>
         </div>
-        {tooMany ? <Note tone="error">At most 100 creatures in one group save.</Note> : null}
+        {tooMany ? <Help tone="error">At most 100 creatures in one group save.</Help> : null}
         {listed.length > 0 ? (
           <FieldRow label="Monsters roll" fixed>
             {/* A press on the way it has already still takes back the ways picked one by one. */}
@@ -882,20 +883,20 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
     <div data-save-lifecycle={reopen?.check ?? "draft"} style={{ display: "flex", flexDirection: "column", flex: "1 0 auto", minHeight: "100%", gap: theme.space(3) }}>
       <Watchers page={page} settle={(tag, receipt) => { if (groupStore.getState().reopen?.tracking && tag === pageRef.current.plan?.plan) return; update(settleTag(pageRef.current, tag, settledOf(receipt), key)); }} />
       {reopen?.check === "checking" ? <Loading text="Checking this save's outcome…" /> : null}
-      {notice ? <Note tone={reopen?.check === "unavailable" ? "error" : "info"}>{notice}</Note> : null}
-      {reopen?.memoryOnly ? <Note tone="info">{SAVE_MEMORY_ONLY}</Note> : null}
+      {notice ? <Help tone={reopen?.check === "unavailable" ? "error" : "info"}>{notice}</Help> : null}
+      {reopen?.memoryOnly ? <Help tone="info">{SAVE_MEMORY_ONLY}</Help> : null}
       {/* A page that can no longer be checked offers none of the steps a refused request asks for. */}
-      {reopen?.check !== "unavailable" ? page.requests.filter(request => request.state === "refused" && request.selected && request.selected.length !== 1 && request.says).map(request => <Note key={request.rollId} tone="error">{request.says}</Note>) : null}
+      {reopen?.check !== "unavailable" ? page.requests.filter(request => request.state === "refused" && request.selected && request.selected.length !== 1 && request.says).map(request => <Help key={request.rollId} tone="error">{request.says}</Help>) : null}
       {page.requests.some(request => request.state === "sending" && request.selected) ? <Loading text={page.requests.some(request => request.state === "sending" && request.replaces?.length) ? "Asking again…" : "Asking…"} /> : null}
       {reopen?.check === "undone" && reopen.redoHeld ? <Act disabled={frozen || offScene} onClick={() => { const active = currentSession(); const next = resumeSaveEdits(active, authorityOf(roomStore.getState(), active.page)); pageRef.current = next.page; groupStore.setState(next); }}>Resume your edits</Act> : null}
-      {page.fill ? <Note tone="info">{page.fill.from}</Note> : null}
-      {page.fill?.note ? <Note>{page.fill.note}</Note> : null}
-      {page.cast?.says && page.damage === null ? <Note>{page.cast.says}</Note> : null}
-      {page.castNote ? <Note tone="info">{page.castNote}</Note> : null}
-      {page.cast?.blocked ? <Note tone="error">{page.cast.blocked}</Note> : null}
+      {page.fill ? <Help tone="info">{page.fill.from}</Help> : null}
+      {page.fill?.note ? <Help>{page.fill.note}</Help> : null}
+      {page.cast?.says && page.damage === null ? <Help>{page.cast.says}</Help> : null}
+      {page.castNote ? <Help tone="info">{page.castNote}</Help> : null}
+      {page.cast?.blocked ? <Help tone="error">{page.cast.blocked}</Help> : null}
       {failed ? <SrdLoadFailed what="The stat blocks" inline /> : null}
-      {offScene ? <Note tone="error">{`This group save is on ${sceneName}. Go back to it to apply.`}</Note> : null}
-      {page.apply === "refused" && page.applySays ? <Note tone="error">{page.applySays}</Note> : null}
+      {offScene ? <Help tone="error">{`This group save is on ${sceneName}. Go back to it to apply.`}</Help> : null}
+      {page.apply === "refused" && page.applySays ? <Help tone="error">{page.applySays}</Help> : null}
       <Held held={frozen} style={{ display: "contents" }}>
       {page.phase === "setup" ? (
         <>
@@ -1009,7 +1010,7 @@ function TestPicker(props: { page: Page; onChange(page: Page): void }) {
         onChange={(k) => set(k === "none" ? { kind: "none" } : k === "save" ? { kind: "save", ability } : { kind: "check", ability })}
         fill
       />
-      {kind === "none" ? <Note>No save: everyone takes it.</Note> : null}
+      {kind === "none" ? <Help>No save: everyone takes it.</Help> : null}
       {kind !== "none" ? (
         <ChooseLong label="Ability" value={ability} onChange={(e) => { const a = e.target.value as AbilityKey; set(kind === "save" ? { kind: "save", ability: a } : { kind: "check", ability: a }); }}>
           {ABILITY_KEYS.map((a) => (
@@ -1100,7 +1101,7 @@ function OutcomePanel(props: {
           </GroupRollButton>
         ) : null}
       </form>
-      {props.parsed && !props.parsed.ok ? <Note tone="error">{props.parsed.error}</Note> : rolledText ? <Note><RollResultLine text={rolledText === "Rolled, Secret" ? "Rolled" : rolledText} expanded={rolledText} missing=" Secret" /></Note> : null}
+      {props.parsed && !props.parsed.ok ? <Help tone="error">{props.parsed.error}</Help> : rolledText ? <Help><RollResultLine text={rolledText === "Rolled, Secret" ? "Rolled" : rolledText} expanded={rolledText} missing=" Secret" /></Help> : null}
       {summaryParts.length > 0 ? <DamageSummary summary={damageSummary(summaryParts)} /> : null}
       {theirs && !frozen ? (
         <Line label="Rolled by someone else">

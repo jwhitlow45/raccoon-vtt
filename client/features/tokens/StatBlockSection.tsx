@@ -7,6 +7,7 @@ import { statBlockFromSrd, statBlockOf } from "#shared/statBlock.ts";
 import { Loading } from "../../components/Loading.tsx";
 import { Act, Acts } from "../../components/kinds/index.ts";
 import { Icon } from "../../components/Icon.tsx";
+import { Help } from "../../components/Panel.tsx";
 import { GAPS } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import { useScoped } from "../../state/scope.ts";
@@ -28,7 +29,6 @@ import { blockKey, statBlockOpen, statBlockOpenedSlot, usePanelFolds } from "./p
 import { statBlockRequest } from "./statBlockOpen.ts";
 import { MonsterParts } from "./MonsterParts.tsx";
 import { FOLD_LINE, PanelFold } from "./PanelFold.tsx";
-import { Note } from "./ui.tsx";
 import { SrdLoadFailed } from "../monsters/SrdLoadFailed.tsx";
 import { useSrdBlocks } from "../monsters/srdBlocks.ts";
 import { PcStatBlock } from "../pcstats/PcStatBlock.tsx";
@@ -164,7 +164,7 @@ export function StatBlockSection(props: {
             <>
               <MonsterParts view={viewOf(link.monster)} source="room" roll={roll} />
               {keeper ? (
-                <Note>{`${whose(keeper.name)} players do not see this block: it is one of this room's own monsters. Change it to an SRD block or one of ${whose(keeper.name)} for them to read one.`}</Note>
+                <Help>{`${whose(keeper.name)} players do not see this block: it is one of this room's own monsters. Change it to an SRD block or one of ${whose(keeper.name)} for them to read one.`}</Help>
               ) : null}
               {access.dm ? (
                 <Acts>
@@ -200,7 +200,7 @@ export function StatBlockSection(props: {
         </PanelFold>
       ) : (
         <Bare search={props.search}>
-          {link.kind === "deleted" || link.kind === "deletedBlock" ? <Note>{link.kind === "deletedBlock" ? "This companion's stat block was deleted." : "This token's stat block was deleted from this room."}</Note> : null}
+          {link.kind === "deleted" || link.kind === "deletedBlock" ? <Help>{link.kind === "deletedBlock" ? "This companion's stat block was deleted." : "This token's stat block was deleted from this room."}</Help> : null}
           {(link.kind === "none" || (keeper !== null && (link.kind === "deleted" || link.kind === "deletedBlock"))) && (access.dm || keeper !== null) ? (
             <Acts>
               <Act onClick={() => setPicking(true)}>Attach a stat block…</Act>
@@ -259,7 +259,7 @@ function SrdBlock(props: { srdId: string; copy: string | null; buttons: ReactNod
   if (!monsters) return <Loading text="Loading the stat block…" />;
   return (
     <>
-      {monster ? <MonsterParts view={monster} source="srd" credit roll={props.roll} /> : <Note>This token names an SRD monster this app does not have.</Note>}
+      {monster ? <MonsterParts view={monster} source="srd" credit roll={props.roll} /> : <Help>This token names an SRD monster this app does not have.</Help>}
       {props.copy !== null ? (
         <Acts>
           {monster ? <Act onClick={() => props.onCopy(monster)}>{props.copy}</Act> : null}

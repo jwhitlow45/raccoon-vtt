@@ -3,6 +3,7 @@ import type { Fall } from "#shared/model.ts";
 import { sameScene } from "#shared/rules/floors.ts";
 import { Act, ActionRow, Main } from "../../components/kinds/index.ts";
 import { useDelayed } from "../../components/Loading.tsx";
+import { Help } from "../../components/Panel.tsx";
 import { theme } from "../../lib/theme.ts";
 import { focusMap, mapFocusSlot } from "../../pages/mapFocus.ts";
 import { useRoomScope } from "../../state/scope.ts";
@@ -13,7 +14,6 @@ import { ReplaceConfirm } from "../dice/groupSave/ReplaceConfirm.tsx";
 import { useStartGroupSave, type StartInput } from "../dice/groupSave/start.ts";
 import { FALL_CARD_ATTR } from "../floors/ids.ts";
 import { CardFold, cardStyle, CARD_TITLE } from "../rolls/parts.tsx";
-import { Note } from "../tokens/ui.tsx";
 import { fallen, fallRead, KNOWN } from "./desk.ts";
 
 /**
@@ -132,7 +132,7 @@ export function FallCard(props: { card: Fall; open: boolean; onToggle(): void; t
           />
           {error ? (
             <div role="alert">
-              <Note tone="error">{error}</Note>
+              <Help tone="error">{error}</Help>
             </div>
           ) : null}
         </>

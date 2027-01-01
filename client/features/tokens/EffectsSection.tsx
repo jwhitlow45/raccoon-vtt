@@ -9,7 +9,7 @@ import { FieldRow } from "../../components/Field.tsx";
 import { aboutOf, Act, ActionRow, Add, Leave, Line, Main, Open, Remove, Step, TickBox, TypeAlone } from "../../components/kinds/index.ts";
 import { pictureTile } from "../../components/kinds/look.ts";
 import { Markdown } from "../../components/Markdown.tsx";
-import { Section } from "../../components/Panel.tsx";
+import { Help, Section } from "../../components/Panel.tsx";
 import { LeaveStep, useLeaveAsk } from "../../components/useLeaveAsk.tsx";
 import { Swatches, type SwatchOption } from "../../components/Swatches.tsx";
 import { useSwapGuard } from "../../components/swapGuard.ts";
@@ -49,7 +49,7 @@ import { effectDirty } from "./effectDirty.ts";
 import { EffectIcon } from "./EffectIcon.tsx";
 import { creatureStops } from "./formStops.ts";
 import { SaveEndsFields, sameSave, saveEndsForm, saveEndsText, saveOf, type SaveEndsForm } from "./SaveEndsFields.tsx";
-import { Note, NumberField, Select } from "./ui.tsx";
+import { NumberField, Select } from "./ui.tsx";
 import { useHeld } from "../../components/Held.tsx";
 import { usePreview } from "../dm/previewContext.ts";
 import { noteConditionUsed, recentConditions } from "./recentConditions.ts";
@@ -189,7 +189,7 @@ export function EffectsSection(props: {
   return (
     <div ref={box} {...held} style={{ display: "contents" }}>
       <Section label="Conditions" search={props.search}>
-        {props.effects.length === 0 && !props.canEdit ? <Note>None.</Note> : null}
+        {props.effects.length === 0 && !props.canEdit ? <Help>None.</Help> : null}
         {props.effects.length > 0 || props.canEdit ? (
           // The role, since Safari drops a list with no markers from what VoiceOver reads.
           <ul role="list" style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexWrap: "wrap", alignItems: "center", gap: GAPS.group }}>
@@ -285,15 +285,15 @@ export function EffectPicker(props: { present: Effect[]; onPick(key: EffectKey, 
     <div style={{ display: "grid", gap: theme.space(2) }}>
       {recent.length > 0 ? (
         <>
-          <Note>Recent</Note>
+          <Help>Recent</Help>
           <div role="group" aria-label="Recent" style={grid}>
             {recent.map((key) => tile(key, `recent:${key}`))}
           </div>
         </>
       ) : null}
-      <Note>Conditions</Note>
+      <Help>Conditions</Help>
       <div style={grid}>{CONDITION_KEYS.map((key) => tile(key))}</div>
-      <Note>Statuses</Note>
+      <Help>Statuses</Help>
       <div style={grid}>
         {STATUS_KEYS.map((key) => tile(key))}
         {tile("custom")}
@@ -532,9 +532,9 @@ function EffectDetail(props: {
           ) : null}
         </div>
       ) : null}
-      {existing?.duration ? <Note tone="info">{describeDuration(view, existing.duration, labels)}</Note> : null}
-      {existing?.ends ? <Note tone="info">{describeEnds(view, existing.ends)}</Note> : null}
-      {existing?.save && !(dm && canEdit) ? <Note tone="info">{saveEndsText(existing.save)}</Note> : null}
+      {existing?.duration ? <Help tone="info">{describeDuration(view, existing.duration, labels)}</Help> : null}
+      {existing?.ends ? <Help tone="info">{describeEnds(view, existing.ends)}</Help> : null}
+      {existing?.save && !(dm && canEdit) ? <Help tone="info">{saveEndsText(existing.save)}</Help> : null}
 
       {canEdit ? (
         <>
@@ -606,7 +606,7 @@ function EffectDetail(props: {
             hint={durationHint({ existing, touched: durationTouched, dm, clock: view?.clock, encounter: view?.encounter })}
             spanError={spanError}
           />
-          {error ? <Note tone="error">{error}</Note> : null}
+          {error ? <Help tone="error">{error}</Help> : null}
           <ActionRow main={<Main onClick={submit}>{existing ? "Save" : "Add"}</Main>} act={answer ? <Act onClick={fire}>It fired: Reaction used</Act> : undefined} />
         </>
       ) : null}

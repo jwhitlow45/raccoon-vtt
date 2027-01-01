@@ -7,7 +7,7 @@ import type { ActorTarget } from "#shared/protocol.ts";
 import { FieldRow } from "../../components/Field.tsx";
 import { Held } from "../../components/Held.tsx";
 import { aboutOf, Act, ActionRow, Acts, Leave, Main } from "../../components/kinds/index.ts";
-import { Section } from "../../components/Panel.tsx";
+import { Help, Section } from "../../components/Panel.tsx";
 import { LeaveStep, useLeaveAsk } from "../../components/useLeaveAsk.tsx";
 import { showOpened } from "../../lib/reveal.ts";
 import { useUnsavedInput } from "../../lib/sheetSwipe.ts";
@@ -21,7 +21,7 @@ import { HitDiceCount, HitDiceRows } from "../slots/HitDiceRows.tsx";
 import { dieRows, NOT_SPENT, unspentDie, type TypedDice } from "../slots/logic.ts";
 import { MAX_HP_AMOUNT } from "./hpInput.ts";
 import { canRest as mayRest, fightStopsRest, NO_REST, RestController, restName, restStops, type RestKind } from "./restCard.ts";
-import { Note, NumberField } from "./ui.tsx";
+import { NumberField } from "./ui.tsx";
 
 const KINDS: { value: RestKind; label: string }[] = [
   { value: "short", label: "Short Rest…" },
@@ -44,7 +44,7 @@ const REST_WAITS = reasonText({ message: REST_IN_FIGHT, text: REST_IN_FIGHT });
 function RestLine(props: { id: string; children: ReactNode }) {
   return (
     <div id={props.id} tabIndex={-1} data-focus-home="">
-      <Note>{props.children}</Note>
+      <Help>{props.children}</Help>
     </div>
   );
 }
@@ -249,19 +249,19 @@ export function RestSection(props: {
       {kind ? (
         <RestCardBox kind={kind}>
           {/* Only once a rest is chosen, so it adds nothing to every creature's panel during a fight (docs/design/design-v1-token-panel.md 3.8). */}
-          {fighting ? <Note>A fight is running, so players cannot rest until it ends. You can still rest any creature.</Note> : null}
+          {fighting ? <Help>A fight is running, so players cannot rest until it ends. You can still rest any creature.</Help> : null}
           {kind === "short" && character && dice ? (
             <>
-              <Note>Spend Hit Point Dice one at a time. Each one heals at once.</Note>
-              {back ? <Note tone="info">{back}</Note> : null}
+              <Help>Spend Hit Point Dice one at a time. Each one heals at once.</Help>
+              {back ? <Help tone="info">{back}</Help> : null}
               <Held held={waiting}>
                 <HitDiceRows character={character} actor={props.actor} typed={rolls} onTyped={setRolls} />
               </Held>
             </>
           ) : kind === "short" ? (
             <>
-              <Note>{`Roll each Hit Point Die you spend and add your Constitution modifier, at least 1 HP a die. Keep count of the dice on your sheet${character ? ", or add your classes in Uses to count and roll them here." : "."}`}</Note>
-              {back ? <Note tone="info">{back}</Note> : null}
+              <Help>{`Roll each Hit Point Die you spend and add your Constitution modifier, at least 1 HP a die. Keep count of the dice on your sheet${character ? ", or add your classes in Uses to count and roll them here." : "."}`}</Help>
+              {back ? <Help tone="info">{back}</Help> : null}
               <Held held={waiting}>
                 <FieldRow label="HP regained">
                   <NumberField label="HP regained from Hit Point Dice" value={heal ?? undefined} min={0} max={MAX_HP_AMOUNT} nullable placeholder="0" onCommit={setHeal} onPending={(hp) => setTyping((typed.current = hp))} />
@@ -270,13 +270,13 @@ export function RestSection(props: {
             </>
           ) : (
             <>
-              <Note>
+              <Help>
                 {dice
                   ? `All HP back, ${diceShown ? "every spent Hit Point Die back, " : ""}${slots ? "every spell slot back, " : ""}Temporary HP gone, one less Exhaustion level, and Legendary Resistance reset.`
                   : `All HP back, Temporary HP gone, one less Exhaustion level, and Legendary Resistance reset. ${sheetWords(tracked, !hidden.has("spellSlots"))}`}
-              </Note>
-              {back ? <Note tone="info">{back}</Note> : null}
-              {note ? <Note tone="info">{note}</Note> : null}
+              </Help>
+              {back ? <Help tone="info">{back}</Help> : null}
+              {note ? <Help tone="info">{note}</Help> : null}
             </>
           )}
           <div>
@@ -301,7 +301,7 @@ export function RestSection(props: {
             <div role="status">
               {card.refused !== null && !waiting ? (
                 <div style={{ paddingTop: theme.space(2) }}>
-                  <Note tone="error">{card.refused}</Note>
+                  <Help tone="error">{card.refused}</Help>
                 </div>
               ) : null}
             </div>

@@ -34,7 +34,6 @@ import { SrdLoadFailed } from "../monsters/SrdLoadFailed.tsx";
 import { useOpenPcStats } from "../pcstats/open.ts";
 import { requestRollSource } from "../rolls/card.ts";
 import { editsPcStats, ownsCharacter } from "../tokens/access.ts";
-import { Note } from "../tokens/ui.tsx";
 import { creatureBlock, creatureLevelsKnown, creatureProficiency, creatureRolls, type CreatureRolls, type DiceView } from "./creature.ts";
 import { CreatureCard, DICE_CARD } from "./CreatureCard.tsx";
 import { creatureLook } from "./creatureLook.ts";
@@ -162,7 +161,7 @@ export function RollOptions(_props: PanelProps) {
     const id = selected.length === 1 ? selected[0] : undefined;
     const token = id !== undefined ? view.tokens[id] : undefined;
     if (selected.length > 1) body = <GroupOptions tokenIds={selected} />;
-    else if (!token) body = <CreatureCard><Note>Select a token to roll for it.</Note></CreatureCard>;
+    else if (!token) body = <CreatureCard><Help>Select a token to roll for it.</Help></CreatureCard>;
     else body = <CreatureOptions creature={{ tokenId: token.id }} tokenId={token.id} name={displayName(token, labels)} />;
   } else body = <PlayerOptions view={view} selected={selected} />;
   return (
@@ -250,7 +249,7 @@ export function PlayerOptions(props: { view: RoomState; selected: readonly strin
       <>
         <WaitingAsks view={view} pickedKey={null} blockDraws={false} />
         <CreatureCard>
-          <Note>Your character's rolls show here once you play one.</Note>
+          <Help>Your character's rolls show here once you play one.</Help>
         </CreatureCard>
       </>
     );
@@ -503,7 +502,7 @@ function CardBody(props: Shown) {
   const cardReminder = initNotes.length + attackNotes.length > 0 ? <Help>{joinSentences([...initNotes, ...attackNotes])}</Help> : null;
   return (
     <>
-      {ctx.blocked ? <Note tone="info">{ctx.blocked}</Note> : null}
+      {ctx.blocked ? <Help tone="info">{ctx.blocked}</Help> : null}
       {ctx.played ? (
         <TurnOn on={!askOff} onChange={(on) => store.setState((s) => ({ askOff: { ...s.askOff, [ctx.key]: !on } }))}>
           {`Ask ${props.name} to roll saves and checks`}
@@ -709,7 +708,7 @@ function NoNumbers(props: { ctx: Ctx; addBlock: (() => void) | null }) {
   const rollsHere = hidden || TESTS.some((test) => routeOf({ state, creature: ctx.creature, test, dm, played: ctx.played, ask: ctx.ask }).kind !== "ask");
   return (
     <>
-      <Note>{noNumbersNote({ name: ctx.name, hidden, rollsHere })}</Note>
+      <Help>{noNumbersNote({ name: ctx.name, hidden, rollsHere })}</Help>
       <Line>
         {props.addBlock ? <Act onClick={props.addBlock}>Add a stat block</Act> : null}
         {/* It stands from the start: come only with the first bonus, it would push down the next roll under a finger, and take the focus with it as it goes. */}
@@ -1051,7 +1050,7 @@ function InitiativeCell(props: { ctx: Ctx; bonus: number } | { ctx: Ctx; bonus: 
           />
         </div>
       </div>
-      {changed ? <Note>{changed}</Note> : null}
+      {changed ? <Help>{changed}</Help> : null}
     </div>
   );
 }

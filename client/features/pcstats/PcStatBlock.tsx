@@ -17,7 +17,6 @@ import { pcBlockSummary, knownFormsWords } from "../tokens/creatureKind.ts";
 import { setupAction } from "../tokens/setupSteps.ts";
 import { useSrdList } from "../tokens/StatSummary.tsx";
 import { saveUnitsOf } from "../tokens/statSummary.ts";
-import { Note } from "../tokens/ui.tsx";
 import { useOpenPcStats, useOpenResync } from "./open.ts";
 import { lastSyncedLine, resyncNumber } from "./resync.ts";
 import type { BlockRoller } from "../dice/blockRolls.ts";
@@ -202,7 +201,7 @@ function ShapeBody(props: { character: Character; edits: boolean; roll: BlockRol
   if (!list) return <Loading text="Loading the creature's stat block…" />;
   return (
     <>
-      <Note tone="info">{shapeNote(character, monster?.name ?? srdId, props.edits)}</Note>
+      <Help tone="info">{shapeNote(character, monster?.name ?? srdId, props.edits)}</Help>
       {numbers ? (
         <p data-shape-numbers="" style={{ margin: 0, fontSize: theme.font.body14 }}>
           <span style={{ color: theme.color.textMuted }}>Rolls now: saves </span>
@@ -212,7 +211,7 @@ function ShapeBody(props: { character: Character; edits: boolean; roll: BlockRol
         </p>
       ) : null}
       {end}
-      {monster ? <MonsterParts view={monster} source="srd" credit roll={props.roll} /> : <Note>This character takes the shape of an SRD creature this app does not have.</Note>}
+      {monster ? <MonsterParts view={monster} source="srd" credit roll={props.roll} /> : <Help>This character takes the shape of an SRD creature this app does not have.</Help>}
     </>
   );
 }

@@ -11,7 +11,6 @@ import { CropEditor } from "../images/CropEditor.tsx";
 import { ImagePreview } from "../images/IconDisk.tsx";
 import { ImagePicker } from "../images/ImagePicker.tsx";
 import { addPatch, canAdd, removePatch, swapPatch } from "./altImages.ts";
-import { Note } from "./ui.tsx";
 import { isAssetImage } from "#shared/imageRef.ts";
 
 /** What "Add another image" is for: its tooltip, its description and the line its picker shows. */
@@ -52,7 +51,7 @@ export function useAltImages(props: {
           Add another image…
         </Act>
       ) : (
-        <Note>That is as many as a token keeps. Remove one to add another.</Note>
+        <Help>That is as many as a token keeps. Remove one to add another.</Help>
       )}
       <span id={purposeId} style={VISUALLY_HIDDEN}>
         {pointerWords(ALT_IMAGE_PURPOSE)}

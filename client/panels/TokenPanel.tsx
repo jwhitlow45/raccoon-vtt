@@ -18,7 +18,7 @@ import { ReactionSection, reactionFor } from "../features/encounter/ReactionSect
 import { Empty } from "../components/Empty.tsx";
 import { FieldRow } from "../components/Field.tsx";
 import { Act, Line, Step, TickBox, TurnOn } from "../components/kinds/index.ts";
-import { Section } from "../components/Panel.tsx";
+import { Help, Section } from "../components/Panel.tsx";
 import { QuickStartLink } from "../features/guide/GuideLink.tsx";
 import { tokenSizeLabel } from "../features/grid/words.ts";
 import { DotLabel } from "../components/Row.tsx";
@@ -57,7 +57,7 @@ import { QuickBand, useBandWaits } from "../features/tokens/QuickBand.tsx";
 import { QuickNumbers } from "../features/tokens/QuickNumbers.tsx";
 import { TokenNotes } from "../features/tokens/TokenNotes.tsx";
 import { TokenSight } from "../features/vision/TokenSight.tsx";
-import { Note, NumberField, Select, TextField } from "../features/tokens/ui.tsx";
+import { NumberField, Select, TextField } from "../features/tokens/ui.tsx";
 import { displayName, footprint } from "../lib/scene.ts";
 import { theme } from "../lib/theme.ts";
 import { DISPOSITION_RING, elevationBadge, initials, initialsOf } from "../lib/tokenView.ts";
@@ -509,7 +509,7 @@ function PositionSection(props: { token: Token; access: TokenAccess; update(patc
     // No label of their own: the Position group's heading names them.
     return (
       <Section>
-        <Note>{badge ? `Elevation ${badge} ft` : "On the ground"}</Note>
+        <Help>{badge ? `Elevation ${badge} ft` : "On the ground"}</Help>
       </Section>
     );
   }
@@ -823,12 +823,12 @@ function Owners(props: { token: Token; update(patch: TokenPatch): void; group: {
     .filter((n): n is string => !!n);
   return (
     <OwnersGroup group={props.group} names={everyone}>
-      <Note>Owners can move it and edit what their role allows.</Note>
+      <Help>Owners can move it and edit what their role allows.</Help>
       {covered && character ? (
-        <Note>
+        <Help>
           {/* A name may be one unbroken word as long as the protocol allows. */}
           <span style={{ overflowWrap: "anywhere" }}>An owner sees that it is {character.name}, by name and picture. Everyone else sees only this token.</span>
-        </Note>
+        </Help>
       ) : null}
       <div style={{ display: "grid" }}>
         {/* Each player's eye shows what that player sees, owner or not, so the DM can check who sees this token at all. */}
@@ -851,9 +851,9 @@ function Owners(props: { token: Token; update(patch: TokenPatch): void; group: {
         ))}
       </div>
       {through.length > 0 ? (
-        <Note>
+        <Help>
           Also owned through {character?.name}: {through.join(", ")}.
-        </Note>
+        </Help>
       ) : null}
     </OwnersGroup>
   );

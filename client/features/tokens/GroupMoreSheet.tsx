@@ -3,7 +3,7 @@ import type { CreatureSize, HpVisibility, Member, Token } from "#shared/model.ts
 import type { ClientOp, TokenGroupPatch } from "#shared/protocol.ts";
 import { FieldRow } from "../../components/Field.tsx";
 import { aboutOf, ChooseOne, TickBox } from "../../components/kinds/index.ts";
-import { Section } from "../../components/Panel.tsx";
+import { Help, Section } from "../../components/Panel.tsx";
 import { DotLabel } from "../../components/Row.tsx";
 import { theme } from "../../lib/theme.ts";
 import { dispatchGesture } from "../../state/actions.ts";
@@ -16,7 +16,7 @@ import { imageOps, ownerOps, ownersLit, shared, sharedImage, updateManyOps, type
 import { resizeGroup } from "./resize.ts";
 import { growthsSlot } from "./resizeMemory.ts";
 import { SheetDialog } from "./SheetDialog.tsx";
-import { Note, Select } from "./ui.tsx";
+import { Select } from "./ui.tsx";
 
 const MIXED = "mixed";
 
@@ -91,7 +91,7 @@ export function GroupMoreSheet(props: { tokens: readonly Token[]; onClose(): voi
 
   return (
     <SheetDialog title={`${tokens.length} tokens`} onClose={props.onClose} opener={props.opener} width={theme.layout.dialog.md}>
-      <Note>Each change applies to all {tokens.length} at once. Use Undo for size. Use Undo setup in Setup history for the other settings.</Note>
+      <Help>Each change applies to all {tokens.length} at once. Use Undo for size. Use Undo setup in Setup history for the other settings.</Help>
       <Section label="Look">
         <FieldRow label="Ring">
           <ChooseOne<Token["disposition"]>
@@ -158,10 +158,10 @@ export function GroupMoreSheet(props: { tokens: readonly Token[]; onClose(): voi
       <Section label="Owners">
         {tokens.some((t) => t.companion) ? (
           // The server refuses owners over a companion, whose owners are its character's (docs/design/design-v1-combat-flow.md 3.6.4).
-          <Note>A companion is played by whoever plays its character. Leave the companions out of the selection to set owners.</Note>
+          <Help>A companion is played by whoever plays its character. Leave the companions out of the selection to set owners.</Help>
         ) : (
           <>
-            <Note>Owners can move a token and edit what their role allows. Each keeps its other owners.</Note>
+            <Help>Owners can move a token and edit what their role allows. Each keeps its other owners.</Help>
             {roster.map((m) => (
               <TriToggle key={m.id} lit={ownersLit(tokens, m.id)} label={<MemberLabel member={m} />} onChange={(on) => send(ownerOps(tokens, m.id, on))} />
             ))}
@@ -170,7 +170,7 @@ export function GroupMoreSheet(props: { tokens: readonly Token[]; onClose(): voi
       </Section>
       {offersFloors ? (
         <Section label="Floor">
-          <Note>Moves all {tokens.length} to the same squares on the floor you pick, with what they carry. Undo puts them back.</Note>
+          <Help>Moves all {tokens.length} to the same squares on the floor you pick, with what they carry. Undo puts them back.</Help>
           <MoveToFloorList tokens={tokens} onMoved={props.onClose} />
         </Section>
       ) : null}

@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import type { AreaTemplate } from "#shared/model.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
+import { Help } from "../../components/Panel.tsx";
 import { ReplaceConfirm } from "../dice/groupSave/ReplaceConfirm.tsx";
 import { areaFill, type FillInput } from "../dice/groupSave/fills.ts";
 import { useStartGroupSave, type StartInput } from "../dice/groupSave/start.ts";
 import { useGroupSaveStore } from "../dice/groupSave/store.ts";
 import { useDiceView } from "../dice/useDiceView.ts";
-import { Note } from "../tokens/ui.tsx";
 import { areaTitle } from "./labels.ts";
 
 /**
@@ -54,7 +54,7 @@ export function AreaSaveStart(props: { template: AreaTemplate }) {
     // A start that goes ends the question with it (groupSave/start.ts).
     if (input && !pending && !start(input)) setPending(input);
   }, [input]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!pending) return <Note>Reading the area…</Note>;
+  if (!pending) return <Help>Reading the area…</Help>;
   return (
     <ReplaceConfirm
       onDiscard={() => void start(pending, { replace: true })}

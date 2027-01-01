@@ -1,12 +1,12 @@
 import { useId, useLayoutEffect, useMemo } from "react";
 import type { Token } from "#shared/model.ts";
 import type { EntryStatus, WaysForm } from "../../canvas/barButtons.ts";
+import { Help } from "../../components/Panel.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { useRoomView } from "../../state/view.ts";
 import { groupAccess, groupNotes, hpTargets, leftOut, type HpTarget } from "./groupHp.ts";
 import type { HpPlace } from "./hpDraft.ts";
 import { HpEntry, type HpRest } from "./HpSection.tsx";
-import { Note } from "./ui.tsx";
 import { useLabels } from "../../state/labels.ts";
 
 const NO_CHARACTERS = {};
@@ -48,7 +48,7 @@ export function GroupHpEntry(props: { tokens: readonly Token[]; place: HpPlace; 
   useLayoutEffect(() => {
     if (noneSaid !== null && onStatus) onStatus(JSON.parse(noneSaid) as EntryStatus);
   }, [noneSaid, onStatus]);
-  if (access === "none") return resting ? null : <Note>{noneWords(targets)}</Note>;
+  if (access === "none") return resting ? null : <Help>{noneWords(targets)}</Help>;
   return (
     <>
       <HpEntry
@@ -66,7 +66,7 @@ export function GroupHpEntry(props: { tokens: readonly Token[]; place: HpPlace; 
           {notes.join(" ")}
         </div>
       ) : (
-        notes.map((note) => <Note key={note}>{note}</Note>)
+        notes.map((note) => <Help key={note}>{note}</Help>)
       )}
     </>
   );

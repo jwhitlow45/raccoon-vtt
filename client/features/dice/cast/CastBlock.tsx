@@ -19,7 +19,7 @@ import { presetDraft } from "../../areas/presets.ts";
 import { openAreaWith, resolvedChoice, samplesNow, startDraft, useAreaScope } from "../../areas/store.ts";
 import { useLiveTokens } from "../../areas/useLiveTokens.ts";
 import { useViewerFog } from "../../../canvas/viewerFog.ts";
-import { Note } from "../../tokens/ui.tsx";
+import { Help } from "../../../components/Panel.tsx";
 import type { DiceView } from "../creature.ts";
 import { actionFill, areaFill } from "../groupSave/fills.ts";
 import { foldKind, useDiceFolds } from "../diceFolds.ts";
@@ -234,7 +234,7 @@ function SendStatus(props: { send: CastSend; again?: () => string | null; onClos
     <div style={{ display: "grid", gap: theme.space(1) }}>
       {props.lead ? <div style={{ ...LINE, fontWeight: theme.weight.strong }}>{props.lead}</div> : null}
       {rolled ? <div style={LINE}>{rolled}</div> : null}
-      <Note tone={phase === "refused" ? "error" : "info"}>{sendSays(state)}</Note>
+      <Help tone={phase === "refused" ? "error" : "info"}>{sendSays(state)}</Help>
       <ActionRow
         leave={<Leave onClick={close}>Close</Leave>}
         main={
@@ -419,7 +419,7 @@ function CastBlockView(props: Parameters<typeof RowCast>[0] & { spec: CastBlock 
             </Module>
           ) : null}
           {/* With no target the targets line says what to do. */}
-          {reason !== null && reason !== SELECT_TARGETS && !busy ? <Note>{reason}</Note> : null}
+          {reason !== null && reason !== SELECT_TARGETS && !busy ? <Help>{reason}</Help> : null}
           <ActionRow
             leave={
               <Leave disabled={busy} onClick={cancel}>

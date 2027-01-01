@@ -243,10 +243,18 @@ function pointed(children: ReactNode, tapWords: true | undefined): ReactNode {
   return Children.map(children, (child) => (typeof child === "string" ? pointerWords(child) : child));
 }
 
-/** A line that explains, under a control or a section's label. Give it an `id` and point the control's `aria-describedby` at it. */
-export function Help(props: { children: ReactNode; id?: string; style?: CSSProperties; tapWords?: true }) {
+const HELP_TONES = { muted: undefined, info: { color: theme.color.text }, error: { color: theme.color.dangerText } } as const;
+
+/**
+ * A line that explains, under a control or a section's label. Give it an
+ * `id` and point the control's `aria-describedby` at it. Its tone is text
+ * color for `info` (a result or a fact worth reading), or an error in
+ * `dangerText`, which reads 5.9:1 on a surface where `danger` read 4.2:1.
+ * What something costs is a Note's to say, in the warning tone.
+ */
+export function Help(props: { children: ReactNode; id?: string; tone?: keyof typeof HELP_TONES; style?: CSSProperties; tapWords?: true }) {
   return (
-    <p id={props.id} style={{ ...HELP, ...props.style }}>
+    <p id={props.id} style={{ ...HELP, ...HELP_TONES[props.tone ?? "muted"], ...props.style }}>
       {pointed(props.children, props.tapWords)}
     </p>
   );

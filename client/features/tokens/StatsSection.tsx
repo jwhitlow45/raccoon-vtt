@@ -3,11 +3,12 @@ import type { Actor } from "#shared/model.ts";
 import type { ActorPatch } from "#shared/protocol.ts";
 import { FieldRow } from "../../components/Field.tsx";
 import { Fold, Step, TurnOn } from "../../components/kinds/index.ts";
+import { Help } from "../../components/Panel.tsx";
 import { theme } from "../../lib/theme.ts";
 import { NoteField, type NoteOf } from "../edits/NoteField.tsx";
 import { statRows } from "./panelDraws.ts";
 import { validSheetUrl } from "./statSummary.ts";
-import { Note, NumberField, TextField } from "./ui.tsx";
+import { NumberField, TextField } from "./ui.tsx";
 
 /**
  * The light stat card (features section 15): AC, speeds, initiative,
@@ -44,7 +45,7 @@ export function CardNotesField(props: { of: NoteOf; actor: Partial<Actor>; edita
   if (props.editable) {
     return <NoteField of={props.of} label="Card notes" rows={2} value={props.actor.notes ?? ""} maxLength={4000} placeholder="Notes everyone with this card can read" />;
   }
-  return <Note>{props.actor.notes || "No notes."}</Note>;
+  return <Help>{props.actor.notes || "No notes."}</Help>;
 }
 
 /** The card's numbers as fields where the viewer may change them, else as text, and nothing the projection did not send. */
@@ -130,7 +131,7 @@ export function StatsFields(props: {
           </TurnOn>
         </Fold>
       ) : speeds.hover ? (
-        <Note>Hovers.</Note>
+        <Help>Hovers.</Help>
       ) : null}
       <Stat label="Initiative bonus" value={fromBlock ? withSource(signed(actor.initBonus)) : signed(actor.initBonus)} editable={!fromBlock && canEdit("initBonus")}>
         <Step label="Initiative bonus" value={actor.initBonus ?? 0} min={-20} max={40} onChange={(n) => onPatch({ initBonus: n })} />
@@ -263,7 +264,7 @@ export function SheetUrlField(props: { value: string; onPatch(patch: ActorPatch)
           if (url) props.onPatch({ sheetUrl: url });
         }}
       />
-      {error ? <Note tone="error">The link must start with https:// and be at most 500 characters. A D&D Beyond link or character number works without it.</Note> : null}
+      {error ? <Help tone="error">The link must start with https:// and be at most 500 characters. A D&D Beyond link or character number works without it.</Help> : null}
     </>
   );
 }

@@ -10,7 +10,7 @@ import type { ActorTarget } from "#shared/protocol.ts";
 import { createStore } from "zustand/vanilla";
 import { fieldRoom, FieldRow, NUMBER_FIELD_WIDTH } from "../../components/Field.tsx";
 import { Act, Acts, ChooseFolded, ChooseOne, FillIn, Line, Main, Pill, Remove, TypeAlone } from "../../components/kinds/index.ts";
-import { Section, SectionLabel } from "../../components/Panel.tsx";
+import { Help, Section, SectionLabel } from "../../components/Panel.tsx";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { Tag } from "../../components/Tag.tsx";
 import { refitOn } from "../../components/WholeParts.tsx";
@@ -51,7 +51,7 @@ import { whose } from "./companionBlocks.ts";
 import { hpFocusSpot } from "./hpFocusSpot.ts";
 import { MAX_HP_AMOUNT, parseHpInput, typedMode, waysOf, type HpMode } from "./hpInput.ts";
 import { useMaxHpChoice } from "./MaxHpChoice.tsx";
-import { Note, NumberField } from "./ui.tsx";
+import { NumberField } from "./ui.tsx";
 
 /**
  * HP, temporary HP, death saves and life state (design section 9.6). Every
@@ -348,7 +348,7 @@ export function HpEntry(props: {
   const critBox = showCrit && !brief && (!resting || (rest!.scrolls && !shown("crit")));
   const feedback =
     why ? (
-      <Note tone="error">{why}</Note>
+      <Help tone="error">{why}</Help>
     ) : preview?.ok ? (
       damage ? <DamageSummary summary={damage} suffix={suffix} /> : preview.change.kind !== "damage" ? <DamageSummary change={{ kind: preview.change.kind, text: preview.summary }} suffix={suffix} /> : null
     ) : null;
@@ -393,7 +393,7 @@ export function HpEntry(props: {
           <div id={descriptionId} style={{ ...VISUALLY_HIDDEN, width: "100%", whiteSpace: "normal" }}>
             {feedback}
             {lines.map((line) => (
-              <Note key={line}>{line}</Note>
+              <Help key={line}>{line}</Help>
             ))}
           </div>
         </>
@@ -401,7 +401,7 @@ export function HpEntry(props: {
         <>
           {feedback}
           {lines.map((line) => (
-            <Note key={line}>{line}</Note>
+            <Help key={line}>{line}</Help>
           ))}
         </>
       )}
@@ -734,7 +734,7 @@ export function HpSection(props: HpSectionProps & { rest?: boolean; onLone?(stan
     return (
       <div style={UNDER_HP}>
         <Section label="Hit Points" search={props.search}>
-          <Note>{effect ? "No HP: it is an effect." : hp && !noHp ? `HP is ${hp.cur} of ${hp.max}.` : "No HP yet."}</Note>
+          <Help>{effect ? "No HP: it is an effect." : hp && !noHp ? `HP is ${hp.cur} of ${hp.max}.` : "No HP yet."}</Help>
           {!effect && access.hp === "all" ? (
             <FieldRow label="Max HP">
               <NumberField
@@ -809,7 +809,7 @@ export function HpSection(props: HpSectionProps & { rest?: boolean; onLone?(stan
           onChange={(ok, fail) => actions.dispatch({ t: "actor.deathSave", target, ok, fail })}
         />
       ) : null}
-      {life === "stable" ? <Note>Stable: Unconscious, but no more Death Saving Throws.</Note> : null}
+      {life === "stable" ? <Help>Stable: Unconscious, but no more Death Saving Throws.</Help> : null}
 
       {down && changesLife(props) ? <WhileDown life={life} target={target} /> : null}
     </>
@@ -891,7 +891,7 @@ export function DeathSaves(props: { saves: { ok: number; fail: number }; canEdit
   const pip = (kind: "ok" | "fail", i: number) => (
     <DeathSavePip key={`${kind}${i}`} kind={kind} count={kind === "ok" ? ok : fail} i={i} canEdit={props.canEdit} onSet={(next) => (kind === "ok" ? props.onChange(next, fail) : props.onChange(ok, next))} />
   );
-  const note = <Note tapWords>Death Saves{props.canEdit ? ": tap to fill" : ""}</Note>;
+  const note = <Help tapWords>Death Saves{props.canEdit ? ": tap to fill" : ""}</Help>;
   return (
     <div style={{ display: "grid", gap: theme.space(0.5) }}>
       {props.canEdit && props.target ? <DeathRoll target={props.target}>{note}</DeathRoll> : note}
