@@ -322,6 +322,24 @@ describe("a minus right at its number", () => {
     ]);
   });
 
+  test("counts once of two in a row right behind the dice, the second part of its name, and two behind a name are refused", () => {
+    keeps([
+      ["1d20+5 -2 exhaustion -3 Bane", "1d20+5-2", "1d20+5-2-3"],
+      ["1d20+5 -2 exhaustion, -3 Bane", "1d20+5-2", "1d20+5-2-3"],
+      ["1d20 -5 penalty -2 exhausted", "1d20-5", "1d20-5-2"],
+      ["1d20+5-2 -2 exhaustion -3 Bane", "1d20+5-2-2", "1d20+5-2-3"],
+      ["1d20 adv -2 exhaustion -3 Bane", "1d20-2 adv", "1d20-2-3 adv"],
+      ["2d20kh1+5 -2 exhaustion -3 Bane", "2d20kh1+5-2", "2d20kh1+5-2-3"],
+      ["1d20+5 adv -2 exhaustion -3 Bane", "refused", "1d20+5-2-3 adv"],
+      ["1d20 Stealth -2 exhaustion -3 Bane", "refused", "1d20-2-3"],
+      ["1d20+5 Stealth -2 exhaustion -3 Bane", "refused", "1d20+5-2-3"],
+      ["1d20+5 to hit -2 exhaustion, -3 Bane", "refused", "1d20+5-2-3"],
+      ["1d20+5 Con save, -5 penalty, -2 exhausted", "refused", "1d20+5-5-2"],
+      ["1d20+5 Stealth (adv) -2 exhaustion -3 Bane", "refused", "1d20+5-2-3 adv"],
+      ["1d20+5 -2 exhaustion -3 Bane + 1d4 bless", "refused", "1d20+5-2-3+1d4"],
+    ]);
+  });
+
   test("is part of the name behind quotes, which may say anything of it", () => {
     keeps([
       ['1d20+3 "Stealth, exhaustion included" -2 exhaustion', "1d20+3"],
