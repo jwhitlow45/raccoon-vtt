@@ -3,6 +3,7 @@ import { contrast } from "../lib/accent.ts";
 import { MARK_RING } from "../lib/memberColor.ts";
 import { MEMBER_COLOR_NAMES, theme } from "../lib/theme.ts";
 import { useHeld } from "./Held.tsx";
+import { RADIO_COVER } from "./kinds/look.ts";
 import { useMeasuring } from "./measuring.ts";
 
 export type SwatchOption = {
@@ -119,7 +120,7 @@ export function Swatches(props: {
                 disabled={disabled}
                 aria-label={option.name ?? memberColorName(option.color) ?? option.color}
                 onChange={() => props.onChange(option.color)}
-                style={{ position: "absolute", inset: 0, width: "100%", height: "100%", margin: 0, opacity: 0, cursor: "inherit" }}
+                style={RADIO_COVER}
               />
             )}
             {/* Drawn after the radio, so it paints on top: it lets every pointer through, so a tap or a click on the disk reaches the radio itself. */}

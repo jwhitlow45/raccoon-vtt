@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { idle } from "../../lib/idle.ts";
+import { RADIO_COVER } from "../../components/kinds/look.ts";
 import { ACCENT_FILL } from "../../components/looks.ts";
 import { CARDS_NAME } from "../../components/RadioCards.tsx";
 import { theme } from "../../lib/theme.ts";
@@ -125,7 +126,7 @@ function DiceSetTiles(props: { store: ThrowStore }) {
                   checked={picked}
                   onChange={() => setDiceSetId(set.id)}
                   // Unseen over its whole tile, as a ChooseOne's: a tap anywhere hits it, the arrow keys move along the group, and a screen reader reads "Dice: Ruby, selected".
-                  style={{ position: "absolute", inset: 0, width: "100%", height: "100%", margin: 0, opacity: 0, cursor: "inherit" }}
+                  style={RADIO_COVER}
                 />
                 {/* Drawn over the radio, so taps pass through it to the radio under it. */}
                 {/* The canvas flows in this box (it and the flat die never show together), so the alignment check measures the die and not only the name. */}

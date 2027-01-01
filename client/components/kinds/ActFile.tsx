@@ -2,7 +2,7 @@ import { useId, type CSSProperties, type Ref } from "react";
 import type { KindState } from "../../lib/kindLooks.ts";
 import { useHeld } from "../Held.tsx";
 import { leadSign, type Lead } from "./Actions.tsx";
-import { wear } from "./look.ts";
+import { RADIO_COVER, wear } from "./look.ts";
 import { Faces, WITH_WORDS, type Busy, type Why } from "./Press.tsx";
 import { Said } from "./Said.tsx";
 
@@ -59,7 +59,7 @@ export function ActFile(props: Lead & Busy & Why & {
             e.currentTarget.value = "";
             if (files.length > 0 && !deaf) props.onFiles(files);
           }}
-          style={{ position: "absolute", inset: 0, width: "100%", height: "100%", margin: 0, opacity: 0, cursor: "inherit" }}
+          style={RADIO_COVER}
         />
       </label>
       {inert ? (

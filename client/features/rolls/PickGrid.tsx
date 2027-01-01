@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { framed, wear } from "../../components/kinds/look.ts";
+import { framed, RADIO_COVER, wear } from "../../components/kinds/look.ts";
 import { Words } from "../../components/kinds/Press.tsx";
 import { useHeld } from "../../components/Held.tsx";
 import { theme } from "../../lib/theme.ts";
@@ -38,7 +38,7 @@ export function PickGrid<V extends string>(props: { label: string; columns: "abi
                 disabled={off}
                 aria-label={c.title && c.title !== c.label ? `${c.label}, ${c.title}` : undefined}
                 onChange={() => props.onChange(c.value)}
-                style={{ position: "absolute", inset: 0, width: "100%", height: "100%", margin: 0, opacity: 0, cursor: "inherit" }}
+                style={RADIO_COVER}
               />
               <Words>{c.label}</Words>
             </label>

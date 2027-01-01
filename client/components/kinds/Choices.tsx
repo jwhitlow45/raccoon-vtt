@@ -7,7 +7,7 @@ import { Icon } from "../Icon.tsx";
 import { useMeasuring } from "../measuring.ts";
 import { addsWords, useTooltip } from "../Tooltip.tsx";
 import { shareOf } from "./choiceLine.ts";
-import { EFFECT_LOOKS, framed, lookless, LOOKS, PARTS, viewLook, wear } from "./look.ts";
+import { EFFECT_LOOKS, framed, lookless, LOOKS, PARTS, RADIO_COVER, viewLook, wear } from "./look.ts";
 import { Words, type OwnProps, type Why } from "./Press.tsx";
 import { signHang, SIGNS, type OwnIcon } from "./signs.ts";
 
@@ -220,7 +220,7 @@ function Option<V extends string | number>(props: { choice: Choice<V>; group: st
                 }
               : undefined
           }
-          style={{ position: "absolute", inset: 0, width: "100%", height: "100%", margin: 0, opacity: 0, cursor: "inherit" }}
+          style={RADIO_COVER}
         />
       )}
       {choice.icon ? <Icon name={choice.icon} size={alone ? "md" : "sm"} /> : null}
