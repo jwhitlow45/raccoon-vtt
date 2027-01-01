@@ -111,6 +111,45 @@ function picture(width: number, height: number, background = { r: 60, g: 60, b: 
   return sharp({ create: { width, height, channels: 3, background } }).png().toBuffer();
 }
 
+type Pixel = { x: number; y: number; cell: { x: number; y: number } };
+
+/**
+ * The bright pixels of the display's screen, each with the world cell its
+ * middle shows, read through the map edge's own transform, so Top-down and
+ * Isometric read alike. On a scene with a dark ground, no grid and nothing
+ * on it, the map's edge is all there is brighter than the ground and the
+ * fog. `cellPx` is a cell's size on screen along the ground.
+ */
+async function brightPixels(): Promise<{ pixels: Pixel[]; scale: number }> {
+  const t = await waitFor("the edge on the display's map", () =>
+    tv.evaluate(() => {
+      type Stage = { width(): number; visible(): boolean; container(): { getBoundingClientRect(): { left: number; top: number } }; findOne(s: string): { getAbsoluteTransform(): { getMatrix(): number[] } } | undefined };
+      const { stages } = (globalThis as unknown as { Konva: { stages: Stage[] } }).Konva;
+      for (const s of stages) {
+        const edge = s.width() > 0 && s.visible() ? s.findOne(".mapEdge") : undefined;
+        if (!edge) continue;
+        const { left, top } = s.container().getBoundingClientRect();
+        const [a, b, c, d, e, f] = edge.getAbsoluteTransform().getMatrix() as [number, number, number, number, number, number];
+        return { a, b, c, d, e: e + left, f: f + top };
+      }
+      return null;
+    }),
+  );
+  const det = t.a * t.d - t.b * t.c;
+  const { data, info } = await sharp(await tv.screenshot()).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const pixels: Pixel[] = [];
+  for (let y = 0; y < info.height; y++) {
+    for (let x = 0; x < info.width; x++) {
+      const i = (y * info.width + x) * 3;
+      if (Math.max(data[i]!, data[i + 1]!, data[i + 2]!) < 60) continue;
+      const dx = x + 0.5 - t.e;
+      const dy = y + 0.5 - t.f;
+      pixels.push({ x, y, cell: { x: (t.d * dx - t.c * dy) / det, y: (t.a * dy - t.b * dx) / det } });
+    }
+  }
+  return { pixels, scale: Math.sqrt(Math.abs(det)) };
+}
+
 /** What the page's share sheet does, stubbed: missing ("none"), sharing, or closed by the player ("cancel"). */
 async function shareStub(page: Page, mode: "none" | "share" | "cancel"): Promise<void> {
   await page.evaluate((m) => {
@@ -914,6 +953,83 @@ describe("raccoon-vtt table display run", { timeout: 180_000 }, () => {
       await tv.setViewportSize(TV);
     }
     assert.deepEqual(lines, [], lines.join("\n"));
+  });
+
+  test("TVBOARD-1. the display draws the map's edge inside the bounds and under the fog, in both views: a hidden scene shows none of its outline, and a revealed part only its own stretch (docs/design/design-v1-dm-tools.md 3.1)", async () => {
+    const bounds = { w: 16, h: 10 };
+    const before = tvSocket.state!.meta.playerSceneId!;
+    const viewKey = `rvtt.displayView.${run.roomId}`;
+    const made: string[] = [];
+    const show = async (name: string, fogEnabled: boolean): Promise<string> => {
+      const id = uuidv7();
+      await ops.send({ t: "scene.create", scene: { id, name, bounds, fogEnabled, background: "#1c1c20", grid: { show: false, color: "#ffffff", opacity: 0.25, lineWidth: 1 } } });
+      made.push(id);
+      await ops.send({ t: "room.setPlayerScene", sceneId: id });
+      await waitFor(`the display on ${name}`, () => (tvSocket.state?.meta.playerSceneId === id ? true : null));
+      return id;
+    };
+    const still = async () => {
+      let last = "";
+      await waitFor("the display's map at rest", async () => {
+        const now = (await tv.screenshot()).toString("base64");
+        const same = now === last;
+        last = now;
+        return same || null;
+      });
+    };
+    const view = async (pick: "topDown" | "isometric" | null) => {
+      await tv.evaluate(([key, to]) => (to ? localStorage.setItem(key, JSON.stringify({ v: 1, pick: to, turns: [] })) : localStorage.removeItem(key)), [viewKey, pick] as const);
+      await tv.reload();
+      await tv.locator(".konvajs-content").filter({ visible: true }).first().waitFor();
+    };
+    /** How far a pixel lies inside the scene's bounds, in cells: negative outside. */
+    const inside = (p: Pixel) => Math.min(p.cell.x, p.cell.y, bounds.w - p.cell.x, bounds.h - p.cell.y);
+
+    await tv.mouse.click(TV.width / 2, TV.height / 2);
+    await tv.getByRole("menu", { name: "Table display" }).getByRole("menuitemradio", { name: "Fit the map" }).click();
+    await tv.keyboard.press("Escape");
+    try {
+      for (const pick of ["topDown", "isometric"] as const) {
+        await view(pick);
+        await show(`The open yard, ${pick}`, false);
+        await still();
+        const open = await brightPixels();
+        const px = 1 / open.scale;
+        assert.ok(open.pixels.length > 1000, `${open.pixels.length} pixels of an edge in ${pick}`);
+        // A pixel the bounds cross is half outside them.
+        const out = open.pixels.filter((p) => inside(p) < -px);
+        assert.deepEqual(out.slice(0, 3), [], `${out.length} pixels outside the bounds in ${pick}`);
+        for (const [side, at] of [["left", (p: Pixel) => p.cell.x < 1], ["right", (p: Pixel) => p.cell.x > bounds.w - 1], ["top", (p: Pixel) => p.cell.y < 1], ["bottom", (p: Pixel) => p.cell.y > bounds.h - 1]] as const) assert.ok(open.pixels.some(at), `no edge on the ${side} in ${pick}`);
+        await shots.take(tv, `tvboard-edge-open-${pick}`);
+        if (pick === "topDown") {
+          const row = open.pixels.filter((p) => p.y === Math.round(TV.height / 2));
+          const left = row.filter((p) => p.cell.x < bounds.w / 2).length;
+          const right = row.length - left;
+          for (const width of [left, right]) assert.ok(width >= 2 && width <= 4, `the edge is ${left} px wide on the left and ${right} px on the right`);
+        }
+
+        const crypt = await show(`The crypt, ${pick}`, true);
+        await still();
+        const hidden = await brightPixels();
+        await shots.take(tv, `tvboard-edge-hidden-${pick}`);
+        assert.deepEqual(hidden.pixels.slice(0, 3), [], `${hidden.pixels.length} pixels outline a hidden scene in ${pick}`);
+
+        // The left edge from row 3 to row 8, and nothing of the other three.
+        await ops.send({ t: "fog.live", sceneId: crypt, ops: [{ id: uuidv7(), mode: "reveal", shape: { kind: "rect", x: 0, y: 3, w: 6, h: 5 } }] });
+        await waitFor("the revealed edge on the display", async () => ((await brightPixels()).pixels.length > 0 ? true : null));
+        await still();
+        const part = await brightPixels();
+        await shots.take(tv, `tvboard-edge-part-${pick}`);
+        const slack = 1.5 / part.scale;
+        const over = part.pixels.filter((p) => p.cell.x < -slack || p.cell.x > 0.5 || p.cell.y < 3 - slack || p.cell.y > 8 + slack);
+        assert.deepEqual(over.slice(0, 3), [], `${over.length} pixels of the edge over the fog or outside the bounds in ${pick}`);
+        for (const y of [3.5, 5.5, 7.5]) assert.ok(part.pixels.some((p) => Math.abs(p.cell.y - y) < 0.1), `no edge beside the revealed ground at row ${y} in ${pick}`);
+      }
+    } finally {
+      await ops.send({ t: "room.setPlayerScene", sceneId: before });
+      for (const sceneId of made) await ops.send({ t: "scene.delete", sceneId });
+      await view(null);
+    }
   });
 
   test("leave-d. Leave signs this display out, and its page goes Home", async () => {

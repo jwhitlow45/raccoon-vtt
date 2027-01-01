@@ -11,6 +11,8 @@ import { previewAs } from "./helpers/groups.ts";
 import { alignmentLines, LIMIT_PX, measureAlignment } from "./helpers/alignment.ts";
 import { pressScene, pressSettled } from "./helpers/pressAgain.ts";
 import { openView, shownView } from "./helpers/viewMenu.ts";
+import { boardSizes } from "../client/lib/boardScale.ts";
+import { boardTheme } from "../client/lib/theme.ts";
 import { isometric, toView, toWorld, type Turn, type ViewPoint } from "../client/lib/view.ts";
 import type { Op } from "../shared/protocol.ts";
 import { placedOnHex } from "../shared/rules/footprint.ts";
@@ -3742,6 +3744,76 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
       await phone.close();
       await mouse.close();
       await ops.send({ t: "room.setPlayerScene", sceneId: run.sceneId }).catch(() => {});
+      await ops.send({ t: "scene.delete", sceneId }).catch(() => {});
+    }
+  });
+
+  test("TVBOARD-ISO-1. in Isometric an enemy's upright picture wears a second ring and its base keeps one, and an enemy standing as a 3D model wears it on its base, clear of the first ring at the front too", async () => {
+    const sceneId = uuidv7();
+    const before = patSocket.state!.meta.playerSceneId!;
+    const figure = Array.from({ length: 8 }, (_, f) => `<rect x="${(f % 4) * 512 + 206}" y="${Math.floor(f / 4) * 512 + 110}" width="100" height="310" rx="30" fill="#8090a0"/>`).join("");
+    const sheet = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="1024">${figure}</svg>`)).png().toBuffer();
+    const res = await dmContext.request.put(`${server.origin}/api/rooms/${run.roomId}/assets?kind=model`, { headers: { Origin: server.origin, "content-type": "image/png" }, data: sheet });
+    assert.ok(res.ok(), `the model's upload answered ${res.status()}`);
+    const model = { assetId: ((await res.json()) as { id: string }).id, side: 1.4, anchorY: 0.85, boxes: Array.from({ length: 8 }, () => [40, 21, 60, 83]) };
+    const image = { icon: "lorc/behold", color: "#3a5a40", model };
+    const ids = { goblin: uuidv7(), knight: uuidv7(), bree: uuidv7(), squire: uuidv7() };
+    await ops.send({ t: "scene.create", scene: { id: sceneId, name: "Rings", bounds: { w: 6, h: 5 }, fogEnabled: false } });
+    await ops.send(tokenOp(ids.goblin, { sceneId, kind: "monster", name: "Goblin", x: 1, y: 1, disposition: "hostile" }));
+    await ops.send(tokenOp(ids.knight, { sceneId, kind: "monster", name: "Knight", x: 4, y: 1, disposition: "hostile", image }));
+    await ops.send(tokenOp(ids.bree, { sceneId, kind: "npc", name: "Bree", x: 1, y: 3, disposition: "ally" }));
+    await ops.send(tokenOp(ids.squire, { sceneId, kind: "npc", name: "Squire", x: 4, y: 3, disposition: "ally", image }));
+    await ops.send({ t: "room.setPlayerScene", sceneId });
+    type Ring = { x: number; y: number; scale: number };
+    /** A token's second rings on Pat's board, each by its middle on the page and its px a cell, and whether a model stands on it. */
+    const secondRings = (id: string) =>
+      pat.evaluate((tokenId) => {
+        type Node = { getAbsoluteTransform(): { getMatrix(): number[] }; find(s: string): Node[] };
+        type Stage = { width(): number; visible(): boolean; listening(): boolean; findOne(s: string): Node | undefined; container(): { getBoundingClientRect(): { left: number; top: number } } };
+        const main = (globalThis as unknown as { Konva: { stages: Stage[] } }).Konva.stages.find((s) => s.width() > 0 && s.visible() && s.listening());
+        const node = main?.findOne(`#${tokenId}`);
+        if (!main || !node) return null;
+        const { left, top } = main.container().getBoundingClientRect();
+        const rings = node.find(".hostileRing").map((n) => {
+          const m = n.getAbsoluteTransform().getMatrix();
+          return { x: left + m[4]!, y: top + m[5]!, scale: Math.hypot(m[0]!, m[1]!) };
+        });
+        return { rings, models: node.find(".standeeModel").length };
+      }, id);
+    const hostile = [1, 3, 5].map((i) => Number.parseInt(boardTheme.color.hostile.slice(i, i + 2), 16));
+    const isHostile = (c: number[]) => c.every((v, i) => Math.abs(v - hostile[i]!) < 45);
+    const isBlack = (c: number[]) => Math.max(...c) < 60;
+    /** The first ring, the black between and the second ring, going in along `dir` from `radius` cells out, each from one device pixel, since the black is under 2 px wide. */
+    const across = async (ring: Ring, dir: { x: number; y: number }, radius: number, what: string) => {
+      const { data, info } = await sharp(await pat.screenshot()).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+      const ratio = info.width / pat.viewportSize()!.width;
+      const px = boardSizes(ring.scale).ringPx;
+      const at = (widths: number) => {
+        const from = radius * ring.scale - widths * px;
+        const i = (Math.floor((ring.y + dir.y * from) * ratio) * info.width + Math.floor((ring.x + dir.x * from) * ratio)) * 3;
+        return [data[i]!, data[i + 1]!, data[i + 2]!];
+      };
+      const [first, between, second] = [at(0), at(1.125), at(1.75)];
+      assert.ok(isHostile(first!) && isBlack(between!) && isHostile(second!), `${what}: first ring ${first}, between ${between}, second ring ${second}`);
+    };
+    try {
+      await waitFor("Pat on the rings", () => (patSocket.state?.meta.playerSceneId === sceneId ? true : null));
+      await isoOn(pat, 0);
+      await pat.getByRole("button", { name: "Fit the map to the screen" }).click();
+      await waitFor("the models standing", async () => ((await secondRings(ids.knight))?.models === 1 && (await secondRings(ids.squire))?.models === 1 ? true : null));
+      await pat.waitForTimeout(500);
+      await shots.take(pat, "tvboard-iso-rings");
+      for (const id of [ids.bree, ids.squire]) assert.deepEqual((await secondRings(id))!.rings, [], "an ally wears one ring");
+      const goblin = (await secondRings(ids.goblin))!;
+      assert.equal(goblin.rings.length, 1, "the goblin's disc doubles and its base does not");
+      await across(goblin.rings[0]!, { x: -1, y: 0 }, 0.5, "the goblin's disc");
+      await across(goblin.rings[0]!, { x: 0, y: -1 }, 0.5, "the goblin's disc at its top");
+      const knight = (await secondRings(ids.knight))!;
+      assert.equal(knight.rings.length, 1);
+      await across(knight.rings[0]!, { x: -1, y: 0 }, 0.5, "the knight's base at its side");
+      await across(knight.rings[0]!, { x: 0, y: 1 }, 0.25, "the knight's base at its front");
+    } finally {
+      await ops.send({ t: "room.setPlayerScene", sceneId: before }).catch(() => {});
       await ops.send({ t: "scene.delete", sceneId }).catch(() => {});
     }
   });
