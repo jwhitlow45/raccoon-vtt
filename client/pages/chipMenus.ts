@@ -1,5 +1,6 @@
 import type { Character, Handout, HandoutDoc, Member, RoomState, Scene } from "#shared/model.ts";
 import { PRESS_CHANGED } from "#shared/presses.ts";
+import { capitalized } from "#shared/text.ts";
 import type { OpRefusal, RoomActions, Toast } from "../state/types.ts";
 import { aboutOf } from "../components/kinds/asking.ts";
 import type { ModuleId } from "../features/modules/registry.ts";
@@ -315,7 +316,7 @@ export function dmMenuSections(view: DmMenuView): ChipSection[] {
     if (items.length > 0) sections.push({ key, heading: DM_MENU_HEADINGS[key], ...(separator && sections.length === 1 ? { separator: true } : {}), items });
   };
 
-  if (view.redo) section("changes", [{ id: "redo", kind: "redo", title: CHIP_WORDS.redo, role: "action", description: sentenceCase(view.redo.what), disabled: view.redo.off, run: redoRun }]);
+  if (view.redo) section("changes", [{ id: "redo", kind: "redo", title: CHIP_WORDS.redo, role: "action", description: capitalized(view.redo.what), disabled: view.redo.off, run: redoRun }]);
   section("thisDevice", barItems(view));
 
   // Handouts: Hide what shows, newest first, then up to three recent ones that do not show, then the form.
@@ -396,8 +397,6 @@ function barItems(rows: Partial<BarRows>): ChipItem[] {
   };
   return [...row("volume"), ...row("view", "isometric"), ...row("floor")];
 }
-
-const sentenceCase = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);
 
 /** The same press as the bar's Redo. */
 const redoRun: ChipRun = (env) => {

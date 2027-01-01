@@ -1,7 +1,7 @@
 import type { PartyGroup, Pin } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { TRINKETS } from "#shared/srd/trinkets.ts";
-import { listWords } from "#shared/text.ts";
+import { capitalized, listWords } from "#shared/text.ts";
 import { BAND_NAMES } from "../traps/rules.ts";
 import { DAIS_RISE } from "./heights.ts";
 import { latticeFor } from "./lattice.ts";
@@ -98,7 +98,7 @@ const percent = (v: number) => `${v}%`;
 /** The Size choice the sides came from: a preset's name, or Custom. */
 function sizeName(w: number, h: number): string {
   const preset = (Object.entries(SIZE_SIDES) as [keyof typeof SIZE_SIDES, number][]).find(([, side]) => side === w && side === h);
-  return preset ? `${preset[0][0]!.toUpperCase()}${preset[0].slice(1)}` : "Custom";
+  return preset ? capitalized(preset[0]) : "Custom";
 }
 
 /**

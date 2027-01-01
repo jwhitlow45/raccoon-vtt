@@ -7,6 +7,7 @@ import { DAMAGE_TYPES, type DamageType } from "#shared/rules/damage.ts";
 import { formatFormula, parseFormula } from "#shared/dice/formula.ts";
 import { effectName } from "#shared/logText.ts";
 import { nonnegativeDamageParts } from "#shared/rules/typedDamage.ts";
+import { capitalized } from "#shared/text.ts";
 import { damageSummary, type DamageSummaryLines } from "../damageSummaryLines.ts";
 import type { Labels } from "../../../lib/labels.ts";
 import { creatureRolls, type DiceView } from "../creature.ts";
@@ -503,7 +504,7 @@ function countedWords(outcomes: readonly RowOutcome[], conditions: readonly stri
   const parts: string[] = [];
   for (const key of conditions) {
     const n = outcomes.filter((o) => o.conditions.some((c) => c.key === key)).length;
-    if (n > 0) parts.push(`${n} ${done ? "gained " : ""}${key.charAt(0).toUpperCase()}${key.slice(1)}`);
+    if (n > 0) parts.push(`${n} ${done ? "gained " : ""}${capitalized(key)}`);
   }
   const resisted = outcomes.filter((o) => o.resisted).length;
   if (resisted > 0) parts.push(`${resisted} ${done ? "used" : "use"} Legendary Resistance`);

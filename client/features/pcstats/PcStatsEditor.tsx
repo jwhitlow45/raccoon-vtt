@@ -9,7 +9,7 @@ import { DAMAGE_TYPES, type DamageType } from "#shared/rules/damage.ts";
 import { pcActorNumbers, pcDerived, pcProficiency, srdOnPass, unknownOnPass, type PcNumber } from "#shared/rules/pcStats.ts";
 import { ABILITY_ABBR, ABILITY_NAMES, SKILLS } from "#shared/rules/skills.ts";
 import { signed } from "#shared/statBlock.ts";
-import { listWords } from "#shared/text.ts";
+import { capitalized, listWords } from "#shared/text.ts";
 import { Dialog, DiscardQuestion } from "../../components/Dialog.tsx";
 import { Held } from "../../components/Held.tsx";
 import { aboutOf, Act, ActionRow, Acts, Add, ChooseLong, Fold, Go, Leave, Line, Main, Open, Remove, TickBox, Type, TypeAlone, TypeLong } from "../../components/kinds/index.ts";
@@ -1041,11 +1041,11 @@ function Defenses(props: Pick<StatsProps, "stats" | "setStats">) {
       {DAMAGE_TYPES.map((type) => (
         <NumberRow
           key={type}
-          name={capital(type)}
+          name={capitalized(type)}
           controls={
             <Sized width={136}>
               <ChooseLong
-                aria-label={`${capital(type)} damage`}
+                aria-label={`${capitalized(type)} damage`}
                 value={stats.defenses[type] ?? ""}
                 onChange={(e) =>
                   setStats((s) => {
@@ -1069,10 +1069,6 @@ function Defenses(props: Pick<StatsProps, "stats" | "setStats">) {
       ))}
     </Fold>
   );
-}
-
-function capital(text: string): string {
-  return `${text[0]!.toUpperCase()}${text.slice(1)}`;
 }
 
 const ROLLS_FULL = `At most ${MAX_PC_ROLLS} rolls.`;
@@ -1144,7 +1140,7 @@ const KIND_OPTIONS = [
   { value: "other", label: "Other" },
 ] as const;
 
-const TYPE_OPTIONS: readonly { value: DamageType | "healing" | ""; label: string }[] = [{ value: "", label: "No type" }, ...DAMAGE_TYPES.map((t) => ({ value: t, label: capital(t) })), { value: "healing", label: "Healing" }];
+const TYPE_OPTIONS: readonly { value: DamageType | "healing" | ""; label: string }[] = [{ value: "", label: "No type" }, ...DAMAGE_TYPES.map((t) => ({ value: t, label: capitalized(t) })), { value: "healing", label: "Healing" }];
 
 /** A labeled control in a roll's fields, its label above it. */
 function Labeled(props: { label: string; children: (id: string) => ReactNode }) {

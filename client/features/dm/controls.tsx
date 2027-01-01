@@ -5,6 +5,7 @@ import { useQuestionUnder } from "../../components/questionUnder.ts";
 import { copyText, SELECTED_NOTE, type CopyResult } from "../../lib/clipboard.ts";
 import { theme } from "../../lib/theme.ts";
 import { EndRow } from "./EndRow.tsx";
+import { capitalized } from "#shared/text.ts";
 
 /**
  * Small form pieces the DM tools, settings and members panels share. Every
@@ -84,7 +85,7 @@ export type LinkNoun = "DM" | "player" | "invite" | "display";
 
 /** The copy button's words after a copy: "DM link copied", "Player link copied". */
 export function linkCopied(noun: LinkNoun): string {
-  return `${noun.charAt(0).toUpperCase()}${noun.slice(1)} link copied`;
+  return `${capitalized(noun)} link copied`;
 }
 
 /**

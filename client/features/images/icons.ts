@@ -3,6 +3,7 @@ import { LICENSES } from "#shared/licenses.ts";
 import { GAME_ICON_AUTHORS, GAME_ICONS_DIR, type GameIconAuthor } from "#shared/gameIcons.ts";
 import { ICON_KEY_RE } from "#shared/imageRef.ts";
 import type { ImageRef } from "#shared/model.ts";
+import { capitalized } from "#shared/text.ts";
 import { preloadInBackground } from "../../lib/retryableLazy.ts";
 
 /**
@@ -39,7 +40,7 @@ const AUTHORS: ReadonlyMap<string, GameIconAuthor> = new Map(GAME_ICON_AUTHORS.m
 /** "wolf-head" reads "Wolf head". */
 export function iconTitle(name: string): string {
   const words = name.split("-").filter(Boolean).join(" ");
-  return words.charAt(0).toUpperCase() + words.slice(1);
+  return capitalized(words);
 }
 
 const wordsOf = (text: string) => text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);

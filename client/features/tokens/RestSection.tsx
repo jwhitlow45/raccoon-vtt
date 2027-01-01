@@ -4,6 +4,7 @@ import type { Actor, Character, ClassResource } from "#shared/model.ts";
 import { REST_IN_FIGHT } from "#shared/permissions.ts";
 import { hasSlots } from "#shared/rules/spellSlots.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
+import { capitalized } from "#shared/text.ts";
 import { NumberField } from "../../components/DraftField.tsx";
 import { FieldRow } from "../../components/Field.tsx";
 import { Held } from "../../components/Held.tsx";
@@ -35,7 +36,7 @@ const KINDS: { value: RestKind; label: string }[] = [
  */
 export function sheetWords(tracked: boolean, slots: boolean): string {
   const features = tracked ? "other features" : "features";
-  return slots ? `Spell slots and ${features} are on your sheet.` : `${features[0]!.toUpperCase()}${features.slice(1)} are on your sheet.`;
+  return slots ? `Spell slots and ${features} are on your sheet.` : `${capitalized(features)} are on your sheet.`;
 }
 
 /** Why a player's choice is off, in the server's own words for the same rest (state/store.ts refusalText). */

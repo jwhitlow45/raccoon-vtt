@@ -2,6 +2,7 @@ import { ABILITY_KEYS, CR_VALUES, type AbilityKey, type MonsterSize, type StatBl
 import { MAX_STAT_BLOCK_ENTRIES } from "#shared/protocol.ts";
 import { abilityMod, emptyStatBlock, hpAverage, parseSigned, SECTIONS, XP_BY_CR, type SectionKey } from "#shared/statBlock.ts";
 import { cutText } from "#shared/storable.ts";
+import { capitalized } from "#shared/text.ts";
 import { plainMinus } from "../../lib/words.ts";
 
 /**
@@ -170,10 +171,6 @@ function endsSentence(text: string): boolean {
   return /[.!?:]["\u201d\u2019)\]]*$/.test(text);
 }
 
-function capitalize(s: string): string {
-  return s.charAt(0).toUpperCase() + s.slice(1);
-}
-
 /**
  * "bludgeoning, lightning" to "Bludgeoning, Lightning": each item of a list
  * starts with a capital, as the 2024 block prints damage types and
@@ -181,7 +178,7 @@ function capitalize(s: string): string {
  * keeps its small first word.
  */
 function capitalizeItems(text: string): string {
-  return text.replace(/(^|[,;]\s*)([a-z]+)/g, (all, sep: string, word: string) => (SMALL_WORDS.has(word) ? all : `${sep}${capitalize(word)}`));
+  return text.replace(/(^|[,;]\s*)([a-z]+)/g, (all, sep: string, word: string) => (SMALL_WORDS.has(word) ? all : `${sep}${capitalized(word)}`));
 }
 
 /** Some books print the name in capitals ("ADULT RED DRAGON"). The block's name is in title case. */
@@ -191,7 +188,7 @@ function nameCase(name: string): string {
 
 /** "lawful evil" to "Lawful Evil", for 2014 blocks that print it in lower case. */
 function titleCase(s: string): string {
-  return s.replace(/[A-Za-z][^\s(]*/g, (w, at: number) => (at > 0 && SMALL_WORDS.has(w.toLowerCase()) ? w.toLowerCase() : capitalize(w)));
+  return s.replace(/[A-Za-z][^\s(]*/g, (w, at: number) => (at > 0 && SMALL_WORDS.has(w.toLowerCase()) ? w.toLowerCase() : capitalized(w)));
 }
 
 function clampInt(n: number, lo: number, hi: number): number {
@@ -239,7 +236,7 @@ function readSaves(text: string): Partial<Record<AbilityKey, number>> {
 
 /** A 2014 movement line uses lower case ("swim 40 ft."). The 2024 block capitalizes each kind. */
 function normalizeSpeed(text: string): string {
-  const kind = (w: string) => capitalize(w.toLowerCase());
+  const kind = (w: string) => capitalized(w.toLowerCase());
   return text.replace(/(^|,\s*)(burrow|climb|fly|swim)(?: or (burrow|climb|fly|swim))?\b/gi, (_, sep: string, a: string, b?: string) => `${sep}${kind(a)}${b ? ` or ${kind(b)}` : ""}`);
 }
 
@@ -247,7 +244,7 @@ function normalizeSpeed(text: string): string {
 function normalizeSenses(text: string): string {
   return text
     .split(/,\s*(?![^()]*\))/)
-    .map((s) => capitalize(s.trim()))
+    .map((s) => capitalized(s.trim()))
     .filter(Boolean)
     .join(", ");
 }
@@ -274,7 +271,7 @@ export function parseStatBlockText(input: string): ParsedStatBlock {
     const m = lines[at]!.text.match(SIZE_LINE)!;
     block.size = m[1]!.toLowerCase() as MonsterSize;
     if (m[2]) block.sizeAlt = m[2].toLowerCase() as MonsterSize;
-    block.type = truncate(capitalize(m[3]!), 120, "The type", warnings);
+    block.type = truncate(capitalized(m[3]!), 120, "The type", warnings);
     block.alignment = truncate(titleCase(m[4]!), 120, "The alignment", warnings);
     if (at > 0) block.name = truncate(nameCase(lines[at - 1]!.text), 80, "The name", warnings);
     else warnings.push("No name was found above the size line.");

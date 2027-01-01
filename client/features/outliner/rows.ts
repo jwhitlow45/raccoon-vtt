@@ -7,6 +7,7 @@ import { labelCells } from "#shared/rules/fog.ts";
 import type { Grid } from "#shared/rules/grid.ts";
 import { groundSeen, wallSpans } from "#shared/rules/held.ts";
 import { labelBox } from "#shared/rules/labels.ts";
+import { capitalized } from "#shared/text.ts";
 import { openlySeen } from "../../canvas/firstSight.ts";
 import type { Rect } from "../../lib/camera.ts";
 import { edgeWords, positionWords } from "../../lib/cellWords.ts";
@@ -463,14 +464,14 @@ function doorRow(id: string, f: Opening, a: { x: number; y: number }, b: { x: nu
   // Cells, not the corner numbers a wall is stored by: "between D7 and D8", "at the edge of D1", "at D7".
   const where = edgeWords(g, bounds, a, b);
   const rect = rectOf(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.max(a.x, b.x), Math.max(a.y, b.y));
-  if (f.kind === "window") return { group: "doors", kind: "window", id, name: "Window", detail: `${where[0]!.toUpperCase()}${where.slice(1)}`, mark: null, rect, segment: { a, b } };
+  if (f.kind === "window") return { group: "doors", kind: "window", id, name: "Window", detail: capitalized(where), mark: null, rect, segment: { a, b } };
   const state = f.state === "open" ? "open" : f.state === "locked" ? "locked" : "closed";
   return {
     group: "doors",
     kind: "door",
     id,
     name: f.secret ? "Secret door" : "Door",
-    detail: `${state[0]!.toUpperCase()}${state.slice(1)}, ${where}`,
+    detail: `${capitalized(state)}, ${where}`,
     // A hidden secret door is the wall players think it is (shared/project.ts projectChunkForPlayer).
     mark: f.secret ? (f.discovered ? "Secret door, found" : "Secret door, hidden") : null,
     rect,

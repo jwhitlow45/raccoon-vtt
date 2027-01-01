@@ -5,6 +5,7 @@ import { floorsOf, sameScene } from "#shared/rules/floors.ts";
 import { sceneGrid } from "#shared/rules/grid.ts";
 import { rowCharacter } from "#shared/rules/initiative.ts";
 import { fitLine, type StatBlockMonster } from "#shared/srd/monsters.ts";
+import { capitalized } from "#shared/text.ts";
 import type { BlockLink } from "../monsters/statBlockLink.ts";
 import { footprint } from "../../lib/scene.ts";
 import type { FightRows } from "../../state/store.ts";
@@ -64,7 +65,7 @@ export function lateCompanionText(name: string, answer: OpAnswer, refusal?: Pick
   if (answer === "taken") return null;
   if (answer === "unknown") return `The connection dropped before the server answered, so ${name} may not have been added. Check the map.`;
   const why = refusal?.message.trim().replace(/\.$/, "");
-  return why ? `${name} was not added. ${why[0]!.toUpperCase()}${why.slice(1)}.` : `${name} was not added.`;
+  return why ? `${name} was not added. ${capitalized(why)}.` : `${name} was not added.`;
 }
 
 /**

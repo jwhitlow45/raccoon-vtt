@@ -1,4 +1,5 @@
 import type { LightLevel, Scene } from "#shared/model.ts";
+import { capitalized } from "#shared/text.ts";
 import type { OpAnswer, OpRefusal } from "../../state/types.ts";
 import { playersSeeLabel, playersSeeOf } from "./playersSeeRules.ts";
 import { followsClock, lightOf } from "./settings.ts";
@@ -78,7 +79,7 @@ function refusalWords(a: CopyAnswer): string {
   if (a.answer === "unknown") return "The connection dropped before the server answered.";
   const detail = a.refusal?.message.trim().replace(/\.$/, "") ?? "";
   if (!detail) return a.refusal?.text ?? "That could not be done.";
-  return `${detail[0]!.toUpperCase()}${detail.slice(1)}.`;
+  return `${capitalized(detail)}.`;
 }
 
 /** Every scene took the copy, so the sheet clears its ticks and Copy is not offered again for nothing. */

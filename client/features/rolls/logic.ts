@@ -10,6 +10,7 @@ import { answerDice } from "#shared/logText.ts";
 import { naturalOf } from "#shared/dice/roll.ts";
 import { CONDITIONS } from "#shared/srd/conditions.ts";
 import { pendingSaves } from "#shared/rules/saveEnds.ts";
+import { capitalized } from "#shared/text.ts";
 import { NO_INPUTS, type RollInputs } from "./card.ts";
 import { displayName } from "../../lib/scene.ts";
 import { readKey, writeKey } from "../../lib/deviceStorage.ts";
@@ -685,7 +686,7 @@ export function askLine(request: Pick<RollRequest, "test" | "note" | "dc" | "dcS
 
 /** The test with its noun and no article, for a card's title: "Dexterity saving throw", "Strength or Dexterity saving throw". */
 export function testTitle(test: RollTest): string {
-  return testText(test).replace(/^an? /, "").replace(/^./, (c) => c.toUpperCase());
+  return capitalized(testText(test).replace(/^an? /, ""));
 }
 
 export { testShortText };

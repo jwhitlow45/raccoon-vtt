@@ -14,6 +14,7 @@ import { useFeatureChoicesHere } from "../modules/Gate.tsx";
 import type { FeatureChoices } from "../modules/store.ts";
 import { keyChanges, setKeyChanges } from "./settings.ts";
 import { useLayoutSize } from "./layout.ts";
+import { capitalized } from "#shared/text.ts";
 
 /**
  * The shortcut sheet (docs/design/design-v1-dm-tools.md 3.14): the keys this role
@@ -406,10 +407,6 @@ function KeyInput(props: { text: string }) {
       ) : null}
     </>
   );
-}
-
-function capitalized(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 const KEY_CELL: CSSProperties = {

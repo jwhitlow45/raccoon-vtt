@@ -3,6 +3,7 @@ import { ABILITY_KEYS, SKILL_KEYS, type Character, type PcRoll } from "#shared/m
 import { statsDefenses, pcActorNumbers, pcDerived, sortedRolls } from "#shared/rules/pcStats.ts";
 import { ABILITY_NAMES, SKILLS } from "#shared/rules/skills.ts";
 import { signed } from "#shared/statBlock.ts";
+import { capitalized } from "#shared/text.ts";
 import { Fold } from "../../components/kinds/index.ts";
 import { theme } from "../../lib/theme.ts";
 import type { BlockRoller } from "../dice/blockRolls.ts";
@@ -95,7 +96,7 @@ export function PcStatsView(props: { character: Pick<Character, "stats" | "level
     return (
       <>
         <strong>{rollTitle(roll)}.</strong>
-        {reading ? ` ${reading[0]!.toUpperCase()}${reading.slice(1)}.` : null}
+        {reading ? ` ${capitalized(reading)}.` : null}
       </>
     );
   }

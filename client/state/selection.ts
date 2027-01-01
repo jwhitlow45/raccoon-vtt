@@ -2,6 +2,7 @@ import type { Token } from "#shared/model.ts";
 import { badgeNumber, labelOf, type Labels } from "../lib/labels.ts";
 import type { LocalUi, Opening } from "./panels.ts";
 import { compareText } from "#shared/order.ts";
+import { capitalized } from "#shared/text.ts";
 
 /**
  * How taps change the selection and the token action bar (design 14.3), as
@@ -264,7 +265,7 @@ const IRREGULAR: Readonly<Record<string, string>> = {
 function pluralWord(word: string): string {
   const lower = word.toLowerCase();
   const irregular = IRREGULAR[lower];
-  const caseOf = (plural: string) => (word[0] !== undefined && word[0] !== word[0].toLowerCase() ? plural[0]!.toUpperCase() + plural.slice(1) : plural);
+  const caseOf = (plural: string) => (word[0] !== undefined && word[0] !== word[0].toLowerCase() ? capitalized(plural) : plural);
   if (irregular !== undefined) return caseOf(irregular);
   if (lower.endsWith("folk")) return word;
   if (lower.endsWith("wolf")) return `${word.slice(0, -1)}ves`;

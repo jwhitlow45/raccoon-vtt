@@ -21,7 +21,7 @@ import { ABILITY_NAMES } from "#shared/rules/skills.ts";
 import type { ModuleId } from "../modules/registry.ts";
 import { pickStart, spentCounts } from "../slots/logic.ts";
 import { wellFormed } from "#shared/storable.ts";
-import { counted, listWords } from "#shared/text.ts";
+import { capitalized, counted, listWords } from "#shared/text.ts";
 
 /**
  * The words and the drafts of a character's class resources
@@ -74,7 +74,7 @@ export function fullText(r: Pick<ClassResource, "name">): string {
 export function reasonText(refusal: { message: string; text: string } | undefined): string {
   const detail = refusal?.message.trim().replace(/\.$/, "") ?? "";
   if (!detail) return refusal?.text ?? "That could not be done.";
-  return `${detail[0]!.toUpperCase()}${detail.slice(1)}.`;
+  return `${capitalized(detail)}.`;
 }
 
 /** The rest that brings a resource back, as its row's detail and the sheets' choice read it. */

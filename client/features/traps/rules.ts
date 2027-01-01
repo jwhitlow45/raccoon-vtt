@@ -17,6 +17,7 @@ import { BADGE_PX, onTrapBadge } from "./badge.ts";
 import { findDoor, segmentDistance, type Point } from "../doors/doors.ts";
 import { cellWord, isHex, keySpan, rectsCells, type Grid } from "#shared/rules/grid.ts";
 import { ownEntry } from "#shared/records.ts";
+import { capitalized } from "#shared/text.ts";
 
 /*
  * The Trap tool's rules (docs/design/design-v1-traps.md 4.1 and 4.2), as plain
@@ -630,10 +631,11 @@ export function triggerSummary(trap: Pick<Trap, "zone"> & { rig: TrapRig }): str
       ? "Crossed"
       : kind === "door"
         ? "Opened"
-        : TRIGGER_ORDER.filter((t) => rig.on.includes(t))
-            .map((t, i) => (i === 0 ? TRIGGER_WORDS[t].replace(/^A creature /, "") : TRIGGER_WORDS[t]))
-            .join(" or ")
-            .replace(/^./, (c) => c.toUpperCase());
+        : capitalized(
+            TRIGGER_ORDER.filter((t) => rig.on.includes(t))
+              .map((t, i) => (i === 0 ? TRIGGER_WORDS[t].replace(/^A creature /, "") : TRIGGER_WORDS[t]))
+              .join(" or "),
+          );
   const who = [WHO_WORDS[rig.who].toLowerCase(), rig.minSize ? "Small or larger" : null, rig.floor ? "on the floor" : null].filter(Boolean).join(", ");
   return `${how}, by ${who}`;
 }

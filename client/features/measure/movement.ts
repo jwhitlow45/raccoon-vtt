@@ -10,7 +10,7 @@ import { onSqueezedLattice, ownWalk, previewSqueezed, walkEnds, type Walker } fr
 import { alongStraightLeg, hexRouteFeet, legSteps, plainLegCost, routeFeet, routeLattice, routeWalk, spotRect, straightCost, walkSqueezes, walkTrace, type LegCost, type RoutePiece, type RoutePoint, type SizedSpot, type WalkSpot, type WalkTrace } from "#shared/rules/route.ts";
 import { formatFeet, type DistanceRules, type Point } from "./ruler.ts";
 import { isHex, sceneGrid, type Grid } from "#shared/rules/grid.ts";
-import { listWords } from "#shared/text.ts";
+import { capitalized, listWords } from "#shared/text.ts";
 
 /**
  * How far a creature has moved this turn (features sections 4 and 10), kept
@@ -284,13 +284,13 @@ export function movementText(movedFt: number, left: readonly SpeedLeft[], usedFt
   const moved = `Moved ${formatFeet(movedFt)}${usedFt !== movedFt ? `, used ${formatFeet(usedFt)}` : ""}`;
   const [first, ...rest] = left;
   if (!first) return moved;
-  const others = rest.filter((s) => s.band === "walk").map((s) => `${capitalize(s.kind)} ${formatFeet(s.leftFt)}`);
+  const others = rest.filter((s) => s.band === "walk").map((s) => `${capitalized(s.kind)} ${formatFeet(s.leftFt)}`);
   return `${moved}\n${[leftText(first), ...others].join(" · ")}`;
 }
 
 /** "15 ft left", "Fly: 5 ft left with Dash", "10 ft past Dash". */
 export function leftText(left: SpeedLeft): string {
-  const name = left.kind === "walk" ? "" : `${capitalize(left.kind)}: `;
+  const name = left.kind === "walk" ? "" : `${capitalized(left.kind)}: `;
   const ft = formatFeet(left.leftFt);
   return name + (left.band === "walk" ? `${ft} left` : left.band === "dash" ? `${ft} left with Dash` : `${ft} past Dash`);
 }
@@ -621,6 +621,3 @@ export function dragLabel(read: DragRead): string {
   return [first, read.extra?.words, read.halfSpeed ? `Half Speed in ${read.halfSpeed}` : null, read.leaves ? leavesLine(read.leaves) : null, read.falls].filter((l): l is string => !!l).join("\n");
 }
 
-function capitalize(word: string): string {
-  return word.charAt(0).toUpperCase() + word.slice(1);
-}

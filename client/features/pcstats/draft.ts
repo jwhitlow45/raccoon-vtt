@@ -5,6 +5,7 @@ import { stableStringify } from "#shared/project.ts";
 import { MAX_PC_ROLLS, type CharacterPatch, type DdbSyncPatch, type PcStatsPatch } from "#shared/protocol.ts";
 import { hash12, recordOver, rekeySync, rollHash, sameRecord, type RecordsBefore, type SheetSaved } from "#shared/rules/pcSync.ts";
 import { applyPcStatsPatch, EMPTY_PC_STATS, pcDerived, pcRollFits, type PcNumber } from "#shared/rules/pcStats.ts";
+import { capitalized } from "#shared/text.ts";
 import { fullWords } from "../../lib/fullWords.ts";
 import type { OpAnswer, OpRefusal } from "../../state/types.ts";
 
@@ -446,10 +447,10 @@ export function lateSaveText(name: string, answer: OpAnswer, refusal?: Pick<OpRe
   if (answer === "taken") return null;
   if (answer === "unknown") return `The connection dropped before the server answered, so ${name}'s stat block may not have been saved. Check it.`;
   const why = refusal?.message.trim().replace(/\.$/, "");
-  return why ? `${name}'s stat block was not saved. ${why[0]!.toUpperCase()}${why.slice(1)}.` : `${name}'s stat block was not saved.`;
+  return why ? `${name}'s stat block was not saved. ${capitalized(why)}.` : `${name}'s stat block was not saved.`;
 }
 
 function sentence(text: string): string {
-  const capital = `${text[0]!.toUpperCase()}${text.slice(1)}`;
+  const capital = capitalized(text);
   return /[.!?]$/.test(capital) ? capital : `${capital}.`;
 }

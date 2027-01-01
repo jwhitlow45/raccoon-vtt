@@ -7,7 +7,7 @@ import type { FillResource } from "#shared/rules/pcFill.ts";
 import { sensesWords, type AlsoItem, type FieldItem, type FieldKey, type FieldValue, type ResourceItem, type SyncItem, type SyncPlan, type SyncResult } from "#shared/rules/pcSync.ts";
 import { countWords, RESET_WORDS } from "../resources/logic.ts";
 import { signed } from "#shared/statBlock.ts";
-import { listWords } from "#shared/text.ts";
+import { capitalized, listWords } from "#shared/text.ts";
 import { fullWords } from "../../lib/fullWords.ts";
 import { speedText, whose } from "../tokens/companionBlocks.ts";
 import { becomes, classesWords, readLine } from "./fill.ts";
@@ -20,10 +20,6 @@ import { rollReading, rollTitle } from "./reading.ts";
  * hold values (shared/rules/pcSync.ts), and these say them in the stat
  * block's words, a change as "Wisdom 16, becomes 18".
  */
-
-function capital(text: string): string {
-  return text === "" ? text : `${text[0]!.toUpperCase()}${text.slice(1)}`;
-}
 
 const ADJUST_LABELS: Record<string, string> = {
   allSaves: "All saves bonus",
@@ -79,17 +75,17 @@ export function sayValue(key: FieldKey, value: FieldValue): string {
     case "abilities":
       return `${ABILITY_NAMES[parts[1] as keyof typeof ABILITY_NAMES]} ${bare}`;
     case "saves":
-      return `${ABILITY_NAMES[parts[1] as keyof typeof ABILITY_NAMES]} save: ${capital(bare)}`;
+      return `${ABILITY_NAMES[parts[1] as keyof typeof ABILITY_NAMES]} save: ${capitalized(bare)}`;
     case "skills":
-      return `${SKILLS[parts[1] as keyof typeof SKILLS].name}: ${capital(bare)}`;
+      return `${SKILLS[parts[1] as keyof typeof SKILLS].name}: ${capitalized(bare)}`;
     case "adjust": {
       const label = parts[1] === "saves" ? `${ABILITY_NAMES[parts[2] as keyof typeof ABILITY_NAMES]} save bonus` : parts[1] === "skills" ? `${SKILLS[parts[2] as keyof typeof SKILLS].name} bonus` : ADJUST_LABELS[parts[1]!]!;
       return `${label} ${bare}`;
     }
     case "defenses":
-      return `${damageTypeName(parts[1]!)}: ${capital(bare)}`;
+      return `${damageTypeName(parts[1]!)}: ${capitalized(bare)}`;
     case "spellAbility":
-      return `Spellcasting ability: ${capital(bare)}`;
+      return `Spellcasting ability: ${capitalized(bare)}`;
     case "critOn":
       return `Critical hits on ${bare}`;
     case "level":
@@ -105,7 +101,7 @@ export function sayValue(key: FieldKey, value: FieldValue): string {
     case "classes":
       return `Classes: ${bare}`;
     default:
-      return `${FLAG_LABELS[key] ?? key}: ${capital(bare)}`;
+      return `${FLAG_LABELS[key] ?? key}: ${capitalized(bare)}`;
   }
 }
 
@@ -375,7 +371,7 @@ export function goneDroppedLine(dropped: SyncResult["goneDropped"]): string | nu
   const resources = dropped.filter((d) => d.k.startsWith("r:")).length;
   const rolls = dropped.length - resources;
   const kinds = [rolls === 1 ? "a roll" : rolls > 1 ? `${rolls} rolls` : null, resources === 1 ? "a class resource" : resources > 1 ? `${resources} class resources` : null].filter((w): w is string => w !== null);
-  return `${capital(listWords(kinds))} you deleted ${tail}`;
+  return `${capitalized(listWords(kinds))} you deleted ${tail}`;
 }
 
 /** An Also set line for a linked resource's count spent (4.3): "Rage 1 of 3 left, becomes 3 of 3", with its help. */
@@ -501,7 +497,7 @@ export const RESYNC_WORDS = {
 export function refusalText(prefix: "Not re-synced" | "Not undone", message: string | undefined): string {
   const words = message?.trim() ?? "";
   if (!words) return `${prefix}. The server refused it.`;
-  const sentence = /[.!?]$/.test(words) ? capital(words) : `${capital(words)}.`;
+  const sentence = /[.!?]$/.test(words) ? capitalized(words) : `${capitalized(words)}.`;
   return `${prefix}: ${sentence}`;
 }
 
@@ -510,7 +506,7 @@ export function lateApplyText(name: string, answer: "taken" | "refused" | "unkno
   if (answer === "taken") return null;
   if (answer === "unknown") return `The connection dropped before the server answered, so ${name} may not have been re-synced. Check the stat block.`;
   const why = message?.trim().replace(/\.$/, "");
-  return why ? `${name} was not re-synced. ${capital(why)}.` : `${name} was not re-synced.`;
+  return why ? `${name} was not re-synced. ${capitalized(why)}.` : `${name} was not re-synced.`;
 }
 
 /** The toast for an Undo answered after the dialog closed: nothing once taken. */
@@ -518,7 +514,7 @@ export function lateUndoText(name: string, answer: "taken" | "refused" | "unknow
   if (answer === "taken") return null;
   if (answer === "unknown") return `The connection dropped before the server answered, so ${whose(name)} re-sync may not have been undone. Check the stat block.`;
   const why = message?.trim().replace(/\.$/, "");
-  return why ? `${whose(name)} re-sync was not undone. ${capital(why)}.` : `${whose(name)} re-sync was not undone.`;
+  return why ? `${whose(name)} re-sync was not undone. ${capitalized(why)}.` : `${whose(name)} re-sync was not undone.`;
 }
 
 /** The D&D Beyond number a re-sync fetches (decision 6): the sheet link's when it is a D&D Beyond link, else the record's. */

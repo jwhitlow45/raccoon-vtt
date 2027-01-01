@@ -5,6 +5,7 @@ import { hpSettingIdle } from "#shared/dmCharacters.ts";
 import { playersToken } from "#shared/project.ts";
 import { SIX_SIZES } from "#shared/rules/resize.ts";
 import type { ClientOp, TokenPatch } from "#shared/protocol.ts";
+import { capitalized } from "#shared/text.ts";
 import { NumberField, Select } from "../../components/DraftField.tsx";
 import { ErrorText, FieldRow } from "../../components/Field.tsx";
 import { aboutOf, Act, Acts, Add, ChooseOne, Go, GoRow, Line, Main, TypeAlone } from "../../components/kinds/index.ts";
@@ -463,11 +464,6 @@ function TurnField(props: { children: ReactNode }) {
       {props.children}
     </label>
   );
-}
-
-/** A refusal's words as a line of the form. */
-function capitalized(text: string): string {
-  return text.length > 0 ? text[0]!.toUpperCase() + text.slice(1) : text;
 }
 
 /**

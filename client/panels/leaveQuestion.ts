@@ -1,4 +1,4 @@
-import { listWords } from "#shared/text.ts";
+import { capitalized, listWords } from "#shared/text.ts";
 import { unsavedChanges } from "../lib/chunkLoad.ts";
 import type { ReloadHold, RoomView } from "../state/types.ts";
 
@@ -55,7 +55,7 @@ export function leaveQuestion(on: Leaving): string | null {
   ].filter((part) => part !== false);
   const said = facts.length > 1 ? `${facts.slice(0, -1).join(", ")}, and ${facts.at(-1)}` : facts[0]!;
   const after = lost.length === 0 ? `This device ${listWords(device)}.` : `You lose ${listWords(lost)}${device.length > 0 ? `, and this device ${listWords(device)}` : ""}.`;
-  return `${said[0]!.toUpperCase()}${said.slice(1)}. Leave anyway? ${after}`;
+  return `${capitalized(said)}. Leave anyway? ${after}`;
 }
 
 /** What a person still has to do here that Leave room asks about: no chat message, and nothing that leaving loses nothing of. */

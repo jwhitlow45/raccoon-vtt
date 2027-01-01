@@ -1,6 +1,7 @@
 import { handoutPages } from "#shared/handouts.ts";
 import type { Handout, HandoutDoc, Member } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
+import { capitalized } from "#shared/text.ts";
 import type { AssetRow } from "../../lib/api.ts";
 import type { OpRefusal } from "../../state/types.ts";
 import { docShowing } from "../images/library.ts";
@@ -97,5 +98,5 @@ export function reshowProblem(answer: "refused" | "unknown", refusal?: Partial<O
   // One that did show leaves the list, since it shows now, so these words stay only where it did not.
   if (answer === "unknown") return "It may not have shown. Try again.";
   const reason = refusal?.code === "quota" ? (refusal.message ?? "").trim().replace(/\.$/, "") : "";
-  return reason ? `${NOT_SHOWN} ${reason[0]!.toUpperCase()}${reason.slice(1)}.` : NOT_SHOWN;
+  return reason ? `${NOT_SHOWN} ${capitalized(reason)}.` : NOT_SHOWN;
 }

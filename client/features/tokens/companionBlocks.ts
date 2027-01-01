@@ -2,6 +2,7 @@ import type { Actor, CompanionBlock, CreatureSize, ImageRef, MonsterSize, RoomSt
 import type { ActorPatch, ClientOp, TokenPatch } from "#shared/protocol.ts";
 import { fitLine, type SrdMonster, type StatBlockMonster } from "#shared/srd/monsters.ts";
 import { signed, sizeAndType, SPEED_WORDS } from "#shared/statBlock.ts";
+import { capitalized } from "#shared/text.ts";
 import type { OnAnswer, OpAnswer, OpRefusal } from "../../state/types.ts";
 import { viewOf } from "../monsters/draft.ts";
 import { shippedImage } from "../monsters/images.ts";
@@ -36,7 +37,7 @@ export function whose(name: string): string {
 export function srdTitle(srdId: string): string {
   return srdId
     .split("-")
-    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .map(capitalized)
     .join(" ");
 }
 
@@ -225,7 +226,7 @@ export function attachActorPatch(link: BlockLink, use: boolean, numbers: Pick<Bl
 /** The words of the attach's refusal, the server's, as a line of the step. */
 export function refusalLine(refusal: Pick<OpRefusal, "message"> | undefined, fallback: string): string {
   const text = refusal?.message.trim();
-  return text ? `${text[0]!.toUpperCase()}${text.slice(1)}${/[.!?]$/.test(text) ? "" : "."}` : fallback;
+  return text ? `${capitalized(text)}${/[.!?]$/.test(text) ? "" : "."}` : fallback;
 }
 
 /** The step's line when the connection dropped before the server answered the attach. */
@@ -243,7 +244,7 @@ export function lateAttachText(block: string, companion: string, answer: OpAnswe
   if (answer === "taken") return keptSize ? `${block} is attached to ${companion}. Its size stayed ${SIZE_WORDS[keptSize]}.` : null;
   if (answer === "unknown") return `The connection dropped before the server answered, so ${block} may not be attached to ${companion}. Check ${companion}'s panel.`;
   const why = refusal?.message.trim().replace(/\.$/, "");
-  return why ? `${block} was not attached to ${companion}. ${why[0]!.toUpperCase()}${why.slice(1)}.` : `${block} was not attached to ${companion}.`;
+  return why ? `${block} was not attached to ${companion}. ${capitalized(why)}.` : `${block} was not attached to ${companion}.`;
 }
 
 /**

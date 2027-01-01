@@ -26,6 +26,7 @@ import { ownsCharacter, ownsToken } from "../tokens/access.ts";
 import { cutText } from "#shared/storable.ts";
 import { lineNumber } from "#shared/logRings.ts";
 import { signed } from "#shared/statBlock.ts";
+import { capitalized } from "#shared/text.ts";
 
 /**
  * The rules of the Dice panel's roll options (docs/design/design-v1-roll-options.md
@@ -726,7 +727,7 @@ export function rowSummary(named: Pick<NamedRoll, "attack" | "save" | "damage" |
 export function riderText(part: DamagePart): string {
   const short = shortRider(part.name ?? "");
   if (short === "") return `+${part.formula}`;
-  return short.charAt(0).toUpperCase() + short.slice(1);
+  return capitalized(short);
 }
 
 /**
@@ -738,7 +739,7 @@ export function riderText(part: DamagePart): string {
 export function riderToggleName(part: DamagePart): string {
   const shown = riderText(part);
   if (!part.name) return `${shown}: add it to the next damage`;
-  const words = shown.endsWith("…") ? part.name.charAt(0).toUpperCase() + part.name.slice(1) : shown;
+  const words = shown.endsWith("…") ? capitalized(part.name) : shown;
   return `${words}: add ${part.formula} to the next damage`;
 }
 

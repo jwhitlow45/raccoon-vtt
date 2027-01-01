@@ -5,6 +5,7 @@ import { stableStringify } from "#shared/project.ts";
 import { abilityMod, monsterView, SECTIONS, XP_BY_CR } from "#shared/statBlock.ts";
 import type { StatBlockMonster } from "#shared/srd/monsters.ts";
 import { wellFormedDeep } from "#shared/storable.ts";
+import { capitalized } from "#shared/text.ts";
 import { plainMinus } from "../../lib/words.ts";
 
 /**
@@ -156,7 +157,7 @@ export function issueText(issues: readonly Issue[]): string[] {
   for (const issue of issues) {
     const where = placeOf(issue.path);
     let text: string;
-    if (issue.path.length === 0) text = `This stat block is too long. ${issue.message.charAt(0).toUpperCase()}${issue.message.slice(1)}.`;
+    if (issue.path.length === 0) text = `This stat block is too long. ${capitalized(issue.message)}.`;
     else if (issue.code === "too_big") text = issue.origin === "string" ? `${where} is too long (at most ${String(issue.maximum)} characters).` : issue.origin === "array" ? `${where} has too many entries (at most ${String(issue.maximum)}).` : `${where} is too high (at most ${String(issue.maximum)}).`;
     else if (issue.code === "too_small") text = issue.origin === "string" ? `${where} is needed.` : `${where} is too low (at least ${String(issue.minimum)}).`;
     else if (issue.code === "invalid_format") text = `${where} has a line break or a hidden character it cannot hold.`;

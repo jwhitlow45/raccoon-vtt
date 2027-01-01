@@ -2,6 +2,7 @@ import type { StoreApi } from "zustand";
 import type { LogEntry, Member } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { lineNumber } from "#shared/logRings.ts";
+import { capitalized } from "#shared/text.ts";
 import type { DispatchOptions } from "../../state/store.ts";
 import type { OpRefusal, ToastAction } from "../../state/types.ts";
 import { CHAT_PANEL } from "../panels.ts";
@@ -29,19 +30,15 @@ let lastId = 0;
 
 type Sent = Omit<ReturnedLayer, "kind" | "wentTo" | "waits" | "said">;
 
-function capital(text: string): string {
-  return text[0]!.toUpperCase() + text.slice(1);
-}
-
 /** Why the room did not take it. `gone` means that one of the `many` it was for is no longer a member. */
 export function refusedText(what: string, many: number, refusal: Pick<OpRefusal, "code" | "text"> | undefined): string {
   const why = refusal?.code === "gone" ? (many > 1 ? "One of them left the room." : "They left the room.") : (refusal?.text.replace(/^Not saved\.\s*/, "") ?? "");
-  return `${capital(what)} was not sent. ${why}`.trimEnd();
+  return `${capitalized(what)} was not sent. ${why}`.trimEnd();
 }
 
 /** The connection dropped its answer, and nothing in Chat says that it arrived. */
 export function unsureText(what: string): string {
-  return `${capital(what)} may not have been sent. Look for it in Chat before you send it again.`;
+  return `${capitalized(what)} may not have been sent. Look for it in Chat before you send it again.`;
 }
 
 /** Whether the room wrote these words for these people after `since`. */

@@ -5,6 +5,7 @@ import { healRevivesDead } from "#shared/migrate.ts";
 import type { RoomState } from "#shared/model.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
 import { avoidTrait, reachWords } from "#shared/rules/opportunity.ts";
+import { capitalized } from "#shared/text.ts";
 import { useDelayed } from "../../components/Loading.tsx";
 import { displayName } from "../../lib/scene.ts";
 import { useRoomScope } from "../../state/scope.ts";
@@ -393,6 +394,3 @@ function activeTarget(view: Pick<RoomState, "encounter">): ActorTarget | null {
   return entry.tokenId !== undefined ? { tokenId: entry.tokenId } : entry.characterId !== undefined ? { characterId: entry.characterId } : null;
 }
 
-function capitalized(words: string): string {
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}

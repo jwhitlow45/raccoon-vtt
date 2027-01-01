@@ -1,5 +1,6 @@
 import type { Character, PartyGroup } from "#shared/model.ts";
 import { DIFFICULTIES, MAX_LEVEL, MIN_LEVEL, XP_BUDGET, type Difficulty } from "#shared/srd/xp-budget.ts";
+import { capitalized } from "#shared/text.ts";
 
 /**
  * The 2024 encounter budget (features section 10), from SRD 5.2.1's
@@ -125,5 +126,5 @@ export function footWords(total: number, unknown: number, party: Party): { verdi
 /** The same as the XP budget's folded line says it, on its own. */
 export function budgetWords(total: number, unknown: number, party: Party): string {
   const words = footWords(total, unknown, party).verdict ?? "";
-  return words.charAt(0).toUpperCase() + words.slice(1);
+  return capitalized(words);
 }
