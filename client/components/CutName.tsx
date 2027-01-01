@@ -2,11 +2,8 @@ import { useLayoutEffect, useRef, useState, type ComponentPropsWithoutRef, type 
 import { flushSync } from "react-dom";
 import { useBoardFontEpoch } from "../canvas/boardFont.ts";
 import { measureWords } from "../canvas/measureText.ts";
-import { cutName, MIN_CUT_LETTERS } from "../lib/boardText.ts";
-import { countText, labelText, type Label, type NameTag } from "../lib/labels.ts";
-
-/** A number typed into the name itself, as in "Goblin 3". It tells two creatures apart as the table's does, so it is kept too. */
-const TYPED_NUMBER = /^(.*\S)(\s+\d{1,4})$/;
+import { cutName, MIN_CUT_LETTERS, shownNumber, typedNumber } from "../lib/boardText.ts";
+import { labelSuffix, labelText, type Label, type NameTag } from "../lib/labels.ts";
 
 /** What stands right behind a name, as "'s turn", and what of it is left where the name needs the room: nothing, or each shorter form in turn. */
 export type After = string | readonly [string, ...string[]];
@@ -22,12 +19,12 @@ export type After = string | readonly [string, ...string[]];
  */
 export function cutLabel(label: Label, after: After, room: number, widthOf: (text: string) => number): string {
   const { name: full, ...tag } = label;
-  const [, name = full, typed = ""] = countText(tag) === "" && tag.as === undefined ? (TYPED_NUMBER.exec(full) ?? []) : [];
-  const number: NameTag = tag.number !== undefined ? { number: tag.number } : tag.preview !== undefined ? { preview: tag.preview } : {};
+  const { base: name, typed } = typedNumber(full, tag);
+  const number = tag.as === undefined ? `${typed}${labelSuffix(tag)}` : shownNumber(tag.as, tag).number;
   const afters = typeof after === "string" ? [after, ""] : after;
   const ways: { tag: NameTag; tail: string; least: number }[] = [
     ...afters.map((words) => ({ tag, tail: typed + words, least: MIN_CUT_LETTERS })),
-    { tag: number, tail: typed + afters.at(-1)!, least: 1 },
+    { tag: {}, tail: number + afters.at(-1)!, least: 1 },
   ];
   for (const way of ways) {
     const whole = `${labelText({ name, ...way.tag })}${way.tail}`;

@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import type { Trap } from "#shared/model.ts";
 import { boardSizes, PIN_CELL_PX, TEXT_FLOOR_PX } from "./boardScale.ts";
 import {
+  cutCreature,
   cutName,
   focusLines,
   isCutOf,
@@ -156,6 +157,33 @@ describe("names", () => {
 });
 
 describe("a DM's brackets and a disguise", () => {
+  test("a number typed into the name stays behind a cut as the table's does, on the label and on a plate", () => {
+    assert.equal(cutCreature("Goblin Skirmisher 12", undefined, 66, 12, measure), "Goblin… 12");
+    assert.equal(cutCreature("Goblin Skirmisher 01", {}, 66, 12, measure), "Goblin… 01");
+    // The table's number counts, and a year is no number.
+    assert.equal(cutCreature("Goblin Skirmisher 12", { number: 3 }, 60, 12, measure), "Goblin… 3");
+    assert.equal(cutCreature("Edict of 12345", undefined, 60, 12, measure), "Edict of…");
+    assert.equal(cutCreature("Goblin Skirmisher 12", undefined, 42, 12, measure), null, "Gob… 12 would keep three letters");
+    assert.equal(cutCreature("Orc", { as: "Goblin Warrior 2" }, 90, 12, measure), "Orc (as Gob… 2)", "nor is one typed into a disguise's shown name");
+    // Five of a kind in a column, with one line to each: a label that is cut says which it is.
+    const name = (n: number) => `Goblin Skirmisher of the Broken Tooth ${n}`;
+    let cut = 0;
+    for (let cell = 40; cell <= 90; cell += 2) {
+      const specs = [1, 2, 3, 4, 5].map((n) => ({ id: `g${n}`, x: 2, y: 1.5 * n, name: name(n), hp: "25/25" }));
+      const { placed } = place(cell, specs);
+      for (const n of [1, 2, 3, 4, 5]) {
+        const line = placed.get(`g${n}`)!.lines.find((l) => l.text.includes("…"));
+        if (!line) continue;
+        cut++;
+        assert.match(line.text, new RegExp(`… ${n}$`), `at ${cell} px`);
+        assert.equal(line.text, place(cell, specs, placed).placed.get(`g${n}`)!.lines[0]!.text, "and stays so when laid out again");
+      }
+    }
+    assert.ok(cut > 20, `${cut} labels were cut`);
+    const plate = focusLines({ name: `${"Goblin Skirmisher of the Broken Tooth and the Long Marsh ".repeat(3)}7`, hp: null, style: focusStyle(boardSizes(70)) }, measure);
+    assert.match(plate!.at(-1)!.text, /… 7$/);
+  });
+
   test("a preview's brackets stay whole beside a cut name", () => {
     assert.equal(cutName("Goblin Warrior", { preview: 3 }, 60, 12, measure), "Gobli… (3)");
     assert.deepEqual(wrapWhole("Goblin Warrior", { preview: 3 }, 66, 2, 12, measure), ["Goblin", "Warrior (3)"]);
@@ -190,6 +218,9 @@ describe("a DM's brackets and a disguise", () => {
     assert.equal(isCutOf("Orc (as Go… 2)", { name: "Orc", tag }), false, "two letters is no cut");
     assert.equal(isCutOf("Orc (as Gob… 3)", { name: "Orc", tag }), false, "another number");
     assert.equal(isCutOf("Gobli… (3)", { name: "Goblin Warrior", tag: { preview: 3 } }), true);
+    assert.equal(isCutOf("Gobli… 3", { name: "Goblin Warrior 3" }), true, "a number typed into the name");
+    assert.equal(isCutOf("Gobli…", { name: "Goblin Warrior 3" }), false, "without it");
+    assert.equal(isCutOf("Orc (as Gob… 2)", { name: "Orc", tag: { as: "Goblin Warrior 2" } }), true, "or into the shown name");
   });
 
   test("a cut disguise keeps its shape when laid out again", () => {

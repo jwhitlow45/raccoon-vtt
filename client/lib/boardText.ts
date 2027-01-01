@@ -329,9 +329,38 @@ export function cutName(name: string, tag: NameTag | undefined, width: number, p
   const suffix = tag === undefined ? "" : labelSuffix(tag);
   const outer = longestCut([...name.trim()], least, (head) => `${head}${ELLIPSIS}${suffix}`, width, px, measure);
   if (outer !== null || tag?.as === undefined) return outer;
-  const count = countText(tag);
+  const { base, number } = shownNumber(tag.as, tag);
   const lead = `${shortestName(name, px, measure)} (as `;
-  return longestCut([...tag.as.trim()], MIN_AS_LETTERS, (head) => `${lead}${head}${ELLIPSIS}${count ? ` ${count}` : ""})`, width, px, measure);
+  return longestCut([...base], MIN_AS_LETTERS, (head) => `${lead}${head}${ELLIPSIS}${number})`, width, px, measure);
+}
+
+/** A disguise's shown name apart from what tells it from another: the number the table gave it, else one typed at its end. */
+export function shownNumber(as: string, tag: NameTag): { base: string; number: string } {
+  const count = countText(tag);
+  if (count !== "") return { base: as.trim(), number: ` ${count}` };
+  const { base, typed } = typedNumber(as, undefined);
+  return { base, number: typed };
+}
+
+/** A number typed into the name itself, as in "Goblin 3". */
+const TYPED_NUMBER = /^(.*\S)(\s+\d{1,4})$/;
+
+/**
+ * A creature's name apart from the number typed at its end, which tells two
+ * creatures apart as the table's does, so a cut keeps it too. The number is
+ * empty where there is none, and where `tag` gives a number or a disguise of
+ * its own: that is what follows the name then.
+ */
+export function typedNumber(name: string, tag: NameTag | undefined): { base: string; typed: string } {
+  const whole = name.trim();
+  const [, base = whole, typed = ""] = tag === undefined || (tag.as === undefined && countText(tag) === "") ? (TYPED_NUMBER.exec(whole) ?? []) : [];
+  return { base, typed };
+}
+
+/** `cutName` for a creature, whose typed number stays behind the cut ("Goblin Wa… 3"). */
+export function cutCreature(name: string, tag: NameTag | undefined, width: number, px: number, measure: Measure, least: number = MIN_CUT_LETTERS): string | null {
+  const { base, typed } = typedNumber(name, tag);
+  return typed === "" ? cutName(name, tag, width, px, measure, least) : longestCut([...base], least, (head) => `${head}${ELLIPSIS}${typed}`, width, px, measure);
 }
 
 /** The longest cut of `chars` that `make` turns into text within `width`, keeping at least `least` letters, or null. */
@@ -427,7 +456,7 @@ function makeTemplates(input: LabelInput, measure: Measure): Template[][] {
   const hp = input.nameOnly ? null : input.hp;
   const hpLine: LabelLine | null = hp ? { text: hp, px: s.hpPx, kind: "hp" } : null;
   // The longest cut the width rule allows, decided like a shape, so a font whose widths do not scale with its size cannot move it at each step.
-  const widest = cutName(input.name, input.tag, Math.max(0, room.maxEm) * SHAPE_PX, SHAPE_PX, measure);
+  const widest = cutCreature(input.name, input.tag, Math.max(0, room.maxEm) * SHAPE_PX, SHAPE_PX, measure);
   const out: Template[][] = [];
   const shape = (lines: LabelLine[], nameShown: boolean, hpShown: boolean): Template => ({ kind: "lines", content: { lines, nameShown, hpShown, cut: false } });
 
@@ -711,21 +740,21 @@ function keptShape(input: LabelInput, levels: Template[][], kept: PlacedLabel): 
   return null;
 }
 
-/** Whether `text` is a cut of the label's name as cutName makes them: the name cut, or a disguise's shown name cut after the name at its least. */
+/** Whether `text` is a cut of the label's name as cutCreature makes them: the name cut, or a disguise's shown name cut after the name at its least. */
 export function isCutOf(text: string, input: Pick<LabelInput, "name" | "tag">): boolean {
   const name = input.name.trim();
-  const tail = `${ELLIPSIS}${input.tag === undefined ? "" : labelSuffix(input.tag)}`;
-  if (text.endsWith(tail) && isHeadOf(text.slice(0, text.length - tail.length), name, MIN_CUT_LETTERS)) return true;
-  const as = input.tag?.as?.trim();
-  if (as === undefined) return false;
-  const count = countText(input.tag!);
-  const close = `${ELLIPSIS}${count ? ` ${count}` : ""})`;
+  const { base, typed } = typedNumber(name, input.tag);
+  const tail = `${ELLIPSIS}${typed}${input.tag === undefined ? "" : labelSuffix(input.tag)}`;
+  if (text.endsWith(tail) && isHeadOf(text.slice(0, text.length - tail.length), base, MIN_CUT_LETTERS)) return true;
+  if (input.tag?.as === undefined) return false;
+  const shown = shownNumber(input.tag.as, input.tag);
+  const close = `${ELLIPSIS}${shown.number})`;
   if (!text.endsWith(close)) return false;
   const open = text.indexOf(" (as ");
   if (open < 0) return false;
   const lead = text.slice(0, open);
   const leadOk = lead === name || (lead.endsWith(ELLIPSIS) && isHeadOf(lead.slice(0, -ELLIPSIS.length), name, MIN_CUT_LETTERS));
-  return leadOk && isHeadOf(text.slice(open + 5, text.length - close.length), as, MIN_AS_LETTERS);
+  return leadOk && isHeadOf(text.slice(open + 5, text.length - close.length), shown.base, MIN_AS_LETTERS);
 }
 
 /** Whether `head` begins `whole`, shorter than it, with at least `least` letters. */
@@ -756,7 +785,7 @@ function cutToRoom(input: LabelInput, template: Extract<Template, { kind: "cut" 
     if (free(boxAt(input, side, mid, height))) lo = mid;
     else hi = mid;
   }
-  const roomy = cutName(input.name, input.tag, lo - 2 * s.padX, s.namePx, measure);
+  const roomy = cutCreature(input.name, input.tag, lo - 2 * s.padX, s.namePx, measure);
   if (!roomy) return null;
   const text = [...roomy].length > [...widest].length ? widest : roomy;
   const lines: LabelLine[] = [{ text, px: s.namePx, kind: "name" }];
@@ -766,20 +795,18 @@ function cutToRoom(input: LabelInput, template: Extract<Template, { kind: "cut" 
 
 /**
  * The width of the shortest cut a label allows, or null when it allows
- * none: four letters, the ellipsis and what follows the name, or for a
+ * none: four letters, the ellipsis and the number or bracket that follows the name, or for a
  * disguise its shown name cut to three letters after the name at its least.
  */
 function minCutWidth(input: LabelInput, measure: Measure): number | null {
   const px = input.style.namePx;
   const widths: number[] = [];
-  const head = leastHead(input.name, MIN_CUT_LETTERS);
-  if (head !== null) widths.push(measure(`${head}${ELLIPSIS}${input.tag === undefined ? "" : labelSuffix(input.tag)}`, px));
-  const as = input.tag?.as;
-  const asHead = as === undefined ? null : leastHead(as, MIN_AS_LETTERS);
-  if (asHead !== null) {
-    const count = countText(input.tag!);
-    widths.push(measure(`${shortestName(input.name, px, measure)} (as ${asHead}${ELLIPSIS}${count ? ` ${count}` : ""})`, px));
-  }
+  const { base, typed } = typedNumber(input.name, input.tag);
+  const head = leastHead(base, MIN_CUT_LETTERS);
+  if (head !== null) widths.push(measure(`${head}${ELLIPSIS}${typed}${input.tag === undefined ? "" : labelSuffix(input.tag)}`, px));
+  const shown = input.tag?.as === undefined ? null : shownNumber(input.tag.as, input.tag);
+  const asHead = shown === null ? null : leastHead(shown.base, MIN_AS_LETTERS);
+  if (asHead !== null) widths.push(measure(`${shortestName(input.name, px, measure)} (as ${asHead}${ELLIPSIS}${shown!.number})`, px));
   return widths.length === 0 ? null : Math.min(...widths);
 }
 
@@ -845,7 +872,8 @@ function focusName(input: Pick<LabelInput, "name" | "tag">, width: number, px: n
   const own = wrapWhole(input.name, undefined, width, Number.MAX_SAFE_INTEGER, px, measure) ?? [input.name.trim()];
   const lead = own.slice(0, Math.min(maxLines - 1, own.length - 1));
   const base = own.slice(lead.length).join(" ");
-  const suffix = input.tag === undefined ? "" : labelSuffix(input.tag);
-  const last = cutName(base, input.tag, width, px, measure) ?? `${[...base].slice(0, MIN_CUT_LETTERS).join("")}${ELLIPSIS}${suffix}`;
+  const { base: letters, typed } = typedNumber(base, input.tag);
+  const suffix = input.tag === undefined ? typed : `${typed}${labelSuffix(input.tag)}`;
+  const last = cutCreature(base, input.tag, width, px, measure) ?? `${[...letters].slice(0, MIN_CUT_LETTERS).join("")}${ELLIPSIS}${suffix}`;
   return [...lead, last];
 }

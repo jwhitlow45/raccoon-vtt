@@ -2,7 +2,7 @@ import type { Character, InitEntry, MemberId, RoomState, Scene, Token } from "#s
 import { coveredToken, tokenOpenness } from "#shared/players.ts";
 import { floorsOf, sameScene } from "#shared/rules/floors.ts";
 import { creatureKey } from "#shared/rules/initiative.ts";
-import { cutName } from "../../lib/boardText.ts";
+import { cutCreature } from "../../lib/boardText.ts";
 import { labelOf, labelText, type Label, type Labels } from "../../lib/labels.ts";
 import { sceneGate, type SceneGate } from "../../lib/scene.ts";
 import { labelsOf } from "../../state/labels.ts";
@@ -76,7 +76,7 @@ const PLACE_MOST = 3;
 export function shortLabel(label: Label): string {
   const whole = labelText(label);
   if (lengthOf(whole) <= NAME_CHARS) return whole;
-  return cutName(label.name, label, NAME_CHARS, 1, lengthOf) ?? `${[...whole].slice(0, NAME_CHARS - 1).join("").trimEnd()}…`;
+  return cutCreature(label.name, label, NAME_CHARS, 1, lengthOf) ?? `${[...whole].slice(0, NAME_CHARS - 1).join("").trimEnd()}…`;
 }
 
 const lengthOf = (text: string) => [...text].length;

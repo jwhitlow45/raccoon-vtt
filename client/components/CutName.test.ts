@@ -75,6 +75,7 @@ describe("a cut creature's name", () => {
       { name: "Orcish Champion", as: "Goblin Warrior", number: 2 },
       { name: "Orc", as: "Goblin", preview: 4 },
       { name: "Goblin Warlock 3" },
+      { name: "Orc", as: "Goblin Warrior 2" },
       { name: "Bartholomew of the Long Marsh" },
       { name: "Ox" },
     ];
