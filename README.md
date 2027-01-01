@@ -44,7 +44,7 @@ own.
 - Tokens with HP, conditions, elevation and lights, that can ride, carry or
   drag each other. Rulers, movement tracking, traps, and areas of effect
   that count height.
-- An Initiative tracker, roll requests, group saves, an encounter builder,
+- An Initiative panel, roll requests, group saves, an encounter builder,
   and the SRD 5.2.1 monsters, conditions and spell areas built in.
 - Dice roll on the server, so everyone sees the same result. Anyone can
   still roll real dice and type the total.
@@ -53,12 +53,12 @@ own.
   clock, music and sound, an X-card, and a table display for a TV.
 
 <p align="center">
-  <img src="docs/images/readme-map.webp" width="600" alt="The DM's view of a fight in a cavern: the party's tokens and three monsters on the map, fog over the ground the party has not seen yet, and the initiative tracker beside it">
-  <img src="docs/images/readme-phone.webp" width="173" alt="A player's phone during the same fight: the map above, and Bree's stat block raised over it with an Arcana check just rolled">
+  <img src="docs/images/readme-map.webp" width="600" alt="The DM's view of a fight in a cavern: three heroes and two goblins on the map, a bugbear waiting in the fog over the ground the party has not seen yet, and the Initiative panel beside them">
+  <img src="docs/images/readme-phone.webp" width="173" alt="A player's phone in the same fight: the heroes and the goblins on the map, and Bree's stat block raised over it with an Arcana check just rolled">
 </p>
 <p align="center">
-  <img src="docs/images/readme-stat-block.webp" width="400" alt="A player's character stat block, with a Perception check just rolled from its Wisdom box">
-  <img src="docs/images/readme-dice.webp" width="400" alt="The DM's Dice panel, with a goblin's attack and damage rolled in secret and the players' recent rolls under them">
+  <img src="docs/images/readme-stat-block.webp" width="400" alt="A player's computer in the same fight: the map as the party sees it, without the bugbear, and Thorn's stat block beside it with a Perception check just rolled from its Wisdom box">
+  <img src="docs/images/readme-dice.webp" width="400" alt="The DM's Dice panel on the goblin's turn: its attack and damage rolled in secret, buttons that apply the damage to a creature, and the players' rolls under them">
 </p>
 <p align="center"><sub>Art in these screenshots is credited, with its licenses, in <a href="CREDITS.md#readme-screenshots">CREDITS.md</a>.</sub></p>
 
@@ -129,8 +129,8 @@ docker compose up -d
 
 Open http://127.0.0.1:9180, exactly that address and not `localhost`,
 because the WebSocket checks Origin exactly. Create a room on the Home
-page. To see the player's side, copy the player link from the room's Menu
-and open it in a private window or another browser.
+page. To see the player's side, press **Copy player link** in the room's
+Menu and open the link in a private window or another browser.
 
 This runs with `NODE_ENV=development` and listens only on this computer.
 Production refuses to start without an `https` origin, both egress proxies
